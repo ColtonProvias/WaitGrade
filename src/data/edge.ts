@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { displayGradeRank } from "../core/tiers.js";
 import {
   evaluateStationHubFromShards,
   evaluateTripAcrossShards,
@@ -181,12 +182,21 @@ export async function resolveOrEvaluateStationEdge(
   }
   if (shardEntries.length === 0) return null;
 
+  const stationImportance = new Map<string, { isFeatured?: boolean; serviceCount: number }>();
+  for (const s of index.stations) {
+    stationImportance.set(s.slug, {
+      isFeatured: s.isFeatured,
+      serviceCount: s.services.length,
+    });
+  }
+
   return evaluateStationHubFromShards({
     slug: st.slug,
     name: st.name,
     location: st.location,
     shardEntries,
-    maxDestinations: 15,
+    stationImportance,
+    maxDestinations: shardEntries.length > 1 ? 14 : 12,
   });
 }
 
@@ -313,7 +323,10 @@ export function pickStationSummaryGrades(
     };
   }
   const best = [...operating].sort(
-    (a, b) => (a.wdHEff ?? Number.POSITIVE_INFINITY) - (b.wdHEff ?? Number.POSITIVE_INFINITY),
+    (a, b) =>
+      displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
+      displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
+      (a.wdHEff ?? Number.POSITIVE_INFINITY) - (b.wdHEff ?? Number.POSITIVE_INFINITY),
   )[0];
   return { wd: best.wdGrade, we: best.weGrade, operatorLabel: best.operator };
 }

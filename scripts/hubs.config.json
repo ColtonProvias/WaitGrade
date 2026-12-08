@@ -200,11 +200,16 @@
       ],
       "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
       "destinations": [
-        { "destSlug": "san-bruno", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "san_bruno", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
-        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
-        { "destSlug": "millbrae", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "place_MLBR", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
-        { "destSlug": "palo-alto", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "palo_alto", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
-        { "destSlug": "san-jose-diridon", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "sj_diridon", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false }
+        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "millbrae", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "place_MLBR", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "redwood-city", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "redwood_city", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "san-mateo", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "san_mateo", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "hillsdale", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "hillsdale", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "palo-alto", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "palo_alto", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "mountain-view", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "mountain_view", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "san-jose-diridon", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "sj_diridon", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (SB)" },
+        { "destSlug": "santa-clara", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "santa_clara", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (SB)" },
+        { "destSlug": "tamien", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "tamien", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (SB)" }
       ]
     },
     {

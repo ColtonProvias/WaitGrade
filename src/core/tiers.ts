@@ -111,6 +111,21 @@ export function gradeRank(letter: GradeLetter): number {
   return RANK_MAP[letter];
 }
 
+const DISPLAY_GRADE_RANK: Record<string, number> = {
+  "A★": 0,
+  A: 1,
+  "B★": 2,
+  B: 3,
+  C: 4,
+  D: 5,
+  F: 6,
+  "—": 7,
+};
+
+export function displayGradeRank(grade: string): number {
+  return DISPLAY_GRADE_RANK[grade] ?? 7;
+}
+
 export function pickWorseDay<T extends { hEff: number | null; countRaw?: number }>(
   sat: T,
   sun: T,
