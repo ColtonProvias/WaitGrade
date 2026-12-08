@@ -1,0 +1,28 @@
+---
+import StudioApp from "../islands/StudioApp.tsx";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { getSiteIndex, getStudioBundle } from "../data/local.js";
+
+export const prerender = true;
+
+const bundle = getStudioBundle();
+const index = getSiteIndex();
+const featuredStations = index.stations.filter((s) => s.isFeatured);
+const allStations = (featuredStations.length > 0 ? featuredStations : index.stations).map((s) => ({
+  slug: s.slug,
+  name: s.name,
+  location: s.location,
+}));
+---
+
+<BaseLayout
+  title="Print Signage Studio — WaitGrade"
+  description="Generate millimeter-accurate A4, Letter, A3, Tabloid, 6-up, and slim corridor strips with @page PDF print and standalone vector SVG download."
+  activeNav="studio"
+>
+  <div class="studio-page-wrap">
+    <div class="container-wide">
+      <StudioApp client:load bundle={bundle} allStations={allStations} />
+    </div>
+  </div>
+</BaseLayout>

@@ -1,0 +1,333 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { GtfsFeed, makePiecewiseDepartures } from "../src/core/gtfs-parser.js";
+import { computeHEff } from "../src/core/headway.js";
+import { evaluateMultiTierPair, filterAndScoreItineraries } from "../src/core/pareto.js";
+import { formatDisplayGrade, gradeForHEff, normGrade, tierForDistance } from "../src/core/tiers.js";
+import type { SiteIndex, StationHubSnapshot, TripSnapshot } from "../src/core/types.js";
+
+const REPO_ROOT = resolve(import.meta.dirname, "..");
+const ARTIFACT_SCRATCH =
+  "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/scratch";
+const FEEDS_DIR = process.env.WAITGRADE_FEEDS_DIR ?? join(ARTIFACT_SCRATCH, "feeds");
+const GOLDEN_RESULTS_PATH = join(ARTIFACT_SCRATCH, "gtfs_results.json");
+const DATA_V1_ROOT = join(REPO_ROOT, "public", "data", "v1");
+
+describe("WaitGrade core specification & synthetic unit tests", () => {
+  it("passes all 5 Python reference synthetic tests", () => {
+    // 1. Uniform 15m from 06:00 to 00:00
+    const deps1 = [0];
+    for (let m = 360; m < 1440; m += 15) deps1.push(m);
+    const r1 = computeHEff(deps1, 0, "Urban");
+    expect(r1.hEff).toBeCloseTo(15.0, 3);
+    expect(r1.grade).toBe("D");
+
+    // 2. Uniform 15m from 06:00 to 20:00 (14h span)
+    const deps2: number[] = [];
+    for (let m = 360; m <= 1200; m += 15) deps2.push(m);
+    const r2 = computeHEff(deps2, 0, "Urban");
+    expect(r2.hEff).toBeCloseTo(65.0, 3);
+    expect(r2.grade).toBe("F");
+
+    // 3. 24/7 5m daytime + 20m owl
+    const deps3: number[] = [];
+    for (let m = 360; m < 1440; m += 5) deps3.push(m);
+    for (let m = 0; m < 360; m += 20) deps3.push(m);
+    const r3 = computeHEff(deps3, 0, "Urban");
+    expect(r3.hEff).toBeCloseTo(5.0, 3);
+    expect(r3.is247).toBe(true);
+    expect(r3.displayGrade).toBe("B★");
+
+    // 4. Caltrain-like 15m for 6h + 30m for 12h
+    const deps4 = [0];
+    for (let m = 360; m < 720; m += 15) deps4.push(m);
+    for (let m = 720; m < 1440; m += 30) deps4.push(m);
+    const r4 = computeHEff(deps4, 0, "Regional");
+    expect(r4.hEff).toBeCloseTo(25.0, 3);
+    expect(r4.grade).toBe("D");
+
+    // 5. n=0 and n=1 edge cases
+    const r5a = computeHEff([], 20, "Urban");
+    expect(r5a.hEff).toBeNull();
+    expect(r5a.grade).toBe("F");
+    expect(r5a.displayGrade).toBe("—");
+
+    const r5b = computeHEff([480], 20, "Urban");
+    expect(r5b.hEff).toBeCloseTo(1060.0, 3);
+    expect(r5b.grade).toBe("F");
+  });
+
+  it("matches /about 70-train clockface vs. bunched proof and 1-hour intuition", () => {
+    const even70 = Array.from({ length: 70 }, (_, i) => 360 + 15 * i);
+    const clust70 = [
+      ...Array.from({ length: 30 }, (_, i) => 360 + 6 * i),
+      ...Array.from({ length: 6 }, (_, i) => 600 + 60 * i),
+      ...Array.from({ length: 30 }, (_, i) => 960 + 6 * i),
+      ...Array.from({ length: 4 }, (_, i) => 1200 + 60 * i),
+    ];
+
+    const resEven = computeHEff(even70, 30, "Regional");
+    const resClust = computeHEff(clust70, 30, "Regional");
+    expect(resEven.wMin).toBe(1050);
+    expect(resEven.sumSqMin2).toBe(15750);
+    expect(resEven.hEff).toBeCloseTo(15.0, 3);
+    expect(resEven.grade).toBe("B");
+
+    expect(resClust.sumSqMin2).toBe(44100);
+    expect(resClust.hEff).toBeCloseTo(42.0, 3);
+    expect(resClust.grade).toBe("F");
+  });
+
+  it("enforces Pareto overtake filter, 1-transfer duration cap, and distance cutoffs", () => {
+    expect(tierForDistance(19.9)).toBe("Urban");
+    expect(tierForDistance(20.0)).toBe("Regional");
+    expect(tierForDistance(99.9)).toBe("Regional");
+    expect(tierForDistance(100.0)).toBe("Inter-City");
+    expect(tierForDistance(550.0)).toBe("Inter-City");
+    expect(tierForDistance(550.1)).toBe("Long-Distance");
+
+    expect(gradeForHEff(4.0, "Urban")).toBe("A");
+    expect(gradeForHEff(4.1, "Urban")).toBe("B");
+    expect(formatDisplayGrade("B", true, 100)).toBe("B★");
+    expect(formatDisplayGrade("F", false, 0)).toBe("—");
+    expect(normGrade("NONE")).toBe("—");
+
+    // Slow train overtaken by later departure arriving earlier is dropped
+    const { metrics } = filterAndScoreItineraries(
+      [
+        { depMin: 400, arrMin: 460, isDirect: true, tripId: "slow_overtaken" },
+        { depMin: 410, arrMin: 455, isDirect: true, tripId: "fast_express" },
+        // Transfer exceeding max(1.25 * 45, 45 + 10) = 56.25m is dropped
+        { depMin: 480, arrMin: 550, isDirect: false, tripId: "slow_xfer" },
+      ],
+      "Regional",
+    );
+    expect(metrics.countRaw).toBe(1);
+    expect(metrics.directKept).toBe(1);
+    expect(metrics.overtakenDropped).toBe(1);
+    expect(metrics.durCapDropped).toBe(1);
+  });
+
+  it("grades multi-tier combined pool independently of distinct fare tiers", () => {
+    const expressDeps = makePiecewiseDepartures([6, 0], [21, 0], [[1440, 10]]);
+    const localDeps = makePiecewiseDepartures([6, 5], [21, 5], [[1440, 40]]);
+    const cands = [
+      ...expressDeps.map((d, i) => ({ depMin: d, arrMin: d + 150, isDirect: true, tripId: `e${i}`, serviceTier: "express" })),
+      ...localDeps.map((d, i) => ({ depMin: d, arrMin: d + 230, isDirect: true, tripId: `l${i}`, serviceTier: "local" })),
+    ];
+    const res = evaluateMultiTierPair({
+      tier: "Inter-City",
+      wdCandidates: cands,
+      satCandidates: cands,
+      sunCandidates: cands,
+      tierDefs: [
+        { slug: "express", name: "Express", tagline: "Surcharge" },
+        { slug: "local", name: "Local", tagline: "Budget" },
+      ],
+    });
+    expect(res.combined.summary.weekdayGrade).toBe("A");
+    expect(res.tiers[0].summary.weekdayGrade).toBe("A");
+    // Budget local tier stays visible as C instead of being erased by overtaking expresses
+    expect(res.tiers[1].summary.weekdayGrade).toBe("C");
+  });
+});
+
+interface GoldenOdRow {
+  feed: string;
+  origin_id: string;
+  destination_id: string;
+  distance_km: number;
+  tier: string;
+  weekday: { with_transfers: { h_eff: number; grade: string; is_24_7: boolean; count_raw: number } };
+  saturday: { with_transfers: { h_eff: number; grade: string; is_24_7: boolean; count_raw: number } };
+  sunday: { with_transfers: { h_eff: number; grade: string; is_24_7: boolean; count_raw: number } };
+  summary: {
+    weekday_grade: string;
+    weekday_h_eff: number;
+    weekend_grade: string;
+    weekend_h_eff: number;
+    direct_weekday_grade: string;
+    direct_weekday_h_eff: number;
+  };
+}
+
+const hasLiveFeeds =
+  existsSync(join(FEEDS_DIR, "bart.zip")) &&
+  existsSync(join(FEEDS_DIR, "caltrain.zip")) &&
+  existsSync(join(FEEDS_DIR, "amtrak.zip")) &&
+  existsSync(GOLDEN_RESULTS_PATH);
+
+const parsePythonJson = (path: string) =>
+  JSON.parse(readFileSync(path, "utf-8").replace(/:\s*-?Infinity\b/g, ": null"));
+
+describe.skipIf(!hasLiveFeeds)("Live Dec 2026 GTFS Golden Parity vs. Python Reference", () => {
+  const golden = hasLiveFeeds
+    ? (parsePythonJson(GOLDEN_RESULTS_PATH) as {
+        od_results: GoldenOdRow[];
+        caltrain_strip: Array<{
+          station_id: string;
+          weekday_grade: string;
+          weekday_h_eff: number | null;
+          weekend_grade: string;
+          weekend_h_eff: number | null;
+          exclude_from_floor: boolean;
+        }>;
+      })
+    : null;
+
+  const loadFeed = (filename: string, name: string) =>
+    new GtfsFeed(name, new Uint8Array(readFileSync(join(FEEDS_DIR, filename))), { railOnly: true });
+
+  const bart = hasLiveFeeds ? loadFeed("bart.zip", "BART") : null;
+  const caltrain = hasLiveFeeds ? loadFeed("caltrain.zip", "Caltrain") : null;
+  const amtrak = hasLiveFeeds ? loadFeed("amtrak.zip", "Amtrak") : null;
+
+  const bartDates = bart?.pickRepresentativeDates("2026-12-09");
+  const ctDates = caltrain?.pickRepresentativeDates("2026-12-09");
+  const amtDates = amtrak?.pickRepresentativeDates("2026-12-09");
+
+  it("matches all 20 O-D corridors in gtfs_results.json within <= 0.1 min", () => {
+    expect(golden).not.toBeNull();
+    const feedMap = { BART: [bart!, bartDates!], Caltrain: [caltrain!, ctDates!], Amtrak: [amtrak!, amtDates!] } as const;
+
+    for (const ref of golden!.od_results) {
+      const [feed, rep] = feedMap[ref.feed as keyof typeof feedMap];
+      const ts = feed.summarizeOd(ref.origin_id, ref.destination_id, rep, { allowTransfers: true });
+
+      expect(ts.tier).toBe(ref.tier);
+      expect(Math.abs(ts.distanceKm - ref.distance_km)).toBeLessThanOrEqual(0.05);
+
+      const refWd = ref.weekday.with_transfers;
+      const tsWd = ts.weekday.withTransfers;
+      expect(tsWd.countRaw).toBe(refWd.count_raw);
+      expect(tsWd.grade).toBe(refWd.grade);
+      expect(tsWd.is247).toBe(refWd.is_24_7);
+      if (refWd.count_raw > 0 && refWd.h_eff !== null) {
+        expect(Math.abs((tsWd.hEff ?? 0) - refWd.h_eff)).toBeLessThanOrEqual(0.1);
+      } else {
+        expect(tsWd.hEff).toBeNull();
+      }
+
+      if (ref.summary.weekend_h_eff !== null) {
+        expect(ts.summary.weekendGrade).toBe(ref.summary.weekend_grade);
+        expect(Math.abs((ts.summary.weekendHEff ?? 0) - ref.summary.weekend_h_eff)).toBeLessThanOrEqual(0.1);
+      } else {
+        expect(ts.summary.weekendGrade).toBe("—");
+        expect(ts.summary.weekendHEff).toBeNull();
+      }
+
+      if (ref.summary.direct_weekday_h_eff !== null) {
+        expect(ts.summary.directWeekdayGrade).toBe(ref.summary.direct_weekday_grade);
+      } else {
+        expect(ts.summary.directWeekdayGrade).toBe("—");
+      }
+    }
+  });
+
+  it("matches Millbrae BART + Caltrain multi-service corridors and Broadway zero-WD state", () => {
+    const mlbrSfia = bart!.summarizeOd("MLBR", "SFIA", bartDates!, { allowTransfers: true });
+    expect(mlbrSfia.tier).toBe("Urban");
+    expect(mlbrSfia.summary.weekdayGrade).toBe("F");
+    expect(mlbrSfia.summary.weekendGrade).toBe("F");
+
+    const mlbrEmbr = bart!.summarizeOd("MLBR", "EMBR", bartDates!, { allowTransfers: true });
+    expect(mlbrEmbr.tier).toBe("Regional");
+    expect(mlbrEmbr.summary.weekdayGrade).toBe("C");
+    expect(mlbrEmbr.summary.weekendGrade).toBe("D");
+
+    const mlbrBroadway = caltrain!.summarizeOd("place_MLBR", "broadway", ctDates!, { allowTransfers: false });
+    expect(mlbrBroadway.weekday.withTransfers.countRaw).toBe(0);
+    expect(mlbrBroadway.summary.weekdayGrade).toBe("—");
+    expect(mlbrBroadway.summary.weekdayHEff).toBeNull();
+    expect(mlbrBroadway.summary.weekendGrade).toBe("F");
+    expect(Math.abs((mlbrBroadway.summary.weekendHEff ?? 0) - 38.0)).toBeLessThanOrEqual(0.1);
+  });
+
+  it("matches the full Caltrain Strip Map from San Francisco to Gilroy", () => {
+    const tsStrip = caltrain!.evaluateLineStrip({
+      repDates: ctDates!,
+      tier: "Regional",
+      tFastMin: 37.0,
+      excludedStopIds: new Set(["777402", "777403"]),
+      mainlineAnchorId: "sj_diridon",
+    });
+
+    expect(tsStrip.stations.length).toBe(golden!.caltrain_strip.length);
+    for (let i = 0; i < tsStrip.stations.length; i++) {
+      const a = tsStrip.stations[i];
+      const b = golden!.caltrain_strip[i];
+      expect(a.stationId).toBe(b.station_id);
+      expect(a.excludeFromFloor).toBe(b.exclude_from_floor);
+      if (b.weekday_h_eff === null || a.days.weekday.nbCount + a.days.weekday.sbCount === 0) {
+        expect(a.weekdayGrade).toBe("—");
+      } else {
+        expect(a.weekdayGrade).toBe(b.weekday_grade);
+        expect(Math.abs((a.weekdayHEff ?? 0) - b.weekday_h_eff)).toBeLessThanOrEqual(0.1);
+      }
+      if (b.weekend_h_eff === null) {
+        expect(a.weekendGrade).toBe("—");
+      } else {
+        expect(a.weekendGrade).toBe(b.weekend_grade);
+        expect(Math.abs((a.weekendHEff ?? 0) - b.weekend_h_eff)).toBeLessThanOrEqual(0.1);
+      }
+    }
+  });
+});
+
+describe("Compiled public/data/v1 snapshot integrity & multi-tier verification", () => {
+  it("resolves every index entry to a valid snapshot on disk", () => {
+    const indexPath = join(DATA_V1_ROOT, "index.json");
+    expect(existsSync(indexPath)).toBe(true);
+    const index = JSON.parse(readFileSync(indexPath, "utf-8")) as SiteIndex;
+
+    expect(index.specVersion).toBe("0.1");
+    expect(index.stations.length).toBeGreaterThanOrEqual(600);
+    expect(index.featuredTrips.length).toBeGreaterThanOrEqual(40);
+    expect(index.lines.length).toBeGreaterThanOrEqual(1);
+
+    for (const s of index.stations) {
+      if (s.isFeatured) {
+        expect(existsSync(join(DATA_V1_ROOT, "stations", `${s.slug}.json`))).toBe(true);
+      } else {
+        expect(s.feeds?.length ?? 0).toBeGreaterThan(0);
+        for (const feedId of s.feeds ?? []) {
+          expect(existsSync(join(DATA_V1_ROOT, "feeds", `${feedId}.schedule.json`))).toBe(true);
+        }
+      }
+    }
+    for (const t of index.featuredTrips) {
+      const file = `${t.originSlug}__${t.destSlug}.json`;
+      expect(existsSync(join(DATA_V1_ROOT, "trips", file))).toBe(true);
+    }
+    for (const l of index.lines) {
+      expect(existsSync(join(DATA_V1_ROOT, "lines", `${l.agency}__${l.lineId}.json`))).toBe(true);
+    }
+  });
+
+  it("unites BART & Caltrain on /station/millbrae and separates tiers on Tokyo->Shin-Osaka & NEC", () => {
+    const millbrae = JSON.parse(readFileSync(join(DATA_V1_ROOT, "stations", "millbrae.json"), "utf-8")) as StationHubSnapshot;
+    expect(millbrae.services.map((s) => s.slug)).toEqual(["bart", "caltrain"]);
+    expect(millbrae.destinations.some((d) => d.operator === "BART" && d.destSlug === "sf-embarcadero")).toBe(true);
+    expect(millbrae.destinations.some((d) => d.operator === "Caltrain" && d.destSlug === "palo-alto")).toBe(true);
+
+    const broadwayRow = millbrae.destinations.find((d) => d.destSlug === "broadway");
+    expect(broadwayRow?.wdGrade).toBe("—");
+    expect(broadwayRow?.weGrade).toBe("F");
+
+    const tokyoTrip = JSON.parse(readFileSync(join(DATA_V1_ROOT, "trips", "tokyo__shin-osaka.json"), "utf-8")) as TripSnapshot;
+    expect(tokyoTrip.combined.summary.weekdayGrade).toBe("A");
+    expect(tokyoTrip.combined.summary.condenseDaily).toBe(true);
+    expect(tokyoTrip.tiers.map((t) => [t.slug, t.summary.weekdayGrade])).toEqual([
+      ["nozomi", "A"],
+      ["hikari", "B"],
+      ["kodama", "C"],
+    ]);
+
+    const nypPhl = JSON.parse(readFileSync(join(DATA_V1_ROOT, "trips", "ny-moynihan__philadelphia-30th.json"), "utf-8")) as TripSnapshot;
+    expect(nypPhl.combined.summary.weekdayGrade).toBe("C");
+    expect(nypPhl.combined.summary.weekendGrade).toBe("D");
+    expect(nypPhl.tiers.some((t) => t.slug === "acela")).toBe(true);
+    expect(nypPhl.tiers.some((t) => t.slug === "northeast-regional")).toBe(true);
+  });
+});

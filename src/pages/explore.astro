@@ -1,0 +1,90 @@
+---
+import ExploreDirectory from "../islands/ExploreDirectory.tsx";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { getSiteIndex } from "../data/local.js";
+import { modePillHtml } from "../design-system/icons.js";
+
+export const prerender = true;
+
+const rawIndex = getSiteIndex();
+const featuredStations = rawIndex.stations.filter((s) => s.isFeatured);
+const pickPerRegion = (list: typeof rawIndex.stations, region: string, limit: number) =>
+  list.filter((s) => s.region === region).slice(0, limit);
+const seedPool =
+  featuredStations.length > 0
+    ? [
+        ...pickPerRegion(featuredStations, "nyc", 4),
+        ...pickPerRegion(featuredStations, "chicago", 4),
+        ...pickPerRegion(featuredStations, "bay-area", 4),
+        ...featuredStations
+          .filter((s) => s.region === "international" || s.region === "national")
+          .slice(0, 4),
+      ]
+    : rawIndex.stations.slice(0, 16);
+const seedStations = seedPool.map(({ feedStops: _omit, ...rest }) => rest);
+const tieredTrips = rawIndex.featuredTrips.filter((t) => t.hasTiers);
+const seedTrips = (tieredTrips.length >= 8
+  ? tieredTrips
+  : [...tieredTrips, ...rawIndex.featuredTrips.filter((t) => !t.hasTiers)]
+).slice(0, 8);
+const index = {
+  ...rawIndex,
+  stations: seedStations,
+  featuredTrips: seedTrips,
+};
+---
+
+<BaseLayout
+  title="Explore Stations & Corridors — WaitGrade"
+  description="Browse WaitGrade scores across NYC, Chicago, and Bay Area multi-service stations, commuter rail lines, and HSR corridors."
+  activeNav="stations"
+>
+  <div style="padding:28px 20px 40px;">
+    <div class="container-wide" style="display:flex; flex-direction:column; gap:20px;">
+      <div>
+        <div style="font-size:11.5px; font-weight:700; letter-spacing:0.9px; color:#005EA5; margin-bottom:5px;">
+          STATIONS &amp; LINES
+        </div>
+        <h1 style="font-size:30px; font-weight:800; letter-spacing:-0.5px; color:#0B0D10; margin-bottom:6px;">
+          Browse by station, hub, or rail line
+        </h1>
+        <p style="font-size:14.5px; color:#475569;">
+          All {rawIndex.stations.length.toLocaleString()} indexed stations across NYC, Chicago, the Bay Area &amp; Amtrak—search by station, city, or agency, or inspect a full line strip map below.
+        </p>
+      </div>
+
+      <!-- Line Strip Maps Highlight -->
+      {index.lines.length > 0 && (
+        <section>
+          <div style="font-size:13px; font-weight:800; color:#475569; margin-bottom:10px;">
+            LINE STRIP MAPS
+          </div>
+          <div class="grid-2col">
+            {index.lines.map((line) => (
+              <a
+                href={`/line/${line.agency}/${line.lineId}`}
+                class="web-card"
+                style="padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px;"
+              >
+                <div>
+                  <div style="margin-bottom:5px;">
+                    <Fragment set:html={modePillHtml("RAIL")} />
+                  </div>
+                  <div style="font-size:16px; font-weight:800; color:#0B0D10;">{line.name}</div>
+                  <div style="font-size:12.5px; color:#64748B; margin-top:2px;">
+                    {line.stationCount} stations · Mainline express hubs &amp; hatched part-week stops
+                  </div>
+                </div>
+                <span style="font-size:13px; font-weight:700; color:#005EA5; white-space:nowrap;">
+                  Open strip →
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <ExploreDirectory client:load index={index} totalStationCount={rawIndex.stations.length} />
+    </div>
+  </div>
+</BaseLayout>

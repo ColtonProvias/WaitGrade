@@ -1,0 +1,508 @@
+{
+  "targetDate": "2026-12-09",
+  "feeds": [
+    {
+      "id": "bart",
+      "file": "bart.zip",
+      "url": "https://www.bart.gov/dev/schedules/google_transit.zip",
+      "name": "BART",
+      "mode": "METRO",
+      "region": "bay-area",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "Bay Area, CA · BART"
+    },
+    {
+      "id": "caltrain",
+      "file": "caltrain.zip",
+      "url": "https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip",
+      "name": "Caltrain",
+      "mode": "RAIL",
+      "region": "bay-area",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": false,
+      "locationHint": "San Francisco Peninsula, CA · Caltrain"
+    },
+    {
+      "id": "vta",
+      "file": "vta.zip",
+      "url": "https://gtfs.vta.org/gtfs_vta.zip",
+      "name": "VTA",
+      "mode": "LRT",
+      "region": "bay-area",
+      "railOnly": false,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "Santa Clara Valley, CA · VTA Light Rail"
+    },
+    {
+      "id": "muni",
+      "file": "muni.zip",
+      "url": "https://data.sf.gov/download/dni7-qpv3/application%2Fzip",
+      "name": "Muni Metro",
+      "mode": "LRT",
+      "region": "bay-area",
+      "railOnly": true,
+      "excludeRouteTypes": ["3", "5"],
+      "mergeDirectionalStops": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "San Francisco, CA · SFMTA Muni Metro",
+      "stopMerges": [
+        { "target": "7217", "aliases": ["6992"], "name": "Embarcadero Metro" },
+        { "target": "5731", "aliases": ["6994"], "name": "Montgomery Metro" },
+        { "target": "5417", "aliases": ["6995"], "name": "Powell Metro" },
+        { "target": "5727", "aliases": ["6997"], "name": "Civic Center Metro" },
+        { "target": "5419", "aliases": ["6996"], "name": "Van Ness Metro" },
+        { "target": "5726", "aliases": ["6998"], "name": "Church Metro" },
+        { "target": "5728", "aliases": ["6991"], "name": "Castro Metro" },
+        { "target": "6739", "aliases": ["6740", "6744", "7755", "7976", "7582"], "name": "West Portal" },
+        { "target": "7166", "aliases": ["7397", "7235", "7405", "3163", "3164", "6695"], "name": "4th & King (Caltrain)" }
+      ]
+    },
+    {
+      "id": "smart",
+      "file": "smart.zip",
+      "url": "https://data.trilliumtransit.com/gtfs/smart-ca-us/smart-ca-us.zip",
+      "name": "SMART",
+      "mode": "RAIL",
+      "region": "bay-area",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": false,
+      "locationHint": "North Bay, CA · SMART Train"
+    },
+    {
+      "id": "mta-subway",
+      "file": "mta-subway.zip",
+      "url": "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip",
+      "name": "NYC Subway",
+      "mode": "METRO",
+      "region": "nyc",
+      "railOnly": true,
+      "mergeTransfers": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "New York, NY · MTA Subway",
+      "stopMerges": [
+        { "target": "127", "aliases": ["725", "902", "A27", "R16"], "name": "Times Sq–42 St" },
+        { "target": "631", "aliases": ["723", "901"], "name": "Grand Central–42 St" },
+        { "target": "635", "aliases": ["L03", "R20"], "name": "14 St–Union Sq" },
+        { "target": "228", "aliases": ["138", "A36", "E01", "R25"], "name": "World Trade Center / Chambers St" },
+        { "target": "229", "aliases": ["418", "A38", "M22"], "name": "Fulton St" },
+        { "target": "235", "aliases": ["D24", "R31"], "name": "Atlantic Av–Barclays Ctr" },
+        { "target": "D17", "aliases": ["R17"], "name": "34 St–Herald Sq" }
+      ]
+    },
+    {
+      "id": "lirr",
+      "file": "lirr.zip",
+      "url": "https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip",
+      "name": "LIRR",
+      "mode": "RAIL",
+      "region": "nyc",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "Long Island & NYC · MTA LIRR"
+    },
+    {
+      "id": "mnr",
+      "file": "mnr.zip",
+      "url": "https://rrgtfsfeeds.s3.amazonaws.com/gtfsmnr.zip",
+      "name": "Metro-North",
+      "mode": "RAIL",
+      "region": "nyc",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": false,
+      "locationHint": "NYC & Hudson Valley / CT · Metro-North"
+    },
+    {
+      "id": "njt-rail",
+      "file": "njt-rail.zip",
+      "url": "https://www.njtransit.com/rail_data.zip",
+      "name": "NJ Transit Rail",
+      "mode": "RAIL",
+      "region": "nyc",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "New York & New Jersey · NJ Transit",
+      "stopMerges": [
+        { "target": "38174", "aliases": ["38187"], "name": "Secaucus Junction" },
+        { "target": "63", "aliases": ["39348"], "name": "Hoboken Terminal" },
+        { "target": "148", "aliases": ["38291"], "name": "Trenton Transit Center" }
+      ]
+    },
+    {
+      "id": "path",
+      "file": "path.zip",
+      "url": "https://data.trilliumtransit.com/gtfs/path-nj-us/path-nj-us.zip",
+      "name": "PATH",
+      "mode": "METRO",
+      "region": "nyc",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "NYC & North Jersey · PATH"
+    },
+    {
+      "id": "cta",
+      "file": "cta.zip",
+      "url": "https://www.transitchicago.com/downloads/sch_data/google_transit.zip",
+      "name": "CTA 'L'",
+      "mode": "METRO",
+      "region": "chicago",
+      "railOnly": true,
+      "mergeTransfers": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": true,
+      "locationHint": "Chicago, IL · CTA 'L'"
+    },
+    {
+      "id": "metra",
+      "file": "metra.zip",
+      "url": "https://schedules.metrarail.com/gtfs/schedule.zip",
+      "name": "Metra",
+      "mode": "RAIL",
+      "region": "chicago",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": false,
+      "locationHint": "Chicagoland · Metra Commuter Rail"
+    },
+    {
+      "id": "amtrak",
+      "file": "amtrak.zip",
+      "url": "https://content.amtrak.com/content/gtfs/GTFS.zip",
+      "name": "Amtrak",
+      "mode": "RAIL",
+      "region": "national",
+      "railOnly": true,
+      "autoIndexRail": true,
+      "defaultAllowTransfers": false,
+      "locationHint": "National Rail · Amtrak",
+      "routeTiers": [
+        { "slug": "acela", "name": "Acela", "tagline": "Business / First · premium", "routeIds": ["40751"] },
+        { "slug": "northeast-regional", "name": "Northeast Regional", "tagline": "Standard reserved fare", "routeIds": ["88"] },
+        { "slug": "keystone", "name": "Keystone Service", "tagline": "Value regional · Philly-Harrisburg", "routeIds": ["94"] }
+      ]
+    }
+  ],
+  "crosswalkMerges": [
+    {
+      "slug": "santa-clara",
+      "name": "Santa Clara",
+      "location": "Santa Clara, CA · Caltrain & Amtrak Capitol Corridor",
+      "region": "bay-area",
+      "feedStops": { "caltrain": "santa_clara", "amtrak": "SCC" }
+    },
+    {
+      "slug": "mountain-view",
+      "name": "Mountain View",
+      "location": "Mountain View, CA · Caltrain & VTA Orange Line",
+      "region": "bay-area",
+      "feedStops": { "caltrain": "mountain_view", "vta": "PS_MVTC" }
+    },
+    {
+      "slug": "tamien",
+      "name": "Tamien",
+      "location": "San Jose, CA · Caltrain & VTA Blue Line",
+      "region": "bay-area",
+      "feedStops": { "caltrain": "tamien", "vta": "PS_TAMN" }
+    },
+    {
+      "slug": "milpitas",
+      "name": "Milpitas",
+      "location": "Milpitas, CA · BART & VTA Orange Line",
+      "region": "bay-area",
+      "feedStops": { "bart": "MLPT", "vta": "PS_MILP" }
+    },
+    {
+      "slug": "oakland-coliseum",
+      "name": "Oakland Coliseum",
+      "location": "Oakland, CA · BART & Amtrak Capitol Corridor",
+      "region": "bay-area",
+      "feedStops": { "bart": "COLS", "amtrak": "OAC" }
+    },
+    {
+      "slug": "richmond",
+      "name": "Richmond",
+      "location": "Richmond, CA · BART & Amtrak Capitol Corridor / San Joaquins",
+      "region": "bay-area",
+      "feedStops": { "bart": "RICH", "amtrak": "RIC" }
+    },
+    {
+      "slug": "berryessa",
+      "name": "Berryessa / North San Jose",
+      "location": "San Jose, CA · BART, VTA Rapid 500 & Light Rail",
+      "region": "bay-area",
+      "feedStops": { "bart": "BERY", "vta": "PS_BRRS" }
+    },
+    {
+      "slug": "san-jose-diridon",
+      "name": "San Jose Diridon",
+      "location": "San Jose, CA · Caltrain, VTA & Amtrak Hub",
+      "region": "bay-area",
+      "feedStops": { "caltrain": "sj_diridon", "vta": "PS_DIRD", "amtrak": "SJC" }
+    },
+    {
+      "slug": "sf-embarcadero",
+      "name": "SF Embarcadero",
+      "location": "San Francisco, CA · BART & Muni Metro Trunk",
+      "region": "bay-area",
+      "feedStops": { "bart": "EMBR", "muni": "7217" }
+    },
+    {
+      "slug": "montgomery-st",
+      "name": "Montgomery Street",
+      "location": "San Francisco, CA · BART & Muni Metro",
+      "region": "bay-area",
+      "feedStops": { "bart": "MONT", "muni": "5731" }
+    },
+    {
+      "slug": "powell-street",
+      "name": "Powell Street",
+      "location": "San Francisco, CA · BART & Muni Metro",
+      "region": "bay-area",
+      "feedStops": { "bart": "POWL", "muni": "5417" }
+    },
+    {
+      "slug": "civic-center-un-plaza",
+      "name": "Civic Center / UN Plaza",
+      "location": "San Francisco, CA · BART & Muni Metro",
+      "region": "bay-area",
+      "feedStops": { "bart": "CIVC", "muni": "5727" }
+    },
+    {
+      "slug": "balboa-park",
+      "name": "Balboa Park",
+      "location": "San Francisco, CA · BART & Muni Metro",
+      "region": "bay-area",
+      "feedStops": { "bart": "BALB", "muni": "5418" }
+    },
+    {
+      "slug": "san-francisco-4th-king",
+      "name": "San Francisco 4th & King",
+      "location": "San Francisco, CA · Caltrain Terminus & Muni N/T",
+      "region": "bay-area",
+      "feedStops": { "caltrain": "san_francisco", "muni": "7166" }
+    },
+    {
+      "slug": "ny-moynihan",
+      "name": "NY Moynihan / Penn Station",
+      "location": "New York, NY · Amtrak, LIRR, NJ Transit & Subway",
+      "region": "nyc",
+      "feedStops": { "amtrak": "NYP", "lirr": "237", "njt-rail": "105", "mta-subway": ["128", "A28"] }
+    },
+    {
+      "slug": "grand-central",
+      "name": "Grand Central Terminal",
+      "location": "New York, NY · Metro-North, LIRR & Subway",
+      "region": "nyc",
+      "feedStops": { "mnr": "1", "lirr": "349", "mta-subway": "631" }
+    },
+    {
+      "slug": "times-sq-42-st",
+      "name": "Times Sq–42 St",
+      "location": "New York, NY · MTA Subway Hub",
+      "region": "nyc",
+      "feedStops": { "mta-subway": "127" }
+    },
+    {
+      "slug": "14-st-union-sq",
+      "name": "14 St–Union Sq",
+      "location": "New York, NY · MTA Subway Hub",
+      "region": "nyc",
+      "feedStops": { "mta-subway": "635" }
+    },
+    {
+      "slug": "world-trade-center",
+      "name": "World Trade Center",
+      "location": "New York, NY · PATH & MTA Subway Complex",
+      "region": "nyc",
+      "feedStops": { "path": "26734", "mta-subway": "228" }
+    },
+    {
+      "slug": "newark",
+      "name": "Newark Penn Station",
+      "location": "Newark, NJ · Amtrak, NJ Transit & PATH",
+      "region": "nyc",
+      "feedStops": { "amtrak": "NWK", "njt-rail": "107", "path": "26733" }
+    },
+    {
+      "slug": "hoboken",
+      "name": "Hoboken Terminal",
+      "location": "Hoboken, NJ · NJ Transit Rail & PATH",
+      "region": "nyc",
+      "feedStops": { "njt-rail": "63", "path": "26730" }
+    },
+    {
+      "slug": "atlantic-barclays",
+      "name": "Atlantic Terminal / Barclays Ctr",
+      "location": "Brooklyn, NY · LIRR & MTA Subway Hub",
+      "region": "nyc",
+      "feedStops": { "lirr": "241", "mta-subway": "235" }
+    },
+    {
+      "slug": "jamaica",
+      "name": "Jamaica",
+      "location": "Queens, NY · LIRR Hub & Subway E/J/Z",
+      "region": "nyc",
+      "feedStops": { "lirr": "102", "mta-subway": "G06" }
+    },
+    {
+      "slug": "harlem-125th",
+      "name": "Harlem–125 St",
+      "location": "New York, NY · Metro-North & Lexington Ave Subway",
+      "region": "nyc",
+      "feedStops": { "mnr": "4", "mta-subway": "621" }
+    },
+    {
+      "slug": "woodside",
+      "name": "Woodside / 61 St",
+      "location": "Queens, NY · LIRR & Subway 7",
+      "region": "nyc",
+      "feedStops": { "lirr": "214", "mta-subway": "712" }
+    },
+    {
+      "slug": "newark-liberty-international-airport",
+      "name": "Newark Liberty International Airport",
+      "location": "Newark, NJ · Amtrak & NJ Transit Rail",
+      "region": "nyc",
+      "feedStops": { "amtrak": "EWR", "njt-rail": "37953" }
+    },
+    {
+      "slug": "new-haven",
+      "name": "New Haven Union Station",
+      "location": "New Haven, CT · Amtrak NEC & Metro-North",
+      "region": "nyc",
+      "feedStops": { "amtrak": "NHV", "mnr": "149" }
+    },
+    {
+      "slug": "stamford",
+      "name": "Stamford",
+      "location": "Stamford, CT · Amtrak NEC & Metro-North",
+      "region": "nyc",
+      "feedStops": { "amtrak": "STM", "mnr": "124" }
+    },
+    {
+      "slug": "trenton",
+      "name": "Trenton Transit Center",
+      "location": "Trenton, NJ · Amtrak NEC & NJ Transit",
+      "region": "nyc",
+      "feedStops": { "amtrak": "TRE", "njt-rail": "148" }
+    },
+    {
+      "slug": "chicago-union",
+      "name": "Chicago Union Station",
+      "location": "Chicago, IL · Amtrak & Metra Hub",
+      "region": "chicago",
+      "feedStops": { "amtrak": "CHI", "metra": "CUS" }
+    },
+    {
+      "slug": "ogilvie-center",
+      "name": "Ogilvie Transportation Center",
+      "location": "Chicago, IL · Metra Union Pacific & CTA Green/Pink",
+      "region": "chicago",
+      "feedStops": { "metra": "OTC", "cta": "41160" }
+    },
+    {
+      "slug": "millennium-station",
+      "name": "Millennium Station",
+      "location": "Chicago, IL · Metra Electric & Loop Hub",
+      "region": "chicago",
+      "feedStops": { "metra": "MILLENNIUM" }
+    },
+    {
+      "slug": "lasalle-chicago",
+      "name": "LaSalle Street / Van Buren",
+      "location": "Chicago, IL · Metra Rock Island & CTA 'L'",
+      "region": "chicago",
+      "feedStops": { "metra": "LSS", "cta": ["40160", "41340"] }
+    },
+    {
+      "slug": "davis-evanston",
+      "name": "Evanston / Davis St",
+      "location": "Evanston, IL · CTA Purple Line & Metra UP-N",
+      "region": "chicago",
+      "feedStops": { "cta": "40050", "metra": "EVANSTON" }
+    },
+    {
+      "slug": "joliet",
+      "name": "Joliet Union Station",
+      "location": "Joliet, IL · Metra Heritage/Rock Island & Amtrak",
+      "region": "chicago",
+      "feedStops": { "amtrak": "JOL", "metra": "JOLIET" }
+    },
+    {
+      "slug": "naperville",
+      "name": "Naperville",
+      "location": "Naperville, IL · Metra BNSF & Amtrak",
+      "region": "chicago",
+      "feedStops": { "amtrak": "NPV", "metra": "NAPERVILLE" }
+    }
+  ],
+  "lines": [
+    {
+      "agency": "caltrain",
+      "agencyName": "Caltrain",
+      "lineId": "mainline",
+      "name": "Caltrain Mainline (San Francisco ↔ Gilroy)",
+      "feed": "caltrain",
+      "mode": "RAIL",
+      "tier": "Regional",
+      "tFastMin": 37.0,
+      "excludedStopIds": ["777402", "777403"],
+      "mainlineAnchorId": "sj_diridon",
+      "startAnchorId": "san_francisco",
+      "majorStopIds": [
+        "san_francisco",
+        "san_bruno",
+        "place_MLBR",
+        "san_mateo",
+        "hillsdale",
+        "redwood_city",
+        "palo_alto",
+        "mountain_view",
+        "sunnyvale",
+        "santa_clara",
+        "sj_diridon",
+        "tamien",
+        "blossom_hill",
+        "morgan_hill",
+        "gilroy"
+      ],
+      "transfersMap": {
+        "san_francisco": "Muni N·T",
+        "place_MLBR": "BART · SFO",
+        "san_mateo": "SamTrans",
+        "hillsdale": "SamTrans",
+        "redwood_city": "SamTrans",
+        "palo_alto": "VTA · Dumbarton",
+        "mountain_view": "VTA Orange",
+        "santa_clara": "Amtrak · ACE · VTA",
+        "sj_diridon": "VTA · Amtrak · ACE",
+        "tamien": "VTA Blue",
+        "gilroy": "VTA 68 · 568"
+      },
+      "slugMap": {
+        "san_francisco": "san-francisco-4th-king",
+        "san_bruno": "san-bruno",
+        "place_MLBR": "millbrae",
+        "broadway": "broadway",
+        "redwood_city": "redwood-city",
+        "mountain_view": "mountain-view",
+        "santa_clara": "santa-clara",
+        "palo_alto": "palo-alto",
+        "sunnyvale": "sunnyvale",
+        "sj_diridon": "san-jose-diridon",
+        "tamien": "tamien",
+        "gilroy": "gilroy"
+      }
+    }
+  ]
+}
