@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Typecheck, Test, Build & Cost Guardrail
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Cloudflare Worker types
+        run: npm run cf-typegen
+
+      - name: Run typecheck (Astro + TypeScript)
+        run: npm run typecheck
+
+      - name: Run Vitest unit and badge suites
+        run: npm test
+
+      - name: Build static assets & Worker bundle
+        run: npm run build
+
+      - name: Verify Cloudflare asset-first & zero-KV guardrails
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const wr = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8"));
+            if (!Array.isArray(wr.kv_namespaces) || wr.kv_namespaces.length !== 0) {
+              throw new Error("Expected empty kv_namespaces for $0 asset-first architecture");
+            }
+            if (wr.assets?.run_worker_first === true) {
+              throw new Error("Global run_worker_first must not be enabled");
+            }
+            const hasBucket = (wr.r2_buckets || []).some((b) => b.binding === "DATA_BUCKET");
+            if (!hasBucket) {
+              throw new Error("Missing R2 binding DATA_BUCKET in dist/server/wrangler.json");
+            }
+            const customDomains = new Set(
+              (wr.routes || [])
+                .filter((r) => typeof r === "object" && r && r.custom_domain === true)
+                .map((r) => r.pattern),
+            );
+            for (const host of ["waitgrade.org", "www.waitgrade.org"]) {
+              if (!customDomains.has(host)) {
+                throw new Error("Missing custom_domain route in dist/server/wrangler.json: " + host);
+              }
+            }
+            for (const p of [
+              "dist/client/index.html",
+              "dist/client/about/index.html",
+              "dist/client/explore/index.html",
+              "dist/client/studio/index.html",
+              "dist/client/calculator/index.html",
+              "dist/client/line/caltrain/mainline/index.html",
+              "dist/client/data/v1/index.json",
+              "dist/client/data/v1/feeds/bart.schedule.json",
+              "dist/client/data/v1/feeds/caltrain.schedule.json",
+              "dist/client/data/v1/feeds/mta-subway.schedule.json",
+              "dist/client/data/v1/feeds/cta.schedule.json",
+              "dist/client/data/v1/feeds/metra.schedule.json"
+            ]) {
+              if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
+            }
+            console.log("Cloudflare Workers asset-first, custom domains, R2 & schedule shard guardrails verified.");
+          '
+
+      - name: Validate snapshot manifest (dry-run)
+        run: npm run publish:r2 -- --dry-run
+
+  deploy:
+    name: Deploy to Cloudflare Workers
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: waitgrade-production-deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://waitgrade.org
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Cloudflare Worker types
+        run: npm run cf-typegen
+
+      - name: Build static assets & Worker bundle
+        run: npm run build
+
+      - name: Verify Cloudflare deployment credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID GitHub Actions secrets."
+            exit 1
+          fi
+
+      - name: Sync snapshots to Cloudflare R2 (incremental)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run publish:r2 -- --remote
+
+      - name: Deploy Worker & static assets to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config dist/server/wrangler.json
+
+      - name: Smoke-check live /api/v1/health endpoint
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if BODY=$(curl -fsSL "https://waitgrade.org/api/v1/health" 2>/dev/null) && node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"; then
+              echo "Live health check passed on https://waitgrade.org: $BODY"
+              exit 0
+            fi
+            echo "Attempt $i: waiting for waitgrade.org TLS/edge propagation..."
+            sleep 10
+          done
+          BODY=$(curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health")
+          node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"
+          echo "Live health check passed on workers.dev fallback (waitgrade.org TLS still provisioning): $BODY"

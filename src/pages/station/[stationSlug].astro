@@ -1,0 +1,139 @@
+---
+import StationBoard from "../../islands/StationBoard.tsx";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import {
+  loadEdgeIndex,
+  resolveOrEvaluateStationEdge,
+} from "../../data/edge.js";
+import { renderBadgeHtml } from "../../design-system/badge.js";
+import { modePillHtml } from "../../design-system/icons.js";
+
+export const prerender = false;
+
+const { stationSlug } = Astro.params;
+const cleanSlug = (stationSlug ?? "").trim().toLowerCase();
+const [station, index] = await Promise.all([
+  resolveOrEvaluateStationEdge(Astro.request, cleanSlug),
+  loadEdgeIndex(Astro.request),
+]);
+
+Astro.response.headers.set("X-WaitGrade-Spec", "0.1");
+if (station) {
+  Astro.response.headers.set(
+    "Cache-Control",
+    "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+  );
+} else {
+  Astro.response.status = 404;
+  Astro.response.headers.set("Cache-Control", "no-store");
+}
+
+const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
+const indexedStationSlugs = station
+  ? station.destinations.map((d) => d.destSlug).filter((slug) => indexedSet.has(slug))
+  : [];
+const primaryBest = station
+  ? (station.bestByTier.Urban ??
+     station.bestByTier.Regional ??
+     station.bestByTier["Inter-City"] ??
+     station.bestByTier["Long-Distance"])
+  : null;
+const dateSummary = station
+  ? Object.entries(station.sampleDates)
+      .map(([k, v]) => `${k} ${v}`)
+      .slice(0, 3)
+      .join(" · ")
+  : "";
+---
+
+<BaseLayout
+  title={station ? `${station.name} — Station WaitGrades` : `Station Not Found — WaitGrade`}
+  description={
+    station
+      ? `Weekday and weekend WaitGrade scores across all services departing ${station.name} (${station.location}).`
+      : "This station was not found in the WaitGrade index."
+  }
+  activeNav="stations"
+>
+  {!station ? (
+    <div style="padding:52px 20px;">
+      <div class="container-hero web-card" style="padding:32px 24px; text-align:center;">
+        <h1 style="font-size:24px; font-weight:800; color:#0B0D10; margin-bottom:8px;">
+          Station not found in current feeds
+        </h1>
+        <p style="font-size:14.5px; color:#475569; margin-bottom:20px;">
+          No active rail or metro schedule was found for <span class="mono">{cleanSlug}</span>.
+        </p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <a href="/explore" class="soft-chip" style="padding:8px 14px; font-weight:700; font-size:13px;">Browse all stations →</a>
+          <a href="/" class="link" style="padding:8px 14px; font-size:13px;">Back to trip lookup</a>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div style="padding:28px 20px 36px;">
+      <div class="container-narrow">
+        <!-- Station Hero Header -->
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:14px; margin-bottom:18px;">
+          <div>
+            <div style="font-size:13px; font-weight:600; color:#64748B; margin-bottom:4px;">
+              {station.location}
+            </div>
+            <h1 style="font-size:clamp(26px, 4vw, 31px); font-weight:800; letter-spacing:-0.5px; color:#0B0D10;">
+              {station.name}
+            </h1>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px;">
+              {station.services.map((s) => (
+                <span style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#334155; font-weight:600;">
+                  <Fragment set:html={modePillHtml(s.mode)} />
+                  <span>{s.name}</span>
+                </span>
+              ))}
+              {station.lineLinks?.map((ll) => (
+                <a href={`/line/${ll.agency}/${ll.lineId}`} class="soft-chip" style="padding:3px 10px; font-size:11.5px; font-weight:600; color:#005EA5;">
+                  {ll.label} →
+                </a>
+              ))}
+            </div>
+            {dateSummary && (
+              <div class="mono" style="font-size:11px; color:#64748B; margin-top:6px;">
+                Schedule snapshot: {dateSummary}
+              </div>
+            )}
+          </div>
+
+          {primaryBest && (
+            <div style="text-align:right;">
+              <div style="font-size:11px; font-weight:700; letter-spacing:0.4px; color:#64748B; margin-bottom:4px;">
+                HIGHEST FREQUENCY CORRIDOR
+              </div>
+              <Fragment set:html={renderBadgeHtml({
+                wd: primaryBest.wdGrade,
+                we: primaryBest.weGrade,
+                size: "compact",
+                lockup: "right",
+                condense: primaryBest.wdGrade === primaryBest.weGrade && primaryBest.wdGrade !== "—",
+                width: "slim",
+              })} />
+            </div>
+          )}
+        </div>
+
+        <!-- Interactive Filter + Destination List -->
+        <StationBoard client:load station={station} indexedStationSlugs={indexedStationSlugs} />
+
+        <!-- Quiet Station Actions Footer -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:16px; font-size:12.5px; color:#64748B;">
+          <span>Need a posted sign for platforms or displays?</span>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <a href={`/studio?preset=${station.slug}`} class="link">Print {station.name} station poster →</a>
+            <span>·</span>
+            <a href={`/badge/station/${station.slug}.svg`} class="link" style="color:#475569; font-weight:500;">Embed badge SVG</a>
+            <span>·</span>
+            <a href={`/api/v1/station/${station.slug}`} class="link" style="color:#475569; font-weight:500;">JSON</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  )}
+</BaseLayout>

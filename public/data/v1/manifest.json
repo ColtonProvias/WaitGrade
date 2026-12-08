@@ -1,0 +1,832 @@
+{
+  "generatedAt": "2026-12-08T23:06:18.741Z",
+  "specVersion": "0.1",
+  "totalFiles": 206,
+  "totalBytes": 3717746,
+  "files": {
+    "feeds/amtrak.schedule.json": {
+      "bytes": 143952,
+      "sha256": "653c071ebfe76cb228d708f13e4c872aa181695de14f6c7ed7eb37510f26fdc0"
+    },
+    "feeds/bart.schedule.json": {
+      "bytes": 57762,
+      "sha256": "d35c8910a1b9d6f0a38e019d8dd90379d2bfb0d2319c2712c6852e752476544a"
+    },
+    "feeds/caltrain.schedule.json": {
+      "bytes": 8782,
+      "sha256": "03bdd2852e7047954329575b407766f97ab70256f6dee842153bdf2a846ca991"
+    },
+    "feeds/cta.schedule.json": {
+      "bytes": 94965,
+      "sha256": "2dcdded3e4c25bac09394bce2abacaf24a763537b6a680756fa7c656517b790f"
+    },
+    "feeds/lirr.schedule.json": {
+      "bytes": 127840,
+      "sha256": "2ed616573627c3c29e922ef9d188907aaa7dd6bd87c1b6c7d95ec06f3e821ddc"
+    },
+    "feeds/metra.schedule.json": {
+      "bytes": 67231,
+      "sha256": "9c24ff41901d9d8c5ee6835ce0904e21331a96dd1a91591940fc668bf457255f"
+    },
+    "feeds/mnr.schedule.json": {
+      "bytes": 72705,
+      "sha256": "bb39312d4955275bf18206c2d63f581b967d982f33a125a47ac13ff4aaa8e5ed"
+    },
+    "feeds/mta-subway.schedule.json": {
+      "bytes": 1631966,
+      "sha256": "d2cd55d8816e3000b2c5826e33e76120efda0dc445aeafd0084d44290dda0900"
+    },
+    "feeds/muni.schedule.json": {
+      "bytes": 116167,
+      "sha256": "fc67fdd2b1967eaa89fc209ed03dce53707a4c0e62ab15d704ae2fd9e476e0d5"
+    },
+    "feeds/njt-rail.schedule.json": {
+      "bytes": 134272,
+      "sha256": "6499e85e94acefdcdaee654a4d7832c2c723a1681af5e4969dd3fad1e7c2c729"
+    },
+    "feeds/path.schedule.json": {
+      "bytes": 23442,
+      "sha256": "ae3848cd5c8e7e78d4bc009fada114d75bad6202f46293365f2cf46f1bfc669d"
+    },
+    "feeds/smart.schedule.json": {
+      "bytes": 3738,
+      "sha256": "68834d47d2a03bad48197ea4abf523f671ea71e28fea13c4ae068e297034b318"
+    },
+    "feeds/vta.schedule.json": {
+      "bytes": 28660,
+      "sha256": "543a97f1df00480e16ce857f8f55c99776603ef4324cd0e69413056894d43f6f"
+    },
+    "index.json": {
+      "bytes": 557403,
+      "sha256": "b243d58d267ee78e01ab5c1610ed1d46aea4218731db89cee8c28bcb9f8fe4bd"
+    },
+    "lines/caltrain__mainline.json": {
+      "bytes": 24924,
+      "sha256": "15312eafa628111f984c54e987386b4e7d0e862fb334c04cca02dc132288d5b6"
+    },
+    "stations/12th-st-oakland.json": {
+      "bytes": 1900,
+      "sha256": "e8cc37e7a0905404c84f55f688a7503e03180301ef18aa75d1eb6a812bb10a56"
+    },
+    "stations/14-st-union-sq.json": {
+      "bytes": 1474,
+      "sha256": "02ba68f513aad2b9ebccda6c960e7bc6262ae2623932a7cc78137a84eb22e5ea"
+    },
+    "stations/antioch.json": {
+      "bytes": 1211,
+      "sha256": "ef4afc2e4e6025c2c1af443453bbd0c9e5dc603922c2eb345b4d0930b7a6cfb2"
+    },
+    "stations/atlantic-barclays.json": {
+      "bytes": 1194,
+      "sha256": "c183755602e3b606c0d0df643250f7b630d73fdccfbe40587ca890c1cd40f3db"
+    },
+    "stations/berryessa.json": {
+      "bytes": 1814,
+      "sha256": "89fec8d637b45ca9ecb7bb1b88c961a6752f903d159aa00874119b45703295bf"
+    },
+    "stations/boston-south.json": {
+      "bytes": 1017,
+      "sha256": "5028ec65795ff28b4a73c6d12c4dbcecc054b8162f0c5548d32c51b8e472e5eb"
+    },
+    "stations/broadway.json": {
+      "bytes": 1397,
+      "sha256": "67c0d2e9fe4a0a836f4184604d10d78e6390751ada1cc784813b29258d773846"
+    },
+    "stations/chicago-union.json": {
+      "bytes": 2107,
+      "sha256": "bf6bc267d40e60b56aa25c1d6c9c8f4227990a076bcb17fc23d79758af88e4c0"
+    },
+    "stations/clark-lake.json": {
+      "bytes": 1797,
+      "sha256": "2a9f74888ac6615e7663d0c298c2ad005c0bcb238b3e0726c6d93d3e4bb2e2fe"
+    },
+    "stations/daly-city.json": {
+      "bytes": 1916,
+      "sha256": "22a02b44dea095c91ca8ef5b0790077811d739ea702114c5406e56f57ee190e6"
+    },
+    "stations/davis-evanston.json": {
+      "bytes": 1282,
+      "sha256": "c2217d7db37a526c5486940914282086a807d1c605520c28d00b7fd0b40b21c2"
+    },
+    "stations/gilroy.json": {
+      "bytes": 906,
+      "sha256": "a845aa62f35d867d61eb9c2d3f14ec0974d47094da7a89b87b613d33522d500b"
+    },
+    "stations/grand-central.json": {
+      "bytes": 2790,
+      "sha256": "f544e509686b4070a89a8c5a020c19f813475eedabb55445fe16681b58916f0f"
+    },
+    "stations/hoboken.json": {
+      "bytes": 833,
+      "sha256": "d0ca77be2439d4e78e7c2f5ecbe203d3bb4ec42fc2d5037c9eb2884eaea8c3c3"
+    },
+    "stations/jamaica.json": {
+      "bytes": 1429,
+      "sha256": "73159bd8b6c6e6c440611db6e8558e52c858ae9700e419930f3458b7c12300de"
+    },
+    "stations/los-angeles-union.json": {
+      "bytes": 1101,
+      "sha256": "5c6062de35f32fb39f04691e9c00ab259632635b6fd233d9c8a75f766c4bfda4"
+    },
+    "stations/millbrae.json": {
+      "bytes": 3443,
+      "sha256": "6d5c38e5806225b4c90dbc9a22cf7d54c199e2a934c39f7e4d2176bee78d5484"
+    },
+    "stations/millennium-station.json": {
+      "bytes": 785,
+      "sha256": "11f608b9747dc0365ea727ae32a5d958ed9a920d4b4c2a6818a3d91fcacc0b1f"
+    },
+    "stations/milwaukee.json": {
+      "bytes": 692,
+      "sha256": "b2b74a80fc083ab9297dea72956bee761a6a40bc5db4accd16f8a3128b09973d"
+    },
+    "stations/naperville.json": {
+      "bytes": 814,
+      "sha256": "6e133af094d35068f1c94876e9c8f9bbfd084a7e5851da6b286edda343159eaf"
+    },
+    "stations/newark.json": {
+      "bytes": 1280,
+      "sha256": "1717d1fa4b777638057b0fddb968dac0e63a12ae011f2b5a7917db3bf4e44b18"
+    },
+    "stations/ny-moynihan.json": {
+      "bytes": 3543,
+      "sha256": "5aa9f8e495289dceb7fd2b6751efab9ddbd4ab3ec2fda549bdabb1165c8aed30"
+    },
+    "stations/ogilvie-center.json": {
+      "bytes": 1137,
+      "sha256": "7c91d08cfde0be26614ce5265e2e257200306e39407af442ce3851699b35086c"
+    },
+    "stations/ohare.json": {
+      "bytes": 1054,
+      "sha256": "242647060a677ae7ce458ba12cb4e27120fdc55bce6b9e80dcc73b9842d44006"
+    },
+    "stations/palo-alto.json": {
+      "bytes": 1765,
+      "sha256": "f8ba922032d69b00942d2b9f2dd465c340c5f14b4f983ea3cd71fd513596b502"
+    },
+    "stations/philadelphia-30th.json": {
+      "bytes": 1325,
+      "sha256": "5196ee55340e128408b914564c5b07bd7a4d91afd3ffcc7ab164a03a645cc692"
+    },
+    "stations/richmond.json": {
+      "bytes": 1521,
+      "sha256": "9cf007ce8cce445ddd9f47acaa2d5f1d0ac61d6ef1ac5795ac499efdde9b2e58"
+    },
+    "stations/roosevelt-chicago.json": {
+      "bytes": 1051,
+      "sha256": "ff65ce38d22fc47295058df4c7643b6c79311a5cad9f05a4ba5cb47ffaf04fe3"
+    },
+    "stations/sacramento.json": {
+      "bytes": 709,
+      "sha256": "dce28c7c82978359836b45b40a21bc88729d3ea4fb56204511757b29f125a424"
+    },
+    "stations/san-bruno.json": {
+      "bytes": 1800,
+      "sha256": "7a4544fd375105f8afa329f3600273b3946a101c5854a1479d15cb1aaeaee8ac"
+    },
+    "stations/san-diego.json": {
+      "bytes": 710,
+      "sha256": "ef1e4958635abd82473e7676dc54d5064bdfed9e09da6f6853560d921a7dcd43"
+    },
+    "stations/san-francisco-4th-king.json": {
+      "bytes": 2469,
+      "sha256": "2daafb533bf8f9af15b1f9070939aae98d72e66ca8f87275b542adc62ebb99ab"
+    },
+    "stations/san-jose-diridon.json": {
+      "bytes": 4615,
+      "sha256": "28bbf74813c7340e7b38538055e9d577da06e02a5b94f01bc5c84c05c46c118b"
+    },
+    "stations/sf-embarcadero.json": {
+      "bytes": 3224,
+      "sha256": "46df2b3e3f1a3a45c9120e943dec4083308d75a757e9ac0ad423892146e85a3b"
+    },
+    "stations/sfo-airport.json": {
+      "bytes": 1881,
+      "sha256": "7354db64e9b5e57ca5bc4b69b3080df07d28846c93c207240b005ca56ba8f2eb"
+    },
+    "stations/shin-osaka.json": {
+      "bytes": 4548,
+      "sha256": "013eb7658cf3886b8af4a184b8d992e6a7628801be8645df8bcad348714fe334"
+    },
+    "stations/smart-larkspur.json": {
+      "bytes": 1523,
+      "sha256": "202f033df68078242220e313f8da25bb02868aa8ff52c48b0a0312ec0e1706c1"
+    },
+    "stations/st-louis.json": {
+      "bytes": 685,
+      "sha256": "956332653f5e3cfb549e96b5f057bc745ff4554059be25746689ad91ccbb20a7"
+    },
+    "stations/sunnyvale.json": {
+      "bytes": 2049,
+      "sha256": "068471d60804fe417efd5b8ffc6aebb126168524438d5796509dddfc25a0423f"
+    },
+    "stations/times-sq-42-st.json": {
+      "bytes": 1838,
+      "sha256": "8573759ac6c3a89eff7eb691ae3f6c49a9ab9a45828837100fad4392330d2b88"
+    },
+    "stations/tokyo.json": {
+      "bytes": 861,
+      "sha256": "ea507178257af637a35eb96b9a87a04c0faf2116d0263809d7934e064e59a57d"
+    },
+    "stations/washington-union.json": {
+      "bytes": 1026,
+      "sha256": "6d76f40fca5ae3e4272d29404b86adba24d01cda01cbf61bb5fd6b7b0cd331b1"
+    },
+    "stations/west-portal.json": {
+      "bytes": 1368,
+      "sha256": "eae7fe8e6c29c672b58fb2f865863be4fdb1d928a70a4ea86e236bff248c0fcf"
+    },
+    "stations/world-trade-center.json": {
+      "bytes": 1485,
+      "sha256": "a20e575c58cc26ff6860f7f5043a0846d3e9d79ffc141d30be3e5c968f0a5c52"
+    },
+    "studio.json": {
+      "bytes": 37667,
+      "sha256": "1d711bf9226950572aa3ec4fc0a8ce2dd7ece7f7d43087f1476ff16084e23b16"
+    },
+    "trips/12th-st-oakland__antioch.json": {
+      "bytes": 2669,
+      "sha256": "9ff52d874157672bdb991389ac5fed801b1d6b2553b266ef03934322f0381366"
+    },
+    "trips/12th-st-oakland__berryessa.json": {
+      "bytes": 3228,
+      "sha256": "55e4c4761ab1b4249364624667d103b1f44e87f2c0f0e8329bce838eb018951a"
+    },
+    "trips/12th-st-oakland__daly-city.json": {
+      "bytes": 3601,
+      "sha256": "8d712aac4e57fed7f2b054836a87fd656543749ff2f7df83cc3fa1f71ef0212a"
+    },
+    "trips/12th-st-oakland__richmond.json": {
+      "bytes": 3229,
+      "sha256": "27ba62095eb2129f64633ca0c88218c8c7c008892ce6d29c2136820241c64b8e"
+    },
+    "trips/12th-st-oakland__sf-embarcadero.json": {
+      "bytes": 3606,
+      "sha256": "0e081780bc1ad99c03ea3f29c2280509b62661f98d1f1ab39c18641bad72ad65"
+    },
+    "trips/14-st-union-sq__atlantic-barclays.json": {
+      "bytes": 7258,
+      "sha256": "c67b9da51b0881acf86d123f1a3022d5b9206710853ad0aa959e024af66e11f6"
+    },
+    "trips/14-st-union-sq__grand-central.json": {
+      "bytes": 7827,
+      "sha256": "25f84b9638016a77bba24a64bc08c293743da6208286431dba1f95a141818639"
+    },
+    "trips/14-st-union-sq__times-sq-42-st.json": {
+      "bytes": 8567,
+      "sha256": "b19757e496556f7136a8e08d6e5524e31840f33db7e51f58977c3b7ed3fc901a"
+    },
+    "trips/antioch__12th-st-oakland.json": {
+      "bytes": 2677,
+      "sha256": "7c37392f58521c1ba7f0e25be385984981b8e8308cb415c2172ecd182865be36"
+    },
+    "trips/antioch__sf-embarcadero.json": {
+      "bytes": 2675,
+      "sha256": "1a1ee04ecd5cbfdd8a9dd561a2af8d6cac5e38ca1cb6d94144b680021af96442"
+    },
+    "trips/antioch__sfo-airport.json": {
+      "bytes": 2662,
+      "sha256": "4e38adfacfbff6a28a12be9e96b1b4b3528782dede30522f480b5eade10c6c38"
+    },
+    "trips/atlantic-barclays__14-st-union-sq.json": {
+      "bytes": 7926,
+      "sha256": "04859f0e60ab40292126c8f3b5f6933d05079063861839eadf50d41d18f59acb"
+    },
+    "trips/atlantic-barclays__jamaica.json": {
+      "bytes": 2836,
+      "sha256": "9c7c9b3aa7d6d8d030aae4a788dffb9cea4d56bfb4366439aee6a6d661fc21ca"
+    },
+    "trips/berryessa__12th-st-oakland.json": {
+      "bytes": 3159,
+      "sha256": "891f50110627215bf31f24f736ecab5315949145d64780193afa16b6039ab0b4"
+    },
+    "trips/berryessa__richmond.json": {
+      "bytes": 3128,
+      "sha256": "6d3a46b0d0ed0e39948b3afde10d0f9a2180c0e05b7b710c421f6e8ac60dfc88"
+    },
+    "trips/berryessa__san-jose-diridon.json": {
+      "bytes": 2801,
+      "sha256": "fa85f857735143e5f37967a918bef3ff7ae87fbb2727910ebcc5e87333aa168a"
+    },
+    "trips/berryessa__sf-embarcadero.json": {
+      "bytes": 2691,
+      "sha256": "207142b2bc2585f5a6ce52e7857328b7a7183189edc0585ce726fabb378f1bcd"
+    },
+    "trips/boston-south__ny-moynihan.json": {
+      "bytes": 2192,
+      "sha256": "96a33418a3596ce8b2c1406ad522314e397c2871a335bc4bf6a12c0f27343efb"
+    },
+    "trips/boston-south__philadelphia-30th.json": {
+      "bytes": 2160,
+      "sha256": "79ca8af0c48adbefe4bed64f797109ead5b1ae13036c3451193347d1b37654db"
+    },
+    "trips/broadway__millbrae.json": {
+      "bytes": 2226,
+      "sha256": "fda4036a5ade78e2903d66a82336c7a29820f612806fd54e4a45d7302779a4ca"
+    },
+    "trips/broadway__palo-alto.json": {
+      "bytes": 2242,
+      "sha256": "650320f3df0ef403a48850ac4ed88960a311521fe6c610d0de714d8803f99502"
+    },
+    "trips/broadway__san-francisco-4th-king.json": {
+      "bytes": 2268,
+      "sha256": "1fd50e42bee6a888b162501f09b3b85baab47bbe5c1c0466f51ebe2d2451bbbb"
+    },
+    "trips/chicago-union__aurora.json": {
+      "bytes": 2255,
+      "sha256": "02b4f223ecefc5d8ff5868c452da4e7ad5e62782cde7106e81744189367443a0"
+    },
+    "trips/chicago-union__joliet.json": {
+      "bytes": 1958,
+      "sha256": "2550aa6b1fda2c69f66e4218733357127f81d6fc9680aa5756eac33c3d869d40"
+    },
+    "trips/chicago-union__milwaukee.json": {
+      "bytes": 2068,
+      "sha256": "4a937c68db2a0a9247e75954271d6d350ca21f5a3eb8659c77c3cb5b4eb04805"
+    },
+    "trips/chicago-union__naperville.json": {
+      "bytes": 2801,
+      "sha256": "c5b3b5ee95d7c9bcfe230f9249f870805ca35b21021c27645bb98377ac105bca"
+    },
+    "trips/chicago-union__st-louis.json": {
+      "bytes": 2032,
+      "sha256": "4dce354c635785654e85a051005209d44746d621395ee59b5beac5cf9d051417"
+    },
+    "trips/clark-lake__davis-evanston.json": {
+      "bytes": 2309,
+      "sha256": "6ab4c1d1d04b901475dda0c40b2e280d11d630474c7ef062f9d70eb341242d7e"
+    },
+    "trips/clark-lake__midway.json": {
+      "bytes": 3621,
+      "sha256": "ad5ebbe88c0bbd546119b6706104174ce9588f37511940f7a774ff8622eec8e4"
+    },
+    "trips/clark-lake__ohare.json": {
+      "bytes": 5890,
+      "sha256": "81867c78e3f0c61a8de05120fcdfd5b686716e941baa73436237cb61026da4b6"
+    },
+    "trips/clark-lake__roosevelt-chicago.json": {
+      "bytes": 7048,
+      "sha256": "282169555b482d30772047b2cfae319c934dbc914edfa7f650006b5d893dd97d"
+    },
+    "trips/daly-city__12th-st-oakland.json": {
+      "bytes": 3535,
+      "sha256": "ff3795db621fb2d87e40602503265f777d9ae17266e6fa8d1fc2b4f9c1d16bdf"
+    },
+    "trips/daly-city__berryessa.json": {
+      "bytes": 2720,
+      "sha256": "1c95c59869dc18ab7aef86ee71cdf18f5a2e82126e1d7d105c93d21e57c473e8"
+    },
+    "trips/daly-city__millbrae.json": {
+      "bytes": 2613,
+      "sha256": "55068f25b184880548ca80c94e36b8ea34da700f70f73f5850cafb4411f17260"
+    },
+    "trips/daly-city__sf-embarcadero.json": {
+      "bytes": 4642,
+      "sha256": "03ae40fe1d3f479cbdd905fa5ef18fea3795d42eeb075202880bfae07b5199e8"
+    },
+    "trips/daly-city__sfo-airport.json": {
+      "bytes": 3386,
+      "sha256": "1a3b2ee5cc1f9988e70b7ef2b67d2c2f9738c64be280cc170fcac86c407587af"
+    },
+    "trips/davis-evanston__clark-lake.json": {
+      "bytes": 2235,
+      "sha256": "f221208ff50f1938ae6cc9836581b3e3206d280adb6c035b9d89e2a25463b190"
+    },
+    "trips/davis-evanston__ogilvie-center.json": {
+      "bytes": 2257,
+      "sha256": "24094b54655148029c7eda29d9ef6f5e391a5b6b887726f650df07c527ed85d6"
+    },
+    "trips/gilroy__san-jose-diridon.json": {
+      "bytes": 1972,
+      "sha256": "50f40528f7ea52d2ac684e43fdff7acb61e8e72bc563078fea51ae065a77b933"
+    },
+    "trips/grand-central__14-st-union-sq.json": {
+      "bytes": 8254,
+      "sha256": "475aa9e59940adb34450f42f0c0e5703f2bed68e7e6cee39ee1218c571ab64f1"
+    },
+    "trips/grand-central__harlem-125th.json": {
+      "bytes": 4668,
+      "sha256": "e50a618a17daecaaf0461cdc9bb902edfb212d8c9999ac1bd4c99daf19c68b84"
+    },
+    "trips/grand-central__jamaica.json": {
+      "bytes": 3024,
+      "sha256": "7eabd1d06f5c732c29b78c66e1a4327def811bebae06af8c34eab224bddb6edb"
+    },
+    "trips/grand-central__new-haven.json": {
+      "bytes": 2455,
+      "sha256": "6f4dab49a5e1035b3130be6fa221d3d7cbd9e788ff1d428384b5629495211cd8"
+    },
+    "trips/grand-central__stamford.json": {
+      "bytes": 3444,
+      "sha256": "c8bd03adbbb631f83fc190a5b38b128d48cedae2874f38623484b56426e2446b"
+    },
+    "trips/grand-central__times-sq-42-st.json": {
+      "bytes": 7477,
+      "sha256": "5544fd92f262646f3d17137af9ff458c55aabe56bcacedb34ab502a756ce956f"
+    },
+    "trips/hoboken__world-trade-center.json": {
+      "bytes": 2792,
+      "sha256": "82e032818a8588b455e786647c97eaacf647bffa174bc99b960e5028bc1b62fa"
+    },
+    "trips/jamaica__atlantic-barclays.json": {
+      "bytes": 2806,
+      "sha256": "0a6b554097b3467c0ece734cef8b797435dd4282907e4fb983e8795deab6c734"
+    },
+    "trips/jamaica__grand-central.json": {
+      "bytes": 3004,
+      "sha256": "9e40bce4662fd30e1cf1368b214073369fa40153d16d773c0027151258c4011b"
+    },
+    "trips/jamaica__ny-moynihan.json": {
+      "bytes": 3944,
+      "sha256": "60bb3e12e86f3493a28b895efabe59d5bf6ea598c2d8b2b7fc6895a16dfba481"
+    },
+    "trips/los-angeles-union__san-diego.json": {
+      "bytes": 2144,
+      "sha256": "6501d77f2e5cbdd9ba5b8c336547dc088f2a603e52507a8a66b4fa43e308e416"
+    },
+    "trips/los-angeles-union__san-jose-diridon.json": {
+      "bytes": 1970,
+      "sha256": "d25045202bdb4962e79ca6bea12e5de7407c419b4df7b2310ef828ea6fed1281"
+    },
+    "trips/millbrae__12th-st-oakland.json": {
+      "bytes": 2688,
+      "sha256": "4ab01abca9051f645e1c1d4d0721f3f65bdd87df15aa235b973b3a3fc6e20f17"
+    },
+    "trips/millbrae__broadway.json": {
+      "bytes": 2220,
+      "sha256": "2e037897ebf29561d6c6896f30ea9d04e633c37bfaf4e5c64a83b17bfd665788"
+    },
+    "trips/millbrae__daly-city.json": {
+      "bytes": 2666,
+      "sha256": "fa7122e7fb4460e93030718f320dcb3e8505058ac2540742e0cb070225a6a91b"
+    },
+    "trips/millbrae__palo-alto.json": {
+      "bytes": 2940,
+      "sha256": "21244766a60f9128c9524cb6aa4fc6257cf83a490f76ed3f090530551f31bfde"
+    },
+    "trips/millbrae__san-francisco-4th-king.json": {
+      "bytes": 2488,
+      "sha256": "a0ef2f19a266337729a8a3f49d7c141b95c55ee2c934389e8f4ca88ea4686cec"
+    },
+    "trips/millbrae__san-jose-diridon.json": {
+      "bytes": 2472,
+      "sha256": "e8dbeabe10fdd5ba93931f83053f9367b322ee534c5504899ce34e0dbca17a75"
+    },
+    "trips/millbrae__sf-embarcadero.json": {
+      "bytes": 2685,
+      "sha256": "09e99a4791136a8344e1be835df69f85ff1f029d5ca9048381dfc9c5ba5b2613"
+    },
+    "trips/millbrae__sfo-airport.json": {
+      "bytes": 2701,
+      "sha256": "cdfdc157cf1cfe7323506116075448d80d88fdad4cf30cd6c91f81ccba0e87c0"
+    },
+    "trips/millennium-station__hyde-park-51st-53rd.json": {
+      "bytes": 2493,
+      "sha256": "22a764b3bfd4b34f884a3a63e7cc1d8d2d2bb0aa91bc08f2dc8be7d3ec3d1b9b"
+    },
+    "trips/milwaukee__chicago-union.json": {
+      "bytes": 2063,
+      "sha256": "77e5771852aa7f66d4e347ed99f8491151194520679d0596b85ed86f5c57a1a3"
+    },
+    "trips/naperville__chicago-union.json": {
+      "bytes": 2255,
+      "sha256": "02e4baa12fddf7f61a5ca45b6a49f98e35c34f142e3055a4135e365c37299798"
+    },
+    "trips/newark__ny-moynihan.json": {
+      "bytes": 2961,
+      "sha256": "79e78e91e771b76126ee8b333a5c906ab27678acb372baaaae8b193782a663f3"
+    },
+    "trips/newark__world-trade-center.json": {
+      "bytes": 3062,
+      "sha256": "2bc96377355f216b873e117abdb0e99f7c0253cccd142cde0a9704582f035a44"
+    },
+    "trips/ny-moynihan__boston-south.json": {
+      "bytes": 2189,
+      "sha256": "6fd23db25e4b16fa7b8baead244668058b9a0916ed524f4eef60da5040119de9"
+    },
+    "trips/ny-moynihan__jamaica.json": {
+      "bytes": 3874,
+      "sha256": "4751d70956ea9e6dc6e7afef48d7581f08866d13991efe81b5c9bbbf0f06a1bb"
+    },
+    "trips/ny-moynihan__newark.json": {
+      "bytes": 2967,
+      "sha256": "0d62072cbc2d42532e72ecfd66604adf99855c62eaf80ce87a3629c4a9bf1e98"
+    },
+    "trips/ny-moynihan__philadelphia-30th.json": {
+      "bytes": 7090,
+      "sha256": "8dd436c060cdae1640f22e8bc3acd4b6ddd07c7bd2ccaa1478066c9be6b6d8a3"
+    },
+    "trips/ny-moynihan__times-sq-42-st.json": {
+      "bytes": 8148,
+      "sha256": "2bd10155b82bf395f35790e876e45e217dc8178cc38105bfb7b5a570db73cee8"
+    },
+    "trips/ny-moynihan__trenton.json": {
+      "bytes": 2456,
+      "sha256": "aba8bcf57c30fd1d7adc227770cadb6e13f0b60270cf99b88e6e447618141d3b"
+    },
+    "trips/ny-moynihan__washington-union.json": {
+      "bytes": 5492,
+      "sha256": "451ac52ae1f8fe6cfe472f2deae8d6e22aa9fe2f7f2fbf948561e7e43b35e17d"
+    },
+    "trips/ny-moynihan__woodside.json": {
+      "bytes": 3079,
+      "sha256": "574db2c0ae4dc42ceae46464df1f533444f429c3cfb946bd42e93eb8136a77ff"
+    },
+    "trips/ogilvie-center__clark-lake.json": {
+      "bytes": 5562,
+      "sha256": "09b7611891951fef517a164c6fbb5cc69a06322d181584c0fbc42495eac5b560"
+    },
+    "trips/ogilvie-center__davis-evanston.json": {
+      "bytes": 2256,
+      "sha256": "20a452119f782abeea899bd7f7cebe1816c57dde46a535023c5634ebc5771fab"
+    },
+    "trips/ohare__clark-lake.json": {
+      "bytes": 4389,
+      "sha256": "28ccf8a203919c0b3ac78a61e0ee0a51d20ef74ea118942e24cc6535446f6a3e"
+    },
+    "trips/ohare__lasalle-chicago.json": {
+      "bytes": 4392,
+      "sha256": "73408aa3913b1801b822ef0e6817829773c3401d35f742144163990cac290ab7"
+    },
+    "trips/palo-alto__millbrae.json": {
+      "bytes": 2463,
+      "sha256": "ff6590b6db9d161cb3e5e27243e63cf863cc4bb7f606888162b8dc1b0f7f6efb"
+    },
+    "trips/palo-alto__san-francisco-4th-king.json": {
+      "bytes": 2485,
+      "sha256": "41a35ba876a1e6b05ef998ec799456df794c31fb28dacf1ca1f5c2c53794e37e"
+    },
+    "trips/palo-alto__san-jose-diridon.json": {
+      "bytes": 2470,
+      "sha256": "2de4223c76dab89312ab68b783eab68704eb265e7e03469ae55522bb49c9af18"
+    },
+    "trips/palo-alto__sunnyvale.json": {
+      "bytes": 2454,
+      "sha256": "86add895af26d4911ae945a9b2ae1d8e1c876a9e2533bcee431b52910f88668e"
+    },
+    "trips/philadelphia-30th__boston-south.json": {
+      "bytes": 2150,
+      "sha256": "cdb0dd9ad06821f32669db4b0a017b204019a0ed9d39b960b482a012e8735d61"
+    },
+    "trips/philadelphia-30th__ny-moynihan.json": {
+      "bytes": 2575,
+      "sha256": "44b1a2a1cf33a9070c84c546f497a67e8286e343c15a69afdd79ada8fa9f062a"
+    },
+    "trips/philadelphia-30th__washington-union.json": {
+      "bytes": 2494,
+      "sha256": "be3f43ecf22dcff5968cfa3e5c4980f637a73a65796ec2df4367f69a71d80fd9"
+    },
+    "trips/richmond__12th-st-oakland.json": {
+      "bytes": 3219,
+      "sha256": "aa47965552b8acdadaa73c74828e956558fef6c497314def08e0648a994b773b"
+    },
+    "trips/richmond__berryessa.json": {
+      "bytes": 3207,
+      "sha256": "785bc4a5f48166ca340f9023c26388cd45a556fe7ff1096687830a0c24c60701"
+    },
+    "trips/richmond__sf-embarcadero.json": {
+      "bytes": 3218,
+      "sha256": "fffc07afbb768174e7d6c8898e1e1c22347fa9097806acfb4b4b6dabb1b2b63e"
+    },
+    "trips/roosevelt-chicago__clark-lake.json": {
+      "bytes": 7242,
+      "sha256": "94a5e0a002c3df2c7b1a298d07d9130dacd8f1db31cb5fbfa8ecb90abf073dd4"
+    },
+    "trips/roosevelt-chicago__midway.json": {
+      "bytes": 4214,
+      "sha256": "f12ffb8be0590eff9da6b409aeaad3d3df3bbd51246e3d022e8da7b9d8e91c01"
+    },
+    "trips/sacramento__san-jose-diridon.json": {
+      "bytes": 2092,
+      "sha256": "7e44f190d26a49c0e58f95f4d98125049def5068145636c35ff94fd29fa73e53"
+    },
+    "trips/san-bruno__millbrae.json": {
+      "bytes": 2599,
+      "sha256": "7195dd776b37832a89b32efe4d3467e45b1be232c6e35e925b18e7a5f62c4c14"
+    },
+    "trips/san-bruno__san-francisco-4th-king.json": {
+      "bytes": 2419,
+      "sha256": "47dee9ff1b35c2ecc2d3365c4afee68a4655eb93aad8cb61eb0d4fb9a8e9a7c7"
+    },
+    "trips/san-bruno__sf-embarcadero.json": {
+      "bytes": 3395,
+      "sha256": "28c3fa2152ecfb03e62f7aff18324825e6bf79d478ec8e8e5faf7e2e66622f96"
+    },
+    "trips/san-bruno__sunnyvale.json": {
+      "bytes": 2403,
+      "sha256": "5123f3a0b2ce09db541146c857b7690015688fd646ace43ca67554e2d0e3534c"
+    },
+    "trips/san-diego__los-angeles-union.json": {
+      "bytes": 2135,
+      "sha256": "04de0741fdb971e5033770b38d4c3c64622930616acacf23ef064fc0f5a9abc7"
+    },
+    "trips/san-francisco-4th-king__millbrae.json": {
+      "bytes": 2479,
+      "sha256": "a65b091318329c57cd9e5d293c053a5554aab15ac21721e9741f293ed0671a08"
+    },
+    "trips/san-francisco-4th-king__palo-alto.json": {
+      "bytes": 2484,
+      "sha256": "0c81709ba50da52b3a06a455a062e3cb61c07d4816231d5e21835df4cd9267a5"
+    },
+    "trips/san-francisco-4th-king__san-bruno.json": {
+      "bytes": 2415,
+      "sha256": "1bd2ea5771a5f0147f2e0e451a4effcf9383a3303de1471ea495b3ce473334f2"
+    },
+    "trips/san-francisco-4th-king__san-jose-diridon.json": {
+      "bytes": 2494,
+      "sha256": "bb2217cb4478e7b432d87dba7f0b67c44de5455aca41d6295a8ed701c8e83c33"
+    },
+    "trips/san-francisco-4th-king__sf-embarcadero.json": {
+      "bytes": 1992,
+      "sha256": "d53b80fc513a692903697c11058494031659229cfe089319633d463e0fe0e7e9"
+    },
+    "trips/san-francisco-4th-king__sunnyvale.json": {
+      "bytes": 2483,
+      "sha256": "6571830161076562dc509fcd7b14f2824d5b46fc284a5a5449e477f5f5540b17"
+    },
+    "trips/san-jose-diridon__berryessa.json": {
+      "bytes": 2821,
+      "sha256": "01c9b77ff54e40304a62327a8a2c5a54e1735164ef18d45e1739b2ade0e2c0aa"
+    },
+    "trips/san-jose-diridon__gilroy.json": {
+      "bytes": 2531,
+      "sha256": "5494e7ddc57e62533741c68c77fbce26ae95977cadd912417c24133c9b42ba76"
+    },
+    "trips/san-jose-diridon__los-angeles-union.json": {
+      "bytes": 1970,
+      "sha256": "2371bdf5259d71f895005ddd0f3101912b9a73bc1c35b1b020794149adae2de9"
+    },
+    "trips/san-jose-diridon__mckee-white.json": {
+      "bytes": 2485,
+      "sha256": "297cf355d2429b25a63b7aebca455f390d24f0392408204285049ee2a406735e"
+    },
+    "trips/san-jose-diridon__millbrae.json": {
+      "bytes": 2469,
+      "sha256": "ab98f8382caca0f074c284c6cad49b4e82e6a8d5865c3f026a8a0ecc63e7487f"
+    },
+    "trips/san-jose-diridon__old-ironsides.json": {
+      "bytes": 2638,
+      "sha256": "0708841e71a528972f65b7fcb8c32ee8900d20834f5f5e6a250e263678489565"
+    },
+    "trips/san-jose-diridon__palo-alto.json": {
+      "bytes": 2472,
+      "sha256": "06efb5c323032dcae2da873af8867223918bec443537621ccf2cbf2237f71b92"
+    },
+    "trips/san-jose-diridon__sacramento.json": {
+      "bytes": 2079,
+      "sha256": "965d9d9fa42bd29eaf1ee13cececcecf6c004e47d9515c5ddd67ca9bbd7e052a"
+    },
+    "trips/san-jose-diridon__san-francisco-4th-king.json": {
+      "bytes": 2505,
+      "sha256": "8a7f0dbd7c57eec4e47f4bc25fd4d526a00acae6b039018b29fb1bc6c82bb763"
+    },
+    "trips/san-jose-diridon__winchester.json": {
+      "bytes": 2668,
+      "sha256": "9a741d61e88f5da37c22b8f20006a56ec620218c940f7d96beffcf99619404ab"
+    },
+    "trips/sf-embarcadero__12th-st-oakland.json": {
+      "bytes": 3523,
+      "sha256": "9b066eaa94e4ba90c4d09930a59174ebe4c89e43a1271d2a84f343cd96c243f1"
+    },
+    "trips/sf-embarcadero__antioch.json": {
+      "bytes": 2681,
+      "sha256": "a872b2767ccd21011000f3b52f2084ea7fd755f0a6b3c261dfe77a1ffa40c03d"
+    },
+    "trips/sf-embarcadero__berryessa.json": {
+      "bytes": 2720,
+      "sha256": "d753276d2dabf936b1264057af710d73d827c28098f4f4120249f85dc8608236"
+    },
+    "trips/sf-embarcadero__daly-city.json": {
+      "bytes": 5095,
+      "sha256": "e2a0a0ce9ea95f8db98a1a7d1a9ced1c79d5253497a8e74e304ef718e39eed50"
+    },
+    "trips/sf-embarcadero__millbrae.json": {
+      "bytes": 2630,
+      "sha256": "3a93f7f8e4b22ac3dce8262e4157592b092c64e559295324b4a4530af01cd311"
+    },
+    "trips/sf-embarcadero__richmond.json": {
+      "bytes": 3234,
+      "sha256": "b31e7ae195ac535e8c5eaec624e6d597010afc67eef3e1df04bd96bf25e4d850"
+    },
+    "trips/sf-embarcadero__sfo-airport.json": {
+      "bytes": 3399,
+      "sha256": "be5f16fd6de75c242def21262f66ca5433fd55e8dcdda39c60eec73c5b0844ad"
+    },
+    "trips/sf-embarcadero__west-portal.json": {
+      "bytes": 5009,
+      "sha256": "cdecd537044effc1b52c97dc5366e12612f56e8bc31cac3365062b3609c9fe86"
+    },
+    "trips/sfo-airport__12th-st-oakland.json": {
+      "bytes": 3404,
+      "sha256": "ed069135ae7943a147868177bf753ae4edab5388735c4f16af64825483c67f74"
+    },
+    "trips/sfo-airport__antioch.json": {
+      "bytes": 2673,
+      "sha256": "81c9e2e539c4c02ef21dbe4d27071089cf327cf9a361c209ff6232520b652f3d"
+    },
+    "trips/sfo-airport__daly-city.json": {
+      "bytes": 3387,
+      "sha256": "a6a334f4a1b5d2cbcaf58e9c7fa50cac655123335273b3cc6ccb8897b01b81e2"
+    },
+    "trips/sfo-airport__millbrae.json": {
+      "bytes": 2686,
+      "sha256": "f59dd9dc354d750982725c604e5485f69cabdec19c8f05c194231f5875fb61b1"
+    },
+    "trips/sfo-airport__sf-embarcadero.json": {
+      "bytes": 3402,
+      "sha256": "e4740cb958fbeacfcbccda4b27d529c961366dcbccf6e8796d96ba16d9517581"
+    },
+    "trips/shin-osaka__tokyo.json": {
+      "bytes": 9603,
+      "sha256": "bd6b9c38abcc77af1c33b920bd7d362c04138925f3c693d7b32cbf25f4eba2ef"
+    },
+    "trips/smart-larkspur__smart-san-rafael.json": {
+      "bytes": 2357,
+      "sha256": "987360f657a0410b486b6cfb29fe0420eeb17feb3c191a287ca548016f69e31f"
+    },
+    "trips/smart-larkspur__smart-santa-rosa-downtown.json": {
+      "bytes": 2398,
+      "sha256": "eb73b511e3207dcdd9e5c1894dce396b4ee7029836fa393b68edea8866e4d30a"
+    },
+    "trips/smart-larkspur__smart-sonoma-county-airport.json": {
+      "bytes": 2402,
+      "sha256": "23d22ece2e095f08d1225f4cb357afa2864eb46ec9831edb68861a0182a35a9c"
+    },
+    "trips/st-louis__chicago-union.json": {
+      "bytes": 2026,
+      "sha256": "f3a3bbe5beddea1336d93e9092ad836f91e1631983e255e7f10e3541392b860c"
+    },
+    "trips/sunnyvale__millbrae.json": {
+      "bytes": 2460,
+      "sha256": "065022f1223ac06083392402e231dedfe84fa9811d0ed97ac0a684b23e2f9273"
+    },
+    "trips/sunnyvale__palo-alto.json": {
+      "bytes": 2459,
+      "sha256": "3f5a3b22f0777ba24e1ba81854ebb7a7edb0abf6d1b4a04b9ea3da6909c38881"
+    },
+    "trips/sunnyvale__san-bruno.json": {
+      "bytes": 2397,
+      "sha256": "24d8e9aa03f9f9b99fb878b67ed24e3971d9f3c495eeb5c59d4f72d9919537fc"
+    },
+    "trips/sunnyvale__san-francisco-4th-king.json": {
+      "bytes": 2490,
+      "sha256": "cb35cf253c093ef7bd54a37f3b1705482f981dbf2b4f1c9bee23e1a81d90bf36"
+    },
+    "trips/sunnyvale__san-jose-diridon.json": {
+      "bytes": 2466,
+      "sha256": "f39d9c5969c99c97a1e500ddca626f081fb3e6204a0da0fe59967d6aa1777d65"
+    },
+    "trips/times-sq-42-st__14-st-union-sq.json": {
+      "bytes": 9338,
+      "sha256": "0f43b7ba1b9acf730beb9cf8395da2767d67dd6748b3a1c48ed29e50954e987a"
+    },
+    "trips/times-sq-42-st__atlantic-barclays.json": {
+      "bytes": 7787,
+      "sha256": "852621482cfaa5dc3abedb101fc2cb9649ae5fc66113ba24c609418e8ea83a1c"
+    },
+    "trips/times-sq-42-st__grand-central.json": {
+      "bytes": 7767,
+      "sha256": "83ea44bb9d9212229b7a28a738c37c9035a2e13eb6ff94d3a3b4fa7a8c1d2948"
+    },
+    "trips/times-sq-42-st__world-trade-center.json": {
+      "bytes": 9693,
+      "sha256": "d4744a066a92d4561301b65749db3a169d094f8ffd00244f568cd837642fbd4f"
+    },
+    "trips/tokyo__shin-osaka.json": {
+      "bytes": 10218,
+      "sha256": "424f4292941a40ad99ba583c09a7ce1befd7c7149fbb15e91130b123083cb242"
+    },
+    "trips/washington-union__ny-moynihan.json": {
+      "bytes": 2420,
+      "sha256": "8c5cae583513e52773f0541fc15ab152d6d2b7f13d3aaf84171282f31eec1f82"
+    },
+    "trips/washington-union__philadelphia-30th.json": {
+      "bytes": 2484,
+      "sha256": "2a7bcb89cfa09cce3cd38066b476b88fb681b43da963579624df9f8c04fe8d81"
+    },
+    "trips/west-portal__montgomery-st.json": {
+      "bytes": 5111,
+      "sha256": "80390f4fad90c4ce267102167b7309ceaa0fb8c3922edf7921765169ff0edb39"
+    },
+    "trips/west-portal__powell-street.json": {
+      "bytes": 5112,
+      "sha256": "fbd49fc3620842ec681fc010b04d6fba1dd6c28c7e60dec61eb6b8091da664ad"
+    },
+    "trips/west-portal__sf-embarcadero.json": {
+      "bytes": 5061,
+      "sha256": "6b65346201da3f62051451183261699ee765ae572d399d7266612ce7dc793469"
+    },
+    "trips/world-trade-center__hoboken.json": {
+      "bytes": 2651,
+      "sha256": "36579d0162c20be0a95df454b68c76c2a748094928666281a216ba1deb767e3f"
+    },
+    "trips/world-trade-center__newark.json": {
+      "bytes": 3072,
+      "sha256": "a625cb32dbe4b8e1b85d0d432cc8da9ca570b755024f4c0d1799f8dd20145b1a"
+    },
+    "trips/world-trade-center__times-sq-42-st.json": {
+      "bytes": 8527,
+      "sha256": "e5eba493da0bafe325ef43f6b7f109ccf1de0c469f1549fe3b55c86703b6be2b"
+    }
+  }
+}

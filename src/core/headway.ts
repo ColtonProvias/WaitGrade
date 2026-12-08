@@ -1,0 +1,191 @@
+import { formatDisplayGrade, gradeForHEff } from "./tiers.js";
+import type { DistanceTier, HeadwayMetrics } from "./types.js";
+
+export function mod1440(x: number): number {
+  const m = x % 1440;
+  return m < 0 ? m + 1440 : m;
+}
+
+export function roundTo(value: number, decimals: number): number {
+  const factor =
+    decimals === 1
+      ? 10
+      : decimals === 2
+        ? 100
+        : decimals === 4
+          ? 10000
+          : decimals === 6
+            ? 1000000
+            : 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+/**
+ * Spec-exact 18-hour effective headway with M-minute quiet-window excision.
+ * Direct TypeScript port of WaitGrade spec v0.1 / scratch/gtfs_evaluator.py.
+ */
+export function computeHEff(
+  departuresMod1440Input: readonly number[],
+  tFastMin: number,
+  tier: DistanceTier,
+): HeadwayMetrics {
+  const w = Math.max(720.0, 1080.0 - tFastMin);
+  const m = 1440.0 - w;
+
+  const unique = new Set<number>();
+  for (const d of departuresMod1440Input) {
+    let val = roundTo(mod1440(d), 6);
+    if (val >= 1440.0) val = 0.0;
+    unique.add(val);
+  }
+  const raw = Array.from(unique).sort((a, b) => a - b);
+  const n = raw.length;
+
+  if (n === 0) {
+    return {
+      countRaw: 0,
+      countActive: 0,
+      tFastMin: roundTo(tFastMin, 2),
+      wMin: roundTo(w, 2),
+      mMin: roundTo(m, 2),
+      hEff: null,
+      sumSqMin2: null,
+      grade: "F",
+      displayGrade: "—",
+      is247: false,
+      maxRawGapMin: 1440.0,
+      excisedWindow: null,
+      departuresMod1440: [],
+    };
+  }
+
+  if (n === 1) {
+    const grade = gradeForHEff(w, tier);
+    return {
+      countRaw: 1,
+      countActive: 1,
+      tFastMin: roundTo(tFastMin, 2),
+      wMin: roundTo(w, 2),
+      mMin: roundTo(m, 2),
+      hEff: roundTo(w, 4),
+      sumSqMin2: Math.round(w * w),
+      grade,
+      displayGrade: formatDisplayGrade(grade, false, 1),
+      is247: false,
+      maxRawGapMin: 1440.0,
+      excisedWindow: [
+        roundTo(mod1440(raw[0] + 1.0), 2),
+        roundTo(mod1440(raw[0] + 1.0 + m), 2),
+      ],
+      departuresMod1440: raw,
+    };
+  }
+
+  let maxRawGap = 1440.0 - raw[n - 1] + raw[0];
+  const rawGaps: number[] = new Array(n);
+  for (let i = 0; i < n - 1; i++) {
+    const g = raw[i + 1] - raw[i];
+    rawGaps[i] = g;
+    if (g > maxRawGap) maxRawGap = g;
+  }
+  rawGaps[n - 1] = 1440.0 - raw[n - 1] + raw[0];
+
+  let is247 = false;
+  if (tier === "Urban" && maxRawGap <= 30.0 + 1e-6) {
+    is247 = true;
+  } else if (tier === "Regional" && maxRawGap <= 60.0 + 1e-6) {
+    is247 = true;
+  }
+
+  if (m <= 1e-6) {
+    let sumSq = 0;
+    for (const g of rawGaps) sumSq += g * g;
+    const hEff = sumSq / w;
+    const grade = gradeForHEff(hEff, tier);
+    return {
+      countRaw: n,
+      countActive: n,
+      tFastMin: roundTo(tFastMin, 2),
+      wMin: roundTo(w, 2),
+      mMin: roundTo(m, 2),
+      hEff: roundTo(hEff, 4),
+      sumSqMin2: Math.round(sumSq),
+      grade,
+      displayGrade: formatDisplayGrade(grade, is247, n),
+      is247,
+      maxRawGapMin: roundTo(maxRawGap, 2),
+      excisedWindow: [0.0, 0.0],
+      departuresMod1440: raw,
+    };
+  }
+
+  const candidateSet = new Set<number>();
+  for (const t of raw) {
+    candidateSet.add(roundTo(t, 6));
+    let shifted = roundTo(mod1440(t - m), 6);
+    if (shifted >= 1440.0) shifted = 0.0;
+    candidateSet.add(shifted);
+  }
+  const candidates = Array.from(candidateSet).sort((a, b) => a - b);
+
+  const extLen = 2 * n + 1;
+  const ext = new Float64Array(extLen);
+  for (let i = 0; i < n; i++) {
+    ext[i] = raw[i];
+    ext[n + i] = raw[i] + 1440.0;
+  }
+  ext[2 * n] = raw[0] + 2880.0;
+
+  const prefSq = new Float64Array(extLen);
+  prefSq[0] = 0;
+  for (let i = 0; i < 2 * n; i++) {
+    const g = rawGaps[i % n];
+    prefSq[i + 1] = prefSq[i] + g * g;
+  }
+
+  let bestSumSq = Number.POSITIVE_INFINITY;
+  let bestA = 0.0;
+  let bestActiveCount = 0;
+
+  let left = 0;
+  let right = -1;
+
+  for (const a of candidates) {
+    const lo = a + m - 1e-7;
+    const hi = a + 1440.0 + 1e-7;
+    while (left < extLen && ext[left] < lo) left++;
+    while (right + 1 < extLen && ext[right + 1] <= hi) right++;
+
+    const r = Math.min(right, left + n - 1);
+    if (r < left) continue;
+
+    const keptSpan = ext[r] - ext[left];
+    const wrapGap = Math.max(0.0, w - keptSpan);
+    const sumSq = prefSq[r] - prefSq[left] + wrapGap * wrapGap;
+    const k = r > left && wrapGap <= 1e-6 ? r - left : r - left + 1;
+
+    if (sumSq < bestSumSq - 1e-9) {
+      bestSumSq = sumSq;
+      bestA = a;
+      bestActiveCount = k;
+    }
+  }
+
+  const hEff = bestSumSq / w;
+  const grade = gradeForHEff(hEff, tier);
+  return {
+    countRaw: n,
+    countActive: bestActiveCount,
+    tFastMin: roundTo(tFastMin, 2),
+    wMin: roundTo(w, 2),
+    mMin: roundTo(m, 2),
+    hEff: roundTo(hEff, 4),
+    sumSqMin2: Math.round(bestSumSq),
+    grade,
+    displayGrade: formatDisplayGrade(grade, is247, n),
+    is247,
+    maxRawGapMin: roundTo(maxRawGap, 2),
+    excisedWindow: [roundTo(bestA, 2), roundTo(mod1440(bestA + m), 2)],
+    departuresMod1440: raw,
+  };
+}
