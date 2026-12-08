@@ -1,6 +1,8 @@
 ---
 import StationBoard from "../../islands/StationBoard.tsx";
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import { displayGradeRank } from "../../core/tiers.js";
+import type { TierWinner } from "../../core/types.js";
 import {
   loadEdgeIndex,
   resolveOrEvaluateStationEdge,
@@ -29,15 +31,23 @@ if (station) {
 }
 
 const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
+const stationEntry = station ? (index?.stations ?? []).find((s) => s.slug === station.slug) : undefined;
+const stationFeeds = station ? (stationEntry?.feeds ?? station.services.map((s) => s.slug)) : [];
 const indexedStationSlugs = station
   ? station.destinations.map((d) => d.destSlug).filter((slug) => indexedSet.has(slug))
   : [];
-const primaryBest = station
-  ? (station.bestByTier.Urban ??
-     station.bestByTier.Regional ??
-     station.bestByTier["Inter-City"] ??
-     station.bestByTier["Long-Distance"])
-  : null;
+const tierWinners = station
+  ? Object.values(station.bestByTier).filter((v): v is TierWinner => v !== null)
+  : [];
+const primaryBest =
+  tierWinners.length > 0
+    ? [...tierWinners].sort(
+        (a, b) =>
+          displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
+          displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
+          (a.wdHEff ?? Number.POSITIVE_INFINITY) - (b.wdHEff ?? Number.POSITIVE_INFINITY),
+      )[0]
+    : null;
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
@@ -120,7 +130,12 @@ const dateSummary = station
         </div>
 
         <!-- Interactive Filter + Destination List -->
-        <StationBoard client:load station={station} indexedStationSlugs={indexedStationSlugs} />
+        <StationBoard
+          client:load
+          station={station}
+          indexedStationSlugs={indexedStationSlugs}
+          stationFeeds={stationFeeds}
+        />
 
         <!-- Quiet Station Actions Footer -->
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:16px; font-size:12.5px; color:#64748B;">
