@@ -1,19 +1,59 @@
-import { useMemo, useState } from "preact/hooks";
-import type { StationHubSnapshot } from "../core/types.js";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import type { SiteIndex, StationHubSnapshot } from "../core/types.js";
 import { renderBadgeHtml } from "../design-system/badge.js";
 import { fmtDur, fmtKm } from "../design-system/tokens.js";
 
 export interface StationBoardProps {
   station: StationHubSnapshot;
   indexedStationSlugs: readonly string[];
+  stationFeeds?: readonly string[];
 }
 
-export default function StationBoard({ station, indexedStationSlugs }: StationBoardProps) {
+let cachedIndexStations: SiteIndex["stations"] | null = null;
+let pendingIndexLoad: Promise<SiteIndex["stations"]> | null = null;
+
+function loadNetworkStationsOnce(): Promise<SiteIndex["stations"]> {
+  if (cachedIndexStations) return Promise.resolve(cachedIndexStations);
+  if (!pendingIndexLoad) {
+    pendingIndexLoad = fetch("/data/v1/index.json")
+      .then((res) => (res.ok ? (res.json() as Promise<SiteIndex>) : null))
+      .then((payload) => {
+        const list = payload?.stations ?? [];
+        if (list.length > 0) cachedIndexStations = list;
+        return list;
+      })
+      .catch(() => []);
+  }
+  return pendingIndexLoad;
+}
+
+export default function StationBoard({
+  station,
+  indexedStationSlugs,
+  stationFeeds,
+}: StationBoardProps) {
   const [search, setSearch] = useState("");
   const [activeService, setActiveService] = useState("ALL");
+  const [allStations, setAllStations] = useState<SiteIndex["stations"]>(cachedIndexStations ?? []);
+  const [loadingNetwork, setLoadingNetwork] = useState(false);
 
   const indexedSet = useMemo(() => new Set(indexedStationSlugs), [indexedStationSlugs]);
   const q = search.trim().toLowerCase();
+
+  useEffect(() => {
+    if (typeof window === "undefined" || q.length < 2 || allStations.length > 0) return;
+    let active = true;
+    setLoadingNetwork(true);
+    loadNetworkStationsOnce().then((list) => {
+      if (active) {
+        if (list.length > 0) setAllStations(list);
+        setLoadingNetwork(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [q, allStations.length]);
 
   const filtered = useMemo(() => {
     return station.destinations.filter((row) => {
@@ -28,6 +68,36 @@ export default function StationBoard({ station, indexedStationSlugs }: StationBo
       );
     });
   }, [station.destinations, activeService, q]);
+
+  const feedSet = useMemo(() => {
+    const raw =
+      stationFeeds && stationFeeds.length > 0
+        ? stationFeeds
+        : station.services.map((s) => s.slug);
+    return new Set(raw.map((f) => f.toLowerCase()));
+  }, [stationFeeds, station.services]);
+
+  const otherMatches = useMemo(() => {
+    if (q.length < 2 || allStations.length === 0) return [];
+    const shownSlugs = new Set(filtered.map((f) => f.destSlug));
+    return allStations
+      .filter((st) => {
+        if (st.slug === station.slug || shownSlugs.has(st.slug)) return false;
+        const stFeeds = st.feeds ?? [];
+        if (stFeeds.length > 0 && !stFeeds.some((f) => feedSet.has(f.toLowerCase()))) {
+          return false;
+        }
+        if (activeService !== "ALL" && !stFeeds.some((f) => f.toLowerCase() === activeService.toLowerCase())) {
+          return false;
+        }
+        return (
+          st.name.toLowerCase().includes(q) ||
+          st.location.toLowerCase().includes(q) ||
+          st.services.some((sv) => sv.toLowerCase().includes(q))
+        );
+      })
+      .slice(0, 8);
+  }, [q, allStations, filtered, station.slug, feedSet, activeService]);
 
   const waitWord = (g: string) => {
     if (g === "—") return "0 trains";
@@ -46,7 +116,7 @@ export default function StationBoard({ station, indexedStationSlugs }: StationBo
         <input
           type="search"
           aria-label={`Filter destinations from ${station.name}`}
-          placeholder="Filter destinations..."
+          placeholder="Filter destinations or search any reachable station..."
           value={search}
           onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
           style={{
@@ -106,8 +176,12 @@ export default function StationBoard({ station, indexedStationSlugs }: StationBo
       {/* Unified Destination List */}
       <div class="web-card" style={{ overflow: "hidden" }}>
         {filtered.length === 0 ? (
-          <div style={{ padding: "24px", textAlign: "center", fontSize: "13.5px", color: "#64748B" }}>
-            No matching destinations found.
+          <div style={{ padding: "20px 24px", textAlign: "center", fontSize: "13.5px", color: "#64748B" }}>
+            {loadingNetwork
+              ? "Searching network stations..."
+              : otherMatches.length > 0
+                ? `No pre-listed destination matches "${search.trim()}" — select a reachable station below.`
+                : "No matching destinations found."}
           </div>
         ) : (
           filtered.map((row, idx) => {
@@ -115,7 +189,7 @@ export default function StationBoard({ station, indexedStationSlugs }: StationBo
             const hasTripPage = indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
             const condenses = row.wdGrade === row.weGrade && row.wdGrade !== "—";
             const wdStr = row.wdHEff === null ? "0 weekday trains" : `~${Math.round(row.wdHEff)}m typ. weekday wait`;
-            const metaLine = `${row.operator} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ""}${row.wdGrade === "—" ? `Weekends only (~${Math.round(row.weHEff ?? 0)}m wait)` : row.weGrade === "—" ? "Weekdays only (0 weekend trains)" : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
+            const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ""}${row.wdGrade === "—" ? `Weekends only (~${Math.round(row.weHEff ?? 0)}m wait)` : row.weGrade === "—" ? "Weekdays only (0 weekend trains)" : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
 
             const content = (
               <div
@@ -182,6 +256,51 @@ export default function StationBoard({ station, indexedStationSlugs }: StationBo
           })
         )}
       </div>
+
+      {/* On-demand network destination lookup when searching */}
+      {otherMatches.length > 0 && (
+        <div class="web-card" style={{ overflow: "hidden" }}>
+          <div
+            style={{
+              padding: "10px 18px",
+              fontSize: "11.5px",
+              fontWeight: 700,
+              letterSpacing: "0.4px",
+              color: "#475569",
+              background: "#F8FAFC",
+              borderBottom: "1px solid #E2E8F0",
+            }}
+          >
+            OTHER REACHABLE STATIONS FROM {station.name.toUpperCase()}
+          </div>
+          {otherMatches.map((other, idx) => (
+            <a
+              key={other.slug}
+              href={`/trip/${station.slug}/${other.slug}`}
+              style={{
+                padding: "12px 18px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                borderTop: idx > 0 ? "1px solid #F1F5F9" : "none",
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: "14.5px", fontWeight: 700, color: "#0B0D10" }}>
+                  {other.name}
+                </div>
+                <div style={{ fontSize: "12px", color: "#64748B", marginTop: "2px" }}>
+                  {other.services.join(" · ")} · {other.location}
+                </div>
+              </div>
+              <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#005EA5", whiteSpace: "nowrap" }}>
+                Check grade →
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

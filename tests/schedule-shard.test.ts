@@ -6,7 +6,7 @@ import {
   evaluateStationHubFromShards,
   evaluateTripAcrossShards,
 } from "../src/core/schedule-shard.js";
-import type { FeedScheduleShard, SiteIndex } from "../src/core/types.js";
+import type { FeedScheduleShard, SiteIndex, StationHubSnapshot } from "../src/core/types.js";
 
 const DATA_ROOT = path.resolve(process.cwd(), "public/data/v1");
 
@@ -335,5 +335,56 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
     expect(smartPair).not.toBeNull();
     expect(smartPair!.weekday.evalWithTransfers.countRaw).toBeGreaterThanOrEqual(20);
     expect(smartPair!.saturday.evalWithTransfers.countRaw).toBeGreaterThanOrEqual(10);
+  });
+
+  it("produces sensible destinations and tier rankings for Sunnyvale and multi-feed Mountain View", () => {
+    const index = loadIndex();
+    const sunnyvale = JSON.parse(
+      fs.readFileSync(path.join(DATA_ROOT, "stations", "sunnyvale.json"), "utf8"),
+    ) as StationHubSnapshot;
+
+    expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(10);
+    const destSlugs = sunnyvale.destinations.map((d) => d.destSlug);
+    for (const expectedSlug of [
+      "san-francisco-4th-king",
+      "mountain-view",
+      "palo-alto",
+      "redwood-city",
+      "millbrae",
+      "san-jose-diridon",
+    ]) {
+      expect(destSlugs).toContain(expectedSlug);
+    }
+    expect(sunnyvale.destinations[0]!.destSlug).toBe("san-francisco-4th-king");
+    expect(sunnyvale.bestByTier.Regional?.wdGrade).toBe("D");
+
+    const caltrain = loadShard("caltrain");
+    const vta = loadShard("vta");
+    const mountainView = index.stations.find((s) => s.slug === "mountain-view")!;
+    const stationImportance = new Map(
+      index.stations.map((s) => [
+        s.slug,
+        { isFeatured: s.isFeatured, serviceCount: s.services.length },
+      ]),
+    );
+    const mvHub = evaluateStationHubFromShards({
+      slug: mountainView.slug,
+      name: mountainView.name,
+      location: mountainView.location,
+      shardEntries: [
+        { shard: caltrain, stopId: mountainView.feedStops!.caltrain },
+        { shard: vta, stopId: mountainView.feedStops!.vta },
+      ],
+      stationImportance,
+      maxDestinations: 14,
+    });
+
+    const mvSlugs = mvHub.destinations.map((d) => d.destSlug);
+    const caltrainCount = mvHub.destinations.filter((d) => d.operatorSlug === "caltrain").length;
+    const vtaCount = mvHub.destinations.filter((d) => d.operatorSlug === "vta").length;
+    expect(caltrainCount).toBeGreaterThanOrEqual(4);
+    expect(vtaCount).toBeGreaterThanOrEqual(4);
+    expect(mvSlugs).toContain("san-francisco-4th-king");
+    expect(mvSlugs).toContain("san-jose-diridon");
   });
 });

@@ -10,9 +10,10 @@ import { computeHEff, roundTo } from "../src/core/headway.js";
 import { buildOdSummary, evaluateMultiTierPair } from "../src/core/pareto.js";
 import {
   buildScheduleShard,
+  evaluateStationHubFromShards,
   type RouteTierInfo,
 } from "../src/core/schedule-shard.js";
-import { TIER_ORDER, pickWorseDay, tierForDistance } from "../src/core/tiers.js";
+import { TIER_ORDER, displayGradeRank, pickWorseDay, tierForDistance } from "../src/core/tiers.js";
 import type {
   DistanceTier,
   FeedScheduleShard,
@@ -197,6 +198,10 @@ function summarizeBestByTier(rows: readonly StationDestinationRow[]): StationHub
     const eligible = rows.filter((r) => r.tier === tier && r.wdGrade !== "—");
     if (eligible.length === 0) continue;
     const sorted = [...eligible].sort((a, b) => {
+      const gr = displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade);
+      if (gr !== 0) return gr;
+      const weGr = displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade);
+      if (weGr !== 0) return weGr;
       const aw = a.wdHEff ?? Number.POSITIVE_INFINITY;
       const bw = b.wdHEff ?? Number.POSITIVE_INFINITY;
       if (aw !== bw) return aw - bw;
@@ -1433,6 +1438,54 @@ function main() {
       }
     }
     entry.destinationCount = Math.min(reached.size, 25);
+  }
+
+  // E2. Auto-enrich featured GTFS hubs up to 12 destinations from schedule shards (preserving curated rows first)
+  const stationImportance = new Map<string, { isFeatured?: boolean; serviceCount: number }>();
+  for (const r of registry.values()) {
+    stationImportance.set(r.slug, {
+      isFeatured: r.isFeatured,
+      serviceCount: r.services.size,
+    });
+  }
+
+  for (const snap of stationSnapshots) {
+    if (snap.slug === "broadway" || snap.slug === "tokyo" || snap.slug === "shin-osaka") {
+      continue;
+    }
+    if (snap.destinations.length >= 12) continue;
+    const regEntry = registry.get(snap.slug);
+    if (!regEntry) continue;
+
+    const shardEntries: Array<{ shard: FeedScheduleShard; stopId: string | readonly string[] }> = [];
+    for (const [fId, stopId] of Object.entries(regEntry.feedStops)) {
+      const sh = feedShards.get(fId);
+      if (sh) shardEntries.push({ shard: sh, stopId });
+    }
+    if (shardEntries.length === 0) continue;
+
+    const dynamicHub = evaluateStationHubFromShards({
+      slug: snap.slug,
+      name: snap.name,
+      location: snap.location,
+      shardEntries,
+      stationImportance,
+      maxDestinations: 12,
+    });
+
+    const seenPairs = new Set(
+      snap.destinations.map((d) => `${d.destSlug}::${d.operatorSlug.toLowerCase()}`),
+    );
+    for (const row of dynamicHub.destinations) {
+      if (snap.destinations.length >= 12) break;
+      if (row.destSlug === snap.slug) continue;
+      const key = `${row.destSlug}::${row.operatorSlug.toLowerCase()}`;
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      snap.destinations.push(row);
+    }
+    snap.bestByTier = summarizeBestByTier(snap.destinations);
+    regEntry.destinationCount = snap.destinations.length;
   }
 
   // F. Write all compact JSON shards & snapshots
