@@ -1,0 +1,123 @@
+import { mod1440, roundTo } from "../core/headway.js";
+import { xmlEsc } from "./tokens.js";
+
+export interface ScheduleBarOptions {
+  color?: string;
+  uid?: string;
+  width?: number;
+}
+
+export function riderScheduleBarSvg(
+  departures: readonly number[],
+  opts?: ScheduleBarOptions,
+): string {
+  const color = opts?.color ?? "#005EA5";
+  const uid = (opts?.uid ?? "sched").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const w = opts?.width ?? 520;
+  const h = 62;
+  const pl = 10;
+  const pr = 10;
+  const pw = w - pl - pr;
+  const xm = (m: number) => pl + (m / 1440) * pw;
+
+  const depSet = new Set<number>();
+  for (const d of departures) {
+    depSet.add(roundTo(mod1440(d), 2));
+  }
+  const deps = Array.from(depSet).sort((a, b) => a - b);
+
+  if (deps.length === 0) {
+    const patId = `nightShade_${uid}`;
+    let hrs = "";
+    for (let hr = 0; hr <= 24; hr += 3) {
+      const xh = xm(hr * 60);
+      const anc = hr === 0 ? "start" : hr === 24 ? "end" : "middle";
+      hrs += `<text x="${xh.toFixed(1)}" y="54" font-size="8.5" font-weight="700" fill="#475569" text-anchor="${anc}" class="mono">${String(hr).padStart(2, "0")}:00</text>`;
+    }
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;" role="img" aria-label="No trains scheduled over 24 hours">` +
+      `<defs><pattern id="${patId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">` +
+      `<rect width="6" height="6" fill="#F1F5F9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#CBD5E1" stroke-width="2"/>` +
+      `</pattern></defs>` +
+      `<rect x="${pl}" y="12" width="${pw}" height="28" fill="url(#${patId})" stroke="#0B0D10" stroke-width="1.6"/>` +
+      `<rect x="${w / 2 - 44}" y="19" width="88" height="14" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
+      `<text x="${w / 2}" y="28.5" font-size="7.2" font-weight="700" fill="#475569" text-anchor="middle" class="mono">NO TRAINS TODAY</text>` +
+      `${hrs}</svg>`
+    );
+  }
+
+  const ticks = deps
+    .map(
+      (d) =>
+        `<line x1="${xm(d).toFixed(1)}" y1="14" x2="${xm(d).toFixed(1)}" y2="38" stroke="${xmlEsc(color)}" stroke-width="2.0"/>`,
+    )
+    .join("");
+
+  const shadeRects: Array<[number, number]> = [];
+  let pillCx = xm(150);
+
+  if (deps.length >= 2) {
+    type GapInfo = { len: number; start: number; end: number; wraps: boolean };
+    let best: GapInfo = {
+      len: 1440 - deps[deps.length - 1] + deps[0],
+      start: deps[deps.length - 1],
+      end: deps[0],
+      wraps: true,
+    };
+    for (let i = 0; i < deps.length - 1; i++) {
+      const len = deps[i + 1] - deps[i];
+      if (len > best.len) {
+        best = { len, start: deps[i], end: deps[i + 1], wraps: false };
+      }
+    }
+
+    if (best.len >= 60) {
+      if (!best.wraps) {
+        const rx = xm(best.start);
+        const rw = xm(best.end) - rx;
+        shadeRects.push([rx, rw]);
+        pillCx = rx + rw / 2;
+      } else {
+        const r1X = xm(best.start);
+        const r1W = xm(1440) - xm(best.start);
+        const r2X = xm(0);
+        const r2W = xm(best.end) - xm(0);
+        if (r1W > 1) shadeRects.push([r1X, r1W]);
+        if (r2W > 1) shadeRects.push([r2X, r2W]);
+        pillCx = r2W >= r1W ? r2X + r2W / 2 : r1X + r1W / 2;
+      }
+    }
+  }
+
+  const patId = `nightShade_${uid}`;
+  const shadesSvg = shadeRects
+    .map(
+      ([rx, rw]) =>
+        `<rect x="${rx.toFixed(1)}" y="12" width="${rw.toFixed(1)}" height="28" fill="url(#${patId})"/>`,
+    )
+    .join("");
+
+  const pillW = 56;
+  pillCx = Math.max(pl + pillW / 2 + 4, Math.min(w - pr - pillW / 2 - 4, pillCx));
+  const pillSvg =
+    shadeRects.length > 0
+      ? `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="19" width="${pillW}" height="14" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
+        `<text x="${pillCx.toFixed(1)}" y="28.5" font-size="7.2" font-weight="700" fill="#475569" text-anchor="middle" class="mono">NO TRAINS</text>`
+      : "";
+
+  let hrs = "";
+  for (let hr = 0; hr <= 24; hr += 3) {
+    const xh = xm(hr * 60);
+    const anc = hr === 0 ? "start" : hr === 24 ? "end" : "middle";
+    hrs += `<text x="${xh.toFixed(1)}" y="54" font-size="8.5" font-weight="700" fill="#475569" text-anchor="${anc}" class="mono">${String(hr).padStart(2, "0")}:00</text>`;
+  }
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;" role="img" aria-label="24-hour departure schedule">` +
+    `<defs><pattern id="${patId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">` +
+    `<rect width="6" height="6" fill="#F1F5F9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#CBD5E1" stroke-width="2"/>` +
+    `</pattern></defs>` +
+    `<rect x="${pl}" y="12" width="${pw}" height="28" fill="#FFFFFF" stroke="#0B0D10" stroke-width="1.6"/>` +
+    `${shadesSvg}${ticks}${pillSvg}${hrs}</svg>`
+  );
+}

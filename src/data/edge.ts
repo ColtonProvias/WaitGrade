@@ -1,0 +1,395 @@
+import { env } from "cloudflare:workers";
+import {
+  evaluateStationHubFromShards,
+  evaluateTripAcrossShards,
+} from "../core/schedule-shard.js";
+import type {
+  FeedScheduleShard,
+  ServiceTierEvaluation,
+  SiteIndex,
+  StationHubSnapshot,
+  TripSnapshot,
+} from "../core/types.js";
+
+const CACHE_HEADER = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+const ISOLATE_TTL_MS = 5 * 60 * 1000;
+
+let cachedIndex: { value: SiteIndex; expiresAt: number } | null = null;
+const cachedShards = new Map<string, { value: FeedScheduleShard; expiresAt: number }>();
+
+export function logEdgeEvent(event: string, fields: Record<string, unknown>): void {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }));
+}
+
+export async function loadEdgeJson<T>(request: Request, relPath: string): Promise<T | null> {
+  const cleanRel = relPath.replace(/^\/+/, "");
+  const r2Key = `v1/${cleanRel}`;
+
+  if (env.DATA_BUCKET) {
+    try {
+      const obj = await env.DATA_BUCKET.get(r2Key);
+      if (obj) {
+        return await obj.json<T>();
+      }
+    } catch (err) {
+      logEdgeEvent("r2_read_error", {
+        key: r2Key,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  if (env.ASSETS) {
+    try {
+      const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
+      const res = await env.ASSETS.fetch(new Request(assetUrl.toString()));
+      if (res.ok) {
+        return (await res.json()) as T;
+      }
+    } catch (err) {
+      logEdgeEvent("assets_fallback_error", {
+        relPath: cleanRel,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  return null;
+}
+
+export async function loadEdgeIndex(request: Request): Promise<SiteIndex | null> {
+  const now = Date.now();
+  if (cachedIndex && cachedIndex.expiresAt > now) {
+    return cachedIndex.value;
+  }
+  const idx = await loadEdgeJson<SiteIndex>(request, "index.json");
+  if (idx) {
+    cachedIndex = { value: idx, expiresAt: now + ISOLATE_TTL_MS };
+  }
+  return idx;
+}
+
+export async function loadEdgeShard(
+  request: Request,
+  feedId: string,
+): Promise<FeedScheduleShard | null> {
+  const clean = feedId.trim().toLowerCase();
+  if (!clean) return null;
+  const now = Date.now();
+  const hit = cachedShards.get(clean);
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+  const shard = await loadEdgeJson<FeedScheduleShard>(request, `feeds/${clean}.schedule.json`);
+  if (shard) {
+    if (cachedShards.size >= 16) {
+      const oldestKey = cachedShards.keys().next().value;
+      if (oldestKey) cachedShards.delete(oldestKey);
+    }
+    cachedShards.set(clean, { value: shard, expiresAt: now + ISOLATE_TTL_MS });
+  }
+  return shard;
+}
+
+export async function resolveOrEvaluateTripEdge(
+  request: Request,
+  originSlugRaw: string,
+  destSlugRaw: string,
+): Promise<TripSnapshot | null> {
+  const originSlug = originSlugRaw.trim().toLowerCase();
+  const destSlug = destSlugRaw.trim().toLowerCase();
+  if (!originSlug || !destSlug || originSlug === destSlug) return null;
+
+  // 1. Precompiled featured trip fast path
+  const pre = await loadEdgeJson<TripSnapshot>(request, `trips/${originSlug}__${destSlug}.json`);
+  if (pre) return pre;
+
+  // 2. Full-network on-demand evaluation across shared feed schedule shards
+  const index = await loadEdgeIndex(request);
+  if (!index) return null;
+
+  const origSt = index.stations.find((s) => s.slug === originSlug);
+  const destSt = index.stations.find((s) => s.slug === destSlug);
+  if (!origSt?.feedStops || !destSt?.feedStops) return null;
+
+  const sharedPairs: Array<{
+    feedId: string;
+    origStopId: string | readonly string[];
+    destStopId: string | readonly string[];
+  }> = [];
+  for (const [feedId, origStopId] of Object.entries(origSt.feedStops)) {
+    const destStopId = destSt.feedStops[feedId];
+    if (destStopId) {
+      sharedPairs.push({ feedId, origStopId, destStopId });
+    }
+  }
+  if (sharedPairs.length === 0) return null;
+
+  const shards = await Promise.all(sharedPairs.map((p) => loadEdgeShard(request, p.feedId)));
+  const shardEntries: Array<{
+    shard: FeedScheduleShard;
+    origStopId: string | readonly string[];
+    destStopId: string | readonly string[];
+  }> = [];
+  for (let i = 0; i < sharedPairs.length; i++) {
+    const shard = shards[i];
+    if (shard) {
+      shardEntries.push({
+        shard,
+        origStopId: sharedPairs[i].origStopId,
+        destStopId: sharedPairs[i].destStopId,
+      });
+    }
+  }
+  if (shardEntries.length === 0) return null;
+
+  return evaluateTripAcrossShards({
+    originSlug: origSt.slug,
+    originName: origSt.name,
+    destSlug: destSt.slug,
+    destName: destSt.name,
+    shardEntries,
+  });
+}
+
+export async function resolveOrEvaluateStationEdge(
+  request: Request,
+  stationSlugRaw: string,
+): Promise<StationHubSnapshot | null> {
+  const stationSlug = stationSlugRaw.trim().toLowerCase();
+  if (!stationSlug) return null;
+
+  // 1. Precompiled station hub fast path
+  const pre = await loadEdgeJson<StationHubSnapshot>(request, `stations/${stationSlug}.json`);
+  if (pre) return pre;
+
+  // 2. On-demand hub synthesis from agency schedule shard(s)
+  const index = await loadEdgeIndex(request);
+  if (!index) return null;
+
+  const st = index.stations.find((s) => s.slug === stationSlug);
+  if (!st?.feedStops) return null;
+
+  const feedIds = Object.keys(st.feedStops);
+  const shards = await Promise.all(feedIds.map((fid) => loadEdgeShard(request, fid)));
+  const shardEntries: Array<{ shard: FeedScheduleShard; stopId: string | readonly string[] }> = [];
+  for (let i = 0; i < feedIds.length; i++) {
+    const shard = shards[i];
+    if (shard) {
+      shardEntries.push({ shard, stopId: st.feedStops[feedIds[i]] });
+    }
+  }
+  if (shardEntries.length === 0) return null;
+
+  return evaluateStationHubFromShards({
+    slug: st.slug,
+    name: st.name,
+    location: st.location,
+    shardEntries,
+    maxDestinations: 15,
+  });
+}
+
+export async function resolveOrEvaluateRawOdEdge(
+  request: Request,
+  agency: string,
+  origRaw: string,
+  destRaw: string,
+): Promise<TripSnapshot | null> {
+  const { originSlug, destSlug } = resolveAgencyOdAlias(agency, origRaw, destRaw);
+  const bySlug = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
+  if (bySlug) return bySlug;
+
+  const agencyLow = agency.trim().toLowerCase();
+  const shard = await loadEdgeShard(request, agencyLow);
+  if (!shard) return null;
+
+  const oKey = decodeURIComponent(origRaw).trim().toLowerCase();
+  const dKey = decodeURIComponent(destRaw).trim().toLowerCase();
+  const oStop = shard.stops.find((s) => s.id.toLowerCase() === oKey || s.slug === oKey);
+  const dStop = shard.stops.find((s) => s.id.toLowerCase() === dKey || s.slug === dKey);
+  if (!oStop || !dStop || oStop.id === dStop.id) return null;
+
+  return evaluateTripAcrossShards({
+    originSlug: oStop.slug,
+    originName: oStop.name,
+    destSlug: dStop.slug,
+    destName: dStop.name,
+    shardEntries: [{ shard, origStopId: oStop.id, destStopId: dStop.id }],
+  });
+}
+
+export async function computeEtag(body: string): Promise<string> {
+  const encoded = new TextEncoder().encode(body);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  const hex = Array.from(new Uint8Array(digest.slice(0, 12)))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `"wg-${hex}"`;
+}
+
+export async function cachedEdgeResponse(
+  request: Request,
+  body: string,
+  contentType: string,
+  status = 200,
+): Promise<Response> {
+  const etag = await computeEtag(body);
+  const baseHeaders: Record<string, string> = {
+    "Content-Type": contentType,
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+    "X-WaitGrade-Spec": "0.1",
+    ETag: etag,
+    "Cache-Control": status === 200 ? CACHE_HEADER : "no-store",
+  };
+
+  if (status === 200 && request.headers.get("If-None-Match") === etag) {
+    return new Response(null, { status: 304, headers: baseHeaders });
+  }
+
+  return new Response(body, { status, headers: baseHeaders });
+}
+
+export async function cachedJsonResponse(
+  request: Request,
+  payload: unknown,
+  status = 200,
+): Promise<Response> {
+  return cachedEdgeResponse(
+    request,
+    JSON.stringify(payload),
+    "application/json; charset=utf-8",
+    status,
+  );
+}
+
+export async function cachedSvgResponse(
+  request: Request,
+  svg: string,
+  status = 200,
+): Promise<Response> {
+  return cachedEdgeResponse(request, svg, "image/svg+xml; charset=utf-8", status);
+}
+
+export function pickTierFromTrip(
+  trip: TripSnapshot,
+  serviceParam: string | null | undefined,
+): ServiceTierEvaluation | null {
+  const svc = (serviceParam ?? "").trim().toLowerCase();
+  if (!svc || svc === "combined" || svc === "any" || svc === "all") {
+    return trip.combined;
+  }
+  const match = trip.tiers.find(
+    (t) => t.slug.toLowerCase() === svc || t.name.toLowerCase() === svc,
+  );
+  if (match) return match;
+  if (trip.operators.some((op) => op.toLowerCase() === svc)) {
+    return trip.combined;
+  }
+  return null;
+}
+
+export function pickStationSummaryGrades(
+  station: StationHubSnapshot,
+  serviceParam: string | null | undefined,
+): { wd: string; we: string; operatorLabel: string } {
+  const svc = (serviceParam ?? "").trim().toLowerCase();
+  const rows =
+    svc && svc !== "all"
+      ? station.destinations.filter(
+          (d) =>
+            d.operatorSlug.toLowerCase() === svc ||
+            d.operator.toLowerCase() === svc,
+        )
+      : station.destinations;
+
+  const operating = rows.filter((r) => r.wdGrade !== "—");
+  if (operating.length === 0) {
+    return {
+      wd: rows[0]?.wdGrade ?? "—",
+      we: rows[0]?.weGrade ?? "—",
+      operatorLabel: station.name,
+    };
+  }
+  const best = [...operating].sort(
+    (a, b) => (a.wdHEff ?? Number.POSITIVE_INFINITY) - (b.wdHEff ?? Number.POSITIVE_INFINITY),
+  )[0];
+  return { wd: best.wdGrade, we: best.weGrade, operatorLabel: best.operator };
+}
+
+const STOP_ALIAS_MAP: Record<string, string> = {
+  // BART
+  mlbr: "millbrae",
+  embr: "sf-embarcadero",
+  daly: "daly-city",
+  sfia: "sfo-airport",
+  "12th": "12th-st-oakland",
+  rich: "richmond",
+  bery: "berryessa",
+  antc: "antioch",
+  sbrn: "san-bruno",
+  // Caltrain
+  place_mlbr: "millbrae",
+  san_francisco: "san-francisco-4th-king",
+  san_bruno: "san-bruno",
+  broadway: "broadway",
+  palo_alto: "palo-alto",
+  sunnyvale: "sunnyvale",
+  sj_diridon: "san-jose-diridon",
+  gilroy: "gilroy",
+  // VTA
+  ps_drdn: "san-jose-diridon",
+  ps_dird: "san-jose-diridon",
+  ps_berr: "berryessa",
+  ps_brrs: "berryessa",
+  ps_winc: "winchester",
+  ps_oldi: "old-ironsides",
+  "4036": "mckee-white",
+  ps_gilr: "gilroy",
+  // Amtrak
+  nyp: "ny-moynihan",
+  phl: "philadelphia-30th",
+  was: "washington-union",
+  bos: "boston-south",
+  sjc: "san-jose-diridon",
+  sac: "sacramento",
+  lax: "los-angeles-union",
+  san: "san-diego",
+  chi: "chicago-union",
+  mke: "milwaukee",
+  stl: "st-louis",
+  // NYC & Chicago Regional Shorthands
+  gct: "grand-central",
+  "times-sq": "times-sq-42-st",
+  times_sq: "times-sq-42-st",
+  "127": "times-sq-42-st",
+  "631": "grand-central",
+  "635": "14-st-union-sq",
+  wtc: "world-trade-center",
+  "26734": "world-trade-center",
+  cus: "chicago-union",
+  otc: "ogilvie-center",
+  "clark-lake": "clark-lake",
+  "40380": "clark-lake",
+  ohare: "ohare",
+  "40890": "ohare",
+  ord: "ohare",
+  mdw: "midway",
+  // Curated
+  tokyo: "tokyo",
+  shin_osaka: "shin-osaka",
+  "shin-osaka": "shin-osaka",
+};
+
+export function resolveAgencyOdAlias(
+  _agency: string,
+  origin: string,
+  dest: string,
+): { originSlug: string; destSlug: string } {
+  const norm = (v: string) => {
+    const clean = decodeURIComponent(v).trim();
+    return STOP_ALIAS_MAP[clean.toLowerCase()] ?? clean.toLowerCase();
+  };
+  return { originSlug: norm(origin), destSlug: norm(dest) };
+}

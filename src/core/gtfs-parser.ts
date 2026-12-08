@@ -1,0 +1,1130 @@
+import { unzipSync } from "fflate";
+import { mod1440, roundTo } from "./headway.js";
+import { computeHEff } from "./headway.js";
+import { buildOdSummary, filterAndScoreItineraries } from "./pareto.js";
+import { formatDisplayGrade, gradeForHEff, pickWorseDay, tierForDistance } from "./tiers.js";
+import type {
+  DistanceTier,
+  Itinerary,
+  LineCorridorSummary,
+  LineDayStationStats,
+  LineStationRow,
+  OdDayEvaluation,
+  OdSummary,
+} from "./types.js";
+
+const NEEDED_GTFS_FILES = new Set([
+  "feed_info.txt",
+  "routes.txt",
+  "stops.txt",
+  "trips.txt",
+  "stop_times.txt",
+  "calendar.txt",
+  "calendar_dates.txt",
+  "transfers.txt",
+  "shapes.txt",
+]);
+
+export interface RepresentativeDayInfo {
+  date: string;
+  tripCount: number;
+  services: Set<string>;
+}
+
+export type RepresentativeDatesMap = Record<"weekday" | "saturday" | "sunday", RepresentativeDayInfo>;
+
+export interface CanonicalStationMeta {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+export interface RouteMeta {
+  routeId: string;
+  shortName: string;
+  longName: string;
+  routeType: string;
+  color: string;
+}
+
+export interface TripMeta {
+  tripId: string;
+  routeId: string;
+  serviceId: string;
+  shapeId: string;
+  directionId: string;
+}
+
+export interface TripStopTuple {
+  seq: number;
+  canonId: string;
+  arrMin: number;
+  depMin: number;
+  rawStopId: string;
+}
+
+export interface OdEvalResult {
+  origin: string;
+  destination: string;
+  originId: string;
+  destinationId: string;
+  distanceKm: number;
+  distanceSource: string;
+  tier: DistanceTier;
+  directOnly: OdDayEvaluation;
+  withTransfers: OdDayEvaluation;
+  directCandidates: Itinerary[];
+  transferCandidates: Itinerary[];
+}
+
+export interface OdSummarizeResult {
+  feed: string;
+  origin: string;
+  destination: string;
+  originId: string;
+  destinationId: string;
+  distanceKm: number;
+  distanceSource: string;
+  tier: DistanceTier;
+  weekday: { date: string; withTransfers: OdDayEvaluation; directOnly: OdDayEvaluation };
+  saturday: { date: string; withTransfers: OdDayEvaluation; directOnly: OdDayEvaluation };
+  sunday: { date: string; withTransfers: OdDayEvaluation; directOnly: OdDayEvaluation };
+  summary: OdSummary;
+}
+
+export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const r = 6371.0088;
+  const rad = Math.PI / 180;
+  const p1 = lat1 * rad;
+  const p2 = lat2 * rad;
+  const dp = (lat2 - lat1) * rad;
+  const dl = (lon2 - lon1) * rad;
+  const a =
+    Math.sin(dp / 2) * Math.sin(dp / 2) +
+    Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+  return 2 * r * Math.asin(Math.min(1.0, Math.sqrt(a)));
+}
+
+export function parseGtfsTime(ts: string): number | null {
+  const s = ts.trim();
+  if (!s) return null;
+  const parts = s.split(":");
+  if (parts.length !== 3) return null;
+  const h = Number.parseInt(parts[0], 10);
+  const m = Number.parseInt(parts[1], 10);
+  const sec = Number.parseFloat(parts[2]);
+  if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(sec)) return null;
+  return h * 60.0 + m + sec / 60.0;
+}
+
+export function makePiecewiseDepartures(
+  startHm: readonly [number, number],
+  endHm: readonly [number, number],
+  blocks: ReadonlyArray<readonly [number, number]>,
+): number[] {
+  const set = new Set<number>();
+  let cur = startHm[0] * 60.0 + startHm[1];
+  const stop = endHm[0] * 60.0 + endHm[1];
+  let bIdx = 0;
+  while (cur <= stop + 1e-6) {
+    set.add(roundTo(mod1440(cur), 2));
+    while (bIdx < blocks.length - 1 && cur >= blocks[bIdx][0]) {
+      bIdx++;
+    }
+    cur += blocks[bIdx][1];
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  const len = line.length;
+  let i = 0;
+  let field = "";
+  let inQuotes = false;
+
+  while (i < len) {
+    const ch = line.charCodeAt(i);
+    if (inQuotes) {
+      if (ch === 34) {
+        if (i + 1 < len && line.charCodeAt(i + 1) === 34) {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+        i++;
+        continue;
+      }
+      field += line[i];
+      i++;
+    } else {
+      if (ch === 44) {
+        fields.push(field.trim());
+        field = "";
+        i++;
+      } else if (ch === 34 && field.trim().length === 0) {
+        field = "";
+        inQuotes = true;
+        i++;
+      } else {
+        field += line[i];
+        i++;
+      }
+    }
+  }
+  fields.push(field.trim());
+  return fields;
+}
+
+/**
+ * Memory-safe byte-sliced CSV scanner for multi-megabyte GTFS files (works in Node, Workers, and Web Workers).
+ */
+function forEachCsvRow(
+  bytes: Uint8Array | undefined,
+  onRow: (row: string[], colIdx: Record<string, number>) => void,
+): void {
+  if (!bytes || bytes.length === 0) return;
+
+  const decoder = new TextDecoder("utf-8");
+  const CHUNK_SIZE = 2 * 1024 * 1024;
+  let offset = 0;
+  let carry = "";
+  let colIdx: Record<string, number> | null = null;
+
+  const processLine = (rawLine: string, isFirst: boolean) => {
+    let line = rawLine;
+    if (line.endsWith("\r")) line = line.slice(0, -1);
+    if (isFirst && line.charCodeAt(0) === 0xfeff) {
+      line = line.slice(1);
+    }
+    if (!line.trim()) return;
+
+    const cols = parseCsvLine(line);
+    if (colIdx === null) {
+      colIdx = {};
+      for (let idx = 0; idx < cols.length; idx++) {
+        colIdx[cols[idx].trim()] = idx;
+      }
+      return;
+    }
+    onRow(cols, colIdx);
+  };
+
+  let isFirstLine = true;
+  while (offset < bytes.length) {
+    const end = Math.min(bytes.length, offset + CHUNK_SIZE);
+    const slice = bytes.subarray(offset, end);
+    const text = carry + decoder.decode(slice, { stream: end < bytes.length });
+    offset = end;
+
+    let lineStart = 0;
+    let nl = text.indexOf("\n", lineStart);
+    while (nl !== -1) {
+      processLine(text.slice(lineStart, nl), isFirstLine);
+      isFirstLine = false;
+      lineStart = nl + 1;
+      nl = text.indexOf("\n", lineStart);
+    }
+    carry = text.slice(lineStart);
+  }
+  if (carry.length > 0) {
+    processLine(carry, isFirstLine);
+  }
+}
+
+function parseYmdUtc(ymd: string): number {
+  const clean = ymd.trim();
+  const y = Number.parseInt(clean.slice(0, 4), 10);
+  const m = Number.parseInt(clean.slice(4, 6), 10);
+  const d = Number.parseInt(clean.slice(6, 8), 10);
+  return Date.UTC(y, m - 1, d);
+}
+
+function parseIsoUtc(iso: string): number {
+  const [y, m, d] = iso.split("-").map((v) => Number.parseInt(v, 10));
+  return Date.UTC(y, m - 1, d);
+}
+
+function formatUtcIso(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function formatUtcYmd(ms: number): string {
+  const iso = formatUtcIso(ms);
+  return iso.replace(/-/g, "");
+}
+
+function medianNumber(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export class GtfsFeed {
+  readonly name: string;
+  readonly railOnly: boolean;
+  readonly excludeRouteTypes: ReadonlySet<string>;
+
+  readonly stops = new Map<string, { stopId: string; stopName: string; lat: number; lon: number; locationType: string; parentStation: string }>();
+  readonly canonicalMeta = new Map<string, CanonicalStationMeta>();
+  readonly stopToCanon = new Map<string, string>();
+  readonly routes = new Map<string, RouteMeta>();
+  readonly trips = new Map<string, TripMeta>();
+  readonly tripStops = new Map<string, TripStopTuple[]>();
+  readonly shapeCumKm = new Map<string, Array<{ lat: number; lon: number; cumKm: number }>>();
+  readonly transfers: Array<{ fromStopId: string; toStopId: string; minTransferTime: string }> = [];
+  readonly calendar: Array<{
+    serviceId: string;
+    startDate: string;
+    endDate: string;
+    days: [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
+  }> = [];
+  readonly calendarDates = new Map<string, Array<{ serviceId: string; exceptionType: string }>>();
+  feedInfo: Record<string, string> = {};
+
+  constructor(
+    name: string,
+    zipBytes: Uint8Array,
+    options?: { railOnly?: boolean; excludeRouteTypes?: readonly string[] },
+  ) {
+    this.name = name;
+    this.railOnly = options?.railOnly ?? true;
+    this.excludeRouteTypes = new Set(
+      options?.excludeRouteTypes ?? (this.railOnly ? ["3"] : []),
+    );
+    this.load(zipBytes);
+  }
+
+  private pickFileEntries(zipBytes: Uint8Array): Map<string, Uint8Array> {
+    const rawEntries = unzipSync(zipBytes, {
+      filter: (file) => {
+        const base = file.name.split("/").pop()?.toLowerCase() ?? "";
+        return NEEDED_GTFS_FILES.has(base);
+      },
+    });
+    const out = new Map<string, Uint8Array>();
+    for (const [entryPath, data] of Object.entries(rawEntries)) {
+      const base = entryPath.split("/").pop()?.toLowerCase() ?? "";
+      if (!NEEDED_GTFS_FILES.has(base)) continue;
+      if (!out.has(base)) {
+        out.set(base, data);
+      }
+    }
+    return out;
+  }
+
+  private load(zipBytes: Uint8Array): void {
+    const files = this.pickFileEntries(zipBytes);
+
+    // 1. feed_info.txt
+    forEachCsvRow(files.get("feed_info.txt"), (row, cols) => {
+      if (Object.keys(this.feedInfo).length > 0) return;
+      for (const [k, idx] of Object.entries(cols)) {
+        this.feedInfo[k] = row[idx] ?? "";
+      }
+    });
+
+    // 2. routes.txt
+    forEachCsvRow(files.get("routes.txt"), (row, cols) => {
+      const routeId = row[cols["route_id"]] ?? "";
+      if (!routeId) return;
+      this.routes.set(routeId, {
+        routeId,
+        shortName: row[cols["route_short_name"]] ?? "",
+        longName: row[cols["route_long_name"]] ?? "",
+        routeType: row[cols["route_type"]] ?? "",
+        color: row[cols["route_color"]] ?? "",
+      });
+    });
+
+    // 3. stops.txt
+    forEachCsvRow(files.get("stops.txt"), (row, cols) => {
+      const stopId = row[cols["stop_id"]] ?? "";
+      if (!stopId) return;
+      const lat = Number.parseFloat(row[cols["stop_lat"]] ?? "0");
+      const lon = Number.parseFloat(row[cols["stop_lon"]] ?? "0");
+      this.stops.set(stopId, {
+        stopId,
+        stopName: row[cols["stop_name"]] ?? stopId,
+        lat: Number.isNaN(lat) ? 0 : lat,
+        lon: Number.isNaN(lon) ? 0 : lon,
+        locationType: (row[cols["location_type"]] ?? "").trim(),
+        parentStation: (row[cols["parent_station"]] ?? "").trim(),
+      });
+    });
+
+    for (const s of this.stops.values()) {
+      if (s.locationType === "1") {
+        this.stopToCanon.set(s.stopId, s.stopId);
+        this.canonicalMeta.set(s.stopId, { name: s.stopName, lat: s.lat, lon: s.lon });
+      } else {
+        const cid = s.parentStation || s.stopId;
+        this.stopToCanon.set(s.stopId, cid);
+        if (!this.canonicalMeta.has(cid)) {
+          const parent = this.stops.get(cid) ?? s;
+          this.canonicalMeta.set(cid, { name: parent.stopName, lat: parent.lat, lon: parent.lon });
+        }
+      }
+    }
+
+    // 4. trips.txt (skip bus/excluded route types before stop_times scan)
+    const usedShapes = new Set<string>();
+    forEachCsvRow(files.get("trips.txt"), (row, cols) => {
+      const tripId = row[cols["trip_id"]] ?? "";
+      const routeId = row[cols["route_id"]] ?? "";
+      if (!tripId) return;
+      const rtype = this.routes.get(routeId)?.routeType ?? "";
+      if (this.excludeRouteTypes.has(rtype)) return;
+      const shapeId = (row[cols["shape_id"]] ?? "").trim();
+      if (shapeId) usedShapes.add(shapeId);
+      this.trips.set(tripId, {
+        tripId,
+        routeId,
+        serviceId: row[cols["service_id"]] ?? "",
+        shapeId,
+        directionId: (row[cols["direction_id"]] ?? "").trim(),
+      });
+    });
+
+    // 5. stop_times.txt (stream line-by-line, skip unused trips immediately)
+    forEachCsvRow(files.get("stop_times.txt"), (row, cols) => {
+      const tripId = row[cols["trip_id"]] ?? "";
+      if (!this.trips.has(tripId)) return;
+
+      let arr = parseGtfsTime(row[cols["arrival_time"]] ?? "");
+      let dep = parseGtfsTime(row[cols["departure_time"]] ?? "");
+      if (arr === null && dep !== null) arr = dep;
+      else if (dep === null && arr !== null) dep = arr;
+      if (arr === null || dep === null) return;
+
+      const rawStopId = row[cols["stop_id"]] ?? "";
+      const canonId = this.stopToCanon.get(rawStopId) ?? rawStopId;
+      const seq = Number.parseInt(row[cols["stop_sequence"]] ?? "0", 10);
+
+      let list = this.tripStops.get(tripId);
+      if (!list) {
+        list = [];
+        this.tripStops.set(tripId, list);
+      }
+      list.push({ seq, canonId, arrMin: arr, depMin: dep, rawStopId });
+    });
+
+    for (const list of this.tripStops.values()) {
+      list.sort((a, b) => a.seq - b.seq);
+    }
+
+    // 6. calendar.txt & calendar_dates.txt
+    forEachCsvRow(files.get("calendar.txt"), (row, cols) => {
+      const serviceId = row[cols["service_id"]] ?? "";
+      if (!serviceId) return;
+      // Indexed by JS getUTCDay(): 0=Sun, 1=Mon, ..., 6=Sat
+      this.calendar.push({
+        serviceId,
+        startDate: (row[cols["start_date"]] ?? "").trim(),
+        endDate: (row[cols["end_date"]] ?? "").trim(),
+        days: [
+          row[cols["sunday"]] === "1",
+          row[cols["monday"]] === "1",
+          row[cols["tuesday"]] === "1",
+          row[cols["wednesday"]] === "1",
+          row[cols["thursday"]] === "1",
+          row[cols["friday"]] === "1",
+          row[cols["saturday"]] === "1",
+        ],
+      });
+    });
+
+    forEachCsvRow(files.get("calendar_dates.txt"), (row, cols) => {
+      const ds = (row[cols["date"]] ?? "").trim();
+      const serviceId = row[cols["service_id"]] ?? "";
+      const exceptionType = (row[cols["exception_type"]] ?? "").trim();
+      if (!ds || !serviceId) return;
+      let list = this.calendarDates.get(ds);
+      if (!list) {
+        list = [];
+        this.calendarDates.set(ds, list);
+      }
+      list.push({ serviceId, exceptionType });
+    });
+
+    // 7. transfers.txt
+    forEachCsvRow(files.get("transfers.txt"), (row, cols) => {
+      const fromStopId = row[cols["from_stop_id"]] ?? "";
+      const toStopId = row[cols["to_stop_id"]] ?? "";
+      const minTransferTime = (row[cols["min_transfer_time"]] ?? "").trim();
+      if (fromStopId && toStopId) {
+        this.transfers.push({ fromStopId, toStopId, minTransferTime });
+      }
+    });
+
+    // 8. shapes.txt (only shapes referenced by rail trips)
+    if (usedShapes.size > 0 && files.has("shapes.txt")) {
+      const rawShapes = new Map<string, Array<{ seq: number; lat: number; lon: number }>>();
+      forEachCsvRow(files.get("shapes.txt"), (row, cols) => {
+        const shid = (row[cols["shape_id"]] ?? "").trim();
+        if (!usedShapes.has(shid)) return;
+        const seq = Number.parseInt(row[cols["shape_pt_sequence"]] ?? "0", 10);
+        const lat = Number.parseFloat(row[cols["shape_pt_lat"]] ?? "0");
+        const lon = Number.parseFloat(row[cols["shape_pt_lon"]] ?? "0");
+        let arr = rawShapes.get(shid);
+        if (!arr) {
+          arr = [];
+          rawShapes.set(shid, arr);
+        }
+        arr.push({ seq, lat, lon });
+      });
+
+      for (const [shid, pts] of rawShapes.entries()) {
+        pts.sort((a, b) => a.seq - b.seq);
+        let cumKm = 0;
+        const out: Array<{ lat: number; lon: number; cumKm: number }> = new Array(pts.length);
+        for (let idx = 0; idx < pts.length; idx++) {
+          if (idx > 0) {
+            cumKm += haversineKm(pts[idx - 1].lat, pts[idx - 1].lon, pts[idx].lat, pts[idx].lon);
+          }
+          out[idx] = { lat: pts[idx].lat, lon: pts[idx].lon, cumKm };
+        }
+        this.shapeCumKm.set(shid, out);
+      }
+    }
+  }
+
+  activeServicesOnUtcMs(utcMs: number): Set<string> {
+    const ds = formatUtcYmd(utcMs);
+    const dow = new Date(utcMs).getUTCDay();
+    const active = new Set<string>();
+    for (const row of this.calendar) {
+      if (row.startDate <= ds && ds <= row.endDate && row.days[dow]) {
+        active.add(row.serviceId);
+      }
+    }
+    for (const ex of this.calendarDates.get(ds) ?? []) {
+      if (ex.exceptionType === "1") active.add(ex.serviceId);
+      else if (ex.exceptionType === "2") active.delete(ex.serviceId);
+    }
+    return active;
+  }
+
+  pickRepresentativeDates(targetIsoDate = "2026-12-09"): RepresentativeDatesMap {
+    const DAY_MS = 86_400_000;
+    const targetMs = parseIsoUtc(targetIsoDate);
+
+    const allMs: number[] = [];
+    for (const row of this.calendar) {
+      if (row.startDate.length === 8) allMs.push(parseYmdUtc(row.startDate));
+      if (row.endDate.length === 8) allMs.push(parseYmdUtc(row.endDate));
+    }
+    for (const ds of this.calendarDates.keys()) {
+      if (ds.length === 8) allMs.push(parseYmdUtc(ds));
+    }
+    if (allMs.length === 0) {
+      return {
+        weekday: { date: targetIsoDate, tripCount: 0, services: new Set() },
+        saturday: { date: targetIsoDate, tripCount: 0, services: new Set() },
+        sunday: { date: targetIsoDate, tripCount: 0, services: new Set() },
+      };
+    }
+
+    const minAll = Math.min(...allMs);
+    const maxAll = Math.max(...allMs);
+    let minD = Math.max(minAll, targetMs - 45 * DAY_MS);
+    let maxD = Math.min(maxAll, targetMs + 90 * DAY_MS);
+    if (minD > maxD) {
+      minD = minAll;
+      maxD = Math.min(maxAll, minAll + 90 * DAY_MS);
+    }
+
+    const tripsPerSvc = new Map<string, number>();
+    for (const t of this.trips.values()) {
+      tripsPerSvc.set(t.serviceId, (tripsPerSvc.get(t.serviceId) ?? 0) + 1);
+    }
+
+    type BucketItem = { ms: number; tripCount: number; services: Set<string> };
+    const buckets: Record<"weekday" | "saturday" | "sunday", BucketItem[]> = {
+      weekday: [],
+      saturday: [],
+      sunday: [],
+    };
+    const dowToLabel: Record<number, "weekday" | "saturday" | "sunday"> = {
+      3: "weekday",
+      6: "saturday",
+      0: "sunday",
+    };
+
+    for (let cur = minD; cur <= maxD; cur += DAY_MS) {
+      const label = dowToLabel[new Date(cur).getUTCDay()];
+      if (!label) continue;
+      const svcs = this.activeServicesOnUtcMs(cur);
+      let cnt = 0;
+      for (const s of svcs) cnt += tripsPerSvc.get(s) ?? 0;
+      if (cnt > 0) {
+        buckets[label].push({ ms: cur, tripCount: cnt, services: svcs });
+      }
+    }
+
+    const chosen = {} as RepresentativeDatesMap;
+    for (const label of ["weekday", "saturday", "sunday"] as const) {
+      const items = buckets[label];
+      if (items.length === 0) {
+        chosen[label] = { date: formatUtcIso(targetMs), tripCount: 0, services: new Set() };
+        continue;
+      }
+      const freq = new Map<number, number>();
+      for (const item of items) {
+        freq.set(item.tripCount, (freq.get(item.tripCount) ?? 0) + 1);
+      }
+      let modalCnt = items[0].tripCount;
+      let bestFreq = -1;
+      for (const [cnt, f] of freq.entries()) {
+        if (f > bestFreq || (f === bestFreq && cnt > modalCnt)) {
+          bestFreq = f;
+          modalCnt = cnt;
+        }
+      }
+      const matching = items.filter((x) => x.tripCount === modalCnt);
+      let best = matching[0];
+      let bestDiff = Math.abs(best.ms - targetMs);
+      for (const item of matching) {
+        const diff = Math.abs(item.ms - targetMs);
+        if (diff < bestDiff) {
+          best = item;
+          bestDiff = diff;
+        }
+      }
+      chosen[label] = {
+        date: formatUtcIso(best.ms),
+        tripCount: best.tripCount,
+        services: best.services,
+      };
+    }
+
+    return chosen;
+  }
+
+  shapeDistanceKm(shapeId: string | undefined, origCid: string, destCid: string): number | null {
+    if (!shapeId) return null;
+    const pts = this.shapeCumKm.get(shapeId);
+    const om = this.canonicalMeta.get(origCid);
+    const dm = this.canonicalMeta.get(destCid);
+    if (!pts || pts.length === 0 || !om || !dm) return null;
+
+    let bestOIdx = 0;
+    let bestODist = Number.POSITIVE_INFINITY;
+    let bestDIdx = 0;
+    let bestDDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const dO = (p.lat - om.lat) ** 2 + (p.lon - om.lon) ** 2;
+      if (dO < bestODist) {
+        bestODist = dO;
+        bestOIdx = i;
+      }
+      const dD = (p.lat - dm.lat) ** 2 + (p.lon - dm.lon) ** 2;
+      if (dD < bestDDist) {
+        bestDDist = dD;
+        bestDIdx = i;
+      }
+    }
+
+    const dist = Math.abs(pts[bestDIdx].cumKm - pts[bestOIdx].cumKm);
+    const hav = haversineKm(om.lat, om.lon, dm.lat, dm.lon);
+    if (hav > 0.2 && dist >= 1.0 * hav && dist <= 2.2 * hav) {
+      return dist;
+    }
+    return null;
+  }
+
+  measureOdDistanceKm(
+    origCid: string,
+    destCid: string,
+    sampleTrips: readonly string[],
+  ): { distanceKm: number; source: string } {
+    const om = this.canonicalMeta.get(origCid);
+    const dm = this.canonicalMeta.get(destCid);
+    if (!om || !dm) {
+      throw new Error(`Unknown stop ID(s) in ${this.name}: ${origCid} -> ${destCid}`);
+    }
+    const hav = haversineKm(om.lat, om.lon, dm.lat, dm.lon);
+    const dists: number[] = [];
+    const seenShapes = new Set<string>();
+    for (const tid of sampleTrips) {
+      const shid = this.trips.get(tid)?.shapeId;
+      if (shid && !seenShapes.has(shid)) {
+        seenShapes.add(shid);
+        const d = this.shapeDistanceKm(shid, origCid, destCid);
+        if (d !== null) dists.push(d);
+        if (dists.length >= 5) break;
+      }
+    }
+    if (dists.length > 0) {
+      return { distanceKm: roundTo(medianNumber(dists), 2), source: "shapes.txt" };
+    }
+    return { distanceKm: roundTo(1.2 * hav, 2), source: "1.2x_haversine" };
+  }
+
+  evaluateOd(
+    origCid: string,
+    destCid: string,
+    dayInfo: RepresentativeDayInfo,
+    options?: { allowTransfers?: boolean; routeIds?: ReadonlySet<string> },
+  ): OdEvalResult {
+    const allowTransfers = options?.allowTransfers ?? true;
+    const routeIds = options?.routeIds;
+    const svcs = dayInfo.services;
+
+    const activeTids: string[] = [];
+    for (const [tid, t] of this.trips.entries()) {
+      if (!svcs.has(t.serviceId)) continue;
+      if (routeIds && !routeIds.has(t.routeId)) continue;
+      activeTids.push(tid);
+    }
+
+    const directItins: Itinerary[] = [];
+    const sampleTids: string[] = [];
+    for (const tid of activeTids) {
+      const stops = this.tripStops.get(tid);
+      if (!stops) continue;
+      const oIdx = stops.findIndex((s) => s.canonId === origCid);
+      if (oIdx === -1) continue;
+      let dIdx = -1;
+      for (let i = oIdx + 1; i < stops.length; i++) {
+        if (stops[i].canonId === destCid) {
+          dIdx = i;
+          break;
+        }
+      }
+      if (dIdx === -1) continue;
+      const dep = stops[oIdx].depMin;
+      const arr = stops[dIdx].arrMin;
+      if (arr <= dep) continue;
+      directItins.push({
+        depMin: dep,
+        arrMin: arr,
+        isDirect: true,
+        tripId: tid,
+        routeId: this.trips.get(tid)?.routeId,
+      });
+      sampleTids.push(tid);
+    }
+
+    let { distanceKm, source: distSrc } = this.measureOdDistanceKm(origCid, destCid, sampleTids);
+    let tier = tierForDistance(distanceKm);
+
+    const transferItins: Itinerary[] = [];
+    if (allowTransfers) {
+      const leg1ByHub = new Map<string, Array<{ depO: number; arrH: number; tid: string; rawStop: string }>>();
+      const leg2ByHub = new Map<string, Array<{ depH: number; arrD: number; tid: string; rawStop: string }>>();
+
+      for (const tid of activeTids) {
+        const stops = this.tripStops.get(tid);
+        if (!stops) continue;
+
+        const oIdx = stops.findIndex((s) => s.canonId === origCid);
+        if (oIdx !== -1) {
+          const depO = stops[oIdx].depMin;
+          for (let j = oIdx + 1; j < stops.length; j++) {
+            const hubCid = stops[j].canonId;
+            if (hubCid === destCid) break;
+            let list = leg1ByHub.get(hubCid);
+            if (!list) {
+              list = [];
+              leg1ByHub.set(hubCid, list);
+            }
+            list.push({ depO, arrH: stops[j].arrMin, tid, rawStop: stops[j].rawStopId });
+          }
+        }
+
+        const dIdx = stops.findIndex((s) => s.canonId === destCid);
+        if (dIdx !== -1) {
+          const arrD = stops[dIdx].arrMin;
+          for (let j = 0; j < dIdx; j++) {
+            const hubCid = stops[j].canonId;
+            if (hubCid === origCid) continue;
+            let list = leg2ByHub.get(hubCid);
+            if (!list) {
+              list = [];
+              leg2ByHub.set(hubCid, list);
+            }
+            list.push({ depH: stops[j].depMin, arrD, tid, rawStop: stops[j].rawStopId });
+          }
+        }
+      }
+
+      const minXferLookup = new Map<string, number>();
+      for (const tr of this.transfers) {
+        if (tr.minTransferTime) {
+          minXferLookup.set(`${tr.fromStopId}|${tr.toStopId}`, Number.parseFloat(tr.minTransferTime) / 60.0);
+        }
+      }
+
+      for (const [hub, leg1s] of leg1ByHub.entries()) {
+        const leg2sRaw = leg2ByHub.get(hub);
+        if (!leg2sRaw) continue;
+        const leg2s = [...leg2sRaw].sort((a, b) => a.depH - b.depH);
+        for (const l1 of leg1s) {
+          for (const l2 of leg2s) {
+            if (l1.tid === l2.tid) continue;
+            const wait = l2.depH - l1.arrH;
+            if (wait < 0 || wait > 15.0) continue;
+            const key = `${l1.rawStop}|${l2.rawStop}`;
+            const explicitMin = minXferLookup.get(key);
+            if (explicitMin === undefined && wait < 2.0) continue;
+            if (explicitMin !== undefined && wait < explicitMin) continue;
+            if (l2.arrD <= l1.depO) continue;
+            transferItins.push({
+              depMin: l1.depO,
+              arrMin: l2.arrD,
+              isDirect: false,
+              tripId: `${l1.tid}->${l2.tid}`,
+            });
+          }
+        }
+      }
+
+      if (sampleTids.length === 0) {
+        const om = this.canonicalMeta.get(origCid)!;
+        const dm = this.canonicalMeta.get(destCid)!;
+        distanceKm = roundTo(1.2 * haversineKm(om.lat, om.lon, dm.lat, dm.lon), 2);
+        distSrc = "1.2x_haversine_xfer";
+        tier = tierForDistance(distanceKm);
+      }
+    }
+
+    const directMetrics = filterAndScoreItineraries(directItins, tier).metrics;
+    const combinedMetrics = allowTransfers
+      ? filterAndScoreItineraries([...directItins, ...transferItins], tier).metrics
+      : directMetrics;
+
+    return {
+      origin: this.canonicalMeta.get(origCid)?.name ?? origCid,
+      destination: this.canonicalMeta.get(destCid)?.name ?? destCid,
+      originId: origCid,
+      destinationId: destCid,
+      distanceKm,
+      distanceSource: distSrc,
+      tier,
+      directOnly: directMetrics,
+      withTransfers: combinedMetrics,
+      directCandidates: directItins,
+      transferCandidates: transferItins,
+    };
+  }
+
+  summarizeOd(
+    origCid: string,
+    destCid: string,
+    repDates: RepresentativeDatesMap,
+    options?: { allowTransfers?: boolean; routeIds?: ReadonlySet<string> },
+  ): OdSummarizeResult {
+    const wd = this.evaluateOd(origCid, destCid, repDates.weekday, options);
+    const sat = this.evaluateOd(origCid, destCid, repDates.saturday, options);
+    const sun = this.evaluateOd(origCid, destCid, repDates.sunday, options);
+
+    return {
+      feed: this.name,
+      origin: wd.origin,
+      destination: wd.destination,
+      originId: origCid,
+      destinationId: destCid,
+      distanceKm: wd.distanceKm,
+      distanceSource: wd.distanceSource,
+      tier: wd.tier,
+      weekday: {
+        date: repDates.weekday.date,
+        withTransfers: wd.withTransfers,
+        directOnly: wd.directOnly,
+      },
+      saturday: {
+        date: repDates.saturday.date,
+        withTransfers: sat.withTransfers,
+        directOnly: sat.directOnly,
+      },
+      sunday: {
+        date: repDates.sunday.date,
+        withTransfers: sun.withTransfers,
+        directOnly: sun.directOnly,
+      },
+      summary: buildOdSummary(
+        wd.withTransfers,
+        sat.withTransfers,
+        sun.withTransfers,
+        wd.directOnly,
+        sat.directOnly,
+        sun.directOnly,
+      ),
+    };
+  }
+
+  /**
+   * Evaluate full corridor station strip ordered North -> South.
+   * Port of evaluate_caltrain_strip() in scratch/gtfs_evaluator.py.
+   */
+  evaluateLineStrip(params: {
+    repDates: RepresentativeDatesMap;
+    tier?: DistanceTier;
+    tFastMin?: number;
+    excludedStopIds?: ReadonlySet<string>;
+    mainlineAnchorId?: string;
+    majorStopIds?: ReadonlySet<string>;
+    transfersMap?: Readonly<Record<string, string>>;
+    slugMap?: Readonly<Record<string, string>>;
+    startAnchorId?: string;
+  }): {
+    stations: LineStationRow[];
+    mainlineSummary: LineCorridorSummary;
+    fullSummary: LineCorridorSummary;
+  } {
+    const {
+      repDates,
+      tier = "Regional",
+      tFastMin = 37.0,
+      excludedStopIds = new Set(["777402", "777403"]),
+      mainlineAnchorId = "sj_diridon",
+      majorStopIds = new Set<string>(),
+      transfersMap = {},
+      slugMap = {},
+      startAnchorId = "san_francisco",
+    } = params;
+
+    const usedCanons = new Set<string>();
+    for (const stops of this.tripStops.values()) {
+      for (const s of stops) {
+        if (!excludedStopIds.has(s.canonId)) usedCanons.add(s.canonId);
+      }
+    }
+
+    const ordered = Array.from(usedCanons).sort(
+      (a, b) => (this.canonicalMeta.get(b)?.lat ?? 0) - (this.canonicalMeta.get(a)?.lat ?? 0),
+    );
+    const anchorLat = this.canonicalMeta.get(mainlineAnchorId)?.lat ?? Number.NEGATIVE_INFINITY;
+
+    const stations: LineStationRow[] = [];
+    for (const cid of ordered) {
+      const meta = this.canonicalMeta.get(cid)!;
+      const cleanName = meta.name
+        .replace(" Caltrain Station", "")
+        .replace(" Station", "");
+      const isMainline = meta.lat >= anchorLat - 1e-5;
+      const days = {} as Record<"weekday" | "saturday" | "sunday", LineDayStationStats>;
+
+      for (const dayLabel of ["weekday", "saturday", "sunday"] as const) {
+        const svcs = repDates[dayLabel].services;
+        const nbDeps: number[] = [];
+        const sbDeps: number[] = [];
+        let nbTrips = 0;
+        let sbTrips = 0;
+        let totalNb = 0;
+        let totalSb = 0;
+
+        for (const [tid, t] of this.trips.entries()) {
+          if (!svcs.has(t.serviceId)) continue;
+          const stops = this.tripStops.get(tid);
+          if (!stops || stops.length < 2) continue;
+          const firstLat = this.canonicalMeta.get(stops[0].canonId)?.lat ?? 0;
+          const lastLat = this.canonicalMeta.get(stops[stops.length - 1].canonId)?.lat ?? 0;
+          const isNb = lastLat > firstLat;
+          if (isNb) totalNb++;
+          else totalSb++;
+
+          for (let idx = 0; idx < stops.length; idx++) {
+            if (stops[idx].canonId === cid) {
+              if (idx < stops.length - 1) {
+                if (isNb) {
+                  nbDeps.push(mod1440(stops[idx].depMin));
+                  nbTrips++;
+                } else {
+                  sbDeps.push(mod1440(stops[idx].depMin));
+                  sbTrips++;
+                }
+              }
+              break;
+            }
+          }
+        }
+
+        const resNb = computeHEff(nbDeps, tFastMin, tier);
+        const resSb = computeHEff(sbDeps, tFastMin, tier);
+        const asymmetricTerminal = Math.min(nbTrips, sbTrips) < 0.6 * Math.max(nbTrips, sbTrips);
+
+        let chosen = resNb;
+        let tripShare = 0;
+        if (asymmetricTerminal) {
+          chosen = nbTrips >= sbTrips ? resNb : resSb;
+          tripShare =
+            nbTrips >= sbTrips
+              ? nbTrips / Math.max(1, totalNb)
+              : sbTrips / Math.max(1, totalSb);
+        } else {
+          const nbH = resNb.hEff ?? Number.POSITIVE_INFINITY;
+          const sbH = resSb.hEff ?? Number.POSITIVE_INFINITY;
+          chosen = nbH >= sbH ? resNb : resSb;
+          tripShare = Math.min(
+            nbTrips / Math.max(1, totalNb),
+            sbTrips / Math.max(1, totalSb),
+          );
+        }
+
+        days[dayLabel] = {
+          hEff: chosen.hEff,
+          grade: chosen.displayGrade,
+          nbCount: nbTrips,
+          sbCount: sbTrips,
+          nbHEff: resNb.hEff,
+          sbHEff: resSb.hEff,
+          asymmetricTerminal,
+          tripShare: roundTo(tripShare, 3),
+          is247: chosen.is247,
+        };
+      }
+
+      const wd = days.weekday;
+      const sat = days.saturday;
+      const sun = days.sunday;
+      const wknd = pickWorseDay(sat, sun);
+
+      let distKm = 0;
+      let medDurFromStartMin = 0;
+      if (cid !== startAnchorId && this.canonicalMeta.has(startAnchorId)) {
+        const sampleTids: string[] = [];
+        for (const [tid, stops] of this.tripStops.entries()) {
+          let hasStart = false;
+          let hasEnd = false;
+          for (const s of stops) {
+            if (s.canonId === startAnchorId) hasStart = true;
+            if (s.canonId === cid) hasEnd = true;
+          }
+          if (hasStart && hasEnd) {
+            sampleTids.push(tid);
+            if (sampleTids.length >= 5) break;
+          }
+        }
+        distKm = roundTo(this.measureOdDistanceKm(startAnchorId, cid, sampleTids).distanceKm, 1);
+        const odStart = this.summarizeOd(startAnchorId, cid, repDates, { allowTransfers: false });
+        const dVal =
+          odStart.weekday.withTransfers.medianDurMin ??
+          odStart.saturday.withTransfers.medianDurMin ??
+          odStart.sunday.withTransfers.medianDurMin ??
+          0;
+        medDurFromStartMin = Math.round(dVal);
+      }
+
+      stations.push({
+        stationId: cid,
+        slug: slugMap[cid],
+        name: cleanName + (wd.tripShare < 0.05 ? "*" : ""),
+        lat: roundTo(meta.lat, 5),
+        lon: roundTo(meta.lon, 5),
+        distKm,
+        isMainline,
+        isMajor: majorStopIds.has(cid),
+        transfers: transfersMap[cid] ?? "",
+        medDurFromStartMin,
+        weekdayGrade: wd.grade,
+        weekdayHEff: wd.hEff,
+        weekendGrade: wknd.grade,
+        weekendHEff: wknd.hEff,
+        nbCountWd: wd.nbCount,
+        sbCountWd: wd.sbCount,
+        asymmetricTerminal: wd.asymmetricTerminal,
+        excludeFromFloor: wd.tripShare < 0.05,
+        days,
+      });
+    }
+
+    const summarizeSubset = (subset: LineStationRow[]): LineCorridorSummary => {
+      const wdVals = subset
+        .filter((r) => !r.excludeFromFloor && r.weekdayHEff !== null)
+        .map((r) => r.weekdayHEff as number)
+        .sort((a, b) => a - b);
+      const wkVals = subset
+        .filter((r) => !r.excludeFromFloor && r.weekendHEff !== null)
+        .map((r) => r.weekendHEff as number)
+        .sort((a, b) => a - b);
+
+      const p75 = (arr: number[]) => (arr.length ? arr[Math.max(0, Math.floor(0.25 * (arr.length - 1)))] : null);
+      const p10 = (arr: number[]) => (arr.length ? arr[arr.length - Math.max(1, Math.floor(0.1 * arr.length))] : null);
+
+      const hubH = p75(wdVals);
+      const floorH = p10(wdVals);
+      const wkHubH = p75(wkVals);
+      const wkFloorH = p10(wkVals);
+
+      return {
+        hubHEff: hubH !== null ? roundTo(hubH, 2) : null,
+        hubGrade: hubH !== null ? formatDisplayGrade(gradeForHEff(hubH, tier), false, 1) : "—",
+        floorHEff: floorH !== null ? roundTo(floorH, 2) : null,
+        floorGrade: floorH !== null ? formatDisplayGrade(gradeForHEff(floorH, tier), false, 1) : "—",
+        wkndHubHEff: wkHubH !== null ? roundTo(wkHubH, 2) : null,
+        wkndHubGrade: wkHubH !== null ? formatDisplayGrade(gradeForHEff(wkHubH, tier), false, 1) : "—",
+        wkndFloorHEff: wkFloorH !== null ? roundTo(wkFloorH, 2) : null,
+        wkndFloorGrade: wkFloorH !== null ? formatDisplayGrade(gradeForHEff(wkFloorH, tier), false, 1) : "—",
+      };
+    };
+
+    return {
+      stations,
+      mainlineSummary: summarizeSubset(stations.filter((r) => r.isMainline)),
+      fullSummary: summarizeSubset(stations),
+    };
+  }
+
+  /**
+   * Remaps canonical stop IDs (e.g., MTA/CTA transfer complexes or directional surface stops)
+   * across stopToCanon, tripStops, and canonicalMeta, collapsing consecutive duplicate stops.
+   */
+  applyStopCanonicalMap(
+    remap: ReadonlyMap<string, string>,
+    nameOverrides?: ReadonlyMap<string, string>,
+  ): void {
+    if (remap.size === 0 && (!nameOverrides || nameOverrides.size === 0)) return;
+
+    const resolveId = (cid: string): string => remap.get(cid) ?? cid;
+
+    for (const [rawId, cid] of this.stopToCanon.entries()) {
+      const target = resolveId(cid);
+      if (target !== cid) {
+        this.stopToCanon.set(rawId, target);
+      }
+    }
+
+    for (const [srcId, targetId] of remap.entries()) {
+      if (srcId === targetId) continue;
+      if (!this.canonicalMeta.has(targetId)) {
+        const srcMeta = this.canonicalMeta.get(srcId);
+        if (srcMeta) this.canonicalMeta.set(targetId, { ...srcMeta });
+      }
+      this.canonicalMeta.delete(srcId);
+    }
+
+    if (nameOverrides) {
+      for (const [cid, nextName] of nameOverrides.entries()) {
+        const meta = this.canonicalMeta.get(cid);
+        if (meta && nextName) {
+          meta.name = nextName;
+        }
+      }
+    }
+
+    for (const [tid, list] of this.tripStops.entries()) {
+      const collapsed: TripStopTuple[] = [];
+      for (const st of list) {
+        const nextCid = resolveId(st.canonId);
+        const prev = collapsed[collapsed.length - 1];
+        if (prev && prev.canonId === nextCid) {
+          prev.arrMin = Math.min(prev.arrMin, st.arrMin);
+          prev.depMin = Math.max(prev.depMin, st.depMin);
+        } else {
+          collapsed.push({
+            seq: st.seq,
+            canonId: nextCid,
+            arrMin: st.arrMin,
+            depMin: st.depMin,
+            rawStopId: st.rawStopId,
+          });
+        }
+      }
+      this.tripStops.set(tid, collapsed);
+    }
+  }
+}

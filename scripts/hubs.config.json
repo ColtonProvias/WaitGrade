@@ -1,0 +1,664 @@
+{
+  "stations": [
+    {
+      "slug": "millbrae",
+      "name": "Millbrae",
+      "shortName": "MILLBRAE",
+      "location": "Millbrae, CA · BART & Caltrain Intermodal Hub",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "MLBR", "name": "BART", "mode": "METRO" },
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "place_MLBR", "name": "Caltrain", "mode": "RAIL" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "MLBR", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "BART Red / Yellow + Transfer", "note": "Timed cross-platform connections via Daly City / SFO" },
+        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "place_MLBR", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)", "note": "15m peak Express / Limited + 30m base" },
+        { "destSlug": "palo-alto", "feed": "caltrain", "origStopId": "place_MLBR", "destStopId": "palo_alto", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (SB)", "note": "Direct Express, Limited & Local service" },
+        { "destSlug": "sfo-airport", "feed": "bart", "origStopId": "MLBR", "destStopId": "SFIA", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "BART Airport Shuttle", "note": "Direct & Balboa/San Bruno transfers" },
+        { "destSlug": "broadway", "feed": "caltrain", "origStopId": "place_MLBR", "destStopId": "broadway", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Local", "note": "Weekend-only station stop" },
+        { "destSlug": "daly-city", "feed": "bart", "origStopId": "MLBR", "destStopId": "DALY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "BART Red / Transfer" },
+        { "destSlug": "san-jose-diridon", "feed": "caltrain", "origStopId": "place_MLBR", "destStopId": "sj_diridon", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (SB)" },
+        { "destSlug": "12th-st-oakland", "feed": "bart", "origStopId": "MLBR", "destStopId": "12TH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "BART Red / Transfer" }
+      ]
+    },
+    {
+      "slug": "sf-embarcadero",
+      "name": "SF Embarcadero",
+      "shortName": "EMBARCADERO",
+      "location": "San Francisco, CA · BART & Muni Metro Trunk",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "EMBR", "name": "BART", "mode": "METRO" },
+        { "slug": "muni", "feed": "muni", "stopId": "7217", "name": "Muni Metro", "mode": "LRT" }
+      ],
+      "destinations": [
+        { "destSlug": "daly-city", "feed": "bart", "origStopId": "EMBR", "destStopId": "DALY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "All Transbay / SF trunk lines", "note": "Sunday 8 AM start drops weekend grade from B to C" },
+        { "destSlug": "12th-st-oakland", "feed": "bart", "origStopId": "EMBR", "destStopId": "12TH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "Yellow + Red / Blue-Orange xfer" },
+        { "destSlug": "millbrae", "feed": "bart", "origStopId": "EMBR", "destStopId": "MLBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "BART Red + SFO timed transfer" },
+        { "destSlug": "berryessa", "feed": "bart", "origStopId": "EMBR", "destStopId": "BERY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "Green Line + Blue/Orange xfer" },
+        { "destSlug": "antioch", "feed": "bart", "origStopId": "EMBR", "destStopId": "ANTC", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "Yellow Line" },
+        { "destSlug": "sfo-airport", "feed": "bart", "origStopId": "EMBR", "destStopId": "SFIA", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "Yellow Line" },
+        { "destSlug": "richmond", "feed": "bart", "origStopId": "EMBR", "destStopId": "RICH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "Red Line + MacArthur xfer" },
+        { "destSlug": "west-portal", "feed": "muni", "origStopId": "7217", "destStopId": "6739", "operator": "Muni Metro", "operatorSlug": "muni", "mode": "LRT", "allowTransfers": false, "routeLabel": "K · L · M Market St Subway", "note": "Shared Twin Peaks tunnel spine" }
+      ]
+    },
+    {
+      "slug": "daly-city",
+      "name": "Daly City",
+      "location": "Daly City, CA",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "DALY", "name": "BART", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "DALY", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "millbrae", "feed": "bart", "origStopId": "DALY", "destStopId": "MLBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "sfo-airport", "feed": "bart", "origStopId": "DALY", "destStopId": "SFIA", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "12th-st-oakland", "feed": "bart", "origStopId": "DALY", "destStopId": "12TH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "berryessa", "feed": "bart", "origStopId": "DALY", "destStopId": "BERY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true }
+      ]
+    },
+    {
+      "slug": "sfo-airport",
+      "name": "SFO Airport",
+      "location": "San Francisco International Airport, CA",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "SFIA", "name": "BART", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "SFIA", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "millbrae", "feed": "bart", "origStopId": "SFIA", "destStopId": "MLBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "daly-city", "feed": "bart", "origStopId": "SFIA", "destStopId": "DALY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "12th-st-oakland", "feed": "bart", "origStopId": "SFIA", "destStopId": "12TH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "antioch", "feed": "bart", "origStopId": "SFIA", "destStopId": "ANTC", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true }
+      ]
+    },
+    {
+      "slug": "12th-st-oakland",
+      "name": "12th St Oakland",
+      "location": "Oakland, CA",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "12TH", "name": "BART", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "12TH", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "richmond", "feed": "bart", "origStopId": "12TH", "destStopId": "RICH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "berryessa", "feed": "bart", "origStopId": "12TH", "destStopId": "BERY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "antioch", "feed": "bart", "origStopId": "12TH", "destStopId": "ANTC", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "daly-city", "feed": "bart", "origStopId": "12TH", "destStopId": "DALY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true }
+      ]
+    },
+    {
+      "slug": "richmond",
+      "name": "Richmond",
+      "location": "Richmond, CA",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "RICH", "name": "BART", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "RICH", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "Red Line + MacArthur cross-platform transfer" },
+        { "destSlug": "berryessa", "feed": "bart", "origStopId": "RICH", "destStopId": "BERY", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true, "routeLabel": "Orange Line + timed transfer" },
+        { "destSlug": "12th-st-oakland", "feed": "bart", "origStopId": "RICH", "destStopId": "12TH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true }
+      ]
+    },
+    {
+      "slug": "berryessa",
+      "name": "Berryessa / North San Jose",
+      "location": "San Jose, CA · BART & VTA Rapid 500",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "BERY", "name": "BART", "mode": "METRO" },
+        { "slug": "vta", "feed": "vta", "stopId": "PS_BERR", "name": "VTA Rapid 500", "mode": "BRT" }
+      ],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "BERY", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "richmond", "feed": "bart", "origStopId": "BERY", "destStopId": "RICH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "12th-st-oakland", "feed": "bart", "origStopId": "BERY", "destStopId": "12TH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "san-jose-diridon", "feed": "vta", "origStopId": "PS_BERR", "destStopId": "PS_DRDN", "operator": "VTA", "operatorSlug": "vta", "mode": "BRT", "allowTransfers": false, "routeLabel": "VTA Rapid 500" }
+      ]
+    },
+    {
+      "slug": "antioch",
+      "name": "Antioch",
+      "location": "Antioch, CA",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "ANTC", "name": "BART", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "ANTC", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "12th-st-oakland", "feed": "bart", "origStopId": "ANTC", "destStopId": "12TH", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "sfo-airport", "feed": "bart", "origStopId": "ANTC", "destStopId": "SFIA", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true }
+      ]
+    },
+    {
+      "slug": "san-francisco-4th-king",
+      "name": "San Francisco 4th & King",
+      "shortName": "SAN FRANCISCO",
+      "location": "San Francisco, CA · Caltrain Terminus & Muni N/T",
+      "services": [
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "san_francisco", "name": "Caltrain", "mode": "RAIL" },
+        { "slug": "muni", "feed": "muni", "stopId": "7166", "name": "Muni Metro", "mode": "LRT" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "millbrae", "feed": "caltrain", "origStopId": "san_francisco", "destStopId": "place_MLBR", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "san-bruno", "feed": "caltrain", "origStopId": "san_francisco", "destStopId": "san_bruno", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "palo-alto", "feed": "caltrain", "origStopId": "san_francisco", "destStopId": "palo_alto", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "sunnyvale", "feed": "caltrain", "origStopId": "san_francisco", "destStopId": "sunnyvale", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "san-jose-diridon", "feed": "caltrain", "origStopId": "san_francisco", "destStopId": "sj_diridon", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "sf-embarcadero", "feed": "muni", "origStopId": "7166", "destStopId": "7217", "operator": "Muni Metro", "operatorSlug": "muni", "mode": "LRT", "allowTransfers": false, "routeLabel": "Muni N Judah" }
+      ]
+    },
+    {
+      "slug": "san-bruno",
+      "name": "San Bruno",
+      "location": "San Bruno, CA · BART & Caltrain",
+      "services": [
+        { "slug": "bart", "feed": "bart", "stopId": "SBRN", "name": "BART", "mode": "METRO" },
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "san_bruno", "name": "Caltrain", "mode": "RAIL" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "san_bruno", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "sf-embarcadero", "feed": "bart", "origStopId": "SBRN", "destStopId": "EMBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "millbrae", "feed": "bart", "origStopId": "SBRN", "destStopId": "MLBR", "operator": "BART", "operatorSlug": "bart", "mode": "METRO", "allowTransfers": true },
+        { "destSlug": "sunnyvale", "feed": "caltrain", "origStopId": "san_bruno", "destStopId": "sunnyvale", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "broadway",
+      "name": "Broadway*",
+      "location": "Burlingame, CA · Weekend-Only Caltrain Stop",
+      "services": [
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "broadway", "name": "Caltrain", "mode": "RAIL" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "millbrae", "feed": "caltrain", "origStopId": "broadway", "destStopId": "place_MLBR", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "note": "Weekend service only (0 weekday departures)" },
+        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "broadway", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "note": "Weekend service only (0 weekday departures)" },
+        { "destSlug": "palo-alto", "feed": "caltrain", "origStopId": "broadway", "destStopId": "palo_alto", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "note": "Weekend service only" }
+      ]
+    },
+    {
+      "slug": "palo-alto",
+      "name": "Palo Alto",
+      "location": "Palo Alto, CA",
+      "services": [
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "palo_alto", "name": "Caltrain", "mode": "RAIL" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "palo_alto", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "millbrae", "feed": "caltrain", "origStopId": "palo_alto", "destStopId": "place_MLBR", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "sunnyvale", "feed": "caltrain", "origStopId": "palo_alto", "destStopId": "sunnyvale", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "san-jose-diridon", "feed": "caltrain", "origStopId": "palo_alto", "destStopId": "sj_diridon", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "sunnyvale",
+      "name": "Sunnyvale",
+      "location": "Sunnyvale, CA",
+      "services": [
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "sunnyvale", "name": "Caltrain", "mode": "RAIL" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "san-bruno", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "san_bruno", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "millbrae", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "place_MLBR", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "palo-alto", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "palo_alto", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "san-jose-diridon", "feed": "caltrain", "origStopId": "sunnyvale", "destStopId": "sj_diridon", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "san-jose-diridon",
+      "name": "San Jose Diridon",
+      "shortName": "SAN JOSE DIRIDON",
+      "location": "San Jose, CA · Caltrain, VTA & Amtrak Hub",
+      "services": [
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "sj_diridon", "name": "Caltrain", "mode": "RAIL" },
+        { "slug": "vta", "feed": "vta", "stopId": "PS_DRDN", "name": "VTA Rapid / LRT / Bus", "mode": "BRT" },
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "SJC", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "berryessa", "feed": "vta", "origStopId": "PS_DRDN", "destStopId": "PS_BERR", "operator": "VTA", "operatorSlug": "vta", "mode": "BRT", "allowTransfers": false, "routeLabel": "VTA Rapid 500", "note": "Direct Diridon ↔ Berryessa BART Express" },
+        { "destSlug": "winchester", "feed": "vta", "origStopId": "PS_DIRD", "destStopId": "PS_WINC", "operator": "VTA", "operatorSlug": "vta", "mode": "LRT", "allowTransfers": false, "routeLabel": "VTA Green Line (SB)" },
+        { "destSlug": "old-ironsides", "feed": "vta", "origStopId": "PS_DIRD", "destStopId": "PS_OLDI", "operator": "VTA", "operatorSlug": "vta", "mode": "LRT", "allowTransfers": false, "routeLabel": "VTA Green Line (NB)" },
+        { "destSlug": "mckee-white", "feed": "vta", "origStopId": "PS_DRDN", "destStopId": "4036", "operator": "VTA", "operatorSlug": "vta", "mode": "BUS", "allowTransfers": false, "routeLabel": "VTA Routes 64A / 64B" },
+        { "destSlug": "san-francisco-4th-king", "feed": "caltrain", "origStopId": "sj_diridon", "destStopId": "san_francisco", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)", "note": "Electrified · 15m peak / 30m base" },
+        { "destSlug": "millbrae", "feed": "caltrain", "origStopId": "sj_diridon", "destStopId": "place_MLBR", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "palo-alto", "feed": "caltrain", "origStopId": "sj_diridon", "destStopId": "palo_alto", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain Mainline (NB)" },
+        { "destSlug": "gilroy", "feed": "vta", "origStopId": "PS_DRDN", "destStopId": "PS_GILR", "operator": "VTA", "operatorSlug": "vta", "mode": "BUS", "allowTransfers": false, "routeLabel": "VTA 68 + Rapid 568 (SB)", "note": "All-day South County bus beats sparse rail" },
+        { "destSlug": "sacramento", "feed": "amtrak", "origStopId": "SJC", "destStopId": "SAC", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Amtrak Capitol Corridor" },
+        { "destSlug": "los-angeles-union", "feed": "amtrak", "origStopId": "SJC", "destStopId": "LAX", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Amtrak Coast Starlight", "note": "1 daily train" }
+      ]
+    },
+    {
+      "slug": "gilroy",
+      "name": "Gilroy",
+      "location": "Gilroy, CA · Caltrain South County & VTA",
+      "services": [
+        { "slug": "caltrain", "feed": "caltrain", "stopId": "gilroy", "name": "Caltrain", "mode": "RAIL" },
+        { "slug": "vta", "feed": "vta", "stopId": "PS_GILR", "name": "VTA 68 / 568", "mode": "BUS" }
+      ],
+      "lineLinks": [{ "agency": "caltrain", "lineId": "mainline", "label": "Caltrain Mainline Strip" }],
+      "destinations": [
+        { "destSlug": "san-jose-diridon", "feed": "caltrain", "origStopId": "gilroy", "destStopId": "sj_diridon", "operator": "Caltrain", "operatorSlug": "caltrain", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Caltrain South County" }
+      ]
+    },
+    {
+      "slug": "west-portal",
+      "name": "West Portal",
+      "shortName": "WEST PORTAL",
+      "location": "San Francisco, CA · Muni Metro Twin Peaks Hub",
+      "services": [
+        { "slug": "muni", "feed": "muni", "stopId": "6739", "name": "Muni Metro", "mode": "LRT" }
+      ],
+      "destinations": [
+        { "destSlug": "sf-embarcadero", "feed": "muni", "origStopId": "6739", "destStopId": "7217", "operator": "Muni Metro", "operatorSlug": "muni", "mode": "LRT", "allowTransfers": false, "routeLabel": "K · L · M Market St Subway" },
+        { "destSlug": "montgomery-st", "feed": "muni", "origStopId": "6739", "destStopId": "5731", "operator": "Muni Metro", "operatorSlug": "muni", "mode": "LRT", "allowTransfers": false, "routeLabel": "K · L · M Inbound" },
+        { "destSlug": "powell-street", "feed": "muni", "origStopId": "6739", "destStopId": "5417", "operator": "Muni Metro", "operatorSlug": "muni", "mode": "LRT", "allowTransfers": false, "routeLabel": "K · L · M Inbound" }
+      ]
+    },
+    {
+      "slug": "smart-larkspur",
+      "name": "SMART Larkspur",
+      "shortName": "LARKSPUR",
+      "location": "Larkspur, CA · SMART Sonoma–Marin Terminus",
+      "services": [
+        { "slug": "smart", "feed": "smart", "stopId": "3478108", "name": "SMART", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "smart-san-rafael", "feed": "smart", "origStopId": "3478108", "destStopId": "3478107", "operator": "SMART", "operatorSlug": "smart", "mode": "RAIL", "allowTransfers": false, "routeLabel": "SMART Northbound" },
+        { "destSlug": "smart-santa-rosa-downtown", "feed": "smart", "origStopId": "3478108", "destStopId": "3478099", "operator": "SMART", "operatorSlug": "smart", "mode": "RAIL", "allowTransfers": false, "routeLabel": "SMART Northbound" },
+        { "destSlug": "smart-sonoma-county-airport", "feed": "smart", "origStopId": "3478108", "destStopId": "3478094", "operator": "SMART", "operatorSlug": "smart", "mode": "RAIL", "allowTransfers": false, "routeLabel": "SMART Northbound" }
+      ]
+    },
+    {
+      "slug": "ny-moynihan",
+      "name": "NY Moynihan Train Hall",
+      "shortName": "NY PENN",
+      "location": "New York, NY · Amtrak, LIRR, NJ Transit & Subway",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "NYP", "name": "Amtrak", "mode": "RAIL" },
+        { "slug": "lirr", "feed": "lirr", "stopId": "237", "name": "LIRR", "mode": "RAIL" },
+        { "slug": "njt-rail", "feed": "njt-rail", "stopId": "105", "name": "NJ Transit Rail", "mode": "RAIL" },
+        { "slug": "mta-subway", "feed": "mta-subway", "stopId": "128", "name": "NYC Subway", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "philadelphia-30th", "feed": "amtrak", "origStopId": "NYP", "destStopId": "PHL", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Acela + Northeast Regional + Keystone" },
+        { "destSlug": "washington-union", "feed": "amtrak", "origStopId": "NYP", "destStopId": "WAS", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Acela + Northeast Regional" },
+        { "destSlug": "boston-south", "feed": "amtrak", "origStopId": "NYP", "destStopId": "BOS", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Acela + Northeast Regional" },
+        { "destSlug": "jamaica", "feed": "lirr", "origStopId": "237", "destStopId": "102", "operator": "LIRR", "operatorSlug": "lirr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "LIRR Main Line Express & Local" },
+        { "destSlug": "woodside", "feed": "lirr", "origStopId": "237", "destStopId": "214", "operator": "LIRR", "operatorSlug": "lirr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "LIRR Queens / Main Line" },
+        { "destSlug": "newark", "feed": "njt-rail", "origStopId": "105", "destStopId": "107", "operator": "NJ Transit Rail", "operatorSlug": "njt-rail", "mode": "RAIL", "allowTransfers": false, "routeLabel": "NEC + North Jersey Coast + Raritan" },
+        { "destSlug": "trenton", "feed": "njt-rail", "origStopId": "105", "destStopId": "148", "operator": "NJ Transit Rail", "operatorSlug": "njt-rail", "mode": "RAIL", "allowTransfers": false, "routeLabel": "NJ Transit Northeast Corridor" },
+        { "destSlug": "times-sq-42-st", "feed": "mta-subway", "origStopId": "128", "destStopId": "127", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "1 · 2 · 3 Seventh Ave Subway", "note": "24/7 trunk" }
+      ]
+    },
+    {
+      "slug": "grand-central",
+      "name": "Grand Central Terminal",
+      "shortName": "GRAND CENTRAL",
+      "location": "New York, NY · Metro-North, LIRR & Subway",
+      "services": [
+        { "slug": "mnr", "feed": "mnr", "stopId": "1", "name": "Metro-North", "mode": "RAIL" },
+        { "slug": "lirr", "feed": "lirr", "stopId": "349", "name": "LIRR Grand Central Madison", "mode": "RAIL" },
+        { "slug": "mta-subway", "feed": "mta-subway", "stopId": "631", "name": "NYC Subway", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "stamford", "feed": "mnr", "origStopId": "1", "destStopId": "124", "operator": "Metro-North", "operatorSlug": "mnr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "New Haven Line Express & Local" },
+        { "destSlug": "new-haven", "feed": "mnr", "origStopId": "1", "destStopId": "149", "operator": "Metro-North", "operatorSlug": "mnr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "New Haven Line" },
+        { "destSlug": "harlem-125th", "feed": "mnr", "origStopId": "1", "destStopId": "4", "operator": "Metro-North", "operatorSlug": "mnr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Hudson + Harlem + New Haven Trunk" },
+        { "destSlug": "jamaica", "feed": "lirr", "origStopId": "349", "destStopId": "102", "operator": "LIRR", "operatorSlug": "lirr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "LIRR Grand Central Madison" },
+        { "destSlug": "times-sq-42-st", "feed": "mta-subway", "origStopId": "631", "destStopId": "127", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "7 · S 42 St Crosstown + Shuttle", "note": "24/7 rapid link" },
+        { "destSlug": "14-st-union-sq", "feed": "mta-subway", "origStopId": "631", "destStopId": "635", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "4 · 5 · 6 Lexington Ave Trunk" }
+      ]
+    },
+    {
+      "slug": "times-sq-42-st",
+      "name": "Times Sq–42 St",
+      "shortName": "TIMES SQ",
+      "location": "New York, NY · MTA Subway Hub",
+      "services": [
+        { "slug": "mta-subway", "feed": "mta-subway", "stopId": "127", "name": "NYC Subway", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "14-st-union-sq", "feed": "mta-subway", "origStopId": "127", "destStopId": "635", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "N · Q · R · W + Transfer", "note": "24/7 Midtown–Downtown Broadway trunk" },
+        { "destSlug": "grand-central", "feed": "mta-subway", "origStopId": "127", "destStopId": "631", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "7 · S 42 St Shuttle" },
+        { "destSlug": "world-trade-center", "feed": "mta-subway", "origStopId": "127", "destStopId": "228", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "A · C · E · 1 · 2 · 3" },
+        { "destSlug": "atlantic-barclays", "feed": "mta-subway", "origStopId": "127", "destStopId": "235", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "2 · 3 · N · Q Manhattan Bridge + Flatbush" }
+      ]
+    },
+    {
+      "slug": "14-st-union-sq",
+      "name": "14 St–Union Sq",
+      "shortName": "UNION SQ",
+      "location": "New York, NY · MTA Subway Hub",
+      "services": [
+        { "slug": "mta-subway", "feed": "mta-subway", "stopId": "635", "name": "NYC Subway", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "times-sq-42-st", "feed": "mta-subway", "origStopId": "635", "destStopId": "127", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "N · Q · R · W Broadway Trunk" },
+        { "destSlug": "grand-central", "feed": "mta-subway", "origStopId": "635", "destStopId": "631", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "4 · 5 · 6 Lexington Ave Trunk" },
+        { "destSlug": "atlantic-barclays", "feed": "mta-subway", "origStopId": "635", "destStopId": "235", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "4 · 5 · N · Q Brooklyn Trunk" }
+      ]
+    },
+    {
+      "slug": "world-trade-center",
+      "name": "World Trade Center",
+      "shortName": "WTC",
+      "location": "New York, NY · PATH & MTA Subway Complex",
+      "services": [
+        { "slug": "path", "feed": "path", "stopId": "26734", "name": "PATH", "mode": "METRO" },
+        { "slug": "mta-subway", "feed": "mta-subway", "stopId": "228", "name": "NYC Subway", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "newark", "feed": "path", "origStopId": "26734", "destStopId": "26733", "operator": "PATH", "operatorSlug": "path", "mode": "METRO", "allowTransfers": true, "routeLabel": "PATH Newark–WTC", "note": "24/7 trans-Hudson rapid transit" },
+        { "destSlug": "hoboken", "feed": "path", "origStopId": "26734", "destStopId": "26730", "operator": "PATH", "operatorSlug": "path", "mode": "METRO", "allowTransfers": true, "routeLabel": "PATH Hoboken–WTC" },
+        { "destSlug": "times-sq-42-st", "feed": "mta-subway", "origStopId": "228", "destStopId": "127", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "A · C · E · 1 · 2 · 3" }
+      ]
+    },
+    {
+      "slug": "atlantic-barclays",
+      "name": "Atlantic Terminal / Barclays Ctr",
+      "shortName": "ATLANTIC AV",
+      "location": "Brooklyn, NY · LIRR & MTA Subway Hub",
+      "services": [
+        { "slug": "lirr", "feed": "lirr", "stopId": "241", "name": "LIRR", "mode": "RAIL" },
+        { "slug": "mta-subway", "feed": "mta-subway", "stopId": "235", "name": "NYC Subway", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "jamaica", "feed": "lirr", "origStopId": "241", "destStopId": "102", "operator": "LIRR", "operatorSlug": "lirr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "LIRR Atlantic Branch", "note": "Clockface ~20m Brooklyn–Jamaica shuttle" },
+        { "destSlug": "14-st-union-sq", "feed": "mta-subway", "origStopId": "235", "destStopId": "635", "operator": "NYC Subway", "operatorSlug": "mta-subway", "mode": "METRO", "allowTransfers": true, "routeLabel": "4 · 5 · N · Q" }
+      ]
+    },
+    {
+      "slug": "jamaica",
+      "name": "Jamaica",
+      "shortName": "JAMAICA",
+      "location": "Queens, NY · LIRR Hub & Subway E/J/Z",
+      "services": [
+        { "slug": "lirr", "feed": "lirr", "stopId": "102", "name": "LIRR", "mode": "RAIL" },
+        { "slug": "mta-subway", "feed": "mta-subway", "stopId": "G06", "name": "NYC Subway", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "ny-moynihan", "feed": "lirr", "origStopId": "102", "destStopId": "237", "operator": "LIRR", "operatorSlug": "lirr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "LIRR Main Line" },
+        { "destSlug": "grand-central", "feed": "lirr", "origStopId": "102", "destStopId": "349", "operator": "LIRR", "operatorSlug": "lirr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "LIRR Grand Central Madison" },
+        { "destSlug": "atlantic-barclays", "feed": "lirr", "origStopId": "102", "destStopId": "241", "operator": "LIRR", "operatorSlug": "lirr", "mode": "RAIL", "allowTransfers": false, "routeLabel": "LIRR Atlantic Branch" }
+      ]
+    },
+    {
+      "slug": "hoboken",
+      "name": "Hoboken Terminal",
+      "shortName": "HOBOKEN",
+      "location": "Hoboken, NJ · NJ Transit Rail & PATH",
+      "services": [
+        { "slug": "njt-rail", "feed": "njt-rail", "stopId": "63", "name": "NJ Transit Rail", "mode": "RAIL" },
+        { "slug": "path", "feed": "path", "stopId": "26730", "name": "PATH", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "world-trade-center", "feed": "path", "origStopId": "26730", "destStopId": "26734", "operator": "PATH", "operatorSlug": "path", "mode": "METRO", "allowTransfers": true, "routeLabel": "PATH Hoboken–WTC" }
+      ]
+    },
+    {
+      "slug": "newark",
+      "name": "Newark Penn Station",
+      "shortName": "NEWARK PENN",
+      "location": "Newark, NJ · Amtrak, NJ Transit & PATH",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "NWK", "name": "Amtrak", "mode": "RAIL" },
+        { "slug": "njt-rail", "feed": "njt-rail", "stopId": "107", "name": "NJ Transit Rail", "mode": "RAIL" },
+        { "slug": "path", "feed": "path", "stopId": "26733", "name": "PATH", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "ny-moynihan", "feed": "njt-rail", "origStopId": "107", "destStopId": "105", "operator": "NJ Transit Rail", "operatorSlug": "njt-rail", "mode": "RAIL", "allowTransfers": false, "routeLabel": "NJ Transit Northeast Corridor + NJCL + Raritan" },
+        { "destSlug": "world-trade-center", "feed": "path", "origStopId": "26733", "destStopId": "26734", "operator": "PATH", "operatorSlug": "path", "mode": "METRO", "allowTransfers": true, "routeLabel": "PATH Newark–WTC", "note": "24/7 trans-Hudson line" }
+      ]
+    },
+    {
+      "slug": "philadelphia-30th",
+      "name": "Philadelphia 30th St",
+      "location": "Philadelphia, PA · Northeast Corridor",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "PHL", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "ny-moynihan", "feed": "amtrak", "origStopId": "PHL", "destStopId": "NYP", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "washington-union", "feed": "amtrak", "origStopId": "PHL", "destStopId": "WAS", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "boston-south", "feed": "amtrak", "origStopId": "PHL", "destStopId": "BOS", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "washington-union",
+      "name": "Washington Union Station",
+      "location": "Washington, DC · Northeast Corridor",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "WAS", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "philadelphia-30th", "feed": "amtrak", "origStopId": "WAS", "destStopId": "PHL", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "ny-moynihan", "feed": "amtrak", "origStopId": "WAS", "destStopId": "NYP", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "boston-south",
+      "name": "Boston South Station",
+      "location": "Boston, MA · Northeast Corridor",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "BOS", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "ny-moynihan", "feed": "amtrak", "origStopId": "BOS", "destStopId": "NYP", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "philadelphia-30th", "feed": "amtrak", "origStopId": "BOS", "destStopId": "PHL", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "sacramento",
+      "name": "Sacramento Valley",
+      "location": "Sacramento, CA · Capitol Corridor",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "SAC", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "san-jose-diridon", "feed": "amtrak", "origStopId": "SAC", "destStopId": "SJC", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "los-angeles-union",
+      "name": "Los Angeles Union",
+      "location": "Los Angeles, CA",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "LAX", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "san-diego", "feed": "amtrak", "origStopId": "LAX", "destStopId": "SAN", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "san-jose-diridon", "feed": "amtrak", "origStopId": "LAX", "destStopId": "SJC", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "san-diego",
+      "name": "San Diego Santa Fe",
+      "location": "San Diego, CA · Pacific Surfliner",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "SAN", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "los-angeles-union", "feed": "amtrak", "origStopId": "SAN", "destStopId": "LAX", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "chicago-union",
+      "name": "Chicago Union Station",
+      "shortName": "CHICAGO UNION",
+      "location": "Chicago, IL · Amtrak & Metra Hub",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "CHI", "name": "Amtrak", "mode": "RAIL" },
+        { "slug": "metra", "feed": "metra", "stopId": "CUS", "name": "Metra", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "naperville", "feed": "metra", "origStopId": "CUS", "destStopId": "NAPERVILLE", "operator": "Metra", "operatorSlug": "metra", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Metra BNSF Line", "note": "Express + local west suburban spine" },
+        { "destSlug": "aurora", "feed": "metra", "origStopId": "CUS", "destStopId": "AURORA", "operator": "Metra", "operatorSlug": "metra", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Metra BNSF Line" },
+        { "destSlug": "joliet", "feed": "metra", "origStopId": "CUS", "destStopId": "JOLIET", "operator": "Metra", "operatorSlug": "metra", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Metra Heritage Corridor" },
+        { "destSlug": "milwaukee", "feed": "amtrak", "origStopId": "CHI", "destStopId": "MKE", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false },
+        { "destSlug": "st-louis", "feed": "amtrak", "origStopId": "CHI", "destStopId": "STL", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "clark-lake",
+      "name": "Clark/Lake",
+      "shortName": "CLARK/LAKE",
+      "location": "Chicago, IL · CTA 'L' Loop Hub (6 Lines)",
+      "services": [
+        { "slug": "cta", "feed": "cta", "stopId": "40380", "name": "CTA 'L'", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "ohare", "feed": "cta", "origStopId": "40380", "destStopId": "40890", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": false, "routeLabel": "CTA Blue Line", "note": "24/7 direct O'Hare Airport rapid transit" },
+        { "destSlug": "midway", "feed": "cta", "origStopId": "40380", "destStopId": "40930", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": false, "routeLabel": "CTA Orange Line" },
+        { "destSlug": "roosevelt-chicago", "feed": "cta", "origStopId": "40380", "destStopId": "41400", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": true, "routeLabel": "Green · Orange + Red transfer" },
+        { "destSlug": "davis-evanston", "feed": "cta", "origStopId": "40380", "destStopId": "40050", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": true, "routeLabel": "Purple Express + Brown/Red xfer" }
+      ]
+    },
+    {
+      "slug": "ohare",
+      "name": "O'Hare",
+      "shortName": "O'HARE",
+      "location": "Chicago, IL · CTA Blue Line Airport Terminus",
+      "services": [
+        { "slug": "cta", "feed": "cta", "stopId": "40890", "name": "CTA 'L'", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "clark-lake", "feed": "cta", "origStopId": "40890", "destStopId": "40380", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": false, "routeLabel": "CTA Blue Line", "note": "24/7 airport spine into the Loop" },
+        { "destSlug": "lasalle-chicago", "feed": "cta", "origStopId": "40890", "destStopId": "41340", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": false, "routeLabel": "CTA Blue Line" }
+      ]
+    },
+    {
+      "slug": "roosevelt-chicago",
+      "name": "Roosevelt",
+      "shortName": "ROOSEVELT",
+      "location": "Chicago, IL · CTA Red, Green & Orange Lines",
+      "services": [
+        { "slug": "cta", "feed": "cta", "stopId": "41400", "name": "CTA 'L'", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "clark-lake", "feed": "cta", "origStopId": "41400", "destStopId": "40380", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": true, "routeLabel": "Green · Orange Lines" },
+        { "destSlug": "midway", "feed": "cta", "origStopId": "41400", "destStopId": "40930", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": false, "routeLabel": "CTA Orange Line" }
+      ]
+    },
+    {
+      "slug": "ogilvie-center",
+      "name": "Ogilvie Transportation Center",
+      "shortName": "OGILVIE",
+      "location": "Chicago, IL · Metra UP Lines & CTA Clinton",
+      "services": [
+        { "slug": "metra", "feed": "metra", "stopId": "OTC", "name": "Metra", "mode": "RAIL" },
+        { "slug": "cta", "feed": "cta", "stopId": "41160", "name": "CTA 'L'", "mode": "METRO" }
+      ],
+      "destinations": [
+        { "destSlug": "davis-evanston", "feed": "metra", "origStopId": "OTC", "destStopId": "EVANSTON", "operator": "Metra", "operatorSlug": "metra", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Metra Union Pacific North (UP-N)" },
+        { "destSlug": "clark-lake", "feed": "cta", "origStopId": "41160", "destStopId": "40380", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": false, "routeLabel": "CTA Green & Pink Lines" }
+      ]
+    },
+    {
+      "slug": "millennium-station",
+      "name": "Millennium Station",
+      "shortName": "MILLENNIUM",
+      "location": "Chicago, IL · Metra Electric District Terminus",
+      "services": [
+        { "slug": "metra", "feed": "metra", "stopId": "MILLENNIUM", "name": "Metra", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "hyde-park-51st-53rd", "feed": "metra", "origStopId": "MILLENNIUM", "destStopId": "51ST-53RD", "operator": "Metra", "operatorSlug": "metra", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Metra Electric (ME)" }
+      ]
+    },
+    {
+      "slug": "davis-evanston",
+      "name": "Evanston / Davis St",
+      "shortName": "DAVIS ST",
+      "location": "Evanston, IL · CTA Purple Line & Metra UP-N",
+      "services": [
+        { "slug": "cta", "feed": "cta", "stopId": "40050", "name": "CTA 'L'", "mode": "METRO" },
+        { "slug": "metra", "feed": "metra", "stopId": "EVANSTON", "name": "Metra", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "clark-lake", "feed": "cta", "origStopId": "40050", "destStopId": "40380", "operator": "CTA 'L'", "operatorSlug": "cta", "mode": "METRO", "allowTransfers": true, "routeLabel": "Purple Express / Howard Red Line" },
+        { "destSlug": "ogilvie-center", "feed": "metra", "origStopId": "EVANSTON", "destStopId": "OTC", "operator": "Metra", "operatorSlug": "metra", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Metra UP-N" }
+      ]
+    },
+    {
+      "slug": "naperville",
+      "name": "Naperville",
+      "shortName": "NAPERVILLE",
+      "location": "Naperville, IL · Metra BNSF & Amtrak",
+      "services": [
+        { "slug": "metra", "feed": "metra", "stopId": "NAPERVILLE", "name": "Metra", "mode": "RAIL" },
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "NPV", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "chicago-union", "feed": "metra", "origStopId": "NAPERVILLE", "destStopId": "CUS", "operator": "Metra", "operatorSlug": "metra", "mode": "RAIL", "allowTransfers": false, "routeLabel": "Metra BNSF Line" }
+      ]
+    },
+    {
+      "slug": "milwaukee",
+      "name": "Milwaukee Intermodal",
+      "location": "Milwaukee, WI",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "MKE", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "chicago-union", "feed": "amtrak", "origStopId": "MKE", "destStopId": "CHI", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    },
+    {
+      "slug": "st-louis",
+      "name": "St. Louis Gateway",
+      "location": "St. Louis, MO",
+      "services": [
+        { "slug": "amtrak", "feed": "amtrak", "stopId": "STL", "name": "Amtrak", "mode": "RAIL" }
+      ],
+      "destinations": [
+        { "destSlug": "chicago-union", "feed": "amtrak", "origStopId": "STL", "destStopId": "CHI", "operator": "Amtrak", "operatorSlug": "amtrak", "mode": "RAIL", "allowTransfers": false }
+      ]
+    }
+  ],
+  "multiTierTrips": [
+    {
+      "originSlug": "ny-moynihan",
+      "destSlug": "philadelphia-30th",
+      "feed": "amtrak",
+      "origStopId": "NYP",
+      "destStopId": "PHL",
+      "operator": "Amtrak Northeast Corridor",
+      "mode": "RAIL",
+      "tierDefs": [
+        { "slug": "acela", "name": "Acela", "tagline": "Business / First · premium", "routeIds": ["40751"] },
+        { "slug": "northeast-regional", "name": "Northeast Regional", "tagline": "Standard reserved fare", "routeIds": ["88"] },
+        { "slug": "keystone", "name": "Keystone Service", "tagline": "Value regional · Philly-Harrisburg", "routeIds": ["94"] }
+      ]
+    },
+    {
+      "originSlug": "ny-moynihan",
+      "destSlug": "washington-union",
+      "feed": "amtrak",
+      "origStopId": "NYP",
+      "destStopId": "WAS",
+      "operator": "Amtrak Northeast Corridor",
+      "mode": "RAIL",
+      "tierDefs": [
+        { "slug": "acela", "name": "Acela", "tagline": "Business / First · premium", "routeIds": ["40751"] },
+        { "slug": "northeast-regional", "name": "Northeast Regional", "tagline": "Standard reserved fare", "routeIds": ["88"] }
+      ]
+    }
+  ],
+  "stationOnlyNames": {
+    "winchester": "Winchester",
+    "old-ironsides": "Old Ironsides",
+    "mckee-white": "McKee & White",
+    "tokyo": "Tokyo Station",
+    "shin-osaka": "Shin-Osaka",
+    "midway": "Midway",
+    "aurora": "Aurora",
+    "hyde-park-51st-53rd": "51st/53rd St (Hyde Park)",
+    "smart-san-rafael": "SMART San Rafael",
+    "smart-santa-rosa-downtown": "SMART Santa Rosa Downtown",
+    "smart-sonoma-county-airport": "SMART Sonoma County Airport"
+  }
+}

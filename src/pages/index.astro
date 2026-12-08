@@ -1,0 +1,119 @@
+---
+import TripLookup from "../islands/TripLookup.tsx";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { getSiteIndex } from "../data/local.js";
+import { GRADE_META, HATCH_LIGHT_BG } from "../design-system/tokens.js";
+
+export const prerender = true;
+
+const index = getSiteIndex();
+const featuredStations = index.stations.filter((s) => s.isFeatured);
+const lookupStations = (featuredStations.length > 0 ? featuredStations : index.stations).map((s) => ({
+  slug: s.slug,
+  name: s.name,
+  location: s.location,
+  feeds: s.feeds,
+  services: s.services,
+  isFeatured: s.isFeatured,
+}));
+const lookupTrips = index.featuredTrips.map((t) => ({
+  originSlug: t.originSlug,
+  destSlug: t.destSlug,
+}));
+
+const quickExamples = [
+  { label: "Embarcadero → Daly City", href: "/trip/sf-embarcadero/daly-city" },
+  { label: "Millbrae → Palo Alto", href: "/trip/millbrae/palo-alto" },
+  { label: "Times Sq → Union Sq", href: "/trip/times-sq-42-st/14-st-union-sq" },
+  { label: "Grand Central → Stamford", href: "/trip/grand-central/stamford" },
+  { label: "Clark/Lake → O'Hare", href: "/trip/clark-lake/ohare" },
+  { label: "Chicago Union → Naperville", href: "/trip/chicago-union/naperville" },
+  { label: "Tokyo → Shin-Osaka", href: "/trip/tokyo/shin-osaka" },
+];
+
+const scaleItems: Array<{ grade: "A" | "B" | "C" | "D" | "F" | "—"; feel: string }> = [
+  { grade: "A", feel: "Just show up" },
+  { grade: "B", feel: "Short wait" },
+  { grade: "C", feel: "Dependable" },
+  { grade: "D", feel: "Check times" },
+  { grade: "F", feel: "Plan ahead" },
+  { grade: "—", feel: "Doesn't run" },
+];
+---
+
+<BaseLayout
+  title="WaitGrade — How convenient is your transit trip?"
+  description="Enter any two stations across NYC, Chicago, and the Bay Area for an honest A–F transit convenience grade across weekdays and weekends."
+  activeNav="home"
+  whiteBg={true}
+>
+  <section style="background:#FFFFFF; padding: 52px 24px 36px; text-align:center;">
+    <div class="container-hero">
+      <h1 style="font-size: clamp(28px, 4.5vw, 38px); font-weight:800; letter-spacing:-0.7px; line-height:1.12; color:#0B0D10; margin-bottom:12px;">
+        How convenient is your transit trip?
+      </h1>
+      <p style="font-size:15.5px; color:#475569; line-height:1.45; margin-bottom:28px;">
+        Enter any two stations across NYC, Chicago, and the Bay Area for an honest A–F grade across every service on weekdays and weekends.
+      </p>
+
+      <TripLookup
+        client:load
+        stations={lookupStations}
+        trips={lookupTrips}
+        initialOrigin="sf-embarcadero"
+        initialDest="daly-city"
+        variant="hero"
+      />
+
+      <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:16px; margin-bottom:18px;">
+        <span style="font-size:12px; color:#64748B;">Try:</span>
+        {quickExamples.map((ex) => (
+          <a href={ex.href} class="soft-chip" style="padding:5px 12px; font-size:12px; font-weight:500;">
+            {ex.label}
+          </a>
+        ))}
+      </div>
+
+      <div style="font-size:13px;">
+        <a href="/station/millbrae" class="link">
+          Or explore all trips from a station (e.g., NY Penn, Grand Central, Chicago Union, Clark/Lake, Millbrae) →
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Airy Horizontal Grade Scale Strip -->
+  <section style="background:#FFFFFF; border-top:1px solid #E2E8F0; padding:24px 24px;">
+    <div class="container-wide legend-grid" style="align-items:center;">
+      {scaleItems.map(({ grade, feel }) => {
+        const meta = GRADE_META[grade];
+        const tileBg = grade === "—" ? HATCH_LIGHT_BG : meta.bg;
+        return (
+          <div style="display:flex; align-items:center; gap:9px;">
+            <span
+              style={`width:24px;height:24px;border-radius:4px;background:${tileBg};color:${meta.fg};border:1.5px solid #0B0D10;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex-shrink:0;`}
+            >
+              {grade}
+            </span>
+            <div style="line-height:1.25;">
+              <div style="font-size:13px; font-weight:700; color:#0B0D10;">{meta.word}</div>
+              <div style="font-size:11.5px; color:#64748B;">{feel}</div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  </section>
+
+  <!-- Subtle Secondary Tools Strip -->
+  <section style="background:#F8FAFC; border-top:1px solid #E2E8F0; padding:14px 24px;">
+    <div style="max-width:960px; margin:0 auto; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px; font-size:12.5px; color:#64748B;">
+      <span>Need station posters, custom GTFS grading, or embeddable badges?</span>
+      <a href="/studio" class="link">Print Studio</a>
+      <span style="color:#CBD5E1;">·</span>
+      <a href="/calculator" class="link">Grade a GTFS .zip</a>
+      <span style="color:#CBD5E1;">·</span>
+      <a href="/design" class="link">Embed &amp; API</a>
+    </div>
+  </section>
+</BaseLayout>
