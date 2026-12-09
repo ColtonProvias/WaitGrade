@@ -19,6 +19,14 @@ export interface RouteTierConfig extends ServiceTierDefinition {
   splitOnMultiAgency?: boolean;
 }
 
+/** Optional authentication config for gated upstream GTFS feed downloads. */
+export interface FeedAuthConfig {
+  envVar: string;
+  header?: string;
+  queryParam?: string;
+  prefix?: string;
+}
+
 /** Declarative GTFS agency feed definition exported from CUE config. */
 export interface FeedDataConfig {
   id: string;
@@ -33,6 +41,11 @@ export interface FeedDataConfig {
   codePrefix?: string;
   railOnly: boolean;
   excludeRouteTypes?: string[];
+  includeRouteIds?: string[];
+  includeRouteShortNames?: string[];
+  brtRouteIds?: string[];
+  brtRouteShortNames?: string[];
+  auth?: FeedAuthConfig;
   mergeTransfers?: boolean;
   mergeDirectionalStops?: boolean;
   stopMerges?: StopMergeConfig[];

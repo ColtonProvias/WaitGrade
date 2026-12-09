@@ -111,7 +111,19 @@ export interface TripComparison {
 }
 
 /** Geographic region bucket used for directory filtering. */
-export type RegionId = 'bay-area' | 'nyc' | 'chicago' | 'national' | 'japan';
+export type RegionId =
+  | 'bay-area'
+  | 'nyc'
+  | 'chicago'
+  | 'boston'
+  | 'dc-baltimore'
+  | 'philadelphia'
+  | 'los-angeles'
+  | 'toronto'
+  | 'seattle'
+  | 'montreal'
+  | 'national'
+  | 'japan';
 
 /** Physical relationship classifying a transfer edge. */
 export type TransferKind = 'in-station' | 'same-complex' | 'street-walk';

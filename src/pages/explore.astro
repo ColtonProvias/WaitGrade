@@ -17,7 +17,20 @@ const seedSet = new Map<string, (typeof rawIndex.stations)[number]>();
 for (const s of sortedAll.slice(0, 12)) {
   seedSet.set(s.slug, s);
 }
-for (const region of ['nyc', 'chicago', 'bay-area', 'national', 'japan']) {
+for (const region of [
+  'nyc',
+  'bay-area',
+  'chicago',
+  'boston',
+  'dc-baltimore',
+  'philadelphia',
+  'los-angeles',
+  'toronto',
+  'seattle',
+  'montreal',
+  'national',
+  'japan',
+]) {
   for (const s of sortedAll.filter((st) => st.region === region).slice(0, 10)) {
     seedSet.set(s.slug, s);
   }
@@ -41,7 +54,7 @@ const index = {
 
 <BaseLayout
   title="Explore Stations & Corridors — WaitGrade"
-  description="Browse WaitGrade scores across NYC, Chicago, the Bay Area, US National Rail, and Japan."
+  description="Browse WaitGrade scores across NYC, the Bay Area, Chicago, Boston, DC–Baltimore, Philadelphia, Los Angeles, Toronto, Seattle, Montreal, US National Rail, and Japan."
   activeNav="stations"
 >
   <div class="page-wrap page-wrap--explore">

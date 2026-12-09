@@ -9,8 +9,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {join, resolve} from 'node:path';
+import type {FeedAuthConfig} from '../src/core/config-types.js';
 import type {SiteIndex} from '../src/core/types.js';
 import {
+  applyFeedAuth,
   buildConditionalHeaders,
   decideFeedRefreshAction,
   type FeedStateEntry,
@@ -93,6 +95,48 @@ interface DownloadOutcome {
   bytes?: number;
   etag?: string;
   lastModified?: string;
+  skippedMissingAuth?: string;
+}
+
+function shardNeedsBrtRecompile(
+  outJsonPath: string,
+  hasBrtConfig: boolean,
+): boolean {
+  if (!hasBrtConfig || !existsSync(outJsonPath)) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(outJsonPath, 'utf-8')) as {
+      routes?: Array<{mode?: string}>;
+    };
+    return !(parsed.routes?.some((r) => r.mode === 'BRT') === true);
+  } catch {
+    return true;
+  }
+}
+
+function parseFeedFilter(rawArgs: string[]): Set<string> | undefined {
+  for (let i = 0; i < rawArgs.length; i++) {
+    const arg = rawArgs[i];
+    if (arg === '--feeds' && i + 1 < rawArgs.length) {
+      return new Set(
+        rawArgs[i + 1]
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      );
+    }
+    if (arg.startsWith('--feeds=')) {
+      return new Set(
+        arg
+          .slice('--feeds='.length)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      );
+    }
+  }
+  return undefined;
 }
 
 async function fetchConditionalZip(
@@ -100,9 +144,14 @@ async function fetchConditionalZip(
   destPath: string,
   prev: FeedStateEntry | undefined,
   hasExistingShard: boolean,
+  auth?: FeedAuthConfig,
 ): Promise<DownloadOutcome> {
-  const headers = buildConditionalHeaders(prev, hasExistingShard);
-  const res = await fetch(url, {headers});
+  const baseHeaders = buildConditionalHeaders(prev, hasExistingShard);
+  const applied = applyFeedAuth(url, baseHeaders, auth);
+  if (applied.missingEnvVar) {
+    return {status: 0, skippedMissingAuth: applied.missingEnvVar};
+  }
+  const res = await fetch(applied.url, {headers: applied.headers});
   if (res.status === 304) {
     return {
       status: 304,
@@ -132,11 +181,14 @@ async function fetchConditionalZip(
 }
 
 async function main(): Promise<void> {
-  const args = new Set(process.argv.slice(2));
+  const rawArgs = process.argv.slice(2);
+  const args = new Set(rawArgs);
   const publishRemote = args.has('--publish-r2');
   const remoteState = args.has('--remote-state') || publishRemote;
   const skipDownload = args.has('--skip-download');
   const forceAll = args.has('--force');
+  const onlyMissing = args.has('--only-missing');
+  const feedFilter = parseFeedFilter(rawArgs);
 
   const cacheDir = resolve(
     process.env.WAITGRADE_FEEDS_DIR?.trim() ||
@@ -162,15 +214,29 @@ async function main(): Promise<void> {
   const changedFeeds: string[] = [];
 
   for (const f of cfg.feeds) {
+    if (feedFilter && !feedFilter.has(f.id)) {
+      continue;
+    }
     const zipPath = join(cacheDir, f.file);
     const outCapnp = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
     const outJson = join(feedsOutDir, `${f.id}.schedule.json`);
     const hasExistingShard = existsSync(outCapnp) && existsSync(outJson);
+    const hasBrtConfig =
+      (f.brtRouteIds?.length ?? 0) > 0 ||
+      (f.brtRouteShortNames?.length ?? 0) > 0;
+    const brtStale = shardNeedsBrtRecompile(outJson, hasBrtConfig);
+    if (onlyMissing && !forceAll && hasExistingShard && !brtStale) {
+      console.log(
+        `[refresh-gtfs] ${f.id}: existing shard up to date (--only-missing), skipped`,
+      );
+      continue;
+    }
+    const effectiveExistingShard = hasExistingShard && !forceAll && !brtStale;
     const prevEntry = prevState.feeds[f.id];
 
     if (skipDownload) {
       if (!existsSync(zipPath)) {
-        if (hasExistingShard && !forceAll) {
+        if (effectiveExistingShard) {
           console.log(
             `[refresh-gtfs] ${f.id}: using pre-existing shard (--skip-download)`,
           );
@@ -184,9 +250,9 @@ async function main(): Promise<void> {
       const newSha = sha256Buffer(zipBuf);
       const decision = decideFeedRefreshAction({
         status: 200,
-        prevEntry: forceAll ? undefined : prevEntry,
+        prevEntry: effectiveExistingShard ? prevEntry : undefined,
         newZipSha256: newSha,
-        hasExistingShard: hasExistingShard && !forceAll,
+        hasExistingShard: effectiveExistingShard,
       });
       if (decision === 'unchanged-hash') {
         console.log(
@@ -210,14 +276,21 @@ async function main(): Promise<void> {
       const outcome = await fetchConditionalZip(
         f.url,
         zipPath,
-        forceAll ? undefined : prevEntry,
-        hasExistingShard && !forceAll,
+        effectiveExistingShard ? prevEntry : undefined,
+        effectiveExistingShard,
+        f.auth,
       );
+      if (outcome.skippedMissingAuth) {
+        console.warn(
+          `[refresh-gtfs] ${f.id}: skipping download because auth env var ${outcome.skippedMissingAuth} is not set.`,
+        );
+        continue;
+      }
       const decision = decideFeedRefreshAction({
         status: outcome.status,
-        prevEntry: forceAll ? undefined : prevEntry,
+        prevEntry: effectiveExistingShard ? prevEntry : undefined,
         newZipSha256: outcome.zipSha256,
-        hasExistingShard: hasExistingShard && !forceAll,
+        hasExistingShard: effectiveExistingShard,
       });
 
       if (decision === 'unchanged-304') {
@@ -329,6 +402,13 @@ async function main(): Promise<void> {
   }
   for (const f of cfg.feeds) {
     const capnpPath = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
+    if (
+      f.auth &&
+      !process.env[f.auth.envVar]?.trim() &&
+      !existsSync(capnpPath)
+    ) {
+      continue;
+    }
     if (!existsSync(capnpPath) || statSync(capnpPath).size < 500) {
       throw new Error(
         `Integrity check failed: missing or empty Cap'n Proto shard ${capnpPath}`,

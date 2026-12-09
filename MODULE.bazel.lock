@@ -152,7 +152,7 @@
   "moduleExtensions": {
     "//bazel:extensions.bzl%waitgrade_tools": {
       "general": {
-        "bzlTransitiveDigest": "MqGJya+pond58QXmz4WppFs9Xdmxr5ZCRCfUX9oD9Q8=",
+        "bzlTransitiveDigest": "tEz5yaXRpl/WO1xc8ZoLJHBbcOQ40dRa5CSXGxCuWJ4=",
         "usagesDigest": "qJ0nmlKKhcB7B/5D7Q6dgX/DfIZEJf17gg01kJLN0W0=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},

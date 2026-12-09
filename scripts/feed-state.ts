@@ -1,3 +1,5 @@
+import type {FeedAuthConfig} from '../src/core/config-types.js';
+
 export interface FeedStateEntry {
   etag?: string;
   lastModified?: string;
@@ -38,6 +40,37 @@ export function buildConditionalHeaders(
     }
   }
   return headers;
+}
+
+export interface AppliedFeedAuth {
+  url: string;
+  headers: Record<string, string>;
+  missingEnvVar?: string;
+}
+
+export function applyFeedAuth(
+  url: string,
+  headers: Record<string, string>,
+  auth?: FeedAuthConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): AppliedFeedAuth {
+  const nextHeaders: Record<string, string> = {...headers};
+  if (!auth) {
+    return {url, headers: nextHeaders};
+  }
+  const secret = env[auth.envVar]?.trim();
+  if (!secret) {
+    return {url, headers: nextHeaders, missingEnvVar: auth.envVar};
+  }
+  const value = auth.prefix ? `${auth.prefix}${secret}` : secret;
+  if (auth.queryParam) {
+    const parsed = new URL(url);
+    parsed.searchParams.set(auth.queryParam, value);
+    return {url: parsed.toString(), headers: nextHeaders};
+  }
+  const headerName = auth.header ?? 'Authorization';
+  nextHeaders[headerName] = value;
+  return {url, headers: nextHeaders};
 }
 
 export function decideFeedRefreshAction(

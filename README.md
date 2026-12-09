@@ -15,8 +15,10 @@ asset-first routing budget designed for **\$0/mo at launch**:
 - **Full-network edge-cached SSR & API:** `/station/[stationSlug]`,
   `/location/[locationSlug]`, `/trip/[originSlug]/[destSlug]`, `/badge/*.svg`,
   and `/api/v1/*` resolve precompiled featured hub snapshots or evaluate ANY
-  reachable corridor/station across NYC, Chicago, the Bay Area, Amtrak (13
-  US GTFS schedule shards), and curated Japan benchmarks on demand (`< 15 ms`
+  reachable corridor/station across the top 10 North American metro areas
+  (NYC, the Bay Area, Chicago, Boston, DC–Baltimore, Philadelphia, Los Angeles,
+  Toronto, Seattle, and Montreal), Amtrak (47 GTFS schedule shards), and
+  curated Japan benchmarks on demand (`< 15 ms`
   CPU) stored in R2 (`DATA_BUCKET`) and cached aggressively at the edge
   (`s-maxage=86400`, `ETag` `304`), with permanent `301` redirects from legacy
   station/trip URLs to canonical UN/LOCODE-style station codes.

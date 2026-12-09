@@ -46,9 +46,9 @@ describe('CUE configuration validation & deterministic export', () => {
 
     const cfg = loadExportedConfig(REPO_ROOT);
     expect(cfg.targetDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(cfg.feeds.length).toBe(13);
-    expect(cfg.regions.length).toBe(4);
-    expect(cfg.curated.length).toBe(2);
+    expect(cfg.feeds.length).toBe(47);
+    expect(cfg.regions.length).toBe(11);
+    expect(cfg.curated.length).toBe(1);
     expect(cfg.transfers?.length ?? 0).toBeGreaterThanOrEqual(8);
     expect(Object.keys(cfg.cityLocodeMap).length).toBeGreaterThanOrEqual(70);
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
@@ -77,11 +77,14 @@ describe('CUE configuration validation & deterministic export', () => {
     }
   });
 
-  it('rejects invalid enums, unknown feed FKs, duplicate stations, and duplicate featured trips', () => {
-    expect(
-      runCueVetNegative(
-        'config/feeds/bad_mode.cue',
-        `package feeds
+  it(
+    'rejects invalid enums, unknown feed FKs, duplicate stations, and duplicate featured trips',
+    {timeout: 30_000},
+    () => {
+      expect(
+        runCueVetNegative(
+          'config/feeds/bad_mode.cue',
+          `package feeds
 feeds: bad: {
   id: "bad"
   file: "bad.zip"
@@ -94,13 +97,13 @@ feeds: bad: {
   defaultAllowTransfers: false
 }
 `,
-      ),
-    ).toBe(false);
+        ),
+      ).toBe(false);
 
-    expect(
-      runCueVetNegative(
-        'config/feeds/bad_region.cue',
-        `package feeds
+      expect(
+        runCueVetNegative(
+          'config/feeds/bad_region.cue',
+          `package feeds
 feeds: bad: {
   id: "bad"
   file: "bad.zip"
@@ -113,13 +116,13 @@ feeds: bad: {
   defaultAllowTransfers: false
 }
 `,
-      ),
-    ).toBe(false);
+        ),
+      ).toBe(false);
 
-    expect(
-      runCueVetNegative(
-        'config/regions/bad_feed_fk.cue',
-        `package regions
+      expect(
+        runCueVetNegative(
+          'config/regions/bad_feed_fk.cue',
+          `package regions
 regions: "bay-area": crosswalks: [{
   code: "USSFO-ZZZZ"
   name: "Invalid Feed Ref"
@@ -127,13 +130,13 @@ regions: "bay-area": crosswalks: [{
   feedStops: {nonexistent: "S1"}
 }]
 `,
-      ),
-    ).toBe(false);
+        ),
+      ).toBe(false);
 
-    expect(
-      runCueVetNegative(
-        'config/regions/dup_station.cue',
-        `package regions
+      expect(
+        runCueVetNegative(
+          'config/regions/dup_station.cue',
+          `package regions
 regions: nyc: crosswalks: [{
   code: "USSFO-MLBR"
   name: "Duplicate Code"
@@ -141,25 +144,25 @@ regions: nyc: crosswalks: [{
   feedStops: {bart: "MLBR"}
 }]
 `,
-      ),
-    ).toBe(false);
+        ),
+      ).toBe(false);
 
-    expect(
-      runCueVetNegative(
-        'config/regions/dup_trip.cue',
-        `package regions
+      expect(
+        runCueVetNegative(
+          'config/regions/dup_trip.cue',
+          `package regions
 regions: nyc: featuredTrips: [{
   origin: "USSFO-MLBR"
   dest: "USSFO-EMBR"
 }]
 `,
-      ),
-    ).toBe(false);
+        ),
+      ).toBe(false);
 
-    expect(
-      runCueVetNegative(
-        'config/transfers/bad_transfer_fk.cue',
-        `package transfers
+      expect(
+        runCueVetNegative(
+          'config/transfers/bad_transfer_fk.cue',
+          `package transfers
 transfers: [{
   fromFeed: "caltrain"
   fromStopId: "san_francisco"
@@ -169,18 +172,31 @@ transfers: [{
   kind: "street-walk"
 }]
 `,
-      ),
-    ).toBe(false);
+        ),
+      ).toBe(false);
 
-    expect(
-      runCueVetNegative(
-        'config/feeds/bad_stop_city.cue',
-        `package feeds
+      expect(
+        runCueVetNegative(
+          'config/feeds/bad_stop_city.cue',
+          `package feeds
 feeds: bart: stopCities: {
   "ZZ_TEST": "Unmapped City, CA"
 }
 `,
-      ),
-    ).toBe(false);
-  });
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/feeds/bad_auth_env.cue',
+          `package feeds
+feeds: bart: auth: {
+  envVar: "lowercase_not_allowed"
+  header: "X-API-Key"
+}
+`,
+        ),
+      ).toBe(false);
+    },
+  );
 });

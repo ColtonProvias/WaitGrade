@@ -11,6 +11,20 @@ pub enum RegionId {
     Nyc,
     #[serde(rename = "chicago")]
     Chicago,
+    #[serde(rename = "boston")]
+    Boston,
+    #[serde(rename = "dc-baltimore")]
+    DcBaltimore,
+    #[serde(rename = "philadelphia")]
+    Philadelphia,
+    #[serde(rename = "los-angeles")]
+    LosAngeles,
+    #[serde(rename = "toronto")]
+    Toronto,
+    #[serde(rename = "seattle")]
+    Seattle,
+    #[serde(rename = "montreal")]
+    Montreal,
     #[serde(rename = "national")]
     National,
     #[serde(rename = "japan")]
@@ -54,6 +68,19 @@ pub struct RouteTierConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FeedAuthConfig {
+    #[allow(dead_code)]
+    pub env_var: String,
+    #[allow(dead_code)]
+    pub header: Option<String>,
+    #[allow(dead_code)]
+    pub query_param: Option<String>,
+    #[allow(dead_code)]
+    pub prefix: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FeedDataConfig {
     pub id: String,
     pub file: String,
@@ -67,6 +94,17 @@ pub struct FeedDataConfig {
     pub code_prefix: Option<String>,
     pub rail_only: bool,
     pub exclude_route_types: Option<Vec<String>>,
+    #[serde(default)]
+    pub include_route_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub include_route_short_names: Option<Vec<String>>,
+    #[serde(default)]
+    pub brt_route_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub brt_route_short_names: Option<Vec<String>>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub auth: Option<FeedAuthConfig>,
     pub merge_transfers: Option<bool>,
     pub merge_directional_stops: Option<bool>,
     pub stop_merges: Option<Vec<StopMergeConfig>>,

@@ -1,11 +1,12 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import {getTripSnapshot} from '../data/local.js';
+import {getSiteIndex, getTripSnapshot} from '../data/local.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {transitFirstLast} from '../design-system/tokens.js';
 
 export const prerender = true;
+const feedCount = Object.keys(getSiteIndex().feedMeta ?? {}).length;
 
 function requireTrip(origin: string, dest: string) {
   const trip = getTripSnapshot(origin, dest);
@@ -734,8 +735,8 @@ const examples = [
         </p>
         <p class="spec-copy mt-sm">
           <a href="/sources" class="link">
-            View all 13 GTFS feeds, curated benchmark scope disclosures, agency
-            terms &amp; bibliography →
+            View all {feedCount} GTFS feeds, curated benchmark scope
+            disclosures, agency terms &amp; bibliography →
           </a>
         </p>
       </section>

@@ -146,6 +146,13 @@ def run_http_smoke(base_url: str) -> None:
         "/trip/ussjc-snv/usamr-gnb",
         "/trip/jptyo-tyo/jposa-sos",
         "/trip/jpkyo-kyo/jptyo-tyo",
+        "/station/usbos-bos",
+        "/station/cator-un",
+        "/station/ussea-sea",
+        "/station/camtr-gct",
+        "/trip/cator-un/camis-yyz",
+        "/trip/ussea-wlk/usstc-sea",
+        "/trip/camtr-gct/cabrs-brs",
     ]
     for route in html_routes:
         code, hdrs, body = fetch(f"{base_url}{route}")
@@ -280,6 +287,9 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/trip/ussjc-snv/usamr-gnb",
         "/api/v1/od/bart/EMBR/DALY",
         "/api/v1/od/bart/POWL/MCAR",
+        "/api/v1/station/cator-un",
+        "/api/v1/station/ussea-sea",
+        "/api/v1/trip/cator-un/camis-yyz",
     ]
     for route in api_routes:
         code, hdrs, body = fetch(f"{base_url}{route}")
@@ -308,15 +318,15 @@ def run_http_smoke(base_url: str) -> None:
                 f"Expected >= 1500 indexed stations, got {station_count}"
             )
             feed_meta = data.get("feedMeta", {})
-            assert len(feed_meta) == 13, (
-                f"Expected 13 feedMeta entries, got {len(feed_meta)}"
+            assert len(feed_meta) == 47, (
+                f"Expected 47 feedMeta entries, got {len(feed_meta)}"
             )
         if route == "/api/v1/sources":
-            assert len(data.get("feeds", [])) == 13, (
-                f"Expected 13 feeds on /api/v1/sources, got {data}"
+            assert len(data.get("feeds", [])) == 47, (
+                f"Expected 47 feeds on /api/v1/sources, got {data}"
             )
-            assert len(data.get("curated", [])) == 2, (
-                f"Expected 2 curated entries on /api/v1/sources, got {data}"
+            assert len(data.get("curated", [])) == 1, (
+                f"Expected 1 curated entry on /api/v1/sources, got {data}"
             )
         if "service=kodama" in route:
             tier = data.get("selectedTier") or data.get("tier")
@@ -773,6 +783,13 @@ def run_browser_e2e(base_url: str) -> None:
         search_box.fill("JPKYO-KYO")
         page.wait_for_function(
             "document.querySelectorAll('a.explore-station-card').length === 1",
+            timeout=10000,
+        )
+        search_box.fill("")
+        region_group.get_by_role("button", name="Toronto", exact=True).click()
+        page.wait_for_function(
+            "document.body.innerText.includes('Union Station') || "
+            "document.body.innerText.includes('CATOR-UN')",
             timeout=10000,
         )
 
