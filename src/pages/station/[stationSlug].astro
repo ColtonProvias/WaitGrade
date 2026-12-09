@@ -7,6 +7,7 @@ import {
   loadEdgeIndex,
   resolveOrEvaluateStationEdge,
   resolveStationInIndex,
+  safeDecodeParam,
 } from '../../data/edge.js';
 import {renderBadgeHtml} from '../../design-system/badge.js';
 import {modePillHtml} from '../../design-system/icons.js';
@@ -14,9 +15,7 @@ import {modePillHtml} from '../../design-system/icons.js';
 export const prerender = false;
 
 const {stationSlug} = Astro.params;
-const cleanSlug = decodeURIComponent(stationSlug ?? '')
-  .trim()
-  .toLowerCase();
+const cleanSlug = safeDecodeParam(stationSlug).toLowerCase();
 const index = await loadEdgeIndex(Astro.request);
 const matched =
   index && cleanSlug ? resolveStationInIndex(index, cleanSlug) : null;

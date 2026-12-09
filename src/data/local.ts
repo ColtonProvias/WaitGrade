@@ -33,7 +33,13 @@ export function getSiteIndex(): SiteIndex {
 export function resolveStationEntry(
   slugOrAlias: string,
 ): SiteIndex['stations'][number] | null {
-  const clean = decodeURIComponent(slugOrAlias).trim().toLowerCase();
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(slugOrAlias);
+  } catch {
+    return null;
+  }
+  const clean = decoded.trim().toLowerCase();
   if (!clean) {
     return null;
   }

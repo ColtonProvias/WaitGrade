@@ -22,23 +22,23 @@ function toTitleCase(raw: string): string {
 }
 
 const MTA_SUBWAY_COLORS: Record<string, {color: string; textColor?: string}> = {
-  '1': {color: '#EE352E', textColor: '#FFFFFF'},
-  '2': {color: '#EE352E', textColor: '#FFFFFF'},
-  '3': {color: '#EE352E', textColor: '#FFFFFF'},
-  '4': {color: '#00933C', textColor: '#FFFFFF'},
-  '5': {color: '#00933C', textColor: '#FFFFFF'},
-  '6': {color: '#00933C', textColor: '#FFFFFF'},
+  '1': {color: '#D62820', textColor: '#FFFFFF'},
+  '2': {color: '#D62820', textColor: '#FFFFFF'},
+  '3': {color: '#D62820', textColor: '#FFFFFF'},
+  '4': {color: '#008033', textColor: '#FFFFFF'},
+  '5': {color: '#008033', textColor: '#FFFFFF'},
+  '6': {color: '#008033', textColor: '#FFFFFF'},
   '7': {color: '#B933AD', textColor: '#FFFFFF'},
   A: {color: '#0039A6', textColor: '#FFFFFF'},
   C: {color: '#0039A6', textColor: '#FFFFFF'},
   E: {color: '#0039A6', textColor: '#FFFFFF'},
   SI: {color: '#0039A6', textColor: '#FFFFFF'},
   SIR: {color: '#0039A6', textColor: '#FFFFFF'},
-  B: {color: '#FF6319', textColor: '#FFFFFF'},
-  D: {color: '#FF6319', textColor: '#FFFFFF'},
-  F: {color: '#FF6319', textColor: '#FFFFFF'},
-  M: {color: '#FF6319', textColor: '#FFFFFF'},
-  G: {color: '#6CBE45', textColor: '#FFFFFF'},
+  B: {color: '#FF6319', textColor: '#0B0D10'},
+  D: {color: '#FF6319', textColor: '#0B0D10'},
+  F: {color: '#FF6319', textColor: '#0B0D10'},
+  M: {color: '#FF6319', textColor: '#0B0D10'},
+  G: {color: '#6CBE45', textColor: '#0B0D10'},
   J: {color: '#996633', textColor: '#FFFFFF'},
   Z: {color: '#996633', textColor: '#FFFFFF'},
   L: {color: '#6D6E71', textColor: '#FFFFFF'},
@@ -80,15 +80,15 @@ const MTA_SUBWAY_ORDER = [
 const BART_COLORS: Record<string, {color: string; textColor?: string}> = {
   Yellow: {color: '#F5C400', textColor: '#0B0D10'},
   Red: {color: '#E11A2B', textColor: '#FFFFFF'},
-  Blue: {color: '#0099D8', textColor: '#FFFFFF'},
+  Blue: {color: '#0099D8', textColor: '#0B0D10'},
   Green: {color: '#00843D', textColor: '#FFFFFF'},
   Orange: {color: '#F7931D', textColor: '#0B0D10'},
-  Grey: {color: '#737A82', textColor: '#FFFFFF'},
+  Grey: {color: '#676E76', textColor: '#FFFFFF'},
 };
 
 const MUNI_COLORS: Record<string, {color: string; textColor?: string}> = {
-  J: {color: '#D48806', textColor: '#FFFFFF'},
-  K: {color: '#0085B2', textColor: '#FFFFFF'},
+  J: {color: '#D48806', textColor: '#0B0D10'},
+  K: {color: '#00769E', textColor: '#FFFFFF'},
   L: {color: '#7A3E9D', textColor: '#FFFFFF'},
   M: {color: '#008752', textColor: '#FFFFFF'},
   N: {color: '#005EA5', textColor: '#FFFFFF'},
@@ -98,10 +98,10 @@ const MUNI_COLORS: Record<string, {color: string; textColor?: string}> = {
 
 const CTA_COLORS: Record<string, {color: string; textColor?: string}> = {
   Red: {color: '#C60C30', textColor: '#FFFFFF'},
-  Blue: {color: '#00A1DE', textColor: '#FFFFFF'},
+  Blue: {color: '#00A1DE', textColor: '#0B0D10'},
   Brn: {color: '#62361B', textColor: '#FFFFFF'},
-  G: {color: '#009B3A', textColor: '#FFFFFF'},
-  Org: {color: '#F9461C', textColor: '#FFFFFF'},
+  G: {color: '#008330', textColor: '#FFFFFF'},
+  Org: {color: '#F9461C', textColor: '#0B0D10'},
   P: {color: '#522398', textColor: '#FFFFFF'},
   Pink: {color: '#E27EA6', textColor: '#0B0D10'},
   Y: {color: '#F9E300', textColor: '#0B0D10'},
@@ -206,18 +206,16 @@ export function normalizeFeedService(
   if (f === 'vta') {
     const id = route.id.trim();
     const sn = route.shortName || route.longName || id;
-    const color =
-      id === 'Blue' || /blue/i.test(sn)
-        ? '#0072CE'
-        : id === 'Green' || /green/i.test(sn)
-          ? '#00843D'
-          : '#E87722';
+    const isBlue = id === 'Blue' || /blue/i.test(sn);
+    const isGreen = id === 'Green' || /green/i.test(sn);
+    const color = isBlue ? '#0072CE' : isGreen ? '#00843D' : '#E87722';
+    const textColor = isBlue || isGreen ? '#FFFFFF' : '#0B0D10';
     return {
       key: id.toLowerCase(),
       shortName: sn,
       longName: route.longName || undefined,
       color,
-      textColor: '#FFFFFF',
+      textColor,
     };
   }
 
@@ -267,10 +265,10 @@ export function normalizeFeedService(
   if (f === 'mnr') {
     const ln = (route.longName || route.shortName || route.id).trim();
     const color = /hudson/i.test(ln)
-      ? '#009B3A'
+      ? '#008330'
       : /harlem/i.test(ln)
         ? '#0039A6'
-        : '#EE0034';
+        : '#D6002E';
     return {
       key: route.id,
       shortName: ln,

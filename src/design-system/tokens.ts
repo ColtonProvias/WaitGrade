@@ -47,7 +47,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       feel: 'Dependable',
     },
     D: {
-      bg: '#D45500',
+      bg: '#B54700',
       fg: '#FFFFFF',
       soft: '#FFF7ED',
       softText: '#9A3412',

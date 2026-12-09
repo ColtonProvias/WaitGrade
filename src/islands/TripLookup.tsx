@@ -227,6 +227,10 @@ export function TripLookup({
 
   const originWrapRef = useRef<HTMLDivElement>(null);
   const destWrapRef = useRef<HTMLDivElement>(null);
+  const originInputRef = useRef<HTMLInputElement>(null);
+  const destInputRef = useRef<HTMLInputElement>(null);
+  const tripTabRef = useRef<HTMLButtonElement>(null);
+  const stationTabRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!originEditing && originSlug) {
@@ -252,7 +256,23 @@ export function TripLookup({
   ]);
 
   useEffect(() => {
-    const handlePointerDown = (e: MouseEvent) => {
+    if (!originOpen) {
+      return;
+    }
+    const el = document.getElementById(`lookup-origin-opt-${originActiveIdx}`);
+    el?.scrollIntoView({block: 'nearest'});
+  }, [originOpen, originActiveIdx]);
+
+  useEffect(() => {
+    if (!destOpen) {
+      return;
+    }
+    const el = document.getElementById(`lookup-dest-opt-${destActiveIdx}`);
+    el?.scrollIntoView({block: 'nearest'});
+  }, [destOpen, destActiveIdx]);
+
+  useEffect(() => {
+    const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (
         originWrapRef.current &&
@@ -271,8 +291,8 @@ export function TripLookup({
         setDestEditing(false);
       }
     };
-    document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, []);
 
   const originStation = stationBySlug.get(originSlug);
@@ -510,6 +530,8 @@ export function TripLookup({
       selectOrigin(items[Math.min(originActiveIdx, items.length - 1)]);
     } else if (e.key === 'Escape') {
       setOriginOpen(false);
+    } else if (e.key === 'Tab') {
+      setOriginOpen(false);
     }
   };
 
@@ -522,16 +544,38 @@ export function TripLookup({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setDestActiveIdx((i) => Math.max(0, i - 1));
-    } else if (
-      e.key === 'Enter' &&
-      destOpen &&
-      items.length > 0 &&
-      destEditing
-    ) {
+    } else if (e.key === 'Enter' && destOpen && items.length > 0) {
       e.preventDefault();
       selectDest(items[Math.min(destActiveIdx, items.length - 1)]);
     } else if (e.key === 'Escape') {
       setDestOpen(false);
+    } else if (e.key === 'Tab') {
+      setDestOpen(false);
+    }
+  };
+
+  const handleTabKeyDown = (e: KeyboardEvent) => {
+    if (
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'Home' ||
+      e.key === 'End'
+    ) {
+      e.preventDefault();
+      let next: 'trip' | 'station';
+      if (e.key === 'Home') {
+        next = 'trip';
+      } else if (e.key === 'End') {
+        next = 'station';
+      } else {
+        next = lookupTab === 'trip' ? 'station' : 'trip';
+      }
+      setLookupTab(next);
+      if (next === 'trip') {
+        tripTabRef.current?.focus();
+      } else {
+        stationTabRef.current?.focus();
+      }
     }
   };
 
@@ -545,49 +589,59 @@ export function TripLookup({
       ? hasOrigin
       : hasOrigin && hasDest;
 
-  return (
-    <form
-      onSubmit={handleSubmit}
-      class={isCompact ? 'lookup-form--compact' : 'web-card lookup-form'}
-    >
-      {!isCompact && (
-        <div class="tl-tabs" role="tablist" aria-label="Lookup mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={lookupTab === 'trip'}
-            class={`tl-tab${lookupTab === 'trip' ? ' is-active' : ''}`}
-            onClick={() => setLookupTab('trip')}
-          >
-            Trip
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={lookupTab === 'station'}
-            class={`tl-tab${lookupTab === 'station' ? ' is-active' : ''}`}
-            onClick={() => setLookupTab('station')}
-          >
-            Station
-          </button>
-        </div>
-      )}
+  const originActiveId =
+    originOpen && originSuggestions.items.length > 0
+      ? `lookup-origin-opt-${Math.min(originActiveIdx, originSuggestions.items.length - 1)}`
+      : undefined;
+  const destActiveId =
+    destOpen && destSuggestions.items.length > 0
+      ? `lookup-dest-opt-${Math.min(destActiveIdx, destSuggestions.items.length - 1)}`
+      : undefined;
 
+  const originNoun = isStationMode ? 'station' : 'origin station';
+  const liveStatus = originOpen
+    ? originSuggestions.items.length === 0
+      ? `No matching ${originNoun}s found.`
+      : `${originSuggestions.total} ${originNoun}${originSuggestions.total === 1 ? '' : 's'} found, showing ${originSuggestions.items.length}.`
+    : destOpen
+      ? destSuggestions.items.length === 0
+        ? 'No matching destination stations found.'
+        : `${destSuggestions.total} reachable destination ${destSuggestions.total === 1 ? 'station' : 'stations'} found, showing ${destSuggestions.items.length}.`
+      : '';
+
+  const lookupPanelBody = (
+    <>
       <div class={isStationMode ? 'lookup-field' : `lookup-grid${compactCls}`}>
         {/* Origin / Station Combobox */}
-        <div ref={originWrapRef} class={`lookup-field${compactCls}`}>
+        <div
+          ref={originWrapRef}
+          class={`lookup-field${compactCls}`}
+          onBlur={(e) => {
+            const related = e.relatedTarget as Node | null;
+            if (
+              originWrapRef.current &&
+              related &&
+              !originWrapRef.current.contains(related)
+            ) {
+              setOriginOpen(false);
+              setOriginEditing(false);
+            }
+          }}
+        >
           <label for="lookup-origin" class="lookup-label">
             {isStationMode ? 'Station' : 'From'}
           </label>
           <div class="lookup-input-wrap">
             <input
+              ref={originInputRef}
               id="lookup-origin"
               type="text"
               role="combobox"
               aria-label={isStationMode ? 'Station search' : 'From station'}
               aria-expanded={originOpen}
               aria-autocomplete="list"
-              aria-controls="lookup-origin-list"
+              aria-controls={originOpen ? 'lookup-origin-list' : undefined}
+              aria-activedescendant={originActiveId}
               autocomplete="off"
               placeholder={
                 isStationMode
@@ -630,10 +684,12 @@ export function TripLookup({
                   setOriginInput('');
                   setOriginEditing(true);
                   setOriginOpen(true);
+                  setOriginActiveIdx(0);
+                  originInputRef.current?.focus();
                 }}
                 class="lookup-clear-btn"
               >
-                ×
+                <span aria-hidden="true">×</span>
               </button>
             )}
           </div>
@@ -651,28 +707,30 @@ export function TripLookup({
                     return (
                       <button
                         key={st.slug}
+                        id={`lookup-origin-opt-${idx}`}
                         type="button"
                         role="option"
+                        tabIndex={-1}
                         aria-selected={isSelected}
                         onMouseDown={(e) => {
                           e.preventDefault();
-                          selectOrigin(st);
                         }}
+                        onClick={() => selectOrigin(st)}
                         onMouseEnter={() => setOriginActiveIdx(idx)}
                         class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
                       >
-                        <div class="lookup-option-top">
+                        <span class="lookup-option-top">
                           <span class="lookup-option-name">{st.name}</span>
                           {agency && (
                             <span class="lookup-option-agency">{agency}</span>
                           )}
-                        </div>
-                        <div class="lookup-option-meta">
+                        </span>
+                        <span class="lookup-option-meta">
                           <span class="tl-code">
                             {st.code ?? st.slug.toUpperCase()}
                           </span>
                           <span class="lookup-option-loc">{st.location}</span>
-                        </div>
+                        </span>
                       </button>
                     );
                   })}
@@ -698,22 +756,38 @@ export function TripLookup({
               title="Swap stations"
               class={`lookup-swap-btn${compactCls}`}
             >
-              ⇄
+              <span aria-hidden="true">⇄</span>
             </button>
 
-            <div ref={destWrapRef} class={`lookup-field${compactCls}`}>
+            <div
+              ref={destWrapRef}
+              class={`lookup-field${compactCls}`}
+              onBlur={(e) => {
+                const related = e.relatedTarget as Node | null;
+                if (
+                  destWrapRef.current &&
+                  related &&
+                  !destWrapRef.current.contains(related)
+                ) {
+                  setDestOpen(false);
+                  setDestEditing(false);
+                }
+              }}
+            >
               <label for="lookup-dest" class="lookup-label">
                 To
               </label>
               <div class="lookup-input-wrap">
                 <input
+                  ref={destInputRef}
                   id="lookup-dest"
                   type="text"
                   role="combobox"
                   aria-label="To station"
                   aria-expanded={destOpen}
                   aria-autocomplete="list"
-                  aria-controls="lookup-dest-list"
+                  aria-controls={destOpen ? 'lookup-dest-list' : undefined}
+                  aria-activedescendant={destActiveId}
                   autocomplete="off"
                   placeholder="Destination station..."
                   value={destInput}
@@ -756,10 +830,12 @@ export function TripLookup({
                       setDestInput('');
                       setDestEditing(true);
                       setDestOpen(true);
+                      setDestActiveIdx(0);
+                      destInputRef.current?.focus();
                     }}
                     class="lookup-clear-btn"
                   >
-                    ×
+                    <span aria-hidden="true">×</span>
                   </button>
                 )}
               </div>
@@ -783,32 +859,34 @@ export function TripLookup({
                         return (
                           <button
                             key={st.slug}
+                            id={`lookup-dest-opt-${idx}`}
                             type="button"
                             role="option"
+                            tabIndex={-1}
                             aria-selected={isSelected}
                             onMouseDown={(e) => {
                               e.preventDefault();
-                              selectDest(st);
                             }}
+                            onClick={() => selectDest(st)}
                             onMouseEnter={() => setDestActiveIdx(idx)}
                             class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
                           >
-                            <div class="lookup-option-top">
+                            <span class="lookup-option-top">
                               <span class="lookup-option-name">{st.name}</span>
                               {agency && (
                                 <span class="lookup-option-agency">
                                   {agency}
                                 </span>
                               )}
-                            </div>
-                            <div class="lookup-option-meta">
+                            </span>
+                            <span class="lookup-option-meta">
                               <span class="tl-code">
                                 {st.code ?? st.slug.toUpperCase()}
                               </span>
                               <span class="lookup-option-loc">
                                 {st.location}
                               </span>
-                            </div>
+                            </span>
                           </button>
                         );
                       })}
@@ -849,6 +927,62 @@ export function TripLookup({
             </button>
           </div>
         </div>
+      )}
+    </>
+  );
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      class={isCompact ? 'lookup-form--compact' : 'web-card lookup-form'}
+    >
+      <div class="sr-only" aria-live="polite" aria-atomic="true">
+        {liveStatus}
+      </div>
+
+      {!isCompact && (
+        <div class="tl-tabs" role="tablist" aria-label="Lookup mode">
+          <button
+            ref={tripTabRef}
+            id="tl-tab-trip"
+            type="button"
+            role="tab"
+            tabIndex={lookupTab === 'trip' ? 0 : -1}
+            aria-selected={lookupTab === 'trip'}
+            aria-controls="tl-panel-lookup"
+            onKeyDown={handleTabKeyDown}
+            class={`tl-tab${lookupTab === 'trip' ? ' is-active' : ''}`}
+            onClick={() => setLookupTab('trip')}
+          >
+            Trip
+          </button>
+          <button
+            ref={stationTabRef}
+            id="tl-tab-station"
+            type="button"
+            role="tab"
+            tabIndex={lookupTab === 'station' ? 0 : -1}
+            aria-selected={lookupTab === 'station'}
+            aria-controls="tl-panel-lookup"
+            onKeyDown={handleTabKeyDown}
+            class={`tl-tab${lookupTab === 'station' ? ' is-active' : ''}`}
+            onClick={() => setLookupTab('station')}
+          >
+            Station
+          </button>
+        </div>
+      )}
+
+      {!isCompact ? (
+        <div
+          id="tl-panel-lookup"
+          role="tabpanel"
+          aria-labelledby={isStationMode ? 'tl-tab-station' : 'tl-tab-trip'}
+        >
+          {lookupPanelBody}
+        </div>
+      ) : (
+        lookupPanelBody
       )}
     </form>
   );

@@ -109,22 +109,32 @@ export function formatDisplayGrade(
   return grade;
 }
 
+const VALID_DISPLAY_GRADES = new Set<DisplayGrade>([
+  'A',
+  'B',
+  'C',
+  'D',
+  'F',
+  'A★',
+  'B★',
+  'C★',
+  'D★',
+  'F★',
+  '—',
+]);
+
 /** Normalizes arbitrary grade input strings into canonical display grade tokens. */
 export function normGrade(g: string | null | undefined): DisplayGrade {
   if (g === null || g === undefined) {
     return '—';
   }
   const s = String(g).trim();
-  if (
-    !s ||
-    s === '-' ||
-    s.toUpperCase() === 'NONE' ||
-    s.toUpperCase() === 'N/A' ||
-    s === '—'
-  ) {
+  const upper = s.toUpperCase();
+  if (!s || s === '-' || upper === 'NONE' || upper === 'N/A' || s === '—') {
     return '—';
   }
-  return s as DisplayGrade;
+  const normalized = upper.replace(/\*$/, '★') as DisplayGrade;
+  return VALID_DISPLAY_GRADES.has(normalized) ? normalized : '—';
 }
 
 const RANK_MAP: Record<GradeLetter, number> = {
@@ -145,15 +155,18 @@ const DISPLAY_GRADE_RANK: Record<string, number> = {
   A: 1,
   'B★': 2,
   B: 3,
-  C: 4,
-  D: 5,
-  F: 6,
-  '—': 7,
+  'C★': 4,
+  C: 5,
+  'D★': 6,
+  D: 7,
+  'F★': 8,
+  F: 9,
+  '—': 10,
 };
 
-/** Returns ascending sort rank for display grades (0 best `A★`, 7 worst `—`). */
+/** Returns ascending sort rank for display grades (0 best `A★`, 10 worst `—`). */
 export function displayGradeRank(grade: string): number {
-  return DISPLAY_GRADE_RANK[grade] ?? 7;
+  return DISPLAY_GRADE_RANK[grade] ?? 10;
 }
 
 /** Selects the worse (higher effective headway) of Saturday and Sunday evaluations. */

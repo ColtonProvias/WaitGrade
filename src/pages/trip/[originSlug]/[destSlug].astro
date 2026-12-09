@@ -5,17 +5,14 @@ import {
   loadEdgeIndex,
   resolveOrEvaluateTripEdge,
   resolveStationInIndex,
+  safeDecodeParam,
 } from '../../../data/edge.js';
 
 export const prerender = false;
 
 const {originSlug, destSlug} = Astro.params;
-const cleanOrigin = decodeURIComponent(originSlug ?? '')
-  .trim()
-  .toLowerCase();
-const cleanDest = decodeURIComponent(destSlug ?? '')
-  .trim()
-  .toLowerCase();
+const cleanOrigin = safeDecodeParam(originSlug).toLowerCase();
+const cleanDest = safeDecodeParam(destSlug).toLowerCase();
 
 const index = await loadEdgeIndex(Astro.request);
 const origMatch =
@@ -92,6 +89,11 @@ const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
 
 const origEntry = origMatch;
 const destEntry = destMatch;
+const wdSummaryMeta = trip
+  ? trip.combined.summary.weekdayHEff !== null
+    ? `Weekday ${trip.combined.summary.weekdayGrade} (every ~${trip.combined.summary.weekdayHEff}m eff. spacing)`
+    : `Weekday ${trip.combined.summary.weekdayGrade} (no weekday service)`
+  : '';
 ---
 
 <BaseLayout
@@ -102,7 +104,7 @@ const destEntry = destMatch;
   }
   description={
     trip
-      ? `How convenient is ${trip.originName} to ${trip.destName}? Weekday ${trip.combined.summary.weekdayGrade} (~${trip.combined.summary.weekdayHEff ?? '0'}m wait), Weekend ${trip.combined.summary.weekendGrade}.`
+      ? `How convenient is ${trip.originName} to ${trip.destName}? ${wdSummaryMeta}, Weekend ${trip.combined.summary.weekendGrade}.`
       : 'Check stations or try a different destination pair.'
   }
   activeNav="home"

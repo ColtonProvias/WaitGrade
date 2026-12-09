@@ -351,13 +351,15 @@ export function StationBoard({
   const formatWaitShort = (row: StationDestinationRow) => {
     if (row.wdGrade === '—') {
       return row.weHEff !== null
-        ? `Wknd ~${Math.round(row.weHEff)}m`
+        ? `Wknd every ~${Math.round(row.weHEff)}m`
         : 'Wknd only';
     }
     if (row.weGrade === '—') {
-      return row.wdHEff !== null ? `WD ~${Math.round(row.wdHEff)}m` : 'WD only';
+      return row.wdHEff !== null
+        ? `WD every ~${Math.round(row.wdHEff)}m`
+        : 'WD only';
     }
-    return row.wdHEff !== null ? `~${Math.round(row.wdHEff)}m` : '—';
+    return row.wdHEff !== null ? `every ~${Math.round(row.wdHEff)}m` : '—';
   };
 
   const renderLineBadge = (line: StationServiceLine, small = false) => {
@@ -454,9 +456,14 @@ export function StationBoard({
 
         {/* Multi-operator filter pills */}
         {station.services.length > 1 && (
-          <div class="sb-pill-row">
+          <div
+            role="group"
+            aria-label="Filter by transit operator"
+            class="sb-pill-row"
+          >
             <button
               type="button"
+              aria-pressed={activeService === 'ALL'}
               onClick={() => {
                 setActiveService('ALL');
                 setActiveLineId('ALL');
@@ -472,6 +479,7 @@ export function StationBoard({
                 <button
                   key={svc.slug}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     setActiveService(svc.slug);
                     setActiveLineId('ALL');
@@ -627,7 +635,7 @@ export function StationBoard({
                           {showHeaderCols && (
                             <div class="line-col-desktop sb-branch-cols">
                               <span class="mono sb-col-ride">RIDE</span>
-                              <span class="mono sb-col-wait">TYP. WAIT</span>
+                              <span class="mono sb-col-wait">EFF. SPACING</span>
                               <span class="mono sb-col-grade">WAITGRADE</span>
                             </div>
                           )}
@@ -672,7 +680,12 @@ export function StationBoard({
                                       {row.destName}
                                     </span>
                                     {hasTripPage && (
-                                      <span class="sb-row-arrow">→</span>
+                                      <span
+                                        class="sb-row-arrow"
+                                        aria-hidden="true"
+                                      >
+                                        →
+                                      </span>
                                     )}
                                     {row.directWdGrade &&
                                       row.directWdGrade !== row.wdGrade && (
@@ -741,7 +754,7 @@ export function StationBoard({
                     <section key={line.id} class="web-card sb-card">
                       <button
                         type="button"
-                        aria-expanded={isOpen}
+                        aria-expanded={canCollapse ? isOpen : undefined}
                         onClick={() => {
                           if (!canCollapse) {
                             return;
@@ -753,21 +766,21 @@ export function StationBoard({
                         }}
                         class={`sb-line-head-btn${canCollapse ? ' is-collapsible' : ''}`}
                       >
-                        <div class="sb-line-head-left">
+                        <span class="sb-line-head-left">
                           {renderLineBadge(line)}
-                          <div class="island-flex-min0">
-                            <div class="sb-line-title">{heading}</div>
-                            <div class="sb-line-sub">
+                          <span class="island-flex-min0 sb-line-head-meta">
+                            <span class="sb-line-title">{heading}</span>
+                            <span class="sb-line-sub">
                               {uniqueStopCount}{' '}
                               {uniqueStopCount === 1 ? 'stop' : 'stops'}
                               {dirSummary ? ` · ${dirSummary}` : ''}
-                            </div>
-                          </div>
-                        </div>
+                            </span>
+                          </span>
+                        </span>
 
-                        <div class="sb-line-head-right">
+                        <span class="sb-line-head-right">
                           {bestRow && (
-                            <div
+                            <span
                               dangerouslySetInnerHTML={{
                                 __html: renderBadgeHtml({
                                   wd: bestRow.wdGrade,
@@ -787,7 +800,7 @@ export function StationBoard({
                               {isOpen ? '▾' : '▸'}
                             </span>
                           )}
-                        </div>
+                        </span>
                       </button>
 
                       {isOpen && (
@@ -895,15 +908,19 @@ export function StationBoard({
                 const wdStr =
                   row.wdHEff === null
                     ? '0 weekday trains'
-                    : `~${Math.round(row.wdHEff)}m typ. weekday wait`;
-                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (~${Math.round(row.weHEff ?? 0)}m wait)` : row.weGrade === '—' ? 'Weekdays only (0 weekend trains)' : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
+                    : `every ~${Math.round(row.wdHEff)}m eff. weekday`;
+                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.)` : row.weGrade === '—' ? 'Weekdays only (0 weekend trains)' : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
 
                 const content = (
                   <div class={`sb-flat-row${idx === 0 ? ' is-first' : ''}`}>
                     <div class="island-min0">
                       <div class="sb-flat-title-line">
                         <span class="sb-flat-dest">{row.destName}</span>
-                        {hasTripPage && <span class="sb-flat-arrow">→</span>}
+                        {hasTripPage && (
+                          <span class="sb-flat-arrow" aria-hidden="true">
+                            →
+                          </span>
+                        )}
                         {row.directWdGrade &&
                           row.directWdGrade !== row.wdGrade && (
                             <span class="mono sb-xfer-pill sb-xfer-pill--list">

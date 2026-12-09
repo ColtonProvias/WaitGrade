@@ -291,8 +291,9 @@ pub fn compute_window_h_eff(
     let last_inside = inside[inside.len() - 1];
     sum_sq += (next_after - last_inside).powi(2) - (next_after - end_min).powi(2);
 
-    let h_eff = round_to(sum_sq / (end_min - start_min), 1);
-    let letter = grade_for_h_eff(Some(h_eff), tier);
+    let raw_h_eff = sum_sq / (end_min - start_min);
+    let h_eff = round_to(raw_h_eff, 1);
+    let letter = grade_for_h_eff(Some(raw_h_eff), tier);
     TimeWindowMetrics {
         h_eff: Some(h_eff),
         grade: format_display_grade(letter, false, inside.len()),

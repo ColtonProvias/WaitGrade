@@ -44,12 +44,12 @@ fn strip_suffix_ci<'a>(s: &'a str, suffix: &str) -> &'a str {
 
 fn mta_subway_palette(raw: &str) -> (&'static str, Option<&'static str>) {
     match raw {
-        "1" | "2" | "3" => ("#EE352E", Some("#FFFFFF")),
-        "4" | "5" | "6" => ("#00933C", Some("#FFFFFF")),
+        "1" | "2" | "3" => ("#D62820", Some("#FFFFFF")),
+        "4" | "5" | "6" => ("#008033", Some("#FFFFFF")),
         "7" => ("#B933AD", Some("#FFFFFF")),
         "A" | "C" | "E" | "SI" | "SIR" => ("#0039A6", Some("#FFFFFF")),
-        "B" | "D" | "F" | "M" => ("#FF6319", Some("#FFFFFF")),
-        "G" => ("#6CBE45", Some("#FFFFFF")),
+        "B" | "D" | "F" | "M" => ("#FF6319", Some("#0B0D10")),
+        "G" => ("#6CBE45", Some("#0B0D10")),
         "J" | "Z" => ("#996633", Some("#FFFFFF")),
         "L" | "S" => ("#6D6E71", Some("#FFFFFF")),
         "N" | "Q" | "R" | "W" => ("#FCCC0A", Some("#0B0D10")),
@@ -61,18 +61,18 @@ fn bart_palette(base: &str) -> (&'static str, Option<&'static str>) {
     match base {
         "Yellow" => ("#F5C400", Some("#0B0D10")),
         "Red" => ("#E11A2B", Some("#FFFFFF")),
-        "Blue" => ("#0099D8", Some("#FFFFFF")),
+        "Blue" => ("#0099D8", Some("#0B0D10")),
         "Green" => ("#00843D", Some("#FFFFFF")),
         "Orange" => ("#F7931D", Some("#0B0D10")),
-        "Grey" => ("#737A82", Some("#FFFFFF")),
+        "Grey" => ("#676E76", Some("#FFFFFF")),
         _ => ("#005EA5", Some("#FFFFFF")),
     }
 }
 
 fn muni_palette(sn: &str) -> (&'static str, Option<&'static str>) {
     match sn {
-        "J" => ("#D48806", Some("#FFFFFF")),
-        "K" => ("#0085B2", Some("#FFFFFF")),
+        "J" => ("#D48806", Some("#0B0D10")),
+        "K" => ("#00769E", Some("#FFFFFF")),
         "L" => ("#7A3E9D", Some("#FFFFFF")),
         "M" => ("#008752", Some("#FFFFFF")),
         "N" => ("#005EA5", Some("#FFFFFF")),
@@ -85,10 +85,10 @@ fn muni_palette(sn: &str) -> (&'static str, Option<&'static str>) {
 fn cta_palette(id: &str) -> (&'static str, Option<&'static str>) {
     match id {
         "Red" => ("#C60C30", Some("#FFFFFF")),
-        "Blue" => ("#00A1DE", Some("#FFFFFF")),
+        "Blue" => ("#00A1DE", Some("#0B0D10")),
         "Brn" => ("#62361B", Some("#FFFFFF")),
-        "G" => ("#009B3A", Some("#FFFFFF")),
-        "Org" => ("#F9461C", Some("#FFFFFF")),
+        "G" => ("#008330", Some("#FFFFFF")),
+        "Org" => ("#F9461C", Some("#0B0D10")),
         "P" => ("#522398", Some("#FFFFFF")),
         "Pink" => ("#E27EA6", Some("#0B0D10")),
         "Y" => ("#F9E300", Some("#0B0D10")),
@@ -228,12 +228,19 @@ pub fn normalize_feed_service(
         } else {
             id
         };
-        let color = if id == "Blue" || contains_ci(sn, "blue") {
+        let is_blue = id == "Blue" || contains_ci(sn, "blue");
+        let is_green = id == "Green" || contains_ci(sn, "green");
+        let color = if is_blue {
             "#0072CE"
-        } else if id == "Green" || contains_ci(sn, "green") {
+        } else if is_green {
             "#00843D"
         } else {
             "#E87722"
+        };
+        let text_color = if is_blue || is_green {
+            "#FFFFFF"
+        } else {
+            "#0B0D10"
         };
         return NormalizedFeedService {
             key: id.to_lowercase(),
@@ -244,7 +251,7 @@ pub fn normalize_feed_service(
                 Some(route_long_name.to_string())
             },
             color: color.to_string(),
-            text_color: Some("#FFFFFF".to_string()),
+            text_color: Some(text_color.to_string()),
         };
     }
 
@@ -329,11 +336,11 @@ pub fn normalize_feed_service(
         }
         .trim();
         let color = if contains_ci(ln, "hudson") {
-            "#009B3A"
+            "#008330"
         } else if contains_ci(ln, "harlem") {
             "#0039A6"
         } else {
-            "#EE0034"
+            "#D6002E"
         };
         return NormalizedFeedService {
             key: route_id.to_string(),

@@ -253,17 +253,18 @@ export function TripTierView({
                     <button
                       key={tier.slug}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => handleSelectTier(tier.slug)}
                       class={`trip-tier-btn${isActive ? ' is-active' : ''}`}
                     >
-                      <div class="trip-tier-head">
+                      <span class="trip-tier-head">
                         <span class="trip-tier-name">{tier.name}</span>
                         <span dangerouslySetInnerHTML={{__html: tierChip}} />
-                      </div>
-                      <div class="trip-tier-tagline">
+                      </span>
+                      <span class="trip-tier-tagline">
                         {tier.tagline}
                         {tierRideSpan ? ` · ${tierRideSpan}` : ''}
-                      </div>
+                      </span>
                     </button>
                   );
                 })}
@@ -281,7 +282,7 @@ export function TripTierView({
               <div class="trip-day-title">
                 {sum.weekdayGrade === '—'
                   ? 'No weekday trains'
-                  : `${wdToken.word} · ~${sum.weekdayHEff?.toFixed(1)}m typical wait`}
+                  : `${wdToken.word} · every ~${sum.weekdayHEff?.toFixed(1)}m (eff.)`}
               </div>
               <div class="trip-day-sub">
                 {sum.weekdayGrade === '—' ? (
@@ -308,7 +309,7 @@ export function TripTierView({
               <div class="trip-day-title">
                 {sum.weekendGrade === '—'
                   ? 'No weekend service'
-                  : `${weToken.word} · ~${sum.weekendHEff?.toFixed(1)}m typical wait`}
+                  : `${weToken.word} · every ~${sum.weekendHEff?.toFixed(1)}m (eff.)`}
               </div>
               <div class="trip-day-sub">
                 {sum.weekendGrade === '—'
@@ -345,7 +346,7 @@ export function TripTierView({
                     </div>
                     <div class="trip-period-meta">
                       {cell.m.hEff !== null
-                        ? `~${cell.m.hEff.toFixed(1)}m wait · `
+                        ? `every ~${cell.m.hEff.toFixed(1)}m · `
                         : 'No trains · '}
                       {cell.m.count} {cell.m.count === 1 ? 'trip' : 'trips'}
                     </div>
@@ -495,7 +496,7 @@ export function TripTierView({
                                 )}
                               {leg.wdHEff !== undefined && (
                                 <span class="trip-journey-leg-wait">
-                                  ~{leg.wdHEff.toFixed(1)}m wait
+                                  every ~{leg.wdHEff.toFixed(1)}m
                                 </span>
                               )}
                             </div>
@@ -623,9 +624,14 @@ export function TripTierView({
               <span class="trip-sched-title">
                 When trains run · {activeTier.name}
               </span>
-              <div class="trip-day-switch">
+              <div
+                role="group"
+                aria-label="Schedule day"
+                class="trip-day-switch"
+              >
                 <button
                   type="button"
+                  aria-pressed={schedDay === 'weekday'}
                   onClick={() => setSchedDay('weekday')}
                   class={`trip-day-switch-btn${schedDay === 'weekday' ? ' is-active' : ''}`}
                 >
@@ -633,6 +639,7 @@ export function TripTierView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={schedDay === 'sunday'}
                   onClick={() => setSchedDay('sunday')}
                   class={`trip-day-switch-btn${schedDay === 'sunday' ? ' is-active' : ''}`}
                 >
