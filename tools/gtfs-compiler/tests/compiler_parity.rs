@@ -1,0 +1,401 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::Value;
+use waitgrade_core::shard_eval::evaluate_pair_from_shard;
+use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
+use waitgrade_core::types::ModeCode;
+
+use gtfs_compiler::assemble::{run_compile, CompileInput};
+use gtfs_compiler::config::{FeedDataConfig, LoadedDataConfig, RegionId};
+use gtfs_compiler::gtfs::{apply_feed_normalization, build_schedule_shard, GtfsFeed};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}
+
+fn resolve_cue_binary() -> PathBuf {
+    if let Ok(path_var) = env::var("PATH") {
+        for dir in env::split_paths(&path_var) {
+            let cand = dir.join("cue");
+            if cand.is_file() {
+                return cand;
+            }
+        }
+    }
+    if let Ok(home) = env::var("HOME") {
+        let local_cue = PathBuf::from(home).join(".local").join("bin").join("cue");
+        if local_cue.is_file() {
+            return local_cue;
+        }
+    }
+    PathBuf::from("cue")
+}
+
+fn export_cue_config(root: &Path) -> LoadedDataConfig {
+    let cue = resolve_cue_binary();
+    let out = Command::new(&cue)
+        .args(["export", "./config", "-e", "exportedConfig", "--out", "json"])
+        .current_dir(root)
+        .output()
+        .unwrap_or_else(|e| panic!("failed running {} export: {e}", cue.display()));
+    assert!(
+        out.status.success(),
+        "cue export failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).expect("failed parsing exported CUE config")
+}
+
+fn collect_files_map(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    fn walk(base: &Path, cur: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        let mut entries: Vec<_> = fs::read_dir(cur)
+            .unwrap_or_else(|e| panic!("read_dir {}: {e}", cur.display()))
+            .filter_map(Result::ok)
+            .collect();
+        entries.sort_by_key(|e| e.file_name());
+        for ent in entries {
+            let p = ent.path();
+            if p.is_dir() {
+                walk(base, &p, out);
+            } else if p.is_file() {
+                let rel = p
+                    .strip_prefix(base)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let bytes = fs::read(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+                out.insert(rel, bytes);
+            }
+        }
+    }
+    walk(root, root, &mut out);
+    out
+}
+
+fn first_json_diff(path: &str, a: &Value, b: &Value) -> Option<String> {
+    match (a, b) {
+        (Value::Null, Value::Null) => None,
+        (Value::Bool(x), Value::Bool(y)) if x == y => None,
+        (Value::String(x), Value::String(y)) if x == y => None,
+        (Value::Number(x), Value::Number(y)) => {
+            if x == y {
+                None
+            } else if let (Some(fx), Some(fy)) = (x.as_f64(), y.as_f64()) {
+                if (fx - fy).abs() <= 1e-9 {
+                    None
+                } else {
+                    Some(format!("{path}: number {x} != {y}"))
+                }
+            } else {
+                Some(format!("{path}: number {x} != {y}"))
+            }
+        }
+        (Value::Array(xa), Value::Array(xb)) => {
+            if xa.len() != xb.len() {
+                return Some(format!("{path}: array len {} != {}", xa.len(), xb.len()));
+            }
+            for (i, (va, vb)) in xa.iter().zip(xb.iter()).enumerate() {
+                if let Some(d) = first_json_diff(&format!("{path}[{i}]"), va, vb) {
+                    return Some(d);
+                }
+            }
+            None
+        }
+        (Value::Object(oa), Value::Object(ob)) => {
+            let ka: BTreeSet<&String> = oa.keys().collect();
+            let kb: BTreeSet<&String> = ob.keys().collect();
+            if ka != kb {
+                let only_a: Vec<_> = ka.difference(&kb).collect();
+                let only_b: Vec<_> = kb.difference(&ka).collect();
+                return Some(format!(
+                    "{path}: object keys differ (only in rust={only_a:?}, only in ts={only_b:?})"
+                ));
+            }
+            for k in ka {
+                if let Some(d) = first_json_diff(&format!("{path}.{k}"), &oa[k], &ob[k]) {
+                    return Some(d);
+                }
+            }
+            None
+        }
+        _ => Some(format!("{path}: value mismatch {a} != {b}")),
+    }
+}
+
+#[test]
+fn compile_mini_gtfs_fixture_deterministic() {
+    let root = repo_root();
+    let zip_bytes = fs::read(root.join("tests/fixtures/mini_gtfs.zip"))
+        .expect("read tests/fixtures/mini_gtfs.zip");
+
+    let mut feed1 = GtfsFeed::from_zip_bytes("Mini Fixture", &zip_bytes, true, None)
+        .expect("parse mini_gtfs.zip");
+    assert!(
+        !feed1.trips.contains_key("BUS_1"),
+        "bus trip should be excluded"
+    );
+    assert_eq!(
+        feed1.stop_to_canon.get("ALPHA_N").map(String::as_str),
+        Some("ALPHA"),
+        "parent_station should canonicalize child stop ALPHA_N -> ALPHA"
+    );
+
+    let cfg = FeedDataConfig {
+        id: "mini".to_string(),
+        file: "mini_gtfs.zip".to_string(),
+        url: None,
+        name: "Mini Rail".to_string(),
+        mode: ModeCode::Rail,
+        region: RegionId::BayArea,
+        default_city: "San Francisco, CA".to_string(),
+        default_locode: "USSFO".to_string(),
+        code_prefix: Some("MN".to_string()),
+        rail_only: true,
+        exclude_route_types: None,
+        merge_transfers: Some(true),
+        merge_directional_stops: Some(true),
+        stop_merges: None,
+        auto_index_rail: Some(true),
+        default_allow_transfers: true,
+        route_tiers: None,
+        stop_cities: None,
+        stop_locodes: None,
+    };
+
+    apply_feed_normalization(&mut feed1, &cfg);
+    assert_eq!(
+        feed1.stop_to_canon.get("BETA_A"),
+        feed1.stop_to_canon.get("BETA_B"),
+        "transfers.txt with mergeTransfers=true must merge BETA_A and BETA_B"
+    );
+    assert_ne!(
+        feed1.stop_to_canon.get("GAMMA_NB"),
+        feed1.stop_to_canon.get("GAMMA_SB"),
+        "Northbound/Southbound labels stay distinct unless Inbound/Outbound"
+    );
+
+    // Asking for Dec 25 (where WD has exception_type=2 removed) picks another valid weekday
+    let xmas_dates = feed1.pick_representative_dates("2026-12-25");
+    assert_ne!(
+        xmas_dates.weekday.date, "2026-12-25",
+        "calendar_dates exception_type=2 must suppress WD service on 2026-12-25"
+    );
+    let rep_dates = feed1.pick_representative_dates("2026-12-09");
+    assert_eq!(rep_dates.weekday.date, "2026-12-09");
+    assert_eq!(rep_dates.saturday.date, "2026-12-12");
+
+    let beta_canon = feed1.stop_to_canon["BETA_A"].clone();
+    let gamma_canon = feed1.stop_to_canon["GAMMA_NB"].clone();
+    let stop_slugs: HashMap<String, String> = [
+        ("ALPHA".to_string(), "alpha".to_string()),
+        (beta_canon.clone(), "beta".to_string()),
+        (gamma_canon.clone(), "gamma".to_string()),
+        ("DELTA".to_string(), "delta".to_string()),
+    ]
+    .into_iter()
+    .collect();
+    let stop_codes = stop_slugs.clone();
+    let stop_names = stop_slugs.clone();
+
+    let shard1 = build_schedule_shard(
+        "mini",
+        "Mini Rail",
+        ModeCode::Rail,
+        true,
+        &feed1,
+        &rep_dates,
+        &stop_slugs,
+        &stop_codes,
+        &stop_names,
+        &["3".to_string()].into_iter().collect::<HashSet<String>>(),
+        &HashMap::new(),
+    );
+
+    let mut feed2 = GtfsFeed::from_zip_bytes("Mini Fixture", &zip_bytes, true, None).unwrap();
+    apply_feed_normalization(&mut feed2, &cfg);
+    let rep2 = feed2.pick_representative_dates("2026-12-09");
+    let shard2 = build_schedule_shard(
+        "mini",
+        "Mini Rail",
+        ModeCode::Rail,
+        true,
+        &feed2,
+        &rep2,
+        &stop_slugs,
+        &stop_codes,
+        &stop_names,
+        &["3".to_string()].into_iter().collect::<HashSet<String>>(),
+        &HashMap::new(),
+    );
+
+    let capnp1 = write_shard_capnp(&shard1).expect("encode shard1 capnp");
+    let capnp2 = write_shard_capnp(&shard2).expect("encode shard2 capnp");
+    assert_eq!(capnp1, capnp2, "Cap'n Proto output must be deterministic");
+    let decoded = read_shard_capnp(&capnp1).expect("decode capnp");
+    assert_eq!(decoded, shard1);
+    assert!(
+        !decoded.routes.iter().any(|r| r.id == "R_BUS"),
+        "route_type=3 bus route should be excluded from compiled shard"
+    );
+
+    // Check dwell preservation on ALPHA->BETA (local trips have 2-min dwell at BETA_A)
+    let has_dwell = decoded
+        .weekday
+        .iter()
+        .any(|t| t.arr_off_idx.is_some() && t.arr_off_idx != Some(t.dep_off_idx));
+    assert!(has_dwell, "at least one weekday trip must preserve arr != dep dwell offsets");
+
+    // Check >= 24:00:00 trips preserved and express overtaking evaluated cleanly
+    let loaded = LoadedShard::from_bytes(&capnp1).expect("load capnp shard");
+    let alpha_to_gamma = evaluate_pair_from_shard(
+        &loaded,
+        &["ALPHA".to_string()],
+        &[gamma_canon.clone()],
+        None,
+    )
+    .expect("evaluate ALPHA->GAMMA");
+    // 56 local (including 24:00/24:20) + 1 express - 1 overtaken = 56 Pareto-kept trips; express overtakes 08:00 local (arr 08:18)
+    assert_eq!(alpha_to_gamma.weekday.eval_with_transfers.count_raw, 56);
+    assert_eq!(alpha_to_gamma.weekday.eval_with_transfers.min_dur_min, Some(10.0));
+    assert_eq!(
+        alpha_to_gamma.weekday.eval_direct_only.overtaken_dropped, 1,
+        "EXP_FAST should overtake 1 slower local departure"
+    );
+}
+
+#[test]
+fn assemble_from_shards_matches_ts_compiler_deep_parity() {
+    let root = repo_root();
+    let baseline_dir = root.join("public/data/v1");
+    let baseline_feeds = baseline_dir.join("feeds");
+    if !baseline_feeds.exists() {
+        return;
+    }
+
+    let config = export_cue_config(&root);
+    let out_a = root.join("target/test-rust-v1-a");
+    let out_b = root.join("target/test-rust-v1-b");
+    let out_capnp_only = root.join("target/test-rust-v1-capnp-only");
+    let _ = fs::remove_dir_all(&out_a);
+    let _ = fs::remove_dir_all(&out_b);
+    let _ = fs::remove_dir_all(&out_capnp_only);
+
+    run_compile(
+        &config,
+        CompileInput::FromShards(&baseline_feeds),
+        &out_a,
+        &config.target_date,
+        true,
+    )
+    .expect("run_compile A");
+
+    run_compile(
+        &config,
+        CompileInput::FromShards(&baseline_feeds),
+        &out_b,
+        &config.target_date,
+        true,
+    )
+    .expect("run_compile B");
+
+    let map_a = collect_files_map(&out_a);
+    let map_b = collect_files_map(&out_b);
+    assert_eq!(
+        map_a.keys().collect::<Vec<_>>(),
+        map_b.keys().collect::<Vec<_>>(),
+        "two runs produced different file sets"
+    );
+    for (rel, bytes_a) in &map_a {
+        let bytes_b = &map_b[rel];
+        assert_eq!(
+            bytes_a, bytes_b,
+            "non-deterministic bytes emitted for {rel}"
+        );
+    }
+
+    // Verify pure .capnp.bin input path produces identical index/stations/trips/capnp shards
+    let capnp_in_dir = root.join("target/test-capnp-shards-in");
+    let _ = fs::remove_dir_all(&capnp_in_dir);
+    fs::create_dir_all(&capnp_in_dir).unwrap();
+    for ent in fs::read_dir(&baseline_feeds).unwrap().filter_map(Result::ok) {
+        let p = ent.path();
+        if p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|s| s.ends_with(".schedule.capnp.bin"))
+        {
+            fs::copy(&p, capnp_in_dir.join(p.file_name().unwrap())).unwrap();
+        }
+    }
+    run_compile(
+        &config,
+        CompileInput::FromShards(&capnp_in_dir),
+        &out_capnp_only,
+        &config.target_date,
+        false,
+    )
+    .expect("run_compile from capnp-only shards");
+    let map_capnp = collect_files_map(&out_capnp_only);
+    for (rel, bytes_capnp) in &map_capnp {
+        assert_eq!(
+            bytes_capnp, &map_a[rel],
+            "capnp-only assembly diverged on {rel}"
+        );
+    }
+
+    // Deep comparison against TS compiler baseline in public/data/v1/
+    let mut ts_map = collect_files_map(&baseline_dir);
+    ts_map.remove("manifest.json");
+
+    assert_eq!(
+        map_a.keys().collect::<Vec<_>>(),
+        ts_map.keys().collect::<Vec<_>>(),
+        "Rust compiler file set differs from TS baseline"
+    );
+
+    let mut diffs = Vec::new();
+    for (rel, rust_bytes) in &map_a {
+        let ts_bytes = &ts_map[rel];
+        if rel.ends_with(".capnp.bin") {
+            if rust_bytes != ts_bytes {
+                diffs.push(format!("{rel}: capnp binary bytes differ"));
+            }
+            continue;
+        }
+        if rust_bytes != ts_bytes {
+            let rust_val: Value = serde_json::from_slice(rust_bytes)
+                .unwrap_or_else(|e| panic!("parse rust {rel}: {e}"));
+            let ts_val: Value = serde_json::from_slice(ts_bytes)
+                .unwrap_or_else(|e| panic!("parse ts {rel}: {e}"));
+            if let Some(d) = first_json_diff(rel, &rust_val, &ts_val) {
+                diffs.push(d);
+            }
+        }
+    }
+
+    assert!(
+        diffs.is_empty(),
+        "Found {} diffs against TS baseline (first 15):\n{}",
+        diffs.len(),
+        diffs
+            .iter()
+            .take(15)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+
+    let _ = fs::remove_dir_all(&out_a);
+    let _ = fs::remove_dir_all(&out_b);
+    let _ = fs::remove_dir_all(&out_capnp_only);
+    let _ = fs::remove_dir_all(&capnp_in_dir);
+}

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/waitgrade-core",
   "crates/waitgrade-wasm",
+  "tools/gtfs-compiler",
 ]
 
 [profile.release]

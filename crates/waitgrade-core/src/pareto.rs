@@ -158,3 +158,143 @@ pub fn build_od_summary(
         condense_daily: weekday_grade == weekend_grade && weekday_grade != DisplayGrade::Dash,
     }
 }
+
+pub fn make_piecewise_departures(
+    start_hm: [f64; 2],
+    end_hm: [f64; 2],
+    blocks: &[[f64; 2]],
+) -> Vec<f64> {
+    let mut keys = std::collections::BTreeSet::<i64>::new();
+    let mut cur = start_hm[0] * 60.0 + start_hm[1];
+    let stop = end_hm[0] * 60.0 + end_hm[1];
+    let mut b_idx = 0usize;
+    while cur <= stop + 1e-6 {
+        let rounded = round_to(mod1440(cur), 2);
+        keys.insert(js_round(rounded * 100.0) as i64);
+        while b_idx + 1 < blocks.len() && cur >= blocks[b_idx][0] {
+            b_idx += 1;
+        }
+        cur += blocks[b_idx][1];
+    }
+    keys.into_iter().map(|k| k as f64 / 100.0).collect()
+}
+
+pub struct ServiceTierDef {
+    pub slug: String,
+    pub name: String,
+    pub tagline: String,
+    pub badge_note: Option<String>,
+}
+
+pub struct MultiTierResult {
+    pub combined: crate::types::ServiceTierEvaluation,
+    pub tiers: Vec<crate::types::ServiceTierEvaluation>,
+    pub direct_only_summary: OdSummary,
+}
+
+pub fn evaluate_multi_tier_pair(
+    tier: DistanceTier,
+    wd_candidates: &[Itinerary],
+    sat_candidates: &[Itinerary],
+    sun_candidates: &[Itinerary],
+    combined_meta: Option<ServiceTierDef>,
+    tier_defs: &[ServiceTierDef],
+) -> MultiTierResult {
+    let comb_meta = combined_meta.unwrap_or_else(|| ServiceTierDef {
+        slug: "combined".to_string(),
+        name: "Any train".to_string(),
+        tagline: "Combined convenience".to_string(),
+        badge_note: None,
+    });
+
+    let wd_all = filter_and_score_itineraries(wd_candidates, tier).0;
+    let sat_all = filter_and_score_itineraries(sat_candidates, tier).0;
+    let sun_all = filter_and_score_itineraries(sun_candidates, tier).0;
+
+    let filter_dir = |items: &[Itinerary]| -> Vec<Itinerary> {
+        items.iter().filter(|c| c.is_direct).cloned().collect()
+    };
+    let wd_dir_v = filter_dir(wd_candidates);
+    let sat_dir_v = filter_dir(sat_candidates);
+    let sun_dir_v = filter_dir(sun_candidates);
+    let wd_dir = filter_and_score_itineraries(&wd_dir_v, tier).0;
+    let sat_dir = filter_and_score_itineraries(&sat_dir_v, tier).0;
+    let sun_dir = filter_and_score_itineraries(&sun_dir_v, tier).0;
+
+    let combined = crate::types::ServiceTierEvaluation {
+        slug: comb_meta.slug,
+        name: comb_meta.name,
+        tagline: comb_meta.tagline,
+        badge_note: comb_meta.badge_note,
+        summary: build_od_summary(
+            &wd_all,
+            &sat_all,
+            &sun_all,
+            Some(&wd_dir),
+            Some(&sat_dir),
+            Some(&sun_dir),
+        ),
+        weekday: wd_all,
+        saturday: sat_all,
+        sunday: sun_all,
+    };
+
+    let tiers = tier_defs
+        .iter()
+        .map(|def| {
+            let filter_tier = |items: &[Itinerary]| -> Vec<Itinerary> {
+                items
+                    .iter()
+                    .filter(|c| c.service_tier.as_deref() == Some(def.slug.as_str()))
+                    .cloned()
+                    .collect()
+            };
+            let filter_tier_dir = |items: &[Itinerary]| -> Vec<Itinerary> {
+                items
+                    .iter()
+                    .filter(|c| c.is_direct && c.service_tier.as_deref() == Some(def.slug.as_str()))
+                    .cloned()
+                    .collect()
+            };
+            let wd_t = filter_and_score_itineraries(&filter_tier(wd_candidates), tier).0;
+            let sat_t = filter_and_score_itineraries(&filter_tier(sat_candidates), tier).0;
+            let sun_t = filter_and_score_itineraries(&filter_tier(sun_candidates), tier).0;
+            let wd_td = filter_and_score_itineraries(&filter_tier_dir(wd_candidates), tier).0;
+            let sat_td = filter_and_score_itineraries(&filter_tier_dir(sat_candidates), tier).0;
+            let sun_td = filter_and_score_itineraries(&filter_tier_dir(sun_candidates), tier).0;
+
+            crate::types::ServiceTierEvaluation {
+                slug: def.slug.clone(),
+                name: def.name.clone(),
+                tagline: def.tagline.clone(),
+                badge_note: def.badge_note.clone(),
+                summary: build_od_summary(
+                    &wd_t,
+                    &sat_t,
+                    &sun_t,
+                    Some(&wd_td),
+                    Some(&sat_td),
+                    Some(&sun_td),
+                ),
+                weekday: wd_t,
+                saturday: sat_t,
+                sunday: sun_t,
+            }
+        })
+        .collect();
+
+    let direct_only_summary = build_od_summary(
+        &wd_dir,
+        &sat_dir,
+        &sun_dir,
+        Some(&wd_dir),
+        Some(&sat_dir),
+        Some(&sun_dir),
+    );
+
+    MultiTierResult {
+        combined,
+        tiers,
+        direct_only_summary,
+    }
+}

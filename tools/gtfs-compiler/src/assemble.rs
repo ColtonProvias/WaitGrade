@@ -1,0 +1,1928 @@
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+use std::time::Instant;
+
+use indexmap::IndexMap;
+use rayon::prelude::*;
+use serde::Serialize;
+use waitgrade_core::headway::{js_round, round_to};
+use waitgrade_core::pareto::{
+    build_od_summary, evaluate_multi_tier_pair, make_piecewise_departures, ServiceTierDef,
+};
+use waitgrade_core::shard_eval::{
+    evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
+};
+use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
+use waitgrade_core::tiers::{display_grade_rank, tier_for_distance, TIER_ORDER};
+use waitgrade_core::types::{
+    BestByTier, BranchPosition, DisplayGrade, DistanceTier, FeedScheduleShard, Itinerary, ModeCode,
+    OdDayEvaluation, ServiceDates, StationDestinationRow, StationHubSnapshot,
+    StationImportanceMeta, StationServiceBranch, StationServiceLine, StationServiceSummary,
+    TierWinner, TripComparison, TripSnapshot,
+};
+use waitgrade_core::headway::compute_h_eff;
+
+use crate::calendar::today_utc_iso;
+use crate::config::{
+    slugify_city, slugify_station_name, CuratedStationConfig, CuratedTripConfig, FeedDataConfig,
+    FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
+};
+use crate::gtfs::{
+    apply_feed_normalization, build_schedule_shard, GtfsFeed, RepresentativeDatesMap,
+    RouteTierInfo,
+};
+
+#[inline]
+fn js_locale_cmp(a: &str, b: &str) -> Ordering {
+    let mut ia = a.chars();
+    let mut ib = b.chars();
+    let mut first_case_diff: Option<Ordering> = None;
+    loop {
+        match (ia.next(), ib.next()) {
+            (None, None) => return first_case_diff.unwrap_or(Ordering::Equal),
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(ca), Some(cb)) => {
+                let base = ca.to_lowercase().cmp(cb.to_lowercase());
+                if base != Ordering::Equal {
+                    return base;
+                }
+                if first_case_diff.is_none() && ca != cb {
+                    let ord = match (ca.is_lowercase(), cb.is_lowercase()) {
+                        (true, false) => Ordering::Less,
+                        (false, true) => Ordering::Greater,
+                        _ => ca.cmp(&cb),
+                    };
+                    first_case_diff = Some(ord);
+                }
+            }
+        }
+    }
+}
+
+pub fn normalize_json_numbers(val: &mut serde_json::Value) {
+    match val {
+        serde_json::Value::Number(num) => {
+            if let Some(f) = num.as_f64() {
+                if f.is_finite() && f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_991.0 {
+                    let i = if f == 0.0 { 0_i64 } else { f as i64 };
+                    *num = serde_json::Number::from(i);
+                }
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for item in arr {
+                normalize_json_numbers(item);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for v in map.values_mut() {
+                normalize_json_numbers(v);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn to_js_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
+    let mut val =
+        serde_json::to_value(value).map_err(|e| format!("failed to convert to Value: {e}"))?;
+    normalize_json_numbers(&mut val);
+    serde_json::to_vec(&val).map_err(|e| format!("failed serializing JSON: {e}"))
+}
+
+fn keep_upper_token(tok_upper: &str) -> bool {
+    matches!(
+        tok_upper,
+        "SFO"
+            | "NYC"
+            | "NY"
+            | "NJ"
+            | "NJT"
+            | "LIRR"
+            | "PATH"
+            | "BART"
+            | "MNR"
+            | "CTA"
+            | "VTA"
+            | "JFK"
+            | "EWR"
+            | "OTC"
+            | "CUS"
+            | "UN"
+    )
+}
+
+pub fn title_case_if_all_caps(s: &str) -> String {
+    if s.chars().count() <= 4
+        || s != s.to_uppercase()
+        || !s.chars().any(|c| c.is_ascii_uppercase())
+    {
+        return s.to_string();
+    }
+    let words: Vec<String> = s
+        .split_whitespace()
+        .map(|w| {
+            if keep_upper_token(w) {
+                return w.to_string();
+            }
+            let mut out = String::with_capacity(w.len());
+            let mut run = String::new();
+            let flush_run = |buf: &mut String, dest: &mut String| {
+                if buf.is_empty() {
+                    return;
+                }
+                let up = buf.to_ascii_uppercase();
+                if keep_upper_token(&up) {
+                    dest.push_str(&up);
+                } else {
+                    let mut chars = buf.chars();
+                    if let Some(first) = chars.next() {
+                        dest.push(first.to_ascii_uppercase());
+                        for rest in chars {
+                            dest.push(rest.to_ascii_lowercase());
+                        }
+                    }
+                }
+                buf.clear();
+            };
+            for ch in w.chars() {
+                if ch.is_ascii_alphabetic() {
+                    run.push(ch);
+                } else {
+                    flush_run(&mut run, &mut out);
+                    out.push(ch);
+                }
+            }
+            flush_run(&mut run, &mut out);
+            out
+        })
+        .collect();
+    words.join(" ")
+}
+
+fn strip_trailing_ci_words(s: &str, words: &[&str]) -> Option<String> {
+    let bytes = s.as_bytes();
+    let mut end = s.len();
+    for &w in words.iter().rev() {
+        while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        if end < w.len() {
+            return None;
+        }
+        let start = end - w.len();
+        if !s.is_char_boundary(start) || !s[start..end].eq_ignore_ascii_case(w) {
+            return None;
+        }
+        if start == 0 || !bytes[start - 1].is_ascii_whitespace() {
+            return None;
+        }
+        end = start;
+    }
+    Some(s[..end].trim_end().to_string())
+}
+
+pub fn clean_auto_station_name(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let mut s = title_case_if_all_caps(trimmed);
+    if let Some(next) = strip_trailing_ci_words(&s, &["Amtrak", "Station"]) {
+        s = next;
+    }
+    if let Some(next) = strip_trailing_ci_words(&s, &["Caltrain", "Station"]) {
+        s = next;
+    }
+    let preserve_suffixes: [&[&str]; 8] = [
+        &["Union", "Station"],
+        &["Penn", "Station"],
+        &["Tokyo", "Station"],
+        &["Osaka", "Station"],
+        &["Kyoto", "Station"],
+        &["30th", "St", "Station"],
+        &["Grand", "Central", "Terminal"],
+        &["Millennium", "Station"],
+    ];
+    let preserve = preserve_suffixes.iter().any(|pat| {
+        // Check ends_with_ci respecting exact token boundary or suffix match as in JS regex
+        let joined = pat.join(" ");
+        if s.len() < joined.len() {
+            return false;
+        }
+        let idx = s.len() - joined.len();
+        s.is_char_boundary(idx) && s[idx..].eq_ignore_ascii_case(&joined)
+    });
+    if !preserve {
+        if let Some(next) = strip_trailing_ci_words(&s, &["Station"]) {
+            s = next;
+        }
+    }
+    let final_s = s.trim();
+    if final_s.is_empty() {
+        trimmed.to_string()
+    } else {
+        final_s.to_string()
+    }
+}
+
+pub fn assign_auto_station_code(
+    cfg: &FeedDataConfig,
+    stop_id: &str,
+    city: &str,
+    used_codes: &mut HashSet<String>,
+    city_locode_map: &IndexMap<String, String>,
+) -> String {
+    let explicit_locode = cfg.stop_locodes.as_ref().and_then(|m| m.get(stop_id));
+    let raw_locode = explicit_locode
+        .or_else(|| city_locode_map.get(city))
+        .unwrap_or(&cfg.default_locode);
+    let mut locode: String = raw_locode
+        .chars()
+        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        .take(5)
+        .collect();
+    while locode.len() < 5 {
+        locode.push('X');
+    }
+
+    let prefix: String = cfg
+        .code_prefix
+        .as_deref()
+        .unwrap_or("")
+        .chars()
+        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        .collect();
+
+    let stop_upper = stop_id.to_ascii_uppercase();
+    let after_place = if let Some(rest) = stop_upper.strip_prefix("PLACE") {
+        rest.strip_prefix('_')
+            .or_else(|| rest.strip_prefix('-'))
+            .unwrap_or(rest)
+    } else {
+        stop_upper.as_str()
+    };
+    let cleaned_stop: String = after_place
+        .chars()
+        .filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        .collect();
+    let stop_part = if cleaned_stop.is_empty() {
+        "STN"
+    } else {
+        cleaned_stop.as_str()
+    };
+    let base_stn: String = format!("{prefix}{stop_part}").chars().take(12).collect();
+
+    let mut code = format!("{locode}-{base_stn}");
+    let mut seq = 2usize;
+    while used_codes.contains(&code) {
+        let suffix = seq.to_string();
+        seq += 1;
+        let trunc_len = (12_usize.saturating_sub(suffix.len())).max(2);
+        let trunc: String = base_stn.chars().take(trunc_len).collect();
+        code = format!("{locode}-{trunc}{suffix}");
+    }
+    used_codes.insert(code.clone());
+    code
+}
+
+#[derive(Clone, Debug)]
+struct RegistryEntry {
+    code: String,
+    slug: String,
+    name: String,
+    city: String,
+    city_slug: String,
+    location: String,
+    region: RegionId,
+    services: BTreeSet<String>,
+    modes: BTreeSet<ModeCode>,
+    feed_stops: BTreeMap<String, Vec<String>>,
+    is_featured: bool,
+    destination_count: usize,
+    weekday_trips: usize,
+    aliases: BTreeSet<String>,
+}
+
+fn summarize_best_by_tier(rows: &[StationDestinationRow]) -> BestByTier {
+    let mut best = BestByTier::default();
+    for tier in TIER_ORDER {
+        let mut eligible: Vec<&StationDestinationRow> = rows
+            .iter()
+            .filter(|r| r.tier == tier && r.wd_grade != DisplayGrade::Dash)
+            .collect();
+        if eligible.is_empty() {
+            continue;
+        }
+        eligible.sort_by(|a, b| {
+            display_grade_rank(a.wd_grade)
+                .cmp(&display_grade_rank(b.wd_grade))
+                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
+                .then_with(|| {
+                    a.wd_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+                .then_with(|| {
+                    a.we_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.we_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+        });
+        let w = eligible[0];
+        let winner = Some(TierWinner {
+            route: w.route_label.clone().unwrap_or_else(|| w.operator.clone()),
+            destination: w.dest_name.clone(),
+            mode: w.mode,
+            wd_grade: w.wd_grade,
+            wd_h_eff: w.wd_h_eff,
+            we_grade: w.we_grade,
+            we_h_eff: w.we_h_eff,
+        });
+        match tier {
+            DistanceTier::Urban => best.urban = winner,
+            DistanceTier::Regional => best.regional = winner,
+            DistanceTier::InterCity => best.inter_city = winner,
+            DistanceTier::LongDistance => best.long_distance = winner,
+        }
+    }
+    best
+}
+
+fn dep_spec_to_minutes(spec: &PiecewiseDepSpec) -> Vec<f64> {
+    if let Some(exp) = &spec.explicit_min {
+        return exp.clone();
+    }
+    if let (Some(sh), Some(eh), Some(blocks)) = (&spec.start_hm, &spec.end_hm, &spec.blocks) {
+        return make_piecewise_departures(*sh, *eh, blocks);
+    }
+    Vec::new()
+}
+
+fn to_day_eval_from_departures(
+    deps: &[f64],
+    dur_min: f64,
+    tier: DistanceTier,
+) -> OdDayEvaluation {
+    let m = compute_h_eff(deps, dur_min, tier);
+    let dur_opt = if m.count_raw > 0 { Some(dur_min) } else { None };
+    let cr = m.count_raw;
+    OdDayEvaluation::from_headway(m, dur_opt, dur_opt, cr, 0, 0, 0)
+}
+
+fn build_curated_trip(
+    cfg: &CuratedTripConfig,
+    orig: &RegistryEntry,
+    dest: &RegistryEntry,
+) -> TripSnapshot {
+    let tier = tier_for_distance(cfg.distance_km);
+    let mut wd_candidates = Vec::new();
+    let mut wk_candidates = Vec::new();
+    for t_spec in &cfg.tiers {
+        let wd_deps = dep_spec_to_minutes(&t_spec.wd_deps);
+        let wk_deps = dep_spec_to_minutes(&t_spec.wk_deps);
+        for d in wd_deps {
+            wd_candidates.push(Itinerary {
+                dep_min: d,
+                arr_min: d + t_spec.dur_min,
+                is_direct: true,
+                route_idx: None,
+                service_tier: Some(t_spec.slug.clone()),
+            });
+        }
+        for d in wk_deps {
+            wk_candidates.push(Itinerary {
+                dep_min: d,
+                arr_min: d + t_spec.dur_min,
+                is_direct: true,
+                route_idx: None,
+                service_tier: Some(t_spec.slug.clone()),
+            });
+        }
+    }
+
+    let tier_defs: Vec<ServiceTierDef> = cfg
+        .tiers
+        .iter()
+        .map(|t| ServiceTierDef {
+            slug: t.slug.clone(),
+            name: t.name.clone(),
+            tagline: t.tagline.clone(),
+            badge_note: None,
+        })
+        .collect();
+
+    let multi = evaluate_multi_tier_pair(
+        tier,
+        &wd_candidates,
+        &wk_candidates,
+        &wk_candidates,
+        Some(ServiceTierDef {
+            slug: "combined".to_string(),
+            name: "Best route".to_string(),
+            tagline: "Combined · fastest available".to_string(),
+            badge_note: None,
+        }),
+        &tier_defs,
+    );
+
+    TripSnapshot {
+        origin_code: orig.code.clone(),
+        origin_slug: orig.slug.clone(),
+        origin_name: orig.name.clone(),
+        dest_code: dest.code.clone(),
+        dest_slug: dest.slug.clone(),
+        dest_name: dest.name.clone(),
+        distance_km: cfg.distance_km,
+        distance_source: cfg.distance_source.clone(),
+        tier,
+        operators: cfg.operators.clone(),
+        modes: cfg.modes.clone(),
+        fastest_dur_min: multi.combined.weekday.min_dur_min,
+        median_dur_min: multi.combined.weekday.median_dur_min,
+        combined: multi.combined,
+        tiers: multi.tiers,
+        direct_only_summary: multi.direct_only_summary,
+        dates: cfg.dates.clone(),
+        source: cfg.source.clone(),
+        comparisons: None,
+    }
+}
+
+fn build_curated_station(
+    cfg: &CuratedStationConfig,
+    entry: &RegistryEntry,
+    registry_by_code: &HashMap<String, usize>,
+    entries: &[RegistryEntry],
+    trip_snapshots: &BTreeMap<String, TripSnapshot>,
+) -> StationHubSnapshot {
+    let mut rows = Vec::new();
+    for r in cfg.trip_refs.as_deref().unwrap_or(&[]) {
+        let Some(&d_idx) = registry_by_code.get(&r.dest_code.to_ascii_uppercase()) else {
+            continue;
+        };
+        let d_entry = &entries[d_idx];
+        let Some(trip) = trip_snapshots.get(&format!("{}__{}", entry.slug, d_entry.slug)) else {
+            continue;
+        };
+        rows.push(StationDestinationRow {
+            dest_slug: d_entry.slug.clone(),
+            dest_name: d_entry.name.clone(),
+            distance_km: r.distance_km,
+            tier: trip.tier,
+            dur_min: Some(js_round(r.t_fast_min) as i64),
+            operator: r.operator.clone(),
+            operator_slug: r.operator_slug.clone(),
+            mode: r.mode,
+            route_label: Some(r.route_label.clone()),
+            note: r.note.clone(),
+            wd_grade: trip.combined.summary.weekday_grade,
+            wd_h_eff: trip.combined.summary.weekday_h_eff,
+            we_grade: trip.combined.summary.weekend_grade,
+            we_h_eff: trip.combined.summary.weekend_h_eff,
+            wd_count: trip.combined.weekday.count_raw,
+            we_count: trip.combined.sunday.count_raw,
+            is_part_week: false,
+            direct_wd_grade: None,
+            direct_wd_h_eff: None,
+        });
+    }
+
+    for d in &cfg.destinations {
+        let dest_entry = d
+            .dest_code
+            .as_ref()
+            .and_then(|c| registry_by_code.get(&c.to_ascii_uppercase()))
+            .map(|&idx| &entries[idx]);
+        let dest_slug = dest_entry
+            .map(|e| e.slug.clone())
+            .unwrap_or_else(|| d.dest_slug.clone());
+        let tier = tier_for_distance(d.distance_km);
+        let wd_day = to_day_eval_from_departures(&dep_spec_to_minutes(&d.wd_deps), d.t_fast_min, tier);
+        let wk_day = to_day_eval_from_departures(&dep_spec_to_minutes(&d.wk_deps), d.t_fast_min, tier);
+        let summary = build_od_summary(&wd_day, &wk_day, &wk_day, None, None, None);
+        let dir_day = d
+            .dir_wd_deps
+            .as_ref()
+            .map(|spec| to_day_eval_from_departures(&dep_spec_to_minutes(spec), d.t_fast_min, tier));
+        rows.push(StationDestinationRow {
+            dest_slug,
+            dest_name: dest_entry
+                .map(|e| e.name.clone())
+                .unwrap_or_else(|| d.dest_name.clone()),
+            distance_km: round_to(d.distance_km, 1),
+            tier,
+            dur_min: Some(js_round(d.t_fast_min) as i64),
+            operator: d.operator.clone(),
+            operator_slug: d.operator_slug.clone(),
+            mode: d.mode,
+            route_label: Some(d.route_label.clone()),
+            note: d.note.clone(),
+            wd_grade: summary.weekday_grade,
+            wd_h_eff: summary.weekday_h_eff,
+            we_grade: summary.weekend_grade,
+            we_h_eff: summary.weekend_h_eff,
+            wd_count: wd_day.count_raw,
+            we_count: wk_day.count_raw,
+            is_part_week: d.is_part_week.unwrap_or(false),
+            direct_wd_grade: dir_day.as_ref().map(|dd| dd.display_grade),
+            direct_wd_h_eff: dir_day
+                .as_ref()
+                .and_then(|dd| dd.h_eff)
+                .map(|v| Some(round_to(v, 1))),
+        });
+    }
+
+    let short = cfg
+        .short_name
+        .as_deref()
+        .unwrap_or(&entry.name)
+        .to_uppercase();
+
+    StationHubSnapshot {
+        code: entry.code.clone(),
+        slug: entry.slug.clone(),
+        name: entry.name.clone(),
+        short_name: Some(short),
+        city: entry.city.clone(),
+        city_slug: entry.city_slug.clone(),
+        location: entry.location.clone(),
+        services: cfg
+            .services
+            .iter()
+            .map(|s| StationServiceSummary {
+                slug: s.slug.clone(),
+                name: s.name.clone(),
+                mode: s.mode,
+            })
+            .collect(),
+        sample_dates: cfg.sample_dates.clone(),
+        best_by_tier: summarize_best_by_tier(&rows),
+        destinations: rows,
+        service_lines: cfg.service_lines.clone(),
+    }
+}
+
+struct StopStat {
+    id: String,
+    name: String,
+    total_count: usize,
+    wd_count: usize,
+}
+
+fn count_stop_stats_from_feed(
+    feed: &GtfsFeed,
+    rep_dates: &RepresentativeDatesMap,
+    extra_exclude: &[String],
+) -> Vec<StopStat> {
+    let mut excluded: HashSet<&str> = extra_exclude.iter().map(String::as_str).collect();
+    excluded.insert("3");
+    let wd_svcs = &rep_dates.weekday.services;
+    let mut active_svcs = HashSet::<&str>::new();
+    active_svcs.extend(wd_svcs.iter().map(String::as_str));
+    active_svcs.extend(rep_dates.saturday.services.iter().map(String::as_str));
+    active_svcs.extend(rep_dates.sunday.services.iter().map(String::as_str));
+
+    let mut total_counts = HashMap::<&str, usize>::new();
+    let mut wd_counts = HashMap::<&str, usize>::new();
+
+    for (tid, t) in &feed.trips {
+        if !active_svcs.contains(t.service_id.as_str()) {
+            continue;
+        }
+        if let Some(rm) = feed.routes.get(&t.route_id) {
+            if excluded.contains(rm.route_type.trim()) {
+                continue;
+            }
+        }
+        let Some(raw_stops) = feed.trip_stops.get(tid) else {
+            continue;
+        };
+        if raw_stops.len() < 2 {
+            continue;
+        }
+        let is_wd = wd_svcs.contains(&t.service_id);
+        let mut seen = HashSet::<&str>::new();
+        for st in raw_stops {
+            if seen.insert(st.canon_id.as_str()) {
+                *total_counts.entry(st.canon_id.as_str()).or_insert(0) += 1;
+                if is_wd {
+                    *wd_counts.entry(st.canon_id.as_str()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+
+    total_counts
+        .into_iter()
+        .filter_map(|(cid, total_count)| {
+            let meta = feed.canonical_meta.get(cid)?;
+            Some(StopStat {
+                id: cid.to_string(),
+                name: meta.name.clone(),
+                total_count,
+                wd_count: wd_counts.get(cid).copied().unwrap_or(0),
+            })
+        })
+        .collect()
+}
+
+fn count_stop_stats_from_shard(shard: &FeedScheduleShard) -> Vec<StopStat> {
+    let mut total_counts = vec![0usize; shard.stops.len()];
+    let mut wd_counts = vec![0usize; shard.stops.len()];
+    let mut accum = |tuples: &[waitgrade_core::types::CompactTripTuple], is_wd: bool| {
+        for tr in tuples {
+            let Some(pat) = shard.patterns.get(tr.pattern_idx as usize) else {
+                continue;
+            };
+            let mut seen = HashSet::<usize>::new();
+            for &s_idx in pat {
+                if seen.insert(s_idx) && s_idx < total_counts.len() {
+                    total_counts[s_idx] += 1;
+                    if is_wd {
+                        wd_counts[s_idx] += 1;
+                    }
+                }
+            }
+        }
+    };
+    accum(&shard.weekday, true);
+    accum(&shard.saturday, false);
+    accum(&shard.sunday, false);
+
+    shard
+        .stops
+        .iter()
+        .enumerate()
+        .map(|(i, st)| StopStat {
+            id: st.id.clone(),
+            name: st.name.clone(),
+            total_count: total_counts[i],
+            wd_count: wd_counts[i],
+        })
+        .collect()
+}
+
+fn compute_station_weekday_trips(
+    feed_stops: &BTreeMap<String, Vec<String>>,
+    shards: &HashMap<String, FeedScheduleShard>,
+) -> usize {
+    let mut total = 0usize;
+    for (f_id, id_list) in feed_stops {
+        let Some(sh) = shards.get(f_id) else {
+            continue;
+        };
+        let id_set: HashSet<&str> = id_list.iter().map(String::as_str).collect();
+        let stop_idx_set: HashSet<usize> = sh
+            .stops
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| id_set.contains(s.id.as_str()))
+            .map(|(i, _)| i)
+            .collect();
+        if stop_idx_set.is_empty() {
+            continue;
+        }
+        let pat_match: HashSet<u16> = sh
+            .patterns
+            .iter()
+            .enumerate()
+            .filter(|(_, pat)| pat.iter().any(|s_idx| stop_idx_set.contains(s_idx)))
+            .map(|(p_idx, _)| p_idx as u16)
+            .collect();
+        for tr in &sh.weekday {
+            if pat_match.contains(&tr.pattern_idx) {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedMetaEntry {
+    name: String,
+    dates: ServiceDates,
+    stop_count: usize,
+    trip_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SiteIndexStationOut {
+    code: String,
+    slug: String,
+    name: String,
+    city: String,
+    city_slug: String,
+    location: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    region: Option<RegionId>,
+    services: Vec<String>,
+    modes: Vec<ModeCode>,
+    destination_count: usize,
+    weekday_trips: usize,
+    feeds: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    feed_stops: Option<BTreeMap<String, FeedStopValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aliases: Option<Vec<String>>,
+    is_featured: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SiteIndexTripOut {
+    trip_slug: String,
+    origin_code: String,
+    origin_slug: String,
+    origin_name: String,
+    dest_code: String,
+    dest_slug: String,
+    dest_name: String,
+    distance_km: f64,
+    tier: DistanceTier,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    region: Option<RegionId>,
+    wd_grade: DisplayGrade,
+    we_grade: DisplayGrade,
+    operators: Vec<String>,
+    has_tiers: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SiteIndexOut {
+    generated_at: String,
+    spec_version: &'static str,
+    feed_meta: BTreeMap<String, FeedMetaEntry>,
+    stations: Vec<SiteIndexStationOut>,
+    featured_trips: Vec<SiteIndexTripOut>,
+}
+
+pub enum CompileInput<'a> {
+    FeedsDir(&'a Path),
+    FromShards(&'a Path),
+}
+
+pub fn resolve_target_iso_date(config_default: &str, auto_date: bool, cli_date: Option<&str>) -> String {
+    if auto_date || std::env::var("WAITGRADE_TARGET_DATE").as_deref() == Ok("auto") {
+        return today_utc_iso();
+    }
+    if let Some(d) = cli_date {
+        return d.trim().to_string();
+    }
+    if let Ok(env_d) = std::env::var("WAITGRADE_TARGET_DATE") {
+        let trimmed = env_d.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    config_default.to_string()
+}
+
+pub fn compile_single_feed(
+    config: &LoadedDataConfig,
+    feed_id: &str,
+    zip_path: &Path,
+    out_capnp: &Path,
+    out_json: Option<&Path>,
+    target_date: &str,
+) -> Result<(), String> {
+    let cfg = config
+        .feeds
+        .iter()
+        .find(|f| f.id == feed_id)
+        .ok_or_else(|| format!("unknown feed-id '{feed_id}'"))?;
+    let bytes = fs::read(zip_path)
+        .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
+    let mut feed = GtfsFeed::from_zip_bytes(
+        &cfg.name,
+        &bytes,
+        cfg.rail_only,
+        cfg.exclude_route_types.as_deref(),
+    )?;
+    apply_feed_normalization(&mut feed, cfg);
+    let rep_dates = feed.pick_representative_dates(target_date);
+
+    let mut stop_slug_by_id = HashMap::new();
+    let mut stop_code_by_id = HashMap::new();
+    let mut stop_name_by_id = HashMap::new();
+    let mut used_codes = HashSet::new();
+    for reg in &config.regions {
+        for cw in &reg.crosswalks {
+            let code = cw.code.trim().to_ascii_uppercase();
+            let slug = code.to_ascii_lowercase();
+            used_codes.insert(code.clone());
+            if let Some(val) = cw.feed_stops.get(feed_id) {
+                for sid in val.as_vec() {
+                    stop_slug_by_id.insert(sid.clone(), slug.clone());
+                    stop_code_by_id.insert(sid.clone(), code.clone());
+                    stop_name_by_id.insert(sid, cw.name.clone());
+                }
+            }
+        }
+    }
+    for cur in &config.curated {
+        for st in cur.stations.as_deref().unwrap_or(&[]) {
+            used_codes.insert(st.code.trim().to_ascii_uppercase());
+        }
+    }
+
+    let mut route_tier_by_id = HashMap::new();
+    for rt in cfg.route_tiers.as_deref().unwrap_or(&[]) {
+        for rid in &rt.route_ids {
+            route_tier_by_id.insert(
+                rid.clone(),
+                RouteTierInfo {
+                    slug: &rt.slug,
+                    name: &rt.name,
+                    tagline: &rt.tagline,
+                },
+            );
+        }
+    }
+
+    let mut excl: HashSet<String> = cfg
+        .exclude_route_types
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .cloned()
+        .collect();
+    excl.insert("3".to_string());
+
+    let mut stats = count_stop_stats_from_feed(
+        &feed,
+        &rep_dates,
+        cfg.exclude_route_types.as_deref().unwrap_or(&[]),
+    );
+    stats.sort_by(|a, b| {
+        b.total_count
+            .cmp(&a.total_count)
+            .then_with(|| b.wd_count.cmp(&a.wd_count))
+            .then_with(|| js_locale_cmp(&a.id, &b.id))
+    });
+    if cfg.auto_index_rail != Some(false) {
+        for st in &stats {
+            if st.total_count == 0 || stop_code_by_id.contains_key(&st.id) {
+                continue;
+            }
+            let city = cfg
+                .stop_cities
+                .as_ref()
+                .and_then(|m| m.get(&st.id))
+                .unwrap_or(&cfg.default_city);
+            let code = assign_auto_station_code(
+                cfg,
+                &st.id,
+                city,
+                &mut used_codes,
+                &config.city_locode_map,
+            );
+            stop_slug_by_id.insert(st.id.clone(), code.to_ascii_lowercase());
+            stop_code_by_id.insert(st.id.clone(), code);
+            stop_name_by_id.insert(st.id.clone(), clean_auto_station_name(&st.name));
+        }
+    }
+
+    let shard = build_schedule_shard(
+        &cfg.id,
+        &cfg.name,
+        cfg.mode,
+        cfg.default_allow_transfers,
+        &feed,
+        &rep_dates,
+        &stop_slug_by_id,
+        &stop_code_by_id,
+        &stop_name_by_id,
+        &excl,
+        &route_tier_by_id,
+    );
+
+    if let Some(p) = out_capnp.parent() {
+        fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
+    }
+    let capnp_bytes = write_shard_capnp(&shard)?;
+    fs::write(out_capnp, &capnp_bytes)
+        .map_err(|e| format!("write {}: {e}", out_capnp.display()))?;
+
+    if let Some(jp) = out_json {
+        if let Some(p) = jp.parent() {
+            fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
+        }
+        let jbytes = to_js_json_bytes(&shard)?;
+        fs::write(jp, &jbytes).map_err(|e| format!("write {}: {e}", jp.display()))?;
+    }
+    Ok(())
+}
+
+pub fn run_compile(
+    config: &LoadedDataConfig,
+    input: CompileInput<'_>,
+    out_root: &Path,
+    target_date: &str,
+    emit_json_shards: bool,
+) -> Result<(), String> {
+    let t_start = Instant::now();
+    let mode_label = match input {
+        CompileInput::FromShards(_) => "from-shards",
+        CompileInput::FeedsDir(_) => "gtfs-zip",
+    };
+    println!(
+        "[compile-gtfs] Mode={mode_label} | Target date={target_date} | Feeds={}",
+        config.feeds.len()
+    );
+
+    struct LoadedFeedData {
+        feed: GtfsFeed,
+        rep_dates: RepresentativeDatesMap,
+    }
+    let mut loaded_feeds = HashMap::<String, LoadedFeedData>::new();
+    let mut existing_shards = HashMap::<String, FeedScheduleShard>::new();
+
+    match input {
+        CompileInput::FromShards(shards_dir) => {
+            let loaded_list: Result<Vec<(String, FeedScheduleShard)>, String> = config
+                .feeds
+                .par_iter()
+                .map(|cfg| {
+                    let capnp_path = shards_dir.join(format!("{}.schedule.capnp.bin", cfg.id));
+                    let json_path = shards_dir.join(format!("{}.schedule.json", cfg.id));
+                    let shard = if json_path.exists() {
+                        let raw = fs::read(&json_path)
+                            .map_err(|e| format!("read {}: {e}", json_path.display()))?;
+                        serde_json::from_slice::<FeedScheduleShard>(&raw)
+                            .map_err(|e| format!("parse {}: {e}", json_path.display()))?
+                    } else if capnp_path.exists() {
+                        let raw = fs::read(&capnp_path)
+                            .map_err(|e| format!("read {}: {e}", capnp_path.display()))?;
+                        read_shard_capnp(&raw)?
+                    } else {
+                        return Err(format!(
+                            "Missing precompiled shard in {}: {} or {}",
+                            shards_dir.display(),
+                            capnp_path.display(),
+                            json_path.display()
+                        ));
+                    };
+                    Ok((cfg.id.clone(), shard))
+                })
+                .collect();
+            for (id, sh) in loaded_list? {
+                existing_shards.insert(id, sh);
+            }
+        }
+        CompileInput::FeedsDir(feeds_dir) => {
+            let parsed_list: Result<Vec<(String, LoadedFeedData)>, String> = config
+                .feeds
+                .par_iter()
+                .map(|cfg| {
+                    let zip_path = feeds_dir.join(&cfg.file);
+                    let bytes = fs::read(&zip_path)
+                        .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
+                    let mut feed = GtfsFeed::from_zip_bytes(
+                        &cfg.name,
+                        &bytes,
+                        cfg.rail_only,
+                        cfg.exclude_route_types.as_deref(),
+                    )?;
+                    apply_feed_normalization(&mut feed, cfg);
+                    let rep_dates = feed.pick_representative_dates(target_date);
+                    Ok((cfg.id.clone(), LoadedFeedData { feed, rep_dates }))
+                })
+                .collect();
+            for (id, lf) in parsed_list? {
+                println!(
+                    "[feed] {}: {} trips | WD={} ({})",
+                    lf.feed.name,
+                    lf.feed.trips.len(),
+                    lf.rep_dates.weekday.date,
+                    lf.rep_dates.weekday.trip_count
+                );
+                loaded_feeds.insert(id, lf);
+            }
+        }
+    }
+
+    if out_root.exists() {
+        fs::remove_dir_all(out_root)
+            .map_err(|e| format!("failed clearing {}: {e}", out_root.display()))?;
+    }
+    fs::create_dir_all(out_root.join("stations")).map_err(|e| format!("mkdir stations: {e}"))?;
+    fs::create_dir_all(out_root.join("trips")).map_err(|e| format!("mkdir trips: {e}"))?;
+    fs::create_dir_all(out_root.join("feeds")).map_err(|e| format!("mkdir feeds: {e}"))?;
+
+    let feed_cfg_map: HashMap<&str, &FeedDataConfig> =
+        config.feeds.iter().map(|f| (f.id.as_str(), f)).collect();
+    let mut available_stops_by_feed = HashMap::<String, HashSet<String>>::new();
+    for cfg in &config.feeds {
+        let mut set = HashSet::new();
+        if let Some(sh) = existing_shards.get(&cfg.id) {
+            for s in &sh.stops {
+                set.insert(s.id.clone());
+            }
+        } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
+            for cid in lf.feed.canonical_meta.keys() {
+                set.insert(cid.clone());
+            }
+        }
+        available_stops_by_feed.insert(cfg.id.clone(), set);
+    }
+
+    let mut used_codes = HashSet::<String>::new();
+    let mut claimed_aliases = HashSet::<String>::new();
+    let mut registry = Vec::<RegistryEntry>::new();
+    let mut idx_by_slug = HashMap::<String, usize>::new();
+    let mut idx_by_code = HashMap::<String, usize>::new();
+    let mut feed_stop_to_slug = HashMap::<String, String>::new();
+
+    let register_alias = |entry: &mut RegistryEntry,
+                          raw_alias: &str,
+                          claimed_aliases: &mut HashSet<String>| {
+        let clean = raw_alias.trim().to_ascii_lowercase();
+        if clean.is_empty() || clean == entry.slug || claimed_aliases.contains(&clean) {
+            return;
+        }
+        claimed_aliases.insert(clean.clone());
+        entry.aliases.insert(clean);
+    };
+
+    let assign_feed_stop = |entry: &mut RegistryEntry,
+                            feed_id: &str,
+                            incoming: &[String],
+                            feed_stop_to_slug: &mut HashMap<String, String>| {
+        let existing = entry.feed_stops.entry(feed_id.to_string()).or_default();
+        for sid in incoming {
+            if !existing.contains(sid) {
+                existing.push(sid.clone());
+            }
+        }
+        for sid in existing.iter() {
+            feed_stop_to_slug.insert(format!("{feed_id}:{sid}"), entry.slug.clone());
+        }
+    };
+
+    // A. Regional crosswalks & featured hubs
+    for reg in &config.regions {
+        for cw in &reg.crosswalks {
+            let code = cw.code.trim().to_ascii_uppercase();
+            let slug = code.to_ascii_lowercase();
+            used_codes.insert(code.clone());
+            let location = match &cw.subtitle {
+                Some(sub) if !sub.is_empty() => format!("{} · {}", cw.city, sub),
+                _ => cw.city.clone(),
+            };
+            let mut entry = RegistryEntry {
+                code: code.clone(),
+                slug: slug.clone(),
+                name: cw.name.clone(),
+                city: cw.city.clone(),
+                city_slug: slugify_city(&cw.city),
+                location,
+                region: cw.region.unwrap_or(reg.region),
+                services: BTreeSet::new(),
+                modes: BTreeSet::new(),
+                feed_stops: BTreeMap::new(),
+                is_featured: cw.is_featured.unwrap_or(false),
+                destination_count: 0,
+                weekday_trips: 0,
+                aliases: BTreeSet::new(),
+            };
+
+            let mut fs_keys: Vec<&String> = cw.feed_stops.keys().collect();
+            fs_keys.sort();
+            for f_id in fs_keys {
+                let raw_val = &cw.feed_stops[f_id];
+                let (Some(f_cfg), Some(stop_pool)) = (
+                    feed_cfg_map.get(f_id.as_str()),
+                    available_stops_by_feed.get(f_id.as_str()),
+                ) else {
+                    continue;
+                };
+                let list = raw_val.as_vec();
+                let valid_ids: Vec<String> = list
+                    .iter()
+                    .filter(|s_id| stop_pool.contains(s_id.as_str()))
+                    .cloned()
+                    .collect();
+                if valid_ids.is_empty() {
+                    eprintln!(
+                        "[warn] Crosswalk {} stop(s) {} not found in {}",
+                        code,
+                        list.join(","),
+                        f_id
+                    );
+                    continue;
+                }
+                entry.services.insert(f_cfg.name.clone());
+                entry.modes.insert(f_cfg.mode);
+                assign_feed_stop(&mut entry, f_id, &valid_ids, &mut feed_stop_to_slug);
+            }
+
+            if let Some(aliases) = &cw.aliases {
+                for al in aliases {
+                    register_alias(&mut entry, al, &mut claimed_aliases);
+                }
+            }
+            register_alias(
+                &mut entry,
+                &slugify_station_name(&cw.name),
+                &mut claimed_aliases,
+            );
+
+            let idx = registry.len();
+            idx_by_slug.insert(slug, idx);
+            idx_by_code.insert(code, idx);
+            registry.push(entry);
+        }
+    }
+
+    // B. Curated stations
+    struct CuratedReg<'a> {
+        cfg: &'a CuratedStationConfig,
+        entry_idx: usize,
+    }
+    let mut curated_station_configs = Vec::new();
+    for cur in &config.curated {
+        for st in cur.stations.as_deref().unwrap_or(&[]) {
+            let code = st.code.trim().to_ascii_uppercase();
+            let slug = code.to_ascii_lowercase();
+            used_codes.insert(code.clone());
+            let location = match &st.subtitle {
+                Some(sub) if !sub.is_empty() => format!("{} · {}", st.city, sub),
+                _ => st.city.clone(),
+            };
+            let dest_count =
+                st.destinations.len() + st.trip_refs.as_ref().map_or(0, Vec::len);
+            let mut entry = RegistryEntry {
+                code: code.clone(),
+                slug: slug.clone(),
+                name: st.name.clone(),
+                city: st.city.clone(),
+                city_slug: slugify_city(&st.city),
+                location,
+                region: st.region,
+                services: st.services.iter().map(|s| s.name.clone()).collect(),
+                modes: st.services.iter().map(|s| s.mode).collect(),
+                feed_stops: BTreeMap::new(),
+                is_featured: st.is_featured,
+                destination_count: dest_count,
+                weekday_trips: st.weekday_trips,
+                aliases: BTreeSet::new(),
+            };
+            if let Some(aliases) = &st.aliases {
+                for al in aliases {
+                    register_alias(&mut entry, al, &mut claimed_aliases);
+                }
+            }
+            register_alias(
+                &mut entry,
+                &slugify_station_name(&st.name),
+                &mut claimed_aliases,
+            );
+            let idx = registry.len();
+            idx_by_slug.insert(slug, idx);
+            idx_by_code.insert(code, idx);
+            registry.push(entry);
+            curated_station_configs.push(CuratedReg { cfg: st, entry_idx: idx });
+        }
+    }
+
+    // C. Auto-discover remaining active stops across all feeds
+    for cfg in &config.feeds {
+        let mut stop_list = if let Some(sh) = existing_shards.get(&cfg.id) {
+            count_stop_stats_from_shard(sh)
+        } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
+            count_stop_stats_from_feed(
+                &lf.feed,
+                &lf.rep_dates,
+                cfg.exclude_route_types.as_deref().unwrap_or(&[]),
+            )
+        } else {
+            Vec::new()
+        };
+
+        stop_list.sort_by(|a, b| {
+            b.total_count
+                .cmp(&a.total_count)
+                .then_with(|| b.wd_count.cmp(&a.wd_count))
+                .then_with(|| js_locale_cmp(&a.id, &b.id))
+        });
+
+        if cfg.auto_index_rail == Some(false) {
+            continue;
+        }
+
+        for st in stop_list {
+            if st.total_count == 0 {
+                continue;
+            }
+            let key = format!("{}:{}", cfg.id, st.id);
+            if feed_stop_to_slug.contains_key(&key) {
+                continue;
+            }
+            let city = cfg
+                .stop_cities
+                .as_ref()
+                .and_then(|m| m.get(&st.id))
+                .unwrap_or(&cfg.default_city);
+            let code = assign_auto_station_code(
+                cfg,
+                &st.id,
+                city,
+                &mut used_codes,
+                &config.city_locode_map,
+            );
+            let slug = code.to_ascii_lowercase();
+            let clean_name = clean_auto_station_name(&st.name);
+            let mut feed_stops = BTreeMap::new();
+            feed_stops.insert(cfg.id.clone(), vec![st.id.clone()]);
+            let mut services = BTreeSet::new();
+            services.insert(cfg.name.clone());
+            let mut modes = BTreeSet::new();
+            modes.insert(cfg.mode);
+
+            let mut entry = RegistryEntry {
+                code: code.clone(),
+                slug: slug.clone(),
+                name: clean_name.clone(),
+                city: city.clone(),
+                city_slug: slugify_city(city),
+                location: format!("{city} · {}", cfg.name),
+                region: cfg.region,
+                services,
+                modes,
+                feed_stops,
+                is_featured: false,
+                destination_count: 0,
+                weekday_trips: 0,
+                aliases: BTreeSet::new(),
+            };
+            register_alias(
+                &mut entry,
+                &slugify_station_name(&clean_name),
+                &mut claimed_aliases,
+            );
+            feed_stop_to_slug.insert(key, slug.clone());
+            let idx = registry.len();
+            idx_by_slug.insert(slug, idx);
+            idx_by_code.insert(code, idx);
+            registry.push(entry);
+        }
+    }
+
+    // D. Build / update FeedScheduleShards in parallel (plus LoadedShard for fast evaluation)
+    let mut sorted_feeds: Vec<&FeedDataConfig> = config.feeds.iter().collect();
+    sorted_feeds.sort_by(|a, b| js_locale_cmp(&a.id, &b.id));
+
+    let built_shards: Result<Vec<(String, FeedScheduleShard, Vec<u8>, LoadedShard)>, String> =
+        sorted_feeds
+            .par_iter()
+            .filter_map(|&cfg| {
+                let mut stop_slug_by_id = HashMap::new();
+                let mut stop_code_by_id = HashMap::new();
+                let mut stop_name_by_id = HashMap::new();
+                for entry in &registry {
+                    if let Some(ids) = entry.feed_stops.get(&cfg.id) {
+                        for stop_id in ids {
+                            stop_slug_by_id.insert(stop_id.clone(), entry.slug.clone());
+                            stop_code_by_id.insert(stop_id.clone(), entry.code.clone());
+                            stop_name_by_id.insert(stop_id.clone(), entry.name.clone());
+                        }
+                    }
+                }
+                let mut tier_by_route_id = HashMap::new();
+                for rt in cfg.route_tiers.as_deref().unwrap_or(&[]) {
+                    for rid in &rt.route_ids {
+                        tier_by_route_id.insert(
+                            rid.clone(),
+                            RouteTierInfo {
+                                slug: &rt.slug,
+                                name: &rt.name,
+                                tagline: &rt.tagline,
+                            },
+                        );
+                    }
+                }
+
+                let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
+                    let mut next = prev.clone();
+                    next.allow_transfers = cfg.default_allow_transfers;
+                    for st in &mut next.stops {
+                        if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id)) {
+                            if let Some(&r_idx) = idx_by_slug.get(reg_slug) {
+                                let e = &registry[r_idx];
+                                st.slug = e.slug.clone();
+                                st.code = Some(e.code.clone());
+                                st.name = e.name.clone();
+                            }
+                        }
+                    }
+                    for r in &mut next.routes {
+                        if let Some(t) = tier_by_route_id.get(&r.id) {
+                            r.tier_slug = Some(t.slug.to_string());
+                            r.tier_name = Some(t.name.to_string());
+                            r.tier_tagline = Some(t.tagline.to_string());
+                        } else {
+                            r.tier_slug = None;
+                            r.tier_name = None;
+                            r.tier_tagline = None;
+                        }
+                    }
+                    next
+                } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
+                    let mut excl: HashSet<String> = cfg
+                        .exclude_route_types
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .cloned()
+                        .collect();
+                    excl.insert("3".to_string());
+                    build_schedule_shard(
+                        &cfg.id,
+                        &cfg.name,
+                        cfg.mode,
+                        cfg.default_allow_transfers,
+                        &lf.feed,
+                        &lf.rep_dates,
+                        &stop_slug_by_id,
+                        &stop_code_by_id,
+                        &stop_name_by_id,
+                        &excl,
+                        &tier_by_route_id,
+                    )
+                } else {
+                    return None;
+                };
+
+                Some((|| {
+                    let capnp_bytes = write_shard_capnp(&shard)?;
+                    let loaded = LoadedShard::from_bytes(&capnp_bytes)?;
+                    Ok((cfg.id.clone(), shard, capnp_bytes, loaded))
+                })())
+            })
+            .collect();
+
+    let mut feed_shards = HashMap::<String, FeedScheduleShard>::new();
+    let mut loaded_shards = HashMap::<String, LoadedShard>::new();
+    let mut capnp_blobs = BTreeMap::<String, Vec<u8>>::new();
+    let mut feed_meta = BTreeMap::<String, FeedMetaEntry>::new();
+
+    for (f_id, sh, capnp_bytes, loaded) in built_shards? {
+        let f_cfg = feed_cfg_map[f_id.as_str()];
+        feed_meta.insert(
+            f_id.clone(),
+            FeedMetaEntry {
+                name: f_cfg.name.clone(),
+                dates: sh.dates.clone(),
+                stop_count: sh.stops.len(),
+                trip_count: sh.weekday.len() + sh.saturday.len() + sh.sunday.len(),
+            },
+        );
+        feed_shards.insert(f_id.clone(), sh);
+        loaded_shards.insert(f_id.clone(), loaded);
+        capnp_blobs.insert(f_id, capnp_bytes);
+    }
+
+    // E. Station importance, weekday_trips, and non-featured destination counts
+    let mut shard_stop_lookup = HashMap::<String, HashMap<String, usize>>::new();
+    for (f_id, sh) in &feed_shards {
+        let mut m = HashMap::with_capacity(sh.stops.len());
+        for (i, st) in sh.stops.iter().enumerate() {
+            m.insert(st.id.clone(), i);
+        }
+        shard_stop_lookup.insert(f_id.clone(), m);
+    }
+
+    let mut station_importance = HashMap::<String, StationImportanceMeta>::new();
+    for entry in &mut registry {
+        station_importance.insert(
+            entry.slug.clone(),
+            StationImportanceMeta {
+                is_featured: Some(entry.is_featured),
+                service_count: entry.services.len(),
+            },
+        );
+        if !entry.feed_stops.is_empty() {
+            entry.weekday_trips = compute_station_weekday_trips(&entry.feed_stops, &feed_shards);
+        }
+    }
+
+    for entry in &mut registry {
+        if entry.is_featured || entry.feed_stops.is_empty() {
+            continue;
+        }
+        let mut reached = HashSet::<&str>::new();
+        for (f_id, ids) in &entry.feed_stops {
+            let (Some(sh), Some(stop_map)) =
+                (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
+            else {
+                continue;
+            };
+            let orig_set: HashSet<usize> =
+                ids.iter().filter_map(|sid| stop_map.get(sid).copied()).collect();
+            if orig_set.is_empty() {
+                continue;
+            }
+            for pat in &sh.patterns {
+                for (p, &s_idx) in pat.iter().enumerate() {
+                    if !orig_set.contains(&s_idx) {
+                        continue;
+                    }
+                    for &d_idx in &pat[(p + 1)..] {
+                        if !orig_set.contains(&d_idx) {
+                            if let Some(ds) = sh.stops.get(d_idx) {
+                                reached.insert(ds.slug.as_str());
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        entry.destination_count = reached.len();
+    }
+
+    // F. Compile Featured GTFS Station Hub Snapshots IN PARALLEL
+    let featured_indices: Vec<usize> = registry
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.is_featured && !e.feed_stops.is_empty())
+        .map(|(i, _)| i)
+        .collect();
+
+    let evaluated_hubs: Vec<(usize, StationHubSnapshot)> = featured_indices
+        .par_iter()
+        .filter_map(|&idx| {
+            let entry = &registry[idx];
+            let entries: Vec<HubShardEntry<'_>> = entry
+                .feed_stops
+                .iter()
+                .filter_map(|(f_id, ids)| {
+                    loaded_shards.get(f_id).map(|sh| HubShardEntry {
+                        shard: sh,
+                        stop_ids: ids.clone(),
+                    })
+                })
+                .collect();
+            if entries.is_empty() {
+                return None;
+            }
+            let snap = evaluate_station_hub_from_shards(
+                Some(&entry.code),
+                &entry.slug,
+                &entry.name,
+                &entry.location,
+                Some(&entry.city),
+                Some(&entry.city_slug),
+                &entries,
+                Some(&station_importance),
+                None,
+                Some(12),
+            );
+            Some((idx, snap))
+        })
+        .collect();
+
+    let mut station_snapshots = BTreeMap::<String, StationHubSnapshot>::new();
+    for (idx, snap) in evaluated_hubs {
+        registry[idx].destination_count = snap.destinations.len();
+        station_snapshots.insert(snap.slug.clone(), snap);
+    }
+
+    // Apply declarative supplemental non-GTFS rows (e.g. ACE Rail at San Jose Diridon)
+    for cur in &config.curated {
+        for sup in cur.supplemental_destinations.as_deref().unwrap_or(&[]) {
+            let Some(&target_idx) = idx_by_code.get(&sup.station_code.to_ascii_uppercase()) else {
+                continue;
+            };
+            let target_slug = registry[target_idx].slug.clone();
+            let Some(snap) = station_snapshots.get_mut(&target_slug) else {
+                continue;
+            };
+            let tier = tier_for_distance(sup.distance_km);
+            let wd_day =
+                to_day_eval_from_departures(&dep_spec_to_minutes(&sup.wd_deps), sup.dur_min, tier);
+            let wk_day =
+                to_day_eval_from_departures(&dep_spec_to_minutes(&sup.wk_deps), sup.dur_min, tier);
+            let summary = build_od_summary(&wd_day, &wk_day, &wk_day, None, None, None);
+            snap.destinations.push(StationDestinationRow {
+                dest_slug: sup.dest_slug.clone(),
+                dest_name: sup.dest_name.clone(),
+                distance_km: sup.distance_km,
+                tier,
+                dur_min: Some(js_round(sup.dur_min) as i64),
+                operator: sup.operator.clone(),
+                operator_slug: sup.operator_slug.clone(),
+                mode: sup.mode,
+                route_label: Some(sup.route_label.clone()),
+                note: sup.note.clone(),
+                wd_grade: summary.weekday_grade,
+                wd_h_eff: summary.weekday_h_eff,
+                we_grade: summary.weekend_grade,
+                we_h_eff: summary.weekend_h_eff,
+                wd_count: wd_day.count_raw,
+                we_count: wk_day.count_raw,
+                is_part_week: sup.is_part_week.unwrap_or(false),
+                direct_wd_grade: None,
+                direct_wd_h_eff: None,
+            });
+            snap.best_by_tier = summarize_best_by_tier(&snap.destinations);
+            if !snap.services.iter().any(|s| s.slug == sup.operator_slug) {
+                snap.services.push(StationServiceSummary {
+                    slug: sup.operator_slug.clone(),
+                    name: sup.operator.clone(),
+                    mode: sup.mode,
+                });
+            }
+            let ace_line = StationServiceLine {
+                id: format!("{}__main", sup.operator_slug),
+                operator_slug: sup.operator_slug.clone(),
+                operator: sup.operator.clone(),
+                mode: sup.mode,
+                short_name: sup.operator.clone(),
+                long_name: None,
+                color: "#0F766E".to_string(),
+                text_color: Some("#FFFFFF".to_string()),
+                wd_trips: wd_day.count_raw,
+                branches: vec![StationServiceBranch {
+                    direction_label: sup.dest_name.clone(),
+                    dest_slugs: vec![sup.dest_slug.clone()],
+                    position: Some(BranchPosition::Before),
+                }],
+            };
+            snap.service_lines.get_or_insert_with(Vec::new).push(ace_line);
+            registry[target_idx].services.insert(sup.operator.clone());
+            registry[target_idx].modes.insert(sup.mode);
+            registry[target_idx].destination_count = snap.destinations.len();
+        }
+    }
+
+    // G. Featured Trips IN PARALLEL + Curated HSR + Curated Stations + Comparisons
+    let mut flat_trip_specs = Vec::new();
+    for reg in &config.regions {
+        for item in &reg.featured_trips {
+            flat_trip_specs.push((reg.region, item));
+        }
+    }
+
+    enum TripEvalOutcome {
+        Ok {
+            key: String,
+            trip: TripSnapshot,
+            region: RegionId,
+            comps: Option<Vec<[String; 2]>>,
+        },
+        Unknown(String, String),
+        Empty(String, String),
+    }
+
+    let gtfs_trip_outcomes: Vec<TripEvalOutcome> = flat_trip_specs
+        .par_iter()
+        .map(|&(region, item)| {
+            let origin_code = item.origin();
+            let dest_code = item.dest();
+            let (Some(&o_idx), Some(&d_idx)) = (
+                idx_by_code.get(&origin_code.to_ascii_uppercase()),
+                idx_by_code.get(&dest_code.to_ascii_uppercase()),
+            ) else {
+                return TripEvalOutcome::Unknown(origin_code.to_string(), dest_code.to_string());
+            };
+            let orig = &registry[o_idx];
+            let dest = &registry[d_idx];
+            let shard_entries: Vec<TripShardEntry<'_>> = orig
+                .feed_stops
+                .iter()
+                .filter_map(|(f_id, o_stop)| {
+                    let d_stop = dest.feed_stops.get(f_id)?;
+                    let sh = loaded_shards.get(f_id)?;
+                    Some(TripShardEntry {
+                        shard: sh,
+                        orig_stop_ids: o_stop.clone(),
+                        dest_stop_ids: d_stop.clone(),
+                    })
+                })
+                .collect();
+            match evaluate_trip_across_shards(
+                Some(&orig.code),
+                &orig.slug,
+                &orig.name,
+                Some(&dest.code),
+                &dest.slug,
+                &dest.name,
+                &shard_entries,
+            ) {
+                Some(trip) => TripEvalOutcome::Ok {
+                    key: format!("{}__{}", orig.slug, dest.slug),
+                    trip,
+                    region,
+                    comps: item.comparisons().cloned(),
+                },
+                None => TripEvalOutcome::Empty(orig.slug.clone(), dest.slug.clone()),
+            }
+        })
+        .collect();
+
+    let mut trip_snapshots = BTreeMap::<String, TripSnapshot>::new();
+    let mut trip_regions = HashMap::<String, RegionId>::new();
+    let mut comparison_specs = BTreeMap::<String, Vec<[String; 2]>>::new();
+
+    for out in gtfs_trip_outcomes {
+        match out {
+            TripEvalOutcome::Ok {
+                key,
+                trip,
+                region,
+                comps,
+            } => {
+                trip_snapshots.insert(key.clone(), trip);
+                trip_regions.insert(key.clone(), region);
+                if let Some(c) = comps {
+                    if !c.is_empty() {
+                        comparison_specs.insert(key, c);
+                    }
+                }
+            }
+            TripEvalOutcome::Unknown(o, d) => {
+                eprintln!("[warn] Featured trip {o} -> {d} references unknown code");
+            }
+            TripEvalOutcome::Empty(o, d) => {
+                eprintln!("[warn] Featured trip {o} -> {d} produced zero trips");
+            }
+        }
+    }
+
+    for cur in &config.curated {
+        for t_cfg in cur.trips.as_deref().unwrap_or(&[]) {
+            let (Some(&o_idx), Some(&d_idx)) = (
+                idx_by_code.get(&t_cfg.origin_code.to_ascii_uppercase()),
+                idx_by_code.get(&t_cfg.dest_code.to_ascii_uppercase()),
+            ) else {
+                continue;
+            };
+            let orig = &registry[o_idx];
+            let dest = &registry[d_idx];
+            let trip = build_curated_trip(t_cfg, orig, dest);
+            let trip_key = format!("{}__{}", orig.slug, dest.slug);
+            trip_snapshots.insert(trip_key.clone(), trip);
+            trip_regions.insert(trip_key.clone(), t_cfg.region);
+            if let Some(c) = &t_cfg.comparisons {
+                if !c.is_empty() {
+                    comparison_specs.insert(trip_key, c.clone());
+                }
+            }
+        }
+    }
+
+    for creg in curated_station_configs {
+        let entry = &registry[creg.entry_idx];
+        let snap = build_curated_station(creg.cfg, entry, &idx_by_code, &registry, &trip_snapshots);
+        registry[creg.entry_idx].destination_count = snap.destinations.len();
+        station_snapshots.insert(snap.slug.clone(), snap);
+    }
+
+    for (trip_key, pairs) in comparison_specs {
+        let mut comps = Vec::new();
+        for [o_code, d_code] in &pairs {
+            let c_key = format!(
+                "{}__{}",
+                o_code.to_ascii_lowercase(),
+                d_code.to_ascii_lowercase()
+            );
+            if let Some(other) = trip_snapshots.get(&c_key) {
+                comps.push(TripComparison {
+                    label: format!("{} → {}", other.origin_name, other.dest_name),
+                    meta: format!("{} · {}", other.operators[0], other.tier_str()),
+                    trip_slug: Some(format!("{}/{}", other.origin_slug, other.dest_slug)),
+                    wd_grade: other.combined.summary.weekday_grade,
+                    we_grade: other.combined.summary.weekend_grade,
+                    wd_h_eff: other.combined.summary.weekday_h_eff,
+                    we_h_eff: other.combined.summary.weekend_h_eff,
+                });
+            }
+        }
+        if !comps.is_empty() {
+            if let Some(trip) = trip_snapshots.get_mut(&trip_key) {
+                trip.comparisons = Some(comps);
+            }
+        }
+    }
+
+    // H. Write all compact JSON snapshots, Cap'n Proto shards, and index.json
+    let mut max_file_bytes = 0usize;
+    let mut total_bytes = 0usize;
+    let mut file_count = 0usize;
+    let mut write_json = |rel_path: &str, bytes: &[u8], max_bytes: usize| -> Result<(), String> {
+        let size = bytes.len();
+        if size > max_bytes {
+            return Err(format!(
+                "Shard {} exceeds {} KB cap ({} bytes)",
+                rel_path,
+                max_bytes / 1024,
+                size
+            ));
+        }
+        let full = out_root.join(rel_path);
+        fs::write(&full, bytes).map_err(|e| format!("write {}: {e}", full.display()))?;
+        file_count += 1;
+        total_bytes += size;
+        if size > max_file_bytes {
+            max_file_bytes = size;
+        }
+        Ok(())
+    };
+
+    for (slug, st) in &station_snapshots {
+        let bytes = to_js_json_bytes(st)?;
+        write_json(&format!("stations/{slug}.json"), &bytes, 350 * 1024)?;
+    }
+    for (key, trip) in &trip_snapshots {
+        let bytes = to_js_json_bytes(trip)?;
+        write_json(&format!("trips/{key}.json"), &bytes, 250 * 1024)?;
+    }
+
+    let mut feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
+    feed_ids_sorted.sort();
+    for f_id in &feed_ids_sorted {
+        if emit_json_shards {
+            if let Some(sh) = feed_shards.get(*f_id) {
+                let bytes = to_js_json_bytes(sh)?;
+                write_json(&format!("feeds/{f_id}.schedule.json"), &bytes, 2200 * 1024)?;
+            }
+        }
+        let capnp_path = out_root.join(format!("feeds/{f_id}.schedule.capnp.bin"));
+        fs::write(&capnp_path, &capnp_blobs[*f_id])
+            .map_err(|e| format!("write {}: {e}", capnp_path.display()))?;
+    }
+
+    registry.sort_by(|a, b| {
+        b.is_featured
+            .cmp(&a.is_featured)
+            .then_with(|| b.weekday_trips.cmp(&a.weekday_trips))
+            .then_with(|| js_locale_cmp(&a.name, &b.name))
+            .then_with(|| js_locale_cmp(&a.slug, &b.slug))
+    });
+
+    let mut max_rep_date = target_date.to_string();
+    for meta in feed_meta.values() {
+        for d in [&meta.dates.weekday, &meta.dates.saturday, &meta.dates.sunday] {
+            if d.as_str() > max_rep_date.as_str() {
+                max_rep_date = d.clone();
+            }
+        }
+    }
+
+    let stations_out: Vec<SiteIndexStationOut> = registry
+        .iter()
+        .map(|r| {
+            let sorted_feed_keys: Vec<String> = r.feed_stops.keys().cloned().collect();
+            let feed_stops_out = if sorted_feed_keys.is_empty() {
+                None
+            } else {
+                let mut m = BTreeMap::new();
+                for (k, v) in &r.feed_stops {
+                    if v.len() == 1 {
+                        m.insert(k.clone(), FeedStopValue::One(v[0].clone()));
+                    } else {
+                        m.insert(k.clone(), FeedStopValue::Many(v.clone()));
+                    }
+                }
+                Some(m)
+            };
+            let feeds = if sorted_feed_keys.is_empty() {
+                vec!["curated".to_string()]
+            } else {
+                sorted_feed_keys
+            };
+            let aliases = if r.aliases.is_empty() {
+                None
+            } else {
+                Some(r.aliases.iter().cloned().collect())
+            };
+            SiteIndexStationOut {
+                code: r.code.clone(),
+                slug: r.slug.clone(),
+                name: r.name.clone(),
+                city: r.city.clone(),
+                city_slug: r.city_slug.clone(),
+                location: r.location.clone(),
+                region: Some(r.region),
+                services: r.services.iter().cloned().collect(),
+                modes: r.modes.iter().copied().collect(),
+                destination_count: r.destination_count,
+                weekday_trips: r.weekday_trips,
+                feeds,
+                feed_stops: feed_stops_out,
+                aliases,
+                is_featured: r.is_featured,
+            }
+        })
+        .collect();
+
+    let featured_trips_out: Vec<SiteIndexTripOut> = trip_snapshots
+        .iter()
+        .map(|(key, t)| SiteIndexTripOut {
+            trip_slug: key.replace("__", "/"),
+            origin_code: t.origin_code.clone(),
+            origin_slug: t.origin_slug.clone(),
+            origin_name: t.origin_name.clone(),
+            dest_code: t.dest_code.clone(),
+            dest_slug: t.dest_slug.clone(),
+            dest_name: t.dest_name.clone(),
+            distance_km: t.distance_km,
+            tier: t.tier,
+            region: Some(trip_regions.get(key).copied().unwrap_or(RegionId::National)),
+            wd_grade: t.combined.summary.weekday_grade,
+            we_grade: t.combined.summary.weekend_grade,
+            operators: t.operators.clone(),
+            has_tiers: !t.tiers.is_empty(),
+        })
+        .collect();
+
+    let unique_code_count: HashSet<&str> = stations_out.iter().map(|s| s.code.as_str()).collect();
+    if unique_code_count.len() != stations_out.len() {
+        return Err(format!(
+            "Station code collision detected ({} unique vs {} stations)",
+            unique_code_count.len(),
+            stations_out.len()
+        ));
+    }
+
+    let index = SiteIndexOut {
+        generated_at: format!("{max_rep_date}T00:00:00.000Z"),
+        spec_version: "0.1",
+        feed_meta,
+        stations: stations_out,
+        featured_trips: featured_trips_out,
+    };
+    let idx_bytes = to_js_json_bytes(&index)?;
+    write_json("index.json", &idx_bytes, 1500 * 1024)?;
+
+    println!(
+        "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
+        file_count,
+        index.stations.len(),
+        trip_snapshots.len(),
+        feed_shards.len(),
+        out_root
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("v1"),
+        total_bytes as f64 / 1024.0,
+        max_file_bytes as f64 / 1024.0,
+        t_start.elapsed().as_secs_f64(),
+    );
+
+    if let Some(kt) = trip_snapshots.get("jpkyo-kyo__jptyo-tyo") {
+        let tier_summary: Vec<String> = kt
+            .tiers
+            .iter()
+            .map(|t| {
+                format!(
+                    "{}={}({}m)",
+                    t.name,
+                    t.summary.weekday_grade.as_str(),
+                    t.summary
+                        .weekday_h_eff
+                        .map(|v| format!("{v}"))
+                        .unwrap_or_else(|| "null".to_string())
+                )
+            })
+            .collect();
+        println!(
+            "Kyoto->Tokyo options: {}={} ({}m) | {}",
+            kt.combined.name,
+            kt.combined.summary.weekday_grade.as_str(),
+            kt.combined
+                .summary
+                .weekday_h_eff
+                .map(|v| format!("{v}"))
+                .unwrap_or_else(|| "null".to_string()),
+            tier_summary.join(", ")
+        );
+    }
+
+    Ok(())
+}
+
+trait TierStrExt {
+    fn tier_str(&self) -> &'static str;
+}
+
+impl TierStrExt for TripSnapshot {
+    fn tier_str(&self) -> &'static str {
+        match self.tier {
+            DistanceTier::Urban => "Urban",
+            DistanceTier::Regional => "Regional",
+            DistanceTier::InterCity => "Inter-City",
+            DistanceTier::LongDistance => "Long-Distance",
+        }
+    }
+}
