@@ -123,6 +123,7 @@ export interface JourneyTransfer {
   walkMin: number;
   kind?: TransferKind;
   waitMinTypical: number;
+  penaltyMin?: number;
   label?: string;
 }
 
@@ -134,7 +135,15 @@ export interface JourneyLeg {
   mode: ModeCode;
   fromStopName: string;
   toStopName: string;
+  fromStopSlug?: string;
+  toStopSlug?: string;
   rideMinTypical?: number;
+  wdGrade?: DisplayGrade;
+  weGrade?: DisplayGrade;
+  wdHEff?: number;
+  weHEff?: number;
+  tier?: DistanceTier;
+  distanceKm?: number;
   transferAfter?: JourneyTransfer;
 }
 
@@ -145,6 +154,10 @@ export interface TransferSummary {
   includesWalkTransfer: boolean;
   totalWalkMinTypical: number;
   spansMultipleDays: boolean;
+  directTripCount?: number;
+  transferTripCount?: number;
+  transferHubs?: string[];
+  calculationNote?: string;
   accessWalk?: JourneyTransfer;
   egressWalk?: JourneyTransfer;
   representativeLegs: JourneyLeg[];

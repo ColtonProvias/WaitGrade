@@ -367,10 +367,12 @@ pub struct JourneyTransfer {
     pub kind: Option<TransferKind>,
     pub wait_min_typical: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty_min: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JourneyLeg {
     pub feed_id: String,
@@ -380,7 +382,23 @@ pub struct JourneyLeg {
     pub from_stop_name: String,
     pub to_stop_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_stop_slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_stop_slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ride_min_typical: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wd_grade: Option<DisplayGrade>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub we_grade: Option<DisplayGrade>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wd_h_eff: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub we_h_eff: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<DistanceTier>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_km: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer_after: Option<JourneyTransfer>,
 }
@@ -393,6 +411,14 @@ pub struct TransferSummary {
     pub includes_walk_transfer: bool,
     pub total_walk_min_typical: u16,
     pub spans_multiple_days: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_trip_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_trip_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_hubs: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calculation_note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access_walk: Option<JourneyTransfer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

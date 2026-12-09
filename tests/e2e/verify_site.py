@@ -140,6 +140,7 @@ def run_http_smoke(base_url: str) -> None:
         "/trip/uschi-clk/uschi-ord",
         "/trip/uschi-cus/uschi-npv",
         "/trip/ussjc-snv/ussfo-sfo",
+        "/trip/ussfo-embr/ussjc-bery",
         "/trip/uschi-cus/uschi-ord",
         "/trip/ussjc-snv/usamr-gnb",
         "/trip/jptyo-tyo/jposa-sos",
@@ -155,6 +156,20 @@ def run_http_smoke(base_url: str) -> None:
         assert len(body) > 1000, (
             f"Unexpectedly small HTML response for {route}: {len(body)}B"
         )
+        if route == "/design":
+            design_text = body.decode("utf-8")
+            assert "WaitGrade Badge Generator" in design_text, (
+                "Expected badge generator heading on /design"
+            )
+            for removed_sec in [
+                "Brand SVG Marks",
+                "waitgrade_logo_light.svg",
+                "Route-Name Collision Proof",
+                "Public JSON &amp; SVG Endpoints",
+            ]:
+                assert removed_sec not in design_text, (
+                    f"Removed section {removed_sec!r} still on /design"
+                )
         if route == "/spec":
             spec_text = body.decode("utf-8")
             assert "v0.3" in spec_text, "Expected v0.3 in /spec page"
@@ -229,6 +244,7 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/trip/usnyc-tsq/usnyc-usq",
         "/api/v1/trip/uschi-clk/uschi-ord",
         "/api/v1/trip/ussjc-snv/ussfo-sfo",
+        "/api/v1/trip/ussfo-embr/ussjc-bery",
         "/api/v1/trip/uschi-cus/uschi-ord",
         "/api/v1/trip/ussjc-snv/usamr-gnb",
         "/api/v1/od/bart/EMBR/DALY",
@@ -268,6 +284,7 @@ def run_http_smoke(base_url: str) -> None:
             assert abs(tier["summary"]["weekdayHEff"] - 41.5) <= 0.3
         if route in {
             "/api/v1/trip/ussjc-snv/ussfo-sfo",
+            "/api/v1/trip/ussfo-embr/ussjc-bery",
             "/api/v1/trip/uschi-cus/uschi-ord",
             "/api/v1/trip/ussjc-snv/usamr-gnb",
         }:
@@ -275,9 +292,15 @@ def run_http_smoke(base_url: str) -> None:
             assert isinstance(summary, dict), (
                 f"Expected transferSummary on multi-hop API {route}: {data}"
             )
+            assert summary.get("calculationNote"), (
+                f"Expected calculationNote on {route}: {summary}"
+            )
             legs = summary.get("representativeLegs") or []
             assert len(legs) >= 1, (
                 f"Expected representativeLegs on multi-hop API {route}: {data}"
+            )
+            assert all(leg.get("wdGrade") for leg in legs), (
+                f"Expected per-leg wdGrade on {route}: {legs}"
             )
             if route == "/api/v1/trip/ussjc-snv/usamr-gnb":
                 assert summary.get("spansMultipleDays") is True, (
@@ -398,6 +421,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/trip/usnyc-tsq/usnyc-usq",
             "/trip/jpkyo-kyo/jptyo-tyo",
             "/trip/ussjc-snv/usamr-gnb",
+            "/trip/ussfo-embr/ussjc-bery",
         ]:
             mobile_page.goto(f"{base_url}{route}", wait_until="networkidle")
             sw = mobile_page.evaluate("document.documentElement.scrollWidth")
@@ -405,9 +429,75 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Mobile horizontal overflow on {route}: scrollWidth={sw}"
             )
 
-        # Trip options click test on /trip/jpkyo-kyo/jptyo-tyo
+        # Mobile Home search input width and untruncated option names
+        mobile_page.goto(f"{base_url}/", wait_until="networkidle")
+        mob_orig = mobile_page.locator("#lookup-origin")
+        orig_box = mob_orig.bounding_box()
+        assert orig_box and orig_box["width"] >= 260, (
+            f"Mobile #lookup-origin too narrow: {orig_box}"
+        )
+        mob_orig.click()
+        mob_orig.fill("Embarcadero")
+        mobile_page.wait_for_selector(
+            "#lookup-origin-list button[role='option']", timeout=10000
+        )
+        opt_overflows = mobile_page.evaluate(
+            """() => Array.from(
+                document.querySelectorAll(
+                    '#lookup-origin-list .lookup-option-name'
+                )
+            ).map((el) => ({
+                text: el.textContent || '',
+                sw: el.scrollWidth,
+                cw: el.clientWidth,
+            }))"""
+        )
+        assert opt_overflows, "Expected search options on mobile /"
+        for item in opt_overflows:
+            assert item["sw"] <= item["cw"] + 2, (
+                f"Option text truncated on mobile: {item}"
+            )
+
+        # Mobile station rail alignment on THIS STATION row
+        for st_route in ["/station/ussjc-snv", "/station/usnyc-tsq"]:
+            mobile_page.goto(f"{base_url}{st_route}", wait_until="networkidle")
+            mobile_page.locator("button.sb-line-head-btn").first.click()
+            mobile_page.wait_for_selector(".sb-current-row", timeout=10000)
+            rail_stats = mobile_page.evaluate(
+                """() => {
+                    const cur = document.querySelector('.sb-current-row');
+                    if (!cur) return null;
+                    const panel =
+                        cur.closest('.sb-line-panel') || cur.parentElement;
+                    const curRail = cur.querySelector('.line-rail');
+                    if (!panel || !curRail) return null;
+                    const curBox = curRail.getBoundingClientRect();
+                    const curCx = curBox.left + curBox.width / 2;
+                    const others = Array.from(
+                        panel.querySelectorAll('.line-table-row .line-rail')
+                    ).map((el) => {
+                        const r = el.getBoundingClientRect();
+                        return r.left + r.width / 2;
+                    });
+                    return { curCx, others };
+                }"""
+            )
+            assert rail_stats and rail_stats["others"], (
+                f"Missing mobile rail elements on {st_route}: {rail_stats}"
+            )
+            cur_cx = rail_stats["curCx"]
+            for other_cx in rail_stats["others"]:
+                assert abs(cur_cx - other_cx) <= 1.0, (
+                    f"Mobile rail misaligned on {st_route}: "
+                    f"current={cur_cx} vs row={other_cx}"
+                )
+
+        # Trip options click & grade explanation on /trip/jpkyo-kyo/jptyo-tyo
         mobile_page.goto(
             f"{base_url}/trip/jpkyo-kyo/jptyo-tyo", wait_until="networkidle"
+        )
+        assert mobile_page.locator(".trip-explain-block").count() == 1, (
+            "Missing .trip-explain-block on mobile trip page"
         )
         kyoto_body = mobile_page.inner_text("body")
         assert "Trip options" in kyoto_body, "Missing 'Trip options' heading"
@@ -433,8 +523,8 @@ def run_browser_e2e(base_url: str) -> None:
 
         mobile_ctx.close()
         print(
-            "[browser-mobile] Passed 390x844 overflow checks & "
-            "/trip/jpkyo-kyo/jptyo-tyo multi-tier click."
+            "[browser-mobile] Passed 390x844 overflow, search width, "
+            "station rail alignment, & multi-tier checks."
         )
 
         # 2. Desktop 1440x900 feature & UI verification
@@ -610,6 +700,9 @@ def run_browser_e2e(base_url: str) -> None:
             assert expected_tok in nyc_body, (
                 f"Expected {expected_tok!r} on Times Sq -> Union Sq"
             )
+        assert page.locator(".trip-explain-block").count() == 1, (
+            "Missing .trip-explain-block on Times Sq -> Union Sq"
+        )
 
         # Multi-hop cross-country trip: Sunnyvale -> Greensburg
         page.goto(
@@ -620,6 +713,7 @@ def run_browser_e2e(base_url: str) -> None:
             "Representative journey & transfers",
             "Multi-day",
             "07:00\u201309:00",
+            "Why WD",
         ]:
             assert expected_tok in multihop_body, (
                 f"Expected {expected_tok!r} on Sunnyvale -> Greensburg"
@@ -629,12 +723,52 @@ def run_browser_e2e(base_url: str) -> None:
             "Expected >= 4 journey legs on Sunnyvale -> Greensburg, "
             f"got {leg_count}"
         )
+        assert page.locator(".trip-journey-leg-grade").count() >= 4, (
+            "Missing per-leg WaitGrade badges on Sunnyvale -> Greensburg"
+        )
+        assert page.locator(".trip-journey-calc").count() == 1, (
+            "Missing transfer calculation note on Sunnyvale -> Greensburg"
+        )
+        assert page.locator(".trip-explain-block").count() == 1, (
+            "Missing .trip-explain-block on Sunnyvale -> Greensburg"
+        )
 
-        # Design page: lockup=none removed from dropdown
+        # Same-feed 1-transfer corridor: Embarcadero -> Berryessa
+        page.goto(
+            f"{base_url}/trip/ussfo-embr/ussjc-bery", wait_until="networkidle"
+        )
+        bart_xfer_body = page.inner_text("body")
+        for expected_tok in [
+            "Representative journey & transfers",
+            "Why WD",
+        ]:
+            assert expected_tok in bart_xfer_body, (
+                f"Expected {expected_tok!r} on Embarcadero -> Berryessa"
+            )
+        assert page.locator(".trip-journey-leg-grade").count() >= 2, (
+            "Missing per-leg WaitGrade badges on Embarcadero -> Berryessa"
+        )
+        assert page.locator(".trip-journey-calc").count() == 1, (
+            "Missing transfer calculation note on Embarcadero -> Berryessa"
+        )
+        assert page.locator(".trip-explain-block").count() == 1, (
+            "Missing .trip-explain-block on Embarcadero -> Berryessa"
+        )
+
+        # Design page: lockup=none and non-generator sections removed
         page.goto(f"{base_url}/design", wait_until="networkidle")
         assert page.locator('select option[value="none"]').count() == 0, (
             "Lockup 'none' option must be removed from /design"
         )
+        design_body = page.inner_text("body")
+        for forbidden_sec in [
+            "Brand SVG Marks",
+            "Route-Name Collision Proof",
+            "Public JSON & SVG Endpoints",
+        ]:
+            assert forbidden_sec not in design_body, (
+                f"Removed section {forbidden_sec!r} rendered on /design"
+            )
 
         ctx.close()
         browser.close()

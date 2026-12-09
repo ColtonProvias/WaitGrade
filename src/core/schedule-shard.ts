@@ -24,11 +24,14 @@ import {
 } from '../design-system/service-lines.js';
 import type {
   CompactTripTuple,
+  DisplayGrade,
   DistanceTier,
   FeedRouteRecord,
   FeedScheduleShard,
   FeedStopRecord,
   Itinerary,
+  JourneyLeg,
+  JourneyTransfer,
   ModeCode,
   OdDayEvaluation,
   OdSummary,
@@ -38,6 +41,7 @@ import type {
   StationServiceBranch,
   StationServiceLine,
   TierWinner,
+  TransferSummary,
   TripSnapshot,
 } from './types.js';
 
@@ -64,10 +68,39 @@ export interface BuildShardOptions {
   routeTierClassifier?: (r: RouteMeta) => RouteTierInfo | null;
 }
 
+/** Captured per-trip trace details for same-feed timed 1-transfer itineraries. */
+export interface SameFeedTransferTrace {
+  depMin: number;
+  arrMin: number;
+  transferPenaltyMin: number;
+  oStopIdx: number;
+  hubIdx: number;
+  dStopIdx: number;
+  r1Idx: number;
+  r2Idx: number;
+  ride1Min: number;
+  waitMin: number;
+  ride2Min: number;
+  hubPenMin: number;
+}
+
+/** Direct single-leg WaitGrade evaluation result between two shard stops. */
+export interface LegGradeInfo {
+  fromStopSlug?: string;
+  toStopSlug?: string;
+  wdGrade: DisplayGrade;
+  weGrade: DisplayGrade;
+  wdHEff?: number;
+  weHEff?: number;
+  tier: DistanceTier;
+  distanceKm: number;
+}
+
 /** Single-day shard evaluation breakdown for direct and transfer trips. */
 export interface ShardPairDayData {
   directItins: Itinerary[];
   transferItins: Itinerary[];
+  transferTraces: SameFeedTransferTrace[];
   evalWithTransfers: OdDayEvaluation;
   evalDirectOnly: OdDayEvaluation;
   usedRouteIndices: Set<number>;
@@ -528,6 +561,7 @@ function evalShardDay(
   const dayTrips = derived.dayTripsByPattern[dayKey];
   const directItins: Itinerary[] = [];
   const transferItins: Itinerary[] = [];
+  const transferTraces: SameFeedTransferTrace[] = [];
   const usedRouteIndices = new Set<number>();
   const directMinArrByDep = new Map<number, number>();
   const directPosByPat = new Map<number, number>();
@@ -777,6 +811,7 @@ function evalShardDay(
           rIdx: number;
           pIdx: number;
           tPos: number;
+          oStopIdx: number;
         }>
       >();
       const leg2ByHub = new Map<
@@ -787,6 +822,7 @@ function evalShardDay(
           rIdx: number;
           pIdx: number;
           tPos: number;
+          dStopIdx: number;
         }>
       >();
 
@@ -797,6 +833,7 @@ function evalShardDay(
         if (oPos === undefined || !trips) {
           continue;
         }
+        const oStopIdx = shard.patterns[pIdx][oPos];
         const hubSlots: Array<{
           h: number;
           j: number;
@@ -861,7 +898,7 @@ function evalShardDay(
               list = [];
               leg1ByHub.set(h, list);
             }
-            list.push({depO, arrH, rIdx, pIdx, tPos: i});
+            list.push({depO, arrH, rIdx, pIdx, tPos: i, oStopIdx});
           }
         }
       }
@@ -874,6 +911,7 @@ function evalShardDay(
           if (dPos === undefined || !trips) {
             continue;
           }
+          const dStopIdx = shard.patterns[pIdx][dPos];
           const hubSlots: Array<{h: number; j: number; minLeg1: number}> = [];
           for (let s = 0; s < slots.length; s++) {
             const slot = slots[s];
@@ -916,7 +954,7 @@ function evalShardDay(
                 list = [];
                 leg2ByHub.set(h, list);
               }
-              list.push({depH, arrD, rIdx, pIdx, tPos: i});
+              list.push({depH, arrD, rIdx, pIdx, tPos: i, dStopIdx});
             }
           }
         }
@@ -935,6 +973,12 @@ function evalShardDay(
           t1: number;
           p2: number;
           t2: number;
+          oStopIdx: number;
+          hubIdx: number;
+          dStopIdx: number;
+          arrH: number;
+          depH: number;
+          hubPenMin: number;
         }
       >();
 
@@ -1027,6 +1071,12 @@ function evalShardDay(
                   rec.t1 = l1.tPos;
                   rec.p2 = l2.pIdx;
                   rec.t2 = l2.tPos;
+                  rec.oStopIdx = l1.oStopIdx;
+                  rec.hubIdx = hubIdx;
+                  rec.dStopIdx = l2.dStopIdx;
+                  rec.arrH = l1.arrH;
+                  rec.depH = l2.depH;
+                  rec.hubPenMin = hubPen;
                 } else {
                   bestXferByDep.set(l1.depO, {
                     arrMin: l2.arrD,
@@ -1038,6 +1088,12 @@ function evalShardDay(
                     t1: l1.tPos,
                     p2: l2.pIdx,
                     t2: l2.tPos,
+                    oStopIdx: l1.oStopIdx,
+                    hubIdx,
+                    dStopIdx: l2.dStopIdx,
+                    arrH: l1.arrH,
+                    depH: l2.depH,
+                    hubPenMin: hubPen,
                   });
                 }
               }
@@ -1057,6 +1113,20 @@ function evalShardDay(
           serviceTier: route1?.tierSlug,
           transferPenaltyMin: rec.transferPenaltyMin,
         });
+        transferTraces.push({
+          depMin,
+          arrMin: rec.arrMin,
+          transferPenaltyMin: rec.transferPenaltyMin,
+          oStopIdx: rec.oStopIdx,
+          hubIdx: rec.hubIdx,
+          dStopIdx: rec.dStopIdx,
+          r1Idx: rec.r1Idx,
+          r2Idx: rec.r2Idx,
+          ride1Min: Math.round(Math.max(0, rec.arrH - depMin)),
+          waitMin: Math.round(Math.max(0, rec.depH - rec.arrH)),
+          ride2Min: Math.round(Math.max(0, rec.arrMin - rec.depH)),
+          hubPenMin: rec.hubPenMin,
+        });
         usedRouteIndices.add(rec.r1Idx);
         usedRouteIndices.add(rec.r2Idx);
       }
@@ -1073,6 +1143,7 @@ function evalShardDay(
   return {
     directItins,
     transferItins,
+    transferTraces,
     evalWithTransfers,
     evalDirectOnly,
     usedRouteIndices,
@@ -1230,6 +1301,61 @@ export function evaluatePairFromShard(
   };
 }
 
+/** Evaluates the direct-only WaitGrade between two stop indices in one schedule shard. */
+export function evaluateLegDirectGrade(
+  shard: FeedScheduleShard,
+  fromLocalStopIdx: number,
+  toLocalStopIdx: number,
+): LegGradeInfo | null {
+  if (fromLocalStopIdx === toLocalStopIdx) {
+    return null;
+  }
+  const s1 = shard.stops[fromLocalStopIdx];
+  const s2 = shard.stops[toLocalStopIdx];
+  if (!s1 || !s2) {
+    return null;
+  }
+  const collectForSlug = (slug: string, fallbackId: string): string[] => {
+    if (!slug) {
+      return fallbackId ? [fallbackId] : [];
+    }
+    const ids = shard.stops
+      .filter((st) => st.slug === slug && st.id)
+      .map((st) => st.id);
+    return ids.length > 0 ? ids : fallbackId ? [fallbackId] : [];
+  };
+  const fromIds = collectForSlug(s1.slug, s1.id);
+  const toIds = collectForSlug(s2.slug, s2.id);
+  if (fromIds.length === 0 || toIds.length === 0) {
+    return null;
+  }
+
+  const res = evaluatePairFromShard(shard, fromIds, toIds, {
+    allowTransfers: false,
+  });
+  if (!res) {
+    return null;
+  }
+  const total =
+    res.weekday.evalDirectOnly.countRaw +
+    res.saturday.evalDirectOnly.countRaw +
+    res.sunday.evalDirectOnly.countRaw;
+  if (total === 0) {
+    return null;
+  }
+
+  return {
+    fromStopSlug: s1.slug || undefined,
+    toStopSlug: s2.slug || undefined,
+    wdGrade: res.summary.weekdayGrade,
+    weGrade: res.summary.weekendGrade,
+    wdHEff: res.summary.weekdayHEff ?? undefined,
+    weHEff: res.summary.weekendHEff ?? undefined,
+    tier: res.tier,
+    distanceKm: res.distanceKm,
+  };
+}
+
 /** Evaluates a corridor trip across one or more agency schedule shards. */
 export function evaluateTripAcrossShards(params: {
   originCode?: string;
@@ -1289,9 +1415,11 @@ export function evaluateTripAcrossShards(params: {
       dir.push(...res[dayKey].directItins);
       all.push(...res[dayKey].directItins, ...res[dayKey].transferItins);
     }
+    const resAll = filterAndScoreItineraries(all, tier);
     return {
       direct: filterAndScoreItineraries(dir, tier).metrics,
-      withXfer: filterAndScoreItineraries(all, tier).metrics,
+      withXfer: resAll.metrics,
+      kept: resAll.kept,
     };
   };
 
@@ -1502,6 +1630,223 @@ export function evaluateTripAcrossShards(params: {
     combSat.withXfer.medianDurMin ??
     combSun.withXfer.medianDurMin;
 
+  const directOnlySummary = buildOdSummary(
+    combWd.direct,
+    combSat.direct,
+    combSun.direct,
+    combWd.direct,
+    combSat.direct,
+    combSun.direct,
+  );
+
+  const repDayKey: 'weekday' | 'saturday' | 'sunday' = combWd.kept.some(
+    (it) => !it.isDirect,
+  )
+    ? 'weekday'
+    : combSat.kept.some((it) => !it.isDirect)
+      ? 'saturday'
+      : combSun.kept.some((it) => !it.isDirect)
+        ? 'sunday'
+        : combWd.kept.length > 0
+          ? 'weekday'
+          : combSat.kept.length > 0
+            ? 'saturday'
+            : 'sunday';
+  const repKept =
+    repDayKey === 'weekday'
+      ? combWd.kept
+      : repDayKey === 'saturday'
+        ? combSat.kept
+        : combSun.kept;
+  const directCnt = repKept.filter((it) => it.isDirect).length;
+  const xferCnt = repKept.length - directCnt;
+  const transfersAffectScore =
+    directCnt === 0 ||
+    combSummary.directWeekdayGrade !== combSummary.weekdayGrade ||
+    combSummary.directWeekendGrade !== combSummary.weekendGrade ||
+    combSummary.directWeekdayHEff !== combSummary.weekdayHEff ||
+    combSummary.directWeekendHEff !== combSummary.weekendHEff;
+
+  let transferSummary: TransferSummary | undefined;
+  if (xferCnt > 0 && transfersAffectScore) {
+    interface Matched {
+      evalIdx: number;
+      trace: SameFeedTransferTrace;
+      hubName: string;
+      origName: string;
+      destName: string;
+      svc1: string;
+      mode1: ModeCode;
+      svc2: string;
+      mode2: ModeCode;
+    }
+    const matched: Matched[] = [];
+    const hubCounts = new Map<string, number>();
+
+    for (const kp of repKept) {
+      if (kp.isDirect) {
+        continue;
+      }
+      const pen = kp.transferPenaltyMin ?? 0;
+      let found: {ei: number; tr: SameFeedTransferTrace} | undefined;
+      for (let ei = 0; ei < evals.length; ei++) {
+        const tr = evals[ei].res[repDayKey].transferTraces.find(
+          (t) =>
+            Math.abs(t.depMin - kp.depMin) <= 1e-4 &&
+            Math.abs(t.arrMin - kp.arrMin) <= 1e-4 &&
+            Math.abs(t.transferPenaltyMin - pen) <= 1e-4,
+        );
+        if (tr) {
+          found = {ei, tr};
+          break;
+        }
+      }
+      if (!found) {
+        continue;
+      }
+      const shard = evals[found.ei].entry.shard;
+      const tr = found.tr;
+      const r1 = shard.routes[tr.r1Idx];
+      const r2 = shard.routes[tr.r2Idx];
+      const norm1 = r1
+        ? normalizeFeedService(shard.feedId, r1).shortName
+        : 'Transit';
+      const norm2 = r2
+        ? normalizeFeedService(shard.feedId, r2).shortName
+        : 'Transit';
+      const hubName = shard.stops[tr.hubIdx]?.name ?? '';
+      const origName = shard.stops[tr.oStopIdx]?.name ?? '';
+      const destName = shard.stops[tr.dStopIdx]?.name ?? '';
+      hubCounts.set(hubName, (hubCounts.get(hubName) ?? 0) + 1);
+      matched.push({
+        evalIdx: found.ei,
+        trace: tr,
+        hubName,
+        origName,
+        destName,
+        svc1: norm1,
+        mode1: r1?.mode ?? shard.defaultMode,
+        svc2: norm2,
+        mode2: r2?.mode ?? shard.defaultMode,
+      });
+    }
+
+    const transferHubs = Array.from(hubCounts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 3)
+      .map(([h]) => h);
+
+    const targetMed = medianDurMin ?? fastestDurMin ?? 0;
+    const groupCounts = new Map<string, number>();
+    const groupKey = (m: Matched) =>
+      `${m.evalIdx}:${m.trace.hubIdx}:${m.svc1}:${m.svc2}`;
+    for (const m of matched) {
+      const k = groupKey(m);
+      groupCounts.set(k, (groupCounts.get(k) ?? 0) + 1);
+    }
+
+    matched.sort((a, b) => {
+      const ca = groupCounts.get(groupKey(a)) ?? 0;
+      const cb = groupCounts.get(groupKey(b)) ?? 0;
+      if (cb !== ca) {
+        return cb - ca;
+      }
+      const da = Math.abs(a.trace.arrMin - a.trace.depMin - targetMed);
+      const db = Math.abs(b.trace.arrMin - b.trace.depMin - targetMed);
+      if (Math.abs(da - db) > 1e-6) {
+        return da - db;
+      }
+      const midA = Math.abs(mod1440(a.trace.depMin) - 720);
+      const midB = Math.abs(mod1440(b.trace.depMin) - 720);
+      return midA - midB;
+    });
+
+    const rep = matched[0];
+    if (rep) {
+      const shard = evals[rep.evalIdx].entry.shard;
+      const tr = rep.trace;
+      const g1 = evaluateLegDirectGrade(shard, tr.oStopIdx, tr.hubIdx);
+      const g2 = evaluateLegDirectGrade(shard, tr.hubIdx, tr.dStopIdx);
+
+      const transferAfter: JourneyTransfer = {
+        atStopName: rep.hubName,
+        walkMin: 0,
+        kind: 'in-station',
+        waitMinTypical: tr.waitMin,
+        penaltyMin: tr.hubPenMin,
+      };
+
+      const leg1: JourneyLeg = {
+        feedId: shard.feedId,
+        operator: shard.name,
+        serviceName: rep.svc1,
+        mode: rep.mode1,
+        fromStopName: rep.origName,
+        toStopName: rep.hubName,
+        ...(g1?.fromStopSlug ? {fromStopSlug: g1.fromStopSlug} : {}),
+        ...(g1?.toStopSlug ? {toStopSlug: g1.toStopSlug} : {}),
+        rideMinTypical: tr.ride1Min,
+        ...(g1 ? {wdGrade: g1.wdGrade, weGrade: g1.weGrade} : {}),
+        ...(g1?.wdHEff !== undefined ? {wdHEff: g1.wdHEff} : {}),
+        ...(g1?.weHEff !== undefined ? {weHEff: g1.weHEff} : {}),
+        ...(g1 ? {tier: g1.tier, distanceKm: g1.distanceKm} : {}),
+        transferAfter,
+      };
+
+      const leg2: JourneyLeg = {
+        feedId: shard.feedId,
+        operator: shard.name,
+        serviceName: rep.svc2,
+        mode: rep.mode2,
+        fromStopName: rep.hubName,
+        toStopName: rep.destName,
+        ...(g2?.fromStopSlug ? {fromStopSlug: g2.fromStopSlug} : {}),
+        ...(g2?.toStopSlug ? {toStopSlug: g2.toStopSlug} : {}),
+        rideMinTypical: tr.ride2Min,
+        ...(g2 ? {wdGrade: g2.wdGrade, weGrade: g2.weGrade} : {}),
+        ...(g2?.wdHEff !== undefined ? {wdHEff: g2.wdHEff} : {}),
+        ...(g2?.weHEff !== undefined ? {weHEff: g2.weHEff} : {}),
+        ...(g2 ? {tier: g2.tier, distanceKm: g2.distanceKm} : {}),
+      };
+
+      const hubDesc =
+        transferHubs.length <= 1
+          ? `at ${rep.hubName}`
+          : `via ${transferHubs.join(', ')}`;
+      const isWdRep = repDayKey === 'weekday';
+      const dayCtx = isWdRep ? 'weekday' : 'weekend';
+      const dirTag = isWdRep ? 'WD' : 'WE';
+      const dirGrade = isWdRep
+        ? directOnlySummary.weekdayGrade
+        : directOnlySummary.weekendGrade;
+      const dirWaitVal = isWdRep
+        ? directOnlySummary.weekdayHEff
+        : directOnlySummary.weekendHEff;
+      const mixDesc =
+        directCnt > 0
+          ? `${directCnt} direct + ${xferCnt} 1-transfer ${dayCtx} departures (direct alone: ${dirTag} ${dirGrade}${dirWaitVal !== null ? ` · ${dirWaitVal.toFixed(1)}m` : ''})`
+          : `${xferCnt} timed 1-transfer ${dayCtx} departures (no direct service)`;
+      const penDesc =
+        tr.hubPenMin > 0
+          ? `+${tr.hubPenMin}m station transfer penalty`
+          : '0m transfer penalty';
+
+      transferSummary = {
+        maxTransfers: 1,
+        typicalTransfers: xferCnt >= directCnt ? 1 : 0,
+        includesWalkTransfer: false,
+        totalWalkMinTypical: 0,
+        spansMultipleDays:
+          fastestDurMin !== null ? fastestDurMin >= 1440 : false,
+        directTripCount: directCnt,
+        transferTripCount: xferCnt,
+        ...(transferHubs.length > 0 ? {transferHubs} : {}),
+        calculationNote: `Combined ${mixDesc} using timed 2–15m connections ${hubDesc} (${penDesc} added to generalized arrivals during schedule comparison; physical ride durations remain unmodified).`,
+        representativeLegs: [leg1, leg2],
+      };
+    }
+  }
+
   return {
     originCode: params.originCode ?? params.originSlug.toUpperCase(),
     originSlug: params.originSlug,
@@ -1518,16 +1863,10 @@ export function evaluateTripAcrossShards(params: {
     medianDurMin,
     combined,
     tiers,
-    directOnlySummary: buildOdSummary(
-      combWd.direct,
-      combSat.direct,
-      combSun.direct,
-      combWd.direct,
-      combSat.direct,
-      combSun.direct,
-    ),
+    directOnlySummary,
     dates: evals[0].entry.shard.dates,
     source: 'LIVE GTFS (ON-DEMAND)',
+    ...(transferSummary ? {transferSummary} : {}),
   };
 }
 
