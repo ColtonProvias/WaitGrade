@@ -1,0 +1,253 @@
+import {shouldCondenseDaily} from '../core/tiers.js';
+import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
+import {renderBadgeHtml} from '../design-system/badge.js';
+
+/** Props for the representative itinerary and transfer breakdown card section. */
+export interface JourneyBreakdownProps {
+  /** Full trip snapshot containing transfer and walk summaries. */
+  readonly trip: TripSnapshot;
+  /** Currently selected service tier evaluation. */
+  readonly activeTier: ServiceTierEvaluation;
+  /** Whether timed transfers improve upon direct-only weekday/weekend grades. */
+  readonly hasTransferLift: boolean;
+}
+
+/**
+ * Renders direct-vs-transfer disclosures and the multi-hop leg/walk itinerary chain
+ * when viewing the combined service tier. Returns `null` if neither note nor chain applies.
+ */
+export function JourneyBreakdown({
+  trip,
+  activeTier,
+  hasTransferLift,
+}: JourneyBreakdownProps) {
+  const sum = activeTier.summary;
+  const showDirectNote = hasTransferLift && !trip.transferSummary;
+  const xferSummary = trip.transferSummary;
+  const showJourneyChain = Boolean(
+    xferSummary &&
+    activeTier.slug === 'combined' &&
+    (xferSummary.representativeLegs.length > 0 ||
+      xferSummary.accessWalk ||
+      xferSummary.egressWalk),
+  );
+
+  if (!showDirectNote && !showJourneyChain) {
+    return null;
+  }
+
+  return (
+    <>
+      {showDirectNote && (
+        <div class="trip-transfer-note">
+          <strong>Practical transfer note:</strong> Direct single-seat trains
+          alone score{' '}
+          <span class="mono">
+            WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? '—'}m)
+          </span>
+          ; timed connections (with 4–9m transfer friction by station size)
+          raise the trip convenience grade.
+        </div>
+      )}
+
+      {showJourneyChain && xferSummary && (
+        <section
+          class="trip-journey-block"
+          aria-label="Representative journey and transfers"
+        >
+          <div class="trip-journey-head">
+            <div class="trip-journey-title">
+              Representative journey &amp; transfers
+            </div>
+            <div class="trip-journey-summary">
+              {xferSummary.typicalTransfers > 0
+                ? `${xferSummary.typicalTransfers} transfer${xferSummary.typicalTransfers === 1 ? '' : 's'}${(xferSummary.directTripCount ?? 0) > 0 ? ' · mixed w/ direct' : ''}`
+                : (xferSummary.transferTripCount ?? 0) > 0
+                  ? `Direct + ${xferSummary.maxTransfers}-transfer options`
+                  : 'Direct'}
+              {xferSummary.includesWalkTransfer &&
+              xferSummary.totalWalkMinTypical > 0
+                ? ` · ${Math.round(xferSummary.totalWalkMinTypical)} min walk`
+                : ''}
+              {xferSummary.spansMultipleDays ? ' · Multi-day itinerary' : ''}
+            </div>
+          </div>
+
+          {(xferSummary.calculationNote || hasTransferLift) && (
+            <p class="trip-journey-calc">
+              {xferSummary.calculationNote}
+              {hasTransferLift &&
+                !xferSummary.calculationNote?.includes('direct alone:') && (
+                  <>
+                    {xferSummary.calculationNote ? ' ' : ''}
+                    Direct single-seat only:{' '}
+                    <span class="mono">
+                      WD {sum.directWeekdayGrade} (
+                      {sum.directWeekdayHEff !== null
+                        ? `${sum.directWeekdayHEff}m`
+                        : '—'}
+                      )
+                    </span>
+                    .
+                  </>
+                )}
+            </p>
+          )}
+
+          <div class="trip-journey-chain">
+            {xferSummary.accessWalk && (
+              <div class="trip-journey-transfer trip-journey-walk-end">
+                <span class="trip-journey-transfer-badge">
+                  {!xferSummary.accessWalk.label ||
+                  xferSummary.accessWalk.label === 'Access walk'
+                    ? 'Walk to station'
+                    : xferSummary.accessWalk.label}
+                </span>
+                <span class="trip-journey-transfer-stops">
+                  {xferSummary.accessWalk.atStopName}
+                  {xferSummary.accessWalk.toStopName
+                    ? ` → ${xferSummary.accessWalk.toStopName}`
+                    : ''}
+                </span>
+                <span class="trip-journey-transfer-timing">
+                  {Math.round(xferSummary.accessWalk.walkMin)}m walk
+                </span>
+              </div>
+            )}
+
+            {xferSummary.representativeLegs.map((leg, idx) => {
+              const weGrade = leg.weGrade ?? '—';
+              const legBadge = leg.wdGrade
+                ? renderBadgeHtml({
+                    wd: leg.wdGrade,
+                    we: weGrade,
+                    size: 'micro',
+                    lockup: 'none',
+                    condense: shouldCondenseDaily(leg.wdGrade, weGrade),
+                    width: 'slim',
+                  })
+                : '';
+              const canLinkLeg = Boolean(
+                leg.fromStopSlug &&
+                leg.toStopSlug &&
+                (leg.fromStopSlug !== trip.originSlug ||
+                  leg.toStopSlug !== trip.destSlug),
+              );
+              const xfer = leg.transferAfter;
+              const xferLabel = xfer
+                ? (xfer.label ??
+                  (xfer.kind === 'street-walk'
+                    ? 'Walk transfer'
+                    : xfer.kind === 'same-complex'
+                      ? 'Same complex'
+                      : xfer.kind === 'in-station'
+                        ? 'In-station transfer'
+                        : xfer.walkMin > 0
+                          ? 'Walk transfer'
+                          : 'Transfer'))
+                : '';
+
+              return (
+                <div
+                  key={`${idx}-${leg.feedId}-${leg.fromStopName}-${leg.toStopName}`}
+                  class="trip-journey-step"
+                >
+                  <div class="trip-journey-leg">
+                    <div class="trip-journey-leg-head">
+                      <div class="trip-journey-leg-top">
+                        <span class="trip-journey-operator">
+                          {leg.operator}
+                        </span>
+                        <span class="trip-journey-service">
+                          {leg.serviceName}
+                        </span>
+                        {leg.rideMinTypical !== undefined &&
+                          leg.rideMinTypical > 0 && (
+                            <span class="trip-journey-ride">
+                              ~{Math.round(leg.rideMinTypical)}m ride
+                            </span>
+                          )}
+                        {leg.wdHEff !== undefined && (
+                          <span class="trip-journey-leg-wait">
+                            every ~{leg.wdHEff.toFixed(1)}m
+                          </span>
+                        )}
+                      </div>
+                      {legBadge && (
+                        <div
+                          class="trip-journey-leg-grade"
+                          dangerouslySetInnerHTML={{__html: legBadge}}
+                        />
+                      )}
+                    </div>
+                    <div class="trip-journey-leg-stops">
+                      {canLinkLeg ? (
+                        <a
+                          href={`/trip/${leg.fromStopSlug}/${leg.toStopSlug}`}
+                          class="link trip-journey-leg-link"
+                        >
+                          {leg.fromStopName} → {leg.toStopName}
+                        </a>
+                      ) : (
+                        <>
+                          {leg.fromStopName} → {leg.toStopName}
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {xfer && (
+                    <div class="trip-journey-transfer">
+                      <span class="trip-journey-transfer-badge">
+                        {xferLabel}
+                      </span>
+                      <span class="trip-journey-transfer-stops">
+                        {xfer.atStopName}
+                        {xfer.toStopName && xfer.toStopName !== xfer.atStopName
+                          ? ` → ${xfer.toStopName}`
+                          : ''}
+                      </span>
+                      <span class="trip-journey-transfer-timing">
+                        {xfer.walkMin > 0
+                          ? `${Math.round(xfer.walkMin)}m walk · `
+                          : ''}
+                        ~{Math.round(xfer.waitMinTypical)}m wait
+                        {xfer.penaltyMin !== undefined && xfer.penaltyMin > 0
+                          ? ` · +${xfer.penaltyMin}m transfer friction`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {xferSummary.egressWalk && (
+              <div class="trip-journey-transfer trip-journey-walk-end">
+                <span class="trip-journey-transfer-badge">
+                  {!xferSummary.egressWalk.label ||
+                  xferSummary.egressWalk.label === 'Egress walk'
+                    ? 'Walk from station'
+                    : xferSummary.egressWalk.label}
+                </span>
+                <span class="trip-journey-transfer-stops">
+                  {xferSummary.egressWalk.atStopName}
+                  {xferSummary.egressWalk.toStopName
+                    ? ` → ${xferSummary.egressWalk.toStopName}`
+                    : ''}
+                </span>
+                <span class="trip-journey-transfer-timing">
+                  {Math.round(xferSummary.egressWalk.walkMin)}m walk
+                </span>
+              </div>
+            )}
+          </div>
+
+          {xferSummary.bottleneckNote && (
+            <p class="trip-journey-note">{xferSummary.bottleneckNote}</p>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

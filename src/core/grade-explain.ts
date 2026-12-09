@@ -1,14 +1,16 @@
-import {computeHEff, mod1440, roundTo} from './headway.js';
+import {MINUTES_PER_DAY} from './constants.js';
+import {computeHEff, formatClockHhmm, mod1440, roundTo} from './headway.js';
 import {TIER_THRESHOLDS, displayGradeRank, gradeRank} from './tiers.js';
 import type {
   DisplayGrade,
   DistanceTier,
   GradeLetter,
+  OdDayEvaluation,
   ServiceTierEvaluation,
   TripSnapshot,
 } from './types.js';
 
-/** Service-day focus for {@link explainTripGrade}. */
+/** Service-day focus accepted by {@link explainTripGrade}. */
 export type ExplainDayMode = 'weekday' | 'weekend';
 
 /** Rider-facing explanation of a corridor's current WaitGrade and concrete steps toward the next tier. */
@@ -20,11 +22,25 @@ export interface TripGradeExplanation {
   recommendations: string[];
 }
 
-function fmtClock(min: number): string {
-  const m = Math.round(mod1440(min)) % 1440;
-  const h = Math.floor(m / 60);
-  const mm = m % 60;
-  return `${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+interface UnforgivenGap {
+  startMin: number;
+  endMin: number;
+  rawLenMin: number;
+  unforgivenMin: number;
+  midpointMin: number;
+}
+
+interface AnalyzedDayMetrics {
+  countRaw: number;
+  countActive: number;
+  tFastMin: number;
+  wMin: number;
+  mMin: number;
+  wHours: number;
+  activeDayText: string;
+  uniformSpacing: number | null;
+  widestRaw: {startMin: number; endMin: number; lenMin: number} | null;
+  widestUnforgiven: UnforgivenGap | null;
 }
 
 function indefiniteArticle(n: number): 'a' | 'an' {
@@ -55,7 +71,7 @@ function countActiveDepartures(
   const eStart = mod1440(excisedWindow[0]);
   const excIntervals: Array<[number, number]> = [
     [eStart, eStart + mMin],
-    [eStart + 1440, eStart + 1440 + mMin],
+    [eStart + MINUTES_PER_DAY, eStart + MINUTES_PER_DAY + mMin],
   ];
   let active = 0;
   for (const d of unique) {
@@ -67,14 +83,6 @@ function countActiveDepartures(
     }
   }
   return active > 0 ? active : unique.length;
-}
-
-interface UnforgivenGap {
-  startMin: number;
-  endMin: number;
-  rawLenMin: number;
-  unforgivenMin: number;
-  midpointMin: number;
 }
 
 function findWidestRawAndUnforgivenGaps(
@@ -102,13 +110,19 @@ function findWidestRawAndUnforgivenGaps(
   if (excisedWindow && mMin > 1e-3) {
     const eStart = mod1440(excisedWindow[0]);
     excIntervals.push([eStart, eStart + mMin]);
-    excIntervals.push([eStart + 1440, eStart + 1440 + mMin]);
-    excIntervals.push([eStart - 1440, eStart - 1440 + mMin]);
+    excIntervals.push([
+      eStart + MINUTES_PER_DAY,
+      eStart + MINUTES_PER_DAY + mMin,
+    ]);
+    excIntervals.push([
+      eStart - MINUTES_PER_DAY,
+      eStart - MINUTES_PER_DAY + mMin,
+    ]);
   }
 
   for (let i = 0; i < n; i++) {
     const startMin = sorted[i];
-    const nextMin = i + 1 < n ? sorted[i + 1] : sorted[0] + 1440;
+    const nextMin = i + 1 < n ? sorted[i + 1] : sorted[0] + MINUTES_PER_DAY;
     const rawLenMin = nextMin - startMin;
     if (!widestRaw || rawLenMin > widestRaw.lenMin) {
       widestRaw = {
@@ -118,7 +132,6 @@ function findWidestRawAndUnforgivenGaps(
       };
     }
 
-    // Subtract overlap with excised window intervals to isolate remaining gap segments
     let uncovered: Array<[number, number]> = [[startMin, nextMin]];
     for (const [es, ee] of excIntervals) {
       if (ee <= startMin || es >= nextMin) {
@@ -175,7 +188,7 @@ function nextGradeFor(
   currentGrade: DisplayGrade,
   tier: DistanceTier,
 ): {nextGrade: DisplayGrade | null; nextTargetMaxHEff: number | null} {
-  const bounds = TIER_THRESHOLDS[tier].bounds; // [[A,'A'],[B,'B'],[C,'C'],[D,'D']]
+  const bounds = TIER_THRESHOLDS[tier].bounds;
   const is247Capable = tier === 'Urban' || tier === 'Regional';
   switch (currentGrade) {
     case '—':
@@ -231,327 +244,79 @@ function tierBandText(
   return {label: `>${bounds[3][0]}m`, upperBound: null};
 }
 
-/**
- * Generates concise reasons behind a trip option's WaitGrade and actionable
- * recommendations for reaching the next higher grade tier on weekdays or weekends.
- */
-export function explainTripGrade(
-  trip: TripSnapshot,
-  activeTier: ServiceTierEvaluation,
-  dayMode: ExplainDayMode = 'weekday',
-): TripGradeExplanation {
-  const tier = trip.tier;
-  const bounds = TIER_THRESHOLDS[tier].bounds;
-  const sum = activeTier.summary;
-  const starLimitMin = tier === 'Urban' ? 30 : 60;
-
-  if (dayMode === 'weekend') {
-    const sat = activeTier.saturday;
-    const sun = activeTier.sunday;
-    const satRank = displayGradeRank(sat.displayGrade);
-    const sunRank = displayGradeRank(sun.displayGrade);
-    const satIsWorse =
-      satRank > sunRank ||
-      (satRank === sunRank &&
-        (sat.hEff ?? Number.POSITIVE_INFINITY) >
-          (sun.hEff ?? Number.POSITIVE_INFINITY));
-    const bindingDay = satIsWorse ? sat : sun;
-    const bindingLabel = satIsWorse ? 'Saturday' : 'Sunday';
-    const otherDay = satIsWorse ? sun : sat;
-    const otherLabel = satIsWorse ? 'Sunday' : 'Saturday';
-    const bothMissing = sat.displayGrade === '—' && sun.displayGrade === '—';
-
-    const currentGrade = sum.weekendGrade;
-    const {nextGrade, nextTargetMaxHEff} = nextGradeFor(currentGrade, tier);
-    const countRaw = bindingDay.countRaw;
-    const tFastMin = bindingDay.tFastMin || activeTier.weekday.tFastMin || 0;
-    const fallbackWMin =
-      otherDay.wMin > 0
-        ? otherDay.wMin
-        : activeTier.weekday.wMin > 0
-          ? activeTier.weekday.wMin
-          : Math.max(720, 1080 - tFastMin);
-    const wMin = bindingDay.wMin > 0 ? bindingDay.wMin : fallbackWMin;
-    const mMin =
-      bindingDay.mMin >= 0 ? bindingDay.mMin : Math.max(0, 1440 - wMin);
-    const countActive = countActiveDepartures(
-      bindingDay.departuresMod1440,
-      bindingDay.excisedWindow,
-      mMin,
-    );
-    const wHours = roundTo(wMin / 60, 1);
-    const hEff =
-      bindingDay.hEff ?? (satRank === sunRank ? sum.weekendHEff : null);
-    const {widestRaw, widestUnforgiven} = findWidestRawAndUnforgivenGaps(
-      bindingDay.departuresMod1440,
-      bindingDay.excisedWindow,
-      mMin,
-    );
-
-    const reasons: string[] = [];
-    const recommendations: string[] = [];
-    const activeDayText = `${indefiniteArticle(wHours)} ${wHours}h active day`;
-
-    // 1. Core weekend threshold / binding-day reason
-    if (bothMissing) {
-      reasons.push(
-        `0 scheduled Saturday or Sunday departures — ${tier} service needs effective spacing ≤ ${bounds[3][0]}m on both days for grade D.`,
-      );
-    } else if (currentGrade === '—' || countRaw === 0 || hEff === null) {
-      const otherNote =
-        otherDay.displayGrade !== '—'
-          ? ` (while ${otherLabel} scores ${otherDay.displayGrade}${otherDay.hEff !== null ? ` at ~${otherDay.hEff.toFixed(1)}m` : ''})`
-          : '';
-      reasons.push(
-        `0 scheduled ${bindingLabel} departures${otherNote}, capping the combined weekend rating at WE —.`,
-      );
-    } else if (nextGrade === 'A★') {
-      reasons.push(
-        `${bindingLabel} sets the weekend floor at ~${hEff.toFixed(1)}m (${countRaw} ${countRaw === 1 ? 'trip' : 'trips'} in ${activeDayText}), meeting ${tier} A — misses 24/7 ★ because ${bindingLabel}'s longest overnight gap is ~${Math.round(bindingDay.maxRawGapMin)}m (needs ≤ ${starLimitMin}m).`,
-      );
-    } else if (nextTargetMaxHEff !== null) {
-      const band = tierBandText(currentGrade, tier);
-      const bothEqual =
-        sat.displayGrade === sun.displayGrade &&
-        sat.hEff !== null &&
-        sun.hEff !== null &&
-        Math.abs(sat.hEff - sun.hEff) < 1;
-      const scope = bothEqual
-        ? `Saturday and Sunday each score ${currentGrade}`
-        : `${bindingLabel} sets the weekend rating at ${currentGrade}`;
-      reasons.push(
-        `${scope}: effective spacing is ~${hEff.toFixed(1)}m across ${countRaw} ${countRaw === 1 ? 'trip' : 'trips'} in ${activeDayText} (${tier} ${currentGrade} = ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
-      );
-    } else {
-      reasons.push(
-        `Both Saturday and Sunday meet ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m; ${bindingLabel} ~${hEff.toFixed(1)}m across ${countRaw} trips).`,
-      );
-    }
-
-    // 2. Saturday vs. Sunday divergence
-    if (
-      sat.displayGrade !== '—' &&
-      sun.displayGrade !== '—' &&
-      reasons.length < 4 &&
-      (sat.displayGrade !== sun.displayGrade ||
-        (sat.hEff !== null &&
-          sun.hEff !== null &&
-          Math.abs(sat.hEff - sun.hEff) >= 3))
-    ) {
-      reasons.push(
-        `${otherLabel} runs stronger at ${otherDay.displayGrade}${otherDay.hEff !== null ? ` (~${otherDay.hEff.toFixed(1)}m, ${otherDay.countRaw} trips)` : ''}, while ${bindingLabel} is ${bindingDay.displayGrade}${hEff !== null ? ` (~${hEff.toFixed(1)}m, ${countRaw} trips)` : ''}.`,
-      );
-    }
-
-    // 3. Weekend vs. weekday drop
-    if (
-      reasons.length < 4 &&
-      currentGrade !== '—' &&
-      sum.weekdayGrade !== '—' &&
-      displayGradeRank(currentGrade) > displayGradeRank(sum.weekdayGrade)
-    ) {
-      reasons.push(
-        `Weekend service drops below weekdays (WD ${sum.weekdayGrade}${sum.weekdayHEff !== null ? ` at ~${sum.weekdayHEff.toFixed(1)}m` : ''}) down to WE ${currentGrade}.`,
-      );
-    }
-
-    // 4. Binding weekend day bunching
-    const uniformSpacing =
-      countActive >= 1 ? roundTo(wMin / countActive, 1) : null;
-    const isBunched =
-      countActive >= 3 &&
-      hEff !== null &&
-      uniformSpacing !== null &&
-      hEff > uniformSpacing * 1.25 &&
-      hEff - uniformSpacing >= 1.5;
-    if (
-      isBunched &&
-      hEff !== null &&
-      uniformSpacing !== null &&
-      reasons.length < 4
-    ) {
-      const penaltyMin = roundTo(hEff - uniformSpacing, 1);
-      const activeLabel =
-        countActive === countRaw ? 'trains' : 'active-day trains';
-      reasons.push(
-        `Uneven ${bindingLabel} departures add ~${penaltyMin}m spacing penalty: ${countActive} evenly spaced ${activeLabel} would run every ~${uniformSpacing}m instead of ~${hEff.toFixed(1)}m.`,
-      );
-    }
-
-    // 5. Widest un-forgiven gap on binding weekend day
-    const targetRef = nextTargetMaxHEff ?? bounds[0][0];
-    if (
-      reasons.length < 4 &&
-      countRaw >= 2 &&
-      widestUnforgiven &&
-      widestUnforgiven.unforgivenMin >= 20 &&
-      hEff !== null &&
-      widestUnforgiven.unforgivenMin > Math.min(hEff, targetRef) * 1.35
-    ) {
-      reasons.push(
-        `Widest counted ${bindingLabel} service lull is ~${Math.round(widestUnforgiven.unforgivenMin)}m (${fmtClock(widestUnforgiven.startMin)}–${fmtClock(widestUnforgiven.endMin)}) outside the ${roundTo(mMin / 60, 1)}h overnight forgiveness window.`,
-      );
-    }
-
-    // Weekend recommendations
-    if (nextGrade === 'A★') {
-      const overnightGapText = widestRaw
-        ? `${Math.round(widestRaw.lenMin)}m gap (${fmtClock(widestRaw.startMin)}–${fmtClock(widestRaw.endMin)})`
-        : `${Math.round(bindingDay.maxRawGapMin)}m max gap`;
-      recommendations.push(
-        `Eliminate ${bindingLabel}'s overnight ${overnightGapText} (keeping consecutive gaps ≤ ${starLimitMin}m on both Sat and Sun) to earn ${currentGrade}★ (24/7).`,
-      );
-    } else if (nextGrade !== null && nextTargetMaxHEff !== null) {
-      const neededCount = Math.max(1, Math.ceil(wMin / nextTargetMaxHEff));
-      const extraNeeded = Math.max(1, neededCount - countActive);
-      if (bothMissing) {
-        recommendations.push(
-          `Launch Saturday and Sunday service with at least ${neededCount} evenly spaced trips per day (every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach WE ${nextGrade}.`,
-        );
-      } else if (
-        countActive >= 2 &&
-        uniformSpacing !== null &&
-        uniformSpacing <= nextTargetMaxHEff + 1e-6
-      ) {
-        const tripScope =
-          countActive === countRaw
-            ? bindingLabel
-            : `active-day ${bindingLabel}`;
-        recommendations.push(
-          `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing}m across the ${wHours}h active day) to lift WE toward ${nextGrade} (≤ ${nextTargetMaxHEff}m) without adding trains.`,
-        );
-      } else {
-        recommendations.push(
-          countActive === 0
-            ? `Introduce ${bindingLabel} service with at least ${neededCount} evenly spaced trips across the ${wHours}h active day (every ≤ ${nextTargetMaxHEff}m) to reach WE ${nextGrade}.`
-            : `Run ~${neededCount} evenly spaced ${bindingLabel} trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach WE ${nextGrade}.`,
-        );
-      }
-
-      if (
-        countRaw >= 2 &&
-        hEff !== null &&
-        widestUnforgiven &&
-        widestUnforgiven.unforgivenMin >= 20
-      ) {
-        const simulated = computeHEff(
-          [...bindingDay.departuresMod1440, widestUnforgiven.midpointMin],
-          tFastMin,
-          tier,
-        );
-        if (
-          simulated.hEff !== null &&
-          (hEff - simulated.hEff >= 1.0 ||
-            (hEff - simulated.hEff) / hEff >= 0.1)
-        ) {
-          const reachesNext = simulated.hEff <= nextTargetMaxHEff + 1e-6;
-          recommendations.push(
-            `Adding 1 ${bindingLabel} trip at ${fmtClock(widestUnforgiven.midpointMin)} inside the ${fmtClock(widestUnforgiven.startMin)}–${fmtClock(widestUnforgiven.endMin)} lull cuts ${bindingLabel} spacing from ~${hEff.toFixed(1)}m to ~${roundTo(simulated.hEff, 1)}m${reachesNext ? ` (reaching ${nextGrade})` : ''}.`,
-          );
-        }
-      }
-
-      if (
-        recommendations.length < 3 &&
-        otherDay.displayGrade !== '—' &&
-        displayGradeRank(otherDay.displayGrade) > displayGradeRank(nextGrade)
-      ) {
-        recommendations.push(
-          `Also keep ${otherLabel} (currently ${otherDay.displayGrade}) at or under ≤ ${nextTargetMaxHEff}m so both weekend days qualify for WE ${nextGrade}.`,
-        );
-      } else if (
-        recommendations.length < 3 &&
-        currentGrade !== '—' &&
-        sum.weekdayGrade !== '—' &&
-        displayGradeRank(currentGrade) > displayGradeRank(sum.weekdayGrade)
-      ) {
-        recommendations.push(
-          `Match weekday service levels (${sum.weekdayGrade}) on Saturday and Sunday for a consistent DAILY ${sum.weekdayGrade} rating.`,
-        );
-      }
-    }
-
-    if (recommendations.length === 0) {
-      recommendations.push(
-        `Already at ${tier}'s highest weekend rating (${currentGrade}) — keep Saturday and Sunday intervals even.`,
-      );
-    }
-
-    return {
-      currentGrade,
-      nextGrade,
-      nextTargetMaxHEff,
-      reasons: reasons.slice(0, 4),
-      recommendations: recommendations.slice(0, 3),
-    };
-  }
-
-  const wd = activeTier.weekday;
-  const currentGrade = sum.weekdayGrade;
-  const {nextGrade, nextTargetMaxHEff} = nextGradeFor(currentGrade, tier);
-
-  const countRaw = wd.countRaw;
-  const tFastMin = wd.tFastMin || 0;
-  const wMin = wd.wMin > 0 ? wd.wMin : Math.max(720, 1080 - tFastMin);
-  const mMin = wd.mMin >= 0 ? wd.mMin : Math.max(0, 1440 - wMin);
+function analyzeDayMetrics(
+  day: OdDayEvaluation,
+  tFastMin: number,
+  fallbackWMin: number,
+): AnalyzedDayMetrics {
+  const countRaw = day.countRaw;
+  const wMin = day.wMin > 0 ? day.wMin : fallbackWMin;
+  const mMin = day.mMin >= 0 ? day.mMin : Math.max(0, MINUTES_PER_DAY - wMin);
   const countActive = countActiveDepartures(
-    wd.departuresMod1440,
-    wd.excisedWindow,
+    day.departuresMod1440,
+    day.excisedWindow,
     mMin,
   );
   const wHours = roundTo(wMin / 60, 1);
-  const hEff = sum.weekdayHEff ?? wd.hEff;
-
-  const {widestRaw, widestUnforgiven} = findWidestRawAndUnforgivenGaps(
-    wd.departuresMod1440,
-    wd.excisedWindow,
-    mMin,
-  );
-
-  const reasons: string[] = [];
-  const recommendations: string[] = [];
   const activeDayText = `${indefiniteArticle(wHours)} ${wHours}h active day`;
-
-  // 1. Core threshold reason
-  if (currentGrade === '—' || countRaw === 0 || hEff === null) {
-    reasons.push(
-      `0 scheduled weekday departures — ${tier} service needs effective spacing ≤ ${bounds[3][0]}m for grade D.`,
-    );
-  } else if (nextGrade === 'A★') {
-    reasons.push(
-      `Effective weekday spacing is ~${hEff.toFixed(1)}m (${countRaw} ${countRaw === 1 ? 'trip' : 'trips'} in ${activeDayText}), meeting ${tier} A (≤ ${bounds[0][0]}m) — misses 24/7 ★ because the longest overnight gap is ~${Math.round(wd.maxRawGapMin)}m (needs ≤ ${starLimitMin}m).`,
-    );
-  } else if (nextTargetMaxHEff !== null) {
-    const band = tierBandText(currentGrade, tier);
-    reasons.push(
-      `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${countRaw} ${countRaw === 1 ? 'trip' : 'trips'} in ${activeDayText} (${tier} ${currentGrade} = ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
-    );
-  } else {
-    reasons.push(
-      `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${countRaw} ${countRaw === 1 ? 'trip' : 'trips'} in ${activeDayText} — already at ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m).`,
-    );
-  }
-
-  // 2. Bunching / uneven headway reason (computed on active-day trips outside excised overnight window)
   const uniformSpacing =
     countActive >= 1 ? roundTo(wMin / countActive, 1) : null;
+  const {widestRaw, widestUnforgiven} = findWidestRawAndUnforgivenGaps(
+    day.departuresMod1440,
+    day.excisedWindow,
+    mMin,
+  );
+  return {
+    countRaw,
+    countActive,
+    tFastMin,
+    wMin,
+    mMin,
+    wHours,
+    activeDayText,
+    uniformSpacing,
+    widestRaw,
+    widestUnforgiven,
+  };
+}
+
+function appendBunchingReason(
+  reasons: string[],
+  metrics: AnalyzedDayMetrics,
+  hEff: number | null,
+  bindingLabel?: string,
+): void {
+  const {countRaw, countActive, uniformSpacing} = metrics;
   const isBunched =
     countActive >= 3 &&
     hEff !== null &&
     uniformSpacing !== null &&
     hEff > uniformSpacing * 1.25 &&
     hEff - uniformSpacing >= 1.5;
-  if (isBunched && hEff !== null && uniformSpacing !== null) {
-    const penaltyMin = roundTo(hEff - uniformSpacing, 1);
-    const activeLabel =
-      countActive === countRaw ? 'trains' : 'active-day trains';
-    reasons.push(
-      `Uneven departures add ~${penaltyMin}m effective-spacing penalty: ${countActive} evenly spaced ${activeLabel} would run every ~${uniformSpacing}m instead of ~${hEff.toFixed(1)}m.`,
-    );
+  if (!isBunched || hEff === null || uniformSpacing === null) {
+    return;
   }
+  const penaltyMin = roundTo(hEff - uniformSpacing, 1);
+  const activeLabel = countActive === countRaw ? 'trains' : 'active-day trains';
+  const subject = bindingLabel
+    ? `Uneven ${bindingLabel} departures`
+    : 'Uneven departures';
+  const penaltyNoun = bindingLabel
+    ? 'spacing penalty'
+    : 'effective-spacing penalty';
+  reasons.push(
+    `${subject} add ~${penaltyMin}m ${penaltyNoun}: ${countActive} evenly spaced ${activeLabel} would run every ~${uniformSpacing}m instead of ~${hEff.toFixed(1)}m.`,
+  );
+}
 
-  // 3. Widest un-forgiven gap reason
-  const targetRef = nextTargetMaxHEff ?? bounds[0][0];
+function appendWidestGapReason(
+  reasons: string[],
+  metrics: AnalyzedDayMetrics,
+  hEff: number | null,
+  targetRef: number,
+  bindingLabel?: string,
+): void {
+  const {countRaw, widestUnforgiven, mMin} = metrics;
   if (
     countRaw >= 2 &&
     widestUnforgiven &&
@@ -559,12 +324,356 @@ export function explainTripGrade(
     hEff !== null &&
     widestUnforgiven.unforgivenMin > Math.min(hEff, targetRef) * 1.35
   ) {
+    const scope = bindingLabel ? ` ${bindingLabel}` : '';
     reasons.push(
-      `Widest counted service lull is ~${Math.round(widestUnforgiven.unforgivenMin)}m (${fmtClock(widestUnforgiven.startMin)}–${fmtClock(widestUnforgiven.endMin)}) outside the ${roundTo(mMin / 60, 1)}h overnight forgiveness window.`,
+      `Widest counted${scope} service lull is ~${Math.round(widestUnforgiven.unforgivenMin)}m (${formatClockHhmm(widestUnforgiven.startMin)}–${formatClockHhmm(widestUnforgiven.endMin)}) outside the ${roundTo(mMin / 60, 1)}h overnight forgiveness window.`,
+    );
+  }
+}
+
+function appendOvernightStarRec(
+  recommendations: string[],
+  metrics: AnalyzedDayMetrics,
+  day: OdDayEvaluation,
+  currentGrade: DisplayGrade,
+  starLimitMin: number,
+  bindingLabel?: string,
+): void {
+  const overnightGapText = metrics.widestRaw
+    ? `${Math.round(metrics.widestRaw.lenMin)}m gap (${formatClockHhmm(metrics.widestRaw.startMin)}–${formatClockHhmm(metrics.widestRaw.endMin)})`
+    : `${Math.round(day.maxRawGapMin)}m max gap`;
+  if (bindingLabel) {
+    recommendations.push(
+      `Eliminate ${bindingLabel}'s overnight ${overnightGapText} (keeping consecutive gaps ≤ ${starLimitMin}m on both Sat and Sun) to earn ${currentGrade}★ (24/7).`,
+    );
+  } else {
+    recommendations.push(
+      `Eliminate the overnight ${overnightGapText} so consecutive departures never exceed ${starLimitMin}m to earn ${currentGrade}★ (24/7).`,
+    );
+  }
+}
+
+function appendFrequencyUpgradeRec(
+  recommendations: string[],
+  metrics: AnalyzedDayMetrics,
+  nextGrade: DisplayGrade,
+  nextTargetMaxHEff: number,
+  opts: {bothMissing?: boolean; bindingLabel?: string},
+): void {
+  const {countRaw, countActive, wMin, wHours, uniformSpacing} = metrics;
+  const {bothMissing = false, bindingLabel} = opts;
+  const neededCount = Math.max(1, Math.ceil(wMin / nextTargetMaxHEff));
+  const extraNeeded = Math.max(1, neededCount - countActive);
+  const gradeTarget = bindingLabel ? `WE ${nextGrade}` : nextGrade;
+
+  if (bothMissing) {
+    recommendations.push(
+      `Launch Saturday and Sunday service with at least ${neededCount} evenly spaced trips per day (every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach ${gradeTarget}.`,
+    );
+    return;
+  }
+
+  if (
+    countActive >= 2 &&
+    uniformSpacing !== null &&
+    uniformSpacing <= nextTargetMaxHEff + 1e-6
+  ) {
+    if (bindingLabel) {
+      const tripScope =
+        countActive === countRaw ? bindingLabel : `active-day ${bindingLabel}`;
+      recommendations.push(
+        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing}m across the ${wHours}h active day) to lift WE toward ${nextGrade} (≤ ${nextTargetMaxHEff}m) without adding trains.`,
+      );
+    } else {
+      const tripScope =
+        countActive === countRaw ? 'weekday' : 'active-day weekday';
+      recommendations.push(
+        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing}m across the ${wHours}h active day) to reach ${nextGrade} (≤ ${nextTargetMaxHEff}m) without adding trains.`,
+      );
+    }
+    return;
+  }
+
+  if (bindingLabel) {
+    recommendations.push(
+      countActive === 0
+        ? `Introduce ${bindingLabel} service with at least ${neededCount} evenly spaced trips across the ${wHours}h active day (every ≤ ${nextTargetMaxHEff}m) to reach ${gradeTarget}.`
+        : `Run ~${neededCount} evenly spaced ${bindingLabel} trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach ${gradeTarget}.`,
+    );
+  } else {
+    recommendations.push(
+      countActive === 0
+        ? `Run at least ${neededCount} evenly spaced weekday trips across the ${wHours}h active day (every ≤ ${nextTargetMaxHEff}m) to reach ${nextGrade}.`
+        : `Run ~${neededCount} evenly spaced weekday trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach ${nextGrade}.`,
+    );
+  }
+}
+
+function appendMidpointSimulationRec(
+  recommendations: string[],
+  metrics: AnalyzedDayMetrics,
+  day: OdDayEvaluation,
+  hEff: number | null,
+  tier: DistanceTier,
+  nextGrade: DisplayGrade,
+  nextTargetMaxHEff: number,
+  bindingLabel?: string,
+): void {
+  const {countRaw, widestUnforgiven, tFastMin} = metrics;
+  if (
+    countRaw < 2 ||
+    hEff === null ||
+    !widestUnforgiven ||
+    widestUnforgiven.unforgivenMin < 20
+  ) {
+    return;
+  }
+  const simulated = computeHEff(
+    [...day.departuresMod1440, widestUnforgiven.midpointMin],
+    tFastMin,
+    tier,
+  );
+  if (
+    simulated.hEff !== null &&
+    (hEff - simulated.hEff >= 1.0 || (hEff - simulated.hEff) / hEff >= 0.1)
+  ) {
+    const reachesNext = simulated.hEff <= nextTargetMaxHEff + 1e-6;
+    const tripDesc = bindingLabel
+      ? `Adding 1 ${bindingLabel} trip`
+      : 'Adding 1 trip';
+    const spacingDesc = bindingLabel
+      ? `${bindingLabel} spacing`
+      : 'effective spacing';
+    recommendations.push(
+      `${tripDesc} at ${formatClockHhmm(widestUnforgiven.midpointMin)} inside the ${formatClockHhmm(widestUnforgiven.startMin)}–${formatClockHhmm(widestUnforgiven.endMin)} lull cuts ${spacingDesc} from ~${hEff.toFixed(1)}m to ~${roundTo(simulated.hEff, 1)}m${reachesNext ? ` (reaching ${nextGrade})` : ''}.`,
+    );
+  }
+}
+
+function explainWeekendGrade(
+  tier: DistanceTier,
+  activeTier: ServiceTierEvaluation,
+  starLimitMin: number,
+): TripGradeExplanation {
+  const bounds = TIER_THRESHOLDS[tier].bounds;
+  const sum = activeTier.summary;
+  const sat = activeTier.saturday;
+  const sun = activeTier.sunday;
+  const satRank = displayGradeRank(sat.displayGrade);
+  const sunRank = displayGradeRank(sun.displayGrade);
+  const satIsWorse =
+    satRank > sunRank ||
+    (satRank === sunRank &&
+      (sat.hEff ?? Number.POSITIVE_INFINITY) >
+        (sun.hEff ?? Number.POSITIVE_INFINITY));
+  const bindingDay = satIsWorse ? sat : sun;
+  const bindingLabel = satIsWorse ? 'Saturday' : 'Sunday';
+  const otherDay = satIsWorse ? sun : sat;
+  const otherLabel = satIsWorse ? 'Sunday' : 'Saturday';
+  const bothMissing = sat.displayGrade === '—' && sun.displayGrade === '—';
+
+  const currentGrade = sum.weekendGrade;
+  const {nextGrade, nextTargetMaxHEff} = nextGradeFor(currentGrade, tier);
+  const tFastMin = bindingDay.tFastMin || activeTier.weekday.tFastMin || 0;
+  const fallbackWMin =
+    otherDay.wMin > 0
+      ? otherDay.wMin
+      : activeTier.weekday.wMin > 0
+        ? activeTier.weekday.wMin
+        : Math.max(720, 1080 - tFastMin);
+  const metrics = analyzeDayMetrics(bindingDay, tFastMin, fallbackWMin);
+  const hEff =
+    bindingDay.hEff ?? (satRank === sunRank ? sum.weekendHEff : null);
+
+  const reasons: string[] = [];
+  const recommendations: string[] = [];
+
+  if (bothMissing) {
+    reasons.push(
+      `0 scheduled Saturday or Sunday departures — ${tier} service needs effective spacing ≤ ${bounds[3][0]}m on both days for grade D.`,
+    );
+  } else if (currentGrade === '—' || metrics.countRaw === 0 || hEff === null) {
+    const otherNote =
+      otherDay.displayGrade !== '—'
+        ? ` (while ${otherLabel} scores ${otherDay.displayGrade}${otherDay.hEff !== null ? ` at ~${otherDay.hEff.toFixed(1)}m` : ''})`
+        : '';
+    reasons.push(
+      `0 scheduled ${bindingLabel} departures${otherNote}, capping the combined weekend rating at WE —.`,
+    );
+  } else if (nextGrade === 'A★') {
+    reasons.push(
+      `${bindingLabel} sets the weekend floor at ~${hEff.toFixed(1)}m (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A — misses 24/7 ★ because ${bindingLabel}'s longest overnight gap is ~${Math.round(bindingDay.maxRawGapMin)}m (needs ≤ ${starLimitMin}m).`,
+    );
+  } else if (nextTargetMaxHEff !== null) {
+    const band = tierBandText(currentGrade, tier);
+    const bothEqual =
+      sat.displayGrade === sun.displayGrade &&
+      sat.hEff !== null &&
+      sun.hEff !== null &&
+      Math.abs(sat.hEff - sun.hEff) < 1;
+    const scope = bothEqual
+      ? `Saturday and Sunday each score ${currentGrade}`
+      : `${bindingLabel} sets the weekend rating at ${currentGrade}`;
+    reasons.push(
+      `${scope}: effective spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} (${tier} ${currentGrade} = ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+    );
+  } else {
+    reasons.push(
+      `Both Saturday and Sunday meet ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m; ${bindingLabel} ~${hEff.toFixed(1)}m across ${metrics.countRaw} trips).`,
     );
   }
 
-  // 4. Peak vs. midday / weekend / transfer context (compare base grade letters)
+  if (
+    sat.displayGrade !== '—' &&
+    sun.displayGrade !== '—' &&
+    reasons.length < 4 &&
+    (sat.displayGrade !== sun.displayGrade ||
+      (sat.hEff !== null &&
+        sun.hEff !== null &&
+        Math.abs(sat.hEff - sun.hEff) >= 3))
+  ) {
+    reasons.push(
+      `${otherLabel} runs stronger at ${otherDay.displayGrade}${otherDay.hEff !== null ? ` (~${otherDay.hEff.toFixed(1)}m, ${otherDay.countRaw} trips)` : ''}, while ${bindingLabel} is ${bindingDay.displayGrade}${hEff !== null ? ` (~${hEff.toFixed(1)}m, ${metrics.countRaw} trips)` : ''}.`,
+    );
+  }
+
+  if (
+    reasons.length < 4 &&
+    currentGrade !== '—' &&
+    sum.weekdayGrade !== '—' &&
+    displayGradeRank(currentGrade) > displayGradeRank(sum.weekdayGrade)
+  ) {
+    reasons.push(
+      `Weekend service drops below weekdays (WD ${sum.weekdayGrade}${sum.weekdayHEff !== null ? ` at ~${sum.weekdayHEff.toFixed(1)}m` : ''}) down to WE ${currentGrade}.`,
+    );
+  }
+
+  if (reasons.length < 4) {
+    appendBunchingReason(reasons, metrics, hEff, bindingLabel);
+  }
+  if (reasons.length < 4) {
+    appendWidestGapReason(
+      reasons,
+      metrics,
+      hEff,
+      nextTargetMaxHEff ?? bounds[0][0],
+      bindingLabel,
+    );
+  }
+
+  if (nextGrade === 'A★') {
+    appendOvernightStarRec(
+      recommendations,
+      metrics,
+      bindingDay,
+      currentGrade,
+      starLimitMin,
+      bindingLabel,
+    );
+  } else if (nextGrade !== null && nextTargetMaxHEff !== null) {
+    appendFrequencyUpgradeRec(
+      recommendations,
+      metrics,
+      nextGrade,
+      nextTargetMaxHEff,
+      {bothMissing, bindingLabel},
+    );
+    appendMidpointSimulationRec(
+      recommendations,
+      metrics,
+      bindingDay,
+      hEff,
+      tier,
+      nextGrade,
+      nextTargetMaxHEff,
+      bindingLabel,
+    );
+
+    if (
+      recommendations.length < 3 &&
+      otherDay.displayGrade !== '—' &&
+      displayGradeRank(otherDay.displayGrade) > displayGradeRank(nextGrade)
+    ) {
+      recommendations.push(
+        `Also keep ${otherLabel} (currently ${otherDay.displayGrade}) at or under ≤ ${nextTargetMaxHEff}m so both weekend days qualify for WE ${nextGrade}.`,
+      );
+    } else if (
+      recommendations.length < 3 &&
+      currentGrade !== '—' &&
+      sum.weekdayGrade !== '—' &&
+      displayGradeRank(currentGrade) > displayGradeRank(sum.weekdayGrade)
+    ) {
+      recommendations.push(
+        `Match weekday service levels (${sum.weekdayGrade}) on Saturday and Sunday for a consistent DAILY ${sum.weekdayGrade} rating.`,
+      );
+    }
+  }
+
+  if (recommendations.length === 0) {
+    recommendations.push(
+      `Already at ${tier}'s highest weekend rating (${currentGrade}) — keep Saturday and Sunday intervals even.`,
+    );
+  }
+
+  return {
+    currentGrade,
+    nextGrade,
+    nextTargetMaxHEff,
+    reasons: reasons.slice(0, 4),
+    recommendations: recommendations.slice(0, 3),
+  };
+}
+
+function explainWeekdayGrade(
+  trip: TripSnapshot,
+  activeTier: ServiceTierEvaluation,
+  starLimitMin: number,
+): TripGradeExplanation {
+  const tier = trip.tier;
+  const bounds = TIER_THRESHOLDS[tier].bounds;
+  const sum = activeTier.summary;
+  const wd = activeTier.weekday;
+  const currentGrade = sum.weekdayGrade;
+  const {nextGrade, nextTargetMaxHEff} = nextGradeFor(currentGrade, tier);
+
+  const tFastMin = wd.tFastMin || 0;
+  const metrics = analyzeDayMetrics(
+    wd,
+    tFastMin,
+    Math.max(720, 1080 - tFastMin),
+  );
+  const hEff = sum.weekdayHEff ?? wd.hEff;
+
+  const reasons: string[] = [];
+  const recommendations: string[] = [];
+
+  if (currentGrade === '—' || metrics.countRaw === 0 || hEff === null) {
+    reasons.push(
+      `0 scheduled weekday departures — ${tier} service needs effective spacing ≤ ${bounds[3][0]}m for grade D.`,
+    );
+  } else if (nextGrade === 'A★') {
+    reasons.push(
+      `Effective weekday spacing is ~${hEff.toFixed(1)}m (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A (≤ ${bounds[0][0]}m) — misses 24/7 ★ because the longest overnight gap is ~${Math.round(wd.maxRawGapMin)}m (needs ≤ ${starLimitMin}m).`,
+    );
+  } else if (nextTargetMaxHEff !== null) {
+    const band = tierBandText(currentGrade, tier);
+    reasons.push(
+      `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} (${tier} ${currentGrade} = ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+    );
+  } else {
+    reasons.push(
+      `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} — already at ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m).`,
+    );
+  }
+
+  appendBunchingReason(reasons, metrics, hEff);
+  appendWidestGapReason(
+    reasons,
+    metrics,
+    hEff,
+    nextTargetMaxHEff ?? bounds[0][0],
+  );
+
   if (activeTier.weekdayPeriods && currentGrade !== '—') {
     const {amPeak, midday, pmPeak} = activeTier.weekdayPeriods;
     if (
@@ -624,59 +733,32 @@ export function explainTripGrade(
     }
   }
 
-  // Build actionable recommendations for the next grade
   if (nextGrade === 'A★') {
-    const overnightGapText = widestRaw
-      ? `${Math.round(widestRaw.lenMin)}m gap (${fmtClock(widestRaw.startMin)}–${fmtClock(widestRaw.endMin)})`
-      : `${Math.round(wd.maxRawGapMin)}m max gap`;
-    recommendations.push(
-      `Eliminate the overnight ${overnightGapText} so consecutive departures never exceed ${starLimitMin}m to earn ${currentGrade}★ (24/7).`,
+    appendOvernightStarRec(
+      recommendations,
+      metrics,
+      wd,
+      currentGrade,
+      starLimitMin,
     );
   } else if (nextGrade !== null && nextTargetMaxHEff !== null) {
-    if (
-      countActive >= 2 &&
-      uniformSpacing !== null &&
-      uniformSpacing <= nextTargetMaxHEff + 1e-6
-    ) {
-      const tripScope =
-        countActive === countRaw ? 'weekday' : 'active-day weekday';
-      recommendations.push(
-        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing}m across the ${wHours}h active day) to reach ${nextGrade} (≤ ${nextTargetMaxHEff}m) without adding trains.`,
-      );
-    } else {
-      const neededCount = Math.max(1, Math.ceil(wMin / nextTargetMaxHEff));
-      const extraNeeded = Math.max(1, neededCount - countActive);
-      recommendations.push(
-        countActive === 0
-          ? `Run at least ${neededCount} evenly spaced weekday trips across the ${wHours}h active day (every ≤ ${nextTargetMaxHEff}m) to reach ${nextGrade}.`
-          : `Run ~${neededCount} evenly spaced weekday trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach ${nextGrade}.`,
-      );
-    }
+    appendFrequencyUpgradeRec(
+      recommendations,
+      metrics,
+      nextGrade,
+      nextTargetMaxHEff,
+      {},
+    );
+    appendMidpointSimulationRec(
+      recommendations,
+      metrics,
+      wd,
+      hEff,
+      tier,
+      nextGrade,
+      nextTargetMaxHEff,
+    );
 
-    // Midpoint gap-fill simulation when at least 2 trains exist
-    if (
-      countRaw >= 2 &&
-      hEff !== null &&
-      widestUnforgiven &&
-      widestUnforgiven.unforgivenMin >= 20
-    ) {
-      const simulated = computeHEff(
-        [...wd.departuresMod1440, widestUnforgiven.midpointMin],
-        tFastMin,
-        tier,
-      );
-      if (
-        simulated.hEff !== null &&
-        (hEff - simulated.hEff >= 1.0 || (hEff - simulated.hEff) / hEff >= 0.1)
-      ) {
-        const reachesNext = simulated.hEff <= nextTargetMaxHEff + 1e-6;
-        recommendations.push(
-          `Adding 1 trip at ${fmtClock(widestUnforgiven.midpointMin)} inside the ${fmtClock(widestUnforgiven.startMin)}–${fmtClock(widestUnforgiven.endMin)} lull cuts effective spacing from ~${hEff.toFixed(1)}m to ~${roundTo(simulated.hEff, 1)}m${reachesNext ? ` (reaching ${nextGrade})` : ''}.`,
-        );
-      }
-    }
-
-    // Surface weakest multi-hop / transfer leg bottleneck when applicable
     if (
       activeTier.slug === 'combined' &&
       trip.transferSummary &&
@@ -703,7 +785,6 @@ export function explainTripGrade(
     }
   }
 
-  // Weekend parity note
   if (
     recommendations.length < 3 &&
     currentGrade !== '—' &&
@@ -735,4 +816,24 @@ export function explainTripGrade(
     reasons: reasons.slice(0, 4),
     recommendations: recommendations.slice(0, 3),
   };
+}
+
+/**
+ * Generates up to 4 diagnostic reasons behind `activeTier`'s current WaitGrade and
+ * up to 3 concrete schedule improvements to reach the next grade (or `A★` for 24/7).
+ *
+ * Contract:
+ * - In `'weekend'` mode, evaluates the worse (binding) day of Saturday and Sunday.
+ * - Uses {@link computeHEff} to simulate adding 1 trip at the widest un-forgiven gap midpoint.
+ * - Returns `nextGrade: null` and `nextTargetMaxHEff: null` when already at the tier's ceiling.
+ */
+export function explainTripGrade(
+  trip: TripSnapshot,
+  activeTier: ServiceTierEvaluation,
+  dayMode: ExplainDayMode = 'weekday',
+): TripGradeExplanation {
+  const starLimitMin = trip.tier === 'Urban' ? 30 : 60;
+  return dayMode === 'weekend'
+    ? explainWeekendGrade(trip.tier, activeTier, starLimitMin)
+    : explainWeekdayGrade(trip, activeTier, starLimitMin);
 }

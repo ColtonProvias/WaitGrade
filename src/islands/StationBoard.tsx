@@ -1,16 +1,26 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
 import {buildCsv, triggerFileDownload} from '../core/export.js';
 import {computeReachableFeeds, scoreStationSearch} from '../core/search.js';
-import {displayGradeRank} from '../core/tiers.js';
+import {
+  compareGradePairs,
+  pickBestGradeRow,
+  shouldCondenseDaily,
+} from '../core/tiers.js';
 import type {
   SiteIndex,
   StationDestinationRow,
   StationHubSnapshot,
-  StationServiceLine,
 } from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
 import {fmtDur, fmtKm} from '../design-system/tokens.js';
+import {loadClientSiteIndex} from './client-index.js';
+import {
+  type ResolvedBranch,
+  type ResolvedServiceLine,
+  StationLineCard,
+  renderLineBadge,
+} from './StationLineCard.tsx';
 
 const AUTO_SHOW_ALL_THRESHOLD = 30;
 const INITIAL_COLLAPSED_COUNT = 20;
@@ -24,28 +34,6 @@ export interface StationBoardProps {
   indexedStationSlugs: readonly string[];
   stationFeeds?: readonly string[];
   feedGraph?: Readonly<Record<string, readonly string[]>>;
-}
-
-let cachedIndexStations: SiteIndex['stations'] | null = null;
-let pendingIndexLoad: Promise<SiteIndex['stations']> | null = null;
-
-function loadNetworkStationsOnce(): Promise<SiteIndex['stations']> {
-  if (cachedIndexStations) {
-    return Promise.resolve(cachedIndexStations);
-  }
-  if (!pendingIndexLoad) {
-    pendingIndexLoad = fetch('/data/v1/index.json')
-      .then((res) => (res.ok ? (res.json() as Promise<SiteIndex>) : null))
-      .then((payload) => {
-        const list = payload?.stations ?? [];
-        if (list.length > 0) {
-          cachedIndexStations = list;
-        }
-        return list;
-      })
-      .catch(() => []);
-  }
-  return pendingIndexLoad;
 }
 
 function downloadStationCsv(
@@ -102,15 +90,13 @@ export function StationBoard({
   const [viewMode, setViewMode] = useState<ViewMode>(
     hasServiceLines ? 'lines' : 'list',
   );
-  const [activeLineId, setActiveLineId] = useState<string>('ALL');
+  const [activeLineId, setActiveLineId] = useState('ALL');
   const [openLines, setOpenLines] = useState<Record<string, boolean>>(() =>
     allServiceLines.length === 1 ? {[allServiceLines[0].id]: true} : {},
   );
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [expanded, setExpanded] = useState(false);
-  const [allStations, setAllStations] = useState<SiteIndex['stations']>(
-    cachedIndexStations ?? [],
-  );
+  const [allStations, setAllStations] = useState<SiteIndex['stations']>([]);
   const [loadingNetwork, setLoadingNetwork] = useState(false);
 
   const indexedSet = useMemo(
@@ -129,8 +115,9 @@ export function StationBoard({
     }
     let active = true;
     setLoadingNetwork(true);
-    loadNetworkStationsOnce().then((list) => {
+    loadClientSiteIndex().then((payload) => {
       if (active) {
+        const list = payload?.stations ?? [];
         if (list.length > 0) {
           setAllStations(list);
         }
@@ -185,11 +172,7 @@ export function StationBoard({
     if (sortBy === 'grade') {
       copy.sort(
         (a, b) =>
-          displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
-          displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
-          (a.wdHEff ?? Number.POSITIVE_INFINITY) -
-            (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
-          (a.durMin ?? 9999) - (b.durMin ?? 9999),
+          compareGradePairs(a, b) || (a.durMin ?? 9999) - (b.durMin ?? 9999),
       );
     } else if (sortBy === 'duration') {
       copy.sort(
@@ -210,19 +193,6 @@ export function StationBoard({
     ? sorted
     : sorted.slice(0, INITIAL_COLLAPSED_COUNT);
   const hiddenCount = sorted.length - visibleRows.length;
-
-  interface ResolvedBranch {
-    directionLabel: string;
-    position?: 'before' | 'after';
-    rows: StationDestinationRow[];
-  }
-
-  interface ResolvedServiceLine {
-    line: StationServiceLine;
-    branches: ResolvedBranch[];
-    uniqueStopCount: number;
-    bestRow: StationDestinationRow | null;
-  }
 
   const operatorFilteredLines = useMemo(() => {
     return allServiceLines.filter(
@@ -247,7 +217,6 @@ export function StationBoard({
       const allRowsInLine: StationDestinationRow[] = [];
 
       for (const br of line.branches) {
-        const allBrRows: StationDestinationRow[] = [];
         const matchedBrRows: StationDestinationRow[] = [];
         const branchMetaMatch =
           !!q && br.directionLabel.toLowerCase().includes(q);
@@ -257,7 +226,6 @@ export function StationBoard({
           if (!row) {
             continue;
           }
-          allBrRows.push(row);
           if (
             !q ||
             lineMetaMatch ||
@@ -270,14 +238,13 @@ export function StationBoard({
           }
         }
 
-        const chosen = matchedBrRows.length > 0 ? matchedBrRows : [];
-        if (chosen.length > 0) {
+        if (matchedBrRows.length > 0) {
           branches.push({
             directionLabel: br.directionLabel,
             ...(br.position ? {position: br.position} : {}),
-            rows: chosen,
+            rows: matchedBrRows,
           });
-          for (const r of chosen) {
+          for (const r of matchedBrRows) {
             uniqueSlugs.add(r.destSlug);
             allRowsInLine.push(r);
           }
@@ -289,15 +256,9 @@ export function StationBoard({
       }
 
       const operating = allRowsInLine.filter((r) => r.wdGrade !== '—');
-      const bestPool = operating.length > 0 ? operating : allRowsInLine;
-      const bestRow =
-        [...bestPool].sort(
-          (a, b) =>
-            displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
-            displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
-            (a.wdHEff ?? Number.POSITIVE_INFINITY) -
-              (b.wdHEff ?? Number.POSITIVE_INFINITY),
-        )[0] ?? null;
+      const bestRow = pickBestGradeRow(
+        operating.length > 0 ? operating : allRowsInLine,
+      );
 
       out.push({
         line,
@@ -392,40 +353,6 @@ export function StationBoard({
       return 'Check times';
     }
     return 'Plan ahead';
-  };
-
-  const formatWaitShort = (row: StationDestinationRow) => {
-    if (row.wdGrade === '—') {
-      return row.weHEff !== null
-        ? `Wknd every ~${Math.round(row.weHEff)}m`
-        : 'Wknd only';
-    }
-    if (row.weGrade === '—') {
-      return row.wdHEff !== null
-        ? `WD every ~${Math.round(row.wdHEff)}m`
-        : 'WD only';
-    }
-    return row.wdHEff !== null ? `every ~${Math.round(row.wdHEff)}m` : '—';
-  };
-
-  const renderLineBadge = (line: StationServiceLine, small = false) => {
-    const bullet = isBulletShortName(line.shortName);
-    const badgeClass = bullet
-      ? `line-bullet${small ? ' line-bullet--sm' : ''}`
-      : `line-pill${small ? ' line-pill--sm' : ''}`;
-    return (
-      <span
-        class={badgeClass}
-        style={
-          {
-            '--line-color': line.color,
-            '--line-text-color': line.textColor ?? '#FFFFFF',
-          } as Record<string, string>
-        }
-      >
-        {line.shortName}
-      </span>
-    );
   };
 
   const allVisibleExpanded =
@@ -626,308 +553,36 @@ export function StationBoard({
             </div>
           ) : (
             <div class="island-stack island-stack--sm">
-              {visibleLines.map(
-                ({line, branches, uniqueStopCount, bestRow}) => {
-                  const isOpen =
-                    Boolean(openLines[line.id]) ||
-                    allServiceLines.length === 1 ||
-                    activeLineId === line.id ||
-                    q.length > 0;
-                  const canCollapse =
-                    allServiceLines.length > 1 &&
-                    activeLineId === 'ALL' &&
-                    q.length === 0;
-                  const bullet = isBulletShortName(line.shortName);
-                  const heading = bullet
-                    ? line.longName || `${line.operator} ${line.shortName}`
-                    : line.longName && line.longName !== line.shortName
-                      ? `${line.shortName} · ${line.longName}`
-                      : line.shortName;
-                  const dirSummary = branches
-                    .map((b) => b.directionLabel)
-                    .slice(0, 2)
-                    .join(' ↔ ');
-
-                  const hasPos = branches.some((b) => b.position !== undefined);
-                  const beforeBranches = hasPos
-                    ? branches.filter((b) => b.position === 'before')
-                    : branches.length >= 2
-                      ? [branches[0]]
-                      : [];
-                  const afterBranches = hasPos
-                    ? branches.filter((b) => b.position !== 'before')
-                    : branches.length >= 2
-                      ? branches.slice(1)
-                      : branches;
-
-                  const currentRailClass =
-                    beforeBranches.length === 0 && afterBranches.length === 0
-                      ? 'line-rail is-only'
-                      : beforeBranches.length === 0
-                        ? 'line-rail is-first'
-                        : afterBranches.length === 0
-                          ? 'line-rail is-last'
-                          : 'line-rail';
-
-                  const renderBranchBlock = (
-                    branch: ResolvedBranch,
-                    isBefore: boolean,
-                    showHeaderCols: boolean,
-                    isFirstBefore: boolean,
-                    isLastAfter: boolean,
-                  ) => {
-                    const displayRows = isBefore
-                      ? [...branch.rows].reverse()
-                      : branch.rows;
-                    return (
-                      <div
-                        key={`${line.id}__${isBefore ? 'b' : 'a'}__${branch.directionLabel}`}
-                      >
-                        <div
-                          class={`sb-branch-bar${isBefore ? ' sb-branch-bar--before' : ''}`}
-                        >
-                          <span class="sb-branch-label">
-                            {isBefore
-                              ? `From ${branch.directionLabel}`
-                              : `→ Toward ${branch.directionLabel}`}{' '}
-                            · {displayRows.length}{' '}
-                            {displayRows.length === 1 ? 'stop' : 'stops'}
-                          </span>
-                          {showHeaderCols && (
-                            <div class="line-col-desktop sb-branch-cols">
-                              <span class="mono sb-col-ride">RIDE</span>
-                              <span class="mono sb-col-wait">EFF. SPACING</span>
-                              <span class="mono sb-col-grade">WAITGRADE</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {displayRows.map((row, rIdx) => {
-                          const tripKey = `${station.slug}/${row.destSlug}`;
-                          const hasTripPage =
-                            indexedSet.has(row.destSlug) &&
-                            row.destSlug !== station.slug;
-                          const condenses =
-                            row.wdGrade === row.weGrade && row.wdGrade !== '—';
-                          const rideShort =
-                            row.durMin !== null
-                              ? `~${fmtDur(row.durMin)}`
-                              : '—';
-                          const waitShort = formatWaitShort(row);
-                          const railClass = isBefore
-                            ? isFirstBefore && rIdx === 0
-                              ? 'line-rail is-first'
-                              : 'line-rail'
-                            : isLastAfter && rIdx === displayRows.length - 1
-                              ? 'line-rail is-last'
-                              : 'line-rail';
-
-                          const inner = (
-                            <div
-                              class={`line-table-row${hasTripPage ? '' : ' is-static'}`}
-                            >
-                              <div class="sb-row-left">
-                                <span
-                                  class={railClass}
-                                  style={
-                                    {
-                                      '--line-color': line.color,
-                                    } as Record<string, string>
-                                  }
-                                >
-                                  <span class="line-rail-dot" />
-                                </span>
-                                <div class="island-flex-min0 sb-row-content">
-                                  <div class="sb-row-title-line">
-                                    <span class="sb-row-dest">
-                                      {row.destName}
-                                    </span>
-                                    {hasTripPage && (
-                                      <span
-                                        class="sb-row-arrow"
-                                        aria-hidden="true"
-                                      >
-                                        →
-                                      </span>
-                                    )}
-                                    {!hasTripPage && (
-                                      <span class="sb-summary-tag">
-                                        Summary only
-                                      </span>
-                                    )}
-                                    {row.directWdGrade &&
-                                      row.directWdGrade !== row.wdGrade && (
-                                        <span class="mono sb-xfer-pill">
-                                          Transfer (Direct {row.directWdGrade})
-                                        </span>
-                                      )}
-                                  </div>
-                                  <div class="sb-row-sub">
-                                    {row.tier} · {fmtKm(row.distanceKm)}
-                                    <span class="line-meta-mobile">
-                                      {' '}
-                                      · {rideShort} · {waitShort}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div class="sb-row-right">
-                                <div class="line-col-desktop">
-                                  <span class="mono sb-cell-ride">
-                                    {rideShort}
-                                  </span>
-                                  <span class="mono sb-cell-wait">
-                                    {waitShort}
-                                  </span>
-                                </div>
-                                <div
-                                  class="island-shrink-0"
-                                  dangerouslySetInnerHTML={{
-                                    __html: renderBadgeHtml({
-                                      wd: row.wdGrade,
-                                      we: row.weGrade,
-                                      size: 'compact',
-                                      lockup: 'none',
-                                      condense: condenses,
-                                      width: 'fixed',
-                                    }),
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          );
-
-                          return hasTripPage ? (
-                            <a
-                              key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
-                              href={`/trip/${tripKey}`}
-                              class="island-row-link"
-                            >
-                              {inner}
-                            </a>
-                          ) : (
-                            <div
-                              key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
-                            >
-                              {inner}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  };
-
-                  return (
-                    <section key={line.id} class="web-card sb-card">
-                      <button
-                        type="button"
-                        aria-expanded={canCollapse ? isOpen : undefined}
-                        onClick={() => {
-                          if (!canCollapse) {
-                            return;
-                          }
-                          setOpenLines((prev) => ({
-                            ...prev,
-                            [line.id]: !prev[line.id],
-                          }));
-                        }}
-                        class={`sb-line-head-btn${canCollapse ? ' is-collapsible' : ''}`}
-                      >
-                        <span class="sb-line-head-left">
-                          {renderLineBadge(line)}
-                          <span class="island-flex-min0 sb-line-head-meta">
-                            <span class="sb-line-title">{heading}</span>
-                            <span class="sb-line-sub">
-                              {uniqueStopCount}{' '}
-                              {uniqueStopCount === 1 ? 'stop' : 'stops'}
-                              {dirSummary ? ` · ${dirSummary}` : ''}
-                            </span>
-                          </span>
-                        </span>
-
-                        <span class="sb-line-head-right">
-                          {bestRow && (
-                            <span
-                              dangerouslySetInnerHTML={{
-                                __html: renderBadgeHtml({
-                                  wd: bestRow.wdGrade,
-                                  we: bestRow.weGrade,
-                                  size: 'compact',
-                                  lockup: 'none',
-                                  condense:
-                                    bestRow.wdGrade === bestRow.weGrade &&
-                                    bestRow.wdGrade !== '—',
-                                  width: 'fixed',
-                                }),
-                              }}
-                            />
-                          )}
-                          {canCollapse && (
-                            <span class="mono sb-line-caret" aria-hidden="true">
-                              {isOpen ? '▾' : '▸'}
-                            </span>
-                          )}
-                        </span>
-                      </button>
-
-                      {isOpen && (
-                        <div class="sb-branches-wrap">
-                          {beforeBranches.map((br, bIdx) =>
-                            renderBranchBlock(
-                              br,
-                              true,
-                              bIdx === 0,
-                              bIdx === 0,
-                              false,
-                            ),
-                          )}
-
-                          <div class="sb-current-row">
-                            <div class="sb-row-left">
-                              <span
-                                class={currentRailClass}
-                                style={
-                                  {
-                                    '--line-color': line.color,
-                                  } as Record<string, string>
-                                }
-                              >
-                                <span class="sb-current-dot" />
-                              </span>
-                              <div class="island-flex-min0 sb-row-content">
-                                <div class="sb-row-title-line">
-                                  <span class="sb-current-name">
-                                    {station.name}
-                                  </span>
-                                  <span class="sb-current-badge">
-                                    THIS STATION
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                            {station.code && (
-                              <span class="station-code-pill sb-current-code">
-                                {station.code}
-                              </span>
-                            )}
-                          </div>
-
-                          {afterBranches.map((br, bIdx) =>
-                            renderBranchBlock(
-                              br,
-                              false,
-                              beforeBranches.length === 0 && bIdx === 0,
-                              false,
-                              bIdx === afterBranches.length - 1,
-                            ),
-                          )}
-                        </div>
-                      )}
-                    </section>
-                  );
-                },
-              )}
+              {visibleLines.map((item) => {
+                const {line} = item;
+                const isOpen =
+                  Boolean(openLines[line.id]) ||
+                  allServiceLines.length === 1 ||
+                  activeLineId === line.id ||
+                  q.length > 0;
+                const canCollapse =
+                  allServiceLines.length > 1 &&
+                  activeLineId === 'ALL' &&
+                  q.length === 0;
+                return (
+                  <StationLineCard
+                    key={line.id}
+                    item={item}
+                    stationName={station.name}
+                    stationCode={station.code}
+                    stationSlug={station.slug}
+                    indexedSet={indexedSet}
+                    isOpen={isOpen}
+                    canCollapse={canCollapse}
+                    onToggleOpen={() =>
+                      setOpenLines((prev) => ({
+                        ...prev,
+                        [line.id]: !prev[line.id],
+                      }))
+                    }
+                  />
+                );
+              })}
             </div>
           )}
         </>
@@ -980,8 +635,7 @@ export function StationBoard({
                 const tripKey = `${station.slug}/${row.destSlug}`;
                 const hasTripPage =
                   indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
-                const condenses =
-                  row.wdGrade === row.weGrade && row.wdGrade !== '—';
+                const condenses = shouldCondenseDaily(row.wdGrade, row.weGrade);
                 const wdStr =
                   row.wdHEff === null
                     ? '0 weekday trains'

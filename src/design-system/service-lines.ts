@@ -1,15 +1,23 @@
 import type {FeedRouteRecord} from '../core/types.js';
 
-/** Canonical line display name and brand color tuple derived from GTFS route data. */
+/** Canonical transit line badge styling and labels normalized from GTFS route data. */
 export interface NormalizedFeedService {
+  /** Stable identifier used for route grouping and sorting (e.g. `'7'`, `'GS'`, GTFS `route.id`). */
   key: string;
+  /** Compact rider-facing route code (e.g. `'7'`, `'S'`, `'Caltrain Local'`). */
   shortName: string;
+  /** Optional descriptive line/branch name omitted when redundant with `shortName`. */
   longName?: string;
+  /** Hex background color compliant with agency identity defaults. */
   color: string;
+  /** Foreground text hex color chosen for legible contrast against `color`. */
   textColor?: string;
 }
 
-/** Returns true when a service short name should render as a circular bullet. */
+/**
+ * Returns true when a normalized route `shortName` is 2 or fewer trimmed characters
+ * and should render as a circular subway-style bullet rather than a rectangular pill.
+ */
 export function isBulletShortName(shortName: string): boolean {
   return shortName.trim().length <= 2;
 }
@@ -107,7 +115,11 @@ const CTA_COLORS: Record<string, {color: string; textColor?: string}> = {
   Y: {color: '#F9E300', textColor: '#0B0D10'},
 };
 
-/** Normalizes GTFS route fields into canonical line display names and colors. */
+/**
+ * Normalizes raw GTFS route fields into canonical WaitGrade line branding and grouping keys
+ * (collapsing rush-hour express variants like 6/6X, branching agency colors, etc.).
+ * Keep in sync with `crates/waitgrade-core/src/service_lines.rs`.
+ */
 export function normalizeFeedService(
   feedId: string,
   route: FeedRouteRecord,
@@ -343,7 +355,11 @@ export function normalizeFeedService(
   };
 }
 
-/** Returns a deterministic display sort rank for a normalized transit service line. */
+/**
+ * Returns the deterministic display sort rank for a normalized transit service line.
+ * Lower values sort first; unknown lines/feeds receive sentinel ranks (`500` for MTA Subway, `999` otherwise).
+ * Keep in sync with `crates/waitgrade-core/src/service_lines.rs`.
+ */
 export function serviceLineSortRank(feedId: string, shortName: string): number {
   if (feedId.toLowerCase() === 'mta-subway') {
     const idx = MTA_SUBWAY_ORDER.indexOf(shortName.trim());
@@ -352,7 +368,11 @@ export function serviceLineSortRank(feedId: string, shortName: string): number {
   return 999;
 }
 
-/** Returns hub-size transfer penalty in minutes (`4m`..`9m`) from distinct service count at the interchange. */
+/**
+ * Returns the fixed interchange penalty in minutes (`4m`..`9m`) calibrated from the
+ * count of distinct services stopping at a transfer hub.
+ * Keep in sync with `crates/waitgrade-core/src/service_lines.rs`.
+ */
 export function hubTransferPenaltyMin(distinctServiceCount: number): number {
   if (distinctServiceCount <= 2) {
     return 4;
@@ -366,164 +386,129 @@ export function hubTransferPenaltyMin(distinctServiceCount: number): number {
   return 9;
 }
 
-/** Infers the canonical feed identifier from a feed's display name. */
+type FeedInferenceRule = readonly [
+  match: (normalizedName: string) => boolean,
+  feedId: string,
+];
+
+const FEED_INFERENCE_RULES: readonly FeedInferenceRule[] = [
+  [
+    (s) => (s.includes('mdot') || s.includes('maryland')) && s.includes('marc'),
+    'marc',
+  ],
+  [
+    (s) =>
+      (s.includes('mdot') || s.includes('maryland')) &&
+      (s.includes('light rail') || s.includes('lrt')),
+    'mdot-lrt',
+  ],
+  [(s) => s.includes('mdot') || s.includes('maryland'), 'mdot-metro'],
+  [(s) => s.includes('marc'), 'marc'],
+  [(s) => s.includes('vre') || s.includes('virginia railway'), 'vre'],
+  [(s) => s.includes('wmata'), 'wmata-rail'],
+  [(s) => s.includes('mbta'), 'mbta'],
+  [
+    (s) =>
+      s.includes('septa') && (s.includes('rail') || s.includes('regional')),
+    'septa-rail',
+  ],
+  [(s) => s.includes('septa'), 'septa-metro'],
+  [(s) => s.includes('patco'), 'patco'],
+  [
+    (s) =>
+      (s.includes('la metro') || s.includes('lacmta')) &&
+      (s.includes('brt') || s.includes('bus')),
+    'lametro-brt',
+  ],
+  [(s) => s.includes('la metro') || s.includes('lacmta'), 'lametro-rail'],
+  [(s) => s.includes('metrolink'), 'metrolink'],
+  [(s) => s.includes('ttc') || s.includes('toronto transit'), 'ttc'],
+  [(s) => s.includes('go transit'), 'go-transit'],
+  [
+    (s) => s.includes('up express') || s.includes('union pearson'),
+    'up-express',
+  ],
+  [(s) => s.includes('sound transit'), 'sound-transit'],
+  [(s) => s.includes('king county'), 'kc-metro-rapid'],
+  [(s) => s.includes('community transit'), 'community-transit-swift'],
+  [(s) => s.includes('washington state ferries') || s.includes('wsf'), 'wsf'],
+  [(s) => s.includes('seattle') && s.includes('monorail'), 'seattle-monorail'],
+  [
+    (s) =>
+      (s.includes('stm') || s.includes('montréal') || s.includes('montreal')) &&
+      s.includes('exo'),
+    'exo-trains',
+  ],
+  [
+    (s) =>
+      (s.includes('stm') || s.includes('montréal') || s.includes('montreal')) &&
+      s.includes('rem'),
+    'rem',
+  ],
+  [
+    (s) =>
+      s.includes('stm') || s.includes('montréal') || s.includes('montreal'),
+    'stm',
+  ],
+  [(s) => s === 'rem' || s.includes('réseau express'), 'rem'],
+  [(s) => s.includes('exo'), 'exo-trains'],
+  [(s) => s.includes('south shore') || s.includes('nictd'), 'south-shore'],
+  [(s) => s.includes('pace'), 'pace-pulse'],
+  [
+    (s) => s === 'ace' || s.startsWith('ace ') || s.includes('altamont'),
+    'ace-rail',
+  ],
+  [
+    (s) => s.includes('sf bay ferry') || s.includes('san francisco bay ferry'),
+    'sf-bay-ferry',
+  ],
+  [(s) => s.includes('golden gate'), 'gg-ferry'],
+  [(s) => s.includes('ac transit'), 'ac-transit-brt'],
+  [(s) => s.includes('nyc ferry'), 'nyc-ferry'],
+  [(s) => s.includes('staten island ferry'), 'si-ferry'],
+  [(s) => s.includes('ny waterway'), 'ny-waterway'],
+  [(s) => s.includes('roosevelt island') || s.includes('rioc'), 'rioc-tram'],
+  [
+    (s) => s.includes('ctrail') || s.includes('hartford line'),
+    'ctrail-hartford',
+  ],
+  [(s) => s.includes('metro-north') || s.includes('mnr'), 'mnr'],
+  [(s) => s.includes('lirr') || s.includes('long island'), 'lirr'],
+  [
+    (s) =>
+      s.includes('nyc subway') ||
+      s.includes('mta subway') ||
+      s.includes('mta nyct') ||
+      s.includes('new york city transit') ||
+      (s.includes('mta') && s.includes('subway')) ||
+      s === 'subway' ||
+      s === 'mta',
+    'mta-subway',
+  ],
+  [(s) => s.includes('bart'), 'bart'],
+  [(s) => s.includes('caltrain'), 'caltrain'],
+  [(s) => s.includes('vta'), 'vta'],
+  [(s) => s.includes('muni'), 'muni'],
+  [(s) => s.includes('cta'), 'cta'],
+  [(s) => s.includes('nj transit') || s.includes('njt'), 'njt-rail'],
+  [(s) => s.includes('metra'), 'metra'],
+  [(s) => s.includes('path'), 'path'],
+  [(s) => s.includes('smart'), 'smart'],
+  [(s) => s.includes('amtrak'), 'amtrak'],
+];
+
+/**
+ * Infers the canonical WaitGrade feed slug from a human-readable operator/feed display name.
+ * Evaluates ordered substring/exact rules first (so compound names like MDOT MARC or STM Exo
+ * resolve before generic agency fallbacks) and slugs unrecognized names to kebab-case.
+ * Keep in sync with `crates/waitgrade-core/src/service_lines.rs`.
+ */
 export function inferFeedIdFromName(feedName: string): string {
   const s = feedName.trim().toLowerCase();
-  if (s.includes('mdot') || s.includes('maryland')) {
-    if (s.includes('marc')) {
-      return 'marc';
+  for (const [matches, feedId] of FEED_INFERENCE_RULES) {
+    if (matches(s)) {
+      return feedId;
     }
-    if (s.includes('light rail') || s.includes('lrt')) {
-      return 'mdot-lrt';
-    }
-    return 'mdot-metro';
-  }
-  if (s.includes('marc')) {
-    return 'marc';
-  }
-  if (s.includes('vre') || s.includes('virginia railway')) {
-    return 'vre';
-  }
-  if (s.includes('wmata')) {
-    return 'wmata-rail';
-  }
-  if (s.includes('mbta')) {
-    return 'mbta';
-  }
-  if (s.includes('septa')) {
-    return s.includes('rail') || s.includes('regional')
-      ? 'septa-rail'
-      : 'septa-metro';
-  }
-  if (s.includes('patco')) {
-    return 'patco';
-  }
-  if (s.includes('la metro') || s.includes('lacmta')) {
-    return s.includes('brt') || s.includes('bus')
-      ? 'lametro-brt'
-      : 'lametro-rail';
-  }
-  if (s.includes('metrolink')) {
-    return 'metrolink';
-  }
-  if (s.includes('ttc') || s.includes('toronto transit')) {
-    return 'ttc';
-  }
-  if (s.includes('go transit')) {
-    return 'go-transit';
-  }
-  if (s.includes('up express') || s.includes('union pearson')) {
-    return 'up-express';
-  }
-  if (s.includes('sound transit')) {
-    return 'sound-transit';
-  }
-  if (s.includes('king county')) {
-    return 'kc-metro-rapid';
-  }
-  if (s.includes('community transit')) {
-    return 'community-transit-swift';
-  }
-  if (s.includes('washington state ferries') || s.includes('wsf')) {
-    return 'wsf';
-  }
-  if (s.includes('seattle') && s.includes('monorail')) {
-    return 'seattle-monorail';
-  }
-  if (s.includes('stm') || s.includes('montréal') || s.includes('montreal')) {
-    if (s.includes('exo')) {
-      return 'exo-trains';
-    }
-    if (s.includes('rem')) {
-      return 'rem';
-    }
-    return 'stm';
-  }
-  if (s === 'rem' || s.includes('réseau express')) {
-    return 'rem';
-  }
-  if (s.includes('exo')) {
-    return 'exo-trains';
-  }
-  if (s.includes('south shore') || s.includes('nictd')) {
-    return 'south-shore';
-  }
-  if (s.includes('pace')) {
-    return 'pace-pulse';
-  }
-  if (s === 'ace' || s.startsWith('ace ') || s.includes('altamont')) {
-    return 'ace-rail';
-  }
-  if (s.includes('sf bay ferry') || s.includes('san francisco bay ferry')) {
-    return 'sf-bay-ferry';
-  }
-  if (s.includes('golden gate')) {
-    return 'gg-ferry';
-  }
-  if (s.includes('ac transit')) {
-    return 'ac-transit-brt';
-  }
-  if (s.includes('nyc ferry')) {
-    return 'nyc-ferry';
-  }
-  if (s.includes('staten island ferry')) {
-    return 'si-ferry';
-  }
-  if (s.includes('ny waterway')) {
-    return 'ny-waterway';
-  }
-  if (s.includes('roosevelt island') || s.includes('rioc')) {
-    return 'rioc-tram';
-  }
-  if (s.includes('ctrail') || s.includes('hartford line')) {
-    return 'ctrail-hartford';
-  }
-  if (s.includes('metro-north') || s.includes('mnr')) {
-    return 'mnr';
-  }
-  if (s.includes('lirr') || s.includes('long island')) {
-    return 'lirr';
-  }
-  if (
-    s.includes('nyc subway') ||
-    s.includes('mta subway') ||
-    s.includes('mta nyct') ||
-    s.includes('new york city transit') ||
-    (s.includes('mta') && s.includes('subway')) ||
-    s === 'subway' ||
-    s === 'mta'
-  ) {
-    return 'mta-subway';
-  }
-  if (s.includes('bart')) {
-    return 'bart';
-  }
-  if (s.includes('caltrain')) {
-    return 'caltrain';
-  }
-  if (s.includes('vta')) {
-    return 'vta';
-  }
-  if (s.includes('muni')) {
-    return 'muni';
-  }
-  if (s.includes('cta')) {
-    return 'cta';
-  }
-  if (s.includes('nj transit') || s.includes('njt')) {
-    return 'njt-rail';
-  }
-  if (s.includes('metra')) {
-    return 'metra';
-  }
-  if (s.includes('path')) {
-    return 'path';
-  }
-  if (s.includes('smart')) {
-    return 'smart';
-  }
-  if (s.includes('amtrak')) {
-    return 'amtrak';
   }
   return s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }

@@ -22,8 +22,8 @@ use waitgrade_core::shard_io::{
 };
 use waitgrade_core::types::{
     CompactTripTuple, DisplayGrade, DistanceTier, FeedRouteRecord, FeedScheduleShard,
-    FeedStopRecord, Itinerary, ModeCode, ServiceDates, StationHubSnapshot,
-    StationImportanceMeta, TransferEdgeRecord, TransferGraphFile, TransferKind, TripSnapshot,
+    FeedStopRecord, Itinerary, ModeCode, ServiceDates, StationHubSnapshot, StationImportanceMeta,
+    TransferEdgeRecord, TransferGraphFile, TransferKind, TripSnapshot,
 };
 
 fn repo_root() -> PathBuf {
@@ -289,7 +289,10 @@ fn round_trip_caltrain_fixture_capnp_deterministic() {
 
     let bin1 = write_shard_capnp(&json_shard).expect("encode capnp 1");
     let bin2 = write_shard_capnp(&json_shard).expect("encode capnp 2");
-    assert_eq!(bin1, bin2, "Cap'n Proto serialization must be byte-identical");
+    assert_eq!(
+        bin1, bin2,
+        "Cap'n Proto serialization must be byte-identical"
+    );
     assert_eq!(bin1.len() % 8, 0);
 
     let decoded = read_shard_capnp(&bin1).expect("decode capnp");
@@ -364,17 +367,19 @@ fn parity_golden_20_corridors_from_capnp_shards() {
         }
     }
 
-    let golden: GoldenCorridorsFile = serde_json::from_slice(
-        &fs::read(resolve_fixture("golden_corridors.json")).unwrap(),
-    )
-    .unwrap();
+    let golden: GoldenCorridorsFile =
+        serde_json::from_slice(&fs::read(resolve_fixture("golden_corridors.json")).unwrap())
+            .unwrap();
 
     assert_eq!(golden.gtfs_corridors.len(), 20);
     for c in &golden.gtfs_corridors {
         let mut entries = Vec::new();
         for f in &c.feeds {
             let shard = shards.get(&f.feed_id).unwrap_or_else(|| {
-                panic!("missing shard {} for golden corridor {}", f.feed_id, c.origin_slug)
+                panic!(
+                    "missing shard {} for golden corridor {}",
+                    f.feed_id, c.origin_slug
+                )
             });
             entries.push(TripShardEntry {
                 shard,
@@ -405,8 +410,14 @@ fn parity_golden_20_corridors_from_capnp_shards() {
         assert_eq!(trip.combined.weekday.count_raw, c.combined.weekday_count);
         assert_eq!(trip.combined.saturday.count_raw, c.combined.saturday_count);
         assert_eq!(trip.combined.sunday.count_raw, c.combined.sunday_count);
-        assert_eq!(trip.combined.summary.weekday_grade, c.combined.weekday_grade);
-        assert_eq!(trip.combined.summary.weekend_grade, c.combined.weekend_grade);
+        assert_eq!(
+            trip.combined.summary.weekday_grade,
+            c.combined.weekday_grade
+        );
+        assert_eq!(
+            trip.combined.summary.weekend_grade,
+            c.combined.weekend_grade
+        );
         if let Some(exp_wd) = c.combined.weekday_h_eff {
             let got = trip.combined.summary.weekday_h_eff.unwrap();
             assert!(
@@ -530,7 +541,11 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
 
         assert_eq!(got.slug, expected.slug);
         if !has_external_service {
-            assert_eq!(got.services, expected.services, "station {} services", st.slug);
+            assert_eq!(
+                got.services, expected.services,
+                "station {} services",
+                st.slug
+            );
             assert_eq!(
                 got.destinations.len(),
                 expected.destinations.len(),
@@ -538,9 +553,21 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
                 st.slug
             );
             for (g_row, e_row) in got.destinations.iter().zip(expected.destinations.iter()) {
-                assert_eq!(g_row.dest_slug, e_row.dest_slug, "station {} row slug", st.slug);
-                assert_eq!(g_row.wd_grade, e_row.wd_grade, "station {} -> {} wdGrade", st.slug, e_row.dest_slug);
-                assert_eq!(g_row.we_grade, e_row.we_grade, "station {} -> {} weGrade", st.slug, e_row.dest_slug);
+                assert_eq!(
+                    g_row.dest_slug, e_row.dest_slug,
+                    "station {} row slug",
+                    st.slug
+                );
+                assert_eq!(
+                    g_row.wd_grade, e_row.wd_grade,
+                    "station {} -> {} wdGrade",
+                    st.slug, e_row.dest_slug
+                );
+                assert_eq!(
+                    g_row.we_grade, e_row.we_grade,
+                    "station {} -> {} weGrade",
+                    st.slug, e_row.dest_slug
+                );
                 if let (Some(gh), Some(eh)) = (g_row.wd_h_eff, e_row.wd_h_eff) {
                     assert!(
                         (gh - eh).abs() <= 0.0001,
@@ -552,12 +579,23 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
                     );
                 }
             }
-            assert_eq!(got.best_by_tier, expected.best_by_tier, "station {} bestByTier", st.slug);
-            assert_eq!(got.service_lines, expected.service_lines, "station {} serviceLines", st.slug);
+            assert_eq!(
+                got.best_by_tier, expected.best_by_tier,
+                "station {} bestByTier",
+                st.slug
+            );
+            assert_eq!(
+                got.service_lines, expected.service_lines,
+                "station {} serviceLines",
+                st.slug
+            );
         }
         checked_stations += 1;
     }
-    assert!(checked_stations >= 35, "expected at least 35 GTFS featured stations checked, got {checked_stations}");
+    assert!(
+        checked_stations >= 35,
+        "expected at least 35 GTFS featured stations checked, got {checked_stations}"
+    );
 
     let mut checked_trips = 0usize;
     for ft in &index.featured_trips {
@@ -576,7 +614,8 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
         if !snap_path.exists() {
             continue;
         }
-        let expected: TripSnapshot = serde_json::from_slice(&fs::read(&snap_path).unwrap()).unwrap();
+        let expected: TripSnapshot =
+            serde_json::from_slice(&fs::read(&snap_path).unwrap()).unwrap();
         if expected.source.to_ascii_lowercase().contains("curated") {
             continue;
         }
@@ -592,7 +631,9 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
         let mut ordered_fids = Vec::new();
         for op_name in &expected.operators {
             for fid in &feed_ids {
-                if shards.get(fid).is_some_and(|s| &s.name == op_name) && !ordered_fids.contains(fid) {
+                if shards.get(fid).is_some_and(|s| &s.name == op_name)
+                    && !ordered_fids.contains(fid)
+                {
                     ordered_fids.push(fid.clone());
                 }
             }
@@ -627,22 +668,51 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
         )
         .unwrap_or_else(|| panic!("trip {} -> {} returned None", ft.origin_slug, ft.dest_slug));
 
-        assert_eq!(got.tier, expected.tier, "trip {}->{}", ft.origin_slug, ft.dest_slug);
-        assert_eq!(got.combined.summary, expected.combined.summary, "trip {}->{} summary", ft.origin_slug, ft.dest_slug);
-        assert_eq!(got.tiers.len(), expected.tiers.len(), "trip {}->{} tiers len", ft.origin_slug, ft.dest_slug);
+        assert_eq!(
+            got.tier, expected.tier,
+            "trip {}->{}",
+            ft.origin_slug, ft.dest_slug
+        );
+        assert_eq!(
+            got.combined.summary, expected.combined.summary,
+            "trip {}->{} summary",
+            ft.origin_slug, ft.dest_slug
+        );
+        assert_eq!(
+            got.tiers.len(),
+            expected.tiers.len(),
+            "trip {}->{} tiers len",
+            ft.origin_slug,
+            ft.dest_slug
+        );
         for (gt, et) in got.tiers.iter().zip(expected.tiers.iter()) {
-            assert_eq!(gt.slug, et.slug, "trip {}->{} tier slug", ft.origin_slug, ft.dest_slug);
-            assert_eq!(gt.summary, et.summary, "trip {}->{} tier {} summary", ft.origin_slug, ft.dest_slug, gt.slug);
+            assert_eq!(
+                gt.slug, et.slug,
+                "trip {}->{} tier slug",
+                ft.origin_slug, ft.dest_slug
+            );
+            assert_eq!(
+                gt.summary, et.summary,
+                "trip {}->{} tier {} summary",
+                ft.origin_slug, ft.dest_slug, gt.slug
+            );
         }
-        assert_eq!(round_to(got.distance_km, 1), round_to(expected.distance_km, 1));
+        assert_eq!(
+            round_to(got.distance_km, 1),
+            round_to(expected.distance_km, 1)
+        );
         assert_eq!(got.operators, expected.operators);
         assert_eq!(got.modes, expected.modes);
         checked_trips += 1;
     }
-    assert!(checked_trips >= 140, "expected >=140 GTFS trips checked, got {checked_trips}");
+    assert!(
+        checked_trips >= 140,
+        "expected >=140 GTFS trips checked, got {checked_trips}"
+    );
     let _ = ModeCode::Rail;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_synth_shard(
     feed_id: &str,
     name: &str,
@@ -961,20 +1031,32 @@ fn v0_3_real_shards_multihop_smoke_when_present() {
 
     let mut loaded_map = HashMap::<String, LoadedShard>::new();
     for fid in ["caltrain", "bart", "amtrak", "metra", "cta"] {
-        let p = v1_dir.join("feeds").join(format!("{fid}.schedule.capnp.bin"));
+        let p = v1_dir
+            .join("feeds")
+            .join(format!("{fid}.schedule.capnp.bin"));
         if p.exists() {
-            loaded_map.insert(fid.to_string(), LoadedShard::from_bytes(&fs::read(p).unwrap()).unwrap());
+            loaded_map.insert(
+                fid.to_string(),
+                LoadedShard::from_bytes(&fs::read(p).unwrap()).unwrap(),
+            );
         }
     }
     let refs: HashMap<String, &LoadedShard> =
         loaded_map.iter().map(|(k, v)| (k.clone(), v)).collect();
-    let st_by_slug: HashMap<&str, &SiteIndexStation> =
-        index.stations.iter().map(|s| (s.slug.as_str(), s)).collect();
+    let st_by_slug: HashMap<&str, &SiteIndexStation> = index
+        .stations
+        .iter()
+        .map(|s| (s.slug.as_str(), s))
+        .collect();
 
     let to_fs = |st: &SiteIndexStation| -> Vec<(String, Vec<String>)> {
         st.feed_stops
             .as_ref()
-            .map(|m| m.iter().map(|(k, v)| (k.clone(), value_to_stop_ids(v))).collect())
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| (k.clone(), value_to_stop_ids(v)))
+                    .collect()
+            })
             .unwrap_or_default()
     };
 
@@ -1006,6 +1088,9 @@ fn v0_3_real_shards_multihop_smoke_when_present() {
         )
         .unwrap_or_else(|| panic!("expected multihop route for {o_slug} -> {d_slug}"));
         let ts = snap.transfer_summary.expect("transfer summary");
-        assert!(ts.representative_legs.len() >= min_legs, "{o_slug} -> {d_slug}");
+        assert!(
+            ts.representative_legs.len() >= min_legs,
+            "{o_slug} -> {d_slug}"
+        );
     }
 }

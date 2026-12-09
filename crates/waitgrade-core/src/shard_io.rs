@@ -154,9 +154,18 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
             }
         }
 
-        encode_trips(&shard.weekday, root.reborrow().init_weekday(shard.weekday.len() as u32));
-        encode_trips(&shard.saturday, root.reborrow().init_saturday(shard.saturday.len() as u32));
-        encode_trips(&shard.sunday, root.reborrow().init_sunday(shard.sunday.len() as u32));
+        encode_trips(
+            &shard.weekday,
+            root.reborrow().init_weekday(shard.weekday.len() as u32),
+        );
+        encode_trips(
+            &shard.saturday,
+            root.reborrow().init_saturday(shard.saturday.len() as u32),
+        );
+        encode_trips(
+            &shard.sunday,
+            root.reborrow().init_sunday(shard.sunday.len() as u32),
+        );
     }
 
     Ok(serialize::write_message_to_words(&message))
@@ -179,6 +188,11 @@ impl<'a> OffsetValuesRef<'a> {
             Self::I16(l) => l.len(),
             Self::I32(l) => l.len(),
         }
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     #[inline]
@@ -248,7 +262,10 @@ impl<'a> ShardView<'a> {
 
     #[inline]
     pub fn pattern_range(&self, pat_idx: usize) -> (u32, u32) {
-        (self.pat_starts.get(pat_idx as u32), self.pat_starts.get(pat_idx as u32 + 1))
+        (
+            self.pat_starts.get(pat_idx as u32),
+            self.pat_starts.get(pat_idx as u32 + 1),
+        )
     }
 
     #[inline]
@@ -270,7 +287,10 @@ impl<'a> ShardView<'a> {
 
     #[inline]
     pub fn offset_range(&self, off_idx: u32) -> (u32, u32) {
-        (self.off_starts.get(off_idx), self.off_starts.get(off_idx + 1))
+        (
+            self.off_starts.get(off_idx),
+            self.off_starts.get(off_idx + 1),
+        )
     }
 
     #[inline]
@@ -522,10 +542,12 @@ impl LoadedShard {
             for pos in 0..pat_len {
                 let s_idx = pat_stops.get(start + pos as u32) as usize;
                 if s_idx >= num_stops {
-                    return Err(format!("pattern stop index {s_idx} >= num_stops {num_stops}"));
+                    return Err(format!(
+                        "pattern stop index {s_idx} >= num_stops {num_stops}"
+                    ));
                 }
-                if !pos_map.contains_key(&s_idx) {
-                    pos_map.insert(s_idx, pos);
+                if let std::collections::hash_map::Entry::Vacant(e) = pos_map.entry(s_idx) {
+                    e.insert(pos);
                     patterns_by_stop[s_idx].push(p_idx);
                 }
             }
@@ -698,7 +720,9 @@ impl LoadedShard {
             .expect("prevalidated FeedScheduleShard root");
         let stops = root.get_stops().expect("prevalidated stops");
         let routes = root.get_routes().expect("prevalidated routes");
-        let pat_starts = root.get_pattern_starts().expect("prevalidated patternStarts");
+        let pat_starts = root
+            .get_pattern_starts()
+            .expect("prevalidated patternStarts");
         let pat_stops = root.get_pattern_stops().expect("prevalidated patternStops");
         let offsets = root.get_offsets().expect("prevalidated offsets");
         let off_starts = offsets.get_starts().expect("prevalidated offsets.starts");
@@ -733,7 +757,11 @@ impl LoadedShard {
             let mut stops = Vec::with_capacity(view.num_stops());
             for i in 0..view.num_stops() {
                 let s = view.stop(i);
-                let code = s.get_code().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty);
+                let code = s
+                    .get_code()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .and_then(opt_non_empty);
                 stops.push(FeedStopRecord {
                     id: s.get_id().unwrap().to_str().unwrap().to_string(),
                     code,
@@ -752,9 +780,21 @@ impl LoadedShard {
                     short_name: r.get_short_name().unwrap().to_str().unwrap().to_string(),
                     long_name: r.get_long_name().unwrap().to_str().unwrap().to_string(),
                     mode: ModeCode::from_capnp(r.get_mode().unwrap()),
-                    tier_slug: r.get_tier_slug().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty),
-                    tier_name: r.get_tier_name().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty),
-                    tier_tagline: r.get_tier_tagline().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty),
+                    tier_slug: r
+                        .get_tier_slug()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .and_then(opt_non_empty),
+                    tier_name: r
+                        .get_tier_name()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .and_then(opt_non_empty),
+                    tier_tagline: r
+                        .get_tier_tagline()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .and_then(opt_non_empty),
                 });
             }
 
@@ -932,7 +972,9 @@ impl LoadedTransferGraph {
     }
 }
 
-pub fn write_transfer_graph_capnp(graph: &crate::types::TransferGraphFile) -> Result<Vec<u8>, String> {
+pub fn write_transfer_graph_capnp(
+    graph: &crate::types::TransferGraphFile,
+) -> Result<Vec<u8>, String> {
     let mut feed_set = std::collections::BTreeSet::<&str>::new();
     for e in &graph.edges {
         feed_set.insert(e.from_feed.as_str());
@@ -947,8 +989,8 @@ pub fn write_transfer_graph_capnp(graph: &crate::types::TransferGraphFile) -> Re
 
     let mut message = capnp::message::Builder::new_default();
     {
-        let mut root = message
-            .init_root::<crate::schedule_shard_capnp::transfer_graph::Builder<'_>>();
+        let mut root =
+            message.init_root::<crate::schedule_shard_capnp::transfer_graph::Builder<'_>>();
         root.set_schema_version(graph.schema_version);
         {
             let mut feeds_b = root.reborrow().init_feeds(

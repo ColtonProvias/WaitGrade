@@ -4,6 +4,7 @@ import '@fontsource-variable/atkinson-hyperlegible-mono';
 import '../styles/global.css';
 import '../styles/pages.css';
 import '../styles/islands.css';
+import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {waitgradeLogoSvg} from '../design-system/logo.js';
 
 export interface Props {
@@ -20,14 +21,11 @@ const {
   description = 'Clear, honest A–F transit convenience grades across weekdays, weekends, and all-day schedules.',
   activeNav = 'home',
   whiteBg = false,
-  ogImage = 'https://waitgrade.org/brand/waitgrade_logo_mark.svg',
+  ogImage = `${SITE_ORIGIN}/brand/waitgrade_logo_mark.svg`,
   noindex = false,
 } = Astro.props;
 
-const canonicalUrl = new URL(
-  Astro.url.pathname,
-  'https://waitgrade.org',
-).toString();
+const canonicalUrl = new URL(Astro.url.pathname, SITE_ORIGIN).toString();
 const logoSvg = waitgradeLogoSvg(26, {darkBg: true});
 const year = new Date().getFullYear();
 ---
@@ -95,8 +93,8 @@ const year = new Date().getFullYear();
     <footer class="site-footer">
       <div class="site-footer-inner">
         <span>
-          <strong class="site-footer-brand">WaitGrade</strong> · Spec v0.3 ·
-          &copy; {year}{' '}
+          <strong class="site-footer-brand">WaitGrade</strong> · Spec v
+          {SPEC_VERSION} · &copy; {year}{' '}
           <a
             href="https://cprovias.com"
             target="_blank"

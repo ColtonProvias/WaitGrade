@@ -1,3 +1,4 @@
+import {MINUTES_PER_DAY} from './constants.js';
 import {formatDisplayGrade, gradeForHEff} from './tiers.js';
 import type {
   DistanceTier,
@@ -6,13 +7,32 @@ import type {
   WeekdayPeriodBreakdown,
 } from './types.js';
 
-/** Wraps a minute offset into the half-open interval `[0, 1440)`. */
+/**
+ * Wraps a minute offset into the half-open 24-hour interval `[0, 1440)`.
+ * Normalizes `-0` to `+0`.
+ */
 export function mod1440(x: number): number {
-  const m = x % 1440;
-  return m < 0 ? m + 1440 : m;
+  const m = x % MINUTES_PER_DAY;
+  const wrapped = m < 0 ? m + MINUTES_PER_DAY : m;
+  return wrapped === 0 ? 0 : wrapped;
 }
 
-/** Rounds a floating-point number to a fixed number of decimal places. */
+/**
+ * Formats any minute offset onto a zero-padded 24-hour `HH:MM` clock string (`[00:00, 23:59]`).
+ * Negative offsets and values `>= 1440` wrap modulo 1440 after rounding to the nearest minute.
+ */
+export function formatClockHhmm(min: number): string {
+  const mi =
+    ((Math.round(min) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const hh = Math.floor(mi / 60);
+  const mm = mi % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+/**
+ * Rounds a finite floating-point number to `decimals` decimal places using JS round-half-up semantics.
+ * Must match `round_to` in `crates/waitgrade-core/src/headway.rs`.
+ */
 export function roundTo(value: number, decimals: number): number {
   const factor =
     decimals === 1
@@ -27,18 +47,9 @@ export function roundTo(value: number, decimals: number): number {
   return Math.round(value * factor) / factor;
 }
 
-/**
- * Spec-exact 18-hour effective headway with M-minute quiet-window excision.
- * Direct TypeScript port of WaitGrade spec v0.2 / scratch/gtfs_evaluator.py.
- */
-export function computeHEff(
+function normalizeSortedDepartures(
   departuresMod1440Input: readonly number[],
-  tFastMin: number,
-  tier: DistanceTier,
-): HeadwayMetrics {
-  const w = Math.max(720.0, 1080.0 - tFastMin);
-  const m = 1440.0 - w;
-
+): number[] {
   const unique = new Set<number>();
   for (const d of departuresMod1440Input) {
     let val = roundTo(mod1440(d), 6);
@@ -47,7 +58,27 @@ export function computeHEff(
     }
     unique.add(val);
   }
-  const raw = Array.from(unique).sort((a, b) => a - b);
+  return Array.from(unique).sort((a, b) => a - b);
+}
+
+/**
+ * Computes WaitGrade Specification v0.3 effective headway (`H_eff`) and grades over an active
+ * service window `W = max(720, 1080 - tFastMin)` with optimal `M = 1440 - W` quiet-window excision.
+ *
+ * Contract:
+ * - Deduplicates timestamps modulo `1440` at `1e-6` min precision.
+ * - Returns `hEff: null`, `sumSqMin2: null`, `displayGrade: '—'`, and `excisedWindow: null` when empty.
+ * - Marks `is247: true` (`'★'`) for `Urban` (max gap `<= 30m`) and `Regional` (max gap `<= 60m`) when `>= 2` trips run.
+ * - Produces output bit-for-bit equivalent to `compute_h_eff` in `crates/waitgrade-core/src/headway.rs`.
+ */
+export function computeHEff(
+  departuresMod1440Input: readonly number[],
+  tFastMin: number,
+  tier: DistanceTier,
+): HeadwayMetrics {
+  const w = Math.max(720.0, 1080.0 - tFastMin);
+  const m = 1440.0 - w;
+  const raw = normalizeSortedDepartures(departuresMod1440Input);
   const n = raw.length;
 
   if (n === 0) {
@@ -219,8 +250,11 @@ export const WEEKDAY_PERIOD_WINDOWS = {
 };
 
 /**
- * Compute phase-invariant effective headway metrics over a fixed `[startMin, endMin)` window
- * using the uniform-arrival quadratic wait integral without overnight excision or 24/7 star suffixes.
+ * Computes phase-invariant effective headway over a fixed `[startMin, endMin)` window
+ * without overnight excision or 24/7 star suffixes.
+ * Returns `{hEff: null, grade: '—', count: 0}` if `endMin <= startMin` or zero departures
+ * fall inside `[startMin, endMin)`. `hEff` is rounded to 1 decimal place.
+ * Must match `compute_window_h_eff` in `crates/waitgrade-core/src/headway.rs`.
  */
 export function computeWindowHEff(
   departuresMod1440Input: readonly number[],
@@ -228,15 +262,7 @@ export function computeWindowHEff(
   endMin: number,
   tier: DistanceTier,
 ): TimeWindowMetrics {
-  const unique = new Set<number>();
-  for (const d of departuresMod1440Input) {
-    let val = roundTo(mod1440(d), 6);
-    if (val >= 1440.0) {
-      val = 0.0;
-    }
-    unique.add(val);
-  }
-  const raw = Array.from(unique).sort((a, b) => a - b);
+  const raw = normalizeSortedDepartures(departuresMod1440Input);
   if (raw.length === 0 || endMin <= startMin) {
     return {
       hEff: null,

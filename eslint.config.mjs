@@ -87,6 +87,9 @@ export default [
       'prefer-rest-params': 'error',
       'prefer-spread': 'error',
       'prefer-arrow-callback': 'error',
+      'no-duplicate-imports': 'error',
+      'object-shorthand': ['error', 'always'],
+      '@typescript-eslint/no-inferrable-types': 'error',
       '@typescript-eslint/array-type': ['error', {default: 'array-simple'}],
       '@typescript-eslint/consistent-type-definitions': ['error', 'interface'],
       '@typescript-eslint/consistent-type-imports': [
@@ -155,7 +158,7 @@ export default [
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
     ignores: ['src/env.d.ts'],
     plugins: {jsdoc},
     rules: {

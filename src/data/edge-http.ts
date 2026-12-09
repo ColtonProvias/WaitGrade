@@ -1,0 +1,210 @@
+import {
+  EDGE_CACHE_CONTROL,
+  SPEC_HEADER_NAME,
+  SPEC_VERSION,
+} from '../core/constants.js';
+import {parseBadgeQuery, renderBadgeSvg} from '../design-system/badge.js';
+
+const SLUG_RE = /^[a-z0-9-]+$/;
+
+/**
+ * Validates that a station, agency, or feed slug contains only lowercase ASCII
+ * alphanumerics and hyphens (`<= 128` chars), preventing path traversal in R2/asset keys.
+ */
+export function isValidSlug(value: string): boolean {
+  return value.length > 0 && value.length <= 128 && SLUG_RE.test(value);
+}
+
+/**
+ * Safely trims and URI-decodes a URL path or query parameter.
+ * Returns `''` for non-string inputs or malformed percent-encoding instead of throwing.
+ */
+export function safeDecodeParam(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return '';
+  }
+  try {
+    return decodeURIComponent(trimmed).trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Evaluates an HTTP `If-None-Match` request header against an entity tag using weak
+ * (`W/`-stripped) comma-separated comparison and `*` wildcard support.
+ */
+export function matchesIfNoneMatch(
+  headerValue: string | null,
+  etag: string,
+): boolean {
+  if (!headerValue) {
+    return false;
+  }
+  const stripWeak = (tag: string) => tag.trim().replace(/^W\//i, '');
+  const target = stripWeak(etag);
+  for (const part of headerValue.split(',')) {
+    const trimmed = part.trim();
+    if (trimmed === '*') {
+      return true;
+    }
+    if (stripWeak(trimmed) === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Builds a permissive `204` CORS preflight response for read-only WaitGrade API and SVG routes.
+ */
+export function corsPreflightResponse(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': 'If-None-Match, Content-Type',
+      'Access-Control-Max-Age': '86400',
+      [SPEC_HEADER_NAME]: SPEC_VERSION,
+    },
+  });
+}
+
+/**
+ * Emits a structured single-line JSON log record to Workers stdout/stderr for observability.
+ * Events ending in or containing `'error'` log to `console.error`; all others use `console.log`.
+ */
+export function logEdgeEvent(
+  event: string,
+  fields: Record<string, unknown>,
+): void {
+  const line = JSON.stringify({
+    ts: new Date().toISOString(),
+    event,
+    ...fields,
+  });
+  if (event.endsWith('_error') || event.includes('error')) {
+    console.error(line);
+  } else {
+    console.log(line);
+  }
+}
+
+/** Computes a quoted 24-hex-char SHA-256 ETag (`"wg-<hex>"`) for a UTF-8 response body. */
+export async function computeEtag(body: string): Promise<string> {
+  const encoded = new TextEncoder().encode(body);
+  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  const hex = Array.from(new Uint8Array(digest.slice(0, 12)))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `"wg-${hex}"`;
+}
+
+/**
+ * Builds a CORS-enabled HTTP response with `X-WaitGrade-Spec` and caching headers.
+ * Status `200` responses include a deterministic ETag, `EDGE_CACHE_CONTROL`, and `304 Not Modified`
+ * short-circuiting; non-`200` responses are marked `Cache-Control: no-store`.
+ */
+export async function cachedEdgeResponse(
+  request: Request,
+  body: string,
+  contentType: string,
+  status = 200,
+): Promise<Response> {
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': contentType,
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    [SPEC_HEADER_NAME]: SPEC_VERSION,
+    'Cache-Control': status === 200 ? EDGE_CACHE_CONTROL : 'no-store',
+  };
+
+  if (status === 200) {
+    const etag = await computeEtag(body);
+    baseHeaders.ETag = etag;
+    if (matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
+      return new Response(null, {status: 304, headers: baseHeaders});
+    }
+  }
+
+  return new Response(body, {status, headers: baseHeaders});
+}
+
+/** Serializes a JSON payload into an edge-cached CORS response with `304` ETag negotiation. */
+export async function cachedJsonResponse(
+  request: Request,
+  payload: unknown,
+  status = 200,
+): Promise<Response> {
+  return cachedEdgeResponse(
+    request,
+    JSON.stringify(payload),
+    'application/json; charset=utf-8',
+    status,
+  );
+}
+
+/** Returns an edge-cached UTF-8 SVG response with CORS headers and `304` ETag negotiation. */
+export async function cachedSvgResponse(
+  request: Request,
+  svg: string,
+  status = 200,
+): Promise<Response> {
+  return cachedEdgeResponse(
+    request,
+    svg,
+    'image/svg+xml; charset=utf-8',
+    status,
+  );
+}
+
+/**
+ * Builds an uncached (`Cache-Control: no-store`) CORS-enabled JSON response.
+ * Intended for dynamic operational/health endpoints that must not be edge-cached.
+ */
+export function uncachedJsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      [SPEC_HEADER_NAME]: SPEC_VERSION,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+/**
+ * Sets standard WaitGrade spec and cache headers on an Astro SSR page response.
+ * When `found` is false, sets HTTP status `404` and disables caching (`no-store`).
+ */
+export function applyEdgePageHeaders(
+  response: {status?: number; headers: Headers},
+  found: boolean,
+): void {
+  response.headers.set(SPEC_HEADER_NAME, SPEC_VERSION);
+  if (found) {
+    response.headers.set('Cache-Control', EDGE_CACHE_CONTROL);
+  } else {
+    response.status = 404;
+    response.headers.set('Cache-Control', 'no-store');
+  }
+}
+
+/**
+ * Renders a `404` hatched (`—` / `—`) placeholder SVG badge honoring the request's layout
+ * query parameters (`size`, `lockup`, `surface`, etc.) with `Cache-Control: no-store`.
+ */
+export async function missingBadgeResponse(
+  request: Request,
+  url: URL,
+): Promise<Response> {
+  const svg = renderBadgeSvg({wd: '—', we: '—', ...parseBadgeQuery(url)});
+  return cachedSvgResponse(request, svg, 404);
+}

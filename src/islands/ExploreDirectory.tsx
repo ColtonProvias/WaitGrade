@@ -1,10 +1,17 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
+import {REGIONS} from '../core/constants.js';
 import {buildCsv, triggerFileDownload} from '../core/export.js';
 import {scoreStationSearch} from '../core/search.js';
 import type {SiteIndex} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {modePillHtml} from '../design-system/icons.js';
 import {fmtDur} from '../design-system/tokens.js';
+import {loadClientSiteIndex} from './client-index.js';
+import {
+  MODE_FILTER_OPTIONS,
+  normalizeModeFilterKey,
+  stationMatchesModeFilter,
+} from './mode-filter.js';
 
 /** Props for the interactive station & corridor directory island. */
 export interface ExploreDirectoryProps {
@@ -16,21 +23,6 @@ type ExploreSortMode = 'trips' | 'destinations' | 'alpha';
 
 const DEFAULT_BUSIEST_LIMIT = 10;
 const SEARCH_PAGE_SIZE = 24;
-
-const REGION_META: ReadonlyArray<readonly [string, string]> = [
-  ['nyc', 'NYC Metro'],
-  ['bay-area', 'Bay Area'],
-  ['chicago', 'Chicago'],
-  ['boston', 'Boston'],
-  ['dc-baltimore', 'DC–Baltimore'],
-  ['philadelphia', 'Philadelphia'],
-  ['los-angeles', 'Los Angeles'],
-  ['toronto', 'Toronto'],
-  ['seattle', 'Seattle'],
-  ['montreal', 'Montreal'],
-  ['national', 'US National'],
-  ['japan', 'Japan'],
-];
 
 function downloadDirectoryCsv(stations: SiteIndex['stations']) {
   const csv = buildCsv(
@@ -74,20 +66,12 @@ export function ExploreDirectory({
   const [visibleCount, setVisibleCount] = useState(SEARCH_PAGE_SIZE);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
     let active = true;
-    fetch('/data/v1/index.json')
-      .then((res) => (res.ok ? (res.json() as Promise<SiteIndex>) : null))
-      .then((payload) => {
-        if (active && payload?.stations?.length) {
-          setLiveIndex(payload);
-        }
-      })
-      .catch(() => {
-        // Keep SSR seed stations if offline
-      });
+    loadClientSiteIndex().then((payload) => {
+      if (active && payload?.stations?.length) {
+        setLiveIndex(payload);
+      }
+    });
     return () => {
       active = false;
     };
@@ -109,23 +93,15 @@ export function ExploreDirectory({
         continue;
       }
       for (const m of st.modes) {
-        modeSet.add(m === 'HSR' ? 'RAIL' : m);
+        modeSet.add(normalizeModeFilterKey(m));
       }
     }
     const ordered: Array<{id: string; label: string}> = [
       {id: 'ALL', label: 'All modes'},
     ];
-    const modeLabels: ReadonlyArray<readonly [string, string]> = [
-      ['METRO', 'Subway / Metro'],
-      ['RAIL', 'Commuter & Rail'],
-      ['LRT', 'Light Rail'],
-      ['BRT', 'BRT'],
-      ['BUS', 'Bus'],
-      ['FERRY', 'Ferry'],
-    ];
-    for (const [id, label] of modeLabels) {
-      if (modeSet.has(id)) {
-        ordered.push({id, label});
+    for (const opt of MODE_FILTER_OPTIONS.slice(1)) {
+      if (modeSet.has(opt.id)) {
+        ordered.push({id: opt.id, label: opt.label});
       }
     }
     return ordered;
@@ -142,21 +118,11 @@ export function ExploreDirectory({
 
   const filteredStations = useMemo(() => {
     const scored = liveIndex.stations
-      .filter((st) => {
-        if (regionFilter !== 'ALL' && st.region !== regionFilter) {
-          return false;
-        }
-        if (modeFilter !== 'ALL') {
-          if (modeFilter === 'RAIL') {
-            if (!st.modes.some((m) => m === 'RAIL' || m === 'HSR')) {
-              return false;
-            }
-          } else if (!st.modes.some((m) => m === modeFilter)) {
-            return false;
-          }
-        }
-        return true;
-      })
+      .filter(
+        (st) =>
+          (regionFilter === 'ALL' || st.region === regionFilter) &&
+          stationMatchesModeFilter(st.modes, modeFilter),
+      )
       .map((st) => ({
         st,
         score: q ? scoreStationSearch(st, q) : 1,
@@ -253,9 +219,10 @@ export function ExploreDirectory({
     }
     return [
       {id: 'ALL', label: 'All Regions'},
-      ...REGION_META.filter(([id]) => activeRegions.has(id)).map(
-        ([id, label]) => ({id, label}),
-      ),
+      ...REGIONS.filter((r) => activeRegions.has(r.id)).map((r) => ({
+        id: r.id,
+        label: r.label,
+      })),
     ];
   }, [liveIndex.stations]);
 

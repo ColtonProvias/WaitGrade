@@ -3,11 +3,14 @@ import {
   cachedSvgResponse,
   corsPreflightResponse,
   logEdgeEvent,
+  missingBadgeResponse,
   pickTierFromTrip,
   resolveOrEvaluateRawOdEdge,
 } from '../../../../../data/edge.js';
-import {renderBadgeSvg} from '../../../../../design-system/badge.js';
-import {parseBadgeQuery} from '../../../custom.svg.js';
+import {
+  parseBadgeQuery,
+  renderBadgeSvg,
+} from '../../../../../design-system/badge.js';
 
 /** Marks the OD alias SVG badge endpoint as dynamic Worker SSR. */
 export const prerender = false;
@@ -20,24 +23,19 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const agency = params.agency ?? '';
   const rawOrigin = params.origin ?? '';
   const rawDest = params.dest ?? '';
-  const opts = parseBadgeQuery(url);
   const trip = await resolveOrEvaluateRawOdEdge(
     request,
     agency,
     rawOrigin,
     rawDest,
   );
-  const originSlug = trip?.originSlug ?? rawOrigin;
-  const destSlug = trip?.destSlug ?? rawDest;
   if (!trip) {
-    const svg = renderBadgeSvg({wd: '—', we: '—', ...opts});
-    return cachedSvgResponse(request, svg, 404);
+    return missingBadgeResponse(request, url);
   }
 
   const explicitService = url.searchParams.get('service');
   if (explicitService && !pickTierFromTrip(trip, explicitService)) {
-    const svg = renderBadgeSvg({wd: '—', we: '—', ...opts});
-    return cachedSvgResponse(request, svg, 404);
+    return missingBadgeResponse(request, url);
   }
 
   const service = explicitService ?? agency;
@@ -45,9 +43,13 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const svg = renderBadgeSvg({
     wd: tier.summary.weekdayGrade,
     we: tier.summary.weekendGrade,
-    ...opts,
+    ...parseBadgeQuery(url),
   });
 
-  logEdgeEvent('badge_od_alias', {agency, originSlug, destSlug});
+  logEdgeEvent('badge_od_alias', {
+    agency,
+    originSlug: trip.originSlug,
+    destSlug: trip.destSlug,
+  });
   return cachedSvgResponse(request, svg);
 };

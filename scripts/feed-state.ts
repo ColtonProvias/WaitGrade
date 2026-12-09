@@ -1,5 +1,7 @@
 import type {FeedAuthConfig} from '../src/core/config-types.js';
+import {SITE_ORIGIN, SPEC_VERSION} from '../src/core/constants.js';
 
+/** Persisted conditional-HTTP and zip-checksum state for a single GTFS feed. */
 export interface FeedStateEntry {
   etag?: string;
   lastModified?: string;
@@ -9,14 +11,17 @@ export interface FeedStateEntry {
   updatedAt: string;
 }
 
+/** Root structure persisted at `v1/feed-state.json` and `.cache/feeds/feed-state.json`. */
 export interface FeedStateFile {
   specVersion: '0.3' | '0.2' | '0.1';
   feeds: Record<string, FeedStateEntry>;
 }
 
+/** Action returned by {@link decideFeedRefreshAction} for a feed refresh check. */
 export type FeedRefreshDecision =
   'unchanged-304' | 'unchanged-hash' | 'compile';
 
+/** Inputs evaluated to determine whether a GTFS feed requires recompilation. */
 export interface FeedRefreshDecisionInput {
   status: number;
   prevEntry?: FeedStateEntry;
@@ -24,12 +29,17 @@ export interface FeedRefreshDecisionInput {
   hasExistingShard: boolean;
 }
 
+/**
+ * Builds outbound HTTP headers for GTFS zip downloads.
+ * Includes `If-None-Match` / `If-Modified-Since` validators only when `hasExistingArtifact`
+ * is true so missing shards always trigger a full download and compile.
+ */
 export function buildConditionalHeaders(
   prev: FeedStateEntry | undefined,
   hasExistingArtifact: boolean,
 ): Record<string, string> {
   const headers: Record<string, string> = {
-    'User-Agent': 'WaitGrade-GTFS-Refresh/0.3 (+https://waitgrade.org)',
+    'User-Agent': `WaitGrade-GTFS-Refresh/${SPEC_VERSION} (+${SITE_ORIGIN})`,
   };
   if (hasExistingArtifact && prev) {
     if (prev.etag) {
@@ -42,12 +52,18 @@ export function buildConditionalHeaders(
   return headers;
 }
 
+/** Result of attaching optional feed authentication credentials to an outbound request. */
 export interface AppliedFeedAuth {
   url: string;
   headers: Record<string, string>;
+  /** Populated with the required environment variable name when `auth` is configured but unset. */
   missingEnvVar?: string;
 }
 
+/**
+ * Attaches agency API credentials (query param or HTTP header) to a feed download request.
+ * Never mutates the input `headers` object; returns `missingEnvVar` if the secret is unset.
+ */
 export function applyFeedAuth(
   url: string,
   headers: Record<string, string>,
@@ -73,6 +89,10 @@ export function applyFeedAuth(
   return {url, headers: nextHeaders};
 }
 
+/**
+ * Decides whether a feed must recompile or can reuse its existing shard based on
+ * HTTP 304 status and downloaded archive SHA-256 equality. Missing shards always return `'compile'`.
+ */
 export function decideFeedRefreshAction(
   input: FeedRefreshDecisionInput,
 ): FeedRefreshDecision {
@@ -92,30 +112,38 @@ export function decideFeedRefreshAction(
   return 'compile';
 }
 
+/**
+ * Parses a persisted JSON `FeedStateFile`, safely degrading to an empty state on missing
+ * `feeds` map or unrecognized spec versions.
+ */
 export function parseFeedStateJson(raw: string): FeedStateFile {
   const parsed = JSON.parse(raw) as Partial<FeedStateFile>;
   if (!parsed || typeof parsed.feeds !== 'object' || parsed.feeds === null) {
-    return {specVersion: '0.3', feeds: {}};
+    return {specVersion: SPEC_VERSION, feeds: {}};
   }
   const specVersion =
     parsed.specVersion === '0.1' ||
     parsed.specVersion === '0.2' ||
     parsed.specVersion === '0.3'
       ? parsed.specVersion
-      : '0.3';
+      : SPEC_VERSION;
   return {
     specVersion,
     feeds: parsed.feeds,
   };
 }
 
+/**
+ * Serializes a `FeedStateFile` deterministically with lexicographically sorted feed keys
+ * and trailing newline, stamping the active `SPEC_VERSION`.
+ */
 export function serializeFeedStateJson(state: FeedStateFile): string {
   const sortedFeeds: Record<string, FeedStateEntry> = {};
   for (const key of Object.keys(state.feeds).sort()) {
     sortedFeeds[key] = state.feeds[key];
   }
   const canonical: FeedStateFile = {
-    specVersion: '0.3',
+    specVersion: SPEC_VERSION,
     feeds: sortedFeeds,
   };
   return `${JSON.stringify(canonical, null, 2)}\n`;

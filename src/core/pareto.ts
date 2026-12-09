@@ -4,7 +4,7 @@ import {
   mod1440,
   roundTo,
 } from './headway.js';
-import {pickWorseDay} from './tiers.js';
+import {pickWorseDay, shouldCondenseDaily} from './tiers.js';
 import type {
   DistanceTier,
   Itinerary,
@@ -27,9 +27,16 @@ function computeMedian(sortedValues: readonly number[]): number {
 }
 
 /**
- * Apply transfer duration cap and Pareto overtake dominance filter.
- * v0.2: Dominance uses generalized arrival (arrMin + transferPenaltyMin), while
- * duration cap and reported travel durations keep unmodified physical clock time.
+ * Applies the WaitGrade transfer duration cap and Pareto overtake filter to candidate
+ * itineraries for a single service day, then scores kept departures under `tier`.
+ *
+ * Contract:
+ * - Physical duration cap `max(1.25 * T_base, T_base + 10m)` filters transfer itineraries
+ *   against unmodified clock duration (`arrMin - depMin`), never penalizing direct trips.
+ * - Overtake dominance compares generalized arrival (`arrMin + transferPenaltyMin` for
+ *   transfers, `arrMin` for direct) and keeps direct itineraries on equal ties.
+ * - Reported `tFastMin`, `minDurMin`, and `medianDurMin` reflect unmodified physical clock time.
+ * - Mirrors `filter_and_score_itineraries` in `crates/waitgrade-core/src/pareto.rs`.
  */
 export function filterAndScoreItineraries(
   candidates: readonly Itinerary[],
@@ -154,7 +161,12 @@ export function filterAndScoreItineraries(
   };
 }
 
-/** Builds a combined weekday/weekend origin-destination grade summary. */
+/**
+ * Builds a weekday/weekend {@link OdSummary} from evaluated weekday, Saturday, and Sunday metrics.
+ * Weekend grades reflect the worse of `sat` and `sun` via {@link pickWorseDay}; all `hEff`
+ * values are rounded to 1 decimal place (or `null` for zero service).
+ * Mirrors `build_od_summary` in `crates/waitgrade-core/src/pareto.rs`.
+ */
 export function buildOdSummary(
   wd: OdDayEvaluation,
   sat: OdDayEvaluation,
@@ -181,12 +193,58 @@ export function buildOdSummary(
     directWeekendHEff: dWk.hEff !== null ? roundTo(dWk.hEff, 1) : null,
     is247Weekday: wd.is247,
     is247Weekend: wk.is247,
-    condenseDaily: weekdayGrade === weekendGrade && weekdayGrade !== '—',
+    condenseDaily: shouldCondenseDaily(weekdayGrade, weekendGrade),
+  };
+}
+
+function evaluateServicePool(
+  meta: ServiceTierDefinition,
+  tier: DistanceTier,
+  wdCandidates: readonly Itinerary[],
+  satCandidates: readonly Itinerary[],
+  sunCandidates: readonly Itinerary[],
+): {
+  evaluation: ServiceTierEvaluation;
+  wdDir: OdDayEvaluation;
+  satDir: OdDayEvaluation;
+  sunDir: OdDayEvaluation;
+} {
+  const wdAll = filterAndScoreItineraries(wdCandidates, tier).metrics;
+  const satAll = filterAndScoreItineraries(satCandidates, tier).metrics;
+  const sunAll = filterAndScoreItineraries(sunCandidates, tier).metrics;
+
+  const wdDir = filterAndScoreItineraries(
+    wdCandidates.filter((c) => c.isDirect),
+    tier,
+  ).metrics;
+  const satDir = filterAndScoreItineraries(
+    satCandidates.filter((c) => c.isDirect),
+    tier,
+  ).metrics;
+  const sunDir = filterAndScoreItineraries(
+    sunCandidates.filter((c) => c.isDirect),
+    tier,
+  ).metrics;
+
+  return {
+    evaluation: {
+      ...meta,
+      summary: buildOdSummary(wdAll, satAll, sunAll, wdDir, satDir, sunDir),
+      weekday: wdAll,
+      saturday: satAll,
+      sunday: sunAll,
+      weekdayPeriods: computeWeekdayPeriods(wdAll.departuresMod1440, tier),
+    },
+    wdDir,
+    satDir,
+    sunDir,
   };
 }
 
 /**
- * Evaluate combined pool plus each distinct fare/service tier independently under the shared distance tier.
+ * Evaluates the combined candidate pool plus each distinct fare/service tier independently
+ * under a shared distance tier, also returning the combined direct-only summary.
+ * Mirrors `evaluate_multi_tier_pair` in `crates/waitgrade-core/src/pareto.rs`.
  */
 export function evaluateMultiTierPair(params: {
   tier: DistanceTier;
@@ -207,69 +265,30 @@ export function evaluateMultiTierPair(params: {
     tagline: 'Combined convenience',
   };
 
-  const wdAll = filterAndScoreItineraries(wdCandidates, tier).metrics;
-  const satAll = filterAndScoreItineraries(satCandidates, tier).metrics;
-  const sunAll = filterAndScoreItineraries(sunCandidates, tier).metrics;
-
-  const wdDir = filterAndScoreItineraries(
-    wdCandidates.filter((c) => c.isDirect),
+  const combPool = evaluateServicePool(
+    combinedMeta,
     tier,
-  ).metrics;
-  const satDir = filterAndScoreItineraries(
-    satCandidates.filter((c) => c.isDirect),
-    tier,
-  ).metrics;
-  const sunDir = filterAndScoreItineraries(
-    sunCandidates.filter((c) => c.isDirect),
-    tier,
-  ).metrics;
+    wdCandidates,
+    satCandidates,
+    sunCandidates,
+  );
 
-  const combined: ServiceTierEvaluation = {
-    ...combinedMeta,
-    summary: buildOdSummary(wdAll, satAll, sunAll, wdDir, satDir, sunDir),
-    weekday: wdAll,
-    saturday: satAll,
-    sunday: sunAll,
-    weekdayPeriods: computeWeekdayPeriods(wdAll.departuresMod1440, tier),
-  };
+  const tiers: ServiceTierEvaluation[] = tierDefs.map(
+    (def) =>
+      evaluateServicePool(
+        def,
+        tier,
+        wdCandidates.filter((c) => c.serviceTier === def.slug),
+        satCandidates.filter((c) => c.serviceTier === def.slug),
+        sunCandidates.filter((c) => c.serviceTier === def.slug),
+      ).evaluation,
+  );
 
-  const tiers: ServiceTierEvaluation[] = tierDefs.map((def) => {
-    const wdT = filterAndScoreItineraries(
-      wdCandidates.filter((c) => c.serviceTier === def.slug),
-      tier,
-    ).metrics;
-    const satT = filterAndScoreItineraries(
-      satCandidates.filter((c) => c.serviceTier === def.slug),
-      tier,
-    ).metrics;
-    const sunT = filterAndScoreItineraries(
-      sunCandidates.filter((c) => c.serviceTier === def.slug),
-      tier,
-    ).metrics;
-    const wdTDir = filterAndScoreItineraries(
-      wdCandidates.filter((c) => c.serviceTier === def.slug && c.isDirect),
-      tier,
-    ).metrics;
-    const satTDir = filterAndScoreItineraries(
-      satCandidates.filter((c) => c.serviceTier === def.slug && c.isDirect),
-      tier,
-    ).metrics;
-    const sunTDir = filterAndScoreItineraries(
-      sunCandidates.filter((c) => c.serviceTier === def.slug && c.isDirect),
-      tier,
-    ).metrics;
+  const directOnlySummary = buildOdSummary(
+    combPool.wdDir,
+    combPool.satDir,
+    combPool.sunDir,
+  );
 
-    return {
-      ...def,
-      summary: buildOdSummary(wdT, satT, sunT, wdTDir, satTDir, sunTDir),
-      weekday: wdT,
-      saturday: satT,
-      sunday: sunT,
-      weekdayPeriods: computeWeekdayPeriods(wdT.departuresMod1440, tier),
-    };
-  });
-
-  const directOnlySummary = buildOdSummary(wdDir, satDir, sunDir);
-
-  return {combined, tiers, directOnlySummary};
+  return {combined: combPool.evaluation, tiers, directOnlySummary};
 }

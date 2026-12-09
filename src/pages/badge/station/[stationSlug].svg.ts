@@ -3,11 +3,11 @@ import {
   cachedSvgResponse,
   corsPreflightResponse,
   logEdgeEvent,
+  missingBadgeResponse,
   pickStationSummaryGrades,
   resolveOrEvaluateStationEdge,
 } from '../../../data/edge.js';
-import {renderBadgeSvg} from '../../../design-system/badge.js';
-import {parseBadgeQuery} from '../custom.svg.js';
+import {parseBadgeQuery, renderBadgeSvg} from '../../../design-system/badge.js';
 
 /** Marks the station SVG badge endpoint as dynamic Worker SSR. */
 export const prerender = false;
@@ -20,8 +20,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const stationSlug = (params.stationSlug ?? '').trim().toLowerCase();
   const station = await resolveOrEvaluateStationEdge(request, stationSlug);
   if (!station) {
-    const svg = renderBadgeSvg({wd: '—', we: '—', ...parseBadgeQuery(url)});
-    return cachedSvgResponse(request, svg, 404);
+    return missingBadgeResponse(request, url);
   }
 
   const service = url.searchParams.get('service');

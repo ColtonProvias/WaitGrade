@@ -1,5 +1,6 @@
 ---
 import {TripLookup} from '../islands/TripLookup.tsx';
+import {toLookupStationOption} from '../islands/client-index.js';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {getSiteIndex} from '../data/local.js';
 import {GRADE_META} from '../design-system/tokens.js';
@@ -10,17 +11,7 @@ const index = getSiteIndex();
 const featuredStations = index.stations.filter((s) => s.isFeatured);
 const lookupStations = (
   featuredStations.length > 0 ? featuredStations : index.stations
-).map((s) => ({
-  code: s.code,
-  slug: s.slug,
-  name: s.name,
-  city: s.city,
-  location: s.location,
-  feeds: s.feeds,
-  services: s.services,
-  aliases: s.aliases,
-  isFeatured: s.isFeatured,
-}));
+).map(toLookupStationOption);
 const lookupTrips = index.featuredTrips.map((t) => ({
   originSlug: t.originSlug,
   destSlug: t.destSlug,
@@ -58,6 +49,7 @@ const scaleItems: Array<{
         stations={lookupStations}
         trips={lookupTrips}
         feedGraph={index.feedGraph}
+        feedMeta={index.feedMeta}
         totalStationCount={index.stations.length}
         initialOrigin="ussfo-embr"
         initialDest="ussfo-daly"

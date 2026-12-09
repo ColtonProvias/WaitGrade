@@ -7,8 +7,8 @@ use waitgrade_core::shard_io::write_shard_capnp;
 use waitgrade_core::types::FeedScheduleShard;
 
 fn convert_file(in_path: &Path, out_path: &Path) -> Result<(usize, usize), String> {
-    let raw = fs::read(in_path)
-        .map_err(|e| format!("failed reading {}: {e}", in_path.display()))?;
+    let raw =
+        fs::read(in_path).map_err(|e| format!("failed reading {}: {e}", in_path.display()))?;
     let shard: FeedScheduleShard = serde_json::from_slice(&raw)
         .map_err(|e| format!("failed parsing JSON {}: {e}", in_path.display()))?;
     let bin = write_shard_capnp(&shard)?;
@@ -16,8 +16,7 @@ fn convert_file(in_path: &Path, out_path: &Path) -> Result<(usize, usize), Strin
         fs::create_dir_all(parent)
             .map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
     }
-    fs::write(out_path, &bin)
-        .map_err(|e| format!("failed writing {}: {e}", out_path.display()))?;
+    fs::write(out_path, &bin).map_err(|e| format!("failed writing {}: {e}", out_path.display()))?;
     Ok((raw.len(), bin.len()))
 }
 

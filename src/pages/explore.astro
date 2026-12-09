@@ -1,6 +1,7 @@
 ---
 import {ExploreDirectory} from '../islands/ExploreDirectory.tsx';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import {REGION_IDS} from '../core/constants.js';
 import {getSiteIndex} from '../data/local.js';
 
 export const prerender = true;
@@ -17,20 +18,7 @@ const seedSet = new Map<string, (typeof rawIndex.stations)[number]>();
 for (const s of sortedAll.slice(0, 12)) {
   seedSet.set(s.slug, s);
 }
-for (const region of [
-  'nyc',
-  'bay-area',
-  'chicago',
-  'boston',
-  'dc-baltimore',
-  'philadelphia',
-  'los-angeles',
-  'toronto',
-  'seattle',
-  'montreal',
-  'national',
-  'japan',
-]) {
+for (const region of REGION_IDS) {
   for (const s of sortedAll.filter((st) => st.region === region).slice(0, 10)) {
     seedSet.set(s.slug, s);
   }

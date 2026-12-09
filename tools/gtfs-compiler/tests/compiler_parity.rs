@@ -90,14 +90,24 @@ fn export_cue_config(root: &Path) -> LoadedDataConfig {
                 root.join(direct)
             };
             let raw = fs::read(&resolved).unwrap_or_else(|e| {
-                panic!("failed reading WAITGRADE_EXPORTED_CONFIG {}: {e}", resolved.display())
+                panic!(
+                    "failed reading WAITGRADE_EXPORTED_CONFIG {}: {e}",
+                    resolved.display()
+                )
             });
             return serde_json::from_slice(&raw).expect("failed parsing WAITGRADE_EXPORTED_CONFIG");
         }
     }
     let cue = resolve_cue_binary();
     let out = Command::new(&cue)
-        .args(["export", "./config", "-e", "exportedConfig", "--out", "json"])
+        .args([
+            "export",
+            "./config",
+            "-e",
+            "exportedConfig",
+            "--out",
+            "json",
+        ])
         .current_dir(root)
         .output()
         .unwrap_or_else(|e| panic!("failed running {} export: {e}", cue.display()));
@@ -333,20 +343,26 @@ fn compile_mini_gtfs_fixture_deterministic() {
         .weekday
         .iter()
         .any(|t| t.arr_off_idx.is_some() && t.arr_off_idx != Some(t.dep_off_idx));
-    assert!(has_dwell, "at least one weekday trip must preserve arr != dep dwell offsets");
+    assert!(
+        has_dwell,
+        "at least one weekday trip must preserve arr != dep dwell offsets"
+    );
 
     // Check >= 24:00:00 trips preserved and express overtaking evaluated cleanly
     let loaded = LoadedShard::from_bytes(&capnp1).expect("load capnp shard");
     let alpha_to_gamma = evaluate_pair_from_shard(
         &loaded,
         &["ALPHA".to_string()],
-        &[gamma_canon.clone()],
+        std::slice::from_ref(&gamma_canon),
         None,
     )
     .expect("evaluate ALPHA->GAMMA");
     // 56 local (including 24:00/24:20) + 1 express - 1 overtaken = 56 Pareto-kept trips; express overtakes 08:00 local (arr 08:18)
     assert_eq!(alpha_to_gamma.weekday.eval_with_transfers.count_raw, 56);
-    assert_eq!(alpha_to_gamma.weekday.eval_with_transfers.min_dur_min, Some(10.0));
+    assert_eq!(
+        alpha_to_gamma.weekday.eval_with_transfers.min_dur_min,
+        Some(10.0)
+    );
     assert_eq!(
         alpha_to_gamma.weekday.eval_direct_only.overtaken_dropped, 1,
         "EXP_FAST should overtake 1 slower local departure"
@@ -408,7 +424,10 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let capnp_in_dir = tmp_root.join("test-capnp-shards-in");
     let _ = fs::remove_dir_all(&capnp_in_dir);
     fs::create_dir_all(&capnp_in_dir).unwrap();
-    for ent in fs::read_dir(&baseline_feeds).unwrap().filter_map(Result::ok) {
+    for ent in fs::read_dir(&baseline_feeds)
+        .unwrap()
+        .filter_map(Result::ok)
+    {
         let p = ent.path();
         if p.file_name()
             .and_then(|n| n.to_str())
@@ -459,8 +478,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         if rust_bytes != ts_bytes {
             let rust_val: Value = serde_json::from_slice(rust_bytes)
                 .unwrap_or_else(|e| panic!("parse rust {rel}: {e}"));
-            let ts_val: Value = serde_json::from_slice(ts_bytes)
-                .unwrap_or_else(|e| panic!("parse ts {rel}: {e}"));
+            let ts_val: Value =
+                serde_json::from_slice(ts_bytes).unwrap_or_else(|e| panic!("parse ts {rel}: {e}"));
             if let Some(d) = first_json_diff(rel, &rust_val, &ts_val) {
                 diffs.push(d);
             }

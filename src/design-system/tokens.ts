@@ -1,7 +1,8 @@
+import {formatClockHhmm} from '../core/headway.js';
 import {normGrade} from '../core/tiers.js';
 import type {DisplayGrade, ModeCode} from '../core/types.js';
 
-/** Color, contrast, and descriptive label tokens for a single WaitGrade letter. */
+/** Color, contrast-safe text, border, and editorial copy tokens for one base grade letter. */
 export interface GradeToken {
   bg: string;
   fg: string;
@@ -13,7 +14,10 @@ export interface GradeToken {
   feel: string;
 }
 
-/** Visual palette and editorial labels keyed by base WaitGrade letter. */
+/**
+ * WCAG AA/AAA-calibrated color palette and rider-facing copy keyed by normalized
+ * base WaitGrade letter (`'A'`–`'F'` or `'—'`).
+ */
 export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken> =
   {
     A: {
@@ -78,15 +82,15 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
     },
   };
 
-/** CSS repeating-linear-gradient hatch background for no-service light tiles. */
+/** CSS repeating-linear-gradient hatch background for zero-service tiles on light surfaces. */
 export const HATCH_LIGHT_BG =
   'repeating-linear-gradient(-45deg, #F1F5F9, #F1F5F9 3px, #CBD5E1 3px, #CBD5E1 4.5px)';
 
-/** CSS repeating-linear-gradient hatch background for no-service dark tiles. */
+/** CSS repeating-linear-gradient hatch background for zero-service tiles on dark surfaces. */
 export const HATCH_DARK_BG =
   'repeating-linear-gradient(-45deg, #1E293B, #1E293B 3px, #334155 3px, #334155 4.5px)';
 
-/** Canonical pill background colors keyed by transit ModeCode. */
+/** Canonical mode-pill background hex colors keyed by {@link ModeCode}. */
 export const MODE_COLORS: Record<ModeCode, string> = {
   HSR: '#0B0D10',
   RAIL: '#0B0D10',
@@ -97,7 +101,7 @@ export const MODE_COLORS: Record<ModeCode, string> = {
   FERRY: '#0369A1',
 };
 
-/** Timeline line stroke colors keyed by transit ModeCode. */
+/** Schedule-bar accent stroke colors keyed by {@link ModeCode}. */
 export const TIMELINE_COLORS: Record<ModeCode, string> = {
   HSR: '#005EA5',
   RAIL: '#005EA5',
@@ -108,7 +112,10 @@ export const TIMELINE_COLORS: Record<ModeCode, string> = {
   FERRY: '#0369A1',
 };
 
-/** Strips any 24/7 `★` marker from a display grade to return its base letter key. */
+/**
+ * Strips any `'★'` marker and normalizes `g` via {@link normGrade} to return its base
+ * palette key (`'A'`–`'F'` or `'—'`). Unrecognized or empty inputs return `'—'`.
+ */
 export function baseGradeKey(
   g: string | null | undefined,
 ): 'A' | 'B' | 'C' | 'D' | 'F' | '—' {
@@ -127,12 +134,19 @@ export function baseGradeKey(
   return '—';
 }
 
-/** Returns the GradeToken metadata corresponding to any display grade string. */
+/**
+ * Looks up the {@link GradeToken} for any display grade string, falling back to the `'—'`
+ * zero-service token for invalid or missing grades.
+ */
 export function gradeToken(g: string | null | undefined): GradeToken {
   return GRADE_META[baseGradeKey(g)];
 }
 
-/** Resolves background and foreground colors for a badge grade cell by surface. */
+/**
+ * Resolves HTML CSS `background` and `color` values for a grade cell.
+ * For `'—'` (zero service), returns the surface-appropriate diagonal hatch gradient and
+ * contrast-matched text ink; for active grades, returns `GRADE_META` solid fill colors.
+ */
 export function cellStyleForGrade(
   g: string | null | undefined,
   darkSurface = false,
@@ -148,7 +162,7 @@ export function cellStyleForGrade(
   return {bg: meta.bg, fg: meta.fg};
 }
 
-/** Escapes XML/HTML special characters for safe SVG and markup interpolation. */
+/** Escapes `&`, `<`, `>`, `"`, and `'` for safe interpolation into XML/SVG attributes and text. */
 export function xmlEsc(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -158,7 +172,10 @@ export function xmlEsc(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Formats a duration in minutes into compact rider-friendly text (`18m`, `1h05m`). */
+/**
+ * Formats a positive duration in minutes into compact rider text (`18m`, `1h05m`).
+ * Returns `'—'` for `null`, `undefined`, or non-positive values (`<= 0`).
+ */
 export function fmtDur(mins: number | null | undefined): string {
   if (mins === null || mins === undefined || mins <= 0) {
     return '—';
@@ -172,21 +189,20 @@ export function fmtDur(mins: number | null | undefined): string {
   return `${h}h${String(rem).padStart(2, '0')}m`;
 }
 
-/** Formats distance in kilometers with one decimal under 10 km or integer above. */
+/** Formats distance in kilometers with 1 decimal place below `10 km` and rounded integers from `10 km` up. */
 export function fmtKm(km: number): string {
   return km >= 10 ? `${Math.round(km)}km` : `${km.toFixed(1)}km`;
 }
 
-/** Formats minutes mod 1440 as zero-padded `HH:MM` clock time. */
+/** Formats minutes mod 1440 as zero-padded `HH:MM` clock time via {@link formatClockHhmm}. */
 export function fmtHhmm(min: number): string {
-  const mi = ((Math.round(min) % 1440) + 1440) % 1440;
-  const hh = Math.floor(mi / 60);
-  const mm = mi % 60;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  return formatClockHhmm(min);
 }
 
 /**
- * Find first and last departures along a 03:30-anchored service day so post-midnight owls stay grouped at night.
+ * Computes `[first, last]` formatted `HH:MM` departures along a `03:30`-anchored transit
+ * service day so post-midnight owl trips sort after evening departures rather than before morning.
+ * Returns `null` when `departures` is empty.
  */
 export function transitFirstLast(
   departures: readonly number[],
@@ -202,7 +218,7 @@ export function transitFirstLast(
   return [fmtHhmm(ordered[0]), fmtHhmm(ordered[ordered.length - 1])];
 }
 
-/** Returns a plain-English rider convenience headline for a WD/WE grade pair. */
+/** Returns a concise rider-facing convenience summary headline for a weekday/weekend grade pair. */
 export function convenienceHeadline(
   wdGrade: DisplayGrade | string,
   weGrade: DisplayGrade | string,

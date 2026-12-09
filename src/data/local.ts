@@ -18,7 +18,10 @@ function readJsonOrNull<T>(relPath: string): T | null {
   return JSON.parse(readFileSync(full, 'utf-8')) as T;
 }
 
-/** Loads the precompiled site-wide station and featured trip directory index. */
+/**
+ * Loads the build-time station and trip directory index from `public/data/v1/index.json`.
+ * Throws an actionable setup error when static snapshots have not been pulled or compiled.
+ */
 export function getSiteIndex(): SiteIndex {
   const idx = readJsonOrNull<SiteIndex>('index.json');
   if (!idx) {
@@ -29,7 +32,10 @@ export function getSiteIndex(): SiteIndex {
   return idx;
 }
 
-/** Resolves a station code, canonical slug, or legacy alias against SiteIndex. */
+/**
+ * Resolves a URL-encoded station slug or station code alias against local `SiteIndex`.
+ * Returns `null` for invalid percent-encoding, empty input, or unmatched identifiers.
+ */
 export function resolveStationEntry(
   slugOrAlias: string,
 ): SiteIndex['stations'][number] | null {
@@ -51,7 +57,10 @@ export function resolveStationEntry(
   return index.stations.find((s) => s.aliases?.includes(clean)) ?? null;
 }
 
-/** Returns all precompiled station snapshot slugs sorted alphabetically. */
+/**
+ * Returns all precompiled station snapshot slugs found under `public/data/v1/stations`,
+ * sorted lexicographically (`[]` if the directory does not exist).
+ */
 export function getAllStationSlugs(): string[] {
   const dir = join(dataRoot(), 'stations');
   if (!existsSync(dir)) {
@@ -63,12 +72,17 @@ export function getAllStationSlugs(): string[] {
     .sort();
 }
 
-/** Loads a precompiled station hub snapshot by slug, or `null` if absent. */
+/**
+ * Loads a precompiled local station hub snapshot by canonical slug, or `null` if absent.
+ */
 export function getStationSnapshot(slug: string): StationHubSnapshot | null {
   return readJsonOrNull<StationHubSnapshot>(`stations/${slug}.json`);
 }
 
-/** Returns all precompiled origin-destination trip pairs on disk. */
+/**
+ * Returns all precompiled `<originSlug>__<destSlug>` trip pairs under `public/data/v1/trips`,
+ * sorted lexicographically (`[]` if absent, skipping malformed filenames without `__`).
+ */
 export function getAllTripPairs(): Array<{
   originSlug: string;
   destSlug: string;
@@ -91,7 +105,9 @@ export function getAllTripPairs(): Array<{
     .filter((p) => p.destSlug.length > 0);
 }
 
-/** Loads a precompiled trip snapshot for an origin/destination slug pair. */
+/**
+ * Loads a precompiled local trip snapshot for `(originSlug, destSlug)`, or `null` if absent.
+ */
 export function getTripSnapshot(
   originSlug: string,
   destSlug: string,
