@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -1439,6 +1440,39 @@ function main() {
     const shard = feedShards.get(fId);
     if (shard) {
       writeJson(`feeds/${fId}.schedule.json`, shard, 2200 * 1024);
+    }
+  }
+
+  if (feedShards.size > 0) {
+    const feedsOutDir = join(outRoot, 'feeds');
+    const shardConvertBin = join(
+      repoRoot,
+      'target',
+      'release',
+      'shard_convert',
+    );
+    if (existsSync(shardConvertBin)) {
+      execFileSync(shardConvertBin, ['--dir', feedsOutDir, feedsOutDir], {
+        cwd: repoRoot,
+        stdio: 'pipe',
+      });
+    } else {
+      execFileSync(
+        'cargo',
+        [
+          'run',
+          '--release',
+          '-p',
+          'waitgrade-core',
+          '--bin',
+          'shard_convert',
+          '--',
+          '--dir',
+          feedsOutDir,
+          feedsOutDir,
+        ],
+        {cwd: repoRoot, stdio: 'pipe'},
+      );
     }
   }
 

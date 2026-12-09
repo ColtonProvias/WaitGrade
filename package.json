@@ -14,6 +14,7 @@
     "test": "vitest run",
     "config:vet": "cue vet -c ./config/...",
     "config:export": "cue export ./config -e exportedConfig --out json",
+    "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p waitgrade-wasm && mkdir -p src/core/wasm && cp target/wasm32-unknown-unknown/release/waitgrade_wasm.wasm src/core/wasm/waitgrade_wasm.wasm",
     "compile:gtfs": "tsx scripts/compile-gtfs.ts",
     "compile:shards": "tsx scripts/compile-gtfs.ts --from-shards",
     "refresh:gtfs": "tsx scripts/refresh-feeds.ts",

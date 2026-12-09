@@ -1,56 +1,108 @@
 {
-  "contentSha256": "92aa36b15b76ecc8b929b26795e2b8a4c62d5f36c69a28a62c602cfabae29965",
+  "contentSha256": "d7bcdf9ddfbfdd144a55b51d0170a7f0d86874b3fcb49a8774ca4a824a985ef8",
   "specVersion": "0.1",
-  "totalFiles": 213,
-  "totalBytes": 6141539,
+  "totalFiles": 226,
+  "totalBytes": 8028555,
   "files": {
+    "feeds/amtrak.schedule.capnp.bin": {
+      "bytes": 163488,
+      "sha256": "cc955e7a588299c3053610efcfc661e0f3f995f7bfd165142b1334cd9b1fec08"
+    },
     "feeds/amtrak.schedule.json": {
       "bytes": 152642,
       "sha256": "76941a782e153221af4f6e634d3d3b10678eab8e928c3ac4894148ef517812d6"
+    },
+    "feeds/bart.schedule.capnp.bin": {
+      "bytes": 54448,
+      "sha256": "ae85e585c0f535c099300c2da20d1f815815320c5278d7c6b485aa9f2fa79127"
     },
     "feeds/bart.schedule.json": {
       "bytes": 58586,
       "sha256": "7b921087c2821fce4efd3a6dea32cfa39d75abe070e6963d3d22677dee264315"
     },
+    "feeds/caltrain.schedule.capnp.bin": {
+      "bytes": 9824,
+      "sha256": "d94a4fdc4b37949b198ac5a69ab8ca37b4fb915c15041a1869d36cf542c0bf42"
+    },
     "feeds/caltrain.schedule.json": {
       "bytes": 9990,
       "sha256": "9825e521c405e405972390456354ffa8e49afb5bce1a65f93e2207731e3ee08d"
+    },
+    "feeds/cta.schedule.capnp.bin": {
+      "bytes": 105072,
+      "sha256": "7598f0191ce261e13b7dd3434f8b40d00ec0c5e52a778c583f8468b2002d9ff9"
     },
     "feeds/cta.schedule.json": {
       "bytes": 98186,
       "sha256": "6195a27a4afc24480cc78354d50770b3850db1a53a6ecebc0ecdf7abf45e3c8e"
     },
+    "feeds/lirr.schedule.capnp.bin": {
+      "bytes": 107232,
+      "sha256": "39a228bbb5a33e9b8adfe3e73681323624c4cacca8be1ca78581045745a6a41e"
+    },
     "feeds/lirr.schedule.json": {
       "bytes": 130407,
       "sha256": "936158609a734fbfec18efd63de909b738d5f32b5591d74839cf57f75f8a9973"
+    },
+    "feeds/metra.schedule.capnp.bin": {
+      "bytes": 69904,
+      "sha256": "f17f5ec711860b39854a1e49ab4d5156e12d6b83927b356fb7592fc044e2527b"
     },
     "feeds/metra.schedule.json": {
       "bytes": 74387,
       "sha256": "d4c73213eebec16c666ff5904ce1adfe44460dc63704280a16ebe8b2df94f44e"
     },
+    "feeds/mnr.schedule.capnp.bin": {
+      "bytes": 67328,
+      "sha256": "1d8a2e5a06355a096d71e6666888832cd05e9f02ba25c0f772900c3b4647ed91"
+    },
     "feeds/mnr.schedule.json": {
       "bytes": 74998,
       "sha256": "f10117dd7081eca11e13d72cab4f434477c9f1fa087f163401636da9a50e3685"
+    },
+    "feeds/mta-subway.schedule.capnp.bin": {
+      "bytes": 1019936,
+      "sha256": "779f997396a571aeecfd73025266a8eceb301ce2c6337b8fb6c8634deb38cba7"
     },
     "feeds/mta-subway.schedule.json": {
       "bytes": 1640838,
       "sha256": "98c7b4c82c50275713b3e2dd5e25f52a300778b9beba73b935343665a5cd124d"
     },
+    "feeds/muni.schedule.capnp.bin": {
+      "bytes": 106472,
+      "sha256": "f4b023ddb551fd7beeef1b1f2561acdc786a7d17cc35968cd462f3d51b0207a0"
+    },
     "feeds/muni.schedule.json": {
       "bytes": 118586,
       "sha256": "99fecdd4bbf9a6d7c51d76816c647b8533592a49aa29fb2320f33fa7f4da88cb"
+    },
+    "feeds/njt-rail.schedule.capnp.bin": {
+      "bytes": 123728,
+      "sha256": "5514f897fdde3c421343b89edb6799ff73a1a3e07377e785da705df7c9bdc762"
     },
     "feeds/njt-rail.schedule.json": {
       "bytes": 138240,
       "sha256": "89f0c5f653da4d42618f329bd5b6dd8d2f517a9b80a3dfb8c25f30988e20d6c9"
     },
+    "feeds/path.schedule.capnp.bin": {
+      "bytes": 28080,
+      "sha256": "adefd9c41861381ac3a9331f989609f11acaf80d8c549721c8b53c6f60062b61"
+    },
     "feeds/path.schedule.json": {
       "bytes": 23733,
       "sha256": "5811f65e995ecaa0a22bcc6a7739d02657b13ca53f50e8e0e3c091899e2c6eaa"
     },
+    "feeds/smart.schedule.capnp.bin": {
+      "bytes": 3576,
+      "sha256": "fe72a330091c31b9df157dd616a9c16bbfd481f8f48b5d501493a45a482813aa"
+    },
     "feeds/smart.schedule.json": {
       "bytes": 3972,
       "sha256": "63e5080be9df1d57ad61ea8bd22f95797eb24cb5b62dbb85b47d4e501cb67a22"
+    },
+    "feeds/vta.schedule.capnp.bin": {
+      "bytes": 27928,
+      "sha256": "52a7a33d09c7bd2a52998f00cb63b215b0482abb099a93dcfc3aad6411932d94"
     },
     "feeds/vta.schedule.json": {
       "bytes": 30274,

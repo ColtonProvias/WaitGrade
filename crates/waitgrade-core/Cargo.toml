@@ -1,0 +1,13 @@
+[package]
+name = "waitgrade-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+capnp = "0.20"
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+capnpc = "0.20"

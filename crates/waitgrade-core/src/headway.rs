@@ -1,0 +1,238 @@
+use std::collections::BTreeSet;
+
+use crate::tiers::{format_display_grade, grade_for_h_eff};
+use crate::types::{DisplayGrade, DistanceTier, GradeLetter, HeadwayMetrics};
+
+pub fn mod1440(x: f64) -> f64 {
+    let m = x % 1440.0;
+    let wrapped = if m < 0.0 { m + 1440.0 } else { m };
+    if wrapped == 0.0 {
+        0.0
+    } else {
+        wrapped
+    }
+}
+
+#[inline]
+pub fn js_round(x: f64) -> f64 {
+    let r = (x + 0.5).floor();
+    if r == 0.0 {
+        0.0
+    } else {
+        r
+    }
+}
+
+pub fn round_to(value: f64, decimals: u32) -> f64 {
+    let factor = match decimals {
+        1 => 10.0,
+        2 => 100.0,
+        4 => 10_000.0,
+        6 => 1_000_000.0,
+        n => 10_f64.powi(n as i32),
+    };
+    let r = js_round(value * factor) / factor;
+    if r == 0.0 {
+        0.0
+    } else {
+        r
+    }
+}
+
+pub fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    let r = 6371.0088;
+    let rad = std::f64::consts::PI / 180.0;
+    let p1 = lat1 * rad;
+    let p2 = lat2 * rad;
+    let dp = (lat2 - lat1) * rad;
+    let dl = (lon2 - lon1) * rad;
+    let sin_dp = (dp * 0.5).sin();
+    let sin_dl = (dl * 0.5).sin();
+    let a = sin_dp * sin_dp + p1.cos() * p2.cos() * sin_dl * sin_dl;
+    2.0 * r * a.sqrt().min(1.0).asin()
+}
+
+#[inline]
+fn to_micro_key(v: f64) -> i64 {
+    let mut k = js_round(v * 1_000_000.0) as i64;
+    if k >= 1_440_000_000 || k < 0 {
+        k = 0;
+    }
+    k
+}
+
+pub fn compute_h_eff(
+    departures_mod1440_input: &[f64],
+    t_fast_min: f64,
+    tier: DistanceTier,
+) -> HeadwayMetrics {
+    let w = (1080.0 - t_fast_min).max(720.0);
+    let m = 1440.0 - w;
+
+    let mut unique = BTreeSet::<i64>::new();
+    for &d in departures_mod1440_input {
+        unique.insert(to_micro_key(mod1440(d)));
+    }
+    let raw: Vec<f64> = unique.into_iter().map(|k| k as f64 / 1_000_000.0).collect();
+    let n = raw.len();
+
+    if n == 0 {
+        return HeadwayMetrics {
+            count_raw: 0,
+            count_active: 0,
+            t_fast_min: round_to(t_fast_min, 2),
+            w_min: round_to(w, 2),
+            m_min: round_to(m, 2),
+            h_eff: None,
+            sum_sq_min2: None,
+            grade: GradeLetter::F,
+            display_grade: DisplayGrade::Dash,
+            is_247: false,
+            max_raw_gap_min: 1440.0,
+            excised_window: None,
+            departures_mod1440: Vec::new(),
+        };
+    }
+
+    if n == 1 {
+        let grade = grade_for_h_eff(Some(w), tier);
+        return HeadwayMetrics {
+            count_raw: 1,
+            count_active: 1,
+            t_fast_min: round_to(t_fast_min, 2),
+            w_min: round_to(w, 2),
+            m_min: round_to(m, 2),
+            h_eff: Some(round_to(w, 4)),
+            sum_sq_min2: Some(js_round(w * w) as i64),
+            grade,
+            display_grade: format_display_grade(grade, false, 1),
+            is_247: false,
+            max_raw_gap_min: 1440.0,
+            excised_window: Some([
+                round_to(mod1440(raw[0] + 1.0), 2),
+                round_to(mod1440(raw[0] + 1.0 + m), 2),
+            ]),
+            departures_mod1440: raw,
+        };
+    }
+
+    let mut max_raw_gap = 1440.0 - raw[n - 1] + raw[0];
+    let mut raw_gaps = Vec::with_capacity(n);
+    for i in 0..(n - 1) {
+        let g = raw[i + 1] - raw[i];
+        raw_gaps.push(g);
+        if g > max_raw_gap {
+            max_raw_gap = g;
+        }
+    }
+    raw_gaps.push(1440.0 - raw[n - 1] + raw[0]);
+
+    let is_247 = match tier {
+        DistanceTier::Urban => max_raw_gap <= 30.0 + 1e-6,
+        DistanceTier::Regional => max_raw_gap <= 60.0 + 1e-6,
+        _ => false,
+    };
+
+    if m <= 1e-6 {
+        let sum_sq: f64 = raw_gaps.iter().map(|g| g * g).sum();
+        let h_eff = sum_sq / w;
+        let grade = grade_for_h_eff(Some(h_eff), tier);
+        return HeadwayMetrics {
+            count_raw: n,
+            count_active: n,
+            t_fast_min: round_to(t_fast_min, 2),
+            w_min: round_to(w, 2),
+            m_min: round_to(m, 2),
+            h_eff: Some(round_to(h_eff, 4)),
+            sum_sq_min2: Some(js_round(sum_sq) as i64),
+            grade,
+            display_grade: format_display_grade(grade, is_247, n),
+            is_247,
+            max_raw_gap_min: round_to(max_raw_gap, 2),
+            excised_window: Some([0.0, 0.0]),
+            departures_mod1440: raw,
+        };
+    }
+
+    let mut candidate_keys = BTreeSet::<i64>::new();
+    for &t in &raw {
+        candidate_keys.insert(to_micro_key(t));
+        candidate_keys.insert(to_micro_key(mod1440(t - m)));
+    }
+
+    let ext_len = 2 * n + 1;
+    let mut ext = Vec::with_capacity(ext_len);
+    for &t in &raw {
+        ext.push(t);
+    }
+    for &t in &raw {
+        ext.push(t + 1440.0);
+    }
+    ext.push(raw[0] + 2880.0);
+
+    let mut pref_sq = Vec::with_capacity(ext_len);
+    pref_sq.push(0.0);
+    for i in 0..(2 * n) {
+        let g = raw_gaps[i % n];
+        pref_sq.push(pref_sq[i] + g * g);
+    }
+
+    let mut best_sum_sq = f64::INFINITY;
+    let mut best_a = 0.0;
+    let mut best_active_count = 0usize;
+
+    let mut left = 0usize;
+    let mut right: isize = -1;
+
+    for a_key in candidate_keys {
+        let a = a_key as f64 / 1_000_000.0;
+        let lo = a + m - 1e-7;
+        let hi = a + 1440.0 + 1e-7;
+        while left < ext_len && ext[left] < lo {
+            left += 1;
+        }
+        while (right + 1) < ext_len as isize && ext[(right + 1) as usize] <= hi {
+            right += 1;
+        }
+        if right < 0 {
+            continue;
+        }
+        let r = (right as usize).min(left + n - 1);
+        if r < left {
+            continue;
+        }
+
+        let kept_span = ext[r] - ext[left];
+        let wrap_gap = (w - kept_span).max(0.0);
+        let sum_sq = pref_sq[r] - pref_sq[left] + wrap_gap * wrap_gap;
+        let k = if r > left && wrap_gap <= 1e-6 {
+            r - left
+        } else {
+            r - left + 1
+        };
+
+        if sum_sq < best_sum_sq - 1e-9 {
+            best_sum_sq = sum_sq;
+            best_a = a;
+            best_active_count = k;
+        }
+    }
+
+    let h_eff = best_sum_sq / w;
+    let grade = grade_for_h_eff(Some(h_eff), tier);
+    HeadwayMetrics {
+        count_raw: n,
+        count_active: best_active_count,
+        t_fast_min: round_to(t_fast_min, 2),
+        w_min: round_to(w, 2),
+        m_min: round_to(m, 2),
+        h_eff: Some(round_to(h_eff, 4)),
+        sum_sq_min2: Some(js_round(best_sum_sq) as i64),
+        grade,
+        display_grade: format_display_grade(grade, is_247, n),
+        is_247,
+        max_raw_gap_min: round_to(max_raw_gap, 2),
+        excised_window: Some([round_to(best_a, 2), round_to(mod1440(best_a + m), 2)]),
+        departures_mod1440: raw,
+    }
+}
