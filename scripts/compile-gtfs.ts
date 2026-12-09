@@ -1437,10 +1437,10 @@ function main() {
         }
       }
     }
-    entry.destinationCount = Math.min(reached.size, 25);
+    entry.destinationCount = reached.size;
   }
 
-  // E2. Auto-enrich featured GTFS hubs up to 12 destinations from schedule shards (preserving curated rows first)
+  // E2. Auto-enrich featured GTFS hubs with all reachable destinations from schedule shards (preserving curated rows first)
   const stationImportance = new Map<string, { isFeatured?: boolean; serviceCount: number }>();
   for (const r of registry.values()) {
     stationImportance.set(r.slug, {
@@ -1453,7 +1453,6 @@ function main() {
     if (snap.slug === "broadway" || snap.slug === "tokyo" || snap.slug === "shin-osaka") {
       continue;
     }
-    if (snap.destinations.length >= 12) continue;
     const regEntry = registry.get(snap.slug);
     if (!regEntry) continue;
 
@@ -1470,14 +1469,13 @@ function main() {
       location: snap.location,
       shardEntries,
       stationImportance,
-      maxDestinations: 12,
+      transferUpgradeLimit: 12,
     });
 
     const seenPairs = new Set(
       snap.destinations.map((d) => `${d.destSlug}::${d.operatorSlug.toLowerCase()}`),
     );
     for (const row of dynamicHub.destinations) {
-      if (snap.destinations.length >= 12) break;
       if (row.destSlug === snap.slug) continue;
       const key = `${row.destSlug}::${row.operatorSlug.toLowerCase()}`;
       if (seenPairs.has(key)) continue;
@@ -1506,7 +1504,7 @@ function main() {
   };
 
   for (const st of stationSnapshots) {
-    writeJson(`stations/${st.slug}.json`, st);
+    writeJson(`stations/${st.slug}.json`, st, 300 * 1024);
   }
   for (const [key, trip] of tripSnapshots.entries()) {
     writeJson(`trips/${key}.json`, trip);
@@ -1520,16 +1518,20 @@ function main() {
 
   const sjDiridon = stationSnapshots.find((s) => s.slug === "san-jose-diridon");
   const millbrae = stationSnapshots.find((s) => s.slug === "millbrae");
-  writeJson("studio.json", {
-    generatedAt: new Date().toISOString(),
-    specVersion: "0.1",
-    presets: {
-      millbrae,
-      sanJoseDiridon: sjDiridon,
-      shinOsaka: shinOsakaStation,
-      caltrainMainline: lineSnapshots[0] ?? null,
+  writeJson(
+    "studio.json",
+    {
+      generatedAt: new Date().toISOString(),
+      specVersion: "0.1",
+      presets: {
+        millbrae,
+        sanJoseDiridon: sjDiridon,
+        shinOsaka: shinOsakaStation,
+        caltrainMainline: lineSnapshots[0] ?? null,
+      },
     },
-  });
+    250 * 1024,
+  );
 
   const sortedRegistry = Array.from(registry.values()).sort((a, b) => {
     if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;

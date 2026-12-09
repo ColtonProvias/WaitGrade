@@ -57,6 +57,10 @@ export interface PosterSvgOptions {
 const SANS = "Atkinson Hyperlegible Next, system-ui, -apple-system, sans-serif";
 const MONO = "Atkinson Hyperlegible Mono, ui-monospace, monospace";
 
+export function maxRowsPerPosterGroup(groupCount: number): number {
+  return groupCount <= 1 ? 14 : groupCount === 2 ? 6 : Math.max(4, Math.floor(13 / groupCount));
+}
+
 export function groupDestinationsForTrackView(
   station: StationHubSnapshot,
 ): Array<{ groupLabel: string; mode: ModeCode; rows: StationDestinationRow[] }> {
@@ -220,7 +224,7 @@ function renderPortraitSheetSvg(
     );
     curY += 34;
 
-    for (const row of grp.rows) {
+    for (const row of grp.rows.slice(0, maxRowsPerPosterGroup(groups.length))) {
       if (curY > h - footerH - 46) break;
       const badgeStr = renderBadgeSvg({
         wd: row.wdGrade,
@@ -322,8 +326,9 @@ function renderLandscapeBoardSvg(opts: PosterSvgOptions, spec: PaperSpec): strin
   // Two-column destination grid
   const startY = headerH + 118;
   const colW = (w - 68 - 28) / 2;
-  const half = Math.ceil(opts.station.destinations.length / 2);
-  const cols = [opts.station.destinations.slice(0, half), opts.station.destinations.slice(half)];
+  const boardRows = opts.station.destinations.slice(0, 12);
+  const half = Math.ceil(boardRows.length / 2);
+  const cols = [boardRows.slice(0, half), boardRows.slice(half)];
 
   for (let c = 0; c < cols.length; c++) {
     const colX = 34 + c * (colW + 28);

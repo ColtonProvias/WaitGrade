@@ -337,21 +337,25 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
     expect(smartPair!.saturday.evalWithTransfers.countRaw).toBeGreaterThanOrEqual(10);
   });
 
-  it("produces sensible destinations and tier rankings for Sunnyvale and multi-feed Mountain View", () => {
+  it("evaluates full reachable destination lists cleanly for Sunnyvale, Mountain View, and Times Sq", () => {
     const index = loadIndex();
     const sunnyvale = JSON.parse(
       fs.readFileSync(path.join(DATA_ROOT, "stations", "sunnyvale.json"), "utf8"),
     ) as StationHubSnapshot;
 
-    expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(10);
+    expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(22);
     const destSlugs = sunnyvale.destinations.map((d) => d.destSlug);
     for (const expectedSlug of [
       "san-francisco-4th-king",
-      "mountain-view",
-      "palo-alto",
-      "redwood-city",
       "millbrae",
+      "redwood-city",
+      "palo-alto",
+      "mountain-view",
       "san-jose-diridon",
+      "lawrence",
+      "california-avenue",
+      "menlo-park",
+      "broadway",
     ]) {
       expect(destSlugs).toContain(expectedSlug);
     }
@@ -360,13 +364,15 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
 
     const caltrain = loadShard("caltrain");
     const vta = loadShard("vta");
-    const mountainView = index.stations.find((s) => s.slug === "mountain-view")!;
+    const mta = loadShard("mta-subway");
     const stationImportance = new Map(
       index.stations.map((s) => [
         s.slug,
         { isFeatured: s.isFeatured, serviceCount: s.services.length },
       ]),
     );
+
+    const mountainView = index.stations.find((s) => s.slug === "mountain-view")!;
     const mvHub = evaluateStationHubFromShards({
       slug: mountainView.slug,
       name: mountainView.name,
@@ -376,15 +382,88 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
         { shard: vta, stopId: mountainView.feedStops!.vta },
       ],
       stationImportance,
-      maxDestinations: 14,
     });
 
+    expect(mvHub.destinations.length).toBeGreaterThanOrEqual(45);
     const mvSlugs = mvHub.destinations.map((d) => d.destSlug);
     const caltrainCount = mvHub.destinations.filter((d) => d.operatorSlug === "caltrain").length;
     const vtaCount = mvHub.destinations.filter((d) => d.operatorSlug === "vta").length;
-    expect(caltrainCount).toBeGreaterThanOrEqual(4);
-    expect(vtaCount).toBeGreaterThanOrEqual(4);
+    expect(caltrainCount).toBeGreaterThanOrEqual(20);
+    expect(vtaCount).toBeGreaterThanOrEqual(20);
     expect(mvSlugs).toContain("san-francisco-4th-king");
     expect(mvSlugs).toContain("san-jose-diridon");
+
+    const top16 = mvHub.destinations.slice(0, 16);
+    expect(top16.filter((d) => d.operatorSlug === "caltrain").length).toBeGreaterThanOrEqual(4);
+    expect(top16.filter((d) => d.operatorSlug === "vta").length).toBeGreaterThanOrEqual(4);
+
+    // Direct single-pass scoring parity vs. evaluatePairFromShard(..., { allowTransfers: false })
+    const sunnyvaleEntry = index.stations.find((s) => s.slug === "sunnyvale")!;
+    const sunnyvaleDirectHub = evaluateStationHubFromShards({
+      slug: sunnyvaleEntry.slug,
+      name: sunnyvaleEntry.name,
+      location: sunnyvaleEntry.location,
+      shardEntries: [{ shard: caltrain, stopId: sunnyvaleEntry.feedStops!.caltrain }],
+      stationImportance,
+      transferUpgradeLimit: 0,
+    });
+    const mvDirectHub = evaluateStationHubFromShards({
+      slug: mountainView.slug,
+      name: mountainView.name,
+      location: mountainView.location,
+      shardEntries: [
+        { shard: caltrain, stopId: mountainView.feedStops!.caltrain },
+        { shard: vta, stopId: mountainView.feedStops!.vta },
+      ],
+      stationImportance,
+      transferUpgradeLimit: 0,
+    });
+
+    const parityChecks: Array<{
+      hub: StationHubSnapshot;
+      shard: FeedScheduleShard;
+      origStop: string | readonly string[];
+      destSlug: string;
+      feedId: string;
+    }> = [
+      { hub: sunnyvaleDirectHub, shard: caltrain, origStop: sunnyvaleEntry.feedStops!.caltrain, destSlug: "san-francisco-4th-king", feedId: "caltrain" },
+      { hub: sunnyvaleDirectHub, shard: caltrain, origStop: sunnyvaleEntry.feedStops!.caltrain, destSlug: "palo-alto", feedId: "caltrain" },
+      { hub: sunnyvaleDirectHub, shard: caltrain, origStop: sunnyvaleEntry.feedStops!.caltrain, destSlug: "broadway", feedId: "caltrain" },
+      { hub: mvDirectHub, shard: vta, origStop: mountainView.feedStops!.vta, destSlug: "berryessa", feedId: "vta" },
+    ];
+    for (const chk of parityChecks) {
+      const destEntry = index.stations.find((s) => s.slug === chk.destSlug)!;
+      const pair = evaluatePairFromShard(
+        chk.shard,
+        chk.origStop,
+        destEntry.feedStops![chk.feedId],
+        { allowTransfers: false },
+      )!;
+      const row = chk.hub.destinations.find(
+        (d) => d.destSlug === chk.destSlug && d.operatorSlug === chk.feedId,
+      )!;
+      expect(row).toBeDefined();
+      expect(row.wdGrade).toBe(pair.summary.weekdayGrade);
+      expect(row.weGrade).toBe(pair.summary.weekendGrade);
+      if (pair.summary.weekdayHEff !== null) {
+        expect(Math.abs((row.wdHEff ?? 0) - pair.summary.weekdayHEff)).toBeLessThanOrEqual(0.1);
+      }
+      if (pair.summary.weekendHEff !== null) {
+        expect(Math.abs((row.weHEff ?? 0) - pair.summary.weekendHEff)).toBeLessThanOrEqual(0.1);
+      }
+    }
+
+    const timesSq = index.stations.find((s) => s.slug === "times-sq-42-st")!;
+    const t0 = performance.now();
+    const timesSqHub = evaluateStationHubFromShards({
+      slug: timesSq.slug,
+      name: timesSq.name,
+      location: timesSq.location,
+      shardEntries: [{ shard: mta, stopId: timesSq.feedStops!["mta-subway"] }],
+      stationImportance,
+    });
+    const elapsedMs = performance.now() - t0;
+    expect(timesSqHub.destinations.length).toBeGreaterThanOrEqual(200);
+    expect(elapsedMs).toBeLessThan(1500);
   });
 });

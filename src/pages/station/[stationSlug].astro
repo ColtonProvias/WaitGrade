@@ -34,7 +34,13 @@ const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
 const stationEntry = station ? (index?.stations ?? []).find((s) => s.slug === station.slug) : undefined;
 const stationFeeds = station ? (stationEntry?.feeds ?? station.services.map((s) => s.slug)) : [];
 const indexedStationSlugs = station
-  ? station.destinations.map((d) => d.destSlug).filter((slug) => indexedSet.has(slug))
+  ? Array.from(
+      new Set(
+        station.destinations
+          .map((d) => d.destSlug)
+          .filter((slug) => indexedSet.has(slug)),
+      ),
+    )
   : [];
 const tierWinners = station
   ? Object.values(station.bestByTier).filter((v): v is TierWinner => v !== null)

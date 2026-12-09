@@ -196,7 +196,7 @@ export async function resolveOrEvaluateStationEdge(
     location: st.location,
     shardEntries,
     stationImportance,
-    maxDestinations: shardEntries.length > 1 ? 14 : 12,
+    transferUpgradeLimit: 8,
   });
 }
 
