@@ -251,9 +251,9 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
     for (const phase of [0, 3, 7]) {
       const deps247 = Array.from({length: 144}, (_, k) => k * 10 + phase);
       const periods = computeWeekdayPeriods(deps247, 'Urban');
-      expect(periods.amPeak).toEqual({hEff: 10.0, grade: 'C', count: 18});
-      expect(periods.midday).toEqual({hEff: 10.0, grade: 'C', count: 39});
-      expect(periods.pmPeak).toEqual({hEff: 10.0, grade: 'C', count: 18});
+      expect(periods.amPeak).toEqual({hEff: 10.0, grade: 'C', count: 12});
+      expect(periods.midday).toEqual({hEff: 10.0, grade: 'C', count: 30});
+      expect(periods.pmPeak).toEqual({hEff: 10.0, grade: 'C', count: 12});
     }
     const deps4m = Array.from({length: 360}, (_, k) => k * 4 + 1);
     const periods4m = computeWeekdayPeriods(deps4m, 'Urban');
@@ -261,7 +261,7 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
     expect(periods4m.midday.grade).toBe('A');
     expect(periods4m.pmPeak.grade).toBe('A');
 
-    expect(computeWindowHEff([30, 60], 570, 960, 'Urban')).toEqual({
+    expect(computeWindowHEff([30, 60], 600, 900, 'Urban')).toEqual({
       hEff: null,
       grade: '—',
       count: 0,
@@ -713,7 +713,7 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
       expect(existsSync(indexPath)).toBe(true);
       const index = JSON.parse(readFileSync(indexPath, 'utf-8')) as SiteIndex;
 
-      expect(index.specVersion).toBe('0.2');
+      expect(index.specVersion).toBe('0.3');
       expect(index.stations.length).toBeGreaterThanOrEqual(600);
       expect(index.featuredTrips.length).toBeGreaterThanOrEqual(40);
       expect(

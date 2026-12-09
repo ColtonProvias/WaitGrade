@@ -8,7 +8,7 @@ export interface FeedStateEntry {
 }
 
 export interface FeedStateFile {
-  specVersion: '0.2' | '0.1';
+  specVersion: '0.3' | '0.2' | '0.1';
   feeds: Record<string, FeedStateEntry>;
 }
 
@@ -27,7 +27,7 @@ export function buildConditionalHeaders(
   hasExistingArtifact: boolean,
 ): Record<string, string> {
   const headers: Record<string, string> = {
-    'User-Agent': 'WaitGrade-GTFS-Refresh/0.2 (+https://waitgrade.org)',
+    'User-Agent': 'WaitGrade-GTFS-Refresh/0.3 (+https://waitgrade.org)',
   };
   if (hasExistingArtifact && prev) {
     if (prev.etag) {
@@ -62,12 +62,14 @@ export function decideFeedRefreshAction(
 export function parseFeedStateJson(raw: string): FeedStateFile {
   const parsed = JSON.parse(raw) as Partial<FeedStateFile>;
   if (!parsed || typeof parsed.feeds !== 'object' || parsed.feeds === null) {
-    return {specVersion: '0.2', feeds: {}};
+    return {specVersion: '0.3', feeds: {}};
   }
   const specVersion =
-    parsed.specVersion === '0.1' || parsed.specVersion === '0.2'
+    parsed.specVersion === '0.1' ||
+    parsed.specVersion === '0.2' ||
+    parsed.specVersion === '0.3'
       ? parsed.specVersion
-      : '0.2';
+      : '0.3';
   return {
     specVersion,
     feeds: parsed.feeds,
@@ -80,7 +82,7 @@ export function serializeFeedStateJson(state: FeedStateFile): string {
     sortedFeeds[key] = state.feeds[key];
   }
   const canonical: FeedStateFile = {
-    specVersion: '0.2',
+    specVersion: '0.3',
     feeds: sortedFeeds,
   };
   return `${JSON.stringify(canonical, null, 2)}\n`;

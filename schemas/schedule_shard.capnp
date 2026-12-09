@@ -66,4 +66,27 @@ struct FeedScheduleShard {
   weekday @11 :List(CompactTrip);
   saturday @12 :List(CompactTrip);
   sunday @13 :List(CompactTrip);
+  tzOffsetMin @14 :Int16;
+}
+
+enum TransferKind {
+  inStation @0;
+  sameComplex @1;
+  streetWalk @2;
+}
+
+struct TransferEdge {
+  fromFeedIdx @0 :UInt16;
+  fromStopId @1 :Text;
+  toFeedIdx @2 :UInt16;
+  toStopId @3 :Text;
+  walkMin @4 :UInt8;
+  kind @5 :TransferKind;
+  label @6 :Text;
+}
+
+struct TransferGraph {
+  schemaVersion @0 :UInt16;
+  feeds @1 :List(Text);
+  edges @2 :List(TransferEdge);
 }

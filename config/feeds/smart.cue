@@ -9,6 +9,7 @@ feeds: "smart": {
 	"region":                "bay-area"
 	"defaultCity":           "North Bay, CA"
 	"defaultLocode":         "USLRK"
+	"tzOffsetMin":           -480
 	"codePrefix":            "SM"
 	"railOnly":              true
 	"autoIndexRail":         true

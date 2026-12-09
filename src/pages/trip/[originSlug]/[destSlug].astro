@@ -42,7 +42,7 @@ const trip = await resolveOrEvaluateTripEdge(
   canonicalDest,
 );
 
-Astro.response.headers.set('X-WaitGrade-Spec', '0.2');
+Astro.response.headers.set('X-WaitGrade-Spec', '0.3');
 if (trip) {
   Astro.response.headers.set(
     'Cache-Control',
@@ -116,7 +116,7 @@ const destEntry = destMatch;
             : 'Trip corridor not found'}
         </h1>
         <p class="empty-body">
-          These stations do not share a direct or single-transfer rail schedule
+          These stations do not share a direct or multi-transfer rail connection
           in the active feeds.
         </p>
         <div class="empty-actions">
@@ -143,6 +143,7 @@ const destEntry = destMatch;
       trip={trip}
       stations={seedStations}
       trips={lookupTrips}
+      feedGraph={index?.feedGraph}
     />
   )}
 </BaseLayout>

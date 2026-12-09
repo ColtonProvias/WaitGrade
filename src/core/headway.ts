@@ -213,9 +213,9 @@ export function computeHEff(
 
 /** Fixed daytime weekday evaluation windows in minutes since midnight (`[startMin, endMin)`). */
 export const WEEKDAY_PERIOD_WINDOWS = {
-  amPeak: [390.0, 570.0] as const,
-  midday: [570.0, 960.0] as const,
-  pmPeak: [960.0, 1140.0] as const,
+  amPeak: [420.0, 540.0] as const,
+  midday: [600.0, 900.0] as const,
+  pmPeak: [990.0, 1110.0] as const,
 };
 
 /**

@@ -9,6 +9,7 @@ feeds: "metra": {
 	"region":                "chicago"
 	"defaultCity":           "Chicagoland, IL"
 	"defaultLocode":         "USCHI"
+	"tzOffsetMin":           -360
 	"codePrefix":            "MT"
 	"railOnly":              true
 	"autoIndexRail":         true

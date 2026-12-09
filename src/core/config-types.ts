@@ -3,6 +3,7 @@ import type {
   RegionId,
   ServiceTierDefinition,
   StationServiceLine,
+  TransferKind,
 } from './types.js';
 
 /** Canonical stop consolidation rule merging directional or adjacent platforms. */
@@ -28,6 +29,7 @@ export interface FeedDataConfig {
   region: RegionId;
   defaultCity: string;
   defaultLocode: string;
+  tzOffsetMin: number;
   codePrefix?: string;
   railOnly: boolean;
   excludeRouteTypes?: string[];
@@ -177,6 +179,19 @@ export interface CuratedDataConfig {
   supplementalDestinations?: CuratedSupplementalDestConfig[];
 }
 
+/** Walkable or complex cross-feed transfer override exported from CUE config. */
+export interface TransferOverrideConfig {
+  fromFeed: string;
+  fromStopId: string;
+  toFeed: string;
+  toStopId: string;
+  walkMin: number;
+  kind: TransferKind;
+  label?: string;
+  bidirectional?: boolean;
+  blocked?: boolean;
+}
+
 /** Combined validated configuration exported from `config/export.cue`. */
 export interface LoadedDataConfig {
   targetDate: string;
@@ -184,6 +199,7 @@ export interface LoadedDataConfig {
   feeds: FeedDataConfig[];
   regions: RegionDataConfig[];
   curated: CuratedDataConfig[];
+  transfers?: TransferOverrideConfig[];
 }
 
 /** Converts a display city string (e.g. `"Oakland, CA"`) to a URL-safe slug (`"oakland-ca"`). */

@@ -36,6 +36,7 @@ package schema
 	region:                 #RegionId
 	defaultCity:            string & !=""
 	defaultLocode:          #Locode
+	tzOffsetMin:            int & >=-720 & <=840
 	codePrefix?:            string
 	railOnly:               bool
 	excludeRouteTypes?:     [...(string & !="")]
@@ -48,6 +49,20 @@ package schema
 	routeTiers?:            [...#RouteTier]
 	stopCities?:            {[string]: string & !=""}
 	stopLocodes?:           {[string]: #Locode}
+})
+
+#TransferKind: "in-station" | "same-complex" | "street-walk"
+
+#TransferOverride: close({
+	fromFeed:       string & =~"^[a-z0-9-]+$"
+	fromStopId:     string & !=""
+	toFeed:         string & =~"^[a-z0-9-]+$"
+	toStopId:       string & !=""
+	walkMin:        int & >=0 & <=30
+	kind:           #TransferKind
+	label?:         string & !=""
+	bidirectional?: bool
+	blocked?:       bool
 })
 
 #ComparisonPair: [#StationCode, #StationCode]

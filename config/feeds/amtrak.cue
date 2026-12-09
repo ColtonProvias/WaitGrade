@@ -9,6 +9,7 @@ feeds: "amtrak": {
 	"region":                "national"
 	"defaultCity":           "United States"
 	"defaultLocode":         "USAMR"
+	"tzOffsetMin":           -300
 	"codePrefix":            ""
 	"railOnly":              true
 	"autoIndexRail":         true

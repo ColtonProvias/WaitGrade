@@ -178,7 +178,7 @@ async function main(): Promise<void> {
 
   const manifest: SnapshotManifest = {
     contentSha256,
-    specVersion: '0.2',
+    specVersion: '0.3',
     totalFiles: snapshotFiles.length,
     totalBytes,
     files: filesMap,

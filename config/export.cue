@@ -24,10 +24,13 @@ _curatedKeys: list.SortStrings([for k, _ in allCurated {k}])
 
 _curatedList: [for k in _curatedKeys {allCurated[k]}]
 
+_transfers: allTransfers
+
 exportedConfig: {
 	targetDate:    _targetDate
 	cityLocodeMap: _cityLocodeMap
 	feeds:         _feedList
 	regions:       _regionList
 	curated:       _curatedList
+	transfers:     _transfers
 }

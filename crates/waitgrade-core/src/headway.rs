@@ -240,9 +240,9 @@ pub fn compute_h_eff(
     }
 }
 
-pub const WEEKDAY_AM_PEAK: (f64, f64) = (390.0, 570.0);
-pub const WEEKDAY_MIDDAY: (f64, f64) = (570.0, 960.0);
-pub const WEEKDAY_PM_PEAK: (f64, f64) = (960.0, 1140.0);
+pub const WEEKDAY_AM_PEAK: (f64, f64) = (420.0, 540.0);
+pub const WEEKDAY_MIDDAY: (f64, f64) = (600.0, 900.0);
+pub const WEEKDAY_PM_PEAK: (f64, f64) = (990.0, 1110.0);
 
 pub fn compute_window_h_eff(
     departures_mod1440_input: &[f64],

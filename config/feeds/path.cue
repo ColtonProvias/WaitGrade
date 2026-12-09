@@ -9,6 +9,7 @@ feeds: "path": {
 	"region":                "nyc"
 	"defaultCity":           "New York & New Jersey"
 	"defaultLocode":         "USNYC"
+	"tzOffsetMin":           -300
 	"codePrefix":            "PT"
 	"railOnly":              true
 	"autoIndexRail":         true

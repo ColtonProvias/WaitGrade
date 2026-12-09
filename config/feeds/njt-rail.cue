@@ -9,6 +9,7 @@ feeds: "njt-rail": {
 	"region":                "nyc"
 	"defaultCity":           "New Jersey"
 	"defaultLocode":         "USNYC"
+	"tzOffsetMin":           -300
 	"codePrefix":            "NJ"
 	"railOnly":              true
 	"autoIndexRail":         true

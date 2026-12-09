@@ -1,5 +1,6 @@
 pub mod headway;
 pub mod pareto;
+pub mod raptor;
 pub mod service_lines;
 pub mod shard_eval;
 pub mod shard_io;

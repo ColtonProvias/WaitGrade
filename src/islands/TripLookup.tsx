@@ -23,6 +23,7 @@ export interface LookupTripPair {
 export interface TripLookupProps {
   readonly stations: readonly LookupStationOption[];
   readonly trips: readonly LookupTripPair[];
+  readonly feedGraph?: Readonly<Record<string, readonly string[]>>;
   readonly initialOrigin?: string;
   readonly initialDest?: string;
   readonly variant?: 'hero' | 'compact';
@@ -31,6 +32,7 @@ export interface TripLookupProps {
 interface IndexPayload {
   readonly stations?: readonly LookupStationOption[];
   readonly featuredTrips?: readonly LookupTripPair[];
+  readonly feedGraph?: Readonly<Record<string, readonly string[]>>;
 }
 
 const FEED_LABELS: Readonly<Record<string, string>> = {
@@ -123,12 +125,38 @@ function scoreMatch(station: LookupStationOption, query: string): number {
   return 0;
 }
 
+function computeReachableFeeds(
+  startFeeds: readonly string[] | undefined,
+  feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
+  maxHops = 4,
+): Set<string> {
+  const visited = new Set<string>(startFeeds ?? []);
+  if (!feedGraph || visited.size === 0) {
+    return visited;
+  }
+  let frontier = [...visited];
+  for (let hop = 0; hop < maxHops && frontier.length > 0; hop++) {
+    const next: string[] = [];
+    for (const feedId of frontier) {
+      for (const neighbor of feedGraph[feedId] ?? []) {
+        if (!visited.has(neighbor)) {
+          visited.add(neighbor);
+          next.push(neighbor);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return visited;
+}
+
 /**
  * Dual-mode tabbed transit lookup widget supporting Trip O-D and Station Board modes.
  */
 export function TripLookup({
   stations,
   trips,
+  feedGraph,
   initialOrigin = '',
   initialDest = '',
   variant = 'hero',
@@ -139,6 +167,15 @@ export function TripLookup({
   const [allStations, setAllStations] =
     useState<readonly LookupStationOption[]>(stations);
   const [allTrips, setAllTrips] = useState<readonly LookupTripPair[]>(trips);
+  const [activeFeedGraph, setActiveFeedGraph] = useState<
+    Readonly<Record<string, readonly string[]>> | undefined
+  >(feedGraph);
+
+  useEffect(() => {
+    if (feedGraph) {
+      setActiveFeedGraph(feedGraph);
+    }
+  }, [feedGraph]);
 
   useEffect(() => {
     let active = true;
@@ -151,6 +188,9 @@ export function TripLookup({
       }
       if (payload.featuredTrips && payload.featuredTrips.length > 0) {
         setAllTrips(payload.featuredTrips);
+      }
+      if (payload.feedGraph) {
+        setActiveFeedGraph(payload.feedGraph);
       }
     });
     return () => {
@@ -237,6 +277,11 @@ export function TripLookup({
 
   const originStation = stationBySlug.get(originSlug);
 
+  const reachableFeedsFromOrigin = useMemo(
+    () => computeReachableFeeds(originStation?.feeds, activeFeedGraph, 4),
+    [originStation, activeFeedGraph],
+  );
+
   const reachableDestStations = useMemo(() => {
     const candidates = allStations.filter((s) => s.slug !== originSlug);
     if (!originSlug) {
@@ -250,8 +295,7 @@ export function TripLookup({
       }
     }
 
-    const originFeeds = new Set(originStation?.feeds ?? []);
-    if (originFeeds.size === 0 && featuredDestSlugs.size === 0) {
+    if (reachableFeedsFromOrigin.size === 0 && featuredDestSlugs.size === 0) {
       return candidates;
     }
 
@@ -259,11 +303,11 @@ export function TripLookup({
       if (featuredDestSlugs.has(s.slug)) {
         return true;
       }
-      return Boolean(s.feeds?.some((f) => originFeeds.has(f)));
+      return Boolean(s.feeds?.some((f) => reachableFeedsFromOrigin.has(f)));
     });
 
     return reachable.length > 0 ? reachable : candidates;
-  }, [allStations, allTrips, originSlug, originStation]);
+  }, [allStations, allTrips, originSlug, reachableFeedsFromOrigin]);
 
   const originSuggestions = useMemo(() => {
     const q = originEditing ? originInput.trim() : '';
@@ -286,12 +330,17 @@ export function TripLookup({
         .filter((t) => t.originSlug === originSlug)
         .map((t) => t.destSlug),
     );
+    const originDirectFeeds = new Set(originStation?.feeds ?? []);
     const q = destEditing ? destInput.trim() : '';
     const scored = reachableDestStations
       .map((s) => {
         let score = scoreMatch(s, q);
-        if (score > 0 && featuredForOrigin.has(s.slug)) {
-          score += 25;
+        if (score > 0) {
+          if (featuredForOrigin.has(s.slug)) {
+            score += 30;
+          } else if (s.feeds?.some((f) => originDirectFeeds.has(f))) {
+            score += 15;
+          }
         }
         return {station: s, score};
       })
@@ -304,7 +353,14 @@ export function TripLookup({
       total: scored.length,
       items: scored.slice(0, MAX_SUGGESTIONS).map((item) => item.station),
     };
-  }, [reachableDestStations, allTrips, originSlug, destInput, destEditing]);
+  }, [
+    reachableDestStations,
+    allTrips,
+    originSlug,
+    originStation,
+    destInput,
+    destEditing,
+  ]);
 
   const selectOrigin = (station: LookupStationOption) => {
     setOriginSlug(station.slug);
@@ -319,14 +375,22 @@ export function TripLookup({
         setDestInput('');
       } else {
         const currentDest = stationBySlug.get(destSlug);
-        const origFeeds = new Set(station.feeds ?? []);
-        const sharesFeed = Boolean(
-          currentDest?.feeds?.some((f) => origFeeds.has(f)),
+        const origReachableFeeds = computeReachableFeeds(
+          station.feeds,
+          activeFeedGraph,
+          4,
+        );
+        const sharesReachableFeed = Boolean(
+          currentDest?.feeds?.some((f) => origReachableFeeds.has(f)),
         );
         const isFeaturedPair = allTrips.some(
           (t) => t.originSlug === station.slug && t.destSlug === destSlug,
         );
-        if (origFeeds.size > 0 && !sharesFeed && !isFeaturedPair) {
+        if (
+          origReachableFeeds.size > 0 &&
+          !sharesReachableFeed &&
+          !isFeaturedPair
+        ) {
           setDestSlug('');
           setDestInput('');
         }
