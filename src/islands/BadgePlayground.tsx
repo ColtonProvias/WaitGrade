@@ -219,7 +219,38 @@ export function BadgePlayground() {
 
       {/* Embed Snippet Card */}
       <div class="web-card bp-embed-card">
-        <div class="bp-embed-title">Live Edge-Cached SVG Embed Code</div>
+        <div class="bp-embed-head">
+          <div class="bp-embed-title">Live Edge-Cached SVG Embed Code</div>
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                typeof window === 'undefined' ||
+                typeof Blob === 'undefined'
+              ) {
+                return;
+              }
+              const blob = new Blob([svgMarkup], {
+                type: 'image/svg+xml;charset=utf-8',
+              });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download =
+                `waitgrade-${wd}-${we}-${lockup}-${size}.svg`.replace(
+                  /[^a-zA-Z0-9._★-]+/g,
+                  '-',
+                );
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(url);
+            }}
+            class="bp-copy-btn"
+          >
+            Download SVG
+          </button>
+        </div>
         <div class="bp-embed-list">
           <div class="bp-embed-row">
             <code class="mono bp-embed-code">
@@ -233,6 +264,23 @@ export function BadgePlayground() {
               class="bp-copy-btn"
             >
               {copied === 'url' ? 'Copied' : 'Copy URL'}
+            </button>
+          </div>
+          <div class="bp-embed-row">
+            <code class="mono bp-embed-code">
+              {`[![WaitGrade ${wd}/${we}](https://waitgrade.org${queryUrl})](https://waitgrade.org)`}
+            </code>
+            <button
+              type="button"
+              onClick={() =>
+                copyText(
+                  'md',
+                  `[![WaitGrade ${wd}/${we}](https://waitgrade.org${queryUrl})](https://waitgrade.org)`,
+                )
+              }
+              class="bp-copy-btn"
+            >
+              {copied === 'md' ? 'Copied' : 'Copy Markdown'}
             </button>
           </div>
           <div class="bp-embed-row">
@@ -260,9 +308,11 @@ export function BadgePlayground() {
           {copyError ??
             (copied === 'url'
               ? 'Copied embed URL to clipboard.'
-              : copied === 'html'
-                ? 'Copied HTML image tag to clipboard.'
-                : '')}
+              : copied === 'md'
+                ? 'Copied Markdown badge embed to clipboard.'
+                : copied === 'html'
+                  ? 'Copied HTML image tag to clipboard.'
+                  : '')}
         </div>
       </div>
     </div>

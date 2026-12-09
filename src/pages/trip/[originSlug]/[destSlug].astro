@@ -87,6 +87,8 @@ const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
   destSlug: t.destSlug,
 }));
 
+const initialService =
+  Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
 const origEntry = origMatch;
 const destEntry = destMatch;
 const wdSummaryMeta = trip
@@ -146,6 +148,7 @@ const wdSummaryMeta = trip
       stations={seedStations}
       trips={lookupTrips}
       feedGraph={index?.feedGraph}
+      initialService={initialService}
     />
   )}
 </BaseLayout>

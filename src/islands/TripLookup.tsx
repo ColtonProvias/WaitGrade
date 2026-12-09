@@ -1,16 +1,19 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
+import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
 
 /** Station search entry passed to the trip/station lookup combobox. */
 export interface LookupStationOption {
   readonly code?: string;
   readonly slug: string;
   readonly name: string;
+  readonly shortName?: string;
   readonly city?: string;
   readonly location: string;
   readonly feeds?: readonly string[];
   readonly services?: readonly string[];
   readonly aliases?: readonly string[];
   readonly isFeatured?: boolean;
+  readonly weekdayTrips?: number;
 }
 
 /** Pre-built origin/destination corridor link used to prioritize featured trip pairs. */
@@ -24,6 +27,7 @@ export interface TripLookupProps {
   readonly stations: readonly LookupStationOption[];
   readonly trips: readonly LookupTripPair[];
   readonly feedGraph?: Readonly<Record<string, readonly string[]>>;
+  readonly totalStationCount?: number;
   readonly initialOrigin?: string;
   readonly initialDest?: string;
   readonly variant?: 'hero' | 'compact';
@@ -80,49 +84,18 @@ function formatAgencyLabel(station: LookupStationOption): string {
   return '';
 }
 
-function scoreMatch(station: LookupStationOption, query: string): number {
-  const q = query.trim().toLowerCase();
+function rankLookupStation(
+  station: LookupStationOption,
+  query: string,
+): number {
+  const q = query.trim();
   if (!q) {
-    return station.isFeatured ? 10 : 1;
+    return (
+      (station.isFeatured ? 20 : 1) +
+      Math.min(Math.max(station.weekdayTrips ?? 0, 0), 5000) / 1000
+    );
   }
-
-  const name = station.name.toLowerCase();
-  const slug = station.slug.toLowerCase();
-  const code = (station.code ?? station.slug).toLowerCase();
-  const codeSuffix = code.includes('-') ? code.split('-')[1] : code;
-  const location = station.location.toLowerCase();
-  const city = (station.city ?? '').toLowerCase();
-  const agencies = formatAgencyLabel(station).toLowerCase();
-  const aliases = station.aliases ?? [];
-
-  if (name === q || slug === q || code === q || aliases.includes(q)) {
-    return 1000;
-  }
-  if (code.startsWith(q) || codeSuffix.startsWith(q)) {
-    return 800 + (station.isFeatured ? 20 : 0);
-  }
-  if (name.startsWith(q)) {
-    return 600 + (station.isFeatured ? 20 : 0);
-  }
-  const words = name.split(/[\s\-–/()]+/);
-  if (words.some((w) => w.startsWith(q))) {
-    return 400 + (station.isFeatured ? 20 : 0);
-  }
-  if (name.includes(q)) {
-    return 250 + (station.isFeatured ? 15 : 0);
-  }
-  if (city.includes(q) || location.includes(q)) {
-    return 150 + (station.isFeatured ? 10 : 0);
-  }
-  if (
-    agencies.includes(q) ||
-    code.includes(q) ||
-    slug.includes(q) ||
-    aliases.some((a) => a.includes(q))
-  ) {
-    return 100;
-  }
-  return 0;
+  return scoreStationSearch(station, q);
 }
 
 function computeReachableFeeds(
@@ -157,6 +130,7 @@ export function TripLookup({
   stations,
   trips,
   feedGraph,
+  totalStationCount,
   initialOrigin = '',
   initialDest = '',
   variant = 'hero',
@@ -224,6 +198,7 @@ export function TripLookup({
   const [destEditing, setDestEditing] = useState<boolean>(false);
   const [destOpen, setDestOpen] = useState<boolean>(false);
   const [destActiveIdx, setDestActiveIdx] = useState<number>(0);
+  const [submitError, setSubmitError] = useState<string>('');
 
   const originWrapRef = useRef<HTMLDivElement>(null);
   const destWrapRef = useRef<HTMLDivElement>(null);
@@ -332,7 +307,7 @@ export function TripLookup({
   const originSuggestions = useMemo(() => {
     const q = originEditing ? originInput.trim() : '';
     const scored = allStations
-      .map((s) => ({station: s, score: scoreMatch(s, q)}))
+      .map((s) => ({station: s, score: rankLookupStation(s, q)}))
       .filter((item) => item.score > 0)
       .sort(
         (a, b) =>
@@ -354,7 +329,7 @@ export function TripLookup({
     const q = destEditing ? destInput.trim() : '';
     const scored = reachableDestStations
       .map((s) => {
-        let score = scoreMatch(s, q);
+        let score = rankLookupStation(s, q);
         if (score > 0) {
           if (featuredForOrigin.has(s.slug)) {
             score += 30;
@@ -388,6 +363,7 @@ export function TripLookup({
     setOriginEditing(false);
     setOriginOpen(false);
     setOriginActiveIdx(0);
+    setSubmitError('');
 
     if (destSlug) {
       if (destSlug === station.slug) {
@@ -424,6 +400,7 @@ export function TripLookup({
     setDestEditing(false);
     setDestOpen(false);
     setDestActiveIdx(0);
+    setSubmitError('');
   };
 
   const handleSwap = () => {
@@ -444,6 +421,7 @@ export function TripLookup({
     setDestInput(prevOrigInput);
     setDestEditing(false);
     setDestOpen(false);
+    setSubmitError('');
   };
 
   const resolveSlugFromInput = (
@@ -451,43 +429,52 @@ export function TripLookup({
     rawInput: string,
     pool: readonly LookupStationOption[],
   ): string => {
+    const trimmed = rawInput.trim();
     const selected = slug ? stationBySlug.get(slug) : undefined;
     if (selected) {
       if (
-        rawInput.trim() === '' ||
-        rawInput.trim().toLowerCase() === selected.name.toLowerCase()
+        trimmed === '' ||
+        normalizeSearchText(trimmed) === normalizeSearchText(selected.name)
       ) {
         return slug;
       }
     }
-    const q = rawInput.trim().toLowerCase();
-    if (!q) {
+    const qNorm = normalizeSearchText(trimmed);
+    if (!qNorm) {
       return '';
     }
     const exact = pool.find(
       (s) =>
-        s.slug.toLowerCase() === q ||
-        (s.code ?? '').toLowerCase() === q ||
-        s.name.toLowerCase() === q,
+        normalizeSearchText(s.slug) === qNorm ||
+        normalizeSearchText(s.code ?? '') === qNorm ||
+        normalizeSearchText(s.name) === qNorm ||
+        Boolean(s.aliases?.some((a) => normalizeSearchText(a) === qNorm)),
     );
     if (exact) {
       return exact.slug;
     }
     const ranked = pool
-      .map((s) => ({s, score: scoreMatch(s, q)}))
+      .map((s) => ({s, score: scoreStationSearch(s, trimmed)}))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score || a.s.name.localeCompare(b.s.name));
-    return ranked[0]?.s.slug ?? slug;
+    return ranked[0]?.s.slug ?? '';
   };
 
   const handleSubmit = (e: Event) => {
     e.preventDefault();
+    setSubmitError('');
     const resolvedOrigin = resolveSlugFromInput(
       originSlug,
       originInput,
       allStations,
     );
     if (!resolvedOrigin) {
+      setSubmitError(
+        isStationMode
+          ? 'Select a matching station from the list.'
+          : 'Select a matching origin station from the list.',
+      );
+      originInputRef.current?.focus();
       return;
     }
 
@@ -500,6 +487,9 @@ export function TripLookup({
     if (!trimmedDest) {
       if (isCompact) {
         window.location.href = `/station/${resolvedOrigin}`;
+      } else {
+        setSubmitError('Select a destination station to compare a trip.');
+        destInputRef.current?.focus();
       }
       return;
     }
@@ -511,9 +501,26 @@ export function TripLookup({
     );
     if (resolvedDest && resolvedDest !== resolvedOrigin) {
       window.location.href = `/trip/${resolvedOrigin}/${resolvedDest}`;
-    } else if (isCompact) {
-      window.location.href = `/station/${resolvedOrigin}`;
+      return;
     }
+
+    if (resolvedDest === resolvedOrigin) {
+      setSubmitError('Origin and destination stations must be different.');
+      destInputRef.current?.focus();
+      return;
+    }
+
+    if (isCompact) {
+      window.location.href = `/station/${resolvedOrigin}`;
+      return;
+    }
+
+    setSubmitError(
+      originStation
+        ? `No connected route from ${originStation.name} matches "${trimmedDest}". Clear the origin or pick from suggestions.`
+        : 'Select a matching destination station from the list.',
+    );
+    destInputRef.current?.focus();
   };
 
   const handleOriginKeyDown = (e: KeyboardEvent) => {
@@ -650,9 +657,12 @@ export function TripLookup({
               }
               value={originInput}
               class={`lookup-input${compactCls}`}
-              onFocus={() => {
+              onFocus={(e) => {
                 setOriginOpen(true);
                 setOriginActiveIdx(0);
+                if (!originEditing) {
+                  (e.currentTarget as HTMLInputElement).select();
+                }
               }}
               onClick={() => {
                 setOriginOpen(true);
@@ -663,15 +673,22 @@ export function TripLookup({
                 setOriginEditing(true);
                 setOriginOpen(true);
                 setOriginActiveIdx(0);
-                const qLow = val.trim().toLowerCase();
+                setSubmitError('');
+                const qNorm = normalizeSearchText(val);
+                if (!qNorm) {
+                  setOriginSlug('');
+                  return;
+                }
                 const exact = allStations.find(
                   (s) =>
-                    s.name.toLowerCase() === qLow ||
-                    (s.code ?? '').toLowerCase() === qLow,
+                    normalizeSearchText(s.name) === qNorm ||
+                    normalizeSearchText(s.code ?? '') === qNorm ||
+                    normalizeSearchText(s.slug) === qNorm ||
+                    Boolean(
+                      s.aliases?.some((a) => normalizeSearchText(a) === qNorm),
+                    ),
                 );
-                if (exact) {
-                  setOriginSlug(exact.slug);
-                }
+                setOriginSlug(exact ? exact.slug : '');
               }}
               onKeyDown={handleOriginKeyDown}
             />
@@ -685,6 +702,7 @@ export function TripLookup({
                   setOriginEditing(true);
                   setOriginOpen(true);
                   setOriginActiveIdx(0);
+                  setSubmitError('');
                   originInputRef.current?.focus();
                 }}
                 class="lookup-clear-btn"
@@ -792,9 +810,12 @@ export function TripLookup({
                   placeholder="Destination station..."
                   value={destInput}
                   class={`lookup-input${compactCls}`}
-                  onFocus={() => {
+                  onFocus={(e) => {
                     setDestOpen(true);
                     setDestActiveIdx(0);
+                    if (!destEditing) {
+                      (e.currentTarget as HTMLInputElement).select();
+                    }
                   }}
                   onClick={() => {
                     setDestOpen(true);
@@ -805,19 +826,24 @@ export function TripLookup({
                     setDestEditing(true);
                     setDestOpen(true);
                     setDestActiveIdx(0);
-                    if (!val.trim()) {
+                    setSubmitError('');
+                    const qNorm = normalizeSearchText(val);
+                    if (!qNorm) {
                       setDestSlug('');
                       return;
                     }
-                    const qLow = val.trim().toLowerCase();
                     const exact = reachableDestStations.find(
                       (s) =>
-                        s.name.toLowerCase() === qLow ||
-                        (s.code ?? '').toLowerCase() === qLow,
+                        normalizeSearchText(s.name) === qNorm ||
+                        normalizeSearchText(s.code ?? '') === qNorm ||
+                        normalizeSearchText(s.slug) === qNorm ||
+                        Boolean(
+                          s.aliases?.some(
+                            (a) => normalizeSearchText(a) === qNorm,
+                          ),
+                        ),
                     );
-                    if (exact) {
-                      setDestSlug(exact.slug);
-                    }
+                    setDestSlug(exact ? exact.slug : '');
                   }}
                   onKeyDown={handleDestKeyDown}
                 />
@@ -831,6 +857,7 @@ export function TripLookup({
                       setDestEditing(true);
                       setDestOpen(true);
                       setDestActiveIdx(0);
+                      setSubmitError('');
                       destInputRef.current?.focus();
                     }}
                     class="lookup-clear-btn"
@@ -848,7 +875,32 @@ export function TripLookup({
                 >
                   {destSuggestions.items.length === 0 ? (
                     <div class="lookup-empty">
-                      No reachable destinations match &ldquo;{destInput}&rdquo;.
+                      <span>
+                        {originStation && destInput.trim()
+                          ? `No reachable destinations from ${originStation.name} match "${destInput.trim()}".`
+                          : destInput.trim()
+                            ? `No destinations match "${destInput.trim()}".`
+                            : 'Type a destination name, city, or code.'}
+                      </span>
+                      {originStation && destInput.trim() && (
+                        <button
+                          type="button"
+                          class="lookup-empty-action"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                          }}
+                          onClick={() => {
+                            setOriginSlug('');
+                            setOriginInput('');
+                            setOriginEditing(true);
+                            setDestActiveIdx(0);
+                            setSubmitError('');
+                            destInputRef.current?.focus();
+                          }}
+                        >
+                          Clear origin to search all stations
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -911,11 +963,18 @@ export function TripLookup({
         )}
       </div>
 
+      {submitError && (
+        <div role="alert" class={`lookup-error${compactCls}`}>
+          {submitError}
+        </div>
+      )}
+
       {!isCompact && (
         <div class="lookup-hero-foot">
           <div class="lookup-hero-meta">
-            Search {allStations.length.toLocaleString()} stations across NYC,
-            Chicago, the Bay Area, US National &amp; Shinkansen
+            Search {(totalStationCount ?? allStations.length).toLocaleString()}{' '}
+            stations across NYC, Chicago, the Bay Area, US National &amp;
+            Shinkansen
           </div>
           <div class="lookup-hero-actions">
             <button
@@ -952,7 +1011,10 @@ export function TripLookup({
             aria-controls="tl-panel-lookup"
             onKeyDown={handleTabKeyDown}
             class={`tl-tab${lookupTab === 'trip' ? ' is-active' : ''}`}
-            onClick={() => setLookupTab('trip')}
+            onClick={() => {
+              setLookupTab('trip');
+              setSubmitError('');
+            }}
           >
             Trip
           </button>
@@ -966,7 +1028,10 @@ export function TripLookup({
             aria-controls="tl-panel-lookup"
             onKeyDown={handleTabKeyDown}
             class={`tl-tab${lookupTab === 'station' ? ' is-active' : ''}`}
-            onClick={() => setLookupTab('station')}
+            onClick={() => {
+              setLookupTab('station');
+              setSubmitError('');
+            }}
           >
             Station
           </button>

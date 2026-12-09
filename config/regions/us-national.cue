@@ -9,7 +9,9 @@ regions: "national": {
 			"city":     "Philadelphia, PA"
 			"subtitle": "Northeast Corridor"
 			"aliases": [
-				"philadelphia-30th"
+				"philadelphia-30th",
+				"philly-30th",
+				"philly",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -22,7 +24,9 @@ regions: "national": {
 			"city":     "Washington, DC"
 			"subtitle": "Northeast Corridor"
 			"aliases": [
-				"washington-union"
+				"washington-union",
+				"dc-union",
+				"washington-dc",
 			]
 			"isFeatured": true
 			"feedStops": {

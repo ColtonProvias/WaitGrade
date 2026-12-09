@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
-import {explainTripGrade} from '../core/grade-explain.js';
+import {type ExplainDayMode, explainTripGrade} from '../core/grade-explain.js';
+import {computeWindowHEff} from '../core/headway.js';
 import {TIER_THRESHOLDS} from '../core/tiers.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
@@ -11,6 +12,7 @@ import {
   gradeToken,
   transitFirstLast,
 } from '../design-system/tokens.js';
+import {ShareEmbedDrawer} from './ShareEmbedDrawer.tsx';
 import {
   TripLookup,
   type LookupStationOption,
@@ -23,6 +25,7 @@ export interface TripTierViewProps {
   stations: readonly LookupStationOption[];
   trips: readonly LookupTripPair[];
   feedGraph?: Readonly<Record<string, readonly string[]>>;
+  initialService?: string;
 }
 
 function formatRideSpan(
@@ -51,9 +54,21 @@ export function TripTierView({
   stations,
   trips,
   feedGraph,
+  initialService,
 }: TripTierViewProps) {
-  const [selectedSlug, setSelectedSlug] = useState('combined');
-  const [schedDay, setSchedDay] = useState<'weekday' | 'sunday'>('weekday');
+  const initialSlug = useMemo(() => {
+    const param = initialService?.toLowerCase();
+    if (param && trip.tiers.some((t) => t.slug.toLowerCase() === param)) {
+      return param;
+    }
+    return 'combined';
+  }, [trip.tiers, initialService]);
+
+  const [selectedSlug, setSelectedSlug] = useState(initialSlug);
+  const [schedDay, setSchedDay] = useState<'weekday' | 'saturday' | 'sunday'>(
+    'weekday',
+  );
+  const [explainDay, setExplainDay] = useState<ExplainDayMode>('weekday');
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -71,8 +86,8 @@ export function TripTierView({
   }, [trip, selectedSlug]);
 
   const gradeExplain = useMemo(
-    () => explainTripGrade(trip, activeTier),
-    [trip, activeTier],
+    () => explainTripGrade(trip, activeTier, explainDay),
+    [trip, activeTier, explainDay],
   );
 
   const handleSelectTier = (slug: string) => {
@@ -108,13 +123,15 @@ export function TripTierView({
   const wdToken = gradeToken(sum.weekdayGrade);
   const weToken = gradeToken(sum.weekendGrade);
   const wdSpan = transitFirstLast(wdDay.departuresMod1440);
+  const weSpan = transitFirstLast(weDay.departuresMod1440);
   const headerRideSpan =
     wdDay.minDurMin !== null
       ? formatRideSpan(wdDay.minDurMin, wdDay.medianDurMin)
       : formatRideSpan(trip.fastestDurMin, trip.medianDurMin);
   const wdRideSpan = formatRideSpan(wdDay.minDurMin, wdDay.medianDurMin);
   const weRideSpan = formatRideSpan(weDay.minDurMin, weDay.medianDurMin);
-  const schedSource = schedDay === 'weekday' ? wdDay : sunDay;
+  const schedSource =
+    schedDay === 'weekday' ? wdDay : schedDay === 'saturday' ? satDay : sunDay;
   const primaryMode = trip.modes[0] ?? 'RAIL';
   const barColor = MODE_COLORS[primaryMode] ?? '#005EA5';
 
@@ -152,19 +169,26 @@ export function TripTierView({
   };
 
   const weekdayPeriods = activeTier.weekdayPeriods;
+  const eveningMetrics = useMemo(
+    () =>
+      computeWindowHEff(wdDay.departuresMod1440, 19 * 60, 23 * 60, trip.tier),
+    [wdDay.departuresMod1440, trip.tier],
+  );
   const periodCards = weekdayPeriods
     ? [
         {label: 'AM Peak', window: '07:00–09:00', m: weekdayPeriods.amPeak},
         {label: 'Midday', window: '10:00–15:00', m: weekdayPeriods.midday},
         {label: 'PM Peak', window: '16:30–18:30', m: weekdayPeriods.pmPeak},
+        {label: 'Evening', window: '19:00–23:00', m: eveningMetrics},
       ]
     : null;
 
   const isCurated = /curated/i.test(trip.source ?? '');
   const isHaversineEst = trip.distanceSource === '1.2x_haversine';
+  const distMiles = (trip.distanceKm * 0.621371).toFixed(1);
   const distText = isHaversineEst
-    ? `~${trip.distanceKm.toFixed(1)} km (est.)`
-    : `${trip.distanceKm.toFixed(1)} km`;
+    ? `~${trip.distanceKm.toFixed(1)} km (${distMiles} mi, est.)`
+    : `${trip.distanceKm.toFixed(1)} km (${distMiles} mi)`;
 
   return (
     <div class="trip-body-wrap">
@@ -235,6 +259,13 @@ export function TripTierView({
                   <span>Approximate regular schedule (non-GTFS)</span>
                 )
               )}
+              <a
+                href={`/trip/${trip.destSlug}/${trip.originSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
+                class="soft-chip chip-action trip-reverse-btn"
+                title={`Reverse direction: ${trip.destName} to ${trip.originName}`}
+              >
+                <span aria-hidden="true">⇄</span> Reverse trip
+              </a>
             </div>
           </div>
           <div dangerouslySetInnerHTML={{__html: badgeHtml}} />
@@ -332,14 +363,27 @@ export function TripTierView({
                   : `${weToken.word} · every ~${sum.weekendHEff?.toFixed(1)}m (eff.)`}
               </div>
               <div class="trip-day-sub">
-                {sum.weekendGrade === '—'
-                  ? 'Weekend service not offered'
-                  : `${weRideSpan ? `${weRideSpan} · ` : ''}${weSourceLabel} · ${weDay.countRaw} trains`}
+                {sum.weekendGrade === '—' ? (
+                  'Weekend service not offered'
+                ) : (
+                  <>
+                    {weRideSpan ? `${weRideSpan} · ` : ''}
+                    {weSpan ? (
+                      <>
+                        <span class="mono">
+                          {weSpan[0]}–{weSpan[1]}
+                        </span>
+                        {' · '}
+                      </>
+                    ) : null}
+                    {weSourceLabel} · {weDay.countRaw} trips
+                  </>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Weekday Peak vs. Midday Diagnostic Strip */}
+          {/* Weekday Peak vs. Midday vs. Evening Diagnostic Strip */}
           {periodCards && sum.weekdayGrade !== '—' && (
             <div class="trip-periods-block">
               <div class="trip-periods-head">
@@ -384,8 +428,8 @@ export function TripTierView({
               <span class="mono">
                 WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? '—'}m)
               </span>
-              ; fast timed connections (penalized 4–9m by station size) raise
-              the trip convenience grade.
+              ; timed connections (with 4–9m transfer friction by station size)
+              raise the trip convenience grade.
             </div>
           )}
 
@@ -446,7 +490,10 @@ export function TripTierView({
                   {trip.transferSummary.accessWalk && (
                     <div class="trip-journey-transfer trip-journey-walk-end">
                       <span class="trip-journey-transfer-badge">
-                        {trip.transferSummary.accessWalk.label ?? 'Access walk'}
+                        {!trip.transferSummary.accessWalk.label ||
+                        trip.transferSummary.accessWalk.label === 'Access walk'
+                          ? 'Walk to station'
+                          : trip.transferSummary.accessWalk.label}
                       </span>
                       <span class="trip-journey-transfer-stops">
                         {trip.transferSummary.accessWalk.atStopName}
@@ -562,7 +609,7 @@ export function TripTierView({
                               ~{Math.round(xfer.waitMinTypical)}m wait
                               {xfer.penaltyMin !== undefined &&
                               xfer.penaltyMin > 0
-                                ? ` · +${xfer.penaltyMin}m penalty`
+                                ? ` · +${xfer.penaltyMin}m transfer friction`
                                 : ''}
                             </span>
                           </div>
@@ -574,7 +621,10 @@ export function TripTierView({
                   {trip.transferSummary.egressWalk && (
                     <div class="trip-journey-transfer trip-journey-walk-end">
                       <span class="trip-journey-transfer-badge">
-                        {trip.transferSummary.egressWalk.label ?? 'Egress walk'}
+                        {!trip.transferSummary.egressWalk.label ||
+                        trip.transferSummary.egressWalk.label === 'Egress walk'
+                          ? 'Walk from station'
+                          : trip.transferSummary.egressWalk.label}
                       </span>
                       <span class="trip-journey-transfer-stops">
                         {trip.transferSummary.egressWalk.atStopName}
@@ -601,8 +651,33 @@ export function TripTierView({
           {/* Why this grade & what is needed for the next grade */}
           <section class="trip-explain-block" aria-label="Why this grade">
             <div class="trip-explain-head">
-              <div class="trip-explain-title">
-                Why WD {gradeExplain.currentGrade}
+              <div class="trip-explain-title-group">
+                <div class="trip-explain-title">
+                  Why {explainDay === 'weekday' ? 'WD' : 'WE'}{' '}
+                  {gradeExplain.currentGrade}
+                </div>
+                <div
+                  role="group"
+                  aria-label="Grade explanation day"
+                  class="trip-day-switch"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={explainDay === 'weekday'}
+                    onClick={() => setExplainDay('weekday')}
+                    class={`trip-day-switch-btn${explainDay === 'weekday' ? ' is-active' : ''}`}
+                  >
+                    WD
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={explainDay === 'weekend'}
+                    onClick={() => setExplainDay('weekend')}
+                    class={`trip-day-switch-btn${explainDay === 'weekend' ? ' is-active' : ''}`}
+                  >
+                    WE
+                  </button>
+                </div>
               </div>
               <div class="trip-explain-target">
                 {gradeExplain.nextGrade
@@ -659,6 +734,14 @@ export function TripTierView({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={schedDay === 'saturday'}
+                  onClick={() => setSchedDay('saturday')}
+                  class={`trip-day-switch-btn${schedDay === 'saturday' ? ' is-active' : ''}`}
+                >
+                  Saturday
+                </button>
+                <button
+                  type="button"
                   aria-pressed={schedDay === 'sunday'}
                   onClick={() => setSchedDay('sunday')}
                   class={`trip-day-switch-btn${schedDay === 'sunday' ? ' is-active' : ''}`}
@@ -681,6 +764,13 @@ export function TripTierView({
                 </span>
               ))}
             </div>
+            <p class="trip-symbol-key">
+              <span aria-hidden="true">★</span> 24/7 coverage ·{' '}
+              <span class="mono">WD</span> Weekday ·{' '}
+              <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
+              <span class="mono">eff.</span> effective wait spacing ·{' '}
+              <span class="mono">—</span> No service
+            </p>
           </div>
         </div>
 
@@ -714,6 +804,35 @@ export function TripTierView({
             </div>
           </div>
         )}
+
+        <ShareEmbedDrawer
+          title={`${trip.originName} → ${trip.destName}${activeTier.slug !== 'combined' ? ` (${activeTier.name})` : ''}`}
+          pagePath={`/trip/${trip.originSlug}/${trip.destSlug}`}
+          badgePath={`/badge/trip/${trip.originSlug}/${trip.destSlug}.svg`}
+          jsonApiPath={`/api/v1/trip/${trip.originSlug}/${trip.destSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
+          wdGrade={sum.weekdayGrade}
+          weGrade={sum.weekendGrade}
+          wdSub={
+            sum.weekdayHEff !== null
+              ? `${sum.weekdayHEff.toFixed(1)}m`
+              : undefined
+          }
+          weSub={
+            sum.weekendHEff !== null
+              ? `${sum.weekendHEff.toFixed(1)}m`
+              : undefined
+          }
+          extraQuery={
+            activeTier.slug !== 'combined'
+              ? `service=${activeTier.slug}`
+              : undefined
+          }
+          attribution={
+            !isCurated && trip.dates?.weekday
+              ? `${trip.operators.join(' & ')} · GTFS ${trip.dates.weekday}`
+              : `${trip.operators.join(' & ')} · Curated Timetable`
+          }
+        />
 
         {/* Quiet Footer Row */}
         <div class="trip-footer-links">
