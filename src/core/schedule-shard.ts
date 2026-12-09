@@ -1,5 +1,6 @@
 import {
   type GtfsFeed,
+  GtfsRouteFilter,
   haversineKm,
   type RepresentativeDatesMap,
   type RouteMeta,
@@ -65,6 +66,10 @@ export interface BuildShardOptions {
   stopNameById?: ReadonlyMap<string, string>;
   skipBusRoutes?: boolean;
   excludeRouteTypes?: readonly string[];
+  includeRouteIds?: readonly string[];
+  includeRouteShortNames?: readonly string[];
+  brtRouteIds?: readonly string[];
+  brtRouteShortNames?: readonly string[];
   routeTierClassifier?: (r: RouteMeta) => RouteTierInfo | null;
 }
 
@@ -118,35 +123,17 @@ export interface ShardPairEvalResult {
   usedRouteIndices: Set<number>;
 }
 
-function routeTypeToMode(routeType: string, fallback: ModeCode): ModeCode {
-  const t = routeType.trim();
-  if (t === '101' || t === '102') {
-    return 'HSR';
-  }
-  if (t === '1') {
-    return 'METRO';
-  }
-  if (t === '0' || t === '5' || t === '12') {
-    return 'LRT';
-  }
-  if (t === '4') {
-    return 'FERRY';
-  }
-  if (t === '2' || (t.length === 3 && t.startsWith('1'))) {
-    return 'RAIL';
-  }
-  if (t === '3') {
-    return 'BUS';
-  }
-  return fallback;
-}
-
 /** Compiles a parsed GTFS feed and representative dates into a compact schedule shard. */
 export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
   const {feed, repDates} = opts;
-  const excludedTypes = new Set(
-    opts.excludeRouteTypes ?? ((opts.skipBusRoutes ?? true) ? ['3'] : []),
-  );
+  const routeFilter = new GtfsRouteFilter({
+    railOnly: opts.skipBusRoutes ?? true,
+    excludeRouteTypes: opts.excludeRouteTypes,
+    includeRouteIds: opts.includeRouteIds,
+    includeRouteShortNames: opts.includeRouteShortNames,
+    brtRouteIds: opts.brtRouteIds,
+    brtRouteShortNames: opts.brtRouteShortNames,
+  });
 
   const activeSvcs = new Set<string>([
     ...repDates.weekday.services,
@@ -169,7 +156,7 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
       continue;
     }
     const rm = feed.routes.get(t.routeId);
-    if (rm && excludedTypes.has(rm.routeType.trim())) {
+    if (rm && routeFilter.isExcluded(t.routeId, rm.shortName, rm.routeType)) {
       continue;
     }
     const rawStops = feed.tripStops.get(tid);
@@ -215,7 +202,12 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
   for (const rid of Array.from(usedRouteIds).sort()) {
     const rm = feed.routes.get(rid);
     const mode = rm
-      ? routeTypeToMode(rm.routeType, opts.defaultMode)
+      ? routeFilter.resolveMode(
+          rid,
+          rm.shortName,
+          rm.routeType,
+          opts.defaultMode,
+        )
       : opts.defaultMode;
     const tierInfo =
       rm && opts.routeTierClassifier ? opts.routeTierClassifier(rm) : null;

@@ -33,8 +33,8 @@ use crate::config::{
     FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
 };
 use crate::gtfs::{
-    apply_feed_normalization, build_schedule_shard, GtfsFeed, RepresentativeDatesMap,
-    RouteTierInfo,
+    apply_feed_normalization, build_schedule_shard_with_filter, GtfsFeed, RepresentativeDatesMap,
+    RouteFilter, RouteTierInfo,
 };
 
 #[inline]
@@ -115,6 +115,40 @@ fn keep_upper_token(tok_upper: &str) -> bool {
             | "OTC"
             | "CUS"
             | "UN"
+            | "MBTA"
+            | "WMATA"
+            | "MARC"
+            | "VRE"
+            | "SEPTA"
+            | "PATCO"
+            | "TTC"
+            | "GO"
+            | "UP"
+            | "STM"
+            | "REM"
+            | "WSF"
+            | "ACE"
+            | "LAX"
+            | "BWI"
+            | "DCA"
+            | "IAD"
+            | "BOS"
+            | "PHL"
+            | "YYZ"
+            | "YUL"
+            | "SEA"
+            | "BRT"
+            | "LRT"
+            | "HBLR"
+            | "NLR"
+            | "SIR"
+            | "NICTD"
+            | "MDOT"
+            | "SF"
+            | "SJSU"
+            | "UCLA"
+            | "USC"
+            | "MIT"
     )
 }
 
@@ -583,10 +617,8 @@ struct StopStat {
 fn count_stop_stats_from_feed(
     feed: &GtfsFeed,
     rep_dates: &RepresentativeDatesMap,
-    extra_exclude: &[String],
+    filter: &RouteFilter,
 ) -> Vec<StopStat> {
-    let mut excluded: HashSet<&str> = extra_exclude.iter().map(String::as_str).collect();
-    excluded.insert("3");
     let wd_svcs = &rep_dates.weekday.services;
     let mut active_svcs = HashSet::<&str>::new();
     active_svcs.extend(wd_svcs.iter().map(String::as_str));
@@ -601,7 +633,7 @@ fn count_stop_stats_from_feed(
             continue;
         }
         if let Some(rm) = feed.routes.get(&t.route_id) {
-            if excluded.contains(rm.route_type.trim()) {
+            if filter.is_excluded(&t.route_id, &rm.short_name, &rm.route_type) {
                 continue;
             }
         }
@@ -870,10 +902,7 @@ fn build_transfer_graph(
     for f_id in feed_keys {
         let sh = &feed_shards[f_id];
         let ls = loaded_shards.get(f_id);
-        let is_rail_hub_feed = matches!(
-            f_id.as_str(),
-            "amtrak" | "caltrain" | "lirr" | "mnr" | "njt-rail" | "metra"
-        );
+        let is_rail_hub_feed = matches!(sh.default_mode, ModeCode::Rail | ModeCode::Hsr);
         for (st_idx, st) in sh.stops.iter().enumerate() {
             let key = format!("{f_id}:{}", st.id);
             let is_feat = feed_stop_to_slug
@@ -1113,12 +1142,8 @@ pub fn compile_single_feed(
         .ok_or_else(|| format!("unknown feed-id '{feed_id}'"))?;
     let bytes = fs::read(zip_path)
         .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
-    let mut feed = GtfsFeed::from_zip_bytes(
-        &cfg.name,
-        &bytes,
-        cfg.rail_only,
-        cfg.exclude_route_types.as_deref(),
-    )?;
+    let filter = RouteFilter::from_feed_config(cfg);
+    let mut feed = GtfsFeed::from_zip_bytes_with_filter(&cfg.name, &bytes, &filter)?;
     apply_feed_normalization(&mut feed, cfg);
     let rep_dates = feed.pick_representative_dates(target_date);
 
@@ -1160,20 +1185,7 @@ pub fn compile_single_feed(
         }
     }
 
-    let mut excl: HashSet<String> = cfg
-        .exclude_route_types
-        .as_deref()
-        .unwrap_or(&[])
-        .iter()
-        .cloned()
-        .collect();
-    excl.insert("3".to_string());
-
-    let mut stats = count_stop_stats_from_feed(
-        &feed,
-        &rep_dates,
-        cfg.exclude_route_types.as_deref().unwrap_or(&[]),
-    );
+    let mut stats = count_stop_stats_from_feed(&feed, &rep_dates, &filter);
     stats.sort_by(|a, b| {
         b.total_count
             .cmp(&a.total_count)
@@ -1203,7 +1215,7 @@ pub fn compile_single_feed(
         }
     }
 
-    let shard = build_schedule_shard(
+    let shard = build_schedule_shard_with_filter(
         &cfg.id,
         &cfg.name,
         cfg.mode,
@@ -1214,7 +1226,7 @@ pub fn compile_single_feed(
         &stop_slug_by_id,
         &stop_code_by_id,
         &stop_name_by_id,
-        &excl,
+        &filter,
         &route_tier_by_id,
     );
 
@@ -1299,12 +1311,8 @@ pub fn run_compile(
                     let zip_path = feeds_dir.join(&cfg.file);
                     let bytes = fs::read(&zip_path)
                         .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
-                    let mut feed = GtfsFeed::from_zip_bytes(
-                        &cfg.name,
-                        &bytes,
-                        cfg.rail_only,
-                        cfg.exclude_route_types.as_deref(),
-                    )?;
+                    let filter = RouteFilter::from_feed_config(cfg);
+                    let mut feed = GtfsFeed::from_zip_bytes_with_filter(&cfg.name, &bytes, &filter)?;
                     apply_feed_normalization(&mut feed, cfg);
                     let rep_dates = feed.pick_representative_dates(target_date);
                     Ok((cfg.id.clone(), LoadedFeedData { feed, rep_dates }))
@@ -1512,11 +1520,8 @@ pub fn run_compile(
         let mut stop_list = if let Some(sh) = existing_shards.get(&cfg.id) {
             count_stop_stats_from_shard(sh)
         } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
-            count_stop_stats_from_feed(
-                &lf.feed,
-                &lf.rep_dates,
-                cfg.exclude_route_types.as_deref().unwrap_or(&[]),
-            )
+            let filter = RouteFilter::from_feed_config(cfg);
+            count_stop_stats_from_feed(&lf.feed, &lf.rep_dates, &filter)
         } else {
             Vec::new()
         };
@@ -1624,6 +1629,7 @@ pub fn run_compile(
                     }
                 }
 
+                let filter = RouteFilter::from_feed_config(cfg);
                 let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
                     let mut next = prev.clone();
                     next.allow_transfers = cfg.default_allow_transfers;
@@ -1639,6 +1645,9 @@ pub fn run_compile(
                         }
                     }
                     for r in &mut next.routes {
+                        if filter.is_brt(&r.id, &r.short_name) {
+                            r.mode = ModeCode::Brt;
+                        }
                         if let Some(t) = tier_by_route_id.get(&r.id) {
                             r.tier_slug = Some(t.slug.to_string());
                             r.tier_name = Some(t.name.to_string());
@@ -1651,15 +1660,7 @@ pub fn run_compile(
                     }
                     next
                 } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
-                    let mut excl: HashSet<String> = cfg
-                        .exclude_route_types
-                        .as_deref()
-                        .unwrap_or(&[])
-                        .iter()
-                        .cloned()
-                        .collect();
-                    excl.insert("3".to_string());
-                    build_schedule_shard(
+                    build_schedule_shard_with_filter(
                         &cfg.id,
                         &cfg.name,
                         cfg.mode,
@@ -1670,7 +1671,7 @@ pub fn run_compile(
                         &stop_slug_by_id,
                         &stop_code_by_id,
                         &stop_name_by_id,
-                        &excl,
+                        &filter,
                         &tier_by_route_id,
                     )
                 } else {
@@ -1717,14 +1718,71 @@ pub fn run_compile(
         capnp_blobs.insert(f_id, capnp_bytes);
     }
 
-    // E. Station importance, weekday_trips, and non-featured destination counts
+    // E. Station importance, per-stop mode derivation, weekday_trips, and non-featured destination counts
     let mut shard_stop_lookup = HashMap::<String, HashMap<String, usize>>::new();
+    let mut multimodal_stop_modes = HashMap::<String, Vec<BTreeSet<ModeCode>>>::new();
     for (f_id, sh) in &feed_shards {
         let mut m = HashMap::with_capacity(sh.stops.len());
         for (i, st) in sh.stops.iter().enumerate() {
             m.insert(st.id.clone(), i);
         }
         shard_stop_lookup.insert(f_id.clone(), m);
+
+        let distinct_route_modes: BTreeSet<ModeCode> = sh.routes.iter().map(|r| r.mode).collect();
+        if distinct_route_modes.len() > 1 {
+            let mut per_stop = vec![BTreeSet::new(); sh.stops.len()];
+            for tr in sh
+                .weekday
+                .iter()
+                .chain(sh.saturday.iter())
+                .chain(sh.sunday.iter())
+            {
+                let Some(rm) = sh.routes.get(tr.route_idx as usize) else {
+                    continue;
+                };
+                let Some(pat) = sh.patterns.get(tr.pattern_idx as usize) else {
+                    continue;
+                };
+                for &s_idx in pat {
+                    if let Some(set) = per_stop.get_mut(s_idx) {
+                        set.insert(rm.mode);
+                    }
+                }
+            }
+            multimodal_stop_modes.insert(f_id.clone(), per_stop);
+        }
+    }
+
+    for entry in &mut registry {
+        if entry.feed_stops.is_empty() {
+            continue;
+        }
+        let mut derived_modes = BTreeSet::<ModeCode>::new();
+        for (f_id, stop_ids) in &entry.feed_stops {
+            let mut found_for_feed = false;
+            if let (Some(stop_modes), Some(stop_map)) =
+                (multimodal_stop_modes.get(f_id), shard_stop_lookup.get(f_id))
+            {
+                for sid in stop_ids {
+                    if let Some(&s_idx) = stop_map.get(sid) {
+                        if let Some(modes_at_stop) = stop_modes.get(s_idx) {
+                            if !modes_at_stop.is_empty() {
+                                derived_modes.extend(modes_at_stop.iter().copied());
+                                found_for_feed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if !found_for_feed {
+                if let Some(f_cfg) = feed_cfg_map.get(f_id.as_str()) {
+                    derived_modes.insert(f_cfg.mode);
+                }
+            }
+        }
+        if !derived_modes.is_empty() {
+            entry.modes = derived_modes;
+        }
     }
 
     let transfer_graph = build_transfer_graph(
@@ -2152,7 +2210,11 @@ pub fn run_compile(
         if emit_json_shards {
             if let Some(sh) = feed_shards.get(*f_id) {
                 let bytes = to_js_json_bytes(sh)?;
-                write_json(&format!("feeds/{f_id}.schedule.json"), &bytes, 2200 * 1024)?;
+                write_json(
+                    &format!("feeds/{f_id}.schedule.json"),
+                    &bytes,
+                    3 * 1024 * 1024,
+                )?;
             }
         }
         let capnp_path = out_root.join(format!("feeds/{f_id}.schedule.capnp.bin"));
@@ -2165,7 +2227,7 @@ pub fn run_compile(
         .map_err(|e| format!("write {}: {e}", transfer_capnp_path.display()))?;
     if emit_json_shards {
         let jbytes = to_js_json_bytes(&transfer_graph)?;
-        write_json("transfers.json", &jbytes, 1500 * 1024)?;
+        write_json("transfers.json", &jbytes, 2 * 1024 * 1024)?;
     }
 
     let mut feed_graph_sets = BTreeMap::<String, std::collections::BTreeSet<String>>::new();
@@ -2322,7 +2384,7 @@ pub fn run_compile(
         featured_trips: featured_trips_out,
     };
     let idx_bytes = to_js_json_bytes(&index)?;
-    write_json("index.json", &idx_bytes, 1500 * 1024)?;
+    write_json("index.json", &idx_bytes, 5 * 1024 * 1024)?;
 
     println!(
         "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",

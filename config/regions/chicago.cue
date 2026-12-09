@@ -82,13 +82,14 @@ regions: "chicago": {
 			"name":      "Millennium Station"
 			"shortName": "MILLENNIUM"
 			"city":      "Chicago, IL"
-			"subtitle":  "Metra Electric District Terminus"
+			"subtitle":  "Metra Electric & South Shore Line"
 			"aliases": [
-				"millennium-station"
+				"millennium-station",
 			]
 			"isFeatured": true
 			"feedStops": {
-				"metra": "MILLENNIUM"
+				"metra":       "MILLENNIUM"
+				"south-shore": "s1"
 			}
 		},
 		{
@@ -96,14 +97,15 @@ regions: "chicago": {
 			"name":      "Evanston / Davis St"
 			"shortName": "DAVIS ST"
 			"city":      "Evanston, IL"
-			"subtitle":  "CTA Purple Line & Metra UP-N"
+			"subtitle":  "CTA Purple, Metra UP-N & Pace Pulse Dempster"
 			"aliases": [
-				"davis-evanston"
+				"davis-evanston",
 			]
 			"isFeatured": true
 			"feedStops": {
-				"cta":   "40050"
-				"metra": "EVANSTON"
+				"cta":        "40050"
+				"metra":      "EVANSTON"
+				"pace-pulse": "213n0005"
 			}
 		},
 		{
@@ -113,7 +115,7 @@ regions: "chicago": {
 			"city":      "Naperville, IL"
 			"subtitle":  "Metra BNSF & Amtrak"
 			"aliases": [
-				"naperville"
+				"naperville",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -127,7 +129,7 @@ regions: "chicago": {
 			"city":     "Chicago, IL"
 			"subtitle": "Metra Rock Island & CTA 'L'"
 			"aliases": [
-				"lasalle-chicago"
+				"lasalle-chicago",
 			]
 			"feedStops": {
 				"metra": "LSS"
@@ -143,7 +145,7 @@ regions: "chicago": {
 			"city":     "Joliet, IL"
 			"subtitle": "Metra Heritage/Rock Island & Amtrak"
 			"aliases": [
-				"joliet"
+				"joliet",
 			]
 			"feedStops": {
 				"amtrak": "JOL"
@@ -156,7 +158,7 @@ regions: "chicago": {
 			"city":     "Chicago, IL"
 			"subtitle": "CTA Orange Line Airport Terminus"
 			"aliases": [
-				"midway"
+				"midway",
 			]
 			"feedStops": {
 				"cta": "40930"
@@ -168,7 +170,7 @@ regions: "chicago": {
 			"city":     "Aurora, IL"
 			"subtitle": "Metra BNSF Line"
 			"aliases": [
-				"aurora"
+				"aurora",
 			]
 			"feedStops": {
 				"metra": "AURORA"
@@ -185,6 +187,86 @@ regions: "chicago": {
 			]
 			"feedStops": {
 				"metra": "51ST-53RD"
+			}
+		},
+		{
+			"code":      "USCHI-JFP"
+			"name":      "Jefferson Park Transit Center"
+			"shortName": "JEFFERSON PK"
+			"city":      "Chicago, IL"
+			"subtitle":  "CTA Blue Line, Metra UP-NW & Pace Pulse Milwaukee"
+			"aliases": [
+				"jefferson-park",
+			]
+			"isFeatured": true
+			"feedStops": {
+				"cta":        "41280"
+				"metra":      "JEFFERSONP"
+				"pace-pulse": "270n0005"
+			}
+		},
+		{
+			"code":     "USSKO-DSK"
+			"name":     "Dempster-Skokie"
+			"city":     "Skokie, IL"
+			"subtitle": "CTA Yellow Line & Pace Pulse Dempster"
+			"aliases": [
+				"dempster-skokie",
+			]
+			"feedStops": {
+				"cta":        "40140"
+				"pace-pulse": "101w0001"
+			}
+		},
+		{
+			"code":     "USDPL-DPL"
+			"name":     "Des Plaines"
+			"city":     "Des Plaines, IL"
+			"subtitle": "Metra UP-NW & Pace Pulse Dempster"
+			"aliases": [
+				"des-plaines",
+			]
+			"feedStops": {
+				"metra":      "DESPLAINES"
+				"pace-pulse": "250e0005"
+			}
+		},
+		{
+			"code":     "USCHI-VBN"
+			"name":     "Van Buren St."
+			"city":     "Chicago, IL"
+			"subtitle": "Metra Electric & South Shore Line"
+			"aliases": [
+				"van-buren-chicago",
+			]
+			"feedStops": {
+				"metra":       "VANBUREN"
+				"south-shore": "s2"
+			}
+		},
+		{
+			"code":     "USCHI-57TH"
+			"name":     "55th–57th St (Hyde Park)"
+			"city":     "Chicago, IL"
+			"subtitle": "Metra Electric & South Shore Line"
+			"aliases": [
+				"hyde-park-57th",
+			]
+			"feedStops": {
+				"metra":       "55-56-57TH"
+				"south-shore": "s5"
+			}
+		},
+		{
+			"code":     "USSBN-SBN"
+			"name":     "South Bend Airport"
+			"city":     "South Bend, IN"
+			"subtitle": "South Shore Line Eastern Terminus"
+			"aliases": [
+				"south-bend-airport",
+			]
+			"feedStops": {
+				"south-shore": "s19"
 			}
 		},
 	]
@@ -282,12 +364,28 @@ regions: "chicago": {
 			"dest":   "USCHI-HYD"
 		},
 		{
+			"origin": "USCHI-MIL"
+			"dest":   "USCHI-57TH"
+		},
+		{
+			"origin": "USCHI-MIL"
+			"dest":   "USSBN-SBN"
+		},
+		{
 			"origin": "USCHI-DVS"
 			"dest":   "USCHI-CLK"
 		},
 		{
 			"origin": "USCHI-DVS"
 			"dest":   "USCHI-OTC"
+		},
+		{
+			"origin": "USCHI-DVS"
+			"dest":   "USSKO-DSK"
+		},
+		{
+			"origin": "USCHI-JFP"
+			"dest":   "USDPL-DPL"
 		},
 		{
 			"origin": "USCHI-NPV"

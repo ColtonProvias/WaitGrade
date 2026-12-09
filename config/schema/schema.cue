@@ -2,7 +2,7 @@ package schema
 
 #ModeCode: "HSR" | "RAIL" | "METRO" | "LRT" | "BRT" | "BUS" | "FERRY"
 
-#RegionId: "bay-area" | "nyc" | "chicago" | "national" | "japan"
+#RegionId: "bay-area" | "nyc" | "chicago" | "boston" | "dc-baltimore" | "philadelphia" | "los-angeles" | "toronto" | "seattle" | "montreal" | "national" | "japan"
 
 #StationCode: string & =~"^[A-Z0-9]{5}-[A-Z0-9]{2,12}$"
 
@@ -27,6 +27,13 @@ package schema
 	splitOnMultiAgency?: bool
 })
 
+#FeedAuthConfig: close({
+	envVar:      string & =~"^[A-Z][A-Z0-9_]*$"
+	header?:     string & !=""
+	queryParam?: string & !=""
+	prefix?:     string
+})
+
 #FeedConfig: close({
 	id:                     string & =~"^[a-z0-9-]+$"
 	file:                   string & =~"\\.zip$"
@@ -40,6 +47,11 @@ package schema
 	codePrefix?:            string
 	railOnly:               bool
 	excludeRouteTypes?:     [...(string & !="")]
+	includeRouteIds?:       [...(string & !="")]
+	includeRouteShortNames?: [...(string & !="")]
+	brtRouteIds?:           [...(string & !="")]
+	brtRouteShortNames?:    [...(string & !="")]
+	auth?:                  #FeedAuthConfig
 	mergeTransfers?:        bool
 	mergeDirectionalStops?: bool
 	stopMerges?:            [...#StopMerge]

@@ -4,71 +4,16 @@ regions: "national": {
 	"region": "national"
 	"crosswalks": [
 		{
-			"code":     "USPHL-PHL"
-			"name":     "Philadelphia 30th St"
-			"city":     "Philadelphia, PA"
-			"subtitle": "Northeast Corridor"
-			"aliases": [
-				"philadelphia-30th",
-				"philly-30th",
-				"philly",
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "PHL"
-			}
-		},
-		{
-			"code":     "USWAS-WAS"
-			"name":     "Washington Union Station"
-			"city":     "Washington, DC"
-			"subtitle": "Northeast Corridor"
-			"aliases": [
-				"washington-union",
-				"dc-union",
-				"washington-dc",
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "WAS"
-			}
-		},
-		{
-			"code":     "USBOS-BOS"
-			"name":     "Boston South Station"
-			"city":     "Boston, MA"
-			"subtitle": "Northeast Corridor"
-			"aliases": [
-				"boston-south"
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "BOS"
-			}
-		},
-		{
 			"code":     "USSAC-SAC"
 			"name":     "Sacramento Valley"
 			"city":     "Sacramento, CA"
 			"subtitle": "Capitol Corridor"
 			"aliases": [
-				"sacramento"
+				"sacramento",
 			]
 			"isFeatured": true
 			"feedStops": {
 				"amtrak": "SAC"
-			}
-		},
-		{
-			"code": "USLAX-LAX"
-			"name": "Los Angeles Union"
-			"city": "Los Angeles, CA"
-			"aliases": [
-				"los-angeles-union"
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "LAX"
 			}
 		},
 		{

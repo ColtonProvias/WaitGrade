@@ -16,10 +16,16 @@ feeds: "muni": {
 		"3",
 		"5",
 	]
+	"brtRouteIds": [
+		"49",
+	]
+	"brtRouteShortNames": [
+		"49",
+	]
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "San Francisco, CA · SFMTA Muni Metro"
+	"locationHint":          "San Francisco, CA · SFMTA Muni Metro & BRT"
 	"agencyName":            "San Francisco Municipal Transportation Agency (SFMTA)"
 	"agencyUrl":             "https://www.sfmta.com/reports/gtfs-transit-data"
 	"termsUrl":              "https://www.sfmta.com/reports/gtfs-transit-data"
@@ -32,49 +38,65 @@ feeds: "muni": {
 		{
 			"target": "7217"
 			"aliases": [
-				"6992"
+				"6992",
 			]
 			"name": "Embarcadero Metro"
 		},
 		{
 			"target": "5731"
 			"aliases": [
-				"6994"
+				"6994",
 			]
 			"name": "Montgomery Metro"
 		},
 		{
 			"target": "5417"
 			"aliases": [
-				"6995"
+				"6995",
 			]
 			"name": "Powell Metro"
 		},
 		{
 			"target": "5727"
 			"aliases": [
-				"6997"
+				"6997",
 			]
 			"name": "Civic Center Metro"
 		},
 		{
 			"target": "5419"
 			"aliases": [
-				"6996"
+				"6996",
+				"8088",
+				"8105",
 			]
-			"name": "Van Ness Metro"
+			"name": "Van Ness Metro & BRT"
+		},
+		{
+			"target": "5551"
+			"aliases": [
+				"5552",
+			]
+			"name": "16th St & Mission"
+		},
+		{
+			"target": "5565"
+			"aliases": [
+				"5566",
+			]
+			"name": "24th St & Mission"
 		},
 		{
 			"target": "5726"
 			"aliases": [
-				"6998"
+				"6998",
 			]
 			"name": "Church Metro"
 		},
 		{
 			"target": "5728"
 			"aliases": [
-				"6991"
+				"6991",
 			]
 			"name": "Castro Metro"
 		},

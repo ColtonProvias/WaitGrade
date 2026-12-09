@@ -11,7 +11,7 @@ feeds: "vta": {
 	"defaultLocode":         "USSJC"
 	"tzOffsetMin":           -480
 	"codePrefix":            "VT"
-	"railOnly":              false
+	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "Santa Clara Valley, CA · VTA Light Rail"

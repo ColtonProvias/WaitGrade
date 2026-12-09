@@ -1,0 +1,36 @@
+package feeds
+
+feeds: "patco": {
+	"id":                    "patco"
+	"file":                  "patco.zip"
+	"url":                   "https://rapid.nationalrtap.org/GTFSFileManagement/UserUploadFiles/13562/PATCO_GTFS.zip"
+	"name":                  "PATCO Speedline"
+	"mode":                  "METRO"
+	"region":                "philadelphia"
+	"defaultCity":           "Camden, NJ"
+	"defaultLocode":         "USPHL"
+	"tzOffsetMin":           -300
+	"codePrefix":            "PC"
+	"railOnly":              true
+	"autoIndexRail":         true
+	"defaultAllowTransfers": true
+	"locationHint":          "Philadelphia, PA & South Jersey · PATCO Speedline"
+	"agencyName":            "Port Authority Transit Corporation (PATCO)"
+	"agencyUrl":             "https://www.ridepatco.org/"
+	"termsUrl":              "https://www.ridepatco.org/schedules/"
+	"licenseName":           "PATCO Public GTFS Schedule Data"
+	"attributionText":       "PATCO Speedline schedule data provided by the Delaware River Port Authority / PATCO."
+	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by DRPA or PATCO. Schedule data is provided 'as is' without warranty."
+	"hostProvider":          "National RTAP GTFS Mirror (PATCO)"
+	"feedKind":              "gtfs-static-regular"
+	"stopCities": {
+		"1":  "Lindenwold, NJ"
+		"8":  "Camden, NJ"
+		"9":  "Camden, NJ"
+		"10": "Philadelphia, PA"
+		"11": "Philadelphia, PA"
+		"12": "Philadelphia, PA"
+		"13": "Philadelphia, PA"
+		"14": "Philadelphia, PA"
+	}
+}
