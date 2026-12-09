@@ -27,6 +27,7 @@ import type {
   SiteIndex,
   StationDestinationRow,
   StationHubSnapshot,
+  StationServiceLine,
   TierWinner,
   TripComparison,
   TripSnapshot,
@@ -1484,6 +1485,47 @@ function main() {
     }
     snap.bestByTier = summarizeBestByTier(snap.destinations);
     regEntry.destinationCount = snap.destinations.length;
+
+    const lines: StationServiceLine[] = dynamicHub.serviceLines
+      ? [...dynamicHub.serviceLines]
+      : [];
+    const coveredOps = new Set(lines.map((l) => l.operatorSlug.toLowerCase()));
+    const extraByOp = new Map<string, StationDestinationRow[]>();
+    for (const row of snap.destinations) {
+      const opKey = row.operatorSlug.toLowerCase();
+      if (coveredOps.has(opKey)) continue;
+      let list = extraByOp.get(opKey);
+      if (!list) {
+        list = [];
+        extraByOp.set(opKey, list);
+      }
+      list.push(row);
+    }
+    for (const [opKey, rows] of extraByOp.entries()) {
+      if (rows.length === 0) continue;
+      const first = rows[0];
+      lines.push({
+        id: `${opKey}__main`,
+        operatorSlug: first.operatorSlug,
+        operator: first.operator,
+        mode: first.mode,
+        shortName: first.operator,
+        color: "#0F766E",
+        textColor: "#FFFFFF",
+        wdTrips: rows.reduce((acc, r) => acc + r.wdCount, 0),
+        branches: [
+          {
+            directionLabel:
+              rows
+                .map((r) => r.destName)
+                .slice(0, 2)
+                .join(" / ") || first.operator,
+            destSlugs: rows.map((r) => r.destSlug),
+          },
+        ],
+      });
+    }
+    snap.serviceLines = lines;
   }
 
   // F. Write all compact JSON shards & snapshots

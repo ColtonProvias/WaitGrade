@@ -189,6 +189,8 @@ def run_browser_e2e(base_url: str) -> None:
             "/",
             "/about",
             "/station/millbrae",
+            "/station/sunnyvale",
+            "/station/times-sq-42-st",
             "/trip/sf-embarcadero/daly-city",
             "/trip/tokyo/shin-osaka",
             "/studio",

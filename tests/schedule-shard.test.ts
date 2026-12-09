@@ -465,5 +465,78 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
     const elapsedMs = performance.now() - t0;
     expect(timesSqHub.destinations.length).toBeGreaterThanOrEqual(200);
     expect(elapsedMs).toBeLessThan(1500);
+
+    // Verify compiled & dynamic serviceLines structure and track ordering
+    const timesSqCompiled = JSON.parse(
+      fs.readFileSync(path.join(DATA_ROOT, "stations", "times-sq-42-st.json"), "utf8"),
+    ) as StationHubSnapshot;
+    const tsqLines = timesSqCompiled.serviceLines ?? [];
+    expect(tsqLines.map((l) => l.shortName)).toEqual([
+      "1",
+      "2",
+      "3",
+      "7",
+      "A",
+      "C",
+      "E",
+      "N",
+      "Q",
+      "R",
+      "W",
+      "S",
+    ]);
+    const rLine = tsqLines.find((l) => l.shortName === "R")!;
+    expect(rLine.branches.length).toBe(2);
+    expect(rLine.branches.some((b) => /Forest Hills/i.test(b.directionLabel))).toBe(true);
+    expect(rLine.branches.some((b) => /Bay Ridge/i.test(b.directionLabel))).toBe(true);
+    const sLine = tsqLines.find((l) => l.shortName === "S")!;
+    expect(sLine.branches.length).toBe(1);
+    expect(sLine.branches[0]!.directionLabel).toContain("Grand Central");
+
+    const sunnyLines = sunnyvale.serviceLines ?? [];
+    expect(sunnyLines.length).toBe(1);
+    expect(sunnyLines[0]!.shortName).toBe("Caltrain");
+    expect(sunnyLines[0]!.branches.length).toBe(2);
+    const nbBranch = sunnyLines[0]!.branches.find((b) =>
+      /San Francisco 4th & King/i.test(b.directionLabel),
+    )!;
+    const sbBranch = sunnyLines[0]!.branches.find((b) =>
+      !/San Francisco 4th & King/i.test(b.directionLabel),
+    )!;
+    expect(nbBranch.destSlugs.length).toBe(19);
+    expect(nbBranch.destSlugs[0]).toBe("mountain-view");
+    expect(nbBranch.destSlugs[nbBranch.destSlugs.length - 1]).toBe("san-francisco-4th-king");
+    const brIdx = nbBranch.destSlugs.indexOf("broadway");
+    expect(brIdx).toBeGreaterThan(0);
+    expect(nbBranch.destSlugs[brIdx - 1]).toBe("burlingame");
+    expect(nbBranch.destSlugs[brIdx + 1]).toBe("millbrae");
+    expect(sbBranch.destSlugs.length).toBe(5);
+    expect(sbBranch.destSlugs[0]).toBe("lawrence");
+
+    const mvLines = mvHub.serviceLines ?? [];
+    expect(mvLines.map((l) => l.shortName)).toEqual(["Caltrain", "Orange Line"]);
+    const mvDestKeys = new Set(
+      mvHub.destinations.map((d) => `${d.operatorSlug}:${d.destSlug}`),
+    );
+    for (const line of mvLines) {
+      for (const br of line.branches) {
+        for (const slug of br.destSlugs) {
+          expect(mvDestKeys.has(`${line.operatorSlug}:${slug}`)).toBe(true);
+        }
+      }
+    }
+
+    const nyPenn = JSON.parse(
+      fs.readFileSync(path.join(DATA_ROOT, "stations", "ny-moynihan.json"), "utf8"),
+    ) as StationHubSnapshot;
+    expect((nyPenn.serviceLines ?? []).some((l) => l.shortName === "NJCL")).toBe(true);
+
+    const sjd = JSON.parse(
+      fs.readFileSync(path.join(DATA_ROOT, "stations", "san-jose-diridon.json"), "utf8"),
+    ) as StationHubSnapshot;
+    const sjdGreen = (sjd.serviceLines ?? []).find((l) => l.operatorSlug === "vta")!;
+    for (const br of sjdGreen.branches) {
+      expect(br.directionLabel).not.toMatch(/NOT A PUBLIC STOP/i);
+    }
   });
 });
