@@ -1339,7 +1339,8 @@ export function evaluateTripAcrossShards(params: {
             b.weekday.length - a.weekday.length ||
             serviceLineSortRank(shard.feedId, a.norm.shortName) -
               serviceLineSortRank(shard.feedId, b.norm.shortName) ||
-            a.norm.shortName.localeCompare(b.norm.shortName),
+            a.norm.shortName.localeCompare(b.norm.shortName) ||
+            a.norm.key.localeCompare(b.norm.key),
         );
         for (const b of candidates.slice(0, 8)) {
           const sub = scoreDirectSubset(b.weekday, b.saturday, b.sunday);
@@ -1463,7 +1464,10 @@ function mergeSpineOrder(seqs: readonly ServicePatternSeq[]): string[] {
     return [];
   }
   const sorted = [...seqs].sort(
-    (a, b) => b.slugs.length - a.slugs.length || b.trips - a.trips,
+    (a, b) =>
+      b.slugs.length - a.slugs.length ||
+      b.trips - a.trips ||
+      a.slugs.join(',').localeCompare(b.slugs.join(',')),
   );
   const out = [...sorted[0].slugs];
   const inOut = new Set(out);
@@ -1594,7 +1598,12 @@ function splitServiceBranches(
     const maxBranchLen = Math.max(...baseTerms.map((t) => t.maxLen));
     const deepTerms = baseTerms.filter((t) => t.maxLen >= maxBranchLen * 0.5);
     const pool = deepTerms.length > 0 ? deepTerms : baseTerms;
-    pool.sort((a, b) => b.maxLen - a.maxLen || b.trips - a.trips);
+    pool.sort(
+      (a, b) =>
+        b.maxLen - a.maxLen ||
+        b.trips - a.trips ||
+        a.slug.localeCompare(b.slug),
+    );
 
     const chosenNames: string[] = [];
     if (pool.length > 0) {
@@ -1649,7 +1658,8 @@ function splitServiceBranches(
   built.sort(
     (a, b) =>
       (a.position === 'before' ? 0 : 1) - (b.position === 'before' ? 0 : 1) ||
-      b.totalTrips - a.totalTrips,
+      b.totalTrips - a.totalTrips ||
+      a.directionLabel.localeCompare(b.directionLabel),
   );
   return built.map(({directionLabel, destSlugs, position}) => ({
     directionLabel,
@@ -2109,7 +2119,9 @@ export function evaluateStationHubFromShards(params: {
       });
     }
 
-    scored.sort((a, b) => b.score - a.score);
+    scored.sort(
+      (a, b) => b.score - a.score || a.destSlug.localeCompare(b.destSlug),
+    );
 
     // Ensure opposing-direction stops appear in the feed's primary quota without dropping remaining stops
     const posSide = scored.filter((c) => c.dot >= 0);
@@ -2235,7 +2247,11 @@ export function evaluateStationHubFromShards(params: {
     if (b.score !== a.score) {
       return b.score - a.score;
     }
-    return (a.row.durMin ?? 9999) - (b.row.durMin ?? 9999);
+    return (
+      (a.row.durMin ?? 9999) - (b.row.durMin ?? 9999) ||
+      a.row.operatorSlug.localeCompare(b.row.operatorSlug) ||
+      a.destSlug.localeCompare(b.destSlug)
+    );
   };
 
   let destinations: StationDestinationRow[];
@@ -2311,7 +2327,9 @@ export function evaluateStationHubFromShards(params: {
         displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
         displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
         (a.wdHEff ?? Number.POSITIVE_INFINITY) -
-          (b.wdHEff ?? Number.POSITIVE_INFINITY),
+          (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
+        a.operatorSlug.localeCompare(b.operatorSlug) ||
+        a.destSlug.localeCompare(b.destSlug),
     );
     const top = operating[0];
     bestByTier[tier] = {

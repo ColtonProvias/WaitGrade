@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-09T05:01:58.699Z",
+  "contentSha256": "92aa36b15b76ecc8b929b26795e2b8a4c62d5f36c69a28a62c602cfabae29965",
   "specVersion": "0.1",
   "totalFiles": 213,
-  "totalBytes": 6141514,
+  "totalBytes": 6141539,
   "files": {
     "feeds/amtrak.schedule.json": {
       "bytes": 152642,
@@ -58,7 +58,7 @@
     },
     "index.json": {
       "bytes": 800788,
-      "sha256": "ae6bf6c034b215e9c30cc82ef777627f05588be2fb626600da63b3d4896c3b01"
+      "sha256": "93e9485812d162cf03e10b3331c85c50b57c5636f0047ab9e3c867999c604376"
     },
     "stations/jpkyo-kyo.json": {
       "bytes": 1823,
@@ -73,20 +73,20 @@
       "sha256": "a9b83aafc85217f94d1e12bbba190d13e88f8a29ff2b9db258fe7e8de8e70549"
     },
     "stations/usant-antc.json": {
-      "bytes": 8838,
-      "sha256": "ce681472243bb26f4afe76581db6340b70716b9654ae2a3056949cccd6e82b17"
+      "bytes": 8833,
+      "sha256": "e946c2e354f6995d09ebf4b7391b431ebb0da4704c3628270c560a1e261698e6"
     },
     "stations/usbos-bos.json": {
       "bytes": 21850,
-      "sha256": "6bb19ec9552f60252e9764f035df9a479ed073724ab9ace43773c146484011bd"
+      "sha256": "73ed4e43559ac66df15e7ee1dc27369265ba711b7bddeed7a29d347d358044e3"
     },
     "stations/uschi-clk.json": {
       "bytes": 36330,
-      "sha256": "4c60d9d79d0f1015ffaf2c9023f5f97ebfb4162711525ed76d811b98c1f32e6e"
+      "sha256": "43f83f2f331fca6cf52979f48d787f67b8859efc70b4c4c5e5edbd7cce9f3b64"
     },
     "stations/uschi-cus.json": {
       "bytes": 130332,
-      "sha256": "bf97be98400b8bb5d5c41abb612f846557218fde87b11aa863704e4729add18f"
+      "sha256": "e343361eb687e54d6c900f667d6904e84b59146642d7466c6afae82a43ccb551"
     },
     "stations/uschi-dvs.json": {
       "bytes": 16412,
@@ -94,39 +94,39 @@
     },
     "stations/uschi-mil.json": {
       "bytes": 14912,
-      "sha256": "c20655531faaf4a2d7c7cf4f93c2fda95509ece6b3cca92c4eca133954b941df"
+      "sha256": "f91adbf1f5e928b2d0e3bdce757c0fa6178496043139825e4f064812355b8936"
     },
     "stations/uschi-npv.json": {
-      "bytes": 30807,
-      "sha256": "b3f7fb173a15a3a04b44ea2df25124f126374c5aba291140d7d7139657ae8f1b"
+      "bytes": 30839,
+      "sha256": "bcd75b61024f672ed0d2309ac4c05c05e1291e1ec58986e0d16fe568cb0dab30"
     },
     "stations/uschi-ord.json": {
-      "bytes": 10808,
-      "sha256": "fdef7ca95cc1bccdd5ac2a8b7b5802e65197302fe4d17f9749fea0a495f8adce"
+      "bytes": 10792,
+      "sha256": "3572f97e2ed84ccdb5ea064195b3629f696a6b699c75595565f7419928e1dd02"
     },
     "stations/uschi-otc.json": {
       "bytes": 35109,
-      "sha256": "9eeace64ae186f1d944a4a42a0757476aa2b4b6c046a7285c7da9de6fcc6bd61"
+      "sha256": "76577dcc9276aa710e7586bd93dbe9e0f9495768dea60088faa0532ba671c6b3"
     },
     "stations/uschi-roos.json": {
       "bytes": 23107,
-      "sha256": "4d5fa5af339f34283ac3a358ca7823c1a9ae747e47c4e315d9499778c28b460b"
+      "sha256": "e027e5ca737a1bf4d32a10b0b05dd7cb4d3900ea20a79ffd90578b56975ada91"
     },
     "stations/ushob-hob.json": {
       "bytes": 45387,
-      "sha256": "c4f42a37e91e430fa75d727845b82c2ec632c004b2bd7ddd4f66c5398524bf4c"
+      "sha256": "20a778ae589bfe089a6b3a99a6fda15500dd524e791be5916986c2d66010646b"
     },
     "stations/uslax-lax.json": {
-      "bytes": 42204,
-      "sha256": "0b8da79a6d3bca254f5f55524af621db4f51972662700c73c46d002302af2a25"
+      "bytes": 42230,
+      "sha256": "062d0b7badaad27ed696c8686838ff5776cc4a4b2d6afb79bf9d6c90f38dc5a2"
     },
     "stations/usmke-mke.json": {
       "bytes": 16133,
       "sha256": "97241ec06a03ab583bab25327c1b0f199f6afba1ba9032b3cede8f6cf3897b46"
     },
     "stations/usnwk-nwk.json": {
-      "bytes": 73193,
-      "sha256": "e7ea5fba74beb87d4d379d20d644c498b74357e268aa8107bcd26cbf3f47a6c1"
+      "bytes": 73191,
+      "sha256": "94c2a97d727292d93884dfe543bb9ee4e5657d3d702dd58994ce2dc7c18426b3"
     },
     "stations/usnyc-atl.json": {
       "bytes": 89617,
@@ -134,91 +134,91 @@
     },
     "stations/usnyc-gct.json": {
       "bytes": 99437,
-      "sha256": "752c59a4c597085b50332c476052cdb50e9502b88c6415755431d31f44713984"
+      "sha256": "2a102303104b130f208709c9df48928791401d64d78f725459572aaec538a879"
     },
     "stations/usnyc-jam.json": {
       "bytes": 58645,
-      "sha256": "3931e0acee8caae41491b55e4e8ac7b3b045cbb030fb9dced8b7e7944477e60c"
+      "sha256": "6c1c233aa3ee44f7135a29cbe60d97550016d7eb5c0b22afc730b2f972201a1e"
     },
     "stations/usnyc-nyp.json": {
-      "bytes": 194678,
-      "sha256": "37a9a1258881e72564f4c40abbbf0b209cab42c252790cc8c6ad44e8dccf2ecc"
+      "bytes": 194697,
+      "sha256": "97739b2150fff07566874eba43848ad914af2d7823b519717ab68eea689afeaf"
     },
     "stations/usnyc-tsq.json": {
       "bytes": 86795,
-      "sha256": "68013ed7426760c870d159fe504adc3bc3e4867327c16613bed3450e7d08ea1e"
+      "sha256": "45fa8c44c728760b01341423a10d24b221361ba79c556d29963a7628a8132817"
     },
     "stations/usnyc-usq.json": {
-      "bytes": 66724,
-      "sha256": "15cc0a3e31d96e0ef64be6322e4a44e15bc3a47333ab2a3fd09c2f460434df1e"
+      "bytes": 66717,
+      "sha256": "88b8a77be2fe64a1fcae417cca68de69efc5069e91bae32b328d5d69937ce8b3"
     },
     "stations/usnyc-wtc.json": {
       "bytes": 77990,
-      "sha256": "035e2b7c271b474f9b6182f7971e287e97abc9b87f9a6ae83ac26fb53136eeac"
+      "sha256": "a2a2b81d218ec5f5061a27e65363d82a57400a0280ab2b2f25787f04e1cb6899"
     },
     "stations/usoak-12th.json": {
       "bytes": 15412,
-      "sha256": "ab000c1270514f0677f595728f0ff914a2f8bed784273a7cd3ef5c2ecf78ae51"
+      "sha256": "ec9119aed3adeb599f7993d33efddb474b9d7b3cdb062785a7b164afd64594df"
     },
     "stations/usphl-phl.json": {
       "bytes": 54307,
       "sha256": "fc90c92e4e44e39aeaa0fafc8bfd1d039c9b0b39738638bf2f8fb53e73c41816"
     },
     "stations/usric-rich.json": {
-      "bytes": 27034,
-      "sha256": "f6f083d46c4f1298c3e9a310a2436a20919ce774ba70adadc67e8764b7d91312"
+      "bytes": 27013,
+      "sha256": "8c43589ae5a379bbe4ec3d2ff35be82c04b427015c35d2836f77697a01fcdb82"
     },
     "stations/ussac-sac.json": {
-      "bytes": 23411,
-      "sha256": "10976b6cc1287e76333879e8e8d95670039f64d3c7a8a337a192d7aca67535f8"
+      "bytes": 23394,
+      "sha256": "9762bc54576425e9783690b66e0aaf1001f373f0d5e1c039b9b9570152a086b5"
     },
     "stations/ussan-san.json": {
-      "bytes": 9666,
-      "sha256": "d78ae9e245c699e2e948e81722ecb694d1622b656b9310523355afd42fa01add"
+      "bytes": 9664,
+      "sha256": "c231ed98e49a98328821cbf82b2719b3f0231b5bac104aa54d03a7105fd3fb89"
     },
     "stations/ussfo-4thk.json": {
-      "bytes": 25262,
-      "sha256": "4c41841d51934ac1a638af707e13ddfdf6a6ecebc428638376d6a05980b83910"
+      "bytes": 25259,
+      "sha256": "5fb11a7680d7add1be9ff91be5c148674b8f3ee9be599fc22db148dc5240956e"
     },
     "stations/ussfo-bway.json": {
       "bytes": 7840,
-      "sha256": "f7c246ef713d4f46fc7ba7b1ae7fbfb7b5835398ec8638e41f3b0a6d202f9f89"
+      "sha256": "80e5ef7cc30c34a550ef35e7f30120f2b760917df1d8f0dd532ec4a53c6b8c50"
     },
     "stations/ussfo-daly.json": {
-      "bytes": 16757,
-      "sha256": "c0e5f725790d59e9baf0545130e7d84fde3b696d2f9edb8b5ecf03c50b6143ac"
+      "bytes": 16764,
+      "sha256": "9824fb2831a7a8e405ceac611023ebef8f585b0a86ea84403699cfe797f296fd"
     },
     "stations/ussfo-embr.json": {
-      "bytes": 46566,
-      "sha256": "081801cc9a5beab527c687ec9b8cc2c6de62ee56d26996e3534de7886c7d4f21"
+      "bytes": 46574,
+      "sha256": "79e93ab932b92ef3cdd6c06b3b29ad7ba06f784c6fb199ae1ad0e967edf830cb"
     },
     "stations/ussfo-lrk.json": {
       "bytes": 4885,
-      "sha256": "3cf4633935f4d09c67342a033a416d552b02ea4bfe57b3c521065433f776d4ed"
+      "sha256": "09002fc7d3ee914cbb6a85c49d1400ff99529d7ca0514b438147251a08cba007"
     },
     "stations/ussfo-mlbr.json": {
-      "bytes": 19586,
-      "sha256": "6ec6435f190ae6d96654df1280850b15452cf6efda67450e76f9b66cf6b4a46e"
+      "bytes": 19588,
+      "sha256": "155ba8424b90e149532a096f2c474f7fa37522bfa6ea43fd6e5954bbbc428832"
     },
     "stations/ussfo-sbrn.json": {
-      "bytes": 19558,
-      "sha256": "1879045393cc72fb36511adb85020bd8ef86d4aa467dd4923e786652a3903626"
+      "bytes": 19556,
+      "sha256": "395f59c6ab105a83a589abe631f8d9c86b241c89c4f1d464bd7eeaba519b187f"
     },
     "stations/ussfo-sfo.json": {
-      "bytes": 11391,
-      "sha256": "7f850ae2d0a90de80ff445672372ada5d46c73e7178e196f42ea7cbdbcb8a8d1"
+      "bytes": 11401,
+      "sha256": "888de2dd589910aa6cd19f80e96f0ffb88d786b0c995b716dba52dae61b27377"
     },
     "stations/ussfo-wprt.json": {
-      "bytes": 16571,
-      "sha256": "03b15306a9eb956717580733f2c2bbc4aa2540f517d1d1aa9d9bd3cd4e406b1d"
+      "bytes": 16578,
+      "sha256": "ea4347ca0f9d36b0e07c8e775a4284d9769d0b28f169142b361ae0be2974758d"
     },
     "stations/ussjc-bery.json": {
-      "bytes": 18095,
-      "sha256": "adda729cfb965a0f9f435940b52da746b4745102099f1481a13b6e4b817215ba"
+      "bytes": 18093,
+      "sha256": "f3fee6e225cfbf812cd0a04e5366f227f41c124563ad8a644999eb03fe4f5d15"
     },
     "stations/ussjc-dir.json": {
       "bytes": 32629,
-      "sha256": "4099dd053386bb79812e9a7cce4bf9aaa357ce216b0c07a89ab2c68552f30c00"
+      "sha256": "7d90bd1906cfb7ac595c21a6162292874513467631667a9a1b21847ce20b3cb0"
     },
     "stations/ussjc-glr.json": {
       "bytes": 2769,
@@ -230,15 +230,15 @@
     },
     "stations/ussjc-snv.json": {
       "bytes": 8976,
-      "sha256": "621a14be25c6087b84ff73ac5659e7a5d884b1f2a3e8e62e15f7c8442a151625"
+      "sha256": "a9fcaa848570c1ed8e8e87b64dcd328030fb28b3da548e7d268731b914879e78"
     },
     "stations/usstl-stl.json": {
-      "bytes": 19333,
-      "sha256": "fe3293d0d3d9d488e5a2b12cf9900ceddb9c3b7740f2abf4b854ac5a957b69bc"
+      "bytes": 19334,
+      "sha256": "0b63edc63cdc6e715015f0e309dce97139cc900e94ccea0bbcc2f8cef5812d65"
     },
     "stations/uswas-was.json": {
-      "bytes": 57293,
-      "sha256": "6e5bae7ea0648cef07a7ac99f990d997f488846a0d2ace0ae50bf4250cad6bf8"
+      "bytes": 57283,
+      "sha256": "e90ae1725d687f283a5f7148719713393db9d57b858dad6d9b7caa8cb09e0be6"
     },
     "trips/jpkyo-kyo__jposa-sos.json": {
       "bytes": 11018,
@@ -334,7 +334,7 @@
     },
     "trips/uschi-npv__uschi-cus.json": {
       "bytes": 5332,
-      "sha256": "1332528ca7b22ab3f7f84c54f2e0baa80fc801578ccec4006a7916224dce33f8"
+      "sha256": "3a3ea20ad44ea24ec892e61acce0510074391079fbdcb004a8ced737e6a42bcd"
     },
     "trips/uschi-ord__uschi-clk.json": {
       "bytes": 4466,
@@ -350,7 +350,7 @@
     },
     "trips/uschi-otc__uschi-dvs.json": {
       "bytes": 5533,
-      "sha256": "0fb3227cfd77ad6b3688e8cd9b373f712e19a41234891918fb0e4e6e0e3fa557"
+      "sha256": "de466f275679bfae00d31b9cf67d6c6a30256c7d0a7251491f1d9d7cc3f9c246"
     },
     "trips/uschi-roos__uschi-clk.json": {
       "bytes": 14320,

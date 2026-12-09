@@ -4,6 +4,10 @@ dist/
 .wrangler/
 node_modules/
 public/data/
+src/core/wasm/
+tests/fixtures/
+target/
+bazel-*/
 worker-configuration.d.ts
 package-lock.json
 *.md

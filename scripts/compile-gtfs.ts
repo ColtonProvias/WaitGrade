@@ -963,7 +963,10 @@ function main() {
     }
 
     stopList.sort(
-      (a, b) => b.totalCount - a.totalCount || b.wdCount - a.wdCount,
+      (a, b) =>
+        b.totalCount - a.totalCount ||
+        b.wdCount - a.wdCount ||
+        a.id.localeCompare(b.id),
     );
 
     if (cfg.autoIndexRail === false) {
@@ -1008,7 +1011,10 @@ function main() {
   const feedShards = new Map<string, FeedScheduleShard>();
   const feedMeta: SiteIndex['feedMeta'] = {};
 
-  for (const cfg of config.feeds) {
+  const sortedFeeds = [...config.feeds].sort((a, b) =>
+    a.id.localeCompare(b.id),
+  );
+  for (const cfg of sortedFeeds) {
     const stopSlugById = new Map<string, string>();
     const stopCodeById = new Map<string, string>();
     const stopNameById = new Map<string, string>();
@@ -1179,7 +1185,8 @@ function main() {
       shard: FeedScheduleShard;
       stopId: string | readonly string[];
     }> = [];
-    for (const [fId, stopId] of Object.entries(entry.feedStops)) {
+    for (const fId of Object.keys(entry.feedStops).sort()) {
+      const stopId = entry.feedStops[fId];
       const sh = feedShards.get(fId);
       if (sh) {
         shardEntries.push({shard: sh, stopId});
@@ -1304,7 +1311,8 @@ function main() {
         origStopId: string | readonly string[];
         destStopId: string | readonly string[];
       }> = [];
-      for (const [fId, oStop] of Object.entries(origEntry.feedStops)) {
+      for (const fId of Object.keys(origEntry.feedStops).sort()) {
+        const oStop = origEntry.feedStops[fId];
         const dStop = destEntry.feedStops[fId];
         const sh = feedShards.get(fId);
         if (dStop && sh) {
@@ -1410,14 +1418,23 @@ function main() {
     }
   };
 
-  for (const st of stationSnapshotMap.values()) {
-    writeJson(`stations/${st.slug}.json`, st, 350 * 1024);
+  for (const slug of Array.from(stationSnapshotMap.keys()).sort()) {
+    const st = stationSnapshotMap.get(slug);
+    if (st) {
+      writeJson(`stations/${st.slug}.json`, st, 350 * 1024);
+    }
   }
-  for (const [key, trip] of tripSnapshots.entries()) {
-    writeJson(`trips/${key}.json`, trip, 250 * 1024);
+  for (const key of Array.from(tripSnapshots.keys()).sort()) {
+    const trip = tripSnapshots.get(key);
+    if (trip) {
+      writeJson(`trips/${key}.json`, trip, 250 * 1024);
+    }
   }
-  for (const [fId, shard] of feedShards.entries()) {
-    writeJson(`feeds/${fId}.schedule.json`, shard, 2200 * 1024);
+  for (const fId of Array.from(feedShards.keys()).sort()) {
+    const shard = feedShards.get(fId);
+    if (shard) {
+      writeJson(`feeds/${fId}.schedule.json`, shard, 2200 * 1024);
+    }
   }
 
   const sortedRegistry = Array.from(registry.values()).sort((a, b) => {
@@ -1427,15 +1444,33 @@ function main() {
     if (b.weekdayTrips !== a.weekdayTrips) {
       return b.weekdayTrips - a.weekdayTrips;
     }
-    return a.name.localeCompare(b.name);
+    return a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug);
   });
 
+  let maxRepDate = targetDate;
+  for (const meta of Object.values(feedMeta)) {
+    for (const d of [
+      meta.dates.weekday,
+      meta.dates.saturday,
+      meta.dates.sunday,
+    ]) {
+      if (d > maxRepDate) {
+        maxRepDate = d;
+      }
+    }
+  }
+
   const index: SiteIndex = {
-    generatedAt: new Date().toISOString(),
+    generatedAt: `${maxRepDate}T00:00:00.000Z`,
     specVersion: '0.1',
     feedMeta,
     stations: sortedRegistry.map((r) => {
       const sortedAliases = Array.from(r.aliases).sort();
+      const sortedFeedKeys = Object.keys(r.feedStops).sort();
+      const sortedFeedStops: Record<string, string | string[]> = {};
+      for (const fk of sortedFeedKeys) {
+        sortedFeedStops[fk] = r.feedStops[fk];
+      }
       return {
         code: r.code,
         slug: r.slug,
@@ -1444,37 +1479,34 @@ function main() {
         citySlug: r.citySlug,
         location: r.location,
         region: r.region,
-        services: Array.from(r.services),
-        modes: Array.from(r.modes),
+        services: Array.from(r.services).sort(),
+        modes: Array.from(r.modes).sort(),
         destinationCount: r.destinationCount,
         weekdayTrips: r.weekdayTrips,
-        feeds:
-          Object.keys(r.feedStops).length > 0
-            ? Object.keys(r.feedStops)
-            : ['curated'],
-        ...(Object.keys(r.feedStops).length > 0
-          ? {feedStops: r.feedStops}
-          : {}),
+        feeds: sortedFeedKeys.length > 0 ? sortedFeedKeys : ['curated'],
+        ...(sortedFeedKeys.length > 0 ? {feedStops: sortedFeedStops} : {}),
         ...(sortedAliases.length > 0 ? {aliases: sortedAliases} : {}),
         isFeatured: r.isFeatured,
       };
     }),
-    featuredTrips: Array.from(tripSnapshots.entries()).map(([key, t]) => ({
-      tripSlug: key.replace('__', '/'),
-      originCode: t.originCode,
-      originSlug: t.originSlug,
-      originName: t.originName,
-      destCode: t.destCode,
-      destSlug: t.destSlug,
-      destName: t.destName,
-      distanceKm: t.distanceKm,
-      tier: t.tier,
-      region: tripRegions.get(key) ?? 'national',
-      wdGrade: t.combined.summary.weekdayGrade,
-      weGrade: t.combined.summary.weekendGrade,
-      operators: t.operators,
-      hasTiers: t.tiers.length > 0,
-    })),
+    featuredTrips: Array.from(tripSnapshots.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, t]) => ({
+        tripSlug: key.replace('__', '/'),
+        originCode: t.originCode,
+        originSlug: t.originSlug,
+        originName: t.originName,
+        destCode: t.destCode,
+        destSlug: t.destSlug,
+        destName: t.destName,
+        distanceKm: t.distanceKm,
+        tier: t.tier,
+        region: tripRegions.get(key) ?? 'national',
+        wdGrade: t.combined.summary.weekdayGrade,
+        weGrade: t.combined.summary.weekendGrade,
+        operators: t.operators,
+        hasTiers: t.tiers.length > 0,
+      })),
   };
   writeJson('index.json', index, 1500 * 1024);
 
