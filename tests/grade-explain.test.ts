@@ -1,0 +1,245 @@
+import {describe, expect, it} from 'vitest';
+
+import {explainTripGrade} from '../src/core/grade-explain.js';
+import {computeHEff, computeWeekdayPeriods} from '../src/core/headway.js';
+import type {
+  DistanceTier,
+  OdSummary,
+  ServiceTierEvaluation,
+  TripSnapshot,
+} from '../src/core/types.js';
+
+function makeTripFixture(params: {
+  tier: DistanceTier;
+  distanceKm: number;
+  wdDepartures: number[];
+  tFastMin?: number;
+  weGrade?: OdSummary['weekendGrade'];
+  weHEff?: number | null;
+  transferSummary?: TripSnapshot['transferSummary'];
+  directSummary?: Pick<OdSummary, 'directWeekdayGrade' | 'directWeekdayHEff'>;
+}): {trip: TripSnapshot; activeTier: ServiceTierEvaluation} {
+  const tFast = params.tFastMin ?? 20;
+  const wdMetrics = computeHEff(params.wdDepartures, tFast, params.tier);
+  const wdEval = {
+    ...wdMetrics,
+    minDurMin: tFast,
+    medianDurMin: tFast + 4,
+    directKept: params.transferSummary ? 0 : wdMetrics.countRaw,
+    transferKept: params.transferSummary ? wdMetrics.countRaw : 0,
+    overtakenDropped: 0,
+    durCapDropped: 0,
+  };
+  const weGrade = params.weGrade ?? wdMetrics.displayGrade;
+  const weHEff =
+    params.weHEff !== undefined
+      ? params.weHEff
+      : wdMetrics.hEff !== null
+        ? Math.round(wdMetrics.hEff * 10) / 10
+        : null;
+  const summary: OdSummary = {
+    weekdayGrade: wdMetrics.displayGrade,
+    weekdayHEff:
+      wdMetrics.hEff !== null ? Math.round(wdMetrics.hEff * 10) / 10 : null,
+    weekendGrade: weGrade,
+    weekendHEff: weHEff,
+    directWeekdayGrade:
+      params.directSummary?.directWeekdayGrade ?? wdMetrics.displayGrade,
+    directWeekdayHEff:
+      params.directSummary?.directWeekdayHEff ??
+      (wdMetrics.hEff !== null ? Math.round(wdMetrics.hEff * 10) / 10 : null),
+    directWeekendGrade: weGrade,
+    directWeekendHEff: weHEff,
+    is247Weekday: wdMetrics.is247,
+    is247Weekend: wdMetrics.is247,
+    condenseDaily: wdMetrics.displayGrade === weGrade && weGrade !== '—',
+  };
+  const combined: ServiceTierEvaluation = {
+    slug: 'combined',
+    name: 'Best route',
+    tagline: 'Test corridor',
+    summary,
+    weekday: wdEval,
+    saturday: wdEval,
+    sunday: wdEval,
+    weekdayPeriods: computeWeekdayPeriods(
+      wdMetrics.departuresMod1440,
+      params.tier,
+    ),
+  };
+  const trip: TripSnapshot = {
+    originCode: 'TST-ORIG',
+    originSlug: 'tst-orig',
+    originName: 'Test Origin',
+    destCode: 'TST-DEST',
+    destSlug: 'tst-dest',
+    destName: 'Test Dest',
+    distanceKm: params.distanceKm,
+    distanceSource: '1.2x_haversine',
+    tier: params.tier,
+    operators: ['Test Rail'],
+    modes: ['RAIL'],
+    fastestDurMin: tFast,
+    medianDurMin: tFast + 4,
+    combined,
+    tiers: [],
+    directOnlySummary: summary,
+    dates: {
+      weekday: '2026-12-09',
+      saturday: '2026-12-12',
+      sunday: '2026-12-13',
+    },
+    source: 'TEST FIXTURE',
+    ...(params.transferSummary
+      ? {transferSummary: params.transferSummary}
+      : {}),
+  };
+  return {trip, activeTier: combined};
+}
+
+describe('explainTripGrade', () => {
+  it('detects bunched schedules where even spacing alone achieves the next grade', () => {
+    // 1060m active day, 108 trains would yield ~9.8m uniform wait (C in Regional, next B = 15m;
+    // in Urban wMin = 1060, bounds A<=4, B<=7, C<=10, D<=15).
+    // Cluster 110 trips into tight 2m bursts every 60m on Urban to create severe bunching:
+    const bunched: number[] = [];
+    for (let h = 6; h <= 23; h++) {
+      for (const offset of [0, 2, 4, 6, 8, 10, 12]) {
+        bunched.push(h * 60 + offset);
+      }
+    }
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 8,
+      wdDepartures: bunched,
+      tFastMin: 20, // wMin = 1060; 126 trains -> ~8.4m uniform vs huge gaps (~48m)
+    });
+
+    const exp = explainTripGrade(trip, activeTier);
+    expect(exp.reasons.some((r) => r.includes('Uneven departures'))).toBe(true);
+    expect(
+      exp.recommendations.some((r) => r.includes('without adding trains')),
+    ).toBe(true);
+  });
+
+  it('computes exact needed trip counts and simulates midpoint gap fill for Regional corridors', () => {
+    // Hourly 07:00-22:00 with a 3-hour midday hole (11:00 -> 14:00 missing 12:00 and 13:00)
+    const deps: number[] = [];
+    for (let h = 7; h <= 22; h++) {
+      if (h !== 12 && h !== 13) {
+        deps.push(h * 60);
+      }
+    }
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 50,
+      wdDepartures: deps,
+      tFastMin: 40,
+    });
+
+    const exp = explainTripGrade(trip, activeTier);
+    expect(exp.currentGrade).toBe('F');
+    expect(exp.nextGrade).toBe('D');
+    expect(exp.nextTargetMaxHEff).toBe(30);
+    expect(exp.recommendations.some((r) => r.includes('evenly spaced'))).toBe(
+      true,
+    );
+    expect(
+      exp.recommendations.some(
+        (r) => r.includes('Adding 1 trip') && r.includes('cuts effective wait'),
+      ),
+    ).toBe(true);
+  });
+
+  it('recommends closing overnight gaps for Urban A -> A★ and celebrates A★ top tier', () => {
+    // Every 3 min from 05:30 to 23:55 (335m overnight gap <= 370m quiet window) -> Grade A, not 24/7 A★
+    const dayDeps: number[] = [];
+    for (let m = 330; m <= 1435; m += 3) {
+      dayDeps.push(m);
+    }
+    const urbanA = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 5,
+      wdDepartures: dayDeps,
+      tFastMin: 10,
+    });
+    const expA = explainTripGrade(urbanA.trip, urbanA.activeTier);
+    expect(expA.currentGrade).toBe('A');
+    expect(expA.nextGrade).toBe('A★');
+    expect(
+      expA.recommendations.some(
+        (r) => r.includes('never exceed 30m') && r.includes('A★'),
+      ),
+    ).toBe(true);
+
+    // Every 4 min 24 hours -> A★
+    const allDayDeps: number[] = [];
+    for (let m = 0; m < 1440; m += 4) {
+      allDayDeps.push(m);
+    }
+    const urbanStar = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 5,
+      wdDepartures: allDayDeps,
+      tFastMin: 10,
+    });
+    const expStar = explainTripGrade(urbanStar.trip, urbanStar.activeTier);
+    expect(expStar.currentGrade).toBe('A★');
+    expect(expStar.nextGrade).toBeNull();
+    expect(expStar.recommendations[0]).toContain('highest rating');
+  });
+
+  it('surfaces bottleneck leg grades in multi-hop recommendations', () => {
+    const deps = [420, 600, 900, 1140];
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Long-Distance',
+      distanceKm: 3000,
+      wdDepartures: deps,
+      tFastMin: 2400,
+      transferSummary: {
+        maxTransfers: 2,
+        typicalTransfers: 1,
+        includesWalkTransfer: false,
+        totalWalkMinTypical: 0,
+        spansMultipleDays: true,
+        representativeLegs: [
+          {
+            feedId: 'caltrain',
+            operator: 'Caltrain',
+            serviceName: 'Caltrain',
+            mode: 'RAIL',
+            fromStopName: 'Sunnyvale',
+            toStopName: 'Santa Clara',
+            rideMinTypical: 8,
+            wdGrade: 'B',
+            weGrade: 'B',
+            wdHEff: 25.0,
+          },
+          {
+            feedId: 'amtrak',
+            operator: 'Amtrak',
+            serviceName: 'California Zephyr',
+            mode: 'RAIL',
+            fromStopName: 'Emeryville',
+            toStopName: 'Chicago',
+            rideMinTypical: 3100,
+            wdGrade: 'F',
+            weGrade: 'F',
+            wdHEff: 720,
+          },
+        ],
+      },
+    });
+
+    const exp = explainTripGrade(trip, activeTier);
+    expect(exp.nextGrade).toBe('D');
+    expect(
+      exp.recommendations.some(
+        (r) =>
+          r.includes('California Zephyr') &&
+          r.includes('bottleneck leg') &&
+          r.includes('WD F'),
+      ),
+    ).toBe(true);
+  });
+});

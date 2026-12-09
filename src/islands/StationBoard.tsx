@@ -666,7 +666,7 @@ export function StationBoard({
                                 >
                                   <span class="line-rail-dot" />
                                 </span>
-                                <div class="island-flex-min0">
+                                <div class="island-flex-min0 sb-row-content">
                                   <div class="sb-row-title-line">
                                     <span class="sb-row-dest">
                                       {row.destName}
@@ -814,17 +814,19 @@ export function StationBoard({
                               >
                                 <span class="sb-current-dot" />
                               </span>
-                              <div class="sb-row-title-line">
-                                <span class="sb-current-name">
-                                  {station.name}
-                                </span>
-                                <span class="sb-current-badge">
-                                  THIS STATION
-                                </span>
+                              <div class="island-flex-min0 sb-row-content">
+                                <div class="sb-row-title-line">
+                                  <span class="sb-current-name">
+                                    {station.name}
+                                  </span>
+                                  <span class="sb-current-badge">
+                                    THIS STATION
+                                  </span>
+                                </div>
                               </div>
                             </div>
                             {station.code && (
-                              <span class="station-code-pill">
+                              <span class="station-code-pill sb-current-code">
                                 {station.code}
                               </span>
                             )}

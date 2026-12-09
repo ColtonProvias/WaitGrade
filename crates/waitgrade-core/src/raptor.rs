@@ -6,6 +6,7 @@ use indexmap::IndexSet;
 use crate::headway::{compute_weekday_periods, haversine_km, js_round, mod1440, round_to};
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
 use crate::service_lines::normalize_feed_service;
+use crate::shard_eval::evaluate_leg_direct_grade;
 use crate::shard_io::{
     shard_stop_indices, DayKind, LoadedShard, LoadedTransferGraph, SAME_ARR_OFFSET_SENTINEL,
 };
@@ -174,6 +175,7 @@ struct TransferStepInfo {
     walk_min: u8,
     kind: TransferKind,
     wait_tenths: i32,
+    penalty_tenths: i32,
     label: Option<String>,
 }
 
@@ -579,6 +581,7 @@ fn evaluate_multihop_day(
                                             walk_min: we.walk_min,
                                             kind: we.kind,
                                             wait_tenths: 0,
+                                            penalty_tenths: pen_t,
                                             label: we.label.clone(),
                                         }),
                                     });
@@ -821,6 +824,7 @@ fn evaluate_multihop_day(
                                                     kind,
                                                     wait_tenths: (wait_t - (walk_min as i32) * 10)
                                                         .max(0),
+                                                    penalty_tenths: edge_pen_t,
                                                     label: label.map(str::to_string),
                                                 },
                                                 has_egress_walk: next_off.has_egress_walk,
@@ -942,6 +946,7 @@ fn evaluate_multihop_day(
                         walk_min: we.walk_min,
                         kind: we.kind,
                         wait_tenths: (ready_offset_t - (we.walk_min as i32) * 10).max(0),
+                        penalty_tenths: access_pen_t,
                         label: we.label.clone(),
                     }),
                     total_transfers: off.transfers_rem + 1,
@@ -1015,6 +1020,7 @@ fn to_journey_transfer(step: &TransferStepInfo, nodes: &[NodeInfo]) -> JourneyTr
         walk_min: step.walk_min,
         kind: Some(step.kind),
         wait_min_typical: js_round((step.wait_tenths.max(0) as f64) / 10.0) as u16,
+        penalty_min: Some(js_round((step.penalty_tenths.max(0) as f64) / 10.0) as u8),
         label: step.label.clone(),
     }
 }
@@ -1450,6 +1456,35 @@ pub fn evaluate_multihop_trip(
         let mut max_walk_step: Option<(u8, String)> = None;
         let mut max_wait_step: Option<(u16, String)> = None;
 
+        let direct_trip_count = rep_pool.iter().filter(|t| t.total_transfers == 0).count();
+        let transfer_trip_count = rep_pool.len().saturating_sub(direct_trip_count);
+
+        let mut hub_freq = HashMap::<String, usize>::new();
+        let mut bump_hub = |step: &TransferStepInfo| {
+            let from_n = &nodes[step.at_stop_node].stop_name;
+            let to_n = &nodes[step.to_stop_node].stop_name;
+            let key = if step.at_stop_node != step.to_stop_node && from_n != to_n {
+                format!("{from_n} → {to_n}")
+            } else {
+                from_n.clone()
+            };
+            *hub_freq.entry(key).or_insert(0) += 1;
+        };
+        for tr in rep_pool {
+            if let Some(ref acc) = tr.access_walk {
+                bump_hub(acc);
+            }
+            for o in &tr.legs {
+                if let Some(ref step) = o.transfer_after {
+                    bump_hub(step);
+                }
+            }
+        }
+        let mut hubs_sorted: Vec<(String, usize)> = hub_freq.into_iter().collect();
+        hubs_sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let transfer_hubs: Vec<String> =
+            hubs_sorted.into_iter().take(3).map(|(h, _)| h).collect();
+
         if let Some(ref acc) = rep.access_walk {
             let jt = to_journey_transfer(acc, &nodes);
             if acc.walk_min >= 15 {
@@ -1467,6 +1502,11 @@ pub fn evaluate_multihop_trip(
             let from_name = nodes[o.board_node].stop_name.clone();
             let to_name = nodes[o.alight_node].stop_name.clone();
             let ride_min = js_round(((o.alight_arr_utc_t - o.board_dep_utc_t).max(0) as f64) / 10.0) as u16;
+            let leg_grade = evaluate_leg_direct_grade(
+                sp.shard,
+                nodes[o.board_node].local_stop_idx,
+                nodes[o.alight_node].local_stop_idx,
+            );
             let wd_freq = sp.route_wd_departures[o.route_idx as usize];
             if wd_freq > 0 && wd_freq <= 4 {
                 let desc = format!("{} {} ({from_name} → {to_name})", sp.shard.name, svc_name);
@@ -1522,7 +1562,15 @@ pub fn evaluate_multihop_trip(
                 mode: sp.route_modes[o.route_idx as usize],
                 from_stop_name: from_name,
                 to_stop_name: to_name,
+                from_stop_slug: leg_grade.as_ref().and_then(|g| g.from_stop_slug.clone()),
+                to_stop_slug: leg_grade.as_ref().and_then(|g| g.to_stop_slug.clone()),
                 ride_min_typical: Some(ride_min),
+                wd_grade: leg_grade.as_ref().map(|g| g.wd_grade),
+                we_grade: leg_grade.as_ref().map(|g| g.we_grade),
+                wd_h_eff: leg_grade.as_ref().and_then(|g| g.wd_h_eff),
+                we_h_eff: leg_grade.as_ref().and_then(|g| g.we_h_eff),
+                tier: leg_grade.as_ref().map(|g| g.tier),
+                distance_km: leg_grade.as_ref().map(|g| g.distance_km),
                 transfer_after,
             });
         }
@@ -1537,6 +1585,20 @@ pub fn evaluate_multihop_trip(
             None
         };
 
+        let mix_desc = if direct_trip_count > 0 {
+            format!("{direct_trip_count} direct + {transfer_trip_count} multi-leg departures")
+        } else {
+            format!("{transfer_trip_count} multi-leg departures (no direct service)")
+        };
+        let hubs_desc = if transfer_hubs.is_empty() {
+            String::new()
+        } else {
+            format!(" via {}", transfer_hubs.join(", "))
+        };
+        let calculation_note = format!(
+            "Best-case schedule combines {mix_desc}{hubs_desc} using UTC-normalized Range-RAPTOR with tier boarding buffers, slack caps, and discomfort penalties max(P_hub) + round(0.5 × walk_min) + 2m cross-agency on arrivals while leaving physical ride durations unmodified."
+        );
+
         TransferSummary {
             max_transfers: max_xfers,
             typical_transfers: rep.total_transfers,
@@ -1544,6 +1606,14 @@ pub fn evaluate_multihop_trip(
             total_walk_min_typical: rep.total_walk_min,
             spans_multiple_days: rep.phys_dur_min >= 1440.0
                 || fastest_dur_min.is_some_and(|d| d >= 1440.0),
+            direct_trip_count: Some(direct_trip_count),
+            transfer_trip_count: Some(transfer_trip_count),
+            transfer_hubs: if transfer_hubs.is_empty() {
+                None
+            } else {
+                Some(transfer_hubs)
+            },
+            calculation_note: Some(calculation_note),
             access_walk: rep
                 .access_walk
                 .as_ref()

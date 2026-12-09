@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
+import {explainTripGrade} from '../core/grade-explain.js';
 import {TIER_THRESHOLDS} from '../core/tiers.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
@@ -68,6 +69,11 @@ export function TripTierView({
     }
     return trip.tiers.find((t) => t.slug === selectedSlug) ?? trip.combined;
   }, [trip, selectedSlug]);
+
+  const gradeExplain = useMemo(
+    () => explainTripGrade(trip, activeTier),
+    [trip, activeTier],
+  );
 
   const handleSelectTier = (slug: string) => {
     setSelectedSlug(slug);
@@ -350,7 +356,7 @@ export function TripTierView({
           )}
 
           {/* Direct-only disclosure when timed 1-transfers lift grade */}
-          {hasTransferLift && (
+          {hasTransferLift && !trip.transferSummary && (
             <div class="trip-transfer-note">
               <strong>Practical transfer note:</strong> Direct single-seat
               trains alone score{' '}
@@ -378,8 +384,10 @@ export function TripTierView({
                   </div>
                   <div class="trip-journey-summary">
                     {trip.transferSummary.typicalTransfers > 0
-                      ? `${trip.transferSummary.typicalTransfers} transfer${trip.transferSummary.typicalTransfers === 1 ? '' : 's'}`
-                      : 'Direct'}
+                      ? `${trip.transferSummary.typicalTransfers} transfer${trip.transferSummary.typicalTransfers === 1 ? '' : 's'}${(trip.transferSummary.directTripCount ?? 0) > 0 ? ' · mixed w/ direct' : ''}`
+                      : (trip.transferSummary.transferTripCount ?? 0) > 0
+                        ? `Direct + ${trip.transferSummary.maxTransfers}-transfer options`
+                        : 'Direct'}
                     {trip.transferSummary.includesWalkTransfer &&
                     trip.transferSummary.totalWalkMinTypical > 0
                       ? ` · ${Math.round(trip.transferSummary.totalWalkMinTypical)} min walk`
@@ -389,6 +397,29 @@ export function TripTierView({
                       : ''}
                   </div>
                 </div>
+
+                {(trip.transferSummary.calculationNote || hasTransferLift) && (
+                  <p class="trip-journey-calc">
+                    {trip.transferSummary.calculationNote}
+                    {hasTransferLift &&
+                      !trip.transferSummary.calculationNote?.includes(
+                        'direct alone:',
+                      ) && (
+                        <>
+                          {trip.transferSummary.calculationNote ? ' ' : ''}
+                          Direct single-seat only:{' '}
+                          <span class="mono">
+                            WD {sum.directWeekdayGrade} (
+                            {sum.directWeekdayHEff !== null
+                              ? `${sum.directWeekdayHEff}m`
+                              : '—'}
+                            )
+                          </span>
+                          .
+                        </>
+                      )}
+                  </p>
+                )}
 
                 <div class="trip-journey-chain">
                   {trip.transferSummary.accessWalk && (
@@ -409,58 +440,115 @@ export function TripTierView({
                     </div>
                   )}
 
-                  {trip.transferSummary.representativeLegs.map((leg, idx) => (
-                    <div
-                      key={`${idx}-${leg.feedId}-${leg.fromStopName}-${leg.toStopName}`}
-                      class="trip-journey-step"
-                    >
-                      <div class="trip-journey-leg">
-                        <div class="trip-journey-leg-top">
-                          <span class="trip-journey-operator">
-                            {leg.operator}
-                          </span>
-                          <span class="trip-journey-service">
-                            {leg.serviceName}
-                          </span>
-                          {leg.rideMinTypical !== undefined &&
-                            leg.rideMinTypical > 0 && (
-                              <span class="trip-journey-ride">
-                                ~{Math.round(leg.rideMinTypical)}m ride
-                              </span>
-                            )}
-                        </div>
-                        <div class="trip-journey-leg-stops">
-                          {leg.fromStopName} → {leg.toStopName}
-                        </div>
-                      </div>
-
-                      {leg.transferAfter && (
-                        <div class="trip-journey-transfer">
-                          <span class="trip-journey-transfer-badge">
-                            {leg.transferAfter.label ??
-                              (leg.transferAfter.walkMin > 0
+                  {trip.transferSummary.representativeLegs.map((leg, idx) => {
+                    const legBadge = leg.wdGrade
+                      ? renderBadgeHtml({
+                          wd: leg.wdGrade,
+                          we: leg.weGrade ?? '—',
+                          size: 'micro',
+                          lockup: 'none',
+                          condense:
+                            leg.wdGrade === (leg.weGrade ?? '—') &&
+                            leg.wdGrade !== '—',
+                          width: 'slim',
+                        })
+                      : '';
+                    const canLinkLeg = Boolean(
+                      leg.fromStopSlug &&
+                      leg.toStopSlug &&
+                      (leg.fromStopSlug !== trip.originSlug ||
+                        leg.toStopSlug !== trip.destSlug),
+                    );
+                    const xfer = leg.transferAfter;
+                    const xferLabel = xfer
+                      ? (xfer.label ??
+                        (xfer.kind === 'street-walk'
+                          ? 'Walk transfer'
+                          : xfer.kind === 'same-complex'
+                            ? 'Same complex'
+                            : xfer.kind === 'in-station'
+                              ? 'In-station transfer'
+                              : xfer.walkMin > 0
                                 ? 'Walk transfer'
-                                : 'Transfer')}
-                          </span>
-                          <span class="trip-journey-transfer-stops">
-                            {leg.transferAfter.atStopName}
-                            {leg.transferAfter.toStopName &&
-                            leg.transferAfter.toStopName !==
-                              leg.transferAfter.atStopName
-                              ? ` → ${leg.transferAfter.toStopName}`
-                              : ''}
-                          </span>
-                          <span class="trip-journey-transfer-timing">
-                            {leg.transferAfter.walkMin > 0
-                              ? `${Math.round(leg.transferAfter.walkMin)}m walk · `
-                              : ''}
-                            ~{Math.round(leg.transferAfter.waitMinTypical)}m
-                            wait
-                          </span>
+                                : 'Transfer'))
+                      : '';
+
+                    return (
+                      <div
+                        key={`${idx}-${leg.feedId}-${leg.fromStopName}-${leg.toStopName}`}
+                        class="trip-journey-step"
+                      >
+                        <div class="trip-journey-leg">
+                          <div class="trip-journey-leg-head">
+                            <div class="trip-journey-leg-top">
+                              <span class="trip-journey-operator">
+                                {leg.operator}
+                              </span>
+                              <span class="trip-journey-service">
+                                {leg.serviceName}
+                              </span>
+                              {leg.rideMinTypical !== undefined &&
+                                leg.rideMinTypical > 0 && (
+                                  <span class="trip-journey-ride">
+                                    ~{Math.round(leg.rideMinTypical)}m ride
+                                  </span>
+                                )}
+                              {leg.wdHEff !== undefined && (
+                                <span class="trip-journey-leg-wait">
+                                  ~{leg.wdHEff.toFixed(1)}m wait
+                                </span>
+                              )}
+                            </div>
+                            {legBadge && (
+                              <div
+                                class="trip-journey-leg-grade"
+                                dangerouslySetInnerHTML={{__html: legBadge}}
+                              />
+                            )}
+                          </div>
+                          <div class="trip-journey-leg-stops">
+                            {canLinkLeg ? (
+                              <a
+                                href={`/trip/${leg.fromStopSlug}/${leg.toStopSlug}`}
+                                class="link trip-journey-leg-link"
+                              >
+                                {leg.fromStopName} → {leg.toStopName}
+                              </a>
+                            ) : (
+                              <>
+                                {leg.fromStopName} → {leg.toStopName}
+                              </>
+                            )}
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  ))}
+
+                        {xfer && (
+                          <div class="trip-journey-transfer">
+                            <span class="trip-journey-transfer-badge">
+                              {xferLabel}
+                            </span>
+                            <span class="trip-journey-transfer-stops">
+                              {xfer.atStopName}
+                              {xfer.toStopName &&
+                              xfer.toStopName !== xfer.atStopName
+                                ? ` → ${xfer.toStopName}`
+                                : ''}
+                            </span>
+                            <span class="trip-journey-transfer-timing">
+                              {xfer.walkMin > 0
+                                ? `${Math.round(xfer.walkMin)}m walk · `
+                                : ''}
+                              ~{Math.round(xfer.waitMinTypical)}m wait
+                              {xfer.penaltyMin !== undefined &&
+                              xfer.penaltyMin > 0
+                                ? ` · +${xfer.penaltyMin}m penalty`
+                                : ''}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
 
                   {trip.transferSummary.egressWalk && (
                     <div class="trip-journey-transfer trip-journey-walk-end">
@@ -488,6 +576,46 @@ export function TripTierView({
                 )}
               </section>
             )}
+
+          {/* Why this grade & what is needed for the next grade */}
+          <section class="trip-explain-block" aria-label="Why this grade">
+            <div class="trip-explain-head">
+              <div class="trip-explain-title">
+                Why WD {gradeExplain.currentGrade}
+              </div>
+              <div class="trip-explain-target">
+                {gradeExplain.nextGrade
+                  ? gradeExplain.nextTargetMaxHEff !== null
+                    ? `Next: ${gradeExplain.nextGrade} (≤${gradeExplain.nextTargetMaxHEff}m)`
+                    : `Next: ${gradeExplain.nextGrade} (24/7)`
+                  : 'Top tier'}
+              </div>
+            </div>
+            <div class="trip-explain-grid">
+              <div class="trip-explain-col">
+                <div class="trip-explain-subhead">What drives this grade</div>
+                <ul class="trip-explain-list">
+                  {gradeExplain.reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              </div>
+              {gradeExplain.recommendations.length > 0 && (
+                <div class="trip-explain-col">
+                  <div class="trip-explain-subhead">
+                    {gradeExplain.nextGrade
+                      ? `To reach ${gradeExplain.nextGrade}`
+                      : 'Maintaining top tier'}
+                  </div>
+                  <ul class="trip-explain-list">
+                    {gradeExplain.recommendations.map((rec) => (
+                      <li key={rec}>{rec}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </section>
 
           {/* When Trains Run */}
           <div class="trip-sched-section">
