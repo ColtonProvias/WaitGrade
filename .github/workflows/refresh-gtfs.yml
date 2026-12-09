@@ -52,7 +52,7 @@ jobs:
         run: npm ci
 
       - name: Pull baseline snapshots so unchanged feeds retain existing shards
-        run: npm run pull:data
+        run: npm run pull:data || npm run pull:data -- --url "https://waitgrade-web.cj-77a.workers.dev/data/v1"
 
       - name: Incremental feed refresh (ETag / SHA-256, dry-run before gating)
         env:

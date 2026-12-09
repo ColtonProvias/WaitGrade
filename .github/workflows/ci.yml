@@ -58,13 +58,20 @@ jobs:
       - name: Resolve live snapshot manifest digest
         id: live_manifest
         run: |
+          DATA_URL="https://waitgrade.org/data/v1"
           MANIFEST=$(curl -fsSL "https://waitgrade.org/data/v1/manifest.json" 2>/dev/null || true)
-          if [ -n "$MANIFEST" ]; then
+          if [ -z "$MANIFEST" ] || ! node -e 'const d = JSON.parse(process.argv[1]); if (!d.files) process.exit(1);' "$MANIFEST" 2>/dev/null; then
+            DATA_URL="https://waitgrade-web.cj-77a.workers.dev/data/v1"
+            MANIFEST=$(curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/data/v1/manifest.json" 2>/dev/null || true)
+          fi
+          if [ -n "$MANIFEST" ] && node -e 'const d = JSON.parse(process.argv[1]); if (!d.files) process.exit(1);' "$MANIFEST" 2>/dev/null; then
             SHA=$(printf '%s' "$MANIFEST" | sha256sum | awk '{print $1}')
           else
+            DATA_URL="https://waitgrade.org/data/v1"
             SHA="seed"
           fi
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "data_url=${DATA_URL}" >> "$GITHUB_OUTPUT"
 
       - name: Cache public/data/v1 snapshots
         uses: actions/cache@v6
@@ -78,7 +85,7 @@ jobs:
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/bazel-bin/tools/gtfs-compiler/gtfs_compiler
         run: |
-          npm run pull:data
+          npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}"
           npm run compile:shards
           npm run publish:r2 -- --dry-run
 
@@ -243,22 +250,38 @@ jobs:
 
       - name: Smoke-check live production endpoints
         run: |
-          for i in 1 2 3 4 5 6; do
-            if BODY=$(curl -fsSL "https://waitgrade.org/api/v1/health" 2>/dev/null) \
-              && node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"; then
-              echo "Live health check passed on https://waitgrade.org: $BODY"
-              curl -fsSL -o /dev/null "https://waitgrade.org/station/times-sq-42-st"
-              curl -fsSL -o /dev/null "https://waitgrade.org/data/v1/feeds/caltrain.schedule.capnp.bin"
-              STAT=$(curl -fsSL "https://waitgrade.org/api/v1/station/usbrl-ctburlingame")
-              node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT"
-              TRIP=$(curl -fsSL "https://waitgrade.org/api/v1/trip/usbrl-ctburlingame/ussjc-snv")
-              node -e 'const d = JSON.parse(process.argv[1]); if (!d.combined || !d.combined.summary) process.exit(1);' "$TRIP"
-              echo "Live station, trip & Cap'n Proto WASM edge API checks passed."
+          check_endpoints() {
+            local BASE="$1"
+            local BODY STAT TRIP
+            BODY=$(curl -fsSL "${BASE}/api/v1/health" 2>/dev/null) || return 1
+            node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY" 2>/dev/null || return 1
+            echo "Live health check passed on ${BASE}: ${BODY}"
+            curl -fsSL -o /dev/null "${BASE}/station/times-sq-42-st" || return 1
+            curl -fsSL -o /dev/null "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
+            STAT=$(curl -fsSL "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
+            node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT" || return 1
+            TRIP=$(curl -fsSL "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv") || return 1
+            node -e 'const d = JSON.parse(process.argv[1]); if (!d.combined || !d.combined.summary) process.exit(1);' "$TRIP" || return 1
+            echo "Live station, trip & Cap'n Proto WASM edge API checks passed on ${BASE}."
+            return 0
+          }
+
+          for i in 1 2 3; do
+            if check_endpoints "https://waitgrade.org"; then
               exit 0
             fi
-            echo "Attempt $i: waiting for waitgrade.org TLS/edge propagation..."
-            sleep 10
+            echo "Attempt $i: waitgrade.org unavailable or challenged; retrying..."
+            sleep 5
           done
-          BODY=$(curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health")
-          node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"
-          echo "Live health check passed on workers.dev fallback: $BODY"
+
+          for i in 1 2 3; do
+            if check_endpoints "https://waitgrade-web.cj-77a.workers.dev"; then
+              exit 0
+            fi
+            echo "Fallback attempt $i: waiting for workers.dev propagation..."
+            sleep 5
+          done
+
+          echo "::error::Both waitgrade.org and workers.dev smoke checks failed."
+          curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health"
+          exit 1
