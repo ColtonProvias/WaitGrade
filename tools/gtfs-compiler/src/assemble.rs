@@ -392,6 +392,7 @@ fn build_curated_trip(
                 is_direct: true,
                 route_idx: None,
                 service_tier: Some(t_spec.slug.clone()),
+                transfer_penalty_min: None,
             });
         }
         for d in wk_deps {
@@ -401,6 +402,7 @@ fn build_curated_trip(
                 is_direct: true,
                 route_idx: None,
                 service_tier: Some(t_spec.slug.clone()),
+                transfer_penalty_min: None,
             });
         }
     }
@@ -746,6 +748,8 @@ struct SiteIndexTripOut {
     dest_slug: String,
     dest_name: String,
     distance_km: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fastest_dur_min: Option<f64>,
     tier: DistanceTier,
     #[serde(skip_serializing_if = "Option::is_none")]
     region: Option<RegionId>,
@@ -1688,6 +1692,17 @@ pub fn run_compile(
         station_snapshots.insert(snap.slug.clone(), snap);
     }
 
+    let fmt_dur_rust = |mins: f64| -> String {
+        let m = js_round(mins) as i64;
+        if m < 60 {
+            format!("{m}m")
+        } else {
+            let h = m / 60;
+            let rem = m % 60;
+            format!("{h}h{rem:02}m")
+        }
+    };
+
     for (trip_key, pairs) in comparison_specs {
         let mut comps = Vec::new();
         for [o_code, d_code] in &pairs {
@@ -1697,10 +1712,21 @@ pub fn run_compile(
                 d_code.to_ascii_lowercase()
             );
             if let Some(other) = trip_snapshots.get(&c_key) {
+                let dur_min = other.fastest_dur_min.map(js_round);
+                let meta = match dur_min {
+                    Some(d) if d > 0.0 => format!(
+                        "{} · {} · ~{}",
+                        other.operators[0],
+                        other.tier_str(),
+                        fmt_dur_rust(d)
+                    ),
+                    _ => format!("{} · {}", other.operators[0], other.tier_str()),
+                };
                 comps.push(TripComparison {
                     label: format!("{} → {}", other.origin_name, other.dest_name),
-                    meta: format!("{} · {}", other.operators[0], other.tier_str()),
+                    meta,
                     trip_slug: Some(format!("{}/{}", other.origin_slug, other.dest_slug)),
+                    dur_min,
                     wd_grade: other.combined.summary.weekday_grade,
                     we_grade: other.combined.summary.weekend_grade,
                     wd_h_eff: other.combined.summary.weekday_h_eff,
@@ -1837,6 +1863,7 @@ pub fn run_compile(
             dest_slug: t.dest_slug.clone(),
             dest_name: t.dest_name.clone(),
             distance_km: t.distance_km,
+            fastest_dur_min: t.fastest_dur_min.map(js_round),
             tier: t.tier,
             region: Some(trip_regions.get(key).copied().unwrap_or(RegionId::National)),
             wd_grade: t.combined.summary.weekday_grade,
@@ -1857,7 +1884,7 @@ pub fn run_compile(
 
     let index = SiteIndexOut {
         generated_at: format!("{max_rep_date}T00:00:00.000Z"),
-        spec_version: "0.1",
+        spec_version: "0.2",
         feed_meta,
         stations: stations_out,
         featured_trips: featured_trips_out,

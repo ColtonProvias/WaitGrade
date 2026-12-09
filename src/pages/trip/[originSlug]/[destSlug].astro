@@ -42,7 +42,7 @@ const trip = await resolveOrEvaluateTripEdge(
   canonicalDest,
 );
 
-Astro.response.headers.set('X-WaitGrade-Spec', '0.1');
+Astro.response.headers.set('X-WaitGrade-Spec', '0.2');
 if (trip) {
   Astro.response.headers.set(
     'Cache-Control',

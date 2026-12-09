@@ -175,6 +175,7 @@ pub struct Itinerary {
     pub is_direct: bool,
     pub route_idx: Option<u16>,
     pub service_tier: Option<String>,
+    pub transfer_penalty_min: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -262,6 +263,22 @@ pub struct OdSummary {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TimeWindowMetrics {
+    pub h_eff: Option<f64>,
+    pub grade: DisplayGrade,
+    pub count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeekdayPeriodBreakdown {
+    pub am_peak: TimeWindowMetrics,
+    pub midday: TimeWindowMetrics,
+    pub pm_peak: TimeWindowMetrics,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ServiceTierEvaluation {
     pub slug: String,
     pub name: String,
@@ -272,6 +289,8 @@ pub struct ServiceTierEvaluation {
     pub weekday: OdDayEvaluation,
     pub saturday: OdDayEvaluation,
     pub sunday: OdDayEvaluation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekday_periods: Option<WeekdayPeriodBreakdown>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -281,6 +300,8 @@ pub struct TripComparison {
     pub meta: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trip_slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dur_min: Option<f64>,
     pub wd_grade: DisplayGrade,
     pub we_grade: DisplayGrade,
     #[serde(rename = "wdHEff")]

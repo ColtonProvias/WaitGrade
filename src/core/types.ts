@@ -39,6 +39,7 @@ export interface Itinerary {
   tripId: string;
   routeId?: string;
   serviceTier?: string;
+  transferPenaltyMin?: number;
 }
 
 /** Single-day origin-destination evaluation metrics and filtering counts. */
@@ -66,6 +67,20 @@ export interface OdSummary {
   condenseDaily: boolean;
 }
 
+/** Headway metrics for one daytime evaluation window (no overnight excision or ★ suffix). */
+export interface TimeWindowMetrics {
+  hEff: number | null;
+  grade: DisplayGrade;
+  count: number;
+}
+
+/** Diagnostic weekday peak and midday breakdown supporting the 18h headline grade. */
+export interface WeekdayPeriodBreakdown {
+  amPeak: TimeWindowMetrics;
+  midday: TimeWindowMetrics;
+  pmPeak: TimeWindowMetrics;
+}
+
 /** Metadata describing a selectable fare or service tier on a corridor. */
 export interface ServiceTierDefinition {
   slug: string;
@@ -80,6 +95,7 @@ export interface ServiceTierEvaluation extends ServiceTierDefinition {
   weekday: OdDayEvaluation;
   saturday: OdDayEvaluation;
   sunday: OdDayEvaluation;
+  weekdayPeriods?: WeekdayPeriodBreakdown;
 }
 
 /** Related corridor comparison entry displayed beneath trip results. */
@@ -87,6 +103,7 @@ export interface TripComparison {
   label: string;
   meta: string;
   tripSlug?: string;
+  durMin?: number;
   wdGrade: DisplayGrade;
   weGrade: DisplayGrade;
   wdHEff: number | null;
@@ -242,7 +259,7 @@ export interface FeedScheduleShard {
 /** Site-wide station and featured trip directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;
-  specVersion: '0.1';
+  specVersion: '0.2';
   feedMeta?: Record<
     string,
     {
@@ -278,6 +295,7 @@ export interface SiteIndex {
     destSlug: string;
     destName: string;
     distanceKm: number;
+    fastestDurMin?: number;
     tier: DistanceTier;
     region?: RegionId;
     wdGrade: DisplayGrade;

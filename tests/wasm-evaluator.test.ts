@@ -75,6 +75,7 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
         },
       ],
     });
+    expect(tsTrip?.combined.weekdayPeriods?.amPeak.count).toBeGreaterThan(0);
     expect(wasmTrip).toEqual(tsTrip);
 
     const rawOdTrip = evaluator.evaluateRawOd({

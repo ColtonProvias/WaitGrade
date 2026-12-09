@@ -1,4 +1,9 @@
-import {computeHEff, mod1440, roundTo} from './headway.js';
+import {
+  computeHEff,
+  computeWeekdayPeriods,
+  mod1440,
+  roundTo,
+} from './headway.js';
 import {pickWorseDay} from './tiers.js';
 import type {
   DistanceTier,
@@ -23,7 +28,8 @@ function computeMedian(sortedValues: readonly number[]): number {
 
 /**
  * Apply transfer duration cap and Pareto overtake dominance filter.
- * Direct TypeScript port of filter_and_score() in scratch/gtfs_evaluator.py.
+ * v0.2: Dominance uses generalized arrival (arrMin + transferPenaltyMin), while
+ * duration cap and reported travel durations keep unmodified physical clock time.
  */
 export function filterAndScoreItineraries(
   candidates: readonly Itinerary[],
@@ -59,34 +65,47 @@ export function filterAndScoreItineraries(
   const tBase = Number.isFinite(minDirectDur) ? minDirectDur : minAllDur;
   const durCap = Math.max(1.25 * tBase, tBase + 10.0);
 
-  // Duration cap applies strictly to 1-transfer itineraries; precompute 1e-4 keys once
-  const sorted: Array<{c: Itinerary; dep4: number; arr4: number}> = [];
+  // Duration cap applies strictly to 1-transfer physical clock time; Pareto dominance uses generalized arrival
+  const sorted: Array<{
+    c: Itinerary;
+    dep4: number;
+    effArr4: number;
+    arr4: number;
+    effArr: number;
+  }> = [];
   for (let idx = 0; idx < candidates.length; idx++) {
     const c = candidates[idx];
     if (c.isDirect || c.arrMin - c.depMin <= durCap + 1e-6) {
+      const effArr = c.arrMin + (c.isDirect ? 0 : (c.transferPenaltyMin ?? 0));
       sorted.push({
         c,
         dep4: Math.round(c.depMin * 10000),
+        effArr4: Math.round(effArr * 10000),
         arr4: Math.round(c.arrMin * 10000),
+        effArr,
       });
     }
   }
   const cappedCount = sorted.length;
 
-  // Sort by dep ASC, arr ASC, isDirect DESC (direct preferred first)
+  // Sort by dep ASC, effArr ASC, isDirect DESC (direct preferred on ties), physical arr ASC
   sorted.sort((a, b) => {
     if (a.dep4 !== b.dep4) {
       return a.dep4 - b.dep4;
     }
-    if (a.arr4 !== b.arr4) {
-      return a.arr4 - b.arr4;
+    if (a.effArr4 !== b.effArr4) {
+      return a.effArr4 - b.effArr4;
     }
-    return (b.c.isDirect ? 1 : 0) - (a.c.isDirect ? 1 : 0);
+    const dirCmp = (b.c.isDirect ? 1 : 0) - (a.c.isDirect ? 1 : 0);
+    if (dirCmp !== 0) {
+      return dirCmp;
+    }
+    return a.arr4 - b.arr4;
   });
 
-  // Backward Pareto pass over departure groups (first item in each dep4 slice has min arr4 & prefers direct)
+  // Backward Pareto pass over departure groups using generalized arrival
   const pareto: Itinerary[] = [];
-  let minArrLater = Number.POSITIVE_INFINITY;
+  let minEffArrLater = Number.POSITIVE_INFINITY;
   let i = cappedCount - 1;
   while (i >= 0) {
     const depVal = sorted[i].dep4;
@@ -94,10 +113,10 @@ export function filterAndScoreItineraries(
     while (j >= 0 && sorted[j].dep4 === depVal) {
       j--;
     }
-    const bestInGroup = sorted[j + 1].c;
-    if (bestInGroup.arrMin < minArrLater - 1e-6) {
-      pareto.push(bestInGroup);
-      minArrLater = bestInGroup.arrMin;
+    const bestEntry = sorted[j + 1];
+    if (bestEntry.effArr < minEffArrLater - 1e-6) {
+      pareto.push(bestEntry.c);
+      minEffArrLater = bestEntry.effArr;
     }
     i = j;
   }
@@ -211,6 +230,7 @@ export function evaluateMultiTierPair(params: {
     weekday: wdAll,
     saturday: satAll,
     sunday: sunAll,
+    weekdayPeriods: computeWeekdayPeriods(wdAll.departuresMod1440, tier),
   };
 
   const tiers: ServiceTierEvaluation[] = tierDefs.map((def) => {
@@ -245,6 +265,7 @@ export function evaluateMultiTierPair(params: {
       weekday: wdT,
       saturday: satT,
       sunday: sunT,
+      weekdayPeriods: computeWeekdayPeriods(wdT.departuresMod1440, tier),
     };
   });
 

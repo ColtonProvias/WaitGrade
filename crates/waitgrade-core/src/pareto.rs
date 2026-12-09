@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use crate::headway::{compute_h_eff, js_round, mod1440, round_to};
+use crate::headway::{compute_h_eff, compute_weekday_periods, js_round, mod1440, round_to};
 use crate::tiers::pick_worse_day;
 use crate::types::{DistanceTier, DisplayGrade, Itinerary, OdDayEvaluation, OdSummary};
 
@@ -50,16 +50,26 @@ pub fn filter_and_score_itineraries(
     struct SortItem<'a> {
         c: &'a Itinerary,
         dep4: i64,
+        eff_arr4: i64,
         arr4: i64,
+        eff_arr: f64,
     }
 
     let mut sorted: Vec<SortItem<'_>> = Vec::with_capacity(candidates.len());
     for c in candidates {
         if c.is_direct || (c.arr_min - c.dep_min) <= dur_cap + 1e-6 {
+            let eff_arr = c.arr_min
+                + if c.is_direct {
+                    0.0
+                } else {
+                    c.transfer_penalty_min.unwrap_or(0.0)
+                };
             sorted.push(SortItem {
                 c,
                 dep4: js_round(c.dep_min * 10_000.0) as i64,
+                eff_arr4: js_round(eff_arr * 10_000.0) as i64,
                 arr4: js_round(c.arr_min * 10_000.0) as i64,
+                eff_arr,
             });
         }
     }
@@ -68,12 +78,13 @@ pub fn filter_and_score_itineraries(
     sorted.sort_by(|a, b| {
         a.dep4
             .cmp(&b.dep4)
-            .then_with(|| a.arr4.cmp(&b.arr4))
+            .then_with(|| a.eff_arr4.cmp(&b.eff_arr4))
             .then_with(|| b.c.is_direct.cmp(&a.c.is_direct))
+            .then_with(|| a.arr4.cmp(&b.arr4))
     });
 
     let mut pareto: Vec<Itinerary> = Vec::new();
-    let mut min_arr_later = f64::INFINITY;
+    let mut min_eff_arr_later = f64::INFINITY;
     let mut i = capped_count as isize - 1;
     while i >= 0 {
         let dep_val = sorted[i as usize].dep4;
@@ -81,10 +92,10 @@ pub fn filter_and_score_itineraries(
         while j >= 0 && sorted[j as usize].dep4 == dep_val {
             j -= 1;
         }
-        let best_in_group = sorted[(j + 1) as usize].c;
-        if best_in_group.arr_min < min_arr_later - 1e-6 {
-            pareto.push(best_in_group.clone());
-            min_arr_later = best_in_group.arr_min;
+        let best_entry = &sorted[(j + 1) as usize];
+        if best_entry.eff_arr < min_eff_arr_later - 1e-6 {
+            pareto.push(best_entry.c.clone());
+            min_eff_arr_later = best_entry.eff_arr;
         }
         i = j;
     }
@@ -221,6 +232,7 @@ pub fn evaluate_multi_tier_pair(
     let sat_dir = filter_and_score_itineraries(&sat_dir_v, tier).0;
     let sun_dir = filter_and_score_itineraries(&sun_dir_v, tier).0;
 
+    let wd_all_periods = compute_weekday_periods(&wd_all.departures_mod1440, tier);
     let combined = crate::types::ServiceTierEvaluation {
         slug: comb_meta.slug,
         name: comb_meta.name,
@@ -237,6 +249,7 @@ pub fn evaluate_multi_tier_pair(
         weekday: wd_all,
         saturday: sat_all,
         sunday: sun_all,
+        weekday_periods: Some(wd_all_periods),
     };
 
     let tiers = tier_defs
@@ -262,6 +275,7 @@ pub fn evaluate_multi_tier_pair(
             let wd_td = filter_and_score_itineraries(&filter_tier_dir(wd_candidates), tier).0;
             let sat_td = filter_and_score_itineraries(&filter_tier_dir(sat_candidates), tier).0;
             let sun_td = filter_and_score_itineraries(&filter_tier_dir(sun_candidates), tier).0;
+            let wd_t_periods = compute_weekday_periods(&wd_t.departures_mod1440, tier);
 
             crate::types::ServiceTierEvaluation {
                 slug: def.slug.clone(),
@@ -279,6 +293,7 @@ pub fn evaluate_multi_tier_pair(
                 weekday: wd_t,
                 saturday: sat_t,
                 sunday: sun_t,
+                weekday_periods: Some(wd_t_periods),
             }
         })
         .collect();
