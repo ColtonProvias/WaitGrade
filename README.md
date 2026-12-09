@@ -20,9 +20,10 @@ asset-first routing budget designed for **\$0/mo at launch**:
   in R2 (`DATA_BUCKET`) and cached aggressively at the edge (`s-maxage=86400`,
   `ETag` `304`), with permanent `301` redirects from legacy station/trip URLs
   to canonical UN/LOCODE-style station codes.
-- **Modular feed & station data (`data/`):** Feeds (`data/feeds/*.json`),
-  regions (`data/regions/*.json`), and curated hubs (`data/curated/*.json`)
-  compile cleanly via `npm run compile:shards` (using local schedule shards) or
+- **Validated CUE configuration (`config/`):** Feeds (`config/feeds/*.cue`),
+  regions (`config/regions/*.cue`), and curated hubs (`config/curated/*.cue`)
+  are validated with `cue vet` and compile cleanly via
+  `npm run compile:shards` (using local schedule shards) or
   `npm run refresh:gtfs` (fetching fresh upstream GTFS `.zip` archives on
   weekly cron and auto-selecting weekday/Saturday/Sunday service dates).
 
@@ -53,8 +54,9 @@ npm run cf-typegen              # Regenerate worker-configuration.d.ts
 npm run lint                    # Run ESLint, Stylelint, Markdownlint, Prettier
 npm run lint:py                 # Run Ruff lint and format checks on Python
 npm run format                  # Format TS/JS/Astro/CSS files with Prettier
-npm run compile:shards          # Compile data/ shards + stations -> v1/
-npm run compile:gtfs            # Compile local GTFS feeds + data/ -> v1/
+npm run config:vet              # Validate CUE config schemas & foreign keys
+npm run compile:shards          # Compile config/ + shards -> v1/
+npm run compile:gtfs            # Compile local GTFS feeds + config/ -> v1/
 npm run refresh:gtfs            # Fetch upstream .zips, compile, verify, R2
 npm run publish:r2 -- --dry-run # Generate manifest.json & check R2 payload
 npm test                        # Run Vitest unit, shard, and SVG tests

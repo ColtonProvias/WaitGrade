@@ -1,0 +1,206 @@
+package schema
+
+#ModeCode: "HSR" | "RAIL" | "METRO" | "LRT" | "BRT" | "BUS" | "FERRY"
+
+#RegionId: "bay-area" | "nyc" | "chicago" | "national" | "japan"
+
+#StationCode: string & =~"^[A-Z0-9]{5}-[A-Z0-9]{2,12}$"
+
+#Locode: string & =~"^[A-Z0-9]{5}$"
+
+#IsoDate: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+
+#HexColor: string & =~"^#[0-9A-Fa-f]{6}$"
+
+#StopMerge: close({
+	target:  string & !=""
+	aliases: [string & !="", ...(string & !="")]
+	name?:   string & !=""
+})
+
+#RouteTier: close({
+	slug:                string & !=""
+	name:                string & !=""
+	tagline:             string & !=""
+	badgeNote?:          string
+	routeIds:            [string & !="", ...(string & !="")]
+	splitOnMultiAgency?: bool
+})
+
+#FeedConfig: close({
+	id:                     string & =~"^[a-z0-9-]+$"
+	file:                   string & =~"\\.zip$"
+	url?:                   string & =~"^https?://"
+	name:                   string & !=""
+	mode:                   #ModeCode
+	region:                 #RegionId
+	defaultCity:            string & !=""
+	defaultLocode:          #Locode
+	codePrefix?:            string
+	railOnly:               bool
+	excludeRouteTypes?:     [...(string & !="")]
+	mergeTransfers?:        bool
+	mergeDirectionalStops?: bool
+	stopMerges?:            [...#StopMerge]
+	autoIndexRail?:         bool
+	defaultAllowTransfers:  bool
+	locationHint?:          string
+	routeTiers?:            [...#RouteTier]
+	stopCities?:            {[string]: string & !=""}
+	stopLocodes?:           {[string]: #Locode}
+})
+
+#ComparisonPair: [#StationCode, #StationCode]
+
+#CrosswalkStation: close({
+	code:        #StationCode
+	name:        string & !=""
+	shortName?:  string
+	city:        string & !=""
+	subtitle?:   string
+	region?:     #RegionId
+	aliases?:    [...(string & !="")]
+	isFeatured?: bool
+	feedStops:   {[string]: (string & !="") | [string & !="", ...(string & !="")]}
+})
+
+#FeaturedTrip: close({
+	origin:       #StationCode
+	dest:         #StationCode
+	comparisons?: [...#ComparisonPair]
+})
+
+#RegionConfig: close({
+	region:        #RegionId
+	crosswalks:    [...#CrosswalkStation]
+	featuredTrips: [...#FeaturedTrip]
+})
+
+#PiecewiseDepSpec: close({
+	startHm?:     [int & >=0 & <=28, int & >=0 & <=59]
+	endHm?:       [int & >=0 & <=28, int & >=0 & <=59]
+	blocks?:      [...[int & >0, number & >0]]
+	explicitMin?: [...(number & >=0)]
+})
+
+#CuratedDestinationSpec: close({
+	destCode?:    #StationCode
+	destSlug:     string & !=""
+	destName:     string & !=""
+	distanceKm:   number & >0
+	tFastMin:     number & >0
+	mode:         #ModeCode
+	operator:     string & !=""
+	operatorSlug: string & !=""
+	routeLabel:   string & !=""
+	note?:        string
+	isPartWeek?:  bool
+	wdDeps:       #PiecewiseDepSpec
+	wkDeps:       #PiecewiseDepSpec
+	dirWdDeps?:   #PiecewiseDepSpec
+})
+
+#CuratedStationTripRef: close({
+	destCode:     #StationCode
+	destName:     string & !=""
+	distanceKm:   number & >0
+	tFastMin:     number & >0
+	mode:         #ModeCode
+	operator:     string & !=""
+	operatorSlug: string & !=""
+	routeLabel:   string & !=""
+	note?:        string
+})
+
+#ServiceSummaryRef: close({
+	slug: string & !=""
+	name: string & !=""
+	mode: #ModeCode
+})
+
+#StationServiceBranch: close({
+	directionLabel: string & !=""
+	destSlugs:      [...(string & !="")]
+	position?:      "before" | "after"
+})
+
+#StationServiceLine: close({
+	id:           string & !=""
+	operatorSlug: string & !=""
+	operator:     string & !=""
+	mode:         #ModeCode
+	shortName:    string & !=""
+	longName?:    string
+	color:        #HexColor
+	textColor?:   #HexColor
+	wdTrips:      int & >=0
+	branches:     [...#StationServiceBranch]
+})
+
+#CuratedStationConfig: close({
+	code:          #StationCode
+	name:          string & !=""
+	shortName?:    string
+	city:          string & !=""
+	subtitle?:     string
+	region:        #RegionId
+	aliases?:      [...(string & !="")]
+	isFeatured:    bool
+	weekdayTrips:  int & >=0
+	sampleDates:   {[string]: string & !=""}
+	services:      [...#ServiceSummaryRef]
+	serviceLines?: [...#StationServiceLine]
+	destinations:  [...#CuratedDestinationSpec]
+	tripRefs?:     [...#CuratedStationTripRef]
+})
+
+#CuratedTripTierSpec: close({
+	slug:    string & !=""
+	name:    string & !=""
+	tagline: string & !=""
+	durMin:  number & >0
+	wdDeps:  #PiecewiseDepSpec
+	wkDeps:  #PiecewiseDepSpec
+})
+
+#CuratedTripConfig: close({
+	originCode:     #StationCode
+	destCode:       #StationCode
+	distanceKm:     number & >0
+	distanceSource: string & !=""
+	operators:      [string & !="", ...(string & !="")]
+	modes:          [#ModeCode, ...#ModeCode]
+	region:         #RegionId
+	dates: close({
+		weekday:  #IsoDate
+		saturday: #IsoDate
+		sunday:   #IsoDate
+	})
+	source:       string & !=""
+	tiers:        [#CuratedTripTierSpec, ...#CuratedTripTierSpec]
+	comparisons?: [...#ComparisonPair]
+})
+
+#CuratedSupplementalDestConfig: close({
+	stationCode:  #StationCode
+	destCode?:    #StationCode
+	destSlug:     string & !=""
+	destName:     string & !=""
+	distanceKm:   number & >0
+	durMin:       number & >0
+	operator:     string & !=""
+	operatorSlug: string & !=""
+	mode:         #ModeCode
+	routeLabel:   string & !=""
+	note?:        string
+	isPartWeek?:  bool
+	wdDeps:       #PiecewiseDepSpec
+	wkDeps:       #PiecewiseDepSpec
+})
+
+#CuratedConfig: close({
+	region:                    #RegionId
+	stations?:                 [...#CuratedStationConfig]
+	trips?:                    [...#CuratedTripConfig]
+	supplementalDestinations?: [...#CuratedSupplementalDestConfig]
+})

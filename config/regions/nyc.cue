@@ -1,0 +1,371 @@
+package regions
+
+regions: "nyc": {
+	"region": "nyc"
+	"crosswalks": [
+		{
+			"code":      "USNYC-NYP"
+			"name":      "NY Moynihan Train Hall"
+			"shortName": "NY PENN"
+			"city":      "New York, NY"
+			"subtitle":  "Amtrak, LIRR, NJ Transit & Subway"
+			"aliases": [
+				"ny-moynihan"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"amtrak":   "NYP"
+				"lirr":     "237"
+				"njt-rail": "105"
+				"mta-subway": [
+					"128",
+					"A28",
+				]
+			}
+		},
+		{
+			"code":      "USNYC-GCT"
+			"name":      "Grand Central Terminal"
+			"shortName": "GRAND CENTRAL"
+			"city":      "New York, NY"
+			"subtitle":  "Metro-North, LIRR & Subway"
+			"aliases": [
+				"grand-central"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"mnr":        "1"
+				"lirr":       "349"
+				"mta-subway": "631"
+			}
+		},
+		{
+			"code":      "USNYC-TSQ"
+			"name":      "Times Sq–42 St"
+			"shortName": "TIMES SQ"
+			"city":      "New York, NY"
+			"subtitle":  "MTA Subway Hub"
+			"aliases": [
+				"times-sq-42-st"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"mta-subway": "127"
+			}
+		},
+		{
+			"code":      "USNYC-USQ"
+			"name":      "14 St–Union Sq"
+			"shortName": "UNION SQ"
+			"city":      "New York, NY"
+			"subtitle":  "MTA Subway Hub"
+			"aliases": [
+				"14-st-union-sq"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"mta-subway": "635"
+			}
+		},
+		{
+			"code":      "USNYC-WTC"
+			"name":      "World Trade Center"
+			"shortName": "WTC"
+			"city":      "New York, NY"
+			"subtitle":  "PATH & MTA Subway Complex"
+			"aliases": [
+				"world-trade-center"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"path":       "26734"
+				"mta-subway": "228"
+			}
+		},
+		{
+			"code":      "USNYC-ATL"
+			"name":      "Atlantic Terminal / Barclays Ctr"
+			"shortName": "ATLANTIC AV"
+			"city":      "New York, NY"
+			"subtitle":  "Brooklyn · LIRR & MTA Subway Hub"
+			"aliases": [
+				"atlantic-barclays"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"lirr":       "241"
+				"mta-subway": "235"
+			}
+		},
+		{
+			"code":      "USNYC-JAM"
+			"name":      "Jamaica"
+			"shortName": "JAMAICA"
+			"city":      "New York, NY"
+			"subtitle":  "Queens · LIRR Hub & Subway E/J/Z"
+			"aliases": [
+				"jamaica"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"lirr":       "102"
+				"mta-subway": "G06"
+			}
+		},
+		{
+			"code":      "USHOB-HOB"
+			"name":      "Hoboken Terminal"
+			"shortName": "HOBOKEN"
+			"city":      "Hoboken, NJ"
+			"subtitle":  "NJ Transit Rail & PATH"
+			"aliases": [
+				"hoboken"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"njt-rail": "63"
+				"path":     "26730"
+			}
+		},
+		{
+			"code":      "USNWK-NWK"
+			"name":      "Newark Penn Station"
+			"shortName": "NEWARK PENN"
+			"city":      "Newark, NJ"
+			"subtitle":  "Amtrak, NJ Transit & PATH"
+			"aliases": [
+				"newark"
+			]
+			"isFeatured": true
+			"feedStops": {
+				"amtrak":   "NWK"
+				"njt-rail": "107"
+				"path":     "26733"
+			}
+		},
+		{
+			"code":     "USNYC-H125"
+			"name":     "Harlem–125 St"
+			"city":     "New York, NY"
+			"subtitle": "Metro-North & Lexington Ave Subway"
+			"aliases": [
+				"harlem-125th"
+			]
+			"feedStops": {
+				"mnr":        "4"
+				"mta-subway": "621"
+			}
+		},
+		{
+			"code":     "USNYC-WDS"
+			"name":     "Woodside / 61 St"
+			"city":     "New York, NY"
+			"subtitle": "Queens · LIRR & Subway 7"
+			"aliases": [
+				"woodside"
+			]
+			"feedStops": {
+				"lirr":       "214"
+				"mta-subway": "712"
+			}
+		},
+		{
+			"code":     "USNWK-EWR"
+			"name":     "Newark Liberty International Airport"
+			"city":     "Newark, NJ"
+			"subtitle": "Amtrak & NJ Transit Rail"
+			"aliases": [
+				"newark-liberty-international-airport"
+			]
+			"feedStops": {
+				"amtrak":   "EWR"
+				"njt-rail": "37953"
+			}
+		},
+		{
+			"code":     "USNHV-NHV"
+			"name":     "New Haven Union Station"
+			"city":     "New Haven, CT"
+			"subtitle": "Amtrak NEC & Metro-North"
+			"aliases": [
+				"new-haven"
+			]
+			"feedStops": {
+				"amtrak": "NHV"
+				"mnr":    "149"
+			}
+		},
+		{
+			"code":     "USSTM-STM"
+			"name":     "Stamford"
+			"city":     "Stamford, CT"
+			"subtitle": "Amtrak NEC & Metro-North"
+			"aliases": [
+				"stamford"
+			]
+			"feedStops": {
+				"amtrak": "STM"
+				"mnr":    "124"
+			}
+		},
+		{
+			"code":     "USTRE-TRE"
+			"name":     "Trenton Transit Center"
+			"city":     "Trenton, NJ"
+			"subtitle": "Amtrak NEC & NJ Transit"
+			"aliases": [
+				"trenton"
+			]
+			"feedStops": {
+				"amtrak":   "TRE"
+				"njt-rail": "148"
+			}
+		},
+	]
+	"featuredTrips": [
+		{
+			"origin": "USNYC-TSQ"
+			"dest":   "USNYC-USQ"
+			"comparisons": [
+				[
+					"USNYC-GCT",
+					"USNYC-TSQ",
+				],
+				[
+					"USNYC-WTC",
+					"USNWK-NWK",
+				],
+				[
+					"USSFO-EMBR",
+					"USSFO-DALY",
+				],
+			]
+		},
+		{
+			"origin": "USNYC-GCT"
+			"dest":   "USSTM-STM"
+			"comparisons": [
+				[
+					"USNYC-NYP",
+					"USNWK-NWK",
+				],
+				[
+					"USNYC-NYP",
+					"USNYC-JAM",
+				],
+				[
+					"USCHI-CUS",
+					"USCHI-NPV",
+				],
+			]
+		},
+		{
+			"origin": "USNYC-NYP"
+			"dest":   "USNYC-JAM"
+		},
+		{
+			"origin": "USNYC-NYP"
+			"dest":   "USNYC-WDS"
+		},
+		{
+			"origin": "USNYC-NYP"
+			"dest":   "USNWK-NWK"
+		},
+		{
+			"origin": "USNYC-NYP"
+			"dest":   "USTRE-TRE"
+		},
+		{
+			"origin": "USNYC-NYP"
+			"dest":   "USNYC-TSQ"
+		},
+		{
+			"origin": "USNYC-GCT"
+			"dest":   "USNHV-NHV"
+		},
+		{
+			"origin": "USNYC-GCT"
+			"dest":   "USNYC-H125"
+		},
+		{
+			"origin": "USNYC-GCT"
+			"dest":   "USNYC-JAM"
+		},
+		{
+			"origin": "USNYC-GCT"
+			"dest":   "USNYC-TSQ"
+		},
+		{
+			"origin": "USNYC-GCT"
+			"dest":   "USNYC-USQ"
+		},
+		{
+			"origin": "USNYC-TSQ"
+			"dest":   "USNYC-GCT"
+		},
+		{
+			"origin": "USNYC-TSQ"
+			"dest":   "USNYC-WTC"
+		},
+		{
+			"origin": "USNYC-TSQ"
+			"dest":   "USNYC-ATL"
+		},
+		{
+			"origin": "USNYC-USQ"
+			"dest":   "USNYC-TSQ"
+		},
+		{
+			"origin": "USNYC-USQ"
+			"dest":   "USNYC-GCT"
+		},
+		{
+			"origin": "USNYC-USQ"
+			"dest":   "USNYC-ATL"
+		},
+		{
+			"origin": "USNYC-WTC"
+			"dest":   "USNWK-NWK"
+		},
+		{
+			"origin": "USNYC-WTC"
+			"dest":   "USHOB-HOB"
+		},
+		{
+			"origin": "USNYC-WTC"
+			"dest":   "USNYC-TSQ"
+		},
+		{
+			"origin": "USNYC-ATL"
+			"dest":   "USNYC-JAM"
+		},
+		{
+			"origin": "USNYC-ATL"
+			"dest":   "USNYC-USQ"
+		},
+		{
+			"origin": "USNYC-JAM"
+			"dest":   "USNYC-NYP"
+		},
+		{
+			"origin": "USNYC-JAM"
+			"dest":   "USNYC-GCT"
+		},
+		{
+			"origin": "USNYC-JAM"
+			"dest":   "USNYC-ATL"
+		},
+		{
+			"origin": "USHOB-HOB"
+			"dest":   "USNYC-WTC"
+		},
+		{
+			"origin": "USNWK-NWK"
+			"dest":   "USNYC-NYP"
+		},
+		{
+			"origin": "USNWK-NWK"
+			"dest":   "USNYC-WTC"
+		},
+	]
+}

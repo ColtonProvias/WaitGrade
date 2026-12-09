@@ -7,14 +7,13 @@ import {
 } from 'node:fs';
 import {basename, join, resolve} from 'node:path';
 import {
-  CITY_LOCODE_MAP,
   type CuratedStationConfig,
   type CuratedTripConfig,
   type FeedDataConfig,
   type PiecewiseDepSpec,
-  loadDataConfig,
   slugifyCity,
-} from '../data/schema.js';
+} from '../src/core/config-types.js';
+import {loadExportedConfig} from './load-config.js';
 import {
   GtfsFeed,
   haversineKm,
@@ -702,10 +701,10 @@ function assignAutoStationCode(
   stopId: string,
   city: string,
   usedCodes: Set<string>,
+  cityLocodeMap: Readonly<Record<string, string>>,
 ): string {
   const explicitLocode = cfg.stopLocodes?.[stopId];
-  const rawLocode =
-    explicitLocode ?? CITY_LOCODE_MAP[city] ?? cfg.defaultLocode;
+  const rawLocode = explicitLocode ?? cityLocodeMap[city] ?? cfg.defaultLocode;
   const locode = rawLocode
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
@@ -736,7 +735,7 @@ function main() {
   const feedsDir = getArgFeedsDir();
   const outRoot = join(repoRoot, 'public', 'data', 'v1');
 
-  const config = loadDataConfig(repoRoot);
+  const config = loadExportedConfig(repoRoot);
   const targetDate = getTargetIsoDate(config.targetDate);
   console.log(
     `[compile-gtfs] Mode=${fromShards ? 'from-shards' : 'gtfs-zip'} | Target date=${targetDate} | Feeds=${config.feeds.length}`,
@@ -981,7 +980,13 @@ function main() {
         continue;
       }
       const city = cfg.stopCities?.[st.id] ?? cfg.defaultCity;
-      const code = assignAutoStationCode(cfg, st.id, city, usedCodes);
+      const code = assignAutoStationCode(
+        cfg,
+        st.id,
+        city,
+        usedCodes,
+        config.cityLocodeMap,
+      );
       const slug = code.toLowerCase();
       const cleanName = cleanAutoStationName(st.name);
       const entry: RegistryEntry = {
