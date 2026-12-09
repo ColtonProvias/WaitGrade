@@ -13,19 +13,81 @@ import {
   normGrade,
   tierForDistance,
 } from '../src/core/tiers.js';
+import {
+  buildScheduleShard,
+  evaluatePairFromShard,
+  evaluateTripAcrossShards,
+} from '../src/core/schedule-shard.js';
 import type {
+  DisplayGrade,
+  DistanceTier,
+  FeedScheduleShard,
   SiteIndex,
   StationHubSnapshot,
   TripSnapshot,
 } from '../src/core/types.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
-const ARTIFACT_SCRATCH =
-  '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/scratch';
-const FEEDS_DIR =
-  process.env.WAITGRADE_FEEDS_DIR ?? join(ARTIFACT_SCRATCH, 'feeds');
-const GOLDEN_RESULTS_PATH = join(ARTIFACT_SCRATCH, 'gtfs_results.json');
+const FIXTURES_DIR = join(REPO_ROOT, 'tests', 'fixtures');
+const LIVE_FEEDS_DIR = process.env.WAITGRADE_FEEDS_DIR ?? '';
+const GOLDEN_RESULTS_PATH = process.env.WAITGRADE_GOLDEN_JSON ?? '';
 const DATA_V1_ROOT = join(REPO_ROOT, 'public', 'data', 'v1');
+
+interface FrozenCorridorFeedRef {
+  feedId: string;
+  origStopId: string | string[];
+  destStopId: string | string[];
+}
+
+interface FrozenGtfsCorridor {
+  originSlug: string;
+  destSlug: string;
+  originCode: string;
+  destCode: string;
+  originName: string;
+  destName: string;
+  feeds: FrozenCorridorFeedRef[];
+  distanceKm: number;
+  tier: DistanceTier;
+  operators: string[];
+  combined: {
+    weekdayCount: number;
+    weekdayGrade: DisplayGrade;
+    weekdayHEff: number | null;
+    saturdayCount: number;
+    sundayCount: number;
+    weekendGrade: DisplayGrade;
+    weekendHEff: number | null;
+    directWeekdayGrade: DisplayGrade;
+    directWeekdayHEff: number | null;
+    is247Weekday: boolean;
+    is247Weekend: boolean;
+  };
+}
+
+interface FrozenCuratedCorridor {
+  originSlug: string;
+  destSlug: string;
+  distanceKm: number;
+  tier: DistanceTier;
+  weekdayGrade: DisplayGrade;
+  weekdayHEff: number | null;
+  weekendGrade: DisplayGrade;
+  weekendHEff: number | null;
+  condenseDaily: boolean;
+  tiers: Array<{
+    slug: string;
+    name: string;
+    weekdayGrade: DisplayGrade;
+    weekdayHEff: number | null;
+  }>;
+}
+
+interface FrozenGoldenBundle {
+  specVersion: string;
+  gtfsCorridors: FrozenGtfsCorridor[];
+  curatedCorridors: FrozenCuratedCorridor[];
+}
 
 describe('WaitGrade core specification & synthetic unit tests', () => {
   it('passes all 5 Python reference synthetic tests', () => {
@@ -168,6 +230,174 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
     // Budget local tier stays visible as C instead of being erased by overtaking expresses
     expect(res.tiers[1].summary.weekdayGrade).toBe('C');
   });
+
+  it('parses offline mini_gtfs.zip fixture with parent stations, transfers, >=24:00 trips, and bus exclusion', () => {
+    const zipBytes = new Uint8Array(
+      readFileSync(join(FIXTURES_DIR, 'mini_gtfs.zip')),
+    );
+    const feed = new GtfsFeed('Mini Fixture', zipBytes, {railOnly: true});
+    // Excluded R_BUS trip must not be loaded
+    expect(feed.trips.has('BUS_1')).toBe(false);
+    // Child ALPHA_N maps to parent ALPHA
+    expect(feed.stopToCanon.get('ALPHA_N')).toBe('ALPHA');
+
+    const rep = feed.pickRepresentativeDates('2026-12-09');
+    expect(rep.weekday.date).toBe('2026-12-09');
+    expect(rep.weekday.tripCount).toBeGreaterThan(50);
+
+    // Direct + Pareto overtake (EXP_FAST 08:05->08:15 overtakes WD local 08:00->08:18)
+    const directRes = feed.summarizeOd('ALPHA', 'GAMMA_NB', rep, {
+      allowTransfers: false,
+    });
+    expect(
+      directRes.weekday.directOnly.overtakenDropped,
+    ).toBeGreaterThanOrEqual(1);
+    expect(directRes.weekday.directOnly.countRaw).toBeGreaterThanOrEqual(50);
+    expect(directRes.summary.weekdayGrade).toBe('F');
+
+    // Shard build + 1-transfer ALPHA -> BETA_A/BETA_B -> DELTA
+    const shard = buildScheduleShard({
+      feedId: 'mini',
+      name: 'Mini Fixture',
+      defaultMode: 'RAIL',
+      allowTransfers: true,
+      feed,
+      repDates: rep,
+      stopSlugById: new Map([
+        ['ALPHA', 'alpha'],
+        ['BETA_A', 'beta-a'],
+        ['BETA_B', 'beta-b'],
+        ['GAMMA_NB', 'gamma-nb'],
+        ['GAMMA_SB', 'gamma-sb'],
+        ['DELTA', 'delta'],
+      ]),
+    });
+    const pair = assertDefined(
+      evaluatePairFromShard(shard, 'ALPHA', 'GAMMA_NB'),
+      'ALPHA -> GAMMA_NB',
+    );
+    expect(pair.weekday.evalDirectOnly.countRaw).toBe(
+      directRes.weekday.directOnly.countRaw,
+    );
+  });
+
+  it('matches frozen Caltrain fixture shard & 20 golden O-D corridor specifications offline', () => {
+    const golden = JSON.parse(
+      readFileSync(join(FIXTURES_DIR, 'golden_corridors.json'), 'utf-8'),
+    ) as FrozenGoldenBundle;
+    expect(golden.gtfsCorridors.length).toBe(20);
+    expect(golden.curatedCorridors.length).toBe(2);
+
+    const caltrainShard = JSON.parse(
+      readFileSync(join(FIXTURES_DIR, 'caltrain.schedule.json'), 'utf-8'),
+    ) as FeedScheduleShard;
+
+    for (const ref of golden.gtfsCorridors.filter((c) =>
+      c.feeds.every((f) => f.feedId === 'caltrain'),
+    )) {
+      const trip = assertDefined(
+        evaluateTripAcrossShards({
+          originCode: ref.originCode,
+          originSlug: ref.originSlug,
+          originName: ref.originName,
+          destCode: ref.destCode,
+          destSlug: ref.destSlug,
+          destName: ref.destName,
+          shardEntries: ref.feeds.map((f) => ({
+            shard: caltrainShard,
+            origStopId: f.origStopId,
+            destStopId: f.destStopId,
+          })),
+        }),
+        `${ref.originSlug} -> ${ref.destSlug}`,
+      );
+      expect(trip.tier).toBe(ref.tier);
+      expect(Math.abs(trip.distanceKm - ref.distanceKm)).toBeLessThanOrEqual(
+        0.1,
+      );
+      expect(trip.combined.summary.weekdayGrade).toBe(
+        ref.combined.weekdayGrade,
+      );
+      expect(trip.combined.summary.weekendGrade).toBe(
+        ref.combined.weekendGrade,
+      );
+      if (ref.combined.weekdayHEff !== null) {
+        expect(
+          Math.abs(
+            (trip.combined.summary.weekdayHEff ?? 0) - ref.combined.weekdayHEff,
+          ),
+        ).toBeLessThanOrEqual(0.1);
+      } else {
+        expect(trip.combined.summary.weekdayHEff).toBeNull();
+      }
+    }
+
+    // When compiled shards exist locally, check all 20 frozen corridors within <= 0.1 min
+    if (existsSync(join(DATA_V1_ROOT, 'feeds', 'mta-subway.schedule.json'))) {
+      const shardCache = new Map<string, FeedScheduleShard>();
+      const getShard = (feedId: string) => {
+        let s = shardCache.get(feedId);
+        if (!s) {
+          s = JSON.parse(
+            readFileSync(
+              join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule.json`),
+              'utf-8',
+            ),
+          ) as FeedScheduleShard;
+          shardCache.set(feedId, s);
+        }
+        return s;
+      };
+      for (const ref of golden.gtfsCorridors) {
+        const trip = assertDefined(
+          evaluateTripAcrossShards({
+            originCode: ref.originCode,
+            originSlug: ref.originSlug,
+            originName: ref.originName,
+            destCode: ref.destCode,
+            destSlug: ref.destSlug,
+            destName: ref.destName,
+            shardEntries: ref.feeds.map((f) => ({
+              shard: getShard(f.feedId),
+              origStopId: f.origStopId,
+              destStopId: f.destStopId,
+            })),
+          }),
+          `frozen ${ref.originSlug} -> ${ref.destSlug}`,
+        );
+        expect(trip.tier).toBe(ref.tier);
+        expect(Math.abs(trip.distanceKm - ref.distanceKm)).toBeLessThanOrEqual(
+          0.1,
+        );
+        expect(trip.combined.summary.weekdayGrade).toBe(
+          ref.combined.weekdayGrade,
+        );
+        expect(trip.combined.summary.weekendGrade).toBe(
+          ref.combined.weekendGrade,
+        );
+        if (ref.combined.weekdayHEff !== null) {
+          expect(
+            Math.abs(
+              (trip.combined.summary.weekdayHEff ?? 0) -
+                ref.combined.weekdayHEff,
+            ),
+          ).toBeLessThanOrEqual(0.1);
+        } else {
+          expect(trip.combined.summary.weekdayHEff).toBeNull();
+        }
+        if (ref.combined.weekendHEff !== null) {
+          expect(
+            Math.abs(
+              (trip.combined.summary.weekendHEff ?? 0) -
+                ref.combined.weekendHEff,
+            ),
+          ).toBeLessThanOrEqual(0.1);
+        } else {
+          expect(trip.combined.summary.weekendHEff).toBeNull();
+        }
+      }
+    }
+  });
 });
 
 interface GoldenOdRow {
@@ -211,9 +441,11 @@ interface GoldenOdRow {
 }
 
 const hasLiveFeeds =
-  existsSync(join(FEEDS_DIR, 'bart.zip')) &&
-  existsSync(join(FEEDS_DIR, 'caltrain.zip')) &&
-  existsSync(join(FEEDS_DIR, 'amtrak.zip')) &&
+  Boolean(LIVE_FEEDS_DIR) &&
+  Boolean(GOLDEN_RESULTS_PATH) &&
+  existsSync(join(LIVE_FEEDS_DIR, 'bart.zip')) &&
+  existsSync(join(LIVE_FEEDS_DIR, 'caltrain.zip')) &&
+  existsSync(join(LIVE_FEEDS_DIR, 'amtrak.zip')) &&
   existsSync(GOLDEN_RESULTS_PATH);
 
 function parsePythonJson(path: string) {
@@ -249,7 +481,7 @@ describe.skipIf(!hasLiveFeeds)(
     const loadFeed = (filename: string, name: string) =>
       new GtfsFeed(
         name,
-        new Uint8Array(readFileSync(join(FEEDS_DIR, filename))),
+        new Uint8Array(readFileSync(join(LIVE_FEEDS_DIR, filename))),
         {railOnly: true},
       );
 

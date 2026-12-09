@@ -1,0 +1,1197 @@
+{
+  "specVersion": "0.1",
+  "gtfsCorridors": [
+    {
+      "originSlug": "ussfo-mlbr",
+      "destSlug": "ussfo-sfo",
+      "originCode": "USSFO-MLBR",
+      "destCode": "USSFO-SFO",
+      "originName": "Millbrae",
+      "destName": "SFO Airport",
+      "feeds": [
+        {
+          "feedId": "bart",
+          "origStopId": "MLBR",
+          "destStopId": "SFIA"
+        }
+      ],
+      "distanceKm": 2.2,
+      "tier": "Urban",
+      "operators": [
+        "BART"
+      ],
+      "combined": {
+        "weekdayCount": 63,
+        "weekdayGrade": "F",
+        "weekdayHEff": 18.9,
+        "saturdayCount": 58,
+        "sundayCount": 52,
+        "weekendGrade": "F",
+        "weekendHEff": 29.4,
+        "directWeekdayGrade": "F",
+        "directWeekdayHEff": 18.9,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "svc-red",
+          "name": "Red Line",
+          "weekdayCount": 45,
+          "weekdayGrade": "F",
+          "weekdayHEff": 52.1,
+          "weekendGrade": "F",
+          "weekendHEff": 144.4
+        },
+        {
+          "slug": "svc-yellow",
+          "name": "Yellow Line",
+          "weekdayCount": 18,
+          "weekdayGrade": "F",
+          "weekdayHEff": 368.8,
+          "weekendGrade": "F",
+          "weekendHEff": 347.5
+        }
+      ]
+    },
+    {
+      "originSlug": "ussfo-mlbr",
+      "destSlug": "ussfo-embr",
+      "originCode": "USSFO-MLBR",
+      "destCode": "USSFO-EMBR",
+      "originName": "Millbrae",
+      "destName": "SF Embarcadero",
+      "feeds": [
+        {
+          "feedId": "bart",
+          "origStopId": "MLBR",
+          "destStopId": "EMBR"
+        }
+      ],
+      "distanceKm": 25.7,
+      "tier": "Regional",
+      "operators": [
+        "BART"
+      ],
+      "combined": {
+        "weekdayCount": 58,
+        "weekdayGrade": "D",
+        "weekdayHEff": 20.3,
+        "saturdayCount": 53,
+        "sundayCount": 47,
+        "weekendGrade": "D",
+        "weekendHEff": 27,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 26,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "svc-red",
+          "name": "Red Line",
+          "weekdayCount": 45,
+          "weekdayGrade": "F",
+          "weekdayHEff": 42.1,
+          "weekendGrade": "F",
+          "weekendHEff": 125.7
+        },
+        {
+          "slug": "svc-yellow",
+          "name": "Yellow Line",
+          "weekdayCount": 6,
+          "weekdayGrade": "F",
+          "weekdayHEff": 943,
+          "weekendGrade": "F",
+          "weekendHEff": 926.6
+        }
+      ]
+    },
+    {
+      "originSlug": "ussfo-embr",
+      "destSlug": "ussfo-daly",
+      "originCode": "USSFO-EMBR",
+      "destCode": "USSFO-DALY",
+      "originName": "SF Embarcadero",
+      "destName": "Daly City",
+      "feeds": [
+        {
+          "feedId": "bart",
+          "origStopId": "EMBR",
+          "destStopId": "DALY"
+        }
+      ],
+      "distanceKm": 13.8,
+      "tier": "Urban",
+      "operators": [
+        "BART"
+      ],
+      "combined": {
+        "weekdayCount": 251,
+        "weekdayGrade": "B",
+        "weekdayHEff": 5.2,
+        "saturdayCount": 195,
+        "sundayCount": 171,
+        "weekendGrade": "C",
+        "weekendHEff": 9.1,
+        "directWeekdayGrade": "B",
+        "directWeekdayHEff": 5.2,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "svc-yellow",
+          "name": "Yellow Line",
+          "weekdayCount": 103,
+          "weekdayGrade": "D",
+          "weekdayHEff": 12.1,
+          "weekendGrade": "F",
+          "weekendHEff": 21.8
+        },
+        {
+          "slug": "svc-blue",
+          "name": "Blue Line",
+          "weekdayCount": 58,
+          "weekdayGrade": "F",
+          "weekdayHEff": 19.8,
+          "weekendGrade": "F",
+          "weekendHEff": 32.9
+        },
+        {
+          "slug": "svc-green",
+          "name": "Green Line",
+          "weekdayCount": 45,
+          "weekdayGrade": "F",
+          "weekdayHEff": 47.8,
+          "weekendGrade": "F",
+          "weekendHEff": 136.6
+        },
+        {
+          "slug": "svc-red",
+          "name": "Red Line",
+          "weekdayCount": 45,
+          "weekdayGrade": "F",
+          "weekdayHEff": 47.8,
+          "weekendGrade": "F",
+          "weekendHEff": 136.6
+        }
+      ]
+    },
+    {
+      "originSlug": "ussfo-powl",
+      "destSlug": "usoak-mcar",
+      "originCode": "USSFO-POWL",
+      "destCode": "USOAK-MCAR",
+      "originName": "Powell Street",
+      "destName": "MacArthur",
+      "feeds": [
+        {
+          "feedId": "bart",
+          "origStopId": "POWL",
+          "destStopId": "MCAR"
+        }
+      ],
+      "distanceKm": 15.9,
+      "tier": "Urban",
+      "operators": [
+        "BART"
+      ],
+      "combined": {
+        "weekdayCount": 148,
+        "weekdayGrade": "C",
+        "weekdayHEff": 9,
+        "saturdayCount": 99,
+        "sundayCount": 87,
+        "weekendGrade": "F",
+        "weekendHEff": 16.5,
+        "directWeekdayGrade": "C",
+        "directWeekdayHEff": 9,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "svc-yellow",
+          "name": "Yellow Line",
+          "weekdayCount": 103,
+          "weekdayGrade": "D",
+          "weekdayHEff": 12.2,
+          "weekendGrade": "F",
+          "weekendHEff": 23.1
+        },
+        {
+          "slug": "svc-red",
+          "name": "Red Line",
+          "weekdayCount": 45,
+          "weekdayGrade": "F",
+          "weekdayHEff": 47.5,
+          "weekendGrade": "F",
+          "weekendHEff": 136
+        }
+      ]
+    },
+    {
+      "originSlug": "ussfo-mlbr",
+      "destSlug": "ussfo-bway",
+      "originCode": "USSFO-MLBR",
+      "destCode": "USSFO-BWAY",
+      "originName": "Millbrae",
+      "destName": "Broadway*",
+      "feeds": [
+        {
+          "feedId": "caltrain",
+          "origStopId": "place_MLBR",
+          "destStopId": "broadway"
+        }
+      ],
+      "distanceKm": 3.1,
+      "tier": "Urban",
+      "operators": [
+        "Caltrain"
+      ],
+      "combined": {
+        "weekdayCount": 0,
+        "weekdayGrade": "—",
+        "weekdayHEff": null,
+        "saturdayCount": 33,
+        "sundayCount": 33,
+        "weekendGrade": "F",
+        "weekendHEff": 38,
+        "directWeekdayGrade": "—",
+        "directWeekdayHEff": null,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": []
+    },
+    {
+      "originSlug": "ussfo-mlbr",
+      "destSlug": "ussjc-pao",
+      "originCode": "USSFO-MLBR",
+      "destCode": "USSJC-PAO",
+      "originName": "Millbrae",
+      "destName": "Palo Alto",
+      "feeds": [
+        {
+          "feedId": "caltrain",
+          "origStopId": "place_MLBR",
+          "destStopId": "palo_alto"
+        }
+      ],
+      "distanceKm": 31.5,
+      "tier": "Regional",
+      "operators": [
+        "Caltrain"
+      ],
+      "combined": {
+        "weekdayCount": 52,
+        "weekdayGrade": "D",
+        "weekdayHEff": 25.4,
+        "saturdayCount": 33,
+        "sundayCount": 33,
+        "weekendGrade": "F",
+        "weekendHEff": 34.2,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 25.4,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "local",
+          "name": "Local",
+          "weekdayCount": 38,
+          "weekdayGrade": "F",
+          "weekdayHEff": 30.1,
+          "weekendGrade": "F",
+          "weekendHEff": 34.2
+        },
+        {
+          "slug": "limited",
+          "name": "Limited",
+          "weekdayCount": 7,
+          "weekdayGrade": "F",
+          "weekdayHEff": 291.7,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        },
+        {
+          "slug": "express",
+          "name": "Express",
+          "weekdayCount": 7,
+          "weekdayGrade": "F",
+          "weekdayHEff": 292.1,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        }
+      ]
+    },
+    {
+      "originSlug": "ussjc-rdw",
+      "destSlug": "ussjc-mtv",
+      "originCode": "USSJC-RDW",
+      "destCode": "USSJC-MTV",
+      "originName": "Redwood City",
+      "destName": "Mountain View",
+      "feeds": [
+        {
+          "feedId": "caltrain",
+          "origStopId": "redwood_city",
+          "destStopId": "mountain_view"
+        }
+      ],
+      "distanceKm": 20.3,
+      "tier": "Regional",
+      "operators": [
+        "Caltrain"
+      ],
+      "combined": {
+        "weekdayCount": 52,
+        "weekdayGrade": "D",
+        "weekdayHEff": 24.4,
+        "saturdayCount": 33,
+        "sundayCount": 33,
+        "weekendGrade": "F",
+        "weekendHEff": 35.9,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 24.4,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "local",
+          "name": "Local",
+          "weekdayCount": 38,
+          "weekdayGrade": "F",
+          "weekdayHEff": 30.3,
+          "weekendGrade": "F",
+          "weekendHEff": 35.9
+        },
+        {
+          "slug": "limited",
+          "name": "Limited",
+          "weekdayCount": 7,
+          "weekdayGrade": "F",
+          "weekdayHEff": 293.6,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        },
+        {
+          "slug": "express",
+          "name": "Express",
+          "weekdayCount": 7,
+          "weekdayGrade": "F",
+          "weekdayHEff": 295,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        }
+      ]
+    },
+    {
+      "originSlug": "ussjc-snv",
+      "destSlug": "ussfo-4thk",
+      "originCode": "USSJC-SNV",
+      "destCode": "USSFO-4THK",
+      "originName": "Sunnyvale",
+      "destName": "San Francisco 4th & King",
+      "feeds": [
+        {
+          "feedId": "caltrain",
+          "origStopId": "sunnyvale",
+          "destStopId": "san_francisco"
+        }
+      ],
+      "distanceKm": 65.5,
+      "tier": "Regional",
+      "operators": [
+        "Caltrain"
+      ],
+      "combined": {
+        "weekdayCount": 52,
+        "weekdayGrade": "D",
+        "weekdayHEff": 23.9,
+        "saturdayCount": 33,
+        "sundayCount": 33,
+        "weekendGrade": "F",
+        "weekendHEff": 31.7,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 23.9,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "local",
+          "name": "Local",
+          "weekdayCount": 37,
+          "weekdayGrade": "D",
+          "weekdayHEff": 29.9,
+          "weekendGrade": "F",
+          "weekendHEff": 31.7
+        },
+        {
+          "slug": "limited",
+          "name": "Limited",
+          "weekdayCount": 8,
+          "weekdayGrade": "F",
+          "weekdayHEff": 251.5,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        },
+        {
+          "slug": "express",
+          "name": "Express",
+          "weekdayCount": 7,
+          "weekdayGrade": "F",
+          "weekdayHEff": 282,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        }
+      ]
+    },
+    {
+      "originSlug": "usnyc-nyp",
+      "destSlug": "usphl-phl",
+      "originCode": "USNYC-NYP",
+      "destCode": "USPHL-PHL",
+      "originName": "NY Moynihan Train Hall",
+      "destName": "Philadelphia 30th St",
+      "feeds": [
+        {
+          "feedId": "amtrak",
+          "origStopId": "NYP",
+          "destStopId": "PHL"
+        }
+      ],
+      "distanceKm": 160.6,
+      "tier": "Inter-City",
+      "operators": [
+        "Amtrak"
+      ],
+      "combined": {
+        "weekdayCount": 48,
+        "weekdayGrade": "C",
+        "weekdayHEff": 30.5,
+        "saturdayCount": 35,
+        "sundayCount": 40,
+        "weekendGrade": "D",
+        "weekendHEff": 46.2,
+        "directWeekdayGrade": "C",
+        "directWeekdayHEff": 30.5,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "northeast-regional",
+          "name": "Northeast Regional",
+          "weekdayCount": 22,
+          "weekdayGrade": "D",
+          "weekdayHEff": 63.1,
+          "weekendGrade": "D",
+          "weekendHEff": 70.4
+        },
+        {
+          "slug": "acela",
+          "name": "Acela",
+          "weekdayCount": 19,
+          "weekdayGrade": "D",
+          "weekdayHEff": 61.3,
+          "weekendGrade": "F",
+          "weekendHEff": 111.8
+        },
+        {
+          "slug": "keystone",
+          "name": "Keystone Service",
+          "weekdayCount": 11,
+          "weekdayGrade": "F",
+          "weekdayHEff": 107.2,
+          "weekendGrade": "F",
+          "weekendHEff": 240.6
+        }
+      ]
+    },
+    {
+      "originSlug": "usnyc-nyp",
+      "destSlug": "uswas-was",
+      "originCode": "USNYC-NYP",
+      "destCode": "USWAS-WAS",
+      "originName": "NY Moynihan Train Hall",
+      "destName": "Washington Union Station",
+      "feeds": [
+        {
+          "feedId": "amtrak",
+          "origStopId": "NYP",
+          "destStopId": "WAS"
+        }
+      ],
+      "distanceKm": 395.5,
+      "tier": "Inter-City",
+      "operators": [
+        "Amtrak"
+      ],
+      "combined": {
+        "weekdayCount": 31,
+        "weekdayGrade": "C",
+        "weekdayHEff": 39.7,
+        "saturdayCount": 27,
+        "sundayCount": 31,
+        "weekendGrade": "D",
+        "weekendHEff": 46.6,
+        "directWeekdayGrade": "C",
+        "directWeekdayHEff": 39.7,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "northeast-regional",
+          "name": "Northeast Regional",
+          "weekdayCount": 20,
+          "weekdayGrade": "D",
+          "weekdayHEff": 57.3,
+          "weekendGrade": "D",
+          "weekendHEff": 72.4
+        },
+        {
+          "slug": "acela",
+          "name": "Acela",
+          "weekdayCount": 19,
+          "weekdayGrade": "D",
+          "weekdayHEff": 52.4,
+          "weekendGrade": "F",
+          "weekendHEff": 94
+        }
+      ]
+    },
+    {
+      "originSlug": "usnyc-nyp",
+      "destSlug": "usbos-bos",
+      "originCode": "USNYC-NYP",
+      "destCode": "USBOS-BOS",
+      "originName": "NY Moynihan Train Hall",
+      "destName": "Boston South Station",
+      "feeds": [
+        {
+          "feedId": "amtrak",
+          "origStopId": "NYP",
+          "destStopId": "BOS"
+        }
+      ],
+      "distanceKm": 363.1,
+      "tier": "Inter-City",
+      "operators": [
+        "Amtrak"
+      ],
+      "combined": {
+        "weekdayCount": 15,
+        "weekdayGrade": "D",
+        "weekdayHEff": 79.2,
+        "saturdayCount": 16,
+        "sundayCount": 17,
+        "weekendGrade": "D",
+        "weekendHEff": 69.8,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 79.2,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "northeast-regional",
+          "name": "Northeast Regional",
+          "weekdayCount": 10,
+          "weekdayGrade": "F",
+          "weekdayHEff": 108.7,
+          "weekendGrade": "F",
+          "weekendHEff": 120.1
+        },
+        {
+          "slug": "acela",
+          "name": "Acela",
+          "weekdayCount": 8,
+          "weekdayGrade": "F",
+          "weekdayHEff": 124.2,
+          "weekendGrade": "F",
+          "weekendHEff": 136.6
+        }
+      ]
+    },
+    {
+      "originSlug": "usnyc-nyp",
+      "destSlug": "usnwk-nwk",
+      "originCode": "USNYC-NYP",
+      "destCode": "USNWK-NWK",
+      "originName": "NY Moynihan Train Hall",
+      "destName": "Newark Penn Station",
+      "feeds": [
+        {
+          "feedId": "amtrak",
+          "origStopId": "NYP",
+          "destStopId": "NWK"
+        },
+        {
+          "feedId": "njt-rail",
+          "origStopId": "105",
+          "destStopId": "107"
+        }
+      ],
+      "distanceKm": 17.4,
+      "tier": "Urban",
+      "operators": [
+        "Amtrak",
+        "NJ Transit Rail"
+      ],
+      "combined": {
+        "weekdayCount": 152,
+        "weekdayGrade": "D",
+        "weekdayHEff": 11,
+        "saturdayCount": 104,
+        "sundayCount": 108,
+        "weekendGrade": "F",
+        "weekendHEff": 24.1,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 11,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "northeast-regional",
+          "name": "Northeast Regional",
+          "weekdayCount": 22,
+          "weekdayGrade": "F",
+          "weekdayHEff": 68.1,
+          "weekendGrade": "F",
+          "weekendHEff": 71
+        },
+        {
+          "slug": "acela",
+          "name": "Acela",
+          "weekdayCount": 15,
+          "weekdayGrade": "F",
+          "weekdayHEff": 90.7,
+          "weekendGrade": "F",
+          "weekendHEff": 128.2
+        },
+        {
+          "slug": "keystone",
+          "name": "Keystone Service",
+          "weekdayCount": 11,
+          "weekdayGrade": "F",
+          "weekdayHEff": 113.2,
+          "weekendGrade": "F",
+          "weekendHEff": 235.8
+        },
+        {
+          "slug": "njt-rail",
+          "name": "NJ Transit Rail",
+          "weekdayCount": 108,
+          "weekdayGrade": "D",
+          "weekdayHEff": 14.4,
+          "weekendGrade": "F",
+          "weekendHEff": 32.7
+        }
+      ]
+    },
+    {
+      "originSlug": "usnyc-tsq",
+      "destSlug": "usnyc-usq",
+      "originCode": "USNYC-TSQ",
+      "destCode": "USNYC-USQ",
+      "originName": "Times Sq–42 St",
+      "destName": "14 St–Union Sq",
+      "feeds": [
+        {
+          "feedId": "mta-subway",
+          "origStopId": "127",
+          "destStopId": "635"
+        }
+      ],
+      "distanceKm": 2.8,
+      "tier": "Urban",
+      "operators": [
+        "NYC Subway"
+      ],
+      "combined": {
+        "weekdayCount": 487,
+        "weekdayGrade": "A★",
+        "weekdayHEff": 3.3,
+        "saturdayCount": 403,
+        "sundayCount": 386,
+        "weekendGrade": "B★",
+        "weekendHEff": 4.5,
+        "directWeekdayGrade": "A★",
+        "directWeekdayHEff": 3.5,
+        "is247Weekday": true,
+        "is247Weekend": true
+      },
+      "tiers": [
+        {
+          "slug": "svc-q",
+          "name": "Q",
+          "weekdayCount": 158,
+          "weekdayGrade": "C★",
+          "weekdayHEff": 8.2,
+          "weekendGrade": "C★",
+          "weekendHEff": 9.9
+        },
+        {
+          "slug": "svc-n",
+          "name": "N",
+          "weekdayCount": 142,
+          "weekdayGrade": "C★",
+          "weekdayHEff": 9.5,
+          "weekendGrade": "D★",
+          "weekendHEff": 12.1
+        },
+        {
+          "slug": "svc-r",
+          "name": "R",
+          "weekdayCount": 130,
+          "weekdayGrade": "C",
+          "weekdayHEff": 9.4,
+          "weekendGrade": "D",
+          "weekendHEff": 12.6
+        },
+        {
+          "slug": "svc-w",
+          "name": "W",
+          "weekdayCount": 94,
+          "weekdayGrade": "F",
+          "weekdayHEff": 32.7,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        }
+      ]
+    },
+    {
+      "originSlug": "usnyc-gct",
+      "destSlug": "usstm-stm",
+      "originCode": "USNYC-GCT",
+      "destCode": "USSTM-STM",
+      "originName": "Grand Central Terminal",
+      "destName": "Stamford",
+      "feeds": [
+        {
+          "feedId": "mnr",
+          "origStopId": "1",
+          "destStopId": "124"
+        }
+      ],
+      "distanceKm": 58.8,
+      "tier": "Regional",
+      "operators": [
+        "Metro-North"
+      ],
+      "combined": {
+        "weekdayCount": 89,
+        "weekdayGrade": "D",
+        "weekdayHEff": 21.1,
+        "saturdayCount": 69,
+        "sundayCount": 63,
+        "weekendGrade": "D",
+        "weekendHEff": 27.5,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 21.1,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "svc-3",
+          "name": "New Haven",
+          "weekdayCount": 81,
+          "weekdayGrade": "D",
+          "weekdayHEff": 22.5,
+          "weekendGrade": "D",
+          "weekendHEff": 27.5
+        },
+        {
+          "slug": "svc-4",
+          "name": "New Canaan",
+          "weekdayCount": 8,
+          "weekdayGrade": "F",
+          "weekdayHEff": 289,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        },
+        {
+          "slug": "svc-5",
+          "name": "Danbury",
+          "weekdayCount": 3,
+          "weekdayGrade": "F",
+          "weekdayHEff": 742.4,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        }
+      ]
+    },
+    {
+      "originSlug": "usnyc-wtc",
+      "destSlug": "usnwk-nwk",
+      "originCode": "USNYC-WTC",
+      "destCode": "USNWK-NWK",
+      "originName": "World Trade Center",
+      "destName": "Newark Penn Station",
+      "feeds": [
+        {
+          "feedId": "path",
+          "origStopId": "26734",
+          "destStopId": "26733"
+        }
+      ],
+      "distanceKm": 15.6,
+      "tier": "Urban",
+      "operators": [
+        "PATH"
+      ],
+      "combined": {
+        "weekdayCount": 137,
+        "weekdayGrade": "D",
+        "weekdayHEff": 11.6,
+        "saturdayCount": 60,
+        "sundayCount": 56,
+        "weekendGrade": "F",
+        "weekendHEff": 24.9,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 11.6,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": []
+    },
+    {
+      "originSlug": "uschi-clk",
+      "destSlug": "uschi-ord",
+      "originCode": "USCHI-CLK",
+      "destCode": "USCHI-ORD",
+      "originName": "Clark/Lake",
+      "destName": "O'Hare",
+      "feeds": [
+        {
+          "feedId": "cta",
+          "origStopId": "40380",
+          "destStopId": "40890"
+        }
+      ],
+      "distanceKm": 29.8,
+      "tier": "Regional",
+      "operators": [
+        "CTA 'L'"
+      ],
+      "combined": {
+        "weekdayCount": 198,
+        "weekdayGrade": "A★",
+        "weekdayHEff": 6.4,
+        "saturdayCount": 190,
+        "sundayCount": 164,
+        "weekendGrade": "A★",
+        "weekendHEff": 8,
+        "directWeekdayGrade": "A★",
+        "directWeekdayHEff": 6.4,
+        "is247Weekday": true,
+        "is247Weekend": true
+      },
+      "tiers": []
+    },
+    {
+      "originSlug": "uschi-cus",
+      "destSlug": "uschi-npv",
+      "originCode": "USCHI-CUS",
+      "destCode": "USCHI-NPV",
+      "originName": "Chicago Union Station",
+      "destName": "Naperville",
+      "feeds": [
+        {
+          "feedId": "amtrak",
+          "origStopId": "CHI",
+          "destStopId": "NPV"
+        },
+        {
+          "feedId": "metra",
+          "origStopId": "CUS",
+          "destStopId": "NAPERVILLE"
+        }
+      ],
+      "distanceKm": 52.1,
+      "tier": "Regional",
+      "operators": [
+        "Amtrak",
+        "Metra"
+      ],
+      "combined": {
+        "weekdayCount": 32,
+        "weekdayGrade": "F",
+        "weekdayHEff": 46.4,
+        "saturdayCount": 21,
+        "sundayCount": 21,
+        "weekendGrade": "F",
+        "weekendHEff": 61.1,
+        "directWeekdayGrade": "F",
+        "directWeekdayHEff": 46.4,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "amtrak",
+          "name": "Amtrak",
+          "weekdayCount": 4,
+          "weekdayGrade": "F",
+          "weekdayHEff": 350.3,
+          "weekendGrade": "F",
+          "weekendHEff": 350.3
+        },
+        {
+          "slug": "metra",
+          "name": "Metra",
+          "weekdayCount": 32,
+          "weekdayGrade": "F",
+          "weekdayHEff": 46.4,
+          "weekendGrade": "F",
+          "weekendHEff": 61.1
+        }
+      ]
+    },
+    {
+      "originSlug": "uschi-dvs",
+      "destSlug": "uschi-clk",
+      "originCode": "USCHI-DVS",
+      "destCode": "USCHI-CLK",
+      "originName": "Evanston / Davis St",
+      "destName": "Clark/Lake",
+      "feeds": [
+        {
+          "feedId": "cta",
+          "origStopId": "40050",
+          "destStopId": "40380"
+        }
+      ],
+      "distanceKm": 22.2,
+      "tier": "Regional",
+      "operators": [
+        "CTA 'L'"
+      ],
+      "combined": {
+        "weekdayCount": 58,
+        "weekdayGrade": "F",
+        "weekdayHEff": 147.4,
+        "saturdayCount": 0,
+        "sundayCount": 0,
+        "weekendGrade": "—",
+        "weekendHEff": null,
+        "directWeekdayGrade": "F",
+        "directWeekdayHEff": 147.4,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": []
+    },
+    {
+      "originSlug": "ussfo-wprt",
+      "destSlug": "ussfo-embr",
+      "originCode": "USSFO-WPRT",
+      "destCode": "USSFO-EMBR",
+      "originName": "West Portal",
+      "destName": "SF Embarcadero",
+      "feeds": [
+        {
+          "feedId": "muni",
+          "origStopId": "6739",
+          "destStopId": "7217"
+        }
+      ],
+      "distanceKm": 9.9,
+      "tier": "Urban",
+      "operators": [
+        "Muni Metro"
+      ],
+      "combined": {
+        "weekdayCount": 273,
+        "weekdayGrade": "B",
+        "weekdayHEff": 4.8,
+        "saturdayCount": 216,
+        "sundayCount": 216,
+        "weekendGrade": "F",
+        "weekendHEff": 15.3,
+        "directWeekdayGrade": "B",
+        "directWeekdayHEff": 4.8,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "svc-l",
+          "name": "L",
+          "weekdayCount": 100,
+          "weekdayGrade": "D",
+          "weekdayHEff": 11.3,
+          "weekendGrade": "F",
+          "weekendHEff": 25.2
+        },
+        {
+          "slug": "svc-k",
+          "name": "K",
+          "weekdayCount": 96,
+          "weekdayGrade": "D",
+          "weekdayHEff": 12,
+          "weekendGrade": "F",
+          "weekendHEff": 27.5
+        },
+        {
+          "slug": "svc-m",
+          "name": "M",
+          "weekdayCount": 92,
+          "weekdayGrade": "D",
+          "weekdayHEff": 12.4,
+          "weekendGrade": "F",
+          "weekendHEff": 26.2
+        }
+      ]
+    },
+    {
+      "originSlug": "ussjc-mtv",
+      "destSlug": "ussjc-dir",
+      "originCode": "USSJC-MTV",
+      "destCode": "USSJC-DIR",
+      "originName": "Mountain View",
+      "destName": "San Jose Diridon",
+      "feeds": [
+        {
+          "feedId": "caltrain",
+          "origStopId": "mountain_view",
+          "destStopId": "sj_diridon"
+        },
+        {
+          "feedId": "vta",
+          "origStopId": "PS_MVTC",
+          "destStopId": "PS_DIRD"
+        }
+      ],
+      "distanceKm": 20.4,
+      "tier": "Regional",
+      "operators": [
+        "Caltrain",
+        "VTA"
+      ],
+      "combined": {
+        "weekdayCount": 51,
+        "weekdayGrade": "D",
+        "weekdayHEff": 24.7,
+        "saturdayCount": 33,
+        "sundayCount": 33,
+        "weekendGrade": "F",
+        "weekendHEff": 35.6,
+        "directWeekdayGrade": "D",
+        "directWeekdayHEff": 24.7,
+        "is247Weekday": false,
+        "is247Weekend": false
+      },
+      "tiers": [
+        {
+          "slug": "local",
+          "name": "Local",
+          "weekdayCount": 38,
+          "weekdayGrade": "F",
+          "weekdayHEff": 30.3,
+          "weekendGrade": "F",
+          "weekendHEff": 35.6
+        },
+        {
+          "slug": "limited",
+          "name": "Limited",
+          "weekdayCount": 7,
+          "weekdayGrade": "F",
+          "weekdayHEff": 292.8,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        },
+        {
+          "slug": "express",
+          "name": "Express",
+          "weekdayCount": 7,
+          "weekdayGrade": "F",
+          "weekdayHEff": 294.7,
+          "weekendGrade": "—",
+          "weekendHEff": null
+        },
+        {
+          "slug": "vta",
+          "name": "VTA",
+          "weekdayCount": 60,
+          "weekdayGrade": "C",
+          "weekdayHEff": 19.8,
+          "weekendGrade": "F",
+          "weekendHEff": 38.7
+        }
+      ]
+    }
+  ],
+  "curatedCorridors": [
+    {
+      "originSlug": "jptyo-tyo",
+      "destSlug": "jposa-sos",
+      "distanceKm": 515.4,
+      "tier": "Inter-City",
+      "weekdayGrade": "A",
+      "weekdayHEff": 8.1,
+      "weekendGrade": "A",
+      "weekendHEff": 8.4,
+      "condenseDaily": true,
+      "tiers": [
+        {
+          "slug": "nozomi",
+          "name": "Nozomi",
+          "weekdayGrade": "A",
+          "weekdayHEff": 8.1
+        },
+        {
+          "slug": "hikari",
+          "name": "Hikari",
+          "weekdayGrade": "B",
+          "weekdayHEff": 27.8
+        },
+        {
+          "slug": "kodama",
+          "name": "Kodama",
+          "weekdayGrade": "C",
+          "weekdayHEff": 41.6
+        }
+      ]
+    },
+    {
+      "originSlug": "jpkyo-kyo",
+      "destSlug": "jptyo-tyo",
+      "distanceKm": 476.3,
+      "tier": "Inter-City",
+      "weekdayGrade": "A",
+      "weekdayHEff": 8.6,
+      "weekendGrade": "A",
+      "weekendHEff": 8.9,
+      "condenseDaily": true,
+      "tiers": [
+        {
+          "slug": "nozomi",
+          "name": "Nozomi",
+          "weekdayGrade": "A",
+          "weekdayHEff": 8.6
+        },
+        {
+          "slug": "hikari",
+          "name": "Hikari",
+          "weekdayGrade": "B",
+          "weekdayHEff": 27.9
+        },
+        {
+          "slug": "kodama",
+          "name": "Kodama",
+          "weekdayGrade": "C",
+          "weekdayHEff": 41.5
+        }
+      ]
+    }
+  ]
+}
