@@ -11,6 +11,7 @@ export interface Props {
   description?: string;
   activeNav?: 'home' | 'stations' | 'about' | 'none';
   whiteBg?: boolean;
+  ogImage?: string;
 }
 
 const {
@@ -18,8 +19,13 @@ const {
   description = 'Clear, honest A–F transit convenience grades across weekdays, weekends, and all-day schedules.',
   activeNav = 'home',
   whiteBg = false,
+  ogImage = 'https://waitgrade.org/brand/waitgrade_logo_mark.svg',
 } = Astro.props;
 
+const canonicalUrl = new URL(
+  Astro.url.pathname,
+  'https://waitgrade.org',
+).toString();
 const logoSvg = waitgradeLogoSvg(26, {darkBg: true});
 const year = new Date().getFullYear();
 ---
@@ -30,6 +36,16 @@ const year = new Date().getFullYear();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="WaitGrade" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
     <title>{title}</title>
     <link
       rel="icon"

@@ -10,7 +10,10 @@ regions: "nyc": {
 			"city":      "New York, NY"
 			"subtitle":  "Amtrak, LIRR, NJ Transit & Subway"
 			"aliases": [
-				"ny-moynihan"
+				"ny-moynihan",
+				"penn-station",
+				"ny-penn",
+				"new-york-penn",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -46,7 +49,8 @@ regions: "nyc": {
 			"city":      "New York, NY"
 			"subtitle":  "MTA Subway Hub"
 			"aliases": [
-				"times-sq-42-st"
+				"times-sq-42-st",
+				"times-square",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -60,7 +64,8 @@ regions: "nyc": {
 			"city":      "New York, NY"
 			"subtitle":  "MTA Subway Hub"
 			"aliases": [
-				"14-st-union-sq"
+				"14-st-union-sq",
+				"union-square",
 			]
 			"isFeatured": true
 			"feedStops": {

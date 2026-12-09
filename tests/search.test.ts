@@ -1,0 +1,150 @@
+import {describe, expect, it} from 'vitest';
+
+import {
+  type SearchableStation,
+  expandTokenSynonyms,
+  normalizeSearchText,
+  scoreStationSearch,
+} from '../src/core/search.js';
+
+const NY_PENN: SearchableStation = {
+  code: 'USNYC-NYP',
+  slug: 'usnyc-nyp',
+  name: 'NY Moynihan Train Hall',
+  shortName: 'NY PENN',
+  city: 'New York, NY',
+  location: 'New York, NY · Manhattan',
+  subtitle: 'Amtrak, LIRR, NJ Transit & Subway',
+  aliases: ['ny-moynihan', 'penn-station', 'ny-penn', 'new-york-penn'],
+  services: ['Amtrak', 'LIRR', 'NJ Transit'],
+  isFeatured: true,
+  weekdayTrips: 1400,
+};
+
+const TIMES_SQ: SearchableStation = {
+  code: 'USNYC-TSQ',
+  slug: 'usnyc-tsq',
+  name: 'Times Sq–42 St',
+  shortName: 'TIMES SQ',
+  city: 'New York, NY',
+  location: 'New York, NY · Manhattan',
+  subtitle: 'MTA Subway Hub',
+  aliases: ['times-sq-42-st', 'times-square'],
+  services: ['NYC Subway'],
+  isFeatured: true,
+  weekdayTrips: 3200,
+};
+
+const SF_4TH_KING: SearchableStation = {
+  code: 'USSFO-4THK',
+  slug: 'ussfo-4thk',
+  name: 'San Francisco 4th & King',
+  shortName: 'SAN FRANCISCO',
+  city: 'San Francisco, CA',
+  location: 'San Francisco, CA · SoMa',
+  subtitle: 'Caltrain Terminus & Muni N/T',
+  aliases: ['san-francisco-4th-king'],
+  services: ['Caltrain', 'Muni Metro'],
+  isFeatured: true,
+  weekdayTrips: 180,
+};
+
+const OHARE: SearchableStation = {
+  code: 'USCHI-ORD',
+  slug: 'uschi-ord',
+  name: "O'Hare",
+  shortName: "O'HARE",
+  city: 'Chicago, IL',
+  location: 'Chicago, IL · Northwest',
+  subtitle: 'CTA Blue Line Airport Terminus',
+  aliases: ['ohare', 'o-hare', 'ord-airport'],
+  services: ["CTA 'L'"],
+  isFeatured: true,
+  weekdayTrips: 260,
+};
+
+const NEWARK: SearchableStation = {
+  code: 'USNWK-NWK',
+  slug: 'usnwk-nwk',
+  name: 'Newark Penn Station',
+  city: 'Newark, NJ',
+  location: 'Newark, NJ · Downtown',
+  aliases: ['newark-penn'],
+  services: ['Amtrak', 'NJ Transit', 'PATH'],
+  isFeatured: true,
+  weekdayTrips: 600,
+};
+
+const UNION_NAME_MATCH: SearchableStation = {
+  code: 'USLAX-LAX',
+  slug: 'uslax-lax',
+  name: 'Union Station',
+  city: 'Los Angeles, CA',
+  location: 'Los Angeles, CA',
+  aliases: ['los-angeles-union'],
+  isFeatured: true,
+  weekdayTrips: 200,
+};
+
+const CODE_ONLY_UNIO: SearchableStation = {
+  code: 'USXXX-UNIO',
+  slug: 'usxxx-unio',
+  name: 'Example Parkway Stop',
+  city: 'Example, US',
+  location: 'Example, US',
+  aliases: ['example-parkway'],
+  isFeatured: true,
+  weekdayTrips: 900,
+};
+
+describe('search helpers', () => {
+  it('normalizes accents, apostrophes, dashes, and ampersands', () => {
+    expect(normalizeSearchText("O'Hare International")).toBe(
+      'ohare international',
+    );
+    expect(normalizeSearchText('San Francisco 4th & King')).toBe(
+      'san francisco 4th and king',
+    );
+    expect(normalizeSearchText('Times Sq–42 St')).toBe('times sq 42 st');
+  });
+
+  it('expands transit token synonyms and ordinals', () => {
+    expect(expandTokenSynonyms('Square')).toContain('sq');
+    expect(expandTokenSynonyms('st')).toContain('street');
+    expect(expandTokenSynonyms('4')).toContain('4th');
+    expect(expandTokenSynonyms('4th')).toContain('4');
+  });
+
+  it('ranks common rider queries and aliases reliably', () => {
+    const pool = [NY_PENN, TIMES_SQ, SF_4TH_KING, OHARE, NEWARK];
+
+    const bestFor = (q: string) =>
+      pool
+        .map((st) => ({st, score: scoreStationSearch(st, q)}))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)[0]?.st.code;
+
+    expect(bestFor('Penn Station')).toBe('USNYC-NYP');
+    expect(bestFor('Times Square')).toBe('USNYC-TSQ');
+    expect(bestFor('4th and King')).toBe('USSFO-4THK');
+    expect(bestFor('4th & King')).toBe('USSFO-4THK');
+    expect(bestFor('O Hare')).toBe('USCHI-ORD');
+    expect(bestFor("O'Hare")).toBe('USCHI-ORD');
+  });
+
+  it('ranks name word-prefix matches above code-prefix matches', () => {
+    const unionScore = scoreStationSearch(UNION_NAME_MATCH, 'Union');
+    const codeOnlyScore = scoreStationSearch(CODE_ONLY_UNIO, 'UNIO');
+    const unionVsCodeScore = scoreStationSearch(
+      {...CODE_ONLY_UNIO, code: 'UNION-01'},
+      'Union',
+    );
+
+    expect(unionScore).toBeGreaterThan(unionVsCodeScore);
+    expect(unionScore).toBeGreaterThan(codeOnlyScore);
+  });
+
+  it('does not let single-letter North synonym match Newark by prefix', () => {
+    expect(scoreStationSearch(NEWARK, 'North')).toBe(0);
+  });
+});

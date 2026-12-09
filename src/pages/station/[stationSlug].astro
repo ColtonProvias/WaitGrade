@@ -1,4 +1,5 @@
 ---
+import {ShareEmbedDrawer} from '../../islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../islands/StationBoard.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {displayGradeRank} from '../../core/tiers.js';
@@ -167,6 +168,9 @@ const hasCuratedData = station
           {primaryBest && (
             <div class="station-best">
               <div class="station-best-label">HIGHEST FREQUENCY CORRIDOR</div>
+              <div class="station-best-route">
+                {primaryBest.route} → {primaryBest.destination}
+              </div>
               <Fragment
                 set:html={renderBadgeHtml({
                   wd: primaryBest.wdGrade,
@@ -189,6 +193,32 @@ const hasCuratedData = station
           station={station}
           indexedStationSlugs={indexedStationSlugs}
           stationFeeds={stationFeeds}
+          feedGraph={index?.feedGraph}
+        />
+
+        <ShareEmbedDrawer
+          client:idle
+          title={station.name}
+          pagePath={`/station/${station.slug}`}
+          badgePath={`/badge/station/${station.slug}.svg`}
+          jsonApiPath={`/api/v1/station/${station.slug}`}
+          wdGrade={primaryBest?.wdGrade ?? '—'}
+          weGrade={primaryBest?.weGrade ?? '—'}
+          wdSub={
+            primaryBest && primaryBest.wdHEff !== null
+              ? `${primaryBest.wdHEff.toFixed(1)}m`
+              : undefined
+          }
+          weSub={
+            primaryBest && primaryBest.weHEff !== null
+              ? `${primaryBest.weHEff.toFixed(1)}m`
+              : undefined
+          }
+          attribution={
+            dateSummary
+              ? `${station.services.map((s) => s.name).join(' · ')} · ${dateSummary}`
+              : station.services.map((s) => s.name).join(' · ')
+          }
         />
 
         <!-- Quiet Station Actions Footer -->

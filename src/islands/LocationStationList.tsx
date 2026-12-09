@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'preact/hooks';
+import {scoreStationSearch} from '../core/search.js';
 import type {SiteIndex} from '../core/types.js';
 import {modePillHtml} from '../design-system/icons.js';
 
@@ -30,10 +31,10 @@ export function LocationStationList({
     return ['ALL', ...Array.from(set)];
   }, [stations]);
 
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
 
   const filtered = useMemo(() => {
-    return [...stations]
+    const scored = [...stations]
       .filter((st) => {
         if (modeFilter !== 'ALL') {
           if (modeFilter === 'RAIL') {
@@ -44,22 +45,25 @@ export function LocationStationList({
             return false;
           }
         }
-        if (!q) {
-          return true;
-        }
-        return (
-          st.name.toLowerCase().includes(q) ||
-          st.code.toLowerCase().includes(q) ||
-          st.slug.toLowerCase().includes(q) ||
-          st.services.some((s) => s.toLowerCase().includes(q)) ||
-          Boolean(st.aliases?.some((a) => a.includes(q)))
-        );
+        return true;
       })
-      .sort(
-        (a, b) =>
-          (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
-          a.name.localeCompare(b.name),
+      .map((st) => ({
+        st,
+        score: q ? scoreStationSearch(st, q) : 1,
+      }))
+      .filter((entry) => entry.score > 0);
+
+    scored.sort((a, b) => {
+      if (q && b.score !== a.score) {
+        return b.score - a.score;
+      }
+      return (
+        (b.st.weekdayTrips ?? 0) - (a.st.weekdayTrips ?? 0) ||
+        a.st.name.localeCompare(b.st.name)
       );
+    });
+
+    return scored.map((entry) => entry.st);
   }, [stations, q, modeFilter]);
 
   const visible = filtered.slice(0, visibleCount);
@@ -116,6 +120,7 @@ export function LocationStationList({
               <button
                 key={m}
                 type="button"
+                aria-pressed={modeFilter === m}
                 class={`dir-chip${modeFilter === m ? ' is-active' : ''}`}
                 onClick={() => {
                   setModeFilter(m);
@@ -143,8 +148,8 @@ export function LocationStationList({
             >
               <div class="station-dir-top">
                 <div class="station-dir-title-wrap">
-                  <span class="station-code-pill">{st.code}</span>
                   <strong class="station-dir-name">{st.name}</strong>
+                  <span class="station-code-pill">{st.code}</span>
                 </div>
                 <span
                   class="station-dir-modes"

@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
+import {scoreStationSearch} from '../core/search.js';
 import {displayGradeRank} from '../core/tiers.js';
 import type {
   SiteIndex,
@@ -21,6 +22,7 @@ export interface StationBoardProps {
   station: StationHubSnapshot;
   indexedStationSlugs: readonly string[];
   stationFeeds?: readonly string[];
+  feedGraph?: Readonly<Record<string, readonly string[]>>;
 }
 
 let cachedIndexStations: SiteIndex['stations'] | null = null;
@@ -45,6 +47,58 @@ function loadNetworkStationsOnce(): Promise<SiteIndex['stations']> {
   return pendingIndexLoad;
 }
 
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const s = value === null || value === undefined ? '' : String(value);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function downloadStationCsv(
+  stationSlug: string,
+  rows: readonly StationDestinationRow[],
+) {
+  if (typeof window === 'undefined' || typeof Blob === 'undefined') {
+    return;
+  }
+  const header = [
+    'Destination',
+    'Code',
+    'Operator',
+    'Tier',
+    'Distance_km',
+    'Ride_min',
+    'WD_Grade',
+    'WD_HEff_min',
+    'WE_Grade',
+    'WE_HEff_min',
+  ].join(',');
+  const lines = rows.map((row) =>
+    [
+      row.destName,
+      row.destSlug.toUpperCase(),
+      row.operator,
+      row.tier,
+      row.distanceKm.toFixed(1),
+      row.durMin !== null ? Math.round(row.durMin) : '',
+      row.wdGrade,
+      row.wdHEff !== null ? row.wdHEff.toFixed(1) : '',
+      row.weGrade,
+      row.weHEff !== null ? row.weHEff.toFixed(1) : '',
+    ]
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  const csv = `${header}\n${lines.join('\n')}\n`;
+  const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `waitgrade-${stationSlug}-destinations.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 /**
  * Interactive filterable board displaying departures by service line or flat destination list.
  */
@@ -52,6 +106,7 @@ export function StationBoard({
   station,
   indexedStationSlugs,
   stationFeeds,
+  feedGraph,
 }: StationBoardProps) {
   const allServiceLines = station.serviceLines ?? [];
   const hasServiceLines = allServiceLines.length > 0;
@@ -62,7 +117,9 @@ export function StationBoard({
     hasServiceLines ? 'lines' : 'list',
   );
   const [activeLineId, setActiveLineId] = useState<string>('ALL');
-  const [openLines, setOpenLines] = useState<Record<string, boolean>>({});
+  const [openLines, setOpenLines] = useState<Record<string, boolean>>(() =>
+    allServiceLines.length === 1 ? {[allServiceLines[0].id]: true} : {},
+  );
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [expanded, setExpanded] = useState(false);
   const [allStations, setAllStations] = useState<SiteIndex['stations']>(
@@ -289,12 +346,30 @@ export function StationBoard({
   }, [visibleLines]);
 
   const feedSet = useMemo(() => {
-    const raw =
+    const base =
       stationFeeds && stationFeeds.length > 0
         ? stationFeeds
         : station.services.map((s) => s.slug);
-    return new Set(raw.map((f) => f.toLowerCase()));
-  }, [stationFeeds, station.services]);
+    const visited = new Set(base.map((f) => f.toLowerCase()));
+    if (!feedGraph || visited.size === 0 || activeService !== 'ALL') {
+      return visited;
+    }
+    let frontier = Array.from(visited);
+    for (let hop = 0; hop < 4 && frontier.length > 0; hop++) {
+      const next: string[] = [];
+      for (const feedId of frontier) {
+        for (const neighbor of feedGraph[feedId] ?? []) {
+          const key = neighbor.toLowerCase();
+          if (!visited.has(key)) {
+            visited.add(key);
+            next.push(key);
+          }
+        }
+      }
+      frontier = next;
+    }
+    return visited;
+  }, [stationFeeds, station.services, feedGraph, activeService]);
 
   const otherMatches = useMemo(() => {
     if (q.length < 2 || allStations.length === 0) {
@@ -319,14 +394,14 @@ export function StationBoard({
         ) {
           return false;
         }
-        return (
-          st.name.toLowerCase().includes(q) ||
-          st.location.toLowerCase().includes(q) ||
-          st.services.some((sv) => sv.toLowerCase().includes(q))
-        );
+        return true;
       })
-      .slice(0, 8);
-  }, [q, allStations, filtered, station.slug, feedSet, activeService]);
+      .map((st) => ({st, score: scoreStationSearch(st, search)}))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.st.name.localeCompare(b.st.name))
+      .slice(0, 8)
+      .map((item) => item.st);
+  }, [q, search, allStations, filtered, station.slug, feedSet, activeService]);
 
   const waitWord = (g: string) => {
     if (g === '—') {
@@ -545,17 +620,28 @@ export function StationBoard({
                 {totalUniqueStopsInLines} reachable{' '}
                 {totalUniqueStopsInLines === 1 ? 'destination' : 'destinations'}
               </span>
-              {visibleLines.length > 1 &&
-                activeLineId === 'ALL' &&
-                q.length === 0 && (
+              <div class="sb-summary-actions">
+                {visibleLines.length > 1 &&
+                  activeLineId === 'ALL' &&
+                  q.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={toggleAllVisibleLines}
+                      class="sb-text-btn"
+                    >
+                      {allVisibleExpanded ? 'Collapse all' : 'Expand all'}
+                    </button>
+                  )}
+                {sorted.length > 0 && (
                   <button
                     type="button"
-                    onClick={toggleAllVisibleLines}
+                    onClick={() => downloadStationCsv(station.slug, sorted)}
                     class="sb-text-btn"
                   >
-                    {allVisibleExpanded ? 'Collapse all' : 'Expand all'}
+                    Export CSV
                   </button>
                 )}
+              </div>
             </div>
           )}
 
@@ -573,9 +659,13 @@ export function StationBoard({
                 ({line, branches, uniqueStopCount, bestRow}) => {
                   const isOpen =
                     Boolean(openLines[line.id]) ||
+                    allServiceLines.length === 1 ||
                     activeLineId === line.id ||
                     q.length > 0;
-                  const canCollapse = activeLineId === 'ALL' && q.length === 0;
+                  const canCollapse =
+                    allServiceLines.length > 1 &&
+                    activeLineId === 'ALL' &&
+                    q.length === 0;
                   const bullet = isBulletShortName(line.shortName);
                   const heading = bullet
                     ? line.longName || `${line.operator} ${line.shortName}`
@@ -662,7 +752,9 @@ export function StationBoard({
                               : 'line-rail';
 
                           const inner = (
-                            <div class="line-table-row">
+                            <div
+                              class={`line-table-row${hasTripPage ? '' : ' is-static'}`}
+                            >
                               <div class="sb-row-left">
                                 <span
                                   class={railClass}
@@ -687,10 +779,15 @@ export function StationBoard({
                                         →
                                       </span>
                                     )}
+                                    {!hasTripPage && (
+                                      <span class="sb-summary-tag">
+                                        Summary only
+                                      </span>
+                                    )}
                                     {row.directWdGrade &&
                                       row.directWdGrade !== row.wdGrade && (
                                         <span class="mono sb-xfer-pill">
-                                          XFER (Direct {row.directWdGrade})
+                                          Transfer (Direct {row.directWdGrade})
                                         </span>
                                       )}
                                   </div>
@@ -875,17 +972,26 @@ export function StationBoard({
                   ? `Showing all ${sorted.length} reachable destinations`
                   : `Showing top ${visibleRows.length} of ${sorted.length} reachable destinations`}
               </span>
-              {expanded &&
-                sorted.length > AUTO_SHOW_ALL_THRESHOLD &&
-                q.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(false)}
-                    class="sb-text-btn"
-                  >
-                    Show top {INITIAL_COLLAPSED_COUNT}
-                  </button>
-                )}
+              <div class="sb-summary-actions">
+                {expanded &&
+                  sorted.length > AUTO_SHOW_ALL_THRESHOLD &&
+                  q.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setExpanded(false)}
+                      class="sb-text-btn"
+                    >
+                      Show top {INITIAL_COLLAPSED_COUNT}
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => downloadStationCsv(station.slug, sorted)}
+                  class="sb-text-btn"
+                >
+                  Export CSV
+                </button>
+              </div>
             </div>
           )}
 
@@ -912,7 +1018,9 @@ export function StationBoard({
                 const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.)` : row.weGrade === '—' ? 'Weekdays only (0 weekend trains)' : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
 
                 const content = (
-                  <div class={`sb-flat-row${idx === 0 ? ' is-first' : ''}`}>
+                  <div
+                    class={`sb-flat-row${idx === 0 ? ' is-first' : ''}${hasTripPage ? '' : ' is-static'}`}
+                  >
                     <div class="island-min0">
                       <div class="sb-flat-title-line">
                         <span class="sb-flat-dest">{row.destName}</span>
@@ -921,10 +1029,13 @@ export function StationBoard({
                             →
                           </span>
                         )}
+                        {!hasTripPage && (
+                          <span class="sb-summary-tag">Summary only</span>
+                        )}
                         {row.directWdGrade &&
                           row.directWdGrade !== row.wdGrade && (
                             <span class="mono sb-xfer-pill sb-xfer-pill--list">
-                              TIMED XFER (Direct {row.directWdGrade})
+                              Timed transfer (Direct {row.directWdGrade})
                             </span>
                           )}
                       </div>
@@ -999,6 +1110,13 @@ export function StationBoard({
           ))}
         </div>
       )}
+
+      <div class="sb-legend-row">
+        <span aria-hidden="true">★</span> 24/7 coverage ·{' '}
+        <span class="mono">WD</span> Weekday · <span class="mono">WE</span>{' '}
+        Weekend (lower of Sat/Sun) · <span class="mono">eff.</span> effective
+        wait spacing · <span class="mono">—</span> No service
+      </div>
     </div>
   );
 }

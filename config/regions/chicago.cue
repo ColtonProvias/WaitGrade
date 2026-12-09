@@ -39,7 +39,9 @@ regions: "chicago": {
 			"city":      "Chicago, IL"
 			"subtitle":  "CTA Blue Line Airport Terminus"
 			"aliases": [
-				"ohare"
+				"ohare",
+				"o-hare",
+				"ord-airport",
 			]
 			"isFeatured": true
 			"feedStops": {
