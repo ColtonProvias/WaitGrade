@@ -353,3 +353,62 @@ export function serviceLineSortRank(feedId: string, shortName: string): number {
   }
   return 999;
 }
+
+/** Returns hub-size transfer penalty in minutes (`4m`..`9m`) from distinct service count at the interchange. */
+export function hubTransferPenaltyMin(distinctServiceCount: number): number {
+  if (distinctServiceCount <= 2) {
+    return 4;
+  }
+  if (distinctServiceCount <= 4) {
+    return 5;
+  }
+  if (distinctServiceCount <= 7) {
+    return 7;
+  }
+  return 9;
+}
+
+/** Infers the canonical feed identifier from a feed's display name. */
+export function inferFeedIdFromName(feedName: string): string {
+  const s = feedName.trim().toLowerCase();
+  if (s.includes('subway') || s.includes('mta')) {
+    return 'mta-subway';
+  }
+  if (s.includes('bart')) {
+    return 'bart';
+  }
+  if (s.includes('caltrain')) {
+    return 'caltrain';
+  }
+  if (s.includes('vta')) {
+    return 'vta';
+  }
+  if (s.includes('muni')) {
+    return 'muni';
+  }
+  if (s.includes('cta')) {
+    return 'cta';
+  }
+  if (s.includes('nj transit') || s.includes('njt')) {
+    return 'njt-rail';
+  }
+  if (s.includes('metro-north') || s.includes('mnr')) {
+    return 'mnr';
+  }
+  if (s.includes('lirr') || s.includes('long island')) {
+    return 'lirr';
+  }
+  if (s.includes('metra')) {
+    return 'metra';
+  }
+  if (s.includes('path')) {
+    return 'path';
+  }
+  if (s.includes('smart')) {
+    return 'smart';
+  }
+  if (s.includes('amtrak')) {
+    return 'amtrak';
+  }
+  return s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}

@@ -408,12 +408,18 @@ const examples = [
               </span>
             </summary>
             <div class="formula-panel">
-              Itinerary <var>a</var> is discarded if a later departure{' '}
-              <var>b</var> exists with <code>dep(b) &gt; dep(a)</code> and{' '}
-              <code>arr(b) ≤ arr(a)</code>. One-transfer options qualify with a{' '}
-              <code>2–15 min</code> layover (or explicit{' '}
-              <code>transfers.txt</code> minimum) and duration capped at{' '}
-              <code>max(1.25 × T_base, T_base + 10 min)</code>.
+              Each 1-transfer option adds a hub-size friction penalty{' '}
+              <code>P_xfer ∈ &#123;4m, 5m, 7m, 9m&#125;</code> keyed to how many
+              distinct lines serve the interchange stop, giving generalized
+              arrival <code>eff_arr = arr + P_xfer</code> (direct trips have{' '}
+              <code>P_xfer = 0m</code>). Itinerary <var>a</var> is discarded if
+              a later departure <var>b</var> exists with{' '}
+              <code>dep(b) &gt; dep(a)</code> and{' '}
+              <code>eff_arr(b) &lt; eff_arr(a)</code> (ties favor direct trains,
+              then shorter physical arrival). One-transfer connections still
+              require a <code>2–15 min</code> layover (or explicit{' '}
+              <code>transfers.txt</code> minimum) and physical duration capped
+              at <code>max(1.25 × T_base, T_base + 10 min)</code>.
             </div>
           </details>
         </article>
@@ -722,6 +728,21 @@ const examples = [
             <strong>Effective headway:</strong>{' '}
             <code>H_eff = (1 / W) · Σ g'ᵢ²</code> across the quiet-excised
             active window <code>W = max(720, 1080 − T_fast)</code>.
+          </div>
+          <div>
+            <strong>Transfer penalty (v0.2):</strong> One-transfer options add{' '}
+            <code>P_xfer ∈ &#123;4m, 5m, 7m, 9m&#125;</code> based on hub
+            distinct service count for generalized arrival{' '}
+            <code>eff_arr = arr + P_xfer</code>, while <code>durCap</code>,{' '}
+            <code>T_fast</code>, and shown durations remain physical clock
+            minutes.
+          </div>
+          <div>
+            <strong>Weekday Peak vs. Midday:</strong> Supporting windows
+            evaluate <code>AM Peak (06:30–09:30)</code>,{' '}
+            <code>Midday (09:30–16:00)</code>, and{' '}
+            <code>PM Peak (16:00–19:00)</code> without altering the 18-hour
+            headline grade.
           </div>
           <div>
             <strong>24/7 badge (★):</strong> Earned when 24-hour maximum

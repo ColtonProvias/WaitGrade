@@ -1,5 +1,5 @@
 {
-  "specVersion": "0.1",
+  "specVersion": "0.2",
   "gtfsCorridors": [
     {
       "originSlug": "ussfo-mlbr",
@@ -716,13 +716,13 @@
         "NYC Subway"
       ],
       "combined": {
-        "weekdayCount": 487,
+        "weekdayCount": 446,
         "weekdayGrade": "A★",
-        "weekdayHEff": 3.3,
-        "saturdayCount": 403,
-        "sundayCount": 386,
+        "weekdayHEff": 3.5,
+        "saturdayCount": 316,
+        "sundayCount": 301,
         "weekendGrade": "B★",
-        "weekendHEff": 4.5,
+        "weekendHEff": 5.5,
         "directWeekdayGrade": "A★",
         "directWeekdayHEff": 3.5,
         "is247Weekday": true,

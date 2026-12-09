@@ -6,15 +6,15 @@ export const prerender = true;
 ---
 
 <BaseLayout
-  title="WaitGrade Specification (v0.1)"
-  description="Formal specification for WaitGrade distance tiers, 18-hour active window maintenance forgiveness, squared-gap headway weighting, Pareto filtering, and multi-tier grading."
+  title="WaitGrade Specification (v0.2)"
+  description="Formal v0.2 specification for WaitGrade distance tiers, 18-hour active window maintenance forgiveness, squared-gap headway weighting, station-size transfer penalties, weekday peak/midday breakdowns, and multi-tier grading."
   activeNav="about"
 >
   <div class="page-wrap page-wrap--editorial">
     <div class="container-narrow page-stack">
       <div>
         <div class="page-kicker page-kicker--spec">
-          SPECIFICATION · WAITGRADE DRAFT v0.1
+          SPECIFICATION · WAITGRADE DRAFT v0.2
         </div>
         <h1 class="page-title page-title--mb8">
           Transit Frequency &amp; Convenience Grading Specification
@@ -87,18 +87,34 @@ export const prerender = true;
           <div>
             <strong>Active Day Window:</strong>{' '}
             <code>W = max(720, 1080 − T_fast)</code> minutes;{' '}
-            <code>M = 1440 − W</code> minutes forgiven overnight.
+            <code>M = 1440 − W</code> minutes forgiven overnight.{' '}
+            <code>T_fast</code> uses physical clock ride duration{' '}
+            <code>arr(i) − dep(i)</code> without artificial penalties.
           </div>
           <div>
-            <strong>Pareto Overtake Filter:</strong> Discard departure{' '}
-            <var>a</var> if departure <var>b</var> leaves strictly later (
-            <code>dep(b) &gt; dep(a)</code>) and arrives earlier or at the same
-            instant (<code>arr(b) ≤ arr(a)</code>).
+            <strong>
+              Station-Size Transfer Penalty (<code>P_xfer</code>):
+            </strong>{' '}
+            One-transfer itineraries add a deterministic friction penalty keyed
+            to how many distinct services call at the interchange station:{' '}
+            <code>≤ 2 lines → 4m</code>, <code>3–4 lines → 5m</code>,{' '}
+            <code>5–7 lines → 7m</code>, <code>≥ 8 lines → 9m</code> (direct
+            rides have <code>P_xfer = 0m</code>).
           </div>
           <div>
-            <strong>1-Transfer Cap:</strong> Timed transfer connections require
-            wait <code>w ∈ [max(2m, min_transfer_time), 15m]</code> and total
-            duration <code>≤ max(1.25 × T_base, T_base + 10 min)</code>.
+            <strong>Generalized Pareto Overtake Filter:</strong> Compute{' '}
+            <code>eff_arr(i) = arr(i) + P_xfer(i)</code>. Discard departure{' '}
+            <var>a</var> if a later departure <var>b</var> leaves strictly later
+            (<code>dep(b) &gt; dep(a)</code>) with lower generalized arrival (
+            <code>eff_arr(b) &lt; eff_arr(a)</code>). Same-departure ties prefer
+            direct trains first, then shorter physical arrival.
+          </div>
+          <div>
+            <strong>1-Transfer Physical Cap:</strong> Timed connections require
+            layover <code>w ∈ [max(2m, min_transfer_time), 15m]</code> and total
+            physical duration <code>≤ max(1.25 × T_base, T_base + 10 min)</code>
+            . Reported ride durations (<code>fastestDurMin</code>,{' '}
+            <code>medianDurMin</code>) always reflect physical clock time.
           </div>
           <div>
             <strong>Squared-Gap Headway:</strong> Excise the contiguous{' '}
@@ -151,6 +167,37 @@ export const prerender = true;
           <li>
             <strong>Condensed `DAILY`:</strong> Permitted whenever{' '}
             <code>WD == WE</code> across active grades <code>A–F</code>.
+          </li>
+        </ul>
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">5. Weekday Peak vs. Midday Breakdown</h2>
+        <p class="spec-copy">
+          Every trip and service tier exposes a supporting weekday diagnostic
+          across three fixed daytime windows without changing the 18-hour
+          headline grade:
+        </p>
+        <ul class="spec-list">
+          <li>
+            <strong>AM Peak (06:30–09:30):</strong> 180-minute morning commute
+            window (<code>[390, 570)</code> minutes past midnight).
+          </li>
+          <li>
+            <strong>Midday (09:30–16:00):</strong> 390-minute off-peak daytime
+            window (<code>[570, 960)</code>).
+          </li>
+          <li>
+            <strong>PM Peak (16:00–19:00):</strong> 180-minute evening commute
+            window (<code>[960, 1140)</code>).
+          </li>
+          <li>
+            <strong>Window Integral:</strong> Each window uses the exact
+            uniform-arrival quadratic wait integral over fixed bounds{' '}
+            <code>[S, E)</code> against the full 24-hour departure cycle
+            (phase-invariant across clock offsets; zero departures in a window
+            yields <code>—</code>; sub-windows omit the 24/7 <code>★</code>{' '}
+            suffix).
           </li>
         </ul>
       </section>

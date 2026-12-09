@@ -3,7 +3,9 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::{IndexMap, IndexSet};
 
-use crate::headway::{compute_h_eff, haversine_km, js_round, mod1440, round_to};
+use crate::headway::{
+    compute_h_eff, compute_weekday_periods, haversine_km, js_round, mod1440, round_to,
+};
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
 use crate::service_lines::{normalize_feed_service, service_line_sort_rank};
 use crate::shard_io::{shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL};
@@ -108,6 +110,7 @@ fn float_desc_cmp(b: f64, a: f64) -> Ordering {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn eval_shard_day(
     shard: &LoadedShard,
     view: &ShardView<'_>,
@@ -119,6 +122,7 @@ fn eval_shard_day(
     dest_pos_by_pat: &IndexMap<usize, usize>,
     tier: DistanceTier,
     allow_transfers: bool,
+    disable_transfer_penalty: bool,
 ) -> ShardPairDayData {
     let derived = &shard.derived;
     let mut direct_itins = Vec::new();
@@ -179,6 +183,7 @@ fn eval_shard_day(
                     is_direct: true,
                     route_idx: Some(r_idx),
                     service_tier: tier_slug,
+                    transfer_penalty_min: None,
                 });
                 let prev = direct_min_arr_by_dep.entry(dep_t).or_insert(arr_t);
                 if arr_t < *prev {
@@ -399,12 +404,17 @@ fn eval_shard_day(
                     if has_finite_cap && slot.min_dur1 + 2.0 + min_leg2 > max_xfer_dur + 0.2 {
                         continue;
                     }
+                    let hub_pen = if disable_transfer_penalty {
+                        0.0
+                    } else {
+                        shard.derived.hub_transfer_penalty[slot.h] as f64
+                    };
                     if slot.max_rem_direct.is_finite()
-                        && slot.max_rem_direct + 0.2 <= 2.0 + min_leg2
+                        && slot.max_rem_direct + 0.2 <= 2.0 + min_leg2 + hub_pen
                     {
                         continue;
                     }
-                    hub_slots.push((slot.h, slot.j, min_leg2));
+                    hub_slots.push((slot.h, slot.j, min_leg2, hub_pen));
                 }
                 if hub_slots.is_empty() {
                     continue;
@@ -425,14 +435,14 @@ fn eval_shard_day(
                     let dep_o = dep_o_t as f64 / 10.0;
                     let direct_arr = direct_min_arr_by_dep.get(&dep_o_t).map(|&a| a as f64 / 10.0);
 
-                    for &(h, j, min_leg2) in &hub_slots {
+                    for &(h, j, min_leg2, hub_pen) in &hub_slots {
                         let arr_h_t = t0_t + view.offset_tenths(arr_off_idx, j);
                         let arr_h = arr_h_t as f64 / 10.0;
                         if has_finite_cap && (arr_h - dep_o) + 2.0 + min_leg2 - 0.2 > max_xfer_dur {
                             continue;
                         }
                         if let Some(d_arr) = direct_arr {
-                            if arr_h + 2.0 + min_leg2 - 0.2 >= d_arr {
+                            if arr_h + 2.0 + min_leg2 + hub_pen - 0.2 >= d_arr {
                                 continue;
                             }
                         }
@@ -503,6 +513,8 @@ fn eval_shard_day(
             struct BestXfer {
                 dep_o: f64,
                 arr_min: f64,
+                eff_arr: f64,
+                transfer_penalty_min: f64,
                 r1_idx: u16,
                 r2_idx: u16,
             }
@@ -522,18 +534,28 @@ fn eval_shard_day(
                 };
 
                 let mut k0 = 0usize;
+                let hub_pen = if disable_transfer_penalty {
+                    0.0
+                } else {
+                    shard.derived.hub_transfer_penalty[hub_idx] as f64
+                };
                 for l1 in leg1s {
-                    let cur_best = best_xfer_by_dep
-                        .get(&l1.dep_o_t)
-                        .map(|r| r.arr_min)
-                        .or_else(|| direct_min_arr_by_dep.get(&l1.dep_o_t).map(|&a| a as f64 / 10.0))
-                        .unwrap_or(f64::INFINITY);
-                    let max_allowed_arr = if has_finite_cap {
-                        cur_best.min(l1.dep_o + max_xfer_dur)
-                    } else {
-                        cur_best
+                    let existing = best_xfer_by_dep.get(&l1.dep_o_t);
+                    let (cur_best_eff, cur_best_arr, cur_is_direct) = match existing {
+                        Some(r) => (r.eff_arr, r.arr_min, false),
+                        None => match direct_min_arr_by_dep.get(&l1.dep_o_t) {
+                            Some(&a) => {
+                                let d = a as f64 / 10.0;
+                                (d, d, true)
+                            }
+                            None => (f64::INFINITY, f64::INFINITY, false),
+                        },
                     };
-                    if l1.arr_h + 2.0 + min_leg2 - 0.2 >= max_allowed_arr {
+                    if has_finite_cap && (l1.arr_h - l1.dep_o) + 2.0 + min_leg2 - 0.2 > max_xfer_dur
+                    {
+                        continue;
+                    }
+                    if l1.arr_h + 2.0 + min_leg2 + hub_pen - 0.2 >= cur_best_eff {
                         continue;
                     }
                     let min_dep = l1.arr_h + 2.0;
@@ -541,25 +563,40 @@ fn eval_shard_day(
                         k0 += 1;
                     }
                     let max_dep = l1.arr_h + 15.0;
-                    let mut best_arr = cur_best;
+                    let mut best_eff = cur_best_eff;
+                    let mut best_arr = cur_best_arr;
+                    let mut best_is_direct = cur_is_direct;
                     let mut k = k0;
                     while k < leg2s_raw.len() && leg2s_raw[k].dep_h <= max_dep {
                         let l2 = leg2s_raw[k];
                         if !(l1.p_idx == l2.p_idx && l1.t_pos == l2.t_pos)
                             && l2.arr_d > l1.dep_o
-                            && l2.arr_d < best_arr
                             && (l2.arr_d - l1.dep_o) <= max_xfer_dur
                         {
-                            best_arr = l2.arr_d;
-                            best_xfer_by_dep.insert(
-                                l1.dep_o_t,
-                                BestXfer {
-                                    dep_o: l1.dep_o,
-                                    arr_min: l2.arr_d,
-                                    r1_idx: l1.r_idx,
-                                    r2_idx: l2.r_idx,
-                                },
-                            );
+                            let cand_eff = l2.arr_d + hub_pen;
+                            let is_better = if best_is_direct {
+                                cand_eff < best_eff - 1e-9
+                            } else {
+                                cand_eff < best_eff - 1e-9
+                                    || ((cand_eff - best_eff).abs() <= 1e-9
+                                        && l2.arr_d < best_arr - 1e-9)
+                            };
+                            if is_better {
+                                best_eff = cand_eff;
+                                best_arr = l2.arr_d;
+                                best_is_direct = false;
+                                best_xfer_by_dep.insert(
+                                    l1.dep_o_t,
+                                    BestXfer {
+                                        dep_o: l1.dep_o,
+                                        arr_min: l2.arr_d,
+                                        eff_arr: cand_eff,
+                                        transfer_penalty_min: hub_pen,
+                                        r1_idx: l1.r_idx,
+                                        r2_idx: l2.r_idx,
+                                    },
+                                );
+                            }
                         }
                         k += 1;
                     }
@@ -580,6 +617,7 @@ fn eval_shard_day(
                     is_direct: false,
                     route_idx: Some(rec.r1_idx),
                     service_tier: tier_slug,
+                    transfer_penalty_min: Some(rec.transfer_penalty_min),
                 });
                 used_route_indices.insert(rec.r1_idx);
                 used_route_indices.insert(rec.r2_idx);
@@ -611,6 +649,22 @@ pub fn evaluate_pair_from_shard(
     orig_stop_ids: &[String],
     dest_stop_ids: &[String],
     allow_transfers_override: Option<bool>,
+) -> Option<ShardPairEvalResult> {
+    evaluate_pair_from_shard_with_options(
+        shard,
+        orig_stop_ids,
+        dest_stop_ids,
+        allow_transfers_override,
+        false,
+    )
+}
+
+pub fn evaluate_pair_from_shard_with_options(
+    shard: &LoadedShard,
+    orig_stop_ids: &[String],
+    dest_stop_ids: &[String],
+    allow_transfers_override: Option<bool>,
+    disable_transfer_penalty: bool,
 ) -> Option<ShardPairEvalResult> {
     let orig_idxs = shard_stop_indices(shard, orig_stop_ids);
     let orig_set: HashSet<usize> = orig_idxs.iter().copied().collect();
@@ -692,6 +746,7 @@ pub fn evaluate_pair_from_shard(
             &dest_pos_by_pat,
             tier,
             allow_xfer,
+            disable_transfer_penalty,
         );
         let saturday = eval_shard_day(
             shard,
@@ -704,6 +759,7 @@ pub fn evaluate_pair_from_shard(
             &dest_pos_by_pat,
             tier,
             allow_xfer,
+            disable_transfer_penalty,
         );
         let sunday = eval_shard_day(
             shard,
@@ -716,6 +772,7 @@ pub fn evaluate_pair_from_shard(
             &dest_pos_by_pat,
             tier,
             allow_xfer,
+            disable_transfer_penalty,
         );
 
         let mut used_route_indices = IndexSet::new();
@@ -840,6 +897,7 @@ pub fn evaluate_trip_across_shards(
         weekday: wd_xfer.clone(),
         saturday: sat_xfer.clone(),
         sunday: sun_xfer.clone(),
+        weekday_periods: Some(compute_weekday_periods(&wd_xfer.departures_mod1440, tier)),
     };
 
     let score_direct_subset =
@@ -856,6 +914,7 @@ pub fn evaluate_trip_across_shards(
                 Some(&saturday),
                 Some(&sunday),
             );
+            let weekday_periods = Some(compute_weekday_periods(&weekday.departures_mod1440, tier));
             (
                 ServiceTierEvaluation {
                     slug: String::new(),
@@ -866,6 +925,7 @@ pub fn evaluate_trip_across_shards(
                     weekday,
                     saturday,
                     sunday,
+                    weekday_periods,
                 },
                 total_count,
             )
@@ -960,6 +1020,10 @@ pub fn evaluate_trip_across_shards(
                     weekday: res.weekday.eval_with_transfers.clone(),
                     saturday: res.saturday.eval_with_transfers.clone(),
                     sunday: res.sunday.eval_with_transfers.clone(),
+                    weekday_periods: Some(compute_weekday_periods(
+                        &res.weekday.eval_with_transfers.departures_mod1440,
+                        tier,
+                    )),
                 });
             } else {
                 struct SvcAcc {

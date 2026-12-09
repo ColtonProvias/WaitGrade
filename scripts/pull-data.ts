@@ -172,7 +172,7 @@ async function fetchPayload(
   const cleanRel = relPath.replace(/^\/+/, '');
   const res = await fetch(`${base}/${cleanRel}`, {
     headers: {
-      'User-Agent': 'WaitGrade-Pull-Data/0.1 (+https://waitgrade.org)',
+      'User-Agent': 'WaitGrade-Pull-Data/0.2 (+https://waitgrade.org)',
     },
   });
   if (!res.ok) {

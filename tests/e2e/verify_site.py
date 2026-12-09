@@ -152,6 +152,15 @@ def run_http_smoke(base_url: str) -> None:
         assert len(body) > 1000, (
             f"Unexpectedly small HTML response for {route}: {len(body)}B"
         )
+        if route == "/spec":
+            spec_text = body.decode("utf-8")
+            assert "v0.2" in spec_text, "Expected v0.2 in /spec page"
+            assert "Station-Size Transfer Penalty" in spec_text, (
+                "Expected transfer penalty docs in /spec"
+            )
+            assert "Weekday Peak vs. Midday" in spec_text, (
+                "Expected weekday peak/midday docs in /spec"
+            )
 
     # Removed pages must return 404
     for removed in ["/studio", "/calculator", "/line/caltrain/mainline"]:
@@ -184,13 +193,15 @@ def run_http_smoke(base_url: str) -> None:
     assert h_hdrs.get("access-control-allow-origin") == "*", (
         "Missing CORS header on health"
     )
-    assert h_hdrs.get("x-waitgrade-spec") == "0.1", (
-        "Missing spec header on health"
+    assert h_hdrs.get("x-waitgrade-spec") == "0.2", (
+        "Missing spec header 0.2 on health"
     )
     assert h_hdrs.get("cache-control") == "no-store", (
         f"Expected no-store on health, got {h_hdrs.get('cache-control')}"
     )
-    assert json.loads(h_body.decode("utf-8")).get("ok") is True
+    health_json = json.loads(h_body.decode("utf-8"))
+    assert health_json.get("ok") is True
+    assert health_json.get("specVersion") == "0.2"
 
     # Cached snapshot API routes + headers + ETag 304 check
     api_routes = [
@@ -219,8 +230,8 @@ def run_http_smoke(base_url: str) -> None:
         assert hdrs.get("access-control-allow-origin") == "*", (
             f"Missing CORS header on {route}"
         )
-        assert hdrs.get("x-waitgrade-spec") == "0.1", (
-            f"Missing spec header on {route}"
+        assert hdrs.get("x-waitgrade-spec") == "0.2", (
+            f"Missing spec header 0.2 on {route}"
         )
         etag = hdrs.get("etag")
         assert etag, f"Missing ETag header on {route}"
@@ -345,6 +356,7 @@ def run_browser_e2e(base_url: str) -> None:
         for route in [
             "/",
             "/about",
+            "/spec",
             "/design",
             "/explore",
             "/station/ussfo-mlbr",
@@ -352,6 +364,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/station/usnyc-tsq",
             "/location/oakland-ca",
             "/trip/ussfo-embr/ussfo-daly",
+            "/trip/usnyc-tsq/usnyc-usq",
             "/trip/jpkyo-kyo/jptyo-tyo",
         ]:
             mobile_page.goto(f"{base_url}{route}", wait_until="networkidle")
@@ -367,6 +380,10 @@ def run_browser_e2e(base_url: str) -> None:
         kyoto_body = mobile_page.inner_text("body")
         assert "Trip options" in kyoto_body, "Missing 'Trip options' heading"
         assert "Best route" in kyoto_body, "Missing 'Best route' option"
+        for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
+            assert expected_tok in kyoto_body, (
+                f"Expected {expected_tok!r} on Kyoto -> Tokyo mobile view"
+            )
         mobile_page.get_by_role(
             "button", name=re.compile(r"Kodama", re.I)
         ).first.click()
@@ -377,6 +394,10 @@ def run_browser_e2e(base_url: str) -> None:
         assert "41.5" in body_text, (
             "Expected Kodama 41.5m wait after tier click"
         )
+        for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
+            assert expected_tok in body_text, (
+                f"Expected {expected_tok!r} on Kodama tier view"
+            )
 
         mobile_ctx.close()
         print(
@@ -434,6 +455,11 @@ def run_browser_e2e(base_url: str) -> None:
             timeout=15000,
         )
         page.wait_for_selector("h1", timeout=10000)
+        rdw_body = page.inner_text("body")
+        for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
+            assert expected_tok in rdw_body, (
+                f"Expected {expected_tok!r} on Redwood City -> Mountain View"
+            )
 
         # Station tab on Home -> /station/ussfo-mlbr
         page.goto(f"{base_url}/", wait_until="networkidle")
@@ -544,6 +570,14 @@ def run_browser_e2e(base_url: str) -> None:
         assert len(set(tick_strokes)) >= 2, (
             f"Expected wait-color-coded chart ticks, got {tick_strokes[:10]}"
         )
+        page.goto(
+            f"{base_url}/trip/usnyc-tsq/usnyc-usq", wait_until="networkidle"
+        )
+        nyc_body = page.inner_text("body")
+        for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
+            assert expected_tok in nyc_body, (
+                f"Expected {expected_tok!r} on Times Sq -> Union Sq"
+            )
 
         # Design page: lockup=none removed from dropdown
         page.goto(f"{base_url}/design", wait_until="networkidle")

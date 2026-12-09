@@ -23,6 +23,24 @@ export interface TripTierViewProps {
   trips: readonly LookupTripPair[];
 }
 
+function formatRideSpan(
+  minDurMin: number | null,
+  medianDurMin: number | null,
+): string | null {
+  if (minDurMin === null || !Number.isFinite(minDurMin) || minDurMin <= 0) {
+    return null;
+  }
+  const lo = Math.round(minDurMin);
+  const hi =
+    medianDurMin !== null && Number.isFinite(medianDurMin)
+      ? Math.round(medianDurMin)
+      : lo;
+  if (hi - lo >= 5) {
+    return `~${fmtDur(lo)}–${fmtDur(hi)} ride`;
+  }
+  return `~${fmtDur(lo)} ride`;
+}
+
 /**
  * Interactive trip detail view supporting route option switching, linked stations, and wait-colored departure charts.
  */
@@ -78,6 +96,12 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
   const wdToken = gradeToken(sum.weekdayGrade);
   const weToken = gradeToken(sum.weekendGrade);
   const wdSpan = transitFirstLast(wdDay.departuresMod1440);
+  const headerRideSpan =
+    wdDay.minDurMin !== null
+      ? formatRideSpan(wdDay.minDurMin, wdDay.medianDurMin)
+      : formatRideSpan(trip.fastestDurMin, trip.medianDurMin);
+  const wdRideSpan = formatRideSpan(wdDay.minDurMin, wdDay.medianDurMin);
+  const weRideSpan = formatRideSpan(weDay.minDurMin, weDay.medianDurMin);
   const schedSource = schedDay === 'weekday' ? wdDay : sunDay;
   const primaryMode = trip.modes[0] ?? 'RAIL';
   const barColor = MODE_COLORS[primaryMode] ?? '#005EA5';
@@ -115,6 +139,15 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
     return clean === '—' || !clean ? 'none' : clean.toLowerCase();
   };
 
+  const weekdayPeriods = activeTier.weekdayPeriods;
+  const periodCards = weekdayPeriods
+    ? [
+        {label: 'AM Peak', window: '06:30–09:30', m: weekdayPeriods.amPeak},
+        {label: 'Midday', window: '09:30–16:00', m: weekdayPeriods.midday},
+        {label: 'PM Peak', window: '16:00–19:00', m: weekdayPeriods.pmPeak},
+      ]
+    : null;
+
   return (
     <div class="trip-body-wrap">
       <div class="container-narrow">
@@ -138,8 +171,8 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
                 {trip.destCode ?? trip.destSlug.toUpperCase()}
               </span>{' '}
               · {trip.tier} · {trip.distanceKm.toFixed(1)} km
-              {wdDay.minDurMin ? ` · ~${fmtDur(wdDay.minDurMin)} ride` : ''} ·
-              Served by {trip.operators.join(' & ')}
+              {headerRideSpan ? ` · ${headerRideSpan}` : ''} · Served by{' '}
+              {trip.operators.join(' & ')}
             </div>
             <h1 class="trip-header-title">
               <a href={`/station/${trip.originSlug}`} class="trip-station-link">
@@ -173,6 +206,14 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
               <div class="grid-4col">
                 {allTierCards.map((tier) => {
                   const isActive = tier.slug === activeTier.slug;
+                  const tierRideSpan = formatRideSpan(
+                    tier.weekday.minDurMin ??
+                      tier.saturday.minDurMin ??
+                      tier.sunday.minDurMin,
+                    tier.weekday.medianDurMin ??
+                      tier.saturday.medianDurMin ??
+                      tier.sunday.medianDurMin,
+                  );
                   const tierChip = renderBadgeHtml({
                     wd: tier.summary.weekdayGrade,
                     we: tier.summary.weekendGrade,
@@ -192,7 +233,10 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
                         <span class="trip-tier-name">{tier.name}</span>
                         <span dangerouslySetInnerHTML={{__html: tierChip}} />
                       </div>
-                      <div class="trip-tier-tagline">{tier.tagline}</div>
+                      <div class="trip-tier-tagline">
+                        {tier.tagline}
+                        {tierRideSpan ? ` · ${tierRideSpan}` : ''}
+                      </div>
                     </button>
                   );
                 })}
@@ -217,9 +261,7 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
                   '0 scheduled weekday departures'
                 ) : (
                   <>
-                    {wdDay.minDurMin
-                      ? `~${fmtDur(wdDay.minDurMin)} ride · `
-                      : ''}
+                    {wdRideSpan ? `${wdRideSpan} · ` : ''}
                     {wdSpan ? (
                       <span class="mono">
                         {wdSpan[0]}–{wdSpan[1]}
@@ -244,10 +286,47 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
               <div class="trip-day-sub">
                 {sum.weekendGrade === '—'
                   ? 'Weekend service not offered'
-                  : `${weSourceLabel} · ${weDay.countRaw} trains`}
+                  : `${weRideSpan ? `${weRideSpan} · ` : ''}${weSourceLabel} · ${weDay.countRaw} trains`}
               </div>
             </div>
           </div>
+
+          {/* Weekday Peak vs. Midday Diagnostic Strip */}
+          {periodCards && sum.weekdayGrade !== '—' && (
+            <div class="trip-periods-block">
+              <div class="trip-periods-head">
+                <span class="trip-periods-kicker">Weekday by time of day</span>
+                <span class="trip-periods-note">
+                  Headline grade stays all-day (18h)
+                </span>
+              </div>
+              <div class="trip-periods-grid">
+                {periodCards.map((cell) => (
+                  <div
+                    key={cell.label}
+                    class="trip-period-card"
+                    data-grade={gradeAttr(cell.m.grade)}
+                  >
+                    <div class="trip-period-top">
+                      <div>
+                        <span class="trip-period-label">{cell.label}</span>{' '}
+                        <span class="mono trip-period-window">
+                          {cell.window}
+                        </span>
+                      </div>
+                      <span class="mono trip-period-badge">{cell.m.grade}</span>
+                    </div>
+                    <div class="trip-period-meta">
+                      {cell.m.hEff !== null
+                        ? `~${cell.m.hEff.toFixed(1)}m wait · `
+                        : 'No trains · '}
+                      {cell.m.count} {cell.m.count === 1 ? 'trip' : 'trips'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Direct-only disclosure when timed 1-transfers lift grade */}
           {hasTransferLift && (
@@ -257,7 +336,8 @@ export function TripTierView({trip, stations, trips}: TripTierViewProps) {
               <span class="mono">
                 WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? '—'}m)
               </span>
-              ; fast timed connections raise the trip convenience grade.
+              ; fast timed connections (penalized 4–9m by station size) raise
+              the trip convenience grade.
             </div>
           )}
 

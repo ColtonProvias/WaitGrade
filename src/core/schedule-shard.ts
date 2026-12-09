@@ -4,7 +4,12 @@ import {
   type RepresentativeDatesMap,
   type RouteMeta,
 } from './gtfs-parser.js';
-import {computeHEff, mod1440, roundTo} from './headway.js';
+import {
+  computeHEff,
+  computeWeekdayPeriods,
+  mod1440,
+  roundTo,
+} from './headway.js';
 import {buildOdSummary, filterAndScoreItineraries} from './pareto.js';
 import {
   TIER_ORDER,
@@ -13,6 +18,7 @@ import {
   tierForDistance,
 } from './tiers.js';
 import {
+  hubTransferPenaltyMin,
   normalizeFeedService,
   serviceLineSortRank,
 } from '../design-system/service-lines.js';
@@ -315,6 +321,7 @@ interface ShardDerivedIndex {
   >;
   stopVolume: Uint32Array;
   isTerminus: Uint8Array;
+  hubTransferPenalty: Uint8Array;
   maxStopVolume: number;
 }
 
@@ -373,16 +380,35 @@ function getDerivedIndex(shard: FeedScheduleShard): ShardDerivedIndex {
     sunday: bucketDay(shard.sunday),
   };
 
+  const routeServiceKeyId: number[] = [];
+  const serviceKeyMap = new Map<string, number>();
+  for (let rIdx = 0; rIdx < shard.routes.length; rIdx++) {
+    const key = normalizeFeedService(shard.feedId, shard.routes[rIdx]).key;
+    let kid = serviceKeyMap.get(key);
+    if (kid === undefined) {
+      kid = serviceKeyMap.size;
+      serviceKeyMap.set(key, kid);
+    }
+    routeServiceKeyId.push(kid);
+  }
+
   const stopVolume = new Uint32Array(shard.stops.length);
   const isTerminus = new Uint8Array(shard.stops.length);
+  const stopServiceSets: Array<Set<number>> = Array.from(
+    {length: shard.stops.length},
+    () => new Set<number>(),
+  );
   for (let pIdx = 0; pIdx < shard.patterns.length; pIdx++) {
     const pat = shard.patterns[pIdx];
     if (pat.length === 0) {
       continue;
     }
-    const wdCnt = dayTripsByPattern.weekday.get(pIdx)?.length ?? 0;
-    const satCnt = dayTripsByPattern.saturday.get(pIdx)?.length ?? 0;
-    const sunCnt = dayTripsByPattern.sunday.get(pIdx)?.length ?? 0;
+    const wdList = dayTripsByPattern.weekday.get(pIdx);
+    const satList = dayTripsByPattern.saturday.get(pIdx);
+    const sunList = dayTripsByPattern.sunday.get(pIdx);
+    const wdCnt = wdList?.length ?? 0;
+    const satCnt = satList?.length ?? 0;
+    const sunCnt = sunList?.length ?? 0;
     const patTotal = wdCnt + satCnt + sunCnt;
     if (patTotal === 0) {
       continue;
@@ -392,9 +418,35 @@ function getDerivedIndex(shard: FeedScheduleShard): ShardDerivedIndex {
       isTerminus[pat[0]] = 1;
       isTerminus[pat[pat.length - 1]] = 1;
     }
+
+    const patKeys = new Set<number>();
+    if (wdList) {
+      for (let t = 0; t < wdList.length; t++) {
+        patKeys.add(routeServiceKeyId[wdList[t][0]]);
+      }
+    }
+    if (satList) {
+      for (let t = 0; t < satList.length; t++) {
+        patKeys.add(routeServiceKeyId[satList[t][0]]);
+      }
+    }
+    if (sunList) {
+      for (let t = 0; t < sunList.length; t++) {
+        patKeys.add(routeServiceKeyId[sunList[t][0]]);
+      }
+    }
+
     for (const sIdx of patternStopPos[pIdx].keys()) {
       stopVolume[sIdx] += patTotal;
+      for (const k of patKeys) {
+        stopServiceSets[sIdx].add(k);
+      }
     }
+  }
+
+  const hubTransferPenalty = new Uint8Array(shard.stops.length);
+  for (let i = 0; i < shard.stops.length; i++) {
+    hubTransferPenalty[i] = hubTransferPenaltyMin(stopServiceSets[i].size);
   }
 
   let maxStopVolume = 1;
@@ -411,6 +463,7 @@ function getDerivedIndex(shard: FeedScheduleShard): ShardDerivedIndex {
     dayTripsByPattern,
     stopVolume,
     isTerminus,
+    hubTransferPenalty,
     maxStopVolume,
   };
   derivedIndexCache.set(shard, cached);
@@ -470,6 +523,7 @@ function evalShardDay(
   tier: DistanceTier,
   allowTransfers: boolean,
   routeIndices?: ReadonlySet<number>,
+  disableTransferPenalty = false,
 ): ShardPairDayData {
   const dayTrips = derived.dayTripsByPattern[dayKey];
   const directItins: Itinerary[] = [];
@@ -743,7 +797,12 @@ function evalShardDay(
         if (oPos === undefined || !trips) {
           continue;
         }
-        const hubSlots: Array<{h: number; j: number; minLeg2: number}> = [];
+        const hubSlots: Array<{
+          h: number;
+          j: number;
+          minLeg2: number;
+          hubPen: number;
+        }> = [];
         for (let s = 0; s < slots.length; s++) {
           const slot = slots[s];
           const minLeg2 = candidateHubMinLeg2.get(slot.h);
@@ -753,13 +812,16 @@ function evalShardDay(
           if (hasFiniteCap && slot.minDur1 + 2.0 + minLeg2 > maxXferDur + 0.2) {
             continue;
           }
+          const hubPen = disableTransferPenalty
+            ? 0
+            : derived.hubTransferPenalty[slot.h];
           if (
             Number.isFinite(slot.maxRemDirect) &&
-            slot.maxRemDirect + 0.2 <= 2.0 + minLeg2
+            slot.maxRemDirect + 0.2 <= 2.0 + minLeg2 + hubPen
           ) {
             continue;
           }
-          hubSlots.push({h: slot.h, j: slot.j, minLeg2});
+          hubSlots.push({h: slot.h, j: slot.j, minLeg2, hubPen});
         }
         if (hubSlots.length === 0) {
           continue;
@@ -780,7 +842,7 @@ function evalShardDay(
           const directArr = directMinArrByDep.get(depO);
 
           for (let s = 0; s < hubSlots.length; s++) {
-            const {h, j, minLeg2} = hubSlots[s];
+            const {h, j, minLeg2, hubPen} = hubSlots[s];
             const arrH = roundTo(t0 + arrOffs[j], 1);
             if (
               hasFiniteCap &&
@@ -790,7 +852,7 @@ function evalShardDay(
             }
             if (
               directArr !== undefined &&
-              arrH + 2.0 + minLeg2 - 0.2 >= directArr
+              arrH + 2.0 + minLeg2 + hubPen - 0.2 >= directArr
             ) {
               continue;
             }
@@ -865,6 +927,8 @@ function evalShardDay(
         number,
         {
           arrMin: number;
+          effArr: number;
+          transferPenaltyMin: number;
           r1Idx: number;
           r2Idx: number;
           p1: number;
@@ -886,18 +950,39 @@ function evalShardDay(
           continue;
         }
 
+        const hubPen = disableTransferPenalty
+          ? 0
+          : derived.hubTransferPenalty[hubIdx];
         let k0 = 0;
         for (let i = 0; i < leg1s.length; i++) {
           const l1 = leg1s[i];
           const existing = bestXferByDep.get(l1.depO);
-          const curBest =
-            existing?.arrMin ??
-            directMinArrByDep.get(l1.depO) ??
-            Number.POSITIVE_INFINITY;
-          const maxAllowedArr = hasFiniteCap
-            ? Math.min(curBest, l1.depO + maxXferDur)
-            : curBest;
-          if (l1.arrH + 2.0 + minLeg2 - 0.2 >= maxAllowedArr) {
+          let curBestEff: number;
+          let curBestArr: number;
+          let curIsDirect: boolean;
+          if (existing) {
+            curBestEff = existing.effArr;
+            curBestArr = existing.arrMin;
+            curIsDirect = false;
+          } else {
+            const directArr = directMinArrByDep.get(l1.depO);
+            if (directArr !== undefined) {
+              curBestEff = directArr;
+              curBestArr = directArr;
+              curIsDirect = true;
+            } else {
+              curBestEff = Number.POSITIVE_INFINITY;
+              curBestArr = Number.POSITIVE_INFINITY;
+              curIsDirect = false;
+            }
+          }
+          if (
+            hasFiniteCap &&
+            l1.arrH - l1.depO + 2.0 + minLeg2 - 0.2 > maxXferDur
+          ) {
+            continue;
+          }
+          if (l1.arrH + 2.0 + minLeg2 + hubPen - 0.2 >= curBestEff) {
             continue;
           }
 
@@ -907,7 +992,9 @@ function evalShardDay(
           }
           const maxDep = l1.arrH + 15.0;
 
-          let bestArr = curBest;
+          let bestEff = curBestEff;
+          let bestArr = curBestArr;
+          let bestIsDirect = curIsDirect;
           for (
             let k = k0;
             k < leg2sRaw.length && leg2sRaw[k].depH <= maxDep;
@@ -917,29 +1004,42 @@ function evalShardDay(
             if (
               !(l1.pIdx === l2.pIdx && l1.tPos === l2.tPos) &&
               l2.arrD > l1.depO &&
-              l2.arrD < bestArr &&
               l2.arrD - l1.depO <= maxXferDur
             ) {
-              bestArr = l2.arrD;
-              const rec = bestXferByDep.get(l1.depO);
-              if (rec) {
-                rec.arrMin = l2.arrD;
-                rec.r1Idx = l1.rIdx;
-                rec.r2Idx = l2.rIdx;
-                rec.p1 = l1.pIdx;
-                rec.t1 = l1.tPos;
-                rec.p2 = l2.pIdx;
-                rec.t2 = l2.tPos;
-              } else {
-                bestXferByDep.set(l1.depO, {
-                  arrMin: l2.arrD,
-                  r1Idx: l1.rIdx,
-                  r2Idx: l2.rIdx,
-                  p1: l1.pIdx,
-                  t1: l1.tPos,
-                  p2: l2.pIdx,
-                  t2: l2.tPos,
-                });
+              const candEff = l2.arrD + hubPen;
+              const isBetter = bestIsDirect
+                ? candEff < bestEff - 1e-9
+                : candEff < bestEff - 1e-9 ||
+                  (Math.abs(candEff - bestEff) <= 1e-9 &&
+                    l2.arrD < bestArr - 1e-9);
+              if (isBetter) {
+                bestEff = candEff;
+                bestArr = l2.arrD;
+                bestIsDirect = false;
+                const rec = bestXferByDep.get(l1.depO);
+                if (rec) {
+                  rec.arrMin = l2.arrD;
+                  rec.effArr = candEff;
+                  rec.transferPenaltyMin = hubPen;
+                  rec.r1Idx = l1.rIdx;
+                  rec.r2Idx = l2.rIdx;
+                  rec.p1 = l1.pIdx;
+                  rec.t1 = l1.tPos;
+                  rec.p2 = l2.pIdx;
+                  rec.t2 = l2.tPos;
+                } else {
+                  bestXferByDep.set(l1.depO, {
+                    arrMin: l2.arrD,
+                    effArr: candEff,
+                    transferPenaltyMin: hubPen,
+                    r1Idx: l1.rIdx,
+                    r2Idx: l2.rIdx,
+                    p1: l1.pIdx,
+                    t1: l1.tPos,
+                    p2: l2.pIdx,
+                    t2: l2.tPos,
+                  });
+                }
               }
             }
           }
@@ -955,6 +1055,7 @@ function evalShardDay(
           tripId: `${shard.feedId}_${rec.p1}_${rec.t1}->${rec.p2}_${rec.t2}`,
           routeId: route1?.id,
           serviceTier: route1?.tierSlug,
+          transferPenaltyMin: rec.transferPenaltyMin,
         });
         usedRouteIndices.add(rec.r1Idx);
         usedRouteIndices.add(rec.r2Idx);
@@ -983,7 +1084,11 @@ export function evaluatePairFromShard(
   shard: FeedScheduleShard,
   origStopId: string | readonly string[],
   destStopId: string | readonly string[],
-  opts?: {routeIndices?: ReadonlySet<number>; allowTransfers?: boolean},
+  opts?: {
+    routeIndices?: ReadonlySet<number>;
+    allowTransfers?: boolean;
+    disableTransferPenalty?: boolean;
+  },
 ): ShardPairEvalResult | null {
   const derived = getDerivedIndex(shard);
   const origIdxs = resolveStopIndices(derived.stopIdxById, origStopId);
@@ -1011,6 +1116,7 @@ export function evaluatePairFromShard(
   const distanceKm = roundTo(1.2 * minRawKm, 1);
   const tier = tierForDistance(distanceKm);
   const allowXfer = opts?.allowTransfers ?? shard.allowTransfers;
+  const disablePen = opts?.disableTransferPenalty ?? false;
 
   const origPosByPat = new Map<number, number>();
   for (const oi of origIdxs) {
@@ -1064,6 +1170,7 @@ export function evaluatePairFromShard(
     tier,
     allowXfer,
     opts?.routeIndices,
+    disablePen,
   );
   const saturday = evalShardDay(
     shard,
@@ -1078,6 +1185,7 @@ export function evaluatePairFromShard(
     tier,
     allowXfer,
     opts?.routeIndices,
+    disablePen,
   );
   const sunday = evalShardDay(
     shard,
@@ -1092,6 +1200,7 @@ export function evaluatePairFromShard(
     tier,
     allowXfer,
     opts?.routeIndices,
+    disablePen,
   );
 
   const usedRouteIndices = new Set<number>([
@@ -1211,6 +1320,10 @@ export function evaluateTripAcrossShards(params: {
     weekday: combWd.withXfer,
     saturday: combSat.withXfer,
     sunday: combSun.withXfer,
+    weekdayPeriods: computeWeekdayPeriods(
+      combWd.withXfer.departuresMod1440,
+      tier,
+    ),
   };
 
   const scoreDirectSubset = (
@@ -1225,6 +1338,7 @@ export function evaluateTripAcrossShards(params: {
       weekday,
       saturday,
       sunday,
+      weekdayPeriods: computeWeekdayPeriods(weekday.departuresMod1440, tier),
       summary: buildOdSummary(
         weekday,
         saturday,
@@ -1285,6 +1399,7 @@ export function evaluateTripAcrossShards(params: {
           weekday: sub.weekday,
           saturday: sub.saturday,
           sunday: sub.sunday,
+          weekdayPeriods: sub.weekdayPeriods,
         });
       }
     } else if (evals.length > 1) {
@@ -1296,6 +1411,10 @@ export function evaluateTripAcrossShards(params: {
         weekday: res.weekday.evalWithTransfers,
         saturday: res.saturday.evalWithTransfers,
         sunday: res.sunday.evalWithTransfers,
+        weekdayPeriods: computeWeekdayPeriods(
+          res.weekday.evalWithTransfers.departuresMod1440,
+          tier,
+        ),
       });
     } else {
       const routeById = new Map(shard.routes.map((r) => [r.id, r]));
@@ -1363,6 +1482,7 @@ export function evaluateTripAcrossShards(params: {
             weekday: sub.weekday,
             saturday: sub.saturday,
             sunday: sub.sunday,
+            weekdayPeriods: sub.weekdayPeriods,
           });
         }
       }
