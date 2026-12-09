@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'preact/hooks';
+import {SITE_ORIGIN} from '../core/constants.js';
 import {triggerFileDownload} from '../core/export.js';
 import {
   type BadgeLockup,
@@ -6,6 +7,7 @@ import {
   type BadgeWidthMode,
   renderBadgeSvg,
 } from '../design-system/badge.js';
+import {useClipboardFeedback} from './use-clipboard.js';
 
 const GRADE_OPTIONS = ['A', 'B', 'C', 'D', 'F', 'A★', 'B★', 'C★', 'D★', '—'];
 
@@ -29,8 +31,7 @@ export function BadgePlayground() {
   const [condense, setCondense] = useState(true);
   const [widthMode, setWidthMode] = useState<BadgeWidthMode>('fixed');
   const [swatchId, setSwatchId] = useState('light');
-  const [copied, setCopied] = useState<string | null>(null);
-  const [copyError, setCopyError] = useState<string | null>(null);
+  const {copied, copyError, copyText} = useClipboardFeedback();
 
   const swatch =
     SURFACE_SWATCHES.find((s) => s.id === swatchId) ?? SURFACE_SWATCHES[0];
@@ -62,19 +63,6 @@ export function BadgePlayground() {
     });
     return `/badge/custom.svg?${params.toString()}`;
   }, [wd, we, lockup, size, swatch.surface, condense, widthMode]);
-
-  const copyText = async (label: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyError(null);
-      setCopied(label);
-      setTimeout(() => setCopied(null), 1600);
-    } catch {
-      setCopied(null);
-      setCopyError('Copy failed — select the snippet and copy manually.');
-      setTimeout(() => setCopyError(null), 3200);
-    }
-  };
 
   return (
     <div class="island-stack">
@@ -244,13 +232,11 @@ export function BadgePlayground() {
         <div class="bp-embed-list">
           <div class="bp-embed-row">
             <code class="mono bp-embed-code">
-              {`https://waitgrade.org${queryUrl}`}
+              {`${SITE_ORIGIN}${queryUrl}`}
             </code>
             <button
               type="button"
-              onClick={() =>
-                copyText('url', `https://waitgrade.org${queryUrl}`)
-              }
+              onClick={() => copyText('url', `${SITE_ORIGIN}${queryUrl}`)}
               class="bp-copy-btn"
             >
               {copied === 'url' ? 'Copied' : 'Copy URL'}
@@ -258,14 +244,14 @@ export function BadgePlayground() {
           </div>
           <div class="bp-embed-row">
             <code class="mono bp-embed-code">
-              {`[![WaitGrade ${wd}/${we}](https://waitgrade.org${queryUrl})](https://waitgrade.org)`}
+              {`[![WaitGrade ${wd}/${we}](${SITE_ORIGIN}${queryUrl})](${SITE_ORIGIN})`}
             </code>
             <button
               type="button"
               onClick={() =>
                 copyText(
                   'md',
-                  `[![WaitGrade ${wd}/${we}](https://waitgrade.org${queryUrl})](https://waitgrade.org)`,
+                  `[![WaitGrade ${wd}/${we}](${SITE_ORIGIN}${queryUrl})](${SITE_ORIGIN})`,
                 )
               }
               class="bp-copy-btn"
@@ -275,14 +261,14 @@ export function BadgePlayground() {
           </div>
           <div class="bp-embed-row">
             <code class="mono bp-embed-code">
-              {`<img src="https://waitgrade.org${queryUrl}" alt="WaitGrade ${wd}/${we}" />`}
+              {`<img src="${SITE_ORIGIN}${queryUrl}" alt="WaitGrade ${wd}/${we}" />`}
             </code>
             <button
               type="button"
               onClick={() =>
                 copyText(
                   'html',
-                  `<img src="https://waitgrade.org${queryUrl}" alt="WaitGrade ${wd}/${we}" />`,
+                  `<img src="${SITE_ORIGIN}${queryUrl}" alt="WaitGrade ${wd}/${we}" />`,
                 )
               }
               class="bp-copy-btn"

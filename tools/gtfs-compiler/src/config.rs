@@ -1,8 +1,11 @@
+//! Deserializable data pipeline configuration matching CUE-exported `exportedConfig` JSON.
+
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use waitgrade_core::types::{ModeCode, StationServiceLine};
 
+/// Geographic region identifier serialized as kebab-case matching `RegionSpec` in TS.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum RegionId {
     #[serde(rename = "bay-area")]
@@ -31,6 +34,7 @@ pub enum RegionId {
     Japan,
 }
 
+/// Station stop mapping supporting either a single GTFS `stop_id` or a list of platform IDs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum FeedStopValue {
@@ -39,6 +43,7 @@ pub enum FeedStopValue {
 }
 
 impl FeedStopValue {
+    /// Expands either variant into an owned list of raw GTFS stop IDs.
     pub fn as_vec(&self) -> Vec<String> {
         match self {
             Self::One(s) => vec![s.clone()],

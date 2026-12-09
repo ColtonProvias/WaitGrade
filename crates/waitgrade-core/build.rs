@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 fn resolve_input(raw: &str) -> PathBuf {
     let direct = Path::new(raw);
     if direct.is_absolute() || direct.exists() {
-        return direct.canonicalize().unwrap_or_else(|_| direct.to_path_buf());
+        return direct
+            .canonicalize()
+            .unwrap_or_else(|_| direct.to_path_buf());
     }
     if let Ok(manifest_dir) = env::var("CARGO_MANIFEST_DIR") {
         let mut cur = Some(Path::new(&manifest_dir));

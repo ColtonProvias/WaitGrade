@@ -14,6 +14,7 @@ import {
 import {buildOdSummary, filterAndScoreItineraries} from './pareto.js';
 import {
   TIER_ORDER,
+  compareGradePairs,
   displayGradeRank,
   pickWorseDay,
   tierForDistance,
@@ -53,7 +54,7 @@ export interface RouteTierInfo {
   tagline: string;
 }
 
-/** Configuration inputs for compiling a compact FeedScheduleShard. */
+/** Configuration inputs for compiling a compact {@link FeedScheduleShard}. */
 export interface BuildShardOptions {
   feedId: string;
   name: string;
@@ -101,7 +102,7 @@ export interface LegGradeInfo {
   distanceKm: number;
 }
 
-/** Single-day shard evaluation breakdown for direct and transfer trips. */
+/** Single-day shard evaluation breakdown for direct and 1-transfer itineraries. */
 export interface ShardPairDayData {
   directItins: Itinerary[];
   transferItins: Itinerary[];
@@ -111,7 +112,7 @@ export interface ShardPairDayData {
   usedRouteIndices: Set<number>;
 }
 
-/** Multi-day origin-destination evaluation output from a schedule shard. */
+/** Multi-day origin-destination evaluation output from a {@link FeedScheduleShard}. */
 export interface ShardPairEvalResult {
   distanceKm: number;
   distanceSource: string;
@@ -123,7 +124,11 @@ export interface ShardPairEvalResult {
   usedRouteIndices: Set<number>;
 }
 
-/** Compiles a parsed GTFS feed and representative dates into a compact schedule shard. */
+/**
+ * Compiles a parsed {@link GtfsFeed} and representative dates into a compact {@link FeedScheduleShard}
+ * suitable for JSON or Cap'n Proto serialization. Coordinates are rounded to 5 decimal places and
+ * trip arrival/departure offsets to 0.1 min.
+ */
 export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
   const {feed, repDates} = opts;
   const routeFilter = new GtfsRouteFilter({
@@ -1142,7 +1147,13 @@ function evalShardDay(
   };
 }
 
-/** Evaluates an origin-destination stop pair directly from a schedule shard. */
+/**
+ * Evaluates an origin-destination stop pair directly from a {@link FeedScheduleShard}.
+ * Lazily caches derived pattern/stop/volume indices on `shard` in an internal `WeakMap`.
+ * Returns `null` when origin and destination stop IDs share no distinct valid stops in `shard`.
+ * Produces results equivalent to `evaluate_pair_from_shard_with_options` in
+ * `crates/waitgrade-core/src/shard_eval.rs`.
+ */
 export function evaluatePairFromShard(
   shard: FeedScheduleShard,
   origStopId: string | readonly string[],
@@ -1293,7 +1304,11 @@ export function evaluatePairFromShard(
   };
 }
 
-/** Evaluates the direct-only WaitGrade between two stop indices in one schedule shard. */
+/**
+ * Evaluates the direct-only WaitGrade between two stop indices in one schedule shard.
+ * Returns `null` when indices match, are out of bounds, or carry zero direct weekday/weekend trips.
+ * Mirrors `evaluate_leg_direct_grade` in `crates/waitgrade-core/src/shard_eval.rs`.
+ */
 export function evaluateLegDirectGrade(
   shard: FeedScheduleShard,
   fromLocalStopIdx: number,
@@ -1348,7 +1363,12 @@ export function evaluateLegDirectGrade(
   };
 }
 
-/** Evaluates a corridor trip across one or more agency schedule shards. */
+/**
+ * Evaluates an origin-destination corridor across one or more agency schedule shards.
+ * Returns `null` when no participating shard has scheduled service between the stops.
+ * Produces output deep-equal to `evaluate_trip_across_shards` in
+ * `crates/waitgrade-core/src/shard_eval.rs`.
+ */
 export function evaluateTripAcrossShards(params: {
   originCode?: string;
   originSlug: string;
@@ -2119,7 +2139,12 @@ function splitServiceBranches(
   }));
 }
 
-/** Synthesizes a multi-service StationHubSnapshot from schedule shards in a single pass. */
+/**
+ * Synthesizes a multi-service {@link StationHubSnapshot} from schedule shards in a single pass.
+ * Balances opposing corridor directions, applies selective timed-transfer upgrades up to
+ * `transferUpgradeLimit`, builds ordered directional service lines, and produces output
+ * deep-equal to `evaluate_station_hub_from_shards` in `crates/waitgrade-core/src/shard_eval.rs`.
+ */
 export function evaluateStationHubFromShards(params: {
   code?: string;
   slug: string;
@@ -2775,10 +2800,7 @@ export function evaluateStationHubFromShards(params: {
     }
     operating.sort(
       (a, b) =>
-        displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
-        displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
-        (a.wdHEff ?? Number.POSITIVE_INFINITY) -
-          (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
+        compareGradePairs(a, b) ||
         a.operatorSlug.localeCompare(b.operatorSlug) ||
         a.destSlug.localeCompare(b.destSlug),
     );

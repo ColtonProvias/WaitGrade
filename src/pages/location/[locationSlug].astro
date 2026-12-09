@@ -1,7 +1,11 @@
 ---
 import {LocationStationList} from '../../islands/LocationStationList.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import {loadEdgeIndex, safeDecodeParam} from '../../data/edge.js';
+import {
+  applyEdgePageHeaders,
+  loadEdgeIndex,
+  safeDecodeParam,
+} from '../../data/edge.js';
 
 export const prerender = false;
 
@@ -24,16 +28,7 @@ const serviceList = Array.from(
   new Set(sortedStations.flatMap((s) => s.services)),
 ).slice(0, 8);
 
-Astro.response.headers.set('X-WaitGrade-Spec', '0.3');
-if (sortedStations.length > 0) {
-  Astro.response.headers.set(
-    'Cache-Control',
-    'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
-  );
-} else {
-  Astro.response.status = 404;
-  Astro.response.headers.set('Cache-Control', 'no-store');
-}
+applyEdgePageHeaders(Astro.response, sortedStations.length > 0);
 ---
 
 <BaseLayout

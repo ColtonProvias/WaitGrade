@@ -4,21 +4,10 @@ import {
   normalizeSearchText,
   scoreStationSearch,
 } from '../core/search.js';
+import {type LookupStationOption, loadClientSiteIndex} from './client-index.js';
+import {StationCombobox} from './StationCombobox.js';
 
-/** Station search entry passed to the trip/station lookup combobox. */
-export interface LookupStationOption {
-  readonly code?: string;
-  readonly slug: string;
-  readonly name: string;
-  readonly shortName?: string;
-  readonly city?: string;
-  readonly location: string;
-  readonly feeds?: readonly string[];
-  readonly services?: readonly string[];
-  readonly aliases?: readonly string[];
-  readonly isFeatured?: boolean;
-  readonly weekdayTrips?: number;
-}
+export type {LookupStationOption};
 
 /** Pre-built origin/destination corridor link used to prioritize featured trip pairs. */
 export interface LookupTripPair {
@@ -31,95 +20,21 @@ export interface TripLookupProps {
   readonly stations: readonly LookupStationOption[];
   readonly trips: readonly LookupTripPair[];
   readonly feedGraph?: Readonly<Record<string, readonly string[]>>;
+  readonly feedMeta?: Readonly<Record<string, {readonly name: string}>>;
   readonly totalStationCount?: number;
   readonly initialOrigin?: string;
   readonly initialDest?: string;
   readonly variant?: 'hero' | 'compact';
 }
 
-interface IndexPayload {
-  readonly stations?: readonly LookupStationOption[];
-  readonly featuredTrips?: readonly LookupTripPair[];
-  readonly feedGraph?: Readonly<Record<string, readonly string[]>>;
-}
-
-const FEED_LABELS: Readonly<Record<string, string>> = {
-  'mta-subway': 'NYC Subway',
-  lirr: 'LIRR',
-  mnr: 'Metro-North',
-  'njt-rail': 'NJ Transit',
-  path: 'PATH',
-  'nyc-ferry': 'NYC Ferry',
-  'si-ferry': 'Staten Island Ferry',
-  'ny-waterway': 'NY Waterway',
-  'rioc-tram': 'Roosevelt Island Tram',
-  'ctrail-hartford': 'CTrail Hartford Line',
-  cta: "CTA 'L'",
-  metra: 'Metra',
-  'south-shore': 'South Shore Line',
-  'pace-pulse': 'Pace Pulse BRT',
-  bart: 'BART',
-  caltrain: 'Caltrain',
-  vta: 'VTA Rail',
-  muni: 'Muni Metro',
-  smart: 'SMART',
-  'ace-rail': 'ACE Rail',
-  'sf-bay-ferry': 'SF Bay Ferry',
-  'gg-ferry': 'Golden Gate Ferry',
-  'ac-transit-brt': 'AC Transit Tempo',
-  mbta: 'MBTA',
-  'wmata-rail': 'WMATA Metrorail',
-  marc: 'MARC Train',
-  vre: 'VRE',
-  'mdot-metro': 'Baltimore Metro',
-  'mdot-lrt': 'Baltimore Light Rail',
-  'septa-rail': 'SEPTA Regional Rail',
-  'septa-metro': 'SEPTA Metro',
-  patco: 'PATCO Speedline',
-  'lametro-rail': 'LA Metro Rail',
-  'lametro-brt': 'LA Metro BRT',
-  metrolink: 'Metrolink',
-  ttc: 'TTC',
-  'go-transit': 'GO Transit',
-  'up-express': 'UP Express',
-  'sound-transit': 'Sound Transit',
-  wsf: 'Washington State Ferries',
-  'seattle-monorail': 'Seattle Monorail',
-  'kc-metro-rapid': 'King County Metro',
-  'community-transit-swift': 'Community Transit Swift',
-  stm: 'STM Metro & BRT',
-  rem: 'REM',
-  'exo-trains': 'exo Trains',
-  amtrak: 'Amtrak',
-  shinkansen: 'Shinkansen',
-};
-
 const MAX_SUGGESTIONS = 28;
 
-let cachedIndexPromise: Promise<IndexPayload | null> | null = null;
-
-function loadClientIndex(): Promise<IndexPayload | null> {
-  if (typeof window === 'undefined') {
-    return Promise.resolve(null);
-  }
-  if (!cachedIndexPromise) {
-    cachedIndexPromise = fetch('/data/v1/index.json')
-      .then((res) => (res.ok ? (res.json() as Promise<IndexPayload>) : null))
-      .catch(() => null);
-  }
-  return cachedIndexPromise;
-}
-
-function formatAgencyLabel(station: LookupStationOption): string {
-  if (station.services && station.services.length > 0) {
-    return station.services.slice(0, 3).join(' · ');
-  }
-  if (station.feeds && station.feeds.length > 0) {
-    return station.feeds
-      .map((f) => FEED_LABELS[f] ?? f.toUpperCase())
-      .join(' · ');
-  }
-  return '';
+function formatFallbackFeedName(feedId: string): string {
+  return feedId
+    .split('-')
+    .filter(Boolean)
+    .map((seg) => seg.charAt(0).toUpperCase() + seg.slice(1))
+    .join(' ');
 }
 
 function rankLookupStation(
@@ -136,6 +51,19 @@ function rankLookupStation(
   return scoreStationSearch(station, q);
 }
 
+function findExactStationMatch(
+  pool: readonly LookupStationOption[],
+  qNorm: string,
+): LookupStationOption | undefined {
+  return pool.find(
+    (s) =>
+      normalizeSearchText(s.name) === qNorm ||
+      normalizeSearchText(s.code ?? '') === qNorm ||
+      normalizeSearchText(s.slug) === qNorm ||
+      Boolean(s.aliases?.some((a) => normalizeSearchText(a) === qNorm)),
+  );
+}
+
 /**
  * Dual-mode tabbed transit lookup widget supporting Trip O-D and Station Board modes.
  */
@@ -143,6 +71,7 @@ export function TripLookup({
   stations,
   trips,
   feedGraph,
+  feedMeta,
   totalStationCount,
   initialOrigin = '',
   initialDest = '',
@@ -157,6 +86,9 @@ export function TripLookup({
   const [activeFeedGraph, setActiveFeedGraph] = useState<
     Readonly<Record<string, readonly string[]>> | undefined
   >(feedGraph);
+  const [activeFeedMeta, setActiveFeedMeta] = useState<
+    Readonly<Record<string, {readonly name: string}>> | undefined
+  >(feedMeta);
 
   useEffect(() => {
     if (feedGraph) {
@@ -165,25 +97,46 @@ export function TripLookup({
   }, [feedGraph]);
 
   useEffect(() => {
+    if (feedMeta) {
+      setActiveFeedMeta(feedMeta);
+    }
+  }, [feedMeta]);
+
+  useEffect(() => {
     let active = true;
-    loadClientIndex().then((payload) => {
+    loadClientSiteIndex().then((payload) => {
       if (!active || !payload) {
         return;
       }
-      if (payload.stations && payload.stations.length > 0) {
+      if (payload.stations.length > 0) {
         setAllStations(payload.stations);
       }
-      if (payload.featuredTrips && payload.featuredTrips.length > 0) {
+      if (payload.featuredTrips.length > 0) {
         setAllTrips(payload.featuredTrips);
       }
       if (payload.feedGraph) {
         setActiveFeedGraph(payload.feedGraph);
+      }
+      if (payload.feedMeta) {
+        setActiveFeedMeta(payload.feedMeta);
       }
     });
     return () => {
       active = false;
     };
   }, []);
+
+  const formatAgencyLabel = (station: LookupStationOption): string => {
+    if (station.services && station.services.length > 0) {
+      return station.services.slice(0, 3).join(' · ');
+    }
+    if (station.feeds && station.feeds.length > 0) {
+      return station.feeds
+        .map((f) => activeFeedMeta?.[f]?.name ?? formatFallbackFeedName(f))
+        .join(' · ');
+    }
+    return '';
+  };
 
   const stationBySlug = useMemo(() => {
     const map = new Map<string, LookupStationOption>();
@@ -196,22 +149,20 @@ export function TripLookup({
   const initialOriginStation = stationBySlug.get(initialOrigin);
   const initialDestStation = stationBySlug.get(initialDest);
 
-  const [originSlug, setOriginSlug] = useState<string>(initialOrigin);
-  const [originInput, setOriginInput] = useState<string>(
+  const [originSlug, setOriginSlug] = useState(initialOrigin);
+  const [originInput, setOriginInput] = useState(
     initialOriginStation?.name ?? '',
   );
-  const [originEditing, setOriginEditing] = useState<boolean>(false);
-  const [originOpen, setOriginOpen] = useState<boolean>(false);
-  const [originActiveIdx, setOriginActiveIdx] = useState<number>(0);
+  const [originEditing, setOriginEditing] = useState(false);
+  const [originOpen, setOriginOpen] = useState(false);
+  const [originActiveIdx, setOriginActiveIdx] = useState(0);
 
-  const [destSlug, setDestSlug] = useState<string>(initialDest);
-  const [destInput, setDestInput] = useState<string>(
-    initialDestStation?.name ?? '',
-  );
-  const [destEditing, setDestEditing] = useState<boolean>(false);
-  const [destOpen, setDestOpen] = useState<boolean>(false);
-  const [destActiveIdx, setDestActiveIdx] = useState<number>(0);
-  const [submitError, setSubmitError] = useState<string>('');
+  const [destSlug, setDestSlug] = useState(initialDest);
+  const [destInput, setDestInput] = useState(initialDestStation?.name ?? '');
+  const [destEditing, setDestEditing] = useState(false);
+  const [destOpen, setDestOpen] = useState(false);
+  const [destActiveIdx, setDestActiveIdx] = useState(0);
+  const [submitError, setSubmitError] = useState('');
 
   const originWrapRef = useRef<HTMLDivElement>(null);
   const destWrapRef = useRef<HTMLDivElement>(null);
@@ -460,13 +411,7 @@ export function TripLookup({
     if (!qNorm) {
       return '';
     }
-    const exact = pool.find(
-      (s) =>
-        normalizeSearchText(s.slug) === qNorm ||
-        normalizeSearchText(s.code ?? '') === qNorm ||
-        normalizeSearchText(s.name) === qNorm ||
-        Boolean(s.aliases?.some((a) => normalizeSearchText(a) === qNorm)),
-    );
+    const exact = findExactStationMatch(pool, qNorm);
     if (exact) {
       return exact.slug;
     }
@@ -540,43 +485,48 @@ export function TripLookup({
     destInputRef.current?.focus();
   };
 
-  const handleOriginKeyDown = (e: KeyboardEvent) => {
-    const items = originSuggestions.items;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setOriginOpen(true);
-      setOriginActiveIdx((i) => Math.min(items.length - 1, i + 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setOriginActiveIdx((i) => Math.max(0, i - 1));
-    } else if (e.key === 'Enter' && originOpen && items.length > 0) {
-      e.preventDefault();
-      selectOrigin(items[Math.min(originActiveIdx, items.length - 1)]);
-    } else if (e.key === 'Escape') {
-      setOriginOpen(false);
-    } else if (e.key === 'Tab') {
-      setOriginOpen(false);
-    }
-  };
+  const createKeyDownHandler =
+    (
+      items: readonly LookupStationOption[],
+      open: boolean,
+      activeIdx: number,
+      setOpen: (v: boolean) => void,
+      setActiveIdx: (fn: (prev: number) => number) => void,
+      onPick: (st: LookupStationOption) => void,
+    ) =>
+    (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setOpen(true);
+        setActiveIdx((i) => Math.min(items.length - 1, i + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === 'Enter' && open && items.length > 0) {
+        e.preventDefault();
+        onPick(items[Math.min(activeIdx, items.length - 1)]);
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        setOpen(false);
+      }
+    };
 
-  const handleDestKeyDown = (e: KeyboardEvent) => {
-    const items = destSuggestions.items;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setDestOpen(true);
-      setDestActiveIdx((i) => Math.min(items.length - 1, i + 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setDestActiveIdx((i) => Math.max(0, i - 1));
-    } else if (e.key === 'Enter' && destOpen && items.length > 0) {
-      e.preventDefault();
-      selectDest(items[Math.min(destActiveIdx, items.length - 1)]);
-    } else if (e.key === 'Escape') {
-      setDestOpen(false);
-    } else if (e.key === 'Tab') {
-      setDestOpen(false);
-    }
-  };
+  const handleOriginKeyDown = createKeyDownHandler(
+    originSuggestions.items,
+    originOpen,
+    originActiveIdx,
+    setOriginOpen,
+    setOriginActiveIdx,
+    selectOrigin,
+  );
+
+  const handleDestKeyDown = createKeyDownHandler(
+    destSuggestions.items,
+    destOpen,
+    destActiveIdx,
+    setDestOpen,
+    setDestActiveIdx,
+    selectDest,
+  );
 
   const handleTabKeyDown = (e: KeyboardEvent) => {
     if (
@@ -613,15 +563,6 @@ export function TripLookup({
       ? hasOrigin
       : hasOrigin && hasDest;
 
-  const originActiveId =
-    originOpen && originSuggestions.items.length > 0
-      ? `lookup-origin-opt-${Math.min(originActiveIdx, originSuggestions.items.length - 1)}`
-      : undefined;
-  const destActiveId =
-    destOpen && destSuggestions.items.length > 0
-      ? `lookup-dest-opt-${Math.min(destActiveIdx, destSuggestions.items.length - 1)}`
-      : undefined;
-
   const originNoun = isStationMode ? 'station' : 'origin station';
   const liveStatus = originOpen
     ? originSuggestions.items.length === 0
@@ -633,155 +574,103 @@ export function TripLookup({
         : `${destSuggestions.total} reachable destination ${destSuggestions.total === 1 ? 'station' : 'stations'} found, showing ${destSuggestions.items.length}.`
       : '';
 
+  const destEmptyContent = (
+    <>
+      <span>
+        {originStation && destInput.trim()
+          ? `No reachable destinations from ${originStation.name} match "${destInput.trim()}".`
+          : destInput.trim()
+            ? `No destinations match "${destInput.trim()}".`
+            : 'Type a destination name, city, or code.'}
+      </span>
+      {originStation && destInput.trim() && (
+        <button
+          type="button"
+          class="lookup-empty-action"
+          onMouseDown={(e) => {
+            e.preventDefault();
+          }}
+          onClick={() => {
+            setOriginSlug('');
+            setOriginInput('');
+            setOriginEditing(true);
+            setDestActiveIdx(0);
+            setSubmitError('');
+            destInputRef.current?.focus();
+          }}
+        >
+          Clear origin to search all stations
+        </button>
+      )}
+    </>
+  );
+
   const lookupPanelBody = (
     <>
       <div class={isStationMode ? 'lookup-field' : `lookup-grid${compactCls}`}>
-        {/* Origin / Station Combobox */}
-        <div
-          ref={originWrapRef}
-          class={`lookup-field${compactCls}`}
-          onBlur={(e) => {
-            const related = e.relatedTarget as Node | null;
-            if (
-              originWrapRef.current &&
-              related &&
-              !originWrapRef.current.contains(related)
-            ) {
-              setOriginOpen(false);
-              setOriginEditing(false);
+        <StationCombobox
+          inputId="lookup-origin"
+          listId="lookup-origin-list"
+          optionIdPrefix="lookup-origin-opt"
+          label={isStationMode ? 'Station' : 'From'}
+          ariaLabel={isStationMode ? 'Station search' : 'From station'}
+          placeholder={
+            isStationMode
+              ? 'Search station name or code...'
+              : 'Search origin station...'
+          }
+          clearAriaLabel="Clear origin station"
+          inputValue={originInput}
+          selectedSlug={originSlug}
+          open={originOpen}
+          activeIdx={originActiveIdx}
+          suggestions={originSuggestions.items}
+          totalMatches={originSuggestions.total}
+          compactCls={compactCls}
+          moreHintSuffix="stations — keep typing to narrow"
+          formatAgencyLabel={formatAgencyLabel}
+          wrapRef={originWrapRef}
+          inputRef={originInputRef}
+          onBlurOutside={() => {
+            setOriginOpen(false);
+            setOriginEditing(false);
+          }}
+          onFocusInput={(e) => {
+            setOriginOpen(true);
+            setOriginActiveIdx(0);
+            if (!originEditing) {
+              (e.currentTarget as HTMLInputElement).select();
             }
           }}
-        >
-          <label for="lookup-origin" class="lookup-label">
-            {isStationMode ? 'Station' : 'From'}
-          </label>
-          <div class="lookup-input-wrap">
-            <input
-              ref={originInputRef}
-              id="lookup-origin"
-              type="text"
-              role="combobox"
-              aria-label={isStationMode ? 'Station search' : 'From station'}
-              aria-expanded={originOpen}
-              aria-autocomplete="list"
-              aria-controls={originOpen ? 'lookup-origin-list' : undefined}
-              aria-activedescendant={originActiveId}
-              autocomplete="off"
-              placeholder={
-                isStationMode
-                  ? 'Search station name or code...'
-                  : 'Search origin station...'
-              }
-              value={originInput}
-              class={`lookup-input${compactCls}`}
-              onFocus={(e) => {
-                setOriginOpen(true);
-                setOriginActiveIdx(0);
-                if (!originEditing) {
-                  (e.currentTarget as HTMLInputElement).select();
-                }
-              }}
-              onClick={() => {
-                setOriginOpen(true);
-              }}
-              onInput={(e) => {
-                const val = (e.currentTarget as HTMLInputElement).value;
-                setOriginInput(val);
-                setOriginEditing(true);
-                setOriginOpen(true);
-                setOriginActiveIdx(0);
-                setSubmitError('');
-                const qNorm = normalizeSearchText(val);
-                if (!qNorm) {
-                  setOriginSlug('');
-                  return;
-                }
-                const exact = allStations.find(
-                  (s) =>
-                    normalizeSearchText(s.name) === qNorm ||
-                    normalizeSearchText(s.code ?? '') === qNorm ||
-                    normalizeSearchText(s.slug) === qNorm ||
-                    Boolean(
-                      s.aliases?.some((a) => normalizeSearchText(a) === qNorm),
-                    ),
-                );
-                setOriginSlug(exact ? exact.slug : '');
-              }}
-              onKeyDown={handleOriginKeyDown}
-            />
-            {originInput && (
-              <button
-                type="button"
-                aria-label="Clear origin station"
-                onClick={() => {
-                  setOriginSlug('');
-                  setOriginInput('');
-                  setOriginEditing(true);
-                  setOriginOpen(true);
-                  setOriginActiveIdx(0);
-                  setSubmitError('');
-                  originInputRef.current?.focus();
-                }}
-                class="lookup-clear-btn"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-          </div>
+          onClickInput={() => setOriginOpen(true)}
+          onInputText={(val) => {
+            setOriginInput(val);
+            setOriginEditing(true);
+            setOriginOpen(true);
+            setOriginActiveIdx(0);
+            setSubmitError('');
+            const qNorm = normalizeSearchText(val);
+            if (!qNorm) {
+              setOriginSlug('');
+              return;
+            }
+            const exact = findExactStationMatch(allStations, qNorm);
+            setOriginSlug(exact ? exact.slug : '');
+          }}
+          onKeyDownInput={handleOriginKeyDown}
+          onClear={() => {
+            setOriginSlug('');
+            setOriginInput('');
+            setOriginEditing(true);
+            setOriginOpen(true);
+            setOriginActiveIdx(0);
+            setSubmitError('');
+            originInputRef.current?.focus();
+          }}
+          onSelectStation={selectOrigin}
+          onHighlightIdx={setOriginActiveIdx}
+        />
 
-          {originOpen && (
-            <div id="lookup-origin-list" role="listbox" class="lookup-popover">
-              {originSuggestions.items.length === 0 ? (
-                <div class="lookup-empty">No matching stations found.</div>
-              ) : (
-                <>
-                  {originSuggestions.items.map((st, idx) => {
-                    const isSelected = st.slug === originSlug;
-                    const isHighlighted = idx === originActiveIdx;
-                    const agency = formatAgencyLabel(st);
-                    return (
-                      <button
-                        key={st.slug}
-                        id={`lookup-origin-opt-${idx}`}
-                        type="button"
-                        role="option"
-                        tabIndex={-1}
-                        aria-selected={isSelected}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                        }}
-                        onClick={() => selectOrigin(st)}
-                        onMouseEnter={() => setOriginActiveIdx(idx)}
-                        class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
-                      >
-                        <span class="lookup-option-top">
-                          <span class="lookup-option-name">{st.name}</span>
-                          {agency && (
-                            <span class="lookup-option-agency">{agency}</span>
-                          )}
-                        </span>
-                        <span class="lookup-option-meta">
-                          <span class="tl-code">
-                            {st.code ?? st.slug.toUpperCase()}
-                          </span>
-                          <span class="lookup-option-loc">{st.location}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {originSuggestions.total > originSuggestions.items.length && (
-                    <div class="lookup-more-hint">
-                      Showing {originSuggestions.items.length} of{' '}
-                      {originSuggestions.total} stations — keep typing to narrow
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Swap & To Combobox (Trip mode only) */}
         {!isStationMode && (
           <>
             <button
@@ -794,182 +683,68 @@ export function TripLookup({
               <span aria-hidden="true">⇄</span>
             </button>
 
-            <div
-              ref={destWrapRef}
-              class={`lookup-field${compactCls}`}
-              onBlur={(e) => {
-                const related = e.relatedTarget as Node | null;
-                if (
-                  destWrapRef.current &&
-                  related &&
-                  !destWrapRef.current.contains(related)
-                ) {
-                  setDestOpen(false);
-                  setDestEditing(false);
+            <StationCombobox
+              inputId="lookup-dest"
+              listId="lookup-dest-list"
+              optionIdPrefix="lookup-dest-opt"
+              label="To"
+              ariaLabel="To station"
+              placeholder="Destination station..."
+              clearAriaLabel="Clear destination station"
+              inputValue={destInput}
+              selectedSlug={destSlug}
+              open={destOpen}
+              activeIdx={destActiveIdx}
+              suggestions={destSuggestions.items}
+              totalMatches={destSuggestions.total}
+              compactCls={compactCls}
+              moreHintSuffix="reachable stops"
+              formatAgencyLabel={formatAgencyLabel}
+              emptyContent={destEmptyContent}
+              wrapRef={destWrapRef}
+              inputRef={destInputRef}
+              onBlurOutside={() => {
+                setDestOpen(false);
+                setDestEditing(false);
+              }}
+              onFocusInput={(e) => {
+                setDestOpen(true);
+                setDestActiveIdx(0);
+                if (!destEditing) {
+                  (e.currentTarget as HTMLInputElement).select();
                 }
               }}
-            >
-              <label for="lookup-dest" class="lookup-label">
-                To
-              </label>
-              <div class="lookup-input-wrap">
-                <input
-                  ref={destInputRef}
-                  id="lookup-dest"
-                  type="text"
-                  role="combobox"
-                  aria-label="To station"
-                  aria-expanded={destOpen}
-                  aria-autocomplete="list"
-                  aria-controls={destOpen ? 'lookup-dest-list' : undefined}
-                  aria-activedescendant={destActiveId}
-                  autocomplete="off"
-                  placeholder="Destination station..."
-                  value={destInput}
-                  class={`lookup-input${compactCls}`}
-                  onFocus={(e) => {
-                    setDestOpen(true);
-                    setDestActiveIdx(0);
-                    if (!destEditing) {
-                      (e.currentTarget as HTMLInputElement).select();
-                    }
-                  }}
-                  onClick={() => {
-                    setDestOpen(true);
-                  }}
-                  onInput={(e) => {
-                    const val = (e.currentTarget as HTMLInputElement).value;
-                    setDestInput(val);
-                    setDestEditing(true);
-                    setDestOpen(true);
-                    setDestActiveIdx(0);
-                    setSubmitError('');
-                    const qNorm = normalizeSearchText(val);
-                    if (!qNorm) {
-                      setDestSlug('');
-                      return;
-                    }
-                    const exact = reachableDestStations.find(
-                      (s) =>
-                        normalizeSearchText(s.name) === qNorm ||
-                        normalizeSearchText(s.code ?? '') === qNorm ||
-                        normalizeSearchText(s.slug) === qNorm ||
-                        Boolean(
-                          s.aliases?.some(
-                            (a) => normalizeSearchText(a) === qNorm,
-                          ),
-                        ),
-                    );
-                    setDestSlug(exact ? exact.slug : '');
-                  }}
-                  onKeyDown={handleDestKeyDown}
-                />
-                {destInput && (
-                  <button
-                    type="button"
-                    aria-label="Clear destination station"
-                    onClick={() => {
-                      setDestSlug('');
-                      setDestInput('');
-                      setDestEditing(true);
-                      setDestOpen(true);
-                      setDestActiveIdx(0);
-                      setSubmitError('');
-                      destInputRef.current?.focus();
-                    }}
-                    class="lookup-clear-btn"
-                  >
-                    <span aria-hidden="true">×</span>
-                  </button>
-                )}
-              </div>
-
-              {destOpen && (
-                <div
-                  id="lookup-dest-list"
-                  role="listbox"
-                  class="lookup-popover"
-                >
-                  {destSuggestions.items.length === 0 ? (
-                    <div class="lookup-empty">
-                      <span>
-                        {originStation && destInput.trim()
-                          ? `No reachable destinations from ${originStation.name} match "${destInput.trim()}".`
-                          : destInput.trim()
-                            ? `No destinations match "${destInput.trim()}".`
-                            : 'Type a destination name, city, or code.'}
-                      </span>
-                      {originStation && destInput.trim() && (
-                        <button
-                          type="button"
-                          class="lookup-empty-action"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                          }}
-                          onClick={() => {
-                            setOriginSlug('');
-                            setOriginInput('');
-                            setOriginEditing(true);
-                            setDestActiveIdx(0);
-                            setSubmitError('');
-                            destInputRef.current?.focus();
-                          }}
-                        >
-                          Clear origin to search all stations
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <>
-                      {destSuggestions.items.map((st, idx) => {
-                        const isSelected = st.slug === destSlug;
-                        const isHighlighted = idx === destActiveIdx;
-                        const agency = formatAgencyLabel(st);
-                        return (
-                          <button
-                            key={st.slug}
-                            id={`lookup-dest-opt-${idx}`}
-                            type="button"
-                            role="option"
-                            tabIndex={-1}
-                            aria-selected={isSelected}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                            }}
-                            onClick={() => selectDest(st)}
-                            onMouseEnter={() => setDestActiveIdx(idx)}
-                            class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
-                          >
-                            <span class="lookup-option-top">
-                              <span class="lookup-option-name">{st.name}</span>
-                              {agency && (
-                                <span class="lookup-option-agency">
-                                  {agency}
-                                </span>
-                              )}
-                            </span>
-                            <span class="lookup-option-meta">
-                              <span class="tl-code">
-                                {st.code ?? st.slug.toUpperCase()}
-                              </span>
-                              <span class="lookup-option-loc">
-                                {st.location}
-                              </span>
-                            </span>
-                          </button>
-                        );
-                      })}
-                      {destSuggestions.total > destSuggestions.items.length && (
-                        <div class="lookup-more-hint">
-                          Showing {destSuggestions.items.length} of{' '}
-                          {destSuggestions.total} reachable stops
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
+              onClickInput={() => setDestOpen(true)}
+              onInputText={(val) => {
+                setDestInput(val);
+                setDestEditing(true);
+                setDestOpen(true);
+                setDestActiveIdx(0);
+                setSubmitError('');
+                const qNorm = normalizeSearchText(val);
+                if (!qNorm) {
+                  setDestSlug('');
+                  return;
+                }
+                const exact = findExactStationMatch(
+                  reachableDestStations,
+                  qNorm,
+                );
+                setDestSlug(exact ? exact.slug : '');
+              }}
+              onKeyDownInput={handleDestKeyDown}
+              onClear={() => {
+                setDestSlug('');
+                setDestInput('');
+                setDestEditing(true);
+                setDestOpen(true);
+                setDestActiveIdx(0);
+                setSubmitError('');
+                destInputRef.current?.focus();
+              }}
+              onSelectStation={selectDest}
+              onHighlightIdx={setDestActiveIdx}
+            />
           </>
         )}
 

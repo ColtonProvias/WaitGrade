@@ -1,3 +1,6 @@
+//! Parallel site-wide assembly combining feed schedule shards, spatial transfers,
+//! station hubs, featured corridors, and comparison pairs into `public/data/v1`.
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -153,9 +156,7 @@ fn keep_upper_token(tok_upper: &str) -> bool {
 }
 
 pub fn title_case_if_all_caps(s: &str) -> String {
-    if s.chars().count() <= 4
-        || s != s.to_uppercase()
-        || !s.chars().any(|c| c.is_ascii_uppercase())
+    if s.chars().count() <= 4 || s != s.to_uppercase() || !s.chars().any(|c| c.is_ascii_uppercase())
     {
         return s.to_string();
     }
@@ -400,11 +401,7 @@ fn dep_spec_to_minutes(spec: &PiecewiseDepSpec) -> Vec<f64> {
     Vec::new()
 }
 
-fn to_day_eval_from_departures(
-    deps: &[f64],
-    dur_min: f64,
-    tier: DistanceTier,
-) -> OdDayEvaluation {
+fn to_day_eval_from_departures(deps: &[f64], dur_min: f64, tier: DistanceTier) -> OdDayEvaluation {
     let m = compute_h_eff(deps, dur_min, tier);
     let dur_opt = if m.count_raw > 0 { Some(dur_min) } else { None };
     let cr = m.count_raw;
@@ -542,13 +539,14 @@ fn build_curated_station(
             .map(|e| e.slug.clone())
             .unwrap_or_else(|| d.dest_slug.clone());
         let tier = tier_for_distance(d.distance_km);
-        let wd_day = to_day_eval_from_departures(&dep_spec_to_minutes(&d.wd_deps), d.t_fast_min, tier);
-        let wk_day = to_day_eval_from_departures(&dep_spec_to_minutes(&d.wk_deps), d.t_fast_min, tier);
+        let wd_day =
+            to_day_eval_from_departures(&dep_spec_to_minutes(&d.wd_deps), d.t_fast_min, tier);
+        let wk_day =
+            to_day_eval_from_departures(&dep_spec_to_minutes(&d.wk_deps), d.t_fast_min, tier);
         let summary = build_od_summary(&wd_day, &wk_day, &wk_day, None, None, None);
-        let dir_day = d
-            .dir_wd_deps
-            .as_ref()
-            .map(|spec| to_day_eval_from_departures(&dep_spec_to_minutes(spec), d.t_fast_min, tier));
+        let dir_day = d.dir_wd_deps.as_ref().map(|spec| {
+            to_day_eval_from_departures(&dep_spec_to_minutes(spec), d.t_fast_min, tier)
+        });
         rows.push(StationDestinationRow {
             dest_slug,
             dest_name: dest_entry
@@ -838,8 +836,7 @@ fn build_transfer_graph(
         }
         let mut pts: Vec<(&str, &str, f64, f64)> = Vec::new();
         for (f_id, stop_ids) in &entry.feed_stops {
-            let (Some(sh), Some(stop_map)) =
-                (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
+            let (Some(sh), Some(stop_map)) = (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
             else {
                 continue;
             };
@@ -1111,7 +1108,11 @@ pub enum CompileInput<'a> {
     FromShards(&'a Path),
 }
 
-pub fn resolve_target_iso_date(config_default: &str, auto_date: bool, cli_date: Option<&str>) -> String {
+pub fn resolve_target_iso_date(
+    config_default: &str,
+    auto_date: bool,
+    cli_date: Option<&str>,
+) -> String {
     if auto_date || std::env::var("WAITGRADE_TARGET_DATE").as_deref() == Ok("auto") {
         return today_utc_iso();
     }
@@ -1140,8 +1141,8 @@ pub fn compile_single_feed(
         .iter()
         .find(|f| f.id == feed_id)
         .ok_or_else(|| format!("unknown feed-id '{feed_id}'"))?;
-    let bytes = fs::read(zip_path)
-        .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
+    let bytes =
+        fs::read(zip_path).map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
     let filter = RouteFilter::from_feed_config(cfg);
     let mut feed = GtfsFeed::from_zip_bytes_with_filter(&cfg.name, &bytes, &filter)?;
     apply_feed_normalization(&mut feed, cfg);
@@ -1312,7 +1313,8 @@ pub fn run_compile(
                     let bytes = fs::read(&zip_path)
                         .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
                     let filter = RouteFilter::from_feed_config(cfg);
-                    let mut feed = GtfsFeed::from_zip_bytes_with_filter(&cfg.name, &bytes, &filter)?;
+                    let mut feed =
+                        GtfsFeed::from_zip_bytes_with_filter(&cfg.name, &bytes, &filter)?;
                     apply_feed_normalization(&mut feed, cfg);
                     let rep_dates = feed.pick_representative_dates(target_date);
                     Ok((cfg.id.clone(), LoadedFeedData { feed, rep_dates }))
@@ -1363,31 +1365,31 @@ pub fn run_compile(
     let mut idx_by_code = HashMap::<String, usize>::new();
     let mut feed_stop_to_slug = HashMap::<String, String>::new();
 
-    let register_alias = |entry: &mut RegistryEntry,
-                          raw_alias: &str,
-                          claimed_aliases: &mut HashSet<String>| {
-        let clean = raw_alias.trim().to_ascii_lowercase();
-        if clean.is_empty() || clean == entry.slug || claimed_aliases.contains(&clean) {
-            return;
-        }
-        claimed_aliases.insert(clean.clone());
-        entry.aliases.insert(clean);
-    };
-
-    let assign_feed_stop = |entry: &mut RegistryEntry,
-                            feed_id: &str,
-                            incoming: &[String],
-                            feed_stop_to_slug: &mut HashMap<String, String>| {
-        let existing = entry.feed_stops.entry(feed_id.to_string()).or_default();
-        for sid in incoming {
-            if !existing.contains(sid) {
-                existing.push(sid.clone());
+    let register_alias =
+        |entry: &mut RegistryEntry, raw_alias: &str, claimed_aliases: &mut HashSet<String>| {
+            let clean = raw_alias.trim().to_ascii_lowercase();
+            if clean.is_empty() || clean == entry.slug || claimed_aliases.contains(&clean) {
+                return;
             }
-        }
-        for sid in existing.iter() {
-            feed_stop_to_slug.insert(format!("{feed_id}:{sid}"), entry.slug.clone());
-        }
-    };
+            claimed_aliases.insert(clean.clone());
+            entry.aliases.insert(clean);
+        };
+
+    let assign_feed_stop =
+        |entry: &mut RegistryEntry,
+         feed_id: &str,
+         incoming: &[String],
+         feed_stop_to_slug: &mut HashMap<String, String>| {
+            let existing = entry.feed_stops.entry(feed_id.to_string()).or_default();
+            for sid in incoming {
+                if !existing.contains(sid) {
+                    existing.push(sid.clone());
+                }
+            }
+            for sid in existing.iter() {
+                feed_stop_to_slug.insert(format!("{feed_id}:{sid}"), entry.slug.clone());
+            }
+        };
 
     // A. Regional crosswalks & featured hubs
     for reg in &config.regions {
@@ -1479,8 +1481,7 @@ pub fn run_compile(
                 Some(sub) if !sub.is_empty() => format!("{} · {}", st.city, sub),
                 _ => st.city.clone(),
             };
-            let dest_count =
-                st.destinations.len() + st.trip_refs.as_ref().map_or(0, Vec::len);
+            let dest_count = st.destinations.len() + st.trip_refs.as_ref().map_or(0, Vec::len);
             let mut entry = RegistryEntry {
                 code: code.clone(),
                 slug: slug.clone(),
@@ -1511,7 +1512,10 @@ pub fn run_compile(
             idx_by_slug.insert(slug, idx);
             idx_by_code.insert(code, idx);
             registry.push(entry);
-            curated_station_configs.push(CuratedReg { cfg: st, entry_idx: idx });
+            curated_station_configs.push(CuratedReg {
+                cfg: st,
+                entry_idx: idx,
+            });
         }
     }
 
@@ -1599,92 +1603,93 @@ pub fn run_compile(
     let mut sorted_feeds: Vec<&FeedDataConfig> = config.feeds.iter().collect();
     sorted_feeds.sort_by(|a, b| js_locale_cmp(&a.id, &b.id));
 
-    let built_shards: Result<Vec<(String, FeedScheduleShard, Vec<u8>, LoadedShard)>, String> =
-        sorted_feeds
-            .par_iter()
-            .filter_map(|&cfg| {
-                let mut stop_slug_by_id = HashMap::new();
-                let mut stop_code_by_id = HashMap::new();
-                let mut stop_name_by_id = HashMap::new();
-                for entry in &registry {
-                    if let Some(ids) = entry.feed_stops.get(&cfg.id) {
-                        for stop_id in ids {
-                            stop_slug_by_id.insert(stop_id.clone(), entry.slug.clone());
-                            stop_code_by_id.insert(stop_id.clone(), entry.code.clone());
-                            stop_name_by_id.insert(stop_id.clone(), entry.name.clone());
+    type BuiltShardBundle = (String, FeedScheduleShard, Vec<u8>, LoadedShard);
+
+    let built_shards: Result<Vec<BuiltShardBundle>, String> = sorted_feeds
+        .par_iter()
+        .filter_map(|&cfg| {
+            let mut stop_slug_by_id = HashMap::new();
+            let mut stop_code_by_id = HashMap::new();
+            let mut stop_name_by_id = HashMap::new();
+            for entry in &registry {
+                if let Some(ids) = entry.feed_stops.get(&cfg.id) {
+                    for stop_id in ids {
+                        stop_slug_by_id.insert(stop_id.clone(), entry.slug.clone());
+                        stop_code_by_id.insert(stop_id.clone(), entry.code.clone());
+                        stop_name_by_id.insert(stop_id.clone(), entry.name.clone());
+                    }
+                }
+            }
+            let mut tier_by_route_id = HashMap::new();
+            for rt in cfg.route_tiers.as_deref().unwrap_or(&[]) {
+                for rid in &rt.route_ids {
+                    tier_by_route_id.insert(
+                        rid.clone(),
+                        RouteTierInfo {
+                            slug: &rt.slug,
+                            name: &rt.name,
+                            tagline: &rt.tagline,
+                        },
+                    );
+                }
+            }
+
+            let filter = RouteFilter::from_feed_config(cfg);
+            let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
+                let mut next = prev.clone();
+                next.allow_transfers = cfg.default_allow_transfers;
+                next.tz_offset_min = Some(cfg.tz_offset_min);
+                for st in &mut next.stops {
+                    if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id))
+                    {
+                        if let Some(&r_idx) = idx_by_slug.get(reg_slug) {
+                            let e = &registry[r_idx];
+                            st.slug = e.slug.clone();
+                            st.code = Some(e.code.clone());
+                            st.name = e.name.clone();
                         }
                     }
                 }
-                let mut tier_by_route_id = HashMap::new();
-                for rt in cfg.route_tiers.as_deref().unwrap_or(&[]) {
-                    for rid in &rt.route_ids {
-                        tier_by_route_id.insert(
-                            rid.clone(),
-                            RouteTierInfo {
-                                slug: &rt.slug,
-                                name: &rt.name,
-                                tagline: &rt.tagline,
-                            },
-                        );
+                for r in &mut next.routes {
+                    if filter.is_brt(&r.id, &r.short_name) {
+                        r.mode = ModeCode::Brt;
+                    }
+                    if let Some(t) = tier_by_route_id.get(&r.id) {
+                        r.tier_slug = Some(t.slug.to_string());
+                        r.tier_name = Some(t.name.to_string());
+                        r.tier_tagline = Some(t.tagline.to_string());
+                    } else {
+                        r.tier_slug = None;
+                        r.tier_name = None;
+                        r.tier_tagline = None;
                     }
                 }
+                next
+            } else {
+                let lf = loaded_feeds.get(&cfg.id)?;
+                build_schedule_shard_with_filter(
+                    &cfg.id,
+                    &cfg.name,
+                    cfg.mode,
+                    cfg.default_allow_transfers,
+                    cfg.tz_offset_min,
+                    &lf.feed,
+                    &lf.rep_dates,
+                    &stop_slug_by_id,
+                    &stop_code_by_id,
+                    &stop_name_by_id,
+                    &filter,
+                    &tier_by_route_id,
+                )
+            };
 
-                let filter = RouteFilter::from_feed_config(cfg);
-                let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
-                    let mut next = prev.clone();
-                    next.allow_transfers = cfg.default_allow_transfers;
-                    next.tz_offset_min = Some(cfg.tz_offset_min);
-                    for st in &mut next.stops {
-                        if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id)) {
-                            if let Some(&r_idx) = idx_by_slug.get(reg_slug) {
-                                let e = &registry[r_idx];
-                                st.slug = e.slug.clone();
-                                st.code = Some(e.code.clone());
-                                st.name = e.name.clone();
-                            }
-                        }
-                    }
-                    for r in &mut next.routes {
-                        if filter.is_brt(&r.id, &r.short_name) {
-                            r.mode = ModeCode::Brt;
-                        }
-                        if let Some(t) = tier_by_route_id.get(&r.id) {
-                            r.tier_slug = Some(t.slug.to_string());
-                            r.tier_name = Some(t.name.to_string());
-                            r.tier_tagline = Some(t.tagline.to_string());
-                        } else {
-                            r.tier_slug = None;
-                            r.tier_name = None;
-                            r.tier_tagline = None;
-                        }
-                    }
-                    next
-                } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
-                    build_schedule_shard_with_filter(
-                        &cfg.id,
-                        &cfg.name,
-                        cfg.mode,
-                        cfg.default_allow_transfers,
-                        cfg.tz_offset_min,
-                        &lf.feed,
-                        &lf.rep_dates,
-                        &stop_slug_by_id,
-                        &stop_code_by_id,
-                        &stop_name_by_id,
-                        &filter,
-                        &tier_by_route_id,
-                    )
-                } else {
-                    return None;
-                };
-
-                Some((|| {
-                    let capnp_bytes = write_shard_capnp(&shard)?;
-                    let loaded = LoadedShard::from_bytes(&capnp_bytes)?;
-                    Ok((cfg.id.clone(), shard, capnp_bytes, loaded))
-                })())
-            })
-            .collect();
+            Some((|| {
+                let capnp_bytes = write_shard_capnp(&shard)?;
+                let loaded = LoadedShard::from_bytes(&capnp_bytes)?;
+                Ok((cfg.id.clone(), shard, capnp_bytes, loaded))
+            })())
+        })
+        .collect();
 
     let mut feed_shards = HashMap::<String, FeedScheduleShard>::new();
     let mut loaded_shards = HashMap::<String, LoadedShard>::new();
@@ -1796,10 +1801,8 @@ pub fn run_compile(
     );
     let transfer_capnp_bytes = write_transfer_graph_capnp(&transfer_graph)?;
     let loaded_transfers = LoadedTransferGraph::from_bytes(&transfer_capnp_bytes)?;
-    let loaded_shard_refs: HashMap<String, &LoadedShard> = loaded_shards
-        .iter()
-        .map(|(k, v)| (k.clone(), v))
-        .collect();
+    let loaded_shard_refs: HashMap<String, &LoadedShard> =
+        loaded_shards.iter().map(|(k, v)| (k.clone(), v)).collect();
 
     let mut station_importance = HashMap::<String, StationImportanceMeta>::new();
     for entry in &mut registry {
@@ -1821,13 +1824,14 @@ pub fn run_compile(
         }
         let mut reached = HashSet::<&str>::new();
         for (f_id, ids) in &entry.feed_stops {
-            let (Some(sh), Some(stop_map)) =
-                (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
+            let (Some(sh), Some(stop_map)) = (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
             else {
                 continue;
             };
-            let orig_set: HashSet<usize> =
-                ids.iter().filter_map(|sid| stop_map.get(sid).copied()).collect();
+            let orig_set: HashSet<usize> = ids
+                .iter()
+                .filter_map(|sid| stop_map.get(sid).copied())
+                .collect();
             if orig_set.is_empty() {
                 continue;
             }
@@ -1962,7 +1966,9 @@ pub fn run_compile(
                     position: Some(BranchPosition::Before),
                 }],
             };
-            snap.service_lines.get_or_insert_with(Vec::new).push(ace_line);
+            snap.service_lines
+                .get_or_insert_with(Vec::new)
+                .push(ace_line);
             registry[target_idx].services.insert(sup.operator.clone());
             registry[target_idx].modes.insert(sup.mode);
             registry[target_idx].destination_count = snap.destinations.len();
@@ -1980,7 +1986,7 @@ pub fn run_compile(
     enum TripEvalOutcome {
         Ok {
             key: String,
-            trip: TripSnapshot,
+            trip: Box<TripSnapshot>,
             region: RegionId,
             comps: Option<Vec<[String; 2]>>,
         },
@@ -2055,7 +2061,7 @@ pub fn run_compile(
             match eval_opt {
                 Some(trip) => TripEvalOutcome::Ok {
                     key: format!("{}__{}", orig.slug, dest.slug),
-                    trip,
+                    trip: Box::new(trip),
                     region,
                     comps: item.comparisons().cloned(),
                 },
@@ -2076,7 +2082,7 @@ pub fn run_compile(
                 region,
                 comps,
             } => {
-                trip_snapshots.insert(key.clone(), trip);
+                trip_snapshots.insert(key.clone(), *trip);
                 trip_regions.insert(key.clone(), region);
                 if let Some(c) = comps {
                     if !c.is_empty() {
@@ -2248,7 +2254,10 @@ pub fn run_compile(
             for &f1 in &fids {
                 for &f2 in &fids {
                     if f1 != f2 {
-                        feed_graph_sets.entry(f1.clone()).or_default().insert(f2.clone());
+                        feed_graph_sets
+                            .entry(f1.clone())
+                            .or_default()
+                            .insert(f2.clone());
                     }
                 }
             }
@@ -2269,7 +2278,11 @@ pub fn run_compile(
 
     let mut max_rep_date = target_date.to_string();
     for meta in feed_meta.values() {
-        for d in [&meta.dates.weekday, &meta.dates.saturday, &meta.dates.sunday] {
+        for d in [
+            &meta.dates.weekday,
+            &meta.dates.saturday,
+            &meta.dates.sunday,
+        ] {
             if d.as_str() > max_rep_date.as_str() {
                 max_rep_date = d.clone();
             }

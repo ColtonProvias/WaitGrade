@@ -2,9 +2,10 @@
 import {ShareEmbedDrawer} from '../../islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../islands/StationBoard.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import {displayGradeRank} from '../../core/tiers.js';
+import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
 import type {TierWinner} from '../../core/types.js';
 import {
+  applyEdgePageHeaders,
   loadEdgeIndex,
   resolveOrEvaluateStationEdge,
   resolveStationInIndex,
@@ -29,16 +30,7 @@ const station = await resolveOrEvaluateStationEdge(
   matched?.slug ?? cleanSlug,
 );
 
-Astro.response.headers.set('X-WaitGrade-Spec', '0.3');
-if (station) {
-  Astro.response.headers.set(
-    'Cache-Control',
-    'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
-  );
-} else {
-  Astro.response.status = 404;
-  Astro.response.headers.set('Cache-Control', 'no-store');
-}
+applyEdgePageHeaders(Astro.response, Boolean(station));
 
 const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
 const stationEntry = station
@@ -67,16 +59,7 @@ const indexedStationSlugs = station
 const tierWinners = station
   ? Object.values(station.bestByTier).filter((v): v is TierWinner => v !== null)
   : [];
-const primaryBest =
-  tierWinners.length > 0
-    ? [...tierWinners].sort(
-        (a, b) =>
-          displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
-          displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
-          (a.wdHEff ?? Number.POSITIVE_INFINITY) -
-            (b.wdHEff ?? Number.POSITIVE_INFINITY),
-      )[0]
-    : null;
+const primaryBest = pickBestGradeRow(tierWinners);
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
@@ -178,9 +161,10 @@ const hasCuratedData = station
                   we: primaryBest.weGrade,
                   size: 'compact',
                   lockup: 'right',
-                  condense:
-                    primaryBest.wdGrade === primaryBest.weGrade &&
-                    primaryBest.wdGrade !== '—',
+                  condense: shouldCondenseDaily(
+                    primaryBest.wdGrade,
+                    primaryBest.weGrade,
+                  ),
                   width: 'slim',
                 })}
               />

@@ -1,4 +1,5 @@
 import type {APIRoute} from 'astro';
+import {PROJECT_DISCLAIMER} from '../../../core/constants.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
@@ -47,8 +48,7 @@ export const GET: APIRoute = async ({request}) => {
   return cachedJsonResponse(request, {
     specVersion: index.specVersion,
     snapshotHorizonDate: index.generatedAt,
-    disclaimer:
-      'WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by any transit agency. Grades reflect published schedules only, not real-time operations.',
+    disclaimer: PROJECT_DISCLAIMER,
     feeds,
     curated,
   });

@@ -1,8 +1,10 @@
+/** Content size and SHA-256 verification metadata for a single published snapshot object. */
 export interface ManifestEntry {
   bytes: number;
   sha256: string;
 }
 
+/** Canonical `v1/manifest.json` index tracking every file in a WaitGrade snapshot tree. */
 export interface SnapshotManifest {
   contentSha256?: string;
   generatedAt?: string;
@@ -12,23 +14,40 @@ export interface SnapshotManifest {
   files: Record<string, ManifestEntry>;
 }
 
+/** Options controlling R2 diff computation and safety guardrails against accidental mass pruning. */
 export interface R2SyncOptions {
+  /** Upload every local file regardless of remote checksum/size equality. */
   force?: boolean;
+  /** Override safety checks that block stale deletions when local count is low or ratio is high. */
   forcePrune?: boolean;
+  /** Minimum local snapshot count required before allowing deletions (default {@link MIN_SAFE_LOCAL_FILES}). */
   minLocalFiles?: number;
+  /** Maximum fraction of remote objects allowed to be deleted in one sync (default {@link MAX_SAFE_DELETE_RATIO}). */
   maxDeleteRatio?: number;
 }
 
+/** Computed upload/delete plan returned by {@link computeR2SyncPlan}. */
 export interface R2SyncPlan {
+  /** Sorted relative paths missing remotely or differing in byte length / SHA-256. */
   toUpload: string[];
+  /** Sorted relative paths present remotely but absent from `localFiles`. */
   toDelete: string[];
+  /** Count of files identical between `localFiles` and `remoteFiles`. */
   unchangedCount: number;
+  /** Non-null human-readable abort reason when deletions are blocked by safety limits. */
   pruneBlockedReason: string | null;
 }
 
+/** Minimum local snapshot file count required before automated R2 pruning is permitted. */
 export const MIN_SAFE_LOCAL_FILES = 50;
+/** Maximum share (`30%`) of remote objects that may be pruned without `--force-prune`. */
 export const MAX_SAFE_DELETE_RATIO = 0.3;
 
+/**
+ * Computes a deterministic R2 upload and stale-object deletion plan from local and remote manifests.
+ * Never mutates either map; populates `pruneBlockedReason` if deletions exceed safety thresholds
+ * unless `opts.forcePrune` is true.
+ */
 export function computeR2SyncPlan(
   localFiles: Record<string, ManifestEntry>,
   remoteFiles: Record<string, ManifestEntry>,

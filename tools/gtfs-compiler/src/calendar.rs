@@ -1,6 +1,9 @@
+//! UTC civil calendar arithmetic and GTFS `YYYYMMDD` / ISO-8601 `YYYY-MM-DD` helpers
+//! matching JavaScript `Date.getUTCDay()` and epoch day conventions.
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Howard Hinnant civil-from-days / days-from-civil UTC calendar math (0 = 1970-01-01).
+/// Howard Hinnant civil-from-days / days-from-civil UTC calendar math (`0 = 1970-01-01`).
 pub fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
     let y = i64::from(y) - i64::from(m <= 2);
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -10,6 +13,7 @@ pub fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// Converts UTC epoch days (`0 = 1970-01-01`) back to `(year, month, day)`.
 pub fn civil_from_days(z: i64) -> (i32, u32, u32) {
     let z = z + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -24,11 +28,12 @@ pub fn civil_from_days(z: i64) -> (i32, u32, u32) {
     (yr as i32, m as u32, d as u32)
 }
 
-/// Day of week matching JS `Date.getUTCDay()`: 0 = Sun, 1 = Mon, ..., 6 = Sat.
+/// Day of week matching JS `Date.getUTCDay()`: `0 = Sun`, `1 = Mon`, ..., `6 = Sat`.
 pub fn dow_sun0(days_since_epoch: i64) -> usize {
     (days_since_epoch + 4).rem_euclid(7) as usize
 }
 
+/// Parses a GTFS `YYYYMMDD` date string into UTC epoch days, returning `None` if malformed.
 pub fn parse_gtfs_ymd_days(ymd: &str) -> Option<i64> {
     let clean = ymd.trim();
     if clean.len() < 8 {
@@ -40,6 +45,7 @@ pub fn parse_gtfs_ymd_days(ymd: &str) -> Option<i64> {
     Some(days_from_civil(y, m, d))
 }
 
+/// Parses an ISO-8601 `YYYY-MM-DD` string into UTC epoch days, returning `None` if malformed.
 pub fn parse_iso_days(iso: &str) -> Option<i64> {
     let mut parts = iso.trim().split('-');
     let y: i32 = parts.next()?.parse().ok()?;
@@ -48,16 +54,19 @@ pub fn parse_iso_days(iso: &str) -> Option<i64> {
     Some(days_from_civil(y, m, d))
 }
 
+/// Formats UTC epoch days as ISO-8601 `YYYY-MM-DD`.
 pub fn format_iso_days(days: i64) -> String {
     let (y, m, d) = civil_from_days(days);
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// Formats UTC epoch days as compact GTFS `YYYYMMDD`.
 pub fn format_ymd_days(days: i64) -> String {
     let (y, m, d) = civil_from_days(days);
     format!("{y:04}{m:02}{d:02}")
 }
 
+/// Returns today's current UTC calendar date formatted as `YYYY-MM-DD`.
 pub fn today_utc_iso() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)

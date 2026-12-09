@@ -1,37 +1,55 @@
-/** Distance tier classification for corridor headway thresholds. */
+/**
+ * Distance tier classification governing headway grade boundaries.
+ * Thresholds: `< 20 km` Urban, `[20, 100) km` Regional, `[100, 550] km` Inter-City,
+ * `> 550 km` Long-Distance.
+ */
 export type DistanceTier =
   'Urban' | 'Regional' | 'Inter-City' | 'Long-Distance';
 
-/** Base A–F convenience grade letter. */
+/** Base A–F convenience grade letter before 24/7 or zero-service decoration. */
 export type GradeLetter = 'A' | 'B' | 'C' | 'D' | 'F';
 
-/** Display grade token including 24/7 star suffix and zero-service dash. */
+/**
+ * Display grade token surfaced in UI, badges, and JSON snapshots.
+ * `'★'` denotes qualifying 24/7 coverage (max gap `<= 30m` Urban or `<= 60m` Regional);
+ * `'—'` denotes zero scheduled departures on that service day.
+ */
 export type DisplayGrade =
   'A' | 'B' | 'C' | 'D' | 'F' | 'A★' | 'B★' | 'C★' | 'D★' | 'F★' | '—';
 
-/** Canonical transit mode code used across feeds and badges. */
+/** Canonical transit mode code used across feeds, filters, and icon pills. */
 export type ModeCode =
   'HSR' | 'RAIL' | 'METRO' | 'LRT' | 'BRT' | 'BUS' | 'FERRY';
 
-/** Effective headway metrics and excised quiet-window details for one day. */
+/**
+ * Effective headway metrics and excised overnight window for one service day.
+ * Mirrors `HeadwayMetrics` in `crates/waitgrade-core/src/types.rs`.
+ */
 export interface HeadwayMetrics {
   countRaw: number;
   countActive: number;
   tFastMin: number;
   wMin: number;
   mMin: number;
-  /** Null encodes +Infinity (zero trains) cleanly in JSON snapshots. */
+  /** Effective headway in minutes; `null` encodes `+Infinity` (zero trips). */
   hEff: number | null;
+  /** Sum of squared active-window gaps in minutes squared; `null` when zero trips. */
   sumSqMin2: number | null;
   grade: GradeLetter;
   displayGrade: DisplayGrade;
   is247: boolean;
   maxRawGapMin: number;
+  /** `[startMin, endMin)` on `[0, 1440)` of the excised quiet window, or `null` when zero trips. */
   excisedWindow: [number, number] | null;
+  /** Deduplicated sorted departure timestamps wrapped onto `[0, 1440)`. */
   departuresMod1440: number[];
 }
 
-/** Candidate origin-destination itinerary before Pareto overtake filtering. */
+/**
+ * Candidate origin-destination itinerary in minutes from service-day midnight.
+ * `depMin` and `arrMin` hold physical clock minutes; `transferPenaltyMin` is added
+ * only to generalized arrivals during Pareto dominance pruning.
+ */
 export interface Itinerary {
   depMin: number;
   arrMin: number;
@@ -42,9 +60,11 @@ export interface Itinerary {
   transferPenaltyMin?: number;
 }
 
-/** Single-day origin-destination evaluation metrics and filtering counts. */
+/** Single-day origin-destination evaluation metrics and Pareto/cap filtering counts. */
 export interface OdDayEvaluation extends HeadwayMetrics {
+  /** Fastest kept physical travel duration in minutes, or `null` when zero trips. */
   minDurMin: number | null;
+  /** Median kept physical travel duration in minutes, or `null` when zero trips. */
   medianDurMin: number | null;
   directKept: number;
   transferKept: number;
@@ -52,7 +72,10 @@ export interface OdDayEvaluation extends HeadwayMetrics {
   durCapDropped: number;
 }
 
-/** Weekday and weekend summary grades for an origin-destination pair. */
+/**
+ * Weekday and weekend summary grades for an origin-destination pair.
+ * `weekendGrade`/`weekendHEff` always reflect the worse of Saturday and Sunday.
+ */
 export interface OdSummary {
   weekdayGrade: DisplayGrade;
   weekdayHEff: number | null;
@@ -64,17 +87,21 @@ export interface OdSummary {
   directWeekendHEff: number | null;
   is247Weekday: boolean;
   is247Weekend: boolean;
+  /** `true` when weekday and weekend display grades are equal and non-empty (`!== '—'`). */
   condenseDaily: boolean;
 }
 
-/** Headway metrics for one daytime evaluation window (no overnight excision or ★ suffix). */
+/**
+ * Effective headway metrics over a fixed `[startMin, endMin)` daytime window
+ * (without overnight excision or `★` suffixes).
+ */
 export interface TimeWindowMetrics {
   hEff: number | null;
   grade: DisplayGrade;
   count: number;
 }
 
-/** Diagnostic weekday peak and midday breakdown supporting the 18h headline grade. */
+/** Diagnostic weekday peak and midday breakdown supporting the 18-hour headline grade. */
 export interface WeekdayPeriodBreakdown {
   amPeak: TimeWindowMetrics;
   midday: TimeWindowMetrics;

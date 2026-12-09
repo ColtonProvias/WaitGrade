@@ -8,7 +8,9 @@ use crate::headway::{
 };
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
 use crate::service_lines::{normalize_feed_service, service_line_sort_rank};
-use crate::shard_io::{shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL};
+use crate::shard_io::{
+    shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL,
+};
 use crate::tiers::{display_grade_rank, pick_worse_day, tier_for_distance, TIER_ORDER};
 use crate::types::{
     BestByTier, BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer,
@@ -467,7 +469,9 @@ fn eval_shard_day(
                     };
                     let dep_o_t = t0_t + view.offset_tenths(dep_off_idx, o_pos);
                     let dep_o = dep_o_t as f64 / 10.0;
-                    let direct_arr = direct_min_arr_by_dep.get(&dep_o_t).map(|&a| a as f64 / 10.0);
+                    let direct_arr = direct_min_arr_by_dep
+                        .get(&dep_o_t)
+                        .map(|&a| a as f64 / 10.0);
 
                     for &(h, j, min_leg2, hub_pen) in &hub_slots {
                         let arr_h_t = t0_t + view.offset_tenths(arr_off_idx, j);
@@ -528,8 +532,7 @@ fn eval_shard_day(
                         let arr_d = (t0_t + view.offset_tenths(arr_off_idx, d_pos)) as f64 / 10.0;
 
                         for &(h, j, min_leg1) in &hub_slots {
-                            let dep_h =
-                                (t0_t + view.offset_tenths(dep_off_idx, j)) as f64 / 10.0;
+                            let dep_h = (t0_t + view.offset_tenths(dep_off_idx, j)) as f64 / 10.0;
                             if has_finite_cap
                                 && min_leg1 + 2.0 + (arr_d - dep_h) - 0.2 > max_xfer_dur
                             {
@@ -1072,36 +1075,38 @@ pub fn evaluate_trip_across_shards(
         weekday_periods: Some(compute_weekday_periods(&wd_xfer.departures_mod1440, tier)),
     };
 
-    let score_direct_subset =
-        |wd: &[Itinerary], sat: &[Itinerary], sun: &[Itinerary]| -> (ServiceTierEvaluation, usize) {
-            let weekday = filter_and_score_itineraries(wd, tier).0;
-            let saturday = filter_and_score_itineraries(sat, tier).0;
-            let sunday = filter_and_score_itineraries(sun, tier).0;
-            let total_count = weekday.count_raw + saturday.count_raw + sunday.count_raw;
-            let summary = build_od_summary(
-                &weekday,
-                &saturday,
-                &sunday,
-                Some(&weekday),
-                Some(&saturday),
-                Some(&sunday),
-            );
-            let weekday_periods = Some(compute_weekday_periods(&weekday.departures_mod1440, tier));
-            (
-                ServiceTierEvaluation {
-                    slug: String::new(),
-                    name: String::new(),
-                    tagline: String::new(),
-                    badge_note: None,
-                    summary,
-                    weekday,
-                    saturday,
-                    sunday,
-                    weekday_periods,
-                },
-                total_count,
-            )
-        };
+    let score_direct_subset = |wd: &[Itinerary],
+                               sat: &[Itinerary],
+                               sun: &[Itinerary]|
+     -> (ServiceTierEvaluation, usize) {
+        let weekday = filter_and_score_itineraries(wd, tier).0;
+        let saturday = filter_and_score_itineraries(sat, tier).0;
+        let sunday = filter_and_score_itineraries(sun, tier).0;
+        let total_count = weekday.count_raw + saturday.count_raw + sunday.count_raw;
+        let summary = build_od_summary(
+            &weekday,
+            &saturday,
+            &sunday,
+            Some(&weekday),
+            Some(&saturday),
+            Some(&sunday),
+        );
+        let weekday_periods = Some(compute_weekday_periods(&weekday.departures_mod1440, tier));
+        (
+            ServiceTierEvaluation {
+                slug: String::new(),
+                name: String::new(),
+                tagline: String::new(),
+                badge_note: None,
+                summary,
+                weekday,
+                saturday,
+                sunday,
+                weekday_periods,
+            },
+            total_count,
+        )
+    };
 
     let mut tiers = Vec::new();
     for item in &evals {
@@ -1138,11 +1143,13 @@ pub fn evaluate_trip_across_shards(
                     .and_then(|s| s.to_str().ok())
                     .filter(|s| !s.is_empty())
                     .unwrap_or(&shard.name);
-                let b = tier_buckets.entry(ts.to_string()).or_insert_with(|| TierBucket {
-                    name: tname.to_string(),
-                    tagline: ttag.to_string(),
-                    route_idxs: HashSet::new(),
-                });
+                let b = tier_buckets
+                    .entry(ts.to_string())
+                    .or_insert_with(|| TierBucket {
+                        name: tname.to_string(),
+                        tagline: ttag.to_string(),
+                        route_idxs: HashSet::new(),
+                    });
                 b.route_idxs.insert(r_idx);
             }
 
@@ -1205,7 +1212,8 @@ pub fn evaluate_trip_across_shards(
                     sunday: Vec<Itinerary>,
                 }
                 let mut svc_buckets = IndexMap::<String, SvcAcc>::new();
-                let mut norm_cache = HashMap::<u16, crate::service_lines::NormalizedFeedService>::new();
+                let mut norm_cache =
+                    HashMap::<u16, crate::service_lines::NormalizedFeedService>::new();
 
                 let mut collect_day = |dk: DayKind, itins: &[Itinerary]| {
                     for it in itins {
@@ -1224,12 +1232,14 @@ pub fn evaluate_trip_across_shards(
                                 )
                             })
                             .clone();
-                        let acc = svc_buckets.entry(norm.key.clone()).or_insert_with(|| SvcAcc {
-                            norm,
-                            weekday: Vec::new(),
-                            saturday: Vec::new(),
-                            sunday: Vec::new(),
-                        });
+                        let acc = svc_buckets
+                            .entry(norm.key.clone())
+                            .or_insert_with(|| SvcAcc {
+                                norm,
+                                weekday: Vec::new(),
+                                saturday: Vec::new(),
+                                sunday: Vec::new(),
+                            });
                         match dk {
                             DayKind::Weekday => acc.weekday.push(it.clone()),
                             DayKind::Saturday => acc.saturday.push(it.clone()),
@@ -1251,8 +1261,9 @@ pub fn evaluate_trip_across_shards(
                             .len()
                             .cmp(&a.weekday.len())
                             .then_with(|| {
-                                service_line_sort_rank(&shard.feed_id, &a.norm.short_name)
-                                    .cmp(&service_line_sort_rank(&shard.feed_id, &b.norm.short_name))
+                                service_line_sort_rank(&shard.feed_id, &a.norm.short_name).cmp(
+                                    &service_line_sort_rank(&shard.feed_id, &b.norm.short_name),
+                                )
                             })
                             .then_with(|| js_locale_cmp(&a.norm.short_name, &b.norm.short_name))
                             .then_with(|| js_locale_cmp(&a.norm.key, &b.norm.key))
@@ -1266,7 +1277,9 @@ pub fn evaluate_trip_across_shards(
                         let safe_key = sanitize_lower_alnum_dash(&b.norm.key);
                         ev.slug = format!("svc-{safe_key}");
                         ev.tagline = match &b.norm.long_name {
-                            Some(ln) if ln != &b.norm.short_name => format!("{} · {ln}", shard.name),
+                            Some(ln) if ln != &b.norm.short_name => {
+                                format!("{} · {ln}", shard.name)
+                            }
                             _ => format!("{} · direct service", shard.name),
                         };
                         ev.name = b.norm.short_name;
@@ -1431,8 +1444,7 @@ pub fn evaluate_trip_across_shards(
 
         let mut hubs_sorted: Vec<(String, usize)> = hub_counts.into_iter().collect();
         hubs_sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| js_locale_cmp(&a.0, &b.0)));
-        let transfer_hubs: Vec<String> =
-            hubs_sorted.into_iter().take(3).map(|(h, _)| h).collect();
+        let transfer_hubs: Vec<String> = hubs_sorted.into_iter().take(3).map(|(h, _)| h).collect();
 
         let target_med = median_dur_min.unwrap_or_else(|| fastest_dur_min.unwrap_or(0.0));
         let mut group_counts = HashMap::<(usize, usize, String, String), usize>::new();
@@ -1641,9 +1653,7 @@ fn sanitize_service_id_key(s: &str) -> String {
             in_bad = true;
         }
     }
-    let trimmed = mapped
-        .strip_prefix('-')
-        .unwrap_or(&mapped);
+    let trimmed = mapped.strip_prefix('-').unwrap_or(&mapped);
     let trimmed = trimmed.strip_suffix('-').unwrap_or(trimmed);
     if trimmed.is_empty() {
         "line".to_string()
@@ -1726,10 +1736,8 @@ fn merge_spine_order(seqs: &[ServicePatternSeq]) -> Vec<String> {
     if seqs.is_empty() {
         return Vec::new();
     }
-    let mut sorted: Vec<(&ServicePatternSeq, String)> = seqs
-        .iter()
-        .map(|s| (s, s.slugs.join(",")))
-        .collect();
+    let mut sorted: Vec<(&ServicePatternSeq, String)> =
+        seqs.iter().map(|s| (s, s.slugs.join(","))).collect();
     sorted.sort_by(|a, b| {
         b.0.slugs
             .len()
@@ -1751,8 +1759,7 @@ fn merge_spine_order(seqs: &[ServicePatternSeq]) -> Vec<String> {
                 let mut next_anchor_idx: isize = -1;
                 for candidate in &seq[(i + 1)..] {
                     if in_out.contains(candidate) {
-                        next_anchor_idx =
-                            out.iter().position(|x| x == candidate).unwrap() as isize;
+                        next_anchor_idx = out.iter().position(|x| x == candidate).unwrap() as isize;
                         break;
                     }
                 }
@@ -1966,8 +1973,16 @@ fn split_service_branches(
     }
 
     built.sort_by(|a, b| {
-        let pa = if a.position == BranchPosition::Before { 0 } else { 1 };
-        let pb = if b.position == BranchPosition::Before { 0 } else { 1 };
+        let pa = if a.position == BranchPosition::Before {
+            0
+        } else {
+            1
+        };
+        let pb = if b.position == BranchPosition::Before {
+            0
+        } else {
+            1
+        };
         pa.cmp(&pb)
             .then_with(|| b.total_trips.cmp(&a.total_trips))
             .then_with(|| js_locale_cmp(&a.direction_label, &b.direction_label))
@@ -1988,6 +2003,9 @@ pub struct HubShardEntry<'a> {
     pub stop_ids: Vec<String>,
 }
 
+/// Evaluates outgoing station hub destinations, service lines, and headline tier winners across
+/// participating schedule shards. Must preserve TS/WASM output parity with `src/core/schedule-shard.ts`.
+#[allow(clippy::too_many_arguments)]
 pub fn evaluate_station_hub_from_shards(
     code: Option<&str>,
     slug: &str,
@@ -2157,19 +2175,20 @@ pub fn evaluate_station_hub_from_shards(
                     }
                     seen_dest_in_pat.insert(dest_slug_raw.to_string());
 
-                    let bucket = buckets
-                        .entry(dest_slug_raw.to_string())
-                        .or_insert_with(|| DestBucket {
-                            slug: dest_slug_raw.to_string(),
-                            stop_idxs: IndexSet::new(),
-                            stop_hits: IndexMap::new(),
-                            hits: 0,
-                            is_term: false,
-                            labels: IndexSet::new(),
-                            weekday: Vec::new(),
-                            saturday: Vec::new(),
-                            sunday: Vec::new(),
-                        });
+                    let bucket =
+                        buckets
+                            .entry(dest_slug_raw.to_string())
+                            .or_insert_with(|| DestBucket {
+                                slug: dest_slug_raw.to_string(),
+                                stop_idxs: IndexSet::new(),
+                                stop_hits: IndexMap::new(),
+                                hits: 0,
+                                is_term: false,
+                                labels: IndexSet::new(),
+                                weekday: Vec::new(),
+                                saturday: Vec::new(),
+                                sunday: Vec::new(),
+                            });
                     bucket.stop_idxs.insert(d_idx);
                     *bucket.stop_hits.entry(d_idx).or_insert(0) += total_trips_for_pat;
                     bucket.hits += total_trips_for_pat;
@@ -2388,7 +2407,12 @@ pub fn evaluate_station_hub_from_shards(
                 let route_label = if bucket.labels.is_empty() {
                     shard.name.clone()
                 } else {
-                    bucket.labels.iter().cloned().collect::<Vec<_>>().join(" · ")
+                    bucket
+                        .labels
+                        .iter()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(" · ")
                 };
 
                 let dest_st = view.stop(best_d_idx);
@@ -2423,8 +2447,8 @@ pub fn evaluate_station_hub_from_shards(
                 let svc_count = imp_meta.map(|m| m.service_count).unwrap_or(1);
                 let is_featured = imp_meta.and_then(|m| m.is_featured).unwrap_or(false);
                 let norm_direct = bucket.hits as f64 / max_direct_hits as f64;
-                let norm_vol =
-                    shard.derived.stop_volume[best_d_idx] as f64 / shard.derived.max_stop_volume as f64;
+                let norm_vol = shard.derived.stop_volume[best_d_idx] as f64
+                    / shard.derived.max_stop_volume as f64;
                 let hub_bonus = if svc_count >= 3 {
                     1.6
                 } else if svc_count == 2 {
@@ -2446,14 +2470,21 @@ pub fn evaluate_station_hub_from_shards(
                     } else {
                         0.0
                     };
-                let score =
-                    norm_direct + 0.75 * norm_vol + hub_bonus + feat_bonus + term_bonus - local_penalty;
+                let score = norm_direct + 0.75 * norm_vol + hub_bonus + feat_bonus + term_bonus
+                    - local_penalty;
                 let dot = (d_lat - orig_lat) * u_lat + (d_lon - orig_lon) * u_lon;
 
                 let stop_ids: Vec<String> = bucket
                     .stop_idxs
                     .iter()
-                    .map(|&idx| view.stop(idx).get_id().unwrap().to_str().unwrap().to_string())
+                    .map(|&idx| {
+                        view.stop(idx)
+                            .get_id()
+                            .unwrap()
+                            .to_str()
+                            .unwrap()
+                            .to_string()
+                    })
                     .collect();
 
                 scored.push(ScoredCandidate {
@@ -2472,7 +2503,9 @@ pub fn evaluate_station_hub_from_shards(
                     .then_with(|| js_locale_cmp(&a.dest_slug, &b.dest_slug))
             });
 
-            let pos_idxs: Vec<usize> = (0..scored.len()).filter(|&i| scored[i].dot >= 0.0).collect();
+            let pos_idxs: Vec<usize> = (0..scored.len())
+                .filter(|&i| scored[i].dot >= 0.0)
+                .collect();
             let neg_idxs: Vec<usize> = (0..scored.len()).filter(|&i| scored[i].dot < 0.0).collect();
             let mut order_idxs = Vec::with_capacity(scored.len());
             let mut picked = HashSet::<usize>::new();
@@ -2595,7 +2628,12 @@ pub fn evaluate_station_hub_from_shards(
                 display_grade_rank(a.row.we_grade).cmp(&display_grade_rank(b.row.we_grade))
             })
             .then_with(|| float_desc_cmp(b.score, a.score))
-            .then_with(|| a.row.dur_min.unwrap_or(9999).cmp(&b.row.dur_min.unwrap_or(9999)))
+            .then_with(|| {
+                a.row
+                    .dur_min
+                    .unwrap_or(9999)
+                    .cmp(&b.row.dur_min.unwrap_or(9999))
+            })
             .then_with(|| js_locale_cmp(&a.row.operator_slug, &b.row.operator_slug))
             .then_with(|| js_locale_cmp(&a.dest_slug, &b.dest_slug))
     };

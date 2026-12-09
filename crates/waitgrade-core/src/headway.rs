@@ -1,3 +1,6 @@
+//! Effective headway (`H_eff`), time-window spacing, and geodesic distance calculations.
+//! Must match `src/core/headway.ts` rounding (`js_round` positive half-up) and modulo semantics bit-for-bit.
+
 use std::collections::BTreeSet;
 
 use crate::tiers::{format_display_grade, grade_for_h_eff};
@@ -6,6 +9,7 @@ use crate::types::{
     WeekdayPeriodBreakdown,
 };
 
+/// Wraps minutes into `[0.0, 1440.0)`, normalizing negative zeros to `0.0`.
 pub fn mod1440(x: f64) -> f64 {
     let m = x % 1440.0;
     let wrapped = if m < 0.0 { m + 1440.0 } else { m };
@@ -16,6 +20,8 @@ pub fn mod1440(x: f64) -> f64 {
     }
 }
 
+/// Rounds half toward `+Infinity` (`floor(x + 0.5)`), matching JavaScript `Math.round`
+/// across positive transit timetable values and neutralizing `-0.0`.
 #[inline]
 pub fn js_round(x: f64) -> f64 {
     let r = (x + 0.5).floor();
@@ -26,6 +32,7 @@ pub fn js_round(x: f64) -> f64 {
     }
 }
 
+/// Rounds `value` to `decimals` fractional digits using [`js_round`], matching `roundTo` in TS.
 pub fn round_to(value: f64, decimals: u32) -> f64 {
     let factor = match decimals {
         1 => 10.0,
@@ -42,6 +49,7 @@ pub fn round_to(value: f64, decimals: u32) -> f64 {
     }
 }
 
+/// Computes spherical surface distance in kilometers (`R = 6371.0088 km`).
 pub fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let r = 6371.0088;
     let rad = std::f64::consts::PI / 180.0;
@@ -58,12 +66,23 @@ pub fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
 #[inline]
 fn to_micro_key(v: f64) -> i64 {
     let mut k = js_round(v * 1_000_000.0) as i64;
-    if k >= 1_440_000_000 || k < 0 {
+    if !(0..1_440_000_000).contains(&k) {
         k = 0;
     }
     k
 }
 
+fn normalize_sorted_departures(departures_mod1440_input: &[f64]) -> Vec<f64> {
+    let mut unique = BTreeSet::<i64>::new();
+    for &d in departures_mod1440_input {
+        unique.insert(to_micro_key(mod1440(d)));
+    }
+    unique.into_iter().map(|k| k as f64 / 1_000_000.0).collect()
+}
+
+/// Evaluates all-day WaitGrade effective headway (`H_eff`) over the active window
+/// `W = max(720, 1080 - t_fast_min)` using exact quadratic excision of the worst gap block.
+/// Returns `h_eff = None` and `display_grade = Dash` when no departures exist.
 pub fn compute_h_eff(
     departures_mod1440_input: &[f64],
     t_fast_min: f64,
@@ -72,11 +91,7 @@ pub fn compute_h_eff(
     let w = (1080.0 - t_fast_min).max(720.0);
     let m = 1440.0 - w;
 
-    let mut unique = BTreeSet::<i64>::new();
-    for &d in departures_mod1440_input {
-        unique.insert(to_micro_key(mod1440(d)));
-    }
-    let raw: Vec<f64> = unique.into_iter().map(|k| k as f64 / 1_000_000.0).collect();
+    let raw = normalize_sorted_departures(departures_mod1440_input);
     let n = raw.len();
 
     if n == 0 {
@@ -240,21 +255,22 @@ pub fn compute_h_eff(
     }
 }
 
+/// Weekday morning peak window `[07:00, 09:00)` in minutes since midnight.
 pub const WEEKDAY_AM_PEAK: (f64, f64) = (420.0, 540.0);
+/// Weekday midday base window `[10:00, 15:00)` in minutes since midnight.
 pub const WEEKDAY_MIDDAY: (f64, f64) = (600.0, 900.0);
+/// Weekday evening peak window `[16:30, 18:30)` in minutes since midnight.
 pub const WEEKDAY_PM_PEAK: (f64, f64) = (990.0, 1110.0);
 
+/// Evaluates effective headway (`H_eff` rounded to 1 decimal) strictly inside `[start_min, end_min)`.
+/// Accounts for the post-window headway gap to the next departure (wrapping across midnight).
 pub fn compute_window_h_eff(
     departures_mod1440_input: &[f64],
     start_min: f64,
     end_min: f64,
     tier: DistanceTier,
 ) -> TimeWindowMetrics {
-    let mut unique = BTreeSet::<i64>::new();
-    for &d in departures_mod1440_input {
-        unique.insert(to_micro_key(mod1440(d)));
-    }
-    let raw: Vec<f64> = unique.into_iter().map(|k| k as f64 / 1_000_000.0).collect();
+    let raw = normalize_sorted_departures(departures_mod1440_input);
     if raw.is_empty() || end_min <= start_min {
         return TimeWindowMetrics {
             h_eff: None,
@@ -326,4 +342,3 @@ pub fn compute_weekday_periods(
         ),
     }
 }
-

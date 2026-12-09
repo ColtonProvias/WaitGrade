@@ -1,16 +1,16 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {modePillHtml} from '../design-system/icons.js';
-import {loadEdgeFeedState, loadEdgeIndex} from '../data/edge.js';
+import {
+  applyEdgePageHeaders,
+  loadEdgeFeedState,
+  loadEdgeIndex,
+} from '../data/edge.js';
 import type {CuratedMetaEntry, FeedMetaEntry} from '../core/types.js';
 
 export const prerender = false;
 
-Astro.response.headers.set('X-WaitGrade-Spec', '0.3');
-Astro.response.headers.set(
-  'Cache-Control',
-  'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
-);
+applyEdgePageHeaders(Astro.response, true);
 
 const index = await loadEdgeIndex(Astro.request);
 const feedState = await loadEdgeFeedState(Astro.request);
