@@ -113,6 +113,44 @@ export interface TripComparison {
 /** Geographic region bucket used for directory filtering. */
 export type RegionId = 'bay-area' | 'nyc' | 'chicago' | 'national' | 'japan';
 
+/** Physical relationship classifying a transfer edge. */
+export type TransferKind = 'in-station' | 'same-complex' | 'street-walk';
+
+/** Representative transfer or access/egress walk segment between transit legs. */
+export interface JourneyTransfer {
+  atStopName: string;
+  toStopName?: string;
+  walkMin: number;
+  kind?: TransferKind;
+  waitMinTypical: number;
+  label?: string;
+}
+
+/** One representative transit leg in a multi-hop corridor itinerary. */
+export interface JourneyLeg {
+  feedId: string;
+  operator: string;
+  serviceName: string;
+  mode: ModeCode;
+  fromStopName: string;
+  toStopName: string;
+  rideMinTypical?: number;
+  transferAfter?: JourneyTransfer;
+}
+
+/** Summary of transfer chain structure and representative hops for multi-agency corridors. */
+export interface TransferSummary {
+  maxTransfers: number;
+  typicalTransfers: number;
+  includesWalkTransfer: boolean;
+  totalWalkMinTypical: number;
+  spansMultipleDays: boolean;
+  accessWalk?: JourneyTransfer;
+  egressWalk?: JourneyTransfer;
+  representativeLegs: JourneyLeg[];
+  bottleneckNote?: string;
+}
+
 /** Complete origin-destination trip convenience snapshot. */
 export interface TripSnapshot {
   originCode: string;
@@ -138,6 +176,7 @@ export interface TripSnapshot {
   };
   source: string;
   comparisons?: TripComparison[];
+  transferSummary?: TransferSummary;
 }
 
 /** Reachable destination row rendered on a station convenience board. */
@@ -246,6 +285,7 @@ export interface FeedScheduleShard {
   name: string;
   defaultMode: ModeCode;
   allowTransfers: boolean;
+  tzOffsetMin?: number;
   dates: {weekday: string; saturday: string; sunday: string};
   stops: FeedStopRecord[];
   routes: FeedRouteRecord[];
@@ -259,7 +299,7 @@ export interface FeedScheduleShard {
 /** Site-wide station and featured trip directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;
-  specVersion: '0.2';
+  specVersion: '0.3';
   feedMeta?: Record<
     string,
     {
@@ -269,6 +309,7 @@ export interface SiteIndex {
       tripCount: number;
     }
   >;
+  feedGraph?: Record<string, string[]>;
   stations: Array<{
     code: string;
     slug: string;

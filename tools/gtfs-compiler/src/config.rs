@@ -64,6 +64,7 @@ pub struct FeedDataConfig {
     pub region: RegionId,
     pub default_city: String,
     pub default_locode: String,
+    pub tz_offset_min: i16,
     pub code_prefix: Option<String>,
     pub rail_only: bool,
     pub exclude_route_types: Option<Vec<String>>,
@@ -263,12 +264,28 @@ pub struct CuratedDataConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TransferOverrideConfig {
+    pub from_feed: String,
+    pub from_stop_id: String,
+    pub to_feed: String,
+    pub to_stop_id: String,
+    pub walk_min: u8,
+    pub kind: waitgrade_core::types::TransferKind,
+    pub label: Option<String>,
+    pub bidirectional: Option<bool>,
+    pub blocked: Option<bool>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LoadedDataConfig {
     pub target_date: String,
     pub city_locode_map: IndexMap<String, String>,
     pub feeds: Vec<FeedDataConfig>,
     pub regions: Vec<RegionDataConfig>,
     pub curated: Vec<CuratedDataConfig>,
+    #[serde(default)]
+    pub transfers: Vec<TransferOverrideConfig>,
 }
 
 pub fn slugify_with_fallback(raw: &str, fallback: &str) -> String {

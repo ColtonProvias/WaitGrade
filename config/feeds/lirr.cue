@@ -9,6 +9,7 @@ feeds: "lirr": {
 	"region":                "nyc"
 	"defaultCity":           "Long Island, NY"
 	"defaultLocode":         "USNYC"
+	"tzOffsetMin":           -300
 	"codePrefix":            "LI"
 	"railOnly":              true
 	"autoIndexRail":         true

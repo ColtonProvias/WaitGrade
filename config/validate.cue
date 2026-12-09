@@ -6,6 +6,7 @@ import (
 	"waitgrade.org/waitgrade/config/feeds"
 	"waitgrade.org/waitgrade/config/regions"
 	"waitgrade.org/waitgrade/config/schema"
+	"waitgrade.org/waitgrade/config/transfers"
 )
 
 targetDate:    schema.#IsoDate
@@ -19,6 +20,9 @@ allRegions: regions.regions
 
 allCurated: [string]: schema.#CuratedConfig
 allCurated: curated.curated
+
+allTransfers: [...schema.#TransferOverride]
+allTransfers: transfers.transfers
 
 _validFeedIds: {
 	for id, _ in allFeeds {
@@ -152,5 +156,9 @@ _foreignKeyChecks: {
 				"cur_sup:\(cKey):\(dIdx)": string & _stationOwners[sup.stationCode]
 			}
 		}
+	}
+	for tIdx, tr in allTransfers {
+		"xfer_from:\(tIdx)": true & _validFeedIds[tr.fromFeed]
+		"xfer_to:\(tIdx)":   true & _validFeedIds[tr.toFeed]
 	}
 }

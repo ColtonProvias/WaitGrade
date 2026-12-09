@@ -9,6 +9,7 @@ feeds: "caltrain": {
 	"region":                "bay-area"
 	"defaultCity":           "San Francisco Peninsula, CA"
 	"defaultLocode":         "USSFO"
+	"tzOffsetMin":           -480
 	"codePrefix":            "CT"
 	"railOnly":              true
 	"autoIndexRail":         true

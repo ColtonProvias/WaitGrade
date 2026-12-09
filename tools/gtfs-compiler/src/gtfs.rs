@@ -920,6 +920,7 @@ pub fn build_schedule_shard(
     name: &str,
     default_mode: ModeCode,
     allow_transfers: bool,
+    tz_offset_min: i16,
     feed: &GtfsFeed,
     rep_dates: &RepresentativeDatesMap,
     stop_slug_by_id: &HashMap<String, String>,
@@ -1117,6 +1118,7 @@ pub fn build_schedule_shard(
         name: name.to_string(),
         default_mode,
         allow_transfers,
+        tz_offset_min: Some(tz_offset_min),
         dates: ServiceDates {
             weekday: rep_dates.weekday.date.clone(),
             saturday: rep_dates.saturday.date.clone(),

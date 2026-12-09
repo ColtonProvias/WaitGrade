@@ -730,18 +730,22 @@ const examples = [
             active window <code>W = max(720, 1080 − T_fast)</code>.
           </div>
           <div>
-            <strong>Transfer penalty (v0.2):</strong> One-transfer options add{' '}
-            <code>P_xfer ∈ &#123;4m, 5m, 7m, 9m&#125;</code> based on hub
-            distinct service count for generalized arrival{' '}
-            <code>eff_arr = arr + P_xfer</code>, while <code>durCap</code>,{' '}
-            <code>T_fast</code>, and shown durations remain physical clock
-            minutes.
+            <strong>Transfer &amp; walk discomfort (v0.3):</strong> In-station
+            transfers add <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code>;
+            walkable/cross-agency hops add{' '}
+            <code>
+              max(P_hub(u), P_hub(v)) + round(0.5 × walk_min) + (2m if
+              cross_agency)
+            </code>{' '}
+            to generalized arrival across up to 2–4 transfers (normalized via
+            UTC), while <code>durCap</code>, <code>T_fast</code>, and shown
+            durations remain true physical clock minutes.
           </div>
           <div>
             <strong>Weekday Peak vs. Midday:</strong> Supporting windows
-            evaluate <code>AM Peak (06:30–09:30)</code>,{' '}
-            <code>Midday (09:30–16:00)</code>, and{' '}
-            <code>PM Peak (16:00–19:00)</code> without altering the 18-hour
+            evaluate <code>AM Peak (07:00–09:00)</code>,{' '}
+            <code>Midday (10:00–15:00)</code>, and{' '}
+            <code>PM Peak (16:30–18:30)</code> without altering the 18-hour
             headline grade.
           </div>
           <div>

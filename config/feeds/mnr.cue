@@ -9,6 +9,7 @@ feeds: "mnr": {
 	"region":                "nyc"
 	"defaultCity":           "Hudson Valley & CT"
 	"defaultLocode":         "USNYC"
+	"tzOffsetMin":           -300
 	"codePrefix":            "MN"
 	"railOnly":              true
 	"autoIndexRail":         true

@@ -9,6 +9,7 @@ feeds: "cta": {
 	"region":                "chicago"
 	"defaultCity":           "Chicago, IL"
 	"defaultLocode":         "USCHI"
+	"tzOffsetMin":           -360
 	"codePrefix":            "CT"
 	"railOnly":              true
 	"mergeTransfers":        true

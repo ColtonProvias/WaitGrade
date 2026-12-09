@@ -7,22 +7,25 @@ use std::time::Instant;
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde::Serialize;
-use waitgrade_core::headway::{js_round, round_to};
+use waitgrade_core::headway::{compute_h_eff, haversine_km, js_round, round_to};
 use waitgrade_core::pareto::{
     build_od_summary, evaluate_multi_tier_pair, make_piecewise_departures, ServiceTierDef,
 };
+use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
 };
-use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
+use waitgrade_core::shard_io::{
+    read_shard_capnp, write_shard_capnp, write_transfer_graph_capnp, LoadedShard,
+    LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION,
+};
 use waitgrade_core::tiers::{display_grade_rank, tier_for_distance, TIER_ORDER};
 use waitgrade_core::types::{
     BestByTier, BranchPosition, DisplayGrade, DistanceTier, FeedScheduleShard, Itinerary, ModeCode,
     OdDayEvaluation, ServiceDates, StationDestinationRow, StationHubSnapshot,
     StationImportanceMeta, StationServiceBranch, StationServiceLine, StationServiceSummary,
-    TierWinner, TripComparison, TripSnapshot,
+    TierWinner, TransferEdgeRecord, TransferGraphFile, TransferKind, TripComparison, TripSnapshot,
 };
-use waitgrade_core::headway::compute_h_eff;
 
 use crate::calendar::today_utc_iso;
 use crate::config::{
@@ -452,6 +455,7 @@ fn build_curated_trip(
         dates: cfg.dates.clone(),
         source: cfg.source.clone(),
         comparisons: None,
+        transfer_summary: None,
     }
 }
 
@@ -705,6 +709,263 @@ fn compute_station_weekday_trips(
     total
 }
 
+fn build_transfer_graph(
+    config: &LoadedDataConfig,
+    feed_shards: &HashMap<String, FeedScheduleShard>,
+    loaded_shards: &HashMap<String, LoadedShard>,
+    shard_stop_lookup: &HashMap<String, HashMap<String, usize>>,
+    registry: &[RegistryEntry],
+    feed_stop_to_slug: &HashMap<String, String>,
+    idx_by_slug: &HashMap<String, usize>,
+) -> TransferGraphFile {
+    type EdgeKey = (String, String, String, String);
+    let mut blocked = HashSet::<EdgeKey>::new();
+    let mut edge_map = BTreeMap::<EdgeKey, TransferEdgeRecord>::new();
+
+    for tr in &config.transfers {
+        if tr.blocked == Some(true) {
+            blocked.insert((
+                tr.from_feed.clone(),
+                tr.from_stop_id.clone(),
+                tr.to_feed.clone(),
+                tr.to_stop_id.clone(),
+            ));
+            if tr.bidirectional.unwrap_or(true) {
+                blocked.insert((
+                    tr.to_feed.clone(),
+                    tr.to_stop_id.clone(),
+                    tr.from_feed.clone(),
+                    tr.from_stop_id.clone(),
+                ));
+            }
+        }
+    }
+
+    // Layer 1: CUE curated overrides
+    for tr in &config.transfers {
+        if tr.blocked == Some(true) {
+            continue;
+        }
+        let has_from = shard_stop_lookup
+            .get(&tr.from_feed)
+            .is_some_and(|m| m.contains_key(&tr.from_stop_id));
+        let has_to = shard_stop_lookup
+            .get(&tr.to_feed)
+            .is_some_and(|m| m.contains_key(&tr.to_stop_id));
+        if !has_from || !has_to {
+            eprintln!(
+                "[warn] Transfer override {}:{} -> {}:{} skipped (stop not found in compiled shard)",
+                tr.from_feed, tr.from_stop_id, tr.to_feed, tr.to_stop_id
+            );
+            continue;
+        }
+        let fwd_key = (
+            tr.from_feed.clone(),
+            tr.from_stop_id.clone(),
+            tr.to_feed.clone(),
+            tr.to_stop_id.clone(),
+        );
+        edge_map.insert(
+            fwd_key,
+            TransferEdgeRecord {
+                from_feed: tr.from_feed.clone(),
+                from_stop_id: tr.from_stop_id.clone(),
+                to_feed: tr.to_feed.clone(),
+                to_stop_id: tr.to_stop_id.clone(),
+                walk_min: tr.walk_min,
+                kind: tr.kind,
+                label: tr.label.clone(),
+            },
+        );
+        if tr.bidirectional.unwrap_or(true) {
+            let rev_key = (
+                tr.to_feed.clone(),
+                tr.to_stop_id.clone(),
+                tr.from_feed.clone(),
+                tr.from_stop_id.clone(),
+            );
+            edge_map.insert(
+                rev_key,
+                TransferEdgeRecord {
+                    from_feed: tr.to_feed.clone(),
+                    from_stop_id: tr.to_stop_id.clone(),
+                    to_feed: tr.from_feed.clone(),
+                    to_stop_id: tr.from_stop_id.clone(),
+                    walk_min: tr.walk_min,
+                    kind: tr.kind,
+                    label: tr.label.clone(),
+                },
+            );
+        }
+    }
+
+    // Layer 2: Co-located crosswalk station links across distinct feeds
+    for entry in registry {
+        if entry.feed_stops.len() < 2 {
+            continue;
+        }
+        let mut pts: Vec<(&str, &str, f64, f64)> = Vec::new();
+        for (f_id, stop_ids) in &entry.feed_stops {
+            let (Some(sh), Some(stop_map)) =
+                (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
+            else {
+                continue;
+            };
+            for sid in stop_ids {
+                if let Some(&st_idx) = stop_map.get(sid) {
+                    let st = &sh.stops[st_idx];
+                    pts.push((f_id.as_str(), sid.as_str(), st.lat, st.lon));
+                }
+            }
+        }
+        for i in 0..pts.len() {
+            for j in (i + 1)..pts.len() {
+                if pts[i].0 == pts[j].0 {
+                    continue;
+                }
+                let dist_m =
+                    js_round(haversine_km(pts[i].2, pts[i].3, pts[j].2, pts[j].3) * 1000.0);
+                let walk_min = ((2.0 + 1.3 * dist_m / 75.0).ceil() as u8).clamp(3, 15);
+                for (u, v) in [(i, j), (j, i)] {
+                    let key = (
+                        pts[u].0.to_string(),
+                        pts[u].1.to_string(),
+                        pts[v].0.to_string(),
+                        pts[v].1.to_string(),
+                    );
+                    if !blocked.contains(&key) && !edge_map.contains_key(&key) {
+                        edge_map.insert(
+                            key,
+                            TransferEdgeRecord {
+                                from_feed: pts[u].0.to_string(),
+                                from_stop_id: pts[u].1.to_string(),
+                                to_feed: pts[v].0.to_string(),
+                                to_stop_id: pts[v].1.to_string(),
+                                walk_min,
+                                kind: TransferKind::SameComplex,
+                                label: Some(entry.name.clone()),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // Layer 3: Deterministic spatial-grid walkable links across feeds
+    struct StopPt<'a> {
+        feed_id: &'a str,
+        stop_id: &'a str,
+        lat: f64,
+        lon: f64,
+        is_major: bool,
+    }
+    let mut feed_keys: Vec<&String> = feed_shards.keys().collect();
+    feed_keys.sort();
+
+    let mut stop_pts = Vec::<StopPt<'_>>::new();
+    let mut grid = HashMap::<(i32, i32), Vec<usize>>::new();
+    let cell_deg = 0.02_f64;
+
+    for f_id in feed_keys {
+        let sh = &feed_shards[f_id];
+        let ls = loaded_shards.get(f_id);
+        let is_rail_hub_feed = matches!(
+            f_id.as_str(),
+            "amtrak" | "caltrain" | "lirr" | "mnr" | "njt-rail" | "metra"
+        );
+        for (st_idx, st) in sh.stops.iter().enumerate() {
+            let key = format!("{f_id}:{}", st.id);
+            let is_feat = feed_stop_to_slug
+                .get(&key)
+                .and_then(|sl| idx_by_slug.get(sl))
+                .is_some_and(|&ri| registry[ri].is_featured);
+            let is_hub_stop = is_rail_hub_feed
+                && ls.is_some_and(|loaded| {
+                    loaded.derived.is_terminus[st_idx]
+                        || loaded.derived.hub_transfer_penalty[st_idx] >= 5
+                });
+            let is_major = is_feat || is_hub_stop;
+
+            let pt_idx = stop_pts.len();
+            let clat = (st.lat / cell_deg).floor() as i32;
+            let clon = (st.lon / cell_deg).floor() as i32;
+            stop_pts.push(StopPt {
+                feed_id: f_id.as_str(),
+                stop_id: st.id.as_str(),
+                lat: st.lat,
+                lon: st.lon,
+                is_major,
+            });
+            grid.entry((clat, clon)).or_default().push(pt_idx);
+        }
+    }
+
+    for i in 0..stop_pts.len() {
+        let p_i = &stop_pts[i];
+        let clat = (p_i.lat / cell_deg).floor() as i32;
+        let clon = (p_i.lon / cell_deg).floor() as i32;
+        for dlat in -1..=1 {
+            for dlon in -1..=1 {
+                let Some(bucket) = grid.get(&(clat + dlat, clon + dlon)) else {
+                    continue;
+                };
+                for &j in bucket {
+                    if j <= i {
+                        continue;
+                    }
+                    let p_j = &stop_pts[j];
+                    if p_i.feed_id == p_j.feed_id {
+                        continue;
+                    }
+                    let km = haversine_km(p_i.lat, p_i.lon, p_j.lat, p_j.lon);
+                    if km > 2.0 {
+                        continue;
+                    }
+                    let dist_m = km * 1000.0;
+                    let walk_min = (2.0 + 1.3 * dist_m / 75.0).ceil() as u8;
+                    let both_major = p_i.is_major && p_j.is_major;
+                    if !((both_major && walk_min <= 25) || walk_min <= 15) {
+                        continue;
+                    }
+                    let kind = if dist_m <= 120.0 {
+                        TransferKind::SameComplex
+                    } else {
+                        TransferKind::StreetWalk
+                    };
+                    for (u, v) in [(p_i, p_j), (p_j, p_i)] {
+                        let key = (
+                            u.feed_id.to_string(),
+                            u.stop_id.to_string(),
+                            v.feed_id.to_string(),
+                            v.stop_id.to_string(),
+                        );
+                        if !blocked.contains(&key) && !edge_map.contains_key(&key) {
+                            edge_map.insert(
+                                key,
+                                TransferEdgeRecord {
+                                    from_feed: u.feed_id.to_string(),
+                                    from_stop_id: u.stop_id.to_string(),
+                                    to_feed: v.feed_id.to_string(),
+                                    to_stop_id: v.stop_id.to_string(),
+                                    walk_min,
+                                    kind,
+                                    label: None,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    TransferGraphFile {
+        schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
+        edges: edge_map.into_values().collect(),
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FeedMetaEntry {
@@ -765,6 +1026,7 @@ struct SiteIndexOut {
     generated_at: String,
     spec_version: &'static str,
     feed_meta: BTreeMap<String, FeedMetaEntry>,
+    feed_graph: BTreeMap<String, Vec<String>>,
     stations: Vec<SiteIndexStationOut>,
     featured_trips: Vec<SiteIndexTripOut>,
 }
@@ -900,6 +1162,7 @@ pub fn compile_single_feed(
         &cfg.name,
         cfg.mode,
         cfg.default_allow_transfers,
+        cfg.tz_offset_min,
         &feed,
         &rep_dates,
         &stop_slug_by_id,
@@ -1318,6 +1581,7 @@ pub fn run_compile(
                 let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
                     let mut next = prev.clone();
                     next.allow_transfers = cfg.default_allow_transfers;
+                    next.tz_offset_min = Some(cfg.tz_offset_min);
                     for st in &mut next.stops {
                         if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id)) {
                             if let Some(&r_idx) = idx_by_slug.get(reg_slug) {
@@ -1354,6 +1618,7 @@ pub fn run_compile(
                         &cfg.name,
                         cfg.mode,
                         cfg.default_allow_transfers,
+                        cfg.tz_offset_min,
                         &lf.feed,
                         &lf.rep_dates,
                         &stop_slug_by_id,
@@ -1404,6 +1669,22 @@ pub fn run_compile(
         }
         shard_stop_lookup.insert(f_id.clone(), m);
     }
+
+    let transfer_graph = build_transfer_graph(
+        config,
+        &feed_shards,
+        &loaded_shards,
+        &shard_stop_lookup,
+        &registry,
+        &feed_stop_to_slug,
+        &idx_by_slug,
+    );
+    let transfer_capnp_bytes = write_transfer_graph_capnp(&transfer_graph)?;
+    let loaded_transfers = LoadedTransferGraph::from_bytes(&transfer_capnp_bytes)?;
+    let loaded_shard_refs: HashMap<String, &LoadedShard> = loaded_shards
+        .iter()
+        .map(|(k, v)| (k.clone(), v))
+        .collect();
 
     let mut station_importance = HashMap::<String, StationImportanceMeta>::new();
     for entry in &mut registry {
@@ -1614,7 +1895,7 @@ pub fn run_compile(
                     })
                 })
                 .collect();
-            match evaluate_trip_across_shards(
+            let eval_opt = evaluate_trip_across_shards(
                 Some(&orig.code),
                 &orig.slug,
                 &orig.name,
@@ -1622,7 +1903,37 @@ pub fn run_compile(
                 &dest.slug,
                 &dest.name,
                 &shard_entries,
-            ) {
+            )
+            .or_else(|| {
+                let orig_fs: Vec<(String, Vec<String>)> = orig
+                    .feed_stops
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                let dest_fs: Vec<(String, Vec<String>)> = dest
+                    .feed_stops
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                evaluate_multihop_trip(
+                    &MultihopEndpoint {
+                        code: Some(&orig.code),
+                        slug: &orig.slug,
+                        name: &orig.name,
+                        feed_stops: &orig_fs,
+                    },
+                    &MultihopEndpoint {
+                        code: Some(&dest.code),
+                        slug: &dest.slug,
+                        name: &dest.name,
+                        feed_stops: &dest_fs,
+                    },
+                    &loaded_shard_refs,
+                    &loaded_transfers,
+                    false,
+                )
+            });
+            match eval_opt {
                 Some(trip) => TripEvalOutcome::Ok {
                     key: format!("{}__{}", orig.slug, dest.slug),
                     trip,
@@ -1788,6 +2099,43 @@ pub fn run_compile(
             .map_err(|e| format!("write {}: {e}", capnp_path.display()))?;
     }
 
+    let transfer_capnp_path = out_root.join("transfers.capnp.bin");
+    fs::write(&transfer_capnp_path, &transfer_capnp_bytes)
+        .map_err(|e| format!("write {}: {e}", transfer_capnp_path.display()))?;
+    if emit_json_shards {
+        let jbytes = to_js_json_bytes(&transfer_graph)?;
+        write_json("transfers.json", &jbytes, 1500 * 1024)?;
+    }
+
+    let mut feed_graph_sets = BTreeMap::<String, std::collections::BTreeSet<String>>::new();
+    for f_id in &feed_ids_sorted {
+        feed_graph_sets.entry((*f_id).clone()).or_default();
+    }
+    for (src, dsts) in loaded_transfers.feed_adjacency() {
+        let entry = feed_graph_sets.entry(src.clone()).or_default();
+        for dst in dsts {
+            if dst != src {
+                entry.insert(dst.clone());
+            }
+        }
+    }
+    for reg_entry in &registry {
+        if reg_entry.feed_stops.len() >= 2 {
+            let fids: Vec<&String> = reg_entry.feed_stops.keys().collect();
+            for &f1 in &fids {
+                for &f2 in &fids {
+                    if f1 != f2 {
+                        feed_graph_sets.entry(f1.clone()).or_default().insert(f2.clone());
+                    }
+                }
+            }
+        }
+    }
+    let feed_graph: BTreeMap<String, Vec<String>> = feed_graph_sets
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().collect()))
+        .collect();
+
     registry.sort_by(|a, b| {
         b.is_featured
             .cmp(&a.is_featured)
@@ -1884,8 +2232,9 @@ pub fn run_compile(
 
     let index = SiteIndexOut {
         generated_at: format!("{max_rep_date}T00:00:00.000Z"),
-        spec_version: "0.2",
+        spec_version: "0.3",
         feed_meta,
+        feed_graph,
         stations: stations_out,
         featured_trips: featured_trips_out,
     };
@@ -1893,11 +2242,12 @@ pub fn run_compile(
     write_json("index.json", &idx_bytes, 1500 * 1024)?;
 
     println!(
-        "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
+        "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
         file_count,
         index.stations.len(),
         trip_snapshots.len(),
         feed_shards.len(),
+        transfer_graph.edges.len(),
         out_root
             .file_name()
             .and_then(|s| s.to_str())

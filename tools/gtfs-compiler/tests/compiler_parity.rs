@@ -190,6 +190,7 @@ fn exported_config_loads_and_validates() {
     assert_eq!(cfg.feeds.len(), 13);
     assert_eq!(cfg.regions.len(), 4);
     assert_eq!(cfg.curated.len(), 2);
+    assert!(cfg.transfers.len() >= 8);
     assert!(cfg.feeds.iter().any(|f| f.id == "caltrain"));
 }
 
@@ -219,6 +220,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         region: RegionId::BayArea,
         default_city: "San Francisco, CA".to_string(),
         default_locode: "USSFO".to_string(),
+        tz_offset_min: -480,
         code_prefix: Some("MN".to_string()),
         rail_only: true,
         exclude_route_types: None,
@@ -272,6 +274,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         "Mini Rail",
         ModeCode::Rail,
         true,
+        -480,
         &feed1,
         &rep_dates,
         &stop_slugs,
@@ -289,6 +292,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         "Mini Rail",
         ModeCode::Rail,
         true,
+        -480,
         &feed2,
         &rep2,
         &stop_slugs,
@@ -406,6 +410,10 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     )
     .expect("run_compile from capnp-only shards");
     let map_capnp = collect_files_map(&out_capnp_only);
+    assert!(
+        map_capnp.contains_key("transfers.capnp.bin"),
+        "expected transfers.capnp.bin in compiled output"
+    );
     for (rel, bytes_capnp) in &map_capnp {
         assert_eq!(
             bytes_capnp, &map_a[rel],
