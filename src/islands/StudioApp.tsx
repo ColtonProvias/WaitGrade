@@ -14,6 +14,7 @@ import {
   PAPER_SPECS,
   groupDestinationsForServiceView,
   groupDestinationsForTrackView,
+  maxRowsPerPosterGroup,
   renderPosterSvg,
   type StudioPaperId,
   type StudioTabId,
@@ -298,6 +299,7 @@ export default function StudioApp({ bundle, allStations }: StudioAppProps) {
 
   const serviceGroups = useMemo(() => groupDestinationsForServiceView(station), [station]);
   const trackGroups = useMemo(() => groupDestinationsForTrackView(station), [station]);
+  const activePortraitGroups = tab === "01A" ? serviceGroups : trackGroups;
 
   const tlStops: TimelineStopInput[] = useMemo(() => {
     if (activeLineStrip && activeLineStrip.stations.length > 1) {
@@ -523,7 +525,7 @@ export default function StudioApp({ bundle, allStations }: StudioAppProps) {
                   </div>
 
                   <div style="padding:18px 26px; flex:1; display:flex; flex-direction:column; gap:14px; overflow:hidden;">
-                    {(tab === "01A" ? serviceGroups : trackGroups).map((grp) => (
+                    {activePortraitGroups.map((grp) => (
                       <div key={grp.groupLabel}>
                         <div style="display:flex; align-items:center; gap:8px; padding:5px 10px; background:#F1F5F9; border:1px solid #CBD5E1; border-radius:4px; margin-bottom:6px;">
                           <span dangerouslySetInnerHTML={{ __html: modePillHtml(grp.mode) }} />
@@ -532,7 +534,7 @@ export default function StudioApp({ bundle, allStations }: StudioAppProps) {
                           </span>
                         </div>
                         <div style="display:flex; flex-direction:column;">
-                          {grp.rows.slice(0, 9).map((row) => (
+                          {grp.rows.slice(0, maxRowsPerPosterGroup(activePortraitGroups.length)).map((row) => (
                             <div
                               key={`${grp.groupLabel}-${row.destSlug}-${row.operator}`}
                               style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 4px; border-bottom:1px solid #E2E8F0;"

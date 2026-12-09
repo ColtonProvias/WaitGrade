@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-08T23:43:16.633Z",
+  "generatedAt": "2026-12-09T02:36:40.406Z",
   "specVersion": "0.1",
   "totalFiles": 211,
-  "totalBytes": 3841749,
+  "totalBytes": 5142946,
   "files": {
     "feeds/amtrak.schedule.json": {
       "bytes": 143952,
@@ -57,192 +57,192 @@
       "sha256": "543a97f1df00480e16ce857f8f55c99776603ef4324cd0e69413056894d43f6f"
     },
     "index.json": {
-      "bytes": 558798,
-      "sha256": "b92607d42b215cb774fadb974df5cf3077aa8e49a13a978890e3f6baca9e3fc4"
+      "bytes": 558869,
+      "sha256": "c997eed5b4e2b7f4c73ac122f9d4b82e411aab7b7bd67c0318e182ef715fa109"
     },
     "lines/caltrain__mainline.json": {
       "bytes": 24924,
       "sha256": "15312eafa628111f984c54e987386b4e7d0e862fb334c04cca02dc132288d5b6"
     },
     "stations/12th-st-oakland.json": {
-      "bytes": 4005,
-      "sha256": "88d47c290bd01a0b4e7bcdb11f032562f90ab1a36ad120e607739bc9cbc122b2"
+      "bytes": 13505,
+      "sha256": "066b6aba486abe9ca8e3e79eacd79a8036f778d2ba1f761f90bb9a67d98d9066"
     },
     "stations/14-st-union-sq.json": {
-      "bytes": 4215,
-      "sha256": "2afc3c35b49158a46bbbd7970f5161c2490dfecdd48f50b83d77849c7786739e"
+      "bytes": 59439,
+      "sha256": "8c8197b8673a3710c87deb0679d6ee284a2a99ec767a6956328e50434b2619ca"
     },
     "stations/antioch.json": {
-      "bytes": 3924,
-      "sha256": "26047c926984efddafd423ee9c62d3105c5d596db6d92b4e4b7db87fc8cd76f6"
+      "bytes": 8216,
+      "sha256": "0a3d12462965c0b54857f442783303108dbff1b5fa28e959df55571aaf974b1b"
     },
     "stations/atlantic-barclays.json": {
-      "bytes": 4452,
-      "sha256": "c2b0a1fac146c539b9c52b631d9f7c24b251a0f9450662c264540c3e496e88ff"
+      "bytes": 77971,
+      "sha256": "8aca461aa264d0cfe98398fe7fd8784a8232b805e02d20d0a16b0908b0a34d7f"
     },
     "stations/berryessa.json": {
-      "bytes": 4141,
-      "sha256": "fee487edceee5ef2cd936d4655735f8602d16cf8ece0f3c45479e4b6ede934e5"
+      "bytes": 16489,
+      "sha256": "b4885b3c1e627c7d7f8297c26c7cae083bc8a7af157e7ceb4a3a54d27b4c8005"
     },
     "stations/boston-south.json": {
-      "bytes": 4494,
-      "sha256": "091783bfc06c699d715185e600eaeb2f79071e3a81fe2dcb5f062e2373125f9e"
+      "bytes": 20259,
+      "sha256": "4299b299a4d8e54d12b71697bc49bb776b2ff2697e6fc15328381f408398b91b"
     },
     "stations/broadway.json": {
       "bytes": 1397,
       "sha256": "67c0d2e9fe4a0a836f4184604d10d78e6390751ada1cc784813b29258d773846"
     },
     "stations/chicago-union.json": {
-      "bytes": 4478,
-      "sha256": "acb4576186ebfb572415b1c2f6f8bb10820a86f0fa52acfb4919c6403b3c2d2f"
+      "bytes": 117681,
+      "sha256": "bd7c1d080f066168b0dea9bd9e128c3d86885f4509e9dc335c0acf03af65a65a"
     },
     "stations/clark-lake.json": {
-      "bytes": 4300,
-      "sha256": "623f825d603508e759ad89f45968eb998823bdb2c5d374e48e36bfb5aaa6c2ee"
+      "bytes": 32766,
+      "sha256": "7ebc2184ad3c82cee8eb072a281cd8671a54557cfe0b0fb5b688091b0c8b0ef4"
     },
     "stations/daly-city.json": {
-      "bytes": 4030,
-      "sha256": "be4cbf92d44e9c792589f71b23049db228fe021c98d9b4a7740e5fe9707ec842"
+      "bytes": 14421,
+      "sha256": "4d5d0552d7a5cc675f2997fe3737d20b59f377c741f5aeec6eb85ec8510f1d84"
     },
     "stations/davis-evanston.json": {
-      "bytes": 4137,
-      "sha256": "aeaf5fe010694f02ff9c75dbca4c7ec41929134bc34bdc04351518a081eeddc0"
+      "bytes": 14813,
+      "sha256": "8b398058366dd269c2bc4890f2a6bf03bf08c1e47bb9295305e59a140a876ca6"
     },
     "stations/gilroy.json": {
       "bytes": 2458,
       "sha256": "2fd5b59595160e6ad7a795bc52c71ec3e36b4b9d15c6c7ea19ad7bf9f5cc3c4c"
     },
     "stations/grand-central.json": {
-      "bytes": 4632,
-      "sha256": "a67b8519d293fdcec0310eca7d4a84345b8a177cab2b55ab81facf673027d873"
+      "bytes": 88997,
+      "sha256": "e6fceff30568cb7b671d8eb91989fe3790a1b092ef9c7f363d94f752df515560"
     },
     "stations/hoboken.json": {
-      "bytes": 4087,
-      "sha256": "6057a01d8e67128c8536b6b77ca411b95aa30d36c2103d475db3b722399beb86"
+      "bytes": 39987,
+      "sha256": "9981b20c4460e64c1c4dc013176eff372397090d1ac99eed6a6e1a80cd2b509b"
     },
     "stations/jamaica.json": {
-      "bytes": 4218,
-      "sha256": "b5b7389663b84512cf355e21f5009667ba9ac8ccb7f1204eaa8626d3b50d60d8"
+      "bytes": 49358,
+      "sha256": "c91190bb6ee17e5ef18a98dde11ad045ccb33f049367d1fe990ebd72d988fd21"
     },
     "stations/los-angeles-union.json": {
-      "bytes": 4202,
-      "sha256": "a537443487636ac6811fecaf4ea52ef9bdbd99acd945ee5f79425575ceec8274"
+      "bytes": 39285,
+      "sha256": "3a6fa1ebbc96c1f185ced3d6d7ca3087a5d77b890c416a874dce65c80a132b46"
     },
     "stations/millbrae.json": {
-      "bytes": 4695,
-      "sha256": "9ef5275fe46203dfb7afa481ff75410fac4fd46875650b5c09bc037b6fae60ab"
+      "bytes": 18085,
+      "sha256": "4ea71533c08656bb5944f4e317fbe87a1b1c040c1d5282cb14d41583d71a924d"
     },
     "stations/millennium-station.json": {
-      "bytes": 3973,
-      "sha256": "76ca5f678ea5983ef3768e8a1bc2d05f017ea01466f9ba02fe16279ee6a5f229"
+      "bytes": 13871,
+      "sha256": "5de5c7b99708effef39f72c8d1e5ba582f4334ff00ed77aa2b26341066798747"
     },
     "stations/milwaukee.json": {
-      "bytes": 4486,
-      "sha256": "739fdfa0a449103b26d059ff03b2fdcd9c5ca0a78d83473bf9c8fe75bf53d89e"
+      "bytes": 14387,
+      "sha256": "34c8a0f4469b95c59f6d38a07efe03013d2e5cf492d9d5d3392a568da2c9ed33"
     },
     "stations/naperville.json": {
-      "bytes": 4414,
-      "sha256": "657bb3ec9d93f54e40599e95d0fc188714b5c8dd9f8c63cca6a0f92e593a6ef4"
+      "bytes": 27693,
+      "sha256": "01ecadedf1f4d0358d80a4829ec72fee8e3f238eb318ff10ec7f8fa8dcdfcd84"
     },
     "stations/newark.json": {
-      "bytes": 4737,
-      "sha256": "aa6ca0a9fbbd63d63e3557dc61904c6cd696f5b0f6d9212c6b63d047748fe8ce"
+      "bytes": 65052,
+      "sha256": "adbc53489ab1ddf292ceb3702d5973453f1332b3272222b39058946d5a284ab7"
     },
     "stations/ny-moynihan.json": {
-      "bytes": 4821,
-      "sha256": "4b92a81fc20961566b29d205e146ec3f4ece9ac35a197887ef8f6397a04cd42e"
+      "bytes": 173209,
+      "sha256": "322f9c5f683eff2ec26f286aeb0dfe0c74d0e052bbde8c03b25a799d9b329d21"
     },
     "stations/ogilvie-center.json": {
-      "bytes": 4104,
-      "sha256": "2e2382e63636376b48a20b781b7df0e56aa7a1b0d773c20b1a2dfcf1ea46c9a1"
+      "bytes": 31319,
+      "sha256": "aa690bbc1e50ae9a1cb9935328ec2847292c8f652adc6f55ab510643962dc71c"
     },
     "stations/ohare.json": {
-      "bytes": 4144,
-      "sha256": "1338f15d68e78bcbf5c73ca3ef30b481d7d84e8fa968c4e7eee18b88b5c4c162"
+      "bytes": 10085,
+      "sha256": "c9b5d87212b824d481fab667226927eb1fb663e8824278aad36607f2d6eec7aa"
     },
     "stations/palo-alto.json": {
-      "bytes": 4352,
-      "sha256": "773ea79be5850cb8c8319b5f050df8f15776b77dc1d835aacb102a0f67b1d171"
+      "bytes": 8032,
+      "sha256": "7e79bcad9cec4e41dafbc99f2ae81a0f5d9d7c612cf6a6b070762c0bc1b16e1b"
     },
     "stations/philadelphia-30th.json": {
-      "bytes": 4493,
-      "sha256": "a2a6744c3fd66b53c812aa491a2a80545593ab324fbdf03b3f793ba63d7f8c81"
+      "bytes": 48217,
+      "sha256": "69f3bcbf82ac7c29a67f86f0bbf68ebcb70b1646e378c794297616c7151622fb"
     },
     "stations/richmond.json": {
-      "bytes": 4458,
-      "sha256": "13d8365b3d7ed363efef9f4e3229fa8884fbec2450b552930aabd8f1308247df"
+      "bytes": 24797,
+      "sha256": "fcef19f87b469add45908f0f7064b60b76377594cc50ec271d0c1ebed039e5dd"
     },
     "stations/roosevelt-chicago.json": {
-      "bytes": 4182,
-      "sha256": "e327aa2d354026e64ca49a1c66f1c7b77ff8fe74c117fc9817f49ae052591a87"
+      "bytes": 20937,
+      "sha256": "0e8eef5e725e2c88815cba42b6521a784ee70d4cdc5e85f80fa40b563a23025d"
     },
     "stations/sacramento.json": {
-      "bytes": 4323,
-      "sha256": "b7a3e32a22809af6164441217564a4b00245dbd0761d6da50c9527e11dcff18d"
+      "bytes": 21506,
+      "sha256": "52db52d90e0f137d76f9d514f670daea316469fa69c2df4fc60e4aac42b9d43d"
     },
     "stations/san-bruno.json": {
-      "bytes": 4214,
-      "sha256": "c44ad13d0e22ef1396a5137f6f307ee34e8a80ffb0608f09ca953ce50e0e06cc"
+      "bytes": 17520,
+      "sha256": "b09152c46bb6e9993de6a6cabc7bd15b0317d565e4189e7bebc80e092e254214"
     },
     "stations/san-diego.json": {
-      "bytes": 4300,
-      "sha256": "63fc373e06d404632a13fc07290e3ce474cd84e87ca8caa211b5cc8d7a68ef39"
+      "bytes": 9102,
+      "sha256": "5a43e9c3b637024e0c7dec1d14ac72039080c3bb64876e725189cade470154a4"
     },
     "stations/san-francisco-4th-king.json": {
-      "bytes": 4312,
-      "sha256": "485fd9539f0f86ca9d88e8d343dd3a99eb97fe5e922901ad5ddcfec045545a59"
+      "bytes": 14832,
+      "sha256": "4ee6656080c7d17ed258141f97bc10b5ede549cfd8fefacd206a7c2f98cf7556"
     },
     "stations/san-jose-diridon.json": {
-      "bytes": 4905,
-      "sha256": "7cec3944dc0e65c5d88b41a88b2807c49600bf16cdf3e23821283e171933b438"
+      "bytes": 30605,
+      "sha256": "564733b1c4ee653e0fecba001cea0308e6bfbc680b9a50a22dc20a0e0d337d42"
     },
     "stations/sf-embarcadero.json": {
-      "bytes": 4412,
-      "sha256": "998e768ba7a8e8c89a09cd8d5c03c65d50739d28d35fa63a6fc85ae955818fdf"
+      "bytes": 41804,
+      "sha256": "833b1294b86cd2f3f7aee82d3e0046e9d6684d75c9b3c3ac44b045fc83658877"
     },
     "stations/sfo-airport.json": {
-      "bytes": 3972,
-      "sha256": "647da01d126ecdacf2ca03f7c3ffadb2381a3728888d5199d844dba091b99d20"
+      "bytes": 10051,
+      "sha256": "a5e813fd679ba409d4e003a1cb4bd59f9409c1874d67d12687421172d2bac686"
     },
     "stations/shin-osaka.json": {
       "bytes": 4548,
       "sha256": "013eb7658cf3886b8af4a184b8d992e6a7628801be8645df8bcad348714fe334"
     },
     "stations/smart-larkspur.json": {
-      "bytes": 4161,
-      "sha256": "ce7b932a422e5e183c53852b823c51e0d3ce9da3e1fc3f044a1f47927415d342"
+      "bytes": 4460,
+      "sha256": "866a1efb3d6fee203bd4bd8437c2f95752cac86c9e272a9ff2cd9786409c4704"
     },
     "stations/st-louis.json": {
-      "bytes": 4622,
-      "sha256": "a9f372ce81f133b12b0044e088333d68f531337f1d328476e26a9ed4c7af8306"
+      "bytes": 17146,
+      "sha256": "584ef20f5bf84eeaab8f03c4772950baf2c375b263a8b0d93a7aaddbbc3855ac"
     },
     "stations/sunnyvale.json": {
-      "bytes": 4315,
-      "sha256": "42ffdda122da24b1e587d81e7708bdefc8b290feb2049e9839bcc286444641a4"
+      "bytes": 8043,
+      "sha256": "9db87996978de0512e031cee8f9f3feab36e2dedd1d0fad6650102aad9866fe2"
     },
     "stations/times-sq-42-st.json": {
-      "bytes": 4377,
-      "sha256": "89bffe4db64028573041e4076c237e49565dba3a64259586d7d10eb125dcc33f"
+      "bytes": 76403,
+      "sha256": "d3cd530fc613aeb0f6afa969f3809e2a4f19f6d224e6724088af9e8204e5ea53"
     },
     "stations/tokyo.json": {
       "bytes": 861,
       "sha256": "ea507178257af637a35eb96b9a87a04c0faf2116d0263809d7934e064e59a57d"
     },
     "stations/washington-union.json": {
-      "bytes": 4736,
-      "sha256": "19e6928b57cb4f4b44a627f6afce9c916113735d962e45dbac566974da4f6317"
+      "bytes": 51170,
+      "sha256": "377915aaa569097bfcfe9df6c97c623b2d08b21302992de9300e94b4079f8ae9"
     },
     "stations/west-portal.json": {
-      "bytes": 4075,
-      "sha256": "e390f1fcdc3720fefe17bb29cf4ccf1a0d714f817555c1287ae0418d75f3b9f8"
+      "bytes": 14976,
+      "sha256": "60be363a14878497f94fbd9db8e6180db30033c0a36256dd1366b146bb582149"
     },
     "stations/world-trade-center.json": {
-      "bytes": 4191,
-      "sha256": "7851161caa4c0f555341f416f21d689c54d64c701d8aeba7d78b1e8befd8d34a"
+      "bytes": 68636,
+      "sha256": "e41a4a02e8e5758ab15559001a77feb2b8a1b2c52c1fb1291dc20d505876f597"
     },
     "studio.json": {
-      "bytes": 39209,
-      "sha256": "adcb365520a7bdc40172b659d57acc38133b4fcd0cc3b54688582dd498bab1ac"
+      "bytes": 78299,
+      "sha256": "080cdd5554bcb7d0226d8405393c2d08d10f7cedbac955576927f31a1f9c88d4"
     },
     "trips/12th-st-oakland__antioch.json": {
       "bytes": 2669,
