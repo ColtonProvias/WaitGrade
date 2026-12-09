@@ -54,6 +54,27 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
       true,
     );
+
+    for (const f of cfg.feeds) {
+      expect(f.agencyName).toBeTruthy();
+      expect(f.agencyUrl).toMatch(/^https?:\/\//);
+      expect(f.termsUrl).toMatch(/^https?:\/\//);
+      expect(f.licenseName).toBeTruthy();
+      expect(f.attributionText).toBeTruthy();
+    }
+    const metra = cfg.feeds.find((f) => f.id === 'metra');
+    const muni = cfg.feeds.find((f) => f.id === 'muni');
+    expect(metra?.requiredDisclaimer).toBeTruthy();
+    expect(muni?.requiredDisclaimer).toContain(
+      'City and County of San Francisco',
+    );
+
+    for (const cur of cfg.curated) {
+      expect(cur.datasetName).toBeTruthy();
+      expect(cur.sourceKind).toBe('curated-estimate');
+      expect(cur.timetableEdition).toBeTruthy();
+      expect(cur.disclaimer).toBeTruthy();
+    }
   });
 
   it('rejects invalid enums, unknown feed FKs, duplicate stations, and duplicate featured trips', () => {
@@ -147,6 +168,17 @@ transfers: [{
   walkMin: 12
   kind: "street-walk"
 }]
+`,
+      ),
+    ).toBe(false);
+
+    expect(
+      runCueVetNegative(
+        'config/feeds/bad_stop_city.cue',
+        `package feeds
+feeds: bart: stopCities: {
+  "ZZ_TEST": "Unmapped City, CA"
+}
 `,
       ),
     ).toBe(false);

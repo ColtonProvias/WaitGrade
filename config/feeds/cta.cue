@@ -16,6 +16,13 @@ feeds: "cta": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "Chicago, IL · CTA 'L'"
+	"agencyName":            "Chicago Transit Authority (CTA)"
+	"agencyUrl":             "https://www.transitchicago.com/developers/"
+	"termsUrl":              "https://www.transitchicago.com/developers/terms/"
+	"licenseName":           "CTA Developer License Agreement and Terms of Use"
+	"attributionText":       "Data provided by Chicago Transit Authority."
+	"requiredDisclaimer":    "WaitGrade is not affiliated with, sponsored by, or endorsed by the Chicago Transit Authority (CTA). Scheduled service data is provided 'as is' without warranty of accuracy or completeness."
+	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"40020": "Oak Park, IL"
 		"40050": "Evanston, IL"

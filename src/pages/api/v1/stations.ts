@@ -26,6 +26,8 @@ export const GET: APIRoute = async ({request}) => {
   return cachedJsonResponse(request, {
     specVersion: index.specVersion,
     generatedAt: index.generatedAt,
+    feedMeta: index.feedMeta ?? {},
+    curatedMeta: index.curatedMeta ?? [],
     stations: index.stations,
   });
 };

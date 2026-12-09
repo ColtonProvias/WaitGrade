@@ -1600,7 +1600,7 @@ pub fn evaluate_trip_across_shards(
         tiers,
         direct_only_summary,
         dates: evals[0].shard.dates.clone(),
-        source: "LIVE GTFS (ON-DEMAND)".to_string(),
+        source: "GTFS Schedule Snapshot".to_string(),
         comparisons: None,
         transfer_summary,
     })

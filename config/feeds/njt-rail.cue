@@ -15,6 +15,13 @@ feeds: "njt-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "New York & New Jersey · NJ Transit"
+	"agencyName":            "NJ Transit Corporation (NJ Transit Rail)"
+	"agencyUrl":             "https://developer.njtransit.com/"
+	"termsUrl":              "https://developer.njtransit.com/terms/"
+	"licenseName":           "NJ Transit Developer Terms and Conditions"
+	"attributionText":       "Schedule data provided by NJ Transit Corporation (includes West-of-Hudson Port Jervis and Pascack Valley rail lines)."
+	"requiredDisclaimer":    "WaitGrade is not licensed by, affiliated with, or endorsed by NJ Transit. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
+	"feedKind":              "gtfs-static-regular"
 	"stopMerges": [
 		{
 			"target": "38174"

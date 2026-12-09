@@ -15,6 +15,13 @@ feeds: "metra": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"locationHint":          "Chicagoland · Metra Commuter Rail"
+	"agencyName":            "Northeast Illinois Regional Commuter Railroad Corporation (Metra)"
+	"agencyUrl":             "https://metra.com/developers"
+	"termsUrl":              "https://metra.com/gtfs-realtime-api-key-request-license-agreement"
+	"licenseName":           "Metra Developer License Agreement"
+	"attributionText":       "Schedule data provided by Metra."
+	"requiredDisclaimer":    "WaitGrade is not sponsored, affiliated, or operated by Metra. Metra schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness; see last-updated timestamp above."
+	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"CUS":        "Chicago, IL"
 		"OTC":        "Chicago, IL"

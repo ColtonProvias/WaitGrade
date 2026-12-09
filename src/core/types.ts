@@ -309,19 +309,46 @@ export interface FeedScheduleShard {
   sunday: CompactTripTuple[];
 }
 
+/** Per-feed snapshot summary and agency provenance metadata stored in `index.json`. */
+export interface FeedMetaEntry {
+  name: string;
+  dates: {weekday: string; saturday: string; sunday: string};
+  stopCount: number;
+  tripCount: number;
+  region?: RegionId;
+  mode?: ModeCode;
+  agencyName?: string;
+  sourceUrl?: string;
+  agencyUrl?: string;
+  termsUrl?: string;
+  licenseName?: string;
+  attributionText?: string;
+  requiredDisclaimer?: string;
+  hostProvider?: string;
+  feedKind?: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
+}
+
+/** Provenance metadata for curated benchmark or supplemental timetable datasets. */
+export interface CuratedMetaEntry {
+  id: string;
+  datasetName?: string;
+  region: RegionId;
+  sourceKind?: string;
+  timetableEdition?: string;
+  sourceUrl?: string;
+  scopeNote?: string;
+  disclaimer?: string;
+  stationCount: number;
+  tripCount: number;
+  supplementalCount: number;
+}
+
 /** Site-wide station and featured trip directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;
   specVersion: '0.3';
-  feedMeta?: Record<
-    string,
-    {
-      name: string;
-      dates: {weekday: string; saturday: string; sunday: string};
-      stopCount: number;
-      tripCount: number;
-    }
-  >;
+  feedMeta?: Record<string, FeedMetaEntry>;
+  curatedMeta?: CuratedMetaEntry[];
   feedGraph?: Record<string, string[]>;
   stations: Array<{
     code: string;

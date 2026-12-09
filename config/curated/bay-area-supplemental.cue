@@ -1,7 +1,14 @@
 package curated
 
 curated: "bay-area-supplemental": {
-	"region": "bay-area"
+	"id":               "bay-area-supplemental"
+	"datasetName":      "Altamont Corridor Express (ACE Rail Supplemental)"
+	"sourceKind":       "curated-estimate"
+	"timetableEdition": "Curated 4-trip eastbound PM-peak weekday summary at San Jose Diridon"
+	"sourceUrl":        "https://acerail.com/schedules/"
+	"scopeNote":        "Covers eastbound PM-peak weekday departures from San Jose Diridon toward Fremont/Stockton only (0 weekend trains); not compiled from live GTFS."
+	"disclaimer":       "Independent curated timetable summary; not affiliated with or endorsed by San Joaquin Regional Rail Commission (SJRRC) or ACE."
+	"region":           "bay-area"
 	"supplementalDestinations": [
 		{
 			"stationCode":  "USSJC-DIR"
