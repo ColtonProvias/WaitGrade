@@ -1,38 +1,43 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
-import { displayGradeRank } from "../core/tiers.js";
+import {useEffect, useMemo, useState} from 'preact/hooks';
+import {displayGradeRank} from '../core/tiers.js';
 import type {
   SiteIndex,
   StationDestinationRow,
   StationHubSnapshot,
   StationServiceLine,
-} from "../core/types.js";
-import { renderBadgeHtml } from "../design-system/badge.js";
-import { isBulletShortName } from "../design-system/service-lines.js";
-import { fmtDur, fmtKm } from "../design-system/tokens.js";
+} from '../core/types.js';
+import {renderBadgeHtml} from '../design-system/badge.js';
+import {isBulletShortName} from '../design-system/service-lines.js';
+import {fmtDur, fmtKm} from '../design-system/tokens.js';
 
 const AUTO_SHOW_ALL_THRESHOLD = 30;
 const INITIAL_COLLAPSED_COUNT = 20;
 
-type SortMode = "default" | "grade" | "duration" | "alpha";
-type ViewMode = "lines" | "list";
+type SortMode = 'default' | 'grade' | 'duration' | 'alpha';
+type ViewMode = 'lines' | 'list';
 
+/** Props for the interactive station departure and destination board. */
 export interface StationBoardProps {
   station: StationHubSnapshot;
   indexedStationSlugs: readonly string[];
   stationFeeds?: readonly string[];
 }
 
-let cachedIndexStations: SiteIndex["stations"] | null = null;
-let pendingIndexLoad: Promise<SiteIndex["stations"]> | null = null;
+let cachedIndexStations: SiteIndex['stations'] | null = null;
+let pendingIndexLoad: Promise<SiteIndex['stations']> | null = null;
 
-function loadNetworkStationsOnce(): Promise<SiteIndex["stations"]> {
-  if (cachedIndexStations) return Promise.resolve(cachedIndexStations);
+function loadNetworkStationsOnce(): Promise<SiteIndex['stations']> {
+  if (cachedIndexStations) {
+    return Promise.resolve(cachedIndexStations);
+  }
   if (!pendingIndexLoad) {
-    pendingIndexLoad = fetch("/data/v1/index.json")
+    pendingIndexLoad = fetch('/data/v1/index.json')
       .then((res) => (res.ok ? (res.json() as Promise<SiteIndex>) : null))
       .then((payload) => {
         const list = payload?.stations ?? [];
-        if (list.length > 0) cachedIndexStations = list;
+        if (list.length > 0) {
+          cachedIndexStations = list;
+        }
         return list;
       })
       .catch(() => []);
@@ -40,7 +45,10 @@ function loadNetworkStationsOnce(): Promise<SiteIndex["stations"]> {
   return pendingIndexLoad;
 }
 
-export default function StationBoard({
+/**
+ * Interactive filterable board displaying departures by service line or flat destination list.
+ */
+export function StationBoard({
   station,
   indexedStationSlugs,
   stationFeeds,
@@ -48,32 +56,49 @@ export default function StationBoard({
   const allServiceLines = station.serviceLines ?? [];
   const hasServiceLines = allServiceLines.length > 0;
 
-  const [search, setSearch] = useState("");
-  const [activeService, setActiveService] = useState("ALL");
-  const [viewMode, setViewMode] = useState<ViewMode>(hasServiceLines ? "lines" : "list");
-  const [activeLineId, setActiveLineId] = useState<string>("ALL");
+  const [search, setSearch] = useState('');
+  const [activeService, setActiveService] = useState('ALL');
+  const [viewMode, setViewMode] = useState<ViewMode>(
+    hasServiceLines ? 'lines' : 'list',
+  );
+  const [activeLineId, setActiveLineId] = useState<string>('ALL');
   const [openLines, setOpenLines] = useState<Record<string, boolean>>(() => {
-    if (allServiceLines.length === 0) return {};
+    if (allServiceLines.length === 0) {
+      return {};
+    }
     if (allServiceLines.length <= 2) {
       return Object.fromEntries(allServiceLines.map((l) => [l.id, true]));
     }
-    return { [allServiceLines[0].id]: true };
+    return {[allServiceLines[0].id]: true};
   });
-  const [sortBy, setSortBy] = useState<SortMode>("default");
+  const [sortBy, setSortBy] = useState<SortMode>('default');
   const [expanded, setExpanded] = useState(false);
-  const [allStations, setAllStations] = useState<SiteIndex["stations"]>(cachedIndexStations ?? []);
+  const [allStations, setAllStations] = useState<SiteIndex['stations']>(
+    cachedIndexStations ?? [],
+  );
   const [loadingNetwork, setLoadingNetwork] = useState(false);
 
-  const indexedSet = useMemo(() => new Set(indexedStationSlugs), [indexedStationSlugs]);
+  const indexedSet = useMemo(
+    () => new Set(indexedStationSlugs),
+    [indexedStationSlugs],
+  );
   const q = search.trim().toLowerCase();
 
   useEffect(() => {
-    if (typeof window === "undefined" || q.length < 2 || allStations.length > 0) return;
+    if (
+      typeof window === 'undefined' ||
+      q.length < 2 ||
+      allStations.length > 0
+    ) {
+      return;
+    }
     let active = true;
     setLoadingNetwork(true);
     loadNetworkStationsOnce().then((list) => {
       if (active) {
-        if (list.length > 0) setAllStations(list);
+        if (list.length > 0) {
+          setAllStations(list);
+        }
         setLoadingNetwork(false);
       }
     });
@@ -101,44 +126,54 @@ export default function StationBoard({
 
   const filtered = useMemo(() => {
     return station.destinations.filter((row) => {
-      if (activeService !== "ALL") {
-        if (row.operatorSlug.toLowerCase() !== activeService.toLowerCase()) return false;
+      if (activeService !== 'ALL') {
+        if (row.operatorSlug.toLowerCase() !== activeService.toLowerCase()) {
+          return false;
+        }
       }
-      if (!q) return true;
+      if (!q) {
+        return true;
+      }
       return (
         row.destName.toLowerCase().includes(q) ||
         row.operator.toLowerCase().includes(q) ||
-        (row.routeLabel ?? "").toLowerCase().includes(q)
+        (row.routeLabel ?? '').toLowerCase().includes(q)
       );
     });
   }, [station.destinations, activeService, q]);
 
   const sorted = useMemo(() => {
-    if (sortBy === "default") return filtered;
+    if (sortBy === 'default') {
+      return filtered;
+    }
     const copy = [...filtered];
-    if (sortBy === "grade") {
+    if (sortBy === 'grade') {
       copy.sort(
         (a, b) =>
           displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
           displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
-          (a.wdHEff ?? Number.POSITIVE_INFINITY) - (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
+          (a.wdHEff ?? Number.POSITIVE_INFINITY) -
+            (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
           (a.durMin ?? 9999) - (b.durMin ?? 9999),
       );
-    } else if (sortBy === "duration") {
+    } else if (sortBy === 'duration') {
       copy.sort(
         (a, b) =>
           (a.durMin ?? 9999) - (b.durMin ?? 9999) ||
           a.distanceKm - b.distanceKm ||
           a.destName.localeCompare(b.destName),
       );
-    } else if (sortBy === "alpha") {
+    } else if (sortBy === 'alpha') {
       copy.sort((a, b) => a.destName.localeCompare(b.destName));
     }
     return copy;
   }, [filtered, sortBy]);
 
-  const showAll = expanded || q.length > 0 || sorted.length <= AUTO_SHOW_ALL_THRESHOLD;
-  const visibleRows = showAll ? sorted : sorted.slice(0, INITIAL_COLLAPSED_COUNT);
+  const showAll =
+    expanded || q.length > 0 || sorted.length <= AUTO_SHOW_ALL_THRESHOLD;
+  const visibleRows = showAll
+    ? sorted
+    : sorted.slice(0, INITIAL_COLLAPSED_COUNT);
   const hiddenCount = sorted.length - visibleRows.length;
 
   interface ResolvedBranch {
@@ -155,7 +190,9 @@ export default function StationBoard({
 
   const operatorFilteredLines = useMemo(() => {
     return allServiceLines.filter(
-      (l) => activeService === "ALL" || l.operatorSlug.toLowerCase() === activeService.toLowerCase(),
+      (l) =>
+        activeService === 'ALL' ||
+        l.operatorSlug.toLowerCase() === activeService.toLowerCase(),
     );
   }, [allServiceLines, activeService]);
 
@@ -166,7 +203,7 @@ export default function StationBoard({
       const lineMetaMatch =
         !!q &&
         (line.shortName.toLowerCase().includes(q) ||
-          (line.longName ?? "").toLowerCase().includes(q) ||
+          (line.longName ?? '').toLowerCase().includes(q) ||
           line.operator.toLowerCase().includes(q));
 
       const branches: ResolvedBranch[] = [];
@@ -176,11 +213,14 @@ export default function StationBoard({
       for (const br of line.branches) {
         const allBrRows: StationDestinationRow[] = [];
         const matchedBrRows: StationDestinationRow[] = [];
-        const branchMetaMatch = !!q && br.directionLabel.toLowerCase().includes(q);
+        const branchMetaMatch =
+          !!q && br.directionLabel.toLowerCase().includes(q);
 
         for (const slug of br.destSlugs) {
           const row = destByKey.get(`${opKey}::${slug}`);
-          if (!row) continue;
+          if (!row) {
+            continue;
+          }
           allBrRows.push(row);
           if (
             !q ||
@@ -188,7 +228,7 @@ export default function StationBoard({
             branchMetaMatch ||
             row.destName.toLowerCase().includes(q) ||
             row.operator.toLowerCase().includes(q) ||
-            (row.routeLabel ?? "").toLowerCase().includes(q)
+            (row.routeLabel ?? '').toLowerCase().includes(q)
           ) {
             matchedBrRows.push(row);
           }
@@ -196,7 +236,7 @@ export default function StationBoard({
 
         const chosen = matchedBrRows.length > 0 ? matchedBrRows : [];
         if (chosen.length > 0) {
-          branches.push({ directionLabel: br.directionLabel, rows: chosen });
+          branches.push({directionLabel: br.directionLabel, rows: chosen});
           for (const r of chosen) {
             uniqueSlugs.add(r.destSlug);
             allRowsInLine.push(r);
@@ -204,16 +244,19 @@ export default function StationBoard({
         }
       }
 
-      if (branches.length === 0) continue;
+      if (branches.length === 0) {
+        continue;
+      }
 
-      const operating = allRowsInLine.filter((r) => r.wdGrade !== "—");
+      const operating = allRowsInLine.filter((r) => r.wdGrade !== '—');
       const bestPool = operating.length > 0 ? operating : allRowsInLine;
       const bestRow =
         [...bestPool].sort(
           (a, b) =>
             displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
             displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
-            (a.wdHEff ?? Number.POSITIVE_INFINITY) - (b.wdHEff ?? Number.POSITIVE_INFINITY),
+            (a.wdHEff ?? Number.POSITIVE_INFINITY) -
+              (b.wdHEff ?? Number.POSITIVE_INFINITY),
         )[0] ?? null;
 
       out.push({
@@ -227,8 +270,12 @@ export default function StationBoard({
   }, [operatorFilteredLines, destByKey, q]);
 
   const visibleLines = useMemo(() => {
-    if (activeLineId === "ALL") return searchedLines;
-    const picked = searchedLines.filter((item) => item.line.id === activeLineId);
+    if (activeLineId === 'ALL') {
+      return searchedLines;
+    }
+    const picked = searchedLines.filter(
+      (item) => item.line.id === activeLineId,
+    );
     return picked.length > 0 ? picked : searchedLines;
   }, [searchedLines, activeLineId]);
 
@@ -236,7 +283,9 @@ export default function StationBoard({
     const s = new Set<string>();
     for (const item of visibleLines) {
       for (const b of item.branches) {
-        for (const r of b.rows) s.add(`${r.operatorSlug}:${r.destSlug}`);
+        for (const r of b.rows) {
+          s.add(`${r.operatorSlug}:${r.destSlug}`);
+        }
       }
     }
     return s.size;
@@ -251,16 +300,26 @@ export default function StationBoard({
   }, [stationFeeds, station.services]);
 
   const otherMatches = useMemo(() => {
-    if (q.length < 2 || allStations.length === 0) return [];
+    if (q.length < 2 || allStations.length === 0) {
+      return [];
+    }
     const shownSlugs = new Set(filtered.map((f) => f.destSlug));
     return allStations
       .filter((st) => {
-        if (st.slug === station.slug || shownSlugs.has(st.slug)) return false;
-        const stFeeds = st.feeds ?? [];
-        if (stFeeds.length > 0 && !stFeeds.some((f) => feedSet.has(f.toLowerCase()))) {
+        if (st.slug === station.slug || shownSlugs.has(st.slug)) {
           return false;
         }
-        if (activeService !== "ALL" && !stFeeds.some((f) => f.toLowerCase() === activeService.toLowerCase())) {
+        const stFeeds = st.feeds ?? [];
+        if (
+          stFeeds.length > 0 &&
+          !stFeeds.some((f) => feedSet.has(f.toLowerCase()))
+        ) {
+          return false;
+        }
+        if (
+          activeService !== 'ALL' &&
+          !stFeeds.some((f) => f.toLowerCase() === activeService.toLowerCase())
+        ) {
           return false;
         }
         return (
@@ -273,52 +332,64 @@ export default function StationBoard({
   }, [q, allStations, filtered, station.slug, feedSet, activeService]);
 
   const waitWord = (g: string) => {
-    if (g === "—") return "0 trains";
-    const clean = g.replace("★", "");
-    if (clean === "A") return "Just show up";
-    if (clean === "B") return "Short wait";
-    if (clean === "C") return "Dependable";
-    if (clean === "D") return "Check times";
-    return "Plan ahead";
+    if (g === '—') {
+      return '0 trains';
+    }
+    const clean = g.replace('★', '');
+    if (clean === 'A') {
+      return 'Just show up';
+    }
+    if (clean === 'B') {
+      return 'Short wait';
+    }
+    if (clean === 'C') {
+      return 'Dependable';
+    }
+    if (clean === 'D') {
+      return 'Check times';
+    }
+    return 'Plan ahead';
   };
 
   const formatWaitShort = (row: StationDestinationRow) => {
-    if (row.wdGrade === "—") {
-      return row.weHEff !== null ? `Wknd ~${Math.round(row.weHEff)}m` : "Wknd only";
+    if (row.wdGrade === '—') {
+      return row.weHEff !== null
+        ? `Wknd ~${Math.round(row.weHEff)}m`
+        : 'Wknd only';
     }
-    if (row.weGrade === "—") {
-      return row.wdHEff !== null ? `WD ~${Math.round(row.wdHEff)}m` : "WD only";
+    if (row.weGrade === '—') {
+      return row.wdHEff !== null ? `WD ~${Math.round(row.wdHEff)}m` : 'WD only';
     }
-    return row.wdHEff !== null ? `~${Math.round(row.wdHEff)}m` : "—";
+    return row.wdHEff !== null ? `~${Math.round(row.wdHEff)}m` : '—';
   };
 
   const renderLineBadge = (line: StationServiceLine, small = false) => {
     const bullet = isBulletShortName(line.shortName);
-    const style: Record<string, string> = {
-      background: line.color,
-      color: line.textColor ?? "#FFFFFF",
-    };
-    if (small && bullet) {
-      style.width = "22px";
-      style.height = "22px";
-      style.fontSize = "11.5px";
-    } else if (small && !bullet) {
-      style.padding = "2px 7px";
-      style.fontSize = "11px";
-    }
+    const badgeClass = bullet
+      ? `line-bullet${small ? ' line-bullet--sm' : ''}`
+      : `line-pill${small ? ' line-pill--sm' : ''}`;
     return (
-      <span class={bullet ? "line-bullet" : "line-pill"} style={style}>
+      <span
+        class={badgeClass}
+        style={
+          {
+            '--line-color': line.color,
+            '--line-text-color': line.textColor ?? '#FFFFFF',
+          } as Record<string, string>
+        }
+      >
         {line.shortName}
       </span>
     );
   };
 
   const allVisibleExpanded =
-    visibleLines.length > 0 && visibleLines.every((item) => Boolean(openLines[item.line.id]));
+    visibleLines.length > 0 &&
+    visibleLines.every((item) => Boolean(openLines[item.line.id]));
 
   const toggleAllVisibleLines = () => {
     const nextOpen = !allVisibleExpanded;
-    const nextState: Record<string, boolean> = { ...openLines };
+    const nextState: Record<string, boolean> = {...openLines};
     for (const item of visibleLines) {
       nextState[item.line.id] = nextOpen;
     }
@@ -326,45 +397,29 @@ export default function StationBoard({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+    <div class="island-stack island-stack--sm">
       {/* Filter, View Mode & Sort Controls */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+      <div class="sb-controls">
+        <div class="sb-search-row">
           <input
             type="search"
             aria-label={`Filter destinations from ${station.name}`}
             placeholder="Filter destinations, lines, or search any reachable station..."
             value={search}
             onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-            style={{
-              flex: "1 1 200px",
-              minWidth: 0,
-              background: "#FFFFFF",
-              border: "1px solid #CBD5E1",
-              borderRadius: "8px",
-              padding: "8px 12px",
-              fontSize: "13px",
-              outline: "none",
-            }}
+            class="sb-search-input"
           />
 
           {hasServiceLines && (
             <div
               role="group"
               aria-label="Destination view mode"
-              style={{
-                display: "inline-flex",
-                background: "#FFFFFF",
-                border: "1px solid #CBD5E1",
-                borderRadius: "8px",
-                padding: "2px",
-                flexShrink: 0,
-              }}
+              class="sb-view-toggle"
             >
               {(
                 [
-                  { id: "lines" as const, label: "By line" },
-                  { id: "list" as const, label: "All stops" },
+                  {id: 'lines' as const, label: 'By line'},
+                  {id: 'list' as const, label: 'All stops'},
                 ] as const
               ).map((tab) => {
                 const active = viewMode === tab.id;
@@ -374,16 +429,7 @@ export default function StationBoard({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setViewMode(tab.id)}
-                    style={{
-                      padding: "6px 11px",
-                      borderRadius: "6px",
-                      border: "none",
-                      fontSize: "12.5px",
-                      fontWeight: active ? 700 : 500,
-                      background: active ? "#0B0D10" : "transparent",
-                      color: active ? "#FFFFFF" : "#475569",
-                      cursor: "pointer",
-                    }}
+                    class={`sb-view-btn${active ? ' is-active' : ''}`}
                   >
                     {tab.label}
                   </button>
@@ -392,21 +438,14 @@ export default function StationBoard({
             </div>
           )}
 
-          {viewMode === "list" && (
+          {viewMode === 'list' && (
             <select
               aria-label="Sort destinations"
               value={sortBy}
-              onChange={(e) => setSortBy((e.target as HTMLSelectElement).value as SortMode)}
-              style={{
-                background: "#FFFFFF",
-                border: "1px solid #CBD5E1",
-                borderRadius: "8px",
-                padding: "8px 10px",
-                fontSize: "12.5px",
-                fontWeight: 600,
-                color: "#334155",
-                cursor: "pointer",
-              }}
+              onChange={(e) =>
+                setSortBy((e.target as HTMLSelectElement).value as SortMode)
+              }
+              class="sb-sort-select"
             >
               <option value="default">Sort: Key hubs</option>
               <option value="grade">Sort: Best grade</option>
@@ -418,23 +457,14 @@ export default function StationBoard({
 
         {/* Multi-operator filter pills */}
         {station.services.length > 1 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+          <div class="sb-pill-row">
             <button
               type="button"
               onClick={() => {
-                setActiveService("ALL");
-                setActiveLineId("ALL");
+                setActiveService('ALL');
+                setActiveLineId('ALL');
               }}
-              style={{
-                padding: "6px 12px",
-                borderRadius: "999px",
-                fontSize: "12px",
-                fontWeight: activeService === "ALL" ? 700 : 500,
-                background: activeService === "ALL" ? "#0B0D10" : "#FFFFFF",
-                color: activeService === "ALL" ? "#FFFFFF" : "#334155",
-                border: activeService === "ALL" ? "1.5px solid #0B0D10" : "1px solid #CBD5E1",
-                cursor: "pointer",
-              }}
+              class={`sb-filter-pill${activeService === 'ALL' ? ' is-active' : ''}`}
             >
               All services ({station.destinations.length})
             </button>
@@ -447,18 +477,9 @@ export default function StationBoard({
                   type="button"
                   onClick={() => {
                     setActiveService(svc.slug);
-                    setActiveLineId("ALL");
+                    setActiveLineId('ALL');
                   }}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: "999px",
-                    fontSize: "12px",
-                    fontWeight: active ? 700 : 500,
-                    background: active ? "#0B0D10" : "#FFFFFF",
-                    color: active ? "#FFFFFF" : "#334155",
-                    border: active ? "1.5px solid #0B0D10" : "1px solid #CBD5E1",
-                    cursor: "pointer",
-                  }}
+                  class={`sb-filter-pill${active ? ' is-active' : ''}`}
                 >
                   {svc.name} ({count})
                 </button>
@@ -468,31 +489,17 @@ export default function StationBoard({
         )}
 
         {/* Quick Line Switcher Strip */}
-        {viewMode === "lines" && operatorFilteredLines.length >= 2 && (
+        {viewMode === 'lines' && operatorFilteredLines.length >= 2 && (
           <div
             role="group"
             aria-label="Filter by transit line"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: "6px",
-            }}
+            class="sb-pill-row sb-pill-row--lines"
           >
             <button
               type="button"
-              aria-pressed={activeLineId === "ALL"}
-              onClick={() => setActiveLineId("ALL")}
-              style={{
-                padding: "4px 10px",
-                borderRadius: "999px",
-                fontSize: "11.5px",
-                fontWeight: activeLineId === "ALL" ? 700 : 600,
-                background: activeLineId === "ALL" ? "#0B0D10" : "#FFFFFF",
-                color: activeLineId === "ALL" ? "#FFFFFF" : "#334155",
-                border: activeLineId === "ALL" ? "1.5px solid #0B0D10" : "1px solid #CBD5E1",
-                cursor: "pointer",
-              }}
+              aria-pressed={activeLineId === 'ALL'}
+              onClick={() => setActiveLineId('ALL')}
+              class={`sb-line-filter-pill${activeLineId === 'ALL' ? ' is-active' : ''}`}
             >
               All lines ({operatorFilteredLines.length})
             </button>
@@ -503,25 +510,16 @@ export default function StationBoard({
                   key={line.id}
                   type="button"
                   aria-pressed={selected}
-                  aria-label={`${line.shortName}${line.longName ? ` ${line.longName}` : ""}`}
+                  aria-label={`${line.shortName}${line.longName ? ` ${line.longName}` : ''}`}
                   onClick={() => {
                     if (selected) {
-                      setActiveLineId("ALL");
+                      setActiveLineId('ALL');
                     } else {
                       setActiveLineId(line.id);
-                      setOpenLines((prev) => ({ ...prev, [line.id]: true }));
+                      setOpenLines((prev) => ({...prev, [line.id]: true}));
                     }
                   }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: "2px",
-                    borderRadius: isBulletShortName(line.shortName) ? "999px" : "8px",
-                    background: "transparent",
-                    border: selected ? "2px solid #0B0D10" : "2px solid transparent",
-                    boxShadow: selected ? "0 0 0 1px rgba(11,13,16,0.12)" : "none",
-                    cursor: "pointer",
-                  }}
+                  class={`sb-line-badge-btn${isBulletShortName(line.shortName) ? ' sb-line-badge-btn--bullet' : ''}${selected ? ' is-selected' : ''}`}
                 >
                   {renderLineBadge(line, true)}
                 </button>
@@ -532,427 +530,324 @@ export default function StationBoard({
       </div>
 
       {/* ==================== VIEW 1: BY SERVICE / LINE ==================== */}
-      {viewMode === "lines" && (
+      {viewMode === 'lines' && (
         <>
           {visibleLines.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "8px",
-                fontSize: "12px",
-                color: "#64748B",
-                padding: "0 2px",
-              }}
-            >
+            <div class="sb-summary-bar">
               <span>
-                {visibleLines.length} {visibleLines.length === 1 ? "service" : "services"} ·{" "}
-                {totalUniqueStopsInLines} reachable{" "}
-                {totalUniqueStopsInLines === 1 ? "destination" : "destinations"}
+                {visibleLines.length}{' '}
+                {visibleLines.length === 1 ? 'service' : 'services'} ·{' '}
+                {totalUniqueStopsInLines} reachable{' '}
+                {totalUniqueStopsInLines === 1 ? 'destination' : 'destinations'}
               </span>
-              {visibleLines.length > 1 && activeLineId === "ALL" && q.length === 0 && (
-                <button
-                  type="button"
-                  onClick={toggleAllVisibleLines}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    padding: 0,
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    color: "#005EA5",
-                    cursor: "pointer",
-                  }}
-                >
-                  {allVisibleExpanded ? "Collapse all" : "Expand all"}
-                </button>
-              )}
+              {visibleLines.length > 1 &&
+                activeLineId === 'ALL' &&
+                q.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleAllVisibleLines}
+                    class="sb-text-btn"
+                  >
+                    {allVisibleExpanded ? 'Collapse all' : 'Expand all'}
+                  </button>
+                )}
             </div>
           )}
 
           {visibleLines.length === 0 ? (
-            <div class="web-card" style={{ padding: "20px 24px", textAlign: "center", fontSize: "13.5px", color: "#64748B" }}>
+            <div class="web-card sb-empty-box">
               {loadingNetwork
-                ? "Searching network stations..."
+                ? 'Searching network stations...'
                 : otherMatches.length > 0
                   ? `No direct line destination matches "${search.trim()}" — select a reachable station below.`
-                  : "No matching destinations found."}
+                  : 'No matching destinations found.'}
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              {visibleLines.map(({ line, branches, uniqueStopCount, bestRow }) => {
-                const isOpen =
-                  Boolean(openLines[line.id]) ||
-                  activeLineId === line.id ||
-                  q.length > 0 ||
-                  visibleLines.length <= 2;
-                const canCollapse = activeLineId === "ALL" && q.length === 0 && visibleLines.length > 2;
-                const bullet = isBulletShortName(line.shortName);
-                const heading = bullet
-                  ? line.longName || `${line.operator} ${line.shortName}`
-                  : line.longName && line.longName !== line.shortName
-                    ? `${line.shortName} · ${line.longName}`
-                    : line.shortName;
-                const dirSummary = branches
-                  .map((b) => b.directionLabel)
-                  .slice(0, 2)
-                  .join(" ↔ ");
+            <div class="island-stack island-stack--sm">
+              {visibleLines.map(
+                ({line, branches, uniqueStopCount, bestRow}) => {
+                  const isOpen =
+                    Boolean(openLines[line.id]) ||
+                    activeLineId === line.id ||
+                    q.length > 0 ||
+                    visibleLines.length <= 2;
+                  const canCollapse =
+                    activeLineId === 'ALL' &&
+                    q.length === 0 &&
+                    visibleLines.length > 2;
+                  const bullet = isBulletShortName(line.shortName);
+                  const heading = bullet
+                    ? line.longName || `${line.operator} ${line.shortName}`
+                    : line.longName && line.longName !== line.shortName
+                      ? `${line.shortName} · ${line.longName}`
+                      : line.shortName;
+                  const dirSummary = branches
+                    .map((b) => b.directionLabel)
+                    .slice(0, 2)
+                    .join(' ↔ ');
 
-                return (
-                  <section key={line.id} class="web-card" style={{ overflow: "hidden" }}>
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => {
-                        if (!canCollapse) return;
-                        setOpenLines((prev) => ({ ...prev, [line.id]: !prev[line.id] }));
-                      }}
-                      style={{
-                        width: "100%",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "12px",
-                        padding: "13px 16px",
-                        background: "#FFFFFF",
-                        border: "none",
-                        textAlign: "left",
-                        cursor: canCollapse ? "pointer" : "default",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "11px", minWidth: 0, flex: "1 1 auto" }}>
-                        {renderLineBadge(line)}
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div
-                            style={{
-                              fontSize: "14.5px",
-                              fontWeight: 800,
-                              color: "#0B0D10",
-                              lineHeight: 1.25,
-                            }}
-                          >
-                            {heading}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: "12px",
-                              color: "#64748B",
-                              marginTop: "2px",
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                            }}
-                          >
-                            {uniqueStopCount} {uniqueStopCount === 1 ? "stop" : "stops"}
-                            {dirSummary ? ` · ${dirSummary}` : ""}
+                  return (
+                    <section key={line.id} class="web-card sb-card">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => {
+                          if (!canCollapse) {
+                            return;
+                          }
+                          setOpenLines((prev) => ({
+                            ...prev,
+                            [line.id]: !prev[line.id],
+                          }));
+                        }}
+                        class={`sb-line-head-btn${canCollapse ? ' is-collapsible' : ''}`}
+                      >
+                        <div class="sb-line-head-left">
+                          {renderLineBadge(line)}
+                          <div class="island-flex-min0">
+                            <div class="sb-line-title">{heading}</div>
+                            <div class="sb-line-sub">
+                              {uniqueStopCount}{' '}
+                              {uniqueStopCount === 1 ? 'stop' : 'stops'}
+                              {dirSummary ? ` · ${dirSummary}` : ''}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
-                        {bestRow && (
-                          <div
-                            dangerouslySetInnerHTML={{
-                              __html: renderBadgeHtml({
-                                wd: bestRow.wdGrade,
-                                we: bestRow.weGrade,
-                                size: "compact",
-                                lockup: "none",
-                                condense:
-                                  bestRow.wdGrade === bestRow.weGrade && bestRow.wdGrade !== "—",
-                                width: "fixed",
-                              }),
-                            }}
-                          />
-                        )}
-                        {canCollapse && (
-                          <span
-                            class="mono"
-                            aria-hidden="true"
-                            style={{
-                              fontSize: "12px",
-                              fontWeight: 700,
-                              color: "#64748B",
-                              width: "14px",
-                              textAlign: "center",
-                            }}
-                          >
-                            {isOpen ? "▾" : "▸"}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-
-                    {isOpen && (
-                      <div style={{ borderTop: "1px solid #E2E8F0" }}>
-                        {branches.map((branch) => (
-                          <div key={`${line.id}__${branch.directionLabel}`}>
+                        <div class="sb-line-head-right">
+                          {bestRow && (
                             <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "10px",
-                                padding: "7px 16px",
-                                background: "#F8FAFC",
-                                borderTop: "1px solid #E2E8F0",
-                                fontSize: "11px",
-                                fontWeight: 700,
-                                letterSpacing: "0.35px",
-                                color: "#475569",
+                              dangerouslySetInnerHTML={{
+                                __html: renderBadgeHtml({
+                                  wd: bestRow.wdGrade,
+                                  we: bestRow.weGrade,
+                                  size: 'compact',
+                                  lockup: 'none',
+                                  condense:
+                                    bestRow.wdGrade === bestRow.weGrade &&
+                                    bestRow.wdGrade !== '—',
+                                  width: 'fixed',
+                                }),
                               }}
-                            >
-                              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                → Toward {branch.directionLabel} · {branch.rows.length}{" "}
-                                {branch.rows.length === 1 ? "stop" : "stops"}
-                              </span>
-                              <div class="line-col-desktop" style={{ fontSize: "10px", color: "#64748B" }}>
-                                <span class="mono" style={{ minWidth: "52px", textAlign: "right" }}>
-                                  RIDE
+                            />
+                          )}
+                          {canCollapse && (
+                            <span class="mono sb-line-caret" aria-hidden="true">
+                              {isOpen ? '▾' : '▸'}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div class="sb-branches-wrap">
+                          {branches.map((branch) => (
+                            <div key={`${line.id}__${branch.directionLabel}`}>
+                              <div class="sb-branch-bar">
+                                <span class="sb-branch-label">
+                                  → Toward {branch.directionLabel} ·{' '}
+                                  {branch.rows.length}{' '}
+                                  {branch.rows.length === 1 ? 'stop' : 'stops'}
                                 </span>
-                                <span class="mono" style={{ minWidth: "68px", textAlign: "right" }}>
-                                  TYP. WAIT
-                                </span>
-                                <span class="mono" style={{ width: "96px", textAlign: "right" }}>
-                                  WAITGRADE
-                                </span>
+                                <div class="line-col-desktop sb-branch-cols">
+                                  <span class="mono sb-col-ride">RIDE</span>
+                                  <span class="mono sb-col-wait">
+                                    TYP. WAIT
+                                  </span>
+                                  <span class="mono sb-col-grade">
+                                    WAITGRADE
+                                  </span>
+                                </div>
                               </div>
-                            </div>
 
-                            {branch.rows.map((row, rIdx) => {
-                              const tripKey = `${station.slug}/${row.destSlug}`;
-                              const hasTripPage =
-                                indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
-                              const condenses = row.wdGrade === row.weGrade && row.wdGrade !== "—";
-                              const rideShort = row.durMin !== null ? `~${fmtDur(row.durMin)}` : "—";
-                              const waitShort = formatWaitShort(row);
-                              const railClass =
-                                branch.rows.length === 1
-                                  ? "line-rail is-only"
-                                  : rIdx === 0
-                                    ? "line-rail is-first"
-                                    : rIdx === branch.rows.length - 1
-                                      ? "line-rail is-last"
-                                      : "line-rail";
+                              {branch.rows.map((row, rIdx) => {
+                                const tripKey = `${station.slug}/${row.destSlug}`;
+                                const hasTripPage =
+                                  indexedSet.has(row.destSlug) &&
+                                  row.destSlug !== station.slug;
+                                const condenses =
+                                  row.wdGrade === row.weGrade &&
+                                  row.wdGrade !== '—';
+                                const rideShort =
+                                  row.durMin !== null
+                                    ? `~${fmtDur(row.durMin)}`
+                                    : '—';
+                                const waitShort = formatWaitShort(row);
+                                const railClass =
+                                  branch.rows.length === 1
+                                    ? 'line-rail is-only'
+                                    : rIdx === 0
+                                      ? 'line-rail is-first'
+                                      : rIdx === branch.rows.length - 1
+                                        ? 'line-rail is-last'
+                                        : 'line-rail';
 
-                              const inner = (
-                                <div class="line-table-row">
-                                  <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
-                                    <span
-                                      class={railClass}
-                                      style={{ "--line-color": line.color } as Record<string, string>}
-                                    >
-                                      <span class="line-rail-dot" />
-                                    </span>
-                                    <div style={{ minWidth: 0, flex: 1 }}>
-                                      <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                                        <span style={{ fontSize: "14px", fontWeight: 700, color: "#0B0D10" }}>
-                                          {row.destName}
-                                        </span>
-                                        {hasTripPage && (
-                                          <span style={{ fontSize: "11.5px", color: "#005EA5", fontWeight: 600 }}>
-                                            →
+                                const inner = (
+                                  <div class="line-table-row">
+                                    <div class="sb-row-left">
+                                      <span
+                                        class={railClass}
+                                        style={
+                                          {
+                                            '--line-color': line.color,
+                                          } as Record<string, string>
+                                        }
+                                      >
+                                        <span class="line-rail-dot" />
+                                      </span>
+                                      <div class="island-flex-min0">
+                                        <div class="sb-row-title-line">
+                                          <span class="sb-row-dest">
+                                            {row.destName}
                                           </span>
-                                        )}
-                                        {row.directWdGrade && row.directWdGrade !== row.wdGrade && (
-                                          <span
-                                            class="mono"
-                                            style={{
-                                              fontSize: "10px",
-                                              fontWeight: 700,
-                                              color: "#1E40AF",
-                                              background: "#EFF6FF",
-                                              padding: "1px 5px",
-                                              borderRadius: "4px",
-                                            }}
-                                          >
-                                            XFER (Direct {row.directWdGrade})
+                                          {hasTripPage && (
+                                            <span class="sb-row-arrow">→</span>
+                                          )}
+                                          {row.directWdGrade &&
+                                            row.directWdGrade !==
+                                              row.wdGrade && (
+                                              <span class="mono sb-xfer-pill">
+                                                XFER (Direct {row.directWdGrade}
+                                                )
+                                              </span>
+                                            )}
+                                        </div>
+                                        <div class="sb-row-sub">
+                                          {row.tier} · {fmtKm(row.distanceKm)}
+                                          <span class="line-meta-mobile">
+                                            {' '}
+                                            · {rideShort} · {waitShort}
                                           </span>
-                                        )}
-                                      </div>
-                                      <div style={{ fontSize: "11.5px", color: "#64748B", marginTop: "1px" }}>
-                                        {row.tier} · {fmtKm(row.distanceKm)}
-                                        <span class="line-meta-mobile">
-                                          {" "}
-                                          · {rideShort} · {waitShort}
-                                        </span>
+                                        </div>
                                       </div>
                                     </div>
-                                  </div>
 
-                                  <div style={{ display: "flex", alignItems: "center", gap: "14px", flexShrink: 0 }}>
-                                    <div class="line-col-desktop">
-                                      <span
-                                        class="mono"
-                                        style={{ minWidth: "52px", textAlign: "right", fontSize: "12px", color: "#475569" }}
-                                      >
-                                        {rideShort}
-                                      </span>
-                                      <span
-                                        class="mono"
-                                        style={{
-                                          minWidth: "68px",
-                                          textAlign: "right",
-                                          fontSize: "12px",
-                                          fontWeight: 600,
-                                          color: "#334155",
+                                    <div class="sb-row-right">
+                                      <div class="line-col-desktop">
+                                        <span class="mono sb-cell-ride">
+                                          {rideShort}
+                                        </span>
+                                        <span class="mono sb-cell-wait">
+                                          {waitShort}
+                                        </span>
+                                      </div>
+                                      <div
+                                        class="island-shrink-0"
+                                        dangerouslySetInnerHTML={{
+                                          __html: renderBadgeHtml({
+                                            wd: row.wdGrade,
+                                            we: row.weGrade,
+                                            size: 'compact',
+                                            lockup: 'none',
+                                            condense: condenses,
+                                            width: 'fixed',
+                                          }),
                                         }}
-                                      >
-                                        {waitShort}
-                                      </span>
+                                      />
                                     </div>
-                                    <div
-                                      style={{ flexShrink: 0 }}
-                                      dangerouslySetInnerHTML={{
-                                        __html: renderBadgeHtml({
-                                          wd: row.wdGrade,
-                                          we: row.weGrade,
-                                          size: "compact",
-                                          lockup: "none",
-                                          condense: condenses,
-                                          width: "fixed",
-                                        }),
-                                      }}
-                                    />
                                   </div>
-                                </div>
-                              );
+                                );
 
-                              return hasTripPage ? (
-                                <a
-                                  key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
-                                  href={`/trip/${tripKey}`}
-                                  style={{ display: "block" }}
-                                >
-                                  {inner}
-                                </a>
-                              ) : (
-                                <div key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}>
-                                  {inner}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
+                                return hasTripPage ? (
+                                  <a
+                                    key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
+                                    href={`/trip/${tripKey}`}
+                                    class="island-row-link"
+                                  >
+                                    {inner}
+                                  </a>
+                                ) : (
+                                  <div
+                                    key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
+                                  >
+                                    {inner}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  );
+                },
+              )}
             </div>
           )}
         </>
       )}
 
       {/* ==================== VIEW 2: ALL STOPS FLAT LIST ==================== */}
-      {viewMode === "list" && (
+      {viewMode === 'list' && (
         <>
           {sorted.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexWrap: "wrap",
-                gap: "8px",
-                fontSize: "12px",
-                color: "#64748B",
-                padding: "0 2px",
-              }}
-            >
+            <div class="sb-summary-bar">
               <span>
                 {showAll
                   ? `Showing all ${sorted.length} reachable destinations`
                   : `Showing top ${visibleRows.length} of ${sorted.length} reachable destinations`}
               </span>
-              {expanded && sorted.length > AUTO_SHOW_ALL_THRESHOLD && q.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => setExpanded(false)}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    padding: 0,
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    color: "#005EA5",
-                    cursor: "pointer",
-                  }}
-                >
-                  Show top {INITIAL_COLLAPSED_COUNT}
-                </button>
-              )}
+              {expanded &&
+                sorted.length > AUTO_SHOW_ALL_THRESHOLD &&
+                q.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(false)}
+                    class="sb-text-btn"
+                  >
+                    Show top {INITIAL_COLLAPSED_COUNT}
+                  </button>
+                )}
             </div>
           )}
 
-          <div class="web-card" style={{ overflow: "hidden" }}>
+          <div class="web-card sb-card">
             {visibleRows.length === 0 ? (
-              <div style={{ padding: "20px 24px", textAlign: "center", fontSize: "13.5px", color: "#64748B" }}>
+              <div class="sb-empty-box">
                 {loadingNetwork
-                  ? "Searching network stations..."
+                  ? 'Searching network stations...'
                   : otherMatches.length > 0
                     ? `No direct destination matches "${search.trim()}" — select a reachable station below.`
-                    : "No matching destinations found."}
+                    : 'No matching destinations found.'}
               </div>
             ) : (
               visibleRows.map((row, idx) => {
                 const tripKey = `${station.slug}/${row.destSlug}`;
-                const hasTripPage = indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
-                const condenses = row.wdGrade === row.weGrade && row.wdGrade !== "—";
-                const wdStr = row.wdHEff === null ? "0 weekday trains" : `~${Math.round(row.wdHEff)}m typ. weekday wait`;
-                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ""}${row.wdGrade === "—" ? `Weekends only (~${Math.round(row.weHEff ?? 0)}m wait)` : row.weGrade === "—" ? "Weekdays only (0 weekend trains)" : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
+                const hasTripPage =
+                  indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
+                const condenses =
+                  row.wdGrade === row.weGrade && row.wdGrade !== '—';
+                const wdStr =
+                  row.wdHEff === null
+                    ? '0 weekday trains'
+                    : `~${Math.round(row.wdHEff)}m typ. weekday wait`;
+                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (~${Math.round(row.weHEff ?? 0)}m wait)` : row.weGrade === '—' ? 'Weekdays only (0 weekend trains)' : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
 
                 const content = (
-                  <div
-                    style={{
-                      padding: "15px 20px",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "16px",
-                      borderTop: idx > 0 ? "1px solid #F1F5F9" : "none",
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                        <span style={{ fontSize: "15.5px", fontWeight: 700, color: "#0B0D10" }}>
-                          {row.destName}
-                        </span>
-                        {hasTripPage && (
-                          <span style={{ fontSize: "12px", color: "#005EA5", fontWeight: 600 }}>→</span>
-                        )}
-                        {row.directWdGrade && row.directWdGrade !== row.wdGrade && (
-                          <span
-                            class="mono"
-                            style={{
-                              fontSize: "10.5px",
-                              fontWeight: 700,
-                              color: "#1E40AF",
-                              background: "#EFF6FF",
-                              padding: "1px 6px",
-                              borderRadius: "4px",
-                            }}
-                          >
-                            TIMED XFER (Direct {row.directWdGrade})
-                          </span>
-                        )}
+                  <div class={`sb-flat-row${idx === 0 ? ' is-first' : ''}`}>
+                    <div class="island-min0">
+                      <div class="sb-flat-title-line">
+                        <span class="sb-flat-dest">{row.destName}</span>
+                        {hasTripPage && <span class="sb-flat-arrow">→</span>}
+                        {row.directWdGrade &&
+                          row.directWdGrade !== row.wdGrade && (
+                            <span class="mono sb-xfer-pill sb-xfer-pill--list">
+                              TIMED XFER (Direct {row.directWdGrade})
+                            </span>
+                          )}
                       </div>
-                      <div style={{ fontSize: "12.5px", color: "#64748B", marginTop: "3px" }}>
-                        {metaLine}
-                      </div>
+                      <div class="sb-flat-sub">{metaLine}</div>
                     </div>
                     <div
-                      style={{ flexShrink: 0 }}
+                      class="island-shrink-0"
                       dangerouslySetInnerHTML={{
                         __html: renderBadgeHtml({
                           wd: row.wdGrade,
                           we: row.weGrade,
-                          size: "compact",
-                          lockup: "none",
+                          size: 'compact',
+                          lockup: 'none',
                           condense: condenses,
-                          width: "fixed",
+                          width: 'fixed',
                         }),
                       }}
                     />
@@ -960,11 +855,17 @@ export default function StationBoard({
                 );
 
                 return hasTripPage ? (
-                  <a key={`${row.destSlug}-${row.operatorSlug}`} href={`/trip/${tripKey}`} style={{ display: "block" }}>
+                  <a
+                    key={`${row.destSlug}-${row.operatorSlug}`}
+                    href={`/trip/${tripKey}`}
+                    class="island-row-link"
+                  >
                     {content}
                   </a>
                 ) : (
-                  <div key={`${row.destSlug}-${row.operatorSlug}`}>{content}</div>
+                  <div key={`${row.destSlug}-${row.operatorSlug}`}>
+                    {content}
+                  </div>
                 );
               })
             )}
@@ -973,20 +874,10 @@ export default function StationBoard({
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                style={{
-                  width: "100%",
-                  padding: "13px 20px",
-                  background: "#F8FAFC",
-                  border: "none",
-                  borderTop: "1px solid #E2E8F0",
-                  fontSize: "13px",
-                  fontWeight: 700,
-                  color: "#005EA5",
-                  cursor: "pointer",
-                  textAlign: "center",
-                }}
+                class="sb-expand-btn"
               >
-                Show all {sorted.length} reachable destinations (+{hiddenCount} more)
+                Show all {sorted.length} reachable destinations (+{hiddenCount}{' '}
+                more)
               </button>
             )}
           </div>
@@ -995,44 +886,23 @@ export default function StationBoard({
 
       {/* On-demand network destination lookup when searching */}
       {otherMatches.length > 0 && (
-        <div class="web-card" style={{ overflow: "hidden" }}>
-          <div
-            style={{
-              padding: "10px 18px",
-              fontSize: "11.5px",
-              fontWeight: 700,
-              letterSpacing: "0.4px",
-              color: "#475569",
-              background: "#F8FAFC",
-              borderBottom: "1px solid #E2E8F0",
-            }}
-          >
+        <div class="web-card sb-card">
+          <div class="sb-other-head">
             OTHER REACHABLE STATIONS FROM {station.name.toUpperCase()}
           </div>
           {otherMatches.map((other, idx) => (
             <a
               key={other.slug}
               href={`/trip/${station.slug}/${other.slug}`}
-              style={{
-                padding: "12px 18px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "12px",
-                borderTop: idx > 0 ? "1px solid #F1F5F9" : "none",
-              }}
+              class={`sb-other-row${idx === 0 ? ' is-first' : ''}`}
             >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: "14.5px", fontWeight: 700, color: "#0B0D10" }}>
-                  {other.name}
-                </div>
-                <div style={{ fontSize: "12px", color: "#64748B", marginTop: "2px" }}>
-                  {other.services.join(" · ")} · {other.location}
+              <div class="island-min0">
+                <div class="sb-other-name">{other.name}</div>
+                <div class="sb-other-meta">
+                  {other.services.join(' · ')} · {other.location}
                 </div>
               </div>
-              <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#005EA5", whiteSpace: "nowrap" }}>
-                Check grade →
-              </span>
+              <span class="sb-other-cta">Check grade →</span>
             </a>
           ))}
         </div>

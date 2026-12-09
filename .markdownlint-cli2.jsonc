@@ -1,0 +1,18 @@
+{
+  "config": {
+    "default": true,
+    "MD003": {"style": "atx"},
+    "MD004": {"style": "dash"},
+    "MD009": {"br_spaces": 0, "strict": true},
+    "MD013": {
+      "line_length": 80,
+      "code_blocks": false,
+      "tables": false,
+      "headings": false,
+    },
+    "MD024": {"siblings_only": true},
+    "MD033": true,
+    "MD040": true,
+    "MD046": {"style": "fenced"},
+  },
+}

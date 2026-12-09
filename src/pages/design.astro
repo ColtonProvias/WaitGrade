@@ -1,41 +1,53 @@
 ---
-import BadgePlayground from "../islands/BadgePlayground.tsx";
-import BaseLayout from "../layouts/BaseLayout.astro";
-import { renderBadgeHtml } from "../design-system/badge.js";
-import { modePillHtml } from "../design-system/icons.js";
+import {BadgePlayground} from '../islands/BadgePlayground.tsx';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {renderBadgeHtml} from '../design-system/badge.js';
+import {modePillHtml} from '../design-system/icons.js';
 
 export const prerender = true;
 
 const collisionExamples = [
   {
-    surface: "Light Timetable Row",
-    bg: "#FFFFFF",
-    fg: "#0B0D10",
-    bulletBg: "#0039A6",
-    bulletFg: "#FFFFFF",
-    bulletTxt: "A",
-    lineName: "8 Av Express · Every day",
-    badge: renderBadgeHtml({ wd: "B", we: "B", size: "compact", lockup: "right", surface: "light", condense: true }),
+    surfaceKey: 'light',
+    bulletKey: 'blue',
+    bulletTxt: 'A',
+    lineName: '8 Av Express · Every day',
+    badge: renderBadgeHtml({
+      wd: 'B',
+      we: 'B',
+      size: 'compact',
+      lockup: 'right',
+      surface: 'light',
+      condense: true,
+    }),
   },
   {
-    surface: "Light Timetable Row",
-    bg: "#FFFFFF",
-    fg: "#0B0D10",
-    bulletBg: "#FF6319",
-    bulletFg: "#FFFFFF",
-    bulletTxt: "F",
-    lineName: "6 Av Local · Weekend F check",
-    badge: renderBadgeHtml({ wd: "B", we: "F", size: "compact", lockup: "right", surface: "light", condense: false }),
+    surfaceKey: 'light',
+    bulletKey: 'orange',
+    bulletTxt: 'F',
+    lineName: '6 Av Local · Weekend F check',
+    badge: renderBadgeHtml({
+      wd: 'B',
+      we: 'F',
+      size: 'compact',
+      lockup: 'right',
+      surface: 'light',
+      condense: false,
+    }),
   },
   {
-    surface: "Dark Station LED PID",
-    bg: "#0B0D10",
-    fg: "#FFFFFF",
-    bulletBg: "#0072BC",
-    bulletFg: "#FFFFFF",
-    bulletTxt: "A",
-    lineName: "JR Kyoto Line · Osaka",
-    badge: renderBadgeHtml({ wd: "A", we: "A", size: "compact", lockup: "right", surface: "dark", condense: true }),
+    surfaceKey: 'dark',
+    bulletKey: 'jr',
+    bulletTxt: 'A',
+    lineName: 'JR Kyoto Line · Osaka',
+    badge: renderBadgeHtml({
+      wd: 'A',
+      we: 'A',
+      size: 'compact',
+      lockup: 'right',
+      surface: 'dark',
+      condense: true,
+    }),
   },
 ];
 ---
@@ -45,17 +57,17 @@ const collisionExamples = [
   description="Interactive badge lockup tester, surface-contrast keyline proof, downloadable pure-vector SVG marks, and public JSON API endpoints."
   activeNav="about"
 >
-  <div style="padding:32px 20px 40px;">
-    <div class="container-narrow" style="display:flex; flex-direction:column; gap:20px;">
+  <div class="page-wrap page-wrap--editorial">
+    <div class="container-narrow page-stack page-stack--lg">
       <div>
-        <div style="font-size:11.5px; font-weight:700; letter-spacing:0.9px; color:#005EA5; margin-bottom:5px;">
-          DESIGN SYSTEM &amp; EMBED API
-        </div>
-        <h1 style="font-size:30px; font-weight:800; letter-spacing:-0.5px; color:#0B0D10; margin-bottom:8px;">
+        <div class="page-kicker">DESIGN SYSTEM &amp; EMBED API</div>
+        <h1 class="page-title page-title--mb8">
           WaitGrade Badges, Lockups &amp; Public API
         </h1>
-        <p style="font-size:14.5px; color:#475569;">
-          Test WaitGrade badges across surfaces, download resolution-independent SVG marks, or embed live edge-cached SVG &amp; JSON data directly into your app or departure screen.
+        <p class="page-subtitle">
+          Test WaitGrade badges across surfaces, download resolution-independent
+          SVG marks, or embed live edge-cached SVG &amp; JSON data directly into
+          your app or departure screen.
         </p>
       </div>
 
@@ -63,21 +75,25 @@ const collisionExamples = [
       <BadgePlayground client:load />
 
       <!-- Route-Collision Grammar Proof -->
-      <div class="web-card" style="padding:20px;">
-        <h2 style="font-size:16px; font-weight:800; margin-bottom:6px;">
-          Route-Name Collision Proof: <code>DAILY</code> vs. Route Bullets <code>(A)</code> / <code>(F)</code>
+      <div class="web-card design-card">
+        <h2 class="design-card-title">
+          Route-Name Collision Proof: <code>DAILY</code> vs. Route Bullets{' '}
+          <code>(A)</code> / <code>(F)</code>
         </h2>
-        <p style="font-size:13px; color:#475569; margin-bottom:14px;">
-          Transit lines like NYC Subway <b>(A)</b> and <b>(F)</b> sit left; WaitGrade marks always carry explicit <code>WD</code> / <code>WE</code> / <code>DAILY</code> framing plus the WaitGrade emblem on the right—never bare letters.
+        <p class="design-card-copy">
+          Transit lines like NYC Subway <b>(A)</b> and <b>(F)</b> sit left;
+          WaitGrade marks always carry explicit <code>WD</code> /{' '}
+          <code>WE</code> / <code>DAILY</code> framing plus the WaitGrade emblem
+          on the right—never bare letters.
         </p>
-        <div style="display:flex; flex-direction:column; gap:8px;">
+        <div class="collision-list">
           {collisionExamples.map((row) => (
-            <div style={`background:${row.bg}; color:${row.fg}; border:1px solid #CBD5E1; border-radius:8px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px;`}>
-              <div style="display:flex; align-items:center; gap:10px;">
-                <span style={`width:22px;height:22px;border-radius:999px;background:${row.bulletBg};color:${row.bulletFg};font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;`}>
+            <div class="collision-row" data-surface={row.surfaceKey}>
+              <div class="collision-left">
+                <span class="collision-bullet" data-bullet={row.bulletKey}>
                   {row.bulletTxt}
                 </span>
-                <span style="font-size:13px; font-weight:700;">{row.lineName}</span>
+                <span class="collision-line-name">{row.lineName}</span>
               </div>
               <Fragment set:html={row.badge} />
             </div>
@@ -87,45 +103,98 @@ const collisionExamples = [
 
       <!-- Mode Pills & Brand Downloads -->
       <div class="grid-2col">
-        <div class="web-card" style="padding:18px;">
-          <h2 style="font-size:15px; font-weight:800; margin-bottom:10px;">Brand SVG Marks (CC BY 4.0)</h2>
-          <div style="display:flex; flex-direction:column; gap:10px;">
-            <a href="/brand/waitgrade_logo_light.svg" download class="soft-chip" style="padding:8px 12px; justify-content:space-between; border-radius:8px; background:#FFFFFF;">
-              <img src="/brand/waitgrade_logo_light.svg" alt="WaitGrade light lockup" style="height:24px;" />
-              <span style="font-size:12px; color:#005EA5; font-weight:700;">Download SVG</span>
+        <div class="web-card design-subcard">
+          <h2 class="design-subcard-title">Brand SVG Marks (CC BY 4.0)</h2>
+          <div class="brand-download-list">
+            <a
+              href="/brand/waitgrade_logo_light.svg"
+              download
+              class="soft-chip brand-download brand-download--light"
+            >
+              <img
+                src="/brand/waitgrade_logo_light.svg"
+                alt="WaitGrade light lockup"
+                class="brand-download-img"
+              />
+              <span class="brand-download-label">Download SVG</span>
             </a>
-            <a href="/brand/waitgrade_logo_dark.svg" download class="soft-chip" style="padding:8px 12px; justify-content:space-between; border-radius:8px; background:#0B0D10; border-color:#0B0D10;">
-              <img src="/brand/waitgrade_logo_dark.svg" alt="WaitGrade dark lockup" style="height:24px;" />
-              <span style="font-size:12px; color:#E5A000; font-weight:700;">Download SVG</span>
-            </a>
-            <a href="/brand/waitgrade_logo_mark.svg" download class="soft-chip" style="padding:8px 12px; justify-content:space-between; border-radius:8px;">
-              <span style="display:inline-flex; align-items:center; gap:8px;">
-                <img src="/brand/waitgrade_logo_mark.svg" alt="WaitGrade icon mark" style="height:24px;" />
-                <span style="font-size:12.5px; font-weight:700;">Square App / Enamel Mark</span>
+            <a
+              href="/brand/waitgrade_logo_dark.svg"
+              download
+              class="soft-chip brand-download brand-download--dark"
+            >
+              <img
+                src="/brand/waitgrade_logo_dark.svg"
+                alt="WaitGrade dark lockup"
+                class="brand-download-img"
+              />
+              <span class="brand-download-label brand-download-label--dark">
+                Download SVG
               </span>
-              <span style="font-size:12px; color:#005EA5; font-weight:700;">Download SVG</span>
+            </a>
+            <a
+              href="/brand/waitgrade_logo_mark.svg"
+              download
+              class="soft-chip brand-download"
+            >
+              <span class="brand-mark-wrap">
+                <img
+                  src="/brand/waitgrade_logo_mark.svg"
+                  alt="WaitGrade icon mark"
+                  class="brand-download-img"
+                />
+                <span class="brand-mark-title">Square App / Enamel Mark</span>
+              </span>
+              <span class="brand-download-label">Download SVG</span>
             </a>
           </div>
         </div>
 
-        <div class="web-card" style="padding:18px;">
-          <h2 style="font-size:15px; font-weight:800; margin-bottom:10px;">Public JSON &amp; SVG Endpoints</h2>
-          <div class="mono" style="font-size:11.5px; color:#334155; display:flex; flex-direction:column; gap:7px;">
-            <div><a href="/api/v1/stations" class="link">/api/v1/stations</a></div>
-            <div><a href="/api/v1/station/millbrae" class="link">/api/v1/station/millbrae</a></div>
-            <div><a href="/api/v1/trip/tokyo/shin-osaka?service=kodama" class="link">/api/v1/trip/tokyo/shin-osaka?service=kodama</a></div>
-            <div><a href="/api/v1/od/bart/EMBR/DALY" class="link">/api/v1/od/bart/EMBR/DALY</a></div>
-            <div><a href="/badge/station/millbrae.svg" class="link">/badge/station/millbrae.svg</a></div>
-            <div><a href="/badge/trip/sf-embarcadero/daly-city.svg" class="link">/badge/trip/sf-embarcadero/daly-city.svg</a></div>
+        <div class="web-card design-subcard">
+          <h2 class="design-subcard-title">Public JSON &amp; SVG Endpoints</h2>
+          <div class="mono api-links-list">
+            <div>
+              <a href="/api/v1/stations" class="link">
+                /api/v1/stations
+              </a>
+            </div>
+            <div>
+              <a href="/api/v1/station/millbrae" class="link">
+                /api/v1/station/millbrae
+              </a>
+            </div>
+            <div>
+              <a
+                href="/api/v1/trip/tokyo/shin-osaka?service=kodama"
+                class="link"
+              >
+                /api/v1/trip/tokyo/shin-osaka?service=kodama
+              </a>
+            </div>
+            <div>
+              <a href="/api/v1/od/bart/EMBR/DALY" class="link">
+                /api/v1/od/bart/EMBR/DALY
+              </a>
+            </div>
+            <div>
+              <a href="/badge/station/millbrae.svg" class="link">
+                /badge/station/millbrae.svg
+              </a>
+            </div>
+            <div>
+              <a href="/badge/trip/sf-embarcadero/daly-city.svg" class="link">
+                /badge/trip/sf-embarcadero/daly-city.svg
+              </a>
+            </div>
           </div>
-          <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:6px;">
-            <Fragment set:html={modePillHtml("HSR")} />
-            <Fragment set:html={modePillHtml("RAIL")} />
-            <Fragment set:html={modePillHtml("METRO")} />
-            <Fragment set:html={modePillHtml("LRT")} />
-            <Fragment set:html={modePillHtml("BRT")} />
-            <Fragment set:html={modePillHtml("BUS")} />
-            <Fragment set:html={modePillHtml("FERRY")} />
+          <div class="design-mode-pills">
+            <Fragment set:html={modePillHtml('HSR')} />
+            <Fragment set:html={modePillHtml('RAIL')} />
+            <Fragment set:html={modePillHtml('METRO')} />
+            <Fragment set:html={modePillHtml('LRT')} />
+            <Fragment set:html={modePillHtml('BRT')} />
+            <Fragment set:html={modePillHtml('BUS')} />
+            <Fragment set:html={modePillHtml('FERRY')} />
           </div>
         </div>
       </div>

@@ -18,14 +18,20 @@ jobs:
       - name: Setup Node.js 22
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: '22'
           cache: npm
+
+      - name: Setup Ruff
+        uses: astral-sh/setup-ruff@v3
 
       - name: Install dependencies
         run: npm ci
 
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
+
+      - name: Run style & lint checks
+        run: npm run lint && npm run lint:py
 
       - name: Run typecheck (Astro + TypeScript)
         run: npm run typecheck
@@ -102,7 +108,7 @@ jobs:
       - name: Setup Node.js 22
         uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: '22'
           cache: npm
 
       - name: Install dependencies

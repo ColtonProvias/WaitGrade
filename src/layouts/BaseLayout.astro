@@ -1,24 +1,27 @@
 ---
-import "@fontsource-variable/atkinson-hyperlegible-next";
-import "@fontsource-variable/atkinson-hyperlegible-mono";
-import "../styles/global.css";
-import { waitgradeLogoSvg } from "../design-system/logo.js";
+import '@fontsource-variable/atkinson-hyperlegible-next';
+import '@fontsource-variable/atkinson-hyperlegible-mono';
+import '../styles/global.css';
+import '../styles/pages.css';
+import '../styles/islands.css';
+import '../styles/studio.css';
+import {waitgradeLogoSvg} from '../design-system/logo.js';
 
 export interface Props {
   title: string;
   description?: string;
-  activeNav?: "home" | "stations" | "studio" | "about";
+  activeNav?: 'home' | 'stations' | 'studio' | 'about';
   whiteBg?: boolean;
 }
 
 const {
   title,
-  description = "Clear, honest A–F transit convenience grades across weekdays, weekends, and all-day schedules.",
-  activeNav = "home",
+  description = 'Clear, honest A–F transit convenience grades across weekdays, weekends, and all-day schedules.',
+  activeNav = 'home',
   whiteBg = false,
 } = Astro.props;
 
-const logoSvg = waitgradeLogoSvg(26, { darkBg: true });
+const logoSvg = waitgradeLogoSvg(26, {darkBg: true});
 ---
 
 <!doctype html>
@@ -28,9 +31,13 @@ const logoSvg = waitgradeLogoSvg(26, { darkBg: true });
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <title>{title}</title>
-    <link rel="icon" type="image/svg+xml" href="/brand/waitgrade_logo_mark.svg" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/brand/waitgrade_logo_mark.svg"
+    />
   </head>
-  <body style={whiteBg ? "background:#FFFFFF;" : undefined}>
+  <body class={whiteBg ? 'bg-white' : undefined}>
     <header class="calm-nav">
       <div class="calm-nav-inner">
         <a href="/" class="calm-nav-brand">
@@ -40,19 +47,19 @@ const logoSvg = waitgradeLogoSvg(26, { darkBg: true });
         <nav class="calm-nav-links" aria-label="Main navigation">
           <a
             href="/explore"
-            class={`calm-nav-link${activeNav === "stations" ? " is-active" : ""}`}
+            class={`calm-nav-link${activeNav === 'stations' ? ' is-active' : ''}`}
           >
             Stations
           </a>
           <a
             href="/studio"
-            class={`calm-nav-link${activeNav === "studio" ? " is-active" : ""}`}
+            class={`calm-nav-link${activeNav === 'studio' ? ' is-active' : ''}`}
           >
             Print Signage
           </a>
           <a
             href="/about"
-            class={`calm-nav-link${activeNav === "about" ? " is-active" : ""}`}
+            class={`calm-nav-link${activeNav === 'about' ? ' is-active' : ''}`}
           >
             About
           </a>
@@ -67,16 +74,31 @@ const logoSvg = waitgradeLogoSvg(26, { darkBg: true });
     <footer class="site-footer">
       <div class="site-footer-inner">
         <span>
-          <strong style="color:#0B0D10;">WaitGrade</strong> · Spec v0.1 · Station convenience across weekdays &amp; weekends
+          <strong class="site-footer-brand">WaitGrade</strong> · Spec v0.1 ·
+          Station convenience across weekdays &amp; weekends
         </span>
         <div class="site-footer-links">
-          <a href="/explore" class="link">Stations</a>
-          <a href="/line/caltrain/mainline" class="link">Caltrain Strip</a>
-          <a href="/about" class="link">Methodology</a>
-          <a href="/spec" class="link">Full Spec</a>
-          <a href="/design" class="link">Badges &amp; API</a>
-          <a href="/studio" class="link">Print Studio</a>
-          <a href="/calculator" class="link">BYO GTFS</a>
+          <a href="/explore" class="link">
+            Stations
+          </a>
+          <a href="/line/caltrain/mainline" class="link">
+            Caltrain Strip
+          </a>
+          <a href="/about" class="link">
+            Methodology
+          </a>
+          <a href="/spec" class="link">
+            Full Spec
+          </a>
+          <a href="/design" class="link">
+            Badges &amp; API
+          </a>
+          <a href="/studio" class="link">
+            Print Studio
+          </a>
+          <a href="/calculator" class="link">
+            BYO GTFS
+          </a>
         </div>
       </div>
     </footer>

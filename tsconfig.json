@@ -5,6 +5,12 @@
     "jsxImportSource": "preact",
     "types": ["node"]
   },
-  "include": [".astro/types.d.ts", "worker-configuration.d.ts", "src/**/*", "scripts/**/*", "tests/**/*"],
+  "include": [
+    ".astro/types.d.ts",
+    "worker-configuration.d.ts",
+    "src/**/*",
+    "scripts/**/*",
+    "tests/**/*"
+  ],
   "exclude": ["dist"]
 }

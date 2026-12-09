@@ -1,6 +1,6 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
-import { TIER_ORDER, TIER_THRESHOLDS } from "../core/tiers.js";
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
 
 export const prerender = true;
 ---
@@ -10,53 +10,69 @@ export const prerender = true;
   description="Formal specification for WaitGrade distance tiers, 18-hour active window maintenance forgiveness, squared-gap headway weighting, Pareto filtering, and multi-tier grading."
   activeNav="about"
 >
-  <div style="padding:32px 20px 40px;">
-    <div class="container-narrow" style="display:flex; flex-direction:column; gap:18px;">
+  <div class="page-wrap page-wrap--editorial">
+    <div class="container-narrow page-stack">
       <div>
-        <div style="font-size:11.5px; font-weight:700; letter-spacing:0.9px; color:#005EA5; margin-bottom:6px;">
+        <div class="page-kicker page-kicker--spec">
           SPECIFICATION · WAITGRADE DRAFT v0.1
         </div>
-        <h1 style="font-size:30px; font-weight:800; letter-spacing:-0.5px; color:#0B0D10; margin-bottom:8px;">
+        <h1 class="page-title page-title--mb8">
           Transit Frequency &amp; Convenience Grading Specification
         </h1>
-        <p style="font-size:14.5px; color:#475569;">
-          Formal algorithmic rules implemented identically by WaitGrade’s GTFS compiler and client-side BYO GTFS evaluator (<a href="/about" class="link">see plain-English walkthrough →</a>).
+        <p class="page-subtitle">
+          Formal algorithmic rules implemented identically by WaitGrade’s GTFS
+          compiler and client-side BYO GTFS evaluator (
+          <a href="/about" class="link">
+            see plain-English walkthrough →
+          </a>
+          ).
         </p>
       </div>
 
-      <section class="web-card" style="padding:20px;">
-        <h2 style="font-size:17px; font-weight:800; margin-bottom:10px;">1. Distance Tiers &amp; Grade Bounds</h2>
-        <p style="font-size:13.5px; color:#475569; margin-bottom:12px;">
-          Grade thresholds key strictly to origin–destination physical track distance (from <code>shapes.txt</code> or <code>1.2 × Haversine</code> fallback), ensuring fast trains and budget slow trains are evaluated on one fair scale.
+      <section class="web-card spec-card--flush">
+        <h2 class="spec-h2 spec-h2--mb">
+          1. Distance Tiers &amp; Grade Bounds
+        </h2>
+        <p class="spec-copy spec-copy--mb">
+          Grade thresholds key strictly to origin–destination physical track
+          distance (from <code>shapes.txt</code> or <code>1.2 × Haversine</code>{' '}
+          fallback), ensuring fast trains and budget slow trains are evaluated
+          on one fair scale.
         </p>
-        <div style="border:1px solid #E2E8F0; border-radius:8px; overflow-x:auto;">
-          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <div class="table-frame">
+          <table class="data-table data-table--13">
             <thead>
-              <tr style="background:#F8FAFC; color:#64748B; font-size:11px;">
-                <th style="padding:8px 12px; text-align:left;">TIER</th>
-                <th style="padding:8px 12px; text-align:left;">DISTANCE</th>
-                <th style="padding:8px 12px; text-align:center;">A</th>
-                <th style="padding:8px 12px; text-align:center;">B</th>
-                <th style="padding:8px 12px; text-align:center;">C</th>
-                <th style="padding:8px 12px; text-align:center;">D</th>
-                <th style="padding:8px 12px; text-align:center;">F</th>
+              <tr class="data-table-head-row">
+                <th class="spec-th spec-th--left">TIER</th>
+                <th class="spec-th spec-th--left">DISTANCE</th>
+                <th class="spec-th">A</th>
+                <th class="spec-th">B</th>
+                <th class="spec-th">C</th>
+                <th class="spec-th">D</th>
+                <th class="spec-th">F</th>
               </tr>
             </thead>
             <tbody>
               {TIER_ORDER.map((t) => {
                 const spec = TIER_THRESHOLDS[t];
                 const distLabel =
-                  t === "Urban" ? "< 20 km" :
-                  t === "Regional" ? "20–100 km" :
-                  t === "Inter-City" ? "100–550 km" : "> 550 km";
+                  t === 'Urban'
+                    ? '< 20 km'
+                    : t === 'Regional'
+                      ? '20–100 km'
+                      : t === 'Inter-City'
+                        ? '100–550 km'
+                        : '> 550 km';
                 return (
-                  <tr style="border-top:1px solid #F1F5F9;">
-                    <td style="padding:9px 12px; font-weight:700;">{t}</td>
-                    <td class="mono" style="padding:9px 12px; color:#64748B;">{distLabel}</td>
+                  <tr class="data-table-row">
+                    <td class="spec-td spec-td--label">{t}</td>
+                    <td class="mono spec-td spec-td--muted">{distLabel}</td>
                     {spec.bounds.map(([lim]) => (
-                      <td class="mono" style="padding:9px 12px; text-align:center;">≤ {lim}m</td>
+                      <td class="mono spec-td">≤ {lim}m</td>
                     ))}
-                    <td class="mono" style="padding:9px 12px; text-align:center; color:#64748B;">&gt; {spec.bounds[3][0]}m</td>
+                    <td class="mono spec-td spec-td--right-muted">
+                      &gt; {spec.bounds[3][0]}m
+                    </td>
                   </tr>
                 );
               })}
@@ -65,34 +81,77 @@ export const prerender = true;
         </div>
       </section>
 
-      <section class="web-card" style="padding:20px; display:flex; flex-direction:column; gap:10px;">
-        <h2 style="font-size:17px; font-weight:800;">2. Core Equations</h2>
-        <div style="font-size:13.5px; color:#334155; display:grid; gap:8px;">
-          <div><strong>Active Day Window:</strong> <code>W = max(720, 1080 − T_fast)</code> minutes; <code>M = 1440 − W</code> minutes forgiven overnight.</div>
-          <div><strong>Pareto Overtake Filter:</strong> Discard departure <var>a</var> if departure <var>b</var> leaves strictly later (<code>dep(b) &gt; dep(a)</code>) and arrives earlier or at the same instant (<code>arr(b) ≤ arr(a)</code>).</div>
-          <div><strong>1-Transfer Cap:</strong> Timed transfer connections require wait <code>w ∈ [max(2m, min_transfer_time), 15m]</code> and total duration <code>≤ max(1.25 × T_base, T_base + 10 min)</code>.</div>
-          <div><strong>Squared-Gap Headway:</strong> Excise the contiguous <code>M</code>-minute block minimizing <code>Σ g'ᵢ²</code> on the circle; then <code>H_eff = (Σ g'ᵢ²) / W</code>.</div>
-          <div><strong>24/7 Flag (★):</strong> Max unexcised raw 24-hour gap <code>≤ 30 min</code> (Urban) or <code>≤ 60 min</code> (Regional).</div>
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">2. Core Equations</h2>
+        <div class="spec-equations">
+          <div>
+            <strong>Active Day Window:</strong>{' '}
+            <code>W = max(720, 1080 − T_fast)</code> minutes;{' '}
+            <code>M = 1440 − W</code> minutes forgiven overnight.
+          </div>
+          <div>
+            <strong>Pareto Overtake Filter:</strong> Discard departure{' '}
+            <var>a</var> if departure <var>b</var> leaves strictly later (
+            <code>dep(b) &gt; dep(a)</code>) and arrives earlier or at the same
+            instant (<code>arr(b) ≤ arr(a)</code>).
+          </div>
+          <div>
+            <strong>1-Transfer Cap:</strong> Timed transfer connections require
+            wait <code>w ∈ [max(2m, min_transfer_time), 15m]</code> and total
+            duration <code>≤ max(1.25 × T_base, T_base + 10 min)</code>.
+          </div>
+          <div>
+            <strong>Squared-Gap Headway:</strong> Excise the contiguous{' '}
+            <code>M</code>-minute block minimizing <code>Σ g'ᵢ²</code> on the
+            circle; then <code>H_eff = (Σ g'ᵢ²) / W</code>.
+          </div>
+          <div>
+            <strong>24/7 Flag (★):</strong> Max unexcised raw 24-hour gap{' '}
+            <code>≤ 30 min</code> (Urban) or <code>≤ 60 min</code> (Regional).
+          </div>
         </div>
       </section>
 
-      <section class="web-card" style="padding:20px; display:flex; flex-direction:column; gap:10px;">
-        <h2 style="font-size:17px; font-weight:800;">3. Step 4.3 · Multi-Service &amp; Fare-Tier Rule</h2>
-        <p style="font-size:13.5px; color:#475569;">
-          When multiple fare classes or operators serve one corridor (e.g., Tokaido Shinkansen <em>Nozomi / Hikari / Kodama</em> or NEC <em>Acela / Northeast Regional</em>):
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">
+          3. Step 4.3 · Multi-Service &amp; Fare-Tier Rule
+        </h2>
+        <p class="spec-copy">
+          When multiple fare classes or operators serve one corridor (e.g.,
+          Tokaido Shinkansen <em>Nozomi / Hikari / Kodama</em> or NEC{' '}
+          <em>Acela / Northeast Regional</em>):
         </p>
-        <ul style="font-size:13.5px; color:#334155; padding-left:20px; display:grid; gap:6px;">
-          <li><strong>Combined ("Any train") Headline:</strong> Pools all same-corridor services and applies Pareto overtake filtering so faster express options lift combined convenience.</li>
-          <li><strong>Independent Tier Breakdown:</strong> Evaluates each distinct fare/service tier in isolation under the identical distance-tier bounds so fast premium expresses never erase slower budget services.</li>
+        <ul class="spec-list">
+          <li>
+            <strong>Combined ("Any train") Headline:</strong> Pools all
+            same-corridor services and applies Pareto overtake filtering so
+            faster express options lift combined convenience.
+          </li>
+          <li>
+            <strong>Independent Tier Breakdown:</strong> Evaluates each distinct
+            fare/service tier in isolation under the identical distance-tier
+            bounds so fast premium expresses never erase slower budget services.
+          </li>
         </ul>
       </section>
 
-      <section class="web-card" style="padding:20px; display:flex; flex-direction:column; gap:10px;">
-        <h2 style="font-size:17px; font-weight:800;">4. Weekend &amp; Zero-Service Representation</h2>
-        <ul style="font-size:13.5px; color:#334155; padding-left:20px; display:grid; gap:6px;">
-          <li><strong>Weekend (`WE`):</strong> Reports the worse of representative non-holiday Saturday and Sunday evaluations.</li>
-          <li><strong>No Service (`—`):</strong> Zero departures (<code>n = 0</code>) renders with a diagonally hatched neutral tile labeled <code>—</code> (never collapsed into <code>DAILY</code>, never disguised as an operating <code>F</code>).</li>
-          <li><strong>Condensed `DAILY`:</strong> Permitted whenever <code>WD == WE</code> across active grades <code>A–F</code>.</li>
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">4. Weekend &amp; Zero-Service Representation</h2>
+        <ul class="spec-list">
+          <li>
+            <strong>Weekend (`WE`):</strong> Reports the worse of representative
+            non-holiday Saturday and Sunday evaluations.
+          </li>
+          <li>
+            <strong>No Service (`—`):</strong> Zero departures (
+            <code>n = 0</code>) renders with a diagonally hatched neutral tile
+            labeled <code>—</code> (never collapsed into <code>DAILY</code>,
+            never disguised as an operating <code>F</code>).
+          </li>
+          <li>
+            <strong>Condensed `DAILY`:</strong> Permitted whenever{' '}
+            <code>WD == WE</code> across active grades <code>A–F</code>.
+          </li>
         </ul>
       </section>
     </div>
