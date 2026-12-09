@@ -146,6 +146,24 @@ export interface TierWinner {
   weHEff: number | null;
 }
 
+export interface StationServiceBranch {
+  directionLabel: string;
+  destSlugs: string[];
+}
+
+export interface StationServiceLine {
+  id: string;
+  operatorSlug: string;
+  operator: string;
+  mode: ModeCode;
+  shortName: string;
+  longName?: string;
+  color: string;
+  textColor?: string;
+  wdTrips: number;
+  branches: StationServiceBranch[];
+}
+
 export interface StationHubSnapshot {
   slug: string;
   name: string;
@@ -155,6 +173,7 @@ export interface StationHubSnapshot {
   sampleDates: Record<string, string>;
   bestByTier: Record<DistanceTier, TierWinner | null>;
   destinations: StationDestinationRow[];
+  serviceLines?: StationServiceLine[];
   lineLinks?: Array<{ agency: string; lineId: string; label: string }>;
 }
 

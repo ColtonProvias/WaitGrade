@@ -2,6 +2,10 @@ import { GtfsFeed, haversineKm, type RepresentativeDatesMap, type RouteMeta } fr
 import { computeHEff, mod1440, roundTo } from "./headway.js";
 import { buildOdSummary, filterAndScoreItineraries } from "./pareto.js";
 import { TIER_ORDER, displayGradeRank, pickWorseDay, tierForDistance } from "./tiers.js";
+import {
+  normalizeFeedService,
+  serviceLineSortRank,
+} from "../design-system/service-lines.js";
 import type {
   CompactTripTuple,
   DistanceTier,
@@ -15,6 +19,8 @@ import type {
   ServiceTierEvaluation,
   StationDestinationRow,
   StationHubSnapshot,
+  StationServiceBranch,
+  StationServiceLine,
   TierWinner,
   TripSnapshot,
 } from "./types.js";
@@ -1099,6 +1105,149 @@ function scorePackedDirectDay(
   };
 }
 
+interface ServicePatternSeq {
+  slugs: string[];
+  termStop: FeedStopRecord;
+  trips: number;
+}
+
+function mergeSpineOrder(seqs: readonly ServicePatternSeq[]): string[] {
+  if (seqs.length === 0) return [];
+  const sorted = [...seqs].sort(
+    (a, b) => b.slugs.length - a.slugs.length || b.trips - a.trips,
+  );
+  const out = [...sorted[0].slugs];
+  const inOut = new Set(out);
+  for (let s = 1; s < sorted.length; s++) {
+    const seq = sorted[s].slugs;
+    let lastAnchorIdx = -1;
+    for (let i = 0; i < seq.length; i++) {
+      const slug = seq[i];
+      if (inOut.has(slug)) {
+        lastAnchorIdx = out.indexOf(slug);
+      } else {
+        let nextAnchorIdx = -1;
+        for (let k = i + 1; k < seq.length; k++) {
+          if (inOut.has(seq[k])) {
+            nextAnchorIdx = out.indexOf(seq[k]);
+            break;
+          }
+        }
+        const insertAt =
+          lastAnchorIdx >= 0 && (nextAnchorIdx === -1 || lastAnchorIdx < nextAnchorIdx)
+            ? lastAnchorIdx + 1
+            : nextAnchorIdx >= 0
+              ? nextAnchorIdx
+              : out.length;
+        out.splice(insertAt, 0, slug);
+        inOut.add(slug);
+        lastAnchorIdx = insertAt;
+      }
+    }
+  }
+  return out;
+}
+
+function splitServiceBranches(pats: readonly ServicePatternSeq[]): StationServiceBranch[] {
+  if (pats.length === 0) return [];
+  const n = pats.length;
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (x: number): number => {
+    let cur = x;
+    while (parent[cur] !== cur) {
+      parent[cur] = parent[parent[cur]];
+      cur = parent[cur];
+    }
+    return cur;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[ra] = rb;
+  };
+
+  const ownerByStop = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    for (const slug of pats[i].slugs) {
+      const prev = ownerByStop.get(slug);
+      if (prev === undefined) ownerByStop.set(slug, i);
+      else union(prev, i);
+    }
+  }
+
+  const comps = new Map<number, ServicePatternSeq[]>();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    let list = comps.get(r);
+    if (!list) {
+      list = [];
+      comps.set(r, list);
+    }
+    list.push(pats[i]);
+  }
+
+  const built = Array.from(comps.values()).map((g) => {
+    const ordered = mergeSpineOrder(g);
+    const totalTrips = g.reduce((acc, p) => acc + p.trips, 0);
+    const byTerm = new Map<
+      string,
+      { name: string; slug: string; trips: number; maxLen: number; longestSlugs: Set<string> }
+    >();
+    for (const p of g) {
+      const k = p.termStop.slug;
+      const prev = byTerm.get(k);
+      if (!prev) {
+        byTerm.set(k, {
+          name: p.termStop.name,
+          slug: p.termStop.slug,
+          trips: p.trips,
+          maxLen: p.slugs.length,
+          longestSlugs: new Set(p.slugs),
+        });
+      } else {
+        prev.trips += p.trips;
+        if (p.slugs.length > prev.maxLen) {
+          prev.maxLen = p.slugs.length;
+          prev.longestSlugs = new Set(p.slugs);
+        }
+      }
+    }
+
+    const allTerms = Array.from(byTerm.values());
+    const majorTerms = allTerms.filter((t) => t.trips >= totalTrips * 0.12);
+    const baseTerms = majorTerms.length > 0 ? majorTerms : allTerms;
+    const maxBranchLen = Math.max(...baseTerms.map((t) => t.maxLen));
+    const deepTerms = baseTerms.filter((t) => t.maxLen >= maxBranchLen * 0.5);
+    const pool = deepTerms.length > 0 ? deepTerms : baseTerms;
+    pool.sort((a, b) => b.maxLen - a.maxLen || b.trips - a.trips);
+
+    const chosenNames: string[] = [];
+    if (pool.length > 0) {
+      const t0 = pool[0];
+      chosenNames.push(t0.name);
+      for (let i = 1; i < pool.length; i++) {
+        const cand = pool[i];
+        if (!t0.longestSlugs.has(cand.slug)) {
+          chosenNames.push(cand.name);
+          break;
+        }
+      }
+    }
+
+    return {
+      directionLabel: chosenNames.join(" / ") || "Terminus",
+      destSlugs: ordered,
+      totalTrips,
+    };
+  });
+
+  built.sort((a, b) => b.totalTrips - a.totalTrips);
+  return built.map(({ directionLabel, destSlugs }) => ({
+    directionLabel,
+    destSlugs,
+  }));
+}
+
 export function evaluateStationHubFromShards(params: {
   slug: string;
   name: string;
@@ -1133,6 +1282,19 @@ export function evaluateStationHubFromShards(params: {
     sunday: number[];
   }
 
+  interface ServiceAccEntry {
+    id: string;
+    operatorSlug: string;
+    operator: string;
+    mode: ModeCode;
+    shortName: string;
+    longName?: string;
+    color: string;
+    textColor?: string;
+    wdTrips: number;
+    pats: ServicePatternSeq[];
+  }
+
   interface ScoredCandidate {
     shard: FeedScheduleShard;
     origStopId: string | readonly string[];
@@ -1146,6 +1308,7 @@ export function evaluateStationHubFromShards(params: {
   const services: Array<{ slug: string; name: string; mode: ModeCode }> = [];
   const sampleDates: Record<string, string> = {};
   const feedQueues: ScoredCandidate[][] = [];
+  const serviceAcc = new Map<string, ServiceAccEntry>();
   const dayKeys = ["weekday", "saturday", "sunday"] as const;
 
   for (const { shard, stopId } of params.shardEntries) {
@@ -1244,11 +1407,21 @@ export function evaluateStationHubFromShards(params: {
 
       if (destEntries.length === 0) continue;
 
+      const rCounts = new Map<number, { wd: number; total: number }>();
       for (const dk of dayKeys) {
         const trips = derived.dayTripsByPattern[dk].get(pIdx);
         if (!trips || trips.length === 0) continue;
         for (let ti = 0; ti < trips.length; ti++) {
           const trip = trips[ti];
+          const rIdx = trip[0];
+          let rc = rCounts.get(rIdx);
+          if (!rc) {
+            rc = { wd: 0, total: 0 };
+            rCounts.set(rIdx, rc);
+          }
+          rc.total++;
+          if (dk === "weekday") rc.wd++;
+
           const t0 = trip[3];
           const depOffs = shard.offsets[trip[2]];
           const arrOffs = trip.length > 4 ? shard.offsets[trip[4]!] : depOffs;
@@ -1262,6 +1435,47 @@ export function evaluateStationHubFromShards(params: {
               bucket[dk].push(dep10 * PACK_STRIDE + arr10);
             }
           }
+        }
+      }
+
+      let termStop = shard.stops[pat[lastPos]];
+      for (let k = lastPos; k > oPos; k--) {
+        const cand = shard.stops[pat[k]];
+        if (cand && !/NOT A PUBLIC STOP|POCKET TRACK/i.test(cand.name)) {
+          termStop = cand;
+          break;
+        }
+      }
+      if (termStop) {
+        const patSlugs = destEntries.map((d) => d.slug);
+        for (const [rIdx, rc] of rCounts.entries()) {
+          const route = shard.routes[rIdx];
+          if (!route) continue;
+          const norm = normalizeFeedService(shard.feedId, route);
+          const accKey = `${shard.feedId}:${norm.key}`;
+          let acc = serviceAcc.get(accKey);
+          if (!acc) {
+            const safeKey = norm.key.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "") || "line";
+            acc = {
+              id: `${shard.feedId}__${safeKey}`,
+              operatorSlug: shard.feedId,
+              operator: shard.name,
+              mode: route.mode ?? shard.defaultMode,
+              shortName: norm.shortName,
+              longName: norm.longName,
+              color: norm.color,
+              textColor: norm.textColor,
+              wdTrips: 0,
+              pats: [],
+            };
+            serviceAcc.set(accKey, acc);
+          }
+          acc.wdTrips += rc.wd;
+          acc.pats.push({
+            slugs: patSlugs,
+            termStop,
+            trips: rc.total,
+          });
         }
       }
     }
@@ -1577,6 +1791,56 @@ export function evaluateStationHubFromShards(params: {
     };
   }
 
+  const validPairs = new Set(
+    destinations.map((d) => `${d.operatorSlug}:${d.destSlug}`),
+  );
+  const builtLines: StationServiceLine[] = [];
+  for (const acc of serviceAcc.values()) {
+    const rawBranches = splitServiceBranches(acc.pats);
+    const branches: StationServiceBranch[] = [];
+    for (const br of rawBranches) {
+      const destSlugs = br.destSlugs.filter((slug) =>
+        validPairs.has(`${acc.operatorSlug}:${slug}`),
+      );
+      if (destSlugs.length > 0) {
+        branches.push({
+          directionLabel: br.directionLabel,
+          destSlugs,
+        });
+      }
+    }
+    if (branches.length === 0) continue;
+    builtLines.push({
+      id: acc.id,
+      operatorSlug: acc.operatorSlug,
+      operator: acc.operator,
+      mode: acc.mode,
+      shortName: acc.shortName,
+      ...(acc.longName ? { longName: acc.longName } : {}),
+      color: acc.color,
+      ...(acc.textColor ? { textColor: acc.textColor } : {}),
+      wdTrips: acc.wdTrips,
+      branches,
+    });
+  }
+
+  const opWdTotals = new Map<string, number>();
+  for (const l of builtLines) {
+    opWdTotals.set(l.operatorSlug, (opWdTotals.get(l.operatorSlug) ?? 0) + l.wdTrips);
+  }
+  builtLines.sort((a, b) => {
+    const opDiff = (opWdTotals.get(b.operatorSlug) ?? 0) - (opWdTotals.get(a.operatorSlug) ?? 0);
+    if (opDiff !== 0) return opDiff;
+    if (a.operatorSlug !== b.operatorSlug) {
+      return a.operatorSlug.localeCompare(b.operatorSlug);
+    }
+    const ra = serviceLineSortRank(a.operatorSlug, a.shortName);
+    const rb = serviceLineSortRank(b.operatorSlug, b.shortName);
+    if (ra !== rb) return ra - rb;
+    if (b.wdTrips !== a.wdTrips) return b.wdTrips - a.wdTrips;
+    return a.shortName.localeCompare(b.shortName);
+  });
+
   return {
     slug: params.slug,
     name: params.name,
@@ -1586,6 +1850,7 @@ export function evaluateStationHubFromShards(params: {
     sampleDates,
     bestByTier,
     destinations,
+    serviceLines: builtLines,
     lineLinks: params.lineLinks,
   };
 }

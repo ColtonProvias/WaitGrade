@@ -1,0 +1,337 @@
+import type { FeedRouteRecord } from "../core/types.js";
+
+export interface NormalizedFeedService {
+  key: string;
+  shortName: string;
+  longName?: string;
+  color: string;
+  textColor?: string;
+}
+
+export function isBulletShortName(shortName: string): boolean {
+  return shortName.trim().length <= 2;
+}
+
+function toTitleCase(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+const MTA_SUBWAY_COLORS: Record<string, { color: string; textColor?: string }> = {
+  "1": { color: "#EE352E", textColor: "#FFFFFF" },
+  "2": { color: "#EE352E", textColor: "#FFFFFF" },
+  "3": { color: "#EE352E", textColor: "#FFFFFF" },
+  "4": { color: "#00933C", textColor: "#FFFFFF" },
+  "5": { color: "#00933C", textColor: "#FFFFFF" },
+  "6": { color: "#00933C", textColor: "#FFFFFF" },
+  "7": { color: "#B933AD", textColor: "#FFFFFF" },
+  A: { color: "#0039A6", textColor: "#FFFFFF" },
+  C: { color: "#0039A6", textColor: "#FFFFFF" },
+  E: { color: "#0039A6", textColor: "#FFFFFF" },
+  SI: { color: "#0039A6", textColor: "#FFFFFF" },
+  SIR: { color: "#0039A6", textColor: "#FFFFFF" },
+  B: { color: "#FF6319", textColor: "#FFFFFF" },
+  D: { color: "#FF6319", textColor: "#FFFFFF" },
+  F: { color: "#FF6319", textColor: "#FFFFFF" },
+  M: { color: "#FF6319", textColor: "#FFFFFF" },
+  G: { color: "#6CBE45", textColor: "#FFFFFF" },
+  J: { color: "#996633", textColor: "#FFFFFF" },
+  Z: { color: "#996633", textColor: "#FFFFFF" },
+  L: { color: "#6D6E71", textColor: "#FFFFFF" },
+  N: { color: "#FCCC0A", textColor: "#0B0D10" },
+  Q: { color: "#FCCC0A", textColor: "#0B0D10" },
+  R: { color: "#FCCC0A", textColor: "#0B0D10" },
+  W: { color: "#FCCC0A", textColor: "#0B0D10" },
+  S: { color: "#6D6E71", textColor: "#FFFFFF" },
+};
+
+const MTA_SUBWAY_ORDER = [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "A",
+  "C",
+  "E",
+  "B",
+  "D",
+  "F",
+  "M",
+  "G",
+  "J",
+  "Z",
+  "L",
+  "N",
+  "Q",
+  "R",
+  "W",
+  "S",
+  "SI",
+  "SIR",
+];
+
+const BART_COLORS: Record<string, { color: string; textColor?: string }> = {
+  Yellow: { color: "#F5C400", textColor: "#0B0D10" },
+  Red: { color: "#E11A2B", textColor: "#FFFFFF" },
+  Blue: { color: "#0099D8", textColor: "#FFFFFF" },
+  Green: { color: "#00843D", textColor: "#FFFFFF" },
+  Orange: { color: "#F7931D", textColor: "#0B0D10" },
+  Grey: { color: "#737A82", textColor: "#FFFFFF" },
+};
+
+const MUNI_COLORS: Record<string, { color: string; textColor?: string }> = {
+  J: { color: "#D48806", textColor: "#FFFFFF" },
+  K: { color: "#0085B2", textColor: "#FFFFFF" },
+  L: { color: "#7A3E9D", textColor: "#FFFFFF" },
+  M: { color: "#008752", textColor: "#FFFFFF" },
+  N: { color: "#005EA5", textColor: "#FFFFFF" },
+  T: { color: "#C8102E", textColor: "#FFFFFF" },
+  F: { color: "#8C6239", textColor: "#FFFFFF" },
+};
+
+const CTA_COLORS: Record<string, { color: string; textColor?: string }> = {
+  Red: { color: "#C60C30", textColor: "#FFFFFF" },
+  Blue: { color: "#00A1DE", textColor: "#FFFFFF" },
+  Brn: { color: "#62361B", textColor: "#FFFFFF" },
+  G: { color: "#009B3A", textColor: "#FFFFFF" },
+  Org: { color: "#F9461C", textColor: "#FFFFFF" },
+  P: { color: "#522398", textColor: "#FFFFFF" },
+  Pink: { color: "#E27EA6", textColor: "#0B0D10" },
+  Y: { color: "#F9E300", textColor: "#0B0D10" },
+};
+
+export function normalizeFeedService(
+  feedId: string,
+  route: FeedRouteRecord,
+): NormalizedFeedService {
+  const f = feedId.toLowerCase();
+
+  if (f === "mta-subway") {
+    const raw = (route.shortName || route.id).trim();
+    if (raw === "7" || raw === "7X") {
+      return {
+        key: "7",
+        shortName: "7",
+        longName: "Flushing Local / Express",
+        ...MTA_SUBWAY_COLORS["7"],
+      };
+    }
+    if (raw === "6" || raw === "6X") {
+      return {
+        key: "6",
+        shortName: "6",
+        longName: "Lexington Ave Local / Express",
+        ...MTA_SUBWAY_COLORS["6"],
+      };
+    }
+    if (raw === "F" || raw === "FX") {
+      return {
+        key: "F",
+        shortName: "F",
+        longName: "6 Ave Local / Express",
+        ...MTA_SUBWAY_COLORS["F"],
+      };
+    }
+    if (route.id === "GS" || raw === "GS") {
+      return {
+        key: "GS",
+        shortName: "S",
+        longName: "42 St Shuttle",
+        ...MTA_SUBWAY_COLORS.S,
+      };
+    }
+    if (route.id === "FS" || raw === "FS") {
+      return {
+        key: "FS",
+        shortName: "S",
+        longName: "Franklin Av Shuttle",
+        ...MTA_SUBWAY_COLORS.S,
+      };
+    }
+    if (route.id === "H" || raw === "H") {
+      return {
+        key: "H",
+        shortName: "S",
+        longName: "Rockaway Park Shuttle",
+        ...MTA_SUBWAY_COLORS.S,
+      };
+    }
+    const palette = MTA_SUBWAY_COLORS[raw] ?? { color: "#005EA5", textColor: "#FFFFFF" };
+    return {
+      key: route.id,
+      shortName: raw,
+      longName: route.longName || undefined,
+      ...palette,
+    };
+  }
+
+  if (f === "bart") {
+    const base = (route.shortName || route.longName || route.id).replace(/-[NS]$/i, "").trim();
+    const label = base === "Grey" ? "OAK Connector" : `${base} Line`;
+    const palette = BART_COLORS[base] ?? { color: "#005EA5", textColor: "#FFFFFF" };
+    return {
+      key: base.toLowerCase(),
+      shortName: label,
+      longName: "BART",
+      ...palette,
+    };
+  }
+
+  if (f === "caltrain") {
+    return {
+      key: "mainline",
+      shortName: "Caltrain",
+      longName: "Mainline",
+      color: "#CE2029",
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "vta") {
+    const id = route.id.trim();
+    const sn = route.shortName || route.longName || id;
+    const color =
+      id === "Blue" || /blue/i.test(sn)
+        ? "#0072CE"
+        : id === "Green" || /green/i.test(sn)
+          ? "#00843D"
+          : "#E87722";
+    return {
+      key: id.toLowerCase(),
+      shortName: sn,
+      longName: route.longName || undefined,
+      color,
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "muni") {
+    const sn = (route.shortName || route.id).trim();
+    const palette = MUNI_COLORS[sn] ?? { color: "#005EA5", textColor: "#FFFFFF" };
+    return {
+      key: route.id,
+      shortName: sn,
+      longName: route.longName ? toTitleCase(route.longName) : undefined,
+      ...palette,
+    };
+  }
+
+  if (f === "cta") {
+    const palette = CTA_COLORS[route.id] ?? { color: "#005EA5", textColor: "#FFFFFF" };
+    return {
+      key: route.id,
+      shortName: route.longName || route.shortName || route.id,
+      ...palette,
+    };
+  }
+
+  if (f === "njt-rail") {
+    const ln = (route.longName || route.shortName || route.id).trim();
+    const rawSn = (route.shortName || "").trim();
+    const sn = (rawSn === "NJCLL" ? "NJCL" : rawSn === "BNTNM" ? "BNTN" : rawSn) || ln;
+    const color =
+      sn === "NEC"
+        ? "#CE2029"
+        : sn === "MNE" || sn === "MNEG"
+          ? "#007A3D"
+          : "#005EA5";
+    return {
+      key: ln.toLowerCase(),
+      shortName: sn,
+      longName: ln !== sn ? ln : undefined,
+      color,
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "mnr") {
+    const ln = (route.longName || route.shortName || route.id).trim();
+    const color = /hudson/i.test(ln)
+      ? "#009B3A"
+      : /harlem/i.test(ln)
+        ? "#0039A6"
+        : "#EE0034";
+    return {
+      key: route.id,
+      shortName: ln,
+      color,
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "lirr") {
+    const ln = (route.longName || route.shortName || route.id).trim();
+    const sn = ln.replace(/ Branch$/i, "").trim();
+    return {
+      key: route.id,
+      shortName: sn,
+      longName: ln !== sn ? ln : undefined,
+      color: "#0039A6",
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "metra") {
+    const sn = (route.shortName || route.id).trim();
+    return {
+      key: route.id,
+      shortName: sn,
+      longName: route.longName && route.longName !== sn ? route.longName : undefined,
+      color: "#00539B",
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "path") {
+    return {
+      key: route.id,
+      shortName: "PATH",
+      longName: route.longName || route.shortName || undefined,
+      color: "#005EA5",
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "smart") {
+    return {
+      key: "smart",
+      shortName: "SMART",
+      longName: "Main Line",
+      color: "#007A3D",
+      textColor: "#FFFFFF",
+    };
+  }
+
+  if (f === "amtrak") {
+    const sn = (route.longName || route.shortName || route.id).trim();
+    const isAcela = /acela/i.test(sn);
+    return {
+      key: route.id,
+      shortName: sn,
+      color: isAcela ? "#0B0D10" : "#005EA5",
+      textColor: "#FFFFFF",
+    };
+  }
+
+  const sn = (route.shortName || route.longName || route.id).trim();
+  return {
+    key: route.id,
+    shortName: sn,
+    longName: route.longName && route.longName !== sn ? route.longName : undefined,
+    color: "#005EA5",
+    textColor: "#FFFFFF",
+  };
+}
+
+export function serviceLineSortRank(feedId: string, shortName: string): number {
+  if (feedId.toLowerCase() === "mta-subway") {
+    const idx = MTA_SUBWAY_ORDER.indexOf(shortName.trim());
+    return idx >= 0 ? idx : 500;
+  }
+  return 999;
+}
