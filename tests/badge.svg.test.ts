@@ -1,7 +1,9 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {renderBadgeHtml, renderBadgeSvg} from '../src/design-system/badge.js';
 import {riderScheduleBarSvg} from '../src/design-system/schedule-bar.js';
-import {timelineSvg} from '../src/design-system/timeline.js';
+import {parseBadgeQuery} from '../src/pages/badge/custom.svg.js';
+
+vi.mock('cloudflare:workers', () => ({env: {}}));
 
 function assertValidSvg(svg: string) {
   expect(svg.startsWith('<svg ')).toBe(true);
@@ -14,9 +16,9 @@ function assertValidSvg(svg: string) {
   expect((svg.match(/<\/svg>/g) ?? []).length).toBe(1);
 }
 
-describe('WaitGrade SVG badge, schedule bar & timeline generator', () => {
-  it('renders valid standalone XML across all lockups, surfaces, and sizes', () => {
-    const lockups = ['none', 'right', 'bottom', 'stack_right'] as const;
+describe('WaitGrade SVG badge & schedule bar generator', () => {
+  it('renders valid standalone XML across lockups, surfaces, and sizes', () => {
+    const lockups = ['right', 'bottom', 'stack_right'] as const;
     const sizes = ['micro', 'compact', 'standard', 'hero'] as const;
     const surfaces = ['light', 'dark'] as const;
 
@@ -33,6 +35,33 @@ describe('WaitGrade SVG badge, schedule bar & timeline generator', () => {
         }
       }
     }
+
+    const microRight = renderBadgeSvg({
+      wd: 'A',
+      we: 'B',
+      lockup: 'right',
+      size: 'micro',
+    });
+    expect(microRight).toContain('width="90"');
+    const microHtml = renderBadgeHtml({
+      wd: 'A',
+      we: 'B',
+      lockup: 'right',
+      size: 'micro',
+    });
+    expect(microHtml).toContain('<svg ');
+  });
+
+  it('coerces lockup=none on /badge/custom.svg to right with logo mark', () => {
+    const opts = parseBadgeQuery(
+      new URL(
+        'https://waitgrade.org/badge/custom.svg?wd=A&we=B&lockup=none&size=compact',
+      ),
+    );
+    expect(opts.lockup).toBe('right');
+    const svg = renderBadgeSvg({wd: 'A', we: 'B', ...opts});
+    assertValidSvg(svg);
+    expect(svg).toContain('width="123"');
   });
 
   it('matches exact 123px fixed vs. 93px slim condensed DAILY dimensions and never condenses —', () => {
@@ -87,73 +116,25 @@ describe('WaitGrade SVG badge, schedule bar & timeline generator', () => {
     expect(oneEmpty).toContain('repeating-linear-gradient');
   });
 
-  it('renders unique-ID 24-hour schedule bars including overnight post-midnight wrap and empty days', () => {
-    // Post-midnight BART-like schedule (last train 01:10 = 70m, first train 05:05 = 305m)
-    const deps = [10, 40, 70, 305, 360, 720, 1080, 1420];
-    const svg = riderScheduleBarSvg(deps, {color: '#005EA5', uid: 'embr_daly'});
+  it('renders 24-hour schedule bars with wait-color ticks when tier is supplied', () => {
+    const deps = [10, 22, 34, 70, 305, 360, 720, 1080, 1420];
+    const svg = riderScheduleBarSvg(deps, {
+      color: '#005EA5',
+      tier: 'Urban',
+      uid: 'embr_daly',
+    });
     expect(svg.startsWith('<svg ')).toBe(true);
     expect(svg.endsWith('</svg>')).toBe(true);
     expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
     expect(svg).toContain('id="nightShade_embr_daly"');
     expect(svg).toContain('NO TRAINS');
+    // Urban 12m gaps score Grade D (#D45500), 36m/55m+ gaps score Grade F (#C41E22)
+    expect(svg).toContain('#D45500');
+    expect(svg).toContain('#C41E22');
+    expect(svg).toContain('<title>');
 
     const empty = riderScheduleBarSvg([], {uid: 'bway_wd'});
     expect(empty).toContain('id="nightShade_bway_wd"');
     expect(empty).toContain('NO TRAINS TODAY');
-  });
-
-  it('renders horizontal strip timeline with solid consecutive, dashed skipped segments, and hatched no-service rings', () => {
-    const tl = timelineSvg(
-      [
-        {
-          name: 'San Francisco',
-          km: 0,
-          durMin: 0,
-          wdGrade: 'D',
-          weGrade: 'F',
-          isMajor: true,
-        },
-        {
-          name: 'Millbrae',
-          km: 22,
-          durMin: 18,
-          wdGrade: 'D',
-          weGrade: 'F',
-          isMajor: true,
-        },
-        {
-          name: 'Broadway*',
-          km: 24,
-          durMin: 21,
-          wdGrade: '—',
-          weGrade: 'F',
-          isMajor: false,
-        },
-        {
-          name: 'Palo Alto',
-          km: 48,
-          durMin: 36,
-          wdGrade: 'B',
-          weGrade: 'B',
-          isMajor: true,
-        },
-        {
-          name: 'Tamien',
-          km: 78,
-          durMin: 60,
-          wdGrade: '—',
-          weGrade: 'F',
-          isMajor: true,
-        },
-      ],
-      {condenseEqual: true, uid: 'test_caltrain'},
-    );
-    expect(tl).toContain('id="noSvc_test_caltrain"');
-    // Palo Alto & Tamien skipped indices or Millbrae->Palo Alto skip -> dashed line present
-    expect(tl).toContain('stroke-dasharray="4.5,4.5"');
-    // Broadway is filtered out as non-major, Tamien is final & part-week so dashed circle ring present
-    expect(tl).toContain('stroke-dasharray="2.5,2"');
-    // Palo Alto is DAILY B
-    expect(tl).toContain('DAILY ');
   });
 });

@@ -115,6 +115,41 @@ export async function loadEdgeShard(
   return shard;
 }
 
+/** Resolves a station code, canonical slug, or legacy alias against SiteIndex. */
+export function resolveStationInIndex(
+  index: SiteIndex,
+  raw: string,
+): SiteIndex['stations'][number] | null {
+  const clean = decodeURIComponent(raw).trim().toLowerCase();
+  if (!clean) {
+    return null;
+  }
+  const exact = index.stations.find((s) => s.slug === clean);
+  if (exact) {
+    return exact;
+  }
+  const byAlias = index.stations.find((s) => s.aliases?.includes(clean));
+  if (byAlias) {
+    return byAlias;
+  }
+  const legacySlug = STOP_ALIAS_MAP[clean];
+  if (legacySlug) {
+    const mapped = index.stations.find(
+      (s) => s.slug === legacySlug || s.aliases?.includes(legacySlug),
+    );
+    if (mapped) {
+      return mapped;
+    }
+  }
+  const suffixMatches = index.stations.filter((s) =>
+    s.slug.endsWith(`-${clean}`),
+  );
+  if (suffixMatches.length === 1) {
+    return suffixMatches[0];
+  }
+  return null;
+}
+
 /** Resolves a precompiled trip snapshot or evaluates the pair on demand from shards. */
 export async function resolveOrEvaluateTripEdge(
   request: Request,
@@ -136,15 +171,29 @@ export async function resolveOrEvaluateTripEdge(
     return pre;
   }
 
-  // 2. Full-network on-demand evaluation across shared feed schedule shards
+  // 2. Full-network station resolution + precompiled/on-demand evaluation
   const index = await loadEdgeIndex(request);
   if (!index) {
     return null;
   }
 
-  const origSt = index.stations.find((s) => s.slug === originSlug);
-  const destSt = index.stations.find((s) => s.slug === destSlug);
-  if (!origSt?.feedStops || !destSt?.feedStops) {
+  const origSt = resolveStationInIndex(index, originSlug);
+  const destSt = resolveStationInIndex(index, destSlug);
+  if (!origSt || !destSt || origSt.slug === destSt.slug) {
+    return null;
+  }
+
+  if (origSt.slug !== originSlug || destSt.slug !== destSlug) {
+    const preAlias = await loadEdgeJson<TripSnapshot>(
+      request,
+      `trips/${origSt.slug}__${destSt.slug}.json`,
+    );
+    if (preAlias) {
+      return preAlias;
+    }
+  }
+
+  if (!origSt.feedStops || !destSt.feedStops) {
     return null;
   }
 
@@ -186,8 +235,10 @@ export async function resolveOrEvaluateTripEdge(
   }
 
   return evaluateTripAcrossShards({
+    originCode: origSt.code,
     originSlug: origSt.slug,
     originName: origSt.name,
+    destCode: destSt.code,
     destSlug: destSt.slug,
     destName: destSt.name,
     shardEntries,
@@ -213,14 +264,28 @@ export async function resolveOrEvaluateStationEdge(
     return pre;
   }
 
-  // 2. On-demand hub synthesis from agency schedule shard(s)
+  // 2. Canonical slug/alias resolution + precompiled/on-demand hub synthesis
   const index = await loadEdgeIndex(request);
   if (!index) {
     return null;
   }
 
-  const st = index.stations.find((s) => s.slug === stationSlug);
-  if (!st?.feedStops) {
+  const st = resolveStationInIndex(index, stationSlug);
+  if (!st) {
+    return null;
+  }
+
+  if (st.slug !== stationSlug) {
+    const preAlias = await loadEdgeJson<StationHubSnapshot>(
+      request,
+      `stations/${st.slug}.json`,
+    );
+    if (preAlias) {
+      return preAlias;
+    }
+  }
+
+  if (!st.feedStops) {
     return null;
   }
 
@@ -254,9 +319,12 @@ export async function resolveOrEvaluateStationEdge(
   }
 
   return evaluateStationHubFromShards({
+    code: st.code,
     slug: st.slug,
     name: st.name,
     location: st.location,
+    city: st.city,
+    citySlug: st.citySlug,
     shardEntries,
     stationImportance,
     transferUpgradeLimit: 8,

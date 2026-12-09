@@ -11,11 +11,14 @@ const featuredStations = index.stations.filter((s) => s.isFeatured);
 const lookupStations = (
   featuredStations.length > 0 ? featuredStations : index.stations
 ).map((s) => ({
+  code: s.code,
   slug: s.slug,
   name: s.name,
+  city: s.city,
   location: s.location,
   feeds: s.feeds,
   services: s.services,
+  aliases: s.aliases,
   isFeatured: s.isFeatured,
 }));
 const lookupTrips = index.featuredTrips.map((t) => ({
@@ -23,18 +26,8 @@ const lookupTrips = index.featuredTrips.map((t) => ({
   destSlug: t.destSlug,
 }));
 
-const quickExamples = [
-  {label: 'Embarcadero → Daly City', href: '/trip/sf-embarcadero/daly-city'},
-  {label: 'Millbrae → Palo Alto', href: '/trip/millbrae/palo-alto'},
-  {label: 'Times Sq → Union Sq', href: '/trip/times-sq-42-st/14-st-union-sq'},
-  {label: 'Grand Central → Stamford', href: '/trip/grand-central/stamford'},
-  {label: "Clark/Lake → O'Hare", href: '/trip/clark-lake/ohare'},
-  {label: 'Chicago Union → Naperville', href: '/trip/chicago-union/naperville'},
-  {label: 'Tokyo → Shin-Osaka', href: '/trip/tokyo/shin-osaka'},
-];
-
 const scaleItems: Array<{
-  grade: 'A' | 'B' | 'C' | 'D' | 'F' | '—';
+  grade: 'A' | 'B' | 'C' | 'D' | 'F';
   feel: string;
 }> = [
   {grade: 'A', feel: 'Just show up'},
@@ -42,13 +35,12 @@ const scaleItems: Array<{
   {grade: 'C', feel: 'Dependable'},
   {grade: 'D', feel: 'Check times'},
   {grade: 'F', feel: 'Plan ahead'},
-  {grade: '—', feel: "Doesn't run"},
 ];
 ---
 
 <BaseLayout
   title="WaitGrade — How convenient is your transit trip?"
-  description="Enter any two stations across NYC, Chicago, and the Bay Area for an honest A–F transit convenience grade across weekdays and weekends."
+  description="Enter any two stations across NYC, Chicago, the Bay Area, US National Rail, and Shinkansen for an honest A–F transit convenience grade."
   activeNav="home"
   whiteBg={true}
 >
@@ -56,34 +48,18 @@ const scaleItems: Array<{
     <div class="container-hero">
       <h1 class="hero-title">How convenient is your transit trip?</h1>
       <p class="hero-subtitle">
-        Enter any two stations across NYC, Chicago, and the Bay Area for an
-        honest A–F grade across every service on weekdays and weekends.
+        Enter a trip or station across NYC, Chicago, the Bay Area, Amtrak &amp;
+        Shinkansen for honest A–F grades across weekdays and weekends.
       </p>
 
       <TripLookup
         client:load
         stations={lookupStations}
         trips={lookupTrips}
-        initialOrigin="sf-embarcadero"
-        initialDest="daly-city"
+        initialOrigin="ussfo-embr"
+        initialDest="ussfo-daly"
         variant="hero"
       />
-
-      <div class="hero-examples">
-        <span class="hero-examples-label">Try:</span>
-        {quickExamples.map((ex) => (
-          <a href={ex.href} class="soft-chip hero-example-chip">
-            {ex.label}
-          </a>
-        ))}
-      </div>
-
-      <div class="hero-station-cta">
-        <a href="/station/millbrae" class="link">
-          Or explore all trips from a station (e.g., NY Penn, Grand Central,
-          Chicago Union, Clark/Lake, Millbrae) →
-        </a>
-      </div>
     </div>
   </section>
 
@@ -92,7 +68,7 @@ const scaleItems: Array<{
     <div class="container-wide legend-grid scale-grid">
       {scaleItems.map(({grade, feel}) => {
         const meta = GRADE_META[grade];
-        const gradeKey = grade === '—' ? 'none' : grade.toLowerCase();
+        const gradeKey = grade.toLowerCase();
         return (
           <div class="scale-item">
             <span class="scale-tile" data-grade={gradeKey}>
@@ -111,19 +87,10 @@ const scaleItems: Array<{
   <!-- Subtle Secondary Tools Strip -->
   <section class="tools-strip">
     <div class="tools-strip-inner">
-      <span>
-        Need station posters, custom GTFS grading, or embeddable badges?
-      </span>
-      <a href="/studio" class="link">
-        Print Studio
-      </a>
-      <span class="tools-dot">·</span>
-      <a href="/calculator" class="link">
-        Grade a GTFS .zip
-      </a>
-      <span class="tools-dot">·</span>
+      <span>Want live transit badges or JSON schedules for your app?</span>
       <a href="/design" class="link">
-        Embed &amp; API
+        {' '}
+        Badges &amp; API →{' '}
       </a>
     </div>
   </section>

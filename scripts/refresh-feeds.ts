@@ -11,16 +11,10 @@ import {
 import {join, resolve} from 'node:path';
 import {Readable} from 'node:stream';
 import {finished} from 'node:stream/promises';
+import {loadDataConfig} from '../data/schema.js';
 import type {SiteIndex} from '../src/core/types.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
-
-interface FeedConfig {
-  id: string;
-  file: string;
-  url?: string;
-  name: string;
-}
 
 async function downloadZipVerified(
   url: string,
@@ -67,11 +61,7 @@ async function main() {
   const cacheDir = join(REPO_ROOT, '.cache', 'feeds');
   mkdirSync(cacheDir, {recursive: true});
 
-  const cfg = JSON.parse(
-    readFileSync(join(REPO_ROOT, 'scripts', 'feeds.config.json'), 'utf-8'),
-  ) as {
-    feeds: FeedConfig[];
-  };
+  const cfg = loadDataConfig(REPO_ROOT);
 
   if (!skipDownload) {
     for (const f of cfg.feeds) {

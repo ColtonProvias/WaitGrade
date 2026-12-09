@@ -209,8 +209,8 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   if (size === 'micro') {
     h = 19;
     wCell = 34;
-    wLogo = 0;
-    gsz = 0;
+    wLogo = 19;
+    gsz = 13;
     gFs = '9.5px';
     pFs = '6.5px';
     wCond = matchPairWidth ? 68 : 54;
@@ -430,8 +430,8 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   if (size === 'micro') {
     h = 19;
     wCell = 35.5;
-    wLogo = 0;
-    gsz = 0;
+    wLogo = 19;
+    gsz = 13;
     gFs = 9.5;
     pFs = 6.5;
     slimCondW = 56;

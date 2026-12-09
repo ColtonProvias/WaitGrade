@@ -1,14 +1,17 @@
 import {mod1440, roundTo} from '../core/headway.js';
-import {xmlEsc} from './tokens.js';
+import {gradeForHEff} from '../core/tiers.js';
+import type {DistanceTier} from '../core/types.js';
+import {GRADE_META, fmtHhmm, xmlEsc} from './tokens.js';
 
 /** Rendering options for the 24-hour departure schedule SVG bar. */
 export interface ScheduleBarOptions {
   color?: string;
+  tier?: DistanceTier;
   uid?: string;
   width?: number;
 }
 
-/** Renders a 24-hour departure tick bar SVG highlighting the longest overnight gap. */
+/** Renders a 24-hour departure tick bar SVG highlighting wait grades and overnight gaps. */
 export function riderScheduleBarSvg(
   departures: readonly number[],
   opts?: ScheduleBarOptions,
@@ -42,39 +45,41 @@ export function riderScheduleBarSvg(
       `<rect width="6" height="6" fill="#F1F5F9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#CBD5E1" stroke-width="2"/>` +
       `</pattern></defs>` +
       `<rect x="${pl}" y="12" width="${pw}" height="28" fill="url(#${patId})" stroke="#0B0D10" stroke-width="1.6"/>` +
-      `<rect x="${w / 2 - 44}" y="19" width="88" height="14" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
+      `<rect x="${w / 2 - 44}" y="19" width="88" height="14" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
       `<text x="${w / 2}" y="28.5" font-size="7.2" font-weight="700" fill="#475569" text-anchor="middle" class="mono">NO TRAINS TODAY</text>` +
       `${hrs}</svg>`
     );
   }
 
-  const ticks = deps
-    .map(
-      (d) =>
-        `<line x1="${xm(d).toFixed(1)}" y1="14" x2="${xm(d).toFixed(1)}" y2="38" stroke="${xmlEsc(color)}" stroke-width="2.0"/>`,
-    )
-    .join('');
-
+  interface GapInfo {
+    len: number;
+    start: number;
+    end: number;
+    endIdx: number;
+    wraps: boolean;
+  }
+  let best: GapInfo | null = null;
   const shadeRects: Array<[number, number]> = [];
   let pillCx = xm(150);
 
   if (deps.length >= 2) {
-    interface GapInfo {
-      len: number;
-      start: number;
-      end: number;
-      wraps: boolean;
-    }
-    let best: GapInfo = {
+    best = {
       len: 1440 - deps[deps.length - 1] + deps[0],
       start: deps[deps.length - 1],
       end: deps[0],
+      endIdx: 0,
       wraps: true,
     };
     for (let i = 0; i < deps.length - 1; i++) {
       const len = deps[i + 1] - deps[i];
       if (len > best.len) {
-        best = {len, start: deps[i], end: deps[i + 1], wraps: false};
+        best = {
+          len,
+          start: deps[i],
+          end: deps[i + 1],
+          endIdx: i + 1,
+          wraps: false,
+        };
       }
     }
 
@@ -100,6 +105,31 @@ export function riderScheduleBarSvg(
     }
   }
 
+  const ticks = deps
+    .map((d, i) => {
+      let effGap = 1440;
+      if (deps.length >= 2) {
+        const prevGap =
+          i > 0
+            ? deps[i] - deps[i - 1]
+            : 1440 - deps[deps.length - 1] + deps[0];
+        const nextGap =
+          i < deps.length - 1
+            ? deps[i + 1] - deps[i]
+            : 1440 - deps[deps.length - 1] + deps[0];
+        effGap =
+          best && best.len >= 60 && i === best.endIdx ? nextGap : prevGap;
+      }
+      const grade = opts?.tier ? gradeForHEff(effGap, opts.tier) : null;
+      const tickColor = grade ? GRADE_META[grade].bg : color;
+      const title = grade
+        ? `${fmtHhmm(d)} · ${Math.round(effGap)}m gap (Grade ${grade})`
+        : fmtHhmm(d);
+      const x = xm(d).toFixed(1);
+      return `<line x1="${x}" y1="14" x2="${x}" y2="38" stroke="${xmlEsc(tickColor)}" stroke-width="2.1"><title>${xmlEsc(title)}</title></line>`;
+    })
+    .join('');
+
   const patId = `nightShade_${uid}`;
   const shadesSvg = shadeRects
     .map(
@@ -115,7 +145,7 @@ export function riderScheduleBarSvg(
   );
   const pillSvg =
     shadeRects.length > 0
-      ? `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="19" width="${pillW}" height="14" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
+      ? `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="19" width="${pillW}" height="14" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
         `<text x="${pillCx.toFixed(1)}" y="28.5" font-size="7.2" font-weight="700" fill="#475569" text-anchor="middle" class="mono">NO TRAINS</text>`
       : '';
 

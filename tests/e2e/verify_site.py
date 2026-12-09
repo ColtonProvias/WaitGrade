@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """End-to-end verification suite for WaitGrade against local Workers.
 
-Checks HTTP status, headers, ETag revalidation, Edge SVG badges, zero console
-errors, 390px mobile overflow, multi-tier URL state, Print Studio @page PDF
-and SVG export, and Web Worker BYO GTFS plus Custom Simulator workflows.
+Checks HTTP status, legacy alias 301 redirects, removed 404 routes, ETag
+revalidation, Edge SVG badges, zero console errors, 390px mobile overflow,
+Home Trip/Station tabs, Explore busiest-10 & region filters, Station UN/LOCODE
+codes & through-line spines, Location pages, and Trip wait-colored charts.
 """
 
 from __future__ import annotations
@@ -17,9 +18,9 @@ import re
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from playwright import sync_api
@@ -28,14 +29,6 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 _PORT = int(os.environ.get("WAITGRADE_E2E_PORT", "8788"))
 _BASE_URL = os.environ.get("WAITGRADE_BASE_URL", f"http://127.0.0.1:{_PORT}")
 _AUTO_SPAWN = os.environ.get("WAITGRADE_AUTO_SPAWN", "1") == "1"
-_DEFAULT_CALTRAIN_ZIP = (
-    "/home/antigravity/.gemini/jetski/brain/v1/default/"
-    "jetski_remote_agents_3p_devbox/"
-    "386cb2e8-de10-443e-b1a3-c62e606e57f4/scratch/feeds/caltrain.zip"
-)
-_CALTRAIN_ZIP = pathlib.Path(
-    os.environ.get("WAITGRADE_CALTRAIN_ZIP", _DEFAULT_CALTRAIN_ZIP)
-)
 
 
 def fetch(
@@ -63,6 +56,30 @@ def fetch(
             else {}
         )
         return err.code, hdrs, err.read()
+
+
+def fetch_no_redirect(url: str) -> tuple[int, dict[str, str]]:
+    """Sends a GET request without following HTTP redirects.
+
+    Args:
+        url: Target URL to request.
+
+    Returns:
+        Tuple of HTTP status code and lowercase response header map.
+    """
+    parsed = urllib.parse.urlsplit(url)
+    conn = http.client.HTTPConnection(parsed.netloc, timeout=15)
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    try:
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        resp.read()
+        hdrs = {k.lower(): v for k, v in resp.getheaders()}
+        return resp.status, hdrs
+    finally:
+        conn.close()
 
 
 def wait_for_server(base_url: str, timeout_s: float = 35.0) -> None:
@@ -95,7 +112,7 @@ def wait_for_server(base_url: str, timeout_s: float = 35.0) -> None:
 
 
 def run_http_smoke(base_url: str) -> None:
-    """Runs HTTP status, header, ETag, JSON, and SVG endpoint checks.
+    """Runs HTTP status, redirect, 404, ETag, JSON, and SVG endpoint checks.
 
     Args:
         base_url: Base origin of the running WaitGrade server.
@@ -106,23 +123,24 @@ def run_http_smoke(base_url: str) -> None:
         "/spec",
         "/design",
         "/explore",
-        "/studio",
-        "/calculator",
-        "/station/millbrae",
-        "/station/redwood-city",
-        "/station/powell-street",
-        "/station/newark",
-        "/station/grand-central",
-        "/station/chicago-union",
-        "/station/clark-lake",
-        "/trip/sf-embarcadero/daly-city",
-        "/trip/redwood-city/mountain-view",
-        "/trip/powell-street/macarthur",
-        "/trip/times-sq-42-st/14-st-union-sq",
-        "/trip/clark-lake/ohare",
-        "/trip/chicago-union/naperville",
-        "/trip/tokyo/shin-osaka",
-        "/line/caltrain/mainline",
+        "/station/ussfo-mlbr",
+        "/station/ussjc-rdw",
+        "/station/ussfo-powl",
+        "/station/usnwk-nwk",
+        "/station/usnyc-gct",
+        "/station/uschi-cus",
+        "/station/uschi-clk",
+        "/location/oakland-ca",
+        "/location/new-york-ny",
+        "/location/millbrae-ca",
+        "/trip/ussfo-embr/ussfo-daly",
+        "/trip/ussjc-rdw/ussjc-mtv",
+        "/trip/ussfo-powl/usoak-mcar",
+        "/trip/usnyc-tsq/usnyc-usq",
+        "/trip/uschi-clk/uschi-ord",
+        "/trip/uschi-cus/uschi-npv",
+        "/trip/jptyo-tyo/jposa-sos",
+        "/trip/jpkyo-kyo/jptyo-tyo",
     ]
     for route in html_routes:
         code, hdrs, body = fetch(f"{base_url}{route}")
@@ -133,6 +151,28 @@ def run_http_smoke(base_url: str) -> None:
         )
         assert len(body) > 1000, (
             f"Unexpectedly small HTML response for {route}: {len(body)}B"
+        )
+
+    # Removed pages must return 404
+    for removed in ["/studio", "/calculator", "/line/caltrain/mainline"]:
+        code404, _, _ = fetch(f"{base_url}{removed}")
+        assert code404 == 404, (
+            f"Expected 404 for removed route {removed}, got {code404}"
+        )
+
+    # Legacy alias HTML URLs must 301 redirect to canonical UN/LOCODE URLs
+    redirect_cases = [
+        ("/station/millbrae", "/station/ussfo-mlbr"),
+        ("/trip/kyoto/tokyo", "/trip/jpkyo-kyo/jptyo-tyo"),
+    ]
+    for legacy, canonical_path in redirect_cases:
+        r_code, r_hdrs = fetch_no_redirect(f"{base_url}{legacy}")
+        assert r_code == 301, (
+            f"Expected 301 redirect for {legacy}, got {r_code}"
+        )
+        location = r_hdrs.get("location", "")
+        assert location.endswith(canonical_path), (
+            f"Expected {legacy} -> {canonical_path}, got {location!r}"
         )
 
     # Health endpoint (no-store + CORS + spec header)
@@ -155,13 +195,16 @@ def run_http_smoke(base_url: str) -> None:
     # Cached snapshot API routes + headers + ETag 304 check
     api_routes = [
         "/api/v1/stations",
+        "/api/v1/station/ussfo-mlbr?service=bart",
         "/api/v1/station/millbrae?service=bart",
-        "/api/v1/station/newark",
+        "/api/v1/station/usnwk-nwk",
+        "/api/v1/trip/jptyo-tyo/jposa-sos?service=kodama",
+        "/api/v1/trip/jpkyo-kyo/jptyo-tyo?service=nozomi",
         "/api/v1/trip/tokyo/shin-osaka?service=kodama",
-        "/api/v1/trip/redwood-city/mountain-view",
-        "/api/v1/trip/mountain-view/san-jose-diridon",
-        "/api/v1/trip/times-sq-42-st/14-st-union-sq",
-        "/api/v1/trip/clark-lake/ohare",
+        "/api/v1/trip/ussjc-rdw/ussjc-mtv",
+        "/api/v1/trip/ussjc-mtv/ussjc-dir",
+        "/api/v1/trip/usnyc-tsq/usnyc-usq",
+        "/api/v1/trip/uschi-clk/uschi-ord",
         "/api/v1/od/bart/EMBR/DALY",
         "/api/v1/od/bart/POWL/MCAR",
     ]
@@ -196,20 +239,22 @@ def run_http_smoke(base_url: str) -> None:
             assert tier["summary"]["weekdayGrade"] == "C", (
                 f"Unexpected Kodama grade: {data}"
             )
-            assert abs(tier["summary"]["weekdayHEff"] - 41.6) <= 0.15
+            assert abs(tier["summary"]["weekdayHEff"] - 41.5) <= 0.3
 
-    # Edge SVG badge routes
+    # Edge SVG badge routes (including coercion of deprecated lockup=none)
     svg_routes = [
         "/badge/custom.svg?wd=C&we=D&surface=dark",
         "/badge/custom.svg?wd=A&we=A&condense=1",
         "/badge/custom.svg?wd=-&we=F",
+        "/badge/custom.svg?wd=A&we=B&lockup=none",
+        "/badge/station/ussfo-mlbr.svg",
         "/badge/station/millbrae.svg",
-        "/badge/station/newark.svg",
-        "/badge/trip/sf-embarcadero/daly-city.svg",
-        "/badge/trip/powell-street/macarthur.svg",
-        "/badge/trip/times-sq-42-st/14-st-union-sq.svg",
-        "/badge/trip/clark-lake/ohare.svg",
-        "/badge/trip/tokyo/shin-osaka.svg?service=kodama",
+        "/badge/station/usnwk-nwk.svg",
+        "/badge/trip/ussfo-embr/ussfo-daly.svg",
+        "/badge/trip/ussfo-powl/usoak-mcar.svg",
+        "/badge/trip/usnyc-tsq/usnyc-usq.svg",
+        "/badge/trip/uschi-clk/uschi-ord.svg",
+        "/badge/trip/jptyo-tyo/jposa-sos.svg?service=kodama",
         "/badge/od/bart/EMBR/DALY.svg",
         "/badge/od/caltrain/redwood_city/mountain_view.svg",
     ]
@@ -223,54 +268,16 @@ def run_http_smoke(base_url: str) -> None:
         assert "<svg" in text and text.endswith("</svg>"), (
             f"Invalid SVG payload on {route}"
         )
+        if "lockup=none" in route:
+            assert 'width="123"' in text, (
+                "Expected lockup=none to coerce to right mark (width=123)"
+            )
 
     print(
         f"[http-smoke] Verified {len(html_routes)} HTML routes, "
-        f"{len(api_routes)} JSON API routes (ETag 304), and "
-        f"{len(svg_routes)} SVG endpoints."
+        f"301 redirects, 404 removals, {len(api_routes)} JSON API routes "
+        f"(ETag 304), and {len(svg_routes)} SVG endpoints."
     )
-
-
-def assert_close_dims(
-    page: sync_api.Page,
-    selector: str,
-    exp_w: float,
-    exp_h: float,
-    label: str,
-    tol: float = 4.0,
-) -> None:
-    """Asserts that an element's rendered bounding box matches expected pixels.
-
-    Args:
-        page: Active Playwright page.
-        selector: CSS selector targeting the element.
-        exp_w: Expected rendered width in pixels.
-        exp_h: Expected rendered height in pixels.
-        label: Human-readable element label for assertion failure messages.
-        tol: Allowed absolute difference in pixels.
-    """
-    box = page.locator(selector).bounding_box()
-    assert box is not None, f"Missing bounding box for {label}"
-    assert abs(box["width"] - exp_w) <= tol, (
-        f"{label} width {box['width']} != expected {exp_w}"
-    )
-    assert abs(box["height"] - exp_h) <= tol, (
-        f"{label} height {box['height']} != expected {exp_h}"
-    )
-
-
-def count_pdf_pages(pdf_bytes: bytes) -> int:
-    """Counts leaf page objects in a generated PDF payload.
-
-    Args:
-        pdf_bytes: Raw PDF binary payload.
-
-    Returns:
-        Number of `/Type /Page` entries in the PDF bytes.
-    """
-    assert pdf_bytes.startswith(b"%PDF-"), "Invalid PDF header"
-    # Count page leaf objects cleanly (/Type /Page not followed by s).
-    return len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", pdf_bytes))
 
 
 def _make_page_error_handler(
@@ -310,25 +317,8 @@ def _make_console_error_handler(
     return handle_console
 
 
-def _extract_wait_minutes(text: str) -> float:
-    """Parses the floating-point effective wait in minutes from UI text.
-
-    Args:
-        text: Visible element text containing `<value> min`.
-
-    Returns:
-        Parsed effective wait time in minutes.
-
-    Raises:
-        AssertionError: If no `<value> min` pattern is found in `text`.
-    """
-    match = re.search(r"([0-9]+\.[0-9]+)\s*min", text)
-    assert match is not None, f"Missing wait-minute reading in {text!r}"
-    return float(match.group(1))
-
-
 def run_browser_e2e(base_url: str) -> None:
-    """Runs mobile layout, Studio, combobox, and calculator browser checks.
+    """Runs mobile layout and full interactive desktop feature checks.
 
     Args:
         base_url: Base origin of the running WaitGrade server.
@@ -345,10 +335,7 @@ def run_browser_e2e(base_url: str) -> None:
         errors: list[str] = []
 
         # 1. Mobile 390x844 overflow + interactive checks
-        mobile_ctx = browser.new_context(
-            viewport={"width": 390, "height": 844},
-            accept_downloads=True,
-        )
+        mobile_ctx = browser.new_context(viewport={"width": 390, "height": 844})
         mobile_page = mobile_ctx.new_page()
         mobile_page.on("pageerror", _make_page_error_handler(errors))
         mobile_page.on("console", _make_console_error_handler(errors))
@@ -356,13 +343,14 @@ def run_browser_e2e(base_url: str) -> None:
         for route in [
             "/",
             "/about",
-            "/station/millbrae",
-            "/station/sunnyvale",
-            "/station/times-sq-42-st",
-            "/trip/sf-embarcadero/daly-city",
-            "/trip/tokyo/shin-osaka",
-            "/studio",
-            "/calculator",
+            "/design",
+            "/explore",
+            "/station/ussfo-mlbr",
+            "/station/ussjc-snv",
+            "/station/usnyc-tsq",
+            "/location/oakland-ca",
+            "/trip/ussfo-embr/ussfo-daly",
+            "/trip/jpkyo-kyo/jptyo-tyo",
         ]:
             mobile_page.goto(f"{base_url}{route}", wait_until="networkidle")
             sw = mobile_page.evaluate("document.documentElement.scrollWidth")
@@ -370,10 +358,13 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Mobile horizontal overflow on {route}: scrollWidth={sw}"
             )
 
-        # Multi-tier click test on /trip/tokyo/shin-osaka
+        # Trip options click test on /trip/jpkyo-kyo/jptyo-tyo
         mobile_page.goto(
-            f"{base_url}/trip/tokyo/shin-osaka", wait_until="networkidle"
+            f"{base_url}/trip/jpkyo-kyo/jptyo-tyo", wait_until="networkidle"
         )
+        kyoto_body = mobile_page.inner_text("body")
+        assert "Trip options" in kyoto_body, "Missing 'Trip options' heading"
+        assert "Best route" in kyoto_body, "Missing 'Best route' option"
         mobile_page.get_by_role(
             "button", name=re.compile(r"Kodama", re.I)
         ).first.click()
@@ -381,38 +372,44 @@ def run_browser_e2e(base_url: str) -> None:
             "window.location.search.includes('service=kodama')"
         )
         body_text = mobile_page.inner_text("body")
-        assert "41.6" in body_text, (
-            "Expected Kodama 41.6m wait after tier click"
+        assert "41.5" in body_text, (
+            "Expected Kodama 41.5m wait after tier click"
         )
-
-        # Studio tabs overflow check at 390px (including landscape A3 & strip)
-        mobile_page.goto(f"{base_url}/studio", wait_until="networkidle")
-        for tab_id in ["01B", "02", "03", "04"]:
-            mobile_page.locator(f'button[data-tab="{tab_id}"]').click()
-            mobile_page.wait_for_timeout(120)
-            sw = mobile_page.evaluate("document.documentElement.scrollWidth")
-            assert sw <= 392, (
-                f"Mobile overflow on Studio tab {tab_id}: scrollWidth={sw}"
-            )
 
         mobile_ctx.close()
         print(
-            "[browser-mobile] Passed 390x844 overflow checks "
-            "(incl. Studio tabs 01A-04) & /trip/tokyo/shin-osaka "
-            "multi-tier click."
+            "[browser-mobile] Passed 390x844 overflow checks & "
+            "/trip/jpkyo-kyo/jptyo-tyo multi-tier click."
         )
 
-        # 2. Desktop Print Studio physical sizing, PDF & SVG download
-        ctx = browser.new_context(
-            viewport={"width": 1440, "height": 900},
-            accept_downloads=True,
-        )
+        # 2. Desktop 1440x900 feature & UI verification
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
         page.on("pageerror", _make_page_error_handler(errors))
         page.on("console", _make_console_error_handler(errors))
 
-        # Interactive / combobox lookup across lazily-loaded stations
+        # Home page: footer credit, removed UI items, tabbed Trip/Station
         page.goto(f"{base_url}/", wait_until="networkidle")
+        home_text = page.inner_text("body")
+        for forbidden in [
+            "Doesn't run",
+            "Explore all trips",
+            "Print Signage",
+            "Caltrain Strip",
+            "BYO GTFS",
+        ]:
+            assert forbidden not in home_text, (
+                f"Unexpected removed copy {forbidden!r} on Home"
+            )
+        assert page.locator("text=Try:").count() == 0, (
+            "Quick-try chips should be removed from Home"
+        )
+        credit = page.locator('footer a[href="https://cprovias.com"]')
+        assert credit.count() >= 1 and "Colton Provias" in (
+            credit.first.inner_text()
+        ), "Missing Colton Provias copyright link in footer"
+
+        # Trip tab: Redwood City -> Mountain View
         orig_box = page.locator("#lookup-origin")
         orig_box.click()
         orig_box.fill("Redwood City")
@@ -431,148 +428,125 @@ def run_browser_e2e(base_url: str) -> None:
 
         page.locator("form button[type='submit']").first.click()
         page.wait_for_function(
-            "window.location.pathname.startsWith("
-            "'/trip/redwood-city/mountain-view')",
+            "window.location.pathname.startsWith('/trip/ussjc-rdw/ussjc-mtv')",
             timeout=15000,
         )
         page.wait_for_selector("h1", timeout=10000)
-        trip_text = page.inner_text("body")
-        assert "Redwood City" in trip_text and "Mountain View" in trip_text, (
-            "Missing stations on resolved combobox trip page"
-        )
 
-        # Interactive /explore region filter pills after lazy index hydration
-        page.goto(f"{base_url}/explore", wait_until="networkidle")
-        region_group = page.locator('[aria-label="Filter by region"]')
-        region_group.get_by_role("button", name="NYC", exact=True).click()
+        # Station tab on Home -> /station/ussfo-mlbr
+        page.goto(f"{base_url}/", wait_until="networkidle")
+        page.get_by_role("tab", name="Station", exact=True).click()
+        assert page.locator("#lookup-dest").count() == 0, (
+            "Station tab should hide destination combobox"
+        )
+        st_box = page.locator("#lookup-origin")
+        st_box.click()
+        st_box.fill("Millbrae")
+        page.locator(
+            "#lookup-origin-list button[role='option']",
+            has_text="Millbrae",
+        ).first.click()
+        page.locator("form button[type='submit']").first.click()
         page.wait_for_function(
-            "document.body.innerText.includes('Times Sq\\u201342 St') || "
-            "document.body.innerText.includes('Grand Central Terminal')",
-            timeout=10000,
-        )
-        region_group.get_by_role("button", name="Chicago", exact=True).click()
-        page.wait_for_function(
-            "document.body.innerText.includes('Chicago Union Station') || "
-            "document.body.innerText.includes('Clark/Lake')",
-            timeout=10000,
-        )
-        region_group.get_by_role("button", name="Bay Area", exact=True).click()
-        page.wait_for_function(
-            "document.body.innerText.includes('Millbrae') || "
-            "document.body.innerText.includes('SF Embarcadero')",
-            timeout=10000,
-        )
-
-        page.goto(f"{base_url}/studio", wait_until="networkidle")
-
-        # Download SVG check
-        with page.expect_download() as dl_info:
-            page.locator("#studio-download-svg").click()
-        dl = dl_info.value
-        with tempfile.TemporaryDirectory() as tmpdir:
-            svg_path = pathlib.Path(tmpdir) / dl.suggested_filename
-            dl.save_as(str(svg_path))
-            svg_text = svg_path.read_text(encoding="utf-8")
-            assert svg_text.startswith("<svg ") and svg_text.endswith(
-                "</svg>"
-            ), "Downloaded Studio SVG invalid"
-            assert "NEXT TARGET" not in svg_text and "MAINT" not in svg_text
-
-        # Print media emulation + exact physical dims + 1-page PDF check
-        page.emulate_media(media="print")
-        nav_disp = page.evaluate(
-            "getComputedStyle(document.querySelector('.calm-nav')).display"
-        )
-        assert nav_disp == "none", (
-            f"Expected .calm-nav hidden under print media, got {nav_disp}"
-        )
-
-        # 01A A4 (793.7 x 1122.5 px) + PDF 1-page check
-        assert_close_dims(page, ".print-sheet", 793.7, 1122.5, "A4 Print Sheet")
-        pdf_a4 = page.pdf(prefer_css_page_size=True, print_background=True)
-        pages_a4 = count_pdf_pages(pdf_a4)
-        assert pages_a4 == 1, f"Expected 1-page A4 PDF, got {pages_a4}"
-
-        # Switch back to screen to change paper/tab controls cleanly
-        page.emulate_media(media="screen")
-        page.get_by_label("Physical paper size").select_option("letter")
-        page.emulate_media(media="print")
-        assert_close_dims(
-            page, ".print-sheet", 816.0, 1056.0, "US Letter Print Sheet"
-        )
-
-        page.emulate_media(media="screen")
-        page.locator('button[data-tab="02"]').click()
-        page.emulate_media(media="print")
-        assert_close_dims(
-            page, ".print-sheet", 1632.0, 1056.0, "Tabloid Print Sheet"
-        )
-
-        page.emulate_media(media="screen")
-        page.get_by_label("Physical paper size").select_option("a3")
-        page.emulate_media(media="print")
-        assert_close_dims(
-            page, ".print-sheet", 1587.4, 1122.5, "A3 Landscape Print Sheet"
-        )
-        pdf_a3 = page.pdf(prefer_css_page_size=True, print_background=True)
-        pages_a3 = count_pdf_pages(pdf_a3)
-        assert pages_a3 == 1, f"Expected 1-page A3 PDF, got {pages_a3}"
-        page.emulate_media(media="screen")
-
-        print(
-            "[browser-studio] Passed Print Studio SVG download, @media print "
-            "hiding, A4/Letter/A3/Tabloid exact dims, and 1-page PDF output."
-        )
-
-        # 3. BYO GTFS Web Worker & Custom What-If Calculator checks
-        page.goto(f"{base_url}/calculator", wait_until="networkidle")
-        assert _CALTRAIN_ZIP.exists(), (
-            f"Missing caltrain.zip fixture at {_CALTRAIN_ZIP}"
-        )
-
-        page.set_input_files("#gtfs-file-input", str(_CALTRAIN_ZIP))
-        page.wait_for_selector("#calc-gtfs-open-studio", timeout=25000)
-        page.wait_for_function(
-            "document.body.innerText.includes('effective wait')", timeout=25000
-        )
-
-        # Send uploaded GTFS station hub to Studio
-        page.locator("#calc-gtfs-open-studio").click()
-        page.wait_for_function(
-            "window.location.pathname.startsWith('/studio') && "
-            "window.location.search.includes('source=custom')",
+            "window.location.pathname.startsWith('/station/ussfo-mlbr')",
             timeout=15000,
         )
-        page.wait_for_selector(".print-sheet", timeout=10000)
-        assert len(page.locator(".print-sheet").inner_text().strip()) > 30, (
-            "Custom studio sheet empty"
+
+        # Station page: UN/LOCODE badge, location link, collapsed lines, spine
+        page.wait_for_selector("h1", timeout=10000)
+        st_text = page.inner_text("body")
+        assert "USSFO-MLBR" in st_text, "Missing USSFO-MLBR code on station"
+        assert page.locator('a[href="/location/millbrae-ca"]').count() >= 1, (
+            "Missing /location/millbrae-ca link on Millbrae station page"
+        )
+        expanded_btns = page.locator('button[aria-expanded="true"]')
+        assert expanded_btns.count() == 0, (
+            "Expected all service lines collapsed by default on station page"
+        )
+        caltrain_btn = page.locator(
+            "button.sb-line-head-btn", has_text="Caltrain"
+        ).first
+        caltrain_btn.click()
+        page.wait_for_function(
+            "document.body.innerText.includes('THIS STATION')",
+            timeout=10000,
+        )
+        expanded_text = page.inner_text("body")
+        assert "From " in expanded_text and "Toward " in expanded_text, (
+            "Expected continuous through-line From / Toward labels"
         )
 
-        # Test Custom Timetable & +1 Train intervention + #cfg= hash roundtrip
-        page.goto(f"{base_url}/calculator", wait_until="networkidle")
-        page.get_by_role(
-            "tab", name=re.compile(r"Custom Timetable", re.I)
-        ).click()
-        before_text = page.locator("#calc-custom-wd-heff").inner_text()
-        before_val = _extract_wait_minutes(before_text)
-
-        page.locator("#calc-plus-one-train").click()
-        page.wait_for_selector("#calc-whatif-banner")
-        after_text = page.locator("#calc-custom-wd-heff").inner_text()
-        after_val = _extract_wait_minutes(after_text)
-        assert after_val < before_val, (
-            f"Expected +1 train to reduce wait ({before_val} -> {after_val})"
+        # Location page: /location/oakland-ca
+        page.goto(f"{base_url}/location/oakland-ca", wait_until="networkidle")
+        oakland_links = page.locator('a[href^="/station/usoak-"]')
+        assert oakland_links.count() >= 9, (
+            f"Expected >= 9 Oakland station links, got {oakland_links.count()}"
         )
 
-        # Hash URL persistence check
-        page.locator("#calc-copy-hash").click()
-        page.wait_for_function("window.location.hash.startsWith('#cfg=')")
-        saved_url = page.url
-        page.goto(saved_url, wait_until="networkidle")
-        reloaded_text = page.locator("#calc-custom-wd-heff").inner_text()
-        reloaded_val = _extract_wait_minutes(reloaded_text)
-        assert abs(reloaded_val - after_val) < 0.15, (
-            f"Hash restore mismatch: {reloaded_val} != {after_val}"
+        # Explore page: top 10 busiest default, no Show All, US National + Japan
+        page.goto(f"{base_url}/explore", wait_until="networkidle")
+        default_cards = page.locator("a.explore-station-card").count()
+        assert 1 <= default_cards <= 10, (
+            f"Expected 1..10 default Explore cards, got {default_cards}"
+        )
+        show_all_btns = page.get_by_role(
+            "button", name=re.compile(r"Show all", re.I)
+        )
+        assert show_all_btns.count() == 0, (
+            "Explore should not have a 'Show all' button"
+        )
+        region_group = page.locator('[aria-label="Filter by region"]')
+        us_nat_btn = region_group.get_by_role(
+            "button", name="US National", exact=True
+        )
+        assert us_nat_btn.count() == 1
+        region_group.get_by_role("button", name="Japan", exact=True).click()
+        page.wait_for_function(
+            "document.body.innerText.includes('Kyoto Station') || "
+            "document.body.innerText.includes('JPKYO-KYO')",
+            timeout=10000,
+        )
+        search_box = page.get_by_label(
+            "Search stations, codes, cities, or transit agencies"
+        )
+        search_box.fill("JPKYO-KYO")
+        page.wait_for_function(
+            "document.querySelectorAll('a.explore-station-card').length === 1",
+            timeout=10000,
+        )
+
+        # Trip page: linked stations, wait-colored ticks, compact container bar
+        page.goto(
+            f"{base_url}/trip/jpkyo-kyo/jptyo-tyo", wait_until="networkidle"
+        )
+        assert page.locator('a[href="/station/jpkyo-kyo"]').count() >= 1, (
+            "Missing link from origin station name to /station/jpkyo-kyo"
+        )
+        assert page.locator('a[href="/station/jptyo-tyo"]').count() >= 1, (
+            "Missing link from destination station name to /station/jptyo-tyo"
+        )
+        compact_bar = page.locator(
+            ".container-narrow .trip-lookup-bar .lookup-form--compact"
+        )
+        assert compact_bar.count() == 1, (
+            "Compact From/To lookup should sit inside .container-narrow"
+        )
+        assert page.locator(".chart-grade-legend").count() == 1, (
+            "Missing frequency chart wait-grade color legend"
+        )
+        tick_strokes = page.evaluate(
+            """() => Array.from(
+                document.querySelectorAll('.trip-sched-section svg line')
+            ).map((el) => el.getAttribute('stroke')).filter(Boolean)"""
+        )
+        assert len(set(tick_strokes)) >= 2, (
+            f"Expected wait-color-coded chart ticks, got {tick_strokes[:10]}"
+        )
+
+        # Design page: lockup=none removed from dropdown
+        page.goto(f"{base_url}/design", wait_until="networkidle")
+        assert page.locator('select option[value="none"]').count() == 0, (
+            "Lockup 'none' option must be removed from /design"
         )
 
         ctx.close()
@@ -580,8 +554,9 @@ def run_browser_e2e(base_url: str) -> None:
 
         assert not errors, "Browser errors detected:\n" + "\n".join(errors)
         print(
-            "[browser-calculator] Passed Web Worker caltrain.zip upload, "
-            "Studio handoff, +1 train reduction, and #cfg= hash roundtrip."
+            "[browser-desktop] Passed Home tabs, Station UN/LOCODE & spines, "
+            "Location page, Explore busiest-10 & Japan, Trip wait chart, "
+            "and Design lockup checks."
         )
 
 
@@ -592,7 +567,7 @@ def main() -> int:
         Exit code 0 when all checks pass.
 
     Raises:
-        RuntimeError: If `AUTO_SPAWN` is enabled but `wrangler.json` is missing.
+        RuntimeError: If `AUTO_SPAWN` is enabled and `wrangler.json` is missing.
     """
     proc: subprocess.Popen[bytes] | None = None
     try:

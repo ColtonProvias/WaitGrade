@@ -3,18 +3,31 @@ import {StationBoard} from '../../islands/StationBoard.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {displayGradeRank} from '../../core/tiers.js';
 import type {TierWinner} from '../../core/types.js';
-import {loadEdgeIndex, resolveOrEvaluateStationEdge} from '../../data/edge.js';
+import {
+  loadEdgeIndex,
+  resolveOrEvaluateStationEdge,
+  resolveStationInIndex,
+} from '../../data/edge.js';
 import {renderBadgeHtml} from '../../design-system/badge.js';
 import {modePillHtml} from '../../design-system/icons.js';
 
 export const prerender = false;
 
 const {stationSlug} = Astro.params;
-const cleanSlug = (stationSlug ?? '').trim().toLowerCase();
-const [station, index] = await Promise.all([
-  resolveOrEvaluateStationEdge(Astro.request, cleanSlug),
-  loadEdgeIndex(Astro.request),
-]);
+const cleanSlug = decodeURIComponent(stationSlug ?? '')
+  .trim()
+  .toLowerCase();
+const index = await loadEdgeIndex(Astro.request);
+const matched =
+  index && cleanSlug ? resolveStationInIndex(index, cleanSlug) : null;
+if (matched && matched.slug !== cleanSlug) {
+  return Astro.redirect(`/station/${matched.slug}${Astro.url.search}`, 301);
+}
+
+const station = await resolveOrEvaluateStationEdge(
+  Astro.request,
+  matched?.slug ?? cleanSlug,
+);
 
 Astro.response.headers.set('X-WaitGrade-Spec', '0.1');
 if (station) {
@@ -31,6 +44,14 @@ const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
 const stationEntry = station
   ? (index?.stations ?? []).find((s) => s.slug === station.slug)
   : undefined;
+const stationCode =
+  station?.code ?? stationEntry?.code ?? station?.slug.toUpperCase() ?? '';
+const displayCity = station?.city ?? stationEntry?.city;
+const displayCitySlug = station?.citySlug ?? stationEntry?.citySlug;
+const locSuffix =
+  station && displayCity && station.location.startsWith(displayCity)
+    ? station.location.slice(displayCity.length)
+    : '';
 const stationFeeds = station
   ? (stationEntry?.feeds ?? station.services.map((s) => s.slug))
   : [];
@@ -67,7 +88,7 @@ const dateSummary = station
 <BaseLayout
   title={
     station
-      ? `${station.name} — Station WaitGrades`
+      ? `${station.name} (${stationCode}) — Station WaitGrades`
       : `Station Not Found — WaitGrade`
   }
   description={
@@ -101,22 +122,33 @@ const dateSummary = station
         <!-- Station Hero Header -->
         <div class="page-head-row page-head-row--station">
           <div>
-            <div class="station-location">{station.location}</div>
-            <h1 class="page-title--fluid">{station.name}</h1>
+            <div class="station-location">
+              {displayCity && displayCitySlug ? (
+                <>
+                  <a
+                    href={`/location/${displayCitySlug}`}
+                    class="station-city-link"
+                  >
+                    {displayCity}
+                  </a>
+                  {locSuffix}
+                </>
+              ) : (
+                station.location
+              )}
+            </div>
+            <div class="station-title-row">
+              <h1 class="page-title--fluid">{station.name}</h1>
+              {stationCode && (
+                <span class="station-code-pill">{stationCode}</span>
+              )}
+            </div>
             <div class="station-services">
               {station.services.map((s) => (
                 <span class="station-service-chip">
                   <Fragment set:html={modePillHtml(s.mode)} />
                   <span>{s.name}</span>
                 </span>
-              ))}
-              {station.lineLinks?.map((ll) => (
-                <a
-                  href={`/line/${ll.agency}/${ll.lineId}`}
-                  class="soft-chip station-line-link"
-                >
-                  {ll.label} →
-                </a>
               ))}
             </div>
             {dateSummary && (
@@ -155,12 +187,8 @@ const dateSummary = station
 
         <!-- Quiet Station Actions Footer -->
         <div class="station-actions">
-          <span>Need a posted sign for platforms or displays?</span>
+          <span>Station badge &amp; API endpoints</span>
           <div class="station-actions-links">
-            <a href={`/studio?preset=${station.slug}`} class="link">
-              Print {station.name} station poster →
-            </a>
-            <span>·</span>
             <a
               href={`/badge/station/${station.slug}.svg`}
               class="link station-action-muted"

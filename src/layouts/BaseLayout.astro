@@ -4,13 +4,12 @@ import '@fontsource-variable/atkinson-hyperlegible-mono';
 import '../styles/global.css';
 import '../styles/pages.css';
 import '../styles/islands.css';
-import '../styles/studio.css';
 import {waitgradeLogoSvg} from '../design-system/logo.js';
 
 export interface Props {
   title: string;
   description?: string;
-  activeNav?: 'home' | 'stations' | 'studio' | 'about';
+  activeNav?: 'home' | 'stations' | 'about';
   whiteBg?: boolean;
 }
 
@@ -22,6 +21,7 @@ const {
 } = Astro.props;
 
 const logoSvg = waitgradeLogoSvg(26, {darkBg: true});
+const year = new Date().getFullYear();
 ---
 
 <!doctype html>
@@ -52,12 +52,6 @@ const logoSvg = waitgradeLogoSvg(26, {darkBg: true});
             Stations
           </a>
           <a
-            href="/studio"
-            class={`calm-nav-link${activeNav === 'studio' ? ' is-active' : ''}`}
-          >
-            Print Signage
-          </a>
-          <a
             href="/about"
             class={`calm-nav-link${activeNav === 'about' ? ' is-active' : ''}`}
           >
@@ -67,37 +61,38 @@ const logoSvg = waitgradeLogoSvg(26, {darkBg: true});
       </div>
     </header>
 
-    <main>
-      <slot />
-    </main>
+    <slot />
 
     <footer class="site-footer">
       <div class="site-footer-inner">
         <span>
           <strong class="site-footer-brand">WaitGrade</strong> · Spec v0.1 ·
-          Station convenience across weekdays &amp; weekends
+          &copy; {year}{' '}
+          <a
+            href="https://cprovias.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="link"
+          >
+            Colton Provias
+          </a>
         </span>
         <div class="site-footer-links">
           <a href="/explore" class="link">
-            Stations
-          </a>
-          <a href="/line/caltrain/mainline" class="link">
-            Caltrain Strip
+            {' '}
+            Stations{' '}
           </a>
           <a href="/about" class="link">
-            Methodology
+            {' '}
+            Methodology{' '}
           </a>
           <a href="/spec" class="link">
-            Full Spec
+            {' '}
+            Full Spec{' '}
           </a>
           <a href="/design" class="link">
-            Badges &amp; API
-          </a>
-          <a href="/studio" class="link">
-            Print Studio
-          </a>
-          <a href="/calculator" class="link">
-            BYO GTFS
+            {' '}
+            Badges &amp; API{' '}
           </a>
         </div>
       </div>
