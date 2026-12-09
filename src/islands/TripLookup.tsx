@@ -661,18 +661,18 @@ export function TripLookup({
                         onMouseEnter={() => setOriginActiveIdx(idx)}
                         class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
                       >
-                        <div class="lookup-option-left">
+                        <div class="lookup-option-top">
+                          <span class="lookup-option-name">{st.name}</span>
+                          {agency && (
+                            <span class="lookup-option-agency">{agency}</span>
+                          )}
+                        </div>
+                        <div class="lookup-option-meta">
                           <span class="tl-code">
                             {st.code ?? st.slug.toUpperCase()}
                           </span>
-                          <div class="island-min0">
-                            <div class="lookup-option-name">{st.name}</div>
-                            <div class="lookup-option-loc">{st.location}</div>
-                          </div>
+                          <span class="lookup-option-loc">{st.location}</span>
                         </div>
-                        {agency && (
-                          <span class="lookup-option-agency">{agency}</span>
-                        )}
                       </button>
                     );
                   })}
@@ -793,20 +793,22 @@ export function TripLookup({
                             onMouseEnter={() => setDestActiveIdx(idx)}
                             class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
                           >
-                            <div class="lookup-option-left">
+                            <div class="lookup-option-top">
+                              <span class="lookup-option-name">{st.name}</span>
+                              {agency && (
+                                <span class="lookup-option-agency">
+                                  {agency}
+                                </span>
+                              )}
+                            </div>
+                            <div class="lookup-option-meta">
                               <span class="tl-code">
                                 {st.code ?? st.slug.toUpperCase()}
                               </span>
-                              <div class="island-min0">
-                                <div class="lookup-option-name">{st.name}</div>
-                                <div class="lookup-option-loc">
-                                  {st.location}
-                                </div>
-                              </div>
+                              <span class="lookup-option-loc">
+                                {st.location}
+                              </span>
                             </div>
-                            {agency && (
-                              <span class="lookup-option-agency">{agency}</span>
-                            )}
                           </button>
                         );
                       })}

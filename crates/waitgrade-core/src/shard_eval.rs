@@ -11,15 +11,44 @@ use crate::service_lines::{normalize_feed_service, service_line_sort_rank};
 use crate::shard_io::{shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL};
 use crate::tiers::{display_grade_rank, pick_worse_day, tier_for_distance, TIER_ORDER};
 use crate::types::{
-    BestByTier, BranchPosition, DistanceTier, DisplayGrade, Itinerary, ModeCode, OdDayEvaluation,
-    OdSummary, ServiceTierEvaluation, StationDestinationRow, StationHubSnapshot,
-    StationImportanceMeta, StationServiceBranch, StationServiceLine, StationServiceSummary,
-    TierWinner, TripSnapshot,
+    BestByTier, BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer,
+    ModeCode, OdDayEvaluation, OdSummary, ServiceTierEvaluation, StationDestinationRow,
+    StationHubSnapshot, StationImportanceMeta, StationServiceBranch, StationServiceLine,
+    StationServiceSummary, TierWinner, TransferKind, TransferSummary, TripSnapshot,
 };
+
+#[derive(Clone, Debug)]
+pub struct SameFeedTransferTrace {
+    pub dep_min: f64,
+    pub arr_min: f64,
+    pub transfer_penalty_min: f64,
+    pub o_stop_idx: usize,
+    pub hub_idx: usize,
+    pub d_stop_idx: usize,
+    pub r1_idx: u16,
+    pub r2_idx: u16,
+    pub ride1_min: u16,
+    pub wait_min: u16,
+    pub ride2_min: u16,
+    pub hub_pen_min: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct LegGradeInfo {
+    pub from_stop_slug: Option<String>,
+    pub to_stop_slug: Option<String>,
+    pub wd_grade: DisplayGrade,
+    pub we_grade: DisplayGrade,
+    pub wd_h_eff: Option<f64>,
+    pub we_h_eff: Option<f64>,
+    pub tier: DistanceTier,
+    pub distance_km: f64,
+}
 
 pub struct ShardPairDayData {
     pub direct_itins: Vec<Itinerary>,
     pub transfer_itins: Vec<Itinerary>,
+    pub transfer_traces: Vec<SameFeedTransferTrace>,
     pub eval_with_transfers: OdDayEvaluation,
     pub eval_direct_only: OdDayEvaluation,
     pub used_route_indices: IndexSet<u16>,
@@ -127,6 +156,7 @@ fn eval_shard_day(
     let derived = &shard.derived;
     let mut direct_itins = Vec::new();
     let mut transfer_itins = Vec::new();
+    let mut transfer_traces = Vec::new();
     let mut used_route_indices = IndexSet::<u16>::new();
     let mut direct_min_arr_by_dep = HashMap::<i32, i32>::new();
     let mut direct_pos_by_pat = HashMap::<usize, usize>::new();
@@ -378,6 +408,7 @@ fn eval_shard_day(
                 r_idx: u16,
                 p_idx: usize,
                 t_pos: usize,
+                o_stop_idx: usize,
             }
             #[derive(Clone, Copy)]
             struct Leg2 {
@@ -386,6 +417,7 @@ fn eval_shard_day(
                 r_idx: u16,
                 p_idx: usize,
                 t_pos: usize,
+                d_stop_idx: usize,
             }
 
             let mut leg1_by_hub = IndexMap::<usize, Vec<Leg1>>::new();
@@ -395,6 +427,8 @@ fn eval_shard_day(
                 let Some(&o_pos) = orig_pos_by_pat.get(&p_idx) else {
                     continue;
                 };
+                let (p_start, _) = view.pattern_range(p_idx);
+                let o_stop_idx = view.pattern_stop(p_start, o_pos);
                 let trip_indices = derived.trips_for_pat(day, p_idx);
                 let mut hub_slots = Vec::new();
                 for slot in slots {
@@ -453,6 +487,7 @@ fn eval_shard_day(
                             r_idx,
                             p_idx,
                             t_pos,
+                            o_stop_idx,
                         });
                     }
                 }
@@ -463,6 +498,8 @@ fn eval_shard_day(
                     let Some(&d_pos) = dest_pos_by_pat.get(&p_idx) else {
                         continue;
                     };
+                    let (p_start, _) = view.pattern_range(p_idx);
+                    let d_stop_idx = view.pattern_stop(p_start, d_pos);
                     let trip_indices = derived.trips_for_pat(day, p_idx);
                     let mut hub_slots = Vec::new();
                     for &(h, j) in slots {
@@ -504,6 +541,7 @@ fn eval_shard_day(
                                 r_idx,
                                 p_idx,
                                 t_pos,
+                                d_stop_idx,
                             });
                         }
                     }
@@ -517,6 +555,12 @@ fn eval_shard_day(
                 transfer_penalty_min: f64,
                 r1_idx: u16,
                 r2_idx: u16,
+                o_stop_idx: usize,
+                hub_idx: usize,
+                d_stop_idx: usize,
+                arr_h: f64,
+                dep_h: f64,
+                hub_pen_min: u8,
             }
             let mut best_xfer_by_dep = IndexMap::<i32, BestXfer>::new();
 
@@ -534,11 +578,12 @@ fn eval_shard_day(
                 };
 
                 let mut k0 = 0usize;
-                let hub_pen = if disable_transfer_penalty {
-                    0.0
+                let hub_pen_u8 = if disable_transfer_penalty {
+                    0
                 } else {
-                    shard.derived.hub_transfer_penalty[hub_idx] as f64
+                    shard.derived.hub_transfer_penalty[hub_idx]
                 };
+                let hub_pen = hub_pen_u8 as f64;
                 for l1 in leg1s {
                     let existing = best_xfer_by_dep.get(&l1.dep_o_t);
                     let (cur_best_eff, cur_best_arr, cur_is_direct) = match existing {
@@ -594,6 +639,12 @@ fn eval_shard_day(
                                         transfer_penalty_min: hub_pen,
                                         r1_idx: l1.r_idx,
                                         r2_idx: l2.r_idx,
+                                        o_stop_idx: l1.o_stop_idx,
+                                        hub_idx,
+                                        d_stop_idx: l2.d_stop_idx,
+                                        arr_h: l1.arr_h,
+                                        dep_h: l2.dep_h,
+                                        hub_pen_min: hub_pen_u8,
                                     },
                                 );
                             }
@@ -619,6 +670,20 @@ fn eval_shard_day(
                     service_tier: tier_slug,
                     transfer_penalty_min: Some(rec.transfer_penalty_min),
                 });
+                transfer_traces.push(SameFeedTransferTrace {
+                    dep_min: rec.dep_o,
+                    arr_min: rec.arr_min,
+                    transfer_penalty_min: rec.transfer_penalty_min,
+                    o_stop_idx: rec.o_stop_idx,
+                    hub_idx: rec.hub_idx,
+                    d_stop_idx: rec.d_stop_idx,
+                    r1_idx: rec.r1_idx,
+                    r2_idx: rec.r2_idx,
+                    ride1_min: js_round((rec.arr_h - rec.dep_o).max(0.0)) as u16,
+                    wait_min: js_round((rec.dep_h - rec.arr_h).max(0.0)) as u16,
+                    ride2_min: js_round((rec.arr_min - rec.dep_h).max(0.0)) as u16,
+                    hub_pen_min: rec.hub_pen_min,
+                });
                 used_route_indices.insert(rec.r1_idx);
                 used_route_indices.insert(rec.r2_idx);
             }
@@ -638,6 +703,7 @@ fn eval_shard_day(
     ShardPairDayData {
         direct_itins,
         transfer_itins,
+        transfer_traces,
         eval_with_transfers,
         eval_direct_only,
         used_route_indices,
@@ -802,6 +868,113 @@ pub fn evaluate_pair_from_shard_with_options(
     })
 }
 
+pub fn evaluate_leg_direct_grade(
+    shard: &LoadedShard,
+    from_local_stop_idx: usize,
+    to_local_stop_idx: usize,
+) -> Option<LegGradeInfo> {
+    if from_local_stop_idx == to_local_stop_idx {
+        return None;
+    }
+    let (from_ids, from_slug, to_ids, to_slug) = shard.with_view(|view| {
+        let s1 = view.stop(from_local_stop_idx);
+        let s2 = view.stop(to_local_stop_idx);
+        let id1 = s1
+            .get_id()
+            .ok()
+            .and_then(|t| t.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let slug1 = s1
+            .get_slug()
+            .ok()
+            .and_then(|t| t.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let id2 = s2
+            .get_id()
+            .ok()
+            .and_then(|t| t.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let slug2 = s2
+            .get_slug()
+            .ok()
+            .and_then(|t| t.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+
+        let collect_for_slug = |slug: &str, fallback_id: String| -> Vec<String> {
+            if slug.is_empty() {
+                return if fallback_id.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![fallback_id]
+                };
+            }
+            let n_stops = view.num_stops();
+            let mut ids = Vec::new();
+            for idx in 0..n_stops {
+                let st = view.stop(idx);
+                if st
+                    .get_slug()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .is_some_and(|s| s == slug)
+                {
+                    if let Some(id) = st.get_id().ok().and_then(|t| t.to_str().ok()) {
+                        if !id.is_empty() {
+                            ids.push(id.to_string());
+                        }
+                    }
+                }
+            }
+            if ids.is_empty() && !fallback_id.is_empty() {
+                ids.push(fallback_id);
+            }
+            ids
+        };
+
+        (
+            collect_for_slug(&slug1, id1),
+            slug1,
+            collect_for_slug(&slug2, id2),
+            slug2,
+        )
+    });
+
+    if from_ids.is_empty() || to_ids.is_empty() {
+        return None;
+    }
+
+    let res = evaluate_pair_from_shard(shard, &from_ids, &to_ids, Some(false))?;
+    let total = res.weekday.eval_direct_only.count_raw
+        + res.saturday.eval_direct_only.count_raw
+        + res.sunday.eval_direct_only.count_raw;
+    if total == 0 {
+        return None;
+    }
+
+    Some(LegGradeInfo {
+        from_stop_slug: if from_slug.is_empty() {
+            None
+        } else {
+            Some(from_slug)
+        },
+        to_stop_slug: if to_slug.is_empty() {
+            None
+        } else {
+            Some(to_slug)
+        },
+        wd_grade: res.summary.weekday_grade,
+        we_grade: res.summary.weekend_grade,
+        wd_h_eff: res.summary.weekday_h_eff,
+        we_h_eff: res.summary.weekend_h_eff,
+        tier: res.tier,
+        distance_km: res.distance_km,
+    })
+}
+
 pub struct TripShardEntry<'a> {
     pub shard: &'a LoadedShard,
     pub orig_stop_ids: Vec<String>,
@@ -852,7 +1025,7 @@ pub fn evaluate_trip_across_shards(
     let distance_km = round_to(sum_dist / evals.len() as f64, 1);
     let tier = tier_for_distance(distance_km);
 
-    let pool_day = |pick: fn(&ShardPairEvalResult) -> &ShardPairDayData| -> (OdDayEvaluation, OdDayEvaluation) {
+    let pool_day = |pick: fn(&ShardPairEvalResult) -> &ShardPairDayData| -> (OdDayEvaluation, OdDayEvaluation, Vec<Itinerary>) {
         let mut dir = Vec::new();
         let mut all = Vec::new();
         for e in &evals {
@@ -861,15 +1034,14 @@ pub fn evaluate_trip_across_shards(
             all.extend(d.direct_itins.iter().cloned());
             all.extend(d.transfer_itins.iter().cloned());
         }
-        (
-            filter_and_score_itineraries(&dir, tier).0,
-            filter_and_score_itineraries(&all, tier).0,
-        )
+        let (m_dir, _) = filter_and_score_itineraries(&dir, tier);
+        let (m_all, kept_all) = filter_and_score_itineraries(&all, tier);
+        (m_dir, m_all, kept_all)
     };
 
-    let (wd_dir, wd_xfer) = pool_day(|r| &r.weekday);
-    let (sat_dir, sat_xfer) = pool_day(|r| &r.saturday);
-    let (sun_dir, sun_xfer) = pool_day(|r| &r.sunday);
+    let (wd_dir, wd_xfer, wd_kept) = pool_day(|r| &r.weekday);
+    let (sat_dir, sat_xfer, sat_kept) = pool_day(|r| &r.saturday);
+    let (sun_dir, sun_xfer, sun_kept) = pool_day(|r| &r.sunday);
     let comb_summary = build_od_summary(
         &wd_xfer,
         &sat_xfer,
@@ -1136,6 +1308,276 @@ pub fn evaluate_trip_across_shards(
         Some(&sun_dir),
     );
 
+    let (rep_kept, rep_day_idx) = if wd_kept.iter().any(|it| !it.is_direct) {
+        (&wd_kept, 0usize)
+    } else if sat_kept.iter().any(|it| !it.is_direct) {
+        (&sat_kept, 1usize)
+    } else if sun_kept.iter().any(|it| !it.is_direct) {
+        (&sun_kept, 2usize)
+    } else if !wd_kept.is_empty() {
+        (&wd_kept, 0usize)
+    } else if !sat_kept.is_empty() {
+        (&sat_kept, 1usize)
+    } else {
+        (&sun_kept, 2usize)
+    };
+    let direct_cnt = rep_kept.iter().filter(|it| it.is_direct).count();
+    let xfer_cnt = rep_kept.len().saturating_sub(direct_cnt);
+    let transfers_affect_score = direct_cnt == 0
+        || combined.summary.direct_weekday_grade != combined.summary.weekday_grade
+        || combined.summary.direct_weekend_grade != combined.summary.weekend_grade
+        || combined.summary.direct_weekday_h_eff != combined.summary.weekday_h_eff
+        || combined.summary.direct_weekend_h_eff != combined.summary.weekend_h_eff;
+
+    let transfer_summary = if xfer_cnt > 0 && transfers_affect_score {
+        fn pick_traces<'a>(
+            item: &'a EvalItem<'_>,
+            rep_day_idx: usize,
+        ) -> &'a [SameFeedTransferTrace] {
+            match rep_day_idx {
+                0 => &item.res.weekday.transfer_traces,
+                1 => &item.res.saturday.transfer_traces,
+                _ => &item.res.sunday.transfer_traces,
+            }
+        }
+
+        struct Matched<'a> {
+            eval_idx: usize,
+            trace: &'a SameFeedTransferTrace,
+            hub_name: String,
+            orig_name: String,
+            dest_name: String,
+            svc1: String,
+            mode1: ModeCode,
+            svc2: String,
+            mode2: ModeCode,
+        }
+
+        let mut matched = Vec::<Matched<'_>>::new();
+        let mut hub_counts = HashMap::<String, usize>::new();
+
+        for kp in rep_kept.iter().filter(|it| !it.is_direct) {
+            let pen = kp.transfer_penalty_min.unwrap_or(0.0);
+            let mut found: Option<(usize, &SameFeedTransferTrace)> = None;
+            for (ei, item) in evals.iter().enumerate() {
+                if let Some(tr) = pick_traces(item, rep_day_idx).iter().find(|t| {
+                    (t.dep_min - kp.dep_min).abs() <= 1e-4
+                        && (t.arr_min - kp.arr_min).abs() <= 1e-4
+                        && (t.transfer_penalty_min - pen).abs() <= 1e-4
+                }) {
+                    found = Some((ei, tr));
+                    break;
+                }
+            }
+            let Some((ei, tr)) = found else {
+                continue;
+            };
+            let shard = evals[ei].shard;
+            let (hub_name, orig_name, dest_name, svc1, mode1, svc2, mode2) =
+                shard.with_view(|view| {
+                    let s_name = |idx: usize| -> String {
+                        view.stop(idx)
+                            .get_name()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("")
+                            .to_string()
+                    };
+                    let r_meta = |r_idx: u16| -> (String, ModeCode) {
+                        let r = view.route(r_idx);
+                        let rid = r.get_id().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
+                        let rs = r
+                            .get_short_name()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("");
+                        let rl = r
+                            .get_long_name()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("");
+                        let norm = normalize_feed_service(&shard.feed_id, rid, rs, rl);
+                        let m = r
+                            .get_mode()
+                            .map(ModeCode::from_capnp)
+                            .unwrap_or(shard.default_mode);
+                        (norm.short_name, m)
+                    };
+                    let (sv1, m1) = r_meta(tr.r1_idx);
+                    let (sv2, m2) = r_meta(tr.r2_idx);
+                    (
+                        s_name(tr.hub_idx),
+                        s_name(tr.o_stop_idx),
+                        s_name(tr.d_stop_idx),
+                        sv1,
+                        m1,
+                        sv2,
+                        m2,
+                    )
+                });
+            *hub_counts.entry(hub_name.clone()).or_insert(0) += 1;
+            matched.push(Matched {
+                eval_idx: ei,
+                trace: tr,
+                hub_name,
+                orig_name,
+                dest_name,
+                svc1,
+                mode1,
+                svc2,
+                mode2,
+            });
+        }
+
+        let mut hubs_sorted: Vec<(String, usize)> = hub_counts.into_iter().collect();
+        hubs_sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| js_locale_cmp(&a.0, &b.0)));
+        let transfer_hubs: Vec<String> =
+            hubs_sorted.into_iter().take(3).map(|(h, _)| h).collect();
+
+        let target_med = median_dur_min.unwrap_or_else(|| fastest_dur_min.unwrap_or(0.0));
+        let mut group_counts = HashMap::<(usize, usize, String, String), usize>::new();
+        for m in &matched {
+            *group_counts
+                .entry((m.eval_idx, m.trace.hub_idx, m.svc1.clone(), m.svc2.clone()))
+                .or_insert(0) += 1;
+        }
+
+        matched
+            .iter()
+            .max_by(|a, b| {
+                let ca = group_counts
+                    .get(&(a.eval_idx, a.trace.hub_idx, a.svc1.clone(), a.svc2.clone()))
+                    .copied()
+                    .unwrap_or(0);
+                let cb = group_counts
+                    .get(&(b.eval_idx, b.trace.hub_idx, b.svc1.clone(), b.svc2.clone()))
+                    .copied()
+                    .unwrap_or(0);
+                let da = ((a.trace.arr_min - a.trace.dep_min) - target_med).abs();
+                let db = ((b.trace.arr_min - b.trace.dep_min) - target_med).abs();
+                let mid_a = (mod1440(a.trace.dep_min) - 720.0).abs();
+                let mid_b = (mod1440(b.trace.dep_min) - 720.0).abs();
+                ca.cmp(&cb)
+                    .then_with(|| db.partial_cmp(&da).unwrap_or(Ordering::Equal))
+                    .then_with(|| mid_b.partial_cmp(&mid_a).unwrap_or(Ordering::Equal))
+            })
+            .map(|rep| {
+                let shard = evals[rep.eval_idx].shard;
+                let tr = rep.trace;
+                let g1 = evaluate_leg_direct_grade(shard, tr.o_stop_idx, tr.hub_idx);
+                let g2 = evaluate_leg_direct_grade(shard, tr.hub_idx, tr.d_stop_idx);
+
+                let leg1 = JourneyLeg {
+                    feed_id: shard.feed_id.clone(),
+                    operator: shard.name.clone(),
+                    service_name: rep.svc1.clone(),
+                    mode: rep.mode1,
+                    from_stop_name: rep.orig_name.clone(),
+                    to_stop_name: rep.hub_name.clone(),
+                    from_stop_slug: g1.as_ref().and_then(|g| g.from_stop_slug.clone()),
+                    to_stop_slug: g1.as_ref().and_then(|g| g.to_stop_slug.clone()),
+                    ride_min_typical: Some(tr.ride1_min),
+                    wd_grade: g1.as_ref().map(|g| g.wd_grade),
+                    we_grade: g1.as_ref().map(|g| g.we_grade),
+                    wd_h_eff: g1.as_ref().and_then(|g| g.wd_h_eff),
+                    we_h_eff: g1.as_ref().and_then(|g| g.we_h_eff),
+                    tier: g1.as_ref().map(|g| g.tier),
+                    distance_km: g1.as_ref().map(|g| g.distance_km),
+                    transfer_after: Some(JourneyTransfer {
+                        at_stop_name: rep.hub_name.clone(),
+                        to_stop_name: None,
+                        walk_min: 0,
+                        kind: Some(TransferKind::InStation),
+                        wait_min_typical: tr.wait_min,
+                        penalty_min: Some(tr.hub_pen_min),
+                        label: None,
+                    }),
+                };
+
+                let leg2 = JourneyLeg {
+                    feed_id: shard.feed_id.clone(),
+                    operator: shard.name.clone(),
+                    service_name: rep.svc2.clone(),
+                    mode: rep.mode2,
+                    from_stop_name: rep.hub_name.clone(),
+                    to_stop_name: rep.dest_name.clone(),
+                    from_stop_slug: g2.as_ref().and_then(|g| g.from_stop_slug.clone()),
+                    to_stop_slug: g2.as_ref().and_then(|g| g.to_stop_slug.clone()),
+                    ride_min_typical: Some(tr.ride2_min),
+                    wd_grade: g2.as_ref().map(|g| g.wd_grade),
+                    we_grade: g2.as_ref().map(|g| g.we_grade),
+                    wd_h_eff: g2.as_ref().and_then(|g| g.wd_h_eff),
+                    we_h_eff: g2.as_ref().and_then(|g| g.we_h_eff),
+                    tier: g2.as_ref().map(|g| g.tier),
+                    distance_km: g2.as_ref().map(|g| g.distance_km),
+                    transfer_after: None,
+                };
+
+                let hub_desc = if transfer_hubs.len() <= 1 {
+                    format!("at {}", rep.hub_name)
+                } else {
+                    format!("via {}", transfer_hubs.join(", "))
+                };
+                let (day_ctx, dir_tag, dir_grade, dir_wait_opt) = if rep_day_idx == 0 {
+                    (
+                        "weekday",
+                        "WD",
+                        direct_only_summary.weekday_grade.as_str(),
+                        direct_only_summary.weekday_h_eff,
+                    )
+                } else {
+                    (
+                        "weekend",
+                        "WE",
+                        direct_only_summary.weekend_grade.as_str(),
+                        direct_only_summary.weekend_h_eff,
+                    )
+                };
+                let mix_desc = if direct_cnt > 0 {
+                    let dir_wait = dir_wait_opt
+                        .map(|h| format!(" · {:.1}m", h))
+                        .unwrap_or_default();
+                    format!(
+                        "{direct_cnt} direct + {xfer_cnt} 1-transfer {day_ctx} departures (direct alone: {dir_tag} {dir_grade}{dir_wait})"
+                    )
+                } else {
+                    format!(
+                        "{xfer_cnt} timed 1-transfer {day_ctx} departures (no direct service)"
+                    )
+                };
+                let pen_desc = if tr.hub_pen_min > 0 {
+                    format!("+{}m station transfer penalty", tr.hub_pen_min)
+                } else {
+                    "0m transfer penalty".to_string()
+                };
+                let calculation_note = format!(
+                    "Combined {mix_desc} using timed 2–15m connections {hub_desc} ({pen_desc} added to generalized arrivals during schedule comparison; physical ride durations remain unmodified)."
+                );
+
+                TransferSummary {
+                    max_transfers: 1,
+                    typical_transfers: if xfer_cnt >= direct_cnt { 1 } else { 0 },
+                    includes_walk_transfer: false,
+                    total_walk_min_typical: 0,
+                    spans_multiple_days: fastest_dur_min.is_some_and(|d| d >= 1440.0),
+                    direct_trip_count: Some(direct_cnt),
+                    transfer_trip_count: Some(xfer_cnt),
+                    transfer_hubs: if transfer_hubs.is_empty() {
+                        None
+                    } else {
+                        Some(transfer_hubs)
+                    },
+                    calculation_note: Some(calculation_note),
+                    access_walk: None,
+                    egress_walk: None,
+                    representative_legs: vec![leg1, leg2],
+                    bottleneck_note: None,
+                }
+            })
+    } else {
+        None
+    };
+
     Some(TripSnapshot {
         origin_code: origin_code
             .map(str::to_string)
@@ -1160,7 +1602,7 @@ pub fn evaluate_trip_across_shards(
         dates: evals[0].shard.dates.clone(),
         source: "LIVE GTFS (ON-DEMAND)".to_string(),
         comparisons: None,
-        transfer_summary: None,
+        transfer_summary,
     })
 }
 

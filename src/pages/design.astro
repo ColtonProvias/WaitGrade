@@ -1,203 +1,28 @@
 ---
 import {BadgePlayground} from '../islands/BadgePlayground.tsx';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import {renderBadgeHtml} from '../design-system/badge.js';
-import {modePillHtml} from '../design-system/icons.js';
 
 export const prerender = true;
-
-const collisionExamples = [
-  {
-    surfaceKey: 'light',
-    bulletKey: 'blue',
-    bulletTxt: 'A',
-    lineName: '8 Av Express · Every day',
-    badge: renderBadgeHtml({
-      wd: 'B',
-      we: 'B',
-      size: 'compact',
-      lockup: 'right',
-      surface: 'light',
-      condense: true,
-    }),
-  },
-  {
-    surfaceKey: 'light',
-    bulletKey: 'orange',
-    bulletTxt: 'F',
-    lineName: '6 Av Local · Weekend F check',
-    badge: renderBadgeHtml({
-      wd: 'B',
-      we: 'F',
-      size: 'compact',
-      lockup: 'right',
-      surface: 'light',
-      condense: false,
-    }),
-  },
-  {
-    surfaceKey: 'dark',
-    bulletKey: 'jr',
-    bulletTxt: 'A',
-    lineName: 'JR Kyoto Line · Osaka',
-    badge: renderBadgeHtml({
-      wd: 'A',
-      we: 'A',
-      size: 'compact',
-      lockup: 'right',
-      surface: 'dark',
-      condense: true,
-    }),
-  },
-];
 ---
 
 <BaseLayout
-  title="WaitGrade Design System, Embed Badges & JSON API"
-  description="Interactive badge lockup tester, surface-contrast keyline proof, downloadable pure-vector SVG marks, and public JSON API endpoints."
+  title="WaitGrade Badge Generator"
+  description="Generate and copy custom WaitGrade badges with live weekday/weekend grades, lockups, surface polarity, and SVG embed markup."
   activeNav="about"
 >
   <div class="page-wrap page-wrap--editorial">
     <div class="container-narrow page-stack page-stack--lg">
       <div>
-        <div class="page-kicker">DESIGN SYSTEM &amp; EMBED API</div>
-        <h1 class="page-title page-title--mb8">
-          WaitGrade Badges, Lockups &amp; Public API
-        </h1>
+        <div class="page-kicker">BADGE GENERATOR</div>
+        <h1 class="page-title page-title--mb8">WaitGrade Badge Generator</h1>
         <p class="page-subtitle">
-          Test WaitGrade badges across surfaces, download resolution-independent
-          SVG marks, or embed live edge-cached SVG &amp; JSON data directly into
-          your app or departure screen.
+          Configure WaitGrade badges across weekday/weekend combinations,
+          lockups, sizes, and surface themes, then copy the live SVG or embed
+          URL.
         </p>
       </div>
 
-      <!-- Interactive Playground -->
       <BadgePlayground client:load />
-
-      <!-- Route-Collision Grammar Proof -->
-      <div class="web-card design-card">
-        <h2 class="design-card-title">
-          Route-Name Collision Proof: <code>DAILY</code> vs. Route Bullets{' '}
-          <code>(A)</code> / <code>(F)</code>
-        </h2>
-        <p class="design-card-copy">
-          Transit lines like NYC Subway <b>(A)</b> and <b>(F)</b> sit left;
-          WaitGrade marks always carry explicit <code>WD</code> /{' '}
-          <code>WE</code> / <code>DAILY</code> framing plus the WaitGrade emblem
-          on the right—never bare letters.
-        </p>
-        <div class="collision-list">
-          {collisionExamples.map((row) => (
-            <div class="collision-row" data-surface={row.surfaceKey}>
-              <div class="collision-left">
-                <span class="collision-bullet" data-bullet={row.bulletKey}>
-                  {row.bulletTxt}
-                </span>
-                <span class="collision-line-name">{row.lineName}</span>
-              </div>
-              <Fragment set:html={row.badge} />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <!-- Mode Pills & Brand Downloads -->
-      <div class="grid-2col">
-        <div class="web-card design-subcard">
-          <h2 class="design-subcard-title">Brand SVG Marks (CC BY 4.0)</h2>
-          <div class="brand-download-list">
-            <a
-              href="/brand/waitgrade_logo_light.svg"
-              download
-              class="soft-chip brand-download brand-download--light"
-            >
-              <img
-                src="/brand/waitgrade_logo_light.svg"
-                alt="WaitGrade light lockup"
-                class="brand-download-img"
-              />
-              <span class="brand-download-label">Download SVG</span>
-            </a>
-            <a
-              href="/brand/waitgrade_logo_dark.svg"
-              download
-              class="soft-chip brand-download brand-download--dark"
-            >
-              <img
-                src="/brand/waitgrade_logo_dark.svg"
-                alt="WaitGrade dark lockup"
-                class="brand-download-img"
-              />
-              <span class="brand-download-label brand-download-label--dark">
-                Download SVG
-              </span>
-            </a>
-            <a
-              href="/brand/waitgrade_logo_mark.svg"
-              download
-              class="soft-chip brand-download"
-            >
-              <span class="brand-mark-wrap">
-                <img
-                  src="/brand/waitgrade_logo_mark.svg"
-                  alt="WaitGrade icon mark"
-                  class="brand-download-img"
-                />
-                <span class="brand-mark-title">Square App / Enamel Mark</span>
-              </span>
-              <span class="brand-download-label">Download SVG</span>
-            </a>
-          </div>
-        </div>
-
-        <div class="web-card design-subcard">
-          <h2 class="design-subcard-title">Public JSON &amp; SVG Endpoints</h2>
-          <div class="mono api-links-list">
-            <div>
-              <a href="/api/v1/stations" class="link">
-                /api/v1/stations
-              </a>
-            </div>
-            <div>
-              <a href="/api/v1/station/ussfo-mlbr" class="link">
-                /api/v1/station/ussfo-mlbr
-              </a>
-            </div>
-            <div>
-              <a
-                href="/api/v1/trip/jptyo-tyo/jposa-sos?service=kodama"
-                class="link"
-              >
-                /api/v1/trip/jptyo-tyo/jposa-sos?service=kodama
-              </a>
-            </div>
-            <div>
-              <a href="/api/v1/od/bart/EMBR/DALY" class="link">
-                /api/v1/od/bart/EMBR/DALY
-              </a>
-            </div>
-            <div>
-              <a href="/badge/station/ussfo-mlbr.svg" class="link">
-                /badge/station/ussfo-mlbr.svg
-              </a>
-            </div>
-            <div>
-              <a href="/badge/trip/ussfo-embr/ussfo-daly.svg" class="link">
-                /badge/trip/ussfo-embr/ussfo-daly.svg
-              </a>
-            </div>
-          </div>
-          <div class="design-mode-pills">
-            <Fragment set:html={modePillHtml('HSR')} />
-            <Fragment set:html={modePillHtml('RAIL')} />
-            <Fragment set:html={modePillHtml('METRO')} />
-            <Fragment set:html={modePillHtml('LRT')} />
-            <Fragment set:html={modePillHtml('BRT')} />
-            <Fragment set:html={modePillHtml('BUS')} />
-            <Fragment set:html={modePillHtml('FERRY')} />
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </BaseLayout>
