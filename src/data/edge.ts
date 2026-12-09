@@ -247,6 +247,38 @@ export async function loadEdgeIndex(
   return entry ? entry.value : null;
 }
 
+/** Per-feed upstream fetch & timestamp tracking entry stored in `feed-state.json`. */
+export interface EdgeFeedStateEntry {
+  checkedAt?: string;
+  updatedAt?: string;
+  lastModified?: string;
+  bytes?: number;
+}
+
+/** Snapshot feed-state manifest stored optionally at `v1/feed-state.json`. */
+export interface EdgeFeedState {
+  specVersion: string;
+  feeds: Record<string, EdgeFeedStateEntry>;
+}
+
+let cachedFeedState: {value: EdgeFeedState; expiresAt: number} | null = null;
+
+/** Loads and isolate-caches optional upstream fetch timestamps from `v1/feed-state.json`. */
+export async function loadEdgeFeedState(
+  request: Request,
+): Promise<EdgeFeedState | null> {
+  const now = Date.now();
+  if (cachedFeedState && cachedFeedState.expiresAt > now) {
+    return cachedFeedState.value;
+  }
+  const state = await loadEdgeJson<EdgeFeedState>(request, 'feed-state.json');
+  if (state && typeof state.feeds === 'object' && state.feeds !== null) {
+    cachedFeedState = {value: state, expiresAt: now + ISOLATE_TTL_MS};
+    return state;
+  }
+  return null;
+}
+
 async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
   if (!wasmEvaluatorPromise) {
     wasmEvaluatorPromise = WasmShardEvaluator.fromModule(

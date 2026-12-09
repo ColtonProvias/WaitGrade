@@ -15,6 +15,14 @@ feeds: "smart": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"locationHint":          "North Bay, CA · SMART Train"
+	"agencyName":            "Sonoma-Marin Area Rail Transit District (SMART)"
+	"agencyUrl":             "https://www.sonomamarintrain.org/"
+	"termsUrl":              "https://www.sonomamarintrain.org/"
+	"licenseName":           "SMART GTFS Schedule Feed"
+	"attributionText":       "Schedule data published for Sonoma-Marin Area Rail Transit (SMART), hosted via Trillium / Optibus."
+	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by SMART. Schedule data is provided 'as is' without warranty."
+	"hostProvider":          "Trillium / Optibus"
+	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"3478094": "Santa Rosa, CA"
 		"3478098": "Santa Rosa, CA"

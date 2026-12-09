@@ -1693,7 +1693,7 @@ pub fn evaluate_multihop_trip(
         tiers: Vec::new(),
         direct_only_summary,
         dates: primary_dates,
-        source: "LIVE GTFS (MULTI-AGENCY)".to_string(),
+        source: "GTFS Schedule Snapshot (Multi-Agency)".to_string(),
         comparisons: None,
         transfer_summary,
     })

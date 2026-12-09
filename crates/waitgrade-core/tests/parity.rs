@@ -577,7 +577,7 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             continue;
         }
         let expected: TripSnapshot = serde_json::from_slice(&fs::read(&snap_path).unwrap()).unwrap();
-        if expected.source == "CURATED BENCHMARK" {
+        if expected.source.to_ascii_lowercase().contains("curated") {
             continue;
         }
 

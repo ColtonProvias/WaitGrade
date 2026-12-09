@@ -34,10 +34,10 @@ export const prerender = true;
           1. Distance Tiers &amp; Grade Bounds
         </h2>
         <p class="spec-copy spec-copy--mb">
-          Grade thresholds key strictly to origin–destination physical track
-          distance (from <code>shapes.txt</code> or <code>1.2 × Haversine</code>{' '}
-          fallback), ensuring fast trains and budget slow trains are evaluated
-          on one fair scale.
+          Grade thresholds key strictly to origin–destination corridor distance
+          estimated via <code>1.2 × Haversine</code> great-circle distance
+          between canonical stop coordinates (or published rail distances on
+          curated benchmarks), never travel time.
         </p>
         <div class="table-frame">
           <table class="data-table data-table--13">
@@ -240,6 +240,52 @@ export const prerender = true;
             (phase-invariant across clock offsets; zero departures in a window
             yields <code>—</code>; sub-windows omit the 24/7 <code>★</code>{' '}
             suffix).
+          </li>
+        </ul>
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">
+          6. Model Conventions, Caveats &amp; Primary References
+        </h2>
+        <p class="spec-copy">
+          The active-day formula <code>W = max(720, 1080 − T_fast)</code>,
+          overnight <code>M</code>-excision, distance-tier bounds,{' '}
+          <code>★</code> max-gap limits, hub penalties (<code>4/5/7/9m</code>),
+          cross-agency discomfort offset (<code>+2m</code>), diagnostic windows,
+          and UN/LOCODE-inspired city prefixes are WaitGrade Specification v0.3
+          conventions built upon established transit engineering methods:
+        </p>
+        <ul class="spec-list">
+          <li>
+            <strong>Random-arrival wait expectation:</strong>{' '}
+            <code>H_eff = Σ gᵢ² / W = 2 E[wait]</code> follows Welding (1957)
+            and Osuna &amp; Newell (1972). Note that random passenger arrivals
+            hold primarily up to ~10–15 min headways (O&rsquo;Flaherty &amp;
+            Mangan 1970; van Oort 2016); above ~15 min riders increasingly time
+            arrivals to schedules, so <code>H_eff</code> acts as a uniform
+            frequency-convenience index rather than literal expected platform
+            wait.
+          </li>
+          <li>
+            <strong>Frequency bands &amp; transfer friction:</strong> Informed
+            by TRB TCRP Report 100 (TCQSM 2nd Ed.), TCRP Report 165 (TCQSM 3rd
+            Ed.), Walker (<em>Human Transit</em>), Wardman (2004), Abrantes
+            &amp; Wardman (2011), Guo &amp; Wilson (2004), and Iseki &amp;
+            Taylor (2009).
+          </li>
+          <li>
+            <strong>Routing, walking &amp; distance geometry:</strong>{' '}
+            Range-RAPTOR transfers follow Delling, Pajor &amp; Werneck (2015);
+            walking times draw on TRB HCM / FHWA MUTCD design speeds with
+            network circuity (Ballou et al. 2002; Boscoe et al. 2012) over
+            Haversine coordinates (Sinnott 1984).
+          </li>
+          <li>
+            <strong>Full bibliography, caveats &amp; agency terms:</strong>{' '}
+            <a href="/sources" class="link">
+              See Data Sources, Citations &amp; Agency Terms →
+            </a>
           </li>
         </ul>
       </section>

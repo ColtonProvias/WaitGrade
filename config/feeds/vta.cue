@@ -15,6 +15,13 @@ feeds: "vta": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "Santa Clara Valley, CA · VTA Light Rail"
+	"agencyName":            "Santa Clara Valley Transportation Authority (VTA)"
+	"agencyUrl":             "https://www.vta.org/about/open-data"
+	"termsUrl":              "https://www.vta.org/about/open-data"
+	"licenseName":           "VTA Open Data Policy (AS-IT-PL-5240)"
+	"attributionText":       "Schedule data provided by Santa Clara Valley Transportation Authority (VTA)."
+	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by VTA. Data is provided 'as is' without warranty."
+	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"PS_MVTC": "Mountain View, CA"
 		"PS_WHIS": "Mountain View, CA"

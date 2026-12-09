@@ -46,6 +46,14 @@ package schema
 	autoIndexRail?:         bool
 	defaultAllowTransfers:  bool
 	locationHint?:          string
+	agencyName?:            string & !=""
+	agencyUrl?:             string & =~"^https?://"
+	termsUrl?:              string & =~"^https?://"
+	licenseName?:           string & !=""
+	attributionText?:       string & !=""
+	requiredDisclaimer?:    string & !=""
+	hostProvider?:          string & !=""
+	feedKind?:              "gtfs-static-regular" | "gtfs-static-supplemented"
 	routeTiers?:            [...#RouteTier]
 	stopCities?:            {[string]: string & !=""}
 	stopLocodes?:           {[string]: #Locode}
@@ -214,6 +222,13 @@ package schema
 })
 
 #CuratedConfig: close({
+	id?:                       string & =~"^[a-z0-9-]+$"
+	datasetName?:              string & !=""
+	sourceKind?:               "curated-estimate"
+	timetableEdition?:         string & !=""
+	sourceUrl?:                string & =~"^https?://"
+	scopeNote?:                string & !=""
+	disclaimer?:               string & !=""
 	region:                    #RegionId
 	stations?:                 [...#CuratedStationConfig]
 	trips?:                    [...#CuratedTripConfig]

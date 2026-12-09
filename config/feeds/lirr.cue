@@ -15,6 +15,14 @@ feeds: "lirr": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "Long Island & NYC · MTA LIRR"
+	"agencyName":            "Metropolitan Transportation Authority — Long Island Rail Road (MTA LIRR)"
+	"agencyUrl":             "https://www.mta.info/developers"
+	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"
+	"licenseName":           "MTA Data Feeds Terms and Conditions"
+	"attributionText":       "Schedule data provided by the Metropolitan Transportation Authority (MTA LIRR), including short-term service adjustments."
+	"requiredDisclaimer":    "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
+	"hostProvider":          "MTA AWS S3"
+	"feedKind":              "gtfs-static-supplemented"
 	"stopCities": {
 		"70":  "New York, NY"
 		"102": "New York, NY"

@@ -312,11 +312,11 @@ const examples = [
               </span>
             </summary>
             <div class="formula-panel">
-              Route distance is computed from GTFS <code>shapes.txt</code> track
-              geometry between canonical stops (using 1.2 × Haversine
-              great-circle distance if no shape exists), never travel time. See{' '}
+              GTFS corridor distance uses <code>1.2 × Haversine</code>{' '}
+              great-circle distance between canonical stop coordinates (curated
+              benchmarks use published track distances), never travel time. See{' '}
               <a href="/spec" class="link">
-                Full Spec §3
+                Full Spec §1
               </a>
               .
             </div>
@@ -717,6 +717,29 @@ const examples = [
         </div>
       </div>
 
+      <!-- Scope, Caveats & Data Provenance -->
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">
+          What WaitGrade measures — and what it doesn&rsquo;t
+        </h2>
+        <p class="spec-copy">
+          WaitGrade scores <strong>published schedule frequency</strong> across
+          the 18-hour active day and weekends. It does <strong>not</strong>{' '}
+          measure real-time delays, unscheduled cancellations, crowding, fares,
+          or elevator/step-free access. Above ~12–15 min headways, riders
+          increasingly time arrivals to timetables rather than arriving
+          randomly, so <code>H_eff</code> serves as a uniform schedule-spacing
+          scale across tiers (Welding 1957; Osuna &amp; Newell 1972; TCQSM
+          2nd/3rd Ed.; Walker <em>Human Transit</em>).
+        </p>
+        <p class="spec-copy mt-sm">
+          <a href="/sources" class="link">
+            View all 13 GTFS feeds, curated benchmark scope disclosures, agency
+            terms &amp; bibliography →
+          </a>
+        </p>
+      </section>
+
       <!-- Collapsed Technical Drawer -->
       <div class="web-card about-drawer">
         <details>
@@ -775,6 +798,10 @@ const examples = [
         <div class="about-drawer-links">
           <a href="/spec" class="link">
             Full Spec →
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/sources" class="link">
+            Data Sources &amp; Citations →
           </a>
           <span aria-hidden="true">·</span>
           <a href="/design" class="link">
