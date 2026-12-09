@@ -73,17 +73,17 @@ const axisMarks: Array<[number, string, string]> = [
 const axisSvg = axisMarks
   .map(
     ([m, lbl, anc]) =>
-      `<text x="${xPos(m).toFixed(1)}" y="40" font-size="9.5" font-weight="700" fill="#64748B" text-anchor="${anc}" class="mono">${lbl}</text>`,
+      `<text x="${xPos(m).toFixed(1)}" y="40" font-size="9.5" font-weight="700" fill="#475569" text-anchor="${anc}" class="mono">${lbl}</text>`,
   )
   .join('');
 
 const barEvenSvg =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid">` +
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains evenly spaced every 15 minutes from 06:00 to 23:30">` +
   `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>` +
   `${evenTicksSvg}</svg>`;
 
 const barClustSvg =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="44" viewBox="0 0 ${svgW} 44" class="svg-fluid">` +
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="44" viewBox="0 0 ${svgW} 44" class="svg-fluid" role="img" aria-label="70 trains bunched in rush hours with 60-minute midday and late-evening gaps">` +
   `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>` +
   `<rect x="${xPos(600).toFixed(1)}" y="3" width="${(xPos(960) - xPos(600)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
   `<rect x="${xPos(1200).toFixed(1)}" y="3" width="${(xPos(1380) - xPos(1200)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
@@ -776,8 +776,9 @@ const examples = [
             <div>
               <strong>Weekday Peak vs. Midday:</strong> Supporting windows
               evaluate <code>AM Peak (07:00–09:00)</code>,{' '}
-              <code>Midday (10:00–15:00)</code>, and{' '}
-              <code>PM Peak (16:30–18:30)</code> without altering the 18-hour
+              <code>Midday (10:00–15:00)</code>,{' '}
+              <code>PM Peak (16:30–18:30)</code>, and{' '}
+              <code>Evening (19:00–23:00)</code> without altering the 18-hour
               headline grade.
             </div>
             <div>

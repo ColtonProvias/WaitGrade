@@ -30,21 +30,19 @@ asset-first routing budget designed for **\$0/mo at launch**:
 ## Routes
 
 - `/` — Tabbed **Trip** (`From → To`) and **Station** search across all
-  indexed stations in NYC, Chicago, the Bay Area, US National & Japan, plus the
-  horizontal grade strip
-- `/explore` — Search-first station directory (top 10 busiest by default) with
-  region filters (`NYC`, `Chicago`, `Bay Area`, `US National`, `Japan`)
-- `/station/[stationSlug]` — Canonical UN/LOCODE station board (e.g.,
-  `/station/ussfo-mlbr`, `/station/usnyc-tsq`, `/station/uschi-cus`,
-  `/station/jpkyo-kyo`) with through-line direction spines
+  indexed stations (with rider alias & synonym ranking) and the grade strip
+- `/explore` — Filterable station directory (top 10 busiest by default) with
+  region/mode/sort filters, city strip, pagination & CSV export
+- `/station/[stationSlug]` — Canonical UN/LOCODE station board with single-line
+  auto-expand, direction spines, CSV export, and inline share/embed drawer
 - `/location/[locationSlug]` — City station index (e.g.,
   `/location/oakland-ca`, `/location/new-york-ny`) listing all local hubs
-- `/trip/[originSlug]/[destSlug]` — Corridor convenience lookup with linked
-  stations, `Best route` + per-service trip options, and wait-colored 24h bar
+- `/trip/[originSlug]/[destSlug]` — Corridor grades with reverse-trip switcher,
+  Peak/Midday/Evening breakdown, WD/Sat/Sun chart, WD/WE explanations & embed
 - `/about`, `/spec`, `/sources`, `/design` — Worked 5-step methodology, formal
-  v0.3 spec, agency data sources & citations, and SVG badge tester
-- `/badge/*.svg` & `/api/v1/*` — Edge-cached vector SVG badges (`WD|WE` /
-  `DAILY` / `—`) and CORS-enabled JSON endpoints (incl. `/api/v1/sources`)
+  v0.3 spec, agency data sources & citations, and SVG badge generator
+- `/badge/*.svg`, `/api/v1/*`, `/robots.txt` — Edge-cached SVG badges, CORS
+  JSON endpoints (incl. `/api/v1/sources`), crawler policy & custom 404 page
 
 ## Commands
 

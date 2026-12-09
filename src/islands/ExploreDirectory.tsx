@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
+import {buildCsv, triggerFileDownload} from '../core/export.js';
 import {scoreStationSearch} from '../core/search.js';
 import type {SiteIndex} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
@@ -16,27 +17,19 @@ type ExploreSortMode = 'trips' | 'destinations' | 'alpha';
 const DEFAULT_BUSIEST_LIMIT = 10;
 const SEARCH_PAGE_SIZE = 24;
 
-function escapeCsvCell(value: string | number | null | undefined): string {
-  const s = value === null || value === undefined ? '' : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 function downloadDirectoryCsv(stations: SiteIndex['stations']) {
-  if (typeof window === 'undefined' || typeof Blob === 'undefined') {
-    return;
-  }
-  const header = [
-    'Name',
-    'Code',
-    'City',
-    'Region',
-    'Modes',
-    'Services',
-    'Weekday_Trips',
-    'Destinations',
-  ].join(',');
-  const lines = stations.map((st) =>
+  const csv = buildCsv(
     [
+      'Name',
+      'Code',
+      'City',
+      'Region',
+      'Modes',
+      'Services',
+      'Weekday_Trips',
+      'Destinations',
+    ],
+    stations.map((st) => [
       st.name,
       st.code,
       st.city,
@@ -45,20 +38,9 @@ function downloadDirectoryCsv(stations: SiteIndex['stations']) {
       st.services.join('; '),
       st.weekdayTrips,
       st.destinationCount,
-    ]
-      .map(escapeCsvCell)
-      .join(','),
+    ]),
   );
-  const csv = `${header}\n${lines.join('\n')}\n`;
-  const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'waitgrade-stations.csv';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  triggerFileDownload(csv, 'waitgrade-stations.csv', 'text/csv;charset=utf-8');
 }
 
 /**

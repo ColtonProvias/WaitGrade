@@ -1,5 +1,9 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
+import {
+  computeReachableFeeds,
+  normalizeSearchText,
+  scoreStationSearch,
+} from '../core/search.js';
 
 /** Station search entry passed to the trip/station lookup combobox. */
 export interface LookupStationOption {
@@ -96,31 +100,6 @@ function rankLookupStation(
     );
   }
   return scoreStationSearch(station, q);
-}
-
-function computeReachableFeeds(
-  startFeeds: readonly string[] | undefined,
-  feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
-  maxHops = 4,
-): Set<string> {
-  const visited = new Set<string>(startFeeds ?? []);
-  if (!feedGraph || visited.size === 0) {
-    return visited;
-  }
-  let frontier = [...visited];
-  for (let hop = 0; hop < maxHops && frontier.length > 0; hop++) {
-    const next: string[] = [];
-    for (const feedId of frontier) {
-      for (const neighbor of feedGraph[feedId] ?? []) {
-        if (!visited.has(neighbor)) {
-          visited.add(neighbor);
-          next.push(neighbor);
-        }
-      }
-    }
-    frontier = next;
-  }
-  return visited;
 }
 
 /**
@@ -298,7 +277,9 @@ export function TripLookup({
       if (featuredDestSlugs.has(s.slug)) {
         return true;
       }
-      return Boolean(s.feeds?.some((f) => reachableFeedsFromOrigin.has(f)));
+      return Boolean(
+        s.feeds?.some((f) => reachableFeedsFromOrigin.has(f.toLowerCase())),
+      );
     });
 
     return reachable.length > 0 ? reachable : candidates;
@@ -377,7 +358,9 @@ export function TripLookup({
           4,
         );
         const sharesReachableFeed = Boolean(
-          currentDest?.feeds?.some((f) => origReachableFeeds.has(f)),
+          currentDest?.feeds?.some((f) =>
+            origReachableFeeds.has(f.toLowerCase()),
+          ),
         );
         const isFeaturedPair = allTrips.some(
           (t) => t.originSlug === station.slug && t.destSlug === destSlug,

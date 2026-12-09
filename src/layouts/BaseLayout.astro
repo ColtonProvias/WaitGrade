@@ -12,6 +12,7 @@ export interface Props {
   activeNav?: 'home' | 'stations' | 'about' | 'none';
   whiteBg?: boolean;
   ogImage?: string;
+  noindex?: boolean;
 }
 
 const {
@@ -20,6 +21,7 @@ const {
   activeNav = 'home',
   whiteBg = false,
   ogImage = 'https://waitgrade.org/brand/waitgrade_logo_mark.svg',
+  noindex = false,
 } = Astro.props;
 
 const canonicalUrl = new URL(
@@ -36,7 +38,11 @@ const year = new Date().getFullYear();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonicalUrl} />
+    {noindex ? (
+      <meta name="robots" content="noindex, follow" />
+    ) : (
+      <link rel="canonical" href={canonicalUrl} />
+    )}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="WaitGrade" />
     <meta property="og:title" content={title} />
