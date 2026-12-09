@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'preact/hooks';
+import {triggerFileDownload} from '../core/export.js';
 import {
   type BadgeLockup,
   type BadgeSize,
@@ -115,23 +116,16 @@ export function ShareEmbedDrawer({
   };
 
   const downloadSvg = () => {
-    if (typeof window === 'undefined' || typeof Blob === 'undefined') {
-      return;
-    }
     const cleanSlug =
       pagePath
         .replace(/^\/+/, '')
         .replace(/[^a-zA-Z0-9_-]+/g, '-')
         .replace(/^-|-$/g, '') || 'waitgrade-badge';
-    const blob = new Blob([svgMarkup], {type: 'image/svg+xml;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `waitgrade-${cleanSlug}.svg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    triggerFileDownload(
+      svgMarkup,
+      `waitgrade-${cleanSlug}.svg`,
+      'image/svg+xml;charset=utf-8',
+    );
   };
 
   return (

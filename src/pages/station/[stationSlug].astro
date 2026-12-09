@@ -99,6 +99,7 @@ const hasCuratedData = station
       : 'This station was not found in the WaitGrade index.'
   }
   activeNav="stations"
+  noindex={!station}
 >
   {!station ? (
     <div class="page-wrap page-wrap--empty">

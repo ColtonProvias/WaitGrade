@@ -6,6 +6,7 @@ import type {CuratedMetaEntry, FeedMetaEntry} from '../core/types.js';
 
 export const prerender = false;
 
+Astro.response.headers.set('X-WaitGrade-Spec', '0.3');
 Astro.response.headers.set(
   'Cache-Control',
   'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',

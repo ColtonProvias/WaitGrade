@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'preact/hooks';
+import {triggerFileDownload} from '../core/export.js';
 import {
   type BadgeLockup,
   type BadgeSize,
@@ -224,27 +225,16 @@ export function BadgePlayground() {
           <button
             type="button"
             onClick={() => {
-              if (
-                typeof window === 'undefined' ||
-                typeof Blob === 'undefined'
-              ) {
-                return;
-              }
-              const blob = new Blob([svgMarkup], {
-                type: 'image/svg+xml;charset=utf-8',
-              });
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement('a');
-              link.href = url;
-              link.download =
+              const filename =
                 `waitgrade-${wd}-${we}-${lockup}-${size}.svg`.replace(
                   /[^a-zA-Z0-9._★-]+/g,
                   '-',
                 );
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              URL.revokeObjectURL(url);
+              triggerFileDownload(
+                svgMarkup,
+                filename,
+                'image/svg+xml;charset=utf-8',
+              );
             }}
             class="bp-copy-btn"
           >

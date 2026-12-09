@@ -6,10 +6,6 @@
   gap: 18px;
 }
 
-.island-stack--md {
-  gap: 16px;
-}
-
 .island-stack--sm {
   gap: 12px;
 }
@@ -516,15 +512,6 @@
   font-weight: 800;
 }
 
-.explore-multi-tag {
-  background: #eff6ff;
-  border-radius: var(--radius-control);
-  color: var(--accent-blue);
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 6px;
-}
-
 .explore-station-loc {
   color: var(--ink-muted);
   font-size: 12px;
@@ -595,12 +582,6 @@
 }
 
 /* Trip Tier View */
-.trip-top-bar {
-  background: #fff;
-  border-bottom: 1px solid var(--border-light);
-  padding: 10px 20px;
-}
-
 .trip-body-wrap {
   padding: 28px 20px 36px;
 }
@@ -1157,24 +1138,6 @@
   padding: 2px 7px;
 }
 
-.lookup-option-all {
-  align-items: center;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--bg-subtle);
-  border-radius: var(--radius-control);
-  color: #2563eb;
-  cursor: pointer;
-  display: flex;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  justify-content: space-between;
-  padding: 7px 10px;
-  text-align: left;
-  width: 100%;
-}
-
 .lookup-more-hint {
   border-top: 1px solid var(--bg-subtle);
   color: var(--ink-muted);
@@ -1240,14 +1203,6 @@
   align-items: center;
   display: flex;
   gap: 8px;
-}
-
-.lookup-board-link {
-  color: #475569;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 8px 10px;
-  text-decoration: none;
 }
 
 .lookup-submit-btn {

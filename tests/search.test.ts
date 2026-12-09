@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {
   type SearchableStation,
+  computeReachableFeeds,
   expandTokenSynonyms,
   normalizeSearchText,
   scoreStationSearch,
@@ -146,5 +147,26 @@ describe('search helpers', () => {
 
   it('does not let single-letter North synonym match Newark by prefix', () => {
     expect(scoreStationSearch(NEWARK, 'North')).toBe(0);
+  });
+
+  it('expands reachable feeds via BFS up to maxHops with case normalization', () => {
+    const graph = {
+      bart: ['Caltrain', 'muni'],
+      caltrain: ['vta', 'amtrak'],
+      amtrak: ['njt-rail'],
+      'njt-rail': ['lirr'],
+    };
+
+    const twoHops = computeReachableFeeds(['BART'], graph, 2);
+    expect(twoHops.has('bart')).toBe(true);
+    expect(twoHops.has('caltrain')).toBe(true);
+    expect(twoHops.has('muni')).toBe(true);
+    expect(twoHops.has('vta')).toBe(true);
+    expect(twoHops.has('amtrak')).toBe(true);
+    expect(twoHops.has('njt-rail')).toBe(false);
+
+    const threeHops = computeReachableFeeds(['BART'], graph, 3);
+    expect(threeHops.has('njt-rail')).toBe(true);
+    expect(threeHops.has('lirr')).toBe(false);
   });
 });

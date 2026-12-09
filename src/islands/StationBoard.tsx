@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
-import {scoreStationSearch} from '../core/search.js';
+import {buildCsv, triggerFileDownload} from '../core/export.js';
+import {computeReachableFeeds, scoreStationSearch} from '../core/search.js';
 import {displayGradeRank} from '../core/tiers.js';
 import type {
   SiteIndex,
@@ -47,32 +48,24 @@ function loadNetworkStationsOnce(): Promise<SiteIndex['stations']> {
   return pendingIndexLoad;
 }
 
-function escapeCsvCell(value: string | number | null | undefined): string {
-  const s = value === null || value === undefined ? '' : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 function downloadStationCsv(
   stationSlug: string,
   rows: readonly StationDestinationRow[],
 ) {
-  if (typeof window === 'undefined' || typeof Blob === 'undefined') {
-    return;
-  }
-  const header = [
-    'Destination',
-    'Code',
-    'Operator',
-    'Tier',
-    'Distance_km',
-    'Ride_min',
-    'WD_Grade',
-    'WD_HEff_min',
-    'WE_Grade',
-    'WE_HEff_min',
-  ].join(',');
-  const lines = rows.map((row) =>
+  const csv = buildCsv(
     [
+      'Destination',
+      'Code',
+      'Operator',
+      'Tier',
+      'Distance_km',
+      'Ride_min',
+      'WD_Grade',
+      'WD_HEff_min',
+      'WE_Grade',
+      'WE_HEff_min',
+    ],
+    rows.map((row) => [
       row.destName,
       row.destSlug.toUpperCase(),
       row.operator,
@@ -83,20 +76,13 @@ function downloadStationCsv(
       row.wdHEff !== null ? row.wdHEff.toFixed(1) : '',
       row.weGrade,
       row.weHEff !== null ? row.weHEff.toFixed(1) : '',
-    ]
-      .map(escapeCsvCell)
-      .join(','),
+    ]),
   );
-  const csv = `${header}\n${lines.join('\n')}\n`;
-  const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `waitgrade-${stationSlug}-destinations.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  triggerFileDownload(
+    csv,
+    `waitgrade-${stationSlug}-destinations.csv`,
+    'text/csv;charset=utf-8',
+  );
 }
 
 /**
@@ -350,25 +336,10 @@ export function StationBoard({
       stationFeeds && stationFeeds.length > 0
         ? stationFeeds
         : station.services.map((s) => s.slug);
-    const visited = new Set(base.map((f) => f.toLowerCase()));
-    if (!feedGraph || visited.size === 0 || activeService !== 'ALL') {
-      return visited;
+    if (activeService !== 'ALL') {
+      return new Set(base.map((f) => f.toLowerCase()));
     }
-    let frontier = Array.from(visited);
-    for (let hop = 0; hop < 4 && frontier.length > 0; hop++) {
-      const next: string[] = [];
-      for (const feedId of frontier) {
-        for (const neighbor of feedGraph[feedId] ?? []) {
-          const key = neighbor.toLowerCase();
-          if (!visited.has(key)) {
-            visited.add(key);
-            next.push(key);
-          }
-        }
-      }
-      frontier = next;
-    }
-    return visited;
+    return computeReachableFeeds(base, feedGraph, 4);
   }, [stationFeeds, station.services, feedGraph, activeService]);
 
   const otherMatches = useMemo(() => {

@@ -86,13 +86,6 @@
   margin-bottom: 18px;
 }
 
-.section-label {
-  color: #475569;
-  font-size: 13px;
-  font-weight: 800;
-  margin-bottom: 10px;
-}
-
 /* Empty & 404 States */
 .web-card.empty-card {
   padding: 32px 24px;
@@ -235,38 +228,6 @@
   line-height: 1.5;
   margin: 14px 0 0;
   text-align: center;
-}
-
-/* Explore Page (/explore) */
-.web-card.explore-line-card {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  padding: 16px 18px;
-}
-
-.explore-line-pill {
-  margin-bottom: 5px;
-}
-
-.explore-line-title {
-  color: var(--ink-strong);
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.explore-line-sub {
-  color: var(--ink-muted);
-  font-size: 12.5px;
-  margin-top: 2px;
-}
-
-.explore-line-cta {
-  color: var(--accent-blue);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 /* Specification Page (/spec) */

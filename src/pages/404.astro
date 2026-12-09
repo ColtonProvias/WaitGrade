@@ -1,0 +1,36 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="Page Not Found — WaitGrade"
+  description="The requested WaitGrade page could not be found."
+  activeNav="none"
+  noindex={true}
+>
+  <div class="page-wrap page-wrap--empty">
+    <div class="container-hero web-card empty-card">
+      <h1 class="empty-title">Page not found</h1>
+      <p class="empty-body">
+        The station, corridor, or page you requested isn&rsquo;t at this URL.
+        Search indexed stations or explore active schedules below.
+      </p>
+      <div class="empty-actions">
+        <a href="/" class="soft-chip chip-action">
+          Trip &amp; station lookup →
+        </a>
+        <a href="/explore" class="soft-chip chip-action">
+          Browse stations →
+        </a>
+        <a href="/sources" class="link empty-link">
+          Data sources
+        </a>
+        <a href="/about" class="link empty-link">
+          How grades work
+        </a>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

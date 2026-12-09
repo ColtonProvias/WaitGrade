@@ -48,6 +48,7 @@ if (sortedStations.length > 0) {
       : 'No indexed WaitGrade transit stations matched this location.'
   }
   activeNav="stations"
+  noindex={sortedStations.length === 0}
 >
   <div class="container-wide page-main">
     {sortedStations.length === 0 ? (
