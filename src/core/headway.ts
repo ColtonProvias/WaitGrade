@@ -269,8 +269,9 @@ export function computeWindowHEff(
   const lastInside = inside[inside.length - 1];
   sumSq += (nextAfter - lastInside) ** 2 - (nextAfter - endMin) ** 2;
 
-  const hEff = roundTo(sumSq / (endMin - startMin), 1);
-  const letter = gradeForHEff(hEff, tier);
+  const rawHEff = sumSq / (endMin - startMin);
+  const hEff = roundTo(rawHEff, 1);
+  const letter = gradeForHEff(rawHEff, tier);
   return {
     hEff,
     grade: formatDisplayGrade(letter, false, inside.length),

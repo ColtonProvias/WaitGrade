@@ -9,7 +9,7 @@ import {waitgradeLogoSvg} from '../design-system/logo.js';
 export interface Props {
   title: string;
   description?: string;
-  activeNav?: 'home' | 'stations' | 'about';
+  activeNav?: 'home' | 'stations' | 'about' | 'none';
   whiteBg?: boolean;
 }
 
@@ -38,6 +38,9 @@ const year = new Date().getFullYear();
     />
   </head>
   <body class={whiteBg ? 'bg-white' : undefined}>
+    <a href="#main-content" class="skip-link">
+      Skip to main content
+    </a>
     <header class="calm-nav">
       <div class="calm-nav-inner">
         <a href="/" class="calm-nav-brand">
@@ -47,12 +50,14 @@ const year = new Date().getFullYear();
         <nav class="calm-nav-links" aria-label="Main navigation">
           <a
             href="/explore"
+            aria-current={activeNav === 'stations' ? 'page' : undefined}
             class={`calm-nav-link${activeNav === 'stations' ? ' is-active' : ''}`}
           >
             Stations
           </a>
           <a
             href="/about"
+            aria-current={activeNav === 'about' ? 'page' : undefined}
             class={`calm-nav-link${activeNav === 'about' ? ' is-active' : ''}`}
           >
             About
@@ -61,7 +66,9 @@ const year = new Date().getFullYear();
       </div>
     </header>
 
-    <slot />
+    <main id="main-content">
+      <slot />
+    </main>
 
     <footer class="site-footer">
       <div class="site-footer-inner">

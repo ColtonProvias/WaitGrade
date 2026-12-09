@@ -1,6 +1,7 @@
 import type {APIRoute} from 'astro';
 import {
   cachedJsonResponse,
+  corsPreflightResponse,
   logEdgeEvent,
   pickTierFromTrip,
   resolveOrEvaluateTripEdge,
@@ -8,6 +9,9 @@ import {
 
 /** Marks the trip JSON endpoint as dynamic Worker SSR. */
 export const prerender = false;
+
+/** Handles CORS preflight requests for the trip JSON endpoint. */
+export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Returns corridor WaitGrade evaluations, optionally selecting a specific service tier. */
 export const GET: APIRoute = async ({request, params, url}) => {

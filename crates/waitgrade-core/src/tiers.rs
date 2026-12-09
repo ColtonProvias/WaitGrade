@@ -87,10 +87,13 @@ pub fn display_grade_rank(grade: DisplayGrade) -> u8 {
         DisplayGrade::A => 1,
         DisplayGrade::BStar => 2,
         DisplayGrade::B => 3,
-        DisplayGrade::C => 4,
-        DisplayGrade::D => 5,
-        DisplayGrade::F => 6,
-        DisplayGrade::CStar | DisplayGrade::DStar | DisplayGrade::FStar | DisplayGrade::Dash => 7,
+        DisplayGrade::CStar => 4,
+        DisplayGrade::C => 5,
+        DisplayGrade::DStar => 6,
+        DisplayGrade::D => 7,
+        DisplayGrade::FStar => 8,
+        DisplayGrade::F => 9,
+        DisplayGrade::Dash => 10,
     }
 }
 
@@ -117,5 +120,35 @@ pub fn pick_worse_day<'a, T: HasHEff>(sat: &'a T, sun: &'a T) -> &'a T {
         sat
     } else {
         sun
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_grade_rank_is_monotonic_with_247_tiers() {
+        let order = [
+            DisplayGrade::AStar,
+            DisplayGrade::A,
+            DisplayGrade::BStar,
+            DisplayGrade::B,
+            DisplayGrade::CStar,
+            DisplayGrade::C,
+            DisplayGrade::DStar,
+            DisplayGrade::D,
+            DisplayGrade::FStar,
+            DisplayGrade::F,
+            DisplayGrade::Dash,
+        ];
+        for pair in order.windows(2) {
+            assert!(
+                display_grade_rank(pair[0]) < display_grade_rank(pair[1]),
+                "{:?} should rank strictly better than {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
     }
 }

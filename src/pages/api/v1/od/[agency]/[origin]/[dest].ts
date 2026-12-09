@@ -1,6 +1,7 @@
 import type {APIRoute} from 'astro';
 import {
   cachedJsonResponse,
+  corsPreflightResponse,
   logEdgeEvent,
   pickTierFromTrip,
   resolveOrEvaluateRawOdEdge,
@@ -8,6 +9,9 @@ import {
 
 /** Marks the agency OD alias API endpoint as dynamic Worker SSR. */
 export const prerender = false;
+
+/** Handles CORS preflight requests for the agency OD alias endpoint. */
+export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Resolves an agency stop-ID or alias pair and returns its WaitGrade JSON evaluation. */
 export const GET: APIRoute = async ({request, params, url}) => {
@@ -30,7 +34,22 @@ export const GET: APIRoute = async ({request, params, url}) => {
     );
   }
 
-  const service = url.searchParams.get('service') ?? agency;
+  const explicitService = url.searchParams.get('service');
+  if (explicitService) {
+    const explicitTier = pickTierFromTrip(trip, explicitService);
+    if (!explicitTier) {
+      return cachedJsonResponse(
+        request,
+        {
+          error: `Service tier '${explicitService}' not found on ${originSlug} -> ${destSlug}`,
+          availableTiers: ['combined', ...trip.tiers.map((t) => t.slug)],
+        },
+        404,
+      );
+    }
+  }
+
+  const service = explicitService ?? agency;
   const selected = pickTierFromTrip(trip, service) ?? trip.combined;
   logEdgeEvent('api_od_alias', {
     agency,

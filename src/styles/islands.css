@@ -185,7 +185,7 @@
 
 .bp-select {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   font-weight: 700;
   margin-top: 5px;
@@ -293,7 +293,6 @@
 
 .bp-preview-caption {
   font-size: 11px;
-  opacity: 0.8;
 }
 
 .bp-embed-title {
@@ -327,13 +326,20 @@
 
 .bp-copy-btn {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   cursor: pointer;
   flex-shrink: 0;
   font-size: 11.5px;
   font-weight: 700;
   padding: 4px 10px;
+}
+
+.bp-copy-status.is-error {
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 6px;
 }
 
 /* Explore Directory */
@@ -352,7 +358,7 @@
 
 .explore-region-btn {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   color: var(--ink-body);
   cursor: pointer;
@@ -378,17 +384,16 @@
 
 .explore-search-input {
   background: var(--bg-page);
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   flex: 1 1 260px;
   font-size: 13.5px;
-  outline: none;
   padding: 9px 12px;
 }
 
 .explore-mode-btn {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   color: var(--ink-body);
   cursor: pointer;
@@ -549,7 +554,7 @@
 }
 
 .trip-header-dates {
-  color: #94a3b8;
+  color: #475569;
   font-size: 11.5px;
   font-weight: 500;
   margin-top: 4px;
@@ -594,9 +599,11 @@
 .trip-tier-head {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: space-between;
   margin-bottom: 4px;
+  width: 100%;
 }
 
 .trip-tier-name {
@@ -607,6 +614,7 @@
 
 .trip-tier-tagline {
   color: var(--ink-muted);
+  display: block;
   font-size: 11px;
 }
 
@@ -788,7 +796,7 @@
   cursor: pointer;
   font-size: 11.5px;
   font-weight: 700;
-  padding: 3px 10px;
+  padding: 5px 12px;
 }
 
 .trip-day-switch-btn.is-active {
@@ -908,21 +916,20 @@
 
 .lookup-input {
   background: var(--bg-page);
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   box-sizing: border-box;
   color: var(--ink-strong);
   font-family: inherit;
   font-size: 14.5px;
   font-weight: 600;
-  outline: none;
-  padding: 10px 30px 10px 12px;
+  padding: 10px 34px 10px 12px;
   width: 100%;
 }
 
 .lookup-input.is-compact {
   font-size: 13.5px;
-  padding: 8px 28px 8px 10px;
+  padding: 8px 30px 8px 10px;
 }
 
 .lookup-clear-btn {
@@ -932,21 +939,24 @@
   cursor: pointer;
   font-size: 15px;
   line-height: 1;
+  min-height: 28px;
+  min-width: 28px;
   padding: 4px;
   position: absolute;
-  right: 6px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
 }
 
 .lookup-popover {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-panel);
   box-shadow: 0 12px 28px rgb(15 23 42 / 12%);
   left: 0;
-  max-height: 280px;
+  max-height: min(280px, 42dvh);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   position: absolute;
   right: 0;
@@ -990,6 +1000,7 @@
   gap: 8px;
   justify-content: space-between;
   min-width: 0;
+  width: 100%;
 }
 
 .lookup-option-meta {
@@ -997,6 +1008,7 @@
   display: flex;
   gap: 7px;
   min-width: 0;
+  width: 100%;
 }
 
 .lookup-option-name {
@@ -1085,6 +1097,11 @@
   white-space: nowrap;
 }
 
+.lookup-go-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .lookup-hero-foot {
   align-items: center;
   display: flex;
@@ -1125,6 +1142,11 @@
   padding: 10px 18px;
 }
 
+.lookup-submit-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 @media (max-width: 640px) {
   .lookup-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1141,22 +1163,32 @@
   }
 
   .lookup-swap-btn {
-    height: 36px;
+    min-height: 44px;
     width: 100%;
   }
 
   .lookup-swap-btn.is-compact {
     align-self: stretch;
-    height: 34px;
+    min-height: 44px;
     width: 100%;
   }
 
   .lookup-go-btn {
+    min-height: 44px;
     width: 100%;
   }
 
   .lookup-input {
-    font-size: 15px;
+    font-size: 16px;
+  }
+
+  .lookup-input.is-compact {
+    font-size: 16px;
+  }
+
+  .lookup-submit-btn {
+    min-height: 44px;
+    width: 100%;
   }
 }
 
@@ -1176,18 +1208,17 @@
 
 .sb-search-input {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   flex: 1 1 200px;
   font-size: 13px;
   min-width: 0;
-  outline: none;
   padding: 8px 12px;
 }
 
 .sb-view-toggle {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   display: inline-flex;
   flex-shrink: 0;
@@ -1213,7 +1244,7 @@
 
 .sb-sort-select {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   color: var(--ink-body);
   cursor: pointer;
@@ -1234,7 +1265,7 @@
 
 .sb-filter-pill {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   color: var(--ink-body);
   cursor: pointer;
@@ -1252,7 +1283,7 @@
 
 .sb-line-filter-pill {
   background: #fff;
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   color: var(--ink-body);
   cursor: pointer;
@@ -1306,7 +1337,7 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
-  padding: 0;
+  padding: 4px 6px;
 }
 
 .sb-empty-box {
@@ -1343,6 +1374,10 @@
   flex: 1 1 auto;
   gap: 11px;
   min-width: 0;
+}
+
+.sb-line-head-meta {
+  display: block;
 }
 
 .sb-line-title {
@@ -1414,7 +1449,7 @@
 }
 
 .sb-col-wait {
-  min-width: 68px;
+  min-width: 86px;
   text-align: right;
 }
 
@@ -1492,7 +1527,7 @@
   color: var(--ink-body);
   font-size: 12px;
   font-weight: 600;
-  min-width: 68px;
+  min-width: 86px;
   text-align: right;
 }
 
@@ -1970,8 +2005,36 @@
 }
 
 @media (max-width: 640px) {
+  .bp-select,
+  .explore-search-input,
+  .sb-search-input,
+  .sb-sort-select {
+    font-size: 16px;
+  }
+
+  .bp-copy-btn,
+  .explore-mode-btn,
+  .explore-region-btn,
+  .sb-filter-pill,
+  .sb-line-filter-pill,
+  .sb-text-btn,
+  .tl-tab,
+  .trip-day-switch-btn {
+    min-height: 44px;
+  }
+
+  .sb-line-badge-btn {
+    justify-content: center;
+    min-height: 38px;
+    min-width: 38px;
+  }
+
   .trip-explain-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .web-card.trip-answer-card {
+    padding: 16px 14px;
   }
 }
 

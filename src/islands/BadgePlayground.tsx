@@ -29,6 +29,7 @@ export function BadgePlayground() {
   const [widthMode, setWidthMode] = useState<BadgeWidthMode>('fixed');
   const [swatchId, setSwatchId] = useState('light');
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   const swatch =
     SURFACE_SWATCHES.find((s) => s.id === swatchId) ?? SURFACE_SWATCHES[0];
@@ -64,10 +65,13 @@ export function BadgePlayground() {
   const copyText = async (label: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
+      setCopyError(null);
       setCopied(label);
       setTimeout(() => setCopied(null), 1600);
     } catch {
-      setCopied(label);
+      setCopied(null);
+      setCopyError('Copy failed — select the snippet and copy manually.');
+      setTimeout(() => setCopyError(null), 3200);
     }
   };
 
@@ -109,14 +113,16 @@ export function BadgePlayground() {
             LOCKUP PLACEMENT
             <select
               value={lockup}
-              onChange={(e) =>
-                setLockup(
-                  (e.target as HTMLSelectElement).value as Exclude<
-                    BadgeLockup,
-                    'none'
-                  >,
-                )
-              }
+              onChange={(e) => {
+                const next = (e.target as HTMLSelectElement).value as Exclude<
+                  BadgeLockup,
+                  'none'
+                >;
+                setLockup(next);
+                if (next !== 'bottom' && size === 'hero') {
+                  setSize('standard');
+                }
+              }}
               class="bp-select"
             >
               <option value="right">Lockup A — Logo Right</option>
@@ -139,7 +145,9 @@ export function BadgePlayground() {
               <option value="micro">Micro (table row)</option>
               <option value="compact">Compact (123×22 / LED)</option>
               <option value="standard">Standard (hero / placard)</option>
-              <option value="hero">Hero (Lockup B large)</option>
+              <option value="hero" disabled={lockup !== 'bottom'}>
+                Hero (Lockup B large)
+              </option>
             </select>
           </label>
 
@@ -178,11 +186,16 @@ export function BadgePlayground() {
           <div class="bp-swatch-title">
             SURFACE CONTRAST &amp; PROTECTIVE KEYLINE TEST
           </div>
-          <div class="bp-swatch-list">
+          <div
+            role="group"
+            aria-label="Preview surface polarity"
+            class="bp-swatch-list"
+          >
             {SURFACE_SWATCHES.map((s) => (
               <button
                 key={s.id}
                 type="button"
+                aria-pressed={swatchId === s.id}
                 onClick={() => setSwatchId(s.id)}
                 class={`bp-swatch-btn${swatchId === s.id ? ' is-active' : ''}`}
               >
@@ -239,6 +252,17 @@ export function BadgePlayground() {
               {copied === 'html' ? 'Copied' : 'Copy HTML'}
             </button>
           </div>
+        </div>
+        <div
+          aria-live="polite"
+          class={copyError ? 'bp-copy-status is-error' : 'sr-only'}
+        >
+          {copyError ??
+            (copied === 'url'
+              ? 'Copied embed URL to clipboard.'
+              : copied === 'html'
+                ? 'Copied HTML image tag to clipboard.'
+                : '')}
         </div>
       </div>
     </div>
