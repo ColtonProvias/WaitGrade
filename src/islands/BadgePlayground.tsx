@@ -23,7 +23,7 @@ const SURFACE_SWATCHES = [
 export function BadgePlayground() {
   const [wd, setWd] = useState('B');
   const [we, setWe] = useState('C');
-  const [lockup, setLockup] = useState<BadgeLockup>('right');
+  const [lockup, setLockup] = useState<Exclude<BadgeLockup, 'none'>>('right');
   const [size, setSize] = useState<BadgeSize>('standard');
   const [condense, setCondense] = useState(true);
   const [widthMode, setWidthMode] = useState<BadgeWidthMode>('fixed');
@@ -110,14 +110,18 @@ export function BadgePlayground() {
             <select
               value={lockup}
               onChange={(e) =>
-                setLockup((e.target as HTMLSelectElement).value as BadgeLockup)
+                setLockup(
+                  (e.target as HTMLSelectElement).value as Exclude<
+                    BadgeLockup,
+                    'none'
+                  >,
+                )
               }
               class="bp-select"
             >
               <option value="right">Lockup A — Logo Right</option>
               <option value="bottom">Lockup B — Bottom Tab</option>
               <option value="stack_right">Lockup C — Stack + Right</option>
-              <option value="none">Base Atom (No Mark)</option>
             </select>
           </label>
         </div>

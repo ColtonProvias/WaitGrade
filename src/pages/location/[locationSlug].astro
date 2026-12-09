@@ -1,0 +1,90 @@
+---
+import {LocationStationList} from '../../islands/LocationStationList.tsx';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {loadEdgeIndex} from '../../data/edge.js';
+
+export const prerender = false;
+
+const {locationSlug} = Astro.params;
+const cleanSlug = decodeURIComponent(locationSlug ?? '')
+  .trim()
+  .toLowerCase();
+
+const index = await loadEdgeIndex(Astro.request);
+const matching = cleanSlug
+  ? (index?.stations ?? []).filter((s) => s.citySlug === cleanSlug)
+  : [];
+
+const sortedStations = [...matching].sort(
+  (a, b) =>
+    (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
+    a.name.localeCompare(b.name),
+);
+
+const cityName = sortedStations[0]?.city ?? cleanSlug;
+const serviceList = Array.from(
+  new Set(sortedStations.flatMap((s) => s.services)),
+).slice(0, 8);
+
+Astro.response.headers.set('X-WaitGrade-Spec', '0.1');
+if (sortedStations.length > 0) {
+  Astro.response.headers.set(
+    'Cache-Control',
+    'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
+  );
+} else {
+  Astro.response.status = 404;
+  Astro.response.headers.set('Cache-Control', 'no-store');
+}
+---
+
+<BaseLayout
+  title={
+    sortedStations.length > 0
+      ? `${cityName} — Stations | WaitGrade`
+      : 'Location not found — WaitGrade'
+  }
+  activeNav="stations"
+>
+  <main class="container page-main">
+    {sortedStations.length === 0 ? (
+      <section class="empty-state">
+        <h1>Location not found</h1>
+        <p class="mt-sm">
+          No indexed transit stations matched <code>{cleanSlug}</code>.
+        </p>
+        <p class="mt-md">
+          <a href="/explore" class="link">
+            Browse station directory →
+          </a>
+        </p>
+      </section>
+    ) : (
+      <>
+        <nav class="crumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span>›</span>
+          <a href="/explore">Stations</a>
+          <span>›</span>
+          <span>{cityName}</span>
+        </nav>
+
+        <header class="loc-header">
+          <h1>{cityName}</h1>
+          <p class="loc-subtitle">
+            {sortedStations.length}{' '}
+            {sortedStations.length === 1 ? 'station' : 'stations'} indexed
+            {serviceList.length > 0 ? ` · ${serviceList.join(' · ')}` : ''}
+          </p>
+        </header>
+
+        <LocationStationList
+          client:load
+          city={cityName}
+          citySlug={cleanSlug}
+          stations={sortedStations}
+        />
+      </>
+    )}
+  </main>
+</BaseLayout>

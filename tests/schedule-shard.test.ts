@@ -25,8 +25,14 @@ function requireStation(
   index: SiteIndex,
   slug: string,
 ): SiteIndex['stations'][number] {
+  const lower = slug.toLowerCase();
   return assertDefined(
-    index.stations.find((s) => s.slug === slug),
+    index.stations.find(
+      (s) =>
+        s.slug === slug ||
+        s.code.toLowerCase() === lower ||
+        s.aliases?.includes(slug),
+    ),
     `station ${slug}`,
   );
 }
@@ -91,7 +97,7 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     expect(byRegion.chicago ?? 0).toBeGreaterThanOrEqual(300);
     expect(byRegion['bay-area'] ?? 0).toBeGreaterThanOrEqual(250);
     expect(byRegion.national ?? 0).toBeGreaterThanOrEqual(400);
-    expect(byRegion.international ?? 0).toBeGreaterThanOrEqual(2);
+    expect(byRegion.japan ?? 0).toBeGreaterThanOrEqual(2);
 
     const expectedFeeds = [
       'bart',
@@ -225,11 +231,21 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
 
     expect(tripRaw).not.toBeNull();
     const trip = assertDefined(tripRaw, 'mountain-view -> san-jose-diridon');
+    expect(trip.combined.name).toBe('Best route');
     expect(trip.operators).toEqual(['Caltrain', 'VTA']);
-    expect(trip.tiers.length).toBe(2);
-    expect(trip.tiers.every((t) => t.weekday.countRaw > 30)).toBe(true);
+    expect(trip.tiers.length).toBeGreaterThanOrEqual(2);
+    expect(
+      trip.tiers.some((t) =>
+        /caltrain|express|limited|local/i.test(`${t.name} ${t.tagline}`),
+      ),
+    ).toBe(true);
+    expect(trip.tiers.some((t) => /vta/i.test(`${t.name} ${t.tagline}`))).toBe(
+      true,
+    );
+    expect(trip.tiers.every((t) => t.weekday.countRaw > 0)).toBe(true);
+    expect(trip.combined.weekday.countRaw).toBeGreaterThanOrEqual(45);
     expect(trip.combined.weekday.countRaw).toBeGreaterThanOrEqual(
-      Math.min(trip.tiers[0].weekday.countRaw, trip.tiers[1].weekday.countRaw),
+      Math.min(...trip.tiers.map((t) => t.weekday.countRaw)),
     );
 
     const amtrak = loadShard('amtrak');
@@ -254,10 +270,19 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     });
     expect(scTripRaw).not.toBeNull();
     const scTrip = assertDefined(scTripRaw, 'santa-clara -> san-jose-diridon');
+    expect(scTrip.combined.name).toBe('Best route');
     expect(scTrip.operators).toEqual(['Caltrain', 'Amtrak']);
-    expect(scTrip.tiers.length).toBe(2);
+    expect(scTrip.tiers.length).toBeGreaterThanOrEqual(2);
+    expect(
+      scTrip.tiers.some((t) =>
+        /caltrain|express|limited|local/i.test(`${t.name} ${t.tagline}`),
+      ),
+    ).toBe(true);
+    expect(
+      scTrip.tiers.some((t) => /amtrak/i.test(`${t.name} ${t.tagline}`)),
+    ).toBe(true);
     expect(scTrip.combined.weekday.countRaw).toBeGreaterThan(
-      scTrip.tiers[0].weekday.countRaw,
+      Math.min(...scTrip.tiers.map((t) => t.weekday.countRaw)),
     );
   });
 
@@ -266,26 +291,34 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     const amtrak = loadShard('amtrak');
 
     const redwoodHub = evaluateStationHubFromShards({
-      slug: 'redwood-city',
+      slug: 'ussjc-rdw',
+      code: 'USSJC-RDW',
       name: 'Redwood City',
       location: 'Redwood City, CA',
+      city: 'Redwood City, CA',
+      citySlug: 'redwood-city-ca',
       shardEntries: [{shard: caltrain, stopId: 'redwood_city'}],
     });
+    expect(redwoodHub.code).toBe('USSJC-RDW');
+    expect(redwoodHub.citySlug).toBe('redwood-city-ca');
     expect(redwoodHub.destinations.length).toBeGreaterThan(8);
     expect(
-      redwoodHub.destinations.some((d) => d.destSlug === 'mountain-view'),
+      redwoodHub.destinations.some((d) => d.destSlug === 'ussjc-mtv'),
     ).toBe(true);
 
     const newarkHub = evaluateStationHubFromShards({
-      slug: 'newark',
+      slug: 'usnwk-nwk',
+      code: 'USNWK-NWK',
       name: 'Newark',
       location: 'Newark, NJ',
+      city: 'Newark, NJ',
+      citySlug: 'newark-nj',
       shardEntries: [{shard: amtrak, stopId: 'NWK'}],
     });
     expect(newarkHub.destinations.length).toBeGreaterThan(5);
-    expect(
-      newarkHub.destinations.some((d) => d.destSlug === 'philadelphia-30th'),
-    ).toBe(true);
+    expect(newarkHub.destinations.some((d) => d.destSlug === 'usphl-phl')).toBe(
+      true,
+    );
   });
 
   it('evaluates NYC corridors (MTA Subway 24/7 fast warm, Metro-North, Amtrak+NJT, PATH)', () => {
@@ -479,7 +512,7 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     const index = loadIndex();
     const sunnyvale = JSON.parse(
       fs.readFileSync(
-        path.join(DATA_ROOT, 'stations', 'sunnyvale.json'),
+        path.join(DATA_ROOT, 'stations', 'ussjc-snv.json'),
         'utf8',
       ),
     ) as StationHubSnapshot;
@@ -487,28 +520,29 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(22);
     const destSlugs = sunnyvale.destinations.map((d) => d.destSlug);
     for (const expectedSlug of [
-      'san-francisco-4th-king',
-      'millbrae',
-      'redwood-city',
-      'palo-alto',
-      'mountain-view',
-      'san-jose-diridon',
-      'lawrence',
-      'california-avenue',
-      'menlo-park',
-      'broadway',
+      'ussfo-4thk',
+      'ussfo-mlbr',
+      'ussjc-rdw',
+      'ussjc-pao',
+      'ussjc-mtv',
+      'ussjc-dir',
+      'ussnv-ctlawrence',
+      'uspao-ctcalifornia',
+      'usmpk-ctmenlopark',
+      'ussfo-bway',
     ]) {
       expect(destSlugs).toContain(expectedSlug);
     }
     expect(
       assertDefined(sunnyvale.destinations[0], 'sunnyvale.destinations[0]')
         .destSlug,
-    ).toBe('san-francisco-4th-king');
+    ).toBe('ussfo-4thk');
     expect(sunnyvale.bestByTier.Regional?.wdGrade).toBe('D');
 
     const caltrain = loadShard('caltrain');
     const vta = loadShard('vta');
     const mta = loadShard('mta-subway');
+    const bart = loadShard('bart');
     const stationImportance = new Map(
       index.stations.map((s) => [
         s.slug,
@@ -519,8 +553,11 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     const mountainView = requireStation(index, 'mountain-view');
     const mvHub = evaluateStationHubFromShards({
       slug: mountainView.slug,
+      code: mountainView.code,
       name: mountainView.name,
       location: mountainView.location,
+      city: mountainView.city,
+      citySlug: mountainView.citySlug,
       shardEntries: [
         {shard: caltrain, stopId: requireFeedStop(mountainView, 'caltrain')},
         {shard: vta, stopId: requireFeedStop(mountainView, 'vta')},
@@ -538,8 +575,8 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     ).length;
     expect(caltrainCount).toBeGreaterThanOrEqual(20);
     expect(vtaCount).toBeGreaterThanOrEqual(20);
-    expect(mvSlugs).toContain('san-francisco-4th-king');
-    expect(mvSlugs).toContain('san-jose-diridon');
+    expect(mvSlugs).toContain('ussfo-4thk');
+    expect(mvSlugs).toContain('ussjc-dir');
 
     const top16 = mvHub.destinations.slice(0, 16);
     expect(
@@ -553,8 +590,11 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     const sunnyvaleEntry = requireStation(index, 'sunnyvale');
     const sunnyvaleDirectHub = evaluateStationHubFromShards({
       slug: sunnyvaleEntry.slug,
+      code: sunnyvaleEntry.code,
       name: sunnyvaleEntry.name,
       location: sunnyvaleEntry.location,
+      city: sunnyvaleEntry.city,
+      citySlug: sunnyvaleEntry.citySlug,
       shardEntries: [
         {shard: caltrain, stopId: requireFeedStop(sunnyvaleEntry, 'caltrain')},
       ],
@@ -563,8 +603,11 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     });
     const mvDirectHub = evaluateStationHubFromShards({
       slug: mountainView.slug,
+      code: mountainView.code,
       name: mountainView.name,
       location: mountainView.location,
+      city: mountainView.city,
+      citySlug: mountainView.citySlug,
       shardEntries: [
         {shard: caltrain, stopId: requireFeedStop(mountainView, 'caltrain')},
         {shard: vta, stopId: requireFeedStop(mountainView, 'vta')},
@@ -584,28 +627,28 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
         hub: sunnyvaleDirectHub,
         shard: caltrain,
         origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
-        destSlug: 'san-francisco-4th-king',
+        destSlug: 'ussfo-4thk',
         feedId: 'caltrain',
       },
       {
         hub: sunnyvaleDirectHub,
         shard: caltrain,
         origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
-        destSlug: 'palo-alto',
+        destSlug: 'ussjc-pao',
         feedId: 'caltrain',
       },
       {
         hub: sunnyvaleDirectHub,
         shard: caltrain,
         origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
-        destSlug: 'broadway',
+        destSlug: 'ussfo-bway',
         feedId: 'caltrain',
       },
       {
         hub: mvDirectHub,
         shard: vta,
         origStop: requireFeedStop(mountainView, 'vta'),
-        destSlug: 'berryessa',
+        destSlug: 'ussjc-bery',
         feedId: 'vta',
       },
     ];
@@ -645,8 +688,11 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     const t0 = performance.now();
     const timesSqHub = evaluateStationHubFromShards({
       slug: timesSq.slug,
+      code: timesSq.code,
       name: timesSq.name,
       location: timesSq.location,
+      city: timesSq.city,
+      citySlug: timesSq.citySlug,
       shardEntries: [
         {shard: mta, stopId: requireFeedStop(timesSq, 'mta-subway')},
       ],
@@ -659,7 +705,7 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     // Verify compiled & dynamic serviceLines structure and track ordering
     const timesSqCompiled = JSON.parse(
       fs.readFileSync(
-        path.join(DATA_ROOT, 'stations', 'times-sq-42-st.json'),
+        path.join(DATA_ROOT, 'stations', 'usnyc-tsq.json'),
         'utf8',
       ),
     ) as StationHubSnapshot;
@@ -715,17 +761,19 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
       ),
       'sbBranch',
     );
+    expect(nbBranch.position).toBe('before');
     expect(nbBranch.destSlugs.length).toBe(19);
-    expect(nbBranch.destSlugs[0]).toBe('mountain-view');
+    expect(nbBranch.destSlugs[0]).toBe('ussjc-mtv');
     expect(nbBranch.destSlugs[nbBranch.destSlugs.length - 1]).toBe(
-      'san-francisco-4th-king',
+      'ussfo-4thk',
     );
-    const brIdx = nbBranch.destSlugs.indexOf('broadway');
+    const brIdx = nbBranch.destSlugs.indexOf('ussfo-bway');
     expect(brIdx).toBeGreaterThan(0);
-    expect(nbBranch.destSlugs[brIdx - 1]).toBe('burlingame');
-    expect(nbBranch.destSlugs[brIdx + 1]).toBe('millbrae');
+    expect(nbBranch.destSlugs[brIdx - 1]).toBe('usbrl-ctburlingame');
+    expect(nbBranch.destSlugs[brIdx + 1]).toBe('ussfo-mlbr');
+    expect(sbBranch.position).toBe('after');
     expect(sbBranch.destSlugs.length).toBe(5);
-    expect(sbBranch.destSlugs[0]).toBe('lawrence');
+    expect(sbBranch.destSlugs[0]).toBe('ussnv-ctlawrence');
 
     const mvLines = mvHub.serviceLines ?? [];
     expect(mvLines.map((l) => l.shortName)).toEqual([
@@ -745,7 +793,7 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
 
     const nyPenn = JSON.parse(
       fs.readFileSync(
-        path.join(DATA_ROOT, 'stations', 'ny-moynihan.json'),
+        path.join(DATA_ROOT, 'stations', 'usnyc-nyp.json'),
         'utf8',
       ),
     ) as StationHubSnapshot;
@@ -755,7 +803,7 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
 
     const sjd = JSON.parse(
       fs.readFileSync(
-        path.join(DATA_ROOT, 'stations', 'san-jose-diridon.json'),
+        path.join(DATA_ROOT, 'stations', 'ussjc-dir.json'),
         'utf8',
       ),
     ) as StationHubSnapshot;
@@ -766,5 +814,18 @@ describe('Full-network schedule shards & on-demand evaluation', () => {
     for (const br of sjdGreen.branches) {
       expect(br.directionLabel).not.toMatch(/NOT A PUBLIC STOP/i);
     }
+
+    const embrDaly = assertDefined(
+      evaluateTripAcrossShards({
+        originSlug: 'ussfo-embr',
+        originName: 'SF Embarcadero',
+        destSlug: 'ussfo-daly',
+        destName: 'Daly City',
+        shardEntries: [{shard: bart, origStopId: 'EMBR', destStopId: 'DALY'}],
+      }),
+      'ussfo-embr -> ussfo-daly',
+    );
+    expect(embrDaly.combined.name).toBe('Best route');
+    expect(embrDaly.tiers.length).toBeGreaterThanOrEqual(2);
   });
 });

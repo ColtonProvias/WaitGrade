@@ -2,34 +2,30 @@
 import {ExploreDirectory} from '../islands/ExploreDirectory.tsx';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {getSiteIndex} from '../data/local.js';
-import {modePillHtml} from '../design-system/icons.js';
 
 export const prerender = true;
 
 const rawIndex = getSiteIndex();
-const featuredStations = rawIndex.stations.filter((s) => s.isFeatured);
+const sortedAll = [...rawIndex.stations].sort(
+  (a, b) =>
+    (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
+    Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)) ||
+    a.name.localeCompare(b.name),
+);
 
-function pickPerRegion(
-  list: typeof rawIndex.stations,
-  region: string,
-  limit: number,
-) {
-  return list.filter((s) => s.region === region).slice(0, limit);
+const seedSet = new Map<string, (typeof rawIndex.stations)[number]>();
+for (const s of sortedAll.slice(0, 12)) {
+  seedSet.set(s.slug, s);
 }
-const seedPool =
-  featuredStations.length > 0
-    ? [
-        ...pickPerRegion(featuredStations, 'nyc', 4),
-        ...pickPerRegion(featuredStations, 'chicago', 4),
-        ...pickPerRegion(featuredStations, 'bay-area', 4),
-        ...featuredStations
-          .filter(
-            (s) => s.region === 'international' || s.region === 'national',
-          )
-          .slice(0, 4),
-      ]
-    : rawIndex.stations.slice(0, 16);
-const seedStations = seedPool.map(({feedStops: _omit, ...rest}) => rest);
+for (const region of ['nyc', 'chicago', 'bay-area', 'national', 'japan']) {
+  for (const s of sortedAll.filter((st) => st.region === region).slice(0, 10)) {
+    seedSet.set(s.slug, s);
+  }
+}
+
+const seedStations = Array.from(seedSet.values()).map(
+  ({feedStops: _omit, ...rest}) => rest,
+);
 const tieredTrips = rawIndex.featuredTrips.filter((t) => t.hasTiers);
 const seedTrips = (
   tieredTrips.length >= 8
@@ -45,47 +41,20 @@ const index = {
 
 <BaseLayout
   title="Explore Stations & Corridors — WaitGrade"
-  description="Browse WaitGrade scores across NYC, Chicago, and Bay Area multi-service stations, commuter rail lines, and HSR corridors."
+  description="Browse WaitGrade scores across NYC, Chicago, the Bay Area, US National Rail, and Japan."
   activeNav="stations"
 >
   <div class="page-wrap page-wrap--explore">
     <div class="container-wide page-stack page-stack--lg">
       <div>
-        <div class="page-kicker">STATIONS &amp; LINES</div>
-        <h1 class="page-title">Browse by station, hub, or rail line</h1>
+        <div class="page-kicker">STATIONS &amp; CORRIDORS</div>
+        <h1 class="page-title">Search stations across networks</h1>
         <p class="page-subtitle">
-          All {rawIndex.stations.length.toLocaleString()} indexed stations
-          across NYC, Chicago, the Bay Area &amp; Amtrak—search by station,
-          city, or agency, or inspect a full line strip map below.
+          Top 10 busiest hubs shown by default across{' '}
+          {rawIndex.stations.length.toLocaleString()} indexed stations—search by
+          name, station code, city, or service.
         </p>
       </div>
-
-      <!-- Line Strip Maps Highlight -->
-      {index.lines.length > 0 && (
-        <section>
-          <div class="section-label">LINE STRIP MAPS</div>
-          <div class="grid-2col">
-            {index.lines.map((line) => (
-              <a
-                href={`/line/${line.agency}/${line.lineId}`}
-                class="web-card explore-line-card"
-              >
-                <div>
-                  <div class="explore-line-pill">
-                    <Fragment set:html={modePillHtml('RAIL')} />
-                  </div>
-                  <div class="explore-line-title">{line.name}</div>
-                  <div class="explore-line-sub">
-                    {line.stationCount} stations · Mainline express hubs &amp;
-                    hatched part-week stops
-                  </div>
-                </div>
-                <span class="explore-line-cta">Open strip →</span>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
 
       <ExploreDirectory
         client:load

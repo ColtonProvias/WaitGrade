@@ -407,9 +407,11 @@ describe('Compiled public/data/v1 snapshot integrity & multi-tier verification',
     expect(index.specVersion).toBe('0.1');
     expect(index.stations.length).toBeGreaterThanOrEqual(600);
     expect(index.featuredTrips.length).toBeGreaterThanOrEqual(40);
-    expect(index.lines.length).toBeGreaterThanOrEqual(1);
 
     for (const s of index.stations) {
+      expect(s.code).toMatch(/^[A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+$/);
+      expect(s.citySlug.length).toBeGreaterThan(0);
+      expect(typeof s.weekdayTrips).toBe('number');
       if (s.isFeatured) {
         expect(
           existsSync(join(DATA_V1_ROOT, 'stations', `${s.slug}.json`)),
@@ -427,43 +429,39 @@ describe('Compiled public/data/v1 snapshot integrity & multi-tier verification',
       const file = `${t.originSlug}__${t.destSlug}.json`;
       expect(existsSync(join(DATA_V1_ROOT, 'trips', file))).toBe(true);
     }
-    for (const l of index.lines) {
-      expect(
-        existsSync(
-          join(DATA_V1_ROOT, 'lines', `${l.agency}__${l.lineId}.json`),
-        ),
-      ).toBe(true);
-    }
   });
 
-  it('unites BART & Caltrain on /station/millbrae and separates tiers on Tokyo->Shin-Osaka & NEC', () => {
+  it('unites BART & Caltrain on /station/ussfo-mlbr and separates tiers on Shinkansen & NEC', () => {
     const millbrae = JSON.parse(
-      readFileSync(join(DATA_V1_ROOT, 'stations', 'millbrae.json'), 'utf-8'),
+      readFileSync(join(DATA_V1_ROOT, 'stations', 'ussfo-mlbr.json'), 'utf-8'),
     ) as StationHubSnapshot;
+    expect(millbrae.code).toBe('USSFO-MLBR');
+    expect(millbrae.citySlug).toBe('millbrae-ca');
     expect(millbrae.services.map((s) => s.slug)).toEqual(['bart', 'caltrain']);
     expect(
       millbrae.destinations.some(
-        (d) => d.operator === 'BART' && d.destSlug === 'sf-embarcadero',
+        (d) => d.operator === 'BART' && d.destSlug === 'ussfo-embr',
       ),
     ).toBe(true);
     expect(
       millbrae.destinations.some(
-        (d) => d.operator === 'Caltrain' && d.destSlug === 'palo-alto',
+        (d) => d.operator === 'Caltrain' && d.destSlug === 'ussjc-pao',
       ),
     ).toBe(true);
 
     const broadwayRow = millbrae.destinations.find(
-      (d) => d.destSlug === 'broadway',
+      (d) => d.destSlug === 'ussfo-bway',
     );
     expect(broadwayRow?.wdGrade).toBe('—');
     expect(broadwayRow?.weGrade).toBe('F');
 
     const tokyoTrip = JSON.parse(
       readFileSync(
-        join(DATA_V1_ROOT, 'trips', 'tokyo__shin-osaka.json'),
+        join(DATA_V1_ROOT, 'trips', 'jptyo-tyo__jposa-sos.json'),
         'utf-8',
       ),
     ) as TripSnapshot;
+    expect(tokyoTrip.combined.name).toBe('Best route');
     expect(tokyoTrip.combined.summary.weekdayGrade).toBe('A');
     expect(tokyoTrip.combined.summary.condenseDaily).toBe(true);
     expect(
@@ -474,12 +472,29 @@ describe('Compiled public/data/v1 snapshot integrity & multi-tier verification',
       ['kodama', 'C'],
     ]);
 
-    const nypPhl = JSON.parse(
+    const kyotoTokyoTrip = JSON.parse(
       readFileSync(
-        join(DATA_V1_ROOT, 'trips', 'ny-moynihan__philadelphia-30th.json'),
+        join(DATA_V1_ROOT, 'trips', 'jpkyo-kyo__jptyo-tyo.json'),
         'utf-8',
       ),
     ) as TripSnapshot;
+    expect(kyotoTokyoTrip.combined.name).toBe('Best route');
+    expect(kyotoTokyoTrip.combined.summary.weekdayGrade).toBe('A');
+    expect(
+      kyotoTokyoTrip.tiers.map((t) => [t.slug, t.summary.weekdayGrade]),
+    ).toEqual([
+      ['nozomi', 'A'],
+      ['hikari', 'B'],
+      ['kodama', 'C'],
+    ]);
+
+    const nypPhl = JSON.parse(
+      readFileSync(
+        join(DATA_V1_ROOT, 'trips', 'usnyc-nyp__usphl-phl.json'),
+        'utf-8',
+      ),
+    ) as TripSnapshot;
+    expect(nypPhl.combined.name).toBe('Best route');
     expect(nypPhl.combined.summary.weekdayGrade).toBe('C');
     expect(nypPhl.combined.summary.weekendGrade).toBe('D');
     expect(nypPhl.tiers.some((t) => t.slug === 'acela')).toBe(true);

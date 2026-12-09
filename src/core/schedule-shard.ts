@@ -51,6 +51,7 @@ export interface BuildShardOptions {
   feed: GtfsFeed;
   repDates: RepresentativeDatesMap;
   stopSlugById: ReadonlyMap<string, string>;
+  stopCodeById?: ReadonlyMap<string, string>;
   stopNameById?: ReadonlyMap<string, string>;
   skipBusRoutes?: boolean;
   excludeRouteTypes?: readonly string[];
@@ -157,11 +158,13 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
     }
     const idx = stops.length;
     stopIdxMap.set(cid, idx);
+    const code = opts.stopCodeById?.get(cid);
     stops.push({
       id: cid,
       slug:
         opts.stopSlugById.get(cid) ??
         cid.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      ...(code ? {code} : {}),
       name: opts.stopNameById?.get(cid) ?? meta.name,
       lat: roundTo(meta.lat, 5),
       lon: roundTo(meta.lon, 5),
@@ -1120,8 +1123,10 @@ export function evaluatePairFromShard(
 
 /** Evaluates a corridor trip across one or more agency schedule shards. */
 export function evaluateTripAcrossShards(params: {
+  originCode?: string;
   originSlug: string;
   originName: string;
+  destCode?: string;
   destSlug: string;
   destName: string;
   shardEntries: Array<{
@@ -1195,7 +1200,7 @@ export function evaluateTripAcrossShards(params: {
 
   const combined: ServiceTierEvaluation = {
     slug: 'combined',
-    name: 'Any train',
+    name: 'Best route',
     tagline:
       evals.length > 1
         ? `Combined (${evals.map((e) => e.entry.shard.name).join(' + ')})`
@@ -1208,12 +1213,36 @@ export function evaluateTripAcrossShards(params: {
     sunday: combSun.withXfer,
   };
 
+  const scoreDirectSubset = (
+    wdItins: readonly Itinerary[],
+    satItins: readonly Itinerary[],
+    sunItins: readonly Itinerary[],
+  ) => {
+    const weekday = filterAndScoreItineraries([...wdItins], tier).metrics;
+    const saturday = filterAndScoreItineraries([...satItins], tier).metrics;
+    const sunday = filterAndScoreItineraries([...sunItins], tier).metrics;
+    return {
+      weekday,
+      saturday,
+      sunday,
+      summary: buildOdSummary(
+        weekday,
+        saturday,
+        sunday,
+        weekday,
+        saturday,
+        sunday,
+      ),
+      totalCount: weekday.countRaw + saturday.countRaw + sunday.countRaw,
+    };
+  };
+
   const tiers: ServiceTierEvaluation[] = [];
   for (const {entry, res} of evals) {
     const shard = entry.shard;
     const tierBuckets = new Map<
       string,
-      {name: string; tagline: string; routeIndices: Set<number>}
+      {name: string; tagline: string; routeIds: Set<string>}
     >();
     for (const rIdx of res.usedRouteIndices) {
       const r = shard.routes[rIdx];
@@ -1225,35 +1254,37 @@ export function evaluateTripAcrossShards(params: {
         bucket = {
           name: r.tierName ?? r.tierSlug,
           tagline: r.tierTagline ?? shard.name,
-          routeIndices: new Set<number>(),
+          routeIds: new Set<string>(),
         };
         tierBuckets.set(r.tierSlug, bucket);
       }
-      bucket.routeIndices.add(rIdx);
+      bucket.routeIds.add(r.id);
     }
 
     if (tierBuckets.size >= 2) {
       for (const [slug, b] of tierBuckets.entries()) {
-        const tEval = evaluatePairFromShard(
-          shard,
-          entry.origStopId,
-          entry.destStopId,
-          {
-            routeIndices: b.routeIndices,
-            allowTransfers: false,
-          },
+        const sub = scoreDirectSubset(
+          res.weekday.directItins.filter(
+            (it) => it.routeId !== undefined && b.routeIds.has(it.routeId),
+          ),
+          res.saturday.directItins.filter(
+            (it) => it.routeId !== undefined && b.routeIds.has(it.routeId),
+          ),
+          res.sunday.directItins.filter(
+            (it) => it.routeId !== undefined && b.routeIds.has(it.routeId),
+          ),
         );
-        if (!tEval) {
+        if (sub.totalCount === 0) {
           continue;
         }
         tiers.push({
           slug,
           name: b.name,
           tagline: b.tagline,
-          summary: tEval.summary,
-          weekday: tEval.weekday.evalWithTransfers,
-          saturday: tEval.saturday.evalWithTransfers,
-          sunday: tEval.sunday.evalWithTransfers,
+          summary: sub.summary,
+          weekday: sub.weekday,
+          saturday: sub.saturday,
+          sunday: sub.sunday,
         });
       }
     } else if (evals.length > 1) {
@@ -1266,6 +1297,74 @@ export function evaluateTripAcrossShards(params: {
         saturday: res.saturday.evalWithTransfers,
         sunday: res.sunday.evalWithTransfers,
       });
+    } else {
+      const routeById = new Map(shard.routes.map((r) => [r.id, r]));
+      const svcBuckets = new Map<
+        string,
+        {
+          norm: ReturnType<typeof normalizeFeedService>;
+          weekday: Itinerary[];
+          saturday: Itinerary[];
+          sunday: Itinerary[];
+        }
+      >();
+      const collectDay = (
+        dayKey: 'weekday' | 'saturday' | 'sunday',
+        itins: readonly Itinerary[],
+      ) => {
+        for (const it of itins) {
+          const route = it.routeId ? routeById.get(it.routeId) : undefined;
+          if (!route) {
+            continue;
+          }
+          const norm = normalizeFeedService(shard.feedId, route);
+          let acc = svcBuckets.get(norm.key);
+          if (!acc) {
+            acc = {norm, weekday: [], saturday: [], sunday: []};
+            svcBuckets.set(norm.key, acc);
+          }
+          acc[dayKey].push(it);
+        }
+      };
+      collectDay('weekday', res.weekday.directItins);
+      collectDay('saturday', res.saturday.directItins);
+      collectDay('sunday', res.sunday.directItins);
+
+      const candidates = Array.from(svcBuckets.values()).filter(
+        (b) => b.weekday.length + b.saturday.length + b.sunday.length > 0,
+      );
+      if (candidates.length >= 2) {
+        candidates.sort(
+          (a, b) =>
+            b.weekday.length - a.weekday.length ||
+            serviceLineSortRank(shard.feedId, a.norm.shortName) -
+              serviceLineSortRank(shard.feedId, b.norm.shortName) ||
+            a.norm.shortName.localeCompare(b.norm.shortName),
+        );
+        for (const b of candidates.slice(0, 8)) {
+          const sub = scoreDirectSubset(b.weekday, b.saturday, b.sunday);
+          if (sub.totalCount === 0) {
+            continue;
+          }
+          const safeKey =
+            b.norm.key
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '') || 'line';
+          tiers.push({
+            slug: `svc-${safeKey}`,
+            name: b.norm.shortName,
+            tagline:
+              b.norm.longName && b.norm.longName !== b.norm.shortName
+                ? `${shard.name} · ${b.norm.longName}`
+                : `${shard.name} · direct service`,
+            summary: sub.summary,
+            weekday: sub.weekday,
+            saturday: sub.saturday,
+            sunday: sub.sunday,
+          });
+        }
+      }
     }
   }
 
@@ -1283,8 +1382,10 @@ export function evaluateTripAcrossShards(params: {
     combSun.withXfer.medianDurMin;
 
   return {
+    originCode: params.originCode ?? params.originSlug.toUpperCase(),
     originSlug: params.originSlug,
     originName: params.originName,
+    destCode: params.destCode ?? params.destSlug.toUpperCase(),
     destSlug: params.destSlug,
     destName: params.destName,
     distanceKm,
@@ -1399,6 +1500,8 @@ function mergeSpineOrder(seqs: readonly ServicePatternSeq[]): string[] {
 
 function splitServiceBranches(
   pats: readonly ServicePatternSeq[],
+  origLat: number,
+  origLon: number,
 ): StationServiceBranch[] {
   if (pats.length === 0) {
     return [];
@@ -1444,9 +1547,13 @@ function splitServiceBranches(
     list.push(pats[i]);
   }
 
+  const cosLat = Math.cos((origLat * Math.PI) / 180) || 1;
   const built = Array.from(comps.values()).map((g) => {
     const ordered = mergeSpineOrder(g);
     const totalTrips = g.reduce((acc, p) => acc + p.trips, 0);
+    let dLatSum = 0;
+    let dLonSum = 0;
+    let wSum = 0;
     const byTerm = new Map<
       string,
       {
@@ -1458,6 +1565,10 @@ function splitServiceBranches(
       }
     >();
     for (const p of g) {
+      const w = Math.max(1, p.trips);
+      dLatSum += (p.termStop.lat - origLat) * w;
+      dLonSum += (p.termStop.lon - origLon) * cosLat * w;
+      wSum += w;
       const k = p.termStop.slug;
       const prev = byTerm.get(k);
       if (!prev) {
@@ -1502,21 +1613,59 @@ function splitServiceBranches(
       directionLabel: chosenNames.join(' / ') || 'Terminus',
       destSlugs: ordered,
       totalTrips,
+      dLat: dLatSum / Math.max(1, wSum),
+      dLon: dLonSum / Math.max(1, wSum),
+      beforeScore: 0,
+      position: 'after' as 'before' | 'after',
     };
   });
 
-  built.sort((a, b) => b.totalTrips - a.totalTrips);
-  return built.map(({directionLabel, destSlugs}) => ({
+  const sumAbsLat = built.reduce(
+    (acc, b) => acc + Math.abs(b.dLat) * Math.max(1, b.totalTrips),
+    0,
+  );
+  const sumAbsLon = built.reduce(
+    (acc, b) => acc + Math.abs(b.dLon) * Math.max(1, b.totalTrips),
+    0,
+  );
+  const isNorthSouth = sumAbsLat >= sumAbsLon;
+  for (const b of built) {
+    b.beforeScore = isNorthSouth ? b.dLat : -b.dLon;
+    b.position = b.beforeScore >= 0 ? 'before' : 'after';
+  }
+  if (
+    built.length === 2 &&
+    built[0].beforeScore >= 0 === built[1].beforeScore >= 0
+  ) {
+    if (built[0].beforeScore >= built[1].beforeScore) {
+      built[0].position = 'before';
+      built[1].position = 'after';
+    } else {
+      built[1].position = 'before';
+      built[0].position = 'after';
+    }
+  }
+
+  built.sort(
+    (a, b) =>
+      (a.position === 'before' ? 0 : 1) - (b.position === 'before' ? 0 : 1) ||
+      b.totalTrips - a.totalTrips,
+  );
+  return built.map(({directionLabel, destSlugs, position}) => ({
     directionLabel,
     destSlugs,
+    position,
   }));
 }
 
 /** Synthesizes a multi-service StationHubSnapshot from schedule shards in a single pass. */
 export function evaluateStationHubFromShards(params: {
+  code?: string;
   slug: string;
   name: string;
   location: string;
+  city?: string;
+  citySlug?: string;
   shardEntries: Array<{
     shard: FeedScheduleShard;
     stopId: string | readonly string[];
@@ -1527,7 +1676,6 @@ export function evaluateStationHubFromShards(params: {
   >;
   maxDestinations?: number;
   transferUpgradeLimit?: number;
-  lineLinks?: Array<{agency: string; lineId: string; label: string}>;
 }): StationHubSnapshot {
   const totalLimit = params.maxDestinations ?? Number.POSITIVE_INFINITY;
   const hasFiniteLimit = Number.isFinite(totalLimit);
@@ -1563,6 +1711,8 @@ export function evaluateStationHubFromShards(params: {
     color: string;
     textColor?: string;
     wdTrips: number;
+    origLat: number;
+    origLon: number;
     pats: ServicePatternSeq[];
   }
 
@@ -1785,6 +1935,8 @@ export function evaluateStationHubFromShards(params: {
               color: norm.color,
               textColor: norm.textColor,
               wdTrips: 0,
+              origLat,
+              origLon,
               pats: [],
             };
             serviceAcc.set(accKey, acc);
@@ -2178,7 +2330,11 @@ export function evaluateStationHubFromShards(params: {
   );
   const builtLines: StationServiceLine[] = [];
   for (const acc of serviceAcc.values()) {
-    const rawBranches = splitServiceBranches(acc.pats);
+    const rawBranches = splitServiceBranches(
+      acc.pats,
+      acc.origLat,
+      acc.origLon,
+    );
     const branches: StationServiceBranch[] = [];
     for (const br of rawBranches) {
       const destSlugs = br.destSlugs.filter((slug) =>
@@ -2188,6 +2344,7 @@ export function evaluateStationHubFromShards(params: {
         branches.push({
           directionLabel: br.directionLabel,
           destSlugs,
+          ...(br.position ? {position: br.position} : {}),
         });
       }
     }
@@ -2236,16 +2393,26 @@ export function evaluateStationHubFromShards(params: {
     return a.shortName.localeCompare(b.shortName);
   });
 
+  const city = params.city ?? params.location;
+  const citySlug =
+    params.citySlug ??
+    city
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
   return {
+    code: params.code ?? params.slug.toUpperCase(),
     slug: params.slug,
     name: params.name,
     shortName: params.name.toUpperCase(),
     location: params.location,
+    city,
+    citySlug,
     services,
     sampleDates,
     bestByTier,
     destinations,
     serviceLines: builtLines,
-    lineLinks: params.lineLinks,
   };
 }

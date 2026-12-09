@@ -9,15 +9,61 @@ import {
   tierForDistance,
 } from './tiers.js';
 import type {
+  DisplayGrade,
   DistanceTier,
   HeadwayMetrics,
   Itinerary,
-  LineCorridorSummary,
-  LineDayStationStats,
-  LineStationRow,
   OdDayEvaluation,
   OdSummary,
 } from './types.js';
+
+/** Single-day headway and directional balance metrics for a line station. */
+export interface LineDayStationStats {
+  hEff: number | null;
+  grade: DisplayGrade;
+  nbCount: number;
+  sbCount: number;
+  nbHEff: number | null;
+  sbHEff: number | null;
+  asymmetricTerminal: boolean;
+  tripShare: number;
+  is247: boolean;
+}
+
+/** Station row along an ordered line strip map. */
+export interface LineStationRow {
+  stationId: string;
+  slug?: string;
+  name: string;
+  lat: number;
+  lon: number;
+  distKm: number;
+  isMainline: boolean;
+  isMajor: boolean;
+  transfers: string;
+  medDurFromStartMin: number;
+  weekdayGrade: DisplayGrade;
+  weekdayHEff: number | null;
+  weekendGrade: DisplayGrade;
+  weekendHEff: number | null;
+  nbCountWd: number;
+  sbCountWd: number;
+  asymmetricTerminal: boolean;
+  excludeFromFloor: boolean;
+  days: Record<'weekday' | 'saturday' | 'sunday', LineDayStationStats>;
+}
+
+/** Hub (75th-percentile) and floor (10th-percentile) summary for a line. */
+export interface LineCorridorSummary {
+  hubHEff: number | null;
+  hubGrade: DisplayGrade;
+  floorHEff: number | null;
+  floorGrade: DisplayGrade;
+  wkndHubHEff: number | null;
+  wkndHubGrade: DisplayGrade;
+  wkndFloorHEff: number | null;
+  wkndFloorGrade: DisplayGrade;
+}
 
 const NEEDED_GTFS_FILES = new Set([
   'feed_info.txt',

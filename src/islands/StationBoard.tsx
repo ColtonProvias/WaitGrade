@@ -62,15 +62,7 @@ export function StationBoard({
     hasServiceLines ? 'lines' : 'list',
   );
   const [activeLineId, setActiveLineId] = useState<string>('ALL');
-  const [openLines, setOpenLines] = useState<Record<string, boolean>>(() => {
-    if (allServiceLines.length === 0) {
-      return {};
-    }
-    if (allServiceLines.length <= 2) {
-      return Object.fromEntries(allServiceLines.map((l) => [l.id, true]));
-    }
-    return {[allServiceLines[0].id]: true};
-  });
+  const [openLines, setOpenLines] = useState<Record<string, boolean>>({});
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [expanded, setExpanded] = useState(false);
   const [allStations, setAllStations] = useState<SiteIndex['stations']>(
@@ -178,6 +170,7 @@ export function StationBoard({
 
   interface ResolvedBranch {
     directionLabel: string;
+    position?: 'before' | 'after';
     rows: StationDestinationRow[];
   }
 
@@ -236,7 +229,11 @@ export function StationBoard({
 
         const chosen = matchedBrRows.length > 0 ? matchedBrRows : [];
         if (chosen.length > 0) {
-          branches.push({directionLabel: br.directionLabel, rows: chosen});
+          branches.push({
+            directionLabel: br.directionLabel,
+            ...(br.position ? {position: br.position} : {}),
+            rows: chosen,
+          });
           for (const r of chosen) {
             uniqueSlugs.add(r.destSlug);
             allRowsInLine.push(r);
@@ -569,12 +566,8 @@ export function StationBoard({
                   const isOpen =
                     Boolean(openLines[line.id]) ||
                     activeLineId === line.id ||
-                    q.length > 0 ||
-                    visibleLines.length <= 2;
-                  const canCollapse =
-                    activeLineId === 'ALL' &&
-                    q.length === 0 &&
-                    visibleLines.length > 2;
+                    q.length > 0;
+                  const canCollapse = activeLineId === 'ALL' && q.length === 0;
                   const bullet = isBulletShortName(line.shortName);
                   const heading = bullet
                     ? line.longName || `${line.operator} ${line.shortName}`
@@ -585,6 +578,164 @@ export function StationBoard({
                     .map((b) => b.directionLabel)
                     .slice(0, 2)
                     .join(' ↔ ');
+
+                  const hasPos = branches.some((b) => b.position !== undefined);
+                  const beforeBranches = hasPos
+                    ? branches.filter((b) => b.position === 'before')
+                    : branches.length >= 2
+                      ? [branches[0]]
+                      : [];
+                  const afterBranches = hasPos
+                    ? branches.filter((b) => b.position !== 'before')
+                    : branches.length >= 2
+                      ? branches.slice(1)
+                      : branches;
+
+                  const currentRailClass =
+                    beforeBranches.length === 0 && afterBranches.length === 0
+                      ? 'line-rail is-only'
+                      : beforeBranches.length === 0
+                        ? 'line-rail is-first'
+                        : afterBranches.length === 0
+                          ? 'line-rail is-last'
+                          : 'line-rail';
+
+                  const renderBranchBlock = (
+                    branch: ResolvedBranch,
+                    isBefore: boolean,
+                    showHeaderCols: boolean,
+                    isFirstBefore: boolean,
+                    isLastAfter: boolean,
+                  ) => {
+                    const displayRows = isBefore
+                      ? [...branch.rows].reverse()
+                      : branch.rows;
+                    return (
+                      <div
+                        key={`${line.id}__${isBefore ? 'b' : 'a'}__${branch.directionLabel}`}
+                      >
+                        <div
+                          class={`sb-branch-bar${isBefore ? ' sb-branch-bar--before' : ''}`}
+                        >
+                          <span class="sb-branch-label">
+                            {isBefore
+                              ? `From ${branch.directionLabel}`
+                              : `→ Toward ${branch.directionLabel}`}{' '}
+                            · {displayRows.length}{' '}
+                            {displayRows.length === 1 ? 'stop' : 'stops'}
+                          </span>
+                          {showHeaderCols && (
+                            <div class="line-col-desktop sb-branch-cols">
+                              <span class="mono sb-col-ride">RIDE</span>
+                              <span class="mono sb-col-wait">TYP. WAIT</span>
+                              <span class="mono sb-col-grade">WAITGRADE</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {displayRows.map((row, rIdx) => {
+                          const tripKey = `${station.slug}/${row.destSlug}`;
+                          const hasTripPage =
+                            indexedSet.has(row.destSlug) &&
+                            row.destSlug !== station.slug;
+                          const condenses =
+                            row.wdGrade === row.weGrade && row.wdGrade !== '—';
+                          const rideShort =
+                            row.durMin !== null
+                              ? `~${fmtDur(row.durMin)}`
+                              : '—';
+                          const waitShort = formatWaitShort(row);
+                          const railClass = isBefore
+                            ? isFirstBefore && rIdx === 0
+                              ? 'line-rail is-first'
+                              : 'line-rail'
+                            : isLastAfter && rIdx === displayRows.length - 1
+                              ? 'line-rail is-last'
+                              : 'line-rail';
+
+                          const inner = (
+                            <div class="line-table-row">
+                              <div class="sb-row-left">
+                                <span
+                                  class={railClass}
+                                  style={
+                                    {
+                                      '--line-color': line.color,
+                                    } as Record<string, string>
+                                  }
+                                >
+                                  <span class="line-rail-dot" />
+                                </span>
+                                <div class="island-flex-min0">
+                                  <div class="sb-row-title-line">
+                                    <span class="sb-row-dest">
+                                      {row.destName}
+                                    </span>
+                                    {hasTripPage && (
+                                      <span class="sb-row-arrow">→</span>
+                                    )}
+                                    {row.directWdGrade &&
+                                      row.directWdGrade !== row.wdGrade && (
+                                        <span class="mono sb-xfer-pill">
+                                          XFER (Direct {row.directWdGrade})
+                                        </span>
+                                      )}
+                                  </div>
+                                  <div class="sb-row-sub">
+                                    {row.tier} · {fmtKm(row.distanceKm)}
+                                    <span class="line-meta-mobile">
+                                      {' '}
+                                      · {rideShort} · {waitShort}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div class="sb-row-right">
+                                <div class="line-col-desktop">
+                                  <span class="mono sb-cell-ride">
+                                    {rideShort}
+                                  </span>
+                                  <span class="mono sb-cell-wait">
+                                    {waitShort}
+                                  </span>
+                                </div>
+                                <div
+                                  class="island-shrink-0"
+                                  dangerouslySetInnerHTML={{
+                                    __html: renderBadgeHtml({
+                                      wd: row.wdGrade,
+                                      we: row.weGrade,
+                                      size: 'compact',
+                                      lockup: 'none',
+                                      condense: condenses,
+                                      width: 'fixed',
+                                    }),
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+
+                          return hasTripPage ? (
+                            <a
+                              key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
+                              href={`/trip/${tripKey}`}
+                              class="island-row-link"
+                            >
+                              {inner}
+                            </a>
+                          ) : (
+                            <div
+                              key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
+                            >
+                              {inner}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  };
 
                   return (
                     <section key={line.id} class="web-card sb-card">
@@ -641,131 +792,53 @@ export function StationBoard({
 
                       {isOpen && (
                         <div class="sb-branches-wrap">
-                          {branches.map((branch) => (
-                            <div key={`${line.id}__${branch.directionLabel}`}>
-                              <div class="sb-branch-bar">
-                                <span class="sb-branch-label">
-                                  → Toward {branch.directionLabel} ·{' '}
-                                  {branch.rows.length}{' '}
-                                  {branch.rows.length === 1 ? 'stop' : 'stops'}
+                          {beforeBranches.map((br, bIdx) =>
+                            renderBranchBlock(
+                              br,
+                              true,
+                              bIdx === 0,
+                              bIdx === 0,
+                              false,
+                            ),
+                          )}
+
+                          <div class="sb-current-row">
+                            <div class="sb-row-left">
+                              <span
+                                class={currentRailClass}
+                                style={
+                                  {
+                                    '--line-color': line.color,
+                                  } as Record<string, string>
+                                }
+                              >
+                                <span class="sb-current-dot" />
+                              </span>
+                              <div class="sb-row-title-line">
+                                <span class="sb-current-name">
+                                  {station.name}
                                 </span>
-                                <div class="line-col-desktop sb-branch-cols">
-                                  <span class="mono sb-col-ride">RIDE</span>
-                                  <span class="mono sb-col-wait">
-                                    TYP. WAIT
-                                  </span>
-                                  <span class="mono sb-col-grade">
-                                    WAITGRADE
-                                  </span>
-                                </div>
+                                <span class="sb-current-badge">
+                                  THIS STATION
+                                </span>
                               </div>
-
-                              {branch.rows.map((row, rIdx) => {
-                                const tripKey = `${station.slug}/${row.destSlug}`;
-                                const hasTripPage =
-                                  indexedSet.has(row.destSlug) &&
-                                  row.destSlug !== station.slug;
-                                const condenses =
-                                  row.wdGrade === row.weGrade &&
-                                  row.wdGrade !== '—';
-                                const rideShort =
-                                  row.durMin !== null
-                                    ? `~${fmtDur(row.durMin)}`
-                                    : '—';
-                                const waitShort = formatWaitShort(row);
-                                const railClass =
-                                  branch.rows.length === 1
-                                    ? 'line-rail is-only'
-                                    : rIdx === 0
-                                      ? 'line-rail is-first'
-                                      : rIdx === branch.rows.length - 1
-                                        ? 'line-rail is-last'
-                                        : 'line-rail';
-
-                                const inner = (
-                                  <div class="line-table-row">
-                                    <div class="sb-row-left">
-                                      <span
-                                        class={railClass}
-                                        style={
-                                          {
-                                            '--line-color': line.color,
-                                          } as Record<string, string>
-                                        }
-                                      >
-                                        <span class="line-rail-dot" />
-                                      </span>
-                                      <div class="island-flex-min0">
-                                        <div class="sb-row-title-line">
-                                          <span class="sb-row-dest">
-                                            {row.destName}
-                                          </span>
-                                          {hasTripPage && (
-                                            <span class="sb-row-arrow">→</span>
-                                          )}
-                                          {row.directWdGrade &&
-                                            row.directWdGrade !==
-                                              row.wdGrade && (
-                                              <span class="mono sb-xfer-pill">
-                                                XFER (Direct {row.directWdGrade}
-                                                )
-                                              </span>
-                                            )}
-                                        </div>
-                                        <div class="sb-row-sub">
-                                          {row.tier} · {fmtKm(row.distanceKm)}
-                                          <span class="line-meta-mobile">
-                                            {' '}
-                                            · {rideShort} · {waitShort}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    <div class="sb-row-right">
-                                      <div class="line-col-desktop">
-                                        <span class="mono sb-cell-ride">
-                                          {rideShort}
-                                        </span>
-                                        <span class="mono sb-cell-wait">
-                                          {waitShort}
-                                        </span>
-                                      </div>
-                                      <div
-                                        class="island-shrink-0"
-                                        dangerouslySetInnerHTML={{
-                                          __html: renderBadgeHtml({
-                                            wd: row.wdGrade,
-                                            we: row.weGrade,
-                                            size: 'compact',
-                                            lockup: 'none',
-                                            condense: condenses,
-                                            width: 'fixed',
-                                          }),
-                                        }}
-                                      />
-                                    </div>
-                                  </div>
-                                );
-
-                                return hasTripPage ? (
-                                  <a
-                                    key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
-                                    href={`/trip/${tripKey}`}
-                                    class="island-row-link"
-                                  >
-                                    {inner}
-                                  </a>
-                                ) : (
-                                  <div
-                                    key={`${line.id}__${branch.directionLabel}__${row.destSlug}`}
-                                  >
-                                    {inner}
-                                  </div>
-                                );
-                              })}
                             </div>
-                          ))}
+                            {station.code && (
+                              <span class="station-code-pill">
+                                {station.code}
+                              </span>
+                            )}
+                          </div>
+
+                          {afterBranches.map((br, bIdx) =>
+                            renderBranchBlock(
+                              br,
+                              false,
+                              beforeBranches.length === 0 && bIdx === 0,
+                              false,
+                              bIdx === afterBranches.length - 1,
+                            ),
+                          )}
                         </div>
                       )}
                     </section>

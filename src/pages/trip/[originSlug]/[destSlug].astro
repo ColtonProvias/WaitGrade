@@ -1,18 +1,46 @@
 ---
 import {TripTierView} from '../../../islands/TripTierView.tsx';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import {loadEdgeIndex, resolveOrEvaluateTripEdge} from '../../../data/edge.js';
+import {
+  loadEdgeIndex,
+  resolveOrEvaluateTripEdge,
+  resolveStationInIndex,
+} from '../../../data/edge.js';
 
 export const prerender = false;
 
 const {originSlug, destSlug} = Astro.params;
-const cleanOrigin = (originSlug ?? '').trim().toLowerCase();
-const cleanDest = (destSlug ?? '').trim().toLowerCase();
+const cleanOrigin = decodeURIComponent(originSlug ?? '')
+  .trim()
+  .toLowerCase();
+const cleanDest = decodeURIComponent(destSlug ?? '')
+  .trim()
+  .toLowerCase();
 
-const [trip, index] = await Promise.all([
-  resolveOrEvaluateTripEdge(Astro.request, cleanOrigin, cleanDest),
-  loadEdgeIndex(Astro.request),
-]);
+const index = await loadEdgeIndex(Astro.request);
+const origMatch =
+  index && cleanOrigin ? resolveStationInIndex(index, cleanOrigin) : null;
+const destMatch =
+  index && cleanDest ? resolveStationInIndex(index, cleanDest) : null;
+
+if (
+  origMatch &&
+  destMatch &&
+  (origMatch.slug !== cleanOrigin || destMatch.slug !== cleanDest)
+) {
+  return Astro.redirect(
+    `/trip/${origMatch.slug}/${destMatch.slug}${Astro.url.search}`,
+    301,
+  );
+}
+
+const canonicalOrigin = origMatch?.slug ?? cleanOrigin;
+const canonicalDest = destMatch?.slug ?? cleanDest;
+const trip = await resolveOrEvaluateTripEdge(
+  Astro.request,
+  canonicalOrigin,
+  canonicalDest,
+);
 
 Astro.response.headers.set('X-WaitGrade-Spec', '0.1');
 if (trip) {
@@ -28,23 +56,29 @@ if (trip) {
 const seedStations = (index?.stations ?? [])
   .filter((s) => s.isFeatured)
   .map((s) => ({
+    code: s.code,
     slug: s.slug,
     name: s.name,
+    city: s.city,
     location: s.location,
     feeds: s.feeds,
+    aliases: s.aliases,
   }));
 
 // Ensure active origin/dest names appear even if neither is a flagship hub
 if (index) {
-  for (const slug of [cleanOrigin, cleanDest]) {
+  for (const slug of [canonicalOrigin, canonicalDest]) {
     if (!seedStations.some((s) => s.slug === slug)) {
       const found = index.stations.find((s) => s.slug === slug);
       if (found) {
         seedStations.push({
+          code: found.code,
           slug: found.slug,
           name: found.name,
+          city: found.city,
           location: found.location,
           feeds: found.feeds,
+          aliases: found.aliases,
         });
       }
     }
@@ -56,8 +90,8 @@ const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
   destSlug: t.destSlug,
 }));
 
-const origEntry = index?.stations.find((s) => s.slug === cleanOrigin);
-const destEntry = index?.stations.find((s) => s.slug === cleanDest);
+const origEntry = origMatch;
+const destEntry = destMatch;
 ---
 
 <BaseLayout

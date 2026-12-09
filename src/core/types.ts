@@ -93,10 +93,15 @@ export interface TripComparison {
   weHEff: number | null;
 }
 
+/** Geographic region bucket used for directory filtering. */
+export type RegionId = 'bay-area' | 'nyc' | 'chicago' | 'national' | 'japan';
+
 /** Complete origin-destination trip convenience snapshot. */
 export interface TripSnapshot {
+  originCode: string;
   originSlug: string;
   originName: string;
+  destCode: string;
   destSlug: string;
   destName: string;
   distanceKm: number;
@@ -156,6 +161,7 @@ export interface TierWinner {
 export interface StationServiceBranch {
   directionLabel: string;
   destSlugs: string[];
+  position?: 'before' | 'after';
 }
 
 /** Transit service line serving a station along with its directional branches. */
@@ -174,84 +180,24 @@ export interface StationServiceLine {
 
 /** Unified multi-service station convenience snapshot. */
 export interface StationHubSnapshot {
+  code: string;
   slug: string;
   name: string;
   shortName?: string;
+  city: string;
+  citySlug: string;
   location: string;
   services: Array<{slug: string; name: string; mode: ModeCode}>;
   sampleDates: Record<string, string>;
   bestByTier: Record<DistanceTier, TierWinner | null>;
   destinations: StationDestinationRow[];
   serviceLines?: StationServiceLine[];
-  lineLinks?: Array<{agency: string; lineId: string; label: string}>;
-}
-
-/** Single-day headway and directional balance metrics for a line station. */
-export interface LineDayStationStats {
-  hEff: number | null;
-  grade: DisplayGrade;
-  nbCount: number;
-  sbCount: number;
-  nbHEff: number | null;
-  sbHEff: number | null;
-  asymmetricTerminal: boolean;
-  tripShare: number;
-  is247: boolean;
-}
-
-/** Station row along an ordered line strip map. */
-export interface LineStationRow {
-  stationId: string;
-  slug?: string;
-  name: string;
-  lat: number;
-  lon: number;
-  distKm: number;
-  isMainline: boolean;
-  isMajor: boolean;
-  transfers: string;
-  medDurFromStartMin: number;
-  weekdayGrade: DisplayGrade;
-  weekdayHEff: number | null;
-  weekendGrade: DisplayGrade;
-  weekendHEff: number | null;
-  nbCountWd: number;
-  sbCountWd: number;
-  asymmetricTerminal: boolean;
-  excludeFromFloor: boolean;
-  days: Record<'weekday' | 'saturday' | 'sunday', LineDayStationStats>;
-}
-
-/** Hub (75th-percentile) and floor (10th-percentile) summary for a line. */
-export interface LineCorridorSummary {
-  hubHEff: number | null;
-  hubGrade: DisplayGrade;
-  floorHEff: number | null;
-  floorGrade: DisplayGrade;
-  wkndHubHEff: number | null;
-  wkndHubGrade: DisplayGrade;
-  wkndFloorHEff: number | null;
-  wkndFloorGrade: DisplayGrade;
-}
-
-/** Complete ordered line strip snapshot for a transit corridor. */
-export interface LineStripSnapshot {
-  agency: string;
-  agencyName: string;
-  lineId: string;
-  name: string;
-  mode: ModeCode;
-  tier: DistanceTier;
-  tFastMin: number;
-  dates: {weekday: string; saturday: string; sunday: string};
-  mainlineSummary: LineCorridorSummary;
-  fullSummary: LineCorridorSummary;
-  stations: LineStationRow[];
 }
 
 /** Compact canonical stop entry stored inside a feed schedule shard. */
 export interface FeedStopRecord {
   id: string;
+  code?: string;
   slug: string;
   name: string;
   lat: number;
@@ -268,10 +214,6 @@ export interface FeedRouteRecord {
   tierName?: string;
   tierTagline?: string;
 }
-
-/** Geographic region bucket used for directory filtering. */
-export type RegionId =
-  'bay-area' | 'nyc' | 'chicago' | 'national' | 'international';
 
 /**
  * Compact trip tuple stored in schedule shards: `[routeIdx, patternIdx, depOffsetIdx, t0]`
@@ -297,7 +239,7 @@ export interface FeedScheduleShard {
   sunday: CompactTripTuple[];
 }
 
-/** Site-wide station, featured trip, and line directory index (`index.json`). */
+/** Site-wide station and featured trip directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;
   specVersion: '0.1';
@@ -311,21 +253,28 @@ export interface SiteIndex {
     }
   >;
   stations: Array<{
+    code: string;
     slug: string;
     name: string;
+    city: string;
+    citySlug: string;
     location: string;
     region?: RegionId;
     services: string[];
     modes: ModeCode[];
     destinationCount: number;
+    weekdayTrips: number;
+    aliases?: string[];
     feeds?: string[];
     feedStops?: Record<string, string | string[]>;
     isFeatured?: boolean;
   }>;
   featuredTrips: Array<{
     tripSlug: string;
+    originCode: string;
     originSlug: string;
     originName: string;
+    destCode: string;
     destSlug: string;
     destName: string;
     distanceKm: number;
@@ -336,31 +285,4 @@ export interface SiteIndex {
     operators: string[];
     hasTiers: boolean;
   }>;
-  lines: Array<{
-    agency: string;
-    lineId: string;
-    name: string;
-    stationCount: number;
-  }>;
-}
-
-/** Precompiled Print Signage Studio preset bundle (`studio.json`). */
-export interface StudioBundle {
-  generatedAt: string;
-  specVersion: '0.1';
-  presets: {
-    millbrae: StationHubSnapshot;
-    sanJoseDiridon: StationHubSnapshot;
-    shinOsaka: StationHubSnapshot;
-    caltrainMainline: LineStripSnapshot;
-  };
-}
-
-/** Browser-local custom station payload passed from Calculator to Print Studio. */
-export interface CustomStudioPayload {
-  title: string;
-  subtitle: string;
-  station: StationHubSnapshot;
-  lineStrip?: LineStripSnapshot;
-  createdAt: string;
 }

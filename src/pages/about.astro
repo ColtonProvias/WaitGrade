@@ -15,12 +15,12 @@ function requireTrip(origin: string, dest: string) {
   return trip;
 }
 
-const dalyTrip = requireTrip('sf-embarcadero', 'daly-city');
-const tokyoTrip = requireTrip('tokyo', 'shin-osaka');
-const mlbrEmbr = requireTrip('millbrae', 'sf-embarcadero');
-const nypPhl = requireTrip('ny-moynihan', 'philadelphia-30th');
-const mlbrPalo = requireTrip('millbrae', 'palo-alto');
-const mlbrBway = requireTrip('millbrae', 'broadway');
+const dalyTrip = requireTrip('ussfo-embr', 'ussfo-daly');
+const tokyoTrip = requireTrip('jptyo-tyo', 'jposa-sos');
+const mlbrEmbr = requireTrip('ussfo-mlbr', 'ussfo-embr');
+const nypPhl = requireTrip('usnyc-nyp', 'usphl-phl');
+const mlbrPalo = requireTrip('ussfo-mlbr', 'ussjc-pao');
+const mlbrBway = requireTrip('ussfo-mlbr', 'ussfo-bway');
 
 const wdDaly = dalyTrip.combined.weekday;
 const satDaly = dalyTrip.combined.saturday;
@@ -31,6 +31,7 @@ const spanDaly = transitFirstLast(wdDaly.departuresMod1440) ?? [
 ];
 const bartSchedSvg = riderScheduleBarSvg(wdDaly.departuresMod1440, {
   color: '#005EA5',
+  tier: dalyTrip.tier,
   uid: 'about_bart',
 });
 
@@ -136,7 +137,7 @@ function fmtWait(h: number | null): string {
 }
 const examples = [
   {
-    href: '/trip/tokyo/shin-osaka',
+    href: '/trip/jptyo-tyo/jposa-sos',
     trip: 'Tokyo → Shin-Osaka',
     meta: `${Math.round(tokyoTrip.distanceKm)} km · Inter-City`,
     wait: `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
@@ -149,7 +150,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/sf-embarcadero/daly-city',
+    href: '/trip/ussfo-embr/ussfo-daly',
     trip: 'Embarcadero → Daly City',
     meta: `${Math.round(dalyTrip.distanceKm)} km · Urban`,
     wait: `${fmtWait(dalyTrip.combined.summary.weekdayHEff)} / ${fmtWait(dalyTrip.combined.summary.weekendHEff)}`,
@@ -161,7 +162,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/millbrae/sf-embarcadero',
+    href: '/trip/ussfo-mlbr/ussfo-embr',
     trip: 'Millbrae → SF Embarcadero',
     meta: `${Math.round(mlbrEmbr.distanceKm)} km · Regional`,
     wait: `${fmtWait(mlbrEmbr.combined.summary.weekdayHEff)} / ${fmtWait(mlbrEmbr.combined.summary.weekendHEff)}`,
@@ -173,7 +174,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/ny-moynihan/philadelphia-30th',
+    href: '/trip/usnyc-nyp/usphl-phl',
     trip: 'NY Moynihan → Philadelphia',
     meta: `${Math.round(nypPhl.distanceKm)} km · Inter-City`,
     wait: `${fmtWait(nypPhl.combined.summary.weekdayHEff)} / ${fmtWait(nypPhl.combined.summary.weekendHEff)}`,
@@ -185,7 +186,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/millbrae/palo-alto',
+    href: '/trip/ussfo-mlbr/ussjc-pao',
     trip: 'Millbrae → Palo Alto',
     meta: `${Math.round(mlbrPalo.distanceKm)} km · Regional`,
     wait: `${fmtWait(mlbrPalo.combined.summary.weekdayHEff)} / ${fmtWait(mlbrPalo.combined.summary.weekendHEff)}`,
@@ -197,7 +198,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/millbrae/broadway',
+    href: '/trip/ussfo-mlbr/ussfo-bway',
     trip: 'Millbrae → Broadway*',
     meta: `${Math.round(mlbrBway.distanceKm)} km · Urban`,
     wait: `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
@@ -342,11 +343,11 @@ const examples = [
           <div class="about-subpanel">
             <div class="about-corridor-head">
               <div>
-                <a href="/trip/tokyo/shin-osaka" class="about-corridor-link">
+                <a href="/trip/jptyo-tyo/jposa-sos" class="about-corridor-link">
                   Tokyo → Shin-Osaka
                 </a>
                 <span class="about-corridor-meta">
-                  515 km · Inter-City · Any train combined headline
+                  515 km · Inter-City · Best route combined headline
                 </span>
               </div>
               <Fragment
@@ -363,7 +364,7 @@ const examples = [
             <div class="grid-3col">
               {tokyoTrip.tiers.map((tier) => (
                 <a
-                  href={`/trip/tokyo/shin-osaka?service=${tier.slug}`}
+                  href={`/trip/jptyo-tyo/jposa-sos?service=${tier.slug}`}
                   class="about-tier-link"
                 >
                   <div>
