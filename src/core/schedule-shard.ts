@@ -1,5 +1,5 @@
 import { GtfsFeed, haversineKm, type RepresentativeDatesMap, type RouteMeta } from "./gtfs-parser.js";
-import { roundTo } from "./headway.js";
+import { computeHEff, mod1440, roundTo } from "./headway.js";
 import { buildOdSummary, filterAndScoreItineraries } from "./pareto.js";
 import { TIER_ORDER, displayGradeRank, pickWorseDay, tierForDistance } from "./tiers.js";
 import type {
@@ -1059,6 +1059,46 @@ export function evaluateTripAcrossShards(params: {
   };
 }
 
+const PACK_STRIDE = 1048576;
+
+function scorePackedDirectDay(
+  packed: number[],
+  tier: DistanceTier,
+): { metrics: ReturnType<typeof computeHEff>; minDurMin: number | null } {
+  if (packed.length === 0) {
+    return { metrics: computeHEff([], 0.0, tier), minDurMin: null };
+  }
+  packed.sort((a, b) => a - b);
+
+  const keptDeps: number[] = [];
+  const keptDurs: number[] = [];
+  let minArrLater = Number.POSITIVE_INFINITY;
+  let i = packed.length - 1;
+  while (i >= 0) {
+    const dep10 = Math.floor(packed[i] / PACK_STRIDE);
+    let j = i - 1;
+    while (j >= 0 && Math.floor(packed[j] / PACK_STRIDE) === dep10) j--;
+    const best = packed[j + 1];
+    const arr10 = best - dep10 * PACK_STRIDE;
+    if (arr10 < minArrLater) {
+      keptDeps.push(mod1440(dep10 / 10));
+      keptDurs.push((arr10 - dep10) / 10);
+      minArrLater = arr10;
+    }
+    i = j;
+  }
+
+  keptDeps.reverse();
+  keptDurs.sort((a, b) => a - b);
+  const p10Idx = Math.max(0, Math.floor(0.1 * (keptDurs.length - 1)));
+  const tFast = keptDurs[p10Idx];
+  const metrics = computeHEff(keptDeps, tFast, tier);
+  return {
+    metrics,
+    minDurMin: roundTo(keptDurs[0], 1),
+  };
+}
+
 export function evaluateStationHubFromShards(params: {
   slug: string;
   name: string;
@@ -1066,25 +1106,47 @@ export function evaluateStationHubFromShards(params: {
   shardEntries: Array<{ shard: FeedScheduleShard; stopId: string | readonly string[] }>;
   stationImportance?: ReadonlyMap<string, { isFeatured?: boolean; serviceCount: number }>;
   maxDestinations?: number;
+  transferUpgradeLimit?: number;
   lineLinks?: Array<{ agency: string; lineId: string; label: string }>;
 }): StationHubSnapshot {
-  const totalLimit = params.maxDestinations ?? 12;
-  const perFeedQuota =
-    params.shardEntries.length <= 1
+  const totalLimit = params.maxDestinations ?? Number.POSITIVE_INFINITY;
+  const hasFiniteLimit = Number.isFinite(totalLimit);
+  const leadLimit = params.shardEntries.length > 1 ? 16 : 12;
+  const oppQuota = hasFiniteLimit
+    ? params.shardEntries.length <= 1
       ? totalLimit
-      : Math.max(4, Math.ceil(totalLimit / params.shardEntries.length));
+      : Math.max(4, Math.ceil(totalLimit / params.shardEntries.length))
+    : params.shardEntries.length <= 1
+      ? 12
+      : Math.max(4, Math.ceil(leadLimit / params.shardEntries.length));
+
+  interface DestBucket {
+    slug: string;
+    stopIdxs: Set<number>;
+    stopHits: Map<number, number>;
+    hits: number;
+    wdHits: number;
+    isTerm: boolean;
+    labels: Set<string>;
+    weekday: number[];
+    saturday: number[];
+    sunday: number[];
+  }
 
   interface ScoredCandidate {
     shard: FeedScheduleShard;
     origStopId: string | readonly string[];
-    destStop: FeedStopRecord;
+    stopIds: string[];
+    destSlug: string;
     score: number;
-    routeLabels: string[];
+    dot: number;
+    row: StationDestinationRow;
   }
 
   const services: Array<{ slug: string; name: string; mode: ModeCode }> = [];
   const sampleDates: Record<string, string> = {};
   const feedQueues: ScoredCandidate[][] = [];
+  const dayKeys = ["weekday", "saturday", "sunday"] as const;
 
   for (const { shard, stopId } of params.shardEntries) {
     services.push({ slug: shard.feedId, name: shard.name, mode: shard.defaultMode });
@@ -1118,15 +1180,12 @@ export function evaluateStationHubFromShards(params: {
       }
     }
 
-    const downCounts = new Map<
-      number,
-      { hits: number; wdHits: number; isTerm: boolean; labels: Set<string> }
-    >();
+    const buckets = new Map<string, DestBucket>();
+
     for (const [pIdx, oPos] of patPosMap.entries()) {
       const pat = shard.patterns[pIdx];
       if (oPos >= pat.length - 1) continue;
 
-      const dayKeys: Array<"weekday" | "saturday" | "sunday"> = ["weekday", "saturday", "sunday"];
       const wdLen = derived.dayTripsByPattern.weekday.get(pIdx)?.length ?? 0;
       let totalTripsForPat = 0;
       const routeLabelsForPat = new Set<string>();
@@ -1142,45 +1201,95 @@ export function evaluateStationHubFromShards(params: {
       }
       if (totalTripsForPat === 0) continue;
 
+      // Record only the earliest occurrence j > oPos per canonical destSlug (matching findBestPos)
+      const destEntries: Array<{ slug: string; dPos: number; dIdx: number; bucket: DestBucket }> = [];
+      const seenDestInPat = new Set<string>();
       const lastPos = pat.length - 1;
+
       for (let j = oPos + 1; j < pat.length; j++) {
         const dIdx = pat[j];
         if (origSet.has(dIdx)) continue;
-        let rec = downCounts.get(dIdx);
-        if (!rec) {
-          rec = { hits: 0, wdHits: 0, isTerm: false, labels: new Set<string>() };
-          downCounts.set(dIdx, rec);
+        const destStop = shard.stops[dIdx];
+        if (!destStop || destStop.slug === params.slug || seenDestInPat.has(destStop.slug)) continue;
+        seenDestInPat.add(destStop.slug);
+
+        let bucket = buckets.get(destStop.slug);
+        if (!bucket) {
+          bucket = {
+            slug: destStop.slug,
+            stopIdxs: new Set<number>(),
+            stopHits: new Map<number, number>(),
+            hits: 0,
+            wdHits: 0,
+            isTerm: false,
+            labels: new Set<string>(),
+            weekday: [],
+            saturday: [],
+            sunday: [],
+          };
+          buckets.set(destStop.slug, bucket);
         }
-        rec.hits += totalTripsForPat;
-        rec.wdHits += wdLen;
+        bucket.stopIdxs.add(dIdx);
+        bucket.stopHits.set(dIdx, (bucket.stopHits.get(dIdx) ?? 0) + totalTripsForPat);
+        bucket.hits += totalTripsForPat;
+        bucket.wdHits += wdLen;
         if (j === lastPos && totalTripsForPat >= 4) {
-          rec.isTerm = true;
+          bucket.isTerm = true;
         }
         for (const lbl of routeLabelsForPat) {
-          if (rec.labels.size < 3) rec.labels.add(lbl);
+          if (bucket.labels.size < 3) bucket.labels.add(lbl);
+        }
+        destEntries.push({ slug: destStop.slug, dPos: j, dIdx, bucket });
+      }
+
+      if (destEntries.length === 0) continue;
+
+      for (const dk of dayKeys) {
+        const trips = derived.dayTripsByPattern[dk].get(pIdx);
+        if (!trips || trips.length === 0) continue;
+        for (let ti = 0; ti < trips.length; ti++) {
+          const trip = trips[ti];
+          const t0 = trip[3];
+          const depOffs = shard.offsets[trip[2]];
+          const arrOffs = trip.length > 4 ? shard.offsets[trip[4]!] : depOffs;
+          const dep10 = Math.round(roundTo(t0 + depOffs[oPos], 1) * 10);
+          if (dep10 < 0) continue;
+
+          for (let di = 0; di < destEntries.length; di++) {
+            const { dPos, bucket } = destEntries[di];
+            const arr10 = Math.round(roundTo(t0 + arrOffs[dPos], 1) * 10);
+            if (arr10 > dep10 && arr10 < PACK_STRIDE) {
+              bucket[dk].push(dep10 * PACK_STRIDE + arr10);
+            }
+          }
         }
       }
     }
 
-    if (downCounts.size === 0) {
+    if (buckets.size === 0) {
       feedQueues.push([]);
       continue;
     }
 
-    // Deduplicate stopIndices mapping to the same canonical destSlug within this feed
-    const bySlug = new Map<
-      string,
-      { dIdx: number; hits: number; wdHits: number; isTerm: boolean; labels: Set<string> }
-    >();
     let maxDirectHits = 1;
     let farLat = 0;
     let farLon = 0;
     let farDist2 = 0;
+    const bucketStopMeta = new Map<string, { bestDIdx: number; destStop: FeedStopRecord }>();
 
-    for (const [dIdx, info] of downCounts.entries()) {
-      const destStop = shard.stops[dIdx];
-      if (!destStop || destStop.slug === params.slug) continue;
-      if (info.hits > maxDirectHits) maxDirectHits = info.hits;
+    for (const bucket of buckets.values()) {
+      if (bucket.hits > maxDirectHits) maxDirectHits = bucket.hits;
+      let bestDIdx = -1;
+      let bestHits = -1;
+      for (const [dIdx, h] of bucket.stopHits.entries()) {
+        if (h > bestHits) {
+          bestHits = h;
+          bestDIdx = dIdx;
+        }
+      }
+      const destStop = shard.stops[bestDIdx];
+      if (!destStop) continue;
+      bucketStopMeta.set(bucket.slug, { bestDIdx, destStop });
 
       const dLat = destStop.lat - origLat;
       const dLon = destStop.lon - origLon;
@@ -1190,47 +1299,88 @@ export function evaluateStationHubFromShards(params: {
         farLat = dLat;
         farLon = dLon;
       }
-
-      const prev = bySlug.get(destStop.slug);
-      if (!prev || info.hits > prev.hits) {
-        if (prev) {
-          for (const lbl of prev.labels) {
-            if (info.labels.size < 3) info.labels.add(lbl);
-          }
-          if (prev.isTerm) info.isTerm = true;
-        }
-        bySlug.set(destStop.slug, { dIdx, ...info });
-      }
     }
 
     const farLen = Math.hypot(farLat, farLon) || 1;
     const uLat = farLat / farLen;
     const uLon = farLon / farLen;
 
-    interface LocalScored extends ScoredCandidate {
-      dot: number;
-    }
+    const scored: ScoredCandidate[] = [];
+    for (const bucket of buckets.values()) {
+      const stopMeta = bucketStopMeta.get(bucket.slug);
+      if (!stopMeta) continue;
+      const { bestDIdx, destStop } = stopMeta;
 
-    const scored: LocalScored[] = [];
-    for (const rec of bySlug.values()) {
-      const destStop = shard.stops[rec.dIdx];
-      const meta = params.stationImportance?.get(destStop.slug);
-      const svcCount = meta?.serviceCount ?? 1;
-      const normDirect = rec.hits / maxDirectHits;
-      const normVol = (derived.stopVolume[rec.dIdx] ?? 0) / derived.maxStopVolume;
-      const distKm = roundTo(1.2 * haversineKm(origLat, origLon, destStop.lat, destStop.lon), 1);
+      let minRawKm = Number.POSITIVE_INFINITY;
+      for (const oi of origIdxs) {
+        const oStop = shard.stops[oi];
+        for (const di of bucket.stopIdxs) {
+          const dStop = shard.stops[di];
+          const km = haversineKm(oStop.lat, oStop.lon, dStop.lat, dStop.lon);
+          if (km < minRawKm) minRawKm = km;
+        }
+      }
+      const distanceKm = roundTo(1.2 * minRawKm, 1);
+      const tier = tierForDistance(distanceKm);
+
+      const wd = scorePackedDirectDay(bucket.weekday, tier);
+      const sat = scorePackedDirectDay(bucket.saturday, tier);
+      const sun = scorePackedDirectDay(bucket.sunday, tier);
+      if (wd.metrics.countRaw === 0 && sat.metrics.countRaw === 0 && sun.metrics.countRaw === 0) {
+        continue;
+      }
+
+      const wk = pickWorseDay(
+        { ...sat.metrics, minDurMin: sat.minDurMin },
+        { ...sun.metrics, minDurMin: sun.minDurMin },
+      );
+      const durMin =
+        wd.minDurMin !== null
+          ? Math.round(wd.minDurMin)
+          : wk.minDurMin !== null
+            ? Math.round(wk.minDurMin)
+            : null;
+      const isPartWeek =
+        wd.metrics.countRaw === 0 ||
+        sat.metrics.countRaw === 0 ||
+        sun.metrics.countRaw === 0;
+
+      const row: StationDestinationRow = {
+        destSlug: destStop.slug,
+        destName: destStop.name,
+        distanceKm,
+        tier,
+        durMin,
+        operator: shard.name,
+        operatorSlug: shard.feedId,
+        mode: shard.defaultMode,
+        routeLabel: Array.from(bucket.labels).join(" · ") || shard.name,
+        wdGrade: wd.metrics.displayGrade,
+        wdHEff: wd.metrics.hEff !== null ? roundTo(wd.metrics.hEff, 1) : null,
+        weGrade: wk.displayGrade,
+        weHEff: wk.hEff !== null ? roundTo(wk.hEff, 1) : null,
+        wdCount: wd.metrics.countRaw,
+        weCount:
+          Math.min(sat.metrics.countRaw, sun.metrics.countRaw) === 0
+            ? Math.max(sat.metrics.countRaw, sun.metrics.countRaw)
+            : wk.countRaw,
+        isPartWeek,
+      };
+
+      const impMeta = params.stationImportance?.get(destStop.slug);
+      const svcCount = impMeta?.serviceCount ?? 1;
+      const normDirect = bucket.hits / maxDirectHits;
+      const normVol = (derived.stopVolume[bestDIdx] ?? 0) / derived.maxStopVolume;
 
       const hubBonus = svcCount >= 3 ? 1.6 : svcCount === 2 ? 1.2 : 0;
-      const featBonus = meta?.isFeatured ? 0.7 : 0;
-      const termBonus = rec.isTerm
-        ? rec.hits >= 20
-          ? 1.1
-          : 0.45
-        : derived.isTerminus[rec.dIdx]
-          ? 0.35
+      const featBonus = impMeta?.isFeatured ? 0.7 : 0;
+      const termBonus = bucket.isTerm
+        ? 0.25 * normDirect
+        : derived.isTerminus[bestDIdx]
+          ? 0.2
           : 0;
       const localPenalty =
-        distKm < 1.5 && svcCount < 2 && !meta?.isFeatured && !rec.isTerm ? 0.25 : 0;
+        distanceKm < 1.5 && svcCount < 2 && !impMeta?.isFeatured && !bucket.isTerm ? 0.25 : 0;
 
       const score = normDirect + 0.75 * normVol + hubBonus + featBonus + termBonus - localPenalty;
       const dot = (destStop.lat - origLat) * uLat + (destStop.lon - origLon) * uLon;
@@ -1238,16 +1388,17 @@ export function evaluateStationHubFromShards(params: {
       scored.push({
         shard,
         origStopId: stopId,
-        destStop,
+        stopIds: Array.from(bucket.stopIdxs).map((idx) => shard.stops[idx].id),
+        destSlug: destStop.slug,
         score,
-        routeLabels: Array.from(rec.labels),
         dot,
+        row,
       });
     }
 
     scored.sort((a, b) => b.score - a.score);
 
-    // Ensure opposing-direction stops both appear within the feed's primary quota
+    // Ensure opposing-direction stops appear in the feed's primary quota without dropping remaining stops
     const posSide = scored.filter((c) => c.dot >= 0);
     const negSide = scored.filter((c) => c.dot < 0);
     const ordered: ScoredCandidate[] = [];
@@ -1255,106 +1406,149 @@ export function evaluateStationHubFromShards(params: {
 
     if (posSide.length > 0 && negSide.length > 0) {
       const small = posSide.length <= negSide.length ? posSide : negSide;
-      const minOpp = Math.min(small.length, Math.max(2, Math.floor(perFeedQuota / 3)));
-      const headMain = Math.max(1, perFeedQuota - minOpp);
+      const minOpp = Math.min(small.length, Math.max(2, Math.floor(oppQuota / 3)));
+      const headMain = Math.max(1, oppQuota - minOpp);
       const large = posSide.length > negSide.length ? posSide : negSide;
       for (const item of large.slice(0, headMain)) {
         ordered.push(item);
-        picked.add(item.destStop.slug);
+        picked.add(item.destSlug);
       }
       for (const item of small.slice(0, minOpp)) {
-        if (!picked.has(item.destStop.slug)) {
+        if (!picked.has(item.destSlug)) {
           ordered.push(item);
-          picked.add(item.destStop.slug);
+          picked.add(item.destSlug);
         }
       }
     }
 
     for (const item of scored) {
-      if (!picked.has(item.destStop.slug)) {
+      if (!picked.has(item.destSlug)) {
         ordered.push(item);
-        picked.add(item.destStop.slug);
+        picked.add(item.destSlug);
       }
     }
     feedQueues.push(ordered);
   }
 
-  // Evaluate candidates interleaving across feeds fairly up to totalLimit
-  const cursors = feedQueues.map(() => 0);
-  const scoreByKey = new Map<string, number>();
-  const destinations: StationDestinationRow[] = [];
-
-  const pushEvaluated = (cand: ScoredCandidate) => {
-    const res = evaluatePairFromShard(cand.shard, cand.origStopId, cand.destStop.id);
-    if (!res) return false;
-    const wd = res.weekday.evalWithTransfers;
-    const sat = res.saturday.evalWithTransfers;
-    const sun = res.sunday.evalWithTransfers;
-    if (wd.countRaw === 0 && sat.countRaw === 0 && sun.countRaw === 0) return false;
-    const wk = pickWorseDay(sat, sun);
-    const isPartWeek = wd.countRaw === 0 || sat.countRaw === 0 || sun.countRaw === 0;
-
-    scoreByKey.set(`${cand.shard.feedId}:${cand.destStop.slug}`, cand.score);
-    destinations.push({
-      destSlug: cand.destStop.slug,
-      destName: cand.destStop.name,
-      distanceKm: res.distanceKm,
-      tier: res.tier,
-      durMin:
-        wd.minDurMin !== null
-          ? Math.round(wd.minDurMin)
-          : wk.minDurMin !== null
-            ? Math.round(wk.minDurMin)
-            : null,
-      operator: cand.shard.name,
-      operatorSlug: cand.shard.feedId,
-      mode: cand.shard.defaultMode,
-      routeLabel: cand.routeLabels.join(" · ") || cand.shard.name,
-      wdGrade: res.summary.weekdayGrade,
-      wdHEff: res.summary.weekdayHEff,
-      weGrade: res.summary.weekendGrade,
-      weHEff: res.summary.weekendHEff,
-      wdCount: wd.countRaw,
-      weCount:
-        Math.min(sat.countRaw, sun.countRaw) === 0
-          ? Math.max(sat.countRaw, sun.countRaw)
-          : wk.countRaw,
-      isPartWeek,
-      directWdGrade:
-        res.summary.directWeekdayGrade !== res.summary.weekdayGrade
-          ? res.summary.directWeekdayGrade
-          : undefined,
-      directWdHEff:
-        res.summary.directWeekdayGrade !== res.summary.weekdayGrade
-          ? res.summary.directWeekdayHEff
-          : undefined,
-    });
-    return true;
-  };
-
-  let progressed = true;
-  while (destinations.length < totalLimit && progressed) {
-    progressed = false;
-    for (let f = 0; f < feedQueues.length && destinations.length < totalLimit; f++) {
-      const q = feedQueues[f];
-      while (cursors[f] < q.length) {
-        const cand = q[cursors[f]++];
-        progressed = true;
-        if (pushEvaluated(cand)) break;
+  // Selective timed-transfer upgrades on top transfer-enabled destinations
+  const xferLimit = params.transferUpgradeLimit ?? 8;
+  if (xferLimit > 0) {
+    const xferQueues = feedQueues.filter((q) => q.length > 0 && q[0].shard.allowTransfers);
+    const xCursors = xferQueues.map(() => 0);
+    let xferDone = 0;
+    let xProgressed = true;
+    while (xferDone < xferLimit && xProgressed) {
+      xProgressed = false;
+      for (let f = 0; f < xferQueues.length && xferDone < xferLimit; f++) {
+        const q = xferQueues[f];
+        while (xCursors[f] < q.length) {
+          const cand = q[xCursors[f]++];
+          const r = cand.row;
+          if (
+            (r.wdGrade === "A★" || r.wdGrade === "A") &&
+            (r.weGrade === "A★" || r.weGrade === "A")
+          ) {
+            continue;
+          }
+          xProgressed = true;
+          const res = evaluatePairFromShard(cand.shard, cand.origStopId, cand.stopIds, {
+            allowTransfers: true,
+          });
+          xferDone++;
+          if (res) {
+            const wd = res.weekday.evalWithTransfers;
+            const sat = res.saturday.evalWithTransfers;
+            const sun = res.sunday.evalWithTransfers;
+            if (wd.countRaw > 0 || sat.countRaw > 0 || sun.countRaw > 0) {
+              const wk = pickWorseDay(sat, sun);
+              const durMin =
+                wd.minDurMin !== null
+                  ? Math.round(wd.minDurMin)
+                  : wk.minDurMin !== null
+                    ? Math.round(wk.minDurMin)
+                    : null;
+              cand.row = {
+                ...r,
+                durMin,
+                wdGrade: res.summary.weekdayGrade,
+                wdHEff: res.summary.weekdayHEff,
+                weGrade: res.summary.weekendGrade,
+                weHEff: res.summary.weekendHEff,
+                wdCount: wd.countRaw,
+                weCount:
+                  Math.min(sat.countRaw, sun.countRaw) === 0
+                    ? Math.max(sat.countRaw, sun.countRaw)
+                    : wk.countRaw,
+                isPartWeek: wd.countRaw === 0 || sat.countRaw === 0 || sun.countRaw === 0,
+                directWdGrade:
+                  res.summary.directWeekdayGrade !== res.summary.weekdayGrade
+                    ? res.summary.directWeekdayGrade
+                    : undefined,
+                directWdHEff:
+                  res.summary.directWeekdayGrade !== res.summary.weekdayGrade
+                    ? res.summary.directWeekdayHEff
+                    : undefined,
+              };
+            }
+          }
+          break;
+        }
       }
     }
   }
 
-  destinations.sort((a, b) => {
-    const gr = displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade);
+  const byDestPriority = (a: ScoredCandidate, b: ScoredCandidate) => {
+    const gr = displayGradeRank(a.row.wdGrade) - displayGradeRank(b.row.wdGrade);
     if (gr !== 0) return gr;
-    const weGr = displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade);
+    const weGr = displayGradeRank(a.row.weGrade) - displayGradeRank(b.row.weGrade);
     if (weGr !== 0) return weGr;
-    const sa = scoreByKey.get(`${a.operatorSlug}:${a.destSlug}`) ?? 0;
-    const sb = scoreByKey.get(`${b.operatorSlug}:${b.destSlug}`) ?? 0;
-    if (sb !== sa) return sb - sa;
-    return (a.durMin ?? 9999) - (b.durMin ?? 9999);
-  });
+    if (b.score !== a.score) return b.score - a.score;
+    return (a.row.durMin ?? 9999) - (b.row.durMin ?? 9999);
+  };
+
+  let destinations: StationDestinationRow[];
+
+  if (hasFiniteLimit) {
+    const selected: ScoredCandidate[] = [];
+    const cursors = feedQueues.map(() => 0);
+    let progressed = true;
+    while (selected.length < totalLimit && progressed) {
+      progressed = false;
+      for (let f = 0; f < feedQueues.length && selected.length < totalLimit; f++) {
+        const q = feedQueues[f];
+        if (cursors[f] < q.length) {
+          selected.push(q[cursors[f]++]);
+          progressed = true;
+        }
+      }
+    }
+    selected.sort(byDestPriority);
+    destinations = selected.map((s) => s.row);
+  } else {
+    const leadCands: ScoredCandidate[] = [];
+    const cursors = feedQueues.map(() => 0);
+    let progressed = true;
+    while (leadCands.length < leadLimit && progressed) {
+      progressed = false;
+      for (let f = 0; f < feedQueues.length && leadCands.length < leadLimit; f++) {
+        const q = feedQueues[f];
+        if (cursors[f] < q.length) {
+          leadCands.push(q[cursors[f]++]);
+          progressed = true;
+        }
+      }
+    }
+    const remainingCands: ScoredCandidate[] = [];
+    for (let f = 0; f < feedQueues.length; f++) {
+      const q = feedQueues[f];
+      for (let i = cursors[f]; i < q.length; i++) {
+        remainingCands.push(q[i]);
+      }
+    }
+    leadCands.sort(byDestPriority);
+    remainingCands.sort(byDestPriority);
+    destinations = [...leadCands.map((c) => c.row), ...remainingCands.map((c) => c.row)];
+  }
 
   const bestByTier: Record<DistanceTier, TierWinner | null> = {
     Urban: null,

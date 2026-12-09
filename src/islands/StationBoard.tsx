@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { displayGradeRank } from "../core/tiers.js";
 import type { SiteIndex, StationHubSnapshot } from "../core/types.js";
 import { renderBadgeHtml } from "../design-system/badge.js";
 import { fmtDur, fmtKm } from "../design-system/tokens.js";
+
+const AUTO_SHOW_ALL_THRESHOLD = 30;
+const INITIAL_COLLAPSED_COUNT = 20;
+
+type SortMode = "default" | "grade" | "duration" | "alpha";
 
 export interface StationBoardProps {
   station: StationHubSnapshot;
@@ -34,6 +40,8 @@ export default function StationBoard({
 }: StationBoardProps) {
   const [search, setSearch] = useState("");
   const [activeService, setActiveService] = useState("ALL");
+  const [sortBy, setSortBy] = useState<SortMode>("default");
+  const [expanded, setExpanded] = useState(false);
   const [allStations, setAllStations] = useState<SiteIndex["stations"]>(cachedIndexStations ?? []);
   const [loadingNetwork, setLoadingNetwork] = useState(false);
 
@@ -55,6 +63,15 @@ export default function StationBoard({
     };
   }, [q, allStations.length]);
 
+  const countsByService = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const row of station.destinations) {
+      const key = row.operatorSlug.toLowerCase();
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  }, [station.destinations]);
+
   const filtered = useMemo(() => {
     return station.destinations.filter((row) => {
       if (activeService !== "ALL") {
@@ -68,6 +85,34 @@ export default function StationBoard({
       );
     });
   }, [station.destinations, activeService, q]);
+
+  const sorted = useMemo(() => {
+    if (sortBy === "default") return filtered;
+    const copy = [...filtered];
+    if (sortBy === "grade") {
+      copy.sort(
+        (a, b) =>
+          displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
+          displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
+          (a.wdHEff ?? Number.POSITIVE_INFINITY) - (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
+          (a.durMin ?? 9999) - (b.durMin ?? 9999),
+      );
+    } else if (sortBy === "duration") {
+      copy.sort(
+        (a, b) =>
+          (a.durMin ?? 9999) - (b.durMin ?? 9999) ||
+          a.distanceKm - b.distanceKm ||
+          a.destName.localeCompare(b.destName),
+      );
+    } else if (sortBy === "alpha") {
+      copy.sort((a, b) => a.destName.localeCompare(b.destName));
+    }
+    return copy;
+  }, [filtered, sortBy]);
+
+  const showAll = expanded || q.length > 0 || sorted.length <= AUTO_SHOW_ALL_THRESHOLD;
+  const visibleRows = showAll ? sorted : sorted.slice(0, INITIAL_COLLAPSED_COUNT);
+  const hiddenCount = sorted.length - visibleRows.length;
 
   const feedSet = useMemo(() => {
     const raw =
@@ -110,25 +155,49 @@ export default function StationBoard({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-      {/* Filter Controls */}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-        <input
-          type="search"
-          aria-label={`Filter destinations from ${station.name}`}
-          placeholder="Filter destinations or search any reachable station..."
-          value={search}
-          onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
-          style={{
-            flex: "1 1 220px",
-            background: "#FFFFFF",
-            border: "1px solid #CBD5E1",
-            borderRadius: "8px",
-            padding: "8px 12px",
-            fontSize: "13px",
-            outline: "none",
-          }}
-        />
+    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+      {/* Filter & Sort Controls */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+          <input
+            type="search"
+            aria-label={`Filter destinations from ${station.name}`}
+            placeholder="Filter destinations or search any reachable station..."
+            value={search}
+            onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+            style={{
+              flex: "1 1 220px",
+              minWidth: 0,
+              background: "#FFFFFF",
+              border: "1px solid #CBD5E1",
+              borderRadius: "8px",
+              padding: "8px 12px",
+              fontSize: "13px",
+              outline: "none",
+            }}
+          />
+          <select
+            aria-label="Sort destinations"
+            value={sortBy}
+            onChange={(e) => setSortBy((e.target as HTMLSelectElement).value as SortMode)}
+            style={{
+              background: "#FFFFFF",
+              border: "1px solid #CBD5E1",
+              borderRadius: "8px",
+              padding: "8px 10px",
+              fontSize: "12.5px",
+              fontWeight: 600,
+              color: "#334155",
+              cursor: "pointer",
+            }}
+          >
+            <option value="default">Sort: Key hubs</option>
+            <option value="grade">Sort: Best grade</option>
+            <option value="duration">Sort: Shortest ride</option>
+            <option value="alpha">Sort: A–Z</option>
+          </select>
+        </div>
+
         {station.services.length > 1 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
             <button
@@ -145,10 +214,11 @@ export default function StationBoard({
                 cursor: "pointer",
               }}
             >
-              All services
+              All services ({station.destinations.length})
             </button>
             {station.services.map((svc) => {
               const active = activeService === svc.slug;
+              const count = countsByService.get(svc.slug.toLowerCase()) ?? 0;
               return (
                 <button
                   key={svc.slug}
@@ -165,7 +235,7 @@ export default function StationBoard({
                     cursor: "pointer",
                   }}
                 >
-                  {svc.name}
+                  {svc.name} ({count})
                 </button>
               );
             })}
@@ -173,18 +243,57 @@ export default function StationBoard({
         )}
       </div>
 
+      {/* Quiet Count Summary Header */}
+      {sorted.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "8px",
+            fontSize: "12px",
+            color: "#64748B",
+            padding: "0 2px",
+          }}
+        >
+          <span>
+            {showAll
+              ? `Showing all ${sorted.length} reachable destinations`
+              : `Showing top ${visibleRows.length} of ${sorted.length} reachable destinations`}
+          </span>
+          {expanded && sorted.length > AUTO_SHOW_ALL_THRESHOLD && q.length === 0 && (
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              style={{
+                background: "transparent",
+                border: "none",
+                padding: 0,
+                fontSize: "12px",
+                fontWeight: 600,
+                color: "#005EA5",
+                cursor: "pointer",
+              }}
+            >
+              Show top {INITIAL_COLLAPSED_COUNT}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Unified Destination List */}
       <div class="web-card" style={{ overflow: "hidden" }}>
-        {filtered.length === 0 ? (
+        {visibleRows.length === 0 ? (
           <div style={{ padding: "20px 24px", textAlign: "center", fontSize: "13.5px", color: "#64748B" }}>
             {loadingNetwork
               ? "Searching network stations..."
               : otherMatches.length > 0
-                ? `No pre-listed destination matches "${search.trim()}" — select a reachable station below.`
+                ? `No direct destination matches "${search.trim()}" — select a reachable station below.`
                 : "No matching destinations found."}
           </div>
         ) : (
-          filtered.map((row, idx) => {
+          visibleRows.map((row, idx) => {
             const tripKey = `${station.slug}/${row.destSlug}`;
             const hasTripPage = indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
             const condenses = row.wdGrade === row.weGrade && row.wdGrade !== "—";
@@ -254,6 +363,27 @@ export default function StationBoard({
               <div key={`${row.destSlug}-${row.operatorSlug}`}>{content}</div>
             );
           })
+        )}
+
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            style={{
+              width: "100%",
+              padding: "13px 20px",
+              background: "#F8FAFC",
+              border: "none",
+              borderTop: "1px solid #E2E8F0",
+              fontSize: "13px",
+              fontWeight: 700,
+              color: "#005EA5",
+              cursor: "pointer",
+              textAlign: "center",
+            }}
+          >
+            Show all {sorted.length} reachable destinations (+{hiddenCount} more)
+          </button>
         )}
       </div>
 
