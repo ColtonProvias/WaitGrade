@@ -6,10 +6,11 @@ use serde::Deserialize;
 use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
 };
-use waitgrade_core::shard_io::LoadedShard;
+use waitgrade_core::raptor::{evaluate_multihop_trip as core_eval_multihop, MultihopEndpoint};
+use waitgrade_core::shard_io::{LoadedShard, LoadedTransferGraph};
 use waitgrade_core::types::StationImportanceMeta;
 
-const MAX_CACHED_SHARDS: usize = 8;
+const MAX_CACHED_SHARDS: usize = 16;
 
 struct LruShardCache {
     entries: Vec<(String, LoadedShard)>,
@@ -66,6 +67,7 @@ thread_local! {
     static SHARD_CACHE: RefCell<LruShardCache> = const { RefCell::new(LruShardCache::new()) };
     static RESULT_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static STATION_IMPORTANCE: RefCell<Option<HashMap<String, StationImportanceMeta>>> = const { RefCell::new(None) };
+    static TRANSFER_GRAPH: RefCell<Option<LoadedTransferGraph>> = const { RefCell::new(None) };
 }
 
 fn set_result(bytes: Vec<u8>) {
@@ -430,4 +432,123 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
             }
         }
     })
+}
+
+#[no_mangle]
+pub extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usize) -> i32 {
+    let bytes = unsafe { slice_from_raw(data_ptr, data_len) };
+    match LoadedTransferGraph::from_bytes(bytes) {
+        Ok(tg) => {
+            TRANSFER_GRAPH.with(|cell| {
+                *cell.borrow_mut() = Some(tg);
+            });
+            set_result(Vec::new());
+            1
+        }
+        Err(e) => set_error(&format!("failed to parse TransferGraph Cap'n Proto: {e}")),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn has_transfer_graph() -> i32 {
+    TRANSFER_GRAPH.with(|cell| i32::from(cell.borrow().is_some()))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MultihopFeedStopInput {
+    feed_id: String,
+    stop_ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EvaluateMultihopTripRequest {
+    origin_code: Option<String>,
+    origin_slug: String,
+    origin_name: String,
+    origin_feed_stops: Vec<MultihopFeedStopInput>,
+    dest_code: Option<String>,
+    dest_slug: String,
+    dest_name: String,
+    dest_feed_stops: Vec<MultihopFeedStopInput>,
+    feed_ids: Vec<String>,
+}
+
+#[no_mangle]
+pub extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usize) -> i32 {
+    let req_bytes = unsafe { slice_from_raw(req_ptr, req_len) };
+    let req: EvaluateMultihopTripRequest = match serde_json::from_slice(req_bytes) {
+        Ok(r) => r,
+        Err(e) => return set_error(&format!("invalid evaluate_multihop_trip JSON: {e}")),
+    };
+
+    let orig_fs: Vec<(String, Vec<String>)> = req
+        .origin_feed_stops
+        .into_iter()
+        .map(|item| (item.feed_id, item.stop_ids))
+        .collect();
+    let dest_fs: Vec<(String, Vec<String>)> = req
+        .dest_feed_stops
+        .into_iter()
+        .map(|item| (item.feed_id, item.stop_ids))
+        .collect();
+
+    let snapshot_res = SHARD_CACHE.with(|cache_cell| {
+        let cache = cache_cell.borrow();
+        let mut shard_refs = HashMap::with_capacity(req.feed_ids.len());
+        for fid in &req.feed_ids {
+            let Some(sh) = cache.get_ref(fid) else {
+                return Err(format!("feed shard '{fid}' not loaded in WASM cache"));
+            };
+            shard_refs.insert(fid.clone(), sh);
+        }
+        TRANSFER_GRAPH.with(|tg_cell| {
+            let tg_ref = tg_cell.borrow();
+            let empty_fallback;
+            let tg = match tg_ref.as_ref() {
+                Some(loaded) => loaded,
+                None => {
+                    empty_fallback = LoadedTransferGraph::empty();
+                    &empty_fallback
+                }
+            };
+            Ok(core_eval_multihop(
+                &MultihopEndpoint {
+                    code: req.origin_code.as_deref(),
+                    slug: &req.origin_slug,
+                    name: &req.origin_name,
+                    feed_stops: &orig_fs,
+                },
+                &MultihopEndpoint {
+                    code: req.dest_code.as_deref(),
+                    slug: &req.dest_slug,
+                    name: &req.dest_name,
+                    feed_stops: &dest_fs,
+                },
+                &shard_refs,
+                tg,
+                false,
+            ))
+        })
+    });
+
+    let maybe_snapshot = match snapshot_res {
+        Ok(s) => s,
+        Err(err) => return set_error(&err),
+    };
+
+    match maybe_snapshot {
+        Some(snap) => match serde_json::to_vec(&snap) {
+            Ok(bytes) => {
+                set_result(bytes);
+                1
+            }
+            Err(e) => set_error(&format!("failed to serialize TripSnapshot: {e}")),
+        },
+        None => {
+            set_result(Vec::new());
+            0
+        }
+    }
 }

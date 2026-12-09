@@ -9,6 +9,7 @@ feeds: "muni": {
 	"region":        "bay-area"
 	"defaultCity":   "San Francisco, CA"
 	"defaultLocode": "USSFO"
+	"tzOffsetMin":   -480
 	"codePrefix":    "MN"
 	"railOnly":      true
 	"excludeRouteTypes": [

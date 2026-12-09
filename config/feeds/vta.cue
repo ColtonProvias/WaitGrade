@@ -9,6 +9,7 @@ feeds: "vta": {
 	"region":                "bay-area"
 	"defaultCity":           "San Jose, CA"
 	"defaultLocode":         "USSJC"
+	"tzOffsetMin":           -480
 	"codePrefix":            "VT"
 	"railOnly":              false
 	"autoIndexRail":         true

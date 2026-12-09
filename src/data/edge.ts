@@ -33,6 +33,7 @@ const cachedShards = new Map<
 >();
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
 const wasmShardExpiry = new Map<string, number>();
+let wasmTransferGraphExpiry = 0;
 let wasmImportanceSyncedAt = 0;
 
 /** Emits a structured JSON log event for Cloudflare Workers observability. */
@@ -199,6 +200,121 @@ async function ensureWasmShardLoaded(
   }
 }
 
+async function ensureWasmTransferGraphLoaded(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+): Promise<boolean> {
+  const now = Date.now();
+  if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > now) {
+    return true;
+  }
+  try {
+    const bytes = await loadEdgeBytes(request, 'transfers.capnp.bin');
+    if (!bytes) {
+      return false;
+    }
+    evaluator.loadTransferGraph(bytes);
+    wasmTransferGraphExpiry = now + ISOLATE_TTL_MS;
+    return true;
+  } catch (err) {
+    logEdgeEvent('wasm_transfer_graph_load_error', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+}
+
+/**
+ * Selects the minimal set of transit feeds along shortest cross-feed paths connecting
+ * `origFeeds` and `destFeeds` (bounded by `maxFeeds`) for WASM multi-hop routing.
+ */
+export function selectReachableFeeds(
+  origFeeds: readonly string[],
+  destFeeds: readonly string[],
+  feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
+  maxFeeds = 12,
+): string[] {
+  if (!feedGraph || origFeeds.length === 0 || destFeeds.length === 0) {
+    return [];
+  }
+
+  const adj = new Map<string, Set<string>>();
+  const ensureNode = (k: string) => {
+    let s = adj.get(k);
+    if (!s) {
+      s = new Set<string>();
+      adj.set(k, s);
+    }
+    return s;
+  };
+  for (const [k, nbrs] of Object.entries(feedGraph)) {
+    const ks = ensureNode(k);
+    for (const n of nbrs) {
+      ks.add(n);
+      ensureNode(n).add(k);
+    }
+  }
+
+  const bfs = (starts: readonly string[]) => {
+    const dist = new Map<string, number>();
+    const q: string[] = [];
+    for (const f of starts) {
+      if (!dist.has(f)) {
+        dist.set(f, 0);
+        q.push(f);
+      }
+    }
+    for (let i = 0; i < q.length; i++) {
+      const cur = q[i];
+      const d = dist.get(cur) ?? 0;
+      for (const nxt of adj.get(cur) ?? []) {
+        if (!dist.has(nxt)) {
+          dist.set(nxt, d + 1);
+          q.push(nxt);
+        }
+      }
+    }
+    return dist;
+  };
+
+  const distO = bfs(origFeeds);
+  const distD = bfs(destFeeds);
+  let minSum = Number.POSITIVE_INFINITY;
+  for (const [f, doVal] of distO.entries()) {
+    const ddVal = distD.get(f);
+    if (ddVal !== undefined && doVal + ddVal < minSum) {
+      minSum = doVal + ddVal;
+    }
+  }
+  if (!Number.isFinite(minSum)) {
+    return [];
+  }
+
+  const picked = new Set<string>();
+  for (const f of origFeeds) {
+    picked.add(f);
+  }
+  for (const f of destFeeds) {
+    picked.add(f);
+  }
+
+  const ranked: Array<{fid: string; sum: number}> = [];
+  for (const f of adj.keys()) {
+    const sum = (distO.get(f) ?? 999) + (distD.get(f) ?? 999);
+    if (sum <= minSum) {
+      ranked.push({fid: f, sum});
+    }
+  }
+  ranked.sort((a, b) => a.sum - b.sum || a.fid.localeCompare(b.fid));
+  for (const {fid} of ranked) {
+    if (picked.size >= maxFeeds) {
+      break;
+    }
+    picked.add(fid);
+  }
+  return Array.from(picked).sort();
+}
+
 function syncWasmStationImportance(
   evaluator: WasmShardEvaluator,
   index: SiteIndex,
@@ -341,78 +457,159 @@ export async function resolveOrEvaluateTripEdge(
       sharedPairs.push({feedId, origStopId, destStopId});
     }
   }
-  if (sharedPairs.length === 0) {
-    return null;
-  }
 
-  const evaluator = await getWasmEvaluator();
-  if (evaluator) {
-    const loadedFlags = await Promise.all(
-      sharedPairs.map((p) =>
-        ensureWasmShardLoaded(request, evaluator, p.feedId),
-      ),
-    );
-    const ready =
-      loadedFlags.every(Boolean) &&
-      sharedPairs.every((p) =>
-        evaluator.hasShard(p.feedId.trim().toLowerCase()),
+  let sharedResult: TripSnapshot | null = null;
+  if (sharedPairs.length > 0) {
+    const evaluator = await getWasmEvaluator();
+    if (evaluator) {
+      const loadedFlags = await Promise.all(
+        sharedPairs.map((p) =>
+          ensureWasmShardLoaded(request, evaluator, p.feedId),
+        ),
       );
-    if (ready) {
-      try {
-        return evaluator.evaluateTrip({
+      const ready =
+        loadedFlags.every(Boolean) &&
+        sharedPairs.every((p) =>
+          evaluator.hasShard(p.feedId.trim().toLowerCase()),
+        );
+      if (ready) {
+        try {
+          sharedResult = evaluator.evaluateTrip({
+            originCode: origSt.code,
+            originSlug: origSt.slug,
+            originName: origSt.name,
+            destCode: destSt.code,
+            destSlug: destSt.slug,
+            destName: destSt.name,
+            shardEntries: sharedPairs.map((p) => ({
+              feedId: p.feedId,
+              origStopIds: normalizeStopIdList(p.origStopId),
+              destStopIds: normalizeStopIdList(p.destStopId),
+            })),
+          });
+        } catch (err) {
+          logEdgeEvent('wasm_trip_eval_fallback', {
+            originSlug: origSt.slug,
+            destSlug: destSt.slug,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+
+    if (!sharedResult) {
+      const shards = await Promise.all(
+        sharedPairs.map((p) => loadEdgeShard(request, p.feedId)),
+      );
+      const shardEntries: Array<{
+        shard: FeedScheduleShard;
+        origStopId: string | readonly string[];
+        destStopId: string | readonly string[];
+      }> = [];
+      for (let i = 0; i < sharedPairs.length; i++) {
+        const shard = shards[i];
+        if (shard) {
+          shardEntries.push({
+            shard,
+            origStopId: sharedPairs[i].origStopId,
+            destStopId: sharedPairs[i].destStopId,
+          });
+        }
+      }
+      if (shardEntries.length > 0) {
+        sharedResult = evaluateTripAcrossShards({
           originCode: origSt.code,
           originSlug: origSt.slug,
           originName: origSt.name,
           destCode: destSt.code,
           destSlug: destSt.slug,
           destName: destSt.name,
-          shardEntries: sharedPairs.map((p) => ({
-            feedId: p.feedId,
-            origStopIds: normalizeStopIdList(p.origStopId),
-            destStopIds: normalizeStopIdList(p.destStopId),
-          })),
-        });
-      } catch (err) {
-        logEdgeEvent('wasm_trip_eval_fallback', {
-          originSlug: origSt.slug,
-          destSlug: destSt.slug,
-          error: err instanceof Error ? err.message : String(err),
+          shardEntries,
         });
       }
     }
   }
 
-  const shards = await Promise.all(
-    sharedPairs.map((p) => loadEdgeShard(request, p.feedId)),
-  );
-  const shardEntries: Array<{
-    shard: FeedScheduleShard;
-    origStopId: string | readonly string[];
-    destStopId: string | readonly string[];
-  }> = [];
-  for (let i = 0; i < sharedPairs.length; i++) {
-    const shard = shards[i];
-    if (shard) {
-      shardEntries.push({
-        shard,
-        origStopId: sharedPairs[i].origStopId,
-        destStopId: sharedPairs[i].destStopId,
-      });
-    }
+  if (sharedResult) {
+    return sharedResult;
   }
-  if (shardEntries.length === 0) {
+
+  return evaluateMultihopFromEdge(request, index, origSt, destSt);
+}
+
+async function evaluateMultihopFromEdge(
+  request: Request,
+  index: SiteIndex,
+  origSt: SiteIndex['stations'][number],
+  destSt: SiteIndex['stations'][number],
+): Promise<TripSnapshot | null> {
+  if (!origSt.feedStops || !destSt.feedStops) {
+    return null;
+  }
+  const origFeedKeys = Object.keys(origSt.feedStops);
+  const destFeedKeys = Object.keys(destSt.feedStops);
+  const neededFeeds = selectReachableFeeds(
+    origFeedKeys,
+    destFeedKeys,
+    index.feedGraph,
+  );
+  if (neededFeeds.length === 0) {
     return null;
   }
 
-  return evaluateTripAcrossShards({
-    originCode: origSt.code,
-    originSlug: origSt.slug,
-    originName: origSt.name,
-    destCode: destSt.code,
-    destSlug: destSt.slug,
-    destName: destSt.name,
-    shardEntries,
-  });
+  const evaluator = await getWasmEvaluator();
+  if (!evaluator) {
+    return null;
+  }
+
+  try {
+    const [, shardFlags] = await Promise.all([
+      ensureWasmTransferGraphLoaded(request, evaluator),
+      Promise.all(
+        neededFeeds.map((f) => ensureWasmShardLoaded(request, evaluator, f)),
+      ),
+    ]);
+    const loadedFeeds = neededFeeds.filter(
+      (f, i) => shardFlags[i] && evaluator.hasShard(f.trim().toLowerCase()),
+    );
+    if (loadedFeeds.length === 0) {
+      return null;
+    }
+    const loadedSet = new Set(loadedFeeds);
+    const originFeedStops = Object.entries(origSt.feedStops)
+      .filter(([f]) => loadedSet.has(f))
+      .map(([feedId, val]) => ({
+        feedId,
+        stopIds: normalizeStopIdList(val),
+      }));
+    const destFeedStops = Object.entries(destSt.feedStops)
+      .filter(([f]) => loadedSet.has(f))
+      .map(([feedId, val]) => ({
+        feedId,
+        stopIds: normalizeStopIdList(val),
+      }));
+    if (originFeedStops.length === 0 || destFeedStops.length === 0) {
+      return null;
+    }
+    return evaluator.evaluateMultihopTrip({
+      originCode: origSt.code,
+      originSlug: origSt.slug,
+      originName: origSt.name,
+      originFeedStops,
+      destCode: destSt.code,
+      destSlug: destSt.slug,
+      destName: destSt.name,
+      destFeedStops,
+      feedIds: loadedFeeds,
+    });
+  } catch (err) {
+    logEdgeEvent('wasm_multihop_eval_error', {
+      originSlug: origSt.slug,
+      destSlug: destSt.slug,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 /** Resolves a precompiled station snapshot or synthesizes one from feed shards. */
@@ -621,7 +818,7 @@ export async function cachedEdgeResponse(
     'Content-Type': contentType,
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-    'X-WaitGrade-Spec': '0.2',
+    'X-WaitGrade-Spec': '0.3',
     ETag: etag,
     'Cache-Control': status === 200 ? CACHE_HEADER : 'no-store',
   };

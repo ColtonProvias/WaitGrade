@@ -18,6 +18,28 @@ interface WasmExports extends WebAssembly.Exports {
   evaluate_trip: (reqPtr: number, reqLen: number) => number;
   evaluate_station_hub: (reqPtr: number, reqLen: number) => number;
   evaluate_raw_od: (reqPtr: number, reqLen: number) => number;
+  load_transfer_graph: (dataPtr: number, dataLen: number) => number;
+  has_transfer_graph: () => number;
+  evaluate_multihop_trip: (reqPtr: number, reqLen: number) => number;
+}
+
+/** Origin or destination stop IDs belonging to one agency feed for multi-hop routing. */
+export interface MultihopFeedStopInput {
+  feedId: string;
+  stopIds: string[];
+}
+
+/** Input parameters for cross-agency multi-hop evaluation via WASM Range-RAPTOR. */
+export interface MultihopTripRequest {
+  originCode?: string;
+  originSlug: string;
+  originName: string;
+  originFeedStops: MultihopFeedStopInput[];
+  destCode?: string;
+  destSlug: string;
+  destName: string;
+  destFeedStops: MultihopFeedStopInput[];
+  feedIds: string[];
 }
 
 /** Feed entry passed to `WasmShardEvaluator.evaluateTrip`. */
@@ -94,6 +116,9 @@ function assertWasmExports(
     'evaluate_trip',
     'evaluate_station_hub',
     'evaluate_raw_od',
+    'load_transfer_graph',
+    'has_transfer_graph',
+    'evaluate_multihop_trip',
   ];
   for (const name of required) {
     if (!(name in rawExports)) {
@@ -233,6 +258,36 @@ export class WasmShardEvaluator {
     );
     if (rc < 0) {
       throw new Error(this.readResultText() || 'evaluate_raw_od failed');
+    }
+    if (rc === 0) {
+      return null;
+    }
+    return JSON.parse(this.readResultText()) as TripSnapshot;
+  }
+
+  /** Decodes and caches the Cap'n Proto TransferGraph binary (`transfers.capnp.bin`). */
+  loadTransferGraph(capnpBytes: Uint8Array): void {
+    const rc = this.withAllocatedBytes(capnpBytes, (dataPtr, dataLen) =>
+      this.exports.load_transfer_graph(dataPtr, dataLen),
+    );
+    if (rc < 0) {
+      throw new Error(this.readResultText() || 'loadTransferGraph failed');
+    }
+  }
+
+  /** Checks whether the TransferGraph binary is currently loaded in WASM memory. */
+  hasTransferGraph(): boolean {
+    return this.exports.has_transfer_graph() === 1;
+  }
+
+  /** Evaluates a cross-agency multi-hop itinerary via WASM Range-RAPTOR. */
+  evaluateMultihopTrip(req: MultihopTripRequest): TripSnapshot | null {
+    const payload = this.encoder.encode(JSON.stringify(req));
+    const rc = this.withAllocatedBytes(payload, (ptr, len) =>
+      this.exports.evaluate_multihop_trip(ptr, len),
+    );
+    if (rc < 0) {
+      throw new Error(this.readResultText() || 'evaluate_multihop_trip failed');
     }
     if (rc === 0) {
       return null;

@@ -49,6 +49,7 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(cfg.feeds.length).toBe(13);
     expect(cfg.regions.length).toBe(4);
     expect(cfg.curated.length).toBe(2);
+    expect(cfg.transfers?.length ?? 0).toBeGreaterThanOrEqual(8);
     expect(Object.keys(cfg.cityLocodeMap).length).toBeGreaterThanOrEqual(70);
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
       true,
@@ -129,6 +130,22 @@ regions: nyc: crosswalks: [{
 regions: nyc: featuredTrips: [{
   origin: "USSFO-MLBR"
   dest: "USSFO-EMBR"
+}]
+`,
+      ),
+    ).toBe(false);
+
+    expect(
+      runCueVetNegative(
+        'config/transfers/bad_transfer_fk.cue',
+        `package transfers
+transfers: [{
+  fromFeed: "caltrain"
+  fromStopId: "san_francisco"
+  toFeed: "nonexistent"
+  toStopId: "FOO"
+  walkMin: 12
+  kind: "street-walk"
 }]
 `,
       ),

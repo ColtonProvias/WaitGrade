@@ -9,6 +9,7 @@ feeds: "mta-subway": {
 	"region":                "nyc"
 	"defaultCity":           "New York, NY"
 	"defaultLocode":         "USNYC"
+	"tzOffsetMin":           -300
 	"codePrefix":            "NY"
 	"railOnly":              true
 	"mergeTransfers":        true

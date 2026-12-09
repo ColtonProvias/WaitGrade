@@ -310,6 +310,98 @@ pub struct TripComparison {
     pub we_h_eff: Option<f64>,
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TransferKind {
+    InStation,
+    SameComplex,
+    StreetWalk,
+}
+
+impl TransferKind {
+    pub fn to_capnp(self) -> schedule_shard_capnp::TransferKind {
+        match self {
+            Self::InStation => schedule_shard_capnp::TransferKind::InStation,
+            Self::SameComplex => schedule_shard_capnp::TransferKind::SameComplex,
+            Self::StreetWalk => schedule_shard_capnp::TransferKind::StreetWalk,
+        }
+    }
+
+    pub fn from_capnp(k: schedule_shard_capnp::TransferKind) -> Self {
+        match k {
+            schedule_shard_capnp::TransferKind::InStation => Self::InStation,
+            schedule_shard_capnp::TransferKind::SameComplex => Self::SameComplex,
+            schedule_shard_capnp::TransferKind::StreetWalk => Self::StreetWalk,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferEdgeRecord {
+    pub from_feed: String,
+    pub from_stop_id: String,
+    pub to_feed: String,
+    pub to_stop_id: String,
+    pub walk_min: u8,
+    pub kind: TransferKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferGraphFile {
+    pub schema_version: u16,
+    pub edges: Vec<TransferEdgeRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JourneyTransfer {
+    pub at_stop_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_stop_name: Option<String>,
+    pub walk_min: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TransferKind>,
+    pub wait_min_typical: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JourneyLeg {
+    pub feed_id: String,
+    pub operator: String,
+    pub service_name: String,
+    pub mode: ModeCode,
+    pub from_stop_name: String,
+    pub to_stop_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ride_min_typical: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_after: Option<JourneyTransfer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferSummary {
+    pub max_transfers: u8,
+    pub typical_transfers: u8,
+    pub includes_walk_transfer: bool,
+    pub total_walk_min_typical: u16,
+    pub spans_multiple_days: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_walk: Option<JourneyTransfer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub egress_walk: Option<JourneyTransfer>,
+    pub representative_legs: Vec<JourneyLeg>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottleneck_note: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TripSnapshot {
@@ -333,6 +425,8 @@ pub struct TripSnapshot {
     pub source: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comparisons: Option<Vec<TripComparison>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_summary: Option<TransferSummary>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -564,6 +658,8 @@ pub struct FeedScheduleShard {
     pub name: String,
     pub default_mode: ModeCode,
     pub allow_transfers: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz_offset_min: Option<i16>,
     pub dates: ServiceDates,
     pub stops: Vec<FeedStopRecord>,
     pub routes: Vec<FeedRouteRecord>,

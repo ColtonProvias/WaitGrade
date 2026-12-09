@@ -139,6 +139,9 @@ def run_http_smoke(base_url: str) -> None:
         "/trip/usnyc-tsq/usnyc-usq",
         "/trip/uschi-clk/uschi-ord",
         "/trip/uschi-cus/uschi-npv",
+        "/trip/ussjc-snv/ussfo-sfo",
+        "/trip/uschi-cus/uschi-ord",
+        "/trip/ussjc-snv/usamr-gnb",
         "/trip/jptyo-tyo/jposa-sos",
         "/trip/jpkyo-kyo/jptyo-tyo",
     ]
@@ -154,13 +157,20 @@ def run_http_smoke(base_url: str) -> None:
         )
         if route == "/spec":
             spec_text = body.decode("utf-8")
-            assert "v0.2" in spec_text, "Expected v0.2 in /spec page"
-            assert "Station-Size Transfer Penalty" in spec_text, (
-                "Expected transfer penalty docs in /spec"
+            assert "v0.3" in spec_text, "Expected v0.3 in /spec page"
+            assert "Walk Discomfort Penalty" in spec_text, (
+                "Expected walk discomfort penalty docs in /spec"
+            )
+            assert "3-Layer Walkable Transfer Graph" in spec_text, (
+                "Expected 3-layer transfer graph docs in /spec"
             )
             assert "Weekday Peak vs. Midday" in spec_text, (
                 "Expected weekday peak/midday docs in /spec"
             )
+            assert (
+                "07:00\u201309:00" in spec_text
+                and "16:30\u201318:30" in spec_text
+            ), "Expected narrowed 2h weekday peak windows in /spec"
 
     # Removed pages must return 404
     for removed in ["/studio", "/calculator", "/line/caltrain/mainline"]:
@@ -193,15 +203,15 @@ def run_http_smoke(base_url: str) -> None:
     assert h_hdrs.get("access-control-allow-origin") == "*", (
         "Missing CORS header on health"
     )
-    assert h_hdrs.get("x-waitgrade-spec") == "0.2", (
-        "Missing spec header 0.2 on health"
+    assert h_hdrs.get("x-waitgrade-spec") == "0.3", (
+        "Missing spec header 0.3 on health"
     )
     assert h_hdrs.get("cache-control") == "no-store", (
         f"Expected no-store on health, got {h_hdrs.get('cache-control')}"
     )
     health_json = json.loads(h_body.decode("utf-8"))
     assert health_json.get("ok") is True
-    assert health_json.get("specVersion") == "0.2"
+    assert health_json.get("specVersion") == "0.3"
 
     # Cached snapshot API routes + headers + ETag 304 check
     api_routes = [
@@ -218,6 +228,9 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/trip/usbrl-ctburlingame/ussjc-snv",
         "/api/v1/trip/usnyc-tsq/usnyc-usq",
         "/api/v1/trip/uschi-clk/uschi-ord",
+        "/api/v1/trip/ussjc-snv/ussfo-sfo",
+        "/api/v1/trip/uschi-cus/uschi-ord",
+        "/api/v1/trip/ussjc-snv/usamr-gnb",
         "/api/v1/od/bart/EMBR/DALY",
         "/api/v1/od/bart/POWL/MCAR",
     ]
@@ -230,8 +243,8 @@ def run_http_smoke(base_url: str) -> None:
         assert hdrs.get("access-control-allow-origin") == "*", (
             f"Missing CORS header on {route}"
         )
-        assert hdrs.get("x-waitgrade-spec") == "0.2", (
-            f"Missing spec header 0.2 on {route}"
+        assert hdrs.get("x-waitgrade-spec") == "0.3", (
+            f"Missing spec header 0.3 on {route}"
         )
         etag = hdrs.get("etag")
         assert etag, f"Missing ETag header on {route}"
@@ -253,6 +266,24 @@ def run_http_smoke(base_url: str) -> None:
                 f"Unexpected Kodama grade: {data}"
             )
             assert abs(tier["summary"]["weekdayHEff"] - 41.5) <= 0.3
+        if route in {
+            "/api/v1/trip/ussjc-snv/ussfo-sfo",
+            "/api/v1/trip/uschi-cus/uschi-ord",
+            "/api/v1/trip/ussjc-snv/usamr-gnb",
+        }:
+            summary = data.get("transferSummary")
+            assert isinstance(summary, dict), (
+                f"Expected transferSummary on multi-hop API {route}: {data}"
+            )
+            legs = summary.get("representativeLegs") or []
+            assert len(legs) >= 1, (
+                f"Expected representativeLegs on multi-hop API {route}: {data}"
+            )
+            if route == "/api/v1/trip/ussjc-snv/usamr-gnb":
+                assert summary.get("spansMultipleDays") is True, (
+                    "Expected spansMultipleDays=True on "
+                    f"Sunnyvale->Greensburg: {summary}"
+                )
 
     # Edge SVG badge routes (including coercion of deprecated lockup=none)
     svg_routes = [
@@ -366,6 +397,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/trip/ussfo-embr/ussfo-daly",
             "/trip/usnyc-tsq/usnyc-usq",
             "/trip/jpkyo-kyo/jptyo-tyo",
+            "/trip/ussjc-snv/usamr-gnb",
         ]:
             mobile_page.goto(f"{base_url}{route}", wait_until="networkidle")
             sw = mobile_page.evaluate("document.documentElement.scrollWidth")
@@ -578,6 +610,25 @@ def run_browser_e2e(base_url: str) -> None:
             assert expected_tok in nyc_body, (
                 f"Expected {expected_tok!r} on Times Sq -> Union Sq"
             )
+
+        # Multi-hop cross-country trip: Sunnyvale -> Greensburg
+        page.goto(
+            f"{base_url}/trip/ussjc-snv/usamr-gnb", wait_until="networkidle"
+        )
+        multihop_body = page.inner_text("body")
+        for expected_tok in [
+            "Representative journey & transfers",
+            "Multi-day",
+            "07:00\u201309:00",
+        ]:
+            assert expected_tok in multihop_body, (
+                f"Expected {expected_tok!r} on Sunnyvale -> Greensburg"
+            )
+        leg_count = page.locator(".trip-journey-leg").count()
+        assert leg_count >= 4, (
+            "Expected >= 4 journey legs on Sunnyvale -> Greensburg, "
+            f"got {leg_count}"
+        )
 
         # Design page: lockup=none removed from dropdown
         page.goto(f"{base_url}/design", wait_until="networkidle")

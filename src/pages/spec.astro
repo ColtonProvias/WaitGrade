@@ -6,15 +6,15 @@ export const prerender = true;
 ---
 
 <BaseLayout
-  title="WaitGrade Specification (v0.2)"
-  description="Formal v0.2 specification for WaitGrade distance tiers, 18-hour active window maintenance forgiveness, squared-gap headway weighting, station-size transfer penalties, weekday peak/midday breakdowns, and multi-tier grading."
+  title="WaitGrade Specification (v0.3)"
+  description="Formal v0.3 specification for WaitGrade distance tiers, 18-hour active window maintenance forgiveness, squared-gap headway weighting, multi-agency walkable transfer Range-RAPTOR, UTC timezone normalization, weekday 2h peak/midday breakdowns, and multi-tier grading."
   activeNav="about"
 >
   <div class="page-wrap page-wrap--editorial">
     <div class="container-narrow page-stack">
       <div>
         <div class="page-kicker page-kicker--spec">
-          SPECIFICATION · WAITGRADE DRAFT v0.2
+          SPECIFICATION · WAITGRADE DRAFT v0.3
         </div>
         <h1 class="page-title page-title--mb8">
           Transit Frequency &amp; Convenience Grading Specification
@@ -82,7 +82,9 @@ export const prerender = true;
       </section>
 
       <section class="web-card spec-card">
-        <h2 class="spec-h2">2. Core Equations</h2>
+        <h2 class="spec-h2">
+          2. Core Equations &amp; Multi-Hop Transfer Model
+        </h2>
         <div class="spec-equations">
           <div>
             <strong>Active Day Window:</strong>{' '}
@@ -93,28 +95,59 @@ export const prerender = true;
           </div>
           <div>
             <strong>
-              Station-Size Transfer Penalty (<code>P_xfer</code>):
+              Station-Size &amp; Walk Discomfort Penalty (<code>P_xfer</code>):
             </strong>{' '}
-            One-transfer itineraries add a deterministic friction penalty keyed
-            to how many distinct services call at the interchange station:{' '}
+            Same-feed in-station transfers add a hub complexity penalty keyed to
+            distinct services calling at the interchange:{' '}
             <code>≤ 2 lines → 4m</code>, <code>3–4 lines → 5m</code>,{' '}
-            <code>5–7 lines → 7m</code>, <code>≥ 8 lines → 9m</code> (direct
-            rides have <code>P_xfer = 0m</code>).
+            <code>5–7 lines → 7m</code>, <code>≥ 8 lines → 9m</code>. Walkable
+            or cross-agency transfers add{' '}
+            <code>
+              max(P_hub(u), P_hub(v)) + round(0.5 × walk_min) + (2m if
+              cross_agency)
+            </code>{' '}
+            per hop (direct rides have <code>P_xfer = 0m</code>).
+          </div>
+          <div>
+            <strong>
+              3-Layer Walkable Transfer Graph &amp; Eligibility Caps:
+            </strong>{' '}
+            Cross-agency links combine curated overrides (up to <code>30m</code>
+            ), co-located station complexes, and spatial-grid footpaths with{' '}
+            <code>walk_min = ceil(2 + 1.3 × dist_m / 75)</code> (capped at{' '}
+            <code>15m</code> for ordinary stops, <code>25m</code> between major
+            rail hubs). Per-trip eligibility requires{' '}
+            <code>walk_min ≤ 15m</code> for Urban (<code>20m</code> within same
+            complex), <code>≤ 20m</code> for Regional, and <code>≤ 30m</code>{' '}
+            for Inter-City and Long-Distance.
+          </div>
+          <div>
+            <strong>
+              Tier-Scaled Boarding &amp; Slack Windows (Range-RAPTOR):
+            </strong>{' '}
+            Schedules normalize per feed to UTC before connecting across time
+            zones, converting origin departures back to origin local clock time.
+            A connection requires{' '}
+            <code>min_gap ≤ wait ≤ min_gap + max_slack</code>, where{' '}
+            <code>min_gap = max(walk_min, board_buf)</code> (<code>2m</code>{' '}
+            Urban, <code>2m/4m</code> Regional, <code>10m</code> Inter-City,{' '}
+            <code>20m</code> Long-Distance) and{' '}
+            <code>max_slack = max(slack_prev, slack_next)</code> (
+            <code>15m</code> Urban, <code>40m</code> Regional, <code>120m</code>{' '}
+            Inter-City, <code>300m</code> Long-Distance). Max transfers scale by
+            tier (<code>2 / 2 / 3 / 4</code>, with a 5-day horizon for
+            Long-Distance).
           </div>
           <div>
             <strong>Generalized Pareto Overtake Filter:</strong> Compute{' '}
-            <code>eff_arr(i) = arr(i) + P_xfer(i)</code>. Discard departure{' '}
+            <code>eff_arr(i) = arr(i) + Σ P_xfer(i)</code>. Discard departure{' '}
             <var>a</var> if a later departure <var>b</var> leaves strictly later
             (<code>dep(b) &gt; dep(a)</code>) with lower generalized arrival (
-            <code>eff_arr(b) &lt; eff_arr(a)</code>). Same-departure ties prefer
-            direct trains first, then shorter physical arrival.
-          </div>
-          <div>
-            <strong>1-Transfer Physical Cap:</strong> Timed connections require
-            layover <code>w ∈ [max(2m, min_transfer_time), 15m]</code> and total
-            physical duration <code>≤ max(1.25 × T_base, T_base + 10 min)</code>
-            . Reported ride durations (<code>fastestDurMin</code>,{' '}
-            <code>medianDurMin</code>) always reflect physical clock time.
+            <code>eff_arr(b) &lt; eff_arr(a)</code>) and physical duration
+            within <code>max(1.25 × T_base, T_base + 10 min)</code>. Reported
+            ride durations (<code>fastestDurMin</code>,{' '}
+            <code>medianDurMin</code>) always reflect true physical clock time
+            including walks and waits.
           </div>
           <div>
             <strong>Squared-Gap Headway:</strong> Excise the contiguous{' '}
@@ -175,21 +208,21 @@ export const prerender = true;
         <h2 class="spec-h2">5. Weekday Peak vs. Midday Breakdown</h2>
         <p class="spec-copy">
           Every trip and service tier exposes a supporting weekday diagnostic
-          across three fixed daytime windows without changing the 18-hour
+          across three focused daytime windows without changing the 18-hour
           headline grade:
         </p>
         <ul class="spec-list">
           <li>
-            <strong>AM Peak (06:30–09:30):</strong> 180-minute morning commute
-            window (<code>[390, 570)</code> minutes past midnight).
+            <strong>AM Peak (07:00–09:00):</strong> 120-minute core morning
+            commute window (<code>[420, 540)</code> minutes past midnight).
           </li>
           <li>
-            <strong>Midday (09:30–16:00):</strong> 390-minute off-peak daytime
-            window (<code>[570, 960)</code>).
+            <strong>Midday (10:00–15:00):</strong> 300-minute off-peak daytime
+            window (<code>[600, 900)</code>).
           </li>
           <li>
-            <strong>PM Peak (16:00–19:00):</strong> 180-minute evening commute
-            window (<code>[960, 1140)</code>).
+            <strong>PM Peak (16:30–18:30):</strong> 120-minute core evening
+            commute window (<code>[990, 1110)</code>).
           </li>
           <li>
             <strong>Window Integral:</strong> Each window uses the exact

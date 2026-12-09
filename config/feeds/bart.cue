@@ -9,6 +9,7 @@ feeds: "bart": {
 	"region":                "bay-area"
 	"defaultCity":           "Bay Area, CA"
 	"defaultLocode":         "USSFO"
+	"tzOffsetMin":           -480
 	"codePrefix":            ""
 	"railOnly":              true
 	"autoIndexRail":         true

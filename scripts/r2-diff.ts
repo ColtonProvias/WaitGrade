@@ -6,7 +6,7 @@ export interface ManifestEntry {
 export interface SnapshotManifest {
   contentSha256?: string;
   generatedAt?: string;
-  specVersion: '0.2' | '0.1';
+  specVersion: '0.3' | '0.2' | '0.1';
   totalFiles: number;
   totalBytes: number;
   files: Record<string, ManifestEntry>;

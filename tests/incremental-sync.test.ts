@@ -125,7 +125,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     });
     expect(raw.indexOf('"bart"')).toBeLessThan(raw.indexOf('"mta"'));
     const parsed = parseFeedStateJson(raw);
-    expect(parsed.specVersion).toBe('0.2');
+    expect(parsed.specVersion).toBe('0.3');
     expect(Object.keys(parsed.feeds)).toEqual(['bart', 'mta']);
   });
 

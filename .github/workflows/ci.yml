@@ -147,6 +147,7 @@ jobs:
               "dist/client/explore/index.html",
               "dist/client/data/v1/index.json",
               "dist/client/data/v1/manifest.json",
+              "dist/client/data/v1/transfers.capnp.bin",
               "dist/client/data/v1/feeds/bart.schedule.json",
               "dist/client/data/v1/feeds/caltrain.schedule.json",
               "dist/client/data/v1/feeds/mta-subway.schedule.json",
@@ -258,10 +259,13 @@ jobs:
             echo "Live health check passed on ${BASE}: ${BODY}"
             curl -fsSL -o /dev/null "${BASE}/station/times-sq-42-st" || return 1
             curl -fsSL -o /dev/null "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
+            curl -fsSL -o /dev/null "${BASE}/data/v1/transfers.capnp.bin" || return 1
             STAT=$(curl -fsSL "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT" || return 1
             TRIP=$(curl -fsSL "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.combined || !d.combined.summary) process.exit(1);' "$TRIP" || return 1
+            MULTIHOP=$(curl -fsSL "${BASE}/api/v1/trip/ussjc-snv/ussfo-sfo") || return 1
+            node -e 'const d = JSON.parse(process.argv[1]); if (!d.transferSummary || !Array.isArray(d.transferSummary.representativeLegs) || d.transferSummary.representativeLegs.length < 2) process.exit(1);' "$MULTIHOP" || return 1
             echo "Live station, trip & Cap'n Proto WASM edge API checks passed on ${BASE}."
             return 0
           }
