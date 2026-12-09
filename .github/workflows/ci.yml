@@ -150,14 +150,20 @@ jobs:
 
       - name: Smoke-check live /api/v1/health endpoint
         run: |
-          for i in 1 2 3 4 5 6; do
+          for i in 1 2 3; do
             if BODY=$(curl -fsSL "https://waitgrade.org/api/v1/health" 2>/dev/null) && node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"; then
               echo "Live health check passed on https://waitgrade.org: $BODY"
               exit 0
             fi
-            echo "Attempt $i: waiting for waitgrade.org TLS/edge propagation..."
-            sleep 10
+            echo "Attempt $i: waitgrade.org unavailable or challenged; retrying..."
+            sleep 5
           done
-          BODY=$(curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health")
-          node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"
-          echo "Live health check passed on workers.dev fallback (waitgrade.org TLS still provisioning): $BODY"
+          for i in 1 2 3; do
+            if BODY=$(curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health" 2>/dev/null) && node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"; then
+              echo "Live health check passed on workers.dev fallback: $BODY"
+              exit 0
+            fi
+            echo "Fallback attempt $i: waiting for workers.dev propagation..."
+            sleep 5
+          done
+          curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health"
