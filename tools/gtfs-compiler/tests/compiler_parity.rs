@@ -22,6 +22,40 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn resolve_fixture(filename: &str) -> PathBuf {
+    if let Ok(dir) = env::var("WAITGRADE_FIXTURES_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            let p = Path::new(trimmed).join(filename);
+            if p.exists() {
+                return p;
+            }
+        }
+    }
+    if let Ok(srcdir) = env::var("TEST_SRCDIR") {
+        let p = Path::new(&srcdir)
+            .join("_main")
+            .join("tests")
+            .join("fixtures")
+            .join(filename);
+        if p.exists() {
+            return p;
+        }
+    }
+    let rel = PathBuf::from("tests").join("fixtures").join(filename);
+    if rel.exists() {
+        return rel;
+    }
+    repo_root().join("tests").join("fixtures").join(filename)
+}
+
+fn temp_base_dir(root: &Path) -> PathBuf {
+    if let Some(t) = env::var_os("TEST_TMPDIR") {
+        return PathBuf::from(t);
+    }
+    root.join("target")
+}
+
 fn resolve_cue_binary() -> PathBuf {
     if let Ok(path_var) = env::var("PATH") {
         for dir in env::split_paths(&path_var) {
@@ -41,6 +75,23 @@ fn resolve_cue_binary() -> PathBuf {
 }
 
 fn export_cue_config(root: &Path) -> LoadedDataConfig {
+    if let Ok(cfg_path) = env::var("WAITGRADE_EXPORTED_CONFIG") {
+        let trimmed = cfg_path.trim();
+        if !trimmed.is_empty() {
+            let direct = Path::new(trimmed);
+            let resolved = if direct.exists() {
+                direct.to_path_buf()
+            } else if let Ok(srcdir) = env::var("TEST_SRCDIR") {
+                Path::new(&srcdir).join("_main").join(direct)
+            } else {
+                root.join(direct)
+            };
+            let raw = fs::read(&resolved).unwrap_or_else(|e| {
+                panic!("failed reading WAITGRADE_EXPORTED_CONFIG {}: {e}", resolved.display())
+            });
+            return serde_json::from_slice(&raw).expect("failed parsing WAITGRADE_EXPORTED_CONFIG");
+        }
+    }
     let cue = resolve_cue_binary();
     let out = Command::new(&cue)
         .args(["export", "./config", "-e", "exportedConfig", "--out", "json"])
@@ -133,10 +184,19 @@ fn first_json_diff(path: &str, a: &Value, b: &Value) -> Option<String> {
 }
 
 #[test]
-fn compile_mini_gtfs_fixture_deterministic() {
+fn exported_config_loads_and_validates() {
     let root = repo_root();
-    let zip_bytes = fs::read(root.join("tests/fixtures/mini_gtfs.zip"))
-        .expect("read tests/fixtures/mini_gtfs.zip");
+    let cfg = export_cue_config(&root);
+    assert_eq!(cfg.feeds.len(), 13);
+    assert_eq!(cfg.regions.len(), 4);
+    assert_eq!(cfg.curated.len(), 2);
+    assert!(cfg.feeds.iter().any(|f| f.id == "caltrain"));
+}
+
+#[test]
+fn compile_mini_gtfs_fixture_deterministic() {
+    let zip_bytes =
+        fs::read(resolve_fixture("mini_gtfs.zip")).expect("read tests/fixtures/mini_gtfs.zip");
 
     let mut feed1 = GtfsFeed::from_zip_bytes("Mini Fixture", &zip_bytes, true, None)
         .expect("parse mini_gtfs.zip");
@@ -283,9 +343,10 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     }
 
     let config = export_cue_config(&root);
-    let out_a = root.join("target/test-rust-v1-a");
-    let out_b = root.join("target/test-rust-v1-b");
-    let out_capnp_only = root.join("target/test-rust-v1-capnp-only");
+    let tmp_root = temp_base_dir(&root);
+    let out_a = tmp_root.join("test-rust-v1-a");
+    let out_b = tmp_root.join("test-rust-v1-b");
+    let out_capnp_only = tmp_root.join("test-rust-v1-capnp-only");
     let _ = fs::remove_dir_all(&out_a);
     let _ = fs::remove_dir_all(&out_b);
     let _ = fs::remove_dir_all(&out_capnp_only);
@@ -324,7 +385,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     }
 
     // Verify pure .capnp.bin input path produces identical index/stations/trips/capnp shards
-    let capnp_in_dir = root.join("target/test-capnp-shards-in");
+    let capnp_in_dir = tmp_root.join("test-capnp-shards-in");
     let _ = fs::remove_dir_all(&capnp_in_dir);
     fs::create_dir_all(&capnp_in_dir).unwrap();
     for ent in fs::read_dir(&baseline_feeds).unwrap().filter_map(Result::ok) {
