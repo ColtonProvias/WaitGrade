@@ -37,7 +37,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Cargo & upstream GTFS zip cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -54,18 +54,18 @@ jobs:
       - name: Pull baseline snapshots so unchanged feeds retain existing shards
         run: npm run pull:data
 
-      - name: Incremental feed refresh (ETag / SHA-256) & R2 state sync
+      - name: Incremental feed refresh (ETag / SHA-256, dry-run before gating)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            npm run refresh:gtfs -- --publish-r2
+            npm run refresh:gtfs -- --remote-state
           else
             npm run refresh:gtfs
           fi
 
-      - name: Run typecheck, unit tests & production build
+      - name: Run lint, typecheck, unit tests & production build
         env:
           WAITGRADE_FEEDS_DIR: ${{ github.workspace }}/.cache/feeds
         run: |
@@ -75,7 +75,7 @@ jobs:
           npm test
           npm run build
 
-      - name: Deploy Worker & static assets to Cloudflare (when credentials configured)
+      - name: Sync snapshots, upload feed-state.json & deploy Worker (when credentials configured)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -85,4 +85,10 @@ jobs:
             exit 0
           fi
           npm run publish:r2 -- --remote
+          if [ -f ".cache/feeds/feed-state.json" ]; then
+            npx wrangler r2 object put waitgrade-snapshots/v1/feed-state.json \
+              --file .cache/feeds/feed-state.json \
+              --content-type application/json \
+              --remote
+          fi
           npx wrangler deploy --config dist/server/wrangler.json
