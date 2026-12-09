@@ -71,6 +71,7 @@ cityLocodeMap: {
 	"Naperville, IL":          "USNPV"
 	"Joliet, IL":              "USJOL"
 	"Aurora, IL":              "USAUR"
+	"Wilmette, IL":            "USWMT"
 	"Philadelphia, PA":        "USPHL"
 	"Washington, DC":          "USWAS"
 	"Boston, MA":              "USBOS"

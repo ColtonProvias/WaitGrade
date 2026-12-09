@@ -973,6 +973,50 @@ struct FeedMetaEntry {
     dates: ServiceDates,
     stop_count: usize,
     trip_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    region: Option<RegionId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mode: Option<ModeCode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agency_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agency_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terms_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    license_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attribution_text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    required_disclaimer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host_provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    feed_kind: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CuratedMetaEntry {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dataset_name: Option<String>,
+    region: RegionId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timetable_edition: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scope_note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disclaimer: Option<String>,
+    station_count: usize,
+    trip_count: usize,
+    supplemental_count: usize,
 }
 
 #[derive(Serialize)]
@@ -1026,6 +1070,8 @@ struct SiteIndexOut {
     generated_at: String,
     spec_version: &'static str,
     feed_meta: BTreeMap<String, FeedMetaEntry>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    curated_meta: Vec<CuratedMetaEntry>,
     feed_graph: BTreeMap<String, Vec<String>>,
     stations: Vec<SiteIndexStationOut>,
     featured_trips: Vec<SiteIndexTripOut>,
@@ -1653,6 +1699,17 @@ pub fn run_compile(
                 dates: sh.dates.clone(),
                 stop_count: sh.stops.len(),
                 trip_count: sh.weekday.len() + sh.saturday.len() + sh.sunday.len(),
+                region: Some(f_cfg.region),
+                mode: Some(f_cfg.mode),
+                agency_name: f_cfg.agency_name.clone(),
+                source_url: f_cfg.url.clone(),
+                agency_url: f_cfg.agency_url.clone(),
+                terms_url: f_cfg.terms_url.clone(),
+                license_name: f_cfg.license_name.clone(),
+                attribution_text: f_cfg.attribution_text.clone(),
+                required_disclaimer: f_cfg.required_disclaimer.clone(),
+                host_provider: f_cfg.host_provider.clone(),
+                feed_kind: f_cfg.feed_kind.clone(),
             },
         );
         feed_shards.insert(f_id.clone(), sh);
@@ -1820,6 +1877,10 @@ pub fn run_compile(
                 direct_wd_h_eff: None,
             });
             snap.best_by_tier = summarize_best_by_tier(&snap.destinations);
+            snap.sample_dates.insert(
+                format!("{} (Curated Estimate)", sup.operator),
+                "Approximate timetable".to_string(),
+            );
             if !snap.services.iter().any(|s| s.slug == sup.operator_slug) {
                 snap.services.push(StationServiceSummary {
                     slug: sup.operator_slug.clone(),
@@ -2230,10 +2291,32 @@ pub fn run_compile(
         ));
     }
 
+    let curated_meta: Vec<CuratedMetaEntry> = config
+        .curated
+        .iter()
+        .map(|cur| CuratedMetaEntry {
+            id: cur
+                .id
+                .clone()
+                .unwrap_or_else(|| format!("{:?}", cur.region).to_ascii_lowercase()),
+            dataset_name: cur.dataset_name.clone(),
+            region: cur.region,
+            source_kind: cur.source_kind.clone(),
+            timetable_edition: cur.timetable_edition.clone(),
+            source_url: cur.source_url.clone(),
+            scope_note: cur.scope_note.clone(),
+            disclaimer: cur.disclaimer.clone(),
+            station_count: cur.stations.as_ref().map_or(0, Vec::len),
+            trip_count: cur.trips.as_ref().map_or(0, Vec::len),
+            supplemental_count: cur.supplemental_destinations.as_ref().map_or(0, Vec::len),
+        })
+        .collect();
+
     let index = SiteIndexOut {
         generated_at: format!("{max_rep_date}T00:00:00.000Z"),
         spec_version: "0.3",
         feed_meta,
+        curated_meta,
         feed_graph,
         stations: stations_out,
         featured_trips: featured_trips_out,

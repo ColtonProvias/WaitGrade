@@ -16,6 +16,14 @@ feeds: "mta-subway": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "New York, NY · MTA Subway"
+	"agencyName":            "Metropolitan Transportation Authority — New York City Transit (MTA Subway)"
+	"agencyUrl":             "https://www.mta.info/developers"
+	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"
+	"licenseName":           "MTA Data Feeds Terms and Conditions"
+	"attributionText":       "Regular GTFS schedule data provided by the Metropolitan Transportation Authority (MTA NYC Transit; excludes temporary weekend/construction reroutes)."
+	"requiredDisclaimer":    "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Regular GTFS reflects base timetables 'as is' without warranty of accuracy, completeness, or timeliness."
+	"hostProvider":          "MTA AWS S3"
+	"feedKind":              "gtfs-static-regular"
 	"stopMerges": [
 		{
 			"target": "127"

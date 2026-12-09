@@ -160,6 +160,12 @@ export function TripTierView({
       ]
     : null;
 
+  const isCurated = /curated/i.test(trip.source ?? '');
+  const isHaversineEst = trip.distanceSource === '1.2x_haversine';
+  const distText = isHaversineEst
+    ? `~${trip.distanceKm.toFixed(1)} km (est.)`
+    : `${trip.distanceKm.toFixed(1)} km`;
+
   return (
     <div class="trip-body-wrap">
       <div class="container-narrow">
@@ -183,7 +189,7 @@ export function TripTierView({
                 {trip.originCode ?? trip.originSlug.toUpperCase()} →{' '}
                 {trip.destCode ?? trip.destSlug.toUpperCase()}
               </span>{' '}
-              · {trip.tier} · {trip.distanceKm.toFixed(1)} km
+              · {trip.tier} · {distText}
               {headerRideSpan ? ` · ${headerRideSpan}` : ''} · Served by{' '}
               {trip.operators.join(' & ')}
               {trip.transferSummary && activeTier.slug === 'combined' && (
@@ -210,12 +216,26 @@ export function TripTierView({
                 {trip.destName}
               </a>
             </h1>
-            {trip.dates?.weekday && (
-              <div class="trip-header-dates">
-                Schedule snapshot: {trip.dates.weekday}
-                {trip.dates.sunday ? ` (Sun ${trip.dates.sunday})` : ''}
-              </div>
-            )}
+            <div class="trip-header-dates">
+              <span
+                class={`provenance-pill ${isCurated ? 'provenance-pill--curated' : 'provenance-pill--gtfs'}`}
+              >
+                {isCurated
+                  ? 'Curated Timetable Estimate'
+                  : 'GTFS Schedule Snapshot'}
+              </span>
+              {!isCurated && trip.dates?.weekday ? (
+                <span class="mono">
+                  WD {trip.dates.weekday}
+                  {trip.dates.saturday ? ` · Sat ${trip.dates.saturday}` : ''}
+                  {trip.dates.sunday ? ` · Sun ${trip.dates.sunday}` : ''}
+                </span>
+              ) : (
+                isCurated && (
+                  <span>Approximate regular schedule (non-GTFS)</span>
+                )
+              )}
+            </div>
           </div>
           <div dangerouslySetInnerHTML={{__html: badgeHtml}} />
         </div>
@@ -713,7 +733,18 @@ export function TripTierView({
             >
               Embed badge
             </a>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
+            <a
+              href={`/api/v1/trip/${trip.originSlug}/${trip.destSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
+              class="link trip-footer-link"
+            >
+              JSON
+            </a>
+            <span aria-hidden="true">·</span>
+            <a href="/sources" class="link trip-footer-link">
+              Data sources
+            </a>
+            <span aria-hidden="true">·</span>
             <a href="/about" class="link trip-footer-link">
               How grades work
             </a>

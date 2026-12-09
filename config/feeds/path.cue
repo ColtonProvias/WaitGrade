@@ -15,6 +15,14 @@ feeds: "path": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "NYC & North Jersey · PATH"
+	"agencyName":            "Port Authority Trans-Hudson Corporation (PATH)"
+	"agencyUrl":             "https://www.panynj.gov/path/en/schedules-maps.html"
+	"termsUrl":              "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"
+	"licenseName":           "PATH GTFS Schedule Feed"
+	"attributionText":       "Schedule data published for Port Authority Trans-Hudson (PATH), hosted via Trillium / Optibus."
+	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by the Port Authority of New York and New Jersey or PATH. Schedule data is provided 'as is' without warranty."
+	"hostProvider":          "Trillium / Optibus"
+	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"26722": "New York, NY"
 		"26723": "New York, NY"

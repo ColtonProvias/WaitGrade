@@ -121,6 +121,7 @@ def run_http_smoke(base_url: str) -> None:
         "/",
         "/about",
         "/spec",
+        "/sources",
         "/design",
         "/explore",
         "/station/ussfo-mlbr",
@@ -169,6 +170,19 @@ def run_http_smoke(base_url: str) -> None:
             ]:
                 assert removed_sec not in design_text, (
                     f"Removed section {removed_sec!r} still on /design"
+                )
+        if route == "/sources":
+            sources_text = body.decode("utf-8")
+            for required_src in [
+                "Metra",
+                "City and County of San Francisco",
+                "Welding",
+                "Osuna",
+                "Braille Institute",
+                "Curated Timetable Estimate",
+            ]:
+                assert required_src in sources_text, (
+                    f"Missing attribution {required_src!r} on /sources"
                 )
         if route == "/spec":
             spec_text = body.decode("utf-8")
@@ -231,6 +245,7 @@ def run_http_smoke(base_url: str) -> None:
     # Cached snapshot API routes + headers + ETag 304 check
     api_routes = [
         "/api/v1/stations",
+        "/api/v1/sources",
         "/api/v1/station/ussfo-mlbr?service=bart",
         "/api/v1/station/millbrae?service=bart",
         "/api/v1/station/usnwk-nwk",
@@ -275,6 +290,17 @@ def run_http_smoke(base_url: str) -> None:
             station_count = len(data["stations"])
             assert station_count >= 1500, (
                 f"Expected >= 1500 indexed stations, got {station_count}"
+            )
+            feed_meta = data.get("feedMeta", {})
+            assert len(feed_meta) == 13, (
+                f"Expected 13 feedMeta entries, got {len(feed_meta)}"
+            )
+        if route == "/api/v1/sources":
+            assert len(data.get("feeds", [])) == 13, (
+                f"Expected 13 feeds on /api/v1/sources, got {data}"
+            )
+            assert len(data.get("curated", [])) == 2, (
+                f"Expected 2 curated entries on /api/v1/sources, got {data}"
             )
         if "service=kodama" in route:
             tier = data.get("selectedTier") or data.get("tier")
@@ -411,6 +437,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/",
             "/about",
             "/spec",
+            "/sources",
             "/design",
             "/explore",
             "/station/ussfo-mlbr",

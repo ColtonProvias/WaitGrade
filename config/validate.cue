@@ -1,6 +1,7 @@
 package config
 
 import (
+	"list"
 	"strings"
 	"waitgrade.org/waitgrade/config/curated"
 	"waitgrade.org/waitgrade/config/feeds"
@@ -160,5 +161,18 @@ _foreignKeyChecks: {
 	for tIdx, tr in allTransfers {
 		"xfer_from:\(tIdx)": true & _validFeedIds[tr.fromFeed]
 		"xfer_to:\(tIdx)":   true & _validFeedIds[tr.toFeed]
+	}
+}
+
+// Every city referenced in feed stopCities must exist in cityLocodeMap
+_cityKeys: [for c, _ in cityLocodeMap {c}]
+
+_stopCityChecks: {
+	for fId, f in allFeeds {
+		if f.stopCities != _|_ {
+			for sId, city in f.stopCities {
+				"stop_city:\(fId):\(sId)": true & list.Contains(_cityKeys, city)
+			}
+		}
 	}
 }

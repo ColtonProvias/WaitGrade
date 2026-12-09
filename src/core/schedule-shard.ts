@@ -1865,7 +1865,7 @@ export function evaluateTripAcrossShards(params: {
     tiers,
     directOnlySummary,
     dates: evals[0].entry.shard.dates,
-    source: 'LIVE GTFS (ON-DEMAND)',
+    source: 'GTFS Schedule Snapshot',
     ...(transferSummary ? {transferSummary} : {}),
   };
 }

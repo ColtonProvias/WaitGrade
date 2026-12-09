@@ -15,6 +15,13 @@ feeds: "bart": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"locationHint":          "Bay Area, CA · BART"
+	"agencyName":            "San Francisco Bay Area Rapid Transit District (BART)"
+	"agencyUrl":             "https://www.bart.gov/schedules/developers/gtfs"
+	"termsUrl":              "https://www.bart.gov/schedules/developers/developer-license-agreement"
+	"licenseName":           "BART Developer License Agreement"
+	"attributionText":       "Schedule data provided by San Francisco Bay Area Rapid Transit District (BART)."
+	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by BART. Data is provided under a non-exclusive, limited, revocable license on an 'as is' basis without warranty."
+	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"12TH": "Oakland, CA"
 		"19TH": "Oakland, CA"

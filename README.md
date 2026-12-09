@@ -15,11 +15,11 @@ asset-first routing budget designed for **\$0/mo at launch**:
 - **Full-network edge-cached SSR & API:** `/station/[stationSlug]`,
   `/location/[locationSlug]`, `/trip/[originSlug]/[destSlug]`, `/badge/*.svg`,
   and `/api/v1/*` resolve precompiled featured hub snapshots or evaluate ANY
-  reachable corridor/station across NYC, Chicago, the Bay Area, Amtrak, and
-  Japan on demand from 13 compact GTFS schedule shards (`< 15 ms` CPU) stored
-  in R2 (`DATA_BUCKET`) and cached aggressively at the edge (`s-maxage=86400`,
-  `ETag` `304`), with permanent `301` redirects from legacy station/trip URLs
-  to canonical UN/LOCODE-style station codes.
+  reachable corridor/station across NYC, Chicago, the Bay Area, Amtrak (13
+  US GTFS schedule shards), and curated Japan benchmarks on demand (`< 15 ms`
+  CPU) stored in R2 (`DATA_BUCKET`) and cached aggressively at the edge
+  (`s-maxage=86400`, `ETag` `304`), with permanent `301` redirects from legacy
+  station/trip URLs to canonical UN/LOCODE-style station codes.
 - **Validated CUE configuration (`config/`):** Feeds (`config/feeds/*.cue`),
   regions (`config/regions/*.cue`), and curated hubs (`config/curated/*.cue`)
   are validated with `cue vet` and compile cleanly via
@@ -41,10 +41,10 @@ asset-first routing budget designed for **\$0/mo at launch**:
   `/location/oakland-ca`, `/location/new-york-ny`) listing all local hubs
 - `/trip/[originSlug]/[destSlug]` — Corridor convenience lookup with linked
   stations, `Best route` + per-service trip options, and wait-colored 24h bar
-- `/about`, `/spec`, `/design` — Worked 5-step methodology, formal v0.3 spec,
-  and live multi-surface SVG badge tester
+- `/about`, `/spec`, `/sources`, `/design` — Worked 5-step methodology, formal
+  v0.3 spec, agency data sources & citations, and SVG badge tester
 - `/badge/*.svg` & `/api/v1/*` — Edge-cached vector SVG badges (`WD|WE` /
-  `DAILY` / `—`) and CORS-enabled JSON endpoints
+  `DAILY` / `—`) and CORS-enabled JSON endpoints (incl. `/api/v1/sources`)
 
 ## Commands
 
@@ -106,3 +106,6 @@ Playwright E2E, and Cloudflare asset/domain guardrails before deploying to
 - Source code (`src/`, `scripts/`, `tests/`): **MIT License**
 - Specification, documentation, and visual assets (`docs/`, `public/brand/`):
   **CC BY 4.0**
+- Third-party GTFS schedules remain governed by each publishing transit
+  agency's terms (see `/sources`); bundled Atkinson Hyperlegible fonts are
+  licensed under **SIL OFL 1.1** (Braille Institute of America, Inc.).

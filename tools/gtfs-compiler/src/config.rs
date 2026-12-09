@@ -57,7 +57,6 @@ pub struct RouteTierConfig {
 pub struct FeedDataConfig {
     pub id: String,
     pub file: String,
-    #[allow(dead_code)]
     pub url: Option<String>,
     pub name: String,
     pub mode: ModeCode,
@@ -73,6 +72,14 @@ pub struct FeedDataConfig {
     pub stop_merges: Option<Vec<StopMergeConfig>>,
     pub auto_index_rail: Option<bool>,
     pub default_allow_transfers: bool,
+    pub agency_name: Option<String>,
+    pub agency_url: Option<String>,
+    pub terms_url: Option<String>,
+    pub license_name: Option<String>,
+    pub attribution_text: Option<String>,
+    pub required_disclaimer: Option<String>,
+    pub host_provider: Option<String>,
+    pub feed_kind: Option<String>,
     pub route_tiers: Option<Vec<RouteTierConfig>>,
     pub stop_cities: Option<IndexMap<String, String>>,
     pub stop_locodes: Option<IndexMap<String, String>>,
@@ -255,7 +262,13 @@ pub struct CuratedSupplementalDestConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CuratedDataConfig {
-    #[allow(dead_code)]
+    pub id: Option<String>,
+    pub dataset_name: Option<String>,
+    pub source_kind: Option<String>,
+    pub timetable_edition: Option<String>,
+    pub source_url: Option<String>,
+    pub scope_note: Option<String>,
+    pub disclaimer: Option<String>,
     pub region: RegionId,
     pub stations: Option<Vec<CuratedStationConfig>>,
     pub trips: Option<Vec<CuratedTripConfig>>,

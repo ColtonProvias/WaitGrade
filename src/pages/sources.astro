@@ -1,0 +1,391 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {modePillHtml} from '../design-system/icons.js';
+import {loadEdgeFeedState, loadEdgeIndex} from '../data/edge.js';
+import type {CuratedMetaEntry, FeedMetaEntry} from '../core/types.js';
+
+export const prerender = false;
+
+Astro.response.headers.set(
+  'Cache-Control',
+  'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
+);
+
+const index = await loadEdgeIndex(Astro.request);
+const feedState = await loadEdgeFeedState(Astro.request);
+
+const feedEntries: Array<[string, FeedMetaEntry]> = index?.feedMeta
+  ? Object.entries(index.feedMeta).sort(([a], [b]) => a.localeCompare(b))
+  : [];
+
+const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
+---
+
+<BaseLayout
+  title="Data Sources, Citations & Agency Terms — WaitGrade"
+  description="Transit agency GTFS schedule sources, mandatory attribution and disclaimers, curated timetable estimate disclosures, and methodology research citations for WaitGrade."
+  activeNav="about"
+>
+  <div class="page-wrap page-wrap--editorial">
+    <div class="container-narrow page-stack">
+      <div>
+        <div class="page-kicker page-kicker--spec">
+          DATA PROVENANCE &amp; CITATIONS
+        </div>
+        <h1 class="page-title page-title--mb8">
+          Data Sources, Citations &amp; Agency Terms
+        </h1>
+        <p class="page-subtitle">
+          Every WaitGrade score is compiled from published transit agency GTFS
+          static timetables or clearly labeled curated benchmarks. Explore the
+          upstream schedule feeds, mandatory agency notices, caveats, and
+          research references behind Specification v0.3.
+        </p>
+      </div>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">Independent Project &amp; Scope Notice</h2>
+        <p class="spec-copy">
+          WaitGrade is an independent, non-commercial transit convenience
+          project and is{' '}
+          <strong>
+            not affiliated with, sponsored by, operated by, or endorsed by any
+            transit agency
+          </strong>{' '}
+          listed below. WaitGrade measures scheduled departure spacing from
+          published timetables only — it does not capture live delays, service
+          cancellations, vehicle crowding, fares, or elevator/station
+          accessibility outages.
+        </p>
+        <p class="spec-copy mt-sm">
+          Machine-readable feed metadata is available via{' '}
+          <a href="/api/v1/sources" class="link mono">
+            /api/v1/sources
+          </a>
+          .
+        </p>
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">1. Transit Agency GTFS Schedule Feeds</h2>
+        <p class="spec-copy spec-copy--mb">
+          All {feedEntries.length} North American rail and rapid-transit feeds
+          are evaluated from official GTFS Schedule (static) archives. Most
+          agencies publish base regular schedules; LIRR and Metro-North feeds
+          include short-term planned service adjustments.
+        </p>
+
+        {feedEntries.length === 0 ? (
+          <p class="spec-copy">
+            Feed provenance index is temporarily unavailable. See{' '}
+            <a href="/api/v1/sources" class="link mono">
+              /api/v1/sources
+            </a>{' '}
+            or retry shortly.
+          </p>
+        ) : (
+          <div class="sources-grid">
+            {feedEntries.map(([id, meta]) => {
+              const state = feedState?.feeds?.[id];
+              const isSupp = meta.feedKind === 'gtfs-static-supplemented';
+              return (
+                <article class="sources-card">
+                  <div class="sources-card-head">
+                    <div class="sources-card-title-wrap">
+                      {meta.mode && (
+                        <Fragment set:html={modePillHtml(meta.mode)} />
+                      )}
+                      <div>
+                        <h3 class="sources-card-title">{meta.name}</h3>
+                        {meta.agencyName && (
+                          <div class="sources-card-agency">
+                            {meta.agencyName}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div class="sources-card-pills">
+                      <span class="provenance-pill provenance-pill--gtfs">
+                        {isSupp ? 'Supplemented GTFS' : 'Regular GTFS'}
+                      </span>
+                      {meta.hostProvider && (
+                        <span class="station-code-pill">
+                          Via {meta.hostProvider}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div class="mono sources-meta-line">
+                    <span>
+                      WD {meta.dates.weekday} · Sat {meta.dates.saturday} · Sun{' '}
+                      {meta.dates.sunday}
+                    </span>
+                    <span>
+                      {meta.stopCount.toLocaleString()} stops ·{' '}
+                      {meta.tripCount.toLocaleString()} trips
+                    </span>
+                  </div>
+
+                  <div class="sources-updated">
+                    Last updated (UTC):{' '}
+                    <span class="mono">
+                      {state?.updatedAt ?? 'See representative snapshot dates'}
+                    </span>
+                    {state?.checkedAt && (
+                      <>
+                        {' '}
+                        · Last checked:{' '}
+                        <span class="mono">{state.checkedAt}</span>
+                      </>
+                    )}
+                  </div>
+
+                  {meta.attributionText && (
+                    <p class="sources-copy">{meta.attributionText}</p>
+                  )}
+                  {meta.requiredDisclaimer && (
+                    <p class="sources-disclaimer">{meta.requiredDisclaimer}</p>
+                  )}
+
+                  <div class="sources-links">
+                    {meta.agencyUrl && (
+                      <a
+                        href={meta.agencyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="link"
+                      >
+                        Agency developer portal ↗
+                      </a>
+                    )}
+                    {meta.termsUrl && (
+                      <a
+                        href={meta.termsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="link"
+                      >
+                        {meta.licenseName ?? 'License & terms'} ↗
+                      </a>
+                    )}
+                    {meta.sourceUrl && (
+                      <a
+                        href={meta.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="link"
+                      >
+                        GTFS archive URL ↗
+                      </a>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">2. Curated Timetable Estimates (Non-GTFS)</h2>
+        <p class="spec-copy spec-copy--mb">
+          Where an agency does not currently publish an open GTFS feed or only
+          selected benchmark corridors are modeled, WaitGrade labels records as
+          a <strong>Curated Timetable Estimate</strong> with explicit scope
+          limits.
+        </p>
+
+        <div class="sources-grid">
+          {curatedEntries.map((cur) => (
+            <article class="sources-card">
+              <div class="sources-card-head">
+                <div class="sources-card-title-wrap">
+                  <div>
+                    <h3 class="sources-card-title">
+                      {cur.datasetName ?? cur.id}
+                    </h3>
+                    {cur.timetableEdition && (
+                      <div class="sources-card-agency">
+                        {cur.timetableEdition}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <span class="provenance-pill provenance-pill--curated">
+                  Curated Timetable Estimate
+                </span>
+              </div>
+              {cur.scopeNote && <p class="sources-copy">{cur.scopeNote}</p>}
+              {cur.disclaimer && (
+                <p class="sources-disclaimer">{cur.disclaimer}</p>
+              )}
+              {cur.sourceUrl && (
+                <div class="sources-links">
+                  <a
+                    href={cur.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="link"
+                  >
+                    Official reference timetable ↗
+                  </a>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">3. Methodology Citations &amp; Open Standards</h2>
+        <p class="spec-copy spec-copy--mb">
+          WaitGrade’s quadratic effective spacing metric, frequency bands,
+          transfer modeling, walking speeds, and visual design draw on the
+          following peer-reviewed literature and technical standards. Parameters
+          specific to WaitGrade (such as the 18-hour active window formula,
+          nighttime excision rule, hub line-count tiers, and 24/7 <code>★</code>{' '}
+          thresholds) are WaitGrade Specification v0.3 conventions rather than
+          fixed constants in external standards.
+        </p>
+        <ol class="sources-bib">
+          <li>
+            <strong>Welding, P. I. (1957).</strong> &ldquo;The Instability of a
+            Close-Interval Service.&rdquo;{' '}
+            <em>Operational Research Quarterly</em> 8(3): 133–142. Establishes
+            random-arrival waiting time dependence on headway variance.
+          </li>
+          <li>
+            <strong>Osuna, E. E., &amp; Newell, G. F. (1972).</strong>{' '}
+            &ldquo;Control Strategies for an Idealized Public Transportation
+            System.&rdquo; <em>Transportation Science</em> 6(1): 52–72. Derives{' '}
+            <code>E[W] = E[H]/2 · (1 + Var(H)/E[H]²) = E[H²] / (2 E[H])</code>.
+          </li>
+          <li>
+            <strong>
+              O&rsquo;Flaherty, C. A., &amp; Mangan, D. O. (1970); Seddon, P.
+              A., &amp; Day, M. P. (1974); van Oort, N. (2016).
+            </strong>{' '}
+            Empirical passenger arrival-time literature showing random arrivals
+            hold predominantly up to ~10–15 min headways; at longer headways
+            passengers increasingly time departures to published schedules
+            (caveat documented across Regional, Inter-City, and Long-Distance
+            tiers).
+          </li>
+          <li>
+            <strong>Transportation Research Board (2003, 2013).</strong>{' '}
+            <em>
+              TCRP Report 100: Transit Capacity and Quality of Service Manual
+              (TCQSM), 2nd Ed.
+            </em>{' '}
+            (Exhibit 3-12 frequency LOS bands) and{' '}
+            <em>TCRP Report 165: TCQSM, 3rd Ed.</em> (QOS framework);{' '}
+            <strong>Evans, J. E. IV (2004).</strong>{' '}
+            <em>TCRP Report 95, Ch. 9: Transit Scheduling and Frequency</em>.
+          </li>
+          <li>
+            <strong>Walker, J. (2012; rev. ed. 2024).</strong>{' '}
+            <em>
+              Human Transit: How Clearer Thinking about Public Transit Can
+              Enrich Our Communities and Our Lives.
+            </em>{' '}
+            Island Press (wait-time freedom and &ldquo;show-up-and-go&rdquo;
+            frequency principles).
+          </li>
+          <li>
+            <strong>
+              Wardman, M. (2004); Abrantes, P. A. L., &amp; Wardman, M. (2011);
+              Wardman, Chintakayala &amp; de Jong (2016).
+            </strong>{' '}
+            Meta-analyses of UK/European public transport valuations of travel,
+            walk, and wait time across journey distance bands (
+            <em>Transport Policy</em> 11(4);{' '}
+            <em>Transportation Research Part E</em> 47(1); <em>Part A</em> 94).
+          </li>
+          <li>
+            <strong>
+              Wardman, Hine &amp; Stradling (2001); Guo, Z., &amp; Wilson, N. H.
+              M. (2004); Iseki, H., &amp; Taylor, B. D. (2009).
+            </strong>{' '}
+            Behavioral interchange and transfer penalties (<em>TRR</em> 1872;{' '}
+            <em>Transport Reviews</em> 29(6): 777–800) informing WaitGrade’s
+            interchange discomfort offsets.
+          </li>
+          <li>
+            <strong>
+              Delling, D., Pajor, T., &amp; Werneck, R. F. (2015).
+            </strong>{' '}
+            &ldquo;Round-Based Public Transit Routing (RAPTOR).&rdquo;{' '}
+            <em>Transportation Science</em> 49(3): 591–604 (
+            <a
+              href="https://doi.org/10.1287/trsc.2014.0534"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              doi:10.1287/trsc.2014.0534
+            </a>
+            ).
+          </li>
+          <li>
+            <strong>
+              TRB Highway Capacity Manual; FHWA MUTCD; Sinnott, R. W. (1984);
+              Ballou, Rahardja &amp; Sakai (2002); Boscoe, Henry &amp; Zdeb
+              (2012).
+            </strong>{' '}
+            Pedestrian walk speeds (~1.2 m/s HCM, 3.5 ft/s MUTCD), Haversine
+            great-circle formula (<em>Sky &amp; Telescope</em> 68(2): 159), and
+            1.2–1.3× network circuity estimation.
+          </li>
+          <li>
+            <strong>Open Standards &amp; Typefaces:</strong>{' '}
+            <a
+              href="https://gtfs.org/documentation/schedule/reference/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              MobilityData GTFS Schedule Reference
+            </a>
+            ;{' '}
+            <a
+              href="https://unece.org/trade/uncefact/unlocode"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              UNECE Recommendation No. 16 (UN/LOCODE)
+            </a>{' '}
+            (WaitGrade station prefixes are UN/LOCODE-inspired identifiers);{' '}
+            <a
+              href="https://www.w3.org/TR/WCAG22/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              W3C WCAG 2.2
+            </a>
+            ; and <strong>Braille Institute of America, Inc.</strong>{' '}
+            <em>Atkinson Hyperlegible Next &amp; Mono</em> (SIL Open Font
+            License 1.1).
+          </li>
+        </ol>
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">4. Code, Spec &amp; Data Licensing</h2>
+        <p class="spec-copy">
+          WaitGrade source code (<code>src/</code>, <code>scripts/</code>,{' '}
+          <code>tests/</code>, <code>crates/</code>, <code>tools/</code>) is
+          released under the <strong>MIT License</strong>, and the grading
+          specification and WaitGrade brand assets are licensed under{' '}
+          <strong>CC BY 4.0</strong>. Third-party transit agency GTFS datasets
+          remain the property of their publishing agencies and are governed by
+          their respective licenses and terms listed in Section 1; bundled
+          Atkinson Hyperlegible typefaces are licensed under{' '}
+          <strong>SIL OFL 1.1</strong>.
+        </p>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

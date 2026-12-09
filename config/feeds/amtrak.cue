@@ -15,6 +15,13 @@ feeds: "amtrak": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"locationHint":          "National Rail · Amtrak"
+	"agencyName":            "National Railroad Passenger Corporation (Amtrak)"
+	"agencyUrl":             "https://www.amtrak.com/"
+	"termsUrl":              "https://www.amtrak.com/terms-of-use.html"
+	"licenseName":           "Amtrak GTFS Schedule Feed"
+	"attributionText":       "Schedule data published by Amtrak (GTFS Schedule)."
+	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Amtrak. Schedule data is provided as is without warranty."
+	"feedKind":              "gtfs-static-regular"
 	"routeTiers": [
 		{
 			"slug":    "acela"

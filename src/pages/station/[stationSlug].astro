@@ -79,9 +79,11 @@ const primaryBest =
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
-      .slice(0, 3)
       .join(' · ')
   : '';
+const hasCuratedData = station
+  ? Object.keys(station.sampleDates).some((k) => /curated/i.test(k))
+  : false;
 ---
 
 <BaseLayout
@@ -141,6 +143,11 @@ const dateSummary = station
               {stationCode && (
                 <span class="station-code-pill">{stationCode}</span>
               )}
+              {hasCuratedData && (
+                <span class="provenance-pill provenance-pill--curated">
+                  Includes Curated Estimate
+                </span>
+              )}
             </div>
             <div class="station-services">
               {station.services.map((s) => (
@@ -186,7 +193,7 @@ const dateSummary = station
 
         <!-- Quiet Station Actions Footer -->
         <div class="station-actions">
-          <span>Station badge &amp; API endpoints</span>
+          <span>Station badge, API &amp; data provenance</span>
           <div class="station-actions-links">
             <a
               href={`/badge/station/${station.slug}.svg`}
@@ -194,12 +201,16 @@ const dateSummary = station
             >
               Embed badge SVG
             </a>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
             <a
               href={`/api/v1/station/${station.slug}`}
               class="link station-action-muted"
             >
               JSON
+            </a>
+            <span aria-hidden="true">·</span>
+            <a href="/sources" class="link station-action-muted">
+              Data sources &amp; terms
             </a>
           </div>
         </div>

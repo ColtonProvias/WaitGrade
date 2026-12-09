@@ -15,6 +15,14 @@ feeds: "caltrain": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"locationHint":          "San Francisco Peninsula, CA · Caltrain"
+	"agencyName":            "Peninsula Corridor Joint Powers Board (Caltrain)"
+	"agencyUrl":             "https://www.caltrain.com/developer-resources"
+	"termsUrl":              "https://www.caltrain.com/developer-resources"
+	"licenseName":           "Caltrain Developer License Agreement"
+	"attributionText":       "Schedule data provided by Peninsula Corridor Joint Powers Board (Caltrain), hosted via Trillium / Optibus."
+	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by Caltrain or PCJPB. Schedule data is provided under a non-exclusive, limited, revocable license 'as is' without warranty."
+	"hostProvider":          "Trillium / Optibus"
+	"feedKind":              "gtfs-static-regular"
 	"routeTiers": [
 		{
 			"slug":    "express"

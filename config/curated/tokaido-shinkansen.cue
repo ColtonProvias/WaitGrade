@@ -1,7 +1,14 @@
 package curated
 
 curated: "tokaido-shinkansen": {
-	"region": "japan"
+	"id":               "tokaido-shinkansen"
+	"datasetName":      "Tokaido Shinkansen (Curated Benchmark)"
+	"sourceKind":       "curated-estimate"
+	"timetableEdition": "Synthetic piecewise approximation modeled on regular JR Central / JR West Tokaido Shinkansen service patterns"
+	"sourceUrl":        "https://global.jr-central.co.jp/en/info/timetable/"
+	"scopeNote":        "Includes Tokaido Shinkansen services only (Nozomi, Hikari, Kodama); excludes JR East conventional lines, Tokyo Metro, and Osaka Metro at Tokyo, Kyoto, and Shin-Osaka."
+	"disclaimer":       "Independent curated estimate for international high-speed rail benchmarking; not an official JR Central or JR West data feed."
+	"region":           "japan"
 	"stations": [
 		{
 			"code":      "JPTYO-TYO"
@@ -16,7 +23,7 @@ curated: "tokaido-shinkansen": {
 			"isFeatured":   true
 			"weekdayTrips": 175
 			"sampleDates": {
-				"Curated": "2026-12-09"
+				"Curated Estimate": "Approximate timetable"
 			}
 			"services": [
 				{
@@ -88,7 +95,7 @@ curated: "tokaido-shinkansen": {
 			"isFeatured":   true
 			"weekdayTrips": 175
 			"sampleDates": {
-				"Curated": "2026-12-09"
+				"Curated Estimate": "Approximate timetable"
 			}
 			"services": [
 				{
@@ -165,7 +172,7 @@ curated: "tokaido-shinkansen": {
 			"isFeatured":   true
 			"weekdayTrips": 320
 			"sampleDates": {
-				"Curated": "2026-12-09"
+				"Curated Estimate": "Approximate timetable"
 			}
 			"services": [
 				{
@@ -807,7 +814,7 @@ curated: "tokaido-shinkansen": {
 				"saturday": "2026-12-12"
 				"sunday":   "2026-12-13"
 			}
-			"source": "CURATED BENCHMARK"
+			"source": "Curated Timetable Estimate"
 			"comparisons": [
 				[
 					"JPKYO-KYO",
@@ -980,7 +987,7 @@ curated: "tokaido-shinkansen": {
 				"saturday": "2026-12-12"
 				"sunday":   "2026-12-13"
 			}
-			"source": "CURATED BENCHMARK"
+			"source": "Curated Timetable Estimate"
 			"comparisons": [
 				[
 					"JPKYO-KYO",
@@ -1153,7 +1160,7 @@ curated: "tokaido-shinkansen": {
 				"saturday": "2026-12-12"
 				"sunday":   "2026-12-13"
 			}
-			"source": "CURATED BENCHMARK"
+			"source": "Curated Timetable Estimate"
 			"comparisons": [
 				[
 					"JPTYO-TYO",
@@ -1326,7 +1333,7 @@ curated: "tokaido-shinkansen": {
 				"saturday": "2026-12-12"
 				"sunday":   "2026-12-13"
 			}
-			"source": "CURATED BENCHMARK"
+			"source": "Curated Timetable Estimate"
 			"comparisons": [
 				[
 					"JPTYO-TYO",
@@ -1499,7 +1506,7 @@ curated: "tokaido-shinkansen": {
 				"saturday": "2026-12-12"
 				"sunday":   "2026-12-13"
 			}
-			"source": "CURATED BENCHMARK"
+			"source": "Curated Timetable Estimate"
 			"comparisons": [
 				[
 					"JPKYO-KYO",
@@ -1668,7 +1675,7 @@ curated: "tokaido-shinkansen": {
 				"saturday": "2026-12-12"
 				"sunday":   "2026-12-13"
 			}
-			"source": "CURATED BENCHMARK"
+			"source": "Curated Timetable Estimate"
 			"comparisons": [
 				[
 					"JPKYO-KYO",

@@ -39,6 +39,14 @@ export interface FeedDataConfig {
   autoIndexRail?: boolean;
   defaultAllowTransfers: boolean;
   locationHint?: string;
+  agencyName?: string;
+  agencyUrl?: string;
+  termsUrl?: string;
+  licenseName?: string;
+  attributionText?: string;
+  requiredDisclaimer?: string;
+  hostProvider?: string;
+  feedKind?: 'gtfs-static-regular' | 'gtfs-static-supplemented';
   routeTiers?: RouteTierConfig[];
   stopCities?: Record<string, string>;
   stopLocodes?: Record<string, string>;
@@ -173,6 +181,13 @@ export interface CuratedSupplementalDestConfig {
 
 /** Curated data bundle exported from CUE config. */
 export interface CuratedDataConfig {
+  id?: string;
+  datasetName?: string;
+  sourceKind?: 'curated-estimate';
+  timetableEdition?: string;
+  sourceUrl?: string;
+  scopeNote?: string;
+  disclaimer?: string;
   region: RegionId;
   stations?: CuratedStationConfig[];
   trips?: CuratedTripConfig[];

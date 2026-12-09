@@ -35,3 +35,18 @@ International License (CC BY 4.0). You are free to share and adapt the material
 for any purpose, even commercially, with attribution to WaitGrade (waitgrade.org).
 
 Full text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+================================================================================
+3. Third-Party Transit Agency Data & Fonts (Excluded from MIT / CC BY 4.0)
+================================================================================
+
+WaitGrade source-code and specification licenses do not sublicense third-party
+transit agency GTFS schedule feeds or bundled typefaces:
+
+- Third-party GTFS schedules and agency service metadata (MTA, LIRR, MNR, NJ
+  Transit, PATH, BART, Caltrain, SFMTA Muni, VTA, SMART, CTA, Metra, Amtrak)
+  remain subject to each publishing agency's own license, attribution, and
+  terms of use (listed on /sources and in config/feeds/*.cue).
+- Bundled Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono typefaces
+  are copyright Braille Institute of America, Inc., licensed under the SIL
+  Open Font License 1.1 (OFL-1.1).
