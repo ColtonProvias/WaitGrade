@@ -157,6 +157,14 @@ def run_http_smoke(base_url: str) -> None:
         assert len(body) > 1000, (
             f"Unexpectedly small HTML response for {route}: {len(body)}B"
         )
+        if route in {"/", "/sources"}:
+            seo_text = body.decode("utf-8")
+            assert '<link rel="canonical"' in seo_text, (
+                f"Missing canonical link tag on {route}"
+            )
+            assert 'property="og:title"' in seo_text, (
+                f"Missing Open Graph title meta on {route}"
+            )
         if route == "/design":
             design_text = body.decode("utf-8")
             assert "WaitGrade Badge Generator" in design_text, (
@@ -206,11 +214,14 @@ def run_http_smoke(base_url: str) -> None:
     assert rob_code == 200, f"Expected 200 for /robots.txt, got {rob_code}"
     assert b"User-agent: *" in rob_body, "Expected User-agent: * in /robots.txt"
 
-    # Removed pages must return 404
+    # Removed pages must return HTTP 404 with custom noindex page
     for removed in ["/studio", "/calculator", "/line/caltrain/mainline"]:
-        code404, _, _ = fetch(f"{base_url}{removed}")
+        code404, _, body404 = fetch(f"{base_url}{removed}")
         assert code404 == 404, (
             f"Expected 404 for removed route {removed}, got {code404}"
+        )
+        assert b"Page not found" in body404 and b"noindex" in body404, (
+            f"Expected custom noindex 404 body for {removed}"
         )
 
     # Legacy alias HTML URLs must 301 redirect to canonical UN/LOCODE URLs
@@ -553,6 +564,20 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Expected {expected_tok!r} on Kodama tier view"
             )
 
+        mobile_page.locator(
+            'summary:has-text("Share, Cite & Embed Badge")'
+        ).click()
+        mobile_page.wait_for_selector(".share-preview-box svg", timeout=10000)
+        assert mobile_page.locator(".share-preview-box svg").is_visible(), (
+            "Share drawer preview SVG should be visible on mobile"
+        )
+        mob_overflow = mobile_page.evaluate(
+            "document.documentElement.scrollWidth > window.innerWidth + 1"
+        )
+        assert not mob_overflow, (
+            "Horizontal overflow detected on mobile with share drawer open"
+        )
+
         mobile_ctx.close()
         print(
             "[browser-mobile] Passed 390x844 overflow, search width, "
@@ -585,6 +610,21 @@ def run_browser_e2e(base_url: str) -> None:
         assert credit.count() >= 1 and "Colton Provias" in (
             credit.first.inner_text()
         ), "Missing Colton Provias copyright link in footer"
+
+        # Rider alias search: Penn Station -> NY Moynihan Train Hall
+        alias_box = page.locator("#lookup-origin")
+        alias_box.click()
+        alias_box.fill("Penn Station")
+        page.wait_for_selector(
+            "#lookup-origin-list button[role='option']", timeout=10000
+        )
+        assert (
+            page.locator(
+                "#lookup-origin-list button[role='option']",
+                has_text="NY Moynihan Train Hall",
+            ).count()
+            >= 1
+        ), "Expected 'Penn Station' alias to surface NY Moynihan Train Hall"
 
         # Trip tab: Redwood City -> Mountain View
         orig_box = page.locator("#lookup-origin")
@@ -623,6 +663,22 @@ def run_browser_e2e(base_url: str) -> None:
             assert expected_tok in rdw_body, (
                 f"Expected {expected_tok!r} on Redwood City -> Mountain View"
             )
+
+        # Toggle WE explanation & Saturday schedule bar on trip page
+        explain_sec = page.locator(".trip-explain-block")
+        explain_sec.get_by_role("button", name="WE", exact=True).click()
+        page.wait_for_function(
+            "document.querySelector('.trip-explain-title')"
+            "?.textContent?.includes('Why WE')",
+            timeout=10000,
+        )
+        sat_btn = page.locator(".trip-sched-section").get_by_role(
+            "button", name="Saturday", exact=True
+        )
+        sat_btn.click()
+        assert sat_btn.get_attribute("aria-pressed") == "true", (
+            "Expected Saturday button to set aria-pressed=true"
+        )
 
         # Station tab on Home -> /station/ussfo-mlbr
         page.goto(f"{base_url}/", wait_until="networkidle")
@@ -685,6 +741,20 @@ def run_browser_e2e(base_url: str) -> None:
         )
         assert show_all_btns.count() == 0, (
             "Explore should not have a 'Show all' button"
+        )
+        assert page.locator("a.explore-city-chip").count() >= 1, (
+            "Expected Browse by city chips on /explore"
+        )
+        load_more_btn = page.get_by_role(
+            "button", name=re.compile(r"Load \+24 more", re.I)
+        )
+        assert load_more_btn.count() >= 1, (
+            "Expected 'Load +24 more' pagination button on /explore"
+        )
+        load_more_btn.first.click()
+        page.wait_for_function(
+            "document.querySelectorAll('a.explore-station-card').length > 10",
+            timeout=10000,
         )
         region_group = page.locator('[aria-label="Filter by region"]')
         us_nat_btn = region_group.get_by_role(

@@ -333,3 +333,41 @@ export function scoreStationSearch(
 
   return 0;
 }
+
+/**
+ * Finds all transit feed identifiers reachable within `maxHops` transfers
+ * starting from `startFeeds`, normalized to lowercase keys.
+ */
+export function computeReachableFeeds(
+  startFeeds: readonly string[] | undefined,
+  feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
+  maxHops = 4,
+): Set<string> {
+  const visited = new Set<string>(
+    (startFeeds ?? []).map((f) => f.toLowerCase()),
+  );
+  if (!feedGraph || visited.size === 0) {
+    return visited;
+  }
+  const normalizedGraph = new Map<string, readonly string[]>();
+  for (const [k, v] of Object.entries(feedGraph)) {
+    normalizedGraph.set(k.toLowerCase(), v);
+  }
+  let frontier = Array.from(visited);
+  for (let hop = 0; hop < maxHops && frontier.length > 0; hop++) {
+    const next: string[] = [];
+    for (const feedId of frontier) {
+      const neighbors =
+        feedGraph[feedId] ?? normalizedGraph.get(feedId.toLowerCase()) ?? [];
+      for (const neighbor of neighbors) {
+        const key = neighbor.toLowerCase();
+        if (!visited.has(key)) {
+          visited.add(key);
+          next.push(key);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return visited;
+}
