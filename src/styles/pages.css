@@ -493,6 +493,7 @@
   align-items: center;
   border-bottom: 1px solid var(--border-light);
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: space-between;
   margin-bottom: 9px;
@@ -648,6 +649,7 @@
 .about-bar-stats {
   align-items: center;
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 7px;
 }
 
@@ -792,8 +794,15 @@
 }
 
 .about-drawer-links {
+  align-items: center;
+  border-top: 1px solid var(--border-light);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 12px;
   font-weight: 600;
+  gap: 10px 14px;
+  margin-top: 10px;
+  padding-top: 10px;
 }
 
 .formula-panel.about-drawer-panel {
@@ -976,13 +985,12 @@
 
 .dir-search {
   background: var(--bg-page);
-  border: 1px solid var(--border-mid);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   color: var(--ink-strong);
   flex: 1;
   font-size: 13.5px;
   min-width: 0;
-  outline: none;
   padding: 9px 12px;
 }
 
@@ -1122,6 +1130,31 @@
 }
 
 @media (max-width: 640px) {
+  .crumb a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 36px;
+  }
+
+  .dir-chip {
+    min-height: 38px;
+    padding: 7px 12px;
+  }
+
+  .dir-search {
+    font-size: 16px;
+  }
+
+  .station-actions-links a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 38px;
+  }
+
+  .station-best {
+    text-align: left;
+  }
+
   .station-dir-grid {
     grid-template-columns: 1fr;
   }

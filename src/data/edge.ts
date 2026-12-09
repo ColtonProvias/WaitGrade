@@ -17,10 +17,13 @@ import {
   normalizeStopIdList,
 } from '../core/wasm-evaluator.js';
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
+import {inferFeedIdFromName} from '../design-system/service-lines.js';
 
 const CACHE_HEADER =
   'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
 const ISOLATE_TTL_MS = 5 * 60 * 1000;
+const SLUG_RE = /^[a-z0-9-]+$/;
+const SAFE_REL_PATH_RE = /^[a-z0-9/_.-]+$/i;
 
 let cachedIndex: {
   value: SiteIndex;
@@ -36,12 +39,97 @@ const wasmShardExpiry = new Map<string, number>();
 let wasmTransferGraphExpiry = 0;
 let wasmImportanceSyncedAt = 0;
 
+/** Validates a WaitGrade station slug or feed identifier against safe URL characters. */
+export function isValidSlug(value: string): boolean {
+  return value.length > 0 && value.length <= 128 && SLUG_RE.test(value);
+}
+
+/** Safely trims and URI-decodes a route parameter, returning an empty string on malformed encoding. */
+export function safeDecodeParam(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return '';
+  }
+  try {
+    return decodeURIComponent(trimmed).trim();
+  } catch {
+    return '';
+  }
+}
+
+/** Evaluates an HTTP `If-None-Match` header against an entity tag using weak comparison. */
+export function matchesIfNoneMatch(
+  headerValue: string | null,
+  etag: string,
+): boolean {
+  if (!headerValue) {
+    return false;
+  }
+  const stripWeak = (tag: string) => tag.trim().replace(/^W\//i, '');
+  const target = stripWeak(etag);
+  for (const part of headerValue.split(',')) {
+    const trimmed = part.trim();
+    if (trimmed === '*') {
+      return true;
+    }
+    if (stripWeak(trimmed) === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Builds a CORS preflight response for WaitGrade API and SVG badge endpoints. */
+export function corsPreflightResponse(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': 'If-None-Match, Content-Type',
+      'Access-Control-Max-Age': '86400',
+      'X-WaitGrade-Spec': '0.3',
+    },
+  });
+}
+
+function isSafeDataRelPath(cleanRel: string): boolean {
+  if (!cleanRel || cleanRel.length > 256) {
+    return false;
+  }
+  if (
+    cleanRel.startsWith('/') ||
+    cleanRel.includes('\\') ||
+    cleanRel.includes('%') ||
+    cleanRel.includes('?') ||
+    cleanRel.includes('#') ||
+    !SAFE_REL_PATH_RE.test(cleanRel)
+  ) {
+    return false;
+  }
+  return cleanRel
+    .split('/')
+    .every((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+}
+
 /** Emits a structured JSON log event for Cloudflare Workers observability. */
 export function logEdgeEvent(
   event: string,
   fields: Record<string, unknown>,
 ): void {
-  console.log(JSON.stringify({ts: new Date().toISOString(), event, ...fields}));
+  const line = JSON.stringify({
+    ts: new Date().toISOString(),
+    event,
+    ...fields,
+  });
+  if (event.endsWith('_error') || event.includes('error')) {
+    console.error(line);
+  } else {
+    console.log(line);
+  }
 }
 
 /** Loads a JSON snapshot or shard from R2 with a Static Assets fallback. */
@@ -50,6 +138,9 @@ export async function loadEdgeJson<T>(
   relPath: string,
 ): Promise<T | null> {
   const cleanRel = relPath.replace(/^\/+/, '');
+  if (!isSafeDataRelPath(cleanRel)) {
+    return null;
+  }
   const r2Key = `v1/${cleanRel}`;
 
   if (env.DATA_BUCKET) {
@@ -69,6 +160,9 @@ export async function loadEdgeJson<T>(
   if (env.ASSETS) {
     try {
       const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
+      if (!assetUrl.pathname.startsWith('/data/v1/')) {
+        return null;
+      }
       const res = await env.ASSETS.fetch(new Request(assetUrl.toString()));
       if (res.ok) {
         return (await res.json()) as T;
@@ -90,6 +184,9 @@ export async function loadEdgeBytes(
   relPath: string,
 ): Promise<Uint8Array | null> {
   const cleanRel = relPath.replace(/^\/+/, '');
+  if (!isSafeDataRelPath(cleanRel)) {
+    return null;
+  }
   const r2Key = `v1/${cleanRel}`;
 
   if (env.DATA_BUCKET) {
@@ -109,6 +206,9 @@ export async function loadEdgeBytes(
   if (env.ASSETS) {
     try {
       const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
+      if (!assetUrl.pathname.startsWith('/data/v1/')) {
+        return null;
+      }
       const res = await env.ASSETS.fetch(new Request(assetUrl.toString()));
       if (res.ok) {
         return new Uint8Array(await res.arrayBuffer());
@@ -153,6 +253,7 @@ async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
       waitgradeWasmModule,
     ).catch((err: unknown) => {
       wasmEvaluatorPromise = null;
+      wasmImportanceSyncedAt = 0;
       logEdgeEvent('wasm_init_error', {
         error: err instanceof Error ? err.message : String(err),
       });
@@ -172,7 +273,7 @@ async function ensureWasmShardLoaded(
   feedId: string,
 ): Promise<boolean> {
   const clean = feedId.trim().toLowerCase();
-  if (!clean) {
+  if (!isValidSlug(clean)) {
     return false;
   }
   const now = Date.now();
@@ -340,12 +441,14 @@ export async function loadEdgeShard(
   feedId: string,
 ): Promise<FeedScheduleShard | null> {
   const clean = feedId.trim().toLowerCase();
-  if (!clean) {
+  if (!isValidSlug(clean)) {
     return null;
   }
   const now = Date.now();
   const hit = cachedShards.get(clean);
   if (hit && hit.expiresAt > now) {
+    cachedShards.delete(clean);
+    cachedShards.set(clean, hit);
     return hit.value;
   }
   const shard = await loadEdgeJson<FeedScheduleShard>(
@@ -369,7 +472,7 @@ export function resolveStationInIndex(
   index: SiteIndex,
   raw: string,
 ): SiteIndex['stations'][number] | null {
-  const clean = decodeURIComponent(raw).trim().toLowerCase();
+  const clean = safeDecodeParam(raw).toLowerCase();
   if (!clean) {
     return null;
   }
@@ -412,12 +515,14 @@ export async function resolveOrEvaluateTripEdge(
   }
 
   // 1. Precompiled featured trip fast path
-  const pre = await loadEdgeJson<TripSnapshot>(
-    request,
-    `trips/${originSlug}__${destSlug}.json`,
-  );
-  if (pre) {
-    return pre;
+  if (isValidSlug(originSlug) && isValidSlug(destSlug)) {
+    const pre = await loadEdgeJson<TripSnapshot>(
+      request,
+      `trips/${originSlug}__${destSlug}.json`,
+    );
+    if (pre) {
+      return pre;
+    }
   }
 
   // 2. Full-network station resolution + precompiled/on-demand evaluation
@@ -432,7 +537,11 @@ export async function resolveOrEvaluateTripEdge(
     return null;
   }
 
-  if (origSt.slug !== originSlug || destSt.slug !== destSlug) {
+  if (
+    (origSt.slug !== originSlug || destSt.slug !== destSlug) &&
+    isValidSlug(origSt.slug) &&
+    isValidSlug(destSt.slug)
+  ) {
     const preAlias = await loadEdgeJson<TripSnapshot>(
       request,
       `trips/${origSt.slug}__${destSt.slug}.json`,
@@ -459,6 +568,7 @@ export async function resolveOrEvaluateTripEdge(
   }
 
   let sharedResult: TripSnapshot | null = null;
+  let wasmEvaluated = false;
   if (sharedPairs.length > 0) {
     const evaluator = await getWasmEvaluator();
     if (evaluator) {
@@ -487,6 +597,7 @@ export async function resolveOrEvaluateTripEdge(
               destStopIds: normalizeStopIdList(p.destStopId),
             })),
           });
+          wasmEvaluated = true;
         } catch (err) {
           logEdgeEvent('wasm_trip_eval_fallback', {
             originSlug: origSt.slug,
@@ -497,7 +608,7 @@ export async function resolveOrEvaluateTripEdge(
       }
     }
 
-    if (!sharedResult) {
+    if (!wasmEvaluated) {
       const shards = await Promise.all(
         sharedPairs.map((p) => loadEdgeShard(request, p.feedId)),
       );
@@ -623,12 +734,14 @@ export async function resolveOrEvaluateStationEdge(
   }
 
   // 1. Precompiled station hub fast path
-  const pre = await loadEdgeJson<StationHubSnapshot>(
-    request,
-    `stations/${stationSlug}.json`,
-  );
-  if (pre) {
-    return pre;
+  if (isValidSlug(stationSlug)) {
+    const pre = await loadEdgeJson<StationHubSnapshot>(
+      request,
+      `stations/${stationSlug}.json`,
+    );
+    if (pre) {
+      return pre;
+    }
   }
 
   // 2. Canonical slug/alias resolution + precompiled/on-demand hub synthesis
@@ -643,7 +756,7 @@ export async function resolveOrEvaluateStationEdge(
     return null;
   }
 
-  if (st.slug !== stationSlug) {
+  if (st.slug !== stationSlug && isValidSlug(st.slug)) {
     const preAlias = await loadEdgeJson<StationHubSnapshot>(
       request,
       `stations/${st.slug}.json`,
@@ -734,6 +847,31 @@ export async function resolveOrEvaluateStationEdge(
   });
 }
 
+function tripServesAgency(
+  trip: TripSnapshot,
+  agencyLow: string,
+  index: SiteIndex | null,
+): boolean {
+  const operatorMatch =
+    trip.operators.some(
+      (op) =>
+        op.toLowerCase() === agencyLow || inferFeedIdFromName(op) === agencyLow,
+    ) || trip.tiers.some((t) => t.slug.toLowerCase() === agencyLow);
+  if (!operatorMatch) {
+    return false;
+  }
+  if (index) {
+    const origSt = index.stations.find((s) => s.slug === trip.originSlug);
+    const destSt = index.stations.find((s) => s.slug === trip.destSlug);
+    if (origSt?.feedStops && destSt?.feedStops) {
+      return Boolean(
+        origSt.feedStops[agencyLow] && destSt.feedStops[agencyLow],
+      );
+    }
+  }
+  return true;
+}
+
 /** Resolves an agency-specific stop-ID or alias OD pair to a TripSnapshot. */
 export async function resolveOrEvaluateRawOdEdge(
   request: Request,
@@ -741,15 +879,29 @@ export async function resolveOrEvaluateRawOdEdge(
   origRaw: string,
   destRaw: string,
 ): Promise<TripSnapshot | null> {
-  const {originSlug, destSlug} = resolveAgencyOdAlias(agency, origRaw, destRaw);
-  const bySlug = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
-  if (bySlug) {
-    return bySlug;
+  const agencyLow = safeDecodeParam(agency).toLowerCase();
+  if (!isValidSlug(agencyLow)) {
+    return null;
   }
 
-  const agencyLow = agency.trim().toLowerCase();
-  const decodedOrig = decodeURIComponent(origRaw);
-  const decodedDest = decodeURIComponent(destRaw);
+  const decodedOrig = safeDecodeParam(origRaw);
+  const decodedDest = safeDecodeParam(destRaw);
+  if (!decodedOrig || !decodedDest) {
+    return null;
+  }
+
+  const {originSlug, destSlug} = resolveAgencyOdAlias(
+    agencyLow,
+    decodedOrig,
+    decodedDest,
+  );
+  const bySlug = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
+  if (bySlug) {
+    const index = await loadEdgeIndex(request);
+    if (tripServesAgency(bySlug, agencyLow, index)) {
+      return bySlug;
+    }
+  }
 
   const evaluator = await getWasmEvaluator();
   if (evaluator) {
@@ -813,18 +965,20 @@ export async function cachedEdgeResponse(
   contentType: string,
   status = 200,
 ): Promise<Response> {
-  const etag = await computeEtag(body);
   const baseHeaders: Record<string, string> = {
     'Content-Type': contentType,
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
     'X-WaitGrade-Spec': '0.3',
-    ETag: etag,
     'Cache-Control': status === 200 ? CACHE_HEADER : 'no-store',
   };
 
-  if (status === 200 && request.headers.get('If-None-Match') === etag) {
-    return new Response(null, {status: 304, headers: baseHeaders});
+  if (status === 200) {
+    const etag = await computeEtag(body);
+    baseHeaders.ETag = etag;
+    if (matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
+      return new Response(null, {status: 304, headers: baseHeaders});
+    }
   }
 
   return new Response(body, {status, headers: baseHeaders});
@@ -983,7 +1137,7 @@ export function resolveAgencyOdAlias(
   dest: string,
 ): {originSlug: string; destSlug: string} {
   const norm = (v: string) => {
-    const clean = decodeURIComponent(v).trim();
+    const clean = safeDecodeParam(v);
     return STOP_ALIAS_MAP[clean.toLowerCase()] ?? clean.toLowerCase();
   };
   return {originSlug: norm(origin), destSlug: norm(dest)};

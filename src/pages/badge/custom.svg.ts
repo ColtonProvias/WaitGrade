@@ -1,6 +1,10 @@
 import type {APIRoute} from 'astro';
 import {normGrade} from '../../core/tiers.js';
-import {cachedSvgResponse, logEdgeEvent} from '../../data/edge.js';
+import {
+  cachedSvgResponse,
+  corsPreflightResponse,
+  logEdgeEvent,
+} from '../../data/edge.js';
 import {
   type BadgeLockup,
   type BadgeSize,
@@ -11,6 +15,9 @@ import {
 
 /** Marks the custom SVG badge endpoint as dynamic Worker SSR. */
 export const prerender = false;
+
+/** Handles CORS preflight requests for custom SVG badges. */
+export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Parses WaitGrade badge rendering options from URL search parameters. */
 export function parseBadgeQuery(url: URL) {

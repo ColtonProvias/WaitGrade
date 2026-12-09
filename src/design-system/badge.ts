@@ -60,6 +60,11 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   const {bg: wdBg, fg: wdFg} = cellStyleForGrade(wdG, darkSurface);
   const {bg: weBg, fg: weFg} = cellStyleForGrade(weG, darkSurface);
   const isCondensed = Boolean(condense && wdG === weG && wdG !== '—');
+  const fmtGradeText = (g: string) => (g === '—' ? 'No service' : g);
+  const ariaLabel = isCondensed
+    ? `WaitGrade Daily ${fmtGradeText(wdG)}`
+    : `WaitGrade Weekday ${fmtGradeText(wdG)}, Weekend ${fmtGradeText(weG)}`;
+  const a11yAttrs = `role="img" aria-label="${xmlEsc(ariaLabel)}"`;
 
   if (lockup === 'stack_right') {
     const hasSub = Boolean(wdSub || weSub);
@@ -82,40 +87,40 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
             ? `${wdSub}/${weSub}`
             : wdSub || weSub;
       const subHtml = subTxt
-        ? `<span class="mono" style="font-size:${sFs};font-weight:700;opacity:0.95;margin-top:1px;">${xmlEsc(subTxt)}</span>`
+        ? `<span class="mono" style="font-size:${sFs};font-weight:700;margin-top:1px;">${xmlEsc(subTxt)}</span>`
         : '';
       const cGFs = isStd ? '17px' : '14px';
       const cPFs = isStd ? '8px' : '7px';
       return (
-        `<div class="stamp" style="display:inline-flex;align-items:stretch;height:${totalH}px;` +
+        `<span class="stamp" ${a11yAttrs} style="display:inline-flex;align-items:stretch;height:${totalH}px;` +
         `border:1.5px solid ${keyline};overflow:hidden;flex-shrink:0;background:${logoBoxBg};">` +
-        `<div style="width:${leftW}px;flex:0 0 ${leftW}px;background:${wdBg};color:${wdFg};` +
+        `<span style="width:${leftW}px;flex:0 0 ${leftW}px;background:${wdBg};color:${wdFg};` +
         `display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 4px;line-height:1.05;white-space:nowrap;">` +
-        `<span class="mono" style="font-size:${cPFs};font-weight:800;letter-spacing:0.6px;opacity:0.92;">DAILY</span>` +
-        `<div style="display:flex;align-items:baseline;gap:4px;"><span style="font-size:${cGFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span>${subHtml}</div>` +
-        `</div>` +
-        `<div style="width:${rW}px;flex:0 0 ${rW}px;background:${logoBoxBg};border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;">${glyph}</div>` +
-        `</div>`
+        `<span class="mono" style="font-size:${cPFs};font-weight:800;letter-spacing:0.6px;">DAILY</span>` +
+        `<span style="display:flex;align-items:baseline;gap:4px;"><span style="font-size:${cGFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span>${subHtml}</span>` +
+        `</span>` +
+        `<span style="width:${rW}px;flex:0 0 ${rW}px;background:${logoBoxBg};border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;">${glyph}</span>` +
+        `</span>`
       );
     }
 
     const subWdHtml = wdSub
-      ? `<span class="mono" style="font-size:${sFs};font-weight:600;opacity:0.95;margin-left:3px;">${xmlEsc(wdSub)}</span>`
+      ? `<span class="mono" style="font-size:${sFs};font-weight:600;margin-left:3px;">${xmlEsc(wdSub)}</span>`
       : '';
     const subWeHtml = weSub
-      ? `<span class="mono" style="font-size:${sFs};font-weight:600;opacity:0.95;margin-left:3px;">${xmlEsc(weSub)}</span>`
+      ? `<span class="mono" style="font-size:${sFs};font-weight:600;margin-left:3px;">${xmlEsc(weSub)}</span>`
       : '';
     return (
-      `<div class="stamp" style="display:inline-flex;align-items:stretch;height:${totalH}px;` +
+      `<span class="stamp" ${a11yAttrs} style="display:inline-flex;align-items:stretch;height:${totalH}px;` +
       `border:1.5px solid ${keyline};overflow:hidden;flex-shrink:0;background:${logoBoxBg};">` +
-      `<div style="width:${leftW}px;flex:0 0 ${leftW}px;display:flex;flex-direction:column;">` +
-      `<div style="height:${rowH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;">` +
-      `<span class="mono" style="font-size:${pFs};font-weight:700;opacity:0.9;">WD</span><span style="font-size:${gFs};font-weight:800;">${xmlEsc(wdG)}</span>${subWdHtml}</div>` +
-      `<div style="height:${rowH}px;background:${weBg};color:${weFg};border-top:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;">` +
-      `<span class="mono" style="font-size:${pFs};font-weight:700;opacity:0.9;">WE</span><span style="font-size:${gFs};font-weight:800;">${xmlEsc(weG)}</span>${subWeHtml}</div>` +
-      `</div>` +
-      `<div style="width:${rW}px;flex:0 0 ${rW}px;background:${logoBoxBg};border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;">${glyph}</div>` +
-      `</div>`
+      `<span style="width:${leftW}px;flex:0 0 ${leftW}px;display:flex;flex-direction:column;">` +
+      `<span style="height:${rowH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;">` +
+      `<span class="mono" style="font-size:${pFs};font-weight:700;">WD</span><span style="font-size:${gFs};font-weight:800;">${xmlEsc(wdG)}</span>${subWdHtml}</span>` +
+      `<span style="height:${rowH}px;background:${weBg};color:${weFg};border-top:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;">` +
+      `<span class="mono" style="font-size:${pFs};font-weight:700;">WE</span><span style="font-size:${gFs};font-weight:800;">${xmlEsc(weG)}</span>${subWeHtml}</span>` +
+      `</span>` +
+      `<span style="width:${rW}px;flex:0 0 ${rW}px;background:${logoBoxBg};border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;">${glyph}</span>` +
+      `</span>`
     );
   }
 
@@ -155,43 +160,43 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
 
     if (isCondensed) {
       const subHtml = wdSub
-        ? `<div class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;opacity:0.95;">${xmlEsc(wdSub)}</div>`
+        ? `<span class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;">${xmlEsc(wdSub)}</span>`
         : '';
       const topBox =
         size === 'hero'
-          ? `<div style="width:${effCondW}px;flex:0 0 ${effCondW}px;height:${cellH}px;background:${wdBg};color:${wdFg};padding:4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="display:flex;align-items:baseline;gap:5px;"><span class="mono" style="font-size:${pFs};font-weight:800;letter-spacing:0.4px;opacity:0.92;">DAILY</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span></div>${subHtml}</div>`
-          : `<div style="width:${effCondW}px;flex:0 0 ${effCondW}px;height:${cellH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:4px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};font-weight:800;letter-spacing:0.4px;opacity:0.92;">DAILY</span>${xmlEsc(wdG)}</div>`;
+          ? `<span style="width:${effCondW}px;flex:0 0 ${effCondW}px;height:${cellH}px;background:${wdBg};color:${wdFg};padding:4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><span style="display:flex;align-items:baseline;gap:5px;"><span class="mono" style="font-size:${pFs};font-weight:800;letter-spacing:0.4px;">DAILY</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span></span>${subHtml}</span>`
+          : `<span style="width:${effCondW}px;flex:0 0 ${effCondW}px;height:${cellH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:4px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};font-weight:800;letter-spacing:0.4px;">DAILY</span>${xmlEsc(wdG)}</span>`;
       return (
-        `<div style="display:inline-flex;flex-direction:column;align-items:center;flex-shrink:0;">` +
-        `<div class="stamp" style="display:inline-flex;align-items:stretch;border:1.5px solid ${keyline};overflow:hidden;">${topBox}</div>` +
-        `<div style="width:${tabW}px;height:${tabH}px;background:${logoBoxBg};border:1.5px solid ${keyline};border-top:none;` +
-        `border-radius:0 0 3px 3px;margin-top:-1.5px;display:flex;align-items:center;justify-content:center;">${glyph}</div>` +
-        `</div>`
+        `<span ${a11yAttrs} style="display:inline-flex;flex-direction:column;align-items:center;flex-shrink:0;">` +
+        `<span class="stamp" style="display:inline-flex;align-items:stretch;border:1.5px solid ${keyline};overflow:hidden;">${topBox}</span>` +
+        `<span style="width:${tabW}px;height:${tabH}px;background:${logoBoxBg};border:1.5px solid ${keyline};border-top:none;` +
+        `border-radius:0 0 3px 3px;margin-top:-1.5px;display:flex;align-items:center;justify-content:center;">${glyph}</span>` +
+        `</span>`
       );
     }
 
     const subWdHtml = wdSub
-      ? `<div class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;opacity:0.95;">${xmlEsc(wdSub)}</div>`
+      ? `<span class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;">${xmlEsc(wdSub)}</span>`
       : '';
     const subWeHtml = weSub
-      ? `<div class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;opacity:0.95;">${xmlEsc(weSub)}</div>`
+      ? `<span class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;">${xmlEsc(weSub)}</span>`
       : '';
 
     const topWd =
       size === 'hero'
-        ? `<div style="width:${cellW}px;flex:0 0 ${cellW}px;background:${wdBg};color:${wdFg};padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="display:flex;align-items:baseline;gap:3px;"><span class="mono" style="font-size:${pFs};font-weight:800;opacity:0.9;">WD</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span></div>${subWdHtml}</div>`
-        : `<div style="width:${cellW}px;flex:0 0 ${cellW}px;height:${cellH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:2px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};opacity:0.9;">WD</span>${xmlEsc(wdG)}</div>`;
+        ? `<span style="width:${cellW}px;flex:0 0 ${cellW}px;background:${wdBg};color:${wdFg};padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><span style="display:flex;align-items:baseline;gap:3px;"><span class="mono" style="font-size:${pFs};font-weight:800;">WD</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span></span>${subWdHtml}</span>`
+        : `<span style="width:${cellW}px;flex:0 0 ${cellW}px;height:${cellH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:2px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};">WD</span>${xmlEsc(wdG)}</span>`;
     const topWe =
       size === 'hero'
-        ? `<div style="width:${cellW}px;flex:0 0 ${cellW}px;background:${weBg};color:${weFg};border-left:1.5px solid ${keyline};padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="display:flex;align-items:baseline;gap:3px;"><span class="mono" style="font-size:${pFs};font-weight:800;opacity:0.9;">WE</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(weG)}</span></div>${subWeHtml}</div>`
-        : `<div style="width:${cellW}px;flex:0 0 ${cellW}px;height:${cellH}px;background:${weBg};color:${weFg};border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;gap:2px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};opacity:0.9;">WE</span>${xmlEsc(weG)}</div>`;
+        ? `<span style="width:${cellW}px;flex:0 0 ${cellW}px;background:${weBg};color:${weFg};border-left:1.5px solid ${keyline};padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><span style="display:flex;align-items:baseline;gap:3px;"><span class="mono" style="font-size:${pFs};font-weight:800;">WE</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(weG)}</span></span>${subWeHtml}</span>`
+        : `<span style="width:${cellW}px;flex:0 0 ${cellW}px;height:${cellH}px;background:${weBg};color:${weFg};border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;gap:2px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};">WE</span>${xmlEsc(weG)}</span>`;
 
     return (
-      `<div style="display:inline-flex;flex-direction:column;align-items:center;flex-shrink:0;">` +
-      `<div class="stamp" style="display:inline-flex;align-items:stretch;border:1.5px solid ${keyline};overflow:hidden;">${topWd}${topWe}</div>` +
-      `<div style="width:${tabW}px;height:${tabH}px;background:${logoBoxBg};border:1.5px solid ${keyline};border-top:none;` +
-      `border-radius:0 0 3px 3px;margin-top:-1.5px;display:flex;align-items:center;justify-content:center;">${glyph}</div>` +
-      `</div>`
+      `<span ${a11yAttrs} style="display:inline-flex;flex-direction:column;align-items:center;flex-shrink:0;">` +
+      `<span class="stamp" style="display:inline-flex;align-items:stretch;border:1.5px solid ${keyline};overflow:hidden;">${topWd}${topWe}</span>` +
+      `<span style="width:${tabW}px;height:${tabH}px;background:${logoBoxBg};border:1.5px solid ${keyline};border-top:none;` +
+      `border-radius:0 0 3px 3px;margin-top:-1.5px;display:flex;align-items:center;justify-content:center;">${glyph}</span>` +
+      `</span>`
     );
   }
 
@@ -236,25 +241,25 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
 
   if (isCondensed) {
     return (
-      `<div class="stamp" style="display:inline-flex;align-items:stretch;height:${h}px;` +
+      `<span class="stamp" ${a11yAttrs} style="display:inline-flex;align-items:stretch;height:${h}px;` +
       `border:1.5px solid ${keyline};overflow:hidden;flex-shrink:0;background:${wdBg};">` +
       `<span style="width:${wCond}px;flex:0 0 ${wCond}px;background:${wdBg};color:${wdFg};` +
       `font-size:${cGFs};font-weight:800;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;">` +
-      `<span class="mono" style="font-size:${cPFs};font-weight:800;letter-spacing:0.4px;opacity:0.92;">DAILY</span>${xmlEsc(wdG)}</span>` +
-      `${logoCell}</div>`
+      `<span class="mono" style="font-size:${cPFs};font-weight:800;letter-spacing:0.4px;">DAILY</span>${xmlEsc(wdG)}</span>` +
+      `${logoCell}</span>`
     );
   }
 
   return (
-    `<div class="stamp" style="display:inline-flex;align-items:stretch;height:${h}px;` +
+    `<span class="stamp" ${a11yAttrs} style="display:inline-flex;align-items:stretch;height:${h}px;` +
     `border:1.5px solid ${keyline};overflow:hidden;flex-shrink:0;background:#FFFFFF;">` +
     `<span style="width:${wCell}px;flex:0 0 ${wCell}px;background:${wdBg};color:${wdFg};` +
     `font-size:${gFs};font-weight:800;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;">` +
-    `<span class="mono" style="font-size:${pFs};opacity:0.92;">WD</span>${xmlEsc(wdG)}</span>` +
+    `<span class="mono" style="font-size:${pFs};">WD</span>${xmlEsc(wdG)}</span>` +
     `<span style="width:${wCell}px;flex:0 0 ${wCell}px;background:${weBg};color:${weFg};` +
     `border-left:1.5px solid ${keyline};font-size:${gFs};font-weight:800;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;">` +
-    `<span class="mono" style="font-size:${pFs};opacity:0.92;">WE</span>${xmlEsc(weG)}</span>` +
-    `${logoCell}</div>`
+    `<span class="mono" style="font-size:${pFs};">WE</span>${xmlEsc(weG)}</span>` +
+    `${logoCell}</span>`
   );
 }
 
@@ -302,9 +307,10 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const sansFont =
     'Atkinson Hyperlegible Next, system-ui, -apple-system, sans-serif';
   const monoFont = 'Atkinson Hyperlegible Mono, ui-monospace, monospace';
+  const fmtGradeText = (g: string) => (g === '—' ? 'No service' : g);
   const titleText = isCondensed
-    ? `WaitGrade Daily ${wdG}`
-    : `WaitGrade Weekday ${wdG}, Weekend ${weG}`;
+    ? `WaitGrade Daily ${fmtGradeText(wdG)}`
+    : `WaitGrade Weekday ${fmtGradeText(wdG)}, Weekend ${fmtGradeText(weG)}`;
 
   const hatchPattern =
     `<pattern id="${hatchId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">` +
@@ -324,17 +330,33 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     const gsz = isStd ? 28 : 23;
     const pFs = isStd ? 8 : 7;
     const gFs = isStd ? 12 : 10;
+    const sFs = isStd ? 9 : 8;
     const cPFs = isStd ? 8 : 7;
     const cGFs = isStd ? 17 : 14;
     const glyphX = leftW + (logoW - gsz) / 2;
     const glyphY = (totalH - gsz) / 2;
+    const subTxt =
+      wdSub && (!weSub || wdSub === weSub)
+        ? wdSub
+        : wdSub && weSub
+          ? `${wdSub}/${weSub}`
+          : wdSub || weSub;
+    const condSubSvg = subTxt
+      ? `<tspan font-family="${monoFont}" font-size="${sFs}" font-weight="700"> ${xmlEsc(subTxt)}</tspan>`
+      : '';
+    const wdSubSvg = wdSub
+      ? `<tspan font-family="${monoFont}" font-size="${sFs}" font-weight="600"> ${xmlEsc(wdSub)}</tspan>`
+      : '';
+    const weSubSvg = weSub
+      ? `<tspan font-family="${monoFont}" font-size="${sFs}" font-weight="600"> ${xmlEsc(weSub)}</tspan>`
+      : '';
 
     const innerBody = isCondensed
       ? `<rect x="0" y="0" width="${leftW}" height="${totalH}" fill="${wdC.fill}"/>` +
         `<rect x="${leftW}" y="0" width="${logoW}" height="${totalH}" fill="${logoBoxBg}"/>` +
         `<line x1="${leftW}" y1="0" x2="${leftW}" y2="${totalH}" stroke="${keyline}" stroke-width="1.5"/>` +
-        `<text x="${leftW / 2}" y="${isStd ? 17 : 14}" font-family="${monoFont}" font-size="${cPFs}" font-weight="800" fill="${wdC.fg}" opacity="0.92" text-anchor="middle" letter-spacing="0.6">DAILY</text>` +
-        `<text x="${leftW / 2}" y="${isStd ? 38 : 31}" font-family="${sansFont}" font-size="${cGFs}" font-weight="800" fill="${wdC.fg}" text-anchor="middle">${xmlEsc(wdG)}</text>` +
+        `<text x="${leftW / 2}" y="${isStd ? 17 : 14}" font-family="${monoFont}" font-size="${cPFs}" font-weight="800" fill="${wdC.fg}" text-anchor="middle" letter-spacing="0.6">DAILY</text>` +
+        `<text x="${leftW / 2}" y="${isStd ? 38 : 31}" font-family="${sansFont}" font-size="${cGFs}" font-weight="800" fill="${wdC.fg}" text-anchor="middle">${xmlEsc(wdG)}${condSubSvg}</text>` +
         waitgradeGlyphInner(gsz, glyphX, glyphY, glyphOnDark)
       : `<rect x="0" y="0" width="${leftW}" height="${rowH}" fill="${wdC.fill}"/>` +
         `<rect x="0" y="${rowH}" width="${leftW}" height="${rowH}" fill="${weC.fill}"/>` +
@@ -342,9 +364,9 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         `<line x1="0" y1="${rowH}" x2="${leftW}" y2="${rowH}" stroke="${keyline}" stroke-width="1.5"/>` +
         `<line x1="${leftW}" y1="0" x2="${leftW}" y2="${totalH}" stroke="${keyline}" stroke-width="1.5"/>` +
         `<text x="${leftW / 2}" y="${rowH / 2 + gFs * 0.36}" text-anchor="middle" fill="${wdC.fg}" font-family="${sansFont}" font-size="${gFs}" font-weight="800">` +
-        `<tspan font-family="${monoFont}" font-size="${pFs}" opacity="0.9">WD </tspan>${xmlEsc(wdG)}</text>` +
+        `<tspan font-family="${monoFont}" font-size="${pFs}">WD </tspan>${xmlEsc(wdG)}${wdSubSvg}</text>` +
         `<text x="${leftW / 2}" y="${rowH + rowH / 2 + gFs * 0.36}" text-anchor="middle" fill="${weC.fg}" font-family="${sansFont}" font-size="${gFs}" font-weight="800">` +
-        `<tspan font-family="${monoFont}" font-size="${pFs}" opacity="0.9">WE </tspan>${xmlEsc(weG)}</text>` +
+        `<tspan font-family="${monoFont}" font-size="${pFs}">WE </tspan>${xmlEsc(weG)}${weSubSvg}</text>` +
         waitgradeGlyphInner(gsz, glyphX, glyphY, glyphOnDark);
 
     return (
@@ -395,14 +417,14 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     const topCells = isCondensed
       ? `<rect x="0" y="0" width="${topW}" height="${cellH}" fill="${wdC.fill}"/>` +
         `<text x="${topW / 2}" y="${cellH / 2 + gFs * 0.36}" text-anchor="middle" fill="${wdC.fg}" font-family="${sansFont}" font-size="${gFs}" font-weight="800">` +
-        `<tspan font-family="${monoFont}" font-size="${pFs}" font-weight="800" opacity="0.92">DAILY </tspan>${xmlEsc(wdG)}</text>`
+        `<tspan font-family="${monoFont}" font-size="${pFs}" font-weight="800">DAILY </tspan>${xmlEsc(wdG)}</text>`
       : `<rect x="0" y="0" width="${cellW}" height="${cellH}" fill="${wdC.fill}"/>` +
         `<rect x="${cellW}" y="0" width="${cellW}" height="${cellH}" fill="${weC.fill}"/>` +
         `<line x1="${cellW}" y1="0" x2="${cellW}" y2="${cellH}" stroke="${keyline}" stroke-width="1.5"/>` +
         `<text x="${cellW / 2}" y="${cellH / 2 + gFs * 0.36}" text-anchor="middle" fill="${wdC.fg}" font-family="${sansFont}" font-size="${gFs}" font-weight="800">` +
-        `<tspan font-family="${monoFont}" font-size="${pFs}" opacity="0.92">WD </tspan>${xmlEsc(wdG)}</text>` +
+        `<tspan font-family="${monoFont}" font-size="${pFs}">WD </tspan>${xmlEsc(wdG)}</text>` +
         `<text x="${cellW + cellW / 2}" y="${cellH / 2 + gFs * 0.36}" text-anchor="middle" fill="${weC.fg}" font-family="${sansFont}" font-size="${gFs}" font-weight="800">` +
-        `<tspan font-family="${monoFont}" font-size="${pFs}" opacity="0.92">WE </tspan>${xmlEsc(weG)}</text>`;
+        `<tspan font-family="${monoFont}" font-size="${pFs}">WE </tspan>${xmlEsc(weG)}</text>`;
 
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${topW}" height="${totalH}" viewBox="0 0 ${topW} ${totalH}" role="img" aria-label="${xmlEsc(titleText)}">` +
@@ -457,14 +479,14 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const mainSvg = isCondensed
     ? `<rect x="0" y="0" width="${wMain}" height="${h}" fill="${wdC.fill}"/>` +
       `<text x="${wMain / 2}" y="${h / 2 + cGFs * 0.35}" text-anchor="middle" fill="${wdC.fg}" font-family="${sansFont}" font-size="${cGFs}" font-weight="800">` +
-      `<tspan font-family="${monoFont}" font-size="${cPFs}" font-weight="800" opacity="0.92">DAILY </tspan>${xmlEsc(wdG)}</text>`
+      `<tspan font-family="${monoFont}" font-size="${cPFs}" font-weight="800">DAILY </tspan>${xmlEsc(wdG)}</text>`
     : `<rect x="0" y="0" width="${wCell}" height="${h}" fill="${wdC.fill}"/>` +
       `<rect x="${wCell}" y="0" width="${wCell}" height="${h}" fill="${weC.fill}"/>` +
       `<line x1="${wCell}" y1="0" x2="${wCell}" y2="${h}" stroke="${keyline}" stroke-width="1.5"/>` +
       `<text x="${wCell / 2}" y="${h / 2 + gFs * 0.35}" text-anchor="middle" fill="${wdC.fg}" font-family="${sansFont}" font-size="${gFs}" font-weight="800">` +
-      `<tspan font-family="${monoFont}" font-size="${pFs}" opacity="0.92">WD </tspan>${xmlEsc(wdG)}</text>` +
+      `<tspan font-family="${monoFont}" font-size="${pFs}">WD </tspan>${xmlEsc(wdG)}</text>` +
       `<text x="${wCell + wCell / 2}" y="${h / 2 + gFs * 0.35}" text-anchor="middle" fill="${weC.fg}" font-family="${sansFont}" font-size="${gFs}" font-weight="800">` +
-      `<tspan font-family="${monoFont}" font-size="${pFs}" opacity="0.92">WE </tspan>${xmlEsc(weG)}</text>`;
+      `<tspan font-family="${monoFont}" font-size="${pFs}">WE </tspan>${xmlEsc(weG)}</text>`;
 
   const logoSvg = hasLogo
     ? `<rect x="${wMain}" y="0" width="${effLogoW}" height="${h}" fill="${logoBoxBg}"/>` +

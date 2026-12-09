@@ -1,6 +1,7 @@
 import type {APIRoute} from 'astro';
 import {
   cachedSvgResponse,
+  corsPreflightResponse,
   logEdgeEvent,
   pickStationSummaryGrades,
   resolveOrEvaluateStationEdge,
@@ -10,6 +11,9 @@ import {parseBadgeQuery} from '../custom.svg.js';
 
 /** Marks the station SVG badge endpoint as dynamic Worker SSR. */
 export const prerender = false;
+
+/** Handles CORS preflight requests for station SVG badges. */
+export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Renders an edge-cached WaitGrade SVG badge summarizing a station hub. */
 export const GET: APIRoute = async ({request, params, url}) => {

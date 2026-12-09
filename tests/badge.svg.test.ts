@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
+import {normGrade} from '../src/core/tiers.js';
 import {renderBadgeHtml, renderBadgeSvg} from '../src/design-system/badge.js';
 import {riderScheduleBarSvg} from '../src/design-system/schedule-bar.js';
 import {parseBadgeQuery} from '../src/pages/badge/custom.svg.js';
@@ -128,13 +129,50 @@ describe('WaitGrade SVG badge & schedule bar generator', () => {
     expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
     expect(svg).toContain('id="nightShade_embr_daly"');
     expect(svg).toContain('NO TRAINS');
-    // Urban 12m gaps score Grade D (#D45500), 36m/55m+ gaps score Grade F (#C41E22)
-    expect(svg).toContain('#D45500');
+    // Urban 12m gaps score Grade D (#B54700), 36m/55m+ gaps score Grade F (#C41E22)
+    expect(svg).toContain('#B54700');
     expect(svg).toContain('#C41E22');
     expect(svg).toContain('<title>');
 
     const empty = riderScheduleBarSvg([], {uid: 'bway_wd'});
     expect(empty).toContain('id="nightShade_bway_wd"');
     expect(empty).toContain('NO TRAINS TODAY');
+
+    const single = riderScheduleBarSvg([720], {
+      tier: 'Regional',
+      uid: 'one_dep',
+    });
+    expect(single).toContain('NO TRAINS');
+    expect(single).toContain(
+      '24-hour departure schedule: 1 departure at 12:00',
+    );
+  });
+
+  it('enforces valid grade allowlist and casing in normGrade', () => {
+    expect(normGrade('a★')).toBe('A★');
+    expect(normGrade('b')).toBe('B');
+    expect(normGrade('none')).toBe('—');
+    expect(normGrade('invalid')).toBe('—');
+    expect(normGrade(null)).toBe('—');
+  });
+
+  it('renders semantic span HTML badges and stack_right sublabels in SVG', () => {
+    const html = renderBadgeHtml({wd: 'A', we: 'B'});
+    expect(html.startsWith('<span ')).toBe(true);
+    expect(html).not.toContain('<div');
+    expect(html).toContain('role="img"');
+    expect(html).toContain('aria-label="WaitGrade Weekday A, Weekend B"');
+
+    const svgStack = renderBadgeSvg({
+      wd: 'A',
+      we: 'B',
+      lockup: 'stack_right',
+      size: 'standard',
+      wdSub: 'every ~8m',
+      weSub: 'every ~12m',
+    });
+    assertValidSvg(svgStack);
+    expect(svgStack).toContain('every ~8m');
+    expect(svgStack).toContain('every ~12m');
   });
 });

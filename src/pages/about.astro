@@ -672,13 +672,29 @@ const examples = [
       <!-- Worked Real-World Examples -->
       <div class="web-card about-examples-card">
         <div class="about-examples-head">
-          <span class="about-examples-title">Worked real-world examples</span>
+          <h2 class="about-examples-title">Worked real-world examples</h2>
           <span class="about-examples-sub">
-            Effective wait (Weekdays / Weekends)
+            Effective spacing (Weekdays / Weekends)
           </span>
         </div>
         <div class="table-scroll">
           <table class="data-table">
+            <thead>
+              <tr class="data-table-head-row">
+                <th scope="col" class="about-th-dist">
+                  CORRIDOR
+                </th>
+                <th scope="col" class="about-th-dist">
+                  TIER &amp; OPERATOR
+                </th>
+                <th scope="col" class="about-th-dist">
+                  EFF. SPACING
+                </th>
+                <th scope="col" class="about-th-tile--last">
+                  GRADE
+                </th>
+              </tr>
+            </thead>
             <tbody>
               {examples.map((ex) => (
                 <tr class="data-table-row">
@@ -690,7 +706,7 @@ const examples = [
                   <td class="about-ex-td-meta">{ex.meta}</td>
                   <td class="mono about-ex-td-wait">{ex.wait}</td>
                   <td class="about-ex-td-badge">
-                    <a href={ex.href}>
+                    <a href={ex.href} aria-label={`${ex.trip} WaitGrade`}>
                       <Fragment set:html={ex.badge} />
                     </a>
                   </td>
@@ -702,67 +718,70 @@ const examples = [
       </div>
 
       <!-- Collapsed Technical Drawer -->
-      <details class="web-card about-drawer">
-        <summary class="about-drawer-summary">
-          <div>
-            <div class="about-drawer-title">
-              ▸ Formal equations, Greek notation &amp; GTFS edge cases
+      <div class="web-card about-drawer">
+        <details>
+          <summary class="about-drawer-summary">
+            <div>
+              <div class="about-drawer-title">
+                <span aria-hidden="true">▸</span> Formal equations, Greek
+                notation &amp; GTFS edge cases
+              </div>
+              <div class="about-drawer-sub">
+                H_eff = Σg'² / W · active-window bounds · Pareto overtake
+                dominance · 1-transfer detour cap
+              </div>
             </div>
-            <div class="about-drawer-sub">
-              H_eff = Σg'² / W · active-window bounds · Pareto overtake
-              dominance · 1-transfer detour cap
+          </summary>
+          <div class="formula-panel about-drawer-panel">
+            <div>
+              <strong>Effective headway:</strong>{' '}
+              <code>H_eff = (1 / W) · Σ g'ᵢ²</code> across the quiet-excised
+              active window <code>W = max(720, 1080 − T_fast)</code>.
+            </div>
+            <div>
+              <strong>Transfer &amp; walk discomfort (v0.3):</strong> In-station
+              transfers add <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code>;
+              walkable/cross-agency hops add{' '}
+              <code>
+                max(P_hub(u), P_hub(v)) + round(0.5 × walk_min) + (2m if
+                cross_agency)
+              </code>{' '}
+              to generalized arrival across up to 2–4 transfers (normalized via
+              UTC), while <code>durCap</code>, <code>T_fast</code>, and shown
+              durations remain true physical clock minutes.
+            </div>
+            <div>
+              <strong>Weekday Peak vs. Midday:</strong> Supporting windows
+              evaluate <code>AM Peak (07:00–09:00)</code>,{' '}
+              <code>Midday (10:00–15:00)</code>, and{' '}
+              <code>PM Peak (16:30–18:30)</code> without altering the 18-hour
+              headline grade.
+            </div>
+            <div>
+              <strong>24/7 badge (★):</strong> Earned when 24-hour maximum
+              unexcised gap is <code>≤ 30 min</code> (Urban) or{' '}
+              <code>≤ 60 min</code> (Regional).
+            </div>
+            <div>
+              <strong>Terminal asymmetry &amp; &lt;5% stops:</strong> On
+              unidirectional line strip evaluations where{' '}
+              <code>min(NB, SB) &lt; 0.6 × max(NB, SB)</code>, score the primary
+              direction; stations carrying <code>&lt; 5%</code> of directional
+              trips remain visible with hatched <code>—</code> notices but are
+              excluded from line floor metrics.
             </div>
           </div>
-          <div class="about-drawer-links">
-            <a href="/spec" class="link">
-              Full Spec
-            </a>{' '}
-            ·{' '}
-            <a href="/design" class="link">
-              Badge Generator
-            </a>
-          </div>
-        </summary>
-        <div class="formula-panel about-drawer-panel">
-          <div>
-            <strong>Effective headway:</strong>{' '}
-            <code>H_eff = (1 / W) · Σ g'ᵢ²</code> across the quiet-excised
-            active window <code>W = max(720, 1080 − T_fast)</code>.
-          </div>
-          <div>
-            <strong>Transfer &amp; walk discomfort (v0.3):</strong> In-station
-            transfers add <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code>;
-            walkable/cross-agency hops add{' '}
-            <code>
-              max(P_hub(u), P_hub(v)) + round(0.5 × walk_min) + (2m if
-              cross_agency)
-            </code>{' '}
-            to generalized arrival across up to 2–4 transfers (normalized via
-            UTC), while <code>durCap</code>, <code>T_fast</code>, and shown
-            durations remain true physical clock minutes.
-          </div>
-          <div>
-            <strong>Weekday Peak vs. Midday:</strong> Supporting windows
-            evaluate <code>AM Peak (07:00–09:00)</code>,{' '}
-            <code>Midday (10:00–15:00)</code>, and{' '}
-            <code>PM Peak (16:30–18:30)</code> without altering the 18-hour
-            headline grade.
-          </div>
-          <div>
-            <strong>24/7 badge (★):</strong> Earned when 24-hour maximum
-            unexcised gap is <code>≤ 30 min</code> (Urban) or{' '}
-            <code>≤ 60 min</code> (Regional).
-          </div>
-          <div>
-            <strong>Terminal asymmetry &amp; &lt;5% stops:</strong> On
-            unidirectional line strip evaluations where{' '}
-            <code>min(NB, SB) &lt; 0.6 × max(NB, SB)</code>, score the primary
-            direction; stations carrying <code>&lt; 5%</code> of directional
-            trips remain visible with hatched <code>—</code> notices but are
-            excluded from line floor metrics.
-          </div>
+        </details>
+        <div class="about-drawer-links">
+          <a href="/spec" class="link">
+            Full Spec →
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/design" class="link">
+            Badge Generator →
+          </a>
         </div>
-      </details>
+      </div>
     </div>
   </div>
 </BaseLayout>

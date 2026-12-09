@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {explainTripGrade} from '../src/core/grade-explain.js';
 import {computeHEff, computeWeekdayPeriods} from '../src/core/headway.js';
+import {displayGradeRank} from '../src/core/tiers.js';
 import type {
   DistanceTier,
   OdSummary,
@@ -146,7 +147,8 @@ describe('explainTripGrade', () => {
     );
     expect(
       exp.recommendations.some(
-        (r) => r.includes('Adding 1 trip') && r.includes('cuts effective wait'),
+        (r) =>
+          r.includes('Adding 1 trip') && r.includes('cuts effective spacing'),
       ),
     ).toBe(true);
   });
@@ -241,5 +243,59 @@ describe('explainTripGrade', () => {
           r.includes('WD F'),
       ),
     ).toBe(true);
+  });
+
+  it('targets grade D from F★ and preserves monotonic 11-tier displayGradeRank order', () => {
+    const ordered = [
+      'A★',
+      'A',
+      'B★',
+      'B',
+      'C★',
+      'C',
+      'D★',
+      'D',
+      'F★',
+      'F',
+      '—',
+    ] as const;
+    const ranks = ordered.map((g) => displayGradeRank(g));
+    expect(ranks).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+    // 24/7 every 25m on Urban: no gap > 30m (★), H_eff = 25m > 15m -> F★
+    const deps: number[] = [];
+    for (let m = 0; m < 1440; m += 25) {
+      deps.push(m);
+    }
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 4,
+      wdDepartures: deps,
+      tFastMin: 12,
+    });
+    const exp = explainTripGrade(trip, activeTier);
+    expect(exp.currentGrade).toBe('F★');
+    expect(exp.nextGrade).toBe('D');
+    expect(exp.nextTargetMaxHEff).toBe(15);
+  });
+
+  it('uses grammatically correct article ("an 18h active day") and excludes excised overnight trips from uniform spacing', () => {
+    // 18h active window (tFastMin = 0 -> wMin = 1080 -> mMin = 360, e.g. excised ~00:00-06:00).
+    // Include 2 late-night departures (01:00, 03:00) inside the excised window plus daytime hourly runs.
+    const deps = [60, 180];
+    for (let h = 6; h <= 23; h++) {
+      deps.push(h * 60);
+    }
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 40,
+      wdDepartures: deps,
+      tFastMin: 0,
+    });
+    const exp = explainTripGrade(trip, activeTier);
+    expect(exp.reasons[0]).toContain('an 18h active day');
+    expect(exp.recommendations.some((r) => r.includes('active-day'))).toBe(
+      true,
+    );
   });
 });

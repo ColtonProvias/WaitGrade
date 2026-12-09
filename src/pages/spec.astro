@@ -139,12 +139,15 @@ export const prerender = true;
             Long-Distance).
           </div>
           <div>
-            <strong>Generalized Pareto Overtake Filter:</strong> Compute{' '}
+            <strong>Generalized Pareto Overtake Filter:</strong> Transfer
+            candidates must satisfy a physical duration cap of{' '}
+            <code>max(1.25 × T_base, T_base + 10 min)</code> relative to the
+            fastest direct (or overall) ride. Compute{' '}
             <code>eff_arr(i) = arr(i) + Σ P_xfer(i)</code>. Discard departure{' '}
-            <var>a</var> if a later departure <var>b</var> leaves strictly later
-            (<code>dep(b) &gt; dep(a)</code>) with lower generalized arrival (
-            <code>eff_arr(b) &lt; eff_arr(a)</code>) and physical duration
-            within <code>max(1.25 × T_base, T_base + 10 min)</code>. Reported
+            <var>a</var> if a later departure <var>b</var> leaves at or after{' '}
+            <var>a</var> (<code>dep(b) ≥ dep(a)</code>) with lower or equal
+            generalized arrival (<code>eff_arr(b) ≤ eff_arr(a)</code>; exact
+            ties prefer direct trains, then earlier physical arrival). Reported
             ride durations (<code>fastestDurMin</code>,{' '}
             <code>medianDurMin</code>) always reflect true physical clock time
             including walks and waits.
@@ -162,9 +165,7 @@ export const prerender = true;
       </section>
 
       <section class="web-card spec-card">
-        <h2 class="spec-h2">
-          3. Step 4.3 · Multi-Service &amp; Fare-Tier Rule
-        </h2>
+        <h2 class="spec-h2">3. Multi-Service &amp; Fare-Tier Rule</h2>
         <p class="spec-copy">
           When multiple fare classes or operators serve one corridor (e.g.,
           Tokaido Shinkansen <em>Nozomi / Hikari / Kodama</em> or NEC{' '}
@@ -188,18 +189,26 @@ export const prerender = true;
         <h2 class="spec-h2">4. Weekend &amp; Zero-Service Representation</h2>
         <ul class="spec-list">
           <li>
-            <strong>Weekend (`WE`):</strong> Reports the worse of representative
-            non-holiday Saturday and Sunday evaluations.
+            <strong>
+              Weekend (<code>WE</code>):
+            </strong>{' '}
+            Reports the worse of representative non-holiday Saturday and Sunday
+            evaluations.
           </li>
           <li>
-            <strong>No Service (`—`):</strong> Zero departures (
-            <code>n = 0</code>) renders with a diagonally hatched neutral tile
-            labeled <code>—</code> (never collapsed into <code>DAILY</code>,
-            never disguised as an operating <code>F</code>).
+            <strong>
+              No Service (<code>—</code>):
+            </strong>{' '}
+            Zero departures (<code>n = 0</code>) renders with a diagonally
+            hatched neutral tile labeled <code>—</code> (never collapsed into{' '}
+            <code>DAILY</code>, never disguised as an operating <code>F</code>).
           </li>
           <li>
-            <strong>Condensed `DAILY`:</strong> Permitted whenever{' '}
-            <code>WD == WE</code> across active grades <code>A–F</code>.
+            <strong>
+              Condensed <code>DAILY</code>:
+            </strong>{' '}
+            Permitted whenever <code>WD == WE</code> across active grades{' '}
+            <code>A–F</code>.
           </li>
         </ul>
       </section>

@@ -103,7 +103,27 @@ export function riderScheduleBarSvg(
         pillCx = r2W >= r1W ? r2X + r2W / 2 : r1X + r1W / 2;
       }
     }
+  } else if (deps.length === 1) {
+    const r1X = xm(0);
+    const r1W = xm(deps[0]) - r1X;
+    const r2X = xm(deps[0]);
+    const r2W = xm(1440) - r2X;
+    if (r1W > 1) {
+      shadeRects.push([r1X, r1W]);
+    }
+    if (r2W > 1) {
+      shadeRects.push([r2X, r2W]);
+    }
+    pillCx = r2W >= r1W ? r2X + r2W / 2 : r1X + r1W / 2;
   }
+
+  const tickY1ByGrade: Record<'A' | 'B' | 'C' | 'D' | 'F', number> = {
+    A: 13,
+    B: 15,
+    C: 18,
+    D: 21,
+    F: 25,
+  };
 
   const ticks = deps
     .map((d, i) => {
@@ -121,12 +141,14 @@ export function riderScheduleBarSvg(
           best && best.len >= 60 && i === best.endIdx ? nextGap : prevGap;
       }
       const grade = opts?.tier ? gradeForHEff(effGap, opts.tier) : null;
-      const tickColor = grade ? GRADE_META[grade].bg : color;
+      const tickColor =
+        grade === 'C' ? '#B47800' : grade ? GRADE_META[grade].bg : color;
+      const tickY1 = grade ? tickY1ByGrade[grade] : 14;
       const title = grade
         ? `${fmtHhmm(d)} · ${Math.round(effGap)}m gap (Grade ${grade})`
         : fmtHhmm(d);
       const x = xm(d).toFixed(1);
-      return `<line x1="${x}" y1="14" x2="${x}" y2="38" stroke="${xmlEsc(tickColor)}" stroke-width="2.1"><title>${xmlEsc(title)}</title></line>`;
+      return `<line x1="${x}" y1="${tickY1}" x2="${x}" y2="38" stroke="${xmlEsc(tickColor)}" stroke-width="2.1"><title>${xmlEsc(title)}</title></line>`;
     })
     .join('');
 
@@ -156,8 +178,13 @@ export function riderScheduleBarSvg(
     hrs += `<text x="${xh.toFixed(1)}" y="54" font-size="8.5" font-weight="700" fill="#475569" text-anchor="${anc}" class="mono">${String(hr).padStart(2, '0')}:00</text>`;
   }
 
+  const ariaSummary =
+    deps.length === 1
+      ? `24-hour departure schedule: 1 departure at ${fmtHhmm(deps[0])}`
+      : `24-hour departure schedule: ${deps.length} departures from ${fmtHhmm(deps[0])} to ${fmtHhmm(deps[deps.length - 1])}`;
+
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="svg-fluid" role="img" aria-label="24-hour departure schedule">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="svg-fluid" role="img" aria-label="${xmlEsc(ariaSummary)}">` +
     `<defs><pattern id="${patId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">` +
     `<rect width="6" height="6" fill="#F1F5F9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#CBD5E1" stroke-width="2"/>` +
     `</pattern></defs>` +

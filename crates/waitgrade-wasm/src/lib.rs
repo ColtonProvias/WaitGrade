@@ -159,6 +159,7 @@ pub unsafe extern "C" fn has_shard(feed_ptr: *const u8, feed_len: usize) -> i32 
 pub unsafe extern "C" fn clear_shards() {
     SHARD_CACHE.with(|cache| cache.borrow_mut().clear());
     STATION_IMPORTANCE.with(|imp| *imp.borrow_mut() = None);
+    TRANSFER_GRAPH.with(|tg| *tg.borrow_mut() = None);
     set_result(Vec::new());
 }
 
@@ -486,18 +487,32 @@ pub extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usize) -> 
     let orig_fs: Vec<(String, Vec<String>)> = req
         .origin_feed_stops
         .into_iter()
-        .map(|item| (item.feed_id, item.stop_ids))
+        .map(|item| (item.feed_id.trim().to_ascii_lowercase(), item.stop_ids))
         .collect();
     let dest_fs: Vec<(String, Vec<String>)> = req
         .dest_feed_stops
         .into_iter()
-        .map(|item| (item.feed_id, item.stop_ids))
+        .map(|item| (item.feed_id.trim().to_ascii_lowercase(), item.stop_ids))
         .collect();
+    let norm_feed_ids: Vec<String> = req
+        .feed_ids
+        .iter()
+        .map(|fid| fid.trim().to_ascii_lowercase())
+        .collect();
+    let feed_refs: Vec<&str> = norm_feed_ids.iter().map(String::as_str).collect();
 
     let snapshot_res = SHARD_CACHE.with(|cache_cell| {
-        let cache = cache_cell.borrow();
-        let mut shard_refs = HashMap::with_capacity(req.feed_ids.len());
-        for fid in &req.feed_ids {
+        let mut cache = cache_cell.borrow_mut();
+        if !cache.touch_all(&feed_refs) {
+            let missing = norm_feed_ids
+                .iter()
+                .find(|fid| cache.get_ref(fid).is_none())
+                .cloned()
+                .unwrap_or_default();
+            return Err(format!("feed shard '{missing}' not loaded in WASM cache"));
+        }
+        let mut shard_refs = HashMap::with_capacity(norm_feed_ids.len());
+        for fid in &norm_feed_ids {
             let Some(sh) = cache.get_ref(fid) else {
                 return Err(format!("feed shard '{fid}' not loaded in WASM cache"));
             };

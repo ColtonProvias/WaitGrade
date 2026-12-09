@@ -1,14 +1,12 @@
 ---
 import {LocationStationList} from '../../islands/LocationStationList.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import {loadEdgeIndex} from '../../data/edge.js';
+import {loadEdgeIndex, safeDecodeParam} from '../../data/edge.js';
 
 export const prerender = false;
 
 const {locationSlug} = Astro.params;
-const cleanSlug = decodeURIComponent(locationSlug ?? '')
-  .trim()
-  .toLowerCase();
+const cleanSlug = safeDecodeParam(locationSlug).toLowerCase();
 
 const index = await loadEdgeIndex(Astro.request);
 const matching = cleanSlug
@@ -44,9 +42,14 @@ if (sortedStations.length > 0) {
       ? `${cityName} — Stations | WaitGrade`
       : 'Location not found — WaitGrade'
   }
+  description={
+    sortedStations.length > 0
+      ? `WaitGrade transit station directory for ${cityName} (${sortedStations.length} indexed ${sortedStations.length === 1 ? 'station' : 'stations'}).`
+      : 'No indexed WaitGrade transit stations matched this location.'
+  }
   activeNav="stations"
 >
-  <main class="container page-main">
+  <div class="container-wide page-main">
     {sortedStations.length === 0 ? (
       <section class="empty-state">
         <h1>Location not found</h1>
@@ -63,10 +66,10 @@ if (sortedStations.length > 0) {
       <>
         <nav class="crumb" aria-label="Breadcrumb">
           <a href="/">Home</a>
-          <span>›</span>
+          <span aria-hidden="true">›</span>
           <a href="/explore">Stations</a>
-          <span>›</span>
-          <span>{cityName}</span>
+          <span aria-hidden="true">›</span>
+          <span aria-current="page">{cityName}</span>
         </nav>
 
         <header class="loc-header">
@@ -86,5 +89,5 @@ if (sortedStations.length > 0) {
         />
       </>
     )}
-  </main>
+  </div>
 </BaseLayout>
