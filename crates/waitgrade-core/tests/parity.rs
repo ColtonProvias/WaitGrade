@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -23,6 +24,33 @@ fn repo_root() -> PathBuf {
         .parent()
         .unwrap()
         .to_path_buf()
+}
+
+fn resolve_fixture(filename: &str) -> PathBuf {
+    if let Ok(dir) = env::var("WAITGRADE_FIXTURES_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            let p = Path::new(trimmed).join(filename);
+            if p.exists() {
+                return p;
+            }
+        }
+    }
+    if let Ok(srcdir) = env::var("TEST_SRCDIR") {
+        let p = Path::new(&srcdir)
+            .join("_main")
+            .join("tests")
+            .join("fixtures")
+            .join(filename);
+        if p.exists() {
+            return p;
+        }
+    }
+    let rel = PathBuf::from("tests").join("fixtures").join(filename);
+    if rel.exists() {
+        return rel;
+    }
+    repo_root().join("tests").join("fixtures").join(filename)
 }
 
 #[derive(Deserialize)]
@@ -128,7 +156,7 @@ fn unit_headway_empty_single_and_clockface() {
 
 #[test]
 fn round_trip_caltrain_fixture_capnp_deterministic() {
-    let path = repo_root().join("tests/fixtures/caltrain.schedule.json");
+    let path = resolve_fixture("caltrain.schedule.json");
     let raw = fs::read(&path).expect("read caltrain fixture");
     let json_shard: FeedScheduleShard = serde_json::from_slice(&raw).expect("parse caltrain JSON");
 
@@ -189,7 +217,7 @@ fn parity_golden_20_corridors_from_capnp_shards() {
     }
 
     let golden: GoldenCorridorsFile = serde_json::from_slice(
-        &fs::read(root.join("tests/fixtures/golden_corridors.json")).unwrap(),
+        &fs::read(resolve_fixture("golden_corridors.json")).unwrap(),
     )
     .unwrap();
 

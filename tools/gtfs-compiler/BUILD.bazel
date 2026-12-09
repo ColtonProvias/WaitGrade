@@ -1,0 +1,60 @@
+load("@crates//:defs.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["Cargo.toml"])
+
+rust_library(
+    name = "gtfs_compiler_lib",
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/main.rs"],
+    ),
+    crate_name = "gtfs_compiler",
+    edition = "2021",
+    deps = [
+        "//crates/waitgrade-core:waitgrade_core",
+    ] + all_crate_deps(normal = True),
+)
+
+rust_binary(
+    name = "gtfs_compiler",
+    srcs = ["src/main.rs"],
+    edition = "2021",
+    deps = [
+        ":gtfs_compiler_lib",
+        "//crates/waitgrade-core:waitgrade_core",
+    ] + all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "unit_tests",
+    crate = ":gtfs_compiler_lib",
+    edition = "2021",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
+
+rust_test(
+    name = "compiler_parity_test",
+    srcs = ["tests/compiler_parity.rs"],
+    data = [
+        "//config:exported_config",
+        "//tests/fixtures:mini_gtfs.zip",
+    ],
+    edition = "2021",
+    env = {
+        "WAITGRADE_EXPORTED_CONFIG": "$(rootpath //config:exported_config)",
+        "WAITGRADE_FIXTURES_DIR": "tests/fixtures",
+    },
+    deps = [
+        ":gtfs_compiler_lib",
+        "//crates/waitgrade-core:waitgrade_core",
+    ] + all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
