@@ -17,11 +17,7 @@ export function parseBadgeQuery(url: URL) {
   const sp = url.searchParams;
   const lockupRaw = (sp.get('lockup') ?? 'right').toLowerCase();
   const lockup: BadgeLockup =
-    lockupRaw === 'none' ||
-    lockupRaw === 'bottom' ||
-    lockupRaw === 'stack_right'
-      ? lockupRaw
-      : 'right';
+    lockupRaw === 'bottom' || lockupRaw === 'stack_right' ? lockupRaw : 'right';
 
   const sizeRaw = (sp.get('size') ?? 'compact').toLowerCase();
   const size: BadgeSize =

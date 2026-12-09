@@ -9,8 +9,11 @@ export interface ExploreDirectoryProps {
   totalStationCount?: number;
 }
 
+const DEFAULT_BUSIEST_LIMIT = 10;
+const SEARCH_PAGE_SIZE = 24;
+
 /**
- * Filterable directory of indexed transit stations and featured inter-city corridors.
+ * Filterable directory showing the 10 busiest hubs by default and full search across indexed stations.
  */
 export function ExploreDirectory({
   index,
@@ -20,7 +23,7 @@ export function ExploreDirectory({
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [regionFilter, setRegionFilter] = useState('ALL');
-  const [visibleCount, setVisibleCount] = useState(48);
+  const [visibleCount, setVisibleCount] = useState(SEARCH_PAGE_SIZE);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -35,7 +38,7 @@ export function ExploreDirectory({
         }
       })
       .catch(() => {
-        // Keep SSR featured stations if offline
+        // Keep SSR seed stations if offline
       });
     return () => {
       active = false;
@@ -48,35 +51,43 @@ export function ExploreDirectory({
     if (regionFilter === 'ALL') {
       return true;
     }
-    if (regionFilter === 'national') {
-      return r === 'national' || r === 'international' || !r;
-    }
     return r === regionFilter;
   };
 
   const filteredStations = useMemo(() => {
-    return liveIndex.stations.filter((st) => {
-      if (!matchesRegion(st.region)) {
-        return false;
-      }
-      if (modeFilter !== 'ALL') {
-        if (modeFilter === 'RAIL') {
-          if (!st.modes.some((m) => m === 'RAIL' || m === 'HSR')) {
-            return false;
-          }
-        } else if (!st.modes.some((m) => m === modeFilter)) {
+    return liveIndex.stations
+      .filter((st) => {
+        if (!matchesRegion(st.region)) {
           return false;
         }
-      }
-      if (!q) {
-        return true;
-      }
-      return (
-        st.name.toLowerCase().includes(q) ||
-        st.location.toLowerCase().includes(q) ||
-        st.services.some((s) => s.toLowerCase().includes(q))
+        if (modeFilter !== 'ALL') {
+          if (modeFilter === 'RAIL') {
+            if (!st.modes.some((m) => m === 'RAIL' || m === 'HSR')) {
+              return false;
+            }
+          } else if (!st.modes.some((m) => m === modeFilter)) {
+            return false;
+          }
+        }
+        if (!q) {
+          return true;
+        }
+        return (
+          st.name.toLowerCase().includes(q) ||
+          st.code.toLowerCase().includes(q) ||
+          st.slug.toLowerCase().includes(q) ||
+          st.city.toLowerCase().includes(q) ||
+          st.location.toLowerCase().includes(q) ||
+          st.services.some((s) => s.toLowerCase().includes(q)) ||
+          Boolean(st.aliases?.some((a) => a.includes(q)))
+        );
+      })
+      .sort(
+        (a, b) =>
+          (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
+          Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)) ||
+          a.name.localeCompare(b.name),
       );
-    });
   }, [liveIndex.stations, q, modeFilter, regionFilter]);
 
   const filteredTrips = useMemo(() => {
@@ -92,6 +103,8 @@ export function ExploreDirectory({
         (t) =>
           t.originName.toLowerCase().includes(q) ||
           t.destName.toLowerCase().includes(q) ||
+          t.originCode.toLowerCase().includes(q) ||
+          t.destCode.toLowerCase().includes(q) ||
           t.operators.some((o) => o.toLowerCase().includes(q)),
       )
       .slice(0, 8);
@@ -99,10 +112,11 @@ export function ExploreDirectory({
 
   const regionTabs = [
     {id: 'ALL', label: 'All Regions'},
-    {id: 'nyc', label: 'NYC'},
+    {id: 'nyc', label: 'NYC Metro'},
     {id: 'chicago', label: 'Chicago'},
     {id: 'bay-area', label: 'Bay Area'},
-    {id: 'national', label: 'National & HSR'},
+    {id: 'national', label: 'US National'},
+    {id: 'japan', label: 'Japan'},
   ];
 
   const modeTabs = [
@@ -110,13 +124,18 @@ export function ExploreDirectory({
     {id: 'METRO', label: 'Subway / Metro'},
     {id: 'RAIL', label: 'Commuter & Rail'},
     {id: 'LRT', label: 'Light Rail'},
-    {id: 'BRT', label: 'BRT / Bus'},
+    {id: 'FERRY', label: 'Ferry'},
   ];
 
-  const totalCountLabel =
-    liveIndex.stations.length > index.stations.length
-      ? liveIndex.stations.length
-      : (totalStationCount ?? liveIndex.stations.length);
+  const isSearching = q.length > 0;
+  const shownStations = isSearching
+    ? filteredStations.slice(0, visibleCount)
+    : filteredStations.slice(0, DEFAULT_BUSIEST_LIMIT);
+
+  const poolTotal =
+    regionFilter === 'ALL' && modeFilter === 'ALL' && !isSearching
+      ? Math.max(totalStationCount ?? 0, liveIndex.stations.length)
+      : filteredStations.length;
 
   return (
     <div class="island-stack">
@@ -132,7 +151,7 @@ export function ExploreDirectory({
                 data-region={reg.id}
                 onClick={() => {
                   setRegionFilter(reg.id);
-                  setVisibleCount(48);
+                  setVisibleCount(SEARCH_PAGE_SIZE);
                 }}
                 class={`explore-region-btn${active ? ' is-active' : ''}`}
               >
@@ -145,12 +164,12 @@ export function ExploreDirectory({
         <div class="explore-search-row">
           <input
             type="search"
-            aria-label="Search stations, cities, or transit agencies"
-            placeholder="Search station, city, or service (e.g., Grand Central, Clark/Lake, Millbrae, LIRR)..."
+            aria-label="Search stations, codes, cities, or transit agencies"
+            placeholder="Search station name, code (e.g. USSFO-MLBR, JPKYO-KYO), city, or agency..."
             value={query}
             onInput={(e) => {
               setQuery((e.target as HTMLInputElement).value);
-              setVisibleCount(48);
+              setVisibleCount(SEARCH_PAGE_SIZE);
             }}
             class="explore-search-input"
           />
@@ -163,7 +182,7 @@ export function ExploreDirectory({
                   type="button"
                   onClick={() => {
                     setModeFilter(tab.id);
-                    setVisibleCount(48);
+                    setVisibleCount(SEARCH_PAGE_SIZE);
                   }}
                   class={`explore-mode-btn${active ? ' is-active' : ''}`}
                 >
@@ -178,67 +197,73 @@ export function ExploreDirectory({
       {/* Stations Grid */}
       <section>
         <div class="explore-section-title">
-          STATIONS &amp; INTERMODAL HUBS (
-          {filteredStations.length.toLocaleString()}
-          {regionFilter === 'ALL' &&
-          modeFilter === 'ALL' &&
-          !q &&
-          totalCountLabel > filteredStations.length
-            ? ` of ${totalCountLabel.toLocaleString()}`
-            : ''}
-          )
+          {isSearching
+            ? `MATCHING STATIONS (${filteredStations.length.toLocaleString()})`
+            : `BUSIEST STATIONS (TOP ${shownStations.length} OF ${poolTotal.toLocaleString()})`}
+          {!isSearching && (
+            <span class="explore-count-note">
+              {' '}
+              — search above to find any station
+            </span>
+          )}
         </div>
-        <div class="grid-3col">
-          {filteredStations.slice(0, visibleCount).map((st) => {
-            const multiService = st.services.length >= 2;
-            return (
-              <a
-                key={st.slug}
-                href={`/station/${st.slug}`}
-                class={`web-card explore-station-card${multiService ? ' is-multi-service' : ''}`}
-              >
-                <div>
-                  <div class="explore-station-top">
-                    <div class="explore-station-name">{st.name}</div>
-                    {multiService && (
-                      <span class="mono explore-multi-tag">MULTI-SERVICE</span>
-                    )}
+        {shownStations.length === 0 ? (
+          <div class="empty-state">
+            No stations match &ldquo;{query}&rdquo; in this filter.
+          </div>
+        ) : (
+          <div class="grid-3col">
+            {shownStations.map((st) => {
+              const multiService = st.services.length >= 2;
+              return (
+                <a
+                  key={st.slug}
+                  href={`/station/${st.slug}`}
+                  class={`web-card explore-station-card${multiService ? ' is-multi-service' : ''}`}
+                >
+                  <div>
+                    <div class="explore-station-top">
+                      <div class="explore-station-name">{st.name}</div>
+                      <span class="explore-station-code">{st.code}</span>
+                    </div>
+                    <div class="explore-station-loc">
+                      {st.city}
+                      {multiService ? ` · ${st.services.join(' · ')}` : ''}
+                    </div>
                   </div>
-                  <div class="explore-station-loc">{st.location}</div>
-                </div>
-                <div class="explore-station-foot">
-                  <div class="explore-station-modes">
-                    {st.modes.map((m) => (
-                      <span
-                        key={m}
-                        dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
-                      />
-                    ))}
+                  <div class="explore-station-foot">
+                    <div class="explore-station-modes">
+                      {st.modes.map((m) => (
+                        <span
+                          key={m}
+                          dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
+                        />
+                      ))}
+                    </div>
+                    <span class="explore-station-trips">
+                      {st.weekdayTrips > 0
+                        ? `${st.weekdayTrips.toLocaleString()} WD →`
+                        : `${st.destinationCount} trips →`}
+                    </span>
                   </div>
-                  <span class="explore-station-trips">
-                    {st.destinationCount} trips →
-                  </span>
-                </div>
-              </a>
-            );
-          })}
-        </div>
-        {filteredStations.length > visibleCount && (
+                </a>
+              );
+            })}
+          </div>
+        )}
+        {isSearching && filteredStations.length > visibleCount && (
           <div class="explore-more-row">
             <button
               type="button"
-              onClick={() => setVisibleCount((n) => n + 60)}
+              onClick={() => setVisibleCount((n) => n + SEARCH_PAGE_SIZE)}
               class="explore-more-btn"
             >
-              Show +{Math.min(60, filteredStations.length - visibleCount)} more
-              ({filteredStations.length - visibleCount} remaining)
-            </button>
-            <button
-              type="button"
-              onClick={() => setVisibleCount(filteredStations.length)}
-              class="explore-all-btn"
-            >
-              Show all ({filteredStations.length})
+              Show +
+              {Math.min(
+                SEARCH_PAGE_SIZE,
+                filteredStations.length - visibleCount,
+              )}{' '}
+              more ({filteredStations.length - visibleCount} remaining)
             </button>
           </div>
         )}
@@ -266,7 +291,7 @@ export function ExploreDirectory({
                   <div class="explore-trip-meta">
                     {t.operators.join(' · ')} · {t.tier} (
                     {Math.round(t.distanceKm)} km)
-                    {t.hasTiers ? ' · Fare tiers available' : ''}
+                    {t.hasTiers ? ' · Options available' : ''}
                   </div>
                 </div>
                 <div
@@ -275,7 +300,7 @@ export function ExploreDirectory({
                       wd: t.wdGrade,
                       we: t.weGrade,
                       size: 'compact',
-                      lockup: 'none',
+                      lockup: 'right',
                       condense: true,
                     }),
                   }}

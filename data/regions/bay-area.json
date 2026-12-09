@@ -1,0 +1,395 @@
+{
+  "region": "bay-area",
+  "crosswalks": [
+    {
+      "code": "USSFO-MLBR",
+      "name": "Millbrae",
+      "shortName": "MILLBRAE",
+      "city": "Millbrae, CA",
+      "subtitle": "BART & Caltrain Intermodal Hub",
+      "aliases": ["millbrae"],
+      "isFeatured": true,
+      "feedStops": {"bart": "MLBR", "caltrain": "place_MLBR"}
+    },
+    {
+      "code": "USSFO-EMBR",
+      "name": "SF Embarcadero",
+      "shortName": "EMBARCADERO",
+      "city": "San Francisco, CA",
+      "subtitle": "BART & Muni Metro Trunk",
+      "aliases": ["sf-embarcadero"],
+      "isFeatured": true,
+      "feedStops": {"bart": "EMBR", "muni": "7217"}
+    },
+    {
+      "code": "USSFO-DALY",
+      "name": "Daly City",
+      "city": "Daly City, CA",
+      "aliases": ["daly-city"],
+      "isFeatured": true,
+      "feedStops": {"bart": "DALY"}
+    },
+    {
+      "code": "USSFO-SFO",
+      "name": "SFO Airport",
+      "city": "San Francisco, CA",
+      "subtitle": "San Francisco International Airport",
+      "aliases": ["sfo-airport"],
+      "isFeatured": true,
+      "feedStops": {"bart": "SFIA"}
+    },
+    {
+      "code": "USOAK-12TH",
+      "name": "12th St Oakland",
+      "city": "Oakland, CA",
+      "aliases": ["12th-st-oakland"],
+      "isFeatured": true,
+      "feedStops": {"bart": "12TH"}
+    },
+    {
+      "code": "USRIC-RICH",
+      "name": "Richmond",
+      "city": "Richmond, CA",
+      "subtitle": "BART & Amtrak Capitol Corridor / San Joaquins",
+      "aliases": ["richmond"],
+      "isFeatured": true,
+      "feedStops": {"bart": "RICH", "amtrak": "RIC"}
+    },
+    {
+      "code": "USSJC-BERY",
+      "name": "Berryessa / North San Jose",
+      "city": "San Jose, CA",
+      "subtitle": "BART & VTA Light Rail",
+      "aliases": ["berryessa"],
+      "isFeatured": true,
+      "feedStops": {"bart": "BERY", "vta": "PS_BRRS"}
+    },
+    {
+      "code": "USANT-ANTC",
+      "name": "Antioch",
+      "city": "Antioch, CA",
+      "aliases": ["antioch"],
+      "isFeatured": true,
+      "feedStops": {"bart": "ANTC"}
+    },
+    {
+      "code": "USSFO-4THK",
+      "name": "San Francisco 4th & King",
+      "shortName": "SAN FRANCISCO",
+      "city": "San Francisco, CA",
+      "subtitle": "Caltrain Terminus & Muni N/T",
+      "aliases": ["san-francisco-4th-king"],
+      "isFeatured": true,
+      "feedStops": {"caltrain": "san_francisco", "muni": ["7166", "5239"]}
+    },
+    {
+      "code": "USSFO-SBRN",
+      "name": "San Bruno",
+      "city": "San Bruno, CA",
+      "subtitle": "BART & Caltrain",
+      "aliases": ["san-bruno"],
+      "isFeatured": true,
+      "feedStops": {"bart": "SBRN", "caltrain": "san_bruno"}
+    },
+    {
+      "code": "USSFO-BWAY",
+      "name": "Broadway*",
+      "city": "Burlingame, CA",
+      "subtitle": "Weekend-Only Caltrain Stop",
+      "aliases": ["broadway"],
+      "isFeatured": true,
+      "feedStops": {"caltrain": "broadway"}
+    },
+    {
+      "code": "USSJC-PAO",
+      "name": "Palo Alto",
+      "city": "Palo Alto, CA",
+      "aliases": ["palo-alto"],
+      "isFeatured": true,
+      "feedStops": {"caltrain": "palo_alto"}
+    },
+    {
+      "code": "USSJC-SNV",
+      "name": "Sunnyvale",
+      "city": "Sunnyvale, CA",
+      "aliases": ["sunnyvale"],
+      "isFeatured": true,
+      "feedStops": {"caltrain": "sunnyvale"}
+    },
+    {
+      "code": "USSJC-DIR",
+      "name": "San Jose Diridon",
+      "shortName": "SAN JOSE DIRIDON",
+      "city": "San Jose, CA",
+      "subtitle": "Caltrain, VTA & Amtrak Hub",
+      "aliases": ["san-jose-diridon"],
+      "isFeatured": true,
+      "feedStops": {"caltrain": "sj_diridon", "vta": "PS_DIRD", "amtrak": "SJC"}
+    },
+    {
+      "code": "USSJC-GLR",
+      "name": "Gilroy",
+      "city": "Gilroy, CA",
+      "subtitle": "Caltrain South County",
+      "aliases": ["gilroy"],
+      "isFeatured": true,
+      "feedStops": {"caltrain": "gilroy"}
+    },
+    {
+      "code": "USSFO-WPRT",
+      "name": "West Portal",
+      "shortName": "WEST PORTAL",
+      "city": "San Francisco, CA",
+      "subtitle": "Muni Metro Twin Peaks Hub",
+      "aliases": ["west-portal"],
+      "isFeatured": true,
+      "feedStops": {"muni": "6739"}
+    },
+    {
+      "code": "USSFO-LRK",
+      "name": "SMART Larkspur",
+      "shortName": "LARKSPUR",
+      "city": "Larkspur, CA",
+      "subtitle": "SMART Sonoma–Marin Terminus",
+      "aliases": ["smart-larkspur"],
+      "isFeatured": true,
+      "feedStops": {"smart": "3478108"}
+    },
+    {
+      "code": "USSJC-SCC",
+      "name": "Santa Clara",
+      "city": "Santa Clara, CA",
+      "subtitle": "Caltrain & Amtrak Capitol Corridor",
+      "aliases": ["santa-clara"],
+      "feedStops": {"caltrain": "santa_clara", "amtrak": "SCC"}
+    },
+    {
+      "code": "USSJC-MTV",
+      "name": "Mountain View",
+      "city": "Mountain View, CA",
+      "subtitle": "Caltrain & VTA Orange Line",
+      "aliases": ["mountain-view"],
+      "feedStops": {"caltrain": "mountain_view", "vta": "PS_MVTC"}
+    },
+    {
+      "code": "USSJC-TAM",
+      "name": "Tamien",
+      "city": "San Jose, CA",
+      "subtitle": "Caltrain & VTA Blue Line",
+      "aliases": ["tamien"],
+      "feedStops": {"caltrain": "tamien", "vta": "PS_TAMN"}
+    },
+    {
+      "code": "USSJC-MLP",
+      "name": "Milpitas",
+      "city": "Milpitas, CA",
+      "subtitle": "BART & VTA Orange Line",
+      "aliases": ["milpitas"],
+      "feedStops": {"bart": "MLPT", "vta": "PS_MILP"}
+    },
+    {
+      "code": "USOAK-COLS",
+      "name": "Oakland Coliseum",
+      "city": "Oakland, CA",
+      "subtitle": "BART & Amtrak Capitol Corridor",
+      "aliases": ["oakland-coliseum"],
+      "feedStops": {"bart": "COLS", "amtrak": "OAC"}
+    },
+    {
+      "code": "USSFO-MONT",
+      "name": "Montgomery Street",
+      "city": "San Francisco, CA",
+      "subtitle": "BART & Muni Metro",
+      "aliases": ["montgomery-st"],
+      "feedStops": {"bart": "MONT", "muni": "5731"}
+    },
+    {
+      "code": "USSFO-POWL",
+      "name": "Powell Street",
+      "city": "San Francisco, CA",
+      "subtitle": "BART & Muni Metro",
+      "aliases": ["powell-street"],
+      "feedStops": {"bart": "POWL", "muni": "5417"}
+    },
+    {
+      "code": "USSFO-CIVC",
+      "name": "Civic Center / UN Plaza",
+      "city": "San Francisco, CA",
+      "subtitle": "BART & Muni Metro",
+      "aliases": ["civic-center-un-plaza"],
+      "feedStops": {"bart": "CIVC", "muni": "5727"}
+    },
+    {
+      "code": "USSFO-BALB",
+      "name": "Balboa Park",
+      "city": "San Francisco, CA",
+      "subtitle": "BART & Muni Metro",
+      "aliases": ["balboa-park"],
+      "feedStops": {"bart": "BALB", "muni": "5418"}
+    },
+    {
+      "code": "USSJC-WINC",
+      "name": "Winchester",
+      "city": "Campbell, CA",
+      "subtitle": "VTA Green Line",
+      "aliases": ["winchester"],
+      "feedStops": {"vta": "PS_WINC"}
+    },
+    {
+      "code": "USSJC-OLDI",
+      "name": "Old Ironsides",
+      "city": "Santa Clara, CA",
+      "subtitle": "VTA Orange & Green Line",
+      "aliases": ["old-ironsides"],
+      "feedStops": {"vta": "PS_OLDI"}
+    },
+    {
+      "code": "USSJC-RDW",
+      "name": "Redwood City",
+      "city": "Redwood City, CA",
+      "subtitle": "Caltrain",
+      "aliases": ["redwood-city"],
+      "feedStops": {"caltrain": "redwood_city"}
+    },
+    {
+      "code": "USSFO-HIL",
+      "name": "Hillsdale",
+      "city": "San Mateo, CA",
+      "subtitle": "Caltrain",
+      "aliases": ["hillsdale"],
+      "feedStops": {"caltrain": "hillsdale"}
+    },
+    {
+      "code": "USSFO-SMT",
+      "name": "San Mateo",
+      "city": "San Mateo, CA",
+      "subtitle": "Caltrain",
+      "aliases": ["san-mateo"],
+      "feedStops": {"caltrain": "san_mateo"}
+    },
+    {
+      "code": "USSFO-SRF",
+      "name": "SMART San Rafael",
+      "city": "San Rafael, CA",
+      "subtitle": "SMART Train",
+      "aliases": ["smart-san-rafael"],
+      "feedStops": {"smart": "3478107"}
+    },
+    {
+      "code": "USSFO-SRS",
+      "name": "SMART Santa Rosa Downtown",
+      "city": "Santa Rosa, CA",
+      "subtitle": "SMART Train",
+      "aliases": ["smart-santa-rosa-downtown"],
+      "feedStops": {"smart": "3478099"}
+    },
+    {
+      "code": "USSFO-STS",
+      "name": "SMART Sonoma County Airport",
+      "city": "Santa Rosa, CA",
+      "subtitle": "SMART Train",
+      "aliases": ["smart-sonoma-county-airport"],
+      "feedStops": {"smart": "3478094"}
+    }
+  ],
+  "featuredTrips": [
+    {
+      "origin": "USSFO-EMBR",
+      "dest": "USSFO-DALY",
+      "comparisons": [
+        ["USSFO-MLBR", "USSFO-EMBR"],
+        ["USSFO-MLBR", "USSJC-PAO"],
+        ["USSFO-MLBR", "USSFO-BWAY"]
+      ]
+    },
+    {
+      "origin": "USSFO-MLBR",
+      "dest": "USSJC-PAO",
+      "comparisons": [
+        ["USSFO-MLBR", "USSFO-EMBR"],
+        ["USSFO-EMBR", "USSFO-DALY"],
+        ["USSFO-MLBR", "USSFO-BWAY"]
+      ]
+    },
+    ["USSFO-MLBR", "USSFO-EMBR"],
+    ["USSFO-MLBR", "USSFO-4THK"],
+    ["USSFO-MLBR", "USSFO-SFO"],
+    ["USSFO-MLBR", "USSFO-BWAY"],
+    ["USSFO-MLBR", "USSFO-DALY"],
+    ["USSFO-MLBR", "USSJC-DIR"],
+    ["USSFO-MLBR", "USOAK-12TH"],
+    ["USSFO-EMBR", "USOAK-12TH"],
+    ["USSFO-EMBR", "USSFO-MLBR"],
+    ["USSFO-EMBR", "USSJC-BERY"],
+    ["USSFO-EMBR", "USANT-ANTC"],
+    ["USSFO-EMBR", "USSFO-SFO"],
+    ["USSFO-EMBR", "USRIC-RICH"],
+    ["USSFO-EMBR", "USSFO-WPRT"],
+    ["USSFO-DALY", "USSFO-EMBR"],
+    ["USSFO-DALY", "USSFO-MLBR"],
+    ["USSFO-DALY", "USSFO-SFO"],
+    ["USSFO-DALY", "USOAK-12TH"],
+    ["USSFO-DALY", "USSJC-BERY"],
+    ["USSFO-SFO", "USSFO-EMBR"],
+    ["USSFO-SFO", "USSFO-MLBR"],
+    ["USSFO-SFO", "USSFO-DALY"],
+    ["USSFO-SFO", "USOAK-12TH"],
+    ["USSFO-SFO", "USANT-ANTC"],
+    ["USOAK-12TH", "USSFO-EMBR"],
+    ["USOAK-12TH", "USRIC-RICH"],
+    ["USOAK-12TH", "USSJC-BERY"],
+    ["USOAK-12TH", "USANT-ANTC"],
+    ["USOAK-12TH", "USSFO-DALY"],
+    ["USRIC-RICH", "USSFO-EMBR"],
+    ["USRIC-RICH", "USSJC-BERY"],
+    ["USRIC-RICH", "USOAK-12TH"],
+    ["USSJC-BERY", "USSFO-EMBR"],
+    ["USSJC-BERY", "USRIC-RICH"],
+    ["USSJC-BERY", "USOAK-12TH"],
+    ["USSJC-BERY", "USSJC-DIR"],
+    ["USANT-ANTC", "USSFO-EMBR"],
+    ["USANT-ANTC", "USOAK-12TH"],
+    ["USANT-ANTC", "USSFO-SFO"],
+    ["USSFO-4THK", "USSFO-MLBR"],
+    ["USSFO-4THK", "USSFO-SBRN"],
+    ["USSFO-4THK", "USSJC-PAO"],
+    ["USSFO-4THK", "USSJC-SNV"],
+    ["USSFO-4THK", "USSJC-DIR"],
+    ["USSFO-4THK", "USSFO-EMBR"],
+    ["USSFO-SBRN", "USSFO-4THK"],
+    ["USSFO-SBRN", "USSFO-EMBR"],
+    ["USSFO-SBRN", "USSFO-MLBR"],
+    ["USSFO-SBRN", "USSJC-SNV"],
+    ["USSFO-BWAY", "USSFO-MLBR"],
+    ["USSFO-BWAY", "USSFO-4THK"],
+    ["USSFO-BWAY", "USSJC-PAO"],
+    ["USSJC-PAO", "USSFO-4THK"],
+    ["USSJC-PAO", "USSFO-MLBR"],
+    ["USSJC-PAO", "USSJC-SNV"],
+    ["USSJC-PAO", "USSJC-DIR"],
+    ["USSJC-SNV", "USSFO-4THK"],
+    ["USSJC-SNV", "USSFO-MLBR"],
+    ["USSJC-SNV", "USSJC-RDW"],
+    ["USSJC-SNV", "USSFO-SMT"],
+    ["USSJC-SNV", "USSFO-HIL"],
+    ["USSJC-SNV", "USSJC-PAO"],
+    ["USSJC-SNV", "USSJC-MTV"],
+    ["USSJC-SNV", "USSJC-DIR"],
+    ["USSJC-SNV", "USSJC-SCC"],
+    ["USSJC-SNV", "USSJC-TAM"],
+    ["USSJC-DIR", "USSJC-BERY"],
+    ["USSJC-DIR", "USSJC-WINC"],
+    ["USSJC-DIR", "USSJC-OLDI"],
+    ["USSJC-DIR", "USSFO-4THK"],
+    ["USSJC-DIR", "USSFO-MLBR"],
+    ["USSJC-DIR", "USSJC-PAO"],
+    ["USSJC-DIR", "USSJC-GLR"],
+    ["USSJC-GLR", "USSJC-DIR"],
+    ["USSFO-WPRT", "USSFO-EMBR"],
+    ["USSFO-WPRT", "USSFO-MONT"],
+    ["USSFO-WPRT", "USSFO-POWL"],
+    ["USSFO-LRK", "USSFO-SRF"],
+    ["USSFO-LRK", "USSFO-SRS"],
+    ["USSFO-LRK", "USSFO-STS"]
+  ]
+}

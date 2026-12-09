@@ -8,7 +8,7 @@ import {
 /** Marks the station directory API endpoint as dynamic Worker SSR. */
 export const prerender = false;
 
-/** Serves the compiled WaitGrade station and line directory JSON payload. */
+/** Serves the compiled WaitGrade station directory JSON payload. */
 export const GET: APIRoute = async ({request}) => {
   const index = await loadEdgeIndex(request);
   if (!index) {
@@ -23,6 +23,5 @@ export const GET: APIRoute = async ({request}) => {
     specVersion: index.specVersion,
     generatedAt: index.generatedAt,
     stations: index.stations,
-    lines: index.lines,
   });
 };

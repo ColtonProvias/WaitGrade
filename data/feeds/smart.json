@@ -1,0 +1,31 @@
+{
+  "id": "smart",
+  "file": "smart.zip",
+  "url": "https://data.trilliumtransit.com/gtfs/smart-ca-us/smart-ca-us.zip",
+  "name": "SMART",
+  "mode": "RAIL",
+  "region": "bay-area",
+  "defaultCity": "North Bay, CA",
+  "defaultLocode": "USLRK",
+  "codePrefix": "SM",
+  "railOnly": true,
+  "autoIndexRail": true,
+  "defaultAllowTransfers": false,
+  "locationHint": "North Bay, CA · SMART Train",
+  "stopCities": {
+    "3478108": "Larkspur, CA",
+    "3478107": "San Rafael, CA",
+    "3478106": "San Rafael, CA",
+    "3478105": "Novato, CA",
+    "3478104": "Novato, CA",
+    "3478103": "Novato, CA",
+    "3478102": "Petaluma, CA",
+    "4250794": "Petaluma, CA",
+    "3478101": "Cotati, CA",
+    "3478100": "Rohnert Park, CA",
+    "3478099": "Santa Rosa, CA",
+    "3478098": "Santa Rosa, CA",
+    "3478094": "Santa Rosa, CA",
+    "4251896": "Windsor, CA"
+  }
+}

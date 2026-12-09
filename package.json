@@ -13,6 +13,7 @@
     "typecheck": "astro check && tsc --noEmit",
     "test": "vitest run",
     "compile:gtfs": "tsx scripts/compile-gtfs.ts",
+    "compile:shards": "tsx scripts/compile-gtfs.ts --from-shards",
     "refresh:gtfs": "tsx scripts/refresh-feeds.ts",
     "publish:r2": "tsx scripts/publish-r2.ts",
     "verify:e2e": "python3 tests/e2e/verify_site.py",

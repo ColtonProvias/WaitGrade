@@ -9,48 +9,39 @@ WaitGrade runs on **Cloudflare Workers + Static Assets + R2** with an
 asset-first routing budget designed for **\$0/mo at launch**:
 
 - **Static-first pages (`$0` unlimited traffic):** `/`, `/about`, `/spec`,
-  `/design`, `/explore`, `/studio`, `/calculator`, `/line/*`, featured
-  `/data/v1/*.json` snapshots, fonts, and compact GTFS schedule shards
-  (`/data/v1/feeds/*.schedule.json`) are served directly via Cloudflare Workers
-  Static Assets with zero Worker invocations.
+  `/design`, `/explore`, featured `/data/v1/*.json` snapshots, fonts, and
+  compact GTFS schedule shards (`/data/v1/feeds/*.schedule.json`) are served
+  directly via Cloudflare Workers Static Assets with zero Worker invocations.
 - **Full-network edge-cached SSR & API:** `/station/[stationSlug]`,
-  `/trip/[originSlug]/[destSlug]`, `/badge/*.svg`, and `/api/v1/*` resolve
-  precompiled featured hub snapshots or evaluate ANY reachable corridor/station
-  across NYC, Chicago, the Bay Area, and Amtrak on demand from 13 compact GTFS
-  schedule shards (`< 15 ms` CPU) stored in R2 (`DATA_BUCKET`) and cached
-  aggressively at the edge (`s-maxage=86400`, `ETag` `304`).
-- **Automated periodic schedule refresh (`refresh:gtfs`):** `npm run
-  refresh:gtfs` (also scheduled weekly via GitHub Actions) fetches fresh
-  upstream NYC (MTA Subway, LIRR, Metro-North, NJ Transit Rail, PATH), Chicago
-  (CTA, Metra), Bay Area (BART, Caltrain, VTA Rail, SFMTA Muni Metro, SMART),
-  and Amtrak GTFS `.zip` archives, auto-selects current weekday/Saturday/Sunday
-  representative dates (`--auto-date`), compiles all indexed stations + 13
-  compact schedule shards, and syncs to Cloudflare R2 (`DATA_BUCKET`).
-- **100% browser-local heavy compute:** Client-side BYO GTFS `.zip` analysis
-  (`fflate` Web Worker) and printable station signage (`CSS @page` PDF + SVG
-  export) execute locally in the user's browser.
+  `/location/[locationSlug]`, `/trip/[originSlug]/[destSlug]`, `/badge/*.svg`,
+  and `/api/v1/*` resolve precompiled featured hub snapshots or evaluate ANY
+  reachable corridor/station across NYC, Chicago, the Bay Area, Amtrak, and
+  Japan on demand from 13 compact GTFS schedule shards (`< 15 ms` CPU) stored
+  in R2 (`DATA_BUCKET`) and cached aggressively at the edge (`s-maxage=86400`,
+  `ETag` `304`), with permanent `301` redirects from legacy station/trip URLs
+  to canonical UN/LOCODE-style station codes.
+- **Modular feed & station data (`data/`):** Feeds (`data/feeds/*.json`),
+  regions (`data/regions/*.json`), and curated hubs (`data/curated/*.json`)
+  compile cleanly via `npm run compile:shards` (using local schedule shards) or
+  `npm run refresh:gtfs` (fetching fresh upstream GTFS `.zip` archives on
+  weekly cron and auto-selecting weekday/Saturday/Sunday service dates).
 
 ## Routes
 
-- `/` — Searchable `From → To` combobox across all indexed stations in NYC,
-  Chicago, the Bay Area, Amtrak & Shinkansen and horizontal grade strip
-- `/explore` — Filterable directory by metro region (`NYC`, `Chicago`,
-  `Bay Area`, `National & HSR`) for stations, hubs, and lines
-- `/station/[stationSlug]` — Unified station convenience board for any indexed
-  hub or stop (e.g., Times Sq–42 St, Grand Central, Chicago Union Station,
-  Clark/Lake, Millbrae, Powell Street, Newark)
-- `/trip/[originSlug]/[destSlug]` — Corridor convenience lookup for any
-  reachable station pair with Combined + per-tier scores (e.g., Times Sq →
-  14 St–Union Sq, Clark/Lake → O'Hare, Redwood City → Mountain View, Tokyo →
-  Shin-Osaka) and 24h bar
-- `/line/[agency]/[lineId]` — Full line strip map (e.g., Caltrain SF ↔ Gilroy)
+- `/` — Tabbed **Trip** (`From → To`) and **Station** search across all
+  indexed stations in NYC, Chicago, the Bay Area, US National & Japan, plus the
+  horizontal grade strip
+- `/explore` — Search-first station directory (top 10 busiest by default) with
+  region filters (`NYC`, `Chicago`, `Bay Area`, `US National`, `Japan`)
+- `/station/[stationSlug]` — Canonical UN/LOCODE station board (e.g.,
+  `/station/ussfo-mlbr`, `/station/usnyc-tsq`, `/station/uschi-cus`,
+  `/station/jpkyo-kyo`) with through-line direction spines
+- `/location/[locationSlug]` — City station index (e.g.,
+  `/location/oakland-ca`, `/location/new-york-ny`) listing all local hubs
+- `/trip/[originSlug]/[destSlug]` — Corridor convenience lookup with linked
+  stations, `Best route` + per-service trip options, and wait-colored 24h bar
 - `/about`, `/spec`, `/design` — Worked 5-step methodology, formal v0.1 spec,
   and live multi-surface SVG badge tester
-- `/studio` — Print Signage Studio (`01A` Per-Service, `01B` Per-Track, `02`
-  Station Board, `03` Slim Strip / 6-Up, `04` Dark LED) with `@page` PDF & SVG
-  download
-- `/calculator` — 100% browser-local Web Worker GTFS `.zip` grader + custom
-  timetable What-If simulator
 - `/badge/*.svg` & `/api/v1/*` — Edge-cached vector SVG badges (`WD|WE` /
   `DAILY` / `—`) and CORS-enabled JSON endpoints
 
@@ -58,18 +49,19 @@ asset-first routing budget designed for **\$0/mo at launch**:
 
 ```bash
 npm install                     # Install dependencies
-npm run cf-typegen              # Regenerate worker-configuration.d.ts from wrangler.jsonc
-npm run lint                    # Run ESLint, Stylelint, Markdownlint, and Prettier check
-npm run lint:py                 # Run Ruff lint and format checks on Python scripts
+npm run cf-typegen              # Regenerate worker-configuration.d.ts
+npm run lint                    # Run ESLint, Stylelint, Markdownlint, Prettier
+npm run lint:py                 # Run Ruff lint and format checks on Python
 npm run format                  # Format TS/JS/Astro/CSS files with Prettier
-npm run compile:gtfs            # Compile local GTFS feeds + hubs.config.json -> public/data/v1/
-npm run refresh:gtfs            # Fetch upstream GTFS .zips, compile with --auto-date, verify, & stage R2
-npm run publish:r2 -- --dry-run # Generate public/data/v1/manifest.json & check R2 payload (--local / --remote to upload)
-npm test                        # Run Vitest unit + golden GTFS + shard evaluation + SVG tests
+npm run compile:shards          # Compile data/ shards + stations -> v1/
+npm run compile:gtfs            # Compile local GTFS feeds + data/ -> v1/
+npm run refresh:gtfs            # Fetch upstream .zips, compile, verify, R2
+npm run publish:r2 -- --dry-run # Generate manifest.json & check R2 payload
+npm test                        # Run Vitest unit, shard, and SVG tests
 npm run typecheck               # Run astro check && tsc --noEmit
 npm run build                   # Build static assets + Worker bundle into dist/
 npm run preview                 # Build and preview locally
-npm run verify:e2e              # Run headless Chromium Playwright & live Wrangler Workers E2E suite
+npm run verify:e2e              # Run Chromium Playwright & Worker E2E suite
 npm run deploy                  # Build & deploy to Cloudflare Workers
 ```
 
