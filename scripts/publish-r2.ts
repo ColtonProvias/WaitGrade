@@ -1,14 +1,17 @@
 import {execFile} from 'node:child_process';
-import {createHash} from 'node:crypto';
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {promisify} from 'node:util';
+import {SPEC_VERSION} from '../src/core/constants.js';
+import {
+  DEFAULT_DATA_V1_DIR,
+  R2_BUCKET_NAME,
+  REPO_ROOT,
+  collectSnapshotFiles,
+  runWithConcurrency,
+  sha256Hex,
+  takeArg,
+} from './lib/cli-utils.js';
 import {
   computeR2SyncPlan,
   type ManifestEntry,
@@ -17,59 +20,12 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-const REPO_ROOT = resolve(import.meta.dirname, '..');
-const DATA_V1_ROOT = join(REPO_ROOT, 'public', 'data', 'v1');
-const BUCKET_NAME = 'waitgrade-snapshots';
-
-function takeArg(argv: string[], flag: string): string | undefined {
-  const idx = argv.indexOf(flag);
-  if (idx !== -1 && argv[idx + 1]) {
-    return argv[idx + 1];
-  }
-  return undefined;
-}
-
-function collectSnapshotFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    const st = statSync(full);
-    if (st.isDirectory()) {
-      out.push(...collectSnapshotFiles(full));
-    } else if (name.endsWith('.json') || name.endsWith('.capnp.bin')) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
-async function runWithConcurrency<T>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T, idx: number) => Promise<void>,
-): Promise<void> {
-  let cursor = 0;
-  const runners = Array.from(
-    {length: Math.min(limit, items.length)},
-    async () => {
-      while (true) {
-        const idx = cursor++;
-        if (idx >= items.length) {
-          break;
-        }
-        await worker(items[idx], idx);
-      }
-    },
-  );
-  await Promise.all(runners);
-}
-
 async function uploadSnapshotFile(
   abs: string,
   rel: string,
   scopeFlag: '--remote' | '--local',
 ): Promise<void> {
-  const key = `${BUCKET_NAME}/v1/${rel}`;
+  const key = `${R2_BUCKET_NAME}/v1/${rel}`;
   const contentType = rel.endsWith('.bin')
     ? 'application/octet-stream'
     : 'application/json';
@@ -95,7 +51,7 @@ async function deleteRemoteObject(
   rel: string,
   scopeFlag: '--remote' | '--local',
 ): Promise<void> {
-  const key = `${BUCKET_NAME}/v1/${rel}`;
+  const key = `${R2_BUCKET_NAME}/v1/${rel}`;
   await execFileAsync(
     'npx',
     ['wrangler', 'r2', 'object', 'delete', key, scopeFlag],
@@ -128,7 +84,7 @@ async function fetchRemoteManifest(
         'r2',
         'object',
         'get',
-        `${BUCKET_NAME}/v1/manifest.json`,
+        `${R2_BUCKET_NAME}/v1/manifest.json`,
         '--remote',
         '--pipe',
       ],
@@ -154,7 +110,7 @@ async function main(): Promise<void> {
   const compareRemote = args.has('--compare-remote');
   const remoteManifestArg = takeArg(argv, '--remote-manifest');
   const dataRootArg = takeArg(argv, '--data-dir');
-  const dataRoot = dataRootArg ? resolve(dataRootArg) : DATA_V1_ROOT;
+  const dataRoot = dataRootArg ? resolve(dataRootArg) : DEFAULT_DATA_V1_DIR;
   const modeLabel = useRemote ? 'remote' : useLocal ? 'local' : 'dry-run';
 
   const snapshotFiles = collectSnapshotFiles(dataRoot)
@@ -167,18 +123,16 @@ async function main(): Promise<void> {
   for (const abs of snapshotFiles) {
     const rel = relative(dataRoot, abs).replace(/\\/g, '/');
     const buf = readFileSync(abs);
-    const sha256 = createHash('sha256').update(buf).digest('hex');
+    const sha256 = sha256Hex(buf);
     filesMap[rel] = {bytes: buf.length, sha256};
     totalBytes += buf.length;
   }
 
-  const contentSha256 = createHash('sha256')
-    .update(JSON.stringify(filesMap))
-    .digest('hex');
+  const contentSha256 = sha256Hex(JSON.stringify(filesMap));
 
   const manifest: SnapshotManifest = {
     contentSha256,
-    specVersion: '0.3',
+    specVersion: SPEC_VERSION,
     totalFiles: snapshotFiles.length,
     totalBytes,
     files: filesMap,
@@ -196,7 +150,7 @@ async function main(): Promise<void> {
     `[publish-r2:${modeLabel}] Manifest written (${manifest.totalFiles} snapshot files, ${kb} KB total) -> ${manifestPath}`,
   );
   console.log(
-    `[publish-r2:${modeLabel}] Target R2 bucket prefix: r2://${BUCKET_NAME}/v1/`,
+    `[publish-r2:${modeLabel}] Target R2 bucket prefix: r2://${R2_BUCKET_NAME}/v1/`,
   );
 
   const shouldCompare =
@@ -256,7 +210,7 @@ async function main(): Promise<void> {
     staleToDelete = plan.toDelete;
     if (filesToUpload.length === 0 && staleToDelete.length === 0) {
       console.log(
-        `[publish-r2:${modeLabel}] All ${snapshotFiles.length} snapshot files already up to date in r2://${BUCKET_NAME}/v1/ (0 uploads, 0 deletes); skipping manifest rewrite.`,
+        `[publish-r2:${modeLabel}] All ${snapshotFiles.length} snapshot files already up to date in r2://${R2_BUCKET_NAME}/v1/ (0 uploads, 0 deletes); skipping manifest rewrite.`,
       );
       return;
     }
@@ -285,7 +239,7 @@ async function main(): Promise<void> {
 
   await uploadSnapshotFile(manifestPath, 'manifest.json', scopeFlag);
   console.log(
-    `[publish-r2:${modeLabel}] Updated r2://${BUCKET_NAME}/v1/manifest.json`,
+    `[publish-r2:${modeLabel}] Updated r2://${R2_BUCKET_NAME}/v1/manifest.json`,
   );
 
   if (staleToDelete.length > 0) {

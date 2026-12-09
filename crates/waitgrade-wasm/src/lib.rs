@@ -1,12 +1,26 @@
+//! WebAssembly FFI boundary exposing `waitgrade_core` shard evaluation and multi-hop RAPTOR
+//! to the Cloudflare Worker isolate.
+//!
+//! # Memory & Pointer Protocol
+//! - Callers allocate UTF-8 JSON or Cap'n Proto request buffers via [`alloc`] and release them
+//!   with [`dealloc`] immediately after the FFI call returns.
+//! - Response JSON bytes or error strings are stored in a module-local buffer readable via
+//!   [`result_ptr`] and [`result_len`] until the next FFI call on the same thread.
+//! - Endpoints returning `i32` follow the convention: `> 0` indicates success with response bytes
+//!   written to `RESULT_BUF` (or shard/graph loaded), `0` indicates no service / empty result
+//!   (or void-like `set_station_importance` / `load_shard` completion), and `-1` indicates an error
+//!   whose UTF-8 message has been placed into `RESULT_BUF`.
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::slice;
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use waitgrade_core::raptor::{evaluate_multihop_trip as core_eval_multihop, MultihopEndpoint};
 use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
 };
-use waitgrade_core::raptor::{evaluate_multihop_trip as core_eval_multihop, MultihopEndpoint};
 use waitgrade_core::shard_io::{LoadedShard, LoadedTransferGraph};
 use waitgrade_core::types::StationImportanceMeta;
 
@@ -89,6 +103,32 @@ unsafe fn slice_from_raw<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     }
 }
 
+unsafe fn parse_json_request<T: DeserializeOwned>(
+    ptr: *const u8,
+    len: usize,
+    label: &str,
+) -> Result<T, i32> {
+    let bytes = slice_from_raw(ptr, len);
+    serde_json::from_slice(bytes).map_err(|e| set_error(&format!("invalid {label} JSON: {e}")))
+}
+
+fn write_optional_json_result<T: Serialize>(value: Option<T>, type_name: &str) -> i32 {
+    match value {
+        Some(snap) => match serde_json::to_vec(&snap) {
+            Ok(json) => {
+                set_result(json);
+                1
+            }
+            Err(e) => set_error(&format!("failed to serialize {type_name}: {e}")),
+        },
+        None => {
+            set_result(Vec::new());
+            0
+        }
+    }
+}
+
+/// Allocates `len` zeroed bytes in linear memory for passing inputs into WASM exports.
 #[no_mangle]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {
     if len == 0 {
@@ -100,6 +140,11 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
     ptr
 }
 
+/// Frees a buffer previously allocated by [`alloc`] with matching `ptr` and `len`.
+///
+/// # Safety
+/// `ptr` must have been returned by [`alloc`] with the exact byte length `len` (when `len > 0`
+/// and `!ptr.is_null()`) and must not have been deallocated already.
 #[no_mangle]
 pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     if !ptr.is_null() && len > 0 {
@@ -107,16 +152,25 @@ pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     }
 }
 
+/// Returns a pointer to the current thread-local result/error byte buffer.
 #[no_mangle]
 pub extern "C" fn result_ptr() -> *const u8 {
     RESULT_BUF.with(|buf| buf.borrow().as_ptr())
 }
 
+/// Returns the byte length of the current thread-local result/error buffer.
 #[no_mangle]
 pub extern "C" fn result_len() -> usize {
     RESULT_BUF.with(|buf| buf.borrow().len())
 }
 
+/// Parses and stores a Cap'n Proto feed schedule shard into the LRU cache under `feed_id`.
+///
+/// Returns `0` on success or `-1` if `feed_id` is invalid UTF-8/empty or decoding fails.
+///
+/// # Safety
+/// `feed_ptr..feed_ptr+feed_len` and `data_ptr..data_ptr+data_len` must be valid readable byte
+/// slices (or null/`0` for empty slices) for the duration of this call.
 #[no_mangle]
 pub unsafe extern "C" fn load_shard(
     feed_ptr: *const u8,
@@ -145,6 +199,11 @@ pub unsafe extern "C" fn load_shard(
     }
 }
 
+/// Returns `1` if `feed_id` is present in the shard LRU cache (promoting recency), else `0`.
+///
+/// # Safety
+/// When `!feed_ptr.is_null()` and `feed_len > 0`, `feed_ptr..feed_ptr+feed_len` must point to a
+/// valid readable byte range for the duration of this call.
 #[no_mangle]
 pub unsafe extern "C" fn has_shard(feed_ptr: *const u8, feed_len: usize) -> i32 {
     let feed_bytes = slice_from_raw(feed_ptr, feed_len);
@@ -155,27 +214,33 @@ pub unsafe extern "C" fn has_shard(feed_ptr: *const u8, feed_len: usize) -> i32 
     SHARD_CACHE.with(|cache| i32::from(cache.borrow_mut().contains(&feed_id)))
 }
 
+/// Clears all cached schedule shards, station importance metadata, transfer graph, and result data.
 #[no_mangle]
-pub unsafe extern "C" fn clear_shards() {
+pub extern "C" fn clear_shards() {
     SHARD_CACHE.with(|cache| cache.borrow_mut().clear());
     STATION_IMPORTANCE.with(|imp| *imp.borrow_mut() = None);
     TRANSFER_GRAPH.with(|tg| *tg.borrow_mut() = None);
     set_result(Vec::new());
 }
 
+/// Caches global `stationSlug -> StationImportanceMeta` weights for station hub destination ranking.
+///
+/// # Safety
+/// When `!req_ptr.is_null()` and `req_len > 0`, `req_ptr..req_ptr+req_len` must be a valid
+/// readable byte slice containing UTF-8 JSON for the duration of this call.
 #[no_mangle]
 pub unsafe extern "C" fn set_station_importance(req_ptr: *const u8, req_len: usize) -> i32 {
-    let req_bytes = slice_from_raw(req_ptr, req_len);
-    let parsed: HashMap<String, StationImportanceMeta> = match serde_json::from_slice(req_bytes) {
-        Ok(v) => v,
-        Err(e) => return set_error(&format!("invalid station_importance JSON: {e}")),
-    };
+    let parsed: HashMap<String, StationImportanceMeta> =
+        match parse_json_request(req_ptr, req_len, "station_importance") {
+            Ok(v) => v,
+            Err(code) => return code,
+        };
     STATION_IMPORTANCE.with(|imp| *imp.borrow_mut() = Some(parsed));
     set_result(Vec::new());
     0
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TripRequestEntry {
     feed_id: String,
@@ -183,7 +248,7 @@ struct TripRequestEntry {
     dest_stop_ids: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TripRequest {
     origin_code: Option<String>,
@@ -195,12 +260,18 @@ struct TripRequest {
     shard_entries: Vec<TripRequestEntry>,
 }
 
+/// Evaluates an O-D trip across pre-loaded feed shards matching `TripRequest` JSON.
+///
+/// Returns `1` (`TripSnapshot` written to `RESULT_BUF`), `0` (no scheduled service), or `-1`
+/// (invalid request or missing shard in LRU cache).
+///
+/// # Safety
+/// `req_ptr..req_ptr+req_len` (when non-empty) must point to valid readable bytes for this call.
 #[no_mangle]
 pub unsafe extern "C" fn evaluate_trip(req_ptr: *const u8, req_len: usize) -> i32 {
-    let req_bytes = slice_from_raw(req_ptr, req_len);
-    let req: TripRequest = match serde_json::from_slice(req_bytes) {
+    let req: TripRequest = match parse_json_request(req_ptr, req_len, "evaluate_trip request") {
         Ok(v) => v,
-        Err(e) => return set_error(&format!("invalid evaluate_trip request JSON: {e}")),
+        Err(code) => return code,
     };
 
     let feed_ids: Vec<String> = req
@@ -228,7 +299,7 @@ pub unsafe extern "C" fn evaluate_trip(req_ptr: *const u8, req_len: usize) -> i3
             })
             .collect();
 
-        match evaluate_trip_across_shards(
+        let snap = evaluate_trip_across_shards(
             req.origin_code.as_deref(),
             &req.origin_slug,
             &req.origin_name,
@@ -236,30 +307,19 @@ pub unsafe extern "C" fn evaluate_trip(req_ptr: *const u8, req_len: usize) -> i3
             &req.dest_slug,
             &req.dest_name,
             &entries,
-        ) {
-            Some(snap) => match serde_json::to_vec(&snap) {
-                Ok(json) => {
-                    set_result(json);
-                    1
-                }
-                Err(e) => set_error(&format!("failed to serialize TripSnapshot: {e}")),
-            },
-            None => {
-                set_result(Vec::new());
-                0
-            }
-        }
+        );
+        write_optional_json_result(snap, "TripSnapshot")
     })
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HubRequestEntry {
     feed_id: String,
     stop_ids: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StationHubRequest {
     code: Option<String>,
@@ -274,13 +334,17 @@ struct StationHubRequest {
     transfer_upgrade_limit: Option<usize>,
 }
 
+/// Evaluates all reachable destinations and service lines departing a station hub across shards.
+///
+/// # Safety
+/// `req_ptr..req_ptr+req_len` (when non-empty) must point to valid readable bytes for this call.
 #[no_mangle]
 pub unsafe extern "C" fn evaluate_station_hub(req_ptr: *const u8, req_len: usize) -> i32 {
-    let req_bytes = slice_from_raw(req_ptr, req_len);
-    let req: StationHubRequest = match serde_json::from_slice(req_bytes) {
-        Ok(v) => v,
-        Err(e) => return set_error(&format!("invalid evaluate_station_hub request JSON: {e}")),
-    };
+    let req: StationHubRequest =
+        match parse_json_request(req_ptr, req_len, "evaluate_station_hub request") {
+            Ok(v) => v,
+            Err(code) => return code,
+        };
 
     let feed_ids: Vec<String> = req
         .shard_entries
@@ -337,17 +401,11 @@ pub unsafe extern "C" fn evaluate_station_hub(req_ptr: *const u8, req_len: usize
             })
         };
 
-        match serde_json::to_vec(&snap) {
-            Ok(json) => {
-                set_result(json);
-                1
-            }
-            Err(e) => set_error(&format!("failed to serialize StationHubSnapshot: {e}")),
-        }
+        write_optional_json_result(Some(snap), "StationHubSnapshot")
     })
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawOdRequest {
     feed_id: String,
@@ -355,12 +413,15 @@ struct RawOdRequest {
     dest_raw: String,
 }
 
+/// Evaluates an O-D trip identified by raw GTFS stop IDs or stop slugs inside one cached feed.
+///
+/// # Safety
+/// `req_ptr..req_ptr+req_len` (when non-empty) must point to valid readable bytes for this call.
 #[no_mangle]
 pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> i32 {
-    let req_bytes = slice_from_raw(req_ptr, req_len);
-    let req: RawOdRequest = match serde_json::from_slice(req_bytes) {
+    let req: RawOdRequest = match parse_json_request(req_ptr, req_len, "evaluate_raw_od request") {
         Ok(v) => v,
-        Err(e) => return set_error(&format!("invalid evaluate_raw_od request JSON: {e}")),
+        Err(code) => return code,
     };
 
     let feed_id = req.feed_id.trim().to_ascii_lowercase();
@@ -398,12 +459,16 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
         });
 
         let (Some((o_id, o_slug, o_name)), Some((d_id, d_slug, d_name))) = found else {
-            set_result(Vec::new());
-            return 0;
+            return write_optional_json_result::<waitgrade_core::types::TripSnapshot>(
+                None,
+                "TripSnapshot",
+            );
         };
         if o_id == d_id {
-            set_result(Vec::new());
-            return 0;
+            return write_optional_json_result::<waitgrade_core::types::TripSnapshot>(
+                None,
+                "TripSnapshot",
+            );
         }
 
         let entries = [TripShardEntry {
@@ -411,33 +476,22 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
             orig_stop_ids: vec![o_id],
             dest_stop_ids: vec![d_id],
         }];
-        match evaluate_trip_across_shards(
-            None,
-            &o_slug,
-            &o_name,
-            None,
-            &d_slug,
-            &d_name,
-            &entries,
-        ) {
-            Some(snap) => match serde_json::to_vec(&snap) {
-                Ok(json) => {
-                    set_result(json);
-                    1
-                }
-                Err(e) => set_error(&format!("failed to serialize TripSnapshot: {e}")),
-            },
-            None => {
-                set_result(Vec::new());
-                0
-            }
-        }
+        let snap =
+            evaluate_trip_across_shards(None, &o_slug, &o_name, None, &d_slug, &d_name, &entries);
+        write_optional_json_result(snap, "TripSnapshot")
     })
 }
 
+/// Parses and caches the cross-feed Cap'n Proto transfer graph for multi-hop RAPTOR evaluation.
+///
+/// Returns `1` on success or `-1` on Cap'n Proto decode failure.
+///
+/// # Safety
+/// When `!data_ptr.is_null()` and `data_len > 0`, `data_ptr..data_ptr+data_len` must be a valid
+/// readable byte slice containing encoded Cap'n Proto data for the duration of this call.
 #[no_mangle]
-pub extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usize) -> i32 {
-    let bytes = unsafe { slice_from_raw(data_ptr, data_len) };
+pub unsafe extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usize) -> i32 {
+    let bytes = slice_from_raw(data_ptr, data_len);
     match LoadedTransferGraph::from_bytes(bytes) {
         Ok(tg) => {
             TRANSFER_GRAPH.with(|cell| {
@@ -450,19 +504,20 @@ pub extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usize) -> i
     }
 }
 
+/// Returns `1` when a parsed transfer graph is loaded in thread-local WASM state, else `0`.
 #[no_mangle]
 pub extern "C" fn has_transfer_graph() -> i32 {
     TRANSFER_GRAPH.with(|cell| i32::from(cell.borrow().is_some()))
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MultihopFeedStopInput {
     feed_id: String,
     stop_ids: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EvaluateMultihopTripRequest {
     origin_code: Option<String>,
@@ -476,13 +531,21 @@ struct EvaluateMultihopTripRequest {
     feed_ids: Vec<String>,
 }
 
+/// Runs cross-feed multi-hop RAPTOR routing across cached shards and the cached transfer graph.
+///
+/// Returns `1` (JSON written to `RESULT_BUF`), `0` (unreachable pair), or `-1` on invalid JSON or
+/// missing feed shard in `SHARD_CACHE`.
+///
+/// # Safety
+/// When `!req_ptr.is_null()` and `req_len > 0`, `req_ptr..req_ptr+req_len` must be a valid
+/// readable UTF-8 byte slice for the duration of this call.
 #[no_mangle]
-pub extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usize) -> i32 {
-    let req_bytes = unsafe { slice_from_raw(req_ptr, req_len) };
-    let req: EvaluateMultihopTripRequest = match serde_json::from_slice(req_bytes) {
-        Ok(r) => r,
-        Err(e) => return set_error(&format!("invalid evaluate_multihop_trip JSON: {e}")),
-    };
+pub unsafe extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usize) -> i32 {
+    let req: EvaluateMultihopTripRequest =
+        match parse_json_request(req_ptr, req_len, "evaluate_multihop_trip") {
+            Ok(r) => r,
+            Err(code) => return code,
+        };
 
     let orig_fs: Vec<(String, Vec<String>)> = req
         .origin_feed_stops
@@ -548,22 +611,8 @@ pub extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usize) -> 
         })
     });
 
-    let maybe_snapshot = match snapshot_res {
-        Ok(s) => s,
-        Err(err) => return set_error(&err),
-    };
-
-    match maybe_snapshot {
-        Some(snap) => match serde_json::to_vec(&snap) {
-            Ok(bytes) => {
-                set_result(bytes);
-                1
-            }
-            Err(e) => set_error(&format!("failed to serialize TripSnapshot: {e}")),
-        },
-        None => {
-            set_result(Vec::new());
-            0
-        }
+    match snapshot_res {
+        Ok(maybe_snapshot) => write_optional_json_result(maybe_snapshot, "TripSnapshot"),
+        Err(err) => set_error(&err),
     }
 }

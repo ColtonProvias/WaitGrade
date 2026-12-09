@@ -2,6 +2,11 @@ import {useMemo, useState} from 'preact/hooks';
 import {scoreStationSearch} from '../core/search.js';
 import type {SiteIndex} from '../core/types.js';
 import {modePillHtml} from '../design-system/icons.js';
+import {
+  modeFilterShortLabel,
+  normalizeModeFilterKey,
+  stationMatchesModeFilter,
+} from './mode-filter.js';
 
 /** Props for the interactive station list on a city location page. */
 export interface LocationStationListProps {
@@ -25,7 +30,7 @@ export function LocationStationList({
     const set = new Set<string>();
     for (const st of stations) {
       for (const m of st.modes) {
-        set.add(m === 'HSR' ? 'RAIL' : m);
+        set.add(normalizeModeFilterKey(m));
       }
     }
     return ['ALL', ...Array.from(set)];
@@ -35,18 +40,7 @@ export function LocationStationList({
 
   const filtered = useMemo(() => {
     const scored = [...stations]
-      .filter((st) => {
-        if (modeFilter !== 'ALL') {
-          if (modeFilter === 'RAIL') {
-            if (!st.modes.some((m) => m === 'RAIL' || m === 'HSR')) {
-              return false;
-            }
-          } else if (!st.modes.some((m) => m === modeFilter)) {
-            return false;
-          }
-        }
-        return true;
-      })
+      .filter((st) => stationMatchesModeFilter(st.modes, modeFilter))
       .map((st) => ({
         st,
         score: q ? scoreStationSearch(st, q) : 1,
@@ -67,24 +61,6 @@ export function LocationStationList({
   }, [stations, q, modeFilter]);
 
   const visible = filtered.slice(0, visibleCount);
-  const modeLabel = (m: string) => {
-    if (m === 'ALL') {
-      return 'All';
-    }
-    if (m === 'RAIL') {
-      return 'Rail';
-    }
-    if (m === 'METRO') {
-      return 'Subway';
-    }
-    if (m === 'LRT') {
-      return 'Light Rail';
-    }
-    if (m === 'FERRY') {
-      return 'Ferry';
-    }
-    return m;
-  };
 
   return (
     <div class="loc-dir">
@@ -127,7 +103,7 @@ export function LocationStationList({
                   setVisibleCount(24);
                 }}
               >
-                {modeLabel(m)}
+                {modeFilterShortLabel(m)}
               </button>
             ))}
           </div>

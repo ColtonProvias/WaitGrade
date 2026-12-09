@@ -1,7 +1,9 @@
 ---
 import {TripTierView} from '../../../islands/TripTierView.tsx';
+import {toLookupStationOption} from '../../../islands/client-index.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import {
+  applyEdgePageHeaders,
   loadEdgeIndex,
   resolveOrEvaluateTripEdge,
   resolveStationInIndex,
@@ -39,28 +41,11 @@ const trip = await resolveOrEvaluateTripEdge(
   canonicalDest,
 );
 
-Astro.response.headers.set('X-WaitGrade-Spec', '0.3');
-if (trip) {
-  Astro.response.headers.set(
-    'Cache-Control',
-    'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
-  );
-} else {
-  Astro.response.status = 404;
-  Astro.response.headers.set('Cache-Control', 'no-store');
-}
+applyEdgePageHeaders(Astro.response, Boolean(trip));
 
 const seedStations = (index?.stations ?? [])
   .filter((s) => s.isFeatured)
-  .map((s) => ({
-    code: s.code,
-    slug: s.slug,
-    name: s.name,
-    city: s.city,
-    location: s.location,
-    feeds: s.feeds,
-    aliases: s.aliases,
-  }));
+  .map(toLookupStationOption);
 
 // Ensure active origin/dest names appear even if neither is a flagship hub
 if (index) {
@@ -68,15 +53,7 @@ if (index) {
     if (!seedStations.some((s) => s.slug === slug)) {
       const found = index.stations.find((s) => s.slug === slug);
       if (found) {
-        seedStations.push({
-          code: found.code,
-          slug: found.slug,
-          name: found.name,
-          city: found.city,
-          location: found.location,
-          feeds: found.feeds,
-          aliases: found.aliases,
-        });
+        seedStations.push(toLookupStationOption(found));
       }
     }
   }
@@ -149,6 +126,7 @@ const wdSummaryMeta = trip
       stations={seedStations}
       trips={lookupTrips}
       feedGraph={index?.feedGraph}
+      feedMeta={index?.feedMeta}
       initialService={initialService}
     />
   )}

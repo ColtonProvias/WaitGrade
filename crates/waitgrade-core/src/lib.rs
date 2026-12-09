@@ -1,3 +1,7 @@
+//! Core WaitGrade schedule evaluation, headway/Pareto scoring, multi-hop RAPTOR,
+//! transit line normalization, and Cap'n Proto shard serialization shared between the
+//! offline GTFS compiler and the WebAssembly Cloudflare Worker runtime.
+
 pub mod headway;
 pub mod pareto;
 pub mod raptor;

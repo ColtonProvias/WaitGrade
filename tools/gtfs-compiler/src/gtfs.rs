@@ -1,3 +1,6 @@
+//! GTFS static `.zip` parsing, representative date selection, stop clustering/merging,
+//! and route/trip normalization into per-feed `FeedScheduleShard` structures.
+
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
 
@@ -531,13 +534,10 @@ impl GtfsFeed {
             if ds.is_empty() || service_id.is_empty() {
                 return;
             }
-            calendar_dates
-                .entry(ds)
-                .or_default()
-                .push(CalendarDateEx {
-                    service_id,
-                    exception_type,
-                });
+            calendar_dates.entry(ds).or_default().push(CalendarDateEx {
+                service_id,
+                exception_type,
+            });
         })?;
 
         let mut transfers = Vec::new();
@@ -818,7 +818,7 @@ fn ends_with_ci_ws(s: &str, suffix: &str) -> bool {
     idx == 0 || s[..idx].ends_with(|c: char| c.is_whitespace())
 }
 
-fn strip_directional_suffix_token<'a>(prefix: &'a str) -> Option<&'a str> {
+fn strip_directional_suffix_token(prefix: &str) -> Option<&str> {
     let trimmed = prefix.trim_end();
     for tok in [
         "Northbound",
@@ -1100,6 +1100,9 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
     }
 }
 
+/// Compiles a normalized `GtfsFeed` and representative service dates into an owned `FeedScheduleShard`.
+/// Expects `apply_feed_normalization` to have already canonicalized stops when multi-agency merging applies.
+#[allow(clippy::too_many_arguments)]
 pub fn build_schedule_shard(
     feed_id: &str,
     name: &str,
@@ -1388,7 +1391,9 @@ mod tests {
             Some("Larch Way Station".to_string())
         );
         assert_eq!(
-            strip_directional_platform_display_suffix("Dundas St West at Dundas West Outer Platform"),
+            strip_directional_platform_display_suffix(
+                "Dundas St West at Dundas West Outer Platform"
+            ),
             None
         );
 
@@ -1414,4 +1419,3 @@ mod tests {
         );
     }
 }
-

@@ -1,7 +1,11 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
 import {type ExplainDayMode, explainTripGrade} from '../core/grade-explain.js';
 import {computeWindowHEff} from '../core/headway.js';
-import {TIER_THRESHOLDS} from '../core/tiers.js';
+import {
+  TIER_THRESHOLDS,
+  pickWorseDay,
+  shouldCondenseDaily,
+} from '../core/tiers.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
@@ -12,6 +16,8 @@ import {
   gradeToken,
   transitFirstLast,
 } from '../design-system/tokens.js';
+import {GradeExplainerSection} from './GradeExplainerSection.tsx';
+import {JourneyBreakdown} from './JourneyBreakdown.tsx';
 import {ShareEmbedDrawer} from './ShareEmbedDrawer.tsx';
 import {
   TripLookup,
@@ -25,6 +31,7 @@ export interface TripTierViewProps {
   stations: readonly LookupStationOption[];
   trips: readonly LookupTripPair[];
   feedGraph?: Readonly<Record<string, readonly string[]>>;
+  feedMeta?: Readonly<Record<string, {readonly name: string}>>;
   initialService?: string;
 }
 
@@ -54,6 +61,7 @@ export function TripTierView({
   stations,
   trips,
   feedGraph,
+  feedMeta,
   initialService,
 }: TripTierViewProps) {
   const initialSlug = useMemo(() => {
@@ -107,11 +115,7 @@ export function TripTierView({
   const wdDay = activeTier.weekday;
   const satDay = activeTier.saturday;
   const sunDay = activeTier.sunday;
-  const weDay =
-    (satDay.hEff ?? Number.POSITIVE_INFINITY) >=
-    (sunDay.hEff ?? Number.POSITIVE_INFINITY)
-      ? satDay
-      : sunDay;
+  const weDay = pickWorseDay(satDay, sunDay);
   const weSourceLabel =
     satDay.hEff === sunDay.hEff
       ? 'Same Sat & Sun'
@@ -199,6 +203,7 @@ export function TripTierView({
             stations={stations}
             trips={trips}
             feedGraph={feedGraph}
+            feedMeta={feedMeta}
             initialOrigin={trip.originSlug}
             initialDest={trip.destSlug}
             variant="compact"
@@ -420,298 +425,17 @@ export function TripTierView({
             </div>
           )}
 
-          {/* Direct-only disclosure when timed 1-transfers lift grade */}
-          {hasTransferLift && !trip.transferSummary && (
-            <div class="trip-transfer-note">
-              <strong>Practical transfer note:</strong> Direct single-seat
-              trains alone score{' '}
-              <span class="mono">
-                WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? '—'}m)
-              </span>
-              ; timed connections (with 4–9m transfer friction by station size)
-              raise the trip convenience grade.
-            </div>
-          )}
+          <JourneyBreakdown
+            trip={trip}
+            activeTier={activeTier}
+            hasTransferLift={hasTransferLift}
+          />
 
-          {/* Multi-hop representative journey and transfers */}
-          {trip.transferSummary &&
-            activeTier.slug === 'combined' &&
-            (trip.transferSummary.representativeLegs.length > 0 ||
-              trip.transferSummary.accessWalk ||
-              trip.transferSummary.egressWalk) && (
-              <section
-                class="trip-journey-block"
-                aria-label="Representative journey and transfers"
-              >
-                <div class="trip-journey-head">
-                  <div class="trip-journey-title">
-                    Representative journey &amp; transfers
-                  </div>
-                  <div class="trip-journey-summary">
-                    {trip.transferSummary.typicalTransfers > 0
-                      ? `${trip.transferSummary.typicalTransfers} transfer${trip.transferSummary.typicalTransfers === 1 ? '' : 's'}${(trip.transferSummary.directTripCount ?? 0) > 0 ? ' · mixed w/ direct' : ''}`
-                      : (trip.transferSummary.transferTripCount ?? 0) > 0
-                        ? `Direct + ${trip.transferSummary.maxTransfers}-transfer options`
-                        : 'Direct'}
-                    {trip.transferSummary.includesWalkTransfer &&
-                    trip.transferSummary.totalWalkMinTypical > 0
-                      ? ` · ${Math.round(trip.transferSummary.totalWalkMinTypical)} min walk`
-                      : ''}
-                    {trip.transferSummary.spansMultipleDays
-                      ? ' · Multi-day itinerary'
-                      : ''}
-                  </div>
-                </div>
-
-                {(trip.transferSummary.calculationNote || hasTransferLift) && (
-                  <p class="trip-journey-calc">
-                    {trip.transferSummary.calculationNote}
-                    {hasTransferLift &&
-                      !trip.transferSummary.calculationNote?.includes(
-                        'direct alone:',
-                      ) && (
-                        <>
-                          {trip.transferSummary.calculationNote ? ' ' : ''}
-                          Direct single-seat only:{' '}
-                          <span class="mono">
-                            WD {sum.directWeekdayGrade} (
-                            {sum.directWeekdayHEff !== null
-                              ? `${sum.directWeekdayHEff}m`
-                              : '—'}
-                            )
-                          </span>
-                          .
-                        </>
-                      )}
-                  </p>
-                )}
-
-                <div class="trip-journey-chain">
-                  {trip.transferSummary.accessWalk && (
-                    <div class="trip-journey-transfer trip-journey-walk-end">
-                      <span class="trip-journey-transfer-badge">
-                        {!trip.transferSummary.accessWalk.label ||
-                        trip.transferSummary.accessWalk.label === 'Access walk'
-                          ? 'Walk to station'
-                          : trip.transferSummary.accessWalk.label}
-                      </span>
-                      <span class="trip-journey-transfer-stops">
-                        {trip.transferSummary.accessWalk.atStopName}
-                        {trip.transferSummary.accessWalk.toStopName
-                          ? ` → ${trip.transferSummary.accessWalk.toStopName}`
-                          : ''}
-                      </span>
-                      <span class="trip-journey-transfer-timing">
-                        {Math.round(trip.transferSummary.accessWalk.walkMin)}m
-                        walk
-                      </span>
-                    </div>
-                  )}
-
-                  {trip.transferSummary.representativeLegs.map((leg, idx) => {
-                    const legBadge = leg.wdGrade
-                      ? renderBadgeHtml({
-                          wd: leg.wdGrade,
-                          we: leg.weGrade ?? '—',
-                          size: 'micro',
-                          lockup: 'none',
-                          condense:
-                            leg.wdGrade === (leg.weGrade ?? '—') &&
-                            leg.wdGrade !== '—',
-                          width: 'slim',
-                        })
-                      : '';
-                    const canLinkLeg = Boolean(
-                      leg.fromStopSlug &&
-                      leg.toStopSlug &&
-                      (leg.fromStopSlug !== trip.originSlug ||
-                        leg.toStopSlug !== trip.destSlug),
-                    );
-                    const xfer = leg.transferAfter;
-                    const xferLabel = xfer
-                      ? (xfer.label ??
-                        (xfer.kind === 'street-walk'
-                          ? 'Walk transfer'
-                          : xfer.kind === 'same-complex'
-                            ? 'Same complex'
-                            : xfer.kind === 'in-station'
-                              ? 'In-station transfer'
-                              : xfer.walkMin > 0
-                                ? 'Walk transfer'
-                                : 'Transfer'))
-                      : '';
-
-                    return (
-                      <div
-                        key={`${idx}-${leg.feedId}-${leg.fromStopName}-${leg.toStopName}`}
-                        class="trip-journey-step"
-                      >
-                        <div class="trip-journey-leg">
-                          <div class="trip-journey-leg-head">
-                            <div class="trip-journey-leg-top">
-                              <span class="trip-journey-operator">
-                                {leg.operator}
-                              </span>
-                              <span class="trip-journey-service">
-                                {leg.serviceName}
-                              </span>
-                              {leg.rideMinTypical !== undefined &&
-                                leg.rideMinTypical > 0 && (
-                                  <span class="trip-journey-ride">
-                                    ~{Math.round(leg.rideMinTypical)}m ride
-                                  </span>
-                                )}
-                              {leg.wdHEff !== undefined && (
-                                <span class="trip-journey-leg-wait">
-                                  every ~{leg.wdHEff.toFixed(1)}m
-                                </span>
-                              )}
-                            </div>
-                            {legBadge && (
-                              <div
-                                class="trip-journey-leg-grade"
-                                dangerouslySetInnerHTML={{__html: legBadge}}
-                              />
-                            )}
-                          </div>
-                          <div class="trip-journey-leg-stops">
-                            {canLinkLeg ? (
-                              <a
-                                href={`/trip/${leg.fromStopSlug}/${leg.toStopSlug}`}
-                                class="link trip-journey-leg-link"
-                              >
-                                {leg.fromStopName} → {leg.toStopName}
-                              </a>
-                            ) : (
-                              <>
-                                {leg.fromStopName} → {leg.toStopName}
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        {xfer && (
-                          <div class="trip-journey-transfer">
-                            <span class="trip-journey-transfer-badge">
-                              {xferLabel}
-                            </span>
-                            <span class="trip-journey-transfer-stops">
-                              {xfer.atStopName}
-                              {xfer.toStopName &&
-                              xfer.toStopName !== xfer.atStopName
-                                ? ` → ${xfer.toStopName}`
-                                : ''}
-                            </span>
-                            <span class="trip-journey-transfer-timing">
-                              {xfer.walkMin > 0
-                                ? `${Math.round(xfer.walkMin)}m walk · `
-                                : ''}
-                              ~{Math.round(xfer.waitMinTypical)}m wait
-                              {xfer.penaltyMin !== undefined &&
-                              xfer.penaltyMin > 0
-                                ? ` · +${xfer.penaltyMin}m transfer friction`
-                                : ''}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {trip.transferSummary.egressWalk && (
-                    <div class="trip-journey-transfer trip-journey-walk-end">
-                      <span class="trip-journey-transfer-badge">
-                        {!trip.transferSummary.egressWalk.label ||
-                        trip.transferSummary.egressWalk.label === 'Egress walk'
-                          ? 'Walk from station'
-                          : trip.transferSummary.egressWalk.label}
-                      </span>
-                      <span class="trip-journey-transfer-stops">
-                        {trip.transferSummary.egressWalk.atStopName}
-                        {trip.transferSummary.egressWalk.toStopName
-                          ? ` → ${trip.transferSummary.egressWalk.toStopName}`
-                          : ''}
-                      </span>
-                      <span class="trip-journey-transfer-timing">
-                        {Math.round(trip.transferSummary.egressWalk.walkMin)}m
-                        walk
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {trip.transferSummary.bottleneckNote && (
-                  <p class="trip-journey-note">
-                    {trip.transferSummary.bottleneckNote}
-                  </p>
-                )}
-              </section>
-            )}
-
-          {/* Why this grade & what is needed for the next grade */}
-          <section class="trip-explain-block" aria-label="Why this grade">
-            <div class="trip-explain-head">
-              <div class="trip-explain-title-group">
-                <div class="trip-explain-title">
-                  Why {explainDay === 'weekday' ? 'WD' : 'WE'}{' '}
-                  {gradeExplain.currentGrade}
-                </div>
-                <div
-                  role="group"
-                  aria-label="Grade explanation day"
-                  class="trip-day-switch"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={explainDay === 'weekday'}
-                    onClick={() => setExplainDay('weekday')}
-                    class={`trip-day-switch-btn${explainDay === 'weekday' ? ' is-active' : ''}`}
-                  >
-                    WD
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={explainDay === 'weekend'}
-                    onClick={() => setExplainDay('weekend')}
-                    class={`trip-day-switch-btn${explainDay === 'weekend' ? ' is-active' : ''}`}
-                  >
-                    WE
-                  </button>
-                </div>
-              </div>
-              <div class="trip-explain-target">
-                {gradeExplain.nextGrade
-                  ? gradeExplain.nextTargetMaxHEff !== null
-                    ? `Next: ${gradeExplain.nextGrade} (≤${gradeExplain.nextTargetMaxHEff}m)`
-                    : `Next: ${gradeExplain.nextGrade} (24/7)`
-                  : 'Top tier'}
-              </div>
-            </div>
-            <div class="trip-explain-grid">
-              <div class="trip-explain-col">
-                <div class="trip-explain-subhead">What drives this grade</div>
-                <ul class="trip-explain-list">
-                  {gradeExplain.reasons.map((reason) => (
-                    <li key={reason}>{reason}</li>
-                  ))}
-                </ul>
-              </div>
-              {gradeExplain.recommendations.length > 0 && (
-                <div class="trip-explain-col">
-                  <div class="trip-explain-subhead">
-                    {gradeExplain.nextGrade
-                      ? `To reach ${gradeExplain.nextGrade}`
-                      : 'Maintaining top tier'}
-                  </div>
-                  <ul class="trip-explain-list">
-                    {gradeExplain.recommendations.map((rec) => (
-                      <li key={rec}>{rec}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </section>
+          <GradeExplainerSection
+            explanation={gradeExplain}
+            explainDay={explainDay}
+            onChangeDay={setExplainDay}
+          />
 
           {/* When Trains Run */}
           <div class="trip-sched-section">
@@ -785,7 +509,7 @@ export function TripTierView({
                   we: c.weGrade,
                   size: 'micro',
                   lockup: 'none',
-                  condense: c.wdGrade === c.weGrade && c.wdGrade !== '—',
+                  condense: shouldCondenseDaily(c.wdGrade, c.weGrade),
                 });
                 return (
                   <a

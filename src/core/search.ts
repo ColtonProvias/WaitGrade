@@ -80,9 +80,9 @@ const TOKEN_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * Normalizes station or query text for forgiving accent-, punctuation-, and
- * ampersand-insensitive matching (`"O'Hare"` -> `"ohare"`, `"4th & King"` ->
- * `"4th and king"`).
+ * Normalizes station or query text for accent-, apostrophe-, punctuation-, and
+ * ampersand-insensitive search (`"O'Hare"` -> `"ohare"`, `"4th & King"` -> `"4th and king"`).
+ * Collapses repeated whitespace and returns `""` when no alphanumeric tokens remain.
  */
 export function normalizeSearchText(input: string): string {
   return input
@@ -122,8 +122,9 @@ function ordinalVariants(token: string): string[] {
 }
 
 /**
- * Expands a single search token into equivalent transit abbreviations, city
- * nicknames, and ordinal forms, always returning the normalized token first.
+ * Expands a single query token into equivalent transit abbreviations, city nicknames,
+ * and ordinal variants. Returns `[]` if `token` normalizes to empty; otherwise the
+ * normalized input token is always element `0` (eligible for prefix matching by callers).
  */
 export function expandTokenSynonyms(token: string): string[] {
   const norm = normalizeSearchText(token);
@@ -335,8 +336,9 @@ export function scoreStationSearch(
 }
 
 /**
- * Finds all transit feed identifiers reachable within `maxHops` transfers
- * starting from `startFeeds`, normalized to lowercase keys.
+ * Runs a breadth-first search up to `maxHops` (default `4`) over `feedGraph` starting
+ * from `startFeeds`. Returned feed IDs are normalized to lowercase and always include
+ * `startFeeds`; returns an empty set when `startFeeds` is empty or undefined.
  */
 export function computeReachableFeeds(
   startFeeds: readonly string[] | undefined,

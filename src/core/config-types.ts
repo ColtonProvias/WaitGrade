@@ -230,7 +230,11 @@ export interface LoadedDataConfig {
   transfers?: TransferOverrideConfig[];
 }
 
-/** Converts a display city string (e.g. `"Oakland, CA"`) to a URL-safe slug (`"oakland-ca"`). */
+/**
+ * Converts a display city string (e.g., `"Oakland, CA"`) to a lowercase ASCII hyphenated
+ * URL slug (`"oakland-ca"`), falling back to `"location"` when no alphanumeric characters remain.
+ * Mirrors `slugify_city` in `crates/waitgrade-core/src/shard_eval.rs`.
+ */
 export function slugifyCity(city: string): string {
   return (
     city

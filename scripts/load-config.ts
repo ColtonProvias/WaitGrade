@@ -4,6 +4,10 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import type {LoadedDataConfig} from '../src/core/config-types.js';
 
+/**
+ * Locates the CUE CLI binary, preferring `~/.local/bin/cue` when present before
+ * falling back to `cue` on `PATH`. Does not execute the binary to verify availability.
+ */
 export function resolveCueBinary(): string {
   const localBin = join(homedir(), '.local', 'bin', 'cue');
   if (existsSync(localBin)) {
@@ -12,6 +16,11 @@ export function resolveCueBinary(): string {
   return 'cue';
 }
 
+/**
+ * Loads the validated WaitGrade data pipeline configuration as JSON.
+ * Reads `explicitConfigJsonPath` or `WAITGRADE_CONFIG_JSON` when set, otherwise evaluates
+ * `cue export ./config -e exportedConfig --out json` synchronously under `repoRoot`.
+ */
 export function loadExportedConfig(
   repoRoot: string,
   explicitConfigJsonPath?: string,

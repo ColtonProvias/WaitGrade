@@ -1,3 +1,7 @@
+//! Transit agency line normalization, color palettes, sort ordering, and hub penalties.
+//! Keep rules strictly synchronized with `src/design-system/service-lines.ts`.
+
+/// Normalized rider-facing transit line metadata derived from GTFS route fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NormalizedFeedService {
     pub key: String,
@@ -8,8 +12,8 @@ pub struct NormalizedFeedService {
 }
 
 const MTA_SUBWAY_ORDER: [&str; 25] = [
-    "1", "2", "3", "4", "5", "6", "7", "A", "C", "E", "B", "D", "F", "M", "G", "J", "Z", "L",
-    "N", "Q", "R", "W", "S", "SI", "SIR",
+    "1", "2", "3", "4", "5", "6", "7", "A", "C", "E", "B", "D", "F", "M", "G", "J", "Z", "L", "N",
+    "Q", "R", "W", "S", "SI", "SIR",
 ];
 
 fn to_title_case(raw: &str) -> String {
@@ -29,7 +33,9 @@ fn to_title_case(raw: &str) -> String {
 }
 
 fn contains_ci(haystack: &str, needle: &str) -> bool {
-    haystack.to_ascii_lowercase().contains(&needle.to_ascii_lowercase())
+    haystack
+        .to_ascii_lowercase()
+        .contains(&needle.to_ascii_lowercase())
 }
 
 fn strip_suffix_ci<'a>(s: &'a str, suffix: &str) -> &'a str {
@@ -96,6 +102,9 @@ fn cta_palette(id: &str) -> (&'static str, Option<&'static str>) {
     }
 }
 
+/// Normalizes raw GTFS route identifiers and display labels into branded `NormalizedFeedService`
+/// entries. Keep rules strictly synchronized with `normalizeFeedService` in
+/// `src/design-system/service-lines.ts`.
 pub fn normalize_feed_service(
     feed_id: &str,
     route_id: &str,
@@ -457,6 +466,8 @@ pub fn normalize_feed_service(
     }
 }
 
+/// Deterministic display sort rank for a normalized transit line (`500` fallback for MTA, `999` else).
+/// Keep in sync with `serviceLineSortRank` in `src/design-system/service-lines.ts`.
 pub fn service_line_sort_rank(feed_id: &str, short_name: &str) -> usize {
     if feed_id.eq_ignore_ascii_case("mta-subway") {
         let t = short_name.trim();
@@ -470,6 +481,8 @@ pub fn service_line_sort_rank(feed_id: &str, short_name: &str) -> usize {
     999
 }
 
+/// Hub-size transfer penalty in minutes (`4m`..`9m`) calibrated from distinct lines at the hub.
+/// Keep in sync with `hubTransferPenaltyMin` in `src/design-system/service-lines.ts`.
 pub fn hub_transfer_penalty_min(distinct_service_count: usize) -> u8 {
     if distinct_service_count <= 2 {
         4
@@ -481,4 +494,3 @@ pub fn hub_transfer_penalty_min(distinct_service_count: usize) -> u8 {
         9
     }
 }
-

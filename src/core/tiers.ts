@@ -1,6 +1,12 @@
-import type {DisplayGrade, DistanceTier, GradeLetter} from './types.js';
+import type {
+  DisplayGrade,
+  DistanceTier,
+  GradeLetter,
+  StationDestinationRow,
+  TierWinner,
+} from './types.js';
 
-/** Distance boundaries and upper effective-headway limits for a service tier. */
+/** Distance range `[minKm, maxKm)` (inclusive upper bound on Inter-City) and A–D headway ceilings. */
 export interface TierSpec {
   tier: DistanceTier;
   minKm: number;
@@ -8,7 +14,10 @@ export interface TierSpec {
   bounds: ReadonlyArray<readonly [number, GradeLetter]>;
 }
 
-/** Canonical display order for distance tiers from shortest to longest. */
+/**
+ * Canonical display order for distance tiers from shortest (`Urban`) to longest (`Long-Distance`).
+ * Must match `TIER_ORDER` in `crates/waitgrade-core/src/tiers.rs`.
+ */
 export const TIER_ORDER: readonly DistanceTier[] = [
   'Urban',
   'Regional',
@@ -16,7 +25,11 @@ export const TIER_ORDER: readonly DistanceTier[] = [
   'Long-Distance',
 ];
 
-/** Maximum effective headway thresholds (in minutes) for grades A–D per tier. */
+/**
+ * Maximum effective headway limits (minutes) for grades A–D per distance tier.
+ * Any finite effective headway exceeding the D threshold grades `F`.
+ * Must match `tier_bounds` in `crates/waitgrade-core/src/tiers.rs`.
+ */
 export const TIER_THRESHOLDS: Record<DistanceTier, TierSpec> = {
   Urban: {
     tier: 'Urban',
@@ -64,7 +77,11 @@ export const TIER_THRESHOLDS: Record<DistanceTier, TierSpec> = {
   },
 };
 
-/** Maps a route distance in kilometers to its WaitGrade service tier. */
+/**
+ * Maps a corridor route distance in kilometers to its WaitGrade distance tier.
+ * Thresholds: `< 20` Urban, `[20, 100)` Regional, `[100, 550]` Inter-City, `> 550` Long-Distance.
+ * Must match `tier_for_distance` in `crates/waitgrade-core/src/tiers.rs`.
+ */
 export function tierForDistance(km: number): DistanceTier {
   if (km < 20) {
     return 'Urban';
@@ -78,7 +95,12 @@ export function tierForDistance(km: number): DistanceTier {
   return 'Long-Distance';
 }
 
-/** Computes the base A–F letter grade for an effective headway in a distance tier. */
+/**
+ * Returns the base A–F grade letter for an effective headway in minutes under `tier`.
+ * Treats `null`, `undefined`, and non-finite values as zero/infinite headway (`'F'`),
+ * and applies a `1e-9` floating-point tolerance at each upper bound.
+ * Must match `grade_for_h_eff` in `crates/waitgrade-core/src/tiers.rs`.
+ */
 export function gradeForHEff(
   hEff: number | null | undefined,
   tier: DistanceTier,
@@ -94,7 +116,12 @@ export function gradeForHEff(
   return 'F';
 }
 
-/** Formats a base letter grade for display, adding `★` for 24/7 or `—` for zero trains. */
+/**
+ * Formats a base letter grade for rider display.
+ * Returns `'—'` whenever `countRaw <= 0`, appends `'★'` when `is247` holds,
+ * and otherwise returns the bare letter.
+ * Must match `format_display_grade` in `crates/waitgrade-core/src/tiers.rs`.
+ */
 export function formatDisplayGrade(
   grade: GradeLetter,
   is247: boolean,
@@ -123,7 +150,11 @@ const VALID_DISPLAY_GRADES = new Set<DisplayGrade>([
   '—',
 ]);
 
-/** Normalizes arbitrary grade input strings into canonical display grade tokens. */
+/**
+ * Normalizes untrusted query or display grade strings into a valid {@link DisplayGrade}.
+ * Accepts lowercase letters and trailing ASCII `'*'` (converted to `'★'`), and
+ * maps empty, `'none'`, `'n/a'`, `'-'`, or unrecognized tokens to `'—'`.
+ */
 export function normGrade(g: string | null | undefined): DisplayGrade {
   if (g === null || g === undefined) {
     return '—';
@@ -145,7 +176,9 @@ const RANK_MAP: Record<GradeLetter, number> = {
   F: 0,
 };
 
-/** Returns numeric sort rank for a base grade letter (4 for A down to 0 for F). */
+/**
+ * Returns descending convenience rank for a base grade letter (`A = 4` down to `F = 0`).
+ */
 export function gradeRank(letter: GradeLetter): number {
   return RANK_MAP[letter];
 }
@@ -164,12 +197,20 @@ const DISPLAY_GRADE_RANK: Record<string, number> = {
   '—': 10,
 };
 
-/** Returns ascending sort rank for display grades (0 best `A★`, 10 worst `—`). */
+/**
+ * Returns ascending sort rank for display grades (`'A★' = 0` best through `'F' = 9`
+ * and `'—' = 10` worst). Unrecognized tokens rank at `10` (`'—'`).
+ * Must match `display_grade_rank` in `crates/waitgrade-core/src/tiers.rs`.
+ */
 export function displayGradeRank(grade: string): number {
   return DISPLAY_GRADE_RANK[grade] ?? 10;
 }
 
-/** Selects the worse (higher effective headway) of Saturday and Sunday evaluations. */
+/**
+ * Selects the worse (higher effective headway) of Saturday and Sunday evaluations.
+ * Non-finite or `null` `hEff` values are treated as `+Infinity`; ties return `sat`.
+ * Must match `pick_worse_day` in `crates/waitgrade-core/src/tiers.rs`.
+ */
 export function pickWorseDay<
   T extends {hEff: number | null; countRaw?: number},
 >(sat: T, sun: T): T {
@@ -182,4 +223,82 @@ export function pickWorseDay<
       ? Number.POSITIVE_INFINITY
       : sun.hEff;
   return sH >= uH ? sat : sun;
+}
+
+/** Minimal weekday/weekend grade fields required to rank service rows by convenience. */
+export interface GradeSortable {
+  readonly wdGrade: string;
+  readonly weGrade: string;
+  readonly wdHEff?: number | null;
+}
+
+/**
+ * Comparator sorting two grade rows from best to worst convenience:
+ * ascending weekday grade rank, then weekend grade rank, then weekday `hEff`
+ * (treating missing/`null` `hEff` as `+Infinity`).
+ */
+export function compareGradePairs(a: GradeSortable, b: GradeSortable): number {
+  return (
+    displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
+    displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
+    (a.wdHEff ?? Number.POSITIVE_INFINITY) -
+      (b.wdHEff ?? Number.POSITIVE_INFINITY)
+  );
+}
+
+/**
+ * Selects the highest-convenience row from `rows` using {@link compareGradePairs}.
+ * Prefers rows with weekday service (`wdGrade !== '—'`), falling back to all rows
+ * when none operate on weekdays, or returning `null` if `rows` is empty.
+ */
+export function pickBestGradeRow<T extends GradeSortable>(
+  rows: readonly T[],
+): T | null {
+  if (rows.length === 0) {
+    return null;
+  }
+  const operating = rows.filter((r) => r.wdGrade !== '—');
+  const pool = operating.length > 0 ? operating : rows;
+  return [...pool].sort(compareGradePairs)[0] ?? null;
+}
+
+/**
+ * Returns `true` when weekday and weekend display grades are identical and represent
+ * active service (`!== '—'`), allowing badges to condense into a single `DAILY` cell.
+ */
+export function shouldCondenseDaily(wdGrade: string, weGrade: string): boolean {
+  return wdGrade === weGrade && wdGrade !== '—';
+}
+
+/**
+ * Computes the winning destination per distance tier across `rows`.
+ * Tiers without destinations map to `null`; within each tier, {@link pickBestGradeRow}
+ * selects the top corridor (preferring operating weekday service).
+ */
+export function computeBestByTier(
+  rows: readonly StationDestinationRow[],
+): Record<DistanceTier, TierWinner | null> {
+  const bestByTier: Record<DistanceTier, TierWinner | null> = {
+    Urban: null,
+    Regional: null,
+    'Inter-City': null,
+    'Long-Distance': null,
+  };
+  for (const tier of TIER_ORDER) {
+    const tierRows = rows.filter((d) => d.tier === tier);
+    const best = pickBestGradeRow(tierRows);
+    if (!best) {
+      continue;
+    }
+    bestByTier[tier] = {
+      route: best.routeLabel ?? best.operator,
+      destination: best.destName,
+      mode: best.mode,
+      wdGrade: best.wdGrade,
+      wdHEff: best.wdHEff,
+      weGrade: best.weGrade,
+      weHEff: best.weHEff,
+    };
+  }
+  return bestByTier;
 }

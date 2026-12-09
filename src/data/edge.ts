@@ -1,5 +1,4 @@
-import {env} from 'cloudflare:workers';
-import {displayGradeRank} from '../core/tiers.js';
+import {computeBestByTier, pickBestGradeRow} from '../core/tiers.js';
 import {
   evaluateStationHubFromShards,
   evaluateTripAcrossShards,
@@ -18,266 +17,46 @@ import {
 } from '../core/wasm-evaluator.js';
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
 import {inferFeedIdFromName} from '../design-system/service-lines.js';
+import {resolveAgencyOdAlias, resolveStationInIndex} from './edge-aliases.js';
+import {isValidSlug, logEdgeEvent, safeDecodeParam} from './edge-http.js';
+import {
+  ISOLATE_TTL_MS,
+  loadEdgeBytes,
+  loadEdgeIndex,
+  loadEdgeIndexWithMeta,
+  loadEdgeJson,
+  loadEdgeShard,
+} from './edge-storage.js';
 
-const CACHE_HEADER =
-  'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
-const ISOLATE_TTL_MS = 5 * 60 * 1000;
-const SLUG_RE = /^[a-z0-9-]+$/;
-const SAFE_REL_PATH_RE = /^[a-z0-9/_.-]+$/i;
+export {
+  applyEdgePageHeaders,
+  cachedEdgeResponse,
+  cachedJsonResponse,
+  cachedSvgResponse,
+  computeEtag,
+  corsPreflightResponse,
+  isValidSlug,
+  logEdgeEvent,
+  matchesIfNoneMatch,
+  missingBadgeResponse,
+  safeDecodeParam,
+  uncachedJsonResponse,
+} from './edge-http.js';
+export {
+  type EdgeFeedState,
+  type EdgeFeedStateEntry,
+  loadEdgeBytes,
+  loadEdgeFeedState,
+  loadEdgeIndex,
+  loadEdgeJson,
+  loadEdgeShard,
+} from './edge-storage.js';
+export {resolveAgencyOdAlias, resolveStationInIndex} from './edge-aliases.js';
 
-let cachedIndex: {
-  value: SiteIndex;
-  expiresAt: number;
-  loadedAt: number;
-} | null = null;
-const cachedShards = new Map<
-  string,
-  {value: FeedScheduleShard; expiresAt: number}
->();
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
 const wasmShardExpiry = new Map<string, number>();
 let wasmTransferGraphExpiry = 0;
 let wasmImportanceSyncedAt = 0;
-
-/** Validates a WaitGrade station slug or feed identifier against safe URL characters. */
-export function isValidSlug(value: string): boolean {
-  return value.length > 0 && value.length <= 128 && SLUG_RE.test(value);
-}
-
-/** Safely trims and URI-decodes a route parameter, returning an empty string on malformed encoding. */
-export function safeDecodeParam(raw: string | null | undefined): string {
-  if (typeof raw !== 'string') {
-    return '';
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return '';
-  }
-  try {
-    return decodeURIComponent(trimmed).trim();
-  } catch {
-    return '';
-  }
-}
-
-/** Evaluates an HTTP `If-None-Match` header against an entity tag using weak comparison. */
-export function matchesIfNoneMatch(
-  headerValue: string | null,
-  etag: string,
-): boolean {
-  if (!headerValue) {
-    return false;
-  }
-  const stripWeak = (tag: string) => tag.trim().replace(/^W\//i, '');
-  const target = stripWeak(etag);
-  for (const part of headerValue.split(',')) {
-    const trimmed = part.trim();
-    if (trimmed === '*') {
-      return true;
-    }
-    if (stripWeak(trimmed) === target) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Builds a CORS preflight response for WaitGrade API and SVG badge endpoints. */
-export function corsPreflightResponse(): Response {
-  return new Response(null, {
-    status: 204,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-      'Access-Control-Allow-Headers': 'If-None-Match, Content-Type',
-      'Access-Control-Max-Age': '86400',
-      'X-WaitGrade-Spec': '0.3',
-    },
-  });
-}
-
-function isSafeDataRelPath(cleanRel: string): boolean {
-  if (!cleanRel || cleanRel.length > 256) {
-    return false;
-  }
-  if (
-    cleanRel.startsWith('/') ||
-    cleanRel.includes('\\') ||
-    cleanRel.includes('%') ||
-    cleanRel.includes('?') ||
-    cleanRel.includes('#') ||
-    !SAFE_REL_PATH_RE.test(cleanRel)
-  ) {
-    return false;
-  }
-  return cleanRel
-    .split('/')
-    .every((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
-}
-
-/** Emits a structured JSON log event for Cloudflare Workers observability. */
-export function logEdgeEvent(
-  event: string,
-  fields: Record<string, unknown>,
-): void {
-  const line = JSON.stringify({
-    ts: new Date().toISOString(),
-    event,
-    ...fields,
-  });
-  if (event.endsWith('_error') || event.includes('error')) {
-    console.error(line);
-  } else {
-    console.log(line);
-  }
-}
-
-/** Loads a JSON snapshot or shard from R2 with a Static Assets fallback. */
-export async function loadEdgeJson<T>(
-  request: Request,
-  relPath: string,
-): Promise<T | null> {
-  const cleanRel = relPath.replace(/^\/+/, '');
-  if (!isSafeDataRelPath(cleanRel)) {
-    return null;
-  }
-  const r2Key = `v1/${cleanRel}`;
-
-  if (env.DATA_BUCKET) {
-    try {
-      const obj = await env.DATA_BUCKET.get(r2Key);
-      if (obj) {
-        return await obj.json<T>();
-      }
-    } catch (err) {
-      logEdgeEvent('r2_read_error', {
-        key: r2Key,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  if (env.ASSETS) {
-    try {
-      const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
-      if (!assetUrl.pathname.startsWith('/data/v1/')) {
-        return null;
-      }
-      const res = await env.ASSETS.fetch(new Request(assetUrl.toString()));
-      if (res.ok) {
-        return (await res.json()) as T;
-      }
-    } catch (err) {
-      logEdgeEvent('assets_fallback_error', {
-        relPath: cleanRel,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  return null;
-}
-
-/** Loads a binary snapshot or shard from R2 with a Static Assets fallback. */
-export async function loadEdgeBytes(
-  request: Request,
-  relPath: string,
-): Promise<Uint8Array | null> {
-  const cleanRel = relPath.replace(/^\/+/, '');
-  if (!isSafeDataRelPath(cleanRel)) {
-    return null;
-  }
-  const r2Key = `v1/${cleanRel}`;
-
-  if (env.DATA_BUCKET) {
-    try {
-      const obj = await env.DATA_BUCKET.get(r2Key);
-      if (obj) {
-        return new Uint8Array(await obj.arrayBuffer());
-      }
-    } catch (err) {
-      logEdgeEvent('r2_binary_read_error', {
-        key: r2Key,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  if (env.ASSETS) {
-    try {
-      const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
-      if (!assetUrl.pathname.startsWith('/data/v1/')) {
-        return null;
-      }
-      const res = await env.ASSETS.fetch(new Request(assetUrl.toString()));
-      if (res.ok) {
-        return new Uint8Array(await res.arrayBuffer());
-      }
-    } catch (err) {
-      logEdgeEvent('assets_binary_fallback_error', {
-        relPath: cleanRel,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  return null;
-}
-
-async function loadEdgeIndexWithMeta(
-  request: Request,
-): Promise<{value: SiteIndex; loadedAt: number} | null> {
-  const now = Date.now();
-  if (cachedIndex && cachedIndex.expiresAt > now) {
-    return cachedIndex;
-  }
-  const idx = await loadEdgeJson<SiteIndex>(request, 'index.json');
-  if (idx) {
-    cachedIndex = {value: idx, expiresAt: now + ISOLATE_TTL_MS, loadedAt: now};
-    return cachedIndex;
-  }
-  return null;
-}
-
-/** Loads and isolate-caches the global WaitGrade station and trip index. */
-export async function loadEdgeIndex(
-  request: Request,
-): Promise<SiteIndex | null> {
-  const entry = await loadEdgeIndexWithMeta(request);
-  return entry ? entry.value : null;
-}
-
-/** Per-feed upstream fetch & timestamp tracking entry stored in `feed-state.json`. */
-export interface EdgeFeedStateEntry {
-  checkedAt?: string;
-  updatedAt?: string;
-  lastModified?: string;
-  bytes?: number;
-}
-
-/** Snapshot feed-state manifest stored optionally at `v1/feed-state.json`. */
-export interface EdgeFeedState {
-  specVersion: string;
-  feeds: Record<string, EdgeFeedStateEntry>;
-}
-
-let cachedFeedState: {value: EdgeFeedState; expiresAt: number} | null = null;
-
-/** Loads and isolate-caches optional upstream fetch timestamps from `v1/feed-state.json`. */
-export async function loadEdgeFeedState(
-  request: Request,
-): Promise<EdgeFeedState | null> {
-  const now = Date.now();
-  if (cachedFeedState && cachedFeedState.expiresAt > now) {
-    return cachedFeedState.value;
-  }
-  const state = await loadEdgeJson<EdgeFeedState>(request, 'feed-state.json');
-  if (state && typeof state.feeds === 'object' && state.feeds !== null) {
-    cachedFeedState = {value: state, expiresAt: now + ISOLATE_TTL_MS};
-    return state;
-  }
-  return null;
-}
 
 async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
   if (!wasmEvaluatorPromise) {
@@ -358,8 +137,8 @@ async function ensureWasmTransferGraphLoaded(
 }
 
 /**
- * Selects the minimal set of transit feeds along shortest cross-feed paths connecting
- * `origFeeds` and `destFeeds` (bounded by `maxFeeds`) for WASM multi-hop routing.
+ * Selects up to `maxFeeds` feed IDs along shortest cross-feed graph paths connecting
+ * `origFeeds` and `destFeeds`, returning them sorted alphabetically (or `[]` when unreachable).
  */
 export function selectReachableFeeds(
   origFeeds: readonly string[],
@@ -467,74 +246,11 @@ function syncWasmStationImportance(
   wasmImportanceSyncedAt = indexLoadedAt;
 }
 
-/** Loads and isolate-caches a compact feed schedule shard by feed ID. */
-export async function loadEdgeShard(
-  request: Request,
-  feedId: string,
-): Promise<FeedScheduleShard | null> {
-  const clean = feedId.trim().toLowerCase();
-  if (!isValidSlug(clean)) {
-    return null;
-  }
-  const now = Date.now();
-  const hit = cachedShards.get(clean);
-  if (hit && hit.expiresAt > now) {
-    cachedShards.delete(clean);
-    cachedShards.set(clean, hit);
-    return hit.value;
-  }
-  const shard = await loadEdgeJson<FeedScheduleShard>(
-    request,
-    `feeds/${clean}.schedule.json`,
-  );
-  if (shard) {
-    if (cachedShards.size >= 16) {
-      const oldestKey = cachedShards.keys().next().value;
-      if (oldestKey) {
-        cachedShards.delete(oldestKey);
-      }
-    }
-    cachedShards.set(clean, {value: shard, expiresAt: now + ISOLATE_TTL_MS});
-  }
-  return shard;
-}
-
-/** Resolves a station code, canonical slug, or legacy alias against SiteIndex. */
-export function resolveStationInIndex(
-  index: SiteIndex,
-  raw: string,
-): SiteIndex['stations'][number] | null {
-  const clean = safeDecodeParam(raw).toLowerCase();
-  if (!clean) {
-    return null;
-  }
-  const exact = index.stations.find((s) => s.slug === clean);
-  if (exact) {
-    return exact;
-  }
-  const byAlias = index.stations.find((s) => s.aliases?.includes(clean));
-  if (byAlias) {
-    return byAlias;
-  }
-  const legacySlug = STOP_ALIAS_MAP[clean];
-  if (legacySlug) {
-    const mapped = index.stations.find(
-      (s) => s.slug === legacySlug || s.aliases?.includes(legacySlug),
-    );
-    if (mapped) {
-      return mapped;
-    }
-  }
-  const suffixMatches = index.stations.filter((s) =>
-    s.slug.endsWith(`-${clean}`),
-  );
-  if (suffixMatches.length === 1) {
-    return suffixMatches[0];
-  }
-  return null;
-}
-
-/** Resolves a precompiled trip snapshot or evaluates the pair on demand from shards. */
+/**
+ * Resolves a precompiled trip JSON snapshot (`trips/<orig>__<dest>.json`) or evaluates the pair
+ * on demand using WASM shards (falling back to JS evaluation or multi-hop RAPTOR when needed).
+ * Returns `null` for identical origin/destination, unresolved slugs, or unreachable pairs.
+ */
 export async function resolveOrEvaluateTripEdge(
   request: Request,
   originSlugRaw: string,
@@ -546,7 +262,6 @@ export async function resolveOrEvaluateTripEdge(
     return null;
   }
 
-  // 1. Precompiled featured trip fast path
   if (isValidSlug(originSlug) && isValidSlug(destSlug)) {
     const pre = await loadEdgeJson<TripSnapshot>(
       request,
@@ -557,7 +272,6 @@ export async function resolveOrEvaluateTripEdge(
     }
   }
 
-  // 2. Full-network station resolution + precompiled/on-demand evaluation
   const index = await loadEdgeIndex(request);
   if (!index) {
     return null;
@@ -755,7 +469,10 @@ async function evaluateMultihopFromEdge(
   }
 }
 
-/** Resolves a precompiled station snapshot or synthesizes one from feed shards. */
+/**
+ * Resolves a precompiled station hub JSON snapshot or synthesizes one on demand from
+ * its participating feed shards (WASM fast path with TS fallback). Returns `null` if unknown.
+ */
 export async function resolveOrEvaluateStationEdge(
   request: Request,
   stationSlugRaw: string,
@@ -765,7 +482,6 @@ export async function resolveOrEvaluateStationEdge(
     return null;
   }
 
-  // 1. Precompiled station hub fast path
   if (isValidSlug(stationSlug)) {
     const pre = await loadEdgeJson<StationHubSnapshot>(
       request,
@@ -776,7 +492,6 @@ export async function resolveOrEvaluateStationEdge(
     }
   }
 
-  // 2. Canonical slug/alias resolution + precompiled/on-demand hub synthesis
   const indexEntry = await loadEdgeIndexWithMeta(request);
   if (!indexEntry) {
     return null;
@@ -904,7 +619,11 @@ function tripServesAgency(
   return true;
 }
 
-/** Resolves an agency-specific stop-ID or alias OD pair to a TripSnapshot. */
+/**
+ * Resolves an agency-scoped stop ID or alias OD pair to a `TripSnapshot`.
+ * Prefers precompiled/index-resolved trips when the station pair serves `agency`,
+ * falling back to direct single-feed shard lookup by GTFS stop ID or slug.
+ */
 export async function resolveOrEvaluateRawOdEdge(
   request: Request,
   agency: string,
@@ -980,71 +699,11 @@ export async function resolveOrEvaluateRawOdEdge(
   });
 }
 
-/** Computes a short SHA-256 ETag string for an edge response body. */
-export async function computeEtag(body: string): Promise<string> {
-  const encoded = new TextEncoder().encode(body);
-  const digest = await crypto.subtle.digest('SHA-256', encoded);
-  const hex = Array.from(new Uint8Array(digest.slice(0, 12)))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `"wg-${hex}"`;
-}
-
-/** Builds an edge-cached HTTP response with CORS headers and `304` ETag handling. */
-export async function cachedEdgeResponse(
-  request: Request,
-  body: string,
-  contentType: string,
-  status = 200,
-): Promise<Response> {
-  const baseHeaders: Record<string, string> = {
-    'Content-Type': contentType,
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-    'X-WaitGrade-Spec': '0.3',
-    'Cache-Control': status === 200 ? CACHE_HEADER : 'no-store',
-  };
-
-  if (status === 200) {
-    const etag = await computeEtag(body);
-    baseHeaders.ETag = etag;
-    if (matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
-      return new Response(null, {status: 304, headers: baseHeaders});
-    }
-  }
-
-  return new Response(body, {status, headers: baseHeaders});
-}
-
-/** Serializes a JSON payload into an edge-cached response with CORS and ETag headers. */
-export async function cachedJsonResponse(
-  request: Request,
-  payload: unknown,
-  status = 200,
-): Promise<Response> {
-  return cachedEdgeResponse(
-    request,
-    JSON.stringify(payload),
-    'application/json; charset=utf-8',
-    status,
-  );
-}
-
-/** Returns an edge-cached SVG response with CORS and ETag headers. */
-export async function cachedSvgResponse(
-  request: Request,
-  svg: string,
-  status = 200,
-): Promise<Response> {
-  return cachedEdgeResponse(
-    request,
-    svg,
-    'image/svg+xml; charset=utf-8',
-    status,
-  );
-}
-
-/** Selects a matching service tier evaluation from a TripSnapshot by slug or name. */
+/**
+ * Selects the requested service tier from a `TripSnapshot` (matching tier slug, tier name,
+ * or operator name case-insensitively), returning `trip.combined` for `'combined'`/`'any'`/`'all'`
+ * or empty params, and `null` when an explicit service filter matches no tier or operator.
+ */
 export function pickTierFromTrip(
   trip: TripSnapshot,
   serviceParam: string | null | undefined,
@@ -1065,7 +724,11 @@ export function pickTierFromTrip(
   return null;
 }
 
-/** Picks the headline weekday/weekend grades for a station hub badge. */
+/**
+ * Picks the headline weekday/weekend grades and operator label for a station hub badge.
+ * Prefers operating rows (`wdGrade !== '—'`) ordered via `compareGradePairs`, falling back
+ * to the first matching row (`'—'` if absent) and `station.name` when no service operates.
+ */
 export function pickStationSummaryGrades(
   station: StationHubSnapshot,
   serviceParam: string | null | undefined,
@@ -1080,97 +743,70 @@ export function pickStationSummaryGrades(
         )
       : station.destinations;
 
-  const operating = rows.filter((r) => r.wdGrade !== '—');
-  if (operating.length === 0) {
+  const best = pickBestGradeRow(rows.filter((r) => r.wdGrade !== '—'));
+  if (!best) {
     return {
       wd: rows[0]?.wdGrade ?? '—',
       we: rows[0]?.weGrade ?? '—',
       operatorLabel: station.name,
     };
   }
-  const best = [...operating].sort(
-    (a, b) =>
-      displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
-      displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
-      (a.wdHEff ?? Number.POSITIVE_INFINITY) -
-        (b.wdHEff ?? Number.POSITIVE_INFINITY),
-  )[0];
   return {wd: best.wdGrade, we: best.weGrade, operatorLabel: best.operator};
 }
 
-const STOP_ALIAS_MAP: Record<string, string> = {
-  // BART
-  mlbr: 'millbrae',
-  embr: 'sf-embarcadero',
-  daly: 'daly-city',
-  sfia: 'sfo-airport',
-  '12th': '12th-st-oakland',
-  rich: 'richmond',
-  bery: 'berryessa',
-  antc: 'antioch',
-  sbrn: 'san-bruno',
-  // Caltrain
-  place_mlbr: 'millbrae',
-  san_francisco: 'san-francisco-4th-king',
-  san_bruno: 'san-bruno',
-  broadway: 'broadway',
-  palo_alto: 'palo-alto',
-  sunnyvale: 'sunnyvale',
-  sj_diridon: 'san-jose-diridon',
-  gilroy: 'gilroy',
-  // VTA
-  ps_drdn: 'san-jose-diridon',
-  ps_dird: 'san-jose-diridon',
-  ps_berr: 'berryessa',
-  ps_brrs: 'berryessa',
-  ps_winc: 'winchester',
-  ps_oldi: 'old-ironsides',
-  '4036': 'mckee-white',
-  ps_gilr: 'gilroy',
-  // Amtrak
-  nyp: 'ny-moynihan',
-  phl: 'philadelphia-30th',
-  was: 'washington-union',
-  bos: 'boston-south',
-  sjc: 'san-jose-diridon',
-  sac: 'sacramento',
-  lax: 'los-angeles-union',
-  san: 'san-diego',
-  chi: 'chicago-union',
-  mke: 'milwaukee',
-  stl: 'st-louis',
-  // NYC & Chicago Regional Shorthands
-  gct: 'grand-central',
-  'times-sq': 'times-sq-42-st',
-  times_sq: 'times-sq-42-st',
-  '127': 'times-sq-42-st',
-  '631': 'grand-central',
-  '635': '14-st-union-sq',
-  wtc: 'world-trade-center',
-  '26734': 'world-trade-center',
-  cus: 'chicago-union',
-  otc: 'ogilvie-center',
-  'clark-lake': 'clark-lake',
-  '40380': 'clark-lake',
-  ohare: 'ohare',
-  '40890': 'ohare',
-  ord: 'ohare',
-  mdw: 'midway',
-  // Curated
-  tokyo: 'tokyo',
-  shin_osaka: 'shin-osaka',
-  'shin-osaka': 'shin-osaka',
-};
+/** Station hub snapshot narrowed to a single operator slug/name query filter. */
+export interface FilteredStationHubSnapshot extends StationHubSnapshot {
+  /** Normalized lowercase service filter string (`'all'` when unfiltered). */
+  activeServiceFilter: string;
+}
 
-/** Maps legacy station codes and shorthand aliases to canonical WaitGrade slugs. */
-export function resolveAgencyOdAlias(
-  _agency: string,
-  origin: string,
-  dest: string,
-): {originSlug: string; destSlug: string} {
-  const norm = (v: string) => {
-    const clean = safeDecodeParam(v);
-    return STOP_ALIAS_MAP[clean.toLowerCase()] ?? clean.toLowerCase();
+/**
+ * Filters a station hub snapshot to destinations, services, sample dates, and lines
+ * belonging to `serviceRaw` (`operatorSlug`, `slug`, `operator`, or `name` match),
+ * recomputing `bestByTier` across the filtered rows via `computeBestByTier`.
+ */
+export function filterStationSnapshotByService(
+  station: StationHubSnapshot,
+  serviceRaw: string,
+): FilteredStationHubSnapshot {
+  const service = serviceRaw.trim().toLowerCase();
+  if (!service || service === 'all') {
+    return {...station, activeServiceFilter: 'all'};
+  }
+
+  const filtered = station.destinations.filter(
+    (d) =>
+      d.operatorSlug.toLowerCase() === service ||
+      d.operator.toLowerCase() === service,
+  );
+  const filteredServices = station.services.filter(
+    (s) => s.slug.toLowerCase() === service || s.name.toLowerCase() === service,
+  );
+  const allowedOperatorNames = new Set<string>([
+    service,
+    ...filteredServices.map((s) => s.name.toLowerCase()),
+    ...filtered.map((d) => d.operator.toLowerCase()),
+  ]);
+  const filteredSampleDates: Record<string, string> = {};
+  for (const [k, v] of Object.entries(station.sampleDates)) {
+    if (allowedOperatorNames.has(k.toLowerCase())) {
+      filteredSampleDates[k] = v;
+    }
+  }
+  const filteredBestByTier = computeBestByTier(filtered);
+  const filteredServiceLines = station.serviceLines?.filter(
+    (l) =>
+      l.operatorSlug.toLowerCase() === service ||
+      l.operator.toLowerCase() === service,
+  );
+
+  return {
+    ...station,
+    services: filteredServices,
+    sampleDates: filteredSampleDates,
+    bestByTier: filteredBestByTier,
+    ...(filteredServiceLines ? {serviceLines: filteredServiceLines} : {}),
+    activeServiceFilter: service,
+    destinations: filtered,
   };
-  return {originSlug: norm(origin), destSlug: norm(dest)};
 }

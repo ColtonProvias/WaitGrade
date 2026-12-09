@@ -1,8 +1,11 @@
+//! Pareto-optimal itinerary filtering and multi-tier O-D WaitGrade summarization.
+//! Must produce bit-for-bit identical evaluations to `src/core/pareto.ts`.
+
 use std::cmp::Ordering;
 
 use crate::headway::{compute_h_eff, compute_weekday_periods, js_round, mod1440, round_to};
 use crate::tiers::pick_worse_day;
-use crate::types::{DistanceTier, DisplayGrade, Itinerary, OdDayEvaluation, OdSummary};
+use crate::types::{DisplayGrade, DistanceTier, Itinerary, OdDayEvaluation, OdSummary};
 
 fn compute_median(sorted_values: &[f64]) -> f64 {
     let n = sorted_values.len();
@@ -17,6 +20,8 @@ fn compute_median(sorted_values: &[f64]) -> f64 {
     }
 }
 
+/// Applies duration-cap filtering, effective-arrival Pareto dominance pruning (breaking ties in
+/// favor of direct single-seat options), and scores the surviving departure set via [`compute_h_eff`].
 pub fn filter_and_score_itineraries(
     candidates: &[Itinerary],
     tier: DistanceTier,
@@ -103,7 +108,7 @@ pub fn filter_and_score_itineraries(
 
     let mut pareto_durs: Vec<f64> = pareto.iter().map(|c| c.arr_min - c.dep_min).collect();
     pareto_durs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-    let p10_idx = ((0.1 * (pareto_durs.len().saturating_sub(1)) as f64).floor() as usize).max(0);
+    let p10_idx = (0.1 * (pareto_durs.len().saturating_sub(1)) as f64).floor() as usize;
     let t_fast = pareto_durs[p10_idx];
     let deps_mod: Vec<f64> = pareto.iter().map(|c| mod1440(c.dep_min)).collect();
 
@@ -137,6 +142,8 @@ pub fn filter_and_score_itineraries(
     )
 }
 
+/// Combines weekday, Saturday, and Sunday evaluations into headline O-D summary grades.
+/// Weekend grade reflects the worse of `sat` and `sun` via [`pick_worse_day`].
 pub fn build_od_summary(
     wd: &OdDayEvaluation,
     sat: &OdDayEvaluation,
@@ -170,6 +177,7 @@ pub fn build_od_summary(
     }
 }
 
+/// Generates sorted deduplicated departures mod 1440 from curated piecewise headway schedules.
 pub fn make_piecewise_departures(
     start_hm: [f64; 2],
     end_hm: [f64; 2],
@@ -190,6 +198,7 @@ pub fn make_piecewise_departures(
     keys.into_iter().map(|k| k as f64 / 100.0).collect()
 }
 
+/// Descriptor for an operator/route service tier displayed alongside the combined corridor grade.
 pub struct ServiceTierDef {
     pub slug: String,
     pub name: String,
@@ -197,12 +206,34 @@ pub struct ServiceTierDef {
     pub badge_note: Option<String>,
 }
 
+/// Multi-tier corridor evaluation bundle containing the combined evaluation, per-tier breakdowns,
+/// and direct-only baseline summary.
 pub struct MultiTierResult {
     pub combined: crate::types::ServiceTierEvaluation,
     pub tiers: Vec<crate::types::ServiceTierEvaluation>,
     pub direct_only_summary: OdSummary,
 }
 
+fn evaluate_service_pool(
+    wd_candidates: &[Itinerary],
+    sat_candidates: &[Itinerary],
+    sun_candidates: &[Itinerary],
+    tier: DistanceTier,
+    predicate: impl Fn(&Itinerary) -> bool,
+) -> (OdDayEvaluation, OdDayEvaluation, OdDayEvaluation) {
+    let eval_day = |items: &[Itinerary]| {
+        let filtered: Vec<Itinerary> = items.iter().filter(|c| predicate(c)).cloned().collect();
+        filter_and_score_itineraries(&filtered, tier).0
+    };
+    (
+        eval_day(wd_candidates),
+        eval_day(sat_candidates),
+        eval_day(sun_candidates),
+    )
+}
+
+/// Evaluates combined, direct-only, and per-service-tier grades across weekday, Saturday,
+/// and Sunday candidate itineraries for an O-D pair.
 pub fn evaluate_multi_tier_pair(
     tier: DistanceTier,
     wd_candidates: &[Itinerary],
@@ -222,15 +253,10 @@ pub fn evaluate_multi_tier_pair(
     let sat_all = filter_and_score_itineraries(sat_candidates, tier).0;
     let sun_all = filter_and_score_itineraries(sun_candidates, tier).0;
 
-    let filter_dir = |items: &[Itinerary]| -> Vec<Itinerary> {
-        items.iter().filter(|c| c.is_direct).cloned().collect()
-    };
-    let wd_dir_v = filter_dir(wd_candidates);
-    let sat_dir_v = filter_dir(sat_candidates);
-    let sun_dir_v = filter_dir(sun_candidates);
-    let wd_dir = filter_and_score_itineraries(&wd_dir_v, tier).0;
-    let sat_dir = filter_and_score_itineraries(&sat_dir_v, tier).0;
-    let sun_dir = filter_and_score_itineraries(&sun_dir_v, tier).0;
+    let (wd_dir, sat_dir, sun_dir) =
+        evaluate_service_pool(wd_candidates, sat_candidates, sun_candidates, tier, |c| {
+            c.is_direct
+        });
 
     let wd_all_periods = compute_weekday_periods(&wd_all.departures_mod1440, tier);
     let combined = crate::types::ServiceTierEvaluation {
@@ -255,26 +281,15 @@ pub fn evaluate_multi_tier_pair(
     let tiers = tier_defs
         .iter()
         .map(|def| {
-            let filter_tier = |items: &[Itinerary]| -> Vec<Itinerary> {
-                items
-                    .iter()
-                    .filter(|c| c.service_tier.as_deref() == Some(def.slug.as_str()))
-                    .cloned()
-                    .collect()
-            };
-            let filter_tier_dir = |items: &[Itinerary]| -> Vec<Itinerary> {
-                items
-                    .iter()
-                    .filter(|c| c.is_direct && c.service_tier.as_deref() == Some(def.slug.as_str()))
-                    .cloned()
-                    .collect()
-            };
-            let wd_t = filter_and_score_itineraries(&filter_tier(wd_candidates), tier).0;
-            let sat_t = filter_and_score_itineraries(&filter_tier(sat_candidates), tier).0;
-            let sun_t = filter_and_score_itineraries(&filter_tier(sun_candidates), tier).0;
-            let wd_td = filter_and_score_itineraries(&filter_tier_dir(wd_candidates), tier).0;
-            let sat_td = filter_and_score_itineraries(&filter_tier_dir(sat_candidates), tier).0;
-            let sun_td = filter_and_score_itineraries(&filter_tier_dir(sun_candidates), tier).0;
+            let slug = def.slug.as_str();
+            let (wd_t, sat_t, sun_t) =
+                evaluate_service_pool(wd_candidates, sat_candidates, sun_candidates, tier, |c| {
+                    c.service_tier.as_deref() == Some(slug)
+                });
+            let (wd_td, sat_td, sun_td) =
+                evaluate_service_pool(wd_candidates, sat_candidates, sun_candidates, tier, |c| {
+                    c.is_direct && c.service_tier.as_deref() == Some(slug)
+                });
             let wd_t_periods = compute_weekday_periods(&wd_t.departures_mod1440, tier);
 
             crate::types::ServiceTierEvaluation {

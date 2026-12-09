@@ -1,5 +1,9 @@
+//! Distance-tier headway thresholds, grade ranking, and weekend degradation selection.
+//! Keep threshold tables and ranking order strictly aligned with `src/core/tiers.ts`.
+
 use crate::types::{DisplayGrade, DistanceTier, GradeLetter};
 
+/// Canonical WaitGrade distance tiers ordered from shortest (`Urban`) to longest (`LongDistance`).
 pub const TIER_ORDER: [DistanceTier; 4] = [
     DistanceTier::Urban,
     DistanceTier::Regional,
@@ -7,6 +11,7 @@ pub const TIER_ORDER: [DistanceTier; 4] = [
     DistanceTier::LongDistance,
 ];
 
+/// Classifies a corridor by geodesic/route distance (`km`) into its WaitGrade distance tier.
 pub fn tier_for_distance(km: f64) -> DistanceTier {
     if km < 20.0 {
         DistanceTier::Urban
@@ -48,6 +53,8 @@ fn tier_bounds(tier: DistanceTier) -> &'static [(f64, GradeLetter)] {
     }
 }
 
+/// Maps effective headway (`h_eff` in minutes) to a base grade letter for `tier`.
+/// Returns `GradeLetter::F` when `h_eff` is `None`, non-finite, or exceeds the `D` bound.
 pub fn grade_for_h_eff(h_eff: Option<f64>, tier: DistanceTier) -> GradeLetter {
     let Some(v) = h_eff else {
         return GradeLetter::F;
@@ -63,6 +70,7 @@ pub fn grade_for_h_eff(h_eff: Option<f64>, tier: DistanceTier) -> GradeLetter {
     GradeLetter::F
 }
 
+/// Formats a grade letter with optional `★` (24/7) qualifier, returning `Dash` when `count_raw == 0`.
 pub fn format_display_grade(grade: GradeLetter, is_247: bool, count_raw: usize) -> DisplayGrade {
     if count_raw == 0 {
         return DisplayGrade::Dash;
@@ -81,6 +89,7 @@ pub fn format_display_grade(grade: GradeLetter, is_247: bool, count_raw: usize) 
     }
 }
 
+/// Returns total ascending sort rank across all display grades (`A★` = `0` best, `—` = `10` worst).
 pub fn display_grade_rank(grade: DisplayGrade) -> u8 {
     match grade {
         DisplayGrade::AStar => 0,
@@ -97,6 +106,7 @@ pub fn display_grade_rank(grade: DisplayGrade) -> u8 {
     }
 }
 
+/// Trait exposing optional effective headway for generic weekend day comparison.
 pub trait HasHEff {
     fn h_eff(&self) -> Option<f64>;
 }
@@ -107,6 +117,8 @@ impl HasHEff for crate::types::OdDayEvaluation {
     }
 }
 
+/// Selects the worse (higher effective headway) of Saturday and Sunday evaluations.
+/// Non-finite or `None` headways are treated as `+Infinity`; ties return `sat`.
 pub fn pick_worse_day<'a, T: HasHEff>(sat: &'a T, sun: &'a T) -> &'a T {
     let s_h = match sat.h_eff() {
         Some(v) if v.is_finite() => v,

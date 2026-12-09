@@ -1,9 +1,7 @@
 import {execFile} from 'node:child_process';
-import {createHash} from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   renameSync,
   statSync,
@@ -12,45 +10,62 @@ import {
 } from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {promisify} from 'node:util';
+import {SITE_ORIGIN, SPEC_VERSION} from '../src/core/constants.js';
+import {
+  DEFAULT_DATA_V1_DIR,
+  R2_BUCKET_NAME,
+  REPO_ROOT,
+  collectSnapshotFiles,
+  runWithConcurrency,
+  sha256Hex,
+  takeArg,
+} from './lib/cli-utils.js';
 import type {SnapshotManifest} from './r2-diff.js';
 
 const execFileAsync = promisify(execFile);
 
-const REPO_ROOT = resolve(import.meta.dirname, '..');
-const DEFAULT_OUT_DIR = join(REPO_ROOT, 'public', 'data', 'v1');
 const DEFAULT_DATA_URL =
-  process.env.WAITGRADE_DATA_URL?.trim() || 'https://waitgrade.org/data/v1';
-const BUCKET_NAME = 'waitgrade-snapshots';
+  process.env.WAITGRADE_DATA_URL?.trim() || `${SITE_ORIGIN}/data/v1`;
 
+/** Configuration options for downloading and verifying snapshot trees. */
 export interface PullDataOptions {
+  /** Transport source: public CDN (`'http'`), Cloudflare R2 CLI (`'r2'`), or local directory (`'source-dir'`). */
   mode: 'http' | 'r2' | 'source-dir';
+  /** Base HTTPS URL ending at `/data/v1` used when `mode === 'http'`. */
   baseUrl?: string;
+  /** Local filesystem snapshot directory used when `mode === 'source-dir'`. */
   sourceDir?: string;
+  /** Destination directory on disk into which verified snapshots are materialized. */
   outDir: string;
+  /** When true, skip network/source fetches if every file in local `manifest.json` already verifies. */
   ifMissing?: boolean;
+  /** Maximum concurrent file downloads (default `8`). */
   concurrency?: number;
 }
 
+/** Summary telemetry returned after syncing a snapshot tree to disk. */
 export interface PullDataResult {
+  /** Total entries declared by the active `manifest.json`. */
   totalFiles: number;
+  /** Number of missing or stale files downloaded and verified. */
   downloaded: number;
+  /** Number of files already present locally with matching byte length and SHA-256. */
   skipped: number;
+  /** Count of stale local `.json`/`.capnp.bin` files deleted because they are no longer in `manifest.json`. */
   pruned: number;
+  /** True when zero files required downloading or pruning. */
   upToDate: boolean;
 }
 
-function takeArg(argv: string[], flag: string): string | undefined {
-  const idx = argv.indexOf(flag);
-  if (idx !== -1 && argv[idx + 1]) {
-    return argv[idx + 1];
-  }
-  return undefined;
-}
-
+/** Computes lowercase hex-encoded SHA-256 for raw snapshot bytes. */
 export function sha256Bytes(buf: Uint8Array): string {
-  return createHash('sha256').update(buf).digest('hex');
+  return sha256Hex(buf);
 }
 
+/**
+ * Verifies that `filePath` is a regular file whose byte length (when specified) and SHA-256
+ * match expected values. Returns false rather than throwing when the file is absent or mismatches.
+ */
 export function verifyFileSha256(
   filePath: string,
   expectedSha256: string,
@@ -70,6 +85,10 @@ export function verifyFileSha256(
   return sha256Bytes(buf) === expectedSha256;
 }
 
+/**
+ * Resolves a manifest-relative POSIX path cleanly beneath `rootDir`.
+ * Throws if `relPath` contains parent traversal (`..`) or escapes `rootDir`.
+ */
 export function safeResolveWithin(rootDir: string, relPath: string): string {
   const normalizedRel = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
   if (!normalizedRel || normalizedRel.includes('..')) {
@@ -81,47 +100,6 @@ export function safeResolveWithin(rootDir: string, relPath: string): string {
     throw new Error(`Manifest path escapes output directory: ${relPath}`);
   }
   return target;
-}
-
-function collectSnapshotFiles(dir: string): string[] {
-  if (!existsSync(dir)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    const st = statSync(full);
-    if (st.isDirectory()) {
-      out.push(...collectSnapshotFiles(full));
-    } else if (name.endsWith('.json') || name.endsWith('.capnp.bin')) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
-async function runWithConcurrency<T>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T, idx: number) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) {
-    return;
-  }
-  let cursor = 0;
-  const runners = Array.from(
-    {length: Math.min(limit, items.length)},
-    async () => {
-      while (true) {
-        const idx = cursor++;
-        if (idx >= items.length) {
-          break;
-        }
-        await worker(items[idx], idx);
-      }
-    },
-  );
-  await Promise.all(runners);
 }
 
 function parseManifest(raw: Uint8Array, sourceLabel: string): SnapshotManifest {
@@ -155,7 +133,7 @@ async function fetchPayload(
         'r2',
         'object',
         'get',
-        `${BUCKET_NAME}/v1/${relPath}`,
+        `${R2_BUCKET_NAME}/v1/${relPath}`,
         '--remote',
         '--pipe',
       ],
@@ -172,7 +150,7 @@ async function fetchPayload(
   const cleanRel = relPath.replace(/^\/+/, '');
   const res = await fetch(`${base}/${cleanRel}`, {
     headers: {
-      'User-Agent': 'WaitGrade-Pull-Data/0.3 (+https://waitgrade.org)',
+      'User-Agent': `WaitGrade-Pull-Data/${SPEC_VERSION} (+${SITE_ORIGIN})`,
     },
   });
   if (!res.ok) {
@@ -181,6 +159,11 @@ async function fetchPayload(
   return new Uint8Array(await res.arrayBuffer());
 }
 
+/**
+ * Synchronizes verified `v1/` snapshots from HTTP, R2, or a local directory into `opts.outDir`.
+ * Enforces path containment, verifies byte counts and SHA-256 checksums before atomic rename,
+ * prunes orphaned files removed from the manifest, and writes `manifest.json` last.
+ */
 export async function pullSnapshotsFromSource(
   opts: PullDataOptions,
 ): Promise<PullDataResult> {
@@ -304,7 +287,7 @@ async function main(): Promise<void> {
     mode,
     baseUrl: urlArg ?? DEFAULT_DATA_URL,
     sourceDir: sourceDirArg ? resolve(sourceDirArg) : undefined,
-    outDir: outArg ? resolve(outArg) : DEFAULT_OUT_DIR,
+    outDir: outArg ? resolve(outArg) : DEFAULT_DATA_V1_DIR,
     ifMissing,
   });
 
@@ -312,7 +295,7 @@ async function main(): Promise<void> {
     mode === 'source-dir'
       ? resolve(sourceDirArg ?? '')
       : mode === 'r2'
-        ? `r2://${BUCKET_NAME}/v1/`
+        ? `r2://${R2_BUCKET_NAME}/v1/`
         : (urlArg ?? DEFAULT_DATA_URL);
 
   console.log(

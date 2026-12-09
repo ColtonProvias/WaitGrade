@@ -19,8 +19,8 @@ fn usage_and_exit() -> ! {
 }
 
 fn load_config(path: &PathBuf) -> Result<LoadedDataConfig, String> {
-    let raw = fs::read(path)
-        .map_err(|e| format!("failed reading config {}: {e}", path.display()))?;
+    let raw =
+        fs::read(path).map_err(|e| format!("failed reading config {}: {e}", path.display()))?;
     serde_json::from_slice(&raw)
         .map_err(|e| format!("failed parsing config {}: {e}", path.display()))
 }

@@ -1,6 +1,7 @@
 /**
- * Escapes a single CSV cell per RFC 4180 while neutralizing leading spreadsheet
- * formula characters (`=`, `+`, `@`, tab, CR).
+ * Escapes a single CSV cell per RFC 4180 while prefixing leading spreadsheet formula
+ * characters (`=`, `+`, `@`, `\t`, `\r`) with a leading apostrophe to prevent formula execution.
+ * Converts `null` and `undefined` to an empty string.
  */
 export function escapeCsvCell(
   value: string | number | null | undefined,
@@ -11,7 +12,8 @@ export function escapeCsvCell(
 }
 
 /**
- * Serializes header columns and data rows into an RFC 4180 CSV document.
+ * Serializes header columns and data rows into an RFC 4180 LF-delimited CSV document
+ * ending with a trailing newline, neutralizing formula injection in every cell.
  */
 export function buildCsv(
   headers: readonly string[],
@@ -23,7 +25,8 @@ export function buildCsv(
 }
 
 /**
- * Triggers a client-side file download when running in a browser environment.
+ * Triggers an immediate client-side file download of `content` via a temporary object URL.
+ * Safe no-op when invoked during SSR or outside a browser `Blob`/`window` environment.
  */
 export function triggerFileDownload(
   content: string,

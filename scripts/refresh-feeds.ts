@@ -1,5 +1,4 @@
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +9,7 @@ import {
 } from 'node:fs';
 import {join, resolve} from 'node:path';
 import type {FeedAuthConfig} from '../src/core/config-types.js';
+import {SPEC_VERSION} from '../src/core/constants.js';
 import type {SiteIndex} from '../src/core/types.js';
 import {
   applyFeedAuth,
@@ -20,30 +20,16 @@ import {
   parseFeedStateJson,
   serializeFeedStateJson,
 } from './feed-state.js';
+import {
+  DEFAULT_DATA_V1_DIR,
+  R2_BUCKET_NAME,
+  REPO_ROOT,
+  resolveCompilerBinary,
+  sha256Hex,
+} from './lib/cli-utils.js';
 import {loadExportedConfig} from './load-config.js';
 
-const REPO_ROOT = resolve(import.meta.dirname, '..');
-const BUCKET_NAME = 'waitgrade-snapshots';
 const STATE_KEY = 'v1/feed-state.json';
-
-function resolveCompilerBinary(): string {
-  const explicit = process.env.WAITGRADE_GTFS_COMPILER?.trim();
-  if (explicit) {
-    const resolved = resolve(explicit);
-    if (!existsSync(resolved)) {
-      throw new Error(`WAITGRADE_GTFS_COMPILER does not exist at ${resolved}`);
-    }
-    return resolved;
-  }
-  const releaseBin = join(REPO_ROOT, 'target', 'release', 'gtfs-compiler');
-  if (!existsSync(releaseBin) || !process.env.CI) {
-    execFileSync('cargo', ['build', '--release', '-p', 'gtfs-compiler'], {
-      cwd: REPO_ROOT,
-      stdio: 'inherit',
-    });
-  }
-  return releaseBin;
-}
 
 function loadPreviousState(
   localStatePath: string,
@@ -58,7 +44,7 @@ function loadPreviousState(
           'r2',
           'object',
           'get',
-          `${BUCKET_NAME}/${STATE_KEY}`,
+          `${R2_BUCKET_NAME}/${STATE_KEY}`,
           '--remote',
           '--pipe',
         ],
@@ -72,11 +58,7 @@ function loadPreviousState(
   if (existsSync(localStatePath)) {
     return parseFeedStateJson(readFileSync(localStatePath, 'utf-8'));
   }
-  return {specVersion: '0.3', feeds: {}};
-}
-
-function sha256Buffer(buf: Uint8Array): string {
-  return createHash('sha256').update(buf).digest('hex');
+  return {specVersion: SPEC_VERSION, feeds: {}};
 }
 
 function isValidZipMagic(buf: Uint8Array): boolean {
@@ -173,7 +155,7 @@ async function fetchConditionalZip(
   renameSync(tmpPath, destPath);
   return {
     status: res.status,
-    zipSha256: sha256Buffer(buf),
+    zipSha256: sha256Hex(buf),
     bytes: buf.length,
     etag: res.headers.get('etag') ?? undefined,
     lastModified: res.headers.get('last-modified') ?? undefined,
@@ -194,7 +176,7 @@ async function main(): Promise<void> {
     process.env.WAITGRADE_FEEDS_DIR?.trim() ||
       join(REPO_ROOT, '.cache', 'feeds'),
   );
-  const dataRoot = join(REPO_ROOT, 'public', 'data', 'v1');
+  const dataRoot = DEFAULT_DATA_V1_DIR;
   const feedsOutDir = join(dataRoot, 'feeds');
   const localStatePath = join(cacheDir, 'feed-state.json');
 
@@ -247,7 +229,7 @@ async function main(): Promise<void> {
         );
       }
       const zipBuf = readFileSync(zipPath);
-      const newSha = sha256Buffer(zipBuf);
+      const newSha = sha256Hex(zipBuf);
       const decision = decideFeedRefreshAction({
         status: 200,
         prevEntry: effectiveExistingShard ? prevEntry : undefined,
@@ -358,7 +340,7 @@ async function main(): Promise<void> {
 
   writeFileSync(
     localStatePath,
-    serializeFeedStateJson({specVersion: '0.3', feeds: nextFeedsState}),
+    serializeFeedStateJson({specVersion: SPEC_VERSION, feeds: nextFeedsState}),
     'utf-8',
   );
 
@@ -433,7 +415,7 @@ async function main(): Promise<void> {
         'r2',
         'object',
         'put',
-        `${BUCKET_NAME}/${STATE_KEY}`,
+        `${R2_BUCKET_NAME}/${STATE_KEY}`,
         '--file',
         localStatePath,
         '--content-type',
@@ -442,7 +424,7 @@ async function main(): Promise<void> {
       ],
       {cwd: REPO_ROOT, stdio: 'inherit'},
     );
-    console.log(`[refresh-gtfs] Updated r2://${BUCKET_NAME}/${STATE_KEY}`);
+    console.log(`[refresh-gtfs] Updated r2://${R2_BUCKET_NAME}/${STATE_KEY}`);
   }
 }
 

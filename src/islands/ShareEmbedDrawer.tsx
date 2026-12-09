@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'preact/hooks';
+import {SITE_ORIGIN} from '../core/constants.js';
 import {triggerFileDownload} from '../core/export.js';
 import {
   type BadgeLockup,
@@ -6,6 +7,7 @@ import {
   type BadgeSurface,
   renderBadgeSvg,
 } from '../design-system/badge.js';
+import {useClipboardFeedback} from './use-clipboard.js';
 
 /** Props for the inline collapsible share, citation, and badge embed drawer. */
 export interface ShareEmbedDrawerProps {
@@ -15,7 +17,7 @@ export interface ShareEmbedDrawerProps {
   readonly pagePath: string;
   /** SVG badge path (e.g. `"/badge/trip/ussfo-embr/ussfo-daly.svg"`). */
   readonly badgePath: string;
-  /** JSON API endpoint path (e.g. `"/api/v1/trips/ussfo-embr/ussfo-daly"`). */
+  /** JSON API endpoint path (e.g. `"/api/v1/trip/ussfo-embr/ussfo-daly"`). */
   readonly jsonApiPath: string;
   /** Headline weekday display grade. */
   readonly wdGrade: string;
@@ -50,10 +52,11 @@ export function ShareEmbedDrawer({
   const [surface, setSurface] = useState<BadgeSurface>('light');
   const [lockup, setLockup] = useState<Exclude<BadgeLockup, 'none'>>('right');
   const [size, setSize] = useState<BadgeSize>('compact');
-  const [copied, setCopied] = useState<string | null>(null);
-  const [copyError, setCopyError] = useState<string | null>(null);
+  const {copied, copyError, copyText} = useClipboardFeedback(
+    'Clipboard unavailable — select and copy text manually.',
+  );
 
-  const origin = 'https://waitgrade.org';
+  const origin = SITE_ORIGIN;
 
   const effectiveSize: BadgeSize =
     lockup === 'stack_right' && size === 'micro' ? 'compact' : size;
@@ -98,22 +101,6 @@ export function ShareEmbedDrawer({
   const citationText = `${title} — WaitGrade Weekday ${wdGrade}, Weekend ${weGrade}. ${pageUrl}${attribution ? ` (${attribution})` : ''}`;
   const markdownEmbed = `[![WaitGrade ${title}: WD ${wdGrade} | WE ${weGrade}](${badgeFullUrl})](${pageUrl})`;
   const htmlEmbed = `<a href="${pageUrl}"><img src="${badgeFullUrl}" alt="WaitGrade ${title}: Weekday ${wdGrade}, Weekend ${weGrade}" /></a>`;
-
-  const copyText = async (label: string, text: string) => {
-    try {
-      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
-        throw new Error('Clipboard unavailable');
-      }
-      await navigator.clipboard.writeText(text);
-      setCopyError(null);
-      setCopied(label);
-      setTimeout(() => setCopied(null), 1800);
-    } catch {
-      setCopied(null);
-      setCopyError('Clipboard unavailable — select and copy text manually.');
-      setTimeout(() => setCopyError(null), 3200);
-    }
-  };
 
   const downloadSvg = () => {
     const cleanSlug =

@@ -4,8 +4,7 @@ import {
   inferFeedIdFromName,
   normalizeFeedService,
 } from '../design-system/service-lines.js';
-import {mod1440, roundTo} from './headway.js';
-import {computeHEff} from './headway.js';
+import {computeHEff, mod1440, roundTo} from './headway.js';
 import {buildOdSummary, filterAndScoreItineraries} from './pareto.js';
 import {
   formatDisplayGrade,
@@ -173,7 +172,10 @@ export interface OdSummarizeResult {
   summary: OdSummary;
 }
 
-/** Computes great-circle Haversine distance in kilometers between two coordinates. */
+/**
+ * Computes great-circle Haversine distance in kilometers between two WGS-84 coordinates.
+ * Mirrors `haversine_km` in `crates/waitgrade-core/src/headway.rs`.
+ */
 export function haversineKm(
   lat1: number,
   lon1: number,
@@ -192,7 +194,10 @@ export function haversineKm(
   return 2 * r * Math.asin(Math.min(1.0, Math.sqrt(a)));
 }
 
-/** Parses a GTFS `HH:MM:SS` time string (supporting `>= 24:00:00`) into minutes. */
+/**
+ * Parses a GTFS `HH:MM:SS` time string (including post-midnight `>= 24:00:00`) into
+ * fractional minutes since service-day midnight, returning `null` if blank or malformed.
+ */
 export function parseGtfsTime(ts: string): number | null {
   const s = ts.trim();
   if (!s) {
@@ -211,7 +216,11 @@ export function parseGtfsTime(ts: string): number | null {
   return h * 60.0 + m + sec / 60.0;
 }
 
-/** Generates sorted departures mod 1440 from piecewise headway blocks. */
+/**
+ * Generates deduplicated, ascending departures modulo 1440 from `[untilMin, headwayMin]` blocks.
+ * Steps from `startHm` until `endHm` (inclusive) using the first block whose `untilMin` exceeds
+ * the current timestamp.
+ */
 export function makePiecewiseDepartures(
   startHm: readonly [number, number],
   endHm: readonly [number, number],
@@ -272,9 +281,6 @@ function parseCsvLine(line: string): string[] {
   return fields;
 }
 
-/**
- * Memory-safe byte-sliced CSV scanner for multi-megabyte GTFS files (works in Node, Workers, and Web Workers).
- */
 function forEachCsvRow(
   bytes: Uint8Array | undefined,
   onRow: (row: string[], colIdx: Record<string, number>) => void,
@@ -284,7 +290,7 @@ function forEachCsvRow(
   }
 
   const decoder = new TextDecoder('utf-8');
-  const CHUNK_SIZE = 2 * 1024 * 1024;
+  const chunkSize = 2 * 1024 * 1024;
   let offset = 0;
   let carry = '';
   let colIdx: Record<string, number> | null = null;
@@ -314,7 +320,7 @@ function forEachCsvRow(
 
   let isFirstLine = true;
   while (offset < bytes.length) {
-    const end = Math.min(bytes.length, offset + CHUNK_SIZE);
+    const end = Math.min(bytes.length, offset + chunkSize);
     const slice = bytes.subarray(offset, end);
     const text = carry + decoder.decode(slice, {stream: end < bytes.length});
     offset = end;
@@ -374,7 +380,11 @@ export interface RouteFilterOptions {
   brtRouteShortNames?: readonly string[];
 }
 
-/** Maps standard and extended GTFS route_type strings to WaitGrade ModeCode. */
+/**
+ * Maps standard (0–12) and extended GTFS `route_type` codes to WaitGrade {@link ModeCode}.
+ * Falls back to `fallback` when `routeType` is unrecognized or blank.
+ * Mirrors `route_type_to_mode` in `tools/gtfs-compiler/src/gtfs.rs`.
+ */
 export function routeTypeToMode(
   routeType: string,
   fallback: ModeCode,
@@ -417,7 +427,11 @@ export function routeTypeToMode(
   return fallback;
 }
 
-/** Evaluates route eligibility and BRT mode overrides matching the Rust GTFS compiler. */
+/**
+ * Evaluates route eligibility and BRT mode overrides identically to the Rust GTFS compiler
+ * (`tools/gtfs-compiler/src/gtfs.rs`). Forced inclusions and BRT overrides supersede
+ * `excludeRouteTypes` and `railOnly` bus filtering.
+ */
 export class GtfsRouteFilter {
   readonly railOnly: boolean;
   readonly excludeRouteTypes: ReadonlySet<string> | null;
@@ -486,7 +500,10 @@ export class GtfsRouteFilter {
   }
 }
 
-/** In-memory GTFS .zip feed parser and WaitGrade corridor evaluator. */
+/**
+ * In-memory GTFS `.zip` archive parser, calendar resolver, and WaitGrade corridor evaluator.
+ * Streams only required `.txt` entries into memory, skipping excluded trips before scanning `stop_times.txt`.
+ */
 export class GtfsFeed {
   readonly name: string;
   readonly feedId: string;
@@ -859,7 +876,7 @@ export class GtfsFeed {
   pickRepresentativeDates(
     targetIsoDate = '2026-12-09',
   ): RepresentativeDatesMap {
-    const DAY_MS = 86_400_000;
+    const dayMs = 86_400_000;
     const targetMs = parseIsoUtc(targetIsoDate);
 
     const allMs: number[] = [];
@@ -886,11 +903,11 @@ export class GtfsFeed {
 
     const minAll = Math.min(...allMs);
     const maxAll = Math.max(...allMs);
-    let minD = Math.max(minAll, targetMs - 45 * DAY_MS);
-    let maxD = Math.min(maxAll, targetMs + 90 * DAY_MS);
+    let minD = Math.max(minAll, targetMs - 45 * dayMs);
+    let maxD = Math.min(maxAll, targetMs + 90 * dayMs);
     if (minD > maxD) {
       minD = minAll;
-      maxD = Math.min(maxAll, minAll + 90 * DAY_MS);
+      maxD = Math.min(maxAll, minAll + 90 * dayMs);
     }
 
     const tripsPerSvc = new Map<string, number>();
@@ -914,7 +931,7 @@ export class GtfsFeed {
       0: 'sunday',
     };
 
-    for (let cur = minD; cur <= maxD; cur += DAY_MS) {
+    for (let cur = minD; cur <= maxD; cur += dayMs) {
       const label = dowToLabel[new Date(cur).getUTCDay()];
       if (!label) {
         continue;
@@ -1322,8 +1339,8 @@ export class GtfsFeed {
   }
 
   /**
-   * Evaluate full corridor station strip ordered North -> South.
-   * Port of evaluate_caltrain_strip() in scratch/gtfs_evaluator.py.
+   * Evaluates per-station convenience across an entire corridor ordered North to South,
+   * returning individual station rows plus 75th-percentile hub and 10th-percentile floor summaries.
    */
   evaluateLineStrip(params: {
     repDates: RepresentativeDatesMap;
