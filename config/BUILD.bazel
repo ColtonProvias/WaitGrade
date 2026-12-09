@@ -1,0 +1,32 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "cue_files",
+    srcs = glob(["**/*.cue"]),
+)
+
+sh_test(
+    name = "vet",
+    srcs = ["vet_test.sh"],
+    data = [
+        ":cue_files",
+        "//cue.mod:module.cue",
+        "@cue_bin//:cue",
+    ],
+    env = {
+        "CUE_BIN": "$(rootpath @cue_bin//:cue)",
+    },
+)
+
+genrule(
+    name = "exported_config",
+    srcs = [
+        ":cue_files",
+        "//cue.mod:module.cue",
+    ],
+    outs = ["exported-config.json"],
+    cmd = "$(execpath @cue_bin//:cue) export ./config -e exportedConfig --out json > $@",
+    tools = ["@cue_bin//:cue"],
+)

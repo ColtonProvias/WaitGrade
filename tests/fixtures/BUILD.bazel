@@ -1,0 +1,8 @@
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "caltrain.schedule.capnp.bin",
+    "caltrain.schedule.json",
+    "golden_corridors.json",
+    "mini_gtfs.zip",
+])
