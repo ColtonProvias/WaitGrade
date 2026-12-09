@@ -19,6 +19,7 @@
     "compile:shards": "tsx scripts/compile-gtfs.ts --from-shards",
     "refresh:gtfs": "tsx scripts/refresh-feeds.ts",
     "publish:r2": "tsx scripts/publish-r2.ts",
+    "pull:data": "tsx scripts/pull-data.ts",
     "verify:e2e": "python3 tests/e2e/verify_site.py",
     "lint:ts": "eslint .",
     "lint:css": "stylelint \"src/styles/**/*.css\"",

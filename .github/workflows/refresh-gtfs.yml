@@ -23,22 +23,59 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Install Cap'n Proto & CUE v0.18.0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends capnproto
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz \
+            | tar -xz -C "$HOME/.local/bin" cue
+          chmod +x "$HOME/.local/bin/cue"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo & upstream GTFS zip cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/release
+            .cache/feeds
+          key: refresh-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            refresh-${{ runner.os }}-
+
       - name: Install dependencies
         run: npm ci
 
-      - name: Download feeds, auto-index all stations & recalculate grades
-        run: npm run refresh:gtfs
+      - name: Pull baseline snapshots so unchanged feeds retain existing shards
+        run: npm run pull:data
+
+      - name: Incremental feed refresh (ETag / SHA-256) & R2 state sync
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            npm run refresh:gtfs -- --publish-r2
+          else
+            npm run refresh:gtfs
+          fi
 
       - name: Run typecheck, unit tests & production build
         env:
           WAITGRADE_FEEDS_DIR: ${{ github.workspace }}/.cache/feeds
         run: |
           npm run cf-typegen
+          npm run lint
           npm run typecheck
           npm test
           npm run build
 
-      - name: Publish snapshots to Cloudflare R2 & deploy Worker (when credentials configured)
+      - name: Deploy Worker & static assets to Cloudflare (when credentials configured)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
