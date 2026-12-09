@@ -1,14 +1,16 @@
 ---
-import StudioApp from "../islands/StudioApp.tsx";
-import BaseLayout from "../layouts/BaseLayout.astro";
-import { getSiteIndex, getStudioBundle } from "../data/local.js";
+import {StudioApp} from '../islands/StudioApp.tsx';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {getSiteIndex, getStudioBundle} from '../data/local.js';
 
 export const prerender = true;
 
 const bundle = getStudioBundle();
 const index = getSiteIndex();
 const featuredStations = index.stations.filter((s) => s.isFeatured);
-const allStations = (featuredStations.length > 0 ? featuredStations : index.stations).map((s) => ({
+const allStations = (
+  featuredStations.length > 0 ? featuredStations : index.stations
+).map((s) => ({
   slug: s.slug,
   name: s.name,
   location: s.location,

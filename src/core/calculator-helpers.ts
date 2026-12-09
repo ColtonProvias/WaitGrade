@@ -1,14 +1,15 @@
-import { computeHEff, mod1440, roundTo } from "./headway.js";
-import { buildOdSummary } from "./pareto.js";
-import { pickWorseDay, tierForDistance } from "./tiers.js";
+import {computeHEff, mod1440, roundTo} from './headway.js';
+import {buildOdSummary} from './pareto.js';
+import {pickWorseDay, tierForDistance} from './tiers.js';
 import type {
   DistanceTier,
   ModeCode,
   OdDayEvaluation,
   StationDestinationRow,
   StationHubSnapshot,
-} from "./types.js";
+} from './types.js';
 
+/** Serializable calculator state stored inside the `#cfg=` URL hash. */
 export interface CustomCalcHashState {
   origin: string;
   dest: string;
@@ -33,13 +34,19 @@ export function parseDepartureTimesInput(raw: string): number[] {
   const unique = new Set<number>();
   for (const tok of tokens) {
     const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(tok);
-    if (!match) continue;
+    if (!match) {
+      continue;
+    }
     const h = Number.parseInt(match[1], 10);
     const m = Number.parseInt(match[2], 10);
     const s = match[3] ? Number.parseInt(match[3], 10) : 0;
-    if (h < 0 || h > 36 || m < 0 || m >= 60 || s < 0 || s >= 60) continue;
+    if (h < 0 || h > 36 || m < 0 || m >= 60 || s < 0 || s >= 60) {
+      continue;
+    }
     let total = roundTo(mod1440(h * 60 + m + s / 60), 2);
-    if (total >= 1440) total = 0;
+    if (total >= 1440) {
+      total = 0;
+    }
     unique.add(total);
   }
   return Array.from(unique).sort((a, b) => a - b);
@@ -52,11 +59,11 @@ export function formatDeparturesCompact(deps: readonly number[]): string {
   return deps
     .map((d) => {
       const mi = ((Math.round(d) % 1440) + 1440) % 1440;
-      const hh = String(Math.floor(mi / 60)).padStart(2, "0");
-      const mm = String(mi % 60).padStart(2, "0");
+      const hh = String(Math.floor(mi / 60)).padStart(2, '0');
+      const mm = String(mi % 60).padStart(2, '0');
       return `${hh}:${mm}`;
     })
-    .join(", ");
+    .join(', ');
 }
 
 /**
@@ -88,7 +95,7 @@ export function insertTrainInLargestActiveGap(
   deps: readonly number[],
   tFastMin: number,
   tier: DistanceTier,
-): { nextDeps: number[]; addedMin: number | null; gapBeforeMin: number } {
+): {nextDeps: number[]; addedMin: number | null; gapBeforeMin: number} {
   const unique = Array.from(
     new Set(
       deps.map((d) => {
@@ -100,20 +107,22 @@ export function insertTrainInLargestActiveGap(
 
   if (unique.length === 0) {
     // Seed a single midday train if empty
-    return { nextDeps: [720], addedMin: 720, gapBeforeMin: 1440 };
+    return {nextDeps: [720], addedMin: 720, gapBeforeMin: 1440};
   }
 
   if (unique.length === 1) {
     const opposite = roundTo(mod1440(unique[0] + 720), 0) % 1440;
-    const nextDeps = Array.from(new Set([...unique, opposite])).sort((a, b) => a - b);
-    return { nextDeps, addedMin: opposite, gapBeforeMin: 1440 };
+    const nextDeps = Array.from(new Set([...unique, opposite])).sort(
+      (a, b) => a - b,
+    );
+    return {nextDeps, addedMin: opposite, gapBeforeMin: 1440};
   }
 
   const metrics = computeHEff(unique, tFastMin, tier);
   const ex = metrics.excisedWindow;
 
   // Map every departure onto active coordinates or identify active gaps directly
-  const candidates: Array<{ start: number; gap: number }> = [];
+  const candidates: Array<{start: number; gap: number}> = [];
   for (let i = 0; i < unique.length; i++) {
     const start = unique[i];
     const end = i + 1 < unique.length ? unique[i + 1] : unique[0] + 1440;
@@ -129,7 +138,7 @@ export function insertTrainInLargestActiveGap(
     }
 
     if (!overlapsExcised) {
-      candidates.push({ start, gap });
+      candidates.push({start, gap});
     }
   }
 
@@ -139,12 +148,15 @@ export function insertTrainInLargestActiveGap(
       ? candidates
       : unique.map((start, i) => ({
           start,
-          gap: (i + 1 < unique.length ? unique[i + 1] : unique[0] + 1440) - start,
+          gap:
+            (i + 1 < unique.length ? unique[i + 1] : unique[0] + 1440) - start,
         }));
 
   let best = pool[0];
   for (const item of pool) {
-    if (item.gap > best.gap) best = item;
+    if (item.gap > best.gap) {
+      best = item;
+    }
   }
 
   const addedMin = Math.round(mod1440(best.start + best.gap / 2)) % 1440;
@@ -160,7 +172,10 @@ export function insertTrainInLargestActiveGap(
 /**
  * Append departures for one additional hour after the transit-day last departure (03:30-anchored).
  */
-export function extendServiceByOneHour(deps: readonly number[], explicitStepMin?: number): number[] {
+export function extendServiceByOneHour(
+  deps: readonly number[],
+  explicitStepMin?: number,
+): number[] {
   const unique = Array.from(
     new Set(
       deps.map((d) => {
@@ -184,7 +199,9 @@ export function extendServiceByOneHour(deps: readonly number[], explicitStepMin?
     const gaps: number[] = [];
     for (let i = 0; i < anchored.length - 1; i++) {
       const g = anchored[i + 1] - anchored[i];
-      if (g >= 3 && g <= 180) gaps.push(g);
+      if (g >= 3 && g <= 180) {
+        gaps.push(g);
+      }
     }
     if (gaps.length > 0) {
       gaps.sort((a, b) => a - b);
@@ -198,23 +215,32 @@ export function extendServiceByOneHour(deps: readonly number[], explicitStepMin?
   const endTarget = lastTrain + 60;
 
   const out = new Set(unique);
-  for (let t = lastTrain + clampedStep; t <= endTarget + 0.01; t += clampedStep) {
+  for (
+    let t = lastTrain + clampedStep;
+    t <= endTarget + 0.01;
+    t += clampedStep
+  ) {
     out.add(Math.round(mod1440(t)) % 1440);
   }
   return Array.from(out).sort((a, b) => a - b);
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = "";
+  let binary = '';
   for (let i = 0; i < bytes.length; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
 }
 
 function base64UrlToBytes(b64url: string): Uint8Array {
-  let b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");
-  while (b64.length % 4 !== 0) b64 += "=";
+  let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4 !== 0) {
+    b64 += '=';
+  }
   const binary = atob(b64);
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
@@ -223,26 +249,32 @@ function base64UrlToBytes(b64url: string): Uint8Array {
   return out;
 }
 
+/** Encodes custom calculator state into a compact `#cfg=` URL hash fragment. */
 export function encodeCalculatorHash(state: CustomCalcHashState): string {
   const json = JSON.stringify(state);
   const bytes = new TextEncoder().encode(json);
   return `#cfg=${bytesToBase64Url(bytes)}`;
 }
 
+/** Decodes and validates custom calculator state from a `#cfg=` URL hash fragment. */
 export function decodeCalculatorHash(hash: string): CustomCalcHashState | null {
   try {
-    const clean = hash.startsWith("#") ? hash.slice(1) : hash;
-    if (!clean.startsWith("cfg=")) return null;
+    const clean = hash.startsWith('#') ? hash.slice(1) : hash;
+    if (!clean.startsWith('cfg=')) {
+      return null;
+    }
     const encoded = clean.slice(4);
-    if (!encoded) return null;
+    if (!encoded) {
+      return null;
+    }
     const bytes = base64UrlToBytes(encoded);
     const json = new TextDecoder().decode(bytes);
     const parsed = JSON.parse(json) as Partial<CustomCalcHashState>;
     if (
-      typeof parsed.origin !== "string" ||
-      typeof parsed.dest !== "string" ||
-      typeof parsed.distanceKm !== "number" ||
-      typeof parsed.tFastMin !== "number" ||
+      typeof parsed.origin !== 'string' ||
+      typeof parsed.dest !== 'string' ||
+      typeof parsed.distanceKm !== 'number' ||
+      typeof parsed.tFastMin !== 'number' ||
       !Array.isArray(parsed.wdDeps) ||
       !Array.isArray(parsed.weDeps)
     ) {
@@ -253,16 +285,21 @@ export function decodeCalculatorHash(hash: string): CustomCalcHashState | null {
       dest: parsed.dest,
       distanceKm: parsed.distanceKm,
       tFastMin: parsed.tFastMin,
-      mode: parsed.mode ?? "RAIL",
-      operator: parsed.operator ?? "Custom Line",
-      wdDeps: parsed.wdDeps.filter((n) => typeof n === "number" && Number.isFinite(n)),
-      weDeps: parsed.weDeps.filter((n) => typeof n === "number" && Number.isFinite(n)),
+      mode: parsed.mode ?? 'RAIL',
+      operator: parsed.operator ?? 'Custom Line',
+      wdDeps: parsed.wdDeps.filter(
+        (n) => typeof n === 'number' && Number.isFinite(n),
+      ),
+      weDeps: parsed.weDeps.filter(
+        (n) => typeof n === 'number' && Number.isFinite(n),
+      ),
     };
   } catch {
     return null;
   }
 }
 
+/** Synthesizes a single-corridor StationHubSnapshot for Print Studio previewing. */
 export function buildCustomStationSnapshot(params: {
   originName: string;
   destName: string;
@@ -277,21 +314,36 @@ export function buildCustomStationSnapshot(params: {
 }): StationHubSnapshot {
   const tier = tierForDistance(params.distanceKm);
   const wdEval = evaluateSyntheticDay(params.wdDeps, params.tFastMin, tier);
-  const satEval = evaluateSyntheticDay(params.satDeps ?? params.weDeps, params.tFastMin, tier);
-  const sunEval = evaluateSyntheticDay(params.sunDeps ?? params.weDeps, params.tFastMin, tier);
-  const summary = buildOdSummary(wdEval, satEval, sunEval, wdEval, satEval, sunEval);
+  const satEval = evaluateSyntheticDay(
+    params.satDeps ?? params.weDeps,
+    params.tFastMin,
+    tier,
+  );
+  const sunEval = evaluateSyntheticDay(
+    params.sunDeps ?? params.weDeps,
+    params.tFastMin,
+    tier,
+  );
+  const summary = buildOdSummary(
+    wdEval,
+    satEval,
+    sunEval,
+    wdEval,
+    satEval,
+    sunEval,
+  );
   const worseWe = pickWorseDay(satEval, sunEval);
 
   const row: StationDestinationRow = {
-    destSlug: "custom-destination",
-    destName: params.destName.trim() || "Destination",
+    destSlug: 'custom-destination',
+    destName: params.destName.trim() || 'Destination',
     distanceKm: roundTo(params.distanceKm, 1),
     tier,
     durMin: Math.round(params.tFastMin),
-    operator: params.operator.trim() || "Custom Line",
-    operatorSlug: "custom",
+    operator: params.operator.trim() || 'Custom Line',
+    operatorSlug: 'custom',
     mode: params.mode,
-    routeLabel: `${params.operator.trim() || "Custom Line"} (${params.originName} → ${params.destName})`,
+    routeLabel: `${params.operator.trim() || 'Custom Line'} (${params.originName} → ${params.destName})`,
     note: `${wdEval.countRaw} WD · ${worseWe.countRaw} WE departures`,
     wdGrade: summary.weekdayGrade,
     wdHEff: summary.weekdayHEff,
@@ -299,7 +351,7 @@ export function buildCustomStationSnapshot(params: {
     weHEff: summary.weekendHEff,
     wdCount: wdEval.countRaw,
     weCount: worseWe.countRaw,
-    isPartWeek: summary.weekdayGrade === "—" || summary.weekendGrade === "—",
+    isPartWeek: summary.weekdayGrade === '—' || summary.weekendGrade === '—',
   };
 
   const winner = {
@@ -313,17 +365,17 @@ export function buildCustomStationSnapshot(params: {
   };
 
   return {
-    slug: "custom-station",
-    name: params.originName.trim() || "Custom Station",
-    shortName: (params.originName.trim() || "CUSTOM STATION").toUpperCase(),
+    slug: 'custom-station',
+    name: params.originName.trim() || 'Custom Station',
+    shortName: (params.originName.trim() || 'CUSTOM STATION').toUpperCase(),
     location: `Custom Corridor · ${tier} Tier (${row.distanceKm} km)`,
-    services: [{ slug: "custom", name: row.operator, mode: params.mode }],
-    sampleDates: { [row.operator]: new Date().toISOString().slice(0, 10) },
+    services: [{slug: 'custom', name: row.operator, mode: params.mode}],
+    sampleDates: {[row.operator]: new Date().toISOString().slice(0, 10)},
     bestByTier: {
-      Urban: tier === "Urban" ? winner : null,
-      Regional: tier === "Regional" ? winner : null,
-      "Inter-City": tier === "Inter-City" ? winner : null,
-      "Long-Distance": tier === "Long-Distance" ? winner : null,
+      Urban: tier === 'Urban' ? winner : null,
+      Regional: tier === 'Regional' ? winner : null,
+      'Inter-City': tier === 'Inter-City' ? winner : null,
+      'Long-Distance': tier === 'Long-Distance' ? winner : null,
     },
     destinations: [row],
   };

@@ -1,24 +1,27 @@
 ---
-import BaseLayout from "../../../layouts/BaseLayout.astro";
-import { getAllLineParams, getLineSnapshot } from "../../../data/local.js";
-import { renderBadgeHtml } from "../../../design-system/badge.js";
-import { riderFooterHtml } from "../../../design-system/footer.js";
-import { modePillHtml } from "../../../design-system/icons.js";
-import { timelineSvg, type TimelineStopInput } from "../../../design-system/timeline.js";
-import { fmtDur } from "../../../design-system/tokens.js";
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import {getAllLineParams, getLineSnapshot} from '../../../data/local.js';
+import {renderBadgeHtml} from '../../../design-system/badge.js';
+import {riderFooterHtml} from '../../../design-system/footer.js';
+import {modePillHtml} from '../../../design-system/icons.js';
+import {
+  timelineSvg,
+  type TimelineStopInput,
+} from '../../../design-system/timeline.js';
+import {fmtDur} from '../../../design-system/tokens.js';
 
 export const prerender = true;
 
 export function getStaticPaths() {
   return getAllLineParams().map((l) => ({
-    params: { agency: l.agency, lineId: l.lineId },
+    params: {agency: l.agency, lineId: l.lineId},
   }));
 }
 
-const { agency, lineId } = Astro.params;
-const line = getLineSnapshot(agency!, lineId!);
+const {agency, lineId} = Astro.params;
+const line = agency && lineId ? getLineSnapshot(agency, lineId) : null;
 if (!line) {
-  return Astro.redirect("/explore");
+  return Astro.redirect('/explore');
 }
 
 const tlStops: TimelineStopInput[] = line.stations.map((s) => ({
@@ -33,12 +36,15 @@ const tlStops: TimelineStopInput[] = line.stations.map((s) => ({
 
 const stripSvg = timelineSvg(tlStops, {
   width: 1000,
-  lineHex: "#005EA5",
+  lineHex: '#005EA5',
   condenseEqual: true,
   uid: `${line.agency}_${line.lineId}`,
 });
 
-const footerHtml = riderFooterHtml(true, `${line.agencyName} GTFS ${line.dates.weekday}`);
+const footerHtml = riderFooterHtml(
+  true,
+  `${line.agencyName} GTFS ${line.dates.weekday}`,
+);
 ---
 
 <BaseLayout
@@ -46,62 +52,71 @@ const footerHtml = riderFooterHtml(true, `${line.agencyName} GTFS ${line.dates.w
   description={`Station-by-station WaitGrade strip map along ${line.name}, showing weekday, weekend, and part-week zero-service stations.`}
   activeNav="stations"
 >
-  <div style="padding:28px 20px 36px;">
-    <div class="container-wide" style="display:flex; flex-direction:column; gap:18px;">
+  <div class="page-wrap">
+    <div class="container-wide page-stack">
       <!-- Line Header -->
-      <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px;">
+      <div class="page-head-row">
         <div>
-          <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+          <div class="line-meta-row">
             <Fragment set:html={modePillHtml(line.mode)} />
-            <span style="font-size:12.5px; font-weight:600; color:#64748B;">
+            <span class="line-tier-label">
               {line.tier} tier · Representative {line.dates.weekday}
             </span>
           </div>
-          <h1 style="font-size:clamp(24px, 4vw, 30px); font-weight:800; letter-spacing:-0.5px; color:#0B0D10;">
-            {line.name}
-          </h1>
+          <h1 class="page-title--line">{line.name}</h1>
         </div>
 
-        <div style="display:flex; gap:14px; flex-wrap:wrap;">
-          <div class="web-card" style="padding:10px 14px; display:flex; align-items:center; gap:12px;">
+        <div class="line-summary-cards">
+          <div class="web-card line-summary-card">
             <div>
-              <div style="font-size:10.5px; font-weight:700; color:#64748B;">MAINLINE EXPRESS HUBS</div>
-              <div class="mono" style="font-size:11.5px; color:#334155;">
-                {line.mainlineSummary.hubHEff?.toFixed(1)}m WD · {line.mainlineSummary.wkndHubHEff?.toFixed(1)}m WE
+              <div class="line-summary-kicker">MAINLINE EXPRESS HUBS</div>
+              <div class="mono line-summary-stat">
+                {line.mainlineSummary.hubHEff?.toFixed(1)}m WD ·{' '}
+                {line.mainlineSummary.wkndHubHEff?.toFixed(1)}m WE
               </div>
             </div>
-            <Fragment set:html={renderBadgeHtml({
-              wd: line.mainlineSummary.hubGrade,
-              we: line.mainlineSummary.wkndHubGrade,
-              size: "compact",
-              lockup: "none",
-            })} />
+            <Fragment
+              set:html={renderBadgeHtml({
+                wd: line.mainlineSummary.hubGrade,
+                we: line.mainlineSummary.wkndHubGrade,
+                size: 'compact',
+                lockup: 'none',
+              })}
+            />
           </div>
-          <div class="web-card" style="padding:10px 14px; display:flex; align-items:center; gap:12px;">
+          <div class="web-card line-summary-card">
             <div>
-              <div style="font-size:10.5px; font-weight:700; color:#64748B;">LOCAL FLOOR (90TH PCTL)</div>
-              <div class="mono" style="font-size:11.5px; color:#334155;">
-                {line.mainlineSummary.floorHEff?.toFixed(1)}m WD · {line.mainlineSummary.wkndFloorHEff?.toFixed(1)}m WE
+              <div class="line-summary-kicker">LOCAL FLOOR (90TH PCTL)</div>
+              <div class="mono line-summary-stat">
+                {line.mainlineSummary.floorHEff?.toFixed(1)}m WD ·{' '}
+                {line.mainlineSummary.wkndFloorHEff?.toFixed(1)}m WE
               </div>
             </div>
-            <Fragment set:html={renderBadgeHtml({
-              wd: line.mainlineSummary.floorGrade,
-              we: line.mainlineSummary.wkndFloorGrade,
-              size: "compact",
-              lockup: "none",
-            })} />
+            <Fragment
+              set:html={renderBadgeHtml({
+                wd: line.mainlineSummary.floorGrade,
+                we: line.mainlineSummary.wkndFloorGrade,
+                size: 'compact',
+                lockup: 'none',
+              })}
+            />
           </div>
         </div>
       </div>
 
       <!-- Horizontal Timeline Card -->
-      <div class="web-card" style="overflow:hidden;">
-        <div style="padding:14px 18px 8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <span style="font-size:13.5px; font-weight:800; color:#0B0D10;">Major stops timeline (North → South)</span>
-          <span style="font-size:11.5px; color:#64748B;">Solid = consecutive stops · Dashed = skipped local stops · Hatched — = no service</span>
+      <div class="web-card line-card">
+        <div class="line-timeline-head">
+          <span class="line-card-title">
+            Major stops timeline (North → South)
+          </span>
+          <span class="line-card-legend">
+            Solid = consecutive stops · Dashed = skipped local stops · Hatched —
+            = no service
+          </span>
         </div>
-        <div style="padding:6px 12px 12px; overflow-x:auto;">
-          <div style="min-width:740px;">
+        <div class="line-timeline-scroll">
+          <div class="line-timeline-inner">
             <Fragment set:html={stripSvg} />
           </div>
         </div>
@@ -109,68 +124,88 @@ const footerHtml = riderFooterHtml(true, `${line.agencyName} GTFS ${line.dates.w
       </div>
 
       <!-- Full Station-by-Station Table -->
-      <div class="web-card" style="overflow:hidden;">
-        <div style="padding:13px 18px; border-bottom:1px solid #F1F5F9; display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:14.5px; font-weight:800; color:#0B0D10;">All {line.stations.length} stations (North → South)</span>
-          <a href="/studio?tab=03&preset=caltrainMainline" class="link" style="font-size:12.5px;">Open in Print Studio →</a>
+      <div class="web-card line-card">
+        <div class="line-table-head">
+          <span class="line-table-title">
+            All {line.stations.length} stations (North → South)
+          </span>
+          <a
+            href="/studio?tab=03&preset=caltrainMainline"
+            class="link line-studio-link"
+          >
+            Open in Print Studio →
+          </a>
         </div>
-        <div style="overflow-x:auto;">
-          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <div class="table-scroll">
+          <table class="data-table data-table--13">
             <thead>
-              <tr style="background:#F8FAFC; color:#64748B; font-size:11px;">
-                <th style="padding:8px 16px; text-align:left;">STATION</th>
-                <th style="padding:8px 10px; text-align:left;">SEGMENT</th>
-                <th style="padding:8px 10px; text-align:right;">DIST / TIME FROM SF</th>
-                <th style="padding:8px 10px; text-align:right;">WEEKDAY TRAINS</th>
-                <th style="padding:8px 12px; text-align:right;">EFF. WAIT (WD / WE)</th>
-                <th style="padding:8px 16px; text-align:right;">GRADE</th>
+              <tr class="data-table-head-row">
+                <th class="line-th-station">STATION</th>
+                <th class="line-th-seg">SEGMENT</th>
+                <th class="line-th-num">DIST / TIME FROM SF</th>
+                <th class="line-th-num">WEEKDAY TRAINS</th>
+                <th class="line-th-wait">EFF. WAIT (WD / WE)</th>
+                <th class="line-th-grade">GRADE</th>
               </tr>
             </thead>
             <tbody>
               {line.stations.map((st) => (
-                <tr style="border-top:1px solid #F1F5F9;">
-                  <td style="padding:9px 16px; font-weight:700; color:#0B0D10;">
+                <tr class="data-table-row">
+                  <td class="line-td-station">
                     {st.slug ? (
-                      <a href={`/station/${st.slug}`} class="link" style="color:#0B0D10;">
+                      <a
+                        href={`/station/${st.slug}`}
+                        class="link line-station-link"
+                      >
                         {st.name}
                       </a>
                     ) : (
                       st.name
                     )}
                     {st.transfers && (
-                      <span class="mono" style="margin-left:6px; font-size:10.5px; color:#1E40AF; background:#EFF6FF; padding:1px 5px; border-radius:4px;">
-                        {st.transfers}
-                      </span>
+                      <span class="mono line-xfer-tag">{st.transfers}</span>
                     )}
                   </td>
-                  <td style="padding:9px 10px; font-size:12px; color:#64748B;">
+                  <td class="line-td-seg">
                     {st.excludeFromFloor
-                      ? "Part-week (<5% excl.)"
+                      ? 'Part-week (<5% excl.)'
                       : st.isMainline
                         ? st.asymmetricTerminal
-                          ? "Mainline terminal"
-                          : "Mainline"
-                        : "South County"}
+                          ? 'Mainline terminal'
+                          : 'Mainline'
+                        : 'South County'}
                   </td>
-                  <td class="mono" style="padding:9px 10px; text-align:right; color:#475569; font-size:12px;">
-                    {st.distKm.toFixed(1)} km · {st.medDurFromStartMin > 0 ? fmtDur(st.medDurFromStartMin) : "0m"}
+                  <td class="mono line-td-num">
+                    {st.distKm.toFixed(1)} km ·{' '}
+                    {st.medDurFromStartMin > 0
+                      ? fmtDur(st.medDurFromStartMin)
+                      : '0m'}
                   </td>
-                  <td class="mono" style="padding:9px 10px; text-align:right; color:#475569; font-size:12px;">
+                  <td class="mono line-td-num">
                     {st.nbCountWd} NB / {st.sbCountWd} SB
                   </td>
-                  <td class="mono" style="padding:9px 12px; text-align:right; color:#334155; font-size:12px;">
-                    {st.weekdayHEff === null ? "—" : `${st.weekdayHEff.toFixed(1)}m`} /{" "}
-                    {st.weekendHEff === null ? "—" : `${st.weekendHEff.toFixed(1)}m`}
+                  <td class="mono line-td-wait">
+                    {st.weekdayHEff === null
+                      ? '—'
+                      : `${st.weekdayHEff.toFixed(1)}m`}{' '}
+                    /{' '}
+                    {st.weekendHEff === null
+                      ? '—'
+                      : `${st.weekendHEff.toFixed(1)}m`}
                   </td>
-                  <td style="padding:9px 16px; text-align:right;">
-                    <Fragment set:html={renderBadgeHtml({
-                      wd: st.weekdayGrade,
-                      we: st.weekendGrade,
-                      size: "micro",
-                      lockup: "none",
-                      condense: st.weekdayGrade === st.weekendGrade && st.weekdayGrade !== "—",
-                      width: "fixed",
-                    })} />
+                  <td class="line-td-grade">
+                    <Fragment
+                      set:html={renderBadgeHtml({
+                        wd: st.weekdayGrade,
+                        we: st.weekendGrade,
+                        size: 'micro',
+                        lockup: 'none',
+                        condense:
+                          st.weekdayGrade === st.weekendGrade &&
+                          st.weekdayGrade !== '—',
+                        width: 'fixed',
+                      })}
+                    />
                   </td>
                 </tr>
               ))}

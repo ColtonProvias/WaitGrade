@@ -5,33 +5,33 @@
   "compatibility_date": "2026-12-08",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
-    "binding": "ASSETS"
+    "binding": "ASSETS",
   },
   "routes": [
     {
       "pattern": "waitgrade.org",
-      "custom_domain": true
+      "custom_domain": true,
     },
     {
       "pattern": "www.waitgrade.org",
-      "custom_domain": true
-    }
+      "custom_domain": true,
+    },
   ],
   "r2_buckets": [
     {
       "binding": "DATA_BUCKET",
-      "bucket_name": "waitgrade-snapshots"
-    }
+      "bucket_name": "waitgrade-snapshots",
+    },
   ],
   "observability": {
     "enabled": true,
     "logs": {
       "enabled": true,
-      "head_sampling_rate": 1
+      "head_sampling_rate": 1,
     },
     "traces": {
       "enabled": true,
-      "head_sampling_rate": 0.01
-    }
-  }
+      "head_sampling_rate": 0.01,
+    },
+  },
 }

@@ -1,17 +1,17 @@
-import { normGrade } from "../core/tiers.js";
-import { waitgradeGlyphInner, waitgradeGlyphSvg } from "./logo.js";
-import {
-  GRADE_META,
-  baseGradeKey,
-  cellStyleForGrade,
-  xmlEsc,
-} from "./tokens.js";
+import {normGrade} from '../core/tiers.js';
+import {waitgradeGlyphInner, waitgradeGlyphSvg} from './logo.js';
+import {GRADE_META, baseGradeKey, cellStyleForGrade, xmlEsc} from './tokens.js';
 
-export type BadgeSize = "micro" | "compact" | "standard" | "hero";
-export type BadgeLockup = "none" | "right" | "bottom" | "stack_right";
-export type BadgeSurface = "light" | "dark";
-export type BadgeWidthMode = "fixed" | "slim";
+/** Visual scale preset for WaitGrade badges. */
+export type BadgeSize = 'micro' | 'compact' | 'standard' | 'hero';
+/** Emblem lockup placement relative to the WD/WE or DAILY cells. */
+export type BadgeLockup = 'none' | 'right' | 'bottom' | 'stack_right';
+/** Target background polarity controlling badge border keylines. */
+export type BadgeSurface = 'light' | 'dark';
+/** Width behavior when condensing equal WD and WE grades into DAILY. */
+export type BadgeWidthMode = 'fixed' | 'slim';
 
+/** Configuration options for rendering HTML and SVG WaitGrade badges. */
 export interface BadgeOptions {
   wd: string | null | undefined;
   we: string | null | undefined;
@@ -26,10 +26,16 @@ export interface BadgeOptions {
 }
 
 function safeId(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
-function defaultUid(wd: string, we: string, lockup: string, size: string, surface: string): string {
+function defaultUid(
+  wd: string,
+  we: string,
+  lockup: string,
+  size: string,
+  surface: string,
+): string {
   return safeId(`wg_${wd}_${we}_${lockup}_${size}_${surface}`);
 }
 
@@ -39,32 +45,32 @@ function defaultUid(wd: string, we: string, lockup: string, size: string, surfac
 export function renderBadgeHtml(opts: BadgeOptions): string {
   const wdG = normGrade(opts.wd);
   const weG = normGrade(opts.we);
-  const size = opts.size ?? "compact";
-  const lockup = opts.lockup ?? "right";
-  const darkSurface = opts.surface === "dark";
+  const size = opts.size ?? 'compact';
+  const lockup = opts.lockup ?? 'right';
+  const darkSurface = opts.surface === 'dark';
   const condense = opts.condense ?? false;
-  const matchPairWidth = (opts.width ?? "fixed") === "fixed";
-  const wdSub = opts.wdSub ?? "";
-  const weSub = opts.weSub ?? "";
+  const matchPairWidth = (opts.width ?? 'fixed') === 'fixed';
+  const wdSub = opts.wdSub ?? '';
+  const weSub = opts.weSub ?? '';
 
-  const keyline = darkSurface ? "#FFFFFF" : "#0B0D10";
-  const logoBoxBg = darkSurface ? "#FFFFFF" : "#0B0D10";
+  const keyline = darkSurface ? '#FFFFFF' : '#0B0D10';
+  const logoBoxBg = darkSurface ? '#FFFFFF' : '#0B0D10';
   const glyphOnDark = !darkSurface;
 
-  const { bg: wdBg, fg: wdFg } = cellStyleForGrade(wdG, darkSurface);
-  const { bg: weBg, fg: weFg } = cellStyleForGrade(weG, darkSurface);
-  const isCondensed = Boolean(condense && wdG === weG && wdG !== "—");
+  const {bg: wdBg, fg: wdFg} = cellStyleForGrade(wdG, darkSurface);
+  const {bg: weBg, fg: weFg} = cellStyleForGrade(weG, darkSurface);
+  const isCondensed = Boolean(condense && wdG === weG && wdG !== '—');
 
-  if (lockup === "stack_right") {
+  if (lockup === 'stack_right') {
     const hasSub = Boolean(wdSub || weSub);
-    const isStd = size === "standard";
+    const isStd = size === 'standard';
     const leftW = isStd ? (hasSub ? 104 : 70) : hasSub ? 92 : 58;
     const rowH = isStd ? 24 : 19;
     const rW = isStd ? 48 : 38;
     const gsz = isStd ? 28 : 23;
-    const pFs = isStd ? "8px" : "7px";
-    const gFs = isStd ? "12px" : "10px";
-    const sFs = isStd ? "9px" : "8.5px";
+    const pFs = isStd ? '8px' : '7px';
+    const gFs = isStd ? '12px' : '10px';
+    const sFs = isStd ? '9px' : '8.5px';
     const totalH = rowH * 2 + 3;
     const glyph = waitgradeGlyphSvg(gsz, glyphOnDark);
 
@@ -77,9 +83,9 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
             : wdSub || weSub;
       const subHtml = subTxt
         ? `<span class="mono" style="font-size:${sFs};font-weight:700;opacity:0.95;margin-top:1px;">${xmlEsc(subTxt)}</span>`
-        : "";
-      const cGFs = isStd ? "17px" : "14px";
-      const cPFs = isStd ? "8px" : "7px";
+        : '';
+      const cGFs = isStd ? '17px' : '14px';
+      const cPFs = isStd ? '8px' : '7px';
       return (
         `<div class="stamp" style="display:inline-flex;align-items:stretch;height:${totalH}px;` +
         `border:1.5px solid ${keyline};overflow:hidden;flex-shrink:0;background:${logoBoxBg};">` +
@@ -95,10 +101,10 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
 
     const subWdHtml = wdSub
       ? `<span class="mono" style="font-size:${sFs};font-weight:600;opacity:0.95;margin-left:3px;">${xmlEsc(wdSub)}</span>`
-      : "";
+      : '';
     const subWeHtml = weSub
       ? `<span class="mono" style="font-size:${sFs};font-weight:600;opacity:0.95;margin-left:3px;">${xmlEsc(weSub)}</span>`
-      : "";
+      : '';
     return (
       `<div class="stamp" style="display:inline-flex;align-items:stretch;height:${totalH}px;` +
       `border:1.5px solid ${keyline};overflow:hidden;flex-shrink:0;background:${logoBoxBg};">` +
@@ -113,32 +119,32 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
     );
   }
 
-  if (lockup === "bottom") {
+  if (lockup === 'bottom') {
     let cellW = 48;
     let cellH = 22;
-    let pFs = "7px";
-    let gFs = "10.5px";
-    let subFs = "7.5px";
+    let pFs = '7px';
+    let gFs = '10.5px';
+    let subFs = '7.5px';
     let tabW = 22;
     let tabH = 14;
     let gsz = 10;
     let condW = 68;
-    if (size === "hero") {
+    if (size === 'hero') {
       cellW = 88;
       cellH = 50;
-      pFs = "8.5px";
-      gFs = "22px";
-      subFs = "9.5px";
+      pFs = '8.5px';
+      gFs = '22px';
+      subFs = '9.5px';
       tabW = 32;
       tabH = 18;
       gsz = 13;
       condW = 124;
-    } else if (size === "standard") {
+    } else if (size === 'standard') {
       cellW = 58;
       cellH = 30;
-      pFs = "7.5px";
-      gFs = "12px";
-      subFs = "8px";
+      pFs = '7.5px';
+      gFs = '12px';
+      subFs = '8px';
       tabW = 26;
       tabH = 15;
       gsz = 11;
@@ -150,9 +156,9 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
     if (isCondensed) {
       const subHtml = wdSub
         ? `<div class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;opacity:0.95;">${xmlEsc(wdSub)}</div>`
-        : "";
+        : '';
       const topBox =
-        size === "hero"
+        size === 'hero'
           ? `<div style="width:${effCondW}px;flex:0 0 ${effCondW}px;height:${cellH}px;background:${wdBg};color:${wdFg};padding:4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="display:flex;align-items:baseline;gap:5px;"><span class="mono" style="font-size:${pFs};font-weight:800;letter-spacing:0.4px;opacity:0.92;">DAILY</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span></div>${subHtml}</div>`
           : `<div style="width:${effCondW}px;flex:0 0 ${effCondW}px;height:${cellH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:4px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};font-weight:800;letter-spacing:0.4px;opacity:0.92;">DAILY</span>${xmlEsc(wdG)}</div>`;
       return (
@@ -166,17 +172,17 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
 
     const subWdHtml = wdSub
       ? `<div class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;opacity:0.95;">${xmlEsc(wdSub)}</div>`
-      : "";
+      : '';
     const subWeHtml = weSub
       ? `<div class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;opacity:0.95;">${xmlEsc(weSub)}</div>`
-      : "";
+      : '';
 
     const topWd =
-      size === "hero"
+      size === 'hero'
         ? `<div style="width:${cellW}px;flex:0 0 ${cellW}px;background:${wdBg};color:${wdFg};padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="display:flex;align-items:baseline;gap:3px;"><span class="mono" style="font-size:${pFs};font-weight:800;opacity:0.9;">WD</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(wdG)}</span></div>${subWdHtml}</div>`
         : `<div style="width:${cellW}px;flex:0 0 ${cellW}px;height:${cellH}px;background:${wdBg};color:${wdFg};display:flex;align-items:center;justify-content:center;gap:2px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};opacity:0.9;">WD</span>${xmlEsc(wdG)}</div>`;
     const topWe =
-      size === "hero"
+      size === 'hero'
         ? `<div style="width:${cellW}px;flex:0 0 ${cellW}px;background:${weBg};color:${weFg};border-left:1.5px solid ${keyline};padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;"><div style="display:flex;align-items:baseline;gap:3px;"><span class="mono" style="font-size:${pFs};font-weight:800;opacity:0.9;">WE</span><span style="font-size:${gFs};font-weight:800;line-height:1;">${xmlEsc(weG)}</span></div>${subWeHtml}</div>`
         : `<div style="width:${cellW}px;flex:0 0 ${cellW}px;height:${cellH}px;background:${weBg};color:${weFg};border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;gap:2px;font-size:${gFs};font-weight:800;white-space:nowrap;"><span class="mono" style="font-size:${pFs};opacity:0.9;">WE</span>${xmlEsc(weG)}</div>`;
 
@@ -194,39 +200,39 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   let wCell = 48;
   let wLogo = 24;
   let gsz = 17;
-  let gFs = "10.5px";
-  let pFs = "7.5px";
+  let gFs = '10.5px';
+  let pFs = '7.5px';
   let wCond = matchPairWidth ? 96 : 66;
-  let cGFs = "11px";
-  let cPFs = "7.5px";
+  let cGFs = '11px';
+  let cPFs = '7.5px';
 
-  if (size === "micro") {
+  if (size === 'micro') {
     h = 19;
     wCell = 34;
     wLogo = 0;
     gsz = 0;
-    gFs = "9.5px";
-    pFs = "6.5px";
+    gFs = '9.5px';
+    pFs = '6.5px';
     wCond = matchPairWidth ? 68 : 54;
-    cGFs = "9.5px";
-    cPFs = "6.2px";
-  } else if (size === "standard") {
+    cGFs = '9.5px';
+    cPFs = '6.2px';
+  } else if (size === 'standard') {
     h = 28;
     wCell = 56;
     wLogo = 30;
     gsz = 21;
-    gFs = "12px";
-    pFs = "8.5px";
+    gFs = '12px';
+    pFs = '8.5px';
     wCond = matchPairWidth ? 112 : 78;
-    cGFs = "13px";
-    cPFs = "8.5px";
+    cGFs = '13px';
+    cPFs = '8.5px';
   }
 
   const logoCell =
-    lockup === "right" && wLogo > 0
+    lockup === 'right' && wLogo > 0
       ? `<span style="width:${wLogo}px;flex:0 0 ${wLogo}px;background:${logoBoxBg};` +
         `border-left:1.5px solid ${keyline};display:flex;align-items:center;justify-content:center;">${waitgradeGlyphSvg(gsz, glyphOnDark)}</span>`
-      : "";
+      : '';
 
   if (isCondensed) {
     return (
@@ -258,38 +264,44 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
 export function renderBadgeSvg(opts: BadgeOptions): string {
   const wdG = normGrade(opts.wd);
   const weG = normGrade(opts.we);
-  const size = opts.size ?? "compact";
-  const lockup = opts.lockup ?? "right";
-  const darkSurface = opts.surface === "dark";
+  const size = opts.size ?? 'compact';
+  const lockup = opts.lockup ?? 'right';
+  const darkSurface = opts.surface === 'dark';
   const condense = opts.condense ?? true;
-  const fixedWidth = (opts.width ?? "fixed") === "fixed";
-  const wdSub = opts.wdSub ?? "";
-  const weSub = opts.weSub ?? "";
-  const uid = opts.uid ? safeId(opts.uid) : defaultUid(wdG, weG, lockup, size, opts.surface ?? "light");
+  const fixedWidth = (opts.width ?? 'fixed') === 'fixed';
+  const wdSub = opts.wdSub ?? '';
+  const weSub = opts.weSub ?? '';
+  const uid = opts.uid
+    ? safeId(opts.uid)
+    : defaultUid(wdG, weG, lockup, size, opts.surface ?? 'light');
 
-  const keyline = darkSurface ? "#FFFFFF" : "#0B0D10";
-  const logoBoxBg = darkSurface ? "#FFFFFF" : "#0B0D10";
+  const keyline = darkSurface ? '#FFFFFF' : '#0B0D10';
+  const logoBoxBg = darkSurface ? '#FFFFFF' : '#0B0D10';
   const glyphOnDark = !darkSurface;
-  const isCondensed = Boolean(condense && wdG === weG && wdG !== "—");
+  const isCondensed = Boolean(condense && wdG === weG && wdG !== '—');
 
   const hatchId = `hatch_${uid}`;
   const clipId = `clip_${uid}`;
-  const hatchBg = darkSurface ? "#1E293B" : "#F1F5F9";
-  const hatchLine = darkSurface ? "#334155" : "#CBD5E1";
+  const hatchBg = darkSurface ? '#1E293B' : '#F1F5F9';
+  const hatchLine = darkSurface ? '#334155' : '#CBD5E1';
 
-  const svgFill = (g: string): { fill: string; fg: string } => {
+  const svgFill = (g: string): {fill: string; fg: string} => {
     const base = baseGradeKey(g);
-    if (base === "—") {
-      return { fill: `url(#${hatchId})`, fg: darkSurface ? "#E2E8F0" : "#0F172A" };
+    if (base === '—') {
+      return {
+        fill: `url(#${hatchId})`,
+        fg: darkSurface ? '#E2E8F0' : '#0F172A',
+      };
     }
-    return { fill: GRADE_META[base].bg, fg: GRADE_META[base].fg };
+    return {fill: GRADE_META[base].bg, fg: GRADE_META[base].fg};
   };
 
   const wdC = svgFill(wdG);
   const weC = svgFill(weG);
 
-  const sansFont = "Atkinson Hyperlegible Next, system-ui, -apple-system, sans-serif";
-  const monoFont = "Atkinson Hyperlegible Mono, ui-monospace, monospace";
+  const sansFont =
+    'Atkinson Hyperlegible Next, system-ui, -apple-system, sans-serif';
+  const monoFont = 'Atkinson Hyperlegible Mono, ui-monospace, monospace';
   const titleText = isCondensed
     ? `WaitGrade Daily ${wdG}`
     : `WaitGrade Weekday ${wdG}, Weekend ${weG}`;
@@ -301,9 +313,9 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     `</pattern>`;
 
   // ---- LOCKUP C: STACKED RIGHT ----
-  if (lockup === "stack_right") {
+  if (lockup === 'stack_right') {
     const hasSub = Boolean(wdSub || weSub);
-    const isStd = size === "standard";
+    const isStd = size === 'standard';
     const leftW = isStd ? (hasSub ? 104 : 72) : hasSub ? 92 : 60;
     const logoW = isStd ? 48 : 38;
     const totalW = leftW + logoW;
@@ -346,7 +358,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   }
 
   // ---- LOCKUP B: LOGO BOTTOM-CENTER ----
-  if (lockup === "bottom") {
+  if (lockup === 'bottom') {
     let cellW = 48;
     let cellH = 22;
     let pFs = 7;
@@ -355,7 +367,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     let tabH = 14;
     let gsz = 10;
     let slimCondW = 68;
-    if (size === "hero") {
+    if (size === 'hero') {
       cellW = 88;
       cellH = 50;
       pFs = 8.5;
@@ -364,7 +376,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
       tabH = 18;
       gsz = 13;
       slimCondW = 124;
-    } else if (size === "standard") {
+    } else if (size === 'standard') {
       cellW = 58;
       cellH = 30;
       pFs = 7.5;
@@ -415,7 +427,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   let cGFs = 11;
   let cPFs = 7.5;
 
-  if (size === "micro") {
+  if (size === 'micro') {
     h = 19;
     wCell = 35.5;
     wLogo = 0;
@@ -425,7 +437,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     slimCondW = 56;
     cGFs = 9.5;
     cPFs = 6.2;
-  } else if (size === "standard") {
+  } else if (size === 'standard') {
     h = 28;
     wCell = 57.5;
     wLogo = 30;
@@ -437,7 +449,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     cPFs = 8.5;
   }
 
-  const hasLogo = lockup === "right" && wLogo > 0;
+  const hasLogo = lockup === 'right' && wLogo > 0;
   const effLogoW = hasLogo ? wLogo : 0;
   const wMain = isCondensed ? (fixedWidth ? wCell * 2 : slimCondW) : wCell * 2;
   const totalW = wMain + effLogoW;
@@ -457,8 +469,13 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const logoSvg = hasLogo
     ? `<rect x="${wMain}" y="0" width="${effLogoW}" height="${h}" fill="${logoBoxBg}"/>` +
       `<line x1="${wMain}" y1="0" x2="${wMain}" y2="${h}" stroke="${keyline}" stroke-width="1.5"/>` +
-      waitgradeGlyphInner(gsz, wMain + (effLogoW - gsz) / 2, (h - gsz) / 2, glyphOnDark)
-    : "";
+      waitgradeGlyphInner(
+        gsz,
+        wMain + (effLogoW - gsz) / 2,
+        (h - gsz) / 2,
+        glyphOnDark,
+      )
+    : '';
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${h}" viewBox="0 0 ${totalW} ${h}" role="img" aria-label="${xmlEsc(titleText)}">` +

@@ -1,11 +1,13 @@
-import { formatDisplayGrade, gradeForHEff } from "./tiers.js";
-import type { DistanceTier, HeadwayMetrics } from "./types.js";
+import {formatDisplayGrade, gradeForHEff} from './tiers.js';
+import type {DistanceTier, HeadwayMetrics} from './types.js';
 
+/** Wraps a minute offset into the half-open interval `[0, 1440)`. */
 export function mod1440(x: number): number {
   const m = x % 1440;
   return m < 0 ? m + 1440 : m;
 }
 
+/** Rounds a floating-point number to a fixed number of decimal places. */
 export function roundTo(value: number, decimals: number): number {
   const factor =
     decimals === 1
@@ -35,7 +37,9 @@ export function computeHEff(
   const unique = new Set<number>();
   for (const d of departuresMod1440Input) {
     let val = roundTo(mod1440(d), 6);
-    if (val >= 1440.0) val = 0.0;
+    if (val >= 1440.0) {
+      val = 0.0;
+    }
     unique.add(val);
   }
   const raw = Array.from(unique).sort((a, b) => a - b);
@@ -50,8 +54,8 @@ export function computeHEff(
       mMin: roundTo(m, 2),
       hEff: null,
       sumSqMin2: null,
-      grade: "F",
-      displayGrade: "—",
+      grade: 'F',
+      displayGrade: '—',
       is247: false,
       maxRawGapMin: 1440.0,
       excisedWindow: null,
@@ -82,24 +86,28 @@ export function computeHEff(
   }
 
   let maxRawGap = 1440.0 - raw[n - 1] + raw[0];
-  const rawGaps: number[] = new Array(n);
+  const rawGaps: number[] = [];
   for (let i = 0; i < n - 1; i++) {
     const g = raw[i + 1] - raw[i];
-    rawGaps[i] = g;
-    if (g > maxRawGap) maxRawGap = g;
+    rawGaps.push(g);
+    if (g > maxRawGap) {
+      maxRawGap = g;
+    }
   }
-  rawGaps[n - 1] = 1440.0 - raw[n - 1] + raw[0];
+  rawGaps.push(1440.0 - raw[n - 1] + raw[0]);
 
   let is247 = false;
-  if (tier === "Urban" && maxRawGap <= 30.0 + 1e-6) {
+  if (tier === 'Urban' && maxRawGap <= 30.0 + 1e-6) {
     is247 = true;
-  } else if (tier === "Regional" && maxRawGap <= 60.0 + 1e-6) {
+  } else if (tier === 'Regional' && maxRawGap <= 60.0 + 1e-6) {
     is247 = true;
   }
 
   if (m <= 1e-6) {
     let sumSq = 0;
-    for (const g of rawGaps) sumSq += g * g;
+    for (const g of rawGaps) {
+      sumSq += g * g;
+    }
     const hEff = sumSq / w;
     const grade = gradeForHEff(hEff, tier);
     return {
@@ -123,7 +131,9 @@ export function computeHEff(
   for (const t of raw) {
     candidateSet.add(roundTo(t, 6));
     let shifted = roundTo(mod1440(t - m), 6);
-    if (shifted >= 1440.0) shifted = 0.0;
+    if (shifted >= 1440.0) {
+      shifted = 0.0;
+    }
     candidateSet.add(shifted);
   }
   const candidates = Array.from(candidateSet).sort((a, b) => a - b);
@@ -153,11 +163,17 @@ export function computeHEff(
   for (const a of candidates) {
     const lo = a + m - 1e-7;
     const hi = a + 1440.0 + 1e-7;
-    while (left < extLen && ext[left] < lo) left++;
-    while (right + 1 < extLen && ext[right + 1] <= hi) right++;
+    while (left < extLen && ext[left] < lo) {
+      left++;
+    }
+    while (right + 1 < extLen && ext[right + 1] <= hi) {
+      right++;
+    }
 
     const r = Math.min(right, left + n - 1);
-    if (r < left) continue;
+    if (r < left) {
+      continue;
+    }
 
     const keptSpan = ext[r] - ext[left];
     const wrapGap = Math.max(0.0, w - keptSpan);

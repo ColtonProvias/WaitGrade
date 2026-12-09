@@ -1,5 +1,5 @@
-import { computeHEff, mod1440, roundTo } from "./headway.js";
-import { pickWorseDay } from "./tiers.js";
+import {computeHEff, mod1440, roundTo} from './headway.js';
+import {pickWorseDay} from './tiers.js';
 import type {
   DistanceTier,
   Itinerary,
@@ -7,13 +7,17 @@ import type {
   OdSummary,
   ServiceTierDefinition,
   ServiceTierEvaluation,
-} from "./types.js";
+} from './types.js';
 
 function computeMedian(sortedValues: readonly number[]): number {
   const n = sortedValues.length;
-  if (n === 0) return 0;
+  if (n === 0) {
+    return 0;
+  }
   const mid = Math.floor(n / 2);
-  if (n % 2 === 1) return sortedValues[mid];
+  if (n % 2 === 1) {
+    return sortedValues[mid];
+  }
   return (sortedValues[mid - 1] + sortedValues[mid]) / 2;
 }
 
@@ -24,7 +28,7 @@ function computeMedian(sortedValues: readonly number[]): number {
 export function filterAndScoreItineraries(
   candidates: readonly Itinerary[],
   tier: DistanceTier,
-): { metrics: OdDayEvaluation; kept: Itinerary[] } {
+): {metrics: OdDayEvaluation; kept: Itinerary[]} {
   if (candidates.length === 0) {
     const empty = computeHEff([], 0.0, tier);
     return {
@@ -45,14 +49,18 @@ export function filterAndScoreItineraries(
   let minAllDur = Number.POSITIVE_INFINITY;
   for (const c of candidates) {
     const dur = c.arrMin - c.depMin;
-    if (dur < minAllDur) minAllDur = dur;
-    if (c.isDirect && dur < minDirectDur) minDirectDur = dur;
+    if (dur < minAllDur) {
+      minAllDur = dur;
+    }
+    if (c.isDirect && dur < minDirectDur) {
+      minDirectDur = dur;
+    }
   }
   const tBase = Number.isFinite(minDirectDur) ? minDirectDur : minAllDur;
   const durCap = Math.max(1.25 * tBase, tBase + 10.0);
 
   // Duration cap applies strictly to 1-transfer itineraries; precompute 1e-4 keys once
-  const sorted: Array<{ c: Itinerary; dep4: number; arr4: number }> = [];
+  const sorted: Array<{c: Itinerary; dep4: number; arr4: number}> = [];
   for (let idx = 0; idx < candidates.length; idx++) {
     const c = candidates[idx];
     if (c.isDirect || c.arrMin - c.depMin <= durCap + 1e-6) {
@@ -67,8 +75,12 @@ export function filterAndScoreItineraries(
 
   // Sort by dep ASC, arr ASC, isDirect DESC (direct preferred first)
   sorted.sort((a, b) => {
-    if (a.dep4 !== b.dep4) return a.dep4 - b.dep4;
-    if (a.arr4 !== b.arr4) return a.arr4 - b.arr4;
+    if (a.dep4 !== b.dep4) {
+      return a.dep4 - b.dep4;
+    }
+    if (a.arr4 !== b.arr4) {
+      return a.arr4 - b.arr4;
+    }
     return (b.c.isDirect ? 1 : 0) - (a.c.isDirect ? 1 : 0);
   });
 
@@ -91,7 +103,9 @@ export function filterAndScoreItineraries(
   }
   pareto.reverse();
 
-  const paretoDurs = pareto.map((c) => c.arrMin - c.depMin).sort((a, b) => a - b);
+  const paretoDurs = pareto
+    .map((c) => c.arrMin - c.depMin)
+    .sort((a, b) => a - b);
   const p10Idx = Math.max(0, Math.floor(0.1 * (paretoDurs.length - 1)));
   const tFast = paretoDurs[p10Idx];
   const depsMod = pareto.map((c) => mod1440(c.depMin));
@@ -100,8 +114,11 @@ export function filterAndScoreItineraries(
   let directKept = 0;
   let transferKept = 0;
   for (const c of pareto) {
-    if (c.isDirect) directKept++;
-    else transferKept++;
+    if (c.isDirect) {
+      directKept++;
+    } else {
+      transferKept++;
+    }
   }
 
   return {
@@ -118,6 +135,7 @@ export function filterAndScoreItineraries(
   };
 }
 
+/** Builds a combined weekday/weekend origin-destination grade summary. */
 export function buildOdSummary(
   wd: OdDayEvaluation,
   sat: OdDayEvaluation,
@@ -144,7 +162,7 @@ export function buildOdSummary(
     directWeekendHEff: dWk.hEff !== null ? roundTo(dWk.hEff, 1) : null,
     is247Weekday: wd.is247,
     is247Weekend: wk.is247,
-    condenseDaily: weekdayGrade === weekendGrade && weekdayGrade !== "—",
+    condenseDaily: weekdayGrade === weekendGrade && weekdayGrade !== '—',
   };
 }
 
@@ -163,11 +181,11 @@ export function evaluateMultiTierPair(params: {
   tiers: ServiceTierEvaluation[];
   directOnlySummary: OdSummary;
 } {
-  const { tier, wdCandidates, satCandidates, sunCandidates, tierDefs } = params;
+  const {tier, wdCandidates, satCandidates, sunCandidates, tierDefs} = params;
   const combinedMeta: ServiceTierDefinition = params.combinedMeta ?? {
-    slug: "combined",
-    name: "Any train",
-    tagline: "Combined convenience",
+    slug: 'combined',
+    name: 'Any train',
+    tagline: 'Combined convenience',
   };
 
   const wdAll = filterAndScoreItineraries(wdCandidates, tier).metrics;
@@ -232,5 +250,5 @@ export function evaluateMultiTierPair(params: {
 
   const directOnlySummary = buildOdSummary(wdDir, satDir, sunDir);
 
-  return { combined, tiers, directOnlySummary };
+  return {combined, tiers, directOnlySummary};
 }

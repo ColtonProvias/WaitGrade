@@ -1,14 +1,14 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { promisify } from "node:util";
+import {execFile} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {join, relative, resolve} from 'node:path';
+import {promisify} from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-const REPO_ROOT = resolve(import.meta.dirname, "..");
-const DATA_V1_ROOT = join(REPO_ROOT, "public", "data", "v1");
-const BUCKET_NAME = "waitgrade-snapshots";
+const REPO_ROOT = resolve(import.meta.dirname, '..');
+const DATA_V1_ROOT = join(REPO_ROOT, 'public', 'data', 'v1');
+const BUCKET_NAME = 'waitgrade-snapshots';
 
 interface ManifestEntry {
   bytes: number;
@@ -17,7 +17,7 @@ interface ManifestEntry {
 
 interface SnapshotManifest {
   generatedAt: string;
-  specVersion: "0.1";
+  specVersion: '0.1';
   totalFiles: number;
   totalBytes: number;
   files: Record<string, ManifestEntry>;
@@ -30,7 +30,7 @@ function collectJsonFiles(dir: string): string[] {
     const st = statSync(full);
     if (st.isDirectory()) {
       out.push(...collectJsonFiles(full));
-    } else if (name.endsWith(".json")) {
+    } else if (name.endsWith('.json')) {
       out.push(full);
     }
   }
@@ -43,57 +43,62 @@ async function runWithConcurrency<T>(
   worker: (item: T, idx: number) => Promise<void>,
 ): Promise<void> {
   let cursor = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (true) {
-      const idx = cursor++;
-      if (idx >= items.length) break;
-      await worker(items[idx], idx);
-    }
-  });
+  const runners = Array.from(
+    {length: Math.min(limit, items.length)},
+    async () => {
+      while (true) {
+        const idx = cursor++;
+        if (idx >= items.length) {
+          break;
+        }
+        await worker(items[idx], idx);
+      }
+    },
+  );
   await Promise.all(runners);
 }
 
 async function uploadJsonFile(
   abs: string,
   rel: string,
-  scopeFlag: "--remote" | "--local",
+  scopeFlag: '--remote' | '--local',
 ): Promise<void> {
   const key = `${BUCKET_NAME}/v1/${rel}`;
   await execFileAsync(
-    "npx",
+    'npx',
     [
-      "wrangler",
-      "r2",
-      "object",
-      "put",
+      'wrangler',
+      'r2',
+      'object',
+      'put',
       key,
-      "--file",
+      '--file',
       abs,
-      "--content-type",
-      "application/json",
+      '--content-type',
+      'application/json',
       scopeFlag,
     ],
-    { cwd: REPO_ROOT },
+    {cwd: REPO_ROOT},
   );
 }
 
 async function fetchRemoteManifest(): Promise<SnapshotManifest | null> {
   try {
-    const { stdout } = await execFileAsync(
-      "npx",
+    const {stdout} = await execFileAsync(
+      'npx',
       [
-        "wrangler",
-        "r2",
-        "object",
-        "get",
+        'wrangler',
+        'r2',
+        'object',
+        'get',
         `${BUCKET_NAME}/v1/manifest.json`,
-        "--remote",
-        "--pipe",
+        '--remote',
+        '--pipe',
       ],
-      { cwd: REPO_ROOT, maxBuffer: 10 * 1024 * 1024 },
+      {cwd: REPO_ROOT, maxBuffer: 10 * 1024 * 1024},
     );
     const parsed = JSON.parse(stdout) as Partial<SnapshotManifest>;
-    if (parsed && typeof parsed.files === "object" && parsed.files !== null) {
+    if (parsed && typeof parsed.files === 'object' && parsed.files !== null) {
       return parsed as SnapshotManifest;
     }
     return null;
@@ -104,48 +109,56 @@ async function fetchRemoteManifest(): Promise<SnapshotManifest | null> {
 
 async function main() {
   const args = new Set(process.argv.slice(2));
-  const useRemote = args.has("--remote");
-  const useLocal = args.has("--local");
-  const forceAll = args.has("--force");
-  const modeLabel = useRemote ? "remote" : useLocal ? "local" : "dry-run";
+  const useRemote = args.has('--remote');
+  const useLocal = args.has('--local');
+  const forceAll = args.has('--force');
+  const modeLabel = useRemote ? 'remote' : useLocal ? 'local' : 'dry-run';
 
   const jsonFiles = collectJsonFiles(DATA_V1_ROOT)
-    .filter((abs) => relative(DATA_V1_ROOT, abs) !== "manifest.json")
-    .sort((a, b) => relative(DATA_V1_ROOT, a).localeCompare(relative(DATA_V1_ROOT, b)));
+    .filter((abs) => relative(DATA_V1_ROOT, abs) !== 'manifest.json')
+    .sort((a, b) =>
+      relative(DATA_V1_ROOT, a).localeCompare(relative(DATA_V1_ROOT, b)),
+    );
 
   const filesMap: Record<string, ManifestEntry> = {};
   let totalBytes = 0;
 
   for (const abs of jsonFiles) {
-    const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, "/");
+    const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, '/');
     const buf = readFileSync(abs);
-    const sha256 = createHash("sha256").update(buf).digest("hex");
-    filesMap[rel] = { bytes: buf.length, sha256 };
+    const sha256 = createHash('sha256').update(buf).digest('hex');
+    filesMap[rel] = {bytes: buf.length, sha256};
     totalBytes += buf.length;
   }
 
   const manifest: SnapshotManifest = {
     generatedAt: new Date().toISOString(),
-    specVersion: "0.1",
+    specVersion: '0.1',
     totalFiles: jsonFiles.length,
     totalBytes,
     files: filesMap,
   };
 
-  const manifestPath = join(DATA_V1_ROOT, "manifest.json");
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf-8");
+  const manifestPath = join(DATA_V1_ROOT, 'manifest.json');
+  writeFileSync(
+    manifestPath,
+    JSON.stringify(manifest, null, 2) + '\n',
+    'utf-8',
+  );
 
   const kb = (totalBytes / 1024).toFixed(1);
   console.log(
     `[publish-r2:${modeLabel}] Manifest written (${manifest.totalFiles} snapshot files, ${kb} KB total) -> ${manifestPath}`,
   );
-  console.log(`[publish-r2:${modeLabel}] Target R2 bucket prefix: r2://${BUCKET_NAME}/v1/`);
+  console.log(
+    `[publish-r2:${modeLabel}] Target R2 bucket prefix: r2://${BUCKET_NAME}/v1/`,
+  );
 
   if (!useRemote && !useLocal) {
     return;
   }
 
-  const scopeFlag = useRemote ? "--remote" : "--local";
+  const scopeFlag = useRemote ? '--remote' : '--local';
   let filesToUpload = jsonFiles;
 
   if (useRemote && !forceAll) {
@@ -156,7 +169,7 @@ async function main() {
       );
     } else {
       filesToUpload = jsonFiles.filter((abs) => {
-        const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, "/");
+        const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, '/');
         const localEntry = filesMap[rel];
         const remoteEntry = remoteManifest.files[rel];
         return (
@@ -179,19 +192,23 @@ async function main() {
 
   let uploaded = 0;
   await runWithConcurrency(filesToUpload, 8, async (abs) => {
-    const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, "/");
+    const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, '/');
     await uploadJsonFile(abs, rel, scopeFlag);
     uploaded++;
     if (uploaded % 25 === 0 || uploaded === filesToUpload.length) {
-      console.log(`[publish-r2:${modeLabel}] Uploaded ${uploaded}/${filesToUpload.length} files`);
+      console.log(
+        `[publish-r2:${modeLabel}] Uploaded ${uploaded}/${filesToUpload.length} files`,
+      );
     }
   });
 
-  await uploadJsonFile(manifestPath, "manifest.json", scopeFlag);
-  console.log(`[publish-r2:${modeLabel}] Updated r2://${BUCKET_NAME}/v1/manifest.json`);
+  await uploadJsonFile(manifestPath, 'manifest.json', scopeFlag);
+  console.log(
+    `[publish-r2:${modeLabel}] Updated r2://${BUCKET_NAME}/v1/manifest.json`,
+  );
 }
 
 main().catch((err) => {
-  console.error("[publish-r2] Failed:", err);
+  console.error('[publish-r2] Failed:', err);
   process.exit(1);
 });

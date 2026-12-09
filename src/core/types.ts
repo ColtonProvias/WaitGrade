@@ -1,22 +1,19 @@
-export type DistanceTier = "Urban" | "Regional" | "Inter-City" | "Long-Distance";
+/** Distance tier classification for corridor headway thresholds. */
+export type DistanceTier =
+  'Urban' | 'Regional' | 'Inter-City' | 'Long-Distance';
 
-export type GradeLetter = "A" | "B" | "C" | "D" | "F";
+/** Base A–F convenience grade letter. */
+export type GradeLetter = 'A' | 'B' | 'C' | 'D' | 'F';
 
+/** Display grade token including 24/7 star suffix and zero-service dash. */
 export type DisplayGrade =
-  | "A"
-  | "B"
-  | "C"
-  | "D"
-  | "F"
-  | "A★"
-  | "B★"
-  | "C★"
-  | "D★"
-  | "F★"
-  | "—";
+  'A' | 'B' | 'C' | 'D' | 'F' | 'A★' | 'B★' | 'C★' | 'D★' | 'F★' | '—';
 
-export type ModeCode = "HSR" | "RAIL" | "METRO" | "LRT" | "BRT" | "BUS" | "FERRY";
+/** Canonical transit mode code used across feeds and badges. */
+export type ModeCode =
+  'HSR' | 'RAIL' | 'METRO' | 'LRT' | 'BRT' | 'BUS' | 'FERRY';
 
+/** Effective headway metrics and excised quiet-window details for one day. */
 export interface HeadwayMetrics {
   countRaw: number;
   countActive: number;
@@ -34,6 +31,7 @@ export interface HeadwayMetrics {
   departuresMod1440: number[];
 }
 
+/** Candidate origin-destination itinerary before Pareto overtake filtering. */
 export interface Itinerary {
   depMin: number;
   arrMin: number;
@@ -43,6 +41,7 @@ export interface Itinerary {
   serviceTier?: string;
 }
 
+/** Single-day origin-destination evaluation metrics and filtering counts. */
 export interface OdDayEvaluation extends HeadwayMetrics {
   minDurMin: number | null;
   medianDurMin: number | null;
@@ -52,6 +51,7 @@ export interface OdDayEvaluation extends HeadwayMetrics {
   durCapDropped: number;
 }
 
+/** Weekday and weekend summary grades for an origin-destination pair. */
 export interface OdSummary {
   weekdayGrade: DisplayGrade;
   weekdayHEff: number | null;
@@ -66,6 +66,7 @@ export interface OdSummary {
   condenseDaily: boolean;
 }
 
+/** Metadata describing a selectable fare or service tier on a corridor. */
 export interface ServiceTierDefinition {
   slug: string;
   name: string;
@@ -73,6 +74,7 @@ export interface ServiceTierDefinition {
   badgeNote?: string;
 }
 
+/** Full weekday/weekend evaluation for one service tier on a corridor. */
 export interface ServiceTierEvaluation extends ServiceTierDefinition {
   summary: OdSummary;
   weekday: OdDayEvaluation;
@@ -80,6 +82,7 @@ export interface ServiceTierEvaluation extends ServiceTierDefinition {
   sunday: OdDayEvaluation;
 }
 
+/** Related corridor comparison entry displayed beneath trip results. */
 export interface TripComparison {
   label: string;
   meta: string;
@@ -90,6 +93,7 @@ export interface TripComparison {
   weHEff: number | null;
 }
 
+/** Complete origin-destination trip convenience snapshot. */
 export interface TripSnapshot {
   originSlug: string;
   originName: string;
@@ -114,6 +118,7 @@ export interface TripSnapshot {
   comparisons?: TripComparison[];
 }
 
+/** Reachable destination row rendered on a station convenience board. */
 export interface StationDestinationRow {
   destSlug: string;
   destName: string;
@@ -136,6 +141,7 @@ export interface StationDestinationRow {
   directWdHEff?: number | null;
 }
 
+/** Best-performing corridor summary within a single distance tier. */
 export interface TierWinner {
   route: string;
   destination: string;
@@ -146,11 +152,13 @@ export interface TierWinner {
   weHEff: number | null;
 }
 
+/** Ordered directional branch of destination slugs on a station service line. */
 export interface StationServiceBranch {
   directionLabel: string;
   destSlugs: string[];
 }
 
+/** Transit service line serving a station along with its directional branches. */
 export interface StationServiceLine {
   id: string;
   operatorSlug: string;
@@ -164,19 +172,21 @@ export interface StationServiceLine {
   branches: StationServiceBranch[];
 }
 
+/** Unified multi-service station convenience snapshot. */
 export interface StationHubSnapshot {
   slug: string;
   name: string;
   shortName?: string;
   location: string;
-  services: Array<{ slug: string; name: string; mode: ModeCode }>;
+  services: Array<{slug: string; name: string; mode: ModeCode}>;
   sampleDates: Record<string, string>;
   bestByTier: Record<DistanceTier, TierWinner | null>;
   destinations: StationDestinationRow[];
   serviceLines?: StationServiceLine[];
-  lineLinks?: Array<{ agency: string; lineId: string; label: string }>;
+  lineLinks?: Array<{agency: string; lineId: string; label: string}>;
 }
 
+/** Single-day headway and directional balance metrics for a line station. */
 export interface LineDayStationStats {
   hEff: number | null;
   grade: DisplayGrade;
@@ -189,6 +199,7 @@ export interface LineDayStationStats {
   is247: boolean;
 }
 
+/** Station row along an ordered line strip map. */
 export interface LineStationRow {
   stationId: string;
   slug?: string;
@@ -208,9 +219,10 @@ export interface LineStationRow {
   sbCountWd: number;
   asymmetricTerminal: boolean;
   excludeFromFloor: boolean;
-  days: Record<"weekday" | "saturday" | "sunday", LineDayStationStats>;
+  days: Record<'weekday' | 'saturday' | 'sunday', LineDayStationStats>;
 }
 
+/** Hub (75th-percentile) and floor (10th-percentile) summary for a line. */
 export interface LineCorridorSummary {
   hubHEff: number | null;
   hubGrade: DisplayGrade;
@@ -222,6 +234,7 @@ export interface LineCorridorSummary {
   wkndFloorGrade: DisplayGrade;
 }
 
+/** Complete ordered line strip snapshot for a transit corridor. */
 export interface LineStripSnapshot {
   agency: string;
   agencyName: string;
@@ -230,12 +243,13 @@ export interface LineStripSnapshot {
   mode: ModeCode;
   tier: DistanceTier;
   tFastMin: number;
-  dates: { weekday: string; saturday: string; sunday: string };
+  dates: {weekday: string; saturday: string; sunday: string};
   mainlineSummary: LineCorridorSummary;
   fullSummary: LineCorridorSummary;
   stations: LineStationRow[];
 }
 
+/** Compact canonical stop entry stored inside a feed schedule shard. */
 export interface FeedStopRecord {
   id: string;
   slug: string;
@@ -244,6 +258,7 @@ export interface FeedStopRecord {
   lon: number;
 }
 
+/** Compact route metadata entry stored inside a feed schedule shard. */
 export interface FeedRouteRecord {
   id: string;
   shortName: string;
@@ -254,18 +269,25 @@ export interface FeedRouteRecord {
   tierTagline?: string;
 }
 
-export type RegionId = "bay-area" | "nyc" | "chicago" | "national" | "international";
+/** Geographic region bucket used for directory filtering. */
+export type RegionId =
+  'bay-area' | 'nyc' | 'chicago' | 'national' | 'international';
 
+/**
+ * Compact trip tuple stored in schedule shards: `[routeIdx, patternIdx, depOffsetIdx, t0]`
+ * with an optional `arrOffsetIdx` when arrival offsets differ from departures.
+ */
 export type CompactTripTuple =
   | [r: number, p: number, depOff: number, t0: number]
   | [r: number, p: number, depOff: number, t0: number, arrOff: number];
 
+/** Precompiled per-feed schedule shard used for on-demand edge evaluation. */
 export interface FeedScheduleShard {
   feedId: string;
   name: string;
   defaultMode: ModeCode;
   allowTransfers: boolean;
-  dates: { weekday: string; saturday: string; sunday: string };
+  dates: {weekday: string; saturday: string; sunday: string};
   stops: FeedStopRecord[];
   routes: FeedRouteRecord[];
   patterns: number[][];
@@ -275,14 +297,15 @@ export interface FeedScheduleShard {
   sunday: CompactTripTuple[];
 }
 
+/** Site-wide station, featured trip, and line directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;
-  specVersion: "0.1";
+  specVersion: '0.1';
   feedMeta?: Record<
     string,
     {
       name: string;
-      dates: { weekday: string; saturday: string; sunday: string };
+      dates: {weekday: string; saturday: string; sunday: string};
       stopCount: number;
       tripCount: number;
     }
@@ -321,9 +344,10 @@ export interface SiteIndex {
   }>;
 }
 
+/** Precompiled Print Signage Studio preset bundle (`studio.json`). */
 export interface StudioBundle {
   generatedAt: string;
-  specVersion: "0.1";
+  specVersion: '0.1';
   presets: {
     millbrae: StationHubSnapshot;
     sanJoseDiridon: StationHubSnapshot;
@@ -332,6 +356,7 @@ export interface StudioBundle {
   };
 }
 
+/** Browser-local custom station payload passed from Calculator to Print Studio. */
 export interface CustomStudioPayload {
   title: string;
   subtitle: string;
@@ -339,4 +364,3 @@ export interface CustomStudioPayload {
   lineStrip?: LineStripSnapshot;
   createdAt: string;
 }
-
