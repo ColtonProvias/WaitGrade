@@ -1,125 +1,212 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
-import { getTripSnapshot } from "../data/local.js";
-import { renderBadgeHtml } from "../design-system/badge.js";
-import { riderScheduleBarSvg } from "../design-system/schedule-bar.js";
-import { GRADE_META, transitFirstLast } from "../design-system/tokens.js";
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {getTripSnapshot} from '../data/local.js';
+import {renderBadgeHtml} from '../design-system/badge.js';
+import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
+import {transitFirstLast} from '../design-system/tokens.js';
 
 export const prerender = true;
 
-const dalyTrip = getTripSnapshot("sf-embarcadero", "daly-city")!;
-const tokyoTrip = getTripSnapshot("tokyo", "shin-osaka")!;
-const mlbrEmbr = getTripSnapshot("millbrae", "sf-embarcadero")!;
-const nypPhl = getTripSnapshot("ny-moynihan", "philadelphia-30th")!;
-const mlbrPalo = getTripSnapshot("millbrae", "palo-alto")!;
-const mlbrBway = getTripSnapshot("millbrae", "broadway")!;
+function requireTrip(origin: string, dest: string) {
+  const trip = getTripSnapshot(origin, dest);
+  if (!trip) {
+    throw new Error(`Missing trip snapshot ${origin} -> ${dest}`);
+  }
+  return trip;
+}
+
+const dalyTrip = requireTrip('sf-embarcadero', 'daly-city');
+const tokyoTrip = requireTrip('tokyo', 'shin-osaka');
+const mlbrEmbr = requireTrip('millbrae', 'sf-embarcadero');
+const nypPhl = requireTrip('ny-moynihan', 'philadelphia-30th');
+const mlbrPalo = requireTrip('millbrae', 'palo-alto');
+const mlbrBway = requireTrip('millbrae', 'broadway');
 
 const wdDaly = dalyTrip.combined.weekday;
 const satDaly = dalyTrip.combined.saturday;
 const sunDaly = dalyTrip.combined.sunday;
-const spanDaly = transitFirstLast(wdDaly.departuresMod1440) ?? ["05:05", "01:10"];
-const bartSchedSvg = riderScheduleBarSvg(wdDaly.departuresMod1440, { color: "#005EA5", uid: "about_bart" });
+const spanDaly = transitFirstLast(wdDaly.departuresMod1440) ?? [
+  '05:05',
+  '01:10',
+];
+const bartSchedSvg = riderScheduleBarSvg(wdDaly.departuresMod1440, {
+  color: '#005EA5',
+  uid: 'about_bart',
+});
 
 // 70-train even vs bunched proof SVG helpers
-const evenDeps = Array.from({ length: 70 }, (_, i) => 360 + 15 * i);
+const evenDeps = Array.from({length: 70}, (_, i) => 360 + 15 * i);
 const clustDeps = [
-  ...Array.from({ length: 30 }, (_, i) => 360 + 6 * i),
-  ...Array.from({ length: 6 }, (_, i) => 600 + 60 * i),
-  ...Array.from({ length: 30 }, (_, i) => 960 + 6 * i),
-  ...Array.from({ length: 4 }, (_, i) => 1200 + 60 * i),
+  ...Array.from({length: 30}, (_, i) => 360 + 6 * i),
+  ...Array.from({length: 6}, (_, i) => 600 + 60 * i),
+  ...Array.from({length: 30}, (_, i) => 960 + 6 * i),
+  ...Array.from({length: 4}, (_, i) => 1200 + 60 * i),
 ];
 const svgW = 740;
-const xPos = (m: number) => 8 + ((m - 345) / (1410 - 345)) * (svgW - 16);
+
+function xPos(m: number): number {
+  return 8 + ((m - 345) / (1410 - 345)) * (svgW - 16);
+}
 
 const evenTicksSvg = evenDeps
-  .map((m) => `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="#005EA5" stroke-width="2.1"/>`)
-  .join("");
+  .map(
+    (m) =>
+      `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="#005EA5" stroke-width="2.1"/>`,
+  )
+  .join('');
 const clustTicksSvg = clustDeps
-  .map((m) => `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="#C41E22" stroke-width="2.1"/>`)
-  .join("");
+  .map(
+    (m) =>
+      `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="#C41E22" stroke-width="2.1"/>`,
+  )
+  .join('');
 const axisMarks: Array<[number, string, string]> = [
-  [360, "06:00", "start"],
-  [540, "09:00", "middle"],
-  [720, "12:00", "middle"],
-  [900, "15:00", "middle"],
-  [1080, "18:00", "middle"],
-  [1260, "21:00", "middle"],
-  [1410, "23:30", "end"],
+  [360, '06:00', 'start'],
+  [540, '09:00', 'middle'],
+  [720, '12:00', 'middle'],
+  [900, '15:00', 'middle'],
+  [1080, '18:00', 'middle'],
+  [1260, '21:00', 'middle'],
+  [1410, '23:30', 'end'],
 ];
 const axisSvg = axisMarks
   .map(
     ([m, lbl, anc]) =>
       `<text x="${xPos(m).toFixed(1)}" y="40" font-size="9.5" font-weight="700" fill="#64748B" text-anchor="${anc}" class="mono">${lbl}</text>`,
   )
-  .join("");
+  .join('');
 
 const barEvenSvg =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" style="width:100%;height:auto;display:block;">` +
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid">` +
   `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>` +
   `${evenTicksSvg}</svg>`;
 
 const barClustSvg =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="44" viewBox="0 0 ${svgW} 44" style="width:100%;height:auto;display:block;">` +
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="44" viewBox="0 0 ${svgW} 44" class="svg-fluid">` +
   `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>` +
   `<rect x="${xPos(600).toFixed(1)}" y="3" width="${(xPos(960) - xPos(600)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
   `<rect x="${xPos(1200).toFixed(1)}" y="3" width="${(xPos(1380) - xPos(1200)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
   `${clustTicksSvg}${axisSvg}</svg>`;
 
 const tierRows = [
-  { name: "Urban", dist: "< 20 km", a: "≤ 4m", b: "≤ 7m", c: "≤ 10m", d: "≤ 15m", f: "> 15m" },
-  { name: "Regional", dist: "20–100 km", a: "≤ 8m", b: "≤ 15m", c: "≤ 20m", d: "≤ 30m", f: "> 30m" },
-  { name: "Inter-City", dist: "100–550 km", a: "≤ 15m", b: "≤ 30m", c: "≤ 45m", d: "≤ 90m", f: "> 90m" },
-  { name: "Long-Distance", dist: "> 550 km", a: "≤ 30m", b: "≤ 60m", c: "≤ 90m", d: "≤ 180m", f: "> 180m" },
+  {
+    name: 'Urban',
+    dist: '< 20 km',
+    a: '≤ 4m',
+    b: '≤ 7m',
+    c: '≤ 10m',
+    d: '≤ 15m',
+    f: '> 15m',
+  },
+  {
+    name: 'Regional',
+    dist: '20–100 km',
+    a: '≤ 8m',
+    b: '≤ 15m',
+    c: '≤ 20m',
+    d: '≤ 30m',
+    f: '> 30m',
+  },
+  {
+    name: 'Inter-City',
+    dist: '100–550 km',
+    a: '≤ 15m',
+    b: '≤ 30m',
+    c: '≤ 45m',
+    d: '≤ 90m',
+    f: '> 90m',
+  },
+  {
+    name: 'Long-Distance',
+    dist: '> 550 km',
+    a: '≤ 30m',
+    b: '≤ 60m',
+    c: '≤ 90m',
+    d: '≤ 180m',
+    f: '> 180m',
+  },
 ];
 
-const miniTile = (g: "A" | "B" | "C" | "D" | "F") => {
-  const m = GRADE_META[g];
-  return `<span style="width:18px;height:18px;border-radius:4px;background:${m.bg};color:${m.fg};border:1.5px solid #0B0D10;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;">${g}</span>`;
-};
+function miniTile(g: 'A' | 'B' | 'C' | 'D' | 'F'): string {
+  return `<span class="grade-tile grade-tile--mini" data-grade="${g.toLowerCase()}">${g}</span>`;
+}
 
-const fmtWait = (h: number | null) => (h === null ? "0" : `${h.toFixed(1)}m`);
+function fmtWait(h: number | null): string {
+  return h === null ? '0' : `${h.toFixed(1)}m`;
+}
 const examples = [
   {
-    href: "/trip/tokyo/shin-osaka",
-    trip: "Tokyo → Shin-Osaka",
+    href: '/trip/tokyo/shin-osaka',
+    trip: 'Tokyo → Shin-Osaka',
     meta: `${Math.round(tokyoTrip.distanceKm)} km · Inter-City`,
     wait: `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
-    badge: renderBadgeHtml({ wd: tokyoTrip.combined.summary.weekdayGrade, we: tokyoTrip.combined.summary.weekendGrade, size: "compact", lockup: "none", condense: true }),
+    badge: renderBadgeHtml({
+      wd: tokyoTrip.combined.summary.weekdayGrade,
+      we: tokyoTrip.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+      condense: true,
+    }),
   },
   {
-    href: "/trip/sf-embarcadero/daly-city",
-    trip: "Embarcadero → Daly City",
+    href: '/trip/sf-embarcadero/daly-city',
+    trip: 'Embarcadero → Daly City',
     meta: `${Math.round(dalyTrip.distanceKm)} km · Urban`,
     wait: `${fmtWait(dalyTrip.combined.summary.weekdayHEff)} / ${fmtWait(dalyTrip.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({ wd: dalyTrip.combined.summary.weekdayGrade, we: dalyTrip.combined.summary.weekendGrade, size: "compact", lockup: "none" }),
+    badge: renderBadgeHtml({
+      wd: dalyTrip.combined.summary.weekdayGrade,
+      we: dalyTrip.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+    }),
   },
   {
-    href: "/trip/millbrae/sf-embarcadero",
-    trip: "Millbrae → SF Embarcadero",
+    href: '/trip/millbrae/sf-embarcadero',
+    trip: 'Millbrae → SF Embarcadero',
     meta: `${Math.round(mlbrEmbr.distanceKm)} km · Regional`,
     wait: `${fmtWait(mlbrEmbr.combined.summary.weekdayHEff)} / ${fmtWait(mlbrEmbr.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({ wd: mlbrEmbr.combined.summary.weekdayGrade, we: mlbrEmbr.combined.summary.weekendGrade, size: "compact", lockup: "none" }),
+    badge: renderBadgeHtml({
+      wd: mlbrEmbr.combined.summary.weekdayGrade,
+      we: mlbrEmbr.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+    }),
   },
   {
-    href: "/trip/ny-moynihan/philadelphia-30th",
-    trip: "NY Moynihan → Philadelphia",
+    href: '/trip/ny-moynihan/philadelphia-30th',
+    trip: 'NY Moynihan → Philadelphia',
     meta: `${Math.round(nypPhl.distanceKm)} km · Inter-City`,
     wait: `${fmtWait(nypPhl.combined.summary.weekdayHEff)} / ${fmtWait(nypPhl.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({ wd: nypPhl.combined.summary.weekdayGrade, we: nypPhl.combined.summary.weekendGrade, size: "compact", lockup: "none" }),
+    badge: renderBadgeHtml({
+      wd: nypPhl.combined.summary.weekdayGrade,
+      we: nypPhl.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+    }),
   },
   {
-    href: "/trip/millbrae/palo-alto",
-    trip: "Millbrae → Palo Alto",
+    href: '/trip/millbrae/palo-alto',
+    trip: 'Millbrae → Palo Alto',
     meta: `${Math.round(mlbrPalo.distanceKm)} km · Regional`,
     wait: `${fmtWait(mlbrPalo.combined.summary.weekdayHEff)} / ${fmtWait(mlbrPalo.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({ wd: mlbrPalo.combined.summary.weekdayGrade, we: mlbrPalo.combined.summary.weekendGrade, size: "compact", lockup: "none" }),
+    badge: renderBadgeHtml({
+      wd: mlbrPalo.combined.summary.weekdayGrade,
+      we: mlbrPalo.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+    }),
   },
   {
-    href: "/trip/millbrae/broadway",
-    trip: "Millbrae → Broadway*",
+    href: '/trip/millbrae/broadway',
+    trip: 'Millbrae → Broadway*',
     meta: `${Math.round(mlbrBway.distanceKm)} km · Urban`,
     wait: `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
-    badge: renderBadgeHtml({ wd: mlbrBway.combined.summary.weekdayGrade, we: mlbrBway.combined.summary.weekendGrade, size: "compact", lockup: "none" }),
+    badge: renderBadgeHtml({
+      wd: mlbrBway.combined.summary.weekdayGrade,
+      we: mlbrBway.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+    }),
   },
 ];
 ---
@@ -129,54 +216,73 @@ const examples = [
   description="Follow five linear steps with worked arithmetic to see how WaitGrade turns real rail and transit timetables into an honest A–F convenience grade."
   activeNav="about"
 >
-  <div style="padding:28px 20px 36px;">
+  <div class="page-wrap">
     <div class="container-narrow">
-      <div style="margin-bottom:20px;">
-        <div style="font-size:11.5px; font-weight:700; letter-spacing:0.9px; color:#005EA5; margin-bottom:5px;">ABOUT WAITGRADE</div>
-        <h1 style="font-size:31px; font-weight:800; letter-spacing:-0.6px; line-height:1.15; color:#0B0D10; margin-bottom:8px;">
+      <div class="about-header">
+        <div class="page-kicker">ABOUT WAITGRADE</div>
+        <h1 class="page-title page-title--about">
           An honest grade for how convenient transit really is.
         </h1>
-        <p style="font-size:14.5px; color:#475569; line-height:1.5;">
-          Schedules often highlight rush-hour peaks while leaving riders stranded midday or on weekends. Follow the five steps below—with real worked numbers at each step—to see how any schedule becomes one clear A–F grade.
+        <p class="page-subtitle page-subtitle--about">
+          Schedules often highlight rush-hour peaks while leaving riders
+          stranded midday or on weekends. Follow the five steps below—with real
+          worked numbers at each step—to see how any schedule becomes one clear
+          A–F grade.
         </p>
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:18px;">
+      <div class="about-steps">
         <!-- Step 1 -->
-        <article class="web-card" style="padding:18px 20px;">
-          <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:12px;">
-            <span style="width:24px; height:24px; border-radius:999px; background:#0B0D10; color:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0; margin-top:1px;">1</span>
+        <article class="web-card about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">1</span>
             <div>
-              <h2 style="font-size:15.5px; font-weight:800; color:#0B0D10; line-height:1.25;">Measure trip distance to set the scale</h2>
-              <p style="font-size:13px; color:#475569; line-height:1.45; margin-top:3px;">
-                Longer trips allow slightly longer waits. Cutoffs use physical route distance—not travel time—so faster trains are never penalized and slower fare tiers share the same yardstick.
+              <h2 class="about-step-title">
+                Measure trip distance to set the scale
+              </h2>
+              <p class="about-step-desc">
+                Longer trips allow slightly longer waits. Cutoffs use physical
+                route distance—not travel time—so faster trains are never
+                penalized and slower fare tiers share the same yardstick.
               </p>
             </div>
           </div>
 
-          <div style="border:1px solid #E2E8F0; border-radius:8px; overflow-x:auto;">
-            <table style="width:100%; border-collapse:collapse;">
+          <div class="table-frame">
+            <table class="data-table">
               <thead>
-                <tr style="background:#F8FAFC;">
-                  <th style="padding:7px 14px; text-align:left; font-size:11px; font-weight:700; color:#64748B;">TRIP DISTANCE</th>
-                  <th style="padding:7px 10px; text-align:center;"><Fragment set:html={miniTile("A")} /></th>
-                  <th style="padding:7px 10px; text-align:center;"><Fragment set:html={miniTile("B")} /></th>
-                  <th style="padding:7px 10px; text-align:center;"><Fragment set:html={miniTile("C")} /></th>
-                  <th style="padding:7px 10px; text-align:center;"><Fragment set:html={miniTile("D")} /></th>
-                  <th style="padding:7px 14px 7px 10px; text-align:center;"><Fragment set:html={miniTile("F")} /></th>
+                <tr class="data-table-head-row">
+                  <th class="about-th-dist">TRIP DISTANCE</th>
+                  <th class="about-th-tile">
+                    <Fragment set:html={miniTile('A')} />
+                  </th>
+                  <th class="about-th-tile">
+                    <Fragment set:html={miniTile('B')} />
+                  </th>
+                  <th class="about-th-tile">
+                    <Fragment set:html={miniTile('C')} />
+                  </th>
+                  <th class="about-th-tile">
+                    <Fragment set:html={miniTile('D')} />
+                  </th>
+                  <th class="about-th-tile--last">
+                    <Fragment set:html={miniTile('F')} />
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {tierRows.map((row) => (
-                  <tr style="border-top:1px solid #F1F5F9;">
-                    <td style="padding:8px 14px; font-size:13px; font-weight:700; color:#0B0D10;">
-                      {row.name} <span style="font-weight:500; color:#64748B; font-size:12px; margin-left:4px;">{row.dist}</span>
+                  <tr class="data-table-row">
+                    <td class="about-td-tier">
+                      {row.name} <span class="about-td-dist">{row.dist}</span>
                     </td>
-                    <td class="mono" style="padding:8px 10px; text-align:center; font-size:12px;">{row.a}</td>
-                    <td class="mono" style="padding:8px 10px; text-align:center; font-size:12px;">{row.b}</td>
-                    <td class="mono" style="padding:8px 10px; text-align:center; font-size:12px;">{row.c}</td>
-                    <td class="mono" style="padding:8px 10px; text-align:center; font-size:12px;">{row.d}</td>
-                    <td class="mono" style="padding:8px 14px 8px 10px; text-align:center; font-size:12px; color:#64748B;">{row.f}</td>
+                    <td class="mono about-td-num">{row.a}</td>
+                    <td class="mono about-td-num">{row.b}</td>
+                    <td class="mono about-td-num">{row.c}</td>
+                    <td class="mono about-td-num">{row.d}</td>
+                    <td class="mono about-td-num about-td-num--last">
+                      {row.f}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -185,53 +291,95 @@ const examples = [
 
           <details class="formula-box">
             <summary>
-              <span style="color:#475569;">
-                <b style="color:#0B0D10;">Example · Embarcadero → Daly City:</b>{" "}
-                <span class="mono" style="color:#0B0D10; font-weight:700;">{dalyTrip.distanceKm.toFixed(1)} km</span> →{" "}
-                <b style="color:#0B0D10;">{dalyTrip.tier} (&lt; 20 km)</b>{" "}
-                <span class="mono" style="color:#64748B;">(A ≤ 4m · B ≤ 7m · C ≤ 10m · D ≤ 15m)</span>
+              <span class="formula-summary-text">
+                <b class="formula-summary-strong">
+                  Example · Embarcadero → Daly City:
+                </b>{' '}
+                <span class="mono formula-summary-bold">
+                  {dalyTrip.distanceKm.toFixed(1)} km
+                </span>{' '}
+                →{' '}
+                <b class="formula-summary-strong">
+                  {dalyTrip.tier} (&lt; 20 km)
+                </b>{' '}
+                <span class="mono formula-summary-muted">
+                  (A ≤ 4m · B ≤ 7m · C ≤ 10m · D ≤ 15m)
+                </span>
               </span>
-              <span style="color:#005EA5; font-weight:600; white-space:nowrap;">
+              <span class="formula-summary-toggle">
                 <span class="formula-toggle-caret">▸</span> Distance rules
               </span>
             </summary>
             <div class="formula-panel">
-              Route distance is computed from GTFS <code>shapes.txt</code> track geometry between canonical stops (using 1.2 × Haversine great-circle distance if no shape exists), never travel time. See <a href="/spec" class="link">Full Spec §3</a>.
+              Route distance is computed from GTFS <code>shapes.txt</code> track
+              geometry between canonical stops (using 1.2 × Haversine
+              great-circle distance if no shape exists), never travel time. See{' '}
+              <a href="/spec" class="link">
+                Full Spec §3
+              </a>
+              .
             </div>
           </details>
         </article>
 
         <!-- Step 2 -->
-        <article class="web-card" style="padding:18px 20px;">
-          <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:12px;">
-            <span style="width:24px; height:24px; border-radius:999px; background:#0B0D10; color:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0; margin-top:1px;">2</span>
+        <article class="web-card about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">2</span>
             <div>
-              <h2 style="font-size:15.5px; font-weight:800; color:#0B0D10; line-height:1.25;">Gather usable trains &amp; keep fare tiers visible</h2>
-              <p style="font-size:13px; color:#475569; line-height:1.45; margin-top:3px;">
-                Same-fare expresses and fast timed transfers pool into one combined convenience score, dropping slow trains overtaken en route. Distinct fare classes are also graded independently beneath so expensive expresses never hide budget options.
+              <h2 class="about-step-title">
+                Gather usable trains &amp; keep fare tiers visible
+              </h2>
+              <p class="about-step-desc">
+                Same-fare expresses and fast timed transfers pool into one
+                combined convenience score, dropping slow trains overtaken en
+                route. Distinct fare classes are also graded independently
+                beneath so expensive expresses never hide budget options.
               </p>
             </div>
           </div>
 
-          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:9px; padding:12px 14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:9px; border-bottom:1px solid #E2E8F0; margin-bottom:9px; gap:8px;">
+          <div class="about-subpanel">
+            <div class="about-corridor-head">
               <div>
-                <a href="/trip/tokyo/shin-osaka" style="font-size:13.5px; font-weight:800; color:#0B0D10;">Tokyo → Shin-Osaka</a>
-                <span style="font-size:12px; color:#64748B; margin-left:8px;">515 km · Inter-City · Any train combined headline</span>
+                <a href="/trip/tokyo/shin-osaka" class="about-corridor-link">
+                  Tokyo → Shin-Osaka
+                </a>
+                <span class="about-corridor-meta">
+                  515 km · Inter-City · Any train combined headline
+                </span>
               </div>
-              <Fragment set:html={renderBadgeHtml({ wd: tokyoTrip.combined.summary.weekdayGrade, we: tokyoTrip.combined.summary.weekendGrade, size: "compact", lockup: "none", condense: true, width: "slim" })} />
+              <Fragment
+                set:html={renderBadgeHtml({
+                  wd: tokyoTrip.combined.summary.weekdayGrade,
+                  we: tokyoTrip.combined.summary.weekendGrade,
+                  size: 'compact',
+                  lockup: 'none',
+                  condense: true,
+                  width: 'slim',
+                })}
+              />
             </div>
             <div class="grid-3col">
               {tokyoTrip.tiers.map((tier) => (
                 <a
                   href={`/trip/tokyo/shin-osaka?service=${tier.slug}`}
-                  style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:7px; padding:8px 11px; display:flex; justify-content:space-between; align-items:center;"
+                  class="about-tier-link"
                 >
                   <div>
-                    <div style="font-size:12.5px; font-weight:700; color:#0B0D10;">{tier.name}</div>
-                    <div style="font-size:11px; color:#64748B;">{tier.tagline}</div>
+                    <div class="about-tier-name">{tier.name}</div>
+                    <div class="about-tier-tagline">{tier.tagline}</div>
                   </div>
-                  <Fragment set:html={renderBadgeHtml({ wd: tier.summary.weekdayGrade, we: tier.summary.weekendGrade, size: "micro", lockup: "none", condense: true, width: "slim" })} />
+                  <Fragment
+                    set:html={renderBadgeHtml({
+                      wd: tier.summary.weekdayGrade,
+                      we: tier.summary.weekendGrade,
+                      size: 'micro',
+                      lockup: 'none',
+                      condense: true,
+                      width: 'slim',
+                    })}
+                  />
                 </a>
               ))}
             </div>
@@ -239,132 +387,183 @@ const examples = [
 
           <details class="formula-box">
             <summary>
-              <span style="color:#475569;">
-                <b style="color:#0B0D10;">Example · Embarcadero → Daly City:</b>{" "}
-                <span class="mono" style="color:#0B0D10; font-weight:700;">{wdDaly.countRaw}</span> weekday departures{" "}
-                <span class="mono" style="color:#64748B;">({wdDaly.minDurMin}m fastest · {wdDaly.directKept === wdDaly.countRaw ? "0 overtaken kept" : `${wdDaly.transferKept} transfer kept`})</span>
+              <span class="formula-summary-text">
+                <b class="formula-summary-strong">
+                  Example · Embarcadero → Daly City:
+                </b>{' '}
+                <span class="mono formula-summary-bold">{wdDaly.countRaw}</span>{' '}
+                weekday departures{' '}
+                <span class="mono formula-summary-muted">
+                  ({wdDaly.minDurMin}m fastest ·{' '}
+                  {wdDaly.directKept === wdDaly.countRaw
+                    ? '0 overtaken kept'
+                    : `${wdDaly.transferKept} transfer kept`}
+                  )
+                </span>
               </span>
-              <span style="color:#005EA5; font-weight:600; white-space:nowrap;">
-                <span class="formula-toggle-caret">▸</span> Overtake &amp; transfer math
+              <span class="formula-summary-toggle">
+                <span class="formula-toggle-caret">▸</span> Overtake &amp;
+                transfer math
               </span>
             </summary>
             <div class="formula-panel">
-              Itinerary <var>a</var> is discarded if a later departure <var>b</var> exists with{" "}
-              <code>dep(b) &gt; dep(a)</code> and <code>arr(b) ≤ arr(a)</code>. One-transfer options qualify with a <code>2–15 min</code> layover (or explicit <code>transfers.txt</code> minimum) and duration capped at <code>max(1.25 × T_base, T_base + 10 min)</code>.
+              Itinerary <var>a</var> is discarded if a later departure{' '}
+              <var>b</var> exists with <code>dep(b) &gt; dep(a)</code> and{' '}
+              <code>arr(b) ≤ arr(a)</code>. One-transfer options qualify with a{' '}
+              <code>2–15 min</code> layover (or explicit{' '}
+              <code>transfers.txt</code> minimum) and duration capped at{' '}
+              <code>max(1.25 × T_base, T_base + 10 min)</code>.
             </div>
           </details>
         </article>
 
         <!-- Step 3 -->
-        <article class="web-card" style="padding:18px 20px;">
-          <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:12px;">
-            <span style="width:24px; height:24px; border-radius:999px; background:#0B0D10; color:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0; margin-top:1px;">3</span>
+        <article class="web-card about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">3</span>
             <div>
-              <h2 style="font-size:15.5px; font-weight:800; color:#0B0D10; line-height:1.25;">Forgive the overnight track-maintenance window</h2>
-              <p style="font-size:13px; color:#475569; line-height:1.45; margin-top:3px;">
-                Most rail systems close overnight for inspection and maintenance. WaitGrade grades an 18-hour active day minus one ride time, forgiving the quietest ~6-hour overnight block—while true all-night routes earn a ★ (24/7) badge.
+              <h2 class="about-step-title">
+                Forgive the overnight track-maintenance window
+              </h2>
+              <p class="about-step-desc">
+                Most rail systems close overnight for inspection and
+                maintenance. WaitGrade grades an 18-hour active day minus one
+                ride time, forgiving the quietest ~6-hour overnight block—while
+                true all-night routes earn a ★ (24/7) badge.
               </p>
             </div>
           </div>
 
-          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:9px; padding:10px 14px;">
-            <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px;">
-              <span>BART Embarcadero → Daly City · Active service vs. shaded overnight closure</span>
-              <span class="mono">{spanDaly[0]}–{spanDaly[1]}</span>
+          <div class="about-subpanel about-subpanel--compact">
+            <div class="about-sched-head">
+              <span>
+                BART Embarcadero → Daly City · Active service vs. shaded
+                overnight closure
+              </span>
+              <span class="mono">
+                {spanDaly[0]}–{spanDaly[1]}
+              </span>
             </div>
             <Fragment set:html={bartSchedSvg} />
           </div>
 
-          <div class="grid-3col" style="margin-top:10px;">
-            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:8px 11px;">
-              <div style="font-size:10px; font-weight:700; letter-spacing:0.4px; color:#64748B; margin-bottom:2px;">ACTIVE DAY</div>
-              <div class="mono" style="font-size:12px; font-weight:700; color:#0B0D10;">
+          <div class="grid-3col about-metrics">
+            <div class="about-metric-box">
+              <div class="about-metric-kicker">ACTIVE DAY</div>
+              <div class="mono about-metric-val">
                 1,080m − {wdDaly.tFastMin}m = {wdDaly.wMin.toLocaleString()}m
               </div>
-              <div style="font-size:11px; color:#64748B; margin-top:2px;">17h 42m</div>
+              <div class="about-metric-sub">17h 42m</div>
             </div>
-            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:8px 11px;">
-              <div style="font-size:10px; font-weight:700; letter-spacing:0.4px; color:#64748B; margin-bottom:2px;">OVERNIGHT FORGIVEN</div>
-              <div class="mono" style="font-size:12px; font-weight:700; color:#0B0D10;">
+            <div class="about-metric-box">
+              <div class="about-metric-kicker">OVERNIGHT FORGIVEN</div>
+              <div class="mono about-metric-val">
                 1,440m − {wdDaly.wMin.toLocaleString()}m = {wdDaly.mMin}m
               </div>
-              <div style="font-size:11px; color:#64748B; margin-top:2px;">6h 18m</div>
+              <div class="about-metric-sub">6h 18m</div>
             </div>
-            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:8px 11px;">
-              <div style="font-size:10px; font-weight:700; letter-spacing:0.4px; color:#64748B; margin-bottom:2px;">BART WEEKDAY CLOSURE</div>
-              <div class="mono" style="font-size:12px; font-weight:700; color:#007A3D;">
+            <div class="about-metric-box">
+              <div class="about-metric-kicker">BART WEEKDAY CLOSURE</div>
+              <div class="mono about-metric-val about-metric-val--ok">
                 {wdDaly.maxRawGapMin}m ≤ {wdDaly.mMin}m → 0m penalty
               </div>
-              <div style="font-size:11px; color:#64748B; margin-top:2px;">
-                01:10–05:05 fits inside cap
-              </div>
+              <div class="about-metric-sub">01:10–05:05 fits inside cap</div>
             </div>
           </div>
 
           <details class="formula-box">
             <summary>
-              <span style="color:#64748B;">
-                Sunday starts at 08:05 ({sunDaly.maxRawGapMin}m closure), spilling {sunDaly.maxRawGapMin - wdDaly.mMin}m past the {wdDaly.mMin}m cap into active service.
+              <span class="formula-summary-muted">
+                Sunday starts at 08:05 ({sunDaly.maxRawGapMin}m closure),
+                spilling {sunDaly.maxRawGapMin - wdDaly.mMin}m past the{' '}
+                {wdDaly.mMin}m cap into active service.
               </span>
-              <span style="color:#005EA5; font-weight:600; white-space:nowrap;">
-                <span class="formula-toggle-caret">▸</span> Active-window formula
+              <span class="formula-summary-toggle">
+                <span class="formula-toggle-caret">▸</span> Active-window
+                formula
               </span>
             </summary>
             <div class="formula-panel">
-              Active evaluation length is <code>W = max(720, 1080 − T_fast)</code> minutes, where <code>T_fast</code> is the 10th-percentile Pareto ride duration. The forgiven overnight maintenance allowance is <code>M = 1440 − W</code> minutes, placed on the 24-hour clock to minimize total squared active wait.
+              Active evaluation length is{' '}
+              <code>W = max(720, 1080 − T_fast)</code> minutes, where{' '}
+              <code>T_fast</code> is the 10th-percentile Pareto ride duration.
+              The forgiven overnight maintenance allowance is{' '}
+              <code>M = 1440 − W</code> minutes, placed on the 24-hour clock to
+              minimize total squared active wait.
             </div>
           </details>
         </article>
 
         <!-- Step 4 -->
-        <article class="web-card" style="padding:18px 20px;">
-          <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:12px;">
-            <span style="width:24px; height:24px; border-radius:999px; background:#0B0D10; color:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0; margin-top:1px;">4</span>
+        <article class="web-card about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">4</span>
             <div>
-              <h2 style="font-size:15.5px; font-weight:800; color:#0B0D10; line-height:1.25;">Weight gaps by how long riders actually wait</h2>
-              <p style="font-size:13px; color:#475569; line-height:1.45; margin-top:3px;">
-                A gap twice as long is both twice as likely to catch you and twice as long to wait out—so WaitGrade squares every gap, adds them up, and divides by the active day. Long midday holes and bunched departures hurt the grade immediately.
+              <h2 class="about-step-title">
+                Weight gaps by how long riders actually wait
+              </h2>
+              <p class="about-step-desc">
+                A gap twice as long is both twice as likely to catch you and
+                twice as long to wait out—so WaitGrade squares every gap, adds
+                them up, and divides by the active day. Long midday holes and
+                bunched departures hurt the grade immediately.
               </p>
             </div>
           </div>
 
-          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:9px; padding:12px 14px;">
-            <div class="grid-2col" style="margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid #E2E8F0; gap:10px;">
-              <div style="background:#FFFFFF; border:1px solid #BFDBFE; border-radius:8px; padding:9px 12px;">
-                <div style="font-size:11.5px; font-weight:700; color:#0B0D10; margin-bottom:3px;">Even hour · 2 trains (30m + 30m)</div>
-                <div style="font-size:12px;">
-                  <span class="mono" style="font-weight:700; color:#005EA5;">(30² + 30²) ÷ 60 = 30.0m</span>
-                  <span style="color:#64748B; font-size:11px; margin-left:4px;">(15.0m avg wait)</span>
+          <div class="about-subpanel">
+            <div class="grid-2col about-proof-pair">
+              <div class="about-proof-box about-proof-box--even">
+                <div class="about-proof-title">
+                  Even hour · 2 trains (30m + 30m)
+                </div>
+                <div class="about-proof-math-row">
+                  <span class="mono about-proof-math about-proof-math--even">
+                    (30² + 30²) ÷ 60 = 30.0m
+                  </span>
+                  <span class="about-proof-avg">(15.0m avg wait)</span>
                 </div>
               </div>
-              <div style="background:#FFFFFF; border:1px solid #FECACA; border-radius:8px; padding:9px 12px;">
-                <div style="font-size:11.5px; font-weight:700; color:#0B0D10; margin-bottom:3px;">Bunched hour · 2 trains (5m + 55m)</div>
-                <div style="font-size:12px;">
-                  <span class="mono" style="font-weight:700; color:#C41E22;">(5² + 55²) ÷ 60 = 50.8m</span>
-                  <span style="color:#64748B; font-size:11px; margin-left:4px;">(25.4m avg wait)</span>
+              <div class="about-proof-box about-proof-box--bunched">
+                <div class="about-proof-title">
+                  Bunched hour · 2 trains (5m + 55m)
+                </div>
+                <div class="about-proof-math-row">
+                  <span class="mono about-proof-math about-proof-math--bunched">
+                    (5² + 55²) ÷ 60 = 50.8m
+                  </span>
+                  <span class="about-proof-avg">(25.4m avg wait)</span>
                 </div>
               </div>
             </div>
 
-            <div style="margin-bottom:10px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
-                <span style="font-size:12px; font-weight:700; color:#0B0D10;">70 trains · evenly spaced every 15 min</span>
-                <span style="display:inline-flex; align-items:center; gap:7px;">
-                  <span class="mono" style="font-size:11.5px; color:#64748B;">(70 × 15²) ÷ 1,050m =</span>
-                  <span class="mono" style="font-size:12px; color:#005EA5; font-weight:700;">15.0m</span>
-                  <span class="mono" style="background:#005EA5; color:#FFFFFF; border:1px solid #0B0D10; border-radius:3px; padding:1.5px 6px; font-size:10.5px; font-weight:800;">WD B</span>
+            <div class="about-bar-block">
+              <div class="about-bar-head">
+                <span class="about-bar-title">
+                  70 trains · evenly spaced every 15 min
+                </span>
+                <span class="about-bar-stats">
+                  <span class="mono about-bar-eq">(70 × 15²) ÷ 1,050m =</span>
+                  <span class="mono about-bar-res">15.0m</span>
+                  <span class="mono about-wd-pill">WD B</span>
                 </span>
               </div>
               <Fragment set:html={barEvenSvg} />
             </div>
 
             <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
-                <span style="font-size:12px; font-weight:700; color:#0B0D10;">70 trains · rush-hour bursts + 60m midday gaps</span>
-                <span style="display:inline-flex; align-items:center; gap:7px;">
-                  <span class="mono" style="font-size:11.5px; color:#64748B;">44,100 ÷ 1,050m =</span>
-                  <span class="mono" style="font-size:12px; color:#C41E22; font-weight:700;">42.0m</span>
-                  <span class="mono" style="background:#C41E22; color:#FFFFFF; border:1px solid #0B0D10; border-radius:3px; padding:1.5px 6px; font-size:10.5px; font-weight:800;">WD F</span>
+              <div class="about-bar-head">
+                <span class="about-bar-title">
+                  70 trains · rush-hour bursts + 60m midday gaps
+                </span>
+                <span class="about-bar-stats">
+                  <span class="mono about-bar-eq">44,100 ÷ 1,050m =</span>
+                  <span class="mono about-bar-res about-bar-res--bad">
+                    42.0m
+                  </span>
+                  <span class="mono about-wd-pill about-wd-pill--bad">
+                    WD F
+                  </span>
                 </span>
               </div>
               <Fragment set:html={barClustSvg} />
@@ -373,82 +572,120 @@ const examples = [
 
           <details class="formula-box">
             <summary>
-              <span style="color:#475569;">
-                <b style="color:#0B0D10;">Example · Embarcadero → Daly City (WD):</b>{" "}
-                <span class="mono" style="color:#0B0D10; font-weight:700;">{(wdDaly.sumSqMin2 ?? 0).toLocaleString()} ÷ {wdDaly.wMin.toLocaleString()}m = {wdDaly.hEff?.toFixed(1)}m</span> →{" "}
-                <b style="color:#005EA5;">WD {wdDaly.displayGrade}</b>{" "}
-                <span class="mono" style="color:#64748B;">(≤ 7m Urban)</span>
+              <span class="formula-summary-text">
+                <b class="formula-summary-strong">
+                  Example · Embarcadero → Daly City (WD):
+                </b>{' '}
+                <span class="mono formula-summary-bold">
+                  {(wdDaly.sumSqMin2 ?? 0).toLocaleString()} ÷{' '}
+                  {wdDaly.wMin.toLocaleString()}m = {wdDaly.hEff?.toFixed(1)}m
+                </span>{' '}
+                → <b class="formula-summary-accent">WD {wdDaly.displayGrade}</b>{' '}
+                <span class="mono formula-summary-muted">(≤ 7m Urban)</span>
               </span>
-              <span style="color:#005EA5; font-weight:600; white-space:nowrap;">
+              <span class="formula-summary-toggle">
                 <span class="formula-toggle-caret">▸</span> Squared-gap formula
               </span>
             </summary>
             <div class="formula-panel">
-              For an active window of duration <code>W = Σ g'ᵢ</code>, a uniform-random arrival expects wait <code>E[wait] = (Σ g'ᵢ²) / (2W)</code>, and effective headway is defined as <code>H_eff = 2 · E[wait] = (Σ g'ᵢ²) / W</code>. When all intervals are equal, <code>H_eff</code> equals the clockface headway exactly.
+              For an active window of duration <code>W = Σ g'ᵢ</code>, a
+              uniform-random arrival expects wait{' '}
+              <code>E[wait] = (Σ g'ᵢ²) / (2W)</code>, and effective headway is
+              defined as <code>H_eff = 2 · E[wait] = (Σ g'ᵢ²) / W</code>. When
+              all intervals are equal, <code>H_eff</code> equals the clockface
+              headway exactly.
             </div>
           </details>
         </article>
 
         <!-- Step 5 -->
-        <article class="web-card" style="padding:18px 20px;">
-          <div style="display:flex; align-items:flex-start; gap:12px; margin-bottom:12px;">
-            <span style="width:24px; height:24px; border-radius:999px; background:#0B0D10; color:#FFFFFF; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0; margin-top:1px;">5</span>
+        <article class="web-card about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">5</span>
             <div>
-              <h2 style="font-size:15.5px; font-weight:800; color:#0B0D10; line-height:1.25;">Separate weekdays, weekends &amp; zero-service days</h2>
-              <p style="font-size:13px; color:#475569; line-height:1.45; margin-top:3px;">
-                Weekends report the worse of Saturday and Sunday so Sunday service cuts stay visible. When weekday and weekend grades match, badges can condense to DAILY; zero-train days always show hatched — instead of red F.
+              <h2 class="about-step-title">
+                Separate weekdays, weekends &amp; zero-service days
+              </h2>
+              <p class="about-step-desc">
+                Weekends report the worse of Saturday and Sunday so Sunday
+                service cuts stay visible. When weekday and weekend grades
+                match, badges can condense to DAILY; zero-train days always show
+                hatched — instead of red F.
               </p>
             </div>
           </div>
 
-          <div class="grid-2col" style="gap:12px;">
-            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:9px; padding:10px 13px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div class="grid-2col about-split-examples">
+            <div class="about-split-card">
               <div>
-                <div style="font-size:12.5px; font-weight:700; color:#0B0D10;">Embarcadero → Daly City</div>
-                <div class="mono" style="font-size:11px; color:#334155; margin-top:2px;">
-                  WD {wdDaly.hEff?.toFixed(1)}m · Sat {satDaly.hEff?.toFixed(1)}m · Sun {sunDaly.hEff?.toFixed(1)}m
+                <div class="about-split-name">Embarcadero → Daly City</div>
+                <div class="mono about-split-stat">
+                  WD {wdDaly.hEff?.toFixed(1)}m · Sat {satDaly.hEff?.toFixed(1)}
+                  m · Sun {sunDaly.hEff?.toFixed(1)}m
                 </div>
-                <div style="font-size:11px; color:#64748B; margin-top:1px;">
-                  Sun {(sunDaly.sumSqMin2 ?? 0).toLocaleString()} ÷ {sunDaly.wMin.toLocaleString()}m sets WE C
+                <div class="about-split-note">
+                  Sun {(sunDaly.sumSqMin2 ?? 0).toLocaleString()} ÷{' '}
+                  {sunDaly.wMin.toLocaleString()}m sets WE C
                 </div>
               </div>
-              <Fragment set:html={renderBadgeHtml({ wd: dalyTrip.combined.summary.weekdayGrade, we: dalyTrip.combined.summary.weekendGrade, size: "compact", lockup: "none" })} />
+              <Fragment
+                set:html={renderBadgeHtml({
+                  wd: dalyTrip.combined.summary.weekdayGrade,
+                  we: dalyTrip.combined.summary.weekendGrade,
+                  size: 'compact',
+                  lockup: 'none',
+                })}
+              />
             </div>
 
-            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:9px; padding:10px 13px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <div class="about-split-card">
               <div>
-                <div style="font-size:12.5px; font-weight:700; color:#0B0D10;">Millbrae → Broadway*</div>
-                <div class="mono" style="font-size:11px; color:#334155; margin-top:2px;">
-                  WD 0 trains · WE {mlbrBway.combined.summary.weekendHEff?.toFixed(1)}m
+                <div class="about-split-name">Millbrae → Broadway*</div>
+                <div class="mono about-split-stat">
+                  WD 0 trains · WE{' '}
+                  {mlbrBway.combined.summary.weekendHEff?.toFixed(1)}m
                 </div>
-                <div style="font-size:11px; color:#64748B; margin-top:1px;">
+                <div class="about-split-note">
                   Zero-train days show hatched —
                 </div>
               </div>
-              <Fragment set:html={renderBadgeHtml({ wd: "—", we: mlbrBway.combined.summary.weekendGrade, size: "compact", lockup: "none" })} />
+              <Fragment
+                set:html={renderBadgeHtml({
+                  wd: '—',
+                  we: mlbrBway.combined.summary.weekendGrade,
+                  size: 'compact',
+                  lockup: 'none',
+                })}
+              />
             </div>
           </div>
         </article>
       </div>
 
       <!-- Worked Real-World Examples -->
-      <div class="web-card" style="overflow:hidden; margin-bottom:14px;">
-        <div style="padding:13px 16px; border-bottom:1px solid #F1F5F9; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <span style="font-size:14.5px; font-weight:800; color:#0B0D10;">Worked real-world examples</span>
-          <span style="font-size:11.5px; color:#64748B;">Effective wait (Weekdays / Weekends)</span>
+      <div class="web-card about-examples-card">
+        <div class="about-examples-head">
+          <span class="about-examples-title">Worked real-world examples</span>
+          <span class="about-examples-sub">
+            Effective wait (Weekdays / Weekends)
+          </span>
         </div>
-        <div style="overflow-x:auto;">
-          <table style="width:100%; border-collapse:collapse;">
+        <div class="table-scroll">
+          <table class="data-table">
             <tbody>
               {examples.map((ex) => (
-                <tr style="border-top:1px solid #F1F5F9;">
-                  <td style="padding:9px 16px; font-size:13px; font-weight:700;">
-                    <a href={ex.href} class="link" style="color:#0B0D10;">{ex.trip}</a>
+                <tr class="data-table-row">
+                  <td class="about-ex-td-name">
+                    <a href={ex.href} class="link about-ex-link">
+                      {ex.trip}
+                    </a>
                   </td>
-                  <td style="padding:9px 12px; font-size:12.5px; color:#64748B;">{ex.meta}</td>
-                  <td class="mono" style="padding:9px 12px; font-size:12px; color:#334155;">{ex.wait}</td>
-                  <td style="padding:9px 16px; text-align:right;">
-                    <a href={ex.href}><Fragment set:html={ex.badge} /></a>
+                  <td class="about-ex-td-meta">{ex.meta}</td>
+                  <td class="mono about-ex-td-wait">{ex.wait}</td>
+                  <td class="about-ex-td-badge">
+                    <a href={ex.href}>
+                      <Fragment set:html={ex.badge} />
+                    </a>
                   </td>
                 </tr>
               ))}
@@ -458,24 +695,46 @@ const examples = [
       </div>
 
       <!-- Collapsed Technical Drawer -->
-      <details class="web-card" style="padding:14px 16px;">
-        <summary style="cursor:pointer; list-style:none; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <details class="web-card about-drawer">
+        <summary class="about-drawer-summary">
           <div>
-            <div style="font-size:13px; font-weight:700; color:#0B0D10;">
+            <div class="about-drawer-title">
               ▸ Formal equations, Greek notation &amp; GTFS edge cases
             </div>
-            <div style="font-size:11.5px; color:#64748B; margin-top:2px;">
-              H_eff = Σg'² / W · active-window bounds · Pareto overtake dominance · 1-transfer detour cap
+            <div class="about-drawer-sub">
+              H_eff = Σg'² / W · active-window bounds · Pareto overtake
+              dominance · 1-transfer detour cap
             </div>
           </div>
-          <div style="font-size:12px; font-weight:600;">
-            <a href="/spec" class="link">Full Spec</a> · <a href="/design" class="link">Brand &amp; Badges</a>
+          <div class="about-drawer-links">
+            <a href="/spec" class="link">
+              Full Spec
+            </a>{' '}
+            ·{' '}
+            <a href="/design" class="link">
+              Brand &amp; Badges
+            </a>
           </div>
         </summary>
-        <div class="formula-panel" style="display:grid; gap:8px;">
-          <div><strong>Effective headway:</strong> <code>H_eff = (1 / W) · Σ g'ᵢ²</code> across the quiet-excised active window <code>W = max(720, 1080 − T_fast)</code>.</div>
-          <div><strong>24/7 badge (★):</strong> Earned when 24-hour maximum unexcised gap is <code>≤ 30 min</code> (Urban) or <code>≤ 60 min</code> (Regional).</div>
-          <div><strong>Terminal asymmetry &amp; &lt;5% stops:</strong> On unidirectional line strip evaluations where <code>min(NB, SB) &lt; 0.6 × max(NB, SB)</code>, score the primary direction; stations carrying <code>&lt; 5%</code> of directional trips remain visible with hatched <code>—</code> notices but are excluded from line floor metrics.</div>
+        <div class="formula-panel about-drawer-panel">
+          <div>
+            <strong>Effective headway:</strong>{' '}
+            <code>H_eff = (1 / W) · Σ g'ᵢ²</code> across the quiet-excised
+            active window <code>W = max(720, 1080 − T_fast)</code>.
+          </div>
+          <div>
+            <strong>24/7 badge (★):</strong> Earned when 24-hour maximum
+            unexcised gap is <code>≤ 30 min</code> (Urban) or{' '}
+            <code>≤ 60 min</code> (Regional).
+          </div>
+          <div>
+            <strong>Terminal asymmetry &amp; &lt;5% stops:</strong> On
+            unidirectional line strip evaluations where{' '}
+            <code>min(NB, SB) &lt; 0.6 × max(NB, SB)</code>, score the primary
+            direction; stations carrying <code>&lt; 5%</code> of directional
+            trips remain visible with hatched <code>—</code> notices but are
+            excluded from line floor metrics.
+          </div>
         </div>
       </details>
     </div>

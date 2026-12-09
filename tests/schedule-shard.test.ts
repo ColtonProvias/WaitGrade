@@ -1,30 +1,72 @@
-import fs from "node:fs";
-import path from "node:path";
-import { describe, expect, it } from "vitest";
+import fs from 'node:fs';
+import path from 'node:path';
+import {describe, expect, it} from 'vitest';
 import {
   evaluatePairFromShard,
   evaluateStationHubFromShards,
   evaluateTripAcrossShards,
-} from "../src/core/schedule-shard.js";
-import type { FeedScheduleShard, SiteIndex, StationHubSnapshot } from "../src/core/types.js";
+} from '../src/core/schedule-shard.js';
+import type {
+  FeedScheduleShard,
+  SiteIndex,
+  StationHubSnapshot,
+} from '../src/core/types.js';
 
-const DATA_ROOT = path.resolve(process.cwd(), "public/data/v1");
+const DATA_ROOT = path.resolve(process.cwd(), 'public/data/v1');
+
+function assertDefined<T>(val: T | null | undefined, label = 'value'): T {
+  if (val === null || val === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return val;
+}
+
+function requireStation(
+  index: SiteIndex,
+  slug: string,
+): SiteIndex['stations'][number] {
+  return assertDefined(
+    index.stations.find((s) => s.slug === slug),
+    `station ${slug}`,
+  );
+}
+
+function requireFeedStop(
+  station: SiteIndex['stations'][number],
+  feedId: string,
+): string | string[] {
+  return assertDefined(
+    station.feedStops?.[feedId],
+    `${station.slug}.feedStops.${feedId}`,
+  );
+}
 
 function loadIndex(): SiteIndex {
-  return JSON.parse(fs.readFileSync(path.join(DATA_ROOT, "index.json"), "utf8")) as SiteIndex;
+  return JSON.parse(
+    fs.readFileSync(path.join(DATA_ROOT, 'index.json'), 'utf8'),
+  ) as SiteIndex;
 }
 
 function loadShard(feedId: string): FeedScheduleShard {
   return JSON.parse(
-    fs.readFileSync(path.join(DATA_ROOT, "feeds", `${feedId}.schedule.json`), "utf8"),
+    fs.readFileSync(
+      path.join(DATA_ROOT, 'feeds', `${feedId}.schedule.json`),
+      'utf8',
+    ),
   ) as FeedScheduleShard;
 }
 
 const CI_TIMING_SCALE = process.env.CI ? 2.5 : 1;
 
-function measureWarmMedianMs<T>(fn: () => T, warmups = 8, runs = 5): { value: T; medianMs: number } {
-  let value!: T;
-  for (let i = 0; i < warmups; i++) value = fn();
+function measureWarmMedianMs<T>(
+  fn: () => T,
+  warmups = 8,
+  runs = 5,
+): {value: T; medianMs: number} {
+  let value = fn();
+  for (let i = 1; i < warmups; i++) {
+    value = fn();
+  }
   const samples: number[] = [];
   for (let i = 0; i < runs; i++) {
     const t0 = performance.now();
@@ -32,42 +74,46 @@ function measureWarmMedianMs<T>(fn: () => T, warmups = 8, runs = 5): { value: T;
     samples.push(performance.now() - t0);
   }
   samples.sort((a, b) => a - b);
-  return { value, medianMs: samples[Math.floor(samples.length / 2)] };
+  return {value, medianMs: samples[Math.floor(samples.length / 2)]};
 }
 
-describe("Full-network schedule shards & on-demand evaluation", () => {
-  it("indexes >= 1500 stations across NYC, Chicago & Bay Area and emits all 13 feed schedule shards", () => {
+describe('Full-network schedule shards & on-demand evaluation', () => {
+  it('indexes >= 1500 stations across NYC, Chicago & Bay Area and emits all 13 feed schedule shards', () => {
     const index = loadIndex();
     expect(index.stations.length).toBeGreaterThanOrEqual(1500);
 
     const byRegion: Record<string, number> = {};
     for (const s of index.stations) {
-      const r = s.region ?? "unknown";
+      const r = s.region ?? 'unknown';
       byRegion[r] = (byRegion[r] ?? 0) + 1;
     }
     expect(byRegion.nyc ?? 0).toBeGreaterThanOrEqual(500);
     expect(byRegion.chicago ?? 0).toBeGreaterThanOrEqual(300);
-    expect(byRegion["bay-area"] ?? 0).toBeGreaterThanOrEqual(250);
+    expect(byRegion['bay-area'] ?? 0).toBeGreaterThanOrEqual(250);
     expect(byRegion.national ?? 0).toBeGreaterThanOrEqual(400);
     expect(byRegion.international ?? 0).toBeGreaterThanOrEqual(2);
 
     const expectedFeeds = [
-      "bart",
-      "caltrain",
-      "vta",
-      "muni",
-      "smart",
-      "mta-subway",
-      "lirr",
-      "mnr",
-      "njt-rail",
-      "path",
-      "cta",
-      "metra",
-      "amtrak",
+      'bart',
+      'caltrain',
+      'vta',
+      'muni',
+      'smart',
+      'mta-subway',
+      'lirr',
+      'mnr',
+      'njt-rail',
+      'path',
+      'cta',
+      'metra',
+      'amtrak',
     ];
     for (const feedId of expectedFeeds) {
-      const shardPath = path.join(DATA_ROOT, "feeds", `${feedId}.schedule.json`);
+      const shardPath = path.join(
+        DATA_ROOT,
+        'feeds',
+        `${feedId}.schedule.json`,
+      );
       expect(fs.existsSync(shardPath)).toBe(true);
       const shard = loadShard(feedId);
       expect(shard.stops.length).toBeGreaterThanOrEqual(13);
@@ -78,332 +124,440 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
     }
   });
 
-  it("evaluates non-preset Caltrain pair redwood-city -> mountain-view accurately", () => {
-    const caltrain = loadShard("caltrain");
+  it('evaluates non-preset Caltrain pair redwood-city -> mountain-view accurately', () => {
+    const caltrain = loadShard('caltrain');
     const index = loadIndex();
-    const orig = index.stations.find((s) => s.slug === "redwood-city")!;
-    const dest = index.stations.find((s) => s.slug === "mountain-view")!;
+    const orig = requireStation(index, 'redwood-city');
+    const dest = requireStation(index, 'mountain-view');
     expect(orig).toBeTruthy();
     expect(dest).toBeTruthy();
 
-    const { value: pair, medianMs: dtMs } = measureWarmMedianMs(() =>
-      evaluatePairFromShard(caltrain, orig.feedStops!.caltrain, dest.feedStops!.caltrain),
+    const {value: pairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
+      evaluatePairFromShard(
+        caltrain,
+        requireFeedStop(orig, 'caltrain'),
+        requireFeedStop(dest, 'caltrain'),
+      ),
     );
 
-    expect(pair).not.toBeNull();
+    expect(pairRaw).not.toBeNull();
+    const pair = assertDefined(pairRaw, 'redwood-city -> mountain-view');
     expect(dtMs).toBeLessThan(25 * CI_TIMING_SCALE);
-    expect(pair!.distanceKm).toBeGreaterThan(12);
-    expect(pair!.distanceKm).toBeLessThan(25);
-    expect(pair!.weekday.evalWithTransfers.countRaw).toBeGreaterThan(20);
-    expect(pair!.weekday.evalWithTransfers.hEff).not.toBeNull();
-    expect(["A", "B", "C", "D", "F"]).toContain(pair!.summary.weekdayGrade);
+    expect(pair.distanceKm).toBeGreaterThan(12);
+    expect(pair.distanceKm).toBeLessThan(25);
+    expect(pair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(20);
+    expect(pair.weekday.evalWithTransfers.hEff).not.toBeNull();
+    expect(['A', 'B', 'C', 'D', 'F']).toContain(pair.summary.weekdayGrade);
   });
 
-  it("evaluates non-preset BART transfer pair powell-street -> macarthur fast (warm)", () => {
-    const bart = loadShard("bart");
+  it('evaluates non-preset BART transfer pair powell-street -> macarthur fast (warm)', () => {
+    const bart = loadShard('bart');
     const index = loadIndex();
-    const orig = index.stations.find((s) => s.slug === "powell-street")!;
-    const dest = index.stations.find((s) => s.slug === "macarthur")!;
-    expect(orig?.feedStops?.bart).toBe("POWL");
-    expect(dest?.feedStops?.bart).toBe("MCAR");
+    const orig = requireStation(index, 'powell-street');
+    const dest = requireStation(index, 'macarthur');
+    expect(orig.feedStops?.bart).toBe('POWL');
+    expect(dest.feedStops?.bart).toBe('MCAR');
 
     // Warm JIT across transfer branch, then measure median steady-state latency
-    const { value: pair, medianMs: dtMs } = measureWarmMedianMs(() =>
-      evaluatePairFromShard(bart, "POWL", "MCAR"),
+    const {value: pairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
+      evaluatePairFromShard(bart, 'POWL', 'MCAR'),
     );
 
-    expect(pair).not.toBeNull();
+    expect(pairRaw).not.toBeNull();
+    const pair = assertDefined(pairRaw, 'powell-street -> macarthur');
     expect(dtMs).toBeLessThan(25 * CI_TIMING_SCALE);
-    expect(pair!.weekday.evalWithTransfers.countRaw).toBeGreaterThan(40);
-    expect(pair!.sunday.evalWithTransfers.countRaw).toBeGreaterThan(20);
-    expect(pair!.summary.weekdayHEff).not.toBeNull();
-    expect(pair!.summary.weekendHEff).not.toBeNull();
+    expect(pair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(40);
+    expect(pair.sunday.evalWithTransfers.countRaw).toBeGreaterThan(20);
+    expect(pair.summary.weekdayHEff).not.toBeNull();
+    expect(pair.summary.weekendHEff).not.toBeNull();
   });
 
-  it("evaluates multi-tier Amtrak NEC pair newark -> philadelphia-30th with distinct service tiers", () => {
-    const amtrak = loadShard("amtrak");
+  it('evaluates multi-tier Amtrak NEC pair newark -> philadelphia-30th with distinct service tiers', () => {
+    const amtrak = loadShard('amtrak');
     const index = loadIndex();
-    const orig = index.stations.find((s) => s.slug === "newark")!;
-    const dest = index.stations.find((s) => s.slug === "philadelphia-30th")!;
-    expect(orig?.feedStops?.amtrak).toBe("NWK");
-    expect(dest?.feedStops?.amtrak).toBe("PHL");
+    const orig = requireStation(index, 'newark');
+    const dest = requireStation(index, 'philadelphia-30th');
+    expect(orig.feedStops?.amtrak).toBe('NWK');
+    expect(dest.feedStops?.amtrak).toBe('PHL');
 
-    const trip = evaluateTripAcrossShards({
+    const tripRaw = evaluateTripAcrossShards({
       originSlug: orig.slug,
       originName: orig.name,
       destSlug: dest.slug,
       destName: dest.name,
-      shardEntries: [{ shard: amtrak, origStopId: "NWK", destStopId: "PHL" }],
+      shardEntries: [{shard: amtrak, origStopId: 'NWK', destStopId: 'PHL'}],
     });
 
-    expect(trip).not.toBeNull();
-    expect(trip!.tiers.length).toBeGreaterThanOrEqual(2);
-    const tierNames = trip!.tiers.map((t) => t.name);
-    expect(tierNames).toContain("Northeast Regional");
-    expect(tierNames).toContain("Acela");
-    expect(trip!.combined.summary.weekdayHEff).not.toBeNull();
+    expect(tripRaw).not.toBeNull();
+    const trip = assertDefined(tripRaw, 'newark -> philadelphia-30th');
+    expect(trip.tiers.length).toBeGreaterThanOrEqual(2);
+    const tierNames = trip.tiers.map((t) => t.name);
+    expect(tierNames).toContain('Northeast Regional');
+    expect(tierNames).toContain('Acela');
+    expect(trip.combined.summary.weekdayHEff).not.toBeNull();
   });
 
-  it("evaluates multi-feed merged pair mountain-view -> san-jose-diridon across Caltrain + VTA Rail", () => {
-    const caltrain = loadShard("caltrain");
-    const vta = loadShard("vta");
+  it('evaluates multi-feed merged pair mountain-view -> san-jose-diridon across Caltrain + VTA Rail', () => {
+    const caltrain = loadShard('caltrain');
+    const vta = loadShard('vta');
     const index = loadIndex();
-    const orig = index.stations.find((s) => s.slug === "mountain-view")!;
-    const dest = index.stations.find((s) => s.slug === "san-jose-diridon")!;
+    const orig = requireStation(index, 'mountain-view');
+    const dest = requireStation(index, 'san-jose-diridon');
 
-    const trip = evaluateTripAcrossShards({
+    const tripRaw = evaluateTripAcrossShards({
       originSlug: orig.slug,
       originName: orig.name,
       destSlug: dest.slug,
       destName: dest.name,
       shardEntries: [
-        { shard: caltrain, origStopId: orig.feedStops!.caltrain, destStopId: dest.feedStops!.caltrain },
-        { shard: vta, origStopId: orig.feedStops!.vta, destStopId: dest.feedStops!.vta },
+        {
+          shard: caltrain,
+          origStopId: requireFeedStop(orig, 'caltrain'),
+          destStopId: requireFeedStop(dest, 'caltrain'),
+        },
+        {
+          shard: vta,
+          origStopId: requireFeedStop(orig, 'vta'),
+          destStopId: requireFeedStop(dest, 'vta'),
+        },
       ],
     });
 
-    expect(trip).not.toBeNull();
-    expect(trip!.operators).toEqual(["Caltrain", "VTA"]);
-    expect(trip!.tiers.length).toBe(2);
-    expect(trip!.tiers.every((t) => t.weekday.countRaw > 30)).toBe(true);
-    expect(trip!.combined.weekday.countRaw).toBeGreaterThanOrEqual(
-      Math.min(trip!.tiers[0].weekday.countRaw, trip!.tiers[1].weekday.countRaw),
+    expect(tripRaw).not.toBeNull();
+    const trip = assertDefined(tripRaw, 'mountain-view -> san-jose-diridon');
+    expect(trip.operators).toEqual(['Caltrain', 'VTA']);
+    expect(trip.tiers.length).toBe(2);
+    expect(trip.tiers.every((t) => t.weekday.countRaw > 30)).toBe(true);
+    expect(trip.combined.weekday.countRaw).toBeGreaterThanOrEqual(
+      Math.min(trip.tiers[0].weekday.countRaw, trip.tiers[1].weekday.countRaw),
     );
 
-    const amtrak = loadShard("amtrak");
-    const scOrig = index.stations.find((s) => s.slug === "santa-clara")!;
-    const scTrip = evaluateTripAcrossShards({
+    const amtrak = loadShard('amtrak');
+    const scOrig = requireStation(index, 'santa-clara');
+    const scTripRaw = evaluateTripAcrossShards({
       originSlug: scOrig.slug,
       originName: scOrig.name,
       destSlug: dest.slug,
       destName: dest.name,
       shardEntries: [
-        { shard: caltrain, origStopId: scOrig.feedStops!.caltrain, destStopId: dest.feedStops!.caltrain },
-        { shard: amtrak, origStopId: scOrig.feedStops!.amtrak, destStopId: dest.feedStops!.amtrak },
+        {
+          shard: caltrain,
+          origStopId: requireFeedStop(scOrig, 'caltrain'),
+          destStopId: requireFeedStop(dest, 'caltrain'),
+        },
+        {
+          shard: amtrak,
+          origStopId: requireFeedStop(scOrig, 'amtrak'),
+          destStopId: requireFeedStop(dest, 'amtrak'),
+        },
       ],
     });
-    expect(scTrip).not.toBeNull();
-    expect(scTrip!.operators).toEqual(["Caltrain", "Amtrak"]);
-    expect(scTrip!.tiers.length).toBe(2);
-    expect(scTrip!.combined.weekday.countRaw).toBeGreaterThan(scTrip!.tiers[0].weekday.countRaw);
+    expect(scTripRaw).not.toBeNull();
+    const scTrip = assertDefined(scTripRaw, 'santa-clara -> san-jose-diridon');
+    expect(scTrip.operators).toEqual(['Caltrain', 'Amtrak']);
+    expect(scTrip.tiers.length).toBe(2);
+    expect(scTrip.combined.weekday.countRaw).toBeGreaterThan(
+      scTrip.tiers[0].weekday.countRaw,
+    );
   });
 
-  it("builds non-preset station hub snapshots on demand", () => {
-    const caltrain = loadShard("caltrain");
-    const amtrak = loadShard("amtrak");
+  it('builds non-preset station hub snapshots on demand', () => {
+    const caltrain = loadShard('caltrain');
+    const amtrak = loadShard('amtrak');
 
     const redwoodHub = evaluateStationHubFromShards({
-      slug: "redwood-city",
-      name: "Redwood City",
-      location: "Redwood City, CA",
-      shardEntries: [{ shard: caltrain, stopId: "redwood_city" }],
+      slug: 'redwood-city',
+      name: 'Redwood City',
+      location: 'Redwood City, CA',
+      shardEntries: [{shard: caltrain, stopId: 'redwood_city'}],
     });
     expect(redwoodHub.destinations.length).toBeGreaterThan(8);
-    expect(redwoodHub.destinations.some((d) => d.destSlug === "mountain-view")).toBe(true);
+    expect(
+      redwoodHub.destinations.some((d) => d.destSlug === 'mountain-view'),
+    ).toBe(true);
 
     const newarkHub = evaluateStationHubFromShards({
-      slug: "newark",
-      name: "Newark",
-      location: "Newark, NJ",
-      shardEntries: [{ shard: amtrak, stopId: "NWK" }],
+      slug: 'newark',
+      name: 'Newark',
+      location: 'Newark, NJ',
+      shardEntries: [{shard: amtrak, stopId: 'NWK'}],
     });
     expect(newarkHub.destinations.length).toBeGreaterThan(5);
-    expect(newarkHub.destinations.some((d) => d.destSlug === "philadelphia-30th")).toBe(true);
+    expect(
+      newarkHub.destinations.some((d) => d.destSlug === 'philadelphia-30th'),
+    ).toBe(true);
   });
 
-  it("evaluates NYC corridors (MTA Subway 24/7 fast warm, Metro-North, Amtrak+NJT, PATH)", () => {
+  it('evaluates NYC corridors (MTA Subway 24/7 fast warm, Metro-North, Amtrak+NJT, PATH)', () => {
     const index = loadIndex();
-    const mta = loadShard("mta-subway");
-    const mnr = loadShard("mnr");
-    const njt = loadShard("njt-rail");
-    const pathShard = loadShard("path");
-    const amtrak = loadShard("amtrak");
+    const mta = loadShard('mta-subway');
+    const mnr = loadShard('mnr');
+    const njt = loadShard('njt-rail');
+    const pathShard = loadShard('path');
+    const amtrak = loadShard('amtrak');
 
-    const timesSq = index.stations.find((s) => s.slug === "times-sq-42-st")!;
-    const unionSq = index.stations.find((s) => s.slug === "14-st-union-sq")!;
-    expect(timesSq?.feedStops?.["mta-subway"]).toBe("127");
-    expect(unionSq?.feedStops?.["mta-subway"]).toBe("635");
+    const timesSq = requireStation(index, 'times-sq-42-st');
+    const unionSq = requireStation(index, '14-st-union-sq');
+    expect(timesSq.feedStops?.['mta-subway']).toBe('127');
+    expect(unionSq.feedStops?.['mta-subway']).toBe('635');
 
-    const { value: subPair, medianMs: dtMs } = measureWarmMedianMs(() =>
-      evaluatePairFromShard(mta, "127", "635"),
+    const {value: subPairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
+      evaluatePairFromShard(mta, '127', '635'),
     );
 
-    expect(subPair).not.toBeNull();
+    expect(subPairRaw).not.toBeNull();
+    const subPair = assertDefined(subPairRaw, 'times-sq -> union-sq');
     expect(dtMs).toBeLessThan(45 * CI_TIMING_SCALE);
-    expect(subPair!.weekday.evalWithTransfers.is247).toBe(true);
-    expect(subPair!.summary.weekdayGrade).toBe("A★");
-    expect(subPair!.summary.weekendGrade).toBe("B★");
-    expect(subPair!.weekday.evalWithTransfers.countRaw).toBeGreaterThan(400);
+    expect(subPair.weekday.evalWithTransfers.is247).toBe(true);
+    expect(subPair.summary.weekdayGrade).toBe('A★');
+    expect(subPair.summary.weekendGrade).toBe('B★');
+    expect(subPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(400);
 
-    const gct = index.stations.find((s) => s.slug === "grand-central")!;
-    const stamford = index.stations.find((s) => s.slug === "stamford")!;
-    const mnrPair = evaluatePairFromShard(mnr, gct.feedStops!.mnr, stamford.feedStops!.mnr);
-    expect(mnrPair).not.toBeNull();
-    expect(mnrPair!.weekday.evalWithTransfers.countRaw).toBeGreaterThan(50);
-    expect(mnrPair!.saturday.evalWithTransfers.countRaw).toBeGreaterThan(40);
+    const gct = requireStation(index, 'grand-central');
+    const stamford = requireStation(index, 'stamford');
+    const mnrPairRaw = evaluatePairFromShard(
+      mnr,
+      requireFeedStop(gct, 'mnr'),
+      requireFeedStop(stamford, 'mnr'),
+    );
+    expect(mnrPairRaw).not.toBeNull();
+    const mnrPair = assertDefined(mnrPairRaw, 'gct -> stamford');
+    expect(mnrPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(50);
+    expect(mnrPair.saturday.evalWithTransfers.countRaw).toBeGreaterThan(40);
 
-    const nyp = index.stations.find((s) => s.slug === "ny-moynihan")!;
-    const nwk = index.stations.find((s) => s.slug === "newark")!;
-    const nypNwk = evaluateTripAcrossShards({
+    const nyp = requireStation(index, 'ny-moynihan');
+    const nwk = requireStation(index, 'newark');
+    const nypNwkRaw = evaluateTripAcrossShards({
       originSlug: nyp.slug,
       originName: nyp.name,
       destSlug: nwk.slug,
       destName: nwk.name,
       shardEntries: [
-        { shard: amtrak, origStopId: nyp.feedStops!.amtrak, destStopId: nwk.feedStops!.amtrak },
-        { shard: njt, origStopId: nyp.feedStops!["njt-rail"], destStopId: nwk.feedStops!["njt-rail"] },
+        {
+          shard: amtrak,
+          origStopId: requireFeedStop(nyp, 'amtrak'),
+          destStopId: requireFeedStop(nwk, 'amtrak'),
+        },
+        {
+          shard: njt,
+          origStopId: requireFeedStop(nyp, 'njt-rail'),
+          destStopId: requireFeedStop(nwk, 'njt-rail'),
+        },
       ],
     });
-    expect(nypNwk).not.toBeNull();
-    expect(nypNwk!.operators).toContain("Amtrak");
-    expect(nypNwk!.operators).toContain("NJ Transit Rail");
-    expect(nypNwk!.tiers.length).toBeGreaterThanOrEqual(3);
-    expect(nypNwk!.combined.weekday.countRaw).toBeGreaterThan(120);
+    expect(nypNwkRaw).not.toBeNull();
+    const nypNwk = assertDefined(nypNwkRaw, 'nyp -> newark');
+    expect(nypNwk.operators).toContain('Amtrak');
+    expect(nypNwk.operators).toContain('NJ Transit Rail');
+    expect(nypNwk.tiers.length).toBeGreaterThanOrEqual(3);
+    expect(nypNwk.combined.weekday.countRaw).toBeGreaterThan(120);
 
-    const wtc = index.stations.find((s) => s.slug === "world-trade-center")!;
-    const pathPair = evaluatePairFromShard(pathShard, wtc.feedStops!.path, nwk.feedStops!.path);
-    expect(pathPair).not.toBeNull();
-    expect(pathPair!.weekday.evalWithTransfers.countRaw).toBeGreaterThan(80);
+    const wtc = requireStation(index, 'world-trade-center');
+    const pathPairRaw = evaluatePairFromShard(
+      pathShard,
+      requireFeedStop(wtc, 'path'),
+      requireFeedStop(nwk, 'path'),
+    );
+    expect(pathPairRaw).not.toBeNull();
+    const pathPair = assertDefined(pathPairRaw, 'wtc -> newark');
+    expect(pathPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(80);
   });
 
-  it("evaluates Chicago corridors (CTA fast warm, Purple+Red Howard transfer, Metra+Amtrak)", () => {
+  it('evaluates Chicago corridors (CTA fast warm, Purple+Red Howard transfer, Metra+Amtrak)', () => {
     const index = loadIndex();
-    const cta = loadShard("cta");
-    const metra = loadShard("metra");
-    const amtrak = loadShard("amtrak");
+    const cta = loadShard('cta');
+    const metra = loadShard('metra');
+    const amtrak = loadShard('amtrak');
 
-    const clark = index.stations.find((s) => s.slug === "clark-lake")!;
-    const ohare = index.stations.find((s) => s.slug === "ohare")!;
-    expect(clark?.feedStops?.cta).toBe("40380");
-    expect(ohare?.feedStops?.cta).toBe("40890");
+    const clark = requireStation(index, 'clark-lake');
+    const ohare = requireStation(index, 'ohare');
+    expect(clark.feedStops?.cta).toBe('40380');
+    expect(ohare.feedStops?.cta).toBe('40890');
 
-    const { value: bluePair, medianMs: dtMs } = measureWarmMedianMs(() =>
-      evaluatePairFromShard(cta, "40380", "40890"),
+    const {value: bluePairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
+      evaluatePairFromShard(cta, '40380', '40890'),
     );
 
-    expect(bluePair).not.toBeNull();
+    expect(bluePairRaw).not.toBeNull();
+    const bluePair = assertDefined(bluePairRaw, 'clark-lake -> ohare');
     expect(dtMs).toBeLessThan(25 * CI_TIMING_SCALE);
-    expect(bluePair!.weekday.evalWithTransfers.is247).toBe(true);
-    expect(bluePair!.summary.weekdayGrade).toBe("A★");
-    expect(bluePair!.summary.weekendGrade).toBe("A★");
+    expect(bluePair.weekday.evalWithTransfers.is247).toBe(true);
+    expect(bluePair.summary.weekdayGrade).toBe('A★');
+    expect(bluePair.summary.weekendGrade).toBe('A★');
 
-    const cus = index.stations.find((s) => s.slug === "chicago-union")!;
-    const naperville = index.stations.find((s) => s.slug === "naperville")!;
-    const cusNpv = evaluateTripAcrossShards({
+    const cus = requireStation(index, 'chicago-union');
+    const naperville = requireStation(index, 'naperville');
+    const cusNpvRaw = evaluateTripAcrossShards({
       originSlug: cus.slug,
       originName: cus.name,
       destSlug: naperville.slug,
       destName: naperville.name,
       shardEntries: [
-        { shard: metra, origStopId: cus.feedStops!.metra, destStopId: naperville.feedStops!.metra },
-        { shard: amtrak, origStopId: cus.feedStops!.amtrak, destStopId: naperville.feedStops!.amtrak },
+        {
+          shard: metra,
+          origStopId: requireFeedStop(cus, 'metra'),
+          destStopId: requireFeedStop(naperville, 'metra'),
+        },
+        {
+          shard: amtrak,
+          origStopId: requireFeedStop(cus, 'amtrak'),
+          destStopId: requireFeedStop(naperville, 'amtrak'),
+        },
       ],
     });
-    expect(cusNpv).not.toBeNull();
-    expect(cusNpv!.operators).toEqual(["Metra", "Amtrak"]);
-    expect(cusNpv!.tiers.length).toBe(2);
-    expect(cusNpv!.combined.weekday.countRaw).toBeGreaterThanOrEqual(30);
+    expect(cusNpvRaw).not.toBeNull();
+    const cusNpv = assertDefined(cusNpvRaw, 'cus -> naperville');
+    expect(cusNpv.operators).toEqual(['Metra', 'Amtrak']);
+    expect(cusNpv.tiers.length).toBe(2);
+    expect(cusNpv.combined.weekday.countRaw).toBeGreaterThanOrEqual(30);
 
-    const davis = index.stations.find((s) => s.slug === "davis-evanston")!;
-    const davisClark = evaluatePairFromShard(cta, davis.feedStops!.cta, "40380");
-    expect(davisClark).not.toBeNull();
-    expect(davisClark!.weekday.evalWithTransfers.countRaw).toBeGreaterThan(30);
-    expect(davisClark!.summary.weekendGrade).toBe("—");
+    const davis = requireStation(index, 'davis-evanston');
+    const davisClarkRaw = evaluatePairFromShard(
+      cta,
+      requireFeedStop(davis, 'cta'),
+      '40380',
+    );
+    expect(davisClarkRaw).not.toBeNull();
+    const davisClark = assertDefined(davisClarkRaw, 'davis -> clark');
+    expect(davisClark.weekday.evalWithTransfers.countRaw).toBeGreaterThan(30);
+    expect(davisClark.summary.weekendGrade).toBe('—');
 
-    const roosevelt = index.stations.find((s) => s.slug === "roosevelt-chicago")!;
-    const davisRoosevelt = evaluatePairFromShard(cta, davis.feedStops!.cta, roosevelt.feedStops!.cta);
-    expect(davisRoosevelt).not.toBeNull();
-    expect(davisRoosevelt!.saturday.evalWithTransfers.countRaw).toBeGreaterThan(50);
-    expect(davisRoosevelt!.sunday.evalWithTransfers.countRaw).toBeGreaterThan(50);
+    const roosevelt = requireStation(index, 'roosevelt-chicago');
+    const davisRooseveltRaw = evaluatePairFromShard(
+      cta,
+      requireFeedStop(davis, 'cta'),
+      requireFeedStop(roosevelt, 'cta'),
+    );
+    expect(davisRooseveltRaw).not.toBeNull();
+    const davisRoosevelt = assertDefined(
+      davisRooseveltRaw,
+      'davis -> roosevelt',
+    );
+    expect(davisRoosevelt.saturday.evalWithTransfers.countRaw).toBeGreaterThan(
+      50,
+    );
+    expect(davisRoosevelt.sunday.evalWithTransfers.countRaw).toBeGreaterThan(
+      50,
+    );
   });
 
-  it("evaluates Bay Area expansion feeds (Muni Metro & SMART)", () => {
+  it('evaluates Bay Area expansion feeds (Muni Metro & SMART)', () => {
     const index = loadIndex();
-    const muni = loadShard("muni");
-    const smart = loadShard("smart");
+    const muni = loadShard('muni');
+    const smart = loadShard('smart');
 
-    const embr = index.stations.find((s) => s.slug === "sf-embarcadero")!;
-    const wp = index.stations.find((s) => s.slug === "west-portal")!;
-    const muniPair = evaluatePairFromShard(muni, embr.feedStops!.muni, wp.feedStops!.muni);
-    expect(muniPair).not.toBeNull();
-    expect(muniPair!.weekday.evalWithTransfers.countRaw).toBeGreaterThan(150);
-    expect(muniPair!.summary.weekdayGrade).toBe("B");
+    const embr = requireStation(index, 'sf-embarcadero');
+    const wp = requireStation(index, 'west-portal');
+    const muniPairRaw = evaluatePairFromShard(
+      muni,
+      requireFeedStop(embr, 'muni'),
+      requireFeedStop(wp, 'muni'),
+    );
+    expect(muniPairRaw).not.toBeNull();
+    const muniPair = assertDefined(muniPairRaw, 'embr -> west-portal');
+    expect(muniPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(150);
+    expect(muniPair.summary.weekdayGrade).toBe('B');
 
-    const larkspur = index.stations.find((s) => s.slug === "smart-larkspur")!;
-    const santaRosa = index.stations.find((s) => s.slug === "smart-santa-rosa-downtown")!;
-    const smartPair = evaluatePairFromShard(smart, larkspur.feedStops!.smart, santaRosa.feedStops!.smart);
-    expect(smartPair).not.toBeNull();
-    expect(smartPair!.weekday.evalWithTransfers.countRaw).toBeGreaterThanOrEqual(20);
-    expect(smartPair!.saturday.evalWithTransfers.countRaw).toBeGreaterThanOrEqual(10);
+    const larkspur = requireStation(index, 'smart-larkspur');
+    const santaRosa = requireStation(index, 'smart-santa-rosa-downtown');
+    const smartPairRaw = evaluatePairFromShard(
+      smart,
+      requireFeedStop(larkspur, 'smart'),
+      requireFeedStop(santaRosa, 'smart'),
+    );
+    expect(smartPairRaw).not.toBeNull();
+    const smartPair = assertDefined(smartPairRaw, 'larkspur -> santa-rosa');
+    expect(smartPair.weekday.evalWithTransfers.countRaw).toBeGreaterThanOrEqual(
+      20,
+    );
+    expect(
+      smartPair.saturday.evalWithTransfers.countRaw,
+    ).toBeGreaterThanOrEqual(10);
   });
 
-  it("evaluates full reachable destination lists cleanly for Sunnyvale, Mountain View, and Times Sq", () => {
+  it('evaluates full reachable destination lists cleanly for Sunnyvale, Mountain View, and Times Sq', () => {
     const index = loadIndex();
     const sunnyvale = JSON.parse(
-      fs.readFileSync(path.join(DATA_ROOT, "stations", "sunnyvale.json"), "utf8"),
+      fs.readFileSync(
+        path.join(DATA_ROOT, 'stations', 'sunnyvale.json'),
+        'utf8',
+      ),
     ) as StationHubSnapshot;
 
     expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(22);
     const destSlugs = sunnyvale.destinations.map((d) => d.destSlug);
     for (const expectedSlug of [
-      "san-francisco-4th-king",
-      "millbrae",
-      "redwood-city",
-      "palo-alto",
-      "mountain-view",
-      "san-jose-diridon",
-      "lawrence",
-      "california-avenue",
-      "menlo-park",
-      "broadway",
+      'san-francisco-4th-king',
+      'millbrae',
+      'redwood-city',
+      'palo-alto',
+      'mountain-view',
+      'san-jose-diridon',
+      'lawrence',
+      'california-avenue',
+      'menlo-park',
+      'broadway',
     ]) {
       expect(destSlugs).toContain(expectedSlug);
     }
-    expect(sunnyvale.destinations[0]!.destSlug).toBe("san-francisco-4th-king");
-    expect(sunnyvale.bestByTier.Regional?.wdGrade).toBe("D");
+    expect(
+      assertDefined(sunnyvale.destinations[0], 'sunnyvale.destinations[0]')
+        .destSlug,
+    ).toBe('san-francisco-4th-king');
+    expect(sunnyvale.bestByTier.Regional?.wdGrade).toBe('D');
 
-    const caltrain = loadShard("caltrain");
-    const vta = loadShard("vta");
-    const mta = loadShard("mta-subway");
+    const caltrain = loadShard('caltrain');
+    const vta = loadShard('vta');
+    const mta = loadShard('mta-subway');
     const stationImportance = new Map(
       index.stations.map((s) => [
         s.slug,
-        { isFeatured: s.isFeatured, serviceCount: s.services.length },
+        {isFeatured: s.isFeatured, serviceCount: s.services.length},
       ]),
     );
 
-    const mountainView = index.stations.find((s) => s.slug === "mountain-view")!;
+    const mountainView = requireStation(index, 'mountain-view');
     const mvHub = evaluateStationHubFromShards({
       slug: mountainView.slug,
       name: mountainView.name,
       location: mountainView.location,
       shardEntries: [
-        { shard: caltrain, stopId: mountainView.feedStops!.caltrain },
-        { shard: vta, stopId: mountainView.feedStops!.vta },
+        {shard: caltrain, stopId: requireFeedStop(mountainView, 'caltrain')},
+        {shard: vta, stopId: requireFeedStop(mountainView, 'vta')},
       ],
       stationImportance,
     });
 
     expect(mvHub.destinations.length).toBeGreaterThanOrEqual(45);
     const mvSlugs = mvHub.destinations.map((d) => d.destSlug);
-    const caltrainCount = mvHub.destinations.filter((d) => d.operatorSlug === "caltrain").length;
-    const vtaCount = mvHub.destinations.filter((d) => d.operatorSlug === "vta").length;
+    const caltrainCount = mvHub.destinations.filter(
+      (d) => d.operatorSlug === 'caltrain',
+    ).length;
+    const vtaCount = mvHub.destinations.filter(
+      (d) => d.operatorSlug === 'vta',
+    ).length;
     expect(caltrainCount).toBeGreaterThanOrEqual(20);
     expect(vtaCount).toBeGreaterThanOrEqual(20);
-    expect(mvSlugs).toContain("san-francisco-4th-king");
-    expect(mvSlugs).toContain("san-jose-diridon");
+    expect(mvSlugs).toContain('san-francisco-4th-king');
+    expect(mvSlugs).toContain('san-jose-diridon');
 
     const top16 = mvHub.destinations.slice(0, 16);
-    expect(top16.filter((d) => d.operatorSlug === "caltrain").length).toBeGreaterThanOrEqual(4);
-    expect(top16.filter((d) => d.operatorSlug === "vta").length).toBeGreaterThanOrEqual(4);
+    expect(
+      top16.filter((d) => d.operatorSlug === 'caltrain').length,
+    ).toBeGreaterThanOrEqual(4);
+    expect(
+      top16.filter((d) => d.operatorSlug === 'vta').length,
+    ).toBeGreaterThanOrEqual(4);
 
     // Direct single-pass scoring parity vs. evaluatePairFromShard(..., { allowTransfers: false })
-    const sunnyvaleEntry = index.stations.find((s) => s.slug === "sunnyvale")!;
+    const sunnyvaleEntry = requireStation(index, 'sunnyvale');
     const sunnyvaleDirectHub = evaluateStationHubFromShards({
       slug: sunnyvaleEntry.slug,
       name: sunnyvaleEntry.name,
       location: sunnyvaleEntry.location,
-      shardEntries: [{ shard: caltrain, stopId: sunnyvaleEntry.feedStops!.caltrain }],
+      shardEntries: [
+        {shard: caltrain, stopId: requireFeedStop(sunnyvaleEntry, 'caltrain')},
+      ],
       stationImportance,
       transferUpgradeLimit: 0,
     });
@@ -412,8 +566,8 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
       name: mountainView.name,
       location: mountainView.location,
       shardEntries: [
-        { shard: caltrain, stopId: mountainView.feedStops!.caltrain },
-        { shard: vta, stopId: mountainView.feedStops!.vta },
+        {shard: caltrain, stopId: requireFeedStop(mountainView, 'caltrain')},
+        {shard: vta, stopId: requireFeedStop(mountainView, 'vta')},
       ],
       stationImportance,
       transferUpgradeLimit: 0,
@@ -426,40 +580,76 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
       destSlug: string;
       feedId: string;
     }> = [
-      { hub: sunnyvaleDirectHub, shard: caltrain, origStop: sunnyvaleEntry.feedStops!.caltrain, destSlug: "san-francisco-4th-king", feedId: "caltrain" },
-      { hub: sunnyvaleDirectHub, shard: caltrain, origStop: sunnyvaleEntry.feedStops!.caltrain, destSlug: "palo-alto", feedId: "caltrain" },
-      { hub: sunnyvaleDirectHub, shard: caltrain, origStop: sunnyvaleEntry.feedStops!.caltrain, destSlug: "broadway", feedId: "caltrain" },
-      { hub: mvDirectHub, shard: vta, origStop: mountainView.feedStops!.vta, destSlug: "berryessa", feedId: "vta" },
+      {
+        hub: sunnyvaleDirectHub,
+        shard: caltrain,
+        origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
+        destSlug: 'san-francisco-4th-king',
+        feedId: 'caltrain',
+      },
+      {
+        hub: sunnyvaleDirectHub,
+        shard: caltrain,
+        origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
+        destSlug: 'palo-alto',
+        feedId: 'caltrain',
+      },
+      {
+        hub: sunnyvaleDirectHub,
+        shard: caltrain,
+        origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
+        destSlug: 'broadway',
+        feedId: 'caltrain',
+      },
+      {
+        hub: mvDirectHub,
+        shard: vta,
+        origStop: requireFeedStop(mountainView, 'vta'),
+        destSlug: 'berryessa',
+        feedId: 'vta',
+      },
     ];
     for (const chk of parityChecks) {
-      const destEntry = index.stations.find((s) => s.slug === chk.destSlug)!;
-      const pair = evaluatePairFromShard(
-        chk.shard,
-        chk.origStop,
-        destEntry.feedStops![chk.feedId],
-        { allowTransfers: false },
-      )!;
-      const row = chk.hub.destinations.find(
-        (d) => d.destSlug === chk.destSlug && d.operatorSlug === chk.feedId,
-      )!;
+      const destEntry = requireStation(index, chk.destSlug);
+      const pair = assertDefined(
+        evaluatePairFromShard(
+          chk.shard,
+          chk.origStop,
+          requireFeedStop(destEntry, chk.feedId),
+          {allowTransfers: false},
+        ),
+        `pair ${chk.destSlug}`,
+      );
+      const row = assertDefined(
+        chk.hub.destinations.find(
+          (d) => d.destSlug === chk.destSlug && d.operatorSlug === chk.feedId,
+        ),
+        `row ${chk.destSlug}`,
+      );
       expect(row).toBeDefined();
       expect(row.wdGrade).toBe(pair.summary.weekdayGrade);
       expect(row.weGrade).toBe(pair.summary.weekendGrade);
       if (pair.summary.weekdayHEff !== null) {
-        expect(Math.abs((row.wdHEff ?? 0) - pair.summary.weekdayHEff)).toBeLessThanOrEqual(0.1);
+        expect(
+          Math.abs((row.wdHEff ?? 0) - pair.summary.weekdayHEff),
+        ).toBeLessThanOrEqual(0.1);
       }
       if (pair.summary.weekendHEff !== null) {
-        expect(Math.abs((row.weHEff ?? 0) - pair.summary.weekendHEff)).toBeLessThanOrEqual(0.1);
+        expect(
+          Math.abs((row.weHEff ?? 0) - pair.summary.weekendHEff),
+        ).toBeLessThanOrEqual(0.1);
       }
     }
 
-    const timesSq = index.stations.find((s) => s.slug === "times-sq-42-st")!;
+    const timesSq = requireStation(index, 'times-sq-42-st');
     const t0 = performance.now();
     const timesSqHub = evaluateStationHubFromShards({
       slug: timesSq.slug,
       name: timesSq.name,
       location: timesSq.location,
-      shardEntries: [{ shard: mta, stopId: timesSq.feedStops!["mta-subway"] }],
+      shardEntries: [
+        {shard: mta, stopId: requireFeedStop(timesSq, 'mta-subway')},
+      ],
       stationImportance,
     });
     const elapsedMs = performance.now() - t0;
@@ -468,53 +658,80 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
 
     // Verify compiled & dynamic serviceLines structure and track ordering
     const timesSqCompiled = JSON.parse(
-      fs.readFileSync(path.join(DATA_ROOT, "stations", "times-sq-42-st.json"), "utf8"),
+      fs.readFileSync(
+        path.join(DATA_ROOT, 'stations', 'times-sq-42-st.json'),
+        'utf8',
+      ),
     ) as StationHubSnapshot;
     const tsqLines = timesSqCompiled.serviceLines ?? [];
     expect(tsqLines.map((l) => l.shortName)).toEqual([
-      "1",
-      "2",
-      "3",
-      "7",
-      "A",
-      "C",
-      "E",
-      "N",
-      "Q",
-      "R",
-      "W",
-      "S",
+      '1',
+      '2',
+      '3',
+      '7',
+      'A',
+      'C',
+      'E',
+      'N',
+      'Q',
+      'R',
+      'W',
+      'S',
     ]);
-    const rLine = tsqLines.find((l) => l.shortName === "R")!;
+    const rLine = assertDefined(
+      tsqLines.find((l) => l.shortName === 'R'),
+      'R line',
+    );
     expect(rLine.branches.length).toBe(2);
-    expect(rLine.branches.some((b) => /Forest Hills/i.test(b.directionLabel))).toBe(true);
-    expect(rLine.branches.some((b) => /Bay Ridge/i.test(b.directionLabel))).toBe(true);
-    const sLine = tsqLines.find((l) => l.shortName === "S")!;
+    expect(
+      rLine.branches.some((b) => /Forest Hills/i.test(b.directionLabel)),
+    ).toBe(true);
+    expect(
+      rLine.branches.some((b) => /Bay Ridge/i.test(b.directionLabel)),
+    ).toBe(true);
+    const sLine = assertDefined(
+      tsqLines.find((l) => l.shortName === 'S'),
+      'S line',
+    );
     expect(sLine.branches.length).toBe(1);
-    expect(sLine.branches[0]!.directionLabel).toContain("Grand Central");
+    expect(
+      assertDefined(sLine.branches[0], 'sLine.branches[0]').directionLabel,
+    ).toContain('Grand Central');
 
     const sunnyLines = sunnyvale.serviceLines ?? [];
     expect(sunnyLines.length).toBe(1);
-    expect(sunnyLines[0]!.shortName).toBe("Caltrain");
-    expect(sunnyLines[0]!.branches.length).toBe(2);
-    const nbBranch = sunnyLines[0]!.branches.find((b) =>
-      /San Francisco 4th & King/i.test(b.directionLabel),
-    )!;
-    const sbBranch = sunnyLines[0]!.branches.find((b) =>
-      !/San Francisco 4th & King/i.test(b.directionLabel),
-    )!;
+    const sunnyLine0 = assertDefined(sunnyLines[0], 'sunnyLines[0]');
+    expect(sunnyLine0.shortName).toBe('Caltrain');
+    expect(sunnyLine0.branches.length).toBe(2);
+    const nbBranch = assertDefined(
+      sunnyLine0.branches.find((b) =>
+        /San Francisco 4th & King/i.test(b.directionLabel),
+      ),
+      'nbBranch',
+    );
+    const sbBranch = assertDefined(
+      sunnyLine0.branches.find(
+        (b) => !/San Francisco 4th & King/i.test(b.directionLabel),
+      ),
+      'sbBranch',
+    );
     expect(nbBranch.destSlugs.length).toBe(19);
-    expect(nbBranch.destSlugs[0]).toBe("mountain-view");
-    expect(nbBranch.destSlugs[nbBranch.destSlugs.length - 1]).toBe("san-francisco-4th-king");
-    const brIdx = nbBranch.destSlugs.indexOf("broadway");
+    expect(nbBranch.destSlugs[0]).toBe('mountain-view');
+    expect(nbBranch.destSlugs[nbBranch.destSlugs.length - 1]).toBe(
+      'san-francisco-4th-king',
+    );
+    const brIdx = nbBranch.destSlugs.indexOf('broadway');
     expect(brIdx).toBeGreaterThan(0);
-    expect(nbBranch.destSlugs[brIdx - 1]).toBe("burlingame");
-    expect(nbBranch.destSlugs[brIdx + 1]).toBe("millbrae");
+    expect(nbBranch.destSlugs[brIdx - 1]).toBe('burlingame');
+    expect(nbBranch.destSlugs[brIdx + 1]).toBe('millbrae');
     expect(sbBranch.destSlugs.length).toBe(5);
-    expect(sbBranch.destSlugs[0]).toBe("lawrence");
+    expect(sbBranch.destSlugs[0]).toBe('lawrence');
 
     const mvLines = mvHub.serviceLines ?? [];
-    expect(mvLines.map((l) => l.shortName)).toEqual(["Caltrain", "Orange Line"]);
+    expect(mvLines.map((l) => l.shortName)).toEqual([
+      'Caltrain',
+      'Orange Line',
+    ]);
     const mvDestKeys = new Set(
       mvHub.destinations.map((d) => `${d.operatorSlug}:${d.destSlug}`),
     );
@@ -527,14 +744,25 @@ describe("Full-network schedule shards & on-demand evaluation", () => {
     }
 
     const nyPenn = JSON.parse(
-      fs.readFileSync(path.join(DATA_ROOT, "stations", "ny-moynihan.json"), "utf8"),
+      fs.readFileSync(
+        path.join(DATA_ROOT, 'stations', 'ny-moynihan.json'),
+        'utf8',
+      ),
     ) as StationHubSnapshot;
-    expect((nyPenn.serviceLines ?? []).some((l) => l.shortName === "NJCL")).toBe(true);
+    expect(
+      (nyPenn.serviceLines ?? []).some((l) => l.shortName === 'NJCL'),
+    ).toBe(true);
 
     const sjd = JSON.parse(
-      fs.readFileSync(path.join(DATA_ROOT, "stations", "san-jose-diridon.json"), "utf8"),
+      fs.readFileSync(
+        path.join(DATA_ROOT, 'stations', 'san-jose-diridon.json'),
+        'utf8',
+      ),
     ) as StationHubSnapshot;
-    const sjdGreen = (sjd.serviceLines ?? []).find((l) => l.operatorSlug === "vta")!;
+    const sjdGreen = assertDefined(
+      (sjd.serviceLines ?? []).find((l) => l.operatorSlug === 'vta'),
+      'sjdGreen',
+    );
     for (const br of sjdGreen.branches) {
       expect(br.directionLabel).not.toMatch(/NOT A PUBLIC STOP/i);
     }

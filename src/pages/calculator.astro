@@ -1,6 +1,6 @@
 ---
-import CalculatorApp from "../islands/CalculatorApp.tsx";
-import BaseLayout from "../layouts/BaseLayout.astro";
+import {CalculatorApp} from '../islands/CalculatorApp.tsx';
+import BaseLayout from '../layouts/BaseLayout.astro';
 
 export const prerender = true;
 ---
@@ -10,7 +10,7 @@ export const prerender = true;
   description="Drop any agency GTFS .zip feed directly in your browser (zero server upload) or simulate timetable schedules and +1 train interventions."
   activeNav="home"
 >
-  <div style="padding:26px 20px 44px;">
+  <div class="page-wrap page-wrap--calc">
     <div class="container-wide">
       <CalculatorApp client:load />
     </div>

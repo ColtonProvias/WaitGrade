@@ -1,44 +1,57 @@
-import { unzipSync } from "fflate";
-import { mod1440, roundTo } from "./headway.js";
-import { computeHEff } from "./headway.js";
-import { buildOdSummary, filterAndScoreItineraries } from "./pareto.js";
-import { formatDisplayGrade, gradeForHEff, pickWorseDay, tierForDistance } from "./tiers.js";
+import {unzipSync} from 'fflate';
+import {mod1440, roundTo} from './headway.js';
+import {computeHEff} from './headway.js';
+import {buildOdSummary, filterAndScoreItineraries} from './pareto.js';
+import {
+  formatDisplayGrade,
+  gradeForHEff,
+  pickWorseDay,
+  tierForDistance,
+} from './tiers.js';
 import type {
   DistanceTier,
+  HeadwayMetrics,
   Itinerary,
   LineCorridorSummary,
   LineDayStationStats,
   LineStationRow,
   OdDayEvaluation,
   OdSummary,
-} from "./types.js";
+} from './types.js';
 
 const NEEDED_GTFS_FILES = new Set([
-  "feed_info.txt",
-  "routes.txt",
-  "stops.txt",
-  "trips.txt",
-  "stop_times.txt",
-  "calendar.txt",
-  "calendar_dates.txt",
-  "transfers.txt",
-  "shapes.txt",
+  'feed_info.txt',
+  'routes.txt',
+  'stops.txt',
+  'trips.txt',
+  'stop_times.txt',
+  'calendar.txt',
+  'calendar_dates.txt',
+  'transfers.txt',
+  'shapes.txt',
 ]);
 
+/** Representative service date and active service IDs for a day bucket. */
 export interface RepresentativeDayInfo {
   date: string;
   tripCount: number;
   services: Set<string>;
 }
 
-export type RepresentativeDatesMap = Record<"weekday" | "saturday" | "sunday", RepresentativeDayInfo>;
+/** Selected representative weekday, Saturday, and Sunday dates for a feed. */
+export type RepresentativeDatesMap = Record<
+  'weekday' | 'saturday' | 'sunday',
+  RepresentativeDayInfo
+>;
 
+/** Canonical physical station name and coordinates merged across child stops. */
 export interface CanonicalStationMeta {
   name: string;
   lat: number;
   lon: number;
 }
 
+/** Parsed GTFS route metadata from `routes.txt`. */
 export interface RouteMeta {
   routeId: string;
   shortName: string;
@@ -47,6 +60,7 @@ export interface RouteMeta {
   color: string;
 }
 
+/** Parsed GTFS trip metadata from `trips.txt`. */
 export interface TripMeta {
   tripId: string;
   routeId: string;
@@ -55,6 +69,7 @@ export interface TripMeta {
   directionId: string;
 }
 
+/** Normalized stop-time tuple within a trip sequence. */
 export interface TripStopTuple {
   seq: number;
   canonId: string;
@@ -63,6 +78,7 @@ export interface TripStopTuple {
   rawStopId: string;
 }
 
+/** Single-day origin-destination evaluation output from a full GTFS feed. */
 export interface OdEvalResult {
   origin: string;
   destination: string;
@@ -77,6 +93,7 @@ export interface OdEvalResult {
   transferCandidates: Itinerary[];
 }
 
+/** Multi-day origin-destination evaluation summary from a full GTFS feed. */
 export interface OdSummarizeResult {
   feed: string;
   origin: string;
@@ -86,13 +103,31 @@ export interface OdSummarizeResult {
   distanceKm: number;
   distanceSource: string;
   tier: DistanceTier;
-  weekday: { date: string; withTransfers: OdDayEvaluation; directOnly: OdDayEvaluation };
-  saturday: { date: string; withTransfers: OdDayEvaluation; directOnly: OdDayEvaluation };
-  sunday: { date: string; withTransfers: OdDayEvaluation; directOnly: OdDayEvaluation };
+  weekday: {
+    date: string;
+    withTransfers: OdDayEvaluation;
+    directOnly: OdDayEvaluation;
+  };
+  saturday: {
+    date: string;
+    withTransfers: OdDayEvaluation;
+    directOnly: OdDayEvaluation;
+  };
+  sunday: {
+    date: string;
+    withTransfers: OdDayEvaluation;
+    directOnly: OdDayEvaluation;
+  };
   summary: OdSummary;
 }
 
-export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+/** Computes great-circle Haversine distance in kilometers between two coordinates. */
+export function haversineKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
   const r = 6371.0088;
   const rad = Math.PI / 180;
   const p1 = lat1 * rad;
@@ -105,18 +140,26 @@ export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: numb
   return 2 * r * Math.asin(Math.min(1.0, Math.sqrt(a)));
 }
 
+/** Parses a GTFS `HH:MM:SS` time string (supporting `>= 24:00:00`) into minutes. */
 export function parseGtfsTime(ts: string): number | null {
   const s = ts.trim();
-  if (!s) return null;
-  const parts = s.split(":");
-  if (parts.length !== 3) return null;
+  if (!s) {
+    return null;
+  }
+  const parts = s.split(':');
+  if (parts.length !== 3) {
+    return null;
+  }
   const h = Number.parseInt(parts[0], 10);
   const m = Number.parseInt(parts[1], 10);
   const sec = Number.parseFloat(parts[2]);
-  if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(sec)) return null;
+  if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(sec)) {
+    return null;
+  }
   return h * 60.0 + m + sec / 60.0;
 }
 
+/** Generates sorted departures mod 1440 from piecewise headway blocks. */
 export function makePiecewiseDepartures(
   startHm: readonly [number, number],
   endHm: readonly [number, number],
@@ -140,7 +183,7 @@ function parseCsvLine(line: string): string[] {
   const fields: string[] = [];
   const len = line.length;
   let i = 0;
-  let field = "";
+  let field = '';
   let inQuotes = false;
 
   while (i < len) {
@@ -161,10 +204,10 @@ function parseCsvLine(line: string): string[] {
     } else {
       if (ch === 44) {
         fields.push(field.trim());
-        field = "";
+        field = '';
         i++;
       } else if (ch === 34 && field.trim().length === 0) {
-        field = "";
+        field = '';
         inQuotes = true;
         i++;
       } else {
@@ -184,21 +227,27 @@ function forEachCsvRow(
   bytes: Uint8Array | undefined,
   onRow: (row: string[], colIdx: Record<string, number>) => void,
 ): void {
-  if (!bytes || bytes.length === 0) return;
+  if (!bytes || bytes.length === 0) {
+    return;
+  }
 
-  const decoder = new TextDecoder("utf-8");
+  const decoder = new TextDecoder('utf-8');
   const CHUNK_SIZE = 2 * 1024 * 1024;
   let offset = 0;
-  let carry = "";
+  let carry = '';
   let colIdx: Record<string, number> | null = null;
 
   const processLine = (rawLine: string, isFirst: boolean) => {
     let line = rawLine;
-    if (line.endsWith("\r")) line = line.slice(0, -1);
+    if (line.endsWith('\r')) {
+      line = line.slice(0, -1);
+    }
     if (isFirst && line.charCodeAt(0) === 0xfeff) {
       line = line.slice(1);
     }
-    if (!line.trim()) return;
+    if (!line.trim()) {
+      return;
+    }
 
     const cols = parseCsvLine(line);
     if (colIdx === null) {
@@ -215,16 +264,16 @@ function forEachCsvRow(
   while (offset < bytes.length) {
     const end = Math.min(bytes.length, offset + CHUNK_SIZE);
     const slice = bytes.subarray(offset, end);
-    const text = carry + decoder.decode(slice, { stream: end < bytes.length });
+    const text = carry + decoder.decode(slice, {stream: end < bytes.length});
     offset = end;
 
     let lineStart = 0;
-    let nl = text.indexOf("\n", lineStart);
+    let nl = text.indexOf('\n', lineStart);
     while (nl !== -1) {
       processLine(text.slice(lineStart, nl), isFirstLine);
       isFirstLine = false;
       lineStart = nl + 1;
-      nl = text.indexOf("\n", lineStart);
+      nl = text.indexOf('\n', lineStart);
     }
     carry = text.slice(lineStart);
   }
@@ -242,7 +291,7 @@ function parseYmdUtc(ymd: string): number {
 }
 
 function parseIsoUtc(iso: string): number {
-  const [y, m, d] = iso.split("-").map((v) => Number.parseInt(v, 10));
+  const [y, m, d] = iso.split('-').map((v) => Number.parseInt(v, 10));
   return Date.UTC(y, m - 1, d);
 }
 
@@ -252,46 +301,69 @@ function formatUtcIso(ms: number): string {
 
 function formatUtcYmd(ms: number): string {
   const iso = formatUtcIso(ms);
-  return iso.replace(/-/g, "");
+  return iso.replace(/-/g, '');
 }
 
 function medianNumber(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return sorted.length % 2 === 1
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+/** In-memory GTFS .zip feed parser and WaitGrade corridor evaluator. */
 export class GtfsFeed {
   readonly name: string;
   readonly railOnly: boolean;
   readonly excludeRouteTypes: ReadonlySet<string>;
 
-  readonly stops = new Map<string, { stopId: string; stopName: string; lat: number; lon: number; locationType: string; parentStation: string }>();
+  readonly stops = new Map<
+    string,
+    {
+      stopId: string;
+      stopName: string;
+      lat: number;
+      lon: number;
+      locationType: string;
+      parentStation: string;
+    }
+  >();
   readonly canonicalMeta = new Map<string, CanonicalStationMeta>();
   readonly stopToCanon = new Map<string, string>();
   readonly routes = new Map<string, RouteMeta>();
   readonly trips = new Map<string, TripMeta>();
   readonly tripStops = new Map<string, TripStopTuple[]>();
-  readonly shapeCumKm = new Map<string, Array<{ lat: number; lon: number; cumKm: number }>>();
-  readonly transfers: Array<{ fromStopId: string; toStopId: string; minTransferTime: string }> = [];
+  readonly shapeCumKm = new Map<
+    string,
+    Array<{lat: number; lon: number; cumKm: number}>
+  >();
+  readonly transfers: Array<{
+    fromStopId: string;
+    toStopId: string;
+    minTransferTime: string;
+  }> = [];
   readonly calendar: Array<{
     serviceId: string;
     startDate: string;
     endDate: string;
     days: [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
   }> = [];
-  readonly calendarDates = new Map<string, Array<{ serviceId: string; exceptionType: string }>>();
+  readonly calendarDates = new Map<
+    string,
+    Array<{serviceId: string; exceptionType: string}>
+  >();
   feedInfo: Record<string, string> = {};
 
   constructor(
     name: string,
     zipBytes: Uint8Array,
-    options?: { railOnly?: boolean; excludeRouteTypes?: readonly string[] },
+    options?: {railOnly?: boolean; excludeRouteTypes?: readonly string[]},
   ) {
     this.name = name;
     this.railOnly = options?.railOnly ?? true;
     this.excludeRouteTypes = new Set(
-      options?.excludeRouteTypes ?? (this.railOnly ? ["3"] : []),
+      options?.excludeRouteTypes ?? (this.railOnly ? ['3'] : []),
     );
     this.load(zipBytes);
   }
@@ -299,14 +371,16 @@ export class GtfsFeed {
   private pickFileEntries(zipBytes: Uint8Array): Map<string, Uint8Array> {
     const rawEntries = unzipSync(zipBytes, {
       filter: (file) => {
-        const base = file.name.split("/").pop()?.toLowerCase() ?? "";
+        const base = file.name.split('/').pop()?.toLowerCase() ?? '';
         return NEEDED_GTFS_FILES.has(base);
       },
     });
     const out = new Map<string, Uint8Array>();
     for (const [entryPath, data] of Object.entries(rawEntries)) {
-      const base = entryPath.split("/").pop()?.toLowerCase() ?? "";
-      if (!NEEDED_GTFS_FILES.has(base)) continue;
+      const base = entryPath.split('/').pop()?.toLowerCase() ?? '';
+      if (!NEEDED_GTFS_FILES.has(base)) {
+        continue;
+      }
       if (!out.has(base)) {
         out.set(base, data);
       }
@@ -318,96 +392,123 @@ export class GtfsFeed {
     const files = this.pickFileEntries(zipBytes);
 
     // 1. feed_info.txt
-    forEachCsvRow(files.get("feed_info.txt"), (row, cols) => {
-      if (Object.keys(this.feedInfo).length > 0) return;
+    forEachCsvRow(files.get('feed_info.txt'), (row, cols) => {
+      if (Object.keys(this.feedInfo).length > 0) {
+        return;
+      }
       for (const [k, idx] of Object.entries(cols)) {
-        this.feedInfo[k] = row[idx] ?? "";
+        this.feedInfo[k] = row[idx] ?? '';
       }
     });
 
     // 2. routes.txt
-    forEachCsvRow(files.get("routes.txt"), (row, cols) => {
-      const routeId = row[cols["route_id"]] ?? "";
-      if (!routeId) return;
+    forEachCsvRow(files.get('routes.txt'), (row, cols) => {
+      const routeId = row[cols['route_id']] ?? '';
+      if (!routeId) {
+        return;
+      }
       this.routes.set(routeId, {
         routeId,
-        shortName: row[cols["route_short_name"]] ?? "",
-        longName: row[cols["route_long_name"]] ?? "",
-        routeType: row[cols["route_type"]] ?? "",
-        color: row[cols["route_color"]] ?? "",
+        shortName: row[cols['route_short_name']] ?? '',
+        longName: row[cols['route_long_name']] ?? '',
+        routeType: row[cols['route_type']] ?? '',
+        color: row[cols['route_color']] ?? '',
       });
     });
 
     // 3. stops.txt
-    forEachCsvRow(files.get("stops.txt"), (row, cols) => {
-      const stopId = row[cols["stop_id"]] ?? "";
-      if (!stopId) return;
-      const lat = Number.parseFloat(row[cols["stop_lat"]] ?? "0");
-      const lon = Number.parseFloat(row[cols["stop_lon"]] ?? "0");
+    forEachCsvRow(files.get('stops.txt'), (row, cols) => {
+      const stopId = row[cols['stop_id']] ?? '';
+      if (!stopId) {
+        return;
+      }
+      const lat = Number.parseFloat(row[cols['stop_lat']] ?? '0');
+      const lon = Number.parseFloat(row[cols['stop_lon']] ?? '0');
       this.stops.set(stopId, {
         stopId,
-        stopName: row[cols["stop_name"]] ?? stopId,
+        stopName: row[cols['stop_name']] ?? stopId,
         lat: Number.isNaN(lat) ? 0 : lat,
         lon: Number.isNaN(lon) ? 0 : lon,
-        locationType: (row[cols["location_type"]] ?? "").trim(),
-        parentStation: (row[cols["parent_station"]] ?? "").trim(),
+        locationType: (row[cols['location_type']] ?? '').trim(),
+        parentStation: (row[cols['parent_station']] ?? '').trim(),
       });
     });
 
     for (const s of this.stops.values()) {
-      if (s.locationType === "1") {
+      if (s.locationType === '1') {
         this.stopToCanon.set(s.stopId, s.stopId);
-        this.canonicalMeta.set(s.stopId, { name: s.stopName, lat: s.lat, lon: s.lon });
+        this.canonicalMeta.set(s.stopId, {
+          name: s.stopName,
+          lat: s.lat,
+          lon: s.lon,
+        });
       } else {
         const cid = s.parentStation || s.stopId;
         this.stopToCanon.set(s.stopId, cid);
         if (!this.canonicalMeta.has(cid)) {
           const parent = this.stops.get(cid) ?? s;
-          this.canonicalMeta.set(cid, { name: parent.stopName, lat: parent.lat, lon: parent.lon });
+          this.canonicalMeta.set(cid, {
+            name: parent.stopName,
+            lat: parent.lat,
+            lon: parent.lon,
+          });
         }
       }
     }
 
     // 4. trips.txt (skip bus/excluded route types before stop_times scan)
     const usedShapes = new Set<string>();
-    forEachCsvRow(files.get("trips.txt"), (row, cols) => {
-      const tripId = row[cols["trip_id"]] ?? "";
-      const routeId = row[cols["route_id"]] ?? "";
-      if (!tripId) return;
-      const rtype = this.routes.get(routeId)?.routeType ?? "";
-      if (this.excludeRouteTypes.has(rtype)) return;
-      const shapeId = (row[cols["shape_id"]] ?? "").trim();
-      if (shapeId) usedShapes.add(shapeId);
+    forEachCsvRow(files.get('trips.txt'), (row, cols) => {
+      const tripId = row[cols['trip_id']] ?? '';
+      const routeId = row[cols['route_id']] ?? '';
+      if (!tripId) {
+        return;
+      }
+      const rtype = this.routes.get(routeId)?.routeType ?? '';
+      if (this.excludeRouteTypes.has(rtype)) {
+        return;
+      }
+      const shapeId = (row[cols['shape_id']] ?? '').trim();
+      if (shapeId) {
+        usedShapes.add(shapeId);
+      }
       this.trips.set(tripId, {
         tripId,
         routeId,
-        serviceId: row[cols["service_id"]] ?? "",
+        serviceId: row[cols['service_id']] ?? '',
         shapeId,
-        directionId: (row[cols["direction_id"]] ?? "").trim(),
+        directionId: (row[cols['direction_id']] ?? '').trim(),
       });
     });
 
     // 5. stop_times.txt (stream line-by-line, skip unused trips immediately)
-    forEachCsvRow(files.get("stop_times.txt"), (row, cols) => {
-      const tripId = row[cols["trip_id"]] ?? "";
-      if (!this.trips.has(tripId)) return;
+    forEachCsvRow(files.get('stop_times.txt'), (row, cols) => {
+      const tripId = row[cols['trip_id']] ?? '';
+      if (!this.trips.has(tripId)) {
+        return;
+      }
 
-      let arr = parseGtfsTime(row[cols["arrival_time"]] ?? "");
-      let dep = parseGtfsTime(row[cols["departure_time"]] ?? "");
-      if (arr === null && dep !== null) arr = dep;
-      else if (dep === null && arr !== null) dep = arr;
-      if (arr === null || dep === null) return;
+      let arr = parseGtfsTime(row[cols['arrival_time']] ?? '');
+      let dep = parseGtfsTime(row[cols['departure_time']] ?? '');
+      if (arr === null && dep !== null) {
+        arr = dep;
+      } else if (dep === null && arr !== null) {
+        dep = arr;
+      }
+      if (arr === null || dep === null) {
+        return;
+      }
 
-      const rawStopId = row[cols["stop_id"]] ?? "";
+      const rawStopId = row[cols['stop_id']] ?? '';
       const canonId = this.stopToCanon.get(rawStopId) ?? rawStopId;
-      const seq = Number.parseInt(row[cols["stop_sequence"]] ?? "0", 10);
+      const seq = Number.parseInt(row[cols['stop_sequence']] ?? '0', 10);
 
       let list = this.tripStops.get(tripId);
       if (!list) {
         list = [];
         this.tripStops.set(tripId, list);
       }
-      list.push({ seq, canonId, arrMin: arr, depMin: dep, rawStopId });
+      list.push({seq, canonId, arrMin: arr, depMin: dep, rawStopId});
     });
 
     for (const list of this.tripStops.values()) {
@@ -415,75 +516,89 @@ export class GtfsFeed {
     }
 
     // 6. calendar.txt & calendar_dates.txt
-    forEachCsvRow(files.get("calendar.txt"), (row, cols) => {
-      const serviceId = row[cols["service_id"]] ?? "";
-      if (!serviceId) return;
+    forEachCsvRow(files.get('calendar.txt'), (row, cols) => {
+      const serviceId = row[cols['service_id']] ?? '';
+      if (!serviceId) {
+        return;
+      }
       // Indexed by JS getUTCDay(): 0=Sun, 1=Mon, ..., 6=Sat
       this.calendar.push({
         serviceId,
-        startDate: (row[cols["start_date"]] ?? "").trim(),
-        endDate: (row[cols["end_date"]] ?? "").trim(),
+        startDate: (row[cols['start_date']] ?? '').trim(),
+        endDate: (row[cols['end_date']] ?? '').trim(),
         days: [
-          row[cols["sunday"]] === "1",
-          row[cols["monday"]] === "1",
-          row[cols["tuesday"]] === "1",
-          row[cols["wednesday"]] === "1",
-          row[cols["thursday"]] === "1",
-          row[cols["friday"]] === "1",
-          row[cols["saturday"]] === "1",
+          row[cols['sunday']] === '1',
+          row[cols['monday']] === '1',
+          row[cols['tuesday']] === '1',
+          row[cols['wednesday']] === '1',
+          row[cols['thursday']] === '1',
+          row[cols['friday']] === '1',
+          row[cols['saturday']] === '1',
         ],
       });
     });
 
-    forEachCsvRow(files.get("calendar_dates.txt"), (row, cols) => {
-      const ds = (row[cols["date"]] ?? "").trim();
-      const serviceId = row[cols["service_id"]] ?? "";
-      const exceptionType = (row[cols["exception_type"]] ?? "").trim();
-      if (!ds || !serviceId) return;
+    forEachCsvRow(files.get('calendar_dates.txt'), (row, cols) => {
+      const ds = (row[cols['date']] ?? '').trim();
+      const serviceId = row[cols['service_id']] ?? '';
+      const exceptionType = (row[cols['exception_type']] ?? '').trim();
+      if (!ds || !serviceId) {
+        return;
+      }
       let list = this.calendarDates.get(ds);
       if (!list) {
         list = [];
         this.calendarDates.set(ds, list);
       }
-      list.push({ serviceId, exceptionType });
+      list.push({serviceId, exceptionType});
     });
 
     // 7. transfers.txt
-    forEachCsvRow(files.get("transfers.txt"), (row, cols) => {
-      const fromStopId = row[cols["from_stop_id"]] ?? "";
-      const toStopId = row[cols["to_stop_id"]] ?? "";
-      const minTransferTime = (row[cols["min_transfer_time"]] ?? "").trim();
+    forEachCsvRow(files.get('transfers.txt'), (row, cols) => {
+      const fromStopId = row[cols['from_stop_id']] ?? '';
+      const toStopId = row[cols['to_stop_id']] ?? '';
+      const minTransferTime = (row[cols['min_transfer_time']] ?? '').trim();
       if (fromStopId && toStopId) {
-        this.transfers.push({ fromStopId, toStopId, minTransferTime });
+        this.transfers.push({fromStopId, toStopId, minTransferTime});
       }
     });
 
     // 8. shapes.txt (only shapes referenced by rail trips)
-    if (usedShapes.size > 0 && files.has("shapes.txt")) {
-      const rawShapes = new Map<string, Array<{ seq: number; lat: number; lon: number }>>();
-      forEachCsvRow(files.get("shapes.txt"), (row, cols) => {
-        const shid = (row[cols["shape_id"]] ?? "").trim();
-        if (!usedShapes.has(shid)) return;
-        const seq = Number.parseInt(row[cols["shape_pt_sequence"]] ?? "0", 10);
-        const lat = Number.parseFloat(row[cols["shape_pt_lat"]] ?? "0");
-        const lon = Number.parseFloat(row[cols["shape_pt_lon"]] ?? "0");
+    if (usedShapes.size > 0 && files.has('shapes.txt')) {
+      const rawShapes = new Map<
+        string,
+        Array<{seq: number; lat: number; lon: number}>
+      >();
+      forEachCsvRow(files.get('shapes.txt'), (row, cols) => {
+        const shid = (row[cols['shape_id']] ?? '').trim();
+        if (!usedShapes.has(shid)) {
+          return;
+        }
+        const seq = Number.parseInt(row[cols['shape_pt_sequence']] ?? '0', 10);
+        const lat = Number.parseFloat(row[cols['shape_pt_lat']] ?? '0');
+        const lon = Number.parseFloat(row[cols['shape_pt_lon']] ?? '0');
         let arr = rawShapes.get(shid);
         if (!arr) {
           arr = [];
           rawShapes.set(shid, arr);
         }
-        arr.push({ seq, lat, lon });
+        arr.push({seq, lat, lon});
       });
 
       for (const [shid, pts] of rawShapes.entries()) {
         pts.sort((a, b) => a.seq - b.seq);
         let cumKm = 0;
-        const out: Array<{ lat: number; lon: number; cumKm: number }> = new Array(pts.length);
+        const out: Array<{lat: number; lon: number; cumKm: number}> = [];
         for (let idx = 0; idx < pts.length; idx++) {
           if (idx > 0) {
-            cumKm += haversineKm(pts[idx - 1].lat, pts[idx - 1].lon, pts[idx].lat, pts[idx].lon);
+            cumKm += haversineKm(
+              pts[idx - 1].lat,
+              pts[idx - 1].lon,
+              pts[idx].lat,
+              pts[idx].lon,
+            );
           }
-          out[idx] = { lat: pts[idx].lat, lon: pts[idx].lon, cumKm };
+          out.push({lat: pts[idx].lat, lon: pts[idx].lon, cumKm});
         }
         this.shapeCumKm.set(shid, out);
       }
@@ -500,29 +615,40 @@ export class GtfsFeed {
       }
     }
     for (const ex of this.calendarDates.get(ds) ?? []) {
-      if (ex.exceptionType === "1") active.add(ex.serviceId);
-      else if (ex.exceptionType === "2") active.delete(ex.serviceId);
+      if (ex.exceptionType === '1') {
+        active.add(ex.serviceId);
+      } else if (ex.exceptionType === '2') {
+        active.delete(ex.serviceId);
+      }
     }
     return active;
   }
 
-  pickRepresentativeDates(targetIsoDate = "2026-12-09"): RepresentativeDatesMap {
+  pickRepresentativeDates(
+    targetIsoDate = '2026-12-09',
+  ): RepresentativeDatesMap {
     const DAY_MS = 86_400_000;
     const targetMs = parseIsoUtc(targetIsoDate);
 
     const allMs: number[] = [];
     for (const row of this.calendar) {
-      if (row.startDate.length === 8) allMs.push(parseYmdUtc(row.startDate));
-      if (row.endDate.length === 8) allMs.push(parseYmdUtc(row.endDate));
+      if (row.startDate.length === 8) {
+        allMs.push(parseYmdUtc(row.startDate));
+      }
+      if (row.endDate.length === 8) {
+        allMs.push(parseYmdUtc(row.endDate));
+      }
     }
     for (const ds of this.calendarDates.keys()) {
-      if (ds.length === 8) allMs.push(parseYmdUtc(ds));
+      if (ds.length === 8) {
+        allMs.push(parseYmdUtc(ds));
+      }
     }
     if (allMs.length === 0) {
       return {
-        weekday: { date: targetIsoDate, tripCount: 0, services: new Set() },
-        saturday: { date: targetIsoDate, tripCount: 0, services: new Set() },
-        sunday: { date: targetIsoDate, tripCount: 0, services: new Set() },
+        weekday: {date: targetIsoDate, tripCount: 0, services: new Set()},
+        saturday: {date: targetIsoDate, tripCount: 0, services: new Set()},
+        sunday: {date: targetIsoDate, tripCount: 0, services: new Set()},
       };
     }
 
@@ -540,34 +666,46 @@ export class GtfsFeed {
       tripsPerSvc.set(t.serviceId, (tripsPerSvc.get(t.serviceId) ?? 0) + 1);
     }
 
-    type BucketItem = { ms: number; tripCount: number; services: Set<string> };
-    const buckets: Record<"weekday" | "saturday" | "sunday", BucketItem[]> = {
+    interface BucketItem {
+      ms: number;
+      tripCount: number;
+      services: Set<string>;
+    }
+    const buckets: Record<'weekday' | 'saturday' | 'sunday', BucketItem[]> = {
       weekday: [],
       saturday: [],
       sunday: [],
     };
-    const dowToLabel: Record<number, "weekday" | "saturday" | "sunday"> = {
-      3: "weekday",
-      6: "saturday",
-      0: "sunday",
+    const dowToLabel: Record<number, 'weekday' | 'saturday' | 'sunday'> = {
+      3: 'weekday',
+      6: 'saturday',
+      0: 'sunday',
     };
 
     for (let cur = minD; cur <= maxD; cur += DAY_MS) {
       const label = dowToLabel[new Date(cur).getUTCDay()];
-      if (!label) continue;
+      if (!label) {
+        continue;
+      }
       const svcs = this.activeServicesOnUtcMs(cur);
       let cnt = 0;
-      for (const s of svcs) cnt += tripsPerSvc.get(s) ?? 0;
+      for (const s of svcs) {
+        cnt += tripsPerSvc.get(s) ?? 0;
+      }
       if (cnt > 0) {
-        buckets[label].push({ ms: cur, tripCount: cnt, services: svcs });
+        buckets[label].push({ms: cur, tripCount: cnt, services: svcs});
       }
     }
 
     const chosen = {} as RepresentativeDatesMap;
-    for (const label of ["weekday", "saturday", "sunday"] as const) {
+    for (const label of ['weekday', 'saturday', 'sunday'] as const) {
       const items = buckets[label];
       if (items.length === 0) {
-        chosen[label] = { date: formatUtcIso(targetMs), tripCount: 0, services: new Set() };
+        chosen[label] = {
+          date: formatUtcIso(targetMs),
+          tripCount: 0,
+          services: new Set(),
+        };
         continue;
       }
       const freq = new Map<number, number>();
@@ -602,12 +740,20 @@ export class GtfsFeed {
     return chosen;
   }
 
-  shapeDistanceKm(shapeId: string | undefined, origCid: string, destCid: string): number | null {
-    if (!shapeId) return null;
+  shapeDistanceKm(
+    shapeId: string | undefined,
+    origCid: string,
+    destCid: string,
+  ): number | null {
+    if (!shapeId) {
+      return null;
+    }
     const pts = this.shapeCumKm.get(shapeId);
     const om = this.canonicalMeta.get(origCid);
     const dm = this.canonicalMeta.get(destCid);
-    if (!pts || pts.length === 0 || !om || !dm) return null;
+    if (!pts || pts.length === 0 || !om || !dm) {
+      return null;
+    }
 
     let bestOIdx = 0;
     let bestODist = Number.POSITIVE_INFINITY;
@@ -639,11 +785,13 @@ export class GtfsFeed {
     origCid: string,
     destCid: string,
     sampleTrips: readonly string[],
-  ): { distanceKm: number; source: string } {
+  ): {distanceKm: number; source: string} {
     const om = this.canonicalMeta.get(origCid);
     const dm = this.canonicalMeta.get(destCid);
     if (!om || !dm) {
-      throw new Error(`Unknown stop ID(s) in ${this.name}: ${origCid} -> ${destCid}`);
+      throw new Error(
+        `Unknown stop ID(s) in ${this.name}: ${origCid} -> ${destCid}`,
+      );
     }
     const hav = haversineKm(om.lat, om.lon, dm.lat, dm.lon);
     const dists: number[] = [];
@@ -653,21 +801,28 @@ export class GtfsFeed {
       if (shid && !seenShapes.has(shid)) {
         seenShapes.add(shid);
         const d = this.shapeDistanceKm(shid, origCid, destCid);
-        if (d !== null) dists.push(d);
-        if (dists.length >= 5) break;
+        if (d !== null) {
+          dists.push(d);
+        }
+        if (dists.length >= 5) {
+          break;
+        }
       }
     }
     if (dists.length > 0) {
-      return { distanceKm: roundTo(medianNumber(dists), 2), source: "shapes.txt" };
+      return {
+        distanceKm: roundTo(medianNumber(dists), 2),
+        source: 'shapes.txt',
+      };
     }
-    return { distanceKm: roundTo(1.2 * hav, 2), source: "1.2x_haversine" };
+    return {distanceKm: roundTo(1.2 * hav, 2), source: '1.2x_haversine'};
   }
 
   evaluateOd(
     origCid: string,
     destCid: string,
     dayInfo: RepresentativeDayInfo,
-    options?: { allowTransfers?: boolean; routeIds?: ReadonlySet<string> },
+    options?: {allowTransfers?: boolean; routeIds?: ReadonlySet<string>},
   ): OdEvalResult {
     const allowTransfers = options?.allowTransfers ?? true;
     const routeIds = options?.routeIds;
@@ -675,8 +830,12 @@ export class GtfsFeed {
 
     const activeTids: string[] = [];
     for (const [tid, t] of this.trips.entries()) {
-      if (!svcs.has(t.serviceId)) continue;
-      if (routeIds && !routeIds.has(t.routeId)) continue;
+      if (!svcs.has(t.serviceId)) {
+        continue;
+      }
+      if (routeIds && !routeIds.has(t.routeId)) {
+        continue;
+      }
       activeTids.push(tid);
     }
 
@@ -684,9 +843,13 @@ export class GtfsFeed {
     const sampleTids: string[] = [];
     for (const tid of activeTids) {
       const stops = this.tripStops.get(tid);
-      if (!stops) continue;
+      if (!stops) {
+        continue;
+      }
       const oIdx = stops.findIndex((s) => s.canonId === origCid);
-      if (oIdx === -1) continue;
+      if (oIdx === -1) {
+        continue;
+      }
       let dIdx = -1;
       for (let i = oIdx + 1; i < stops.length; i++) {
         if (stops[i].canonId === destCid) {
@@ -694,10 +857,14 @@ export class GtfsFeed {
           break;
         }
       }
-      if (dIdx === -1) continue;
+      if (dIdx === -1) {
+        continue;
+      }
       const dep = stops[oIdx].depMin;
       const arr = stops[dIdx].arrMin;
-      if (arr <= dep) continue;
+      if (arr <= dep) {
+        continue;
+      }
       directItins.push({
         depMin: dep,
         arrMin: arr,
@@ -708,30 +875,49 @@ export class GtfsFeed {
       sampleTids.push(tid);
     }
 
-    let { distanceKm, source: distSrc } = this.measureOdDistanceKm(origCid, destCid, sampleTids);
+    let {distanceKm, source: distSrc} = this.measureOdDistanceKm(
+      origCid,
+      destCid,
+      sampleTids,
+    );
     let tier = tierForDistance(distanceKm);
 
     const transferItins: Itinerary[] = [];
     if (allowTransfers) {
-      const leg1ByHub = new Map<string, Array<{ depO: number; arrH: number; tid: string; rawStop: string }>>();
-      const leg2ByHub = new Map<string, Array<{ depH: number; arrD: number; tid: string; rawStop: string }>>();
+      const leg1ByHub = new Map<
+        string,
+        Array<{depO: number; arrH: number; tid: string; rawStop: string}>
+      >();
+      const leg2ByHub = new Map<
+        string,
+        Array<{depH: number; arrD: number; tid: string; rawStop: string}>
+      >();
 
       for (const tid of activeTids) {
         const stops = this.tripStops.get(tid);
-        if (!stops) continue;
+        if (!stops) {
+          continue;
+        }
 
         const oIdx = stops.findIndex((s) => s.canonId === origCid);
         if (oIdx !== -1) {
           const depO = stops[oIdx].depMin;
           for (let j = oIdx + 1; j < stops.length; j++) {
             const hubCid = stops[j].canonId;
-            if (hubCid === destCid) break;
+            if (hubCid === destCid) {
+              break;
+            }
             let list = leg1ByHub.get(hubCid);
             if (!list) {
               list = [];
               leg1ByHub.set(hubCid, list);
             }
-            list.push({ depO, arrH: stops[j].arrMin, tid, rawStop: stops[j].rawStopId });
+            list.push({
+              depO,
+              arrH: stops[j].arrMin,
+              tid,
+              rawStop: stops[j].rawStopId,
+            });
           }
         }
 
@@ -740,13 +926,20 @@ export class GtfsFeed {
           const arrD = stops[dIdx].arrMin;
           for (let j = 0; j < dIdx; j++) {
             const hubCid = stops[j].canonId;
-            if (hubCid === origCid) continue;
+            if (hubCid === origCid) {
+              continue;
+            }
             let list = leg2ByHub.get(hubCid);
             if (!list) {
               list = [];
               leg2ByHub.set(hubCid, list);
             }
-            list.push({ depH: stops[j].depMin, arrD, tid, rawStop: stops[j].rawStopId });
+            list.push({
+              depH: stops[j].depMin,
+              arrD,
+              tid,
+              rawStop: stops[j].rawStopId,
+            });
           }
         }
       }
@@ -754,24 +947,39 @@ export class GtfsFeed {
       const minXferLookup = new Map<string, number>();
       for (const tr of this.transfers) {
         if (tr.minTransferTime) {
-          minXferLookup.set(`${tr.fromStopId}|${tr.toStopId}`, Number.parseFloat(tr.minTransferTime) / 60.0);
+          minXferLookup.set(
+            `${tr.fromStopId}|${tr.toStopId}`,
+            Number.parseFloat(tr.minTransferTime) / 60.0,
+          );
         }
       }
 
       for (const [hub, leg1s] of leg1ByHub.entries()) {
         const leg2sRaw = leg2ByHub.get(hub);
-        if (!leg2sRaw) continue;
+        if (!leg2sRaw) {
+          continue;
+        }
         const leg2s = [...leg2sRaw].sort((a, b) => a.depH - b.depH);
         for (const l1 of leg1s) {
           for (const l2 of leg2s) {
-            if (l1.tid === l2.tid) continue;
+            if (l1.tid === l2.tid) {
+              continue;
+            }
             const wait = l2.depH - l1.arrH;
-            if (wait < 0 || wait > 15.0) continue;
+            if (wait < 0 || wait > 15.0) {
+              continue;
+            }
             const key = `${l1.rawStop}|${l2.rawStop}`;
             const explicitMin = minXferLookup.get(key);
-            if (explicitMin === undefined && wait < 2.0) continue;
-            if (explicitMin !== undefined && wait < explicitMin) continue;
-            if (l2.arrD <= l1.depO) continue;
+            if (explicitMin === undefined && wait < 2.0) {
+              continue;
+            }
+            if (explicitMin !== undefined && wait < explicitMin) {
+              continue;
+            }
+            if (l2.arrD <= l1.depO) {
+              continue;
+            }
             transferItins.push({
               depMin: l1.depO,
               arrMin: l2.arrD,
@@ -783,17 +991,23 @@ export class GtfsFeed {
       }
 
       if (sampleTids.length === 0) {
-        const om = this.canonicalMeta.get(origCid)!;
-        const dm = this.canonicalMeta.get(destCid)!;
-        distanceKm = roundTo(1.2 * haversineKm(om.lat, om.lon, dm.lat, dm.lon), 2);
-        distSrc = "1.2x_haversine_xfer";
-        tier = tierForDistance(distanceKm);
+        const om = this.canonicalMeta.get(origCid);
+        const dm = this.canonicalMeta.get(destCid);
+        if (om && dm) {
+          distanceKm = roundTo(
+            1.2 * haversineKm(om.lat, om.lon, dm.lat, dm.lon),
+            2,
+          );
+          distSrc = '1.2x_haversine_xfer';
+          tier = tierForDistance(distanceKm);
+        }
       }
     }
 
     const directMetrics = filterAndScoreItineraries(directItins, tier).metrics;
     const combinedMetrics = allowTransfers
-      ? filterAndScoreItineraries([...directItins, ...transferItins], tier).metrics
+      ? filterAndScoreItineraries([...directItins, ...transferItins], tier)
+          .metrics
       : directMetrics;
 
     return {
@@ -815,7 +1029,7 @@ export class GtfsFeed {
     origCid: string,
     destCid: string,
     repDates: RepresentativeDatesMap,
-    options?: { allowTransfers?: boolean; routeIds?: ReadonlySet<string> },
+    options?: {allowTransfers?: boolean; routeIds?: ReadonlySet<string>},
   ): OdSummarizeResult {
     const wd = this.evaluateOd(origCid, destCid, repDates.weekday, options);
     const sat = this.evaluateOd(origCid, destCid, repDates.saturday, options);
@@ -877,38 +1091,49 @@ export class GtfsFeed {
   } {
     const {
       repDates,
-      tier = "Regional",
+      tier = 'Regional',
       tFastMin = 37.0,
-      excludedStopIds = new Set(["777402", "777403"]),
-      mainlineAnchorId = "sj_diridon",
+      excludedStopIds = new Set(['777402', '777403']),
+      mainlineAnchorId = 'sj_diridon',
       majorStopIds = new Set<string>(),
       transfersMap = {},
       slugMap = {},
-      startAnchorId = "san_francisco",
+      startAnchorId = 'san_francisco',
     } = params;
 
     const usedCanons = new Set<string>();
     for (const stops of this.tripStops.values()) {
       for (const s of stops) {
-        if (!excludedStopIds.has(s.canonId)) usedCanons.add(s.canonId);
+        if (!excludedStopIds.has(s.canonId)) {
+          usedCanons.add(s.canonId);
+        }
       }
     }
 
     const ordered = Array.from(usedCanons).sort(
-      (a, b) => (this.canonicalMeta.get(b)?.lat ?? 0) - (this.canonicalMeta.get(a)?.lat ?? 0),
+      (a, b) =>
+        (this.canonicalMeta.get(b)?.lat ?? 0) -
+        (this.canonicalMeta.get(a)?.lat ?? 0),
     );
-    const anchorLat = this.canonicalMeta.get(mainlineAnchorId)?.lat ?? Number.NEGATIVE_INFINITY;
+    const anchorLat =
+      this.canonicalMeta.get(mainlineAnchorId)?.lat ?? Number.NEGATIVE_INFINITY;
 
     const stations: LineStationRow[] = [];
     for (const cid of ordered) {
-      const meta = this.canonicalMeta.get(cid)!;
+      const meta = this.canonicalMeta.get(cid);
+      if (!meta) {
+        continue;
+      }
       const cleanName = meta.name
-        .replace(" Caltrain Station", "")
-        .replace(" Station", "");
+        .replace(' Caltrain Station', '')
+        .replace(' Station', '');
       const isMainline = meta.lat >= anchorLat - 1e-5;
-      const days = {} as Record<"weekday" | "saturday" | "sunday", LineDayStationStats>;
+      const days = {} as Record<
+        'weekday' | 'saturday' | 'sunday',
+        LineDayStationStats
+      >;
 
-      for (const dayLabel of ["weekday", "saturday", "sunday"] as const) {
+      for (const dayLabel of ['weekday', 'saturday', 'sunday'] as const) {
         const svcs = repDates[dayLabel].services;
         const nbDeps: number[] = [];
         const sbDeps: number[] = [];
@@ -918,14 +1143,22 @@ export class GtfsFeed {
         let totalSb = 0;
 
         for (const [tid, t] of this.trips.entries()) {
-          if (!svcs.has(t.serviceId)) continue;
+          if (!svcs.has(t.serviceId)) {
+            continue;
+          }
           const stops = this.tripStops.get(tid);
-          if (!stops || stops.length < 2) continue;
+          if (!stops || stops.length < 2) {
+            continue;
+          }
           const firstLat = this.canonicalMeta.get(stops[0].canonId)?.lat ?? 0;
-          const lastLat = this.canonicalMeta.get(stops[stops.length - 1].canonId)?.lat ?? 0;
+          const lastLat =
+            this.canonicalMeta.get(stops[stops.length - 1].canonId)?.lat ?? 0;
           const isNb = lastLat > firstLat;
-          if (isNb) totalNb++;
-          else totalSb++;
+          if (isNb) {
+            totalNb++;
+          } else {
+            totalSb++;
+          }
 
           for (let idx = 0; idx < stops.length; idx++) {
             if (stops[idx].canonId === cid) {
@@ -945,10 +1178,11 @@ export class GtfsFeed {
 
         const resNb = computeHEff(nbDeps, tFastMin, tier);
         const resSb = computeHEff(sbDeps, tFastMin, tier);
-        const asymmetricTerminal = Math.min(nbTrips, sbTrips) < 0.6 * Math.max(nbTrips, sbTrips);
+        const asymmetricTerminal =
+          Math.min(nbTrips, sbTrips) < 0.6 * Math.max(nbTrips, sbTrips);
 
-        let chosen = resNb;
-        let tripShare = 0;
+        let chosen: HeadwayMetrics;
+        let tripShare: number;
         if (asymmetricTerminal) {
           chosen = nbTrips >= sbTrips ? resNb : resSb;
           tripShare =
@@ -991,16 +1225,27 @@ export class GtfsFeed {
           let hasStart = false;
           let hasEnd = false;
           for (const s of stops) {
-            if (s.canonId === startAnchorId) hasStart = true;
-            if (s.canonId === cid) hasEnd = true;
+            if (s.canonId === startAnchorId) {
+              hasStart = true;
+            }
+            if (s.canonId === cid) {
+              hasEnd = true;
+            }
           }
           if (hasStart && hasEnd) {
             sampleTids.push(tid);
-            if (sampleTids.length >= 5) break;
+            if (sampleTids.length >= 5) {
+              break;
+            }
           }
         }
-        distKm = roundTo(this.measureOdDistanceKm(startAnchorId, cid, sampleTids).distanceKm, 1);
-        const odStart = this.summarizeOd(startAnchorId, cid, repDates, { allowTransfers: false });
+        distKm = roundTo(
+          this.measureOdDistanceKm(startAnchorId, cid, sampleTids).distanceKm,
+          1,
+        );
+        const odStart = this.summarizeOd(startAnchorId, cid, repDates, {
+          allowTransfers: false,
+        });
         const dVal =
           odStart.weekday.withTransfers.medianDurMin ??
           odStart.saturday.withTransfers.medianDurMin ??
@@ -1012,13 +1257,13 @@ export class GtfsFeed {
       stations.push({
         stationId: cid,
         slug: slugMap[cid],
-        name: cleanName + (wd.tripShare < 0.05 ? "*" : ""),
+        name: cleanName + (wd.tripShare < 0.05 ? '*' : ''),
         lat: roundTo(meta.lat, 5),
         lon: roundTo(meta.lon, 5),
         distKm,
         isMainline,
         isMajor: majorStopIds.has(cid),
-        transfers: transfersMap[cid] ?? "",
+        transfers: transfersMap[cid] ?? '',
         medDurFromStartMin,
         weekdayGrade: wd.grade,
         weekdayHEff: wd.hEff,
@@ -1042,8 +1287,14 @@ export class GtfsFeed {
         .map((r) => r.weekendHEff as number)
         .sort((a, b) => a - b);
 
-      const p75 = (arr: number[]) => (arr.length ? arr[Math.max(0, Math.floor(0.25 * (arr.length - 1)))] : null);
-      const p10 = (arr: number[]) => (arr.length ? arr[arr.length - Math.max(1, Math.floor(0.1 * arr.length))] : null);
+      const p75 = (arr: number[]) =>
+        arr.length
+          ? arr[Math.max(0, Math.floor(0.25 * (arr.length - 1)))]
+          : null;
+      const p10 = (arr: number[]) =>
+        arr.length
+          ? arr[arr.length - Math.max(1, Math.floor(0.1 * arr.length))]
+          : null;
 
       const hubH = p75(wdVals);
       const floorH = p10(wdVals);
@@ -1052,13 +1303,25 @@ export class GtfsFeed {
 
       return {
         hubHEff: hubH !== null ? roundTo(hubH, 2) : null,
-        hubGrade: hubH !== null ? formatDisplayGrade(gradeForHEff(hubH, tier), false, 1) : "—",
+        hubGrade:
+          hubH !== null
+            ? formatDisplayGrade(gradeForHEff(hubH, tier), false, 1)
+            : '—',
         floorHEff: floorH !== null ? roundTo(floorH, 2) : null,
-        floorGrade: floorH !== null ? formatDisplayGrade(gradeForHEff(floorH, tier), false, 1) : "—",
+        floorGrade:
+          floorH !== null
+            ? formatDisplayGrade(gradeForHEff(floorH, tier), false, 1)
+            : '—',
         wkndHubHEff: wkHubH !== null ? roundTo(wkHubH, 2) : null,
-        wkndHubGrade: wkHubH !== null ? formatDisplayGrade(gradeForHEff(wkHubH, tier), false, 1) : "—",
+        wkndHubGrade:
+          wkHubH !== null
+            ? formatDisplayGrade(gradeForHEff(wkHubH, tier), false, 1)
+            : '—',
         wkndFloorHEff: wkFloorH !== null ? roundTo(wkFloorH, 2) : null,
-        wkndFloorGrade: wkFloorH !== null ? formatDisplayGrade(gradeForHEff(wkFloorH, tier), false, 1) : "—",
+        wkndFloorGrade:
+          wkFloorH !== null
+            ? formatDisplayGrade(gradeForHEff(wkFloorH, tier), false, 1)
+            : '—',
       };
     };
 
@@ -1077,7 +1340,9 @@ export class GtfsFeed {
     remap: ReadonlyMap<string, string>,
     nameOverrides?: ReadonlyMap<string, string>,
   ): void {
-    if (remap.size === 0 && (!nameOverrides || nameOverrides.size === 0)) return;
+    if (remap.size === 0 && (!nameOverrides || nameOverrides.size === 0)) {
+      return;
+    }
 
     const resolveId = (cid: string): string => remap.get(cid) ?? cid;
 
@@ -1089,10 +1354,14 @@ export class GtfsFeed {
     }
 
     for (const [srcId, targetId] of remap.entries()) {
-      if (srcId === targetId) continue;
+      if (srcId === targetId) {
+        continue;
+      }
       if (!this.canonicalMeta.has(targetId)) {
         const srcMeta = this.canonicalMeta.get(srcId);
-        if (srcMeta) this.canonicalMeta.set(targetId, { ...srcMeta });
+        if (srcMeta) {
+          this.canonicalMeta.set(targetId, {...srcMeta});
+        }
       }
       this.canonicalMeta.delete(srcId);
     }

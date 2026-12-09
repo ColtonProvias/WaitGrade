@@ -1,49 +1,59 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
-import type { ServiceTierEvaluation, TripSnapshot } from "../core/types.js";
-import { renderBadgeHtml } from "../design-system/badge.js";
-import { riderScheduleBarSvg } from "../design-system/schedule-bar.js";
+import {useEffect, useMemo, useState} from 'preact/hooks';
+import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
+import {renderBadgeHtml} from '../design-system/badge.js';
+import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {
   MODE_COLORS,
   convenienceHeadline,
   fmtDur,
   gradeToken,
   transitFirstLast,
-} from "../design-system/tokens.js";
-import TripLookup, { type LookupStationOption, type LookupTripPair } from "./TripLookup.tsx";
+} from '../design-system/tokens.js';
+import {
+  TripLookup,
+  type LookupStationOption,
+  type LookupTripPair,
+} from './TripLookup.tsx';
 
+/** Props for the interactive multi-tier trip breakdown component. */
 export interface TripTierViewProps {
   trip: TripSnapshot;
   stations: readonly LookupStationOption[];
   trips: readonly LookupTripPair[];
 }
 
-export default function TripTierView({ trip, stations, trips }: TripTierViewProps) {
-  const [selectedSlug, setSelectedSlug] = useState("combined");
-  const [schedDay, setSchedDay] = useState<"weekday" | "sunday">("weekday");
+/**
+ * Interactive trip detail view supporting fare-tier switching and 24-hour schedule inspection.
+ */
+export function TripTierView({trip, stations, trips}: TripTierViewProps) {
+  const [selectedSlug, setSelectedSlug] = useState('combined');
+  const [schedDay, setSchedDay] = useState<'weekday' | 'sunday'>('weekday');
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    const param = sp.get("service")?.toLowerCase();
+    const param = sp.get('service')?.toLowerCase();
     if (param && trip.tiers.some((t) => t.slug.toLowerCase() === param)) {
       setSelectedSlug(param);
     }
   }, [trip.tiers]);
 
   const activeTier: ServiceTierEvaluation = useMemo(() => {
-    if (selectedSlug === "combined") return trip.combined;
+    if (selectedSlug === 'combined') {
+      return trip.combined;
+    }
     return trip.tiers.find((t) => t.slug === selectedSlug) ?? trip.combined;
   }, [trip, selectedSlug]);
 
   const handleSelectTier = (slug: string) => {
     setSelectedSlug(slug);
-    if (typeof window !== "undefined") {
+    if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      if (slug === "combined") {
-        url.searchParams.delete("service");
+      if (slug === 'combined') {
+        url.searchParams.delete('service');
       } else {
-        url.searchParams.set("service", slug);
+        url.searchParams.set('service', slug);
       }
-      window.history.replaceState(null, "", url.toString());
+      window.history.replaceState(null, '', url.toString());
     }
   };
 
@@ -52,22 +62,24 @@ export default function TripTierView({ trip, stations, trips }: TripTierViewProp
   const satDay = activeTier.saturday;
   const sunDay = activeTier.sunday;
   const weDay =
-    (satDay.hEff ?? Number.POSITIVE_INFINITY) >= (sunDay.hEff ?? Number.POSITIVE_INFINITY)
+    (satDay.hEff ?? Number.POSITIVE_INFINITY) >=
+    (sunDay.hEff ?? Number.POSITIVE_INFINITY)
       ? satDay
       : sunDay;
   const weSourceLabel =
     satDay.hEff === sunDay.hEff
-      ? "Same Sat & Sun"
-      : (sunDay.hEff ?? Number.POSITIVE_INFINITY) > (satDay.hEff ?? Number.POSITIVE_INFINITY)
-        ? "Sunday sets weekend grade"
-        : "Saturday sets weekend grade";
+      ? 'Same Sat & Sun'
+      : (sunDay.hEff ?? Number.POSITIVE_INFINITY) >
+          (satDay.hEff ?? Number.POSITIVE_INFINITY)
+        ? 'Sunday sets weekend grade'
+        : 'Saturday sets weekend grade';
 
   const wdToken = gradeToken(sum.weekdayGrade);
   const weToken = gradeToken(sum.weekendGrade);
   const wdSpan = transitFirstLast(wdDay.departuresMod1440);
-  const schedSource = schedDay === "weekday" ? wdDay : sunDay;
-  const primaryMode = trip.modes[0] ?? "RAIL";
-  const barColor = MODE_COLORS[primaryMode] ?? "#005EA5";
+  const schedSource = schedDay === 'weekday' ? wdDay : sunDay;
+  const primaryMode = trip.modes[0] ?? 'RAIL';
+  const barColor = MODE_COLORS[primaryMode] ?? '#005EA5';
 
   const schedSvg = riderScheduleBarSvg(schedSource.departuresMod1440, {
     color: barColor,
@@ -75,24 +87,29 @@ export default function TripTierView({ trip, stations, trips }: TripTierViewProp
   });
 
   const hasTransferLift =
-    activeTier.slug === "combined" &&
-    (sum.directWeekdayGrade !== sum.weekdayGrade || sum.directWeekendGrade !== sum.weekendGrade);
+    activeTier.slug === 'combined' &&
+    (sum.directWeekdayGrade !== sum.weekdayGrade ||
+      sum.directWeekendGrade !== sum.weekendGrade);
 
   const badgeHtml = renderBadgeHtml({
     wd: sum.weekdayGrade,
     we: sum.weekendGrade,
-    size: "standard",
-    lockup: "right",
+    size: 'standard',
+    lockup: 'right',
     condense: sum.condenseDaily,
-    width: "slim",
+    width: 'slim',
   });
 
   const allTierCards = [trip.combined, ...trip.tiers];
+  const gradeAttr = (g: string): string => {
+    const clean = g.replace('★', '');
+    return clean === '—' || !clean ? 'none' : clean.toLowerCase();
+  };
 
   return (
     <div>
       {/* Compact Inline Lookup Bar */}
-      <div style={{ background: "#FFFFFF", borderBottom: "1px solid #E2E8F0", padding: "10px 20px" }}>
+      <div class="trip-top-bar">
         <TripLookup
           stations={stations}
           trips={trips}
@@ -102,39 +119,39 @@ export default function TripTierView({ trip, stations, trips }: TripTierViewProp
         />
       </div>
 
-      <div style={{ padding: "28px 20px 36px" }}>
+      <div class="trip-body-wrap">
         <div class="container-narrow">
           {/* Route Header */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "14px", marginBottom: "18px" }}>
+          <div class="trip-header">
             <div>
-              <div style={{ fontSize: "13px", fontWeight: 600, color: "#64748B", marginBottom: "4px" }}>
+              <div class="trip-header-meta">
                 {trip.tier} · {trip.distanceKm.toFixed(1)} km
-                {wdDay.minDurMin ? ` · ~${fmtDur(wdDay.minDurMin)} ride` : ""} · Served by{" "}
-                {trip.operators.join(" & ")}
+                {wdDay.minDurMin ? ` · ~${fmtDur(wdDay.minDurMin)} ride` : ''} ·
+                Served by {trip.operators.join(' & ')}
               </div>
-              <h1 style={{ fontSize: "clamp(24px, 4vw, 30px)", fontWeight: 800, letterSpacing: "-0.5px", color: "#0B0D10" }}>
+              <h1 class="trip-header-title">
                 {trip.originName} → {trip.destName}
               </h1>
               {trip.dates?.weekday && (
-                <div style={{ fontSize: "11.5px", color: "#94A3B8", fontWeight: 500, marginTop: "4px" }}>
+                <div class="trip-header-dates">
                   Schedule snapshot: {trip.dates.weekday}
-                  {trip.dates.sunday ? ` (Sun ${trip.dates.sunday})` : ""}
+                  {trip.dates.sunday ? ` (Sun ${trip.dates.sunday})` : ''}
                 </div>
               )}
             </div>
-            <div dangerouslySetInnerHTML={{ __html: badgeHtml }} />
+            <div dangerouslySetInnerHTML={{__html: badgeHtml}} />
           </div>
 
           {/* Main Convenience Answer Card */}
-          <div class="web-card" style={{ padding: "22px 24px", marginBottom: "20px" }}>
-            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0B0D10" }}>
+          <div class="web-card trip-answer-card">
+            <div class="trip-headline">
               {convenienceHeadline(sum.weekdayGrade, sum.weekendGrade)}
             </div>
 
             {/* Service / Fare Tier Selector (if multi-tier) */}
             {trip.tiers.length > 0 && (
-              <div style={{ marginTop: "14px" }}>
-                <div style={{ fontSize: "11.5px", fontWeight: 700, color: "#64748B", marginBottom: "7px" }}>
+              <div class="trip-tiers-block">
+                <div class="trip-tiers-label">
                   Compare service &amp; fare tiers
                 </div>
                 <div class="grid-4col">
@@ -143,34 +160,23 @@ export default function TripTierView({ trip, stations, trips }: TripTierViewProp
                     const tierChip = renderBadgeHtml({
                       wd: tier.summary.weekdayGrade,
                       we: tier.summary.weekendGrade,
-                      size: "micro",
-                      lockup: "none",
+                      size: 'micro',
+                      lockup: 'none',
                       condense: tier.summary.condenseDaily,
-                      width: "slim",
+                      width: 'slim',
                     });
                     return (
                       <button
                         key={tier.slug}
                         type="button"
                         onClick={() => handleSelectTier(tier.slug)}
-                        style={{
-                          textAlign: "left",
-                          background: isActive ? "#F8FAFC" : "#FFFFFF",
-                          border: isActive ? "1.5px solid #0B0D10" : "1px solid #CBD5E1",
-                          borderRadius: "10px",
-                          padding: "10px 11px",
-                          cursor: "pointer",
-                        }}
+                        class={`trip-tier-btn${isActive ? ' is-active' : ''}`}
                       >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
-                          <span style={{ fontSize: "13px", fontWeight: 800, color: "#0B0D10" }}>
-                            {tier.name}
-                          </span>
-                          <span dangerouslySetInnerHTML={{ __html: tierChip }} />
+                        <div class="trip-tier-head">
+                          <span class="trip-tier-name">{tier.name}</span>
+                          <span dangerouslySetInnerHTML={{__html: tierChip}} />
                         </div>
-                        <div style={{ fontSize: "11px", color: isActive ? "#334155" : "#64748B" }}>
-                          {tier.tagline}
-                        </div>
+                        <div class="trip-tier-tagline">{tier.tagline}</div>
                       </button>
                     );
                   })}
@@ -179,91 +185,55 @@ export default function TripTierView({ trip, stations, trips }: TripTierViewProp
             )}
 
             {/* Weekday & Weekend Convenience Tiles */}
-            <div class="grid-2col" style={{ marginTop: "16px" }}>
+            <div class="grid-2col trip-split-tiles">
               <div
-                style={{
-                  background: wdToken.soft,
-                  border: `1px solid ${wdToken.border}`,
-                  borderRadius: "10px",
-                  padding: "15px 18px",
-                }}
+                class="trip-day-tile"
+                data-grade={gradeAttr(sum.weekdayGrade)}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <span style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.4px", color: wdToken.softText }}>
-                    WEEKDAYS
-                  </span>
-                  <span
-                    class="mono"
-                    style={{
-                      background: wdToken.bg,
-                      color: wdToken.fg,
-                      border: "1.5px solid #0B0D10",
-                      borderRadius: "4px",
-                      padding: "2px 8px",
-                      fontSize: "11px",
-                      fontWeight: 800,
-                    }}
-                  >
-                    WD {sum.weekdayGrade}
-                  </span>
+                <div class="trip-day-head">
+                  <span class="trip-day-kicker">WEEKDAYS</span>
+                  <span class="mono trip-day-badge">WD {sum.weekdayGrade}</span>
                 </div>
-                <div style={{ fontSize: "17px", fontWeight: 800, color: "#0B0D10" }}>
-                  {sum.weekdayGrade === "—"
-                    ? "No weekday trains"
+                <div class="trip-day-title">
+                  {sum.weekdayGrade === '—'
+                    ? 'No weekday trains'
                     : `${wdToken.word} · ~${sum.weekdayHEff?.toFixed(1)}m typical wait`}
                 </div>
-                <div style={{ fontSize: "12.5px", color: "#475569", marginTop: "3px" }}>
-                  {sum.weekdayGrade === "—" ? (
-                    "0 scheduled weekday departures"
+                <div class="trip-day-sub">
+                  {sum.weekdayGrade === '—' ? (
+                    '0 scheduled weekday departures'
                   ) : (
                     <>
-                      {wdDay.minDurMin ? `~${fmtDur(wdDay.minDurMin)} ride · ` : ""}
+                      {wdDay.minDurMin
+                        ? `~${fmtDur(wdDay.minDurMin)} ride · `
+                        : ''}
                       {wdSpan ? (
                         <span class="mono">
                           {wdSpan[0]}–{wdSpan[1]}
                         </span>
-                      ) : null}
-                      {" "}({wdDay.countRaw} trips)
+                      ) : null}{' '}
+                      ({wdDay.countRaw} trips)
                     </>
                   )}
                 </div>
               </div>
 
               <div
-                style={{
-                  background: weToken.soft,
-                  border: `1px solid ${weToken.border}`,
-                  borderRadius: "10px",
-                  padding: "15px 18px",
-                }}
+                class="trip-day-tile"
+                data-grade={gradeAttr(sum.weekendGrade)}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                  <span style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.4px", color: weToken.softText }}>
-                    WEEKENDS
-                  </span>
-                  <span
-                    class="mono"
-                    style={{
-                      background: weToken.bg,
-                      color: weToken.fg,
-                      border: "1.5px solid #0B0D10",
-                      borderRadius: "4px",
-                      padding: "2px 8px",
-                      fontSize: "11px",
-                      fontWeight: 800,
-                    }}
-                  >
-                    WE {sum.weekendGrade}
-                  </span>
+                <div class="trip-day-head">
+                  <span class="trip-day-kicker">WEEKENDS</span>
+                  <span class="mono trip-day-badge">WE {sum.weekendGrade}</span>
                 </div>
-                <div style={{ fontSize: "17px", fontWeight: 800, color: "#0B0D10" }}>
-                  {sum.weekendGrade === "—"
-                    ? "No weekend trains"
+                <div class="trip-day-title">
+                  {sum.weekendGrade === '—'
+                    ? 'No weekend trains'
                     : `${weToken.word} · ~${sum.weekendHEff?.toFixed(1)}m typical wait`}
                 </div>
-                <div style={{ fontSize: "12.5px", color: "#475569", marginTop: "3px" }}>
-                  {sum.weekendGrade === "—"
-                    ? "Weekdays only (0 weekend trains)"
+                <div class="trip-day-sub">
+                  {sum.weekendGrade === '—'
+                    ? 'Weekdays only (0 weekend trains)'
                     : `${weSourceLabel} (${weDay.countRaw} trips)`}
                 </div>
               </div>
@@ -271,103 +241,67 @@ export default function TripTierView({ trip, stations, trips }: TripTierViewProp
 
             {/* Direct-only disclosure when timed 1-transfers lift grade */}
             {hasTransferLift && (
-              <div
-                style={{
-                  marginTop: "14px",
-                  padding: "10px 14px",
-                  background: "#EFF6FF",
-                  border: "1px solid #BFDBFE",
-                  borderRadius: "8px",
-                  fontSize: "12.5px",
-                  color: "#1E3A8A",
-                }}
-              >
-                <strong>Practical transfer note:</strong> Direct single-seat trains alone score{" "}
+              <div class="trip-transfer-note">
+                <strong>Practical transfer note:</strong> Direct single-seat
+                trains alone score{' '}
                 <span class="mono">
-                  WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? "—"}m)
+                  WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? '—'}m)
                 </span>
                 ; fast timed connections raise the trip convenience grade.
               </div>
             )}
 
             {/* When Trains Run */}
-            <div style={{ marginTop: "18px", paddingTop: "16px", borderTop: "1px solid #F1F5F9" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
-                <span style={{ fontSize: "13.5px", fontWeight: 700, color: "#0B0D10" }}>
+            <div class="trip-sched-section">
+              <div class="trip-sched-head">
+                <span class="trip-sched-title">
                   When trains run · {activeTier.name}
                 </span>
-                <div style={{ display: "inline-flex", gap: "4px", background: "#F1F5F9", padding: "3px", borderRadius: "6px" }}>
+                <div class="trip-day-switch">
                   <button
                     type="button"
-                    onClick={() => setSchedDay("weekday")}
-                    style={{
-                      padding: "3px 10px",
-                      borderRadius: "4px",
-                      border: "none",
-                      fontSize: "11.5px",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      background: schedDay === "weekday" ? "#FFFFFF" : "transparent",
-                      color: schedDay === "weekday" ? "#0B0D10" : "#64748B",
-                    }}
+                    onClick={() => setSchedDay('weekday')}
+                    class={`trip-day-switch-btn${schedDay === 'weekday' ? ' is-active' : ''}`}
                   >
                     Weekday
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSchedDay("sunday")}
-                    style={{
-                      padding: "3px 10px",
-                      borderRadius: "4px",
-                      border: "none",
-                      fontSize: "11.5px",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      background: schedDay === "sunday" ? "#FFFFFF" : "transparent",
-                      color: schedDay === "sunday" ? "#0B0D10" : "#64748B",
-                    }}
+                    onClick={() => setSchedDay('sunday')}
+                    class={`trip-day-switch-btn${schedDay === 'sunday' ? ' is-active' : ''}`}
                   >
                     Sunday
                   </button>
                 </div>
               </div>
-              <div dangerouslySetInnerHTML={{ __html: schedSvg }} />
+              <div dangerouslySetInnerHTML={{__html: schedSvg}} />
             </div>
           </div>
 
           {/* Comparison Trips */}
           {trip.comparisons && trip.comparisons.length > 0 && (
-            <div style={{ marginBottom: "18px" }}>
-              <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#64748B", marginBottom: "10px" }}>
-                Compare nearby trips
-              </div>
+            <div class="trip-compare-block">
+              <div class="trip-compare-label">Compare nearby trips</div>
               <div class="grid-3col">
                 {trip.comparisons.map((c) => {
                   const chip = renderBadgeHtml({
                     wd: c.wdGrade,
                     we: c.weGrade,
-                    size: "micro",
-                    lockup: "none",
-                    condense: c.wdGrade === c.weGrade && c.wdGrade !== "—",
+                    size: 'micro',
+                    lockup: 'none',
+                    condense: c.wdGrade === c.weGrade && c.wdGrade !== '—',
                   });
                   return (
                     <a
                       key={c.label}
-                      href={c.tripSlug ? `/trip/${c.tripSlug}` : "/explore"}
-                      class="web-card"
-                      style={{
-                        padding: "13px 14px",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "10px",
-                      }}
+                      href={c.tripSlug ? `/trip/${c.tripSlug}` : '/explore'}
+                      class="web-card trip-compare-card"
                     >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: "13px", fontWeight: 700, color: "#0B0D10" }}>{c.label}</div>
-                        <div style={{ fontSize: "11px", color: "#64748B", marginTop: "2px" }}>{c.meta}</div>
+                      <div class="island-min0">
+                        <div class="trip-compare-name">{c.label}</div>
+                        <div class="trip-compare-meta">{c.meta}</div>
                       </div>
-                      <span dangerouslySetInnerHTML={{ __html: chip }} />
+                      <span dangerouslySetInnerHTML={{__html: chip}} />
                     </a>
                   );
                 })}
@@ -376,16 +310,25 @@ export default function TripTierView({ trip, stations, trips }: TripTierViewProp
           )}
 
           {/* Quiet Footer Row */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", fontSize: "12.5px", color: "#64748B" }}>
+          <div class="trip-footer-links">
             <a href={`/station/${trip.originSlug}`} class="link">
               See all trips from {trip.originName} →
             </a>
-            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-              <a href={`/studio`} class="link" style={{ color: "#475569", fontWeight: 500 }}>Print sign</a>
+            <div class="trip-footer-actions">
+              <a href="/studio" class="link trip-footer-link">
+                Print sign
+              </a>
               <span>·</span>
-              <a href={`/badge/trip/${trip.originSlug}/${trip.destSlug}.svg${activeTier.slug !== "combined" ? `?service=${activeTier.slug}` : ""}`} class="link" style={{ color: "#475569", fontWeight: 500 }}>Embed badge</a>
+              <a
+                href={`/badge/trip/${trip.originSlug}/${trip.destSlug}.svg${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
+                class="link trip-footer-link"
+              >
+                Embed badge
+              </a>
               <span>·</span>
-              <a href="/about" class="link" style={{ color: "#475569", fontWeight: 500 }}>How grades work</a>
+              <a href="/about" class="link trip-footer-link">
+                How grades work
+              </a>
             </div>
           </div>
         </div>

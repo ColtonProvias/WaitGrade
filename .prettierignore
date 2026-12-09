@@ -1,0 +1,9 @@
+dist/
+.astro/
+.cache/
+.wrangler/
+node_modules/
+public/data/
+worker-configuration.d.ts
+package-lock.json
+*.md

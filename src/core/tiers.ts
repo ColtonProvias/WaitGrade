@@ -1,5 +1,6 @@
-import type { DisplayGrade, DistanceTier, GradeLetter } from "./types.js";
+import type {DisplayGrade, DistanceTier, GradeLetter} from './types.js';
 
+/** Distance boundaries and upper effective-headway limits for a service tier. */
 export interface TierSpec {
   tier: DistanceTier;
   minKm: number;
@@ -7,94 +8,121 @@ export interface TierSpec {
   bounds: ReadonlyArray<readonly [number, GradeLetter]>;
 }
 
+/** Canonical display order for distance tiers from shortest to longest. */
 export const TIER_ORDER: readonly DistanceTier[] = [
-  "Urban",
-  "Regional",
-  "Inter-City",
-  "Long-Distance",
+  'Urban',
+  'Regional',
+  'Inter-City',
+  'Long-Distance',
 ];
 
+/** Maximum effective headway thresholds (in minutes) for grades A–D per tier. */
 export const TIER_THRESHOLDS: Record<DistanceTier, TierSpec> = {
   Urban: {
-    tier: "Urban",
+    tier: 'Urban',
     minKm: 0,
     maxKm: 20,
     bounds: [
-      [4, "A"],
-      [7, "B"],
-      [10, "C"],
-      [15, "D"],
+      [4, 'A'],
+      [7, 'B'],
+      [10, 'C'],
+      [15, 'D'],
     ],
   },
   Regional: {
-    tier: "Regional",
+    tier: 'Regional',
     minKm: 20,
     maxKm: 100,
     bounds: [
-      [8, "A"],
-      [15, "B"],
-      [20, "C"],
-      [30, "D"],
+      [8, 'A'],
+      [15, 'B'],
+      [20, 'C'],
+      [30, 'D'],
     ],
   },
-  "Inter-City": {
-    tier: "Inter-City",
+  'Inter-City': {
+    tier: 'Inter-City',
     minKm: 100,
     maxKm: 550,
     bounds: [
-      [15, "A"],
-      [30, "B"],
-      [45, "C"],
-      [90, "D"],
+      [15, 'A'],
+      [30, 'B'],
+      [45, 'C'],
+      [90, 'D'],
     ],
   },
-  "Long-Distance": {
-    tier: "Long-Distance",
+  'Long-Distance': {
+    tier: 'Long-Distance',
     minKm: 550,
     maxKm: Number.POSITIVE_INFINITY,
     bounds: [
-      [30, "A"],
-      [60, "B"],
-      [90, "C"],
-      [180, "D"],
+      [30, 'A'],
+      [60, 'B'],
+      [90, 'C'],
+      [180, 'D'],
     ],
   },
 };
 
+/** Maps a route distance in kilometers to its WaitGrade service tier. */
 export function tierForDistance(km: number): DistanceTier {
-  if (km < 20) return "Urban";
-  if (km < 100) return "Regional";
-  if (km <= 550) return "Inter-City";
-  return "Long-Distance";
+  if (km < 20) {
+    return 'Urban';
+  }
+  if (km < 100) {
+    return 'Regional';
+  }
+  if (km <= 550) {
+    return 'Inter-City';
+  }
+  return 'Long-Distance';
 }
 
-export function gradeForHEff(hEff: number | null | undefined, tier: DistanceTier): GradeLetter {
+/** Computes the base A–F letter grade for an effective headway in a distance tier. */
+export function gradeForHEff(
+  hEff: number | null | undefined,
+  tier: DistanceTier,
+): GradeLetter {
   if (hEff === null || hEff === undefined || !Number.isFinite(hEff)) {
-    return "F";
+    return 'F';
   }
   for (const [limit, letter] of TIER_THRESHOLDS[tier].bounds) {
     if (hEff <= limit + 1e-9) {
       return letter;
     }
   }
-  return "F";
+  return 'F';
 }
 
+/** Formats a base letter grade for display, adding `★` for 24/7 or `—` for zero trains. */
 export function formatDisplayGrade(
   grade: GradeLetter,
   is247: boolean,
   countRaw: number,
 ): DisplayGrade {
-  if (countRaw <= 0) return "—";
-  if (is247) return `${grade}★` as DisplayGrade;
+  if (countRaw <= 0) {
+    return '—';
+  }
+  if (is247) {
+    return `${grade}★` as DisplayGrade;
+  }
   return grade;
 }
 
+/** Normalizes arbitrary grade input strings into canonical display grade tokens. */
 export function normGrade(g: string | null | undefined): DisplayGrade {
-  if (g === null || g === undefined) return "—";
+  if (g === null || g === undefined) {
+    return '—';
+  }
   const s = String(g).trim();
-  if (!s || s === "-" || s.toUpperCase() === "NONE" || s.toUpperCase() === "N/A" || s === "—") {
-    return "—";
+  if (
+    !s ||
+    s === '-' ||
+    s.toUpperCase() === 'NONE' ||
+    s.toUpperCase() === 'N/A' ||
+    s === '—'
+  ) {
+    return '—';
   }
   return s as DisplayGrade;
 }
@@ -107,30 +135,38 @@ const RANK_MAP: Record<GradeLetter, number> = {
   F: 0,
 };
 
+/** Returns numeric sort rank for a base grade letter (4 for A down to 0 for F). */
 export function gradeRank(letter: GradeLetter): number {
   return RANK_MAP[letter];
 }
 
 const DISPLAY_GRADE_RANK: Record<string, number> = {
-  "A★": 0,
+  'A★': 0,
   A: 1,
-  "B★": 2,
+  'B★': 2,
   B: 3,
   C: 4,
   D: 5,
   F: 6,
-  "—": 7,
+  '—': 7,
 };
 
+/** Returns ascending sort rank for display grades (0 best `A★`, 7 worst `—`). */
 export function displayGradeRank(grade: string): number {
   return DISPLAY_GRADE_RANK[grade] ?? 7;
 }
 
-export function pickWorseDay<T extends { hEff: number | null; countRaw?: number }>(
-  sat: T,
-  sun: T,
-): T {
-  const sH = sat.hEff === null || !Number.isFinite(sat.hEff) ? Number.POSITIVE_INFINITY : sat.hEff;
-  const uH = sun.hEff === null || !Number.isFinite(sun.hEff) ? Number.POSITIVE_INFINITY : sun.hEff;
+/** Selects the worse (higher effective headway) of Saturday and Sunday evaluations. */
+export function pickWorseDay<
+  T extends {hEff: number | null; countRaw?: number},
+>(sat: T, sun: T): T {
+  const sH =
+    sat.hEff === null || !Number.isFinite(sat.hEff)
+      ? Number.POSITIVE_INFINITY
+      : sat.hEff;
+  const uH =
+    sun.hEff === null || !Number.isFinite(sun.hEff)
+      ? Number.POSITIVE_INFINITY
+      : sun.hEff;
   return sH >= uH ? sat : sun;
 }
