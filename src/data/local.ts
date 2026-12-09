@@ -23,7 +23,7 @@ export function getSiteIndex(): SiteIndex {
   const idx = readJsonOrNull<SiteIndex>('index.json');
   if (!idx) {
     throw new Error(
-      'Missing public/data/v1/index.json — run `npm run compile:shards` first.',
+      'Missing public/data/v1/index.json — run `npm run pull:data` (or `npm run compile:shards`) first.',
     );
   }
   return idx;

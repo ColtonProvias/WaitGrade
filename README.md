@@ -50,16 +50,18 @@ asset-first routing budget designed for **\$0/mo at launch**:
 
 ```bash
 npm install                     # Install dependencies
-npm run cf-typegen              # Regenerate worker-configuration.d.ts
+npm run pull:data               # Pull & SHA-256 verify R2 snapshots -> v1/
+bazel test //...                # Hermetic CUE, Cap'n Proto & Rust compiler
 npm run lint                    # Run ESLint, Stylelint, Markdownlint, Prettier
 npm run lint:py                 # Run Ruff lint and format checks on Python
-npm run format                  # Format TS/JS/Astro/CSS files with Prettier
 npm run config:vet              # Validate CUE config schemas & foreign keys
-npm run compile:shards          # Compile config/ + shards -> v1/
+npm run build:wasm              # Compile Rust/Cap'n Proto evaluator -> WASM
+npm run compile:shards          # Compile config/ + shards -> v1/ (Rust)
 npm run compile:gtfs            # Compile local GTFS feeds + config/ -> v1/
-npm run refresh:gtfs            # Fetch upstream .zips, compile, verify, R2
-npm run publish:r2 -- --dry-run # Generate manifest.json & check R2 payload
-npm test                        # Run Vitest unit, shard, and SVG tests
+npm run refresh:gtfs            # Conditional fetch (ETag/SHA-256), compile, R2
+npm run publish:r2 -- --dry-run # Write manifest.json & preview R2 sync/prune
+npm run cf-typegen              # Regenerate worker-configuration.d.ts
+npm test                        # Run Vitest unit, shard, CUE, WASM & sync tests
 npm run typecheck               # Run astro check && tsc --noEmit
 npm run build                   # Build static assets + Worker bundle into dist/
 npm run preview                 # Build and preview locally
@@ -70,25 +72,29 @@ npm run deploy                  # Build & deploy to Cloudflare Workers
 ## Deployment (GitHub Actions → Cloudflare Workers)
 
 Pushing to `main` triggers [`.github/workflows/ci.yml`](./.github/workflows/ci.yml),
-which runs linting, typechecking, Vitest suites, production build, and
-Cloudflare asset/domain guardrails before automatically deploying to
+which runs hermetic Bazel checks (`cue vet`, `capnp compile`, Rust compiler
+parity), pulls verified `v1/` snapshots (no generated data checked into Git),
+compiles current shards, runs linting, typechecking, Vitest, production build,
+Playwright E2E, and Cloudflare asset/domain guardrails before deploying to
 `waitgrade-web`:
 
 - **Custom domains & redirects:** [`wrangler.jsonc`](./wrangler.jsonc) binds
   `waitgrade.org` and `www.waitgrade.org` as Workers Custom Domains, and
   `waitgrade.com` / `www.waitgrade.com` permanently redirect (`301`, preserving
   path and query string) to `https://waitgrade.org`.
-- **Snapshot storage (`DATA_BUCKET`):** Precompiled JSON snapshots and GTFS
-  schedule shards sync incrementally (`--remote`) via SHA-256 manifest diffing
-  to the `waitgrade-snapshots` R2 bucket (`--force` uploads all files).
+- **Snapshot storage (`DATA_BUCKET`):** Precompiled JSON snapshots and Cap'n
+  Proto binary schedule shards (`feeds/*.schedule.capnp.bin`) sync incrementally
+  (`--remote`) via SHA-256 manifest diffing to the `waitgrade-snapshots` R2
+  bucket, with safe stale-object pruning (`--dry-run` preview + deletion caps).
 - **Required GitHub Actions secrets:** `CLOUDFLARE_ACCOUNT_ID` and a scoped
   `CLOUDFLARE_API_TOKEN` (`Workers Scripts:Edit`, `Workers R2 Storage:Edit`,
   `Account Settings:Read`, and `Workers Routes:Edit` + `Zone:Read` on
   `waitgrade.org`).
 - **Scheduled refresh:**
   [`.github/workflows/refresh-gtfs.yml`](./.github/workflows/refresh-gtfs.yml)
-  refreshes upstream feeds weekly (`cron: 0 9 * * 1`) and re-deploys using the
-  shared `waitgrade-production-deploy` concurrency group.
+  tracks upstream `ETag`, `Last-Modified`, and archive SHA-256 in R2
+  `v1/feed-state.json`, recompiles only changed feeds weekly
+  (`cron: 0 9 * * 1`), and re-deploys under `waitgrade-production-deploy`.
 
 ## Documentation & Spec
 

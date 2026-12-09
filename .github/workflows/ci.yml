@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Typecheck, Test, Build & Cost Guardrail
+    name: Bazel, Lint, Typecheck, Build, E2E & Guardrails
     runs-on: ubuntu-latest
 
     steps:
@@ -24,15 +24,58 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install CUE CLI (v0.18.0)
+      - name: Install Cap'n Proto, CUE v0.18.0 & Bazelisk
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends capnproto
           mkdir -p "$HOME/.local/bin"
           curl -fsSL https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz \
             | tar -xz -C "$HOME/.local/bin" cue
+          curl -fsSL https://github.com/bazelbuild/bazelisk/releases/download/v1.26.0/bazelisk-linux-amd64 \
+            -o "$HOME/.local/bin/bazelisk"
+          chmod +x "$HOME/.local/bin/cue" "$HOME/.local/bin/bazelisk"
+          ln -sf "$HOME/.local/bin/bazelisk" "$HOME/.local/bin/bazel"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      - name: Cache Bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel-disk
+            ~/.cache/bazelisk
+          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'Cargo.lock', '.bazelversion') }}
+          restore-keys: |
+            bazel-${{ runner.os }}-
+
       - name: Validate CUE configuration
-        run: '"$HOME/.local/bin/cue" vet -c ./config/...'
+        run: cue vet -c ./config/...
+
+      - name: Run Bazel hermetic test suite & build gtfs-compiler
+        run: |
+          bazel test --config=ci --disk_cache="$HOME/.cache/bazel-disk" //...
+          bazel build --config=ci --disk_cache="$HOME/.cache/bazel-disk" //tools/gtfs-compiler:gtfs_compiler
+
+      - name: Resolve live snapshot manifest digest
+        id: live_manifest
+        run: |
+          SHA=$(curl -fsSL "https://waitgrade.org/data/v1/manifest.json" | sha256sum | awk '{print $1}' || echo "seed")
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache public/data/v1 snapshots
+        uses: actions/cache@v4
+        with:
+          path: public/data/v1
+          key: v1-snapshots-${{ steps.live_manifest.outputs.sha }}
+          restore-keys: |
+            v1-snapshots-
+
+      - name: Pull SHA-256 verified snapshots & compile current shards
+        env:
+          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/bazel-bin/tools/gtfs-compiler/gtfs_compiler
+        run: |
+          npm run pull:data
+          npm run compile:shards
+          npm run publish:r2 -- --dry-run
 
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
@@ -55,13 +98,13 @@ jobs:
       - name: Run typecheck (Astro + TypeScript)
         run: npm run typecheck
 
-      - name: Run Vitest unit and badge suites
+      - name: Run Vitest unit, CUE, WASM, sync & shard suites
         run: npm test
 
       - name: Build static assets & Worker bundle
         run: npm run build
 
-      - name: Verify Cloudflare asset-first & zero-KV guardrails
+      - name: Verify Cloudflare asset-first, zero-KV, WASM & Cap'n Proto guardrails
         run: |
           node -e '
             const fs = require("node:fs");
@@ -91,6 +134,7 @@ jobs:
               "dist/client/about/index.html",
               "dist/client/explore/index.html",
               "dist/client/data/v1/index.json",
+              "dist/client/data/v1/manifest.json",
               "dist/client/data/v1/feeds/bart.schedule.json",
               "dist/client/data/v1/feeds/caltrain.schedule.json",
               "dist/client/data/v1/feeds/mta-subway.schedule.json",
@@ -118,8 +162,19 @@ jobs:
             console.log("Cloudflare Workers asset-first, custom domains, R2, WASM & schedule shard guardrails verified.");
           '
 
-      - name: Validate snapshot manifest (dry-run)
-        run: npm run publish:r2 -- --dry-run
+      - name: Install Playwright & run Chromium E2E suite
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install chromium --with-deps
+          npm run verify:e2e
+
+      - name: Upload verified snapshot bundle for deploy
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: v1-snapshots
+          path: public/data/v1
+          retention-days: 1
 
   deploy:
     name: Deploy to Cloudflare Workers
@@ -146,6 +201,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Download verified public/data/v1 snapshot bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: v1-snapshots
+          path: public/data/v1
+
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
 
@@ -162,7 +223,7 @@ jobs:
             exit 1
           fi
 
-      - name: Sync snapshots to Cloudflare R2 (incremental)
+      - name: Sync snapshots incrementally & prune stale objects on Cloudflare R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -174,11 +235,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config dist/server/wrangler.json
 
-      - name: Smoke-check live /api/v1/health endpoint
+      - name: Smoke-check live production endpoints
         run: |
           for i in 1 2 3 4 5 6; do
-            if BODY=$(curl -fsSL "https://waitgrade.org/api/v1/health" 2>/dev/null) && node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"; then
+            if BODY=$(curl -fsSL "https://waitgrade.org/api/v1/health" 2>/dev/null) \
+              && node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"; then
               echo "Live health check passed on https://waitgrade.org: $BODY"
+              curl -fsSL -o /dev/null "https://waitgrade.org/station/times-sq-42-st"
+              STAT=$(curl -fsSL "https://waitgrade.org/api/v1/station/usbrl-ctburlingame")
+              node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT"
+              echo "Live station & WASM edge API checks passed."
               exit 0
             fi
             echo "Attempt $i: waiting for waitgrade.org TLS/edge propagation..."
@@ -186,4 +252,4 @@ jobs:
           done
           BODY=$(curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health")
           node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"
-          echo "Live health check passed on workers.dev fallback (waitgrade.org TLS still provisioning): $BODY"
+          echo "Live health check passed on workers.dev fallback: $BODY"
