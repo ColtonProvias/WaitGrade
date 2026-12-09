@@ -201,6 +201,11 @@ def run_http_smoke(base_url: str) -> None:
                 and "16:30\u201318:30" in spec_text
             ), "Expected narrowed 2h weekday peak windows in /spec"
 
+    # Robots policy file must be served
+    rob_code, _, rob_body = fetch(f"{base_url}/robots.txt")
+    assert rob_code == 200, f"Expected 200 for /robots.txt, got {rob_code}"
+    assert b"User-agent: *" in rob_body, "Expected User-agent: * in /robots.txt"
+
     # Removed pages must return 404
     for removed in ["/studio", "/calculator", "/line/caltrain/mainline"]:
         code404, _, _ = fetch(f"{base_url}{removed}")
@@ -605,7 +610,16 @@ def run_browser_e2e(base_url: str) -> None:
         )
         page.wait_for_selector("h1", timeout=10000)
         rdw_body = page.inner_text("body")
-        for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
+        for expected_tok in [
+            "AM Peak",
+            "Midday",
+            "PM Peak",
+            "Evening",
+            "Saturday",
+            "Reverse trip",
+            "Share, Cite & Embed Badge",
+            "ride",
+        ]:
             assert expected_tok in rdw_body, (
                 f"Expected {expected_tok!r} on Redwood City -> Mountain View"
             )

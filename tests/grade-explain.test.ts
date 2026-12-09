@@ -298,4 +298,83 @@ describe('explainTripGrade', () => {
       true,
     );
   });
+
+  it('explains weekend frequency drops using the binding weekend day (WD B | WE F)', () => {
+    const wdDeps: number[] = [];
+    for (let m = 360; m <= 1428; m += 12) {
+      wdDeps.push(m);
+    }
+    const satDeps: number[] = [];
+    for (let m = 360; m <= 1420; m += 20) {
+      satDeps.push(m);
+    }
+    const sunDeps: number[] = [];
+    for (let m = 360; m <= 1420; m += 45) {
+      sunDeps.push(m);
+    }
+    const satMetrics = computeHEff(satDeps, 18, 'Regional');
+    const sunMetrics = computeHEff(sunDeps, 18, 'Regional');
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 35,
+      wdDepartures: wdDeps,
+      tFastMin: 18,
+      weGrade: sunMetrics.displayGrade,
+      weHEff:
+        sunMetrics.hEff !== null ? Math.round(sunMetrics.hEff * 10) / 10 : null,
+    });
+    const customTier: ServiceTierEvaluation = {
+      ...activeTier,
+      saturday: {
+        ...activeTier.weekday,
+        ...satMetrics,
+      },
+      sunday: {
+        ...activeTier.weekday,
+        ...sunMetrics,
+      },
+    };
+    const exp = explainTripGrade(trip, customTier, 'weekend');
+    expect(exp.currentGrade).toBe('F');
+    expect(exp.nextGrade).toBe('D');
+    expect(exp.reasons.some((r) => r.includes('Sunday'))).toBe(true);
+    expect(exp.reasons.some((r) => r.includes('WD B'))).toBe(true);
+    expect(exp.recommendations.some((r) => r.includes('Sunday'))).toBe(true);
+  });
+
+  it('explains zero weekend departures and recommends weekend launch (WD C | WE —)', () => {
+    const wdDeps: number[] = [];
+    for (let m = 360; m <= 1422; m += 18) {
+      wdDeps.push(m);
+    }
+    const emptyMetrics = computeHEff([], 15, 'Regional');
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 35,
+      wdDepartures: wdDeps,
+      tFastMin: 15,
+      weGrade: '—',
+      weHEff: null,
+    });
+    const customTier: ServiceTierEvaluation = {
+      ...activeTier,
+      saturday: {
+        ...activeTier.weekday,
+        ...emptyMetrics,
+      },
+      sunday: {
+        ...activeTier.weekday,
+        ...emptyMetrics,
+      },
+    };
+    const exp = explainTripGrade(trip, customTier, 'weekend');
+    expect(exp.currentGrade).toBe('—');
+    expect(exp.nextGrade).toBe('D');
+    expect(
+      exp.reasons.some((r) => r.includes('Saturday or Sunday departures')),
+    ).toBe(true);
+    expect(
+      exp.recommendations.some((r) => r.includes('Saturday and Sunday')),
+    ).toBe(true);
+  });
 });

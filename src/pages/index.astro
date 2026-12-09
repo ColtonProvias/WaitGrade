@@ -48,8 +48,9 @@ const scaleItems: Array<{
     <div class="container-hero">
       <h1 class="hero-title">How convenient is your transit trip?</h1>
       <p class="hero-subtitle">
-        Enter a trip or station across NYC, Chicago, the Bay Area, Amtrak &amp;
-        Shinkansen for honest A–F grades across weekdays and weekends.
+        Check real wait-time reliability across NYC, Chicago, the Bay Area,
+        Amtrak &amp; Shinkansen—honest A–F grades across weekdays, Saturdays,
+        and Sundays.
       </p>
 
       <TripLookup
@@ -57,6 +58,7 @@ const scaleItems: Array<{
         stations={lookupStations}
         trips={lookupTrips}
         feedGraph={index.feedGraph}
+        totalStationCount={index.stations.length}
         initialOrigin="ussfo-embr"
         initialDest="ussfo-daly"
         variant="hero"
@@ -83,16 +85,12 @@ const scaleItems: Array<{
         );
       })}
     </div>
-  </section>
-
-  <!-- Subtle Secondary Tools Strip -->
-  <section class="tools-strip">
-    <div class="tools-strip-inner">
-      <span>Need custom WaitGrade badges for a station, line, or report?</span>
-      <a href="/design" class="link">
-        {' '}
-        Badge Generator →{' '}
-      </a>
+    <div class="container-wide">
+      <p class="scale-key">
+        Grades score effective wait spacing over an 18-hour day—penalizing wide
+        gaps, not just averages. <span aria-hidden="true">★</span> marks 24/7
+        corridors.
+      </p>
     </div>
   </section>
 </BaseLayout>
