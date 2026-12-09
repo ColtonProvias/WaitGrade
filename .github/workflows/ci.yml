@@ -38,7 +38,7 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Cache Bazel disk cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/bazel-disk
@@ -58,11 +58,16 @@ jobs:
       - name: Resolve live snapshot manifest digest
         id: live_manifest
         run: |
-          SHA=$(curl -fsSL "https://waitgrade.org/data/v1/manifest.json" | sha256sum | awk '{print $1}' || echo "seed")
+          MANIFEST=$(curl -fsSL "https://waitgrade.org/data/v1/manifest.json" 2>/dev/null || true)
+          if [ -n "$MANIFEST" ]; then
+            SHA=$(printf '%s' "$MANIFEST" | sha256sum | awk '{print $1}')
+          else
+            SHA="seed"
+          fi
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Cache public/data/v1 snapshots
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: public/data/v1
           key: v1-snapshots-${{ steps.live_manifest.outputs.sha }}
@@ -164,13 +169,14 @@ jobs:
 
       - name: Install Playwright & run Chromium E2E suite
         run: |
-          python3 -m pip install --quiet playwright
-          python3 -m playwright install chromium --with-deps
-          npm run verify:e2e
+          python3 -m venv /tmp/pw-venv
+          /tmp/pw-venv/bin/pip install --quiet playwright
+          /tmp/pw-venv/bin/playwright install chromium --with-deps
+          PATH="/tmp/pw-venv/bin:$PATH" npm run verify:e2e
 
       - name: Upload verified snapshot bundle for deploy
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: v1-snapshots
           path: public/data/v1
@@ -202,7 +208,7 @@ jobs:
         run: npm ci
 
       - name: Download verified public/data/v1 snapshot bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: v1-snapshots
           path: public/data/v1
@@ -242,9 +248,12 @@ jobs:
               && node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY"; then
               echo "Live health check passed on https://waitgrade.org: $BODY"
               curl -fsSL -o /dev/null "https://waitgrade.org/station/times-sq-42-st"
+              curl -fsSL -o /dev/null "https://waitgrade.org/data/v1/feeds/caltrain.schedule.capnp.bin"
               STAT=$(curl -fsSL "https://waitgrade.org/api/v1/station/usbrl-ctburlingame")
               node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT"
-              echo "Live station & WASM edge API checks passed."
+              TRIP=$(curl -fsSL "https://waitgrade.org/api/v1/trip/usbrl-ctburlingame/ussjc-snv")
+              node -e 'const d = JSON.parse(process.argv[1]); if (!d.combined || !d.combined.summary) process.exit(1);' "$TRIP"
+              echo "Live station, trip & Cap'n Proto WASM edge API checks passed."
               exit 0
             fi
             echo "Attempt $i: waiting for waitgrade.org TLS/edge propagation..."
