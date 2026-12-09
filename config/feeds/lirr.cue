@@ -1,0 +1,29 @@
+package feeds
+
+feeds: "lirr": {
+	"id":                    "lirr"
+	"file":                  "lirr.zip"
+	"url":                   "https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip"
+	"name":                  "LIRR"
+	"mode":                  "RAIL"
+	"region":                "nyc"
+	"defaultCity":           "Long Island, NY"
+	"defaultLocode":         "USNYC"
+	"codePrefix":            "LI"
+	"railOnly":              true
+	"autoIndexRail":         true
+	"defaultAllowTransfers": true
+	"locationHint":          "Long Island & NYC · MTA LIRR"
+	"stopCities": {
+		"70":  "New York, NY"
+		"102": "New York, NY"
+		"107": "New York, NY"
+		"114": "New York, NY"
+		"120": "New York, NY"
+		"159": "New York, NY"
+		"214": "New York, NY"
+		"237": "New York, NY"
+		"241": "New York, NY"
+		"349": "New York, NY"
+	}
+}

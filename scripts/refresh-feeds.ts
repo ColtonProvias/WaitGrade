@@ -11,7 +11,7 @@ import {
 import {join, resolve} from 'node:path';
 import {Readable} from 'node:stream';
 import {finished} from 'node:stream/promises';
-import {loadDataConfig} from '../data/schema.js';
+import {loadExportedConfig} from './load-config.js';
 import type {SiteIndex} from '../src/core/types.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
@@ -61,7 +61,7 @@ async function main() {
   const cacheDir = join(REPO_ROOT, '.cache', 'feeds');
   mkdirSync(cacheDir, {recursive: true});
 
-  const cfg = loadDataConfig(REPO_ROOT);
+  const cfg = loadExportedConfig(REPO_ROOT);
 
   if (!skipDownload) {
     for (const f of cfg.feeds) {

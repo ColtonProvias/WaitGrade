@@ -12,6 +12,8 @@
     "cf-typegen": "wrangler types",
     "typecheck": "astro check && tsc --noEmit",
     "test": "vitest run",
+    "config:vet": "cue vet -c ./config/...",
+    "config:export": "cue export ./config -e exportedConfig --out json",
     "compile:gtfs": "tsx scripts/compile-gtfs.ts",
     "compile:shards": "tsx scripts/compile-gtfs.ts --from-shards",
     "refresh:gtfs": "tsx scripts/refresh-feeds.ts",

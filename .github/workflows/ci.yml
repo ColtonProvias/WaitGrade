@@ -24,6 +24,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install CUE CLI (v0.18.0)
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz \
+            | tar -xz -C "$HOME/.local/bin" cue
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Validate CUE configuration
+        run: '"$HOME/.local/bin/cue" vet -c ./config/...'
+
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
 
