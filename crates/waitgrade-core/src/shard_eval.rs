@@ -1,0 +1,2278 @@
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
+use indexmap::{IndexMap, IndexSet};
+
+use crate::headway::{compute_h_eff, haversine_km, js_round, mod1440, round_to};
+use crate::pareto::{build_od_summary, filter_and_score_itineraries};
+use crate::service_lines::{normalize_feed_service, service_line_sort_rank};
+use crate::shard_io::{shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL};
+use crate::tiers::{display_grade_rank, pick_worse_day, tier_for_distance, TIER_ORDER};
+use crate::types::{
+    BestByTier, BranchPosition, DistanceTier, DisplayGrade, Itinerary, ModeCode, OdDayEvaluation,
+    OdSummary, ServiceTierEvaluation, StationDestinationRow, StationHubSnapshot,
+    StationImportanceMeta, StationServiceBranch, StationServiceLine, StationServiceSummary,
+    TierWinner, TripSnapshot,
+};
+
+pub struct ShardPairDayData {
+    pub direct_itins: Vec<Itinerary>,
+    pub transfer_itins: Vec<Itinerary>,
+    pub eval_with_transfers: OdDayEvaluation,
+    pub eval_direct_only: OdDayEvaluation,
+    pub used_route_indices: IndexSet<u16>,
+}
+
+pub struct ShardPairEvalResult {
+    pub distance_km: f64,
+    pub distance_source: &'static str,
+    pub tier: DistanceTier,
+    pub weekday: ShardPairDayData,
+    pub saturday: ShardPairDayData,
+    pub sunday: ShardPairDayData,
+    pub summary: OdSummary,
+    pub used_route_indices: IndexSet<u16>,
+}
+
+fn find_best_pos(
+    view: &ShardView<'_>,
+    pat_idx: usize,
+    pos_map: &HashMap<usize, usize>,
+    stop_indices: &[usize],
+    after_pos: isize,
+) -> isize {
+    let (p_start, p_end) = view.pattern_range(pat_idx);
+    let pat_len = (p_end - p_start) as usize;
+    let mut best: isize = -1;
+    for &s_idx in stop_indices {
+        let Some(&p0) = pos_map.get(&s_idx) else {
+            continue;
+        };
+        let mut p = p0 as isize;
+        if p <= after_pos {
+            p = -1;
+            let scan_start = (after_pos + 1).max(0) as usize;
+            for k in scan_start..pat_len {
+                if view.pattern_stop(p_start, k) == s_idx {
+                    p = k as isize;
+                    break;
+                }
+            }
+        }
+        if p != -1 && (best == -1 || p < best) {
+            best = p;
+        }
+    }
+    best
+}
+
+#[inline]
+fn js_locale_cmp(a: &str, b: &str) -> Ordering {
+    let mut ia = a.chars();
+    let mut ib = b.chars();
+    let mut first_case_diff: Option<Ordering> = None;
+    loop {
+        match (ia.next(), ib.next()) {
+            (None, None) => return first_case_diff.unwrap_or(Ordering::Equal),
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(ca), Some(cb)) => {
+                let la = ca.to_lowercase();
+                let lb = cb.to_lowercase();
+                let base = la.cmp(lb);
+                if base != Ordering::Equal {
+                    return base;
+                }
+                if first_case_diff.is_none() && ca != cb {
+                    // ICU default collation places lowercase before uppercase when base matches.
+                    let ord = match (ca.is_lowercase(), cb.is_lowercase()) {
+                        (true, false) => Ordering::Less,
+                        (false, true) => Ordering::Greater,
+                        _ => ca.cmp(&cb),
+                    };
+                    first_case_diff = Some(ord);
+                }
+            }
+        }
+    }
+}
+
+#[inline]
+fn float_desc_cmp(b: f64, a: f64) -> Ordering {
+    if b == a {
+        Ordering::Equal
+    } else if b > a {
+        Ordering::Greater
+    } else {
+        Ordering::Less
+    }
+}
+
+fn eval_shard_day(
+    shard: &LoadedShard,
+    view: &ShardView<'_>,
+    day: DayKind,
+    dest_idxs: &[usize],
+    orig_set: &HashSet<usize>,
+    dest_set: &HashSet<usize>,
+    orig_pos_by_pat: &IndexMap<usize, usize>,
+    dest_pos_by_pat: &IndexMap<usize, usize>,
+    tier: DistanceTier,
+    allow_transfers: bool,
+) -> ShardPairDayData {
+    let derived = &shard.derived;
+    let mut direct_itins = Vec::new();
+    let mut transfer_itins = Vec::new();
+    let mut used_route_indices = IndexSet::<u16>::new();
+    let mut direct_min_arr_by_dep = HashMap::<i32, i32>::new();
+    let mut direct_pos_by_pat = HashMap::<usize, usize>::new();
+    let mut min_direct_dur = f64::INFINITY;
+
+    for (&p_idx, &o_pos) in orig_pos_by_pat {
+        if !dest_pos_by_pat.contains_key(&p_idx) {
+            continue;
+        }
+        let trip_indices = derived.trips_for_pat(day, p_idx);
+        if trip_indices.is_empty() {
+            continue;
+        }
+        let pos_map = &derived.pattern_stop_pos[p_idx];
+        let d_pos_isize = find_best_pos(view, p_idx, pos_map, dest_idxs, o_pos as isize);
+        if d_pos_isize < 0 {
+            continue;
+        }
+        let d_pos = d_pos_isize as usize;
+
+        let mut pat_has_direct = false;
+        for &t_i in trip_indices {
+            let trip = view.day_trip(day, t_i);
+            let r_idx = trip.get_route_idx();
+            let t0_t = trip.get_t0_tenths();
+            let dep_off_idx = trip.get_dep_offset_idx();
+            let raw_arr_idx = trip.get_arr_offset_idx();
+            let arr_off_idx = if raw_arr_idx == SAME_ARR_OFFSET_SENTINEL {
+                dep_off_idx
+            } else {
+                raw_arr_idx
+            };
+
+            let dep_t = t0_t + view.offset_tenths(dep_off_idx, o_pos);
+            let arr_t = t0_t + view.offset_tenths(arr_off_idx, d_pos);
+            if arr_t > dep_t {
+                pat_has_direct = true;
+                let dep = dep_t as f64 / 10.0;
+                let arr = arr_t as f64 / 10.0;
+                let dur = arr - dep;
+                if dur < min_direct_dur {
+                    min_direct_dur = dur;
+                }
+                let route = view.route(r_idx);
+                let tier_slug = route
+                    .get_tier_slug()
+                    .ok()
+                    .and_then(|s| s.to_str().ok())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                direct_itins.push(Itinerary {
+                    dep_min: dep,
+                    arr_min: arr,
+                    is_direct: true,
+                    route_idx: Some(r_idx),
+                    service_tier: tier_slug,
+                });
+                let prev = direct_min_arr_by_dep.entry(dep_t).or_insert(arr_t);
+                if arr_t < *prev {
+                    *prev = arr_t;
+                }
+                used_route_indices.insert(r_idx);
+            }
+        }
+        if pat_has_direct {
+            direct_pos_by_pat.insert(p_idx, d_pos);
+        }
+    }
+
+    let max_xfer_dur = if min_direct_dur.is_finite() {
+        (1.25 * min_direct_dur).max(min_direct_dur + 10.0) + 1e-6
+    } else {
+        f64::INFINITY
+    };
+    let has_finite_cap = max_xfer_dur.is_finite();
+
+    if allow_transfers && !orig_pos_by_pat.is_empty() && !dest_pos_by_pat.is_empty() {
+        struct OrigSlotMeta {
+            h: usize,
+            j: usize,
+            min_dur1: f64,
+            max_rem_direct: f64,
+        }
+
+        let get_unique_off_pairs = |trip_indices: &[u32]| -> Vec<(u32, u32)> {
+            let mut seen = HashSet::<u64>::new();
+            let mut pairs = Vec::new();
+            for &t_i in trip_indices {
+                let trip = view.day_trip(day, t_i);
+                let dep_idx = trip.get_dep_offset_idx();
+                let raw_arr = trip.get_arr_offset_idx();
+                let arr_idx = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                    dep_idx
+                } else {
+                    raw_arr
+                };
+                let key = ((dep_idx as u64) << 32) | (arr_idx as u64);
+                if seen.insert(key) {
+                    pairs.push((dep_idx, arr_idx));
+                }
+            }
+            pairs
+        };
+
+        let mut min_leg1_by_hub = HashMap::<usize, f64>::new();
+        let mut orig_pat_slots = IndexMap::<usize, Vec<OrigSlotMeta>>::new();
+
+        for (&p_idx, &o_pos) in orig_pos_by_pat {
+            let trip_indices = derived.trips_for_pat(day, p_idx);
+            if trip_indices.is_empty() {
+                continue;
+            }
+            let off_pairs = get_unique_off_pairs(trip_indices);
+            if off_pairs.is_empty() {
+                continue;
+            }
+
+            let (p_start, p_end) = view.pattern_range(p_idx);
+            let pat_len = (p_end - p_start) as usize;
+            let d_pos_direct = direct_pos_by_pat.get(&p_idx).copied();
+            let stop_limit = d_pos_direct.unwrap_or(pat_len);
+            let mut seen_stop = HashSet::<usize>::new();
+            let mut slots = Vec::new();
+
+            for j in (o_pos + 1)..stop_limit {
+                let h = view.pattern_stop(p_start, j);
+                if dest_set.contains(&h) || orig_set.contains(&h) || !seen_stop.insert(h) {
+                    continue;
+                }
+                let mut min_dur1 = f64::INFINITY;
+                let mut max_rem = if d_pos_direct.is_some() {
+                    f64::NEG_INFINITY
+                } else {
+                    f64::INFINITY
+                };
+                for &(dep_idx, arr_idx) in &off_pairs {
+                    let d1 = (view.offset_tenths(arr_idx, j) - view.offset_tenths(dep_idx, o_pos))
+                        as f64
+                        / 10.0;
+                    if d1 >= 0.0 && d1 < min_dur1 {
+                        min_dur1 = d1;
+                    }
+                    if let Some(d_dir) = d_pos_direct {
+                        let rem = (view.offset_tenths(arr_idx, d_dir)
+                            - view.offset_tenths(arr_idx, j))
+                            as f64
+                            / 10.0;
+                        if rem > max_rem {
+                            max_rem = rem;
+                        }
+                    }
+                }
+                if !min_dur1.is_finite() {
+                    continue;
+                }
+                if has_finite_cap && min_dur1 + 2.0 > max_xfer_dur + 0.2 {
+                    continue;
+                }
+                slots.push(OrigSlotMeta {
+                    h,
+                    j,
+                    min_dur1,
+                    max_rem_direct: max_rem,
+                });
+                let prev = min_leg1_by_hub.entry(h).or_insert(min_dur1);
+                if min_dur1 < *prev {
+                    *prev = min_dur1;
+                }
+            }
+            if !slots.is_empty() {
+                orig_pat_slots.insert(p_idx, slots);
+            }
+        }
+
+        let mut min_leg2_by_hub = HashMap::<usize, f64>::new();
+        let mut dest_pat_slots = IndexMap::<usize, Vec<(usize, usize)>>::new();
+
+        if !min_leg1_by_hub.is_empty() {
+            for (&p_idx, &d_pos) in dest_pos_by_pat {
+                let trip_indices = derived.trips_for_pat(day, p_idx);
+                if trip_indices.is_empty() {
+                    continue;
+                }
+                let (p_start, _) = view.pattern_range(p_idx);
+                let mut raw_slots = Vec::new();
+                for j in 0..d_pos {
+                    let h = view.pattern_stop(p_start, j);
+                    if min_leg1_by_hub.contains_key(&h) {
+                        raw_slots.push((h, j));
+                    }
+                }
+                if raw_slots.is_empty() {
+                    continue;
+                }
+                let off_pairs = get_unique_off_pairs(trip_indices);
+                if off_pairs.is_empty() {
+                    continue;
+                }
+                let mut valid_slots = Vec::new();
+                for (h, j) in raw_slots {
+                    let mut min_dur2 = f64::INFINITY;
+                    for &(dep_idx, arr_idx) in &off_pairs {
+                        let d2 = (view.offset_tenths(arr_idx, d_pos)
+                            - view.offset_tenths(dep_idx, j))
+                            as f64
+                            / 10.0;
+                        if d2 >= 0.0 && d2 < min_dur2 {
+                            min_dur2 = d2;
+                        }
+                    }
+                    if !min_dur2.is_finite() {
+                        continue;
+                    }
+                    if has_finite_cap {
+                        if let Some(&min_l1) = min_leg1_by_hub.get(&h) {
+                            if min_l1 + 2.0 + min_dur2 > max_xfer_dur + 0.2 {
+                                continue;
+                            }
+                        }
+                    }
+                    valid_slots.push((h, j));
+                    let prev = min_leg2_by_hub.entry(h).or_insert(min_dur2);
+                    if min_dur2 < *prev {
+                        *prev = min_dur2;
+                    }
+                }
+                if !valid_slots.is_empty() {
+                    dest_pat_slots.insert(p_idx, valid_slots);
+                }
+            }
+        }
+
+        let mut candidate_hub_min_leg2 = HashMap::<usize, f64>::new();
+        for (&h, &min_l2) in &min_leg2_by_hub {
+            if let Some(&min_l1) = min_leg1_by_hub.get(&h) {
+                if !has_finite_cap || min_l1 + 2.0 + min_l2 <= max_xfer_dur + 0.2 {
+                    candidate_hub_min_leg2.insert(h, min_l2);
+                }
+            }
+        }
+
+        if !candidate_hub_min_leg2.is_empty() {
+            #[derive(Clone, Copy)]
+            struct Leg1 {
+                dep_o_t: i32,
+                dep_o: f64,
+                arr_h: f64,
+                r_idx: u16,
+                p_idx: usize,
+                t_pos: usize,
+            }
+            #[derive(Clone, Copy)]
+            struct Leg2 {
+                dep_h: f64,
+                arr_d: f64,
+                r_idx: u16,
+                p_idx: usize,
+                t_pos: usize,
+            }
+
+            let mut leg1_by_hub = IndexMap::<usize, Vec<Leg1>>::new();
+            let mut leg2_by_hub = IndexMap::<usize, Vec<Leg2>>::new();
+
+            for (&p_idx, slots) in &orig_pat_slots {
+                let Some(&o_pos) = orig_pos_by_pat.get(&p_idx) else {
+                    continue;
+                };
+                let trip_indices = derived.trips_for_pat(day, p_idx);
+                let mut hub_slots = Vec::new();
+                for slot in slots {
+                    let Some(&min_leg2) = candidate_hub_min_leg2.get(&slot.h) else {
+                        continue;
+                    };
+                    if has_finite_cap && slot.min_dur1 + 2.0 + min_leg2 > max_xfer_dur + 0.2 {
+                        continue;
+                    }
+                    if slot.max_rem_direct.is_finite()
+                        && slot.max_rem_direct + 0.2 <= 2.0 + min_leg2
+                    {
+                        continue;
+                    }
+                    hub_slots.push((slot.h, slot.j, min_leg2));
+                }
+                if hub_slots.is_empty() {
+                    continue;
+                }
+
+                for (t_pos, &t_i) in trip_indices.iter().enumerate() {
+                    let trip = view.day_trip(day, t_i);
+                    let r_idx = trip.get_route_idx();
+                    let t0_t = trip.get_t0_tenths();
+                    let dep_off_idx = trip.get_dep_offset_idx();
+                    let raw_arr = trip.get_arr_offset_idx();
+                    let arr_off_idx = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                        dep_off_idx
+                    } else {
+                        raw_arr
+                    };
+                    let dep_o_t = t0_t + view.offset_tenths(dep_off_idx, o_pos);
+                    let dep_o = dep_o_t as f64 / 10.0;
+                    let direct_arr = direct_min_arr_by_dep.get(&dep_o_t).map(|&a| a as f64 / 10.0);
+
+                    for &(h, j, min_leg2) in &hub_slots {
+                        let arr_h_t = t0_t + view.offset_tenths(arr_off_idx, j);
+                        let arr_h = arr_h_t as f64 / 10.0;
+                        if has_finite_cap && (arr_h - dep_o) + 2.0 + min_leg2 - 0.2 > max_xfer_dur {
+                            continue;
+                        }
+                        if let Some(d_arr) = direct_arr {
+                            if arr_h + 2.0 + min_leg2 - 0.2 >= d_arr {
+                                continue;
+                            }
+                        }
+                        leg1_by_hub.entry(h).or_default().push(Leg1 {
+                            dep_o_t,
+                            dep_o,
+                            arr_h,
+                            r_idx,
+                            p_idx,
+                            t_pos,
+                        });
+                    }
+                }
+            }
+
+            if !leg1_by_hub.is_empty() {
+                for (&p_idx, slots) in &dest_pat_slots {
+                    let Some(&d_pos) = dest_pos_by_pat.get(&p_idx) else {
+                        continue;
+                    };
+                    let trip_indices = derived.trips_for_pat(day, p_idx);
+                    let mut hub_slots = Vec::new();
+                    for &(h, j) in slots {
+                        if !leg1_by_hub.contains_key(&h) {
+                            continue;
+                        }
+                        if let Some(&min_l1) = min_leg1_by_hub.get(&h) {
+                            hub_slots.push((h, j, min_l1));
+                        }
+                    }
+                    if hub_slots.is_empty() {
+                        continue;
+                    }
+
+                    for (t_pos, &t_i) in trip_indices.iter().enumerate() {
+                        let trip = view.day_trip(day, t_i);
+                        let r_idx = trip.get_route_idx();
+                        let t0_t = trip.get_t0_tenths();
+                        let dep_off_idx = trip.get_dep_offset_idx();
+                        let raw_arr = trip.get_arr_offset_idx();
+                        let arr_off_idx = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                            dep_off_idx
+                        } else {
+                            raw_arr
+                        };
+                        let arr_d = (t0_t + view.offset_tenths(arr_off_idx, d_pos)) as f64 / 10.0;
+
+                        for &(h, j, min_leg1) in &hub_slots {
+                            let dep_h =
+                                (t0_t + view.offset_tenths(dep_off_idx, j)) as f64 / 10.0;
+                            if has_finite_cap
+                                && min_leg1 + 2.0 + (arr_d - dep_h) - 0.2 > max_xfer_dur
+                            {
+                                continue;
+                            }
+                            leg2_by_hub.entry(h).or_default().push(Leg2 {
+                                dep_h,
+                                arr_d,
+                                r_idx,
+                                p_idx,
+                                t_pos,
+                            });
+                        }
+                    }
+                }
+            }
+
+            struct BestXfer {
+                dep_o: f64,
+                arr_min: f64,
+                r1_idx: u16,
+                r2_idx: u16,
+            }
+            let mut best_xfer_by_dep = IndexMap::<i32, BestXfer>::new();
+
+            for (hub_idx, mut leg1s) in leg1_by_hub {
+                let Some(leg2s_raw) = leg2_by_hub.get_mut(&hub_idx) else {
+                    continue;
+                };
+                if leg2s_raw.is_empty() {
+                    continue;
+                }
+                leg1s.sort_by(|a, b| a.arr_h.partial_cmp(&b.arr_h).unwrap_or(Ordering::Equal));
+                leg2s_raw.sort_by(|a, b| a.dep_h.partial_cmp(&b.dep_h).unwrap_or(Ordering::Equal));
+                let Some(&min_leg2) = candidate_hub_min_leg2.get(&hub_idx) else {
+                    continue;
+                };
+
+                let mut k0 = 0usize;
+                for l1 in leg1s {
+                    let cur_best = best_xfer_by_dep
+                        .get(&l1.dep_o_t)
+                        .map(|r| r.arr_min)
+                        .or_else(|| direct_min_arr_by_dep.get(&l1.dep_o_t).map(|&a| a as f64 / 10.0))
+                        .unwrap_or(f64::INFINITY);
+                    let max_allowed_arr = if has_finite_cap {
+                        cur_best.min(l1.dep_o + max_xfer_dur)
+                    } else {
+                        cur_best
+                    };
+                    if l1.arr_h + 2.0 + min_leg2 - 0.2 >= max_allowed_arr {
+                        continue;
+                    }
+                    let min_dep = l1.arr_h + 2.0;
+                    while k0 < leg2s_raw.len() && leg2s_raw[k0].dep_h < min_dep {
+                        k0 += 1;
+                    }
+                    let max_dep = l1.arr_h + 15.0;
+                    let mut best_arr = cur_best;
+                    let mut k = k0;
+                    while k < leg2s_raw.len() && leg2s_raw[k].dep_h <= max_dep {
+                        let l2 = leg2s_raw[k];
+                        if !(l1.p_idx == l2.p_idx && l1.t_pos == l2.t_pos)
+                            && l2.arr_d > l1.dep_o
+                            && l2.arr_d < best_arr
+                            && (l2.arr_d - l1.dep_o) <= max_xfer_dur
+                        {
+                            best_arr = l2.arr_d;
+                            best_xfer_by_dep.insert(
+                                l1.dep_o_t,
+                                BestXfer {
+                                    dep_o: l1.dep_o,
+                                    arr_min: l2.arr_d,
+                                    r1_idx: l1.r_idx,
+                                    r2_idx: l2.r_idx,
+                                },
+                            );
+                        }
+                        k += 1;
+                    }
+                }
+            }
+
+            for (_, rec) in best_xfer_by_dep {
+                let route1 = view.route(rec.r1_idx);
+                let tier_slug = route1
+                    .get_tier_slug()
+                    .ok()
+                    .and_then(|s| s.to_str().ok())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                transfer_itins.push(Itinerary {
+                    dep_min: rec.dep_o,
+                    arr_min: rec.arr_min,
+                    is_direct: false,
+                    route_idx: Some(rec.r1_idx),
+                    service_tier: tier_slug,
+                });
+                used_route_indices.insert(rec.r1_idx);
+                used_route_indices.insert(rec.r2_idx);
+            }
+        }
+    }
+
+    let (eval_direct_only, _) = filter_and_score_itineraries(&direct_itins, tier);
+    let eval_with_transfers = if allow_transfers && !transfer_itins.is_empty() {
+        let mut combined = Vec::with_capacity(direct_itins.len() + transfer_itins.len());
+        combined.extend(direct_itins.iter().cloned());
+        combined.extend(transfer_itins.iter().cloned());
+        filter_and_score_itineraries(&combined, tier).0
+    } else {
+        eval_direct_only.clone()
+    };
+
+    ShardPairDayData {
+        direct_itins,
+        transfer_itins,
+        eval_with_transfers,
+        eval_direct_only,
+        used_route_indices,
+    }
+}
+
+pub fn evaluate_pair_from_shard(
+    shard: &LoadedShard,
+    orig_stop_ids: &[String],
+    dest_stop_ids: &[String],
+    allow_transfers_override: Option<bool>,
+) -> Option<ShardPairEvalResult> {
+    let orig_idxs = shard_stop_indices(shard, orig_stop_ids);
+    let orig_set: HashSet<usize> = orig_idxs.iter().copied().collect();
+    let dest_idxs: Vec<usize> = shard_stop_indices(shard, dest_stop_ids)
+        .into_iter()
+        .filter(|idx| !orig_set.contains(idx))
+        .collect();
+    if orig_idxs.is_empty() || dest_idxs.is_empty() {
+        return None;
+    }
+    let dest_set: HashSet<usize> = dest_idxs.iter().copied().collect();
+
+    shard.with_view(|view| {
+        let mut min_raw_km = f64::INFINITY;
+        for &oi in &orig_idxs {
+            let (o_lat, o_lon) = (view.stop_lat(oi), view.stop_lon(oi));
+            for &di in &dest_idxs {
+                let km = haversine_km(o_lat, o_lon, view.stop_lat(di), view.stop_lon(di));
+                if km < min_raw_km {
+                    min_raw_km = km;
+                }
+            }
+        }
+        let distance_km = round_to(1.2 * min_raw_km, 1);
+        let tier = tier_for_distance(distance_km);
+        let allow_xfer = allow_transfers_override.unwrap_or(shard.allow_transfers);
+
+        let mut orig_pos_by_pat = IndexMap::<usize, usize>::new();
+        for &oi in &orig_idxs {
+            for &p_idx in &shard.derived.patterns_by_stop[oi] {
+                let Some(&pos) = shard.derived.pattern_stop_pos[p_idx].get(&oi) else {
+                    continue;
+                };
+                orig_pos_by_pat
+                    .entry(p_idx)
+                    .and_modify(|prev| {
+                        if pos < *prev {
+                            *prev = pos;
+                        }
+                    })
+                    .or_insert(pos);
+            }
+        }
+
+        let mut dest_pos_by_pat = IndexMap::<usize, usize>::new();
+        for &di in &dest_idxs {
+            for &p_idx in &shard.derived.patterns_by_stop[di] {
+                let Some(&first_pos) = shard.derived.pattern_stop_pos[p_idx].get(&di) else {
+                    continue;
+                };
+                let (p_start, p_end) = view.pattern_range(p_idx);
+                let pat_len = (p_end - p_start) as usize;
+                let mut pos = first_pos;
+                for k in ((first_pos + 1)..pat_len).rev() {
+                    if view.pattern_stop(p_start, k) == di {
+                        pos = k;
+                        break;
+                    }
+                }
+                dest_pos_by_pat
+                    .entry(p_idx)
+                    .and_modify(|prev| {
+                        if pos > *prev {
+                            *prev = pos;
+                        }
+                    })
+                    .or_insert(pos);
+            }
+        }
+
+        let weekday = eval_shard_day(
+            shard,
+            view,
+            DayKind::Weekday,
+            &dest_idxs,
+            &orig_set,
+            &dest_set,
+            &orig_pos_by_pat,
+            &dest_pos_by_pat,
+            tier,
+            allow_xfer,
+        );
+        let saturday = eval_shard_day(
+            shard,
+            view,
+            DayKind::Saturday,
+            &dest_idxs,
+            &orig_set,
+            &dest_set,
+            &orig_pos_by_pat,
+            &dest_pos_by_pat,
+            tier,
+            allow_xfer,
+        );
+        let sunday = eval_shard_day(
+            shard,
+            view,
+            DayKind::Sunday,
+            &dest_idxs,
+            &orig_set,
+            &dest_set,
+            &orig_pos_by_pat,
+            &dest_pos_by_pat,
+            tier,
+            allow_xfer,
+        );
+
+        let mut used_route_indices = IndexSet::new();
+        used_route_indices.extend(weekday.used_route_indices.iter().copied());
+        used_route_indices.extend(saturday.used_route_indices.iter().copied());
+        used_route_indices.extend(sunday.used_route_indices.iter().copied());
+
+        let summary = build_od_summary(
+            &weekday.eval_with_transfers,
+            &saturday.eval_with_transfers,
+            &sunday.eval_with_transfers,
+            Some(&weekday.eval_direct_only),
+            Some(&saturday.eval_direct_only),
+            Some(&sunday.eval_direct_only),
+        );
+
+        Some(ShardPairEvalResult {
+            distance_km,
+            distance_source: "1.2x_haversine",
+            tier,
+            weekday,
+            saturday,
+            sunday,
+            summary,
+            used_route_indices,
+        })
+    })
+}
+
+pub struct TripShardEntry<'a> {
+    pub shard: &'a LoadedShard,
+    pub orig_stop_ids: Vec<String>,
+    pub dest_stop_ids: Vec<String>,
+}
+
+pub fn evaluate_trip_across_shards(
+    origin_code: Option<&str>,
+    origin_slug: &str,
+    origin_name: &str,
+    dest_code: Option<&str>,
+    dest_slug: &str,
+    dest_name: &str,
+    shard_entries: &[TripShardEntry<'_>],
+) -> Option<TripSnapshot> {
+    struct EvalItem<'a> {
+        shard: &'a LoadedShard,
+        res: ShardPairEvalResult,
+    }
+
+    let mut evals = Vec::new();
+    for entry in shard_entries {
+        let Some(res) = evaluate_pair_from_shard(
+            entry.shard,
+            &entry.orig_stop_ids,
+            &entry.dest_stop_ids,
+            None,
+        ) else {
+            continue;
+        };
+        let total_count = res.weekday.eval_with_transfers.count_raw
+            + res.saturday.eval_with_transfers.count_raw
+            + res.sunday.eval_with_transfers.count_raw;
+        if total_count == 0 {
+            continue;
+        }
+        evals.push(EvalItem {
+            shard: entry.shard,
+            res,
+        });
+    }
+
+    if evals.is_empty() {
+        return None;
+    }
+
+    let sum_dist: f64 = evals.iter().map(|e| e.res.distance_km).sum();
+    let distance_km = round_to(sum_dist / evals.len() as f64, 1);
+    let tier = tier_for_distance(distance_km);
+
+    let pool_day = |pick: fn(&ShardPairEvalResult) -> &ShardPairDayData| -> (OdDayEvaluation, OdDayEvaluation) {
+        let mut dir = Vec::new();
+        let mut all = Vec::new();
+        for e in &evals {
+            let d = pick(&e.res);
+            dir.extend(d.direct_itins.iter().cloned());
+            all.extend(d.direct_itins.iter().cloned());
+            all.extend(d.transfer_itins.iter().cloned());
+        }
+        (
+            filter_and_score_itineraries(&dir, tier).0,
+            filter_and_score_itineraries(&all, tier).0,
+        )
+    };
+
+    let (wd_dir, wd_xfer) = pool_day(|r| &r.weekday);
+    let (sat_dir, sat_xfer) = pool_day(|r| &r.saturday);
+    let (sun_dir, sun_xfer) = pool_day(|r| &r.sunday);
+    let comb_summary = build_od_summary(
+        &wd_xfer,
+        &sat_xfer,
+        &sun_xfer,
+        Some(&wd_dir),
+        Some(&sat_dir),
+        Some(&sun_dir),
+    );
+
+    let tagline = if evals.len() > 1 {
+        let names: Vec<&str> = evals.iter().map(|e| e.shard.name.as_str()).collect();
+        format!("Combined ({})", names.join(" + "))
+    } else if evals[0].shard.allow_transfers {
+        format!("{} · direct + timed transfer", evals[0].shard.name)
+    } else {
+        format!("{} · direct service", evals[0].shard.name)
+    };
+
+    let combined = ServiceTierEvaluation {
+        slug: "combined".to_string(),
+        name: "Best route".to_string(),
+        tagline,
+        badge_note: None,
+        summary: comb_summary,
+        weekday: wd_xfer.clone(),
+        saturday: sat_xfer.clone(),
+        sunday: sun_xfer.clone(),
+    };
+
+    let score_direct_subset =
+        |wd: &[Itinerary], sat: &[Itinerary], sun: &[Itinerary]| -> (ServiceTierEvaluation, usize) {
+            let weekday = filter_and_score_itineraries(wd, tier).0;
+            let saturday = filter_and_score_itineraries(sat, tier).0;
+            let sunday = filter_and_score_itineraries(sun, tier).0;
+            let total_count = weekday.count_raw + saturday.count_raw + sunday.count_raw;
+            let summary = build_od_summary(
+                &weekday,
+                &saturday,
+                &sunday,
+                Some(&weekday),
+                Some(&saturday),
+                Some(&sunday),
+            );
+            (
+                ServiceTierEvaluation {
+                    slug: String::new(),
+                    name: String::new(),
+                    tagline: String::new(),
+                    badge_note: None,
+                    summary,
+                    weekday,
+                    saturday,
+                    sunday,
+                },
+                total_count,
+            )
+        };
+
+    let mut tiers = Vec::new();
+    for item in &evals {
+        let shard = item.shard;
+        let res = &item.res;
+
+        shard.with_view(|view| {
+            struct TierBucket {
+                name: String,
+                tagline: String,
+                route_idxs: HashSet<u16>,
+            }
+            let mut tier_buckets = IndexMap::<String, TierBucket>::new();
+
+            for &r_idx in &res.used_route_indices {
+                let route = view.route(r_idx);
+                let Some(ts) = route
+                    .get_tier_slug()
+                    .ok()
+                    .and_then(|s| s.to_str().ok())
+                    .filter(|s| !s.is_empty())
+                else {
+                    continue;
+                };
+                let tname = route
+                    .get_tier_name()
+                    .ok()
+                    .and_then(|s| s.to_str().ok())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(ts);
+                let ttag = route
+                    .get_tier_tagline()
+                    .ok()
+                    .and_then(|s| s.to_str().ok())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&shard.name);
+                let b = tier_buckets.entry(ts.to_string()).or_insert_with(|| TierBucket {
+                    name: tname.to_string(),
+                    tagline: ttag.to_string(),
+                    route_idxs: HashSet::new(),
+                });
+                b.route_idxs.insert(r_idx);
+            }
+
+            if tier_buckets.len() >= 2 {
+                for (slug, b) in tier_buckets {
+                    let wd_sub: Vec<Itinerary> = res
+                        .weekday
+                        .direct_itins
+                        .iter()
+                        .filter(|it| it.route_idx.is_some_and(|r| b.route_idxs.contains(&r)))
+                        .cloned()
+                        .collect();
+                    let sat_sub: Vec<Itinerary> = res
+                        .saturday
+                        .direct_itins
+                        .iter()
+                        .filter(|it| it.route_idx.is_some_and(|r| b.route_idxs.contains(&r)))
+                        .cloned()
+                        .collect();
+                    let sun_sub: Vec<Itinerary> = res
+                        .sunday
+                        .direct_itins
+                        .iter()
+                        .filter(|it| it.route_idx.is_some_and(|r| b.route_idxs.contains(&r)))
+                        .cloned()
+                        .collect();
+                    let (mut ev, total) = score_direct_subset(&wd_sub, &sat_sub, &sun_sub);
+                    if total == 0 {
+                        continue;
+                    }
+                    ev.slug = slug;
+                    ev.name = b.name;
+                    ev.tagline = b.tagline;
+                    tiers.push(ev);
+                }
+            } else if evals.len() > 1 {
+                tiers.push(ServiceTierEvaluation {
+                    slug: shard.feed_id.clone(),
+                    name: shard.name.clone(),
+                    tagline: format!(
+                        "{} WD · {}",
+                        res.weekday.eval_with_transfers.count_raw,
+                        shard.default_mode.as_str()
+                    ),
+                    badge_note: None,
+                    summary: res.summary.clone(),
+                    weekday: res.weekday.eval_with_transfers.clone(),
+                    saturday: res.saturday.eval_with_transfers.clone(),
+                    sunday: res.sunday.eval_with_transfers.clone(),
+                });
+            } else {
+                struct SvcAcc {
+                    norm: crate::service_lines::NormalizedFeedService,
+                    weekday: Vec<Itinerary>,
+                    saturday: Vec<Itinerary>,
+                    sunday: Vec<Itinerary>,
+                }
+                let mut svc_buckets = IndexMap::<String, SvcAcc>::new();
+                let mut norm_cache = HashMap::<u16, crate::service_lines::NormalizedFeedService>::new();
+
+                let mut collect_day = |dk: DayKind, itins: &[Itinerary]| {
+                    for it in itins {
+                        let Some(r_idx) = it.route_idx else {
+                            continue;
+                        };
+                        let norm = norm_cache
+                            .entry(r_idx)
+                            .or_insert_with(|| {
+                                let route = view.route(r_idx);
+                                normalize_feed_service(
+                                    &shard.feed_id,
+                                    route.get_id().unwrap().to_str().unwrap(),
+                                    route.get_short_name().unwrap().to_str().unwrap(),
+                                    route.get_long_name().unwrap().to_str().unwrap(),
+                                )
+                            })
+                            .clone();
+                        let acc = svc_buckets.entry(norm.key.clone()).or_insert_with(|| SvcAcc {
+                            norm,
+                            weekday: Vec::new(),
+                            saturday: Vec::new(),
+                            sunday: Vec::new(),
+                        });
+                        match dk {
+                            DayKind::Weekday => acc.weekday.push(it.clone()),
+                            DayKind::Saturday => acc.saturday.push(it.clone()),
+                            DayKind::Sunday => acc.sunday.push(it.clone()),
+                        }
+                    }
+                };
+                collect_day(DayKind::Weekday, &res.weekday.direct_itins);
+                collect_day(DayKind::Saturday, &res.saturday.direct_itins);
+                collect_day(DayKind::Sunday, &res.sunday.direct_itins);
+
+                let mut candidates: Vec<SvcAcc> = svc_buckets
+                    .into_values()
+                    .filter(|b| b.weekday.len() + b.saturday.len() + b.sunday.len() > 0)
+                    .collect();
+                if candidates.len() >= 2 {
+                    candidates.sort_by(|a, b| {
+                        b.weekday
+                            .len()
+                            .cmp(&a.weekday.len())
+                            .then_with(|| {
+                                service_line_sort_rank(&shard.feed_id, &a.norm.short_name)
+                                    .cmp(&service_line_sort_rank(&shard.feed_id, &b.norm.short_name))
+                            })
+                            .then_with(|| js_locale_cmp(&a.norm.short_name, &b.norm.short_name))
+                            .then_with(|| js_locale_cmp(&a.norm.key, &b.norm.key))
+                    });
+                    for b in candidates.into_iter().take(8) {
+                        let (mut ev, total) =
+                            score_direct_subset(&b.weekday, &b.saturday, &b.sunday);
+                        if total == 0 {
+                            continue;
+                        }
+                        let safe_key = sanitize_lower_alnum_dash(&b.norm.key);
+                        ev.slug = format!("svc-{safe_key}");
+                        ev.tagline = match &b.norm.long_name {
+                            Some(ln) if ln != &b.norm.short_name => format!("{} · {ln}", shard.name),
+                            _ => format!("{} · direct service", shard.name),
+                        };
+                        ev.name = b.norm.short_name;
+                        tiers.push(ev);
+                    }
+                }
+            }
+        });
+    }
+
+    let mut operators = Vec::new();
+    let mut seen_op = HashSet::new();
+    let mut modes = Vec::new();
+    let mut seen_mode = HashSet::new();
+    for e in &evals {
+        if seen_op.insert(e.shard.name.as_str()) {
+            operators.push(e.shard.name.clone());
+        }
+        if seen_mode.insert(e.shard.default_mode) {
+            modes.push(e.shard.default_mode);
+        }
+    }
+
+    let fastest_dur_min = wd_xfer
+        .min_dur_min
+        .or(sat_xfer.min_dur_min)
+        .or(sun_xfer.min_dur_min);
+    let median_dur_min = wd_xfer
+        .median_dur_min
+        .or(sat_xfer.median_dur_min)
+        .or(sun_xfer.median_dur_min);
+
+    let direct_only_summary = build_od_summary(
+        &wd_dir,
+        &sat_dir,
+        &sun_dir,
+        Some(&wd_dir),
+        Some(&sat_dir),
+        Some(&sun_dir),
+    );
+
+    Some(TripSnapshot {
+        origin_code: origin_code
+            .map(str::to_string)
+            .unwrap_or_else(|| origin_slug.to_uppercase()),
+        origin_slug: origin_slug.to_string(),
+        origin_name: origin_name.to_string(),
+        dest_code: dest_code
+            .map(str::to_string)
+            .unwrap_or_else(|| dest_slug.to_uppercase()),
+        dest_slug: dest_slug.to_string(),
+        dest_name: dest_name.to_string(),
+        distance_km,
+        distance_source: evals[0].res.distance_source.to_string(),
+        tier,
+        operators,
+        modes,
+        fastest_dur_min,
+        median_dur_min,
+        combined,
+        tiers,
+        direct_only_summary,
+        dates: evals[0].shard.dates.clone(),
+        source: "LIVE GTFS (ON-DEMAND)".to_string(),
+        comparisons: None,
+    })
+}
+
+fn sanitize_lower_alnum_dash(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_dash = false;
+    for ch in s.chars() {
+        let low = ch.to_ascii_lowercase();
+        if low.is_ascii_lowercase() || low.is_ascii_digit() {
+            out.push(low);
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    if out.is_empty() {
+        "line".to_string()
+    } else {
+        out
+    }
+}
+
+fn sanitize_service_id_key(s: &str) -> String {
+    let mut mapped = String::with_capacity(s.len());
+    let mut in_bad = false;
+    for ch in s.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+            mapped.push(ch);
+            in_bad = false;
+        } else if !in_bad {
+            mapped.push('-');
+            in_bad = true;
+        }
+    }
+    let trimmed = mapped
+        .strip_prefix('-')
+        .unwrap_or(&mapped);
+    let trimmed = trimmed.strip_suffix('-').unwrap_or(trimmed);
+    if trimmed.is_empty() {
+        "line".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn slugify_city(city: &str) -> String {
+    let mut out = String::with_capacity(city.len());
+    let mut prev_dash = false;
+    for ch in city.chars() {
+        let low = ch.to_ascii_lowercase();
+        if low.is_ascii_lowercase() || low.is_ascii_digit() {
+            out.push(low);
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    out
+}
+
+fn score_packed_direct_day(
+    packed: &mut [(i32, i32)],
+    tier: DistanceTier,
+) -> (crate::types::HeadwayMetrics, Option<f64>) {
+    if packed.is_empty() {
+        return (compute_h_eff(&[], 0.0, tier), None);
+    }
+    packed.sort_unstable();
+
+    let mut kept_deps = Vec::with_capacity(packed.len());
+    let mut kept_durs = Vec::with_capacity(packed.len());
+    let mut min_arr_later = i32::MAX;
+    let mut i = packed.len() as isize - 1;
+    while i >= 0 {
+        let dep10 = packed[i as usize].0;
+        let mut j = i - 1;
+        while j >= 0 && packed[j as usize].0 == dep10 {
+            j -= 1;
+        }
+        let (_, arr10) = packed[(j + 1) as usize];
+        if arr10 < min_arr_later {
+            kept_deps.push(mod1440(dep10 as f64 / 10.0));
+            kept_durs.push((arr10 - dep10) as f64 / 10.0);
+            min_arr_later = arr10;
+        }
+        i = j;
+    }
+
+    kept_deps.reverse();
+    kept_durs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+    let p10_idx = (0.1 * (kept_durs.len().saturating_sub(1)) as f64).floor() as usize;
+    let t_fast = kept_durs[p10_idx];
+    let metrics = compute_h_eff(&kept_deps, t_fast, tier);
+    (metrics, Some(round_to(kept_durs[0], 1)))
+}
+
+#[derive(Clone)]
+struct TermStopInfo {
+    name: String,
+    slug: String,
+    lat: f64,
+    lon: f64,
+}
+
+#[derive(Clone)]
+struct ServicePatternSeq {
+    slugs: Vec<String>,
+    term_stop: TermStopInfo,
+    trips: usize,
+}
+
+fn merge_spine_order(seqs: &[ServicePatternSeq]) -> Vec<String> {
+    if seqs.is_empty() {
+        return Vec::new();
+    }
+    let mut sorted: Vec<(&ServicePatternSeq, String)> = seqs
+        .iter()
+        .map(|s| (s, s.slugs.join(",")))
+        .collect();
+    sorted.sort_by(|a, b| {
+        b.0.slugs
+            .len()
+            .cmp(&a.0.slugs.len())
+            .then_with(|| b.0.trips.cmp(&a.0.trips))
+            .then_with(|| js_locale_cmp(&a.1, &b.1))
+    });
+
+    let mut out = sorted[0].0.slugs.clone();
+    let mut in_out: HashSet<String> = out.iter().cloned().collect();
+
+    for (seq_item, _) in sorted.iter().skip(1) {
+        let seq = &seq_item.slugs;
+        let mut last_anchor_idx: isize = -1;
+        for (i, slug) in seq.iter().enumerate() {
+            if in_out.contains(slug) {
+                last_anchor_idx = out.iter().position(|x| x == slug).unwrap() as isize;
+            } else {
+                let mut next_anchor_idx: isize = -1;
+                for candidate in &seq[(i + 1)..] {
+                    if in_out.contains(candidate) {
+                        next_anchor_idx =
+                            out.iter().position(|x| x == candidate).unwrap() as isize;
+                        break;
+                    }
+                }
+                let insert_at = if last_anchor_idx >= 0
+                    && (next_anchor_idx == -1 || last_anchor_idx < next_anchor_idx)
+                {
+                    (last_anchor_idx + 1) as usize
+                } else if next_anchor_idx >= 0 {
+                    next_anchor_idx as usize
+                } else {
+                    out.len()
+                };
+                out.insert(insert_at, slug.clone());
+                in_out.insert(slug.clone());
+                last_anchor_idx = insert_at as isize;
+            }
+        }
+    }
+    out
+}
+
+fn split_service_branches(
+    pats: &[ServicePatternSeq],
+    orig_lat: f64,
+    orig_lon: f64,
+) -> Vec<StationServiceBranch> {
+    if pats.is_empty() {
+        return Vec::new();
+    }
+    let n = pats.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    fn union(parent: &mut [usize], a: usize, b: usize) {
+        let ra = find(parent, a);
+        let rb = find(parent, b);
+        if ra != rb {
+            parent[ra] = rb;
+        }
+    }
+
+    let mut owner_by_stop = HashMap::<String, usize>::new();
+    for (i, p) in pats.iter().enumerate() {
+        for slug in &p.slugs {
+            if let Some(&prev) = owner_by_stop.get(slug) {
+                union(&mut parent, prev, i);
+            } else {
+                owner_by_stop.insert(slug.clone(), i);
+            }
+        }
+    }
+
+    let mut comps = IndexMap::<usize, Vec<&ServicePatternSeq>>::new();
+    for (i, p) in pats.iter().enumerate() {
+        let r = find(&mut parent, i);
+        comps.entry(r).or_default().push(p);
+    }
+
+    let raw_cos = (orig_lat * std::f64::consts::PI / 180.0).cos();
+    let cos_lat = if raw_cos == 0.0 { 1.0 } else { raw_cos };
+
+    struct BuiltBranch {
+        direction_label: String,
+        dest_slugs: Vec<String>,
+        total_trips: usize,
+        d_lat: f64,
+        d_lon: f64,
+        before_score: f64,
+        position: BranchPosition,
+    }
+
+    let mut built = Vec::with_capacity(comps.len());
+    for g in comps.into_values() {
+        let owned_g: Vec<ServicePatternSeq> = g.iter().map(|&p| p.clone()).collect();
+        let ordered = merge_spine_order(&owned_g);
+        let total_trips: usize = g.iter().map(|p| p.trips).sum();
+        let mut d_lat_sum = 0.0;
+        let mut d_lon_sum = 0.0;
+        let mut w_sum = 0.0;
+
+        struct TermAcc {
+            name: String,
+            slug: String,
+            trips: usize,
+            max_len: usize,
+            longest_slugs: HashSet<String>,
+        }
+        let mut by_term = IndexMap::<String, TermAcc>::new();
+
+        for p in &g {
+            let w = (p.trips.max(1)) as f64;
+            d_lat_sum += (p.term_stop.lat - orig_lat) * w;
+            d_lon_sum += (p.term_stop.lon - orig_lon) * cos_lat * w;
+            w_sum += w;
+            by_term
+                .entry(p.term_stop.slug.clone())
+                .and_modify(|prev| {
+                    prev.trips += p.trips;
+                    if p.slugs.len() > prev.max_len {
+                        prev.max_len = p.slugs.len();
+                        prev.longest_slugs = p.slugs.iter().cloned().collect();
+                    }
+                })
+                .or_insert_with(|| TermAcc {
+                    name: p.term_stop.name.clone(),
+                    slug: p.term_stop.slug.clone(),
+                    trips: p.trips,
+                    max_len: p.slugs.len(),
+                    longest_slugs: p.slugs.iter().cloned().collect(),
+                });
+        }
+
+        let all_terms: Vec<TermAcc> = by_term.into_values().collect();
+        let major_terms: Vec<TermAcc> = all_terms
+            .iter()
+            .filter(|t| (t.trips as f64) >= (total_trips as f64) * 0.12)
+            .map(|t| TermAcc {
+                name: t.name.clone(),
+                slug: t.slug.clone(),
+                trips: t.trips,
+                max_len: t.max_len,
+                longest_slugs: t.longest_slugs.clone(),
+            })
+            .collect();
+        let base_terms = if major_terms.is_empty() {
+            all_terms
+        } else {
+            major_terms
+        };
+        let max_branch_len = base_terms.iter().map(|t| t.max_len).max().unwrap_or(0);
+        let deep_terms: Vec<TermAcc> = base_terms
+            .iter()
+            .filter(|t| (t.max_len as f64) >= (max_branch_len as f64) * 0.5)
+            .map(|t| TermAcc {
+                name: t.name.clone(),
+                slug: t.slug.clone(),
+                trips: t.trips,
+                max_len: t.max_len,
+                longest_slugs: t.longest_slugs.clone(),
+            })
+            .collect();
+        let mut pool = if deep_terms.is_empty() {
+            base_terms
+        } else {
+            deep_terms
+        };
+        pool.sort_by(|a, b| {
+            b.max_len
+                .cmp(&a.max_len)
+                .then_with(|| b.trips.cmp(&a.trips))
+                .then_with(|| js_locale_cmp(&a.slug, &b.slug))
+        });
+
+        let mut chosen_names = Vec::new();
+        if let Some(t0) = pool.first() {
+            chosen_names.push(t0.name.clone());
+            for cand in pool.iter().skip(1) {
+                if !t0.longest_slugs.contains(&cand.slug) {
+                    chosen_names.push(cand.name.clone());
+                    break;
+                }
+            }
+        }
+        let direction_label = if chosen_names.is_empty() {
+            "Terminus".to_string()
+        } else {
+            chosen_names.join(" / ")
+        };
+
+        built.push(BuiltBranch {
+            direction_label,
+            dest_slugs: ordered,
+            total_trips,
+            d_lat: d_lat_sum / w_sum.max(1.0),
+            d_lon: d_lon_sum / w_sum.max(1.0),
+            before_score: 0.0,
+            position: BranchPosition::After,
+        });
+    }
+
+    let sum_abs_lat: f64 = built
+        .iter()
+        .map(|b| b.d_lat.abs() * (b.total_trips.max(1) as f64))
+        .sum();
+    let sum_abs_lon: f64 = built
+        .iter()
+        .map(|b| b.d_lon.abs() * (b.total_trips.max(1) as f64))
+        .sum();
+    let is_north_south = sum_abs_lat >= sum_abs_lon;
+    for b in &mut built {
+        b.before_score = if is_north_south { b.d_lat } else { -b.d_lon };
+        b.position = if b.before_score >= 0.0 {
+            BranchPosition::Before
+        } else {
+            BranchPosition::After
+        };
+    }
+    if built.len() == 2 && (built[0].before_score >= 0.0) == (built[1].before_score >= 0.0) {
+        if built[0].before_score >= built[1].before_score {
+            built[0].position = BranchPosition::Before;
+            built[1].position = BranchPosition::After;
+        } else {
+            built[1].position = BranchPosition::Before;
+            built[0].position = BranchPosition::After;
+        }
+    }
+
+    built.sort_by(|a, b| {
+        let pa = if a.position == BranchPosition::Before { 0 } else { 1 };
+        let pb = if b.position == BranchPosition::Before { 0 } else { 1 };
+        pa.cmp(&pb)
+            .then_with(|| b.total_trips.cmp(&a.total_trips))
+            .then_with(|| js_locale_cmp(&a.direction_label, &b.direction_label))
+    });
+
+    built
+        .into_iter()
+        .map(|b| StationServiceBranch {
+            direction_label: b.direction_label,
+            dest_slugs: b.dest_slugs,
+            position: Some(b.position),
+        })
+        .collect()
+}
+
+pub struct HubShardEntry<'a> {
+    pub shard: &'a LoadedShard,
+    pub stop_ids: Vec<String>,
+}
+
+pub fn evaluate_station_hub_from_shards(
+    code: Option<&str>,
+    slug: &str,
+    name: &str,
+    location: &str,
+    city_opt: Option<&str>,
+    city_slug_opt: Option<&str>,
+    shard_entries: &[HubShardEntry<'_>],
+    station_importance: Option<&HashMap<String, StationImportanceMeta>>,
+    max_destinations: Option<usize>,
+    transfer_upgrade_limit: Option<usize>,
+) -> StationHubSnapshot {
+    let total_limit = max_destinations.unwrap_or(usize::MAX);
+    let has_finite_limit = max_destinations.is_some();
+    let n_shards = shard_entries.len();
+    let lead_limit: usize = if n_shards > 1 { 16 } else { 12 };
+    let opp_quota = if has_finite_limit {
+        if n_shards <= 1 {
+            total_limit
+        } else {
+            total_limit.div_ceil(n_shards).max(4)
+        }
+    } else if n_shards <= 1 {
+        12
+    } else {
+        lead_limit.div_ceil(n_shards).max(4)
+    };
+
+    struct ServiceAccEntry {
+        id: String,
+        operator_slug: String,
+        operator: String,
+        mode: ModeCode,
+        short_name: String,
+        long_name: Option<String>,
+        color: String,
+        text_color: Option<String>,
+        wd_trips: usize,
+        orig_lat: f64,
+        orig_lon: f64,
+        pats: Vec<ServicePatternSeq>,
+    }
+
+    struct ScoredCandidate<'a> {
+        shard: &'a LoadedShard,
+        orig_stop_ids: &'a [String],
+        stop_ids: Vec<String>,
+        dest_slug: String,
+        score: f64,
+        dot: f64,
+        row: StationDestinationRow,
+    }
+
+    let mut services = Vec::with_capacity(n_shards);
+    let mut sample_dates = IndexMap::new();
+    let mut feed_queues: Vec<Vec<ScoredCandidate<'_>>> = Vec::with_capacity(n_shards);
+    let mut service_acc = IndexMap::<String, ServiceAccEntry>::new();
+    let day_kinds = [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday];
+
+    for entry in shard_entries {
+        let shard = entry.shard;
+        services.push(StationServiceSummary {
+            slug: shard.feed_id.clone(),
+            name: shard.name.clone(),
+            mode: shard.default_mode,
+        });
+        sample_dates.insert(shard.name.clone(), shard.dates.weekday.clone());
+
+        let orig_idxs = shard_stop_indices(shard, &entry.stop_ids);
+        if orig_idxs.is_empty() {
+            feed_queues.push(Vec::new());
+            continue;
+        }
+        let orig_set: HashSet<usize> = orig_idxs.iter().copied().collect();
+
+        shard.with_view(|view| {
+            let mut orig_lat = 0.0;
+            let mut orig_lon = 0.0;
+            for &oi in &orig_idxs {
+                orig_lat += view.stop_lat(oi);
+                orig_lon += view.stop_lon(oi);
+            }
+            orig_lat /= orig_idxs.len() as f64;
+            orig_lon /= orig_idxs.len() as f64;
+
+            let mut pat_pos_map = IndexMap::<usize, usize>::new();
+            for &oi in &orig_idxs {
+                for &p_idx in &shard.derived.patterns_by_stop[oi] {
+                    let Some(&pos) = shard.derived.pattern_stop_pos[p_idx].get(&oi) else {
+                        continue;
+                    };
+                    pat_pos_map
+                        .entry(p_idx)
+                        .and_modify(|prev| {
+                            if pos < *prev {
+                                *prev = pos;
+                            }
+                        })
+                        .or_insert(pos);
+                }
+            }
+
+            struct DestBucket {
+                slug: String,
+                stop_idxs: IndexSet<usize>,
+                stop_hits: IndexMap<usize, usize>,
+                hits: usize,
+                is_term: bool,
+                labels: IndexSet<String>,
+                weekday: Vec<(i32, i32)>,
+                saturday: Vec<(i32, i32)>,
+                sunday: Vec<(i32, i32)>,
+            }
+            let mut buckets = IndexMap::<String, DestBucket>::new();
+
+            for (&p_idx, &o_pos) in &pat_pos_map {
+                let (p_start, p_end) = view.pattern_range(p_idx);
+                let pat_len = (p_end - p_start) as usize;
+                if o_pos >= pat_len.saturating_sub(1) {
+                    continue;
+                }
+
+                let mut total_trips_for_pat = 0usize;
+                let mut route_labels_for_pat = IndexSet::<String>::new();
+                for &dk in &day_kinds {
+                    let list = shard.derived.trips_for_pat(dk, p_idx);
+                    total_trips_for_pat += list.len();
+                    for &t_i in list {
+                        if route_labels_for_pat.len() >= 3 {
+                            break;
+                        }
+                        let rm = view.route(view.day_trip(dk, t_i).get_route_idx());
+                        let sn = rm.get_short_name().unwrap().to_str().unwrap();
+                        let ln = rm.get_long_name().unwrap().to_str().unwrap();
+                        let lbl = if !sn.is_empty() {
+                            sn
+                        } else if !ln.is_empty() {
+                            ln
+                        } else {
+                            &shard.name
+                        };
+                        if !lbl.is_empty() {
+                            route_labels_for_pat.insert(lbl.to_string());
+                        }
+                    }
+                }
+                if total_trips_for_pat == 0 {
+                    continue;
+                }
+
+                struct DestEntryMeta {
+                    slug: String,
+                    d_pos: usize,
+                }
+                let mut dest_entries = Vec::new();
+                let mut seen_dest_in_pat = HashSet::<String>::new();
+                let last_pos = pat_len - 1;
+
+                for j in (o_pos + 1)..pat_len {
+                    let d_idx = view.pattern_stop(p_start, j);
+                    if orig_set.contains(&d_idx) {
+                        continue;
+                    }
+                    let dest_slug_raw = view.stop(d_idx).get_slug().unwrap().to_str().unwrap();
+                    if dest_slug_raw == slug || seen_dest_in_pat.contains(dest_slug_raw) {
+                        continue;
+                    }
+                    seen_dest_in_pat.insert(dest_slug_raw.to_string());
+
+                    let bucket = buckets
+                        .entry(dest_slug_raw.to_string())
+                        .or_insert_with(|| DestBucket {
+                            slug: dest_slug_raw.to_string(),
+                            stop_idxs: IndexSet::new(),
+                            stop_hits: IndexMap::new(),
+                            hits: 0,
+                            is_term: false,
+                            labels: IndexSet::new(),
+                            weekday: Vec::new(),
+                            saturday: Vec::new(),
+                            sunday: Vec::new(),
+                        });
+                    bucket.stop_idxs.insert(d_idx);
+                    *bucket.stop_hits.entry(d_idx).or_insert(0) += total_trips_for_pat;
+                    bucket.hits += total_trips_for_pat;
+                    if j == last_pos && total_trips_for_pat >= 4 {
+                        bucket.is_term = true;
+                    }
+                    for lbl in &route_labels_for_pat {
+                        if bucket.labels.len() < 3 {
+                            bucket.labels.insert(lbl.clone());
+                        }
+                    }
+                    dest_entries.push(DestEntryMeta {
+                        slug: bucket.slug.clone(),
+                        d_pos: j,
+                    });
+                }
+
+                if dest_entries.is_empty() {
+                    continue;
+                }
+
+                struct RCount {
+                    wd: usize,
+                    total: usize,
+                }
+                let mut r_counts = IndexMap::<u16, RCount>::new();
+                for &dk in &day_kinds {
+                    let list = shard.derived.trips_for_pat(dk, p_idx);
+                    if list.is_empty() {
+                        continue;
+                    }
+                    for &t_i in list {
+                        let trip = view.day_trip(dk, t_i);
+                        let r_idx = trip.get_route_idx();
+                        let rc = r_counts.entry(r_idx).or_insert(RCount { wd: 0, total: 0 });
+                        rc.total += 1;
+                        if matches!(dk, DayKind::Weekday) {
+                            rc.wd += 1;
+                        }
+                        let t0_t = trip.get_t0_tenths();
+                        let dep_off_idx = trip.get_dep_offset_idx();
+                        let raw_arr = trip.get_arr_offset_idx();
+                        let arr_off_idx = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                            dep_off_idx
+                        } else {
+                            raw_arr
+                        };
+                        let dep10 = t0_t + view.offset_tenths(dep_off_idx, o_pos);
+                        if dep10 < 0 {
+                            continue;
+                        }
+                        for de in &dest_entries {
+                            let arr10 = t0_t + view.offset_tenths(arr_off_idx, de.d_pos);
+                            if arr10 > dep10 && arr10 < 1_048_576 {
+                                let b = buckets.get_mut(&de.slug).unwrap();
+                                match dk {
+                                    DayKind::Weekday => b.weekday.push((dep10, arr10)),
+                                    DayKind::Saturday => b.saturday.push((dep10, arr10)),
+                                    DayKind::Sunday => b.sunday.push((dep10, arr10)),
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let mut term_stop_idx = view.pattern_stop(p_start, last_pos);
+                for k in ((o_pos + 1)..=last_pos).rev() {
+                    let cand_idx = view.pattern_stop(p_start, k);
+                    let cname = view.stop(cand_idx).get_name().unwrap().to_str().unwrap();
+                    let upper = cname.to_ascii_uppercase();
+                    if !upper.contains("NOT A PUBLIC STOP") && !upper.contains("POCKET TRACK") {
+                        term_stop_idx = cand_idx;
+                        break;
+                    }
+                }
+                let tstop = view.stop(term_stop_idx);
+                let term_info = TermStopInfo {
+                    name: tstop.get_name().unwrap().to_str().unwrap().to_string(),
+                    slug: tstop.get_slug().unwrap().to_str().unwrap().to_string(),
+                    lat: view.stop_lat(term_stop_idx),
+                    lon: view.stop_lon(term_stop_idx),
+                };
+                let pat_slugs: Vec<String> = dest_entries.into_iter().map(|d| d.slug).collect();
+
+                for (r_idx, rc) in r_counts {
+                    let route = view.route(r_idx);
+                    let rid = route.get_id().unwrap().to_str().unwrap();
+                    let rsn = route.get_short_name().unwrap().to_str().unwrap();
+                    let rln = route.get_long_name().unwrap().to_str().unwrap();
+                    let rmode = ModeCode::from_capnp(route.get_mode().unwrap());
+                    let norm = normalize_feed_service(&shard.feed_id, rid, rsn, rln);
+                    let acc_key = format!("{}:{}", shard.feed_id, norm.key);
+                    let acc = service_acc.entry(acc_key).or_insert_with(|| {
+                        let safe_key = sanitize_service_id_key(&norm.key);
+                        ServiceAccEntry {
+                            id: format!("{}__{}", shard.feed_id, safe_key),
+                            operator_slug: shard.feed_id.clone(),
+                            operator: shard.name.clone(),
+                            mode: rmode,
+                            short_name: norm.short_name,
+                            long_name: norm.long_name,
+                            color: norm.color,
+                            text_color: norm.text_color,
+                            wd_trips: 0,
+                            orig_lat,
+                            orig_lon,
+                            pats: Vec::new(),
+                        }
+                    });
+                    acc.wd_trips += rc.wd;
+                    acc.pats.push(ServicePatternSeq {
+                        slugs: pat_slugs.clone(),
+                        term_stop: term_info.clone(),
+                        trips: rc.total,
+                    });
+                }
+            }
+
+            if buckets.is_empty() {
+                feed_queues.push(Vec::new());
+                return;
+            }
+
+            let mut max_direct_hits = 1usize;
+            let mut far_lat = 0.0;
+            let mut far_lon = 0.0;
+            let mut far_dist2 = 0.0;
+            let mut best_d_by_slug = HashMap::<String, usize>::with_capacity(buckets.len());
+
+            for bucket in buckets.values() {
+                if bucket.hits > max_direct_hits {
+                    max_direct_hits = bucket.hits;
+                }
+                let mut best_d_idx: Option<usize> = None;
+                let mut best_hits = 0usize;
+                for (&d_idx, &h) in &bucket.stop_hits {
+                    if best_d_idx.is_none() || h > best_hits {
+                        best_hits = h;
+                        best_d_idx = Some(d_idx);
+                    }
+                }
+                let Some(d_idx) = best_d_idx else {
+                    continue;
+                };
+                best_d_by_slug.insert(bucket.slug.clone(), d_idx);
+                let d_lat = view.stop_lat(d_idx) - orig_lat;
+                let d_lon = view.stop_lon(d_idx) - orig_lon;
+                let d2 = d_lat * d_lat + d_lon * d_lon;
+                if d2 > far_dist2 {
+                    far_dist2 = d2;
+                    far_lat = d_lat;
+                    far_lon = d_lon;
+                }
+            }
+
+            let far_len_raw = far_lat.hypot(far_lon);
+            let far_len = if far_len_raw == 0.0 { 1.0 } else { far_len_raw };
+            let u_lat = far_lat / far_len;
+            let u_lon = far_lon / far_len;
+
+            let mut scored = Vec::with_capacity(buckets.len());
+            for mut bucket in buckets.into_values() {
+                let Some(&best_d_idx) = best_d_by_slug.get(&bucket.slug) else {
+                    continue;
+                };
+                let mut min_raw_km = f64::INFINITY;
+                for &oi in &orig_idxs {
+                    let (o_lat, o_lon) = (view.stop_lat(oi), view.stop_lon(oi));
+                    for &di in &bucket.stop_idxs {
+                        let km = haversine_km(o_lat, o_lon, view.stop_lat(di), view.stop_lon(di));
+                        if km < min_raw_km {
+                            min_raw_km = km;
+                        }
+                    }
+                }
+                let distance_km = round_to(1.2 * min_raw_km, 1);
+                let tier = tier_for_distance(distance_km);
+
+                let (wd_m, wd_min_dur) = score_packed_direct_day(&mut bucket.weekday, tier);
+                let (sat_m, sat_min_dur) = score_packed_direct_day(&mut bucket.saturday, tier);
+                let (sun_m, sun_min_dur) = score_packed_direct_day(&mut bucket.sunday, tier);
+                if wd_m.count_raw == 0 && sat_m.count_raw == 0 && sun_m.count_raw == 0 {
+                    continue;
+                }
+
+                struct PackedWrapper {
+                    m: crate::types::HeadwayMetrics,
+                    min_dur: Option<f64>,
+                }
+                impl crate::tiers::HasHEff for PackedWrapper {
+                    fn h_eff(&self) -> Option<f64> {
+                        self.m.h_eff
+                    }
+                }
+                let sat_w = PackedWrapper {
+                    m: sat_m,
+                    min_dur: sat_min_dur,
+                };
+                let sun_w = PackedWrapper {
+                    m: sun_m,
+                    min_dur: sun_min_dur,
+                };
+                let wk_w = pick_worse_day(&sat_w, &sun_w);
+
+                let dur_min = wd_min_dur
+                    .map(|d| js_round(d) as i64)
+                    .or_else(|| wk_w.min_dur.map(|d| js_round(d) as i64));
+                let is_part_week =
+                    wd_m.count_raw == 0 || sat_w.m.count_raw == 0 || sun_w.m.count_raw == 0;
+                let we_count = if sat_w.m.count_raw.min(sun_w.m.count_raw) == 0 {
+                    sat_w.m.count_raw.max(sun_w.m.count_raw)
+                } else {
+                    wk_w.m.count_raw
+                };
+
+                let route_label = if bucket.labels.is_empty() {
+                    shard.name.clone()
+                } else {
+                    bucket.labels.iter().cloned().collect::<Vec<_>>().join(" · ")
+                };
+
+                let dest_st = view.stop(best_d_idx);
+                let dest_name = dest_st.get_name().unwrap().to_str().unwrap().to_string();
+                let dest_slug = dest_st.get_slug().unwrap().to_str().unwrap().to_string();
+                let d_lat = view.stop_lat(best_d_idx);
+                let d_lon = view.stop_lon(best_d_idx);
+
+                let row = StationDestinationRow {
+                    dest_slug: dest_slug.clone(),
+                    dest_name,
+                    distance_km,
+                    tier,
+                    dur_min,
+                    operator: shard.name.clone(),
+                    operator_slug: shard.feed_id.clone(),
+                    mode: shard.default_mode,
+                    route_label: Some(route_label),
+                    note: None,
+                    wd_grade: wd_m.display_grade,
+                    wd_h_eff: wd_m.h_eff.map(|v| round_to(v, 1)),
+                    we_grade: wk_w.m.display_grade,
+                    we_h_eff: wk_w.m.h_eff.map(|v| round_to(v, 1)),
+                    wd_count: wd_m.count_raw,
+                    we_count,
+                    is_part_week,
+                    direct_wd_grade: None,
+                    direct_wd_h_eff: None,
+                };
+
+                let imp_meta = station_importance.and_then(|m| m.get(&dest_slug));
+                let svc_count = imp_meta.map(|m| m.service_count).unwrap_or(1);
+                let is_featured = imp_meta.and_then(|m| m.is_featured).unwrap_or(false);
+                let norm_direct = bucket.hits as f64 / max_direct_hits as f64;
+                let norm_vol =
+                    shard.derived.stop_volume[best_d_idx] as f64 / shard.derived.max_stop_volume as f64;
+                let hub_bonus = if svc_count >= 3 {
+                    1.6
+                } else if svc_count == 2 {
+                    1.2
+                } else {
+                    0.0
+                };
+                let feat_bonus = if is_featured { 0.7 } else { 0.0 };
+                let term_bonus = if bucket.is_term {
+                    0.25 * norm_direct
+                } else if shard.derived.is_terminus[best_d_idx] {
+                    0.2
+                } else {
+                    0.0
+                };
+                let local_penalty =
+                    if distance_km < 1.5 && svc_count < 2 && !is_featured && !bucket.is_term {
+                        0.25
+                    } else {
+                        0.0
+                    };
+                let score =
+                    norm_direct + 0.75 * norm_vol + hub_bonus + feat_bonus + term_bonus - local_penalty;
+                let dot = (d_lat - orig_lat) * u_lat + (d_lon - orig_lon) * u_lon;
+
+                let stop_ids: Vec<String> = bucket
+                    .stop_idxs
+                    .iter()
+                    .map(|&idx| view.stop(idx).get_id().unwrap().to_str().unwrap().to_string())
+                    .collect();
+
+                scored.push(ScoredCandidate {
+                    shard,
+                    orig_stop_ids: &entry.stop_ids,
+                    stop_ids,
+                    dest_slug,
+                    score,
+                    dot,
+                    row,
+                });
+            }
+
+            scored.sort_by(|a, b| {
+                float_desc_cmp(b.score, a.score)
+                    .then_with(|| js_locale_cmp(&a.dest_slug, &b.dest_slug))
+            });
+
+            let pos_idxs: Vec<usize> = (0..scored.len()).filter(|&i| scored[i].dot >= 0.0).collect();
+            let neg_idxs: Vec<usize> = (0..scored.len()).filter(|&i| scored[i].dot < 0.0).collect();
+            let mut order_idxs = Vec::with_capacity(scored.len());
+            let mut picked = HashSet::<usize>::new();
+
+            if !pos_idxs.is_empty() && !neg_idxs.is_empty() {
+                let (large, small) = if pos_idxs.len() > neg_idxs.len() {
+                    (&pos_idxs, &neg_idxs)
+                } else {
+                    (&neg_idxs, &pos_idxs)
+                };
+                let min_opp = small.len().min((opp_quota / 3).max(2));
+                let head_main = (opp_quota.saturating_sub(min_opp)).max(1);
+                for &idx in large.iter().take(head_main) {
+                    order_idxs.push(idx);
+                    picked.insert(idx);
+                }
+                for &idx in small.iter().take(min_opp) {
+                    if picked.insert(idx) {
+                        order_idxs.push(idx);
+                    }
+                }
+            }
+            for idx in 0..scored.len() {
+                if picked.insert(idx) {
+                    order_idxs.push(idx);
+                }
+            }
+
+            let mut opt_scored: Vec<Option<ScoredCandidate<'_>>> =
+                scored.into_iter().map(Some).collect();
+            let ordered: Vec<ScoredCandidate<'_>> = order_idxs
+                .into_iter()
+                .map(|idx| opt_scored[idx].take().unwrap())
+                .collect();
+            feed_queues.push(ordered);
+        });
+    }
+
+    let xfer_limit = transfer_upgrade_limit.unwrap_or(8);
+    if xfer_limit > 0 {
+        let mut xfer_q_indices: Vec<usize> = feed_queues
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| !q.is_empty() && q[0].shard.allow_transfers)
+            .map(|(i, _)| i)
+            .collect();
+        let mut x_cursors = vec![0usize; xfer_q_indices.len()];
+        let mut xfer_done = 0usize;
+        let mut x_progressed = true;
+        while xfer_done < xfer_limit && x_progressed {
+            x_progressed = false;
+            for f in 0..xfer_q_indices.len() {
+                if xfer_done >= xfer_limit {
+                    break;
+                }
+                let q = &mut feed_queues[xfer_q_indices[f]];
+                while x_cursors[f] < q.len() {
+                    let cur = x_cursors[f];
+                    x_cursors[f] += 1;
+                    let cand = &mut q[cur];
+                    let wd_a = matches!(cand.row.wd_grade, DisplayGrade::AStar | DisplayGrade::A);
+                    let we_a = matches!(cand.row.we_grade, DisplayGrade::AStar | DisplayGrade::A);
+                    if wd_a && we_a {
+                        continue;
+                    }
+                    x_progressed = true;
+                    let res = evaluate_pair_from_shard(
+                        cand.shard,
+                        cand.orig_stop_ids,
+                        &cand.stop_ids,
+                        Some(true),
+                    );
+                    xfer_done += 1;
+                    if let Some(res) = res {
+                        let wd = &res.weekday.eval_with_transfers;
+                        let sat = &res.saturday.eval_with_transfers;
+                        let sun = &res.sunday.eval_with_transfers;
+                        if wd.count_raw > 0 || sat.count_raw > 0 || sun.count_raw > 0 {
+                            let wk = pick_worse_day(sat, sun);
+                            let dur_min = wd
+                                .min_dur_min
+                                .map(|d| js_round(d) as i64)
+                                .or_else(|| wk.min_dur_min.map(|d| js_round(d) as i64));
+                            let we_count = if sat.count_raw.min(sun.count_raw) == 0 {
+                                sat.count_raw.max(sun.count_raw)
+                            } else {
+                                wk.count_raw
+                            };
+                            let upgraded =
+                                res.summary.direct_weekday_grade != res.summary.weekday_grade;
+                            cand.row.dur_min = dur_min;
+                            cand.row.wd_grade = res.summary.weekday_grade;
+                            cand.row.wd_h_eff = res.summary.weekday_h_eff;
+                            cand.row.we_grade = res.summary.weekend_grade;
+                            cand.row.we_h_eff = res.summary.weekend_h_eff;
+                            cand.row.wd_count = wd.count_raw;
+                            cand.row.we_count = we_count;
+                            cand.row.is_part_week =
+                                wd.count_raw == 0 || sat.count_raw == 0 || sun.count_raw == 0;
+                            if upgraded {
+                                cand.row.direct_wd_grade = Some(res.summary.direct_weekday_grade);
+                                cand.row.direct_wd_h_eff = Some(res.summary.direct_weekday_h_eff);
+                            } else {
+                                cand.row.direct_wd_grade = None;
+                                cand.row.direct_wd_h_eff = None;
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        let _ = &mut xfer_q_indices;
+    }
+
+    let by_dest_priority = |a: &ScoredCandidate<'_>, b: &ScoredCandidate<'_>| -> Ordering {
+        display_grade_rank(a.row.wd_grade)
+            .cmp(&display_grade_rank(b.row.wd_grade))
+            .then_with(|| {
+                display_grade_rank(a.row.we_grade).cmp(&display_grade_rank(b.row.we_grade))
+            })
+            .then_with(|| float_desc_cmp(b.score, a.score))
+            .then_with(|| a.row.dur_min.unwrap_or(9999).cmp(&b.row.dur_min.unwrap_or(9999)))
+            .then_with(|| js_locale_cmp(&a.row.operator_slug, &b.row.operator_slug))
+            .then_with(|| js_locale_cmp(&a.dest_slug, &b.dest_slug))
+    };
+
+    let destinations: Vec<StationDestinationRow> = if has_finite_limit {
+        let mut selected = Vec::new();
+        let mut cursors = vec![0usize; feed_queues.len()];
+        let mut flat: Vec<Vec<Option<ScoredCandidate<'_>>>> = feed_queues
+            .into_iter()
+            .map(|q| q.into_iter().map(Some).collect())
+            .collect();
+        let mut progressed = true;
+        while selected.len() < total_limit && progressed {
+            progressed = false;
+            for f in 0..flat.len() {
+                if selected.len() >= total_limit {
+                    break;
+                }
+                if cursors[f] < flat[f].len() {
+                    selected.push(flat[f][cursors[f]].take().unwrap());
+                    cursors[f] += 1;
+                    progressed = true;
+                }
+            }
+        }
+        selected.sort_by(&by_dest_priority);
+        selected.into_iter().map(|s| s.row).collect()
+    } else {
+        let mut lead_cands = Vec::new();
+        let mut cursors = vec![0usize; feed_queues.len()];
+        let mut flat: Vec<Vec<Option<ScoredCandidate<'_>>>> = feed_queues
+            .into_iter()
+            .map(|q| q.into_iter().map(Some).collect())
+            .collect();
+        let mut progressed = true;
+        while lead_cands.len() < lead_limit && progressed {
+            progressed = false;
+            for f in 0..flat.len() {
+                if lead_cands.len() >= lead_limit {
+                    break;
+                }
+                if cursors[f] < flat[f].len() {
+                    lead_cands.push(flat[f][cursors[f]].take().unwrap());
+                    cursors[f] += 1;
+                    progressed = true;
+                }
+            }
+        }
+        let mut remaining_cands = Vec::new();
+        for f in 0..flat.len() {
+            for item in flat[f].iter_mut().skip(cursors[f]) {
+                if let Some(cand) = item.take() {
+                    remaining_cands.push(cand);
+                }
+            }
+        }
+        lead_cands.sort_by(&by_dest_priority);
+        remaining_cands.sort_by(&by_dest_priority);
+        lead_cands
+            .into_iter()
+            .chain(remaining_cands)
+            .map(|c| c.row)
+            .collect()
+    };
+
+    let mut best_by_tier = BestByTier::default();
+    for tier in TIER_ORDER {
+        let mut operating: Vec<&StationDestinationRow> = destinations
+            .iter()
+            .filter(|d| d.tier == tier && d.wd_grade != DisplayGrade::Dash)
+            .collect();
+        if operating.is_empty() {
+            continue;
+        }
+        operating.sort_by(|a, b| {
+            display_grade_rank(a.wd_grade)
+                .cmp(&display_grade_rank(b.wd_grade))
+                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
+                .then_with(|| {
+                    a.wd_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+                .then_with(|| js_locale_cmp(&a.operator_slug, &b.operator_slug))
+                .then_with(|| js_locale_cmp(&a.dest_slug, &b.dest_slug))
+        });
+        let top = operating[0];
+        let winner = Some(TierWinner {
+            route: top
+                .route_label
+                .clone()
+                .unwrap_or_else(|| top.operator.clone()),
+            destination: top.dest_name.clone(),
+            mode: top.mode,
+            wd_grade: top.wd_grade,
+            wd_h_eff: top.wd_h_eff,
+            we_grade: top.we_grade,
+            we_h_eff: top.we_h_eff,
+        });
+        match tier {
+            DistanceTier::Urban => best_by_tier.urban = winner,
+            DistanceTier::Regional => best_by_tier.regional = winner,
+            DistanceTier::InterCity => best_by_tier.inter_city = winner,
+            DistanceTier::LongDistance => best_by_tier.long_distance = winner,
+        }
+    }
+
+    let valid_pairs: HashSet<String> = destinations
+        .iter()
+        .map(|d| format!("{}:{}", d.operator_slug, d.dest_slug))
+        .collect();
+    let mut built_lines = Vec::new();
+    for acc in service_acc.into_values() {
+        let raw_branches = split_service_branches(&acc.pats, acc.orig_lat, acc.orig_lon);
+        let mut branches = Vec::new();
+        for br in raw_branches {
+            let dest_slugs: Vec<String> = br
+                .dest_slugs
+                .into_iter()
+                .filter(|dslug| valid_pairs.contains(&format!("{}:{}", acc.operator_slug, dslug)))
+                .collect();
+            if !dest_slugs.is_empty() {
+                branches.push(StationServiceBranch {
+                    direction_label: br.direction_label,
+                    dest_slugs,
+                    position: br.position,
+                });
+            }
+        }
+        if branches.is_empty() {
+            continue;
+        }
+        built_lines.push(StationServiceLine {
+            id: acc.id,
+            operator_slug: acc.operator_slug,
+            operator: acc.operator,
+            mode: acc.mode,
+            short_name: acc.short_name,
+            long_name: acc.long_name,
+            color: acc.color,
+            text_color: acc.text_color,
+            wd_trips: acc.wd_trips,
+            branches,
+        });
+    }
+
+    let mut op_wd_totals = HashMap::<String, usize>::new();
+    for l in &built_lines {
+        *op_wd_totals.entry(l.operator_slug.clone()).or_insert(0) += l.wd_trips;
+    }
+    built_lines.sort_by(|a, b| {
+        let tot_b = op_wd_totals.get(&b.operator_slug).copied().unwrap_or(0);
+        let tot_a = op_wd_totals.get(&a.operator_slug).copied().unwrap_or(0);
+        tot_b
+            .cmp(&tot_a)
+            .then_with(|| js_locale_cmp(&a.operator_slug, &b.operator_slug))
+            .then_with(|| {
+                service_line_sort_rank(&a.operator_slug, &a.short_name)
+                    .cmp(&service_line_sort_rank(&b.operator_slug, &b.short_name))
+            })
+            .then_with(|| b.wd_trips.cmp(&a.wd_trips))
+            .then_with(|| js_locale_cmp(&a.short_name, &b.short_name))
+    });
+
+    let city = city_opt.unwrap_or(location);
+    let city_slug = city_slug_opt
+        .map(str::to_string)
+        .unwrap_or_else(|| slugify_city(city));
+
+    StationHubSnapshot {
+        code: code
+            .map(str::to_string)
+            .unwrap_or_else(|| slug.to_uppercase()),
+        slug: slug.to_string(),
+        name: name.to_string(),
+        short_name: Some(name.to_uppercase()),
+        city: city.to_string(),
+        city_slug,
+        location: location.to_string(),
+        services,
+        sample_dates,
+        best_by_tier,
+        destinations,
+        service_lines: Some(built_lines),
+    }
+}

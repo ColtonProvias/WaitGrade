@@ -23,14 +23,14 @@ interface SnapshotManifest {
   files: Record<string, ManifestEntry>;
 }
 
-function collectJsonFiles(dir: string): string[] {
+function collectSnapshotFiles(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
     const st = statSync(full);
     if (st.isDirectory()) {
-      out.push(...collectJsonFiles(full));
-    } else if (name.endsWith('.json')) {
+      out.push(...collectSnapshotFiles(full));
+    } else if (name.endsWith('.json') || name.endsWith('.capnp.bin')) {
       out.push(full);
     }
   }
@@ -58,12 +58,15 @@ async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
-async function uploadJsonFile(
+async function uploadSnapshotFile(
   abs: string,
   rel: string,
   scopeFlag: '--remote' | '--local',
 ): Promise<void> {
   const key = `${BUCKET_NAME}/v1/${rel}`;
+  const contentType = rel.endsWith('.bin')
+    ? 'application/octet-stream'
+    : 'application/json';
   await execFileAsync(
     'npx',
     [
@@ -75,7 +78,7 @@ async function uploadJsonFile(
       '--file',
       abs,
       '--content-type',
-      'application/json',
+      contentType,
       scopeFlag,
     ],
     {cwd: REPO_ROOT},
@@ -114,7 +117,7 @@ async function main() {
   const forceAll = args.has('--force');
   const modeLabel = useRemote ? 'remote' : useLocal ? 'local' : 'dry-run';
 
-  const jsonFiles = collectJsonFiles(DATA_V1_ROOT)
+  const snapshotFiles = collectSnapshotFiles(DATA_V1_ROOT)
     .filter((abs) => relative(DATA_V1_ROOT, abs) !== 'manifest.json')
     .sort((a, b) =>
       relative(DATA_V1_ROOT, a).localeCompare(relative(DATA_V1_ROOT, b)),
@@ -123,7 +126,7 @@ async function main() {
   const filesMap: Record<string, ManifestEntry> = {};
   let totalBytes = 0;
 
-  for (const abs of jsonFiles) {
+  for (const abs of snapshotFiles) {
     const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, '/');
     const buf = readFileSync(abs);
     const sha256 = createHash('sha256').update(buf).digest('hex');
@@ -138,7 +141,7 @@ async function main() {
   const manifest: SnapshotManifest = {
     contentSha256,
     specVersion: '0.1',
-    totalFiles: jsonFiles.length,
+    totalFiles: snapshotFiles.length,
     totalBytes,
     files: filesMap,
   };
@@ -163,16 +166,16 @@ async function main() {
   }
 
   const scopeFlag = useRemote ? '--remote' : '--local';
-  let filesToUpload = jsonFiles;
+  let filesToUpload = snapshotFiles;
 
   if (useRemote && !forceAll) {
     const remoteManifest = await fetchRemoteManifest();
     if (!remoteManifest) {
       console.log(
-        `[publish-r2:remote] No remote manifest found (initial seed); uploading all ${jsonFiles.length} snapshot files.`,
+        `[publish-r2:remote] No remote manifest found (initial seed); uploading all ${snapshotFiles.length} snapshot files.`,
       );
     } else {
-      filesToUpload = jsonFiles.filter((abs) => {
+      filesToUpload = snapshotFiles.filter((abs) => {
         const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, '/');
         const localEntry = filesMap[rel];
         const remoteEntry = remoteManifest.files[rel];
@@ -184,12 +187,12 @@ async function main() {
       });
       if (filesToUpload.length === 0) {
         console.log(
-          `[publish-r2:remote] All ${jsonFiles.length} snapshot files already up to date in r2://${BUCKET_NAME}/v1/ (0 uploads)`,
+          `[publish-r2:remote] All ${snapshotFiles.length} snapshot files already up to date in r2://${BUCKET_NAME}/v1/ (0 uploads)`,
         );
         return;
       }
       console.log(
-        `[publish-r2:remote] Uploading ${filesToUpload.length}/${jsonFiles.length} changed snapshot files...`,
+        `[publish-r2:remote] Uploading ${filesToUpload.length}/${snapshotFiles.length} changed snapshot files...`,
       );
     }
   }
@@ -197,7 +200,7 @@ async function main() {
   let uploaded = 0;
   await runWithConcurrency(filesToUpload, 8, async (abs) => {
     const rel = relative(DATA_V1_ROOT, abs).replace(/\\/g, '/');
-    await uploadJsonFile(abs, rel, scopeFlag);
+    await uploadSnapshotFile(abs, rel, scopeFlag);
     uploaded++;
     if (uploaded % 25 === 0 || uploaded === filesToUpload.length) {
       console.log(
@@ -206,7 +209,7 @@ async function main() {
     }
   });
 
-  await uploadJsonFile(manifestPath, 'manifest.json', scopeFlag);
+  await uploadSnapshotFile(manifestPath, 'manifest.json', scopeFlag);
   console.log(
     `[publish-r2:${modeLabel}] Updated r2://${BUCKET_NAME}/v1/manifest.json`,
   );

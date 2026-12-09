@@ -11,16 +11,29 @@ import type {
   StationHubSnapshot,
   TripSnapshot,
 } from '../core/types.js';
+import {
+  WasmShardEvaluator,
+  type WasmStationImportanceEntry,
+  normalizeStopIdList,
+} from '../core/wasm-evaluator.js';
+import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
 
 const CACHE_HEADER =
   'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
 const ISOLATE_TTL_MS = 5 * 60 * 1000;
 
-let cachedIndex: {value: SiteIndex; expiresAt: number} | null = null;
+let cachedIndex: {
+  value: SiteIndex;
+  expiresAt: number;
+  loadedAt: number;
+} | null = null;
 const cachedShards = new Map<
   string,
   {value: FeedScheduleShard; expiresAt: number}
 >();
+let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
+const wasmShardExpiry = new Map<string, number>();
+let wasmImportanceSyncedAt = 0;
 
 /** Emits a structured JSON log event for Cloudflare Workers observability. */
 export function logEdgeEvent(
@@ -70,19 +83,139 @@ export async function loadEdgeJson<T>(
   return null;
 }
 
+/** Loads a binary snapshot or shard from R2 with a Static Assets fallback. */
+export async function loadEdgeBytes(
+  request: Request,
+  relPath: string,
+): Promise<Uint8Array | null> {
+  const cleanRel = relPath.replace(/^\/+/, '');
+  const r2Key = `v1/${cleanRel}`;
+
+  if (env.DATA_BUCKET) {
+    try {
+      const obj = await env.DATA_BUCKET.get(r2Key);
+      if (obj) {
+        return new Uint8Array(await obj.arrayBuffer());
+      }
+    } catch (err) {
+      logEdgeEvent('r2_binary_read_error', {
+        key: r2Key,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  if (env.ASSETS) {
+    try {
+      const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
+      const res = await env.ASSETS.fetch(new Request(assetUrl.toString()));
+      if (res.ok) {
+        return new Uint8Array(await res.arrayBuffer());
+      }
+    } catch (err) {
+      logEdgeEvent('assets_binary_fallback_error', {
+        relPath: cleanRel,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  return null;
+}
+
+async function loadEdgeIndexWithMeta(
+  request: Request,
+): Promise<{value: SiteIndex; loadedAt: number} | null> {
+  const now = Date.now();
+  if (cachedIndex && cachedIndex.expiresAt > now) {
+    return cachedIndex;
+  }
+  const idx = await loadEdgeJson<SiteIndex>(request, 'index.json');
+  if (idx) {
+    cachedIndex = {value: idx, expiresAt: now + ISOLATE_TTL_MS, loadedAt: now};
+    return cachedIndex;
+  }
+  return null;
+}
+
 /** Loads and isolate-caches the global WaitGrade station and trip index. */
 export async function loadEdgeIndex(
   request: Request,
 ): Promise<SiteIndex | null> {
+  const entry = await loadEdgeIndexWithMeta(request);
+  return entry ? entry.value : null;
+}
+
+async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
+  if (!wasmEvaluatorPromise) {
+    wasmEvaluatorPromise = WasmShardEvaluator.fromModule(
+      waitgradeWasmModule,
+    ).catch((err: unknown) => {
+      wasmEvaluatorPromise = null;
+      logEdgeEvent('wasm_init_error', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    });
+  }
+  try {
+    return await wasmEvaluatorPromise;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureWasmShardLoaded(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+  feedId: string,
+): Promise<boolean> {
+  const clean = feedId.trim().toLowerCase();
+  if (!clean) {
+    return false;
+  }
   const now = Date.now();
-  if (cachedIndex && cachedIndex.expiresAt > now) {
-    return cachedIndex.value;
+  const exp = wasmShardExpiry.get(clean) ?? 0;
+  if (evaluator.hasShard(clean) && exp > now) {
+    return true;
   }
-  const idx = await loadEdgeJson<SiteIndex>(request, 'index.json');
-  if (idx) {
-    cachedIndex = {value: idx, expiresAt: now + ISOLATE_TTL_MS};
+  try {
+    const bytes = await loadEdgeBytes(
+      request,
+      `feeds/${clean}.schedule.capnp.bin`,
+    );
+    if (!bytes) {
+      return false;
+    }
+    evaluator.loadShard(clean, bytes);
+    wasmShardExpiry.set(clean, now + ISOLATE_TTL_MS);
+    return true;
+  } catch (err) {
+    logEdgeEvent('wasm_shard_load_error', {
+      feedId: clean,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
   }
-  return idx;
+}
+
+function syncWasmStationImportance(
+  evaluator: WasmShardEvaluator,
+  index: SiteIndex,
+  indexLoadedAt: number,
+): void {
+  if (wasmImportanceSyncedAt === indexLoadedAt) {
+    return;
+  }
+  const importanceMap: Record<string, WasmStationImportanceEntry> = {};
+  for (const s of index.stations) {
+    importanceMap[s.slug] = {
+      isFeatured: s.isFeatured,
+      serviceCount: s.services.length,
+    };
+  }
+  evaluator.setStationImportance(importanceMap);
+  wasmImportanceSyncedAt = indexLoadedAt;
 }
 
 /** Loads and isolate-caches a compact feed schedule shard by feed ID. */
@@ -212,6 +345,43 @@ export async function resolveOrEvaluateTripEdge(
     return null;
   }
 
+  const evaluator = await getWasmEvaluator();
+  if (evaluator) {
+    const loadedFlags = await Promise.all(
+      sharedPairs.map((p) =>
+        ensureWasmShardLoaded(request, evaluator, p.feedId),
+      ),
+    );
+    const ready =
+      loadedFlags.every(Boolean) &&
+      sharedPairs.every((p) =>
+        evaluator.hasShard(p.feedId.trim().toLowerCase()),
+      );
+    if (ready) {
+      try {
+        return evaluator.evaluateTrip({
+          originCode: origSt.code,
+          originSlug: origSt.slug,
+          originName: origSt.name,
+          destCode: destSt.code,
+          destSlug: destSt.slug,
+          destName: destSt.name,
+          shardEntries: sharedPairs.map((p) => ({
+            feedId: p.feedId,
+            origStopIds: normalizeStopIdList(p.origStopId),
+            destStopIds: normalizeStopIdList(p.destStopId),
+          })),
+        });
+      } catch (err) {
+        logEdgeEvent('wasm_trip_eval_fallback', {
+          originSlug: origSt.slug,
+          destSlug: destSt.slug,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
   const shards = await Promise.all(
     sharedPairs.map((p) => loadEdgeShard(request, p.feedId)),
   );
@@ -265,10 +435,11 @@ export async function resolveOrEvaluateStationEdge(
   }
 
   // 2. Canonical slug/alias resolution + precompiled/on-demand hub synthesis
-  const index = await loadEdgeIndex(request);
-  if (!index) {
+  const indexEntry = await loadEdgeIndexWithMeta(request);
+  if (!indexEntry) {
     return null;
   }
+  const {value: index, loadedAt} = indexEntry;
 
   const st = resolveStationInIndex(index, stationSlug);
   if (!st) {
@@ -289,7 +460,42 @@ export async function resolveOrEvaluateStationEdge(
     return null;
   }
 
-  const feedIds = Object.keys(st.feedStops);
+  const feedStops = st.feedStops;
+  const feedIds = Object.keys(feedStops);
+  const evaluator = await getWasmEvaluator();
+  if (evaluator) {
+    const loadedFlags = await Promise.all(
+      feedIds.map((fid) => ensureWasmShardLoaded(request, evaluator, fid)),
+    );
+    const activeFeeds = feedIds.filter(
+      (fid, idx) =>
+        loadedFlags[idx] && evaluator.hasShard(fid.trim().toLowerCase()),
+    );
+    if (activeFeeds.length === feedIds.length && activeFeeds.length > 0) {
+      try {
+        syncWasmStationImportance(evaluator, index, loadedAt);
+        return evaluator.evaluateStationHub({
+          code: st.code,
+          slug: st.slug,
+          name: st.name,
+          location: st.location,
+          city: st.city,
+          citySlug: st.citySlug,
+          shardEntries: activeFeeds.map((fid) => ({
+            feedId: fid,
+            stopIds: normalizeStopIdList(feedStops[fid]),
+          })),
+          transferUpgradeLimit: 8,
+        });
+      } catch (err) {
+        logEdgeEvent('wasm_station_eval_fallback', {
+          stationSlug: st.slug,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
   const shards = await Promise.all(
     feedIds.map((fid) => loadEdgeShard(request, fid)),
   );
@@ -300,7 +506,7 @@ export async function resolveOrEvaluateStationEdge(
   for (let i = 0; i < feedIds.length; i++) {
     const shard = shards[i];
     if (shard) {
-      shardEntries.push({shard, stopId: st.feedStops[feedIds[i]]});
+      shardEntries.push({shard, stopId: feedStops[feedIds[i]]});
     }
   }
   if (shardEntries.length === 0) {
@@ -345,13 +551,35 @@ export async function resolveOrEvaluateRawOdEdge(
   }
 
   const agencyLow = agency.trim().toLowerCase();
+  const decodedOrig = decodeURIComponent(origRaw);
+  const decodedDest = decodeURIComponent(destRaw);
+
+  const evaluator = await getWasmEvaluator();
+  if (evaluator) {
+    const loaded = await ensureWasmShardLoaded(request, evaluator, agencyLow);
+    if (loaded && evaluator.hasShard(agencyLow)) {
+      try {
+        return evaluator.evaluateRawOd({
+          feedId: agencyLow,
+          origRaw: decodedOrig,
+          destRaw: decodedDest,
+        });
+      } catch (err) {
+        logEdgeEvent('wasm_raw_od_fallback', {
+          agency: agencyLow,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
   const shard = await loadEdgeShard(request, agencyLow);
   if (!shard) {
     return null;
   }
 
-  const oKey = decodeURIComponent(origRaw).trim().toLowerCase();
-  const dKey = decodeURIComponent(destRaw).trim().toLowerCase();
+  const oKey = decodedOrig.trim().toLowerCase();
+  const dKey = decodedDest.trim().toLowerCase();
   const oStop = shard.stops.find(
     (s) => s.id.toLowerCase() === oKey || s.slug === oKey,
   );

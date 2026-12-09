@@ -1,0 +1,785 @@
+use std::collections::{HashMap, HashSet};
+
+use capnp::message::ReaderOptions;
+use capnp::serialize;
+
+use crate::headway::js_round;
+use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
+use crate::types::{
+    CompactTripTuple, FeedRouteRecord, FeedScheduleShard, FeedStopRecord, ModeCode, ServiceDates,
+};
+
+pub const SAME_ARR_OFFSET_SENTINEL: u32 = u32::MAX;
+pub const SHARD_SCHEMA_VERSION: u16 = 1;
+
+fn opt_non_empty(s: &str) -> Option<String> {
+    if s.is_empty() {
+        None
+    } else {
+        Some(s.to_string())
+    }
+}
+
+pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
+    let mut message = capnp::message::Builder::new_default();
+    {
+        let mut root = message.init_root::<feed_schedule_shard::Builder<'_>>();
+        root.set_schema_version(SHARD_SCHEMA_VERSION);
+        root.set_feed_id(&shard.feed_id);
+        root.set_name(&shard.name);
+        root.set_default_mode(shard.default_mode.to_capnp());
+        root.set_allow_transfers(shard.allow_transfers);
+
+        {
+            let mut dates = root.reborrow().init_dates();
+            dates.set_weekday(&shard.dates.weekday);
+            dates.set_saturday(&shard.dates.saturday);
+            dates.set_sunday(&shard.dates.sunday);
+        }
+
+        {
+            let mut stops = root.reborrow().init_stops(
+                u32::try_from(shard.stops.len()).map_err(|_| "too many stops for Cap'n Proto")?,
+            );
+            for (i, st) in shard.stops.iter().enumerate() {
+                let mut sb = stops.reborrow().get(i as u32);
+                sb.set_id(&st.id);
+                sb.set_slug(&st.slug);
+                sb.set_code(st.code.as_deref().unwrap_or(""));
+                sb.set_name(&st.name);
+                sb.set_lat_e5(js_round(st.lat * 100_000.0) as i32);
+                sb.set_lon_e5(js_round(st.lon * 100_000.0) as i32);
+            }
+        }
+
+        {
+            let mut routes = root.reborrow().init_routes(
+                u32::try_from(shard.routes.len()).map_err(|_| "too many routes for Cap'n Proto")?,
+            );
+            for (i, rt) in shard.routes.iter().enumerate() {
+                let mut rb = routes.reborrow().get(i as u32);
+                rb.set_id(&rt.id);
+                rb.set_short_name(&rt.short_name);
+                rb.set_long_name(&rt.long_name);
+                rb.set_mode(rt.mode.to_capnp());
+                rb.set_tier_slug(rt.tier_slug.as_deref().unwrap_or(""));
+                rb.set_tier_name(rt.tier_name.as_deref().unwrap_or(""));
+                rb.set_tier_tagline(rt.tier_tagline.as_deref().unwrap_or(""));
+            }
+        }
+
+        {
+            let mut pat_starts = root
+                .reborrow()
+                .init_pattern_starts((shard.patterns.len() + 1) as u32);
+            let mut cursor: u32 = 0;
+            for (i, pat) in shard.patterns.iter().enumerate() {
+                pat_starts.set(i as u32, cursor);
+                cursor += u32::try_from(pat.len())
+                    .map_err(|_| "pattern length overflow for Cap'n Proto")?;
+            }
+            pat_starts.set(shard.patterns.len() as u32, cursor);
+
+            let mut pat_stops = root.reborrow().init_pattern_stops(cursor);
+            let mut stop_cursor: u32 = 0;
+            for pat in &shard.patterns {
+                for &s_idx in pat {
+                    let s_u16 = u16::try_from(s_idx)
+                        .map_err(|_| "stop index exceeds u16 in patternStops")?;
+                    pat_stops.set(stop_cursor, s_u16);
+                    stop_cursor += 1;
+                }
+            }
+        }
+
+        {
+            let total_off_vals: usize = shard.offsets.iter().map(Vec::len).sum();
+            let mut flat_tenths: Vec<i32> = Vec::with_capacity(total_off_vals);
+            let mut fits_i16 = true;
+            for off_vec in &shard.offsets {
+                for &v in off_vec {
+                    let tenths = js_round(v * 10.0) as i32;
+                    if tenths < i16::MIN as i32 || tenths > i16::MAX as i32 {
+                        fits_i16 = false;
+                    }
+                    flat_tenths.push(tenths);
+                }
+            }
+
+            let mut off_tbl = root.reborrow().init_offsets();
+            let mut starts = off_tbl
+                .reborrow()
+                .init_starts((shard.offsets.len() + 1) as u32);
+            let mut cursor: u32 = 0;
+            for (i, off_vec) in shard.offsets.iter().enumerate() {
+                starts.set(i as u32, cursor);
+                cursor += off_vec.len() as u32;
+            }
+            starts.set(shard.offsets.len() as u32, cursor);
+
+            let values = off_tbl.init_values();
+            if fits_i16 {
+                let mut list = values.init_i16_tenths(flat_tenths.len() as u32);
+                for (i, &val) in flat_tenths.iter().enumerate() {
+                    list.set(i as u32, val as i16);
+                }
+            } else {
+                let mut list = values.init_i32_tenths(flat_tenths.len() as u32);
+                for (i, &val) in flat_tenths.iter().enumerate() {
+                    list.set(i as u32, val);
+                }
+            }
+        }
+
+        fn encode_trips(
+            trips: &[CompactTripTuple],
+            mut builder: capnp::struct_list::Builder<
+                '_,
+                crate::schedule_shard_capnp::compact_trip::Owned,
+            >,
+        ) {
+            for (i, tr) in trips.iter().enumerate() {
+                let mut tb = builder.reborrow().get(i as u32);
+                tb.set_route_idx(tr.route_idx);
+                tb.set_pattern_idx(tr.pattern_idx);
+                tb.set_dep_offset_idx(tr.dep_off_idx);
+                tb.set_arr_offset_idx(tr.arr_off_idx.unwrap_or(SAME_ARR_OFFSET_SENTINEL));
+                tb.set_t0_tenths(js_round(tr.t0 * 10.0) as i32);
+            }
+        }
+
+        encode_trips(&shard.weekday, root.reborrow().init_weekday(shard.weekday.len() as u32));
+        encode_trips(&shard.saturday, root.reborrow().init_saturday(shard.saturday.len() as u32));
+        encode_trips(&shard.sunday, root.reborrow().init_sunday(shard.sunday.len() as u32));
+    }
+
+    Ok(serialize::write_message_to_words(&message))
+}
+
+pub fn read_shard_capnp(bytes: &[u8]) -> Result<FeedScheduleShard, String> {
+    let loaded = LoadedShard::from_bytes(bytes)?;
+    loaded.to_owned_shard()
+}
+
+pub enum OffsetValuesRef<'a> {
+    I16(capnp::primitive_list::Reader<'a, i16>),
+    I32(capnp::primitive_list::Reader<'a, i32>),
+}
+
+impl<'a> OffsetValuesRef<'a> {
+    #[inline]
+    pub fn len(&self) -> u32 {
+        match self {
+            Self::I16(l) => l.len(),
+            Self::I32(l) => l.len(),
+        }
+    }
+
+    #[inline]
+    pub fn get_i32(&self, idx: u32) -> i32 {
+        match self {
+            Self::I16(l) => l.get(idx) as i32,
+            Self::I32(l) => l.get(idx),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum DayKind {
+    Weekday,
+    Saturday,
+    Sunday,
+}
+
+pub struct ShardView<'a> {
+    root: feed_schedule_shard::Reader<'a>,
+    stops: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::stop_record::Owned>,
+    routes: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::route_record::Owned>,
+    pat_starts: capnp::primitive_list::Reader<'a, u32>,
+    pat_stops: capnp::primitive_list::Reader<'a, u16>,
+    off_starts: capnp::primitive_list::Reader<'a, u32>,
+    off_vals: OffsetValuesRef<'a>,
+    weekday: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::compact_trip::Owned>,
+    saturday: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::compact_trip::Owned>,
+    sunday: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::compact_trip::Owned>,
+}
+
+impl<'a> ShardView<'a> {
+    #[inline]
+    pub fn num_stops(&self) -> usize {
+        self.stops.len() as usize
+    }
+
+    #[inline]
+    pub fn stop(&self, idx: usize) -> crate::schedule_shard_capnp::stop_record::Reader<'a> {
+        self.stops.get(idx as u32)
+    }
+
+    #[inline]
+    pub fn stop_lat(&self, idx: usize) -> f64 {
+        self.stops.get(idx as u32).get_lat_e5() as f64 / 100_000.0
+    }
+
+    #[inline]
+    pub fn stop_lon(&self, idx: usize) -> f64 {
+        self.stops.get(idx as u32).get_lon_e5() as f64 / 100_000.0
+    }
+
+    #[inline]
+    pub fn num_routes(&self) -> usize {
+        self.routes.len() as usize
+    }
+
+    #[inline]
+    pub fn route(&self, idx: u16) -> crate::schedule_shard_capnp::route_record::Reader<'a> {
+        self.routes.get(idx as u32)
+    }
+
+    #[inline]
+    pub fn num_patterns(&self) -> usize {
+        self.pat_starts.len().saturating_sub(1) as usize
+    }
+
+    #[inline]
+    pub fn pattern_range(&self, pat_idx: usize) -> (u32, u32) {
+        (self.pat_starts.get(pat_idx as u32), self.pat_starts.get(pat_idx as u32 + 1))
+    }
+
+    #[inline]
+    pub fn pattern_len(&self, pat_idx: usize) -> usize {
+        let (s, e) = self.pattern_range(pat_idx);
+        (e - s) as usize
+    }
+
+    #[inline]
+    pub fn pattern_stop(&self, pat_start: u32, pos: usize) -> usize {
+        self.pat_stops.get(pat_start + pos as u32) as usize
+    }
+
+    #[inline]
+    pub fn offset_tenths(&self, off_idx: u32, pos: usize) -> i32 {
+        let start = self.off_starts.get(off_idx);
+        self.off_vals.get_i32(start + pos as u32)
+    }
+
+    #[inline]
+    pub fn offset_range(&self, off_idx: u32) -> (u32, u32) {
+        (self.off_starts.get(off_idx), self.off_starts.get(off_idx + 1))
+    }
+
+    #[inline]
+    pub fn day_trip(
+        &self,
+        day: DayKind,
+        idx: u32,
+    ) -> crate::schedule_shard_capnp::compact_trip::Reader<'a> {
+        match day {
+            DayKind::Weekday => self.weekday.get(idx),
+            DayKind::Saturday => self.saturday.get(idx),
+            DayKind::Sunday => self.sunday.get(idx),
+        }
+    }
+
+    #[inline]
+    pub fn day_len(&self, day: DayKind) -> u32 {
+        match day {
+            DayKind::Weekday => self.weekday.len(),
+            DayKind::Saturday => self.saturday.len(),
+            DayKind::Sunday => self.sunday.len(),
+        }
+    }
+
+    #[inline]
+    pub fn raw_root(&self) -> &feed_schedule_shard::Reader<'a> {
+        &self.root
+    }
+}
+
+pub struct ShardDerivedIndex {
+    pub stop_idx_by_id: HashMap<String, usize>,
+    pub patterns_by_stop: Vec<Vec<usize>>,
+    pub pattern_stop_pos: Vec<HashMap<usize, usize>>,
+    pub weekday_by_pat: Vec<Vec<u32>>,
+    pub saturday_by_pat: Vec<Vec<u32>>,
+    pub sunday_by_pat: Vec<Vec<u32>>,
+    pub stop_volume: Vec<u32>,
+    pub is_terminus: Vec<bool>,
+    pub max_stop_volume: u32,
+}
+
+impl ShardDerivedIndex {
+    #[inline]
+    pub fn trips_for_pat(&self, day: DayKind, pat_idx: usize) -> &[u32] {
+        match day {
+            DayKind::Weekday => &self.weekday_by_pat[pat_idx],
+            DayKind::Saturday => &self.saturday_by_pat[pat_idx],
+            DayKind::Sunday => &self.sunday_by_pat[pat_idx],
+        }
+    }
+}
+
+pub struct LoadedShard {
+    words: Vec<capnp::Word>,
+    pub feed_id: String,
+    pub name: String,
+    pub default_mode: ModeCode,
+    pub allow_transfers: bool,
+    pub dates: ServiceDates,
+    pub derived: ShardDerivedIndex,
+}
+
+impl LoadedShard {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        if !bytes.len().is_multiple_of(8) {
+            return Err(format!(
+                "Cap'n Proto shard length {} is not a multiple of 8 bytes",
+                bytes.len()
+            ));
+        }
+        let word_count = bytes.len() / 8;
+        let mut words = capnp::Word::allocate_zeroed_vec(word_count);
+        capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
+
+        let opts = ReaderOptions {
+            traversal_limit_in_words: None,
+            nesting_limit: 64,
+        };
+        let mut slice = capnp::Word::words_to_bytes(&words);
+        let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
+            .map_err(|e| format!("failed to parse Cap'n Proto message: {e}"))?;
+        let root = reader
+            .get_root::<feed_schedule_shard::Reader<'_>>()
+            .map_err(|e| format!("failed to read root FeedScheduleShard: {e}"))?;
+
+        let version = root.get_schema_version();
+        if version != SHARD_SCHEMA_VERSION {
+            return Err(format!("unsupported shard schemaVersion {version}"));
+        }
+
+        let feed_id = root
+            .get_feed_id()
+            .and_then(|t| Ok(t.to_str()?))
+            .map_err(|e| format!("invalid feedId UTF-8: {e}"))?
+            .to_string();
+        let name = root
+            .get_name()
+            .and_then(|t| Ok(t.to_str()?))
+            .map_err(|e| format!("invalid name UTF-8: {e}"))?
+            .to_string();
+        let default_mode = ModeCode::from_capnp(
+            root.get_default_mode()
+                .map_err(|e| format!("invalid defaultMode: {e}"))?,
+        );
+        let allow_transfers = root.get_allow_transfers();
+
+        let d = root
+            .get_dates()
+            .map_err(|e| format!("missing dates: {e}"))?;
+        let dates = ServiceDates {
+            weekday: d
+                .get_weekday()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid dates.weekday: {e}"))?
+                .to_string(),
+            saturday: d
+                .get_saturday()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid dates.saturday: {e}"))?
+                .to_string(),
+            sunday: d
+                .get_sunday()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid dates.sunday: {e}"))?
+                .to_string(),
+        };
+
+        let stops = root
+            .get_stops()
+            .map_err(|e| format!("invalid stops: {e}"))?;
+        let routes = root
+            .get_routes()
+            .map_err(|e| format!("invalid routes: {e}"))?;
+        let pat_starts = root
+            .get_pattern_starts()
+            .map_err(|e| format!("invalid patternStarts: {e}"))?;
+        let pat_stops = root
+            .get_pattern_stops()
+            .map_err(|e| format!("invalid patternStops: {e}"))?;
+        let offsets = root
+            .get_offsets()
+            .map_err(|e| format!("invalid offsets: {e}"))?;
+        let off_starts = offsets
+            .get_starts()
+            .map_err(|e| format!("invalid offsets.starts: {e}"))?;
+        let off_vals = match offsets
+            .get_values()
+            .which()
+            .map_err(|e| format!("invalid offsets.values union: {e}"))?
+        {
+            offset_table::values::I16Tenths(r) => {
+                OffsetValuesRef::I16(r.map_err(|e| format!("invalid i16Tenths: {e}"))?)
+            }
+            offset_table::values::I32Tenths(r) => {
+                OffsetValuesRef::I32(r.map_err(|e| format!("invalid i32Tenths: {e}"))?)
+            }
+        };
+
+        let num_stops = stops.len() as usize;
+        let mut stop_idx_by_id = HashMap::with_capacity(num_stops);
+        for i in 0..stops.len() {
+            let st = stops.get(i);
+            let id = st
+                .get_id()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid stop.id: {e}"))?;
+            let _ = st
+                .get_slug()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid stop.slug: {e}"))?;
+            let _ = st
+                .get_code()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid stop.code: {e}"))?;
+            let _ = st
+                .get_name()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid stop.name: {e}"))?;
+            stop_idx_by_id.insert(id.to_string(), i as usize);
+        }
+
+        let num_routes = routes.len() as usize;
+        for i in 0..routes.len() {
+            let rt = routes.get(i);
+            let _ = rt
+                .get_id()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid route.id: {e}"))?;
+            let _ = rt
+                .get_short_name()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid route.shortName: {e}"))?;
+            let _ = rt
+                .get_long_name()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid route.longName: {e}"))?;
+            let _ = rt
+                .get_mode()
+                .map_err(|e| format!("invalid route.mode: {e}"))?;
+            let _ = rt
+                .get_tier_slug()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid route.tierSlug: {e}"))?;
+            let _ = rt
+                .get_tier_name()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid route.tierName: {e}"))?;
+            let _ = rt
+                .get_tier_tagline()
+                .and_then(|t| Ok(t.to_str()?))
+                .map_err(|e| format!("invalid route.tierTagline: {e}"))?;
+        }
+
+        if pat_starts.is_empty() {
+            return Err("patternStarts must have at least 1 entry".to_string());
+        }
+        let num_patterns = pat_starts.len() as usize - 1;
+        let mut patterns_by_stop: Vec<Vec<usize>> = vec![Vec::new(); num_stops];
+        let mut pattern_stop_pos: Vec<HashMap<usize, usize>> = Vec::with_capacity(num_patterns);
+
+        let pat_stops_len = pat_stops.len();
+        for p_idx in 0..num_patterns {
+            let start = pat_starts.get(p_idx as u32);
+            let end = pat_starts.get(p_idx as u32 + 1);
+            if end < start || end > pat_stops_len {
+                return Err(format!("invalid patternStarts range [{start}, {end})"));
+            }
+            let pat_len = (end - start) as usize;
+            let mut pos_map = HashMap::with_capacity(pat_len);
+            for pos in 0..pat_len {
+                let s_idx = pat_stops.get(start + pos as u32) as usize;
+                if s_idx >= num_stops {
+                    return Err(format!("pattern stop index {s_idx} >= num_stops {num_stops}"));
+                }
+                if !pos_map.contains_key(&s_idx) {
+                    pos_map.insert(s_idx, pos);
+                    patterns_by_stop[s_idx].push(p_idx);
+                }
+            }
+            pattern_stop_pos.push(pos_map);
+        }
+
+        if off_starts.is_empty() {
+            return Err("offsets.starts must have at least 1 entry".to_string());
+        }
+        let num_offsets = off_starts.len() as usize - 1;
+        let off_vals_len = off_vals.len();
+        for o_idx in 0..num_offsets {
+            let s = off_starts.get(o_idx as u32);
+            let e = off_starts.get(o_idx as u32 + 1);
+            if e < s || e > off_vals_len {
+                return Err(format!("invalid offsets range [{s}, {e})"));
+            }
+        }
+
+        let validate_and_bucket = |trips: capnp::struct_list::Reader<
+            '_,
+            crate::schedule_shard_capnp::compact_trip::Owned,
+        >|
+         -> Result<Vec<Vec<u32>>, String> {
+            let mut by_pat = vec![Vec::new(); num_patterns];
+            for i in 0..trips.len() {
+                let tr = trips.get(i);
+                let r_idx = tr.get_route_idx() as usize;
+                let p_idx = tr.get_pattern_idx() as usize;
+                let dep_off = tr.get_dep_offset_idx();
+                let arr_off = tr.get_arr_offset_idx();
+                if r_idx >= num_routes {
+                    return Err(format!("trip routeIdx {r_idx} >= {num_routes}"));
+                }
+                if p_idx >= num_patterns {
+                    return Err(format!("trip patternIdx {p_idx} >= {num_patterns}"));
+                }
+                let pat_len =
+                    (pat_starts.get(p_idx as u32 + 1) - pat_starts.get(p_idx as u32)) as u32;
+                if dep_off as usize >= num_offsets {
+                    return Err(format!("trip depOffsetIdx {dep_off} >= {num_offsets}"));
+                }
+                let dep_len = off_starts.get(dep_off + 1) - off_starts.get(dep_off);
+                if dep_len != pat_len {
+                    return Err(format!("dep offset len {dep_len} != pattern len {pat_len}"));
+                }
+                if arr_off != SAME_ARR_OFFSET_SENTINEL {
+                    if arr_off as usize >= num_offsets {
+                        return Err(format!("trip arrOffsetIdx {arr_off} >= {num_offsets}"));
+                    }
+                    let arr_len = off_starts.get(arr_off + 1) - off_starts.get(arr_off);
+                    if arr_len != pat_len {
+                        return Err(format!("arr offset len {arr_len} != pattern len {pat_len}"));
+                    }
+                }
+                by_pat[p_idx].push(i);
+            }
+            Ok(by_pat)
+        };
+
+        let weekday_list = root
+            .get_weekday()
+            .map_err(|e| format!("invalid weekday list: {e}"))?;
+        let saturday_list = root
+            .get_saturday()
+            .map_err(|e| format!("invalid saturday list: {e}"))?;
+        let sunday_list = root
+            .get_sunday()
+            .map_err(|e| format!("invalid sunday list: {e}"))?;
+
+        let weekday_by_pat = validate_and_bucket(weekday_list)?;
+        let saturday_by_pat = validate_and_bucket(saturday_list)?;
+        let sunday_by_pat = validate_and_bucket(sunday_list)?;
+
+        let mut stop_volume = vec![0_u32; num_stops];
+        let mut is_terminus = vec![false; num_stops];
+        for p_idx in 0..num_patterns {
+            let start = pat_starts.get(p_idx as u32);
+            let end = pat_starts.get(p_idx as u32 + 1);
+            if end <= start {
+                continue;
+            }
+            let wd_cnt = weekday_by_pat[p_idx].len() as u32;
+            let sat_cnt = saturday_by_pat[p_idx].len() as u32;
+            let sun_cnt = sunday_by_pat[p_idx].len() as u32;
+            let pat_total = wd_cnt + sat_cnt + sun_cnt;
+            if pat_total == 0 {
+                continue;
+            }
+            if wd_cnt >= 4 {
+                is_terminus[pat_stops.get(start) as usize] = true;
+                is_terminus[pat_stops.get(end - 1) as usize] = true;
+            }
+            for &s_idx in pattern_stop_pos[p_idx].keys() {
+                stop_volume[s_idx] += pat_total;
+            }
+        }
+        let max_stop_volume = stop_volume.iter().copied().max().unwrap_or(1).max(1);
+
+        let _ = (feed_id.len(), name.len());
+
+        let derived = ShardDerivedIndex {
+            stop_idx_by_id,
+            patterns_by_stop,
+            pattern_stop_pos,
+            weekday_by_pat,
+            saturday_by_pat,
+            sunday_by_pat,
+            stop_volume,
+            is_terminus,
+            max_stop_volume,
+        };
+
+        Ok(Self {
+            words,
+            feed_id,
+            name,
+            default_mode,
+            allow_transfers,
+            dates,
+            derived,
+        })
+    }
+
+    pub fn from_json_shard(shard: &FeedScheduleShard) -> Result<Self, String> {
+        let bytes = write_shard_capnp(shard)?;
+        Self::from_bytes(&bytes)
+    }
+
+    pub fn byte_len(&self) -> usize {
+        self.words.len() * 8
+    }
+
+    pub fn with_view<F, R>(&self, f: F) -> R
+    where
+        F: FnOnce(&ShardView<'_>) -> R,
+    {
+        let opts = ReaderOptions {
+            traversal_limit_in_words: None,
+            nesting_limit: 64,
+        };
+        let mut slice = capnp::Word::words_to_bytes(&self.words);
+        let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
+            .expect("prevalidated Cap'n Proto message");
+        let root = reader
+            .get_root::<feed_schedule_shard::Reader<'_>>()
+            .expect("prevalidated FeedScheduleShard root");
+        let stops = root.get_stops().expect("prevalidated stops");
+        let routes = root.get_routes().expect("prevalidated routes");
+        let pat_starts = root.get_pattern_starts().expect("prevalidated patternStarts");
+        let pat_stops = root.get_pattern_stops().expect("prevalidated patternStops");
+        let offsets = root.get_offsets().expect("prevalidated offsets");
+        let off_starts = offsets.get_starts().expect("prevalidated offsets.starts");
+        let off_vals = match offsets
+            .get_values()
+            .which()
+            .expect("prevalidated offsets.values")
+        {
+            offset_table::values::I16Tenths(r) => OffsetValuesRef::I16(r.expect("i16")),
+            offset_table::values::I32Tenths(r) => OffsetValuesRef::I32(r.expect("i32")),
+        };
+        let weekday = root.get_weekday().expect("prevalidated weekday");
+        let saturday = root.get_saturday().expect("prevalidated saturday");
+        let sunday = root.get_sunday().expect("prevalidated sunday");
+        let view = ShardView {
+            root,
+            stops,
+            routes,
+            pat_starts,
+            pat_stops,
+            off_starts,
+            off_vals,
+            weekday,
+            saturday,
+            sunday,
+        };
+        f(&view)
+    }
+
+    pub fn to_owned_shard(&self) -> Result<FeedScheduleShard, String> {
+        Ok(self.with_view(|view| {
+            let mut stops = Vec::with_capacity(view.num_stops());
+            for i in 0..view.num_stops() {
+                let s = view.stop(i);
+                let code = s.get_code().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty);
+                stops.push(FeedStopRecord {
+                    id: s.get_id().unwrap().to_str().unwrap().to_string(),
+                    code,
+                    slug: s.get_slug().unwrap().to_str().unwrap().to_string(),
+                    name: s.get_name().unwrap().to_str().unwrap().to_string(),
+                    lat: s.get_lat_e5() as f64 / 100_000.0,
+                    lon: s.get_lon_e5() as f64 / 100_000.0,
+                });
+            }
+
+            let mut routes = Vec::with_capacity(view.num_routes());
+            for i in 0..view.num_routes() {
+                let r = view.route(i as u16);
+                routes.push(FeedRouteRecord {
+                    id: r.get_id().unwrap().to_str().unwrap().to_string(),
+                    short_name: r.get_short_name().unwrap().to_str().unwrap().to_string(),
+                    long_name: r.get_long_name().unwrap().to_str().unwrap().to_string(),
+                    mode: ModeCode::from_capnp(r.get_mode().unwrap()),
+                    tier_slug: r.get_tier_slug().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty),
+                    tier_name: r.get_tier_name().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty),
+                    tier_tagline: r.get_tier_tagline().ok().and_then(|t| t.to_str().ok()).and_then(opt_non_empty),
+                });
+            }
+
+            let mut patterns = Vec::with_capacity(view.num_patterns());
+            for p_idx in 0..view.num_patterns() {
+                let (s, e) = view.pattern_range(p_idx);
+                let mut pat = Vec::with_capacity((e - s) as usize);
+                for pos in 0..(e - s) as usize {
+                    pat.push(view.pattern_stop(s, pos));
+                }
+                patterns.push(pat);
+            }
+
+            let num_offsets = view.off_starts.len() as usize - 1;
+            let mut offsets = Vec::with_capacity(num_offsets);
+            for o_idx in 0..num_offsets {
+                let (s, e) = view.offset_range(o_idx as u32);
+                let mut vec = Vec::with_capacity((e - s) as usize);
+                for pos in 0..(e - s) as usize {
+                    vec.push(view.offset_tenths(o_idx as u32, pos) as f64 / 10.0);
+                }
+                offsets.push(vec);
+            }
+
+            let decode_day = |day: DayKind| -> Vec<CompactTripTuple> {
+                let n = view.day_len(day);
+                let mut out = Vec::with_capacity(n as usize);
+                for i in 0..n {
+                    let tr = view.day_trip(day, i);
+                    let arr = tr.get_arr_offset_idx();
+                    out.push(CompactTripTuple {
+                        route_idx: tr.get_route_idx(),
+                        pattern_idx: tr.get_pattern_idx(),
+                        dep_off_idx: tr.get_dep_offset_idx(),
+                        t0: tr.get_t0_tenths() as f64 / 10.0,
+                        arr_off_idx: if arr == SAME_ARR_OFFSET_SENTINEL {
+                            None
+                        } else {
+                            Some(arr)
+                        },
+                    });
+                }
+                out
+            };
+
+            FeedScheduleShard {
+                feed_id: self.feed_id.clone(),
+                name: self.name.clone(),
+                default_mode: self.default_mode,
+                allow_transfers: self.allow_transfers,
+                dates: self.dates.clone(),
+                stops,
+                routes,
+                patterns,
+                offsets,
+                weekday: decode_day(DayKind::Weekday),
+                saturday: decode_day(DayKind::Saturday),
+                sunday: decode_day(DayKind::Sunday),
+            }
+        }))
+    }
+}
+
+pub fn shard_stop_indices(shard: &LoadedShard, ids: &[String]) -> Vec<usize> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for id in ids {
+        if let Some(&idx) = shard.derived.stop_idx_by_id.get(id) {
+            if seen.insert(idx) {
+                out.push(idx);
+            }
+        }
+    }
+    out
+}
