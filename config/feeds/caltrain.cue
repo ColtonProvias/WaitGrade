@@ -1,0 +1,85 @@
+package feeds
+
+feeds: "caltrain": {
+	"id":                    "caltrain"
+	"file":                  "caltrain.zip"
+	"url":                   "https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip"
+	"name":                  "Caltrain"
+	"mode":                  "RAIL"
+	"region":                "bay-area"
+	"defaultCity":           "San Francisco Peninsula, CA"
+	"defaultLocode":         "USSFO"
+	"codePrefix":            "CT"
+	"railOnly":              true
+	"autoIndexRail":         true
+	"defaultAllowTransfers": false
+	"locationHint":          "San Francisco Peninsula, CA · Caltrain"
+	"routeTiers": [
+		{
+			"slug":    "express"
+			"name":    "Express"
+			"tagline": "Peak limited-stop service"
+			"routeIds": [
+				"77122"
+			]
+		},
+		{
+			"slug":    "limited"
+			"name":    "Limited"
+			"tagline": "Skip-stop commuter & base"
+			"routeIds": [
+				"77121"
+			]
+		},
+		{
+			"slug":    "local"
+			"name":    "Local"
+			"tagline": "All-stops electrified service"
+			"routeIds": [
+				"77119",
+				"77120",
+			]
+		},
+		{
+			"slug":    "south-county"
+			"name":    "South County"
+			"tagline": "San Jose – Gilroy connector"
+			"routeIds": [
+				"77123"
+			]
+		},
+	]
+	"stopCities": {
+		"san_francisco":  "San Francisco, CA"
+		"22nd_street":    "San Francisco, CA"
+		"bayshore":       "San Francisco, CA"
+		"south_sf":       "South San Francisco, CA"
+		"san_bruno":      "San Bruno, CA"
+		"place_MLBR":     "Millbrae, CA"
+		"broadway":       "Burlingame, CA"
+		"burlingame":     "Burlingame, CA"
+		"san_mateo":      "San Mateo, CA"
+		"hayward_park":   "San Mateo, CA"
+		"hillsdale":      "San Mateo, CA"
+		"belmont":        "Belmont, CA"
+		"san_carlos":     "San Carlos, CA"
+		"redwood_city":   "Redwood City, CA"
+		"atherton":       "Atherton, CA"
+		"menlo_park":     "Menlo Park, CA"
+		"palo_alto":      "Palo Alto, CA"
+		"california_ave": "Palo Alto, CA"
+		"san_antonio":    "Mountain View, CA"
+		"mountain_view":  "Mountain View, CA"
+		"sunnyvale":      "Sunnyvale, CA"
+		"lawrence":       "Sunnyvale, CA"
+		"santa_clara":    "Santa Clara, CA"
+		"college_park":   "San Jose, CA"
+		"sj_diridon":     "San Jose, CA"
+		"tamien":         "San Jose, CA"
+		"capitol":        "San Jose, CA"
+		"blossom_hill":   "San Jose, CA"
+		"morgan_hill":    "Morgan Hill, CA"
+		"san_martin":     "San Martin, CA"
+		"gilroy":         "Gilroy, CA"
+	}
+}

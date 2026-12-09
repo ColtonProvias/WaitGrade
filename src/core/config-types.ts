@@ -1,0 +1,198 @@
+import type {
+  ModeCode,
+  RegionId,
+  ServiceTierDefinition,
+  StationServiceLine,
+} from './types.js';
+
+/** Canonical stop consolidation rule merging directional or adjacent platforms. */
+export interface StopMergeConfig {
+  target: string;
+  aliases: string[];
+  name?: string;
+}
+
+/** Route classification rule mapping GTFS route IDs to a selectable fare/service tier. */
+export interface RouteTierConfig extends ServiceTierDefinition {
+  routeIds: string[];
+  splitOnMultiAgency?: boolean;
+}
+
+/** Declarative GTFS agency feed definition exported from CUE config. */
+export interface FeedDataConfig {
+  id: string;
+  file: string;
+  url?: string;
+  name: string;
+  mode: ModeCode;
+  region: RegionId;
+  defaultCity: string;
+  defaultLocode: string;
+  codePrefix?: string;
+  railOnly: boolean;
+  excludeRouteTypes?: string[];
+  mergeTransfers?: boolean;
+  mergeDirectionalStops?: boolean;
+  stopMerges?: StopMergeConfig[];
+  autoIndexRail?: boolean;
+  defaultAllowTransfers: boolean;
+  locationHint?: string;
+  routeTiers?: RouteTierConfig[];
+  stopCities?: Record<string, string>;
+  stopLocodes?: Record<string, string>;
+}
+
+/** Intermodal crosswalk or featured station entry exported from CUE config. */
+export interface CrosswalkStationConfig {
+  code: string;
+  name: string;
+  shortName?: string;
+  city: string;
+  subtitle?: string;
+  region?: RegionId;
+  aliases?: string[];
+  isFeatured?: boolean;
+  feedStops: Record<string, string | string[]>;
+}
+
+/** Featured trip pair definition linking two canonical station codes. */
+export interface FeaturedTripConfig {
+  origin: string;
+  dest: string;
+  comparisons?: Array<[string, string]>;
+}
+
+/** Regional hub and featured corridor definition exported from CUE config. */
+export interface RegionDataConfig {
+  region: RegionId;
+  crosswalks: CrosswalkStationConfig[];
+  featuredTrips: FeaturedTripConfig[];
+}
+
+/** Piecewise or explicit departure timetable definition in curated corridors. */
+export interface PiecewiseDepSpec {
+  startHm?: [number, number];
+  endHm?: [number, number];
+  blocks?: Array<[number, number]>;
+  explicitMin?: number[];
+}
+
+/** Curated destination row compiled into a curated station hub. */
+export interface CuratedDestinationSpec {
+  destCode?: string;
+  destSlug: string;
+  destName: string;
+  distanceKm: number;
+  tFastMin: number;
+  mode: ModeCode;
+  operator: string;
+  operatorSlug: string;
+  routeLabel: string;
+  note?: string;
+  isPartWeek?: boolean;
+  wdDeps: PiecewiseDepSpec;
+  wkDeps: PiecewiseDepSpec;
+  dirWdDeps?: PiecewiseDepSpec;
+}
+
+/** Curated station referencing an evaluated curated multi-tier corridor. */
+export interface CuratedStationTripRef {
+  destCode: string;
+  destName: string;
+  distanceKm: number;
+  tFastMin: number;
+  mode: ModeCode;
+  operator: string;
+  operatorSlug: string;
+  routeLabel: string;
+  note?: string;
+}
+
+/** Declarative curated station hub entry (e.g. Tokaido Shinkansen hubs). */
+export interface CuratedStationConfig {
+  code: string;
+  name: string;
+  shortName?: string;
+  city: string;
+  subtitle?: string;
+  region: RegionId;
+  aliases?: string[];
+  isFeatured: boolean;
+  weekdayTrips: number;
+  sampleDates: Record<string, string>;
+  services: Array<{slug: string; name: string; mode: ModeCode}>;
+  serviceLines?: StationServiceLine[];
+  destinations: CuratedDestinationSpec[];
+  tripRefs?: CuratedStationTripRef[];
+}
+
+/** Selectable service/fare tier inside a declarative curated trip corridor. */
+export interface CuratedTripTierSpec {
+  slug: string;
+  name: string;
+  tagline: string;
+  durMin: number;
+  wdDeps: PiecewiseDepSpec;
+  wkDeps: PiecewiseDepSpec;
+}
+
+/** Declarative curated corridor entry with multi-tier timetables. */
+export interface CuratedTripConfig {
+  originCode: string;
+  destCode: string;
+  distanceKm: number;
+  distanceSource: string;
+  operators: string[];
+  modes: ModeCode[];
+  region: RegionId;
+  dates: {weekday: string; saturday: string; sunday: string};
+  source: string;
+  tiers: CuratedTripTierSpec[];
+  comparisons?: Array<[string, string]>;
+}
+
+/** Supplemental non-GTFS row merged onto an existing GTFS station snapshot. */
+export interface CuratedSupplementalDestConfig {
+  stationCode: string;
+  destCode?: string;
+  destSlug: string;
+  destName: string;
+  distanceKm: number;
+  durMin: number;
+  operator: string;
+  operatorSlug: string;
+  mode: ModeCode;
+  routeLabel: string;
+  note?: string;
+  isPartWeek?: boolean;
+  wdDeps: PiecewiseDepSpec;
+  wkDeps: PiecewiseDepSpec;
+}
+
+/** Curated data bundle exported from CUE config. */
+export interface CuratedDataConfig {
+  region: RegionId;
+  stations?: CuratedStationConfig[];
+  trips?: CuratedTripConfig[];
+  supplementalDestinations?: CuratedSupplementalDestConfig[];
+}
+
+/** Combined validated configuration exported from `config/export.cue`. */
+export interface LoadedDataConfig {
+  targetDate: string;
+  cityLocodeMap: Record<string, string>;
+  feeds: FeedDataConfig[];
+  regions: RegionDataConfig[];
+  curated: CuratedDataConfig[];
+}
+
+/** Converts a display city string (e.g. `"Oakland, CA"`) to a URL-safe slug (`"oakland-ca"`). */
+export function slugifyCity(city: string): string {
+  return (
+    city
+      .toLowerCase()
+      .replace(/['’]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'location'
+  );
+}
