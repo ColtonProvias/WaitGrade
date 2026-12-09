@@ -17,6 +17,21 @@ type ExploreSortMode = 'trips' | 'destinations' | 'alpha';
 const DEFAULT_BUSIEST_LIMIT = 10;
 const SEARCH_PAGE_SIZE = 24;
 
+const REGION_META: ReadonlyArray<readonly [string, string]> = [
+  ['nyc', 'NYC Metro'],
+  ['bay-area', 'Bay Area'],
+  ['chicago', 'Chicago'],
+  ['boston', 'Boston'],
+  ['dc-baltimore', 'DC–Baltimore'],
+  ['philadelphia', 'Philadelphia'],
+  ['los-angeles', 'Los Angeles'],
+  ['toronto', 'Toronto'],
+  ['seattle', 'Seattle'],
+  ['montreal', 'Montreal'],
+  ['national', 'US National'],
+  ['japan', 'Japan'],
+];
+
 function downloadDirectoryCsv(stations: SiteIndex['stations']) {
   const csv = buildCsv(
     [
@@ -229,14 +244,20 @@ export function ExploreDirectory({
       .slice(0, 8);
   }, [liveIndex.featuredTrips, q, regionFilter]);
 
-  const regionTabs = [
-    {id: 'ALL', label: 'All Regions'},
-    {id: 'nyc', label: 'NYC Metro'},
-    {id: 'chicago', label: 'Chicago'},
-    {id: 'bay-area', label: 'Bay Area'},
-    {id: 'national', label: 'US National'},
-    {id: 'japan', label: 'Japan'},
-  ];
+  const regionTabs = useMemo(() => {
+    const activeRegions = new Set<string>();
+    for (const s of liveIndex.stations) {
+      if (s.region) {
+        activeRegions.add(s.region);
+      }
+    }
+    return [
+      {id: 'ALL', label: 'All Regions'},
+      ...REGION_META.filter(([id]) => activeRegions.has(id)).map(
+        ([id, label]) => ({id, label}),
+      ),
+    ];
+  }, [liveIndex.stations]);
 
   const isSearching = q.length > 0;
   const activeLimit = isSearching ? visibleCount : browseLimit;

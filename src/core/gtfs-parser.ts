@@ -18,6 +18,7 @@ import type {
   DistanceTier,
   HeadwayMetrics,
   Itinerary,
+  ModeCode,
   OdDayEvaluation,
   OdSummary,
 } from './types.js';
@@ -363,12 +364,135 @@ function medianNumber(values: readonly number[]): number {
     : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+/** Route inclusion, exclusion, and BRT classification options for GTFS feeds. */
+export interface RouteFilterOptions {
+  railOnly?: boolean;
+  excludeRouteTypes?: readonly string[];
+  includeRouteIds?: readonly string[];
+  includeRouteShortNames?: readonly string[];
+  brtRouteIds?: readonly string[];
+  brtRouteShortNames?: readonly string[];
+}
+
+/** Maps standard and extended GTFS route_type strings to WaitGrade ModeCode. */
+export function routeTypeToMode(
+  routeType: string,
+  fallback: ModeCode,
+): ModeCode {
+  const t = routeType.trim();
+  if (t === '101' || t === '102') {
+    return 'HSR';
+  }
+  if (
+    t === '1' ||
+    t === '400' ||
+    t === '401' ||
+    t === '402' ||
+    t === '403' ||
+    t === '404' ||
+    t === '405'
+  ) {
+    return 'METRO';
+  }
+  if (
+    t === '0' ||
+    t === '5' ||
+    t === '6' ||
+    t === '7' ||
+    t === '12' ||
+    (t.length === 3 && t.startsWith('9')) ||
+    (t.length === 4 && (t.startsWith('13') || t.startsWith('14')))
+  ) {
+    return 'LRT';
+  }
+  if (t === '4' || t === '1000' || t === '1200') {
+    return 'FERRY';
+  }
+  if (t === '2' || (t.length === 3 && t.startsWith('1'))) {
+    return 'RAIL';
+  }
+  if (t === '3' || t === '11' || (t.length === 3 && t.startsWith('7'))) {
+    return 'BUS';
+  }
+  return fallback;
+}
+
+/** Evaluates route eligibility and BRT mode overrides matching the Rust GTFS compiler. */
+export class GtfsRouteFilter {
+  readonly railOnly: boolean;
+  readonly excludeRouteTypes: ReadonlySet<string> | null;
+  readonly includeRouteIds: ReadonlySet<string>;
+  readonly includeRouteShortNames: ReadonlySet<string>;
+  readonly brtRouteIds: ReadonlySet<string>;
+  readonly brtRouteShortNames: ReadonlySet<string>;
+
+  constructor(opts: RouteFilterOptions = {}) {
+    const toSet = (list?: readonly string[]) =>
+      new Set((list ?? []).map((s) => s.trim()).filter(Boolean));
+    this.railOnly = opts.railOnly ?? true;
+    this.excludeRouteTypes = opts.excludeRouteTypes
+      ? new Set(opts.excludeRouteTypes.map((s) => s.trim()))
+      : null;
+    this.includeRouteIds = toSet(opts.includeRouteIds);
+    this.includeRouteShortNames = toSet(opts.includeRouteShortNames);
+    this.brtRouteIds = toSet(opts.brtRouteIds);
+    this.brtRouteShortNames = toSet(opts.brtRouteShortNames);
+  }
+
+  static isBusRouteType(rt: string): boolean {
+    const t = rt.trim();
+    return t === '3' || t === '11' || (t.length === 3 && t.startsWith('7'));
+  }
+
+  isBrt(routeId: string, shortName: string): boolean {
+    return (
+      this.brtRouteIds.has(routeId.trim()) ||
+      this.brtRouteShortNames.has(shortName.trim())
+    );
+  }
+
+  isForceIncluded(routeId: string, shortName: string): boolean {
+    return (
+      this.isBrt(routeId, shortName) ||
+      this.includeRouteIds.has(routeId.trim()) ||
+      this.includeRouteShortNames.has(shortName.trim())
+    );
+  }
+
+  isExcluded(routeId: string, shortName: string, routeType: string): boolean {
+    if (this.isForceIncluded(routeId, shortName)) {
+      return false;
+    }
+    const rt = routeType.trim();
+    if (this.excludeRouteTypes !== null) {
+      return this.excludeRouteTypes.has(rt);
+    }
+    if (this.railOnly) {
+      return GtfsRouteFilter.isBusRouteType(rt);
+    }
+    return false;
+  }
+
+  resolveMode(
+    routeId: string,
+    shortName: string,
+    routeType: string,
+    fallback: ModeCode,
+  ): ModeCode {
+    if (this.isBrt(routeId, shortName)) {
+      return 'BRT';
+    }
+    return routeTypeToMode(routeType, fallback);
+  }
+}
+
 /** In-memory GTFS .zip feed parser and WaitGrade corridor evaluator. */
 export class GtfsFeed {
   readonly name: string;
   readonly feedId: string;
   readonly railOnly: boolean;
   readonly excludeRouteTypes: ReadonlySet<string>;
+  readonly routeFilter: GtfsRouteFilter;
   private hubTransferPenaltyCache: Map<string, number> | null = null;
 
   readonly stops = new Map<
@@ -411,17 +535,16 @@ export class GtfsFeed {
   constructor(
     name: string,
     zipBytes: Uint8Array,
-    options?: {
-      railOnly?: boolean;
-      excludeRouteTypes?: readonly string[];
+    options?: RouteFilterOptions & {
       feedId?: string;
     },
   ) {
     this.name = name;
     this.feedId = options?.feedId ?? inferFeedIdFromName(name);
     this.railOnly = options?.railOnly ?? true;
+    this.routeFilter = new GtfsRouteFilter(options);
     this.excludeRouteTypes = new Set(
-      options?.excludeRouteTypes ?? (this.railOnly ? ['3'] : []),
+      options?.excludeRouteTypes ?? (this.railOnly ? ['3', '11'] : []),
     );
     this.load(zipBytes);
   }
@@ -567,8 +690,14 @@ export class GtfsFeed {
       if (!tripId) {
         return;
       }
-      const rtype = this.routes.get(routeId)?.routeType ?? '';
-      if (this.excludeRouteTypes.has(rtype)) {
+      const rm = this.routes.get(routeId);
+      if (
+        this.routeFilter.isExcluded(
+          routeId,
+          rm?.shortName ?? '',
+          rm?.routeType ?? '',
+        )
+      ) {
         return;
       }
       const shapeId = (row[cols['shape_id']] ?? '').trim();
@@ -811,11 +940,17 @@ export class GtfsFeed {
         };
         continue;
       }
+      const sortedCounts = items.map((i) => i.tripCount).sort((a, b) => a - b);
+      const refCnt =
+        sortedCounts[Math.floor(((sortedCounts.length - 1) * 3) / 4)];
+      const eligible = items.filter((i) => i.tripCount * 4 >= refCnt * 3);
+      const pool = eligible.length === 0 ? items : eligible;
+
       const freq = new Map<number, number>();
-      for (const item of items) {
+      for (const item of pool) {
         freq.set(item.tripCount, (freq.get(item.tripCount) ?? 0) + 1);
       }
-      let modalCnt = items[0].tripCount;
+      let modalCnt = pool[0].tripCount;
       let bestFreq = -1;
       for (const [cnt, f] of freq.entries()) {
         if (f > bestFreq || (f === bestFreq && cnt > modalCnt)) {
@@ -823,7 +958,7 @@ export class GtfsFeed {
           modalCnt = cnt;
         }
       }
-      const matching = items.filter((x) => x.tripCount === modalCnt);
+      const matching = pool.filter((x) => x.tripCount === modalCnt);
       let best = matching[0];
       let bestDiff = Math.abs(best.ms - targetMs);
       for (const item of matching) {

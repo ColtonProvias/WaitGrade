@@ -122,14 +122,15 @@ regions: "nyc": {
 			"name":      "Hoboken Terminal"
 			"shortName": "HOBOKEN"
 			"city":      "Hoboken, NJ"
-			"subtitle":  "NJ Transit Rail & PATH"
+			"subtitle":  "NJ Transit Rail, PATH & NY Waterway"
 			"aliases": [
-				"hoboken"
+				"hoboken",
 			]
 			"isFeatured": true
 			"feedStops": {
-				"njt-rail": "63"
-				"path":     "26730"
+				"njt-rail":    "63"
+				"path":        "26730"
+				"ny-waterway": "10"
 			}
 		},
 		{
@@ -139,7 +140,7 @@ regions: "nyc": {
 			"city":      "Newark, NJ"
 			"subtitle":  "Amtrak, NJ Transit & PATH"
 			"aliases": [
-				"newark"
+				"newark",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -154,7 +155,7 @@ regions: "nyc": {
 			"city":     "New York, NY"
 			"subtitle": "Metro-North & Lexington Ave Subway"
 			"aliases": [
-				"harlem-125th"
+				"harlem-125th",
 			]
 			"feedStops": {
 				"mnr":        "4"
@@ -167,7 +168,7 @@ regions: "nyc": {
 			"city":     "New York, NY"
 			"subtitle": "Queens · LIRR & Subway 7"
 			"aliases": [
-				"woodside"
+				"woodside",
 			]
 			"feedStops": {
 				"lirr":       "214"
@@ -180,7 +181,7 @@ regions: "nyc": {
 			"city":     "Newark, NJ"
 			"subtitle": "Amtrak & NJ Transit Rail"
 			"aliases": [
-				"newark-liberty-international-airport"
+				"newark-liberty-international-airport",
 			]
 			"feedStops": {
 				"amtrak":   "EWR"
@@ -191,13 +192,14 @@ regions: "nyc": {
 			"code":     "USNHV-NHV"
 			"name":     "New Haven Union Station"
 			"city":     "New Haven, CT"
-			"subtitle": "Amtrak NEC & Metro-North"
+			"subtitle": "Amtrak NEC, Metro-North & CTrail Hartford Line"
 			"aliases": [
-				"new-haven"
+				"new-haven",
 			]
 			"feedStops": {
-				"amtrak": "NHV"
-				"mnr":    "149"
+				"amtrak":          "NHV"
+				"mnr":             "149"
+				"ctrail-hartford": "65"
 			}
 		},
 		{
@@ -217,13 +219,170 @@ regions: "nyc": {
 			"code":     "USTRE-TRE"
 			"name":     "Trenton Transit Center"
 			"city":     "Trenton, NJ"
-			"subtitle": "Amtrak NEC & NJ Transit"
+			"subtitle": "Amtrak NEC, NJ Transit & SEPTA Regional Rail"
 			"aliases": [
-				"trenton"
+				"trenton",
 			]
 			"feedStops": {
-				"amtrak":   "TRE"
-				"njt-rail": "148"
+				"amtrak":     "TRE"
+				"njt-rail":   "148"
+				"septa-rail": "90701"
+			}
+		},
+		{
+			"code":      "USNYC-SFER"
+			"name":      "South Ferry / Whitehall Terminal"
+			"shortName": "WHITEHALL"
+			"city":      "New York, NY"
+			"subtitle":  "Staten Island Ferry & MTA Subway 1/R/W"
+			"aliases": [
+				"south-ferry",
+				"whitehall-ferry",
+			]
+			"isFeatured": true
+			"feedStops": {
+				"si-ferry": "whitehall"
+				"mta-subway": [
+					"142",
+					"R27",
+				]
+			}
+		},
+		{
+			"code":      "USNYC-STG"
+			"name":      "St. George Terminal"
+			"shortName": "ST. GEORGE"
+			"city":      "Staten Island, NY"
+			"subtitle":  "Staten Island Ferry, NYC Ferry & SIR"
+			"aliases": [
+				"st-george",
+			]
+			"isFeatured": true
+			"feedStops": {
+				"si-ferry":   "stgeorge"
+				"nyc-ferry":  "137"
+				"mta-subway": "S31"
+			}
+		},
+		{
+			"code":      "USNYC-P11"
+			"name":      "Pier 11 / Wall St Ferry"
+			"shortName": "PIER 11"
+			"city":      "New York, NY"
+			"subtitle":  "NYC Ferry & NY Waterway"
+			"aliases": [
+				"pier-11",
+				"wall-st-pier-11",
+			]
+			"isFeatured": true
+			"feedStops": {
+				"nyc-ferry":   "87"
+				"ny-waterway": "18"
+			}
+		},
+		{
+			"code":     "USNYC-P79"
+			"name":     "Midtown W 39th St / Pier 79"
+			"city":     "New York, NY"
+			"subtitle": "NY Waterway & NYC Ferry"
+			"aliases": [
+				"midtown-w39",
+				"pier-79",
+			]
+			"feedStops": {
+				"ny-waterway": "14"
+				"nyc-ferry":   "138"
+			}
+		},
+		{
+			"code":     "USNYC-BFP"
+			"name":     "Brookfield Place / Battery Park City Ferry"
+			"city":     "New York, NY"
+			"subtitle": "NY Waterway & NYC Ferry"
+			"aliases": [
+				"brookfield-place-ferry",
+			]
+			"feedStops": {
+				"ny-waterway": "4"
+				"nyc-ferry":   "136"
+			}
+		},
+		{
+			"code":     "USNYC-RST"
+			"name":     "Roosevelt Island"
+			"city":     "New York, NY"
+			"subtitle": "Roosevelt Island Tram, NYC Ferry & Subway F"
+			"aliases": [
+				"roosevelt-island",
+			]
+			"feedStops": {
+				"rioc-tram":  "2437315"
+				"nyc-ferry":  "25"
+				"mta-subway": "B06"
+			}
+		},
+		{
+			"code":     "USNYC-MRT"
+			"name":     "Manhattan Tram (E 59th St & 2nd Ave)"
+			"city":     "New York, NY"
+			"subtitle": "Roosevelt Island Aerial Tramway"
+			"aliases": [
+				"manhattan-tram",
+			]
+			"feedStops": {
+				"rioc-tram": "2436149"
+			}
+		},
+		{
+			"code":     "USNYC-E34"
+			"name":     "East 34th St Ferry Landing"
+			"city":     "New York, NY"
+			"subtitle": "NYC Ferry"
+			"aliases": [
+				"east-34th-ferry",
+			]
+			"feedStops": {
+				"nyc-ferry": "17"
+			}
+		},
+		{
+			"code":     "USNYC-DMB"
+			"name":     "DUMBO / Fulton Ferry"
+			"city":     "New York, NY"
+			"subtitle": "NYC Ferry"
+			"aliases": [
+				"dumbo-ferry",
+			]
+			"feedStops": {
+				"nyc-ferry": "20"
+			}
+		},
+		{
+			"code":      "USHFD-HFD"
+			"name":      "Hartford Union Station"
+			"shortName": "HARTFORD"
+			"city":      "Hartford, CT"
+			"subtitle":  "CTrail Hartford Line & Amtrak"
+			"aliases": [
+				"hartford",
+			]
+			"isFeatured": true
+			"feedStops": {
+				"ctrail-hartford": "62"
+				"amtrak":          "HFD"
+			}
+		},
+		{
+			"code":     "USSPF-SPG"
+			"name":     "Springfield Union Station"
+			"city":     "Springfield, MA"
+			"subtitle": "CTrail Hartford Line & Amtrak"
+			"aliases": [
+				"springfield-ma",
+			]
+			"feedStops": {
+				"ctrail-hartford": "68"
+				"amtrak":          "SPG"
 			}
 		},
 	]
@@ -371,6 +530,30 @@ regions: "nyc": {
 		{
 			"origin": "USNWK-NWK"
 			"dest":   "USNYC-WTC"
+		},
+		{
+			"origin": "USNYC-SFER"
+			"dest":   "USNYC-STG"
+		},
+		{
+			"origin": "USNYC-P11"
+			"dest":   "USNYC-E34"
+		},
+		{
+			"origin": "USNYC-P11"
+			"dest":   "USNYC-DMB"
+		},
+		{
+			"origin": "USHOB-HOB"
+			"dest":   "USNYC-BFP"
+		},
+		{
+			"origin": "USNYC-MRT"
+			"dest":   "USNYC-RST"
+		},
+		{
+			"origin": "USNHV-NHV"
+			"dest":   "USHFD-HFD"
 		},
 	]
 }

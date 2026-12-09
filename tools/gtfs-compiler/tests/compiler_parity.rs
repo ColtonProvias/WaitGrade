@@ -11,7 +11,10 @@ use waitgrade_core::types::ModeCode;
 
 use gtfs_compiler::assemble::{run_compile, CompileInput};
 use gtfs_compiler::config::{FeedDataConfig, LoadedDataConfig, RegionId};
-use gtfs_compiler::gtfs::{apply_feed_normalization, build_schedule_shard, GtfsFeed};
+use gtfs_compiler::gtfs::{
+    apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter, GtfsFeed,
+    RouteFilter,
+};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -187,9 +190,9 @@ fn first_json_diff(path: &str, a: &Value, b: &Value) -> Option<String> {
 fn exported_config_loads_and_validates() {
     let root = repo_root();
     let cfg = export_cue_config(&root);
-    assert_eq!(cfg.feeds.len(), 13);
-    assert_eq!(cfg.regions.len(), 4);
-    assert_eq!(cfg.curated.len(), 2);
+    assert_eq!(cfg.feeds.len(), 47);
+    assert_eq!(cfg.regions.len(), 11);
+    assert_eq!(cfg.curated.len(), 1);
     assert!(cfg.transfers.len() >= 8);
     assert!(cfg.feeds.iter().any(|f| f.id == "caltrain"));
 }
@@ -224,6 +227,11 @@ fn compile_mini_gtfs_fixture_deterministic() {
         code_prefix: Some("MN".to_string()),
         rail_only: true,
         exclude_route_types: None,
+        include_route_ids: None,
+        include_route_short_names: None,
+        brt_route_ids: None,
+        brt_route_short_names: None,
+        auth: None,
         merge_transfers: Some(true),
         merge_directional_stops: Some(true),
         stop_merges: None,
@@ -475,4 +483,48 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let _ = fs::remove_dir_all(&out_b);
     let _ = fs::remove_dir_all(&out_capnp_only);
     let _ = fs::remove_dir_all(&capnp_in_dir);
+}
+
+#[test]
+fn route_filter_forces_brt_inclusion_on_mini_gtfs() {
+    let zip_bytes =
+        fs::read(resolve_fixture("mini_gtfs.zip")).expect("read tests/fixtures/mini_gtfs.zip");
+    let mut filter = RouteFilter {
+        rail_only: true,
+        ..RouteFilter::default()
+    };
+    filter.brt_route_ids.insert("R_BUS".to_string());
+
+    let feed = GtfsFeed::from_zip_bytes_with_filter("Mini Fixture BRT", &zip_bytes, &filter)
+        .expect("parse mini_gtfs.zip with RouteFilter");
+    assert!(
+        feed.trips.contains_key("BUS_1"),
+        "RouteFilter.brt_route_ids must keep BUS_1 when overriding rail_only"
+    );
+    assert!(
+        feed.routes.contains_key("R_BUS"),
+        "RouteFilter.brt_route_ids must keep R_BUS in routes"
+    );
+
+    let rep_dates = feed.pick_representative_dates("2026-12-09");
+    let shard = build_schedule_shard_with_filter(
+        "mini-brt",
+        "Mini Rail + BRT",
+        ModeCode::Rail,
+        true,
+        -480,
+        &feed,
+        &rep_dates,
+        &HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+        &filter,
+        &HashMap::new(),
+    );
+    let bus_route = shard
+        .routes
+        .iter()
+        .find(|r| r.id == "R_BUS")
+        .expect("R_BUS must be compiled into schedule shard");
+    assert_eq!(bus_route.mode, ModeCode::Brt);
 }

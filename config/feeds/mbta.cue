@@ -1,0 +1,64 @@
+package feeds
+
+feeds: "mbta": {
+	"id":            "mbta"
+	"file":          "mbta.zip"
+	"url":           "https://cdn.mbta.com/MBTA_GTFS.zip"
+	"name":          "MBTA"
+	"mode":          "METRO"
+	"region":        "boston"
+	"defaultCity":   "Boston, MA"
+	"defaultLocode": "USBOS"
+	"tzOffsetMin":   -300
+	"codePrefix":    "MB"
+	"railOnly":      true
+	"brtRouteIds": [
+		"741",
+		"742",
+		"743",
+		"746",
+		"749",
+		"751",
+	]
+	"brtRouteShortNames": [
+		"SL1",
+		"SL2",
+		"SL3",
+		"SLW",
+		"SL4",
+		"SL5",
+	]
+	"mergeTransfers":        false
+	"mergeDirectionalStops": true
+	"autoIndexRail":         true
+	"defaultAllowTransfers": true
+	"locationHint":          "Greater Boston, MA · MBTA Subway, Rail, Ferry & Silver Line"
+	"agencyName":            "Massachusetts Bay Transportation Authority (MBTA)"
+	"agencyUrl":             "https://www.mbta.com/developers/gtfs"
+	"termsUrl":              "https://www.mbta.com/developers/gtfs"
+	"licenseName":           "MassDOT Developers License Agreement"
+	"attributionText":       "Schedule data provided by the Massachusetts Bay Transportation Authority (MBTA)."
+	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by the MBTA or MassDOT. Data is provided 'as is' without warranty."
+	"hostProvider":          "MBTA CDN (cdn.mbta.com)"
+	"feedKind":              "gtfs-static-regular"
+	"stopMerges": [
+		{
+			"target": "Boat-Long"
+			"aliases": [
+				"Boat-Long-North-5B",
+				"Boat-Long-North-5C",
+			]
+			"name": "Long Wharf (North)"
+		},
+	]
+	"stopCities": {
+		"Boat-Hingham":   "Hingham, MA"
+		"place-NEC-1851": "Providence, RI"
+		"place-WML-0442": "Worcester, MA"
+		"place-cntsq":    "Cambridge, MA"
+		"place-davis":    "Somerville, MA"
+		"place-harsq":    "Cambridge, MA"
+		"place-knncl":    "Cambridge, MA"
+		"place-portr":    "Cambridge, MA"
+	}
+}

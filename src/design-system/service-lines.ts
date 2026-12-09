@@ -369,7 +369,130 @@ export function hubTransferPenaltyMin(distinctServiceCount: number): number {
 /** Infers the canonical feed identifier from a feed's display name. */
 export function inferFeedIdFromName(feedName: string): string {
   const s = feedName.trim().toLowerCase();
-  if (s.includes('subway') || s.includes('mta')) {
+  if (s.includes('mdot') || s.includes('maryland')) {
+    if (s.includes('marc')) {
+      return 'marc';
+    }
+    if (s.includes('light rail') || s.includes('lrt')) {
+      return 'mdot-lrt';
+    }
+    return 'mdot-metro';
+  }
+  if (s.includes('marc')) {
+    return 'marc';
+  }
+  if (s.includes('vre') || s.includes('virginia railway')) {
+    return 'vre';
+  }
+  if (s.includes('wmata')) {
+    return 'wmata-rail';
+  }
+  if (s.includes('mbta')) {
+    return 'mbta';
+  }
+  if (s.includes('septa')) {
+    return s.includes('rail') || s.includes('regional')
+      ? 'septa-rail'
+      : 'septa-metro';
+  }
+  if (s.includes('patco')) {
+    return 'patco';
+  }
+  if (s.includes('la metro') || s.includes('lacmta')) {
+    return s.includes('brt') || s.includes('bus')
+      ? 'lametro-brt'
+      : 'lametro-rail';
+  }
+  if (s.includes('metrolink')) {
+    return 'metrolink';
+  }
+  if (s.includes('ttc') || s.includes('toronto transit')) {
+    return 'ttc';
+  }
+  if (s.includes('go transit')) {
+    return 'go-transit';
+  }
+  if (s.includes('up express') || s.includes('union pearson')) {
+    return 'up-express';
+  }
+  if (s.includes('sound transit')) {
+    return 'sound-transit';
+  }
+  if (s.includes('king county')) {
+    return 'kc-metro-rapid';
+  }
+  if (s.includes('community transit')) {
+    return 'community-transit-swift';
+  }
+  if (s.includes('washington state ferries') || s.includes('wsf')) {
+    return 'wsf';
+  }
+  if (s.includes('seattle') && s.includes('monorail')) {
+    return 'seattle-monorail';
+  }
+  if (s.includes('stm') || s.includes('montréal') || s.includes('montreal')) {
+    if (s.includes('exo')) {
+      return 'exo-trains';
+    }
+    if (s.includes('rem')) {
+      return 'rem';
+    }
+    return 'stm';
+  }
+  if (s === 'rem' || s.includes('réseau express')) {
+    return 'rem';
+  }
+  if (s.includes('exo')) {
+    return 'exo-trains';
+  }
+  if (s.includes('south shore') || s.includes('nictd')) {
+    return 'south-shore';
+  }
+  if (s.includes('pace')) {
+    return 'pace-pulse';
+  }
+  if (s === 'ace' || s.startsWith('ace ') || s.includes('altamont')) {
+    return 'ace-rail';
+  }
+  if (s.includes('sf bay ferry') || s.includes('san francisco bay ferry')) {
+    return 'sf-bay-ferry';
+  }
+  if (s.includes('golden gate')) {
+    return 'gg-ferry';
+  }
+  if (s.includes('ac transit')) {
+    return 'ac-transit-brt';
+  }
+  if (s.includes('nyc ferry')) {
+    return 'nyc-ferry';
+  }
+  if (s.includes('staten island ferry')) {
+    return 'si-ferry';
+  }
+  if (s.includes('ny waterway')) {
+    return 'ny-waterway';
+  }
+  if (s.includes('roosevelt island') || s.includes('rioc')) {
+    return 'rioc-tram';
+  }
+  if (s.includes('ctrail') || s.includes('hartford line')) {
+    return 'ctrail-hartford';
+  }
+  if (s.includes('metro-north') || s.includes('mnr')) {
+    return 'mnr';
+  }
+  if (s.includes('lirr') || s.includes('long island')) {
+    return 'lirr';
+  }
+  if (
+    s.includes('nyc subway') ||
+    s.includes('mta subway') ||
+    s.includes('mta nyct') ||
+    s.includes('new york city transit') ||
+    (s.includes('mta') && s.includes('subway')) ||
+    s === 'subway' ||
+    s === 'mta'
+  ) {
     return 'mta-subway';
   }
   if (s.includes('bart')) {
@@ -389,12 +512,6 @@ export function inferFeedIdFromName(feedName: string): string {
   }
   if (s.includes('nj transit') || s.includes('njt')) {
     return 'njt-rail';
-  }
-  if (s.includes('metro-north') || s.includes('mnr')) {
-    return 'mnr';
-  }
-  if (s.includes('lirr') || s.includes('long island')) {
-    return 'lirr';
   }
   if (s.includes('metra')) {
     return 'metra';

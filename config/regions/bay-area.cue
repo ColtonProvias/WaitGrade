@@ -62,12 +62,14 @@ regions: "bay-area": {
 			"code": "USOAK-12TH"
 			"name": "12th St Oakland"
 			"city": "Oakland, CA"
+			"subtitle": "BART & AC Transit Tempo BRT"
 			"aliases": [
-				"12th-st-oakland"
+				"12th-st-oakland",
 			]
 			"isFeatured": true
 			"feedStops": {
-				"bart": "12TH"
+				"bart":           "12TH"
+				"ac-transit-brt": "6175"
 			}
 		},
 		{
@@ -184,14 +186,15 @@ regions: "bay-area": {
 			"name":      "San Jose Diridon"
 			"shortName": "SAN JOSE DIRIDON"
 			"city":      "San Jose, CA"
-			"subtitle":  "Caltrain, VTA & Amtrak Hub"
+			"subtitle":  "Caltrain, VTA, ACE Rail & Amtrak Hub"
 			"aliases": [
-				"san-jose-diridon"
+				"san-jose-diridon",
 			]
 			"isFeatured": true
 			"feedStops": {
 				"caltrain": "sj_diridon"
 				"vta":      "PS_DIRD"
+				"ace-rail": "73752"
 				"amtrak":   "SJC"
 			}
 		},
@@ -201,7 +204,7 @@ regions: "bay-area": {
 			"city":     "Gilroy, CA"
 			"subtitle": "Caltrain South County"
 			"aliases": [
-				"gilroy"
+				"gilroy",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -215,7 +218,7 @@ regions: "bay-area": {
 			"city":      "San Francisco, CA"
 			"subtitle":  "Muni Metro Twin Peaks Hub"
 			"aliases": [
-				"west-portal"
+				"west-portal",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -229,7 +232,7 @@ regions: "bay-area": {
 			"city":      "Larkspur, CA"
 			"subtitle":  "SMART Sonoma–Marin Terminus"
 			"aliases": [
-				"smart-larkspur"
+				"smart-larkspur",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -240,12 +243,13 @@ regions: "bay-area": {
 			"code":     "USSJC-SCC"
 			"name":     "Santa Clara"
 			"city":     "Santa Clara, CA"
-			"subtitle": "Caltrain & Amtrak Capitol Corridor"
+			"subtitle": "Caltrain, ACE Rail & Amtrak Capitol Corridor"
 			"aliases": [
-				"santa-clara"
+				"santa-clara",
 			]
 			"feedStops": {
 				"caltrain": "santa_clara"
+				"ace-rail": "73722"
 				"amtrak":   "SCC"
 			}
 		},
@@ -443,10 +447,178 @@ regions: "bay-area": {
 			"city":     "Santa Rosa, CA"
 			"subtitle": "SMART Train"
 			"aliases": [
-				"smart-sonoma-county-airport"
+				"smart-sonoma-county-airport",
 			]
 			"feedStops": {
 				"smart": "3478094"
+			}
+		},
+		{
+			"code":      "USSFO-FBRY"
+			"name":      "San Francisco Ferry Building"
+			"shortName": "FERRY BLDG"
+			"city":      "San Francisco, CA"
+			"subtitle":  "SF Bay Ferry & Golden Gate Ferry"
+			"aliases": [
+				"sf-ferry-building",
+				"ferry-building",
+			]
+			"isFeatured": true
+			"feedStops": {
+				"sf-bay-ferry": "7201"
+				"gg-ferry":     "SFFT"
+			}
+		},
+		{
+			"code":      "USOAK-JLS"
+			"name":      "Oakland Jack London Square Ferry"
+			"shortName": "JACK LONDON"
+			"city":      "Oakland, CA"
+			"subtitle":  "SF Bay Ferry"
+			"aliases": [
+				"jack-london-square-ferry",
+			]
+			"isFeatured": true
+			"feedStops": {
+				"sf-bay-ferry": "7209"
+			}
+		},
+		{
+			"code":     "USVJO-FBR"
+			"name":     "Vallejo Ferry Terminal"
+			"city":     "Vallejo, CA"
+			"subtitle": "SF Bay Ferry"
+			"aliases": [
+				"vallejo-ferry",
+			]
+			"feedStops": {
+				"sf-bay-ferry": "7212"
+			}
+		},
+		{
+			"code":     "USLRK-LFT"
+			"name":     "Larkspur Ferry Terminal"
+			"city":     "Larkspur, CA"
+			"subtitle": "Golden Gate Ferry"
+			"aliases": [
+				"larkspur-ferry",
+			]
+			"feedStops": {
+				"gg-ferry": "LFT"
+			}
+		},
+		{
+			"code":     "USSNL-SANL"
+			"name":     "San Leandro"
+			"city":     "San Leandro, CA"
+			"subtitle": "BART & AC Transit Tempo BRT"
+			"aliases": [
+				"san-leandro",
+			]
+			"feedStops": {
+				"bart":           "SANL"
+				"ac-transit-brt": "6164"
+			}
+		},
+		{
+			"code":     "USOAK-19TH"
+			"name":     "19th St Oakland / Uptown"
+			"city":     "Oakland, CA"
+			"subtitle": "BART & AC Transit Tempo BRT"
+			"aliases": [
+				"19th-st-oakland",
+			]
+			"feedStops": {
+				"bart":           "19TH"
+				"ac-transit-brt": "2488"
+			}
+		},
+		{
+			"code":     "USSFO-16TH"
+			"name":     "16th St / Mission"
+			"city":     "San Francisco, CA"
+			"subtitle": "BART & Muni 49 Van Ness BRT"
+			"aliases": [
+				"16th-st-mission",
+			]
+			"feedStops": {
+				"bart": "16TH"
+				"muni": "5551"
+			}
+		},
+		{
+			"code":     "USSFO-24TH"
+			"name":     "24th St / Mission"
+			"city":     "San Francisco, CA"
+			"subtitle": "BART & Muni 49 Van Ness BRT"
+			"aliases": [
+				"24th-st-mission",
+			]
+			"feedStops": {
+				"bart": "24TH"
+				"muni": "5565"
+			}
+		},
+		{
+			"code":     "USSFO-VAN"
+			"name":     "Van Ness"
+			"city":     "San Francisco, CA"
+			"subtitle": "Muni Metro & 49 Van Ness BRT"
+			"aliases": [
+				"van-ness",
+			]
+			"feedStops": {
+				"muni": "5419"
+			}
+		},
+		{
+			"code":     "USFMT-ACMT"
+			"name":     "Fremont (Centerville)"
+			"city":     "Fremont, CA"
+			"subtitle": "ACE Rail & Amtrak Capitol Corridor"
+			"aliases": [
+				"fremont-ace",
+			]
+			"feedStops": {
+				"ace-rail": "73368"
+				"amtrak":   "FMT"
+			}
+		},
+		{
+			"code":     "USSCL-GAC"
+			"name":     "Santa Clara – Great America"
+			"city":     "Santa Clara, CA"
+			"subtitle": "ACE Rail & Amtrak Capitol Corridor"
+			"aliases": [
+				"great-america-ace",
+			]
+			"feedStops": {
+				"ace-rail": "73422"
+				"amtrak":   "GAC"
+			}
+		},
+		{
+			"code":     "USSCK-ACE"
+			"name":     "Stockton Cabral Station"
+			"city":     "Stockton, CA"
+			"subtitle": "ACE Rail Eastern Terminus"
+			"aliases": [
+				"stockton-cabral",
+			]
+			"feedStops": {
+				"ace-rail": "73758"
+			}
+		},
+		{
+			"code":     "USPLS-ACE"
+			"name":     "Pleasanton ACE"
+			"city":     "Pleasanton, CA"
+			"subtitle": "ACE Rail"
+			"aliases": [
+				"pleasanton-ace",
+			]
+			"feedStops": {
+				"ace-rail": "73757"
 			}
 		},
 	]
@@ -806,6 +978,34 @@ regions: "bay-area": {
 		{
 			"origin": "USSFO-LRK"
 			"dest":   "USSFO-STS"
+		},
+		{
+			"origin": "USSFO-FBRY"
+			"dest":   "USOAK-JLS"
+		},
+		{
+			"origin": "USSFO-FBRY"
+			"dest":   "USVJO-FBR"
+		},
+		{
+			"origin": "USSFO-FBRY"
+			"dest":   "USLRK-LFT"
+		},
+		{
+			"origin": "USOAK-12TH"
+			"dest":   "USSNL-SANL"
+		},
+		{
+			"origin": "USSCK-ACE"
+			"dest":   "USSJC-DIR"
+		},
+		{
+			"origin": "USPLS-ACE"
+			"dest":   "USSJC-DIR"
+		},
+		{
+			"origin": "USSFO-VAN"
+			"dest":   "USSFO-24TH"
 		},
 	]
 }

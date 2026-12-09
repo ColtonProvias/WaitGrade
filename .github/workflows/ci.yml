@@ -86,6 +86,7 @@ jobs:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/bazel-bin/tools/gtfs-compiler/gtfs_compiler
         run: |
           npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}"
+          npm run refresh:gtfs -- --only-missing
           npm run compile:shards
           npm run publish:r2 -- --dry-run
 

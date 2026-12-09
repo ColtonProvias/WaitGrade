@@ -881,5 +881,121 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
         usqWtcNoPen.summary.weekdayHEff ?? 0,
       );
     });
+
+    it('indexes all 10 North American metro regions, FERRY/BRT modes, and all 47 schedule shards', () => {
+      const index = loadIndex();
+      const regions = new Set<string>(
+        index.stations.map((s) => s.region ?? 'unknown'),
+      );
+      for (const expectedRegion of [
+        'nyc',
+        'bay-area',
+        'chicago',
+        'boston',
+        'dc-baltimore',
+        'philadelphia',
+        'los-angeles',
+        'toronto',
+        'seattle',
+        'montreal',
+        'national',
+        'japan',
+      ]) {
+        expect(regions.has(expectedRegion)).toBe(true);
+      }
+
+      const allModes = new Set(index.stations.flatMap((s) => s.modes ?? []));
+      expect(allModes.has('FERRY')).toBe(true);
+      expect(allModes.has('BRT')).toBe(true);
+
+      const allFeeds = [
+        'ac-transit-brt',
+        'ace-rail',
+        'amtrak',
+        'bart',
+        'caltrain',
+        'community-transit-swift',
+        'cta',
+        'ctrail-hartford',
+        'exo-trains',
+        'gg-ferry',
+        'go-transit',
+        'kc-metro-rapid',
+        'lametro-brt',
+        'lametro-rail',
+        'lirr',
+        'marc',
+        'mbta',
+        'mdot-lrt',
+        'mdot-metro',
+        'metra',
+        'metrolink',
+        'mnr',
+        'mta-subway',
+        'muni',
+        'njt-rail',
+        'ny-waterway',
+        'nyc-ferry',
+        'pace-pulse',
+        'patco',
+        'path',
+        'rem',
+        'rioc-tram',
+        'seattle-monorail',
+        'septa-metro',
+        'septa-rail',
+        'sf-bay-ferry',
+        'si-ferry',
+        'smart',
+        'sound-transit',
+        'south-shore',
+        'stm',
+        'ttc',
+        'up-express',
+        'vre',
+        'vta',
+        'wmata-rail',
+        'wsf',
+      ];
+      for (const feedId of allFeeds) {
+        const jsonPath = path.join(
+          DATA_ROOT,
+          'feeds',
+          `${feedId}.schedule.json`,
+        );
+        const capnpPath = path.join(
+          DATA_ROOT,
+          'feeds',
+          `${feedId}.schedule.capnp.bin`,
+        );
+        expect(fs.existsSync(jsonPath)).toBe(true);
+        expect(fs.existsSync(capnpPath)).toBe(true);
+        const shard = loadShard(feedId);
+        expect(shard.stops.length).toBeGreaterThanOrEqual(2);
+        expect(shard.weekday.length).toBeGreaterThanOrEqual(1);
+      }
+
+      const samplePairs: Array<[string, string, string]> = [
+        ['mbta', 'place-sstat', '17091'],
+        ['wmata-rail', 'STN_A15', 'STN_B11'],
+        ['septa-metro', '31034', '1946'],
+        ['lametro-rail', '80101S', '801103S'],
+        ['ttc', '13815', '14111'],
+        ['up-express', 'UN', 'PA'],
+        ['sound-transit', 'C15', 'N23'],
+        ['wsf', '7', '3'],
+        ['stm', 'STATION_M118', 'STATION_M170'],
+        ['rem', 'ST_RIV_1', 'ST_SAB_1'],
+      ];
+      for (const [feedId, origId, destId] of samplePairs) {
+        const pair = assertDefined(
+          evaluatePairFromShard(loadShard(feedId), origId, destId),
+          `${feedId}:${origId}->${destId}`,
+        );
+        expect(['A★', 'A', 'B★', 'B', 'C', 'D', 'F']).toContain(
+          pair.summary.weekdayGrade,
+        );
+      }
+    });
   },
 );

@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {
+  applyFeedAuth,
   buildConditionalHeaders,
   decideFeedRefreshAction,
   type FeedStateEntry,
@@ -221,5 +222,41 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     } finally {
       rmSync(tempDir, {recursive: true, force: true});
     }
+  });
+
+  it('applies feed auth headers, query params, and detects missing secrets', () => {
+    const baseHeaders = buildConditionalHeaders(undefined, false);
+
+    const noAuth = applyFeedAuth('https://example.org/gtfs.zip', baseHeaders);
+    expect(noAuth.url).toBe('https://example.org/gtfs.zip');
+    expect(noAuth.missingEnvVar).toBeUndefined();
+
+    const missing = applyFeedAuth(
+      'https://example.org/gtfs.zip',
+      baseHeaders,
+      {envVar: 'TEST_TRANSIT_KEY', header: 'Authorization', prefix: 'Bearer '},
+      {},
+    );
+    expect(missing.missingEnvVar).toBe('TEST_TRANSIT_KEY');
+
+    const withHeader = applyFeedAuth(
+      'https://example.org/gtfs.zip',
+      baseHeaders,
+      {envVar: 'TEST_TRANSIT_KEY', header: 'Authorization', prefix: 'Bearer '},
+      {TEST_TRANSIT_KEY: '  secret-123  '},
+    );
+    expect(withHeader.missingEnvVar).toBeUndefined();
+    expect(withHeader.headers.Authorization).toBe('Bearer secret-123');
+
+    const withQuery = applyFeedAuth(
+      'https://example.org/gtfs.zip?foo=1',
+      baseHeaders,
+      {envVar: 'TEST_TRANSIT_KEY', queryParam: 'api_key'},
+      {TEST_TRANSIT_KEY: 'abcxyz'},
+    );
+    expect(withQuery.missingEnvVar).toBeUndefined();
+    expect(withQuery.url).toBe(
+      'https://example.org/gtfs.zip?foo=1&api_key=abcxyz',
+    );
   });
 });
