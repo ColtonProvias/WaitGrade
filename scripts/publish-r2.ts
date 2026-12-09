@@ -16,7 +16,7 @@ interface ManifestEntry {
 }
 
 interface SnapshotManifest {
-  generatedAt: string;
+  contentSha256: string;
   specVersion: '0.1';
   totalFiles: number;
   totalBytes: number;
@@ -131,8 +131,12 @@ async function main() {
     totalBytes += buf.length;
   }
 
+  const contentSha256 = createHash('sha256')
+    .update(JSON.stringify(filesMap))
+    .digest('hex');
+
   const manifest: SnapshotManifest = {
-    generatedAt: new Date().toISOString(),
+    contentSha256,
     specVersion: '0.1',
     totalFiles: jsonFiles.length,
     totalBytes,
