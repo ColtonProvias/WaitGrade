@@ -95,11 +95,27 @@ jobs:
               "dist/client/data/v1/feeds/caltrain.schedule.json",
               "dist/client/data/v1/feeds/mta-subway.schedule.json",
               "dist/client/data/v1/feeds/cta.schedule.json",
-              "dist/client/data/v1/feeds/metra.schedule.json"
+              "dist/client/data/v1/feeds/metra.schedule.json",
+              "dist/client/data/v1/feeds/bart.schedule.capnp.bin",
+              "dist/client/data/v1/feeds/caltrain.schedule.capnp.bin",
+              "dist/client/data/v1/feeds/mta-subway.schedule.capnp.bin",
+              "dist/client/data/v1/feeds/cta.schedule.capnp.bin",
+              "dist/client/data/v1/feeds/metra.schedule.capnp.bin"
             ]) {
               if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
             }
-            console.log("Cloudflare Workers asset-first, custom domains, R2 & schedule shard guardrails verified.");
+            const path = require("node:path");
+            let foundWasm = false;
+            const walkServer = (dir) => {
+              for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
+                const full = path.join(dir, e.name);
+                if (e.isDirectory()) walkServer(full);
+                else if (e.name.endsWith(".wasm") && e.name.includes("waitgrade_wasm")) foundWasm = true;
+              }
+            };
+            walkServer("dist/server");
+            if (!foundWasm) throw new Error("Missing waitgrade_wasm*.wasm bundle in dist/server/");
+            console.log("Cloudflare Workers asset-first, custom domains, R2, WASM & schedule shard guardrails verified.");
           '
 
       - name: Validate snapshot manifest (dry-run)
