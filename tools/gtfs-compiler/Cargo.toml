@@ -1,0 +1,13 @@
+[package]
+name = "gtfs-compiler"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+csv = "1"
+indexmap = { version = "2", features = ["serde"] }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+waitgrade-core = { path = "../../crates/waitgrade-core" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
