@@ -41,7 +41,7 @@ asset-first routing budget designed for **\$0/mo at launch**:
   `/location/oakland-ca`, `/location/new-york-ny`) listing all local hubs
 - `/trip/[originSlug]/[destSlug]` — Corridor convenience lookup with linked
   stations, `Best route` + per-service trip options, and wait-colored 24h bar
-- `/about`, `/spec`, `/design` — Worked 5-step methodology, formal v0.1 spec,
+- `/about`, `/spec`, `/design` — Worked 5-step methodology, formal v0.2 spec,
   and live multi-surface SVG badge tester
 - `/badge/*.svg` & `/api/v1/*` — Edge-cached vector SVG badges (`WD|WE` /
   `DAILY` / `—`) and CORS-enabled JSON endpoints

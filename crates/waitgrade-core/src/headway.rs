@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
 
 use crate::tiers::{format_display_grade, grade_for_h_eff};
-use crate::types::{DisplayGrade, DistanceTier, GradeLetter, HeadwayMetrics};
+use crate::types::{
+    DisplayGrade, DistanceTier, GradeLetter, HeadwayMetrics, TimeWindowMetrics,
+    WeekdayPeriodBreakdown,
+};
 
 pub fn mod1440(x: f64) -> f64 {
     let m = x % 1440.0;
@@ -236,3 +239,90 @@ pub fn compute_h_eff(
         departures_mod1440: raw,
     }
 }
+
+pub const WEEKDAY_AM_PEAK: (f64, f64) = (390.0, 570.0);
+pub const WEEKDAY_MIDDAY: (f64, f64) = (570.0, 960.0);
+pub const WEEKDAY_PM_PEAK: (f64, f64) = (960.0, 1140.0);
+
+pub fn compute_window_h_eff(
+    departures_mod1440_input: &[f64],
+    start_min: f64,
+    end_min: f64,
+    tier: DistanceTier,
+) -> TimeWindowMetrics {
+    let mut unique = BTreeSet::<i64>::new();
+    for &d in departures_mod1440_input {
+        unique.insert(to_micro_key(mod1440(d)));
+    }
+    let raw: Vec<f64> = unique.into_iter().map(|k| k as f64 / 1_000_000.0).collect();
+    if raw.is_empty() || end_min <= start_min {
+        return TimeWindowMetrics {
+            h_eff: None,
+            grade: DisplayGrade::Dash,
+            count: 0,
+        };
+    }
+
+    let inside: Vec<f64> = raw
+        .iter()
+        .copied()
+        .filter(|&d| d >= start_min && d < end_min)
+        .collect();
+    if inside.is_empty() {
+        return TimeWindowMetrics {
+            h_eff: None,
+            grade: DisplayGrade::Dash,
+            count: 0,
+        };
+    }
+
+    let mut next_after = raw[0] + 1440.0;
+    for &d in &raw {
+        if d >= end_min {
+            next_after = d;
+            break;
+        }
+    }
+
+    let mut sum_sq = (inside[0] - start_min).powi(2);
+    for i in 0..(inside.len() - 1) {
+        sum_sq += (inside[i + 1] - inside[i]).powi(2);
+    }
+    let last_inside = inside[inside.len() - 1];
+    sum_sq += (next_after - last_inside).powi(2) - (next_after - end_min).powi(2);
+
+    let h_eff = round_to(sum_sq / (end_min - start_min), 1);
+    let letter = grade_for_h_eff(Some(h_eff), tier);
+    TimeWindowMetrics {
+        h_eff: Some(h_eff),
+        grade: format_display_grade(letter, false, inside.len()),
+        count: inside.len(),
+    }
+}
+
+pub fn compute_weekday_periods(
+    departures_mod1440_input: &[f64],
+    tier: DistanceTier,
+) -> WeekdayPeriodBreakdown {
+    WeekdayPeriodBreakdown {
+        am_peak: compute_window_h_eff(
+            departures_mod1440_input,
+            WEEKDAY_AM_PEAK.0,
+            WEEKDAY_AM_PEAK.1,
+            tier,
+        ),
+        midday: compute_window_h_eff(
+            departures_mod1440_input,
+            WEEKDAY_MIDDAY.0,
+            WEEKDAY_MIDDAY.1,
+            tier,
+        ),
+        pm_peak: compute_window_h_eff(
+            departures_mod1440_input,
+            WEEKDAY_PM_PEAK.0,
+            WEEKDAY_PM_PEAK.1,
+            tier,
+        ),
+    }
+}
+

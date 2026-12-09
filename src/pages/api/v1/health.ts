@@ -10,7 +10,7 @@ export const GET: APIRoute = async () => {
   return new Response(
     JSON.stringify({
       ok: true,
-      specVersion: '0.1',
+      specVersion: '0.2',
       r2Bound: hasBucket,
     }),
     {
@@ -18,7 +18,7 @@ export const GET: APIRoute = async () => {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
-        'X-WaitGrade-Spec': '0.1',
+        'X-WaitGrade-Spec': '0.2',
         'Cache-Control': 'no-store',
       },
     },

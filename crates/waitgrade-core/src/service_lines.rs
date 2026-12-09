@@ -462,3 +462,16 @@ pub fn service_line_sort_rank(feed_id: &str, short_name: &str) -> usize {
     }
     999
 }
+
+pub fn hub_transfer_penalty_min(distinct_service_count: usize) -> u8 {
+    if distinct_service_count <= 2 {
+        4
+    } else if distinct_service_count <= 4 {
+        5
+    } else if distinct_service_count <= 7 {
+        7
+    } else {
+        9
+    }
+}
+

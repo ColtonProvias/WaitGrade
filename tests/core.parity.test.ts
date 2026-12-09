@@ -2,7 +2,11 @@ import {existsSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {GtfsFeed, makePiecewiseDepartures} from '../src/core/gtfs-parser.js';
-import {computeHEff} from '../src/core/headway.js';
+import {
+  computeHEff,
+  computeWeekdayPeriods,
+  computeWindowHEff,
+} from '../src/core/headway.js';
 import {
   evaluateMultiTierPair,
   filterAndScoreItineraries,
@@ -13,6 +17,7 @@ import {
   normGrade,
   tierForDistance,
 } from '../src/core/tiers.js';
+import {hubTransferPenaltyMin} from '../src/design-system/service-lines.js';
 import {
   buildScheduleShard,
   evaluatePairFromShard,
@@ -229,6 +234,76 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
     expect(res.tiers[0].summary.weekdayGrade).toBe('A');
     // Budget local tier stays visible as C instead of being erased by overtaking expresses
     expect(res.tiers[1].summary.weekdayGrade).toBe('C');
+    expect(res.combined.weekdayPeriods?.amPeak.count).toBeGreaterThan(0);
+    expect(res.combined.weekdayPeriods?.midday.count).toBeGreaterThan(0);
+    expect(res.combined.weekdayPeriods?.pmPeak.count).toBeGreaterThan(0);
+  });
+
+  it('computes hub-size transfer penalties, weekday period breakdowns, and generalized arrival dominance', () => {
+    expect(hubTransferPenaltyMin(1)).toBe(4);
+    expect(hubTransferPenaltyMin(2)).toBe(4);
+    expect(hubTransferPenaltyMin(3)).toBe(5);
+    expect(hubTransferPenaltyMin(4)).toBe(5);
+    expect(hubTransferPenaltyMin(5)).toBe(7);
+    expect(hubTransferPenaltyMin(7)).toBe(7);
+    expect(hubTransferPenaltyMin(8)).toBe(9);
+
+    for (const phase of [0, 3, 7]) {
+      const deps247 = Array.from({length: 144}, (_, k) => k * 10 + phase);
+      const periods = computeWeekdayPeriods(deps247, 'Urban');
+      expect(periods.amPeak).toEqual({hEff: 10.0, grade: 'C', count: 18});
+      expect(periods.midday).toEqual({hEff: 10.0, grade: 'C', count: 39});
+      expect(periods.pmPeak).toEqual({hEff: 10.0, grade: 'C', count: 18});
+    }
+    const deps4m = Array.from({length: 360}, (_, k) => k * 4 + 1);
+    const periods4m = computeWeekdayPeriods(deps4m, 'Urban');
+    expect(periods4m.amPeak.grade).toBe('A');
+    expect(periods4m.midday.grade).toBe('A');
+    expect(periods4m.pmPeak.grade).toBe('A');
+
+    expect(computeWindowHEff([30, 60], 570, 960, 'Urban')).toEqual({
+      hEff: null,
+      grade: '—',
+      count: 0,
+    });
+
+    // Exact effArr tie prefers direct ride over transfer
+    const tie = filterAndScoreItineraries(
+      [
+        {depMin: 600, arrMin: 620, isDirect: true, tripId: 'dir'},
+        {
+          depMin: 600,
+          arrMin: 615,
+          isDirect: false,
+          tripId: 'xfer_tie',
+          transferPenaltyMin: 5,
+        },
+      ],
+      'Urban',
+    );
+    expect(tie.metrics.directKept).toBe(1);
+    expect(tie.metrics.transferKept).toBe(0);
+    expect(tie.metrics.minDurMin).toBe(20);
+
+    // Strictly lower effArr beats direct while reporting physical clock duration
+    const beat = filterAndScoreItineraries(
+      [
+        {depMin: 600, arrMin: 625, isDirect: true, tripId: 'dir_slow'},
+        {
+          depMin: 600,
+          arrMin: 616,
+          isDirect: false,
+          tripId: 'xfer_fast',
+          transferPenaltyMin: 5,
+        },
+      ],
+      'Urban',
+    );
+    expect(beat.metrics.directKept).toBe(0);
+    expect(beat.metrics.transferKept).toBe(1);
+    expect(beat.metrics.minDurMin).toBe(16);
+    expect(beat.metrics.medianDurMin).toBe(16);
+    expect(beat.metrics.tFastMin).toBe(16);
   });
 
   it('parses offline mini_gtfs.zip fixture with parent stations, transfers, >=24:00 trips, and bus exclusion', () => {
@@ -638,9 +713,12 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
       expect(existsSync(indexPath)).toBe(true);
       const index = JSON.parse(readFileSync(indexPath, 'utf-8')) as SiteIndex;
 
-      expect(index.specVersion).toBe('0.1');
+      expect(index.specVersion).toBe('0.2');
       expect(index.stations.length).toBeGreaterThanOrEqual(600);
       expect(index.featuredTrips.length).toBeGreaterThanOrEqual(40);
+      expect(
+        index.featuredTrips.some((ft) => typeof ft.fastestDurMin === 'number'),
+      ).toBe(true);
 
       for (const s of index.stations) {
         expect(s.code).toMatch(/^[A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+$/);

@@ -1,4 +1,9 @@
 import {unzipSync} from 'fflate';
+import {
+  hubTransferPenaltyMin,
+  inferFeedIdFromName,
+  normalizeFeedService,
+} from '../design-system/service-lines.js';
 import {mod1440, roundTo} from './headway.js';
 import {computeHEff} from './headway.js';
 import {buildOdSummary, filterAndScoreItineraries} from './pareto.js';
@@ -361,8 +366,10 @@ function medianNumber(values: readonly number[]): number {
 /** In-memory GTFS .zip feed parser and WaitGrade corridor evaluator. */
 export class GtfsFeed {
   readonly name: string;
+  readonly feedId: string;
   readonly railOnly: boolean;
   readonly excludeRouteTypes: ReadonlySet<string>;
+  private hubTransferPenaltyCache: Map<string, number> | null = null;
 
   readonly stops = new Map<
     string,
@@ -404,14 +411,64 @@ export class GtfsFeed {
   constructor(
     name: string,
     zipBytes: Uint8Array,
-    options?: {railOnly?: boolean; excludeRouteTypes?: readonly string[]},
+    options?: {
+      railOnly?: boolean;
+      excludeRouteTypes?: readonly string[];
+      feedId?: string;
+    },
   ) {
     this.name = name;
+    this.feedId = options?.feedId ?? inferFeedIdFromName(name);
     this.railOnly = options?.railOnly ?? true;
     this.excludeRouteTypes = new Set(
       options?.excludeRouteTypes ?? (this.railOnly ? ['3'] : []),
     );
     this.load(zipBytes);
+  }
+
+  /** Computes or retrieves cached 4–9m station-size transfer penalty by canonical stop ID. */
+  private getHubTransferPenalty(canonStopId: string): number {
+    if (!this.hubTransferPenaltyCache) {
+      const routeKeyId = new Map<string, string>();
+      for (const r of this.routes.values()) {
+        routeKeyId.set(
+          r.routeId,
+          normalizeFeedService(this.feedId, {
+            id: r.routeId,
+            shortName: r.shortName,
+            longName: r.longName,
+            mode: 'RAIL',
+          }).key,
+        );
+      }
+      const stopServices = new Map<string, Set<string>>();
+      for (const [tid, stops] of this.tripStops.entries()) {
+        const tMeta = this.trips.get(tid);
+        if (!tMeta) {
+          continue;
+        }
+        const svcKey = routeKeyId.get(tMeta.routeId) ?? tMeta.routeId;
+        const seenAtStop = new Set<string>();
+        for (const s of stops) {
+          if (seenAtStop.has(s.canonId)) {
+            continue;
+          }
+          seenAtStop.add(s.canonId);
+          let set = stopServices.get(s.canonId);
+          if (!set) {
+            set = new Set<string>();
+            stopServices.set(s.canonId, set);
+          }
+          set.add(svcKey);
+        }
+      }
+      const cache = new Map<string, number>();
+      for (const [cid, set] of stopServices.entries()) {
+        cache.set(cid, hubTransferPenaltyMin(set.size));
+      }
+      this.hubTransferPenaltyCache = cache;
+    }
+    return this.hubTransferPenaltyCache.get(canonStopId) ?? 4;
   }
 
   private pickFileEntries(zipBytes: Uint8Array): Map<string, Uint8Array> {
@@ -868,9 +925,14 @@ export class GtfsFeed {
     origCid: string,
     destCid: string,
     dayInfo: RepresentativeDayInfo,
-    options?: {allowTransfers?: boolean; routeIds?: ReadonlySet<string>},
+    options?: {
+      allowTransfers?: boolean;
+      routeIds?: ReadonlySet<string>;
+      disableTransferPenalty?: boolean;
+    },
   ): OdEvalResult {
     const allowTransfers = options?.allowTransfers ?? true;
+    const disableTransferPenalty = options?.disableTransferPenalty ?? false;
     const routeIds = options?.routeIds;
     const svcs = dayInfo.services;
 
@@ -1005,6 +1067,9 @@ export class GtfsFeed {
         if (!leg2sRaw) {
           continue;
         }
+        const hubPen = disableTransferPenalty
+          ? 0
+          : this.getHubTransferPenalty(hub);
         const leg2s = [...leg2sRaw].sort((a, b) => a.depH - b.depH);
         for (const l1 of leg1s) {
           for (const l2 of leg2s) {
@@ -1031,6 +1096,7 @@ export class GtfsFeed {
               arrMin: l2.arrD,
               isDirect: false,
               tripId: `${l1.tid}->${l2.tid}`,
+              transferPenaltyMin: hubPen,
             });
           }
         }
@@ -1075,7 +1141,11 @@ export class GtfsFeed {
     origCid: string,
     destCid: string,
     repDates: RepresentativeDatesMap,
-    options?: {allowTransfers?: boolean; routeIds?: ReadonlySet<string>},
+    options?: {
+      allowTransfers?: boolean;
+      routeIds?: ReadonlySet<string>;
+      disableTransferPenalty?: boolean;
+    },
   ): OdSummarizeResult {
     const wd = this.evaluateOd(origCid, destCid, repDates.weekday, options);
     const sat = this.evaluateOd(origCid, destCid, repDates.saturday, options);
@@ -1441,5 +1511,6 @@ export class GtfsFeed {
       }
       this.tripStops.set(tid, collapsed);
     }
+    this.hubTransferPenaltyCache = null;
   }
 }

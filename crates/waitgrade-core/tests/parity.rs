@@ -6,14 +6,18 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
-use waitgrade_core::headway::{compute_h_eff, round_to};
+use waitgrade_core::headway::{
+    compute_h_eff, compute_weekday_periods, compute_window_h_eff, round_to,
+};
+use waitgrade_core::pareto::filter_and_score_itineraries;
+use waitgrade_core::service_lines::hub_transfer_penalty_min;
 use waitgrade_core::shard_eval::{
     evaluate_pair_from_shard, evaluate_station_hub_from_shards, evaluate_trip_across_shards,
     HubShardEntry, TripShardEntry,
 };
 use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
 use waitgrade_core::types::{
-    DisplayGrade, DistanceTier, FeedScheduleShard, ModeCode, StationHubSnapshot,
+    DisplayGrade, DistanceTier, FeedScheduleShard, Itinerary, ModeCode, StationHubSnapshot,
     StationImportanceMeta, TripSnapshot,
 };
 
@@ -155,6 +159,124 @@ fn unit_headway_empty_single_and_clockface() {
 }
 
 #[test]
+fn unit_v02_hub_penalty_periods_and_generalized_pareto() {
+    // 1) Station-size transfer penalty tiers
+    assert_eq!(hub_transfer_penalty_min(0), 4);
+    assert_eq!(hub_transfer_penalty_min(1), 4);
+    assert_eq!(hub_transfer_penalty_min(2), 4);
+    assert_eq!(hub_transfer_penalty_min(3), 5);
+    assert_eq!(hub_transfer_penalty_min(4), 5);
+    assert_eq!(hub_transfer_penalty_min(5), 7);
+    assert_eq!(hub_transfer_penalty_min(7), 7);
+    assert_eq!(hub_transfer_penalty_min(8), 9);
+    assert_eq!(hub_transfer_penalty_min(15), 9);
+
+    // 2) Phase-invariant daytime period breakdowns (AM Peak, Midday, PM Peak, no ★)
+    for phase in [0.0, 3.0, 7.0] {
+        let deps_247: Vec<f64> = (0..144).map(|k| k as f64 * 10.0 + phase).collect();
+        let periods = compute_weekday_periods(&deps_247, DistanceTier::Urban);
+        assert_eq!(periods.am_peak.h_eff, Some(10.0));
+        assert_eq!(periods.am_peak.grade, DisplayGrade::C);
+        assert_eq!(periods.am_peak.count, 18);
+        assert_eq!(periods.midday.h_eff, Some(10.0));
+        assert_eq!(periods.midday.grade, DisplayGrade::C);
+        assert_eq!(periods.midday.count, 39);
+        assert_eq!(periods.pm_peak.h_eff, Some(10.0));
+        assert_eq!(periods.pm_peak.grade, DisplayGrade::C);
+        assert_eq!(periods.pm_peak.count, 18);
+    }
+
+    let deps_4m_247: Vec<f64> = (0..360).map(|k| k as f64 * 4.0 + 1.0).collect();
+    let periods_4m = compute_weekday_periods(&deps_4m_247, DistanceTier::Urban);
+    assert_eq!(periods_4m.am_peak.h_eff, Some(4.0));
+    assert_eq!(periods_4m.am_peak.grade, DisplayGrade::A);
+    assert_eq!(periods_4m.midday.grade, DisplayGrade::A);
+    assert_eq!(periods_4m.pm_peak.grade, DisplayGrade::A);
+
+    let empty_midday = compute_window_h_eff(&[30.0, 60.0], 570.0, 960.0, DistanceTier::Urban);
+    assert_eq!(empty_midday.h_eff, None);
+    assert_eq!(empty_midday.grade, DisplayGrade::Dash);
+    assert_eq!(empty_midday.count, 0);
+
+    // 3) Generalized arrival Pareto: tie prefers direct; saving > P_xfer keeps transfer with physical clock dur
+    let tie_candidates = vec![
+        Itinerary {
+            dep_min: 600.0,
+            arr_min: 620.0,
+            is_direct: true,
+            route_idx: Some(0),
+            service_tier: None,
+            transfer_penalty_min: None,
+        },
+        Itinerary {
+            dep_min: 600.0,
+            arr_min: 615.0,
+            is_direct: false,
+            route_idx: Some(1),
+            service_tier: None,
+            transfer_penalty_min: Some(5.0),
+        },
+    ];
+    let (tie_metrics, tie_kept) =
+        filter_and_score_itineraries(&tie_candidates, DistanceTier::Urban);
+    assert_eq!(tie_metrics.direct_kept, 1);
+    assert_eq!(tie_metrics.transfer_kept, 0);
+    assert_eq!(tie_metrics.min_dur_min, Some(20.0));
+    assert_eq!(tie_kept.len(), 1);
+    assert!(tie_kept[0].is_direct);
+
+    let win_candidates = vec![
+        Itinerary {
+            dep_min: 600.0,
+            arr_min: 625.0,
+            is_direct: true,
+            route_idx: Some(0),
+            service_tier: None,
+            transfer_penalty_min: None,
+        },
+        Itinerary {
+            dep_min: 600.0,
+            arr_min: 616.0,
+            is_direct: false,
+            route_idx: Some(1),
+            service_tier: None,
+            transfer_penalty_min: Some(5.0),
+        },
+    ];
+    let (win_metrics, win_kept) =
+        filter_and_score_itineraries(&win_candidates, DistanceTier::Urban);
+    assert_eq!(win_metrics.direct_kept, 0);
+    assert_eq!(win_metrics.transfer_kept, 1);
+    assert_eq!(win_metrics.min_dur_min, Some(16.0));
+    assert_eq!(win_metrics.median_dur_min, Some(16.0));
+    assert_eq!(win_metrics.t_fast_min, 16.0);
+    assert_eq!(win_kept.len(), 1);
+
+    // Direct at dep=600 arr=630 is NOT overtaken by transfer at dep=605 arr=628 (+4m pen -> eff 632 > 630)
+    let overtake_blocked = vec![
+        Itinerary {
+            dep_min: 600.0,
+            arr_min: 630.0,
+            is_direct: true,
+            route_idx: Some(0),
+            service_tier: None,
+            transfer_penalty_min: None,
+        },
+        Itinerary {
+            dep_min: 605.0,
+            arr_min: 628.0,
+            is_direct: false,
+            route_idx: Some(1),
+            service_tier: None,
+            transfer_penalty_min: Some(4.0),
+        },
+    ];
+    let (ov_metrics, _) = filter_and_score_itineraries(&overtake_blocked, DistanceTier::Regional);
+    assert_eq!(ov_metrics.count_raw, 2);
+    assert_eq!(ov_metrics.overtaken_dropped, 0);
+}
+
+#[test]
 fn round_trip_caltrain_fixture_capnp_deterministic() {
     let path = resolve_fixture("caltrain.schedule.json");
     let raw = fs::read(&path).expect("read caltrain fixture");
@@ -184,6 +306,27 @@ fn round_trip_caltrain_fixture_capnp_deterministic() {
     )
     .expect("Sunnyvale -> SF eval");
     assert!((eval.summary.weekday_h_eff.unwrap() - 23.9).abs() <= 0.1);
+
+    let trip = evaluate_trip_across_shards(
+        Some("USSJC-SNV"),
+        "ussjc-snv",
+        "Sunnyvale",
+        Some("USSFO-4THK"),
+        "ussfo-4thk",
+        "San Francisco",
+        &[TripShardEntry {
+            shard: &loaded,
+            orig_stop_ids: vec!["sunnyvale".to_string()],
+            dest_stop_ids: vec!["san_francisco".to_string()],
+        }],
+    )
+    .expect("Sunnyvale -> SF trip");
+    let periods = trip
+        .combined
+        .weekday_periods
+        .as_ref()
+        .expect("combined weekday_periods");
+    assert!(periods.am_peak.count > 0 && periods.midday.count > 0 && periods.pm_peak.count > 0);
 }
 
 #[test]

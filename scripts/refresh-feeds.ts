@@ -70,7 +70,7 @@ function loadPreviousState(
   if (existsSync(localStatePath)) {
     return parseFeedStateJson(readFileSync(localStatePath, 'utf-8'));
   }
-  return {specVersion: '0.1', feeds: {}};
+  return {specVersion: '0.2', feeds: {}};
 }
 
 function sha256Buffer(buf: Uint8Array): string {
@@ -285,7 +285,7 @@ async function main(): Promise<void> {
 
   writeFileSync(
     localStatePath,
-    serializeFeedStateJson({specVersion: '0.1', feeds: nextFeedsState}),
+    serializeFeedStateJson({specVersion: '0.2', feeds: nextFeedsState}),
     'utf-8',
   );
 

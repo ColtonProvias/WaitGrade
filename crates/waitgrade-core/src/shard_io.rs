@@ -5,6 +5,7 @@ use capnp::serialize;
 
 use crate::headway::js_round;
 use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
+use crate::service_lines::{hub_transfer_penalty_min, normalize_feed_service};
 use crate::types::{
     CompactTripTuple, FeedRouteRecord, FeedScheduleShard, FeedStopRecord, ModeCode, ServiceDates,
 };
@@ -304,6 +305,7 @@ pub struct ShardDerivedIndex {
     pub sunday_by_pat: Vec<Vec<u32>>,
     pub stop_volume: Vec<u32>,
     pub is_terminus: Vec<bool>,
+    pub hub_transfer_penalty: Vec<u8>,
     pub max_stop_volume: u32,
 }
 
@@ -448,17 +450,19 @@ impl LoadedShard {
         }
 
         let num_routes = routes.len() as usize;
+        let mut route_service_key_id = Vec::with_capacity(num_routes);
+        let mut service_key_map = HashMap::<String, usize>::new();
         for i in 0..routes.len() {
             let rt = routes.get(i);
-            let _ = rt
+            let r_id = rt
                 .get_id()
                 .and_then(|t| Ok(t.to_str()?))
                 .map_err(|e| format!("invalid route.id: {e}"))?;
-            let _ = rt
+            let r_short = rt
                 .get_short_name()
                 .and_then(|t| Ok(t.to_str()?))
                 .map_err(|e| format!("invalid route.shortName: {e}"))?;
-            let _ = rt
+            let r_long = rt
                 .get_long_name()
                 .and_then(|t| Ok(t.to_str()?))
                 .map_err(|e| format!("invalid route.longName: {e}"))?;
@@ -477,6 +481,10 @@ impl LoadedShard {
                 .get_tier_tagline()
                 .and_then(|t| Ok(t.to_str()?))
                 .map_err(|e| format!("invalid route.tierTagline: {e}"))?;
+            let key = normalize_feed_service(&feed_id, r_id, r_short, r_long).key;
+            let next_id = service_key_map.len();
+            let kid = *service_key_map.entry(key).or_insert(next_id);
+            route_service_key_id.push(kid);
         }
 
         if pat_starts.is_empty() {
@@ -578,6 +586,7 @@ impl LoadedShard {
 
         let mut stop_volume = vec![0_u32; num_stops];
         let mut is_terminus = vec![false; num_stops];
+        let mut stop_service_sets: Vec<HashSet<usize>> = vec![HashSet::new(); num_stops];
         for p_idx in 0..num_patterns {
             let start = pat_starts.get(p_idx as u32);
             let end = pat_starts.get(p_idx as u32 + 1);
@@ -595,10 +604,30 @@ impl LoadedShard {
                 is_terminus[pat_stops.get(start) as usize] = true;
                 is_terminus[pat_stops.get(end - 1) as usize] = true;
             }
+
+            let mut pat_keys = HashSet::<usize>::new();
+            for &t_i in &weekday_by_pat[p_idx] {
+                let r_idx = weekday_list.get(t_i).get_route_idx() as usize;
+                pat_keys.insert(route_service_key_id[r_idx]);
+            }
+            for &t_i in &saturday_by_pat[p_idx] {
+                let r_idx = saturday_list.get(t_i).get_route_idx() as usize;
+                pat_keys.insert(route_service_key_id[r_idx]);
+            }
+            for &t_i in &sunday_by_pat[p_idx] {
+                let r_idx = sunday_list.get(t_i).get_route_idx() as usize;
+                pat_keys.insert(route_service_key_id[r_idx]);
+            }
+
             for &s_idx in pattern_stop_pos[p_idx].keys() {
                 stop_volume[s_idx] += pat_total;
+                stop_service_sets[s_idx].extend(&pat_keys);
             }
         }
+        let hub_transfer_penalty: Vec<u8> = stop_service_sets
+            .into_iter()
+            .map(|set| hub_transfer_penalty_min(set.len()))
+            .collect();
         let max_stop_volume = stop_volume.iter().copied().max().unwrap_or(1).max(1);
 
         let _ = (feed_id.len(), name.len());
@@ -612,6 +641,7 @@ impl LoadedShard {
             sunday_by_pat,
             stop_volume,
             is_terminus,
+            hub_transfer_penalty,
             max_stop_volume,
         };
 

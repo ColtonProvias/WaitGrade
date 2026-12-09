@@ -835,6 +835,51 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       );
       expect(embrDaly.combined.name).toBe('Best route');
       expect(embrDaly.tiers.length).toBeGreaterThanOrEqual(2);
+      expect(embrDaly.combined.weekdayPeriods?.amPeak.count).toBeGreaterThan(0);
+      expect(embrDaly.combined.weekdayPeriods?.midday.count).toBeGreaterThan(0);
+      expect(embrDaly.combined.weekdayPeriods?.pmPeak.count).toBeGreaterThan(0);
+
+      // BART timed cross-platform transfers stay intact under v0.2
+      const bartMlbrEmbrV2 = assertDefined(
+        evaluatePairFromShard(bart, 'MLBR', 'EMBR'),
+        'bart mlbr->embr v2',
+      );
+      const bartMlbrEmbrNoPen = assertDefined(
+        evaluatePairFromShard(bart, 'MLBR', 'EMBR', {
+          disableTransferPenalty: true,
+        }),
+        'bart mlbr->embr noPen',
+      );
+      expect(bartMlbrEmbrV2.summary.weekdayGrade).toBe('D');
+      expect(bartMlbrEmbrV2.summary.weekdayHEff).toBe(
+        bartMlbrEmbrNoPen.summary.weekdayHEff,
+      );
+
+      // MTA mega-hub micro-transfers are dampened by 9m station-size penalty
+      const unionSq = requireStation(index, '14-st-union-sq');
+      const wtc = requireStation(index, 'world-trade-center');
+      const usqWtcV2 = assertDefined(
+        evaluatePairFromShard(
+          mta,
+          requireFeedStop(unionSq, 'mta-subway'),
+          requireFeedStop(wtc, 'mta-subway'),
+        ),
+        'usq->wtc v2',
+      );
+      const usqWtcNoPen = assertDefined(
+        evaluatePairFromShard(
+          mta,
+          requireFeedStop(unionSq, 'mta-subway'),
+          requireFeedStop(wtc, 'mta-subway'),
+          {disableTransferPenalty: true},
+        ),
+        'usq->wtc noPen',
+      );
+      expect(usqWtcNoPen.summary.weekdayGrade).toBe('A★');
+      expect(usqWtcV2.summary.weekdayGrade).toBe('B★');
+      expect(usqWtcV2.summary.weekdayHEff ?? 0).toBeGreaterThan(
+        usqWtcNoPen.summary.weekdayHEff ?? 0,
+      );
     });
   },
 );

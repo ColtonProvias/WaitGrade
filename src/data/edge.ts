@@ -621,7 +621,7 @@ export async function cachedEdgeResponse(
     'Content-Type': contentType,
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-    'X-WaitGrade-Spec': '0.1',
+    'X-WaitGrade-Spec': '0.2',
     ETag: etag,
     'Cache-Control': status === 200 ? CACHE_HEADER : 'no-store',
   };

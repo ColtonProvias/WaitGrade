@@ -1,5 +1,10 @@
 import {formatDisplayGrade, gradeForHEff} from './tiers.js';
-import type {DistanceTier, HeadwayMetrics} from './types.js';
+import type {
+  DistanceTier,
+  HeadwayMetrics,
+  TimeWindowMetrics,
+  WeekdayPeriodBreakdown,
+} from './types.js';
 
 /** Wraps a minute offset into the half-open interval `[0, 1440)`. */
 export function mod1440(x: number): number {
@@ -24,7 +29,7 @@ export function roundTo(value: number, decimals: number): number {
 
 /**
  * Spec-exact 18-hour effective headway with M-minute quiet-window excision.
- * Direct TypeScript port of WaitGrade spec v0.1 / scratch/gtfs_evaluator.py.
+ * Direct TypeScript port of WaitGrade spec v0.2 / scratch/gtfs_evaluator.py.
  */
 export function computeHEff(
   departuresMod1440Input: readonly number[],
@@ -203,5 +208,99 @@ export function computeHEff(
     maxRawGapMin: roundTo(maxRawGap, 2),
     excisedWindow: [roundTo(bestA, 2), roundTo(mod1440(bestA + m), 2)],
     departuresMod1440: raw,
+  };
+}
+
+/** Fixed daytime weekday evaluation windows in minutes since midnight (`[startMin, endMin)`). */
+export const WEEKDAY_PERIOD_WINDOWS = {
+  amPeak: [390.0, 570.0] as const,
+  midday: [570.0, 960.0] as const,
+  pmPeak: [960.0, 1140.0] as const,
+};
+
+/**
+ * Compute phase-invariant effective headway metrics over a fixed `[startMin, endMin)` window
+ * using the uniform-arrival quadratic wait integral without overnight excision or 24/7 star suffixes.
+ */
+export function computeWindowHEff(
+  departuresMod1440Input: readonly number[],
+  startMin: number,
+  endMin: number,
+  tier: DistanceTier,
+): TimeWindowMetrics {
+  const unique = new Set<number>();
+  for (const d of departuresMod1440Input) {
+    let val = roundTo(mod1440(d), 6);
+    if (val >= 1440.0) {
+      val = 0.0;
+    }
+    unique.add(val);
+  }
+  const raw = Array.from(unique).sort((a, b) => a - b);
+  if (raw.length === 0 || endMin <= startMin) {
+    return {
+      hEff: null,
+      grade: '—',
+      count: 0,
+    };
+  }
+
+  const inside = raw.filter((d) => d >= startMin && d < endMin);
+  if (inside.length === 0) {
+    return {
+      hEff: null,
+      grade: '—',
+      count: 0,
+    };
+  }
+
+  let nextAfter = raw[0] + 1440.0;
+  for (const d of raw) {
+    if (d >= endMin) {
+      nextAfter = d;
+      break;
+    }
+  }
+
+  let sumSq = (inside[0] - startMin) ** 2;
+  for (let i = 0; i < inside.length - 1; i++) {
+    sumSq += (inside[i + 1] - inside[i]) ** 2;
+  }
+  const lastInside = inside[inside.length - 1];
+  sumSq += (nextAfter - lastInside) ** 2 - (nextAfter - endMin) ** 2;
+
+  const hEff = roundTo(sumSq / (endMin - startMin), 1);
+  const letter = gradeForHEff(hEff, tier);
+  return {
+    hEff,
+    grade: formatDisplayGrade(letter, false, inside.length),
+    count: inside.length,
+  };
+}
+
+/** Compute diagnostic AM Peak, Midday, and PM Peak weekday effective headways for a departure sequence. */
+export function computeWeekdayPeriods(
+  departuresMod1440Input: readonly number[],
+  tier: DistanceTier,
+): WeekdayPeriodBreakdown {
+  return {
+    amPeak: computeWindowHEff(
+      departuresMod1440Input,
+      WEEKDAY_PERIOD_WINDOWS.amPeak[0],
+      WEEKDAY_PERIOD_WINDOWS.amPeak[1],
+      tier,
+    ),
+    midday: computeWindowHEff(
+      departuresMod1440Input,
+      WEEKDAY_PERIOD_WINDOWS.midday[0],
+      WEEKDAY_PERIOD_WINDOWS.midday[1],
+      tier,
+    ),
+    pmPeak: computeWindowHEff(
+      departuresMod1440Input,
+      WEEKDAY_PERIOD_WINDOWS.pmPeak[0],
+      WEEKDAY_PERIOD_WINDOWS.pmPeak[1],
+      tier,
+    ),
   };
 }

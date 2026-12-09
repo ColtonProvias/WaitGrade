@@ -2,6 +2,7 @@ import {useEffect, useMemo, useState} from 'preact/hooks';
 import type {SiteIndex} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {modePillHtml} from '../design-system/icons.js';
+import {fmtDur} from '../design-system/tokens.js';
 
 /** Props for the interactive station & corridor directory island. */
 export interface ExploreDirectoryProps {
@@ -291,6 +292,7 @@ export function ExploreDirectory({
                   <div class="explore-trip-meta">
                     {t.operators.join(' · ')} · {t.tier} (
                     {Math.round(t.distanceKm)} km)
+                    {t.fastestDurMin ? ` · ~${fmtDur(t.fastestDurMin)}` : ''}
                     {t.hasTiers ? ' · Options available' : ''}
                   </div>
                 </div>
