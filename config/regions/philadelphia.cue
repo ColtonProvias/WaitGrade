@@ -13,6 +13,7 @@ regions: "philadelphia": {
 				"philadelphia-30th",
 				"philly-30th",
 				"philly",
+				"phl",
 			]
 			"isFeatured": true
 			"feedStops": {

@@ -26,7 +26,6 @@ feeds: "lametro-brt": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Los Angeles County, CA · LA Metro G (Orange) & J (Silver) Lines"
 	"agencyName":            "Los Angeles County Metropolitan Transportation Authority (LA Metro)"
 	"agencyUrl":             "https://developer.metro.net/"
 	"termsUrl":              "https://developer.metro.net/terms-of-use/"

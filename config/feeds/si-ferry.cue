@@ -15,7 +15,6 @@ feeds: "si-ferry": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "New York, NY · Staten Island Ferry"
 	"agencyName":            "New York City Department of Transportation (NYC DOT)"
 	"agencyUrl":             "https://www.nyc.gov/html/dot/html/ferrybus/staten-island-ferry.shtml"
 	"termsUrl":              "https://www.nyc.gov/html/dot/html/about/datafeeds.shtml"

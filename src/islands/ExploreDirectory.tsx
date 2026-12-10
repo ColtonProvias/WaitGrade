@@ -636,7 +636,7 @@ export function ExploreDirectory({
                           dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
                         />
                       ))}
-                      {st.region === 'japan' && (
+                      {st.sourceKind === 'curated-estimate' && (
                         <span class="explore-curated-tag">Curated</span>
                       )}
                     </div>

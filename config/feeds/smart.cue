@@ -14,7 +14,12 @@ feeds: "smart": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "North Bay, CA · SMART Train"
+	"branding": {
+		"collapseKey":      "smart"
+		"defaultShortName": "SMART"
+		"defaultLongName":  "Main Line"
+		"defaultColor":     "#007A3D"
+	}
 	"agencyName":            "Sonoma-Marin Area Rail Transit District (SMART)"
 	"agencyUrl":             "https://www.sonomamarintrain.org/"
 	"termsUrl":              "https://www.sonomamarintrain.org/"

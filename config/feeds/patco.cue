@@ -14,7 +14,6 @@ feeds: "patco": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Philadelphia, PA & South Jersey · PATCO Speedline"
 	"agencyName":            "Port Authority Transit Corporation (PATCO)"
 	"agencyUrl":             "https://www.ridepatco.org/"
 	"termsUrl":              "https://www.ridepatco.org/schedules/"

@@ -291,10 +291,6 @@ select {
   border-radius: var(--radius-badge);
 }
 
-.tile {
-  border-radius: var(--radius-badge);
-}
-
 .grade-tile {
   align-items: center;
   background: var(--grade-tile-bg);
@@ -450,15 +446,6 @@ select {
   font-size: 0.6875rem;
   font-weight: 700;
   gap: 3px;
-  padding: 2px 6px;
-  white-space: nowrap;
-}
-
-.mode-pill-track {
-  background: #e2e8f0;
-  color: #0b0d10;
-  font-size: 0.6875rem;
-  font-weight: 700;
   padding: 2px 6px;
   white-space: nowrap;
 }
@@ -627,11 +614,9 @@ select {
 
   .grade-tile,
   .mode-pill,
-  .mode-pill-track,
   .provenance-pill,
   .soft-chip,
-  .stamp,
-  .tile {
+  .stamp {
     border: 1px solid canvastext;
   }
 

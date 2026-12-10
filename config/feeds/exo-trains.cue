@@ -15,7 +15,6 @@ feeds: "exo-trains": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"mergeDirectionalStops": true
-	"locationHint":          "Greater Montreal · exo Commuter Rail"
 	"agencyName":            "exo (Autorité régionale de transport métropolitain)"
 	"agencyUrl":             "https://exo.quebec/"
 	"termsUrl":              "https://exo.quebec/en/about/open-data"

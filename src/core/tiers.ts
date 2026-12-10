@@ -250,19 +250,32 @@ export interface GradeSortable {
   readonly wdGrade: string;
   readonly weGrade: string;
   readonly wdHEff?: number | null;
+  readonly weHEff?: number | null;
+  readonly wdCount?: number;
+  readonly operatorSlug?: string;
+  readonly destSlug?: string;
+}
+
+function cmpLex(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
- * Comparator sorting two grade rows from best to worst convenience:
- * ascending weekday grade rank, then weekend grade rank, then weekday `hEff`
- * (treating missing/`null` `hEff` as `+Infinity`).
+ * Comparator sorting two grade rows from best to worst convenience matching
+ * `compute_best_by_tier` in `crates/waitgrade-core/src/tiers.rs`:
+ * `wdGrade` rank -> `weGrade` rank -> `wdHEff` -> `weHEff` -> `wdCount` desc -> `operatorSlug` -> `destSlug`.
  */
 export function compareGradePairs(a: GradeSortable, b: GradeSortable): number {
   return (
     displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
     displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
     (a.wdHEff ?? Number.POSITIVE_INFINITY) -
-      (b.wdHEff ?? Number.POSITIVE_INFINITY)
+      (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
+    (a.weHEff ?? Number.POSITIVE_INFINITY) -
+      (b.weHEff ?? Number.POSITIVE_INFINITY) ||
+    (b.wdCount ?? 0) - (a.wdCount ?? 0) ||
+    cmpLex(a.operatorSlug ?? '', b.operatorSlug ?? '') ||
+    cmpLex(a.destSlug ?? '', b.destSlug ?? '')
   );
 }
 

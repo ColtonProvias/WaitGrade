@@ -15,7 +15,6 @@ feeds: "ttc": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"locationHint":          "Toronto, ON · TTC Subway, LRT & Streetcar"
 	"agencyName":            "Toronto Transit Commission (TTC)"
 	"agencyUrl":             "https://www.ttc.ca/"
 	"termsUrl":              "https://open.toronto.ca/open-data-license/"

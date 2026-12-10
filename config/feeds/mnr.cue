@@ -14,7 +14,10 @@ feeds: "mnr": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "NYC & Hudson Valley / CT · Metro-North"
+	"branding": {
+		"preferLongName": true
+		"defaultColor":   "#D6002E"
+	}
 	"agencyName":            "Metropolitan Transportation Authority — Metro-North Railroad (MTA MNR)"
 	"agencyUrl":             "https://www.mta.info/developers"
 	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"

@@ -12,6 +12,8 @@ jobs:
     concurrency:
       group: waitgrade-production-deploy
       cancel-in-progress: false
+    env:
+      WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
 
     steps:
       - name: Checkout repository
@@ -33,8 +35,10 @@ jobs:
           chmod +x "$HOME/.local/bin/cue"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Install Rust toolchain
+      - name: Setup Rust toolchain (for waitgrade-wasm & gtfs-compiler)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo & upstream GTFS zip cache
         uses: actions/cache@v6
@@ -42,7 +46,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target/release
+            target
             .cache/feeds
           key: refresh-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/**', 'tools/gtfs-compiler/**', 'schemas/**') }}
           restore-keys: |
@@ -51,13 +55,24 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate CUE config & Cap'n Proto schema
+        run: |
+          npm run config:vet
+          npm run schema:check
+
+      - name: Build gtfs-compiler release binary & fresh waitgrade-wasm
+        run: |
+          npm run build:wasm
+          cargo build --release --manifest-path tools/gtfs-compiler/Cargo.toml
+
       - name: Pull baseline snapshots so unchanged feeds retain existing shards
-        run: npm run pull:data || npm run pull:data -- --url "https://waitgrade-web.cj-77a.workers.dev/data/v1"
+        run: npm run pull:data || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
 
       - name: Incremental feed refresh (ETag / SHA-256, dry-run before gating)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
         run: |
           if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
             npm run refresh:gtfs -- --remote-state

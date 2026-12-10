@@ -14,7 +14,6 @@ feeds: "sound-transit": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Puget Sound, WA · Link Light Rail & Sounder"
 	"agencyName":            "Central Puget Sound Regional Transit Authority (Sound Transit)"
 	"agencyUrl":             "https://www.soundtransit.org/"
 	"termsUrl":              "https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/otd-terms-of-use"

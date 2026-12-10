@@ -13,6 +13,7 @@ regions: "dc-baltimore": {
 				"washington-union",
 				"dc-union",
 				"washington-dc",
+				"was",
 			]
 			"isFeatured": true
 			"feedStops": {

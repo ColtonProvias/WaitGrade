@@ -58,7 +58,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       border: '#FED7AA',
       label: 'INCONVENIENT',
       word: 'Inconvenient',
-      feel: 'Check schedule',
+      feel: 'Check times',
     },
     F: {
       bg: '#C41E22',
@@ -78,7 +78,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       border: '#CBD5E1',
       label: 'NO SERVICE',
       word: 'No service',
-      feel: 'Does not run',
+      feel: 'None scheduled',
     },
   };
 
@@ -94,17 +94,6 @@ export const HATCH_DARK_BG =
 export const MODE_COLORS: Record<ModeCode, string> = {
   HSR: '#0B0D10',
   RAIL: '#0B0D10',
-  METRO: '#005EA5',
-  LRT: '#007A3D',
-  BRT: '#0F766E',
-  BUS: '#475569',
-  FERRY: '#0369A1',
-};
-
-/** Schedule-bar accent stroke colors keyed by {@link ModeCode}. */
-export const TIMELINE_COLORS: Record<ModeCode, string> = {
-  HSR: '#005EA5',
-  RAIL: '#005EA5',
   METRO: '#005EA5',
   LRT: '#007A3D',
   BRT: '#0F766E',

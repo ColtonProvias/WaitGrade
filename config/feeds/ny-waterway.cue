@@ -15,7 +15,6 @@ feeds: "ny-waterway": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "New York & New Jersey · NY Waterway"
 	"agencyName":            "NY Waterway"
 	"agencyUrl":             "https://www.nywaterway.com/"
 	"termsUrl":              "https://www.nywaterway.com/TermsAndConditions.aspx"

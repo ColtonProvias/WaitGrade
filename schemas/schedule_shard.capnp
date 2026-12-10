@@ -27,6 +27,14 @@ struct StopRecord {
   hasTzOffset @7 :Bool;
 }
 
+enum DefaultServiceClass {
+  auto @0;
+  urban @1;
+  regional @2;
+  intercity @3;
+  longDistance @4;
+}
+
 struct RouteRecord {
   id @0 :Text;
   shortName @1 :Text;
@@ -35,6 +43,12 @@ struct RouteRecord {
   tierSlug @4 :Text;
   tierName @5 :Text;
   tierTagline @6 :Text;
+  serviceKey @7 :Text;
+  displayShortName @8 :Text;
+  displayLongName @9 :Text;
+  color @10 :Text;
+  textColor @11 :Text;
+  sortRank @12 :UInt16;
 }
 
 struct OffsetTable {
@@ -70,6 +84,8 @@ struct FeedScheduleShard {
   sunday @13 :List(CompactTrip);
   tzOffsetMin @14 :Int16;
   patternStopFlags @15 :List(UInt8);
+  isMultiTimezone @16 :Bool;
+  defaultServiceClass @17 :DefaultServiceClass;
 }
 
 enum TransferKind {

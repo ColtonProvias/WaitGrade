@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 #
 # Verifies Cap'n Proto schema compilation without syntax or ordinal errors.
-# Expects CAPNP_BIN and SCHEMA_FILE to be provided by the Bazel test harness.
 
 set -euo pipefail
 
@@ -10,11 +9,15 @@ err() {
 }
 
 main() {
-  local capnp_bin="${CAPNP_BIN:-}"
-  local schema_file="${SCHEMA_FILE:-}"
+  local capnp_bin="${CAPNP_BIN:-$(command -v capnp || true)}"
+  local schema_file="${SCHEMA_FILE:-schemas/schedule_shard.capnp}"
 
-  if [[ -z "${capnp_bin}" || -z "${schema_file}" ]]; then
-    err "CAPNP_BIN and SCHEMA_FILE must be set"
+  if [[ -z "${capnp_bin}" ]]; then
+    err "capnp binary not found (install capnproto or set CAPNP_BIN)"
+    return 1
+  fi
+  if [[ ! -f "${schema_file}" ]]; then
+    err "Schema file not found: ${schema_file}"
     return 1
   fi
   readonly capnp_bin schema_file

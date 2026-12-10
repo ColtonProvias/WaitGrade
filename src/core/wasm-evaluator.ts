@@ -1,5 +1,8 @@
 import type {StationHubSnapshot, TripSnapshot} from './types.js';
 
+/** Default cap on top destinations per station hub evaluated for 1-transfer upgrades. */
+export const DEFAULT_TRANSFER_UPGRADE_LIMIT = 40;
+
 interface WasmExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   alloc: (len: number) => number;

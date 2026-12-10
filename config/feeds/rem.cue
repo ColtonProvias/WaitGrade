@@ -14,7 +14,6 @@ feeds: "rem": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Greater Montreal · Réseau express métropolitain"
 	"agencyName":            "Réseau express métropolitain (REM / GPMM)"
 	"agencyUrl":             "https://rem.info/"
 	"termsUrl":              "https://rem.info/en/open-data"

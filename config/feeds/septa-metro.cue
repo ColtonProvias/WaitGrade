@@ -15,7 +15,6 @@ feeds: "septa-metro": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Philadelphia, PA · SEPTA Metro (L, B, M, T, G & D Lines)"
 	"agencyName":            "Southeastern Pennsylvania Transportation Authority (SEPTA)"
 	"agencyUrl":             "https://www3.septa.org/developer/"
 	"termsUrl":              "https://www.septa.org/terms-of-use/"

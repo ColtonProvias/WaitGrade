@@ -14,7 +14,6 @@ feeds: "up-express": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "Toronto, ON · Union Pearson Express"
 	"agencyName":            "Metrolinx / Union Pearson Express"
 	"agencyUrl":             "https://www.upexpress.com/"
 	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"

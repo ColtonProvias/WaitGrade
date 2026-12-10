@@ -14,7 +14,6 @@ feeds: "ace-rail": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Bay Area & Central Valley, CA · Altamont Corridor Express"
 	"agencyName":            "San Joaquin Regional Rail Commission (Altamont Corridor Express)"
 	"agencyUrl":             "https://acerail.com/"
 	"termsUrl":              "https://acerail.com/schedules/"

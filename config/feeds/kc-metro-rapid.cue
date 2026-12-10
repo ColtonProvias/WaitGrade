@@ -17,7 +17,6 @@ feeds: "kc-metro-rapid": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"locationHint":          "King County, WA · RapidRide BRT, Streetcar & Water Taxi"
 	"agencyName":            "King County Metro Transit & Seattle Streetcar"
 	"agencyUrl":             "https://kingcounty.gov/en/dept/metro"
 	"termsUrl":              "https://kingcounty.gov/en/dept/metro/rider-tools/mobile-and-web-apps"

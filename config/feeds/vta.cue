@@ -14,7 +14,9 @@ feeds: "vta": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Santa Clara Valley, CA · VTA Light Rail"
+	"branding": {
+		"keyMode": "routeIdLower"
+	}
 	"agencyName":            "Santa Clara Valley Transportation Authority (VTA)"
 	"agencyUrl":             "https://www.vta.org/about/open-data"
 	"termsUrl":              "https://www.vta.org/about/open-data"

@@ -1,16 +1,18 @@
-import {useMemo, useState} from 'preact/hooks';
+import {useEffect, useMemo, useState} from 'preact/hooks';
 import {SITE_ORIGIN} from '../core/constants.js';
 import {
   escapeHtmlAttr,
   formatGradeFilenamePart,
   triggerFileDownload,
 } from '../core/export.js';
+import type {DisplayGrade} from '../core/types.js';
 import {
   type BadgeLockup,
   type BadgeSize,
   type BadgeWidthMode,
   renderBadgeSvg,
 } from '../design-system/badge.js';
+import {loadClientSiteIndex} from './client-index.js';
 import {useClipboardFeedback} from './use-clipboard.js';
 
 const GRADE_OPTIONS = [
@@ -35,6 +37,48 @@ const SURFACE_SWATCHES = [
   {id: 'green', label: 'Metro Green (#007A3D)', surface: 'dark' as const},
   {id: 'yellow', label: 'Safety Yellow (#FACC15)', surface: 'light' as const},
 ];
+
+type PlaygroundMode = 'station' | 'trip' | 'custom';
+
+/** Compact station option passed to the interactive badge generator. */
+export interface PlaygroundStationOption {
+  /** Canonical station URL slug. */
+  readonly slug: string;
+  /** Short station code (e.g. `'EMBR'`). */
+  readonly code: string;
+  /** Human-readable station display name. */
+  readonly name: string;
+  /** Primary city label. */
+  readonly city: string;
+  /** Station weekday summary WaitGrade. */
+  readonly wdGrade: DisplayGrade;
+  /** Station weekend summary WaitGrade. */
+  readonly weGrade: DisplayGrade;
+}
+
+/** Compact trip corridor option passed to the interactive badge generator. */
+export interface PlaygroundTripOption {
+  /** Canonical origin station URL slug. */
+  readonly originSlug: string;
+  /** Canonical destination station URL slug. */
+  readonly destSlug: string;
+  /** Origin display name. */
+  readonly originName: string;
+  /** Destination display name. */
+  readonly destName: string;
+  /** Trip combined weekday WaitGrade. */
+  readonly wdGrade: DisplayGrade;
+  /** Trip combined weekend WaitGrade. */
+  readonly weGrade: DisplayGrade;
+}
+
+/** Props for the WaitGrade interactive badge generator playground. */
+export interface BadgePlaygroundProps {
+  /** Featured stations available immediately before typing a search query. */
+  readonly stations?: readonly PlaygroundStationOption[];
+  /** Featured trips available immediately before typing a search query. */
+  readonly trips?: readonly PlaygroundTripOption[];
+}
 
 function getWidthPixelHints(
   lockup: Exclude<BadgeLockup, 'none'>,
@@ -64,9 +108,26 @@ function getWidthPixelHints(
 }
 
 /**
- * Interactive playground for testing WaitGrade badge lockups, contrast keylines, and SVG embeds.
+ * Interactive playground for generating live station/trip WaitGrade badges and
+ * testing custom grade pairs, lockups, contrast keylines, and SVG embed snippets.
  */
-export function BadgePlayground() {
+export function BadgePlayground({
+  stations = [],
+  trips = [],
+}: BadgePlaygroundProps) {
+  const [mode, setMode] = useState<PlaygroundMode>(
+    stations.length > 0 ? 'station' : trips.length > 0 ? 'trip' : 'custom',
+  );
+  const [stationQuery, setStationQuery] = useState('');
+  const [tripQuery, setTripQuery] = useState('');
+  const [allStations, setAllStations] =
+    useState<readonly PlaygroundStationOption[]>(stations);
+  const [allTrips, setAllTrips] =
+    useState<readonly PlaygroundTripOption[]>(trips);
+  const [stationSlug, setStationSlug] = useState(stations[0]?.slug ?? '');
+  const [tripKey, setTripKey] = useState(
+    trips[0] ? `${trips[0].originSlug}/${trips[0].destSlug}` : '',
+  );
   const [wd, setWd] = useState('B');
   const [we, setWe] = useState('C');
   const [lockup, setLockup] = useState<Exclude<BadgeLockup, 'none'>>('right');
@@ -76,6 +137,115 @@ export function BadgePlayground() {
   const [swatchId, setSwatchId] = useState('light');
   const {copied, copyError, copyText} = useClipboardFeedback();
 
+  useEffect(() => {
+    if (
+      (stationQuery.trim().length > 0 || tripQuery.trim().length > 0) &&
+      allStations.length <= stations.length
+    ) {
+      let active = true;
+      void loadClientSiteIndex().then((idx) => {
+        if (!active || !idx) {
+          return;
+        }
+        setAllStations(
+          idx.stations.map((s) => ({
+            slug: s.slug,
+            code: s.code,
+            name: s.name,
+            city: s.city,
+            wdGrade: s.wdGrade ?? '—',
+            weGrade: s.weGrade ?? '—',
+          })),
+        );
+        if (idx.featuredTrips.length > allTrips.length) {
+          setAllTrips(
+            idx.featuredTrips.map((t) => ({
+              originSlug: t.originSlug,
+              destSlug: t.destSlug,
+              originName: t.originName,
+              destName: t.destName,
+              wdGrade: t.wdGrade,
+              weGrade: t.weGrade,
+            })),
+          );
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+    return undefined;
+  }, [
+    stationQuery,
+    tripQuery,
+    allStations.length,
+    allTrips.length,
+    stations.length,
+  ]);
+
+  const filteredStations = useMemo(() => {
+    const q = stationQuery.trim().toLowerCase();
+    if (!q) {
+      return allStations.slice(0, 80);
+    }
+    return allStations
+      .filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.city.toLowerCase().includes(q) ||
+          s.code.toLowerCase().includes(q) ||
+          s.slug.toLowerCase().includes(q),
+      )
+      .slice(0, 80);
+  }, [allStations, stationQuery]);
+
+  const filteredTrips = useMemo(() => {
+    const q = tripQuery.trim().toLowerCase();
+    if (!q) {
+      return allTrips.slice(0, 80);
+    }
+    return allTrips
+      .filter(
+        (t) =>
+          t.originName.toLowerCase().includes(q) ||
+          t.destName.toLowerCase().includes(q) ||
+          t.originSlug.toLowerCase().includes(q) ||
+          t.destSlug.toLowerCase().includes(q),
+      )
+      .slice(0, 80);
+  }, [allTrips, tripQuery]);
+
+  const selectedStation = useMemo(
+    () =>
+      allStations.find((s) => s.slug === stationSlug) ??
+      filteredStations[0] ??
+      stations[0] ??
+      null,
+    [allStations, stationSlug, filteredStations, stations],
+  );
+
+  const selectedTrip = useMemo(
+    () =>
+      allTrips.find((t) => `${t.originSlug}/${t.destSlug}` === tripKey) ??
+      filteredTrips[0] ??
+      trips[0] ??
+      null,
+    [allTrips, tripKey, filteredTrips, trips],
+  );
+
+  const activeWd =
+    mode === 'station' && selectedStation
+      ? selectedStation.wdGrade
+      : mode === 'trip' && selectedTrip
+        ? selectedTrip.wdGrade
+        : wd;
+  const activeWe =
+    mode === 'station' && selectedStation
+      ? selectedStation.weGrade
+      : mode === 'trip' && selectedTrip
+        ? selectedTrip.weGrade
+        : we;
+
   const microDisabled = lockup === 'bottom' || lockup === 'stack_right';
   const effectiveSize: BadgeSize =
     microDisabled && size === 'micro'
@@ -84,7 +254,7 @@ export function BadgePlayground() {
         ? 'standard'
         : size;
 
-  const isCondensed = condense && wd === we && wd !== '—';
+  const isCondensed = condense && activeWd === activeWe && activeWd !== '—';
   const widthModeIgnored = lockup === 'stack_right' || !isCondensed;
   const {fixedPx, slimPx} = getWidthPixelHints(lockup, effectiveSize);
 
@@ -94,8 +264,8 @@ export function BadgePlayground() {
   const svgMarkup = useMemo(
     () =>
       renderBadgeSvg({
-        wd,
-        we,
+        wd: activeWd,
+        we: activeWe,
         lockup,
         size: effectiveSize,
         surface: swatch.surface,
@@ -103,25 +273,67 @@ export function BadgePlayground() {
         width: widthMode,
         uid: 'playground',
       }),
-    [wd, we, lockup, effectiveSize, swatch.surface, condense, widthMode],
+    [
+      activeWd,
+      activeWe,
+      lockup,
+      effectiveSize,
+      swatch.surface,
+      condense,
+      widthMode,
+    ],
   );
 
   const queryUrl = useMemo(() => {
-    const params = new URLSearchParams({
-      wd,
-      we,
+    const commonParams = {
       lockup,
       size: effectiveSize,
       surface: swatch.surface,
       condense: condense ? '1' : '0',
       width: widthMode,
+    };
+    if (mode === 'station' && selectedStation) {
+      const params = new URLSearchParams(commonParams);
+      return `/badge/station/${selectedStation.slug}.svg?${params.toString()}`;
+    }
+    if (mode === 'trip' && selectedTrip) {
+      const params = new URLSearchParams(commonParams);
+      return `/badge/trip/${selectedTrip.originSlug}/${selectedTrip.destSlug}.svg?${params.toString()}`;
+    }
+    const params = new URLSearchParams({
+      wd: activeWd,
+      we: activeWe,
+      ...commonParams,
     });
     return `/badge/custom.svg?${params.toString()}`;
-  }, [wd, we, lockup, effectiveSize, swatch.surface, condense, widthMode]);
+  }, [
+    mode,
+    selectedStation,
+    selectedTrip,
+    activeWd,
+    activeWe,
+    lockup,
+    effectiveSize,
+    swatch.surface,
+    condense,
+    widthMode,
+  ]);
 
   const fullEmbedUrl = `${SITE_ORIGIN}${queryUrl}`;
-  const mdSnippet = `[![WaitGrade ${wd}/${we}](${fullEmbedUrl})](${SITE_ORIGIN})`;
-  const htmlSnippet = `<img src="${escapeHtmlAttr(fullEmbedUrl)}" alt="${escapeHtmlAttr(`WaitGrade ${wd}/${we}`)}" />`;
+  const targetPageUrl =
+    mode === 'station' && selectedStation
+      ? `${SITE_ORIGIN}/station/${selectedStation.slug}`
+      : mode === 'trip' && selectedTrip
+        ? `${SITE_ORIGIN}/trip/${selectedTrip.originSlug}/${selectedTrip.destSlug}`
+        : SITE_ORIGIN;
+  const altLabel =
+    mode === 'station' && selectedStation
+      ? `WaitGrade ${selectedStation.name} (${activeWd}/${activeWe})`
+      : mode === 'trip' && selectedTrip
+        ? `WaitGrade ${selectedTrip.originName} → ${selectedTrip.destName} (${activeWd}/${activeWe})`
+        : `WaitGrade ${activeWd}/${activeWe}`;
+  const mdSnippet = `[![${altLabel}](${fullEmbedUrl})](${targetPageUrl})`;
+  const htmlSnippet = `<img src="${escapeHtmlAttr(fullEmbedUrl)}" alt="${escapeHtmlAttr(altLabel)}" />`;
 
   return (
     <div class="island-stack">
@@ -129,36 +341,153 @@ export function BadgePlayground() {
         <h2 id="bp-config-heading" class="sr-only">
           Badge configuration
         </h2>
-        <div class="grid-3col bp-row-end">
-          <label class="bp-field-label">
-            WEEKDAY (WD)
-            <select
-              value={wd}
-              onChange={(e) => setWd((e.target as HTMLSelectElement).value)}
-              class="bp-select"
-            >
-              {GRADE_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g === '—' ? '— (No service)' : g}
-                </option>
-              ))}
-            </select>
-          </label>
 
-          <label class="bp-field-label">
-            WEEKEND (WE)
-            <select
-              value={we}
-              onChange={(e) => setWe((e.target as HTMLSelectElement).value)}
-              class="bp-select"
+        <div
+          class="bp-mode-tabs"
+          role="tablist"
+          aria-label="Badge target source"
+        >
+          {stations.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'station'}
+              onClick={() => setMode('station')}
+              class={`bp-mode-tab${mode === 'station' ? ' is-active' : ''}`}
             >
-              {GRADE_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g === '—' ? '— (No service)' : g}
-                </option>
-              ))}
-            </select>
-          </label>
+              Station badge
+            </button>
+          )}
+          {trips.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'trip'}
+              onClick={() => setMode('trip')}
+              class={`bp-mode-tab${mode === 'trip' ? ' is-active' : ''}`}
+            >
+              Trip badge
+            </button>
+          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'custom'}
+            onClick={() => setMode('custom')}
+            class={`bp-mode-tab${mode === 'custom' ? ' is-active' : ''}`}
+          >
+            Custom grades
+          </button>
+        </div>
+
+        {mode === 'station' && (
+          <div class="bp-picker-row">
+            <label class="bp-field-label">
+              FILTER STATIONS
+              <input
+                type="search"
+                value={stationQuery}
+                onInput={(e) =>
+                  setStationQuery((e.currentTarget as HTMLInputElement).value)
+                }
+                placeholder="Search by station name, city, or code..."
+                class="bp-search-input"
+              />
+            </label>
+            <label class="bp-field-label">
+              STATION ({filteredStations.length} SHOWN)
+              <select
+                value={selectedStation?.slug ?? ''}
+                onChange={(e) =>
+                  setStationSlug((e.currentTarget as HTMLSelectElement).value)
+                }
+                class="bp-select bp-target-select"
+              >
+                {filteredStations.map((st) => (
+                  <option key={st.slug} value={st.slug}>
+                    {st.name} · {st.city} (WD {st.wdGrade} / WE {st.weGrade})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+
+        {mode === 'trip' && (
+          <div class="bp-picker-row">
+            <label class="bp-field-label">
+              FILTER FEATURED TRIPS
+              <input
+                type="search"
+                value={tripQuery}
+                onInput={(e) =>
+                  setTripQuery((e.currentTarget as HTMLInputElement).value)
+                }
+                placeholder="Search by origin or destination..."
+                class="bp-search-input"
+              />
+            </label>
+            <label class="bp-field-label">
+              TRIP CORRIDOR ({filteredTrips.length} SHOWN)
+              <select
+                value={
+                  selectedTrip
+                    ? `${selectedTrip.originSlug}/${selectedTrip.destSlug}`
+                    : ''
+                }
+                onChange={(e) =>
+                  setTripKey((e.currentTarget as HTMLSelectElement).value)
+                }
+                class="bp-select bp-target-select"
+              >
+                {filteredTrips.map((tr) => {
+                  const key = `${tr.originSlug}/${tr.destSlug}`;
+                  return (
+                    <option key={key} value={key}>
+                      {tr.originName} → {tr.destName} (WD {tr.wdGrade} / WE{' '}
+                      {tr.weGrade})
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+          </div>
+        )}
+
+        <div class="grid-3col bp-row-end">
+          {mode === 'custom' && (
+            <>
+              <label class="bp-field-label">
+                WEEKDAY (WD)
+                <select
+                  value={wd}
+                  onChange={(e) => setWd((e.target as HTMLSelectElement).value)}
+                  class="bp-select"
+                >
+                  {GRADE_OPTIONS.map((g) => (
+                    <option key={g} value={g}>
+                      {g === '—' ? '— (No service)' : g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label class="bp-field-label">
+                WEEKEND (WE)
+                <select
+                  value={we}
+                  onChange={(e) => setWe((e.target as HTMLSelectElement).value)}
+                  class="bp-select"
+                >
+                  {GRADE_OPTIONS.map((g) => (
+                    <option key={g} value={g}>
+                      {g === '—' ? '— (No service)' : g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
 
           <label class="bp-field-label">
             LOCKUP PLACEMENT
@@ -289,8 +618,8 @@ export function BadgePlayground() {
           <div dangerouslySetInnerHTML={{__html: svgMarkup}} />
           <div class="mono bp-preview-caption">
             {isCondensed
-              ? `Condensed DAILY ${wd} · protective ${swatch.surface === 'dark' ? '#FFFFFF' : '#0B0D10'} 1.5px keyline`
-              : `Split WD ${wd} | WE ${we} · protective ${swatch.surface === 'dark' ? '#FFFFFF' : '#0B0D10'} 1.5px keyline`}
+              ? `Condensed DAILY ${activeWd} · protective ${swatch.surface === 'dark' ? '#FFFFFF' : '#0B0D10'} 1.5px keyline`
+              : `Split WD ${activeWd} | WE ${activeWe} · protective ${swatch.surface === 'dark' ? '#FFFFFF' : '#0B0D10'} 1.5px keyline`}
           </div>
         </div>
       </section>
@@ -307,7 +636,12 @@ export function BadgePlayground() {
           <button
             type="button"
             onClick={() => {
-              const filename = `waitgrade-${formatGradeFilenamePart(wd)}-${formatGradeFilenamePart(we)}-${lockup}-${effectiveSize}.svg`;
+              const filename =
+                mode === 'station' && selectedStation
+                  ? `waitgrade-station-${selectedStation.slug}-${lockup}-${effectiveSize}.svg`
+                  : mode === 'trip' && selectedTrip
+                    ? `waitgrade-trip-${selectedTrip.originSlug}-${selectedTrip.destSlug}-${lockup}-${effectiveSize}.svg`
+                    : `waitgrade-${formatGradeFilenamePart(activeWd)}-${formatGradeFilenamePart(activeWe)}-${lockup}-${effectiveSize}.svg`;
               triggerFileDownload(
                 svgMarkup,
                 filename,

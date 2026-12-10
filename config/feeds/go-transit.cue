@@ -14,7 +14,6 @@ feeds: "go-transit": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Greater Golden Horseshoe · GO Rail"
 	"agencyName":            "Metrolinx / GO Transit"
 	"agencyUrl":             "https://www.gotransit.com/"
 	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"

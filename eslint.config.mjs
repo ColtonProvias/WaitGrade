@@ -50,7 +50,6 @@ export default [
       'src/core/wasm/**',
       'tests/fixtures/**',
       'target/**',
-      'bazel-*/**',
     ],
   },
   js.configs.recommended,
@@ -136,14 +135,6 @@ export default [
     languageOptions: {
       globals: {
         ...globals.node,
-      },
-    },
-  },
-  {
-    files: ['src/islands/workers/**/*.ts'],
-    languageOptions: {
-      globals: {
-        ...globals.worker,
       },
     },
   },

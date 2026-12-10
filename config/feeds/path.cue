@@ -14,7 +14,10 @@ feeds: "path": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "NYC & North Jersey · PATH"
+	"branding": {
+		"defaultShortName": "PATH"
+		"defaultColor":     "#005EA5"
+	}
 	"agencyName":            "Port Authority Trans-Hudson Corporation (PATH)"
 	"agencyUrl":             "https://www.panynj.gov/path/en/schedules-maps.html"
 	"termsUrl":              "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"

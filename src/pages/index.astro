@@ -17,17 +17,7 @@ const lookupTrips = index.featuredTrips.map((t) => ({
   destSlug: t.destSlug,
 }));
 
-const scaleItems: Array<{
-  grade: 'A' | 'B' | 'C' | 'D' | 'F' | '—';
-  feel: string;
-}> = [
-  {grade: 'A', feel: 'Just show up'},
-  {grade: 'B', feel: 'Short wait'},
-  {grade: 'C', feel: 'Dependable'},
-  {grade: 'D', feel: 'Check times'},
-  {grade: 'F', feel: 'Plan ahead'},
-  {grade: '—', feel: 'None scheduled'},
-];
+const scaleGrades = ['A', 'B', 'C', 'D', 'F', '—'] as const;
 ---
 
 <BaseLayout
@@ -65,7 +55,7 @@ const scaleItems: Array<{
       WaitGrade A–F convenience scale
     </h2>
     <div class="container-wide legend-grid scale-grid">
-      {scaleItems.map(({grade, feel}) => {
+      {scaleGrades.map((grade) => {
         const meta = GRADE_META[grade];
         const gradeKey = grade === '—' ? 'none' : grade.toLowerCase();
         return (
@@ -78,7 +68,7 @@ const scaleItems: Array<{
             </span>
             <div class="scale-text">
               <div class="scale-word">{meta.word}</div>
-              <div class="scale-feel">{feel}</div>
+              <div class="scale-feel">{meta.feel}</div>
             </div>
           </div>
         );

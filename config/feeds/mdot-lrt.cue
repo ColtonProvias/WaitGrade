@@ -15,7 +15,6 @@ feeds: "mdot-lrt": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Baltimore, MD · MDOT MTA Light RailLink"
 	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
 	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"

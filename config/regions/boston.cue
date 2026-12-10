@@ -11,6 +11,7 @@ regions: "boston": {
 			"subtitle":  "Amtrak NEC, MBTA Red Line, Silver Line & Commuter Rail"
 			"aliases": [
 				"boston-south",
+				"bos",
 			]
 			"isFeatured": true
 			"feedStops": {

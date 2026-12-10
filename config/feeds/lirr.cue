@@ -14,7 +14,11 @@ feeds: "lirr": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Long Island & NYC · MTA LIRR"
+	"branding": {
+		"preferLongName":        true
+		"stripLongNameSuffixes": [" Branch"]
+		"defaultColor":          "#0039A6"
+	}
 	"agencyName":            "Metropolitan Transportation Authority — Long Island Rail Road (MTA LIRR)"
 	"agencyUrl":             "https://www.mta.info/developers"
 	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"

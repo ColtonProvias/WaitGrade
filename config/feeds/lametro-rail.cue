@@ -15,7 +15,6 @@ feeds: "lametro-rail": {
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Los Angeles County, CA · LA Metro A, B, C, D, E & K Lines"
 	"agencyName":            "Los Angeles County Metropolitan Transportation Authority (LA Metro)"
 	"agencyUrl":             "https://developer.metro.net/"
 	"termsUrl":              "https://developer.metro.net/terms-of-use/"

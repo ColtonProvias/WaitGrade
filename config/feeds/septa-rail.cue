@@ -15,7 +15,6 @@ feeds: "septa-rail": {
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Greater Philadelphia, PA & NJ/DE · SEPTA Regional Rail"
 	"agencyName":            "Southeastern Pennsylvania Transportation Authority (SEPTA)"
 	"agencyUrl":             "https://www3.septa.org/developer/"
 	"termsUrl":              "https://www.septa.org/terms-of-use/"

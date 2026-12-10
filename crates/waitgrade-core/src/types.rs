@@ -139,6 +139,47 @@ impl Ord for ModeCode {
     }
 }
 
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceKind {
+    #[default]
+    Gtfs,
+    CuratedEstimate,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DefaultServiceClass {
+    #[default]
+    Auto,
+    Urban,
+    Regional,
+    Intercity,
+    LongDistance,
+}
+
+impl DefaultServiceClass {
+    pub fn to_capnp(self) -> schedule_shard_capnp::DefaultServiceClass {
+        match self {
+            Self::Auto => schedule_shard_capnp::DefaultServiceClass::Auto,
+            Self::Urban => schedule_shard_capnp::DefaultServiceClass::Urban,
+            Self::Regional => schedule_shard_capnp::DefaultServiceClass::Regional,
+            Self::Intercity => schedule_shard_capnp::DefaultServiceClass::Intercity,
+            Self::LongDistance => schedule_shard_capnp::DefaultServiceClass::LongDistance,
+        }
+    }
+
+    pub fn from_capnp(c: schedule_shard_capnp::DefaultServiceClass) -> Self {
+        match c {
+            schedule_shard_capnp::DefaultServiceClass::Auto => Self::Auto,
+            schedule_shard_capnp::DefaultServiceClass::Urban => Self::Urban,
+            schedule_shard_capnp::DefaultServiceClass::Regional => Self::Regional,
+            schedule_shard_capnp::DefaultServiceClass::Intercity => Self::Intercity,
+            schedule_shard_capnp::DefaultServiceClass::LongDistance => Self::LongDistance,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceDates {
@@ -465,6 +506,10 @@ pub struct TripSnapshot {
     pub direct_only_summary: OdSummary,
     pub dates: ServiceDates,
     pub source: String,
+    #[serde(default)]
+    pub source_kind: SourceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed_ids: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comparisons: Option<Vec<TripComparison>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -596,6 +641,8 @@ pub struct StationHubSnapshot {
     pub city: String,
     pub city_slug: String,
     pub location: String,
+    #[serde(default)]
+    pub source_kind: SourceKind,
     pub services: Vec<StationServiceSummary>,
     pub sample_dates: IndexMap<String, String>,
     pub best_by_tier: BestByTier,
@@ -631,6 +678,18 @@ pub struct FeedRouteRecord {
     pub tier_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier_tagline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_short_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_long_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_rank: Option<u16>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -706,8 +765,11 @@ pub struct FeedScheduleShard {
     pub name: String,
     pub default_mode: ModeCode,
     pub allow_transfers: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tz_offset_min: Option<i16>,
+    pub tz_offset_min: i16,
+    #[serde(default)]
+    pub is_multi_timezone: bool,
+    #[serde(default)]
+    pub default_service_class: DefaultServiceClass,
     pub dates: ServiceDates,
     pub stops: Vec<FeedStopRecord>,
     pub routes: Vec<FeedRouteRecord>,
