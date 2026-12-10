@@ -4,7 +4,7 @@ WaitGrade uses `@playwright/test` to verify visual consistency across both isola
 
 | Project | Viewport | Input | Breakpoints Covered |
 |---|---|---|---|
-| `mobile-320` | `320×568` | Touch (`hasTouch: true`) | `<=380px` wrapped nav, narrow card/rail layout |
+| `mobile-320` | `320×568` | Touch (`hasTouch: true`) | `<=400px` compact nav, narrow card/rail layout |
 | `mobile-390` | `390×844` | Touch (`hasTouch: true`) | `<=400px`–`<=768px`, `(pointer: coarse)` 44px touch targets |
 | `tablet-768` | `768×1024` | Desktop pointer | `<=768px` / `<=820px` stacking boundaries |
 | `desktop-1440` | `1440×900` | Desktop pointer | Full multi-column grids, trip header badge alignment |

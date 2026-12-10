@@ -625,18 +625,6 @@ select {
   }
 }
 
-@media (max-width: 380px) {
-  .calm-nav-inner {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-
-  .calm-nav-links {
-    justify-content: space-between;
-    width: 100%;
-  }
-}
-
 @media (forced-colors: active) {
   :focus-visible {
     outline: 2px solid highlight;
@@ -703,7 +691,6 @@ select {
   .station-share-btn,
   .trip-csv-btn,
   .trip-card-actions,
-  .trip-reverse-btn,
   .sb-controls,
   .sb-summary-actions,
   .sb-view-tabs,

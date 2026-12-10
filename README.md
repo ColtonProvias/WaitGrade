@@ -3,6 +3,8 @@
 An honest `A–F` (plus hatched `—` no service) grade for how convenient transit
 really is across weekdays, weekends, and all-day schedules.
 
+**Live site:** [waitgrade.org](https://waitgrade.org)
+
 ## Architecture & Low-Cost Hosting
 
 WaitGrade runs on **Cloudflare Workers + Static Assets + R2** with an asset-first
@@ -43,9 +45,9 @@ routing budget designed for **\$0/mo at launch**:
   share/embed drawer
 - `/location/[locationSlug]` — City station index (e.g.,
   `/location/oakland-ca`, `/location/new-york-ny`) listing all local hubs
-- `/trip/[originSlug]/[destSlug]` — Corridor grades with reverse-trip switcher,
-  AM Peak / Midday / PM Peak / Evening & Weekend breakdowns, WD/Sat/Sun chart,
-  multi-hop transfer legs, WD/WE explanations & embed drawer
+- `/trip/[originSlug]/[destSlug]` — Corridor grades with AM Peak / Midday /
+  PM Peak / Evening & Weekend breakdowns, WD/Sat/Sun chart, multi-hop transfer
+  legs, WD/WE explanations & embed drawer
 - `/agencies`, `/about`, `/spec`, `/design` — Supported agencies, scope
   exclusions & snapshot freshness directory, worked 5-step rider guide, formal
   v0.3 specification & API schema reference, and live station/trip SVG badge

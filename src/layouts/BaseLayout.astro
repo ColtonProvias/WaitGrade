@@ -10,7 +10,7 @@ import {waitgradeLogoSvg} from '../design-system/logo.js';
 export interface Props {
   title: string;
   description?: string;
-  activeNav?: 'home' | 'stations' | 'agencies' | 'changes' | 'about' | 'none';
+  activeNav?: 'home' | 'stations' | 'agencies' | 'about' | 'none';
   whiteBg?: boolean;
   ogImage?: string;
   ogImageAlt?: string;
@@ -102,13 +102,6 @@ const year = Number.isFinite(parsedNow)
             Agencies
           </a>
           <a
-            href="/changes"
-            aria-current={activeNav === 'changes' ? 'page' : undefined}
-            class={`calm-nav-link${activeNav === 'changes' ? ' is-active' : ''}`}
-          >
-            Changes
-          </a>
-          <a
             href="/about"
             aria-current={activeNav === 'about' ? 'page' : undefined}
             class={`calm-nav-link${activeNav === 'about' ? ' is-active' : ''}`}
@@ -165,6 +158,14 @@ const year = Number.isFinite(parsedNow)
           <a href="/design" class="link">
             {' '}
             Badge Generator{' '}
+          </a>
+          <a
+            href="https://github.com/ColtonProvias/WaitGrade"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="link"
+          >
+            Source Code<span class="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
       </div>

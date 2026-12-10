@@ -392,13 +392,6 @@ export function TripTierView({
                   <span>Approximate regular schedule (non-GTFS)</span>
                 )
               )}
-              <a
-                href={`/trip/${trip.destSlug}/${trip.originSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
-                class="soft-chip trip-reverse-btn"
-                title={`Reverse direction: ${trip.destName} to ${trip.originName}`}
-              >
-                <span aria-hidden="true">⇄</span> Reverse trip
-              </a>
               {recentChange && (
                 <a
                   href={`/changes?q=${encodeURIComponent(trip.originName)}`}
