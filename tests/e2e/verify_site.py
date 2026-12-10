@@ -212,11 +212,22 @@ def run_http_smoke(base_url: str) -> None:
     Args:
         base_url: Base origin of the running WaitGrade server.
     """
+    for legacy_path in ("/sources", "/sources/"):
+        redir_code, redir_hdrs = fetch_no_redirect(f"{base_url}{legacy_path}")
+        assert redir_code == 301, (
+            f"Expected 301 on {legacy_path}, got {redir_code}"
+        )
+        loc = redir_hdrs.get("location", "")
+        assert loc.endswith("/agencies"), (
+            f"Expected Location ending with /agencies for {legacy_path}, "
+            f"got {loc!r}"
+        )
+
     html_routes = [
         "/",
         "/about",
         "/spec",
-        "/sources",
+        "/agencies",
         "/design",
         "/explore",
         "/station/ussfo-mlbr",
@@ -265,7 +276,7 @@ def run_http_smoke(base_url: str) -> None:
         assert len(body) > 1000, (
             f"Unexpectedly small HTML response for {route}: {len(body)}B"
         )
-        if route in {"/", "/sources"}:
+        if route in {"/", "/agencies"}:
             seo_text = body.decode("utf-8")
             assert '<link rel="canonical"' in seo_text, (
                 f"Missing canonical link tag on {route}"
@@ -305,8 +316,8 @@ def run_http_smoke(base_url: str) -> None:
                 assert removed_sec not in design_text, (
                     f"Removed section {removed_sec!r} still on /design"
                 )
-        if route == "/sources":
-            sources_text = body.decode("utf-8")
+        if route == "/agencies":
+            agencies_text = body.decode("utf-8")
             for required_src in [
                 "Metra",
                 "City and County of San Francisco",
@@ -314,9 +325,11 @@ def run_http_smoke(base_url: str) -> None:
                 "Osuna",
                 "Braille Institute",
                 "Curated Timetable Estimate",
+                "Missing your city or transit agency?",
             ]:
-                assert required_src in sources_text, (
-                    f"Missing attribution {required_src!r} on /sources"
+                assert required_src in agencies_text, (
+                    f"Missing expected agency content {required_src!r} "
+                    "on /agencies"
                 )
         if route == "/spec":
             spec_text = body.decode("utf-8")
@@ -437,6 +450,7 @@ def run_http_smoke(base_url: str) -> None:
     # Cached snapshot API routes + headers + ETag 304 check
     api_routes = [
         "/api/v1/stations",
+        "/api/v1/agencies",
         "/api/v1/sources",
         "/api/v1/station/ussfo-mlbr?service=bart",
         "/api/v1/station/millbrae?service=bart",
@@ -504,6 +518,35 @@ def run_http_smoke(base_url: str) -> None:
             assert len(feed_meta) == 47, (
                 f"Expected 47 feedMeta entries, got {len(feed_meta)}"
             )
+        if route == "/api/v1/agencies":
+            feeds = data.get("feeds", [])
+            assert len(feeds) == 47, (
+                f"Expected 47 feeds on /api/v1/agencies, got {len(feeds)}"
+            )
+            assert len(data.get("curated", [])) == 1, (
+                f"Expected 1 curated entry on /api/v1/agencies, got {data}"
+            )
+            assert len(data.get("regions", [])) == 12, (
+                f"Expected 12 regions on /api/v1/agencies, got {data}"
+            )
+            for ag in feeds:
+                cov = ag.get("coverage", {})
+                assert cov.get("includedSummary"), (
+                    f"Missing includedSummary for {ag.get('id')}"
+                )
+                assert cov.get("excludedSummary"), (
+                    f"Missing excludedSummary for {ag.get('id')}"
+                )
+                assert isinstance(ag.get("modes"), list) and ag["modes"], (
+                    f"Missing modes[] for {ag.get('id')}"
+                )
+                dist = ag.get("gradeDistribution", {})
+                dist_sum = sum(
+                    dist.get(k, 0) for k in ("A", "B", "C", "D", "F", "dash")
+                )
+                assert dist_sum == ag.get("stationCount"), (
+                    f"Grade distribution sum mismatch on {ag.get('id')}"
+                )
         if route == "/api/v1/sources":
             assert len(data.get("feeds", [])) == 47, (
                 f"Expected 47 feeds on /api/v1/sources, got {data}"
@@ -744,7 +787,7 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
         "Found <thead><th> missing scope='col' on /spec"
     )
 
-    page.goto(f"{base_url}/sources", wait_until="networkidle")
+    page.goto(f"{base_url}/agencies", wait_until="networkidle")
     missing_blank_cue = page.evaluate(
         """() => Array.from(
             document.querySelectorAll('a[target="_blank"]')
@@ -772,7 +815,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         "/trip/ussfo-embr/ussfo-daly",
         "/about",
         "/spec",
-        "/sources",
+        "/agencies",
         "/design",
     ]:
         page.goto(f"{base_url}{route}", wait_until="networkidle")
@@ -973,7 +1016,7 @@ def verify_mobile_and_forced_colors(
         "/location/oakland-ca",
         "/design",
         "/about",
-        "/sources",
+        "/agencies",
     ]
     for width, height in viewports:
         tctx = browser.new_context(
@@ -1028,7 +1071,9 @@ def verify_mobile_and_forced_colors(
                         '.trip-footer-links a',
                         '.crumb a',
                         '.about-drawer-links a',
-                        '.sources-links a',
+                        '.agency-links a',
+                        '.agency-primary-btn',
+                        '.agencies-api-links a',
                         '.about-tier-link',
                         '.station-city-link',
                         '.explore-city-chip',
@@ -1095,12 +1140,30 @@ def verify_mobile_and_forced_colors(
         "/",
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
+        "/agencies",
         "/design",
     ]:
         hc_page.goto(f"{base_url}{route}", wait_until="networkidle")
         if route == "/station/ussfo-mlbr":
             hc_page.locator("button.sb-line-head-btn").first.click()
             hc_page.wait_for_selector(".sb-current-row", timeout=10000)
+        if route == "/agencies":
+            bar_border = hc_page.evaluate(
+                """() => {
+                    const seg = document.querySelector('.agency-grade-seg');
+                    if (!seg) return null;
+                    const cs = window.getComputedStyle(seg);
+                    return {
+                        w: cs.borderTopWidth,
+                        rectW: seg.getBoundingClientRect().width,
+                    };
+                }"""
+            )
+            assert (
+                bar_border
+                and bar_border["rectW"] > 0
+                and bar_border["w"] != "0px"
+            ), f"Expected forced-colors border on grade seg: {bar_border}"
         hc_sw = hc_page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth + 1"
         )
@@ -1468,7 +1531,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         wait_until="networkidle",
     )
     dead_html = page.content()
-    assert "/sources" in dead_html
+    assert "/agencies" in dead_html
     assert "/station/usbrl-ctburlingame" in dead_html
     assert "/station/usnyc-nyp" in dead_html
     assert page.locator("#lookup-origin").count() == 1
@@ -1485,6 +1548,104 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         assert needle in page.inner_text("body"), (
             f"Expected {needle!r} on {route}"
         )
+
+
+def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
+    """Verifies /agencies filtering, drawers, and /explore?agency= links.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+    """
+    page.goto(
+        f"{base_url}/agencies?region=boston&mode=FERRY",
+        wait_until="networkidle",
+    )
+    status_text = page.locator(".agencies-status-text").inner_text()
+    assert "Showing 1 of 47" in status_text, (
+        f"Expected 1 Boston ferry feed, got: {status_text!r}"
+    )
+    assert page.locator("#mbta").count() == 1
+    assert page.locator("#bart").count() == 0
+
+    page.goto(f"{base_url}/agencies", wait_until="networkidle")
+    assert page.locator("article.agency-card[id]").count() >= 47
+    assert page.locator("#tokaido-shinkansen").count() == 1
+    search = page.locator("#agencies-search-input")
+    search.fill("Caltrain")
+    page.wait_for_function(
+        "document.querySelector('.agencies-status-text')"
+        "?.textContent?.includes('Showing 1 of 47')",
+        timeout=10000,
+    )
+    assert page.locator("#caltrain").count() == 1
+    caltrain_card = page.locator("#caltrain")
+    caltrain_text = caltrain_card.inner_text().lower()
+    assert "included" in caltrain_text
+    assert "excluded" in caltrain_text
+    caltrain_card.locator("details.agency-drawer summary").click()
+    assert "Peninsula Corridor" in (
+        caltrain_card.locator(".agency-drawer-panel").inner_text()
+    )
+
+    page.locator("button.agency-reset-btn").click()
+    page.wait_for_function(
+        "document.querySelector('.agencies-status-text')"
+        "?.textContent?.includes('Showing 47 of 47')",
+        timeout=10000,
+    )
+
+    mbta_cta = page.locator("#mbta a.agency-primary-btn")
+    mbta_cta.click()
+    page.wait_for_function(
+        "window.location.pathname.startsWith('/explore')"
+        " && window.location.search.includes('region=boston')"
+        " && window.location.search.includes('agency=mbta')",
+        timeout=15000,
+    )
+    page.wait_for_selector("a.explore-station-card", timeout=10000)
+    assert page.locator("a.explore-station-card").count() >= 5, (
+        "Expected MBTA stations when navigating from /agencies#mbta"
+    )
+
+    page.goto(
+        f"{base_url}/agencies?mode=METRO",
+        wait_until="networkidle",
+    )
+    assert page.locator("#path").count() == 1, (
+        "Expected PATH to appear under METRO filter"
+    )
+    assert page.locator("#rem").count() == 1, (
+        "Expected REM to appear under METRO filter"
+    )
+
+    page.goto(f"{base_url}/agencies", wait_until="networkidle")
+    amtrak_cta = page.locator("#amtrak a.agency-primary-btn")
+    amtrak_cta.click()
+    page.wait_for_function(
+        "window.location.pathname.startsWith('/explore')"
+        " && window.location.search.includes('agency=amtrak')",
+        timeout=15000,
+    )
+    assert "region=national" not in page.evaluate("window.location.search"), (
+        "Amtrak CTA must not restrict cross-region hubs with region=national"
+    )
+    page.wait_for_selector("a.explore-station-card", timeout=10000)
+    assert page.locator("a.explore-station-card").count() >= 10, (
+        "Expected Amtrak stations when navigating from /agencies#amtrak"
+    )
+
+    page.goto(
+        f"{base_url}/explore?region=nyc&agency=mta-subway",
+        wait_until="networkidle",
+    )
+    page.wait_for_selector("a.explore-station-card", timeout=10000)
+    assert "agency=mta-subway" in page.evaluate("window.location.search"), (
+        "Expected canonical ?agency=mta-subway to persist in /explore URL"
+    )
+    assert page.locator("a.explore-station-card").count() >= 10, (
+        "Expected NYC Subway stations for ?agency=mta-subway"
+    )
 
 
 def run_browser_e2e(base_url: str) -> None:
@@ -1514,7 +1675,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/",
             "/about",
             "/spec",
-            "/sources",
+            "/agencies",
             "/design",
             "/explore",
             "/station/ussfo-mlbr",
@@ -1962,7 +2123,8 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Removed section {forbidden_sec!r} rendered on /design"
             )
 
-        # 3. Wave 3 + Wave 2 semantic DOM, axe, keyboard, mobile, forced-colors
+        # 3. Wave 5/3/2 interactive, semantic DOM, axe, keyboard, mobile, HCM
+        verify_agencies_directory(page, base_url)
         verify_wave3_features(page, base_url)
         verify_semantic_dom(page, base_url)
         verify_axe_sweeps(page, base_url)

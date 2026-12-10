@@ -444,6 +444,8 @@ async function main(): Promise<void> {
             ...prevEntry,
             configSha256,
             checkedAt: nowIso,
+            status: 'ok',
+            consecutiveFailures: 0,
           };
         }
         return;
@@ -458,6 +460,8 @@ async function main(): Promise<void> {
         updatedAt:
           prevEntry?.zipSha256 === newSha ? prevEntry.updatedAt : nowIso,
         compiledAt: nowIso,
+        status: 'ok',
+        consecutiveFailures: 0,
       };
     } else if (f.url) {
       console.log(`[refresh-gtfs] Checking ${f.name} (${f.url})...`);
@@ -509,6 +513,8 @@ async function main(): Promise<void> {
             lastModified: outcome.lastModified ?? prevEntry.lastModified,
             configSha256,
             checkedAt: nowIso,
+            status: 'ok',
+            consecutiveFailures: 0,
           };
         }
         return;
@@ -526,6 +532,8 @@ async function main(): Promise<void> {
             lastModified: outcome.lastModified ?? prevEntry.lastModified,
             configSha256,
             checkedAt: nowIso,
+            status: 'ok',
+            consecutiveFailures: 0,
           };
         }
         return;
@@ -550,6 +558,8 @@ async function main(): Promise<void> {
         checkedAt: nowIso,
         updatedAt: zipUpdatedAt,
         compiledAt: nowIso,
+        status: 'ok',
+        consecutiveFailures: 0,
       };
     } else {
       return;
@@ -579,6 +589,15 @@ async function main(): Promise<void> {
   });
 
   for (const failure of failures) {
+    const prev = prevState.feeds[failure.feedId];
+    if (prev) {
+      nextFeedsState[failure.feedId] = {
+        ...prev,
+        checkedAt: nowIso,
+        status: 'error',
+        consecutiveFailures: (prev.consecutiveFailures ?? 0) + 1,
+      };
+    }
     console.error(
       `[refresh-gtfs] Feed '${failure.feedId}' refresh failed (preserving prior state):`,
       failure.error instanceof Error ? failure.error.message : failure.error,
@@ -604,7 +623,8 @@ async function main(): Promise<void> {
   if (
     changedFeeds.length === 0 &&
     !forceAll &&
-    existsSync(join(dataRoot, 'index.json'))
+    existsSync(join(dataRoot, 'index.json')) &&
+    existsSync(join(dataRoot, 'agencies.json'))
   ) {
     console.log(
       '[refresh-gtfs] 0 feeds changed upstream; skipping full assembly & R2 publish.',
@@ -625,6 +645,8 @@ async function main(): Promise<void> {
       feedsOutDir,
       '--out',
       dataRoot,
+      '--feed-state',
+      localStatePath,
       '--auto-date',
     ],
     {cwd: REPO_ROOT, stdio: 'inherit'},

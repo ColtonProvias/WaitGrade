@@ -284,6 +284,17 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       autoIndexRail: true,
       brtRouteShortNames: ['G', 'J'],
       defaultAllowTransfers: true,
+      agencyName: 'LA Metro',
+      agencyUrl: 'https://developer.metro.net',
+      termsUrl: 'https://developer.metro.net/terms',
+      licenseName: 'Open Data',
+      attributionText: 'Data provided by LA Metro.',
+      feedKind: 'gtfs-static-regular' as const,
+      coverage: {
+        includedSummary: 'G and J Line BRT.',
+        excludedSummary: 'Local bus routes.',
+        excludesLocalBus: true,
+      },
     };
     const shaA = computeFeedConfigSha256(baseFeed);
     const shaB = computeFeedConfigSha256({
@@ -370,6 +381,17 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
           railOnly: true,
           autoIndexRail: true,
           defaultAllowTransfers: true,
+          agencyName: 'BART',
+          agencyUrl: 'https://www.bart.gov/schedules/developers/gtfs',
+          termsUrl: 'https://www.bart.gov/siteinfo/api_dev_license',
+          licenseName: 'BART Developer License',
+          attributionText: 'Data provided by BART.',
+          feedKind: 'gtfs-static-regular' as const,
+          coverage: {
+            includedSummary: 'BART rapid transit.',
+            excludedSummary: 'AC Transit buses.',
+            excludesLocalBus: true,
+          },
         },
       ];
       expect(() =>
@@ -419,13 +441,18 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     const phases = partitionPublishPhases([
       'manifest.json',
       'index.json',
+      'agencies.json',
       'trips/a__b.json',
       'feed-state.json',
       'feeds/bart.schedule.capnp.bin',
       'stations/ussfo-embr.json',
       'transfers.capnp.bin',
     ]);
-    expect(phases.pointerFiles).toEqual(['feed-state.json', 'index.json']);
+    expect(phases.pointerFiles).toEqual([
+      'agencies.json',
+      'feed-state.json',
+      'index.json',
+    ]);
     expect(phases.dataFiles).toEqual([
       'feeds/bart.schedule.capnp.bin',
       'stations/ussfo-embr.json',

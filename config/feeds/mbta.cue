@@ -33,6 +33,7 @@ feeds: "mbta": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Massachusetts Bay Transportation Authority (MBTA)"
+	"websiteUrl":            "https://www.mbta.com/"
 	"agencyUrl":             "https://www.mbta.com/developers/gtfs"
 	"termsUrl":              "https://www.mbta.com/developers/gtfs"
 	"licenseName":           "MassDOT Developers License Agreement"
@@ -40,6 +41,11 @@ feeds: "mbta": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by the MBTA or MassDOT. Data is provided 'as is' without warranty."
 	"hostProvider":          "MBTA CDN (cdn.mbta.com)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "MBTA Subway (Red, Orange, Blue), Green Line & Mattapan light rail, all Commuter Rail lines, Silver Line BRT (SL1–SL5, SLW), and MBTA Ferries."
+		"excludedSummary":  "MBTA local, Crosstown, and express bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "Boat-Long"

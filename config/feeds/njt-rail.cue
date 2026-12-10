@@ -45,6 +45,7 @@ feeds: "njt-rail": {
 		]
 	}
 	"agencyName":            "NJ Transit Corporation (NJ Transit Rail)"
+	"websiteUrl":            "https://www.njtransit.com/"
 	"agencyUrl":             "https://developer.njtransit.com/"
 	"termsUrl":              "https://developer.njtransit.com/terms/"
 	"licenseName":           "NJ Transit Developer Terms and Conditions"
@@ -52,6 +53,11 @@ feeds: "njt-rail": {
 	"requiredDisclaimer":    "WaitGrade is not licensed by, affiliated with, or endorsed by NJ Transit. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":          "NJ Transit GTFS (njtransit.com)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All NJ Transit commuter rail lines plus Hudson-Bergen, Newark, and River LINE light rail."
+		"excludedSummary":  "All NJ Transit interstate and local bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "38174"

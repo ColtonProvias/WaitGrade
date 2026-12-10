@@ -15,6 +15,7 @@ feeds: "ace-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "San Joaquin Regional Rail Commission (Altamont Corridor Express)"
+	"websiteUrl":            "https://acerail.com/"
 	"agencyUrl":             "https://acerail.com/"
 	"termsUrl":              "https://acerail.com/schedules/"
 	"licenseName":           "ACE Public GTFS Schedule Data"
@@ -22,6 +23,11 @@ feeds: "ace-rail": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by SJRRC or Altamont Corridor Express (ACE). Schedule data is provided 'as is'."
 	"hostProvider":          "Mobility Database Mirror (SJRRC)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Altamont Corridor Express commuter rail (Stockton–Tri-Valley–Fremont–San Jose Diridon)."
+		"excludedSummary":  "ACE shuttle buses; weekday peak rail only (no weekend service)."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"73368": "Fremont, CA"
 		"73422": "Santa Clara, CA"

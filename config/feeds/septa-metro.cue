@@ -16,6 +16,8 @@ feeds: "septa-metro": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Southeastern Pennsylvania Transportation Authority (SEPTA)"
+	"operatorGroup":         "SEPTA"
+	"websiteUrl":            "https://www.septa.org/"
 	"agencyUrl":             "https://www3.septa.org/developer/"
 	"termsUrl":              "https://www.septa.org/terms-of-use/"
 	"licenseName":           "SEPTA GTFS Open Data Terms"
@@ -23,6 +25,11 @@ feeds: "septa-metro": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by SEPTA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "SEPTA Developer Portal (www3.septa.org)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "SEPTA Metro rapid transit (L Market–Frankford, B Broad Street, M Norristown High Speed) and trolley/light rail routes (T, D, G)."
+		"excludedSummary":  "All SEPTA local, express, and trackless trolley bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "32144"

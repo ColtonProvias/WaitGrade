@@ -18,6 +18,7 @@ feeds: "stm": {
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
 	"agencyName":            "Société de transport de Montréal (STM)"
+	"websiteUrl":            "https://www.stm.info/en"
 	"agencyUrl":             "https://www.stm.info/"
 	"termsUrl":              "https://www.stm.info/en/about/developers/terms-use"
 	"licenseName":           "STM Open Data Terms of Use"
@@ -25,6 +26,11 @@ feeds: "stm": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by the STM. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "STM Open Data"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All four Montreal Metro lines (Green, Orange, Yellow, Blue) plus Line 439 SRB Pie-IX BRT."
+		"excludedSummary":  "All STM local, frequent-network, express, and night bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "STATION_M158"

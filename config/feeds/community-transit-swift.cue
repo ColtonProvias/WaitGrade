@@ -18,6 +18,7 @@ feeds: "community-transit-swift": {
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
 	"agencyName":            "Community Transit"
+	"websiteUrl":            "https://www.communitytransit.org/swift"
 	"agencyUrl":             "https://www.communitytransit.org/"
 	"termsUrl":              "https://www.communitytransit.org/open-data"
 	"licenseName":           "Community Transit Open Data"
@@ -25,6 +26,11 @@ feeds: "community-transit-swift": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by Community Transit. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Community Transit Open Data"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Community Transit Swift Blue, Swift Green, and Swift Orange BRT lines."
+		"excludedSummary":  "Community Transit local, commuter, and Double Tall bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"185i5":  "Shoreline, WA"
 		"avtc":   "Shoreline, WA"

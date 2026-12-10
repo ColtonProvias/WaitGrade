@@ -15,6 +15,8 @@ feeds: "up-express": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"agencyName":            "Metrolinx / Union Pearson Express"
+	"operatorGroup":         "Metrolinx"
+	"websiteUrl":            "https://www.upexpress.com/"
 	"agencyUrl":             "https://www.upexpress.com/"
 	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"
 	"licenseName":           "Metrolinx Open Data"
@@ -22,6 +24,11 @@ feeds: "up-express": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by Metrolinx or UP Express. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Metrolinx Open Data"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Union Pearson Express dedicated airport rail link (Toronto Union–Bloor–Weston–Pearson Airport)."
+		"excludedSummary":  "Airport rail link only; local TTC and MiWay buses are excluded."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"PA": "Mississauga, ON"
 	}

@@ -13,7 +13,9 @@ use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard}
 use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
 use gtfs_compiler::assemble::{run_compile, CompileInput};
-use gtfs_compiler::config::{FeedDataConfig, LoadedDataConfig, RegionId};
+use gtfs_compiler::config::{
+    CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId,
+};
 use gtfs_compiler::gtfs::{
     apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter,
     build_schedule_shard_with_options, GtfsFeed, RouteFilter,
@@ -262,14 +264,21 @@ fn compile_mini_gtfs_fixture_deterministic() {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: None,
-        agency_url: None,
-        terms_url: None,
-        license_name: None,
-        attribution_text: None,
+        agency_name: "Beta Transit".to_string(),
+        operator_group: None,
+        website_url: Some("https://example.org/beta".to_string()),
+        agency_url: "https://example.org/beta".to_string(),
+        terms_url: "https://example.org/terms".to_string(),
+        license_name: "CC BY 4.0".to_string(),
+        attribution_text: "Data provided by Beta Transit.".to_string(),
         required_disclaimer: None,
         host_provider: None,
-        feed_kind: None,
+        feed_kind: "gtfs-static-regular".to_string(),
+        coverage: CoverageSummaryConfig {
+            included_summary: "Beta rail line.".to_string(),
+            excluded_summary: "Local bus routes.".to_string(),
+            excludes_local_bus: true,
+        },
         route_tiers: None,
         stop_cities: None,
         stop_locodes: None,
@@ -484,6 +493,47 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         ts_map.keys().collect::<Vec<_>>(),
         "Rust compiler file set differs from TS baseline"
     );
+
+    let agencies_bytes = map_a
+        .get("agencies.json")
+        .expect("compiled output missing agencies.json");
+    let agencies_val: Value =
+        serde_json::from_slice(agencies_bytes).expect("parse agencies.json");
+    let feeds_arr = agencies_val["feeds"].as_array().expect("feeds array");
+    assert_eq!(feeds_arr.len(), 47, "expected 47 official feeds");
+    assert_eq!(
+        agencies_val["curated"].as_array().expect("curated array").len(),
+        1,
+        "expected 1 curated benchmark"
+    );
+    assert_eq!(
+        agencies_val["regions"].as_array().expect("regions array").len(),
+        12,
+        "expected 12 regions in agencies.json"
+    );
+    let mbta_entry = feeds_arr
+        .iter()
+        .find(|f| f["id"] == "mbta")
+        .expect("mbta entry in agencies.json");
+    assert!(
+        mbta_entry["modes"].as_array().expect("mbta modes").len() >= 4,
+        "expected MBTA to expose >= 4 distinct modes"
+    );
+    for f in feeds_arr {
+        let st_count = f["stationCount"].as_u64().expect("stationCount");
+        let dist = &f["gradeDistribution"];
+        let dist_sum = dist["A"].as_u64().unwrap_or(0)
+            + dist["B"].as_u64().unwrap_or(0)
+            + dist["C"].as_u64().unwrap_or(0)
+            + dist["D"].as_u64().unwrap_or(0)
+            + dist["F"].as_u64().unwrap_or(0)
+            + dist["dash"].as_u64().unwrap_or(0);
+        assert_eq!(
+            dist_sum, st_count,
+            "gradeDistribution sum must equal stationCount for {}",
+            f["id"]
+        );
+    }
 
     let mut diffs = Vec::new();
     for (rel, rust_bytes) in &map_a {

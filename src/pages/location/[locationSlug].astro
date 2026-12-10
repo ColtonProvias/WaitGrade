@@ -2,123 +2,107 @@
 import {REGIONS} from '../../core/constants.js';
 import {LocationStationList} from '../../islands/LocationStationList.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import {
-  applyEdgePageHeaders,
-  canonicalRedirectResponse,
-  loadEdgeIndex,
-} from '../../data/edge.js';
+import {getSiteIndex} from '../../data/local.js';
 
-export const prerender = false;
+export const prerender = true;
 
-const {locationSlug} = Astro.params;
-const rawSlug = (locationSlug ?? '').trim();
-const cleanSlug = rawSlug.toLowerCase();
+export function getStaticPaths() {
+  const index = getSiteIndex();
+  const byCitySlug = new Map<string, Array<(typeof index.stations)[number]>>();
+  for (const st of index.stations) {
+    if (!st.citySlug) {
+      continue;
+    }
+    const list = byCitySlug.get(st.citySlug);
+    if (list) {
+      list.push(st);
+    } else {
+      byCitySlug.set(st.citySlug, [st]);
+    }
+  }
 
-const index = await loadEdgeIndex(Astro.request);
-const matching = cleanSlug
-  ? (index?.stations ?? []).filter((s) => s.citySlug === cleanSlug)
-  : [];
-
-const sortedStations = [...matching].sort(
-  (a, b) =>
-    (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
-    a.name.localeCompare(b.name),
-);
-
-if (index && sortedStations.length > 0 && rawSlug !== cleanSlug) {
-  return canonicalRedirectResponse(`/location/${cleanSlug}${Astro.url.search}`);
+  return Array.from(byCitySlug.entries()).map(([locationSlug, matching]) => {
+    const sortedStations = [...matching].sort(
+      (a, b) =>
+        (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
+    const cityName = sortedStations[0]?.city ?? locationSlug;
+    const primaryRegionId = sortedStations[0]?.region;
+    const primaryRegionLabel =
+      REGIONS.find((r) => r.id === primaryRegionId)?.label ?? primaryRegionId;
+    const serviceList = Array.from(
+      new Set(sortedStations.flatMap((s) => s.services)),
+    ).slice(0, 8);
+    return {
+      params: {locationSlug},
+      props: {
+        cityName,
+        primaryRegionId,
+        primaryRegionLabel,
+        serviceList,
+        sortedStations,
+      },
+    };
+  });
 }
 
-const cityName = sortedStations[0]?.city ?? cleanSlug;
-const primaryRegionId = sortedStations[0]?.region;
-const primaryRegionLabel =
-  REGIONS.find((r) => r.id === primaryRegionId)?.label ?? primaryRegionId;
-const serviceList = Array.from(
-  new Set(sortedStations.flatMap((s) => s.services)),
-).slice(0, 8);
-
-applyEdgePageHeaders(Astro.response, sortedStations.length > 0, index === null);
+const {
+  cityName,
+  primaryRegionId,
+  primaryRegionLabel,
+  serviceList,
+  sortedStations,
+} = Astro.props;
 ---
 
 <BaseLayout
-  title={
-    sortedStations.length > 0
-      ? `${cityName} — Stations | WaitGrade`
-      : 'Location not found — WaitGrade'
-  }
-  description={
-    sortedStations.length > 0
-      ? `WaitGrade transit station directory for ${cityName} (${sortedStations.length} indexed ${sortedStations.length === 1 ? 'station' : 'stations'}).`
-      : 'No indexed WaitGrade transit stations matched this location.'
-  }
+  title={`${cityName} — Stations | WaitGrade`}
+  description={`WaitGrade transit station directory for ${cityName} (${sortedStations.length} indexed ${sortedStations.length === 1 ? 'station' : 'stations'}).`}
   activeNav="stations"
-  noindex={sortedStations.length === 0}
 >
   <div class="container-wide page-main">
-    {sortedStations.length === 0 ? (
-      <section class="empty-state">
-        <h1>Location not found</h1>
-        <p class="mt-sm">
-          No indexed transit stations matched <code>{cleanSlug}</code>.
-          WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
-          across 10 North American metros, Amtrak, and Shinkansen.
-        </p>
-        <p class="mt-md">
-          <a href="/explore" class="link">
-            Browse station directory <span aria-hidden="true">→</span>
-          </a>{' '}
-          ·{' '}
-          <a href="/sources" class="link">
-            Covered agencies
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      <span aria-hidden="true">›</span>
+      <a href="/explore">Stations</a>
+      {primaryRegionId && primaryRegionLabel && (
+        <>
+          <span aria-hidden="true">›</span>
+          <a href={`/explore?region=${primaryRegionId}`}>
+            {primaryRegionLabel}
           </a>
-        </p>
-      </section>
-    ) : (
-      <>
-        <nav class="crumb" aria-label="Breadcrumb">
-          <a href="/">Home</a>
-          <span aria-hidden="true">›</span>
-          <a href="/explore">Stations</a>
-          {primaryRegionId && primaryRegionLabel && (
-            <>
-              <span aria-hidden="true">›</span>
-              <a href={`/explore?region=${primaryRegionId}`}>
-                {primaryRegionLabel}
-              </a>
-            </>
-          )}
-          <span aria-hidden="true">›</span>
-          <span aria-current="page">{cityName}</span>
-        </nav>
+        </>
+      )}
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{cityName}</span>
+    </nav>
 
-        <header class="loc-header">
-          <div class="loc-header-row">
-            <div>
-              <h1>{cityName}</h1>
-              <p class="loc-subtitle">
-                {sortedStations.length}{' '}
-                {sortedStations.length === 1 ? 'station' : 'stations'} indexed
-                {serviceList.length > 0 ? ` · ${serviceList.join(' · ')}` : ''}
-              </p>
-            </div>
-            {primaryRegionId && primaryRegionLabel && (
-              <a
-                href={`/explore?region=${primaryRegionId}`}
-                class="soft-chip chip-action loc-region-link"
-              >
-                Explore all {primaryRegionLabel}{' '}
-                <span aria-hidden="true">→</span>
-              </a>
-            )}
-          </div>
-        </header>
+    <header class="loc-header">
+      <div class="loc-header-row">
+        <div>
+          <h1>{cityName}</h1>
+          <p class="loc-subtitle">
+            {sortedStations.length}{' '}
+            {sortedStations.length === 1 ? 'station' : 'stations'} indexed
+            {serviceList.length > 0 ? ` · ${serviceList.join(' · ')}` : ''}
+          </p>
+        </div>
+        {primaryRegionId && primaryRegionLabel && (
+          <a
+            href={`/explore?region=${primaryRegionId}`}
+            class="soft-chip chip-action loc-region-link"
+          >
+            Explore all {primaryRegionLabel} <span aria-hidden="true">→</span>
+          </a>
+        )}
+      </div>
+    </header>
 
-        <LocationStationList
-          client:load
-          city={cityName}
-          stations={sortedStations}
-        />
-      </>
-    )}
+    <LocationStationList
+      client:load
+      city={cityName}
+      stations={sortedStations}
+    />
   </div>
 </BaseLayout>

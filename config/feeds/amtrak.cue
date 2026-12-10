@@ -32,6 +32,7 @@ feeds: "amtrak": {
 		]
 	}
 	"agencyName":            "National Railroad Passenger Corporation (Amtrak)"
+	"websiteUrl":            "https://www.amtrak.com/"
 	"agencyUrl":             "https://www.amtrak.com/"
 	"termsUrl":              "https://www.amtrak.com/terms-of-use.html"
 	"licenseName":           "Amtrak GTFS Schedule Feed"
@@ -39,6 +40,11 @@ feeds: "amtrak": {
 	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Amtrak. Schedule data is provided as is without warranty."
 	"hostProvider":          "Amtrak GTFS (content.amtrak.com)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Amtrak Northeast Corridor (Acela & Northeast Regional), state-supported corridors, and national long-distance rail."
+		"excludedSummary":  "Amtrak Thruway connecting motorcoaches and local transit buses."
+		"excludesLocalBus": true
+	}
 	"routeTiers": [
 		{
 			"slug":    "acela"

@@ -10,7 +10,7 @@ import {waitgradeLogoSvg} from '../design-system/logo.js';
 export interface Props {
   title: string;
   description?: string;
-  activeNav?: 'home' | 'stations' | 'about' | 'none';
+  activeNav?: 'home' | 'stations' | 'agencies' | 'about' | 'none';
   whiteBg?: boolean;
   ogImage?: string;
   ogImageAlt?: string;
@@ -84,6 +84,13 @@ const year = new Date().getFullYear();
             Stations
           </a>
           <a
+            href="/agencies"
+            aria-current={activeNav === 'agencies' ? 'page' : undefined}
+            class={`calm-nav-link${activeNav === 'agencies' ? ' is-active' : ''}`}
+          >
+            Agencies
+          </a>
+          <a
             href="/about"
             aria-current={activeNav === 'about' ? 'page' : undefined}
             class={`calm-nav-link${activeNav === 'about' ? ' is-active' : ''}`}
@@ -117,6 +124,10 @@ const year = new Date().getFullYear();
             {' '}
             Stations{' '}
           </a>
+          <a href="/agencies" class="link">
+            {' '}
+            Agencies &amp; Sources{' '}
+          </a>
           <a href="/about" class="link">
             {' '}
             Methodology{' '}
@@ -124,10 +135,6 @@ const year = new Date().getFullYear();
           <a href="/spec" class="link">
             {' '}
             Full Spec{' '}
-          </a>
-          <a href="/sources" class="link">
-            {' '}
-            Data Sources{' '}
           </a>
           <a href="/design" class="link">
             {' '}
@@ -138,7 +145,10 @@ const year = new Date().getFullYear();
       <div class="site-footer-disclaimer">
         Independent project — not affiliated with, sponsored by, or endorsed by
         any transit agency. Grades reflect published schedules, not real-time
-        operations or fares.
+        operations or fares.{' '}
+        <a href="/agencies#terms" class="link">
+          Terms &amp; disclaimers
+        </a>
       </div>
     </footer>
   </body>

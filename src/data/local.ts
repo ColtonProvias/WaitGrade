@@ -1,8 +1,13 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import type {SiteIndex, TripSnapshot} from '../core/types.js';
+import type {
+  AgenciesDirectoryData,
+  SiteIndex,
+  TripSnapshot,
+} from '../core/types.js';
 
 let cachedSiteIndex: {root: string; value: SiteIndex} | null = null;
+let cachedAgencies: {root: string; value: AgenciesDirectoryData} | null = null;
 
 function dataRoot(): string {
   return join(process.cwd(), 'public', 'data', 'v1');
@@ -34,6 +39,26 @@ export function getSiteIndex(): SiteIndex {
   }
   cachedSiteIndex = {root, value: idx};
   return idx;
+}
+
+/**
+ * Loads and memoizes the build-time derived agency and scope manifest from
+ * `public/data/v1/agencies.json` for the active workspace root.
+ * Throws an actionable setup error when static snapshots have not been compiled.
+ */
+export function getAgenciesDirectory(): AgenciesDirectoryData {
+  const root = dataRoot();
+  if (cachedAgencies && cachedAgencies.root === root) {
+    return cachedAgencies.value;
+  }
+  const dir = readJsonOrNull<AgenciesDirectoryData>('agencies.json');
+  if (!dir) {
+    throw new Error(
+      'Missing public/data/v1/agencies.json — run `npm run pull:data` (or `npm run compile:shards`) first.',
+    );
+  }
+  cachedAgencies = {root, value: dir};
+  return dir;
 }
 
 /**

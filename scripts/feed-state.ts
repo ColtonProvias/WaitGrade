@@ -11,6 +11,8 @@ export interface FeedStateEntry {
   checkedAt: string;
   updatedAt: string;
   compiledAt?: string;
+  status?: 'ok' | 'error';
+  consecutiveFailures?: number;
 }
 
 /** Root structure persisted at `v1/feed-state.json` and `.cache/feeds/feed-state.json`. */

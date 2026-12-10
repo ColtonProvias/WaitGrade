@@ -771,6 +771,8 @@ pub struct FeedScheduleShard {
     #[serde(default)]
     pub default_service_class: DefaultServiceClass,
     pub dates: ServiceDates,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calendar_end_date: Option<String>,
     pub stops: Vec<FeedStopRecord>,
     pub routes: Vec<FeedRouteRecord>,
     pub patterns: Vec<Vec<usize>>,

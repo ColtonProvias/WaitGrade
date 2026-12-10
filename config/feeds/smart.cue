@@ -21,6 +21,7 @@ feeds: "smart": {
 		"defaultColor":     "#007A3D"
 	}
 	"agencyName":            "Sonoma-Marin Area Rail Transit District (SMART)"
+	"websiteUrl":            "https://www.sonomamarintrain.org/"
 	"agencyUrl":             "https://www.sonomamarintrain.org/"
 	"termsUrl":              "https://www.sonomamarintrain.org/"
 	"licenseName":           "SMART GTFS Schedule Feed"
@@ -28,6 +29,11 @@ feeds: "smart": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by SMART. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Trillium / Optibus"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "SMART passenger rail corridor across Sonoma and Marin counties (Larkspur–Santa Rosa Airport–Windsor)."
+		"excludedSummary":  "SMART Connect shuttles and Sonoma/Marin local transit buses."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"3478094": "Santa Rosa, CA"
 		"3478098": "Santa Rosa, CA"

@@ -15,6 +15,7 @@ feeds: "vre": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Virginia Railway Express (VRE)"
+	"websiteUrl":            "https://www.vre.org/"
 	"agencyUrl":             "https://www.vre.org/"
 	"termsUrl":              "https://www.vre.org/about/gtfs/"
 	"licenseName":           "VRE Public GTFS Schedule Data"
@@ -22,6 +23,11 @@ feeds: "vre": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by VRE. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "VRE CDN (gtfs.vre.org)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Virginia Railway Express Fredericksburg and Manassas commuter rail lines into Alexandria, Crystal City, L'Enfant, and Washington Union Station."
+		"excludedSummary":  "Rail-only weekday commuter feed; Northern Virginia local and commuter buses are excluded."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"00000000000000000000000000000003": "Arlington, VA"
 		"00000000000000000000000000000004": "Alexandria, VA"

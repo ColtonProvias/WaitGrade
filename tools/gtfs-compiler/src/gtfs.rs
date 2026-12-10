@@ -959,6 +959,59 @@ impl GtfsFeed {
         }
     }
 
+    /// Returns the latest scheduled service date (`YYYY-MM-DD`) from `calendar.txt` and
+    /// `calendar_dates.txt` (`exception_type == "1"`), preferring services used by retained trips.
+    pub fn calendar_end_date(&self) -> Option<String> {
+        let used_services: HashSet<&str> = self
+            .trips
+            .values()
+            .map(|t| t.service_id.as_str())
+            .collect();
+
+        let compute_max = |filter_used: bool| -> Option<i64> {
+            let mut max_day: Option<i64> = None;
+            let mut push_day = |d: i64| {
+                max_day = Some(match max_day {
+                    Some(prev) => prev.max(d),
+                    None => d,
+                });
+            };
+            for row in &self.calendar {
+                if filter_used && !used_services.contains(row.service_id.as_str()) {
+                    continue;
+                }
+                if row.end_date.len() == 8 {
+                    if let Some(d) = parse_gtfs_ymd_days(&row.end_date) {
+                        push_day(d);
+                    }
+                }
+            }
+            for (ds, ex_list) in &self.calendar_dates {
+                if ds.len() != 8 {
+                    continue;
+                }
+                let Some(d) = parse_gtfs_ymd_days(ds) else {
+                    continue;
+                };
+                for ex in ex_list {
+                    if ex.exception_type != "1" {
+                        continue;
+                    }
+                    if filter_used && !used_services.contains(ex.service_id.as_str()) {
+                        continue;
+                    }
+                    push_day(d);
+                    break;
+                }
+            }
+            max_day
+        };
+
+        compute_max(!used_services.is_empty())
+            .or_else(|| compute_max(false))
+            .map(format_iso_days)
+    }
+
     pub fn apply_stop_canonical_map(
         &mut self,
         remap: &HashMap<String, String>,
@@ -1857,6 +1910,7 @@ pub fn build_schedule_shard_with_options(
             saturday: rep_dates.saturday.date.clone(),
             sunday: rep_dates.sunday.date.clone(),
         },
+        calendar_end_date: feed.calendar_end_date(),
         stops,
         routes,
         patterns,
@@ -2096,5 +2150,44 @@ mod tests {
         // pickup_type=1 on S2/S3 & drop_off_type=1 on S1 preserved in pattern_flags
         let flags = shard.pattern_flags.expect("pattern flags present");
         assert_eq!(flags[0], vec![2, 1, 1]);
+        assert_eq!(shard.calendar_end_date.as_deref(), Some("2020-02-29"));
+    }
+
+    #[test]
+    fn calendar_end_date_respects_added_service_and_ignores_removals() {
+        let zip_bytes = build_test_zip(&[
+            (
+                "stops.txt",
+                "stop_id,stop_name,stop_lat,stop_lon\nS1,Start,37.7,-122.4\nS2,End,37.8,-122.4\n",
+            ),
+            (
+                "routes.txt",
+                "route_id,route_short_name,route_long_name,route_type\nR1,1,Main,2\n",
+            ),
+            (
+                "calendar.txt",
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n\
+                 WD,1,1,1,1,1,0,0,20261201,20270315\n",
+            ),
+            (
+                "calendar_dates.txt",
+                "service_id,date,exception_type\n\
+                 WD,20270401,1\n\
+                 WD,20270501,2\n\
+                 UNUSED,20280101,1\n",
+            ),
+            ("trips.txt", "route_id,service_id,trip_id\nR1,WD,T1\n"),
+            (
+                "stop_times.txt",
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n\
+                 T1,08:00:00,08:00:00,S1,1\n\
+                 T1,08:15:00,08:15:00,S2,2\n",
+            ),
+        ]);
+
+        let feed =
+            GtfsFeed::from_zip_bytes_with_filter("CalEnd", &zip_bytes, &RouteFilter::default())
+                .expect("parse zip");
+        assert_eq!(feed.calendar_end_date().as_deref(), Some("2027-04-01"));
     }
 }

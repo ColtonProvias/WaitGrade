@@ -13,6 +13,28 @@ import (
 targetDate:    schema.#IsoDate
 cityLocodeMap: {[string]: schema.#Locode}
 
+regionMeta: {
+	"nyc":          schema.#RegionMeta
+	"bay-area":     schema.#RegionMeta
+	"chicago":      schema.#RegionMeta
+	"boston":       schema.#RegionMeta
+	"dc-baltimore": schema.#RegionMeta
+	"philadelphia": schema.#RegionMeta
+	"los-angeles":  schema.#RegionMeta
+	"toronto":      schema.#RegionMeta
+	"seattle":      schema.#RegionMeta
+	"montreal":     schema.#RegionMeta
+	"national":     schema.#RegionMeta
+	"japan":        schema.#RegionMeta
+}
+regionMeta: [schema.#RegionId]: schema.#RegionMeta
+
+_regionOrderUnique: {
+	for rId, rm in regionMeta {
+		"\(rm.order)": rId
+	}
+}
+
 allFeeds: [string]~(ID,_): schema.#FeedConfig & {id: ID}
 allFeeds: feeds.feeds
 

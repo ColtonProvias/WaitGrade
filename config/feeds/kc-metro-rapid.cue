@@ -18,6 +18,7 @@ feeds: "kc-metro-rapid": {
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
 	"agencyName":            "King County Metro Transit & Seattle Streetcar"
+	"websiteUrl":            "https://kingcounty.gov/en/dept/metro"
 	"agencyUrl":             "https://kingcounty.gov/en/dept/metro"
 	"termsUrl":              "https://kingcounty.gov/en/dept/metro/rider-tools/mobile-and-web-apps"
 	"licenseName":           "King County Metro Open Data"
@@ -25,6 +26,11 @@ feeds: "kc-metro-rapid": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by King County Metro or the City of Seattle. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "OneBusAway / Sound Transit"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "King County Metro RapidRide A–H BRT lines, Seattle Streetcar (First Hill & South Lake Union), and King County Water Taxi (West Seattle & Vashon)."
+		"excludedSummary":  "King County Metro local, express, and trolleybus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "1907"
