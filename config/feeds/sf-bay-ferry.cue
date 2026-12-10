@@ -15,7 +15,6 @@ feeds: "sf-bay-ferry": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Bay Area, CA · SF Bay Ferry"
 	"agencyName":            "San Francisco Bay Area Water Emergency Transportation Authority (WETA / SF Bay Ferry)"
 	"agencyUrl":             "https://sanfranciscobayferry.com/"
 	"termsUrl":              "https://sanfranciscobayferry.com/terms-of-use/"

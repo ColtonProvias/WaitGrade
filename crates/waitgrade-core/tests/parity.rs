@@ -294,27 +294,29 @@ fn unit_v02_hub_penalty_periods_and_generalized_pareto() {
 
 #[test]
 fn round_trip_caltrain_fixture_capnp_deterministic() {
-    let path = resolve_fixture("caltrain.schedule.json");
-    let raw = fs::read(&path).expect("read caltrain fixture");
-    let json_shard: FeedScheduleShard = serde_json::from_slice(&raw).expect("parse caltrain JSON");
+    let path = resolve_fixture("caltrain.schedule.capnp.bin");
+    let raw = fs::read(&path).expect("read caltrain capnp fixture");
+    let decoded_a = read_shard_capnp(&raw).expect("decode caltrain capnp");
+    let loaded_a = LoadedShard::from_bytes(&raw).expect("load caltrain capnp");
 
-    let bin1 = write_shard_capnp(&json_shard).expect("encode capnp 1");
-    let bin2 = write_shard_capnp(&json_shard).expect("encode capnp 2");
+    let bin1 = write_shard_capnp(&decoded_a).expect("encode capnp 1");
+    let bin2 = write_shard_capnp(&decoded_a).expect("encode capnp 2");
     assert_eq!(
         bin1, bin2,
         "Cap'n Proto serialization must be byte-identical"
     );
     assert_eq!(bin1.len() % 8, 0);
 
-    let decoded = read_shard_capnp(&bin1).expect("decode capnp");
-    assert_eq!(decoded.feed_id, json_shard.feed_id);
-    assert_eq!(decoded.stops.len(), json_shard.stops.len());
-    assert_eq!(decoded.routes.len(), json_shard.routes.len());
-    assert_eq!(decoded.patterns, json_shard.patterns);
-    assert_eq!(decoded.offsets, json_shard.offsets);
-    assert_eq!(decoded.weekday.len(), json_shard.weekday.len());
-    assert_eq!(decoded.saturday.len(), json_shard.saturday.len());
-    assert_eq!(decoded.sunday.len(), json_shard.sunday.len());
+    let decoded = read_shard_capnp(&bin1).expect("decode v2 capnp");
+    assert_eq!(decoded.feed_id, decoded_a.feed_id);
+    assert_eq!(decoded.stops.len(), decoded_a.stops.len());
+    assert_eq!(decoded.routes.len(), decoded_a.routes.len());
+    assert_eq!(decoded.patterns, decoded_a.patterns);
+    assert_eq!(decoded.offsets, decoded_a.offsets);
+    assert_eq!(decoded.weekday.len(), decoded_a.weekday.len());
+    assert_eq!(decoded.saturday.len(), decoded_a.saturday.len());
+    assert_eq!(decoded.sunday.len(), decoded_a.sunday.len());
+    assert_eq!(decoded.tz_offset_min, loaded_a.tz_offset_min);
 
     let loaded = LoadedShard::from_bytes(&bin1).expect("LoadedShard");
     let eval = evaluate_pair_from_shard(
@@ -340,6 +342,8 @@ fn round_trip_caltrain_fixture_capnp_deterministic() {
         }],
     )
     .expect("Sunnyvale -> SF trip");
+    assert_eq!(trip.source_kind, waitgrade_core::types::SourceKind::Gtfs);
+    assert_eq!(trip.feed_ids.as_deref(), Some(&["caltrain".to_string()][..]));
     let periods = trip
         .combined
         .weekday_periods
@@ -368,17 +372,12 @@ fn parity_golden_20_corridors_from_capnp_shards() {
         if path
             .file_name()
             .and_then(|n| n.to_str())
-            .is_some_and(|n| n.ends_with(".schedule.json"))
+            .is_some_and(|n| n.ends_with(".schedule.capnp.bin"))
         {
-            let json_shard: FeedScheduleShard =
-                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            let capnp_bytes = write_shard_capnp(&json_shard).unwrap();
-            let restored = read_shard_capnp(&capnp_bytes).unwrap();
-            assert_eq!(restored.feed_id, json_shard.feed_id);
-            assert_eq!(restored.patterns, json_shard.patterns);
-            assert_eq!(restored.offsets, json_shard.offsets);
-            assert_eq!(restored.weekday.len(), json_shard.weekday.len());
-            let loaded = LoadedShard::from_bytes(&capnp_bytes).unwrap();
+            let bytes = fs::read(&path).unwrap();
+            let loaded = LoadedShard::from_bytes(&bytes).unwrap();
+            let decoded = read_shard_capnp(&bytes).unwrap();
+            assert_eq!(decoded.feed_id, loaded.feed_id);
             shards.insert(loaded.feed_id.clone(), loaded);
         }
     }
@@ -481,12 +480,9 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
         if path
             .file_name()
             .and_then(|n| n.to_str())
-            .is_some_and(|n| n.ends_with(".schedule.json"))
+            .is_some_and(|n| n.ends_with(".schedule.capnp.bin"))
         {
-            let json_shard: FeedScheduleShard =
-                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            let bin = write_shard_capnp(&json_shard).unwrap();
-            let loaded = LoadedShard::from_bytes(&bin).unwrap();
+            let loaded = LoadedShard::from_bytes(&fs::read(&path).unwrap()).unwrap();
             shards.insert(loaded.feed_id.clone(), loaded);
         }
     }
@@ -637,7 +633,7 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
         }
         let expected: TripSnapshot =
             serde_json::from_slice(&fs::read(&snap_path).unwrap()).unwrap();
-        if expected.source.to_ascii_lowercase().contains("curated") {
+        if expected.source_kind == waitgrade_core::types::SourceKind::CuratedEstimate {
             continue;
         }
 
@@ -750,7 +746,9 @@ fn make_synth_shard(
         name: name.to_string(),
         default_mode: mode,
         allow_transfers: true,
-        tz_offset_min: Some(tz_offset_min),
+        tz_offset_min,
+        is_multi_timezone: false,
+        default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -778,6 +776,12 @@ fn make_synth_shard(
                 tier_slug: None,
                 tier_name: None,
                 tier_tagline: None,
+                service_key: None,
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: None,
             })
             .collect(),
         patterns,
@@ -934,34 +938,69 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
         }],
     );
 
-    // Amtrak (-300 ET): SJC 10:35 ET (07:35 PT) -> EMY 12:00 ET; EMY 12:30 ET -> CHI +2d 16:00 ET;
-    // CHI 18:30 ET -> PGH +1d 05:00 ET; PGH 07:10 ET -> GNB 07:50 ET
-    let am = make_synth_shard(
-        "amtrak",
-        "Amtrak",
-        ModeCode::Rail,
-        -300,
-        vec![
+    let am_raw = FeedScheduleShard {
+        feed_id: "amtrak".to_string(),
+        name: "Amtrak".to_string(),
+        default_mode: ModeCode::Rail,
+        allow_transfers: true,
+        tz_offset_min: -300,
+        is_multi_timezone: true,
+        default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
+        dates: ServiceDates {
+            weekday: "2026-12-09".to_string(),
+            saturday: "2026-12-12".to_string(),
+            sunday: "2026-12-13".to_string(),
+        },
+        stops: vec![
             ("SJC", "San Jose Diridon", 37.330, -121.902),
             ("EMY", "Emeryville", 37.840, -122.292),
             ("CHI", "Chicago Union", 41.878, -87.640),
             ("PGH", "Pittsburgh", 40.445, -79.991),
             ("GNB", "Greensburg, PA", 40.305, -79.546),
-        ],
-        vec![
+        ]
+        .into_iter()
+        .map(|(id, sname, lat, lon)| FeedStopRecord {
+            id: id.to_string(),
+            code: None,
+            slug: id.to_string(),
+            name: sname.to_string(),
+            lat,
+            lon,
+            tz_offset_min: None,
+        })
+        .collect(),
+        routes: vec![
             ("CC", "Capitol Corridor"),
             ("CZ", "California Zephyr"),
             ("FL", "Floridian"),
             ("PN", "Pennsylvanian"),
-        ],
-        vec![vec![0, 1], vec![1, 2], vec![2, 3], vec![3, 4]],
-        vec![
+        ]
+        .into_iter()
+        .map(|(id, sn)| FeedRouteRecord {
+            id: id.to_string(),
+            short_name: sn.to_string(),
+            long_name: sn.to_string(),
+            mode: ModeCode::Rail,
+            tier_slug: None,
+            tier_name: None,
+            tier_tagline: None,
+            service_key: None,
+            display_short_name: None,
+            display_long_name: None,
+            color: None,
+            text_color: None,
+            sort_rank: None,
+        })
+        .collect(),
+        patterns: vec![vec![0, 1], vec![1, 2], vec![2, 3], vec![3, 4]],
+        pattern_flags: None,
+        offsets: vec![
             vec![0.0, 85.0],
             vec![0.0, 3090.0],
             vec![0.0, 630.0],
             vec![0.0, 40.0],
         ],
-        vec![
+        weekday: vec![
             CompactTripTuple {
                 route_idx: 0,
                 pattern_idx: 0,
@@ -991,7 +1030,10 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
                 arr_off_idx: None,
             },
         ],
-    );
+        saturday: Vec::new(),
+        sunday: Vec::new(),
+    };
+    let am = LoadedShard::from_json_shard(&am_raw).expect("build amtrak synth shard");
 
     let tg = TransferGraphFile {
         schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
@@ -1133,7 +1175,9 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
         name: "Amtrak".to_string(),
         default_mode: ModeCode::Rail,
         allow_transfers: true,
-        tz_offset_min: Some(-300),
+        tz_offset_min: -300,
+        is_multi_timezone: true,
+        default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -1176,6 +1220,12 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
             tier_slug: None,
             tier_name: None,
             tier_tagline: None,
+            service_key: None,
+            display_short_name: None,
+            display_long_name: None,
+            color: None,
+            text_color: None,
+            sort_rank: None,
         }],
         patterns: vec![vec![0, 1]],
         pattern_flags: None,

@@ -6,19 +6,24 @@ use std::io::{Cursor, Read};
 
 use indexmap::IndexMap;
 use waitgrade_core::headway::{haversine_km, js_round, round_to};
+use waitgrade_core::service_lines::{
+    normalize_hex_color, pick_accessible_text_color, DEFAULT_ROUTE_COLOR,
+};
 use waitgrade_core::shard_io::{
     iana_to_standard_offset_min, infer_na_tz_offset_from_coords, STOP_FLAG_NO_DROPOFF,
     STOP_FLAG_NO_PICKUP,
 };
 use waitgrade_core::types::{
-    CompactTripTuple, FeedRouteRecord, FeedScheduleShard, FeedStopRecord, ModeCode, ServiceDates,
+    CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
+    ModeCode, ServiceDates,
 };
 use zip::ZipArchive;
 
 use crate::calendar::{
     dow_sun0, format_iso_days, format_ymd_days, parse_gtfs_ymd_days, parse_iso_days,
+    today_utc_days,
 };
-use crate::config::FeedDataConfig;
+use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig};
 
 #[derive(Clone, Debug)]
 pub struct RawStop {
@@ -46,6 +51,7 @@ pub struct RouteMeta {
     pub long_name: String,
     pub route_type: String,
     pub color: String,
+    pub text_color: String,
 }
 
 #[derive(Clone, Debug)]
@@ -396,6 +402,15 @@ impl GtfsFeed {
         zip_bytes: &[u8],
         filter: &RouteFilter,
     ) -> Result<Self, String> {
+        Self::from_zip_bytes_with_options(name, zip_bytes, filter, false)
+    }
+
+    pub fn from_zip_bytes_with_options(
+        name: &str,
+        zip_bytes: &[u8],
+        filter: &RouteFilter,
+        is_multi_timezone: bool,
+    ) -> Result<Self, String> {
         let rail_only = filter.rail_only;
         let exclude_route_types: HashSet<String> = match &filter.exclude_route_types {
             Some(set) => set.clone(),
@@ -454,6 +469,7 @@ impl GtfsFeed {
                     long_name: col(rec, cols, "route_long_name").to_string(),
                     route_type: col(rec, cols, "route_type").to_string(),
                     color: col(rec, cols, "route_color").to_string(),
+                    text_color: col(rec, cols, "route_text_color").to_string(),
                 },
             );
         })?;
@@ -486,14 +502,16 @@ impl GtfsFeed {
             );
         })?;
 
-        let is_amtrak = name.to_ascii_lowercase().contains("amtrak");
         let mut stop_to_canon = IndexMap::with_capacity(stops.len());
         let mut canonical_meta = IndexMap::<String, CanonicalStationMeta>::new();
         for s in stops.values() {
             if s.location_type == "1" {
                 stop_to_canon.insert(s.stop_id.clone(), s.stop_id.clone());
-                let tz_offset_min = iana_to_standard_offset_min(&s.stop_timezone)
-                    .or_else(|| is_amtrak.then(|| infer_na_tz_offset_from_coords(s.lat, s.lon)).flatten());
+                let tz_offset_min = iana_to_standard_offset_min(&s.stop_timezone).or_else(|| {
+                    is_multi_timezone
+                        .then(|| infer_na_tz_offset_from_coords(s.lat, s.lon))
+                        .flatten()
+                });
                 canonical_meta.insert(
                     s.stop_id.clone(),
                     CanonicalStationMeta {
@@ -512,7 +530,7 @@ impl GtfsFeed {
                 stop_to_canon.insert(s.stop_id.clone(), cid.clone());
                 if let Some(existing) = canonical_meta.get_mut(&cid) {
                     if let Some(child_tz) = iana_to_standard_offset_min(&s.stop_timezone) {
-                        if existing.tz_offset_min.is_none() || is_amtrak {
+                        if existing.tz_offset_min.is_none() || is_multi_timezone {
                             existing.tz_offset_min = Some(child_tz);
                         }
                     }
@@ -521,7 +539,7 @@ impl GtfsFeed {
                     let tz_offset_min = iana_to_standard_offset_min(&parent.stop_timezone)
                         .or_else(|| iana_to_standard_offset_min(&s.stop_timezone))
                         .or_else(|| {
-                            is_amtrak
+                            is_multi_timezone
                                 .then(|| infer_na_tz_offset_from_coords(parent.lat, parent.lon))
                                 .flatten()
                         });
@@ -774,7 +792,7 @@ impl GtfsFeed {
     }
 
     pub fn pick_representative_dates(&self, target_iso_date: &str) -> RepresentativeDatesMap {
-        let target_days = parse_iso_days(target_iso_date).unwrap_or(20796); // 2026-12-09 fallback
+        let target_days = parse_iso_days(target_iso_date).unwrap_or_else(today_utc_days);
         let mut all_days = Vec::new();
         for row in &self.calendar {
             if row.start_date.len() == 8 {
@@ -1087,7 +1105,7 @@ pub fn strip_directional_platform_display_suffix(raw: &str) -> Option<String> {
     None
 }
 
-fn normalize_directional_label(raw: &str) -> String {
+fn normalize_directional_label(raw: &str, extra_slash_tokens: &[String]) -> String {
     let mut s =
         strip_directional_platform_display_suffix(raw).unwrap_or_else(|| raw.trim().to_string());
     // ^Metro\s+/i
@@ -1095,25 +1113,24 @@ fn normalize_directional_label(raw: &str) -> String {
     {
         s = s[5..].trim_start().to_string();
     }
-    // /\s*\/\s*(Downtown|Downtn|Outbound|Outbd|Inbound|Inbd|Bayview|Caltrain|Balboa Park)$/i
-    let slash_tokens = [
+    let generic_slash_tokens = [
         "Downtown",
         "Downtn",
         "Outbound",
         "Outbd",
         "Inbound",
         "Inbd",
-        "Bayview",
-        "Caltrain",
-        "Balboa Park",
     ];
-    for tok in slash_tokens {
-        if let Some(slash_pos) = s.rfind('/') {
-            let after = s[slash_pos + 1..].trim();
-            if after.eq_ignore_ascii_case(tok) {
-                s = s[..slash_pos].trim_end().to_string();
-                break;
-            }
+    if let Some(slash_pos) = s.rfind('/') {
+        let after = s[slash_pos + 1..].trim();
+        let matched = generic_slash_tokens
+            .iter()
+            .any(|tok| after.eq_ignore_ascii_case(tok))
+            || extra_slash_tokens
+                .iter()
+                .any(|tok| after.eq_ignore_ascii_case(tok.trim()));
+        if matched {
+            s = s[..slash_pos].trim_end().to_string();
         }
     }
     for tok in ["Outbound", "Outbd", "Inbound", "Inbd", "Arrive"] {
@@ -1131,6 +1148,7 @@ fn normalize_directional_label(raw: &str) -> String {
 }
 
 pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
+    let extra_slash_tokens = cfg.directional_slash_tokens.as_deref().unwrap_or(&[]);
     let compute_stop_activity = |f: &GtfsFeed| -> (HashMap<String, usize>, HashSet<String>) {
         let mut counts = HashMap::<String, usize>::new();
         let mut active = HashSet::<String>::new();
@@ -1255,7 +1273,7 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
             let Some(meta) = feed.canonical_meta.get(&cid) else {
                 continue;
             };
-            let nk = normalize_directional_label(&meta.name);
+            let nk = normalize_directional_label(&meta.name, extra_slash_tokens);
             if nk.is_empty() {
                 continue;
             }
@@ -1317,6 +1335,204 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
     }
 }
 
+fn strip_ci_suffix_list<'a>(s: &'a str, suffixes: &[String]) -> &'a str {
+    let mut cur = s.trim();
+    for suf in suffixes {
+        let sf = suf.trim();
+        if !sf.is_empty() && cur.len() >= sf.len() {
+            let idx = cur.len() - sf.len();
+            if cur.is_char_boundary(idx) && cur[idx..].eq_ignore_ascii_case(sf) {
+                cur = cur[..idx].trim();
+            }
+        }
+    }
+    cur
+}
+
+fn title_case_ascii_words(raw: &str) -> String {
+    let lower = raw.trim().to_lowercase();
+    let mut out = String::with_capacity(lower.len());
+    let mut prev_word = false;
+    for ch in lower.chars() {
+        let is_word = ch.is_ascii_alphanumeric() || ch == '_';
+        if is_word && !prev_word {
+            out.push(ch.to_ascii_uppercase());
+        } else {
+            out.push(ch);
+        }
+        prev_word = is_word;
+    }
+    out
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedRouteBranding {
+    pub service_key: String,
+    pub short_name: String,
+    pub long_name: Option<String>,
+    pub color: String,
+    pub text_color: String,
+    pub sort_rank: u16,
+}
+
+pub fn resolve_route_branding(
+    route_id: &str,
+    route_short_name: &str,
+    route_long_name: &str,
+    route_color: &str,
+    route_text_color: &str,
+    branding: Option<&FeedBrandingConfig>,
+) -> ResolvedRouteBranding {
+    let rid = route_id.trim();
+    let rsn = route_short_name.trim();
+    let rln = route_long_name.trim();
+    let raw_short = if !rsn.is_empty() { rsn } else { rid };
+
+    let empty_vec: &[String] = &[];
+    let short_suffixes = branding
+        .and_then(|b| b.strip_short_name_suffixes.as_deref())
+        .unwrap_or(empty_vec);
+    let long_suffixes = branding
+        .and_then(|b| b.strip_long_name_suffixes.as_deref())
+        .unwrap_or(empty_vec);
+
+    let stripped_short = strip_ci_suffix_list(raw_short, short_suffixes).to_string();
+    let base_long = strip_ci_suffix_list(rln, long_suffixes);
+    let stripped_long = if branding.and_then(|b| b.title_case_long_name) == Some(true)
+        && !base_long.is_empty()
+    {
+        title_case_ascii_words(base_long)
+    } else {
+        base_long.to_string()
+    };
+
+    let matched_rule = branding
+        .and_then(|b| b.rules.as_deref())
+        .and_then(|rules| {
+            let rln_low = rln.to_ascii_lowercase();
+            rules.iter().find(|rule| {
+                let m = &rule.r#match;
+                let id_hit = m
+                    .route_ids
+                    .as_ref()
+                    .is_some_and(|ids| ids.iter().any(|x| x == rid));
+                let sn_hit = m.route_short_names.as_ref().is_some_and(|sns| {
+                    sns.iter()
+                        .any(|x| x == raw_short || x == stripped_short.as_str())
+                });
+                let ln_hit = m
+                    .long_name_contains
+                    .as_ref()
+                    .is_some_and(|sub| rln_low.contains(&sub.to_ascii_lowercase()));
+                id_hit || sn_hit || ln_hit
+            })
+        });
+
+    let short_name = if let Some(s) = matched_rule.and_then(|r| r.short_name.as_deref()) {
+        s.trim().to_string()
+    } else if let Some(s) = branding.and_then(|b| b.default_short_name.as_deref()) {
+        s.trim().to_string()
+    } else {
+        let mut base = if branding.and_then(|b| b.prefer_long_name) == Some(true)
+            && !stripped_long.is_empty()
+        {
+            stripped_long.clone()
+        } else if !stripped_short.is_empty() {
+            stripped_short.clone()
+        } else if !stripped_long.is_empty() {
+            stripped_long.clone()
+        } else {
+            rid.to_string()
+        };
+        if let Some(suffix) = branding.and_then(|b| b.short_name_suffix.as_deref()) {
+            base.push_str(suffix);
+        }
+        base
+    };
+
+    let long_name = if let Some(s) = matched_rule.and_then(|r| r.long_name.as_deref()) {
+        let st = s.trim();
+        (!st.is_empty()).then(|| st.to_string())
+    } else if let Some(s) = branding.and_then(|b| b.default_long_name.as_deref()) {
+        let st = s.trim();
+        (!st.is_empty()).then(|| st.to_string())
+    } else if !stripped_long.is_empty() && stripped_long != short_name {
+        Some(stripped_long.clone())
+    } else {
+        None
+    };
+
+    let service_key = if let Some(k) = matched_rule.and_then(|r| r.key.as_deref()) {
+        k.trim().to_string()
+    } else if let Some(k) = branding.and_then(|b| b.collapse_key.as_deref()) {
+        k.trim().to_string()
+    } else {
+        match branding.and_then(|b| b.key_mode).unwrap_or_default() {
+            BrandingKeyMode::RouteId => rid.to_string(),
+            BrandingKeyMode::RouteIdLower => rid.to_ascii_lowercase(),
+            BrandingKeyMode::ShortNameLower => {
+                if !stripped_short.is_empty() {
+                    stripped_short.to_ascii_lowercase()
+                } else {
+                    rid.to_ascii_lowercase()
+                }
+            }
+            BrandingKeyMode::LongNameLower => {
+                if !stripped_long.is_empty() {
+                    stripped_long.to_ascii_lowercase()
+                } else if !stripped_short.is_empty() {
+                    stripped_short.to_ascii_lowercase()
+                } else {
+                    rid.to_ascii_lowercase()
+                }
+            }
+        }
+    };
+
+    let color = matched_rule
+        .and_then(|r| r.color.as_deref())
+        .and_then(normalize_hex_color)
+        .or_else(|| normalize_hex_color(route_color))
+        .or_else(|| {
+            branding
+                .and_then(|b| b.default_color.as_deref())
+                .and_then(normalize_hex_color)
+        })
+        .unwrap_or_else(|| DEFAULT_ROUTE_COLOR.to_string());
+
+    let default_text = branding.and_then(|b| b.default_text_color.as_deref());
+    let pref_text = if let Some(rt) = matched_rule.and_then(|r| r.text_color.as_deref()) {
+        Some(rt)
+    } else if matched_rule.and_then(|r| r.color.as_ref()).is_some() {
+        default_text
+    } else if !route_text_color.trim().is_empty() {
+        Some(route_text_color)
+    } else {
+        default_text
+    };
+    let text_color = pick_accessible_text_color(&color, pref_text);
+
+    let sort_rank = branding
+        .and_then(|b| b.short_name_order.as_deref())
+        .map(|order| {
+            order
+                .iter()
+                .position(|name| name == &short_name)
+                .map(|idx| idx as u16)
+                .unwrap_or(500)
+        })
+        .unwrap_or(999);
+
+    ResolvedRouteBranding {
+        service_key,
+        short_name,
+        long_name,
+        color,
+        text_color,
+        sort_rank,
+    }
+}
+
 /// Compiles a normalized `GtfsFeed` and representative service dates into an owned `FeedScheduleShard`.
 /// Expects `apply_feed_normalization` to have already canonicalized stops when multi-agency merging applies.
 #[allow(clippy::too_many_arguments)]
@@ -1358,6 +1574,43 @@ pub fn build_schedule_shard_with_filter(
     default_mode: ModeCode,
     allow_transfers: bool,
     tz_offset_min: i16,
+    feed: &GtfsFeed,
+    rep_dates: &RepresentativeDatesMap,
+    stop_slug_by_id: &HashMap<String, String>,
+    stop_code_by_id: &HashMap<String, String>,
+    stop_name_by_id: &HashMap<String, String>,
+    filter: &RouteFilter,
+    route_tier_by_id: &HashMap<String, RouteTierInfo<'_>>,
+) -> Result<FeedScheduleShard, String> {
+    build_schedule_shard_with_options(
+        feed_id,
+        name,
+        default_mode,
+        allow_transfers,
+        tz_offset_min,
+        false,
+        DefaultServiceClass::Auto,
+        None,
+        feed,
+        rep_dates,
+        stop_slug_by_id,
+        stop_code_by_id,
+        stop_name_by_id,
+        filter,
+        route_tier_by_id,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_schedule_shard_with_options(
+    feed_id: &str,
+    name: &str,
+    default_mode: ModeCode,
+    allow_transfers: bool,
+    tz_offset_min: i16,
+    is_multi_timezone: bool,
+    default_service_class: DefaultServiceClass,
+    branding: Option<&FeedBrandingConfig>,
     feed: &GtfsFeed,
     rep_dates: &RepresentativeDatesMap,
     stop_slug_by_id: &HashMap<String, String>,
@@ -1463,14 +1716,25 @@ pub fn build_schedule_shard_with_filter(
             format!("Feed '{feed_id}' route count exceeds u16::MAX (65535)")
         })?;
         route_idx_map.insert(rid, idx);
+        let r_short = rm.map(|r| r.short_name.as_str()).unwrap_or("");
+        let r_long = rm.map(|r| r.long_name.as_str()).unwrap_or("");
+        let r_color = rm.map(|r| r.color.as_str()).unwrap_or("");
+        let r_tcolor = rm.map(|r| r.text_color.as_str()).unwrap_or("");
+        let brand = resolve_route_branding(rid, r_short, r_long, r_color, r_tcolor, branding);
         routes.push(FeedRouteRecord {
             id: rid.to_string(),
-            short_name: rm.map(|r| r.short_name.clone()).unwrap_or_default(),
-            long_name: rm.map(|r| r.long_name.clone()).unwrap_or_default(),
+            short_name: r_short.to_string(),
+            long_name: r_long.to_string(),
             mode,
             tier_slug: tier_info.map(|t| t.slug.to_string()),
             tier_name: tier_info.map(|t| t.name.to_string()),
             tier_tagline: tier_info.map(|t| t.tagline.to_string()),
+            service_key: (!brand.service_key.is_empty()).then_some(brand.service_key),
+            display_short_name: (!brand.short_name.is_empty()).then_some(brand.short_name),
+            display_long_name: brand.long_name,
+            color: Some(brand.color),
+            text_color: Some(brand.text_color),
+            sort_rank: Some(brand.sort_rank),
         });
     }
 
@@ -1585,7 +1849,9 @@ pub fn build_schedule_shard_with_filter(
         name: name.to_string(),
         default_mode,
         allow_transfers,
-        tz_offset_min: Some(tz_offset_min),
+        tz_offset_min,
+        is_multi_timezone,
+        default_service_class,
         dates: ServiceDates {
             weekday: rep_dates.weekday.date.clone(),
             saturday: rep_dates.saturday.date.clone(),
@@ -1609,6 +1875,7 @@ pub fn build_schedule_shard_with_filter(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::RouteBrandingRule;
 
     #[test]
     fn directional_platform_display_and_merge_normalization() {
@@ -1649,26 +1916,98 @@ mod tests {
             None
         );
 
+        let no_extra: &[String] = &[];
         assert_eq!(
-            normalize_directional_label("Queen Station - Northbound Platform"),
+            normalize_directional_label("Queen Station - Northbound Platform", no_extra),
             "queen"
         );
         assert_eq!(
-            normalize_directional_label("Queen Station - Southbound Platform"),
+            normalize_directional_label("Queen Station - Southbound Platform", no_extra),
             "queen"
         );
         assert_eq!(
-            normalize_directional_label("Eglinton Station Eastbound Platform"),
+            normalize_directional_label("Eglinton Station Eastbound Platform", no_extra),
             "eglinton"
         );
         assert_eq!(
-            normalize_directional_label("148th St SW NB Station"),
+            normalize_directional_label("148th St SW NB Station", no_extra),
             "148th st sw"
         );
         assert_eq!(
-            normalize_directional_label("148th St SW SB Station"),
+            normalize_directional_label("148th St SW SB Station", no_extra),
             "148th st sw"
         );
+        let muni_extra = vec!["Caltrain".to_string(), "Balboa Park".to_string()];
+        assert_eq!(
+            normalize_directional_label("Metro N-Judah / Caltrain", &muni_extra),
+            "n-judah"
+        );
+    }
+
+    #[test]
+    fn route_branding_preserves_gtfs_colors_enforces_wcag_and_applies_cue_overrides() {
+        // Generic newer feed preserves GTFS route_color + auto-fixes low-contrast route_text_color
+        let mbta = resolve_route_branding(
+            "Orange",
+            "Orange",
+            "Orange Line",
+            "ED8B00",
+            "FFFFFF",
+            None,
+        );
+        assert_eq!(mbta.color, "#ED8B00");
+        assert_eq!(mbta.text_color, "#0B0D10"); // white has <4.5:1 on bright orange
+        assert_eq!(mbta.short_name, "Orange");
+
+        // CUE overrides for MTA 6X merge + sort order + BART -N/-S stripping
+        let mta_brand = FeedBrandingConfig {
+            short_name_order: Some(vec!["1".into(), "6".into(), "S".into()]),
+            rules: Some(vec![RouteBrandingRule {
+                r#match: crate::config::RouteBrandingMatch {
+                    route_short_names: Some(vec!["6".into(), "6X".into()]),
+                    ..Default::default()
+                },
+                key: Some("6".into()),
+                short_name: Some("6".into()),
+                long_name: Some("Lexington Ave Local / Express".into()),
+                color: None,
+                text_color: None,
+            }]),
+            ..Default::default()
+        };
+        let six_x = resolve_route_branding(
+            "6X",
+            "6X",
+            "Pelham Bay Park Express",
+            "008033",
+            "FFFFFF",
+            Some(&mta_brand),
+        );
+        assert_eq!(six_x.service_key, "6");
+        assert_eq!(six_x.short_name, "6");
+        assert_eq!(six_x.color, "#008033");
+        assert_eq!(six_x.text_color, "#FFFFFF");
+        assert_eq!(six_x.sort_rank, 1);
+
+        let bart_brand = FeedBrandingConfig {
+            key_mode: Some(BrandingKeyMode::ShortNameLower),
+            strip_short_name_suffixes: Some(vec!["-N".into(), "-S".into()]),
+            short_name_suffix: Some(" Line".into()),
+            default_long_name: Some("BART".into()),
+            ..Default::default()
+        };
+        let bart_y = resolve_route_branding(
+            "Yellow-N",
+            "Yellow-N",
+            "Antioch to SFO",
+            "F5C400",
+            "000000",
+            Some(&bart_brand),
+        );
+        assert_eq!(bart_y.service_key, "yellow");
+        assert_eq!(bart_y.short_name, "Yellow Line");
+        assert_eq!(bart_y.color, "#F5C400");
+        assert_eq!(bart_y.text_color, "#000000");
     }
 
     fn build_test_zip(files: &[(&str, &str)]) -> Vec<u8> {

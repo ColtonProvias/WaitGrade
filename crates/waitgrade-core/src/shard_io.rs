@@ -5,13 +5,14 @@ use capnp::serialize;
 
 use crate::headway::js_round;
 use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
-use crate::service_lines::{hub_transfer_penalty_min, normalize_feed_service};
+use crate::service_lines::{hub_transfer_penalty_min, normalized_service_from_record};
 use crate::types::{
-    CompactTripTuple, FeedRouteRecord, FeedScheduleShard, FeedStopRecord, ModeCode, ServiceDates,
+    CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
+    ModeCode, ServiceDates,
 };
 
 pub const SAME_ARR_OFFSET_SENTINEL: u32 = u32::MAX;
-pub const SHARD_SCHEMA_VERSION: u16 = 1;
+pub const SHARD_SCHEMA_VERSION: u16 = 2;
 /// Pattern stop flag bit indicating boarding is prohibited (`pickup_type == 1`).
 pub const STOP_FLAG_NO_PICKUP: u8 = 1 << 0;
 /// Pattern stop flag bit indicating alighting is prohibited (`drop_off_type == 1`).
@@ -34,11 +35,9 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
         root.set_name(&shard.name);
         root.set_default_mode(shard.default_mode.to_capnp());
         root.set_allow_transfers(shard.allow_transfers);
-        root.set_tz_offset_min(
-            shard
-                .tz_offset_min
-                .unwrap_or_else(|| default_tz_offset_min(&shard.feed_id)),
-        );
+        root.set_tz_offset_min(shard.tz_offset_min);
+        root.set_is_multi_timezone(shard.is_multi_timezone);
+        root.set_default_service_class(shard.default_service_class.to_capnp());
 
         {
             let mut dates = root.reborrow().init_dates();
@@ -82,6 +81,12 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
                 rb.set_tier_slug(rt.tier_slug.as_deref().unwrap_or(""));
                 rb.set_tier_name(rt.tier_name.as_deref().unwrap_or(""));
                 rb.set_tier_tagline(rt.tier_tagline.as_deref().unwrap_or(""));
+                rb.set_service_key(rt.service_key.as_deref().unwrap_or(""));
+                rb.set_display_short_name(rt.display_short_name.as_deref().unwrap_or(""));
+                rb.set_display_long_name(rt.display_long_name.as_deref().unwrap_or(""));
+                rb.set_color(rt.color.as_deref().unwrap_or(""));
+                rb.set_text_color(rt.text_color.as_deref().unwrap_or(""));
+                rb.set_sort_rank(rt.sort_rank.unwrap_or(999));
             }
         }
 
@@ -403,6 +408,29 @@ impl ShardDerivedIndex {
     }
 }
 
+pub fn read_capnp_schema_version(bytes: &[u8]) -> Result<u16, String> {
+    if !bytes.len().is_multiple_of(8) {
+        return Err(format!(
+            "Cap'n Proto shard length {} is not a multiple of 8 bytes",
+            bytes.len()
+        ));
+    }
+    let word_count = bytes.len() / 8;
+    let mut words = capnp::Word::allocate_zeroed_vec(word_count);
+    capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
+    let opts = ReaderOptions {
+        traversal_limit_in_words: None,
+        nesting_limit: 64,
+    };
+    let mut slice = capnp::Word::words_to_bytes(&words);
+    let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
+        .map_err(|e| format!("failed to parse Cap'n Proto message: {e}"))?;
+    let root = reader
+        .get_root::<feed_schedule_shard::Reader<'_>>()
+        .map_err(|e| format!("failed to read root FeedScheduleShard: {e}"))?;
+    Ok(root.get_schema_version())
+}
+
 pub struct LoadedShard {
     words: Vec<capnp::Word>,
     pub feed_id: String,
@@ -410,6 +438,8 @@ pub struct LoadedShard {
     pub default_mode: ModeCode,
     pub allow_transfers: bool,
     pub tz_offset_min: i16,
+    pub is_multi_timezone: bool,
+    pub default_service_class: DefaultServiceClass,
     pub stop_tz_offsets: Vec<i16>,
     pub dates: ServiceDates,
     pub derived: ShardDerivedIndex,
@@ -418,11 +448,7 @@ pub struct LoadedShard {
 impl LoadedShard {
     #[inline]
     pub fn effective_tz_offset_min(&self) -> i16 {
-        if self.tz_offset_min != 0 {
-            self.tz_offset_min
-        } else {
-            default_tz_offset_min(&self.feed_id)
-        }
+        self.tz_offset_min
     }
 
     #[inline]
@@ -464,7 +490,7 @@ impl LoadedShard {
             .map_err(|e| format!("failed to read root FeedScheduleShard: {e}"))?;
 
         let version = root.get_schema_version();
-        if version != SHARD_SCHEMA_VERSION {
+        if version != 1 && version != SHARD_SCHEMA_VERSION {
             return Err(format!("unsupported shard schemaVersion {version}"));
         }
 
@@ -484,11 +510,12 @@ impl LoadedShard {
         );
         let allow_transfers = root.get_allow_transfers();
         let tz_offset_min = root.get_tz_offset_min();
-        let feed_tz = if tz_offset_min != 0 {
-            tz_offset_min
-        } else {
-            default_tz_offset_min(&feed_id)
-        };
+        let is_multi_timezone = root.get_is_multi_timezone();
+        let default_service_class = root
+            .get_default_service_class()
+            .map(DefaultServiceClass::from_capnp)
+            .unwrap_or(DefaultServiceClass::Auto);
+        let feed_tz = tz_offset_min;
 
         let d = root
             .get_dates()
@@ -557,7 +584,6 @@ impl LoadedShard {
         let num_stops = stops.len() as usize;
         let mut stop_idx_by_id = HashMap::with_capacity(num_stops);
         let mut stop_tz_offsets = Vec::with_capacity(num_stops);
-        let is_amtrak = feed_id.eq_ignore_ascii_case("amtrak");
         for i in 0..stops.len() {
             let st = stops.get(i);
             let id = st
@@ -578,7 +604,7 @@ impl LoadedShard {
                 .map_err(|e| format!("invalid stop.name: {e}"))?;
             let tz = if st.get_has_tz_offset() {
                 st.get_tz_offset_min()
-            } else if is_amtrak {
+            } else if is_multi_timezone {
                 let lat = st.get_lat_e5() as f64 / 100_000.0;
                 let lon = st.get_lon_e5() as f64 / 100_000.0;
                 infer_na_tz_offset_from_coords(lat, lon).unwrap_or(feed_tz)
@@ -621,7 +647,43 @@ impl LoadedShard {
                 .get_tier_tagline()
                 .and_then(|t| Ok(t.to_str()?))
                 .map_err(|e| format!("invalid route.tierTagline: {e}"))?;
-            let key = normalize_feed_service(&feed_id, r_id, r_short, r_long).key;
+            let r_skey = rt
+                .get_service_key()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let r_dsn = rt
+                .get_display_short_name()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let r_dln = rt
+                .get_display_long_name()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let r_color = rt
+                .get_color()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let r_text = rt
+                .get_text_color()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let key = normalized_service_from_record(
+                r_id,
+                r_short,
+                r_long,
+                r_skey,
+                r_dsn,
+                r_dln,
+                r_color,
+                r_text,
+                rt.get_sort_rank(),
+            )
+            .key;
             let next_id = service_key_map.len();
             let kid = *service_key_map.entry(key).or_insert(next_id);
             route_service_key_id.push(kid);
@@ -794,6 +856,8 @@ impl LoadedShard {
             default_mode,
             allow_transfers,
             tz_offset_min,
+            is_multi_timezone,
+            default_service_class,
             stop_tz_offsets,
             dates,
             derived,
@@ -889,6 +953,33 @@ impl LoadedShard {
             let mut routes = Vec::with_capacity(view.num_routes());
             for i in 0..view.num_routes() {
                 let r = view.route(i as u16);
+                let skey = r
+                    .get_service_key()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .and_then(opt_non_empty);
+                let dsn = r
+                    .get_display_short_name()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .and_then(opt_non_empty);
+                let dln = r
+                    .get_display_long_name()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .and_then(opt_non_empty);
+                let color = r
+                    .get_color()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .and_then(opt_non_empty);
+                let tcolor = r
+                    .get_text_color()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .and_then(opt_non_empty);
+                let srank = r.get_sort_rank();
+                let has_v2 = color.is_some() || skey.is_some() || dsn.is_some();
                 routes.push(FeedRouteRecord {
                     id: r.get_id().unwrap().to_str().unwrap().to_string(),
                     short_name: r.get_short_name().unwrap().to_str().unwrap().to_string(),
@@ -909,6 +1000,12 @@ impl LoadedShard {
                         .ok()
                         .and_then(|t| t.to_str().ok())
                         .and_then(opt_non_empty),
+                    service_key: skey,
+                    display_short_name: dsn,
+                    display_long_name: dln,
+                    color,
+                    text_color: tcolor,
+                    sort_rank: has_v2.then_some(srank),
                 });
             }
 
@@ -976,11 +1073,9 @@ impl LoadedShard {
                 name: self.name.clone(),
                 default_mode: self.default_mode,
                 allow_transfers: self.allow_transfers,
-                tz_offset_min: if self.tz_offset_min != 0 {
-                    Some(self.tz_offset_min)
-                } else {
-                    None
-                },
+                tz_offset_min: self.tz_offset_min,
+                is_multi_timezone: self.is_multi_timezone,
+                default_service_class: self.default_service_class,
                 dates: self.dates.clone(),
                 stops,
                 routes,
@@ -1009,15 +1104,6 @@ pub fn shard_stop_indices(shard: &LoadedShard, ids: &[String]) -> Vec<usize> {
 }
 
 pub const TRANSFER_GRAPH_SCHEMA_VERSION: u16 = 1;
-
-pub fn default_tz_offset_min(feed_id: &str) -> i16 {
-    match feed_id {
-        "bart" | "caltrain" | "muni" | "smart" | "vta" => -480,
-        "cta" | "metra" => -360,
-        "amtrak" | "lirr" | "mnr" | "mta-subway" | "njt-rail" | "path" => -300,
-        _ => 0,
-    }
-}
 
 /// Converts standard GTFS/IANA timezone names into standard (non-DST) UTC offset minutes.
 pub fn iana_to_standard_offset_min(tz: &str) -> Option<i16> {

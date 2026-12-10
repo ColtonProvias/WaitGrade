@@ -25,7 +25,6 @@ feeds: "pace-pulse": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Chicago & North/NW Suburbs, IL · Pace Pulse Milwaukee & Dempster Lines"
 	"agencyName":            "Pace Suburban Bus"
 	"agencyUrl":             "https://www.pacebus.com/pulse"
 	"termsUrl":              "https://www.pacebus.com/developer-tools"

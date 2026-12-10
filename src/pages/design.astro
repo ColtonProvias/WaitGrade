@@ -1,13 +1,38 @@
 ---
-import {BadgePlayground} from '../islands/BadgePlayground.tsx';
+import {
+  BadgePlayground,
+  type PlaygroundStationOption,
+  type PlaygroundTripOption,
+} from '../islands/BadgePlayground.tsx';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import {getSiteIndex} from '../data/local.js';
 
 export const prerender = true;
+
+const index = getSiteIndex();
+const stations: PlaygroundStationOption[] = index.stations
+  .filter((s) => s.isFeatured)
+  .map((s) => ({
+    slug: s.slug,
+    code: s.code,
+    name: s.name,
+    city: s.city,
+    wdGrade: s.wdGrade ?? '—',
+    weGrade: s.weGrade ?? '—',
+  }));
+const trips: PlaygroundTripOption[] = index.featuredTrips.map((t) => ({
+  originSlug: t.originSlug,
+  destSlug: t.destSlug,
+  originName: t.originName,
+  destName: t.destName,
+  wdGrade: t.wdGrade,
+  weGrade: t.weGrade,
+}));
 ---
 
 <BaseLayout
   title="WaitGrade Badge Generator"
-  description="Generate and copy custom WaitGrade badges with live weekday/weekend grades, lockups, surface polarity, and SVG embed markup."
+  description="Pick any WaitGrade station or corridor trip — or configure custom grades, lockups, and surface themes — to copy a live edge-cached SVG badge or embed snippet."
   activeNav="none"
 >
   <div class="page-wrap page-wrap--editorial">
@@ -16,13 +41,13 @@ export const prerender = true;
         <div class="page-kicker">BADGE GENERATOR</div>
         <h1 class="page-title page-title--mb8">WaitGrade Badge Generator</h1>
         <p class="page-subtitle">
-          Configure WaitGrade badges across weekday/weekend combinations,
-          lockups, sizes, and surface themes, then copy the live SVG or embed
-          URL.
+          Generate live WaitGrade badges for any indexed station or featured
+          trip — or test custom grades, lockups, sizes, and surface themes —
+          then copy the live SVG or embed snippet.
         </p>
       </div>
 
-      <BadgePlayground client:load />
+      <BadgePlayground client:load stations={stations} trips={trips} />
     </div>
   </div>
 </BaseLayout>

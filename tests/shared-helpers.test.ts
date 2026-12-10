@@ -35,13 +35,13 @@ import {
   unavailableBadgeResponse,
   uncachedJsonResponse,
 } from '../src/data/edge-http.js';
+import {resolveStationInIndex} from '../src/data/edge-aliases.js';
 import {
   filterStationSnapshotByService,
   hasStationService,
   selectReachableFeeds,
 } from '../src/data/edge.js';
 import {parseBadgeQuery} from '../src/design-system/badge.js';
-import {inferFeedIdFromName} from '../src/design-system/service-lines.js';
 import {toLookupStationOption} from '../src/islands/client-index.js';
 import {
   modeFilterShortLabel,
@@ -276,18 +276,52 @@ describe('badge query parsing & service-line feed inference', () => {
     });
   });
 
-  it('preserves agency precedence in inferFeedIdFromName', () => {
-    expect(inferFeedIdFromName('MDOT MARC Commuter Rail')).toBe('marc');
-    expect(inferFeedIdFromName('Maryland Transit Light RailLink LRT')).toBe(
-      'mdot-lrt',
-    );
-    expect(inferFeedIdFromName('MDOT MTA Metro Subway')).toBe('mdot-metro');
-    expect(inferFeedIdFromName('Montréal exo Trains')).toBe('exo-trains');
-    expect(inferFeedIdFromName('Montreal REM')).toBe('rem');
-    expect(inferFeedIdFromName('STM Metro')).toBe('stm');
-    expect(inferFeedIdFromName('MTA NYCT Subway')).toBe('mta-subway');
-    expect(inferFeedIdFromName('SEPTA Regional Rail')).toBe('septa-rail');
-    expect(inferFeedIdFromName('SEPTA Broad St Metro')).toBe('septa-metro');
+  it('resolves station slugs via canonical slug/code or explicit CUE aliases without global -<suffix> fallback', () => {
+    const idx: SiteIndex = {
+      specVersion: '0.3',
+      generatedAt: '2026-12-09T00:00:00Z',
+      stations: [
+        {
+          code: 'USSFO-4THK',
+          slug: 'ussfo-4thk',
+          name: 'San Francisco 4th & King',
+          city: 'San Francisco, CA',
+          citySlug: 'san-francisco-ca',
+          location: 'San Francisco, CA',
+          services: ['Caltrain'],
+          modes: ['RAIL'],
+          destinationCount: 20,
+          weekdayTrips: 90,
+          isFeatured: true,
+          aliases: ['sf', '4thk', 'san_francisco'],
+          sourceKind: 'gtfs',
+        },
+        {
+          code: 'USSJC-PAO',
+          slug: 'ussjc-pao',
+          name: 'Palo Alto',
+          city: 'Palo Alto, CA',
+          citySlug: 'palo-alto-ca',
+          location: 'Palo Alto, CA',
+          services: ['Caltrain'],
+          modes: ['RAIL'],
+          destinationCount: 20,
+          weekdayTrips: 90,
+          isFeatured: true,
+          aliases: ['palo-alto'],
+          sourceKind: 'gtfs',
+        },
+      ],
+      featuredTrips: [],
+    };
+    expect(resolveStationInIndex(idx, 'ussfo-4thk')?.slug).toBe('ussfo-4thk');
+    expect(resolveStationInIndex(idx, 'USSFO-4THK')?.slug).toBe('ussfo-4thk');
+    expect(resolveStationInIndex(idx, 'sf')?.slug).toBe('ussfo-4thk');
+    expect(resolveStationInIndex(idx, 'palo-alto')?.slug).toBe('ussjc-pao');
+    expect(resolveStationInIndex(idx, '4thk')?.slug).toBe('ussfo-4thk');
+    expect(resolveStationInIndex(idx, 'pao')).toBeNull();
+    expect(resolveStationInIndex(idx, '4036')).toBeNull();
+    expect(resolveStationInIndex(idx, 'broadway')).toBeNull();
   });
 });
 

@@ -77,11 +77,31 @@ export function computeFeedConfigSha256(feed: FeedDataConfig): string {
     stopMerges: feed.stopMerges,
     autoIndexRail: feed.autoIndexRail,
     defaultAllowTransfers: feed.defaultAllowTransfers,
+    isMultiTimezone: feed.isMultiTimezone,
+    defaultServiceClass: feed.defaultServiceClass,
+    directionalSlashTokens: feed.directionalSlashTokens,
+    stripNameSuffixes: feed.stripNameSuffixes,
+    branding: feed.branding,
     routeTiers: feed.routeTiers,
     stopCities: feed.stopCities,
     stopLocodes: feed.stopLocodes,
   };
   return sha256Hex(JSON.stringify(canonicalizeForHash(relevant)));
+}
+
+function isCurrentSchemaShard(compilerBin: string, capnpPath: string): boolean {
+  if (!existsSync(capnpPath)) {
+    return false;
+  }
+  try {
+    execFileSync(compilerBin, ['check-shard-version', capnpPath], {
+      cwd: REPO_ROOT,
+      stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -377,8 +397,7 @@ async function main(): Promise<void> {
   const failures = await runIsolatedFeedLoop(targetFeeds, async (f) => {
     const zipPath = join(cacheDir, f.file);
     const outCapnp = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
-    const outJson = join(feedsOutDir, `${f.id}.schedule.json`);
-    const hasExistingShard = existsSync(outCapnp) && existsSync(outJson);
+    const hasExistingShard = isCurrentSchemaShard(compilerBin, outCapnp);
     const prevEntry = prevState.feeds[f.id];
     const configSha256 = computeFeedConfigSha256(f);
     const configChanged =
@@ -549,8 +568,6 @@ async function main(): Promise<void> {
         zipPath,
         '--out-capnp',
         outCapnp,
-        '--out-json',
-        outJson,
         '--auto-date',
       ],
       {cwd: REPO_ROOT, stdio: 'inherit'},
@@ -609,7 +626,6 @@ async function main(): Promise<void> {
       '--out',
       dataRoot,
       '--auto-date',
-      '--emit-json-shards',
     ],
     {cwd: REPO_ROOT, stdio: 'inherit'},
   );

@@ -10,6 +10,7 @@ regions: "national": {
 			"subtitle": "Capitol Corridor"
 			"aliases": [
 				"sacramento",
+				"sac",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -22,7 +23,8 @@ regions: "national": {
 			"city":     "San Diego, CA"
 			"subtitle": "Pacific Surfliner"
 			"aliases": [
-				"san-diego"
+				"san-diego",
+				"san",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -34,7 +36,8 @@ regions: "national": {
 			"name": "Milwaukee Intermodal"
 			"city": "Milwaukee, WI"
 			"aliases": [
-				"milwaukee"
+				"milwaukee",
+				"mke",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -46,7 +49,8 @@ regions: "national": {
 			"name": "St. Louis Gateway"
 			"city": "St. Louis, MO"
 			"aliases": [
-				"st-louis"
+				"st-louis",
+				"stl",
 			]
 			"isFeatured": true
 			"feedStops": {

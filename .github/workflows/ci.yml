@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Bazel, Lint, Typecheck, Build, E2E & Guardrails
+    name: Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)
     runs-on: ubuntu-latest
 
     steps:
@@ -24,30 +24,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Cap'n Proto, CUE v0.18.0 & Bazelisk
+      - name: Install Cap'n Proto & CUE v0.18.0
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends capnproto
           mkdir -p "$HOME/.local/bin"
           curl -fsSL https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz \
             | tar -xz -C "$HOME/.local/bin" cue
-          curl -fsSL https://github.com/bazelbuild/bazelisk/releases/download/v1.26.0/bazelisk-linux-amd64 \
-            -o "$HOME/.local/bin/bazelisk"
-          chmod +x "$HOME/.local/bin/cue" "$HOME/.local/bin/bazelisk"
-          ln -sf "$HOME/.local/bin/bazelisk" "$HOME/.local/bin/bazel"
+          chmod +x "$HOME/.local/bin/cue"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Cache Bazel disk cache
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/bazel-disk
-            ~/.cache/bazelisk
-          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'Cargo.lock', '.bazelversion') }}
-          restore-keys: |
-            bazel-${{ runner.os }}-
-
-      - name: Setup Rust toolchain (for waitgrade-wasm & workspace parity tests)
+      - name: Setup Rust toolchain (for waitgrade-wasm & workspace tests)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -63,8 +50,10 @@ jobs:
           restore-keys: |
             cargo-ci-${{ runner.os }}-
 
-      - name: Validate CUE configuration
-        run: cue vet -c ./config/...
+      - name: Validate CUE configuration & Cap'n Proto schemas
+        run: |
+          npm run config:vet
+          npm run schema:check
 
       - name: Build fresh waitgrade-wasm binary from Rust workspace
         run: |
@@ -78,19 +67,21 @@ jobs:
             console.log("Built fresh waitgrade_wasm.wasm (" + wasm.length + " bytes).");
           '
 
-      - name: Run Bazel hermetic test suite & build gtfs-compiler
+      - name: Build gtfs-compiler release binary & verify mini GTFS fixture
         run: |
-          bazel test --config=ci --disk_cache="$HOME/.cache/bazel-disk" //...
-          bazel build --config=ci --disk_cache="$HOME/.cache/bazel-disk" //tools/gtfs-compiler:gtfs_compiler
+          cargo build --release --manifest-path tools/gtfs-compiler/Cargo.toml
+          npm run fixture:check
 
       - name: Resolve live snapshot manifest digest
         id: live_manifest
+        env:
+          WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: |
           DATA_URL="https://waitgrade.org/data/v1"
           MANIFEST=$(curl -fsSL "https://waitgrade.org/data/v1/manifest.json" 2>/dev/null || true)
           if [ -z "$MANIFEST" ] || ! node -e 'const d = JSON.parse(process.argv[1]); if (!d.files) process.exit(1);' "$MANIFEST" 2>/dev/null; then
-            DATA_URL="https://waitgrade-web.cj-77a.workers.dev/data/v1"
-            MANIFEST=$(curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/data/v1/manifest.json" 2>/dev/null || true)
+            DATA_URL="${WORKERS_DEV_URL}/data/v1"
+            MANIFEST=$(curl -fsSL "${DATA_URL}/manifest.json" 2>/dev/null || true)
           fi
           if [ -n "$MANIFEST" ] && node -e 'const d = JSON.parse(process.argv[1]); if (!d.files) process.exit(1);' "$MANIFEST" 2>/dev/null; then
             SHA=$(printf '%s' "$MANIFEST" | sha256sum | awk '{print $1}')
@@ -109,9 +100,9 @@ jobs:
           restore-keys: |
             v1-snapshots-
 
-      - name: Pull SHA-256 verified snapshots & compile current shards
+      - name: Pull SHA-256 verified snapshots & compile Cap'n Proto v2 shards
         env:
-          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/bazel-bin/tools/gtfs-compiler/gtfs_compiler
+          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
         run: |
           npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}"
           npm run refresh:gtfs -- --only-missing
@@ -155,6 +146,7 @@ jobs:
         run: |
           node -e '
             const fs = require("node:fs");
+            const path = require("node:path");
             const wr = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8"));
             if (wr.cache?.enabled !== true) {
               throw new Error("Expected cache.enabled === true in dist/server/wrangler.json");
@@ -184,24 +176,40 @@ jobs:
               "dist/client/robots.txt",
               "dist/client/index.html",
               "dist/client/about/index.html",
+              "dist/client/spec/index.html",
+              "dist/client/design/index.html",
               "dist/client/explore/index.html",
               "dist/client/data/v1/index.json",
               "dist/client/data/v1/manifest.json",
-              "dist/client/data/v1/transfers.capnp.bin",
-              "dist/client/data/v1/feeds/bart.schedule.json",
-              "dist/client/data/v1/feeds/caltrain.schedule.json",
-              "dist/client/data/v1/feeds/mta-subway.schedule.json",
-              "dist/client/data/v1/feeds/cta.schedule.json",
-              "dist/client/data/v1/feeds/metra.schedule.json",
-              "dist/client/data/v1/feeds/bart.schedule.capnp.bin",
-              "dist/client/data/v1/feeds/caltrain.schedule.capnp.bin",
-              "dist/client/data/v1/feeds/mta-subway.schedule.capnp.bin",
-              "dist/client/data/v1/feeds/cta.schedule.capnp.bin",
-              "dist/client/data/v1/feeds/metra.schedule.capnp.bin"
+              "dist/client/data/v1/transfers.capnp.bin"
             ]) {
               if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
             }
-            const path = require("node:path");
+            const feedsDir = "dist/client/data/v1/feeds";
+            for (const entry of fs.readdirSync(feedsDir)) {
+              if (entry.endsWith(".schedule.json")) {
+                throw new Error("Unexpected legacy JSON schedule shard present: " + entry);
+              }
+            }
+            if (fs.existsSync("dist/client/data/v1/transfers.json")) {
+              throw new Error("Unexpected legacy transfers.json present");
+            }
+            const index = JSON.parse(fs.readFileSync("dist/client/data/v1/index.json", "utf8"));
+            const manifest = JSON.parse(fs.readFileSync("dist/client/data/v1/manifest.json", "utf8"));
+            const feedIds = Object.keys(index.feedMeta || {});
+            if (feedIds.length < 47) {
+              throw new Error("Expected at least 47 feeds in index.feedMeta, found " + feedIds.length);
+            }
+            for (const fid of feedIds) {
+              const rel = "feeds/" + fid + ".schedule.capnp.bin";
+              const diskPath = path.join("dist/client/data/v1", rel);
+              if (!fs.existsSync(diskPath)) {
+                throw new Error("Missing built Cap\x27n Proto shard: " + diskPath);
+              }
+              if (!manifest.files || !manifest.files[rel]) {
+                throw new Error("Missing manifest entry for Cap\x27n Proto shard: " + rel);
+              }
+            }
             let foundWasm = false;
             const walkServer = (dir) => {
               for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
@@ -212,7 +220,7 @@ jobs:
             };
             walkServer("dist/server");
             if (!foundWasm) throw new Error("Missing waitgrade_wasm*.wasm bundle in dist/server/");
-            console.log("Cloudflare Workers cache, asset-first, custom domains, R2, WASM & schedule shard guardrails verified.");
+            console.log("Verified asset-first, zero-KV, WASM & all " + feedIds.length + " Cap\x27n Proto schedule shards.");
           '
 
       - name: Install Playwright & run Chromium E2E suite
@@ -304,14 +312,20 @@ jobs:
         run: npx wrangler deploy --config dist/server/wrangler.json
 
       - name: Smoke-check live production endpoints
+        env:
+          WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: |
           check_endpoints() {
             local BASE="$1"
-            local BODY STAT TRIP
+            local BODY STAT TRIP MULTIHOP DESIGN METRO_JSON
             BODY=$(curl -fsSL "${BASE}/api/v1/health" 2>/dev/null) || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY" 2>/dev/null || return 1
             echo "Live health check passed on ${BASE}: ${BODY}"
             curl -fsSL -o /dev/null "${BASE}/station/times-sq-42-st" || return 1
+            curl -fsSL -o /dev/null "${BASE}/about" || return 1
+            curl -fsSL -o /dev/null "${BASE}/spec" || return 1
+            DESIGN=$(curl -fsSL "${BASE}/design") || return 1
+            echo "$DESIGN" | grep -q "Station badge" || return 1
             curl -fsSL -o /dev/null "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
             curl -fsSL -o /dev/null "${BASE}/data/v1/transfers.capnp.bin" || return 1
             STAT=$(curl -fsSL "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
@@ -320,7 +334,16 @@ jobs:
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.combined || !d.combined.summary) process.exit(1);' "$TRIP" || return 1
             MULTIHOP=$(curl -fsSL "${BASE}/api/v1/trip/ussjc-snv/ussfo-sfo") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.transferSummary || !Array.isArray(d.transferSummary.representativeLegs) || d.transferSummary.representativeLegs.length < 2) process.exit(1);' "$MULTIHOP" || return 1
-            echo "Live station, trip & Cap'n Proto WASM edge API checks passed on ${BASE}."
+            for SLUG in usbos-bos uswas-met uslax-7mc cator-un camtr-gct; do
+              METRO_JSON=$(curl -fsSL "${BASE}/api/v1/station/${SLUG}") || return 1
+              node -e '
+                const d = JSON.parse(process.argv[1]);
+                if (!Array.isArray(d.serviceLines) || d.serviceLines.length === 0) process.exit(1);
+                const hasCustomColor = d.serviceLines.some((l) => l.color && l.color.toUpperCase() !== "#005EA5");
+                if (!hasCustomColor) process.exit(1);
+              ' "$METRO_JSON" || return 1
+            done
+            echo "Live station, trip, multi-metro GTFS branding & Cap\x27n Proto WASM checks passed on ${BASE}."
             return 0
           }
 
@@ -333,13 +356,13 @@ jobs:
           done
 
           for i in 1 2 3; do
-            if check_endpoints "https://waitgrade-web.cj-77a.workers.dev"; then
+            if check_endpoints "${WORKERS_DEV_URL}"; then
               exit 0
             fi
             echo "Fallback attempt $i: waiting for workers.dev propagation..."
             sleep 5
           done
 
-          echo "::error::Both waitgrade.org and workers.dev smoke checks failed."
-          curl -fsSL "https://waitgrade-web.cj-77a.workers.dev/api/v1/health"
+          echo "::error::Both waitgrade.org and ${WORKERS_DEV_URL} smoke checks failed."
+          curl -fsSL "${WORKERS_DEV_URL}/api/v1/health"
           exit 1

@@ -5,7 +5,7 @@ use indexmap::IndexSet;
 
 use crate::headway::{compute_weekday_periods, haversine_km, js_round, mod1440, round_to};
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
-use crate::service_lines::normalize_feed_service;
+use crate::service_lines::normalized_service_from_record;
 use crate::shard_eval::evaluate_leg_direct_grade;
 use crate::shard_io::{
     shard_stop_indices, DayKind, LoadedShard, LoadedTransferGraph, SAME_ARR_OFFSET_SENTINEL,
@@ -13,8 +13,9 @@ use crate::shard_io::{
 };
 use crate::tiers::tier_for_distance;
 use crate::types::{
-    DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode, OdDayEvaluation, ServiceDates,
-    ServiceTierEvaluation, TransferKind, TransferSummary, TripSnapshot,
+    DefaultServiceClass, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
+    OdDayEvaluation, ServiceDates, ServiceTierEvaluation, SourceKind, TransferKind,
+    TransferSummary, TripSnapshot,
 };
 
 pub struct MultihopEndpoint<'a> {
@@ -306,7 +307,7 @@ fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_>
             }
         }
 
-        let is_amtrak = shard.feed_id.eq_ignore_ascii_case("amtrak");
+        let default_cls = shard.default_service_class;
         let mut classes = Vec::with_capacity(num_routes);
         let mut modes = Vec::with_capacity(num_routes);
         let mut svc_names = Vec::with_capacity(num_routes);
@@ -327,31 +328,68 @@ fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_>
                 .ok()
                 .and_then(|t| t.to_str().ok())
                 .unwrap_or("");
-            let norm = normalize_feed_service(&shard.feed_id, rid, r_short, r_long);
-            let cls = match mode {
-                ModeCode::Metro
-                | ModeCode::Lrt
-                | ModeCode::Brt
-                | ModeCode::Bus
-                | ModeCode::Ferry => ServiceClass::Urban,
-                ModeCode::Hsr => {
+            let skey = r
+                .get_service_key()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let dsn = r
+                .get_display_short_name()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let dln = r
+                .get_display_long_name()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let color = r
+                .get_color()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let text_color = r
+                .get_text_color()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let norm = normalized_service_from_record(
+                rid,
+                r_short,
+                r_long,
+                skey,
+                dsn,
+                dln,
+                color,
+                text_color,
+                r.get_sort_rank(),
+            );
+            let cls = match default_cls {
+                DefaultServiceClass::Urban => ServiceClass::Urban,
+                DefaultServiceClass::Regional => ServiceClass::Regional,
+                DefaultServiceClass::Intercity => {
                     if span_t >= 3600 {
                         ServiceClass::LongDistance
                     } else {
                         ServiceClass::InterCity
                     }
                 }
-                ModeCode::Rail => {
-                    if is_amtrak {
+                DefaultServiceClass::LongDistance => ServiceClass::LongDistance,
+                DefaultServiceClass::Auto => match mode {
+                    ModeCode::Metro
+                    | ModeCode::Lrt
+                    | ModeCode::Brt
+                    | ModeCode::Bus
+                    | ModeCode::Ferry => ServiceClass::Urban,
+                    ModeCode::Hsr => {
                         if span_t >= 3600 {
                             ServiceClass::LongDistance
                         } else {
                             ServiceClass::InterCity
                         }
-                    } else {
-                        ServiceClass::Regional
                     }
-                }
+                    ModeCode::Rail => ServiceClass::Regional,
+                },
             };
             classes.push(cls);
             modes.push(mode);
@@ -1167,7 +1205,7 @@ pub fn evaluate_multihop_trip(
             continue;
         };
         let sp = &shard_precomps[s_idx];
-        let is_amtrak = sp.shard.feed_id.eq_ignore_ascii_case("amtrak");
+        let is_multi_tz = sp.shard.is_multi_timezone;
         for st_idx in shard_stop_indices(sp.shard, stop_ids) {
             let n_id = sp.node_offset + st_idx;
             if orig_node_set.insert(n_id) {
@@ -1175,13 +1213,13 @@ pub fn evaluate_multihop_trip(
                 orig_nodes.push(n_id);
                 let replace_tz = match orig_tz_opt {
                     None => true,
-                    Some((_, _, prev_was_amtrak)) => prev_was_amtrak && !is_amtrak,
+                    Some((_, _, prev_multi_tz)) => prev_multi_tz && !is_multi_tz,
                 };
                 if replace_tz {
                     orig_tz_opt = Some((
                         sp.shard.effective_stop_tz_offset_min(st_idx),
                         sp.shard.dates.clone(),
-                        is_amtrak,
+                        is_multi_tz,
                     ));
                 }
             }
@@ -1789,6 +1827,13 @@ pub fn evaluate_multihop_trip(
         )),
     };
 
+    let mut feed_ids: Vec<String> = used_op_set
+        .iter()
+        .map(|&si| shard_precomps[si].shard.feed_id.clone())
+        .collect();
+    feed_ids.sort();
+    feed_ids.dedup();
+
     Some(TripSnapshot {
         origin_code: origin
             .code
@@ -1814,6 +1859,8 @@ pub fn evaluate_multihop_trip(
         direct_only_summary,
         dates: primary_dates,
         source: "GTFS Schedule Snapshot (Multi-Agency)".to_string(),
+        source_kind: SourceKind::Gtfs,
+        feed_ids: (!feed_ids.is_empty()).then_some(feed_ids),
         comparisons: None,
         transfer_summary,
     })

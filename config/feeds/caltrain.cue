@@ -14,7 +14,15 @@ feeds: "caltrain": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "San Francisco Peninsula, CA · Caltrain"
+	"stripNameSuffixes": [
+		"Caltrain Station",
+	]
+	"branding": {
+		"collapseKey":      "mainline"
+		"defaultShortName": "Caltrain"
+		"defaultLongName":  "Mainline"
+		"defaultColor":     "#CE2029"
+	}
 	"agencyName":            "Peninsula Corridor Joint Powers Board (Caltrain)"
 	"agencyUrl":             "https://www.caltrain.com/developer-resources"
 	"termsUrl":              "https://www.caltrain.com/developer-resources"

@@ -1,4 +1,4 @@
-import {unzlibSync, zlibSync} from 'fflate';
+import {deflateSync, inflateSync} from 'node:zlib';
 import {SPEC_VERSION} from '../core/constants.js';
 import {computeWeekendPeriods} from '../core/headway.js';
 import {pickBestGradeRow, shouldCondenseDaily} from '../core/tiers.js';
@@ -46,7 +46,7 @@ function getAtlasBytes(): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   const compressed = bytes.subarray(4);
-  cachedAtlasBytes = unzlibSync(compressed);
+  cachedAtlasBytes = new Uint8Array(inflateSync(compressed));
   return cachedAtlasBytes;
 }
 
@@ -114,7 +114,7 @@ function encodeRgbPng(
     const rowIn = y * width * 3;
     scanlines.set(rgb.subarray(rowIn, rowIn + width * 3), rowOut + 1);
   }
-  const idatPayload = zlibSync(scanlines, {level: 4});
+  const idatPayload = new Uint8Array(deflateSync(scanlines, {level: 4}));
 
   const ihdr = new Uint8Array(13);
   const ihdrView = new DataView(ihdr.buffer);
@@ -526,14 +526,12 @@ export function renderDefaultOgPng(): Uint8Array {
     SLATE_INK,
   );
 
-  const tiles: Array<{grade: string; sub: string}> = [
-    {grade: 'A★', sub: 'Just show up'},
-    {grade: 'B', sub: 'Short wait'},
-    {grade: 'C', sub: 'Dependable'},
-    {grade: 'D', sub: 'Check times'},
-    {grade: 'F', sub: 'Plan ahead'},
-    {grade: '—', sub: 'No service'},
-  ];
+  const tiles: Array<{grade: string; sub: string}> = (
+    ['A★', 'B', 'C', 'D', 'F', '—'] as const
+  ).map((grade) => ({
+    grade,
+    sub: GRADE_META[baseGradeKey(grade)].feel,
+  }));
 
   const tileW = 166;
   const tileGap = 18;

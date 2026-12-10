@@ -14,6 +14,8 @@ import type {
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
 import {
+  GRADE_META,
+  baseGradeKey,
   fmtDur,
   fmtKm,
   formatAvgWaitCue,
@@ -354,20 +356,7 @@ export function StationBoard({
     if (g === '—') {
       return `0 ${plural}`;
     }
-    const clean = g.replace('★', '');
-    if (clean === 'A') {
-      return 'Just show up';
-    }
-    if (clean === 'B') {
-      return 'Short wait';
-    }
-    if (clean === 'C') {
-      return 'Dependable';
-    }
-    if (clean === 'D') {
-      return 'Check times';
-    }
-    return 'Plan ahead';
+    return GRADE_META[baseGradeKey(g)].feel;
   };
 
   const allVisibleExpanded =

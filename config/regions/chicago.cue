@@ -10,7 +10,9 @@ regions: "chicago": {
 			"city":      "Chicago, IL"
 			"subtitle":  "Amtrak & Metra Hub"
 			"aliases": [
-				"chicago-union"
+				"chicago-union",
+				"chi",
+				"cus",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -25,7 +27,8 @@ regions: "chicago": {
 			"city":      "Chicago, IL"
 			"subtitle":  "CTA 'L' Loop Hub (6 Lines)"
 			"aliases": [
-				"clark-lake"
+				"clark-lake",
+				"40380",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -42,6 +45,8 @@ regions: "chicago": {
 				"ohare",
 				"o-hare",
 				"ord-airport",
+				"40890",
+				"ord",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -69,7 +74,8 @@ regions: "chicago": {
 			"city":      "Chicago, IL"
 			"subtitle":  "Metra UP Lines & CTA Clinton"
 			"aliases": [
-				"ogilvie-center"
+				"ogilvie-center",
+				"otc",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -159,6 +165,7 @@ regions: "chicago": {
 			"subtitle": "CTA Orange Line Airport Terminus"
 			"aliases": [
 				"midway",
+				"mdw",
 			]
 			"feedStops": {
 				"cta": "40930"

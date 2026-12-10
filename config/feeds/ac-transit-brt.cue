@@ -21,7 +21,6 @@ feeds: "ac-transit-brt": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "East Bay, CA · AC Transit Tempo BRT (Line 1T)"
 	"agencyName":            "Alameda-Contra Costa Transit District (AC Transit)"
 	"agencyUrl":             "https://www.actransit.org/tempo"
 	"termsUrl":              "https://www.actransit.org/terms-of-use"

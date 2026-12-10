@@ -10,7 +10,9 @@ regions: "bay-area": {
 			"city":      "Millbrae, CA"
 			"subtitle":  "BART & Caltrain Intermodal Hub"
 			"aliases": [
-				"millbrae"
+				"millbrae",
+				"mlbr",
+				"place_mlbr",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -25,7 +27,8 @@ regions: "bay-area": {
 			"city":      "San Francisco, CA"
 			"subtitle":  "BART & Muni Metro Trunk"
 			"aliases": [
-				"sf-embarcadero"
+				"sf-embarcadero",
+				"embr",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -38,7 +41,8 @@ regions: "bay-area": {
 			"name": "Daly City"
 			"city": "Daly City, CA"
 			"aliases": [
-				"daly-city"
+				"daly-city",
+				"daly",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -51,7 +55,9 @@ regions: "bay-area": {
 			"city":     "San Francisco, CA"
 			"subtitle": "San Francisco International Airport"
 			"aliases": [
-				"sfo-airport"
+				"sfo-airport",
+				"sfo",
+				"sfia",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -59,12 +65,13 @@ regions: "bay-area": {
 			}
 		},
 		{
-			"code": "USOAK-12TH"
-			"name": "12th St Oakland"
-			"city": "Oakland, CA"
+			"code":     "USOAK-12TH"
+			"name":     "12th St Oakland"
+			"city":     "Oakland, CA"
 			"subtitle": "BART & AC Transit Tempo BRT"
 			"aliases": [
 				"12th-st-oakland",
+				"12th",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -78,7 +85,8 @@ regions: "bay-area": {
 			"city":     "Richmond, CA"
 			"subtitle": "BART & Amtrak Capitol Corridor / San Joaquins"
 			"aliases": [
-				"richmond"
+				"richmond",
+				"rich",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -92,7 +100,10 @@ regions: "bay-area": {
 			"city":     "San Jose, CA"
 			"subtitle": "BART & VTA Light Rail"
 			"aliases": [
-				"berryessa"
+				"berryessa",
+				"bery",
+				"ps_berr",
+				"ps_brrs",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -105,7 +116,8 @@ regions: "bay-area": {
 			"name": "Antioch"
 			"city": "Antioch, CA"
 			"aliases": [
-				"antioch"
+				"antioch",
+				"antc",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -119,7 +131,10 @@ regions: "bay-area": {
 			"city":      "San Francisco, CA"
 			"subtitle":  "Caltrain Terminus & Muni N/T"
 			"aliases": [
-				"san-francisco-4th-king"
+				"san-francisco-4th-king",
+				"san_francisco",
+				"sf",
+				"4thk",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -136,7 +151,9 @@ regions: "bay-area": {
 			"city":     "San Bruno, CA"
 			"subtitle": "BART & Caltrain"
 			"aliases": [
-				"san-bruno"
+				"san-bruno",
+				"sbrn",
+				"san_bruno",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -145,13 +162,10 @@ regions: "bay-area": {
 			}
 		},
 		{
-			"code":     "USSFO-BWAY"
-			"name":     "Broadway*"
-			"city":     "Burlingame, CA"
-			"subtitle": "Weekend-Only Caltrain Stop"
-			"aliases": [
-				"broadway"
-			]
+			"code":       "USSFO-BWAY"
+			"name":       "Broadway*"
+			"city":       "Burlingame, CA"
+			"subtitle":   "Weekend-Only Caltrain Stop"
 			"isFeatured": true
 			"feedStops": {
 				"caltrain": "broadway"
@@ -162,7 +176,8 @@ regions: "bay-area": {
 			"name": "Palo Alto"
 			"city": "Palo Alto, CA"
 			"aliases": [
-				"palo-alto"
+				"palo-alto",
+				"palo_alto",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -189,6 +204,10 @@ regions: "bay-area": {
 			"subtitle":  "Caltrain, VTA, ACE Rail & Amtrak Hub"
 			"aliases": [
 				"san-jose-diridon",
+				"sj_diridon",
+				"ps_drdn",
+				"ps_dird",
+				"sjc",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -205,6 +224,7 @@ regions: "bay-area": {
 			"subtitle": "Caltrain South County"
 			"aliases": [
 				"gilroy",
+				"ps_gilr",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -363,7 +383,8 @@ regions: "bay-area": {
 			"city":     "Campbell, CA"
 			"subtitle": "VTA Green Line"
 			"aliases": [
-				"winchester"
+				"winchester",
+				"ps_winc",
 			]
 			"feedStops": {
 				"vta": "PS_WINC"
@@ -375,7 +396,8 @@ regions: "bay-area": {
 			"city":     "Santa Clara, CA"
 			"subtitle": "VTA Orange & Green Line"
 			"aliases": [
-				"old-ironsides"
+				"old-ironsides",
+				"ps_oldi",
 			]
 			"feedStops": {
 				"vta": "PS_OLDI"

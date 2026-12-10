@@ -334,6 +334,12 @@ def run_http_smoke(base_url: str) -> None:
                 "07:00\u201309:00" in spec_text
                 and "16:30\u201318:30" in spec_text
             ), "Expected narrowed 2h weekday peak windows in /spec"
+            assert "Evening" in spec_text and "19:00" in spec_text, (
+                "Expected Evening (19:00-23:00) window docs in /spec"
+            )
+            assert "/api/v1/" in spec_text, (
+                "Expected /api/v1/ API schema docs in /spec"
+            )
 
     for png_route in [
         "/brand/og-default.png",
@@ -1020,7 +1026,6 @@ def verify_mobile_and_forced_colors(
                         '.calm-nav-link',
                         '.site-footer-links a',
                         '.trip-footer-links a',
-                        '.station-actions-links a',
                         '.crumb a',
                         '.about-drawer-links a',
                         '.sources-links a',
@@ -1200,11 +1205,26 @@ def verify_wave2_interactive_regressions(
         f"all lines ({all_lines_count})"
     )
 
-    # 3. BadgePlayground: F★ option, disabled controls, clean ASCII filename
+    # 3. BadgePlayground: Station & Trip live badge pickers + Custom grades tab
     page.goto(f"{base_url}/design", wait_until="networkidle")
+    embed_code = page.locator(".bp-embed-code").first
+    station_tab = page.get_by_role("tab", name="Station badge", exact=True)
+    assert station_tab.get_attribute("aria-selected") == "true", (
+        "Expected Station badge tab active by default on /design"
+    )
+    sync_api.expect(embed_code).to_contain_text("/badge/station/")
+
+    page.get_by_role("tab", name="Trip badge", exact=True).click()
+    sync_api.expect(embed_code).to_contain_text("/badge/trip/")
+
+    page.get_by_role("tab", name="Custom grades", exact=True).click()
     bp_selects = page.locator("select.bp-select")
-    assert bp_selects.nth(0).locator('option[value="F★"]').count() == 1, (
-        "Missing 'F★' in BadgePlayground grade options"
+    sync_api.expect(bp_selects).to_have_count(5)
+    wd_option_values = bp_selects.nth(0).evaluate(
+        "el => Array.from(el.options).map(o => o.value)"
+    )
+    assert "F★" in wd_option_values, (
+        f"Missing 'F★' in BadgePlayground grade options: {wd_option_values!r}"
     )
     bp_selects.nth(2).select_option("bottom")
     assert bp_selects.nth(3).locator('option[value="micro"]').is_disabled(), (

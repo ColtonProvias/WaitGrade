@@ -19,6 +19,15 @@ const feedEntries: Array<[string, FeedMetaEntry]> = index?.feedMeta
   : [];
 
 const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
+const supplementedFeeds: string[] = feedEntries
+  .filter(([, meta]) => meta.feedKind === 'gtfs-static-supplemented')
+  .map(([, meta]) => meta.name);
+const supplementedList =
+  supplementedFeeds.length === 0
+    ? 'some agencies'
+    : supplementedFeeds.length === 1
+      ? supplementedFeeds[0]
+      : `${supplementedFeeds.slice(0, -1).join(', ')} and ${supplementedFeeds[supplementedFeeds.length - 1]}`;
 ---
 
 <BaseLayout
@@ -71,8 +80,10 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
         <p class="spec-copy spec-copy--mb">
           All {feedEntries.length} North American public transit feeds are
           evaluated from official GTFS Schedule (static) archives. Most agencies
-          publish base regular schedules; LIRR and Metro-North feeds include
-          short-term planned service adjustments.
+          publish base regular schedules;{' '}
+          {supplementedFeeds.length > 0
+            ? `${supplementedList} feeds include short-term planned service adjustments.`
+            : 'supplemented feeds include short-term planned service adjustments.'}
         </p>
 
         {feedEntries.length === 0 ? (

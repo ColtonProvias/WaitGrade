@@ -14,7 +14,6 @@ feeds: "vre": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Northern Virginia & Washington, DC · Virginia Railway Express"
 	"agencyName":            "Virginia Railway Express (VRE)"
 	"agencyUrl":             "https://www.vre.org/"
 	"termsUrl":              "https://www.vre.org/about/gtfs/"

@@ -15,7 +15,6 @@ feeds: "nyc-ferry": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "New York, NY · NYC Ferry"
 	"agencyName":            "NYC Ferry (New York City Economic Development Corporation)"
 	"agencyUrl":             "https://www.ferry.nyc/"
 	"termsUrl":              "https://www.ferry.nyc/developer-tools/"

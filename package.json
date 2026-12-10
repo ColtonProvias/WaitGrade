@@ -12,8 +12,10 @@
     "cf-typegen": "wrangler types",
     "typecheck": "astro check && tsc --noEmit",
     "test": "vitest run",
-    "config:vet": "cue vet -c ./config/...",
+    "config:vet": "./config/vet_test.sh",
     "config:export": "cue export ./config -e exportedConfig --out json",
+    "schema:check": "./schemas/validate_capnp_test.sh",
+    "fixture:check": "./feeds/mini_fixture_pipeline_test.sh",
     "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p waitgrade-wasm && mkdir -p src/core/wasm && cp target/wasm32-unknown-unknown/release/waitgrade_wasm.wasm src/core/wasm/waitgrade_wasm.wasm",
     "compile:gtfs": "tsx scripts/compile-gtfs.ts",
     "compile:shards": "tsx scripts/compile-gtfs.ts --from-shards",
@@ -35,7 +37,6 @@
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "astro": "^7.4.14",
-    "fflate": "^0.8.4",
     "preact": "^11.3.0"
   },
   "devDependencies": {

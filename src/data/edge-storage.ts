@@ -1,11 +1,10 @@
 import {env} from 'cloudflare:workers';
-import type {FeedScheduleShard, SiteIndex} from '../core/types.js';
-import {isValidSlug, logEdgeEvent} from './edge-http.js';
+import type {SiteIndex} from '../core/types.js';
+import {logEdgeEvent} from './edge-http.js';
 
 /** Isolate in-memory TTL (`5m`) balancing fresh R2 snapshots against Worker CPU cost. */
 export const ISOLATE_TTL_MS = 5 * 60 * 1000;
 
-const MAX_JS_CACHED_SHARDS = 48;
 const SAFE_REL_PATH_RE = /^[a-z0-9/_.-]+$/i;
 
 let cachedIndex: {
@@ -16,11 +15,6 @@ let cachedIndex: {
 let indexInFlight: Promise<{value: SiteIndex; loadedAt: number} | null> | null =
   null;
 
-const cachedShards = new Map<
-  string,
-  {value: FeedScheduleShard; expiresAt: number}
->();
-const shardInFlight = new Map<string, Promise<FeedScheduleShard | null>>();
 const bytesInFlight = new Map<string, Promise<Uint8Array | null>>();
 
 /** Per-feed upstream fetch and byte-size telemetry stored optionally in `v1/feed-state.json`. */
@@ -223,52 +217,4 @@ export async function loadEdgeFeedState(
     feedStateInFlight = null;
   });
   return feedStateInFlight;
-}
-
-/**
- * Loads and isolate-caches (48-entry LRU, `ISOLATE_TTL_MS`) a JSON feed schedule shard by feed ID,
- * deduplicating concurrent reads for the same feed.
- */
-export async function loadEdgeShard(
-  request: Request,
-  feedId: string,
-): Promise<FeedScheduleShard | null> {
-  const clean = feedId.trim().toLowerCase();
-  if (!isValidSlug(clean)) {
-    return null;
-  }
-  const now = Date.now();
-  const hit = cachedShards.get(clean);
-  if (hit && hit.expiresAt > now) {
-    cachedShards.delete(clean);
-    cachedShards.set(clean, hit);
-    return hit.value;
-  }
-  const existing = shardInFlight.get(clean);
-  if (existing) {
-    return existing;
-  }
-  const promise = (async () => {
-    const shard = await loadEdgeJson<FeedScheduleShard>(
-      request,
-      `feeds/${clean}.schedule.json`,
-    );
-    if (shard) {
-      if (cachedShards.size >= MAX_JS_CACHED_SHARDS) {
-        const oldestKey = cachedShards.keys().next().value;
-        if (oldestKey) {
-          cachedShards.delete(oldestKey);
-        }
-      }
-      cachedShards.set(clean, {
-        value: shard,
-        expiresAt: Date.now() + ISOLATE_TTL_MS,
-      });
-    }
-    return shard;
-  })().finally(() => {
-    shardInFlight.delete(clean);
-  });
-  shardInFlight.set(clean, promise);
-  return promise;
 }

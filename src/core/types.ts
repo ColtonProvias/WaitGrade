@@ -115,12 +115,14 @@ export interface WeekendPeriodBreakdown {
   evening: TimeWindowMetrics;
 }
 
+/** Provenance category distinguishing live GTFS feeds from curated timetable estimates. */
+export type SourceKind = 'gtfs' | 'curated-estimate';
+
 /** Metadata describing a selectable fare or service tier on a corridor. */
 export interface ServiceTierDefinition {
   slug: string;
   name: string;
   tagline: string;
-  badgeNote?: string;
 }
 
 /** Full weekday/weekend evaluation for one service tier on a corridor. */
@@ -224,6 +226,7 @@ export interface TripSnapshot {
   distanceSource: string;
   tier: DistanceTier;
   operators: string[];
+  feedIds?: string[];
   modes: ModeCode[];
   fastestDurMin: number | null;
   medianDurMin: number | null;
@@ -236,6 +239,7 @@ export interface TripSnapshot {
     sunday: string;
   };
   source: string;
+  sourceKind?: SourceKind;
   comparisons?: TripComparison[];
   transferSummary?: TransferSummary;
 }
@@ -306,59 +310,12 @@ export interface StationHubSnapshot {
   city: string;
   citySlug: string;
   location: string;
+  sourceKind?: SourceKind;
   services: Array<{slug: string; name: string; mode: ModeCode}>;
   sampleDates: Record<string, string>;
   bestByTier: Record<DistanceTier, TierWinner | null>;
   destinations: StationDestinationRow[];
   serviceLines?: StationServiceLine[];
-}
-
-/** Compact canonical stop entry stored inside a feed schedule shard. */
-export interface FeedStopRecord {
-  id: string;
-  code?: string;
-  slug: string;
-  name: string;
-  lat: number;
-  lon: number;
-  tzOffsetMin?: number;
-}
-
-/** Compact route metadata entry stored inside a feed schedule shard. */
-export interface FeedRouteRecord {
-  id: string;
-  shortName: string;
-  longName: string;
-  mode: ModeCode;
-  tierSlug?: string;
-  tierName?: string;
-  tierTagline?: string;
-}
-
-/**
- * Compact trip tuple stored in schedule shards: `[routeIdx, patternIdx, depOffsetIdx, t0]`
- * with an optional `arrOffsetIdx` when arrival offsets differ from departures.
- */
-export type CompactTripTuple =
-  | [r: number, p: number, depOff: number, t0: number]
-  | [r: number, p: number, depOff: number, t0: number, arrOff: number];
-
-/** Precompiled per-feed schedule shard used for on-demand edge evaluation. */
-export interface FeedScheduleShard {
-  feedId: string;
-  name: string;
-  defaultMode: ModeCode;
-  allowTransfers: boolean;
-  tzOffsetMin?: number;
-  dates: {weekday: string; saturday: string; sunday: string};
-  stops: FeedStopRecord[];
-  routes: FeedRouteRecord[];
-  patterns: number[][];
-  patternFlags?: number[][];
-  offsets: number[][];
-  weekday: CompactTripTuple[];
-  saturday: CompactTripTuple[];
-  sunday: CompactTripTuple[];
 }
 
 /** Per-feed snapshot summary and agency provenance metadata stored in `index.json`. */
@@ -380,7 +337,7 @@ export interface FeedMetaEntry {
   feedKind?: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
 }
 
-/** Provenance metadata for curated benchmark or supplemental timetable datasets. */
+/** Provenance metadata for curated benchmark timetable datasets. */
 export interface CuratedMetaEntry {
   id: string;
   datasetName?: string;
@@ -392,7 +349,6 @@ export interface CuratedMetaEntry {
   disclaimer?: string;
   stationCount: number;
   tripCount: number;
-  supplementalCount: number;
 }
 
 /** Site-wide station and featured trip directory index (`index.json`). */
@@ -410,6 +366,7 @@ export interface SiteIndex {
     citySlug: string;
     location: string;
     region?: RegionId;
+    sourceKind?: SourceKind;
     services: string[];
     modes: ModeCode[];
     destinationCount: number;

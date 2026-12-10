@@ -645,15 +645,15 @@
         "NJ Transit Rail"
       ],
       "combined": {
-        "weekdayCount": 152,
+        "weekdayCount": 147,
         "weekdayGrade": "D",
-        "weekdayHEff": 11,
-        "saturdayCount": 104,
-        "sundayCount": 108,
+        "weekdayHEff": 11.7,
+        "saturdayCount": 100,
+        "sundayCount": 104,
         "weekendGrade": "F",
-        "weekendHEff": 24.1,
+        "weekendHEff": 24.4,
         "directWeekdayGrade": "D",
-        "directWeekdayHEff": 11,
+        "directWeekdayHEff": 11.7,
         "is247Weekday": false,
         "is247Weekend": false
       },
@@ -665,7 +665,7 @@
           "weekdayGrade": "F",
           "weekdayHEff": 68.1,
           "weekendGrade": "F",
-          "weekendHEff": 71
+          "weekendHEff": 73.2
         },
         {
           "slug": "acela",
@@ -679,9 +679,9 @@
         {
           "slug": "keystone",
           "name": "Keystone Service",
-          "weekdayCount": 11,
+          "weekdayCount": 10,
           "weekdayGrade": "F",
-          "weekdayHEff": 113.2,
+          "weekdayHEff": 119.8,
           "weekendGrade": "F",
           "weekendHEff": 235.8
         },
@@ -787,15 +787,15 @@
         "Metro-North"
       ],
       "combined": {
-        "weekdayCount": 89,
+        "weekdayCount": 88,
         "weekdayGrade": "D",
-        "weekdayHEff": 21.1,
+        "weekdayHEff": 21.2,
         "saturdayCount": 69,
         "sundayCount": 63,
         "weekendGrade": "D",
         "weekendHEff": 27.5,
         "directWeekdayGrade": "D",
-        "directWeekdayHEff": 21.1,
+        "directWeekdayHEff": 21.2,
         "is247Weekday": false,
         "is247Weekend": false
       },
@@ -803,9 +803,9 @@
         {
           "slug": "svc-3",
           "name": "New Haven",
-          "weekdayCount": 81,
+          "weekdayCount": 79,
           "weekdayGrade": "D",
-          "weekdayHEff": 22.5,
+          "weekdayHEff": 22.8,
           "weekendGrade": "D",
           "weekendHEff": 27.5
         },
@@ -923,15 +923,15 @@
         "Metra"
       ],
       "combined": {
-        "weekdayCount": 33,
+        "weekdayCount": 32,
         "weekdayGrade": "F",
-        "weekdayHEff": 44.6,
-        "saturdayCount": 22,
-        "sundayCount": 22,
+        "weekdayHEff": 46.3,
+        "saturdayCount": 21,
+        "sundayCount": 21,
         "weekendGrade": "F",
-        "weekendHEff": 54.8,
+        "weekendHEff": 56.6,
         "directWeekdayGrade": "F",
-        "directWeekdayHEff": 44.6,
+        "directWeekdayHEff": 46.3,
         "is247Weekday": false,
         "is247Weekend": false
       },
@@ -939,11 +939,11 @@
         {
           "slug": "amtrak",
           "name": "Amtrak",
-          "weekdayCount": 4,
+          "weekdayCount": 2,
           "weekdayGrade": "F",
-          "weekdayHEff": 350.3,
+          "weekdayHEff": 539.5,
           "weekendGrade": "F",
-          "weekendHEff": 350.3
+          "weekendHEff": 539.5
         },
         {
           "slug": "metra",

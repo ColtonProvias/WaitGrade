@@ -3,7 +3,12 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use waitgrade_core::types::{ModeCode, StationServiceLine};
+use waitgrade_core::types::{DefaultServiceClass, ModeCode, StationServiceLine};
+
+#[inline]
+fn default_true() -> bool {
+    true
+}
 
 /// Geographic region identifier serialized as kebab-case matching `RegionSpec` in TS.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -60,14 +65,62 @@ pub struct StopMergeConfig {
     pub name: Option<String>,
 }
 
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BrandingKeyMode {
+    #[default]
+    RouteId,
+    RouteIdLower,
+    ShortNameLower,
+    LongNameLower,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteBrandingMatch {
+    #[serde(default)]
+    pub route_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub route_short_names: Option<Vec<String>>,
+    #[serde(default)]
+    pub long_name_contains: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteBrandingRule {
+    pub r#match: RouteBrandingMatch,
+    pub key: Option<String>,
+    pub short_name: Option<String>,
+    pub long_name: Option<String>,
+    pub color: Option<String>,
+    pub text_color: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedBrandingConfig {
+    pub key_mode: Option<BrandingKeyMode>,
+    pub collapse_key: Option<String>,
+    pub default_short_name: Option<String>,
+    pub default_long_name: Option<String>,
+    pub prefer_long_name: Option<bool>,
+    pub short_name_suffix: Option<String>,
+    pub strip_short_name_suffixes: Option<Vec<String>>,
+    pub strip_long_name_suffixes: Option<Vec<String>>,
+    pub title_case_long_name: Option<bool>,
+    pub default_color: Option<String>,
+    pub default_text_color: Option<String>,
+    pub short_name_order: Option<Vec<String>>,
+    pub rules: Option<Vec<RouteBrandingRule>>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteTierConfig {
     pub slug: String,
     pub name: String,
     pub tagline: String,
-    #[allow(dead_code)]
-    pub badge_note: Option<String>,
     pub route_ids: Vec<String>,
     #[serde(default)]
     pub route_names: Option<Vec<String>>,
@@ -99,6 +152,7 @@ pub struct FeedDataConfig {
     pub default_locode: String,
     pub tz_offset_min: i16,
     pub code_prefix: Option<String>,
+    #[serde(default = "default_true")]
     pub rail_only: bool,
     pub exclude_route_types: Option<Vec<String>>,
     #[serde(default)]
@@ -115,8 +169,19 @@ pub struct FeedDataConfig {
     pub merge_transfers: Option<bool>,
     pub merge_directional_stops: Option<bool>,
     pub stop_merges: Option<Vec<StopMergeConfig>>,
-    pub auto_index_rail: Option<bool>,
+    #[serde(default = "default_true")]
+    pub auto_index_rail: bool,
     pub default_allow_transfers: bool,
+    #[serde(default)]
+    pub is_multi_timezone: Option<bool>,
+    #[serde(default)]
+    pub default_service_class: Option<DefaultServiceClass>,
+    #[serde(default)]
+    pub directional_slash_tokens: Option<Vec<String>>,
+    #[serde(default)]
+    pub strip_name_suffixes: Option<Vec<String>>,
+    #[serde(default)]
+    pub branding: Option<FeedBrandingConfig>,
     pub agency_name: Option<String>,
     pub agency_url: Option<String>,
     pub terms_url: Option<String>,
@@ -151,33 +216,19 @@ pub struct FeaturedTripObject {
     pub comparisons: Option<Vec<[String; 2]>>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
-pub enum FeaturedTripItem {
-    Pair([String; 2]),
-    Obj(FeaturedTripObject),
-}
+pub type FeaturedTripItem = FeaturedTripObject;
 
-impl FeaturedTripItem {
+impl FeaturedTripObject {
     pub fn origin(&self) -> &str {
-        match self {
-            Self::Pair([o, _]) => o,
-            Self::Obj(o) => &o.origin,
-        }
+        &self.origin
     }
 
     pub fn dest(&self) -> &str {
-        match self {
-            Self::Pair([_, d]) => d,
-            Self::Obj(o) => &o.dest,
-        }
+        &self.dest
     }
 
     pub fn comparisons(&self) -> Option<&Vec<[String; 2]>> {
-        match self {
-            Self::Pair(_) => None,
-            Self::Obj(o) => o.comparisons.as_ref(),
-        }
+        self.comparisons.as_ref()
     }
 }
 
@@ -288,24 +339,6 @@ pub struct CuratedTripConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CuratedSupplementalDestConfig {
-    pub station_code: String,
-    pub dest_slug: String,
-    pub dest_name: String,
-    pub distance_km: f64,
-    pub dur_min: f64,
-    pub operator: String,
-    pub operator_slug: String,
-    pub mode: ModeCode,
-    pub route_label: String,
-    pub note: Option<String>,
-    pub is_part_week: Option<bool>,
-    pub wd_deps: PiecewiseDepSpec,
-    pub wk_deps: PiecewiseDepSpec,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct CuratedDataConfig {
     pub id: Option<String>,
     pub dataset_name: Option<String>,
@@ -317,7 +350,6 @@ pub struct CuratedDataConfig {
     pub region: RegionId,
     pub stations: Option<Vec<CuratedStationConfig>>,
     pub trips: Option<Vec<CuratedTripConfig>>,
-    pub supplemental_destinations: Option<Vec<CuratedSupplementalDestConfig>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -346,35 +378,7 @@ pub struct LoadedDataConfig {
     pub transfers: Vec<TransferOverrideConfig>,
 }
 
-pub fn slugify_with_fallback(raw: &str, fallback: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut prev_dash = false;
-    for ch in raw.chars() {
-        let low = ch.to_ascii_lowercase();
-        if low == '\'' || low == '’' {
-            continue;
-        }
-        if low.is_ascii_lowercase() || low.is_ascii_digit() {
-            out.push(low);
-            prev_dash = false;
-        } else if !prev_dash && !out.is_empty() {
-            out.push('-');
-            prev_dash = true;
-        }
-    }
-    while out.ends_with('-') {
-        out.pop();
-    }
-    if out.is_empty() {
-        fallback.to_string()
-    } else {
-        out
-    }
-}
-
-pub fn slugify_city(city: &str) -> String {
-    slugify_with_fallback(city, "location")
-}
+pub use waitgrade_core::tiers::{slugify_city, slugify_with_fallback};
 
 pub fn slugify_station_name(name: &str) -> String {
     slugify_with_fallback(name, "station")

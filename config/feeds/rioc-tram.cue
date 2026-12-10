@@ -14,7 +14,6 @@ feeds: "rioc-tram": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "New York, NY · Roosevelt Island Tramway"
 	"agencyName":            "Roosevelt Island Operating Corporation (RIOC)"
 	"agencyUrl":             "https://rioc.ny.gov/302/Tram"
 	"termsUrl":              "https://rioc.ny.gov/"

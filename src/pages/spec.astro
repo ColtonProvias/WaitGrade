@@ -236,11 +236,12 @@ export const prerender = true;
       </section>
 
       <section class="web-card spec-card">
-        <h2 class="spec-h2">5. Weekday Peak vs. Midday Breakdown</h2>
+        <h2 class="spec-h2">
+          5. Weekday Peak vs. Midday &amp; Evening Breakdown
+        </h2>
         <p class="spec-copy">
-          Every trip and service tier exposes a supporting weekday diagnostic
-          across three focused daytime windows without changing the 18-hour
-          headline grade:
+          Every trip and service tier exposes supporting time-of-day diagnostics
+          without changing the 18-hour headline grade:
         </p>
         <ul class="spec-list">
           <li>
@@ -254,6 +255,16 @@ export const prerender = true;
           <li>
             <strong>PM Peak (16:30–18:30):</strong> 120-minute core evening
             commute window (<code>[990, 1110)</code>).
+          </li>
+          <li>
+            <strong>Evening (19:00–23:00):</strong> 240-minute late-evening
+            window (<code>[1140, 1380)</code>) capturing post-peak drop-offs.
+          </li>
+          <li>
+            <strong>Weekend Daytime &amp; Evening:</strong> Evaluates{' '}
+            <code>Daytime (09:00–18:00)</code> (<code>[540, 1080)</code>) and{' '}
+            <code>Evening (18:00–23:00)</code> (<code>[1080, 1380)</code>) on
+            both Saturday and Sunday.
           </li>
           <li>
             <strong>Window Integral:</strong> Each window uses the exact
@@ -276,32 +287,34 @@ export const prerender = true;
           <code>★</code> max-gap limits, hub penalties (<code>4/5/7/9m</code>),
           cross-agency discomfort offset (<code>+2m</code>), diagnostic windows,
           and UN/LOCODE-inspired city prefixes are WaitGrade Specification v0.3
-          conventions built upon established transit engineering methods:
+          conventions built upon established transit engineering literature:
         </p>
         <ul class="spec-list">
           <li>
             <strong>Random-arrival wait expectation:</strong>{' '}
-            <code>H_eff = Σ gᵢ² / W = 2 E[wait]</code> follows Welding (1957)
-            and Osuna &amp; Newell (1972). Note that random passenger arrivals
-            hold primarily up to ~10–15 min headways (O&rsquo;Flaherty &amp;
-            Mangan 1970; van Oort 2016); above ~15 min riders increasingly time
-            arrivals to schedules, so <code>H_eff</code> acts as a uniform
-            frequency-convenience index rather than literal expected platform
-            wait.
+            <code>H_eff = Σ gᵢ² / W = 2 E[wait]</code> follows Welding (1957,{' '}
+            <em>Operational Research Quarterly</em> 8(3):133–142) and Osuna
+            &amp; Newell (1972, <em>Transportation Science</em> 6(1):52–72).
+            Note that random passenger arrivals hold primarily up to ~10–15 min
+            headways (O&rsquo;Flaherty &amp; Mangan 1970; van Oort 2016); above
+            ~15 min riders increasingly time arrivals to schedules, so{' '}
+            <code>H_eff</code> acts as a uniform frequency-convenience index
+            rather than literal expected platform wait.
           </li>
           <li>
             <strong>Frequency bands &amp; transfer friction:</strong> Informed
             by TRB TCRP Report 100 (TCQSM 2nd Ed.), TCRP Report 165 (TCQSM 3rd
-            Ed.), Walker (<em>Human Transit</em>), Wardman (2004), Abrantes
-            &amp; Wardman (2011), Guo &amp; Wilson (2004), and Iseki &amp;
-            Taylor (2009).
+            Ed.), Walker (<em>Human Transit</em>, 2012), Wardman (2004,{' '}
+            <em>Transportation Research Part A</em>), Abrantes &amp; Wardman
+            (2011), Guo &amp; Wilson (2004), and Iseki &amp; Taylor (2009).
           </li>
           <li>
             <strong>Routing, walking &amp; distance geometry:</strong>{' '}
-            Range-RAPTOR transfers follow Delling, Pajor &amp; Werneck (2015);
-            walking times draw on TRB HCM / FHWA MUTCD design speeds with
-            network circuity (Ballou et al. 2002; Boscoe et al. 2012) over
-            Haversine coordinates (Sinnott 1984).
+            Range-RAPTOR transfers follow Delling, Pajor &amp; Werneck (2015,{' '}
+            <em>Transportation Science</em> 49(3):591–604); walking times draw
+            on TRB HCM / FHWA MUTCD design speeds with network circuity (Ballou
+            et al. 2002; Boscoe et al. 2012) over Haversine coordinates (Sinnott
+            1984).
           </li>
           <li>
             <strong>Full bibliography, caveats &amp; agency terms:</strong>{' '}
@@ -309,6 +322,62 @@ export const prerender = true;
               See Data Sources, Citations &amp; Agency Terms{' '}
               <span aria-hidden="true">→</span>
             </a>
+          </li>
+        </ul>
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">7. Public JSON API &amp; Embed Badge Reference</h2>
+        <p class="spec-copy spec-copy--mb">
+          All edge endpoints are CORS-enabled, backed by versioned Cap&rsquo;n
+          Proto schedules evaluated in Rust/WASM, and return JSON (with{' '}
+          <code>ETag</code> caching) or vector SVG / PNG badges:
+        </p>
+        <ul class="spec-list">
+          <li>
+            <code>GET /api/v1/health</code> — Worker health, spec version (
+            <code>0.3</code>), and R2 availability check.
+          </li>
+          <li>
+            <code>GET /api/v1/stations</code> — Site directory index (
+            <code>stations[]</code> with <code>sourceKind</code>,{' '}
+            <code>feedStops</code>, <code>aliases</code>, summary{' '}
+            <code>wdGrade</code>/<code>weGrade</code>, plus{' '}
+            <code>featuredTrips[]</code>, <code>feedMeta</code>, and{' '}
+            <code>curatedMeta</code>).
+          </li>
+          <li>
+            <code>GET /api/v1/station/:slug[?service=&lt;slug&gt;]</code> — Full
+            station hub snapshot (<code>bestByTier</code>,{' '}
+            <code>destinations[]</code>, GTFS-colored{' '}
+            <code>serviceLines[]</code>, <code>sampleDates</code>, and{' '}
+            <code>sourceKind</code>).
+          </li>
+          <li>
+            <code>GET /api/v1/trip/:origin/:dest[?service=&lt;tier&gt;]</code> —
+            Single- or multi-hop trip snapshot (<code>combined</code>,{' '}
+            <code>tiers[]</code>, <code>directOnlySummary</code>,{' '}
+            <code>transferSummary</code>, <code>feedIds[]</code>, and{' '}
+            <code>sourceKind</code>).
+          </li>
+          <li>
+            <code>GET /api/v1/od/:agency/:origin/:dest</code> — Agency-scoped OD
+            lookup supporting GTFS stop IDs and CUE crosswalk aliases.
+          </li>
+          <li>
+            <code>GET /api/v1/sources</code> — Machine-readable GTFS feed
+            provenance, license URLs, and curated dataset disclosures.
+          </li>
+          <li>
+            <code>GET /badge/station/:slug.svg</code>,{' '}
+            <code>/badge/trip/:origin/:dest.svg</code>,{' '}
+            <code>/badge/od/:agency/:origin/:dest.svg</code>, and{' '}
+            <code>/badge/custom.svg</code> — Embeddable WaitGrade SVG badges
+            supporting <code>?service=</code>,{' '}
+            <code>?lockup=right|bottom|stack_right</code>,{' '}
+            <code>?size=micro|compact|standard|hero</code>,{' '}
+            <code>?surface=light|dark</code>, <code>?condense=1|0</code>, and{' '}
+            <code>?width=fixed|slim</code>.
           </li>
         </ul>
       </section>

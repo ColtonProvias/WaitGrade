@@ -15,7 +15,6 @@ feeds: "wmata-rail": {
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Washington, DC · MD & Northern VA Metrorail"
 	"agencyName":            "Washington Metropolitan Area Transit Authority (WMATA)"
 	"agencyUrl":             "https://developer.wmata.com/"
 	"termsUrl":              "https://developer.wmata.com/license"

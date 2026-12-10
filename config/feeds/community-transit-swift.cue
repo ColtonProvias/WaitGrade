@@ -17,7 +17,6 @@ feeds: "community-transit-swift": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"locationHint":          "Snohomish County, WA · Community Transit Swift BRT"
 	"agencyName":            "Community Transit"
 	"agencyUrl":             "https://www.communitytransit.org/"
 	"termsUrl":              "https://www.communitytransit.org/open-data"

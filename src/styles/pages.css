@@ -880,12 +880,6 @@
   margin-top: 16px;
 }
 
-.station-actions-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .link.station-action-muted {
   color: #475569;
   font-weight: 500;
@@ -1295,7 +1289,6 @@
   .dir-chip,
   .dir-more-btn,
   .loc-region-link,
-  .station-actions-links a,
   .sources-links a,
   .station-city-link {
     align-items: center;

@@ -32,7 +32,6 @@ feeds: "mbta": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Greater Boston, MA · MBTA Subway, Rail, Ferry & Silver Line"
 	"agencyName":            "Massachusetts Bay Transportation Authority (MBTA)"
 	"agencyUrl":             "https://www.mbta.com/developers/gtfs"
 	"termsUrl":              "https://www.mbta.com/developers/gtfs"

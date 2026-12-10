@@ -14,7 +14,9 @@ feeds: "metra": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "Chicagoland · Metra Commuter Rail"
+	"branding": {
+		"defaultColor": "#00539B"
+	}
 	"agencyName":            "Northeast Illinois Regional Commuter Railroad Corporation (Metra)"
 	"agencyUrl":             "https://metra.com/developers"
 	"termsUrl":              "https://metra.com/gtfs-realtime-api-key-request-license-agreement"

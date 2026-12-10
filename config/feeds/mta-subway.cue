@@ -15,7 +15,67 @@ feeds: "mta-subway": {
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "New York, NY · MTA Subway"
+	"branding": {
+		"shortNameOrder": [
+			"1", "2", "3", "4", "5", "6", "7",
+			"A", "C", "E", "B", "D", "F", "M",
+			"G", "J", "Z", "L", "N", "Q", "R", "W",
+			"S", "SI", "SIR",
+		]
+		"rules": [
+			{
+				"match": {
+					"routeShortNames": ["7", "7X"]
+				}
+				"key":       "7"
+				"shortName": "7"
+				"longName":  "Flushing Local / Express"
+			},
+			{
+				"match": {
+					"routeShortNames": ["6", "6X"]
+				}
+				"key":       "6"
+				"shortName": "6"
+				"longName":  "Lexington Ave Local / Express"
+			},
+			{
+				"match": {
+					"routeShortNames": ["F", "FX"]
+				}
+				"key":       "F"
+				"shortName": "F"
+				"longName":  "6 Ave Local / Express"
+			},
+			{
+				"match": {
+					"routeIds":        ["GS"]
+					"routeShortNames": ["GS"]
+				}
+				"key":       "GS"
+				"shortName": "S"
+				"longName":  "42 St Shuttle"
+			},
+			{
+				"match": {
+					"routeIds":        ["FS"]
+					"routeShortNames": ["FS"]
+				}
+				"key":       "FS"
+				"shortName": "S"
+				"longName":  "Franklin Av Shuttle"
+			},
+			{
+				"match": {
+					"routeIds":        ["H"]
+					"routeShortNames": ["H"]
+				}
+				"key":       "H"
+				"shortName": "S"
+				"longName":  "Rockaway Park Shuttle"
+			},
+		]
+	}
 	"agencyName":            "Metropolitan Transportation Authority — New York City Transit (MTA Subway)"
 	"agencyUrl":             "https://www.mta.info/developers"
 	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"

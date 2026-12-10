@@ -14,7 +14,6 @@ feeds: "south-shore": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Chicago, IL & Northern Indiana · NICTD South Shore Line"
 	"agencyName":            "Northern Indiana Commuter Transportation District (NICTD / South Shore Line)"
 	"agencyUrl":             "https://www.mysouthshoreline.com/"
 	"termsUrl":              "https://www.mysouthshoreline.com/about-us/"
