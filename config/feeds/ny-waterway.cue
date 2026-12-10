@@ -16,6 +16,7 @@ feeds: "ny-waterway": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "NY Waterway"
+	"websiteUrl":            "https://www.nywaterway.com/"
 	"agencyUrl":             "https://www.nywaterway.com/"
 	"termsUrl":              "https://www.nywaterway.com/TermsAndConditions.aspx"
 	"licenseName":           "NY Waterway GTFS Schedule Data"
@@ -23,6 +24,11 @@ feeds: "ny-waterway": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by NY Waterway. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "NY Waterway Connexionz"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "NY Waterway Hudson River and Raritan Bay ferry routes between New Jersey terminals and Manhattan."
+		"excludedSummary":  "NY Waterway Midtown connecting shuttle buses."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"2":  "Belford, NJ"
 		"5":  "Edgewater, NJ"

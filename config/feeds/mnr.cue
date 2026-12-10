@@ -19,6 +19,8 @@ feeds: "mnr": {
 		"defaultColor":   "#D6002E"
 	}
 	"agencyName":            "Metropolitan Transportation Authority — Metro-North Railroad (MTA MNR)"
+	"operatorGroup":         "MTA"
+	"websiteUrl":            "https://www.mta.info/agency/metro-north-railroad"
 	"agencyUrl":             "https://www.mta.info/developers"
 	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"
 	"licenseName":           "MTA Data Feeds Terms and Conditions"
@@ -26,6 +28,11 @@ feeds: "mnr": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":          "MTA AWS S3"
 	"feedKind":              "gtfs-static-supplemented"
+	"coverage": {
+		"includedSummary":  "Metro-North Hudson, Harlem, and New Haven lines (plus New Canaan, Danbury, and Waterbury branches)."
+		"excludedSummary":  "Hudson Rail Link feeder buses and West-of-Hudson bus connections."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"1":   "New York, NY"
 		"4":   "New York, NY"

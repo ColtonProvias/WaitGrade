@@ -1,3 +1,4 @@
+import regionMetaJson from './region-meta.json';
 import type {RegionId} from './types.js';
 
 /** Active WaitGrade grading and snapshot schema version. */
@@ -31,30 +32,32 @@ export const MINUTES_PER_DAY = 1440;
 export const PROJECT_DISCLAIMER =
   'WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by any transit agency. Grades reflect published schedules only, not real-time operations.';
 
+/** ISO-3166 country code assigned to each canonical WaitGrade region. */
+export type RegionCountry = 'US' | 'CA' | 'JP';
+
 /** Display descriptor for a WaitGrade geographic region filter bucket. */
 export interface RegionSpec {
   readonly id: RegionId;
   readonly label: string;
+  readonly country: RegionCountry;
+  readonly order: number;
 }
+
+/**
+ * Canonical CUE-derived metadata registry keyed by {@link RegionId}.
+ */
+export const REGION_META: Readonly<Record<RegionId, Omit<RegionSpec, 'id'>>> =
+  regionMetaJson as Readonly<Record<RegionId, Omit<RegionSpec, 'id'>>>;
 
 /**
  * Canonical ordered registry of geographic regions exposed in station directories
  * and prerendered seed bundles.
  */
-export const REGIONS: readonly RegionSpec[] = [
-  {id: 'nyc', label: 'NYC Metro'},
-  {id: 'bay-area', label: 'Bay Area'},
-  {id: 'chicago', label: 'Chicago'},
-  {id: 'boston', label: 'Boston'},
-  {id: 'dc-baltimore', label: 'DC–Baltimore'},
-  {id: 'philadelphia', label: 'Philadelphia'},
-  {id: 'los-angeles', label: 'Los Angeles'},
-  {id: 'toronto', label: 'Toronto'},
-  {id: 'seattle', label: 'Seattle'},
-  {id: 'montreal', label: 'Montreal'},
-  {id: 'national', label: 'US National'},
-  {id: 'japan', label: 'Japan'},
-];
+export const REGIONS: readonly RegionSpec[] = (
+  Object.entries(REGION_META) as Array<[RegionId, Omit<RegionSpec, 'id'>]>
+)
+  .map(([id, meta]) => ({id, ...meta}))
+  .sort((a, b) => a.order - b.order);
 
 /** Ordered list of canonical WaitGrade region identifiers matching {@link REGIONS}. */
 export const REGION_IDS: readonly RegionId[] = REGIONS.map((r) => r.id);

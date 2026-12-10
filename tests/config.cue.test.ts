@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {loadExportedConfig, resolveCueBinary} from '../scripts/load-config.js';
+import {REGION_META} from '../src/core/constants.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const CUE_BIN = resolveCueBinary();
@@ -46,6 +47,8 @@ describe('CUE configuration validation & deterministic export', () => {
 
     const cfg = loadExportedConfig(REPO_ROOT);
     expect(cfg.targetDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(cfg.regionMeta).toEqual(REGION_META);
+    expect(Object.keys(cfg.regionMeta)).toHaveLength(12);
     expect(cfg.feeds.length).toBe(47);
     expect(cfg.regions.length).toBe(11);
     expect(cfg.curated.length).toBe(1);
@@ -56,11 +59,18 @@ describe('CUE configuration validation & deterministic export', () => {
     );
 
     for (const f of cfg.feeds) {
-      expect(f.agencyName).toBeTruthy();
+      expect(f.agencyName.trim().length).toBeGreaterThan(0);
       expect(f.agencyUrl).toMatch(/^https?:\/\//);
       expect(f.termsUrl).toMatch(/^https?:\/\//);
-      expect(f.licenseName).toBeTruthy();
-      expect(f.attributionText).toBeTruthy();
+      expect(f.licenseName.trim().length).toBeGreaterThan(0);
+      expect(f.attributionText.trim().length).toBeGreaterThan(0);
+      expect(f.feedKind).toMatch(/^gtfs-static-(regular|supplemented)$/);
+      if (f.websiteUrl !== undefined) {
+        expect(f.websiteUrl).toMatch(/^https?:\/\//);
+      }
+      expect(f.coverage.includedSummary.trim().length).toBeGreaterThan(0);
+      expect(f.coverage.excludedSummary.trim().length).toBeGreaterThan(0);
+      expect(typeof f.coverage.excludesLocalBus).toBe('boolean');
     }
     const caltrain = cfg.feeds.find((f) => f.id === 'caltrain');
     const bart = cfg.feeds.find((f) => f.id === 'bart');
@@ -73,6 +83,7 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(caltrain?.branding?.collapseKey).toBe('mainline');
     expect(bart?.branding?.stripShortNameSuffixes).toEqual(['-N', '-S']);
     expect(mtaSubway?.branding?.rules?.some((r) => r.key === '6')).toBe(true);
+    expect(mtaSubway?.operatorGroup).toBe('MTA');
     expect(amtrak?.isMultiTimezone).toBe(true);
     expect(amtrak?.defaultServiceClass).toBe('intercity');
     expect(metra?.defaultServiceClass).toBeUndefined();
@@ -94,13 +105,20 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(allAliases.has('broadway')).toBe(false);
 
     for (const cur of cfg.curated) {
-      expect(cur.datasetName).toBeTruthy();
+      expect(cur.id.trim().length).toBeGreaterThan(0);
+      expect(cur.datasetName.trim().length).toBeGreaterThan(0);
+      expect(cur.agencyName.trim().length).toBeGreaterThan(0);
       expect(cur.sourceKind).toBe('curated-estimate');
-      expect(cur.timetableEdition).toBeTruthy();
-      expect(cur.disclaimer).toBeTruthy();
+      expect(cur.timetableEdition.trim().length).toBeGreaterThan(0);
+      expect(cur.sourceUrl).toMatch(/^https?:\/\//);
+      expect(cur.scopeNote.trim().length).toBeGreaterThan(0);
+      expect(cur.disclaimer.trim().length).toBeGreaterThan(0);
+      expect(cur.coverage.includedSummary.trim().length).toBeGreaterThan(0);
+      expect(cur.coverage.excludedSummary.trim().length).toBeGreaterThan(0);
+      expect(typeof cur.coverage.excludesLocalBus).toBe('boolean');
     }
 
-    // Verify schema defaults railOnly = *true and autoIndexRail = *true when omitted
+    // Verify schema defaults railOnly = *true, autoIndexRail = *true, and excludesLocalBus = *true
     const tempRoot = mkdtempSync(join(tmpdir(), 'waitgrade-cue-defaults-'));
     try {
       cpSync(join(REPO_ROOT, 'cue.mod'), join(tempRoot, 'cue.mod'), {
@@ -122,6 +140,16 @@ feeds: "default-probe": {
   defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
+  agencyName: "Default Probe Transit"
+  agencyUrl: "https://example.org/probe"
+  termsUrl: "https://example.org/probe/terms"
+  licenseName: "Open Data"
+  attributionText: "Data provided by Default Probe Transit."
+  feedKind: "gtfs-static-regular"
+  coverage: {
+    includedSummary: "Probe commuter rail."
+    excludedSummary: "Local bus routes."
+  }
 }
 `,
         'utf-8',
@@ -133,10 +161,20 @@ feeds: "default-probe": {
           stdio: 'pipe',
         }),
       ) as {
-        allFeeds: Record<string, {railOnly?: boolean; autoIndexRail?: boolean}>;
+        allFeeds: Record<
+          string,
+          {
+            railOnly?: boolean;
+            autoIndexRail?: boolean;
+            coverage?: {excludesLocalBus?: boolean};
+          }
+        >;
       };
       expect(exported.allFeeds['default-probe']?.railOnly).toBe(true);
       expect(exported.allFeeds['default-probe']?.autoIndexRail).toBe(true);
+      expect(
+        exported.allFeeds['default-probe']?.coverage?.excludesLocalBus,
+      ).toBe(true);
     } finally {
       rmSync(tempRoot, {recursive: true, force: true});
     }
@@ -311,11 +349,16 @@ transfers: [{
 curated: "bad-curated": {
   id: "bad-curated"
   datasetName: "Bad Curated"
+  agencyName: "Bad Curated Rail"
   sourceKind: "curated-estimate"
   timetableEdition: "2026"
   sourceUrl: "https://example.com"
   scopeNote: "test"
   disclaimer: "test"
+  coverage: {
+    includedSummary: "Test"
+    excludedSummary: "Other"
+  }
   region: "japan"
   stations: [{
     code: "JPTYO-BAD"
@@ -345,6 +388,88 @@ curated: "bad-curated": {
       isPartWeek: false
     }]
   }]
+}
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/feeds/missing_coverage.cue',
+          `package feeds
+feeds: "missing-cov": {
+  id: "missing-cov"
+  file: "missing-cov.zip"
+  name: "Missing Cov"
+  mode: "RAIL"
+  region: "bay-area"
+  defaultCity: "San Francisco, CA"
+  defaultLocode: "USSFO"
+  tzOffsetMin: -480
+  defaultAllowTransfers: false
+  agencyName: "Missing Cov Transit"
+  agencyUrl: "https://example.org/cov"
+  termsUrl: "https://example.org/cov/terms"
+  licenseName: "Open Data"
+  attributionText: "Data provided by Missing Cov Transit."
+  feedKind: "gtfs-static-regular"
+}
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/feeds/empty_coverage.cue',
+          `package feeds
+feeds: "empty-cov": {
+  id: "empty-cov"
+  file: "empty-cov.zip"
+  name: "Empty Cov"
+  mode: "RAIL"
+  region: "bay-area"
+  defaultCity: "San Francisco, CA"
+  defaultLocode: "USSFO"
+  tzOffsetMin: -480
+  defaultAllowTransfers: false
+  agencyName: "Empty Cov Transit"
+  agencyUrl: "https://example.org/cov"
+  termsUrl: "https://example.org/cov/terms"
+  licenseName: "Open Data"
+  attributionText: "Data provided by Empty Cov Transit."
+  feedKind: "gtfs-static-regular"
+  coverage: {
+    includedSummary: ""
+    excludedSummary: "Local bus routes."
+  }
+}
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/feeds/missing_agency_name.cue',
+          `package feeds
+feeds: "missing-agency": {
+  id: "missing-agency"
+  file: "missing-agency.zip"
+  name: "Missing Agency"
+  mode: "RAIL"
+  region: "bay-area"
+  defaultCity: "San Francisco, CA"
+  defaultLocode: "USSFO"
+  tzOffsetMin: -480
+  defaultAllowTransfers: false
+  agencyUrl: "https://example.org/cov"
+  termsUrl: "https://example.org/cov/terms"
+  licenseName: "Open Data"
+  attributionText: "Data provided by Missing Agency."
+  feedKind: "gtfs-static-regular"
+  coverage: {
+    includedSummary: "Rail."
+    excludedSummary: "Local bus."
+  }
 }
 `,
         ),

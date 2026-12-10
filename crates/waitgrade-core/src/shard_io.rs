@@ -38,6 +38,7 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
         root.set_tz_offset_min(shard.tz_offset_min);
         root.set_is_multi_timezone(shard.is_multi_timezone);
         root.set_default_service_class(shard.default_service_class.to_capnp());
+        root.set_calendar_end_date(shard.calendar_end_date.as_deref().unwrap_or(""));
 
         {
             let mut dates = root.reborrow().init_dates();
@@ -442,6 +443,7 @@ pub struct LoadedShard {
     pub default_service_class: DefaultServiceClass,
     pub stop_tz_offsets: Vec<i16>,
     pub dates: ServiceDates,
+    pub calendar_end_date: Option<String>,
     pub derived: ShardDerivedIndex,
 }
 
@@ -515,6 +517,11 @@ impl LoadedShard {
             .get_default_service_class()
             .map(DefaultServiceClass::from_capnp)
             .unwrap_or(DefaultServiceClass::Auto);
+        let calendar_end_date = root
+            .get_calendar_end_date()
+            .ok()
+            .and_then(|t| t.to_str().ok())
+            .and_then(opt_non_empty);
         let feed_tz = tz_offset_min;
 
         let d = root
@@ -860,6 +867,7 @@ impl LoadedShard {
             default_service_class,
             stop_tz_offsets,
             dates,
+            calendar_end_date,
             derived,
         })
     }
@@ -1077,6 +1085,7 @@ impl LoadedShard {
                 is_multi_timezone: self.is_multi_timezone,
                 default_service_class: self.default_service_class,
                 dates: self.dates.clone(),
+                calendar_end_date: self.calendar_end_date.clone(),
                 stops,
                 routes,
                 patterns,

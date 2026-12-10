@@ -351,6 +351,110 @@ export interface CuratedMetaEntry {
   tripCount: number;
 }
 
+/** Explicit included/excluded service coverage summary for an agency feed or curated benchmark. */
+export interface AgencyCoverageSummary {
+  includedSummary: string;
+  excludedSummary: string;
+  excludesLocalBus: boolean;
+}
+
+/** Station/corridor weekday grade distribution counts for an agency or benchmark. */
+export interface GradeDistribution {
+  A: number;
+  B: number;
+  C: number;
+  D: number;
+  F: number;
+  dash: number;
+}
+
+/** Pipeline health and freshness timestamps merged from `v1/feed-state.json`. */
+export interface AgencyFeedHealth {
+  checkedAt?: string;
+  updatedAt?: string;
+  compiledAt?: string;
+  lastModified?: string;
+  status?: 'ok' | 'error' | string;
+  consecutiveFailures?: number;
+}
+
+/** Region-level summary entry included in `v1/agencies.json`. */
+export interface AgencyRegionSummary {
+  id: RegionId;
+  label: string;
+  country: 'US' | 'CA' | 'JP' | string;
+  order: number;
+  feedCount: number;
+  curatedCount: number;
+  stationCount: number;
+}
+
+/** Official GTFS agency entry derived at compile time into `v1/agencies.json`. */
+export interface AgencyDirectoryEntry {
+  id: string;
+  name: string;
+  agencyName: string;
+  operatorGroup?: string;
+  region: RegionId;
+  websiteUrl?: string;
+  agencyUrl: string;
+  termsUrl: string;
+  licenseName: string;
+  attributionText: string;
+  requiredDisclaimer?: string;
+  sourceUrl?: string;
+  hostProvider?: string;
+  feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
+  coverage: AgencyCoverageSummary;
+  modes: ModeCode[];
+  stationCount: number;
+  stopCount: number;
+  routeCount: number;
+  weekdayTripCount: number;
+  tripCount: number;
+  featuredCorridorCount: number;
+  gradeDistribution: GradeDistribution;
+  repDates: {weekday: string; saturday: string; sunday: string};
+  calendarEndDate?: string;
+  health?: AgencyFeedHealth;
+}
+
+/** Curated benchmark agency entry derived at compile time into `v1/agencies.json`. */
+export interface CuratedAgencyEntry {
+  id: string;
+  datasetName: string;
+  agencyName: string;
+  operatorGroup?: string;
+  region: RegionId;
+  sourceKind: string;
+  timetableEdition: string;
+  websiteUrl?: string;
+  sourceUrl: string;
+  scopeNote: string;
+  disclaimer: string;
+  coverage: AgencyCoverageSummary;
+  modes: ModeCode[];
+  stationCount: number;
+  tripCount: number;
+  gradeDistribution: GradeDistribution;
+}
+
+/** Canonical site-wide agencies, scope, provenance, and freshness manifest (`v1/agencies.json`). */
+export interface AgenciesDirectoryData {
+  generatedAt: string;
+  specVersion: '0.3';
+  disclaimer: string;
+  totals: {
+    metroCount: number;
+    feedCount: number;
+    curatedCount: number;
+    stationCount: number;
+  };
+  regions: AgencyRegionSummary[];
+  feeds: AgencyDirectoryEntry[];
+  curated: CuratedAgencyEntry[];
+}
+
 /** Site-wide station and featured trip directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;

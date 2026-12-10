@@ -16,6 +16,7 @@ feeds: "ttc": {
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
 	"agencyName":            "Toronto Transit Commission (TTC)"
+	"websiteUrl":            "https://www.ttc.ca/"
 	"agencyUrl":             "https://www.ttc.ca/"
 	"termsUrl":              "https://open.toronto.ca/open-data-license/"
 	"licenseName":           "Open Government Licence – Toronto"
@@ -23,6 +24,11 @@ feeds: "ttc": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by the TTC or City of Toronto. Schedule data contains information licensed under the Open Government Licence – Toronto."
 	"hostProvider":          "Mobility Database"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All TTC subway lines (Lines 1, 2, 4) and Toronto streetcar / light rail routes."
+		"excludedSummary":  "All TTC local, express, and Blue Night bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "13815"

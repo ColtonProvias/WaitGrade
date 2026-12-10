@@ -16,6 +16,7 @@ feeds: "nyc-ferry": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "NYC Ferry (New York City Economic Development Corporation)"
+	"websiteUrl":            "https://www.ferry.nyc/"
 	"agencyUrl":             "https://www.ferry.nyc/"
 	"termsUrl":              "https://www.ferry.nyc/developer-tools/"
 	"licenseName":           "NYC Ferry Open GTFS Schedule Data"
@@ -23,6 +24,11 @@ feeds: "nyc-ferry": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by NYC Ferry or NYCEDC. Schedule data is provided 'as is'."
 	"hostProvider":          "NYC Ferry Connexionz"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All NYC Ferry routes (East River, Astoria, South Brooklyn, Rockaway, Soundview, St. George, and seasonal Governors Island)."
+		"excludedSummary":  "NYC Ferry Rockaway shuttle buses and connecting MTA local buses."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"137": "Staten Island, NY"
 	}

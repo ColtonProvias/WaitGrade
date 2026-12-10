@@ -15,6 +15,7 @@ feeds: "south-shore": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Northern Indiana Commuter Transportation District (NICTD / South Shore Line)"
+	"websiteUrl":            "https://www.mysouthshoreline.com/"
 	"agencyUrl":             "https://www.mysouthshoreline.com/"
 	"termsUrl":              "https://www.mysouthshoreline.com/about-us/"
 	"licenseName":           "NICTD South Shore Line GTFS Schedule Feed"
@@ -22,6 +23,11 @@ feeds: "south-shore": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by NICTD or South Shore Line. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "South Shore Line (mysouthshoreline.com)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "South Shore Line commuter rail between Chicago Millennium Station, Northwest Indiana, Michigan City, and South Bend Airport."
+		"excludedSummary":  "Rail-only agency feed; connecting Chicago and Northwest Indiana local buses are excluded."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"s8":  "Hammond, IN"
 		"s9":  "East Chicago, IN"

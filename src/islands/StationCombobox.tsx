@@ -210,13 +210,13 @@ export function StationCombobox({
                     </a>{' '}
                     ·{' '}
                     <a
-                      href="/sources"
+                      href="/agencies"
                       class="link"
                       onMouseDown={(e) => {
                         e.preventDefault();
                       }}
                     >
-                      Data sources
+                      Supported agencies
                     </a>
                   </span>
                 </>

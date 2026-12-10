@@ -15,6 +15,7 @@ feeds: "sound-transit": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Central Puget Sound Regional Transit Authority (Sound Transit)"
+	"websiteUrl":            "https://www.soundtransit.org/"
 	"agencyUrl":             "https://www.soundtransit.org/"
 	"termsUrl":              "https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/otd-terms-of-use"
 	"licenseName":           "Sound Transit OTD Terms of Use"
@@ -22,6 +23,11 @@ feeds: "sound-transit": {
 	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Sound Transit. Data is provided on an 'as is' basis without warranty."
 	"hostProvider":          "Sound Transit OTD"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Sound Transit Link light rail (1 Line, 2 Line, T Line) and Sounder commuter rail (N Line, S Line)."
+		"excludedSummary":  "Sound Transit ST Express regional bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"E07":  "Mercer Island, WA"
 		"E09":  "Bellevue, WA"

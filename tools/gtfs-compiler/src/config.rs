@@ -139,6 +139,23 @@ pub struct FeedAuthConfig {
     pub prefix: Option<String>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegionMetaConfig {
+    pub label: String,
+    pub country: String,
+    pub order: i32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoverageSummaryConfig {
+    pub included_summary: String,
+    pub excluded_summary: String,
+    #[serde(default = "default_true")]
+    pub excludes_local_bus: bool,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedDataConfig {
@@ -182,14 +199,19 @@ pub struct FeedDataConfig {
     pub strip_name_suffixes: Option<Vec<String>>,
     #[serde(default)]
     pub branding: Option<FeedBrandingConfig>,
-    pub agency_name: Option<String>,
-    pub agency_url: Option<String>,
-    pub terms_url: Option<String>,
-    pub license_name: Option<String>,
-    pub attribution_text: Option<String>,
+    pub agency_name: String,
+    #[serde(default)]
+    pub operator_group: Option<String>,
+    #[serde(default)]
+    pub website_url: Option<String>,
+    pub agency_url: String,
+    pub terms_url: String,
+    pub license_name: String,
+    pub attribution_text: String,
     pub required_disclaimer: Option<String>,
     pub host_provider: Option<String>,
-    pub feed_kind: Option<String>,
+    pub feed_kind: String,
+    pub coverage: CoverageSummaryConfig,
     pub route_tiers: Option<Vec<RouteTierConfig>>,
     pub stop_cities: Option<IndexMap<String, String>>,
     pub stop_locodes: Option<IndexMap<String, String>>,
@@ -340,13 +362,19 @@ pub struct CuratedTripConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CuratedDataConfig {
-    pub id: Option<String>,
-    pub dataset_name: Option<String>,
-    pub source_kind: Option<String>,
-    pub timetable_edition: Option<String>,
-    pub source_url: Option<String>,
-    pub scope_note: Option<String>,
-    pub disclaimer: Option<String>,
+    pub id: String,
+    pub dataset_name: String,
+    pub agency_name: String,
+    #[serde(default)]
+    pub operator_group: Option<String>,
+    #[serde(default)]
+    pub website_url: Option<String>,
+    pub source_kind: String,
+    pub timetable_edition: String,
+    pub source_url: String,
+    pub scope_note: String,
+    pub disclaimer: String,
+    pub coverage: CoverageSummaryConfig,
     pub region: RegionId,
     pub stations: Option<Vec<CuratedStationConfig>>,
     pub trips: Option<Vec<CuratedTripConfig>>,
@@ -370,6 +398,7 @@ pub struct TransferOverrideConfig {
 #[serde(rename_all = "camelCase")]
 pub struct LoadedDataConfig {
     pub target_date: String,
+    pub region_meta: IndexMap<RegionId, RegionMetaConfig>,
     pub city_locode_map: IndexMap<String, String>,
     pub feeds: Vec<FeedDataConfig>,
     pub regions: Vec<RegionDataConfig>,

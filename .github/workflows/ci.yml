@@ -173,17 +173,31 @@ jobs:
             }
             for (const p of [
               "dist/client/_headers",
+              "dist/client/_redirects",
               "dist/client/robots.txt",
               "dist/client/index.html",
+              "dist/client/agencies/index.html",
+              "dist/client/location/oakland-ca/index.html",
               "dist/client/about/index.html",
               "dist/client/spec/index.html",
               "dist/client/design/index.html",
               "dist/client/explore/index.html",
               "dist/client/data/v1/index.json",
+              "dist/client/data/v1/agencies.json",
               "dist/client/data/v1/manifest.json",
               "dist/client/data/v1/transfers.capnp.bin"
             ]) {
               if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
+            }
+            const agencies = JSON.parse(fs.readFileSync("dist/client/data/v1/agencies.json", "utf8"));
+            if (!Array.isArray(agencies.feeds) || agencies.feeds.length !== 47) {
+              throw new Error("Expected 47 feeds in agencies.json, found " + (agencies.feeds || []).length);
+            }
+            if (!Array.isArray(agencies.curated) || agencies.curated.length !== 1) {
+              throw new Error("Expected 1 curated benchmark in agencies.json");
+            }
+            if (!Array.isArray(agencies.regions) || agencies.regions.length !== 12) {
+              throw new Error("Expected 12 regions in agencies.json");
             }
             const feedsDir = "dist/client/data/v1/feeds";
             for (const entry of fs.readdirSync(feedsDir)) {
@@ -350,6 +364,28 @@ jobs:
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY" 2>/dev/null || return 1
             echo "Live health check passed on ${BASE}: ${BODY}"
             curl -fsSL -o /dev/null "${BASE}/station/times-sq-42-st" || return 1
+            curl -fsSL -o /dev/null "${BASE}/agencies" || return 1
+            node -e '
+              fetch(process.argv[1] + "/sources", { redirect: "manual" })
+                .then((r) => {
+                  const loc = r.headers.get("location") || "";
+                  if (r.status !== 301 || !loc.endsWith("/agencies")) {
+                    throw new Error("Expected 301 -> /agencies on /sources, got " + r.status + " " + loc);
+                  }
+                })
+                .catch((err) => { console.error(err); process.exit(1); });
+            ' "$BASE" || return 1
+            AGENCIES=$(curl -fsSL "${BASE}/api/v1/agencies") || return 1
+            node -e '
+              const d = JSON.parse(process.argv[1]);
+              if (!Array.isArray(d.feeds) || d.feeds.length !== 47) process.exit(1);
+              if (!d.feeds.every((f) => f.coverage && f.coverage.includedSummary && Array.isArray(f.modes))) process.exit(1);
+            ' "$AGENCIES" || return 1
+            SOURCES=$(curl -fsSL "${BASE}/api/v1/sources") || return 1
+            node -e '
+              const d = JSON.parse(process.argv[1]);
+              if (!Array.isArray(d.feeds) || d.feeds.length !== 47) process.exit(1);
+            ' "$SOURCES" || return 1
             curl -fsSL -o /dev/null "${BASE}/about" || return 1
             curl -fsSL -o /dev/null "${BASE}/spec" || return 1
             DESIGN=$(curl -fsSL "${BASE}/design") || return 1

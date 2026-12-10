@@ -27,6 +27,8 @@ feeds: "lametro-brt": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Los Angeles County Metropolitan Transportation Authority (LA Metro)"
+	"operatorGroup":         "LA Metro"
+	"websiteUrl":            "https://www.metro.net/"
 	"agencyUrl":             "https://developer.metro.net/"
 	"termsUrl":              "https://developer.metro.net/terms-of-use/"
 	"licenseName":           "LA Metro Open Data Agreement"
@@ -34,6 +36,11 @@ feeds: "lametro-brt": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by LA Metro (LACMTA). Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "LA Metro GitLab (gitlab.com/LACMTA)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "LA Metro G Line (Orange busway) and J Line (Silver Transitway) BRT corridors."
+		"excludedSummary":  "All LA Metro local, Rapid (7xx), and express bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "3300"

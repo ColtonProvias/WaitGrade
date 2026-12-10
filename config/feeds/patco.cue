@@ -15,6 +15,7 @@ feeds: "patco": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Port Authority Transit Corporation (PATCO)"
+	"websiteUrl":            "https://www.ridepatco.org/"
 	"agencyUrl":             "https://www.ridepatco.org/"
 	"termsUrl":              "https://www.ridepatco.org/schedules/"
 	"licenseName":           "PATCO Public GTFS Schedule Data"
@@ -22,6 +23,11 @@ feeds: "patco": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by DRPA or PATCO. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "National RTAP GTFS Mirror (PATCO)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "PATCO Speedline rapid transit (Center City Philadelphia–Camden–Lindenwold, NJ)."
+		"excludedSummary":  "Rail-only agency feed; connecting NJ Transit and SEPTA local buses are excluded."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"1":  "Lindenwold, NJ"
 		"8":  "Camden, NJ"

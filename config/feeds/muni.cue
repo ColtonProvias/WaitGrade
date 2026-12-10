@@ -34,6 +34,7 @@ feeds: "muni": {
 		"titleCaseLongName": true
 	}
 	"agencyName":            "San Francisco Municipal Transportation Agency (SFMTA)"
+	"websiteUrl":            "https://www.sfmta.com/muni-transit"
 	"agencyUrl":             "https://www.sfmta.com/reports/gtfs-transit-data"
 	"termsUrl":              "https://www.sfmta.com/reports/gtfs-transit-data"
 	"licenseName":           "SFMTA Transit Data License Agreement"
@@ -41,6 +42,11 @@ feeds: "muni": {
 	"requiredDisclaimer":    "Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco. The City and County of San Francisco does not guarantee the accuracy, adequacy, completeness or usefulness of any information. The City and County of San Francisco provides this information 'as is,' without warranty of any kind."
 	"hostProvider":          "DataSF (data.sf.gov)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Muni Metro light rail (J, K, L, M, N, T), F Market & Wharves historic streetcar, and 49 Van Ness BRT."
+		"excludedSummary":  "Muni local/rapid buses, trolleybuses, and Cable Cars (GTFS route_type 3 and 5)."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "7217"

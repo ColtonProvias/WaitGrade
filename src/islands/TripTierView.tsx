@@ -812,6 +812,19 @@ export function TripTierView({
             <a href={`/station/${trip.destSlug}`} class="link">
               {trip.destName} departures <span aria-hidden="true">→</span>
             </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href={
+                isCurated
+                  ? '/agencies#curated-benchmarks'
+                  : trip.feedIds?.[0]
+                    ? `/agencies#${trip.feedIds[0]}`
+                    : '/agencies'
+              }
+              class="link"
+            >
+              Agency scope &amp; sources
+            </a>
           </div>
         </div>
       </div>

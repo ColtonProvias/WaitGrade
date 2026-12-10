@@ -16,6 +16,7 @@ feeds: "exo-trains": {
 	"defaultAllowTransfers": false
 	"mergeDirectionalStops": true
 	"agencyName":            "exo (Autorité régionale de transport métropolitain)"
+	"websiteUrl":            "https://exo.quebec/en"
 	"agencyUrl":             "https://exo.quebec/"
 	"termsUrl":              "https://exo.quebec/en/about/open-data"
 	"licenseName":           "exo Open Data Licence (CC BY 4.0)"
@@ -23,6 +24,11 @@ feeds: "exo-trains": {
 	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by exo or ARTM. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Mobility Database"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All five exo commuter rail lines (Vaudreuil–Hudson, Saint-Jérôme, Mont-Saint-Hilaire, Candiac, Mascouche)."
+		"excludedSummary":  "exo suburban local and express bus networks."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "MTL5B"

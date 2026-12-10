@@ -16,6 +16,7 @@ feeds: "gg-ferry": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Golden Gate Bridge, Highway and Transportation District (Golden Gate Ferry)"
+	"websiteUrl":            "https://www.goldengate.org/ferry/"
 	"agencyUrl":             "https://www.goldengate.org/ferry/"
 	"termsUrl":              "https://www.goldengate.org/terms-of-use/"
 	"licenseName":           "Golden Gate Transit Open Data"
@@ -23,6 +24,11 @@ feeds: "gg-ferry": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by the Golden Gate Bridge District. Schedules are provided 'as is' without warranty."
 	"hostProvider":          "Golden Gate Transit"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Golden Gate Ferry routes (San Francisco–Larkspur, Sausalito, Tiburon, Angel Island)."
+		"excludedSummary":  "Golden Gate Transit regional and Marin local bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"AIFT": "Tiburon, CA"
 		"LFT":  "Larkspur, CA"

@@ -15,6 +15,7 @@ feeds: "seattle-monorail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"agencyName":            "Seattle Monorail Services / City of Seattle"
+	"websiteUrl":            "https://www.seattlemonorail.com/"
 	"agencyUrl":             "https://www.seattlemonorail.com/"
 	"termsUrl":              "https://www.seattlemonorail.com/"
 	"licenseName":           "Seattle Monorail Services GTFS Open Data"
@@ -22,4 +23,9 @@ feeds: "seattle-monorail": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by Seattle Monorail Services or the City of Seattle. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "GitHub (Seattle Monorail Services)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Seattle Center Monorail elevated fixed-guideway shuttle (Westlake Center–Seattle Center)."
+		"excludedSummary":  "Fixed-guideway monorail only; local Seattle buses are excluded."
+		"excludesLocalBus": true
+	}
 }

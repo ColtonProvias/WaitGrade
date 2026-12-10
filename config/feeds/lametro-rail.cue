@@ -16,6 +16,8 @@ feeds: "lametro-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Los Angeles County Metropolitan Transportation Authority (LA Metro)"
+	"operatorGroup":         "LA Metro"
+	"websiteUrl":            "https://www.metro.net/"
 	"agencyUrl":             "https://developer.metro.net/"
 	"termsUrl":              "https://developer.metro.net/terms-of-use/"
 	"licenseName":           "LA Metro Open Data Agreement"
@@ -23,6 +25,11 @@ feeds: "lametro-rail": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by LA Metro (LACMTA). Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "LA Metro GitLab (gitlab.com/LACMTA)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All LA Metro subway lines (B Red, D Purple) and light rail lines (A Blue, C Green, E Expo, K Crenshaw)."
+		"excludedSummary":  "LA Metro local, Rapid, and express buses (G & J Line BRT are in the separate LA Metro BRT feed)."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"80101S":  "Long Beach, CA"
 		"801103S": "Pomona, CA"

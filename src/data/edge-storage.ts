@@ -1,5 +1,5 @@
 import {env} from 'cloudflare:workers';
-import type {SiteIndex} from '../core/types.js';
+import type {AgenciesDirectoryData, SiteIndex} from '../core/types.js';
 import {logEdgeEvent} from './edge-http.js';
 
 /** Isolate in-memory TTL (`5m`) balancing fresh R2 snapshots against Worker CPU cost. */
@@ -15,14 +15,23 @@ let cachedIndex: {
 let indexInFlight: Promise<{value: SiteIndex; loadedAt: number} | null> | null =
   null;
 
+let cachedAgencies: {
+  value: AgenciesDirectoryData;
+  expiresAt: number;
+} | null = null;
+let agenciesInFlight: Promise<AgenciesDirectoryData | null> | null = null;
+
 const bytesInFlight = new Map<string, Promise<Uint8Array | null>>();
 
 /** Per-feed upstream fetch and byte-size telemetry stored optionally in `v1/feed-state.json`. */
 export interface EdgeFeedStateEntry {
   checkedAt?: string;
   updatedAt?: string;
+  compiledAt?: string;
   lastModified?: string;
   bytes?: number;
+  status?: 'ok' | 'error' | string;
+  consecutiveFailures?: number;
 }
 
 /** Snapshot feed-state manifest stored optionally at `v1/feed-state.json`. */
@@ -217,4 +226,39 @@ export async function loadEdgeFeedState(
     feedStateInFlight = null;
   });
   return feedStateInFlight;
+}
+
+/**
+ * Loads and isolate-caches (`ISOLATE_TTL_MS`) the derived site-wide agencies manifest
+ * from `v1/agencies.json`, returning `null` when absent or malformed.
+ */
+export async function loadEdgeAgencies(
+  request: Request,
+): Promise<AgenciesDirectoryData | null> {
+  const now = Date.now();
+  if (cachedAgencies && cachedAgencies.expiresAt > now) {
+    return cachedAgencies.value;
+  }
+  if (agenciesInFlight) {
+    return agenciesInFlight;
+  }
+  agenciesInFlight = (async () => {
+    const dir = await loadEdgeJson<AgenciesDirectoryData>(
+      request,
+      'agencies.json',
+    );
+    if (
+      dir &&
+      Array.isArray(dir.feeds) &&
+      Array.isArray(dir.regions) &&
+      Array.isArray(dir.curated)
+    ) {
+      cachedAgencies = {value: dir, expiresAt: Date.now() + ISOLATE_TTL_MS};
+      return dir;
+    }
+    return null;
+  })().finally(() => {
+    agenciesInFlight = null;
+  });
+  return agenciesInFlight;
 }

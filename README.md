@@ -46,12 +46,13 @@ routing budget designed for **\$0/mo at launch**:
 - `/trip/[originSlug]/[destSlug]` — Corridor grades with reverse-trip switcher,
   AM Peak / Midday / PM Peak / Evening & Weekend breakdowns, WD/Sat/Sun chart,
   multi-hop transfer legs, WD/WE explanations & embed drawer
-- `/about`, `/spec`, `/sources`, `/design` — Worked 5-step rider guide, formal
-  v0.3 specification & API schema reference, agency data sources & citations,
-  and live station/trip SVG badge generator
+- `/agencies`, `/about`, `/spec`, `/design` — Supported agencies, scope
+  exclusions & snapshot freshness directory, worked 5-step rider guide, formal
+  v0.3 specification & API schema reference, and live station/trip SVG badge
+  generator
 - `/badge/*.svg`, `/og/*.png`, `/api/v1/*`, `/robots.txt` — Edge-cached SVG
-  badges, OpenGraph PNG cards, CORS JSON endpoints (incl. `/api/v1/sources`),
-  crawler policy & custom 404 page
+  badges, OpenGraph PNG cards, CORS JSON endpoints (incl. `/api/v1/agencies`
+  and `/api/v1/sources`), crawler policy & custom 404 page
 
 ## Commands
 
@@ -118,5 +119,5 @@ and Cloudflare asset/domain guardrails before deploying to `waitgrade-web`:
 - Specification, documentation, and visual assets (`docs/`, `public/brand/`):
   **CC BY 4.0**
 - Third-party GTFS schedules remain governed by each publishing transit
-  agency's terms (see `/sources`); bundled Atkinson Hyperlegible fonts are
-  licensed under **SIL OFL 1.1** (Braille Institute of America, Inc.).
+  agency's terms (see `/agencies#terms`); bundled Atkinson Hyperlegible fonts
+  are licensed under **SIL OFL 1.1** (Braille Institute of America, Inc.).

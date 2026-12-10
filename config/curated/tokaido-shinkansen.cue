@@ -3,11 +3,18 @@ package curated
 curated: "tokaido-shinkansen": {
 	"id":               "tokaido-shinkansen"
 	"datasetName":      "Tokaido Shinkansen (Curated Benchmark)"
+	"agencyName":       "JR Central / JR West / Osaka Metro"
+	"websiteUrl":       "https://global.jr-central.co.jp/en/"
 	"sourceKind":       "curated-estimate"
 	"timetableEdition": "Synthetic piecewise approximation modeled on regular JR Central / JR West Tokaido Shinkansen service patterns"
 	"sourceUrl":        "https://global.jr-central.co.jp/en/info/timetable/"
 	"scopeNote":        "Includes Tokaido Shinkansen services at Tokyo and Kyoto, plus Tokaido/Sanyo Shinkansen and representative JR West & Osaka Metro lines at Shin-Osaka; excludes JR East conventional lines and Tokyo Metro."
 	"disclaimer":       "Independent curated estimate for international high-speed rail benchmarking; not an official JR Central or JR West data feed."
+	"coverage": {
+		"includedSummary":  "Tokaido Shinkansen benchmark corridors (Tokyo–Kyoto–Shin-Osaka across Nozomi, Hikari, and Kodama tiers), plus representative JR West and Osaka Metro Midosuji lines at Shin-Osaka."
+		"excludedSummary":  "JR East conventional lines, Tokyo Metro, Kyoto municipal transit, and non-benchmark Japanese networks."
+		"excludesLocalBus": true
+	}
 	"region":           "japan"
 	"stations": [
 		{

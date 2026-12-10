@@ -19,6 +19,7 @@ feeds: "cta": {
 		"preferLongName": true
 	}
 	"agencyName":            "Chicago Transit Authority (CTA)"
+	"websiteUrl":            "https://www.transitchicago.com/"
 	"agencyUrl":             "https://www.transitchicago.com/developers/"
 	"termsUrl":              "https://www.transitchicago.com/developers/terms/"
 	"licenseName":           "CTA Developer License Agreement and Terms of Use"
@@ -26,6 +27,11 @@ feeds: "cta": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with, sponsored by, or endorsed by the Chicago Transit Authority (CTA). Scheduled service data is provided 'as is' without warranty of accuracy or completeness."
 	"hostProvider":          "CTA Developer Center (transitchicago.com)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All eight CTA 'L' rapid transit lines (Red, Blue, Brown, Green, Orange, Pink, Purple, Yellow)."
+		"excludedSummary":  "All CTA local and express bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"40020": "Oak Park, IL"
 		"40050": "Evanston, IL"

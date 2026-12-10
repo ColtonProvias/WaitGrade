@@ -15,6 +15,8 @@ feeds: "go-transit": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Metrolinx / GO Transit"
+	"operatorGroup":         "Metrolinx"
+	"websiteUrl":            "https://www.gotransit.com/"
 	"agencyUrl":             "https://www.gotransit.com/"
 	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"
 	"licenseName":           "Metrolinx Open Data"
@@ -22,6 +24,11 @@ feeds: "go-transit": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by Metrolinx or GO Transit. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Metrolinx Open Data"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All seven GO Transit commuter rail corridors (Lakeshore West/East, Kitchener, Barrie, Stouffville, Richmond Hill, Milton)."
+		"excludedSummary":  "GO regional bus routes and local municipal bus agencies."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"PO":   "Mississauga, ON"
 		"CL":   "Mississauga, ON"

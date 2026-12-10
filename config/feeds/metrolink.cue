@@ -15,6 +15,7 @@ feeds: "metrolink": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Southern California Regional Rail Authority (Metrolink)"
+	"websiteUrl":            "https://metrolinktrains.com/"
 	"agencyUrl":             "https://metrolinktrains.com/"
 	"termsUrl":              "https://metrolinktrains.com/about/agency/open-data/"
 	"licenseName":           "SCRRA Metrolink Open Transit Data"
@@ -22,6 +23,11 @@ feeds: "metrolink": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by SCRRA or Metrolink. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Metrolink (metrolinktrains.com)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All Metrolink commuter rail lines (Antelope Valley, Ventura County, San Bernardino, Riverside, Orange County, 91/Perris Valley, Inland Empire–OC, Arrow)."
+		"excludedSummary":  "Connecting county and municipal local bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"102": "Burbank, CA"
 		"103": "Chatsworth, CA"

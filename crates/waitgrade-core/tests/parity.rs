@@ -754,6 +754,7 @@ fn make_synth_shard(
             saturday: "2026-12-12".to_string(),
             sunday: "2026-12-13".to_string(),
         },
+        calendar_end_date: None,
         stops: stops
             .into_iter()
             .map(|(id, sname, lat, lon)| FeedStopRecord {
@@ -951,6 +952,7 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
             saturday: "2026-12-12".to_string(),
             sunday: "2026-12-13".to_string(),
         },
+        calendar_end_date: None,
         stops: vec![
             ("SJC", "San Jose Diridon", 37.330, -121.902),
             ("EMY", "Emeryville", 37.840, -122.292),
@@ -1183,6 +1185,7 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
             saturday: "2026-12-12".to_string(),
             sunday: "2026-12-13".to_string(),
         },
+        calendar_end_date: None,
         stops: vec![
             FeedStopRecord {
                 id: "LAX".to_string(),

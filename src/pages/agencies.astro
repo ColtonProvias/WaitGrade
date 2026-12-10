@@ -1,0 +1,453 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {AgenciesDirectory} from '../islands/AgenciesDirectory.tsx';
+import {getAgenciesDirectory} from '../data/local.js';
+import {modePillHtml} from '../design-system/icons.js';
+import type {GradeDistribution} from '../core/types.js';
+
+export const prerender = true;
+
+const data = getAgenciesDirectory();
+const parsedGen = Date.parse(data.generatedAt);
+const buildReferenceNowMs = Number.isFinite(parsedGen)
+  ? Math.min(Date.now(), parsedGen)
+  : Date.now();
+
+const NEW_AGENCY_ISSUE_URL =
+  'https://github.com/ColtonProvias/WaitGrade/issues/new?title=Add+transit+agency:+%5BAgency+Name%5D&body=Agency+name:%0ACity+%2F+Metro:%0AOfficial+GTFS+Static+URL:%0AModes+(rail,+metro,+light+rail,+BRT,+ferry):%0ATerms+%2F+License+URL:';
+
+function formatGradeSummary(dist: GradeDistribution): string {
+  const parts: string[] = [];
+  if (dist.A > 0) {
+    parts.push(`${dist.A} Grade A`);
+  }
+  if (dist.B > 0) {
+    parts.push(`${dist.B} Grade B`);
+  }
+  if (dist.C > 0) {
+    parts.push(`${dist.C} Grade C`);
+  }
+  if (dist.D > 0) {
+    parts.push(`${dist.D} Grade D`);
+  }
+  if (dist.F > 0) {
+    parts.push(`${dist.F} Grade F`);
+  }
+  if (dist.dash > 0) {
+    parts.push(`${dist.dash} ungraded`);
+  }
+  return parts.join(', ');
+}
+---
+
+<BaseLayout
+  title="Supported Transit Agencies, Scope & Data Sources — WaitGrade"
+  description="Browse all 47 official transit GTFS feeds, service mode coverage, local bus exclusions, snapshot freshness, curated international benchmarks, and methodology citations behind WaitGrade."
+  activeNav="agencies"
+>
+  <div class="page-wrap page-wrap--explore">
+    <div class="container-wide page-stack page-stack--lg">
+      <header class="agencies-hero">
+        <div class="page-kicker page-kicker--spec">
+          SUPPORTED AGENCIES &amp; DATA SOURCES
+        </div>
+        <h1 class="page-title page-title--mb8">
+          Supported Transit Agencies &amp; Scope
+        </h1>
+        <p class="page-subtitle">
+          See every public transit agency graded in WaitGrade, exactly which
+          rail, metro, light rail, BRT, and ferry lines are included or
+          excluded, schedule snapshot dates, and official GTFS provenance.
+        </p>
+
+        <div class="agencies-summary-bar" aria-label="Coverage totals">
+          <div class="web-card agencies-summary-item">
+            <span class="mono agencies-summary-num">
+              {data.totals.metroCount}
+            </span>
+            <span class="agencies-summary-label">North American Metros</span>
+          </div>
+          <div class="web-card agencies-summary-item">
+            <span class="mono agencies-summary-num">
+              {data.totals.feedCount}
+            </span>
+            <span class="agencies-summary-label">Official GTFS Feeds</span>
+          </div>
+          <div class="web-card agencies-summary-item">
+            <span class="mono agencies-summary-num">
+              {data.totals.curatedCount}
+            </span>
+            <span class="agencies-summary-label">Curated Benchmark</span>
+          </div>
+          <div class="web-card agencies-summary-item">
+            <span class="mono agencies-summary-num">
+              {data.totals.stationCount.toLocaleString()}
+            </span>
+            <span class="agencies-summary-label">Indexed Stations</span>
+          </div>
+        </div>
+      </header>
+
+      <section
+        class="web-card agencies-scope-notice"
+        aria-labelledby="scope-notice-heading"
+      >
+        <div class="agencies-scope-body">
+          <h2 id="scope-notice-heading" class="spec-h2">
+            What WaitGrade covers — and what is excluded
+          </h2>
+          <p class="spec-copy">
+            WaitGrade grades <strong>fixed-route rapid transit</strong> — heavy
+            rail, subway/metro, commuter &amp; intercity rail, light rail,
+            dedicated bus rapid transit (BRT), and passenger ferries — from
+            published static GTFS timetables.{' '}
+            <strong>Local city buses are excluded</strong> for most multi-modal
+            agencies (alongside demand-response, paratransit, and temporary bus
+            shuttles) so rail and trunk corridors can be compared fairly across
+            metros.
+          </p>
+          <p class="spec-copy">
+            <strong>Representative dates (WD / Sat / Sun):</strong>{' '}
+            Automatically selected as a median non-holiday weekday, Saturday,
+            and Sunday inside each agency&rsquo;s active GTFS calendar window.
+            Grades reflect published schedules only — not live delays, crowding,
+            fares, or accessibility outages. WaitGrade is an independent project
+            and is not affiliated with or endorsed by any transit agency.
+          </p>
+        </div>
+      </section>
+
+      <AgenciesDirectory
+        client:load
+        data={data}
+        initialNowMs={buildReferenceNowMs}
+      />
+
+      <section
+        id="curated-benchmarks"
+        class="web-card spec-card agencies-curated-section"
+        aria-labelledby="curated-heading"
+      >
+        <h2 id="curated-heading" class="spec-h2">
+          Curated International Benchmarks (Non-GTFS)
+        </h2>
+        <p class="spec-copy spec-copy--mb">
+          Where an operator does not publish an open GTFS Static archive,
+          WaitGrade models selected flagship corridors for international
+          headways comparison and clearly labels every record as a{' '}
+          <strong>Curated Timetable Estimate</strong>.
+        </p>
+
+        <div class="agencies-card-grid">
+          {data.curated.map((cur) => (
+            <article id={cur.id} class="web-card agency-card is-curated">
+              <div class="agency-card-head">
+                <div class="agency-identity">
+                  <div class="agency-title-line">
+                    <h3 class="agency-name">{cur.datasetName}</h3>
+                  </div>
+                  <div class="agency-legal-name">
+                    {cur.agencyName} · {cur.timetableEdition}
+                  </div>
+                </div>
+                <div class="agency-badges">
+                  <span class="agency-mode-list">
+                    {cur.modes.map((m) => (
+                      <Fragment set:html={modePillHtml(m)} />
+                    ))}
+                  </span>
+                  <span class="provenance-pill provenance-pill--curated">
+                    Curated Timetable Estimate
+                  </span>
+                </div>
+              </div>
+
+              <div class="agency-coverage">
+                <div class="agency-coverage-row">
+                  <span class="agency-coverage-label is-included">
+                    Included
+                  </span>
+                  <p class="agency-coverage-text">
+                    {cur.coverage.includedSummary}
+                  </p>
+                </div>
+                <div class="agency-coverage-row">
+                  <span class="agency-coverage-label is-excluded">
+                    Excluded
+                  </span>
+                  <p class="agency-coverage-text">
+                    {cur.coverage.excludedSummary}
+                  </p>
+                </div>
+              </div>
+
+              <div class="mono agency-scale-stats">
+                <span>
+                  <strong>{cur.stationCount}</strong> benchmark stations
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong>{cur.tripCount}</strong> benchmark corridors
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{formatGradeSummary(cur.gradeDistribution)}</span>
+              </div>
+
+              <p class="sources-disclaimer">{cur.disclaimer}</p>
+
+              <div class="agency-actions">
+                <a
+                  href={`/explore?region=${cur.region}`}
+                  class="agency-primary-btn"
+                >
+                  Explore {cur.stationCount} stations{' '}
+                  <span aria-hidden="true">→</span>
+                </a>
+                <div class="agency-links">
+                  {cur.websiteUrl && (
+                    <a
+                      href={cur.websiteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="link"
+                    >
+                      Operator website <span aria-hidden="true">↗</span>
+                      <span class="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  )}
+                  <a
+                    href={cur.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="link"
+                  >
+                    Official reference timetable{' '}
+                    <span aria-hidden="true">↗</span>
+                    <span class="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section
+        class="web-card agencies-cta-card"
+        aria-labelledby="missing-agency-heading"
+      >
+        <div class="agencies-cta-copy">
+          <h2 id="missing-agency-heading" class="spec-h2">
+            Missing your city or transit agency?
+          </h2>
+          <p class="spec-copy">
+            WaitGrade includes any system with (1) a{' '}
+            <strong>publicly downloadable GTFS Static feed</strong> (no
+            restricted scrape-only APIs) and (2){' '}
+            <strong>
+              fixed-route rail, metro, light rail, dedicated BRT, or ferry
+            </strong>{' '}
+            service. Suggest an agency or submit a feed definition in{' '}
+            <code>config/feeds/</code>.
+          </p>
+        </div>
+        <div class="agencies-cta-actions">
+          <a
+            href={NEW_AGENCY_ISSUE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="agency-primary-btn"
+          >
+            Request an agency on GitHub <span aria-hidden="true">↗</span>
+            <span class="sr-only"> (opens in a new tab)</span>
+          </a>
+          <a
+            href="https://github.com/ColtonProvias/WaitGrade/blob/main/config/README.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="soft-chip chip-action"
+          >
+            Read config guide <span aria-hidden="true">↗</span>
+            <span class="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="web-card spec-card" aria-labelledby="citations-heading">
+        <h2 id="citations-heading" class="spec-h2">
+          Methodology Citations &amp; Open Standards
+        </h2>
+        <p class="spec-copy spec-copy--mb">
+          WaitGrade’s quadratic effective spacing metric, frequency bands,
+          transfer modeling, walking speeds, and visual design draw on the
+          following peer-reviewed literature and technical standards. Parameters
+          specific to WaitGrade (such as the 18-hour active window formula,
+          nighttime excision rule, hub line-count tiers, and 24/7 <code>★</code>{' '}
+          thresholds) are WaitGrade Specification v0.3 conventions rather than
+          fixed constants in external standards.
+        </p>
+        <ol class="sources-bib">
+          <li>
+            <strong>Welding, P. I. (1957).</strong> &ldquo;The Instability of a
+            Close-Interval Service.&rdquo;{' '}
+            <em>Operational Research Quarterly</em> 8(3): 133–142. Establishes
+            random-arrival waiting time dependence on headway variance.
+          </li>
+          <li>
+            <strong>Osuna, E. E., &amp; Newell, G. F. (1972).</strong>{' '}
+            &ldquo;Control Strategies for an Idealized Public Transportation
+            System.&rdquo; <em>Transportation Science</em> 6(1): 52–72. Derives{' '}
+            <code>E[W] = E[H]/2 · (1 + Var(H)/E[H]²) = E[H²] / (2 E[H])</code>.
+          </li>
+          <li>
+            <strong>
+              O&rsquo;Flaherty, C. A., &amp; Mangan, D. O. (1970); Seddon, P.
+              A., &amp; Day, M. P. (1974); van Oort, N. (2016).
+            </strong>{' '}
+            Empirical passenger arrival-time literature showing random arrivals
+            hold predominantly up to ~10–15 min headways; at longer headways
+            passengers increasingly time departures to published schedules
+            (caveat documented across Regional, Inter-City, and Long-Distance
+            tiers).
+          </li>
+          <li>
+            <strong>Transportation Research Board (2003, 2013).</strong>{' '}
+            <em>
+              TCRP Report 100: Transit Capacity and Quality of Service Manual
+              (TCQSM), 2nd Ed.
+            </em>{' '}
+            (Exhibit 3-12 frequency LOS bands) and{' '}
+            <em>TCRP Report 165: TCQSM, 3rd Ed.</em> (QOS framework);{' '}
+            <strong>Evans, J. E. IV (2004).</strong>{' '}
+            <em>TCRP Report 95, Ch. 9: Transit Scheduling and Frequency</em>.
+          </li>
+          <li>
+            <strong>Walker, J. (2012; rev. ed. 2024).</strong>{' '}
+            <em>
+              Human Transit: How Clearer Thinking about Public Transit Can
+              Enrich Our Communities and Our Lives.
+            </em>{' '}
+            Island Press (wait-time freedom and &ldquo;show-up-and-go&rdquo;
+            frequency principles).
+          </li>
+          <li>
+            <strong>
+              Wardman, M. (2004); Abrantes, P. A. L., &amp; Wardman, M. (2011);
+              Wardman, Chintakayala &amp; de Jong (2016).
+            </strong>{' '}
+            Meta-analyses of UK/European public transport valuations of travel,
+            walk, and wait time across journey distance bands (
+            <em>Transport Policy</em> 11(4);{' '}
+            <em>Transportation Research Part E</em> 47(1); <em>Part A</em> 94).
+          </li>
+          <li>
+            <strong>
+              Wardman, Hine &amp; Stradling (2001); Guo, Z., &amp; Wilson, N. H.
+              M. (2004); Iseki, H., &amp; Taylor, B. D. (2009).
+            </strong>{' '}
+            Behavioral interchange and transfer penalties (<em>TRR</em> 1872;{' '}
+            <em>Transport Reviews</em> 29(6): 777–800) informing WaitGrade’s
+            interchange discomfort offsets.
+          </li>
+          <li>
+            <strong>
+              Delling, D., Pajor, T., &amp; Werneck, R. F. (2015).
+            </strong>{' '}
+            &ldquo;Round-Based Public Transit Routing (RAPTOR).&rdquo;{' '}
+            <em>Transportation Science</em> 49(3): 591–604 (
+            <a
+              href="https://doi.org/10.1287/trsc.2014.0534"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              doi:10.1287/trsc.2014.0534
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>
+            ).
+          </li>
+          <li>
+            <strong>
+              TRB Highway Capacity Manual; FHWA MUTCD; Sinnott, R. W. (1984);
+              Ballou, Rahardja &amp; Sakai (2002); Boscoe, Henry &amp; Zdeb
+              (2012).
+            </strong>{' '}
+            Pedestrian walk speeds (~1.2 m/s HCM, 3.5 ft/s MUTCD), Haversine
+            great-circle formula (<em>Sky &amp; Telescope</em> 68(2): 159), and
+            1.2–1.3× network circuity estimation.
+          </li>
+          <li>
+            <strong>Open Standards &amp; Typefaces:</strong>{' '}
+            <a
+              href="https://gtfs.org/documentation/schedule/reference/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              MobilityData GTFS Schedule Reference
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>
+            ;{' '}
+            <a
+              href="https://unece.org/trade/uncefact/unlocode"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              UNECE Recommendation No. 16 (UN/LOCODE)
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>{' '}
+            (WaitGrade station prefixes are UN/LOCODE-inspired identifiers);{' '}
+            <a
+              href="https://www.w3.org/TR/WCAG22/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              W3C WCAG 2.2
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>
+            ; and <strong>Braille Institute of America, Inc.</strong>{' '}
+            <em>Atkinson Hyperlegible Next &amp; Mono</em> (SIL Open Font
+            License 1.1).
+          </li>
+        </ol>
+      </section>
+
+      <section
+        id="terms"
+        class="web-card spec-card agencies-terms-strip"
+        aria-labelledby="terms-heading"
+      >
+        <h2 id="terms-heading" class="spec-h2">
+          Machine-Readable APIs, Terms &amp; Open Licensing
+        </h2>
+        <p class="spec-copy">
+          WaitGrade source code is released under the{' '}
+          <strong>MIT License</strong>; Specification v0.3 and brand assets
+          under <strong>CC BY 4.0</strong>; bundled Atkinson Hyperlegible
+          typefaces under <strong>SIL OFL 1.1</strong>. Upstream transit agency
+          GTFS schedules remain the property of their publishing agencies under
+          their respective licenses linked above.
+        </p>
+        <div class="agencies-api-links mono">
+          <a href="/api/v1/agencies" class="link">
+            /api/v1/agencies
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/api/v1/sources" class="link">
+            /api/v1/sources
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/api/v1/stations" class="link">
+            /api/v1/stations
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/spec" class="link">
+            /spec
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

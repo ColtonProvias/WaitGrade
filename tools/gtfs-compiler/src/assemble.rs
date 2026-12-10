@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use indexmap::IndexMap;
 use rayon::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use waitgrade_core::headway::{compute_h_eff, haversine_km, js_round, round_to};
 use waitgrade_core::pareto::{
     build_od_summary, evaluate_multi_tier_pair, make_piecewise_departures, ServiceTierDef,
@@ -33,8 +33,8 @@ use waitgrade_core::types::{
 
 use crate::calendar::today_utc_iso;
 use crate::config::{
-    slugify_city, slugify_station_name, CuratedStationConfig, CuratedTripConfig, FeedDataConfig,
-    FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
+    slugify_city, slugify_station_name, CoverageSummaryConfig, CuratedStationConfig,
+    CuratedTripConfig, FeedDataConfig, FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
 };
 use crate::gtfs::{
     apply_feed_normalization, build_schedule_shard_with_options, resolve_route_branding, GtfsFeed,
@@ -1154,6 +1154,182 @@ struct SiteIndexOut {
     featured_trips: Vec<SiteIndexTripOut>,
 }
 
+const PROJECT_DISCLAIMER_TEXT: &str = "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by any transit agency. Grades reflect published schedules only, not real-time operations.";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedStateInputFile {
+    #[serde(default)]
+    feeds: HashMap<String, AgencyFeedHealthOut>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgencyFeedHealthOut {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updated_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compiled_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_modified: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    consecutive_failures: Option<u32>,
+}
+
+#[derive(Clone, Default, Serialize)]
+struct GradeDistributionOut {
+    #[serde(rename = "A")]
+    a: usize,
+    #[serde(rename = "B")]
+    b: usize,
+    #[serde(rename = "C")]
+    c: usize,
+    #[serde(rename = "D")]
+    d: usize,
+    #[serde(rename = "F")]
+    f: usize,
+    dash: usize,
+}
+
+impl GradeDistributionOut {
+    fn tally(&mut self, grade: Option<DisplayGrade>) {
+        match grade {
+            Some(DisplayGrade::A | DisplayGrade::AStar) => self.a += 1,
+            Some(DisplayGrade::B | DisplayGrade::BStar) => self.b += 1,
+            Some(DisplayGrade::C | DisplayGrade::CStar) => self.c += 1,
+            Some(DisplayGrade::D | DisplayGrade::DStar) => self.d += 1,
+            Some(DisplayGrade::F | DisplayGrade::FStar) => self.f += 1,
+            Some(DisplayGrade::Dash) | None => self.dash += 1,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AgenciesTotalsOut {
+    metro_count: usize,
+    feed_count: usize,
+    curated_count: usize,
+    station_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AgencyRegionSummaryOut {
+    id: RegionId,
+    label: String,
+    country: String,
+    order: i32,
+    feed_count: usize,
+    curated_count: usize,
+    station_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AgencyDirectoryEntryOut {
+    id: String,
+    name: String,
+    agency_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operator_group: Option<String>,
+    region: RegionId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    website_url: Option<String>,
+    agency_url: String,
+    terms_url: String,
+    license_name: String,
+    attribution_text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    required_disclaimer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host_provider: Option<String>,
+    feed_kind: String,
+    coverage: CoverageSummaryConfig,
+    modes: Vec<ModeCode>,
+    station_count: usize,
+    stop_count: usize,
+    route_count: usize,
+    weekday_trip_count: usize,
+    trip_count: usize,
+    featured_corridor_count: usize,
+    grade_distribution: GradeDistributionOut,
+    rep_dates: ServiceDates,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    calendar_end_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    health: Option<AgencyFeedHealthOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CuratedAgencyOut {
+    id: String,
+    dataset_name: String,
+    agency_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operator_group: Option<String>,
+    region: RegionId,
+    source_kind: String,
+    timetable_edition: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    website_url: Option<String>,
+    source_url: String,
+    scope_note: String,
+    disclaimer: String,
+    coverage: CoverageSummaryConfig,
+    modes: Vec<ModeCode>,
+    station_count: usize,
+    trip_count: usize,
+    grade_distribution: GradeDistributionOut,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AgenciesDirectoryOut {
+    generated_at: String,
+    spec_version: &'static str,
+    disclaimer: &'static str,
+    totals: AgenciesTotalsOut,
+    regions: Vec<AgencyRegionSummaryOut>,
+    feeds: Vec<AgencyDirectoryEntryOut>,
+    curated: Vec<CuratedAgencyOut>,
+}
+
+#[inline]
+fn mode_order_rank(m: ModeCode) -> u8 {
+    match m {
+        ModeCode::Hsr => 0,
+        ModeCode::Metro => 1,
+        ModeCode::Rail => 2,
+        ModeCode::Lrt => 3,
+        ModeCode::Brt => 4,
+        ModeCode::Ferry => 5,
+        ModeCode::Bus => 6,
+    }
+}
+
+fn load_feed_state_map(explicit_path: Option<&Path>) -> HashMap<String, AgencyFeedHealthOut> {
+    let Some(path) = explicit_path else {
+        return HashMap::new();
+    };
+    if !path.is_file() {
+        return HashMap::new();
+    }
+    let Ok(raw) = fs::read(path) else {
+        return HashMap::new();
+    };
+    serde_json::from_slice::<FeedStateInputFile>(&raw)
+        .map(|parsed| parsed.feeds)
+        .unwrap_or_default()
+}
+
 pub enum CompileInput<'a> {
     FeedsDir(&'a Path),
     FromShards(&'a Path),
@@ -1304,6 +1480,17 @@ pub fn run_compile(
     out_root: &Path,
     target_date: &str,
 ) -> Result<(), String> {
+    run_compile_with_feed_state(config, input, out_root, target_date, None)
+}
+
+pub fn run_compile_with_feed_state(
+    config: &LoadedDataConfig,
+    input: CompileInput<'_>,
+    out_root: &Path,
+    target_date: &str,
+    feed_state_path: Option<&Path>,
+) -> Result<(), String> {
+    let feed_state_map = load_feed_state_map(feed_state_path);
     let parent = out_root
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -1323,7 +1510,14 @@ pub fn run_compile(
         let _ = fs::remove_dir_all(&backup_root);
     }
 
-    let res = run_compile_staged(config, input, &staging_root, base_name, target_date);
+    let res = run_compile_staged(
+        config,
+        input,
+        &staging_root,
+        base_name,
+        target_date,
+        &feed_state_map,
+    );
     if let Err(err) = res {
         let _ = fs::remove_dir_all(&staging_root);
         return Err(err);
@@ -1362,6 +1556,7 @@ fn run_compile_staged(
     out_root: &Path,
     display_dir_name: &str,
     target_date: &str,
+    feed_state_map: &HashMap<String, AgencyFeedHealthOut>,
 ) -> Result<(), String> {
     let t_start = Instant::now();
     let mode_label = match input {
@@ -1838,15 +2033,15 @@ fn run_compile_staged(
                 trip_count: sh.weekday.len() + sh.saturday.len() + sh.sunday.len(),
                 region: Some(f_cfg.region),
                 mode: Some(f_cfg.mode),
-                agency_name: f_cfg.agency_name.clone(),
+                agency_name: Some(f_cfg.agency_name.clone()),
                 source_url: f_cfg.url.clone(),
-                agency_url: f_cfg.agency_url.clone(),
-                terms_url: f_cfg.terms_url.clone(),
-                license_name: f_cfg.license_name.clone(),
-                attribution_text: f_cfg.attribution_text.clone(),
+                agency_url: Some(f_cfg.agency_url.clone()),
+                terms_url: Some(f_cfg.terms_url.clone()),
+                license_name: Some(f_cfg.license_name.clone()),
+                attribution_text: Some(f_cfg.attribution_text.clone()),
                 required_disclaimer: f_cfg.required_disclaimer.clone(),
                 host_provider: f_cfg.host_provider.clone(),
-                feed_kind: f_cfg.feed_kind.clone(),
+                feed_kind: Some(f_cfg.feed_kind.clone()),
             },
         );
         feed_shards.insert(f_id.clone(), sh);
@@ -2484,24 +2679,22 @@ fn run_compile_staged(
         .curated
         .iter()
         .map(|cur| CuratedMetaEntry {
-            id: cur
-                .id
-                .clone()
-                .unwrap_or_else(|| format!("{:?}", cur.region).to_ascii_lowercase()),
-            dataset_name: cur.dataset_name.clone(),
+            id: cur.id.clone(),
+            dataset_name: Some(cur.dataset_name.clone()),
             region: cur.region,
-            source_kind: cur.source_kind.clone(),
-            timetable_edition: cur.timetable_edition.clone(),
-            source_url: cur.source_url.clone(),
-            scope_note: cur.scope_note.clone(),
-            disclaimer: cur.disclaimer.clone(),
+            source_kind: Some(cur.source_kind.clone()),
+            timetable_edition: Some(cur.timetable_edition.clone()),
+            source_url: Some(cur.source_url.clone()),
+            scope_note: Some(cur.scope_note.clone()),
+            disclaimer: Some(cur.disclaimer.clone()),
             station_count: cur.stations.as_ref().map_or(0, Vec::len),
             trip_count: cur.trips.as_ref().map_or(0, Vec::len),
         })
         .collect();
 
+    let generated_at = format!("{max_rep_date}T00:00:00.000Z");
     let index = SiteIndexOut {
-        generated_at: format!("{max_rep_date}T00:00:00.000Z"),
+        generated_at: generated_at.clone(),
         spec_version: "0.3",
         feed_meta,
         curated_meta,
@@ -2511,6 +2704,205 @@ fn run_compile_staged(
     };
     let idx_bytes = to_js_json_bytes(&index)?;
     write_json("index.json", &idx_bytes, 5 * 1024 * 1024)?;
+
+    let mut feeds_by_station_slug = HashMap::<&str, HashSet<&str>>::with_capacity(registry.len());
+    let mut stations_by_feed = HashMap::<&str, Vec<&RegistryEntry>>::new();
+    let mut stations_by_region = HashMap::<RegionId, usize>::new();
+    for entry in &registry {
+        *stations_by_region.entry(entry.region).or_insert(0) += 1;
+        let fset: HashSet<&str> = entry.feed_stops.keys().map(String::as_str).collect();
+        for &f_id in &fset {
+            stations_by_feed.entry(f_id).or_default().push(entry);
+        }
+        feeds_by_station_slug.insert(entry.slug.as_str(), fset);
+    }
+
+    let mut featured_corridors_by_feed = HashMap::<&str, usize>::new();
+    for trip in trip_snapshots.values() {
+        if trip.source_kind == SourceKind::CuratedEstimate {
+            continue;
+        }
+        let orig_feeds = feeds_by_station_slug.get(trip.origin_slug.as_str());
+        let dest_feeds = feeds_by_station_slug.get(trip.dest_slug.as_str());
+        for f_cfg in &sorted_feeds {
+            let fid = f_cfg.id.as_str();
+            let served_both = orig_feeds.is_some_and(|s| s.contains(fid))
+                && dest_feeds.is_some_and(|s| s.contains(fid));
+            let named_operator = trip.operators.iter().any(|op| op == &f_cfg.name);
+            if served_both || named_operator {
+                *featured_corridors_by_feed.entry(fid).or_insert(0) += 1;
+            }
+        }
+    }
+
+    let mut agencies_feeds: Vec<AgencyDirectoryEntryOut> = Vec::with_capacity(sorted_feeds.len());
+    for f_cfg in &sorted_feeds {
+        let sh = &feed_shards[&f_cfg.id];
+        let used_route_indices: HashSet<u16> = sh
+            .weekday
+            .iter()
+            .chain(sh.saturday.iter())
+            .chain(sh.sunday.iter())
+            .map(|t| t.route_idx)
+            .collect();
+        let mut mode_set = HashSet::<ModeCode>::new();
+        for (idx, route) in sh.routes.iter().enumerate() {
+            if used_route_indices.contains(&(idx as u16)) {
+                mode_set.insert(route.mode);
+            }
+        }
+        let mut modes: Vec<ModeCode> = if mode_set.len() <= 1 {
+            vec![f_cfg.mode]
+        } else {
+            let mut list: Vec<ModeCode> = mode_set.into_iter().collect();
+            list.sort_by_key(|&m| mode_order_rank(m));
+            list
+        };
+        if modes.is_empty() {
+            modes.push(f_cfg.mode);
+        }
+
+        let feed_stations = stations_by_feed
+            .get(f_cfg.id.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let mut grade_distribution = GradeDistributionOut::default();
+        for st in feed_stations {
+            grade_distribution.tally(st.wd_grade);
+        }
+
+        let route_count = if used_route_indices.is_empty() {
+            sh.routes.len()
+        } else {
+            used_route_indices.len()
+        };
+
+        agencies_feeds.push(AgencyDirectoryEntryOut {
+            id: f_cfg.id.clone(),
+            name: f_cfg.name.clone(),
+            agency_name: f_cfg.agency_name.clone(),
+            operator_group: f_cfg.operator_group.clone(),
+            region: f_cfg.region,
+            website_url: f_cfg.website_url.clone(),
+            agency_url: f_cfg.agency_url.clone(),
+            terms_url: f_cfg.terms_url.clone(),
+            license_name: f_cfg.license_name.clone(),
+            attribution_text: f_cfg.attribution_text.clone(),
+            required_disclaimer: f_cfg.required_disclaimer.clone(),
+            source_url: f_cfg.url.clone(),
+            host_provider: f_cfg.host_provider.clone(),
+            feed_kind: f_cfg.feed_kind.clone(),
+            coverage: f_cfg.coverage.clone(),
+            modes,
+            station_count: feed_stations.len(),
+            stop_count: sh.stops.len(),
+            route_count,
+            weekday_trip_count: sh.weekday.len(),
+            trip_count: sh.weekday.len() + sh.saturday.len() + sh.sunday.len(),
+            featured_corridor_count: featured_corridors_by_feed
+                .get(f_cfg.id.as_str())
+                .copied()
+                .unwrap_or(0),
+            grade_distribution,
+            rep_dates: sh.dates.clone(),
+            calendar_end_date: sh.calendar_end_date.clone(),
+            health: feed_state_map.get(&f_cfg.id).cloned(),
+        });
+    }
+
+    let agencies_curated: Vec<CuratedAgencyOut> = config
+        .curated
+        .iter()
+        .map(|cur| {
+            let mut mode_set = HashSet::<ModeCode>::new();
+            for tr in cur.trips.as_deref().unwrap_or(&[]) {
+                mode_set.extend(tr.modes.iter().copied());
+            }
+            let mut curated_codes = HashSet::<String>::new();
+            for st_cfg in cur.stations.as_deref().unwrap_or(&[]) {
+                curated_codes.insert(st_cfg.code.trim().to_ascii_uppercase());
+                for svc in &st_cfg.services {
+                    mode_set.insert(svc.mode);
+                }
+            }
+            if mode_set.is_empty() {
+                mode_set.insert(ModeCode::Hsr);
+            }
+            let mut modes: Vec<ModeCode> = mode_set.into_iter().collect();
+            modes.sort_by_key(|&m| mode_order_rank(m));
+
+            let mut grade_distribution = GradeDistributionOut::default();
+            let mut st_count = 0usize;
+            for st in &registry {
+                let matches_curated = if !curated_codes.is_empty() {
+                    curated_codes.contains(&st.code.to_ascii_uppercase())
+                } else {
+                    st.region == cur.region && st.source_kind == SourceKind::CuratedEstimate
+                };
+                if matches_curated {
+                    grade_distribution.tally(st.wd_grade);
+                    st_count += 1;
+                }
+            }
+            CuratedAgencyOut {
+                id: cur.id.clone(),
+                dataset_name: cur.dataset_name.clone(),
+                agency_name: cur.agency_name.clone(),
+                operator_group: cur.operator_group.clone(),
+                region: cur.region,
+                source_kind: cur.source_kind.clone(),
+                timetable_edition: cur.timetable_edition.clone(),
+                website_url: cur.website_url.clone(),
+                source_url: cur.source_url.clone(),
+                scope_note: cur.scope_note.clone(),
+                disclaimer: cur.disclaimer.clone(),
+                coverage: cur.coverage.clone(),
+                modes,
+                station_count: cur.stations.as_ref().map_or(st_count, Vec::len),
+                trip_count: cur.trips.as_ref().map_or(0, Vec::len),
+                grade_distribution,
+            }
+        })
+        .collect();
+
+    let mut agencies_regions: Vec<AgencyRegionSummaryOut> = config
+        .region_meta
+        .iter()
+        .map(|(&reg_id, meta)| AgencyRegionSummaryOut {
+            id: reg_id,
+            label: meta.label.clone(),
+            country: meta.country.clone(),
+            order: meta.order,
+            feed_count: sorted_feeds.iter().filter(|f| f.region == reg_id).count(),
+            curated_count: config.curated.iter().filter(|c| c.region == reg_id).count(),
+            station_count: stations_by_region.get(&reg_id).copied().unwrap_or(0),
+        })
+        .collect();
+    agencies_regions.sort_by_key(|r| r.order);
+
+    let metro_count = agencies_regions
+        .iter()
+        .filter(|r| {
+            r.feed_count > 0 && r.id != RegionId::National && r.id != RegionId::Japan
+        })
+        .count();
+
+    let agencies_dir = AgenciesDirectoryOut {
+        generated_at,
+        spec_version: "0.3",
+        disclaimer: PROJECT_DISCLAIMER_TEXT,
+        totals: AgenciesTotalsOut {
+            metro_count,
+            feed_count: agencies_feeds.len(),
+            curated_count: agencies_curated.len(),
+            station_count: registry.len(),
+        },
+        regions: agencies_regions,
+        feeds: agencies_feeds,
+        curated: agencies_curated,
+    };
+    let agencies_bytes = to_js_json_bytes(&agencies_dir)?;
+    write_json("agencies.json", &agencies_bytes, 250 * 1024)?;
 
     println!(
         "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
@@ -2590,14 +2982,17 @@ mod tests {
             directional_slash_tokens: None,
             strip_name_suffixes: None,
             branding: None,
-            agency_name: None,
-            agency_url: None,
-            terms_url: None,
-            license_name: None,
-            attribution_text: None,
+            agency_name: "Amtrak".to_string(),
+            operator_group: None,
+            website_url: Some("https://www.amtrak.com".to_string()),
+            agency_url: "https://www.amtrak.com".to_string(),
+            terms_url: "https://www.amtrak.com/terms".to_string(),
+            license_name: "Public GTFS".to_string(),
+            attribution_text: "Data provided by Amtrak.".to_string(),
             required_disclaimer: None,
             host_provider: Some("Amtrak".to_string()),
-            feed_kind: None,
+            feed_kind: "gtfs-static-regular".to_string(),
+            coverage: CoverageSummaryConfig::default(),
             route_tiers: None,
             stop_cities: None,
             stop_locodes: None,

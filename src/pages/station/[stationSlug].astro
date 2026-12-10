@@ -178,8 +178,8 @@ const stationTestimony = station
           . WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
           stations across 10 North American metros, Amtrak, and Shinkansen
           (excluding local city buses).{' '}
-          <a href="/sources" class="link">
-            See covered agencies &amp; feeds
+          <a href="/agencies" class="link">
+            See supported agencies &amp; feeds
           </a>
           .
         </p>
@@ -269,6 +269,22 @@ const stationTestimony = station
             {dateSummary && (
               <div class="mono station-snapshot">
                 Schedule snapshot: {dateSummary}
+                {stationFeeds[0] && (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <a
+                      href={
+                        stationFeeds[0] === 'curated' || hasCuratedData
+                          ? '/agencies#curated-benchmarks'
+                          : `/agencies#${stationFeeds[0]}`
+                      }
+                      class="link"
+                    >
+                      Agency scope &amp; source
+                    </a>
+                  </>
+                )}
               </div>
             )}
           </div>

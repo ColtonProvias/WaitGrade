@@ -15,6 +15,8 @@ feeds: "marc": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
+	"operatorGroup":         "MDOT MTA"
+	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=marc-train"
 	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
 	"licenseName":           "MDOT MTA Open Transit Data"
@@ -22,6 +24,11 @@ feeds: "marc": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by MDOT MTA or MARC. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "MDOT MTA (feeds.mta.maryland.gov)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All three MARC commuter rail lines (Penn, Camden, Brunswick)."
+		"excludedSummary":  "MDOT MTA Commuter Bus and local bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "12002"
