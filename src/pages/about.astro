@@ -34,6 +34,7 @@ const bartSchedSvg = riderScheduleBarSvg(wdDaly.departuresMod1440, {
   color: '#005EA5',
   tier: dalyTrip.tier,
   uid: 'about_bart',
+  hideAxis: true,
 });
 
 // 70-train even vs bunched proof SVG helpers
@@ -62,21 +63,16 @@ const clustTicksSvg = clustDeps
       `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="#C41E22" stroke-width="2.1"/>`,
   )
   .join('');
-const axisMarks: Array<[number, string, string]> = [
-  [360, '06:00', 'start'],
-  [540, '09:00', 'middle'],
-  [720, '12:00', 'middle'],
-  [900, '15:00', 'middle'],
-  [1080, '18:00', 'middle'],
-  [1260, '21:00', 'middle'],
-  [1410, '23:30', 'end'],
+const schedAxisHours = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+const proofAxisLabels: Array<{label: string; minor: boolean}> = [
+  {label: '06:00', minor: false},
+  {label: '09:00', minor: true},
+  {label: '12:00', minor: false},
+  {label: '15:00', minor: true},
+  {label: '18:00', minor: false},
+  {label: '21:00', minor: true},
+  {label: '23:30', minor: false},
 ];
-const axisSvg = axisMarks
-  .map(
-    ([m, lbl, anc]) =>
-      `<text x="${xPos(m).toFixed(1)}" y="40" font-size="9.5" font-weight="700" fill="#475569" text-anchor="${anc}" class="mono">${lbl}</text>`,
-  )
-  .join('');
 
 const barEvenSvg =
   `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains evenly spaced every 15 minutes from 06:00 to 23:30">` +
@@ -84,11 +80,11 @@ const barEvenSvg =
   `${evenTicksSvg}</svg>`;
 
 const barClustSvg =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="44" viewBox="0 0 ${svgW} 44" class="svg-fluid" role="img" aria-label="70 trains bunched in rush hours with 60-minute midday and late-evening gaps">` +
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains bunched in rush hours with 60-minute midday and late-evening gaps">` +
   `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>` +
   `<rect x="${xPos(600).toFixed(1)}" y="3" width="${(xPos(960) - xPos(600)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
   `<rect x="${xPos(1200).toFixed(1)}" y="3" width="${(xPos(1380) - xPos(1200)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
-  `${clustTicksSvg}${axisSvg}</svg>`;
+  `${clustTicksSvg}</svg>`;
 
 const tierRows = [
   {
@@ -250,24 +246,35 @@ const examples = [
             </div>
           </div>
 
-          <div class="table-frame">
+          <div
+            class="table-frame"
+            tabindex="0"
+            role="region"
+            aria-label="WaitGrade distance tier thresholds"
+          >
             <table class="data-table">
+              <caption class="sr-only">
+                WaitGrade distance tiers and maximum effective headway
+                thresholds
+              </caption>
               <thead>
                 <tr class="data-table-head-row">
-                  <th class="about-th-dist">TRIP DISTANCE</th>
-                  <th class="about-th-tile">
+                  <th scope="col" class="about-th-dist">
+                    TRIP DISTANCE
+                  </th>
+                  <th scope="col" class="about-th-tile">
                     <Fragment set:html={miniTile('A')} />
                   </th>
-                  <th class="about-th-tile">
+                  <th scope="col" class="about-th-tile">
                     <Fragment set:html={miniTile('B')} />
                   </th>
-                  <th class="about-th-tile">
+                  <th scope="col" class="about-th-tile">
                     <Fragment set:html={miniTile('C')} />
                   </th>
-                  <th class="about-th-tile">
+                  <th scope="col" class="about-th-tile">
                     <Fragment set:html={miniTile('D')} />
                   </th>
-                  <th class="about-th-tile--last">
+                  <th scope="col" class="about-th-tile--last">
                     <Fragment set:html={miniTile('F')} />
                   </th>
                 </tr>
@@ -309,7 +316,10 @@ const examples = [
                 </span>
               </span>
               <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret">▸</span> Distance rules
+                <span class="formula-toggle-caret" aria-hidden="true">
+                  ▸
+                </span>{' '}
+                Distance rules
               </span>
             </summary>
             <div class="formula-panel">
@@ -404,8 +414,10 @@ const examples = [
                 </span>
               </span>
               <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret">▸</span> Overtake &amp;
-                transfer math
+                <span class="formula-toggle-caret" aria-hidden="true">
+                  ▸
+                </span>{' '}
+                Overtake &amp; transfer math
               </span>
             </summary>
             <div class="formula-panel">
@@ -453,6 +465,19 @@ const examples = [
               </span>
             </div>
             <Fragment set:html={bartSchedSvg} />
+            <div class="sched-axis mono" aria-hidden="true">
+              {schedAxisHours.map((hr) => (
+                <span
+                  class={
+                    hr % 6 === 3
+                      ? 'sched-axis-tick sched-axis-minor'
+                      : 'sched-axis-tick'
+                  }
+                >
+                  {String(hr).padStart(2, '0')}:00
+                </span>
+              ))}
+            </div>
           </div>
 
           <div class="grid-3col about-metrics">
@@ -487,8 +512,10 @@ const examples = [
                 {wdDaly.mMin}m cap into active service.
               </span>
               <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret">▸</span> Active-window
-                formula
+                <span class="formula-toggle-caret" aria-hidden="true">
+                  ▸
+                </span>{' '}
+                Active-window formula
               </span>
             </summary>
             <div class="formula-panel">
@@ -575,6 +602,19 @@ const examples = [
                 </span>
               </div>
               <Fragment set:html={barClustSvg} />
+              <div class="sched-axis mono" aria-hidden="true">
+                {proofAxisLabels.map((item) => (
+                  <span
+                    class={
+                      item.minor
+                        ? 'sched-axis-tick sched-axis-minor'
+                        : 'sched-axis-tick'
+                    }
+                  >
+                    {item.label}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -592,7 +632,10 @@ const examples = [
                 <span class="mono formula-summary-muted">(≤ 7m Urban)</span>
               </span>
               <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret">▸</span> Squared-gap formula
+                <span class="formula-toggle-caret" aria-hidden="true">
+                  ▸
+                </span>{' '}
+                Squared-gap formula
               </span>
             </summary>
             <div class="formula-panel">
@@ -678,8 +721,17 @@ const examples = [
             Effective spacing (Weekdays / Weekends)
           </span>
         </div>
-        <div class="table-scroll">
+        <div
+          class="table-scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Worked real-world corridor examples"
+        >
           <table class="data-table">
+            <caption class="sr-only">
+              Worked real-world transit corridor effective spacing and WaitGrade
+              examples
+            </caption>
             <thead>
               <tr class="data-table-head-row">
                 <th scope="col" class="about-th-dist">
@@ -707,9 +759,7 @@ const examples = [
                   <td class="about-ex-td-meta">{ex.meta}</td>
                   <td class="mono about-ex-td-wait">{ex.wait}</td>
                   <td class="about-ex-td-badge">
-                    <a href={ex.href} aria-label={`${ex.trip} WaitGrade`}>
-                      <Fragment set:html={ex.badge} />
-                    </a>
+                    <Fragment set:html={ex.badge} />
                   </td>
                 </tr>
               ))}
@@ -736,7 +786,8 @@ const examples = [
         <p class="spec-copy mt-sm">
           <a href="/sources" class="link">
             View all {feedCount} GTFS feeds, curated benchmark scope
-            disclosures, agency terms &amp; bibliography →
+            disclosures, agency terms &amp; bibliography{' '}
+            <span aria-hidden="true">→</span>
           </a>
         </p>
       </section>
@@ -747,8 +798,10 @@ const examples = [
           <summary class="about-drawer-summary">
             <div>
               <div class="about-drawer-title">
-                <span aria-hidden="true">▸</span> Formal equations, Greek
-                notation &amp; GTFS edge cases
+                <span class="formula-toggle-caret" aria-hidden="true">
+                  ▸
+                </span>{' '}
+                Formal equations, Greek notation &amp; GTFS edge cases
               </div>
               <div class="about-drawer-sub">
                 H_eff = Σg'² / W · active-window bounds · Pareto overtake
@@ -799,15 +852,15 @@ const examples = [
         </details>
         <div class="about-drawer-links">
           <a href="/spec" class="link">
-            Full Spec →
+            Full Spec <span aria-hidden="true">→</span>
           </a>
           <span aria-hidden="true">·</span>
           <a href="/sources" class="link">
-            Data Sources &amp; Citations →
+            Data Sources &amp; Citations <span aria-hidden="true">→</span>
           </a>
           <span aria-hidden="true">·</span>
           <a href="/design" class="link">
-            Badge Generator →
+            Badge Generator <span aria-hidden="true">→</span>
           </a>
         </div>
       </div>

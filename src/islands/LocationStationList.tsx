@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'preact/hooks';
+import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {scoreStationSearch} from '../core/search.js';
 import type {SiteIndex} from '../core/types.js';
 import {modePillHtml} from '../design-system/icons.js';
@@ -25,6 +25,11 @@ export function LocationStationList({
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [visibleCount, setVisibleCount] = useState(24);
+  const [hasInteracted, setHasInteracted] = useState(false);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const pendingRevealStartRef = useRef<number | null>(null);
 
   const availableModes = useMemo(() => {
     const set = new Set<string>();
@@ -62,15 +67,36 @@ export function LocationStationList({
 
   const visible = filtered.slice(0, visibleCount);
 
+  useEffect(() => {
+    const revealStart = pendingRevealStartRef.current;
+    if (revealStart === null) {
+      return;
+    }
+    pendingRevealStartRef.current = null;
+    const cards = gridRef.current?.querySelectorAll('a.station-dir-card');
+    const target = cards?.[revealStart] as HTMLElement | undefined;
+    target?.focus();
+  }, [visible.length]);
+
+  const liveStatus = hasInteracted
+    ? `Showing ${visible.length} of ${filtered.length} stations in ${city}.`
+    : '';
+
   return (
     <div class="loc-dir">
+      <div class="sr-only" aria-live="polite" aria-atomic="true">
+        {liveStatus}
+      </div>
+
       <div class="dir-controls">
         <div class="dir-search-wrap">
           <input
+            ref={searchInputRef}
             type="search"
             class="dir-search"
             value={query}
             onInput={(e) => {
+              setHasInteracted(true);
               setQuery((e.target as HTMLInputElement).value);
               setVisibleCount(24);
             }}
@@ -82,8 +108,10 @@ export function LocationStationList({
               type="button"
               class="dir-clear"
               onClick={() => {
+                setHasInteracted(true);
                 setQuery('');
                 setVisibleCount(24);
+                searchInputRef.current?.focus();
               }}
             >
               Clear
@@ -99,6 +127,7 @@ export function LocationStationList({
                 aria-pressed={modeFilter === m}
                 class={`dir-chip${modeFilter === m ? ' is-active' : ''}`}
                 onClick={() => {
+                  setHasInteracted(true);
                   setModeFilter(m);
                   setVisibleCount(24);
                 }}
@@ -115,7 +144,7 @@ export function LocationStationList({
           No stations in {city} match &ldquo;{query}&rdquo;.
         </div>
       ) : (
-        <div class="station-dir-grid">
+        <div ref={gridRef} class="station-dir-grid">
           {visible.map((st) => (
             <a
               key={st.slug}
@@ -141,7 +170,9 @@ export function LocationStationList({
                     ? `${st.weekdayTrips.toLocaleString()} WD trains`
                     : `${st.destinationCount} destinations`}
                 </span>
-                <span class="station-dir-cta">View board →</span>
+                <span class="station-dir-cta">
+                  View board <span aria-hidden="true">→</span>
+                </span>
               </div>
             </a>
           ))}
@@ -153,7 +184,14 @@ export function LocationStationList({
           <button
             type="button"
             class="dir-more-btn"
-            onClick={() => setVisibleCount((c) => c + 24)}
+            onClick={() => {
+              setHasInteracted(true);
+              const prevCount = visibleCount;
+              if (prevCount + 24 >= filtered.length) {
+                pendingRevealStartRef.current = prevCount;
+              }
+              setVisibleCount((c) => c + 24);
+            }}
           >
             +24 more ({filtered.length - visibleCount} remaining)
           </button>

@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'preact/hooks';
+import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {buildCsv, triggerFileDownload} from '../core/export.js';
 import {computeReachableFeeds, scoreStationSearch} from '../core/search.js';
 import {
@@ -97,37 +97,68 @@ export function StationBoard({
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [expanded, setExpanded] = useState(false);
   const [allStations, setAllStations] = useState<SiteIndex['stations']>([]);
-  const [loadingNetwork, setLoadingNetwork] = useState(false);
+  const [indexStatus, setIndexStatus] = useState<
+    'idle' | 'loading' | 'loaded' | 'error'
+  >('idle');
+  const [indexAttempt, setIndexAttempt] = useState(0);
+  const [hasInteracted, setHasInteracted] = useState(false);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const allLinesBtnRef = useRef<HTMLButtonElement>(null);
+  const listCardRef = useRef<HTMLDivElement>(null);
+  const showTopBtnRef = useRef<HTMLButtonElement>(null);
+  const expandBtnRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<'show-more' | 'show-less' | null>(null);
 
   const indexedSet = useMemo(
     () => new Set(indexedStationSlugs),
     [indexedStationSlugs],
   );
   const q = search.trim().toLowerCase();
+  const shouldLoadNetwork = q.length >= 2;
 
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
-      q.length < 2 ||
+      !shouldLoadNetwork ||
       allStations.length > 0
     ) {
       return;
     }
     let active = true;
-    setLoadingNetwork(true);
+    setIndexStatus('loading');
     loadClientSiteIndex().then((payload) => {
-      if (active) {
-        const list = payload?.stations ?? [];
-        if (list.length > 0) {
-          setAllStations(list);
-        }
-        setLoadingNetwork(false);
+      if (!active) {
+        return;
+      }
+      const list = payload?.stations ?? [];
+      if (list.length > 0) {
+        setAllStations(list);
+        setIndexStatus('loaded');
+      } else {
+        setIndexStatus('error');
       }
     });
     return () => {
       active = false;
     };
-  }, [q, allStations.length]);
+  }, [shouldLoadNetwork, indexAttempt, allStations.length]);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending || viewMode !== 'list') {
+      return;
+    }
+    pendingFocusRef.current = null;
+    if (pending === 'show-more') {
+      const links = listCardRef.current?.querySelectorAll('a.island-row-link');
+      const revealed = links?.[INITIAL_COLLAPSED_COUNT] as
+        HTMLElement | undefined;
+      (revealed ?? showTopBtnRef.current ?? searchInputRef.current)?.focus();
+    } else if (pending === 'show-less') {
+      (expandBtnRef.current ?? searchInputRef.current)?.focus();
+    }
+  }, [expanded, viewMode]);
 
   const destByKey = useMemo(() => {
     const map = new Map<string, StationDestinationRow>();
@@ -274,23 +305,27 @@ export function StationBoard({
     if (activeLineId === 'ALL') {
       return searchedLines;
     }
-    const picked = searchedLines.filter(
-      (item) => item.line.id === activeLineId,
-    );
-    return picked.length > 0 ? picked : searchedLines;
+    return searchedLines.filter((item) => item.line.id === activeLineId);
   }, [searchedLines, activeLineId]);
 
-  const totalUniqueStopsInLines = useMemo(() => {
-    const s = new Set<string>();
+  const visibleLineRows = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: StationDestinationRow[] = [];
     for (const item of visibleLines) {
       for (const b of item.branches) {
         for (const r of b.rows) {
-          s.add(`${r.operatorSlug}:${r.destSlug}`);
+          const key = `${r.operatorSlug}:${r.destSlug}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            rows.push(r);
+          }
         }
       }
     }
-    return s.size;
+    return rows;
   }, [visibleLines]);
+
+  const totalUniqueStopsInLines = visibleLineRows.length;
 
   const feedSet = useMemo(() => {
     const base =
@@ -368,17 +403,38 @@ export function StationBoard({
     setOpenLines(nextState);
   };
 
+  const selectedLineObj = allServiceLines.find((l) => l.id === activeLineId);
+  const liveStatus = hasInteracted
+    ? viewMode === 'lines'
+      ? `Showing ${visibleLines.length} ${visibleLines.length === 1 ? 'service' : 'services'} and ${totalUniqueStopsInLines} ${totalUniqueStopsInLines === 1 ? 'destination' : 'destinations'}.`
+      : `Showing ${visibleRows.length} of ${sorted.length} reachable destinations.`
+    : '';
+
   return (
-    <div class="island-stack island-stack--sm">
+    <section
+      aria-labelledby="sb-board-heading"
+      class="island-stack island-stack--sm"
+    >
+      <h2 id="sb-board-heading" class="sr-only">
+        Departures and destinations
+      </h2>
+      <div class="sr-only" aria-live="polite" aria-atomic="true">
+        {liveStatus}
+      </div>
+
       {/* Filter, View Mode & Sort Controls */}
       <div class="sb-controls">
         <div class="sb-search-row">
           <input
+            ref={searchInputRef}
             type="search"
             aria-label={`Filter destinations from ${station.name}`}
             placeholder="Filter destinations, lines, or search any reachable station..."
             value={search}
-            onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+            onInput={(e) => {
+              setHasInteracted(true);
+              setSearch((e.target as HTMLInputElement).value);
+            }}
             class="sb-search-input"
           />
 
@@ -400,7 +456,10 @@ export function StationBoard({
                     key={tab.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setViewMode(tab.id)}
+                    onClick={() => {
+                      setHasInteracted(true);
+                      setViewMode(tab.id);
+                    }}
                     class={`sb-view-btn${active ? ' is-active' : ''}`}
                   >
                     {tab.label}
@@ -414,9 +473,10 @@ export function StationBoard({
             <select
               aria-label="Sort destinations"
               value={sortBy}
-              onChange={(e) =>
-                setSortBy((e.target as HTMLSelectElement).value as SortMode)
-              }
+              onChange={(e) => {
+                setHasInteracted(true);
+                setSortBy((e.target as HTMLSelectElement).value as SortMode);
+              }}
               class="sb-sort-select"
             >
               <option value="default">Sort: Key hubs</option>
@@ -438,6 +498,7 @@ export function StationBoard({
               type="button"
               aria-pressed={activeService === 'ALL'}
               onClick={() => {
+                setHasInteracted(true);
                 setActiveService('ALL');
                 setActiveLineId('ALL');
               }}
@@ -454,6 +515,7 @@ export function StationBoard({
                   type="button"
                   aria-pressed={active}
                   onClick={() => {
+                    setHasInteracted(true);
                     setActiveService(svc.slug);
                     setActiveLineId('ALL');
                   }}
@@ -474,22 +536,29 @@ export function StationBoard({
             class="sb-pill-row sb-pill-row--lines"
           >
             <button
+              ref={allLinesBtnRef}
               type="button"
               aria-pressed={activeLineId === 'ALL'}
-              onClick={() => setActiveLineId('ALL')}
+              onClick={() => {
+                setHasInteracted(true);
+                setActiveLineId('ALL');
+              }}
               class={`sb-line-filter-pill${activeLineId === 'ALL' ? ' is-active' : ''}`}
             >
               All lines ({operatorFilteredLines.length})
             </button>
             {operatorFilteredLines.map((line) => {
               const selected = activeLineId === line.id;
+              const hasLineWord = /\bline\b/i.test(line.shortName);
+              const lineFilterLabel = `Filter by ${line.shortName}${hasLineWord ? '' : ' line'}${line.longName && line.longName !== line.shortName ? ` (${line.longName})` : ''}`;
               return (
                 <button
                   key={line.id}
                   type="button"
                   aria-pressed={selected}
-                  aria-label={`${line.shortName}${line.longName ? ` ${line.longName}` : ''}`}
+                  aria-label={lineFilterLabel}
                   onClick={() => {
+                    setHasInteracted(true);
                     if (selected) {
                       setActiveLineId('ALL');
                     } else {
@@ -506,6 +575,22 @@ export function StationBoard({
           </div>
         )}
       </div>
+
+      {shouldLoadNetwork && indexStatus === 'error' && (
+        <div role="alert" class="index-load-error">
+          <span>
+            Unable to load additional network stations right now. Direct
+            departures above remain available.
+          </span>
+          <button
+            type="button"
+            onClick={() => setIndexAttempt((n) => n + 1)}
+            class="index-retry-btn"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* ==================== VIEW 1: BY SERVICE / LINE ==================== */}
       {viewMode === 'lines' && (
@@ -530,10 +615,12 @@ export function StationBoard({
                       {allVisibleExpanded ? 'Collapse all' : 'Expand all'}
                     </button>
                   )}
-                {sorted.length > 0 && (
+                {visibleLineRows.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => downloadStationCsv(station.slug, sorted)}
+                    onClick={() =>
+                      downloadStationCsv(station.slug, visibleLineRows)
+                    }
                     class="sb-text-btn"
                   >
                     Export CSV
@@ -545,11 +632,39 @@ export function StationBoard({
 
           {visibleLines.length === 0 ? (
             <div class="web-card sb-empty-box">
-              {loadingNetwork
-                ? 'Searching network stations...'
-                : otherMatches.length > 0
-                  ? `No direct line destination matches "${search.trim()}" — select a reachable station below.`
-                  : 'No matching destinations found.'}
+              {activeLineId !== 'ALL' ? (
+                <div class="sb-empty-line-wrap">
+                  <p>
+                    No matching stops on{' '}
+                    <strong>{selectedLineObj?.shortName ?? 'this line'}</strong>
+                    {q ? ` for "${search.trim()}"` : ''}.
+                    {searchedLines.length > 0
+                      ? ` ${searchedLines.length} other ${searchedLines.length === 1 ? 'line has' : 'lines have'} matches.`
+                      : ''}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasInteracted(true);
+                      setActiveLineId('ALL');
+                      window.requestAnimationFrame(() => {
+                        (
+                          allLinesBtnRef.current ?? searchInputRef.current
+                        )?.focus();
+                      });
+                    }}
+                    class="sb-clear-line-btn"
+                  >
+                    Clear line filter
+                  </button>
+                </div>
+              ) : indexStatus === 'loading' ? (
+                'Searching network stations...'
+              ) : otherMatches.length > 0 ? (
+                `No direct line destination matches "${search.trim()}" — select a reachable station below.`
+              ) : (
+                'No matching destinations found.'
+              )}
             </div>
           ) : (
             <div class="island-stack island-stack--sm">
@@ -603,8 +718,13 @@ export function StationBoard({
                   sorted.length > AUTO_SHOW_ALL_THRESHOLD &&
                   q.length === 0 && (
                     <button
+                      ref={showTopBtnRef}
                       type="button"
-                      onClick={() => setExpanded(false)}
+                      onClick={() => {
+                        setHasInteracted(true);
+                        pendingFocusRef.current = 'show-less';
+                        setExpanded(false);
+                      }}
                       class="sb-text-btn"
                     >
                       Show top {INITIAL_COLLAPSED_COUNT}
@@ -621,10 +741,10 @@ export function StationBoard({
             </div>
           )}
 
-          <div class="web-card sb-card">
+          <div ref={listCardRef} class="web-card sb-card">
             {visibleRows.length === 0 ? (
               <div class="sb-empty-box">
-                {loadingNetwork
+                {indexStatus === 'loading'
                   ? 'Searching network stations...'
                   : otherMatches.length > 0
                     ? `No direct destination matches "${search.trim()}" — select a reachable station below.`
@@ -700,8 +820,13 @@ export function StationBoard({
 
             {hiddenCount > 0 && (
               <button
+                ref={expandBtnRef}
                 type="button"
-                onClick={() => setExpanded(true)}
+                onClick={() => {
+                  setHasInteracted(true);
+                  pendingFocusRef.current = 'show-more';
+                  setExpanded(true);
+                }}
                 class="sb-expand-btn"
               >
                 Show all {sorted.length} reachable destinations (+{hiddenCount}{' '}
@@ -715,9 +840,9 @@ export function StationBoard({
       {/* On-demand network destination lookup when searching */}
       {otherMatches.length > 0 && (
         <div class="web-card sb-card">
-          <div class="sb-other-head">
+          <h2 class="sb-other-head">
             OTHER REACHABLE STATIONS FROM {station.name.toUpperCase()}
-          </div>
+          </h2>
           {otherMatches.map((other, idx) => (
             <a
               key={other.slug}
@@ -730,18 +855,20 @@ export function StationBoard({
                   {other.services.join(' · ')} · {other.location}
                 </div>
               </div>
-              <span class="sb-other-cta">Check grade →</span>
+              <span class="sb-other-cta">
+                Check grade <span aria-hidden="true">→</span>
+              </span>
             </a>
           ))}
         </div>
       )}
 
       <div class="sb-legend-row">
-        <span aria-hidden="true">★</span> 24/7 coverage ·{' '}
-        <span class="mono">WD</span> Weekday · <span class="mono">WE</span>{' '}
-        Weekend (lower of Sat/Sun) · <span class="mono">eff.</span> effective
-        wait spacing · <span class="mono">—</span> No service
+        ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
+        <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
+        <span class="mono">eff.</span> effective wait spacing ·{' '}
+        <span class="mono">—</span> No service
       </div>
-    </div>
+    </section>
   );
 }

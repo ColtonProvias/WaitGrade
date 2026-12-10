@@ -27,6 +27,7 @@ import urllib.request
 from playwright import sync_api
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_AXE_PATH = _REPO_ROOT / "node_modules" / "axe-core" / "axe.min.js"
 _PORT = int(os.environ.get("WAITGRADE_E2E_PORT", "8788"))
 _BASE_URL = os.environ.get("WAITGRADE_BASE_URL", f"http://127.0.0.1:{_PORT}")
 _AUTO_SPAWN = os.environ.get("WAITGRADE_AUTO_SPAWN", "1") == "1"
@@ -577,6 +578,667 @@ def _make_console_error_handler(
     return handle_console
 
 
+def run_axe_checks(page: sync_api.Page, context_label: str) -> None:
+    """Runs WCAG 2.1 AA axe-core checks and fails on serious/critical issues.
+
+    Args:
+        page: Active Playwright page loaded to target route or state.
+        context_label: Human-readable label for assertion failure diagnostics.
+    """
+    assert _AXE_PATH.exists(), f"Missing axe-core bundle at {_AXE_PATH}"
+    has_axe = page.evaluate("typeof window.axe === 'object'")
+    if not has_axe:
+        page.add_script_tag(path=str(_AXE_PATH))
+    violations = page.evaluate(
+        """async () => {
+            const res = await window.axe.run(document, {
+                runOnly: {
+                    type: 'tag',
+                    values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+                },
+            });
+            return res.violations
+                .filter(
+                    (v) => v.impact === 'critical' || v.impact === 'serious'
+                )
+                .map((v) => ({
+                    id: v.id,
+                    impact: v.impact,
+                    help: v.help,
+                    nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ')),
+                }));
+        }"""
+    )
+    assert not violations, (
+        f"WCAG axe violations on {context_label}: "
+        f"{json.dumps(violations, indent=2)}"
+    )
+
+
+def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
+    """Verifies semantic headings, landmarks, tables, and external link cues.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+    """
+    for route in [
+        "/",
+        "/explore",
+        "/station/ussfo-mlbr",
+        "/trip/ussfo-embr/ussfo-daly",
+        "/design",
+    ]:
+        page.goto(f"{base_url}{route}", wait_until="networkidle")
+        main_tabindex = page.locator("main#main-content").get_attribute(
+            "tabindex"
+        )
+        assert main_tabindex == "-1", (
+            f"Expected <main id='main-content' tabindex='-1'> on {route}"
+        )
+        assert page.locator("main h2").count() >= 1, (
+            f"Expected at least one <h2> heading inside <main> on {route}"
+        )
+        if route == "/":
+            footer_sr = page.locator(
+                'footer a[target="_blank"] .sr-only'
+            ).all_inner_texts()
+            assert any("new tab" in t.lower() for t in footer_sr), (
+                "Missing screen-reader new-tab cue on footer external link"
+            )
+        if route == "/explore":
+            assert (
+                page.locator('nav[aria-label="Browse by city"]').count() == 1
+            ), "Missing <nav aria-label='Browse by city'> on /explore"
+
+    page.goto(f"{base_url}/about", wait_until="networkidle")
+    about_regions = page.locator('[role="region"][tabindex="0"] table')
+    assert about_regions.count() >= 2, (
+        "Expected keyboard-scrollable role=region tables on /about"
+    )
+    assert page.locator("table caption.sr-only").count() >= 2, (
+        "Expected <caption> elements on /about tables"
+    )
+    th_missing_scope = page.evaluate(
+        """() => Array.from(document.querySelectorAll('table thead th')).filter(
+            (th) => th.getAttribute('scope') !== 'col'
+        ).length"""
+    )
+    assert th_missing_scope == 0, (
+        "Found <thead><th> missing scope='col' on /about"
+    )
+    bad_example_rows = page.evaluate(
+        """() => Array.from(
+            document.querySelectorAll('.about-examples-card tbody tr')
+        ).filter((tr) => tr.querySelectorAll('a[href]').length > 1).length"""
+    )
+    assert bad_example_rows == 0, (
+        "Worked Examples table rows should have at most 1 link per row"
+    )
+
+    page.goto(f"{base_url}/spec", wait_until="networkidle")
+    assert page.locator('[role="region"][tabindex="0"] table').count() >= 1, (
+        "Missing scrollable role=region table on /spec"
+    )
+    assert page.locator("table caption.sr-only").count() >= 1, (
+        "Missing <caption> on /spec table"
+    )
+    spec_th_missing = page.evaluate(
+        """() => Array.from(document.querySelectorAll('table thead th')).filter(
+            (th) => th.getAttribute('scope') !== 'col'
+        ).length"""
+    )
+    assert spec_th_missing == 0, (
+        "Found <thead><th> missing scope='col' on /spec"
+    )
+
+    page.goto(f"{base_url}/sources", wait_until="networkidle")
+    missing_blank_cue = page.evaluate(
+        """() => Array.from(
+            document.querySelectorAll('a[target="_blank"]')
+        ).filter(
+            (a) => !(a.textContent || '').toLowerCase().includes('new tab')
+        ).length"""
+    )
+    assert missing_blank_cue == 0, (
+        "Found external target=_blank link missing new-tab screen-reader cue"
+    )
+
+
+def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
+    """Runs axe-core WCAG 2.1 AA sweeps across all public routes and states.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+    """
+    for route in [
+        "/",
+        "/explore",
+        "/station/ussfo-mlbr",
+        "/location/oakland-ca",
+        "/trip/ussfo-embr/ussfo-daly",
+        "/about",
+        "/spec",
+        "/sources",
+        "/design",
+    ]:
+        page.goto(f"{base_url}{route}", wait_until="networkidle")
+        run_axe_checks(page, f"route {route}")
+
+    # Open combobox states on Home (empty focus + typed query)
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    orig = page.locator("#lookup-origin")
+    orig.click()
+    page.wait_for_selector(
+        "#lookup-origin-list button[role='option']", timeout=10000
+    )
+    run_axe_checks(page, "Home open empty combobox")
+    orig.fill("Embarcadero")
+    page.wait_for_selector(
+        "#lookup-origin-list button[role='option']", timeout=10000
+    )
+    run_axe_checks(page, "Home open typed combobox")
+
+    # Station page with expanded line card + Share drawer
+    page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
+    page.locator("button.sb-line-head-btn").first.click()
+    page.wait_for_selector(".sb-current-row", timeout=10000)
+    page.locator('summary:has-text("Share, Cite & Embed Badge")').click()
+    page.wait_for_selector(".share-preview-box svg", timeout=10000)
+    run_axe_checks(page, "Station expanded line + share drawer")
+
+    # Trip page with Share drawer open
+    page.goto(
+        f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
+    )
+    page.locator('summary:has-text("Share, Cite & Embed Badge")').click()
+    page.wait_for_selector(".share-preview-box svg", timeout=10000)
+    run_axe_checks(page, "Trip share drawer")
+
+
+def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
+    """Verifies skip link, tabs, combobox ARIA/keyboard, and Enter safety.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+    """
+    page.goto(f"{base_url}/", wait_until="networkidle")
+
+    # 1. Skip link reaches focus, becomes visible, and moves focus to <main>
+    page.keyboard.press("Tab")
+    skip_info = page.evaluate(
+        """() => {
+            const el = document.activeElement;
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return {
+                cls: el.className,
+                top: r.top,
+                height: r.height,
+            };
+        }"""
+    )
+    assert skip_info and "skip-link" in skip_info["cls"], (
+        f"Expected first Tab focus on .skip-link, got {skip_info}"
+    )
+    assert skip_info["top"] >= 0 and skip_info["height"] > 0, (
+        f"Skip link should move on-screen when focused: {skip_info}"
+    )
+    page.keyboard.press("Enter")
+    focused_id = page.evaluate("document.activeElement?.id || ''")
+    assert focused_id == "main-content", (
+        f"Skip link Enter should focus #main-content, got {focused_id!r}"
+    )
+
+    # 2. Submit error + destOpen clearing when switching tabs
+    orig = page.locator("#lookup-origin")
+    orig.click()
+    orig.fill("InvalidStationXYZ999")
+    page.keyboard.press("Enter")
+    page.wait_for_selector('[role="alert"]', timeout=5000)
+    page.locator("#lookup-dest").click()
+    page.wait_for_selector(".lookup-popover", timeout=5000)
+    page.get_by_role("tab", name="Trip", exact=True).focus()
+    page.keyboard.press("ArrowRight")
+    station_tab = page.get_by_role("tab", name="Station", exact=True)
+    assert station_tab.get_attribute("aria-selected") == "true", (
+        "ArrowRight on Trip tab should activate Station tab"
+    )
+    assert page.locator("#lookup-dest").count() == 0, (
+        "Station tab should hide dest field and clear destOpen"
+    )
+    assert page.locator('.lookup-error[role="alert"]').count() == 0, (
+        "ArrowRight tab switch should clear submitError"
+    )
+    orig.fill("Embarcadero")
+    assert page.locator('button[aria-label="Clear station"]').count() == 1, (
+        "Expected mode-aware 'Clear station' label on Station tab"
+    )
+
+    page.get_by_role("tab", name="Station", exact=True).focus()
+    page.keyboard.press("ArrowLeft")
+    assert page.locator("#lookup-dest").count() == 1, (
+        "ArrowLeft on Station tab should return to Trip tab"
+    )
+    assert (
+        page.locator('button[aria-label="Clear origin station"]').count() == 1
+    ), "Expected mode-aware 'Clear origin station' label on Trip tab"
+
+    # 3. Combobox 0-match ArrowDown guard + listbox child isolation
+    orig.click()
+    orig.fill("ZzzNoMatchStation999")
+    page.wait_for_selector(".lookup-empty", timeout=5000)
+    page.keyboard.press("ArrowDown")
+    assert page.locator("#lookup-origin-list .lookup-empty").count() == 0, (
+        ".lookup-empty must live outside role=listbox"
+    )
+    assert page.locator(".lookup-popover .lookup-empty").count() == 1, (
+        "Missing .lookup-empty inside .lookup-popover"
+    )
+
+    # 4. Combobox ArrowDown/Up/Escape/Tab & aria-selected sync
+    orig.fill("Redwood City")
+    page.wait_for_selector(
+        "#lookup-origin-list button[role='option']", timeout=10000
+    )
+    page.keyboard.press("ArrowDown")
+    first_opt = page.locator("#lookup-origin-list button[role='option']").first
+    assert first_opt.get_attribute("aria-selected") == "true", (
+        "ArrowDown should mark active option aria-selected=true"
+    )
+    assert orig.get_attribute("aria-activedescendant") == (
+        first_opt.get_attribute("id")
+    ), "aria-activedescendant must track highlighted option id"
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Escape")
+    assert orig.get_attribute("aria-expanded") == "false", (
+        "Escape should collapse combobox popover"
+    )
+    orig.click()
+    page.wait_for_selector(
+        "#lookup-origin-list button[role='option']", timeout=10000
+    )
+    page.keyboard.press("Tab")
+    assert orig.get_attribute("aria-expanded") == "false", (
+        "Tab should dismiss combobox popover cleanly"
+    )
+
+    # 5. Pre-filled Enter regression + compact inline error on /trip/*
+    page.goto(
+        f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
+    )
+    page.wait_for_selector(".lookup-form--compact", timeout=10000)
+    comp_orig = page.locator("#lookup-origin")
+    comp_dest = page.locator("#lookup-dest")
+    comp_orig.click()
+    with page.expect_navigation(wait_until="networkidle"):
+        page.keyboard.press("Enter")
+    assert page.evaluate("window.location.pathname") == (
+        "/trip/ussfo-embr/ussfo-daly"
+    ), "Enter on pre-filled origin must keep current trip, not hijack station"
+    assert "Embarcadero" in comp_orig.input_value(), (
+        "Origin input changed unexpectedly on pre-filled Enter"
+    )
+    assert "Daly City" in comp_dest.input_value(), (
+        "Destination input wiped unexpectedly on pre-filled Enter"
+    )
+
+    page.locator('button[aria-label="Clear destination station"]').click()
+    page.locator(".lookup-go-btn").click()
+    page.wait_for_selector(
+        '.lookup-form--compact .lookup-error[role="alert"]', timeout=5000
+    )
+    assert page.evaluate("window.location.pathname") == (
+        "/trip/ussfo-embr/ussfo-daly"
+    ), "Compact lookup must stay on page with inline error when dest is empty"
+
+
+def verify_mobile_and_forced_colors(
+    browser: sync_api.Browser,
+    base_url: str,
+    errors: list[str],
+) -> None:
+    """Checks 320/375/390/landscape touch targets, 16px inputs, and HCM.
+
+    Args:
+        browser: Running Playwright Chromium browser instance.
+        base_url: Base origin of the running WaitGrade server.
+        errors: Shared browser error list for console and page errors.
+    """
+    viewports = [
+        (320, 568),
+        (375, 812),
+        (390, 844),
+        (667, 375),
+    ]
+    routes = [
+        "/",
+        "/explore",
+        "/station/ussfo-mlbr",
+        "/trip/ussfo-embr/ussfo-daly",
+        "/location/oakland-ca",
+        "/design",
+        "/about",
+        "/sources",
+    ]
+    for width, height in viewports:
+        tctx = browser.new_context(
+            viewport={"width": width, "height": height},
+            has_touch=True,
+        )
+        tpage = tctx.new_page()
+        tpage.on("pageerror", _make_page_error_handler(errors))
+        tpage.on("console", _make_console_error_handler(errors))
+        for route in routes:
+            tpage.goto(f"{base_url}{route}", wait_until="networkidle")
+            sw = tpage.evaluate("document.documentElement.scrollWidth")
+            assert sw <= width + 1, (
+                f"Overflow at {width}x{height} on {route}: scrollWidth={sw}"
+            )
+            bad_inputs = tpage.evaluate(
+                """() => Array.from(
+                    document.querySelectorAll(
+                        'input:not([type="checkbox"]), select, textarea'
+                    )
+                )
+                    .map((el) => {
+                        const r = el.getBoundingClientRect();
+                        if (r.width === 0 || r.height === 0) return null;
+                        const fs = parseFloat(
+                            window.getComputedStyle(el).fontSize
+                        );
+                        return fs < 15.9
+                            ? {tag: el.tagName, cls: el.className, fs}
+                            : null;
+                    })
+                    .filter(Boolean)"""
+            )
+            assert not bad_inputs, (
+                f"Input/select font-size < 16px at {width}x{height} on "
+                f"{route}: {bad_inputs}"
+            )
+            small_targets = tpage.evaluate(
+                """() => {
+                    const sel = [
+                        'button',
+                        'summary',
+                        'input:not([type="checkbox"])',
+                        'select',
+                        '[role="tab"]',
+                        '[role="button"]',
+                        '.bp-checkbox-label',
+                        '.share-condense-label',
+                        '.calm-nav-brand',
+                        '.calm-nav-link',
+                        '.site-footer-links a',
+                        '.trip-footer-links a',
+                        '.station-actions-links a',
+                        '.crumb a',
+                        '.about-drawer-links a',
+                        '.sources-links a',
+                        '.about-tier-link',
+                        '.station-city-link',
+                        '.explore-city-chip',
+                        '.dir-chip',
+                        '.soft-chip.chip-action',
+                        '.link.empty-link',
+                    ].join(', ');
+                    const out = [];
+                    for (const el of document.querySelectorAll(sel)) {
+                        if (el.classList.contains('skip-link')) continue;
+                        if (el.closest('.sr-only')) continue;
+                        const st = window.getComputedStyle(el);
+                        if (st.display === 'none' || st.visibility === 'hidden')
+                            continue;
+                        const r = el.getBoundingClientRect();
+                        if (r.width === 0 || r.height === 0) continue;
+                        if (r.width < 43.5 || r.height < 43.5) {
+                            out.push({
+                                tag: el.tagName,
+                                cls: el.className,
+                                text: (el.textContent || '')
+                                    .trim()
+                                    .slice(0, 30),
+                                w: Math.round(r.width * 10) / 10,
+                                h: Math.round(r.height * 10) / 10,
+                            });
+                        }
+                    }
+                    return out;
+                }"""
+            )
+            assert not small_targets, (
+                f"Sub-44x44 touch targets at {width}x{height} on {route}: "
+                f"{small_targets}"
+            )
+
+        if width == 390 and height == 844:
+            tpage.goto(f"{base_url}/explore", wait_until="networkidle")
+            first_top = tpage.locator("a.explore-station-card").first
+            card_box = first_top.bounding_box()
+            assert card_box and card_box["y"] < 700, (
+                f"First /explore card should appear above fold, got {card_box}"
+            )
+            toggle = tpage.locator(".explore-mobile-filter-toggle")
+            assert toggle.is_visible(), (
+                "Missing mobile Filters & sort toggle on 390px /explore"
+            )
+            toggle.click()
+            assert (
+                tpage.locator("#explore-secondary-filters.is-open").count() == 1
+            ), "Clicking mobile filter toggle should expand filters"
+
+        tctx.close()
+
+    # Windows High Contrast / forced-colors emulation
+    hc_ctx = browser.new_context(
+        viewport={"width": 1280, "height": 800},
+        forced_colors="active",
+    )
+    hc_page = hc_ctx.new_page()
+    hc_page.on("pageerror", _make_page_error_handler(errors))
+    hc_page.on("console", _make_console_error_handler(errors))
+    for route in [
+        "/",
+        "/station/ussfo-mlbr",
+        "/trip/ussfo-embr/ussfo-daly",
+        "/design",
+    ]:
+        hc_page.goto(f"{base_url}{route}", wait_until="networkidle")
+        if route == "/station/ussfo-mlbr":
+            hc_page.locator("button.sb-line-head-btn").first.click()
+            hc_page.wait_for_selector(".sb-current-row", timeout=10000)
+        hc_sw = hc_page.evaluate(
+            "document.documentElement.scrollWidth <= window.innerWidth + 1"
+        )
+        assert hc_sw, f"Overflow under forced-colors on {route}"
+    hc_ctx.close()
+
+
+def verify_wave2_interactive_regressions(
+    page: sync_api.Page,
+    base_url: str,
+    browser: sync_api.Browser,
+) -> None:
+    """Verifies Share drawer, StationBoard, BadgePlayground, offline.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+        browser: Browser instance for isolated offline-route tests.
+    """
+    # 1. ShareEmbedDrawer: panel class, micro lockup guard, condense, service
+    page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
+    page.locator('summary:has-text("Share, Cite & Embed Badge")').click()
+    page.wait_for_selector(".share-drawer .formula-panel", timeout=10000)
+    drawer = page.locator(".share-drawer")
+    selects = drawer.locator("select.share-select")
+    assert selects.count() == 4, (
+        f"Expected 4 Share selects (incl. Service) on Millbrae, "
+        f"got {selects.count()}"
+    )
+    selects.nth(1).select_option("bottom")
+    assert selects.nth(2).locator('option[value="micro"]').is_disabled(), (
+        "Size 'micro' must be disabled for bottom lockup in Share drawer"
+    )
+    drawer.locator('.share-condense-label input[type="checkbox"]').uncheck()
+    html_snippet = drawer.locator(".share-snippet-code").nth(3).inner_text()
+    assert (
+        "condense=0" in html_snippet
+        and "wd_sub=" in html_snippet
+        and "&amp;" in html_snippet
+    ), (
+        f"Expected escaped URL params with condense=0 and wd_sub= in HTML: "
+        f"{html_snippet!r}"
+    )
+    selects.nth(3).select_option("caltrain")
+    link_snippet = drawer.locator(".share-snippet-code").first.inner_text()
+    assert "service=caltrain" in link_snippet, (
+        f"Expected service=caltrain in canonical Share URL: {link_snippet!r}"
+    )
+
+    # Case-insensitive ?service= parameter matching in TripTierView
+    page.goto(
+        f"{base_url}/trip/jpkyo-kyo/jptyo-tyo?service=KODAMA",
+        wait_until="networkidle",
+    )
+    assert "41.5" in page.inner_text("body"), (
+        "Expected uppercase ?service=KODAMA to activate Kodama 41.5m tier"
+    )
+
+    # 2. StationBoard: full line aria-label, empty line filter + focus, CSV BOM
+    page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
+    line_group = page.locator('[aria-label="Filter by transit line"]')
+    line_btns = line_group.locator('button[aria-label^="Filter by "]')
+    assert line_btns.count() >= 2, (
+        "Expected accessible 'Filter by ...' line filter buttons"
+    )
+    first_btn = line_btns.first
+    first_label = first_btn.get_attribute("aria-label") or ""
+    assert "line" in first_label.lower(), (
+        f"Line filter button aria-label should read naturally: {first_label!r}"
+    )
+    first_btn.click()
+    sb_search = page.locator(".sb-search-input")
+    sb_search.fill("ZzzNoSuchStation999")
+    page.wait_for_selector(".sb-empty-line-wrap", timeout=5000)
+    page.get_by_role("button", name="Clear line filter", exact=True).click()
+    page.wait_for_function(
+        "!document.querySelector('.sb-empty-line-wrap')", timeout=5000
+    )
+    has_focus = page.evaluate(
+        "document.activeElement !== null && "
+        "document.activeElement !== document.body"
+    )
+    assert has_focus, "Clear line filter should preserve keyboard focus"
+    sb_search.fill("")
+
+    with page.expect_download() as dl_all:
+        page.get_by_role("button", name="Export CSV", exact=True).click()
+    all_csv_path = dl_all.value.path()
+    assert all_csv_path is not None
+    all_lines_count = len(pathlib.Path(all_csv_path).read_text().splitlines())
+
+    first_btn.click()
+    with page.expect_download() as dl_filtered:
+        page.get_by_role("button", name="Export CSV", exact=True).click()
+    filt_csv_path = dl_filtered.value.path()
+    assert filt_csv_path is not None
+    filt_csv = pathlib.Path(filt_csv_path).read_text(encoding="utf-8")
+    assert filt_csv.startswith("\ufeff"), (
+        "Station CSV export must start with BOM"
+    )
+    filt_lines_count = len(filt_csv.splitlines())
+    assert 2 <= filt_lines_count < all_lines_count, (
+        f"Filtered line CSV should have fewer rows ({filt_lines_count}) than "
+        f"all lines ({all_lines_count})"
+    )
+
+    # 3. BadgePlayground: F★ option, disabled controls, clean ASCII filename
+    page.goto(f"{base_url}/design", wait_until="networkidle")
+    bp_selects = page.locator("select.bp-select")
+    assert bp_selects.nth(0).locator('option[value="F★"]').count() == 1, (
+        "Missing 'F★' in BadgePlayground grade options"
+    )
+    bp_selects.nth(2).select_option("bottom")
+    assert bp_selects.nth(3).locator('option[value="micro"]').is_disabled(), (
+        "BadgePlayground must disable 'micro' for bottom lockup"
+    )
+    bp_selects.nth(2).select_option("stack_right")
+    assert bp_selects.nth(3).locator('option[value="micro"]').is_disabled(), (
+        "BadgePlayground must disable 'micro' for stack_right lockup"
+    )
+    assert bp_selects.nth(4).is_disabled(), (
+        "BadgePlayground must disable width alignment for stack_right"
+    )
+    bp_selects.nth(2).select_option("right")
+    bp_selects.nth(0).select_option("A")
+    bp_selects.nth(1).select_option("C")
+    assert bp_selects.nth(4).is_disabled(), (
+        "BadgePlayground must disable width alignment when uncondensed"
+    )
+    bp_selects.nth(0).select_option("A★")
+    bp_selects.nth(1).select_option("—")
+    with page.expect_download() as svg_dl:
+        page.get_by_role("button", name="Download SVG", exact=True).click()
+    assert (
+        svg_dl.value.suggested_filename
+        == "waitgrade-A-247-none-right-standard.svg"
+    ), f"Unexpected SVG download filename: {svg_dl.value.suggested_filename!r}"
+
+    # 4. client-index.ts offline & retry without poisoning session or looping
+    off_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    off_page = off_ctx.new_page()
+
+    def abort_index(route: sync_api.Route) -> None:
+        route.abort()
+
+    off_page.route("**/data/v1/index.json", abort_index)
+    off_page.goto(f"{base_url}/", wait_until="domcontentloaded")
+    off_page.wait_for_selector(
+        '.lookup-error--index[role="alert"]', timeout=10000
+    )
+    off_page.unroute("**/data/v1/index.json")
+    off_page.locator(".lookup-retry-btn").click()
+    off_page.wait_for_function(
+        "!document.querySelector('.lookup-error--index')", timeout=10000
+    )
+    off_page.locator("#lookup-origin").click()
+    off_page.locator("#lookup-origin").fill("Embarcadero")
+    off_page.wait_for_selector(
+        "#lookup-origin-list button[role='option']", timeout=10000
+    )
+
+    # Verify StationBoard keystrokes do not loop index fetches
+    fetch_count = 0
+
+    def count_abort_index(route: sync_api.Route) -> None:
+        nonlocal fetch_count
+        fetch_count += 1
+        route.abort()
+
+    off_page.route("**/data/v1/index.json", count_abort_index)
+    off_page.goto(
+        f"{base_url}/station/ussfo-mlbr", wait_until="domcontentloaded"
+    )
+    sb_box = off_page.locator(".sb-search-input")
+    sb_box.wait_for(state="visible", timeout=10000)
+    sb_box.click()
+    sb_box.type("NoDirect99", delay=20)
+    off_page.wait_for_selector('.index-load-error[role="alert"]', timeout=10000)
+    assert fetch_count == 1, (
+        f"Expected 1 index fetch attempt despite typing, got {fetch_count}"
+    )
+    off_page.unroute("**/data/v1/index.json")
+    off_page.locator(".index-retry-btn").click()
+    off_page.wait_for_function(
+        "!document.querySelector('.index-load-error')", timeout=10000
+    )
+    off_ctx.close()
+
+
 def run_browser_e2e(base_url: str) -> None:
     """Runs mobile layout and full interactive desktop feature checks.
 
@@ -655,7 +1317,15 @@ def run_browser_e2e(base_url: str) -> None:
         # Mobile station rail alignment on THIS STATION row
         for st_route in ["/station/ussjc-snv", "/station/usnyc-tsq"]:
             mobile_page.goto(f"{base_url}{st_route}", wait_until="networkidle")
-            mobile_page.locator("button.sb-line-head-btn").first.click()
+            if st_route == "/station/ussjc-snv":
+                assert (
+                    mobile_page.locator("button.sb-line-head-btn").count() == 0
+                ), "Single-line station must not render collapse button"
+                assert (
+                    mobile_page.locator(".sb-line-head-static").count() == 1
+                ), "Missing .sb-line-head-static on single-line station"
+            else:
+                mobile_page.locator("button.sb-line-head-btn").first.click()
             mobile_page.wait_for_selector(".sb-current-row", timeout=10000)
             rail_stats = mobile_page.evaluate(
                 """() => {
@@ -869,9 +1539,14 @@ def run_browser_e2e(base_url: str) -> None:
             "document.body.innerText.includes('THIS STATION')",
             timeout=10000,
         )
-        expanded_text = page.inner_text("body")
-        assert "From " in expanded_text and "Toward " in expanded_text, (
-            "Expected continuous through-line From / Toward labels"
+        branch_labels = " | ".join(
+            page.locator(".sb-branch-label").all_inner_texts()
+        )
+        assert "← Toward " in branch_labels and "→ Toward " in branch_labels, (
+            f"Expected directional Toward labels, got {branch_labels!r}"
+        )
+        assert "From " not in branch_labels, (
+            f"Unexpected 'From ' branch direction label: {branch_labels!r}"
         )
 
         # Location page: /location/oakland-ca
@@ -1039,6 +1714,13 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Removed section {forbidden_sec!r} rendered on /design"
             )
 
+        # 3. Wave 2 semantic DOM, axe-core AA, keyboard, mobile, forced-colors
+        verify_semantic_dom(page, base_url)
+        verify_axe_sweeps(page, base_url)
+        verify_keyboard_flows(page, base_url)
+        verify_wave2_interactive_regressions(page, base_url, browser)
+        verify_mobile_and_forced_colors(browser, base_url, errors)
+
         ctx.close()
         browser.close()
 
@@ -1046,7 +1728,8 @@ def run_browser_e2e(base_url: str) -> None:
         print(
             "[browser-desktop] Passed Home tabs, Station UN/LOCODE & spines, "
             "Location page, Explore busiest-10 & Japan, Trip wait chart, "
-            "and Design lockup checks."
+            "Design lockup, WCAG axe-core AA, keyboard, mobile 320-667px, "
+            "& forced-colors checks."
         )
 
 

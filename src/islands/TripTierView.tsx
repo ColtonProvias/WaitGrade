@@ -66,10 +66,10 @@ export function TripTierView({
 }: TripTierViewProps) {
   const initialSlug = useMemo(() => {
     const param = initialService?.toLowerCase();
-    if (param && trip.tiers.some((t) => t.slug.toLowerCase() === param)) {
-      return param;
-    }
-    return 'combined';
+    const matched = param
+      ? trip.tiers.find((t) => t.slug.toLowerCase() === param)
+      : undefined;
+    return matched ? matched.slug : 'combined';
   }, [trip.tiers, initialService]);
 
   const [selectedSlug, setSelectedSlug] = useState(initialSlug);
@@ -77,20 +77,28 @@ export function TripTierView({
     'weekday',
   );
   const [explainDay, setExplainDay] = useState<ExplainDayMode>('weekday');
+  const [liveStatus, setLiveStatus] = useState('');
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const param = sp.get('service')?.toLowerCase();
-    if (param && trip.tiers.some((t) => t.slug.toLowerCase() === param)) {
-      setSelectedSlug(param);
+    const matched = param
+      ? trip.tiers.find((t) => t.slug.toLowerCase() === param)
+      : undefined;
+    if (matched) {
+      setSelectedSlug(matched.slug);
     }
   }, [trip.tiers]);
 
   const activeTier: ServiceTierEvaluation = useMemo(() => {
-    if (selectedSlug === 'combined') {
+    if (selectedSlug.toLowerCase() === 'combined') {
       return trip.combined;
     }
-    return trip.tiers.find((t) => t.slug === selectedSlug) ?? trip.combined;
+    return (
+      trip.tiers.find(
+        (t) => t.slug.toLowerCase() === selectedSlug.toLowerCase(),
+      ) ?? trip.combined
+    );
   }, [trip, selectedSlug]);
 
   const gradeExplain = useMemo(
@@ -98,11 +106,12 @@ export function TripTierView({
     [trip, activeTier, explainDay],
   );
 
-  const handleSelectTier = (slug: string) => {
+  const handleSelectTier = (slug: string, tierName: string) => {
     setSelectedSlug(slug);
+    setLiveStatus(`Showing ${tierName} route option.`);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      if (slug === 'combined') {
+      if (slug.toLowerCase() === 'combined') {
         url.searchParams.delete('service');
       } else {
         url.searchParams.set('service', slug);
@@ -143,6 +152,7 @@ export function TripTierView({
     color: barColor,
     tier: trip.tier,
     uid: `trip_${trip.originSlug}_${trip.destSlug}_${activeTier.slug}_${schedDay}`,
+    hideAxis: true,
   });
 
   const bounds = TIER_THRESHOLDS[trip.tier].bounds;
@@ -197,6 +207,10 @@ export function TripTierView({
   return (
     <div class="trip-body-wrap">
       <div class="container-narrow">
+        <div class="sr-only" aria-live="polite" aria-atomic="true">
+          {liveStatus}
+        </div>
+
         {/* Themed Inline Lookup Bar */}
         <div class="trip-lookup-bar">
           <TripLookup
@@ -278,17 +292,18 @@ export function TripTierView({
 
         {/* Main Convenience Answer Card */}
         <div class="web-card trip-answer-card">
-          <div class="trip-headline">
+          <h2 class="trip-headline">
             {convenienceHeadline(sum.weekdayGrade, sum.weekendGrade)}
-          </div>
+          </h2>
 
           {/* Trip Options Selector */}
           {trip.tiers.length > 0 && (
             <div class="trip-tiers-block">
-              <div class="trip-tiers-label">Trip options</div>
+              <h3 class="trip-tiers-label">Trip options</h3>
               <div class="grid-4col">
                 {allTierCards.map((tier) => {
-                  const isActive = tier.slug === activeTier.slug;
+                  const isActive =
+                    tier.slug.toLowerCase() === activeTier.slug.toLowerCase();
                   const tierRideSpan = formatRideSpan(
                     tier.weekday.minDurMin ??
                       tier.saturday.minDurMin ??
@@ -310,7 +325,7 @@ export function TripTierView({
                       key={tier.slug}
                       type="button"
                       aria-pressed={isActive}
-                      onClick={() => handleSelectTier(tier.slug)}
+                      onClick={() => handleSelectTier(tier.slug, tier.name)}
                       class={`trip-tier-btn${isActive ? ' is-active' : ''}`}
                     >
                       <span class="trip-tier-head">
@@ -392,7 +407,7 @@ export function TripTierView({
           {periodCards && sum.weekdayGrade !== '—' && (
             <div class="trip-periods-block">
               <div class="trip-periods-head">
-                <span class="trip-periods-kicker">Weekday by time of day</span>
+                <h3 class="trip-periods-kicker">Weekday by time of day</h3>
                 <span class="trip-periods-note">
                   Headline grade stays all-day (18h)
                 </span>
@@ -434,15 +449,20 @@ export function TripTierView({
           <GradeExplainerSection
             explanation={gradeExplain}
             explainDay={explainDay}
-            onChangeDay={setExplainDay}
+            onChangeDay={(day) => {
+              setExplainDay(day);
+              setLiveStatus(
+                `Showing ${day === 'weekday' ? 'weekday' : 'weekend'} grade explanation.`,
+              );
+            }}
           />
 
           {/* When Trains Run */}
           <div class="trip-sched-section">
             <div class="trip-sched-head">
-              <span class="trip-sched-title">
+              <h3 class="trip-sched-title">
                 When trains run · {activeTier.name}
-              </span>
+              </h3>
               <div
                 role="group"
                 aria-label="Schedule day"
@@ -451,7 +471,10 @@ export function TripTierView({
                 <button
                   type="button"
                   aria-pressed={schedDay === 'weekday'}
-                  onClick={() => setSchedDay('weekday')}
+                  onClick={() => {
+                    setSchedDay('weekday');
+                    setLiveStatus('Showing weekday departure schedule.');
+                  }}
                   class={`trip-day-switch-btn${schedDay === 'weekday' ? ' is-active' : ''}`}
                 >
                   Weekday
@@ -459,7 +482,10 @@ export function TripTierView({
                 <button
                   type="button"
                   aria-pressed={schedDay === 'saturday'}
-                  onClick={() => setSchedDay('saturday')}
+                  onClick={() => {
+                    setSchedDay('saturday');
+                    setLiveStatus('Showing Saturday departure schedule.');
+                  }}
                   class={`trip-day-switch-btn${schedDay === 'saturday' ? ' is-active' : ''}`}
                 >
                   Saturday
@@ -467,7 +493,10 @@ export function TripTierView({
                 <button
                   type="button"
                   aria-pressed={schedDay === 'sunday'}
-                  onClick={() => setSchedDay('sunday')}
+                  onClick={() => {
+                    setSchedDay('sunday');
+                    setLiveStatus('Showing Sunday departure schedule.');
+                  }}
                   class={`trip-day-switch-btn${schedDay === 'sunday' ? ' is-active' : ''}`}
                 >
                   Sunday
@@ -475,6 +504,20 @@ export function TripTierView({
               </div>
             </div>
             <div dangerouslySetInnerHTML={{__html: schedSvg}} />
+            <div class="sched-axis mono" aria-hidden="true">
+              {[0, 3, 6, 9, 12, 15, 18, 21, 24].map((hr) => (
+                <span
+                  key={hr}
+                  class={
+                    hr % 6 === 3
+                      ? 'sched-axis-tick sched-axis-minor'
+                      : 'sched-axis-tick'
+                  }
+                >
+                  {String(hr).padStart(2, '0')}:00
+                </span>
+              ))}
+            </div>
             <div class="chart-grade-legend">
               {waitLegend.map((item) => (
                 <span key={item.grade} class="chart-grade-item">
@@ -489,8 +532,7 @@ export function TripTierView({
               ))}
             </div>
             <p class="trip-symbol-key">
-              <span aria-hidden="true">★</span> 24/7 coverage ·{' '}
-              <span class="mono">WD</span> Weekday ·{' '}
+              ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
               <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
               <span class="mono">eff.</span> effective wait spacing ·{' '}
               <span class="mono">—</span> No service
@@ -501,7 +543,7 @@ export function TripTierView({
         {/* Comparison Trips */}
         {trip.comparisons && trip.comparisons.length > 0 && (
           <div class="trip-compare-block">
-            <div class="trip-compare-label">Compare nearby trips</div>
+            <h2 class="trip-compare-label">Compare nearby trips</h2>
             <div class="grid-3col">
               {trip.comparisons.map((c) => {
                 const chip = renderBadgeHtml({
@@ -562,11 +604,11 @@ export function TripTierView({
         <div class="trip-footer-links">
           <div class="trip-footer-actions">
             <a href={`/station/${trip.originSlug}`} class="link">
-              {trip.originName} departures →
+              {trip.originName} departures <span aria-hidden="true">→</span>
             </a>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
             <a href={`/station/${trip.destSlug}`} class="link">
-              {trip.destName} departures →
+              {trip.destName} departures <span aria-hidden="true">→</span>
             </a>
           </div>
           <div class="trip-footer-actions">

@@ -23,7 +23,7 @@ export const prerender = true;
           Formal algorithmic rules implemented identically by WaitGrade’s GTFS
           compiler and edge runtime evaluator (
           <a href="/about" class="link">
-            see plain-English walkthrough →
+            see plain-English walkthrough <span aria-hidden="true">→</span>
           </a>
           ).
         </p>
@@ -39,17 +39,39 @@ export const prerender = true;
           between canonical stop coordinates (or published rail distances on
           curated benchmarks), never travel time.
         </p>
-        <div class="table-frame">
+        <div
+          class="table-frame"
+          tabindex="0"
+          role="region"
+          aria-label="Distance tier grade bounds"
+        >
           <table class="data-table data-table--13">
+            <caption class="sr-only">
+              WaitGrade v0.3 distance tier effective headway grade bounds
+            </caption>
             <thead>
               <tr class="data-table-head-row">
-                <th class="spec-th spec-th--left">TIER</th>
-                <th class="spec-th spec-th--left">DISTANCE</th>
-                <th class="spec-th">A</th>
-                <th class="spec-th">B</th>
-                <th class="spec-th">C</th>
-                <th class="spec-th">D</th>
-                <th class="spec-th">F</th>
+                <th scope="col" class="spec-th spec-th--left">
+                  TIER
+                </th>
+                <th scope="col" class="spec-th spec-th--left">
+                  DISTANCE
+                </th>
+                <th scope="col" class="spec-th">
+                  A
+                </th>
+                <th scope="col" class="spec-th">
+                  B
+                </th>
+                <th scope="col" class="spec-th">
+                  C
+                </th>
+                <th scope="col" class="spec-th">
+                  D
+                </th>
+                <th scope="col" class="spec-th">
+                  F
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -284,7 +306,8 @@ export const prerender = true;
           <li>
             <strong>Full bibliography, caveats &amp; agency terms:</strong>{' '}
             <a href="/sources" class="link">
-              See Data Sources, Citations &amp; Agency Terms →
+              See Data Sources, Citations &amp; Agency Terms{' '}
+              <span aria-hidden="true">→</span>
             </a>
           </li>
         </ul>

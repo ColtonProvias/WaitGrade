@@ -56,9 +56,9 @@ export function JourneyBreakdown({
           aria-label="Representative journey and transfers"
         >
           <div class="trip-journey-head">
-            <div class="trip-journey-title">
+            <h3 class="trip-journey-title">
               Representative journey &amp; transfers
-            </div>
+            </h3>
             <div class="trip-journey-summary">
               {xferSummary.typicalTransfers > 0
                 ? `${xferSummary.typicalTransfers} transfer${xferSummary.typicalTransfers === 1 ? '' : 's'}${(xferSummary.directTripCount ?? 0) > 0 ? ' · mixed w/ direct' : ''}`
