@@ -66,13 +66,17 @@ jobs:
       - name: Validate CUE configuration
         run: cue vet -c ./config/...
 
-      - name: Verify waitgrade-wasm binary matches Rust workspace
+      - name: Build fresh waitgrade-wasm binary from Rust workspace
         run: |
-          cargo build --release --target wasm32-unknown-unknown -p waitgrade-wasm
-          cmp -s target/wasm32-unknown-unknown/release/waitgrade_wasm.wasm src/core/wasm/waitgrade_wasm.wasm || {
-            echo "::error::Checked-in src/core/wasm/waitgrade_wasm.wasm is out of date. Run npm run build:wasm and commit it."
-            exit 1
-          }
+          npm run build:wasm
+          node -e '
+            const fs = require("node:fs");
+            const wasm = fs.readFileSync("src/core/wasm/waitgrade_wasm.wasm");
+            if (wasm.length < 100000 || wasm.subarray(0, 4).toString("hex") !== "0061736d") {
+              throw new Error("Invalid waitgrade_wasm.wasm binary");
+            }
+            console.log("Built fresh waitgrade_wasm.wasm (" + wasm.length + " bytes).");
+          '
 
       - name: Run Bazel hermetic test suite & build gtfs-compiler
         run: |
@@ -226,6 +230,14 @@ jobs:
           path: public/data/v1
           retention-days: 1
 
+      - name: Upload verified waitgrade-wasm binary for deploy
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v7
+        with:
+          name: waitgrade-wasm
+          path: src/core/wasm/waitgrade_wasm.wasm
+          retention-days: 1
+
   deploy:
     name: Deploy to Cloudflare Workers
     needs: verify
@@ -256,6 +268,12 @@ jobs:
         with:
           name: v1-snapshots
           path: public/data/v1
+
+      - name: Download verified waitgrade-wasm binary
+        uses: actions/download-artifact@v8
+        with:
+          name: waitgrade-wasm
+          path: src/core/wasm
 
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
