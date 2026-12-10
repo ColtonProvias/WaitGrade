@@ -1126,13 +1126,11 @@ def verify_wave2_interactive_regressions(
     page.wait_for_selector(".sb-empty-line-wrap", timeout=5000)
     page.get_by_role("button", name="Clear line filter", exact=True).click()
     page.wait_for_function(
-        "!document.querySelector('.sb-empty-line-wrap')", timeout=5000
-    )
-    has_focus = page.evaluate(
+        "!document.querySelector('.sb-empty-line-wrap') && "
         "document.activeElement !== null && "
-        "document.activeElement !== document.body"
+        "document.activeElement !== document.body",
+        timeout=5000,
     )
-    assert has_focus, "Clear line filter should preserve keyboard focus"
     sb_search.fill("")
 
     with page.expect_download() as dl_all:
