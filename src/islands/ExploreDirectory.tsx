@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'preact/hooks';
+import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {REGIONS} from '../core/constants.js';
 import {buildCsv, triggerFileDownload} from '../core/export.js';
 import {scoreStationSearch} from '../core/search.js';
@@ -58,24 +58,41 @@ export function ExploreDirectory({
   totalStationCount,
 }: ExploreDirectoryProps) {
   const [liveIndex, setLiveIndex] = useState<SiteIndex>(index);
+  const [indexLoading, setIndexLoading] = useState(false);
+  const [indexError, setIndexError] = useState(false);
+  const [indexAttempt, setIndexAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [regionFilter, setRegionFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<ExploreSortMode>('trips');
   const [browseLimit, setBrowseLimit] = useState(DEFAULT_BUSIEST_LIMIT);
   const [visibleCount, setVisibleCount] = useState(SEARCH_PAGE_SIZE);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
+
+  const stationGridRef = useRef<HTMLDivElement>(null);
+  const pendingRevealStartRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
+    setIndexLoading(true);
+    setIndexError(false);
     loadClientSiteIndex().then((payload) => {
-      if (active && payload?.stations?.length) {
-        setLiveIndex(payload);
+      if (!active) {
+        return;
       }
+      if (payload?.stations?.length) {
+        setLiveIndex(payload);
+        setIndexError(false);
+      } else {
+        setIndexError(true);
+      }
+      setIndexLoading(false);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [indexAttempt]);
 
   const q = query.trim();
 
@@ -230,16 +247,44 @@ export function ExploreDirectory({
   const activeLimit = isSearching ? visibleCount : browseLimit;
   const shownStations = filteredStations.slice(0, activeLimit);
 
+  useEffect(() => {
+    const revealStart = pendingRevealStartRef.current;
+    if (revealStart === null) {
+      return;
+    }
+    pendingRevealStartRef.current = null;
+    const cards = stationGridRef.current?.querySelectorAll(
+      'a.explore-station-card',
+    );
+    const target = cards?.[revealStart] as HTMLElement | undefined;
+    target?.focus();
+  }, [shownStations.length]);
+
   const poolTotal =
     regionFilter === 'ALL' && modeFilter === 'ALL' && !isSearching
       ? Math.max(totalStationCount ?? 0, liveIndex.stations.length)
       : filteredStations.length;
 
+  const activeSecondaryCount =
+    (modeFilter !== 'ALL' ? 1 : 0) + (sortBy !== 'trips' ? 1 : 0);
+
+  const liveStatus = hasInteracted
+    ? `Showing ${shownStations.length} of ${filteredStations.length.toLocaleString()} matching stations.`
+    : '';
+
   return (
     <div class="island-stack">
+      <div class="sr-only" aria-live="polite" aria-atomic="true">
+        {liveStatus}
+      </div>
+
       {/* Search, Region & Mode Filters */}
       <div class="web-card explore-filter-card">
-        <div class="explore-tab-row" role="group" aria-label="Filter by region">
+        <div
+          class="explore-tab-row explore-region-rail"
+          role="group"
+          aria-label="Filter by region"
+        >
           {regionTabs.map((reg) => {
             const active = regionFilter === reg.id;
             return (
@@ -249,6 +294,7 @@ export function ExploreDirectory({
                 aria-pressed={active}
                 data-region={reg.id}
                 onClick={() => {
+                  setHasInteracted(true);
                   setRegionFilter(reg.id);
                   setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                   setVisibleCount(SEARCH_PAGE_SIZE);
@@ -268,54 +314,99 @@ export function ExploreDirectory({
             placeholder="Search station name, code (e.g. USSFO-MLBR, JPKYO-KYO), city, or agency..."
             value={query}
             onInput={(e) => {
+              setHasInteracted(true);
               setQuery((e.target as HTMLInputElement).value);
               setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
               setVisibleCount(SEARCH_PAGE_SIZE);
             }}
             class="explore-search-input"
           />
-          <select
-            aria-label="Sort stations"
-            value={sortBy}
-            onChange={(e) => {
-              setSortBy(
-                (e.currentTarget as HTMLSelectElement).value as ExploreSortMode,
-              );
-              setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-              setVisibleCount(SEARCH_PAGE_SIZE);
-            }}
-            class="explore-sort-select"
+
+          <button
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            aria-controls="explore-secondary-filters"
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            class="explore-mobile-filter-toggle"
           >
-            <option value="trips">Sort: Busiest</option>
-            <option value="destinations">Sort: Most destinations</option>
-            <option value="alpha">Sort: A–Z</option>
-          </select>
-          <div class="explore-tab-row" role="group" aria-label="Filter by mode">
-            {modeTabs.map((tab) => {
-              const active = modeFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setModeFilter(tab.id);
-                    setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-                    setVisibleCount(SEARCH_PAGE_SIZE);
-                  }}
-                  class={`explore-mode-btn${active ? ' is-active' : ''}`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+            <span>
+              Filters &amp; sort
+              {activeSecondaryCount > 0 ? ` (${activeSecondaryCount})` : ''}
+            </span>
+            <span aria-hidden="true">{mobileFiltersOpen ? '▴' : '▾'}</span>
+          </button>
+
+          <div
+            id="explore-secondary-filters"
+            class={`explore-secondary-filters${mobileFiltersOpen ? ' is-open' : ''}`}
+          >
+            <select
+              aria-label="Sort stations"
+              value={sortBy}
+              onChange={(e) => {
+                setHasInteracted(true);
+                setSortBy(
+                  (e.currentTarget as HTMLSelectElement)
+                    .value as ExploreSortMode,
+                );
+                setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
+                setVisibleCount(SEARCH_PAGE_SIZE);
+              }}
+              class="explore-sort-select"
+            >
+              <option value="trips">Sort: Busiest</option>
+              <option value="destinations">Sort: Most destinations</option>
+              <option value="alpha">Sort: A–Z</option>
+            </select>
+            <div
+              class="explore-tab-row explore-mode-rail"
+              role="group"
+              aria-label="Filter by mode"
+            >
+              {modeTabs.map((tab) => {
+                const active = modeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setHasInteracted(true);
+                      setModeFilter(tab.id);
+                      setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
+                      setVisibleCount(SEARCH_PAGE_SIZE);
+                    }}
+                    class={`explore-mode-btn${active ? ' is-active' : ''}`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
 
+      {indexError && (
+        <div role="alert" class="index-load-error">
+          <span>
+            Unable to load the full station index. Busiest regional stations
+            remain available below.
+          </span>
+          <button
+            type="button"
+            disabled={indexLoading}
+            onClick={() => setIndexAttempt((n) => n + 1)}
+            class="index-retry-btn"
+          >
+            {indexLoading ? 'Retrying...' : 'Retry'}
+          </button>
+        </div>
+      )}
+
       {/* Browse by City Quick Links */}
       {topCities.length > 0 && (
-        <div class="explore-city-strip" aria-label="Browse by city">
+        <nav class="explore-city-strip" aria-label="Browse by city">
           <span class="explore-city-kicker">Browse by city:</span>
           {topCities.map((c) => (
             <a
@@ -326,13 +417,13 @@ export function ExploreDirectory({
               {c.city} ({c.count})
             </a>
           ))}
-        </div>
+        </nav>
       )}
 
       {/* Stations Grid */}
-      <section>
+      <section aria-labelledby="explore-stations-heading">
         <div class="explore-section-head">
-          <div class="explore-section-title">
+          <h2 id="explore-stations-heading" class="explore-section-title">
             {isSearching
               ? `MATCHING STATIONS (${filteredStations.length.toLocaleString()})`
               : `BUSIEST STATIONS (TOP ${shownStations.length} OF ${poolTotal.toLocaleString()})`}
@@ -342,7 +433,7 @@ export function ExploreDirectory({
                 — search above or filter by region
               </span>
             )}
-          </div>
+          </h2>
           {filteredStations.length > 0 && (
             <button
               type="button"
@@ -358,7 +449,7 @@ export function ExploreDirectory({
             No stations match &ldquo;{query}&rdquo; in this filter.
           </div>
         ) : (
-          <div class="grid-3col">
+          <div ref={stationGridRef} class="grid-3col">
             {shownStations.map((st) => {
               const multiService = st.services.length >= 2;
               return (
@@ -391,8 +482,9 @@ export function ExploreDirectory({
                     </div>
                     <span class="explore-station-trips">
                       {st.weekdayTrips > 0
-                        ? `${st.weekdayTrips.toLocaleString()} weekday trips →`
-                        : `${st.destinationCount} trips →`}
+                        ? `${st.weekdayTrips.toLocaleString()} weekday trips`
+                        : `${st.destinationCount} trips`}{' '}
+                      <span aria-hidden="true">→</span>
                     </span>
                   </div>
                 </a>
@@ -405,6 +497,12 @@ export function ExploreDirectory({
             <button
               type="button"
               onClick={() => {
+                setHasInteracted(true);
+                const prevLimit = activeLimit;
+                const nextLimit = prevLimit + SEARCH_PAGE_SIZE;
+                if (nextLimit >= filteredStations.length) {
+                  pendingRevealStartRef.current = prevLimit;
+                }
                 if (isSearching) {
                   setVisibleCount((n) => n + SEARCH_PAGE_SIZE);
                 } else {
@@ -426,12 +524,12 @@ export function ExploreDirectory({
 
       {/* Featured Corridors */}
       {filteredTrips.length > 0 && (
-        <section>
-          <div class="explore-section-title">
+        <section aria-labelledby="explore-corridors-heading">
+          <h2 id="explore-corridors-heading" class="explore-section-title">
             {q || regionFilter !== 'ALL'
               ? 'FEATURED CORRIDORS IN VIEW'
               : 'FEATURED CORRIDORS'}
-          </div>
+          </h2>
           <div class="grid-2col explore-trips-grid">
             {filteredTrips.map((t) => (
               <a

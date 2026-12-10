@@ -86,7 +86,7 @@ const year = new Date().getFullYear();
       </div>
     </header>
 
-    <main id="main-content">
+    <main id="main-content" tabindex="-1">
       <slot />
     </main>
 
@@ -101,7 +101,7 @@ const year = new Date().getFullYear();
             rel="noopener noreferrer"
             class="link"
           >
-            Colton Provias
+            Colton Provias<span class="sr-only"> (opens in a new tab)</span>
           </a>
         </span>
         <div class="site-footer-links">
@@ -132,7 +132,7 @@ const year = new Date().getFullYear();
         any transit agency. Grades reflect published schedules, not real-time
         operations or fares.{' '}
         <a href="/sources" class="link">
-          Data sources &amp; agency terms →
+          Data sources &amp; agency terms <span aria-hidden="true">→</span>
         </a>
       </div>
     </footer>

@@ -1,6 +1,11 @@
 import {useMemo, useState} from 'preact/hooks';
 import {SITE_ORIGIN} from '../core/constants.js';
-import {triggerFileDownload} from '../core/export.js';
+import {
+  escapeHtmlAttr,
+  escapeMarkdownAlt,
+  escapeMarkdownUrl,
+  triggerFileDownload,
+} from '../core/export.js';
 import {
   type BadgeLockup,
   type BadgeSize,
@@ -8,6 +13,22 @@ import {
   renderBadgeSvg,
 } from '../design-system/badge.js';
 import {useClipboardFeedback} from './use-clipboard.js';
+
+/** Service-specific badge option displayed on station share drawers. */
+export interface ShareServiceOption {
+  /** URL-safe service slug (e.g. `'bart'`, `'caltrain'`). */
+  readonly slug: string;
+  /** Human-readable operator/service name. */
+  readonly name: string;
+  /** Weekday display grade for this service at the station. */
+  readonly wdGrade: string;
+  /** Weekend display grade for this service at the station. */
+  readonly weGrade: string;
+  /** Optional weekday headway sub-label. */
+  readonly wdSub?: string;
+  /** Optional weekend headway sub-label. */
+  readonly weSub?: string;
+}
 
 /** Props for the inline collapsible share, citation, and badge embed drawer. */
 export interface ShareEmbedDrawerProps {
@@ -29,6 +50,8 @@ export interface ShareEmbedDrawerProps {
   readonly weSub?: string;
   /** Optional extra query parameter (e.g. `service=nozomi`). */
   readonly extraQuery?: string;
+  /** Optional per-service options for filtering station badges via `?service=`. */
+  readonly serviceOptions?: readonly ShareServiceOption[];
   /** Short data provenance / snapshot citation string. */
   readonly attribution?: string;
 }
@@ -47,37 +70,87 @@ export function ShareEmbedDrawer({
   wdSub,
   weSub,
   extraQuery,
+  serviceOptions,
   attribution,
 }: ShareEmbedDrawerProps) {
   const [surface, setSurface] = useState<BadgeSurface>('light');
   const [lockup, setLockup] = useState<Exclude<BadgeLockup, 'none'>>('right');
   const [size, setSize] = useState<BadgeSize>('compact');
+  const [condense, setCondense] = useState(true);
+  const [selectedServiceSlug, setSelectedServiceSlug] = useState('');
   const {copied, copyError, copyText} = useClipboardFeedback(
     'Clipboard unavailable — select and copy text manually.',
   );
 
   const origin = SITE_ORIGIN;
-
+  const microDisabled = lockup === 'stack_right' || lockup === 'bottom';
   const effectiveSize: BadgeSize =
-    lockup === 'stack_right' && size === 'micro' ? 'compact' : size;
+    microDisabled && size === 'micro' ? 'compact' : size;
 
-  const pageUrl = `${origin}${pagePath}${extraQuery ? `?${extraQuery}` : ''}`;
+  const activeServiceOption = serviceOptions?.find(
+    (opt) => opt.slug === selectedServiceSlug,
+  );
+  const activeTitle = activeServiceOption
+    ? `${title} (${activeServiceOption.name})`
+    : title;
+  const activeWdGrade = activeServiceOption
+    ? activeServiceOption.wdGrade
+    : wdGrade;
+  const activeWeGrade = activeServiceOption
+    ? activeServiceOption.weGrade
+    : weGrade;
+  const activeWdSub = activeServiceOption ? activeServiceOption.wdSub : wdSub;
+  const activeWeSub = activeServiceOption ? activeServiceOption.weSub : weSub;
+
+  const effectiveQueryStr = useMemo(() => {
+    const params = new URLSearchParams(extraQuery ?? '');
+    if (selectedServiceSlug) {
+      params.set('service', selectedServiceSlug);
+    }
+    return params.toString();
+  }, [extraQuery, selectedServiceSlug]);
+
+  const pageUrl = `${origin}${pagePath}${effectiveQueryStr ? `?${effectiveQueryStr}` : ''}`;
+
+  const activeJsonApiPath = useMemo(() => {
+    if (!selectedServiceSlug) {
+      return jsonApiPath;
+    }
+    const [base, qs] = jsonApiPath.split('?');
+    const params = new URLSearchParams(qs ?? '');
+    params.set('service', selectedServiceSlug);
+    return `${base}?${params.toString()}`;
+  }, [jsonApiPath, selectedServiceSlug]);
 
   const badgeQueryString = useMemo(() => {
     const params = new URLSearchParams({
       lockup,
       size: effectiveSize,
       surface,
-      condense: '1',
+      condense: condense ? '1' : '0',
     });
-    if (extraQuery) {
-      const extra = new URLSearchParams(extraQuery);
+    if (activeWdSub) {
+      params.set('wd_sub', activeWdSub);
+    }
+    if (activeWeSub) {
+      params.set('we_sub', activeWeSub);
+    }
+    if (effectiveQueryStr) {
+      const extra = new URLSearchParams(effectiveQueryStr);
       extra.forEach((v, k) => {
         params.set(k, v);
       });
     }
     return params.toString();
-  }, [lockup, effectiveSize, surface, extraQuery]);
+  }, [
+    lockup,
+    effectiveSize,
+    surface,
+    condense,
+    activeWdSub,
+    activeWeSub,
+    effectiveQueryStr,
+  ]);
 
   const badgeRelUrl = `${badgePath}?${badgeQueryString}`;
   const badgeFullUrl = `${origin}${badgeRelUrl}`;
@@ -85,26 +158,40 @@ export function ShareEmbedDrawer({
   const svgMarkup = useMemo(
     () =>
       renderBadgeSvg({
-        wd: wdGrade,
-        we: weGrade,
+        wd: activeWdGrade,
+        we: activeWeGrade,
         size: effectiveSize,
         lockup,
         surface,
-        condense: true,
-        wdSub,
-        weSub,
-        uid: `share_${surface}_${lockup}_${effectiveSize}`,
+        condense,
+        wdSub: activeWdSub,
+        weSub: activeWeSub,
+        uid: `share_${surface}_${lockup}_${effectiveSize}_${condense ? 'c' : 's'}`,
       }),
-    [wdGrade, weGrade, effectiveSize, lockup, surface, wdSub, weSub],
+    [
+      activeWdGrade,
+      activeWeGrade,
+      effectiveSize,
+      lockup,
+      surface,
+      condense,
+      activeWdSub,
+      activeWeSub,
+    ],
   );
 
-  const citationText = `${title} — WaitGrade Weekday ${wdGrade}, Weekend ${weGrade}. ${pageUrl}${attribution ? ` (${attribution})` : ''}`;
-  const markdownEmbed = `[![WaitGrade ${title}: WD ${wdGrade} | WE ${weGrade}](${badgeFullUrl})](${pageUrl})`;
-  const htmlEmbed = `<a href="${pageUrl}"><img src="${badgeFullUrl}" alt="WaitGrade ${title}: Weekday ${wdGrade}, Weekend ${weGrade}" /></a>`;
+  const citationText = `${activeTitle} — WaitGrade Weekday ${activeWdGrade}, Weekend ${activeWeGrade}. ${pageUrl}${attribution ? ` (${attribution})` : ''}`;
+  const markdownAlt = `WaitGrade ${activeTitle}: WD ${activeWdGrade} | WE ${activeWeGrade}`;
+  const markdownEmbed = `[![${escapeMarkdownAlt(markdownAlt)}](${escapeMarkdownUrl(badgeFullUrl)})](${escapeMarkdownUrl(pageUrl)})`;
+  const htmlAlt = `WaitGrade ${activeTitle}: Weekday ${activeWdGrade}, Weekend ${activeWeGrade}`;
+  const htmlEmbed = `<a href="${escapeHtmlAttr(pageUrl)}"><img src="${escapeHtmlAttr(badgeFullUrl)}" alt="${escapeHtmlAttr(htmlAlt)}" /></a>`;
 
   const downloadSvg = () => {
+    const rawSlug = selectedServiceSlug
+      ? `${pagePath}-${selectedServiceSlug}`
+      : pagePath;
     const cleanSlug =
-      pagePath
+      rawSlug
         .replace(/^\/+/, '')
         .replace(/[^a-zA-Z0-9_-]+/g, '-')
         .replace(/^-|-$/g, '') || 'waitgrade-badge';
@@ -117,9 +204,18 @@ export function ShareEmbedDrawer({
 
   return (
     <details class="formula-box share-drawer">
-      <summary class="formula-summary">Share, Cite &amp; Embed Badge</summary>
-      <div class="formula-body share-drawer-body">
-        <div class="share-controls-grid">
+      <summary class="share-drawer-summary">
+        <span class="share-drawer-summary-title">
+          <span class="formula-toggle-caret" aria-hidden="true">
+            ▸
+          </span>{' '}
+          Share, Cite &amp; Embed Badge
+        </span>
+      </summary>
+      <div class="formula-panel share-drawer-body">
+        <div
+          class={`share-controls-grid${serviceOptions && serviceOptions.length > 0 ? ' has-service' : ''}`}
+        >
           <label class="share-field-label">
             Surface
             <select
@@ -143,7 +239,10 @@ export function ShareEmbedDrawer({
                 const next = (e.currentTarget as HTMLSelectElement)
                   .value as Exclude<BadgeLockup, 'none'>;
                 setLockup(next);
-                if (next === 'stack_right' && size === 'micro') {
+                if (
+                  (next === 'stack_right' || next === 'bottom') &&
+                  size === 'micro'
+                ) {
                   setSize('compact');
                 }
               }}
@@ -167,21 +266,69 @@ export function ShareEmbedDrawer({
             >
               <option value="compact">Compact</option>
               <option value="standard">Standard</option>
-              <option value="micro" disabled={lockup === 'stack_right'}>
+              <option value="micro" disabled={microDisabled}>
                 Micro
               </option>
             </select>
           </label>
+          {serviceOptions && serviceOptions.length > 0 && (
+            <label class="share-field-label">
+              Service
+              <select
+                value={selectedServiceSlug}
+                onChange={(e) =>
+                  setSelectedServiceSlug(
+                    (e.currentTarget as HTMLSelectElement).value,
+                  )
+                }
+                class="share-select"
+              >
+                <option value="">All services</option>
+                {serviceOptions.map((opt) => (
+                  <option key={opt.slug} value={opt.slug}>
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
-        <div class="share-preview-box" data-surface={surface}>
+        <label class="share-condense-label">
+          <input
+            type="checkbox"
+            checked={condense}
+            onChange={(e) =>
+              setCondense((e.currentTarget as HTMLInputElement).checked)
+            }
+          />
+          <span>
+            Condense matching <code class="mono">WD|WE</code> into{' '}
+            <code class="mono">DAILY</code>
+          </span>
+        </label>
+
+        <div
+          class="share-preview-box"
+          data-surface={surface}
+          tabIndex={0}
+          role="region"
+          aria-label="Badge preview"
+        >
           <div dangerouslySetInnerHTML={{__html: svgMarkup}} />
         </div>
 
         <div class="share-snippets">
           <div class="share-snippet-row">
             <span class="share-snippet-label">Link</span>
-            <code class="mono share-snippet-code">{pageUrl}</code>
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="Canonical link snippet"
+              class="mono share-snippet-code"
+            >
+              {pageUrl}
+            </code>
             <button
               type="button"
               onClick={() => copyText('url', pageUrl)}
@@ -192,7 +339,14 @@ export function ShareEmbedDrawer({
           </div>
           <div class="share-snippet-row">
             <span class="share-snippet-label">Cite</span>
-            <code class="mono share-snippet-code">{citationText}</code>
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="Citation snippet"
+              class="mono share-snippet-code"
+            >
+              {citationText}
+            </code>
             <button
               type="button"
               onClick={() => copyText('cite', citationText)}
@@ -203,7 +357,14 @@ export function ShareEmbedDrawer({
           </div>
           <div class="share-snippet-row">
             <span class="share-snippet-label">Markdown</span>
-            <code class="mono share-snippet-code">{markdownEmbed}</code>
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="Markdown embed snippet"
+              class="mono share-snippet-code"
+            >
+              {markdownEmbed}
+            </code>
             <button
               type="button"
               onClick={() => copyText('md', markdownEmbed)}
@@ -214,7 +375,14 @@ export function ShareEmbedDrawer({
           </div>
           <div class="share-snippet-row">
             <span class="share-snippet-label">HTML</span>
-            <code class="mono share-snippet-code">{htmlEmbed}</code>
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="HTML embed snippet"
+              class="mono share-snippet-code"
+            >
+              {htmlEmbed}
+            </code>
             <button
               type="button"
               onClick={() => copyText('html', htmlEmbed)}
@@ -230,13 +398,13 @@ export function ShareEmbedDrawer({
             Download SVG
           </button>
           <a href={badgeRelUrl} class="soft-chip chip-action">
-            Raw SVG →
+            Raw SVG <span aria-hidden="true">→</span>
           </a>
-          <a href={jsonApiPath} class="soft-chip chip-action">
-            JSON API →
+          <a href={activeJsonApiPath} class="soft-chip chip-action">
+            JSON API <span aria-hidden="true">→</span>
           </a>
           <a href="/design" class="soft-chip chip-action">
-            Custom Builder →
+            Custom Builder <span aria-hidden="true">→</span>
           </a>
         </div>
 

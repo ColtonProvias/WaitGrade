@@ -116,11 +116,11 @@ const wdSummaryMeta = trip
               href={`/station/${origEntry.slug}`}
               class="soft-chip chip-action"
             >
-              All trips from {origEntry.name} →
+              All trips from {origEntry.name} <span aria-hidden="true">→</span>
             </a>
           )}
           <a href="/explore" class="soft-chip chip-action">
-            Browse stations →
+            Browse stations <span aria-hidden="true">→</span>
           </a>
           <a href="/" class="link empty-link">
             New trip search

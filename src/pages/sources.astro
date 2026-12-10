@@ -156,7 +156,9 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
                         rel="noopener noreferrer"
                         class="link"
                       >
-                        Agency developer portal ↗
+                        Agency developer portal{' '}
+                        <span aria-hidden="true">↗</span>
+                        <span class="sr-only"> (opens in a new tab)</span>
                       </a>
                     )}
                     {meta.termsUrl && (
@@ -166,7 +168,9 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
                         rel="noopener noreferrer"
                         class="link"
                       >
-                        {meta.licenseName ?? 'License & terms'} ↗
+                        {meta.licenseName ?? 'License & terms'}{' '}
+                        <span aria-hidden="true">↗</span>
+                        <span class="sr-only"> (opens in a new tab)</span>
                       </a>
                     )}
                     {meta.sourceUrl && (
@@ -176,7 +180,8 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
                         rel="noopener noreferrer"
                         class="link"
                       >
-                        GTFS archive URL ↗
+                        GTFS archive URL <span aria-hidden="true">↗</span>
+                        <span class="sr-only"> (opens in a new tab)</span>
                       </a>
                     )}
                   </div>
@@ -228,7 +233,9 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
                     rel="noopener noreferrer"
                     class="link"
                   >
-                    Official reference timetable ↗
+                    Official reference timetable{' '}
+                    <span aria-hidden="true">↗</span>
+                    <span class="sr-only"> (opens in a new tab)</span>
                   </a>
                 </div>
               )}
@@ -324,6 +331,7 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
               class="link"
             >
               doi:10.1287/trsc.2014.0534
+              <span class="sr-only"> (opens in a new tab)</span>
             </a>
             ).
           </li>
@@ -346,6 +354,7 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
               class="link"
             >
               MobilityData GTFS Schedule Reference
+              <span class="sr-only"> (opens in a new tab)</span>
             </a>
             ;{' '}
             <a
@@ -355,6 +364,7 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
               class="link"
             >
               UNECE Recommendation No. 16 (UN/LOCODE)
+              <span class="sr-only"> (opens in a new tab)</span>
             </a>{' '}
             (WaitGrade station prefixes are UN/LOCODE-inspired identifiers);{' '}
             <a
@@ -364,6 +374,7 @@ const curatedEntries: readonly CuratedMetaEntry[] = index?.curatedMeta ?? [];
               class="link"
             >
               W3C WCAG 2.2
+              <span class="sr-only"> (opens in a new tab)</span>
             </a>
             ; and <strong>Braille Institute of America, Inc.</strong>{' '}
             <em>Atkinson Hyperlegible Next &amp; Mono</em> (SIL Open Font

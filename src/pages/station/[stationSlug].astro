@@ -65,6 +65,33 @@ const tierWinners = station
   ? Object.values(station.bestByTier).filter((v): v is TierWinner => v !== null)
   : [];
 const primaryBest = pickBestGradeRow(tierWinners);
+const serviceOptions = station
+  ? station.services.map((svc) => {
+      const svcLow = svc.slug.toLowerCase();
+      const svcNameLow = svc.name.toLowerCase();
+      const matchingRows = station.destinations.filter(
+        (d) =>
+          d.operatorSlug.toLowerCase() === svcLow ||
+          d.operator.toLowerCase() === svcNameLow,
+      );
+      const operating = matchingRows.filter((r) => r.wdGrade !== '—');
+      const best = pickBestGradeRow(
+        operating.length > 0 ? operating : matchingRows,
+      );
+      return {
+        slug: svc.slug,
+        name: svc.name,
+        wdGrade: best?.wdGrade ?? '—',
+        weGrade: best?.weGrade ?? '—',
+        ...(best && best.wdHEff !== null
+          ? {wdSub: `${best.wdHEff.toFixed(1)}m`}
+          : {}),
+        ...(best && best.weHEff !== null
+          ? {weSub: `${best.weHEff.toFixed(1)}m`}
+          : {}),
+      };
+    })
+  : [];
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
@@ -99,7 +126,7 @@ const hasCuratedData = station
         </p>
         <div class="empty-actions">
           <a href="/explore" class="soft-chip chip-action">
-            Browse all stations →
+            Browse all stations <span aria-hidden="true">→</span>
           </a>
           <a href="/" class="link empty-link">
             Back to trip lookup
@@ -158,7 +185,8 @@ const hasCuratedData = station
             <div class="station-best">
               <div class="station-best-label">HIGHEST FREQUENCY CORRIDOR</div>
               <div class="station-best-route">
-                {primaryBest.route} → {primaryBest.destination}
+                {primaryBest.route} <span aria-hidden="true">→</span>{' '}
+                {primaryBest.destination}
               </div>
               <Fragment
                 set:html={renderBadgeHtml({
@@ -204,6 +232,7 @@ const hasCuratedData = station
               ? `${primaryBest.weHEff.toFixed(1)}m`
               : undefined
           }
+          serviceOptions={serviceOptions}
           attribution={
             dateSummary
               ? `${station.services.map((s) => s.name).join(' · ')} · ${dateSummary}`

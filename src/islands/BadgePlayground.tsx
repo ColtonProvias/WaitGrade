@@ -1,6 +1,10 @@
 import {useMemo, useState} from 'preact/hooks';
 import {SITE_ORIGIN} from '../core/constants.js';
-import {triggerFileDownload} from '../core/export.js';
+import {
+  escapeHtmlAttr,
+  formatGradeFilenamePart,
+  triggerFileDownload,
+} from '../core/export.js';
 import {
   type BadgeLockup,
   type BadgeSize,
@@ -9,7 +13,19 @@ import {
 } from '../design-system/badge.js';
 import {useClipboardFeedback} from './use-clipboard.js';
 
-const GRADE_OPTIONS = ['A', 'B', 'C', 'D', 'F', 'A★', 'B★', 'C★', 'D★', '—'];
+const GRADE_OPTIONS = [
+  'A',
+  'B',
+  'C',
+  'D',
+  'F',
+  'A★',
+  'B★',
+  'C★',
+  'D★',
+  'F★',
+  '—',
+];
 
 const SURFACE_SWATCHES = [
   {id: 'light', label: 'Daylight Card (#FFFFFF)', surface: 'light' as const},
@@ -19,6 +35,33 @@ const SURFACE_SWATCHES = [
   {id: 'green', label: 'Metro Green (#007A3D)', surface: 'dark' as const},
   {id: 'yellow', label: 'Safety Yellow (#FACC15)', surface: 'light' as const},
 ];
+
+function getWidthPixelHints(
+  lockup: Exclude<BadgeLockup, 'none'>,
+  size: BadgeSize,
+): {fixedPx: number; slimPx: number} {
+  if (lockup === 'bottom') {
+    if (size === 'hero') {
+      return {fixedPx: 176, slimPx: 124};
+    }
+    if (size === 'standard') {
+      return {fixedPx: 116, slimPx: 84};
+    }
+    return {fixedPx: 96, slimPx: 68};
+  }
+  if (lockup === 'stack_right') {
+    return size === 'standard'
+      ? {fixedPx: 120, slimPx: 120}
+      : {fixedPx: 98, slimPx: 98};
+  }
+  if (size === 'micro') {
+    return {fixedPx: 90, slimPx: 75};
+  }
+  if (size === 'standard') {
+    return {fixedPx: 145, slimPx: 112};
+  }
+  return {fixedPx: 123, slimPx: 93};
+}
 
 /**
  * Interactive playground for testing WaitGrade badge lockups, contrast keylines, and SVG embeds.
@@ -33,6 +76,18 @@ export function BadgePlayground() {
   const [swatchId, setSwatchId] = useState('light');
   const {copied, copyError, copyText} = useClipboardFeedback();
 
+  const microDisabled = lockup === 'bottom' || lockup === 'stack_right';
+  const effectiveSize: BadgeSize =
+    microDisabled && size === 'micro'
+      ? 'compact'
+      : lockup !== 'bottom' && size === 'hero'
+        ? 'standard'
+        : size;
+
+  const isCondensed = condense && wd === we && wd !== '—';
+  const widthModeIgnored = lockup === 'stack_right' || !isCondensed;
+  const {fixedPx, slimPx} = getWidthPixelHints(lockup, effectiveSize);
+
   const swatch =
     SURFACE_SWATCHES.find((s) => s.id === swatchId) ?? SURFACE_SWATCHES[0];
 
@@ -42,13 +97,13 @@ export function BadgePlayground() {
         wd,
         we,
         lockup,
-        size,
+        size: effectiveSize,
         surface: swatch.surface,
         condense,
         width: widthMode,
         uid: 'playground',
       }),
-    [wd, we, lockup, size, swatch.surface, condense, widthMode],
+    [wd, we, lockup, effectiveSize, swatch.surface, condense, widthMode],
   );
 
   const queryUrl = useMemo(() => {
@@ -56,17 +111,24 @@ export function BadgePlayground() {
       wd,
       we,
       lockup,
-      size,
+      size: effectiveSize,
       surface: swatch.surface,
       condense: condense ? '1' : '0',
       width: widthMode,
     });
     return `/badge/custom.svg?${params.toString()}`;
-  }, [wd, we, lockup, size, swatch.surface, condense, widthMode]);
+  }, [wd, we, lockup, effectiveSize, swatch.surface, condense, widthMode]);
+
+  const fullEmbedUrl = `${SITE_ORIGIN}${queryUrl}`;
+  const mdSnippet = `[![WaitGrade ${wd}/${we}](${fullEmbedUrl})](${SITE_ORIGIN})`;
+  const htmlSnippet = `<img src="${escapeHtmlAttr(fullEmbedUrl)}" alt="${escapeHtmlAttr(`WaitGrade ${wd}/${we}`)}" />`;
 
   return (
     <div class="island-stack">
-      <div class="web-card bp-card">
+      <section aria-labelledby="bp-config-heading" class="web-card bp-card">
+        <h2 id="bp-config-heading" class="sr-only">
+          Badge configuration
+        </h2>
         <div class="grid-3col bp-row-end">
           <label class="bp-field-label">
             WEEKDAY (WD)
@@ -111,6 +173,12 @@ export function BadgePlayground() {
                 if (next !== 'bottom' && size === 'hero') {
                   setSize('standard');
                 }
+                if (
+                  (next === 'bottom' || next === 'stack_right') &&
+                  size === 'micro'
+                ) {
+                  setSize('compact');
+                }
               }}
               class="bp-select"
             >
@@ -125,17 +193,31 @@ export function BadgePlayground() {
           <label class="bp-field-label">
             SIZE
             <select
-              value={size}
+              value={effectiveSize}
               onChange={(e) =>
                 setSize((e.target as HTMLSelectElement).value as BadgeSize)
               }
               class="bp-select"
             >
-              <option value="micro">Micro (table row)</option>
-              <option value="compact">Compact (123×22 / LED)</option>
-              <option value="standard">Standard (hero / placard)</option>
+              <option value="micro" disabled={microDisabled}>
+                Micro (90×19 table row)
+              </option>
+              <option value="compact">
+                {lockup === 'bottom'
+                  ? 'Compact (96×36 / bottom tab)'
+                  : lockup === 'stack_right'
+                    ? 'Compact (98×41 / stacked)'
+                    : 'Compact (123×22 / LED)'}
+              </option>
+              <option value="standard">
+                {lockup === 'bottom'
+                  ? 'Standard (116×45 / bottom tab)'
+                  : lockup === 'stack_right'
+                    ? 'Standard (120×51 / stacked)'
+                    : 'Standard (145×28 / placard)'}
+              </option>
               <option value="hero" disabled={lockup !== 'bottom'}>
-                Hero (Lockup B large)
+                Hero (176×68 / Lockup B large)
               </option>
             </select>
           </label>
@@ -144,6 +226,7 @@ export function BadgePlayground() {
             WIDTH ALIGNMENT
             <select
               value={widthMode}
+              disabled={widthModeIgnored}
               onChange={(e) =>
                 setWidthMode(
                   (e.target as HTMLSelectElement).value as BadgeWidthMode,
@@ -152,9 +235,15 @@ export function BadgePlayground() {
               class="bp-select"
             >
               <option value="fixed">
-                Fixed column (123px / matches WD|WE)
+                {widthModeIgnored
+                  ? `Fixed column (${fixedPx}px · condensed only)`
+                  : `Fixed column (${fixedPx}px / matches WD|WE)`}
               </option>
-              <option value="slim">Slim standalone DAILY (93px)</option>
+              <option value="slim">
+                {widthModeIgnored
+                  ? `Slim standalone DAILY (${slimPx}px · condensed only)`
+                  : `Slim standalone DAILY (${slimPx}px)`}
+              </option>
             </select>
           </label>
 
@@ -172,9 +261,9 @@ export function BadgePlayground() {
 
         {/* Surface Swatch Picker */}
         <div class="bp-swatch-section">
-          <div class="bp-swatch-title">
+          <h3 class="bp-swatch-title">
             SURFACE CONTRAST &amp; PROTECTIVE KEYLINE TEST
-          </div>
+          </h3>
           <div
             role="group"
             aria-label="Preview surface polarity"
@@ -199,25 +288,26 @@ export function BadgePlayground() {
         <div class="bp-preview" data-swatch={swatch.id}>
           <div dangerouslySetInnerHTML={{__html: svgMarkup}} />
           <div class="mono bp-preview-caption">
-            {wd === we && wd !== '—' && condense
+            {isCondensed
               ? `Condensed DAILY ${wd} · protective ${swatch.surface === 'dark' ? '#FFFFFF' : '#0B0D10'} 1.5px keyline`
               : `Split WD ${wd} | WE ${we} · protective ${swatch.surface === 'dark' ? '#FFFFFF' : '#0B0D10'} 1.5px keyline`}
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Embed Snippet Card */}
-      <div class="web-card bp-embed-card">
+      <section
+        aria-labelledby="bp-embed-heading"
+        class="web-card bp-embed-card"
+      >
         <div class="bp-embed-head">
-          <div class="bp-embed-title">Live Edge-Cached SVG Embed Code</div>
+          <h2 id="bp-embed-heading" class="bp-embed-title">
+            Live Edge-Cached SVG Embed Code
+          </h2>
           <button
             type="button"
             onClick={() => {
-              const filename =
-                `waitgrade-${wd}-${we}-${lockup}-${size}.svg`.replace(
-                  /[^a-zA-Z0-9._★-]+/g,
-                  '-',
-                );
+              const filename = `waitgrade-${formatGradeFilenamePart(wd)}-${formatGradeFilenamePart(we)}-${lockup}-${effectiveSize}.svg`;
               triggerFileDownload(
                 svgMarkup,
                 filename,
@@ -231,46 +321,51 @@ export function BadgePlayground() {
         </div>
         <div class="bp-embed-list">
           <div class="bp-embed-row">
-            <code class="mono bp-embed-code">
-              {`${SITE_ORIGIN}${queryUrl}`}
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="Embed URL snippet"
+              class="mono bp-embed-code"
+            >
+              {fullEmbedUrl}
             </code>
             <button
               type="button"
-              onClick={() => copyText('url', `${SITE_ORIGIN}${queryUrl}`)}
+              onClick={() => copyText('url', fullEmbedUrl)}
               class="bp-copy-btn"
             >
               {copied === 'url' ? 'Copied' : 'Copy URL'}
             </button>
           </div>
           <div class="bp-embed-row">
-            <code class="mono bp-embed-code">
-              {`[![WaitGrade ${wd}/${we}](${SITE_ORIGIN}${queryUrl})](${SITE_ORIGIN})`}
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="Markdown embed snippet"
+              class="mono bp-embed-code"
+            >
+              {mdSnippet}
             </code>
             <button
               type="button"
-              onClick={() =>
-                copyText(
-                  'md',
-                  `[![WaitGrade ${wd}/${we}](${SITE_ORIGIN}${queryUrl})](${SITE_ORIGIN})`,
-                )
-              }
+              onClick={() => copyText('md', mdSnippet)}
               class="bp-copy-btn"
             >
               {copied === 'md' ? 'Copied' : 'Copy Markdown'}
             </button>
           </div>
           <div class="bp-embed-row">
-            <code class="mono bp-embed-code">
-              {`<img src="${SITE_ORIGIN}${queryUrl}" alt="WaitGrade ${wd}/${we}" />`}
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="HTML embed snippet"
+              class="mono bp-embed-code"
+            >
+              {htmlSnippet}
             </code>
             <button
               type="button"
-              onClick={() =>
-                copyText(
-                  'html',
-                  `<img src="${SITE_ORIGIN}${queryUrl}" alt="WaitGrade ${wd}/${we}" />`,
-                )
-              }
+              onClick={() => copyText('html', htmlSnippet)}
               class="bp-copy-btn"
             >
               {copied === 'html' ? 'Copied' : 'Copy HTML'}
@@ -290,7 +385,7 @@ export function BadgePlayground() {
                   ? 'Copied HTML image tag to clipboard.'
                   : '')}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

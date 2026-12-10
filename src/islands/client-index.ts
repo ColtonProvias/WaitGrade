@@ -28,18 +28,40 @@ export interface LookupStationOption {
 
 let cachedIndexPromise: Promise<SiteIndex | null> | null = null;
 
+/** Clears the in-memory client index cache (primarily for tests). */
+export function resetClientSiteIndexCache(): void {
+  cachedIndexPromise = null;
+}
+
 /**
  * Fetches and memoizes `/data/v1/index.json` once per browser session.
- * Returns `null` during SSR (`window === undefined`) or when the fetch fails or returns non-OK.
+ * Clears the cached promise on rejection, non-OK HTTP status, or invalid payload so retries succeed.
+ * Returns `null` during SSR (`window === undefined`) or when the fetch fails.
  */
 export function loadClientSiteIndex(): Promise<SiteIndex | null> {
   if (typeof window === 'undefined') {
     return Promise.resolve(null);
   }
   if (!cachedIndexPromise) {
-    cachedIndexPromise = fetch('/data/v1/index.json')
-      .then((res) => (res.ok ? (res.json() as Promise<SiteIndex>) : null))
-      .catch(() => null);
+    const request = fetch('/data/v1/index.json')
+      .then(async (res) => {
+        if (!res.ok) {
+          return null;
+        }
+        const data = (await res.json()) as SiteIndex | null;
+        if (!data || !Array.isArray(data.stations)) {
+          return null;
+        }
+        return data;
+      })
+      .catch(() => null)
+      .then((result) => {
+        if (!result && cachedIndexPromise === request) {
+          cachedIndexPromise = null;
+        }
+        return result;
+      });
+    cachedIndexPromise = request;
   }
   return cachedIndexPromise;
 }
