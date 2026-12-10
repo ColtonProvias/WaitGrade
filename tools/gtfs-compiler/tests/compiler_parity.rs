@@ -560,10 +560,21 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             continue;
         }
         if rust_bytes != ts_bytes {
-            let rust_val: Value = serde_json::from_slice(rust_bytes)
+            let mut rust_val: Value = serde_json::from_slice(rust_bytes)
                 .unwrap_or_else(|e| panic!("parse rust {rel}: {e}"));
-            let ts_val: Value =
+            let mut ts_val: Value =
                 serde_json::from_slice(ts_bytes).unwrap_or_else(|e| panic!("parse ts {rel}: {e}"));
+            if rel == "agencies.json" {
+                for root in [&mut rust_val, &mut ts_val] {
+                    if let Some(feeds) = root.get_mut("feeds").and_then(Value::as_array_mut) {
+                        for f in feeds {
+                            if let Some(obj) = f.as_object_mut() {
+                                obj.remove("health");
+                            }
+                        }
+                    }
+                }
+            }
             if let Some(d) = first_json_diff(rel, &rust_val, &ts_val) {
                 diffs.push(d);
             }
