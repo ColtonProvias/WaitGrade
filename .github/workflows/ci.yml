@@ -318,6 +318,34 @@ jobs:
           check_endpoints() {
             local BASE="$1"
             local BODY STAT TRIP MULTIHOP DESIGN METRO_JSON
+            if [ "${BASE}" = "https://waitgrade.org" ]; then
+              node -e '
+                async function checkHostIsolation(path, expectLoc) {
+                  const wwwRes = await fetch("https://www.waitgrade.org" + path, { redirect: "manual" });
+                  const loc = wwwRes.headers.get("location") || "";
+                  if (wwwRes.status !== 301 || loc !== expectLoc) {
+                    throw new Error("Expected 301 -> " + expectLoc + " on www" + path + ", got " + wwwRes.status + " " + loc);
+                  }
+                  const apexRes = await fetch("https://waitgrade.org" + path, { redirect: "manual" });
+                  if (apexRes.status !== 200) {
+                    throw new Error("Expected 200 (no redirect loop) on apex" + path + ", got " + apexRes.status + " location=" + (apexRes.headers.get("location") || ""));
+                  }
+                }
+                (async () => {
+                  await checkHostIsolation("/", "https://waitgrade.org/");
+                  await checkHostIsolation("/station/ussfo-mlbr", "https://waitgrade.org/station/ussfo-mlbr");
+                })().catch((err) => {
+                  console.error(err);
+                  process.exit(1);
+                });
+              ' || return 1
+            else
+              node -e '
+                fetch(process.argv[1] + "/", { redirect: "manual" })
+                  .then((r) => { if (r.status !== 200) process.exit(1); })
+                  .catch(() => process.exit(1));
+              ' "$BASE" || return 1
+            fi
             BODY=$(curl -fsSL "${BASE}/api/v1/health" 2>/dev/null) || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY" 2>/dev/null || return 1
             echo "Live health check passed on ${BASE}: ${BODY}"

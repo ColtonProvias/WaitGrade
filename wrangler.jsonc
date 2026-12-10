@@ -10,17 +10,6 @@
   },
   "assets": {
     "binding": "ASSETS",
-    "run_worker_first": [
-      "/",
-      "/about",
-      "/about/",
-      "/explore",
-      "/explore/",
-      "/spec",
-      "/spec/",
-      "/design",
-      "/design/",
-    ],
   },
   "routes": [
     {

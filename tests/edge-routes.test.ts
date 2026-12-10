@@ -123,9 +123,12 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     expect(wwwRedir.headers.get('Location')).toBe(
       'https://waitgrade.org/explore?region=nyc',
     );
-    expect(wwwRedir.headers.get('CDN-Cache-Control')).toContain(
-      'max-age=86400',
+    expect(wwwRedir.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(wwwRedir.headers.get('Cloudflare-CDN-Cache-Control')).toBe(
+      'no-store',
     );
+    expect(wwwRedir.headers.get('Vary')).toBe('Host');
+    expect(wwwRedir.headers.get('Cache-Control')).toContain('max-age=86400');
     expect(wwwRedir.headers.get('X-Content-Type-Options')).toBe('nosniff');
 
     const apexPassthrough = await worker.fetch(

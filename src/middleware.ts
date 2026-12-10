@@ -7,6 +7,7 @@ export const onRequest = defineMiddleware((context, next) => {
   if (url.hostname.toLowerCase() === 'www.waitgrade.org') {
     return canonicalRedirectResponse(
       `https://waitgrade.org${url.pathname}${url.search}`,
+      {edgeCache: false},
     );
   }
   return next();
