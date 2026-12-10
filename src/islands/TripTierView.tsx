@@ -299,7 +299,7 @@ export function TripTierView({
 
         {/* Route Header */}
         <div class="trip-header">
-          <div>
+          <div class="trip-header-main">
             <div class="trip-header-meta">
               <span class="mono">
                 {trip.originCode ?? trip.originSlug.toUpperCase()} →{' '}
@@ -388,30 +388,17 @@ export function TripTierView({
               )}
               <a
                 href={`/trip/${trip.destSlug}/${trip.originSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
-                class="soft-chip chip-action trip-reverse-btn"
+                class="soft-chip trip-reverse-btn"
                 title={`Reverse direction: ${trip.destName} to ${trip.originName}`}
               >
                 <span aria-hidden="true">⇄</span> Reverse trip
               </a>
-              <button
-                type="button"
-                onClick={() =>
-                  window.dispatchEvent(new CustomEvent('waitgrade:open-share'))
-                }
-                class="soft-chip chip-action trip-share-btn"
-              >
-                Share / Cite
-              </button>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                class="soft-chip chip-action trip-csv-btn"
-              >
-                Export CSV
-              </button>
             </div>
           </div>
-          <div dangerouslySetInnerHTML={{__html: badgeHtml}} />
+          <div
+            class="trip-header-badge"
+            dangerouslySetInnerHTML={{__html: badgeHtml}}
+          />
         </div>
 
         {/* Main Convenience Answer Card */}
@@ -732,12 +719,37 @@ export function TripTierView({
                 </span>
               ))}
             </div>
-            <p class="trip-symbol-key">
-              ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
-              <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
-              <span class="mono">eff.</span> effective wait spacing (~½ avg
-              wait) · <span class="mono">—</span> No service
-            </p>
+            <div class="trip-card-footer">
+              <p class="trip-symbol-key">
+                ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
+                <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
+                <span class="mono">eff.</span> effective wait spacing (~½ avg
+                wait) · <span class="mono">—</span> No service
+              </p>
+              <div class="trip-card-actions">
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent('waitgrade:open-share'),
+                    )
+                  }
+                  class="sb-text-btn trip-share-btn"
+                >
+                  Share / Cite
+                </button>
+                <span class="trip-action-sep" aria-hidden="true">
+                  ·
+                </span>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  class="sb-text-btn trip-csv-btn"
+                >
+                  Export CSV
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 

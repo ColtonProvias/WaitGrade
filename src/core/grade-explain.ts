@@ -852,6 +852,7 @@ function explainWeekdayGrade(
     if (
       activeTier.slug === 'combined' &&
       trip.transferSummary &&
+      trip.transferSummary.typicalTransfers > 0 &&
       trip.transferSummary.representativeLegs.length > 0
     ) {
       const targetRank = displayGradeRank(nextGrade);

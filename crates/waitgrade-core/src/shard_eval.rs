@@ -1173,11 +1173,17 @@ pub fn evaluate_trip_across_shards(
         Some(&sun_dir),
     );
 
+    let has_kept_transfers =
+        wd_xfer.transfer_kept > 0 || sat_xfer.transfer_kept > 0 || sun_xfer.transfer_kept > 0;
+    let has_kept_direct =
+        wd_xfer.direct_kept > 0 || sat_xfer.direct_kept > 0 || sun_xfer.direct_kept > 0;
     let tagline = if evals.len() > 1 {
         let names: Vec<&str> = evals.iter().map(|e| e.shard.name.as_str()).collect();
         format!("Combined ({})", names.join(" + "))
-    } else if evals[0].shard.allow_transfers {
+    } else if has_kept_transfers && has_kept_direct {
         format!("{} · direct + timed transfer", evals[0].shard.name)
+    } else if has_kept_transfers {
+        format!("{} · timed transfer", evals[0].shard.name)
     } else {
         format!("{} · direct service", evals[0].shard.name)
     };
@@ -1476,13 +1482,8 @@ pub fn evaluate_trip_across_shards(
     };
     let direct_cnt = rep_kept.iter().filter(|it| it.is_direct).count();
     let xfer_cnt = rep_kept.len().saturating_sub(direct_cnt);
-    let transfers_affect_score = direct_cnt == 0
-        || combined.summary.direct_weekday_grade != combined.summary.weekday_grade
-        || combined.summary.direct_weekend_grade != combined.summary.weekend_grade
-        || combined.summary.direct_weekday_h_eff != combined.summary.weekday_h_eff
-        || combined.summary.direct_weekend_h_eff != combined.summary.weekend_h_eff;
 
-    let transfer_summary = if xfer_cnt > 0 && transfers_affect_score {
+    let transfer_summary = if xfer_cnt > 0 {
         fn pick_traces<'a>(
             item: &'a EvalItem<'_>,
             rep_day_idx: usize,
@@ -1687,20 +1688,25 @@ pub fn evaluate_trip_across_shards(
                 } else {
                     format!("via {}", transfer_hubs.join(", "))
                 };
-                let (day_ctx, dir_tag, dir_grade, dir_wait_opt) = if rep_day_idx == 0 {
-                    (
+                let (day_ctx, dir_tag, dir_grade, dir_wait_opt) = match rep_day_idx {
+                    0 => (
                         "weekday",
                         "WD",
                         direct_only_summary.weekday_grade.as_str(),
                         direct_only_summary.weekday_h_eff,
-                    )
-                } else {
-                    (
-                        "weekend",
+                    ),
+                    1 => (
+                        "Saturday",
                         "WE",
                         direct_only_summary.weekend_grade.as_str(),
                         direct_only_summary.weekend_h_eff,
-                    )
+                    ),
+                    _ => (
+                        "Sunday",
+                        "WE",
+                        direct_only_summary.weekend_grade.as_str(),
+                        direct_only_summary.weekend_h_eff,
+                    ),
                 };
                 let mix_desc = if direct_cnt > 0 {
                     let dir_wait = dir_wait_opt

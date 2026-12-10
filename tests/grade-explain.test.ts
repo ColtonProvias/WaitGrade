@@ -245,6 +245,57 @@ describe('explainTripGrade', () => {
     ).toBe(true);
   });
 
+  it('skips bottleneck leg recommendations when transfers are supplemental (typicalTransfers === 0)', () => {
+    const deps = [420, 600, 900, 1140];
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 2.8,
+      wdDepartures: deps,
+      tFastMin: 5,
+      transferSummary: {
+        maxTransfers: 1,
+        typicalTransfers: 0,
+        includesWalkTransfer: false,
+        totalWalkMinTypical: 0,
+        spansMultipleDays: false,
+        directTripCount: 432,
+        transferTripCount: 22,
+        transferHubs: ['34 St–Herald Sq'],
+        representativeLegs: [
+          {
+            feedId: 'mta-subway',
+            operator: 'NYC Subway',
+            serviceName: 'F',
+            mode: 'METRO',
+            fromStopName: 'Times Sq–42 St',
+            toStopName: '34 St–Herald Sq',
+            rideMinTypical: 2,
+            wdGrade: 'B★',
+            weGrade: 'C★',
+            wdHEff: 6.5,
+          },
+          {
+            feedId: 'mta-subway',
+            operator: 'NYC Subway',
+            serviceName: 'Q',
+            mode: 'METRO',
+            fromStopName: '34 St–Herald Sq',
+            toStopName: '14 St–Union Sq',
+            rideMinTypical: 3,
+            wdGrade: 'C★',
+            weGrade: 'C★',
+            wdHEff: 8.2,
+          },
+        ],
+      },
+    });
+
+    const exp = explainTripGrade(trip, activeTier);
+    expect(exp.recommendations.some((r) => r.includes('bottleneck leg'))).toBe(
+      false,
+    );
+  });
+
   it('targets grade D from F★ and preserves monotonic 11-tier displayGradeRank order', () => {
     const ordered = [
       'A★',
