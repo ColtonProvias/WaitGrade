@@ -16,8 +16,8 @@ use waitgrade_core::pareto::{
 };
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::shard_eval::{
-    evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
-    DEFAULT_TRANSFER_UPGRADE_LIMIT,
+    evaluate_station_hub_from_shards, evaluate_station_summary_from_shards,
+    evaluate_trip_across_shards, HubShardEntry, TripShardEntry, DEFAULT_TRANSFER_UPGRADE_LIMIT,
 };
 use waitgrade_core::shard_io::{
     infer_na_tz_offset_from_coords, read_shard_capnp, write_shard_capnp,
@@ -351,7 +351,75 @@ struct RegistryEntry {
     is_featured: bool,
     destination_count: usize,
     weekday_trips: usize,
+    wd_grade: Option<DisplayGrade>,
+    we_grade: Option<DisplayGrade>,
     aliases: BTreeSet<String>,
+}
+
+fn pick_summary_grades_from_best_by_tier(
+    best: &BestByTier,
+    rows: &[StationDestinationRow],
+) -> (Option<DisplayGrade>, Option<DisplayGrade>) {
+    let tier_winners: Vec<&TierWinner> = [
+        best.urban.as_ref(),
+        best.regional.as_ref(),
+        best.inter_city.as_ref(),
+        best.long_distance.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+
+    if !tier_winners.is_empty() {
+        let mut pool: Vec<&TierWinner> = tier_winners
+            .iter()
+            .copied()
+            .filter(|w| w.wd_grade != DisplayGrade::Dash)
+            .collect();
+        if pool.is_empty() {
+            pool = tier_winners;
+        }
+        pool.sort_by(|a, b| {
+            display_grade_rank(a.wd_grade)
+                .cmp(&display_grade_rank(b.wd_grade))
+                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
+                .then_with(|| {
+                    a.wd_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+        });
+        if let Some(top) = pool.first() {
+            return (Some(top.wd_grade), Some(top.we_grade));
+        }
+    }
+
+    if !rows.is_empty() {
+        let mut pool: Vec<&StationDestinationRow> = rows
+            .iter()
+            .filter(|r| r.wd_grade != DisplayGrade::Dash)
+            .collect();
+        if pool.is_empty() {
+            pool = rows.iter().collect();
+        }
+        pool.sort_by(|a, b| {
+            display_grade_rank(a.wd_grade)
+                .cmp(&display_grade_rank(b.wd_grade))
+                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
+                .then_with(|| {
+                    a.wd_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+        });
+        if let Some(top) = pool.first() {
+            return (Some(top.wd_grade), Some(top.we_grade));
+        }
+    }
+
+    (None, None)
 }
 
 fn summarize_best_by_tier(rows: &[StationDestinationRow]) -> BestByTier {
@@ -531,6 +599,8 @@ fn build_curated_station(
             wd_h_eff: trip.combined.summary.weekday_h_eff,
             we_grade: trip.combined.summary.weekend_grade,
             we_h_eff: trip.combined.summary.weekend_h_eff,
+            sat_h_eff: trip.combined.saturday.h_eff.map(|v| round_to(v, 1)),
+            sun_h_eff: trip.combined.sunday.h_eff.map(|v| round_to(v, 1)),
             wd_count: trip.combined.weekday.count_raw,
             we_count: trip.combined.sunday.count_raw,
             is_part_week: false,
@@ -574,6 +644,8 @@ fn build_curated_station(
             wd_h_eff: summary.weekday_h_eff,
             we_grade: summary.weekend_grade,
             we_h_eff: summary.weekend_h_eff,
+            sat_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
+            sun_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
             wd_count: wd_day.count_raw,
             we_count: wk_day.count_raw,
             is_part_week: d.is_part_week.unwrap_or(false),
@@ -1081,6 +1153,10 @@ struct SiteIndexStationOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     aliases: Option<Vec<String>>,
     is_featured: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wd_grade: Option<DisplayGrade>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    we_grade: Option<DisplayGrade>,
 }
 
 #[derive(Serialize)]
@@ -1480,6 +1556,8 @@ fn run_compile_staged(
                 is_featured: cw.is_featured.unwrap_or(false),
                 destination_count: 0,
                 weekday_trips: 0,
+                wd_grade: None,
+                we_grade: None,
                 aliases: BTreeSet::new(),
             };
 
@@ -1561,6 +1639,8 @@ fn run_compile_staged(
                 is_featured: st.is_featured,
                 destination_count: dest_count,
                 weekday_trips: st.weekday_trips,
+                wd_grade: None,
+                we_grade: None,
                 aliases: BTreeSet::new(),
             };
             if let Some(aliases) = &st.aliases {
@@ -1650,6 +1730,8 @@ fn run_compile_staged(
                 is_featured: false,
                 destination_count: 0,
                 weekday_trips: 0,
+                wd_grade: None,
+                we_grade: None,
                 aliases: BTreeSet::new(),
             };
             register_alias(
@@ -1997,6 +2079,8 @@ fn run_compile_staged(
                 wd_h_eff: summary.weekday_h_eff,
                 we_grade: summary.weekend_grade,
                 we_h_eff: summary.weekend_h_eff,
+                sat_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
+                sun_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
                 wd_count: wd_day.count_raw,
                 we_count: wk_day.count_raw,
                 is_part_week: sup.is_part_week.unwrap_or(false),
@@ -2219,6 +2303,48 @@ fn run_compile_staged(
         station_snapshots.insert(snap.slug.clone(), snap);
     }
 
+    for entry in &mut registry {
+        if let Some(snap) = station_snapshots.get(&entry.slug) {
+            let (wd_g, we_g) =
+                pick_summary_grades_from_best_by_tier(&snap.best_by_tier, &snap.destinations);
+            entry.wd_grade = wd_g;
+            entry.we_grade = we_g;
+        }
+    }
+
+    let non_snap_indices: Vec<usize> = registry
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.wd_grade.is_none() && !e.feed_stops.is_empty())
+        .map(|(i, _)| i)
+        .collect();
+
+    let extra_grades: Vec<(usize, (Option<DisplayGrade>, Option<DisplayGrade>))> = non_snap_indices
+        .par_iter()
+        .filter_map(|&idx| {
+            let entry = &registry[idx];
+            let entries: Vec<HubShardEntry<'_>> = entry
+                .feed_stops
+                .iter()
+                .filter_map(|(f_id, ids)| {
+                    loaded_shards.get(f_id).map(|sh| HubShardEntry {
+                        shard: sh,
+                        stop_ids: ids.clone(),
+                    })
+                })
+                .collect();
+            if entries.is_empty() {
+                return None;
+            }
+            Some((idx, evaluate_station_summary_from_shards(&entry.slug, &entries)))
+        })
+        .collect();
+
+    for (idx, (wd_g, we_g)) in extra_grades {
+        registry[idx].wd_grade = wd_g;
+        registry[idx].we_grade = we_g;
+    }
+
     let fmt_dur_rust = |mins: f64| -> String {
         let m = js_round(mins) as i64;
         if m < 60 {
@@ -2423,6 +2549,8 @@ fn run_compile_staged(
                 feed_stops: feed_stops_out,
                 aliases,
                 is_featured: r.is_featured,
+                wd_grade: r.wd_grade,
+                we_grade: r.we_grade,
             }
         })
         .collect();

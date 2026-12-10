@@ -269,12 +269,24 @@ pub struct TimeWindowMetrics {
     pub count: usize,
 }
 
+impl Default for TimeWindowMetrics {
+    fn default() -> Self {
+        Self {
+            h_eff: None,
+            grade: DisplayGrade::Dash,
+            count: 0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WeekdayPeriodBreakdown {
     pub am_peak: TimeWindowMetrics,
     pub midday: TimeWindowMetrics,
     pub pm_peak: TimeWindowMetrics,
+    #[serde(default)]
+    pub evening: TimeWindowMetrics,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -362,6 +374,10 @@ pub struct JourneyTransfer {
     pub at_stop_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_stop_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_stop_slug: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_stop_slug: Option<String>,
     pub walk_min: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TransferKind>,
@@ -484,6 +500,10 @@ pub struct StationDestinationRow {
     pub we_grade: DisplayGrade,
     #[serde(rename = "weHEff")]
     pub we_h_eff: Option<f64>,
+    #[serde(default, rename = "satHEff")]
+    pub sat_h_eff: Option<f64>,
+    #[serde(default, rename = "sunHEff")]
+    pub sun_h_eff: Option<f64>,
     pub wd_count: usize,
     pub we_count: usize,
     pub is_part_week: bool,

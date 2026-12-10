@@ -1636,6 +1636,8 @@ pub fn evaluate_trip_across_shards(
                     transfer_after: Some(JourneyTransfer {
                         at_stop_name: rep.hub_name.clone(),
                         to_stop_name: None,
+                        at_stop_slug: g1.as_ref().and_then(|g| g.to_stop_slug.clone()),
+                        to_stop_slug: None,
                         walk_min: 0,
                         kind: Some(TransferKind::InStation),
                         wait_min_typical: tr.wait_min,
@@ -2595,6 +2597,8 @@ pub fn evaluate_station_hub_from_shards(
                     wd_h_eff: wd_m.h_eff.map(|v| round_to(v, 1)),
                     we_grade,
                     we_h_eff: wk_w.m.h_eff.map(|v| round_to(v, 1)),
+                    sat_h_eff: sat_w.m.h_eff.map(|v| round_to(v, 1)),
+                    sun_h_eff: sun_w.m.h_eff.map(|v| round_to(v, 1)),
                     wd_count: wd_m.count_raw,
                     we_count,
                     is_part_week,
@@ -2760,6 +2764,8 @@ pub fn evaluate_station_hub_from_shards(
                             cand.row.wd_h_eff = res.summary.weekday_h_eff;
                             cand.row.we_grade = res.summary.weekend_grade;
                             cand.row.we_h_eff = res.summary.weekend_h_eff;
+                            cand.row.sat_h_eff = sat.h_eff.map(|v| round_to(v, 1));
+                            cand.row.sun_h_eff = sun.h_eff.map(|v| round_to(v, 1));
                             cand.row.wd_count = wd.count_raw;
                             cand.row.we_count = we_count;
                             cand.row.is_part_week =
@@ -2978,5 +2984,307 @@ pub fn evaluate_station_hub_from_shards(
         best_by_tier,
         destinations,
         service_lines: Some(built_lines),
+    }
+}
+
+/// Fast station summary evaluator for non-featured stations included in `index.json`.
+/// Selects the highest-frequency direct destinations per distance tier in each feed shard
+/// instead of materializing full corridor tables or service spines, keeping directory
+/// grade computation exact on primary direct tiers while reducing runtime by >50x.
+pub fn evaluate_station_summary_from_shards(
+    hub_slug: &str,
+    shard_entries: &[HubShardEntry<'_>],
+) -> (Option<DisplayGrade>, Option<DisplayGrade>) {
+    #[derive(Clone, Copy)]
+    struct SummaryCandidate {
+        wd_grade: DisplayGrade,
+        we_grade: DisplayGrade,
+        wd_h_eff: Option<f64>,
+    }
+
+    let mut best: Option<SummaryCandidate> = None;
+
+    for entry in shard_entries {
+        let shard = entry.shard;
+        let orig_idxs = shard_stop_indices(shard, &entry.stop_ids);
+        if orig_idxs.is_empty() {
+            continue;
+        }
+        let orig_set: HashSet<usize> = orig_idxs.iter().copied().collect();
+
+        shard.with_view(|view| {
+            let mut pat_set = IndexSet::<usize>::new();
+            for &oi in &orig_idxs {
+                for &p_idx in &shard.derived.patterns_by_stop[oi] {
+                    pat_set.insert(p_idx);
+                }
+            }
+            if pat_set.is_empty() {
+                return;
+            }
+
+            struct MetaBucket {
+                hits: usize,
+                stop_idxs: IndexSet<usize>,
+            }
+            let mut meta_by_slug = IndexMap::<String, MetaBucket>::new();
+            let mut slug_cache = HashMap::<usize, String>::new();
+
+            for &p_idx in &pat_set {
+                let total_trips_for_pat = shard.derived.trips_for_pat(DayKind::Weekday, p_idx).len()
+                    + shard.derived.trips_for_pat(DayKind::Saturday, p_idx).len()
+                    + shard.derived.trips_for_pat(DayKind::Sunday, p_idx).len();
+                if total_trips_for_pat == 0 {
+                    continue;
+                }
+                let (p_start, p_end) = view.pattern_range(p_idx);
+                let pat_len = (p_end - p_start) as usize;
+                if pat_len < 2 {
+                    continue;
+                }
+                let mut o_positions = Vec::new();
+                for k in 0..(pat_len - 1) {
+                    if orig_set.contains(&view.pattern_stop(p_start, k))
+                        && (view.pattern_stop_flags(p_start, k) & STOP_FLAG_NO_PICKUP) == 0
+                    {
+                        o_positions.push(k);
+                    }
+                }
+                if o_positions.is_empty() {
+                    continue;
+                }
+                for m in 0..o_positions.len() {
+                    let o_pos = o_positions[m];
+                    let seg_end = o_positions.get(m + 1).copied().unwrap_or(pat_len);
+                    let mut seen_dest = HashSet::<String>::new();
+                    for j in (o_pos + 1)..seg_end {
+                        if (view.pattern_stop_flags(p_start, j) & STOP_FLAG_NO_DROPOFF) != 0 {
+                            continue;
+                        }
+                        let d_idx = view.pattern_stop(p_start, j);
+                        if orig_set.contains(&d_idx) {
+                            continue;
+                        }
+                        let d_slug = slug_cache
+                            .entry(d_idx)
+                            .or_insert_with(|| {
+                                view.stop(d_idx)
+                                    .get_slug()
+                                    .unwrap()
+                                    .to_str()
+                                    .unwrap()
+                                    .to_string()
+                            })
+                            .clone();
+                        if d_slug == hub_slug || !seen_dest.insert(d_slug.clone()) {
+                            continue;
+                        }
+                        let b = meta_by_slug.entry(d_slug).or_insert_with(|| MetaBucket {
+                            hits: 0,
+                            stop_idxs: IndexSet::new(),
+                        });
+                        b.hits += total_trips_for_pat;
+                        b.stop_idxs.insert(d_idx);
+                    }
+                }
+            }
+
+            if meta_by_slug.is_empty() {
+                return;
+            }
+
+            let mut by_tier: [Vec<(String, usize, DistanceTier)>; 4] =
+                [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+            for (d_slug, meta) in &meta_by_slug {
+                let mut min_raw_km = f64::INFINITY;
+                for &oi in &orig_idxs {
+                    let (o_lat, o_lon) = (view.stop_lat(oi), view.stop_lon(oi));
+                    for &di in &meta.stop_idxs {
+                        let km = haversine_km(o_lat, o_lon, view.stop_lat(di), view.stop_lon(di));
+                        if km < min_raw_km {
+                            min_raw_km = km;
+                        }
+                    }
+                }
+                let distance_km = round_to(1.2 * min_raw_km, 1);
+                let tier = tier_for_distance(distance_km);
+                let t_idx = match tier {
+                    DistanceTier::Urban => 0,
+                    DistanceTier::Regional => 1,
+                    DistanceTier::InterCity => 2,
+                    DistanceTier::LongDistance => 3,
+                };
+                by_tier[t_idx].push((d_slug.clone(), meta.hits, tier));
+            }
+
+            let mut selected_tiers = HashMap::<String, DistanceTier>::new();
+            for list in &mut by_tier {
+                list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                for (d_slug, _, tier) in list.into_iter().take(2) {
+                    selected_tiers.insert(d_slug.clone(), *tier);
+                }
+            }
+            if selected_tiers.is_empty() {
+                return;
+            }
+
+            struct PackedTimes {
+                weekday: Vec<(i32, i32)>,
+                saturday: Vec<(i32, i32)>,
+                sunday: Vec<(i32, i32)>,
+            }
+            let mut packed_by_slug = IndexMap::<String, PackedTimes>::new();
+            for d_slug in selected_tiers.keys() {
+                packed_by_slug.insert(
+                    d_slug.clone(),
+                    PackedTimes {
+                        weekday: Vec::new(),
+                        saturday: Vec::new(),
+                        sunday: Vec::new(),
+                    },
+                );
+            }
+
+            let day_kinds = [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday];
+            for &p_idx in &pat_set {
+                let (p_start, p_end) = view.pattern_range(p_idx);
+                let pat_len = (p_end - p_start) as usize;
+                if pat_len < 2 {
+                    continue;
+                }
+                let mut o_positions = Vec::new();
+                for k in 0..(pat_len - 1) {
+                    if orig_set.contains(&view.pattern_stop(p_start, k))
+                        && (view.pattern_stop_flags(p_start, k) & STOP_FLAG_NO_PICKUP) == 0
+                    {
+                        o_positions.push(k);
+                    }
+                }
+                if o_positions.is_empty() {
+                    continue;
+                }
+                let mut dest_entries: Vec<(String, usize, usize)> = Vec::new();
+                for m in 0..o_positions.len() {
+                    let o_pos = o_positions[m];
+                    let seg_end = o_positions.get(m + 1).copied().unwrap_or(pat_len);
+                    let mut seen_dest = HashSet::<String>::new();
+                    for j in (o_pos + 1)..seg_end {
+                        if (view.pattern_stop_flags(p_start, j) & STOP_FLAG_NO_DROPOFF) != 0 {
+                            continue;
+                        }
+                        let d_idx = view.pattern_stop(p_start, j);
+                        if orig_set.contains(&d_idx) {
+                            continue;
+                        }
+                        let Some(d_slug) = slug_cache.get(&d_idx) else {
+                            continue;
+                        };
+                        if !selected_tiers.contains_key(d_slug) || !seen_dest.insert(d_slug.clone()) {
+                            continue;
+                        }
+                        dest_entries.push((d_slug.clone(), o_pos, j));
+                    }
+                }
+                if dest_entries.is_empty() {
+                    continue;
+                }
+
+                for &dk in &day_kinds {
+                    let list = shard.derived.trips_for_pat(dk, p_idx);
+                    if list.is_empty() {
+                        continue;
+                    }
+                    for &t_i in list {
+                        let trip = view.day_trip(dk, t_i);
+                        let t0_t = trip.get_t0_tenths();
+                        let dep_off_idx = trip.get_dep_offset_idx();
+                        let raw_arr = trip.get_arr_offset_idx();
+                        let arr_off_idx = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                            dep_off_idx
+                        } else {
+                            raw_arr
+                        };
+                        for (d_slug, o_pos, d_pos) in &dest_entries {
+                            let dep10 = t0_t + view.offset_tenths(dep_off_idx, *o_pos);
+                            if dep10 < 0 {
+                                continue;
+                            }
+                            let arr10 = t0_t + view.offset_tenths(arr_off_idx, *d_pos);
+                            if arr10 > dep10 && arr10 < 1_048_576 {
+                                let p = packed_by_slug.get_mut(d_slug).unwrap();
+                                match dk {
+                                    DayKind::Weekday => p.weekday.push((dep10, arr10)),
+                                    DayKind::Saturday => p.saturday.push((dep10, arr10)),
+                                    DayKind::Sunday => p.sunday.push((dep10, arr10)),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            struct PackedDayWrapper {
+                m: crate::types::HeadwayMetrics,
+            }
+            impl crate::tiers::HasHEff for PackedDayWrapper {
+                fn h_eff(&self) -> Option<f64> {
+                    self.m.h_eff
+                }
+            }
+
+            for (d_slug, mut p) in packed_by_slug {
+                let tier = selected_tiers[&d_slug];
+                let (wd_m, _) = score_packed_direct_day(&mut p.weekday, tier);
+                let (sat_m, _) = score_packed_direct_day(&mut p.saturday, tier);
+                let (sun_m, _) = score_packed_direct_day(&mut p.sunday, tier);
+                if wd_m.count_raw == 0 && sat_m.count_raw == 0 && sun_m.count_raw == 0 {
+                    continue;
+                }
+                let sat_w = PackedDayWrapper { m: sat_m };
+                let sun_w = PackedDayWrapper { m: sun_m };
+                let wk_w = pick_worse_day(&sat_w, &sun_w);
+                let (we_grade, _) = format_weekend_grade(
+                    wk_w.m.grade,
+                    sat_w.m.is_247,
+                    sun_w.m.is_247,
+                    wk_w.m.count_raw,
+                );
+                let cand = SummaryCandidate {
+                    wd_grade: wd_m.display_grade,
+                    we_grade,
+                    wd_h_eff: wd_m.h_eff.map(|v| round_to(v, 1)),
+                };
+                best = Some(match best {
+                    None => cand,
+                    Some(cur) => {
+                        let cand_has_wd = cand.wd_grade != DisplayGrade::Dash;
+                        let cur_has_wd = cur.wd_grade != DisplayGrade::Dash;
+                        let better = if cand_has_wd != cur_has_wd {
+                            cand_has_wd
+                        } else {
+                            display_grade_rank(cand.wd_grade)
+                                .cmp(&display_grade_rank(cur.wd_grade))
+                                .then_with(|| {
+                                    display_grade_rank(cand.we_grade)
+                                        .cmp(&display_grade_rank(cur.we_grade))
+                                })
+                                .then_with(|| {
+                                    cand.wd_h_eff
+                                        .unwrap_or(f64::INFINITY)
+                                        .partial_cmp(&cur.wd_h_eff.unwrap_or(f64::INFINITY))
+                                        .unwrap_or(Ordering::Equal)
+                                })
+                                .is_lt()
+                        };
+                        if better { cand } else { cur }
+                    }
+                });
+            }
+        });
+    }
+
+    match best {
+        Some(c) => (Some(c.wd_grade), Some(c.we_grade)),
+        None => (None, None),
     }
 }

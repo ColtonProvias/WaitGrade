@@ -9,7 +9,7 @@ import {
   SPEC_HEADER_NAME,
   SPEC_VERSION,
 } from '../src/core/constants.js';
-import {formatClockHhmm} from '../src/core/headway.js';
+import {computeWeekendPeriods, formatClockHhmm} from '../src/core/headway.js';
 import {
   compareGradePairs,
   computeBestByTier,
@@ -21,6 +21,12 @@ import type {
   StationDestinationRow,
   StationHubSnapshot,
 } from '../src/core/types.js';
+import {riderScheduleBarSvg} from '../src/design-system/schedule-bar.js';
+import {
+  convenienceHeadline,
+  formatAvgWaitCue,
+  modeNounsForModes,
+} from '../src/design-system/tokens.js';
 import {
   applyEdgePageHeaders,
   cachedEdgeResponse,
@@ -476,5 +482,41 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     expect(hasStationService(hub, 'all')).toBe(true);
     expect(hasStationService(hub, 'BART')).toBe(true);
     expect(hasStationService(hub, 'bogus')).toBe(false);
+  });
+
+  it('maps modes to rider nouns across trains, buses, ferries, and mixed departures', () => {
+    expect(modeNounsForModes(['METRO']).plural).toBe('trains');
+    expect(modeNounsForModes(['RAIL', 'LRT', 'HSR']).plural).toBe('trains');
+    expect(modeNounsForModes(['BRT']).plural).toBe('buses');
+    expect(modeNounsForModes(['bus']).plural).toBe('buses');
+    expect(modeNounsForModes(['FERRY']).plural).toBe('ferries');
+    expect(modeNounsForModes(['ferry']).plural).toBe('ferries');
+    expect(modeNounsForModes(['METRO', 'BUS']).plural).toBe('departures');
+    expect(modeNounsForModes([]).plural).toBe('departures');
+  });
+
+  it('formats plain-English avg wait cues, F★ headlines, weekend windows, and mode-aware schedule bars', () => {
+    expect(formatAvgWaitCue(5.2)).toBe('~2.6m avg wait');
+    expect(formatAvgWaitCue(null)).toBeNull();
+
+    expect(convenienceHeadline('F★', 'F★', ['BRT'])).toContain('24/7');
+    expect(convenienceHeadline('F★', 'F★', ['BRT'])).not.toContain('trains');
+    expect(convenienceHeadline('—', '—', ['BRT'])).toContain('buses');
+    expect(convenienceHeadline('—', '—', ['FERRY'])).toContain('ferries');
+
+    const we = computeWeekendPeriods([600, 660, 720, 1200], 'Regional');
+    expect(we.midday.count).toBe(3);
+    expect(we.evening.count).toBe(1);
+
+    expect(riderScheduleBarSvg([], {modes: ['BRT']})).toContain(
+      'NO BUSES TODAY',
+    );
+    expect(riderScheduleBarSvg([], {modes: ['FERRY']})).toContain(
+      'NO FERRIES TODAY',
+    );
+    expect(normalizeModeFilterKey('rail')).toBe('RAIL');
+    expect(normalizeModeFilterKey('hsr')).toBe('RAIL');
+    expect(normalizeModeFilterKey('metro')).toBe('METRO');
+    expect(normalizeModeFilterKey('Ferry')).toBe('FERRY');
   });
 });

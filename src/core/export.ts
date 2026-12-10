@@ -100,3 +100,318 @@ export function triggerFileDownload(
     URL.revokeObjectURL(url);
   }, 1000);
 }
+
+/** Minimal station summary fields required for directory CSV export. */
+export interface DirectoryCsvStation {
+  code: string;
+  slug: string;
+  name: string;
+  city: string;
+  location: string;
+  region?: string;
+  wdGrade?: string;
+  weGrade?: string;
+  services: readonly string[];
+  modes: readonly string[];
+  destinationCount: number;
+  weekdayTrips: number;
+}
+
+/** Minimal station board fields required for station CSV export. */
+export interface StationBoardCsvContext {
+  code: string;
+  name: string;
+  sampleDates: Readonly<Record<string, string>>;
+}
+
+/** Minimal destination row fields required for station CSV export. */
+export interface StationBoardCsvRow {
+  destSlug: string;
+  destName: string;
+  distanceKm: number;
+  tier: string;
+  durMin: number | null;
+  operator: string;
+  mode: string;
+  routeLabel?: string;
+  wdGrade: string;
+  wdHEff: number | null;
+  weGrade: string;
+  weHEff: number | null;
+  satHEff?: number | null;
+  sunHEff?: number | null;
+  wdCount: number;
+  weCount: number;
+  directWdGrade?: string;
+  isPartWeek: boolean;
+}
+
+/** Builds an RFC 4180 CSV export for the Explore or Location station directory. */
+export function buildStationDirectoryCsv(
+  stations: readonly DirectoryCsvStation[],
+  siteOrigin = 'https://waitgrade.org',
+): string {
+  const headers = [
+    'Code',
+    'Slug',
+    'Station',
+    'City',
+    'Location',
+    'Region',
+    'WD_Grade',
+    'WE_Grade',
+    'Services',
+    'Modes',
+    'Destinations',
+    'Weekday_Trips',
+    'URL',
+  ];
+  const rows = stations.map((s) => [
+    s.code,
+    s.slug,
+    s.name,
+    s.city,
+    s.location,
+    s.region ?? '',
+    s.wdGrade ?? '',
+    s.weGrade ?? '',
+    s.services.join('; '),
+    s.modes.join('; '),
+    s.destinationCount,
+    s.weekdayTrips,
+    `${siteOrigin}/station/${encodeURIComponent(s.slug)}`,
+  ]);
+  return buildCsv(headers, rows);
+}
+
+/** Builds an RFC 4180 CSV export for a station's reachable corridor board. */
+export function buildStationBoardCsv(
+  station: StationBoardCsvContext,
+  rows: readonly StationBoardCsvRow[],
+  originSlug: string,
+  siteOrigin = 'https://waitgrade.org',
+): string {
+  const snapshotDate = Object.entries(station.sampleDates)
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('; ');
+  const headers = [
+    'Origin_Code',
+    'Origin_Station',
+    'Destination',
+    'Dest_Slug',
+    'Distance_km',
+    'Tier',
+    'Fastest_min',
+    'Operator',
+    'Mode',
+    'Route',
+    'WD_Grade',
+    'WD_HEff_min',
+    'WE_Grade',
+    'WE_HEff_min',
+    'Sat_HEff_min',
+    'Sun_HEff_min',
+    'WD_Count',
+    'WE_Count',
+    'Direct_WD_Grade',
+    'Part_Week',
+    'Snapshot_Date',
+    'Trip_URL',
+  ];
+  const csvRows = rows.map((r) => [
+    station.code,
+    station.name,
+    r.destName,
+    r.destSlug,
+    r.distanceKm.toFixed(1),
+    r.tier,
+    r.durMin !== null ? String(r.durMin) : '',
+    r.operator,
+    r.mode,
+    r.routeLabel ?? r.operator,
+    r.wdGrade,
+    r.wdHEff !== null ? r.wdHEff.toFixed(1) : '',
+    r.weGrade,
+    r.weHEff !== null ? r.weHEff.toFixed(1) : '',
+    r.satHEff !== null && r.satHEff !== undefined ? r.satHEff.toFixed(1) : '',
+    r.sunHEff !== null && r.sunHEff !== undefined ? r.sunHEff.toFixed(1) : '',
+    r.wdCount,
+    r.weCount,
+    r.directWdGrade ?? r.wdGrade,
+    r.isPartWeek ? 'Yes' : 'No',
+    snapshotDate,
+    `${siteOrigin}/trip/${encodeURIComponent(originSlug)}/${encodeURIComponent(r.destSlug)}`,
+  ]);
+  return buildCsv(headers, csvRows);
+}
+
+/** Minimal period breakdown shape required for trip CSV export. */
+export interface TripCsvWindow {
+  hEff: number | null;
+  grade: string;
+  count: number;
+}
+
+/** Minimal trip data required to export a corridor WaitGrade CSV summary. */
+export interface TripCsvInput {
+  originSlug: string;
+  originName: string;
+  destSlug: string;
+  destName: string;
+  distanceKm: number;
+  tier: string;
+  modes: readonly string[];
+  operators: readonly string[];
+  fastestDurMin: number | null;
+  medianDurMin: number | null;
+  dates: {weekday: string; saturday: string; sunday: string};
+  specVersion: string;
+  activeTier: {
+    name: string;
+    summary: {
+      weekdayGrade: string;
+      weekdayHEff: number | null;
+      weekendGrade: string;
+      weekendHEff: number | null;
+      directWeekdayGrade: string;
+      directWeekdayHEff: number | null;
+    };
+    weekday: {countRaw: number};
+    saturday: {displayGrade: string; hEff: number | null; countRaw: number};
+    sunday: {displayGrade: string; hEff: number | null; countRaw: number};
+    weekdayPeriods?: {
+      amPeak: TripCsvWindow;
+      midday: TripCsvWindow;
+      pmPeak: TripCsvWindow;
+      evening: TripCsvWindow;
+    };
+  };
+  weekendPeriods: {
+    saturday: {midday: TripCsvWindow; evening: TripCsvWindow};
+    sunday: {midday: TripCsvWindow; evening: TripCsvWindow};
+  };
+}
+
+/** Builds an RFC 4180 CSV export summarizing a corridor's WaitGrade and period metrics. */
+export function buildTripCsv(
+  input: TripCsvInput,
+  siteOrigin = 'https://waitgrade.org',
+): string {
+  const {activeTier, weekendPeriods} = input;
+  const wp = activeTier.weekdayPeriods;
+  const headers = [
+    'Origin',
+    'Origin_Slug',
+    'Destination',
+    'Dest_Slug',
+    'Service_Tier',
+    'Distance_km',
+    'Tier',
+    'Fastest_min',
+    'Median_min',
+    'Modes',
+    'Operators',
+    'WD_Grade',
+    'WD_HEff_min',
+    'WD_Count',
+    'WE_Grade',
+    'WE_HEff_min',
+    'Sat_Grade',
+    'Sat_HEff_min',
+    'Sat_Count',
+    'Sun_Grade',
+    'Sun_HEff_min',
+    'Sun_Count',
+    'Direct_WD_Grade',
+    'Direct_WD_HEff_min',
+    'WD_AM_Peak_Grade',
+    'WD_AM_Peak_HEff',
+    'WD_Midday_Grade',
+    'WD_Midday_HEff',
+    'WD_PM_Peak_Grade',
+    'WD_PM_Peak_HEff',
+    'WD_Evening_Grade',
+    'WD_Evening_HEff',
+    'Sat_Daytime_Grade',
+    'Sat_Daytime_HEff',
+    'Sat_Evening_Grade',
+    'Sat_Evening_HEff',
+    'Sun_Daytime_Grade',
+    'Sun_Daytime_HEff',
+    'Sun_Evening_Grade',
+    'Sun_Evening_HEff',
+    'Snapshot_Dates',
+    'Spec_Version',
+    'Trip_URL',
+  ];
+  const row = [
+    input.originName,
+    input.originSlug,
+    input.destName,
+    input.destSlug,
+    activeTier.name,
+    input.distanceKm.toFixed(1),
+    input.tier,
+    input.fastestDurMin !== null ? String(Math.round(input.fastestDurMin)) : '',
+    input.medianDurMin !== null ? String(Math.round(input.medianDurMin)) : '',
+    input.modes.join('; '),
+    input.operators.join('; '),
+    activeTier.summary.weekdayGrade,
+    activeTier.summary.weekdayHEff !== null
+      ? activeTier.summary.weekdayHEff.toFixed(1)
+      : '',
+    activeTier.weekday.countRaw,
+    activeTier.summary.weekendGrade,
+    activeTier.summary.weekendHEff !== null
+      ? activeTier.summary.weekendHEff.toFixed(1)
+      : '',
+    activeTier.saturday.displayGrade,
+    activeTier.saturday.hEff !== null
+      ? activeTier.saturday.hEff.toFixed(1)
+      : '',
+    activeTier.saturday.countRaw,
+    activeTier.sunday.displayGrade,
+    activeTier.sunday.hEff !== null ? activeTier.sunday.hEff.toFixed(1) : '',
+    activeTier.sunday.countRaw,
+    activeTier.summary.directWeekdayGrade,
+    activeTier.summary.directWeekdayHEff !== null
+      ? activeTier.summary.directWeekdayHEff.toFixed(1)
+      : '',
+    wp?.amPeak.grade ?? '',
+    wp?.amPeak.hEff !== null && wp?.amPeak.hEff !== undefined
+      ? wp.amPeak.hEff.toFixed(1)
+      : '',
+    wp?.midday.grade ?? '',
+    wp?.midday.hEff !== null && wp?.midday.hEff !== undefined
+      ? wp.midday.hEff.toFixed(1)
+      : '',
+    wp?.pmPeak.grade ?? '',
+    wp?.pmPeak.hEff !== null && wp?.pmPeak.hEff !== undefined
+      ? wp.pmPeak.hEff.toFixed(1)
+      : '',
+    wp?.evening.grade ?? '',
+    wp?.evening.hEff !== null && wp?.evening.hEff !== undefined
+      ? wp.evening.hEff.toFixed(1)
+      : '',
+    weekendPeriods.saturday.midday.grade,
+    weekendPeriods.saturday.midday.hEff !== null
+      ? weekendPeriods.saturday.midday.hEff.toFixed(1)
+      : '',
+    weekendPeriods.saturday.evening.grade,
+    weekendPeriods.saturday.evening.hEff !== null
+      ? weekendPeriods.saturday.evening.hEff.toFixed(1)
+      : '',
+    weekendPeriods.sunday.midday.grade,
+    weekendPeriods.sunday.midday.hEff !== null
+      ? weekendPeriods.sunday.midday.hEff.toFixed(1)
+      : '',
+    weekendPeriods.sunday.evening.grade,
+    weekendPeriods.sunday.evening.hEff !== null
+      ? weekendPeriods.sunday.evening.hEff.toFixed(1)
+      : '',
+    `WD ${input.dates.weekday}; Sat ${input.dates.saturday}; Sun ${input.dates.sunday}`,
+    input.specVersion,
+    `${siteOrigin}/trip/${encodeURIComponent(input.originSlug)}/${encodeURIComponent(input.destSlug)}`,
+  ];
+  return buildCsv(headers, [row]);
+}

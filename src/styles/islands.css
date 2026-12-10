@@ -2432,6 +2432,158 @@
   cursor: default;
 }
 
+.lookup-examples {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 2px;
+}
+
+.lookup-examples-label {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.lookup-examples-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lookup-example-chip {
+  background: var(--bg-page);
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  color: var(--ink-body);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+.lookup-example-chip:hover {
+  background: #e2e8f0;
+  border-color: var(--ink-muted);
+  color: var(--ink-strong);
+}
+
+.lookup-city-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-control);
+  color: var(--ink-strong);
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 1px 6px;
+}
+
+.tl-code--subtle {
+  color: var(--ink-muted);
+  font-size: 0.6875rem;
+}
+
+.lookup-empty-scope {
+  color: var(--ink-muted);
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.45;
+  margin-top: 6px;
+}
+
+.trip-avg-wait-cue {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.trip-periods-block--weekend {
+  margin-top: 12px;
+}
+
+.trip-periods-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.trip-explain-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.planner-target-details {
+  background: #fff;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-control);
+  padding: 0;
+}
+
+.planner-target-summary {
+  align-items: center;
+  color: var(--ink-strong);
+  cursor: pointer;
+  display: flex;
+  font-size: 0.7813rem;
+  font-weight: 700;
+  gap: 8px;
+  justify-content: space-between;
+  list-style: none;
+  padding: 9px 12px;
+}
+
+.planner-target-chevron {
+  color: var(--ink-muted);
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+
+.planner-target-details[open] .planner-target-chevron {
+  transform: rotate(180deg);
+}
+
+.planner-target-body {
+  border-top: 1px solid var(--border-light);
+  padding: 10px 12px;
+}
+
+.trip-journey-stop-link {
+  color: var(--accent-blue);
+  font-weight: 700;
+}
+
+.sb-other-prominent {
+  border-color: var(--accent-blue);
+  box-shadow: 0 2px 10px rgb(0 94 165 / 8%);
+}
+
+.dir-filter-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.dir-secondary-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trip-share-btn,
+.station-share-btn,
+.trip-csv-btn {
+  flex-shrink: 0;
+}
+
 @media (max-width: 768px), (pointer: coarse) {
   .bp-select,
   .explore-search-input,
@@ -2465,6 +2617,9 @@
 
   .bp-copy-btn,
   .bp-swatch-btn,
+  .dir-chip,
+  .dir-clear,
+  .dir-more-btn,
   .explore-city-chip,
   .explore-mobile-filter-toggle,
   .explore-mode-btn,
@@ -2473,6 +2628,7 @@
   .index-retry-btn,
   .lookup-clear-btn,
   .lookup-empty-action,
+  .lookup-example-chip,
   .lookup-go-btn,
   .lookup-retry-btn,
   .lookup-submit-btn,
@@ -2484,10 +2640,13 @@
   .sb-text-btn,
   .sb-view-btn,
   .share-copy-btn,
+  .station-share-btn,
   .tl-tab,
+  .trip-csv-btn,
   .trip-day-switch-btn,
   .trip-footer-links a,
-  .trip-reverse-btn {
+  .trip-reverse-btn,
+  .trip-share-btn {
     align-items: center;
     display: inline-flex;
     justify-content: center;
@@ -2505,6 +2664,7 @@
   }
 
   .lookup-option,
+  .planner-target-summary,
   .sb-line-head-btn {
     min-height: 44px;
   }
@@ -2583,6 +2743,10 @@
     padding: 14px;
   }
 
+  .trip-periods-grid--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .trip-journey-step {
     align-items: stretch;
     flex-direction: column;
@@ -2643,9 +2807,12 @@
   .explore-station-code,
   .line-bullet,
   .line-pill,
+  .lookup-city-pill,
+  .lookup-example-chip,
   .lookup-go-btn,
   .lookup-submit-btn,
   .lookup-swap-btn,
+  .planner-target-details,
   .sb-clear-line-btn,
   .sb-current-badge,
   .share-copy-btn,

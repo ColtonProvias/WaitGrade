@@ -1,6 +1,7 @@
 import {shouldCondenseDaily} from '../core/tiers.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
+import {modeNounsForModes} from '../design-system/tokens.js';
 
 /** Props for the representative itinerary and transfer breakdown card section. */
 export interface JourneyBreakdownProps {
@@ -24,6 +25,7 @@ export function JourneyBreakdown({
   const sum = activeTier.summary;
   const showDirectNote = hasTransferLift && !trip.transferSummary;
   const xferSummary = trip.transferSummary;
+  const modePlural = modeNounsForModes(trip.modes).plural;
   const showJourneyChain = Boolean(
     xferSummary &&
     activeTier.slug === 'combined' &&
@@ -40,13 +42,13 @@ export function JourneyBreakdown({
     <>
       {showDirectNote && (
         <div class="trip-transfer-note">
-          <strong>Practical transfer note:</strong> Direct single-seat trains
-          alone score{' '}
+          <strong>Practical transfer note:</strong> Direct single-seat{' '}
+          {modePlural} alone score{' '}
           <span class="mono">
             WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? '—'}m)
           </span>
-          ; timed connections (with 4–9m transfer friction by station size)
-          raise the trip convenience grade.
+          ; timed connections (including walking time, 4–9m station hub scale,
+          and cross-agency transfer penalties) raise the trip convenience grade.
         </div>
       )}
 
@@ -104,10 +106,31 @@ export function JourneyBreakdown({
                     : xferSummary.accessWalk.label}
                 </span>
                 <span class="trip-journey-transfer-stops">
-                  {xferSummary.accessWalk.atStopName}
-                  {xferSummary.accessWalk.toStopName
-                    ? ` → ${xferSummary.accessWalk.toStopName}`
-                    : ''}
+                  {xferSummary.accessWalk.atStopSlug ? (
+                    <a
+                      href={`/station/${xferSummary.accessWalk.atStopSlug}`}
+                      class="link trip-journey-stop-link"
+                    >
+                      {xferSummary.accessWalk.atStopName}
+                    </a>
+                  ) : (
+                    xferSummary.accessWalk.atStopName
+                  )}
+                  {xferSummary.accessWalk.toStopName && (
+                    <>
+                      {' → '}
+                      {xferSummary.accessWalk.toStopSlug ? (
+                        <a
+                          href={`/station/${xferSummary.accessWalk.toStopSlug}`}
+                          class="link trip-journey-stop-link"
+                        >
+                          {xferSummary.accessWalk.toStopName}
+                        </a>
+                      ) : (
+                        xferSummary.accessWalk.toStopName
+                      )}
+                    </>
+                  )}
                 </span>
                 <span class="trip-journey-transfer-timing">
                   {Math.round(xferSummary.accessWalk.walkMin)}m walk
@@ -116,6 +139,7 @@ export function JourneyBreakdown({
             )}
 
             {xferSummary.representativeLegs.map((leg, idx) => {
+              const nextLeg = xferSummary.representativeLegs[idx + 1];
               const weGrade = leg.weGrade ?? '—';
               const legBadge = leg.wdGrade
                 ? renderBadgeHtml({
@@ -134,6 +158,8 @@ export function JourneyBreakdown({
                   leg.toStopSlug !== trip.destSlug),
               );
               const xfer = leg.transferAfter;
+              const atStopSlug = xfer?.atStopSlug ?? leg.toStopSlug;
+              const toStopSlug = xfer?.toStopSlug ?? nextLeg?.fromStopSlug;
               const xferLabel = xfer
                 ? (xfer.label ??
                   (xfer.kind === 'street-walk'
@@ -202,10 +228,32 @@ export function JourneyBreakdown({
                         {xferLabel}
                       </span>
                       <span class="trip-journey-transfer-stops">
-                        {xfer.atStopName}
-                        {xfer.toStopName && xfer.toStopName !== xfer.atStopName
-                          ? ` → ${xfer.toStopName}`
-                          : ''}
+                        {atStopSlug ? (
+                          <a
+                            href={`/station/${atStopSlug}`}
+                            class="link trip-journey-stop-link"
+                          >
+                            {xfer.atStopName}
+                          </a>
+                        ) : (
+                          xfer.atStopName
+                        )}
+                        {xfer.toStopName &&
+                          xfer.toStopName !== xfer.atStopName && (
+                            <>
+                              {' → '}
+                              {toStopSlug ? (
+                                <a
+                                  href={`/station/${toStopSlug}`}
+                                  class="link trip-journey-stop-link"
+                                >
+                                  {xfer.toStopName}
+                                </a>
+                              ) : (
+                                xfer.toStopName
+                              )}
+                            </>
+                          )}
                       </span>
                       <span class="trip-journey-transfer-timing">
                         {xfer.walkMin > 0

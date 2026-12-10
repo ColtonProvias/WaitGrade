@@ -183,7 +183,7 @@ fn unit_v02_hub_penalty_periods_and_generalized_pareto() {
     assert_eq!(hub_transfer_penalty_min(8), 9);
     assert_eq!(hub_transfer_penalty_min(15), 9);
 
-    // 2) Phase-invariant daytime period breakdowns (AM Peak, Midday, PM Peak, no ★)
+    // 2) Phase-invariant daytime & evening period breakdowns (AM Peak, Midday, PM Peak, Evening, no ★)
     for phase in [0.0, 3.0, 7.0] {
         let deps_247: Vec<f64> = (0..144).map(|k| k as f64 * 10.0 + phase).collect();
         let periods = compute_weekday_periods(&deps_247, DistanceTier::Urban);
@@ -196,6 +196,9 @@ fn unit_v02_hub_penalty_periods_and_generalized_pareto() {
         assert_eq!(periods.pm_peak.h_eff, Some(10.0));
         assert_eq!(periods.pm_peak.grade, DisplayGrade::C);
         assert_eq!(periods.pm_peak.count, 12);
+        assert_eq!(periods.evening.h_eff, Some(10.0));
+        assert_eq!(periods.evening.grade, DisplayGrade::C);
+        assert_eq!(periods.evening.count, 24);
     }
 
     let deps_4m_247: Vec<f64> = (0..360).map(|k| k as f64 * 4.0 + 1.0).collect();
@@ -204,6 +207,7 @@ fn unit_v02_hub_penalty_periods_and_generalized_pareto() {
     assert_eq!(periods_4m.am_peak.grade, DisplayGrade::A);
     assert_eq!(periods_4m.midday.grade, DisplayGrade::A);
     assert_eq!(periods_4m.pm_peak.grade, DisplayGrade::A);
+    assert_eq!(periods_4m.evening.grade, DisplayGrade::A);
 
     let empty_midday = compute_window_h_eff(&[30.0, 60.0], 600.0, 900.0, DistanceTier::Urban);
     assert_eq!(empty_midday.h_eff, None);

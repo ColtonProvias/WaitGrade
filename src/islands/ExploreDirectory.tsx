@@ -1,11 +1,12 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {REGIONS} from '../core/constants.js';
-import {buildCsv, triggerFileDownload} from '../core/export.js';
-import {scoreStationSearch} from '../core/search.js';
+import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
+import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
+import {shouldCondenseDaily} from '../core/tiers.js';
 import type {SiteIndex} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {modePillHtml} from '../design-system/icons.js';
-import {fmtDur} from '../design-system/tokens.js';
+import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
 import {loadClientSiteIndex} from './client-index.js';
 import {
   MODE_FILTER_OPTIONS,
@@ -24,29 +25,12 @@ type ExploreSortMode = 'trips' | 'destinations' | 'alpha';
 const DEFAULT_BUSIEST_LIMIT = 10;
 const SEARCH_PAGE_SIZE = 24;
 
+function agencySlug(name: string): string {
+  return normalizeSearchText(name).replace(/\s+/g, '-');
+}
+
 function downloadDirectoryCsv(stations: SiteIndex['stations']) {
-  const csv = buildCsv(
-    [
-      'Name',
-      'Code',
-      'City',
-      'Region',
-      'Modes',
-      'Services',
-      'Weekday_Trips',
-      'Destinations',
-    ],
-    stations.map((st) => [
-      st.name,
-      st.code,
-      st.city,
-      st.region ?? '',
-      st.modes.join('; '),
-      st.services.join('; '),
-      st.weekdayTrips,
-      st.destinationCount,
-    ]),
-  );
+  const csv = buildStationDirectoryCsv(stations);
   triggerFileDownload(csv, 'waitgrade-stations.csv', 'text/csv;charset=utf-8');
 }
 
@@ -58,12 +42,15 @@ export function ExploreDirectory({
   totalStationCount,
 }: ExploreDirectoryProps) {
   const [liveIndex, setLiveIndex] = useState<SiteIndex>(index);
+  const [fullIndexLoaded, setFullIndexLoaded] = useState(false);
+  const [urlHydrated, setUrlHydrated] = useState(false);
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
   const [indexAttempt, setIndexAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [regionFilter, setRegionFilter] = useState('ALL');
+  const [agencyFilter, setAgencyFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<ExploreSortMode>('trips');
   const [browseLimit, setBrowseLimit] = useState(DEFAULT_BUSIEST_LIMIT);
   const [visibleCount, setVisibleCount] = useState(SEARCH_PAGE_SIZE);
@@ -72,6 +59,35 @@ export function ExploreDirectory({
 
   const stationGridRef = useRef<HTMLDivElement>(null);
   const pendingRevealStartRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const sp = new URLSearchParams(window.location.search);
+    const rParam = sp.get('region')?.trim().toLowerCase();
+    const aParam = sp.get('agency')?.trim().toLowerCase();
+    const mParam = sp.get('mode')?.trim().toUpperCase();
+    const qParam = sp.get('q') ?? '';
+    const sParam = sp.get('sort')?.trim().toLowerCase();
+
+    if (rParam && (rParam === 'all' || REGIONS.some((r) => r.id === rParam))) {
+      setRegionFilter(rParam === 'all' ? 'ALL' : rParam);
+    }
+    if (aParam && aParam !== 'all') {
+      setAgencyFilter(agencySlug(aParam));
+    }
+    if (mParam && mParam !== 'ALL') {
+      setModeFilter(normalizeModeFilterKey(mParam));
+    }
+    if (qParam) {
+      setQuery(qParam);
+    }
+    if (sParam === 'trips' || sParam === 'destinations' || sParam === 'alpha') {
+      setSortBy(sParam);
+    }
+    setUrlHydrated(true);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -83,6 +99,7 @@ export function ExploreDirectory({
       }
       if (payload?.stations?.length) {
         setLiveIndex(payload);
+        setFullIndexLoaded(true);
         setIndexError(false);
       } else {
         setIndexError(true);
@@ -93,6 +110,40 @@ export function ExploreDirectory({
       active = false;
     };
   }, [indexAttempt]);
+
+  useEffect(() => {
+    if (!urlHydrated || typeof window === 'undefined') {
+      return;
+    }
+    const url = new URL(window.location.href);
+    const params = url.searchParams;
+    if (regionFilter !== 'ALL') {
+      params.set('region', regionFilter);
+    } else {
+      params.delete('region');
+    }
+    if (agencyFilter !== 'ALL') {
+      params.set('agency', agencyFilter);
+    } else {
+      params.delete('agency');
+    }
+    if (modeFilter !== 'ALL') {
+      params.set('mode', modeFilter);
+    } else {
+      params.delete('mode');
+    }
+    if (query.trim()) {
+      params.set('q', query.trim());
+    } else {
+      params.delete('q');
+    }
+    if (sortBy !== 'trips') {
+      params.set('sort', sortBy);
+    } else {
+      params.delete('sort');
+    }
+    window.history.replaceState(null, '', url.toString());
+  }, [urlHydrated, regionFilter, agencyFilter, modeFilter, query, sortBy]);
 
   const q = query.trim();
 
@@ -124,22 +175,66 @@ export function ExploreDirectory({
     return ordered;
   }, [liveIndex.stations, regionFilter]);
 
+  const agencyOptions = useMemo(() => {
+    const bySlug = new Map<string, string>();
+    for (const st of liveIndex.stations) {
+      if (regionFilter !== 'ALL' && st.region !== regionFilter) {
+        continue;
+      }
+      if (!stationMatchesModeFilter(st.modes, modeFilter)) {
+        continue;
+      }
+      for (const svc of st.services) {
+        const key = agencySlug(svc);
+        if (key && !bySlug.has(key)) {
+          bySlug.set(key, svc);
+        }
+      }
+    }
+    return Array.from(bySlug.entries())
+      .map(([slug, label]) => ({slug, label}))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [liveIndex.stations, regionFilter, modeFilter]);
+
   useEffect(() => {
     if (
+      urlHydrated &&
+      fullIndexLoaded &&
       modeFilter !== 'ALL' &&
       !modeTabs.some((tab) => tab.id === modeFilter)
     ) {
       setModeFilter('ALL');
     }
-  }, [modeFilter, modeTabs]);
+  }, [urlHydrated, fullIndexLoaded, modeFilter, modeTabs]);
+
+  useEffect(() => {
+    if (
+      urlHydrated &&
+      fullIndexLoaded &&
+      agencyFilter !== 'ALL' &&
+      !agencyOptions.some((ag) => ag.slug === agencyFilter)
+    ) {
+      setAgencyFilter('ALL');
+    }
+  }, [urlHydrated, fullIndexLoaded, agencyFilter, agencyOptions]);
 
   const filteredStations = useMemo(() => {
     const scored = liveIndex.stations
-      .filter(
-        (st) =>
-          (regionFilter === 'ALL' || st.region === regionFilter) &&
-          stationMatchesModeFilter(st.modes, modeFilter),
-      )
+      .filter((st) => {
+        if (regionFilter !== 'ALL' && st.region !== regionFilter) {
+          return false;
+        }
+        if (!stationMatchesModeFilter(st.modes, modeFilter)) {
+          return false;
+        }
+        if (
+          agencyFilter !== 'ALL' &&
+          !st.services.some((svc) => agencySlug(svc) === agencyFilter)
+        ) {
+          return false;
+        }
+        return true;
+      })
       .map((st) => ({
         st,
         score: q ? scoreStationSearch(st, q) : 1,
@@ -169,7 +264,7 @@ export function ExploreDirectory({
     });
 
     return scored.map((entry) => entry.st);
-  }, [liveIndex.stations, q, modeFilter, regionFilter, sortBy]);
+  }, [liveIndex.stations, q, modeFilter, regionFilter, agencyFilter, sortBy]);
 
   const topCities = useMemo(() => {
     const byCity = new Map<
@@ -207,9 +302,18 @@ export function ExploreDirectory({
   }, [liveIndex.stations, regionFilter]);
 
   const filteredTrips = useMemo(() => {
-    const inRegion = liveIndex.featuredTrips.filter((t) =>
-      matchesRegion(t.region),
-    );
+    const inRegion = liveIndex.featuredTrips.filter((t) => {
+      if (!matchesRegion(t.region)) {
+        return false;
+      }
+      if (
+        agencyFilter !== 'ALL' &&
+        !t.operators.some((op) => agencySlug(op) === agencyFilter)
+      ) {
+        return false;
+      }
+      return true;
+    });
     const qLow = q.toLowerCase();
     if (!qLow) {
       const tiered = inRegion.filter((t) => t.hasTiers);
@@ -225,7 +329,7 @@ export function ExploreDirectory({
           t.operators.some((o) => o.toLowerCase().includes(qLow)),
       )
       .slice(0, 8);
-  }, [liveIndex.featuredTrips, q, regionFilter]);
+  }, [liveIndex.featuredTrips, q, regionFilter, agencyFilter]);
 
   const regionTabs = useMemo(() => {
     const activeRegions = new Set<string>();
@@ -243,7 +347,7 @@ export function ExploreDirectory({
     ];
   }, [liveIndex.stations]);
 
-  const isSearching = q.length > 0;
+  const isSearching = q.length > 0 || agencyFilter !== 'ALL';
   const activeLimit = isSearching ? visibleCount : browseLimit;
   const shownStations = filteredStations.slice(0, activeLimit);
 
@@ -261,12 +365,17 @@ export function ExploreDirectory({
   }, [shownStations.length]);
 
   const poolTotal =
-    regionFilter === 'ALL' && modeFilter === 'ALL' && !isSearching
+    regionFilter === 'ALL' &&
+    modeFilter === 'ALL' &&
+    agencyFilter === 'ALL' &&
+    !q
       ? Math.max(totalStationCount ?? 0, liveIndex.stations.length)
       : filteredStations.length;
 
   const activeSecondaryCount =
-    (modeFilter !== 'ALL' ? 1 : 0) + (sortBy !== 'trips' ? 1 : 0);
+    (modeFilter !== 'ALL' ? 1 : 0) +
+    (agencyFilter !== 'ALL' ? 1 : 0) +
+    (sortBy !== 'trips' ? 1 : 0);
 
   const liveStatus = hasInteracted
     ? `Showing ${shownStations.length} of ${filteredStations.length.toLocaleString()} matching stations.`
@@ -278,7 +387,7 @@ export function ExploreDirectory({
         {liveStatus}
       </div>
 
-      {/* Search, Region & Mode Filters */}
+      {/* Search, Region, Agency & Mode Filters */}
       <div class="web-card explore-filter-card">
         <div
           class="explore-tab-row explore-region-rail"
@@ -340,6 +449,28 @@ export function ExploreDirectory({
             id="explore-secondary-filters"
             class={`explore-secondary-filters${mobileFiltersOpen ? ' is-open' : ''}`}
           >
+            <select
+              aria-label="Filter by agency"
+              value={agencyFilter}
+              onChange={(e) => {
+                setHasInteracted(true);
+                setAgencyFilter((e.currentTarget as HTMLSelectElement).value);
+                setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
+                setVisibleCount(SEARCH_PAGE_SIZE);
+              }}
+              class="explore-sort-select"
+            >
+              <option value="ALL">All agencies</option>
+              {agencyFilter !== 'ALL' &&
+                !agencyOptions.some((ag) => ag.slug === agencyFilter) && (
+                  <option value={agencyFilter}>{agencyFilter}</option>
+                )}
+              {agencyOptions.map((ag) => (
+                <option key={ag.slug} value={ag.slug}>
+                  {ag.label}
+                </option>
+              ))}
+            </select>
             <select
               aria-label="Sort stations"
               value={sortBy}
@@ -430,7 +561,7 @@ export function ExploreDirectory({
             {!isSearching && (
               <span class="explore-count-note">
                 {' '}
-                — search above or filter by region
+                — search above or filter by region &amp; agency
               </span>
             )}
           </h2>
@@ -446,12 +577,22 @@ export function ExploreDirectory({
         </div>
         {shownStations.length === 0 ? (
           <div class="empty-state">
-            No stations match &ldquo;{query}&rdquo; in this filter.
+            <p>No stations match {query ? `"${query}"` : 'these filters'}.</p>
+            <p class="empty-state-note">
+              WaitGrade covers fixed-route rail, metro, light rail, BRT, and
+              ferry across 10 North American metros, Amtrak, and Shinkansen
+              (excluding local buses).{' '}
+              <a href="/sources" class="link">
+                See covered agencies &amp; feeds
+              </a>
+            </p>
           </div>
         ) : (
           <div ref={stationGridRef} class="grid-3col">
             {shownStations.map((st) => {
               const multiService = st.services.length >= 2;
+              const nouns = modeNounsForModes(st.modes);
+              const hasGrades = Boolean(st.wdGrade && st.weGrade);
               return (
                 <a
                   key={st.slug}
@@ -461,7 +602,26 @@ export function ExploreDirectory({
                   <div>
                     <div class="explore-station-top">
                       <div class="explore-station-name">{st.name}</div>
-                      <span class="explore-station-code">{st.code}</span>
+                      {hasGrades && st.wdGrade && st.weGrade ? (
+                        <span
+                          class="island-shrink-0"
+                          dangerouslySetInnerHTML={{
+                            __html: renderBadgeHtml({
+                              wd: st.wdGrade,
+                              we: st.weGrade,
+                              size: 'micro',
+                              lockup: 'none',
+                              condense: shouldCondenseDaily(
+                                st.wdGrade,
+                                st.weGrade,
+                              ),
+                              width: 'slim',
+                            }),
+                          }}
+                        />
+                      ) : (
+                        <span class="explore-station-code">{st.code}</span>
+                      )}
                     </div>
                     <div class="explore-station-loc">
                       {st.city}
@@ -482,8 +642,8 @@ export function ExploreDirectory({
                     </div>
                     <span class="explore-station-trips">
                       {st.weekdayTrips > 0
-                        ? `${st.weekdayTrips.toLocaleString()} weekday trips`
-                        : `${st.destinationCount} trips`}{' '}
+                        ? `${st.weekdayTrips.toLocaleString()} WD ${nouns.plural}`
+                        : `${st.destinationCount} corridors`}{' '}
                       <span aria-hidden="true">→</span>
                     </span>
                   </div>
@@ -526,7 +686,7 @@ export function ExploreDirectory({
       {filteredTrips.length > 0 && (
         <section aria-labelledby="explore-corridors-heading">
           <h2 id="explore-corridors-heading" class="explore-section-title">
-            {q || regionFilter !== 'ALL'
+            {q || regionFilter !== 'ALL' || agencyFilter !== 'ALL'
               ? 'FEATURED CORRIDORS IN VIEW'
               : 'FEATURED CORRIDORS'}
           </h2>

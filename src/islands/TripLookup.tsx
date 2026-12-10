@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {
   computeReachableFeeds,
+  findUnambiguousStationMatch,
   normalizeSearchText,
   scoreStationSearch,
 } from '../core/search.js';
@@ -29,6 +30,33 @@ export interface TripLookupProps {
 
 const MAX_SUGGESTIONS = 28;
 
+const HERO_EXAMPLES: ReadonlyArray<{
+  readonly label: string;
+  readonly originSlug: string;
+  readonly destSlug: string;
+}> = [
+  {
+    label: 'NYC: Times Sq → Union Sq',
+    originSlug: 'usnyc-tsq',
+    destSlug: 'usnyc-usq',
+  },
+  {
+    label: 'Chicago: Clark/Lake → Midway',
+    originSlug: 'uschi-clk',
+    destSlug: 'uschi-mdw',
+  },
+  {
+    label: 'DC: Washington → Baltimore',
+    originSlug: 'uswas-was',
+    destSlug: 'usbal-bal',
+  },
+  {
+    label: 'Bay Area: Embarcadero → Daly City',
+    originSlug: 'ussfo-embr',
+    destSlug: 'ussfo-daly',
+  },
+];
+
 function formatFallbackFeedName(feedId: string): string {
   return feedId
     .split('-')
@@ -49,19 +77,6 @@ function rankLookupStation(
     );
   }
   return scoreStationSearch(station, q);
-}
-
-function findExactStationMatch(
-  pool: readonly LookupStationOption[],
-  qNorm: string,
-): LookupStationOption | undefined {
-  return pool.find(
-    (s) =>
-      normalizeSearchText(s.name) === qNorm ||
-      normalizeSearchText(s.code ?? '') === qNorm ||
-      normalizeSearchText(s.slug) === qNorm ||
-      Boolean(s.aliases?.some((a) => normalizeSearchText(a) === qNorm)),
-  );
 }
 
 /**
@@ -419,7 +434,7 @@ export function TripLookup({
     slug: string,
     rawInput: string,
     pool: readonly LookupStationOption[],
-  ): string => {
+  ): {slug: string; ambiguous: boolean} => {
     const trimmed = rawInput.trim();
     const selected = slug ? stationBySlug.get(slug) : undefined;
     if (selected) {
@@ -427,39 +442,52 @@ export function TripLookup({
         trimmed === '' ||
         normalizeSearchText(trimmed) === normalizeSearchText(selected.name)
       ) {
-        return slug;
+        return {slug, ambiguous: false};
       }
     }
     const qNorm = normalizeSearchText(trimmed);
     if (!qNorm) {
-      return '';
+      return {slug: '', ambiguous: false};
     }
-    const exact = findExactStationMatch(pool, qNorm);
+    const exact = findUnambiguousStationMatch(pool, qNorm);
     if (exact) {
-      return exact.slug;
+      return {slug: exact.slug, ambiguous: false};
     }
     const ranked = pool
       .map((s) => ({s, score: scoreStationSearch(s, trimmed)}))
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score || a.s.name.localeCompare(b.s.name));
-    return ranked[0]?.s.slug ?? '';
+      .filter((x) => x.score > 0);
+    if (ranked.length === 1) {
+      return {slug: ranked[0].s.slug, ambiguous: false};
+    }
+    return {slug: '', ambiguous: ranked.length > 1};
   };
 
   const isStationMode = !isCompact && lookupTab === 'station';
 
   const submitLookup = () => {
     setSubmitError('');
-    const resolvedOrigin = resolveSlugFromInput(
+    const originRes = resolveSlugFromInput(
       originSlug,
       originInput,
       allStations,
     );
+    const resolvedOrigin = originRes.slug;
     if (!resolvedOrigin) {
-      setSubmitError(
-        isStationMode
-          ? 'Select a matching station from the list.'
-          : 'Select a matching origin station from the list.',
-      );
+      if (originRes.ambiguous) {
+        setOriginOpen(true);
+        setOriginEditing(true);
+        setOriginActiveIdx(0);
+        setOriginNavigated(false);
+        setSubmitError(
+          `Multiple stations match "${originInput.trim()}" — select a city from the list.`,
+        );
+      } else {
+        setSubmitError(
+          isStationMode
+            ? 'Select a matching station from the list.'
+            : 'Select a matching origin station from the list.',
+        );
+      }
       originInputRef.current?.focus();
       return;
     }
@@ -476,11 +504,12 @@ export function TripLookup({
       return;
     }
 
-    const resolvedDest = resolveSlugFromInput(
+    const destRes = resolveSlugFromInput(
       destSlug,
       trimmedDest,
       reachableDestStations,
     );
+    const resolvedDest = destRes.slug;
     if (resolvedDest && resolvedDest !== resolvedOrigin) {
       window.location.href = `/trip/${resolvedOrigin}/${resolvedDest}`;
       return;
@@ -488,6 +517,18 @@ export function TripLookup({
 
     if (resolvedDest === resolvedOrigin) {
       setSubmitError('Origin and destination stations must be different.');
+      destInputRef.current?.focus();
+      return;
+    }
+
+    if (destRes.ambiguous) {
+      setDestOpen(true);
+      setDestEditing(true);
+      setDestActiveIdx(0);
+      setDestNavigated(false);
+      setSubmitError(
+        `Multiple destinations match "${trimmedDest}" — select a city from the list.`,
+      );
       destInputRef.current?.focus();
       return;
     }
@@ -691,8 +732,8 @@ export function TripLookup({
           ariaLabel={isStationMode ? 'Station search' : 'From station'}
           placeholder={
             isStationMode
-              ? 'Search station name or code...'
-              : 'Search origin station...'
+              ? 'Chicago Union, NY Penn, SFO, Toronto Union...'
+              : 'Chicago Union, NY Penn, SFO...'
           }
           clearAriaLabel={
             isStationMode ? 'Clear station' : 'Clear origin station'
@@ -732,7 +773,7 @@ export function TripLookup({
               setOriginSlug('');
               return;
             }
-            const exact = findExactStationMatch(allStations, qNorm);
+            const exact = findUnambiguousStationMatch(allStations, qNorm);
             setOriginSlug(exact ? exact.slug : '');
           }}
           onKeyDownInput={handleOriginKeyDown}
@@ -768,7 +809,7 @@ export function TripLookup({
               optionIdPrefix="lookup-dest-opt"
               label="To"
               ariaLabel="To station"
-              placeholder="Destination station..."
+              placeholder="Baltimore Penn, Daly City, Union Sq..."
               clearAriaLabel="Clear destination station"
               inputValue={destInput}
               selectedSlug={destSlug}
@@ -806,7 +847,7 @@ export function TripLookup({
                   setDestSlug('');
                   return;
                 }
-                const exact = findExactStationMatch(
+                const exact = findUnambiguousStationMatch(
                   reachableDestStations,
                   qNorm,
                 );
@@ -863,22 +904,45 @@ export function TripLookup({
       )}
 
       {!isCompact && (
-        <div class="lookup-hero-foot">
-          <div class="lookup-hero-meta">
-            Search {(totalStationCount ?? allStations.length).toLocaleString()}{' '}
-            stations across NYC, Chicago, the Bay Area, US National &amp;
-            Shinkansen
+        <>
+          <div class="lookup-hero-foot">
+            <div class="lookup-hero-meta">
+              Search{' '}
+              {(totalStationCount ?? allStations.length).toLocaleString()}{' '}
+              fixed-route stations across 10 North American metros (47 GTFS
+              feeds), Amtrak &amp; Shinkansen
+            </div>
+            <div class="lookup-hero-actions">
+              <button
+                type="submit"
+                disabled={!canSubmit}
+                class="lookup-submit-btn"
+              >
+                {isStationMode ? 'Open Station Board' : 'Check Wait Grade'}
+              </button>
+            </div>
           </div>
-          <div class="lookup-hero-actions">
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              class="lookup-submit-btn"
+
+          {!isStationMode && (
+            <div
+              class="lookup-examples"
+              aria-label="Example corridors across metros"
             >
-              {isStationMode ? 'Open Station Board' : 'Check Wait Grade'}
-            </button>
-          </div>
-        </div>
+              <span class="lookup-examples-label">Examples:</span>
+              <div class="lookup-examples-list">
+                {HERO_EXAMPLES.map((ex) => (
+                  <a
+                    key={`${ex.originSlug}-${ex.destSlug}`}
+                    href={`/trip/${ex.originSlug}/${ex.destSlug}`}
+                    class="lookup-example-chip"
+                  >
+                    {ex.label}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </>
   );

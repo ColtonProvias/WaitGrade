@@ -2,7 +2,7 @@ import {shouldCondenseDaily} from '../core/tiers.js';
 import type {StationDestinationRow, StationServiceLine} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
-import {fmtDur, fmtKm} from '../design-system/tokens.js';
+import {fmtDur, fmtKm, formatAvgWaitCue} from '../design-system/tokens.js';
 
 /** Group of ordered destination rows along one service line direction branch. */
 export interface ResolvedBranch {
@@ -48,16 +48,24 @@ export interface StationLineCardProps {
 
 function formatWaitShort(row: StationDestinationRow): string {
   if (row.wdGrade === '—') {
-    return row.weHEff !== null
-      ? `Wknd every ~${Math.round(row.weHEff)}m`
-      : 'Wknd only';
+    if (row.weHEff === null) {
+      return 'Wknd only';
+    }
+    const cue = formatAvgWaitCue(row.weHEff);
+    return `Wknd every ~${Math.round(row.weHEff)}m${cue ? ` (${cue})` : ''}`;
   }
   if (row.weGrade === '—') {
-    return row.wdHEff !== null
-      ? `WD every ~${Math.round(row.wdHEff)}m`
-      : 'WD only';
+    if (row.wdHEff === null) {
+      return 'WD only';
+    }
+    const cue = formatAvgWaitCue(row.wdHEff);
+    return `WD every ~${Math.round(row.wdHEff)}m${cue ? ` (${cue})` : ''}`;
   }
-  return row.wdHEff !== null ? `every ~${Math.round(row.wdHEff)}m` : '—';
+  if (row.wdHEff === null) {
+    return '—';
+  }
+  const cue = formatAvgWaitCue(row.wdHEff);
+  return `every ~${Math.round(row.wdHEff)}m${cue ? ` (${cue})` : ''}`;
 }
 
 /**
@@ -197,7 +205,13 @@ export function StationLineCard({
                       </span>
                     )}
                     {!hasTripPage && (
-                      <span class="sb-summary-tag">Summary only</span>
+                      <span
+                        class="sb-summary-tag"
+                        title="Direct headway summary from this station; full corridor page with transfers and time-of-day periods is not pre-indexed."
+                        aria-label="Summary only: direct headway preview without dedicated corridor page"
+                      >
+                        Summary only
+                      </span>
                     )}
                     {row.directWdGrade && row.directWdGrade !== row.wdGrade && (
                       <span class="mono sb-xfer-pill">

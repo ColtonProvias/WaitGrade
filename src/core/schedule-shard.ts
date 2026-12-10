@@ -2137,6 +2137,7 @@ export function evaluateTripAcrossShards(params: {
 
       const transferAfter: JourneyTransfer = {
         atStopName: rep.hubName,
+        ...(g1?.toStopSlug ? {atStopSlug: g1.toStopSlug} : {}),
         walkMin: 0,
         kind: 'in-station',
         waitMinTypical: tr.waitMin,
@@ -2930,6 +2931,10 @@ export function evaluateStationHubFromShards(params: {
         wdHEff: wd.metrics.hEff !== null ? roundTo(wd.metrics.hEff, 1) : null,
         weGrade,
         weHEff: wk.hEff !== null ? roundTo(wk.hEff, 1) : null,
+        satHEff:
+          sat.metrics.hEff !== null ? roundTo(sat.metrics.hEff, 1) : null,
+        sunHEff:
+          sun.metrics.hEff !== null ? roundTo(sun.metrics.hEff, 1) : null,
         wdCount: wd.metrics.countRaw,
         weCount:
           Math.min(sat.metrics.countRaw, sun.metrics.countRaw) === 0
@@ -3071,6 +3076,8 @@ export function evaluateStationHubFromShards(params: {
                 wdHEff: res.summary.weekdayHEff,
                 weGrade: res.summary.weekendGrade,
                 weHEff: res.summary.weekendHEff,
+                satHEff: sat.hEff !== null ? roundTo(sat.hEff, 1) : null,
+                sunHEff: sun.hEff !== null ? roundTo(sun.hEff, 1) : null,
                 wdCount: wd.countRaw,
                 weCount:
                   Math.min(sat.countRaw, sun.countRaw) === 0

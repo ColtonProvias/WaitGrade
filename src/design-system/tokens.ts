@@ -239,16 +239,102 @@ export function transitFirstLast(
   return [fmtHhmm(ordered[0]), fmtHhmm(ordered[ordered.length - 1])];
 }
 
+/** Grammatically matched lowercase and capitalized nouns for a station or route's transit mode(s). */
+export interface ModeNouns {
+  /** Plural lowercase noun: `trains`, `buses`, `ferries`, or `departures`. */
+  plural: string;
+  /** Singular lowercase noun: `train`, `bus`, `ferry`, or `departure`. */
+  singular: string;
+  /** Uppercase bar pill label suffix: `TRAINS`, `BUSES`, `FERRIES`, or `DEPARTURES`. */
+  pillUpper: string;
+}
+
+/**
+ * Resolves mode-appropriate nouns (`trains` / `buses` / `ferries` / `departures`) from a
+ * corridor or station's set of transit modes. Mixed modes (for example rail + BRT/ferry) use
+ * the neutral fallback `departures`.
+ */
+export function modeNounsForModes(modes?: readonly string[] | null): ModeNouns {
+  const uniq = new Set(
+    (modes ?? []).map((m) => m.trim().toUpperCase()).filter(Boolean),
+  );
+  const isRailLike = (m: string) =>
+    m === 'HSR' ||
+    m === 'RAIL' ||
+    m === 'METRO' ||
+    m === 'LRT' ||
+    m === 'LIGHT-RAIL' ||
+    m === 'TRAM';
+  const isBusLike = (m: string) => m === 'BRT' || m === 'BUS';
+
+  if (uniq.size === 1) {
+    const [only] = Array.from(uniq);
+    if (isBusLike(only)) {
+      return {plural: 'buses', singular: 'bus', pillUpper: 'BUSES'};
+    }
+    if (only === 'FERRY') {
+      return {plural: 'ferries', singular: 'ferry', pillUpper: 'FERRIES'};
+    }
+    if (isRailLike(only)) {
+      return {plural: 'trains', singular: 'train', pillUpper: 'TRAINS'};
+    }
+  }
+  if (uniq.size > 1) {
+    const all = Array.from(uniq);
+    if (all.every(isRailLike)) {
+      return {plural: 'trains', singular: 'train', pillUpper: 'TRAINS'};
+    }
+    if (all.every(isBusLike)) {
+      return {plural: 'buses', singular: 'bus', pillUpper: 'BUSES'};
+    }
+    if (all.every((m) => m === 'FERRY')) {
+      return {plural: 'ferries', singular: 'ferry', pillUpper: 'FERRIES'};
+    }
+    return {
+      plural: 'departures',
+      singular: 'departure',
+      pillUpper: 'DEPARTURES',
+    };
+  }
+  return {plural: 'departures', singular: 'departure', pillUpper: 'DEPARTURES'};
+}
+
+/**
+ * Formats the plain-English random-arrival average wait cue (`~2.6m avg wait`) corresponding
+ * to a 1-decimal effective headway (`H_eff / 2`). Returns `null` when `hEff` is absent.
+ */
+export function formatAvgWaitCue(
+  hEff: number | null | undefined,
+): string | null {
+  if (
+    hEff === null ||
+    hEff === undefined ||
+    !Number.isFinite(hEff) ||
+    hEff <= 0
+  ) {
+    return null;
+  }
+  const half = hEff / 2;
+  const rounded = half >= 10 ? Math.round(half).toString() : half.toFixed(1);
+  return `~${rounded}m avg wait`;
+}
+
 /** Returns a concise rider-facing convenience summary headline for a weekday/weekend grade pair. */
 export function convenienceHeadline(
   wdGrade: DisplayGrade | string,
   weGrade: DisplayGrade | string,
+  modes?: readonly string[] | null,
 ): string {
   const wd = baseGradeKey(wdGrade);
   const we = baseGradeKey(weGrade);
+  const nouns = modeNounsForModes(modes ?? ['rail']);
+  const wd247 = String(wdGrade).includes('★');
+  const we247 = String(weGrade).includes('★');
+  const all247Suffix =
+    wd247 && we247 ? ' (24/7)' : wd247 ? ' (24/7 weekdays)' : '';
 
   if (wd === '—' && we === '—') {
-    return 'No trains operate between these stations in the current schedule.';
+    return `No ${nouns.plural} operate between these stations in the current schedule.`;
   }
   if (wd === '—') {
     return 'Weekends only — no weekday service runs on this corridor.';
@@ -257,25 +343,33 @@ export function convenienceHeadline(
     return 'Weekdays only — no weekend service runs on this corridor.';
   }
   if (wd === 'A' && we === 'A') {
-    return 'Extremely convenient every day — just walk up and board.';
+    return wd247 && we247
+      ? 'Extremely convenient 24/7 every day — just walk up and board anytime.'
+      : 'Extremely convenient every day — just walk up and board.';
   }
   if ((wd === 'A' || wd === 'B') && (we === 'A' || we === 'B' || we === 'C')) {
-    return 'Very convenient on weekdays — just show up without checking a schedule.';
+    return `Very convenient on weekdays${all247Suffix} — just show up without checking a schedule.`;
   }
   if (wd === 'A' || wd === 'B') {
-    return 'Convenient on weekdays — check departure times on weekends.';
+    return `Convenient on weekdays${wd247 ? ' (runs 24/7)' : ''} — check departure times on weekends.`;
   }
   if (wd === 'C' && (we === 'A' || we === 'B' || we === 'C')) {
-    return 'Dependable service all week with predictable waits.';
+    return `Dependable service all week${all247Suffix} with predictable waits.`;
   }
   if (wd === 'C') {
-    return 'Dependable on weekdays; plan ahead slightly on weekends.';
+    return `Dependable on weekdays${wd247 ? ' (runs 24/7)' : ''}; plan ahead slightly on weekends.`;
   }
   if (wd === 'D' && we === 'F') {
-    return 'Timed departures on weekdays — sparse service on weekends.';
+    return `Timed departures on weekdays${wd247 ? ' (runs 24/7)' : ''} — sparse service on weekends.`;
   }
   if (wd === 'D') {
-    return 'Scheduled departures — worth checking departure times before leaving.';
+    return `Scheduled departures${all247Suffix} — worth checking departure times before leaving.`;
+  }
+  if (wd247 && we247) {
+    return 'Infrequent 24/7 service — runs round the clock, but with long gaps, so check departure times.';
+  }
+  if (wd247) {
+    return 'Infrequent 24/7 weekday service — runs round the clock, but with long gaps, so check departure times.';
   }
   return 'Infrequent service — check departure times and plan ahead.';
 }

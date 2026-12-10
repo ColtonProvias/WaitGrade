@@ -101,8 +101,12 @@ export function logEdgeEvent(
 
 /** Computes a quoted 24-hex-char SHA-256 ETag (`"wg-<hex>"`) for a UTF-8 response body. */
 export async function computeEtag(body: string): Promise<string> {
-  const encoded = new TextEncoder().encode(body);
-  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  return computeBytesEtag(new TextEncoder().encode(body));
+}
+
+/** Computes a quoted 24-hex-char SHA-256 ETag (`"wg-<hex>"`) for a binary payload. */
+export async function computeBytesEtag(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   const hex = Array.from(new Uint8Array(digest.slice(0, 12)))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
@@ -171,6 +175,34 @@ export async function cachedSvgResponse(
     status,
     {'Content-Security-Policy': EDGE_SVG_CSP},
   );
+}
+
+/** Returns an edge-cached PNG binary response with CORS headers and `304` ETag negotiation. */
+export async function cachedPngResponse(
+  request: Request,
+  png: Uint8Array,
+  status = 200,
+): Promise<Response> {
+  const payload = new Uint8Array(png);
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': 'image/png',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    [SPEC_HEADER_NAME]: SPEC_VERSION,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': status === 200 ? EDGE_CACHE_CONTROL : 'no-store',
+    ...(status === 200 ? {'CDN-Cache-Control': EDGE_CDN_CACHE_CONTROL} : {}),
+  };
+
+  if (status === 200) {
+    const etag = await computeBytesEtag(payload);
+    baseHeaders.ETag = etag;
+    if (matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
+      return new Response(null, {status: 304, headers: baseHeaders});
+    }
+  }
+
+  return new Response(payload, {status, headers: baseHeaders});
 }
 
 /**

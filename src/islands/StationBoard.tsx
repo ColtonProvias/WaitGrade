@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {buildCsv, triggerFileDownload} from '../core/export.js';
+import {buildStationBoardCsv, triggerFileDownload} from '../core/export.js';
 import {computeReachableFeeds, scoreStationSearch} from '../core/search.js';
 import {
   compareGradePairs,
@@ -13,7 +13,12 @@ import type {
 } from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
-import {fmtDur, fmtKm} from '../design-system/tokens.js';
+import {
+  fmtDur,
+  fmtKm,
+  formatAvgWaitCue,
+  modeNounsForModes,
+} from '../design-system/tokens.js';
 import {loadClientSiteIndex} from './client-index.js';
 import {
   type ResolvedBranch,
@@ -37,38 +42,13 @@ export interface StationBoardProps {
 }
 
 function downloadStationCsv(
-  stationSlug: string,
+  station: StationHubSnapshot,
   rows: readonly StationDestinationRow[],
 ) {
-  const csv = buildCsv(
-    [
-      'Destination',
-      'Code',
-      'Operator',
-      'Tier',
-      'Distance_km',
-      'Ride_min',
-      'WD_Grade',
-      'WD_HEff_min',
-      'WE_Grade',
-      'WE_HEff_min',
-    ],
-    rows.map((row) => [
-      row.destName,
-      row.destSlug.toUpperCase(),
-      row.operator,
-      row.tier,
-      row.distanceKm.toFixed(1),
-      row.durMin !== null ? Math.round(row.durMin) : '',
-      row.wdGrade,
-      row.wdHEff !== null ? row.wdHEff.toFixed(1) : '',
-      row.weGrade,
-      row.weHEff !== null ? row.weHEff.toFixed(1) : '',
-    ]),
-  );
+  const csv = buildStationBoardCsv(station, rows, station.slug);
   triggerFileDownload(
     csv,
-    `waitgrade-${stationSlug}-destinations.csv`,
+    `waitgrade-${station.slug}-destinations.csv`,
     'text/csv;charset=utf-8',
   );
 }
@@ -370,9 +350,9 @@ export function StationBoard({
       .map((item) => item.st);
   }, [q, search, allStations, filtered, station.slug, feedSet, activeService]);
 
-  const waitWord = (g: string) => {
+  const waitWord = (g: string, plural = 'departures') => {
     if (g === '—') {
-      return '0 trains';
+      return `0 ${plural}`;
     }
     const clean = g.replace('★', '');
     if (clean === 'A') {
@@ -592,6 +572,32 @@ export function StationBoard({
         </div>
       )}
 
+      {/* Promoted cross-network matches when searching */}
+      {otherMatches.length > 0 && (
+        <div class="web-card sb-card sb-other-prominent">
+          <h2 class="sb-other-head">
+            OTHER REACHABLE STATIONS FROM {station.name.toUpperCase()}
+          </h2>
+          {otherMatches.map((other, idx) => (
+            <a
+              key={other.slug}
+              href={`/trip/${station.slug}/${other.slug}`}
+              class={`sb-other-row${idx === 0 ? ' is-first' : ''}`}
+            >
+              <div class="island-min0">
+                <div class="sb-other-name">{other.name}</div>
+                <div class="sb-other-meta">
+                  {other.services.join(' · ')} · {other.location}
+                </div>
+              </div>
+              <span class="sb-other-cta">
+                Check grade <span aria-hidden="true">→</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+
       {/* ==================== VIEW 1: BY SERVICE / LINE ==================== */}
       {viewMode === 'lines' && (
         <>
@@ -618,9 +624,7 @@ export function StationBoard({
                 {visibleLineRows.length > 0 && (
                   <button
                     type="button"
-                    onClick={() =>
-                      downloadStationCsv(station.slug, visibleLineRows)
-                    }
+                    onClick={() => downloadStationCsv(station, visibleLineRows)}
                     class="sb-text-btn"
                   >
                     Export CSV
@@ -659,9 +663,9 @@ export function StationBoard({
               ) : indexStatus === 'loading' ? (
                 'Searching network stations...'
               ) : otherMatches.length > 0 ? (
-                `No direct line destination matches "${search.trim()}" — select a reachable station below.`
+                `No direct line destination matches "${search.trim()}" — select a reachable station above.`
               ) : (
-                'No matching destinations found.'
+                'No matching destinations found in current fixed-route rail, metro, light rail, BRT, or ferry feeds.'
               )}
             </div>
           ) : (
@@ -730,7 +734,7 @@ export function StationBoard({
                   )}
                 <button
                   type="button"
-                  onClick={() => downloadStationCsv(station.slug, sorted)}
+                  onClick={() => downloadStationCsv(station, sorted)}
                   class="sb-text-btn"
                 >
                   Export CSV
@@ -745,8 +749,8 @@ export function StationBoard({
                 {indexStatus === 'loading'
                   ? 'Searching network stations...'
                   : otherMatches.length > 0
-                    ? `No direct destination matches "${search.trim()}" — select a reachable station below.`
-                    : 'No matching destinations found.'}
+                    ? `No direct destination matches "${search.trim()}" — select a reachable station above.`
+                    : 'No matching destinations found in current fixed-route rail, metro, light rail, BRT, or ferry feeds.'}
               </div>
             ) : (
               visibleRows.map((row, idx) => {
@@ -754,11 +758,14 @@ export function StationBoard({
                 const hasTripPage =
                   indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
                 const condenses = shouldCondenseDaily(row.wdGrade, row.weGrade);
+                const rowNouns = modeNounsForModes([row.mode]);
+                const wdCue = formatAvgWaitCue(row.wdHEff);
+                const weCue = formatAvgWaitCue(row.weHEff);
                 const wdStr =
                   row.wdHEff === null
-                    ? '0 weekday trains'
-                    : `every ~${Math.round(row.wdHEff)}m eff. weekday`;
-                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.)` : row.weGrade === '—' ? 'Weekdays only (0 weekend trains)' : `${wdStr} · ${waitWord(row.wdGrade)}`}`;
+                    ? `0 weekday ${rowNouns.plural}`
+                    : `every ~${Math.round(row.wdHEff)}m eff.${wdCue ? ` (${wdCue})` : ''} weekday`;
+                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.${weCue ? ` (${weCue})` : ''})` : row.weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})` : `${wdStr} · ${waitWord(row.wdGrade, rowNouns.plural)}`}`;
 
                 const content = (
                   <div
@@ -773,7 +780,13 @@ export function StationBoard({
                           </span>
                         )}
                         {!hasTripPage && (
-                          <span class="sb-summary-tag">Summary only</span>
+                          <span
+                            class="sb-summary-tag"
+                            title="Direct headway summary from this station; full corridor page with transfers and time-of-day periods is not pre-indexed."
+                            aria-label="Summary only: direct headway preview without dedicated corridor page"
+                          >
+                            Summary only
+                          </span>
                         )}
                         {row.directWdGrade &&
                           row.directWdGrade !== row.wdGrade && (
@@ -835,37 +848,14 @@ export function StationBoard({
         </>
       )}
 
-      {/* On-demand network destination lookup when searching */}
-      {otherMatches.length > 0 && (
-        <div class="web-card sb-card">
-          <h2 class="sb-other-head">
-            OTHER REACHABLE STATIONS FROM {station.name.toUpperCase()}
-          </h2>
-          {otherMatches.map((other, idx) => (
-            <a
-              key={other.slug}
-              href={`/trip/${station.slug}/${other.slug}`}
-              class={`sb-other-row${idx === 0 ? ' is-first' : ''}`}
-            >
-              <div class="island-min0">
-                <div class="sb-other-name">{other.name}</div>
-                <div class="sb-other-meta">
-                  {other.services.join(' · ')} · {other.location}
-                </div>
-              </div>
-              <span class="sb-other-cta">
-                Check grade <span aria-hidden="true">→</span>
-              </span>
-            </a>
-          ))}
-        </div>
-      )}
-
       <div class="sb-legend-row">
         ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
         <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
-        <span class="mono">eff.</span> effective wait spacing ·{' '}
+        <span class="mono">eff.</span> effective wait spacing (~½ avg wait) ·{' '}
         <span class="mono">—</span> No service
+        {station.destinations.some((d) => !indexedSet.has(d.destSlug))
+          ? ' · Summary only = direct headway preview'
+          : ''}
       </div>
     </section>
   );

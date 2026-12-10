@@ -394,7 +394,7 @@ select {
 .legend-grid {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 /* Semantic details/summary formula expanders */
@@ -652,12 +652,76 @@ select {
 }
 
 @media print {
+  @page {
+    margin: 12mm;
+    size: auto;
+  }
+
   * {
     print-color-adjust: exact;
   }
 
+  body {
+    background: #fff;
+    color: #0b0d10;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
   .skip-link,
-  .calm-nav-links {
+  .calm-nav-links,
+  .site-footer-links,
+  .trip-lookup-bar,
+  .share-drawer,
+  .trip-share-btn,
+  .station-share-btn,
+  .trip-csv-btn,
+  .trip-reverse-btn,
+  .sb-controls,
+  .sb-summary-actions,
+  .sb-view-tabs,
+  .sb-line-caret,
+  .sb-expand-btn,
+  .trip-footer-links,
+  .trip-day-switch,
+  .station-actions {
     display: none;
+  }
+
+  .calm-nav {
+    border-bottom: 1px solid #cbd5e1;
+    box-shadow: none;
+    position: static;
+  }
+
+  .container-hero,
+  .container-narrow,
+  .container-wide,
+  .page-wrap,
+  .trip-body-wrap {
+    max-width: none;
+    padding: 0;
+  }
+
+  .web-card,
+  .formula-box {
+    border-color: #cbd5e1;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .trip-answer-card,
+  .trip-period-card,
+  .trip-journey-block,
+  .trip-explain-block,
+  .sb-card,
+  .sb-flat-row {
+    break-inside: avoid;
+  }
+
+  .site-footer {
+    border-top: 1px solid #cbd5e1;
+    margin-top: 12px;
+    padding-top: 8px;
   }
 }

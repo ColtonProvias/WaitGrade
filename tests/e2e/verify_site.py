@@ -245,9 +245,15 @@ def run_http_smoke(base_url: str) -> None:
         "/station/cator-un",
         "/station/ussea-sea",
         "/station/camtr-gct",
+        "/station/uswas-was",
+        "/station/usphl-phl",
+        "/station/uslax-lax",
         "/trip/cator-un/camis-yyz",
         "/trip/ussea-wlk/usstc-sea",
         "/trip/camtr-gct/cabrs-brs",
+        "/trip/uswas-was/usbal-bal",
+        "/trip/usphl-frk/usphl-nrg",
+        "/trip/uslax-7mc/uslax-noho",
     ]
     for route in html_routes:
         code, hdrs, body = fetch(f"{base_url}{route}")
@@ -266,6 +272,24 @@ def run_http_smoke(base_url: str) -> None:
             )
             assert 'property="og:title"' in seo_text, (
                 f"Missing Open Graph title meta on {route}"
+            )
+        if route == "/station/cator-un":
+            assert "Toronto Union Station" in body.decode("utf-8"), (
+                "Expected 'Toronto Union Station' on /station/cator-un"
+            )
+        if route in {
+            "/",
+            "/trip/usbrl-ctburlingame/ussjc-snv",
+            "/station/usbrl-ctburlingame",
+        }:
+            og_text = body.decode("utf-8")
+            assert (
+                'name="twitter:card" content="summary_large_image"' in og_text
+            ), f"Expected summary_large_image twitter:card on {route}"
+            m_og = re.search(r'property="og:image" content="([^"]+)"', og_text)
+            og_url = m_og.group(1) if m_og else None
+            assert og_url and og_url.endswith(".png"), (
+                f"Expected .png og:image on {route}, got {og_url}"
             )
         if route == "/design":
             design_text = body.decode("utf-8")
@@ -310,6 +334,20 @@ def run_http_smoke(base_url: str) -> None:
                 "07:00\u201309:00" in spec_text
                 and "16:30\u201318:30" in spec_text
             ), "Expected narrowed 2h weekday peak windows in /spec"
+
+    for png_route in [
+        "/brand/og-default.png",
+        "/og/trip/usbrl-ctburlingame/ussjc-snv.png",
+        "/og/station/usbrl-ctburlingame.png",
+    ]:
+        p_code, p_hdrs, p_body = fetch(f"{base_url}{png_route}")
+        assert p_code == 200, f"Expected 200 for {png_route}, got {p_code}"
+        assert "image/png" in p_hdrs.get("content-type", ""), (
+            f"Expected image/png on {png_route}, got {p_hdrs}"
+        )
+        assert p_body.startswith(b"\x89PNG\r\n\x1a\n"), (
+            f"Invalid PNG header on {png_route}"
+        )
 
     # Robots policy file must be served
     rob_code, _, rob_body = fetch(f"{base_url}/robots.txt")
@@ -415,6 +453,9 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/station/cator-un",
         "/api/v1/station/ussea-sea",
         "/api/v1/trip/cator-un/camis-yyz",
+        "/api/v1/trip/uswas-was/usbal-bal",
+        "/api/v1/trip/usphl-frk/usphl-nrg",
+        "/api/v1/trip/uslax-7mc/uslax-noho",
     ]
     for route in api_routes:
         code, hdrs, body = fetch(f"{base_url}{route}")
@@ -443,6 +484,11 @@ def run_http_smoke(base_url: str) -> None:
             f"Expected 304 on If-None-Match for {route}, got {code304}"
         )
         data = json.loads(body.decode("utf-8"))
+        if route == "/api/v1/trip/usbrl-ctburlingame/ussjc-snv":
+            periods = data.get("combined", {}).get("weekdayPeriods", {})
+            assert "evening" in periods, (
+                f"Expected weekdayPeriods.evening in API response: {periods}"
+            )
         if route == "/api/v1/stations":
             station_count = len(data["stations"])
             assert station_count >= 1500, (
@@ -1237,6 +1283,190 @@ def verify_wave2_interactive_regressions(
     off_ctx.close()
 
 
+def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
+    """Verifies Wave 3 rider UX, search ambiguity, hubs, and advocate tools.
+
+    Args:
+        page: Active Playwright page instance.
+        base_url: Base origin of the running WaitGrade server.
+    """
+    # 1. Home: 10-metro scope, empty inputs, hatched — tile, ambiguity & pills
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    home_text = page.inner_text("body")
+    assert "10 North American metros" in home_text, (
+        "Expected 10-metro copy on /"
+    )
+    assert "47 official" in home_text, "Expected 47-feed copy on /"
+    assert "fixed-route" in home_text.lower(), (
+        "Expected fixed-route scope note on /"
+    )
+    orig_input = page.locator("#lookup-origin")
+    dest_input = page.locator("#lookup-dest")
+    assert orig_input.input_value() == "", (
+        "Expected empty initial origin input on /"
+    )
+    assert dest_input.input_value() == "", (
+        "Expected empty initial dest input on /"
+    )
+    assert page.locator(".scale-tile.is-hatched").count() == 1, (
+        "Expected hatched — tile in / grade strip"
+    )
+
+    orig_input.click()
+    orig_input.fill("Union Station")
+    page.wait_for_selector(
+        "#lookup-origin-list button[role='option']", timeout=10000
+    )
+    city_pills = page.locator("#lookup-origin-list .lookup-city-pill")
+    assert city_pills.count() >= 2, (
+        "Expected >= 2 City/Metro pills for ambiguous 'Union Station'"
+    )
+    orig_input.press("Enter")
+    assert page.url.rstrip("/") == base_url.rstrip("/"), (
+        "Ambiguous 'Union Station' must require explicit dropdown pick"
+    )
+    orig_input.press("Escape")
+
+    examples = page.locator(".lookup-example-chip")
+    assert examples.count() >= 3, "Expected >= 3 cross-metro example pills"
+    examples.first.click()
+    page.wait_for_url("**/trip/**", timeout=10000)
+
+    # 2. Explore URL-synced ?region= & ?agency= + station WaitGrade badges
+    page.goto(
+        f"{base_url}/explore?region=bay-area&agency=caltrain",
+        wait_until="networkidle",
+    )
+    agency_sel = page.locator('select[aria-label="Filter by agency"]')
+    assert agency_sel.input_value() == "caltrain", (
+        f"Expected ?agency=caltrain synced, got {agency_sel.input_value()!r}"
+    )
+    assert page.locator(".explore-station-card svg").count() >= 1, (
+        "Expected WaitGrade badges on /explore station cards"
+    )
+    agency_sel.select_option("ALL")
+    page.wait_for_function(
+        "!window.location.search.includes('agency=')", timeout=10000
+    )
+
+    page.goto(
+        f"{base_url}/explore?region=bay-area&mode=rail",
+        wait_until="networkidle",
+    )
+    rail_btn = page.get_by_role("button", name="Commuter & Rail")
+    assert rail_btn.get_attribute("aria-pressed") == "true", (
+        "Expected ?mode=rail to activate Commuter & Rail mode filter"
+    )
+    page.wait_for_function(
+        "window.location.search.includes('mode=RAIL')", timeout=10000
+    )
+
+    # 3. Trip Wave 3 UI: avg wait cue, Evening, synced WD|WE, Share, Testimony
+    page.goto(
+        f"{base_url}/trip/usbrl-ctburlingame/ussjc-snv",
+        wait_until="networkidle",
+    )
+    assert page.locator(".trip-avg-wait-cue").count() >= 1, (
+        "Expected plain-English avg wait cue on trip page"
+    )
+    trip_text = page.inner_text("body")
+    trip_lower = trip_text.lower()
+    assert "Evening" in trip_text and "19:00\u201323:00" in trip_text, (
+        "Expected unified Evening (19:00-23:00) breakdown on trip page"
+    )
+    assert (
+        "saturday by time of day" in trip_lower
+        or "sunday by time of day" in trip_lower
+    ), "Expected structured weekend time-of-day section on trip page"
+    page.get_by_role("button", name="Saturday", exact=True).click()
+    assert (
+        page.locator("h3.trip-explain-title").inner_text().startswith("Why WE")
+    ), "Expected explainer to sync to WE when Saturday is selected"
+    page.get_by_role("button", name="Weekday", exact=True).click()
+    assert (
+        page.locator("h3.trip-explain-title").inner_text().startswith("Why WD")
+    ), "Expected explainer to sync back to WD when Weekday is selected"
+
+    target_details = page.locator("details.planner-target-details")
+    assert target_details.count() == 1, (
+        "Expected collapsible Planner / Advocate target block"
+    )
+    assert target_details.get_attribute("open") is None, (
+        "Planner / Advocate target should be collapsed by default"
+    )
+    page.locator("summary.planner-target-summary").click()
+    assert target_details.get_attribute("open") is not None, (
+        "Planner / Advocate target should expand when clicked"
+    )
+
+    assert page.locator("button.trip-csv-btn").is_visible(), (
+        "Expected visible Export CSV button on trip page"
+    )
+    page.locator("button.trip-share-btn").click()
+    page.wait_for_selector("details.share-drawer[open]", timeout=10000)
+    assert page.locator(".share-snippet-code").count() == 5, (
+        "Expected 5 Share/Cite snippets including Testimony"
+    )
+    testimony = page.locator(".share-snippet-code").nth(4).inner_text()
+    assert "Spec v0.3" in testimony and "Scheduled service only" in testimony, (
+        f"Unexpected trip Testimony citation: {testimony!r}"
+    )
+
+    # 4. Multi-tier hub, prominent other stations, location, & dead-end recovery
+    page.goto(f"{base_url}/station/uswas-was", wait_until="networkidle")
+    assert "Washington Union Station" in page.inner_text("body")
+    assert page.locator(".station-tier-chip").count() >= 2, (
+        "Expected per-tier/service summary chips on USWAS-WAS hub"
+    )
+    assert page.locator("button.station-share-btn").is_visible(), (
+        "Expected visible Share / Cite button in station hero"
+    )
+
+    page.goto(f"{base_url}/station/cator-un", wait_until="networkidle")
+    assert "Toronto Union Station" in page.inner_text("body"), (
+        "Expected 'Toronto Union Station' on /station/cator-un"
+    )
+
+    page.goto(f"{base_url}/station/ussjc-snv", wait_until="networkidle")
+    board_search = page.locator(".sb-search-input")
+    board_search.fill("Embarcadero")
+    page.wait_for_selector(".sb-other-prominent", timeout=10000)
+    assert "OTHER REACHABLE STATIONS" in page.inner_text(".sb-other-prominent")
+
+    page.goto(f"{base_url}/location/oakland-ca", wait_until="networkidle")
+    loc_text = page.inner_text("body")
+    assert "Explore all" in loc_text, (
+        "Expected 'Explore all [Region]' link on /location/*"
+    )
+    assert page.locator(".station-dir-card svg").count() >= 1, (
+        "Expected WaitGrade badges on /location/* cards"
+    )
+
+    # Unreachable pair links sources, both station hubs, & compact lookup
+    page.goto(
+        f"{base_url}/trip/usbrl-ctburlingame/usnyc-nyp",
+        wait_until="networkidle",
+    )
+    dead_html = page.content()
+    assert "/sources" in dead_html
+    assert "/station/usbrl-ctburlingame" in dead_html
+    assert "/station/usnyc-nyp" in dead_html
+    assert page.locator("#lookup-origin").count() == 1
+
+    # Spot-check newly covered E2E metros (DC-Bal, Philly, LA)
+    for route, needle in [
+        ("/trip/uswas-was/usbal-bal", "Baltimore Penn"),
+        ("/trip/usphl-frk/usphl-nrg", "NRG Station"),
+        ("/trip/uslax-7mc/uslax-noho", "North Hollywood"),
+        ("/station/usphl-phl", "Philadelphia 30th St"),
+        ("/station/uslax-lax", "Los Angeles Union"),
+    ]:
+        page.goto(f"{base_url}{route}", wait_until="networkidle")
+        assert needle in page.inner_text("body"), (
+            f"Expected {needle!r} on {route}"
+        )
+
+
 def run_browser_e2e(base_url: str) -> None:
     """Runs mobile layout and full interactive desktop feature checks.
 
@@ -1712,7 +1942,8 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Removed section {forbidden_sec!r} rendered on /design"
             )
 
-        # 3. Wave 2 semantic DOM, axe-core AA, keyboard, mobile, forced-colors
+        # 3. Wave 3 + Wave 2 semantic DOM, axe, keyboard, mobile, forced-colors
+        verify_wave3_features(page, base_url)
         verify_semantic_dom(page, base_url)
         verify_axe_sweeps(page, base_url)
         verify_keyboard_flows(page, base_url)

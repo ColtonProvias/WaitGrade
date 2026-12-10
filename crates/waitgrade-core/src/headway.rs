@@ -266,6 +266,8 @@ pub const WEEKDAY_AM_PEAK: (f64, f64) = (420.0, 540.0);
 pub const WEEKDAY_MIDDAY: (f64, f64) = (600.0, 900.0);
 /// Weekday evening peak window `[16:30, 18:30)` in minutes since midnight.
 pub const WEEKDAY_PM_PEAK: (f64, f64) = (990.0, 1110.0);
+/// Weekday evening base window `[19:00, 23:00)` in minutes since midnight.
+pub const WEEKDAY_EVENING: (f64, f64) = (1140.0, 1380.0);
 
 /// Evaluates effective headway (`H_eff` rounded to 1 decimal) strictly inside `[start_min, end_min)`.
 /// Accounts for the post-window headway gap to the next departure (wrapping across midnight).
@@ -343,6 +345,12 @@ pub fn compute_weekday_periods(
             departures_mod1440_input,
             WEEKDAY_PM_PEAK.0,
             WEEKDAY_PM_PEAK.1,
+            tier,
+        ),
+        evening: compute_window_h_eff(
+            departures_mod1440_input,
+            WEEKDAY_EVENING.0,
+            WEEKDAY_EVENING.1,
             tier,
         ),
     }
