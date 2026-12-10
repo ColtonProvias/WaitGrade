@@ -645,13 +645,11 @@ export function StationBoard({
                   <button
                     type="button"
                     onClick={() => {
+                      (
+                        allLinesBtnRef.current ?? searchInputRef.current
+                      )?.focus();
                       setHasInteracted(true);
                       setActiveLineId('ALL');
-                      window.requestAnimationFrame(() => {
-                        (
-                          allLinesBtnRef.current ?? searchInputRef.current
-                        )?.focus();
-                      });
                     }}
                     class="sb-clear-line-btn"
                   >
