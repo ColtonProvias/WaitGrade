@@ -690,6 +690,7 @@
   font-size: clamp(1.5rem, 4vw, 1.875rem);
   font-weight: 800;
   letter-spacing: -0.5px;
+  overflow-wrap: anywhere;
 }
 
 .trip-header-dates {
@@ -795,9 +796,11 @@
   border: 1.5px solid var(--ink-strong);
   border-radius: var(--radius-badge);
   color: var(--grade-fg);
+  flex-shrink: 0;
   font-size: 0.6875rem;
   font-weight: 800;
   padding: 2px 8px;
+  white-space: nowrap;
 }
 
 .trip-day-title {
@@ -876,9 +879,11 @@
   border: 1.5px solid var(--ink-strong);
   border-radius: var(--radius-badge);
   color: var(--grade-fg);
+  flex-shrink: 0;
   font-size: 0.6875rem;
   font-weight: 800;
   padding: 1px 7px;
+  white-space: nowrap;
 }
 
 .trip-period-meta {
@@ -1247,7 +1252,8 @@
 .lookup-option-meta {
   align-items: center;
   display: flex;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 4px 7px;
   min-width: 0;
   width: 100%;
 }
@@ -1390,6 +1396,10 @@
 
   .lookup-go-btn {
     min-height: 44px;
+    width: 100%;
+  }
+
+  .lookup-hero-actions {
     width: 100%;
   }
 
@@ -1625,13 +1635,16 @@
 
 .sb-line-title {
   color: var(--ink-strong);
+  display: block;
   font-size: 0.9063rem;
   font-weight: 800;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .sb-line-sub {
   color: var(--ink-muted);
+  display: block;
   font-size: 0.75rem;
   margin-top: 2px;
   overflow: hidden;
@@ -2684,6 +2697,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -3398,6 +3412,25 @@
   }
 }
 
+@media (max-width: 580px) {
+  .sb-line-head-btn,
+  .sb-line-head-static {
+    padding: 12px;
+  }
+
+  .sb-branch-bar {
+    padding: 7px 12px;
+  }
+
+  .sb-branch-label {
+    white-space: normal;
+  }
+
+  .sb-row-left {
+    gap: 8px;
+  }
+}
+
 @media (max-width: 520px) {
   .trip-journey-block {
     padding: 14px;
@@ -3436,6 +3469,11 @@
     padding: 14px 16px;
   }
 
+  .sb-line-head-left {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .sb-line-head-right {
     justify-content: flex-end;
     width: 100%;
@@ -3443,19 +3481,6 @@
 
   .sb-line-sub {
     white-space: normal;
-  }
-
-  .sb-row-right {
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  .sb-current-row {
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
   }
 }
 
