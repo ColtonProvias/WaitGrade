@@ -329,9 +329,23 @@ jobs:
         env:
           WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: |
+          fetch_url() {
+            local url="$1"
+            local status=0
+            curl -fsSL "$url" || status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "Smoke-check failed for ${url} (curl exit ${status})" >&2
+              return "$status"
+            fi
+          }
+
+          check_url() {
+            fetch_url "$1" >/dev/null
+          }
+
           check_endpoints() {
             local BASE="$1"
-            local BODY STAT TRIP MULTIHOP DESIGN METRO_JSON
+            local BODY STAT TRIP MULTIHOP DESIGN METRO_JSON AGENCIES SOURCES
             if [ "${BASE}" = "https://waitgrade.org" ]; then
               node -e '
                 async function checkHostIsolation(path, expectLoc) {
@@ -360,11 +374,11 @@ jobs:
                   .catch(() => process.exit(1));
               ' "$BASE" || return 1
             fi
-            BODY=$(curl -fsSL "${BASE}/api/v1/health" 2>/dev/null) || return 1
+            BODY=$(fetch_url "${BASE}/api/v1/health") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY" 2>/dev/null || return 1
             echo "Live health check passed on ${BASE}: ${BODY}"
-            curl -fsSL -o /dev/null "${BASE}/station/times-sq-42-st" || return 1
-            curl -fsSL -o /dev/null "${BASE}/agencies" || return 1
+            check_url "${BASE}/station/times-sq-42-st" || return 1
+            check_url "${BASE}/agencies" || return 1
             node -e '
               fetch(process.argv[1] + "/sources", { redirect: "manual" })
                 .then((r) => {
@@ -375,31 +389,31 @@ jobs:
                 })
                 .catch((err) => { console.error(err); process.exit(1); });
             ' "$BASE" || return 1
-            AGENCIES=$(curl -fsSL "${BASE}/api/v1/agencies") || return 1
+            AGENCIES=$(fetch_url "${BASE}/api/v1/agencies") || return 1
             node -e '
               const d = JSON.parse(process.argv[1]);
               if (!Array.isArray(d.feeds) || d.feeds.length !== 47) process.exit(1);
               if (!d.feeds.every((f) => f.coverage && f.coverage.includedSummary && Array.isArray(f.modes))) process.exit(1);
             ' "$AGENCIES" || return 1
-            SOURCES=$(curl -fsSL "${BASE}/api/v1/sources") || return 1
+            SOURCES=$(fetch_url "${BASE}/api/v1/sources") || return 1
             node -e '
               const d = JSON.parse(process.argv[1]);
               if (!Array.isArray(d.feeds) || d.feeds.length !== 47) process.exit(1);
             ' "$SOURCES" || return 1
-            curl -fsSL -o /dev/null "${BASE}/about" || return 1
-            curl -fsSL -o /dev/null "${BASE}/spec" || return 1
-            DESIGN=$(curl -fsSL "${BASE}/design") || return 1
+            check_url "${BASE}/about" || return 1
+            check_url "${BASE}/spec" || return 1
+            DESIGN=$(fetch_url "${BASE}/design") || return 1
             echo "$DESIGN" | grep -q "Station badge" || return 1
-            curl -fsSL -o /dev/null "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
-            curl -fsSL -o /dev/null "${BASE}/data/v1/transfers.capnp.bin" || return 1
-            STAT=$(curl -fsSL "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
+            check_url "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
+            check_url "${BASE}/data/v1/transfers.capnp.bin" || return 1
+            STAT=$(fetch_url "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT" || return 1
-            TRIP=$(curl -fsSL "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv") || return 1
+            TRIP=$(fetch_url "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.combined || !d.combined.summary) process.exit(1);' "$TRIP" || return 1
-            MULTIHOP=$(curl -fsSL "${BASE}/api/v1/trip/ussjc-snv/ussfo-sfo") || return 1
+            MULTIHOP=$(fetch_url "${BASE}/api/v1/trip/ussjc-snv/ussfo-sfo") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.transferSummary || !Array.isArray(d.transferSummary.representativeLegs) || d.transferSummary.representativeLegs.length < 2) process.exit(1);' "$MULTIHOP" || return 1
             for SLUG in usbos-bos uswas-met uslax-7mc cator-un camtr-gct; do
-              METRO_JSON=$(curl -fsSL "${BASE}/api/v1/station/${SLUG}") || return 1
+              METRO_JSON=$(fetch_url "${BASE}/api/v1/station/${SLUG}") || return 1
               node -e '
                 const d = JSON.parse(process.argv[1]);
                 if (!Array.isArray(d.serviceLines) || d.serviceLines.length === 0) process.exit(1);
@@ -419,12 +433,12 @@ jobs:
             sleep 5
           done
 
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5 6; do
             if check_endpoints "${WORKERS_DEV_URL}"; then
               exit 0
             fi
             echo "Fallback attempt $i: waiting for workers.dev propagation..."
-            sleep 5
+            sleep 10
           done
 
           echo "::error::Both waitgrade.org and ${WORKERS_DEV_URL} smoke checks failed."
