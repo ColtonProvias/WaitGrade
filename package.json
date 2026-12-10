@@ -6,7 +6,7 @@
   "description": "Calm, rider-first transit convenience grading (A-F) and GTFS evaluator deployed on Cloudflare Workers.",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "tsx scripts/changelog-rss.ts --ensure && astro build",
     "preview": "astro build && astro preview",
     "deploy": "astro build && wrangler deploy --config dist/server/wrangler.json",
     "cf-typegen": "wrangler types",

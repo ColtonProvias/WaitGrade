@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import type {
   AgenciesDirectoryData,
+  ChangelogData,
   SiteIndex,
   StationHubSnapshot,
   TripSnapshot,
@@ -14,6 +15,7 @@ const storageState = {
   index: null as SiteIndex | null,
   agencies: null as AgenciesDirectoryData | null,
   feedState: null as EdgeFeedState | null,
+  changelog: null as ChangelogData | null,
   jsonMap: new Map<string, unknown>(),
 };
 
@@ -28,6 +30,7 @@ vi.mock('../src/data/edge-storage.js', () => ({
     storageState.index ? {value: storageState.index, loadedAt: 1} : null,
   loadEdgeAgencies: async () => storageState.agencies,
   loadEdgeFeedState: async () => storageState.feedState,
+  loadEdgeChangelog: async () => storageState.changelog,
   loadEdgeBytes: async () => null,
   loadEdgeJson: async (_req: Request, rel: string) =>
     storageState.jsonMap.get(rel) ?? null,
@@ -893,6 +896,74 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       storageState.index = prevIndex;
       storageState.agencies = prevAgencies;
       storageState.feedState = prevFeedState;
+    }
+  });
+
+  it('serves /api/v1/changes with caching, ETag 304, CORS, and 503 fallback', async () => {
+    const changesApi = await import('../src/pages/api/v1/changes.js');
+    const prevChangelog = storageState.changelog;
+    try {
+      storageState.changelog = null;
+      const missingRes = await changesApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/changes'),
+      } as never);
+      expect(missingRes.status).toBe(503);
+
+      storageState.changelog = {
+        schemaVersion: 1,
+        specVersion: '0.3',
+        lastCheckedAt: '2026-12-10T09:00:00.000Z',
+        lastChangedAt: '2026-12-10T09:00:00.000Z',
+        feedsCheckedCount: 47,
+        quietUpdatesCount: 2,
+        windowDays: 7,
+        summary: {
+          upgrades: 1,
+          downgrades: 0,
+          headwayShifts: 0,
+          coverageChanges: 0,
+          feedRefreshes: 0,
+          feedErrors: 0,
+          activeFeedIds: ['bart'],
+        },
+        days: [],
+        recentHighlights: [],
+        recentChangedSlugs: {stations: {}, trips: {}},
+      };
+
+      const res = await changesApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/changes'),
+      } as never);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      expect(res.headers.get('x-waitgrade-spec')).toBe('0.3');
+      const etag = res.headers.get('etag');
+      expect(etag).toBeTruthy();
+      const body = (await res.json()) as {
+        schemaVersion: number;
+        feedsCheckedCount: number;
+        summary: {upgrades: number};
+      };
+      expect(body.schemaVersion).toBe(1);
+      expect(body.feedsCheckedCount).toBe(47);
+      expect(body.summary.upgrades).toBe(1);
+
+      const notModified = await changesApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/changes', {
+          headers: etag ? {'if-none-match': etag} : {},
+        }),
+      } as never);
+      expect(notModified.status).toBe(304);
+
+      const optsRes = await changesApi.OPTIONS({
+        request: new Request('https://waitgrade.org/api/v1/changes', {
+          method: 'OPTIONS',
+        }),
+      } as never);
+      expect(optsRes.status).toBe(204);
+      expect(optsRes.headers.get('access-control-allow-origin')).toBe('*');
+    } finally {
+      storageState.changelog = prevChangelog;
     }
   });
 });

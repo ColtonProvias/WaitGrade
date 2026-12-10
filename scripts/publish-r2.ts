@@ -103,6 +103,7 @@ async function fetchRemoteManifest(
 const POINTER_FILE_PATHS = new Set([
   'index.json',
   'agencies.json',
+  'changelog.json',
   'feed-state.json',
 ]);
 
@@ -110,7 +111,7 @@ const POINTER_FILE_PATHS = new Set([
 export interface PublishPhases {
   /** Shards, transfer graph, station hubs, and trip snapshots uploaded in Phase 1. */
   dataFiles: string[];
-  /** Pointer manifests (`index.json`, `agencies.json`, `feed-state.json`) uploaded in Phase 2. */
+  /** Pointer manifests (`index.json`, `agencies.json`, `changelog.json`, `feed-state.json`) uploaded in Phase 2. */
   pointerFiles: string[];
 }
 

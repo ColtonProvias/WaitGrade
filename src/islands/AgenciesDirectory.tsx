@@ -11,6 +11,7 @@ import {modePillHtml} from '../design-system/icons.js';
 export interface AgenciesDirectoryProps {
   data: AgenciesDirectoryData;
   initialNowMs?: number;
+  activeFeedIds?: readonly string[];
 }
 
 const MODE_OPTIONS = [
@@ -95,6 +96,7 @@ function matchesSearch(
 export function AgenciesDirectory({
   data,
   initialNowMs,
+  activeFeedIds,
 }: AgenciesDirectoryProps) {
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [modeFilter, setModeFilter] = useState<string>('ALL');
@@ -107,6 +109,11 @@ export function AgenciesDirectory({
     const parsed = Date.parse(data.generatedAt);
     return Number.isFinite(parsed) ? Math.min(Date.now(), parsed) : Date.now();
   });
+
+  const activeFeedSet = useMemo(
+    () => new Set(activeFeedIds ?? []),
+    [activeFeedIds],
+  );
 
   const activeRegions = useMemo(
     () => data.regions.filter((r) => r.feedCount > 0),
@@ -616,6 +623,15 @@ export function AgenciesDirectory({
                             >
                               Raw GTFS feed <span aria-hidden="true">↗</span>
                               <span class="sr-only"> (opens in a new tab)</span>
+                            </a>
+                          )}
+                          {activeFeedSet.has(feed.id) && (
+                            <a
+                              href={`/changes?agency=${feed.id}`}
+                              class="link agency-updated-link"
+                            >
+                              Updated this week{' '}
+                              <span aria-hidden="true">→</span>
                             </a>
                           )}
                         </div>

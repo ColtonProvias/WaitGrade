@@ -1,5 +1,9 @@
 import {env} from 'cloudflare:workers';
-import type {AgenciesDirectoryData, SiteIndex} from '../core/types.js';
+import type {
+  AgenciesDirectoryData,
+  ChangelogData,
+  SiteIndex,
+} from '../core/types.js';
 import {logEdgeEvent} from './edge-http.js';
 
 /** Isolate in-memory TTL (`5m`) balancing fresh R2 snapshots against Worker CPU cost. */
@@ -20,6 +24,12 @@ let cachedAgencies: {
   expiresAt: number;
 } | null = null;
 let agenciesInFlight: Promise<AgenciesDirectoryData | null> | null = null;
+
+let cachedChangelog: {
+  value: ChangelogData;
+  expiresAt: number;
+} | null = null;
+let changelogInFlight: Promise<ChangelogData | null> | null = null;
 
 const bytesInFlight = new Map<string, Promise<Uint8Array | null>>();
 
@@ -261,4 +271,31 @@ export async function loadEdgeAgencies(
     agenciesInFlight = null;
   });
   return agenciesInFlight;
+}
+
+/**
+ * Loads and isolate-caches (`ISOLATE_TTL_MS`) the rolling 7-day changelog manifest
+ * from `v1/changelog.json`, returning `null` when absent or malformed.
+ */
+export async function loadEdgeChangelog(
+  request: Request,
+): Promise<ChangelogData | null> {
+  const now = Date.now();
+  if (cachedChangelog && cachedChangelog.expiresAt > now) {
+    return cachedChangelog.value;
+  }
+  if (changelogInFlight) {
+    return changelogInFlight;
+  }
+  changelogInFlight = (async () => {
+    const data = await loadEdgeJson<ChangelogData>(request, 'changelog.json');
+    if (data && data.schemaVersion === 1 && Array.isArray(data.days)) {
+      cachedChangelog = {value: data, expiresAt: Date.now() + ISOLATE_TTL_MS};
+      return data;
+    }
+    return null;
+  })().finally(() => {
+    changelogInFlight = null;
+  });
+  return changelogInFlight;
 }

@@ -500,3 +500,218 @@ export interface SiteIndex {
     hasTiers: boolean;
   }>;
 }
+
+/** Compact per-route summary emitted into `v1/feed-routes.json` for system-wide line diffs. */
+export interface FeedRouteSummary {
+  id: string;
+  shortName: string;
+  mode: ModeCode;
+  wdTrips: number;
+}
+
+/** Map of feed IDs to active route summaries stored at `v1/feed-routes.json`. */
+export type FeedRoutesMap = Record<string, FeedRouteSummary[]>;
+
+/** Root cause classification distinguishing upstream GTFS schedule edits from WaitGrade changes. */
+export type ChangelogTrigger =
+  'gtfs-refresh' | 'config-update' | 'compiler-update';
+
+/** Directional badge polarity surfaced on changelog badges and cross-site pills. */
+export type ChangeDirection = 'up' | 'down' | 'changed';
+
+/** Representative service day driving a weekday or weekend WaitGrade change. */
+export type ChangeDriverDay = 'weekday' | 'saturday' | 'sunday';
+
+/** Tier 1 or Tier 2 corridor grade or notable headway shift event. */
+export interface CorridorChangeEvent {
+  id: string;
+  tier: 1 | 2;
+  kind: 'grade-up' | 'grade-down' | 'headway-up' | 'headway-down';
+  tripKey: string;
+  tripSlug: string;
+  originName: string;
+  destName: string;
+  distanceTier: DistanceTier;
+  region?: RegionId;
+  feedIds: string[];
+  operators: string[];
+  modes: ModeCode[];
+  period: 'wd' | 'we';
+  driverDay: ChangeDriverDay;
+  before: DisplayGrade;
+  after: DisplayGrade;
+  prevHEff: number | null;
+  nextHEff: number | null;
+  deltaHEff: number | null;
+  prevDate?: string;
+  nextDate?: string;
+  trigger: ChangelogTrigger;
+  date: string;
+}
+
+/** Tier 1–3 featured station hub grade/headway change or indexed station addition/removal. */
+export interface StationChangeEvent {
+  id: string;
+  tier: 1 | 2 | 3;
+  kind:
+    | 'grade-up'
+    | 'grade-down'
+    | 'headway-up'
+    | 'headway-down'
+    | 'station-added'
+    | 'station-removed';
+  code: string;
+  slug: string;
+  name: string;
+  city: string;
+  region?: RegionId;
+  distanceTier?: DistanceTier;
+  feedIds: string[];
+  services: string[];
+  modes: ModeCode[];
+  period?: 'wd' | 'we';
+  driverDay?: ChangeDriverDay;
+  before?: DisplayGrade;
+  after?: DisplayGrade;
+  prevHEff?: number | null;
+  nextHEff?: number | null;
+  deltaHEff?: number | null;
+  prevDate?: string;
+  nextDate?: string;
+  trigger: ChangelogTrigger;
+  date: string;
+}
+
+/** Tier 3 network coverage event tracking added or removed agencies and transit lines. */
+export interface CoverageChangeEvent {
+  id: string;
+  tier: 3;
+  kind: 'agency-added' | 'agency-removed' | 'line-added' | 'line-removed';
+  feedId: string;
+  feedName: string;
+  region?: RegionId;
+  routeId?: string;
+  routeShortName?: string;
+  mode?: ModeCode;
+  wdTrips?: number;
+  stationCount?: number;
+  trigger: ChangelogTrigger;
+  date: string;
+}
+
+/** Tier 4 feed refresh, curated edition bump, or prolonged upstream fetch failure. */
+export interface FeedRefreshEvent {
+  id: string;
+  tier: 4;
+  kind: 'feed-refreshed' | 'curated-updated' | 'feed-error';
+  feedId: string;
+  feedName: string;
+  region?: RegionId;
+  prevDates?: {weekday: string; saturday: string; sunday: string};
+  nextDates?: {weekday: string; saturday: string; sunday: string};
+  prevTrips?: number;
+  nextTrips?: number;
+  tripDeltaPct?: number;
+  prevEdition?: string;
+  nextEdition?: string;
+  consecutiveFailures?: number;
+  trigger: ChangelogTrigger;
+  date: string;
+}
+
+/** Exact uncapped event counts recorded inside a UTC calendar day bucket. */
+export interface ChangelogDayTotals {
+  upgrades: number;
+  downgrades: number;
+  headwayShifts: number;
+  corridorChanges: number;
+  stationChanges: number;
+  coverageChanges: number;
+  feedRefreshes: number;
+  feedErrors: number;
+  quietUpdates: number;
+}
+
+/** One UTC calendar day bucket in `v1/changelog.json`. */
+export interface ChangelogDayBucket {
+  date: string;
+  updatedAt: string;
+  triggers: ChangelogTrigger[];
+  gitSha?: string;
+  totals: ChangelogDayTotals;
+  corridorChanges: CorridorChangeEvent[];
+  stationChanges: StationChangeEvent[];
+  lineChanges: CoverageChangeEvent[];
+  feedRefreshes: FeedRefreshEvent[];
+}
+
+/** Compact Tier 1–3 highlight retained up to 30 days for quiet-week display. */
+export interface ChangelogHighlight {
+  id: string;
+  date: string;
+  tier: 1 | 2 | 3;
+  category: 'corridor' | 'station' | 'coverage';
+  kind:
+    | 'grade-up'
+    | 'grade-down'
+    | 'headway-up'
+    | 'headway-down'
+    | 'station-added'
+    | 'station-removed'
+    | 'agency-added'
+    | 'agency-removed'
+    | 'line-added'
+    | 'line-removed';
+  title: string;
+  subtitle: string;
+  href: string;
+  region?: RegionId;
+  feedIds: string[];
+  before?: DisplayGrade;
+  after?: DisplayGrade;
+  deltaHEff?: number | null;
+  period?: 'wd' | 'we';
+  driverDay?: ChangeDriverDay;
+  prevDate?: string;
+  nextDate?: string;
+  trigger: ChangelogTrigger;
+}
+
+/** Minimal badge hint for `/` / `/trip/*` / `/station/*` cross-site 7-day freshness pills. */
+export interface RecentChangedBadge {
+  dir: ChangeDirection;
+  date: string;
+}
+
+/** Daily count of suppressed zero-impact upstream archive repacks within the rolling window. */
+export interface QuietArchiveRecord {
+  date: string;
+  count: number;
+}
+
+/** Rolling 7-day site-wide changelog manifest published at `v1/changelog.json`. */
+export interface ChangelogData {
+  schemaVersion: 1;
+  specVersion: '0.3';
+  lastCheckedAt: string;
+  lastChangedAt: string | null;
+  feedsCheckedCount: number;
+  quietUpdatesCount: number;
+  windowDays: 7;
+  quietArchiveDays?: QuietArchiveRecord[];
+  summary: {
+    upgrades: number;
+    downgrades: number;
+    headwayShifts: number;
+    coverageChanges: number;
+    feedRefreshes: number;
+    feedErrors: number;
+    activeFeedIds: string[];
+  };
+  days: ChangelogDayBucket[];
+  recentHighlights: ChangelogHighlight[];
+  recentChangedSlugs: {
+    stations: Record<string, RecentChangedBadge>;
+    trips: Record<string, RecentChangedBadge>;
+  };
+}

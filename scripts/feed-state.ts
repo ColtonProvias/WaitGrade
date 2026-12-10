@@ -18,6 +18,8 @@ export interface FeedStateEntry {
 /** Root structure persisted at `v1/feed-state.json` and `.cache/feeds/feed-state.json`. */
 export interface FeedStateFile {
   specVersion: '0.3' | '0.2' | '0.1';
+  configSha256?: string;
+  gitSha?: string;
   feeds: Record<string, FeedStateEntry>;
 }
 
@@ -145,6 +147,12 @@ export function parseFeedStateJson(raw: string): FeedStateFile {
       : SPEC_VERSION;
   return {
     specVersion,
+    ...(typeof parsed.configSha256 === 'string' && parsed.configSha256
+      ? {configSha256: parsed.configSha256}
+      : {}),
+    ...(typeof parsed.gitSha === 'string' && parsed.gitSha
+      ? {gitSha: parsed.gitSha}
+      : {}),
     feeds: parsed.feeds,
   };
 }
@@ -160,6 +168,8 @@ export function serializeFeedStateJson(state: FeedStateFile): string {
   }
   const canonical: FeedStateFile = {
     specVersion: SPEC_VERSION,
+    ...(state.configSha256 ? {configSha256: state.configSha256} : {}),
+    ...(state.gitSha ? {gitSha: state.gitSha} : {}),
     feeds: sortedFeeds,
   };
   return `${JSON.stringify(canonical, null, 2)}\n`;

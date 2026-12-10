@@ -1,6 +1,8 @@
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+import {ensureBaselineChangelog} from './changelog-diff.js';
+import {writeChangelogAtomXml} from './changelog-rss.js';
 import {
   DEFAULT_DATA_V1_DIR,
   REPO_ROOT,
@@ -60,6 +62,11 @@ function main(): void {
     cwd: REPO_ROOT,
     stdio: 'inherit',
   });
+
+  ensureBaselineChangelog(outRoot);
+  if (outRoot === DEFAULT_DATA_V1_DIR) {
+    writeChangelogAtomXml(outRoot, join(REPO_ROOT, 'public', 'changes.xml'));
+  }
 }
 
 main();

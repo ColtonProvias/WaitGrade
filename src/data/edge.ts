@@ -49,6 +49,7 @@ export {
   type EdgeFeedStateEntry,
   loadEdgeAgencies,
   loadEdgeBytes,
+  loadEdgeChangelog,
   loadEdgeFeedState,
   loadEdgeIndex,
   loadEdgeJson,

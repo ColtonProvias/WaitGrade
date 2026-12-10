@@ -1,13 +1,14 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {AgenciesDirectory} from '../islands/AgenciesDirectory.tsx';
-import {getAgenciesDirectory} from '../data/local.js';
+import {getAgenciesDirectory, getChangelogData} from '../data/local.js';
 import {modePillHtml} from '../design-system/icons.js';
 import type {GradeDistribution} from '../core/types.js';
 
 export const prerender = true;
 
 const data = getAgenciesDirectory();
+const changelog = getChangelogData();
 const parsedGen = Date.parse(data.generatedAt);
 const buildReferenceNowMs = Number.isFinite(parsedGen)
   ? Math.min(Date.now(), parsedGen)
@@ -121,6 +122,7 @@ function formatGradeSummary(dist: GradeDistribution): string {
         client:load
         data={data}
         initialNowMs={buildReferenceNowMs}
+        activeFeedIds={changelog.summary.activeFeedIds}
       />
 
       <section
@@ -433,6 +435,14 @@ function formatGradeSummary(dist: GradeDistribution): string {
         <div class="agencies-api-links mono">
           <a href="/api/v1/agencies" class="link">
             /api/v1/agencies
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/api/v1/changes" class="link">
+            /api/v1/changes
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/changes.xml" class="link">
+            /changes.xml
           </a>
           <span aria-hidden="true">·</span>
           <a href="/api/v1/sources" class="link">

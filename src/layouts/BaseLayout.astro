@@ -10,7 +10,7 @@ import {waitgradeLogoSvg} from '../design-system/logo.js';
 export interface Props {
   title: string;
   description?: string;
-  activeNav?: 'home' | 'stations' | 'agencies' | 'about' | 'none';
+  activeNav?: 'home' | 'stations' | 'agencies' | 'changes' | 'about' | 'none';
   whiteBg?: boolean;
   ogImage?: string;
   ogImageAlt?: string;
@@ -43,6 +43,12 @@ const year = new Date().getFullYear();
     ) : (
       <link rel="canonical" href={canonicalUrl} />
     )}
+    <link
+      rel="alternate"
+      type="application/atom+xml"
+      title="WaitGrade Recent Changes"
+      href="/changes.xml"
+    />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="WaitGrade" />
     <meta property="og:title" content={title} />
@@ -91,6 +97,13 @@ const year = new Date().getFullYear();
             Agencies
           </a>
           <a
+            href="/changes"
+            aria-current={activeNav === 'changes' ? 'page' : undefined}
+            class={`calm-nav-link${activeNav === 'changes' ? ' is-active' : ''}`}
+          >
+            Changes
+          </a>
+          <a
             href="/about"
             aria-current={activeNav === 'about' ? 'page' : undefined}
             class={`calm-nav-link${activeNav === 'about' ? ' is-active' : ''}`}
@@ -127,6 +140,14 @@ const year = new Date().getFullYear();
           <a href="/agencies" class="link">
             {' '}
             Agencies &amp; Sources{' '}
+          </a>
+          <a href="/changes" class="link">
+            {' '}
+            Recent Changes{' '}
+          </a>
+          <a href="/changes.xml" class="link">
+            {' '}
+            RSS{' '}
           </a>
           <a href="/about" class="link">
             {' '}

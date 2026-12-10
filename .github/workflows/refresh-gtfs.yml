@@ -2,7 +2,7 @@ name: Refresh GTFS Snapshots & Deploy
 
 on:
   schedule:
-    - cron: '0 9 * * 1'
+    - cron: '0 9 * * *'
   workflow_dispatch:
 
 jobs:
@@ -65,10 +65,19 @@ jobs:
           npm run build:wasm
           cargo build --release --manifest-path tools/gtfs-compiler/Cargo.toml
 
-      - name: Pull baseline snapshots so unchanged feeds retain existing shards
-        run: npm run pull:data || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
+      - name: Pull baseline snapshots (prefer R2 to avoid CDN cache skew)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            npm run pull:data -- --r2 || npm run pull:data || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
+          else
+            npm run pull:data || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
+          fi
 
-      - name: Incremental feed refresh (ETag / SHA-256, dry-run before gating)
+      - name: Incremental feed refresh & 7-day changelog diff
+        id: refresh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -79,18 +88,39 @@ jobs:
           else
             npm run refresh:gtfs
           fi
+          MATERIAL=$(node -e '
+            const fs = require("node:fs");
+            const p = ".cache/feeds/refresh-outcome.json";
+            if (!fs.existsSync(p)) { console.log("true"); process.exit(0); }
+            const d = JSON.parse(fs.readFileSync(p, "utf8"));
+            console.log(d.materialChanges ? "true" : "false");
+          ')
+          echo "material_changes=${MATERIAL}" >> "$GITHUB_OUTPUT"
 
-      - name: Run lint, typecheck, unit tests & production build
+      - name: Run Cargo workspace & live-snapshot parity tests
+        env:
+          CI: 'true'
+          WAITGRADE_REQUIRE_SNAPSHOTS: '1'
+        run: cargo test --workspace
+
+      - name: Run lint, Python lint, typecheck, unit tests & production build
         env:
           WAITGRADE_FEEDS_DIR: ${{ github.workspace }}/.cache/feeds
         run: |
+          python3 -m venv /tmp/pw-venv
+          /tmp/pw-venv/bin/pip install --quiet playwright ruff
+          /tmp/pw-venv/bin/playwright install chromium --with-deps
           npm run cf-typegen
           npm run lint
+          PATH="/tmp/pw-venv/bin:$PATH" npm run lint:py
           npm run typecheck
           npm test
           npm run build
 
-      - name: Sync snapshots, upload feed-state.json & deploy Worker (when credentials configured)
+      - name: Run Chromium E2E & axe-core accessibility verification
+        run: PATH="/tmp/pw-venv/bin:$PATH" npm run verify:e2e
+
+      - name: Sync snapshots, upload feed-state.json & conditionally deploy Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -106,4 +136,45 @@ jobs:
               --content-type application/json \
               --remote
           fi
-          npx wrangler deploy --config dist/server/wrangler.json
+          if [ "${{ steps.refresh.outputs.material_changes }}" = "true" ]; then
+            npx wrangler deploy --config dist/server/wrangler.json
+          else
+            echo "No material changes today; updated R2 feed-state/changelog only and skipped wrangler deploy."
+            exit 0
+          fi
+
+      - name: Smoke-check live endpoints after material deployment
+        if: steps.refresh.outputs.material_changes == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            exit 0
+          fi
+          check_endpoints() {
+            local BASE="$1"
+            curl -fsSL "${BASE}/api/v1/health" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (!d.ok) process.exit(1);' || return 1
+            curl -fsSL "${BASE}/changes" >/dev/null || return 1
+            curl -fsSL "${BASE}/changes.xml" | grep -q "<feed" || return 1
+            curl -fsSL "${BASE}/api/v1/changes" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (d.schemaVersion !== 1 || !d.lastCheckedAt) process.exit(1);' || return 1
+            curl -fsSL "${BASE}/agencies" >/dev/null || return 1
+            curl -fsSL "${BASE}/api/v1/station/usbrl-ctburlingame" >/dev/null || return 1
+            curl -fsSL "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv" >/dev/null || return 1
+            return 0
+          }
+          for i in 1 2 3; do
+            if check_endpoints "https://waitgrade.org"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          for i in 1 2 3 4 5 6; do
+            if check_endpoints "${WORKERS_DEV_URL}"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Post-refresh live smoke checks failed."
+          exit 1

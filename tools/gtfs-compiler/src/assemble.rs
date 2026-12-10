@@ -1302,6 +1302,15 @@ struct AgenciesDirectoryOut {
     curated: Vec<CuratedAgencyOut>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedRouteSummaryOut {
+    id: String,
+    short_name: String,
+    mode: ModeCode,
+    wd_trips: usize,
+}
+
 #[inline]
 fn mode_order_rank(m: ModeCode) -> u8 {
     match m {
@@ -1474,6 +1483,21 @@ pub fn compile_single_feed(
     Ok(())
 }
 
+fn preserve_existing_changelog(out_root: &Path, staging_root: &Path) -> Result<(), String> {
+    let prev_changelog = out_root.join("changelog.json");
+    let staged_changelog = staging_root.join("changelog.json");
+    if prev_changelog.is_file() && !staged_changelog.exists() {
+        fs::copy(&prev_changelog, &staged_changelog).map_err(|e| {
+            format!(
+                "failed preserving {} into {}: {e}",
+                prev_changelog.display(),
+                staged_changelog.display()
+            )
+        })?;
+    }
+    Ok(())
+}
+
 pub fn run_compile(
     config: &LoadedDataConfig,
     input: CompileInput<'_>,
@@ -1519,6 +1543,11 @@ pub fn run_compile_with_feed_state(
         &feed_state_map,
     );
     if let Err(err) = res {
+        let _ = fs::remove_dir_all(&staging_root);
+        return Err(err);
+    }
+
+    if let Err(err) = preserve_existing_changelog(out_root, &staging_root) {
         let _ = fs::remove_dir_all(&staging_root);
         return Err(err);
     }
@@ -2735,9 +2764,16 @@ fn run_compile_staged(
         }
     }
 
+    let mut feed_routes_map = BTreeMap::<String, Vec<FeedRouteSummaryOut>>::new();
     let mut agencies_feeds: Vec<AgencyDirectoryEntryOut> = Vec::with_capacity(sorted_feeds.len());
     for f_cfg in &sorted_feeds {
         let sh = &feed_shards[&f_cfg.id];
+        let mut wd_counts = vec![0usize; sh.routes.len()];
+        for tr in &sh.weekday {
+            if let Some(c) = wd_counts.get_mut(tr.route_idx as usize) {
+                *c += 1;
+            }
+        }
         let used_route_indices: HashSet<u16> = sh
             .weekday
             .iter()
@@ -2745,12 +2781,48 @@ fn run_compile_staged(
             .chain(sh.sunday.iter())
             .map(|t| t.route_idx)
             .collect();
+        let mut route_summaries = Vec::new();
         let mut mode_set = HashSet::<ModeCode>::new();
         for (idx, route) in sh.routes.iter().enumerate() {
             if used_route_indices.contains(&(idx as u16)) {
                 mode_set.insert(route.mode);
             }
+            if used_route_indices.is_empty() || used_route_indices.contains(&(idx as u16)) {
+                let short_name = route
+                    .display_short_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| {
+                        let s = route.short_name.trim();
+                        if s.is_empty() {
+                            None
+                        } else {
+                            Some(s)
+                        }
+                    })
+                    .or_else(|| {
+                        let s = route.long_name.trim();
+                        if s.is_empty() {
+                            None
+                        } else {
+                            Some(s)
+                        }
+                    })
+                    .unwrap_or_else(|| route.id.as_str())
+                    .to_string();
+                route_summaries.push(FeedRouteSummaryOut {
+                    id: route.id.clone(),
+                    short_name,
+                    mode: route.mode,
+                    wd_trips: wd_counts[idx],
+                });
+            }
         }
+        route_summaries.sort_by(|a, b| {
+            js_locale_cmp(&a.id, &b.id).then_with(|| js_locale_cmp(&a.short_name, &b.short_name))
+        });
+        feed_routes_map.insert(f_cfg.id.clone(), route_summaries);
         let mut modes: Vec<ModeCode> = if mode_set.len() <= 1 {
             vec![f_cfg.mode]
         } else {
@@ -2904,6 +2976,9 @@ fn run_compile_staged(
     let agencies_bytes = to_js_json_bytes(&agencies_dir)?;
     write_json("agencies.json", &agencies_bytes, 250 * 1024)?;
 
+    let feed_routes_bytes = to_js_json_bytes(&feed_routes_map)?;
+    write_json("feed-routes.json", &feed_routes_bytes, 150 * 1024)?;
+
     println!(
         "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
         file_count,
@@ -3020,5 +3095,42 @@ mod tests {
             clean_auto_station_name("SAN JOSE DIRIDON STATION", &[]),
             "San Jose Diridon"
         );
+    }
+
+    #[test]
+    fn feed_route_summary_serializes_camel_case() {
+        let item = FeedRouteSummaryOut {
+            id: "RED".to_string(),
+            short_name: "Red Line".to_string(),
+            mode: ModeCode::Metro,
+            wd_trips: 312,
+        };
+        let val = serde_json::to_value(&item).expect("serialize FeedRouteSummaryOut");
+        assert_eq!(val["id"], "RED");
+        assert_eq!(val["shortName"], "Red Line");
+        assert_eq!(val["mode"], "METRO");
+        assert_eq!(val["wdTrips"], 312);
+    }
+
+    #[test]
+    fn preserve_existing_changelog_copies_prior_file_across_swap() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let tmp_root = std::env::temp_dir().join(format!("wg-assemble-cl-{nanos}"));
+        let out_dir = tmp_root.join("v1");
+        let staging_dir = tmp_root.join("v1.tmp");
+        fs::create_dir_all(&out_dir).expect("mkdir out");
+        fs::create_dir_all(&staging_dir).expect("mkdir staging");
+
+        let expected = br#"{"schemaVersion":1,"days":[]}"#;
+        fs::write(out_dir.join("changelog.json"), expected).expect("write changelog");
+
+        preserve_existing_changelog(&out_dir, &staging_dir).expect("preserve");
+        let copied = fs::read(staging_dir.join("changelog.json")).expect("read staged changelog");
+        assert_eq!(copied, expected);
+
+        let _ = fs::remove_dir_all(&tmp_root);
     }
 }
