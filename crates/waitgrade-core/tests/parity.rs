@@ -1502,3 +1502,274 @@ fn wave1_raptor_modal_transfers_directional_bottleneck_and_singular_grammar() {
     );
 }
 
+#[test]
+fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() {
+    // Reproduces usnyc-tsq -> usnyc-usq: mostly direct service with a kept timed transfer
+    // whose 1-decimal rounded H_eff and grade match direct-only.
+    let mut wd_trips = Vec::new();
+    for k in 0..180 {
+        wd_trips.push(CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 0,
+            dep_off_idx: 0,
+            t0: 360.0 + (k as f64) * 6.0,
+            arr_off_idx: None,
+        });
+    }
+    let sat_sun_trips = wd_trips.clone();
+    // Supplemental 1-transfer connection at 12:00 (O -> Transfer Hub -> D, eff_arr 736 < 740, > 734)
+    wd_trips.push(CompactTripTuple {
+        route_idx: 1,
+        pattern_idx: 1,
+        dep_off_idx: 1,
+        t0: 720.0,
+        arr_off_idx: None,
+    });
+    wd_trips.push(CompactTripTuple {
+        route_idx: 2,
+        pattern_idx: 2,
+        dep_off_idx: 1,
+        t0: 727.0,
+        arr_off_idx: None,
+    });
+
+    let shard = LoadedShard::from_json_shard(&FeedScheduleShard {
+        feed_id: "metro".to_string(),
+        name: "Metro".to_string(),
+        default_mode: ModeCode::Metro,
+        allow_transfers: true,
+        tz_offset_min: -300,
+        is_multi_timezone: false,
+        default_service_class: waitgrade_core::types::DefaultServiceClass::Urban,
+        dates: ServiceDates {
+            weekday: "2026-12-09".to_string(),
+            saturday: "2026-12-12".to_string(),
+            sunday: "2026-12-13".to_string(),
+        },
+        calendar_end_date: None,
+        stops: vec![
+            FeedStopRecord {
+                id: "O".to_string(),
+                code: None,
+                slug: "o".to_string(),
+                name: "Origin Hub".to_string(),
+                lat: 40.000,
+                lon: -75.000,
+                tz_offset_min: None,
+            },
+            FeedStopRecord {
+                id: "H".to_string(),
+                code: None,
+                slug: "h".to_string(),
+                name: "Transfer Hub".to_string(),
+                lat: 40.005,
+                lon: -75.005,
+                tz_offset_min: None,
+            },
+            FeedStopRecord {
+                id: "D".to_string(),
+                code: None,
+                slug: "d".to_string(),
+                name: "Dest Hub".to_string(),
+                lat: 40.010,
+                lon: -75.000,
+                tz_offset_min: None,
+            },
+        ],
+        routes: vec![
+            FeedRouteRecord {
+                id: "EXP".to_string(),
+                short_name: "Express".to_string(),
+                long_name: "Express".to_string(),
+                mode: ModeCode::Metro,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: None,
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: None,
+            },
+            FeedRouteRecord {
+                id: "L1".to_string(),
+                short_name: "Line 1".to_string(),
+                long_name: "Line 1".to_string(),
+                mode: ModeCode::Metro,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: None,
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: None,
+            },
+            FeedRouteRecord {
+                id: "L2".to_string(),
+                short_name: "Line 2".to_string(),
+                long_name: "Line 2".to_string(),
+                mode: ModeCode::Metro,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: None,
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: None,
+            },
+        ],
+        patterns: vec![vec![0, 2], vec![0, 1], vec![1, 2]],
+        pattern_flags: None,
+        offsets: vec![vec![0.0, 20.0], vec![0.0, 5.0]],
+        weekday: wd_trips,
+        saturday: sat_sun_trips.clone(),
+        sunday: sat_sun_trips,
+    })
+    .expect("load synth metro shard");
+
+    let snap = evaluate_trip_across_shards(
+        Some("TST-O"),
+        "tst-o",
+        "Origin Hub",
+        Some("TST-D"),
+        "tst-d",
+        "Dest Hub",
+        &[TripShardEntry {
+            shard: &shard,
+            orig_stop_ids: vec!["O".to_string()],
+            dest_stop_ids: vec!["D".to_string()],
+        }],
+    )
+    .expect("evaluate mixed direct + transfer trip");
+
+    assert_eq!(snap.combined.summary.weekday_grade, snap.combined.summary.direct_weekday_grade);
+    assert_eq!(snap.combined.summary.weekday_h_eff, snap.combined.summary.direct_weekday_h_eff);
+    assert_eq!(snap.combined.summary.weekend_grade, snap.combined.summary.direct_weekend_grade);
+    assert_eq!(snap.combined.summary.weekend_h_eff, snap.combined.summary.direct_weekend_h_eff);
+    assert_eq!(snap.combined.weekday.transfer_kept, 1);
+    assert_eq!(snap.combined.tagline, "Metro · direct + timed transfer");
+
+    let ts = snap
+        .transfer_summary
+        .expect("transfer_summary must populate whenever transfers are kept");
+    assert_eq!(ts.typical_transfers, 0);
+    assert_eq!(
+        ts.transfer_hubs.as_deref(),
+        Some(&["Transfer Hub".to_string()][..])
+    );
+    assert!(
+        ts.calculation_note
+            .as_deref()
+            .unwrap_or("")
+            .contains("Transfer Hub"),
+        "calculation_note must mention Transfer Hub: {:?}",
+        ts.calculation_note
+    );
+    assert_eq!(ts.representative_legs.len(), 2);
+    assert_eq!(
+        ts.representative_legs[0]
+            .transfer_after
+            .as_ref()
+            .map(|t| t.at_stop_name.as_str()),
+        Some("Transfer Hub")
+    );
+}
+
+#[test]
+fn same_feed_combined_tagline_reflects_actual_kept_transfers_and_direct_service() {
+    let direct_only_shard = make_synth_shard(
+        "m-dir",
+        "Metro Direct",
+        ModeCode::Metro,
+        -300,
+        vec![
+            ("O", "Origin", 40.000, -75.000),
+            ("D", "Dest", 40.010, -75.000),
+        ],
+        vec![("EXP", "Express")],
+        vec![vec![0, 1]],
+        vec![vec![0.0, 8.0]],
+        (0..20)
+            .map(|k| CompactTripTuple {
+                route_idx: 0,
+                pattern_idx: 0,
+                dep_off_idx: 0,
+                t0: 420.0 + (k as f64) * 30.0,
+                arr_off_idx: None,
+            })
+            .collect(),
+    );
+    let dir_snap = evaluate_trip_across_shards(
+        Some("TST-O"),
+        "tst-o",
+        "Origin",
+        Some("TST-D"),
+        "tst-d",
+        "Dest",
+        &[TripShardEntry {
+            shard: &direct_only_shard,
+            orig_stop_ids: vec!["O".to_string()],
+            dest_stop_ids: vec!["D".to_string()],
+        }],
+    )
+    .expect("direct-only trip");
+    assert_eq!(dir_snap.combined.tagline, "Metro Direct · direct service");
+    assert!(dir_snap.transfer_summary.is_none());
+
+    let mut xfer_trips = Vec::new();
+    for k in 0..10 {
+        let base = 420.0 + (k as f64) * 30.0;
+        xfer_trips.push(CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 0,
+            dep_off_idx: 0,
+            t0: base,
+            arr_off_idx: None,
+        });
+        xfer_trips.push(CompactTripTuple {
+            route_idx: 1,
+            pattern_idx: 1,
+            dep_off_idx: 0,
+            t0: base + 8.0,
+            arr_off_idx: None,
+        });
+    }
+    let xfer_only_shard = make_synth_shard(
+        "m-xfer",
+        "Metro Xfer",
+        ModeCode::Metro,
+        -300,
+        vec![
+            ("O", "Origin", 40.000, -75.000),
+            ("H", "Central Hub", 40.005, -75.005),
+            ("D", "Dest", 40.010, -75.000),
+        ],
+        vec![("L1", "Line 1"), ("L2", "Line 2")],
+        vec![vec![0, 1], vec![1, 2]],
+        vec![vec![0.0, 5.0]],
+        xfer_trips,
+    );
+    let xfer_snap = evaluate_trip_across_shards(
+        Some("TST-O"),
+        "tst-o",
+        "Origin",
+        Some("TST-D"),
+        "tst-d",
+        "Dest",
+        &[TripShardEntry {
+            shard: &xfer_only_shard,
+            orig_stop_ids: vec!["O".to_string()],
+            dest_stop_ids: vec!["D".to_string()],
+        }],
+    )
+    .expect("transfer-only trip");
+    assert_eq!(xfer_snap.combined.tagline, "Metro Xfer · timed transfer");
+    assert!(xfer_snap.transfer_summary.is_some());
+}
+
+

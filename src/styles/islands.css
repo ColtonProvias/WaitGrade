@@ -664,9 +664,18 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 12px 16px;
   justify-content: space-between;
   margin-bottom: 18px;
+}
+
+.trip-header-main {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.trip-header-badge {
+  flex-shrink: 0;
 }
 
 .trip-header-meta {
@@ -2254,7 +2263,9 @@
 .trip-reverse-btn {
   display: inline-flex;
   font-size: 0.75rem;
+  font-weight: 700;
   gap: 5px;
+  padding: 3px 9px;
 }
 
 .trip-explain-title-group {
@@ -2264,11 +2275,36 @@
   gap: 10px;
 }
 
+.trip-card-footer {
+  align-items: center;
+  border-top: 1px solid var(--bg-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
 .trip-symbol-key {
   color: var(--ink-muted);
+  flex: 1 1 320px;
   font-size: 0.75rem;
   line-height: 1.5;
-  margin: 10px 0 0;
+  margin: 0;
+}
+
+.trip-card-actions {
+  align-items: center;
+  display: inline-flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.trip-action-sep {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
 }
 
 .share-drawer {
