@@ -2273,14 +2273,6 @@
   padding-left: 16px;
 }
 
-.trip-reverse-btn {
-  display: inline-flex;
-  font-size: 0.75rem;
-  font-weight: 700;
-  gap: 5px;
-  padding: 3px 9px;
-}
-
 .trip-explain-title-group {
   align-items: center;
   display: flex;
@@ -3296,7 +3288,6 @@
   .trip-csv-btn,
   .trip-day-switch-btn,
   .trip-footer-links a,
-  .trip-reverse-btn,
   .trip-share-btn {
     align-items: center;
     display: inline-flex;
