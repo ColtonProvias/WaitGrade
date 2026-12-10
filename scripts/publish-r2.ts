@@ -100,6 +100,90 @@ async function fetchRemoteManifest(
   }
 }
 
+const POINTER_FILE_PATHS = new Set(['index.json', 'feed-state.json']);
+
+/** Grouped relative snapshot paths for phased atomic R2 publishing. */
+export interface PublishPhases {
+  /** Shards, transfer graph, station hubs, and trip snapshots uploaded in Phase 1. */
+  dataFiles: string[];
+  /** Pointer manifests (`index.json`, `feed-state.json`) uploaded in Phase 2. */
+  pointerFiles: string[];
+}
+
+/** Options for {@link executePublishPhases} implementing strict 3-phase R2 rollout. */
+export interface ExecutePublishPhasesOptions {
+  /** Relative paths of changed files to upload (excluding `manifest.json`). */
+  filesToUploadRel: readonly string[];
+  /** Relative paths of obsolete R2 objects to delete after pointers update. */
+  staleToDelete: readonly string[];
+  /** Callback uploading a single relative path to the target bucket. */
+  uploadFile: (rel: string) => Promise<void>;
+  /** Callback deleting a single stale relative path from the target bucket. */
+  deleteFile: (rel: string) => Promise<void>;
+  /** Callback uploading `manifest.json` after all uploads and stale deletions finish. */
+  uploadManifest: () => Promise<void>;
+  /** Maximum concurrent object puts/deletes per phase (default `8`). */
+  concurrency?: number;
+}
+
+/**
+ * Compares two POSIX paths using ASCII/UTF-16 code-unit order (`<` / `>`) rather than
+ * host locale collation, keeping order consistent with `scripts/r2-diff.ts`.
+ */
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Partitions relative snapshot paths into Phase 1 data objects and Phase 2 pointer files,
+ * excluding `manifest.json` (which is always committed last after stale deletions).
+ */
+export function partitionPublishPhases(
+  relPaths: readonly string[],
+): PublishPhases {
+  const dataFiles: string[] = [];
+  const pointerFiles: string[] = [];
+  for (const raw of relPaths) {
+    const rel = raw.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!rel || rel === 'manifest.json') {
+      continue;
+    }
+    if (POINTER_FILE_PATHS.has(rel)) {
+      pointerFiles.push(rel);
+    } else {
+      dataFiles.push(rel);
+    }
+  }
+  dataFiles.sort(compareCodeUnits);
+  pointerFiles.sort(compareCodeUnits);
+  return {dataFiles, pointerFiles};
+}
+
+/**
+ * Executes strict 3-phase R2 snapshot publishing:
+ * Phase 1 uploads payload objects (shards, transfer graph, hubs, trips);
+ * Phase 2 uploads pointer manifests (`index.json`, `feed-state.json`);
+ * Phase 3 prunes stale objects and uploads `manifest.json` last.
+ */
+export async function executePublishPhases(
+  opts: ExecutePublishPhasesOptions,
+): Promise<void> {
+  const concurrency = opts.concurrency ?? 8;
+  const {dataFiles, pointerFiles} = partitionPublishPhases(
+    opts.filesToUploadRel,
+  );
+  if (dataFiles.length > 0) {
+    await runWithConcurrency(dataFiles, concurrency, opts.uploadFile);
+  }
+  for (const rel of pointerFiles) {
+    await opts.uploadFile(rel);
+  }
+  if (opts.staleToDelete.length > 0) {
+    await runWithConcurrency(opts.staleToDelete, concurrency, opts.deleteFile);
+  }
+  await opts.uploadManifest();
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const args = new Set(argv);
@@ -114,8 +198,15 @@ async function main(): Promise<void> {
   const modeLabel = useRemote ? 'remote' : useLocal ? 'local' : 'dry-run';
 
   const snapshotFiles = collectSnapshotFiles(dataRoot)
-    .filter((abs) => relative(dataRoot, abs) !== 'manifest.json')
-    .sort((a, b) => relative(dataRoot, a).localeCompare(relative(dataRoot, b)));
+    .filter(
+      (abs) => relative(dataRoot, abs).replace(/\\/g, '/') !== 'manifest.json',
+    )
+    .sort((a, b) =>
+      compareCodeUnits(
+        relative(dataRoot, a).replace(/\\/g, '/'),
+        relative(dataRoot, b).replace(/\\/g, '/'),
+      ),
+    );
 
   const filesMap: Record<string, ManifestEntry> = {};
   let totalBytes = 0;
@@ -192,7 +283,11 @@ async function main(): Promise<void> {
   }
 
   const scopeFlag = useRemote ? '--remote' : '--local';
-  let filesToUpload = snapshotFiles;
+  const relToAbs = new Map<string, string>();
+  for (const abs of snapshotFiles) {
+    relToAbs.set(relative(dataRoot, abs).replace(/\\/g, '/'), abs);
+  }
+  let filesToUploadRel = Array.from(relToAbs.keys()).sort(compareCodeUnits);
   let staleToDelete: string[] = [];
 
   if (remoteManifest) {
@@ -203,19 +298,16 @@ async function main(): Promise<void> {
     if (plan.toDelete.length > 0 && plan.pruneBlockedReason) {
       throw new Error(plan.pruneBlockedReason);
     }
-    const uploadSet = new Set(plan.toUpload);
-    filesToUpload = snapshotFiles.filter((abs) =>
-      uploadSet.has(relative(dataRoot, abs).replace(/\\/g, '/')),
-    );
+    filesToUploadRel = plan.toUpload;
     staleToDelete = plan.toDelete;
-    if (filesToUpload.length === 0 && staleToDelete.length === 0) {
+    if (filesToUploadRel.length === 0 && staleToDelete.length === 0) {
       console.log(
         `[publish-r2:${modeLabel}] All ${snapshotFiles.length} snapshot files already up to date in r2://${R2_BUCKET_NAME}/v1/ (0 uploads, 0 deletes); skipping manifest rewrite.`,
       );
       return;
     }
     console.log(
-      `[publish-r2:${modeLabel}] Uploading ${filesToUpload.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s)...`,
+      `[publish-r2:${modeLabel}] Uploading ${filesToUploadRel.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s)...`,
     );
   } else if (useRemote && !forceAll) {
     console.log(
@@ -223,28 +315,25 @@ async function main(): Promise<void> {
     );
   }
 
-  if (filesToUpload.length > 0) {
-    let uploaded = 0;
-    await runWithConcurrency(filesToUpload, 8, async (abs) => {
-      const rel = relative(dataRoot, abs).replace(/\\/g, '/');
+  let uploaded = 0;
+  let deleted = 0;
+  await executePublishPhases({
+    filesToUploadRel,
+    staleToDelete,
+    uploadFile: async (rel) => {
+      const abs = relToAbs.get(rel);
+      if (!abs) {
+        throw new Error(`Missing local snapshot file for upload: ${rel}`);
+      }
       await uploadSnapshotFile(abs, rel, scopeFlag);
       uploaded++;
-      if (uploaded % 25 === 0 || uploaded === filesToUpload.length) {
+      if (uploaded % 25 === 0 || uploaded === filesToUploadRel.length) {
         console.log(
-          `[publish-r2:${modeLabel}] Uploaded ${uploaded}/${filesToUpload.length} files`,
+          `[publish-r2:${modeLabel}] Uploaded ${uploaded}/${filesToUploadRel.length} files`,
         );
       }
-    });
-  }
-
-  await uploadSnapshotFile(manifestPath, 'manifest.json', scopeFlag);
-  console.log(
-    `[publish-r2:${modeLabel}] Updated r2://${R2_BUCKET_NAME}/v1/manifest.json`,
-  );
-
-  if (staleToDelete.length > 0) {
-    let deleted = 0;
-    await runWithConcurrency(staleToDelete, 8, async (rel) => {
+    },
+    deleteFile: async (rel) => {
       await deleteRemoteObject(rel, scopeFlag);
       deleted++;
       if (deleted % 25 === 0 || deleted === staleToDelete.length) {
@@ -252,11 +341,22 @@ async function main(): Promise<void> {
           `[publish-r2:${modeLabel}] Pruned ${deleted}/${staleToDelete.length} stale object(s)`,
         );
       }
-    });
-  }
+    },
+    uploadManifest: async () => {
+      await uploadSnapshotFile(manifestPath, 'manifest.json', scopeFlag);
+      console.log(
+        `[publish-r2:${modeLabel}] Updated r2://${R2_BUCKET_NAME}/v1/manifest.json`,
+      );
+    },
+  });
 }
 
-main().catch((err) => {
-  console.error('[publish-r2] Failed:', err);
-  process.exit(1);
-});
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === resolve(import.meta.filename)
+) {
+  main().catch((err) => {
+    console.error('[publish-r2] Failed:', err);
+    process.exit(1);
+  });
+}

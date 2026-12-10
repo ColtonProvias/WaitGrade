@@ -594,6 +594,8 @@ pub struct FeedStopRecord {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz_offset_min: Option<i16>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -690,6 +692,8 @@ pub struct FeedScheduleShard {
     pub stops: Vec<FeedStopRecord>,
     pub routes: Vec<FeedRouteRecord>,
     pub patterns: Vec<Vec<usize>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_flags: Option<Vec<Vec<u8>>>,
     pub offsets: Vec<Vec<f64>>,
     pub weekday: Vec<CompactTripTuple>,
     pub saturday: Vec<CompactTripTuple>,

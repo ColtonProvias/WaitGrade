@@ -35,6 +35,13 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn require_snapshots() -> bool {
+    if env::var("WAITGRADE_REQUIRE_SNAPSHOTS").as_deref() == Ok("1") {
+        return true;
+    }
+    env::var("CI").as_deref() == Ok("true") && env::var_os("TEST_SRCDIR").is_none()
+}
+
 fn resolve_fixture(filename: &str) -> PathBuf {
     if let Ok(dir) = env::var("WAITGRADE_FIXTURES_DIR") {
         let trimmed = dir.trim();
@@ -342,6 +349,11 @@ fn parity_golden_20_corridors_from_capnp_shards() {
     let root = repo_root();
     let feeds_dir = root.join("public/data/v1/feeds");
     if !feeds_dir.exists() {
+        assert!(
+            !require_snapshots(),
+            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
+            feeds_dir.display()
+        );
         eprintln!("Skipping shard parity: public/data/v1/feeds absent");
         return;
     }
@@ -448,6 +460,11 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
     let root = repo_root();
     let v1_dir = root.join("public/data/v1");
     if !v1_dir.join("index.json").exists() {
+        assert!(
+            !require_snapshots(),
+            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
+            v1_dir.join("index.json").display()
+        );
         eprintln!("Skipping full v1 parity: public/data/v1/index.json absent");
         return;
     }
@@ -744,6 +761,7 @@ fn make_synth_shard(
                 name: sname.to_string(),
                 lat,
                 lon,
+                tz_offset_min: None,
             })
             .collect(),
         routes: routes
@@ -759,6 +777,7 @@ fn make_synth_shard(
             })
             .collect(),
         patterns,
+        pattern_flags: None,
         offsets,
         weekday: wd_trips,
         saturday: Vec::new(),
@@ -1023,6 +1042,11 @@ fn v0_3_real_shards_multihop_smoke_when_present() {
     let v1_dir = repo_root().join("public").join("data").join("v1");
     let tg_path = v1_dir.join("transfers.capnp.bin");
     if !tg_path.exists() {
+        assert!(
+            !require_snapshots(),
+            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
+            tg_path.display()
+        );
         return;
     }
     let tg = LoadedTransferGraph::from_bytes(&fs::read(&tg_path).unwrap()).unwrap();
@@ -1094,3 +1118,330 @@ fn v0_3_real_shards_multihop_smoke_when_present() {
         );
     }
 }
+
+#[test]
+fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
+    // Amtrak feed clock is ET (-300), while PT stations carry stop-level tz_offset_min = -480:
+    //  - 07:30 PT morning departure = 10:30 ET (630m ET -> 450m local PT, in AM Peak [420, 540))
+    //  - 22:30 PT late-night departure = 25:30 ET (1530m ET -> 1350m local PT, must NOT be dropped or negative)
+    let am_shard = FeedScheduleShard {
+        feed_id: "amtrak".to_string(),
+        name: "Amtrak".to_string(),
+        default_mode: ModeCode::Rail,
+        allow_transfers: true,
+        tz_offset_min: Some(-300),
+        dates: ServiceDates {
+            weekday: "2026-12-09".to_string(),
+            saturday: "2026-12-12".to_string(),
+            sunday: "2026-12-13".to_string(),
+        },
+        stops: vec![
+            FeedStopRecord {
+                id: "LAX".to_string(),
+                code: None,
+                slug: "lax".to_string(),
+                name: "Los Angeles Union".to_string(),
+                lat: 34.056,
+                lon: -118.234,
+                tz_offset_min: Some(-480),
+            },
+            FeedStopRecord {
+                id: "SBA".to_string(),
+                code: None,
+                slug: "sba".to_string(),
+                name: "Santa Barbara".to_string(),
+                lat: 34.414,
+                lon: -119.693,
+                tz_offset_min: Some(-480),
+            },
+            FeedStopRecord {
+                id: "CHI".to_string(),
+                code: None,
+                slug: "chi".to_string(),
+                name: "Chicago Union".to_string(),
+                lat: 41.878,
+                lon: -87.640,
+                tz_offset_min: Some(-360),
+            },
+        ],
+        routes: vec![FeedRouteRecord {
+            id: "PS".to_string(),
+            short_name: "Surfliner".to_string(),
+            long_name: "Pacific Surfliner".to_string(),
+            mode: ModeCode::Rail,
+            tier_slug: None,
+            tier_name: None,
+            tier_tagline: None,
+        }],
+        patterns: vec![vec![0, 1]],
+        pattern_flags: None,
+        offsets: vec![vec![0.0, 150.0]],
+        weekday: vec![
+            CompactTripTuple {
+                route_idx: 0,
+                pattern_idx: 0,
+                dep_off_idx: 0,
+                t0: 630.0, // 10:30 ET = 07:30 PT
+                arr_off_idx: None,
+            },
+            CompactTripTuple {
+                route_idx: 0,
+                pattern_idx: 0,
+                dep_off_idx: 0,
+                t0: 1530.0, // 25:30 ET = 22:30 PT
+                arr_off_idx: None,
+            },
+        ],
+        saturday: Vec::new(),
+        sunday: Vec::new(),
+    };
+    let am_loaded = LoadedShard::from_json_shard(&am_shard).expect("load amtrak");
+
+    let snap = evaluate_trip_across_shards(
+        Some("USLAX-LAX"),
+        "uslax-lax",
+        "Los Angeles Union",
+        Some("USSBA-SBA"),
+        "ussba-sba",
+        "Santa Barbara",
+        &[TripShardEntry {
+            shard: &am_loaded,
+            orig_stop_ids: vec!["LAX".to_string()],
+            dest_stop_ids: vec!["SBA".to_string()],
+        }],
+    )
+    .expect("single-feed PT Amtrak corridor");
+    assert_eq!(snap.combined.weekday.departures_mod1440, vec![450.0, 1350.0]);
+    let periods = snap.combined.weekday_periods.as_ref().expect("periods");
+    assert_eq!(periods.am_peak.count, 1, "07:30 PT falls in AM peak");
+    assert_eq!(periods.midday.count, 0, "must not evaluate in ET (10:30 ET)");
+
+    // Multi-agency RAPTOR direct boarding on Amtrak PT stop with Pacific partner feed loaded
+    let cal_loaded = make_synth_shard(
+        "metrolink",
+        "Metrolink",
+        ModeCode::Rail,
+        -480,
+        vec![("LAUS", "LA Union", 34.056, -118.234)],
+        vec![("VC", "Ventura")],
+        vec![vec![0]],
+        vec![vec![0.0]],
+        vec![],
+    );
+    let mut shards = HashMap::new();
+    shards.insert("amtrak".to_string(), &am_loaded);
+    shards.insert("metrolink".to_string(), &cal_loaded);
+    let tg = LoadedTransferGraph::from_file(&TransferGraphFile {
+        schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
+        edges: Vec::new(),
+    });
+    let orig = MultihopEndpoint {
+        code: Some("USLAX-LAX"),
+        slug: "uslax-lax",
+        name: "Los Angeles Union",
+        feed_stops: &[
+            ("metrolink".to_string(), vec!["LAUS".to_string()]),
+            ("amtrak".to_string(), vec!["LAX".to_string()]),
+        ],
+    };
+    let dest = MultihopEndpoint {
+        code: Some("USSBA-SBA"),
+        slug: "ussba-sba",
+        name: "Santa Barbara",
+        feed_stops: &[("amtrak".to_string(), vec!["SBA".to_string()])],
+    };
+    let multihop = evaluate_multihop_trip(&orig, &dest, &shards, &tg, false)
+        .expect("RAPTOR direct PT boarding");
+    assert_eq!(
+        multihop.combined.weekday.departures_mod1440,
+        vec![450.0, 1350.0]
+    );
+}
+
+#[test]
+fn wave1_is_247_weekend_requires_both_days_and_micro_quant_epsilon() {
+    use waitgrade_core::pareto::build_od_summary;
+
+    // Saturday: 24/7 Regional (every 30m overnight, every 10m daytime -> max_raw_gap <= 60m -> is_247 = true)
+    let mut sat_deps: Vec<f64> = (0..12).map(|k| k as f64 * 30.0).collect();
+    for m in (370..1440).step_by(10) {
+        sat_deps.push(m as f64);
+    }
+    // Sunday: daytime-only Regional (6h overnight gap -> is_247 = false), higher daytime frequency
+    let sun_deps: Vec<f64> = (360..=1435).step_by(7).map(|m| m as f64).collect();
+
+    let wd_m = compute_h_eff(&sat_deps, 20.0, DistanceTier::Regional);
+    let sat_m = compute_h_eff(&sat_deps, 20.0, DistanceTier::Regional);
+    let sun_m = compute_h_eff(&sun_deps, 20.0, DistanceTier::Regional);
+    assert!(sat_m.is_247);
+    assert!(sat_m.display_grade.as_str().contains('★'));
+    assert!(!sun_m.is_247);
+
+    let wd_e = waitgrade_core::types::OdDayEvaluation::from_headway(
+        wd_m,
+        Some(20.0),
+        Some(20.0),
+        sat_deps.len(),
+        0,
+        0,
+        0,
+    );
+    let sat_e = waitgrade_core::types::OdDayEvaluation::from_headway(
+        sat_m,
+        Some(20.0),
+        Some(20.0),
+        sat_deps.len(),
+        0,
+        0,
+        0,
+    );
+    let sun_e = waitgrade_core::types::OdDayEvaluation::from_headway(
+        sun_m,
+        Some(20.0),
+        Some(20.0),
+        sun_deps.len(),
+        0,
+        0,
+        0,
+    );
+    let summary = build_od_summary(&wd_e, &sat_e, &sun_e, None, None, None);
+    assert!(!summary.is_247_weekend);
+    assert!(
+        !summary.weekend_grade.as_str().contains('★'),
+        "must not award weekend ★ when Sunday lacks 24/7 service: {:?}",
+        summary.weekend_grade
+    );
+
+    let both_247 = build_od_summary(&wd_e, &sat_e, &sat_e, None, None, None);
+    assert!(both_247.is_247_weekend);
+    assert!(both_247.weekend_grade.as_str().contains('★'));
+
+    // Repeating thirds would hit 5e-7 micro-quantization rounding against 1e-7 window boundaries
+    let deps_rep = vec![100.0 / 3.0, 220.0 / 3.0, 700.0 / 3.0, 2200.0 / 3.0];
+    let rep_m = compute_h_eff(&deps_rep, 15.0, DistanceTier::Urban);
+    assert!(rep_m.h_eff.is_some());
+    assert!(rep_m.count_active >= 2 && rep_m.count_active <= deps_rep.len());
+}
+
+#[test]
+fn wave1_raptor_modal_transfers_directional_bottleneck_and_singular_grammar() {
+    // Feed A has 1 direct trip (A -> C), plus 3 directional trips on A -> B (Local, route_idx 1)
+    // and 30 reverse-direction trips B -> D on the same route_idx 1 (bidirectional 33 vs directional 3).
+    // Feed B has 24 frequent trips B -> C.
+    let mut feed_a_trips = vec![CompactTripTuple {
+        route_idx: 0,
+        pattern_idx: 0,
+        dep_off_idx: 0,
+        t0: 420.0,
+        arr_off_idx: None,
+    }];
+    for k in 0..3 {
+        feed_a_trips.push(CompactTripTuple {
+            route_idx: 1,
+            pattern_idx: 1,
+            dep_off_idx: 1,
+            t0: 480.0 + (k as f64) * 180.0,
+            arr_off_idx: None,
+        });
+    }
+    for k in 0..30 {
+        feed_a_trips.push(CompactTripTuple {
+            route_idx: 1,
+            pattern_idx: 2,
+            dep_off_idx: 1,
+            t0: 365.0 + (k as f64) * 25.0,
+            arr_off_idx: None,
+        });
+    }
+
+    let fa = make_synth_shard(
+        "alpha",
+        "Alpha Rail",
+        ModeCode::Rail,
+        -300,
+        vec![
+            ("A", "Origin A", 40.000, -75.000),
+            ("B", "Hub B", 40.040, -75.000),
+            ("C", "Dest C", 40.080, -75.000),
+            ("D", "Branch D", 40.020, -75.020),
+        ],
+        vec![("R-DIR", "Direct Exp"), ("R-LOC", "Local")],
+        vec![vec![0, 2], vec![0, 1], vec![1, 3]],
+        vec![vec![0.0, 25.0], vec![0.0, 8.0]],
+        feed_a_trips,
+    );
+
+    let fb_trips: Vec<CompactTripTuple> = (0..24)
+        .map(|k| CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 0,
+            dep_off_idx: 0,
+            t0: 375.0 + (k as f64) * 30.0,
+            arr_off_idx: None,
+        })
+        .collect();
+    let fb = make_synth_shard(
+        "beta",
+        "Beta Metro",
+        ModeCode::Metro,
+        -300,
+        vec![
+            ("B2", "Hub B", 40.040, -75.000),
+            ("C2", "Dest C", 40.080, -75.000),
+        ],
+        vec![("M1", "Metro 1")],
+        vec![vec![0, 1]],
+        vec![vec![0.0, 8.0]],
+        fb_trips,
+    );
+
+    let tg = LoadedTransferGraph::from_file(&TransferGraphFile {
+        schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
+        edges: vec![TransferEdgeRecord {
+            from_feed: "alpha".to_string(),
+            from_stop_id: "B".to_string(),
+            to_feed: "beta".to_string(),
+            to_stop_id: "B2".to_string(),
+            walk_min: 2,
+            kind: TransferKind::SameComplex,
+            label: Some("Hub B transfer".to_string()),
+        }],
+    });
+    let mut shards = HashMap::new();
+    shards.insert("alpha".to_string(), &fa);
+    shards.insert("beta".to_string(), &fb);
+
+    let orig = MultihopEndpoint {
+        code: Some("TST-A"),
+        slug: "tst-a",
+        name: "Origin A",
+        feed_stops: &[("alpha".to_string(), vec!["A".to_string()])],
+    };
+    let dest = MultihopEndpoint {
+        code: Some("TST-C"),
+        slug: "tst-c",
+        name: "Dest C",
+        feed_stops: &[("beta".to_string(), vec!["C2".to_string()])],
+    };
+
+    let snap = evaluate_multihop_trip(&orig, &dest, &shards, &tg, false)
+        .expect("modal 1-transfer route evaluates cleanly");
+    assert!(
+        snap.combined.tagline.contains("up to 1 transfer")
+            && !snap.combined.tagline.contains("up to 1 transfers"),
+        "expected singular 'up to 1 transfer' in tagline: {}",
+        snap.combined.tagline
+    );
+    let ts = snap.transfer_summary.expect("transfer summary");
+    assert_eq!(ts.typical_transfers, 1);
+    assert_eq!(ts.representative_legs.len(), 2);
+    assert!(
+        ts.bottleneck_note
+            .as_deref()
+            .unwrap_or("")
+            .contains("3×/day"),
+        "bottleneck_note must reflect 3 directional A->B trips, not 33 bidirectional: {:?}",
+        ts.bottleneck_note
+    );
+}
+

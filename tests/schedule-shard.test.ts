@@ -999,3 +999,127 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
     });
   },
 );
+
+describe('Wave 1 schedule-shard multi-TZ & loop-route fixes', () => {
+  it('converts multi-TZ Amtrak PT departures (including post-midnight ET 25:30 = 22:30 PT) to origin local time', () => {
+    const amtrakShard: FeedScheduleShard = {
+      feedId: 'amtrak',
+      name: 'Amtrak',
+      defaultMode: 'RAIL',
+      allowTransfers: true,
+      tzOffsetMin: -300,
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      stops: [
+        {
+          id: 'LAX',
+          slug: 'lax',
+          name: 'Los Angeles Union',
+          lat: 34.056,
+          lon: -118.234,
+          tzOffsetMin: -480,
+        },
+        {
+          id: 'SBA',
+          slug: 'sba',
+          name: 'Santa Barbara',
+          lat: 34.414,
+          lon: -119.693,
+          tzOffsetMin: -480,
+        },
+      ],
+      routes: [
+        {
+          id: 'PS',
+          shortName: 'Surfliner',
+          longName: 'Pacific Surfliner',
+          mode: 'RAIL',
+        },
+      ],
+      patterns: [[0, 1]],
+      offsets: [[0, 150]],
+      weekday: [
+        [0, 0, 0, 630], // 10:30 ET = 07:30 PT (450m local)
+        [0, 0, 0, 1530], // 25:30 ET = 22:30 PT (1350m local)
+      ],
+      saturday: [],
+      sunday: [],
+    };
+
+    const trip = assertDefined(
+      evaluateTripAcrossShards({
+        originCode: 'USLAX-LAX',
+        originSlug: 'uslax-lax',
+        originName: 'Los Angeles Union',
+        destCode: 'USSBA-SBA',
+        destSlug: 'ussba-sba',
+        destName: 'Santa Barbara',
+        shardEntries: [
+          {
+            shard: amtrakShard,
+            origStopId: 'LAX',
+            destStopId: 'SBA',
+          },
+        ],
+      }),
+    );
+
+    expect(trip.combined.weekday.departuresMod1440).toEqual([450, 1350]);
+    expect(trip.combined.weekdayPeriods?.amPeak.count).toBe(1);
+    expect(trip.combined.weekdayPeriods?.midday.count).toBe(0);
+  });
+
+  it('evaluates loop-route multi-visit stops without inflating departure counts or creating negative durations', () => {
+    // Pattern visits A at idx 0, B at idx 1, C at idx 2, and returns to A at idx 3.
+    const loopShard: FeedScheduleShard = {
+      feedId: 'loop',
+      name: 'Loop Transit',
+      defaultMode: 'RAIL',
+      allowTransfers: false,
+      tzOffsetMin: -300,
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      stops: [
+        {id: 'A', slug: 'a', name: 'Loop A', lat: 40.0, lon: -75.0},
+        {id: 'B', slug: 'b', name: 'Stop B', lat: 40.02, lon: -75.0},
+        {id: 'C', slug: 'c', name: 'Stop C', lat: 40.02, lon: -75.02},
+      ],
+      routes: [
+        {id: 'L1', shortName: 'Loop', longName: 'Loop Line', mode: 'RAIL'},
+      ],
+      patterns: [[0, 1, 2, 0]],
+      offsets: [[0, 10, 20, 30]],
+      weekday: [
+        [0, 0, 0, 480],
+        [0, 0, 0, 540],
+      ],
+      saturday: [],
+      sunday: [],
+    };
+
+    const aToB = assertDefined(evaluatePairFromShard(loopShard, 'A', 'B'));
+    expect(aToB.weekday.evalDirectOnly.countRaw).toBe(2);
+    expect(aToB.weekday.evalDirectOnly.minDurMin).toBe(10);
+
+    const bToA = assertDefined(evaluatePairFromShard(loopShard, 'B', 'A'));
+    expect(bToA.weekday.evalDirectOnly.countRaw).toBe(2);
+    expect(bToA.weekday.evalDirectOnly.minDurMin).toBe(20);
+
+    // Pattern visiting origin A twice before destination C: [A, B, A, C] must yield 1 direct dep per trip.
+    const doubleOriginLoop: FeedScheduleShard = {
+      ...loopShard,
+      patterns: [[0, 1, 0, 2]],
+    };
+    const aToC = assertDefined(
+      evaluatePairFromShard(doubleOriginLoop, 'A', 'C'),
+    );
+    expect(aToC.weekday.evalDirectOnly.countRaw).toBe(2);
+    expect(aToC.weekday.evalDirectOnly.minDurMin).toBe(10);
+  });
+});

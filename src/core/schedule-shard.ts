@@ -16,6 +16,7 @@ import {
   TIER_ORDER,
   compareGradePairs,
   displayGradeRank,
+  formatWeekendGrade,
   pickWorseDay,
   tierForDistance,
 } from './tiers.js';
@@ -72,6 +73,164 @@ export interface BuildShardOptions {
   brtRouteIds?: readonly string[];
   brtRouteShortNames?: readonly string[];
   routeTierClassifier?: (r: RouteMeta) => RouteTierInfo | null;
+}
+
+/** Default cap on number of transfer upgrade candidates evaluated per station hub. */
+export const DEFAULT_TRANSFER_UPGRADE_LIMIT = 12;
+/** Pattern stop flag bit indicating boarding (`pickup_type=1`) is prohibited. */
+export const STOP_FLAG_NO_PICKUP = 1 << 0;
+/** Pattern stop flag bit indicating alighting (`drop_off_type=1`) is prohibited. */
+export const STOP_FLAG_NO_DROPOFF = 1 << 1;
+
+/** Returns the default standard-time UTC offset in minutes for a configured transit feed. */
+export function defaultTzOffsetMin(feedId: string): number {
+  switch (feedId) {
+    case 'bart':
+    case 'caltrain':
+    case 'muni':
+    case 'smart':
+    case 'vta':
+      return -480;
+    case 'cta':
+    case 'metra':
+      return -360;
+    case 'amtrak':
+    case 'lirr':
+    case 'mnr':
+    case 'mta-subway':
+    case 'njt-rail':
+    case 'path':
+      return -300;
+    default:
+      return 0;
+  }
+}
+
+/** Infers standard-time North American UTC offset in minutes from stop coordinates. */
+export function inferNaTzOffsetFromCoords(
+  lat: number,
+  lon: number,
+): number | undefined {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < 20.0 ||
+    lat > 72.0 ||
+    lon < -170.0 ||
+    lon > -50.0
+  ) {
+    return undefined;
+  }
+  if ((lat >= 47.0 && lon <= -116.1) || (lat < 47.0 && lon <= -114.2)) {
+    return -480;
+  }
+  if ((lat < 32.0 && lon <= -104.8) || (lat >= 32.0 && lon <= -103.8)) {
+    return -420;
+  }
+  if (lon <= -87.3 || (lat < 37.5 && lon <= -86.6)) {
+    return -360;
+  }
+  return -300;
+}
+
+/** Returns the shard's base standard-time UTC offset in minutes. */
+export function effectiveFeedTzOffsetMin(shard: FeedScheduleShard): number {
+  return shard.tzOffsetMin !== undefined && shard.tzOffsetMin !== 0
+    ? shard.tzOffsetMin
+    : defaultTzOffsetMin(shard.feedId);
+}
+
+/** Returns the local UTC offset in minutes for a specific stop inside `shard`. */
+export function effectiveStopTzOffsetMin(
+  shard: FeedScheduleShard,
+  stopIdx: number,
+): number {
+  const stop = shard.stops[stopIdx];
+  if (stop?.tzOffsetMin !== undefined) {
+    return stop.tzOffsetMin;
+  }
+  if (stop && shard.feedId.toLowerCase() === 'amtrak') {
+    const inferred = inferNaTzOffsetFromCoords(stop.lat, stop.lon);
+    if (inferred !== undefined) {
+      return inferred;
+    }
+  }
+  return effectiveFeedTzOffsetMin(shard);
+}
+
+/** Resolves the effective local UTC offset in minutes from a set of candidate stops on `shard`. */
+export function resolveStopsTzOffsetMin(
+  shard: FeedScheduleShard,
+  stopIndices: readonly number[],
+): number {
+  return stopIndices.length > 0
+    ? effectiveStopTzOffsetMin(shard, stopIndices[0])
+    : effectiveFeedTzOffsetMin(shard);
+}
+
+function patternStopFlags(
+  shard: FeedScheduleShard,
+  patIdx: number,
+  pos: number,
+): number {
+  return shard.patternFlags?.[patIdx]?.[pos] ?? 0;
+}
+
+function sameFeedMaxTransferWaitMin(tier: DistanceTier): number {
+  switch (tier) {
+    case 'Urban':
+      return 15.0;
+    case 'Regional':
+      return 30.0;
+    case 'Inter-City':
+      return 45.0;
+    case 'Long-Distance':
+    default:
+      return 60.0;
+  }
+}
+
+function shiftDepArrMin(
+  depMin: number,
+  arrMin: number,
+  deltaMin: number,
+): [number, number] {
+  if (Math.abs(deltaMin) < 0.5) {
+    return [depMin, arrMin];
+  }
+  const dur = arrMin - depMin;
+  let dep = roundTo(depMin + deltaMin, 1);
+  if (dep < 0) {
+    dep += 1440.0;
+  } else if (deltaMin > 0 && dep >= 1440.0) {
+    dep -= 1440.0;
+  }
+  const arr = roundTo(dep + dur, 1);
+  return [dep, arr];
+}
+
+function shiftShardPairDayTz(
+  day: ShardPairDayData,
+  deltaMin: number,
+): ShardPairDayData {
+  if (Math.abs(deltaMin) < 0.5) {
+    return day;
+  }
+  return {
+    ...day,
+    directItins: day.directItins.map((it) => {
+      const [depMin, arrMin] = shiftDepArrMin(it.depMin, it.arrMin, deltaMin);
+      return {...it, depMin, arrMin};
+    }),
+    transferItins: day.transferItins.map((it) => {
+      const [depMin, arrMin] = shiftDepArrMin(it.depMin, it.arrMin, deltaMin);
+      return {...it, depMin, arrMin};
+    }),
+    transferTraces: day.transferTraces.map((tr) => {
+      const [depMin, arrMin] = shiftDepArrMin(tr.depMin, tr.arrMin, deltaMin);
+      return {...tr, depMin, arrMin};
+    }),
+  };
 }
 
 /** Captured per-trip trace details for same-feed timed 1-transfer itineraries. */
@@ -150,7 +309,13 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
     tid: string;
     serviceId: string;
     routeId: string;
-    stops: Array<{canonId: string; arrMin: number; depMin: number}>;
+    stops: Array<{
+      canonId: string;
+      arrMin: number;
+      depMin: number;
+      pickupType?: number;
+      dropOffType?: number;
+    }>;
   }> = [];
 
   const usedStopIds = new Set<string>();
@@ -199,6 +364,9 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
       name: opts.stopNameById?.get(cid) ?? meta.name,
       lat: roundTo(meta.lat, 5),
       lon: roundTo(meta.lon, 5),
+      ...(meta.tzOffsetMin !== undefined
+        ? {tzOffsetMin: meta.tzOffsetMin}
+        : {}),
     });
   }
 
@@ -234,6 +402,8 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
   }
 
   const patterns: number[][] = [];
+  const patternFlags: number[][] = [];
+  let hasAnyFlags = false;
   const patKeyToIdx = new Map<string, number>();
   const offsets: number[][] = [];
   const offKeyToIdx = new Map<string, number>();
@@ -251,13 +421,20 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
 
   const encodeTrip = (
     routeId: string,
-    rawStops: Array<{canonId: string; arrMin: number; depMin: number}>,
+    rawStops: Array<{
+      canonId: string;
+      arrMin: number;
+      depMin: number;
+      pickupType?: number;
+      dropOffType?: number;
+    }>,
   ): CompactTripTuple | null => {
     const r = routeIdxMap.get(routeId);
     if (r === undefined) {
       return null;
     }
     const sIdx: number[] = [];
+    const sFlags: number[] = [];
     const deps: number[] = [];
     const arrs: number[] = [];
 
@@ -266,7 +443,14 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
       if (si === undefined) {
         continue;
       }
+      const fl =
+        (st.pickupType === 1 ? STOP_FLAG_NO_PICKUP : 0) |
+        (st.dropOffType === 1 ? STOP_FLAG_NO_DROPOFF : 0);
+      if (fl !== 0) {
+        hasAnyFlags = true;
+      }
       sIdx.push(si);
+      sFlags.push(fl);
       deps.push(roundTo(st.depMin, 1));
       arrs.push(roundTo(st.arrMin, 1));
     }
@@ -274,11 +458,18 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
       return null;
     }
 
-    const patKey = sIdx.join(',');
+    let patKey = '';
+    for (let i = 0; i < sIdx.length; i++) {
+      if (i > 0) {
+        patKey += ',';
+      }
+      patKey += `${sIdx[i]}:${sFlags[i]}`;
+    }
     let patIdx = patKeyToIdx.get(patKey);
     if (patIdx === undefined) {
       patIdx = patterns.length;
       patterns.push(sIdx);
+      patternFlags.push(sFlags);
       patKeyToIdx.set(patKey, patIdx);
     }
 
@@ -334,6 +525,7 @@ export function buildScheduleShard(opts: BuildShardOptions): FeedScheduleShard {
     stops,
     routes,
     patterns,
+    ...(hasAnyFlags ? {patternFlags} : {}),
     offsets,
     weekday,
     saturday,
@@ -345,6 +537,7 @@ interface ShardDerivedIndex {
   stopIdxById: Map<string, number>;
   patternsByStop: number[][];
   patternStopPos: Array<Map<number, number>>;
+  patternStopPositions: Array<Map<number, number[]>>;
   dayTripsByPattern: Record<
     'weekday' | 'saturday' | 'sunday',
     Map<number, CompactTripTuple[]>
@@ -373,20 +566,27 @@ function getDerivedIndex(shard: FeedScheduleShard): ShardDerivedIndex {
     () => [],
   );
   const patternStopPos: Array<Map<number, number>> = [];
+  const patternStopPositions: Array<Map<number, number[]>> = [];
 
   for (let pIdx = 0; pIdx < shard.patterns.length; pIdx++) {
     const pat = shard.patterns[pIdx];
     const posMap = new Map<number, number>();
+    const allPosMap = new Map<number, number[]>();
     for (let pos = 0; pos < pat.length; pos++) {
       const sIdx = pat[pos];
-      if (!posMap.has(sIdx)) {
+      let arr = allPosMap.get(sIdx);
+      if (!arr) {
+        arr = [];
+        allPosMap.set(sIdx, arr);
         posMap.set(sIdx, pos);
         if (patternsByStop[sIdx]) {
           patternsByStop[sIdx].push(pIdx);
         }
       }
+      arr.push(pos);
     }
     patternStopPos.push(posMap);
+    patternStopPositions.push(allPosMap);
   }
 
   const bucketDay = (tuples: readonly CompactTripTuple[]) => {
@@ -490,6 +690,7 @@ function getDerivedIndex(shard: FeedScheduleShard): ShardDerivedIndex {
     stopIdxById,
     patternsByStop,
     patternStopPos,
+    patternStopPositions,
     dayTripsByPattern,
     stopVolume,
     isTerminus,
@@ -517,39 +718,69 @@ function resolveStopIndices(
   return out;
 }
 
-function findBestPos(
-  pat: readonly number[],
-  posMap: ReadonlyMap<number, number>,
+function canBoardAt(
+  shard: FeedScheduleShard,
+  pIdx: number,
+  pos: number,
+): boolean {
+  const fl = shard.patternFlags?.[pIdx]?.[pos] ?? 0;
+  return (fl & STOP_FLAG_NO_PICKUP) === 0;
+}
+
+function canAlightAt(
+  shard: FeedScheduleShard,
+  pIdx: number,
+  pos: number,
+): boolean {
+  const fl = shard.patternFlags?.[pIdx]?.[pos] ?? 0;
+  return (fl & STOP_FLAG_NO_DROPOFF) === 0;
+}
+
+function collectPatternStopPositions(
+  shard: FeedScheduleShard,
+  pIdx: number,
+  allPosMap: ReadonlyMap<number, number[]>,
   stopIndices: readonly number[],
-  afterPos = -1,
-): number {
-  let best = -1;
+  requireBoard: boolean,
+  requireAlight: boolean,
+): number[] {
+  const out: number[] = [];
   for (const sIdx of stopIndices) {
-    const p0 = posMap.get(sIdx);
-    if (p0 === undefined) {
+    const positions = allPosMap.get(sIdx);
+    if (!positions) {
       continue;
     }
-    let p = p0;
-    if (p <= afterPos) {
-      p = pat.indexOf(sIdx, afterPos + 1);
-    }
-    if (p !== -1 && (best === -1 || p < best)) {
-      best = p;
+    for (const pos of positions) {
+      if (requireBoard && !canBoardAt(shard, pIdx, pos)) {
+        continue;
+      }
+      if (requireAlight && !canAlightAt(shard, pIdx, pos)) {
+        continue;
+      }
+      out.push(pos);
     }
   }
-  return best;
+  if (out.length > 1) {
+    out.sort((a, b) => a - b);
+    let write = 1;
+    for (let i = 1; i < out.length; i++) {
+      if (out[i] !== out[i - 1]) {
+        out[write++] = out[i];
+      }
+    }
+    out.length = write;
+  }
+  return out;
 }
 
 function evalShardDay(
   shard: FeedScheduleShard,
   derived: ShardDerivedIndex,
   dayKey: 'weekday' | 'saturday' | 'sunday',
-  _origIdxs: readonly number[],
-  destIdxs: readonly number[],
   origSet: ReadonlySet<number>,
   destSet: ReadonlySet<number>,
-  origPosByPat: ReadonlyMap<number, number>,
-  destPosByPat: ReadonlyMap<number, number>,
+  origPositionsByPat: ReadonlyMap<number, number[]>,
+  destPositionsByPat: ReadonlyMap<number, number[]>,
   tier: DistanceTier,
   allowTransfers: boolean,
   routeIndices?: ReadonlySet<number>,
@@ -561,12 +792,14 @@ function evalShardDay(
   const transferTraces: SameFeedTransferTrace[] = [];
   const usedRouteIndices = new Set<number>();
   const directMinArrByDep = new Map<number, number>();
-  const directPosByPat = new Map<number, number>();
+  const directPosByPatO = new Map<number, Map<number, number>>();
   let minDirectDur = Number.POSITIVE_INFINITY;
+  const maxTransferWaitMin = sameFeedMaxTransferWaitMin(tier);
 
   // 1. Direct connections: strictly intersect patterns visiting origin & destination
-  for (const [pIdx, oPos] of origPosByPat.entries()) {
-    if (!destPosByPat.has(pIdx)) {
+  for (const [pIdx, oPositions] of origPositionsByPat.entries()) {
+    const dPositions = destPositionsByPat.get(pIdx);
+    if (!dPositions || dPositions.length === 0) {
       continue;
     }
     const trips = dayTrips.get(pIdx);
@@ -574,14 +807,21 @@ function evalShardDay(
       continue;
     }
 
-    const pat = shard.patterns[pIdx];
-    const posMap = derived.patternStopPos[pIdx];
-    const dPos = findBestPos(pat, posMap, destIdxs, oPos);
-    if (dPos === -1) {
+    const patLen = shard.patterns[pIdx].length;
+    const pairs: Array<{oPos: number; dPos: number}> = [];
+    for (let m = 0; m < oPositions.length; m++) {
+      const oPos = oPositions[m];
+      const nextOPos = m + 1 < oPositions.length ? oPositions[m + 1] : patLen;
+      const dPos = dPositions.find((d) => d > oPos && d < nextOPos);
+      if (dPos !== undefined) {
+        pairs.push({oPos, dPos});
+      }
+    }
+    if (pairs.length === 0) {
       continue;
     }
 
-    let patHasDirect = false;
+    let patDirectMap: Map<number, number> | undefined;
     for (let i = 0; i < trips.length; i++) {
       const trip = trips[i];
       const rIdx = trip[0];
@@ -593,32 +833,40 @@ function evalShardDay(
       const arrOffIdx = trip[4];
       const arrOffs =
         arrOffIdx !== undefined ? shard.offsets[arrOffIdx] : depOffs;
-      const dep = roundTo(t0 + depOffs[oPos], 1);
-      const arr = roundTo(t0 + arrOffs[dPos], 1);
-      if (arr > dep) {
-        patHasDirect = true;
-        const dur = arr - dep;
-        if (dur < minDirectDur) {
-          minDirectDur = dur;
+      const route = shard.routes[rIdx];
+
+      for (const {oPos, dPos} of pairs) {
+        const dep = roundTo(t0 + depOffs[oPos], 1);
+        const arr = roundTo(t0 + arrOffs[dPos], 1);
+        if (arr > dep) {
+          if (!patDirectMap) {
+            patDirectMap = new Map<number, number>();
+          }
+          if (!patDirectMap.has(oPos)) {
+            patDirectMap.set(oPos, dPos);
+          }
+          const dur = arr - dep;
+          if (dur < minDirectDur) {
+            minDirectDur = dur;
+          }
+          directItins.push({
+            depMin: dep,
+            arrMin: arr,
+            isDirect: true,
+            tripId: `${shard.feedId}_${pIdx}_${i}`,
+            routeId: route?.id,
+            serviceTier: route?.tierSlug,
+          });
+          const prevMin = directMinArrByDep.get(dep);
+          if (prevMin === undefined || arr < prevMin) {
+            directMinArrByDep.set(dep, arr);
+          }
+          usedRouteIndices.add(rIdx);
         }
-        const route = shard.routes[rIdx];
-        directItins.push({
-          depMin: dep,
-          arrMin: arr,
-          isDirect: true,
-          tripId: `${shard.feedId}_${pIdx}_${i}`,
-          routeId: route?.id,
-          serviceTier: route?.tierSlug,
-        });
-        const prevMin = directMinArrByDep.get(dep);
-        if (prevMin === undefined || arr < prevMin) {
-          directMinArrByDep.set(dep, arr);
-        }
-        usedRouteIndices.add(rIdx);
       }
     }
-    if (patHasDirect) {
-      directPosByPat.set(pIdx, dPos);
+    if (patDirectMap && patDirectMap.size > 0) {
+      directPosByPatO.set(pIdx, patDirectMap);
     }
   }
 
@@ -629,8 +877,13 @@ function evalShardDay(
   const hasFiniteCap = Number.isFinite(maxXferDur);
 
   // 2. 1-Transfer connections via pruned pattern-level hub intersection
-  if (allowTransfers && origPosByPat.size > 0 && destPosByPat.size > 0) {
+  if (
+    allowTransfers &&
+    origPositionsByPat.size > 0 &&
+    destPositionsByPat.size > 0
+  ) {
     interface OrigSlotMeta {
+      oPos: number;
       h: number;
       j: number;
       minDur1: number;
@@ -666,7 +919,7 @@ function evalShardDay(
     const minLeg1ByHub = new Map<number, number>();
     const origPatSlots = new Map<number, OrigSlotMeta[]>();
 
-    for (const [pIdx, oPos] of origPosByPat.entries()) {
+    for (const [pIdx, oPositions] of origPositionsByPat.entries()) {
       const trips = dayTrips.get(pIdx);
       if (!trips || trips.length === 0) {
         continue;
@@ -677,47 +930,60 @@ function evalShardDay(
       }
 
       const pat = shard.patterns[pIdx];
-      const dPosDirect = directPosByPat.get(pIdx) ?? -1;
-      const stopLimit = dPosDirect !== -1 ? dPosDirect : pat.length;
-      const seenStop = new Set<number>();
+      const patDirectMap = directPosByPatO.get(pIdx);
       const slots: OrigSlotMeta[] = [];
 
-      for (let j = oPos + 1; j < stopLimit; j++) {
-        const h = pat[j];
-        if (destSet.has(h) || origSet.has(h) || seenStop.has(h)) {
-          continue;
-        }
-        seenStop.add(h);
+      for (let oi = 0; oi < oPositions.length; oi++) {
+        const oPos = oPositions[oi];
+        const nextOPos =
+          oi + 1 < oPositions.length ? oPositions[oi + 1] : pat.length;
+        const dPosDirect = patDirectMap?.get(oPos) ?? -1;
+        const stopLimit =
+          dPosDirect !== -1 ? Math.min(dPosDirect, nextOPos) : nextOPos;
+        const seenStop = new Set<number>();
 
-        let minDur1 = Number.POSITIVE_INFINITY;
-        let maxRem =
-          dPosDirect !== -1
-            ? Number.NEGATIVE_INFINITY
-            : Number.POSITIVE_INFINITY;
-        for (let k = 0; k < offPairs.length; k++) {
-          const {depOffs, arrOffs} = offPairs[k];
-          const d1 = arrOffs[j] - depOffs[oPos];
-          if (d1 >= 0 && d1 < minDur1) {
-            minDur1 = d1;
+        for (let j = oPos + 1; j < stopLimit; j++) {
+          const h = pat[j];
+          if (
+            destSet.has(h) ||
+            origSet.has(h) ||
+            seenStop.has(h) ||
+            !canAlightAt(shard, pIdx, j)
+          ) {
+            continue;
           }
-          if (dPosDirect !== -1) {
-            const rem = arrOffs[dPosDirect] - arrOffs[j];
-            if (rem > maxRem) {
-              maxRem = rem;
+          seenStop.add(h);
+
+          let minDur1 = Number.POSITIVE_INFINITY;
+          let maxRem =
+            dPosDirect !== -1
+              ? Number.NEGATIVE_INFINITY
+              : Number.POSITIVE_INFINITY;
+          for (let k = 0; k < offPairs.length; k++) {
+            const {depOffs, arrOffs} = offPairs[k];
+            const d1 = arrOffs[j] - depOffs[oPos];
+            if (d1 >= 0 && d1 < minDur1) {
+              minDur1 = d1;
+            }
+            if (dPosDirect !== -1) {
+              const rem = arrOffs[dPosDirect] - arrOffs[j];
+              if (rem > maxRem) {
+                maxRem = rem;
+              }
             }
           }
-        }
-        if (!Number.isFinite(minDur1)) {
-          continue;
-        }
-        if (hasFiniteCap && minDur1 + 2.0 > maxXferDur + 0.2) {
-          continue;
-        }
+          if (!Number.isFinite(minDur1)) {
+            continue;
+          }
+          if (hasFiniteCap && minDur1 + 2.0 > maxXferDur + 0.2) {
+            continue;
+          }
 
-        slots.push({h, j, minDur1, maxRemDirect: maxRem});
-        const prev = minLeg1ByHub.get(h);
-        if (prev === undefined || minDur1 < prev) {
-          minLeg1ByHub.set(h, minDur1);
+          slots.push({oPos, h, j, minDur1, maxRemDirect: maxRem});
+          const prev = minLeg1ByHub.get(h);
+          if (prev === undefined || minDur1 < prev) {
+            minLeg1ByHub.set(h, minDur1);
+          }
         }
       }
       if (slots.length > 0) {
@@ -727,21 +993,37 @@ function evalShardDay(
 
     // Pass 2b: Destination patterns -> compute minLeg2ByHub only for stops reached in Pass 2a
     const minLeg2ByHub = new Map<number, number>();
-    const destPatSlots = new Map<number, Array<{h: number; j: number}>>();
+    const destPatSlots = new Map<
+      number,
+      Array<{dPos: number; h: number; j: number}>
+    >();
 
     if (minLeg1ByHub.size > 0) {
-      for (const [pIdx, dPos] of destPosByPat.entries()) {
+      for (const [pIdx, dPositions] of destPositionsByPat.entries()) {
         const trips = dayTrips.get(pIdx);
         if (!trips || trips.length === 0) {
           continue;
         }
 
         const pat = shard.patterns[pIdx];
-        const rawSlots: Array<{h: number; j: number}> = [];
-        for (let j = 0; j < dPos; j++) {
-          const h = pat[j];
-          if (minLeg1ByHub.has(h)) {
-            rawSlots.push({h, j});
+        const rawSlots: Array<{dPos: number; h: number; j: number}> = [];
+        for (let di = 0; di < dPositions.length; di++) {
+          const dPos = dPositions[di];
+          const prevDPos = di > 0 ? dPositions[di - 1] : -1;
+          const seenHubInSeg = new Set<number>();
+          for (let j = prevDPos + 1; j < dPos; j++) {
+            const h = pat[j];
+            if (
+              origSet.has(h) ||
+              destSet.has(h) ||
+              !minLeg1ByHub.has(h) ||
+              !canBoardAt(shard, pIdx, j) ||
+              seenHubInSeg.has(h)
+            ) {
+              continue;
+            }
+            seenHubInSeg.add(h);
+            rawSlots.push({dPos, h, j});
           }
         }
         if (rawSlots.length === 0) {
@@ -753,9 +1035,9 @@ function evalShardDay(
           continue;
         }
 
-        const validSlots: Array<{h: number; j: number}> = [];
+        const validSlots: Array<{dPos: number; h: number; j: number}> = [];
         for (let s = 0; s < rawSlots.length; s++) {
-          const {h, j} = rawSlots[s];
+          const {dPos, h, j} = rawSlots[s];
           let minDur2 = Number.POSITIVE_INFINITY;
           for (let k = 0; k < offPairs.length; k++) {
             const {depOffs, arrOffs} = offPairs[k];
@@ -775,7 +1057,7 @@ function evalShardDay(
           ) {
             continue;
           }
-          validSlots.push({h, j});
+          validSlots.push({dPos, h, j});
           const prev = minLeg2ByHub.get(h);
           if (prev === undefined || minDur2 < prev) {
             minLeg2ByHub.set(h, minDur2);
@@ -825,13 +1107,13 @@ function evalShardDay(
 
       // Pass 2d: Build pruned leg1 entries
       for (const [pIdx, slots] of origPatSlots.entries()) {
-        const oPos = origPosByPat.get(pIdx);
         const trips = dayTrips.get(pIdx);
-        if (oPos === undefined || !trips) {
+        if (!trips) {
           continue;
         }
-        const oStopIdx = shard.patterns[pIdx][oPos];
         const hubSlots: Array<{
+          oPos: number;
+          oStopIdx: number;
           h: number;
           j: number;
           minLeg2: number;
@@ -855,7 +1137,14 @@ function evalShardDay(
           ) {
             continue;
           }
-          hubSlots.push({h: slot.h, j: slot.j, minLeg2, hubPen});
+          hubSlots.push({
+            oPos: slot.oPos,
+            oStopIdx: shard.patterns[pIdx][slot.oPos],
+            h: slot.h,
+            j: slot.j,
+            minLeg2,
+            hubPen,
+          });
         }
         if (hubSlots.length === 0) {
           continue;
@@ -872,12 +1161,15 @@ function evalShardDay(
           const arrOffIdx = trip[4];
           const arrOffs =
             arrOffIdx !== undefined ? shard.offsets[arrOffIdx] : depOffs;
-          const depO = roundTo(t0 + depOffs[oPos], 1);
-          const directArr = directMinArrByDep.get(depO);
 
           for (let s = 0; s < hubSlots.length; s++) {
-            const {h, j, minLeg2, hubPen} = hubSlots[s];
+            const {oPos, oStopIdx, h, j, minLeg2, hubPen} = hubSlots[s];
+            const depO = roundTo(t0 + depOffs[oPos], 1);
             const arrH = roundTo(t0 + arrOffs[j], 1);
+            if (arrH < depO) {
+              continue;
+            }
+            const directArr = directMinArrByDep.get(depO);
             if (
               hasFiniteCap &&
               arrH - depO + 2.0 + minLeg2 - 0.2 > maxXferDur
@@ -903,13 +1195,17 @@ function evalShardDay(
       // Pass 2e: Build pruned leg2 entries only for hubs with surviving leg1s
       if (leg1ByHub.size > 0) {
         for (const [pIdx, slots] of destPatSlots.entries()) {
-          const dPos = destPosByPat.get(pIdx);
           const trips = dayTrips.get(pIdx);
-          if (dPos === undefined || !trips) {
+          if (!trips) {
             continue;
           }
-          const dStopIdx = shard.patterns[pIdx][dPos];
-          const hubSlots: Array<{h: number; j: number; minLeg1: number}> = [];
+          const hubSlots: Array<{
+            dPos: number;
+            dStopIdx: number;
+            h: number;
+            j: number;
+            minLeg1: number;
+          }> = [];
           for (let s = 0; s < slots.length; s++) {
             const slot = slots[s];
             if (!leg1ByHub.has(slot.h)) {
@@ -917,7 +1213,13 @@ function evalShardDay(
             }
             const minL1 = minLeg1ByHub.get(slot.h);
             if (minL1 !== undefined) {
-              hubSlots.push({h: slot.h, j: slot.j, minLeg1: minL1});
+              hubSlots.push({
+                dPos: slot.dPos,
+                dStopIdx: shard.patterns[pIdx][slot.dPos],
+                h: slot.h,
+                j: slot.j,
+                minLeg1: minL1,
+              });
             }
           }
           if (hubSlots.length === 0) {
@@ -935,11 +1237,14 @@ function evalShardDay(
             const arrOffIdx = trip[4];
             const arrOffs =
               arrOffIdx !== undefined ? shard.offsets[arrOffIdx] : depOffs;
-            const arrD = roundTo(t0 + arrOffs[dPos], 1);
 
             for (let s = 0; s < hubSlots.length; s++) {
-              const {h, j, minLeg1} = hubSlots[s];
+              const {dPos, dStopIdx, h, j, minLeg1} = hubSlots[s];
               const depH = roundTo(t0 + depOffs[j], 1);
+              const arrD = roundTo(t0 + arrOffs[dPos], 1);
+              if (arrD <= depH) {
+                continue;
+              }
               if (
                 hasFiniteCap &&
                 minLeg1 + 2.0 + (arrD - depH) - 0.2 > maxXferDur
@@ -952,6 +1257,16 @@ function evalShardDay(
                 leg2ByHub.set(h, list);
               }
               list.push({depH, arrD, rIdx, pIdx, tPos: i, dStopIdx});
+              if (depH >= 0 && depH < maxTransferWaitMin + 120) {
+                list.push({
+                  depH: depH + 1440,
+                  arrD: arrD + 1440,
+                  rIdx,
+                  pIdx,
+                  tPos: i,
+                  dStopIdx,
+                });
+              }
             }
           }
         }
@@ -1031,7 +1346,7 @@ function evalShardDay(
           while (k0 < leg2sRaw.length && leg2sRaw[k0].depH < minDep) {
             k0++;
           }
-          const maxDep = l1.arrH + 15.0;
+          const maxDep = l1.arrH + maxTransferWaitMin;
 
           let bestEff = curBestEff;
           let bestArr = curBestArr;
@@ -1192,42 +1507,45 @@ export function evaluatePairFromShard(
   const allowXfer = opts?.allowTransfers ?? shard.allowTransfers;
   const disablePen = opts?.disableTransferPenalty ?? false;
 
-  const origPosByPat = new Map<number, number>();
+  const candidatePats = new Set<number>();
   for (const oi of origIdxs) {
-    const patIds = derived.patternsByStop[oi] ?? [];
-    for (const pIdx of patIds) {
-      const pos = derived.patternStopPos[pIdx].get(oi);
-      if (pos === undefined) {
-        continue;
-      }
-      const prev = origPosByPat.get(pIdx);
-      if (prev === undefined || pos < prev) {
-        origPosByPat.set(pIdx, pos);
-      }
+    for (const pIdx of derived.patternsByStop[oi] ?? []) {
+      candidatePats.add(pIdx);
+    }
+  }
+  const origPositionsByPat = new Map<number, number[]>();
+  for (const pIdx of candidatePats) {
+    const positions = collectPatternStopPositions(
+      shard,
+      pIdx,
+      derived.patternStopPositions[pIdx],
+      origIdxs,
+      true,
+      false,
+    );
+    if (positions.length > 0) {
+      origPositionsByPat.set(pIdx, positions);
     }
   }
 
-  const destPosByPat = new Map<number, number>();
+  const destCandidatePats = new Set<number>();
   for (const di of destIdxs) {
-    const patIds = derived.patternsByStop[di] ?? [];
-    for (const pIdx of patIds) {
-      const pat = shard.patterns[pIdx];
-      const posMap = derived.patternStopPos[pIdx];
-      // Prefer last occurrence of dest stop in pattern for transfer leg2
-      let pos = posMap.get(di) ?? -1;
-      for (let k = pat.length - 1; k > pos; k--) {
-        if (pat[k] === di) {
-          pos = k;
-          break;
-        }
-      }
-      if (pos < 0) {
-        continue;
-      }
-      const prev = destPosByPat.get(pIdx);
-      if (prev === undefined || pos > prev) {
-        destPosByPat.set(pIdx, pos);
-      }
+    for (const pIdx of derived.patternsByStop[di] ?? []) {
+      destCandidatePats.add(pIdx);
+    }
+  }
+  const destPositionsByPat = new Map<number, number[]>();
+  for (const pIdx of destCandidatePats) {
+    const positions = collectPatternStopPositions(
+      shard,
+      pIdx,
+      derived.patternStopPositions[pIdx],
+      destIdxs,
+      false,
+      true,
+    );
+    if (positions.length > 0) {
+      destPositionsByPat.set(pIdx, positions);
     }
   }
 
@@ -1235,12 +1553,10 @@ export function evaluatePairFromShard(
     shard,
     derived,
     'weekday',
-    origIdxs,
-    destIdxs,
     origSet,
     destSet,
-    origPosByPat,
-    destPosByPat,
+    origPositionsByPat,
+    destPositionsByPat,
     tier,
     allowXfer,
     opts?.routeIndices,
@@ -1250,12 +1566,10 @@ export function evaluatePairFromShard(
     shard,
     derived,
     'saturday',
-    origIdxs,
-    destIdxs,
     origSet,
     destSet,
-    origPosByPat,
-    destPosByPat,
+    origPositionsByPat,
+    destPositionsByPat,
     tier,
     allowXfer,
     opts?.routeIndices,
@@ -1265,12 +1579,10 @@ export function evaluatePairFromShard(
     shard,
     derived,
     'sunday',
-    origIdxs,
-    destIdxs,
     origSet,
     destSet,
-    origPosByPat,
-    destPosByPat,
+    origPositionsByPat,
+    destPositionsByPat,
     tier,
     allowXfer,
     opts?.routeIndices,
@@ -1390,6 +1702,7 @@ export function evaluateTripAcrossShards(params: {
     };
     res: ShardPairEvalResult;
   }> = [];
+  let originTzOpt: {tz: number; isAmtrak: boolean} | null = null;
 
   for (const entry of params.shardEntries) {
     const res = evaluatePairFromShard(
@@ -1407,11 +1720,34 @@ export function evaluateTripAcrossShards(params: {
     if (totalCount === 0) {
       continue;
     }
+    const isAmtrak = entry.shard.feedId.toLowerCase() === 'amtrak';
+    const derived = getDerivedIndex(entry.shard);
+    const origIndices = resolveStopIndices(
+      derived.stopIdxById,
+      entry.origStopId,
+    );
+    const stopTz = resolveStopsTzOffsetMin(entry.shard, origIndices);
+    if (!originTzOpt || (originTzOpt.isAmtrak && !isAmtrak)) {
+      originTzOpt = {tz: stopTz, isAmtrak};
+    }
     evals.push({entry, res});
   }
 
   if (evals.length === 0) {
     return null;
+  }
+
+  const originTz = originTzOpt?.tz ?? 0;
+  for (const item of evals) {
+    const deltaMin = originTz - effectiveFeedTzOffsetMin(item.entry.shard);
+    if (Math.abs(deltaMin) >= 0.5) {
+      item.res = {
+        ...item.res,
+        weekday: shiftShardPairDayTz(item.res.weekday, deltaMin),
+        saturday: shiftShardPairDayTz(item.res.saturday, deltaMin),
+        sunday: shiftShardPairDayTz(item.res.sunday, deltaMin),
+      };
+    }
   }
 
   const distanceKm = roundTo(
@@ -1491,6 +1827,18 @@ export function evaluateTripAcrossShards(params: {
     };
   };
 
+  const scoreFullDay = (d: ShardPairDayData) => {
+    const dir = filterAndScoreItineraries(d.directItins, tier).metrics;
+    const all =
+      d.transferItins.length > 0
+        ? filterAndScoreItineraries(
+            [...d.directItins, ...d.transferItins],
+            tier,
+          ).metrics
+        : dir;
+    return {dir, all};
+  };
+
   const tiers: ServiceTierEvaluation[] = [];
   for (const {entry, res} of evals) {
     const shard = entry.shard;
@@ -1543,18 +1891,25 @@ export function evaluateTripAcrossShards(params: {
         });
       }
     } else if (evals.length > 1) {
+      const wdS = scoreFullDay(res.weekday);
+      const satS = scoreFullDay(res.saturday);
+      const sunS = scoreFullDay(res.sunday);
       tiers.push({
         slug: shard.feedId,
         name: shard.name,
-        tagline: `${res.weekday.evalWithTransfers.countRaw} WD · ${shard.defaultMode}`,
-        summary: res.summary,
-        weekday: res.weekday.evalWithTransfers,
-        saturday: res.saturday.evalWithTransfers,
-        sunday: res.sunday.evalWithTransfers,
-        weekdayPeriods: computeWeekdayPeriods(
-          res.weekday.evalWithTransfers.departuresMod1440,
-          tier,
+        tagline: `${wdS.all.countRaw} WD · ${shard.defaultMode}`,
+        summary: buildOdSummary(
+          wdS.all,
+          satS.all,
+          sunS.all,
+          wdS.dir,
+          satS.dir,
+          sunS.dir,
         ),
+        weekday: wdS.all,
+        saturday: satS.all,
+        sunday: sunS.all,
+        weekdayPeriods: computeWeekdayPeriods(wdS.all.departuresMod1440, tier),
       });
     } else {
       const routeById = new Map(shard.routes.map((r) => [r.id, r]));
@@ -1842,6 +2197,7 @@ export function evaluateTripAcrossShards(params: {
         tr.hubPenMin > 0
           ? `+${tr.hubPenMin}m station transfer penalty`
           : '0m transfer penalty';
+      const maxWait = sameFeedMaxTransferWaitMin(tier);
 
       transferSummary = {
         maxTransfers: 1,
@@ -1853,7 +2209,7 @@ export function evaluateTripAcrossShards(params: {
         directTripCount: directCnt,
         transferTripCount: xferCnt,
         ...(transferHubs.length > 0 ? {transferHubs} : {}),
-        calculationNote: `Combined ${mixDesc} using timed 2–15m connections ${hubDesc} (${penDesc} added to generalized arrivals during schedule comparison; physical ride durations remain unmodified).`,
+        calculationNote: `Combined ${mixDesc} using timed 2–${maxWait}m connections ${hubDesc} (${penDesc} added to generalized arrivals during schedule comparison; physical ride durations remain unmodified).`,
         representativeLegs: [leg1, leg2],
       };
     }
@@ -2244,25 +2600,30 @@ export function evaluateStationHubFromShards(params: {
     origLat /= origIdxs.length;
     origLon /= origIdxs.length;
 
-    const patPosMap = new Map<number, number>();
+    const patSet = new Set<number>();
     for (const oi of origIdxs) {
       for (const pIdx of derived.patternsByStop[oi] ?? []) {
-        const pos = derived.patternStopPos[pIdx].get(oi);
-        if (pos === undefined) {
-          continue;
-        }
-        const prev = patPosMap.get(pIdx);
-        if (prev === undefined || pos < prev) {
-          patPosMap.set(pIdx, pos);
-        }
+        patSet.add(pIdx);
       }
     }
 
     const buckets = new Map<string, DestBucket>();
 
-    for (const [pIdx, oPos] of patPosMap.entries()) {
+    for (const pIdx of patSet) {
       const pat = shard.patterns[pIdx];
-      if (oPos >= pat.length - 1) {
+      if (pat.length < 2) {
+        continue;
+      }
+      const oPositions: number[] = [];
+      for (let k = 0; k < pat.length - 1; k++) {
+        if (
+          origSet.has(pat[k]) &&
+          (patternStopFlags(shard, pIdx, k) & STOP_FLAG_NO_PICKUP) === 0
+        ) {
+          oPositions.push(k);
+        }
+      }
+      if (oPositions.length === 0) {
         continue;
       }
 
@@ -2287,63 +2648,80 @@ export function evaluateStationHubFromShards(params: {
         continue;
       }
 
-      // Record only the earliest occurrence j > oPos per canonical destSlug (matching findBestPos)
       const destEntries: Array<{
         slug: string;
+        oPos: number;
         dPos: number;
         dIdx: number;
         bucket: DestBucket;
       }> = [];
-      const seenDestInPat = new Set<string>();
+      const patSlugSet = new Set<string>();
       const lastPos = pat.length - 1;
 
-      for (let j = oPos + 1; j < pat.length; j++) {
-        const dIdx = pat[j];
-        if (origSet.has(dIdx)) {
-          continue;
-        }
-        const destStop = shard.stops[dIdx];
-        if (
-          !destStop ||
-          destStop.slug === params.slug ||
-          seenDestInPat.has(destStop.slug)
-        ) {
-          continue;
-        }
-        seenDestInPat.add(destStop.slug);
+      for (let m = 0; m < oPositions.length; m++) {
+        const oPos = oPositions[m];
+        const segEnd =
+          m + 1 < oPositions.length ? oPositions[m + 1] : pat.length;
+        const seenDestInSeg = new Set<string>();
 
-        let bucket = buckets.get(destStop.slug);
-        if (!bucket) {
-          bucket = {
-            slug: destStop.slug,
-            stopIdxs: new Set<number>(),
-            stopHits: new Map<number, number>(),
-            hits: 0,
-            wdHits: 0,
-            isTerm: false,
-            labels: new Set<string>(),
-            weekday: [],
-            saturday: [],
-            sunday: [],
-          };
-          buckets.set(destStop.slug, bucket);
-        }
-        bucket.stopIdxs.add(dIdx);
-        bucket.stopHits.set(
-          dIdx,
-          (bucket.stopHits.get(dIdx) ?? 0) + totalTripsForPat,
-        );
-        bucket.hits += totalTripsForPat;
-        bucket.wdHits += wdLen;
-        if (j === lastPos && totalTripsForPat >= 4) {
-          bucket.isTerm = true;
-        }
-        for (const lbl of routeLabelsForPat) {
-          if (bucket.labels.size < 3) {
-            bucket.labels.add(lbl);
+        for (let j = oPos + 1; j < segEnd; j++) {
+          if ((patternStopFlags(shard, pIdx, j) & STOP_FLAG_NO_DROPOFF) !== 0) {
+            continue;
           }
+          const dIdx = pat[j];
+          if (origSet.has(dIdx)) {
+            continue;
+          }
+          const destStop = shard.stops[dIdx];
+          if (
+            !destStop ||
+            destStop.slug === params.slug ||
+            seenDestInSeg.has(destStop.slug)
+          ) {
+            continue;
+          }
+          seenDestInSeg.add(destStop.slug);
+          patSlugSet.add(destStop.slug);
+
+          let bucket = buckets.get(destStop.slug);
+          if (!bucket) {
+            bucket = {
+              slug: destStop.slug,
+              stopIdxs: new Set<number>(),
+              stopHits: new Map<number, number>(),
+              hits: 0,
+              wdHits: 0,
+              isTerm: false,
+              labels: new Set<string>(),
+              weekday: [],
+              saturday: [],
+              sunday: [],
+            };
+            buckets.set(destStop.slug, bucket);
+          }
+          bucket.stopIdxs.add(dIdx);
+          bucket.stopHits.set(
+            dIdx,
+            (bucket.stopHits.get(dIdx) ?? 0) + totalTripsForPat,
+          );
+          bucket.hits += totalTripsForPat;
+          bucket.wdHits += wdLen;
+          if (j === lastPos && totalTripsForPat >= 4) {
+            bucket.isTerm = true;
+          }
+          for (const lbl of routeLabelsForPat) {
+            if (bucket.labels.size < 3) {
+              bucket.labels.add(lbl);
+            }
+          }
+          destEntries.push({
+            slug: destStop.slug,
+            oPos,
+            dPos: j,
+            dIdx,
+            bucket,
+          });
         }
-        destEntries.push({slug: destStop.slug, dPos: j, dIdx, bucket});
       }
 
       if (destEntries.length === 0) {
@@ -2374,13 +2752,13 @@ export function evaluateStationHubFromShards(params: {
           const arrOffIdx = trip[4];
           const arrOffs =
             arrOffIdx !== undefined ? shard.offsets[arrOffIdx] : depOffs;
-          const dep10 = Math.round(roundTo(t0 + depOffs[oPos], 1) * 10);
-          if (dep10 < 0) {
-            continue;
-          }
 
           for (let di = 0; di < destEntries.length; di++) {
-            const {dPos, bucket} = destEntries[di];
+            const {oPos, dPos, bucket} = destEntries[di];
+            const dep10 = Math.round(roundTo(t0 + depOffs[oPos], 1) * 10);
+            if (dep10 < 0) {
+              continue;
+            }
             const arr10 = Math.round(roundTo(t0 + arrOffs[dPos], 1) * 10);
             if (arr10 > dep10 && arr10 < PACK_STRIDE) {
               bucket[dk].push(dep10 * PACK_STRIDE + arr10);
@@ -2389,8 +2767,9 @@ export function evaluateStationHubFromShards(params: {
         }
       }
 
+      const firstOPos = oPositions[0];
       let termStop = shard.stops[pat[lastPos]];
-      for (let k = lastPos; k > oPos; k--) {
+      for (let k = lastPos; k > firstOPos; k--) {
         const cand = shard.stops[pat[k]];
         if (cand && !/NOT A PUBLIC STOP|POCKET TRACK/i.test(cand.name)) {
           termStop = cand;
@@ -2398,7 +2777,7 @@ export function evaluateStationHubFromShards(params: {
         }
       }
       if (termStop) {
-        const patSlugs = destEntries.map((d) => d.slug);
+        const patSlugs = Array.from(patSlugSet);
         for (const [rIdx, rc] of rCounts.entries()) {
           const route = shard.routes[rIdx];
           if (!route) {
@@ -2520,6 +2899,12 @@ export function evaluateStationHubFromShards(params: {
         {...sat.metrics, minDurMin: sat.minDurMin},
         {...sun.metrics, minDurMin: sun.minDurMin},
       );
+      const {displayGrade: weGrade} = formatWeekendGrade(
+        wk.grade,
+        sat.metrics.is247,
+        sun.metrics.is247,
+        wk.countRaw,
+      );
       const durMin =
         wd.minDurMin !== null
           ? Math.round(wd.minDurMin)
@@ -2543,7 +2928,7 @@ export function evaluateStationHubFromShards(params: {
         routeLabel: Array.from(bucket.labels).join(' · ') || shard.name,
         wdGrade: wd.metrics.displayGrade,
         wdHEff: wd.metrics.hEff !== null ? roundTo(wd.metrics.hEff, 1) : null,
-        weGrade: wk.displayGrade,
+        weGrade,
         weHEff: wk.hEff !== null ? roundTo(wk.hEff, 1) : null,
         wdCount: wd.metrics.countRaw,
         weCount:
@@ -2635,7 +3020,8 @@ export function evaluateStationHubFromShards(params: {
   }
 
   // Selective timed-transfer upgrades on top transfer-enabled destinations
-  const xferLimit = params.transferUpgradeLimit ?? 8;
+  const xferLimit =
+    params.transferUpgradeLimit ?? DEFAULT_TRANSFER_UPGRADE_LIMIT;
   if (xferLimit > 0) {
     const xferQueues = feedQueues.filter(
       (q) => q.length > 0 && q[0].shard.allowTransfers,

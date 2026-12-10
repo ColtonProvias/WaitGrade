@@ -18,6 +18,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -58,11 +59,15 @@ def fetch(
         return err.code, hdrs, err.read()
 
 
-def fetch_no_redirect(url: str) -> tuple[int, dict[str, str]]:
+def fetch_no_redirect(
+    url: str,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict[str, str]]:
     """Sends a GET request without following HTTP redirects.
 
     Args:
         url: Target URL to request.
+        headers: Optional HTTP request headers.
 
     Returns:
         Tuple of HTTP status code and lowercase response header map.
@@ -73,13 +78,102 @@ def fetch_no_redirect(url: str) -> tuple[int, dict[str, str]]:
     if parsed.query:
         path = f"{path}?{parsed.query}"
     try:
-        conn.request("GET", path)
+        conn.request("GET", path, headers=headers or {})
         resp = conn.getresponse()
         resp.read()
         hdrs = {k.lower(): v for k, v in resp.getheaders()}
         return resp.status, hdrs
     finally:
         conn.close()
+
+
+_R2_SEED_SCRIPT = r"""
+(async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { join, relative } = await import('node:path');
+  const { getPlatformProxy } = await import('wrangler');
+
+  const [configPath, persistPath, dataDir] = process.argv.slice(1);
+  if (!configPath || !persistPath || !dataDir) {
+    throw new Error('Usage: seed <configPath> <persistPath> <dataDir>');
+  }
+
+  function collectFiles(dir) {
+    const out = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        out.push(...collectFiles(full));
+      } else if (entry.isFile()) {
+        out.push(full);
+      }
+    }
+    return out;
+  }
+
+  const proxy = await getPlatformProxy({
+    configPath,
+    remoteBindings: false,
+    persist: { path: persistPath },
+  });
+
+  try {
+    const bucket = proxy.env.DATA_BUCKET;
+    if (!bucket) {
+      throw new Error('Missing DATA_BUCKET binding in wrangler config');
+    }
+    const files = collectFiles(dataDir);
+    let cursor = 0;
+    const workers = Math.min(16, Math.max(1, files.length));
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (cursor < files.length) {
+          const abs = files[cursor++];
+          const rel = relative(dataDir, abs).replace(/\\/g, '/');
+          const contentType = rel.endsWith('.bin')
+            ? 'application/octet-stream'
+            : 'application/json';
+          await bucket.put(`v1/${rel}`, readFileSync(abs), {
+            httpMetadata: { contentType },
+          });
+        }
+      }),
+    );
+    console.log(`[e2e] Seeded ${files.length} R2 objects in ${persistPath}`);
+  } finally {
+    await proxy.dispose();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+
+
+def _seed_local_r2(
+    wrangler_cfg: pathlib.Path,
+    persist_dir: pathlib.Path,
+    data_dir: pathlib.Path,
+) -> None:
+    """Populates Miniflare's local R2 storage before starting wrangler dev.
+
+    Args:
+        wrangler_cfg: Path to the built Wrangler configuration JSON file.
+        persist_dir: Temporary directory passed to `wrangler dev --persist-to`.
+        data_dir: Local snapshot directory (`v1/`) to upload under `v1/*`.
+    """
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            _R2_SEED_SCRIPT,
+            str(wrangler_cfg),
+            str(persist_dir / "v3"),
+            str(data_dir),
+        ],
+        cwd=str(_REPO_ROOT),
+        check=True,
+    )
 
 
 def wait_for_server(base_url: str, timeout_s: float = 35.0) -> None:
@@ -231,9 +325,10 @@ def run_http_smoke(base_url: str) -> None:
             f"Expected custom noindex 404 body for {removed}"
         )
 
-    # Legacy alias HTML URLs must 301 redirect to canonical UN/LOCODE URLs
+    # Legacy alias & uppercase HTML URLs must 301 redirect cleanly
     redirect_cases = [
         ("/station/millbrae", "/station/ussfo-mlbr"),
+        ("/station/USSFO-MLBR", "/station/ussfo-mlbr"),
         ("/trip/kyoto/tokyo", "/trip/jpkyo-kyo/jptyo-tyo"),
     ]
     for legacy, canonical_path in redirect_cases:
@@ -245,8 +340,34 @@ def run_http_smoke(base_url: str) -> None:
         assert location.endswith(canonical_path), (
             f"Expected {legacy} -> {canonical_path}, got {location!r}"
         )
+        assert r_hdrs.get("x-waitgrade-spec") == "0.3", (
+            f"Missing spec header 0.3 on 301 {legacy}"
+        )
+        assert "max-age=" in r_hdrs.get("cache-control", ""), (
+            f"Missing cache-control max-age on 301 {legacy}: {r_hdrs}"
+        )
 
-    # Health endpoint (no-store + CORS + spec header)
+    # Self-trips must return 404 no-store (never 301 redirect loops)
+    self_code, self_hdrs, _ = fetch(f"{base_url}/trip/ussfo-mlbr/ussfo-mlbr")
+    assert self_code == 404, f"Expected 404 for self-trip, got {self_code}"
+    assert self_hdrs.get("cache-control") == "no-store", (
+        "Expected no-store on self-trip 404, "
+        f"got {self_hdrs.get('cache-control')}"
+    )
+
+    # Unknown ?service= filters must return 404 no-store
+    for bogus_route in [
+        "/api/v1/station/usbrl-ctburlingame?service=bogus",
+        "/badge/station/usbrl-ctburlingame.svg?service=bogus",
+    ]:
+        b_code, b_hdrs, _ = fetch(f"{base_url}{bogus_route}")
+        assert b_code == 404, f"Expected 404 for {bogus_route}, got {b_code}"
+        assert b_hdrs.get("cache-control") == "no-store", (
+            f"Expected no-store on {bogus_route}, "
+            f"got {b_hdrs.get('cache-control')}"
+        )
+
+    # Health endpoint (no-store + CORS + spec header + nosniff)
     h_code, h_hdrs, h_body = fetch(f"{base_url}/api/v1/health")
     assert h_code == 200, f"Expected 200 for /api/v1/health, got {h_code}"
     assert "application/json" in h_hdrs.get("content-type", ""), (
@@ -257,6 +378,9 @@ def run_http_smoke(base_url: str) -> None:
     )
     assert h_hdrs.get("x-waitgrade-spec") == "0.3", (
         "Missing spec header 0.3 on health"
+    )
+    assert h_hdrs.get("x-content-type-options") == "nosniff", (
+        "Missing nosniff header on health"
     )
     assert h_hdrs.get("cache-control") == "no-store", (
         f"Expected no-store on health, got {h_hdrs.get('cache-control')}"
@@ -302,6 +426,12 @@ def run_http_smoke(base_url: str) -> None:
         )
         assert hdrs.get("x-waitgrade-spec") == "0.3", (
             f"Missing spec header 0.3 on {route}"
+        )
+        assert hdrs.get("x-content-type-options") == "nosniff", (
+            f"Missing nosniff header on {route}"
+        )
+        assert "max-age=86400" in hdrs.get("cdn-cache-control", ""), (
+            f"Missing CDN-Cache-Control max-age=86400 on {route}: {hdrs}"
         )
         etag = hdrs.get("etag")
         assert etag, f"Missing ETag header on {route}"
@@ -382,6 +512,17 @@ def run_http_smoke(base_url: str) -> None:
         assert code == 200, f"Expected 200 for {route}, got {code}"
         assert "image/svg+xml" in hdrs.get("content-type", ""), (
             f"Bad SVG content-type on {route}"
+        )
+        expected_csp = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        assert hdrs.get("x-content-type-options") == "nosniff", (
+            f"Missing nosniff header on {route}"
+        )
+        assert "max-age=86400" in hdrs.get("cdn-cache-control", ""), (
+            f"Missing CDN-Cache-Control max-age=86400 on {route}: {hdrs}"
+        )
+        assert hdrs.get("content-security-policy") == expected_csp, (
+            f"Missing/unexpected SVG CSP on {route}: "
+            f"{hdrs.get('content-security-policy')!r}"
         )
         text = body.decode("utf-8")
         assert "<svg" in text and text.endswith("</svg>"), (
@@ -919,6 +1060,7 @@ def main() -> int:
         RuntimeError: If `AUTO_SPAWN` is enabled and `wrangler.json` is missing.
     """
     proc: subprocess.Popen[bytes] | None = None
+    persist_dir: tempfile.TemporaryDirectory[str] | None = None
     try:
         if _AUTO_SPAWN:
             wrangler_cfg = _REPO_ROOT / "dist" / "server" / "wrangler.json"
@@ -927,6 +1069,15 @@ def main() -> int:
                     "Missing dist/server/wrangler.json — run `npm run build` "
                     "first."
                 )
+            data_dir = _REPO_ROOT / "dist" / "client" / "data" / "v1"
+            if not data_dir.exists():
+                data_dir = _REPO_ROOT / "public" / "data" / "v1"
+            persist_dir = tempfile.TemporaryDirectory(
+                prefix="waitgrade-e2e-r2-"
+            )
+            _seed_local_r2(
+                wrangler_cfg, pathlib.Path(persist_dir.name), data_dir
+            )
             proc = subprocess.Popen(
                 [
                     "npx",
@@ -934,6 +1085,8 @@ def main() -> int:
                     "dev",
                     "--config",
                     str(wrangler_cfg),
+                    "--persist-to",
+                    persist_dir.name,
                     "--port",
                     str(_PORT),
                     "--ip",
@@ -958,8 +1111,11 @@ def main() -> int:
             except (OSError, subprocess.TimeoutExpired):
                 try:
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-                except OSError:
+                    proc.wait(timeout=5)
+                except (OSError, subprocess.TimeoutExpired):
                     pass
+        if persist_dir is not None:
+            persist_dir.cleanup()
 
 
 if __name__ == "__main__":

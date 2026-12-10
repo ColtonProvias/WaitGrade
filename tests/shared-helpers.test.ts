@@ -1,6 +1,9 @@
 import {describe, expect, it, vi} from 'vitest';
 import {
   EDGE_CACHE_CONTROL,
+  EDGE_CDN_CACHE_CONTROL,
+  EDGE_REDIRECT_CACHE_CONTROL,
+  EDGE_SVG_CSP,
   REGION_IDS,
   REGIONS,
   SPEC_HEADER_NAME,
@@ -20,10 +23,17 @@ import type {
 } from '../src/core/types.js';
 import {
   applyEdgePageHeaders,
+  cachedEdgeResponse,
+  canonicalRedirectResponse,
   missingBadgeResponse,
+  unavailableBadgeResponse,
   uncachedJsonResponse,
 } from '../src/data/edge-http.js';
-import {filterStationSnapshotByService} from '../src/data/edge.js';
+import {
+  filterStationSnapshotByService,
+  hasStationService,
+  selectReachableFeeds,
+} from '../src/data/edge.js';
 import {parseBadgeQuery} from '../src/design-system/badge.js';
 import {inferFeedIdFromName} from '../src/design-system/service-lines.js';
 import {toLookupStationOption} from '../src/islands/client-index.js';
@@ -333,5 +343,138 @@ describe('island helpers & CLI utilities', () => {
       out[idx] = item * 2;
     });
     expect(out).toEqual([20, 40, 60, 80]);
+  });
+});
+
+describe('Wave 1 edge caching, security headers & reachable feeds', () => {
+  it('isolates amtrak from local transit BFS unless needed and ranks bridges by feedMeta weight', () => {
+    const graph: Record<string, string[]> = {
+      bart: ['amtrak', 'caltrain'],
+      caltrain: ['bart', 'amtrak', 'vta'],
+      amtrak: ['bart', 'caltrain', 'mta-subway'],
+      'mta-subway': ['amtrak', 'path'],
+      path: ['mta-subway'],
+      // Hub with 2 bridges of equal hop distance (sum=2): 'aaa-tiny' vs 'wmata-rail'
+      origin: ['aaa-tiny', 'wmata-rail'],
+      'aaa-tiny': ['origin', 'dest'],
+      'wmata-rail': ['origin', 'dest'],
+      dest: ['aaa-tiny', 'wmata-rail'],
+    };
+    const meta = {
+      'aaa-tiny': {stopCount: 5, tripCount: 10},
+      'wmata-rail': {stopCount: 98, tripCount: 2400},
+      bart: {stopCount: 50, tripCount: 900},
+      caltrain: {stopCount: 31, tripCount: 104},
+      'mta-subway': {stopCount: 472, tripCount: 8000},
+    };
+
+    // Cross-continental non-Amtrak local transit endpoints must NOT bridge through Amtrak
+    expect(
+      selectReachableFeeds(['bart'], ['mta-subway'], graph, 12, meta),
+    ).toEqual([]);
+
+    // Local multimodal pair uses non-Amtrak path without pulling in Amtrak
+    const bayPath = selectReachableFeeds(
+      ['bart'],
+      ['caltrain'],
+      graph,
+      12,
+      meta,
+    );
+    expect(bayPath).toEqual(['bart', 'caltrain']);
+    expect(bayPath).not.toContain('amtrak');
+
+    // Genuine Amtrak endpoint falls back to Amtrak when no local path exists
+    const amtrakPath = selectReachableFeeds(
+      ['amtrak'],
+      ['path'],
+      graph,
+      12,
+      meta,
+    );
+    expect(amtrakPath).toContain('amtrak');
+    expect(amtrakPath).toContain('mta-subway');
+
+    // Bridge capacity tie-breaking chooses heavyweight 'wmata-rail' over alphabetical 'aaa-tiny'
+    const weighted = selectReachableFeeds(['origin'], ['dest'], graph, 3, meta);
+    expect(weighted).toContain('wmata-rail');
+    expect(weighted).not.toContain('aaa-tiny');
+  });
+
+  it('emits CDN-Cache-Control, nosniff, SVG CSP, 503 unavailable headers, and 301 canonical redirects', async () => {
+    const okRes = await cachedEdgeResponse(
+      new Request('https://waitgrade.org/api/v1/stations'),
+      '{"ok":true}',
+      'application/json; charset=utf-8',
+      200,
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get('Cache-Control')).toBe(EDGE_CACHE_CONTROL);
+    expect(okRes.headers.get('CDN-Cache-Control')).toBe(EDGE_CDN_CACHE_CONTROL);
+    expect(okRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+    const errRes = await cachedEdgeResponse(
+      new Request('https://waitgrade.org/api/v1/stations'),
+      '{"error":"down"}',
+      'application/json; charset=utf-8',
+      503,
+    );
+    expect(errRes.status).toBe(503);
+    expect(errRes.headers.get('Cache-Control')).toBe('no-store');
+    expect(errRes.headers.get('CDN-Cache-Control')).toBeNull();
+    expect(errRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+    const unavailBadge = await unavailableBadgeResponse(
+      new Request('https://waitgrade.org/badge/station/test.svg'),
+      new URL('https://waitgrade.org/badge/station/test.svg'),
+    );
+    expect(unavailBadge.status).toBe(503);
+    expect(unavailBadge.headers.get('Cache-Control')).toBe('no-store');
+    expect(unavailBadge.headers.get('Content-Security-Policy')).toBe(
+      EDGE_SVG_CSP,
+    );
+
+    const page503 = {status: 200, headers: new Headers()};
+    applyEdgePageHeaders(page503, false, true);
+    expect(page503.status).toBe(503);
+    expect(page503.headers.get('Cache-Control')).toBe('no-store');
+    expect(page503.headers.get('CDN-Cache-Control')).toBeNull();
+    expect(page503.headers.get('X-Content-Type-Options')).toBe('nosniff');
+
+    const redir = canonicalRedirectResponse('/station/usbrl-ctburlingame');
+    expect(redir.status).toBe(301);
+    expect(redir.headers.get('Location')).toBe('/station/usbrl-ctburlingame');
+    expect(redir.headers.get('Cache-Control')).toBe(
+      EDGE_REDIRECT_CACHE_CONTROL,
+    );
+    expect(redir.headers.get('CDN-Cache-Control')).toBe(EDGE_CDN_CACHE_CONTROL);
+    expect(redir.headers.get(SPEC_HEADER_NAME)).toBe(SPEC_VERSION);
+    expect(redir.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  it('validates hasStationService against station services and destination operators', () => {
+    const hub: StationHubSnapshot = {
+      code: 'MLBR',
+      slug: 'ussfo-mlbr',
+      name: 'Millbrae',
+      city: 'Millbrae',
+      citySlug: 'millbrae-ca',
+      location: 'Millbrae, CA',
+      services: [{slug: 'bart', name: 'BART', mode: 'METRO'}],
+      sampleDates: {BART: '2026-12-09'},
+      bestByTier: {
+        Urban: null,
+        Regional: null,
+        'Inter-City': null,
+        'Long-Distance': null,
+      },
+      destinations: [
+        makeDestinationRow({operatorSlug: 'bart', operator: 'BART'}),
+      ],
+    };
+    expect(hasStationService(hub, null)).toBe(true);
+    expect(hasStationService(hub, 'all')).toBe(true);
+    expect(hasStationService(hub, 'BART')).toBe(true);
+    expect(hasStationService(hub, 'bogus')).toBe(false);
   });
 });

@@ -311,8 +311,15 @@ export function parseBadgeQuery(url: URL): ParsedBadgeQuery {
   const condense = (sp.get('condense') ?? '1') !== '0';
   const width: BadgeWidthMode =
     (sp.get('width') ?? 'fixed').toLowerCase() === 'slim' ? 'slim' : 'fixed';
-  const wdSub = sp.get('wd_sub') ?? undefined;
-  const weSub = sp.get('we_sub') ?? undefined;
+  const normSub = (key: string): string | undefined => {
+    const raw = sp.get(key)?.trim();
+    if (!raw) {
+      return undefined;
+    }
+    return raw.length > 24 ? raw.slice(0, 24) : raw;
+  };
+  const wdSub = normSub('wd_sub');
+  const weSub = normSub('we_sub');
   return {lockup, size, surface, condense, width, wdSub, weSub};
 }
 

@@ -16,6 +16,13 @@ feeds: "lametro-brt": {
 		"901-13201",
 		"910-13201",
 	]
+	"brtRouteShortNames": [
+		"G Line",
+		"J Line",
+		"901",
+		"910",
+		"950",
+	]
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true

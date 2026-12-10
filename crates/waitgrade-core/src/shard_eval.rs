@@ -10,14 +10,66 @@ use crate::pareto::{build_od_summary, filter_and_score_itineraries};
 use crate::service_lines::{normalize_feed_service, service_line_sort_rank};
 use crate::shard_io::{
     shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL,
+    STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP,
 };
-use crate::tiers::{display_grade_rank, pick_worse_day, tier_for_distance, TIER_ORDER};
+use crate::tiers::{
+    display_grade_rank, format_weekend_grade, pick_worse_day, tier_for_distance, TIER_ORDER,
+};
 use crate::types::{
     BestByTier, BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer,
     ModeCode, OdDayEvaluation, OdSummary, ServiceTierEvaluation, StationDestinationRow,
     StationHubSnapshot, StationImportanceMeta, StationServiceBranch, StationServiceLine,
     StationServiceSummary, TierWinner, TransferKind, TransferSummary, TripSnapshot,
 };
+
+pub const DEFAULT_TRANSFER_UPGRADE_LIMIT: usize = 12;
+
+#[inline]
+fn same_feed_max_transfer_wait_min(tier: DistanceTier) -> f64 {
+    match tier {
+        DistanceTier::Urban => 15.0,
+        DistanceTier::Regional => 30.0,
+        DistanceTier::InterCity => 45.0,
+        DistanceTier::LongDistance => 60.0,
+    }
+}
+
+#[inline]
+fn shift_dep_arr_min(dep_min: f64, arr_min: f64, delta_min: f64) -> (f64, f64) {
+    if delta_min.abs() < 0.5 {
+        return (dep_min, arr_min);
+    }
+    let dur = arr_min - dep_min;
+    let mut dep = round_to(dep_min + delta_min, 1);
+    if dep < 0.0 {
+        dep += 1440.0;
+    } else if delta_min > 0.0 && dep >= 1440.0 {
+        dep -= 1440.0;
+    }
+    let arr = round_to(dep + dur, 1);
+    (dep, arr)
+}
+
+fn shift_shard_pair_day_tz(day: &mut ShardPairDayData, delta_min: f64) {
+    if delta_min.abs() < 0.5 {
+        return;
+    }
+    for it in &mut day.direct_itins {
+        let (dep, arr) = shift_dep_arr_min(it.dep_min, it.arr_min, delta_min);
+        it.dep_min = dep;
+        it.arr_min = arr;
+    }
+    for it in &mut day.transfer_itins {
+        let (dep, arr) = shift_dep_arr_min(it.dep_min, it.arr_min, delta_min);
+        it.dep_min = dep;
+        it.arr_min = arr;
+    }
+    for tr in &mut day.transfer_traces {
+        let (dep, arr) = shift_dep_arr_min(tr.dep_min, tr.arr_min, delta_min);
+        tr.dep_min = dep;
+        tr.arr_min = arr;
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct SameFeedTransferTrace {
@@ -67,38 +119,6 @@ pub struct ShardPairEvalResult {
     pub used_route_indices: IndexSet<u16>,
 }
 
-fn find_best_pos(
-    view: &ShardView<'_>,
-    pat_idx: usize,
-    pos_map: &HashMap<usize, usize>,
-    stop_indices: &[usize],
-    after_pos: isize,
-) -> isize {
-    let (p_start, p_end) = view.pattern_range(pat_idx);
-    let pat_len = (p_end - p_start) as usize;
-    let mut best: isize = -1;
-    for &s_idx in stop_indices {
-        let Some(&p0) = pos_map.get(&s_idx) else {
-            continue;
-        };
-        let mut p = p0 as isize;
-        if p <= after_pos {
-            p = -1;
-            let scan_start = (after_pos + 1).max(0) as usize;
-            for k in scan_start..pat_len {
-                if view.pattern_stop(p_start, k) == s_idx {
-                    p = k as isize;
-                    break;
-                }
-            }
-        }
-        if p != -1 && (best == -1 || p < best) {
-            best = p;
-        }
-    }
-    best
-}
-
 #[inline]
 fn js_locale_cmp(a: &str, b: &str) -> Ordering {
     let mut ia = a.chars();
@@ -141,16 +161,39 @@ fn float_desc_cmp(b: f64, a: f64) -> Ordering {
     }
 }
 
+fn collect_pattern_stop_positions(
+    view: &ShardView<'_>,
+    pat_idx: usize,
+    orig_set: &HashSet<usize>,
+    dest_set: &HashSet<usize>,
+) -> (Vec<usize>, Vec<usize>) {
+    let (p_start, p_end) = view.pattern_range(pat_idx);
+    let pat_len = (p_end - p_start) as usize;
+    let mut orig_positions = Vec::new();
+    let mut dest_positions = Vec::new();
+    for pos in 0..pat_len {
+        let s_idx = view.pattern_stop(p_start, pos);
+        let flags = view.pattern_stop_flags(p_start, pos);
+        if orig_set.contains(&s_idx) && (flags & STOP_FLAG_NO_PICKUP) == 0 {
+            orig_positions.push(pos);
+        }
+        if dest_set.contains(&s_idx) && (flags & STOP_FLAG_NO_DROPOFF) == 0 {
+            dest_positions.push(pos);
+        }
+    }
+    (orig_positions, dest_positions)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn eval_shard_day(
     shard: &LoadedShard,
     view: &ShardView<'_>,
     day: DayKind,
-    dest_idxs: &[usize],
     orig_set: &HashSet<usize>,
     dest_set: &HashSet<usize>,
-    orig_pos_by_pat: &IndexMap<usize, usize>,
-    dest_pos_by_pat: &IndexMap<usize, usize>,
+    orig_pats: &[usize],
+    dest_pats: &[usize],
+    orig_dest_positions: &HashMap<usize, (Vec<usize>, Vec<usize>)>,
     tier: DistanceTier,
     allow_transfers: bool,
     disable_transfer_penalty: bool,
@@ -161,71 +204,87 @@ fn eval_shard_day(
     let mut transfer_traces = Vec::new();
     let mut used_route_indices = IndexSet::<u16>::new();
     let mut direct_min_arr_by_dep = HashMap::<i32, i32>::new();
-    let mut direct_pos_by_pat = HashMap::<usize, usize>::new();
+    let mut direct_limit_by_seg = HashMap::<(usize, usize), usize>::new();
     let mut min_direct_dur = f64::INFINITY;
 
-    for (&p_idx, &o_pos) in orig_pos_by_pat {
-        if !dest_pos_by_pat.contains_key(&p_idx) {
+    for &p_idx in orig_pats {
+        let Some((orig_positions, dest_positions)) = orig_dest_positions.get(&p_idx) else {
+            continue;
+        };
+        if orig_positions.is_empty() || dest_positions.is_empty() {
             continue;
         }
         let trip_indices = derived.trips_for_pat(day, p_idx);
         if trip_indices.is_empty() {
             continue;
         }
-        let pos_map = &derived.pattern_stop_pos[p_idx];
-        let d_pos_isize = find_best_pos(view, p_idx, pos_map, dest_idxs, o_pos as isize);
-        if d_pos_isize < 0 {
-            continue;
-        }
-        let d_pos = d_pos_isize as usize;
+        let (p_start, p_end) = view.pattern_range(p_idx);
+        let pat_len = (p_end - p_start) as usize;
 
-        let mut pat_has_direct = false;
-        for &t_i in trip_indices {
-            let trip = view.day_trip(day, t_i);
-            let r_idx = trip.get_route_idx();
-            let t0_t = trip.get_t0_tenths();
-            let dep_off_idx = trip.get_dep_offset_idx();
-            let raw_arr_idx = trip.get_arr_offset_idx();
-            let arr_off_idx = if raw_arr_idx == SAME_ARR_OFFSET_SENTINEL {
-                dep_off_idx
-            } else {
-                raw_arr_idx
-            };
-
-            let dep_t = t0_t + view.offset_tenths(dep_off_idx, o_pos);
-            let arr_t = t0_t + view.offset_tenths(arr_off_idx, d_pos);
-            if arr_t > dep_t {
-                pat_has_direct = true;
-                let dep = dep_t as f64 / 10.0;
-                let arr = arr_t as f64 / 10.0;
-                let dur = arr - dep;
-                if dur < min_direct_dur {
-                    min_direct_dur = dur;
-                }
-                let route = view.route(r_idx);
-                let tier_slug = route
-                    .get_tier_slug()
-                    .ok()
-                    .and_then(|s| s.to_str().ok())
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string);
-                direct_itins.push(Itinerary {
-                    dep_min: dep,
-                    arr_min: arr,
-                    is_direct: true,
-                    route_idx: Some(r_idx),
-                    service_tier: tier_slug,
-                    transfer_penalty_min: None,
-                });
-                let prev = direct_min_arr_by_dep.entry(dep_t).or_insert(arr_t);
-                if arr_t < *prev {
-                    *prev = arr_t;
-                }
-                used_route_indices.insert(r_idx);
+        let mut direct_segs = Vec::<(usize, usize)>::new();
+        for m in 0..orig_positions.len() {
+            let o_pos = orig_positions[m];
+            let next_o_pos = orig_positions.get(m + 1).copied().unwrap_or(pat_len);
+            if let Some(&d_pos) = dest_positions
+                .iter()
+                .find(|&&dp| dp > o_pos && dp < next_o_pos)
+            {
+                direct_segs.push((o_pos, d_pos));
             }
         }
-        if pat_has_direct {
-            direct_pos_by_pat.insert(p_idx, d_pos);
+        if direct_segs.is_empty() {
+            continue;
+        }
+
+        for &(o_pos, d_pos) in &direct_segs {
+            let mut seg_has_direct = false;
+            for &t_i in trip_indices {
+                let trip = view.day_trip(day, t_i);
+                let r_idx = trip.get_route_idx();
+                let t0_t = trip.get_t0_tenths();
+                let dep_off_idx = trip.get_dep_offset_idx();
+                let raw_arr_idx = trip.get_arr_offset_idx();
+                let arr_off_idx = if raw_arr_idx == SAME_ARR_OFFSET_SENTINEL {
+                    dep_off_idx
+                } else {
+                    raw_arr_idx
+                };
+
+                let dep_t = t0_t + view.offset_tenths(dep_off_idx, o_pos);
+                let arr_t = t0_t + view.offset_tenths(arr_off_idx, d_pos);
+                if arr_t > dep_t {
+                    seg_has_direct = true;
+                    let dep = dep_t as f64 / 10.0;
+                    let arr = arr_t as f64 / 10.0;
+                    let dur = arr - dep;
+                    if dur < min_direct_dur {
+                        min_direct_dur = dur;
+                    }
+                    let route = view.route(r_idx);
+                    let tier_slug = route
+                        .get_tier_slug()
+                        .ok()
+                        .and_then(|s| s.to_str().ok())
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string);
+                    direct_itins.push(Itinerary {
+                        dep_min: dep,
+                        arr_min: arr,
+                        is_direct: true,
+                        route_idx: Some(r_idx),
+                        service_tier: tier_slug,
+                        transfer_penalty_min: None,
+                    });
+                    let prev = direct_min_arr_by_dep.entry(dep_t).or_insert(arr_t);
+                    if arr_t < *prev {
+                        *prev = arr_t;
+                    }
+                    used_route_indices.insert(r_idx);
+                }
+            }
+            if seg_has_direct {
+                direct_limit_by_seg.insert((p_idx, o_pos), d_pos);
+            }
         }
     }
 
@@ -235,13 +294,20 @@ fn eval_shard_day(
         f64::INFINITY
     };
     let has_finite_cap = max_xfer_dur.is_finite();
+    let max_wait = same_feed_max_transfer_wait_min(tier);
 
-    if allow_transfers && !orig_pos_by_pat.is_empty() && !dest_pos_by_pat.is_empty() {
+    if allow_transfers && !orig_pats.is_empty() && !dest_pats.is_empty() {
         struct OrigSlotMeta {
             h: usize,
+            o_pos: usize,
             j: usize,
             min_dur1: f64,
             max_rem_direct: f64,
+        }
+        struct DestSlotMeta {
+            h: usize,
+            j: usize,
+            d_pos: usize,
         }
 
         let get_unique_off_pairs = |trip_indices: &[u32]| -> Vec<(u32, u32)> {
@@ -267,7 +333,13 @@ fn eval_shard_day(
         let mut min_leg1_by_hub = HashMap::<usize, f64>::new();
         let mut orig_pat_slots = IndexMap::<usize, Vec<OrigSlotMeta>>::new();
 
-        for (&p_idx, &o_pos) in orig_pos_by_pat {
+        for &p_idx in orig_pats {
+            let Some((orig_positions, _)) = orig_dest_positions.get(&p_idx) else {
+                continue;
+            };
+            if orig_positions.is_empty() {
+                continue;
+            }
             let trip_indices = derived.trips_for_pat(day, p_idx);
             if trip_indices.is_empty() {
                 continue;
@@ -279,54 +351,64 @@ fn eval_shard_day(
 
             let (p_start, p_end) = view.pattern_range(p_idx);
             let pat_len = (p_end - p_start) as usize;
-            let d_pos_direct = direct_pos_by_pat.get(&p_idx).copied();
-            let stop_limit = d_pos_direct.unwrap_or(pat_len);
-            let mut seen_stop = HashSet::<usize>::new();
             let mut slots = Vec::new();
 
-            for j in (o_pos + 1)..stop_limit {
-                let h = view.pattern_stop(p_start, j);
-                if dest_set.contains(&h) || orig_set.contains(&h) || !seen_stop.insert(h) {
-                    continue;
-                }
-                let mut min_dur1 = f64::INFINITY;
-                let mut max_rem = if d_pos_direct.is_some() {
-                    f64::NEG_INFINITY
-                } else {
-                    f64::INFINITY
-                };
-                for &(dep_idx, arr_idx) in &off_pairs {
-                    let d1 = (view.offset_tenths(arr_idx, j) - view.offset_tenths(dep_idx, o_pos))
-                        as f64
-                        / 10.0;
-                    if d1 >= 0.0 && d1 < min_dur1 {
-                        min_dur1 = d1;
+            for m in 0..orig_positions.len() {
+                let o_pos = orig_positions[m];
+                let next_o_pos = orig_positions.get(m + 1).copied().unwrap_or(pat_len);
+                let d_pos_direct = direct_limit_by_seg.get(&(p_idx, o_pos)).copied();
+                let stop_limit = d_pos_direct.unwrap_or(next_o_pos);
+                let mut seen_stop = HashSet::<usize>::new();
+
+                for j in (o_pos + 1)..stop_limit {
+                    if (view.pattern_stop_flags(p_start, j) & STOP_FLAG_NO_DROPOFF) != 0 {
+                        continue;
                     }
-                    if let Some(d_dir) = d_pos_direct {
-                        let rem = (view.offset_tenths(arr_idx, d_dir)
-                            - view.offset_tenths(arr_idx, j))
+                    let h = view.pattern_stop(p_start, j);
+                    if dest_set.contains(&h) || orig_set.contains(&h) || !seen_stop.insert(h) {
+                        continue;
+                    }
+                    let mut min_dur1 = f64::INFINITY;
+                    let mut max_rem = if d_pos_direct.is_some() {
+                        f64::NEG_INFINITY
+                    } else {
+                        f64::INFINITY
+                    };
+                    for &(dep_idx, arr_idx) in &off_pairs {
+                        let d1 = (view.offset_tenths(arr_idx, j)
+                            - view.offset_tenths(dep_idx, o_pos))
                             as f64
                             / 10.0;
-                        if rem > max_rem {
-                            max_rem = rem;
+                        if d1 >= 0.0 && d1 < min_dur1 {
+                            min_dur1 = d1;
+                        }
+                        if let Some(d_dir) = d_pos_direct {
+                            let rem = (view.offset_tenths(arr_idx, d_dir)
+                                - view.offset_tenths(arr_idx, j))
+                                as f64
+                                / 10.0;
+                            if rem > max_rem {
+                                max_rem = rem;
+                            }
                         }
                     }
-                }
-                if !min_dur1.is_finite() {
-                    continue;
-                }
-                if has_finite_cap && min_dur1 + 2.0 > max_xfer_dur + 0.2 {
-                    continue;
-                }
-                slots.push(OrigSlotMeta {
-                    h,
-                    j,
-                    min_dur1,
-                    max_rem_direct: max_rem,
-                });
-                let prev = min_leg1_by_hub.entry(h).or_insert(min_dur1);
-                if min_dur1 < *prev {
-                    *prev = min_dur1;
+                    if !min_dur1.is_finite() {
+                        continue;
+                    }
+                    if has_finite_cap && min_dur1 + 2.0 > max_xfer_dur + 0.2 {
+                        continue;
+                    }
+                    slots.push(OrigSlotMeta {
+                        h,
+                        o_pos,
+                        j,
+                        min_dur1,
+                        max_rem_direct: max_rem,
+                    });
+                    let prev = min_leg1_by_hub.entry(h).or_insert(min_dur1);
+                    if min_dur1 < *prev {
+                        *prev = min_dur1;
+                    }
                 }
             }
             if !slots.is_empty() {
@@ -335,20 +417,39 @@ fn eval_shard_day(
         }
 
         let mut min_leg2_by_hub = HashMap::<usize, f64>::new();
-        let mut dest_pat_slots = IndexMap::<usize, Vec<(usize, usize)>>::new();
+        let mut dest_pat_slots = IndexMap::<usize, Vec<DestSlotMeta>>::new();
 
         if !min_leg1_by_hub.is_empty() {
-            for (&p_idx, &d_pos) in dest_pos_by_pat {
+            for &p_idx in dest_pats {
+                let Some((_, dest_positions)) = orig_dest_positions.get(&p_idx) else {
+                    continue;
+                };
+                if dest_positions.is_empty() {
+                    continue;
+                }
                 let trip_indices = derived.trips_for_pat(day, p_idx);
                 if trip_indices.is_empty() {
                     continue;
                 }
                 let (p_start, _) = view.pattern_range(p_idx);
                 let mut raw_slots = Vec::new();
-                for j in 0..d_pos {
-                    let h = view.pattern_stop(p_start, j);
-                    if min_leg1_by_hub.contains_key(&h) {
-                        raw_slots.push((h, j));
+                for m in 0..dest_positions.len() {
+                    let d_pos = dest_positions[m];
+                    let seg_start = if m == 0 { 0 } else { dest_positions[m - 1] + 1 };
+                    let mut seen_hub_in_seg = HashSet::<usize>::new();
+                    for j in seg_start..d_pos {
+                        if (view.pattern_stop_flags(p_start, j) & STOP_FLAG_NO_PICKUP) != 0 {
+                            continue;
+                        }
+                        let h = view.pattern_stop(p_start, j);
+                        if orig_set.contains(&h)
+                            || dest_set.contains(&h)
+                            || !min_leg1_by_hub.contains_key(&h)
+                            || !seen_hub_in_seg.insert(h)
+                        {
+                            continue;
+                        }
+                        raw_slots.push((h, j, d_pos));
                     }
                 }
                 if raw_slots.is_empty() {
@@ -359,7 +460,7 @@ fn eval_shard_day(
                     continue;
                 }
                 let mut valid_slots = Vec::new();
-                for (h, j) in raw_slots {
+                for (h, j, d_pos) in raw_slots {
                     let mut min_dur2 = f64::INFINITY;
                     for &(dep_idx, arr_idx) in &off_pairs {
                         let d2 = (view.offset_tenths(arr_idx, d_pos)
@@ -380,7 +481,7 @@ fn eval_shard_day(
                             }
                         }
                     }
-                    valid_slots.push((h, j));
+                    valid_slots.push(DestSlotMeta { h, j, d_pos });
                     let prev = min_leg2_by_hub.entry(h).or_insert(min_dur2);
                     if min_dur2 < *prev {
                         *prev = min_dur2;
@@ -426,11 +527,7 @@ fn eval_shard_day(
             let mut leg2_by_hub = IndexMap::<usize, Vec<Leg2>>::new();
 
             for (&p_idx, slots) in &orig_pat_slots {
-                let Some(&o_pos) = orig_pos_by_pat.get(&p_idx) else {
-                    continue;
-                };
                 let (p_start, _) = view.pattern_range(p_idx);
-                let o_stop_idx = view.pattern_stop(p_start, o_pos);
                 let trip_indices = derived.trips_for_pat(day, p_idx);
                 let mut hub_slots = Vec::new();
                 for slot in slots {
@@ -450,7 +547,15 @@ fn eval_shard_day(
                     {
                         continue;
                     }
-                    hub_slots.push((slot.h, slot.j, min_leg2, hub_pen));
+                    let o_stop_idx = view.pattern_stop(p_start, slot.o_pos);
+                    hub_slots.push((
+                        slot.h,
+                        slot.o_pos,
+                        o_stop_idx,
+                        slot.j,
+                        min_leg2,
+                        hub_pen,
+                    ));
                 }
                 if hub_slots.is_empty() {
                     continue;
@@ -467,13 +572,13 @@ fn eval_shard_day(
                     } else {
                         raw_arr
                     };
-                    let dep_o_t = t0_t + view.offset_tenths(dep_off_idx, o_pos);
-                    let dep_o = dep_o_t as f64 / 10.0;
-                    let direct_arr = direct_min_arr_by_dep
-                        .get(&dep_o_t)
-                        .map(|&a| a as f64 / 10.0);
 
-                    for &(h, j, min_leg2, hub_pen) in &hub_slots {
+                    for &(h, o_pos, o_stop_idx, j, min_leg2, hub_pen) in &hub_slots {
+                        let dep_o_t = t0_t + view.offset_tenths(dep_off_idx, o_pos);
+                        let dep_o = dep_o_t as f64 / 10.0;
+                        let direct_arr = direct_min_arr_by_dep
+                            .get(&dep_o_t)
+                            .map(|&a| a as f64 / 10.0);
                         let arr_h_t = t0_t + view.offset_tenths(arr_off_idx, j);
                         let arr_h = arr_h_t as f64 / 10.0;
                         if has_finite_cap && (arr_h - dep_o) + 2.0 + min_leg2 - 0.2 > max_xfer_dur {
@@ -499,19 +604,16 @@ fn eval_shard_day(
 
             if !leg1_by_hub.is_empty() {
                 for (&p_idx, slots) in &dest_pat_slots {
-                    let Some(&d_pos) = dest_pos_by_pat.get(&p_idx) else {
-                        continue;
-                    };
                     let (p_start, _) = view.pattern_range(p_idx);
-                    let d_stop_idx = view.pattern_stop(p_start, d_pos);
                     let trip_indices = derived.trips_for_pat(day, p_idx);
                     let mut hub_slots = Vec::new();
-                    for &(h, j) in slots {
-                        if !leg1_by_hub.contains_key(&h) {
+                    for slot in slots {
+                        if !leg1_by_hub.contains_key(&slot.h) {
                             continue;
                         }
-                        if let Some(&min_l1) = min_leg1_by_hub.get(&h) {
-                            hub_slots.push((h, j, min_l1));
+                        if let Some(&min_l1) = min_leg1_by_hub.get(&slot.h) {
+                            let d_stop_idx = view.pattern_stop(p_start, slot.d_pos);
+                            hub_slots.push((slot.h, slot.j, slot.d_pos, d_stop_idx, min_l1));
                         }
                     }
                     if hub_slots.is_empty() {
@@ -529,16 +631,17 @@ fn eval_shard_day(
                         } else {
                             raw_arr
                         };
-                        let arr_d = (t0_t + view.offset_tenths(arr_off_idx, d_pos)) as f64 / 10.0;
 
-                        for &(h, j, min_leg1) in &hub_slots {
+                        for &(h, j, d_pos, d_stop_idx, min_leg1) in &hub_slots {
+                            let arr_d = (t0_t + view.offset_tenths(arr_off_idx, d_pos)) as f64 / 10.0;
                             let dep_h = (t0_t + view.offset_tenths(dep_off_idx, j)) as f64 / 10.0;
                             if has_finite_cap
                                 && min_leg1 + 2.0 + (arr_d - dep_h) - 0.2 > max_xfer_dur
                             {
                                 continue;
                             }
-                            leg2_by_hub.entry(h).or_default().push(Leg2 {
+                            let entries = leg2_by_hub.entry(h).or_default();
+                            entries.push(Leg2 {
                                 dep_h,
                                 arr_d,
                                 r_idx,
@@ -546,6 +649,16 @@ fn eval_shard_day(
                                 t_pos,
                                 d_stop_idx,
                             });
+                            if (0.0..(max_wait + 120.0)).contains(&dep_h) {
+                                entries.push(Leg2 {
+                                    dep_h: round_to(dep_h + 1440.0, 1),
+                                    arr_d: round_to(arr_d + 1440.0, 1),
+                                    r_idx,
+                                    p_idx,
+                                    t_pos,
+                                    d_stop_idx,
+                                });
+                            }
                         }
                     }
                 }
@@ -610,7 +723,7 @@ fn eval_shard_day(
                     while k0 < leg2s_raw.len() && leg2s_raw[k0].dep_h < min_dep {
                         k0 += 1;
                     }
-                    let max_dep = l1.arr_h + 15.0;
+                    let max_dep = l1.arr_h + max_wait;
                     let mut best_eff = cur_best_eff;
                     let mut best_arr = cur_best_arr;
                     let mut best_is_direct = cur_is_direct;
@@ -761,58 +874,42 @@ pub fn evaluate_pair_from_shard_with_options(
         let tier = tier_for_distance(distance_km);
         let allow_xfer = allow_transfers_override.unwrap_or(shard.allow_transfers);
 
-        let mut orig_pos_by_pat = IndexMap::<usize, usize>::new();
+        let mut orig_pats = Vec::new();
+        let mut orig_pat_seen = HashSet::new();
         for &oi in &orig_idxs {
             for &p_idx in &shard.derived.patterns_by_stop[oi] {
-                let Some(&pos) = shard.derived.pattern_stop_pos[p_idx].get(&oi) else {
-                    continue;
-                };
-                orig_pos_by_pat
-                    .entry(p_idx)
-                    .and_modify(|prev| {
-                        if pos < *prev {
-                            *prev = pos;
-                        }
-                    })
-                    .or_insert(pos);
+                if orig_pat_seen.insert(p_idx) {
+                    orig_pats.push(p_idx);
+                }
             }
         }
 
-        let mut dest_pos_by_pat = IndexMap::<usize, usize>::new();
+        let mut dest_pats = Vec::new();
+        let mut dest_pat_seen = HashSet::new();
         for &di in &dest_idxs {
             for &p_idx in &shard.derived.patterns_by_stop[di] {
-                let Some(&first_pos) = shard.derived.pattern_stop_pos[p_idx].get(&di) else {
-                    continue;
-                };
-                let (p_start, p_end) = view.pattern_range(p_idx);
-                let pat_len = (p_end - p_start) as usize;
-                let mut pos = first_pos;
-                for k in ((first_pos + 1)..pat_len).rev() {
-                    if view.pattern_stop(p_start, k) == di {
-                        pos = k;
-                        break;
-                    }
+                if dest_pat_seen.insert(p_idx) {
+                    dest_pats.push(p_idx);
                 }
-                dest_pos_by_pat
-                    .entry(p_idx)
-                    .and_modify(|prev| {
-                        if pos > *prev {
-                            *prev = pos;
-                        }
-                    })
-                    .or_insert(pos);
             }
+        }
+
+        let mut orig_dest_positions = HashMap::new();
+        for &p_idx in orig_pats.iter().chain(dest_pats.iter()) {
+            orig_dest_positions
+                .entry(p_idx)
+                .or_insert_with(|| collect_pattern_stop_positions(view, p_idx, &orig_set, &dest_set));
         }
 
         let weekday = eval_shard_day(
             shard,
             view,
             DayKind::Weekday,
-            &dest_idxs,
             &orig_set,
             &dest_set,
-            &orig_pos_by_pat,
-            &dest_pos_by_pat,
+            &orig_pats,
+            &dest_pats,
+            &orig_dest_positions,
             tier,
             allow_xfer,
             disable_transfer_penalty,
@@ -821,11 +918,11 @@ pub fn evaluate_pair_from_shard_with_options(
             shard,
             view,
             DayKind::Saturday,
-            &dest_idxs,
             &orig_set,
             &dest_set,
-            &orig_pos_by_pat,
-            &dest_pos_by_pat,
+            &orig_pats,
+            &dest_pats,
+            &orig_dest_positions,
             tier,
             allow_xfer,
             disable_transfer_penalty,
@@ -834,11 +931,11 @@ pub fn evaluate_pair_from_shard_with_options(
             shard,
             view,
             DayKind::Sunday,
-            &dest_idxs,
             &orig_set,
             &dest_set,
-            &orig_pos_by_pat,
-            &dest_pos_by_pat,
+            &orig_pats,
+            &dest_pats,
+            &orig_dest_positions,
             tier,
             allow_xfer,
             disable_transfer_penalty,
@@ -999,6 +1096,7 @@ pub fn evaluate_trip_across_shards(
     }
 
     let mut evals = Vec::new();
+    let mut origin_tz_opt: Option<(i16, bool)> = None;
     for entry in shard_entries {
         let Some(res) = evaluate_pair_from_shard(
             entry.shard,
@@ -1014,6 +1112,16 @@ pub fn evaluate_trip_across_shards(
         if total_count == 0 {
             continue;
         }
+        let is_amtrak = entry.shard.feed_id.eq_ignore_ascii_case("amtrak");
+        let orig_idxs = shard_stop_indices(entry.shard, &entry.orig_stop_ids);
+        let stop_tz = entry.shard.resolve_stops_tz_offset_min(&orig_idxs);
+        let replace_tz = match origin_tz_opt {
+            None => true,
+            Some((_, prev_amtrak)) => prev_amtrak && !is_amtrak,
+        };
+        if replace_tz {
+            origin_tz_opt = Some((stop_tz, is_amtrak));
+        }
         evals.push(EvalItem {
             shard: entry.shard,
             res,
@@ -1022,6 +1130,16 @@ pub fn evaluate_trip_across_shards(
 
     if evals.is_empty() {
         return None;
+    }
+
+    let origin_tz = origin_tz_opt.map(|(tz, _)| tz).unwrap_or(0);
+    for item in &mut evals {
+        let delta_min = (origin_tz - item.shard.effective_tz_offset_min()) as f64;
+        if delta_min.abs() >= 0.5 {
+            shift_shard_pair_day_tz(&mut item.res.weekday, delta_min);
+            shift_shard_pair_day_tz(&mut item.res.saturday, delta_min);
+            shift_shard_pair_day_tz(&mut item.res.sunday, delta_min);
+        }
     }
 
     let sum_dist: f64 = evals.iter().map(|e| e.res.distance_km).sum();
@@ -1108,6 +1226,19 @@ pub fn evaluate_trip_across_shards(
         )
     };
 
+    let score_full_day = |d: &ShardPairDayData| -> (OdDayEvaluation, OdDayEvaluation) {
+        let dir_eval = filter_and_score_itineraries(&d.direct_itins, tier).0;
+        let all_eval = if !d.transfer_itins.is_empty() {
+            let mut all = Vec::with_capacity(d.direct_itins.len() + d.transfer_itins.len());
+            all.extend(d.direct_itins.iter().cloned());
+            all.extend(d.transfer_itins.iter().cloned());
+            filter_and_score_itineraries(&all, tier).0
+        } else {
+            dir_eval.clone()
+        };
+        (dir_eval, all_eval)
+    };
+
     let mut tiers = Vec::new();
     for item in &evals {
         let shard = item.shard;
@@ -1186,23 +1317,30 @@ pub fn evaluate_trip_across_shards(
                     tiers.push(ev);
                 }
             } else if evals.len() > 1 {
+                let (wd_dir_i, wd_all_i) = score_full_day(&res.weekday);
+                let (sat_dir_i, sat_all_i) = score_full_day(&res.saturday);
+                let (sun_dir_i, sun_all_i) = score_full_day(&res.sunday);
+                let item_summary = build_od_summary(
+                    &wd_all_i,
+                    &sat_all_i,
+                    &sun_all_i,
+                    Some(&wd_dir_i),
+                    Some(&sat_dir_i),
+                    Some(&sun_dir_i),
+                );
+                let wd_count_raw = wd_all_i.count_raw;
+                let weekday_periods =
+                    Some(compute_weekday_periods(&wd_all_i.departures_mod1440, tier));
                 tiers.push(ServiceTierEvaluation {
                     slug: shard.feed_id.clone(),
                     name: shard.name.clone(),
-                    tagline: format!(
-                        "{} WD · {}",
-                        res.weekday.eval_with_transfers.count_raw,
-                        shard.default_mode.as_str()
-                    ),
+                    tagline: format!("{wd_count_raw} WD · {}", shard.default_mode.as_str()),
                     badge_note: None,
-                    summary: res.summary.clone(),
-                    weekday: res.weekday.eval_with_transfers.clone(),
-                    saturday: res.saturday.eval_with_transfers.clone(),
-                    sunday: res.sunday.eval_with_transfers.clone(),
-                    weekday_periods: Some(compute_weekday_periods(
-                        &res.weekday.eval_with_transfers.departures_mod1440,
-                        tier,
-                    )),
+                    summary: item_summary,
+                    weekday: wd_all_i,
+                    saturday: sat_all_i,
+                    sunday: sun_all_i,
+                    weekday_periods,
                 });
             } else {
                 struct SvcAcc {
@@ -1562,8 +1700,9 @@ pub fn evaluate_trip_across_shards(
                 } else {
                     "0m transfer penalty".to_string()
                 };
+                let max_wait_i = same_feed_max_transfer_wait_min(tier) as i64;
                 let calculation_note = format!(
-                    "Combined {mix_desc} using timed 2–15m connections {hub_desc} ({pen_desc} added to generalized arrivals during schedule comparison; physical ride durations remain unmodified)."
+                    "Combined {mix_desc} using timed 2–{max_wait_i}m connections {hub_desc} ({pen_desc} added to generalized arrivals during schedule comparison; physical ride durations remain unmodified)."
                 );
 
                 TransferSummary {
@@ -2091,20 +2230,10 @@ pub fn evaluate_station_hub_from_shards(
             orig_lat /= orig_idxs.len() as f64;
             orig_lon /= orig_idxs.len() as f64;
 
-            let mut pat_pos_map = IndexMap::<usize, usize>::new();
+            let mut pat_set = IndexSet::<usize>::new();
             for &oi in &orig_idxs {
                 for &p_idx in &shard.derived.patterns_by_stop[oi] {
-                    let Some(&pos) = shard.derived.pattern_stop_pos[p_idx].get(&oi) else {
-                        continue;
-                    };
-                    pat_pos_map
-                        .entry(p_idx)
-                        .and_modify(|prev| {
-                            if pos < *prev {
-                                *prev = pos;
-                            }
-                        })
-                        .or_insert(pos);
+                    pat_set.insert(p_idx);
                 }
             }
 
@@ -2121,10 +2250,21 @@ pub fn evaluate_station_hub_from_shards(
             }
             let mut buckets = IndexMap::<String, DestBucket>::new();
 
-            for (&p_idx, &o_pos) in &pat_pos_map {
+            for p_idx in pat_set {
                 let (p_start, p_end) = view.pattern_range(p_idx);
                 let pat_len = (p_end - p_start) as usize;
-                if o_pos >= pat_len.saturating_sub(1) {
+                if pat_len < 2 {
+                    continue;
+                }
+                let mut o_positions = Vec::new();
+                for k in 0..(pat_len - 1) {
+                    if orig_set.contains(&view.pattern_stop(p_start, k))
+                        && (view.pattern_stop_flags(p_start, k) & STOP_FLAG_NO_PICKUP) == 0
+                    {
+                        o_positions.push(k);
+                    }
+                }
+                if o_positions.is_empty() {
                     continue;
                 }
 
@@ -2158,52 +2298,64 @@ pub fn evaluate_station_hub_from_shards(
 
                 struct DestEntryMeta {
                     slug: String,
+                    o_pos: usize,
                     d_pos: usize,
                 }
                 let mut dest_entries = Vec::new();
-                let mut seen_dest_in_pat = HashSet::<String>::new();
+                let mut pat_slug_set = IndexSet::<String>::new();
                 let last_pos = pat_len - 1;
 
-                for j in (o_pos + 1)..pat_len {
-                    let d_idx = view.pattern_stop(p_start, j);
-                    if orig_set.contains(&d_idx) {
-                        continue;
-                    }
-                    let dest_slug_raw = view.stop(d_idx).get_slug().unwrap().to_str().unwrap();
-                    if dest_slug_raw == slug || seen_dest_in_pat.contains(dest_slug_raw) {
-                        continue;
-                    }
-                    seen_dest_in_pat.insert(dest_slug_raw.to_string());
+                for m in 0..o_positions.len() {
+                    let o_pos = o_positions[m];
+                    let seg_end = o_positions.get(m + 1).copied().unwrap_or(pat_len);
+                    let mut seen_dest_in_seg = HashSet::<String>::new();
 
-                    let bucket =
-                        buckets
-                            .entry(dest_slug_raw.to_string())
-                            .or_insert_with(|| DestBucket {
-                                slug: dest_slug_raw.to_string(),
-                                stop_idxs: IndexSet::new(),
-                                stop_hits: IndexMap::new(),
-                                hits: 0,
-                                is_term: false,
-                                labels: IndexSet::new(),
-                                weekday: Vec::new(),
-                                saturday: Vec::new(),
-                                sunday: Vec::new(),
-                            });
-                    bucket.stop_idxs.insert(d_idx);
-                    *bucket.stop_hits.entry(d_idx).or_insert(0) += total_trips_for_pat;
-                    bucket.hits += total_trips_for_pat;
-                    if j == last_pos && total_trips_for_pat >= 4 {
-                        bucket.is_term = true;
-                    }
-                    for lbl in &route_labels_for_pat {
-                        if bucket.labels.len() < 3 {
-                            bucket.labels.insert(lbl.clone());
+                    for j in (o_pos + 1)..seg_end {
+                        if (view.pattern_stop_flags(p_start, j) & STOP_FLAG_NO_DROPOFF) != 0 {
+                            continue;
                         }
+                        let d_idx = view.pattern_stop(p_start, j);
+                        if orig_set.contains(&d_idx) {
+                            continue;
+                        }
+                        let dest_slug_raw = view.stop(d_idx).get_slug().unwrap().to_str().unwrap();
+                        if dest_slug_raw == slug || seen_dest_in_seg.contains(dest_slug_raw) {
+                            continue;
+                        }
+                        seen_dest_in_seg.insert(dest_slug_raw.to_string());
+                        pat_slug_set.insert(dest_slug_raw.to_string());
+
+                        let bucket =
+                            buckets
+                                .entry(dest_slug_raw.to_string())
+                                .or_insert_with(|| DestBucket {
+                                    slug: dest_slug_raw.to_string(),
+                                    stop_idxs: IndexSet::new(),
+                                    stop_hits: IndexMap::new(),
+                                    hits: 0,
+                                    is_term: false,
+                                    labels: IndexSet::new(),
+                                    weekday: Vec::new(),
+                                    saturday: Vec::new(),
+                                    sunday: Vec::new(),
+                                });
+                        bucket.stop_idxs.insert(d_idx);
+                        *bucket.stop_hits.entry(d_idx).or_insert(0) += total_trips_for_pat;
+                        bucket.hits += total_trips_for_pat;
+                        if j == last_pos && total_trips_for_pat >= 4 {
+                            bucket.is_term = true;
+                        }
+                        for lbl in &route_labels_for_pat {
+                            if bucket.labels.len() < 3 {
+                                bucket.labels.insert(lbl.clone());
+                            }
+                        }
+                        dest_entries.push(DestEntryMeta {
+                            slug: bucket.slug.clone(),
+                            o_pos,
+                            d_pos: j,
+                        });
                     }
-                    dest_entries.push(DestEntryMeta {
-                        slug: bucket.slug.clone(),
-                        d_pos: j,
-                    });
                 }
 
                 if dest_entries.is_empty() {
@@ -2236,11 +2388,11 @@ pub fn evaluate_station_hub_from_shards(
                         } else {
                             raw_arr
                         };
-                        let dep10 = t0_t + view.offset_tenths(dep_off_idx, o_pos);
-                        if dep10 < 0 {
-                            continue;
-                        }
                         for de in &dest_entries {
+                            let dep10 = t0_t + view.offset_tenths(dep_off_idx, de.o_pos);
+                            if dep10 < 0 {
+                                continue;
+                            }
                             let arr10 = t0_t + view.offset_tenths(arr_off_idx, de.d_pos);
                             if arr10 > dep10 && arr10 < 1_048_576 {
                                 let b = buckets.get_mut(&de.slug).unwrap();
@@ -2254,8 +2406,9 @@ pub fn evaluate_station_hub_from_shards(
                     }
                 }
 
+                let first_o_pos = o_positions[0];
                 let mut term_stop_idx = view.pattern_stop(p_start, last_pos);
-                for k in ((o_pos + 1)..=last_pos).rev() {
+                for k in ((first_o_pos + 1)..=last_pos).rev() {
                     let cand_idx = view.pattern_stop(p_start, k);
                     let cname = view.stop(cand_idx).get_name().unwrap().to_str().unwrap();
                     let upper = cname.to_ascii_uppercase();
@@ -2271,7 +2424,7 @@ pub fn evaluate_station_hub_from_shards(
                     lat: view.stop_lat(term_stop_idx),
                     lon: view.stop_lon(term_stop_idx),
                 };
-                let pat_slugs: Vec<String> = dest_entries.into_iter().map(|d| d.slug).collect();
+                let pat_slugs: Vec<String> = pat_slug_set.into_iter().collect();
 
                 for (r_idx, rc) in r_counts {
                     let route = view.route(r_idx);
@@ -2403,6 +2556,12 @@ pub fn evaluate_station_hub_from_shards(
                 } else {
                     wk_w.m.count_raw
                 };
+                let (we_grade, _) = format_weekend_grade(
+                    wk_w.m.grade,
+                    sat_w.m.is_247,
+                    sun_w.m.is_247,
+                    wk_w.m.count_raw,
+                );
 
                 let route_label = if bucket.labels.is_empty() {
                     shard.name.clone()
@@ -2434,7 +2593,7 @@ pub fn evaluate_station_hub_from_shards(
                     note: None,
                     wd_grade: wd_m.display_grade,
                     wd_h_eff: wd_m.h_eff.map(|v| round_to(v, 1)),
-                    we_grade: wk_w.m.display_grade,
+                    we_grade,
                     we_h_eff: wk_w.m.h_eff.map(|v| round_to(v, 1)),
                     wd_count: wd_m.count_raw,
                     we_count,
@@ -2544,7 +2703,7 @@ pub fn evaluate_station_hub_from_shards(
         });
     }
 
-    let xfer_limit = transfer_upgrade_limit.unwrap_or(8);
+    let xfer_limit = transfer_upgrade_limit.unwrap_or(DEFAULT_TRANSFER_UPGRADE_LIMIT);
     if xfer_limit > 0 {
         let mut xfer_q_indices: Vec<usize> = feed_queues
             .iter()

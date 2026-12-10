@@ -4,44 +4,53 @@ import {toLookupStationOption} from '../../../islands/client-index.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import {
   applyEdgePageHeaders,
+  canonicalRedirectResponse,
   loadEdgeIndex,
   resolveOrEvaluateTripEdge,
   resolveStationInIndex,
-  safeDecodeParam,
 } from '../../../data/edge.js';
 
 export const prerender = false;
 
 const {originSlug, destSlug} = Astro.params;
-const cleanOrigin = safeDecodeParam(originSlug).toLowerCase();
-const cleanDest = safeDecodeParam(destSlug).toLowerCase();
+const rawOrigin = (originSlug ?? '').trim();
+const rawDest = (destSlug ?? '').trim();
+const cleanOrigin = rawOrigin.toLowerCase();
+const cleanDest = rawDest.toLowerCase();
 
 const index = await loadEdgeIndex(Astro.request);
 const origMatch =
   index && cleanOrigin ? resolveStationInIndex(index, cleanOrigin) : null;
 const destMatch =
   index && cleanDest ? resolveStationInIndex(index, cleanDest) : null;
+const isSelfTrip = Boolean(
+  origMatch && destMatch && origMatch.slug === destMatch.slug,
+);
 
 if (
+  index &&
   origMatch &&
   destMatch &&
-  (origMatch.slug !== cleanOrigin || destMatch.slug !== cleanDest)
+  !isSelfTrip &&
+  (origMatch.slug !== rawOrigin || destMatch.slug !== rawDest)
 ) {
-  return Astro.redirect(
+  return canonicalRedirectResponse(
     `/trip/${origMatch.slug}/${destMatch.slug}${Astro.url.search}`,
-    301,
   );
 }
 
 const canonicalOrigin = origMatch?.slug ?? cleanOrigin;
 const canonicalDest = destMatch?.slug ?? cleanDest;
-const trip = await resolveOrEvaluateTripEdge(
-  Astro.request,
-  canonicalOrigin,
-  canonicalDest,
-);
+const trip =
+  index && !isSelfTrip
+    ? await resolveOrEvaluateTripEdge(
+        Astro.request,
+        canonicalOrigin,
+        canonicalDest,
+      )
+    : null;
 
-applyEdgePageHeaders(Astro.response, Boolean(trip));
+applyEdgePageHeaders(Astro.response, Boolean(trip), index === null);
 
 const seedStations = (index?.stations ?? [])
   .filter((s) => s.isFeatured)

@@ -10,7 +10,7 @@ import {
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {pullSnapshotsFromSource} from '../scripts/pull-data.js';
+import {pullSnapshotsFromSource, sweepTempFiles} from '../scripts/pull-data.js';
 
 function createFixtureSource(root: string): string {
   const src = join(root, 'src-v1');
@@ -101,6 +101,44 @@ describe('pull:data SHA-256 snapshot sync & integrity verification', () => {
         }),
       ).rejects.toThrow(/SHA-256 mismatch/);
     } finally {
+      rmSync(root, {recursive: true, force: true});
+    }
+  });
+
+  it('sweeps orphaned .tmp.* files and retries transient HTTP 503 errors', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'waitgrade-pull-tmp-'));
+    const origFetch = globalThis.fetch;
+    try {
+      const srcDir = createFixtureSource(root);
+      const outDir = join(root, 'out-v1');
+      mkdirSync(join(outDir, 'stations'), {recursive: true});
+      writeFileSync(join(outDir, 'index.json.tmp.99999'), 'stale-tmp');
+      writeFileSync(join(outDir, 'stations', 'x.json.tmp.12345'), 'stale-tmp');
+
+      expect(sweepTempFiles(outDir)).toBe(2);
+
+      let attempts = 0;
+      globalThis.fetch = async (input) => {
+        const url = String(input);
+        const rel = url.replace('https://example.test/v1/', '');
+        if (rel === 'index.json' && attempts < 1) {
+          attempts++;
+          return new Response('busy', {status: 503});
+        }
+        return new Response(readFileSync(join(srcDir, rel)), {status: 200});
+      };
+
+      const res = await pullSnapshotsFromSource({
+        mode: 'http',
+        baseUrl: 'https://example.test/v1',
+        outDir,
+        retryDelayMs: 0,
+      });
+      expect(res.downloaded).toBe(3);
+      expect(attempts).toBe(1);
+      expect(sweepTempFiles(outDir)).toBe(0);
+    } finally {
+      globalThis.fetch = origFetch;
       rmSync(root, {recursive: true, force: true});
     }
   });

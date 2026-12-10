@@ -8,6 +8,7 @@ import {
   computeWindowHEff,
 } from '../src/core/headway.js';
 import {
+  buildOdSummary,
   evaluateMultiTierPair,
   filterAndScoreItineraries,
 } from '../src/core/pareto.js';
@@ -824,3 +825,65 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
     });
   },
 );
+
+describe('Wave 1 core parity & grading math', () => {
+  it('requires both Saturday and Sunday to be 24/7 before awarding weekend ★', () => {
+    const satDeps = Array.from({length: 12}, (_, k) => k * 30);
+    for (let m = 370; m < 1440; m += 10) {
+      satDeps.push(m);
+    }
+    const sunDeps: number[] = [];
+    for (let m = 360; m <= 1435; m += 7) {
+      sunDeps.push(m);
+    }
+    const wd = computeHEff(satDeps, 20, 'Regional');
+    const sat = computeHEff(satDeps, 20, 'Regional');
+    const sun = computeHEff(sunDeps, 20, 'Regional');
+    expect(sat.is247).toBe(true);
+    expect(sat.displayGrade.includes('★')).toBe(true);
+    expect(sun.is247).toBe(false);
+
+    const wdEval = {
+      ...wd,
+      minDurMin: 20,
+      medianDurMin: 20,
+      directKept: satDeps.length,
+      transferKept: 0,
+      overtakenDropped: 0,
+      durCapDropped: 0,
+    };
+    const satEval = {
+      ...sat,
+      minDurMin: 20,
+      medianDurMin: 20,
+      directKept: satDeps.length,
+      transferKept: 0,
+      overtakenDropped: 0,
+      durCapDropped: 0,
+    };
+    const sunEval = {
+      ...sun,
+      minDurMin: 20,
+      medianDurMin: 20,
+      directKept: sunDeps.length,
+      transferKept: 0,
+      overtakenDropped: 0,
+      durCapDropped: 0,
+    };
+    const summary = buildOdSummary(wdEval, satEval, sunEval);
+    expect(summary.is247Weekend).toBe(false);
+    expect(summary.weekendGrade.includes('★')).toBe(false);
+
+    const both247 = buildOdSummary(wdEval, satEval, satEval);
+    expect(both247.is247Weekend).toBe(true);
+    expect(both247.weekendGrade.includes('★')).toBe(true);
+  });
+
+  it('handles repeating fractional departures safely across computeHEff epsilon bounds', () => {
+    const depsRep = [100 / 3, 220 / 3, 700 / 3, 2200 / 3];
+    const metrics = computeHEff(depsRep, 15, 'Urban');
+    expect(metrics.hEff).not.toBeNull();
+    expect(metrics.countActive).toBeGreaterThanOrEqual(2);
+    expect(metrics.countActive).toBeLessThanOrEqual(depsRep.length);
+  });
+});

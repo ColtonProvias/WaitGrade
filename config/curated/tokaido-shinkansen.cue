@@ -6,7 +6,7 @@ curated: "tokaido-shinkansen": {
 	"sourceKind":       "curated-estimate"
 	"timetableEdition": "Synthetic piecewise approximation modeled on regular JR Central / JR West Tokaido Shinkansen service patterns"
 	"sourceUrl":        "https://global.jr-central.co.jp/en/info/timetable/"
-	"scopeNote":        "Includes Tokaido Shinkansen services only (Nozomi, Hikari, Kodama); excludes JR East conventional lines, Tokyo Metro, and Osaka Metro at Tokyo, Kyoto, and Shin-Osaka."
+	"scopeNote":        "Includes Tokaido Shinkansen services at Tokyo and Kyoto, plus Tokaido/Sanyo Shinkansen and representative JR West & Osaka Metro lines at Shin-Osaka; excludes JR East conventional lines and Tokyo Metro."
 	"disclaimer":       "Independent curated estimate for international high-speed rail benchmarking; not an official JR Central or JR West data feed."
 	"region":           "japan"
 	"stations": [
@@ -214,9 +214,9 @@ curated: "tokaido-shinkansen": {
 					]
 				},
 				{
-					"id":           "rail__jr"
-					"operatorSlug": "rail"
-					"operator":     "JR / Osaka Metro"
+					"id":           "jr-west__kyoto"
+					"operatorSlug": "jr-west"
+					"operator":     "JR West"
 					"mode":         "RAIL"
 					"shortName":    "JR Kyoto"
 					"longName":     "JR West & Osaka Higashi"
@@ -230,6 +230,26 @@ curated: "tokaido-shinkansen": {
 								"osaka-station",
 								"kyuhoji",
 								"kansai-airport",
+							]
+							"position": "after"
+						}
+					]
+				},
+				{
+					"id":           "osaka-metro__midosuji"
+					"operatorSlug": "osaka-metro"
+					"operator":     "Osaka Metro"
+					"mode":         "METRO"
+					"shortName":    "M"
+					"longName":     "Midosuji Line"
+					"color":        "#E5171F"
+					"textColor":    "#FFFFFF"
+					"wdTrips":      260
+					"branches": [
+						{
+							"directionLabel": "Umeda · Namba"
+							"destSlugs": [
+								"umeda-namba",
 							]
 							"position": "after"
 						}
@@ -267,8 +287,8 @@ curated: "tokaido-shinkansen": {
 					"distanceKm":   3.8
 					"tFastMin":     4
 					"mode":         "RAIL"
-					"operator":     "JR / Osaka Metro"
-					"operatorSlug": "rail"
+					"operator":     "JR West"
+					"operatorSlug": "jr-west"
 					"routeLabel":   "JR Kyoto Line (Combined)"
 					"note":         "Special Rapid + Rapid + Local all stop"
 					"wdDeps": {
@@ -346,8 +366,8 @@ curated: "tokaido-shinkansen": {
 					"distanceKm":   7
 					"tFastMin":     14
 					"mode":         "METRO"
-					"operator":     "JR / Osaka Metro"
-					"operatorSlug": "metro"
+					"operator":     "Osaka Metro"
+					"operatorSlug": "osaka-metro"
 					"routeLabel":   "Osaka Metro Midosuji Line"
 					"note":         "Subway spine · 2–4m peak / 4–4.5m base"
 					"wdDeps": {
@@ -421,8 +441,8 @@ curated: "tokaido-shinkansen": {
 					"distanceKm":   20.2
 					"tFastMin":     32
 					"mode":         "RAIL"
-					"operator":     "JR / Osaka Metro"
-					"operatorSlug": "rail"
+					"operator":     "JR West"
+					"operatorSlug": "jr-west"
 					"routeLabel":   "JR Osaka Higashi Line"
 					"note":         "Steady 15m daytime suburban orbital"
 					"wdDeps": {
@@ -492,8 +512,8 @@ curated: "tokaido-shinkansen": {
 					"distanceKm":   57.4
 					"tFastMin":     50
 					"mode":         "RAIL"
-					"operator":     "JR / Osaka Metro"
-					"operatorSlug": "rail"
+					"operator":     "JR West"
+					"operatorSlug": "jr-west"
 					"routeLabel":   "JR Haruka Express"
 					"note":         "30m clockface · ends 22:15 (late gap penalty)"
 					"wdDeps": {
@@ -536,7 +556,7 @@ curated: "tokaido-shinkansen": {
 					"tFastMin":     82
 					"mode":         "HSR"
 					"operator":     "Sanyo Shinkansen"
-					"operatorSlug": "hsr"
+					"operatorSlug": "shinkansen"
 					"routeLabel":   "Sanyo Shinkansen"
 					"note":         "Nozomi + Mizuho + Sakura trunk"
 					"wdDeps": {
@@ -603,7 +623,7 @@ curated: "tokaido-shinkansen": {
 					"tFastMin":     135
 					"mode":         "HSR"
 					"operator":     "Tokaido Shinkansen"
-					"operatorSlug": "hsr"
+					"operatorSlug": "shinkansen"
 					"routeLabel":   "Tokaido Shinkansen"
 					"note":         "Nozomi → Kodama cross-platform transfer"
 					"wdDeps": {
@@ -674,7 +694,7 @@ curated: "tokaido-shinkansen": {
 					"tFastMin":     148
 					"mode":         "HSR"
 					"operator":     "Sanyo Shinkansen"
-					"operatorSlug": "hsr"
+					"operatorSlug": "shinkansen"
 					"routeLabel":   "Sanyo Shinkansen"
 					"note":         "Nozomi + Mizuho + Sakura · ~2h 28m"
 					"wdDeps": {
@@ -741,7 +761,7 @@ curated: "tokaido-shinkansen": {
 					"tFastMin":     225
 					"mode":         "HSR"
 					"operator":     "Sanyo–Kyushu Shinkansen"
-					"operatorSlug": "hsr"
+					"operatorSlug": "shinkansen"
 					"routeLabel":   "Sanyo–Kyushu Shinkansen"
 					"note":         "Through Mizuho + Sakura · ~3h 45m"
 					"wdDeps": {

@@ -2,6 +2,7 @@ import type {APIRoute} from 'astro';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
+  loadEdgeIndex,
   logEdgeEvent,
   pickTierFromTrip,
   resolveOrEvaluateTripEdge,
@@ -19,6 +20,13 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const destSlug = (params.destSlug ?? '').trim().toLowerCase();
   const trip = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
   if (!trip) {
+    if (!(await loadEdgeIndex(request))) {
+      return cachedJsonResponse(
+        request,
+        {error: 'Station index unavailable'},
+        503,
+      );
+    }
     return cachedJsonResponse(
       request,
       {error: `Trip corridor '${originSlug} -> ${destSlug}' not found`},

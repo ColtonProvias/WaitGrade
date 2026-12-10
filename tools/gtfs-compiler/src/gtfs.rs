@@ -6,6 +6,10 @@ use std::io::{Cursor, Read};
 
 use indexmap::IndexMap;
 use waitgrade_core::headway::{haversine_km, js_round, round_to};
+use waitgrade_core::shard_io::{
+    iana_to_standard_offset_min, infer_na_tz_offset_from_coords, STOP_FLAG_NO_DROPOFF,
+    STOP_FLAG_NO_PICKUP,
+};
 use waitgrade_core::types::{
     CompactTripTuple, FeedRouteRecord, FeedScheduleShard, FeedStopRecord, ModeCode, ServiceDates,
 };
@@ -24,6 +28,7 @@ pub struct RawStop {
     pub lon: f64,
     pub location_type: String,
     pub parent_station: String,
+    pub stop_timezone: String,
 }
 
 #[derive(Clone, Debug)]
@@ -31,6 +36,7 @@ pub struct CanonicalStationMeta {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
+    pub tz_offset_min: Option<i16>,
 }
 
 #[derive(Clone, Debug)]
@@ -58,6 +64,10 @@ pub struct TripStopTuple {
     pub arr_min: f64,
     pub dep_min: f64,
     pub raw_stop_id: String,
+    pub pickup_type: u8,
+    pub drop_off_type: u8,
+    pub has_time: bool,
+    pub shape_dist: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -95,10 +105,81 @@ pub struct RepresentativeDatesMap {
     pub sunday: RepresentativeDayInfo,
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct RouteTierInfo<'a> {
     pub slug: &'a str,
     pub name: &'a str,
     pub tagline: &'a str,
+}
+
+#[derive(Clone, Debug)]
+struct RouteTierRule<'a> {
+    info: RouteTierInfo<'a>,
+    route_ids: HashSet<String>,
+    route_names_lower: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RouteTierMatcher<'a> {
+    rules: Vec<RouteTierRule<'a>>,
+}
+
+impl<'a> RouteTierMatcher<'a> {
+    pub fn from_feed_config(cfg: &'a FeedDataConfig) -> Self {
+        let mut rules = Vec::new();
+        for rt in cfg.route_tiers.as_deref().unwrap_or(&[]) {
+            let route_ids = rt
+                .route_ids
+                .iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let route_names_lower = rt
+                .route_names
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+            rules.push(RouteTierRule {
+                info: RouteTierInfo {
+                    slug: &rt.slug,
+                    name: &rt.name,
+                    tagline: &rt.tagline,
+                },
+                route_ids,
+                route_names_lower,
+            });
+        }
+        Self { rules }
+    }
+
+    pub fn resolve(
+        &self,
+        route_id: &str,
+        short_name: &str,
+        long_name: &str,
+    ) -> Option<RouteTierInfo<'a>> {
+        let rid = route_id.trim();
+        for rule in &self.rules {
+            if !rid.is_empty() && rule.route_ids.contains(rid) {
+                return Some(rule.info);
+            }
+        }
+        let sn = short_name.trim().to_ascii_lowercase();
+        let ln = long_name.trim().to_ascii_lowercase();
+        for rule in &self.rules {
+            for cand in &rule.route_names_lower {
+                if (!sn.is_empty() && sn == *cand)
+                    || (!ln.is_empty() && (ln == *cand || ln.contains(cand.as_str())))
+                {
+                    return Some(rule.info);
+                }
+            }
+        }
+        None
+    }
 }
 
 pub fn parse_gtfs_time(ts: &str) -> Option<f64> {
@@ -400,21 +481,26 @@ impl GtfsFeed {
                     lon: if lon.is_finite() { lon } else { 0.0 },
                     location_type: col(rec, cols, "location_type").to_string(),
                     parent_station: col(rec, cols, "parent_station").to_string(),
+                    stop_timezone: col(rec, cols, "stop_timezone").trim().to_string(),
                 },
             );
         })?;
 
+        let is_amtrak = name.to_ascii_lowercase().contains("amtrak");
         let mut stop_to_canon = IndexMap::with_capacity(stops.len());
-        let mut canonical_meta = IndexMap::new();
+        let mut canonical_meta = IndexMap::<String, CanonicalStationMeta>::new();
         for s in stops.values() {
             if s.location_type == "1" {
                 stop_to_canon.insert(s.stop_id.clone(), s.stop_id.clone());
+                let tz_offset_min = iana_to_standard_offset_min(&s.stop_timezone)
+                    .or_else(|| is_amtrak.then(|| infer_na_tz_offset_from_coords(s.lat, s.lon)).flatten());
                 canonical_meta.insert(
                     s.stop_id.clone(),
                     CanonicalStationMeta {
                         name: s.stop_name.clone(),
                         lat: s.lat,
                         lon: s.lon,
+                        tz_offset_min,
                     },
                 );
             } else {
@@ -424,14 +510,28 @@ impl GtfsFeed {
                     s.parent_station.clone()
                 };
                 stop_to_canon.insert(s.stop_id.clone(), cid.clone());
-                if !canonical_meta.contains_key(&cid) {
+                if let Some(existing) = canonical_meta.get_mut(&cid) {
+                    if let Some(child_tz) = iana_to_standard_offset_min(&s.stop_timezone) {
+                        if existing.tz_offset_min.is_none() || is_amtrak {
+                            existing.tz_offset_min = Some(child_tz);
+                        }
+                    }
+                } else {
                     let parent = stops.get(&cid).unwrap_or(s);
+                    let tz_offset_min = iana_to_standard_offset_min(&parent.stop_timezone)
+                        .or_else(|| iana_to_standard_offset_min(&s.stop_timezone))
+                        .or_else(|| {
+                            is_amtrak
+                                .then(|| infer_na_tz_offset_from_coords(parent.lat, parent.lon))
+                                .flatten()
+                        });
                     canonical_meta.insert(
                         cid,
                         CanonicalStationMeta {
                             name: parent.stop_name.clone(),
                             lat: parent.lat,
                             lon: parent.lon,
+                            tz_offset_min,
                         },
                     );
                 }
@@ -479,30 +579,109 @@ impl GtfsFeed {
             if dep.is_none() {
                 dep = arr;
             }
-            let (Some(arr_min), Some(dep_min)) = (arr, dep) else {
-                return;
-            };
+            let has_time = arr.is_some() && dep.is_some();
             let raw_stop_id = col(rec, cols, "stop_id").to_string();
             let canon_id = stop_to_canon
                 .get(&raw_stop_id)
                 .cloned()
                 .unwrap_or_else(|| raw_stop_id.clone());
             let seq = col(rec, cols, "stop_sequence").parse::<i64>().unwrap_or(0);
+            let pickup_type = if col(rec, cols, "pickup_type").trim() == "1" {
+                1
+            } else {
+                0
+            };
+            let drop_off_type = if col(rec, cols, "drop_off_type").trim() == "1" {
+                1
+            } else {
+                0
+            };
+            let shape_dist = col(rec, cols, "shape_dist_traveled")
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite());
             trip_stops
                 .entry(trip_id.to_string())
                 .or_default()
                 .push(TripStopTuple {
                     seq,
                     canon_id,
-                    arr_min,
-                    dep_min,
+                    arr_min: arr.unwrap_or(f64::NAN),
+                    dep_min: dep.unwrap_or(f64::NAN),
                     raw_stop_id,
+                    pickup_type,
+                    drop_off_type,
+                    has_time,
+                    shape_dist,
                 });
         })?;
 
-        for list in trip_stops.values_mut() {
+        trip_stops.retain(|_, list| {
             list.sort_by_key(|s| s.seq);
-        }
+            let first_timed = list.iter().position(|s| s.has_time);
+            let last_timed = list.iter().rposition(|s| s.has_time);
+            let (Some(first), Some(last)) = (first_timed, last_timed) else {
+                return false;
+            };
+            if first == last {
+                return false;
+            }
+            if first > 0 || last + 1 < list.len() {
+                let slice = list[first..=last].to_vec();
+                *list = slice;
+            }
+            let mut anchor = 0usize;
+            while anchor + 1 < list.len() {
+                let mut next = anchor + 1;
+                while next < list.len() && !list[next].has_time {
+                    next += 1;
+                }
+                if next - anchor > 1 && next < list.len() {
+                    let t_start = list[anchor].dep_min;
+                    let t_end = list[next].arr_min;
+                    let mut use_shape = true;
+                    let mut prev_dist = match list[anchor].shape_dist {
+                        Some(d) => d,
+                        None => {
+                            use_shape = false;
+                            0.0
+                        }
+                    };
+                    if use_shape {
+                        for st in &list[(anchor + 1)..=next] {
+                            if let Some(d) = st.shape_dist {
+                                if d < prev_dist {
+                                    use_shape = false;
+                                    break;
+                                }
+                                prev_dist = d;
+                            } else {
+                                use_shape = false;
+                                break;
+                            }
+                        }
+                    }
+                    let d_start = list[anchor].shape_dist.unwrap_or(0.0);
+                    let d_end = list[next].shape_dist.unwrap_or(0.0);
+                    let dist_span = d_end - d_start;
+                    let idx_span = (next - anchor) as f64;
+                    for k in (anchor + 1)..next {
+                        let frac = if use_shape && dist_span > 1e-6 {
+                            (list[k].shape_dist.unwrap_or(d_start) - d_start) / dist_span
+                        } else {
+                            (k - anchor) as f64 / idx_span
+                        };
+                        let interp = t_start + frac * (t_end - t_start);
+                        list[k].arr_min = interp;
+                        list[k].dep_min = interp;
+                        list[k].has_time = true;
+                    }
+                }
+                anchor = next;
+            }
+            true
+        });
 
         let mut calendar = Vec::new();
         read_csv_table(files.get("calendar.txt"), |rec, cols| {
@@ -641,8 +820,8 @@ impl GtfsFeed {
         let mut min_d = min_all.max(target_days - 45);
         let mut max_d = max_all.min(target_days + 90);
         if min_d > max_d {
-            min_d = min_all;
-            max_d = max_all.min(min_all + 90);
+            min_d = min_all.max(max_all - 90);
+            max_d = max_all;
         }
 
         let mut trips_per_svc = HashMap::<&str, usize>::new();
@@ -677,6 +856,31 @@ impl GtfsFeed {
                     trip_count: cnt,
                     services: svcs,
                 });
+            }
+        }
+
+        if wd_items.is_empty() {
+            for fallback_dow in [2, 4, 1, 5] {
+                for cur in min_d..=max_d {
+                    if dow_sun0(cur) != fallback_dow {
+                        continue;
+                    }
+                    let svcs = self.active_services_on_days(cur);
+                    let mut cnt = 0usize;
+                    for s in &svcs {
+                        cnt += trips_per_svc.get(s.as_str()).copied().unwrap_or(0);
+                    }
+                    if cnt > 0 {
+                        wd_items.push(BucketItem {
+                            days: cur,
+                            trip_count: cnt,
+                            services: svcs,
+                        });
+                    }
+                }
+                if !wd_items.is_empty() {
+                    break;
+                }
             }
         }
 
@@ -788,6 +992,9 @@ impl GtfsFeed {
                     if prev.canon_id == next_cid {
                         prev.arr_min = prev.arr_min.min(st.arr_min);
                         prev.dep_min = prev.dep_min.max(st.dep_min);
+                        prev.pickup_type = prev.pickup_type.min(st.pickup_type);
+                        prev.drop_off_type = prev.drop_off_type.min(st.drop_off_type);
+                        prev.has_time = prev.has_time || st.has_time;
                         continue;
                     }
                 }
@@ -797,6 +1004,10 @@ impl GtfsFeed {
                     arr_min: st.arr_min,
                     dep_min: st.dep_min,
                     raw_stop_id: st.raw_stop_id.clone(),
+                    pickup_type: st.pickup_type,
+                    drop_off_type: st.drop_off_type,
+                    has_time: st.has_time,
+                    shape_dist: st.shape_dist,
                 });
             }
             *list = collapsed;
@@ -920,17 +1131,21 @@ fn normalize_directional_label(raw: &str) -> String {
 }
 
 pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
-    let mut trip_counts = HashMap::<String, usize>::new();
-    let mut active_stops = HashSet::<String>::new();
-    for stops in feed.trip_stops.values() {
-        let mut seen = HashSet::<&str>::new();
-        for s in stops {
-            active_stops.insert(s.canon_id.clone());
-            if seen.insert(s.canon_id.as_str()) {
-                *trip_counts.entry(s.canon_id.clone()).or_insert(0) += 1;
+    let compute_stop_activity = |f: &GtfsFeed| -> (HashMap<String, usize>, HashSet<String>) {
+        let mut counts = HashMap::<String, usize>::new();
+        let mut active = HashSet::<String>::new();
+        for stops in f.trip_stops.values() {
+            let mut seen = HashSet::<&str>::new();
+            for s in stops {
+                active.insert(s.canon_id.clone());
+                if seen.insert(s.canon_id.as_str()) {
+                    *counts.entry(s.canon_id.clone()).or_insert(0) += 1;
+                }
             }
         }
-    }
+        (counts, active)
+    };
+    let (mut trip_counts, mut active_stops) = compute_stop_activity(feed);
 
     let mut explicit_targets = HashSet::<String>::new();
     if let Some(merges) = &cfg.stop_merges {
@@ -949,6 +1164,7 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
                 }
             }
             feed.apply_stop_canonical_map(&remap, Some(&names));
+            (trip_counts, active_stops) = compute_stop_activity(feed);
         }
     }
 
@@ -1021,6 +1237,7 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
         }
         if !tr_remap.is_empty() {
             feed.apply_stop_canonical_map(&tr_remap, None);
+            (trip_counts, active_stops) = compute_stop_activity(feed);
         }
     }
 
@@ -1116,7 +1333,7 @@ pub fn build_schedule_shard(
     stop_name_by_id: &HashMap<String, String>,
     exclude_route_types: &HashSet<String>,
     route_tier_by_id: &HashMap<String, RouteTierInfo<'_>>,
-) -> FeedScheduleShard {
+) -> Result<FeedScheduleShard, String> {
     let filter = RouteFilter::from_exclude_set(exclude_route_types);
     build_schedule_shard_with_filter(
         feed_id,
@@ -1148,7 +1365,7 @@ pub fn build_schedule_shard_with_filter(
     stop_name_by_id: &HashMap<String, String>,
     filter: &RouteFilter,
     route_tier_by_id: &HashMap<String, RouteTierInfo<'_>>,
-) -> FeedScheduleShard {
+) -> Result<FeedScheduleShard, String> {
     let mut active_svcs = HashSet::new();
     active_svcs.extend(rep_dates.weekday.services.iter().map(String::as_str));
     active_svcs.extend(rep_dates.saturday.services.iter().map(String::as_str));
@@ -1199,6 +1416,9 @@ pub fn build_schedule_shard_with_filter(
             continue;
         };
         let idx = stops.len();
+        u32::try_from(idx).map_err(|_| {
+            format!("Feed '{feed_id}' stop count exceeds u32::MAX limit ({idx})")
+        })?;
         stop_idx_map.insert(cid, idx);
         let slug = stop_slug_by_id.get(cid).cloned().unwrap_or_else(|| {
             let mut s = String::new();
@@ -1225,6 +1445,7 @@ pub fn build_schedule_shard_with_filter(
                 .unwrap_or_else(|| meta.name.clone()),
             lat: round_to(meta.lat, 5),
             lon: round_to(meta.lon, 5),
+            tz_offset_min: meta.tz_offset_min,
         });
     }
 
@@ -1238,7 +1459,9 @@ pub fn build_schedule_shard_with_filter(
             .map(|r| filter.resolve_mode(rid, &r.short_name, &r.route_type, default_mode))
             .unwrap_or(default_mode);
         let tier_info = route_tier_by_id.get(rid);
-        let idx = routes.len() as u16;
+        let idx = u16::try_from(routes.len()).map_err(|_| {
+            format!("Feed '{feed_id}' route count exceeds u16::MAX (65535)")
+        })?;
         route_idx_map.insert(rid, idx);
         routes.push(FeedRouteRecord {
             id: rid.to_string(),
@@ -1252,7 +1475,9 @@ pub fn build_schedule_shard_with_filter(
     }
 
     let mut patterns: Vec<Vec<usize>> = Vec::new();
-    let mut pat_key_to_idx = HashMap::<Vec<usize>, u16>::new();
+    let mut pattern_flags: Vec<Vec<u8>> = Vec::new();
+    let mut has_any_flags = false;
+    let mut pat_key_to_idx = HashMap::<Vec<(usize, u8)>, u16>::new();
     let mut offsets: Vec<Vec<f64>> = Vec::new();
     let mut off_key_to_idx = HashMap::<Vec<i32>, u32>::new();
 
@@ -1265,6 +1490,7 @@ pub fn build_schedule_shard_with_filter(
             continue;
         };
         let mut s_idx = Vec::with_capacity(ct.stops.len());
+        let mut s_flags = Vec::with_capacity(ct.stops.len());
         let mut deps_t = Vec::with_capacity(ct.stops.len());
         let mut arrs_t = Vec::with_capacity(ct.stops.len());
 
@@ -1272,7 +1498,20 @@ pub fn build_schedule_shard_with_filter(
             let Some(&si) = stop_idx_map.get(st.canon_id.as_str()) else {
                 continue;
             };
+            let fl = (if st.pickup_type == 1 {
+                STOP_FLAG_NO_PICKUP
+            } else {
+                0
+            }) | (if st.drop_off_type == 1 {
+                STOP_FLAG_NO_DROPOFF
+            } else {
+                0
+            });
+            if fl != 0 {
+                has_any_flags = true;
+            }
             s_idx.push(si);
+            s_flags.push(fl);
             deps_t.push(js_round(round_to(st.dep_min, 1) * 10.0) as i32);
             arrs_t.push(js_round(round_to(st.arr_min, 1) * 10.0) as i32);
         }
@@ -1280,12 +1519,16 @@ pub fn build_schedule_shard_with_filter(
             continue;
         }
 
-        let pat_idx = if let Some(&idx) = pat_key_to_idx.get(&s_idx) {
+        let pat_key: Vec<(usize, u8)> = s_idx.iter().copied().zip(s_flags.iter().copied()).collect();
+        let pat_idx = if let Some(&idx) = pat_key_to_idx.get(&pat_key) {
             idx
         } else {
-            let idx = patterns.len() as u16;
-            pat_key_to_idx.insert(s_idx.clone(), idx);
+            let idx = u16::try_from(patterns.len()).map_err(|_| {
+                format!("Feed '{feed_id}' unique pattern count exceeds u16::MAX (65535)")
+            })?;
+            pat_key_to_idx.insert(pat_key, idx);
             patterns.push(s_idx);
+            pattern_flags.push(s_flags);
             idx
         };
 
@@ -1296,7 +1539,9 @@ pub fn build_schedule_shard_with_filter(
         let dep_off_idx = if let Some(&idx) = off_key_to_idx.get(&dep_off_t) {
             idx
         } else {
-            let idx = offsets.len() as u32;
+            let idx = u32::try_from(offsets.len()).map_err(|_| {
+                format!("Feed '{feed_id}' offset count exceeds u32::MAX")
+            })?;
             offsets.push(dep_off_t.iter().map(|&t| t as f64 / 10.0).collect());
             off_key_to_idx.insert(dep_off_t.clone(), idx);
             idx
@@ -1308,7 +1553,9 @@ pub fn build_schedule_shard_with_filter(
         } else if let Some(&idx) = off_key_to_idx.get(&arr_off_t) {
             Some(idx)
         } else {
-            let idx = offsets.len() as u32;
+            let idx = u32::try_from(offsets.len()).map_err(|_| {
+                format!("Feed '{feed_id}' offset count exceeds u32::MAX")
+            })?;
             offsets.push(arr_off_t.iter().map(|&t| t as f64 / 10.0).collect());
             off_key_to_idx.insert(arr_off_t, idx);
             Some(idx)
@@ -1333,7 +1580,7 @@ pub fn build_schedule_shard_with_filter(
         }
     }
 
-    FeedScheduleShard {
+    Ok(FeedScheduleShard {
         feed_id: feed_id.to_string(),
         name: name.to_string(),
         default_mode,
@@ -1347,11 +1594,16 @@ pub fn build_schedule_shard_with_filter(
         stops,
         routes,
         patterns,
+        pattern_flags: if has_any_flags {
+            Some(pattern_flags)
+        } else {
+            None
+        },
         offsets,
         weekday,
         saturday,
         sunday,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -1417,5 +1669,93 @@ mod tests {
             normalize_directional_label("148th St SW SB Station"),
             "148th st sw"
         );
+    }
+
+    fn build_test_zip(files: &[(&str, &str)]) -> Vec<u8> {
+        let mut cur = Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut cur);
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            for (name, body) in files {
+                zip.start_file(*name, opts).unwrap();
+                std::io::Write::write_all(&mut zip, body.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        cur.into_inner()
+    }
+
+    #[test]
+    fn gtfs_interpolation_pickup_dropoff_timezone_and_expired_fallback() {
+        let zip_bytes = build_test_zip(&[
+            (
+                "stops.txt",
+                "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,stop_timezone\n\
+                 P1,Los Angeles Station,34.056,-118.234,1,,America/Los_Angeles\n\
+                 S1,LA Platform 1,34.056,-118.234,0,P1,\n\
+                 S2,Midway Blank Stop,34.200,-118.400,0,,America/Los_Angeles\n\
+                 S3,Santa Barbara,34.414,-119.693,0,,America/Los_Angeles\n",
+            ),
+            (
+                "routes.txt",
+                "route_id,route_short_name,route_long_name,route_type\nR1,Surfliner,Pacific Surfliner,2\n",
+            ),
+            (
+                "calendar.txt",
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n\
+                 THU_ONLY,0,0,0,1,0,0,0,20200101,20200229\n",
+            ),
+            (
+                "trips.txt",
+                "route_id,service_id,trip_id\nR1,THU_ONLY,T1\n",
+            ),
+            (
+                "stop_times.txt",
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type,timepoint\n\
+                 T1,08:00:00,08:00:00,S1,1,0,1,1\n\
+                 T1,,,S2,2,1,0,0\n\
+                 T1,10:00:00,10:00:00,S3,3,1,0,1\n",
+            ),
+        ]);
+
+        let feed = GtfsFeed::from_zip_bytes_with_filter(
+            "Test Amtrak PT",
+            &zip_bytes,
+            &RouteFilter::default(),
+        )
+        .expect("parse zip");
+        let rep = feed.pick_representative_dates("2026-12-09");
+        // Expired feed falls back to most-recent window & Thursday since Wednesday has 0 active services
+        assert!(!rep.weekday.services.is_empty());
+        assert!(rep.weekday.date.starts_with("2020-"));
+
+        let shard = build_schedule_shard_with_filter(
+            "amtrak",
+            "Amtrak",
+            ModeCode::Rail,
+            true,
+            -300,
+            &feed,
+            &rep,
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+            &RouteFilter::default(),
+            &HashMap::new(),
+        )
+        .expect("build shard");
+
+        // All 3 stops exist with inherited/parsed -480 PT offset
+        assert_eq!(shard.stops.len(), 3);
+        for st in &shard.stops {
+            assert_eq!(st.tz_offset_min, Some(-480));
+        }
+        // Blank stop_times middle row S2 interpolated to halfway (09:00 = +60m)
+        assert_eq!(shard.patterns.len(), 1);
+        assert_eq!(shard.offsets[0], vec![0.0, 60.0, 120.0]);
+        // pickup_type=1 on S2/S3 & drop_off_type=1 on S1 preserved in pattern_flags
+        let flags = shard.pattern_flags.expect("pattern flags present");
+        assert_eq!(flags[0], vec![2, 1, 1]);
     }
 }

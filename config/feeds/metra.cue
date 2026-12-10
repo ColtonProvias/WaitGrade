@@ -7,7 +7,7 @@ feeds: "metra": {
 	"name":                  "Metra"
 	"mode":                  "RAIL"
 	"region":                "chicago"
-	"defaultCity":           "Chicagoland, IL"
+	"defaultCity":           "Chicago, IL"
 	"defaultLocode":         "USCHI"
 	"tzOffsetMin":           -360
 	"codePrefix":            "MT"
@@ -21,6 +21,7 @@ feeds: "metra": {
 	"licenseName":           "Metra Developer License Agreement"
 	"attributionText":       "Schedule data provided by Metra."
 	"requiredDisclaimer":    "WaitGrade is not sponsored, affiliated, or operated by Metra. Metra schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness; see last-updated timestamp above."
+	"hostProvider":          "Metra GTFS (schedules.metrarail.com)"
 	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"CUS":        "Chicago, IL"

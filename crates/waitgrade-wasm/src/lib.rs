@@ -24,7 +24,7 @@ use waitgrade_core::shard_eval::{
 use waitgrade_core::shard_io::{LoadedShard, LoadedTransferGraph};
 use waitgrade_core::types::StationImportanceMeta;
 
-const MAX_CACHED_SHARDS: usize = 16;
+const MAX_CACHED_SHARDS: usize = 64;
 
 struct LruShardCache {
     entries: Vec<(String, LoadedShard)>,

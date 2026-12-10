@@ -158,6 +158,12 @@ export default [
     },
   },
   {
+    files: ['src/worker.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...GOOGLE_TS_RESTRICTED_SYNTAX],
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
     ignores: ['src/env.d.ts'],
     plugins: {jsdoc},

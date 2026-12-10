@@ -1,2 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /badge/
+Disallow: /trip/

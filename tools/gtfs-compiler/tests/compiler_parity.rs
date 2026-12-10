@@ -25,6 +25,13 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn require_snapshots() -> bool {
+    if env::var("WAITGRADE_REQUIRE_SNAPSHOTS").as_deref() == Ok("1") {
+        return true;
+    }
+    env::var("CI").as_deref() == Ok("true") && env::var_os("TEST_SRCDIR").is_none()
+}
+
 fn resolve_fixture(filename: &str) -> PathBuf {
     if let Ok(dir) = env::var("WAITGRADE_FIXTURES_DIR") {
         let trimmed = dir.trim();
@@ -308,7 +315,8 @@ fn compile_mini_gtfs_fixture_deterministic() {
         &stop_names,
         &["3".to_string()].into_iter().collect::<HashSet<String>>(),
         &HashMap::new(),
-    );
+    )
+    .expect("build shard1");
 
     let mut feed2 = GtfsFeed::from_zip_bytes("Mini Fixture", &zip_bytes, true, None).unwrap();
     apply_feed_normalization(&mut feed2, &cfg);
@@ -326,7 +334,8 @@ fn compile_mini_gtfs_fixture_deterministic() {
         &stop_names,
         &["3".to_string()].into_iter().collect::<HashSet<String>>(),
         &HashMap::new(),
-    );
+    )
+    .expect("build shard2");
 
     let capnp1 = write_shard_capnp(&shard1).expect("encode shard1 capnp");
     let capnp2 = write_shard_capnp(&shard2).expect("encode shard2 capnp");
@@ -375,6 +384,11 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let baseline_dir = root.join("public/data/v1");
     let baseline_feeds = baseline_dir.join("feeds");
     if !baseline_feeds.exists() {
+        assert!(
+            !require_snapshots(),
+            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
+            baseline_feeds.display()
+        );
         return;
     }
 
@@ -539,7 +553,8 @@ fn route_filter_forces_brt_inclusion_on_mini_gtfs() {
         &HashMap::new(),
         &filter,
         &HashMap::new(),
-    );
+    )
+    .expect("build mini-brt shard");
     let bus_route = shard
         .routes
         .iter()

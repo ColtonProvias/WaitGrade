@@ -6,9 +6,11 @@ export interface FeedStateEntry {
   etag?: string;
   lastModified?: string;
   zipSha256: string;
+  configSha256?: string;
   bytes: number;
   checkedAt: string;
   updatedAt: string;
+  compiledAt?: string;
 }
 
 /** Root structure persisted at `v1/feed-state.json` and `.cache/feeds/feed-state.json`. */
@@ -26,6 +28,8 @@ export interface FeedRefreshDecisionInput {
   status: number;
   prevEntry?: FeedStateEntry;
   newZipSha256?: string;
+  configSha256?: string;
+  isDateStale?: boolean;
   hasExistingShard: boolean;
 }
 
@@ -91,12 +95,22 @@ export function applyFeedAuth(
 
 /**
  * Decides whether a feed must recompile or can reuse its existing shard based on
- * HTTP 304 status and downloaded archive SHA-256 equality. Missing shards always return `'compile'`.
+ * shard presence, rolling date staleness, CUE config digest changes, HTTP 304 status,
+ * and downloaded archive SHA-256 equality.
  */
 export function decideFeedRefreshAction(
   input: FeedRefreshDecisionInput,
 ): FeedRefreshDecision {
   if (!input.hasExistingShard) {
+    return 'compile';
+  }
+  if (input.isDateStale) {
+    return 'compile';
+  }
+  if (
+    input.configSha256 &&
+    input.prevEntry?.configSha256 !== input.configSha256
+  ) {
     return 'compile';
   }
   if (input.status === 304) {

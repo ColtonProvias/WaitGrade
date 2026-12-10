@@ -69,6 +69,8 @@ pub struct RouteTierConfig {
     #[allow(dead_code)]
     pub badge_note: Option<String>,
     pub route_ids: Vec<String>,
+    #[serde(default)]
+    pub route_names: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

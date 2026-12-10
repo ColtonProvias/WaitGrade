@@ -12,6 +12,10 @@ use crate::types::{
 
 pub const SAME_ARR_OFFSET_SENTINEL: u32 = u32::MAX;
 pub const SHARD_SCHEMA_VERSION: u16 = 1;
+/// Pattern stop flag bit indicating boarding is prohibited (`pickup_type == 1`).
+pub const STOP_FLAG_NO_PICKUP: u8 = 1 << 0;
+/// Pattern stop flag bit indicating alighting is prohibited (`drop_off_type == 1`).
+pub const STOP_FLAG_NO_DROPOFF: u8 = 1 << 1;
 
 fn opt_non_empty(s: &str) -> Option<String> {
     if s.is_empty() {
@@ -55,6 +59,13 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
                 sb.set_name(&st.name);
                 sb.set_lat_e5(js_round(st.lat * 100_000.0) as i32);
                 sb.set_lon_e5(js_round(st.lon * 100_000.0) as i32);
+                if let Some(tz) = st.tz_offset_min {
+                    sb.set_has_tz_offset(true);
+                    sb.set_tz_offset_min(tz);
+                } else {
+                    sb.set_has_tz_offset(false);
+                    sb.set_tz_offset_min(0);
+                }
             }
         }
 
@@ -94,6 +105,29 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
                         .map_err(|_| "stop index exceeds u16 in patternStops")?;
                     pat_stops.set(stop_cursor, s_u16);
                     stop_cursor += 1;
+                }
+            }
+
+            if let Some(flag_pats) = &shard.pattern_flags {
+                if flag_pats.len() == shard.patterns.len()
+                    && flag_pats.iter().flatten().any(|&b| b != 0)
+                {
+                    let mut pat_flags = root.reborrow().init_pattern_stop_flags(cursor);
+                    let mut flag_cursor: u32 = 0;
+                    for (p_idx, pat) in shard.patterns.iter().enumerate() {
+                        let fpat = &flag_pats[p_idx];
+                        if fpat.len() != pat.len() {
+                            return Err(format!(
+                                "patternFlags[{p_idx}] len {} != pattern len {}",
+                                fpat.len(),
+                                pat.len()
+                            ));
+                        }
+                        for &b in fpat {
+                            pat_flags.set(flag_cursor, b);
+                            flag_cursor += 1;
+                        }
+                    }
                 }
             }
         }
@@ -217,6 +251,7 @@ pub struct ShardView<'a> {
     routes: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::route_record::Owned>,
     pat_starts: capnp::primitive_list::Reader<'a, u32>,
     pat_stops: capnp::primitive_list::Reader<'a, u16>,
+    pat_stop_flags: Option<capnp::primitive_list::Reader<'a, u8>>,
     off_starts: capnp::primitive_list::Reader<'a, u32>,
     off_vals: OffsetValuesRef<'a>,
     weekday: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::compact_trip::Owned>,
@@ -243,6 +278,16 @@ impl<'a> ShardView<'a> {
     #[inline]
     pub fn stop_lon(&self, idx: usize) -> f64 {
         self.stops.get(idx as u32).get_lon_e5() as f64 / 100_000.0
+    }
+
+    #[inline]
+    pub fn stop_tz_offset_min(&self, idx: usize) -> Option<i16> {
+        let st = self.stops.get(idx as u32);
+        if st.get_has_tz_offset() {
+            Some(st.get_tz_offset_min())
+        } else {
+            None
+        }
     }
 
     #[inline]
@@ -277,6 +322,19 @@ impl<'a> ShardView<'a> {
     #[inline]
     pub fn pattern_stop(&self, pat_start: u32, pos: usize) -> usize {
         self.pat_stops.get(pat_start + pos as u32) as usize
+    }
+
+    #[inline]
+    pub fn pattern_stop_flags(&self, pat_start: u32, pos: usize) -> u8 {
+        let Some(flags) = self.pat_stop_flags else {
+            return 0;
+        };
+        let idx = pat_start + pos as u32;
+        if idx < flags.len() {
+            flags.get(idx)
+        } else {
+            0
+        }
     }
 
     #[inline]
@@ -352,6 +410,7 @@ pub struct LoadedShard {
     pub default_mode: ModeCode,
     pub allow_transfers: bool,
     pub tz_offset_min: i16,
+    pub stop_tz_offsets: Vec<i16>,
     pub dates: ServiceDates,
     pub derived: ShardDerivedIndex,
 }
@@ -364,6 +423,22 @@ impl LoadedShard {
         } else {
             default_tz_offset_min(&self.feed_id)
         }
+    }
+
+    #[inline]
+    pub fn effective_stop_tz_offset_min(&self, stop_idx: usize) -> i16 {
+        self.stop_tz_offsets
+            .get(stop_idx)
+            .copied()
+            .unwrap_or_else(|| self.effective_tz_offset_min())
+    }
+
+    #[inline]
+    pub fn resolve_stops_tz_offset_min(&self, stop_indices: &[usize]) -> i16 {
+        stop_indices
+            .first()
+            .map(|&idx| self.effective_stop_tz_offset_min(idx))
+            .unwrap_or_else(|| self.effective_tz_offset_min())
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
@@ -409,6 +484,11 @@ impl LoadedShard {
         );
         let allow_transfers = root.get_allow_transfers();
         let tz_offset_min = root.get_tz_offset_min();
+        let feed_tz = if tz_offset_min != 0 {
+            tz_offset_min
+        } else {
+            default_tz_offset_min(&feed_id)
+        };
 
         let d = root
             .get_dates()
@@ -443,6 +523,18 @@ impl LoadedShard {
         let pat_stops = root
             .get_pattern_stops()
             .map_err(|e| format!("invalid patternStops: {e}"))?;
+        if root.has_pattern_stop_flags() {
+            let pat_stop_flags = root
+                .get_pattern_stop_flags()
+                .map_err(|e| format!("invalid patternStopFlags: {e}"))?;
+            if !pat_stop_flags.is_empty() && pat_stop_flags.len() != pat_stops.len() {
+                return Err(format!(
+                    "patternStopFlags len {} != patternStops len {}",
+                    pat_stop_flags.len(),
+                    pat_stops.len()
+                ));
+            }
+        }
         let offsets = root
             .get_offsets()
             .map_err(|e| format!("invalid offsets: {e}"))?;
@@ -464,6 +556,8 @@ impl LoadedShard {
 
         let num_stops = stops.len() as usize;
         let mut stop_idx_by_id = HashMap::with_capacity(num_stops);
+        let mut stop_tz_offsets = Vec::with_capacity(num_stops);
+        let is_amtrak = feed_id.eq_ignore_ascii_case("amtrak");
         for i in 0..stops.len() {
             let st = stops.get(i);
             let id = st
@@ -482,6 +576,16 @@ impl LoadedShard {
                 .get_name()
                 .and_then(|t| Ok(t.to_str()?))
                 .map_err(|e| format!("invalid stop.name: {e}"))?;
+            let tz = if st.get_has_tz_offset() {
+                st.get_tz_offset_min()
+            } else if is_amtrak {
+                let lat = st.get_lat_e5() as f64 / 100_000.0;
+                let lon = st.get_lon_e5() as f64 / 100_000.0;
+                infer_na_tz_offset_from_coords(lat, lon).unwrap_or(feed_tz)
+            } else {
+                feed_tz
+            };
+            stop_tz_offsets.push(tz);
             stop_idx_by_id.insert(id.to_string(), i as usize);
         }
 
@@ -690,6 +794,7 @@ impl LoadedShard {
             default_mode,
             allow_transfers,
             tz_offset_min,
+            stop_tz_offsets,
             dates,
             derived,
         })
@@ -724,6 +829,13 @@ impl LoadedShard {
             .get_pattern_starts()
             .expect("prevalidated patternStarts");
         let pat_stops = root.get_pattern_stops().expect("prevalidated patternStops");
+        let pat_stop_flags = if root.has_pattern_stop_flags() {
+            root.get_pattern_stop_flags()
+                .ok()
+                .filter(|f| !f.is_empty())
+        } else {
+            None
+        };
         let offsets = root.get_offsets().expect("prevalidated offsets");
         let off_starts = offsets.get_starts().expect("prevalidated offsets.starts");
         let off_vals = match offsets
@@ -743,6 +855,7 @@ impl LoadedShard {
             routes,
             pat_starts,
             pat_stops,
+            pat_stop_flags,
             off_starts,
             off_vals,
             weekday,
@@ -769,6 +882,7 @@ impl LoadedShard {
                     name: s.get_name().unwrap().to_str().unwrap().to_string(),
                     lat: s.get_lat_e5() as f64 / 100_000.0,
                     lon: s.get_lon_e5() as f64 / 100_000.0,
+                    tz_offset_min: view.stop_tz_offset_min(i),
                 });
             }
 
@@ -799,13 +913,30 @@ impl LoadedShard {
             }
 
             let mut patterns = Vec::with_capacity(view.num_patterns());
+            let has_flags = view.pat_stop_flags.is_some();
+            let mut pattern_flags_vec = if has_flags {
+                Some(Vec::with_capacity(view.num_patterns()))
+            } else {
+                None
+            };
             for p_idx in 0..view.num_patterns() {
                 let (s, e) = view.pattern_range(p_idx);
                 let mut pat = Vec::with_capacity((e - s) as usize);
+                let mut fpat = if has_flags {
+                    Vec::with_capacity((e - s) as usize)
+                } else {
+                    Vec::new()
+                };
                 for pos in 0..(e - s) as usize {
                     pat.push(view.pattern_stop(s, pos));
+                    if has_flags {
+                        fpat.push(view.pattern_stop_flags(s, pos));
+                    }
                 }
                 patterns.push(pat);
+                if let Some(ref mut pf) = pattern_flags_vec {
+                    pf.push(fpat);
+                }
             }
 
             let num_offsets = view.off_starts.len() as usize - 1;
@@ -854,6 +985,7 @@ impl LoadedShard {
                 stops,
                 routes,
                 patterns,
+                pattern_flags: pattern_flags_vec,
                 offsets,
                 weekday: decode_day(DayKind::Weekday),
                 saturday: decode_day(DayKind::Saturday),
@@ -884,6 +1016,71 @@ pub fn default_tz_offset_min(feed_id: &str) -> i16 {
         "cta" | "metra" => -360,
         "amtrak" | "lirr" | "mnr" | "mta-subway" | "njt-rail" | "path" => -300,
         _ => 0,
+    }
+}
+
+/// Converts standard GTFS/IANA timezone names into standard (non-DST) UTC offset minutes.
+pub fn iana_to_standard_offset_min(tz: &str) -> Option<i16> {
+    match tz.trim() {
+        "America/Los_Angeles" | "America/Vancouver" | "US/Pacific" | "Canada/Pacific" | "PST"
+        | "PST8PDT" => Some(-480),
+        "America/Denver"
+        | "America/Phoenix"
+        | "America/Boise"
+        | "America/Edmonton"
+        | "US/Mountain"
+        | "US/Arizona"
+        | "Canada/Mountain"
+        | "MST"
+        | "MST7MDT" => Some(-420),
+        "America/Chicago"
+        | "America/Winnipeg"
+        | "America/Regina"
+        | "America/Menominee"
+        | "America/Indiana/Tell_City"
+        | "America/Indiana/Knox"
+        | "America/North_Dakota/Center"
+        | "US/Central"
+        | "Canada/Central"
+        | "CST"
+        | "CST6CDT" => Some(-360),
+        "America/New_York"
+        | "America/Detroit"
+        | "America/Toronto"
+        | "America/Montreal"
+        | "America/Indiana/Indianapolis"
+        | "America/Kentucky/Louisville"
+        | "US/Eastern"
+        | "Canada/Eastern"
+        | "EST"
+        | "EST5EDT" => Some(-300),
+        "America/Halifax" | "America/Moncton" | "Canada/Atlantic" => Some(-240),
+        "America/Anchorage" | "America/Juneau" | "US/Alaska" => Some(-540),
+        "Pacific/Honolulu" | "US/Hawaii" => Some(-600),
+        "Asia/Tokyo" | "Japan" => Some(540),
+        "Europe/London" | "UTC" | "Etc/UTC" | "GMT" => Some(0),
+        _ => None,
+    }
+}
+
+/// Infers standard UTC offset minutes for North American coordinates when per-stop
+/// GTFS `stop_timezone` is unavailable (primarily multi-timezone `amtrak` shards).
+pub fn infer_na_tz_offset_from_coords(lat: f64, lon: f64) -> Option<i16> {
+    if !lat.is_finite()
+        || !lon.is_finite()
+        || !(20.0..=72.0).contains(&lat)
+        || !(-170.0..=-50.0).contains(&lon)
+    {
+        return None;
+    }
+    if (lat >= 47.0 && lon <= -116.1) || (lat < 47.0 && lon <= -114.2) {
+        Some(-480)
+    } else if (lat < 32.0 && lon <= -104.8) || (lat >= 32.0 && lon <= -103.8) {
+        Some(-420)
+    } else if lon <= -87.3 || (lat < 37.5 && lon <= -86.6) {
+        Some(-360)
+    } else {
+        Some(-300)
     }
 }
 

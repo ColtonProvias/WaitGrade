@@ -7,7 +7,7 @@ feeds: "lirr": {
 	"name":                  "LIRR"
 	"mode":                  "RAIL"
 	"region":                "nyc"
-	"defaultCity":           "Long Island, NY"
+	"defaultCity":           "New York, NY"
 	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "LI"

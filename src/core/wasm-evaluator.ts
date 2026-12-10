@@ -136,7 +136,7 @@ function assertWasmExports(
  * Contract:
  * - Allocates request buffers inside WASM linear memory via `alloc`/`dealloc` and frees them in `finally`.
  * - Negative FFI return codes (`rc < 0`) reject/throw with the error string from WASM `result_ptr`/`result_len`.
- * - Single-instance stateful LRU shard cache (capacity 16) and optional loaded transfer graph.
+ * - Single-instance stateful LRU shard cache (capacity 64) and optional loaded transfer graph.
  */
 export class WasmShardEvaluator {
   private readonly exports: WasmExports;
