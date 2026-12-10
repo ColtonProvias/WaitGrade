@@ -77,6 +77,8 @@ feeds: "mta-subway": {
 		]
 	}
 	"agencyName":            "Metropolitan Transportation Authority — New York City Transit (MTA Subway)"
+	"operatorGroup":         "MTA"
+	"websiteUrl":            "https://www.mta.info/agency/new-york-city-transit"
 	"agencyUrl":             "https://www.mta.info/developers"
 	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"
 	"licenseName":           "MTA Data Feeds Terms and Conditions"
@@ -84,6 +86,11 @@ feeds: "mta-subway": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Regular GTFS reflects base timetables 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":          "MTA AWS S3"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All NYC Subway numbered and lettered lines, shuttles, and Staten Island Railway (SIR)."
+		"excludedSummary":  "MTA local, Limited, Select Bus Service (SBS), and express bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "127"

@@ -6,6 +6,7 @@ import (
 )
 
 let _targetDate = targetDate
+let _regionMeta = regionMeta
 let _cityLocodeMap = cityLocodeMap
 
 _feedList: list.Sort([for _, f in allFeeds {f}], {
@@ -28,6 +29,7 @@ _transfers: allTransfers
 
 exportedConfig: {
 	targetDate:    _targetDate
+	regionMeta:    _regionMeta
 	cityLocodeMap: _cityLocodeMap
 	feeds:         _feedList
 	regions:       _regionList

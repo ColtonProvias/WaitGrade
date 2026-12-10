@@ -68,6 +68,20 @@ export interface FeedBrandingConfig {
   rules?: RouteBrandingRule[];
 }
 
+/** Canonical metro/region display metadata exported from CUE config. */
+export interface RegionMetaConfig {
+  label: string;
+  country: 'US' | 'CA' | 'JP';
+  order: number;
+}
+
+/** Explicit rider-facing coverage and exclusion summary for a transit feed or curated dataset. */
+export interface CoverageSummaryConfig {
+  includedSummary: string;
+  excludedSummary: string;
+  excludesLocalBus: boolean;
+}
+
 /** Declarative GTFS agency feed definition exported from CUE config. */
 export interface FeedDataConfig {
   id: string;
@@ -97,14 +111,17 @@ export interface FeedDataConfig {
   directionalSlashTokens?: string[];
   stripNameSuffixes?: string[];
   branding?: FeedBrandingConfig;
-  agencyName?: string;
-  agencyUrl?: string;
-  termsUrl?: string;
-  licenseName?: string;
-  attributionText?: string;
+  agencyName: string;
+  operatorGroup?: string;
+  websiteUrl?: string;
+  agencyUrl: string;
+  termsUrl: string;
+  licenseName: string;
+  attributionText: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
-  feedKind?: 'gtfs-static-regular' | 'gtfs-static-supplemented';
+  feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented';
+  coverage: CoverageSummaryConfig;
   routeTiers?: RouteTierConfig[];
   stopCities?: Record<string, string>;
   stopLocodes?: Record<string, string>;
@@ -221,13 +238,17 @@ export interface CuratedTripConfig {
 
 /** Curated data bundle exported from CUE config. */
 export interface CuratedDataConfig {
-  id?: string;
-  datasetName?: string;
-  sourceKind?: 'curated-estimate';
-  timetableEdition?: string;
-  sourceUrl?: string;
-  scopeNote?: string;
-  disclaimer?: string;
+  id: string;
+  datasetName: string;
+  agencyName: string;
+  operatorGroup?: string;
+  websiteUrl?: string;
+  sourceKind: 'curated-estimate';
+  timetableEdition: string;
+  sourceUrl: string;
+  scopeNote: string;
+  disclaimer: string;
+  coverage: CoverageSummaryConfig;
   region: RegionId;
   stations?: CuratedStationConfig[];
   trips?: CuratedTripConfig[];
@@ -249,6 +270,7 @@ export interface TransferOverrideConfig {
 /** Combined validated configuration exported from `config/export.cue`. */
 export interface LoadedDataConfig {
   targetDate: string;
+  regionMeta: Record<RegionId, RegionMetaConfig>;
   cityLocodeMap: Record<string, string>;
   feeds: FeedDataConfig[];
   regions: RegionDataConfig[];

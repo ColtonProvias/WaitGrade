@@ -18,6 +18,7 @@ feeds: "vta": {
 		"keyMode": "routeIdLower"
 	}
 	"agencyName":            "Santa Clara Valley Transportation Authority (VTA)"
+	"websiteUrl":            "https://www.vta.org/"
 	"agencyUrl":             "https://www.vta.org/about/open-data"
 	"termsUrl":              "https://www.vta.org/about/open-data"
 	"licenseName":           "VTA Open Data Policy (AS-IT-PL-5240)"
@@ -25,6 +26,11 @@ feeds: "vta": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by VTA. Data is provided 'as is' without warranty."
 	"hostProvider":          "VTA Open Data (gtfs.vta.org)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All three VTA Light Rail lines (Blue, Green, Orange) across Silicon Valley."
+		"excludedSummary":  "All VTA local, Rapid (5xx), and express bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"PS_MVTC": "Mountain View, CA"
 		"PS_WHIS": "Mountain View, CA"

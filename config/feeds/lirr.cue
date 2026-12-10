@@ -20,6 +20,8 @@ feeds: "lirr": {
 		"defaultColor":          "#0039A6"
 	}
 	"agencyName":            "Metropolitan Transportation Authority — Long Island Rail Road (MTA LIRR)"
+	"operatorGroup":         "MTA"
+	"websiteUrl":            "https://www.mta.info/agency/long-island-rail-road"
 	"agencyUrl":             "https://www.mta.info/developers"
 	"termsUrl":              "https://www.mta.info/developers/terms-and-conditions"
 	"licenseName":           "MTA Data Feeds Terms and Conditions"
@@ -27,6 +29,11 @@ feeds: "lirr": {
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":          "MTA AWS S3"
 	"feedKind":              "gtfs-static-supplemented"
+	"coverage": {
+		"includedSummary":  "All Long Island Rail Road branches serving Penn Station, Grand Central Madison, Atlantic Terminal, and Long Island."
+		"excludedSummary":  "NICE Bus, Suffolk County Transit, and MTA local bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"70":  "New York, NY"
 		"102": "New York, NY"

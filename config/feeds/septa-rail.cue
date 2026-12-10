@@ -16,6 +16,8 @@ feeds: "septa-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Southeastern Pennsylvania Transportation Authority (SEPTA)"
+	"operatorGroup":         "SEPTA"
+	"websiteUrl":            "https://www.septa.org/"
 	"agencyUrl":             "https://www3.septa.org/developer/"
 	"termsUrl":              "https://www.septa.org/terms-of-use/"
 	"licenseName":           "SEPTA GTFS Open Data Terms"
@@ -23,6 +25,11 @@ feeds: "septa-rail": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by SEPTA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "SEPTA Developer Portal (www3.septa.org)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All 13 SEPTA Regional Rail commuter lines serving Center City Philadelphia, PHL Airport, and PA/NJ/DE suburbs."
+		"excludedSummary":  "SEPTA local/suburban buses (SEPTA rapid transit & trolleys are in the separate SEPTA Metro feed)."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"90201": "Newark, DE"
 		"90203": "Wilmington, DE"

@@ -16,6 +16,7 @@ feeds: "wmata-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Washington Metropolitan Area Transit Authority (WMATA)"
+	"websiteUrl":            "https://www.wmata.com/"
 	"agencyUrl":             "https://developer.wmata.com/"
 	"termsUrl":              "https://developer.wmata.com/license"
 	"licenseName":           "WMATA Developer API License Terms (via Mobility Database)"
@@ -23,6 +24,11 @@ feeds: "wmata-rail": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by WMATA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Mobility Database Mirror (WMATA)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All six Washington Metrorail lines (Red, Blue, Orange, Silver, Yellow, Green) across DC, MD, and VA."
+		"excludedSummary":  "Metrobus local/express routes and suburban county bus systems."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"STN_A09": "Bethesda, MD"
 		"STN_A14": "Rockville, MD"

@@ -596,6 +596,30 @@ select {
   }
 }
 
+@media (max-width: 400px) {
+  .calm-nav-inner {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .calm-nav-brand {
+    gap: 6px;
+  }
+
+  .calm-nav-word {
+    font-size: 0.9375rem;
+  }
+
+  .calm-nav-links {
+    gap: 4px;
+  }
+
+  .calm-nav-link {
+    font-size: 0.8125rem;
+    padding: 0 4px;
+  }
+}
+
 @media (forced-colors: active) {
   :focus-visible {
     outline: 2px solid highlight;

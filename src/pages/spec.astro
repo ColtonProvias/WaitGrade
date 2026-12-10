@@ -318,8 +318,8 @@ export const prerender = true;
           </li>
           <li>
             <strong>Full bibliography, caveats &amp; agency terms:</strong>{' '}
-            <a href="/sources" class="link">
-              See Data Sources, Citations &amp; Agency Terms{' '}
+            <a href="/agencies" class="link">
+              See Supported Agencies, Scope &amp; Citations{' '}
               <span aria-hidden="true">→</span>
             </a>
           </li>
@@ -365,8 +365,9 @@ export const prerender = true;
             lookup supporting GTFS stop IDs and CUE crosswalk aliases.
           </li>
           <li>
-            <code>GET /api/v1/sources</code> — Machine-readable GTFS feed
-            provenance, license URLs, and curated dataset disclosures.
+            <code>GET /api/v1/agencies</code> — Derived agency coverage scopes,
+            modes, grade distributions, calendar windows, and pipeline health
+            telemetry (legacy alias: <code>GET /api/v1/sources</code>).
           </li>
           <li>
             <code>GET /badge/station/:slug.svg</code>,{' '}

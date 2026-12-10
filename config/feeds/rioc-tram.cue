@@ -15,6 +15,7 @@ feeds: "rioc-tram": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Roosevelt Island Operating Corporation (RIOC)"
+	"websiteUrl":            "https://rioc.ny.gov/302/Tram"
 	"agencyUrl":             "https://rioc.ny.gov/302/Tram"
 	"termsUrl":              "https://rioc.ny.gov/"
 	"licenseName":           "RIOC Public GTFS Schedule Feed"
@@ -22,4 +23,9 @@ feeds: "rioc-tram": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by RIOC. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Trillium Transit"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Roosevelt Island Aerial Tramway between Midtown Manhattan (59th St/2nd Ave) and Roosevelt Island."
+		"excludedSummary":  "Roosevelt Island Red Bus island circulator shuttles."
+		"excludesLocalBus": true
+	}
 }

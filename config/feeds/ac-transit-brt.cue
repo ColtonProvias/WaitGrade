@@ -22,6 +22,7 @@ feeds: "ac-transit-brt": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Alameda-Contra Costa Transit District (AC Transit)"
+	"websiteUrl":            "https://www.actransit.org/tempo"
 	"agencyUrl":             "https://www.actransit.org/tempo"
 	"termsUrl":              "https://www.actransit.org/terms-of-use"
 	"licenseName":           "AC Transit Open GTFS Schedule Data"
@@ -29,6 +30,11 @@ feeds: "ac-transit-brt": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by AC Transit. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Mobility Database Mirror (AC Transit)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Line 1T Tempo BRT corridor (Downtown Oakland–San Leandro BART)."
+		"excludedSummary":  "AC Transit local, rapid, Transbay, and school bus routes."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "2488"

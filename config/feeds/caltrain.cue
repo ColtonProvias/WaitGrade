@@ -24,6 +24,7 @@ feeds: "caltrain": {
 		"defaultColor":     "#CE2029"
 	}
 	"agencyName":            "Peninsula Corridor Joint Powers Board (Caltrain)"
+	"websiteUrl":            "https://www.caltrain.com/"
 	"agencyUrl":             "https://www.caltrain.com/developer-resources"
 	"termsUrl":              "https://www.caltrain.com/developer-resources"
 	"licenseName":           "Caltrain Developer License Agreement"
@@ -31,6 +32,11 @@ feeds: "caltrain": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by Caltrain or PCJPB. Schedule data is provided under a non-exclusive, limited, revocable license 'as is' without warranty."
 	"hostProvider":          "Trillium / Optibus"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All Caltrain Local, Limited, Express, and South County rail service (San Francisco–San Jose–Gilroy)."
+		"excludedSummary":  "Bus bridges and connecting Peninsula/Silicon Valley local bus routes."
+		"excludesLocalBus": true
+	}
 	"routeTiers": [
 		{
 			"slug":    "express"

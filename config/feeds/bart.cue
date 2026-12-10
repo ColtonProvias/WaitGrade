@@ -31,6 +31,7 @@ feeds: "bart": {
 		]
 	}
 	"agencyName":            "San Francisco Bay Area Rapid Transit District (BART)"
+	"websiteUrl":            "https://www.bart.gov/"
 	"agencyUrl":             "https://www.bart.gov/schedules/developers/gtfs"
 	"termsUrl":              "https://www.bart.gov/schedules/developers/developer-license-agreement"
 	"licenseName":           "BART Developer License Agreement"
@@ -38,6 +39,11 @@ feeds: "bart": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by BART. Data is provided under a non-exclusive, limited, revocable license on an 'as is' basis without warranty."
 	"hostProvider":          "BART Developer Portal (bart.gov)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All BART heavy-rail lines (Red, Orange, Yellow, Green, Blue), eBART Antioch extension, and Oakland Airport Connector."
+		"excludedSummary":  "BART bus bridges and connecting county bus agencies."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"12TH": "Oakland, CA"
 		"19TH": "Oakland, CA"

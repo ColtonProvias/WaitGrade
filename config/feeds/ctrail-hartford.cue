@@ -15,6 +15,7 @@ feeds: "ctrail-hartford": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Connecticut Department of Transportation (CTDOT)"
+	"websiteUrl":            "https://www.hartfordline.com/"
 	"agencyUrl":             "https://www.hartfordline.com/"
 	"termsUrl":              "https://ctrides.com/developer-resources/"
 	"licenseName":           "CTDOT Open Transit Data"
@@ -22,6 +23,11 @@ feeds: "ctrail-hartford": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by CTDOT or CTrail. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "CTrail / CTrides"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "CTrail Hartford Line commuter trains (New Haven–Hartford–Springfield, MA)."
+		"excludedSummary":  "CTtransit local buses, CTfastrak BRT, and Shore Line East."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"58": "Berlin, CT"
 		"62": "Hartford, CT"

@@ -86,6 +86,7 @@ struct FeedScheduleShard {
   patternStopFlags @15 :List(UInt8);
   isMultiTimezone @16 :Bool;
   defaultServiceClass @17 :DefaultServiceClass;
+  calendarEndDate @18 :Text;
 }
 
 enum TransferKind {

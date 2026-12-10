@@ -16,6 +16,7 @@ feeds: "sf-bay-ferry": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "San Francisco Bay Area Water Emergency Transportation Authority (WETA / SF Bay Ferry)"
+	"websiteUrl":            "https://sanfranciscobayferry.com/"
 	"agencyUrl":             "https://sanfranciscobayferry.com/"
 	"termsUrl":              "https://sanfranciscobayferry.com/terms-of-use/"
 	"licenseName":           "SF Bay Ferry Open GTFS Schedule Data"
@@ -23,6 +24,11 @@ feeds: "sf-bay-ferry": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by WETA or SF Bay Ferry. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "SF Bay Ferry"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "All SF Bay Ferry routes connecting San Francisco with Oakland, Alameda, Vallejo, Richmond, South San Francisco, and Treasure Island."
+		"excludedSummary":  "Ferry-only agency feed; connecting East Bay and SF local buses are excluded."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"7201": "San Francisco, CA"
 		"7205": "South San Francisco, CA"

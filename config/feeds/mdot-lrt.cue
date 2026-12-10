@@ -16,6 +16,8 @@ feeds: "mdot-lrt": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
+	"operatorGroup":         "MDOT MTA"
+	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=light-rail"
 	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
 	"licenseName":           "MDOT MTA Open Transit Data"
@@ -23,6 +25,11 @@ feeds: "mdot-lrt": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by MDOT MTA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "MDOT MTA (feeds.mta.maryland.gov)"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Baltimore Light RailLink (Hunt Valley–Downtown Baltimore–BWI Airport–Glen Burnie/Cromwell)."
+		"excludedSummary":  "MDOT MTA CityLink, LocalLink, and Express BusLink bus routes."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"s7001": "Glen Burnie, MD"
 		"s7002": "Glen Burnie, MD"

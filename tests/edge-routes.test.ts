@@ -1,15 +1,19 @@
 import {describe, expect, it, vi} from 'vitest';
 import type {
+  AgenciesDirectoryData,
   SiteIndex,
   StationHubSnapshot,
   TripSnapshot,
 } from '../src/core/types.js';
+import type {EdgeFeedState} from '../src/data/edge-storage.js';
 import * as tripApi from '../src/pages/api/v1/trip/[originSlug]/[destSlug].js';
 import * as stationOgPng from '../src/pages/og/station/[stationSlug].png.js';
 import * as tripOgPng from '../src/pages/og/trip/[originSlug]/[destSlug].png.js';
 
 const storageState = {
   index: null as SiteIndex | null,
+  agencies: null as AgenciesDirectoryData | null,
+  feedState: null as EdgeFeedState | null,
   jsonMap: new Map<string, unknown>(),
 };
 
@@ -22,7 +26,8 @@ vi.mock('../src/data/edge-storage.js', () => ({
   loadEdgeIndex: async () => storageState.index,
   loadEdgeIndexWithMeta: async () =>
     storageState.index ? {value: storageState.index, loadedAt: 1} : null,
-  loadEdgeFeedState: async () => null,
+  loadEdgeAgencies: async () => storageState.agencies,
+  loadEdgeFeedState: async () => storageState.feedState,
   loadEdgeBytes: async () => null,
   loadEdgeJson: async (_req: Request, rel: string) =>
     storageState.jsonMap.get(rel) ?? null,
@@ -708,6 +713,186 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           prevTrip,
         );
       }
+    }
+  });
+
+  it('serves /api/v1/agencies with merged live health and keeps /api/v1/sources backwards-compatible', async () => {
+    const agenciesApi = await import('../src/pages/api/v1/agencies.js');
+    const sourcesApi = await import('../src/pages/api/v1/sources.js');
+
+    const prevIndex = storageState.index;
+    const prevAgencies = storageState.agencies;
+    const prevFeedState = storageState.feedState;
+    try {
+      storageState.index = null;
+      storageState.agencies = null;
+      storageState.feedState = null;
+
+      const missAgRes = await agenciesApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/agencies'),
+      } as never);
+      expect(missAgRes.status).toBe(503);
+
+      const sampleAgencies: AgenciesDirectoryData = {
+        generatedAt: '2026-12-09T00:00:00.000Z',
+        specVersion: '0.3',
+        disclaimer: 'Independent transit schedule scorecard.',
+        totals: {
+          metroCount: 1,
+          feedCount: 1,
+          curatedCount: 1,
+          stationCount: 1,
+        },
+        regions: [
+          {
+            id: 'bay-area',
+            label: 'Bay Area',
+            country: 'US',
+            order: 2,
+            feedCount: 1,
+            curatedCount: 0,
+            stationCount: 1,
+          },
+        ],
+        feeds: [
+          {
+            id: 'caltrain',
+            name: 'Caltrain',
+            agencyName: 'Peninsula Corridor Joint Powers Board (Caltrain)',
+            region: 'bay-area',
+            websiteUrl: 'https://www.caltrain.com/',
+            agencyUrl: 'https://www.caltrain.com/developer-resources',
+            termsUrl: 'https://www.caltrain.com/developer-resources',
+            licenseName: 'Caltrain Developer License Agreement',
+            attributionText: 'Schedule data provided by Caltrain.',
+            feedKind: 'gtfs-static-regular',
+            coverage: {
+              includedSummary: 'Caltrain rail service.',
+              excludedSummary: 'Local bus routes.',
+              excludesLocalBus: true,
+            },
+            modes: ['RAIL'],
+            stationCount: 30,
+            stopCount: 30,
+            routeCount: 5,
+            weekdayTripCount: 112,
+            tripCount: 244,
+            featuredCorridorCount: 34,
+            gradeDistribution: {A: 0, B: 1, C: 1, D: 19, F: 8, dash: 1},
+            repDates: {
+              weekday: '2026-12-09',
+              saturday: '2026-12-12',
+              sunday: '2026-12-13',
+            },
+            calendarEndDate: '2027-03-31',
+          },
+        ],
+        curated: [
+          {
+            id: 'tokaido-shinkansen',
+            datasetName: 'Tokaido Shinkansen (Curated Benchmark)',
+            agencyName: 'JR Central',
+            region: 'japan',
+            sourceKind: 'curated-estimate',
+            timetableEdition: '2026',
+            sourceUrl: 'https://global.jr-central.co.jp/en/info/timetable/',
+            scopeNote: 'Shinkansen benchmark.',
+            disclaimer: 'Curated benchmark.',
+            coverage: {
+              includedSummary: 'Tokaido Shinkansen.',
+              excludedSummary: 'JR East conventional rail.',
+              excludesLocalBus: true,
+            },
+            modes: ['HSR'],
+            stationCount: 3,
+            tripCount: 6,
+            gradeDistribution: {A: 3, B: 0, C: 0, D: 0, F: 0, dash: 0},
+          },
+        ],
+      };
+
+      storageState.index = {
+        ...sampleIndex,
+        feedMeta: {
+          caltrain: {
+            name: 'Caltrain',
+            dates: {
+              weekday: '2026-12-09',
+              saturday: '2026-12-12',
+              sunday: '2026-12-13',
+            },
+            stopCount: 30,
+            tripCount: 244,
+            region: 'bay-area',
+            mode: 'RAIL',
+            agencyName: 'Peninsula Corridor Joint Powers Board (Caltrain)',
+          },
+        },
+        curatedMeta: [
+          {
+            id: 'tokaido-shinkansen',
+            datasetName: 'Tokaido Shinkansen (Curated Benchmark)',
+            region: 'japan',
+            stationCount: 3,
+            tripCount: 6,
+          },
+        ],
+      };
+      storageState.agencies = sampleAgencies;
+      storageState.feedState = {
+        specVersion: '0.3',
+        feeds: {
+          caltrain: {
+            checkedAt: '2026-12-10T06:00:00.000Z',
+            updatedAt: '2026-12-08T06:00:00.000Z',
+            status: 'ok',
+            consecutiveFailures: 0,
+          },
+        },
+      };
+
+      const agRes = await agenciesApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/agencies'),
+      } as never);
+      expect(agRes.status).toBe(200);
+      expect(agRes.headers.get('cache-control')).toBe(
+        'public, max-age=3600, stale-while-revalidate=86400',
+      );
+      expect(agRes.headers.get('cdn-cache-control')).toContain('max-age=86400');
+      const agBody = (await agRes.json()) as AgenciesDirectoryData;
+      expect(agBody.feeds).toHaveLength(1);
+      expect(agBody.feeds[0].health?.checkedAt).toBe(
+        '2026-12-10T06:00:00.000Z',
+      );
+      expect(agBody.feeds[0].coverage.excludesLocalBus).toBe(true);
+
+      const srcRes = await sourcesApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/sources'),
+      } as never);
+      expect(srcRes.status).toBe(200);
+      const srcBody = (await srcRes.json()) as {
+        snapshotHorizonDate: string;
+        feeds: Array<{
+          id: string;
+          name: string;
+          updatedAt?: string;
+          coverage?: {includedSummary: string};
+          modes?: string[];
+        }>;
+        curated: unknown[];
+      };
+      expect(srcBody.snapshotHorizonDate).toBe('2026-12-09T00:00:00.000Z');
+      expect(srcBody.feeds[0].id).toBe('caltrain');
+      expect(srcBody.feeds[0].updatedAt).toBe('2026-12-08T06:00:00.000Z');
+      expect(srcBody.feeds[0].coverage?.includedSummary).toBe(
+        'Caltrain rail service.',
+      );
+      expect(srcBody.feeds[0].modes).toEqual(['RAIL']);
+      expect(srcBody.curated).toHaveLength(1);
+    } finally {
+      storageState.index = prevIndex;
+      storageState.agencies = prevAgencies;
+      storageState.feedState = prevFeedState;
     }
   });
 });

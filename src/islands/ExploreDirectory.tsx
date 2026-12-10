@@ -3,7 +3,7 @@ import {REGIONS} from '../core/constants.js';
 import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
 import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
 import {shouldCondenseDaily} from '../core/tiers.js';
-import type {SiteIndex} from '../core/types.js';
+import type {FeedMetaEntry, SiteIndex} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {modePillHtml} from '../design-system/icons.js';
 import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
@@ -27,6 +27,28 @@ const SEARCH_PAGE_SIZE = 24;
 
 function agencySlug(name: string): string {
   return normalizeSearchText(name).replace(/\s+/g, '-');
+}
+
+function normalizeAgencyFilter(
+  raw: string,
+  feedMeta?: Record<string, FeedMetaEntry>,
+): string {
+  const clean = raw.trim().toLowerCase();
+  if (!clean || clean === 'all') {
+    return 'ALL';
+  }
+  if (feedMeta?.[clean]) {
+    return clean;
+  }
+  const slug = agencySlug(clean);
+  if (feedMeta) {
+    for (const [fid, meta] of Object.entries(feedMeta)) {
+      if (agencySlug(meta.name) === slug) {
+        return fid;
+      }
+    }
+  }
+  return slug;
 }
 
 function downloadDirectoryCsv(stations: SiteIndex['stations']) {
@@ -75,7 +97,7 @@ export function ExploreDirectory({
       setRegionFilter(rParam === 'all' ? 'ALL' : rParam);
     }
     if (aParam && aParam !== 'all') {
-      setAgencyFilter(agencySlug(aParam));
+      setAgencyFilter(normalizeAgencyFilter(aParam, liveIndex.feedMeta));
     }
     if (mParam && mParam !== 'ALL') {
       setModeFilter(normalizeModeFilterKey(mParam));
@@ -184,17 +206,27 @@ export function ExploreDirectory({
       if (!stationMatchesModeFilter(st.modes, modeFilter)) {
         continue;
       }
-      for (const svc of st.services) {
-        const key = agencySlug(svc);
-        if (key && !bySlug.has(key)) {
-          bySlug.set(key, svc);
+      const feedIds = (st.feeds ?? []).filter((fid) => fid !== 'curated');
+      if (feedIds.length > 0 && liveIndex.feedMeta) {
+        for (const fid of feedIds) {
+          const meta = liveIndex.feedMeta[fid];
+          if (meta && !bySlug.has(fid)) {
+            bySlug.set(fid, meta.name);
+          }
+        }
+      } else {
+        for (const svc of st.services) {
+          const key = agencySlug(svc);
+          if (key && !bySlug.has(key)) {
+            bySlug.set(key, svc);
+          }
         }
       }
     }
     return Array.from(bySlug.entries())
       .map(([slug, label]) => ({slug, label}))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [liveIndex.stations, regionFilter, modeFilter]);
+  }, [liveIndex.stations, liveIndex.feedMeta, regionFilter, modeFilter]);
 
   useEffect(() => {
     if (
@@ -208,17 +240,30 @@ export function ExploreDirectory({
   }, [urlHydrated, fullIndexLoaded, modeFilter, modeTabs]);
 
   useEffect(() => {
-    if (
-      urlHydrated &&
-      fullIndexLoaded &&
-      agencyFilter !== 'ALL' &&
-      !agencyOptions.some((ag) => ag.slug === agencyFilter)
-    ) {
+    if (!urlHydrated || !fullIndexLoaded || agencyFilter === 'ALL') {
+      return;
+    }
+    const canonical = normalizeAgencyFilter(agencyFilter, liveIndex.feedMeta);
+    if (canonical !== agencyFilter) {
+      setAgencyFilter(canonical);
+      return;
+    }
+    if (!agencyOptions.some((ag) => ag.slug === agencyFilter)) {
       setAgencyFilter('ALL');
     }
-  }, [urlHydrated, fullIndexLoaded, agencyFilter, agencyOptions]);
+  }, [
+    urlHydrated,
+    fullIndexLoaded,
+    liveIndex.feedMeta,
+    agencyFilter,
+    agencyOptions,
+  ]);
 
   const filteredStations = useMemo(() => {
+    const activeFeedName =
+      agencyFilter !== 'ALL'
+        ? liveIndex.feedMeta?.[agencyFilter]?.name
+        : undefined;
     const scored = liveIndex.stations
       .filter((st) => {
         if (regionFilter !== 'ALL' && st.region !== regionFilter) {
@@ -227,11 +272,16 @@ export function ExploreDirectory({
         if (!stationMatchesModeFilter(st.modes, modeFilter)) {
           return false;
         }
-        if (
-          agencyFilter !== 'ALL' &&
-          !st.services.some((svc) => agencySlug(svc) === agencyFilter)
-        ) {
-          return false;
+        if (agencyFilter !== 'ALL') {
+          const hasFeed = Boolean(st.feeds?.includes(agencyFilter));
+          const hasService = st.services.some(
+            (svc) =>
+              agencySlug(svc) === agencyFilter ||
+              (activeFeedName ? svc === activeFeedName : false),
+          );
+          if (!hasFeed && !hasService) {
+            return false;
+          }
         }
         return true;
       })
@@ -264,7 +314,15 @@ export function ExploreDirectory({
     });
 
     return scored.map((entry) => entry.st);
-  }, [liveIndex.stations, q, modeFilter, regionFilter, agencyFilter, sortBy]);
+  }, [
+    liveIndex.stations,
+    liveIndex.feedMeta,
+    q,
+    modeFilter,
+    regionFilter,
+    agencyFilter,
+    sortBy,
+  ]);
 
   const topCities = useMemo(() => {
     const byCity = new Map<
@@ -302,13 +360,21 @@ export function ExploreDirectory({
   }, [liveIndex.stations, regionFilter]);
 
   const filteredTrips = useMemo(() => {
+    const activeFeedName =
+      agencyFilter !== 'ALL'
+        ? liveIndex.feedMeta?.[agencyFilter]?.name
+        : undefined;
     const inRegion = liveIndex.featuredTrips.filter((t) => {
       if (!matchesRegion(t.region)) {
         return false;
       }
       if (
         agencyFilter !== 'ALL' &&
-        !t.operators.some((op) => agencySlug(op) === agencyFilter)
+        !t.operators.some(
+          (op) =>
+            agencySlug(op) === agencyFilter ||
+            (activeFeedName ? op === activeFeedName : false),
+        )
       ) {
         return false;
       }
@@ -329,7 +395,13 @@ export function ExploreDirectory({
           t.operators.some((o) => o.toLowerCase().includes(qLow)),
       )
       .slice(0, 8);
-  }, [liveIndex.featuredTrips, q, regionFilter, agencyFilter]);
+  }, [
+    liveIndex.featuredTrips,
+    liveIndex.feedMeta,
+    q,
+    regionFilter,
+    agencyFilter,
+  ]);
 
   const regionTabs = useMemo(() => {
     const activeRegions = new Set<string>();
@@ -463,7 +535,9 @@ export function ExploreDirectory({
               <option value="ALL">All agencies</option>
               {agencyFilter !== 'ALL' &&
                 !agencyOptions.some((ag) => ag.slug === agencyFilter) && (
-                  <option value={agencyFilter}>{agencyFilter}</option>
+                  <option value={agencyFilter}>
+                    {liveIndex.feedMeta?.[agencyFilter]?.name ?? agencyFilter}
+                  </option>
                 )}
               {agencyOptions.map((ag) => (
                 <option key={ag.slug} value={ag.slug}>
@@ -582,8 +656,8 @@ export function ExploreDirectory({
               WaitGrade covers fixed-route rail, metro, light rail, BRT, and
               ferry across 10 North American metros, Amtrak, and Shinkansen
               (excluding local buses).{' '}
-              <a href="/sources" class="link">
-                See covered agencies &amp; feeds
+              <a href="/agencies" class="link">
+                See supported agencies &amp; feeds
               </a>
             </p>
           </div>

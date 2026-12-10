@@ -26,6 +26,7 @@ feeds: "pace-pulse": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Pace Suburban Bus"
+	"websiteUrl":            "https://www.pacebus.com/pulse"
 	"agencyUrl":             "https://www.pacebus.com/pulse"
 	"termsUrl":              "https://www.pacebus.com/developer-tools"
 	"licenseName":           "Pace Suburban Bus Open Data Agreement"
@@ -33,6 +34,11 @@ feeds: "pace-pulse": {
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by Pace Suburban Bus or RTA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "Pace Suburban Bus"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Pace Pulse Milwaukee Line (Route 100) and Pulse Dempster Line (Route 101) arterial rapid transit corridors."
+		"excludedSummary":  "Pace local suburban buses, I-90 express buses, and paratransit."
+		"excludesLocalBus": true
+	}
 	"stopMerges": [
 		{
 			"target": "101w0001"

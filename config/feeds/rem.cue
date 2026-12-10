@@ -15,6 +15,7 @@ feeds: "rem": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Réseau express métropolitain (REM / GPMM)"
+	"websiteUrl":            "https://rem.info/en"
 	"agencyUrl":             "https://rem.info/"
 	"termsUrl":              "https://rem.info/en/open-data"
 	"licenseName":           "REM / GPMM Open Data Licence"
@@ -22,6 +23,11 @@ feeds: "rem": {
 	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by REM or CDPQ Infra. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "GPMM Open Data"
 	"feedKind":              "gtfs-static-regular"
+	"coverage": {
+		"includedSummary":  "Réseau express métropolitain (REM) automated light metro line and active branches published in the live feed."
+		"excludedSummary":  "RTL, STM, and exo feeder shuttle buses."
+		"excludesLocalBus": true
+	}
 	"stopCities": {
 		"ST_RIV_1": "Brossard, QC"
 		"ST_DUQ_1": "Brossard, QC"

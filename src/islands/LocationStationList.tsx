@@ -228,8 +228,8 @@ export function LocationStationList({
           <p class="empty-state-note">
             WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
             stations (local city buses are excluded).{' '}
-            <a href="/sources" class="link">
-              Covered feeds
+            <a href="/agencies" class="link">
+              Supported agencies
             </a>
           </p>
         </div>

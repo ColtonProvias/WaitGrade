@@ -1,0 +1,62 @@
+{
+  "nyc": {
+    "label": "NYC Metro",
+    "country": "US",
+    "order": 1
+  },
+  "bay-area": {
+    "label": "Bay Area",
+    "country": "US",
+    "order": 2
+  },
+  "chicago": {
+    "label": "Chicago",
+    "country": "US",
+    "order": 3
+  },
+  "boston": {
+    "label": "Boston",
+    "country": "US",
+    "order": 4
+  },
+  "dc-baltimore": {
+    "label": "DC–Baltimore",
+    "country": "US",
+    "order": 5
+  },
+  "philadelphia": {
+    "label": "Philadelphia",
+    "country": "US",
+    "order": 6
+  },
+  "los-angeles": {
+    "label": "Los Angeles",
+    "country": "US",
+    "order": 7
+  },
+  "toronto": {
+    "label": "Toronto",
+    "country": "CA",
+    "order": 8
+  },
+  "seattle": {
+    "label": "Seattle",
+    "country": "US",
+    "order": 9
+  },
+  "montreal": {
+    "label": "Montreal",
+    "country": "CA",
+    "order": 10
+  },
+  "national": {
+    "label": "US National",
+    "country": "US",
+    "order": 11
+  },
+  "japan": {
+    "label": "Japan",
+    "country": "JP",
+    "order": 12
+  }
+}

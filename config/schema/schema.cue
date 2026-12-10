@@ -68,6 +68,18 @@ package schema
 	prefix?:     string
 })
 
+#RegionMeta: close({
+	label:   string & !=""
+	country: "US" | "CA" | "JP"
+	order:   int & >=0
+})
+
+#CoverageSummary: close({
+	includedSummary:  string & !=""
+	excludedSummary:  string & !=""
+	excludesLocalBus: bool | *true
+})
+
 #FeedConfig: close({
 	id:                       string & =~"^[a-z0-9-]+$"
 	file:                     string & =~"\\.zip$"
@@ -96,14 +108,17 @@ package schema
 	directionalSlashTokens?:  [...(string & !="")]
 	stripNameSuffixes?:       [...(string & !="")]
 	branding?:                #FeedBrandingConfig
-	agencyName?:               string & !=""
-	agencyUrl?:               string & =~"^https?://"
-	termsUrl?:                string & =~"^https?://"
-	licenseName?:             string & !=""
-	attributionText?:         string & !=""
+	agencyName:               string & !=""
+	operatorGroup?:           string & !=""
+	websiteUrl?:              string & =~"^https?://"
+	agencyUrl:                string & =~"^https?://"
+	termsUrl:                 string & =~"^https?://"
+	licenseName:              string & !=""
+	attributionText:          string & !=""
 	requiredDisclaimer?:      string & !=""
 	hostProvider?:            string & !=""
-	feedKind?:                "gtfs-static-regular" | "gtfs-static-supplemented"
+	feedKind:                 "gtfs-static-regular" | "gtfs-static-supplemented"
+	coverage:                 #CoverageSummary
 	routeTiers?:              [...#RouteTier]
 	stopCities?:              {[string]: string & !=""}
 	stopLocodes?:             {[string]: #Locode}
@@ -255,14 +270,18 @@ package schema
 })
 
 #CuratedConfig: close({
-	id?:               string & =~"^[a-z0-9-]+$"
-	datasetName?:      string & !=""
-	sourceKind?:       "curated-estimate"
-	timetableEdition?: string & !=""
-	sourceUrl?:        string & =~"^https?://"
-	scopeNote?:        string & !=""
-	disclaimer?:       string & !=""
-	region:            #RegionId
-	stations?:         [...#CuratedStationConfig]
-	trips?:            [...#CuratedTripConfig]
+	id:               string & =~"^[a-z0-9-]+$"
+	datasetName:      string & !=""
+	agencyName:       string & !=""
+	operatorGroup?:   string & !=""
+	websiteUrl?:      string & =~"^https?://"
+	sourceKind:       "curated-estimate"
+	timetableEdition: string & !=""
+	sourceUrl:        string & =~"^https?://"
+	scopeNote:        string & !=""
+	disclaimer:       string & !=""
+	coverage:         #CoverageSummary
+	region:           #RegionId
+	stations?:        [...#CuratedStationConfig]
+	trips?:           [...#CuratedTripConfig]
 })
