@@ -24,6 +24,7 @@ package schema
 	tagline:             string & !=""
 	badgeNote?:          string
 	routeIds:            [string & !="", ...(string & !="")]
+	routeNames?:         [...(string & !="")]
 	splitOnMultiAgency?: bool
 })
 

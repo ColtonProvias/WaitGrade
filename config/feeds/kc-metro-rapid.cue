@@ -13,6 +13,7 @@ feeds: "kc-metro-rapid": {
 	"codePrefix":            "KC"
 	"railOnly":              true
 	"brtRouteIds":           ["100512", "102548", "102576", "102581", "102615", "102619", "102736", "102745"]
+	"brtRouteShortNames":    ["A Line", "B Line", "C Line", "D Line", "E Line", "F Line", "G Line", "H Line"]
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
@@ -126,10 +127,7 @@ feeds: "kc-metro-rapid": {
 		"79973": "SeaTac, WA"
 		"79972": "SeaTac, WA"
 		"60921": "Tukwila, WA"
-		"60922": "Tukwila, WA"
-		"60923": "Tukwila, WA"
 		"59881": "Tukwila, WA"
-		"59882": "Tukwila, WA"
 		"59833": "Tukwila, WA"
 		"58111": "Tukwila, WA"
 		"58113": "Tukwila, WA"
@@ -156,8 +154,6 @@ feeds: "kc-metro-rapid": {
 		"50145": "Tukwila, WA"
 		"49290": "Tukwila, WA"
 		"52304": "Burien, WA"
-		"52303": "Burien, WA"
-		"52306": "Burien, WA"
 		"50130": "Burien, WA"
 		"50140": "Burien, WA"
 		"49301": "Burien, WA"

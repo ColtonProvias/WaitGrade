@@ -95,11 +95,12 @@ export type RepresentativeDatesMap = Record<
   RepresentativeDayInfo
 >;
 
-/** Canonical physical station name and coordinates merged across child stops. */
+/** Canonical physical station name, coordinates, and optional standard-time UTC offset. */
 export interface CanonicalStationMeta {
   name: string;
   lat: number;
   lon: number;
+  tzOffsetMin?: number;
 }
 
 /** Parsed GTFS route metadata from `routes.txt`. */
@@ -127,6 +128,10 @@ export interface TripStopTuple {
   arrMin: number;
   depMin: number;
   rawStopId: string;
+  pickupType?: number;
+  dropOffType?: number;
+  hasTime?: boolean;
+  shapeDist?: number;
 }
 
 /** Single-day origin-destination evaluation output from a full GTFS feed. */
@@ -500,6 +505,88 @@ export class GtfsRouteFilter {
   }
 }
 
+const STANDARD_IANA_TZ_OFFSETS: Record<string, number> = {
+  'America/New_York': -300,
+  'America/Detroit': -300,
+  'America/Toronto': -300,
+  'America/Montreal': -300,
+  'America/Indiana/Indianapolis': -300,
+  'America/Kentucky/Louisville': -300,
+  'US/Eastern': -300,
+  'Canada/Eastern': -300,
+  'America/Chicago': -360,
+  'America/Menominee': -360,
+  'America/Winnipeg': -360,
+  'America/Indiana/Knox': -360,
+  'America/Indiana/Tell_City': -360,
+  'US/Central': -360,
+  'Canada/Central': -360,
+  'America/Denver': -420,
+  'America/Boise': -420,
+  'America/Phoenix': -420,
+  'America/Edmonton': -420,
+  'US/Mountain': -420,
+  'US/Arizona': -420,
+  'Canada/Mountain': -420,
+  'America/Los_Angeles': -480,
+  'America/Vancouver': -480,
+  'US/Pacific': -480,
+  'Canada/Pacific': -480,
+  'America/Anchorage': -540,
+  'America/Juneau': -540,
+  'America/Sitka': -540,
+  'America/Nome': -540,
+  'America/Yakutat': -540,
+  'Pacific/Honolulu': -600,
+  'America/Halifax': -240,
+  'America/Moncton': -240,
+  'America/St_Johns': -210,
+  'Asia/Tokyo': 540,
+  'Europe/London': 0,
+  'Europe/Paris': 60,
+  'Europe/Berlin': 60,
+  'Europe/Amsterdam': 60,
+  'Europe/Brussels': 60,
+  'Europe/Zurich': 60,
+  'Europe/Madrid': 60,
+  'Europe/Rome': 60,
+  UTC: 0,
+  'Etc/UTC': 0,
+};
+
+/** Maps an IANA timezone name to its standard-time UTC offset in minutes. */
+export function ianaToStandardOffsetMin(tz: string): number | null {
+  const trimmed = tz.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const direct = STANDARD_IANA_TZ_OFFSETS[trimmed];
+  if (direct !== undefined) {
+    return direct;
+  }
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: trimmed,
+      timeZoneName: 'shortOffset',
+    }).formatToParts(Date.UTC(2026, 0, 15, 12, 0, 0));
+    const offsetPart =
+      parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
+    const m = /^GMT([+-])(\d{1,2})(?::?(\d{2}))?$/.exec(offsetPart);
+    if (m) {
+      const sign = m[1] === '-' ? -1 : 1;
+      const hrs = Number.parseInt(m[2], 10);
+      const mins = Number.parseInt(m[3] ?? '0', 10);
+      return sign * (hrs * 60 + mins);
+    }
+    if (offsetPart === 'GMT' || offsetPart === 'UTC') {
+      return 0;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /**
  * In-memory GTFS `.zip` archive parser, calendar resolver, and WaitGrade corridor evaluator.
  * Streams only required `.txt` entries into memory, skipping excluded trips before scanning `stop_times.txt`.
@@ -521,6 +608,7 @@ export class GtfsFeed {
       lon: number;
       locationType: string;
       parentStation: string;
+      stopTimezone: string;
     }
   >();
   readonly canonicalMeta = new Map<string, CanonicalStationMeta>();
@@ -667,6 +755,7 @@ export class GtfsFeed {
       }
       const lat = Number.parseFloat(row[cols['stop_lat']] ?? '0');
       const lon = Number.parseFloat(row[cols['stop_lon']] ?? '0');
+      const stopTimezone = (row[cols['stop_timezone']] ?? '').trim();
       this.stops.set(stopId, {
         stopId,
         stopName: row[cols['stop_name']] ?? stopId,
@@ -674,27 +763,43 @@ export class GtfsFeed {
         lon: Number.isNaN(lon) ? 0 : lon,
         locationType: (row[cols['location_type']] ?? '').trim(),
         parentStation: (row[cols['parent_station']] ?? '').trim(),
+        stopTimezone,
       });
     });
 
     for (const s of this.stops.values()) {
+      const resolveTzOffset = (rawTz: string): number | undefined => {
+        const off = ianaToStandardOffsetMin(rawTz);
+        return off === null ? undefined : off;
+      };
       if (s.locationType === '1') {
         this.stopToCanon.set(s.stopId, s.stopId);
+        const tzOffsetMin = resolveTzOffset(s.stopTimezone);
         this.canonicalMeta.set(s.stopId, {
           name: s.stopName,
           lat: s.lat,
           lon: s.lon,
+          ...(tzOffsetMin !== undefined ? {tzOffsetMin} : {}),
         });
       } else {
         const cid = s.parentStation || s.stopId;
         this.stopToCanon.set(s.stopId, cid);
-        if (!this.canonicalMeta.has(cid)) {
+        const existingMeta = this.canonicalMeta.get(cid);
+        if (!existingMeta) {
           const parent = this.stops.get(cid) ?? s;
+          const tzStr = parent.stopTimezone || s.stopTimezone;
+          const tzOffsetMin = resolveTzOffset(tzStr);
           this.canonicalMeta.set(cid, {
             name: parent.stopName,
             lat: parent.lat,
             lon: parent.lon,
+            ...(tzOffsetMin !== undefined ? {tzOffsetMin} : {}),
           });
+        } else if (existingMeta.tzOffsetMin === undefined && s.stopTimezone) {
+          const tzOffsetMin = resolveTzOffset(s.stopTimezone);
+          if (tzOffsetMin !== undefined) {
+            existingMeta.tzOffsetMin = tzOffsetMin;
+          }
         }
       }
     }
@@ -744,24 +849,102 @@ export class GtfsFeed {
       } else if (dep === null && arr !== null) {
         dep = arr;
       }
-      if (arr === null || dep === null) {
-        return;
-      }
+      const hasTime = arr !== null && dep !== null;
 
       const rawStopId = row[cols['stop_id']] ?? '';
       const canonId = this.stopToCanon.get(rawStopId) ?? rawStopId;
       const seq = Number.parseInt(row[cols['stop_sequence']] ?? '0', 10);
+      const pickupType =
+        (row[cols['pickup_type']] ?? '').trim() === '1' ? 1 : 0;
+      const dropOffType =
+        (row[cols['drop_off_type']] ?? '').trim() === '1' ? 1 : 0;
+      const shapeDistRaw = Number.parseFloat(
+        row[cols['shape_dist_traveled']] ?? '',
+      );
+      const shapeDist = Number.isFinite(shapeDistRaw)
+        ? shapeDistRaw
+        : undefined;
 
       let list = this.tripStops.get(tripId);
       if (!list) {
         list = [];
         this.tripStops.set(tripId, list);
       }
-      list.push({seq, canonId, arrMin: arr, depMin: dep, rawStopId});
+      list.push({
+        seq,
+        canonId,
+        arrMin: arr ?? Number.NaN,
+        depMin: dep ?? Number.NaN,
+        rawStopId,
+        pickupType,
+        dropOffType,
+        hasTime,
+        ...(shapeDist !== undefined ? {shapeDist} : {}),
+      });
     });
 
-    for (const list of this.tripStops.values()) {
+    for (const [tid, list] of this.tripStops.entries()) {
       list.sort((a, b) => a.seq - b.seq);
+      // Drop leading/trailing untimed stops and linearly interpolate interior blank stop_times
+      let firstTimed = -1;
+      let lastTimed = -1;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].hasTime !== false) {
+          if (firstTimed === -1) {
+            firstTimed = i;
+          }
+          lastTimed = i;
+        }
+      }
+      if (firstTimed === -1 || firstTimed === lastTimed) {
+        this.tripStops.delete(tid);
+        continue;
+      }
+      const trimmed =
+        firstTimed > 0 || lastTimed < list.length - 1
+          ? list.slice(firstTimed, lastTimed + 1)
+          : list;
+      let anchor = 0;
+      while (anchor < trimmed.length - 1) {
+        let next = anchor + 1;
+        while (next < trimmed.length && trimmed[next].hasTime === false) {
+          next++;
+        }
+        if (next - anchor > 1 && next < trimmed.length) {
+          const tStart = trimmed[anchor].depMin;
+          const tEnd = trimmed[next].arrMin;
+          let useShape = true;
+          let prevDist = trimmed[anchor].shapeDist;
+          if (prevDist === undefined) {
+            useShape = false;
+          } else {
+            for (let k = anchor + 1; k <= next; k++) {
+              const d = trimmed[k].shapeDist;
+              if (d === undefined || d < prevDist) {
+                useShape = false;
+                break;
+              }
+              prevDist = d;
+            }
+          }
+          const dStart = trimmed[anchor].shapeDist ?? 0;
+          const dEnd = trimmed[next].shapeDist ?? 0;
+          const distSpan = dEnd - dStart;
+          const idxSpan = next - anchor;
+          for (let k = anchor + 1; k < next; k++) {
+            const frac =
+              useShape && distSpan > 1e-6
+                ? ((trimmed[k].shapeDist ?? dStart) - dStart) / distSpan
+                : (k - anchor) / idxSpan;
+            const interp = tStart + frac * (tEnd - tStart);
+            trimmed[k].arrMin = interp;
+            trimmed[k].depMin = interp;
+            trimmed[k].hasTime = true;
+          }
+        }
+        anchor = next;
+      }
+      this.tripStops.set(tid, trimmed);
     }
 
     // 6. calendar.txt & calendar_dates.txt
@@ -906,8 +1089,8 @@ export class GtfsFeed {
     let minD = Math.max(minAll, targetMs - 45 * dayMs);
     let maxD = Math.min(maxAll, targetMs + 90 * dayMs);
     if (minD > maxD) {
-      minD = minAll;
-      maxD = Math.min(maxAll, minAll + 90 * dayMs);
+      minD = Math.max(minAll, maxAll - 90 * dayMs);
+      maxD = maxAll;
     }
 
     const tripsPerSvc = new Map<string, number>();
@@ -943,6 +1126,27 @@ export class GtfsFeed {
       }
       if (cnt > 0) {
         buckets[label].push({ms: cur, tripCount: cnt, services: svcs});
+      }
+    }
+
+    if (buckets.weekday.length === 0) {
+      for (const fallbackDow of [2, 4, 1, 5]) {
+        for (let cur = minD; cur <= maxD; cur += dayMs) {
+          if (new Date(cur).getUTCDay() !== fallbackDow) {
+            continue;
+          }
+          const svcs = this.activeServicesOnUtcMs(cur);
+          let cnt = 0;
+          for (const s of svcs) {
+            cnt += tripsPerSvc.get(s) ?? 0;
+          }
+          if (cnt > 0) {
+            buckets.weekday.push({ms: cur, tripCount: cnt, services: svcs});
+          }
+        }
+        if (buckets.weekday.length > 0) {
+          break;
+        }
       }
     }
 
@@ -1484,6 +1688,9 @@ export class GtfsFeed {
       const sat = days.saturday;
       const sun = days.sunday;
       const wknd = pickWorseDay(sat, sun);
+      const wkndGrade = (
+        sat.is247 && sun.is247 ? wknd.grade : wknd.grade.replace('★', '')
+      ) as DisplayGrade;
 
       let distKm = 0;
       let medDurFromStartMin = 0;
@@ -1535,7 +1742,7 @@ export class GtfsFeed {
         medDurFromStartMin,
         weekdayGrade: wd.grade,
         weekdayHEff: wd.hEff,
-        weekendGrade: wknd.grade,
+        weekendGrade: wkndGrade,
         weekendHEff: wknd.hEff,
         nbCountWd: wd.nbCount,
         sbCountWd: wd.sbCount,

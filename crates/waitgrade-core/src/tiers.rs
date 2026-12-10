@@ -119,6 +119,8 @@ impl HasHEff for crate::types::OdDayEvaluation {
 
 /// Selects the worse (higher effective headway) of Saturday and Sunday evaluations.
 /// Non-finite or `None` headways are treated as `+Infinity`; ties return `sat`.
+/// Note: callers combining Saturday and Sunday into a headline weekend grade must
+/// compute `is_247_weekend = sat.is_247 && sun.is_247` via [`format_weekend_grade`].
 pub fn pick_worse_day<'a, T: HasHEff>(sat: &'a T, sun: &'a T) -> &'a T {
     let s_h = match sat.h_eff() {
         Some(v) if v.is_finite() => v,
@@ -133,6 +135,21 @@ pub fn pick_worse_day<'a, T: HasHEff>(sat: &'a T, sun: &'a T) -> &'a T {
     } else {
         sun
     }
+}
+
+/// Formats weekend `(display_grade, is_247_weekend)` so a weekend `★` badge requires both
+/// Saturday and Sunday to qualify as 24/7 service.
+pub fn format_weekend_grade(
+    wk_grade: GradeLetter,
+    sat_is_247: bool,
+    sun_is_247: bool,
+    wk_count_raw: usize,
+) -> (DisplayGrade, bool) {
+    let is_247_weekend = sat_is_247 && sun_is_247;
+    (
+        format_display_grade(wk_grade, is_247_weekend, wk_count_raw),
+        is_247_weekend,
+    )
 }
 
 #[cfg(test)]

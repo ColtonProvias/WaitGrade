@@ -2,10 +2,12 @@ import type {APIRoute} from 'astro';
 import {
   cachedSvgResponse,
   corsPreflightResponse,
+  loadEdgeIndex,
   logEdgeEvent,
   missingBadgeResponse,
   pickTierFromTrip,
   resolveOrEvaluateRawOdEdge,
+  unavailableBadgeResponse,
 } from '../../../../../data/edge.js';
 import {
   parseBadgeQuery,
@@ -30,6 +32,9 @@ export const GET: APIRoute = async ({request, params, url}) => {
     rawDest,
   );
   if (!trip) {
+    if (!(await loadEdgeIndex(request))) {
+      return unavailableBadgeResponse(request, url);
+    }
     return missingBadgeResponse(request, url);
   }
 

@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 
 use crate::headway::{compute_h_eff, compute_weekday_periods, js_round, mod1440, round_to};
-use crate::tiers::pick_worse_day;
+use crate::tiers::{format_weekend_grade, pick_worse_day};
 use crate::types::{DisplayGrade, DistanceTier, Itinerary, OdDayEvaluation, OdSummary};
 
 fn compute_median(sorted_values: &[f64]) -> f64 {
@@ -160,7 +160,14 @@ pub fn build_od_summary(
     };
 
     let weekday_grade = wd.display_grade;
-    let weekend_grade = wk.display_grade;
+    let (weekend_grade, is_247_weekend) =
+        format_weekend_grade(wk.grade, sat.is_247, sun.is_247, wk.count_raw);
+    let direct_weekend_grade = match (dir_sat, dir_sun) {
+        (Some(ds), Some(du)) => {
+            format_weekend_grade(d_wk.grade, ds.is_247, du.is_247, d_wk.count_raw).0
+        }
+        _ => weekend_grade,
+    };
 
     OdSummary {
         weekday_grade,
@@ -169,10 +176,10 @@ pub fn build_od_summary(
         weekend_h_eff: wk.h_eff.map(|v| round_to(v, 1)),
         direct_weekday_grade: d_wd.display_grade,
         direct_weekday_h_eff: d_wd.h_eff.map(|v| round_to(v, 1)),
-        direct_weekend_grade: d_wk.display_grade,
+        direct_weekend_grade,
         direct_weekend_h_eff: d_wk.h_eff.map(|v| round_to(v, 1)),
         is_247_weekday: wd.is_247,
-        is_247_weekend: wk.is_247,
+        is_247_weekend,
         condense_daily: weekday_grade == weekend_grade && weekday_grade != DisplayGrade::Dash,
     }
 }

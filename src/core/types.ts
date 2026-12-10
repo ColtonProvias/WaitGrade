@@ -310,6 +310,7 @@ export interface FeedStopRecord {
   name: string;
   lat: number;
   lon: number;
+  tzOffsetMin?: number;
 }
 
 /** Compact route metadata entry stored inside a feed schedule shard. */
@@ -342,6 +343,7 @@ export interface FeedScheduleShard {
   stops: FeedStopRecord[];
   routes: FeedRouteRecord[];
   patterns: number[][];
+  patternFlags?: number[][];
   offsets: number[][];
   weekday: CompactTripTuple[];
   saturday: CompactTripTuple[];

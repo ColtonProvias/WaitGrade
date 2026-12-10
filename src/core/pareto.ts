@@ -4,7 +4,11 @@ import {
   mod1440,
   roundTo,
 } from './headway.js';
-import {pickWorseDay, shouldCondenseDaily} from './tiers.js';
+import {
+  formatWeekendGrade,
+  pickWorseDay,
+  shouldCondenseDaily,
+} from './tiers.js';
 import type {
   DistanceTier,
   Itinerary,
@@ -180,7 +184,17 @@ export function buildOdSummary(
   const dWk = dirSat && dirSun ? pickWorseDay(dirSat, dirSun) : wk;
 
   const weekdayGrade = wd.displayGrade;
-  const weekendGrade = wk.displayGrade;
+  const {displayGrade: weekendGrade, is247Weekend} = formatWeekendGrade(
+    wk.grade,
+    sat.is247,
+    sun.is247,
+    wk.countRaw,
+  );
+  const directWeekendGrade =
+    dirSat && dirSun
+      ? formatWeekendGrade(dWk.grade, dirSat.is247, dirSun.is247, dWk.countRaw)
+          .displayGrade
+      : weekendGrade;
 
   return {
     weekdayGrade,
@@ -189,10 +203,10 @@ export function buildOdSummary(
     weekendHEff: wk.hEff !== null ? roundTo(wk.hEff, 1) : null,
     directWeekdayGrade: dWd.displayGrade,
     directWeekdayHEff: dWd.hEff !== null ? roundTo(dWd.hEff, 1) : null,
-    directWeekendGrade: dWk.displayGrade,
+    directWeekendGrade,
     directWeekendHEff: dWk.hEff !== null ? roundTo(dWk.hEff, 1) : null,
     is247Weekday: wd.is247,
-    is247Weekend: wk.is247,
+    is247Weekend,
     condenseDaily: shouldCondenseDaily(weekdayGrade, weekendGrade),
   };
 }

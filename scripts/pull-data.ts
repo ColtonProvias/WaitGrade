@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   statSync,
@@ -26,6 +27,9 @@ const execFileAsync = promisify(execFile);
 
 const DEFAULT_DATA_URL =
   process.env.WAITGRADE_DATA_URL?.trim() || `${SITE_ORIGIN}/data/v1`;
+const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
+const DEFAULT_RETRY_DELAY_MS = 300;
+const TMP_FILE_RE = /\.tmp(?:\.[^/]+)?$/;
 
 /** Configuration options for downloading and verifying snapshot trees. */
 export interface PullDataOptions {
@@ -41,6 +45,10 @@ export interface PullDataOptions {
   ifMissing?: boolean;
   /** Maximum concurrent file downloads (default `8`). */
   concurrency?: number;
+  /** Per-request network/CLI timeout in milliseconds (default `30000`). */
+  requestTimeoutMs?: number;
+  /** Base exponential backoff delay in milliseconds for transient retries (default `300`). */
+  retryDelayMs?: number;
 }
 
 /** Summary telemetry returned after syncing a snapshot tree to disk. */
@@ -102,6 +110,42 @@ export function safeResolveWithin(rootDir: string, relPath: string): string {
   return target;
 }
 
+/**
+ * Recursively deletes orphaned `.tmp` / `.tmp.<pid>` staging files under `rootDir` and returns
+ * the number of removed files.
+ */
+export function sweepTempFiles(rootDir: string): number {
+  if (!existsSync(rootDir)) {
+    return 0;
+  }
+  let removed = 0;
+  for (const entry of readdirSync(rootDir, {withFileTypes: true})) {
+    const full = join(rootDir, entry.name);
+    if (entry.isDirectory()) {
+      removed += sweepTempFiles(full);
+    } else if (entry.isFile() && TMP_FILE_RE.test(entry.name)) {
+      try {
+        unlinkSync(full);
+        removed++;
+      } catch {
+        // Ignore race if another process cleaned up the temp file
+      }
+    }
+  }
+  return removed;
+}
+
+class NonRetryableHttpError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NonRetryableHttpError';
+  }
+}
+
+function isRetryableHttpStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
 function parseManifest(raw: Uint8Array, sourceLabel: string): SnapshotManifest {
   const parsed = JSON.parse(
     Buffer.from(raw).toString('utf-8'),
@@ -112,10 +156,33 @@ function parseManifest(raw: Uint8Array, sourceLabel: string): SnapshotManifest {
   return parsed as SnapshotManifest;
 }
 
-async function fetchPayload(
+function removeFileQuietly(path: string): void {
+  try {
+    if (existsSync(path)) {
+      unlinkSync(path);
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+function atomicWriteFile(dest: string, payload: Uint8Array): void {
+  mkdirSync(dirname(dest), {recursive: true});
+  const tmp = `${dest}.tmp.${process.pid}`;
+  try {
+    writeFileSync(tmp, payload);
+    renameSync(tmp, dest);
+  } catch (err) {
+    removeFileQuietly(tmp);
+    throw err;
+  }
+}
+
+async function fetchPayloadOnce(
   opts: PullDataOptions,
   relPath: string,
 ): Promise<Uint8Array> {
+  const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   if (opts.mode === 'source-dir') {
     const dir = opts.sourceDir;
     if (!dir) {
@@ -126,6 +193,7 @@ async function fetchPayload(
   }
 
   if (opts.mode === 'r2') {
+    const cleanRel = relPath.replace(/^\/+/, '');
     const {stdout} = await execFileAsync(
       'npx',
       [
@@ -133,7 +201,7 @@ async function fetchPayload(
         'r2',
         'object',
         'get',
-        `${R2_BUCKET_NAME}/v1/${relPath}`,
+        `${R2_BUCKET_NAME}/v1/${cleanRel}`,
         '--remote',
         '--pipe',
       ],
@@ -141,6 +209,7 @@ async function fetchPayload(
         cwd: REPO_ROOT,
         encoding: 'buffer',
         maxBuffer: 32 * 1024 * 1024,
+        timeout: timeoutMs,
       },
     );
     return new Uint8Array(stdout);
@@ -152,11 +221,43 @@ async function fetchPayload(
     headers: {
       'User-Agent': `WaitGrade-Pull-Data/${SPEC_VERSION} (+${SITE_ORIGIN})`,
     },
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} fetching ${base}/${cleanRel}`);
+    const msg = `HTTP ${res.status} fetching ${base}/${cleanRel}`;
+    if (!isRetryableHttpStatus(res.status)) {
+      throw new NonRetryableHttpError(msg);
+    }
+    throw new Error(msg);
   }
   return new Uint8Array(await res.arrayBuffer());
+}
+
+async function fetchPayload(
+  opts: PullDataOptions,
+  relPath: string,
+): Promise<Uint8Array> {
+  if (opts.mode === 'source-dir') {
+    return fetchPayloadOnce(opts, relPath);
+  }
+  const baseDelay = opts.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+  const maxRetries = 2;
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fetchPayloadOnce(opts, relPath);
+    } catch (err) {
+      lastError = err;
+      if (err instanceof NonRetryableHttpError || attempt === maxRetries) {
+        throw err;
+      }
+      const delayMs = baseDelay * 2 ** attempt;
+      if (delayMs > 0) {
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -169,103 +270,103 @@ export async function pullSnapshotsFromSource(
 ): Promise<PullDataResult> {
   const outDir = resolve(opts.outDir);
   mkdirSync(outDir, {recursive: true});
+  sweepTempFiles(outDir);
 
-  const localManifestPath = join(outDir, 'manifest.json');
-  if (opts.ifMissing && existsSync(localManifestPath)) {
-    try {
-      const localManifest = parseManifest(
-        readFileSync(localManifestPath),
-        localManifestPath,
-      );
-      const entries = Object.entries(localManifest.files);
-      if (
-        entries.length > 0 &&
-        entries.every(([rel, entry]) =>
-          verifyFileSha256(
-            safeResolveWithin(outDir, rel),
-            entry.sha256,
-            entry.bytes,
-          ),
-        )
-      ) {
-        return {
-          totalFiles: entries.length,
-          downloaded: 0,
-          skipped: entries.length,
-          pruned: 0,
-          upToDate: true,
-        };
-      }
-    } catch {
-      // Fall through to full manifest pull if local manifest is corrupt
-    }
-  }
-
-  const manifestBytes = await fetchPayload(opts, 'manifest.json');
-  const manifest = parseManifest(manifestBytes, 'manifest.json');
-  const fileEntries = Object.entries(manifest.files).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
-
-  const missingOrStale: Array<[string, {bytes: number; sha256: string}]> = [];
-  for (const [rel, entry] of fileEntries) {
-    const dest = safeResolveWithin(outDir, rel);
-    if (!verifyFileSha256(dest, entry.sha256, entry.bytes)) {
-      missingOrStale.push([rel, entry]);
-    }
-  }
-
-  let downloaded = 0;
-  const concurrency = opts.concurrency ?? 8;
-  await runWithConcurrency(
-    missingOrStale,
-    concurrency,
-    async ([rel, entry]) => {
-      const payload = await fetchPayload(opts, rel);
-      if (payload.length !== entry.bytes) {
-        throw new Error(
-          `Size mismatch for ${rel}: expected ${entry.bytes} bytes, got ${payload.length}`,
+  try {
+    const localManifestPath = join(outDir, 'manifest.json');
+    if (opts.ifMissing && existsSync(localManifestPath)) {
+      try {
+        const localManifest = parseManifest(
+          readFileSync(localManifestPath),
+          localManifestPath,
         );
+        const entries = Object.entries(localManifest.files);
+        if (
+          entries.length > 0 &&
+          entries.every(([rel, entry]) =>
+            verifyFileSha256(
+              safeResolveWithin(outDir, rel),
+              entry.sha256,
+              entry.bytes,
+            ),
+          )
+        ) {
+          return {
+            totalFiles: entries.length,
+            downloaded: 0,
+            skipped: entries.length,
+            pruned: 0,
+            upToDate: true,
+          };
+        }
+      } catch {
+        // Fall through to full manifest pull if local manifest is corrupt
       }
-      const actualSha = sha256Bytes(payload);
-      if (actualSha !== entry.sha256) {
-        throw new Error(
-          `SHA-256 mismatch for ${rel}: expected ${entry.sha256}, got ${actualSha}`,
-        );
-      }
+    }
+
+    const manifestBytes = await fetchPayload(opts, 'manifest.json');
+    const manifest = parseManifest(manifestBytes, 'manifest.json');
+    const fileEntries = Object.entries(manifest.files).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+
+    const missingOrStale: Array<[string, {bytes: number; sha256: string}]> = [];
+    for (const [rel, entry] of fileEntries) {
       const dest = safeResolveWithin(outDir, rel);
-      mkdirSync(dirname(dest), {recursive: true});
-      const tmp = `${dest}.tmp.${process.pid}`;
-      writeFileSync(tmp, payload);
-      renameSync(tmp, dest);
-      downloaded++;
-    },
-  );
+      if (!verifyFileSha256(dest, entry.sha256, entry.bytes)) {
+        missingOrStale.push([rel, entry]);
+      }
+    }
 
-  const expectedRelSet = new Set(fileEntries.map(([rel]) => rel));
-  let pruned = 0;
-  for (const abs of collectSnapshotFiles(outDir)) {
-    const rel = relative(outDir, abs).replace(/\\/g, '/');
-    if (rel === 'manifest.json') {
-      continue;
+    let downloaded = 0;
+    const concurrency = opts.concurrency ?? 8;
+    await runWithConcurrency(
+      missingOrStale,
+      concurrency,
+      async ([rel, entry]) => {
+        const payload = await fetchPayload(opts, rel);
+        if (payload.length !== entry.bytes) {
+          throw new Error(
+            `Size mismatch for ${rel}: expected ${entry.bytes} bytes, got ${payload.length}`,
+          );
+        }
+        const actualSha = sha256Bytes(payload);
+        if (actualSha !== entry.sha256) {
+          throw new Error(
+            `SHA-256 mismatch for ${rel}: expected ${entry.sha256}, got ${actualSha}`,
+          );
+        }
+        const dest = safeResolveWithin(outDir, rel);
+        atomicWriteFile(dest, payload);
+        downloaded++;
+      },
+    );
+
+    const expectedRelSet = new Set(fileEntries.map(([rel]) => rel));
+    let pruned = 0;
+    for (const abs of collectSnapshotFiles(outDir)) {
+      const rel = relative(outDir, abs).replace(/\\/g, '/');
+      if (rel === 'manifest.json') {
+        continue;
+      }
+      if (!expectedRelSet.has(rel)) {
+        unlinkSync(abs);
+        pruned++;
+      }
     }
-    if (!expectedRelSet.has(rel)) {
-      unlinkSync(abs);
-      pruned++;
-    }
+
+    atomicWriteFile(localManifestPath, manifestBytes);
+
+    return {
+      totalFiles: fileEntries.length,
+      downloaded,
+      skipped: fileEntries.length - downloaded,
+      pruned,
+      upToDate: downloaded === 0 && pruned === 0,
+    };
+  } finally {
+    sweepTempFiles(outDir);
   }
-
-  const tmpManifest = `${localManifestPath}.tmp.${process.pid}`;
-  writeFileSync(tmpManifest, manifestBytes);
-  renameSync(tmpManifest, localManifestPath);
-
-  return {
-    totalFiles: fileEntries.length,
-    downloaded,
-    skipped: fileEntries.length - downloaded,
-    pruned,
-    upToDate: downloaded === 0 && pruned === 0,
-  };
 }
 
 async function main(): Promise<void> {

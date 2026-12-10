@@ -47,8 +47,32 @@ jobs:
           restore-keys: |
             bazel-${{ runner.os }}-
 
+      - name: Setup Rust toolchain (for waitgrade-wasm & workspace parity tests)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-ci-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/**', 'tools/gtfs-compiler/**', 'schemas/**') }}
+          restore-keys: |
+            cargo-ci-${{ runner.os }}-
+
       - name: Validate CUE configuration
         run: cue vet -c ./config/...
+
+      - name: Verify waitgrade-wasm binary matches Rust workspace
+        run: |
+          cargo build --release --target wasm32-unknown-unknown -p waitgrade-wasm
+          cmp -s target/wasm32-unknown-unknown/release/waitgrade_wasm.wasm src/core/wasm/waitgrade_wasm.wasm || {
+            echo "::error::Checked-in src/core/wasm/waitgrade_wasm.wasm is out of date. Run npm run build:wasm and commit it."
+            exit 1
+          }
 
       - name: Run Bazel hermetic test suite & build gtfs-compiler
         run: |
@@ -90,6 +114,12 @@ jobs:
           npm run compile:shards
           npm run publish:r2 -- --dry-run
 
+      - name: Run Cargo workspace & live-snapshot parity tests
+        env:
+          CI: 'true'
+          WAITGRADE_REQUIRE_SNAPSHOTS: '1'
+        run: cargo test --workspace
+
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
 
@@ -122,6 +152,9 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const wr = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8"));
+            if (wr.cache?.enabled !== true) {
+              throw new Error("Expected cache.enabled === true in dist/server/wrangler.json");
+            }
             if (!Array.isArray(wr.kv_namespaces) || wr.kv_namespaces.length !== 0) {
               throw new Error("Expected empty kv_namespaces for $0 asset-first architecture");
             }
@@ -143,6 +176,8 @@ jobs:
               }
             }
             for (const p of [
+              "dist/client/_headers",
+              "dist/client/robots.txt",
               "dist/client/index.html",
               "dist/client/about/index.html",
               "dist/client/explore/index.html",
@@ -173,7 +208,7 @@ jobs:
             };
             walkServer("dist/server");
             if (!foundWasm) throw new Error("Missing waitgrade_wasm*.wasm bundle in dist/server/");
-            console.log("Cloudflare Workers asset-first, custom domains, R2, WASM & schedule shard guardrails verified.");
+            console.log("Cloudflare Workers cache, asset-first, custom domains, R2, WASM & schedule shard guardrails verified.");
           '
 
       - name: Install Playwright & run Chromium E2E suite

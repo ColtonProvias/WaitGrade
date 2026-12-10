@@ -7,7 +7,7 @@ feeds: "mnr": {
 	"name":                  "Metro-North"
 	"mode":                  "RAIL"
 	"region":                "nyc"
-	"defaultCity":           "Hudson Valley & CT"
+	"defaultCity":           "New York, NY"
 	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "MN"

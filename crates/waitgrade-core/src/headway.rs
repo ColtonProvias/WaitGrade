@@ -1,7 +1,7 @@
 //! Effective headway (`H_eff`), time-window spacing, and geodesic distance calculations.
 //! Must match `src/core/headway.ts` rounding (`js_round` positive half-up) and modulo semantics bit-for-bit.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::tiers::{format_display_grade, grade_for_h_eff};
 use crate::types::{
@@ -172,10 +172,16 @@ pub fn compute_h_eff(
         };
     }
 
-    let mut candidate_keys = BTreeSet::<i64>::new();
+    let mut candidate_map = BTreeMap::<i64, f64>::new();
     for &t in &raw {
-        candidate_keys.insert(to_micro_key(t));
-        candidate_keys.insert(to_micro_key(mod1440(t - m)));
+        candidate_map.entry(to_micro_key(t)).or_insert(t);
+        let shifted = mod1440(t - m);
+        let raw_k = js_round(shifted * 1_000_000.0) as i64;
+        if !(0..1_440_000_000).contains(&raw_k) {
+            candidate_map.entry(0).or_insert(0.0);
+        } else {
+            candidate_map.entry(raw_k).or_insert(shifted);
+        }
     }
 
     let ext_len = 2 * n + 1;
@@ -202,10 +208,9 @@ pub fn compute_h_eff(
     let mut left = 0usize;
     let mut right: isize = -1;
 
-    for a_key in candidate_keys {
-        let a = a_key as f64 / 1_000_000.0;
-        let lo = a + m - 1e-7;
-        let hi = a + 1440.0 + 1e-7;
+    for (_a_key, a) in candidate_map {
+        let lo = a + m - 1e-6;
+        let hi = a + 1440.0 + 1e-6;
         while left < ext_len && ext[left] < lo {
             left += 1;
         }

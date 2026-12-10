@@ -16,6 +16,12 @@ feeds: "pace-pulse": {
 		"100",
 		"101",
 	]
+	"brtRouteShortNames": [
+		"100",
+		"101",
+		"Pulse Milwaukee",
+		"Pulse Dempster",
+	]
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true

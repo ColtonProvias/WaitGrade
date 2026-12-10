@@ -1,5 +1,8 @@
 import {
   EDGE_CACHE_CONTROL,
+  EDGE_CDN_CACHE_CONTROL,
+  EDGE_REDIRECT_CACHE_CONTROL,
+  EDGE_SVG_CSP,
   SPEC_HEADER_NAME,
   SPEC_VERSION,
 } from '../core/constants.js';
@@ -71,6 +74,7 @@ export function corsPreflightResponse(): Response {
       'Access-Control-Allow-Headers': 'If-None-Match, Content-Type',
       'Access-Control-Max-Age': '86400',
       [SPEC_HEADER_NAME]: SPEC_VERSION,
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -106,22 +110,27 @@ export async function computeEtag(body: string): Promise<string> {
 }
 
 /**
- * Builds a CORS-enabled HTTP response with `X-WaitGrade-Spec` and caching headers.
- * Status `200` responses include a deterministic ETag, `EDGE_CACHE_CONTROL`, and `304 Not Modified`
- * short-circuiting; non-`200` responses are marked `Cache-Control: no-store`.
+ * Builds a CORS-enabled HTTP response with `X-WaitGrade-Spec`, `X-Content-Type-Options: nosniff`,
+ * and caching headers. Status `200` responses include a deterministic ETag, `EDGE_CACHE_CONTROL`,
+ * `EDGE_CDN_CACHE_CONTROL`, and `304 Not Modified` short-circuiting; non-`200` responses are
+ * marked `Cache-Control: no-store`.
  */
 export async function cachedEdgeResponse(
   request: Request,
   body: string,
   contentType: string,
   status = 200,
+  extraHeaders?: Record<string, string>,
 ): Promise<Response> {
   const baseHeaders: Record<string, string> = {
     'Content-Type': contentType,
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
     [SPEC_HEADER_NAME]: SPEC_VERSION,
+    'X-Content-Type-Options': 'nosniff',
     'Cache-Control': status === 200 ? EDGE_CACHE_CONTROL : 'no-store',
+    ...(status === 200 ? {'CDN-Cache-Control': EDGE_CDN_CACHE_CONTROL} : {}),
+    ...extraHeaders,
   };
 
   if (status === 200) {
@@ -149,7 +158,7 @@ export async function cachedJsonResponse(
   );
 }
 
-/** Returns an edge-cached UTF-8 SVG response with CORS headers and `304` ETag negotiation. */
+/** Returns an edge-cached UTF-8 SVG response with strict sandbox CSP, CORS headers, and `304` ETag negotiation. */
 export async function cachedSvgResponse(
   request: Request,
   svg: string,
@@ -160,6 +169,7 @@ export async function cachedSvgResponse(
     svg,
     'image/svg+xml; charset=utf-8',
     status,
+    {'Content-Security-Policy': EDGE_SVG_CSP},
   );
 }
 
@@ -175,31 +185,57 @@ export function uncachedJsonResponse(payload: unknown, status = 200): Response {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
       [SPEC_HEADER_NAME]: SPEC_VERSION,
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
     },
   });
 }
 
 /**
- * Sets standard WaitGrade spec and cache headers on an Astro SSR page response.
- * When `found` is false, sets HTTP status `404` and disables caching (`no-store`).
+ * Sets standard WaitGrade spec, `nosniff`, and cache headers on an Astro SSR page response.
+ * When `unavailable` is true, sets HTTP `503` and `no-store`. When `found` is false, sets
+ * HTTP `404` and disables caching (`no-store`).
  */
 export function applyEdgePageHeaders(
   response: {status?: number; headers: Headers},
   found: boolean,
+  unavailable = false,
 ): void {
   response.headers.set(SPEC_HEADER_NAME, SPEC_VERSION);
-  if (found) {
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  if (unavailable) {
+    response.status = 503;
+    response.headers.set('Cache-Control', 'no-store');
+    response.headers.delete('CDN-Cache-Control');
+  } else if (found) {
     response.headers.set('Cache-Control', EDGE_CACHE_CONTROL);
+    response.headers.set('CDN-Cache-Control', EDGE_CDN_CACHE_CONTROL);
   } else {
     response.status = 404;
     response.headers.set('Cache-Control', 'no-store');
+    response.headers.delete('CDN-Cache-Control');
   }
 }
 
 /**
+ * Builds a cacheable permanent (`301`) canonical redirect response carrying spec and security headers.
+ */
+export function canonicalRedirectResponse(location: string): Response {
+  return new Response(null, {
+    status: 301,
+    headers: {
+      Location: location,
+      'Cache-Control': EDGE_REDIRECT_CACHE_CONTROL,
+      'CDN-Cache-Control': EDGE_CDN_CACHE_CONTROL,
+      [SPEC_HEADER_NAME]: SPEC_VERSION,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+/**
  * Renders a `404` hatched (`—` / `—`) placeholder SVG badge honoring the request's layout
- * query parameters (`size`, `lockup`, `surface`, etc.) with `Cache-Control: no-store`.
+ * query parameters (`size`, `lockup`, `surface`, etc.) with `Cache-Control: no-store` and CSP.
  */
 export async function missingBadgeResponse(
   request: Request,
@@ -207,4 +243,16 @@ export async function missingBadgeResponse(
 ): Promise<Response> {
   const svg = renderBadgeSvg({wd: '—', we: '—', ...parseBadgeQuery(url)});
   return cachedSvgResponse(request, svg, 404);
+}
+
+/**
+ * Renders a `503` hatched (`—` / `—`) placeholder SVG badge when backing index data is unavailable,
+ * with `Cache-Control: no-store` and strict SVG CSP.
+ */
+export async function unavailableBadgeResponse(
+  request: Request,
+  url: URL,
+): Promise<Response> {
+  const svg = renderBadgeSvg({wd: '—', we: '—', ...parseBadgeQuery(url)});
+  return cachedSvgResponse(request, svg, 503);
 }

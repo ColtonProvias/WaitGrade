@@ -163,16 +163,26 @@ export function computeHEff(
     };
   }
 
-  const candidateSet = new Set<number>();
+  const candidateMap = new Map<number, number>();
   for (const t of raw) {
-    candidateSet.add(roundTo(t, 6));
-    let shifted = roundTo(mod1440(t - m), 6);
-    if (shifted >= 1440.0) {
-      shifted = 0.0;
+    const tk = roundTo(t, 6);
+    if (!candidateMap.has(tk)) {
+      candidateMap.set(tk, t);
     }
-    candidateSet.add(shifted);
+    const shifted = mod1440(t - m);
+    let sk = roundTo(shifted, 6);
+    let sv = shifted;
+    if (sk >= 1440.0 || sk < 0.0) {
+      sk = 0.0;
+      sv = 0.0;
+    }
+    if (!candidateMap.has(sk)) {
+      candidateMap.set(sk, sv);
+    }
   }
-  const candidates = Array.from(candidateSet).sort((a, b) => a - b);
+  const candidates = Array.from(candidateMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map((entry) => entry[1]);
 
   const extLen = 2 * n + 1;
   const ext = new Float64Array(extLen);
@@ -197,8 +207,8 @@ export function computeHEff(
   let right = -1;
 
   for (const a of candidates) {
-    const lo = a + m - 1e-7;
-    const hi = a + 1440.0 + 1e-7;
+    const lo = a + m - 1e-6;
+    const hi = a + 1440.0 + 1e-6;
     while (left < extLen && ext[left] < lo) {
       left++;
     }

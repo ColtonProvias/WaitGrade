@@ -11,7 +11,17 @@ import {
   parseFeedStateJson,
   serializeFeedStateJson,
 } from '../scripts/feed-state.js';
+import {
+  executePublishPhases,
+  partitionPublishPhases,
+} from '../scripts/publish-r2.js';
 import {computeR2SyncPlan, type ManifestEntry} from '../scripts/r2-diff.js';
+import {
+  computeFeedConfigSha256,
+  isShardDateStale,
+  runIsolatedFeedLoop,
+  validateAssembledSnapshots,
+} from '../scripts/refresh-feeds.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -258,5 +268,204 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     expect(withQuery.url).toBe(
       'https://example.org/gtfs.zip?foo=1&api_key=abcxyz',
     );
+  });
+
+  it('invalidates cached shards on configSha256 mismatch or >14d date staleness', () => {
+    const baseFeed = {
+      id: 'lametro-brt',
+      file: 'lametro-bus.zip',
+      name: 'LA Metro BRT',
+      mode: 'BRT' as const,
+      region: 'los-angeles' as const,
+      defaultCity: 'Los Angeles, CA',
+      defaultLocode: 'USLAX',
+      tzOffsetMin: -480,
+      railOnly: true,
+      brtRouteShortNames: ['G', 'J'],
+      defaultAllowTransfers: true,
+    };
+    const shaA = computeFeedConfigSha256(baseFeed);
+    const shaB = computeFeedConfigSha256({
+      ...baseFeed,
+      brtRouteIds: ['901-13201'],
+    });
+    expect(shaA).not.toBe(shaB);
+
+    const prev: FeedStateEntry = {
+      zipSha256: 'same-zip',
+      configSha256: shaA,
+      bytes: 1000,
+      checkedAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      compiledAt: '2026-12-01T00:00:00.000Z',
+    };
+    expect(
+      decideFeedRefreshAction({
+        status: 304,
+        prevEntry: prev,
+        configSha256: shaA,
+        isDateStale: isShardDateStale(
+          prev,
+          Date.parse('2026-12-09T00:00:00.000Z'),
+        ),
+        hasExistingShard: true,
+      }),
+    ).toBe('unchanged-304');
+
+    expect(
+      decideFeedRefreshAction({
+        status: 304,
+        prevEntry: prev,
+        configSha256: shaB,
+        isDateStale: false,
+        hasExistingShard: true,
+      }),
+    ).toBe('compile');
+
+    expect(isShardDateStale(prev, Date.parse('2026-12-20T00:00:00.000Z'))).toBe(
+      true,
+    );
+    expect(
+      decideFeedRefreshAction({
+        status: 200,
+        prevEntry: prev,
+        newZipSha256: 'same-zip',
+        configSha256: shaA,
+        isDateStale: true,
+        hasExistingShard: true,
+      }),
+    ).toBe('compile');
+  });
+
+  it('isolates failing feeds in runIsolatedFeedLoop and validates per-feed non-empty counts', async () => {
+    const succeeded: string[] = [];
+    const failures = await runIsolatedFeedLoop(
+      [{id: 'feed-ok-1'}, {id: 'feed-bad'}, {id: 'feed-ok-2'}],
+      async (item) => {
+        if (item.id === 'feed-bad') {
+          throw new Error('503 Upstream unavailable');
+        }
+        succeeded.push(item.id);
+      },
+    );
+    expect(succeeded).toEqual(['feed-ok-1', 'feed-ok-2']);
+    expect(failures).toHaveLength(1);
+    expect(failures[0].feedId).toBe('feed-bad');
+
+    const tempDir = mkdtempSync(join(tmpdir(), 'waitgrade-validate-'));
+    try {
+      const capnpPath = join(tempDir, 'bart.schedule.capnp.bin');
+      writeFileSync(capnpPath, Buffer.alloc(600, 1));
+      const feedCfg = [
+        {
+          id: 'bart',
+          file: 'bart.zip',
+          name: 'BART',
+          mode: 'METRO' as const,
+          region: 'bay-area' as const,
+          defaultCity: 'San Francisco, CA',
+          defaultLocode: 'USSFO',
+          tzOffsetMin: -480,
+          railOnly: true,
+          defaultAllowTransfers: true,
+        },
+      ];
+      expect(() =>
+        validateAssembledSnapshots(
+          {
+            generatedAt: '2026-12-09T00:00:00.000Z',
+            specVersion: '0.3',
+            feedMeta: {
+              bart: {
+                name: 'BART',
+                dates: {
+                  weekday: '2026-12-09',
+                  saturday: '2026-12-12',
+                  sunday: '2026-12-13',
+                },
+                stopCount: 50,
+                tripCount: 0,
+              },
+            },
+            stations: [
+              {
+                code: 'EMBR',
+                slug: 'ussfo-embr',
+                name: 'Embarcadero',
+                city: 'San Francisco',
+                citySlug: 'san-francisco-ca',
+                location: 'San Francisco, CA',
+                services: ['BART'],
+                modes: ['METRO'],
+                destinationCount: 1,
+                weekdayTrips: 10,
+              },
+            ],
+            featuredTrips: [],
+          },
+          feedCfg,
+          tempDir,
+          {},
+        ),
+      ).toThrow(/empty counts/);
+    } finally {
+      rmSync(tempDir, {recursive: true, force: true});
+    }
+  });
+
+  it('orders R2 publish into Phase 1 data files, Phase 2 pointers, Phase 3 stale deletes, then manifest.json last', async () => {
+    const phases = partitionPublishPhases([
+      'manifest.json',
+      'index.json',
+      'trips/a__b.json',
+      'feed-state.json',
+      'feeds/bart.schedule.capnp.bin',
+      'stations/ussfo-embr.json',
+      'transfers.capnp.bin',
+    ]);
+    expect(phases.pointerFiles).toEqual(['feed-state.json', 'index.json']);
+    expect(phases.dataFiles).toEqual([
+      'feeds/bart.schedule.capnp.bin',
+      'stations/ussfo-embr.json',
+      'transfers.capnp.bin',
+      'trips/a__b.json',
+    ]);
+
+    const events: string[] = [];
+    await executePublishPhases({
+      filesToUploadRel: [
+        'manifest.json',
+        'index.json',
+        'feed-state.json',
+        'feeds/bart.schedule.capnp.bin',
+        'stations/ussfo-embr.json',
+      ],
+      staleToDelete: ['stations/old.json'],
+      concurrency: 2,
+      uploadFile: async (rel) => {
+        events.push(`put:${rel}`);
+      },
+      deleteFile: async (rel) => {
+        events.push(`del:${rel}`);
+      },
+      uploadManifest: async () => {
+        events.push('put:manifest.json');
+      },
+    });
+
+    const dataIdxMax = Math.max(
+      events.indexOf('put:feeds/bart.schedule.capnp.bin'),
+      events.indexOf('put:stations/ussfo-embr.json'),
+    );
+    const feedStateIdx = events.indexOf('put:feed-state.json');
+    const indexIdx = events.indexOf('put:index.json');
+    const delIdx = events.indexOf('del:stations/old.json');
+    const manifestIdx = events.indexOf('put:manifest.json');
+
+    expect(dataIdxMax).toBeLessThan(feedStateIdx);
+    expect(feedStateIdx).toBeLessThan(indexIdx);
+    expect(indexIdx).toBeLessThan(delIdx);
+    expect(delIdx).toBeLessThan(manifestIdx);
+    expect(manifestIdx).toBe(events.length - 1);
   });
 });

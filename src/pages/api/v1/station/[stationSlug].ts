@@ -3,6 +3,8 @@ import {
   cachedJsonResponse,
   corsPreflightResponse,
   filterStationSnapshotByService,
+  hasStationService,
+  loadEdgeIndex,
   logEdgeEvent,
   resolveOrEvaluateStationEdge,
 } from '../../../../data/edge.js';
@@ -18,6 +20,13 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const stationSlug = (params.stationSlug ?? '').trim().toLowerCase();
   const station = await resolveOrEvaluateStationEdge(request, stationSlug);
   if (!station) {
+    if (!(await loadEdgeIndex(request))) {
+      return cachedJsonResponse(
+        request,
+        {error: 'Station index unavailable'},
+        503,
+      );
+    }
     return cachedJsonResponse(
       request,
       {error: `Station '${stationSlug}' not found`},
@@ -27,6 +36,16 @@ export const GET: APIRoute = async ({request, params, url}) => {
 
   const service = (url.searchParams.get('service') ?? '').trim().toLowerCase();
   if (service && service !== 'all') {
+    if (!hasStationService(station, service)) {
+      return cachedJsonResponse(
+        request,
+        {
+          error: `Service '${service}' does not serve station '${stationSlug}'`,
+          availableServices: station.services.map((s) => s.slug),
+        },
+        404,
+      );
+    }
     const filtered = filterStationSnapshotByService(station, service);
     logEdgeEvent('api_station', {
       stationSlug,

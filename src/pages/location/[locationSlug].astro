@@ -3,14 +3,15 @@ import {LocationStationList} from '../../islands/LocationStationList.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {
   applyEdgePageHeaders,
+  canonicalRedirectResponse,
   loadEdgeIndex,
-  safeDecodeParam,
 } from '../../data/edge.js';
 
 export const prerender = false;
 
 const {locationSlug} = Astro.params;
-const cleanSlug = safeDecodeParam(locationSlug).toLowerCase();
+const rawSlug = (locationSlug ?? '').trim();
+const cleanSlug = rawSlug.toLowerCase();
 
 const index = await loadEdgeIndex(Astro.request);
 const matching = cleanSlug
@@ -23,12 +24,16 @@ const sortedStations = [...matching].sort(
     a.name.localeCompare(b.name),
 );
 
+if (index && sortedStations.length > 0 && rawSlug !== cleanSlug) {
+  return canonicalRedirectResponse(`/location/${cleanSlug}${Astro.url.search}`);
+}
+
 const cityName = sortedStations[0]?.city ?? cleanSlug;
 const serviceList = Array.from(
   new Set(sortedStations.flatMap((s) => s.services)),
 ).slice(0, 8);
 
-applyEdgePageHeaders(Astro.response, sortedStations.length > 0);
+applyEdgePageHeaders(Astro.response, sortedStations.length > 0, index === null);
 ---
 
 <BaseLayout

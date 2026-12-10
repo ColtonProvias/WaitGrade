@@ -393,14 +393,28 @@ type FeedInferenceRule = readonly [
 
 const FEED_INFERENCE_RULES: readonly FeedInferenceRule[] = [
   [
-    (s) => (s.includes('mdot') || s.includes('maryland')) && s.includes('marc'),
+    (s) =>
+      (s.includes('mdot') ||
+        s.includes('maryland') ||
+        s.includes('baltimore')) &&
+      s.includes('marc'),
     'marc',
   ],
   [
     (s) =>
-      (s.includes('mdot') || s.includes('maryland')) &&
+      (s.includes('mdot') ||
+        s.includes('maryland') ||
+        s.includes('baltimore')) &&
       (s.includes('light rail') || s.includes('lrt')),
     'mdot-lrt',
+  ],
+  [
+    (s) =>
+      (s.includes('mdot') ||
+        s.includes('maryland') ||
+        s.includes('baltimore')) &&
+      (s.includes('metro') || s.includes('subway')),
+    'mdot-metro',
   ],
   [(s) => s.includes('mdot') || s.includes('maryland'), 'mdot-metro'],
   [(s) => s.includes('marc'), 'marc'],

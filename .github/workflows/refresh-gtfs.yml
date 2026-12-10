@@ -44,7 +44,7 @@ jobs:
             ~/.cargo/git
             target/release
             .cache/feeds
-          key: refresh-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          key: refresh-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/**', 'tools/gtfs-compiler/**', 'schemas/**') }}
           restore-keys: |
             refresh-${{ runner.os }}-
 

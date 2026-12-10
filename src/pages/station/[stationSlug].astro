@@ -6,10 +6,10 @@ import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
 import type {TierWinner} from '../../core/types.js';
 import {
   applyEdgePageHeaders,
+  canonicalRedirectResponse,
   loadEdgeIndex,
   resolveOrEvaluateStationEdge,
   resolveStationInIndex,
-  safeDecodeParam,
 } from '../../data/edge.js';
 import {renderBadgeHtml} from '../../design-system/badge.js';
 import {modePillHtml} from '../../design-system/icons.js';
@@ -17,20 +17,25 @@ import {modePillHtml} from '../../design-system/icons.js';
 export const prerender = false;
 
 const {stationSlug} = Astro.params;
-const cleanSlug = safeDecodeParam(stationSlug).toLowerCase();
+const rawSlug = (stationSlug ?? '').trim();
+const cleanSlug = rawSlug.toLowerCase();
 const index = await loadEdgeIndex(Astro.request);
 const matched =
   index && cleanSlug ? resolveStationInIndex(index, cleanSlug) : null;
-if (matched && matched.slug !== cleanSlug) {
-  return Astro.redirect(`/station/${matched.slug}${Astro.url.search}`, 301);
+if (index && matched && matched.slug !== rawSlug) {
+  return canonicalRedirectResponse(
+    `/station/${matched.slug}${Astro.url.search}`,
+  );
 }
 
-const station = await resolveOrEvaluateStationEdge(
-  Astro.request,
-  matched?.slug ?? cleanSlug,
-);
+const station = index
+  ? await resolveOrEvaluateStationEdge(
+      Astro.request,
+      matched?.slug ?? cleanSlug,
+    )
+  : null;
 
-applyEdgePageHeaders(Astro.response, Boolean(station));
+applyEdgePageHeaders(Astro.response, Boolean(station), index === null);
 
 const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
 const stationEntry = station

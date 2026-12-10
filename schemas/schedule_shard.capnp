@@ -23,6 +23,8 @@ struct StopRecord {
   name @3 :Text;
   latE5 @4 :Int32;
   lonE5 @5 :Int32;
+  tzOffsetMin @6 :Int16;
+  hasTzOffset @7 :Bool;
 }
 
 struct RouteRecord {
@@ -67,6 +69,7 @@ struct FeedScheduleShard {
   saturday @12 :List(CompactTrip);
   sunday @13 :List(CompactTrip);
   tzOffsetMin @14 :Int16;
+  patternStopFlags @15 :List(UInt8);
 }
 
 enum TransferKind {
