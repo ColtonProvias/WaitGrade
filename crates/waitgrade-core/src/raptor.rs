@@ -133,6 +133,7 @@ struct NodeInfo {
     shard_idx: usize,
     local_stop_idx: usize,
     stop_name: String,
+    stop_slug: String,
     lat: f64,
     lon: f64,
     hub_pen: u8,
@@ -1073,10 +1074,19 @@ fn evaluate_multihop_day(
 fn to_journey_transfer(step: &TransferStepInfo, nodes: &[NodeInfo]) -> JourneyTransfer {
     let at_name = nodes[step.at_stop_node].stop_name.clone();
     let to_name = nodes[step.to_stop_node].stop_name.clone();
+    let at_slug = nodes[step.at_stop_node].stop_slug.clone();
+    let to_slug = nodes[step.to_stop_node].stop_slug.clone();
+    let differ = step.at_stop_node != step.to_stop_node && to_name != at_name;
     JourneyTransfer {
-        at_stop_name: at_name.clone(),
-        to_stop_name: if step.at_stop_node != step.to_stop_node && to_name != at_name {
-            Some(to_name)
+        at_stop_name: at_name,
+        to_stop_name: if differ { Some(to_name) } else { None },
+        at_stop_slug: if at_slug.is_empty() {
+            None
+        } else {
+            Some(at_slug)
+        },
+        to_stop_slug: if differ && !to_slug.is_empty() {
+            Some(to_slug)
         } else {
             None
         },
@@ -1125,10 +1135,17 @@ pub fn evaluate_multihop_trip(
                     .and_then(|t| t.to_str().ok())
                     .unwrap_or("")
                     .to_string();
+                let stop_slug = st
+                    .get_slug()
+                    .ok()
+                    .and_then(|t| t.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
                 nodes.push(NodeInfo {
                     shard_idx: s_idx,
                     local_stop_idx: st_i,
                     stop_name,
+                    stop_slug,
                     lat: view.stop_lat(st_i),
                     lon: view.stop_lon(st_i),
                     hub_pen,

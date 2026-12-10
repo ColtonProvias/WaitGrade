@@ -1,4 +1,4 @@
-import type {SiteIndex} from '../core/types.js';
+import type {DisplayGrade, SiteIndex} from '../core/types.js';
 
 /** Station search entry passed to the trip/station lookup combobox. */
 export interface LookupStationOption {
@@ -24,6 +24,10 @@ export interface LookupStationOption {
   readonly isFeatured?: boolean;
   /** Weekday departure volume used for relevance ranking. */
   readonly weekdayTrips?: number;
+  /** Optional weekday WaitGrade summary for this station. */
+  readonly wdGrade?: DisplayGrade;
+  /** Optional weekend WaitGrade summary for this station. */
+  readonly weGrade?: DisplayGrade;
 }
 
 let cachedIndexPromise: Promise<SiteIndex | null> | null = null;
@@ -88,5 +92,7 @@ export function toLookupStationOption(
     ...(station.weekdayTrips !== undefined
       ? {weekdayTrips: station.weekdayTrips}
       : {}),
+    ...(station.wdGrade !== undefined ? {wdGrade: station.wdGrade} : {}),
+    ...(station.weGrade !== undefined ? {weGrade: station.weGrade} : {}),
   };
 }

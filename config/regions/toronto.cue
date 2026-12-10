@@ -5,8 +5,8 @@ regions: "toronto": {
 	"crosswalks": [
 		{
 			"code":       "CATOR-UN"
-			"name":       "Union Station"
-			"shortName":  "Union"
+			"name":       "Toronto Union Station"
+			"shortName":  "Toronto Union"
 			"city":       "Toronto, ON"
 			"subtitle":   "TTC Line 1 & 509/510 Streetcars · GO Rail · UP Express · Amtrak"
 			"aliases":    ["union-toronto", "union-station-toronto", "toronto", "toronto-union", "usamr-two"]

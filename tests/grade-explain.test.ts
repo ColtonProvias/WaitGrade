@@ -275,7 +275,7 @@ describe('explainTripGrade', () => {
     });
     const exp = explainTripGrade(trip, activeTier);
     expect(exp.currentGrade).toBe('F★');
-    expect(exp.nextGrade).toBe('D');
+    expect(exp.nextGrade).toBe('D★');
     expect(exp.nextTargetMaxHEff).toBe(15);
   });
 
@@ -457,6 +457,96 @@ describe('explainTripGrade', () => {
     expect(exp.reasons.some((r) => r.includes('Sunday'))).toBe(true);
     expect(exp.reasons.some((r) => r.includes("Saturday's longest"))).toBe(
       false,
+    );
+  });
+
+  it('preserves ★ across B★ -> A★ -> null upgrades and uses mode-aware copy for buses and ferries', () => {
+    // Regional B★ (every 10m 24/7 -> H_eff=10m <= 15m -> B★; target <= 5m -> A★)
+    const deps10m = Array.from({length: 144}, (_, i) => i * 10);
+    const {trip: brtTrip, activeTier: brtTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 22,
+      wdDepartures: deps10m,
+      tFastMin: 20,
+    });
+    const bStarExp = explainTripGrade(
+      {...brtTrip, modes: ['BRT']},
+      brtTier,
+      'weekday',
+    );
+    expect(bStarExp.currentGrade).toBe('B★');
+    expect(bStarExp.nextGrade).toBe('A★');
+    expect(bStarExp.recommendations.join(' ')).toContain(
+      'while keeping 24/7 coverage',
+    );
+    expect(bStarExp.recommendations.join(' ')).not.toContain('trains');
+
+    // Bunched BRT schedule -> 'buses' in uneven-departures / frequency recommendation
+    const bunchedBrtDeps = [
+      420, 424, 428, 432, 480, 540, 600, 660, 720, 780, 990, 994, 998, 1002,
+      1080, 1140,
+    ];
+    const {trip: brtBunchedBase, activeTier: brtBunchedTier} = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 6,
+      wdDepartures: bunchedBrtDeps,
+      tFastMin: 15,
+    });
+    const brtBunchedExp = explainTripGrade(
+      {...brtBunchedBase, modes: ['BRT']},
+      brtBunchedTier,
+      'weekday',
+    );
+    expect(
+      [...brtBunchedExp.reasons, ...brtBunchedExp.recommendations].join(' '),
+    ).toContain('buses');
+    expect(
+      [...brtBunchedExp.reasons, ...brtBunchedExp.recommendations].join(' '),
+    ).not.toContain('trains');
+
+    // Ferry A★ -> nextGrade === null, weekday-only with weGrade: '—' uses 'ferries'
+    const deps4m = Array.from({length: 360}, (_, i) => i * 4);
+    const {trip: ferryBase, activeTier: ferryTier} = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 4,
+      wdDepartures: deps4m,
+      tFastMin: 10,
+      weGrade: '—',
+      weHEff: null,
+    });
+    const aStarExp = explainTripGrade(
+      {...ferryBase, modes: ['FERRY']},
+      ferryTier,
+      'weekday',
+    );
+    expect(aStarExp.currentGrade).toBe('A★');
+    expect(aStarExp.nextGrade).toBeNull();
+    expect(aStarExp.reasons.join(' ')).toContain('ferries');
+    expect(aStarExp.reasons.join(' ')).not.toContain('trains');
+  });
+
+  it('diagnoses evening frequency drop-offs across weekday and weekend schedules', () => {
+    // Frequent day every 10m from 06:00-18:50, sparse evening every 60m from 19:00-22:00
+    const deps: number[] = [];
+    for (let m = 360; m < 1140; m += 10) {
+      deps.push(m);
+    }
+    deps.push(1140, 1200, 1260, 1320);
+
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 5,
+      wdDepartures: deps,
+      tFastMin: 10,
+    });
+    const wdExp = explainTripGrade(trip, activeTier, 'weekday');
+    expect(wdExp.reasons.some((r) => r.toLowerCase().includes('evening'))).toBe(
+      true,
+    );
+
+    const weExp = explainTripGrade(trip, activeTier, 'weekend');
+    expect(weExp.reasons.some((r) => r.toLowerCase().includes('evening'))).toBe(
+      true,
     );
   });
 });

@@ -1,8 +1,14 @@
 import {MINUTES_PER_DAY} from '../core/constants.js';
 import {mod1440, roundTo} from '../core/headway.js';
 import {gradeForHEff} from '../core/tiers.js';
-import type {DistanceTier} from '../core/types.js';
-import {GRADE_META, fmtHhmm, transitFirstLast, xmlEsc} from './tokens.js';
+import type {DistanceTier, ModeCode} from '../core/types.js';
+import {
+  GRADE_META,
+  fmtHhmm,
+  modeNounsForModes,
+  transitFirstLast,
+  xmlEsc,
+} from './tokens.js';
 
 /** Rendering options for the 24-hour departure schedule SVG bar. */
 export interface ScheduleBarOptions {
@@ -10,6 +16,8 @@ export interface ScheduleBarOptions {
   color?: string;
   /** Optional distance tier used to color-code and height-scale each tick by headway grade. */
   tier?: DistanceTier;
+  /** Optional transit modes represented on this bar (controls empty-gap label: trains/buses/ferries/departures). */
+  modes?: readonly ModeCode[];
   /** Caller-supplied suffix for `<pattern>` IDs to avoid SVG DOM collisions (default `'sched'`). */
   uid?: string;
   /** Output SVG pixel width (default `520`). */
@@ -47,9 +55,9 @@ function renderHourAxisLabels(xm: (m: number) => number): string {
 /**
  * Renders a standalone responsive SVG plotting 24-hour departures along `[00:00, 24:00]`.
  * Departures are wrapped modulo 1440, rounded to 0.01m, and deduplicated; gaps >= 60 minutes
- * in the widest overnight/off-peak span render hatched `NO TRAINS` shading. When `opts.tier`
+ * in the widest overnight/off-peak span render hatched `NO TRAINS`/`NO BUSES`/`NO FERRIES`/`NO DEPARTURES` shading. When `opts.tier`
  * is provided, each tick is scaled and tinted by its wait grade (with grade C darkened for
- * contrast on white). An empty departure list produces a full-day `NO TRAINS TODAY` bar.
+ * contrast on white). An empty departure list produces a full-day `NO ... TODAY` bar.
  */
 export function riderScheduleBarSvg(
   departures: readonly number[],
@@ -59,6 +67,9 @@ export function riderScheduleBarSvg(
   const uid = (opts?.uid ?? 'sched').replace(/[^a-zA-Z0-9_-]/g, '_');
   const w = opts?.width ?? 520;
   const hideAxis = opts?.hideAxis ?? false;
+  const nouns = modeNounsForModes(opts?.modes ?? ['rail']);
+  const noGapText = `NO ${nouns.pillUpper}`;
+  const noTodayText = `NO ${nouns.pillUpper} TODAY`;
   const h = hideAxis ? 46 : 68;
   const pl = 10;
   const pr = 10;
@@ -75,12 +86,13 @@ export function riderScheduleBarSvg(
   const hrs = hideAxis ? '' : renderHourAxisLabels(xm);
 
   if (deps.length === 0) {
+    const pillW = Math.max(122, noTodayText.length * 7.4 + 18);
     return (
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="svg-fluid" role="img" aria-label="No trains scheduled over 24 hours">` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="svg-fluid" role="img" aria-label="No ${xmlEsc(nouns.plural)} scheduled over 24 hours">` +
       shadeDefs +
       `<rect x="${pl}" y="10" width="${pw}" height="32" fill="url(#${patId})" stroke="#0B0D10" stroke-width="1.6"/>` +
-      `<rect x="${w / 2 - 61}" y="17" width="122" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
-      `<text x="${w / 2}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">NO TRAINS TODAY</text>` +
+      `<rect x="${(w / 2 - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
+      `<text x="${w / 2}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">${xmlEsc(noTodayText)}</text>` +
       `${hrs}</svg>`
     );
   }
@@ -180,15 +192,15 @@ export function riderScheduleBarSvg(
     )
     .join('');
 
-  const pillW = 80;
+  const pillW = Math.max(80, noGapText.length * 7.4 + 16);
   pillCx = Math.max(
     pl + pillW / 2 + 4,
     Math.min(w - pr - pillW / 2 - 4, pillCx),
   );
   const pillSvg =
     shadeRects.length > 0
-      ? `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="17" width="${pillW}" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
-        `<text x="${pillCx.toFixed(1)}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">NO TRAINS</text>`
+      ? `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
+        `<text x="${pillCx.toFixed(1)}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">${xmlEsc(noGapText)}</text>`
       : '';
 
   const span = transitFirstLast(deps);

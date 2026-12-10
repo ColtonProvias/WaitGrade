@@ -191,7 +191,37 @@ export function StationCombobox({
       {open && (
         <div ref={popoverRef} class="lookup-popover">
           {suggestions.length === 0 ? (
-            <div class="lookup-empty">{emptyContent ?? emptyMessage}</div>
+            <div class="lookup-empty">
+              {emptyContent ?? (
+                <>
+                  <span>{emptyMessage}</span>
+                  <span class="lookup-empty-scope">
+                    Covers fixed-route rail, metro, light rail, BRT &amp; ferry
+                    across 10 North American metros, Amtrak, and Shinkansen
+                    (excludes local buses).{' '}
+                    <a
+                      href="/explore"
+                      class="link"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                      }}
+                    >
+                      Explore stations
+                    </a>{' '}
+                    ·{' '}
+                    <a
+                      href="/sources"
+                      class="link"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                      }}
+                    >
+                      Data sources
+                    </a>
+                  </span>
+                </>
+              )}
+            </div>
           ) : (
             <>
               <div
@@ -204,6 +234,17 @@ export function StationCombobox({
                   const isSelected = st.slug === selectedSlug;
                   const isHighlighted = idx === safeActiveIdx;
                   const agency = formatAgencyLabel(st);
+                  const cityLabel =
+                    st.city?.trim() ||
+                    st.location.split('·')[0]?.trim() ||
+                    'Transit hub';
+                  const detailLoc =
+                    st.location && st.city && st.location.startsWith(st.city)
+                      ? st.location
+                          .slice(st.city.length)
+                          .replace(/^\s*·\s*/, '')
+                          .trim()
+                      : st.location;
                   return (
                     <button
                       key={st.slug}
@@ -226,10 +267,13 @@ export function StationCombobox({
                         )}
                       </span>
                       <span class="lookup-option-meta">
-                        <span class="tl-code">
+                        <span class="lookup-city-pill">{cityLabel}</span>
+                        {detailLoc && (
+                          <span class="lookup-option-loc">{detailLoc}</span>
+                        )}
+                        <span class="tl-code tl-code--subtle">
                           {st.code ?? st.slug.toUpperCase()}
                         </span>
-                        <span class="lookup-option-loc">{st.location}</span>
                       </span>
                     </button>
                   );

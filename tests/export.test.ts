@@ -2,6 +2,9 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {
   buildCsv,
+  buildStationBoardCsv,
+  buildStationDirectoryCsv,
+  buildTripCsv,
   escapeCsvCell,
   escapeHtmlAttr,
   escapeMarkdownAlt,
@@ -105,5 +108,130 @@ describe('CSV and embed export helpers', () => {
 
     vi.advanceTimersByTime(1);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:waitgrade-test');
+  });
+
+  it('builds enriched CSVs for directory, station board, and trip exports', () => {
+    const dirCsv = buildStationDirectoryCsv([
+      {
+        code: 'CTB',
+        slug: 'usbrl-ctburlingame',
+        name: 'Burlingame',
+        city: 'Burlingame',
+        location: 'Burlingame, CA',
+        region: 'bay-area',
+        wdGrade: 'C',
+        weGrade: 'C',
+        services: ['Caltrain'],
+        modes: ['RAIL'],
+        destinationCount: 25,
+        weekdayTrips: 90,
+      },
+    ]);
+    const [dirHdr, dirRow] = dirCsv.trim().split('\n');
+    expect(dirHdr).toContain('Slug');
+    expect(dirHdr).toContain('WD_Grade');
+    expect(dirHdr).toContain('WE_Grade');
+    expect(dirHdr).toContain('URL');
+    expect(dirRow).toContain('usbrl-ctburlingame');
+    expect(dirRow).toContain(
+      'https://waitgrade.org/station/usbrl-ctburlingame',
+    );
+
+    const boardCsv = buildStationBoardCsv(
+      {
+        code: 'CTB',
+        name: 'Burlingame',
+        sampleDates: {Caltrain: '2026-12-09'},
+      },
+      [
+        {
+          destSlug: 'ussjc-snv',
+          destName: 'Sunnyvale',
+          distanceKm: 34.5,
+          tier: 'Regional',
+          durMin: 35,
+          operator: 'Caltrain',
+          mode: 'RAIL',
+          routeLabel: 'Local',
+          wdGrade: 'B',
+          wdHEff: 18.2,
+          weGrade: 'C',
+          weHEff: 30.0,
+          satHEff: 30.0,
+          sunHEff: 30.0,
+          wdCount: 50,
+          weCount: 36,
+          directWdGrade: 'B',
+          isPartWeek: false,
+        },
+      ],
+      'usbrl-ctburlingame',
+    );
+    const [boardHdr, boardRow] = boardCsv.trim().split('\n');
+    for (const col of [
+      'Sat_HEff_min',
+      'Sun_HEff_min',
+      'WD_Count',
+      'WE_Count',
+      'Direct_WD_Grade',
+      'Snapshot_Date',
+    ]) {
+      expect(boardHdr).toContain(col);
+    }
+    expect(boardRow).toContain('Caltrain: 2026-12-09');
+
+    const tripCsv = buildTripCsv({
+      originSlug: 'usbrl-ctburlingame',
+      originName: 'Burlingame',
+      destSlug: 'ussjc-snv',
+      destName: 'Sunnyvale',
+      distanceKm: 34.5,
+      tier: 'Regional',
+      modes: ['RAIL'],
+      operators: ['Caltrain'],
+      fastestDurMin: 35,
+      medianDurMin: 38,
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      specVersion: '0.3',
+      activeTier: {
+        name: 'Combined',
+        summary: {
+          weekdayGrade: 'B',
+          weekdayHEff: 18.2,
+          weekendGrade: 'C',
+          weekendHEff: 30.0,
+          directWeekdayGrade: 'B',
+          directWeekdayHEff: 18.2,
+        },
+        weekday: {countRaw: 50},
+        saturday: {displayGrade: 'C', hEff: 30.0, countRaw: 36},
+        sunday: {displayGrade: 'C', hEff: 30.0, countRaw: 36},
+        weekdayPeriods: {
+          amPeak: {hEff: 15, grade: 'B', count: 12},
+          midday: {hEff: 20, grade: 'C', count: 14},
+          pmPeak: {hEff: 15, grade: 'B', count: 12},
+          evening: {hEff: 30, grade: 'C', count: 12},
+        },
+      },
+      weekendPeriods: {
+        saturday: {
+          midday: {hEff: 30, grade: 'C', count: 20},
+          evening: {hEff: 45, grade: 'D', count: 8},
+        },
+        sunday: {
+          midday: {hEff: 30, grade: 'C', count: 20},
+          evening: {hEff: 45, grade: 'D', count: 8},
+        },
+      },
+    });
+    const [tripHdr, tripRow] = tripCsv.trim().split('\n');
+    expect(tripHdr).toContain('WD_Evening_HEff');
+    expect(tripHdr).toContain('Sat_Evening_Grade');
+    expect(tripRow).toContain('Burlingame');
+    expect(tripRow).toContain('Sunnyvale');
   });
 });

@@ -4,6 +4,7 @@ import {
   type SearchableStation,
   computeReachableFeeds,
   expandTokenSynonyms,
+  findUnambiguousStationMatch,
   normalizeSearchText,
   scoreStationSearch,
 } from '../src/core/search.js';
@@ -168,5 +169,136 @@ describe('search helpers', () => {
     const threeHops = computeReachableFeeds(['BART'], graph, 3);
     expect(threeHops.has('njt-rail')).toBe(true);
     expect(threeHops.has('lirr')).toBe(false);
+  });
+
+  it('requires dropdown selection for multi-metro ambiguous names while matching unique hubs/aliases', () => {
+    const hubs: SearchableStation[] = [
+      NY_PENN,
+      {
+        code: 'USWAS-WAS',
+        slug: 'uswas-was',
+        name: 'Washington Union Station',
+        city: 'Washington, DC',
+        location: 'Washington, DC',
+        aliases: ['union-station', 'dc-union'],
+        services: ['WMATA', 'MARC', 'VRE', 'Amtrak'],
+        isFeatured: true,
+        weekdayTrips: 600,
+      },
+      {
+        code: 'CATOR-UN',
+        slug: 'cator-un',
+        name: 'Toronto Union Station',
+        city: 'Toronto, ON',
+        location: 'Toronto, ON',
+        aliases: ['union-station', 'toronto-union'],
+        services: ['TTC', 'GO Transit', 'UP Express'],
+        isFeatured: true,
+        weekdayTrips: 900,
+      },
+      {
+        code: 'USLAX-LAX',
+        slug: 'uslax-lax',
+        name: 'Los Angeles Union Station',
+        city: 'Los Angeles, CA',
+        location: 'Los Angeles, CA',
+        aliases: ['union-station', 'la-union'],
+        services: ['LA Metro', 'Metrolink', 'Amtrak'],
+        isFeatured: true,
+        weekdayTrips: 500,
+      },
+      {
+        code: 'USBAL-BAL',
+        slug: 'usbal-bal',
+        name: 'Baltimore Penn Station',
+        city: 'Baltimore, MD',
+        location: 'Baltimore, MD',
+        aliases: ['penn-station', 'baltimore-penn'],
+        services: ['MARC', 'Amtrak'],
+        isFeatured: true,
+        weekdayTrips: 200,
+      },
+      {
+        code: 'USSEA-BWW',
+        slug: 'ussea-bww',
+        name: 'Broadway',
+        city: 'Seattle, WA',
+        location: 'Seattle, WA',
+        aliases: [],
+        services: ['Sound Transit'],
+        isFeatured: false,
+        weekdayTrips: 120,
+      },
+      {
+        code: 'USNYC-BDWY',
+        slug: 'usnyc-bdwy',
+        name: 'Broadway',
+        city: 'New York, NY',
+        location: 'New York, NY',
+        aliases: [],
+        services: ['NYC Subway'],
+        isFeatured: false,
+        weekdayTrips: 180,
+      },
+    ];
+
+    expect(
+      findUnambiguousStationMatch(hubs, normalizeSearchText('Union Station')),
+    ).toBeNull();
+    expect(
+      findUnambiguousStationMatch(hubs, normalizeSearchText('Penn Station')),
+    ).toBeNull();
+    expect(
+      findUnambiguousStationMatch(hubs, normalizeSearchText('Broadway')),
+    ).toBeNull();
+
+    expect(
+      findUnambiguousStationMatch(
+        hubs,
+        normalizeSearchText('Toronto Union Station'),
+      )?.slug,
+    ).toBe('cator-un');
+    expect(
+      findUnambiguousStationMatch(hubs, normalizeSearchText('ny-penn'))?.slug,
+    ).toBe('usnyc-nyp');
+    expect(
+      findUnambiguousStationMatch(hubs, normalizeSearchText('USWAS-WAS'))?.slug,
+    ).toBe('uswas-was');
+  });
+
+  it('expands all 10-metro and major airport synonyms', () => {
+    expect(expandTokenSynonyms('la')).toContain('los angeles');
+    expect(expandTokenSynonyms('bos')).toContain('boston');
+    expect(expandTokenSynonyms('sea')).toContain('seattle');
+    expect(expandTokenSynonyms('seatac')).toContain('airport');
+    expect(expandTokenSynonyms('tor')).toContain('toronto');
+    expect(expandTokenSynonyms('mtl')).toContain('montreal');
+    expect(expandTokenSynonyms('baltimore')).toContain('bwi');
+
+    for (const [abbr, expected] of [
+      ['lax', 'los angeles'],
+      ['yyz', 'pearson'],
+      ['pearson', 'airport'],
+      ['dca', 'reagan'],
+      ['iad', 'dulles'],
+      ['bwi', 'baltimore'],
+      ['phl', 'philadelphia'],
+      ['yul', 'montreal'],
+    ] as const) {
+      expect(expandTokenSynonyms(abbr)).toContain(expected);
+    }
+
+    const pearson: SearchableStation = {
+      code: 'CATOR-YYZ',
+      slug: 'cator-yyz',
+      name: 'Pearson Airport Terminal 1',
+      city: 'Toronto, ON',
+      location: 'Mississauga, ON · UP Express',
+      aliases: ['yyz', 'toronto-pearson'],
+      services: ['UP Express'],
+      isFeatured: true,
+      weekdayTrips: 140,
+    };
+    expect(scoreStationSearch(pearson, 'tor yyz')).toBeGreaterThan(0);
   });
 });
