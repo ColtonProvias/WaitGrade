@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WaitGrade Studio — Print Templates, Digital Signage &amp; Personal Journey Grader</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style id="dynamicPageRule">@page { size: letter portrait; margin: 10mm; }</style>
+  <style>
+    body {
+      font-family: 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    .wg-mono {
+      font-family: 'Atkinson Hyperlegible Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .wg-placard {
+      background: #FFFFFF;
+      color: #0B0D10;
+      border: 3px solid #0B0D10;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .wg-panel {
+      background: #FFFFFF;
+      color: #0B0D10;
+      border: 2px solid #0B0D10;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .wg-tile { border-radius: 4px; }
+    .wg-stamp { border-radius: 3px; }
+    @media print {
+      .no-print { display: none !important; }
+      html, body { background: #FFFFFF !important; margin: 0 !important; padding: 0 !important; }
+      .print-stage { padding: 0 !important; border: none !important; background: transparent !important; overflow: visible !important; }
+      .print-sheet {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+
+<div class="min-w-0 max-w-[1440px] mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+  <!-- App Header -->
+  <header class="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+    <div class="flex items-center gap-3 min-w-0">
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" class="shrink-0" role="img" aria-label="WaitGrade">
+        <rect x="0" y="0" width="40" height="40" rx="4" fill="#0B0D10"/>
+        <rect x="7" y="5" width="4.5" height="2" rx="0.5" fill="#FFFFFF"/>
+        <rect x="17.75" y="5" width="4.5" height="2" rx="0.5" fill="#E5A000"/>
+        <rect x="28.5" y="5" width="4.5" height="2" rx="0.5" fill="#FFFFFF"/>
+        <polygon points="7,8 11.5,8 14.5,22.5 18.2,11 21.8,11 25.5,22.5 28.5,8 33,8 27.5,28 23.8,28 20,16.5 16.2,28 12.5,28" fill="#FFFFFF"/>
+        <rect x="6" y="30.5" width="28" height="3.5" rx="1" fill="#E5A000"/>
+      </svg>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-lg font-bold tracking-tight leading-tight">WaitGrade Studio</h1>
+          <span class="wg-mono text-xs px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)]">SURFACE-AGNOSTIC · ROUTE-SAFE</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] truncate">Live Dec 2026 GTFS (Caltrain · VTA · BART · Amtrak) + Shin-Osaka Benchmarks</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <button id="btnPrint" type="button" class="px-3 py-1.5 text-xs font-semibold rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+        Print / Save PDF
+      </button>
+      <button id="btnDownloadLogo" type="button" class="px-3 py-1.5 text-xs font-medium rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+        Download Logo SVG
+      </button>
+      <span id="actionToast" class="wg-mono text-xs text-[var(--success)] hidden"></span>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="no-print flex items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[var(--border)] pb-2" role="tablist" aria-label="Studio modes">
+    <button data-tab="posters" class="tab-btn px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer" role="tab">1. Per-Service &amp; Per-Track (A4/Letter)</button>
+    <button data-tab="station" class="tab-btn px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer" role="tab">2. Station-Wide Timelines (A3/Tabloid)</button>
+    <button data-tab="strips" class="tab-btn px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer" role="tab">3. Slim Strips &amp; Digital Displays</button>
+    <button data-tab="journey" class="tab-btn px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer" role="tab">4. Personal Journey &amp; What-If (Web)</button>
+  </nav>
+
+  <!-- Dynamic Controls Bar -->
+  <section id="controlsBar" class="no-print bg-[var(--card)] border border-[var(--card-border)] rounded p-3 space-y-3 text-xs"></section>
+
+  <!-- Neutral Surface-Agnostic Stage -->
+  <main class="print-stage rounded border border-[var(--border)] p-3 sm:p-5 overflow-x-auto" style="background:#F4F5F7;">
+    <div id="previewRoot" class="mx-auto"></div>
+  </main>
+
+</div>
+
+<script>
+const STUDIO_DATA = {"caltrain_live":{"dates":{"weekday":"2026-12-09","saturday":"2026-12-12","sunday":"2026-12-06"},"stations":[["san_francisco","San Francisco",37.7764,-122.39491,0.0,1],["22nd_street","22nd Street",37.75697,-122.39249,2.57,1],["bayshore","Bayshore",37.70766,-122.40166,8.17,1],["south_sf","South San Francisco",37.65594,-122.40498,14.63,1],["san_bruno","San Bruno",37.63046,-122.41171,17.68,1],["place_MLBR","Millbrae",37.5999,-122.38675,21.75,1],["broadway","Broadway",37.58726,-122.362,24.31,1],["burlingame","Burlingame",37.57985,-122.34418,26.08,1],["san_mateo","San Mateo",37.56824,-122.3239,28.4,1],["hayward_park","Hayward Park",37.55316,-122.30949,30.52,1],["hillsdale","Hillsdale",37.54239,-122.30161,31.88,1],["belmont","Belmont",37.52133,-122.2763,35.22,1],["san_carlos","San Carlos",37.50803,-122.2602,37.2,1],["redwood_city","Redwood City",37.48586,-122.2315,40.69,1],["menlo_park","Menlo Park",37.4548,-122.18245,46.29,1],["palo_alto","Palo Alto",37.44322,-122.16429,48.3,1],["california_ave","California Avenue",37.42883,-122.14113,50.85,1],["san_antonio","San Antonio",37.40724,-122.10712,54.79,1],["mountain_view","Mountain View",37.39507,-122.07722,57.79,1],["sunnyvale","Sunnyvale",37.37893,-122.0315,62.2,1],["lawrence","Lawrence",37.3707,-121.9969,65.38,1],["santa_clara","Santa Clara",37.35338,-121.93646,71.25,1],["college_park","College Park",37.34289,-121.91565,73.51,1],["sj_diridon","San Jose Diridon",37.32969,-121.90321,75.41,1],["tamien","Tamien",37.31269,-121.8847,78.22,0],["capitol","Capitol",37.28402,-121.8419,83.3,0],["blossom_hill","Blossom Hill",37.25261,-121.79791,88.59,0],["morgan_hill","Morgan Hill",37.12964,-121.65056,107.64,0],["san_martin","San Martin",37.08598,-121.61048,113.66,0],["gilroy","Gilroy",37.00447,-121.56673,123.64,0]],"transfers":{"san_francisco":"Muni N·T","place_MLBR":"BART · SFO","san_mateo":"SamTrans","hillsdale":"SamTrans","redwood_city":"SamTrans","palo_alto":"VTA · Dumbarton","mountain_view":"VTA Orange","santa_clara":"Amtrak · ACE · VTA","sj_diridon":"VTA · Amtrak · ACE","tamien":"VTA Blue","gilroy":"VTA 68 · 568"},"patterns":[[0,[[23,0],[21,6],[20,11],[19,14],[18,18],[17,21],[16,24],[15,27],[14,30],[13,35],[12,39],[11,41],[10,44],[9,47],[8,49],[7,52],[5,56],[4,59],[3,62],[2,67],[1,72],[0,78]]],[0,[[24,0],[23,6],[21,12],[20,17],[19,20],[18,24],[17,27],[16,30],[15,33],[14,36],[13,41],[12,45],[11,47],[10,50],[9,53],[8,55],[7,58],[5,62],[4,65],[3,68],[2,73],[1,78],[0,84]]],[0,[[24,0],[23,6],[22,14],[21,17],[20,22],[19,25],[18,29],[17,32],[16,35],[15,38],[14,41],[13,47],[12,50],[11,52],[10,56],[9,58],[8,60],[7,63],[5,67],[4,70],[3,73],[2,78],[1,83],[0,89]]],[0,[[24,0],[23,6],[21,12],[20,17],[19,20],[18,24],[17,27],[16,30],[15,33],[14,36],[13,42],[12,45],[11,47],[10,51],[9,53],[8,55],[7,58],[5,62],[4,65],[3,68],[2,73],[1,78],[0,84]]],[0,[[23,0],[22,8],[21,11],[20,16],[19,19],[18,23],[17,26],[16,29],[15,32],[14,35],[13,40],[12,44],[11,46],[10,49],[9,52],[8,54],[7,57],[5,61],[4,64],[3,67],[2,72],[1,77],[0,83]]],[1,[[0,0],[1,5],[2,9],[3,15],[4,18],[5,21],[7,25],[8,28],[9,30],[10,32],[11,36],[12,38],[13,42],[14,46],[15,49],[16,52],[17,56],[18,59],[19,63],[20,66],[21,71],[23,78],[24,83]]],[1,[[0,0],[1,5],[2,9],[3,15],[4,18],[5,21],[7,25],[8,28],[9,30],[10,32],[11,36],[12,38],[13,42],[14,46],[15,49],[16,52],[17,56],[18,59],[19,63],[20,66],[21,71],[23,77]]],[1,[[0,0],[1,5],[2,9],[3,15],[4,18],[5,21],[7,25],[8,28],[9,30],[10,32],[11,36],[12,38],[13,42],[14,46],[15,49],[16,52],[17,56],[18,59],[19,63],[20,66],[21,71],[22,73],[23,88],[24,93]]],[1,[[0,0],[1,5],[2,9],[3,15],[4,18],[5,21],[7,25],[8,28],[9,30],[10,32],[11,36],[12,38],[13,42],[14,46],[15,49],[16,52],[17,56],[18,59],[19,63],[20,66],[21,71],[22,73],[23,79],[24,84]]],[1,[[0,0],[1,5],[2,9],[3,16],[4,19],[5,22],[7,26],[8,29],[9,32],[10,35],[11,39],[12,42],[13,46],[14,50],[15,54],[16,57],[17,61],[18,64],[19,68],[20,71],[21,76],[23,93],[24,98]]],[0,[[23,0],[21,6],[20,11],[19,14],[18,18],[17,21],[16,24],[15,27],[14,30],[13,35],[10,42],[8,45],[5,50],[3,56],[1,64],[0,70]]],[1,[[0,0],[1,5],[3,13],[5,19],[8,24],[10,27],[13,34],[14,38],[15,41],[16,44],[17,48],[18,51],[19,55],[20,58],[21,63],[23,70]]],[0,[[23,0],[19,10],[18,14],[15,21],[13,27],[10,34],[8,37],[5,42],[3,47],[1,54],[0,60]]],[1,[[0,0],[1,4],[3,12],[5,18],[8,23],[10,26],[13,33],[15,39],[18,46],[19,49],[23,60]]],[0,[[29,0],[28,12],[27,18],[26,31],[25,37],[24,43],[23,48]]],[1,[[23,0],[24,5],[25,11],[26,17],[27,30],[28,37],[29,48]]],[0,[[23,0],[21,6],[20,11],[19,15],[18,19],[17,22],[16,25],[15,28],[14,30],[13,36],[12,39],[11,42],[10,45],[9,47],[8,50],[7,52],[6,55],[5,58],[4,61],[3,64],[2,69],[1,74],[0,80]]],[0,[[24,0],[23,5],[21,11],[20,16],[19,20],[18,24],[17,27],[16,30],[15,33],[14,35],[13,41],[12,44],[11,47],[10,50],[9,52],[8,55],[7,57],[6,60],[5,63],[4,66],[3,69],[2,74],[1,79],[0,85]]],[1,[[0,0],[1,5],[2,9],[3,15],[4,18],[5,21],[6,24],[7,26],[8,29],[9,31],[10,34],[11,37],[12,39],[13,43],[14,47],[15,51],[16,54],[17,57],[18,60],[19,64],[20,68],[21,72],[23,80],[24,84]]],[1,[[0,0],[1,5],[2,9],[3,15],[4,18],[5,21],[6,24],[7,26],[8,29],[9,31],[10,34],[11,37],[12,39],[13,43],[14,47],[15,51],[16,54],[17,57],[18,60],[19,64],[20,68],[21,72],[23,79]]]],"trips":{"weekday":[[277,1],[308,0],[343,10],[352,1],[352,14],[382,12],[388,0],[391,14],[403,10],[412,1],[412,14],[442,12],[448,0],[451,14],[463,10],[467,2],[502,12],[508,0],[523,10],[532,1],[568,0],[592,1],[628,0],[652,1],[688,0],[712,1],[748,0],[772,1],[808,0],[832,1],[868,0],[892,3],[922,12],[923,4],[943,10],[952,1],[982,12],[988,0],[1003,10],[1012,1],[1042,12],[1048,0],[1063,10],[1072,1],[1102,12],[1108,0],[1123,10],[1132,1],[1168,0],[1192,1],[1228,0],[1252,1],[1288,0],[1312,1],[1350,0],[1404,1],[295,6],[330,9],[380,13],[385,6],[408,11],[415,7],[440,13],[445,6],[468,11],[475,5],[500,13],[505,6],[528,11],[535,5],[565,6],[595,5],[625,6],[655,5],[685,6],[715,5],[745,6],[775,5],[805,6],[835,5],[865,6],[895,8],[920,13],[925,6],[948,11],[955,5],[980,13],[983,15],[985,6],[1008,11],[1015,5],[1021,15],[1040,13],[1045,6],[1068,11],[1075,5],[1081,15],[1100,13],[1103,15],[1105,6],[1128,11],[1135,5],[1165,6],[1195,5],[1225,6],[1255,5],[1285,6],[1315,5],[1345,6],[1375,5],[1405,6],[1445,5]],"saturday":[[411,17],[446,16],[471,17],[506,16],[531,17],[566,16],[591,17],[626,16],[651,17],[686,16],[711,17],[746,16],[771,17],[806,16],[831,17],[866,16],[891,17],[926,16],[951,17],[986,16],[1011,17],[1046,16],[1071,17],[1106,16],[1131,17],[1166,16],[1191,17],[1226,16],[1251,17],[1286,16],[1311,17],[1350,16],[1405,17],[475,18],[505,19],[535,18],[565,19],[595,18],[625,19],[655,18],[685,19],[715,18],[745,19],[775,18],[805,19],[835,18],[865,19],[895,18],[925,19],[955,18],[985,19],[1015,18],[1045,19],[1075,18],[1105,19],[1135,18],[1165,19],[1195,18],[1225,19],[1255,18],[1285,19],[1315,18],[1345,19],[1375,18],[1405,19],[1445,18]],"sunday":"saturday"}},"station_hubs":{"san_jose_diridon":{"station_name":"San Jose Diridon Station","location":"San Jose, California · Live GTFS + Scheduled","sample_dates":{"VTA":"2026-12-09","Caltrain":"2026-12-09","Amtrak":"2026-12-09"},"best_by_tier":{"Urban":{"route":"VTA Rapid 500","destination":"Berryessa BART","mode":"BRT","wd_grade":"D","wd_h_eff":12.4,"wk_grade":"F","wk_h_eff":30.0},"Regional":{"route":"Caltrain Mainline (NB)","destination":"San Francisco","mode":"RAIL","wd_grade":"D","wd_h_eff":24.8,"wk_grade":"F","wk_h_eff":31.8},"Inter-City":{"route":"Amtrak Capitol Corridor","destination":"Oakland · Sacramento","mode":"RAIL","wd_grade":"F","wd_h_eff":143.2,"wk_grade":"F","wk_h_eff":143.5},"Long-Distance":{"route":"Amtrak Coast Starlight","destination":"Los Angeles / Seattle","mode":"RAIL","wd_grade":"F","wd_h_eff":720.0,"wk_grade":"F","wk_h_eff":720.0}},"rows":[{"mode":"BRT","route":"VTA Rapid 500","destination":"Berryessa BART","tier":"Urban","distance_km":7.2,"min_dur_min":14.0,"wd_grade":"D","wd_h_eff":12.4,"wd_count":97,"wk_grade":"F","wk_h_eff":30.0,"wk_count":49,"direct_wd_grade":"D","direct_wd_h_eff":12.4,"source":"LIVE GTFS","note":"Direct Diridon ↔ BART Express","out_of_scope":false,"track":"Bay 12","stops":[["Santa Clara & Almaden",0.9,4,"C",7.1,"F",15.6,235,0,""],["Downtown 2nd St",1.7,6,"D",12.4,"F",32.1,97,1,"LRT · Bus"],["SJSU (6th St)",2.1,8,"D",12.4,"F",31.9,97,1,"Rapid 522"],["Taylor & 11th",4.4,14,"D",12.4,"F",30.9,97,0,""],["Berryessa BART",7.2,20,"D",12.4,"F",30.0,97,1,"BART"]]},{"mode":"LRT","route":"VTA Green Line (SB)","destination":"Winchester Station","tier":"Urban","distance_km":6.9,"min_dur_min":12.0,"wd_grade":"F","wd_h_eff":17.1,"wd_count":68,"wk_grade":"F","wk_h_eff":22.5,"wk_count":49,"direct_wd_grade":"F","direct_wd_h_eff":17.1,"source":"LIVE GTFS","note":"15m WD / ~22.5m WKND Light Rail","out_of_scope":false,"track":"LRT Trk 1","stops":[["Race",1.5,3,"F",17.4,"F",23.0,68,1,""],["Fruitdale",2.5,5,"F",17.3,"F",22.8,68,0,""],["Bascom",4.1,7,"F",17.2,"F",22.7,68,1,""],["Hamilton",5.0,9,"F",17.2,"F",22.6,68,0,""],["Campbell",6.0,11,"F",17.1,"F",22.5,68,1,""],["Winchester",6.9,12,"F",17.1,"F",22.5,68,1,""]]},{"mode":"LRT","route":"VTA Green Line (NB)","destination":"Old Ironsides","tier":"Urban","distance_km":15.6,"min_dur_min":41.0,"wd_grade":"F","wd_h_eff":17.9,"wd_count":63,"wk_grade":"F","wk_h_eff":22.5,"wk_count":48,"direct_wd_grade":"F","direct_wd_h_eff":17.9,"source":"LIVE GTFS","note":"via Downtown SJ & Santa Clara","out_of_scope":false,"track":"LRT Trk 2","stops":[["Convention Ctr",1.7,6,"F",17.0,"F",22.9,68,1,"Blue Line"],["Downtown SJ",2.1,10,"F",17.0,"F",22.7,68,1,"Rapid 500 · 522"],["Civic Center",4.6,18,"F",17.1,"F",22.4,68,1,""],["Metro/Airport",7.0,23,"F",18.1,"F",23.6,63,1,"Route 60 (SJC)"],["Tasman",12.0,35,"F",17.9,"F",22.9,63,0,"Orange"],["Great America",15.1,43,"F",17.9,"F",22.5,63,1,"Amtrak · ACE"],["Old Ironsides",15.6,44,"F",17.9,"F",22.5,63,1,""]]},{"mode":"BUS","route":"VTA Routes 64A / 64B","destination":"McKee & White","tier":"Urban","distance_km":9.6,"min_dur_min":28.0,"wd_grade":"F","wd_h_eff":20.7,"wd_count":62,"wk_grade":"F","wk_h_eff":45.3,"wk_count":30,"direct_wd_grade":"F","direct_wd_h_eff":20.7,"source":"LIVE GTFS","note":"Combined East San Jose corridor","out_of_scope":false,"track":"Bay 6–7","stops":[["Downtown 1st St",1.4,7,"F",20.1,"F",50.0,65,1,"LRT"],["SJSU (6th St)",1.9,9,"F",21.0,"F",50.5,62,1,"Rapid 522"],["McKee & Jackson",6.8,29,"F",21.0,"F",46.8,62,1,""],["McKee & White",9.6,38,"F",20.7,"F",45.3,62,1,""]]},{"mode":"RAIL","route":"Caltrain Mainline (NB)","destination":"San Francisco","tier":"Regional","distance_km":75.4,"min_dur_min":60.0,"wd_grade":"D","wd_h_eff":24.8,"wd_count":52,"wk_grade":"F","wk_h_eff":31.8,"wk_count":33,"direct_wd_grade":"D","direct_wd_h_eff":24.8,"source":"LIVE GTFS","note":"Electrified · 15m peak / 30m base","out_of_scope":false,"track":"Track 4","stops":[["College Park*",1.9,8,"F",549.8,"F",null,2,0,""],["Santa Clara",4.2,6,"F",26.9,"F",35.5,45,1,"Amtrak · ACE · VTA"],["Lawrence",10.0,11,"F",27.0,"F",35.0,45,0,""],["Sunnyvale",13.2,14,"F",25.3,"F",34.6,52,1,""],["Mountain View",17.6,18,"F",25.3,"F",34.2,52,1,"VTA Orange"],["San Antonio",20.6,21,"D",26.8,"F",33.9,45,0,""],["California Avenue",24.6,24,"D",26.8,"F",33.6,45,0,""],["Palo Alto",27.1,27,"D",25.1,"F",33.4,52,1,"VTA · Dumbarton"],["Menlo Park",29.1,30,"D",26.7,"F",33.2,45,0,""],["Redwood City",34.7,35,"D",25.0,"F",32.8,52,1,"SamTrans"],["San Carlos",38.2,39,"F",30.8,"F",32.6,37,0,""],["Belmont",40.2,41,"F",30.8,"F",32.5,37,0,""],["Hillsdale",43.5,44,"D",25.0,"F",32.3,52,1,"SamTrans"],["Hayward Park",44.9,47,"F",30.6,"F",32.2,37,0,""],["San Mateo",47.0,49,"D",25.0,"F",32.1,52,1,"SamTrans"],["Burlingame",49.3,52,"F",30.4,"F",32.0,37,0,""],["Broadway*",59.5,55,"F",null,"F",31.9,0,0,""],["Millbrae",53.6,56,"D",25.0,"F",31.8,52,1,"BART · SFO"],["San Bruno",57.7,59,"F",30.1,"F",31.8,37,1,""],["South San Francisco",60.8,62,"D",25.0,"F",31.7,52,0,""],["Bayshore",67.2,67,"D",30.0,"F",31.7,37,0,""],["22nd Street",72.8,72,"D",24.9,"F",31.7,52,0,""],["San Francisco",75.4,78,"D",24.8,"F",31.8,52,1,"Muni N·T"]]},{"mode":"BUS","route":"VTA 68 + Rapid 568 (SB)","destination":"Gilroy Transit Ctr","tier":"Regional","distance_km":52.9,"min_dur_min":65.0,"wd_grade":"D","wd_h_eff":29.4,"wd_count":41,"wk_grade":"D","wk_h_eff":24.6,"wk_count":46,"direct_wd_grade":"D","direct_wd_h_eff":29.4,"source":"LIVE GTFS","note":"All-day South County bus beats rail","out_of_scope":false,"track":"Bay 10–11","stops":[["Monterey & Curtner",6.1,21,"F",15.9,"F",26.5,87,1,""],["Dtwn Morgan Hill",36.7,60,"D",26.5,"D",24.8,50,1,"Caltrain"],["San Martin",43.0,70,"D",27.2,"D",24.6,48,1,""],["Gilroy TC",52.9,81,"D",29.4,"D",24.6,41,1,"Caltrain · 86"]]},{"mode":"RAIL","route":"Caltrain South County (SB)","destination":"Gilroy","tier":"Regional","distance_km":48.2,"min_dur_min":48.0,"wd_grade":"F","wd_h_eff":811.3,"wd_count":4,"wk_grade":"F","wk_h_eff":null,"wk_count":0,"direct_wd_grade":"F","direct_wd_h_eff":811.3,"source":"LIVE GTFS","note":"4 WD peak trips · 0 WKND rail","out_of_scope":false,"track":"Track 3","stops":[["Tamien",2.8,5,"F",56.2,"F",65.2,23,1,"VTA Blue"],["Capitol",7.9,11,"F",847.6,"F",null,4,0,""],["Blossom Hill",13.2,17,"F",841.7,"F",null,4,1,""],["Morgan Hill",32.2,30,"F",829.0,"F",null,4,1,""],["San Martin",38.2,37,"F",822.1,"F",null,4,0,""],["Gilroy",48.2,48,"F",811.3,"F",null,4,1,"VTA 68 · 568"]]},{"mode":"RAIL","route":"Amtrak Capitol Corridor","destination":"Oakland · Sacramento","tier":"Inter-City","distance_km":214.9,"min_dur_min":186.0,"wd_grade":"F","wd_h_eff":143.2,"wd_count":8,"wk_grade":"F","wk_h_eff":143.5,"wk_count":7,"direct_wd_grade":"F","direct_wd_h_eff":143.2,"source":"LIVE GTFS","note":"8 daily trains (excl. Thruway bus)","out_of_scope":false,"track":"Tracks 1–2","stops":[["Santa Clara",4.8,7,"F",204.0,"F",222.7,7,1,"Caltrain · ACE"],["Great America",11.9,14,"F",200.8,"F",219.0,7,0,"VTA Orange/Green"],["Fremont",30.8,31,"F",194.7,"F",210.6,7,1,"ACE"],["Hayward",49.2,50,"F",188.9,"F",202.5,7,0,""],["Oakland JLS",71.4,68,"F",158.5,"F",190.9,8,1,"BART (walk)"],["Emeryville",78.7,81,"F",156.2,"F",187.9,8,1,"Thruway SF"],["Berkeley",83.8,86,"F",177.7,"F",185.5,7,0,""],["Richmond",91.3,93,"F",175.2,"F",182.3,7,0,"BART Red/Orange"],["Martinez",122.5,122,"F",148.8,"F",170.3,8,1,"San Joaquins"],["Davis",193.6,170,"F",143.9,"F",151.2,8,1,"Unitrans"],["Sacramento",214.9,193,"F",143.2,"F",143.5,8,1,"SacRT Light Rail"]]},{"mode":"RAIL","route":"ACE Rail (Eastbound)","destination":"Fremont · Stockton","tier":"Inter-City","distance_km":117.0,"min_dur_min":132.0,"wd_grade":"F","wd_h_eff":633.6,"wd_count":4,"wk_grade":"F","wk_h_eff":null,"wk_count":0,"direct_wd_grade":"F","direct_wd_h_eff":633.6,"source":"SCHED.","note":"4 PM-peak WD trips · 0 WKND","out_of_scope":false,"track":"Tracks 1–2","stops":[["Santa Clara",4.8,7,"F",633.6,"F",null,4,1,"Caltrain · Amtrak"],["Great America",11.9,14,"F",633.6,"F",null,4,0,"VTA LRT"],["Fremont",30.8,36,"F",633.6,"F",null,4,1,"Capitol Corridor"],["Pleasanton",56.0,56,"F",633.6,"F",null,4,1,"WHEELS"],["Livermore",66.0,66,"F",633.6,"F",null,4,0,""],["Tracy",95.0,102,"F",633.6,"F",null,4,1,""],["Stockton",117.0,132,"F",633.6,"F",null,4,1,"San Joaquins"]]},{"mode":"RAIL","route":"Amtrak Coast Starlight","destination":"Los Angeles / Seattle","tier":"Long-Distance","distance_km":680.8,"min_dur_min":645.0,"wd_grade":"F","wd_h_eff":720.0,"wd_count":1,"wk_grade":"F","wk_h_eff":720.0,"wk_count":1,"direct_wd_grade":"F","direct_wd_h_eff":720.0,"source":"LIVE GTFS","note":"1 train/day each direction (LA / Seattle)","out_of_scope":false,"track":"Tracks 1–2","stops":[["Salinas",109.3,100,"F",980.0,"F",980.0,1,1,"MST"],["Paso Robles",266.7,211,"F",869.0,"F",869.0,1,0,""],["San Luis Obispo",324.1,298,"F",782.0,"F",782.0,1,1,"Surfliner"],["Santa Barbara",514.3,466,"F",720.0,"F",720.0,1,1,"Surfliner"],["Los Angeles",680.8,645,"F",720.0,"F",720.0,1,1,"LA Metro · Metrolink"],["Seattle",1528.0,2873,"F",720.0,"F",720.0,1,1,"Link Light Rail"]]}]},"shin_osaka":{"station_name":"Shin-Osaka Station","location":"Osaka, Japan · Curated Timetable Benchmark","best_by_tier":{"Urban":{"route":"Osaka Metro Midosuji Line","destination":"Umeda · Namba","mode":"METRO","wd_grade":"A","wd_h_eff":3.6,"wk_grade":"B","wk_h_eff":5.0},"Regional":{"route":"JR Special Rapid + Rapid","destination":"Kyoto Station","mode":"RAIL","wd_grade":"B","wd_h_eff":8.4,"wk_grade":"B","wk_h_eff":8.9},"Inter-City":{"route":"Tokaido Shinkansen","destination":"Nagoya · Tokyo","mode":"HSR","wd_grade":"A","wd_h_eff":7.2,"wk_grade":"A","wk_h_eff":8.1},"Long-Distance":{"route":"Sanyo Shinkansen","destination":"Hakata (Fukuoka)","mode":"HSR","wd_grade":"A","wd_h_eff":17.2,"wk_grade":"A","wk_h_eff":18.4}},"rows":[{"mode":"RAIL","route":"JR Kyoto Line (Combined)","destination":"Osaka Station","tier":"Urban","distance_km":3.8,"min_dur_min":4.0,"wd_grade":"A","wd_h_eff":3.9,"wd_count":302,"wk_grade":"B","wk_h_eff":4.6,"wk_count":261,"direct_wd_grade":"A","direct_wd_h_eff":3.9,"source":"CURATED EST.","note":"Special Rapid + Rapid + Local all stop","out_of_scope":false,"track":"Tracks 15–16","stops":[["Osaka Station",3.8,4,"A",3.9,"B",4.6,302,1,"Loop · Subway · Hankyu"]]},{"mode":"METRO","route":"Osaka Metro Midosuji Line","destination":"Umeda · Namba","tier":"Urban","distance_km":7.0,"min_dur_min":14.0,"wd_grade":"A","wd_h_eff":3.6,"wd_count":327,"wk_grade":"B","wk_h_eff":5.0,"wk_count":226,"direct_wd_grade":"A","direct_wd_h_eff":3.6,"source":"CURATED EST.","note":"Subway spine · 2–4m peak / 4–4.5m base","out_of_scope":false,"track":"Metro Trk 1","stops":[["Umeda",3.2,6,"A",3.6,"B",5.1,327,1,"JR · Hankyu · Hanshin"],["Honmachi",5.2,10,"A",3.6,"B",5.0,327,1,"Chuo · Yotsubashi"],["Namba",7.0,15,"A",3.6,"B",5.0,327,1,"Kintetsu · Nankai"],["Tennoji",10.2,21,"A",3.6,"B",5.0,327,1,"JR Yamatoji · Haruka"]]},{"mode":"RAIL","route":"JR Special Rapid + Rapid","destination":"Kyoto Station","tier":"Regional","distance_km":39.0,"min_dur_min":24.0,"wd_grade":"B","wd_h_eff":8.4,"wd_count":135,"wk_grade":"B","wk_h_eff":8.9,"wk_count":131,"direct_wd_grade":"B","direct_wd_h_eff":8.4,"source":"CURATED EST.","note":"15m Shin-Kaisoku + 15m Kaisoku staggered","out_of_scope":false,"track":"Tracks 13–14","stops":[["Takatsuki",17.4,11,"C",8.5,"C",8.9,135,1,""],["Kyoto Station",39.0,24,"B",8.4,"B",8.9,135,1,"Shinkansen · Subway · Kintetsu"]]},{"mode":"RAIL","route":"JR Osaka Higashi Line","destination":"Kyuhoji","tier":"Regional","distance_km":20.2,"min_dur_min":32.0,"wd_grade":"B","wd_h_eff":14.5,"wd_count":76,"wk_grade":"C","wk_h_eff":16.1,"wk_count":68,"direct_wd_grade":"B","direct_wd_h_eff":14.5,"source":"CURATED EST.","note":"Steady 15m daytime suburban orbital","out_of_scope":false,"track":"Tracks 1–2","stops":[["Hanaten",11.1,18,"D",14.6,"F",16.1,76,1,"Gakkentoshi Line"],["Kyuhoji",20.2,32,"B",14.5,"C",16.1,76,1,"Yamatoji Line"]]},{"mode":"RAIL","route":"JR Haruka Express","destination":"Kansai Airport (KIX)","tier":"Regional","distance_km":57.4,"min_dur_min":50.0,"wd_grade":"F","wd_h_eff":30.4,"wd_count":34,"wk_grade":"F","wk_h_eff":30.4,"wk_count":34,"direct_wd_grade":"F","direct_wd_h_eff":30.4,"source":"CURATED EST.","note":"30m clockface · ends 22:15 (late gap penalty)","out_of_scope":false,"track":"Track 11","stops":[["Tennoji",11.0,17,"F",33.0,"F",33.0,34,1,"Osaka Loop · Metro"],["Kansai Airport (KIX)",57.4,50,"F",30.4,"F",30.4,34,1,"KIX Terminals 1–2"]]},{"mode":"HSR","route":"Tokaido Shinkansen","destination":"Nagoya · Tokyo","tier":"Inter-City","distance_km":515.4,"min_dur_min":145.0,"wd_grade":"A","wd_h_eff":7.2,"wd_count":139,"wk_grade":"A","wk_h_eff":8.1,"wk_count":117,"direct_wd_grade":"A","direct_wd_h_eff":7.2,"source":"CURATED EST.","note":"Nozomi + Hikari · 5–10m all day","out_of_scope":false,"track":"Tracks 23–27","stops":[["Kyoto",39.0,14,"D",25.1,"D",25.9,139,1,"Kintetsu · JR · Subway"],["Maibara",101.0,35,"D",46.0,"D",46.0,31,0,"Hokuriku"],["Nagoya",174.0,49,"B",17.5,"B",18.3,139,1,"Meitetsu · Kintetsu · Metro"],["Hamamatsu",268.0,82,"C",32.7,"C",32.7,33,0,"Enshu"],["Shizuoka",336.0,100,"B",24.9,"B",24.9,46,1,"JR Tokaido"],["Odawara",439.0,135,"B",28.8,"B",28.8,33,1,"Hakone · Odakyu"],["Shin-Yokohama",487.0,130,"A",7.6,"A",8.5,139,1,"Sotetsu · Tokyu · Blue Line"],["Shinagawa",509.0,140,"A",7.3,"A",8.2,139,1,"Keikyu (Haneda)"],["Tokyo",515.4,147,"A",7.1,"A",8.1,139,1,"Tohoku · Yamanote · Narita Exp"]]},{"mode":"HSR","route":"Sanyo Shinkansen","destination":"Okayama · Hiroshima","tier":"Inter-City","distance_km":306.0,"min_dur_min":82.0,"wd_grade":"A","wd_h_eff":13.1,"wd_count":82,"wk_grade":"A","wk_h_eff":14.4,"wk_count":76,"direct_wd_grade":"A","direct_wd_h_eff":13.1,"source":"CURATED EST.","note":"Nozomi + Mizuho + Sakura trunk","out_of_scope":false,"track":"Tracks 20–22","stops":[["Shin-Kobe",32.0,13,"D",21.6,"D",24.0,82,1,"Kobe Subway"],["Himeji",86.0,29,"D",26.3,"D",26.3,49,0,"Sanyo Electric"],["Okayama",161.0,45,"B",16.7,"B",18.6,82,1,"Seto-Ohashi · Takamatsu"],["Fukuyama",215.0,62,"C",31.4,"C",31.4,46,0,""],["Hiroshima",306.0,82,"A",13.1,"A",14.4,82,1,"Astram · Hiroden"]]},{"mode":"HSR","route":"Tokaido Shinkansen","destination":"Odawara","tier":"Inter-City","distance_km":439.0,"min_dur_min":135.0,"wd_grade":"B","wd_h_eff":28.8,"wd_count":33,"wk_grade":"B","wk_h_eff":28.8,"wk_count":33,"direct_wd_grade":"D","direct_wd_h_eff":59.6,"source":"CURATED EST.","note":"Nozomi → Kodama cross-platform transfer","out_of_scope":false,"track":"Tracks 23–27","stops":[["Odawara",439.0,135,"B",28.8,"B",28.8,33,1,"Nozomi → Kodama · Hakone"]]},{"mode":"HSR","route":"Sanyo Shinkansen","destination":"Hakata (Fukuoka)","tier":"Long-Distance","distance_km":553.7,"min_dur_min":148.0,"wd_grade":"A","wd_h_eff":17.2,"wd_count":55,"wk_grade":"A","wk_h_eff":18.4,"wk_count":51,"direct_wd_grade":"A","direct_wd_h_eff":17.2,"source":"CURATED EST.","note":"Nozomi + Mizuho + Sakura · ~2h 28m","out_of_scope":false,"track":"Tracks 20–22","stops":[["Kokura",501.0,132,"B",17.5,"B",18.7,55,1,"Monorail"],["Hakata (Fukuoka)",553.7,148,"A",17.2,"A",18.4,55,1,"Airport Subway"]]},{"mode":"HSR","route":"Sanyo–Kyushu Shinkansen","destination":"Kumamoto · Kagoshima","tier":"Long-Distance","distance_km":672.0,"min_dur_min":225.0,"wd_grade":"B","wd_h_eff":39.1,"wd_count":22,"wk_grade":"B","wk_h_eff":39.1,"wk_count":22,"direct_wd_grade":"B","direct_wd_h_eff":39.1,"source":"CURATED EST.","note":"Through Mizuho + Sakura · ~3h 45m","out_of_scope":false,"track":"Tracks 20–21","stops":[["Kokura",501.0,132,"B",17.5,"B",18.7,55,1,"Monorail · Sonic"],["Hakata (Fukuoka)",553.7,148,"A",17.2,"A",18.4,55,1,"Airport Subway · Kagoshima"],["Kumamoto",618.0,180,"B",42.9,"B",42.9,22,1,"Tram · Hohi"],["Kagoshima-Chuo",672.0,225,"B",39.1,"B",39.1,22,1,"Ibusuki · Tram"]]}]}},"featured_corridors":[{"id":"caltrain_sj_diridon_san_francisco","feed":"Caltrain","platform":"San Jose Diridon Track 4","agency_line":"Caltrain Mainline (NB)","title":"Diridon → San Francisco","distance_km":75.4,"tier":"Regional","t_fast_min":60.0,"min_dur_min":60.0,"wd_deps":[283,308,343,358,382,388,403,418,442,448,463,473,502,508,523,538,568,598,628,658,688,718,748,778,808,838,868,898,922,923,943,958,982,988,1003,1018,1042,1048,1063,1078,1102,1108,1123,1138,1168,1198,1228,1258,1288,1318,1350,1410],"wk_deps":[416,446,476,506,536,566,596,626,656,686,716,746,776,806,836,866,896,926,956,986,1016,1046,1076,1106,1136,1166,1196,1226,1256,1286,1316,1350,1410],"direct_wd_grade":"D","direct_wd_h_eff":24.8,"direct_wk_grade":"F","direct_wk_h_eff":31.8,"sample_date":"CALTRAIN GTFS 2026-12-09","note":"Electrified 15m peak / 30m base weekday; 30m weekend"},{"id":"caltrain_sunnyvale_san_bruno","feed":"Caltrain","platform":"Sunnyvale Track 1 (NB)","agency_line":"Caltrain Local (NB)","title":"Sunnyvale → San Bruno","distance_km":44.5,"tier":"Regional","t_fast_min":45.0,"min_dur_min":45.0,"wd_deps":[297,322,372,402,432,462,492,522,552,582,612,642,672,702,732,762,792,822,852,882,912,942,972,1002,1032,1062,1092,1122,1152,1182,1212,1242,1272,1302,1332,1364,1424],"wk_deps":[431,461,491,521,551,581,611,641,671,701,731,761,791,821,851,881,911,941,971,1001,1031,1061,1091,1121,1151,1181,1211,1241,1271,1301,1331,1365,1425],"direct_wd_grade":"F","direct_wd_h_eff":30.6,"direct_wk_grade":"F","direct_wk_h_eff":32.3,"sample_date":"CALTRAIN GTFS 2026-12-09","note":"Local-only: 0.6m shy of D cutoff (30m) due to 50m early gap"},{"id":"caltrain_sunnyvale_san_francisco","feed":"Caltrain","platform":"Sunnyvale Track 1 (NB)","agency_line":"Caltrain Mainline (NB)","title":"Sunnyvale → SF 4th & King","distance_km":62.2,"tier":"Regional","t_fast_min":50.0,"min_dur_min":50.0,"wd_deps":[297,322,357,372,392,402,417,432,452,462,477,492,512,522,537,552,582,612,642,672,702,732,762,792,822,852,882,912,932,942,957,972,992,1002,1017,1032,1052,1062,1077,1092,1112,1122,1137,1152,1182,1212,1242,1272,1302,1332,1364,1424],"wk_deps":[431,461,491,521,551,581,611,641,671,701,731,761,791,821,851,881,911,941,971,1001,1031,1061,1091,1121,1151,1181,1211,1241,1271,1301,1331,1365,1425],"direct_wd_grade":"D","direct_wd_h_eff":23.9,"direct_wk_grade":"F","direct_wk_h_eff":31.7,"sample_date":"CALTRAIN GTFS 2026-12-09","note":"52 weekday trains (Express + Local) drop to F on weekends"},{"id":"bart_EMBR_DALY","feed":"BART","platform":"Embarcadero Track W","agency_line":"BART Trunk","title":"Embarcadero → Daly City","distance_km":12.7,"tier":"Urban","t_fast_min":18.0,"min_dur_min":18.0,"wd_deps":[0,11,20,31,40,70,305,325,328,332,337,340,345,348,352,357,360,365,368,372,377,380,385,388,392,397,400,405,408,412,417,420,425,428,432,437,440,445,448,452,457,460,465,468,472,477,480,485,488,492,497,500,505,508,512,517,520,525,528,532,537,540,545,548,552,557,560,565,568,572,577,580,585,588,592,597,600,605,608,612,617,620,625,628,632,637,640,645,648,652,657,660,665,668,672,677,680,685,688,692,697,700,705,708,712,717,720,725,728,732,737,740,745,748,752,757,760,765,768,772,777,780,785,788,792,797,800,805,808,812,817,820,825,828,832,837,840,845,848,852,857,860,865,868,872,877,880,885,888,892,897,900,905,908,912,917,920,925,928,932,937,940,945,948,952,957,960,965,968,972,977,980,985,988,992,997,1000,1005,1008,1012,1017,1020,1025,1028,1032,1037,1040,1045,1048,1052,1057,1060,1065,1068,1072,1077,1080,1085,1088,1092,1097,1100,1105,1108,1112,1117,1120,1125,1128,1132,1137,1140,1145,1148,1152,1157,1160,1165,1168,1172,1177,1180,1185,1188,1192,1197,1200,1208,1217,1220,1231,1240,1251,1260,1271,1280,1291,1300,1311,1320,1331,1340,1351,1360,1371,1380,1391,1400,1411,1420,1431],"wk_deps":[0,11,20,31,40,70,485,500,505,508,520,525,528,537,540,545,548,557,560,565,568,577,580,585,588,597,600,605,608,617,620,625,628,637,640,645,648,657,660,665,668,677,680,685,688,697,700,705,708,717,720,725,728,737,740,745,748,757,760,765,768,777,780,785,788,797,800,805,808,817,820,825,828,837,840,845,848,857,860,865,868,877,880,885,888,897,900,905,908,917,920,925,928,937,940,945,948,957,960,965,968,977,980,985,988,997,1000,1005,1008,1017,1020,1025,1028,1037,1040,1045,1048,1057,1060,1065,1068,1077,1080,1085,1088,1097,1100,1105,1108,1117,1120,1125,1128,1137,1140,1145,1148,1157,1160,1165,1168,1177,1180,1185,1188,1197,1200,1208,1217,1220,1231,1240,1251,1260,1271,1280,1291,1300,1311,1320,1331,1340,1351,1360,1371,1380,1391,1400,1411,1420,1431],"direct_wd_grade":"B","direct_wd_h_eff":5.2,"direct_wk_grade":"C","direct_wk_h_eff":9.1,"sample_date":"BART GTFS 2026-12-09","note":"4-line trunk delivers 251 weekday departures across 19.5h span"},{"id":"bart_EMBR_12TH","feed":"BART","platform":"Embarcadero Track E","agency_line":"BART East Bay Trunk","title":"Embarcadero → 12th St Oakland","distance_km":12.0,"tier":"Urban","t_fast_min":11.0,"min_dur_min":11.0,"wd_deps":[0,10,22,31,300,312,320,332,340,352,360,372,380,392,400,409,412,420,429,432,440,449,452,460,469,472,480,489,492,500,509,512,520,529,532,540,549,552,560,569,572,580,589,592,600,609,612,620,629,632,640,649,652,660,669,672,680,689,692,700,709,712,720,729,732,740,749,752,760,769,772,780,789,792,800,809,812,820,829,832,840,849,852,860,869,872,880,889,892,900,909,912,920,929,932,940,949,952,960,969,972,980,989,992,1000,1009,1012,1020,1029,1032,1040,1049,1052,1060,1069,1072,1080,1089,1092,1100,1109,1112,1120,1129,1132,1140,1149,1152,1160,1169,1180,1189,1200,1209,1220,1229,1240,1249,1260,1269,1280,1289,1300,1310,1320,1330,1340,1350,1360,1370,1380,1390,1400,1410,1420,1430],"wk_deps":[0,10,22,31,480,500,520,540,560,580,589,600,609,620,629,640,649,660,669,680,689,700,709,720,729,740,749,760,769,780,789,800,809,820,829,840,849,860,869,880,889,900,909,920,929,940,949,960,969,980,989,1000,1009,1020,1029,1040,1049,1060,1069,1080,1089,1100,1109,1120,1129,1140,1149,1160,1169,1180,1189,1200,1209,1220,1229,1240,1249,1260,1269,1280,1289,1300,1310,1320,1330,1340,1350,1360,1370,1380,1390,1400,1410,1420,1430],"direct_wd_grade":"C","direct_wd_h_eff":9.0,"direct_wk_grade":"F","direct_wk_h_eff":17.5,"sample_date":"BART GTFS 2026-12-09","note":"Drops C → F on Sunday due to 8:00 AM Sunday start & 20m base"},{"id":"bart_RICH_EMBR","feed":"BART","platform":"Richmond Platform 1","agency_line":"BART Red + Orange/Yellow","title":"Richmond → Embarcadero","distance_km":31.7,"tier":"Regional","t_fast_min":36.0,"min_dur_min":36.0,"wd_deps":[4,27,291,304,311,324,331,344,351,364,371,384,391,404,411,424,431,444,451,464,471,484,491,504,511,524,531,544,551,564,571,584,591,604,611,624,631,644,651,664,671,684,691,704,711,724,731,744,751,764,771,784,791,804,811,824,831,844,851,864,871,884,891,904,911,924,931,944,951,964,971,984,991,1004,1011,1024,1031,1044,1051,1064,1071,1084,1091,1104,1111,1124,1131,1144,1151,1164,1171,1184,1204,1224,1244,1264,1284,1304,1324,1344,1364,1384,1404,1424],"wk_deps":[4,27,464,471,484,491,504,511,524,531,544,551,564,571,584,591,604,611,624,631,644,651,664,671,684,691,704,711,724,731,744,751,764,771,784,791,804,811,824,831,844,851,864,871,884,891,904,911,924,931,944,951,964,971,984,991,1004,1011,1024,1031,1044,1051,1064,1071,1084,1091,1104,1111,1124,1131,1144,1151,1164,1171,1184,1204,1224,1244,1264,1284,1304,1324,1344,1364,1384,1404,1424],"direct_wd_grade":"F","direct_wd_h_eff":42.6,"direct_wk_grade":"F","direct_wk_h_eff":126.8,"sample_date":"BART GTFS 2026-12-09","note":"MacArthur cross-platform transfer lifts Direct F (42.6m) → B (12.1m)"},{"id":"bart_EMBR_BERY","feed":"BART","platform":"Embarcadero Track E","agency_line":"BART Green + Transfer","title":"Embarcadero → Berryessa BART","distance_km":73.0,"tier":"Regional","t_fast_min":65.0,"min_dur_min":65.0,"wd_deps":[10,31,298,318,338,358,378,398,418,438,458,478,498,518,538,558,578,598,618,638,658,678,698,718,738,758,778,798,818,838,858,878,898,918,938,958,978,998,1018,1038,1058,1078,1098,1118,1138,1158,1178,1189,1209,1229,1249,1269,1289,1310,1330,1350,1370,1390,1410,1430],"wk_deps":[10,31,478,498,518,538,558,578,598,618,638,658,678,698,718,738,758,778,798,818,838,858,878,898,918,938,958,978,998,1018,1038,1058,1078,1098,1118,1138,1158,1178,1189,1209,1229,1249,1269,1289,1310,1330,1350,1370,1390,1410,1430],"direct_wd_grade":"F","direct_wd_h_eff":35.3,"direct_wk_grade":"F","direct_wk_h_eff":111.6,"sample_date":"BART GTFS 2026-12-09","note":"Evening timed transfer lifts Direct F (35.3m) → C (19.9m)"},{"id":"amtrak_NYP_PHL","feed":"Amtrak","platform":"NY Moynihan Tracks 5–16","agency_line":"Amtrak Northeast Corridor","title":"NY Moynihan → Philadelphia","distance_km":145.3,"tier":"Inter-City","t_fast_min":68.0,"min_dur_min":66.0,"wd_deps":[11,310,330,345,350,370,392,415,425,455,500,503,540,568,600,635,666,676,695,715,725,730,745,782,805,835,842,851,877,884,916,963,973,984,1020,1030,1067,1085,1089,1107,1115,1125,1158,1200,1230,1260,1325,1403],"wk_deps":[20,335,350,370,429,469,485,540,549,603,608,665,680,740,745,770,802,835,840,845,875,904,920,965,1020,1023,1037,1085,1109,1141,1197,1201,1279,1403,1438],"direct_wd_grade":"C","direct_wd_h_eff":30.5,"direct_wk_grade":"D","direct_wk_h_eff":46.2,"sample_date":"AMTRAK GTFS 2026-12-09","note":"48 Pareto trains (Acela + Regional + Keystone); 0.5m shy of B"},{"id":"amtrak_NYP_WAS","feed":"Amtrak","platform":"NY Moynihan Tracks 5–16","agency_line":"Amtrak Northeast Corridor","title":"NY Moynihan → Washington DC","distance_km":361.2,"tier":"Inter-City","t_fast_min":179.0,"min_dur_min":176.0,"wd_deps":[310,345,370,415,425,455,500,503,540,568,600,666,676,715,730,782,805,835,842,877,916,973,984,1020,1085,1089,1107,1125,1158,1200,1403],"wk_deps":[335,370,429,469,485,540,549,603,608,665,680,740,802,835,845,875,920,965,1020,1023,1085,1109,1141,1197,1201,1403],"direct_wd_grade":"C","direct_wd_h_eff":39.7,"direct_wk_grade":"D","direct_wk_h_eff":46.6,"sample_date":"AMTRAK GTFS 2026-12-09","note":"Balanced C weekday / D Saturday morning service gaps"},{"id":"amtrak_SJC_SAC","feed":"Amtrak","platform":"San Jose Diridon Tracks 1–2","agency_line":"Amtrak Capitol Corridor","title":"SJ Diridon → Sacramento","distance_km":214.9,"tier":"Inter-City","t_fast_min":186.0,"min_dur_min":186.0,"wd_deps":[558,698,815,1070,1157,1225,1315,1378],"wk_deps":[710,830,950,1070,1190,1250,1385],"direct_wd_grade":"F","direct_wd_h_eff":143.2,"direct_wk_grade":"F","direct_wk_h_eff":143.5,"sample_date":"AMTRAK GTFS 2026-12-09","note":"8 daily rail trips; long midday/evening gaps yield F all week"},{"id":"shinkansen_osaka_tokyo","feed":"Curated Benchmark","platform":"Shin-Osaka Tracks 23–27","agency_line":"Tokaido Shinkansen","title":"Shin-Osaka → Tokyo","distance_km":515.4,"tier":"Inter-City","t_fast_min":145.0,"min_dur_min":142.0,"wd_deps":[360,370,380,390,400,410,420,430,440,450,455,460,465,470,475,480,485,490,495,500,505,510,515,520,525,530,535,540,545,550,555,560,565,570,578,586,594,602,610,618,626,634,642,650,658,666,674,682,690,698,706,714,722,730,738,746,754,762,770,778,786,794,802,810,818,826,834,842,850,858,866,874,882,890,898,906,914,922,930,938,946,954,962,967,972,977,982,987,992,997,1002,1007,1012,1017,1022,1027,1032,1037,1042,1047,1052,1057,1062,1067,1072,1077,1082,1087,1092,1097,1102,1107,1112,1117,1122,1127,1132,1137,1142,1147,1152,1157,1162,1167,1172,1180,1188,1196,1204,1212,1220,1228,1236,1244,1252,1260,1268,1276,1284],"wk_deps":[360,370,380,390,400,410,420,430,440,450,460,470,480,488,495,502,510,518,525,532,540,548,555,562,570,578,585,592,600,608,615,622,630,638,645,652,660,668,675,682,690,698,705,712,720,728,735,742,750,758,765,772,780,788,795,802,810,818,825,832,840,848,855,862,870,878,885,892,900,908,915,922,930,938,945,952,960,968,975,982,990,998,1005,1012,1020,1028,1035,1042,1050,1058,1065,1072,1080,1088,1095,1102,1110,1118,1125,1132,1140,1149,1158,1167,1176,1185,1194,1203,1212,1221,1230,1239,1248,1257,1266,1275,1284],"direct_wd_grade":"A","direct_wd_h_eff":7.2,"direct_wk_grade":"A","direct_wk_h_eff":8.1,"sample_date":"CURATED TIMETABLE BENCHMARK","note":"Nozomi + Hikari 5–10m all day across 06:00–21:24 window"}]};
+
+// ===================== SPEC-EXACT WAITGRADE ENGINE =====================
+const TIERS = {
+  "Urban":         { label: "Urban",         dist: "< 20 km",     cutoffs: [[4,"A"],  [7,"B"],  [10,"C"], [15,"D"]] },
+  "Regional":      { label: "Regional",      dist: "20–100 km",  cutoffs: [[8,"A"],  [15,"B"], [20,"C"], [30,"D"]] },
+  "Inter-City":    { label: "Inter-City",    dist: "100–550 km", cutoffs: [[15,"A"], [30,"B"], [45,"C"], [90,"D"]] },
+  "Long-Distance": { label: "Long-Distance", dist: "> 550 km",   cutoffs: [[30,"A"], [60,"B"], [90,"C"], [180,"D"]] },
+};
+
+const GRADE_STYLE = {
+  "A": { bg: "#007A3D", fg: "#FFFFFF", soft: "#E6F2EB", word: "World-Class" },
+  "B": { bg: "#005EA5", fg: "#FFFFFF", soft: "#E5EFF7", word: "Great" },
+  "C": { bg: "#E5A000", fg: "#0B0D10", soft: "#FCF3DB", word: "Solid" },
+  "D": { bg: "#D45500", fg: "#FFFFFF", soft: "#FBECE3", word: "Inconvenient" },
+  "F": { bg: "#C41E22", fg: "#FFFFFF", soft: "#F9E6E7", word: "Minimal" },
+};
+
+function tierForDistance(km) {
+  if (km < 20) return "Urban";
+  if (km < 100) return "Regional";
+  if (km <= 550) return "Inter-City";
+  return "Long-Distance";
+}
+
+function gradeForHEff(hEff, tierName) {
+  if (!Number.isFinite(hEff)) return "F";
+  for (const [lim, letter] of TIERS[tierName].cutoffs) {
+    if (hEff <= lim + 1e-9) return letter;
+  }
+  return "F";
+}
+
+function computeHEff(depsMod1440, tFastMin, tierName) {
+  const W = Math.max(720, 1080 - tFastMin);
+  const M = 1440 - W;
+  const set = new Set();
+  for (const d of depsMod1440) {
+    set.add(Math.round((((d % 1440) + 1440) % 1440) * 1e4) / 1e4);
+  }
+  const raw = Array.from(set).sort((a, b) => a - b);
+  const n = raw.length;
+  if (n === 0) return { countRaw: 0, hEff: Infinity, grade: "F", is247: false, W, M, excised: null, deps: [] };
+  if (n === 1) return { countRaw: 1, hEff: W, grade: gradeForHEff(W, tierName), is247: false, W, M, excised: [(raw[0]+1)%1440, (raw[0]+1+M)%1440], deps: raw };
+
+  const rawGaps = [];
+  for (let i = 0; i < n - 1; i++) rawGaps.push(raw[i + 1] - raw[i]);
+  rawGaps.push(1440 - raw[n - 1] + raw[0]);
+  const maxRawGap = Math.max(...rawGaps);
+  const is247 = (tierName === "Urban" && maxRawGap <= 30 + 1e-6) || (tierName === "Regional" && maxRawGap <= 60 + 1e-6);
+
+  if (M <= 1e-6) {
+    let sumSq = 0;
+    for (const g of rawGaps) sumSq += g * g;
+    const hEff = sumSq / W;
+    return { countRaw: n, hEff, grade: gradeForHEff(hEff, tierName), is247, W, M, excised: [0, 0], deps: raw };
+  }
+
+  const candSet = new Set();
+  for (const t of raw) {
+    candSet.add(Math.round(t * 1e4) / 1e4);
+    candSet.add(Math.round((((t - M) % 1440 + 1440) % 1440) * 1e4) / 1e4);
+  }
+  let bestSumSq = Infinity, bestA = 0;
+  for (const a of candSet) {
+    const posSet = new Set();
+    for (const t of raw) {
+      const u = ((t - a) % 1440 + 1440) % 1440;
+      if (u > 1e-6 && u < M - 1e-6) continue;
+      posSet.add(Math.round(((u <= 1e-6 || Math.abs(u - 1440) <= 1e-6) ? 0 : (u - M)) * 1e4) / 1e4);
+    }
+    const pos = Array.from(posSet).sort((x, y) => x - y);
+    if (!pos.length) continue;
+    let sq = 0;
+    if (pos.length === 1) sq = W * W;
+    else {
+      for (let i = 0; i < pos.length - 1; i++) sq += (pos[i + 1] - pos[i]) ** 2;
+      sq += (W - pos[pos.length - 1] + pos[0]) ** 2;
+    }
+    if (sq < bestSumSq - 1e-9) { bestSumSq = sq; bestA = a; }
+  }
+  const hEff = bestSumSq / W;
+  return { countRaw: n, hEff, grade: gradeForHEff(hEff, tierName), is247, W, M, excised: [bestA, (bestA + M) % 1440], deps: raw };
+}
+
+function evaluateCaltrainOD(origIdx, destIdx, dayName) {
+  const ct = STUDIO_DATA.caltrain_live;
+  const distKm = Math.round(Math.abs(ct.stations[destIdx][4] - ct.stations[origIdx][4]) * 10) / 10;
+  const tier = tierForDistance(distKm);
+  let tlist = ct.trips[dayName];
+  if (typeof tlist === "string") tlist = ct.trips[tlist];
+  const cands = [];
+  for (const [t0, patId] of tlist) {
+    const seq = ct.patterns[patId][1];
+    let oRel = null, dRel = null;
+    for (let i = 0; i < seq.length; i++) {
+      if (seq[i][0] === origIdx) oRel = { idx: i, m: seq[i][1] };
+      if (seq[i][0] === destIdx) dRel = { idx: i, m: seq[i][1] };
+    }
+    if (oRel && dRel && oRel.idx < dRel.idx && dRel.m > oRel.m) cands.push([t0 + oRel.m, t0 + dRel.m]);
+  }
+  cands.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const pareto = [];
+  let minArr = Infinity;
+  for (let i = cands.length - 1; i >= 0; i--) {
+    if (cands[i][1] < minArr - 1e-6) { pareto.push(cands[i]); minArr = cands[i][1]; }
+  }
+  pareto.reverse();
+  if (!pareto.length) {
+    return { distKm, tier, minDur: 0, medianDur: 0, tFast: 37, ...computeHEff([], 37, tier) };
+  }
+  const durs = pareto.map(p => p[1] - p[0]).sort((a, b) => a - b);
+  const tFast = durs[Math.max(0, Math.floor(0.10 * (durs.length - 1)))];
+  const medianDur = durs[Math.floor(durs.length / 2)];
+  return { distKm, tier, minDur: durs[0], medianDur, tFast, ...computeHEff(pareto.map(p => p[0] % 1440), tFast, tier) };
+}
+
+function fmtH(val) {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "—";
+  return val >= 100 ? `${Math.round(val)}m` : `${val.toFixed(1)}m`;
+}
+function fmtDur(mins) {
+  const m = Math.round(mins || 0);
+  if (m <= 0) return "—";
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}m`;
+}
+function fmtKm(km) { return km >= 10 ? `${Math.round(km)}km` : `${km.toFixed(1)}km`; }
+function fmtTime(mins) {
+  const m = ((Math.round(mins) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+function logoSvgString(darkBg = false, size = 32) {
+  const bg = darkBg ? "#0B0D10" : "#FFFFFF";
+  const fg = darkBg ? "#FFFFFF" : "#0B0D10";
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;display:block;">
+    <rect x="0" y="0" width="40" height="40" rx="4" fill="${bg}"/>
+    <rect x="7" y="5" width="4.5" height="2" rx="0.5" fill="${fg}"/>
+    <rect x="17.75" y="5" width="4.5" height="2" rx="0.5" fill="#E5A000"/>
+    <rect x="28.5" y="5" width="4.5" height="2" rx="0.5" fill="${fg}"/>
+    <polygon points="7,8 11.5,8 14.5,22.5 18.2,11 21.8,11 25.5,22.5 28.5,8 33,8 27.5,28 23.8,28 20,16.5 16.2,28 12.5,28" fill="${fg}"/>
+    <rect x="6" y="30.5" width="28" height="3.5" rx="1" fill="#E5A000"/>
+  </svg>`;
+}
+
+function framedWaitBadge(wdG, wkG, darkSurface = false, showLogo = true, compact = false) {
+  const keyline = darkSurface ? "#FFFFFF" : "#0B0D10";
+  const cwd = GRADE_STYLE[wdG.replace("★", "")] || GRADE_STYLE["F"];
+  const cwk = GRADE_STYLE[wkG.replace("★", "")] || GRADE_STYLE["F"];
+  const logo = showLogo ? logoSvgString(false, compact ? 15 : 18) : "";
+  const fs = compact ? "10px" : "11px";
+  const pad = compact ? "2px 6px" : "3px 8px";
+  return `<div class="wg-stamp" style="display:inline-flex;align-items:stretch;border:1.5px solid ${keyline};overflow:hidden;flex-shrink:0;background:#0B0D10;">
+    <span class="wg-mono" style="background:#0B0D10;color:#E5A000;padding:${pad};display:inline-flex;align-items:center;gap:4px;font-size:${fs};font-weight:800;">${logo}<span>WAIT</span></span>
+    <span style="background:${cwd.bg};color:${cwd.fg};padding:${pad};border-left:1.5px solid ${keyline};font-size:${fs};font-weight:800;display:inline-flex;align-items:center;gap:2px;"><span class="wg-mono" style="font-size:8px;opacity:0.9;">WD</span>${wdG}</span>
+    <span style="background:${cwk.bg};color:${cwk.fg};padding:${pad};border-left:1.5px solid ${keyline};font-size:${fs};font-weight:800;display:inline-flex;align-items:center;gap:2px;"><span class="wg-mono" style="font-size:8px;opacity:0.9;">WK</span>${wkG}</span>
+  </div>`;
+}
+
+function framedWaitBadgeSvg({ wdG, wkG, darkSurface = true }) {
+  const keyline = darkSurface ? "#FFFFFF" : "#0B0D10";
+  const cwd = GRADE_STYLE[wdG.replace("★", "")] || GRADE_STYLE["F"];
+  const cwk = GRADE_STYLE[wkG.replace("★", "")] || GRADE_STYLE["F"];
+  return `<svg width="212" height="36" viewBox="0 0 212 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="1" y="1" width="210" height="34" rx="3" fill="#0B0D10" stroke="${keyline}" stroke-width="2"/>
+    <g transform="translate(7,7) scale(0.55)">
+      <rect x="0" y="0" width="40" height="40" rx="4" fill="#FFFFFF"/>
+      <rect x="7" y="5" width="4.5" height="2" fill="#0B0D10"/>
+      <rect x="17.75" y="5" width="4.5" height="2" fill="#E5A000"/>
+      <rect x="28.5" y="5" width="4.5" height="2" fill="#0B0D10"/>
+      <polygon points="7,8 11.5,8 14.5,22.5 18.2,11 21.8,11 25.5,22.5 28.5,8 33,8 27.5,28 23.8,28 20,16.5 16.2,28 12.5,28" fill="#0B0D10"/>
+      <rect x="6" y="30.5" width="28" height="3.5" fill="#E5A000"/>
+    </g>
+    <text x="35" y="22.5" font-family="ui-monospace, monospace" font-size="11.5" font-weight="800" fill="#E5A000">WAIT</text>
+    <rect x="78" y="2" width="66" height="32" fill="${cwd.bg}"/>
+    <line x1="78" y1="2" x2="78" y2="34" stroke="${keyline}" stroke-width="1.5"/>
+    <text x="111" y="22.5" font-family="sans-serif" font-size="13.5" font-weight="800" fill="${cwd.fg}" text-anchor="middle"><tspan font-family="ui-monospace, monospace" font-size="9.5" opacity="0.9">WD </tspan>${wdG}</text>
+    <rect x="144" y="2" width="66" height="32" fill="${cwk.bg}"/>
+    <line x1="144" y1="2" x2="144" y2="34" stroke="${keyline}" stroke-width="1.5"/>
+    <text x="177" y="22.5" font-family="sans-serif" font-size="13.5" font-weight="800" fill="${cwk.fg}" text-anchor="middle"><tspan font-family="ui-monospace, monospace" font-size="9.5" opacity="0.9">WK </tspan>${wkG}</text>
+  </svg>`;
+}
+
+// Clean horizontal route timeline SVG (circular dots ON line, framed grade above, label/time below)
+function timelineRowSvg(stops, width = 980, lineHex = "#005EA5", majorOnly = true) {
+  const nAll = stops.length;
+  const keptIndices = [];
+  for (let i = 0; i < nAll; i++) {
+    if (!majorOnly || stops[i][8] === 1 || i === nAll - 1) keptIndices.push(i);
+  }
+  const vis = keptIndices.map(i => stops[i]);
+  const skipped = keptIndices.slice(0, -1).map((idx, k) => keptIndices[k + 1] - idx > 1);
+
+  const abbr = {
+    "Downtown Santa Clara": "Dtwn Santa Clara", "South San Francisco": "So. SF",
+    "California Avenue": "Calif. Ave", "Oakland JLS": "Oakland", "San Luis Obispo": "San Luis Ob.",
+    "Santa Barbara": "Santa Barb.", "Mountain View": "Mtn. View", "Kansai Airport (KIX)": "Kansai Airpt",
+    "Kagoshima-Chuo": "Kagoshima", "Dtwn Morgan Hill": "Morgan Hill", "Monterey & Curtner": "Curtner",
+    "McKee & White": "McKee/White", "McKee & Jackson": "Jackson", "Downtown 1st St": "Downtown",
+    "Downtown 2nd St": "Downtown 2nd", "Metro/Airport": "Metro/Airpt", "Convention Ctr": "Conv. Ctr",
+  };
+
+  const h = 64;
+  const xl = 56, xr = width - 58;
+  const n = vis.length;
+  const step = n > 1 ? (xr - xl) / (n - 1) : 0;
+  const y = 32;
+  let parts = [];
+
+  parts.push(n > 1
+    ? `<line x1="${xl}" y1="${y}" x2="${xr}" y2="${y}" stroke="${lineHex}" stroke-width="3.5" stroke-linecap="round"/>`
+    : `<line x1="${xl - 16}" y1="${y}" x2="${xl + 40}" y2="${y}" stroke="${lineHex}" stroke-width="3.5" stroke-linecap="round"/>`);
+
+  vis.forEach((st, k) => {
+    const [sname, skm, sdur, swd] = st;
+    const cx = n > 1 ? xl + k * step : xl + 20;
+    const cwd = GRADE_STYLE[swd.replace("★", "")] || GRADE_STYLE["F"];
+
+    if (k < skipped.length && skipped[k] && n > 1) {
+      const mx = cx + step * 0.5;
+      parts.push(`<circle cx="${(mx - 3).toFixed(1)}" cy="${y}" r="1.4" fill="#FFFFFF"/><circle cx="${(mx + 3).toFixed(1)}" cy="${y}" r="1.4" fill="#FFFFFF"/>`);
+    }
+
+    parts.push(`<rect x="${(cx - 11).toFixed(1)}" y="${y - 25}" width="22" height="15" rx="2.5" fill="${cwd.bg}" stroke="#0B0D10" stroke-width="1.3"/><text x="${cx.toFixed(1)}" y="${y - 14}" font-size="10" font-weight="800" fill="${cwd.fg}" text-anchor="middle">${swd}</text>`);
+    parts.push(`<circle cx="${cx.toFixed(1)}" cy="${y}" r="${k === n - 1 ? 5.5 : 4.5}" fill="#FFFFFF" stroke="#0B0D10" stroke-width="2.2"/>`);
+
+    const rawLbl = abbr[sname] || sname;
+    const shortLbl = (!majorOnly && vis.length > 14) ? rawLbl.slice(0, 10) : rawLbl;
+    const escLbl = shortLbl.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    parts.push(`<text x="${cx.toFixed(1)}" y="${y + 18}" font-size="${(!majorOnly && vis.length > 14) ? 7.8 : 9.2}" font-weight="${k === n - 1 ? 800 : 600}" fill="#0B0D10" text-anchor="middle">${escLbl}</text>`);
+    if (sdur > 0) parts.push(`<text x="${cx.toFixed(1)}" y="${y + 28}" font-size="8" font-weight="600" fill="#64748B" text-anchor="middle" class="wg-mono">${fmtDur(sdur)}</text>`);
+  });
+
+  return `<svg viewBox="0 0 ${width} ${h}" style="width:100%;height:auto;display:block;">${parts.join("")}</svg>`;
+}
+
+function buildStandaloneSlimStripSvg({ trackLabel, routeName, wdGrade, wkGrade, stops, lineHex = "#0B0D10" }) {
+  const totalW = 1280, hdrW = 264, bodyW = totalW - hdrW, totalH = 88;
+  const cwd = GRADE_STYLE[wdGrade.replace("★", "")] || GRADE_STYLE["F"];
+  const cwk = GRADE_STYLE[wkGrade.replace("★", "")] || GRADE_STYLE["F"];
+  const nAll = stops.length;
+  const kept = [];
+  for (let i = 0; i < nAll; i++) if (stops[i][8] === 1 || i === nAll - 1) kept.push(i);
+  const vis = kept.map(i => stops[i]);
+  const skipped = kept.slice(0, -1).map((idx, k) => kept[k + 1] - idx > 1);
+  const n = vis.length;
+  const xl = 50, xr = bodyW - 54;
+  const step = n > 1 ? (xr - xl) / (n - 1) : 0;
+  const y = 44;
+
+  let parts = [];
+  parts.push(n > 1
+    ? `<line x1="${xl}" y1="${y}" x2="${xr}" y2="${y}" stroke="${lineHex}" stroke-width="3.5" stroke-linecap="round"/>`
+    : `<line x1="${xl - 10}" y1="${y}" x2="${xl + 36}" y2="${y}" stroke="${lineHex}" stroke-width="3.5"/>`);
+
+  vis.forEach((st, k) => {
+    const [sname, , sdur, swd] = st;
+    const cx = n > 1 ? xl + k * step : xl + 20;
+    const sc = GRADE_STYLE[swd.replace("★", "")] || GRADE_STYLE["F"];
+    if (k < skipped.length && skipped[k] && n > 1) {
+      const mx = cx + step * 0.5;
+      parts.push(`<circle cx="${(mx - 3).toFixed(1)}" cy="${y}" r="1.4" fill="#FFFFFF"/><circle cx="${(mx + 3).toFixed(1)}" cy="${y}" r="1.4" fill="#FFFFFF"/>`);
+    }
+    parts.push(`<rect x="${(cx - 11).toFixed(1)}" y="${y - 25}" width="22" height="15" rx="2.5" fill="${sc.bg}" stroke="#0B0D10" stroke-width="1.3"/><text x="${cx.toFixed(1)}" y="${y - 14}" font-family="sans-serif" font-size="10" font-weight="800" fill="${sc.fg}" text-anchor="middle">${swd}</text>`);
+    parts.push(`<circle cx="${cx.toFixed(1)}" cy="${y}" r="${k === n - 1 ? 5.5 : 4.5}" fill="#FFFFFF" stroke="#0B0D10" stroke-width="2.2"/>`);
+    const esc = sname.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    parts.push(`<text x="${cx.toFixed(1)}" y="${y + 18}" font-family="sans-serif" font-size="9.5" font-weight="${k === n - 1 ? 800 : 600}" fill="#0B0D10" text-anchor="middle">${esc}</text>`);
+    if (sdur > 0) parts.push(`<text x="${cx.toFixed(1)}" y="${y + 29}" font-family="ui-monospace, monospace" font-size="8" font-weight="600" fill="#64748B" text-anchor="middle">${fmtDur(sdur)}</text>`);
+  });
+
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return `<svg width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;">
+    <defs><clipPath id="stripHdr"><rect x="4" y="2" width="${hdrW - 10}" height="${totalH - 4}"/></clipPath></defs>
+    <rect x="1.5" y="1.5" width="${totalW - 3}" height="${totalH - 3}" rx="4" fill="#FFFFFF" stroke="#0B0D10" stroke-width="2.5"/>
+    <path d="M4,1.5 H${hdrW} V${totalH - 1.5} H4 A2.5,2.5 0 0 1 1.5,${totalH - 4} V4 A2.5,2.5 0 0 1 4,1.5 Z" fill="#0B0D10"/>
+    <g clip-path="url(#stripHdr)">
+      <text x="14" y="22" font-family="ui-monospace, monospace" font-size="9" font-weight="700" fill="#E5A000">${esc(trackLabel)}</text>
+      <text x="14" y="42" font-family="sans-serif" font-size="14.5" font-weight="800" fill="#FFFFFF">${esc(routeName)}</text>
+    </g>
+    <g transform="translate(14, 52)">
+      <rect x="0" y="0" width="166" height="24" rx="3" fill="#0B0D10" stroke="#FFFFFF" stroke-width="1.2"/>
+      <text x="8" y="15.5" font-family="ui-monospace, monospace" font-size="9" font-weight="800" fill="#E5A000">WAIT</text>
+      <rect x="44" y="1" width="60" height="22" fill="${cwd.bg}"/>
+      <text x="74" y="15.5" font-family="sans-serif" font-size="11" font-weight="800" fill="${cwd.fg}" text-anchor="middle"><tspan font-family="ui-monospace, monospace" font-size="8">WD </tspan>${esc(wdGrade)}</text>
+      <rect x="104" y="1" width="61" height="22" fill="${cwk.bg}"/>
+      <line x1="104" y1="1" x2="104" y2="23" stroke="#FFFFFF" stroke-width="1"/>
+      <text x="134.5" y="15.5" font-family="sans-serif" font-size="11" font-weight="800" fill="${cwk.fg}" text-anchor="middle"><tspan font-family="ui-monospace, monospace" font-size="8">WK </tspan>${esc(wkGrade)}</text>
+    </g>
+    <g transform="translate(${hdrW}, 0)">${parts.join("")}</g>
+  </svg>`;
+}
+
+// Website-only 24h departure timeline SVG + gap calculator
+function departureTimelineSvg(res, tickColor) {
+  const Wp = 540, Hp = 76, padL = 10, padR = 10, plotW = Wp - padL - padR;
+  const xm = m => padL + (m / 1440) * plotW;
+  let shades = "";
+  if (res.excised) {
+    const [es, ee] = res.excised;
+    if (es > ee) {
+      shades += `<rect x="${xm(es).toFixed(1)}" y="10" width="${(xm(1440) - xm(es)).toFixed(1)}" height="32" fill="url(#wgHatch)"/>`;
+      shades += `<rect x="${xm(0).toFixed(1)}" y="10" width="${(xm(ee) - xm(0)).toFixed(1)}" height="32" fill="url(#wgHatch)"/>`;
+    } else shades += `<rect x="${xm(es).toFixed(1)}" y="10" width="${(xm(ee) - xm(es)).toFixed(1)}" height="32" fill="url(#wgHatch)"/>`;
+  }
+  let hrs = "";
+  for (const hr of [0, 3, 6, 9, 12, 15, 18, 21, 24]) {
+    const xh = xm(hr * 60);
+    hrs += `<line x1="${xh.toFixed(1)}" y1="8" x2="${xh.toFixed(1)}" y2="46" stroke="#94A3B8" stroke-width="1"/>`;
+    hrs += `<text x="${xh.toFixed(1)}" y="61" font-size="9.5" font-weight="700" fill="#334155" text-anchor="${hr===0?'start':(hr===24?'end':'middle')}" class="wg-mono">${String(hr).padStart(2,"0")}:00</text>`;
+  }
+  let ticks = "";
+  for (const d of res.deps) {
+    let inExc = false;
+    if (res.excised) { const [es, ee] = res.excised; inExc = es > ee ? (d > es || d < ee) : (es < d && d < ee); }
+    ticks += `<line x1="${xm(d).toFixed(1)}" y1="12" x2="${xm(d).toFixed(1)}" y2="40" stroke="${inExc ? "#64748B" : tickColor}" stroke-width="2"/>`;
+  }
+  return `<svg viewBox="0 0 ${Wp} ${Hp}" style="width:100%;height:auto;display:block;">
+    <defs><pattern id="wgHatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#E2E8F0"/><line x1="0" y1="0" x2="0" y2="6" stroke="#94A3B8" stroke-width="2"/></pattern></defs>
+    <rect x="${padL}" y="10" width="${plotW}" height="32" fill="#FFFFFF" stroke="#0B0D10" stroke-width="1.6"/>
+    ${shades}${hrs}${ticks}
+    <rect x="${xm(50).toFixed(1)}" y="18" width="106" height="16" rx="2" fill="#FFFFFF" stroke="#64748B" stroke-width="1"/>
+    <text x="${(xm(50)+53).toFixed(1)}" y="29" font-size="8.5" font-weight="700" fill="#0B0D10" text-anchor="middle" class="wg-mono">MAINT (M=${Math.round(res.M)}m)</text>
+  </svg>`;
+}
+
+function findNextTarget(res, tierName) {
+  const cutoffs = TIERS[tierName].cutoffs;
+  const g = res.grade;
+  if (g === "A") return "<b>Already Grade A</b> (World-Class). Maintain consistent clockface headways and span.";
+  const idxMap = { "F": 3, "D": 2, "C": 1, "B": 0 };
+  const [targetLimit, targetLetter] = cutoffs[idxMap[g]];
+  if (res.deps.length >= 2 && res.excised) {
+    const [es] = res.excised, M = res.M, W = res.W;
+    const active = [];
+    for (const t of res.deps) {
+      const u = ((t - es) % 1440 + 1440) % 1440;
+      if (u <= 1e-6 || u >= M - 1e-6) active.push(u <= 1e-6 ? 0 : u - M);
+    }
+    const uniq = Array.from(new Set(active)).sort((a, b) => a - b);
+    let maxGap = 0, maxMidAbs = 360;
+    for (let i = 0; i < uniq.length; i++) {
+      const gSize = i < uniq.length - 1 ? uniq[i + 1] - uniq[i] : W - uniq[uniq.length - 1] + uniq[0];
+      if (gSize > maxGap) { maxGap = gSize; maxMidAbs = (es + M + uniq[i] + gSize / 2) % 1440; }
+    }
+    const sim1 = computeHEff([...res.deps, maxMidAbs], 1080 - res.W, tierName);
+    if (sim1.grade === targetLetter || sim1.grade < g) {
+      return `<b>${(res.hEff - targetLimit).toFixed(1)}m over ${targetLetter} cutoff (≤ ${targetLimit}m).</b> Adding 1 trip at <b>${fmtTime(maxMidAbs)}</b> (splitting ${Math.round(maxGap)}m gap) reaches <b>${sim1.grade} (${sim1.hEff.toFixed(1)}m)</b>.`;
+    }
+  }
+  if (!Number.isFinite(res.hEff)) return `No service on this day. Run ≤ ${targetLimit}m headways across W = ${Math.round(res.W / 60)}h+ span to reach <b>${targetLetter}</b>.`;
+  return `<b>${(res.hEff - targetLimit).toFixed(1)}m over ${targetLetter} cutoff (≤ ${targetLimit}m).</b> Run balanced <b>${targetLimit}m</b> all-day departures to reach <b>${targetLetter}</b>.`;
+}
+
+// ===================== STATE =====================
+const STATE = {
+  tab: "posters",
+  // Tab 1: Per-Service & Per-Track
+  posterMode: "service", // "service" | "track"
+  servicePreset: "diridon_caltrain_nb",
+  serviceCaltrainOrig: 23,
+  serviceCaltrainDir: "nb",
+  showTransfers: true,
+  colsMode: 2,
+  trackBoardId: "diridon_tracks_1_2",
+  paperSize: "letter",
+  // Tab 2: Station-Wide
+  stationKey: "san_jose_diridon",
+  stationPaper: "tabloid",
+  stationMajorOnly: true,
+  // Tab 3: Strips & Digital
+  subTab3: "strips", // "strips" | "digital"
+  stripPreset: "diridon_caltrain_nb",
+  stripCtOrig: 23,
+  stripCtDir: "nb",
+  stripLayout: "single",
+  badgeBg: "#B91C1C",
+  badgeFg: "#FFFFFF",
+  badgeTitle: "Track 4 · Northbound Express & Local",
+  badgeKicker: "AGENCY SIGN HEADER",
+  badgeWd: "D",
+  badgeWk: "F",
+  // Tab 4: Personal Journey & What-If (Web)
+  journeyMode: "caltrain",
+  ctOrig: 19,
+  ctDest: 4,
+  featId: "bart_RICH_EMBR",
+  whatIfMode: "actual",
+  custom: { title: "Local Neighborhood BRT", mode: "BRT", distKm: 11.5, runtimeMin: 32, startHr: 5.5, endHr: 23.5, wdPeakHwy: 10, wdOffHwy: 15, wkHwy: 20 },
+};
+
+function updatePageRule() {
+  const rule = document.getElementById("dynamicPageRule");
+  if (STATE.tab === "station") {
+    rule.textContent = `@page { size: ${STATE.stationPaper === "a3" ? "A3 landscape" : "tabloid landscape"}; margin: 8mm; }`;
+  } else if (STATE.tab === "strips") {
+    rule.textContent = `@page { size: letter landscape; margin: 8mm; }`;
+  } else {
+    rule.textContent = `@page { size: ${STATE.paperSize === "a4" ? "A4 portrait" : "letter portrait"}; margin: 10mm; }`;
+  }
+}
+
+function showToast(msg) {
+  const el = document.getElementById("actionToast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(window.__wgToast);
+  window.__wgToast = setTimeout(() => el.classList.add("hidden"), 2800);
+}
+
+function triggerSvgDownload(filename, svgMarkup) {
+  const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Downloaded ${filename}`);
+}
+
+// Compute live Caltrain row & stops from any origin station
+function buildDynamicCaltrainHub(stIdx) {
+  const ct = STUDIO_DATA.caltrain_live;
+  const st = ct.stations[stIdx];
+  const majorSet = new Set(["san_francisco","san_bruno","place_MLBR","san_mateo","hillsdale","redwood_city","palo_alto","mountain_view","sunnyvale","santa_clara","sj_diridon","tamien","blossom_hill","morgan_hill","gilroy"]);
+
+  const buildDir = (indices, routeTitle, trackName, destName) => {
+    const stops = indices.map(i => {
+      const wd = evaluateCaltrainOD(stIdx, i, "weekday");
+      const wk = evaluateCaltrainOD(stIdx, i, "sunday");
+      const sid = ct.stations[i][0];
+      const name = ct.stations[i][1] + (["broadway", "college_park"].includes(sid) ? "*" : "");
+      return [name, wd.distKm, wd.medianDur || wk.medianDur, wd.grade, wd.hEff, wk.grade, wk.hEff, wd.countRaw, majorSet.has(sid) ? 1 : 0, ct.transfers[sid] || ""];
+    });
+    const last = stops[stops.length - 1];
+    return {
+      mode: "RAIL", track: trackName, route: routeTitle, destination: destName,
+      tier: tierForDistance(last[1]), distance_km: last[1], wd_grade: last[3], wd_h_eff: last[4], wd_count: last[7],
+      wk_grade: last[5], wk_h_eff: last[6], wk_count: last[7], note: `→ ${destName}`, stops
+    };
+  };
+
+  const rows = [];
+  if (stIdx > 0) {
+    const nbIdx = [];
+    for (let i = stIdx - 1; i >= 0; i--) nbIdx.push(i);
+    rows.push(buildDir(nbIdx, "Caltrain Northbound", "Track NB", "San Francisco"));
+  }
+  if (stIdx < ct.stations.length - 1) {
+    const sbIdx = [];
+    for (let i = stIdx + 1; i < ct.stations.length; i++) sbIdx.push(i);
+    rows.push(buildDir(sbIdx, "Caltrain Southbound", "Track SB", ct.stations[ct.stations.length - 1][1]));
+  }
+  return { station_name: `${st[1]} Caltrain Station`, location: `Caltrain Live GTFS (${ct.dates.weekday})`, rows };
+}
+
+function getServicePresetObj() {
+  const dir = STUDIO_DATA.station_hubs.san_jose_diridon.rows;
+  const osa = STUDIO_DATA.station_hubs.shin_osaka.rows;
+  if (STATE.servicePreset === "caltrain_dynamic") {
+    const ct = STUDIO_DATA.caltrain_live;
+    const hub = buildDynamicCaltrainHub(STATE.serviceCaltrainOrig);
+    const r = hub.rows.find(x => STATE.serviceCaltrainDir === "nb" ? x.route.includes("Northbound") : x.route.includes("Southbound")) || hub.rows[0];
+    return { station: ct.stations[STATE.serviceCaltrainOrig][1], track: r.track, row: r };
+  }
+  const map = {
+    diridon_caltrain_nb: { station: "San Jose Diridon", track: "Track 4", row: dir.find(r => r.route === "Caltrain Mainline (NB)") },
+    diridon_capitol:     { station: "San Jose Diridon", track: "Tracks 1–2", row: dir.find(r => r.route === "Amtrak Capitol Corridor") },
+    diridon_coast:       { station: "San Jose Diridon", track: "Tracks 1–2", row: dir.find(r => r.route === "Amtrak Coast Starlight") },
+    diridon_rapid500:    { station: "San Jose Diridon", track: "Bay 12", row: dir.find(r => r.route === "VTA Rapid 500") },
+    diridon_green_nb:    { station: "San Jose Diridon", track: "LRT Track 2", row: dir.find(r => r.route === "VTA Green Line (NB)") },
+    osaka_tokaido:       { station: "Shin-Osaka Station", track: "Tracks 23–27", row: osa.find(r => r.route === "Tokaido Shinkansen" && r.destination.includes("Tokyo")) },
+    osaka_sanyo:         { station: "Shin-Osaka Station", track: "Tracks 20–22", row: osa.find(r => r.route === "Sanyo Shinkansen") },
+  };
+  return map[STATE.servicePreset] || map.diridon_caltrain_nb;
+}
+
+// ===================== RENDER CONTROLS & PREVIEW =====================
+function renderPostersTab() {
+  const ctOpts = STUDIO_DATA.caltrain_live.stations.map((s, idx) => `<option value="${idx}" ${STATE.serviceCaltrainOrig === idx ? "selected" : ""}>${s[1]}</option>`).join("");
+  const subCls = m => `px-2.5 py-1 rounded border text-xs font-semibold cursor-pointer ${STATE.posterMode === m ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]" : "bg-[var(--background)] text-[var(--foreground)] border-[var(--border)]"}`;
+
+  const modeControls = STATE.posterMode === "service" ? `
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Service Route</span>
+        <select id="ctlSvcPreset" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="diridon_caltrain_nb" ${STATE.servicePreset === "diridon_caltrain_nb" ? "selected" : ""}>Diridon Track 4 · Caltrain NB</option>
+          <option value="caltrain_dynamic" ${STATE.servicePreset === "caltrain_dynamic" ? "selected" : ""}>Caltrain Live From Any Station</option>
+          <option value="diridon_capitol" ${STATE.servicePreset === "diridon_capitol" ? "selected" : ""}>Diridon · Amtrak Capitol Corridor</option>
+          <option value="diridon_coast" ${STATE.servicePreset === "diridon_coast" ? "selected" : ""}>Diridon · Amtrak Coast Starlight (F)</option>
+          <option value="diridon_rapid500" ${STATE.servicePreset === "diridon_rapid500" ? "selected" : ""}>Diridon · VTA Rapid 500</option>
+          <option value="diridon_green_nb" ${STATE.servicePreset === "diridon_green_nb" ? "selected" : ""}>Diridon · VTA Green Line NB</option>
+          <option value="osaka_tokaido" ${STATE.servicePreset === "osaka_tokaido" ? "selected" : ""}>Shin-Osaka · Tokaido Shinkansen</option>
+          <option value="osaka_sanyo" ${STATE.servicePreset === "osaka_sanyo" ? "selected" : ""}>Shin-Osaka · Sanyo Shinkansen</option>
+        </select>
+      </label>
+      ${STATE.servicePreset === "caltrain_dynamic" ? `
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Station</span>
+          <select id="ctlSvcCtOrig" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">${ctOpts}</select>
+        </label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Dir</span>
+          <select id="ctlSvcCtDir" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+            <option value="nb" ${STATE.serviceCaltrainDir === "nb" ? "selected" : ""}>NB → SF</option>
+            <option value="sb" ${STATE.serviceCaltrainDir === "sb" ? "selected" : ""}>SB → Gilroy</option>
+          </select>
+        </label>
+      </div>` : `
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Stop Layout</span>
+        <select id="ctlColsMode" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="2" ${STATE.colsMode === 2 ? "selected" : ""}>2 Columns (Compact A4/Letter)</option>
+          <option value="1" ${STATE.colsMode === 1 ? "selected" : ""}>1 Column (Single Track List)</option>
+        </select>
+      </label>`}
+      <label class="flex items-center gap-2 pb-1.5 cursor-pointer select-none">
+        <input id="ctlShowXfers" type="checkbox" ${STATE.showTransfers ? "checked" : ""} class="rounded"/>
+        <span class="font-semibold">Show Transfer Tags</span>
+      </label>
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Paper Size</span>
+        <select id="ctlPaperSize" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="letter" ${STATE.paperSize === "letter" ? "selected" : ""}>US Letter (8.5 × 11 in)</option>
+          <option value="a4" ${STATE.paperSize === "a4" ? "selected" : ""}>ISO A4 (210 × 297 mm)</option>
+        </select>
+      </label>
+    </div>` : `
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Multi-Service Track Poster</span>
+        <select id="ctlTrackBoard" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="diridon_tracks_1_2" ${STATE.trackBoardId === "diridon_tracks_1_2" ? "selected" : ""}>San Jose Diridon Tracks 1–2 (Capitol Corridor · ACE · Coast Starlight)</option>
+          <option value="osaka_shinkansen" ${STATE.trackBoardId === "osaka_shinkansen" ? "selected" : ""}>Shin-Osaka Tracks 20–27 (Tokaido · Sanyo · Kyushu Shinkansen)</option>
+        </select>
+      </label>
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Paper Size</span>
+        <select id="ctlPaperSize" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="letter" ${STATE.paperSize === "letter" ? "selected" : ""}>US Letter (8.5 × 11 in)</option>
+          <option value="a4" ${STATE.paperSize === "a4" ? "selected" : ""}>ISO A4 (210 × 297 mm)</option>
+        </select>
+      </label>
+    </div>`;
+
+  document.getElementById("controlsBar").innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-[var(--border)]">
+      <button id="pmService" type="button" class="${subCls("service")}">Template 01A: Per-Service Poster (1–2 Col Stops + Transfers)</button>
+      <button id="pmTrack" type="button" class="${subCls("track")}">Template 01B: Per-Track Poster (Multi-Service Columns)</button>
+    </div>
+    ${modeControls}
+  `;
+
+  document.getElementById("pmService").addEventListener("click", () => { STATE.posterMode = "service"; renderActive(); });
+  document.getElementById("pmTrack").addEventListener("click", () => { STATE.posterMode = "track"; renderActive(); });
+  document.getElementById("ctlPaperSize").addEventListener("change", e => { STATE.paperSize = e.target.value; updatePageRule(); renderPreviewOnly(); });
+
+  if (STATE.posterMode === "service") {
+    document.getElementById("ctlSvcPreset").addEventListener("change", e => { STATE.servicePreset = e.target.value; renderActive(); });
+    document.getElementById("ctlShowXfers").addEventListener("change", e => { STATE.showTransfers = e.target.checked; renderPreviewOnly(); });
+    if (STATE.servicePreset === "caltrain_dynamic") {
+      document.getElementById("ctlSvcCtOrig").addEventListener("change", e => { STATE.serviceCaltrainOrig = Number(e.target.value); renderPreviewOnly(); });
+      document.getElementById("ctlSvcCtDir").addEventListener("change", e => { STATE.serviceCaltrainDir = e.target.value; renderPreviewOnly(); });
+    } else {
+      document.getElementById("ctlColsMode").addEventListener("change", e => { STATE.colsMode = Number(e.target.value); renderPreviewOnly(); });
+    }
+  } else {
+    document.getElementById("ctlTrackBoard").addEventListener("change", e => { STATE.trackBoardId = e.target.value; renderPreviewOnly(); });
+  }
+  renderPreviewOnly();
+}
+
+function renderStationTab() {
+  const ctOpts = STUDIO_DATA.caltrain_live.stations.map((s, idx) => `<option value="ct_${idx}" ${STATE.stationKey === `ct_${idx}` ? "selected" : ""}>Caltrain Hub: ${s[1]}</option>`).join("");
+  document.getElementById("controlsBar").innerHTML = `
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Station Hub</span>
+        <select id="ctlStationKey" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="san_jose_diridon" ${STATE.stationKey === "san_jose_diridon" ? "selected" : ""}>San Jose Diridon (Multi-Modal Live GTFS)</option>
+          <option value="shin_osaka" ${STATE.stationKey === "shin_osaka" ? "selected" : ""}>Shin-Osaka Station (Curated Benchmark)</option>
+          <optgroup label="Live Caltrain Stations (All 30 Hubs)">${ctOpts}</optgroup>
+        </select>
+      </label>
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Timeline Detail</span>
+        <select id="ctlMajorOnly" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="1" ${STATE.stationMajorOnly ? "selected" : ""}>Major Stations + Terminus (Recommended)</option>
+          <option value="0" ${!STATE.stationMajorOnly ? "selected" : ""}>Show All Stations</option>
+        </select>
+      </label>
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Wide Paper Size</span>
+        <select id="ctlStationPaper" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="tabloid" ${STATE.stationPaper === "tabloid" ? "selected" : ""}>US Tabloid (11 × 17 in)</option>
+          <option value="a3" ${STATE.stationPaper === "a3" ? "selected" : ""}>ISO A3 (297 × 420 mm)</option>
+        </select>
+      </label>
+    </div>`;
+  document.getElementById("ctlStationKey").addEventListener("change", e => { STATE.stationKey = e.target.value; renderPreviewOnly(); });
+  document.getElementById("ctlMajorOnly").addEventListener("change", e => { STATE.stationMajorOnly = e.target.value === "1"; renderPreviewOnly(); });
+  document.getElementById("ctlStationPaper").addEventListener("change", e => { STATE.stationPaper = e.target.value; updatePageRule(); renderPreviewOnly(); });
+  renderPreviewOnly();
+}
+
+function getActiveSlimStrip() {
+  const dir = STUDIO_DATA.station_hubs.san_jose_diridon.rows;
+  const osa = STUDIO_DATA.station_hubs.shin_osaka.rows;
+  if (STATE.stripPreset === "caltrain_dynamic") {
+    const hub = buildDynamicCaltrainHub(STATE.stripCtOrig);
+    const r = hub.rows.find(x => STATE.stripCtDir === "nb" ? x.route.includes("Northbound") : x.route.includes("Southbound")) || hub.rows[0];
+    return {
+      trackLabel: `${hub.station_name.replace(" Caltrain Station", "").toUpperCase()} · ${r.track.toUpperCase()}`,
+      routeName: `${r.route} → ${r.destination}`,
+      wdGrade: r.wd_grade, wkGrade: r.wk_grade, stops: r.stops, lineHex: "#0B0D10"
+    };
+  }
+  const map = {
+    diridon_caltrain_nb: { trackLabel: "DIRIDON · TRACK 4", routeName: "Caltrain Mainline (NB)", hex: "#0B0D10", row: dir.find(r => r.route === "Caltrain Mainline (NB)") },
+    diridon_capitol:     { trackLabel: "DIRIDON · TRACKS 1–2", routeName: "Amtrak Capitol Corridor", hex: "#005EA5", row: dir.find(r => r.route === "Amtrak Capitol Corridor") },
+    diridon_coast:       { trackLabel: "DIRIDON · TRACKS 1–2", routeName: "Amtrak Coast Starlight", hex: "#005EA5", row: dir.find(r => r.route === "Amtrak Coast Starlight") },
+    diridon_rapid500:    { trackLabel: "DIRIDON · BAY 12", routeName: "VTA Rapid 500 → Berryessa", hex: "#0F766E", row: dir.find(r => r.route === "VTA Rapid 500") },
+    diridon_green_nb:    { trackLabel: "DIRIDON · LRT TRK 2", routeName: "VTA Green Line (NB)", hex: "#007A3D", row: dir.find(r => r.route === "VTA Green Line (NB)") },
+    shinkansen_tokaido:  { trackLabel: "SHIN-OSAKA · TRKS 23–27", routeName: "Tokaido Shinkansen → Tokyo", hex: "#005EA5", row: osa.find(r => r.route === "Tokaido Shinkansen" && r.destination.includes("Tokyo")) },
+    shinkansen_sanyo:    { trackLabel: "SHIN-OSAKA · TRKS 20–22", routeName: "Sanyo Shinkansen → Hiroshima", hex: "#005EA5", row: osa.find(r => r.route === "Sanyo Shinkansen") },
+  };
+  const cfg = map[STATE.stripPreset] || map.diridon_caltrain_nb;
+  return { trackLabel: cfg.trackLabel, routeName: cfg.row.route, wdGrade: cfg.row.wd_grade, wkGrade: cfg.row.wk_grade, stops: cfg.row.stops, lineHex: cfg.hex };
+}
+
+function renderStripsTab() {
+  const ctOpts = STUDIO_DATA.caltrain_live.stations.map((s, idx) => `<option value="${idx}" ${STATE.stripCtOrig === idx ? "selected" : ""}>${s[1]}</option>`).join("");
+  const subCls = m => `px-2.5 py-1 rounded border text-xs font-semibold cursor-pointer ${STATE.subTab3 === m ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]" : "bg-[var(--background)] text-[var(--foreground)] border-[var(--border)]"}`;
+
+  const inner = STATE.subTab3 === "strips" ? `
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Slim Corridor Strip</span>
+        <select id="ctlStripPreset" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="diridon_caltrain_nb" ${STATE.stripPreset === "diridon_caltrain_nb" ? "selected" : ""}>Diridon Track 4 · Caltrain NB</option>
+          <option value="caltrain_dynamic" ${STATE.stripPreset === "caltrain_dynamic" ? "selected" : ""}>Caltrain Live From Any Station</option>
+          <option value="diridon_capitol" ${STATE.stripPreset === "diridon_capitol" ? "selected" : ""}>Diridon · Capitol Corridor</option>
+          <option value="diridon_coast" ${STATE.stripPreset === "diridon_coast" ? "selected" : ""}>Diridon · Coast Starlight (F)</option>
+          <option value="diridon_rapid500" ${STATE.stripPreset === "diridon_rapid500" ? "selected" : ""}>Diridon · VTA Rapid 500</option>
+          <option value="diridon_green_nb" ${STATE.stripPreset === "diridon_green_nb" ? "selected" : ""}>Diridon · VTA Green Line NB</option>
+          <option value="shinkansen_tokaido" ${STATE.stripPreset === "shinkansen_tokaido" ? "selected" : ""}>Shin-Osaka · Tokaido Shinkansen</option>
+          <option value="shinkansen_sanyo" ${STATE.stripPreset === "shinkansen_sanyo" ? "selected" : ""}>Shin-Osaka · Sanyo Shinkansen</option>
+        </select>
+      </label>
+      ${STATE.stripPreset === "caltrain_dynamic" ? `
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Origin</span>
+          <select id="ctlStripCtOrig" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">${ctOpts}</select>
+        </label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Dir</span>
+          <select id="ctlStripCtDir" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+            <option value="nb" ${STATE.stripCtDir === "nb" ? "selected" : ""}>NB</option>
+            <option value="sb" ${STATE.stripCtDir === "sb" ? "selected" : ""}>SB</option>
+          </select>
+        </label>
+      </div>` : `<div class="text-xs text-[var(--muted-foreground)] pb-1.5">Compact ~88px vector strip showing major stops, ride times &amp; route-safe WAIT badge.</div>`}
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Print Layout</span>
+        <select id="ctlStripLayout" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="single" ${STATE.stripLayout === "single" ? "selected" : ""}>Single Slim Strip</option>
+          <option value="6up" ${STATE.stripLayout === "6up" ? "selected" : ""}>6-Up Cut Sheet (Letter / A4)</option>
+        </select>
+      </label>
+      <button id="btnDownloadStrip" type="button" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Download Strip SVG</button>
+    </div>` : `
+    <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+      <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Agency Display Color</span>
+        <select id="ctlBadgeBg" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+          <option value="#B91C1C|#FFFFFF" ${STATE.badgeBg === "#B91C1C" ? "selected" : ""}>Agency Red (#B91C1C)</option>
+          <option value="#0B0D10|#FFFFFF" ${STATE.badgeBg === "#0B0D10" ? "selected" : ""}>Dark LED Board (#0B0D10)</option>
+          <option value="#0D2240|#FFFFFF" ${STATE.badgeBg === "#0D2240" ? "selected" : ""}>Transit Navy (#0D2240)</option>
+          <option value="#065F46|#FFFFFF" ${STATE.badgeBg === "#065F46" ? "selected" : ""}>Metro Green (#065F46)</option>
+          <option value="#FACC15|#0B0D10" ${STATE.badgeBg === "#FACC15" ? "selected" : ""}>Safety Yellow (#FACC15)</option>
+          <option value="#FFFFFF|#0B0D10" ${STATE.badgeBg === "#FFFFFF" ? "selected" : ""}>Pure White (#FFFFFF)</option>
+        </select>
+      </label>
+      <label class="block sm:col-span-2"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Agency Sign Text</span>
+        <input id="ctlBadgeTitle" type="text" value="${STATE.badgeTitle}" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/>
+      </label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">WD</span>
+          <select id="ctlBadgeWd" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">${["A","B","C","D","F"].map(g => `<option ${STATE.badgeWd===g?"selected":""}>${g}</option>`).join("")}</select>
+        </label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">WK</span>
+          <select id="ctlBadgeWk" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">${["A","B","C","D","F"].map(g => `<option ${STATE.badgeWk===g?"selected":""}>${g}</option>`).join("")}</select>
+        </label>
+      </div>
+      <button id="btnDownloadBadgeSvg" type="button" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer">Download Badge SVG</button>
+    </div>`;
+
+  document.getElementById("controlsBar").innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-[var(--border)]">
+      <button id="stStrips" type="button" class="${subCls("strips")}">Template 03: Slim Platform Strips</button>
+      <button id="stDigital" type="button" class="${subCls("digital")}">Template 04: Digital Departure Boards &amp; Drop-In Agency Badges</button>
+    </div>
+    ${inner}`;
+
+  document.getElementById("stStrips").addEventListener("click", () => { STATE.subTab3 = "strips"; renderActive(); });
+  document.getElementById("stDigital").addEventListener("click", () => { STATE.subTab3 = "digital"; renderActive(); });
+
+  if (STATE.subTab3 === "strips") {
+    document.getElementById("ctlStripPreset").addEventListener("change", e => { STATE.stripPreset = e.target.value; renderActive(); });
+    if (STATE.stripPreset === "caltrain_dynamic") {
+      document.getElementById("ctlStripCtOrig").addEventListener("change", e => { STATE.stripCtOrig = Number(e.target.value); renderPreviewOnly(); });
+      document.getElementById("ctlStripCtDir").addEventListener("change", e => { STATE.stripCtDir = e.target.value; renderPreviewOnly(); });
+    }
+    document.getElementById("ctlStripLayout").addEventListener("change", e => { STATE.stripLayout = e.target.value; renderPreviewOnly(); });
+    document.getElementById("btnDownloadStrip").addEventListener("click", () => triggerSvgDownload(`waitgrade_slim_strip_${STATE.stripPreset}.svg`, buildStandaloneSlimStripSvg(getActiveSlimStrip())));
+  } else {
+    document.getElementById("ctlBadgeBg").addEventListener("change", e => {
+      const [bg, fg] = e.target.value.split("|");
+      STATE.badgeBg = bg; STATE.badgeFg = fg; renderPreviewOnly();
+    });
+    document.getElementById("ctlBadgeTitle").addEventListener("input", e => { STATE.badgeTitle = e.target.value; renderPreviewOnly(); });
+    document.getElementById("ctlBadgeWd").addEventListener("change", e => { STATE.badgeWd = e.target.value; renderPreviewOnly(); });
+    document.getElementById("ctlBadgeWk").addEventListener("change", e => { STATE.badgeWk = e.target.value; renderPreviewOnly(); });
+    document.getElementById("btnDownloadBadgeSvg").addEventListener("click", () => {
+      const isDark = STATE.badgeFg === "#FFFFFF";
+      triggerSvgDownload(`waitgrade_badge_${STATE.badgeWd}_${STATE.badgeWk}.svg`, framedWaitBadgeSvg({ wdG: STATE.badgeWd, wkG: STATE.badgeWk, darkSurface: isDark }));
+    });
+  }
+  renderPreviewOnly();
+}
+
+function renderJourneyTab() {
+  const ct = STUDIO_DATA.caltrain_live;
+  const stationOpts = idxSel => ct.stations.map((s, i) => `<option value="${i}" ${i === idxSel ? "selected" : ""}>${s[1]} (${s[4].toFixed(1)} km)</option>`).join("");
+  const subBtnCls = m => `px-2.5 py-1 rounded border text-xs font-semibold cursor-pointer ${STATE.journeyMode === m ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]" : "bg-[var(--background)] text-[var(--foreground)] border-[var(--border)]"}`;
+
+  let bodyControls = "";
+  if (STATE.journeyMode === "caltrain") {
+    bodyControls = `
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Origin Station (30 Live Stops)</span>
+          <select id="ctlCtOrig" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">${stationOpts(STATE.ctOrig)}</select>
+        </label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Destination Station</span>
+          <select id="ctlCtDest" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">${stationOpts(STATE.ctDest)}</select>
+        </label>
+        <button id="btnSwapCt" type="button" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] font-semibold cursor-pointer">⇄ Reverse Direction</button>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Advocacy What-If Simulator</span>
+          <select id="ctlWhatIf" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+            <option value="actual" ${STATE.whatIfMode === "actual" ? "selected" : ""}>Actual Scheduled GTFS Service</option>
+            <option value="plus1" ${STATE.whatIfMode === "plus1" ? "selected" : ""}>What-If: Fill Largest Active Gap (+1 Trip)</option>
+            <option value="all20" ${STATE.whatIfMode === "all20" ? "selected" : ""}>What-If: 20m All-Day (05:30–23:30)</option>
+            <option value="all15" ${STATE.whatIfMode === "all15" ? "selected" : ""}>What-If: 15m All-Day (05:30–23:30)</option>
+          </select>
+        </label>
+      </div>`;
+  } else if (STATE.journeyMode === "featured") {
+    bodyControls = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Live GTFS / Global Corridor</span>
+          <select id="ctlFeatId" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+            ${STUDIO_DATA.featured_corridors.map(c => `<option value="${c.id}" ${c.id === STATE.featId ? "selected" : ""}>${c.feed}: ${c.title} (${c.distance_km} km · ${c.tier})</option>`).join("")}
+          </select>
+        </label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Advocacy What-If Simulator</span>
+          <select id="ctlWhatIf" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+            <option value="actual" ${STATE.whatIfMode === "actual" ? "selected" : ""}>Actual Scheduled GTFS Service</option>
+            <option value="plus1" ${STATE.whatIfMode === "plus1" ? "selected" : ""}>What-If: Fill Largest Active Gap (+1 Trip)</option>
+            <option value="all20" ${STATE.whatIfMode === "all20" ? "selected" : ""}>What-If: 20m All-Day</option>
+            <option value="all15" ${STATE.whatIfMode === "all15" ? "selected" : ""}>What-If: 15m All-Day</option>
+          </select>
+        </label>
+      </div>`;
+  } else {
+    const c = STATE.custom;
+    bodyControls = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <label class="block col-span-2 sm:col-span-1"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Journey Name</span><input id="custTitle" type="text" value="${c.title}" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/></label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Distance (km)</span><input id="custDist" type="number" step="0.5" min="0.5" max="2000" value="${c.distKm}" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/></label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Fastest Trip (min)</span><input id="custRuntime" type="number" min="1" max="480" value="${c.runtimeMin}" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/></label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Span (Start–End Hr)</span><div class="flex gap-1"><input id="custStart" type="number" step="0.5" min="0" max="12" value="${c.startHr}" class="w-1/2 px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/><input id="custEnd" type="number" step="0.5" min="13" max="25" value="${c.endHr}" class="w-1/2 px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/></div></label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">WD Peak Hwy (m)</span><input id="custPeak" type="number" min="1" max="240" value="${c.wdPeakHwy}" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/></label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">WD Off-Peak (m)</span><input id="custOff" type="number" min="1" max="240" value="${c.wdOffHwy}" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/></label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Weekend Hwy (m)</span><input id="custWknd" type="number" min="1" max="240" value="${c.wkHwy}" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]"/></label>
+        <label class="block"><span class="block text-[var(--muted-foreground)] font-semibold mb-1">Mode Tag</span><select id="custMode" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">${["RAIL","METRO","LRT","BRT","BUS","FERRY"].map(m => `<option ${c.mode===m?"selected":""}>${m}</option>`).join("")}</select></label>
+      </div>`;
+  }
+
+  document.getElementById("controlsBar").innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-[var(--border)]">
+      <button id="jmCaltrain" type="button" class="${subBtnCls("caltrain")}">Caltrain Live O–D (870 Pairs)</button>
+      <button id="jmFeatured" type="button" class="${subBtnCls("featured")}">BART / Amtrak / Shinkansen</button>
+      <button id="jmCustom" type="button" class="${subBtnCls("custom")}">Custom Schedule Builder</button>
+    </div>
+    ${bodyControls}`;
+
+  document.getElementById("jmCaltrain").addEventListener("click", () => { STATE.journeyMode = "caltrain"; renderActive(); });
+  document.getElementById("jmFeatured").addEventListener("click", () => { STATE.journeyMode = "featured"; renderActive(); });
+  document.getElementById("jmCustom").addEventListener("click", () => { STATE.journeyMode = "custom"; renderActive(); });
+
+  if (STATE.journeyMode === "caltrain") {
+    document.getElementById("ctlCtOrig").addEventListener("change", e => { const v = Number(e.target.value); if (v === STATE.ctDest) STATE.ctDest = v === 0 ? 1 : 0; STATE.ctOrig = v; renderPreviewOnly(); });
+    document.getElementById("ctlCtDest").addEventListener("change", e => { const v = Number(e.target.value); if (v === STATE.ctOrig) STATE.ctOrig = v === 0 ? 1 : 0; STATE.ctDest = v; renderPreviewOnly(); });
+    document.getElementById("btnSwapCt").addEventListener("click", () => { const t = STATE.ctOrig; STATE.ctOrig = STATE.ctDest; STATE.ctDest = t; renderActive(); });
+    document.getElementById("ctlWhatIf").addEventListener("change", e => { STATE.whatIfMode = e.target.value; renderPreviewOnly(); });
+  } else if (STATE.journeyMode === "featured") {
+    document.getElementById("ctlFeatId").addEventListener("change", e => { STATE.featId = e.target.value; renderPreviewOnly(); });
+    document.getElementById("ctlWhatIf").addEventListener("change", e => { STATE.whatIfMode = e.target.value; renderPreviewOnly(); });
+  } else {
+    const bind = (id, key, isNum) => document.getElementById(id).addEventListener("input", e => { STATE.custom[key] = isNum ? (Number(e.target.value) || 1) : e.target.value; renderPreviewOnly(); });
+    bind("custTitle","title",false); bind("custDist","distKm",true); bind("custRuntime","runtimeMin",true); bind("custStart","startHr",true); bind("custEnd","endHr",true); bind("custPeak","wdPeakHwy",true); bind("custOff","wdOffHwy",true); bind("custWknd","wkHwy",true);
+    document.getElementById("custMode").addEventListener("change", e => { STATE.custom.mode = e.target.value; renderPreviewOnly(); });
+  }
+  renderPreviewOnly();
+}
+
+function applyWhatIf(deps, tFast, tier, mode) {
+  const base = computeHEff(deps, tFast, tier);
+  if (mode === "actual") return base;
+  if (mode === "plus1" && base.deps.length >= 2 && base.excised) {
+    const [es] = base.excised, active = [];
+    for (const t of base.deps) {
+      const u = ((t - es) % 1440 + 1440) % 1440;
+      if (u <= 1e-6 || u >= base.M - 1e-6) active.push(u <= 1e-6 ? 0 : u - base.M);
+    }
+    const uniq = Array.from(new Set(active)).sort((a, b) => a - b);
+    let maxGap = 0, midAbs = 360;
+    for (let i = 0; i < uniq.length; i++) {
+      const g = i < uniq.length - 1 ? uniq[i + 1] - uniq[i] : base.W - uniq[uniq.length - 1] + uniq[0];
+      if (g > maxGap) { maxGap = g; midAbs = (es + base.M + uniq[i] + g / 2) % 1440; }
+    }
+    return computeHEff([...deps, midAbs], tFast, tier);
+  }
+  const step = { all20: 20, all15: 15, all10: 10 }[mode];
+  if (!step) return base;
+  const grid = [];
+  for (let m = 330; m <= 1410; m += step) grid.push(m);
+  return computeHEff(grid, tFast, tier);
+}
+
+function renderPreviewOnly() {
+  const root = document.getElementById("previewRoot");
+
+  // ---------- TAB 1: RIDER-FIRST PER-SERVICE & PER-TRACK POSTERS (NO MAINT/NEXT TARGET) ----------
+  if (STATE.tab === "posters") {
+    const paperLabel = STATE.paperSize === "a4" ? "ISO A4 (210×297mm)" : "US LETTER (8.5×11\")";
+    if (STATE.posterMode === "service") {
+      const { station, track, row } = getServicePresetObj();
+      const cwd = GRADE_STYLE[row.wd_grade.replace("★","")] || GRADE_STYLE["F"];
+      const cwk = GRADE_STYLE[row.wk_grade.replace("★","")] || GRADE_STYLE["F"];
+      const stops = row.stops || [];
+      const twoCols = STATE.colsMode === 2 && stops.length > 7;
+      const half = Math.ceil(stops.length / 2);
+
+      const makeStopHtml = (slice, startIdx) => slice.map((s, i) => {
+        const [sname, skm, sdur, swd, , swk, , , , sxfer] = s;
+        const scWd = GRADE_STYLE[swd.replace("★","")] || GRADE_STYLE["F"];
+        const scWk = GRADE_STYLE[swk.replace("★","")] || GRADE_STYLE["F"];
+        const xfer = (STATE.showTransfers && sxfer) ? `<span class="wg-mono wg-stamp" style="background:#EFF6FF;color:#1E40AF;border:1px solid #BFDBFE;font-size:8.5px;font-weight:700;padding:0 4px;margin-left:4px;">${sxfer}</span>` : "";
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 12px;border-top:1px solid #E2E8F0;background:${(startIdx+i)%2===0?'#FFFFFF':'#F8FAFC'};">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:11.5px;font-weight:700;color:#0B0D10;line-height:1.2;">${sname}${xfer}</div>
+            <div class="wg-mono" style="font-size:9px;color:#475569;">avg ${fmtDur(sdur)} · ${fmtKm(skm)}</div>
+          </div>
+          <div class="wg-stamp" style="display:inline-flex;border:1.2px solid #0B0D10;overflow:hidden;flex-shrink:0;">
+            <span style="width:22px;height:22px;background:${scWd.bg};color:${scWd.fg};font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;">${swd}</span>
+            <span style="width:22px;height:22px;background:${scWk.bg};color:${scWk.fg};font-size:12px;font-weight:800;border-left:1px solid #0B0D10;display:flex;align-items:center;justify-content:center;">${swk}</span>
+          </div>
+        </div>`;
+      }).join("");
+
+      const colsHtml = twoCols ? `
+        <div style="display:grid;grid-template-columns:1fr 1fr;">
+          <div style="border-right:2px solid #0B0D10;">
+            <div class="wg-mono" style="background:#E2E8F0;border-bottom:1px solid #0B0D10;padding:4px 12px;font-size:8.5px;font-weight:700;display:flex;justify-content:space-between;"><span>STOP · AVG RIDE / DIST</span><span>WAIT (WD/WK)</span></div>
+            ${makeStopHtml(stops.slice(0, half), 0)}
+          </div>
+          <div>
+            <div class="wg-mono" style="background:#E2E8F0;border-bottom:1px solid #0B0D10;padding:4px 12px;font-size:8.5px;font-weight:700;display:flex;justify-content:space-between;"><span>STOP (CONT.) · RIDE / DIST</span><span>WAIT (WD/WK)</span></div>
+            ${makeStopHtml(stops.slice(half), half)}
+          </div>
+        </div>` : `
+        <div>
+          <div class="wg-mono" style="background:#E2E8F0;border-bottom:1px solid #0B0D10;padding:4px 12px;font-size:8.5px;font-weight:700;display:flex;justify-content:space-between;"><span>DESTINATION STOP · AVG RIDE / DIST</span><span>WAIT (WD/WK)</span></div>
+          ${makeStopHtml(stops, 0)}
+        </div>`;
+
+      root.innerHTML = `<div class="print-sheet wg-placard ${twoCols ? 'min-w-[640px] max-w-[700px]' : 'min-w-[480px] max-w-[540px]'} mx-auto">
+        <div style="background:#0B0D10;color:#FFFFFF;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <div class="wg-mono" style="font-size:10px;font-weight:700;color:#E5A000;letter-spacing:0.8px;">${station.toUpperCase()} · ${track.toUpperCase()} · PER-SERVICE POSTER</div>
+            <div style="font-size:21px;font-weight:800;margin-top:2px;">${row.route} → ${row.destination}</div>
+          </div>
+          ${logoSvgString(false, 34)}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:2px solid #0B0D10;">
+          <div style="padding:12px 16px;background:${cwd.soft};border-right:2px solid #0B0D10;display:flex;align-items:center;gap:12px;">
+            <div class="wg-tile" style="width:54px;height:54px;background:${cwd.bg};color:${cwd.fg};border:2px solid #0B0D10;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:800;flex-shrink:0;">${row.wd_grade}</div>
+            <div><div class="wg-mono" style="font-size:9.5px;font-weight:800;">WEEKDAY WAIT GRADE</div><div style="font-size:12px;font-weight:700;">${cwd.word} · ${row.wd_count === 1 ? '1 train/day' : '~'+fmtH(row.wd_h_eff)+' eff.'}</div><div style="font-size:10.5px;color:#475569;">End-to-end ~${fmtDur(row.min_dur_min)} (${fmtKm(row.distance_km)})</div></div>
+          </div>
+          <div style="padding:12px 16px;background:${cwk.soft};display:flex;align-items:center;gap:12px;">
+            <div class="wg-tile" style="width:54px;height:54px;background:${cwk.bg};color:${cwk.fg};border:2px solid #0B0D10;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:800;flex-shrink:0;">${row.wk_grade}</div>
+            <div><div class="wg-mono" style="font-size:9.5px;font-weight:800;">WEEKEND WAIT GRADE</div><div style="font-size:12px;font-weight:700;">${cwk.word} · ${row.wk_count === 0 ? 'No weekend service' : (row.wk_count === 1 ? '1 train/day' : '~'+fmtH(row.wk_h_eff)+' eff.')}</div><div style="font-size:10.5px;color:#475569;">${row.wk_count} departures/day</div></div>
+          </div>
+        </div>
+        ${colsHtml}
+        <div class="wg-mono" style="background:#F8FAFC;border-top:1.5px solid #0B0D10;padding:5px 14px;font-size:9px;color:#475569;display:flex;justify-content:space-between;">
+          <span>WAIT GRADE REFLECTS EXPECTED WAIT RELATIVE TO TRIP DISTANCE</span>
+          <span>${paperLabel} · WAITGRADE.ORG</span>
+        </div>
+      </div>`;
+    } else {
+      // Multi-Service Per-Track Poster
+      const dirRows = STUDIO_DATA.station_hubs.san_jose_diridon.rows;
+      const osaRows = STUDIO_DATA.station_hubs.shin_osaka.rows;
+      const cfg = STATE.trackBoardId === "osaka_shinkansen" ? {
+        hdr: "SHIN-OSAKA · TRACKS 20–27 · SHINKANSEN DEPARTURES",
+        title: "Tokaido, Sanyo & Kyushu Shinkansen (Tracks 20–27)",
+        cols: [
+          { tag: "TRACKS 23–27 · HSR", r: osaRows.find(x => x.route === "Tokaido Shinkansen" && x.destination.includes("Tokyo")) },
+          { tag: "TRACKS 20–22 · HSR", r: osaRows.find(x => x.route === "Sanyo Shinkansen") },
+          { tag: "TRACKS 20–21 · HSR", r: osaRows.find(x => x.route === "Sanyo–Kyushu Shinkansen") },
+        ]
+      } : {
+        hdr: "SAN JOSE DIRIDON · TRACKS 1–2 DEPARTURES",
+        title: "Regional & Inter-City Rail (Tracks 1–2)",
+        cols: [
+          { tag: "TRACKS 1–2 · INTER-CITY", r: dirRows.find(x => x.route === "Amtrak Capitol Corridor") },
+          { tag: "TRACK 2 · COMMUTER", r: dirRows.find(x => x.route === "ACE Rail (Eastbound)") },
+          { tag: "TRACK 1 · 1 TRAIN/DAY", r: dirRows.find(x => x.route === "Amtrak Coast Starlight") },
+        ]
+      };
+      const colsHtml = cfg.cols.map((col, idx) => {
+        const r = col.r;
+        const rowsH = r.stops.map((s, i) => {
+          const [sname, skm, sdur, swd, , swk] = s;
+          const cw = GRADE_STYLE[swd], ck = GRADE_STYLE[swk];
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 9px;border-top:1px solid #E2E8F0;background:${i%2===0?'#FFFFFF':'#F8FAFC'};">
+            <div style="min-width:0;flex:1;"><div style="font-size:10.5px;font-weight:700;color:#0B0D10;">${sname}</div><div class="wg-mono" style="font-size:8.5px;color:#475569;">avg ${fmtDur(sdur)} · ${fmtKm(skm)}</div></div>
+            <div class="wg-stamp" style="display:inline-flex;border:1px solid #0B0D10;overflow:hidden;flex-shrink:0;">
+              <span style="width:18px;height:18px;background:${cw.bg};color:${cw.fg};font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;">${swd}</span>
+              <span style="width:18px;height:18px;background:${ck.bg};color:${ck.fg};font-size:10px;font-weight:800;border-left:1px solid #0B0D10;display:flex;align-items:center;justify-content:center;">${swk}</span>
+            </div>
+          </div>`;
+        }).join("");
+        return `<div style="display:flex;flex-direction:column;${idx>0?'border-left:2px solid #0B0D10;':''}background:#FFFFFF;">
+          <div style="padding:10px 10px;background:#F8FAFC;border-bottom:2px solid #0B0D10;">
+            <div class="wg-mono" style="font-size:8.5px;font-weight:700;color:#475569;">${col.tag}</div>
+            <div style="font-size:14px;font-weight:800;color:#0B0D10;margin-top:2px;">${r.route.replace("Amtrak ","")}</div>
+            <div style="font-size:10.5px;color:#334155;margin-bottom:6px;">→ ${r.destination}</div>
+            ${framedWaitBadge(r.wd_grade, r.wk_grade, false, true, true)}
+          </div>
+          <div class="wg-mono" style="display:flex;justify-content:space-between;padding:3px 9px;background:#E2E8F0;border-bottom:1px solid #0B0D10;font-size:8px;font-weight:700;"><span>STOP · RIDE / DIST</span><span>WD/WK</span></div>
+          <div style="flex:1;">${rowsH}</div>
+        </div>`;
+      }).join("");
+
+      root.innerHTML = `<div class="print-sheet wg-placard min-w-[680px] max-w-[740px] mx-auto">
+        <div style="background:#0B0D10;color:#FFFFFF;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+          <div><div class="wg-mono" style="font-size:10px;font-weight:700;color:#E5A000;">${cfg.hdr}</div><div style="font-size:20px;font-weight:800;margin-top:2px;">${cfg.title}</div></div>
+          ${logoSvgString(false, 34)}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);">${colsHtml}</div>
+        <div class="wg-mono" style="background:#F8FAFC;border-top:1.5px solid #0B0D10;padding:5px 14px;font-size:9px;color:#475569;display:flex;justify-content:space-between;">
+          <span>EACH COLUMN LISTS STOPS SERVED DIRECTLY FROM THESE TRACKS</span>
+          <span>${paperLabel} · WAITGRADE.ORG</span>
+        </div>
+      </div>`;
+    }
+  }
+
+  // ---------- TAB 2: STATION-WIDE HORIZONTAL TIMELINES (NO TOP CLUTTER, COAST STARLIGHT = F) ----------
+  else if (STATE.tab === "station") {
+    const hub = STATE.stationKey.startsWith("ct_") ? buildDynamicCaltrainHub(Number(STATE.stationKey.slice(3))) : STUDIO_DATA.station_hubs[STATE.stationKey];
+    const modeCols = { HSR: "#0B0D10", METRO: "#005EA5", RAIL: "#0B0D10", LRT: "#007A3D", BRT: "#0F766E", BUS: "#475569" };
+    const lineCols = { HSR: "#005EA5", METRO: "#005EA5", RAIL: "#005EA5", LRT: "#007A3D", BRT: "#0F766E", BUS: "#475569" };
+
+    const rowsHtml = hub.rows.map((r, idx) => {
+      const subTxt = (r.note && r.note.includes("1 train")) ? r.note : `→ ${r.destination}`;
+      return `<div style="display:flex;align-items:center;border-top:${idx===0?'0':'1.5px'} solid #CBD5E1;background:${idx%2===0?'#FFFFFF':'#F8FAFC'};">
+        <div style="width:285px;padding:7px 12px;border-right:2px solid #0B0D10;flex-shrink:0;display:flex;flex-direction:column;gap:4px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span class="wg-mono wg-stamp" style="background:${modeCols[r.mode]||'#334155'};color:#FFFFFF;font-size:8.5px;font-weight:700;padding:1px 5px;">${r.mode}</span>
+              <span class="wg-mono wg-stamp" style="background:#E2E8F0;color:#0B0D10;font-size:8.5px;font-weight:700;padding:1px 5px;">${r.track||'Hub'}</span>
+            </div>
+            ${framedWaitBadge(r.wd_grade, r.wk_grade, false, false, true)}
+          </div>
+          <div><div style="font-size:12.5px;font-weight:800;color:#0B0D10;line-height:1.15;">${r.route}</div><div style="font-size:10px;color:#475569;">${subTxt}</div></div>
+        </div>
+        <div style="flex:1;padding:3px 10px;">${timelineRowSvg(r.stops || [], 980, lineCols[r.mode] || "#005EA5", STATE.stationMajorOnly)}</div>
+      </div>`;
+    }).join("");
+
+    const paperLabel = STATE.stationPaper === "a3" ? "ISO A3 (297×420mm)" : "US TABLOID (11×17\")";
+    root.innerHTML = `<div class="print-sheet wg-placard max-w-[1280px] min-w-[880px] mx-auto">
+      <div style="background:#0B0D10;color:#FFFFFF;padding:11px 16px;display:flex;justify-content:space-between;align-items:center;">
+        <div><div class="wg-mono" style="font-size:9.5px;font-weight:700;color:#E5A000;">${hub.station_name.toUpperCase()} · ALL DEPARTING SERVICES</div><div style="font-size:20px;font-weight:800;margin-top:2px;">How Long Will You Wait From This Station?</div></div>
+        <div style="display:flex;align-items:center;gap:10px;"><div class="wg-mono" style="font-size:8.5px;color:#CBD5E1;text-align:right;line-height:1.3;">NODE = WEEKDAY WAIT GRADE<br>•• = INTERMEDIATE LOCAL STOPS</div>${logoSvgString(false, 32)}</div>
+      </div>
+      <div>${rowsHtml}</div>
+      <div class="wg-mono" style="background:#F8FAFC;border-top:1.5px solid #0B0D10;padding:5px 14px;font-size:9px;color:#475569;display:flex;justify-content:space-between;">
+        <span>GRADES ACCOUNT FOR EXPECTED WAIT RELATIVE TO TRIP DISTANCE</span>
+        <span>${paperLabel} · WAITGRADE.ORG</span>
+      </div>
+    </div>`;
+  }
+
+  // ---------- TAB 3: SLIM STRIPS & DIGITAL DISPLAYS ----------
+  else if (STATE.tab === "strips") {
+    if (STATE.subTab3 === "strips") {
+      const cfg = getActiveSlimStrip();
+      const svg = buildStandaloneSlimStripSvg(cfg);
+      const body = STATE.stripLayout === "6up"
+        ? [1,2,3,4,5,6].map(i => `<div style="margin-bottom:8px;"><div class="wg-mono" style="font-size:8.5px;color:#64748B;margin-bottom:2px;">--- CUT · STRIP ${i} OF 6 ---</div>${svg}</div>`).join("")
+        : svg;
+      root.innerHTML = `<div class="print-sheet max-w-[1280px] min-w-[860px] mx-auto">${body}</div>`;
+    } else {
+      const isDark = STATE.badgeFg === "#FFFFFF";
+      root.innerHTML = `<div class="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="wg-panel" style="background:#0B0D10;color:#FFFFFF;padding:14px 16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #334155;padding-bottom:6px;margin-bottom:8px;">
+            <span class="wg-mono" style="font-size:10px;font-weight:700;color:#E5A000;">SAN JOSE DIRIDON · LIVE DEPARTURE DISPLAY</span>
+            <span class="wg-mono" style="font-size:9px;color:#94A3B8;">TRK · WAIT GRADE</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><div><span class="wg-mono" style="color:#E5A000;font-weight:700;margin-right:8px;">6 min</span><b>Caltrain #142 → San Francisco</b></div><div style="display:flex;align-items:center;gap:8px;"><span class="wg-mono" style="color:#CBD5E1;font-size:11px;">Trk 4</span>${framedWaitBadge("D","F",true,false,true)}</div></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;"><div><span class="wg-mono" style="color:#E5A000;font-weight:700;margin-right:8px;">13 min</span><b>VTA Rapid 500 → Berryessa BART</b></div><div style="display:flex;align-items:center;gap:8px;"><span class="wg-mono" style="color:#CBD5E1;font-size:11px;">Bay 12</span>${framedWaitBadge("D","F",true,false,true)}</div></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;"><div><span class="wg-mono" style="color:#94A3B8;font-weight:700;margin-right:8px;">20 min</span><b>Capitol Corridor → Sacramento</b></div><div style="display:flex;align-items:center;gap:8px;"><span class="wg-mono" style="color:#CBD5E1;font-size:11px;">Trk 1</span>${framedWaitBadge("F","F",true,false,true)}</div></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;"><div><span class="wg-mono" style="color:#94A3B8;font-weight:700;margin-right:8px;">1/day</span><b>Coast Starlight → Los Angeles</b></div><div style="display:flex;align-items:center;gap:8px;"><span class="wg-mono" style="color:#CBD5E1;font-size:11px;">Trk 1</span>${framedWaitBadge("F","F",true,false,true)}</div></div>
+          </div>
+          <div style="border-top:1.5px solid #334155;padding-top:9px;">
+            <div class="wg-mono" style="font-size:9.5px;font-weight:700;color:#94A3B8;margin-bottom:6px;">LETTERED-ROUTE ANTI-CONFUSION PROOF</div>
+            <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><div style="display:flex;align-items:center;gap:7px;"><span style="width:20px;height:20px;border-radius:50%;background:#0039A6;color:#FFFFFF;font-weight:800;font-size:11px;display:inline-flex;align-items:center;justify-content:center;">A</span><b>8 Av Express · Uptown (3 min)</b></div>${framedWaitBadge("C★","D★",true,true,true)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;"><div style="display:flex;align-items:center;gap:7px;"><span style="width:20px;height:20px;border-radius:50%;background:#FF6319;color:#FFFFFF;font-weight:800;font-size:11px;display:inline-flex;align-items:center;justify-content:center;">F</span><b>6 Av Local · Brooklyn (7 min)</b></div>${framedWaitBadge("C★","D★",true,true,true)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;"><div style="display:flex;align-items:center;gap:7px;"><span style="width:20px;height:20px;border-radius:2px;background:#0072BC;color:#FFFFFF;font-weight:800;font-size:11px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #FFFFFF;">A</span><b>JR Kyoto Line · Special Rapid</b></div>${framedWaitBadge("A","B",true,true,true)}</div>
+            </div>
+          </div>
+        </div>
+        <div class="wg-panel" style="padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+          <div class="wg-mono" style="font-size:10px;font-weight:700;color:#475569;">CUSTOM LIVE DROP-IN SIGN PREVIEW (SURFACE-AGNOSTIC KEYLINE)</div>
+          <div style="background:${STATE.badgeBg};color:${STATE.badgeFg};border:2px solid #0B0D10;border-radius:4px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div><div class="wg-mono" style="font-size:9px;opacity:0.85;">EXISTING AGENCY DISPLAY (${STATE.badgeBg})</div><div style="font-size:16px;font-weight:800;">${STATE.badgeTitle}</div></div>
+            ${framedWaitBadge(STATE.badgeWd, STATE.badgeWk, isDark, true, false)}
+          </div>
+          <div style="background:#0D2240;color:#FFFFFF;border:2px solid #0B0D10;border-radius:4px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;">
+            <div style="font-size:13px;font-weight:700;">Transit Navy PID Header</div>${framedWaitBadge("C","D",true,true,true)}
+          </div>
+          <div style="background:#065F46;color:#FFFFFF;border:2px solid #0B0D10;border-radius:4px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;">
+            <div style="font-size:13px;font-weight:700;">Metro Green Station Sign</div>${framedWaitBadge("B","C",true,true,true)}
+          </div>
+          <div style="background:#FACC15;color:#0B0D10;border:2px solid #0B0D10;border-radius:4px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;">
+            <div style="font-size:13px;font-weight:700;">Yellow Bus Stop Flag</div>${framedWaitBadge("D","F",false,true,true)}
+          </div>
+        </div>
+      </div>`;
+    }
+  }
+
+  // ---------- TAB 4: PERSONAL JOURNEY, MATH & WHAT-IF (WEB EXPLORER) ----------
+  else {
+    let title, subtitle, kicker, wdActual, wkActual, wdSim, wkSim, tier, directNote = "";
+    if (STATE.journeyMode === "caltrain") {
+      const ct = STUDIO_DATA.caltrain_live;
+      wdActual = evaluateCaltrainOD(STATE.ctOrig, STATE.ctDest, "weekday");
+      wkActual = evaluateCaltrainOD(STATE.ctOrig, STATE.ctDest, "sunday");
+      tier = wdActual.tier;
+      wdSim = applyWhatIf(wdActual.deps, wdActual.tFast || 30, tier, STATE.whatIfMode);
+      wkSim = applyWhatIf(wkActual.deps, wkActual.tFast || 30, tier, STATE.whatIfMode);
+      title = `${ct.stations[STATE.ctOrig][1]} → ${ct.stations[STATE.ctDest][1]}`;
+      kicker = `PERSONAL JOURNEY · CALTRAIN LIVE GTFS · ${tier.toUpperCase()} (${wdActual.distKm} KM)`;
+      subtitle = `${wdActual.countRaw} weekday / ${wkActual.countRaw} weekend Pareto trains · Avg ride ${fmtDur(wdActual.medianDur)} (fastest ${Math.round(wdActual.minDur)}m)`;
+    } else if (STATE.journeyMode === "featured") {
+      const pres = STUDIO_DATA.featured_corridors.find(c => c.id === STATE.featId) || STUDIO_DATA.featured_corridors[0];
+      tier = pres.tier;
+      wdActual = computeHEff(pres.wd_deps, pres.t_fast_min, tier);
+      wkActual = computeHEff(pres.wk_deps, pres.t_fast_min, tier);
+      wdSim = applyWhatIf(pres.wd_deps, pres.t_fast_min, tier, STATE.whatIfMode);
+      wkSim = applyWhatIf(pres.wk_deps, pres.t_fast_min, tier, STATE.whatIfMode);
+      title = `${pres.agency_line}: ${pres.title}`;
+      kicker = `PERSONAL JOURNEY · ${pres.feed.toUpperCase()} · ${tier.toUpperCase()} (${pres.distance_km} KM)`;
+      subtitle = pres.note;
+      if (STATE.whatIfMode === "actual" && wdActual.grade !== pres.direct_wd_grade) {
+        directNote = `TRANSFER DISCLOSURE — DIRECT ONLY: WD ${pres.direct_wd_grade} (${fmtH(pres.direct_wd_h_eff)}) · WKND ${pres.direct_wk_grade} (${fmtH(pres.direct_wk_h_eff)})`;
+      }
+    } else {
+      const c = STATE.custom;
+      tier = tierForDistance(c.distKm);
+      const startM = Math.round(c.startHr * 60), endM = Math.round(c.endHr * 60);
+      const makeCustomDeps = (pk, off, isWk) => {
+        const list = []; let cur = startM;
+        while (cur <= endM + 0.1) {
+          list.push(cur % 1440);
+          const inPeak = !isWk && ((cur >= 420 && cur <= 570) || (cur >= 990 && cur <= 1140));
+          cur += Math.max(1, isWk ? c.wkHwy : (inPeak ? pk : off));
+        }
+        return list;
+      };
+      wdActual = computeHEff(makeCustomDeps(c.wdPeakHwy, c.wdOffHwy, false), c.runtimeMin, tier);
+      wkActual = computeHEff(makeCustomDeps(c.wkHwy, c.wkHwy, true), c.runtimeMin, tier);
+      wdSim = wdActual; wkSim = wkActual;
+      title = c.title || "Custom Transit Corridor";
+      kicker = `CUSTOM ROUTE RATING · ${c.mode} · ${tier.toUpperCase()} (${c.distKm} KM)`;
+      subtitle = `Span ${fmtTime(startM)}–${fmtTime(endM)} · Peak ${c.wdPeakHwy}m / Off-Peak ${c.wdOffHwy}m / Wknd ${c.wkHwy}m`;
+    }
+
+    const showingSim = STATE.journeyMode !== "custom" && STATE.whatIfMode !== "actual";
+    const cWd = GRADE_STYLE[wdSim.grade] || GRADE_STYLE["F"], cWk = GRADE_STYLE[wkSim.grade] || GRADE_STYLE["F"];
+    root.innerHTML = `${showingSim ? `<div class="wg-panel max-w-[600px] mx-auto mb-3 p-3 flex flex-wrap justify-between gap-2" style="border-color:#005EA5;background:#E5EFF7;"><div class="text-xs font-semibold">WHAT-IF SIMULATION: <span class="wg-mono font-bold">Actual ${wdActual.grade} (${fmtH(wdActual.hEff)}) / ${wkActual.grade} (${fmtH(wkActual.hEff)})</span> → <span class="wg-mono font-bold text-[#007A3D]">Simulated ${wdSim.grade} (${fmtH(wdSim.hEff)}) / ${wkSim.grade} (${fmtH(wkSim.hEff)})</span></div></div>` : ""}
+    <div class="print-sheet wg-placard max-w-[600px] mx-auto">
+      <div style="background:#0B0D10;color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
+        <div><div class="wg-mono" style="font-size:10px;font-weight:700;color:#E5A000;">${kicker}</div><div style="font-size:21px;font-weight:800;margin-top:2px;">${title}</div><div style="font-size:11.5px;color:#CBD5E1;">${subtitle}</div></div>
+        ${logoSvgString(false, 34)}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:2px solid #0B0D10;">
+        <div style="padding:14px;background:${cWd.soft};border-right:2px solid #0B0D10;text-align:center;">
+          <div class="wg-mono" style="font-size:10px;font-weight:700;margin-bottom:6px;">WEEKDAY WAIT GRADE</div>
+          <div class="wg-tile" style="width:76px;height:76px;margin:0 auto;background:${cWd.bg};color:${cWd.fg};border:2px solid #0B0D10;display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:800;">${wdSim.grade}${wdSim.is247?'★':''}</div>
+          <div class="wg-mono" style="font-size:21px;font-weight:700;margin-top:6px;">${Number.isFinite(wdSim.hEff) ? wdSim.hEff.toFixed(1)+' min' : 'No service'}</div>
+          <div style="font-size:11px;color:#475569;">${wdSim.countRaw} trains/day</div>
+        </div>
+        <div style="padding:14px;background:${cWk.soft};text-align:center;">
+          <div class="wg-mono" style="font-size:10px;font-weight:700;margin-bottom:6px;">WEEKEND WAIT GRADE</div>
+          <div class="wg-tile" style="width:76px;height:76px;margin:0 auto;background:${cWk.bg};color:${cWk.fg};border:2px solid #0B0D10;display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:800;">${wkSim.grade}${wkSim.is247?'★':''}</div>
+          <div class="wg-mono" style="font-size:21px;font-weight:700;margin-top:6px;">${Number.isFinite(wkSim.hEff) ? wkSim.hEff.toFixed(1)+' min' : 'No service'}</div>
+          <div style="font-size:11px;color:#475569;">${wkSim.countRaw} trains/day</div>
+        </div>
+      </div>
+      ${directNote ? `<div class="wg-mono" style="background:#F9E6E7;border-bottom:1.5px solid #0B0D10;padding:6px 16px;font-size:11px;font-weight:700;color:#C41E22;">${directNote}</div>` : ""}
+      <div style="padding:12px 16px 6px 16px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span class="wg-mono" style="font-size:10px;font-weight:700;">WEEKDAY 24-HOUR DEPARTURE DIAGNOSTIC</span><span class="wg-mono" style="font-size:10px;color:#475569;">W = ${Math.round(wdSim.W)}m (${Math.floor(wdSim.W/60)}h ${Math.round(wdSim.W%60)}m)</span></div>
+        ${departureTimelineSvg(wdSim, cWd.bg)}
+      </div>
+      <div class="wg-stamp" style="margin:4px 16px 12px 16px;border:2px solid #0B0D10;background:#FCF3DB;display:flex;align-items:stretch;overflow:hidden;">
+        <div class="wg-mono" style="background:#E5A000;color:#0B0D10;font-size:9.5px;font-weight:700;padding:8px 10px;border-right:2px solid #0B0D10;display:flex;align-items:center;text-align:center;">NEXT<br>TARGET</div>
+        <div style="padding:7px 11px;font-size:11.5px;line-height:1.4;">${findNextTarget(wdSim, tier)}</div>
+      </div>
+      <details style="margin:0 16px 12px 16px;border:1px solid #CBD5E1;border-radius:3px;padding:7px 10px;background:#F8FAFC;font-size:11px;">
+        <summary style="cursor:pointer;font-weight:700;color:#0B0D10;">Why do WaitGrades vary by trip distance? (Methodology Note)</summary>
+        <p style="margin-top:6px;color:#334155;line-height:1.45;">Riders naturally accept longer waits for longer journeys. <b>WaitGrade</b> calibrates cutoffs strictly by route distance—<b>Urban (&lt;20 km):</b> A≤4m · C≤10m; <b>Regional (20–100 km):</b> A≤8m · C≤20m; <b>Inter-City (100–550 km):</b> A≤15m · C≤45m; <b>Long-Distance (&gt;550 km):</b> A≤30m · C≤90m—and computes the 18h wait-weighted effective headway across your chosen day minus a 6h overnight maintenance window.</p>
+      </details>
+    </div>`;
+  }
+}
+
+function renderActive() {
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    const active = btn.dataset.tab === STATE.tab;
+    btn.className = `tab-btn px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer ${active ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]" : "bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:opacity-80"}`;
+  });
+  updatePageRule();
+  if (STATE.tab === "posters") renderPostersTab();
+  else if (STATE.tab === "station") renderStationTab();
+  else if (STATE.tab === "strips") renderStripsTab();
+  else renderJourneyTab();
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => { STATE.tab = btn.dataset.tab; renderActive(); }));
+document.getElementById("btnPrint").addEventListener("click", () => window.print());
+document.getElementById("btnDownloadLogo").addEventListener("click", () => triggerSvgDownload("waitgrade_logo_mark.svg", logoSvgString(true, 40)));
+renderActive();
+</script>
+</body>
+</html>
