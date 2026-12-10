@@ -10,6 +10,7 @@ import type {DistanceTier, TierWinner} from '../../core/types.js';
 import {
   applyEdgePageHeaders,
   canonicalRedirectResponse,
+  loadEdgeChangelog,
   loadEdgeIndex,
   resolveOrEvaluateStationEdge,
   resolveStationInIndex,
@@ -23,7 +24,10 @@ export const prerender = false;
 const {stationSlug} = Astro.params;
 const rawSlug = (stationSlug ?? '').trim();
 const cleanSlug = rawSlug.toLowerCase();
-const index = await loadEdgeIndex(Astro.request);
+const [index, changelog] = await Promise.all([
+  loadEdgeIndex(Astro.request),
+  loadEdgeChangelog(Astro.request),
+]);
 const matched =
   index && cleanSlug ? resolveStationInIndex(index, cleanSlug) : null;
 if (index && matched && matched.slug !== rawSlug) {
@@ -40,6 +44,10 @@ const station = index
   : null;
 
 applyEdgePageHeaders(Astro.response, Boolean(station), index === null);
+
+const stationRecentChange = station
+  ? changelog?.recentChangedSlugs?.stations?.[station.slug]
+  : undefined;
 
 const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
 const seedStations = (index?.stations ?? [])
@@ -285,6 +293,21 @@ const stationTestimony = station
                     </a>
                   </>
                 )}
+              </div>
+            )}
+            {stationRecentChange && (
+              <div class="change-pill-row">
+                <a
+                  href={`/changes?q=${encodeURIComponent(station.code)}`}
+                  class={`change-pill is-${stationRecentChange.dir}`}
+                >
+                  {stationRecentChange.dir === 'up'
+                    ? 'Grade changed ↑ this week'
+                    : stationRecentChange.dir === 'down'
+                      ? 'Grade changed ↓ this week'
+                      : 'Updated this week'}{' '}
+                  · See changelog <span aria-hidden="true">→</span>
+                </a>
               </div>
             )}
           </div>

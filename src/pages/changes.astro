@@ -1,0 +1,46 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {ChangesFeed} from '../islands/ChangesFeed.tsx';
+import {getAgenciesDirectory, getChangelogData} from '../data/local.js';
+
+export const prerender = true;
+
+const changelog = getChangelogData();
+const agencies = getAgenciesDirectory();
+const feedOptions = agencies.feeds.map((f) => ({
+  id: f.id,
+  name: f.name,
+  region: f.region,
+}));
+---
+
+<BaseLayout
+  title="Recent Schedule & WaitGrade Changes (7-Day Log) — WaitGrade"
+  description="Rolling 7-day changelog of WaitGrade letter grade shifts, notable headway changes, network coverage additions/removals, and verified GTFS feed refreshes."
+  activeNav="changes"
+>
+  <div class="page-wrap page-wrap--explore">
+    <div class="container-wide page-stack page-stack--lg">
+      <header class="changes-hero">
+        <div class="page-kicker page-kicker--spec">
+          ROLLING 7-DAY DATA CHANGELOG
+        </div>
+        <h1 class="page-title page-title--mb8">
+          Recent Schedule &amp; WaitGrade Changes
+        </h1>
+        <p class="page-subtitle">
+          Daily verification of WaitGrade letter upgrades and downgrades,
+          notable headway shifts, newly indexed stations or lines, and upstream
+          GTFS schedule refreshes with zero-impact archive repacks suppressed.
+        </p>
+      </header>
+
+      <ChangesFeed
+        client:load
+        changelog={changelog}
+        regions={agencies.regions}
+        feeds={feedOptions}
+      />
+    </div>
+  </div>
+</BaseLayout>

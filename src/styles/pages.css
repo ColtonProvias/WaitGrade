@@ -1462,8 +1462,99 @@
   }
 }
 
+.changes-hero {
+  margin-bottom: 4px;
+  max-width: 72ch;
+}
+
+.scale-freshness {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+  text-align: center;
+}
+
+.scale-freshness-link {
+  align-items: center;
+  background: var(--surface, #fff);
+  border: 1px solid var(--hairline, #e2ddd3);
+  border-radius: 999px;
+  color: var(--muted, #44403c);
+  display: inline-flex;
+  font-size: 0.85rem;
+  font-weight: 500;
+  gap: 6px;
+  line-height: 1.4;
+  padding: 6px 14px;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.scale-freshness-link:hover {
+  border-color: var(--ink, #1c1917);
+  color: var(--ink, #1c1917);
+}
+
+.change-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.change-pill {
+  align-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  line-height: 1.3;
+  padding: 5px 12px;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    filter 0.15s ease;
+}
+
+.change-pill:hover {
+  text-decoration: underline;
+}
+
+.change-pill.is-up {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #14532d;
+}
+
+.change-pill.is-down {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.change-pill.is-changed {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .scale-freshness-link,
+  .change-pill {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+  }
+}
+
 @media (forced-colors: active) {
   .scale-tile,
+  .scale-freshness-link,
+  .change-pill,
   .about-step-num,
   .about-wd-pill,
   .station-code-pill,

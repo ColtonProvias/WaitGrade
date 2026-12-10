@@ -2,12 +2,14 @@
 import {TripLookup} from '../islands/TripLookup.tsx';
 import {toLookupStationOption} from '../islands/client-index.js';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import {getSiteIndex} from '../data/local.js';
+import {formatDateYmd} from '../core/agency-freshness.js';
+import {getChangelogData, getSiteIndex} from '../data/local.js';
 import {GRADE_META} from '../design-system/tokens.js';
 
 export const prerender = true;
 
 const index = getSiteIndex();
+const changelog = getChangelogData();
 const featuredStations = index.stations.filter((s) => s.isFeatured);
 const lookupStations = (
   featuredStations.length > 0 ? featuredStations : index.stations
@@ -18,6 +20,13 @@ const lookupTrips = index.featuredTrips.map((t) => ({
 }));
 
 const scaleGrades = ['A', 'B', 'C', 'D', 'F', '—'] as const;
+const verifiedDate = formatDateYmd(changelog.lastCheckedAt);
+const gradeChangesThisWeek =
+  changelog.summary.upgrades + changelog.summary.downgrades;
+const freshnessPulseText =
+  gradeChangesThisWeek > 0
+    ? `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} feeds · ${gradeChangesThisWeek} grade ${gradeChangesThisWeek === 1 ? 'change' : 'changes'} this week`
+    : `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} feeds · No major grade changes this week`;
 ---
 
 <BaseLayout
@@ -82,6 +91,11 @@ const scaleGrades = ['A', 'B', 'C', 'D', 'F', '—'] as const;
         Grades score effective wait spacing over an 18-hour day—penalizing wide
         gaps, not just averages. ★ marks 24/7 corridors; — marks days with no
         scheduled service.
+      </p>
+      <p class="scale-freshness">
+        <a href="/changes" class="link scale-freshness-link">
+          {freshnessPulseText} <span aria-hidden="true">→</span>
+        </a>
       </p>
     </div>
   </section>

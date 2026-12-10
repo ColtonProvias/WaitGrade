@@ -370,6 +370,11 @@ export const prerender = true;
             telemetry (legacy alias: <code>GET /api/v1/sources</code>).
           </li>
           <li>
+            <code>GET /api/v1/changes</code> and <code>GET /changes.xml</code> —
+            Rolling 7-day schedule, grade, and network coverage changelog JSON
+            and Atom 1.0 XML feed.
+          </li>
+          <li>
             <code>GET /badge/station/:slug.svg</code>,{' '}
             <code>/badge/trip/:origin/:dest.svg</code>,{' '}
             <code>/badge/od/:agency/:origin/:dest.svg</code>, and{' '}

@@ -10,4 +10,6 @@ coverage/
 target/
 bazel-*
 public/data/v1/
+public/data/v1.next/
+public/changes.xml
 .cache/
