@@ -2319,6 +2319,20 @@ def run_browser_e2e(base_url: str) -> None:
         assert credit.count() >= 1 and "Colton Provias" in (
             credit.first.inner_text()
         ), "Missing Colton Provias copyright link in footer"
+        assert (
+            page.locator('header.calm-nav a[href="/changes"]').count() == 0
+        ), "Changes link should not be in top navbar"
+        assert (
+            page.locator('footer .site-footer-links a[href="/changes"]').count()
+            == 1
+        ), "Missing /changes link in site footer"
+        src_link = page.locator(
+            "footer .site-footer-links "
+            'a[href="https://github.com/ColtonProvias/WaitGrade"]'
+        )
+        assert src_link.count() == 1 and "Source Code" in (
+            src_link.first.inner_text()
+        ), "Missing Source Code link in site footer"
 
         # Rider alias search: Penn Station -> NY Moynihan Train Hall
         alias_box = page.locator("#lookup-origin")
@@ -2365,13 +2379,18 @@ def run_browser_e2e(base_url: str) -> None:
             "PM Peak",
             "Evening",
             "Saturday",
-            "Reverse trip",
             "Share, Cite & Embed Badge",
             "ride",
         ]:
             assert expected_tok in rdw_body, (
                 f"Expected {expected_tok!r} on Redwood City -> Mountain View"
             )
+        assert page.locator(".trip-reverse-btn").count() == 0, (
+            "Redundant Reverse trip button should be removed"
+        )
+        assert "Reverse trip" not in rdw_body, (
+            "Unexpected 'Reverse trip' text on trip page"
+        )
 
         # Toggle WE explanation & Saturday schedule bar on trip page
         explain_sec = page.locator(".trip-explain-block")
