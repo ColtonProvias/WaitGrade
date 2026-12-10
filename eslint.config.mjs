@@ -43,6 +43,9 @@ export default [
   {
     ignores: [
       'dist/**',
+      'dist-visual/**',
+      'playwright-report/**',
+      'test-results/**',
       '.astro/**',
       'node_modules/**',
       'worker-configuration.d.ts',

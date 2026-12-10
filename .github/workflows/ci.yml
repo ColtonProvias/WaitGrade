@@ -280,9 +280,50 @@ jobs:
           path: src/core/wasm/waitgrade_wasm.wasm
           retention-days: 1
 
+  visual:
+    name: Visual Diff (Components & Pages, 4 Viewports)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright Chromium browser
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-chromium-${{ runner.os }}-
+
+      - name: Install Playwright Chromium & system dependencies
+        run: npx playwright install chromium --with-deps
+
+      - name: Run Playwright component & full-page visual diffs
+        run: npm run test:visual
+
+      - name: Upload Playwright visual diff report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-diff-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
   deploy:
     name: Deploy to Cloudflare Workers
-    needs: verify
+    needs: [verify, visual]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     concurrency:

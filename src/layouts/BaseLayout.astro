@@ -29,7 +29,12 @@ const {
 
 const canonicalUrl = new URL(Astro.url.pathname, SITE_ORIGIN).toString();
 const logoSvg = waitgradeLogoSvg(26, {darkBg: true});
-const year = new Date().getFullYear();
+const nowIsoRaw =
+  typeof process !== 'undefined' ? process.env?.WAITGRADE_NOW_ISO : undefined;
+const parsedNow = nowIsoRaw ? Date.parse(nowIsoRaw) : Number.NaN;
+const year = Number.isFinite(parsedNow)
+  ? new Date(parsedNow).getUTCFullYear()
+  : new Date().getFullYear();
 ---
 
 <!doctype html>
