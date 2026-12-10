@@ -209,6 +209,8 @@ export function displayGradeRank(grade: string): number {
 /**
  * Selects the worse (higher effective headway) of Saturday and Sunday evaluations.
  * Non-finite or `null` `hEff` values are treated as `+Infinity`; ties return `sat`.
+ * Callers producing a headline weekend grade must intersect `sat.is247 && sun.is247`
+ * via {@link formatWeekendGrade}.
  * Must match `pick_worse_day` in `crates/waitgrade-core/src/tiers.rs`.
  */
 export function pickWorseDay<
@@ -223,6 +225,24 @@ export function pickWorseDay<
       ? Number.POSITIVE_INFINITY
       : sun.hEff;
   return sH >= uH ? sat : sun;
+}
+
+/**
+ * Formats weekend `(displayGrade, is247Weekend)` from the worse weekend day's base grade
+ * and departure count, requiring both Saturday and Sunday to qualify as 24/7.
+ * Must match `format_weekend_grade` in `crates/waitgrade-core/src/tiers.rs`.
+ */
+export function formatWeekendGrade(
+  wkGrade: GradeLetter,
+  satIs247: boolean,
+  sunIs247: boolean,
+  wkCountRaw: number,
+): {displayGrade: DisplayGrade; is247Weekend: boolean} {
+  const is247Weekend = satIs247 && sunIs247;
+  return {
+    displayGrade: formatDisplayGrade(wkGrade, is247Weekend, wkCountRaw),
+    is247Weekend,
+  };
 }
 
 /** Minimal weekday/weekend grade fields required to rank service rows by convenience. */

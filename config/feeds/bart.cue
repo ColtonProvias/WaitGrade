@@ -7,7 +7,7 @@ feeds: "bart": {
 	"name":                  "BART"
 	"mode":                  "METRO"
 	"region":                "bay-area"
-	"defaultCity":           "Bay Area, CA"
+	"defaultCity":           "San Francisco, CA"
 	"defaultLocode":         "USSFO"
 	"tzOffsetMin":           -480
 	"codePrefix":            ""
@@ -21,6 +21,7 @@ feeds: "bart": {
 	"licenseName":           "BART Developer License Agreement"
 	"attributionText":       "Schedule data provided by San Francisco Bay Area Rapid Transit District (BART)."
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by BART. Data is provided under a non-exclusive, limited, revocable license on an 'as is' basis without warranty."
+	"hostProvider":          "BART Developer Portal (bart.gov)"
 	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"12TH": "Oakland, CA"

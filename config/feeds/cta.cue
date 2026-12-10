@@ -22,6 +22,7 @@ feeds: "cta": {
 	"licenseName":           "CTA Developer License Agreement and Terms of Use"
 	"attributionText":       "Data provided by Chicago Transit Authority."
 	"requiredDisclaimer":    "WaitGrade is not affiliated with, sponsored by, or endorsed by the Chicago Transit Authority (CTA). Scheduled service data is provided 'as is' without warranty of accuracy or completeness."
+	"hostProvider":          "CTA Developer Center (transitchicago.com)"
 	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"40020": "Oak Park, IL"

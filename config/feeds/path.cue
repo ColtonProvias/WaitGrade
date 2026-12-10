@@ -7,7 +7,7 @@ feeds: "path": {
 	"name":                  "PATH"
 	"mode":                  "METRO"
 	"region":                "nyc"
-	"defaultCity":           "New York & New Jersey"
+	"defaultCity":           "New York, NY"
 	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "PT"

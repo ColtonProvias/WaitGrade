@@ -16,6 +16,7 @@ export interface StopMergeConfig {
 /** Route classification rule mapping GTFS route IDs to a selectable fare/service tier. */
 export interface RouteTierConfig extends ServiceTierDefinition {
   routeIds: string[];
+  routeNames?: string[];
   splitOnMultiAgency?: boolean;
 }
 

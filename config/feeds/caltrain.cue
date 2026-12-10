@@ -7,7 +7,7 @@ feeds: "caltrain": {
 	"name":                  "Caltrain"
 	"mode":                  "RAIL"
 	"region":                "bay-area"
-	"defaultCity":           "San Francisco Peninsula, CA"
+	"defaultCity":           "San Francisco, CA"
 	"defaultLocode":         "USSFO"
 	"tzOffsetMin":           -480
 	"codePrefix":            "CT"
@@ -31,6 +31,9 @@ feeds: "caltrain": {
 			"routeIds": [
 				"77122"
 			]
+			"routeNames": [
+				"Express"
+			]
 		},
 		{
 			"slug":    "limited"
@@ -38,6 +41,9 @@ feeds: "caltrain": {
 			"tagline": "Skip-stop commuter & base"
 			"routeIds": [
 				"77121"
+			]
+			"routeNames": [
+				"Limited"
 			]
 		},
 		{
@@ -48,6 +54,9 @@ feeds: "caltrain": {
 				"77119",
 				"77120",
 			]
+			"routeNames": [
+				"Local"
+			]
 		},
 		{
 			"slug":    "south-county"
@@ -55,6 +64,9 @@ feeds: "caltrain": {
 			"tagline": "San Jose – Gilroy connector"
 			"routeIds": [
 				"77123"
+			]
+			"routeNames": [
+				"South County"
 			]
 		},
 	]

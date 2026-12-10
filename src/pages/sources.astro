@@ -10,9 +10,8 @@ import type {CuratedMetaEntry, FeedMetaEntry} from '../core/types.js';
 
 export const prerender = false;
 
-applyEdgePageHeaders(Astro.response, true);
-
 const index = await loadEdgeIndex(Astro.request);
+applyEdgePageHeaders(Astro.response, Boolean(index), index === null);
 const feedState = await loadEdgeFeedState(Astro.request);
 
 const feedEntries: Array<[string, FeedMetaEntry]> = index?.feedMeta

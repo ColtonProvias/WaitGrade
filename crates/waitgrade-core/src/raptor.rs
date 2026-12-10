@@ -9,6 +9,7 @@ use crate::service_lines::normalize_feed_service;
 use crate::shard_eval::evaluate_leg_direct_grade;
 use crate::shard_io::{
     shard_stop_indices, DayKind, LoadedShard, LoadedTransferGraph, SAME_ARR_OFFSET_SENTINEL,
+    STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP,
 };
 use crate::tiers::tier_for_distance;
 use crate::types::{
@@ -145,6 +146,7 @@ struct PatMeta {
     shard_idx: usize,
     pat_idx: usize,
     stops: Vec<usize>,
+    flags: Vec<u8>,
 }
 
 struct ShardPrecomp<'a> {
@@ -153,7 +155,6 @@ struct ShardPrecomp<'a> {
     route_classes: Vec<ServiceClass>,
     route_modes: Vec<ModeCode>,
     route_service_names: Vec<String>,
-    route_wd_departures: Vec<usize>,
 }
 
 #[derive(Clone)]
@@ -235,93 +236,128 @@ struct DayOutcome {
     kept_traces: Vec<UnpackedTrace>,
 }
 
-fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_> {
-    let (route_classes, route_modes, route_service_names, route_wd_departures) =
-        shard.with_view(|view| {
-            let num_routes = view.num_routes();
-            let mut max_span_by_route = vec![0_i32; num_routes];
-            let mut wd_counts = vec![0_usize; num_routes];
-            for dk in [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday] {
-                let n = view.day_len(dk);
-                for i in 0..n {
-                    let tr = view.day_trip(dk, i);
-                    let r_idx = tr.get_route_idx() as usize;
-                    if matches!(dk, DayKind::Weekday) {
-                        wd_counts[r_idx] += 1;
-                    }
-                    let p_idx = tr.get_pattern_idx() as usize;
-                    let pat_len = view.pattern_len(p_idx);
-                    if pat_len < 2 {
-                        continue;
-                    }
-                    let dep_off = tr.get_dep_offset_idx();
-                    let raw_arr = tr.get_arr_offset_idx();
-                    let arr_off = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
-                        dep_off
-                    } else {
-                        raw_arr
-                    };
-                    let span =
-                        view.offset_tenths(arr_off, pat_len - 1) - view.offset_tenths(dep_off, 0);
-                    if span > max_span_by_route[r_idx] {
-                        max_span_by_route[r_idx] = span;
-                    }
+fn count_route_dir_wd_departures(
+    shard: &LoadedShard,
+    route_idx: u16,
+    board_stop_idx: usize,
+    alight_stop_idx: usize,
+) -> usize {
+    shard.with_view(|view| {
+        let mut total = 0usize;
+        for &p_idx in &shard.derived.patterns_by_stop[board_stop_idx] {
+            let (p_start, p_end) = view.pattern_range(p_idx);
+            let pat_len = (p_end - p_start) as usize;
+            let mut found_board = false;
+            let mut valid_dir = false;
+            for pos in 0..pat_len {
+                let s_idx = view.pattern_stop(p_start, pos);
+                let flags = view.pattern_stop_flags(p_start, pos);
+                if s_idx == alight_stop_idx
+                    && found_board
+                    && (flags & STOP_FLAG_NO_DROPOFF) == 0
+                {
+                    valid_dir = true;
+                    break;
+                }
+                if s_idx == board_stop_idx && (flags & STOP_FLAG_NO_PICKUP) == 0 {
+                    found_board = true;
                 }
             }
+            if !valid_dir {
+                continue;
+            }
+            for &t_i in shard.derived.trips_for_pat(DayKind::Weekday, p_idx) {
+                if view.day_trip(DayKind::Weekday, t_i).get_route_idx() == route_idx {
+                    total += 1;
+                }
+            }
+        }
+        total
+    })
+}
 
-            let is_amtrak = shard.feed_id.eq_ignore_ascii_case("amtrak");
-            let mut classes = Vec::with_capacity(num_routes);
-            let mut modes = Vec::with_capacity(num_routes);
-            let mut svc_names = Vec::with_capacity(num_routes);
-            for (r_idx, &span_t) in max_span_by_route.iter().enumerate() {
-                let r = view.route(r_idx as u16);
-                let mode = r
-                    .get_mode()
-                    .map(ModeCode::from_capnp)
-                    .unwrap_or(shard.default_mode);
-                let rid = r.get_id().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
-                let r_short = r
-                    .get_short_name()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .unwrap_or("");
-                let r_long = r
-                    .get_long_name()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .unwrap_or("");
-                let norm = normalize_feed_service(&shard.feed_id, rid, r_short, r_long);
-                let cls = match mode {
-                    ModeCode::Metro
-                    | ModeCode::Lrt
-                    | ModeCode::Brt
-                    | ModeCode::Bus
-                    | ModeCode::Ferry => ServiceClass::Urban,
-                    ModeCode::Hsr => {
+fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_> {
+    let (route_classes, route_modes, route_service_names) = shard.with_view(|view| {
+        let num_routes = view.num_routes();
+        let mut max_span_by_route = vec![0_i32; num_routes];
+        for dk in [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday] {
+            let n = view.day_len(dk);
+            for i in 0..n {
+                let tr = view.day_trip(dk, i);
+                let r_idx = tr.get_route_idx() as usize;
+                let p_idx = tr.get_pattern_idx() as usize;
+                let pat_len = view.pattern_len(p_idx);
+                if pat_len < 2 {
+                    continue;
+                }
+                let dep_off = tr.get_dep_offset_idx();
+                let raw_arr = tr.get_arr_offset_idx();
+                let arr_off = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                    dep_off
+                } else {
+                    raw_arr
+                };
+                let span =
+                    view.offset_tenths(arr_off, pat_len - 1) - view.offset_tenths(dep_off, 0);
+                if span > max_span_by_route[r_idx] {
+                    max_span_by_route[r_idx] = span;
+                }
+            }
+        }
+
+        let is_amtrak = shard.feed_id.eq_ignore_ascii_case("amtrak");
+        let mut classes = Vec::with_capacity(num_routes);
+        let mut modes = Vec::with_capacity(num_routes);
+        let mut svc_names = Vec::with_capacity(num_routes);
+        for (r_idx, &span_t) in max_span_by_route.iter().enumerate() {
+            let r = view.route(r_idx as u16);
+            let mode = r
+                .get_mode()
+                .map(ModeCode::from_capnp)
+                .unwrap_or(shard.default_mode);
+            let rid = r.get_id().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
+            let r_short = r
+                .get_short_name()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let r_long = r
+                .get_long_name()
+                .ok()
+                .and_then(|t| t.to_str().ok())
+                .unwrap_or("");
+            let norm = normalize_feed_service(&shard.feed_id, rid, r_short, r_long);
+            let cls = match mode {
+                ModeCode::Metro
+                | ModeCode::Lrt
+                | ModeCode::Brt
+                | ModeCode::Bus
+                | ModeCode::Ferry => ServiceClass::Urban,
+                ModeCode::Hsr => {
+                    if span_t >= 3600 {
+                        ServiceClass::LongDistance
+                    } else {
+                        ServiceClass::InterCity
+                    }
+                }
+                ModeCode::Rail => {
+                    if is_amtrak {
                         if span_t >= 3600 {
                             ServiceClass::LongDistance
                         } else {
                             ServiceClass::InterCity
                         }
+                    } else {
+                        ServiceClass::Regional
                     }
-                    ModeCode::Rail => {
-                        if is_amtrak {
-                            if span_t >= 3600 {
-                                ServiceClass::LongDistance
-                            } else {
-                                ServiceClass::InterCity
-                            }
-                        } else {
-                            ServiceClass::Regional
-                        }
-                    }
-                };
-                classes.push(cls);
-                modes.push(mode);
-                svc_names.push(norm.short_name);
-            }
-            (classes, modes, svc_names, wd_counts)
-        });
+                }
+            };
+            classes.push(cls);
+            modes.push(mode);
+            svc_names.push(norm.short_name);
+        }
+        (classes, modes, svc_names)
+    });
 
     ShardPrecomp {
         shard,
@@ -329,7 +365,6 @@ fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_>
         route_classes,
         route_modes,
         route_service_names,
-        route_wd_departures,
     }
 }
 
@@ -341,7 +376,6 @@ fn evaluate_multihop_day(
     orig_nodes: &[usize],
     orig_access_walks: &[(usize, NodeWalkEdge)],
     orig_walk_target_set: &HashSet<usize>,
-    orig_hub_pen: u8,
     surviving_pats: &[PatMeta],
     orig_min_legs: &[usize],
     dest_min_legs: &[usize],
@@ -489,7 +523,8 @@ fn evaluate_multihop_day(
 
                 for pos in (0..pat_len).rev() {
                     let node = pm.stops[pos];
-                    if pos < pat_len - 1 {
+                    let stop_flags = pm.flags[pos];
+                    if pos < pat_len - 1 && (stop_flags & STOP_FLAG_NO_PICKUP) == 0 {
                         if let Some(ref best) = best_after {
                             let can_board_here = orig_min_legs[node] <= max_transfers
                                 && (orig_min_legs[node] > 0
@@ -527,7 +562,10 @@ fn evaluate_multihop_day(
                         }
                     }
 
-                    if pos > 0 && dest_min_legs[node] == 0 {
+                    if pos > 0
+                        && dest_min_legs[node] == 0
+                        && (stop_flags & STOP_FLAG_NO_DROPOFF) == 0
+                    {
                         let arr_t = tr.t0_utc_t + view.offset_tenths(tr.arr_off_idx, pos);
                         let mut cand_opt: Option<BestSuffix> = None;
                         if nodes[node].is_dest {
@@ -643,10 +681,15 @@ fn evaluate_multihop_day(
             }
             let sp = &shards[pm.shard_idx];
             let pat_len = pm.stops.len();
+            let pat_same_tz =
+                (sp.shard.effective_tz_offset_min() as f64 - orig_tz_min).abs() < 0.5;
 
             sp.shard.with_view(|view| {
                 for tr in &pat_trips[p_idx_surv] {
-                    if is_last_round && tr.day_shift != 0 {
+                    if is_last_round
+                        && ((pat_same_tz && tr.day_shift != 0)
+                            || (!pat_same_tz && !(-1..=1).contains(&tr.day_shift)))
+                    {
                         continue;
                     }
                     #[derive(Clone)]
@@ -666,8 +709,9 @@ fn evaluate_multihop_day(
 
                     for pos in (0..pat_len).rev() {
                         let node = pm.stops[pos];
+                        let stop_flags = pm.flags[pos];
 
-                        if pos < pat_len - 1 {
+                        if pos < pat_len - 1 && (stop_flags & STOP_FLAG_NO_PICKUP) == 0 {
                             if let Some(ref best) = best_after {
                                 let can_board_here = if is_last_round {
                                     nodes[node].is_origin
@@ -710,7 +754,10 @@ fn evaluate_multihop_day(
                             }
                         }
 
-                        if pos > 0 && node_has_prev_or_walk[node] {
+                        if pos > 0
+                            && node_has_prev_or_walk[node]
+                            && (stop_flags & STOP_FLAG_NO_DROPOFF) == 0
+                        {
                             let arr_t = tr.t0_utc_t + view.offset_tenths(tr.arr_off_idx, pos);
 
                             let mut eval_target =
@@ -768,6 +815,10 @@ fn evaluate_multihop_day(
                                         if next_off.trip_uid == tr.trip_uid {
                                             continue;
                                         }
+                                        let xfers_rem = next_off.transfers_rem + 1;
+                                        if xfers_rem > max_transfers as u8 {
+                                            continue;
+                                        }
                                         let next_cls = next_off.service_class;
                                         let buf_t = js_round(
                                             next_cls.board_buffer_min(!is_cross_feed) * 10.0,
@@ -792,7 +843,6 @@ fn evaluate_multihop_day(
                                         let total_pen_t = next_off.suffix_penalty_t + edge_pen_t;
                                         let phys_t = next_off.final_phys_arr_t;
                                         let eff_t = phys_t + total_pen_t;
-                                        let xfers_rem = next_off.transfers_rem + 1;
                                         let walk_sum = next_off.walk_sum_min + walk_min as u16;
 
                                         let is_better = match &best_after {
@@ -861,12 +911,21 @@ fn evaluate_multihop_day(
     let mut candidates: Vec<EvalCandidate> = Vec::new();
     for round_offers in offers_by_round.iter().take(max_transfers + 1) {
         for &o_node in orig_nodes {
+            let board_tz = shards[nodes[o_node].shard_idx]
+                .shard
+                .effective_tz_offset_min() as f64;
+            let same_tz = (board_tz - orig_tz_min).abs() < 0.5;
             for oref in &round_offers[o_node] {
                 let off = &arena[oref.offer_id as usize];
-                if off.day_shift != 0 {
+                let dep_local = off.board_dep_utc_t as f64 / 10.0 + orig_tz_min;
+                let allow = if same_tz {
+                    off.day_shift == 0
+                } else {
+                    (0.0..1440.0).contains(&dep_local)
+                };
+                if !allow {
                     continue;
                 }
-                let dep_local = off.board_dep_utc_t as f64 / 10.0 + orig_tz_min;
                 let arr_local = off.final_phys_arr_t as f64 / 10.0 + orig_tz_min;
                 if arr_local <= dep_local {
                     continue;
@@ -900,7 +959,7 @@ fn evaluate_multihop_day(
                 0
             } else {
                 compute_walk_discomfort_tenths(
-                    orig_hub_pen,
+                    nodes[o_node].hub_pen,
                     nodes[we.target].hub_pen,
                     we.walk_min,
                     we.is_cross_feed,
@@ -912,9 +971,10 @@ fn evaluate_multihop_day(
             let same_tz = (target_tz - orig_tz_min).abs() < 0.5;
             for oref in &round_offers[we.target] {
                 let off = &arena[oref.offer_id as usize];
-                let buf_t =
-                    js_round(off.service_class.board_buffer_min(!we.is_cross_feed) * 10.0) as i32;
-                let ready_offset_t = ((we.walk_min as i32) * 10).max(buf_t);
+                if (off.transfers_rem as usize) + 1 > max_transfers {
+                    continue;
+                }
+                let ready_offset_t = (we.walk_min as i32) * 10;
                 let dep_utc_t = off.board_dep_utc_t - ready_offset_t;
                 let dep_local = dep_utc_t as f64 / 10.0 + orig_tz_min;
                 let allow = if same_tz {
@@ -948,7 +1008,7 @@ fn evaluate_multihop_day(
                         to_stop_node: we.target,
                         walk_min: we.walk_min,
                         kind: we.kind,
-                        wait_tenths: (ready_offset_t - (we.walk_min as i32) * 10).max(0),
+                        wait_tenths: 0,
                         penalty_tenths: access_pen_t,
                         label: we.label.clone(),
                     }),
@@ -1102,7 +1162,7 @@ pub fn evaluate_multihop_trip(
                 };
                 if replace_tz {
                     orig_tz_opt = Some((
-                        sp.shard.effective_tz_offset_min(),
+                        sp.shard.effective_stop_tz_offset_min(st_idx),
                         sp.shard.dates.clone(),
                         is_amtrak,
                     ));
@@ -1202,11 +1262,6 @@ pub fn evaluate_multihop_trip(
         }
     }
 
-    let orig_hub_pen: u8 = orig_nodes
-        .iter()
-        .map(|&n| nodes[n].hub_pen)
-        .max()
-        .unwrap_or(0);
     let mut best_walk_by_target: HashMap<usize, (usize, NodeWalkEdge)> = HashMap::new();
     for &o in &orig_nodes {
         for we in &nodes[o].walk_edges {
@@ -1249,13 +1304,16 @@ pub fn evaluate_multihop_trip(
                     continue;
                 }
                 let mut stops = Vec::with_capacity(len);
+                let mut flags = Vec::with_capacity(len);
                 for k in 0..len {
                     stops.push(sp.node_offset + view.pattern_stop(ps, k));
+                    flags.push(view.pattern_stop_flags(ps, k));
                 }
                 all_pats.push(PatMeta {
                     shard_idx: s_idx,
                     pat_idx: p_idx,
                     stops,
+                    flags,
                 });
             }
         });
@@ -1275,12 +1333,16 @@ pub fn evaluate_multihop_trip(
         let mut newly_reached = Vec::new();
         for pm in &all_pats {
             let mut min_board_leg = inf;
-            for &n in &pm.stops {
-                if orig_min_legs[n] > round && min_board_leg < round {
+            for (pos, &n) in pm.stops.iter().enumerate() {
+                let f = pm.flags[pos];
+                if (f & STOP_FLAG_NO_DROPOFF) == 0 && orig_min_legs[n] > round && min_board_leg < round {
                     orig_min_legs[n] = round;
                     newly_reached.push(n);
                 }
-                if orig_min_legs[n] < round && orig_min_legs[n] < min_board_leg {
+                if (f & STOP_FLAG_NO_PICKUP) == 0
+                    && orig_min_legs[n] < round
+                    && orig_min_legs[n] < min_board_leg
+                {
                     min_board_leg = orig_min_legs[n];
                 }
             }
@@ -1305,12 +1367,16 @@ pub fn evaluate_multihop_trip(
         let mut newly_reached = Vec::new();
         for pm in &all_pats {
             let mut min_alight_leg = inf;
-            for &n in pm.stops.iter().rev() {
-                if dest_min_legs[n] > round && min_alight_leg < round {
+            for (pos, &n) in pm.stops.iter().enumerate().rev() {
+                let f = pm.flags[pos];
+                if (f & STOP_FLAG_NO_PICKUP) == 0 && dest_min_legs[n] > round && min_alight_leg < round {
                     dest_min_legs[n] = round;
                     newly_reached.push(n);
                 }
-                if dest_min_legs[n] < round && dest_min_legs[n] < min_alight_leg {
+                if (f & STOP_FLAG_NO_DROPOFF) == 0
+                    && dest_min_legs[n] < round
+                    && dest_min_legs[n] < min_alight_leg
+                {
                     min_alight_leg = dest_min_legs[n];
                 }
             }
@@ -1328,11 +1394,12 @@ pub fn evaluate_multihop_trip(
         .into_iter()
         .filter(|pm| {
             let mut best_board = inf;
-            for &n in &pm.stops {
-                if best_board + 1 + dest_min_legs[n] <= max_rounds {
+            for (pos, &n) in pm.stops.iter().enumerate() {
+                let f = pm.flags[pos];
+                if (f & STOP_FLAG_NO_DROPOFF) == 0 && best_board + 1 + dest_min_legs[n] <= max_rounds {
                     return true;
                 }
-                if orig_min_legs[n] < best_board {
+                if (f & STOP_FLAG_NO_PICKUP) == 0 && orig_min_legs[n] < best_board {
                     best_board = orig_min_legs[n];
                 }
             }
@@ -1351,7 +1418,6 @@ pub fn evaluate_multihop_trip(
         &orig_nodes,
         &orig_access_walks,
         &orig_walk_target_set,
-        orig_hub_pen,
         &surviving_pats,
         &orig_min_legs,
         &dest_min_legs,
@@ -1368,7 +1434,6 @@ pub fn evaluate_multihop_trip(
         &orig_nodes,
         &orig_access_walks,
         &orig_walk_target_set,
-        orig_hub_pen,
         &surviving_pats,
         &orig_min_legs,
         &dest_min_legs,
@@ -1385,7 +1450,6 @@ pub fn evaluate_multihop_trip(
         &orig_nodes,
         &orig_access_walks,
         &orig_walk_target_set,
-        orig_hub_pen,
         &surviving_pats,
         &orig_min_legs,
         &dest_min_legs,
@@ -1448,17 +1512,32 @@ pub fn evaluate_multihop_trip(
     };
 
     let target_med = median_dur_min.unwrap_or_else(|| fastest_dur_min.unwrap_or(0.0));
-    let rep_trace = rep_pool.iter().min_by(|a, b| {
-        let da = (a.phys_dur_min - target_med).abs();
-        let db = (b.phys_dur_min - target_med).abs();
-        let day_a = (mod1440(a.dep_local_min) - 720.0).abs();
-        let day_b = (mod1440(b.dep_local_min) - 720.0).abs();
-        a.total_transfers
-            .cmp(&b.total_transfers)
-            .then_with(|| a.total_walk_min.cmp(&b.total_walk_min))
-            .then_with(|| da.partial_cmp(&db).unwrap_or(Ordering::Equal))
-            .then_with(|| day_a.partial_cmp(&day_b).unwrap_or(Ordering::Equal))
-    });
+    let modal_xfers = if !rep_pool.is_empty() {
+        let mut counts = HashMap::<u8, usize>::new();
+        for tr in rep_pool {
+            *counts.entry(tr.total_transfers).or_insert(0) += 1;
+        }
+        counts
+            .into_iter()
+            .max_by(|(xa, ca), (xb, cb)| ca.cmp(cb).then_with(|| xb.cmp(xa)))
+            .map(|(x, _)| x)
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let rep_trace = rep_pool
+        .iter()
+        .filter(|tr| tr.total_transfers == modal_xfers)
+        .min_by(|a, b| {
+            let da = (a.phys_dur_min - target_med).abs();
+            let db = (b.phys_dur_min - target_med).abs();
+            let day_a = (mod1440(a.dep_local_min) - 720.0).abs();
+            let day_b = (mod1440(b.dep_local_min) - 720.0).abs();
+            a.total_walk_min
+                .cmp(&b.total_walk_min)
+                .then_with(|| da.partial_cmp(&db).unwrap_or(Ordering::Equal))
+                .then_with(|| day_a.partial_cmp(&day_b).unwrap_or(Ordering::Equal))
+        });
 
     let transfer_summary = rep_trace.map(|rep| {
         let mut representative_legs = Vec::with_capacity(rep.legs.len());
@@ -1518,7 +1597,12 @@ pub fn evaluate_multihop_trip(
                 nodes[o.board_node].local_stop_idx,
                 nodes[o.alight_node].local_stop_idx,
             );
-            let wd_freq = sp.route_wd_departures[o.route_idx as usize];
+            let wd_freq = count_route_dir_wd_departures(
+                sp.shard,
+                o.route_idx,
+                nodes[o.board_node].local_stop_idx,
+                nodes[o.alight_node].local_stop_idx,
+            );
             if wd_freq > 0 && wd_freq <= 4 {
                 let desc = format!("{} {} ({from_name} → {to_name})", sp.shard.name, svc_name);
                 if sparse_note.as_ref().is_none_or(|(prev_c, _)| wd_freq < *prev_c) {
@@ -1652,15 +1736,20 @@ pub fn evaluate_multihop_trip(
         Some(&sun.eval_direct),
     );
 
+    let xfer_word = if max_xfers == 1 {
+        "transfer"
+    } else {
+        "transfers"
+    };
     let tagline_suffix = if max_xfers == 0 {
         "direct".to_string()
     } else if transfer_summary
         .as_ref()
         .is_some_and(|t| t.includes_walk_transfer)
     {
-        format!("up to {max_xfers} transfers + walk")
+        format!("up to {max_xfers} {xfer_word} + walk")
     } else {
-        format!("up to {max_xfers} transfers")
+        format!("up to {max_xfers} {xfer_word}")
     };
     let tagline = if operators.is_empty() {
         tagline_suffix

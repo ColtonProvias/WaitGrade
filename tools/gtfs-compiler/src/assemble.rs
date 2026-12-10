@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use indexmap::IndexMap;
@@ -17,10 +17,11 @@ use waitgrade_core::pareto::{
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
+    DEFAULT_TRANSFER_UPGRADE_LIMIT,
 };
 use waitgrade_core::shard_io::{
-    read_shard_capnp, write_shard_capnp, write_transfer_graph_capnp, LoadedShard,
-    LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION,
+    infer_na_tz_offset_from_coords, read_shard_capnp, write_shard_capnp,
+    write_transfer_graph_capnp, LoadedShard, LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION,
 };
 use waitgrade_core::tiers::{display_grade_rank, tier_for_distance, TIER_ORDER};
 use waitgrade_core::types::{
@@ -37,7 +38,7 @@ use crate::config::{
 };
 use crate::gtfs::{
     apply_feed_normalization, build_schedule_shard_with_filter, GtfsFeed, RepresentativeDatesMap,
-    RouteFilter, RouteTierInfo,
+    RouteFilter, RouteTierMatcher,
 };
 
 #[inline]
@@ -264,16 +265,25 @@ pub fn clean_auto_station_name(raw: &str) -> String {
     }
 }
 
+#[inline]
+fn is_valid_coord(lat: f64, lon: f64) -> bool {
+    lat.is_finite()
+        && lon.is_finite()
+        && (-90.0..=90.0).contains(&lat)
+        && (-180.0..=180.0).contains(&lon)
+        && !(lat.abs() < 1e-6 && lon.abs() < 1e-6)
+}
+
 pub fn assign_auto_station_code(
     cfg: &FeedDataConfig,
     stop_id: &str,
-    city: &str,
+    explicit_city: Option<&str>,
     used_codes: &mut HashSet<String>,
     city_locode_map: &IndexMap<String, String>,
 ) -> String {
     let explicit_locode = cfg.stop_locodes.as_ref().and_then(|m| m.get(stop_id));
     let raw_locode = explicit_locode
-        .or_else(|| city_locode_map.get(city))
+        .or_else(|| explicit_city.and_then(|c| city_locode_map.get(c)))
         .unwrap_or(&cfg.default_locode);
     let mut locode: String = raw_locode
         .chars()
@@ -843,7 +853,9 @@ fn build_transfer_graph(
             for sid in stop_ids {
                 if let Some(&st_idx) = stop_map.get(sid) {
                     let st = &sh.stops[st_idx];
-                    pts.push((f_id.as_str(), sid.as_str(), st.lat, st.lon));
+                    if is_valid_coord(st.lat, st.lon) {
+                        pts.push((f_id.as_str(), sid.as_str(), st.lat, st.lon));
+                    }
                 }
             }
         }
@@ -901,6 +913,9 @@ fn build_transfer_graph(
         let ls = loaded_shards.get(f_id);
         let is_rail_hub_feed = matches!(sh.default_mode, ModeCode::Rail | ModeCode::Hsr);
         for (st_idx, st) in sh.stops.iter().enumerate() {
+            if !is_valid_coord(st.lat, st.lon) {
+                continue;
+            }
             let key = format!("{f_id}:{}", st.id);
             let is_feat = feed_stop_to_slug
                 .get(&key)
@@ -1172,17 +1187,11 @@ pub fn compile_single_feed(
         }
     }
 
+    let tier_matcher = RouteTierMatcher::from_feed_config(cfg);
     let mut route_tier_by_id = HashMap::new();
-    for rt in cfg.route_tiers.as_deref().unwrap_or(&[]) {
-        for rid in &rt.route_ids {
-            route_tier_by_id.insert(
-                rid.clone(),
-                RouteTierInfo {
-                    slug: &rt.slug,
-                    name: &rt.name,
-                    tagline: &rt.tagline,
-                },
-            );
+    for (rid, rm) in &feed.routes {
+        if let Some(t) = tier_matcher.resolve(rid, &rm.short_name, &rm.long_name) {
+            route_tier_by_id.insert(rid.clone(), t);
         }
     }
 
@@ -1198,15 +1207,15 @@ pub fn compile_single_feed(
             if st.total_count == 0 || stop_code_by_id.contains_key(&st.id) {
                 continue;
             }
-            let city = cfg
+            let explicit_city = cfg
                 .stop_cities
                 .as_ref()
                 .and_then(|m| m.get(&st.id))
-                .unwrap_or(&cfg.default_city);
+                .map(String::as_str);
             let code = assign_auto_station_code(
                 cfg,
                 &st.id,
-                city,
+                explicit_city,
                 &mut used_codes,
                 &config.city_locode_map,
             );
@@ -1229,7 +1238,7 @@ pub fn compile_single_feed(
         &stop_name_by_id,
         &filter,
         &route_tier_by_id,
-    );
+    )?;
 
     if let Some(p) = out_capnp.parent() {
         fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
@@ -1252,6 +1261,66 @@ pub fn run_compile(
     config: &LoadedDataConfig,
     input: CompileInput<'_>,
     out_root: &Path,
+    target_date: &str,
+    emit_json_shards: bool,
+) -> Result<(), String> {
+    let parent = out_root
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    let base_name = out_root
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("v1");
+    let pid = std::process::id();
+    let staging_root: PathBuf = parent.join(format!("{base_name}.tmp.{pid}"));
+    let backup_root: PathBuf = parent.join(format!("{base_name}.bak.{pid}"));
+    if staging_root.exists() {
+        let _ = fs::remove_dir_all(&staging_root);
+    }
+    if backup_root.exists() {
+        let _ = fs::remove_dir_all(&backup_root);
+    }
+
+    let res = run_compile_staged(config, input, &staging_root, base_name, target_date, emit_json_shards);
+    if let Err(err) = res {
+        let _ = fs::remove_dir_all(&staging_root);
+        return Err(err);
+    }
+
+    if out_root.exists() {
+        fs::rename(out_root, &backup_root).map_err(|e| {
+            let _ = fs::remove_dir_all(&staging_root);
+            format!(
+                "failed moving existing {} to {}: {e}",
+                out_root.display(),
+                backup_root.display()
+            )
+        })?;
+    }
+    if let Err(err) = fs::rename(&staging_root, out_root) {
+        if backup_root.exists() {
+            let _ = fs::rename(&backup_root, out_root);
+        }
+        let _ = fs::remove_dir_all(&staging_root);
+        return Err(format!(
+            "failed swapping staging {} to {}: {err}",
+            staging_root.display(),
+            out_root.display()
+        ));
+    }
+    if backup_root.exists() {
+        let _ = fs::remove_dir_all(&backup_root);
+    }
+    Ok(())
+}
+
+fn run_compile_staged(
+    config: &LoadedDataConfig,
+    input: CompileInput<'_>,
+    out_root: &Path,
+    display_dir_name: &str,
     target_date: &str,
     emit_json_shards: bool,
 ) -> Result<(), String> {
@@ -1333,10 +1402,6 @@ pub fn run_compile(
         }
     }
 
-    if out_root.exists() {
-        fs::remove_dir_all(out_root)
-            .map_err(|e| format!("failed clearing {}: {e}", out_root.display()))?;
-    }
     fs::create_dir_all(out_root.join("stations")).map_err(|e| format!("mkdir stations: {e}"))?;
     fs::create_dir_all(out_root.join("trips")).map_err(|e| format!("mkdir trips: {e}"))?;
     fs::create_dir_all(out_root.join("feeds")).map_err(|e| format!("mkdir feeds: {e}"))?;
@@ -1549,15 +1614,16 @@ pub fn run_compile(
             if feed_stop_to_slug.contains_key(&key) {
                 continue;
             }
-            let city = cfg
+            let explicit_city = cfg
                 .stop_cities
                 .as_ref()
                 .and_then(|m| m.get(&st.id))
-                .unwrap_or(&cfg.default_city);
+                .map(String::as_str);
+            let city = explicit_city.unwrap_or(&cfg.default_city);
             let code = assign_auto_station_code(
                 cfg,
                 &st.id,
-                city,
+                explicit_city,
                 &mut used_codes,
                 &config.city_locode_map,
             );
@@ -1574,7 +1640,7 @@ pub fn run_compile(
                 code: code.clone(),
                 slug: slug.clone(),
                 name: clean_name.clone(),
-                city: city.clone(),
+                city: city.to_string(),
                 city_slug: slugify_city(city),
                 location: format!("{city} · {}", cfg.name),
                 region: cfg.region,
@@ -1620,26 +1686,16 @@ pub fn run_compile(
                     }
                 }
             }
-            let mut tier_by_route_id = HashMap::new();
-            for rt in cfg.route_tiers.as_deref().unwrap_or(&[]) {
-                for rid in &rt.route_ids {
-                    tier_by_route_id.insert(
-                        rid.clone(),
-                        RouteTierInfo {
-                            slug: &rt.slug,
-                            name: &rt.name,
-                            tagline: &rt.tagline,
-                        },
-                    );
-                }
-            }
-
+            let tier_matcher = RouteTierMatcher::from_feed_config(cfg);
             let filter = RouteFilter::from_feed_config(cfg);
             let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
                 let mut next = prev.clone();
                 next.allow_transfers = cfg.default_allow_transfers;
                 next.tz_offset_min = Some(cfg.tz_offset_min);
                 for st in &mut next.stops {
+                    if cfg.id == "amtrak" && st.tz_offset_min.is_none() {
+                        st.tz_offset_min = infer_na_tz_offset_from_coords(st.lat, st.lon);
+                    }
                     if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id))
                     {
                         if let Some(&r_idx) = idx_by_slug.get(reg_slug) {
@@ -1654,7 +1710,7 @@ pub fn run_compile(
                     if filter.is_brt(&r.id, &r.short_name) {
                         r.mode = ModeCode::Brt;
                     }
-                    if let Some(t) = tier_by_route_id.get(&r.id) {
+                    if let Some(t) = tier_matcher.resolve(&r.id, &r.short_name, &r.long_name) {
                         r.tier_slug = Some(t.slug.to_string());
                         r.tier_name = Some(t.name.to_string());
                         r.tier_tagline = Some(t.tagline.to_string());
@@ -1667,7 +1723,13 @@ pub fn run_compile(
                 next
             } else {
                 let lf = loaded_feeds.get(&cfg.id)?;
-                build_schedule_shard_with_filter(
+                let mut tier_by_route_id = HashMap::new();
+                for (rid, rm) in &lf.feed.routes {
+                    if let Some(t) = tier_matcher.resolve(rid, &rm.short_name, &rm.long_name) {
+                        tier_by_route_id.insert(rid.clone(), t);
+                    }
+                }
+                match build_schedule_shard_with_filter(
                     &cfg.id,
                     &cfg.name,
                     cfg.mode,
@@ -1680,7 +1742,10 @@ pub fn run_compile(
                     &stop_name_by_id,
                     &filter,
                     &tier_by_route_id,
-                )
+                ) {
+                    Ok(sh) => sh,
+                    Err(e) => return Some(Err(e)),
+                }
             };
 
             Some((|| {
@@ -1889,7 +1954,7 @@ pub fn run_compile(
                 &entries,
                 Some(&station_importance),
                 None,
-                Some(12),
+                Some(DEFAULT_TRANSFER_UPGRADE_LIMIT),
             );
             Some((idx, snap))
         })
@@ -2020,7 +2085,7 @@ pub fn run_compile(
                     })
                 })
                 .collect();
-            let eval_opt = evaluate_trip_across_shards(
+            let shared_opt = evaluate_trip_across_shards(
                 Some(&orig.code),
                 &orig.slug,
                 &orig.name,
@@ -2028,36 +2093,62 @@ pub fn run_compile(
                 &dest.slug,
                 &dest.name,
                 &shard_entries,
-            )
-            .or_else(|| {
-                let orig_fs: Vec<(String, Vec<String>)> = orig
-                    .feed_stops
-                    .iter()
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                let dest_fs: Vec<(String, Vec<String>)> = dest
-                    .feed_stops
-                    .iter()
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                evaluate_multihop_trip(
-                    &MultihopEndpoint {
-                        code: Some(&orig.code),
-                        slug: &orig.slug,
-                        name: &orig.name,
-                        feed_stops: &orig_fs,
-                    },
-                    &MultihopEndpoint {
-                        code: Some(&dest.code),
-                        slug: &dest.slug,
-                        name: &dest.name,
-                        feed_stops: &dest_fs,
-                    },
-                    &loaded_shard_refs,
-                    &loaded_transfers,
-                    false,
-                )
-            });
+            );
+            let eval_opt = match shared_opt {
+                Some(shared) if shared.combined.weekday.count_raw > 4 => Some(shared),
+                other => {
+                    let orig_fs: Vec<(String, Vec<String>)> = orig
+                        .feed_stops
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
+                    let dest_fs: Vec<(String, Vec<String>)> = dest
+                        .feed_stops
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
+                    let raptor_opt = evaluate_multihop_trip(
+                        &MultihopEndpoint {
+                            code: Some(&orig.code),
+                            slug: &orig.slug,
+                            name: &orig.name,
+                            feed_stops: &orig_fs,
+                        },
+                        &MultihopEndpoint {
+                            code: Some(&dest.code),
+                            slug: &dest.slug,
+                            name: &dest.name,
+                            feed_stops: &dest_fs,
+                        },
+                        &loaded_shard_refs,
+                        &loaded_transfers,
+                        false,
+                    );
+                    match (other, raptor_opt) {
+                        (None, r) => r,
+                        (Some(s), None) => Some(s),
+                        (Some(s), Some(r)) => {
+                            let r_rank = display_grade_rank(r.combined.summary.weekday_grade);
+                            let s_rank = display_grade_rank(s.combined.summary.weekday_grade);
+                            let r_heff = r.combined.summary.weekday_h_eff;
+                            let s_heff = s.combined.summary.weekday_h_eff;
+                            let r_val = r_heff.unwrap_or(f64::INFINITY);
+                            let s_val = s_heff.unwrap_or(f64::INFINITY);
+                            let heff_tied = (r_heff.is_none() && s_heff.is_none())
+                                || (r_val.is_finite()
+                                    && s_val.is_finite()
+                                    && (r_val - s_val).abs() <= 0.1);
+                            let use_raptor = r_rank < s_rank
+                                || (r_rank == s_rank
+                                    && (r_val < s_val - 0.1
+                                        || (heff_tied
+                                            && r.combined.weekday.count_raw
+                                                > s.combined.weekday.count_raw)));
+                            Some(if use_raptor { r } else { s })
+                        }
+                    }
+                }
+            };
             match eval_opt {
                 Some(trip) => TripEvalOutcome::Ok {
                     key: format!("{}__{}", orig.slug, dest.slug),
@@ -2406,10 +2497,7 @@ pub fn run_compile(
         trip_snapshots.len(),
         feed_shards.len(),
         transfer_graph.edges.len(),
-        out_root
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("v1"),
+        display_dir_name,
         total_bytes as f64 / 1024.0,
         max_file_bytes as f64 / 1024.0,
         t_start.elapsed().as_secs_f64(),
@@ -2459,5 +2547,71 @@ impl TierStrExt for TripSnapshot {
             DistanceTier::InterCity => "Inter-City",
             DistanceTier::LongDistance => "Long-Distance",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_valid_coord_rejects_null_island_and_non_finite() {
+        assert!(!is_valid_coord(0.0, 0.0));
+        assert!(!is_valid_coord(0.0000001, -0.0000001));
+        assert!(!is_valid_coord(f64::NAN, -122.0));
+        assert!(!is_valid_coord(95.0, -122.0));
+        assert!(is_valid_coord(37.79, -122.39));
+        assert!(is_valid_coord(0.0, -78.5));
+    }
+
+    #[test]
+    fn assign_auto_station_code_preserves_prefix_when_explicit_city_absent() {
+        let mut city_map = indexmap::IndexMap::new();
+        city_map.insert("Washington, DC".to_string(), "USWAS".to_string());
+        city_map.insert("Greensburg, PA".to_string(), "USGNB".to_string());
+        let cfg = FeedDataConfig {
+            id: "amtrak".to_string(),
+            file: "amtrak.zip".to_string(),
+            url: None,
+            name: "Amtrak".to_string(),
+            mode: ModeCode::Rail,
+            region: RegionId::National,
+            default_city: "Washington, DC".to_string(),
+            default_locode: "USAMR".to_string(),
+            tz_offset_min: -300,
+            code_prefix: None,
+            rail_only: true,
+            exclude_route_types: None,
+            include_route_ids: None,
+            include_route_short_names: None,
+            brt_route_ids: None,
+            brt_route_short_names: None,
+            auth: None,
+            merge_transfers: None,
+            merge_directional_stops: None,
+            stop_merges: None,
+            auto_index_rail: Some(true),
+            default_allow_transfers: true,
+            agency_name: None,
+            agency_url: None,
+            terms_url: None,
+            license_name: None,
+            attribution_text: None,
+            required_disclaimer: None,
+            host_provider: Some("Amtrak".to_string()),
+            feed_kind: None,
+            route_tiers: None,
+            stop_cities: None,
+            stop_locodes: None,
+        };
+        let mut used = HashSet::new();
+        assert_eq!(
+            assign_auto_station_code(&cfg, "GNB", None, &mut used, &city_map),
+            "USAMR-GNB"
+        );
+        assert_eq!(
+            assign_auto_station_code(&cfg, "GNB", Some("Greensburg, PA"), &mut used, &city_map),
+            "USGNB-GNB"
+        );
     }
 }

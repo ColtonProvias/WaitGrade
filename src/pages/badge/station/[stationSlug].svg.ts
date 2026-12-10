@@ -2,10 +2,13 @@ import type {APIRoute} from 'astro';
 import {
   cachedSvgResponse,
   corsPreflightResponse,
+  hasStationService,
+  loadEdgeIndex,
   logEdgeEvent,
   missingBadgeResponse,
   pickStationSummaryGrades,
   resolveOrEvaluateStationEdge,
+  unavailableBadgeResponse,
 } from '../../../data/edge.js';
 import {parseBadgeQuery, renderBadgeSvg} from '../../../design-system/badge.js';
 
@@ -20,10 +23,21 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const stationSlug = (params.stationSlug ?? '').trim().toLowerCase();
   const station = await resolveOrEvaluateStationEdge(request, stationSlug);
   if (!station) {
+    if (!(await loadEdgeIndex(request))) {
+      return unavailableBadgeResponse(request, url);
+    }
     return missingBadgeResponse(request, url);
   }
 
   const service = url.searchParams.get('service');
+  const cleanService = (service ?? '').trim().toLowerCase();
+  if (
+    cleanService &&
+    cleanService !== 'all' &&
+    !hasStationService(station, cleanService)
+  ) {
+    return missingBadgeResponse(request, url);
+  }
   const summary = pickStationSummaryGrades(station, service);
   const svg = renderBadgeSvg({
     wd: summary.wd,

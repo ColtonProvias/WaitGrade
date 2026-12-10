@@ -21,6 +21,7 @@ feeds: "vta": {
 	"licenseName":           "VTA Open Data Policy (AS-IT-PL-5240)"
 	"attributionText":       "Schedule data provided by Santa Clara Valley Transportation Authority (VTA)."
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by VTA. Data is provided 'as is' without warranty."
+	"hostProvider":          "VTA Open Data (gtfs.vta.org)"
 	"feedKind":              "gtfs-static-regular"
 	"stopCities": {
 		"PS_MVTC": "Mountain View, CA"

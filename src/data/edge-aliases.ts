@@ -1,5 +1,4 @@
 import type {SiteIndex} from '../core/types.js';
-import {safeDecodeParam} from './edge-http.js';
 
 /** Legacy GTFS stop ID and operator shorthand aliases mapped to canonical station slugs. */
 export const STOP_ALIAS_MAP: Readonly<Record<string, string>> = {
@@ -74,7 +73,7 @@ export function resolveStationInIndex(
   index: SiteIndex,
   raw: string,
 ): SiteIndex['stations'][number] | null {
-  const clean = safeDecodeParam(raw).toLowerCase();
+  const clean = raw.trim().toLowerCase();
   if (!clean) {
     return null;
   }
@@ -114,8 +113,8 @@ export function resolveAgencyOdAlias(
   dest: string,
 ): {originSlug: string; destSlug: string} {
   const norm = (v: string) => {
-    const clean = safeDecodeParam(v);
-    return STOP_ALIAS_MAP[clean.toLowerCase()] ?? clean.toLowerCase();
+    const clean = v.trim().toLowerCase();
+    return STOP_ALIAS_MAP[clean] ?? clean;
   };
   return {originSlug: norm(origin), destSlug: norm(dest)};
 }

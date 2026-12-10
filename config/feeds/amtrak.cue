@@ -7,7 +7,7 @@ feeds: "amtrak": {
 	"name":                  "Amtrak"
 	"mode":                  "RAIL"
 	"region":                "national"
-	"defaultCity":           "United States"
+	"defaultCity":           "Washington, DC"
 	"defaultLocode":         "USAMR"
 	"tzOffsetMin":           -300
 	"codePrefix":            ""
@@ -21,6 +21,7 @@ feeds: "amtrak": {
 	"licenseName":           "Amtrak GTFS Schedule Feed"
 	"attributionText":       "Schedule data published by Amtrak (GTFS Schedule)."
 	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Amtrak. Schedule data is provided as is without warranty."
+	"hostProvider":          "Amtrak GTFS (content.amtrak.com)"
 	"feedKind":              "gtfs-static-regular"
 	"routeTiers": [
 		{
@@ -29,6 +30,9 @@ feeds: "amtrak": {
 			"tagline": "Business / First · premium"
 			"routeIds": [
 				"40751"
+			]
+			"routeNames": [
+				"Acela"
 			]
 			"splitOnMultiAgency": true
 		},
@@ -39,6 +43,9 @@ feeds: "amtrak": {
 			"routeIds": [
 				"88"
 			]
+			"routeNames": [
+				"Northeast Regional"
+			]
 			"splitOnMultiAgency": true
 		},
 		{
@@ -47,6 +54,9 @@ feeds: "amtrak": {
 			"tagline": "Value regional · Philly-Harrisburg"
 			"routeIds": [
 				"94"
+			]
+			"routeNames": [
+				"Keystone Service"
 			]
 			"splitOnMultiAgency": true
 		},

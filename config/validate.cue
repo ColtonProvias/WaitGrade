@@ -164,14 +164,21 @@ _foreignKeyChecks: {
 	}
 }
 
-// Every city referenced in feed stopCities must exist in cityLocodeMap
+// Every city referenced in feed defaultCity or stopCities must exist in cityLocodeMap,
+// and stopCities must not reference alias stop IDs merged away by stopMerges
 _cityKeys: [for c, _ in cityLocodeMap {c}]
 
 _stopCityChecks: {
 	for fId, f in allFeeds {
+		"default_city:\(fId)": true & list.Contains(_cityKeys, f.defaultCity)
 		if f.stopCities != _|_ {
 			for sId, city in f.stopCities {
 				"stop_city:\(fId):\(sId)": true & list.Contains(_cityKeys, city)
+				if f.stopMerges != _|_ {
+					for mIdx, sm in f.stopMerges {
+						"stop_city_not_alias:\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
+					}
+				}
 			}
 		}
 	}

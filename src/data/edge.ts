@@ -1,5 +1,10 @@
-import {computeBestByTier, pickBestGradeRow} from '../core/tiers.js';
 import {
+  computeBestByTier,
+  displayGradeRank,
+  pickBestGradeRow,
+} from '../core/tiers.js';
+import {
+  DEFAULT_TRANSFER_UPGRADE_LIMIT,
   evaluateStationHubFromShards,
   evaluateTripAcrossShards,
 } from '../core/schedule-shard.js';
@@ -18,7 +23,7 @@ import {
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
 import {inferFeedIdFromName} from '../design-system/service-lines.js';
 import {resolveAgencyOdAlias, resolveStationInIndex} from './edge-aliases.js';
-import {isValidSlug, logEdgeEvent, safeDecodeParam} from './edge-http.js';
+import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
   ISOLATE_TTL_MS,
   loadEdgeBytes,
@@ -40,6 +45,8 @@ export {
   matchesIfNoneMatch,
   missingBadgeResponse,
   safeDecodeParam,
+  canonicalRedirectResponse,
+  unavailableBadgeResponse,
   uncachedJsonResponse,
 } from './edge-http.js';
 export {
@@ -54,6 +61,8 @@ export {
 export {resolveAgencyOdAlias, resolveStationInIndex} from './edge-aliases.js';
 
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
+const inFlightWasmShards = new Map<string, Promise<boolean>>();
+let inFlightWasmTransferGraph: Promise<boolean> | null = null;
 const wasmShardExpiry = new Map<string, number>();
 let wasmTransferGraphExpiry = 0;
 let wasmImportanceSyncedAt = 0;
@@ -92,24 +101,80 @@ async function ensureWasmShardLoaded(
   if (evaluator.hasShard(clean) && exp > now) {
     return true;
   }
-  try {
-    const bytes = await loadEdgeBytes(
-      request,
-      `feeds/${clean}.schedule.capnp.bin`,
-    );
-    if (!bytes) {
+  const pending = inFlightWasmShards.get(clean);
+  if (pending) {
+    return pending;
+  }
+  const promise = (async () => {
+    try {
+      const bytes = await loadEdgeBytes(
+        request,
+        `feeds/${clean}.schedule.capnp.bin`,
+      );
+      if (!bytes) {
+        return false;
+      }
+      evaluator.loadShard(clean, bytes);
+      wasmShardExpiry.set(clean, Date.now() + ISOLATE_TTL_MS);
+      return true;
+    } catch (err) {
+      logEdgeEvent('wasm_shard_load_error', {
+        feedId: clean,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return false;
     }
-    evaluator.loadShard(clean, bytes);
-    wasmShardExpiry.set(clean, now + ISOLATE_TTL_MS);
+  })().finally(() => {
+    if (inFlightWasmShards.get(clean) === promise) {
+      inFlightWasmShards.delete(clean);
+    }
+  });
+  inFlightWasmShards.set(clean, promise);
+  return promise;
+}
+
+/**
+ * Ensures all `feedIds` are simultaneously resident in the WASM LRU cache right before synchronous
+ * evaluation, re-loading sequentially if a concurrent request evicted an entry mid-`Promise.all`.
+ */
+async function ensureAllWasmShardsLoaded(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+  feedIds: readonly string[],
+): Promise<boolean> {
+  const unique = Array.from(
+    new Set(feedIds.map((f) => f.trim().toLowerCase()).filter(isValidSlug)),
+  );
+  if (unique.length === 0) {
     return true;
-  } catch (err) {
-    logEdgeEvent('wasm_shard_load_error', {
-      feedId: clean,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return false;
   }
+  for (let pass = 0; pass < 3; pass++) {
+    const missing = unique.filter((fid) => !evaluator.hasShard(fid));
+    if (missing.length === 0) {
+      return true;
+    }
+    const results =
+      pass === 0
+        ? await Promise.all(
+            missing.map((fid) =>
+              ensureWasmShardLoaded(request, evaluator, fid),
+            ),
+          )
+        : await (async () => {
+            const seq: boolean[] = [];
+            for (const fid of missing) {
+              seq.push(await ensureWasmShardLoaded(request, evaluator, fid));
+            }
+            return seq;
+          })();
+    if (results.some((ok) => !ok)) {
+      return false;
+    }
+    if (unique.every((fid) => evaluator.hasShard(fid))) {
+      return true;
+    }
+  }
+  return unique.every((fid) => evaluator.hasShard(fid));
 }
 
 async function ensureWasmTransferGraphLoaded(
@@ -120,111 +185,170 @@ async function ensureWasmTransferGraphLoaded(
   if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > now) {
     return true;
   }
-  try {
-    const bytes = await loadEdgeBytes(request, 'transfers.capnp.bin');
-    if (!bytes) {
+  if (inFlightWasmTransferGraph) {
+    return inFlightWasmTransferGraph;
+  }
+  const promise = (async () => {
+    try {
+      const bytes = await loadEdgeBytes(request, 'transfers.capnp.bin');
+      if (!bytes) {
+        return false;
+      }
+      evaluator.loadTransferGraph(bytes);
+      wasmTransferGraphExpiry = Date.now() + ISOLATE_TTL_MS;
+      return true;
+    } catch (err) {
+      logEdgeEvent('wasm_transfer_graph_load_error', {
+        error: err instanceof Error ? err.message : String(err),
+      });
       return false;
     }
-    evaluator.loadTransferGraph(bytes);
-    wasmTransferGraphExpiry = now + ISOLATE_TTL_MS;
-    return true;
-  } catch (err) {
-    logEdgeEvent('wasm_transfer_graph_load_error', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return false;
-  }
+  })().finally(() => {
+    if (inFlightWasmTransferGraph === promise) {
+      inFlightWasmTransferGraph = null;
+    }
+  });
+  inFlightWasmTransferGraph = promise;
+  return promise;
 }
 
 /**
  * Selects up to `maxFeeds` feed IDs along shortest cross-feed graph paths connecting
  * `origFeeds` and `destFeeds`, returning them sorted alphabetically (or `[]` when unreachable).
+ * Excludes `amtrak` from local-transit paths unless both endpoints directly include `amtrak` or
+ * no non-Amtrak path exists and at least one endpoint serves `amtrak`.
  */
 export function selectReachableFeeds(
   origFeeds: readonly string[],
   destFeeds: readonly string[],
   feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
   maxFeeds = 12,
+  feedMeta?: Readonly<Record<string, {stopCount?: number; tripCount?: number}>>,
 ): string[] {
   if (!feedGraph || origFeeds.length === 0 || destFeeds.length === 0) {
     return [];
   }
 
-  const adj = new Map<string, Set<string>>();
-  const ensureNode = (k: string) => {
-    let s = adj.get(k);
-    if (!s) {
-      s = new Set<string>();
-      adj.set(k, s);
-    }
-    return s;
+  const feedWeight = (fid: string): number => {
+    const meta = feedMeta?.[fid];
+    return (meta?.tripCount ?? 0) + (meta?.stopCount ?? 0);
   };
-  for (const [k, nbrs] of Object.entries(feedGraph)) {
-    const ks = ensureNode(k);
-    for (const n of nbrs) {
-      ks.add(n);
-      ensureNode(n).add(k);
-    }
-  }
 
-  const bfs = (starts: readonly string[]) => {
-    const dist = new Map<string, number>();
-    const q: string[] = [];
-    for (const f of starts) {
-      if (!dist.has(f)) {
-        dist.set(f, 0);
-        q.push(f);
+  const computeReach = (allowAmtrak: boolean): string[] | null => {
+    const orig = allowAmtrak
+      ? origFeeds
+      : origFeeds.filter((f) => f !== 'amtrak');
+    const dest = allowAmtrak
+      ? destFeeds
+      : destFeeds.filter((f) => f !== 'amtrak');
+    if (orig.length === 0 || dest.length === 0) {
+      return null;
+    }
+
+    const adj = new Map<string, Set<string>>();
+    const ensureNode = (k: string) => {
+      let s = adj.get(k);
+      if (!s) {
+        s = new Set<string>();
+        adj.set(k, s);
+      }
+      return s;
+    };
+    for (const [k, nbrs] of Object.entries(feedGraph)) {
+      if (!allowAmtrak && k === 'amtrak') {
+        continue;
+      }
+      const ks = ensureNode(k);
+      for (const n of nbrs) {
+        if (!allowAmtrak && n === 'amtrak') {
+          continue;
+        }
+        ks.add(n);
+        ensureNode(n).add(k);
       }
     }
-    for (let i = 0; i < q.length; i++) {
-      const cur = q[i];
-      const d = dist.get(cur) ?? 0;
-      for (const nxt of adj.get(cur) ?? []) {
-        if (!dist.has(nxt)) {
-          dist.set(nxt, d + 1);
-          q.push(nxt);
+
+    const bfs = (starts: readonly string[]) => {
+      const dist = new Map<string, number>();
+      const q: string[] = [];
+      for (const f of starts) {
+        if (!dist.has(f)) {
+          dist.set(f, 0);
+          q.push(f);
         }
       }
+      for (let i = 0; i < q.length; i++) {
+        const cur = q[i];
+        const d = dist.get(cur) ?? 0;
+        for (const nxt of adj.get(cur) ?? []) {
+          if (!dist.has(nxt)) {
+            dist.set(nxt, d + 1);
+            q.push(nxt);
+          }
+        }
+      }
+      return dist;
+    };
+
+    const distO = bfs(orig);
+    const distD = bfs(dest);
+    let minSum = Number.POSITIVE_INFINITY;
+    for (const [f, doVal] of distO.entries()) {
+      const ddVal = distD.get(f);
+      if (ddVal !== undefined && doVal + ddVal < minSum) {
+        minSum = doVal + ddVal;
+      }
     }
-    return dist;
+    if (!Number.isFinite(minSum)) {
+      return null;
+    }
+
+    const picked = new Set<string>();
+    for (const f of orig) {
+      picked.add(f);
+    }
+    for (const f of dest) {
+      picked.add(f);
+    }
+
+    const ranked: Array<{fid: string; sum: number}> = [];
+    for (const f of adj.keys()) {
+      const sum = (distO.get(f) ?? 999) + (distD.get(f) ?? 999);
+      if (sum <= minSum) {
+        ranked.push({fid: f, sum});
+      }
+    }
+    ranked.sort(
+      (a, b) =>
+        a.sum - b.sum ||
+        feedWeight(b.fid) - feedWeight(a.fid) ||
+        a.fid.localeCompare(b.fid),
+    );
+    for (const {fid} of ranked) {
+      if (picked.size >= maxFeeds) {
+        break;
+      }
+      picked.add(fid);
+    }
+    return Array.from(picked).sort();
   };
 
-  const distO = bfs(origFeeds);
-  const distD = bfs(destFeeds);
-  let minSum = Number.POSITIVE_INFINITY;
-  for (const [f, doVal] of distO.entries()) {
-    const ddVal = distD.get(f);
-    if (ddVal !== undefined && doVal + ddVal < minSum) {
-      minSum = doVal + ddVal;
-    }
-  }
-  if (!Number.isFinite(minSum)) {
-    return [];
+  const origHasAmtrak = origFeeds.includes('amtrak');
+  const destHasAmtrak = destFeeds.includes('amtrak');
+  if (origHasAmtrak && destHasAmtrak) {
+    return computeReach(true) ?? [];
   }
 
-  const picked = new Set<string>();
-  for (const f of origFeeds) {
-    picked.add(f);
-  }
-  for (const f of destFeeds) {
-    picked.add(f);
+  const localPath = computeReach(false);
+  if (localPath) {
+    return localPath;
   }
 
-  const ranked: Array<{fid: string; sum: number}> = [];
-  for (const f of adj.keys()) {
-    const sum = (distO.get(f) ?? 999) + (distD.get(f) ?? 999);
-    if (sum <= minSum) {
-      ranked.push({fid: f, sum});
-    }
+  if (origHasAmtrak || destHasAmtrak) {
+    return computeReach(true) ?? [];
   }
-  ranked.sort((a, b) => a.sum - b.sum || a.fid.localeCompare(b.fid));
-  for (const {fid} of ranked) {
-    if (picked.size >= maxFeeds) {
-      break;
-    }
-    picked.add(fid);
-  }
-  return Array.from(picked).sort();
+
+  return [];
 }
 
 function syncWasmStationImportance(
@@ -246,6 +370,45 @@ function syncWasmStationImportance(
   wasmImportanceSyncedAt = indexLoadedAt;
 }
 
+const featuredTripKeyCache = new WeakMap<SiteIndex, Set<string>>();
+
+function getFeaturedTripKeys(index: SiteIndex): Set<string> {
+  let cached = featuredTripKeyCache.get(index);
+  if (!cached) {
+    cached = new Set<string>();
+    for (const ft of index.featuredTrips) {
+      cached.add(`${ft.originSlug}__${ft.destSlug}`);
+      if (ft.tripSlug) {
+        cached.add(ft.tripSlug);
+      }
+    }
+    featuredTripKeyCache.set(index, cached);
+  }
+  return cached;
+}
+
+function isBetterTripCandidate(
+  candidate: TripSnapshot,
+  incumbent: TripSnapshot,
+): boolean {
+  const c = candidate.combined.weekday;
+  const i = incumbent.combined.weekday;
+  const cRank = displayGradeRank(c.displayGrade);
+  const iRank = displayGradeRank(i.displayGrade);
+  if (cRank !== iRank) {
+    return cRank < iRank;
+  }
+  const cEff = c.hEff ?? Number.POSITIVE_INFINITY;
+  const iEff = i.hEff ?? Number.POSITIVE_INFINITY;
+  if (cEff < iEff - 0.1) {
+    return true;
+  }
+  if (Math.abs(cEff - iEff) <= 0.1 || (c.hEff === null && i.hEff === null)) {
+    return c.countRaw > i.countRaw;
+  }
+  return false;
+}
+
 /**
  * Resolves a precompiled trip JSON snapshot (`trips/<orig>__<dest>.json`) or evaluates the pair
  * on demand using WASM shards (falling back to JS evaluation or multi-hop RAPTOR when needed).
@@ -262,16 +425,6 @@ export async function resolveOrEvaluateTripEdge(
     return null;
   }
 
-  if (isValidSlug(originSlug) && isValidSlug(destSlug)) {
-    const pre = await loadEdgeJson<TripSnapshot>(
-      request,
-      `trips/${originSlug}__${destSlug}.json`,
-    );
-    if (pre) {
-      return pre;
-    }
-  }
-
   const index = await loadEdgeIndex(request);
   if (!index) {
     return null;
@@ -283,17 +436,20 @@ export async function resolveOrEvaluateTripEdge(
     return null;
   }
 
+  const canonicalKey = `${origSt.slug}__${destSt.slug}`;
   if (
-    (origSt.slug !== originSlug || destSt.slug !== destSlug) &&
     isValidSlug(origSt.slug) &&
-    isValidSlug(destSt.slug)
+    isValidSlug(destSt.slug) &&
+    (getFeaturedTripKeys(index).has(canonicalKey) ||
+      !origSt.feedStops ||
+      !destSt.feedStops)
   ) {
-    const preAlias = await loadEdgeJson<TripSnapshot>(
+    const pre = await loadEdgeJson<TripSnapshot>(
       request,
-      `trips/${origSt.slug}__${destSt.slug}.json`,
+      `trips/${canonicalKey}.json`,
     );
-    if (preAlias) {
-      return preAlias;
+    if (pre) {
+      return pre;
     }
   }
 
@@ -318,17 +474,17 @@ export async function resolveOrEvaluateTripEdge(
   if (sharedPairs.length > 0) {
     const evaluator = await getWasmEvaluator();
     if (evaluator) {
-      const loadedFlags = await Promise.all(
-        sharedPairs.map((p) =>
-          ensureWasmShardLoaded(request, evaluator, p.feedId),
-        ),
+      const ready = await ensureAllWasmShardsLoaded(
+        request,
+        evaluator,
+        sharedPairs.map((p) => p.feedId),
       );
-      const ready =
-        loadedFlags.every(Boolean) &&
+      if (
+        ready &&
         sharedPairs.every((p) =>
           evaluator.hasShard(p.feedId.trim().toLowerCase()),
-        );
-      if (ready) {
+        )
+      ) {
         try {
           sharedResult = evaluator.evaluateTrip({
             originCode: origSt.code,
@@ -387,11 +543,23 @@ export async function resolveOrEvaluateTripEdge(
     }
   }
 
-  if (sharedResult) {
+  if (sharedResult && sharedResult.combined.weekday.countRaw > 4) {
     return sharedResult;
   }
 
-  return evaluateMultihopFromEdge(request, index, origSt, destSt);
+  const multihop = await evaluateMultihopFromEdge(
+    request,
+    index,
+    origSt,
+    destSt,
+  );
+  if (!sharedResult) {
+    return multihop;
+  }
+  if (multihop && isBetterTripCandidate(multihop, sharedResult)) {
+    return multihop;
+  }
+  return sharedResult;
 }
 
 async function evaluateMultihopFromEdge(
@@ -409,6 +577,8 @@ async function evaluateMultihopFromEdge(
     origFeedKeys,
     destFeedKeys,
     index.feedGraph,
+    12,
+    index.feedMeta,
   );
   if (neededFeeds.length === 0) {
     return null;
@@ -420,16 +590,23 @@ async function evaluateMultihopFromEdge(
   }
 
   try {
-    const [, shardFlags] = await Promise.all([
+    const [graphOk, allShardsOk] = await Promise.all([
       ensureWasmTransferGraphLoaded(request, evaluator),
-      Promise.all(
-        neededFeeds.map((f) => ensureWasmShardLoaded(request, evaluator, f)),
-      ),
+      ensureAllWasmShardsLoaded(request, evaluator, neededFeeds),
     ]);
-    const loadedFeeds = neededFeeds.filter(
-      (f, i) => shardFlags[i] && evaluator.hasShard(f.trim().toLowerCase()),
+    if (!graphOk && !evaluator.hasTransferGraph()) {
+      return null;
+    }
+    if (!allShardsOk) {
+      const available = neededFeeds.filter((f) =>
+        evaluator.hasShard(f.trim().toLowerCase()),
+      );
+      await ensureAllWasmShardsLoaded(request, evaluator, available);
+    }
+    const loadedFeeds = neededFeeds.filter((f) =>
+      evaluator.hasShard(f.trim().toLowerCase()),
     );
-    if (loadedFeeds.length === 0) {
+    if (loadedFeeds.length === 0 || !evaluator.hasTransferGraph()) {
       return null;
     }
     const loadedSet = new Set(loadedFeeds);
@@ -482,16 +659,6 @@ export async function resolveOrEvaluateStationEdge(
     return null;
   }
 
-  if (isValidSlug(stationSlug)) {
-    const pre = await loadEdgeJson<StationHubSnapshot>(
-      request,
-      `stations/${stationSlug}.json`,
-    );
-    if (pre) {
-      return pre;
-    }
-  }
-
   const indexEntry = await loadEdgeIndexWithMeta(request);
   if (!indexEntry) {
     return null;
@@ -503,13 +670,13 @@ export async function resolveOrEvaluateStationEdge(
     return null;
   }
 
-  if (st.slug !== stationSlug && isValidSlug(st.slug)) {
-    const preAlias = await loadEdgeJson<StationHubSnapshot>(
+  if (isValidSlug(st.slug) && (st.isFeatured || !st.feedStops)) {
+    const pre = await loadEdgeJson<StationHubSnapshot>(
       request,
       `stations/${st.slug}.json`,
     );
-    if (preAlias) {
-      return preAlias;
+    if (pre) {
+      return pre;
     }
   }
 
@@ -521,14 +688,12 @@ export async function resolveOrEvaluateStationEdge(
   const feedIds = Object.keys(feedStops);
   const evaluator = await getWasmEvaluator();
   if (evaluator) {
-    const loadedFlags = await Promise.all(
-      feedIds.map((fid) => ensureWasmShardLoaded(request, evaluator, fid)),
-    );
-    const activeFeeds = feedIds.filter(
-      (fid, idx) =>
-        loadedFlags[idx] && evaluator.hasShard(fid.trim().toLowerCase()),
-    );
-    if (activeFeeds.length === feedIds.length && activeFeeds.length > 0) {
+    const ready = await ensureAllWasmShardsLoaded(request, evaluator, feedIds);
+    if (
+      ready &&
+      feedIds.length > 0 &&
+      feedIds.every((fid) => evaluator.hasShard(fid.trim().toLowerCase()))
+    ) {
       try {
         syncWasmStationImportance(evaluator, index, loadedAt);
         return evaluator.evaluateStationHub({
@@ -538,11 +703,11 @@ export async function resolveOrEvaluateStationEdge(
           location: st.location,
           city: st.city,
           citySlug: st.citySlug,
-          shardEntries: activeFeeds.map((fid) => ({
+          shardEntries: feedIds.map((fid) => ({
             feedId: fid,
             stopIds: normalizeStopIdList(feedStops[fid]),
           })),
-          transferUpgradeLimit: 8,
+          transferUpgradeLimit: DEFAULT_TRANSFER_UPGRADE_LIMIT,
         });
       } catch (err) {
         logEdgeEvent('wasm_station_eval_fallback', {
@@ -590,7 +755,7 @@ export async function resolveOrEvaluateStationEdge(
     citySlug: st.citySlug,
     shardEntries,
     stationImportance,
-    transferUpgradeLimit: 8,
+    transferUpgradeLimit: DEFAULT_TRANSFER_UPGRADE_LIMIT,
   });
 }
 
@@ -630,13 +795,13 @@ export async function resolveOrEvaluateRawOdEdge(
   origRaw: string,
   destRaw: string,
 ): Promise<TripSnapshot | null> {
-  const agencyLow = safeDecodeParam(agency).toLowerCase();
+  const agencyLow = agency.trim().toLowerCase();
   if (!isValidSlug(agencyLow)) {
     return null;
   }
 
-  const decodedOrig = safeDecodeParam(origRaw);
-  const decodedDest = safeDecodeParam(destRaw);
+  const decodedOrig = origRaw.trim();
+  const decodedDest = destRaw.trim();
   if (!decodedOrig || !decodedDest) {
     return null;
   }
@@ -722,6 +887,30 @@ export function pickTierFromTrip(
     return trip.combined;
   }
   return null;
+}
+
+/**
+ * Returns `true` when `serviceParam` is empty, `'all'`, or matches one of the station's
+ * configured service slugs/names or destination operator slugs/names (case-insensitively).
+ */
+export function hasStationService(
+  station: StationHubSnapshot,
+  serviceParam?: string | null,
+): boolean {
+  const clean = (serviceParam ?? '').trim().toLowerCase();
+  if (!clean || clean === 'all') {
+    return true;
+  }
+  return (
+    station.services.some(
+      (s) => s.slug.toLowerCase() === clean || s.name.toLowerCase() === clean,
+    ) ||
+    station.destinations.some(
+      (d) =>
+        d.operatorSlug.toLowerCase() === clean ||
+        d.operator.toLowerCase() === clean,
+    )
+  );
 }
 
 /**

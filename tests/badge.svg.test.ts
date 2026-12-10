@@ -2,6 +2,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {normGrade} from '../src/core/tiers.js';
 import {renderBadgeHtml, renderBadgeSvg} from '../src/design-system/badge.js';
 import {riderScheduleBarSvg} from '../src/design-system/schedule-bar.js';
+import {xmlEsc} from '../src/design-system/tokens.js';
 import {parseBadgeQuery} from '../src/pages/badge/custom.svg.js';
 
 vi.mock('cloudflare:workers', () => ({env: {}}));
@@ -174,5 +175,33 @@ describe('WaitGrade SVG badge & schedule bar generator', () => {
     assertValidSvg(svgStack);
     expect(svgStack).toContain('every ~8m');
     expect(svgStack).toContain('every ~12m');
+  });
+
+  it('caps wd_sub and we_sub at 24 characters and strips illegal XML 1.0 control characters', () => {
+    const longSub = 'a'.repeat(40);
+    const parsed = parseBadgeQuery(
+      new URL(
+        `https://waitgrade.org/badge/custom.svg?lockup=stack_right&wd_sub=${longSub}&we_sub=valid%00%08sub`,
+      ),
+    );
+    expect(parsed.wdSub).toBe('a'.repeat(24));
+    expect(xmlEsc(parsed.weSub ?? '')).toBe('validsub');
+
+    const rendered = renderBadgeSvg({
+      wd: 'A',
+      we: 'B',
+      lockup: 'stack_right',
+      size: 'standard',
+      wdSub: 'every\x00\x0B\x1F ~5m',
+      weSub: 'every\x08 ~9m',
+    });
+    assertValidSvg(rendered);
+    expect(rendered).toContain('every ~5m');
+    expect(rendered).toContain('every ~9m');
+    const hasIllegalXmlCtrl = [...rendered].some((ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d;
+    });
+    expect(hasIllegalXmlCtrl).toBe(false);
   });
 });

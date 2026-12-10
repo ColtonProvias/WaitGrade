@@ -8,7 +8,7 @@ feeds: "patco": {
 	"mode":                  "METRO"
 	"region":                "philadelphia"
 	"defaultCity":           "Camden, NJ"
-	"defaultLocode":         "USPHL"
+	"defaultLocode":         "USCDE"
 	"tzOffsetMin":           -300
 	"codePrefix":            "PC"
 	"railOnly":              true

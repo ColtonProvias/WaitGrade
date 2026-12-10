@@ -1,6 +1,11 @@
 import {MINUTES_PER_DAY} from './constants.js';
 import {computeHEff, formatClockHhmm, mod1440, roundTo} from './headway.js';
-import {TIER_THRESHOLDS, displayGradeRank, gradeRank} from './tiers.js';
+import {
+  TIER_THRESHOLDS,
+  displayGradeRank,
+  gradeRank,
+  pickWorseDay,
+} from './tiers.js';
 import type {
   DisplayGrade,
   DistanceTier,
@@ -72,6 +77,7 @@ function countActiveDepartures(
   const excIntervals: Array<[number, number]> = [
     [eStart, eStart + mMin],
     [eStart + MINUTES_PER_DAY, eStart + MINUTES_PER_DAY + mMin],
+    [eStart - MINUTES_PER_DAY, eStart - MINUTES_PER_DAY + mMin],
   ];
   let active = 0;
   for (const d of unique) {
@@ -252,11 +258,10 @@ function analyzeDayMetrics(
   const countRaw = day.countRaw;
   const wMin = day.wMin > 0 ? day.wMin : fallbackWMin;
   const mMin = day.mMin >= 0 ? day.mMin : Math.max(0, MINUTES_PER_DAY - wMin);
-  const countActive = countActiveDepartures(
-    day.departuresMod1440,
-    day.excisedWindow,
-    mMin,
-  );
+  const countActive =
+    typeof day.countActive === 'number'
+      ? day.countActive
+      : countActiveDepartures(day.departuresMod1440, day.excisedWindow, mMin);
   const wHours = roundTo(wMin / 60, 1);
   const activeDayText = `${indefiniteArticle(wHours)} ${wHours}h active day`;
   const uniformSpacing =
@@ -459,14 +464,14 @@ function explainWeekendGrade(
   const sum = activeTier.summary;
   const sat = activeTier.saturday;
   const sun = activeTier.sunday;
+  const picked = pickWorseDay(sat, sun);
+  const satIsWorse =
+    sum.weekendGrade === 'A' && sat.is247 !== sun.is247
+      ? !sat.is247
+      : picked === sat;
+  const bindingDay = satIsWorse ? sat : sun;
   const satRank = displayGradeRank(sat.displayGrade);
   const sunRank = displayGradeRank(sun.displayGrade);
-  const satIsWorse =
-    satRank > sunRank ||
-    (satRank === sunRank &&
-      (sat.hEff ?? Number.POSITIVE_INFINITY) >
-        (sun.hEff ?? Number.POSITIVE_INFINITY));
-  const bindingDay = satIsWorse ? sat : sun;
   const bindingLabel = satIsWorse ? 'Saturday' : 'Sunday';
   const otherDay = satIsWorse ? sun : sat;
   const otherLabel = satIsWorse ? 'Sunday' : 'Saturday';
@@ -696,6 +701,25 @@ function explainWeekdayGrade(
           `Frequency drops outside rush hours: peak is ${bestPeakLabel}, while Midday drops to ${midday.grade}${midday.hEff !== null ? ` (~${midday.hEff.toFixed(1)}m)` : ''}.`,
         );
       }
+    } else if (
+      midday.grade === '—' &&
+      (amPeak.grade !== '—' || pmPeak.grade !== '—') &&
+      reasons.length < 4
+    ) {
+      const peakParts: string[] = [];
+      if (amPeak.grade !== '—') {
+        peakParts.push(
+          `AM ${amPeak.grade}${amPeak.hEff !== null ? ` (~${amPeak.hEff.toFixed(1)}m)` : ''}`,
+        );
+      }
+      if (pmPeak.grade !== '—') {
+        peakParts.push(
+          `PM ${pmPeak.grade}${pmPeak.hEff !== null ? ` (~${pmPeak.hEff.toFixed(1)}m)` : ''}`,
+        );
+      }
+      reasons.push(
+        `Peak-only schedule: no midday service (${peakParts.join(', ')}).`,
+      );
     }
   }
 

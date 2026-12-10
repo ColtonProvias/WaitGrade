@@ -377,4 +377,86 @@ describe('explainTripGrade', () => {
       exp.recommendations.some((r) => r.includes('Saturday and Sunday')),
     ).toBe(true);
   });
+
+  it('uses pickWorseDay tie-break when Saturday and Sunday share equal displayGrade', () => {
+    const satDeps = Array.from({length: 12}, (_, k) => 420 + k * 60);
+    const sunDeps = Array.from({length: 12}, (_, k) => 430 + k * 60);
+    const satMetrics = computeHEff(satDeps, 18, 'Regional');
+    const sunMetrics = computeHEff(sunDeps, 18, 'Regional');
+    // Slightly higher hEff on Saturday triggers pickWorseDay(sat, sun) === sat even at equal grade
+    const satWorse = {...satMetrics, hEff: (sunMetrics.hEff ?? 60) + 1.5};
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 35,
+      wdDepartures: satDeps,
+      tFastMin: 18,
+      weGrade: satWorse.displayGrade,
+      weHEff: Math.round((satWorse.hEff ?? 0) * 10) / 10,
+    });
+    const customTier: ServiceTierEvaluation = {
+      ...activeTier,
+      saturday: {...activeTier.weekday, ...satWorse},
+      sunday: {...activeTier.weekday, ...sunMetrics},
+    };
+    const exp = explainTripGrade(trip, customTier, 'weekend');
+    expect(exp.reasons.some((r) => r.includes('Saturday'))).toBe(true);
+  });
+
+  it('diagnoses peak-only commuter rail when midday has zero departures and preserves day.countActive across midnight-wrap excised windows', () => {
+    // Only AM/PM rush departures -> midday === '—', midnight excised window wraps [1200, 360]
+    const commuterDeps = [
+      430,
+      460,
+      490,
+      520, // AM Peak 07:10-08:40
+      1000,
+      1030,
+      1060,
+      1090, // PM Peak 16:40-18:10
+    ];
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 40,
+      wdDepartures: commuterDeps,
+      tFastMin: 35,
+    });
+    expect(activeTier.weekdayPeriods?.midday.grade).toBe('—');
+    const exp = explainTripGrade(trip, activeTier, 'weekday');
+    expect(exp.reasons.some((r) => r.toLowerCase().includes('peak-only'))).toBe(
+      true,
+    );
+    expect(exp.reasons.every((r) => !r.includes('across 0 '))).toBe(true);
+  });
+
+  it('blames Sunday rather than Saturday when Saturday is A★ and Sunday is A at equal hEff', () => {
+    // 24/7 every 5m -> Regional A★ (hEff ~3.2m <= 5.0m) vs Sunday missing 24/7 with equal hEff
+    const satDeps = Array.from({length: 288}, (_, i) => i * 5);
+    const satMetrics = computeHEff(satDeps, 15, 'Regional');
+    expect(satMetrics.displayGrade).toBe('A★');
+    const sunMetrics = {
+      ...satMetrics,
+      displayGrade: 'A' as const,
+      is247: false,
+      maxRawGapMin: 90,
+    };
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Regional',
+      distanceKm: 35,
+      wdDepartures: satDeps,
+      tFastMin: 15,
+      weGrade: 'A',
+      weHEff: Math.round((satMetrics.hEff ?? 0) * 10) / 10,
+    });
+    const customTier: ServiceTierEvaluation = {
+      ...activeTier,
+      saturday: {...activeTier.weekday, ...satMetrics},
+      sunday: {...activeTier.weekday, ...sunMetrics},
+    };
+    const exp = explainTripGrade(trip, customTier, 'weekend');
+    expect(exp.nextGrade).toBe('A★');
+    expect(exp.reasons.some((r) => r.includes('Sunday'))).toBe(true);
+    expect(exp.reasons.some((r) => r.includes("Saturday's longest"))).toBe(
+      false,
+    );
+  });
 });

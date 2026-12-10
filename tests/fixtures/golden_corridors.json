@@ -716,11 +716,11 @@
         "NYC Subway"
       ],
       "combined": {
-        "weekdayCount": 446,
+        "weekdayCount": 453,
         "weekdayGrade": "A★",
         "weekdayHEff": 3.5,
-        "saturdayCount": 316,
-        "sundayCount": 301,
+        "saturdayCount": 317,
+        "sundayCount": 302,
         "weekendGrade": "B★",
         "weekendHEff": 5.5,
         "directWeekdayGrade": "A★",
@@ -923,15 +923,15 @@
         "Metra"
       ],
       "combined": {
-        "weekdayCount": 32,
+        "weekdayCount": 33,
         "weekdayGrade": "F",
-        "weekdayHEff": 46.4,
-        "saturdayCount": 21,
-        "sundayCount": 21,
+        "weekdayHEff": 44.6,
+        "saturdayCount": 22,
+        "sundayCount": 22,
         "weekendGrade": "F",
-        "weekendHEff": 61.1,
+        "weekendHEff": 54.8,
         "directWeekdayGrade": "F",
-        "directWeekdayHEff": 46.4,
+        "directWeekdayHEff": 44.6,
         "is247Weekday": false,
         "is247Weekend": false
       },

@@ -7,7 +7,7 @@ feeds: "smart": {
 	"name":                  "SMART"
 	"mode":                  "RAIL"
 	"region":                "bay-area"
-	"defaultCity":           "North Bay, CA"
+	"defaultCity":           "Larkspur, CA"
 	"defaultLocode":         "USLRK"
 	"tzOffsetMin":           -480
 	"codePrefix":            "SM"

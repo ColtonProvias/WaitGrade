@@ -1087,7 +1087,7 @@
 .sources-grid {
   display: grid;
   gap: 12px;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sources-card {
@@ -1097,6 +1097,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 14px 16px;
 }
 
@@ -1134,6 +1136,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.sources-card-pills .station-code-pill {
+  flex-shrink: 1;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .sources-meta-line {

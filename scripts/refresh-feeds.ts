@@ -5,10 +5,11 @@ import {
   readFileSync,
   renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import {join, resolve} from 'node:path';
-import type {FeedAuthConfig} from '../src/core/config-types.js';
+import type {FeedAuthConfig, FeedDataConfig} from '../src/core/config-types.js';
 import {SPEC_VERSION} from '../src/core/constants.js';
 import type {SiteIndex} from '../src/core/types.js';
 import {
@@ -30,6 +31,137 @@ import {
 import {loadExportedConfig} from './load-config.js';
 
 const STATE_KEY = 'v1/feed-state.json';
+const DOWNLOAD_TIMEOUT_MS = 30_000;
+const DEFAULT_SHARD_MAX_AGE_DAYS = 14;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function canonicalizeForHash(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeForHash);
+  }
+  if (value !== null && typeof value === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value).sort()) {
+      const v = (value as Record<string, unknown>)[key];
+      if (v !== undefined) {
+        sorted[key] = canonicalizeForHash(v);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Computes a deterministic SHA-256 digest of compile-relevant GTFS feed config fields
+ * so config edits (such as BRT rules, stop merges, or route tiers) invalidate cached shards.
+ */
+export function computeFeedConfigSha256(feed: FeedDataConfig): string {
+  const relevant = {
+    id: feed.id,
+    name: feed.name,
+    mode: feed.mode,
+    region: feed.region,
+    defaultCity: feed.defaultCity,
+    defaultLocode: feed.defaultLocode,
+    tzOffsetMin: feed.tzOffsetMin,
+    codePrefix: feed.codePrefix,
+    railOnly: feed.railOnly,
+    excludeRouteTypes: feed.excludeRouteTypes,
+    includeRouteIds: feed.includeRouteIds,
+    includeRouteShortNames: feed.includeRouteShortNames,
+    brtRouteIds: feed.brtRouteIds,
+    brtRouteShortNames: feed.brtRouteShortNames,
+    mergeTransfers: feed.mergeTransfers,
+    mergeDirectionalStops: feed.mergeDirectionalStops,
+    stopMerges: feed.stopMerges,
+    autoIndexRail: feed.autoIndexRail,
+    defaultAllowTransfers: feed.defaultAllowTransfers,
+    routeTiers: feed.routeTiers,
+    stopCities: feed.stopCities,
+    stopLocodes: feed.stopLocodes,
+  };
+  return sha256Hex(JSON.stringify(canonicalizeForHash(relevant)));
+}
+
+/**
+ * Returns `true` when `prevEntry` lacks a recent compilation timestamp or was last compiled
+ * more than `maxAgeDays` ago, prompting a rolling representative-date recompile.
+ */
+export function isShardDateStale(
+  prevEntry: FeedStateEntry | undefined,
+  nowMs = Date.now(),
+  maxAgeDays = DEFAULT_SHARD_MAX_AGE_DAYS,
+): boolean {
+  const stamp = prevEntry?.compiledAt ?? prevEntry?.updatedAt;
+  if (!stamp) {
+    return true;
+  }
+  const parsed = Date.parse(stamp);
+  if (!Number.isFinite(parsed)) {
+    return true;
+  }
+  return nowMs - parsed > maxAgeDays * MS_PER_DAY;
+}
+
+/** Error result captured when an individual GTFS feed refresh fails in isolation. */
+export interface IsolatedFeedFailure {
+  /** Feed identifier that failed to download or compile. */
+  feedId: string;
+  /** Underlying error instance or value. */
+  error: unknown;
+}
+
+/**
+ * Executes `worker` across `items` with per-item `try/catch` isolation so a single
+ * broken or unreachable feed does not abort processing of remaining feeds.
+ */
+export async function runIsolatedFeedLoop<T extends {id: string}>(
+  items: readonly T[],
+  worker: (item: T) => Promise<void>,
+): Promise<IsolatedFeedFailure[]> {
+  const failures: IsolatedFeedFailure[] = [];
+  for (const item of items) {
+    try {
+      await worker(item);
+    } catch (err) {
+      failures.push({feedId: item.id, error: err});
+    }
+  }
+  return failures;
+}
+
+/**
+ * Validates assembled `index.json` metadata and per-feed Cap'n Proto schedule shards,
+ * ensuring every non-skipped feed produced non-empty stops and trips.
+ */
+export function validateAssembledSnapshots(
+  index: SiteIndex,
+  feeds: readonly FeedDataConfig[],
+  feedsOutDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  if (!index.stations || index.stations.length === 0) {
+    throw new Error('Integrity check failed: index.json contains 0 stations');
+  }
+  for (const f of feeds) {
+    const capnpPath = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
+    if (f.auth && !env[f.auth.envVar]?.trim() && !existsSync(capnpPath)) {
+      continue;
+    }
+    if (!existsSync(capnpPath) || statSync(capnpPath).size < 500) {
+      throw new Error(
+        `Integrity check failed: missing or empty Cap'n Proto shard ${capnpPath}`,
+      );
+    }
+    const meta = index.feedMeta?.[f.id];
+    if (!meta || meta.stopCount <= 0 || meta.tripCount <= 0) {
+      throw new Error(
+        `Integrity check failed: feed '${f.id}' has empty counts in index.json (stops=${meta?.stopCount ?? 0}, trips=${meta?.tripCount ?? 0})`,
+      );
+    }
+  }
+}
 
 function loadPreviousState(
   localStatePath: string,
@@ -80,20 +212,10 @@ interface DownloadOutcome {
   skippedMissingAuth?: string;
 }
 
-function shardNeedsBrtRecompile(
-  outJsonPath: string,
-  hasBrtConfig: boolean,
-): boolean {
-  if (!hasBrtConfig || !existsSync(outJsonPath)) {
-    return false;
-  }
-  try {
-    const parsed = JSON.parse(readFileSync(outJsonPath, 'utf-8')) as {
-      routes?: Array<{mode?: string}>;
-    };
-    return !(parsed.routes?.some((r) => r.mode === 'BRT') === true);
-  } catch {
-    return true;
+class NonRetryableDownloadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NonRetryableDownloadError';
   }
 }
 
@@ -121,19 +243,22 @@ function parseFeedFilter(rawArgs: string[]): Set<string> | undefined {
   return undefined;
 }
 
-async function fetchConditionalZip(
+async function fetchConditionalZipOnce(
   url: string,
   destPath: string,
   prev: FeedStateEntry | undefined,
-  hasExistingShard: boolean,
+  useConditionalHeaders: boolean,
   auth?: FeedAuthConfig,
 ): Promise<DownloadOutcome> {
-  const baseHeaders = buildConditionalHeaders(prev, hasExistingShard);
+  const baseHeaders = buildConditionalHeaders(prev, useConditionalHeaders);
   const applied = applyFeedAuth(url, baseHeaders, auth);
   if (applied.missingEnvVar) {
     return {status: 0, skippedMissingAuth: applied.missingEnvVar};
   }
-  const res = await fetch(applied.url, {headers: applied.headers});
+  const res = await fetch(applied.url, {
+    headers: applied.headers,
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+  });
   if (res.status === 304) {
     return {
       status: 304,
@@ -142,17 +267,37 @@ async function fetchConditionalZip(
     };
   }
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} downloading ${url}`);
+    const msg = `HTTP ${res.status} downloading ${url}`;
+    if (
+      res.status >= 400 &&
+      res.status < 500 &&
+      res.status !== 408 &&
+      res.status !== 429
+    ) {
+      throw new NonRetryableDownloadError(msg);
+    }
+    throw new Error(msg);
   }
   const buf = new Uint8Array(await res.arrayBuffer());
   if (!isValidZipMagic(buf)) {
-    throw new Error(
+    throw new NonRetryableDownloadError(
       `Downloaded payload from ${url} is not a valid GTFS .zip archive (${buf.length} bytes)`,
     );
   }
-  const tmpPath = `${destPath}.tmp`;
-  writeFileSync(tmpPath, buf);
-  renameSync(tmpPath, destPath);
+  const tmpPath = `${destPath}.tmp.${process.pid}`;
+  try {
+    writeFileSync(tmpPath, buf);
+    renameSync(tmpPath, destPath);
+  } catch (err) {
+    try {
+      if (existsSync(tmpPath)) {
+        unlinkSync(tmpPath);
+      }
+    } catch {
+      // Ignore cleanup failures
+    }
+    throw err;
+  }
   return {
     status: res.status,
     zipSha256: sha256Hex(buf),
@@ -160,6 +305,35 @@ async function fetchConditionalZip(
     etag: res.headers.get('etag') ?? undefined,
     lastModified: res.headers.get('last-modified') ?? undefined,
   };
+}
+
+async function fetchConditionalZip(
+  url: string,
+  destPath: string,
+  prev: FeedStateEntry | undefined,
+  useConditionalHeaders: boolean,
+  auth?: FeedAuthConfig,
+): Promise<DownloadOutcome> {
+  const maxRetries = 2;
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fetchConditionalZipOnce(
+        url,
+        destPath,
+        prev,
+        useConditionalHeaders,
+        auth,
+      );
+    } catch (err) {
+      lastError = err;
+      if (err instanceof NonRetryableDownloadError || attempt === maxRetries) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+    }
+  }
+  throw lastError;
 }
 
 async function main(): Promise<void> {
@@ -192,37 +366,41 @@ async function main(): Promise<void> {
   const compilerBin = resolveCompilerBinary();
   const prevState = loadPreviousState(localStatePath, remoteState);
   const nextFeedsState: Record<string, FeedStateEntry> = {...prevState.feeds};
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
   const changedFeeds: string[] = [];
 
-  for (const f of cfg.feeds) {
-    if (feedFilter && !feedFilter.has(f.id)) {
-      continue;
-    }
+  const targetFeeds = cfg.feeds.filter(
+    (f) => !feedFilter || feedFilter.has(f.id),
+  );
+
+  const failures = await runIsolatedFeedLoop(targetFeeds, async (f) => {
     const zipPath = join(cacheDir, f.file);
     const outCapnp = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
     const outJson = join(feedsOutDir, `${f.id}.schedule.json`);
     const hasExistingShard = existsSync(outCapnp) && existsSync(outJson);
-    const hasBrtConfig =
-      (f.brtRouteIds?.length ?? 0) > 0 ||
-      (f.brtRouteShortNames?.length ?? 0) > 0;
-    const brtStale = shardNeedsBrtRecompile(outJson, hasBrtConfig);
-    if (onlyMissing && !forceAll && hasExistingShard && !brtStale) {
-      console.log(
-        `[refresh-gtfs] ${f.id}: existing shard up to date (--only-missing), skipped`,
-      );
-      continue;
-    }
-    const effectiveExistingShard = hasExistingShard && !forceAll && !brtStale;
     const prevEntry = prevState.feeds[f.id];
+    const configSha256 = computeFeedConfigSha256(f);
+    const configChanged =
+      hasExistingShard && prevEntry?.configSha256 !== configSha256;
+    const dateStale = hasExistingShard && isShardDateStale(prevEntry, nowMs);
+
+    if (onlyMissing && !forceAll && hasExistingShard) {
+      console.log(
+        `[refresh-gtfs] ${f.id}: existing shard present (--only-missing), skipped`,
+      );
+      return;
+    }
+    const effectiveExistingShard = hasExistingShard && !forceAll;
+    let pendingState: FeedStateEntry | undefined;
 
     if (skipDownload) {
       if (!existsSync(zipPath)) {
-        if (effectiveExistingShard) {
+        if (effectiveExistingShard && !configChanged && !dateStale) {
           console.log(
             `[refresh-gtfs] ${f.id}: using pre-existing shard (--skip-download)`,
           );
-          continue;
+          return;
         }
         throw new Error(
           `Missing cached feed zip ${zipPath} with --skip-download`,
@@ -234,6 +412,8 @@ async function main(): Promise<void> {
         status: 200,
         prevEntry: effectiveExistingShard ? prevEntry : undefined,
         newZipSha256: newSha,
+        configSha256,
+        isDateStale: dateStale,
         hasExistingShard: effectiveExistingShard,
       });
       if (decision === 'unchanged-hash') {
@@ -241,39 +421,65 @@ async function main(): Promise<void> {
           `[refresh-gtfs] ${f.id}: zip SHA-256 unchanged (${newSha.slice(0, 12)}), skipping compile`,
         );
         if (prevEntry) {
-          nextFeedsState[f.id] = {...prevEntry, checkedAt: nowIso};
+          nextFeedsState[f.id] = {
+            ...prevEntry,
+            configSha256,
+            checkedAt: nowIso,
+          };
         }
-        continue;
+        return;
       }
-      nextFeedsState[f.id] = {
+      pendingState = {
         etag: prevEntry?.etag,
         lastModified: prevEntry?.lastModified,
         zipSha256: newSha,
+        configSha256,
         bytes: zipBuf.length,
         checkedAt: nowIso,
-        updatedAt: nowIso,
+        updatedAt:
+          prevEntry?.zipSha256 === newSha ? prevEntry.updatedAt : nowIso,
+        compiledAt: nowIso,
       };
     } else if (f.url) {
       console.log(`[refresh-gtfs] Checking ${f.name} (${f.url})...`);
+      const canReuseCachedZip = effectiveExistingShard && existsSync(zipPath);
       const outcome = await fetchConditionalZip(
         f.url,
         zipPath,
         effectiveExistingShard ? prevEntry : undefined,
-        effectiveExistingShard,
+        canReuseCachedZip ||
+          (effectiveExistingShard && !configChanged && !dateStale),
         f.auth,
       );
       if (outcome.skippedMissingAuth) {
         console.warn(
           `[refresh-gtfs] ${f.id}: skipping download because auth env var ${outcome.skippedMissingAuth} is not set.`,
         );
-        continue;
+        return;
       }
       const decision = decideFeedRefreshAction({
         status: outcome.status,
         prevEntry: effectiveExistingShard ? prevEntry : undefined,
         newZipSha256: outcome.zipSha256,
+        configSha256,
+        isDateStale: dateStale,
         hasExistingShard: effectiveExistingShard,
       });
+
+      if (decision === 'compile' && !existsSync(zipPath)) {
+        const fresh = await fetchConditionalZip(
+          f.url,
+          zipPath,
+          undefined,
+          false,
+          f.auth,
+        );
+        outcome.status = fresh.status;
+        outcome.zipSha256 = fresh.zipSha256;
+        outcome.bytes = fresh.bytes;
+        outcome.etag = fresh.etag;
+        outcome.lastModified = fresh.lastModified;
+      }
 
       if (decision === 'unchanged-304') {
         console.log(`[refresh-gtfs] ${f.id}: HTTP 304 Not Modified, skipped`);
@@ -282,10 +488,11 @@ async function main(): Promise<void> {
             ...prevEntry,
             etag: outcome.etag ?? prevEntry.etag,
             lastModified: outcome.lastModified ?? prevEntry.lastModified,
+            configSha256,
             checkedAt: nowIso,
           };
         }
-        continue;
+        return;
       }
 
       if (decision === 'unchanged-hash') {
@@ -298,25 +505,38 @@ async function main(): Promise<void> {
             ...prevEntry,
             etag: outcome.etag ?? prevEntry.etag,
             lastModified: outcome.lastModified ?? prevEntry.lastModified,
+            configSha256,
             checkedAt: nowIso,
           };
         }
-        continue;
+        return;
       }
 
-      nextFeedsState[f.id] = {
-        etag: outcome.etag,
-        lastModified: outcome.lastModified,
-        zipSha256: outcome.zipSha256 ?? '',
-        bytes: outcome.bytes ?? 0,
+      const zipBytes =
+        outcome.bytes ?? (existsSync(zipPath) ? statSync(zipPath).size : 0);
+      const zipSha =
+        outcome.zipSha256 ??
+        prevEntry?.zipSha256 ??
+        (existsSync(zipPath) ? sha256Hex(readFileSync(zipPath)) : '');
+      const zipUpdatedAt =
+        prevEntry && prevEntry.zipSha256 === zipSha
+          ? prevEntry.updatedAt
+          : nowIso;
+      pendingState = {
+        etag: outcome.etag ?? prevEntry?.etag,
+        lastModified: outcome.lastModified ?? prevEntry?.lastModified,
+        zipSha256: zipSha,
+        configSha256,
+        bytes: zipBytes,
         checkedAt: nowIso,
-        updatedAt: nowIso,
+        updatedAt: zipUpdatedAt,
+        compiledAt: nowIso,
       };
     } else {
-      continue;
+      return;
     }
 
-    console.log(`[refresh-gtfs] Compiling changed feed ${f.id}...`);
+    console.log(`[refresh-gtfs] Compiling feed ${f.id}...`);
     execFileSync(
       compilerBin,
       [
@@ -335,7 +555,17 @@ async function main(): Promise<void> {
       ],
       {cwd: REPO_ROOT, stdio: 'inherit'},
     );
+    if (pendingState) {
+      nextFeedsState[f.id] = pendingState;
+    }
     changedFeeds.push(f.id);
+  });
+
+  for (const failure of failures) {
+    console.error(
+      `[refresh-gtfs] Feed '${failure.feedId}' refresh failed (preserving prior state):`,
+      failure.error instanceof Error ? failure.error.message : failure.error,
+    );
   }
 
   writeFileSync(
@@ -343,6 +573,16 @@ async function main(): Promise<void> {
     serializeFeedStateJson({specVersion: SPEC_VERSION, feeds: nextFeedsState}),
     'utf-8',
   );
+
+  if (
+    failures.length > 0 &&
+    targetFeeds.length > 0 &&
+    failures.length === targetFeeds.length
+  ) {
+    throw new Error(
+      `All ${failures.length} targeted feeds failed to refresh: ${failures.map((f) => f.feedId).join(', ')}`,
+    );
+  }
 
   if (
     changedFeeds.length === 0 &&
@@ -377,26 +617,7 @@ async function main(): Promise<void> {
   const index = JSON.parse(
     readFileSync(join(dataRoot, 'index.json'), 'utf-8'),
   ) as SiteIndex;
-  if (!index.stations || index.stations.length < 1400) {
-    throw new Error(
-      `Integrity check failed: expected >= 1400 stations in index.json, got ${index.stations?.length ?? 0}`,
-    );
-  }
-  for (const f of cfg.feeds) {
-    const capnpPath = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
-    if (
-      f.auth &&
-      !process.env[f.auth.envVar]?.trim() &&
-      !existsSync(capnpPath)
-    ) {
-      continue;
-    }
-    if (!existsSync(capnpPath) || statSync(capnpPath).size < 500) {
-      throw new Error(
-        `Integrity check failed: missing or empty Cap'n Proto shard ${capnpPath}`,
-      );
-    }
-  }
+  validateAssembledSnapshots(index, cfg.feeds, feedsOutDir);
   console.log(
     `[refresh-gtfs] Integrity verified: ${index.stations.length} stations across ${cfg.feeds.length} schedule shards.`,
   );
@@ -428,7 +649,12 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error('[refresh-gtfs] Failed:', err);
-  process.exit(1);
-});
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === resolve(import.meta.filename)
+) {
+  main().catch((err) => {
+    console.error('[refresh-gtfs] Failed:', err);
+    process.exit(1);
+  });
+}
