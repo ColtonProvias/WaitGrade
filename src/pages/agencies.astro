@@ -10,9 +10,13 @@ export const prerender = true;
 const data = getAgenciesDirectory();
 const changelog = getChangelogData();
 const parsedGen = Date.parse(data.generatedAt);
+const nowIsoRaw =
+  typeof process !== 'undefined' ? process.env?.WAITGRADE_NOW_ISO : undefined;
+const parsedNow = nowIsoRaw ? Date.parse(nowIsoRaw) : Number.NaN;
+const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
 const buildReferenceNowMs = Number.isFinite(parsedGen)
-  ? Math.min(Date.now(), parsedGen)
-  : Date.now();
+  ? Math.min(nowMs, parsedGen)
+  : nowMs;
 
 const NEW_AGENCY_ISSUE_URL =
   'https://github.com/ColtonProvias/WaitGrade/issues/new?title=Add+transit+agency:+%5BAgency+Name%5D&body=Agency+name:%0ACity+%2F+Metro:%0AOfficial+GTFS+Static+URL:%0AModes+(rail,+metro,+light+rail,+BRT,+ferry):%0ATerms+%2F+License+URL:';

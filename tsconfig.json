@@ -12,5 +12,5 @@
     "scripts/**/*",
     "tests/**/*"
   ],
-  "exclude": ["dist"]
+  "exclude": ["dist", "dist-visual", "playwright-report", "test-results"]
 }
