@@ -487,11 +487,26 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     // Deep comparison against compiled baseline in public/data/v1/
     let mut ts_map = collect_files_map(&baseline_dir);
     ts_map.remove("manifest.json");
+    ts_map.remove("changelog.json");
 
     assert_eq!(
         map_a.keys().collect::<Vec<_>>(),
         ts_map.keys().collect::<Vec<_>>(),
         "Rust compiler file set differs from TS baseline"
+    );
+
+    let feed_routes_bytes = map_a
+        .get("feed-routes.json")
+        .expect("compiled output missing feed-routes.json");
+    let feed_routes_val: Value =
+        serde_json::from_slice(feed_routes_bytes).expect("parse feed-routes.json");
+    let feed_routes_obj = feed_routes_val
+        .as_object()
+        .expect("feed-routes.json root object");
+    assert_eq!(
+        feed_routes_obj.len(),
+        47,
+        "expected 47 feeds in feed-routes.json"
     );
 
     let agencies_bytes = map_a

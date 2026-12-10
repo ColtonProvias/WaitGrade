@@ -415,3 +415,79 @@ export function buildTripCsv(
   ];
   return buildCsv(headers, [row]);
 }
+
+/** Flat changelog event fields required for CSV export on `/changes`. */
+export interface ChangesCsvRow {
+  date: string;
+  tier: 1 | 2 | 3 | 4;
+  category: string;
+  kind: string;
+  title: string;
+  agency: string;
+  region?: string;
+  period?: string;
+  driverDay?: string;
+  before?: string;
+  after?: string;
+  prevHEff?: number | null;
+  nextHEff?: number | null;
+  deltaHEff?: number | null;
+  prevDate?: string;
+  nextDate?: string;
+  trigger: string;
+  href: string;
+}
+
+/** Builds an RFC 4180 CSV export for filtered changelog events on `/changes`. */
+export function buildChangesCsv(
+  rows: readonly ChangesCsvRow[],
+  siteOrigin = 'https://waitgrade.org',
+): string {
+  const headers = [
+    'Date_UTC',
+    'Tier',
+    'Category',
+    'Kind',
+    'Subject',
+    'Agency',
+    'Region',
+    'Period',
+    'Driver_Day',
+    'Before_Grade',
+    'After_Grade',
+    'Prev_HEff_min',
+    'Next_HEff_min',
+    'Delta_HEff_min',
+    'Prev_Date',
+    'Next_Date',
+    'Trigger',
+    'URL',
+  ];
+  const csvRows = rows.map((r) => [
+    r.date,
+    r.tier,
+    r.category,
+    r.kind,
+    r.title,
+    r.agency,
+    r.region ?? '',
+    r.period ?? '',
+    r.driverDay ?? '',
+    r.before ?? '',
+    r.after ?? '',
+    r.prevHEff !== null && r.prevHEff !== undefined
+      ? r.prevHEff.toFixed(1)
+      : '',
+    r.nextHEff !== null && r.nextHEff !== undefined
+      ? r.nextHEff.toFixed(1)
+      : '',
+    r.deltaHEff !== null && r.deltaHEff !== undefined
+      ? r.deltaHEff.toFixed(1)
+      : '',
+    r.prevDate ?? '',
+    r.nextDate ?? '',
+    r.trigger,
+    r.href.startsWith('http') ? r.href : `${siteOrigin}${r.href}`,
+  ]);
+  return buildCsv(headers, csvRows);
+}

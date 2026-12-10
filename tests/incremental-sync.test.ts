@@ -442,6 +442,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       'manifest.json',
       'index.json',
       'agencies.json',
+      'changelog.json',
       'trips/a__b.json',
       'feed-state.json',
       'feeds/bart.schedule.capnp.bin',
@@ -450,6 +451,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     ]);
     expect(phases.pointerFiles).toEqual([
       'agencies.json',
+      'changelog.json',
       'feed-state.json',
       'index.json',
     ]);

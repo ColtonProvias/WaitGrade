@@ -1,17 +1,22 @@
 import {execFileSync} from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import {join, resolve} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 import type {FeedAuthConfig, FeedDataConfig} from '../src/core/config-types.js';
 import {SPEC_VERSION} from '../src/core/constants.js';
 import type {SiteIndex} from '../src/core/types.js';
+import {diffSnapshotDirs, ensureBaselineChangelog} from './changelog-diff.js';
+import {writeChangelogAtomXml} from './changelog-rss.js';
 import {
   applyFeedAuth,
   buildConditionalHeaders,
@@ -87,6 +92,57 @@ export function computeFeedConfigSha256(feed: FeedDataConfig): string {
     stopLocodes: feed.stopLocodes,
   };
   return sha256Hex(JSON.stringify(canonicalizeForHash(relevant)));
+}
+
+function resolveGitSha(): string | undefined {
+  const envSha = process.env.GITHUB_SHA?.trim();
+  if (envSha) {
+    return envSha;
+  }
+  try {
+    const out = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return out || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function atomicWriteJsonFile(filePath: string, payload: unknown): void {
+  const tmpPath = `${filePath}.tmp.${process.pid}`;
+  try {
+    writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8');
+    renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      if (existsSync(tmpPath)) {
+        unlinkSync(tmpPath);
+      }
+    } catch {
+      // Ignore cleanup failures
+    }
+    throw err;
+  }
+}
+
+function swapStagedDirectory(stagingRoot: string, dataRoot: string): void {
+  const backupRoot = `${dataRoot}.bak.${process.pid}`;
+  rmSync(backupRoot, {recursive: true, force: true});
+  if (existsSync(dataRoot)) {
+    renameSync(dataRoot, backupRoot);
+  }
+  try {
+    renameSync(stagingRoot, dataRoot);
+  } catch (err) {
+    if (existsSync(backupRoot) && !existsSync(dataRoot)) {
+      renameSync(backupRoot, dataRoot);
+    }
+    throw err;
+  }
+  rmSync(backupRoot, {recursive: true, force: true});
 }
 
 function isCurrentSchemaShard(compilerBin: string, capnpPath: string): boolean {
@@ -372,16 +428,34 @@ async function main(): Promise<void> {
   );
   const dataRoot = DEFAULT_DATA_V1_DIR;
   const feedsOutDir = join(dataRoot, 'feeds');
+  const stagingRoot = join(dirname(dataRoot), 'v1.next');
+  const stagingFeedsDir = join(stagingRoot, 'feeds');
   const localStatePath = join(cacheDir, 'feed-state.json');
+  const outcomePath = join(cacheDir, 'refresh-outcome.json');
 
   mkdirSync(cacheDir, {recursive: true});
   mkdirSync(feedsOutDir, {recursive: true});
+  rmSync(stagingRoot, {recursive: true, force: true});
+  mkdirSync(stagingFeedsDir, {recursive: true});
+
+  for (const name of readdirSync(feedsOutDir)) {
+    if (name.endsWith('.schedule.capnp.bin')) {
+      copyFileSync(join(feedsOutDir, name), join(stagingFeedsDir, name));
+    }
+  }
 
   const cfg = loadExportedConfig(REPO_ROOT);
   const targetDir = join(REPO_ROOT, 'target');
   mkdirSync(targetDir, {recursive: true});
   const cfgPath = join(targetDir, 'exported-config.json');
   writeFileSync(cfgPath, `${JSON.stringify(cfg)}\n`, 'utf-8');
+
+  const globalConfigSha256 = sha256Hex(
+    JSON.stringify(
+      canonicalizeForHash({feeds: cfg.feeds, curated: cfg.curated}),
+    ),
+  );
+  const gitSha = resolveGitSha();
 
   const compilerBin = resolveCompilerBinary();
   const prevState = loadPreviousState(localStatePath, remoteState);
@@ -396,8 +470,9 @@ async function main(): Promise<void> {
 
   const failures = await runIsolatedFeedLoop(targetFeeds, async (f) => {
     const zipPath = join(cacheDir, f.file);
-    const outCapnp = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
-    const hasExistingShard = isCurrentSchemaShard(compilerBin, outCapnp);
+    const liveCapnp = join(feedsOutDir, `${f.id}.schedule.capnp.bin`);
+    const stagedCapnp = join(stagingFeedsDir, `${f.id}.schedule.capnp.bin`);
+    const hasExistingShard = isCurrentSchemaShard(compilerBin, liveCapnp);
     const prevEntry = prevState.feeds[f.id];
     const configSha256 = computeFeedConfigSha256(f);
     const configChanged =
@@ -565,7 +640,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    console.log(`[refresh-gtfs] Compiling feed ${f.id}...`);
+    console.log(`[refresh-gtfs] Compiling feed ${f.id} into staging...`);
     execFileSync(
       compilerBin,
       [
@@ -577,7 +652,7 @@ async function main(): Promise<void> {
         '--zip',
         zipPath,
         '--out-capnp',
-        outCapnp,
+        stagedCapnp,
         '--auto-date',
       ],
       {cwd: REPO_ROOT, stdio: 'inherit'},
@@ -604,17 +679,20 @@ async function main(): Promise<void> {
     );
   }
 
-  writeFileSync(
-    localStatePath,
-    serializeFeedStateJson({specVersion: SPEC_VERSION, feeds: nextFeedsState}),
-    'utf-8',
-  );
+  const nextStateFile: FeedStateFile = {
+    specVersion: SPEC_VERSION,
+    configSha256: globalConfigSha256,
+    ...(gitSha ? {gitSha} : {}),
+    feeds: nextFeedsState,
+  };
+  writeFileSync(localStatePath, serializeFeedStateJson(nextStateFile), 'utf-8');
 
   if (
     failures.length > 0 &&
     targetFeeds.length > 0 &&
     failures.length === targetFeeds.length
   ) {
+    rmSync(stagingRoot, {recursive: true, force: true});
     throw new Error(
       `All ${failures.length} targeted feeds failed to refresh: ${failures.map((f) => f.feedId).join(', ')}`,
     );
@@ -624,16 +702,83 @@ async function main(): Promise<void> {
     changedFeeds.length === 0 &&
     !forceAll &&
     existsSync(join(dataRoot, 'index.json')) &&
-    existsSync(join(dataRoot, 'agencies.json'))
+    existsSync(join(dataRoot, 'agencies.json')) &&
+    existsSync(join(dataRoot, 'feed-routes.json'))
   ) {
+    rmSync(stagingRoot, {recursive: true, force: true});
+
+    if (onlyMissing) {
+      ensureBaselineChangelog(dataRoot, nowIso);
+      writeChangelogAtomXml(dataRoot, join(REPO_ROOT, 'public', 'changes.xml'));
+      atomicWriteJsonFile(outcomePath, {
+        materialChanges: false,
+        changedFeeds: [],
+        newMaterialCount: 0,
+        quietUpdates: 0,
+        lastCheckedAt: nowIso,
+      });
+      console.log(
+        '[refresh-gtfs] 0 missing feeds compiled; baseline snapshots verified.',
+      );
+      return;
+    }
+
+    const diff = diffSnapshotDirs({
+      prevDir: dataRoot,
+      nextDir: dataRoot,
+      prevFeedState: prevState,
+      nextFeedState: nextStateFile,
+      nowIso,
+      gitSha,
+      prevGitSha: prevState.gitSha,
+      prevConfigSha256: prevState.configSha256,
+      nextConfigSha256: globalConfigSha256,
+    });
+    atomicWriteJsonFile(join(dataRoot, 'changelog.json'), diff.changelog);
+    writeChangelogAtomXml(dataRoot, join(REPO_ROOT, 'public', 'changes.xml'));
+    const materialChanges = diff.hasNewMaterialEntries || diff.daysChanged;
+    atomicWriteJsonFile(outcomePath, {
+      materialChanges,
+      changedFeeds: [],
+      newMaterialCount: diff.newMaterialCount,
+      quietUpdates: diff.quietUpdatesThisRun,
+      lastCheckedAt: nowIso,
+    });
     console.log(
-      '[refresh-gtfs] 0 feeds changed upstream; skipping full assembly & R2 publish.',
+      `[refresh-gtfs] 0 feeds changed upstream; updated changelog lastCheckedAt (materialChanges=${materialChanges}).`,
     );
+    execFileSync(
+      'npx',
+      [
+        'tsx',
+        'scripts/publish-r2.ts',
+        publishRemote ? '--remote' : '--dry-run',
+      ],
+      {cwd: REPO_ROOT, stdio: 'inherit'},
+    );
+    if (publishRemote) {
+      execFileSync(
+        'npx',
+        [
+          'wrangler',
+          'r2',
+          'object',
+          'put',
+          `${R2_BUCKET_NAME}/${STATE_KEY}`,
+          '--file',
+          localStatePath,
+          '--content-type',
+          'application/json',
+          '--remote',
+        ],
+        {cwd: REPO_ROOT, stdio: 'inherit'},
+      );
+    }
     return;
   }
 
   console.log(
-    `[refresh-gtfs] Assembling full snapshots (${changedFeeds.length} changed feed(s): ${changedFeeds.join(', ') || 'forced'})...`,
+    `[refresh-gtfs] Assembling staged snapshots into v1.next/ (${changedFeeds.length} changed feed(s): ${changedFeeds.join(', ') || 'forced'})...`,
   );
   execFileSync(
     compilerBin,
@@ -642,9 +787,9 @@ async function main(): Promise<void> {
       '--config',
       cfgPath,
       '--shards-dir',
-      feedsOutDir,
+      stagingFeedsDir,
       '--out',
-      dataRoot,
+      stagingRoot,
       '--feed-state',
       localStatePath,
       '--auto-date',
@@ -653,11 +798,39 @@ async function main(): Promise<void> {
   );
 
   const index = JSON.parse(
-    readFileSync(join(dataRoot, 'index.json'), 'utf-8'),
+    readFileSync(join(stagingRoot, 'index.json'), 'utf-8'),
   ) as SiteIndex;
-  validateAssembledSnapshots(index, cfg.feeds, feedsOutDir);
+  validateAssembledSnapshots(index, cfg.feeds, join(stagingRoot, 'feeds'));
   console.log(
     `[refresh-gtfs] Integrity verified: ${index.stations.length} stations across ${cfg.feeds.length} schedule shards.`,
+  );
+
+  const diff = diffSnapshotDirs({
+    prevDir: dataRoot,
+    nextDir: stagingRoot,
+    prevFeedState: prevState,
+    nextFeedState: nextStateFile,
+    nowIso,
+    gitSha,
+    prevGitSha: prevState.gitSha,
+    prevConfigSha256: prevState.configSha256,
+    nextConfigSha256: globalConfigSha256,
+  });
+  atomicWriteJsonFile(join(stagingRoot, 'changelog.json'), diff.changelog);
+  swapStagedDirectory(stagingRoot, dataRoot);
+  writeChangelogAtomXml(dataRoot, join(REPO_ROOT, 'public', 'changes.xml'));
+
+  const materialChanges =
+    changedFeeds.length > 0 || diff.hasNewMaterialEntries || diff.daysChanged;
+  atomicWriteJsonFile(outcomePath, {
+    materialChanges,
+    changedFeeds,
+    newMaterialCount: diff.newMaterialCount,
+    quietUpdates: diff.quietUpdatesThisRun,
+    lastCheckedAt: nowIso,
+  });
+  console.log(
+    `[refresh-gtfs] Changelog updated (${diff.newMaterialCount} new entries, ${diff.quietUpdatesThisRun} quiet updates suppressed).`,
   );
 
   execFileSync(

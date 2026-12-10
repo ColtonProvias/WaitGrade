@@ -1,13 +1,16 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {SPEC_VERSION} from '../core/constants.js';
 import type {
   AgenciesDirectoryData,
+  ChangelogData,
   SiteIndex,
   TripSnapshot,
 } from '../core/types.js';
 
 let cachedSiteIndex: {root: string; value: SiteIndex} | null = null;
 let cachedAgencies: {root: string; value: AgenciesDirectoryData} | null = null;
+let cachedChangelog: {root: string; value: ChangelogData} | null = null;
 
 function dataRoot(): string {
   return join(process.cwd(), 'public', 'data', 'v1');
@@ -59,6 +62,49 @@ export function getAgenciesDirectory(): AgenciesDirectoryData {
   }
   cachedAgencies = {root, value: dir};
   return dir;
+}
+
+/**
+ * Loads and memoizes the build-time rolling 7-day changelog from `public/data/v1/changelog.json`,
+ * falling back cleanly to a quiet baseline derived from `index.json` when absent.
+ */
+export function getChangelogData(): ChangelogData {
+  const root = dataRoot();
+  if (cachedChangelog && cachedChangelog.root === root) {
+    return cachedChangelog.value;
+  }
+  const parsed = readJsonOrNull<ChangelogData>('changelog.json');
+  if (parsed && parsed.schemaVersion === 1 && Array.isArray(parsed.days)) {
+    cachedChangelog = {root, value: parsed};
+    return parsed;
+  }
+  const idx = getSiteIndex();
+  const baseline: ChangelogData = {
+    schemaVersion: 1,
+    specVersion: SPEC_VERSION,
+    lastCheckedAt: idx.generatedAt,
+    lastChangedAt: null,
+    feedsCheckedCount: Object.keys(idx.feedMeta ?? {}).length,
+    quietUpdatesCount: 0,
+    windowDays: 7,
+    summary: {
+      upgrades: 0,
+      downgrades: 0,
+      headwayShifts: 0,
+      coverageChanges: 0,
+      feedRefreshes: 0,
+      feedErrors: 0,
+      activeFeedIds: [],
+    },
+    days: [],
+    recentHighlights: [],
+    recentChangedSlugs: {
+      stations: {},
+      trips: {},
+    },
+  };
+  cachedChangelog = {root, value: baseline};
+  return baseline;
 }
 
 /**

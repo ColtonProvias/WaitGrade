@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree
 
 from playwright import sync_api
 
@@ -228,6 +229,7 @@ def run_http_smoke(base_url: str) -> None:
         "/about",
         "/spec",
         "/agencies",
+        "/changes",
         "/design",
         "/explore",
         "/station/ussfo-mlbr",
@@ -373,6 +375,20 @@ def run_http_smoke(base_url: str) -> None:
     assert rob_code == 200, f"Expected 200 for /robots.txt, got {rob_code}"
     assert b"User-agent: *" in rob_body, "Expected User-agent: * in /robots.txt"
 
+    # Atom changelog XML must be served and well-formed under 50 KB
+    xml_code, xml_hdrs, xml_body = fetch(f"{base_url}/changes.xml")
+    assert xml_code == 200, f"Expected 200 for /changes.xml, got {xml_code}"
+    assert len(xml_body) < 50 * 1024, (
+        f"Expected /changes.xml < 50 KB, got {len(xml_body)} bytes"
+    )
+    assert "xml" in xml_hdrs.get("content-type", ""), (
+        f"Expected XML content-type on /changes.xml, got {xml_hdrs}"
+    )
+    parsed_feed = xml.etree.ElementTree.fromstring(xml_body.decode("utf-8"))
+    assert parsed_feed.tag.endswith("feed"), (
+        f"Expected Atom <feed> root on /changes.xml, got {parsed_feed.tag!r}"
+    )
+
     # Removed pages must return HTTP 404 with custom noindex page
     for removed in ["/studio", "/calculator", "/line/caltrain/mainline"]:
         code404, _, body404 = fetch(f"{base_url}{removed}")
@@ -451,6 +467,7 @@ def run_http_smoke(base_url: str) -> None:
     api_routes = [
         "/api/v1/stations",
         "/api/v1/agencies",
+        "/api/v1/changes",
         "/api/v1/sources",
         "/api/v1/station/ussfo-mlbr?service=bart",
         "/api/v1/station/millbrae?service=bart",
@@ -553,6 +570,22 @@ def run_http_smoke(base_url: str) -> None:
             )
             assert len(data.get("curated", [])) == 1, (
                 f"Expected 1 curated entry on /api/v1/sources, got {data}"
+            )
+        if route == "/api/v1/changes":
+            assert len(body) < 100 * 1024, (
+                f"Expected /api/v1/changes < 100 KB, got {len(body)} bytes"
+            )
+            assert data.get("schemaVersion") == 1, (
+                f"Bad schemaVersion on /api/v1/changes: {data}"
+            )
+            assert data.get("lastCheckedAt"), (
+                f"Missing lastCheckedAt on /api/v1/changes: {data}"
+            )
+            assert isinstance(data.get("feedsCheckedCount"), int), (
+                f"Expected int feedsCheckedCount on /api/v1/changes: {data}"
+            )
+            assert isinstance(data.get("days"), list), (
+                f"Expected days[] list on /api/v1/changes: {data}"
             )
         if "service=kodama" in route:
             tier = data.get("selectedTier") or data.get("tier")
@@ -722,6 +755,7 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
         "/explore",
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
+        "/changes",
         "/design",
     ]:
         page.goto(f"{base_url}{route}", wait_until="networkidle")
@@ -816,6 +850,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         "/about",
         "/spec",
         "/agencies",
+        "/changes",
         "/design",
     ]:
         page.goto(f"{base_url}{route}", wait_until="networkidle")
@@ -1017,6 +1052,7 @@ def verify_mobile_and_forced_colors(
         "/design",
         "/about",
         "/agencies",
+        "/changes",
     ]
     for width, height in viewports:
         tctx = browser.new_context(
@@ -1080,6 +1116,12 @@ def verify_mobile_and_forced_colors(
                         '.dir-chip',
                         '.soft-chip.chip-action',
                         '.link.empty-link',
+                        '.scale-freshness-link',
+                        '.change-pill',
+                        '.changes-action-btn',
+                        '.changes-copy-btn',
+                        '.changes-agency-link',
+                        '.changes-card-link',
                     ].join(', ');
                     const out = [];
                     for (const el of document.querySelectorAll(sel)) {
@@ -1141,6 +1183,7 @@ def verify_mobile_and_forced_colors(
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
         "/agencies",
+        "/changes",
         "/design",
     ]:
         hc_page.goto(f"{base_url}{route}", wait_until="networkidle")
@@ -1662,6 +1705,277 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     )
 
 
+def _sample_populated_changelog_json() -> str:
+    """Returns a populated Wave 6 ChangelogData JSON fixture for E2E tests."""
+    payload = {
+        "schemaVersion": 1,
+        "specVersion": "0.3",
+        "lastCheckedAt": "2026-12-10T09:00:00.000Z",
+        "lastChangedAt": "2026-12-10T09:00:00.000Z",
+        "feedsCheckedCount": 47,
+        "quietUpdatesCount": 3,
+        "windowDays": 7,
+        "summary": {
+            "upgrades": 1,
+            "downgrades": 1,
+            "headwayShifts": 0,
+            "coverageChanges": 1,
+            "feedRefreshes": 1,
+            "feedErrors": 0,
+            "activeFeedIds": ["bart", "caltrain"],
+        },
+        "days": [
+            {
+                "date": "2026-12-10",
+                "updatedAt": "2026-12-10T09:00:00.000Z",
+                "triggers": ["gtfs-refresh", "config-update"],
+                "totals": {
+                    "upgrades": 1,
+                    "downgrades": 1,
+                    "headwayShifts": 0,
+                    "corridorChanges": 2,
+                    "stationChanges": 0,
+                    "coverageChanges": 1,
+                    "feedRefreshes": 1,
+                    "feedErrors": 0,
+                    "quietUpdates": 3,
+                },
+                "corridorChanges": [
+                    {
+                        "id": "corridor:ussfo-embr__usoak-12th:we",
+                        "tier": 1,
+                        "kind": "grade-up",
+                        "tripKey": "ussfo-embr__usoak-12th",
+                        "tripSlug": "ussfo-embr/usoak-12th",
+                        "originName": "Embarcadero",
+                        "destName": "12th St Oakland",
+                        "distanceTier": "Urban",
+                        "region": "bay-area",
+                        "feedIds": ["bart"],
+                        "operators": ["BART"],
+                        "modes": ["METRO"],
+                        "period": "we",
+                        "driverDay": "sunday",
+                        "before": "F",
+                        "after": "D",
+                        "prevHEff": 52.0,
+                        "nextHEff": 28.0,
+                        "deltaHEff": -24.0,
+                        "prevDate": "2026-12-06",
+                        "nextDate": "2026-12-13",
+                        "trigger": "gtfs-refresh",
+                        "date": "2026-12-10",
+                    },
+                    {
+                        "id": "corridor:usbrl-ctburlingame__ussjc-snv:wd",
+                        "tier": 1,
+                        "kind": "grade-down",
+                        "tripKey": "usbrl-ctburlingame__ussjc-snv",
+                        "tripSlug": "usbrl-ctburlingame/ussjc-snv",
+                        "originName": "Burlingame",
+                        "destName": "Sunnyvale",
+                        "distanceTier": "Regional",
+                        "region": "bay-area",
+                        "feedIds": ["caltrain"],
+                        "operators": ["Caltrain"],
+                        "modes": ["RAIL"],
+                        "period": "wd",
+                        "driverDay": "weekday",
+                        "before": "B",
+                        "after": "C",
+                        "prevHEff": 14.0,
+                        "nextHEff": 19.5,
+                        "deltaHEff": 5.5,
+                        "prevDate": "2026-12-02",
+                        "nextDate": "2026-12-09",
+                        "trigger": "config-update",
+                        "date": "2026-12-10",
+                    },
+                ],
+                "stationChanges": [],
+                "lineChanges": [
+                    {
+                        "id": "line-added:bart:OAK-AIR",
+                        "tier": 3,
+                        "kind": "line-added",
+                        "feedId": "bart",
+                        "feedName": "BART",
+                        "region": "bay-area",
+                        "routeId": "OAK-AIR",
+                        "routeShortName": "Beige",
+                        "mode": "AP",
+                        "wdTrips": 90,
+                        "trigger": "gtfs-refresh",
+                        "date": "2026-12-10",
+                    }
+                ],
+                "feedRefreshes": [
+                    {
+                        "id": "feed-refreshed:caltrain",
+                        "tier": 4,
+                        "kind": "feed-refreshed",
+                        "feedId": "caltrain",
+                        "feedName": "Caltrain",
+                        "region": "bay-area",
+                        "prevDates": {
+                            "weekday": "2026-12-02",
+                            "saturday": "2026-12-05",
+                            "sunday": "2026-12-06",
+                        },
+                        "nextDates": {
+                            "weekday": "2026-12-09",
+                            "saturday": "2026-12-12",
+                            "sunday": "2026-12-13",
+                        },
+                        "prevTrips": 238,
+                        "nextTrips": 244,
+                        "tripDeltaPct": 2.5,
+                        "trigger": "gtfs-refresh",
+                        "date": "2026-12-10",
+                    }
+                ],
+            }
+        ],
+        "recentHighlights": [],
+        "recentChangedSlugs": {
+            "stations": {},
+            "trips": {
+                "ussfo-embr__usoak-12th": {
+                    "dir": "up",
+                    "date": "2026-12-10",
+                }
+            },
+        },
+    }
+    return json.dumps(payload)
+
+
+def verify_changes_page(
+    page: sync_api.Page,
+    base_url: str,
+    browser: sync_api.Browser,
+) -> None:
+    """Verifies /changes quiet & populated states, filters, CSV, and hooks.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+        browser: Active Playwright Chromium browser for isolated mock contexts.
+    """
+    # Cross-site hooks on / and /agencies
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    freshness = page.locator('a.scale-freshness-link[href="/changes"]')
+    assert freshness.count() == 1, "Missing Home freshness pulse link"
+    assert "Verified" in freshness.inner_text()
+
+    page.goto(f"{base_url}/agencies", wait_until="networkidle")
+    assert (
+        page.locator('.agencies-api-links a[href="/api/v1/changes"]').count()
+        == 1
+    ), "Missing /api/v1/changes link on /agencies"
+    assert (
+        page.locator('.agencies-api-links a[href="/changes.xml"]').count() == 1
+    ), "Missing /changes.xml link on /agencies"
+
+    # Real baseline /changes page (quiet-week or active state)
+    page.goto(f"{base_url}/changes", wait_until="networkidle")
+    trust = page.locator(".changes-trust-bar").inner_text()
+    assert "Last verified:" in trust and "feeds checked" in trust
+    assert page.locator('a[href="/changes.xml"]').count() >= 1
+    assert (
+        page.locator(".changes-quiet-banner").count() == 1
+        or page.locator(".changes-day-section").count() >= 1
+    ), "Expected quiet-week banner or active day sections on /changes"
+
+    # Populated state via isolated route interception on /api/v1/changes
+    fixture_json = _sample_populated_changelog_json()
+    mock_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    mock_page = mock_ctx.new_page()
+
+    def _fulfill_changes(route: sync_api.Route) -> None:
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=fixture_json,
+        )
+
+    mock_page.route("**/api/v1/changes", _fulfill_changes)
+    mock_page.goto(f"{base_url}/changes", wait_until="networkidle")
+    mock_page.wait_for_selector("article.changes-event-card", timeout=10000)
+
+    body_text = mock_page.inner_text("main")
+    assert "Embarcadero" in body_text and "12th St Oakland" in body_text
+    assert "WaitGrade config update" in body_text
+    assert "Suppressed 3 zero-impact" in body_text
+    assert mock_page.locator("details.changes-refreshes-drawer").count() == 1
+    mock_page.locator("details.changes-refreshes-drawer summary").click()
+    assert mock_page.locator(".changes-refresh-row").count() == 1
+
+    # URL-synced filters
+    mock_page.locator(
+        ".changes-region-rail button", has_text=re.compile("bay area", re.I)
+    ).click()
+    mock_page.locator("#changes-agency-select").select_option("bart")
+    mock_page.locator(
+        ".changes-chip-rail button", has_text="Upgrades ↑"
+    ).click()
+    mock_page.get_by_role("button", name="Grades", exact=True).click()
+    mock_page.locator("#changes-search-input").fill("Embarcadero")
+    mock_page.wait_for_function(
+        "window.location.search.includes('region=bay-area')"
+        " && window.location.search.includes('agency=bart')"
+        " && window.location.search.includes('dir=up')"
+        " && window.location.search.includes('type=grades')"
+        " && window.location.search.includes('q=Embarcadero')",
+        timeout=10000,
+    )
+    assert mock_page.locator("article.changes-event-card").count() == 1
+
+    mock_page.locator("button.agency-reset-btn").click()
+    mock_page.wait_for_function(
+        "window.location.search === ''",
+        timeout=10000,
+    )
+    assert mock_page.locator("article.changes-event-card").count() == 3
+
+    # Copy citation
+    copy_btn = mock_page.locator("button.changes-copy-btn").first
+    copy_btn.click()
+    assert "Copied citation" in copy_btn.inner_text()
+
+    # Export CSV download
+    with mock_page.expect_download() as dl_info:
+        mock_page.locator('button:has-text("Export CSV")').click()
+    dl = dl_info.value
+    assert dl.suggested_filename == "waitgrade-changes-7d.csv"
+    csv_path = dl.path()
+    assert csv_path is not None
+    raw_csv = pathlib.Path(csv_path).read_bytes()
+    assert raw_csv.startswith(b"\xef\xbb\xbf"), "Expected UTF-8 BOM in CSV"
+    csv_text = raw_csv.decode("utf-8-sig")
+    assert "Date_UTC,Tier,Category,Kind,Subject,Agency" in csv_text
+    assert "Embarcadero" in csv_text
+
+    run_axe_checks(mock_page, "Populated /changes view")
+    mock_ctx.close()
+
+    # Populated mobile 320px and 390px layout check
+    for mob_w, mob_h in [(320, 568), (390, 844)]:
+        mctx = browser.new_context(
+            viewport={"width": mob_w, "height": mob_h},
+            has_touch=True,
+        )
+        mpage = mctx.new_page()
+        mpage.route("**/api/v1/changes", _fulfill_changes)
+        mpage.goto(f"{base_url}/changes", wait_until="networkidle")
+        mpage.wait_for_selector("article.changes-event-card", timeout=10000)
+        sw = mpage.evaluate("document.documentElement.scrollWidth")
+        assert sw <= mob_w + 1, (
+            f"Populated /changes overflow at {mob_w}x{mob_h}: scrollWidth={sw}"
+        )
+        mctx.close()
+
+
 def run_browser_e2e(base_url: str) -> None:
     """Runs mobile layout and full interactive desktop feature checks.
 
@@ -1690,6 +2004,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/about",
             "/spec",
             "/agencies",
+            "/changes",
             "/design",
             "/explore",
             "/station/ussfo-mlbr",
@@ -2171,8 +2486,9 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Removed section {forbidden_sec!r} rendered on /design"
             )
 
-        # 3. Wave 5/3/2 interactive, semantic DOM, axe, keyboard, mobile, HCM
+        # 3. Wave 6/5/3/2 interactive, semantic DOM, axe, keyboard, mobile, HCM
         verify_agencies_directory(page, base_url)
+        verify_changes_page(page, base_url, browser)
         verify_wave3_features(page, base_url)
         verify_semantic_dom(page, base_url)
         verify_axe_sweeps(page, base_url)

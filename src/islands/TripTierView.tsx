@@ -8,7 +8,11 @@ import {
   pickWorseDay,
   shouldCondenseDaily,
 } from '../core/tiers.js';
-import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
+import type {
+  RecentChangedBadge,
+  ServiceTierEvaluation,
+  TripSnapshot,
+} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {
@@ -41,6 +45,7 @@ export interface TripTierViewProps {
   destCity?: string;
   destCitySlug?: string;
   initialService?: string;
+  recentChange?: RecentChangedBadge;
 }
 
 function formatRideSpan(
@@ -75,6 +80,7 @@ export function TripTierView({
   destCity,
   destCitySlug,
   initialService,
+  recentChange,
 }: TripTierViewProps) {
   const initialSlug = useMemo(() => {
     const param = initialService?.toLowerCase();
@@ -393,6 +399,19 @@ export function TripTierView({
               >
                 <span aria-hidden="true">⇄</span> Reverse trip
               </a>
+              {recentChange && (
+                <a
+                  href={`/changes?q=${encodeURIComponent(trip.originName)}`}
+                  class={`change-pill is-${recentChange.dir}`}
+                >
+                  {recentChange.dir === 'up'
+                    ? 'Grade changed ↑ this week'
+                    : recentChange.dir === 'down'
+                      ? 'Grade changed ↓ this week'
+                      : 'Updated this week'}{' '}
+                  · See changelog <span aria-hidden="true">→</span>
+                </a>
+              )}
             </div>
           </div>
           <div

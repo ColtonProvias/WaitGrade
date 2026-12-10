@@ -7,6 +7,7 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import {
   applyEdgePageHeaders,
   canonicalRedirectResponse,
+  loadEdgeChangelog,
   loadEdgeIndex,
   resolveOrEvaluateTripEdge,
   resolveStationInIndex,
@@ -20,7 +21,10 @@ const rawDest = (destSlug ?? '').trim();
 const cleanOrigin = rawOrigin.toLowerCase();
 const cleanDest = rawDest.toLowerCase();
 
-const index = await loadEdgeIndex(Astro.request);
+const [index, changelog] = await Promise.all([
+  loadEdgeIndex(Astro.request),
+  loadEdgeChangelog(Astro.request),
+]);
 const origMatch =
   index && cleanOrigin ? resolveStationInIndex(index, cleanOrigin) : null;
 const destMatch =
@@ -53,6 +57,12 @@ const trip =
     : null;
 
 applyEdgePageHeaders(Astro.response, Boolean(trip), index === null);
+
+const tripRecentChange = trip
+  ? changelog?.recentChangedSlugs?.trips?.[
+      `${trip.originSlug}__${trip.destSlug}`
+    ]
+  : undefined;
 
 const seedStations = (index?.stations ?? [])
   .filter((s) => s.isFeatured)
@@ -180,6 +190,7 @@ const tripOgImage = trip
       destCity={destEntry?.city}
       destCitySlug={destEntry?.citySlug}
       initialService={initialService}
+      recentChange={tripRecentChange}
     />
   )}
 </BaseLayout>
