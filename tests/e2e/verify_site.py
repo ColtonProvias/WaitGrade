@@ -1482,10 +1482,24 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         "Planner / Advocate target should expand when clicked"
     )
 
-    assert page.locator("button.trip-csv-btn").is_visible(), (
-        "Expected visible Export CSV button on trip page"
+    main_box = page.locator(".trip-header-main").bounding_box()
+    badge_box = page.locator(".trip-header-badge").bounding_box()
+    assert main_box is not None and badge_box is not None, (
+        "Expected .trip-header-main and .trip-header-badge bounding boxes"
     )
-    page.locator("button.trip-share-btn").click()
+    assert badge_box["x"] >= main_box["x"] + main_box["width"] - 2, (
+        f"Overall grade badge should stay right-aligned: "
+        f"{badge_box} vs {main_box}"
+    )
+    assert badge_box["y"] < main_box["y"] + main_box["height"], (
+        f"Overall grade badge should stay aligned with header row: "
+        f"{badge_box} vs {main_box}"
+    )
+
+    assert page.locator(".trip-card-footer button.trip-csv-btn").is_visible(), (
+        "Expected visible Export CSV button in trip card footer"
+    )
+    page.locator(".trip-card-footer button.trip-share-btn").click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     assert page.locator(".share-snippet-code").count() == 5, (
         "Expected 5 Share/Cite snippets including Testimony"
@@ -2049,10 +2063,44 @@ def run_browser_e2e(base_url: str) -> None:
             f"{base_url}/trip/usnyc-tsq/usnyc-usq", wait_until="networkidle"
         )
         nyc_body = page.inner_text("body")
-        for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
+        for expected_tok in [
+            "AM Peak",
+            "Midday",
+            "PM Peak",
+            "ride",
+            "Representative journey & transfers",
+        ]:
             assert expected_tok in nyc_body, (
                 f"Expected {expected_tok!r} on Times Sq -> Union Sq"
             )
+        assert page.locator(".trip-journey-calc").count() == 1, (
+            "Missing .trip-journey-calc note on Times Sq -> Union Sq"
+        )
+        assert page.locator(".trip-journey-transfer-stops").count() >= 1, (
+            "Missing transfer station note on Times Sq -> Union Sq"
+        )
+        xfer_stop_text = (
+            page.locator(".trip-journey-transfer-stops")
+            .first.inner_text()
+            .strip()
+        )
+        assert len(xfer_stop_text) > 0, (
+            "Empty transfer station name on Times Sq -> Union Sq"
+        )
+        nyc_main_box = page.locator(".trip-header-main").bounding_box()
+        nyc_badge_box = page.locator(".trip-header-badge").bounding_box()
+        assert nyc_main_box is not None and nyc_badge_box is not None, (
+            "Expected trip header bounding boxes on Times Sq -> Union Sq"
+        )
+        assert (
+            nyc_badge_box["x"] >= nyc_main_box["x"] + nyc_main_box["width"] - 2
+        ), f"Grade badge dropped on NYC trip: {nyc_badge_box} vs {nyc_main_box}"
+        assert (
+            nyc_badge_box["y"] < nyc_main_box["y"] + nyc_main_box["height"]
+        ), (
+            f"Grade badge pushed down on NYC trip: "
+            f"{nyc_badge_box} vs {nyc_main_box}"
+        )
         assert page.locator(".trip-explain-block").count() == 1, (
             "Missing .trip-explain-block on Times Sq -> Union Sq"
         )

@@ -1558,7 +1558,13 @@ pub fn evaluate_multihop_trip(
         .or(sat.eval_all.median_dur_min)
         .or(sun.eval_all.median_dur_min);
 
-    let rep_pool: &[UnpackedTrace] = if !wd.kept_traces.is_empty() {
+    let rep_pool: &[UnpackedTrace] = if wd.kept_traces.iter().any(|t| t.total_transfers > 0) {
+        &wd.kept_traces
+    } else if sat.kept_traces.iter().any(|t| t.total_transfers > 0) {
+        &sat.kept_traces
+    } else if sun.kept_traces.iter().any(|t| t.total_transfers > 0) {
+        &sun.kept_traces
+    } else if !wd.kept_traces.is_empty() {
         &wd.kept_traces
     } else if !sat.kept_traces.is_empty() {
         &sat.kept_traces
