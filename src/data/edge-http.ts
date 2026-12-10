@@ -250,18 +250,29 @@ export function applyEdgePageHeaders(
 }
 
 /**
- * Builds a cacheable permanent (`301`) canonical redirect response carrying spec and security headers.
+ * Builds a permanent (`301`) canonical redirect response carrying spec and security headers.
+ * Host-dependent redirects should pass `{edgeCache: false}` because Workers Cache keys do not
+ * include the request hostname, preventing cross-domain redirect loops.
  */
-export function canonicalRedirectResponse(location: string): Response {
+export function canonicalRedirectResponse(
+  location: string,
+  options?: {edgeCache?: boolean},
+): Response {
+  const edgeCache = options?.edgeCache ?? true;
+  const headers: Record<string, string> = {
+    Location: location,
+    'Cache-Control': EDGE_REDIRECT_CACHE_CONTROL,
+    'CDN-Cache-Control': edgeCache ? EDGE_CDN_CACHE_CONTROL : 'no-store',
+    [SPEC_HEADER_NAME]: SPEC_VERSION,
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (!edgeCache) {
+    headers['Cloudflare-CDN-Cache-Control'] = 'no-store';
+    headers.Vary = 'Host';
+  }
   return new Response(null, {
     status: 301,
-    headers: {
-      Location: location,
-      'Cache-Control': EDGE_REDIRECT_CACHE_CONTROL,
-      'CDN-Cache-Control': EDGE_CDN_CACHE_CONTROL,
-      [SPEC_HEADER_NAME]: SPEC_VERSION,
-      'X-Content-Type-Options': 'nosniff',
-    },
+    headers,
   });
 }
 
