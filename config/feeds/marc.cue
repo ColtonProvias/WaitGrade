@@ -14,7 +14,6 @@ feeds: "marc": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Baltimore, MD & Washington, DC · MDOT MTA MARC Commuter Rail"
 	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
 	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"

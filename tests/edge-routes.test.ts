@@ -23,7 +23,6 @@ vi.mock('../src/data/edge-storage.js', () => ({
   loadEdgeIndexWithMeta: async () =>
     storageState.index ? {value: storageState.index, loadedAt: 1} : null,
   loadEdgeFeedState: async () => null,
-  loadEdgeShard: async () => null,
   loadEdgeBytes: async () => null,
   loadEdgeJson: async (_req: Request, rel: string) =>
     storageState.jsonMap.get(rel) ?? null,
@@ -458,6 +457,252 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         storageState.jsonMap.set(
           'stations/usbrl-ctburlingame.json',
           prevStation,
+        );
+      }
+    }
+  });
+
+  it('scopes /api/v1/od/* via CUE aliases and feedIds/feedStops without global -<suffix> fallback', async () => {
+    const odApi =
+      await import('../src/pages/api/v1/od/[agency]/[origin]/[dest].js');
+    const prevIdx = storageState.index;
+    const prevTrip = storageState.jsonMap.get(
+      'trips/usbrl-ctburlingame__ussjc-snv.json',
+    );
+
+    const caltrainTrip: TripSnapshot = {
+      originCode: 'USSFO-CTB',
+      originSlug: 'usbrl-ctburlingame',
+      originName: 'Burlingame',
+      destCode: 'USSJC-SNV',
+      destSlug: 'ussjc-snv',
+      destName: 'Sunnyvale',
+      distanceKm: 34.5,
+      distanceSource: '1.2x_haversine',
+      tier: 'Regional',
+      operators: ['Caltrain'],
+      feedIds: ['caltrain'],
+      modes: ['RAIL'],
+      fastestDurMin: 30,
+      medianDurMin: 34,
+      combined: {
+        slug: 'combined',
+        name: 'Best route',
+        tagline: 'Caltrain',
+        summary: {
+          weekdayGrade: 'D',
+          weekdayHEff: 25,
+          weekendGrade: 'D',
+          weekendHEff: 30,
+          directWeekdayGrade: 'D',
+          directWeekdayHEff: 25,
+          directWeekendGrade: 'D',
+          directWeekendHEff: 30,
+          is247Weekday: false,
+          is247Weekend: false,
+          condenseDaily: true,
+        },
+        weekday: {
+          countRaw: 40,
+          countActive: 40,
+          tFastMin: 30,
+          wMin: 1050,
+          mMin: 390,
+          hEff: 25,
+          sumSqMin2: null,
+          grade: 'D',
+          displayGrade: 'D',
+          is247: false,
+          maxRawGapMin: 60,
+          excisedWindow: [0, 300],
+          minDurMin: 30,
+          medianDurMin: 34,
+          directKept: 40,
+          transferKept: 0,
+          overtakenDropped: 0,
+          durCapDropped: 0,
+          departuresMod1440: [420, 480],
+        },
+        saturday: {
+          countRaw: 30,
+          countActive: 30,
+          tFastMin: 30,
+          wMin: 1050,
+          mMin: 390,
+          hEff: 30,
+          sumSqMin2: null,
+          grade: 'D',
+          displayGrade: 'D',
+          is247: false,
+          maxRawGapMin: 60,
+          excisedWindow: [0, 300],
+          minDurMin: 30,
+          medianDurMin: 34,
+          directKept: 30,
+          transferKept: 0,
+          overtakenDropped: 0,
+          durCapDropped: 0,
+          departuresMod1440: [480, 540],
+        },
+        sunday: {
+          countRaw: 30,
+          countActive: 30,
+          tFastMin: 30,
+          wMin: 1050,
+          mMin: 390,
+          hEff: 30,
+          sumSqMin2: null,
+          grade: 'D',
+          displayGrade: 'D',
+          is247: false,
+          maxRawGapMin: 60,
+          excisedWindow: [0, 300],
+          minDurMin: 30,
+          medianDurMin: 34,
+          directKept: 30,
+          transferKept: 0,
+          overtakenDropped: 0,
+          durCapDropped: 0,
+          departuresMod1440: [480, 540],
+        },
+      },
+      tiers: [],
+      directOnlySummary: {
+        weekdayGrade: 'D',
+        weekdayHEff: 25,
+        weekendGrade: 'D',
+        weekendHEff: 30,
+        directWeekdayGrade: 'D',
+        directWeekdayHEff: 25,
+        directWeekendGrade: 'D',
+        directWeekendHEff: 30,
+        is247Weekday: false,
+        is247Weekend: false,
+        condenseDaily: true,
+      },
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      source: 'GTFS',
+      sourceKind: 'gtfs',
+    };
+
+    try {
+      storageState.index = {
+        generatedAt: '2026-12-09T00:00:00Z',
+        specVersion: '0.3',
+        stations: [
+          {
+            code: 'USBRL-CTB',
+            slug: 'usbrl-ctburlingame',
+            name: 'Burlingame',
+            city: 'Burlingame, CA',
+            citySlug: 'burlingame-ca',
+            location: 'Burlingame, CA',
+            services: ['Caltrain'],
+            feeds: ['caltrain'],
+            feedStops: {caltrain: 'burlingame'},
+            modes: ['RAIL'],
+            destinationCount: 20,
+            weekdayTrips: 90,
+            isFeatured: true,
+            aliases: ['burlingame'],
+            sourceKind: 'gtfs',
+          },
+          {
+            code: 'USSJC-SNV',
+            slug: 'ussjc-snv',
+            name: 'Sunnyvale',
+            city: 'Sunnyvale, CA',
+            citySlug: 'sunnyvale-ca',
+            location: 'Sunnyvale, CA',
+            services: ['Caltrain'],
+            feeds: ['caltrain'],
+            feedStops: {caltrain: 'sunnyvale'},
+            modes: ['RAIL'],
+            destinationCount: 20,
+            weekdayTrips: 90,
+            isFeatured: true,
+            aliases: ['sunnyvale'],
+            sourceKind: 'gtfs',
+          },
+        ],
+        featuredTrips: [
+          {
+            tripSlug: 'usbrl-ctburlingame__ussjc-snv',
+            originCode: 'USBRL-CTB',
+            originSlug: 'usbrl-ctburlingame',
+            originName: 'Burlingame',
+            destCode: 'USSJC-SNV',
+            destSlug: 'ussjc-snv',
+            destName: 'Sunnyvale',
+            distanceKm: 34.5,
+            tier: 'Regional',
+            wdGrade: 'D',
+            weGrade: 'D',
+            operators: ['Caltrain'],
+            hasTiers: false,
+          },
+        ],
+      };
+      storageState.jsonMap.set(
+        'trips/usbrl-ctburlingame__ussjc-snv.json',
+        caltrainTrip,
+      );
+
+      // Valid CUE aliases + matching feedIds/feedStops resolve to 200
+      const okReq = new Request(
+        'https://waitgrade.org/api/v1/od/caltrain/burlingame/sunnyvale',
+      );
+      const okRes = await odApi.GET({
+        request: okReq,
+        params: {agency: 'caltrain', origin: 'burlingame', dest: 'sunnyvale'},
+        url: new URL(okReq.url),
+      } as never);
+      expect(okRes.status).toBe(200);
+      const okBody = (await okRes.json()) as {
+        resolvedFromAlias?: {
+          agency: string;
+          origin: string;
+          destination: string;
+        };
+      };
+      expect(okBody.resolvedFromAlias).toEqual({
+        agency: 'caltrain',
+        origin: 'burlingame',
+        destination: 'sunnyvale',
+      });
+
+      // Unaliased -<suffix> ('snv', 'ctburlingame') and wrong agency ('bart') fail with 404
+      const suffixReq = new Request(
+        'https://waitgrade.org/api/v1/od/caltrain/ctburlingame/snv',
+      );
+      const suffixRes = await odApi.GET({
+        request: suffixReq,
+        params: {agency: 'caltrain', origin: 'ctburlingame', dest: 'snv'},
+        url: new URL(suffixReq.url),
+      } as never);
+      expect(suffixRes.status).toBe(404);
+
+      const wrongAgencyReq = new Request(
+        'https://waitgrade.org/api/v1/od/bart/burlingame/sunnyvale',
+      );
+      const wrongAgencyRes = await odApi.GET({
+        request: wrongAgencyReq,
+        params: {agency: 'bart', origin: 'burlingame', dest: 'sunnyvale'},
+        url: new URL(wrongAgencyReq.url),
+      } as never);
+      expect(wrongAgencyRes.status).toBe(404);
+    } finally {
+      storageState.index = prevIdx;
+      if (prevTrip === undefined) {
+        storageState.jsonMap.delete('trips/usbrl-ctburlingame__ussjc-snv.json');
+      } else {
+        storageState.jsonMap.set(
+          'trips/usbrl-ctburlingame__ussjc-snv.json',
+          prevTrip,
         );
       }
     }

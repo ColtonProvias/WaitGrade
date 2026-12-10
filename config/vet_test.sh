@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 #
 # Validates all CUE configuration schemas and foreign-key constraints under ./config.
-# Expects CUE_BIN to point to an executable `cue` binary (Bazel sh_test contract).
 
 set -euo pipefail
 
@@ -10,9 +9,12 @@ err() {
 }
 
 main() {
-  local cue_bin="${CUE_BIN:-}"
+  local cue_bin="${CUE_BIN:-$(command -v cue || true)}"
+  if [[ -z "${cue_bin}" && -x "${HOME}/.local/bin/cue" ]]; then
+    cue_bin="${HOME}/.local/bin/cue"
+  fi
   if [[ -z "${cue_bin}" ]]; then
-    err "CUE_BIN env var missing"
+    err "cue binary not found (install cue or set CUE_BIN)"
     return 1
   fi
   readonly cue_bin

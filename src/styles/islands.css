@@ -158,6 +158,53 @@
   padding: 20px;
 }
 
+.bp-mode-tabs {
+  border-bottom: 1px solid var(--border-light);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+}
+
+.bp-mode-tab {
+  background: #fff;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  color: var(--ink-body);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 7px 14px;
+}
+
+.bp-mode-tab.is-active {
+  background: #eff6ff;
+  border: 1.5px solid var(--accent-blue);
+  color: var(--accent-blue);
+}
+
+.bp-picker-row {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  margin-bottom: 16px;
+}
+
+.bp-search-input {
+  background: var(--bg-page);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  color: var(--ink-strong);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-top: 5px;
+  padding: 8px 10px;
+  width: 100%;
+}
+
 .web-card.bp-embed-card {
   padding: 18px 20px;
 }
@@ -2026,7 +2073,7 @@
 .trip-journey-leg {
   background: var(--bg-page);
   border: 1px solid var(--border-light);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2065,7 +2112,7 @@
 
 .trip-journey-service {
   background: #e2e8f0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   color: var(--ink-strong);
   font-size: 0.75rem;
   font-weight: 700;
@@ -2101,7 +2148,7 @@
 .trip-journey-transfer {
   background: #eff6ff;
   border: 1px solid #bfdbfe;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   display: flex;
   flex-direction: column;
   font-size: 0.75rem;
@@ -2455,7 +2502,7 @@
 .lookup-example-chip {
   background: var(--bg-page);
   border: 1px solid var(--border-control);
-  border-radius: 999px;
+  border-radius: var(--radius-circle);
   color: var(--ink-body);
   cursor: pointer;
   font-family: inherit;
@@ -2585,6 +2632,11 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
+  .bp-picker-row {
+    grid-template-columns: 1fr;
+  }
+
+  .bp-search-input,
   .bp-select,
   .explore-search-input,
   .explore-sort-select,
@@ -2616,6 +2668,7 @@
   }
 
   .bp-copy-btn,
+  .bp-mode-tab,
   .bp-swatch-btn,
   .dir-chip,
   .dir-clear,

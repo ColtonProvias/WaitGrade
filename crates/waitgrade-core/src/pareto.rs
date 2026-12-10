@@ -1,5 +1,5 @@
 //! Pareto-optimal itinerary filtering and multi-tier O-D WaitGrade summarization.
-//! Must produce bit-for-bit identical evaluations to `src/core/pareto.ts`.
+//! Reference evaluator for WaitGrade v0.3 corridor and station convenience metrics.
 
 use std::cmp::Ordering;
 

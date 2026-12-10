@@ -17,7 +17,6 @@ feeds: "stm": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"locationHint":          "Montreal, QC · STM Metro & SRB Pie-IX"
 	"agencyName":            "Société de transport de Montréal (STM)"
 	"agencyUrl":             "https://www.stm.info/"
 	"termsUrl":              "https://www.stm.info/en/about/developers/terms-use"

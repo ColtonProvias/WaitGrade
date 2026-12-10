@@ -14,7 +14,6 @@ feeds: "seattle-monorail": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "Seattle, WA · Seattle Center Monorail"
 	"agencyName":            "Seattle Monorail Services / City of Seattle"
 	"agencyUrl":             "https://www.seattlemonorail.com/"
 	"termsUrl":              "https://www.seattlemonorail.com/"

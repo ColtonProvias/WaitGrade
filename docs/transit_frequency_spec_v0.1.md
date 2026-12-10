@@ -1,9 +1,10 @@
-# WaitGrade — Transit Frequency Grading Standard (v0.1 Draft)
+# WaitGrade — Transit Frequency Grading Standard (v0.3 Draft)
 
-> **Status:** Draft v0.1 Specification (for review & calibration) \
-> **Scope:** Fixed-route public mass transit (rail, metro, light rail, BRT, bus,
-> ferry) \
-> **Project Identity:** `WaitGrade` (`waitgrade.org` / `waitgrade.com`)
+> **Status:** Draft v0.3 Specification (reference engine: Rust `waitgrade-core`
+> / `waitgrade-wasm` + Cap'n Proto v2)
+> **Scope:** Fixed-route public mass transit (rail, metro, light rail, BRT,
+> bus, ferry)
+> **Project Identity:** `WaitGrade` (`waitgrade.org`)
 
 ---
 
@@ -139,14 +140,16 @@ Include all departures within the 24-hour service day belonging to:
    Amtrak Northeast Regional/Keystone trains alongside Acela).
 2. **Timed 1-Transfer Same-Corridor Itineraries:** Any 2-leg itinerary meeting
    **all three** criteria:
-   - **Transfer Proximity:** Transfer occurs at a shared `parent_station`, an
-     explicit GTFS `transfers.txt` connection, or stops within **150 m** walking
-     distance.
-   - **Transfer Wait Window:** Layover time at the transfer station is at least
-     **2 minutes** (or GTFS `min_transfer_time`, if greater) and at most **15
-     minutes**.
-   - **Transfer Competitiveness Cap:** Total door-to-door rail duration
-     (in-vehicle + transfer wait) for a **1-transfer itinerary** must not exceed:
+   - **Transfer Proximity & Cross-Agency Graph:** Transfers combine curated
+     overrides (up to `30m`), shared complexes, and spatial footpaths with
+     `walk_min = ceil(2 + 1.3 * dist_m / 75)` (per-tier caps: `15m` Urban /
+     `20m` within complex, `20m` Regional, `30m` Inter-City & Long-Distance).
+   - **Transfer Wait Window:** Layover satisfies
+     `min_gap <= wait <= min_gap + max_slack`, where `min_gap = max(walk_min,
+     board_buf)` (`2–20m`) and `max_slack` scales by distance tier (`15m–300m`).
+     Chains allow up to `2 / 2 / 3 / 4` hops across UTC-normalized schedules.
+   - **Transfer Competitiveness Cap:** Total door-to-door physical duration
+     (in-vehicle + walks + transfer waits) must not exceed:
 
      $$\max\bigl(1.25 \times T_{\text{base}},\; T_{\text{base}} + 10\text{ min}\bigr)$$
 
@@ -155,16 +158,23 @@ Include all departures within the 24-hour service day belonging to:
      back-tracking detours while the $+10\text{ min}$ floor avoids overly tight
      cutoffs on short $< 20\text{ km}$ Urban trips.)*
 
-### Step 4.2: Apply the Pareto Dominance (Overtake) Filter
+### Step 4.2: Apply the Generalized Pareto (Overtake) Filter
 
-Discard any candidate itinerary $A$ if there exists another valid itinerary $B$
-such that:
+Assign each transfer itinerary its hub-size and walk discomfort penalty
+($P_{\text{hub}} \in \{4\text{m}, 5\text{m}, 7\text{m}, 9\text{m}\}$ for
+in-station hops; $\max(P_{\text{hub}}(u), P_{\text{hub}}(v)) +
+\text{round}(0.5 \times \text{walk\_min}) + 2\text{m cross-agency}$ per
+walkable hop; direct trips have $P_{\text{xfer}} = 0$), yielding
+$\text{eff\_arr}(i) = \text{arr}(i) + \sum P_{\text{xfer}}(i)$. Discard any
+candidate itinerary $A$ if there exists another valid itinerary $B$ such that:
 
-$$\text{dep}(B) > \text{dep}(A) \quad \text{and} \quad \text{arr}(B) \le \text{arr}(A)$$
+$$
+\text{dep}(B) \ge \text{dep}(A) \quad \text{and} \quad \text{eff\_arr}(B) \le \text{eff\_arr}(A)
+$$
 
-If two itineraries share the exact same departure *and* arrival times, break the
-tie in favor of a **direct** trip over a 1-transfer trip (and otherwise keep one
-representative departure).
+If two itineraries tie identically on departure and generalized arrival, break
+the tie in favor of a **direct** trip over a transfer trip and earlier physical
+arrival.
 
 #### Why This Solves Skip-Stop & Overtaking Corridors
 
@@ -370,10 +380,15 @@ pair (e.g., `WD B / WE C`):
 3. **Practical Transfer & Route Tips:** Actionable rider shortcuts (e.g., *"Use
    timed transfers at San Bruno/SFO"*, part-week alerts like `WEEKENDS ONLY`, or
    `DIRECT: WD F` disclosure when transfers lift the grade).
-4. **Station-by-Station Strip Map:** Ordered stops along a line, each badged
-   with a stacked prefixed `WD / WE` pair showing hatched **`—`** cells for
-   zero-service days.
-5. **Service / Fare Tier Selector *(Multi-Tier Trips Only)*:** Whenever distinct
+4. **Weekday Peak, Midday & Evening + Weekend Windows:** Supporting
+   time-of-day diagnostics evaluate `AM Peak (07:00–09:00)`, `Midday
+   (10:00–15:00)`, `PM Peak (16:30–18:30)`, and `Evening (19:00–23:00)` on
+   weekdays, plus `Daytime (09:00–18:00)` and `Evening (18:00–23:00)` on
+   weekends, without modifying the 18-hour headline grade.
+5. **Station-by-Station Service Lines:** Ordered stops along each route
+   grouped with official agency `route_color` badges, hatched **`—`** cells
+   for zero-service stops, and directional spines.
+6. **Service / Fare Tier Selector *(Multi-Tier Trips Only)*:** Whenever distinct
    fare or service classes serve the same trip (such as *Nozomi* / *Hikari* /
    *Kodama* or *Acela* / *Northeast Regional*), display the pooled **Combined
    ("Any train")** grade as the headline convenience rating with selectable
@@ -383,29 +398,30 @@ pair (e.g., `WD B / WE C`):
 
 ## 7. Visual Identity, Composable Component System & Signage
 
-Built as a **single composable design architecture** (`wg_design_system`) rather
-than ad-hoc layouts, **WaitGrade** combines classic Swiss timetable discipline
-and porcelain-enamel transit signage with surface-agnostic protective keylines.
+Built as a **single composable design architecture** (`src/design-system/`)
+rather than ad-hoc layouts, **WaitGrade** combines classic Swiss timetable
+discipline and porcelain-enamel transit signage with surface-agnostic
+protective keylines.
 
-![WaitGrade Composable Design System: Atomic WD/WE Pair, Condensed DAILY Option, No-Service State, 3 Logo Lockups, Transfer Iconography, Open Typography, and Tier Matrix](/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/visual_grade_system.png)
+![WaitGrade Composable Design System: Atomic WD/WE Pair, Condensed DAILY Option, No-Service State, 3 Logo Lockups, Transfer Iconography, Open Typography, and Tier Matrix](./plates/visual_grade_system.png)
 
 ### 7.1 Base Atom (`WD / WE`), Condensed `DAILY`, `—` No Service, Lockups & Typography
 
 - **Standalone Pure-Vector SVG Logo Assets:** The **`WaitGrade`** mark (`W`
   geometric headway bars rising from an `#E5A000` timetable baseline axis with
   cadence ticks above) is resolution-independent and monochrome print-safe:
-  - [`waitgrade_logo_mark.svg`](file:///home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/waitgrade_logo_mark.svg)
+  - [`waitgrade_logo_mark.svg`](../public/brand/waitgrade_logo_mark.svg)
     — Standalone `40×40` dark enamel icon mark
-  - [`waitgrade_logo_light.svg`](file:///home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/waitgrade_logo_light.svg)
+  - [`waitgrade_logo_light.svg`](../public/brand/waitgrade_logo_light.svg)
     — Horizontal light-ground lockup
-  - [`waitgrade_logo_dark.svg`](file:///home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/waitgrade_logo_dark.svg)
+  - [`waitgrade_logo_dark.svg`](../public/brand/waitgrade_logo_dark.svg)
     — Horizontal dark-ground signage lockup (`#0B0D10`)
 - **Surface-Agnostic Protective Keylines & Hardware Radii:** Posters default to
   crisp `#FFFFFF` cards on neutral `#F4F5F7` / `#F8FAFC`. On colored agency
   signage (`Red`, `Navy`, `Green`, `Yellow`, `Dark LED`), badges wrap tiles in
   `1.5px–2px` protective keylines (`#0B0D10` on light/yellow displays; `#FFFFFF`
-  on dark, red, navy, or green displays). Outer placards use `6px` radii; tiles
-  `4px`; badges `3px`; tables `0px` (zero drop shadows).
+  on dark, red, navy, or green displays). Badges use `3px` radii; controls
+  `2px`; panels `0px` (zero drop shadows).
 - **Base Component (`WD / WE`), Condensed `DAILY` Option & 3 Official Logo
   Placements:**
   1. **Base Atom (`[ WD X | WE Y ]` & `WD — | WE F`):** Always includes explicit
@@ -436,107 +452,80 @@ and porcelain-enamel transit signage with surface-agnostic protective keylines.
   right under `WAIT GRADE`. Prefixed `DAILY` / `WD` / `WE` labels plus the
   square WaitGrade emblem ensure even single-box `DAILY B` or `DAILY C★` badges
   are never read as a route letter.
-- **Mode & Transfer Iconography:** Use standardized pure-vector 1-color
-  pictograms for **`Rail`**, **`HSR`**, **`Metro`**, **`Light Rail`**, **`Bus
-  / BRT`**, **`Airport`**, and **`Ferry`** inside mode pills (`HSR`, `RAIL`,
-  `METRO`, `LRT`, `BRT`, `BUS`) and station transfer badges (`Muni Metro`, `SFO
-  AirTrain`, `Caltrain`, `SamTrans`, `AC Transit`).
+- **Mode & Transfer Iconography:** Standardized pure-vector 1-color
+  pictograms cover **`Rail`**, **`HSR`**, **`Metro`**, **`Light Rail`**,
+  **`BRT`**, **`Bus`**, and **`Ferry`** inside mode pills (`HSR`, `RAIL`,
+  `METRO`, `LRT`, `BRT`, `BUS`, `FERRY`), paired with official GTFS
+  `route_color` line badges normalized to WCAG `>= 4.5:1` contrast.
 - **Dashed Timeline Grammar for Skipped Stops & Part-Week Nodes:** On
-  horizontal timelines (`Template 02`, `Template 03`, Cabin Strip `2A`), draw
-  segments between adjacent visible nodes with a **solid line** when stops are
-  consecutive (`diff == 1`), and a **dashed line (`4.5,4.5`)** whenever
-  intermediate stops are skipped (`diff > 1`). White circular dots mark stops
-  with solid `#0B0D10` rings (or **dashed `#475569` rings** on part-week `—`
-  stops), topped by condensed **`DAILY X` (`52×17px`)** or split **`[ WD X | WE
-  Y ]` (`58×17px`)** tiles.
-- **Open Wayfinding Typography (Google Web Fonts · SIL OFL 1.1 & CC
-  Attribution):** Locked default **`Atkinson Hyperlegible Next` + `Atkinson
-  Hyperlegible Mono`** *(Braille Institute · SIL OFL 1.1)* for unmistakable
-  `A/B/C/D/F` and `0/O/1/I/l` legibility, alongside approved alternates
-  **`Barlow`** + **`IBM Plex Mono`**, **`IBM Plex Sans`**, **`Public Sans`**, or
-  Creative Commons wayfinding faces with attribution.
+  horizontal timelines, draw segments between adjacent visible nodes with a
+  **solid line** when stops are consecutive (`diff == 1`), and a **dashed line
+  (`4.5,4.5`)** whenever intermediate stops are skipped (`diff > 1`). White
+  circular dots mark stops with solid `#0B0D10` rings (or **dashed `#475569`
+  rings** on part-week `—` stops), topped by condensed **`DAILY X` (`52×17px`)**
+  or split **`[ WD X | WE Y ]` (`58×17px`)** tiles.
+- **Open Wayfinding Typography (SIL OFL 1.1):** Self-hosted **`Atkinson
+  Hyperlegible Next` + `Atkinson Hyperlegible Mono`** *(Braille Institute ·
+  SIL OFL 1.1)* for unmistakable `A/B/C/D/F` and `0/O/1/I/l` legibility.
 
 ### 7.2 Enamel-Sign Civic Color Palette & Rider Feel Key
 
 | Grade | Label | Rider Feel Cue | Background | Text Ink | Soft Tint (Tables/Panels) |
 | :---: | :--- | :--- | :---: | :---: | :---: |
-| **A** | **Great** | *Just show up* | `#007A3D` | `#FFFFFF` | `#E6F2EB` |
-| **B** | **Good** | *Short wait* | `#005EA5` | `#FFFFFF` | `#E5EFF7` |
-| **C** | **Solid** | *Dependable* | `#E5A000` | `#0B0D10` | `#FCF3DB` |
-| **D** | **Inconvenient** | *Check schedule* | `#D45500` | `#FFFFFF` | `#FBECE3` |
-| **F** | **Poor** | *Plan ahead* | `#C41E22` | `#FFFFFF` | `#F9E6E7` |
-| **—** | **No service** | *Does not run (0 trains)* | Hatch (`#F1F5F9` / `#CBD5E1`) | `#0F172A` *(Dark: `#E2E8F0`)* | `#F1F5F9` |
+| **A** | **Great** | *Just show up* | `#007A3D` | `#FFFFFF` | `#F0F9F4` |
+| **B** | **Good** | *Short wait* | `#005EA5` | `#FFFFFF` | `#F0F7FC` |
+| **C** | **Solid** | *Dependable* | `#E5A000` | `#0B0D10` | `#FFFBEB` |
+| **D** | **Inconvenient** | *Check times* | `#B54700` | `#FFFFFF` | `#FFF7ED` |
+| **F** | **Poor** | *Plan ahead* | `#C41E22` | `#FFFFFF` | `#FEF2F2` |
+| **—** | **No service** | *None scheduled* | Hatch (`#F1F5F9` / `#CBD5E1`) | `#0F172A` *(Dark: `#E2E8F0`)* | `#F8FAFC` |
 
 - **Standard Poster Rider Key Footer:** Every physical station poster
-  (`Templates 01A, 01B, 02`) closes with a succinct plain-language key band
-  showing all six mini chips (`A Great`, `B Good`, `C Solid`, `D Inconvenient`,
-  `F Poor`, `— No service`), `WD = Weekday · WE = Weekend · DAILY = Same both ·
-  ★ = 24/7`, `WAITGRADE.ORG`, and: *"Grades reflect typical waits across the
-  day, adjusted for trip distance—longer trips allow slightly longer waits."*
+  closes with a plain-language key band showing all six mini chips (`A Great`,
+  `B Good`, `C Solid`, `D Inconvenient`, `F Poor`, `— No service`),
+  `WD = Weekday · WE = Weekend · DAILY = Same both · ★ = 24/7`,
+  `WAITGRADE.ORG`, and: *"Grades reflect typical waits across the day, adjusted
+  for trip distance—longer trips allow slightly longer waits."*
 
-### 7.3 Standardized Print Templates, Digital Signage & Web Components
+### 7.3 Standardized Signage Concepts & Web Components
 
 All WaitGrade layouts serve riders directly (`Where does this go?`, `Does it run
-today?`, `How often does it come?`) using varied real-world corridors rather
-than single-grade stations:
+today?`, `How often does it come?`) using real-world corridors rather than
+single-grade stations:
 
-1. **Template 01A — Per-Service Poster (`A4` / `US Letter` Portrait):** Uses a
-   **3-zone summary strip** (`Weekday Grade` | `Weekend Grade` | `Corridor
-   Info`) and full-width dark stop-directory bar above a 2-column stop
-   list—demonstrated on **SF Embarcadero BART Platform 2 → SFO Airport &
-   Millbrae** (`WD B | WE C`, 13 live stops mixing split `B/D`, `B/C`, `C/F`,
-   `C/D` and condensed `DAILY B` at San Bruno / `DAILY D` at Millbrae with SVG
-   transfer icons).
-2. **Template 01B — Per-Track Poster (`A4` / `US Letter` Portrait):**
-   Multi-service columns for shared platforms—demonstrated on **SF Embarcadero
-   Platform 1 Eastbound** (*Yellow Line* `WD C | WE D`, *Red Line* condensed
-   `DAILY B`, *Blue Line* `WD C | WE D`) composed with **Lockup C**
-   (`Stack+Right`), condensed/split stop rows, and the Poster Rider Key Footer.
-3. **Template 02 — Station-Wide Timeline Board (`A3` / `US Tabloid`
-   Landscape):** Titled ***"How Long Will You Take From This Station?"***
-   —demonstrated on **Shin-Osaka Station** (`Tokaido/Sanyo/Kyushu Shinkansen`,
-   `Osaka Metro Midosuji`, `JR Kyoto Line`, `JR Special Rapid`, `JR Osaka
-   Higashi`, `JR Haruka Express`, and weekday-only `JR Rakuraku Biwako [WD F | WE
-   —]`), showcasing the complete `A–F + —` grade palette, condensed `DAILY`
-   tiles, hatched `WE —` tiles, dashed dot rings, solid/dashed timelines, and
-   SVG mode pills.
-4. **Template 03 — Slim Platform Strips (`~84px` height):** Compact horizontal
-   strips pairing **Lockup A** with condensed `DAILY` and part-week `—`
-   nodes—demonstrated on **Caltrain Southbound from SF (`Broadway* WD — | WE F`,
-   `College Park* WD F | WE —`)** and **BART Peninsula (`Embarcadero → SFO &
-   Millbrae`)**.
-5. **Template 04 — Digital Departure Boards (LED / PID) & Multi-Lockup Agency
-   Integration:** High-contrast Bay Area intermodal LED board aligning condensed
-   `DAILY B`, split `WD B | WE C` / `WD D | WE F`, and no-service `WD F | WE —`
-   in dead-straight `123px` columns; NYC `(A)`/`(F)` and JR `[A]` collision
-   proof using both `DAILY` and split lockups; plus Agency Red (`Broadway WD —
-   | WE F`), Navy (`Tokaido DAILY A`), Metro Green (`BART Lockup C`), and Safety
-   Yellow (`BART Red Lockup B`).
-6. **Web Route Explorer & Journey Cards:** Interactive rider cards pairing
-   **Lockup A/B/C** badges with *"When Trains Run"* active-hour plots, practical
-   transfer tips, no-weekday alerts (`Caltrain → Broadway*`), and direct-only
-   comparisons.
+1. **Per-Service Station Posters:** Use a 3-zone summary strip (`Weekday Grade`
+   | `Weekend Grade` | `Corridor Info`) above stop directories mixing split and
+   condensed `DAILY` tiles.
+2. **Per-Track Multi-Column Posters:** Pair multiple services on shared
+   platforms using **Lockup C** (`Stack+Right`) and consistent alignment.
+3. **Station-Wide Timeline Boards:** Highlight every departing corridor across
+   modes (`HSR`, `RAIL`, `METRO`, `LRT`, `BRT`, `FERRY`) with hatched `WE —`
+   part-week flags.
+4. **Slim Platform Strips & Digital LED PIDs:** Lock straight `123px` columns
+   for condensed `DAILY` alongside split `WD | WE` tiles on agency surfaces.
+5. **Web Station Boards & Journey Cards:** Interactive cards pairing **Lockup
+   A/B/C** badges with 24-hour *"When trains run"* plots, weekday peak/midday/
+   evening breakdowns, practical multi-hop transfer chains, part-week `—`
+   warnings, and direct-only comparisons.
 
-![WaitGrade Standardized Print Templates: SF Embarcadero A4 Posters, Shin-Osaka A3 Board, Slim Strips w/ Broadway & College Park, and Agency Interop](/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/print_templates_mockups.png)
+![WaitGrade Standardized Print Templates: SF Embarcadero A4 Posters, Shin-Osaka A3 Board, Slim Strips w/ Broadway & College Park, and Agency Interop](./concepts/print_templates_mockups.png)
 
-![WaitGrade Rider Web Journey Card (BART Embarcadero → Daly City), Corridor Cards, and Caltrain Strip Map w/ Broadway WD — & College Park WE —](/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/posted_signage_mockups.png)
+![WaitGrade Rider Web Journey Card (BART Embarcadero → Daly City), Corridor Cards, and Caltrain Strip Map w/ Broadway WD — & College Park WE —](./concepts/posted_signage_mockups.png)
 
-![WaitGrade Station Hub Directories: SF Embarcadero vs. Shin-Osaka](/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/station_hub_mockups.png)
+![WaitGrade Station Hub Directories: SF Embarcadero vs. Shin-Osaka](./concepts/station_hub_mockups.png)
 
 ### 7.4 Minimum Required Disclosure Metadata
 
-- **Full Web Journey Pages** should display: (1) **Service Tier & Distance**,
+- **Full Web Journey Pages** display: (1) **Service Tier & Distance**,
   (2) **Prefixed `WD / WE` or Condensed `DAILY` Lockup** with typical wait
-  subtitle, (3) **Direct-Only Score** if 1-transfer connections lift the grade
+  subtitle, (3) **Direct-Only Score** if transfer connections lift the grade
   by $\ge 1$ letter, and (4) **Feed Snapshot & `WAITGRADE.ORG`**.
 - **Compact Platform Strips, Station Timelines, Vehicle Screens & LED PIDs**
-  must display at minimum a prefixed **`WD / WE`** or **`DAILY`** lockup
-  (`Lockup A, B, or C`), using hatched **`—`** when zero trains run that day,
-  accompanied by the **Poster Rider Key Footer** on physical station sheets.
+  display at minimum a prefixed **`WD / WE`** or **`DAILY`** lockup
+  (`Lockup A, B, or C`), using hatched **`—`** when zero trains run that day.
 
 ### 7.5 Deployment Matrix: Stations, On-Board Vehicles & Web/Mobile
 
-![WaitGrade Multi-Medium & Audience Deployment Guide: At Stations, On Transit Vehicles, and On the Web](/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/386cb2e8-de10-443e-b1a3-c62e606e57f4/context_mediums_mockups.png)
+![WaitGrade Multi-Medium & Audience Deployment Guide: At Stations, On Transit Vehicles, and On the Web](./concepts/context_mediums_mockups.png)
 
 | Environment | Audience & Dwell Time | Core Rider Question | Recommended Formats | Exclude / Keep Off Medium |
 | :--- | :--- | :--- | :--- | :--- |
@@ -599,9 +588,8 @@ engine ingests two standardized inputs:
 - **Required GTFS Tables:** `stops.txt`, `routes.txt`, `trips.txt`,
   `stop_times.txt`, `calendar.txt` / `calendar_dates.txt`
 - **Optional Enrichments:** `transfers.txt` (timed/cross-platform connections),
-  `shapes.txt` (polyline track distance; never rely blindly on raw
-  `shape_dist_traveled` because agencies mix meters, feet, and route-relative
-  units)
+  `routes.txt` branding (`route_color`, `route_text_color` normalized to
+  WCAG `>= 4.5:1` contrast)
 - **Calendar Resolution:** Scan active service calendars directly (ignoring
   stale `feed_info.txt` dates) and select one representative non-holiday
   **Wednesday**, **Saturday**, and **Sunday** matching the feed's modal/median
@@ -611,18 +599,20 @@ engine ingests two standardized inputs:
   **individual stop** level avoids the classic GTFS trap where a single
   `route_id` bundles multiple branches or short-turn patterns (`SF–San Jose` vs.
   `San Jose–Gilroy`).
-- **Output Artifact:** Compact pre-compiled static JSON per network/corridor
-  containing stop lists, geometry distances, and sorted O–D/stop departure
-  arrays for instant browser visualization.
+- **Output Artifact:** Versioned **Cap'n Proto v2** binary schedule shards
+  (`feeds/<id>.schedule.capnp.bin`) and spatial/curated walkable transfer graphs
+  (`transfers.capnp.bin`) evaluated identically by `waitgrade-core` (offline) and
+  `waitgrade-wasm` (edge Worker), alongside `index.json` and pre-rendered
+  featured JSON snapshots.
 
 ### 9.2 Curated Benchmark Snapshot Format
 
 Major Japanese operators (e.g., JR East, JR Central) and several inter-city
-carriers do not publish open standard GTFS feeds. A lightweight JSON timetable
-schema—representing typical weekday/weekend departure lists, station stop
-flags, and segment runtimes—allows curated global benchmarks (Yamanote Line,
-Tokaido–Sanyo Shinkansen) to sit side-by-side in the same calculator and
-comparison charts.
+carriers do not publish open standard GTFS feeds. Declarative CUE timetables
+under `config/curated/`—explicitly marked `sourceKind: "curated-estimate"` with
+representative weekday/weekend departure distributions, station stop metadata,
+and segment runtimes—allow curated global benchmarks (Tokaido Shinkansen) to sit
+transparently beside GTFS feeds.
 
 ---
 

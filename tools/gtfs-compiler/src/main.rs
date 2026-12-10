@@ -7,13 +7,15 @@ use gtfs_compiler::assemble::{
     compile_single_feed, resolve_target_iso_date, run_compile, CompileInput,
 };
 use gtfs_compiler::config::LoadedDataConfig;
+use waitgrade_core::shard_io::{read_capnp_schema_version, SHARD_SCHEMA_VERSION};
 
 fn usage_and_exit() -> ! {
     eprintln!(
         "Usage:
-  gtfs-compiler compile --config <cfg.json> (--feeds-dir <dir> | --from-shards <dir>) --out <out_dir> [--target-date YYYY-MM-DD] [--auto-date] [--emit-json-shards]
-  gtfs-compiler assemble --config <cfg.json> --shards-dir <dir> --out <out_dir> [--target-date YYYY-MM-DD] [--auto-date] [--emit-json-shards]
-  gtfs-compiler compile-feed --config <cfg.json> --feed-id <id> --zip <in.zip> --out-capnp <out.schedule.capnp.bin> [--out-json <out.schedule.json>] [--target-date YYYY-MM-DD] [--auto-date]"
+  gtfs-compiler compile --config <cfg.json> (--feeds-dir <dir> | --from-shards <dir>) --out <out_dir> [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler assemble --config <cfg.json> --shards-dir <dir> --out <out_dir> [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler compile-feed --config <cfg.json> --feed-id <id> --zip <in.zip> --out-capnp <out.schedule.capnp.bin> [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler check-shard-version <shard.schedule.capnp.bin>"
     );
     process::exit(2);
 }
@@ -39,6 +41,21 @@ fn run_cli() -> Result<(), String> {
         usage_and_exit();
     }
     let cmd = args[1].as_str();
+    if cmd == "check-shard-version" {
+        if args.len() != 3 {
+            usage_and_exit();
+        }
+        let shard_path = PathBuf::from(&args[2]);
+        let bytes = fs::read(&shard_path)
+            .map_err(|e| format!("failed reading shard {}: {e}", shard_path.display()))?;
+        let version = read_capnp_schema_version(&bytes)?;
+        println!("{version}");
+        if version < SHARD_SCHEMA_VERSION {
+            process::exit(1);
+        }
+        return Ok(());
+    }
+
     let mut config_path: Option<PathBuf> = None;
     let mut feeds_dir: Option<PathBuf> = None;
     let mut from_shards: Option<PathBuf> = None;
@@ -47,10 +64,8 @@ fn run_cli() -> Result<(), String> {
     let mut feed_id: Option<String> = None;
     let mut zip_path: Option<PathBuf> = None;
     let mut out_capnp: Option<PathBuf> = None;
-    let mut out_json: Option<PathBuf> = None;
     let mut target_date_arg: Option<String> = None;
     let mut auto_date = false;
-    let mut emit_json_shards = false;
 
     let mut i = 2;
     while i < args.len() {
@@ -63,10 +78,8 @@ fn run_cli() -> Result<(), String> {
             "--feed-id" => feed_id = Some(take_arg(&args, &mut i)),
             "--zip" => zip_path = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--out-capnp" => out_capnp = Some(PathBuf::from(take_arg(&args, &mut i))),
-            "--out-json" => out_json = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--target-date" => target_date_arg = Some(take_arg(&args, &mut i)),
             "--auto-date" => auto_date = true,
-            "--emit-json-shards" => emit_json_shards = true,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
@@ -82,37 +95,19 @@ fn run_cli() -> Result<(), String> {
             let f_id = feed_id.ok_or_else(|| "missing --feed-id".to_string())?;
             let zp = zip_path.ok_or_else(|| "missing --zip".to_string())?;
             let oc = out_capnp.ok_or_else(|| "missing --out-capnp".to_string())?;
-            compile_single_feed(&config, &f_id, &zp, &oc, out_json.as_deref(), &target_date)
+            compile_single_feed(&config, &f_id, &zp, &oc, &target_date)
         }
         "assemble" => {
             let sd = shards_dir.ok_or_else(|| "missing --shards-dir".to_string())?;
             let od = out_dir.ok_or_else(|| "missing --out".to_string())?;
-            run_compile(
-                &config,
-                CompileInput::FromShards(&sd),
-                &od,
-                &target_date,
-                emit_json_shards,
-            )
+            run_compile(&config, CompileInput::FromShards(&sd), &od, &target_date)
         }
         "compile" => {
             let od = out_dir.ok_or_else(|| "missing --out".to_string())?;
             if let Some(sd) = from_shards {
-                run_compile(
-                    &config,
-                    CompileInput::FromShards(&sd),
-                    &od,
-                    &target_date,
-                    emit_json_shards,
-                )
+                run_compile(&config, CompileInput::FromShards(&sd), &od, &target_date)
             } else if let Some(fd) = feeds_dir {
-                run_compile(
-                    &config,
-                    CompileInput::FeedsDir(&fd),
-                    &od,
-                    &target_date,
-                    emit_json_shards,
-                )
+                run_compile(&config, CompileInput::FeedsDir(&fd), &od, &target_date)
             } else {
                 Err("compile requires --feeds-dir <dir> or --from-shards <dir>".to_string())
             }

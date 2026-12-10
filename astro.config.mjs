@@ -11,9 +11,4 @@ export default defineConfig({
     prerenderEnvironment: 'node',
   }),
   integrations: [preact()],
-  vite: {
-    worker: {
-      format: 'es',
-    },
-  },
 });

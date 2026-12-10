@@ -14,7 +14,6 @@ feeds: "ctrail-hartford": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Connecticut & Springfield, MA · CTrail Hartford Line"
 	"agencyName":            "Connecticut Department of Transportation (CTDOT)"
 	"agencyUrl":             "https://www.hartfordline.com/"
 	"termsUrl":              "https://ctrides.com/developer-resources/"

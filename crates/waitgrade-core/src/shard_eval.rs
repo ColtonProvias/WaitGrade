@@ -7,19 +7,20 @@ use crate::headway::{
     compute_h_eff, compute_weekday_periods, haversine_km, js_round, mod1440, round_to,
 };
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
-use crate::service_lines::{normalize_feed_service, service_line_sort_rank};
+use crate::service_lines::normalized_service_from_record;
 use crate::shard_io::{
     shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL,
     STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP,
 };
 use crate::tiers::{
-    display_grade_rank, format_weekend_grade, pick_worse_day, tier_for_distance, TIER_ORDER,
+    compute_best_by_tier, display_grade_rank, format_weekend_grade, pick_worse_day, slugify_city,
+    tier_for_distance,
 };
 use crate::types::{
-    BestByTier, BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer,
-    ModeCode, OdDayEvaluation, OdSummary, ServiceTierEvaluation, StationDestinationRow,
+    BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
+    OdDayEvaluation, OdSummary, ServiceTierEvaluation, SourceKind, StationDestinationRow,
     StationHubSnapshot, StationImportanceMeta, StationServiceBranch, StationServiceLine,
-    StationServiceSummary, TierWinner, TransferKind, TransferSummary, TripSnapshot,
+    StationServiceSummary, TransferKind, TransferSummary, TripSnapshot,
 };
 
 pub const DEFAULT_TRANSFER_UPGRADE_LIMIT: usize = 12;
@@ -1112,15 +1113,15 @@ pub fn evaluate_trip_across_shards(
         if total_count == 0 {
             continue;
         }
-        let is_amtrak = entry.shard.feed_id.eq_ignore_ascii_case("amtrak");
+        let is_multi_tz = entry.shard.is_multi_timezone;
         let orig_idxs = shard_stop_indices(entry.shard, &entry.orig_stop_ids);
         let stop_tz = entry.shard.resolve_stops_tz_offset_min(&orig_idxs);
         let replace_tz = match origin_tz_opt {
             None => true,
-            Some((_, prev_amtrak)) => prev_amtrak && !is_amtrak,
+            Some((_, prev_multi_tz)) => prev_multi_tz && !is_multi_tz,
         };
         if replace_tz {
-            origin_tz_opt = Some((stop_tz, is_amtrak));
+            origin_tz_opt = Some((stop_tz, is_multi_tz));
         }
         evals.push(EvalItem {
             shard: entry.shard,
@@ -1362,11 +1363,16 @@ pub fn evaluate_trip_across_shards(
                             .entry(r_idx)
                             .or_insert_with(|| {
                                 let route = view.route(r_idx);
-                                normalize_feed_service(
-                                    &shard.feed_id,
+                                normalized_service_from_record(
                                     route.get_id().unwrap().to_str().unwrap(),
                                     route.get_short_name().unwrap().to_str().unwrap(),
                                     route.get_long_name().unwrap().to_str().unwrap(),
+                                    route.get_service_key().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
+                                    route.get_display_short_name().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
+                                    route.get_display_long_name().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
+                                    route.get_color().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
+                                    route.get_text_color().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
+                                    route.get_sort_rank(),
                                 )
                             })
                             .clone();
@@ -1398,11 +1404,7 @@ pub fn evaluate_trip_across_shards(
                         b.weekday
                             .len()
                             .cmp(&a.weekday.len())
-                            .then_with(|| {
-                                service_line_sort_rank(&shard.feed_id, &a.norm.short_name).cmp(
-                                    &service_line_sort_rank(&shard.feed_id, &b.norm.short_name),
-                                )
-                            })
+                            .then_with(|| a.norm.sort_rank.cmp(&b.norm.sort_rank))
                             .then_with(|| js_locale_cmp(&a.norm.short_name, &b.norm.short_name))
                             .then_with(|| js_locale_cmp(&a.norm.key, &b.norm.key))
                     });
@@ -1547,7 +1549,22 @@ pub fn evaluate_trip_across_shards(
                             .ok()
                             .and_then(|s| s.to_str().ok())
                             .unwrap_or("");
-                        let norm = normalize_feed_service(&shard.feed_id, rid, rs, rl);
+                        let skey = r.get_service_key().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
+                        let dsn = r.get_display_short_name().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
+                        let dln = r.get_display_long_name().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
+                        let color = r.get_color().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
+                        let text_color = r.get_text_color().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
+                        let norm = normalized_service_from_record(
+                            rid,
+                            rs,
+                            rl,
+                            skey,
+                            dsn,
+                            dln,
+                            color,
+                            text_color,
+                            r.get_sort_rank(),
+                        );
                         let m = r
                             .get_mode()
                             .map(ModeCode::from_capnp)
@@ -1731,6 +1748,10 @@ pub fn evaluate_trip_across_shards(
         None
     };
 
+    let mut feed_ids: Vec<String> = evals.iter().map(|e| e.shard.feed_id.clone()).collect();
+    feed_ids.sort();
+    feed_ids.dedup();
+
     Some(TripSnapshot {
         origin_code: origin_code
             .map(str::to_string)
@@ -1754,6 +1775,8 @@ pub fn evaluate_trip_across_shards(
         direct_only_summary,
         dates: evals[0].shard.dates.clone(),
         source: "GTFS Schedule Snapshot".to_string(),
+        source_kind: SourceKind::Gtfs,
+        feed_ids: (!feed_ids.is_empty()).then_some(feed_ids),
         comparisons: None,
         transfer_summary,
     })
@@ -1801,25 +1824,6 @@ fn sanitize_service_id_key(s: &str) -> String {
     } else {
         trimmed.to_string()
     }
-}
-
-fn slugify_city(city: &str) -> String {
-    let mut out = String::with_capacity(city.len());
-    let mut prev_dash = false;
-    for ch in city.chars() {
-        let low = ch.to_ascii_lowercase();
-        if low.is_ascii_lowercase() || low.is_ascii_digit() {
-            out.push(low);
-            prev_dash = false;
-        } else if !prev_dash && !out.is_empty() {
-            out.push('-');
-            prev_dash = true;
-        }
-    }
-    while out.ends_with('-') {
-        out.pop();
-    }
-    out
 }
 
 fn score_packed_direct_day(
@@ -2145,7 +2149,7 @@ pub struct HubShardEntry<'a> {
 }
 
 /// Evaluates outgoing station hub destinations, service lines, and headline tier winners across
-/// participating schedule shards. Must preserve TS/WASM output parity with `src/core/schedule-shard.ts`.
+/// participating schedule shards.
 #[allow(clippy::too_many_arguments)]
 pub fn evaluate_station_hub_from_shards(
     code: Option<&str>,
@@ -2184,6 +2188,7 @@ pub fn evaluate_station_hub_from_shards(
         long_name: Option<String>,
         color: String,
         text_color: Option<String>,
+        sort_rank: u16,
         wd_trips: usize,
         orig_lat: f64,
         orig_lon: f64,
@@ -2433,8 +2438,23 @@ pub fn evaluate_station_hub_from_shards(
                     let rid = route.get_id().unwrap().to_str().unwrap();
                     let rsn = route.get_short_name().unwrap().to_str().unwrap();
                     let rln = route.get_long_name().unwrap().to_str().unwrap();
+                    let skey = route.get_service_key().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
+                    let dsn = route.get_display_short_name().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
+                    let dln = route.get_display_long_name().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
+                    let color = route.get_color().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
+                    let text_color = route.get_text_color().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
                     let rmode = ModeCode::from_capnp(route.get_mode().unwrap());
-                    let norm = normalize_feed_service(&shard.feed_id, rid, rsn, rln);
+                    let norm = normalized_service_from_record(
+                        rid,
+                        rsn,
+                        rln,
+                        skey,
+                        dsn,
+                        dln,
+                        color,
+                        text_color,
+                        route.get_sort_rank(),
+                    );
                     let acc_key = format!("{}:{}", shard.feed_id, norm.key);
                     let acc = service_acc.entry(acc_key).or_insert_with(|| {
                         let safe_key = sanitize_service_id_key(&norm.key);
@@ -2447,6 +2467,7 @@ pub fn evaluate_station_hub_from_shards(
                             long_name: norm.long_name,
                             color: norm.color,
                             text_color: norm.text_color,
+                            sort_rank: norm.sort_rank,
                             wd_trips: 0,
                             orig_lat,
                             orig_lon,
@@ -2864,54 +2885,13 @@ pub fn evaluate_station_hub_from_shards(
             .collect()
     };
 
-    let mut best_by_tier = BestByTier::default();
-    for tier in TIER_ORDER {
-        let mut operating: Vec<&StationDestinationRow> = destinations
-            .iter()
-            .filter(|d| d.tier == tier && d.wd_grade != DisplayGrade::Dash)
-            .collect();
-        if operating.is_empty() {
-            continue;
-        }
-        operating.sort_by(|a, b| {
-            display_grade_rank(a.wd_grade)
-                .cmp(&display_grade_rank(b.wd_grade))
-                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
-                .then_with(|| {
-                    a.wd_h_eff
-                        .unwrap_or(f64::INFINITY)
-                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
-                        .unwrap_or(Ordering::Equal)
-                })
-                .then_with(|| js_locale_cmp(&a.operator_slug, &b.operator_slug))
-                .then_with(|| js_locale_cmp(&a.dest_slug, &b.dest_slug))
-        });
-        let top = operating[0];
-        let winner = Some(TierWinner {
-            route: top
-                .route_label
-                .clone()
-                .unwrap_or_else(|| top.operator.clone()),
-            destination: top.dest_name.clone(),
-            mode: top.mode,
-            wd_grade: top.wd_grade,
-            wd_h_eff: top.wd_h_eff,
-            we_grade: top.we_grade,
-            we_h_eff: top.we_h_eff,
-        });
-        match tier {
-            DistanceTier::Urban => best_by_tier.urban = winner,
-            DistanceTier::Regional => best_by_tier.regional = winner,
-            DistanceTier::InterCity => best_by_tier.inter_city = winner,
-            DistanceTier::LongDistance => best_by_tier.long_distance = winner,
-        }
-    }
+    let best_by_tier = compute_best_by_tier(&destinations);
 
     let valid_pairs: HashSet<String> = destinations
         .iter()
         .map(|d| format!("{}:{}", d.operator_slug, d.dest_slug))
         .collect();
-    let mut built_lines = Vec::new();
+    let mut ranked_lines: Vec<(u16, StationServiceLine)> = Vec::new();
     for acc in service_acc.into_values() {
         let raw_branches = split_service_branches(&acc.pats, acc.orig_lat, acc.orig_lon);
         let mut branches = Vec::new();
@@ -2932,37 +2912,39 @@ pub fn evaluate_station_hub_from_shards(
         if branches.is_empty() {
             continue;
         }
-        built_lines.push(StationServiceLine {
-            id: acc.id,
-            operator_slug: acc.operator_slug,
-            operator: acc.operator,
-            mode: acc.mode,
-            short_name: acc.short_name,
-            long_name: acc.long_name,
-            color: acc.color,
-            text_color: acc.text_color,
-            wd_trips: acc.wd_trips,
-            branches,
-        });
+        ranked_lines.push((
+            acc.sort_rank,
+            StationServiceLine {
+                id: acc.id,
+                operator_slug: acc.operator_slug,
+                operator: acc.operator,
+                mode: acc.mode,
+                short_name: acc.short_name,
+                long_name: acc.long_name,
+                color: acc.color,
+                text_color: acc.text_color,
+                wd_trips: acc.wd_trips,
+                branches,
+            },
+        ));
     }
 
     let mut op_wd_totals = HashMap::<String, usize>::new();
-    for l in &built_lines {
+    for (_, l) in &ranked_lines {
         *op_wd_totals.entry(l.operator_slug.clone()).or_insert(0) += l.wd_trips;
     }
-    built_lines.sort_by(|a, b| {
+    ranked_lines.sort_by(|(rank_a, a), (rank_b, b)| {
         let tot_b = op_wd_totals.get(&b.operator_slug).copied().unwrap_or(0);
         let tot_a = op_wd_totals.get(&a.operator_slug).copied().unwrap_or(0);
         tot_b
             .cmp(&tot_a)
             .then_with(|| js_locale_cmp(&a.operator_slug, &b.operator_slug))
-            .then_with(|| {
-                service_line_sort_rank(&a.operator_slug, &a.short_name)
-                    .cmp(&service_line_sort_rank(&b.operator_slug, &b.short_name))
-            })
+            .then_with(|| rank_a.cmp(rank_b))
             .then_with(|| b.wd_trips.cmp(&a.wd_trips))
             .then_with(|| js_locale_cmp(&a.short_name, &b.short_name))
     });
+    let built_lines: Vec<StationServiceLine> =
+        ranked_lines.into_iter().map(|(_, line)| line).collect();
 
     let city = city_opt.unwrap_or(location);
     let city_slug = city_slug_opt
@@ -2979,6 +2961,7 @@ pub fn evaluate_station_hub_from_shards(
         city: city.to_string(),
         city_slug,
         location: location.to_string(),
+        source_kind: SourceKind::Gtfs,
         services,
         sample_dates,
         best_by_tier,

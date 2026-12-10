@@ -15,7 +15,6 @@ feeds: "gg-ferry": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Bay Area, CA · Golden Gate Ferry"
 	"agencyName":            "Golden Gate Bridge, Highway and Transportation District (Golden Gate Ferry)"
 	"agencyUrl":             "https://www.goldengate.org/ferry/"
 	"termsUrl":              "https://www.goldengate.org/terms-of-use/"

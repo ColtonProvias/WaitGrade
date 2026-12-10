@@ -152,6 +152,96 @@ pub fn format_weekend_grade(
     )
 }
 
+/// Converts an arbitrary name into a lowercase ASCII hyphenated slug, eliding apostrophes
+/// and returning `fallback` when empty. Matches `slugifyCity` in `src/core/config-types.ts`.
+pub fn slugify_with_fallback(raw: &str, fallback: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_dash = false;
+    for ch in raw.chars() {
+        let low = ch.to_ascii_lowercase();
+        if low == '\'' || low == '’' {
+            continue;
+        }
+        if low.is_ascii_lowercase() || low.is_ascii_digit() {
+            out.push(low);
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    if out.is_empty() {
+        fallback.to_string()
+    } else {
+        out
+    }
+}
+
+/// Converts a display city name into a URL-safe lowercase hyphenated slug matching `slugifyCity`.
+pub fn slugify_city(city: &str) -> String {
+    slugify_with_fallback(city, "location")
+}
+
+/// Selects the strongest direct corridor in each distance tier with deterministic tie-breaking:
+/// `wdGrade` rank -> `weGrade` rank -> `wdHEff` -> `weHEff` -> `wdCount` desc -> `operatorSlug` -> `destSlug`.
+pub fn compute_best_by_tier(
+    rows: &[crate::types::StationDestinationRow],
+) -> crate::types::BestByTier {
+    use crate::types::{BestByTier, TierWinner};
+    use std::cmp::Ordering;
+
+    let mut best = BestByTier::default();
+    for tier in TIER_ORDER {
+        let mut eligible: Vec<&crate::types::StationDestinationRow> = rows
+            .iter()
+            .filter(|r| r.tier == tier && r.wd_grade != DisplayGrade::Dash)
+            .collect();
+        if eligible.is_empty() {
+            continue;
+        }
+        eligible.sort_by(|a, b| {
+            display_grade_rank(a.wd_grade)
+                .cmp(&display_grade_rank(b.wd_grade))
+                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
+                .then_with(|| {
+                    a.wd_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+                .then_with(|| {
+                    a.we_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.we_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+                .then_with(|| b.wd_count.cmp(&a.wd_count))
+                .then_with(|| a.operator_slug.cmp(&b.operator_slug))
+                .then_with(|| a.dest_slug.cmp(&b.dest_slug))
+        });
+        let w = eligible[0];
+        let winner = Some(TierWinner {
+            route: w.route_label.clone().unwrap_or_else(|| w.operator.clone()),
+            destination: w.dest_name.clone(),
+            mode: w.mode,
+            wd_grade: w.wd_grade,
+            wd_h_eff: w.wd_h_eff,
+            we_grade: w.we_grade,
+            we_h_eff: w.we_h_eff,
+        });
+        match tier {
+            DistanceTier::Urban => best.urban = winner,
+            DistanceTier::Regional => best.regional = winner,
+            DistanceTier::InterCity => best.inter_city = winner,
+            DistanceTier::LongDistance => best.long_distance = winner,
+        }
+    }
+    best
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +269,14 @@ mod tests {
                 pair[1]
             );
         }
+    }
+
+    #[test]
+    fn slugify_city_matches_url_rules() {
+        assert_eq!(slugify_city("San Francisco, CA"), "san-francisco-ca");
+        assert_eq!(slugify_city("O'Hare, IL"), "ohare-il");
+        assert_eq!(slugify_city("  Montréal, QC "), "montr-al-qc");
+        assert_eq!(slugify_city("St. Louis, MO"), "st-louis-mo");
+        assert_eq!(slugify_city("---"), "location");
     }
 }

@@ -5,15 +5,18 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
+use waitgrade_core::service_lines::{
+    contrast_ratio, DARK_INK_COLOR, LIGHT_INK_COLOR, MIN_WCAG_CONTRAST,
+};
 use waitgrade_core::shard_eval::evaluate_pair_from_shard;
 use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
-use waitgrade_core::types::ModeCode;
+use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
 use gtfs_compiler::assemble::{run_compile, CompileInput};
 use gtfs_compiler::config::{FeedDataConfig, LoadedDataConfig, RegionId};
 use gtfs_compiler::gtfs::{
-    apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter, GtfsFeed,
-    RouteFilter,
+    apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter,
+    build_schedule_shard_with_options, GtfsFeed, RouteFilter,
 };
 
 fn repo_root() -> PathBuf {
@@ -252,8 +255,13 @@ fn compile_mini_gtfs_fixture_deterministic() {
         merge_transfers: Some(true),
         merge_directional_stops: Some(true),
         stop_merges: None,
-        auto_index_rail: Some(true),
+        auto_index_rail: true,
         default_allow_transfers: true,
+        is_multi_timezone: None,
+        default_service_class: None,
+        directional_slash_tokens: None,
+        strip_name_suffixes: None,
+        branding: None,
         agency_name: None,
         agency_url: None,
         terms_url: None,
@@ -406,7 +414,6 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         CompileInput::FromShards(&baseline_feeds),
         &out_a,
         &config.target_date,
-        true,
     )
     .expect("run_compile A");
 
@@ -415,7 +422,6 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         CompileInput::FromShards(&baseline_feeds),
         &out_b,
         &config.target_date,
-        true,
     )
     .expect("run_compile B");
 
@@ -455,7 +461,6 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         CompileInput::FromShards(&capnp_in_dir),
         &out_capnp_only,
         &config.target_date,
-        false,
     )
     .expect("run_compile from capnp-only shards");
     let map_capnp = collect_files_map(&out_capnp_only);
@@ -470,7 +475,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
     }
 
-    // Deep comparison against TS compiler baseline in public/data/v1/
+    // Deep comparison against compiled baseline in public/data/v1/
     let mut ts_map = collect_files_map(&baseline_dir);
     ts_map.remove("manifest.json");
 
@@ -561,4 +566,77 @@ fn route_filter_forces_brt_inclusion_on_mini_gtfs() {
         .find(|r| r.id == "R_BUS")
         .expect("R_BUS must be compiled into schedule shard");
     assert_eq!(bus_route.mode, ModeCode::Brt);
+}
+
+#[test]
+fn gtfs_route_color_and_wcag_contrast_persist_across_capnp_roundtrip() {
+    let zip_bytes =
+        fs::read(resolve_fixture("mini_gtfs.zip")).expect("read tests/fixtures/mini_gtfs.zip");
+    let filter = RouteFilter {
+        rail_only: true,
+        ..RouteFilter::default()
+    };
+    let mut feed =
+        GtfsFeed::from_zip_bytes_with_options("Color Parity Fixture", &zip_bytes, &filter, false)
+            .expect("parse mini_gtfs.zip");
+
+    let route_ids: Vec<String> = feed
+        .routes
+        .keys()
+        .filter(|id| id.as_str() != "R_BUS")
+        .cloned()
+        .collect();
+    assert_eq!(route_ids.len(), 3);
+    for (idx, rid) in route_ids.iter().enumerate() {
+        let rm = feed.routes.get_mut(rid).expect("route exists");
+        if idx % 2 == 0 {
+            rm.color = "FFDD00".to_string();
+            rm.text_color = "FFFFFF".to_string(); // poor contrast against yellow -> must auto-normalize dark
+        } else {
+            rm.color = "0039A6".to_string();
+            rm.text_color = String::new();
+        }
+    }
+
+    let rep_dates = feed.pick_representative_dates("2026-12-09");
+    let shard = build_schedule_shard_with_options(
+        "color-test",
+        "Color Parity Transit",
+        ModeCode::Rail,
+        true,
+        -300,
+        false,
+        DefaultServiceClass::Auto,
+        None,
+        &feed,
+        &rep_dates,
+        &HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+        &filter,
+        &HashMap::new(),
+    )
+    .expect("build shard with route colors");
+
+    let capnp_bytes = write_shard_capnp(&shard).expect("serialize v2 shard");
+    let decoded = read_shard_capnp(&capnp_bytes).expect("decode v2 shard");
+    assert_eq!(decoded.routes.len(), route_ids.len());
+    for (idx, r) in decoded.routes.iter().enumerate() {
+        let bg = r.color.as_deref().expect("color persisted");
+        let fg = r.text_color.as_deref().expect("text_color persisted");
+        assert!(
+            contrast_ratio(bg, fg).unwrap_or(0.0) >= MIN_WCAG_CONTRAST,
+            "route {} contrast {} on {} below WCAG threshold",
+            r.id,
+            fg,
+            bg
+        );
+        if idx % 2 == 0 {
+            assert_eq!(bg, "#FFDD00");
+            assert_eq!(fg, DARK_INK_COLOR);
+        } else {
+            assert_eq!(bg, "#0039A6");
+            assert_eq!(fg, LIGHT_INK_COLOR);
+        }
+    }
 }

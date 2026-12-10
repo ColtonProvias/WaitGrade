@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
+import {slugifyCity} from '../core/config-types.js';
 import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
 import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
 import {shouldCondenseDaily} from '../core/tiers.js';
@@ -15,7 +16,6 @@ import {
 /** Props for the interactive station list on a city location page. */
 export interface LocationStationListProps {
   city: string;
-  citySlug: string;
   stations: SiteIndex['stations'];
 }
 
@@ -28,7 +28,6 @@ function agencySlug(name: string): string {
  */
 export function LocationStationList({
   city,
-  citySlug,
   stations,
 }: LocationStationListProps) {
   const [query, setQuery] = useState('');
@@ -208,7 +207,7 @@ export function LocationStationList({
                   const csv = buildStationDirectoryCsv(filtered);
                   triggerFileDownload(
                     csv,
-                    `waitgrade-${citySlug}-stations.csv`,
+                    `waitgrade-${slugifyCity(city)}-stations.csv`,
                     'text/csv;charset=utf-8',
                   );
                 }}

@@ -23,12 +23,12 @@ use waitgrade_core::shard_io::{
     infer_na_tz_offset_from_coords, read_shard_capnp, write_shard_capnp,
     write_transfer_graph_capnp, LoadedShard, LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION,
 };
-use waitgrade_core::tiers::{display_grade_rank, tier_for_distance, TIER_ORDER};
+use waitgrade_core::tiers::{compute_best_by_tier, display_grade_rank, tier_for_distance};
 use waitgrade_core::types::{
-    BestByTier, BranchPosition, DisplayGrade, DistanceTier, FeedScheduleShard, Itinerary, ModeCode,
-    OdDayEvaluation, ServiceDates, StationDestinationRow, StationHubSnapshot,
-    StationImportanceMeta, StationServiceBranch, StationServiceLine, StationServiceSummary,
-    TierWinner, TransferEdgeRecord, TransferGraphFile, TransferKind, TripComparison, TripSnapshot,
+    BestByTier, DisplayGrade, DistanceTier, FeedScheduleShard, Itinerary, ModeCode,
+    OdDayEvaluation, ServiceDates, SourceKind, StationDestinationRow, StationHubSnapshot,
+    StationImportanceMeta, StationServiceSummary, TierWinner, TransferEdgeRecord,
+    TransferGraphFile, TransferKind, TripComparison, TripSnapshot,
 };
 
 use crate::calendar::today_utc_iso;
@@ -37,8 +37,8 @@ use crate::config::{
     FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
 };
 use crate::gtfs::{
-    apply_feed_normalization, build_schedule_shard_with_filter, GtfsFeed, RepresentativeDatesMap,
-    RouteFilter, RouteTierMatcher,
+    apply_feed_normalization, build_schedule_shard_with_options, resolve_route_branding, GtfsFeed,
+    RepresentativeDatesMap, RouteFilter, RouteTierMatcher,
 };
 
 #[inline]
@@ -224,18 +224,22 @@ fn strip_trailing_ci_words(s: &str, words: &[&str]) -> Option<String> {
     Some(s[..end].trim_end().to_string())
 }
 
-pub fn clean_auto_station_name(raw: &str) -> String {
+pub fn clean_auto_station_name(raw: &str, strip_name_suffixes: &[String]) -> String {
     let trimmed = raw.trim();
     let mut s = title_case_if_all_caps(trimmed);
-    if let Some(next) = strip_trailing_ci_words(&s, &["Amtrak", "Station"]) {
-        s = next;
+    for suffix in strip_name_suffixes {
+        let words: Vec<&str> = suffix.split_whitespace().collect();
+        if !words.is_empty() {
+            if let Some(next) = strip_trailing_ci_words(&s, &words) {
+                s = next;
+            }
+        }
     }
-    if let Some(next) = strip_trailing_ci_words(&s, &["Caltrain", "Station"]) {
-        s = next;
-    }
-    let preserve_suffixes: [&[&str]; 8] = [
+    let preserve_suffixes: [&[&str]; 10] = [
         &["Union", "Station"],
         &["Penn", "Station"],
+        &["South", "Station"],
+        &["North", "Station"],
         &["Tokyo", "Station"],
         &["Osaka", "Station"],
         &["Kyoto", "Station"],
@@ -244,7 +248,6 @@ pub fn clean_auto_station_name(raw: &str) -> String {
         &["Millennium", "Station"],
     ];
     let preserve = preserve_suffixes.iter().any(|pat| {
-        // Check ends_with_ci respecting exact token boundary or suffix match as in JS regex
         let joined = pat.join(" ");
         if s.len() < joined.len() {
             return false;
@@ -345,6 +348,7 @@ struct RegistryEntry {
     city_slug: String,
     location: String,
     region: RegionId,
+    source_kind: SourceKind,
     services: BTreeSet<String>,
     modes: BTreeSet<ModeCode>,
     feed_stops: BTreeMap<String, Vec<String>>,
@@ -420,53 +424,6 @@ fn pick_summary_grades_from_best_by_tier(
     }
 
     (None, None)
-}
-
-fn summarize_best_by_tier(rows: &[StationDestinationRow]) -> BestByTier {
-    let mut best = BestByTier::default();
-    for tier in TIER_ORDER {
-        let mut eligible: Vec<&StationDestinationRow> = rows
-            .iter()
-            .filter(|r| r.tier == tier && r.wd_grade != DisplayGrade::Dash)
-            .collect();
-        if eligible.is_empty() {
-            continue;
-        }
-        eligible.sort_by(|a, b| {
-            display_grade_rank(a.wd_grade)
-                .cmp(&display_grade_rank(b.wd_grade))
-                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
-                .then_with(|| {
-                    a.wd_h_eff
-                        .unwrap_or(f64::INFINITY)
-                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
-                        .unwrap_or(Ordering::Equal)
-                })
-                .then_with(|| {
-                    a.we_h_eff
-                        .unwrap_or(f64::INFINITY)
-                        .partial_cmp(&b.we_h_eff.unwrap_or(f64::INFINITY))
-                        .unwrap_or(Ordering::Equal)
-                })
-        });
-        let w = eligible[0];
-        let winner = Some(TierWinner {
-            route: w.route_label.clone().unwrap_or_else(|| w.operator.clone()),
-            destination: w.dest_name.clone(),
-            mode: w.mode,
-            wd_grade: w.wd_grade,
-            wd_h_eff: w.wd_h_eff,
-            we_grade: w.we_grade,
-            we_h_eff: w.we_h_eff,
-        });
-        match tier {
-            DistanceTier::Urban => best.urban = winner,
-            DistanceTier::Regional => best.regional = winner,
-            DistanceTier::InterCity => best.inter_city = winner,
-            DistanceTier::LongDistance => best.long_distance = winner,
-        }
-    }
-    best
 }
 
 fn dep_spec_to_minutes(spec: &PiecewiseDepSpec) -> Vec<f64> {
@@ -563,6 +520,8 @@ fn build_curated_trip(
         direct_only_summary: multi.direct_only_summary,
         dates: cfg.dates.clone(),
         source: cfg.source.clone(),
+        source_kind: SourceKind::CuratedEstimate,
+        feed_ids: None,
         comparisons: None,
         transfer_summary: None,
     }
@@ -671,6 +630,7 @@ fn build_curated_station(
         city: entry.city.clone(),
         city_slug: entry.city_slug.clone(),
         location: entry.location.clone(),
+        source_kind: SourceKind::CuratedEstimate,
         services: cfg
             .services
             .iter()
@@ -681,7 +641,7 @@ fn build_curated_station(
             })
             .collect(),
         sample_dates: cfg.sample_dates.clone(),
-        best_by_tier: summarize_best_by_tier(&rows),
+        best_by_tier: compute_best_by_tier(&rows),
         destinations: rows,
         service_lines: cfg.service_lines.clone(),
     }
@@ -1129,7 +1089,6 @@ struct CuratedMetaEntry {
     disclaimer: Option<String>,
     station_count: usize,
     trip_count: usize,
-    supplemental_count: usize,
 }
 
 #[derive(Serialize)]
@@ -1144,6 +1103,7 @@ struct SiteIndexStationOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     region: Option<RegionId>,
     services: Vec<String>,
+    source_kind: SourceKind,
     modes: Vec<ModeCode>,
     destination_count: usize,
     weekday_trips: usize,
@@ -1224,7 +1184,6 @@ pub fn compile_single_feed(
     feed_id: &str,
     zip_path: &Path,
     out_capnp: &Path,
-    out_json: Option<&Path>,
     target_date: &str,
 ) -> Result<(), String> {
     let cfg = config
@@ -1235,7 +1194,12 @@ pub fn compile_single_feed(
     let bytes =
         fs::read(zip_path).map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
     let filter = RouteFilter::from_feed_config(cfg);
-    let mut feed = GtfsFeed::from_zip_bytes_with_filter(&cfg.name, &bytes, &filter)?;
+    let mut feed = GtfsFeed::from_zip_bytes_with_options(
+        &cfg.name,
+        &bytes,
+        &filter,
+        cfg.is_multi_timezone.unwrap_or(false),
+    )?;
     apply_feed_normalization(&mut feed, cfg);
     let rep_dates = feed.pick_representative_dates(target_date);
 
@@ -1278,7 +1242,7 @@ pub fn compile_single_feed(
             .then_with(|| b.wd_count.cmp(&a.wd_count))
             .then_with(|| js_locale_cmp(&a.id, &b.id))
     });
-    if cfg.auto_index_rail != Some(false) {
+    if cfg.auto_index_rail {
         for st in &stats {
             if st.total_count == 0 || stop_code_by_id.contains_key(&st.id) {
                 continue;
@@ -1297,16 +1261,25 @@ pub fn compile_single_feed(
             );
             stop_slug_by_id.insert(st.id.clone(), code.to_ascii_lowercase());
             stop_code_by_id.insert(st.id.clone(), code);
-            stop_name_by_id.insert(st.id.clone(), clean_auto_station_name(&st.name));
+            stop_name_by_id.insert(
+                st.id.clone(),
+                clean_auto_station_name(
+                    &st.name,
+                    cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
+                ),
+            );
         }
     }
 
-    let shard = build_schedule_shard_with_filter(
+    let shard = build_schedule_shard_with_options(
         &cfg.id,
         &cfg.name,
         cfg.mode,
         cfg.default_allow_transfers,
         cfg.tz_offset_min,
+        cfg.is_multi_timezone.unwrap_or(false),
+        cfg.default_service_class.unwrap_or_default(),
+        cfg.branding.as_ref(),
         &feed,
         &rep_dates,
         &stop_slug_by_id,
@@ -1322,14 +1295,6 @@ pub fn compile_single_feed(
     let capnp_bytes = write_shard_capnp(&shard)?;
     fs::write(out_capnp, &capnp_bytes)
         .map_err(|e| format!("write {}: {e}", out_capnp.display()))?;
-
-    if let Some(jp) = out_json {
-        if let Some(p) = jp.parent() {
-            fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
-        }
-        let jbytes = to_js_json_bytes(&shard)?;
-        fs::write(jp, &jbytes).map_err(|e| format!("write {}: {e}", jp.display()))?;
-    }
     Ok(())
 }
 
@@ -1338,7 +1303,6 @@ pub fn run_compile(
     input: CompileInput<'_>,
     out_root: &Path,
     target_date: &str,
-    emit_json_shards: bool,
 ) -> Result<(), String> {
     let parent = out_root
         .parent()
@@ -1359,7 +1323,7 @@ pub fn run_compile(
         let _ = fs::remove_dir_all(&backup_root);
     }
 
-    let res = run_compile_staged(config, input, &staging_root, base_name, target_date, emit_json_shards);
+    let res = run_compile_staged(config, input, &staging_root, base_name, target_date);
     if let Err(err) = res {
         let _ = fs::remove_dir_all(&staging_root);
         return Err(err);
@@ -1398,7 +1362,6 @@ fn run_compile_staged(
     out_root: &Path,
     display_dir_name: &str,
     target_date: &str,
-    emit_json_shards: bool,
 ) -> Result<(), String> {
     let t_start = Instant::now();
     let mode_label = match input {
@@ -1424,24 +1387,16 @@ fn run_compile_staged(
                 .par_iter()
                 .map(|cfg| {
                     let capnp_path = shards_dir.join(format!("{}.schedule.capnp.bin", cfg.id));
-                    let json_path = shards_dir.join(format!("{}.schedule.json", cfg.id));
-                    let shard = if json_path.exists() {
-                        let raw = fs::read(&json_path)
-                            .map_err(|e| format!("read {}: {e}", json_path.display()))?;
-                        serde_json::from_slice::<FeedScheduleShard>(&raw)
-                            .map_err(|e| format!("parse {}: {e}", json_path.display()))?
-                    } else if capnp_path.exists() {
-                        let raw = fs::read(&capnp_path)
-                            .map_err(|e| format!("read {}: {e}", capnp_path.display()))?;
-                        read_shard_capnp(&raw)?
-                    } else {
+                    if !capnp_path.exists() {
                         return Err(format!(
-                            "Missing precompiled shard in {}: {} or {}",
+                            "Missing precompiled Cap'n Proto shard in {}: {}",
                             shards_dir.display(),
-                            capnp_path.display(),
-                            json_path.display()
+                            capnp_path.display()
                         ));
-                    };
+                    }
+                    let raw = fs::read(&capnp_path)
+                        .map_err(|e| format!("read {}: {e}", capnp_path.display()))?;
+                    let shard = read_shard_capnp(&raw)?;
                     Ok((cfg.id.clone(), shard))
                 })
                 .collect();
@@ -1458,8 +1413,12 @@ fn run_compile_staged(
                     let bytes = fs::read(&zip_path)
                         .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
                     let filter = RouteFilter::from_feed_config(cfg);
-                    let mut feed =
-                        GtfsFeed::from_zip_bytes_with_filter(&cfg.name, &bytes, &filter)?;
+                    let mut feed = GtfsFeed::from_zip_bytes_with_options(
+                        &cfg.name,
+                        &bytes,
+                        &filter,
+                        cfg.is_multi_timezone.unwrap_or(false),
+                    )?;
                     apply_feed_normalization(&mut feed, cfg);
                     let rep_dates = feed.pick_representative_dates(target_date);
                     Ok((cfg.id.clone(), LoadedFeedData { feed, rep_dates }))
@@ -1550,6 +1509,7 @@ fn run_compile_staged(
                 city_slug: slugify_city(&cw.city),
                 location,
                 region: cw.region.unwrap_or(reg.region),
+                source_kind: SourceKind::Gtfs,
                 services: BTreeSet::new(),
                 modes: BTreeSet::new(),
                 feed_stops: BTreeMap::new(),
@@ -1633,6 +1593,7 @@ fn run_compile_staged(
                 city_slug: slugify_city(&st.city),
                 location,
                 region: st.region,
+                source_kind: SourceKind::CuratedEstimate,
                 services: st.services.iter().map(|s| s.name.clone()).collect(),
                 modes: st.services.iter().map(|s| s.mode).collect(),
                 feed_stops: BTreeMap::new(),
@@ -1682,7 +1643,7 @@ fn run_compile_staged(
                 .then_with(|| js_locale_cmp(&a.id, &b.id))
         });
 
-        if cfg.auto_index_rail == Some(false) {
+        if !cfg.auto_index_rail {
             continue;
         }
 
@@ -1708,7 +1669,10 @@ fn run_compile_staged(
                 &config.city_locode_map,
             );
             let slug = code.to_ascii_lowercase();
-            let clean_name = clean_auto_station_name(&st.name);
+            let clean_name = clean_auto_station_name(
+                &st.name,
+                cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
+            );
             let mut feed_stops = BTreeMap::new();
             feed_stops.insert(cfg.id.clone(), vec![st.id.clone()]);
             let mut services = BTreeSet::new();
@@ -1724,6 +1688,7 @@ fn run_compile_staged(
                 city_slug: slugify_city(city),
                 location: format!("{city} · {}", cfg.name),
                 region: cfg.region,
+                source_kind: SourceKind::Gtfs,
                 services,
                 modes,
                 feed_stops,
@@ -1773,9 +1738,11 @@ fn run_compile_staged(
             let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
                 let mut next = prev.clone();
                 next.allow_transfers = cfg.default_allow_transfers;
-                next.tz_offset_min = Some(cfg.tz_offset_min);
+                next.tz_offset_min = cfg.tz_offset_min;
+                next.is_multi_timezone = cfg.is_multi_timezone.unwrap_or(false);
+                next.default_service_class = cfg.default_service_class.unwrap_or_default();
                 for st in &mut next.stops {
-                    if cfg.id == "amtrak" && st.tz_offset_min.is_none() {
+                    if next.is_multi_timezone && st.tz_offset_min.is_none() {
                         st.tz_offset_min = infer_na_tz_offset_from_coords(st.lat, st.lon);
                     }
                     if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id))
@@ -1801,6 +1768,20 @@ fn run_compile_staged(
                         r.tier_name = None;
                         r.tier_tagline = None;
                     }
+                    let branded = resolve_route_branding(
+                        &r.id,
+                        &r.short_name,
+                        &r.long_name,
+                        r.color.as_deref().unwrap_or(""),
+                        r.text_color.as_deref().unwrap_or(""),
+                        cfg.branding.as_ref(),
+                    );
+                    r.service_key = Some(branded.service_key);
+                    r.display_short_name = Some(branded.short_name);
+                    r.display_long_name = branded.long_name;
+                    r.color = Some(branded.color);
+                    r.text_color = Some(branded.text_color);
+                    r.sort_rank = Some(branded.sort_rank);
                 }
                 next
             } else {
@@ -1811,12 +1792,15 @@ fn run_compile_staged(
                         tier_by_route_id.insert(rid.clone(), t);
                     }
                 }
-                match build_schedule_shard_with_filter(
+                match build_schedule_shard_with_options(
                     &cfg.id,
                     &cfg.name,
                     cfg.mode,
                     cfg.default_allow_transfers,
                     cfg.tz_offset_min,
+                    cfg.is_multi_timezone.unwrap_or(false),
+                    cfg.default_service_class.unwrap_or_default(),
+                    cfg.branding.as_ref(),
                     &lf.feed,
                     &lf.rep_dates,
                     &stop_slug_by_id,
@@ -2046,82 +2030,6 @@ fn run_compile_staged(
     for (idx, snap) in evaluated_hubs {
         registry[idx].destination_count = snap.destinations.len();
         station_snapshots.insert(snap.slug.clone(), snap);
-    }
-
-    // Apply declarative supplemental non-GTFS rows (e.g. ACE Rail at San Jose Diridon)
-    for cur in &config.curated {
-        for sup in cur.supplemental_destinations.as_deref().unwrap_or(&[]) {
-            let Some(&target_idx) = idx_by_code.get(&sup.station_code.to_ascii_uppercase()) else {
-                continue;
-            };
-            let target_slug = registry[target_idx].slug.clone();
-            let Some(snap) = station_snapshots.get_mut(&target_slug) else {
-                continue;
-            };
-            let tier = tier_for_distance(sup.distance_km);
-            let wd_day =
-                to_day_eval_from_departures(&dep_spec_to_minutes(&sup.wd_deps), sup.dur_min, tier);
-            let wk_day =
-                to_day_eval_from_departures(&dep_spec_to_minutes(&sup.wk_deps), sup.dur_min, tier);
-            let summary = build_od_summary(&wd_day, &wk_day, &wk_day, None, None, None);
-            snap.destinations.push(StationDestinationRow {
-                dest_slug: sup.dest_slug.clone(),
-                dest_name: sup.dest_name.clone(),
-                distance_km: sup.distance_km,
-                tier,
-                dur_min: Some(js_round(sup.dur_min) as i64),
-                operator: sup.operator.clone(),
-                operator_slug: sup.operator_slug.clone(),
-                mode: sup.mode,
-                route_label: Some(sup.route_label.clone()),
-                note: sup.note.clone(),
-                wd_grade: summary.weekday_grade,
-                wd_h_eff: summary.weekday_h_eff,
-                we_grade: summary.weekend_grade,
-                we_h_eff: summary.weekend_h_eff,
-                sat_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
-                sun_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
-                wd_count: wd_day.count_raw,
-                we_count: wk_day.count_raw,
-                is_part_week: sup.is_part_week.unwrap_or(false),
-                direct_wd_grade: None,
-                direct_wd_h_eff: None,
-            });
-            snap.best_by_tier = summarize_best_by_tier(&snap.destinations);
-            snap.sample_dates.insert(
-                format!("{} (Curated Estimate)", sup.operator),
-                "Approximate timetable".to_string(),
-            );
-            if !snap.services.iter().any(|s| s.slug == sup.operator_slug) {
-                snap.services.push(StationServiceSummary {
-                    slug: sup.operator_slug.clone(),
-                    name: sup.operator.clone(),
-                    mode: sup.mode,
-                });
-            }
-            let ace_line = StationServiceLine {
-                id: format!("{}__main", sup.operator_slug),
-                operator_slug: sup.operator_slug.clone(),
-                operator: sup.operator.clone(),
-                mode: sup.mode,
-                short_name: sup.operator.clone(),
-                long_name: None,
-                color: "#0F766E".to_string(),
-                text_color: Some("#FFFFFF".to_string()),
-                wd_trips: wd_day.count_raw,
-                branches: vec![StationServiceBranch {
-                    direction_label: sup.dest_name.clone(),
-                    dest_slugs: vec![sup.dest_slug.clone()],
-                    position: Some(BranchPosition::Before),
-                }],
-            };
-            snap.service_lines
-                .get_or_insert_with(Vec::new)
-                .push(ace_line);
-            registry[target_idx].services.insert(sup.operator.clone());
-            registry[target_idx].modes.insert(sup.mode);
-            registry[target_idx].destination_count = snap.destinations.len();
-        }
     }
 
     // G. Featured Trips IN PARALLEL + Curated HSR + Curated Stations + Comparisons
@@ -2430,16 +2338,6 @@ fn run_compile_staged(
     let mut feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
     feed_ids_sorted.sort();
     for f_id in &feed_ids_sorted {
-        if emit_json_shards {
-            if let Some(sh) = feed_shards.get(*f_id) {
-                let bytes = to_js_json_bytes(sh)?;
-                write_json(
-                    &format!("feeds/{f_id}.schedule.json"),
-                    &bytes,
-                    3 * 1024 * 1024,
-                )?;
-            }
-        }
         let capnp_path = out_root.join(format!("feeds/{f_id}.schedule.capnp.bin"));
         fs::write(&capnp_path, &capnp_blobs[*f_id])
             .map_err(|e| format!("write {}: {e}", capnp_path.display()))?;
@@ -2448,10 +2346,6 @@ fn run_compile_staged(
     let transfer_capnp_path = out_root.join("transfers.capnp.bin");
     fs::write(&transfer_capnp_path, &transfer_capnp_bytes)
         .map_err(|e| format!("write {}: {e}", transfer_capnp_path.display()))?;
-    if emit_json_shards {
-        let jbytes = to_js_json_bytes(&transfer_graph)?;
-        write_json("transfers.json", &jbytes, 2 * 1024 * 1024)?;
-    }
 
     let mut feed_graph_sets = BTreeMap::<String, std::collections::BTreeSet<String>>::new();
     for f_id in &feed_ids_sorted {
@@ -2542,6 +2436,7 @@ fn run_compile_staged(
                 location: r.location.clone(),
                 region: Some(r.region),
                 services: r.services.iter().cloned().collect(),
+                source_kind: r.source_kind,
                 modes: r.modes.iter().copied().collect(),
                 destination_count: r.destination_count,
                 weekday_trips: r.weekday_trips,
@@ -2602,7 +2497,6 @@ fn run_compile_staged(
             disclaimer: cur.disclaimer.clone(),
             station_count: cur.stations.as_ref().map_or(0, Vec::len),
             trip_count: cur.trips.as_ref().map_or(0, Vec::len),
-            supplemental_count: cur.supplemental_destinations.as_ref().map_or(0, Vec::len),
         })
         .collect();
 
@@ -2630,35 +2524,6 @@ fn run_compile_staged(
         max_file_bytes as f64 / 1024.0,
         t_start.elapsed().as_secs_f64(),
     );
-
-    if let Some(kt) = trip_snapshots.get("jpkyo-kyo__jptyo-tyo") {
-        let tier_summary: Vec<String> = kt
-            .tiers
-            .iter()
-            .map(|t| {
-                format!(
-                    "{}={}({}m)",
-                    t.name,
-                    t.summary.weekday_grade.as_str(),
-                    t.summary
-                        .weekday_h_eff
-                        .map(|v| format!("{v}"))
-                        .unwrap_or_else(|| "null".to_string())
-                )
-            })
-            .collect();
-        println!(
-            "Kyoto->Tokyo options: {}={} ({}m) | {}",
-            kt.combined.name,
-            kt.combined.summary.weekday_grade.as_str(),
-            kt.combined
-                .summary
-                .weekday_h_eff
-                .map(|v| format!("{v}"))
-                .unwrap_or_else(|| "null".to_string()),
-            tier_summary.join(", ")
-        );
-    }
 
     Ok(())
 }
@@ -2718,8 +2583,13 @@ mod tests {
             merge_transfers: None,
             merge_directional_stops: None,
             stop_merges: None,
-            auto_index_rail: Some(true),
+            auto_index_rail: true,
             default_allow_transfers: true,
+            is_multi_timezone: None,
+            default_service_class: None,
+            directional_slash_tokens: None,
+            strip_name_suffixes: None,
+            branding: None,
             agency_name: None,
             agency_url: None,
             terms_url: None,
@@ -2740,6 +2610,20 @@ mod tests {
         assert_eq!(
             assign_auto_station_code(&cfg, "GNB", Some("Greensburg, PA"), &mut used, &city_map),
             "USGNB-GNB"
+        );
+    }
+
+    #[test]
+    fn clean_auto_station_name_preserves_terminals_and_strips_configured_suffixes() {
+        assert_eq!(clean_auto_station_name("South Station", &[]), "South Station");
+        assert_eq!(clean_auto_station_name("North Station", &[]), "North Station");
+        assert_eq!(
+            clean_auto_station_name("Providence Amtrak Station", &["Amtrak Station".to_string()]),
+            "Providence"
+        );
+        assert_eq!(
+            clean_auto_station_name("SAN JOSE DIRIDON STATION", &[]),
+            "San Jose Diridon"
         );
     }
 }

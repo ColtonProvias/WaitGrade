@@ -7,14 +7,30 @@ feeds: "amtrak": {
 	"name":                  "Amtrak"
 	"mode":                  "RAIL"
 	"region":                "national"
-	"defaultCity":           "Washington, DC"
+	"defaultCity":           "United States"
 	"defaultLocode":         "USAMR"
 	"tzOffsetMin":           -300
 	"codePrefix":            ""
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "National Rail · Amtrak"
+	"isMultiTimezone":       true
+	"defaultServiceClass":   "intercity"
+	"stripNameSuffixes": [
+		"Amtrak Station",
+	]
+	"branding": {
+		"preferLongName": true
+		"defaultColor":   "#005EA5"
+		"rules": [
+			{
+				"match": {
+					"longNameContains": "Acela"
+				}
+				"color": "#0B0D10"
+			},
+		]
+	}
 	"agencyName":            "National Railroad Passenger Corporation (Amtrak)"
 	"agencyUrl":             "https://www.amtrak.com/"
 	"termsUrl":              "https://www.amtrak.com/terms-of-use.html"
@@ -34,7 +50,6 @@ feeds: "amtrak": {
 			"routeNames": [
 				"Acela"
 			]
-			"splitOnMultiAgency": true
 		},
 		{
 			"slug":    "northeast-regional"
@@ -46,7 +61,6 @@ feeds: "amtrak": {
 			"routeNames": [
 				"Northeast Regional"
 			]
-			"splitOnMultiAgency": true
 		},
 		{
 			"slug":    "keystone"
@@ -58,7 +72,6 @@ feeds: "amtrak": {
 			"routeNames": [
 				"Keystone Service"
 			]
-			"splitOnMultiAgency": true
 		},
 	]
 	"stopCities": {

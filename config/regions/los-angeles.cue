@@ -11,6 +11,7 @@ regions: "los-angeles": {
 			"subtitle":  "Amtrak, Metrolink, LA Metro A/B/D & J Line BRT"
 			"aliases": [
 				"los-angeles-union",
+				"lax",
 			]
 			"isFeatured": true
 			"feedStops": {

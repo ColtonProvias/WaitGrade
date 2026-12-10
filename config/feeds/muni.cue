@@ -25,7 +25,14 @@ feeds: "muni": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "San Francisco, CA · SFMTA Muni Metro & BRT"
+	"directionalSlashTokens": [
+		"Bayview",
+		"Caltrain",
+		"Balboa Park",
+	]
+	"branding": {
+		"titleCaseLongName": true
+	}
 	"agencyName":            "San Francisco Municipal Transportation Agency (SFMTA)"
 	"agencyUrl":             "https://www.sfmta.com/reports/gtfs-transit-data"
 	"termsUrl":              "https://www.sfmta.com/reports/gtfs-transit-data"

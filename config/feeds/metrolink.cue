@@ -14,7 +14,6 @@ feeds: "metrolink": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Southern California · SCRRA Metrolink Regional Rail"
 	"agencyName":            "Southern California Regional Rail Authority (Metrolink)"
 	"agencyUrl":             "https://metrolinktrains.com/"
 	"termsUrl":              "https://metrolinktrains.com/about/agency/open-data/"

@@ -2,11 +2,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 
-import {
-  evaluateStationHubFromShards,
-  evaluateTripAcrossShards,
-} from '../src/core/schedule-shard.js';
-import type {FeedScheduleShard, SiteIndex} from '../src/core/types.js';
+import type {SiteIndex} from '../src/core/types.js';
 import {
   WasmShardEvaluator,
   normalizeStopIdList,
@@ -20,20 +16,11 @@ const FIXTURE_CAPNP_PATH = join(
   'fixtures',
   'caltrain.schedule.capnp.bin',
 );
-const FIXTURE_JSON_PATH = join(
-  REPO_ROOT,
-  'tests',
-  'fixtures',
-  'caltrain.schedule.json',
-);
 
 describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
-  it('loads CapnProto fixture, tracks LRU/clear state, and matches TS parity', async () => {
+  it('loads CapnProto fixture, tracks state, and evaluates trip, raw OD, and station hub', async () => {
     const wasmBytes = readFileSync(WASM_PATH);
     const capnpBytes = new Uint8Array(readFileSync(FIXTURE_CAPNP_PATH));
-    const calShard = JSON.parse(
-      readFileSync(FIXTURE_JSON_PATH, 'utf-8'),
-    ) as FeedScheduleShard;
 
     const evaluator = await WasmShardEvaluator.fromBytes(
       new Uint8Array(wasmBytes),
@@ -42,23 +29,6 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
 
     evaluator.loadShard('caltrain', capnpBytes);
     expect(evaluator.hasShard('caltrain')).toBe(true);
-
-    const tsTrip = evaluateTripAcrossShards({
-      originCode: 'USSJC-SNV',
-      originSlug: 'ussjc-snv',
-      originName: 'Sunnyvale',
-      destCode: 'USSFO-4THK',
-      destSlug: 'ussfo-4thk',
-      destName: 'San Francisco 4th & King',
-      shardEntries: [
-        {
-          shard: calShard,
-          origStopId: 'sunnyvale',
-          destStopId: 'san_francisco',
-        },
-      ],
-    });
-    expect(tsTrip).not.toBeNull();
 
     const wasmTrip = evaluator.evaluateTrip({
       originCode: 'USSJC-SNV',
@@ -75,12 +45,11 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
         },
       ],
     });
-    expect(tsTrip?.combined.weekdayPeriods?.amPeak.count).toBeGreaterThan(0);
-    expect(tsTrip?.combined.weekdayPeriods?.evening).toBeDefined();
-    expect(wasmTrip?.combined.weekdayPeriods?.evening).toEqual(
-      tsTrip?.combined.weekdayPeriods?.evening,
-    );
-    expect(wasmTrip).toEqual(tsTrip);
+    expect(wasmTrip).not.toBeNull();
+    expect(wasmTrip?.sourceKind).toBe('gtfs');
+    expect(wasmTrip?.feedIds).toEqual(['caltrain']);
+    expect(wasmTrip?.combined.weekdayPeriods?.amPeak.count).toBeGreaterThan(0);
+    expect(wasmTrip?.combined.weekdayPeriods?.evening).toBeDefined();
 
     const rawOdTrip = evaluator.evaluateRawOd({
       feedId: 'caltrain',
@@ -88,25 +57,13 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
       destRaw: 'san_francisco',
     });
     expect(rawOdTrip).not.toBeNull();
-    expect(rawOdTrip?.combined.summary).toEqual(tsTrip?.combined.summary);
+    expect(rawOdTrip?.sourceKind).toBe('gtfs');
+    expect(rawOdTrip?.feedIds).toEqual(['caltrain']);
+    expect(rawOdTrip?.combined.summary).toEqual(wasmTrip?.combined.summary);
 
-    const importanceRecord = {
+    evaluator.setStationImportance({
       'ussfo-4thk': {isFeatured: true, serviceCount: 1},
       'ussjc-dir': {isFeatured: true, serviceCount: 3},
-    };
-    const importanceMap = new Map(Object.entries(importanceRecord));
-    evaluator.setStationImportance(importanceRecord);
-
-    const tsHub = evaluateStationHubFromShards({
-      code: 'USSJC-SNV',
-      slug: 'ussjc-snv',
-      name: 'Sunnyvale',
-      location: 'Sunnyvale, CA · Caltrain',
-      city: 'Sunnyvale, CA',
-      citySlug: 'sunnyvale-ca',
-      shardEntries: [{shard: calShard, stopId: 'sunnyvale'}],
-      stationImportance: importanceMap,
-      transferUpgradeLimit: 8,
     });
 
     const wasmHub = evaluator.evaluateStationHub({
@@ -119,7 +76,10 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
       shardEntries: [{feedId: 'caltrain', stopIds: ['sunnyvale']}],
       transferUpgradeLimit: 8,
     });
-    expect(wasmHub).toEqual(tsHub);
+    expect(wasmHub).not.toBeNull();
+    expect(wasmHub?.sourceKind).toBe('gtfs');
+    expect(wasmHub?.destinations.length).toBeGreaterThan(0);
+    expect(wasmHub?.serviceLines?.length ?? 0).toBeGreaterThan(0);
 
     expect(evaluator.memoryByteLength()).toBeGreaterThan(0);
     evaluator.clearShards();

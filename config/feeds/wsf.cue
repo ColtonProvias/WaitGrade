@@ -14,7 +14,6 @@ feeds: "wsf": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"locationHint":          "Puget Sound, WA · Washington State Ferries"
 	"agencyName":            "Washington State Ferries (WSDOT)"
 	"agencyUrl":             "https://www.wsdot.wa.gov/ferries/"
 	"termsUrl":              "https://wsdot.wa.gov/about/data-and-information/open-data-portal-terms-use"

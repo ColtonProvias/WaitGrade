@@ -13,7 +13,6 @@ function main(): void {
   const argv = process.argv.slice(2);
   const fromShards = argv.includes('--from-shards');
   const autoDate = argv.includes('--auto-date');
-  const noJsonShards = argv.includes('--no-json-shards');
   const rebuildCompiler = argv.includes('--rebuild-compiler');
 
   const outArg = takeArg(argv, '--out');
@@ -55,10 +54,6 @@ function main(): void {
     compilerArgs.push('--target-date', cliTargetDate);
   } else if (envTargetDate) {
     compilerArgs.push('--target-date', envTargetDate);
-  }
-
-  if (!noJsonShards) {
-    compilerArgs.push('--emit-json-shards');
   }
 
   execFileSync(compilerBin, compilerArgs, {

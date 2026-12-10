@@ -167,7 +167,8 @@ curated: "tokaido-shinkansen": {
 			"subtitle":  "Tokaido/Sanyo Shinkansen, JR & Metro Hub"
 			"region":    "japan"
 			"aliases": [
-				"shin-osaka"
+				"shin-osaka",
+				"shin_osaka",
 			]
 			"isFeatured":   true
 			"weekdayTrips": 320

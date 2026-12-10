@@ -15,7 +15,9 @@ feeds: "cta": {
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Chicago, IL · CTA 'L'"
+	"branding": {
+		"preferLongName": true
+	}
 	"agencyName":            "Chicago Transit Authority (CTA)"
 	"agencyUrl":             "https://www.transitchicago.com/developers/"
 	"termsUrl":              "https://www.transitchicago.com/developers/terms/"

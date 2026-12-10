@@ -14,7 +14,22 @@ feeds: "bart": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "Bay Area, CA · BART"
+	"branding": {
+		"keyMode":                "shortNameLower"
+		"stripShortNameSuffixes": ["-N", "-S"]
+		"shortNameSuffix":        " Line"
+		"defaultLongName":        "BART"
+		"rules": [
+			{
+				"match": {
+					"routeShortNames": ["Grey", "Grey-N", "Grey-S"]
+				}
+				"key":       "grey"
+				"shortName": "OAK Connector"
+				"longName":  "BART"
+			},
+		]
+	}
 	"agencyName":            "San Francisco Bay Area Rapid Transit District (BART)"
 	"agencyUrl":             "https://www.bart.gov/schedules/developers/gtfs"
 	"termsUrl":              "https://www.bart.gov/schedules/developers/developer-license-agreement"

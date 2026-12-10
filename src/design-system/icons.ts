@@ -3,7 +3,7 @@ import {xmlEsc} from './tokens.js';
 
 /** Supported transit mode keys rendered by inline vector icon helpers. */
 export type IconKind =
-  'rail' | 'hsr' | 'metro' | 'lrt' | 'bus' | 'brt' | 'airport' | 'ferry';
+  'rail' | 'hsr' | 'metro' | 'lrt' | 'bus' | 'brt' | 'ferry';
 
 /**
  * Builds inner SVG vector shapes for a transit mode icon on a 16x16 viewBox.
@@ -58,9 +58,6 @@ export function iconPaths(kind: string, color: string): string {
       `<rect x="10.2" y="12" width="2" height="2" rx="0.5" fill="${c}"/>`
     );
   }
-  if (k === 'airport') {
-    return `<path d="M8 1.5L9.3 5.7L14 8.2V9.8L9.3 8.5V12.2L11.2 13.5V14.7L8 13.8L4.8 14.7V13.5L6.7 12.2V8.5L2 9.8V8.2L6.7 5.7L8 1.5Z" fill="${c}"/>`;
-  }
   return (
     `<path d="M5.5 3.5H10.5L11.8 7.5H4.2L5.5 3.5Z" fill="${c}"/>` +
     `<rect x="6" y="4.8" width="4" height="1.6" rx="0.4" fill="white" fill-opacity="0.92"/>` +
@@ -71,7 +68,7 @@ export function iconPaths(kind: string, color: string): string {
 
 /**
  * Renders a decorative standalone square inline `<svg>` icon (`aria-hidden="true"`)
- * for a transit mode or facility key.
+ * for a transit mode key.
  */
 export function modeIconSvg(
   kind: string,
@@ -86,19 +83,16 @@ export function modeIconSvg(
 }
 
 /**
- * Renders an XSS-safe inline mode pill HTML fragment with an optional track stamp.
+ * Renders an XSS-safe inline mode pill HTML fragment.
  * Normalizes `modeCode` to uppercase for display and lowercase for `[data-mode]`.
  */
-export function modePillHtml(modeCode: ModeCode | string, track = ''): string {
+export function modePillHtml(modeCode: ModeCode | string): string {
   const mc = modeCode.toUpperCase() as ModeCode;
   const modeAttr = mc.toLowerCase();
   const icon = modeIconSvg(mc, 11, '#FFFFFF');
-  const trkHtml = track
-    ? `<span class="mono stamp mode-pill-track">${xmlEsc(track)}</span>`
-    : '';
   return (
     `<span class="mode-pill-wrap">` +
     `<span class="mono stamp mode-pill" data-mode="${xmlEsc(modeAttr)}">` +
-    `${icon}<span>${xmlEsc(mc)}</span></span>${trkHtml}</span>`
+    `${icon}<span>${xmlEsc(mc)}</span></span></span>`
   );
 }

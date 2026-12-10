@@ -14,6 +14,7 @@ regions: "nyc": {
 				"ny-penn",
 				"ny-penn-station",
 				"new-york-penn",
+				"nyp",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -33,7 +34,9 @@ regions: "nyc": {
 			"city":      "New York, NY"
 			"subtitle":  "Metro-North, LIRR & Subway"
 			"aliases": [
-				"grand-central"
+				"grand-central",
+				"gct",
+				"631",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -51,6 +54,9 @@ regions: "nyc": {
 			"aliases": [
 				"times-sq-42-st",
 				"times-square",
+				"times-sq",
+				"times_sq",
+				"127",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -66,6 +72,7 @@ regions: "nyc": {
 			"aliases": [
 				"14-st-union-sq",
 				"union-square",
+				"635",
 			]
 			"isFeatured": true
 			"feedStops": {
@@ -79,7 +86,9 @@ regions: "nyc": {
 			"city":      "New York, NY"
 			"subtitle":  "PATH & MTA Subway Complex"
 			"aliases": [
-				"world-trade-center"
+				"world-trade-center",
+				"wtc",
+				"26734",
 			]
 			"isFeatured": true
 			"feedStops": {

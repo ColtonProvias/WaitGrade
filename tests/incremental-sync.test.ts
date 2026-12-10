@@ -281,6 +281,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       defaultLocode: 'USLAX',
       tzOffsetMin: -480,
       railOnly: true,
+      autoIndexRail: true,
       brtRouteShortNames: ['G', 'J'],
       defaultAllowTransfers: true,
     };
@@ -367,6 +368,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
           defaultLocode: 'USSFO',
           tzOffsetMin: -480,
           railOnly: true,
+          autoIndexRail: true,
           defaultAllowTransfers: true,
         },
       ];

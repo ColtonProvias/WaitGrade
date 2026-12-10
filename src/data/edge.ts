@@ -3,26 +3,20 @@ import {
   displayGradeRank,
   pickBestGradeRow,
 } from '../core/tiers.js';
-import {
-  DEFAULT_TRANSFER_UPGRADE_LIMIT,
-  evaluateStationHubFromShards,
-  evaluateTripAcrossShards,
-} from '../core/schedule-shard.js';
 import type {
-  FeedScheduleShard,
   ServiceTierEvaluation,
   SiteIndex,
   StationHubSnapshot,
   TripSnapshot,
 } from '../core/types.js';
 import {
+  DEFAULT_TRANSFER_UPGRADE_LIMIT,
   WasmShardEvaluator,
   type WasmStationImportanceEntry,
   normalizeStopIdList,
 } from '../core/wasm-evaluator.js';
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
-import {inferFeedIdFromName} from '../design-system/service-lines.js';
-import {resolveAgencyOdAlias, resolveStationInIndex} from './edge-aliases.js';
+import {resolveStationInIndex} from './edge-aliases.js';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
   ISOLATE_TTL_MS,
@@ -30,7 +24,6 @@ import {
   loadEdgeIndex,
   loadEdgeIndexWithMeta,
   loadEdgeJson,
-  loadEdgeShard,
 } from './edge-storage.js';
 
 export {
@@ -58,9 +51,8 @@ export {
   loadEdgeFeedState,
   loadEdgeIndex,
   loadEdgeJson,
-  loadEdgeShard,
 } from './edge-storage.js';
-export {resolveAgencyOdAlias, resolveStationInIndex} from './edge-aliases.js';
+export {resolveStationInIndex} from './edge-aliases.js';
 
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
 const inFlightWasmShards = new Map<string, Promise<boolean>>();
@@ -413,7 +405,7 @@ function isBetterTripCandidate(
 
 /**
  * Resolves a precompiled trip JSON snapshot (`trips/<orig>__<dest>.json`) or evaluates the pair
- * on demand using WASM shards (falling back to JS evaluation or multi-hop RAPTOR when needed).
+ * on demand using WASM shards (using multi-hop RAPTOR when needed).
  * Returns `null` for identical origin/destination, unresolved slugs, or unreachable pairs.
  */
 export async function resolveOrEvaluateTripEdge(
@@ -472,7 +464,6 @@ export async function resolveOrEvaluateTripEdge(
   }
 
   let sharedResult: TripSnapshot | null = null;
-  let wasmEvaluated = false;
   if (sharedPairs.length > 0) {
     const evaluator = await getWasmEvaluator();
     if (evaluator) {
@@ -501,46 +492,13 @@ export async function resolveOrEvaluateTripEdge(
               destStopIds: normalizeStopIdList(p.destStopId),
             })),
           });
-          wasmEvaluated = true;
         } catch (err) {
-          logEdgeEvent('wasm_trip_eval_fallback', {
+          logEdgeEvent('wasm_trip_eval_error', {
             originSlug: origSt.slug,
             destSlug: destSt.slug,
             error: err instanceof Error ? err.message : String(err),
           });
         }
-      }
-    }
-
-    if (!wasmEvaluated) {
-      const shards = await Promise.all(
-        sharedPairs.map((p) => loadEdgeShard(request, p.feedId)),
-      );
-      const shardEntries: Array<{
-        shard: FeedScheduleShard;
-        origStopId: string | readonly string[];
-        destStopId: string | readonly string[];
-      }> = [];
-      for (let i = 0; i < sharedPairs.length; i++) {
-        const shard = shards[i];
-        if (shard) {
-          shardEntries.push({
-            shard,
-            origStopId: sharedPairs[i].origStopId,
-            destStopId: sharedPairs[i].destStopId,
-          });
-        }
-      }
-      if (shardEntries.length > 0) {
-        sharedResult = evaluateTripAcrossShards({
-          originCode: origSt.code,
-          originSlug: origSt.slug,
-          originName: origSt.name,
-          destCode: destSt.code,
-          destSlug: destSt.slug,
-          destName: destSt.name,
-          shardEntries,
-        });
       }
     }
   }
@@ -650,7 +608,7 @@ async function evaluateMultihopFromEdge(
 
 /**
  * Resolves a precompiled station hub JSON snapshot or synthesizes one on demand from
- * its participating feed shards (WASM fast path with TS fallback). Returns `null` if unknown.
+ * its participating feed shards (via Cap'n Proto + WASM). Returns `null` if unknown.
  */
 export async function resolveOrEvaluateStationEdge(
   request: Request,
@@ -689,76 +647,39 @@ export async function resolveOrEvaluateStationEdge(
   const feedStops = st.feedStops;
   const feedIds = Object.keys(feedStops);
   const evaluator = await getWasmEvaluator();
-  if (evaluator) {
-    const ready = await ensureAllWasmShardsLoaded(request, evaluator, feedIds);
-    if (
-      ready &&
-      feedIds.length > 0 &&
-      feedIds.every((fid) => evaluator.hasShard(fid.trim().toLowerCase()))
-    ) {
-      try {
-        syncWasmStationImportance(evaluator, index, loadedAt);
-        return evaluator.evaluateStationHub({
-          code: st.code,
-          slug: st.slug,
-          name: st.name,
-          location: st.location,
-          city: st.city,
-          citySlug: st.citySlug,
-          shardEntries: feedIds.map((fid) => ({
-            feedId: fid,
-            stopIds: normalizeStopIdList(feedStops[fid]),
-          })),
-          transferUpgradeLimit: DEFAULT_TRANSFER_UPGRADE_LIMIT,
-        });
-      } catch (err) {
-        logEdgeEvent('wasm_station_eval_fallback', {
-          stationSlug: st.slug,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
-  const shards = await Promise.all(
-    feedIds.map((fid) => loadEdgeShard(request, fid)),
-  );
-  const shardEntries: Array<{
-    shard: FeedScheduleShard;
-    stopId: string | readonly string[];
-  }> = [];
-  for (let i = 0; i < feedIds.length; i++) {
-    const shard = shards[i];
-    if (shard) {
-      shardEntries.push({shard, stopId: feedStops[feedIds[i]]});
-    }
-  }
-  if (shardEntries.length === 0) {
+  if (!evaluator) {
     return null;
   }
-
-  const stationImportance = new Map<
-    string,
-    {isFeatured?: boolean; serviceCount: number}
-  >();
-  for (const s of index.stations) {
-    stationImportance.set(s.slug, {
-      isFeatured: s.isFeatured,
-      serviceCount: s.services.length,
-    });
+  const ready = await ensureAllWasmShardsLoaded(request, evaluator, feedIds);
+  if (
+    !ready ||
+    feedIds.length === 0 ||
+    !feedIds.every((fid) => evaluator.hasShard(fid.trim().toLowerCase()))
+  ) {
+    return null;
   }
-
-  return evaluateStationHubFromShards({
-    code: st.code,
-    slug: st.slug,
-    name: st.name,
-    location: st.location,
-    city: st.city,
-    citySlug: st.citySlug,
-    shardEntries,
-    stationImportance,
-    transferUpgradeLimit: DEFAULT_TRANSFER_UPGRADE_LIMIT,
-  });
+  try {
+    syncWasmStationImportance(evaluator, index, loadedAt);
+    return evaluator.evaluateStationHub({
+      code: st.code,
+      slug: st.slug,
+      name: st.name,
+      location: st.location,
+      city: st.city,
+      citySlug: st.citySlug,
+      shardEntries: feedIds.map((fid) => ({
+        feedId: fid,
+        stopIds: normalizeStopIdList(feedStops[fid]),
+      })),
+      transferUpgradeLimit: DEFAULT_TRANSFER_UPGRADE_LIMIT,
+    });
+  } catch (err) {
+    logEdgeEvent('wasm_station_eval_error', {
+      stationSlug: st.slug,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 function tripServesAgency(
@@ -766,13 +687,17 @@ function tripServesAgency(
   agencyLow: string,
   index: SiteIndex | null,
 ): boolean {
-  const operatorMatch =
-    trip.operators.some(
-      (op) =>
-        op.toLowerCase() === agencyLow || inferFeedIdFromName(op) === agencyLow,
-    ) || trip.tiers.some((t) => t.slug.toLowerCase() === agencyLow);
-  if (!operatorMatch) {
-    return false;
+  if (trip.feedIds) {
+    if (!trip.feedIds.includes(agencyLow)) {
+      return false;
+    }
+  } else {
+    const operatorMatch =
+      trip.operators.some((op) => op.toLowerCase() === agencyLow) ||
+      trip.tiers.some((t) => t.slug.toLowerCase() === agencyLow);
+    if (!operatorMatch) {
+      return false;
+    }
   }
   if (index) {
     const origSt = index.stations.find((s) => s.slug === trip.originSlug);
@@ -787,9 +712,9 @@ function tripServesAgency(
 }
 
 /**
- * Resolves an agency-scoped stop ID or alias OD pair to a `TripSnapshot`.
- * Prefers precompiled/index-resolved trips when the station pair serves `agency`,
- * falling back to direct single-feed shard lookup by GTFS stop ID or slug.
+ * Resolves an agency-scoped stop ID or CUE alias OD pair to a `TripSnapshot` using
+ * Cap'n Proto schedule shards + WASM. Prefers precompiled/index-resolved trips when
+ * the station pair serves `agency`, falling back to direct single-feed WASM raw OD lookup.
  */
 export async function resolveOrEvaluateRawOdEdge(
   request: Request,
@@ -808,12 +733,11 @@ export async function resolveOrEvaluateRawOdEdge(
     return null;
   }
 
-  const {originSlug, destSlug} = resolveAgencyOdAlias(
-    agencyLow,
-    decodedOrig,
-    decodedDest,
+  const bySlug = await resolveOrEvaluateTripEdge(
+    request,
+    decodedOrig.toLowerCase(),
+    decodedDest.toLowerCase(),
   );
-  const bySlug = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
   if (bySlug) {
     const index = await loadEdgeIndex(request);
     if (tripServesAgency(bySlug, agencyLow, index)) {
@@ -822,48 +746,26 @@ export async function resolveOrEvaluateRawOdEdge(
   }
 
   const evaluator = await getWasmEvaluator();
-  if (evaluator) {
-    const loaded = await ensureWasmShardLoaded(request, evaluator, agencyLow);
-    if (loaded && evaluator.hasShard(agencyLow)) {
-      try {
-        return evaluator.evaluateRawOd({
-          feedId: agencyLow,
-          origRaw: decodedOrig,
-          destRaw: decodedDest,
-        });
-      } catch (err) {
-        logEdgeEvent('wasm_raw_od_fallback', {
-          agency: agencyLow,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
-  const shard = await loadEdgeShard(request, agencyLow);
-  if (!shard) {
+  if (!evaluator) {
     return null;
   }
-
-  const oKey = decodedOrig.trim().toLowerCase();
-  const dKey = decodedDest.trim().toLowerCase();
-  const oStop = shard.stops.find(
-    (s) => s.id.toLowerCase() === oKey || s.slug === oKey,
-  );
-  const dStop = shard.stops.find(
-    (s) => s.id.toLowerCase() === dKey || s.slug === dKey,
-  );
-  if (!oStop || !dStop || oStop.id === dStop.id) {
+  const loaded = await ensureWasmShardLoaded(request, evaluator, agencyLow);
+  if (!loaded || !evaluator.hasShard(agencyLow)) {
     return null;
   }
-
-  return evaluateTripAcrossShards({
-    originSlug: oStop.slug,
-    originName: oStop.name,
-    destSlug: dStop.slug,
-    destName: dStop.name,
-    shardEntries: [{shard, origStopId: oStop.id, destStopId: dStop.id}],
-  });
+  try {
+    return evaluator.evaluateRawOd({
+      feedId: agencyLow,
+      origRaw: decodedOrig,
+      destRaw: decodedDest,
+    });
+  } catch (err) {
+    logEdgeEvent('wasm_raw_od_error', {
+      agency: agencyLow,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 /**

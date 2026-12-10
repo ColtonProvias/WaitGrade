@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
 import {getSiteIndex, getTripSnapshot} from '../data/local.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
@@ -16,6 +17,11 @@ function requireTrip(origin: string, dest: string) {
   return trip;
 }
 
+function fmtHm(mins: number): string {
+  const m = Math.max(0, Math.round(mins));
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
 const dalyTrip = requireTrip('ussfo-embr', 'ussfo-daly');
 const tokyoTrip = requireTrip('jptyo-tyo', 'jposa-sos');
 const mlbrEmbr = requireTrip('ussfo-mlbr', 'ussfo-embr');
@@ -28,6 +34,10 @@ const satDaly = dalyTrip.combined.saturday;
 const sunDaly = dalyTrip.combined.sunday;
 const spanDaly = transitFirstLast(wdDaly.departuresMod1440) ?? [
   '05:05',
+  '01:10',
+];
+const sunSpanDaly = transitFirstLast(sunDaly.departuresMod1440) ?? [
+  '08:05',
   '01:10',
 ];
 const bartSchedSvg = riderScheduleBarSvg(wdDaly.departuresMod1440, {
@@ -86,44 +96,25 @@ const barClustSvg =
   `<rect x="${xPos(1200).toFixed(1)}" y="3" width="${(xPos(1380) - xPos(1200)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
   `${clustTicksSvg}</svg>`;
 
-const tierRows = [
-  {
-    name: 'Urban',
-    dist: '< 20 km',
-    a: '≤ 4m',
-    b: '≤ 7m',
-    c: '≤ 10m',
-    d: '≤ 15m',
-    f: '> 15m',
-  },
-  {
-    name: 'Regional',
-    dist: '20–100 km',
-    a: '≤ 8m',
-    b: '≤ 15m',
-    c: '≤ 20m',
-    d: '≤ 30m',
-    f: '> 30m',
-  },
-  {
-    name: 'Inter-City',
-    dist: '100–550 km',
-    a: '≤ 15m',
-    b: '≤ 30m',
-    c: '≤ 45m',
-    d: '≤ 90m',
-    f: '> 90m',
-  },
-  {
-    name: 'Long-Distance',
-    dist: '> 550 km',
-    a: '≤ 30m',
-    b: '≤ 60m',
-    c: '≤ 90m',
-    d: '≤ 180m',
-    f: '> 180m',
-  },
-];
+const TIER_DIST_LABELS = {
+  Urban: '< 20 km',
+  Regional: '20–100 km',
+  'Inter-City': '100–550 km',
+  'Long-Distance': '> 550 km',
+} as const;
+
+const tierRows = TIER_ORDER.map((t) => {
+  const b = TIER_THRESHOLDS[t].bounds;
+  return {
+    name: t,
+    dist: TIER_DIST_LABELS[t],
+    a: `≤ ${b[0][0]}m`,
+    b: `≤ ${b[1][0]}m`,
+    c: `≤ ${b[2][0]}m`,
+    d: `≤ ${b[3][0]}m`,
+    f: `> ${b[3][0]}m`,
+  };
+});
 
 function miniTile(g: 'A' | 'B' | 'C' | 'D' | 'F'): string {
   return `<span class="grade-tile grade-tile--mini" data-grade="${g.toLowerCase()}">${g}</span>`;
@@ -421,18 +412,25 @@ const examples = [
               </span>
             </summary>
             <div class="formula-panel">
-              Each 1-transfer option adds a hub-size friction penalty{' '}
-              <code>P_xfer ∈ &#123;4m, 5m, 7m, 9m&#125;</code> keyed to how many
-              distinct lines serve the interchange stop, giving generalized
-              arrival <code>eff_arr = arr + P_xfer</code> (direct trips have{' '}
-              <code>P_xfer = 0m</code>). Itinerary <var>a</var> is discarded if
-              a later departure <var>b</var> exists with{' '}
-              <code>dep(b) &gt; dep(a)</code> and{' '}
-              <code>eff_arr(b) &lt; eff_arr(a)</code> (ties favor direct trains,
-              then shorter physical arrival). One-transfer connections still
-              require a <code>2–15 min</code> layover (or explicit{' '}
-              <code>transfers.txt</code> minimum) and physical duration capped
-              at <code>max(1.25 × T_base, T_base + 10 min)</code>.
+              Each transfer adds a discomfort penalty{' '}
+              <code>
+                P_xfer = max(P_hub(u), P_hub(v)) + round(0.5 × walk_min) + (2m
+                if cross_agency)
+              </code>{' '}
+              (with same-feed hub penalties{' '}
+              <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code> and direct rides
+              having <code>P_xfer = 0m</code>), giving generalized arrival{' '}
+              <code>eff_arr = arr + P_xfer</code>. Itinerary <var>a</var> is
+              discarded if a later departure <var>b</var> exists with{' '}
+              <code>dep(b) ≥ dep(a)</code> and{' '}
+              <code>eff_arr(b) ≤ eff_arr(a)</code> (ties favor direct trains,
+              then earlier physical arrival). Transfer chains scale up to{' '}
+              <code>2–4</code> hops by distance tier with physical duration
+              capped at <code>max(1.25 × T_base, T_base + 10 min)</code>. See{' '}
+              <a href="/spec" class="link">
+                Full Spec §2
+              </a>
+              .
             </div>
           </details>
         </article>
@@ -486,30 +484,32 @@ const examples = [
               <div class="mono about-metric-val">
                 1,080m − {wdDaly.tFastMin}m = {wdDaly.wMin.toLocaleString()}m
               </div>
-              <div class="about-metric-sub">17h 42m</div>
+              <div class="about-metric-sub">{fmtHm(wdDaly.wMin)}</div>
             </div>
             <div class="about-metric-box">
               <div class="about-metric-kicker">OVERNIGHT FORGIVEN</div>
               <div class="mono about-metric-val">
                 1,440m − {wdDaly.wMin.toLocaleString()}m = {wdDaly.mMin}m
               </div>
-              <div class="about-metric-sub">6h 18m</div>
+              <div class="about-metric-sub">{fmtHm(wdDaly.mMin)}</div>
             </div>
             <div class="about-metric-box">
               <div class="about-metric-kicker">BART WEEKDAY CLOSURE</div>
               <div class="mono about-metric-val about-metric-val--ok">
                 {wdDaly.maxRawGapMin}m ≤ {wdDaly.mMin}m → 0m penalty
               </div>
-              <div class="about-metric-sub">01:10–05:05 fits inside cap</div>
+              <div class="about-metric-sub">
+                {spanDaly[1]}–{spanDaly[0]} fits inside cap
+              </div>
             </div>
           </div>
 
           <details class="formula-box">
             <summary>
               <span class="formula-summary-muted">
-                Sunday starts at 08:05 ({sunDaly.maxRawGapMin}m closure),
-                spilling {sunDaly.maxRawGapMin - wdDaly.mMin}m past the{' '}
-                {wdDaly.mMin}m cap into active service.
+                {sunDaly.maxRawGapMin > wdDaly.mMin
+                  ? `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure), spilling ${sunDaly.maxRawGapMin - wdDaly.mMin}m past the ${wdDaly.mMin}m cap into active service.`
+                  : `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure, within the ${wdDaly.mMin}m cap).`}
               </span>
               <span class="formula-summary-toggle">
                 <span class="formula-toggle-caret" aria-hidden="true">
@@ -676,7 +676,8 @@ const examples = [
                 </div>
                 <div class="about-split-note">
                   Sun {(sunDaly.sumSqMin2 ?? 0).toLocaleString()} ÷{' '}
-                  {sunDaly.wMin.toLocaleString()}m sets WE C
+                  {sunDaly.wMin.toLocaleString()}m sets WE{' '}
+                  {dalyTrip.combined.summary.weekendGrade}
                 </div>
               </div>
               <Fragment
@@ -792,67 +793,11 @@ const examples = [
         </p>
       </section>
 
-      <!-- Collapsed Technical Drawer -->
+      <!-- Technical Spec & Tools Links -->
       <div class="web-card about-drawer">
-        <details>
-          <summary class="about-drawer-summary">
-            <div>
-              <div class="about-drawer-title">
-                <span class="formula-toggle-caret" aria-hidden="true">
-                  ▸
-                </span>{' '}
-                Formal equations, Greek notation &amp; GTFS edge cases
-              </div>
-              <div class="about-drawer-sub">
-                H_eff = Σg'² / W · active-window bounds · Pareto overtake
-                dominance · 1-transfer detour cap
-              </div>
-            </div>
-          </summary>
-          <div class="formula-panel about-drawer-panel">
-            <div>
-              <strong>Effective headway:</strong>{' '}
-              <code>H_eff = (1 / W) · Σ g'ᵢ²</code> across the quiet-excised
-              active window <code>W = max(720, 1080 − T_fast)</code>.
-            </div>
-            <div>
-              <strong>Transfer &amp; walk discomfort (v0.3):</strong> In-station
-              transfers add <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code>;
-              walkable/cross-agency hops add{' '}
-              <code>
-                max(P_hub(u), P_hub(v)) + round(0.5 × walk_min) + (2m if
-                cross_agency)
-              </code>{' '}
-              to generalized arrival across up to 2–4 transfers (normalized via
-              UTC), while <code>durCap</code>, <code>T_fast</code>, and shown
-              durations remain true physical clock minutes.
-            </div>
-            <div>
-              <strong>Weekday Peak vs. Midday:</strong> Supporting windows
-              evaluate <code>AM Peak (07:00–09:00)</code>,{' '}
-              <code>Midday (10:00–15:00)</code>,{' '}
-              <code>PM Peak (16:30–18:30)</code>, and{' '}
-              <code>Evening (19:00–23:00)</code> without altering the 18-hour
-              headline grade.
-            </div>
-            <div>
-              <strong>24/7 badge (★):</strong> Earned when 24-hour maximum
-              unexcised gap is <code>≤ 30 min</code> (Urban) or{' '}
-              <code>≤ 60 min</code> (Regional).
-            </div>
-            <div>
-              <strong>Terminal asymmetry &amp; &lt;5% stops:</strong> On
-              unidirectional line strip evaluations where{' '}
-              <code>min(NB, SB) &lt; 0.6 × max(NB, SB)</code>, score the primary
-              direction; stations carrying <code>&lt; 5%</code> of directional
-              trips remain visible with hatched <code>—</code> notices but are
-              excluded from line floor metrics.
-            </div>
-          </div>
-        </details>
         <div class="about-drawer-links">
           <a href="/spec" class="link">
-            Full Spec <span aria-hidden="true">→</span>
+            Formal Specification (v0.3) <span aria-hidden="true">→</span>
           </a>
           <span aria-hidden="true">·</span>
           <a href="/sources" class="link">

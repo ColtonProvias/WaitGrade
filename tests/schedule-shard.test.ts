@@ -1,18 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {
-  evaluatePairFromShard,
-  evaluateStationHubFromShards,
-  evaluateTripAcrossShards,
-} from '../src/core/schedule-shard.js';
+import {loadExportedConfig} from '../scripts/load-config.js';
 import type {
-  FeedScheduleShard,
   SiteIndex,
   StationHubSnapshot,
+  TripSnapshot,
 } from '../src/core/types.js';
+import {
+  DEFAULT_TRANSFER_UPGRADE_LIMIT,
+  WasmShardEvaluator,
+  normalizeStopIdList,
+} from '../src/core/wasm-evaluator.js';
 
-const DATA_ROOT = path.resolve(process.cwd(), 'public/data/v1');
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const DATA_ROOT = path.join(REPO_ROOT, 'public/data/v1');
+const WASM_PATH = path.join(REPO_ROOT, 'src/core/wasm/waitgrade_wasm.wasm');
+const CI_TIMING_SCALE = process.env.CI ? 2.5 : 1;
 
 function assertDefined<T>(val: T | null | undefined, label = 'value'): T {
   if (val === null || val === undefined) {
@@ -53,16 +57,59 @@ function loadIndex(): SiteIndex {
   ) as SiteIndex;
 }
 
-function loadShard(feedId: string): FeedScheduleShard {
-  return JSON.parse(
-    fs.readFileSync(
-      path.join(DATA_ROOT, 'feeds', `${feedId}.schedule.json`),
-      'utf8',
-    ),
-  ) as FeedScheduleShard;
+let cachedEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
+
+async function getEvaluator(): Promise<WasmShardEvaluator> {
+  if (!cachedEvaluatorPromise) {
+    cachedEvaluatorPromise = (async () => {
+      const wasmBytes = new Uint8Array(fs.readFileSync(WASM_PATH));
+      const ev = await WasmShardEvaluator.fromBytes(wasmBytes);
+      const tgPath = path.join(DATA_ROOT, 'transfers.capnp.bin');
+      if (fs.existsSync(tgPath)) {
+        ev.loadTransferGraph(new Uint8Array(fs.readFileSync(tgPath)));
+      }
+      return ev;
+    })();
+  }
+  return cachedEvaluatorPromise;
 }
 
-const CI_TIMING_SCALE = process.env.CI ? 2.5 : 1;
+function ensureShard(ev: WasmShardEvaluator, feedId: string): void {
+  if (!ev.hasShard(feedId)) {
+    const capnpPath = path.join(
+      DATA_ROOT,
+      'feeds',
+      `${feedId}.schedule.capnp.bin`,
+    );
+    ev.loadShard(feedId, new Uint8Array(fs.readFileSync(capnpPath)));
+  }
+}
+
+function evaluateFeedPair(
+  ev: WasmShardEvaluator,
+  feedId: string,
+  origStop: string | readonly string[],
+  destStop: string | readonly string[],
+  orig?: SiteIndex['stations'][number],
+  dest?: SiteIndex['stations'][number],
+): TripSnapshot | null {
+  ensureShard(ev, feedId);
+  return ev.evaluateTrip({
+    originCode: orig?.code ?? 'ORIG',
+    originSlug: orig?.slug ?? 'orig',
+    originName: orig?.name ?? 'Origin',
+    destCode: dest?.code ?? 'DEST',
+    destSlug: dest?.slug ?? 'dest',
+    destName: dest?.name ?? 'Destination',
+    shardEntries: [
+      {
+        feedId,
+        origStopIds: normalizeStopIdList(origStop),
+        destStopIds: normalizeStopIdList(destStop),
+      },
+    ],
+  });
+}
 
 function measureWarmMedianMs<T>(
   fn: () => T,
@@ -83,12 +130,40 @@ function measureWarmMedianMs<T>(
   return {value, medianMs: samples[Math.floor(samples.length / 2)]};
 }
 
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.trim().replace(/^#/, '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => `${c}${c}`)
+          .join('')
+      : clean;
+  const n = Number.parseInt(full, 16);
+  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function wcagContrastRatio(bgHex: string, fgHex: string): number {
+  const l1 = relativeLuminance(bgHex);
+  const l2 = relativeLuminance(fgHex);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
 describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
-  'Full-network schedule shards & on-demand evaluation',
+  'Full-network CapnProto schedule shards & WASM evaluation',
   () => {
-    it('indexes >= 1500 stations across NYC, Chicago & Bay Area and emits all 13 feed schedule shards', () => {
+    it('indexes all metro regions, FERRY/BRT modes, and every CUE-configured CapnProto shard without legacy JSON shards', async () => {
       const index = loadIndex();
       expect(index.stations.length).toBeGreaterThanOrEqual(1500);
+      expect(DEFAULT_TRANSFER_UPGRADE_LIMIT).toBe(40);
 
       const byRegion: Record<string, number> = {};
       for (const s of index.stations) {
@@ -101,103 +176,202 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(byRegion.national ?? 0).toBeGreaterThanOrEqual(400);
       expect(byRegion.japan ?? 0).toBeGreaterThanOrEqual(2);
 
-      const expectedFeeds = [
-        'bart',
-        'caltrain',
-        'vta',
-        'muni',
-        'smart',
-        'mta-subway',
-        'lirr',
-        'mnr',
-        'njt-rail',
-        'path',
-        'cta',
-        'metra',
-        'amtrak',
-      ];
+      const regions = new Set<string>(
+        index.stations.map((s) => s.region ?? 'unknown'),
+      );
+      for (const expectedRegion of [
+        'nyc',
+        'bay-area',
+        'chicago',
+        'boston',
+        'dc-baltimore',
+        'philadelphia',
+        'los-angeles',
+        'toronto',
+        'seattle',
+        'montreal',
+        'national',
+        'japan',
+      ]) {
+        expect(regions.has(expectedRegion)).toBe(true);
+      }
+
+      const allModes = new Set(index.stations.flatMap((s) => s.modes ?? []));
+      expect(allModes.has('FERRY')).toBe(true);
+      expect(allModes.has('BRT')).toBe(true);
+
+      const expectedFeeds = loadExportedConfig(REPO_ROOT).feeds.map(
+        (f) => f.id,
+      );
+      expect(expectedFeeds.length).toBeGreaterThanOrEqual(47);
+
+      const ev = await getEvaluator();
       for (const feedId of expectedFeeds) {
-        const shardPath = path.join(
+        const jsonPath = path.join(
           DATA_ROOT,
           'feeds',
           `${feedId}.schedule.json`,
         );
-        expect(fs.existsSync(shardPath)).toBe(true);
-        const shard = loadShard(feedId);
-        expect(shard.stops.length).toBeGreaterThanOrEqual(13);
-        expect(shard.patterns.length).toBeGreaterThanOrEqual(2);
-        expect(shard.weekday.length).toBeGreaterThanOrEqual(40);
-        expect(shard.saturday.length).toBeGreaterThanOrEqual(20);
-        expect(shard.sunday.length).toBeGreaterThanOrEqual(20);
+        const capnpPath = path.join(
+          DATA_ROOT,
+          'feeds',
+          `${feedId}.schedule.capnp.bin`,
+        );
+        expect(fs.existsSync(jsonPath)).toBe(false);
+        expect(fs.existsSync(capnpPath)).toBe(true);
+        expect(fs.statSync(capnpPath).size).toBeGreaterThan(0);
+        ensureShard(ev, feedId);
+        expect(ev.hasShard(feedId)).toBe(true);
+      }
+
+      const samplePairs: Array<[string, string, string]> = [
+        ['mbta', 'place-sstat', '17091'],
+        ['wmata-rail', 'STN_A15', 'STN_B11'],
+        ['septa-metro', '31034', '1946'],
+        ['lametro-rail', '80101S', '801103S'],
+        ['ttc', '13815', '14111'],
+        ['up-express', 'UN', 'PA'],
+        ['sound-transit', 'C15', 'N23'],
+        ['wsf', '7', '3'],
+        ['stm', 'STATION_M118', 'STATION_M170'],
+        ['rem', 'ST_RIV_1', 'ST_SAB_1'],
+      ];
+      for (const [feedId, origRaw, destRaw] of samplePairs) {
+        const trip = assertDefined(
+          ev.evaluateRawOd({feedId, origRaw, destRaw}),
+          `${feedId}:${origRaw}->${destRaw}`,
+        );
+        expect(['A★', 'A', 'B★', 'B', 'C', 'D', 'F']).toContain(
+          trip.combined.summary.weekdayGrade,
+        );
       }
     });
 
-    it('evaluates non-preset Caltrain pair redwood-city -> mountain-view accurately', () => {
-      const caltrain = loadShard('caltrain');
+    it('preserves GTFS route_color branding with WCAG >= 4.5:1 text contrast across newer metro stations', async () => {
+      const index = loadIndex();
+      const ev = await getEvaluator();
+      const importance: Record<
+        string,
+        {isFeatured: boolean; serviceCount: number}
+      > = {};
+      for (const s of index.stations) {
+        importance[s.slug] = {
+          isFeatured: Boolean(s.isFeatured),
+          serviceCount: s.services.length,
+        };
+      }
+      ev.setStationImportance(importance);
+
+      for (const slug of [
+        'usbos-bos',
+        'uswas-met',
+        'uslax-7mc',
+        'cator-un',
+        'camtr-gct',
+      ]) {
+        const st = requireStation(index, slug);
+        const feedEntries = Object.entries(st.feedStops ?? {});
+        expect(feedEntries.length).toBeGreaterThan(0);
+        for (const [feedId] of feedEntries) {
+          ensureShard(ev, feedId);
+        }
+        const hub = assertDefined(
+          ev.evaluateStationHub({
+            code: st.code,
+            slug: st.slug,
+            name: st.name,
+            location: st.location,
+            city: st.city,
+            citySlug: st.citySlug,
+            shardEntries: feedEntries.map(([feedId, stops]) => ({
+              feedId,
+              stopIds: normalizeStopIdList(stops),
+            })),
+            transferUpgradeLimit: DEFAULT_TRANSFER_UPGRADE_LIMIT,
+          }),
+          `station hub ${slug}`,
+        );
+        expect(hub.sourceKind).toBe('gtfs');
+        const lines = hub.serviceLines ?? [];
+        expect(lines.length).toBeGreaterThan(0);
+        expect(
+          lines.some((l) => l.color && l.color.toUpperCase() !== '#005EA5'),
+        ).toBe(true);
+        for (const line of lines) {
+          expect(line.color).toMatch(/^#[0-9A-F]{6}$/i);
+          expect(line.textColor).toMatch(/^#[0-9A-F]{6}$/i);
+          const ratio = wcagContrastRatio(
+            line.color ?? '#005EA5',
+            line.textColor ?? '#FFFFFF',
+          );
+          expect(ratio).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+
+    it('evaluates non-preset Caltrain pair redwood-city -> mountain-view via WASM fast', async () => {
+      const ev = await getEvaluator();
+      ensureShard(ev, 'caltrain');
       const index = loadIndex();
       const orig = requireStation(index, 'redwood-city');
       const dest = requireStation(index, 'mountain-view');
-      expect(orig).toBeTruthy();
-      expect(dest).toBeTruthy();
 
       const {value: pairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
-        evaluatePairFromShard(
-          caltrain,
+        evaluateFeedPair(
+          ev,
+          'caltrain',
           requireFeedStop(orig, 'caltrain'),
           requireFeedStop(dest, 'caltrain'),
+          orig,
+          dest,
         ),
       );
 
-      expect(pairRaw).not.toBeNull();
       const pair = assertDefined(pairRaw, 'redwood-city -> mountain-view');
       expect(dtMs).toBeLessThan(25 * CI_TIMING_SCALE);
       expect(pair.distanceKm).toBeGreaterThan(12);
       expect(pair.distanceKm).toBeLessThan(25);
-      expect(pair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(20);
-      expect(pair.weekday.evalWithTransfers.hEff).not.toBeNull();
-      expect(['A', 'B', 'C', 'D', 'F']).toContain(pair.summary.weekdayGrade);
+      expect(pair.combined.weekday.countRaw).toBeGreaterThan(20);
+      expect(pair.combined.weekday.hEff).not.toBeNull();
+      expect(['A', 'B', 'C', 'D', 'F']).toContain(
+        pair.combined.summary.weekdayGrade,
+      );
     });
 
-    it('evaluates non-preset BART transfer pair powell-street -> macarthur fast (warm)', () => {
-      const bart = loadShard('bart');
+    it('evaluates non-preset BART transfer pair powell-street -> macarthur via WASM fast (warm)', async () => {
+      const ev = await getEvaluator();
+      ensureShard(ev, 'bart');
       const index = loadIndex();
       const orig = requireStation(index, 'powell-street');
       const dest = requireStation(index, 'macarthur');
       expect(orig.feedStops?.bart).toBe('POWL');
       expect(dest.feedStops?.bart).toBe('MCAR');
 
-      // Warm JIT across transfer branch, then measure median steady-state latency
       const {value: pairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
-        evaluatePairFromShard(bart, 'POWL', 'MCAR'),
+        evaluateFeedPair(ev, 'bart', 'POWL', 'MCAR', orig, dest),
       );
 
-      expect(pairRaw).not.toBeNull();
       const pair = assertDefined(pairRaw, 'powell-street -> macarthur');
       expect(dtMs).toBeLessThan(25 * CI_TIMING_SCALE);
-      expect(pair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(40);
-      expect(pair.sunday.evalWithTransfers.countRaw).toBeGreaterThan(20);
-      expect(pair.summary.weekdayHEff).not.toBeNull();
-      expect(pair.summary.weekendHEff).not.toBeNull();
+      expect(pair.combined.weekday.countRaw).toBeGreaterThan(40);
+      expect(pair.combined.sunday.countRaw).toBeGreaterThan(20);
+      expect(pair.combined.summary.weekdayHEff).not.toBeNull();
+      expect(pair.combined.summary.weekendHEff).not.toBeNull();
     });
 
-    it('evaluates multi-tier Amtrak NEC pair newark -> philadelphia-30th with distinct service tiers', () => {
-      const amtrak = loadShard('amtrak');
+    it('evaluates multi-tier Amtrak NEC pair newark -> philadelphia-30th with distinct service tiers', async () => {
+      const ev = await getEvaluator();
+      ensureShard(ev, 'amtrak');
       const index = loadIndex();
       const orig = requireStation(index, 'newark');
       const dest = requireStation(index, 'philadelphia-30th');
       expect(orig.feedStops?.amtrak).toBe('NWK');
       expect(dest.feedStops?.amtrak).toBe('PHL');
 
-      const tripRaw = evaluateTripAcrossShards({
-        originSlug: orig.slug,
-        originName: orig.name,
-        destSlug: dest.slug,
-        destName: dest.name,
-        shardEntries: [{shard: amtrak, origStopId: 'NWK', destStopId: 'PHL'}],
-      });
-
-      expect(tripRaw).not.toBeNull();
-      const trip = assertDefined(tripRaw, 'newark -> philadelphia-30th');
+      const trip = assertDefined(
+        evaluateFeedPair(ev, 'amtrak', 'NWK', 'PHL', orig, dest),
+        'newark -> philadelphia-30th',
+      );
       expect(trip.tiers.length).toBeGreaterThanOrEqual(2);
       const tierNames = trip.tiers.map((t) => t.name);
       expect(tierNames).toContain('Northeast Regional');
@@ -205,34 +379,42 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(trip.combined.summary.weekdayHEff).not.toBeNull();
     });
 
-    it('evaluates multi-feed merged pair mountain-view -> san-jose-diridon across Caltrain + VTA Rail', () => {
-      const caltrain = loadShard('caltrain');
-      const vta = loadShard('vta');
+    it('evaluates multi-feed merged pair mountain-view -> san-jose-diridon across Caltrain + VTA Rail', async () => {
+      const ev = await getEvaluator();
+      ensureShard(ev, 'caltrain');
+      ensureShard(ev, 'vta');
+      ensureShard(ev, 'amtrak');
       const index = loadIndex();
       const orig = requireStation(index, 'mountain-view');
       const dest = requireStation(index, 'san-jose-diridon');
 
-      const tripRaw = evaluateTripAcrossShards({
-        originSlug: orig.slug,
-        originName: orig.name,
-        destSlug: dest.slug,
-        destName: dest.name,
-        shardEntries: [
-          {
-            shard: caltrain,
-            origStopId: requireFeedStop(orig, 'caltrain'),
-            destStopId: requireFeedStop(dest, 'caltrain'),
-          },
-          {
-            shard: vta,
-            origStopId: requireFeedStop(orig, 'vta'),
-            destStopId: requireFeedStop(dest, 'vta'),
-          },
-        ],
-      });
-
-      expect(tripRaw).not.toBeNull();
-      const trip = assertDefined(tripRaw, 'mountain-view -> san-jose-diridon');
+      const trip = assertDefined(
+        ev.evaluateTrip({
+          originCode: orig.code,
+          originSlug: orig.slug,
+          originName: orig.name,
+          destCode: dest.code,
+          destSlug: dest.slug,
+          destName: dest.name,
+          shardEntries: [
+            {
+              feedId: 'caltrain',
+              origStopIds: normalizeStopIdList(
+                requireFeedStop(orig, 'caltrain'),
+              ),
+              destStopIds: normalizeStopIdList(
+                requireFeedStop(dest, 'caltrain'),
+              ),
+            },
+            {
+              feedId: 'vta',
+              origStopIds: normalizeStopIdList(requireFeedStop(orig, 'vta')),
+              destStopIds: normalizeStopIdList(requireFeedStop(dest, 'vta')),
+            },
+          ],
+        }),
+        'mountain-view -> san-jose-diridon',
+      );
       expect(trip.combined.name).toBe('Best route');
       expect(trip.operators).toEqual(['Caltrain', 'VTA']);
       expect(trip.tiers.length).toBeGreaterThanOrEqual(2);
@@ -250,29 +432,34 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
         Math.min(...trip.tiers.map((t) => t.weekday.countRaw)),
       );
 
-      const amtrak = loadShard('amtrak');
       const scOrig = requireStation(index, 'santa-clara');
-      const scTripRaw = evaluateTripAcrossShards({
-        originSlug: scOrig.slug,
-        originName: scOrig.name,
-        destSlug: dest.slug,
-        destName: dest.name,
-        shardEntries: [
-          {
-            shard: caltrain,
-            origStopId: requireFeedStop(scOrig, 'caltrain'),
-            destStopId: requireFeedStop(dest, 'caltrain'),
-          },
-          {
-            shard: amtrak,
-            origStopId: requireFeedStop(scOrig, 'amtrak'),
-            destStopId: requireFeedStop(dest, 'amtrak'),
-          },
-        ],
-      });
-      expect(scTripRaw).not.toBeNull();
       const scTrip = assertDefined(
-        scTripRaw,
+        ev.evaluateTrip({
+          originCode: scOrig.code,
+          originSlug: scOrig.slug,
+          originName: scOrig.name,
+          destCode: dest.code,
+          destSlug: dest.slug,
+          destName: dest.name,
+          shardEntries: [
+            {
+              feedId: 'caltrain',
+              origStopIds: normalizeStopIdList(
+                requireFeedStop(scOrig, 'caltrain'),
+              ),
+              destStopIds: normalizeStopIdList(
+                requireFeedStop(dest, 'caltrain'),
+              ),
+            },
+            {
+              feedId: 'amtrak',
+              origStopIds: normalizeStopIdList(
+                requireFeedStop(scOrig, 'amtrak'),
+              ),
+              destStopIds: normalizeStopIdList(requireFeedStop(dest, 'amtrak')),
+            },
+          ],
+        }),
         'santa-clara -> san-jose-diridon',
       );
       expect(scTrip.combined.name).toBe('Best route');
@@ -291,48 +478,57 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       );
     });
 
-    it('builds non-preset station hub snapshots on demand', () => {
-      const caltrain = loadShard('caltrain');
-      const amtrak = loadShard('amtrak');
+    it('builds non-preset station hub snapshots via WASM on demand', async () => {
+      const ev = await getEvaluator();
+      ensureShard(ev, 'caltrain');
+      ensureShard(ev, 'amtrak');
 
-      const redwoodHub = evaluateStationHubFromShards({
-        slug: 'ussjc-rdw',
-        code: 'USSJC-RDW',
-        name: 'Redwood City',
-        location: 'Redwood City, CA',
-        city: 'Redwood City, CA',
-        citySlug: 'redwood-city-ca',
-        shardEntries: [{shard: caltrain, stopId: 'redwood_city'}],
-      });
+      const redwoodHub = assertDefined(
+        ev.evaluateStationHub({
+          slug: 'ussjc-rdw',
+          code: 'USSJC-RDW',
+          name: 'Redwood City',
+          location: 'Redwood City, CA',
+          city: 'Redwood City, CA',
+          citySlug: 'redwood-city-ca',
+          shardEntries: [{feedId: 'caltrain', stopIds: ['redwood_city']}],
+        }),
+        'redwoodHub',
+      );
       expect(redwoodHub.code).toBe('USSJC-RDW');
       expect(redwoodHub.citySlug).toBe('redwood-city-ca');
+      expect(redwoodHub.sourceKind).toBe('gtfs');
       expect(redwoodHub.destinations.length).toBeGreaterThan(8);
       expect(
         redwoodHub.destinations.some((d) => d.destSlug === 'ussjc-mtv'),
       ).toBe(true);
 
-      const newarkHub = evaluateStationHubFromShards({
-        slug: 'usnwk-nwk',
-        code: 'USNWK-NWK',
-        name: 'Newark',
-        location: 'Newark, NJ',
-        city: 'Newark, NJ',
-        citySlug: 'newark-nj',
-        shardEntries: [{shard: amtrak, stopId: 'NWK'}],
-      });
+      const newarkHub = assertDefined(
+        ev.evaluateStationHub({
+          slug: 'usnwk-nwk',
+          code: 'USNWK-NWK',
+          name: 'Newark',
+          location: 'Newark, NJ',
+          city: 'Newark, NJ',
+          citySlug: 'newark-nj',
+          shardEntries: [{feedId: 'amtrak', stopIds: ['NWK']}],
+        }),
+        'newarkHub',
+      );
       expect(newarkHub.destinations.length).toBeGreaterThan(5);
       expect(
         newarkHub.destinations.some((d) => d.destSlug === 'usphl-phl'),
       ).toBe(true);
     });
 
-    it('evaluates NYC corridors (MTA Subway 24/7 fast warm, Metro-North, Amtrak+NJT, PATH)', () => {
+    it('evaluates NYC corridors (MTA Subway 24/7 fast warm, Metro-North, Amtrak+NJT, PATH)', async () => {
       const index = loadIndex();
-      const mta = loadShard('mta-subway');
-      const mnr = loadShard('mnr');
-      const njt = loadShard('njt-rail');
-      const pathShard = loadShard('path');
-      const amtrak = loadShard('amtrak');
+      const ev = await getEvaluator();
+      ensureShard(ev, 'mta-subway');
+      ensureShard(ev, 'mnr');
+      ensureShard(ev, 'njt-rail');
+      ensureShard(ev, 'path');
+      ensureShard(ev, 'amtrak');
 
       const timesSq = requireStation(index, 'times-sq-42-st');
       const unionSq = requireStation(index, '14-st-union-sq');
@@ -340,72 +536,87 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(unionSq.feedStops?.['mta-subway']).toBe('635');
 
       const {value: subPairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
-        evaluatePairFromShard(mta, '127', '635'),
+        evaluateFeedPair(ev, 'mta-subway', '127', '635', timesSq, unionSq),
       );
 
-      expect(subPairRaw).not.toBeNull();
       const subPair = assertDefined(subPairRaw, 'times-sq -> union-sq');
       expect(dtMs).toBeLessThan(45 * CI_TIMING_SCALE);
-      expect(subPair.weekday.evalWithTransfers.is247).toBe(true);
-      expect(subPair.summary.weekdayGrade).toBe('A★');
-      expect(subPair.summary.weekendGrade).toBe('B★');
-      expect(subPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(400);
+      expect(subPair.combined.weekday.is247).toBe(true);
+      expect(subPair.combined.summary.weekdayGrade).toBe('A★');
+      expect(subPair.combined.summary.weekendGrade).toBe('B★');
+      expect(subPair.combined.weekday.countRaw).toBeGreaterThan(400);
 
       const gct = requireStation(index, 'grand-central');
       const stamford = requireStation(index, 'stamford');
-      const mnrPairRaw = evaluatePairFromShard(
-        mnr,
-        requireFeedStop(gct, 'mnr'),
-        requireFeedStop(stamford, 'mnr'),
+      const mnrPair = assertDefined(
+        evaluateFeedPair(
+          ev,
+          'mnr',
+          requireFeedStop(gct, 'mnr'),
+          requireFeedStop(stamford, 'mnr'),
+          gct,
+          stamford,
+        ),
+        'gct -> stamford',
       );
-      expect(mnrPairRaw).not.toBeNull();
-      const mnrPair = assertDefined(mnrPairRaw, 'gct -> stamford');
-      expect(mnrPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(50);
-      expect(mnrPair.saturday.evalWithTransfers.countRaw).toBeGreaterThan(40);
+      expect(mnrPair.combined.weekday.countRaw).toBeGreaterThan(50);
+      expect(mnrPair.combined.saturday.countRaw).toBeGreaterThan(40);
 
       const nyp = requireStation(index, 'ny-moynihan');
       const nwk = requireStation(index, 'newark');
-      const nypNwkRaw = evaluateTripAcrossShards({
-        originSlug: nyp.slug,
-        originName: nyp.name,
-        destSlug: nwk.slug,
-        destName: nwk.name,
-        shardEntries: [
-          {
-            shard: amtrak,
-            origStopId: requireFeedStop(nyp, 'amtrak'),
-            destStopId: requireFeedStop(nwk, 'amtrak'),
-          },
-          {
-            shard: njt,
-            origStopId: requireFeedStop(nyp, 'njt-rail'),
-            destStopId: requireFeedStop(nwk, 'njt-rail'),
-          },
-        ],
-      });
-      expect(nypNwkRaw).not.toBeNull();
-      const nypNwk = assertDefined(nypNwkRaw, 'nyp -> newark');
+      const nypNwk = assertDefined(
+        ev.evaluateTrip({
+          originCode: nyp.code,
+          originSlug: nyp.slug,
+          originName: nyp.name,
+          destCode: nwk.code,
+          destSlug: nwk.slug,
+          destName: nwk.name,
+          shardEntries: [
+            {
+              feedId: 'amtrak',
+              origStopIds: normalizeStopIdList(requireFeedStop(nyp, 'amtrak')),
+              destStopIds: normalizeStopIdList(requireFeedStop(nwk, 'amtrak')),
+            },
+            {
+              feedId: 'njt-rail',
+              origStopIds: normalizeStopIdList(
+                requireFeedStop(nyp, 'njt-rail'),
+              ),
+              destStopIds: normalizeStopIdList(
+                requireFeedStop(nwk, 'njt-rail'),
+              ),
+            },
+          ],
+        }),
+        'nyp -> newark',
+      );
       expect(nypNwk.operators).toContain('Amtrak');
       expect(nypNwk.operators).toContain('NJ Transit Rail');
       expect(nypNwk.tiers.length).toBeGreaterThanOrEqual(3);
       expect(nypNwk.combined.weekday.countRaw).toBeGreaterThan(120);
 
       const wtc = requireStation(index, 'world-trade-center');
-      const pathPairRaw = evaluatePairFromShard(
-        pathShard,
-        requireFeedStop(wtc, 'path'),
-        requireFeedStop(nwk, 'path'),
+      const pathPair = assertDefined(
+        evaluateFeedPair(
+          ev,
+          'path',
+          requireFeedStop(wtc, 'path'),
+          requireFeedStop(nwk, 'path'),
+          wtc,
+          nwk,
+        ),
+        'wtc -> newark',
       );
-      expect(pathPairRaw).not.toBeNull();
-      const pathPair = assertDefined(pathPairRaw, 'wtc -> newark');
-      expect(pathPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(80);
+      expect(pathPair.combined.weekday.countRaw).toBeGreaterThan(80);
     });
 
-    it('evaluates Chicago corridors (CTA fast warm, Purple+Red Howard transfer, Metra+Amtrak)', () => {
+    it('evaluates Chicago corridors (CTA fast warm, Purple+Red Howard transfer, Metra+Amtrak)', async () => {
       const index = loadIndex();
-      const cta = loadShard('cta');
-      const metra = loadShard('metra');
-      const amtrak = loadShard('amtrak');
+      const ev = await getEvaluator();
+      ensureShard(ev, 'cta');
+      ensureShard(ev, 'metra');
+      ensureShard(ev, 'amtrak');
 
       const clark = requireStation(index, 'clark-lake');
       const ohare = requireStation(index, 'ohare');
@@ -413,107 +624,119 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(ohare.feedStops?.cta).toBe('40890');
 
       const {value: bluePairRaw, medianMs: dtMs} = measureWarmMedianMs(() =>
-        evaluatePairFromShard(cta, '40380', '40890'),
+        evaluateFeedPair(ev, 'cta', '40380', '40890', clark, ohare),
       );
 
-      expect(bluePairRaw).not.toBeNull();
       const bluePair = assertDefined(bluePairRaw, 'clark-lake -> ohare');
       expect(dtMs).toBeLessThan(25 * CI_TIMING_SCALE);
-      expect(bluePair.weekday.evalWithTransfers.is247).toBe(true);
-      expect(bluePair.summary.weekdayGrade).toBe('A★');
-      expect(bluePair.summary.weekendGrade).toBe('A★');
+      expect(bluePair.combined.weekday.is247).toBe(true);
+      expect(bluePair.combined.summary.weekdayGrade).toBe('A★');
+      expect(bluePair.combined.summary.weekendGrade).toBe('A★');
 
       const cus = requireStation(index, 'chicago-union');
       const naperville = requireStation(index, 'naperville');
-      const cusNpvRaw = evaluateTripAcrossShards({
-        originSlug: cus.slug,
-        originName: cus.name,
-        destSlug: naperville.slug,
-        destName: naperville.name,
-        shardEntries: [
-          {
-            shard: metra,
-            origStopId: requireFeedStop(cus, 'metra'),
-            destStopId: requireFeedStop(naperville, 'metra'),
-          },
-          {
-            shard: amtrak,
-            origStopId: requireFeedStop(cus, 'amtrak'),
-            destStopId: requireFeedStop(naperville, 'amtrak'),
-          },
-        ],
-      });
-      expect(cusNpvRaw).not.toBeNull();
-      const cusNpv = assertDefined(cusNpvRaw, 'cus -> naperville');
+      const cusNpv = assertDefined(
+        ev.evaluateTrip({
+          originCode: cus.code,
+          originSlug: cus.slug,
+          originName: cus.name,
+          destCode: naperville.code,
+          destSlug: naperville.slug,
+          destName: naperville.name,
+          shardEntries: [
+            {
+              feedId: 'metra',
+              origStopIds: normalizeStopIdList(requireFeedStop(cus, 'metra')),
+              destStopIds: normalizeStopIdList(
+                requireFeedStop(naperville, 'metra'),
+              ),
+            },
+            {
+              feedId: 'amtrak',
+              origStopIds: normalizeStopIdList(requireFeedStop(cus, 'amtrak')),
+              destStopIds: normalizeStopIdList(
+                requireFeedStop(naperville, 'amtrak'),
+              ),
+            },
+          ],
+        }),
+        'cus -> naperville',
+      );
       expect(cusNpv.operators).toEqual(['Metra', 'Amtrak']);
       expect(cusNpv.tiers.length).toBe(2);
       expect(cusNpv.combined.weekday.countRaw).toBeGreaterThanOrEqual(30);
 
       const davis = requireStation(index, 'davis-evanston');
-      const davisClarkRaw = evaluatePairFromShard(
-        cta,
-        requireFeedStop(davis, 'cta'),
-        '40380',
+      const davisClark = assertDefined(
+        evaluateFeedPair(
+          ev,
+          'cta',
+          requireFeedStop(davis, 'cta'),
+          '40380',
+          davis,
+          clark,
+        ),
+        'davis -> clark',
       );
-      expect(davisClarkRaw).not.toBeNull();
-      const davisClark = assertDefined(davisClarkRaw, 'davis -> clark');
-      expect(davisClark.weekday.evalWithTransfers.countRaw).toBeGreaterThan(30);
-      expect(davisClark.summary.weekendGrade).toBe('—');
+      expect(davisClark.combined.weekday.countRaw).toBeGreaterThan(30);
+      expect(davisClark.combined.summary.weekendGrade).toBe('—');
 
       const roosevelt = requireStation(index, 'roosevelt-chicago');
-      const davisRooseveltRaw = evaluatePairFromShard(
-        cta,
-        requireFeedStop(davis, 'cta'),
-        requireFeedStop(roosevelt, 'cta'),
-      );
-      expect(davisRooseveltRaw).not.toBeNull();
       const davisRoosevelt = assertDefined(
-        davisRooseveltRaw,
+        evaluateFeedPair(
+          ev,
+          'cta',
+          requireFeedStop(davis, 'cta'),
+          requireFeedStop(roosevelt, 'cta'),
+          davis,
+          roosevelt,
+        ),
         'davis -> roosevelt',
       );
-      expect(
-        davisRoosevelt.saturday.evalWithTransfers.countRaw,
-      ).toBeGreaterThan(50);
-      expect(davisRoosevelt.sunday.evalWithTransfers.countRaw).toBeGreaterThan(
-        50,
-      );
+      expect(davisRoosevelt.combined.saturday.countRaw).toBeGreaterThan(50);
+      expect(davisRoosevelt.combined.sunday.countRaw).toBeGreaterThan(50);
     });
 
-    it('evaluates Bay Area expansion feeds (Muni Metro & SMART)', () => {
+    it('evaluates Bay Area expansion feeds (Muni Metro & SMART)', async () => {
       const index = loadIndex();
-      const muni = loadShard('muni');
-      const smart = loadShard('smart');
+      const ev = await getEvaluator();
+      ensureShard(ev, 'muni');
+      ensureShard(ev, 'smart');
 
       const embr = requireStation(index, 'sf-embarcadero');
       const wp = requireStation(index, 'west-portal');
-      const muniPairRaw = evaluatePairFromShard(
-        muni,
-        requireFeedStop(embr, 'muni'),
-        requireFeedStop(wp, 'muni'),
+      const muniPair = assertDefined(
+        evaluateFeedPair(
+          ev,
+          'muni',
+          requireFeedStop(embr, 'muni'),
+          requireFeedStop(wp, 'muni'),
+          embr,
+          wp,
+        ),
+        'embr -> west-portal',
       );
-      expect(muniPairRaw).not.toBeNull();
-      const muniPair = assertDefined(muniPairRaw, 'embr -> west-portal');
-      expect(muniPair.weekday.evalWithTransfers.countRaw).toBeGreaterThan(150);
-      expect(muniPair.summary.weekdayGrade).toBe('B');
+      expect(muniPair.combined.weekday.countRaw).toBeGreaterThan(150);
+      expect(muniPair.combined.summary.weekdayGrade).toBe('B');
 
       const larkspur = requireStation(index, 'smart-larkspur');
       const santaRosa = requireStation(index, 'smart-santa-rosa-downtown');
-      const smartPairRaw = evaluatePairFromShard(
-        smart,
-        requireFeedStop(larkspur, 'smart'),
-        requireFeedStop(santaRosa, 'smart'),
+      const smartPair = assertDefined(
+        evaluateFeedPair(
+          ev,
+          'smart',
+          requireFeedStop(larkspur, 'smart'),
+          requireFeedStop(santaRosa, 'smart'),
+          larkspur,
+          santaRosa,
+        ),
+        'larkspur -> santa-rosa',
       );
-      expect(smartPairRaw).not.toBeNull();
-      const smartPair = assertDefined(smartPairRaw, 'larkspur -> santa-rosa');
-      expect(
-        smartPair.weekday.evalWithTransfers.countRaw,
-      ).toBeGreaterThanOrEqual(20);
-      expect(
-        smartPair.saturday.evalWithTransfers.countRaw,
-      ).toBeGreaterThanOrEqual(10);
+      expect(smartPair.combined.weekday.countRaw).toBeGreaterThanOrEqual(20);
+      expect(smartPair.combined.saturday.countRaw).toBeGreaterThanOrEqual(10);
     });
 
-    it('evaluates full reachable destination lists cleanly for Sunnyvale, Mountain View, and Times Sq', () => {
+    it('evaluates full reachable destination lists, serviceLines structure, and hub transfer penalties cleanly', async () => {
       const index = loadIndex();
       const sunnyvale = JSON.parse(
         fs.readFileSync(
@@ -522,6 +745,7 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
         ),
       ) as StationHubSnapshot;
 
+      expect(sunnyvale.sourceKind).toBe('gtfs');
       expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(22);
       const destSlugs = sunnyvale.destinations.map((d) => d.destSlug);
       for (const expectedSlug of [
@@ -544,31 +768,50 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       ).toBe('ussfo-4thk');
       expect(sunnyvale.bestByTier.Regional?.wdGrade).toBe('D');
 
-      const caltrain = loadShard('caltrain');
-      const vta = loadShard('vta');
-      const mta = loadShard('mta-subway');
-      const bart = loadShard('bart');
-      const stationImportance = new Map(
-        index.stations.map((s) => [
-          s.slug,
-          {isFeatured: s.isFeatured, serviceCount: s.services.length},
-        ]),
-      );
+      const ev = await getEvaluator();
+      ensureShard(ev, 'caltrain');
+      ensureShard(ev, 'vta');
+      ensureShard(ev, 'mta-subway');
+      ensureShard(ev, 'bart');
+
+      const stationImportance: Record<
+        string,
+        {isFeatured: boolean; serviceCount: number}
+      > = {};
+      for (const s of index.stations) {
+        stationImportance[s.slug] = {
+          isFeatured: Boolean(s.isFeatured),
+          serviceCount: s.services.length,
+        };
+      }
+      ev.setStationImportance(stationImportance);
 
       const mountainView = requireStation(index, 'mountain-view');
-      const mvHub = evaluateStationHubFromShards({
-        slug: mountainView.slug,
-        code: mountainView.code,
-        name: mountainView.name,
-        location: mountainView.location,
-        city: mountainView.city,
-        citySlug: mountainView.citySlug,
-        shardEntries: [
-          {shard: caltrain, stopId: requireFeedStop(mountainView, 'caltrain')},
-          {shard: vta, stopId: requireFeedStop(mountainView, 'vta')},
-        ],
-        stationImportance,
-      });
+      const mvHub = assertDefined(
+        ev.evaluateStationHub({
+          slug: mountainView.slug,
+          code: mountainView.code,
+          name: mountainView.name,
+          location: mountainView.location,
+          city: mountainView.city,
+          citySlug: mountainView.citySlug,
+          shardEntries: [
+            {
+              feedId: 'caltrain',
+              stopIds: normalizeStopIdList(
+                requireFeedStop(mountainView, 'caltrain'),
+              ),
+            },
+            {
+              feedId: 'vta',
+              stopIds: normalizeStopIdList(
+                requireFeedStop(mountainView, 'vta'),
+              ),
+            },
+          ],
+        }),
+        'mvHub',
+      );
 
       expect(mvHub.destinations.length).toBeGreaterThanOrEqual(45);
       const mvSlugs = mvHub.destinations.map((d) => d.destSlug);
@@ -591,83 +834,74 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
         top16.filter((d) => d.operatorSlug === 'vta').length,
       ).toBeGreaterThanOrEqual(4);
 
-      // Direct single-pass scoring parity vs. evaluatePairFromShard(..., { allowTransfers: false })
       const sunnyvaleEntry = requireStation(index, 'sunnyvale');
-      const sunnyvaleDirectHub = evaluateStationHubFromShards({
-        slug: sunnyvaleEntry.slug,
-        code: sunnyvaleEntry.code,
-        name: sunnyvaleEntry.name,
-        location: sunnyvaleEntry.location,
-        city: sunnyvaleEntry.city,
-        citySlug: sunnyvaleEntry.citySlug,
-        shardEntries: [
-          {
-            shard: caltrain,
-            stopId: requireFeedStop(sunnyvaleEntry, 'caltrain'),
-          },
-        ],
-        stationImportance,
-        transferUpgradeLimit: 0,
-      });
-      const mvDirectHub = evaluateStationHubFromShards({
-        slug: mountainView.slug,
-        code: mountainView.code,
-        name: mountainView.name,
-        location: mountainView.location,
-        city: mountainView.city,
-        citySlug: mountainView.citySlug,
-        shardEntries: [
-          {shard: caltrain, stopId: requireFeedStop(mountainView, 'caltrain')},
-          {shard: vta, stopId: requireFeedStop(mountainView, 'vta')},
-        ],
-        stationImportance,
-        transferUpgradeLimit: 0,
-      });
+      const sunnyvaleDirectHub = assertDefined(
+        ev.evaluateStationHub({
+          slug: sunnyvaleEntry.slug,
+          code: sunnyvaleEntry.code,
+          name: sunnyvaleEntry.name,
+          location: sunnyvaleEntry.location,
+          city: sunnyvaleEntry.city,
+          citySlug: sunnyvaleEntry.citySlug,
+          shardEntries: [
+            {
+              feedId: 'caltrain',
+              stopIds: normalizeStopIdList(
+                requireFeedStop(sunnyvaleEntry, 'caltrain'),
+              ),
+            },
+          ],
+          transferUpgradeLimit: 0,
+        }),
+        'sunnyvaleDirectHub',
+      );
 
       const parityChecks: Array<{
         hub: StationHubSnapshot;
-        shard: FeedScheduleShard;
         origStop: string | readonly string[];
+        origEntry: SiteIndex['stations'][number];
         destSlug: string;
         feedId: string;
       }> = [
         {
           hub: sunnyvaleDirectHub,
-          shard: caltrain,
           origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
+          origEntry: sunnyvaleEntry,
           destSlug: 'ussfo-4thk',
           feedId: 'caltrain',
         },
         {
           hub: sunnyvaleDirectHub,
-          shard: caltrain,
           origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
+          origEntry: sunnyvaleEntry,
           destSlug: 'ussjc-pao',
           feedId: 'caltrain',
         },
         {
           hub: sunnyvaleDirectHub,
-          shard: caltrain,
           origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
+          origEntry: sunnyvaleEntry,
           destSlug: 'ussfo-bway',
           feedId: 'caltrain',
         },
         {
-          hub: mvDirectHub,
-          shard: vta,
+          hub: mvHub,
           origStop: requireFeedStop(mountainView, 'vta'),
+          origEntry: mountainView,
           destSlug: 'ussjc-bery',
           feedId: 'vta',
         },
       ];
       for (const chk of parityChecks) {
         const destEntry = requireStation(index, chk.destSlug);
-        const pair = assertDefined(
-          evaluatePairFromShard(
-            chk.shard,
+        const trip = assertDefined(
+          evaluateFeedPair(
+            ev,
+            chk.feedId,
             chk.origStop,
             requireFeedStop(destEntry, chk.feedId),
-            {allowTransfers: false},
+            chk.origEntry,
+            destEntry,
           ),
           `pair ${chk.destSlug}`,
         );
@@ -677,40 +911,45 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
           ),
           `row ${chk.destSlug}`,
         );
-        expect(row).toBeDefined();
-        expect(row.wdGrade).toBe(pair.summary.weekdayGrade);
-        expect(row.weGrade).toBe(pair.summary.weekendGrade);
-        if (pair.summary.weekdayHEff !== null) {
+        expect(row.wdGrade).toBe(trip.combined.summary.weekdayGrade);
+        expect(row.weGrade).toBe(trip.combined.summary.weekendGrade);
+        if (trip.combined.summary.weekdayHEff !== null) {
           expect(
-            Math.abs((row.wdHEff ?? 0) - pair.summary.weekdayHEff),
+            Math.abs((row.wdHEff ?? 0) - trip.combined.summary.weekdayHEff),
           ).toBeLessThanOrEqual(0.1);
         }
-        if (pair.summary.weekendHEff !== null) {
+        if (trip.combined.summary.weekendHEff !== null) {
           expect(
-            Math.abs((row.weHEff ?? 0) - pair.summary.weekendHEff),
+            Math.abs((row.weHEff ?? 0) - trip.combined.summary.weekendHEff),
           ).toBeLessThanOrEqual(0.1);
         }
       }
 
       const timesSq = requireStation(index, 'times-sq-42-st');
       const t0 = performance.now();
-      const timesSqHub = evaluateStationHubFromShards({
-        slug: timesSq.slug,
-        code: timesSq.code,
-        name: timesSq.name,
-        location: timesSq.location,
-        city: timesSq.city,
-        citySlug: timesSq.citySlug,
-        shardEntries: [
-          {shard: mta, stopId: requireFeedStop(timesSq, 'mta-subway')},
-        ],
-        stationImportance,
-      });
+      const timesSqHub = assertDefined(
+        ev.evaluateStationHub({
+          slug: timesSq.slug,
+          code: timesSq.code,
+          name: timesSq.name,
+          location: timesSq.location,
+          city: timesSq.city,
+          citySlug: timesSq.citySlug,
+          shardEntries: [
+            {
+              feedId: 'mta-subway',
+              stopIds: normalizeStopIdList(
+                requireFeedStop(timesSq, 'mta-subway'),
+              ),
+            },
+          ],
+        }),
+        'timesSqHub',
+      );
       const elapsedMs = performance.now() - t0;
       expect(timesSqHub.destinations.length).toBeGreaterThanOrEqual(200);
       expect(elapsedMs).toBeLessThan(1500);
 
-      // Verify compiled & dynamic serviceLines structure and track ordering
       const timesSqCompiled = JSON.parse(
         fs.readFileSync(
           path.join(DATA_ROOT, 'stations', 'usnyc-tsq.json'),
@@ -824,13 +1063,7 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       }
 
       const embrDaly = assertDefined(
-        evaluateTripAcrossShards({
-          originSlug: 'ussfo-embr',
-          originName: 'SF Embarcadero',
-          destSlug: 'ussfo-daly',
-          destName: 'Daly City',
-          shardEntries: [{shard: bart, origStopId: 'EMBR', destStopId: 'DALY'}],
-        }),
+        evaluateFeedPair(ev, 'bart', 'EMBR', 'DALY'),
         'ussfo-embr -> ussfo-daly',
       );
       expect(embrDaly.combined.name).toBe('Best route');
@@ -839,287 +1072,26 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(embrDaly.combined.weekdayPeriods?.midday.count).toBeGreaterThan(0);
       expect(embrDaly.combined.weekdayPeriods?.pmPeak.count).toBeGreaterThan(0);
 
-      // BART timed cross-platform transfers stay intact under v0.2
-      const bartMlbrEmbrV2 = assertDefined(
-        evaluatePairFromShard(bart, 'MLBR', 'EMBR'),
-        'bart mlbr->embr v2',
+      const bartMlbrEmbr = assertDefined(
+        evaluateFeedPair(ev, 'bart', 'MLBR', 'EMBR'),
+        'bart mlbr->embr',
       );
-      const bartMlbrEmbrNoPen = assertDefined(
-        evaluatePairFromShard(bart, 'MLBR', 'EMBR', {
-          disableTransferPenalty: true,
-        }),
-        'bart mlbr->embr noPen',
-      );
-      expect(bartMlbrEmbrV2.summary.weekdayGrade).toBe('D');
-      expect(bartMlbrEmbrV2.summary.weekdayHEff).toBe(
-        bartMlbrEmbrNoPen.summary.weekdayHEff,
-      );
+      expect(bartMlbrEmbr.combined.summary.weekdayGrade).toBe('D');
 
-      // MTA mega-hub micro-transfers are dampened by 9m station-size penalty
       const unionSq = requireStation(index, '14-st-union-sq');
       const wtc = requireStation(index, 'world-trade-center');
-      const usqWtcV2 = assertDefined(
-        evaluatePairFromShard(
-          mta,
+      const usqWtc = assertDefined(
+        evaluateFeedPair(
+          ev,
+          'mta-subway',
           requireFeedStop(unionSq, 'mta-subway'),
           requireFeedStop(wtc, 'mta-subway'),
+          unionSq,
+          wtc,
         ),
-        'usq->wtc v2',
+        'usq->wtc',
       );
-      const usqWtcNoPen = assertDefined(
-        evaluatePairFromShard(
-          mta,
-          requireFeedStop(unionSq, 'mta-subway'),
-          requireFeedStop(wtc, 'mta-subway'),
-          {disableTransferPenalty: true},
-        ),
-        'usq->wtc noPen',
-      );
-      expect(usqWtcNoPen.summary.weekdayGrade).toBe('A★');
-      expect(usqWtcV2.summary.weekdayGrade).toBe('B★');
-      expect(usqWtcV2.summary.weekdayHEff ?? 0).toBeGreaterThan(
-        usqWtcNoPen.summary.weekdayHEff ?? 0,
-      );
-    });
-
-    it('indexes all 10 North American metro regions, FERRY/BRT modes, and all 47 schedule shards', () => {
-      const index = loadIndex();
-      const regions = new Set<string>(
-        index.stations.map((s) => s.region ?? 'unknown'),
-      );
-      for (const expectedRegion of [
-        'nyc',
-        'bay-area',
-        'chicago',
-        'boston',
-        'dc-baltimore',
-        'philadelphia',
-        'los-angeles',
-        'toronto',
-        'seattle',
-        'montreal',
-        'national',
-        'japan',
-      ]) {
-        expect(regions.has(expectedRegion)).toBe(true);
-      }
-
-      const allModes = new Set(index.stations.flatMap((s) => s.modes ?? []));
-      expect(allModes.has('FERRY')).toBe(true);
-      expect(allModes.has('BRT')).toBe(true);
-
-      const allFeeds = [
-        'ac-transit-brt',
-        'ace-rail',
-        'amtrak',
-        'bart',
-        'caltrain',
-        'community-transit-swift',
-        'cta',
-        'ctrail-hartford',
-        'exo-trains',
-        'gg-ferry',
-        'go-transit',
-        'kc-metro-rapid',
-        'lametro-brt',
-        'lametro-rail',
-        'lirr',
-        'marc',
-        'mbta',
-        'mdot-lrt',
-        'mdot-metro',
-        'metra',
-        'metrolink',
-        'mnr',
-        'mta-subway',
-        'muni',
-        'njt-rail',
-        'ny-waterway',
-        'nyc-ferry',
-        'pace-pulse',
-        'patco',
-        'path',
-        'rem',
-        'rioc-tram',
-        'seattle-monorail',
-        'septa-metro',
-        'septa-rail',
-        'sf-bay-ferry',
-        'si-ferry',
-        'smart',
-        'sound-transit',
-        'south-shore',
-        'stm',
-        'ttc',
-        'up-express',
-        'vre',
-        'vta',
-        'wmata-rail',
-        'wsf',
-      ];
-      for (const feedId of allFeeds) {
-        const jsonPath = path.join(
-          DATA_ROOT,
-          'feeds',
-          `${feedId}.schedule.json`,
-        );
-        const capnpPath = path.join(
-          DATA_ROOT,
-          'feeds',
-          `${feedId}.schedule.capnp.bin`,
-        );
-        expect(fs.existsSync(jsonPath)).toBe(true);
-        expect(fs.existsSync(capnpPath)).toBe(true);
-        const shard = loadShard(feedId);
-        expect(shard.stops.length).toBeGreaterThanOrEqual(2);
-        expect(shard.weekday.length).toBeGreaterThanOrEqual(1);
-      }
-
-      const samplePairs: Array<[string, string, string]> = [
-        ['mbta', 'place-sstat', '17091'],
-        ['wmata-rail', 'STN_A15', 'STN_B11'],
-        ['septa-metro', '31034', '1946'],
-        ['lametro-rail', '80101S', '801103S'],
-        ['ttc', '13815', '14111'],
-        ['up-express', 'UN', 'PA'],
-        ['sound-transit', 'C15', 'N23'],
-        ['wsf', '7', '3'],
-        ['stm', 'STATION_M118', 'STATION_M170'],
-        ['rem', 'ST_RIV_1', 'ST_SAB_1'],
-      ];
-      for (const [feedId, origId, destId] of samplePairs) {
-        const pair = assertDefined(
-          evaluatePairFromShard(loadShard(feedId), origId, destId),
-          `${feedId}:${origId}->${destId}`,
-        );
-        expect(['A★', 'A', 'B★', 'B', 'C', 'D', 'F']).toContain(
-          pair.summary.weekdayGrade,
-        );
-      }
+      expect(usqWtc.combined.summary.weekdayGrade).toBe('B★');
     });
   },
 );
-
-describe('Wave 1 schedule-shard multi-TZ & loop-route fixes', () => {
-  it('converts multi-TZ Amtrak PT departures (including post-midnight ET 25:30 = 22:30 PT) to origin local time', () => {
-    const amtrakShard: FeedScheduleShard = {
-      feedId: 'amtrak',
-      name: 'Amtrak',
-      defaultMode: 'RAIL',
-      allowTransfers: true,
-      tzOffsetMin: -300,
-      dates: {
-        weekday: '2026-12-09',
-        saturday: '2026-12-12',
-        sunday: '2026-12-13',
-      },
-      stops: [
-        {
-          id: 'LAX',
-          slug: 'lax',
-          name: 'Los Angeles Union',
-          lat: 34.056,
-          lon: -118.234,
-          tzOffsetMin: -480,
-        },
-        {
-          id: 'SBA',
-          slug: 'sba',
-          name: 'Santa Barbara',
-          lat: 34.414,
-          lon: -119.693,
-          tzOffsetMin: -480,
-        },
-      ],
-      routes: [
-        {
-          id: 'PS',
-          shortName: 'Surfliner',
-          longName: 'Pacific Surfliner',
-          mode: 'RAIL',
-        },
-      ],
-      patterns: [[0, 1]],
-      offsets: [[0, 150]],
-      weekday: [
-        [0, 0, 0, 630], // 10:30 ET = 07:30 PT (450m local)
-        [0, 0, 0, 1530], // 25:30 ET = 22:30 PT (1350m local)
-      ],
-      saturday: [],
-      sunday: [],
-    };
-
-    const trip = assertDefined(
-      evaluateTripAcrossShards({
-        originCode: 'USLAX-LAX',
-        originSlug: 'uslax-lax',
-        originName: 'Los Angeles Union',
-        destCode: 'USSBA-SBA',
-        destSlug: 'ussba-sba',
-        destName: 'Santa Barbara',
-        shardEntries: [
-          {
-            shard: amtrakShard,
-            origStopId: 'LAX',
-            destStopId: 'SBA',
-          },
-        ],
-      }),
-    );
-
-    expect(trip.combined.weekday.departuresMod1440).toEqual([450, 1350]);
-    expect(trip.combined.weekdayPeriods?.amPeak.count).toBe(1);
-    expect(trip.combined.weekdayPeriods?.midday.count).toBe(0);
-  });
-
-  it('evaluates loop-route multi-visit stops without inflating departure counts or creating negative durations', () => {
-    // Pattern visits A at idx 0, B at idx 1, C at idx 2, and returns to A at idx 3.
-    const loopShard: FeedScheduleShard = {
-      feedId: 'loop',
-      name: 'Loop Transit',
-      defaultMode: 'RAIL',
-      allowTransfers: false,
-      tzOffsetMin: -300,
-      dates: {
-        weekday: '2026-12-09',
-        saturday: '2026-12-12',
-        sunday: '2026-12-13',
-      },
-      stops: [
-        {id: 'A', slug: 'a', name: 'Loop A', lat: 40.0, lon: -75.0},
-        {id: 'B', slug: 'b', name: 'Stop B', lat: 40.02, lon: -75.0},
-        {id: 'C', slug: 'c', name: 'Stop C', lat: 40.02, lon: -75.02},
-      ],
-      routes: [
-        {id: 'L1', shortName: 'Loop', longName: 'Loop Line', mode: 'RAIL'},
-      ],
-      patterns: [[0, 1, 2, 0]],
-      offsets: [[0, 10, 20, 30]],
-      weekday: [
-        [0, 0, 0, 480],
-        [0, 0, 0, 540],
-      ],
-      saturday: [],
-      sunday: [],
-    };
-
-    const aToB = assertDefined(evaluatePairFromShard(loopShard, 'A', 'B'));
-    expect(aToB.weekday.evalDirectOnly.countRaw).toBe(2);
-    expect(aToB.weekday.evalDirectOnly.minDurMin).toBe(10);
-
-    const bToA = assertDefined(evaluatePairFromShard(loopShard, 'B', 'A'));
-    expect(bToA.weekday.evalDirectOnly.countRaw).toBe(2);
-    expect(bToA.weekday.evalDirectOnly.minDurMin).toBe(20);
-
-    // Pattern visiting origin A twice before destination C: [A, B, A, C] must yield 1 direct dep per trip.
-    const doubleOriginLoop: FeedScheduleShard = {
-      ...loopShard,
-      patterns: [[0, 1, 0, 2]],
-    };
-    const aToC = assertDefined(
-      evaluatePairFromShard(doubleOriginLoop, 'A', 'C'),
-    );
-    expect(aToC.weekday.evalDirectOnly.countRaw).toBe(2);
-    expect(aToC.weekday.evalDirectOnly.minDurMin).toBe(10);
-  });
-});

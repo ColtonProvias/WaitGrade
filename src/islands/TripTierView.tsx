@@ -231,7 +231,7 @@ export function TripTierView({
           : 'saturday';
   const focusedWeekendCells = weekendPeriods[focusedWeekendDay];
 
-  const isCurated = /curated/i.test(trip.source ?? '');
+  const isCurated = trip.sourceKind === 'curated-estimate';
   const isHaversineEst = trip.distanceSource === '1.2x_haversine';
   const distMiles = (trip.distanceKm * 0.621371).toFixed(1);
   const distText = isHaversineEst
@@ -802,7 +802,7 @@ export function TripTierView({
           testimonyCitation={testimonyCitation}
         />
 
-        {/* Quiet Footer Row */}
+        {/* Quiet Footer Navigation */}
         <div class="trip-footer-links">
           <div class="trip-footer-actions">
             <a href={`/station/${trip.originSlug}`} class="link">
@@ -811,29 +811,6 @@ export function TripTierView({
             <span aria-hidden="true">·</span>
             <a href={`/station/${trip.destSlug}`} class="link">
               {trip.destName} departures <span aria-hidden="true">→</span>
-            </a>
-          </div>
-          <div class="trip-footer-actions">
-            <a
-              href={`/badge/trip/${trip.originSlug}/${trip.destSlug}.svg${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
-              class="link trip-footer-link"
-            >
-              Embed badge
-            </a>
-            <span aria-hidden="true">·</span>
-            <a
-              href={`/api/v1/trip/${trip.originSlug}/${trip.destSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
-              class="link trip-footer-link"
-            >
-              JSON
-            </a>
-            <span aria-hidden="true">·</span>
-            <a href="/sources" class="link trip-footer-link">
-              Data sources
-            </a>
-            <span aria-hidden="true">·</span>
-            <a href="/about" class="link trip-footer-link">
-              How grades work
             </a>
           </div>
         </div>

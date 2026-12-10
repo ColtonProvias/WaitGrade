@@ -66,13 +66,18 @@ pub fn format_ymd_days(days: i64) -> String {
     format!("{y:04}{m:02}{d:02}")
 }
 
-/// Returns today's current UTC calendar date formatted as `YYYY-MM-DD`.
-pub fn today_utc_iso() -> String {
+/// Returns today's current UTC epoch days (`0 = 1970-01-01`).
+pub fn today_utc_days() -> i64 {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs() as i64;
-    format_iso_days(secs.div_euclid(86_400))
+    secs.div_euclid(86_400)
+}
+
+/// Returns today's current UTC calendar date formatted as `YYYY-MM-DD`.
+pub fn today_utc_iso() -> String {
+    format_iso_days(today_utc_days())
 }
 
 #[cfg(test)]

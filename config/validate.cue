@@ -120,8 +120,9 @@ _foreignKeyChecks: {
 			}
 		}
 		for idx, ft in reg.featuredTrips {
-			"trip_orig:\(rKey):\(idx)": string & _stationOwners[ft.origin]
-			"trip_dest:\(rKey):\(idx)": string & _stationOwners[ft.dest]
+			"trip_distinct:\(rKey):\(idx)": true & (ft.origin != ft.dest)
+			"trip_orig:\(rKey):\(idx)":     string & _stationOwners[ft.origin]
+			"trip_dest:\(rKey):\(idx)":     string & _stationOwners[ft.dest]
 			if ft.comparisons != _|_ {
 				for cIdx, comp in ft.comparisons {
 					"comp_o:\(rKey):\(idx):\(cIdx)": string & _stationOwners[comp[0]]
@@ -142,8 +143,9 @@ _foreignKeyChecks: {
 		}
 		if cur.trips != _|_ {
 			for tIdx, tr in cur.trips {
-				"cur_trip_o:\(cKey):\(tIdx)": string & _stationOwners[tr.originCode]
-				"cur_trip_d:\(cKey):\(tIdx)": string & _stationOwners[tr.destCode]
+				"cur_trip_distinct:\(cKey):\(tIdx)": true & (tr.originCode != tr.destCode)
+				"cur_trip_o:\(cKey):\(tIdx)":        string & _stationOwners[tr.originCode]
+				"cur_trip_d:\(cKey):\(tIdx)":        string & _stationOwners[tr.destCode]
 				if tr.comparisons != _|_ {
 					for cIdx, comp in tr.comparisons {
 						"cur_comp_o:\(cKey):\(tIdx):\(cIdx)": string & _stationOwners[comp[0]]
@@ -152,25 +154,71 @@ _foreignKeyChecks: {
 				}
 			}
 		}
-		if cur.supplementalDestinations != _|_ {
-			for dIdx, sup in cur.supplementalDestinations {
-				"cur_sup:\(cKey):\(dIdx)": string & _stationOwners[sup.stationCode]
-			}
-		}
 	}
 	for tIdx, tr in allTransfers {
 		"xfer_from:\(tIdx)": true & _validFeedIds[tr.fromFeed]
 		"xfer_to:\(tIdx)":   true & _validFeedIds[tr.toFeed]
+		if allFeeds[tr.fromFeed] != _|_ && allFeeds[tr.fromFeed].stopMerges != _|_ {
+			for mIdx, sm in allFeeds[tr.fromFeed].stopMerges {
+				"xfer_from_not_alias:\(tIdx):\(mIdx)": false & list.Contains(sm.aliases, tr.fromStopId)
+			}
+		}
+		if allFeeds[tr.toFeed] != _|_ && allFeeds[tr.toFeed].stopMerges != _|_ {
+			for mIdx, sm in allFeeds[tr.toFeed].stopMerges {
+				"xfer_to_not_alias:\(tIdx):\(mIdx)": false & list.Contains(sm.aliases, tr.toStopId)
+			}
+		}
+	}
+}
+
+// Curated destination/tripRef/serviceLine operatorSlug must reference one of the station's services[].slug
+_curatedOperatorChecks: {
+	for cKey, cur in allCurated {
+		if cur.stations != _|_ {
+			for sIdx, st in cur.stations {
+				let _svcSlugs = [for sv in st.services {sv.slug}]
+				for dIdx, dest in st.destinations {
+					"cur_dest_op:\(cKey):\(sIdx):\(dIdx)": true & list.Contains(_svcSlugs, dest.operatorSlug)
+				}
+				if st.tripRefs != _|_ {
+					for rIdx, tr in st.tripRefs {
+						"cur_ref_op:\(cKey):\(sIdx):\(rIdx)": true & list.Contains(_svcSlugs, tr.operatorSlug)
+					}
+				}
+				if st.serviceLines != _|_ {
+					for lIdx, sl in st.serviceLines {
+						"cur_line_op:\(cKey):\(sIdx):\(lIdx)": true & list.Contains(_svcSlugs, sl.operatorSlug)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Aliases must not collide with any canonical station code (case-insensitive)
+_stationOwnersLower: {
+	for c, _ in _stationOwners {
+		(strings.ToLower(c)): c
+	}
+}
+
+_aliasCollisionChecks: {
+	for alLow, _ in _aliasOwners {
+		"alias_not_canon:\(alLow)": true & (_stationOwnersLower[alLow] == _|_)
 	}
 }
 
 // Every city referenced in feed defaultCity or stopCities must exist in cityLocodeMap,
+// defaultLocode must match cityLocodeMap[defaultCity],
 // and stopCities must not reference alias stop IDs merged away by stopMerges
 _cityKeys: [for c, _ in cityLocodeMap {c}]
 
 _stopCityChecks: {
 	for fId, f in allFeeds {
 		"default_city:\(fId)": true & list.Contains(_cityKeys, f.defaultCity)
+		if cityLocodeMap[f.defaultCity] != _|_ {
+			"default_locode:\(fId)": f.defaultLocode & cityLocodeMap[f.defaultCity]
+		}
 		if f.stopCities != _|_ {
 			for sId, city in f.stopCities {
 				"stop_city:\(fId):\(sId)": true & list.Contains(_cityKeys, city)

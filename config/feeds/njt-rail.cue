@@ -8,13 +8,42 @@ feeds: "njt-rail": {
 	"mode":                  "RAIL"
 	"region":                "nyc"
 	"defaultCity":           "Newark, NJ"
-	"defaultLocode":         "USNYC"
+	"defaultLocode":         "USNWK"
 	"tzOffsetMin":           -300
 	"codePrefix":            "NJ"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"locationHint":          "New York & New Jersey · NJ Transit"
+	"branding": {
+		"keyMode": "longNameLower"
+		"defaultColor": "#005EA5"
+		"rules": [
+			{
+				"match": {
+					"routeShortNames": ["NJCLL"]
+				}
+				"shortName": "NJCL"
+			},
+			{
+				"match": {
+					"routeShortNames": ["BNTNM"]
+				}
+				"shortName": "BNTN"
+			},
+			{
+				"match": {
+					"routeShortNames": ["NEC"]
+				}
+				"color": "#CE2029"
+			},
+			{
+				"match": {
+					"routeShortNames": ["MNE", "MNEG"]
+				}
+				"color": "#007A3D"
+			},
+		]
+	}
 	"agencyName":            "NJ Transit Corporation (NJ Transit Rail)"
 	"agencyUrl":             "https://developer.njtransit.com/"
 	"termsUrl":              "https://developer.njtransit.com/terms/"

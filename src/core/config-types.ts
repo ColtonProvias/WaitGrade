@@ -17,7 +17,6 @@ export interface StopMergeConfig {
 export interface RouteTierConfig extends ServiceTierDefinition {
   routeIds: string[];
   routeNames?: string[];
-  splitOnMultiAgency?: boolean;
 }
 
 /** Optional authentication config for gated upstream GTFS feed downloads. */
@@ -26,6 +25,47 @@ export interface FeedAuthConfig {
   header?: string;
   queryParam?: string;
   prefix?: string;
+}
+
+/** Coarse rider-facing service class overriding GTFS mode inference. */
+export type ServiceClass = 'urban' | 'regional' | 'intercity' | 'long-distance';
+
+/** Strategy used by declarative route branding normalization rules. */
+export type BrandingKeyMode =
+  'routeId' | 'routeIdLower' | 'shortNameLower' | 'longNameLower';
+
+/** Selector matching GTFS routes inside a declarative branding rule. */
+export interface RouteBrandingMatch {
+  routeIds?: string[];
+  routeShortNames?: string[];
+  longNameContains?: string;
+}
+
+/** Declarative branding transformation rule for GTFS routes. */
+export interface RouteBrandingRule {
+  match: RouteBrandingMatch;
+  key?: string;
+  shortName?: string;
+  longName?: string;
+  color?: string;
+  textColor?: string;
+}
+
+/** Per-feed declarative route branding and ordering overrides exported from CUE. */
+export interface FeedBrandingConfig {
+  keyMode?: BrandingKeyMode;
+  collapseKey?: string;
+  defaultShortName?: string;
+  defaultLongName?: string;
+  preferLongName?: boolean;
+  shortNameSuffix?: string;
+  stripShortNameSuffixes?: string[];
+  stripLongNameSuffixes?: string[];
+  titleCaseLongName?: boolean;
+  defaultColor?: string;
+  defaultTextColor?: string;
+  shortNameOrder?: string[];
+  rules?: RouteBrandingRule[];
 }
 
 /** Declarative GTFS agency feed definition exported from CUE config. */
@@ -50,9 +90,13 @@ export interface FeedDataConfig {
   mergeTransfers?: boolean;
   mergeDirectionalStops?: boolean;
   stopMerges?: StopMergeConfig[];
-  autoIndexRail?: boolean;
+  autoIndexRail: boolean;
   defaultAllowTransfers: boolean;
-  locationHint?: string;
+  isMultiTimezone?: boolean;
+  defaultServiceClass?: ServiceClass;
+  directionalSlashTokens?: string[];
+  stripNameSuffixes?: string[];
+  branding?: FeedBrandingConfig;
   agencyName?: string;
   agencyUrl?: string;
   termsUrl?: string;
@@ -175,24 +219,6 @@ export interface CuratedTripConfig {
   comparisons?: Array<[string, string]>;
 }
 
-/** Supplemental non-GTFS row merged onto an existing GTFS station snapshot. */
-export interface CuratedSupplementalDestConfig {
-  stationCode: string;
-  destCode?: string;
-  destSlug: string;
-  destName: string;
-  distanceKm: number;
-  durMin: number;
-  operator: string;
-  operatorSlug: string;
-  mode: ModeCode;
-  routeLabel: string;
-  note?: string;
-  isPartWeek?: boolean;
-  wdDeps: PiecewiseDepSpec;
-  wkDeps: PiecewiseDepSpec;
-}
-
 /** Curated data bundle exported from CUE config. */
 export interface CuratedDataConfig {
   id?: string;
@@ -205,7 +231,6 @@ export interface CuratedDataConfig {
   region: RegionId;
   stations?: CuratedStationConfig[];
   trips?: CuratedTripConfig[];
-  supplementalDestinations?: CuratedSupplementalDestConfig[];
 }
 
 /** Walkable or complex cross-feed transfer override exported from CUE config. */

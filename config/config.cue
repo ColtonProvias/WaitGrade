@@ -274,4 +274,5 @@ cityLocodeMap: {
 	"Shaw Island, WA":                "USSHW"
 	"Coupeville, WA":                 "USCPV"
 	"Port Townsend, WA":              "USPTW"
+	"United States":                  "USAMR"
 }

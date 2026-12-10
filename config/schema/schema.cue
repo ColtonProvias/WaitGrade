@@ -18,14 +18,47 @@ package schema
 	name?:   string & !=""
 })
 
+#ServiceClass: "urban" | "regional" | "intercity" | "long-distance"
+
+#BrandingKeyMode: "routeId" | "routeIdLower" | "shortNameLower" | "longNameLower"
+
+#RouteBrandingMatch: close({
+	routeIds?:         [...(string & !="")]
+	routeShortNames?:  [...(string & !="")]
+	longNameContains?: string & !=""
+})
+
+#RouteBrandingRule: close({
+	match:      #RouteBrandingMatch
+	key?:       string & !=""
+	shortName?: string & !=""
+	longName?:  string
+	color?:     #HexColor
+	textColor?: #HexColor
+})
+
+#FeedBrandingConfig: close({
+	keyMode?:                #BrandingKeyMode
+	collapseKey?:            string & !=""
+	defaultShortName?:       string & !=""
+	defaultLongName?:        string & !=""
+	preferLongName?:         bool
+	shortNameSuffix?:        string & !=""
+	stripShortNameSuffixes?: [...(string & !="")]
+	stripLongNameSuffixes?:  [...(string & !="")]
+	titleCaseLongName?:      bool
+	defaultColor?:           #HexColor
+	defaultTextColor?:       #HexColor
+	shortNameOrder?:         [...(string & !="")]
+	rules?:                  [...#RouteBrandingRule]
+})
+
 #RouteTier: close({
-	slug:                string & !=""
-	name:                string & !=""
-	tagline:             string & !=""
-	badgeNote?:          string
-	routeIds:            [string & !="", ...(string & !="")]
-	routeNames?:         [...(string & !="")]
-	splitOnMultiAgency?: bool
+	slug:        string & !=""
+	name:        string & !=""
+	tagline:     string & !=""
+	routeIds:    [string & !="", ...(string & !="")]
+	routeNames?: [...(string & !="")]
 })
 
 #FeedAuthConfig: close({
@@ -36,40 +69,44 @@ package schema
 })
 
 #FeedConfig: close({
-	id:                     string & =~"^[a-z0-9-]+$"
-	file:                   string & =~"\\.zip$"
-	url?:                   string & =~"^https?://"
-	name:                   string & !=""
-	mode:                   #ModeCode
-	region:                 #RegionId
-	defaultCity:            string & !=""
-	defaultLocode:          #Locode
-	tzOffsetMin:            int & >=-720 & <=840
-	codePrefix?:            string
-	railOnly:               bool
-	excludeRouteTypes?:     [...(string & !="")]
-	includeRouteIds?:       [...(string & !="")]
-	includeRouteShortNames?: [...(string & !="")]
-	brtRouteIds?:           [...(string & !="")]
-	brtRouteShortNames?:    [...(string & !="")]
-	auth?:                  #FeedAuthConfig
-	mergeTransfers?:        bool
-	mergeDirectionalStops?: bool
-	stopMerges?:            [...#StopMerge]
-	autoIndexRail?:         bool
-	defaultAllowTransfers:  bool
-	locationHint?:          string
-	agencyName?:            string & !=""
-	agencyUrl?:             string & =~"^https?://"
-	termsUrl?:              string & =~"^https?://"
-	licenseName?:           string & !=""
-	attributionText?:       string & !=""
-	requiredDisclaimer?:    string & !=""
-	hostProvider?:          string & !=""
-	feedKind?:              "gtfs-static-regular" | "gtfs-static-supplemented"
-	routeTiers?:            [...#RouteTier]
-	stopCities?:            {[string]: string & !=""}
-	stopLocodes?:           {[string]: #Locode}
+	id:                       string & =~"^[a-z0-9-]+$"
+	file:                     string & =~"\\.zip$"
+	url?:                     string & =~"^https?://"
+	name:                     string & !=""
+	mode:                     #ModeCode
+	region:                   #RegionId
+	defaultCity:              string & !=""
+	defaultLocode:            #Locode
+	tzOffsetMin:              int & >=-720 & <=840
+	codePrefix?:              string
+	railOnly:                 bool | *true
+	excludeRouteTypes?:       [...(string & !="")]
+	includeRouteIds?:         [...(string & !="")]
+	includeRouteShortNames?:  [...(string & !="")]
+	brtRouteIds?:             [...(string & !="")]
+	brtRouteShortNames?:      [...(string & !="")]
+	auth?:                    #FeedAuthConfig
+	mergeTransfers?:          bool
+	mergeDirectionalStops?:   bool
+	stopMerges?:              [...#StopMerge]
+	autoIndexRail:            bool | *true
+	defaultAllowTransfers:    bool
+	isMultiTimezone?:         bool
+	defaultServiceClass?:     #ServiceClass
+	directionalSlashTokens?:  [...(string & !="")]
+	stripNameSuffixes?:       [...(string & !="")]
+	branding?:                #FeedBrandingConfig
+	agencyName?:               string & !=""
+	agencyUrl?:               string & =~"^https?://"
+	termsUrl?:                string & =~"^https?://"
+	licenseName?:             string & !=""
+	attributionText?:         string & !=""
+	requiredDisclaimer?:      string & !=""
+	hostProvider?:            string & !=""
+	feedKind?:                "gtfs-static-regular" | "gtfs-static-supplemented"
+	routeTiers?:              [...#RouteTier]
+	stopCities?:              {[string]: string & !=""}
+	stopLocodes?:             {[string]: #Locode}
 })
 
 #TransferKind: "in-station" | "same-complex" | "street-walk"
@@ -217,33 +254,15 @@ package schema
 	comparisons?: [...#ComparisonPair]
 })
 
-#CuratedSupplementalDestConfig: close({
-	stationCode:  #StationCode
-	destCode?:    #StationCode
-	destSlug:     string & !=""
-	destName:     string & !=""
-	distanceKm:   number & >0
-	durMin:       number & >0
-	operator:     string & !=""
-	operatorSlug: string & !=""
-	mode:         #ModeCode
-	routeLabel:   string & !=""
-	note?:        string
-	isPartWeek?:  bool
-	wdDeps:       #PiecewiseDepSpec
-	wkDeps:       #PiecewiseDepSpec
-})
-
 #CuratedConfig: close({
-	id?:                       string & =~"^[a-z0-9-]+$"
-	datasetName?:              string & !=""
-	sourceKind?:               "curated-estimate"
-	timetableEdition?:         string & !=""
-	sourceUrl?:                string & =~"^https?://"
-	scopeNote?:                string & !=""
-	disclaimer?:               string & !=""
-	region:                    #RegionId
-	stations?:                 [...#CuratedStationConfig]
-	trips?:                    [...#CuratedTripConfig]
-	supplementalDestinations?: [...#CuratedSupplementalDestConfig]
+	id?:               string & =~"^[a-z0-9-]+$"
+	datasetName?:      string & !=""
+	sourceKind?:       "curated-estimate"
+	timetableEdition?: string & !=""
+	sourceUrl?:        string & =~"^https?://"
+	scopeNote?:        string & !=""
+	disclaimer?:       string & !=""
+	region:            #RegionId
+	stations?:         [...#CuratedStationConfig]
+	trips?:            [...#CuratedTripConfig]
 })
