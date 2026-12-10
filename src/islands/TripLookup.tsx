@@ -90,6 +90,10 @@ export function TripLookup({
     Readonly<Record<string, {readonly name: string}>> | undefined
   >(feedMeta);
 
+  const [indexLoading, setIndexLoading] = useState(false);
+  const [indexError, setIndexError] = useState(false);
+  const [indexAttempt, setIndexAttempt] = useState(0);
+
   useEffect(() => {
     if (feedGraph) {
       setActiveFeedGraph(feedGraph);
@@ -104,13 +108,20 @@ export function TripLookup({
 
   useEffect(() => {
     let active = true;
+    setIndexLoading(true);
+    setIndexError(false);
     loadClientSiteIndex().then((payload) => {
-      if (!active || !payload) {
+      if (!active) {
         return;
       }
-      if (payload.stations.length > 0) {
-        setAllStations(payload.stations);
+      if (!payload || payload.stations.length === 0) {
+        setIndexError(true);
+        setIndexLoading(false);
+        return;
       }
+      setIndexError(false);
+      setIndexLoading(false);
+      setAllStations(payload.stations);
       if (payload.featuredTrips.length > 0) {
         setAllTrips(payload.featuredTrips);
       }
@@ -124,7 +135,7 @@ export function TripLookup({
     return () => {
       active = false;
     };
-  }, []);
+  }, [indexAttempt]);
 
   const formatAgencyLabel = (station: LookupStationOption): string => {
     if (station.services && station.services.length > 0) {
@@ -155,13 +166,15 @@ export function TripLookup({
   );
   const [originEditing, setOriginEditing] = useState(false);
   const [originOpen, setOriginOpen] = useState(false);
-  const [originActiveIdx, setOriginActiveIdx] = useState(0);
+  const [originActiveIdx, setOriginActiveIdx] = useState(-1);
+  const [originNavigated, setOriginNavigated] = useState(false);
 
   const [destSlug, setDestSlug] = useState(initialDest);
   const [destInput, setDestInput] = useState(initialDestStation?.name ?? '');
   const [destEditing, setDestEditing] = useState(false);
   const [destOpen, setDestOpen] = useState(false);
-  const [destActiveIdx, setDestActiveIdx] = useState(0);
+  const [destActiveIdx, setDestActiveIdx] = useState(-1);
+  const [destNavigated, setDestNavigated] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
   const originWrapRef = useRef<HTMLDivElement>(null);
@@ -195,7 +208,7 @@ export function TripLookup({
   ]);
 
   useEffect(() => {
-    if (!originOpen) {
+    if (!originOpen || originActiveIdx < 0) {
       return;
     }
     const el = document.getElementById(`lookup-origin-opt-${originActiveIdx}`);
@@ -203,7 +216,7 @@ export function TripLookup({
   }, [originOpen, originActiveIdx]);
 
   useEffect(() => {
-    if (!destOpen) {
+    if (!destOpen || destActiveIdx < 0) {
       return;
     }
     const el = document.getElementById(`lookup-dest-opt-${destActiveIdx}`);
@@ -220,6 +233,8 @@ export function TripLookup({
       ) {
         setOriginOpen(false);
         setOriginEditing(false);
+        setOriginActiveIdx(-1);
+        setOriginNavigated(false);
       }
       if (
         destWrapRef.current &&
@@ -228,6 +243,8 @@ export function TripLookup({
       ) {
         setDestOpen(false);
         setDestEditing(false);
+        setDestActiveIdx(-1);
+        setDestNavigated(false);
       }
     };
     document.addEventListener('pointerdown', handlePointerDown);
@@ -328,7 +345,8 @@ export function TripLookup({
     setOriginInput(station.name);
     setOriginEditing(false);
     setOriginOpen(false);
-    setOriginActiveIdx(0);
+    setOriginActiveIdx(-1);
+    setOriginNavigated(false);
     setSubmitError('');
 
     if (destSlug) {
@@ -367,7 +385,8 @@ export function TripLookup({
     setDestInput(station.name);
     setDestEditing(false);
     setDestOpen(false);
-    setDestActiveIdx(0);
+    setDestActiveIdx(-1);
+    setDestNavigated(false);
     setSubmitError('');
   };
 
@@ -384,11 +403,15 @@ export function TripLookup({
     setOriginInput(prevDestInput);
     setOriginEditing(false);
     setOriginOpen(false);
+    setOriginActiveIdx(-1);
+    setOriginNavigated(false);
 
     setDestSlug(prevOrigSlug);
     setDestInput(prevOrigInput);
     setDestEditing(false);
     setDestOpen(false);
+    setDestActiveIdx(-1);
+    setDestNavigated(false);
     setSubmitError('');
   };
 
@@ -422,8 +445,9 @@ export function TripLookup({
     return ranked[0]?.s.slug ?? '';
   };
 
-  const handleSubmit = (e: Event) => {
-    e.preventDefault();
+  const isStationMode = !isCompact && lookupTab === 'station';
+
+  const submitLookup = () => {
     setSubmitError('');
     const resolvedOrigin = resolveSlugFromInput(
       originSlug,
@@ -447,12 +471,8 @@ export function TripLookup({
 
     const trimmedDest = destInput.trim();
     if (!trimmedDest) {
-      if (isCompact) {
-        window.location.href = `/station/${resolvedOrigin}`;
-      } else {
-        setSubmitError('Select a destination station to compare a trip.');
-        destInputRef.current?.focus();
-      }
+      setSubmitError('Select a destination station to compare a trip.');
+      destInputRef.current?.focus();
       return;
     }
 
@@ -472,17 +492,18 @@ export function TripLookup({
       return;
     }
 
-    if (isCompact) {
-      window.location.href = `/station/${resolvedOrigin}`;
-      return;
-    }
-
+    const resolvedOriginStation = stationBySlug.get(resolvedOrigin);
     setSubmitError(
-      originStation
-        ? `No connected route from ${originStation.name} matches "${trimmedDest}". Clear the origin or pick from suggestions.`
+      resolvedOriginStation
+        ? `No connected route from ${resolvedOriginStation.name} matches "${trimmedDest}". Clear the origin or pick from suggestions.`
         : 'Select a matching destination station from the list.',
     );
     destInputRef.current?.focus();
+  };
+
+  const handleSubmit = (e: Event) => {
+    e.preventDefault();
+    submitLookup();
   };
 
   const createKeyDownHandler =
@@ -490,23 +511,56 @@ export function TripLookup({
       items: readonly LookupStationOption[],
       open: boolean,
       activeIdx: number,
+      editing: boolean,
+      navigated: boolean,
       setOpen: (v: boolean) => void,
+      setEditing: (v: boolean) => void,
       setActiveIdx: (fn: (prev: number) => number) => void,
+      setNavigated: (v: boolean) => void,
       onPick: (st: LookupStationOption) => void,
     ) =>
     (e: KeyboardEvent) => {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setOpen(true);
-        setActiveIdx((i) => Math.min(items.length - 1, i + 1));
+        if (items.length === 0) {
+          setActiveIdx(() => -1);
+          return;
+        }
+        setNavigated(true);
+        setActiveIdx((i) => (i < 0 ? 0 : Math.min(items.length - 1, i + 1)));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setActiveIdx((i) => Math.max(0, i - 1));
-      } else if (e.key === 'Enter' && open && items.length > 0) {
-        e.preventDefault();
-        onPick(items[Math.min(activeIdx, items.length - 1)]);
-      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        if (items.length === 0) {
+          setActiveIdx(() => -1);
+          return;
+        }
+        setNavigated(true);
+        setActiveIdx((i) => (i <= 0 ? 0 : i - 1));
+      } else if (e.key === 'Enter') {
+        if (
+          open &&
+          items.length > 0 &&
+          activeIdx >= 0 &&
+          activeIdx < items.length &&
+          (editing || navigated)
+        ) {
+          e.preventDefault();
+          onPick(items[activeIdx]);
+        } else {
+          e.preventDefault();
+          setOpen(false);
+          setEditing(false);
+          setNavigated(false);
+          submitLookup();
+        }
+      } else if (e.key === 'Escape') {
         setOpen(false);
+        setNavigated(false);
+      } else if (e.key === 'Tab') {
+        setOpen(false);
+        setEditing(false);
+        setNavigated(false);
       }
     };
 
@@ -514,8 +568,12 @@ export function TripLookup({
     originSuggestions.items,
     originOpen,
     originActiveIdx,
+    originEditing,
+    originNavigated,
     setOriginOpen,
+    setOriginEditing,
     setOriginActiveIdx,
+    setOriginNavigated,
     selectOrigin,
   );
 
@@ -523,10 +581,25 @@ export function TripLookup({
     destSuggestions.items,
     destOpen,
     destActiveIdx,
+    destEditing,
+    destNavigated,
     setDestOpen,
+    setDestEditing,
     setDestActiveIdx,
+    setDestNavigated,
     selectDest,
   );
+
+  const switchLookupTab = (next: 'trip' | 'station') => {
+    setLookupTab(next);
+    setSubmitError('');
+    if (next === 'station') {
+      setDestOpen(false);
+      setDestEditing(false);
+      setDestActiveIdx(-1);
+      setDestNavigated(false);
+    }
+  };
 
   const handleTabKeyDown = (e: KeyboardEvent) => {
     if (
@@ -544,7 +617,7 @@ export function TripLookup({
       } else {
         next = lookupTab === 'trip' ? 'station' : 'trip';
       }
-      setLookupTab(next);
+      switchLookupTab(next);
       if (next === 'trip') {
         tripTabRef.current?.focus();
       } else {
@@ -553,7 +626,6 @@ export function TripLookup({
     }
   };
 
-  const isStationMode = !isCompact && lookupTab === 'station';
   const compactCls = isCompact ? ' is-compact' : '';
   const hasOrigin = Boolean(originSlug || originInput.trim());
   const hasDest = Boolean(destSlug || destInput.trim());
@@ -594,7 +666,10 @@ export function TripLookup({
             setOriginSlug('');
             setOriginInput('');
             setOriginEditing(true);
-            setDestActiveIdx(0);
+            setOriginActiveIdx(-1);
+            setOriginNavigated(false);
+            setDestActiveIdx(-1);
+            setDestNavigated(false);
             setSubmitError('');
             destInputRef.current?.focus();
           }}
@@ -619,7 +694,9 @@ export function TripLookup({
               ? 'Search station name or code...'
               : 'Search origin station...'
           }
-          clearAriaLabel="Clear origin station"
+          clearAriaLabel={
+            isStationMode ? 'Clear station' : 'Clear origin station'
+          }
           inputValue={originInput}
           selectedSlug={originSlug}
           open={originOpen}
@@ -634,13 +711,13 @@ export function TripLookup({
           onBlurOutside={() => {
             setOriginOpen(false);
             setOriginEditing(false);
+            setOriginActiveIdx(-1);
+            setOriginNavigated(false);
           }}
-          onFocusInput={(e) => {
+          onFocusInput={() => {
             setOriginOpen(true);
-            setOriginActiveIdx(0);
-            if (!originEditing) {
-              (e.currentTarget as HTMLInputElement).select();
-            }
+            setOriginActiveIdx(originEditing ? 0 : -1);
+            setOriginNavigated(false);
           }}
           onClickInput={() => setOriginOpen(true)}
           onInputText={(val) => {
@@ -648,6 +725,7 @@ export function TripLookup({
             setOriginEditing(true);
             setOriginOpen(true);
             setOriginActiveIdx(0);
+            setOriginNavigated(false);
             setSubmitError('');
             const qNorm = normalizeSearchText(val);
             if (!qNorm) {
@@ -664,6 +742,7 @@ export function TripLookup({
             setOriginEditing(true);
             setOriginOpen(true);
             setOriginActiveIdx(0);
+            setOriginNavigated(false);
             setSubmitError('');
             originInputRef.current?.focus();
           }}
@@ -706,13 +785,13 @@ export function TripLookup({
               onBlurOutside={() => {
                 setDestOpen(false);
                 setDestEditing(false);
+                setDestActiveIdx(-1);
+                setDestNavigated(false);
               }}
-              onFocusInput={(e) => {
+              onFocusInput={() => {
                 setDestOpen(true);
-                setDestActiveIdx(0);
-                if (!destEditing) {
-                  (e.currentTarget as HTMLInputElement).select();
-                }
+                setDestActiveIdx(destEditing ? 0 : -1);
+                setDestNavigated(false);
               }}
               onClickInput={() => setDestOpen(true)}
               onInputText={(val) => {
@@ -720,6 +799,7 @@ export function TripLookup({
                 setDestEditing(true);
                 setDestOpen(true);
                 setDestActiveIdx(0);
+                setDestNavigated(false);
                 setSubmitError('');
                 const qNorm = normalizeSearchText(val);
                 if (!qNorm) {
@@ -739,6 +819,7 @@ export function TripLookup({
                 setDestEditing(true);
                 setDestOpen(true);
                 setDestActiveIdx(0);
+                setDestNavigated(false);
                 setSubmitError('');
                 destInputRef.current?.focus();
               }}
@@ -754,6 +835,26 @@ export function TripLookup({
           </button>
         )}
       </div>
+
+      {indexError && (
+        <div
+          role="alert"
+          class={`lookup-error lookup-error--index${compactCls}`}
+        >
+          <span>
+            Unable to load the full station directory. Featured stations remain
+            searchable — retry when back online.
+          </span>
+          <button
+            type="button"
+            disabled={indexLoading}
+            onClick={() => setIndexAttempt((n) => n + 1)}
+            class="lookup-retry-btn"
+          >
+            {indexLoading ? 'Retrying...' : 'Retry'}
+          </button>
+        </div>
+      )}
 
       {submitError && (
         <div role="alert" class={`lookup-error${compactCls}`}>
@@ -803,10 +904,7 @@ export function TripLookup({
             aria-controls="tl-panel-lookup"
             onKeyDown={handleTabKeyDown}
             class={`tl-tab${lookupTab === 'trip' ? ' is-active' : ''}`}
-            onClick={() => {
-              setLookupTab('trip');
-              setSubmitError('');
-            }}
+            onClick={() => switchLookupTab('trip')}
           >
             Trip
           </button>
@@ -820,10 +918,7 @@ export function TripLookup({
             aria-controls="tl-panel-lookup"
             onKeyDown={handleTabKeyDown}
             class={`tl-tab${lookupTab === 'station' ? ' is-active' : ''}`}
-            onClick={() => {
-              setLookupTab('station');
-              setSubmitError('');
-            }}
+            onClick={() => switchLookupTab('station')}
           >
             Station
           </button>

@@ -144,9 +144,15 @@ export function StationLineCard({
       >
         <div class={`sb-branch-bar${isBefore ? ' sb-branch-bar--before' : ''}`}>
           <span class="sb-branch-label">
-            {isBefore
-              ? `From ${branch.directionLabel}`
-              : `→ Toward ${branch.directionLabel}`}{' '}
+            {isBefore ? (
+              <>
+                <span aria-hidden="true">←</span> Toward {branch.directionLabel}
+              </>
+            ) : (
+              <>
+                <span aria-hidden="true">→</span> Toward {branch.directionLabel}
+              </>
+            )}{' '}
             · {displayRows.length} {displayRows.length === 1 ? 'stop' : 'stops'}
           </span>
           {showHeaderCols && (
@@ -249,57 +255,65 @@ export function StationLineCard({
     );
   };
 
-  return (
-    <section class="web-card sb-card">
-      <button
-        type="button"
-        aria-expanded={canCollapse ? isOpen : undefined}
-        onClick={() => {
-          if (canCollapse) {
-            onToggleOpen();
-          }
-        }}
-        class={`sb-line-head-btn${canCollapse ? ' is-collapsible' : ''}`}
-      >
-        <span class="sb-line-head-left">
-          {renderLineBadge(line)}
-          <span class="island-flex-min0 sb-line-head-meta">
-            <span class="sb-line-title">{heading}</span>
-            <span class="sb-line-sub">
-              {uniqueStopCount} {uniqueStopCount === 1 ? 'stop' : 'stops'}
-              {dirSummary ? ` · ${dirSummary}` : ''}
-            </span>
+  const panelId = `sb-line-panel-${line.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+  const headContent = (
+    <>
+      <span class="sb-line-head-left">
+        {renderLineBadge(line)}
+        <span class="island-flex-min0 sb-line-head-meta">
+          <span class="sb-line-title">{heading}</span>
+          <span class="sb-line-sub">
+            {uniqueStopCount} {uniqueStopCount === 1 ? 'stop' : 'stops'}
+            {dirSummary ? ` · ${dirSummary}` : ''}
           </span>
         </span>
+      </span>
 
-        <span class="sb-line-head-right">
-          {bestRow && (
-            <span
-              dangerouslySetInnerHTML={{
-                __html: renderBadgeHtml({
-                  wd: bestRow.wdGrade,
-                  we: bestRow.weGrade,
-                  size: 'compact',
-                  lockup: 'none',
-                  condense: shouldCondenseDaily(
-                    bestRow.wdGrade,
-                    bestRow.weGrade,
-                  ),
-                  width: 'fixed',
-                }),
-              }}
-            />
-          )}
-          {canCollapse && (
-            <span class="mono sb-line-caret" aria-hidden="true">
-              {isOpen ? '▾' : '▸'}
-            </span>
-          )}
-        </span>
-      </button>
+      <span class="sb-line-head-right">
+        {bestRow && (
+          <span
+            dangerouslySetInnerHTML={{
+              __html: renderBadgeHtml({
+                wd: bestRow.wdGrade,
+                we: bestRow.weGrade,
+                size: 'compact',
+                lockup: 'none',
+                condense: shouldCondenseDaily(bestRow.wdGrade, bestRow.weGrade),
+                width: 'fixed',
+              }),
+            }}
+          />
+        )}
+        {canCollapse && (
+          <span class="mono sb-line-caret" aria-hidden="true">
+            {isOpen ? '▾' : '▸'}
+          </span>
+        )}
+      </span>
+    </>
+  );
+
+  return (
+    <section class="web-card sb-card">
+      {canCollapse ? (
+        <h3 class="sb-line-heading">
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            onClick={onToggleOpen}
+            class="sb-line-head-btn is-collapsible"
+          >
+            {headContent}
+          </button>
+        </h3>
+      ) : (
+        <h3 class="sb-line-heading sb-line-head-static">{headContent}</h3>
+      )}
 
       {isOpen && (
-        <div class="sb-branches-wrap">
+        <div id={panelId} class="sb-branches-wrap">
           {beforeBranches.map((br, bIdx) =>
             renderBranchBlock(br, true, bIdx === 0, bIdx === 0, false),
           )}

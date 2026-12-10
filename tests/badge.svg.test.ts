@@ -204,4 +204,82 @@ describe('WaitGrade SVG badge & schedule bar generator', () => {
     });
     expect(hasIllegalXmlCtrl).toBe(false);
   });
+
+  it('renders spoken 24/7 aria labels and sublabels for ★ grades and bottom hero parity', () => {
+    const html247 = renderBadgeHtml({
+      wd: 'A★',
+      we: 'F★',
+      wdSub: 'every ~4m',
+      weSub: 'hourly',
+    });
+    expect(html247).toContain(
+      'aria-label="WaitGrade Weekday A 24/7 (every ~4m), Weekend F 24/7 (hourly)"',
+    );
+
+    const svg247 = renderBadgeSvg({
+      wd: 'A★',
+      we: 'F★',
+      wdSub: 'every ~4m',
+      weSub: 'hourly',
+    });
+    expect(svg247).toContain(
+      '<title>WaitGrade Weekday A 24/7 (every ~4m), Weekend F 24/7 (hourly)</title>',
+    );
+
+    const splitBottomHtml = renderBadgeHtml({
+      wd: 'A',
+      we: 'C',
+      lockup: 'bottom',
+      size: 'hero',
+      wdSub: '~7m wait',
+      weSub: '~14m wait',
+    });
+    const splitBottomSvg = renderBadgeSvg({
+      wd: 'A',
+      we: 'C',
+      lockup: 'bottom',
+      size: 'hero',
+      wdSub: '~7m wait',
+      weSub: '~14m wait',
+    });
+    expect(splitBottomHtml).toContain('~7m wait');
+    expect(splitBottomHtml).toContain('~14m wait');
+    expect(splitBottomSvg).toContain('~7m wait');
+    expect(splitBottomSvg).toContain('~14m wait');
+
+    const condBottomHtml = renderBadgeHtml({
+      wd: 'A',
+      we: 'A',
+      lockup: 'bottom',
+      size: 'hero',
+      condense: true,
+      wdSub: '~5m',
+      weSub: '~6m',
+    });
+    const condBottomSvg = renderBadgeSvg({
+      wd: 'A',
+      we: 'A',
+      lockup: 'bottom',
+      size: 'hero',
+      condense: true,
+      wdSub: '~5m',
+      weSub: '~6m',
+    });
+    expect(condBottomHtml).toContain('~5m/~6m');
+    expect(condBottomSvg).toContain('~5m/~6m');
+  });
+
+  it('uses transitFirstLast for owl schedule bar summaries and supports hideAxis', () => {
+    const owlDeps = [15, 70, 305, 720, 1420];
+    const owlSvg = riderScheduleBarSvg(owlDeps, {
+      tier: 'Regional',
+      uid: 'owl_span',
+      hideAxis: true,
+    });
+    assertValidSvg(owlSvg);
+    expect(owlSvg).toContain('viewBox="0 0 520 46"');
+    expect(owlSvg).toContain('5 departures from 05:05 to 01:10');
+    expect(owlSvg).not.toContain('>00:00</text>');
+    expect(owlSvg).not.toContain('>12:00</text>');
+  });
 });

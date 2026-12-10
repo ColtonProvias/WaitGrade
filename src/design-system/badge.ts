@@ -233,11 +233,20 @@ function formatBadgeAriaLabel(
   wdG: string,
   weG: string,
   isCondensed: boolean,
+  wdSub = '',
+  weSub = '',
 ): string {
-  const fmtGradeText = (g: string) => (g === '—' ? 'No service' : g);
-  return isCondensed
-    ? `WaitGrade Daily ${fmtGradeText(wdG)}`
-    : `WaitGrade Weekday ${fmtGradeText(wdG)}, Weekend ${fmtGradeText(weG)}`;
+  const fmtGradeText = (g: string) => {
+    if (g === '—') {
+      return 'No service';
+    }
+    return g.endsWith('★') ? `${g.slice(0, -1)} 24/7` : g;
+  };
+  if (isCondensed) {
+    const sub = resolveCondensedSublabel(wdSub, weSub);
+    return `WaitGrade Daily ${fmtGradeText(wdG)}${sub ? ` (${sub})` : ''}`;
+  }
+  return `WaitGrade Weekday ${fmtGradeText(wdG)}${wdSub ? ` (${wdSub})` : ''}, Weekend ${fmtGradeText(weG)}${weSub ? ` (${weSub})` : ''}`;
 }
 
 function resolveCondensedSublabel(wdSub: string, weSub: string): string {
@@ -346,7 +355,7 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   const {bg: wdBg, fg: wdFg} = cellStyleForGrade(wdG, darkSurface);
   const {bg: weBg, fg: weFg} = cellStyleForGrade(weG, darkSurface);
   const isCondensed = condense && shouldCondenseDaily(wdG, weG);
-  const a11yAttrs = `role="img" aria-label="${xmlEsc(formatBadgeAriaLabel(wdG, weG, isCondensed))}"`;
+  const a11yAttrs = `role="img" aria-label="${xmlEsc(formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub))}"`;
 
   if (lockup === 'stack_right') {
     const spec =
@@ -408,8 +417,9 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
     const glyph = waitgradeGlyphSvg(spec.gsz, glyphOnDark);
 
     if (isCondensed) {
-      const subHtml = wdSub
-        ? `<span class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;">${xmlEsc(wdSub)}</span>`
+      const subTxt = resolveCondensedSublabel(wdSub, weSub);
+      const subHtml = subTxt
+        ? `<span class="mono" style="font-size:${subFs};font-weight:700;line-height:1.1;">${xmlEsc(subTxt)}</span>`
         : '';
       const topBox =
         size === 'hero'
@@ -525,7 +535,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
 
   const wdC = svgFill(wdG);
   const weC = svgFill(weG);
-  const titleText = formatBadgeAriaLabel(wdG, weG, isCondensed);
+  const titleText = formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub);
 
   if (lockup === 'stack_right') {
     const spec =
@@ -591,18 +601,32 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     const tabX = (topW - spec.tabW) / 2;
     const glyphX = (topW - spec.gsz) / 2;
     const glyphY = spec.cellH + (spec.tabH - spec.gsz) / 2;
+    const condSubTxt = resolveCondensedSublabel(wdSub, weSub);
+    const hasHeroCondSub = size === 'hero' && Boolean(condSubTxt);
+    const hasHeroWdSub = size === 'hero' && Boolean(wdSub);
+    const hasHeroWeSub = size === 'hero' && Boolean(weSub);
+    const baseY = spec.cellH / 2 + spec.gFs * 0.36;
 
     const topCells = isCondensed
       ? `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${wdC.fill}"/>` +
-        `<text x="${topW / 2}" y="${spec.cellH / 2 + spec.gFs * 0.36}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800">` +
-        `<tspan font-family="${MONO_FONT}" font-size="${spec.pFs}" font-weight="800">DAILY </tspan>${xmlEsc(wdG)}</text>`
+        `<text x="${topW / 2}" y="${hasHeroCondSub ? 26.5 : baseY}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800">` +
+        `<tspan font-family="${MONO_FONT}" font-size="${spec.pFs}" font-weight="800">DAILY </tspan>${xmlEsc(wdG)}</text>` +
+        (hasHeroCondSub
+          ? `<text x="${topW / 2}" y="40.5" text-anchor="middle" fill="${wdC.fg}" font-family="${MONO_FONT}" font-size="${spec.subFs}" font-weight="700">${xmlEsc(condSubTxt)}</text>`
+          : '')
       : `<rect x="0" y="0" width="${spec.cellW}" height="${spec.cellH}" fill="${wdC.fill}"/>` +
         `<rect x="${spec.cellW}" y="0" width="${spec.cellW}" height="${spec.cellH}" fill="${weC.fill}"/>` +
         `<line x1="${spec.cellW}" y1="0" x2="${spec.cellW}" y2="${spec.cellH}" stroke="${keyline}" stroke-width="1.5"/>` +
-        `<text x="${spec.cellW / 2}" y="${spec.cellH / 2 + spec.gFs * 0.36}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800">` +
+        `<text x="${spec.cellW / 2}" y="${hasHeroWdSub ? 26.5 : baseY}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800">` +
         `<tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">WD </tspan>${xmlEsc(wdG)}</text>` +
-        `<text x="${spec.cellW + spec.cellW / 2}" y="${spec.cellH / 2 + spec.gFs * 0.36}" text-anchor="middle" fill="${weC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800">` +
-        `<tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">WE </tspan>${xmlEsc(weG)}</text>`;
+        (hasHeroWdSub
+          ? `<text x="${spec.cellW / 2}" y="40.5" text-anchor="middle" fill="${wdC.fg}" font-family="${MONO_FONT}" font-size="${spec.subFs}" font-weight="700">${xmlEsc(wdSub)}</text>`
+          : '') +
+        `<text x="${spec.cellW + spec.cellW / 2}" y="${hasHeroWeSub ? 26.5 : baseY}" text-anchor="middle" fill="${weC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800">` +
+        `<tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">WE </tspan>${xmlEsc(weG)}</text>` +
+        (hasHeroWeSub
+          ? `<text x="${spec.cellW + spec.cellW / 2}" y="40.5" text-anchor="middle" fill="${weC.fg}" font-family="${MONO_FONT}" font-size="${spec.subFs}" font-weight="700">${xmlEsc(weSub)}</text>`
+          : '');
 
     const tabSvg =
       `<rect x="${tabX}" y="${spec.cellH - 0.75}" width="${spec.tabW}" height="${spec.tabH}" rx="2.5" fill="${logoBoxBg}" stroke="${keyline}" stroke-width="1.5"/>` +

@@ -26,10 +26,10 @@ export function GradeExplainerSection({
     <section class="trip-explain-block" aria-label="Why this grade">
       <div class="trip-explain-head">
         <div class="trip-explain-title-group">
-          <div class="trip-explain-title">
+          <h3 class="trip-explain-title">
             Why {explainDay === 'weekday' ? 'WD' : 'WE'}{' '}
             {explanation.currentGrade}
-          </div>
+          </h3>
           <div
             role="group"
             aria-label="Grade explanation day"
@@ -63,7 +63,7 @@ export function GradeExplainerSection({
       </div>
       <div class="trip-explain-grid">
         <div class="trip-explain-col">
-          <div class="trip-explain-subhead">What drives this grade</div>
+          <h4 class="trip-explain-subhead">What drives this grade</h4>
           <ul class="trip-explain-list">
             {explanation.reasons.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -72,11 +72,11 @@ export function GradeExplainerSection({
         </div>
         {explanation.recommendations.length > 0 && (
           <div class="trip-explain-col">
-            <div class="trip-explain-subhead">
+            <h4 class="trip-explain-subhead">
               {explanation.nextGrade
                 ? `To reach ${explanation.nextGrade}`
                 : 'Maintaining top tier'}
-            </div>
+            </h4>
             <ul class="trip-explain-list">
               {explanation.recommendations.map((rec) => (
                 <li key={rec}>{rec}</li>

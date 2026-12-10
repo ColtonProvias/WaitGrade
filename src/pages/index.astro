@@ -44,6 +44,8 @@ const scaleItems: Array<{
         and Sundays.
       </p>
 
+      <h2 class="sr-only">Trip and station lookup</h2>
+
       <TripLookup
         client:load
         stations={lookupStations}
@@ -59,7 +61,10 @@ const scaleItems: Array<{
   </section>
 
   <!-- Airy Horizontal Grade Scale Strip -->
-  <section class="scale-strip">
+  <section class="scale-strip" aria-labelledby="scale-heading">
+    <h2 id="scale-heading" class="sr-only">
+      WaitGrade A–F convenience scale
+    </h2>
     <div class="container-wide legend-grid scale-grid">
       {scaleItems.map(({grade, feel}) => {
         const meta = GRADE_META[grade];
@@ -80,8 +85,7 @@ const scaleItems: Array<{
     <div class="container-wide">
       <p class="scale-key">
         Grades score effective wait spacing over an 18-hour day—penalizing wide
-        gaps, not just averages. <span aria-hidden="true">★</span> marks 24/7
-        corridors.
+        gaps, not just averages. ★ marks 24/7 corridors.
       </p>
     </div>
   </section>

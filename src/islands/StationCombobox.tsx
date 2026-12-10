@@ -1,11 +1,12 @@
 import type {ComponentChildren, RefObject} from 'preact';
+import {useEffect, useRef} from 'preact/hooks';
 import type {LookupStationOption} from './client-index.js';
 
 /** Props for a single accessible station autocomplete combobox field. */
 export interface StationComboboxProps {
   /** DOM element ID for the `<input>` and paired `<label for=...>`. */
   readonly inputId: string;
-  /** DOM element ID for the ARIA `listbox` popover container. */
+  /** DOM element ID for the ARIA `listbox` container. */
   readonly listId: string;
   /** Option ID prefix (`${optionIdPrefix}-${index}`) referenced by `aria-activedescendant`. */
   readonly optionIdPrefix: string;
@@ -23,7 +24,7 @@ export interface StationComboboxProps {
   readonly selectedSlug: string;
   /** Whether the suggestion popover is currently expanded. */
   readonly open: boolean;
-  /** Index of the keyboard-highlighted option row within `suggestions`. */
+  /** Index of the keyboard-highlighted option row within `suggestions` (`-1` when none). */
   readonly activeIdx: number;
   /** Bounded suggestion slice rendered inside the popover. */
   readonly suggestions: readonly LookupStationOption[];
@@ -95,10 +96,49 @@ export function StationCombobox({
   onSelectStation,
   onHighlightIdx,
 }: StationComboboxProps) {
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const safeActiveIdx =
+    activeIdx >= 0 && activeIdx < suggestions.length ? activeIdx : -1;
   const activeDescendantId =
-    open && suggestions.length > 0
-      ? `${optionIdPrefix}-${Math.min(activeIdx, suggestions.length - 1)}`
+    open && safeActiveIdx >= 0
+      ? `${optionIdPrefix}-${safeActiveIdx}`
       : undefined;
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') {
+      return;
+    }
+    const updateHeight = () => {
+      const inputEl = inputRef.current;
+      const popEl = popoverRef.current;
+      if (!inputEl || !popEl) {
+        return;
+      }
+      const vv = window.visualViewport;
+      const vpHeight = vv?.height ?? window.innerHeight;
+      const vpOffsetTop = vv?.offsetTop ?? 0;
+      let rect = inputEl.getBoundingClientRect();
+      let spaceBelow = vpHeight + vpOffsetTop - rect.bottom - 12;
+      if (vv && vv.height < window.innerHeight * 0.8 && spaceBelow < 150) {
+        inputEl.scrollIntoView({block: 'start'});
+        rect = inputEl.getBoundingClientRect();
+        spaceBelow = vpHeight + vpOffsetTop - rect.bottom - 12;
+      }
+      const clamped = Math.max(140, Math.min(280, Math.floor(spaceBelow)));
+      popEl.style.setProperty('--popover-max-h', `${clamped}px`);
+    };
+    updateHeight();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', updateHeight);
+    vv?.addEventListener('scroll', updateHeight);
+    window.addEventListener('resize', updateHeight);
+    return () => {
+      vv?.removeEventListener('resize', updateHeight);
+      vv?.removeEventListener('scroll', updateHeight);
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, [open, inputRef]);
 
   return (
     <div
@@ -123,7 +163,7 @@ export function StationCombobox({
           aria-label={ariaLabel}
           aria-expanded={open}
           aria-autocomplete="list"
-          aria-controls={open ? listId : undefined}
+          aria-controls={open && suggestions.length > 0 ? listId : undefined}
           aria-activedescendant={activeDescendantId}
           autocomplete="off"
           placeholder={placeholder}
@@ -149,45 +189,52 @@ export function StationCombobox({
       </div>
 
       {open && (
-        <div id={listId} role="listbox" class="lookup-popover">
+        <div ref={popoverRef} class="lookup-popover">
           {suggestions.length === 0 ? (
             <div class="lookup-empty">{emptyContent ?? emptyMessage}</div>
           ) : (
             <>
-              {suggestions.map((st, idx) => {
-                const isSelected = st.slug === selectedSlug;
-                const isHighlighted = idx === activeIdx;
-                const agency = formatAgencyLabel(st);
-                return (
-                  <button
-                    key={st.slug}
-                    id={`${optionIdPrefix}-${idx}`}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={isSelected}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                    }}
-                    onClick={() => onSelectStation(st)}
-                    onMouseEnter={() => onHighlightIdx(idx)}
-                    class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
-                  >
-                    <span class="lookup-option-top">
-                      <span class="lookup-option-name">{st.name}</span>
-                      {agency && (
-                        <span class="lookup-option-agency">{agency}</span>
-                      )}
-                    </span>
-                    <span class="lookup-option-meta">
-                      <span class="tl-code">
-                        {st.code ?? st.slug.toUpperCase()}
+              <div
+                id={listId}
+                role="listbox"
+                aria-label={`${ariaLabel} suggestions`}
+                class="lookup-listbox"
+              >
+                {suggestions.map((st, idx) => {
+                  const isSelected = st.slug === selectedSlug;
+                  const isHighlighted = idx === safeActiveIdx;
+                  const agency = formatAgencyLabel(st);
+                  return (
+                    <button
+                      key={st.slug}
+                      id={`${optionIdPrefix}-${idx}`}
+                      type="button"
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isHighlighted}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                      }}
+                      onClick={() => onSelectStation(st)}
+                      onMouseEnter={() => onHighlightIdx(idx)}
+                      class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
+                    >
+                      <span class="lookup-option-top">
+                        <span class="lookup-option-name">{st.name}</span>
+                        {agency && (
+                          <span class="lookup-option-agency">{agency}</span>
+                        )}
                       </span>
-                      <span class="lookup-option-loc">{st.location}</span>
-                    </span>
-                  </button>
-                );
-              })}
+                      <span class="lookup-option-meta">
+                        <span class="tl-code">
+                          {st.code ?? st.slug.toUpperCase()}
+                        </span>
+                        <span class="lookup-option-loc">{st.location}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
               {totalMatches > suggestions.length && (
                 <div class="lookup-more-hint">
                   Showing {suggestions.length} of {totalMatches}{' '}
