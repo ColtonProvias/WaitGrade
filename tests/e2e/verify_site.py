@@ -1025,6 +1025,147 @@ def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
     ), "Compact lookup must stay on page with inline error when dest is empty"
 
 
+def verify_mobile_station_card_layout(
+    page: sync_api.Page,
+    st_route: str,
+    viewport_width: int,
+) -> None:
+    """Checks expanded station card geometry for mobile layout regressions.
+
+    Args:
+        page: Active mobile Playwright page with an expanded `.sb-card`.
+        st_route: Route path being checked for diagnostic failure messages.
+        viewport_width: Viewport width in CSS pixels (e.g. 320 or 390).
+    """
+    min_content_w = 120 if viewport_width >= 375 else 85
+    report = page.evaluate(
+        """(minContentW) => {
+            const cur = document.querySelector('.sb-current-row');
+            if (!cur) return { error: 'Missing .sb-current-row' };
+            const card = cur.closest('.sb-card');
+            if (!card) return { error: 'Missing parent .sb-card' };
+            const issues = [];
+            if (card.scrollWidth > card.clientWidth + 1) {
+                issues.push(
+                    `card overflow: sw=${card.scrollWidth} ` +
+                    `cw=${card.clientWidth}`
+                );
+            }
+            const title = card.querySelector('.sb-line-title');
+            const sub = card.querySelector('.sb-line-sub');
+            if (title && sub) {
+                const tr = title.getBoundingClientRect();
+                const sr = sub.getBoundingClientRect();
+                if (sr.top < tr.bottom - 1) {
+                    issues.push(
+                        `header title/sub inline: tBot=${tr.bottom} ` +
+                        `sTop=${sr.top}`
+                    );
+                }
+            }
+            const headLeft = card.querySelector('.sb-line-head-left');
+            const headRight = card.querySelector('.sb-line-head-right');
+            if (headLeft && headRight) {
+                const lr = headLeft.getBoundingClientRect();
+                const rr = headRight.getBoundingClientRect();
+                if (
+                    rr.width > 0 &&
+                    rr.height > 0 &&
+                    rr.top < lr.bottom - 1 &&
+                    rr.left < lr.right - 1
+                ) {
+                    issues.push(
+                        `header left/right overlap: l=${JSON.stringify(lr)} ` +
+                        `r=${JSON.stringify(rr)}`
+                    );
+                }
+            }
+            const rows = Array.from(card.querySelectorAll('.line-table-row'));
+            if (rows.length === 0) {
+                issues.push('No .line-table-row inside expanded card');
+            }
+            rows.forEach((row, idx) => {
+                const rowR = row.getBoundingClientRect();
+                const left = row.querySelector('.sb-row-left');
+                const content = row.querySelector('.sb-row-content');
+                const dest = row.querySelector('.sb-row-dest');
+                const rail = row.querySelector('.line-rail');
+                const right = row.querySelector('.sb-row-right');
+                if (!left || !content || !dest || !rail || !right) {
+                    issues.push(`row ${idx}: missing sub-elements`);
+                    return;
+                }
+                const leftR = left.getBoundingClientRect();
+                const contR = content.getBoundingClientRect();
+                const destR = dest.getBoundingClientRect();
+                const railR = rail.getBoundingClientRect();
+                const rightR = right.getBoundingClientRect();
+                if (contR.width < minContentW) {
+                    issues.push(`row ${idx}: crushed content w=${contR.width}`);
+                }
+                if (
+                    (destR.width < 36 && destR.height > 28) ||
+                    destR.height > 96
+                ) {
+                    issues.push(
+                        `row ${idx}: wrapped dest w=${destR.width} ` +
+                        `h=${destR.height}`
+                    );
+                }
+                if (rightR.left < leftR.right - 1) {
+                    issues.push(
+                        `row ${idx}: right overlaps left ` +
+                        `${rightR.left} < ${leftR.right}`
+                    );
+                }
+                if (rightR.left < railR.right + 4) {
+                    issues.push(
+                        `row ${idx}: right overlaps rail ` +
+                        `${rightR.left} < ${railR.right + 4}`
+                    );
+                }
+                if (rightR.right > rowR.right + 1) {
+                    issues.push(
+                        `row ${idx}: right clips row ` +
+                        `${rightR.right} > ${rowR.right}`
+                    );
+                }
+            });
+            const curR = cur.getBoundingClientRect();
+            const curRail = cur.querySelector('.line-rail');
+            const curLeft = cur.querySelector('.sb-row-left');
+            if (!curRail || !curLeft) {
+                issues.push('current row missing rail or left container');
+            } else {
+                const railR = curRail.getBoundingClientRect();
+                const leftR = curLeft.getBoundingClientRect();
+                if (railR.height < curR.height - 22) {
+                    issues.push(
+                        `current rail not stretched: railH=${railR.height} ` +
+                        `rowH=${curR.height}`
+                    );
+                }
+                const curCode = cur.querySelector('.sb-current-code');
+                if (curCode) {
+                    const codeR = curCode.getBoundingClientRect();
+                    if (codeR.left < leftR.right - 1) {
+                        issues.push(
+                            `current code overlaps left: ` +
+                            `${codeR.left} < ${leftR.right}`
+                        );
+                    }
+                }
+            }
+            return { issues };
+        }""",
+        min_content_w,
+    )
+    assert report and not report.get("error") and not report.get("issues"), (
+        f"Mobile station card layout issues on {st_route} at "
+        f"{viewport_width}px: {report}"
+    )
+
+
 def verify_mobile_and_forced_colors(
     browser: sync_api.Browser,
     base_url: str,
@@ -1167,6 +1308,14 @@ def verify_mobile_and_forced_colors(
             assert (
                 tpage.locator("#explore-secondary-filters.is-open").count() == 1
             ), "Clicking mobile filter toggle should expand filters"
+
+        if width == 320:
+            tpage.goto(
+                f"{base_url}/station/ussfo-mlbr", wait_until="networkidle"
+            )
+            tpage.locator("button.sb-line-head-btn").first.click()
+            tpage.wait_for_selector(".sb-current-row", timeout=10000)
+            verify_mobile_station_card_layout(tpage, "/station/ussfo-mlbr", 320)
 
         tctx.close()
 
@@ -2093,6 +2242,7 @@ def run_browser_e2e(base_url: str) -> None:
                     f"Mobile rail misaligned on {st_route}: "
                     f"current={cur_cx} vs row={other_cx}"
                 )
+            verify_mobile_station_card_layout(mobile_page, st_route, 390)
 
         # Trip options click & grade explanation on /trip/jpkyo-kyo/jptyo-tyo
         mobile_page.goto(

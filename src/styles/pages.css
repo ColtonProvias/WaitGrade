@@ -82,6 +82,11 @@
   justify-content: space-between;
 }
 
+.page-head-row > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .page-head-row--station {
   gap: 14px;
   margin-bottom: 18px;
@@ -1057,13 +1062,17 @@
   align-items: center;
   color: var(--ink-muted);
   display: flex;
+  flex-wrap: wrap;
   font-size: 0.75rem;
   font-weight: 600;
+  gap: 8px;
   justify-content: space-between;
 }
 
 .station-dir-cta {
   color: var(--accent-blue);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .dir-more-row {

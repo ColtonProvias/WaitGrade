@@ -583,6 +583,11 @@ select {
 }
 
 @media (max-width: 480px) {
+  .formula-box > summary {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
   .grid-4col {
     grid-template-columns: 1fr;
   }
