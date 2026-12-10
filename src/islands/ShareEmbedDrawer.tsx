@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'preact/hooks';
+import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {SITE_ORIGIN} from '../core/constants.js';
 import {
   escapeHtmlAttr,
@@ -54,11 +54,13 @@ export interface ShareEmbedDrawerProps {
   readonly serviceOptions?: readonly ShareServiceOption[];
   /** Short data provenance / snapshot citation string. */
   readonly attribution?: string;
+  /** Optional rich testimony-ready public-hearing citation override. */
+  readonly testimonyCitation?: string;
 }
 
 /**
  * Collapsible inline panel providing citation text, live badge surface/lockup/size
- * customization, copyable URL/Markdown/HTML snippets, SVG download, and API links.
+ * customization, copyable URL/Markdown/HTML/Testimony snippets, SVG download, and API links.
  */
 export function ShareEmbedDrawer({
   title,
@@ -72,7 +74,9 @@ export function ShareEmbedDrawer({
   extraQuery,
   serviceOptions,
   attribution,
+  testimonyCitation,
 }: ShareEmbedDrawerProps) {
+  const detailsRef = useRef<HTMLDetailsElement>(null);
   const [surface, setSurface] = useState<BadgeSurface>('light');
   const [lockup, setLockup] = useState<Exclude<BadgeLockup, 'none'>>('right');
   const [size, setSize] = useState<BadgeSize>('compact');
@@ -81,6 +85,29 @@ export function ShareEmbedDrawer({
   const {copied, copyError, copyText} = useClipboardFeedback(
     'Clipboard unavailable — select and copy text manually.',
   );
+
+  useEffect(() => {
+    const handleOpen = () => {
+      const el = detailsRef.current;
+      if (!el) {
+        return;
+      }
+      el.open = true;
+      el.scrollIntoView({behavior: 'smooth', block: 'start'});
+    };
+    const handleClick = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-open-share]')) {
+        handleOpen();
+      }
+    };
+    window.addEventListener('waitgrade:open-share', handleOpen);
+    document.addEventListener('click', handleClick);
+    return () => {
+      window.removeEventListener('waitgrade:open-share', handleOpen);
+      document.removeEventListener('click', handleClick);
+    };
+  }, []);
 
   const origin = SITE_ORIGIN;
   const microDisabled = lockup === 'stack_right' || lockup === 'bottom';
@@ -181,6 +208,10 @@ export function ShareEmbedDrawer({
   );
 
   const citationText = `${activeTitle} — WaitGrade Weekday ${activeWdGrade}, Weekend ${activeWeGrade}. ${pageUrl}${attribution ? ` (${attribution})` : ''}`;
+  const testimonyText =
+    testimonyCitation && !activeServiceOption
+      ? testimonyCitation
+      : `Per WaitGrade Spec v0.3 scheduled timetable evaluation (${attribution ?? 'official public schedules'}), ${activeTitle} records Weekday WaitGrade ${activeWdGrade}${activeWdSub ? ` (~${activeWdSub} effective spacing)` : ''} and Weekend WaitGrade ${activeWeGrade}${activeWeSub ? ` (~${activeWeSub} effective spacing)` : ''}. Figures reflect published schedules only (excludes real-time delays or disruptions). Source: ${pageUrl}`;
   const markdownAlt = `WaitGrade ${activeTitle}: WD ${activeWdGrade} | WE ${activeWeGrade}`;
   const markdownEmbed = `[![${escapeMarkdownAlt(markdownAlt)}](${escapeMarkdownUrl(badgeFullUrl)})](${escapeMarkdownUrl(pageUrl)})`;
   const htmlAlt = `WaitGrade ${activeTitle}: Weekday ${activeWdGrade}, Weekend ${activeWeGrade}`;
@@ -203,7 +234,11 @@ export function ShareEmbedDrawer({
   };
 
   return (
-    <details class="formula-box share-drawer">
+    <details
+      id="share-cite-drawer"
+      ref={detailsRef}
+      class="formula-box share-drawer"
+    >
       <summary class="share-drawer-summary">
         <span class="share-drawer-summary-title">
           <span class="formula-toggle-caret" aria-hidden="true">
@@ -391,6 +426,24 @@ export function ShareEmbedDrawer({
               {copied === 'html' ? 'Copied' : 'Copy HTML'}
             </button>
           </div>
+          <div class="share-snippet-row">
+            <span class="share-snippet-label">Testimony</span>
+            <code
+              tabIndex={0}
+              role="region"
+              aria-label="Full testimony citation snippet"
+              class="mono share-snippet-code"
+            >
+              {testimonyText}
+            </code>
+            <button
+              type="button"
+              onClick={() => copyText('testimony', testimonyText)}
+              class="share-copy-btn"
+            >
+              {copied === 'testimony' ? 'Copied' : 'Copy Testimony'}
+            </button>
+          </div>
         </div>
 
         <div class="share-actions-bar">
@@ -421,7 +474,9 @@ export function ShareEmbedDrawer({
                   ? 'Copied Markdown badge embed to clipboard.'
                   : copied === 'html'
                     ? 'Copied HTML badge embed to clipboard.'
-                    : '')}
+                    : copied === 'testimony'
+                      ? 'Copied full testimony citation to clipboard.'
+                      : '')}
         </div>
       </div>
     </details>

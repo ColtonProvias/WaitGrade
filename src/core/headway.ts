@@ -252,11 +252,18 @@ export function computeHEff(
   };
 }
 
-/** Fixed daytime weekday evaluation windows in minutes since midnight (`[startMin, endMin)`). */
+/** Fixed daytime & evening weekday evaluation windows in minutes since midnight (`[startMin, endMin)`). */
 export const WEEKDAY_PERIOD_WINDOWS = {
   amPeak: [420.0, 540.0] as const,
   midday: [600.0, 900.0] as const,
   pmPeak: [990.0, 1110.0] as const,
+  evening: [1140.0, 1380.0] as const,
+};
+
+/** Fixed daytime and evening weekend evaluation windows in minutes since midnight (`[startMin, endMin)`). */
+export const WEEKEND_PERIOD_WINDOWS = {
+  midday: [540.0, 1080.0] as const,
+  evening: [1080.0, 1380.0] as const,
 };
 
 /**
@@ -315,7 +322,7 @@ export function computeWindowHEff(
   };
 }
 
-/** Compute diagnostic AM Peak, Midday, and PM Peak weekday effective headways for a departure sequence. */
+/** Compute diagnostic AM Peak, Midday, PM Peak, and Evening weekday effective headways for a departure sequence. */
 export function computeWeekdayPeriods(
   departuresMod1440Input: readonly number[],
   tier: DistanceTier,
@@ -337,6 +344,36 @@ export function computeWeekdayPeriods(
       departuresMod1440Input,
       WEEKDAY_PERIOD_WINDOWS.pmPeak[0],
       WEEKDAY_PERIOD_WINDOWS.pmPeak[1],
+      tier,
+    ),
+    evening: computeWindowHEff(
+      departuresMod1440Input,
+      WEEKDAY_PERIOD_WINDOWS.evening[0],
+      WEEKDAY_PERIOD_WINDOWS.evening[1],
+      tier,
+    ),
+  };
+}
+
+/** Compute structured daytime and evening weekend effective headways for a Saturday or Sunday departure sequence. */
+export function computeWeekendPeriods(
+  departuresMod1440Input: readonly number[],
+  tier: DistanceTier,
+): {
+  midday: TimeWindowMetrics;
+  evening: TimeWindowMetrics;
+} {
+  return {
+    midday: computeWindowHEff(
+      departuresMod1440Input,
+      WEEKEND_PERIOD_WINDOWS.midday[0],
+      WEEKEND_PERIOD_WINDOWS.midday[1],
+      tier,
+    ),
+    evening: computeWindowHEff(
+      departuresMod1440Input,
+      WEEKEND_PERIOD_WINDOWS.evening[0],
+      WEEKEND_PERIOD_WINDOWS.evening[1],
       tier,
     ),
   };

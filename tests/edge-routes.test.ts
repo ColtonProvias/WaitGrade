@@ -1,5 +1,12 @@
 import {describe, expect, it, vi} from 'vitest';
-import type {SiteIndex, StationHubSnapshot} from '../src/core/types.js';
+import type {
+  SiteIndex,
+  StationHubSnapshot,
+  TripSnapshot,
+} from '../src/core/types.js';
+import * as tripApi from '../src/pages/api/v1/trip/[originSlug]/[destSlug].js';
+import * as stationOgPng from '../src/pages/og/station/[stationSlug].png.js';
+import * as tripOgPng from '../src/pages/og/trip/[originSlug]/[destSlug].png.js';
 
 const storageState = {
   index: null as SiteIndex | null,
@@ -224,5 +231,235 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     expect(badgeBogus.headers.get('Content-Security-Policy')).toContain(
       'sandbox',
     );
+  });
+
+  it('serves edge-cached 1200x630 PNG OG cards with ETag 304 and trip weekdayPeriods.evening', async () => {
+    const prevIdx = storageState.index;
+    const prevTrip = storageState.jsonMap.get(
+      'trips/usbrl-ctburlingame__ussjc-snv.json',
+    );
+    const prevStation = storageState.jsonMap.get(
+      'stations/usbrl-ctburlingame.json',
+    );
+    const dayMetrics = {
+      countRaw: 40,
+      countActive: 40,
+      tFastMin: 30,
+      wMin: 1050,
+      mMin: 390,
+      hEff: 28.5,
+      sumSqMin2: null,
+      grade: 'C' as const,
+      displayGrade: 'C' as const,
+      is247: false,
+      maxRawGapMin: 60,
+      excisedWindow: [0, 300] as [number, number],
+      minDurMin: 30,
+      medianDurMin: 34,
+      directKept: 40,
+      transferKept: 0,
+      overtakenDropped: 0,
+      durCapDropped: 0,
+      departuresMod1440: [420, 480, 600, 720, 1020, 1180, 1260],
+    };
+    const tripFixture: TripSnapshot = {
+      originCode: 'CTB',
+      originSlug: 'usbrl-ctburlingame',
+      originName: 'Burlingame',
+      destCode: 'SNV',
+      destSlug: 'ussjc-snv',
+      destName: 'Sunnyvale',
+      distanceKm: 34.5,
+      distanceSource: '1.2x_haversine',
+      tier: 'Regional',
+      operators: ['Caltrain'],
+      modes: ['RAIL'],
+      fastestDurMin: 30,
+      medianDurMin: 34,
+      combined: {
+        slug: 'combined',
+        name: 'Caltrain',
+        tagline: 'Caltrain rail',
+        summary: {
+          weekdayGrade: 'C',
+          weekdayHEff: 28.5,
+          weekendGrade: 'C',
+          weekendHEff: 30.0,
+          directWeekdayGrade: 'C',
+          directWeekdayHEff: 28.5,
+          directWeekendGrade: 'C',
+          directWeekendHEff: 30.0,
+          is247Weekday: false,
+          is247Weekend: false,
+          condenseDaily: true,
+        },
+        weekday: dayMetrics,
+        saturday: dayMetrics,
+        sunday: dayMetrics,
+        weekdayPeriods: {
+          amPeak: {hEff: 20, grade: 'B', count: 6},
+          midday: {hEff: 30, grade: 'C', count: 10},
+          pmPeak: {hEff: 20, grade: 'B', count: 6},
+          evening: {hEff: 45, grade: 'D', count: 4},
+        },
+      },
+      tiers: [],
+      directOnlySummary: {
+        weekdayGrade: 'C',
+        weekdayHEff: 28.5,
+        weekendGrade: 'C',
+        weekendHEff: 30.0,
+        directWeekdayGrade: 'C',
+        directWeekdayHEff: 28.5,
+        directWeekendGrade: 'C',
+        directWeekendHEff: 30.0,
+        is247Weekday: false,
+        is247Weekend: false,
+        condenseDaily: true,
+      },
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      source: 'GTFS',
+    };
+
+    try {
+      storageState.index = {
+        specVersion: '0.3',
+        generatedAt: '2026-12-09T00:00:00Z',
+        stations: [
+          {
+            code: 'CTB',
+            slug: 'usbrl-ctburlingame',
+            name: 'Burlingame',
+            city: 'Burlingame',
+            citySlug: 'burlingame',
+            location: 'Burlingame, CA',
+            region: 'bay-area',
+            services: ['Caltrain'],
+            modes: ['RAIL'],
+            destinationCount: 25,
+            weekdayTrips: 90,
+            isFeatured: true,
+            wdGrade: 'C',
+            weGrade: 'C',
+          },
+          {
+            code: 'SNV',
+            slug: 'ussjc-snv',
+            name: 'Sunnyvale',
+            city: 'Sunnyvale',
+            citySlug: 'sunnyvale',
+            location: 'Sunnyvale, CA',
+            region: 'bay-area',
+            services: ['Caltrain'],
+            modes: ['RAIL'],
+            destinationCount: 25,
+            weekdayTrips: 90,
+            isFeatured: true,
+            wdGrade: 'C',
+            weGrade: 'C',
+          },
+        ],
+        featuredTrips: [],
+      };
+      storageState.jsonMap.set(
+        'stations/usbrl-ctburlingame.json',
+        sampleStation,
+      );
+      storageState.jsonMap.set(
+        'trips/usbrl-ctburlingame__ussjc-snv.json',
+        tripFixture,
+      );
+
+      const tripReq = new Request(
+        'https://waitgrade.org/og/trip/usbrl-ctburlingame/ussjc-snv.png',
+      );
+      const tripRes = await tripOgPng.GET({
+        request: tripReq,
+        params: {
+          originSlug: 'usbrl-ctburlingame',
+          destSlug: 'ussjc-snv',
+        },
+        url: new URL(tripReq.url),
+      } as never);
+      expect(tripRes.status).toBe(200);
+      expect(tripRes.headers.get('Content-Type')).toBe('image/png');
+      expect(tripRes.headers.get('Cache-Control')).toContain('max-age=');
+      const etag = tripRes.headers.get('ETag');
+      expect(etag).toBeTruthy();
+      const pngBytes = new Uint8Array(await tripRes.arrayBuffer());
+      expect(Array.from(pngBytes.slice(0, 8))).toEqual([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ]);
+
+      const trip304 = await tripOgPng.GET({
+        request: new Request(tripReq.url, {
+          headers: {'If-None-Match': etag as string},
+        }),
+        params: {
+          originSlug: 'usbrl-ctburlingame',
+          destSlug: 'ussjc-snv',
+        },
+        url: new URL(tripReq.url),
+      } as never);
+      expect(trip304.status).toBe(304);
+
+      const stReq = new Request(
+        'https://waitgrade.org/og/station/usbrl-ctburlingame.png',
+      );
+      const stRes = await stationOgPng.GET({
+        request: stReq,
+        params: {stationSlug: 'usbrl-ctburlingame'},
+        url: new URL(stReq.url),
+      } as never);
+      expect(stRes.status).toBe(200);
+      expect(stRes.headers.get('Content-Type')).toBe('image/png');
+
+      const missingSt = await stationOgPng.GET({
+        request: new Request(
+          'https://waitgrade.org/og/station/nonexistent.png',
+        ),
+        params: {stationSlug: 'nonexistent'},
+        url: new URL('https://waitgrade.org/og/station/nonexistent.png'),
+      } as never);
+      expect(missingSt.status).toBe(404);
+      expect(missingSt.headers.get('Content-Type')).toBe('image/png');
+
+      const apiReq = new Request(
+        'https://waitgrade.org/api/v1/trip/usbrl-ctburlingame/ussjc-snv',
+      );
+      const apiRes = await tripApi.GET({
+        request: apiReq,
+        params: {
+          originSlug: 'usbrl-ctburlingame',
+          destSlug: 'ussjc-snv',
+        },
+        url: new URL(apiReq.url),
+      } as never);
+      expect(apiRes.status).toBe(200);
+      const apiJson = (await apiRes.json()) as TripSnapshot;
+      expect(apiJson.combined.weekdayPeriods?.evening.count).toBe(4);
+    } finally {
+      storageState.index = prevIdx;
+      if (prevTrip === undefined) {
+        storageState.jsonMap.delete('trips/usbrl-ctburlingame__ussjc-snv.json');
+      } else {
+        storageState.jsonMap.set(
+          'trips/usbrl-ctburlingame__ussjc-snv.json',
+          prevTrip,
+        );
+      }
+      if (prevStation === undefined) {
+        storageState.jsonMap.delete('stations/usbrl-ctburlingame.json');
+      } else {
+        storageState.jsonMap.set(
+          'stations/usbrl-ctburlingame.json',
+          prevStation,
+        );
+      }
+    }
   });
 });

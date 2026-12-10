@@ -886,4 +886,14 @@ describe('Wave 1 core parity & grading math', () => {
     expect(metrics.countActive).toBeGreaterThanOrEqual(2);
     expect(metrics.countActive).toBeLessThanOrEqual(depsRep.length);
   });
+
+  it('evaluates weekdayPeriods.evening across [1140, 1380) alongside AM peak, midday, and PM peak', () => {
+    const deps = [450, 480, 600, 720, 1020, 1050, 1150, 1210, 1270, 1330, 1390];
+    const periods = computeWeekdayPeriods(deps, 'Urban');
+    expect(periods.amPeak.count).toBe(2);
+    expect(periods.midday.count).toBe(2);
+    expect(periods.pmPeak.count).toBe(2);
+    expect(periods.evening.count).toBe(4);
+    expect(periods.evening.hEff).toBeCloseTo(60, 0);
+  });
 });

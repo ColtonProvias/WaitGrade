@@ -1,7 +1,11 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {scoreStationSearch} from '../core/search.js';
+import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
+import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
+import {shouldCondenseDaily} from '../core/tiers.js';
 import type {SiteIndex} from '../core/types.js';
+import {renderBadgeHtml} from '../design-system/badge.js';
 import {modePillHtml} from '../design-system/icons.js';
+import {modeNounsForModes} from '../design-system/tokens.js';
 import {
   modeFilterShortLabel,
   normalizeModeFilterKey,
@@ -15,15 +19,21 @@ export interface LocationStationListProps {
   stations: SiteIndex['stations'];
 }
 
+function agencySlug(name: string): string {
+  return normalizeSearchText(name).replace(/\s+/g, '-');
+}
+
 /**
  * Filterable station directory scoped to a single city or municipality.
  */
 export function LocationStationList({
   city,
+  citySlug,
   stations,
 }: LocationStationListProps) {
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
+  const [agencyFilter, setAgencyFilter] = useState('ALL');
   const [visibleCount, setVisibleCount] = useState(24);
   const [hasInteracted, setHasInteracted] = useState(false);
 
@@ -41,11 +51,40 @@ export function LocationStationList({
     return ['ALL', ...Array.from(set)];
   }, [stations]);
 
+  const availableAgencies = useMemo(() => {
+    const bySlug = new Map<string, string>();
+    for (const st of stations) {
+      if (!stationMatchesModeFilter(st.modes, modeFilter)) {
+        continue;
+      }
+      for (const svc of st.services) {
+        const key = agencySlug(svc);
+        if (key && !bySlug.has(key)) {
+          bySlug.set(key, svc);
+        }
+      }
+    }
+    return Array.from(bySlug.entries())
+      .map(([slug, label]) => ({slug, label}))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [stations, modeFilter]);
+
   const q = query.trim();
 
   const filtered = useMemo(() => {
     const scored = [...stations]
-      .filter((st) => stationMatchesModeFilter(st.modes, modeFilter))
+      .filter((st) => {
+        if (!stationMatchesModeFilter(st.modes, modeFilter)) {
+          return false;
+        }
+        if (
+          agencyFilter !== 'ALL' &&
+          !st.services.some((svc) => agencySlug(svc) === agencyFilter)
+        ) {
+          return false;
+        }
+        return true;
+      })
       .map((st) => ({
         st,
         score: q ? scoreStationSearch(st, q) : 1,
@@ -63,7 +102,7 @@ export function LocationStationList({
     });
 
     return scored.map((entry) => entry.st);
-  }, [stations, q, modeFilter]);
+  }, [stations, q, modeFilter, agencyFilter]);
 
   const visible = filtered.slice(0, visibleCount);
 
@@ -118,64 +157,144 @@ export function LocationStationList({
             </button>
           )}
         </div>
-        {availableModes.length > 2 && (
-          <div class="dir-filter-row" role="group" aria-label="Filter by mode">
-            {availableModes.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={modeFilter === m}
-                class={`dir-chip${modeFilter === m ? ' is-active' : ''}`}
-                onClick={() => {
+        <div class="dir-filter-bar">
+          {availableModes.length > 2 && (
+            <div
+              class="dir-filter-row"
+              role="group"
+              aria-label="Filter by mode"
+            >
+              {availableModes.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={modeFilter === m}
+                  class={`dir-chip${modeFilter === m ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setHasInteracted(true);
+                    setModeFilter(m);
+                    setVisibleCount(24);
+                  }}
+                >
+                  {modeFilterShortLabel(m)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="dir-secondary-actions">
+            {availableAgencies.length > 1 && (
+              <select
+                aria-label="Filter by agency"
+                value={agencyFilter}
+                onChange={(e) => {
                   setHasInteracted(true);
-                  setModeFilter(m);
+                  setAgencyFilter((e.currentTarget as HTMLSelectElement).value);
                   setVisibleCount(24);
                 }}
+                class="explore-sort-select"
               >
-                {modeFilterShortLabel(m)}
+                <option value="ALL">All agencies</option>
+                {availableAgencies.map((ag) => (
+                  <option key={ag.slug} value={ag.slug}>
+                    {ag.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const csv = buildStationDirectoryCsv(filtered);
+                  triggerFileDownload(
+                    csv,
+                    `waitgrade-${citySlug}-stations.csv`,
+                    'text/csv;charset=utf-8',
+                  );
+                }}
+                class="sb-text-btn"
+              >
+                Export CSV
               </button>
-            ))}
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {visible.length === 0 ? (
         <div class="empty-state">
-          No stations in {city} match &ldquo;{query}&rdquo;.
+          <p>
+            No stations in {city} match {query ? `"${query}"` : 'this filter'}.
+          </p>
+          <p class="empty-state-note">
+            WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
+            stations (local city buses are excluded).{' '}
+            <a href="/sources" class="link">
+              Covered feeds
+            </a>
+          </p>
         </div>
       ) : (
         <div ref={gridRef} class="station-dir-grid">
-          {visible.map((st) => (
-            <a
-              key={st.slug}
-              href={`/station/${st.slug}`}
-              class="station-dir-card"
-            >
-              <div class="station-dir-top">
-                <div class="station-dir-title-wrap">
-                  <strong class="station-dir-name">{st.name}</strong>
-                  <span class="station-code-pill">{st.code}</span>
+          {visible.map((st) => {
+            const nouns = modeNounsForModes(st.modes);
+            const hasGrades = Boolean(st.wdGrade && st.weGrade);
+            return (
+              <a
+                key={st.slug}
+                href={`/station/${st.slug}`}
+                class="station-dir-card"
+              >
+                <div class="station-dir-top">
+                  <div class="station-dir-title-wrap">
+                    <strong class="station-dir-name">{st.name}</strong>
+                    <span class="station-code-pill">{st.code}</span>
+                  </div>
+                  {hasGrades && st.wdGrade && st.weGrade ? (
+                    <span
+                      class="island-shrink-0"
+                      dangerouslySetInnerHTML={{
+                        __html: renderBadgeHtml({
+                          wd: st.wdGrade,
+                          we: st.weGrade,
+                          size: 'micro',
+                          lockup: 'none',
+                          condense: shouldCondenseDaily(st.wdGrade, st.weGrade),
+                          width: 'slim',
+                        }),
+                      }}
+                    />
+                  ) : (
+                    <span
+                      class="station-dir-modes"
+                      dangerouslySetInnerHTML={{
+                        __html: st.modes.map((m) => modePillHtml(m)).join(''),
+                      }}
+                    />
+                  )}
                 </div>
-                <span
-                  class="station-dir-modes"
-                  dangerouslySetInnerHTML={{
-                    __html: st.modes.map((m) => modePillHtml(m)).join(''),
-                  }}
-                />
-              </div>
-              <div class="station-dir-loc">{st.services.join(' · ')}</div>
-              <div class="station-dir-foot">
-                <span>
-                  {st.weekdayTrips > 0
-                    ? `${st.weekdayTrips.toLocaleString()} WD trains`
-                    : `${st.destinationCount} destinations`}
-                </span>
-                <span class="station-dir-cta">
-                  View board <span aria-hidden="true">→</span>
-                </span>
-              </div>
-            </a>
-          ))}
+                <div class="station-dir-loc">{st.services.join(' · ')}</div>
+                <div class="station-dir-foot">
+                  <div class="explore-station-modes">
+                    {st.modes.map((m) => (
+                      <span
+                        key={m}
+                        dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
+                      />
+                    ))}
+                    <span>
+                      {st.weekdayTrips > 0
+                        ? `${st.weekdayTrips.toLocaleString()} WD ${nouns.plural}`
+                        : `${st.destinationCount} destinations`}
+                    </span>
+                  </div>
+                  <span class="station-dir-cta">
+                    View board <span aria-hidden="true">→</span>
+                  </span>
+                </div>
+              </a>
+            );
+          })}
         </div>
       )}
 

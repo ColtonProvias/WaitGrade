@@ -1,9 +1,12 @@
 ---
+import {SITE_ORIGIN, SPEC_VERSION} from '../../core/constants.js';
 import {ShareEmbedDrawer} from '../../islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../islands/StationBoard.tsx';
+import {TripLookup} from '../../islands/TripLookup.tsx';
+import {toLookupStationOption} from '../../islands/client-index.js';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
-import type {TierWinner} from '../../core/types.js';
+import type {DistanceTier, TierWinner} from '../../core/types.js';
 import {
   applyEdgePageHeaders,
   canonicalRedirectResponse,
@@ -13,6 +16,7 @@ import {
 } from '../../data/edge.js';
 import {renderBadgeHtml} from '../../design-system/badge.js';
 import {modePillHtml} from '../../design-system/icons.js';
+import {formatAvgWaitCue} from '../../design-system/tokens.js';
 
 export const prerender = false;
 
@@ -38,6 +42,13 @@ const station = index
 applyEdgePageHeaders(Astro.response, Boolean(station), index === null);
 
 const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
+const seedStations = (index?.stations ?? [])
+  .filter((s) => s.isFeatured)
+  .map(toLookupStationOption);
+const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
+  originSlug: t.originSlug,
+  destSlug: t.destSlug,
+}));
 const stationEntry = station
   ? (index?.stations ?? []).find((s) => s.slug === station.slug)
   : undefined;
@@ -61,10 +72,25 @@ const indexedStationSlugs = station
       ),
     )
   : [];
-const tierWinners = station
-  ? Object.values(station.bestByTier).filter((v): v is TierWinner => v !== null)
+
+const TIER_ENTRIES: ReadonlyArray<{tier: DistanceTier; key: DistanceTier}> = [
+  {tier: 'Urban', key: 'Urban'},
+  {tier: 'Regional', key: 'Regional'},
+  {tier: 'Inter-City', key: 'Inter-City'},
+  {tier: 'Long-Distance', key: 'Long-Distance'},
+];
+const tierSummaries = station
+  ? TIER_ENTRIES.map(({tier, key}) => ({
+      tier,
+      winner: station.bestByTier[key],
+    })).filter(
+      (entry): entry is {tier: DistanceTier; winner: TierWinner} =>
+        entry.winner !== null,
+    )
   : [];
-const primaryBest = pickBestGradeRow(tierWinners);
+const primaryBest = pickBestGradeRow(tierSummaries.map((e) => e.winner));
+const primaryAvgCue = formatAvgWaitCue(primaryBest?.wdHEff);
+
 const serviceOptions = station
   ? station.services.map((svc) => {
       const svcLow = svc.slug.toLowerCase();
@@ -92,6 +118,22 @@ const serviceOptions = station
       };
     })
   : [];
+
+const showServiceSummary =
+  station !== null && (serviceOptions.length >= 2 || tierSummaries.length >= 2);
+const serviceHeroSummary =
+  serviceOptions.length >= 2
+    ? serviceOptions.map((s) => ({
+        label: s.name,
+        wdGrade: s.wdGrade,
+        weGrade: s.weGrade,
+      }))
+    : tierSummaries.map((t) => ({
+        label: t.tier,
+        wdGrade: t.winner.wdGrade,
+        weGrade: t.winner.weGrade,
+      }));
+
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
@@ -100,20 +142,33 @@ const dateSummary = station
 const hasCuratedData = station
   ? Object.keys(station.sampleDates).some((k) => /curated/i.test(k))
   : false;
+
+const stationOgImage = station
+  ? `${SITE_ORIGIN}/og/station/${station.slug}.png`
+  : `${SITE_ORIGIN}/brand/og-default.png`;
+const stationTestimony = station
+  ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${stationCode}, ${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${primaryBest?.wdHEff !== null && primaryBest?.wdHEff !== undefined ? ` (~${primaryBest.wdHEff.toFixed(1)}m eff.${primaryAvgCue ? ` / ${primaryAvgCue}` : ''})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${primaryBest?.weHEff !== null && primaryBest?.weHEff !== undefined ? ` (~${primaryBest.weHEff.toFixed(1)}m eff.)` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: WD ${t.winner.wdGrade}/WE ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. Source: ${SITE_ORIGIN}/station/${station.slug}`
+  : '';
 ---
 
 <BaseLayout
   title={
     station
       ? `${station.name} (${stationCode}) — Station WaitGrades`
-      : `Station Not Found — WaitGrade`
+      : 'Station Not Found — WaitGrade'
   }
   description={
     station
-      ? `Weekday and weekend WaitGrade scores across all services departing ${station.name} (${station.location}).`
-      : 'This station was not found in the WaitGrade index.'
+      ? `Weekday and weekend WaitGrade scores across all fixed-route services departing ${station.name} (${station.location}).`
+      : 'This station was not found in the WaitGrade fixed-route schedule index.'
   }
   activeNav="stations"
+  ogImage={stationOgImage}
+  ogImageAlt={
+    station
+      ? `${station.name} (${stationCode}) WaitGrade card: Weekday ${primaryBest?.wdGrade ?? '—'}, Weekend ${primaryBest?.weGrade ?? '—'}`
+      : 'WaitGrade — Station not found in current fixed-route schedules'
+  }
   noindex={!station}
 >
   {!station ? (
@@ -121,8 +176,14 @@ const hasCuratedData = station
       <div class="container-hero web-card empty-card">
         <h1 class="empty-title">Station not found in current feeds</h1>
         <p class="empty-body">
-          No active rail or metro schedule was found for{' '}
-          <span class="mono">{cleanSlug}</span>.
+          No active schedule was found for <span class="mono">{cleanSlug}</span>
+          . WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
+          stations across 10 North American metros, Amtrak, and Shinkansen
+          (excluding local city buses).{' '}
+          <a href="/sources" class="link">
+            See covered agencies &amp; feeds
+          </a>
+          .
         </p>
         <div class="empty-actions">
           <a href="/explore" class="soft-chip chip-action">
@@ -131,6 +192,17 @@ const hasCuratedData = station
           <a href="/" class="link empty-link">
             Back to trip lookup
           </a>
+        </div>
+        <div class="empty-lookup">
+          <TripLookup
+            client:load
+            stations={seedStations}
+            trips={lookupTrips}
+            feedGraph={index?.feedGraph}
+            feedMeta={index?.feedMeta}
+            totalStationCount={index?.stations.length}
+            variant="compact"
+          />
         </div>
       </div>
     </div>
@@ -165,6 +237,13 @@ const hasCuratedData = station
                   Includes Curated Estimate
                 </span>
               )}
+              <button
+                type="button"
+                data-open-share="true"
+                class="soft-chip chip-action station-share-btn"
+              >
+                Share / Cite
+              </button>
             </div>
             <div class="station-services">
               {station.services.map((s) => (
@@ -174,6 +253,21 @@ const hasCuratedData = station
                 </span>
               ))}
             </div>
+            {showServiceSummary && (
+              <div
+                class="station-tier-strip"
+                aria-label="Service and tier summary grades"
+              >
+                {serviceHeroSummary.slice(0, 6).map((item) => (
+                  <span class="station-tier-chip">
+                    <span class="station-tier-chip-name">{item.label}</span>
+                    <span class="mono station-tier-chip-grades">
+                      WD {item.wdGrade} · WE {item.weGrade}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
             {dateSummary && (
               <div class="mono station-snapshot">
                 Schedule snapshot: {dateSummary}
@@ -187,6 +281,13 @@ const hasCuratedData = station
               <div class="station-best-route">
                 {primaryBest.route} <span aria-hidden="true">→</span>{' '}
                 {primaryBest.destination}
+                {primaryBest.wdHEff !== null ? (
+                  <span class="station-best-spacing">
+                    {' '}
+                    · every ~{primaryBest.wdHEff.toFixed(1)}m
+                    {primaryAvgCue ? ` (${primaryAvgCue})` : ''}
+                  </span>
+                ) : null}
               </div>
               <Fragment
                 set:html={renderBadgeHtml({
@@ -238,6 +339,7 @@ const hasCuratedData = station
               ? `${station.services.map((s) => s.name).join(' · ')} · ${dateSummary}`
               : station.services.map((s) => s.name).join(' · ')
           }
+          testimonyCitation={stationTestimony}
         />
 
         <!-- Quiet Station Actions Footer -->

@@ -28,7 +28,8 @@ const SHORT_LABEL_BY_MODE = new Map(
  * Groups high-speed rail (`'HSR'`) under `'RAIL'`.
  */
 export function normalizeModeFilterKey(mode: string): string {
-  return mode === 'HSR' ? 'RAIL' : mode;
+  const upper = mode.trim().toUpperCase();
+  return upper === 'HSR' ? 'RAIL' : upper;
 }
 
 /**

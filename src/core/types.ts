@@ -101,11 +101,18 @@ export interface TimeWindowMetrics {
   count: number;
 }
 
-/** Diagnostic weekday peak and midday breakdown supporting the 18-hour headline grade. */
+/** Diagnostic weekday peak, midday, and evening breakdown supporting the 18-hour headline grade. */
 export interface WeekdayPeriodBreakdown {
   amPeak: TimeWindowMetrics;
   midday: TimeWindowMetrics;
   pmPeak: TimeWindowMetrics;
+  evening: TimeWindowMetrics;
+}
+
+/** Structured weekend daytime and evening period breakdown supporting weekend grade transparency. */
+export interface WeekendPeriodBreakdown {
+  midday: TimeWindowMetrics;
+  evening: TimeWindowMetrics;
 }
 
 /** Metadata describing a selectable fare or service tier on a corridor. */
@@ -159,6 +166,8 @@ export type TransferKind = 'in-station' | 'same-complex' | 'street-walk';
 export interface JourneyTransfer {
   atStopName: string;
   toStopName?: string;
+  atStopSlug?: string;
+  toStopSlug?: string;
   walkMin: number;
   kind?: TransferKind;
   waitMinTypical: number;
@@ -247,6 +256,8 @@ export interface StationDestinationRow {
   wdHEff: number | null;
   weGrade: DisplayGrade;
   weHEff: number | null;
+  satHEff?: number | null;
+  sunHEff?: number | null;
   wdCount: number;
   weCount: number;
   isPartWeek: boolean;
@@ -407,6 +418,8 @@ export interface SiteIndex {
     feeds?: string[];
     feedStops?: Record<string, string | string[]>;
     isFeatured?: boolean;
+    wdGrade?: DisplayGrade;
+    weGrade?: DisplayGrade;
   }>;
   featuredTrips: Array<{
     tripSlug: string;

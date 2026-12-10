@@ -1,4 +1,6 @@
 ---
+import {SITE_ORIGIN} from '../../../core/constants.js';
+import {TripLookup} from '../../../islands/TripLookup.tsx';
 import {TripTierView} from '../../../islands/TripTierView.tsx';
 import {toLookupStationOption} from '../../../islands/client-index.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
@@ -82,6 +84,9 @@ const wdSummaryMeta = trip
     ? `Weekday ${trip.combined.summary.weekdayGrade} (every ~${trip.combined.summary.weekdayHEff}m eff. spacing)`
     : `Weekday ${trip.combined.summary.weekdayGrade} (no weekday service)`
   : '';
+const tripOgImage = trip
+  ? `${SITE_ORIGIN}/og/trip/${trip.originSlug}/${trip.destSlug}.png`
+  : `${SITE_ORIGIN}/brand/og-default.png`;
 ---
 
 <BaseLayout
@@ -93,9 +98,15 @@ const wdSummaryMeta = trip
   description={
     trip
       ? `How convenient is ${trip.originName} to ${trip.destName}? ${wdSummaryMeta}, Weekend ${trip.combined.summary.weekendGrade}.`
-      : 'Check stations or try a different destination pair.'
+      : 'Check connected fixed-route rail, metro, light rail, BRT, or ferry stations across 10 North American metros.'
   }
   activeNav="home"
+  ogImage={tripOgImage}
+  ogImageAlt={
+    trip
+      ? `${trip.originName} to ${trip.destName} WaitGrade card: Weekday ${trip.combined.summary.weekdayGrade}, Weekend ${trip.combined.summary.weekendGrade}`
+      : 'WaitGrade — Route not connected in fixed-route schedule feeds'
+  }
   noindex={!trip}
 >
   {!trip ? (
@@ -103,12 +114,17 @@ const wdSummaryMeta = trip
       <div class="container-hero web-card empty-card">
         <h1 class="empty-title">
           {origEntry && destEntry
-            ? `No scheduled rail trip between ${origEntry.name} and ${destEntry.name}`
+            ? `No scheduled route between ${origEntry.name} and ${destEntry.name}`
             : 'Trip corridor not found'}
         </h1>
         <p class="empty-body">
-          These stations do not share a direct or multi-transfer rail connection
-          in the active feeds.
+          These stations do not share a direct or evaluated transfer connection
+          across fixed-route rail, metro, light rail, BRT, or ferry schedules in
+          WaitGrade (local city buses are excluded).{' '}
+          <a href="/sources" class="link">
+            See covered agencies &amp; feeds
+          </a>
+          .
         </p>
         <div class="empty-actions">
           {origEntry && (
@@ -116,15 +132,38 @@ const wdSummaryMeta = trip
               href={`/station/${origEntry.slug}`}
               class="soft-chip chip-action"
             >
-              All trips from {origEntry.name} <span aria-hidden="true">→</span>
+              All corridors from {origEntry.name}{' '}
+              <span aria-hidden="true">→</span>
+            </a>
+          )}
+          {destEntry && destEntry.slug !== origEntry?.slug && (
+            <a
+              href={`/station/${destEntry.slug}`}
+              class="soft-chip chip-action"
+            >
+              All corridors at {destEntry.name}{' '}
+              <span aria-hidden="true">→</span>
             </a>
           )}
           <a href="/explore" class="soft-chip chip-action">
-            Browse stations <span aria-hidden="true">→</span>
+            Browse all stations <span aria-hidden="true">→</span>
           </a>
           <a href="/" class="link empty-link">
-            New trip search
+            Home lookup
           </a>
+        </div>
+        <div class="empty-lookup">
+          <TripLookup
+            client:load
+            stations={seedStations}
+            trips={lookupTrips}
+            feedGraph={index?.feedGraph}
+            feedMeta={index?.feedMeta}
+            totalStationCount={index?.stations.length}
+            initialOrigin={origEntry?.slug ?? ''}
+            initialDest=""
+            variant="compact"
+          />
         </div>
       </div>
     </div>
@@ -136,6 +175,10 @@ const wdSummaryMeta = trip
       trips={lookupTrips}
       feedGraph={index?.feedGraph}
       feedMeta={index?.feedMeta}
+      originCity={origEntry?.city}
+      originCitySlug={origEntry?.citySlug}
+      destCity={destEntry?.city}
+      destCitySlug={destEntry?.citySlug}
       initialService={initialService}
     />
   )}

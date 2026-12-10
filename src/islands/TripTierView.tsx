@@ -1,6 +1,8 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
+import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
+import {buildTripCsv, triggerFileDownload} from '../core/export.js';
 import {type ExplainDayMode, explainTripGrade} from '../core/grade-explain.js';
-import {computeWindowHEff} from '../core/headway.js';
+import {computeWeekendPeriods} from '../core/headway.js';
 import {
   TIER_THRESHOLDS,
   pickWorseDay,
@@ -13,7 +15,9 @@ import {
   MODE_COLORS,
   convenienceHeadline,
   fmtDur,
+  formatAvgWaitCue,
   gradeToken,
+  modeNounsForModes,
   transitFirstLast,
 } from '../design-system/tokens.js';
 import {GradeExplainerSection} from './GradeExplainerSection.tsx';
@@ -32,6 +36,10 @@ export interface TripTierViewProps {
   trips: readonly LookupTripPair[];
   feedGraph?: Readonly<Record<string, readonly string[]>>;
   feedMeta?: Readonly<Record<string, {readonly name: string}>>;
+  originCity?: string;
+  originCitySlug?: string;
+  destCity?: string;
+  destCitySlug?: string;
   initialService?: string;
 }
 
@@ -62,6 +70,10 @@ export function TripTierView({
   trips,
   feedGraph,
   feedMeta,
+  originCity,
+  originCitySlug,
+  destCity,
+  destCitySlug,
   initialService,
 }: TripTierViewProps) {
   const initialSlug = useMemo(() => {
@@ -125,6 +137,7 @@ export function TripTierView({
   const satDay = activeTier.saturday;
   const sunDay = activeTier.sunday;
   const weDay = pickWorseDay(satDay, sunDay);
+  const weIsSunday = weDay === sunDay && satDay.hEff !== sunDay.hEff;
   const weSourceLabel =
     satDay.hEff === sunDay.hEff
       ? 'Same Sat & Sun'
@@ -133,8 +146,11 @@ export function TripTierView({
         ? 'Sunday sets weekend grade'
         : 'Saturday sets weekend grade';
 
+  const modeNouns = modeNounsForModes(trip.modes);
   const wdToken = gradeToken(sum.weekdayGrade);
   const weToken = gradeToken(sum.weekendGrade);
+  const wdAvgCue = formatAvgWaitCue(sum.weekdayHEff);
+  const weAvgCue = formatAvgWaitCue(sum.weekendHEff);
   const wdSpan = transitFirstLast(wdDay.departuresMod1440);
   const weSpan = transitFirstLast(weDay.departuresMod1440);
   const headerRideSpan =
@@ -151,6 +167,7 @@ export function TripTierView({
   const schedSvg = riderScheduleBarSvg(schedSource.departuresMod1440, {
     color: barColor,
     tier: trip.tier,
+    modes: trip.modes,
     uid: `trip_${trip.originSlug}_${trip.destSlug}_${activeTier.slug}_${schedDay}`,
     hideAxis: true,
   });
@@ -183,19 +200,36 @@ export function TripTierView({
   };
 
   const weekdayPeriods = activeTier.weekdayPeriods;
-  const eveningMetrics = useMemo(
-    () =>
-      computeWindowHEff(wdDay.departuresMod1440, 19 * 60, 23 * 60, trip.tier),
-    [wdDay.departuresMod1440, trip.tier],
-  );
   const periodCards = weekdayPeriods
     ? [
         {label: 'AM Peak', window: '07:00–09:00', m: weekdayPeriods.amPeak},
         {label: 'Midday', window: '10:00–15:00', m: weekdayPeriods.midday},
         {label: 'PM Peak', window: '16:30–18:30', m: weekdayPeriods.pmPeak},
-        {label: 'Evening', window: '19:00–23:00', m: eveningMetrics},
+        {
+          label: 'Evening',
+          window: '19:00–23:00',
+          m: weekdayPeriods.evening ?? {hEff: null, grade: '—', count: 0},
+        },
       ]
     : null;
+
+  const weekendPeriods = useMemo(
+    () => ({
+      saturday: computeWeekendPeriods(satDay.departuresMod1440, trip.tier),
+      sunday: computeWeekendPeriods(sunDay.departuresMod1440, trip.tier),
+    }),
+    [satDay.departuresMod1440, sunDay.departuresMod1440, trip.tier],
+  );
+
+  const focusedWeekendDay: 'saturday' | 'sunday' =
+    schedDay === 'sunday'
+      ? 'sunday'
+      : schedDay === 'saturday'
+        ? 'saturday'
+        : weIsSunday
+          ? 'sunday'
+          : 'saturday';
+  const focusedWeekendCells = weekendPeriods[focusedWeekendDay];
 
   const isCurated = /curated/i.test(trip.source ?? '');
   const isHaversineEst = trip.distanceSource === '1.2x_haversine';
@@ -203,6 +237,45 @@ export function TripTierView({
   const distText = isHaversineEst
     ? `~${trip.distanceKm.toFixed(1)} km (${distMiles} mi, est.)`
     : `${trip.distanceKm.toFixed(1)} km (${distMiles} mi)`;
+
+  const handleScheduleDayClick = (next: 'weekday' | 'saturday' | 'sunday') => {
+    setSchedDay(next);
+    setExplainDay(next === 'weekday' ? 'weekday' : 'weekend');
+    setLiveStatus(`Showing ${next} departure schedule and grade explanation.`);
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildTripCsv({
+      originSlug: trip.originSlug,
+      originName: trip.originName,
+      destSlug: trip.destSlug,
+      destName: trip.destName,
+      distanceKm: trip.distanceKm,
+      tier: trip.tier,
+      modes: trip.modes,
+      operators: trip.operators,
+      fastestDurMin: trip.fastestDurMin,
+      medianDurMin: trip.medianDurMin,
+      dates: trip.dates,
+      specVersion: SPEC_VERSION,
+      activeTier,
+      weekendPeriods,
+    });
+    const tierSuffix =
+      activeTier.slug !== 'combined' ? `-${activeTier.slug}` : '';
+    triggerFileDownload(
+      csv,
+      `waitgrade-${trip.originSlug}-to-${trip.destSlug}${tierSuffix}.csv`,
+      'text/csv;charset=utf-8',
+    );
+    setLiveStatus('Exported corridor WaitGrade CSV.');
+  };
+
+  const pageUrl = `${SITE_ORIGIN}/trip/${trip.originSlug}/${trip.destSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`;
+  const testimonyCitation = `Per WaitGrade Spec v${SPEC_VERSION} (${isCurated ? 'Curated Timetable Estimate' : `GTFS Snapshots: WD ${trip.dates.weekday}, Sat ${trip.dates.saturday}, Sun ${trip.dates.sunday}`}), ${trip.originName} → ${trip.destName} (${trip.tier} tier, ${trip.distanceKm.toFixed(1)} km${activeTier.slug !== 'combined' ? `, ${activeTier.name}` : ''}) rates Weekday ${sum.weekdayGrade} (${sum.weekdayHEff !== null ? `every ~${sum.weekdayHEff.toFixed(1)}m eff. / ${formatAvgWaitCue(sum.weekdayHEff)}` : 'no service'}), Saturday ${satDay.displayGrade} (${satDay.hEff !== null ? `~${satDay.hEff.toFixed(1)}m eff.` : 'none'}), Sunday ${sunDay.displayGrade} (${sunDay.hEff !== null ? `~${sunDay.hEff.toFixed(1)}m eff.` : 'none'}). Scheduled service only (excludes real-time disruptions). Source: ${pageUrl}`;
+
+  const sameCitySlug =
+    originCitySlug && destCitySlug && originCitySlug === destCitySlug;
 
   return (
     <div class="trip-body-wrap">
@@ -235,6 +308,41 @@ export function TripTierView({
               · {trip.tier} · {distText}
               {headerRideSpan ? ` · ${headerRideSpan}` : ''} · Served by{' '}
               {trip.operators.join(' & ')}
+              {(originCity && originCitySlug) || (destCity && destCitySlug) ? (
+                <>
+                  {' · '}
+                  {sameCitySlug && originCity && originCitySlug ? (
+                    <a
+                      href={`/location/${originCitySlug}`}
+                      class="station-city-link"
+                    >
+                      {originCity}
+                    </a>
+                  ) : (
+                    <>
+                      {originCity && originCitySlug && (
+                        <a
+                          href={`/location/${originCitySlug}`}
+                          class="station-city-link"
+                        >
+                          {originCity}
+                        </a>
+                      )}
+                      {originCity && originCitySlug && destCity && destCitySlug
+                        ? ' → '
+                        : ''}
+                      {destCity && destCitySlug && (
+                        <a
+                          href={`/location/${destCitySlug}`}
+                          class="station-city-link"
+                        >
+                          {destCity}
+                        </a>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : null}
               {trip.transferSummary && activeTier.slug === 'combined' && (
                 <>
                   {trip.transferSummary.typicalTransfers > 0
@@ -285,6 +393,22 @@ export function TripTierView({
               >
                 <span aria-hidden="true">⇄</span> Reverse trip
               </a>
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(new CustomEvent('waitgrade:open-share'))
+                }
+                class="soft-chip chip-action trip-share-btn"
+              >
+                Share / Cite
+              </button>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                class="soft-chip chip-action trip-csv-btn"
+              >
+                Export CSV
+              </button>
             </div>
           </div>
           <div dangerouslySetInnerHTML={{__html: badgeHtml}} />
@@ -293,7 +417,11 @@ export function TripTierView({
         {/* Main Convenience Answer Card */}
         <div class="web-card trip-answer-card">
           <h2 class="trip-headline">
-            {convenienceHeadline(sum.weekdayGrade, sum.weekendGrade)}
+            {convenienceHeadline(
+              sum.weekdayGrade,
+              sum.weekendGrade,
+              trip.modes,
+            )}
           </h2>
 
           {/* Trip Options Selector */}
@@ -351,9 +479,17 @@ export function TripTierView({
                 <span class="mono trip-day-badge">WD {sum.weekdayGrade}</span>
               </div>
               <div class="trip-day-title">
-                {sum.weekdayGrade === '—'
-                  ? 'No weekday trains'
-                  : `${wdToken.word} · every ~${sum.weekdayHEff?.toFixed(1)}m (eff.)`}
+                {sum.weekdayGrade === '—' ? (
+                  `No weekday ${modeNouns.plural}`
+                ) : (
+                  <>
+                    {wdToken.word} · every ~{sum.weekdayHEff?.toFixed(1)}m
+                    (eff.)
+                    {wdAvgCue ? (
+                      <span class="trip-avg-wait-cue"> · {wdAvgCue}</span>
+                    ) : null}
+                  </>
+                )}
               </div>
               <div class="trip-day-sub">
                 {sum.weekdayGrade === '—' ? (
@@ -378,9 +514,17 @@ export function TripTierView({
                 <span class="mono trip-day-badge">WE {sum.weekendGrade}</span>
               </div>
               <div class="trip-day-title">
-                {sum.weekendGrade === '—'
-                  ? 'No weekend service'
-                  : `${weToken.word} · every ~${sum.weekendHEff?.toFixed(1)}m (eff.)`}
+                {sum.weekendGrade === '—' ? (
+                  `No weekend ${modeNouns.plural}`
+                ) : (
+                  <>
+                    {weToken.word} · every ~{sum.weekendHEff?.toFixed(1)}m
+                    (eff.)
+                    {weAvgCue ? (
+                      <span class="trip-avg-wait-cue"> · {weAvgCue}</span>
+                    ) : null}
+                  </>
+                )}
               </div>
               <div class="trip-day-sub">
                 {sum.weekendGrade === '—' ? (
@@ -413,29 +557,90 @@ export function TripTierView({
                 </span>
               </div>
               <div class="trip-periods-grid">
-                {periodCards.map((cell) => (
-                  <div
-                    key={cell.label}
-                    class="trip-period-card"
-                    data-grade={gradeAttr(cell.m.grade)}
-                  >
-                    <div class="trip-period-top">
-                      <div>
-                        <span class="trip-period-label">{cell.label}</span>{' '}
-                        <span class="mono trip-period-window">
-                          {cell.window}
+                {periodCards.map((cell) => {
+                  const cue = formatAvgWaitCue(cell.m.hEff);
+                  return (
+                    <div
+                      key={cell.label}
+                      class="trip-period-card"
+                      data-grade={gradeAttr(cell.m.grade)}
+                    >
+                      <div class="trip-period-top">
+                        <div>
+                          <span class="trip-period-label">{cell.label}</span>{' '}
+                          <span class="mono trip-period-window">
+                            {cell.window}
+                          </span>
+                        </div>
+                        <span class="mono trip-period-badge">
+                          {cell.m.grade}
                         </span>
                       </div>
-                      <span class="mono trip-period-badge">{cell.m.grade}</span>
+                      <div class="trip-period-meta">
+                        {cell.m.hEff !== null
+                          ? `every ~${cell.m.hEff.toFixed(1)}m${cue ? ` (${cue})` : ''} · `
+                          : `No ${modeNouns.plural} · `}
+                        {cell.m.count} {cell.m.count === 1 ? 'trip' : 'trips'}
+                      </div>
                     </div>
-                    <div class="trip-period-meta">
-                      {cell.m.hEff !== null
-                        ? `every ~${cell.m.hEff.toFixed(1)}m · `
-                        : 'No trains · '}
-                      {cell.m.count} {cell.m.count === 1 ? 'trip' : 'trips'}
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Weekend Daytime vs. Evening Breakdown */}
+          {(satDay.countRaw > 0 || sunDay.countRaw > 0) && (
+            <div class="trip-periods-block trip-periods-block--weekend">
+              <div class="trip-periods-head">
+                <h3 class="trip-periods-kicker">
+                  {focusedWeekendDay === 'sunday' ? 'Sunday' : 'Saturday'} by
+                  time of day
+                </h3>
+                <span class="trip-periods-note">
+                  Sat ({satDay.displayGrade}) · Sun ({sunDay.displayGrade})
+                </span>
+              </div>
+              <div class="trip-periods-grid trip-periods-grid--two">
+                {[
+                  {
+                    label: 'Daytime',
+                    window: '09:00–18:00',
+                    m: focusedWeekendCells.midday,
+                  },
+                  {
+                    label: 'Evening',
+                    window: '18:00–23:00',
+                    m: focusedWeekendCells.evening,
+                  },
+                ].map((cell) => {
+                  const cue = formatAvgWaitCue(cell.m.hEff);
+                  return (
+                    <div
+                      key={cell.label}
+                      class="trip-period-card"
+                      data-grade={gradeAttr(cell.m.grade)}
+                    >
+                      <div class="trip-period-top">
+                        <div>
+                          <span class="trip-period-label">{cell.label}</span>{' '}
+                          <span class="mono trip-period-window">
+                            {cell.window}
+                          </span>
+                        </div>
+                        <span class="mono trip-period-badge">
+                          {cell.m.grade}
+                        </span>
+                      </div>
+                      <div class="trip-period-meta">
+                        {cell.m.hEff !== null
+                          ? `every ~${cell.m.hEff.toFixed(1)}m${cue ? ` (${cue})` : ''} · `
+                          : `No ${modeNouns.plural} · `}
+                        {cell.m.count} {cell.m.count === 1 ? 'trip' : 'trips'}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -451,17 +656,22 @@ export function TripTierView({
             explainDay={explainDay}
             onChangeDay={(day) => {
               setExplainDay(day);
+              if (day === 'weekday') {
+                setSchedDay('weekday');
+              } else if (schedDay === 'weekday') {
+                setSchedDay(weIsSunday ? 'sunday' : 'saturday');
+              }
               setLiveStatus(
-                `Showing ${day === 'weekday' ? 'weekday' : 'weekend'} grade explanation.`,
+                `Showing ${day === 'weekday' ? 'weekday' : 'weekend'} grade explanation and schedule.`,
               );
             }}
           />
 
-          {/* When Trains Run */}
+          {/* When Vehicles Run */}
           <div class="trip-sched-section">
             <div class="trip-sched-head">
               <h3 class="trip-sched-title">
-                When trains run · {activeTier.name}
+                When {modeNouns.plural} run · {activeTier.name}
               </h3>
               <div
                 role="group"
@@ -471,10 +681,7 @@ export function TripTierView({
                 <button
                   type="button"
                   aria-pressed={schedDay === 'weekday'}
-                  onClick={() => {
-                    setSchedDay('weekday');
-                    setLiveStatus('Showing weekday departure schedule.');
-                  }}
+                  onClick={() => handleScheduleDayClick('weekday')}
                   class={`trip-day-switch-btn${schedDay === 'weekday' ? ' is-active' : ''}`}
                 >
                   Weekday
@@ -482,10 +689,7 @@ export function TripTierView({
                 <button
                   type="button"
                   aria-pressed={schedDay === 'saturday'}
-                  onClick={() => {
-                    setSchedDay('saturday');
-                    setLiveStatus('Showing Saturday departure schedule.');
-                  }}
+                  onClick={() => handleScheduleDayClick('saturday')}
                   class={`trip-day-switch-btn${schedDay === 'saturday' ? ' is-active' : ''}`}
                 >
                   Saturday
@@ -493,10 +697,7 @@ export function TripTierView({
                 <button
                   type="button"
                   aria-pressed={schedDay === 'sunday'}
-                  onClick={() => {
-                    setSchedDay('sunday');
-                    setLiveStatus('Showing Sunday departure schedule.');
-                  }}
+                  onClick={() => handleScheduleDayClick('sunday')}
                   class={`trip-day-switch-btn${schedDay === 'sunday' ? ' is-active' : ''}`}
                 >
                   Sunday
@@ -534,8 +735,8 @@ export function TripTierView({
             <p class="trip-symbol-key">
               ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
               <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
-              <span class="mono">eff.</span> effective wait spacing ·{' '}
-              <span class="mono">—</span> No service
+              <span class="mono">eff.</span> effective wait spacing (~½ avg
+              wait) · <span class="mono">—</span> No service
             </p>
           </div>
         </div>
@@ -598,6 +799,7 @@ export function TripTierView({
               ? `${trip.operators.join(' & ')} · GTFS ${trip.dates.weekday}`
               : `${trip.operators.join(' & ')} · Curated Timetable`
           }
+          testimonyCitation={testimonyCitation}
         />
 
         {/* Quiet Footer Row */}

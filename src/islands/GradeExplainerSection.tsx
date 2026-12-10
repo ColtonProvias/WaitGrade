@@ -61,7 +61,7 @@ export function GradeExplainerSection({
             : 'Top tier'}
         </div>
       </div>
-      <div class="trip-explain-grid">
+      <div class="trip-explain-body">
         <div class="trip-explain-col">
           <h4 class="trip-explain-subhead">What drives this grade</h4>
           <ul class="trip-explain-list">
@@ -71,18 +71,26 @@ export function GradeExplainerSection({
           </ul>
         </div>
         {explanation.recommendations.length > 0 && (
-          <div class="trip-explain-col">
-            <h4 class="trip-explain-subhead">
-              {explanation.nextGrade
-                ? `To reach ${explanation.nextGrade}`
-                : 'Maintaining top tier'}
-            </h4>
-            <ul class="trip-explain-list">
-              {explanation.recommendations.map((rec) => (
-                <li key={rec}>{rec}</li>
-              ))}
-            </ul>
-          </div>
+          <details class="planner-target-details">
+            <summary class="planner-target-summary">
+              <span>
+                Planner / Advocate target:{' '}
+                {explanation.nextGrade
+                  ? `How to reach ${explanation.nextGrade}`
+                  : 'Maintaining top tier'}
+              </span>
+              <span class="planner-target-chevron" aria-hidden="true">
+                ▾
+              </span>
+            </summary>
+            <div class="planner-target-body">
+              <ul class="trip-explain-list">
+                {explanation.recommendations.map((rec) => (
+                  <li key={rec}>{rec}</li>
+                ))}
+              </ul>
+            </div>
+          </details>
         )}
       </div>
     </section>

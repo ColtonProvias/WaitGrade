@@ -18,7 +18,7 @@ const lookupTrips = index.featuredTrips.map((t) => ({
 }));
 
 const scaleItems: Array<{
-  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+  grade: 'A' | 'B' | 'C' | 'D' | 'F' | '—';
   feel: string;
 }> = [
   {grade: 'A', feel: 'Just show up'},
@@ -26,12 +26,13 @@ const scaleItems: Array<{
   {grade: 'C', feel: 'Dependable'},
   {grade: 'D', feel: 'Check times'},
   {grade: 'F', feel: 'Plan ahead'},
+  {grade: '—', feel: 'None scheduled'},
 ];
 ---
 
 <BaseLayout
   title="WaitGrade — How convenient is your transit trip?"
-  description="Enter any two stations across NYC, Chicago, the Bay Area, US National Rail, and Shinkansen for an honest A–F transit convenience grade."
+  description="Enter any two stations across 10 North American metros (47 official GTFS feeds), Amtrak, and Shinkansen for an honest A–F wait-time grade across fixed-route rail, metro, light rail, BRT, and ferry."
   activeNav="home"
   whiteBg={true}
 >
@@ -39,9 +40,9 @@ const scaleItems: Array<{
     <div class="container-hero">
       <h1 class="hero-title">How convenient is your transit trip?</h1>
       <p class="hero-subtitle">
-        Check real wait-time reliability across NYC, Chicago, the Bay Area,
-        Amtrak &amp; Shinkansen—honest A–F grades across weekdays, Saturdays,
-        and Sundays.
+        Real wait-time reliability across 10 North American metros (47 official
+        GTFS feeds), Amtrak &amp; Shinkansen — fixed-route rail, metro, light
+        rail, BRT, and ferry (excluding local buses).
       </p>
 
       <h2 class="sr-only">Trip and station lookup</h2>
@@ -53,8 +54,6 @@ const scaleItems: Array<{
         feedGraph={index.feedGraph}
         feedMeta={index.feedMeta}
         totalStationCount={index.stations.length}
-        initialOrigin="ussfo-embr"
-        initialDest="ussfo-daly"
         variant="hero"
       />
     </div>
@@ -68,10 +67,13 @@ const scaleItems: Array<{
     <div class="container-wide legend-grid scale-grid">
       {scaleItems.map(({grade, feel}) => {
         const meta = GRADE_META[grade];
-        const gradeKey = grade.toLowerCase();
+        const gradeKey = grade === '—' ? 'none' : grade.toLowerCase();
         return (
           <div class="scale-item">
-            <span class="scale-tile" data-grade={gradeKey}>
+            <span
+              class={`scale-tile${grade === '—' ? ' is-hatched' : ''}`}
+              data-grade={gradeKey}
+            >
               {grade}
             </span>
             <div class="scale-text">
@@ -85,7 +87,8 @@ const scaleItems: Array<{
     <div class="container-wide">
       <p class="scale-key">
         Grades score effective wait spacing over an 18-hour day—penalizing wide
-        gaps, not just averages. ★ marks 24/7 corridors.
+        gaps, not just averages. ★ marks 24/7 corridors; — marks days with no
+        scheduled service.
       </p>
     </div>
   </section>

@@ -11,8 +11,8 @@ regions: "nyc": {
 			"subtitle":  "Amtrak, LIRR, NJ Transit & Subway"
 			"aliases": [
 				"ny-moynihan",
-				"penn-station",
 				"ny-penn",
+				"ny-penn-station",
 				"new-york-penn",
 			]
 			"isFeatured": true
