@@ -13,3 +13,6 @@ public/data/v1/
 public/data/v1.next/
 public/changes.xml
 .cache/
+dist-visual/
+playwright-report/
+test-results/

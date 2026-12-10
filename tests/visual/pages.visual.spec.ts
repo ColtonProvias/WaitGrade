@@ -1,0 +1,80 @@
+import {expect, test} from '@playwright/test';
+import {SITE_BASE_URL, openVisualUrl, settleVisualPage} from './helpers.js';
+
+interface PageVisualCase {
+  readonly name: string;
+  readonly path: string;
+  readonly allowHttp404?: boolean;
+  readonly waitForSelector?: string;
+}
+
+const PAGE_CASES: readonly PageVisualCase[] = [
+  {name: 'home', path: '/'},
+  {
+    name: 'explore',
+    path: '/explore',
+    waitForSelector: 'a.explore-station-card',
+  },
+  {name: 'station-hub-collapsed', path: '/station/ussfo-mlbr'},
+  {
+    name: 'station-single-line',
+    path: '/station/ussjc-snv',
+    waitForSelector: '.sb-current-row',
+  },
+  {name: 'trip-direct', path: '/trip/ussfo-embr/ussfo-daly'},
+  {name: 'trip-multitier', path: '/trip/jptyo-tyo/jposa-sos'},
+  {name: 'trip-multihop', path: '/trip/ussjc-snv/usamr-gnb'},
+  {
+    name: 'location-city',
+    path: '/location/oakland-ca',
+    waitForSelector: 'a[href^="/station/usoak-"]',
+  },
+  {name: 'agencies', path: '/agencies', waitForSelector: 'article.agency-card'},
+  {
+    name: 'changes',
+    path: '/changes',
+    waitForSelector: 'article.changes-event-card',
+  },
+  {name: 'design', path: '/design', waitForSelector: '.bp-preview svg'},
+  {name: 'about', path: '/about'},
+  {name: 'spec', path: '/spec'},
+  {name: 'not-found', path: '/does-not-exist-404', allowHttp404: true},
+];
+
+for (const pageCase of PAGE_CASES) {
+  test(`page: ${pageCase.name}`, async ({page}) => {
+    const {assertNoErrors} = await openVisualUrl(
+      page,
+      `${SITE_BASE_URL}${pageCase.path}`,
+      {allowHttp404: pageCase.allowHttp404},
+    );
+
+    if (pageCase.waitForSelector) {
+      await expect(
+        page.locator(pageCase.waitForSelector).first(),
+      ).toBeVisible();
+      await settleVisualPage(page);
+    }
+
+    await expect(page).toHaveScreenshot(`page-${pageCase.name}.png`, {
+      fullPage: true,
+    });
+    assertNoErrors();
+  });
+}
+
+test('page: station-hub-expanded', async ({page}) => {
+  const {assertNoErrors} = await openVisualUrl(
+    page,
+    `${SITE_BASE_URL}/station/ussfo-mlbr`,
+  );
+
+  await page.locator('button.sb-line-head-btn').first().click();
+  await expect(page.locator('.sb-current-row').first()).toBeVisible();
+  await settleVisualPage(page);
+
+  await expect(page).toHaveScreenshot('page-station-hub-expanded.png', {
+    fullPage: true,
+  });
+  assertNoErrors();
+});

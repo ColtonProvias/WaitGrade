@@ -1,5 +1,5 @@
 import {existsSync, readFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
 import {SPEC_VERSION} from '../core/constants.js';
 import type {
   AgenciesDirectoryData,
@@ -13,6 +13,10 @@ let cachedAgencies: {root: string; value: AgenciesDirectoryData} | null = null;
 let cachedChangelog: {root: string; value: ChangelogData} | null = null;
 
 function dataRoot(): string {
+  const override = process.env.WAITGRADE_DATA_DIR?.trim();
+  if (override) {
+    return resolve(override);
+  }
   return join(process.cwd(), 'public', 'data', 'v1');
 }
 

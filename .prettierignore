@@ -12,3 +12,6 @@ worker-configuration.d.ts
 package-lock.json
 *.md
 docs/concepts/*.html
+dist-visual/
+playwright-report/
+test-results/

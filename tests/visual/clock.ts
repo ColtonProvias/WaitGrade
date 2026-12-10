@@ -1,0 +1,2 @@
+export const VISUAL_FIXED_NOW_ISO = '2026-06-15T12:00:00.000Z';
+export const VISUAL_FIXED_NOW_MS = Date.parse(VISUAL_FIXED_NOW_ISO);
