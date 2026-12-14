@@ -1,0 +1,29 @@
+# WaitGrade Agent Rules
+
+The global doc-hygiene rules (`~/.gemini/config/GEMINI.md`) apply here.
+This file only names the WaitGrade doc homes and the authoritative sources.
+
+## Doc root
+
+- Planning docs live in Drive and agent artifacts, never in this repo.
+- Drive folder: [WaitGrade](https://drive.google.com/drive/folders/19uFn2LM2soNFP5dZr5PutihcysvOg5cp)
+  - `PRD/`, `Design/`, `Decisions/` (ADRs `NNNN-<title>`),
+    `Plans/` (`YYYY-MM-DD-<topic>`)
+  - North Star: the "WaitGrade — Vision, Mission & Strategy" doc
+- Do not add plans, PRDs, or ADRs under `docs/`. The existing
+  `docs/transit_frequency_spec_v0.1.md` and `docs/architecture_design_v1.md`
+  stay as code-adjacent references.
+
+## Authoritative sources
+
+- Locked decisions: the ADRs in `Decisions/`. To change one, write a
+  superseding ADR; never edit an old one.
+- Memory: `projects/waitgrade.md` (index),
+  `topics/swarm-retrospectives.md`, `topics/transit-frequency-research.md`.
+- Link to these sources; never copy their contents.
+
+## Before editing code
+
+- Inspect the codebase first: `rg` the symbols and run the relevant linters.
+- Full checks: `npm run lint`, `npm run typecheck`, `npm test`,
+  `cargo test --workspace`, `npm run build`, `npm run verify:e2e`.
