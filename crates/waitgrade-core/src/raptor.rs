@@ -254,10 +254,7 @@ fn count_route_dir_wd_departures(
             for pos in 0..pat_len {
                 let s_idx = view.pattern_stop(p_start, pos);
                 let flags = view.pattern_stop_flags(p_start, pos);
-                if s_idx == alight_stop_idx
-                    && found_board
-                    && (flags & STOP_FLAG_NO_DROPOFF) == 0
-                {
+                if s_idx == alight_stop_idx && found_board && (flags & STOP_FLAG_NO_DROPOFF) == 0 {
                     valid_dir = true;
                     break;
                 }
@@ -720,8 +717,7 @@ fn evaluate_multihop_day(
             }
             let sp = &shards[pm.shard_idx];
             let pat_len = pm.stops.len();
-            let pat_same_tz =
-                (sp.shard.effective_tz_offset_min() as f64 - orig_tz_min).abs() < 0.5;
+            let pat_same_tz = (sp.shard.effective_tz_offset_min() as f64 - orig_tz_min).abs() < 0.5;
 
             sp.shard.with_view(|view| {
                 for tr in &pat_trips[p_idx_surv] {
@@ -1390,7 +1386,10 @@ pub fn evaluate_multihop_trip(
             let mut min_board_leg = inf;
             for (pos, &n) in pm.stops.iter().enumerate() {
                 let f = pm.flags[pos];
-                if (f & STOP_FLAG_NO_DROPOFF) == 0 && orig_min_legs[n] > round && min_board_leg < round {
+                if (f & STOP_FLAG_NO_DROPOFF) == 0
+                    && orig_min_legs[n] > round
+                    && min_board_leg < round
+                {
                     orig_min_legs[n] = round;
                     newly_reached.push(n);
                 }
@@ -1424,7 +1423,10 @@ pub fn evaluate_multihop_trip(
             let mut min_alight_leg = inf;
             for (pos, &n) in pm.stops.iter().enumerate().rev() {
                 let f = pm.flags[pos];
-                if (f & STOP_FLAG_NO_PICKUP) == 0 && dest_min_legs[n] > round && min_alight_leg < round {
+                if (f & STOP_FLAG_NO_PICKUP) == 0
+                    && dest_min_legs[n] > round
+                    && min_alight_leg < round
+                {
                     dest_min_legs[n] = round;
                     newly_reached.push(n);
                 }
@@ -1451,7 +1453,9 @@ pub fn evaluate_multihop_trip(
             let mut best_board = inf;
             for (pos, &n) in pm.stops.iter().enumerate() {
                 let f = pm.flags[pos];
-                if (f & STOP_FLAG_NO_DROPOFF) == 0 && best_board + 1 + dest_min_legs[n] <= max_rounds {
+                if (f & STOP_FLAG_NO_DROPOFF) == 0
+                    && best_board + 1 + dest_min_legs[n] <= max_rounds
+                {
                     return true;
                 }
                 if (f & STOP_FLAG_NO_PICKUP) == 0 && orig_min_legs[n] < best_board {

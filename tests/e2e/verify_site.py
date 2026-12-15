@@ -2252,6 +2252,42 @@ def _assert_zone3_civic_links(
         )
 
 
+def _assert_print_brief_provenance(
+    page: sync_api.Page,
+    context_label: str,
+) -> None:
+    """Asserts printed brief provenance and non-affiliation copy.
+
+    Args:
+        page: Active Playwright page to inspect under print media.
+        context_label: Label for assertion diagnostics.
+    """
+    page.emulate_media(media="print")
+    try:
+        disclaimer = page.locator(".print-brief-footer-disclaimer")
+        sync_api.expect(disclaimer).to_be_visible()
+        disc_text = disclaimer.inner_text()
+        for phrase in (
+            "Independent project",
+            "not affiliated with",
+            "excludes real-time operations or fares",
+        ):
+            assert phrase in disc_text, (
+                f"Missing print disclaimer {phrase!r} on {context_label}: "
+                f"{disc_text!r}"
+            )
+        footer_body = page.locator(".print-brief-footer-body").inner_text()
+        expected_boundary = (
+            "WaitGrade measures scheduled frequency convenience for riders"
+            "—not ridership demand or route viability"
+        )
+        assert expected_boundary in footer_body, (
+            f"Missing print boundary copy on {context_label}: {footer_body!r}"
+        )
+    finally:
+        page.emulate_media(media="null")
+
+
 def verify_wave7_civic_and_simulator(
     page: sync_api.Page,
     base_url: str,
@@ -2299,6 +2335,14 @@ def verify_wave7_civic_and_simulator(
         trip_path,
     )
     drawer_summary.click()
+
+    base_pdf_bytes = page.pdf(format="Letter")
+    base_page_count = _count_pdf_pages(base_pdf_bytes)
+    assert base_page_count == 1, (
+        f"Expected 1-page Letter PDF for baseline {trip_path}, "
+        f"got {base_page_count}"
+    )
+    _assert_print_brief_provenance(page, f"baseline {trip_path}")
 
     baseline_badge_html = page.locator(".trip-header-badge").inner_html()
     baseline_tiles_text = page.locator(".trip-split-tiles").inner_text()
@@ -2349,6 +2393,19 @@ def verify_wave7_civic_and_simulator(
     assert page_count == 1, (
         f"Expected 1-page Letter PDF for ?sim=we:match, got {page_count}"
     )
+    _assert_print_brief_provenance(page, f"{trip_path}?sim=we:match")
+
+    page.locator(".trip-explain-block").get_by_role(
+        "button", name="WD", exact=True
+    ).click()
+    page.wait_for_function(
+        "!window.location.search.includes('sim=')",
+        timeout=10000,
+    )
+    baseline_radio = page.locator(".sim-preset-group").get_by_role(
+        "radio", name="Baseline"
+    )
+    sync_api.expect(baseline_radio).to_have_attribute("aria-checked", "true")
 
     mob_ctx = browser.new_context(
         viewport={"width": 320, "height": 800},

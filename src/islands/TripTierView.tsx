@@ -20,6 +20,7 @@ import type {
   TripSnapshot,
 } from '../core/types.js';
 import {
+  type SimDay,
   type SimSpec,
   formatSimParam,
   parseSimParam,
@@ -361,8 +362,20 @@ export function TripTierView({
 
   const handleScheduleDayClick = (next: 'weekday' | 'saturday' | 'sunday') => {
     setSchedDay(next);
-    setExplainDay(next === 'weekday' ? 'weekday' : 'weekend');
-    setLiveStatus(`Showing ${next} departure schedule and grade explanation.`);
+    const nextExplain: ExplainDayMode =
+      next === 'weekday' ? 'weekday' : 'weekend';
+    const nextSimDay: SimDay = nextExplain === 'weekday' ? 'wd' : 'we';
+    const keepActiveSimExplain = Boolean(
+      activeSim && activeSim.day !== nextSimDay,
+    );
+    if (!keepActiveSimExplain) {
+      setExplainDay(nextExplain);
+    }
+    setLiveStatus(
+      keepActiveSimExplain
+        ? `Showing ${next} departure schedule.`
+        : `Showing ${next} departure schedule and grade explanation.`,
+    );
   };
 
   const handleExportCsv = () => {
@@ -857,6 +870,10 @@ export function TripTierView({
             explanation={gradeExplain}
             explainDay={explainDay}
             onChangeDay={(day) => {
+              const targetSimDay: SimDay = day === 'weekday' ? 'wd' : 'we';
+              if (activeSim && activeSim.day !== targetSimDay) {
+                handleSelectSim(null);
+              }
               setExplainDay(day);
               if (day === 'weekday') {
                 setSchedDay('weekday');
