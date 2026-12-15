@@ -34,7 +34,8 @@ export interface TripGradeExplanation {
   recommendations: string[];
 }
 
-interface UnforgivenGap {
+/** Widest active-day departure gap remaining outside the overnight forgiveness window. */
+export interface UnforgivenGap {
   startMin: number;
   endMin: number;
   rawLenMin: number;
@@ -98,7 +99,11 @@ function countActiveDepartures(
   return active > 0 ? active : unique.length;
 }
 
-function findWidestRawAndUnforgivenGaps(
+/**
+ * Locates the widest raw gap and widest active-day gap remaining outside the excised
+ * overnight forgiveness window for a sorted/wrapped set of departures.
+ */
+export function findWidestRawAndUnforgivenGaps(
   departuresMod1440: readonly number[],
   excisedWindow: readonly [number, number] | null,
   mMin: number,

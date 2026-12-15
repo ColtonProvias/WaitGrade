@@ -1067,6 +1067,14 @@ struct FeedMetaEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     host_provider: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    public_comment_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    public_comment_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rider_advocacy_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rider_advocacy_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     feed_kind: Option<String>,
 }
 
@@ -1250,6 +1258,14 @@ struct AgencyDirectoryEntryOut {
     source_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     host_provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    public_comment_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    public_comment_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rider_advocacy_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rider_advocacy_label: Option<String>,
     feed_kind: String,
     coverage: CoverageSummaryConfig,
     modes: Vec<ModeCode>,
@@ -2080,6 +2096,10 @@ fn run_compile_staged(
                 attribution_text: Some(f_cfg.attribution_text.clone()),
                 required_disclaimer: f_cfg.required_disclaimer.clone(),
                 host_provider: f_cfg.host_provider.clone(),
+                public_comment_url: f_cfg.public_comment_url.clone(),
+                public_comment_label: f_cfg.public_comment_label.clone(),
+                rider_advocacy_url: f_cfg.rider_advocacy_url.clone(),
+                rider_advocacy_label: f_cfg.rider_advocacy_label.clone(),
                 feed_kind: Some(f_cfg.feed_kind.clone()),
             },
         );
@@ -2873,6 +2893,10 @@ fn run_compile_staged(
             required_disclaimer: f_cfg.required_disclaimer.clone(),
             source_url: f_cfg.url.clone(),
             host_provider: f_cfg.host_provider.clone(),
+            public_comment_url: f_cfg.public_comment_url.clone(),
+            public_comment_label: f_cfg.public_comment_label.clone(),
+            rider_advocacy_url: f_cfg.rider_advocacy_url.clone(),
+            rider_advocacy_label: f_cfg.rider_advocacy_label.clone(),
             feed_kind: f_cfg.feed_kind.clone(),
             coverage: f_cfg.coverage.clone(),
             modes,
@@ -3077,6 +3101,10 @@ mod tests {
             attribution_text: "Data provided by Amtrak.".to_string(),
             required_disclaimer: None,
             host_provider: Some("Amtrak".to_string()),
+            public_comment_url: None,
+            public_comment_label: None,
+            rider_advocacy_url: None,
+            rider_advocacy_label: None,
             feed_kind: "gtfs-static-regular".to_string(),
             coverage: CoverageSummaryConfig::default(),
             route_tiers: None,

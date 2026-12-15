@@ -199,8 +199,10 @@ export function riderScheduleBarSvg(
   );
   const pillSvg =
     shadeRects.length > 0
-      ? `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
-        `<text x="${pillCx.toFixed(1)}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">${xmlEsc(noGapText)}</text>`
+      ? `<g class="sched-gap-pill">` +
+        `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
+        `<text x="${pillCx.toFixed(1)}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">${xmlEsc(noGapText)}</text>` +
+        `</g>`
       : '';
 
   const span = transitFirstLast(deps);

@@ -874,7 +874,10 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
     page.locator("button.sb-line-head-btn").first.click()
     page.wait_for_selector(".sb-current-row", timeout=10000)
-    page.locator('summary:has-text("Share, Cite & Embed Badge")').click()
+    page.locator(
+        'summary:has-text("Use This Evidence — Cite, Share & Act")'
+    ).click()
+    page.locator(".share-drawer summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
     run_axe_checks(page, "Station expanded line + share drawer")
 
@@ -882,7 +885,10 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
     page.goto(
         f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
     )
-    page.locator('summary:has-text("Share, Cite & Embed Badge")').click()
+    page.locator(
+        'summary:has-text("Use This Evidence — Cite, Share & Act")'
+    ).click()
+    page.locator(".share-drawer summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
     run_axe_checks(page, "Trip share drawer")
 
@@ -1242,6 +1248,8 @@ def verify_mobile_and_forced_colors(
                         '[role="button"]',
                         '.bp-checkbox-label',
                         '.share-condense-label',
+                        '.share-civic-link',
+                        '.sim-preset-btn',
                         '.calm-nav-brand',
                         '.calm-nav-link',
                         '.site-footer-links a',
@@ -1377,9 +1385,13 @@ def verify_wave2_interactive_regressions(
     """
     # 1. ShareEmbedDrawer: panel class, micro lockup guard, condense, service
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
-    page.locator('summary:has-text("Share, Cite & Embed Badge")').click()
+    page.locator(
+        'summary:has-text("Use This Evidence — Cite, Share & Act")'
+    ).click()
     page.wait_for_selector(".share-drawer .formula-panel", timeout=10000)
     drawer = page.locator(".share-drawer")
+    drawer.locator("summary.share-embed-subdrawer-summary").click()
+    page.wait_for_selector(".share-preview-box svg", timeout=10000)
     selects = drawer.locator("select.share-select")
     assert selects.count() == 4, (
         f"Expected 4 Share selects (incl. Service) on Millbrae, "
@@ -1390,7 +1402,9 @@ def verify_wave2_interactive_regressions(
         "Size 'micro' must be disabled for bottom lockup in Share drawer"
     )
     drawer.locator('.share-condense-label input[type="checkbox"]').uncheck()
-    html_snippet = drawer.locator(".share-snippet-code").nth(3).inner_text()
+    html_snippet = drawer.locator(
+        '[data-snippet="html"] .share-snippet-code'
+    ).inner_text()
     assert (
         "condense=0" in html_snippet
         and "wd_sub=" in html_snippet
@@ -1400,9 +1414,18 @@ def verify_wave2_interactive_regressions(
         f"{html_snippet!r}"
     )
     selects.nth(3).select_option("caltrain")
-    link_snippet = drawer.locator(".share-snippet-code").first.inner_text()
+    link_snippet = drawer.locator(
+        '[data-snippet="link"] .share-snippet-code'
+    ).inner_text()
     assert "service=caltrain" in link_snippet, (
         f"Expected service=caltrain in canonical Share URL: {link_snippet!r}"
+    )
+    testimony_snippet = drawer.locator(
+        '[data-snippet="testimony"] .share-snippet-code'
+    ).inner_text()
+    assert "not ridership demand or route viability" in testimony_snippet, (
+        f"Missing interpretation boundary in station testimony: "
+        f"{testimony_snippet!r}"
     )
 
     # Case-insensitive ?service= parameter matching in TripTierView
@@ -1586,6 +1609,20 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert page.locator(".scale-tile.is-hatched").count() == 1, (
         "Expected hatched — tile in / grade strip"
     )
+    scale_strip_text = page.locator(".scale-strip").inner_text()
+    for required_scale in ["Limited", "Infrequent", "strictly below F"]:
+        assert required_scale in scale_strip_text, (
+            f"Missing {required_scale!r} in / scale strip"
+        )
+    assert "Inconvenient" not in home_text and "Poor" not in home_text, (
+        "Unexpected legacy grade terms 'Inconvenient'/'Poor' on /"
+    )
+    assert "inconvenient" not in home_text.lower(), (
+        "Unexpected 'inconvenient' copy on /"
+    )
+    assert not re.search(r"\bpoor\b", home_text, re.I), (
+        "Unexpected 'poor' copy on /"
+    )
 
     orig_input.click()
     orig_input.fill("Union Station")
@@ -1664,14 +1701,21 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
 
     target_details = page.locator("details.planner-target-details")
     assert target_details.count() == 1, (
-        "Expected collapsible Planner / Advocate target block"
+        "Expected collapsible What-If Schedule Simulator block"
     )
     assert target_details.get_attribute("open") is None, (
-        "Planner / Advocate target should be collapsed by default"
+        "What-If Schedule Simulator should be collapsed by default"
     )
-    page.locator("summary.planner-target-summary").click()
+    target_summary = page.locator("summary.planner-target-summary")
+    assert "What-If Schedule Simulator" in target_summary.inner_text(), (
+        "Expected 'What-If Schedule Simulator' in .planner-target-summary"
+    )
+    target_summary.click()
     assert target_details.get_attribute("open") is not None, (
-        "Planner / Advocate target should expand when clicked"
+        "What-If Schedule Simulator should expand when clicked"
+    )
+    assert page.locator(".trip-explain-block a[href]").count() == 0, (
+        "Expected zero advocacy/comment links inside .trip-explain-block"
     )
 
     main_box = page.locator(".trip-header-main").bounding_box()
@@ -1691,14 +1735,35 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert page.locator(".trip-card-footer button.trip-csv-btn").is_visible(), (
         "Expected visible Export CSV button in trip card footer"
     )
+    assert page.locator(
+        ".trip-card-footer button.trip-print-btn"
+    ).is_visible(), "Expected visible Print Brief button in trip card footer"
     page.locator(".trip-card-footer button.trip-share-btn").click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
-    assert page.locator(".share-snippet-code").count() == 5, (
-        "Expected 5 Share/Cite snippets including Testimony"
+    assert (
+        page.locator("details.share-embed-subdrawer").get_attribute("open")
+        is None
+    ), "Expected Zone 2 embed subdrawer collapsed by default"
+    assert page.locator(".share-snippet-code:visible").count() == 2, (
+        "Expected 2 visible Zone 1 snippets while Zone 2 is closed"
     )
-    testimony = page.locator(".share-snippet-code").nth(4).inner_text()
-    assert "Spec v0.3" in testimony and "Scheduled service only" in testimony, (
-        f"Unexpected trip Testimony citation: {testimony!r}"
+    page.locator(".share-drawer summary.share-embed-subdrawer-summary").click()
+    page.wait_for_selector(".share-preview-box svg", timeout=10000)
+    assert page.locator(".share-snippet-code").count() == 5, (
+        "Expected 5 Share/Cite snippets total including Testimony"
+    )
+    testimony = page.locator(
+        '.share-drawer [data-snippet="testimony"] .share-snippet-code'
+    ).inner_text()
+    assert (
+        "Spec v0.3" in testimony
+        and "Scheduled service only" in testimony
+        and "not ridership demand or route viability" in testimony
+    ), f"Unexpected trip Testimony citation: {testimony!r}"
+    _assert_zone3_civic_links(
+        page.locator(".share-drawer"),
+        ["caltrain.com", "seamlessbayarea.org"],
+        "/trip/usbrl-ctburlingame/ussjc-snv",
     )
 
     # 4. Multi-tier hub, prominent other stations, location, & dead-end recovery
@@ -2125,6 +2190,210 @@ def verify_changes_page(
         mctx.close()
 
 
+def _count_pdf_pages(pdf_bytes: bytes) -> int:
+    """Counts pages in Chromium-generated PDF bytes via pure Python regex.
+
+    Args:
+        pdf_bytes: Raw PDF document bytes returned by Playwright `page.pdf()`.
+
+    Returns:
+        Number of pages detected in the PDF document.
+    """
+    assert pdf_bytes.startswith(b"%PDF-"), "Expected valid PDF header bytes"
+    count_match = re.search(
+        rb"<<[^>]{0,256}/Type\s*/Pages\b[^>]{0,256}/Count\s+(\d+)"
+        rb"|<<[^>]{0,256}/Count\s+(\d+)[^>]{0,256}/Type\s*/Pages\b",
+        pdf_bytes,
+    )
+    if count_match:
+        return int(count_match.group(1) or count_match.group(2))
+    return len(re.findall(rb"/Type\s*/Page\b", pdf_bytes))
+
+
+def _assert_zone3_civic_links(
+    drawer: sync_api.Locator,
+    expected_domains: list[str],
+    context_label: str,
+) -> None:
+    """Verifies Zone 3 civic links inside an open ShareEmbedDrawer.
+
+    Args:
+        drawer: Playwright locator targeting `.share-drawer`.
+        expected_domains: Substrings expected among `.share-civic-link` hrefs.
+        context_label: Label for assertion diagnostics.
+    """
+    drawer.locator(".share-civic-grid").wait_for(state="visible", timeout=10000)
+    official_pill = drawer.locator(".share-civic-pill--official")
+    advocacy_pill = drawer.locator(".share-civic-pill--advocacy")
+    assert official_pill.count() >= 1, (
+        f"Expected official agency channel pill on {context_label}"
+    )
+    assert advocacy_pill.count() >= 1, (
+        f"Expected independent advocacy pill on {context_label}"
+    )
+    drawer_upper = drawer.inner_text().upper()
+    assert "OFFICIAL AGENCY CHANNEL" in drawer_upper, (
+        f"Missing OFFICIAL AGENCY CHANNEL label on {context_label}"
+    )
+    assert "INDEPENDENT ADVOCACY (NON-AFFILIATED)" in drawer_upper, (
+        f"Missing INDEPENDENT ADVOCACY (NON-AFFILIATED) on {context_label}"
+    )
+    hrefs = [
+        el.get_attribute("href") or ""
+        for el in drawer.locator(".share-civic-link").all()
+    ]
+    assert len(hrefs) >= 2, f"Expected >= 2 civic links on {context_label}"
+    assert all(h.startswith("https://") for h in hrefs), (
+        f"Non-HTTPS civic link found on {context_label}: {hrefs!r}"
+    )
+    for domain in expected_domains:
+        assert any(domain in h for h in hrefs), (
+            f"Missing {domain!r} civic link on {context_label}: {hrefs!r}"
+        )
+
+
+def verify_wave7_civic_and_simulator(
+    page: sync_api.Page,
+    base_url: str,
+    browser: sync_api.Browser,
+    errors: list[str],
+) -> None:
+    """Verifies Wave 7 civic links, ?sim=we:match simulator, 320px, and PDF.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+        browser: Browser instance for 320px mobile overflow checks.
+        errors: Shared browser error list for console and page errors.
+    """
+    # 1. Zone 3 civic links on BAY station page (Millbrae: BART + Caltrain)
+    page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
+    page.locator(
+        'summary:has-text("Use This Evidence — Cite, Share & Act")'
+    ).click()
+    page.wait_for_selector("details.share-drawer[open]", timeout=10000)
+    _assert_zone3_civic_links(
+        page.locator(".share-drawer"),
+        ["bart.gov", "caltrain.com", "seamlessbayarea.org"],
+        "/station/ussfo-mlbr",
+    )
+
+    # 2. Wave 7 ?sim=we:match + baseline immutability + 1-page Letter PDF
+    trip_path = "/trip/ussjc-rdw/ussjc-mtv"
+    page.goto(f"{base_url}{trip_path}", wait_until="networkidle")
+    sync_api.expect(page.locator(".trip-improvement-cue")).to_be_visible()
+    assert page.locator(".trip-explain-block .share-civic-link").count() == 0
+    assert page.locator(".trip-explain-block .share-civic-card").count() == 0
+    assert page.locator(".trip-explain-block a[href]").count() == 0, (
+        "Expected zero advocacy/comment links inside .trip-explain-block"
+    )
+
+    drawer_summary = page.locator(
+        'summary:has-text("Use This Evidence — Cite, Share & Act")'
+    )
+    drawer_summary.click()
+    page.wait_for_selector("details.share-drawer[open]", timeout=10000)
+    _assert_zone3_civic_links(
+        page.locator(".share-drawer"),
+        ["caltrain.com", "seamlessbayarea.org"],
+        trip_path,
+    )
+    drawer_summary.click()
+
+    baseline_badge_html = page.locator(".trip-header-badge").inner_html()
+    baseline_tiles_text = page.locator(".trip-split-tiles").inner_text()
+
+    page.locator("summary.planner-target-summary").click()
+    match_radio = page.get_by_role("radio", name="Match Weekday")
+    if match_radio.count() == 0:
+        page.locator(".trip-explain-block").get_by_role(
+            "button", name="WE", exact=True
+        ).click()
+    match_radio.wait_for(state="visible", timeout=10000)
+    match_radio.click()
+
+    page.wait_for_function(
+        "window.location.search.includes('sim=we%3Amatch') || "
+        "window.location.search.includes('sim=we:match')",
+        timeout=10000,
+    )
+    page.wait_for_selector(".sim-stage", timeout=10000)
+    assert page.locator(".sim-stage").is_visible(), (
+        "Expected visible .sim-stage after selecting Match Weekday"
+    )
+    assert page.locator(".trip-header-badge").inner_html() == (
+        baseline_badge_html
+    ), "Simulator altered baseline .trip-header-badge HTML"
+    assert page.locator(".trip-split-tiles").inner_text() == (
+        baseline_tiles_text
+    ), "Simulator altered baseline .trip-split-tiles text"
+    assert page.locator(".trip-explain-block a[href]").count() == 0, (
+        "Expected zero advocacy/comment links inside active .trip-explain-block"
+    )
+
+    # 3. Reload ?sim=we:match -> auto-open, axe, 1-page Letter PDF, 320px
+    sim_url = f"{base_url}{trip_path}?sim=we:match"
+    page.goto(sim_url, wait_until="networkidle")
+    target_details = page.locator("details.planner-target-details")
+    assert target_details.get_attribute("open") is not None, (
+        "Expected .planner-target-details to auto-open for ?sim=we:match"
+    )
+    page.wait_for_selector(".sim-stage", timeout=10000)
+    assert page.locator(".sim-stage").is_visible(), (
+        "Expected visible .sim-stage on ?sim=we:match reload"
+    )
+    run_axe_checks(page, "Trip ?sim=we:match simulator")
+
+    pdf_bytes = page.pdf(format="Letter")
+    page_count = _count_pdf_pages(pdf_bytes)
+    assert page_count == 1, (
+        f"Expected 1-page Letter PDF for ?sim=we:match, got {page_count}"
+    )
+
+    mob_ctx = browser.new_context(
+        viewport={"width": 320, "height": 800},
+        has_touch=True,
+    )
+    mob_page = mob_ctx.new_page()
+    mob_page.on("pageerror", _make_page_error_handler(errors))
+    mob_page.on("console", _make_console_error_handler(errors))
+    mob_page.goto(sim_url, wait_until="networkidle")
+    mob_page.wait_for_selector(".sim-stage", timeout=10000)
+    sw = mob_page.evaluate("document.documentElement.scrollWidth")
+    assert sw <= 320, (
+        f"320px horizontal overflow on ?sim=we:match: scrollWidth={sw}"
+    )
+    mob_page.locator(
+        'summary:has-text("Use This Evidence — Cite, Share & Act")'
+    ).click()
+    mob_page.wait_for_selector(".share-civic-grid", timeout=10000)
+    sw_open = mob_page.evaluate("document.documentElement.scrollWidth")
+    assert sw_open <= 320, (
+        f"320px overflow with share drawer on ?sim=we:match: {sw_open}"
+    )
+    bad_wave7_targets = mob_page.evaluate(
+        """() => Array.from(
+            document.querySelectorAll('.sim-preset-btn, .share-civic-link')
+        )
+            .map((el) => {
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0) return null;
+                return r.width < 43.5 || r.height < 43.5
+                    ? {
+                        cls: el.className,
+                        w: Math.round(r.width * 10) / 10,
+                        h: Math.round(r.height * 10) / 10,
+                    }
+                    : null;
+            })
+            .filter(Boolean)"""
+    )
+    assert not bad_wave7_targets, (
+        f"Sub-44x44 Wave 7 mobile targets at 320px: {bad_wave7_targets}"
+    )
+    mob_ctx.close()
+
+
 def run_browser_e2e(base_url: str) -> None:
     """Runs mobile layout and full interactive desktop feature checks.
 
@@ -2274,7 +2543,10 @@ def run_browser_e2e(base_url: str) -> None:
             )
 
         mobile_page.locator(
-            'summary:has-text("Share, Cite & Embed Badge")'
+            'summary:has-text("Use This Evidence — Cite, Share & Act")'
+        ).click()
+        mobile_page.locator(
+            ".share-drawer summary.share-embed-subdrawer-summary"
         ).click()
         mobile_page.wait_for_selector(".share-preview-box svg", timeout=10000)
         assert mobile_page.locator(".share-preview-box svg").is_visible(), (
@@ -2379,7 +2651,7 @@ def run_browser_e2e(base_url: str) -> None:
             "PM Peak",
             "Evening",
             "Saturday",
-            "Share, Cite & Embed Badge",
+            "Use This Evidence — Cite, Share & Act",
             "ride",
         ]:
             assert expected_tok in rdw_body, (
@@ -2655,7 +2927,7 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Removed section {forbidden_sec!r} rendered on /design"
             )
 
-        # 3. Wave 6/5/3/2 interactive, semantic DOM, axe, keyboard, mobile, HCM
+        # 3. Wave 7-2 interactive, semantic DOM, axe, keyboard, mobile, HCM
         verify_agencies_directory(page, base_url)
         verify_changes_page(page, base_url, browser)
         verify_wave3_features(page, base_url)
@@ -2664,6 +2936,7 @@ def run_browser_e2e(base_url: str) -> None:
         verify_keyboard_flows(page, base_url)
         verify_wave2_interactive_regressions(page, base_url, browser)
         verify_mobile_and_forced_colors(browser, base_url, errors)
+        verify_wave7_civic_and_simulator(page, base_url, browser, errors)
 
         ctx.close()
         browser.close()

@@ -118,6 +118,10 @@ package schema
 	attributionText:          string & !=""
 	requiredDisclaimer?:      string & !=""
 	hostProvider?:            string & !=""
+	publicCommentUrl?:        string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	publicCommentLabel?:      string & !=""
+	riderAdvocacyUrl?:        string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	riderAdvocacyLabel?:      string & !=""
 	feedKind:                 "gtfs-static-regular" | "gtfs-static-supplemented"
 	coverage:                 #CoverageSummary
 	routeTiers?:              [...#RouteTier]
