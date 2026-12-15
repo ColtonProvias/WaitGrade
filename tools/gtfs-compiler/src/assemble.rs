@@ -2481,7 +2481,8 @@ fn run_compile_staged(
         .map(|(i, _)| i)
         .collect();
 
-    let extra_grades: Vec<(usize, (Option<DisplayGrade>, Option<DisplayGrade>))> = non_snap_indices
+    type StationGradePair = (Option<DisplayGrade>, Option<DisplayGrade>);
+    let extra_grades: Vec<(usize, StationGradePair)> = non_snap_indices
         .par_iter()
         .filter_map(|&idx| {
             let entry = &registry[idx];
@@ -2498,7 +2499,10 @@ fn run_compile_staged(
             if entries.is_empty() {
                 return None;
             }
-            Some((idx, evaluate_station_summary_from_shards(&entry.slug, &entries)))
+            Some((
+                idx,
+                evaluate_station_summary_from_shards(&entry.slug, &entries),
+            ))
         })
         .collect();
 
@@ -2839,7 +2843,7 @@ fn run_compile_staged(
                             Some(s)
                         }
                     })
-                    .unwrap_or_else(|| route.id.as_str())
+                    .unwrap_or(route.id.as_str())
                     .to_string();
                 route_summaries.push(FeedRouteSummaryOut {
                     id: route.id.clone(),
@@ -2988,9 +2992,7 @@ fn run_compile_staged(
 
     let metro_count = agencies_regions
         .iter()
-        .filter(|r| {
-            r.feed_count > 0 && r.id != RegionId::National && r.id != RegionId::Japan
-        })
+        .filter(|r| r.feed_count > 0 && r.id != RegionId::National && r.id != RegionId::Japan)
         .count();
 
     let agencies_dir = AgenciesDirectoryOut {
@@ -3124,8 +3126,14 @@ mod tests {
 
     #[test]
     fn clean_auto_station_name_preserves_terminals_and_strips_configured_suffixes() {
-        assert_eq!(clean_auto_station_name("South Station", &[]), "South Station");
-        assert_eq!(clean_auto_station_name("North Station", &[]), "North Station");
+        assert_eq!(
+            clean_auto_station_name("South Station", &[]),
+            "South Station"
+        );
+        assert_eq!(
+            clean_auto_station_name("North Station", &[]),
+            "North Station"
+        );
         assert_eq!(
             clean_auto_station_name("Providence Amtrak Station", &["Amtrak Station".to_string()]),
             "Providence"

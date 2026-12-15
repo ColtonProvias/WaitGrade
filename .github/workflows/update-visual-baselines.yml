@@ -2,6 +2,12 @@ name: Update Visual Baselines
 
 on:
   workflow_dispatch:
+    inputs:
+      update_all:
+        description: 'Regenerate all visual baselines regardless of pixel diff threshold (--update-snapshots=all)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   update-baselines:
@@ -33,7 +39,7 @@ jobs:
         run: npx playwright install chromium --with-deps
 
       - name: Update Playwright visual snapshot baselines
-        run: npm run test:visual:update
+        run: ${{ inputs.update_all == true && 'npm run test:visual:update:all' || 'npm run test:visual:update' }}
 
       - name: Upload regenerated Linux visual baselines
         uses: actions/upload-artifact@v7

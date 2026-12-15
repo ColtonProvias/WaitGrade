@@ -343,7 +343,10 @@ fn round_trip_caltrain_fixture_capnp_deterministic() {
     )
     .expect("Sunnyvale -> SF trip");
     assert_eq!(trip.source_kind, waitgrade_core::types::SourceKind::Gtfs);
-    assert_eq!(trip.feed_ids.as_deref(), Some(&["caltrain".to_string()][..]));
+    assert_eq!(
+        trip.feed_ids.as_deref(),
+        Some(&["caltrain".to_string()][..])
+    );
     let periods = trip
         .combined
         .weekday_periods
@@ -541,32 +544,24 @@ fn parity_golden_20_corridors_from_capnp_shards() {
                 serde_json::from_slice(&fs::read(&trip_json_path).unwrap()).unwrap();
             if compiled.transfer_summary.is_none() {
                 assert_eq!(
-                    trip.combined.summary.weekday_grade,
-                    compiled.combined.summary.weekday_grade,
+                    trip.combined.summary.weekday_grade, compiled.combined.summary.weekday_grade,
                     "{} -> {} weekday_grade vs compiled JSON",
-                    c.origin_slug,
-                    c.dest_slug
+                    c.origin_slug, c.dest_slug
                 );
                 assert_eq!(
-                    trip.combined.summary.weekend_grade,
-                    compiled.combined.summary.weekend_grade,
+                    trip.combined.summary.weekend_grade, compiled.combined.summary.weekend_grade,
                     "{} -> {} weekend_grade vs compiled JSON",
-                    c.origin_slug,
-                    c.dest_slug
+                    c.origin_slug, c.dest_slug
                 );
                 assert_eq!(
-                    trip.combined.summary.weekday_h_eff,
-                    compiled.combined.summary.weekday_h_eff,
+                    trip.combined.summary.weekday_h_eff, compiled.combined.summary.weekday_h_eff,
                     "{} -> {} weekday_h_eff vs compiled JSON",
-                    c.origin_slug,
-                    c.dest_slug
+                    c.origin_slug, c.dest_slug
                 );
                 assert_eq!(
-                    trip.combined.summary.weekend_h_eff,
-                    compiled.combined.summary.weekend_h_eff,
+                    trip.combined.summary.weekend_h_eff, compiled.combined.summary.weekend_h_eff,
                     "{} -> {} weekend_h_eff vs compiled JSON",
-                    c.origin_slug,
-                    c.dest_slug
+                    c.origin_slug, c.dest_slug
                 );
             }
         }
@@ -1383,10 +1378,16 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
         }],
     )
     .expect("single-feed PT Amtrak corridor");
-    assert_eq!(snap.combined.weekday.departures_mod1440, vec![450.0, 1350.0]);
+    assert_eq!(
+        snap.combined.weekday.departures_mod1440,
+        vec![450.0, 1350.0]
+    );
     let periods = snap.combined.weekday_periods.as_ref().expect("periods");
     assert_eq!(periods.am_peak.count, 1, "07:30 PT falls in AM peak");
-    assert_eq!(periods.midday.count, 0, "must not evaluate in ET (10:30 ET)");
+    assert_eq!(
+        periods.midday.count, 0,
+        "must not evaluate in ET (10:30 ET)"
+    );
 
     // Multi-agency RAPTOR direct boarding on Amtrak PT stop with Pacific partner feed loaded
     let cal_loaded = make_synth_shard(
@@ -1762,10 +1763,22 @@ fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() 
     )
     .expect("evaluate mixed direct + transfer trip");
 
-    assert_eq!(snap.combined.summary.weekday_grade, snap.combined.summary.direct_weekday_grade);
-    assert_eq!(snap.combined.summary.weekday_h_eff, snap.combined.summary.direct_weekday_h_eff);
-    assert_eq!(snap.combined.summary.weekend_grade, snap.combined.summary.direct_weekend_grade);
-    assert_eq!(snap.combined.summary.weekend_h_eff, snap.combined.summary.direct_weekend_h_eff);
+    assert_eq!(
+        snap.combined.summary.weekday_grade,
+        snap.combined.summary.direct_weekday_grade
+    );
+    assert_eq!(
+        snap.combined.summary.weekday_h_eff,
+        snap.combined.summary.direct_weekday_h_eff
+    );
+    assert_eq!(
+        snap.combined.summary.weekend_grade,
+        snap.combined.summary.direct_weekend_grade
+    );
+    assert_eq!(
+        snap.combined.summary.weekend_h_eff,
+        snap.combined.summary.direct_weekend_h_eff
+    );
     assert_eq!(snap.combined.weekday.transfer_kept, 1);
     assert_eq!(snap.combined.tagline, "Metro · direct + timed transfer");
 
@@ -1886,5 +1899,3 @@ fn same_feed_combined_tagline_reflects_actual_kept_transfers_and_direct_service(
     assert_eq!(xfer_snap.combined.tagline, "Metro Xfer · timed transfer");
     assert!(xfer_snap.transfer_summary.is_some());
 }
-
-
