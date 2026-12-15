@@ -111,7 +111,7 @@ export function GradeExplainerSection({
       <div class="trip-explain-head">
         <div class="trip-explain-title-group">
           <h3 class="trip-explain-title">
-            Why {explainDay === 'weekday' ? 'WD' : 'WE'}{' '}
+            Why {explainDay === 'weekday' ? 'Weekday' : 'Weekend'}{' '}
             {explanation.currentGrade}
           </h3>
           <div
@@ -172,7 +172,7 @@ export function GradeExplainerSection({
               </span>
               <span class="sim-summary-right">
                 <span class="sim-summary-hint no-print">
-                  Re-spacing &amp; gap-fill presets
+                  Try schedule changes
                 </span>
                 <span
                   class="planner-target-chevron no-print"

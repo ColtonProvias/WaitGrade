@@ -109,8 +109,9 @@ export interface WeekdayPeriodBreakdown {
   evening: TimeWindowMetrics;
 }
 
-/** Structured weekend daytime and evening period breakdown supporting weekend grade transparency. */
+/** Structured weekend morning, daytime, and evening period breakdown supporting weekend grade transparency. */
 export interface WeekendPeriodBreakdown {
+  morning: TimeWindowMetrics;
   midday: TimeWindowMetrics;
   evening: TimeWindowMetrics;
 }

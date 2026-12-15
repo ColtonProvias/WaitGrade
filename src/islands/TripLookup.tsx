@@ -909,8 +909,8 @@ export function TripLookup({
             <div class="lookup-hero-meta">
               Search{' '}
               {(totalStationCount ?? allStations.length).toLocaleString()}{' '}
-              fixed-route stations across 10 North American metros (47 GTFS
-              feeds), Amtrak &amp; Shinkansen
+              fixed-route stations across 10 North American metros (47 official
+              transit schedules), Amtrak &amp; Shinkansen
             </div>
             <div class="lookup-hero-actions">
               <button

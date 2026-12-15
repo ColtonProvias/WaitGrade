@@ -1,4 +1,4 @@
-import {formatClockHhmm} from '../core/headway.js';
+import {formatClockHhmm, type PeriodTimingCue} from '../core/headway.js';
 import {normGrade} from '../core/tiers.js';
 import type {DisplayGrade, ModeCode} from '../core/types.js';
 
@@ -306,6 +306,39 @@ export function formatAvgWaitCue(
   const half = hEff / 2;
   const rounded = half >= 10 ? Math.round(half).toString() : half.toFixed(1);
   return `~${rounded}m avg wait`;
+}
+
+/**
+ * Threshold (effective headway minutes) above which a single departure in a window
+ * renders `Departs at HH:MM` instead of an inflated overnight-boundary wait average.
+ */
+const SINGLE_TRIP_DISPLAY_CUTOFF_MIN = 360;
+
+/** Formats the secondary metadata line for a time-of-day diagnostic card. */
+export function formatPeriodMeta(
+  metrics: {hEff: number | null; count: number},
+  timing: PeriodTimingCue,
+  pluralNoun: string,
+): string {
+  const tripWord = metrics.count === 1 ? 'trip' : 'trips';
+  if (metrics.hEff === null || metrics.count === 0) {
+    return `No ${pluralNoun} · ${metrics.count} ${tripWord}`;
+  }
+  if (timing.kind === 'ends-early' && timing.lastHhmm) {
+    return `Ends at ${timing.lastHhmm} · ${metrics.count} ${tripWord}`;
+  }
+  if (timing.kind === 'starts-late' && timing.firstHhmm) {
+    return `Starts at ${timing.firstHhmm} · ${metrics.count} ${tripWord}`;
+  }
+  if (
+    metrics.count === 1 &&
+    metrics.hEff >= SINGLE_TRIP_DISPLAY_CUTOFF_MIN &&
+    timing.firstHhmm
+  ) {
+    return `Departs at ${timing.firstHhmm} · 1 trip`;
+  }
+  const cue = formatAvgWaitCue(metrics.hEff);
+  return `every ~${metrics.hEff.toFixed(1)}m${cue ? ` (${cue})` : ''} · ${metrics.count} ${tripWord}`;
 }
 
 /** Returns a concise rider-facing convenience summary headline for a weekday/weekend grade pair. */

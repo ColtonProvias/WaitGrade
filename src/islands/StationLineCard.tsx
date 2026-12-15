@@ -214,8 +214,11 @@ export function StationLineCard({
                       </span>
                     )}
                     {row.directWdGrade && row.directWdGrade !== row.wdGrade && (
-                      <span class="mono sb-xfer-pill">
-                        Transfer (Direct {row.directWdGrade})
+                      <span
+                        class="mono sb-xfer-pill"
+                        title={`This row grade includes timed transfers; direct single-seat service alone scores ${row.directWdGrade}.`}
+                      >
+                        With transfer · direct {row.directWdGrade}
                       </span>
                     )}
                   </div>

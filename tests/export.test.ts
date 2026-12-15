@@ -219,10 +219,12 @@ describe('CSV and embed export helpers', () => {
       },
       weekendPeriods: {
         saturday: {
+          morning: {hEff: 25, grade: 'C', count: 6},
           midday: {hEff: 30, grade: 'C', count: 20},
           evening: {hEff: 45, grade: 'D', count: 8},
         },
         sunday: {
+          morning: {hEff: 28, grade: 'C', count: 6},
           midday: {hEff: 30, grade: 'C', count: 20},
           evening: {hEff: 45, grade: 'D', count: 8},
         },
@@ -230,7 +232,12 @@ describe('CSV and embed export helpers', () => {
     });
     const [tripHdr, tripRow] = tripCsv.trim().split('\n');
     expect(tripHdr).toContain('WD_Evening_HEff');
+    expect(tripHdr).toContain('Sat_Morning_Grade');
+    expect(tripHdr).toContain('Sat_Morning_HEff');
     expect(tripHdr).toContain('Sat_Evening_Grade');
+    expect(tripHdr).toContain('Sun_Morning_Grade');
+    expect(tripHdr).toContain('Sun_Morning_HEff');
+    expect(tripHdr.split(',').length).toBe(tripRow.split(',').length);
     expect(tripRow).toContain('Burlingame');
     expect(tripRow).toContain('Sunnyvale');
   });

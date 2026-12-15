@@ -779,8 +779,11 @@ export function StationBoard({
                         )}
                         {row.directWdGrade &&
                           row.directWdGrade !== row.wdGrade && (
-                            <span class="mono sb-xfer-pill sb-xfer-pill--list">
-                              Timed transfer (Direct {row.directWdGrade})
+                            <span
+                              class="mono sb-xfer-pill sb-xfer-pill--list"
+                              title={`This row grade includes timed transfers; direct single-seat service alone scores ${row.directWdGrade}.`}
+                            >
+                              With transfer · direct {row.directWdGrade}
                             </span>
                           )}
                       </div>
@@ -840,10 +843,11 @@ export function StationBoard({
       <div class="sb-legend-row">
         ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
         <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
-        <span class="mono">eff.</span> effective wait spacing (~½ avg wait) ·{' '}
-        <span class="mono">—</span> No service
+        <span class="mono">eff.</span> effective wait spacing (~2× avg wait) ·{' '}
+        <span class="mono">—</span> No service · Grades scale by distance tier
+        (Urban vs. Regional)
         {station.destinations.some((d) => !indexedSet.has(d.destSlug))
-          ? ' · Summary only = direct headway preview'
+          ? ' · Summary only = quick preview'
           : ''}
       </div>
     </section>

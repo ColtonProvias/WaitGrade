@@ -25,13 +25,13 @@ const gradeChangesThisWeek =
   changelog.summary.upgrades + changelog.summary.downgrades;
 const freshnessPulseText =
   gradeChangesThisWeek > 0
-    ? `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} feeds · ${gradeChangesThisWeek} grade ${gradeChangesThisWeek === 1 ? 'change' : 'changes'} this week`
-    : `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} feeds · No major grade changes this week`;
+    ? `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} agency schedules · ${gradeChangesThisWeek} grade ${gradeChangesThisWeek === 1 ? 'change' : 'changes'} this week`
+    : `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} agency schedules · No major grade changes this week`;
 ---
 
 <BaseLayout
   title="WaitGrade — How convenient is your transit trip?"
-  description="Enter any two stations across 10 North American metros (47 official GTFS feeds), Amtrak, and Shinkansen for an honest A–F wait-time grade across fixed-route rail, metro, light rail, BRT, and ferry."
+  description="Enter any two stations across 10 North American metros (47 official transit schedules), Amtrak, and Shinkansen for an honest A–F wait-time grade across fixed-route rail, metro, light rail, rapid bus, and ferry."
   activeNav="home"
   whiteBg={true}
 >
@@ -41,10 +41,10 @@ const freshnessPulseText =
       <p class="hero-subtitle">
         Real wait-time reliability across 10 North American metros (
         <a href="/agencies" class="link">
-          47 official GTFS feeds
+          47 official transit schedules
         </a>
-        ), Amtrak &amp; Shinkansen — fixed-route rail, metro, light rail, BRT,
-        and ferry (excluding local buses).
+        ), Amtrak &amp; Shinkansen — fixed-route rail, metro, light rail, rapid
+        bus, and ferry (excluding local buses).
       </p>
 
       <h2 class="sr-only">Trip and station lookup</h2>

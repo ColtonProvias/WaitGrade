@@ -1,7 +1,7 @@
 import {shouldCondenseDaily} from '../core/tiers.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
-import {modeNounsForModes} from '../design-system/tokens.js';
+import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
 
 /** Props for the representative itinerary and transfer breakdown card section. */
 export interface JourneyBreakdownProps {
@@ -82,15 +82,21 @@ export function JourneyBreakdown({
                 !xferSummary.calculationNote?.includes('direct alone:') && (
                   <>
                     {xferSummary.calculationNote ? ' ' : ''}
-                    Direct single-seat only:{' '}
-                    <span class="mono">
-                      WD {sum.directWeekdayGrade} (
-                      {sum.directWeekdayHEff !== null
-                        ? `${sum.directWeekdayHEff}m`
-                        : '—'}
-                      )
-                    </span>
-                    .
+                    {sum.directWeekdayGrade === '—' ? (
+                      'No direct single-seat service.'
+                    ) : (
+                      <>
+                        Direct single-seat only:{' '}
+                        <span class="mono">
+                          WD {sum.directWeekdayGrade} (
+                          {sum.directWeekdayHEff !== null
+                            ? `${sum.directWeekdayHEff}m`
+                            : '—'}
+                          )
+                        </span>
+                        .
+                      </>
+                    )}
                   </>
                 )}
             </p>
@@ -190,12 +196,15 @@ export function JourneyBreakdown({
                         {leg.rideMinTypical !== undefined &&
                           leg.rideMinTypical > 0 && (
                             <span class="trip-journey-ride">
-                              ~{Math.round(leg.rideMinTypical)}m ride
+                              ~{fmtDur(leg.rideMinTypical)} ride
                             </span>
                           )}
                         {leg.wdHEff !== undefined && (
                           <span class="trip-journey-leg-wait">
-                            every ~{leg.wdHEff.toFixed(1)}m
+                            {leg.tier ? `${leg.tier} · ` : ''}
+                            {leg.wdHEff >= 720
+                              ? 'Once daily'
+                              : `WD every ~${leg.wdHEff.toFixed(1)}m`}
                           </span>
                         )}
                       </div>
@@ -261,7 +270,7 @@ export function JourneyBreakdown({
                           : ''}
                         ~{Math.round(xfer.waitMinTypical)}m wait
                         {xfer.penaltyMin !== undefined && xfer.penaltyMin > 0
-                          ? ` · +${xfer.penaltyMin}m transfer friction`
+                          ? ` · +${xfer.penaltyMin}m connection buffer`
                           : ''}
                       </span>
                     </div>
