@@ -30,3 +30,9 @@ This file only names the WaitGrade doc homes and the authoritative sources.
 - Use `npm run test:visual:update:all` for copy/token changes (`< 0.2%` pixel diffs are skipped by bare `--update-snapshots`).
 - Keep public code, commits, and PR text neutral (avoid internal shorthand); clean up local `wrangler dev` process groups on exit.
 - Keep internal operational, pricing, or implementation details (dollar amounts, runtime/compute internals, raw query params) out of user-facing UI, code, commits, and PRs; run UX/cold-start reviews in fresh, isolated contexts (never forked) judging rendered pages strictly as end-user personas, not developers or mockup diffs.
+- Run slow gates (`cargo test --workspace`, `npm run verify:e2e`) standalone
+  instead of chaining into a 10m timeout; check stray processes with
+  `pgrep -fa '(^|/)(wrangler|workerd)\b'`.
+- Remember `tests/e2e/verify_site.py` validates compiled `public/data/v1`
+  (not `tests/visual/fixtures.ts`), and inspect `git diff --name-only`
+  after `npm run test:visual:update:all` to revert unrelated subpixel drift.
