@@ -106,6 +106,51 @@ pub fn display_grade_rank(grade: DisplayGrade) -> u8 {
     }
 }
 
+/// Returns descending base-letter rank (`A` = `4` .. `F` = `0`, `—` = `-1` strictly below `F`),
+/// ignoring `★` 24/7 qualifiers.
+pub fn equity_grade_rank(grade: DisplayGrade) -> i8 {
+    match grade {
+        DisplayGrade::A | DisplayGrade::AStar => 4,
+        DisplayGrade::B | DisplayGrade::BStar => 3,
+        DisplayGrade::C | DisplayGrade::CStar => 2,
+        DisplayGrade::D | DisplayGrade::DStar => 1,
+        DisplayGrade::F | DisplayGrade::FStar => 0,
+        DisplayGrade::Dash => -1,
+    }
+}
+
+fn base_letter_rank_str(raw: &str) -> Option<i8> {
+    let s = raw.trim();
+    if s.is_empty() || s == "-" || s == "—" {
+        return None;
+    }
+    let upper = s.to_ascii_uppercase();
+    if upper == "NONE" || upper == "N/A" {
+        return None;
+    }
+    match upper.trim_end_matches(['★', '*']) {
+        "A" => Some(4),
+        "B" => Some(3),
+        "C" => Some(2),
+        "D" => Some(1),
+        "F" => Some(0),
+        _ => None,
+    }
+}
+
+/// Returns `true` when weekend service drops by at least two base letter grades relative to
+/// weekday service (ignoring `★`/`*` 24/7 markers), or drops from any active weekday grade
+/// (`A`–`F`) to `—` (no weekend service). Matches `isWeekendCliff` in `src/core/tiers.ts`.
+pub fn is_weekend_cliff(wd: &str, we: &str) -> bool {
+    let Some(wd_rank) = base_letter_rank_str(wd) else {
+        return false;
+    };
+    let Some(we_rank) = base_letter_rank_str(we) else {
+        return true;
+    };
+    wd_rank - we_rank >= 2
+}
+
 /// Trait exposing optional effective headway for generic weekend day comparison.
 pub trait HasHEff {
     fn h_eff(&self) -> Option<f64>;
@@ -278,5 +323,25 @@ mod tests {
         assert_eq!(slugify_city("  Montréal, QC "), "montr-al-qc");
         assert_eq!(slugify_city("St. Louis, MO"), "st-louis-mo");
         assert_eq!(slugify_city("---"), "location");
+    }
+
+    #[test]
+    fn weekend_cliff_and_equity_rank_match_spec() {
+        assert!(is_weekend_cliff("A", "C"));
+        assert!(is_weekend_cliff("B", "D★"));
+        assert!(is_weekend_cliff("C", "F"));
+        assert!(is_weekend_cliff("D", "—"));
+        assert!(is_weekend_cliff("F", "—"));
+        assert!(is_weekend_cliff("B*", "D"));
+        assert!(!is_weekend_cliff("B★", "C"));
+        assert!(!is_weekend_cliff("C", "D★"));
+        assert!(!is_weekend_cliff("D", "F"));
+        assert!(!is_weekend_cliff("—", "F"));
+        assert!(!is_weekend_cliff("—", "—"));
+        assert!(!is_weekend_cliff("none", "F"));
+
+        assert!(equity_grade_rank(DisplayGrade::F) > equity_grade_rank(DisplayGrade::Dash));
+        assert_eq!(equity_grade_rank(DisplayGrade::AStar), 4);
+        assert_eq!(equity_grade_rank(DisplayGrade::Dash), -1);
     }
 }

@@ -1,3 +1,9 @@
+import type {
+  AgencyLineSummary,
+  AgencyReportSnapshot,
+  LineReportSnapshot,
+} from './types.js';
+
 /**
  * Escapes a single CSV cell per RFC 4180 while prefixing leading spreadsheet formula
  * characters (`=`, `+`, `-`, `@`, `\t`, `\r`) on string values with a leading apostrophe
@@ -510,4 +516,157 @@ export function buildChangesCsv(
     r.href.startsWith('http') ? r.href : `${siteOrigin}${r.href}`,
   ]);
   return buildCsv(headers, csvRows);
+}
+
+/** Builds an RFC 4180 CSV export summarizing all lines in an agency report card. */
+export function buildAgencyLinesCsv(
+  report: AgencyReportSnapshot,
+  siteOrigin = 'https://waitgrade.org',
+  linesOverride?: readonly AgencyLineSummary[],
+): string {
+  const snapshotDates = `WD ${report.dates.weekday}; Sat ${report.dates.saturday}; Sun ${report.dates.sunday}`;
+  const headers = [
+    'Feed_ID',
+    'Agency',
+    'Line_Slug',
+    'Route',
+    'Long_Name',
+    'Mode',
+    'Tier',
+    'Route_Length_km',
+    'Tier_Distance_km',
+    'Stops',
+    'Regular_Stops',
+    'Excluded_Stops',
+    'Part_Week_Stops',
+    'Hubs_WD_Grade',
+    'Hubs_WD_HEff_min',
+    'Hubs_WE_Grade',
+    'Hubs_WE_HEff_min',
+    'Floor_WD_Grade',
+    'Floor_WD_HEff_min',
+    'Floor_WE_Grade',
+    'Floor_WE_HEff_min',
+    'Floor_Stop',
+    'Equity_Spread',
+    'Peak_Midday_Skew',
+    'Peak_WD_Grade',
+    'Midday_WD_Grade',
+    'Weekend_Cliff',
+    'Part_Week',
+    'Snapshot_Dates',
+    'Line_URL',
+  ];
+  const lines = linesOverride ?? report.lines;
+  const rows = lines.map((line) => [
+    report.feedId,
+    report.agencyName,
+    line.lineSlug,
+    line.shortName,
+    line.longName ?? '',
+    line.mode,
+    line.tier,
+    line.routeLengthKm.toFixed(1),
+    line.tierDistanceKm.toFixed(1),
+    line.stopCount,
+    line.regularStopCount,
+    line.excludedStopCount,
+    line.partWeekStopCount,
+    line.hubsWdGrade,
+    line.hubsWdHEff !== null ? line.hubsWdHEff.toFixed(1) : '',
+    line.hubsWeGrade,
+    line.hubsWeHEff !== null ? line.hubsWeHEff.toFixed(1) : '',
+    line.floorWdGrade,
+    line.floorWdHEff !== null ? line.floorWdHEff.toFixed(1) : '',
+    line.floorWeGrade,
+    line.floorWeHEff !== null ? line.floorWeHEff.toFixed(1) : '',
+    line.floorStopName ?? '',
+    line.equitySpread,
+    line.peakMiddaySkew !== null ? line.peakMiddaySkew.toFixed(2) : '',
+    line.peakWdGrade,
+    line.middayWdGrade,
+    line.isWeekendCliff ? 'Yes' : 'No',
+    line.isPartWeek ? 'Yes' : 'No',
+    snapshotDates,
+    `${siteOrigin}/line/${encodeURIComponent(report.feedId)}/${encodeURIComponent(line.lineSlug)}`,
+  ]);
+  return buildCsv(headers, rows);
+}
+
+/** Builds an RFC 4180 CSV export of ordered stop grades along a single transit line. */
+export function buildLineStopsCsv(
+  line: LineReportSnapshot,
+  siteOrigin = 'https://waitgrade.org',
+): string {
+  const snapshotDates = `WD ${line.dates.weekday}; Sat ${line.dates.saturday}; Sun ${line.dates.sunday}`;
+  const lineUrl = `${siteOrigin}/line/${encodeURIComponent(line.feedId)}/${encodeURIComponent(line.lineSlug)}`;
+  const headers = [
+    'Feed_ID',
+    'Agency',
+    'Line_Slug',
+    'Route',
+    'Order',
+    'Stop_Code',
+    'Stop_Slug',
+    'Stop_Name',
+    'WD_Grade',
+    'WD_HEff_min',
+    'WE_Grade',
+    'WE_HEff_min',
+    'Sat_Grade',
+    'Sat_HEff_min',
+    'Sun_Grade',
+    'Sun_HEff_min',
+    'WD_Trips_Dir_A',
+    'WD_Trips_Dir_B',
+    'WE_Trips',
+    'Sat_Trips',
+    'Sun_Trips',
+    'Direction_Rule',
+    'Terminus',
+    'Major_Hub',
+    'Floor_Stop',
+    'Excluded_From_Floor',
+    'Excluded_From_WD_Floor',
+    'Part_Week',
+    'Weekend_Cliff',
+    'Snapshot_Dates',
+    'Station_URL',
+    'Line_URL',
+  ];
+  const rows = line.stops.map((stop) => [
+    line.feedId,
+    line.agencyName,
+    line.lineSlug,
+    line.shortName,
+    stop.order,
+    stop.stopCode ?? '',
+    stop.stopSlug,
+    stop.stopName,
+    stop.wdGrade,
+    stop.wdHEff !== null ? stop.wdHEff.toFixed(1) : '',
+    stop.weGrade,
+    stop.weHEff !== null ? stop.weHEff.toFixed(1) : '',
+    stop.satGrade,
+    stop.satHEff !== null ? stop.satHEff.toFixed(1) : '',
+    stop.sunGrade,
+    stop.sunHEff !== null ? stop.sunHEff.toFixed(1) : '',
+    stop.wdTripsDirA,
+    stop.wdTripsDirB,
+    stop.weTrips,
+    stop.satTrips,
+    stop.sunTrips,
+    stop.directionRule,
+    stop.isTerminus ? 'Yes' : 'No',
+    stop.isMajorHub ? 'Yes' : 'No',
+    stop.isFloorStop ? 'Yes' : 'No',
+    stop.excludedFromFloor ? 'Yes' : 'No',
+    stop.excludedFromWdFloor ? 'Yes' : 'No',
+    stop.isPartWeek ? 'Yes' : 'No',
+    stop.isWeekendCliff ? 'Yes' : 'No',
+    snapshotDates,
+    `${siteOrigin}/station/${encodeURIComponent(stop.stopSlug)}`,
+    lineUrl,
+  ]);
+  return buildCsv(headers, rows);
 }

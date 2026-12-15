@@ -12,8 +12,10 @@ import {dirname, join, relative} from 'node:path';
 import {getPlatformProxy} from 'wrangler';
 import {
   VISUAL_AGENCIES,
+  VISUAL_AGENCY_REPORTS,
   VISUAL_CHANGELOG,
   VISUAL_FIXED_NOW_ISO,
+  VISUAL_LINE_REPORTS,
   VISUAL_SITE_INDEX,
   VISUAL_STATIONS,
   VISUAL_TRIPS,
@@ -57,6 +59,20 @@ function writeVisualDataFixtures(visualDataDir: string): void {
   }
   for (const [key, trip] of Object.entries(VISUAL_TRIPS)) {
     writeJsonFile(join(visualDataDir, 'trips', `${key}.json`), trip);
+  }
+  for (const [feedId, report] of Object.entries(VISUAL_AGENCY_REPORTS)) {
+    writeJsonFile(join(visualDataDir, 'agencies', `${feedId}.json`), report);
+  }
+  for (const lineReport of Object.values(VISUAL_LINE_REPORTS)) {
+    writeJsonFile(
+      join(
+        visualDataDir,
+        'lines',
+        lineReport.feedId,
+        `${lineReport.lineSlug}.json`,
+      ),
+      lineReport,
+    );
   }
 }
 

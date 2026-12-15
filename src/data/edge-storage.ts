@@ -1,10 +1,12 @@
 import {env} from 'cloudflare:workers';
 import type {
   AgenciesDirectoryData,
+  AgencyReportSnapshot,
   ChangelogData,
+  LineReportSnapshot,
   SiteIndex,
 } from '../core/types.js';
-import {logEdgeEvent} from './edge-http.js';
+import {isValidSlug, logEdgeEvent} from './edge-http.js';
 
 /** Isolate in-memory TTL (`5m`) balancing fresh R2 snapshots against edge compute. */
 export const ISOLATE_TTL_MS = 5 * 60 * 1000;
@@ -298,4 +300,59 @@ export async function loadEdgeChangelog(
     changelogInFlight = null;
   });
   return changelogInFlight;
+}
+
+/**
+ * Loads an agency-wide line frequency and equity report card from `v1/agencies/<feedId>.json`,
+ * returning `null` when missing, malformed, or requested with an invalid slug.
+ */
+export async function loadEdgeAgencyReport(
+  request: Request,
+  feedId: string,
+): Promise<AgencyReportSnapshot | null> {
+  const clean = feedId.trim().toLowerCase();
+  if (!isValidSlug(clean)) {
+    return null;
+  }
+  const report = await loadEdgeJson<AgencyReportSnapshot>(
+    request,
+    `agencies/${clean}.json`,
+  );
+  if (
+    report &&
+    typeof report.feedId === 'string' &&
+    Array.isArray(report.lines)
+  ) {
+    return report;
+  }
+  return null;
+}
+
+/**
+ * Loads a line-level stop-by-stop report card from `v1/lines/<feedId>/<lineSlug>.json`,
+ * returning `null` when missing, malformed, or requested with invalid slugs.
+ */
+export async function loadEdgeLineReport(
+  request: Request,
+  feedId: string,
+  lineSlug: string,
+): Promise<LineReportSnapshot | null> {
+  const cleanFeed = feedId.trim().toLowerCase();
+  const cleanLine = lineSlug.trim().toLowerCase();
+  if (!isValidSlug(cleanFeed) || !isValidSlug(cleanLine)) {
+    return null;
+  }
+  const report = await loadEdgeJson<LineReportSnapshot>(
+    request,
+    `lines/${cleanFeed}/${cleanLine}.json`,
+  );
+  if (
+    report &&
+    typeof report.feedId === 'string' &&
+    typeof report.lineSlug === 'string' &&
+    Array.isArray(report.stops)
+  ) {
+    return report;
+  }
+  return null;
 }

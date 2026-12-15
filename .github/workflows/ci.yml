@@ -195,6 +195,8 @@ jobs:
               "dist/client/explore/index.html",
               "dist/client/data/v1/index.json",
               "dist/client/data/v1/agencies.json",
+              "dist/client/data/v1/agencies/caltrain.json",
+              "dist/client/data/v1/lines/caltrain/mainline.json",
               "dist/client/data/v1/changelog.json",
               "dist/client/data/v1/feed-routes.json",
               "dist/client/data/v1/manifest.json",
@@ -240,6 +242,14 @@ jobs:
             if (!Array.isArray(agencies.regions) || agencies.regions.length !== expectedRegions) {
               throw new Error("Expected " + expectedRegions + " regions in agencies.json");
             }
+            for (const c of cfg.curated || []) {
+              if (fs.existsSync("dist/client/data/v1/agencies/" + c.id + ".json")) {
+                throw new Error("Unexpected curated agency report JSON: " + c.id);
+              }
+              if (fs.existsSync("dist/client/data/v1/lines/" + c.id)) {
+                throw new Error("Unexpected curated line reports directory: " + c.id);
+              }
+            }
             const feedsDir = "dist/client/data/v1/feeds";
             for (const entry of fs.readdirSync(feedsDir)) {
               if (entry.endsWith(".schedule.json")) {
@@ -255,6 +265,7 @@ jobs:
             if (feedIds.length < expectedFeeds) {
               throw new Error("Expected at least " + expectedFeeds + " feeds in index.feedMeta, found " + feedIds.length);
             }
+            let totalLineReports = 0;
             for (const fid of feedIds) {
               const rel = "feeds/" + fid + ".schedule.capnp.bin";
               const diskPath = path.join("dist/client/data/v1", rel);
@@ -263,6 +274,39 @@ jobs:
               }
               if (!manifest.files || !manifest.files[rel]) {
                 throw new Error("Missing manifest entry for Cap\x27n Proto shard: " + rel);
+              }
+              const agRel = "agencies/" + fid + ".json";
+              const agPath = path.join("dist/client/data/v1", agRel);
+              if (!fs.existsSync(agPath)) {
+                throw new Error("Missing agency report JSON: " + agPath);
+              }
+              if (fs.statSync(agPath).size > 150 * 1024) {
+                throw new Error("Agency report exceeds 150 KB cap: " + agPath);
+              }
+              if (!manifest.files[agRel]) {
+                throw new Error("Missing manifest entry for agency report: " + agRel);
+              }
+              const ag = JSON.parse(fs.readFileSync(agPath, "utf8"));
+              if (ag.feedId !== fid || !Array.isArray(ag.lines) || ag.lines.length === 0) {
+                throw new Error("Invalid agency report payload: " + agPath);
+              }
+              for (const line of ag.lines) {
+                const lnRel = "lines/" + fid + "/" + line.lineSlug + ".json";
+                const lnPath = path.join("dist/client/data/v1", lnRel);
+                if (!fs.existsSync(lnPath)) {
+                  throw new Error("Missing line report JSON: " + lnPath);
+                }
+                if (fs.statSync(lnPath).size > 120 * 1024) {
+                  throw new Error("Line report exceeds 120 KB cap: " + lnPath);
+                }
+                if (!manifest.files[lnRel]) {
+                  throw new Error("Missing manifest entry for line report: " + lnRel);
+                }
+                const ln = JSON.parse(fs.readFileSync(lnPath, "utf8"));
+                if (ln.lineSlug !== line.lineSlug || !Array.isArray(ln.stops)) {
+                  throw new Error("Invalid line report payload: " + lnPath);
+                }
+                totalLineReports++;
               }
             }
             let foundWasm = false;
@@ -275,7 +319,7 @@ jobs:
             };
             walkServer("dist/server");
             if (!foundWasm) throw new Error("Missing waitgrade_wasm*.wasm bundle in dist/server/");
-            console.log("Verified asset-first, zero-KV, WASM & all " + feedIds.length + " Cap\x27n Proto schedule shards.");
+            console.log("Verified asset-first, zero-KV, WASM, " + feedIds.length + " shards & " + totalLineReports + " line reports.");
           '
 
       - name: Install Playwright & run Chromium E2E suite

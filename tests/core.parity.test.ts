@@ -1,4 +1,4 @@
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, statSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {
@@ -6,17 +6,22 @@ import {
   computeWeekdayPeriods,
   computeWindowHEff,
 } from '../src/core/headway.js';
+import {computeEquitySpread, rankGradeWithDash} from '../src/core/scorecard.js';
 import {
   formatDisplayGrade,
   formatWeekendGrade,
   gradeForHEff,
+  isWeekendCliff,
   normGrade,
   pickWorseDay,
   tierForDistance,
 } from '../src/core/tiers.js';
 import type {
+  AgenciesDirectoryData,
+  AgencyReportSnapshot,
   DisplayGrade,
   DistanceTier,
+  LineReportSnapshot,
   SiteIndex,
   StationHubSnapshot,
   TripSnapshot,
@@ -525,5 +530,106 @@ describe('Wave 1 core parity & grading math', () => {
     expect(periods.pmPeak.count).toBe(2);
     expect(periods.evening.count).toBe(4);
     expect(periods.evening.hEff).toBeCloseTo(60, 0);
+  });
+});
+
+describe('Report card grading & equity parity', () => {
+  it('enforces isWeekendCliff parity across 24/7 markers and no-service drops', () => {
+    expect(isWeekendCliff('B★', 'C')).toBe(false);
+    expect(isWeekendCliff('C', 'D★')).toBe(false);
+    expect(isWeekendCliff('A', 'C')).toBe(true);
+    expect(isWeekendCliff('B★', 'D')).toBe(true);
+    expect(isWeekendCliff('C*', 'F')).toBe(true);
+    expect(isWeekendCliff('D', '—')).toBe(true);
+    expect(isWeekendCliff('F', '—')).toBe(true);
+    expect(isWeekendCliff('—', 'F')).toBe(false);
+    expect(isWeekendCliff('—', '—')).toBe(false);
+  });
+
+  it('ranks no-service strictly below F and computes Hubs-to-Floor equitySpread', () => {
+    expect(rankGradeWithDash('—')).toBe(-1);
+    expect(rankGradeWithDash('F')).toBe(0);
+    expect(rankGradeWithDash('D')).toBe(1);
+    expect(rankGradeWithDash('C')).toBe(2);
+    expect(rankGradeWithDash('B★')).toBe(3);
+    expect(rankGradeWithDash('A')).toBe(4);
+    expect(rankGradeWithDash('—')).toBeLessThan(rankGradeWithDash('F'));
+
+    expect(computeEquitySpread('A', 'B', 'C', 'D')).toBe(2);
+    expect(computeEquitySpread('C', 'D', 'C', '—')).toBe(2);
+    expect(computeEquitySpread('D', 'D', 'B', 'B')).toBe(0);
+    expect(computeEquitySpread('—', 'F', 'B', '—')).toBe(1);
+  });
+});
+
+describe.skipIf(
+  !existsSync(join(DATA_V1_ROOT, 'agencies', 'caltrain.json')) ||
+    !existsSync(join(DATA_V1_ROOT, 'agencies.json')),
+)('Compiled agency & line report card snapshot parity', () => {
+  it('emits bounded JSON report cards for all 47 GTFS feeds and zero curated feeds', () => {
+    const agencies = JSON.parse(
+      readFileSync(join(DATA_V1_ROOT, 'agencies.json'), 'utf-8'),
+    ) as AgenciesDirectoryData;
+
+    for (const curated of agencies.curated) {
+      expect(
+        existsSync(join(DATA_V1_ROOT, 'agencies', `${curated.id}.json`)),
+      ).toBe(false);
+    }
+
+    for (const feed of agencies.feeds) {
+      const agencyPath = join(DATA_V1_ROOT, 'agencies', `${feed.id}.json`);
+      expect(existsSync(agencyPath)).toBe(true);
+      expect(statSync(agencyPath).size).toBeLessThanOrEqual(150 * 1024);
+
+      const report = JSON.parse(
+        readFileSync(agencyPath, 'utf-8'),
+      ) as AgencyReportSnapshot;
+      expect(report.feedId).toBe(feed.id);
+      expect(report.lineCount).toBe(report.lines.length);
+
+      for (const lineSummary of report.lines) {
+        const linePath = join(
+          DATA_V1_ROOT,
+          'lines',
+          feed.id,
+          `${lineSummary.lineSlug}.json`,
+        );
+        expect(existsSync(linePath)).toBe(true);
+        expect(statSync(linePath).size).toBeLessThanOrEqual(120 * 1024);
+      }
+    }
+  });
+
+  it('validates Caltrain mainline stop spine, exclusion rules, and Hubs >= Floor invariant', () => {
+    const mainline = JSON.parse(
+      readFileSync(
+        join(DATA_V1_ROOT, 'lines', 'caltrain', 'mainline.json'),
+        'utf-8',
+      ),
+    ) as LineReportSnapshot;
+    expect(mainline.feedId).toBe('caltrain');
+    expect(mainline.lineSlug).toBe('mainline');
+    expect(mainline.stops.map((s) => s.order)).toEqual(
+      mainline.stops.map((_, idx) => idx),
+    );
+    const stopSlugSet = new Set(mainline.stops.map((s) => s.stopSlug));
+    for (const dir of mainline.directions) {
+      for (const slug of dir.stopSlugs) {
+        expect(stopSlugSet.has(slug)).toBe(true);
+      }
+    }
+    expect(rankGradeWithDash(mainline.hubsWdGrade)).toBeGreaterThanOrEqual(
+      rankGradeWithDash(mainline.floorWdGrade),
+    );
+    const broadway = mainline.stops.find((s) => s.stopSlug === 'ussfo-bway');
+    expect(broadway?.wdGrade).toBe('—');
+    expect(broadway?.excludedFromWdFloor).toBe(true);
+    expect(broadway?.isPartWeek).toBe(true);
+    const gilroy = mainline.stops.find((s) => s.stopSlug === 'ussjc-gilroy');
+    if (gilroy) {
+      expect(gilroy.weGrade).toBe('—');
+      expect(gilroy.isPartWeek).toBe(true);
+    }
   });
 });

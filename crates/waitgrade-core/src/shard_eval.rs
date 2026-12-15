@@ -121,7 +121,7 @@ pub struct ShardPairEvalResult {
 }
 
 #[inline]
-fn js_locale_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
     let mut ia = a.chars();
     let mut ib = b.chars();
     let mut first_case_diff: Option<Ordering> = None;
@@ -1822,7 +1822,7 @@ pub fn evaluate_trip_across_shards(
     })
 }
 
-fn sanitize_lower_alnum_dash(s: &str) -> String {
+pub(crate) fn sanitize_lower_alnum_dash(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut prev_dash = false;
     for ch in s.chars() {
@@ -1903,21 +1903,21 @@ fn score_packed_direct_day(
 }
 
 #[derive(Clone)]
-struct TermStopInfo {
-    name: String,
-    slug: String,
-    lat: f64,
-    lon: f64,
+pub(crate) struct TermStopInfo {
+    pub(crate) name: String,
+    pub(crate) slug: String,
+    pub(crate) lat: f64,
+    pub(crate) lon: f64,
 }
 
 #[derive(Clone)]
-struct ServicePatternSeq {
-    slugs: Vec<String>,
-    term_stop: TermStopInfo,
-    trips: usize,
+pub(crate) struct ServicePatternSeq {
+    pub(crate) slugs: Vec<String>,
+    pub(crate) term_stop: TermStopInfo,
+    pub(crate) trips: usize,
 }
 
-fn merge_spine_order(seqs: &[ServicePatternSeq]) -> Vec<String> {
+pub(crate) fn merge_spine_order(seqs: &[ServicePatternSeq]) -> Vec<String> {
     if seqs.is_empty() {
         return Vec::new();
     }

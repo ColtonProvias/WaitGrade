@@ -15,7 +15,8 @@ use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
 use gtfs_compiler::assemble::{compile_single_feed, run_compile, CompileInput};
 use gtfs_compiler::config::{
-    CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId, RegionMetaConfig,
+    CoverageSummaryConfig, CuratedDataConfig, FeedDataConfig, LoadedDataConfig, RegionId,
+    RegionMetaConfig,
 };
 use gtfs_compiler::gtfs::{
     apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter,
@@ -412,13 +413,42 @@ fn compile_mini_gtfs_fixture_deterministic() {
     let mut city_locode_map = IndexMap::new();
     city_locode_map.insert("San Francisco, CA".to_string(), "USSFO".to_string());
 
+    region_meta.insert(
+        RegionId::Japan,
+        RegionMetaConfig {
+            label: "Japan".to_string(),
+            country: "JP".to_string(),
+            order: 1,
+        },
+    );
+    let curated_sample = CuratedDataConfig {
+        id: "curated-sample".to_string(),
+        dataset_name: "Curated Rail".to_string(),
+        agency_name: "Curated Rail".to_string(),
+        operator_group: None,
+        website_url: None,
+        source_kind: "curated-estimate".to_string(),
+        timetable_edition: "2026".to_string(),
+        source_url: "https://example.org/curated".to_string(),
+        scope_note: "Sample".to_string(),
+        disclaimer: "Sample".to_string(),
+        coverage: CoverageSummaryConfig {
+            included_summary: "Curated".to_string(),
+            excluded_summary: "None".to_string(),
+            excludes_local_bus: true,
+        },
+        region: RegionId::Japan,
+        stations: None,
+        trips: None,
+    };
+
     let loaded_cfg = LoadedDataConfig {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
         feeds: vec![cfg],
         regions: vec![],
-        curated: vec![],
+        curated: vec![curated_sample],
         transfers: vec![],
     };
     let fixtures_dir = resolve_fixture("mini_gtfs.zip")
@@ -426,7 +456,9 @@ fn compile_mini_gtfs_fixture_deterministic() {
         .expect("fixtures dir")
         .to_path_buf();
     let compile_out = temp_base_dir(&repo_root()).join("test-mini-gtfs-civic-compile");
+    let compile_out_b = temp_base_dir(&repo_root()).join("test-mini-gtfs-civic-compile-b");
     let _ = fs::remove_dir_all(&compile_out);
+    let _ = fs::remove_dir_all(&compile_out_b);
     run_compile(
         &loaded_cfg,
         CompileInput::FeedsDir(&fixtures_dir),
@@ -434,6 +466,13 @@ fn compile_mini_gtfs_fixture_deterministic() {
         "2026-12-09",
     )
     .expect("run_compile mini_gtfs with civic metadata");
+    run_compile(
+        &loaded_cfg,
+        CompileInput::FeedsDir(&fixtures_dir),
+        &compile_out_b,
+        "2026-12-09",
+    )
+    .expect("run_compile mini_gtfs B");
 
     let index_val: Value = serde_json::from_slice(
         &fs::read(compile_out.join("index.json")).expect("read compiled index.json"),
@@ -475,7 +514,54 @@ fn compile_mini_gtfs_fixture_deterministic() {
     );
     assert_eq!(mini_agency["riderAdvocacyLabel"], "Beta Riders Union");
 
+    // Verify per-agency and per-line report JSONs (GTFS only, zero curated, civic URLs omitted, deterministic, within caps)
+    assert!(
+        !compile_out.join("agencies/curated-sample.json").exists(),
+        "curated datasets must not emit v1/agencies/<id>.json"
+    );
+    assert!(
+        !compile_out.join("lines/curated-sample").exists(),
+        "curated datasets must not emit v1/lines/<id>/"
+    );
+    let mini_report_bytes =
+        fs::read(compile_out.join("agencies/mini.json")).expect("read agencies/mini.json");
+    assert!(mini_report_bytes.len() <= 150 * 1024);
+    assert_eq!(
+        mini_report_bytes,
+        fs::read(compile_out_b.join("agencies/mini.json")).expect("read agencies/mini.json B"),
+        "agencies/mini.json must be deterministic"
+    );
+    let mini_report: Value =
+        serde_json::from_slice(&mini_report_bytes).expect("parse agencies/mini.json");
+    assert_eq!(mini_report["feedId"], "mini");
+    assert!(mini_report.get("publicCommentUrl").is_none());
+    assert!(mini_report.get("riderAdvocacyUrl").is_none());
+    let mini_lines = mini_report["lines"].as_array().expect("mini lines array");
+    assert!(!mini_lines.is_empty());
+    assert_eq!(
+        mini_report["lineCount"].as_u64(),
+        Some(mini_lines.len() as u64)
+    );
+    for line_summary in mini_lines {
+        let slug = line_summary["lineSlug"].as_str().expect("lineSlug");
+        let line_rel = format!("lines/mini/{slug}.json");
+        let line_bytes = fs::read(compile_out.join(&line_rel))
+            .unwrap_or_else(|e| panic!("read {line_rel}: {e}"));
+        assert!(line_bytes.len() <= 120 * 1024);
+        assert_eq!(
+            line_bytes,
+            fs::read(compile_out_b.join(&line_rel)).unwrap(),
+            "{line_rel} must be deterministic"
+        );
+        let line_val: Value = serde_json::from_slice(&line_bytes).expect("parse line JSON");
+        assert_eq!(line_val["lineSlug"], slug);
+        assert!(line_val.get("publicCommentUrl").is_none());
+        assert!(line_val.get("riderAdvocacyUrl").is_none());
+        assert!(!line_val["stops"].as_array().expect("stops").is_empty());
+    }
+
     let _ = fs::remove_dir_all(&compile_out);
+    let _ = fs::remove_dir_all(&compile_out_b);
 }
 
 #[test]
@@ -638,6 +724,75 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
     }
 
+    let agency_report_keys: Vec<&String> = map_a
+        .keys()
+        .filter(|k| k.starts_with("agencies/") && k.ends_with(".json"))
+        .collect();
+    assert_eq!(
+        agency_report_keys.len(),
+        47,
+        "expected exactly 47 per-agency report JSONs (zero curated)"
+    );
+    for cur in &config.curated {
+        assert!(
+            !map_a.contains_key(&format!("agencies/{}.json", cur.id)),
+            "curated dataset {} must not have an agency report JSON",
+            cur.id
+        );
+        assert!(
+            !map_a
+                .keys()
+                .any(|k| k.starts_with(&format!("lines/{}/", cur.id))),
+            "curated dataset {} must not have line report JSONs",
+            cur.id
+        );
+    }
+    for f in feeds_arr {
+        let fid = f["id"].as_str().expect("feed id");
+        let ag_rel = format!("agencies/{fid}.json");
+        let ag_bytes = map_a
+            .get(&ag_rel)
+            .unwrap_or_else(|| panic!("missing {ag_rel}"));
+        assert!(
+            ag_bytes.len() <= 150 * 1024,
+            "{ag_rel} exceeds 150 KB ({} bytes)",
+            ag_bytes.len()
+        );
+        let ag_val: Value =
+            serde_json::from_slice(ag_bytes).unwrap_or_else(|e| panic!("parse {ag_rel}: {e}"));
+        assert_eq!(ag_val["feedId"], fid);
+        let lines_arr = ag_val["lines"].as_array().expect("agency lines");
+        assert!(!lines_arr.is_empty(), "{ag_rel} must have >= 1 line");
+        assert_eq!(
+            ag_val["lineCount"].as_u64(),
+            Some(lines_arr.len() as u64),
+            "{ag_rel} lineCount mismatch"
+        );
+        for l in lines_arr {
+            let lslug = l["lineSlug"].as_str().expect("lineSlug");
+            let ln_rel = format!("lines/{fid}/{lslug}.json");
+            let ln_bytes = map_a
+                .get(&ln_rel)
+                .unwrap_or_else(|| panic!("missing {ln_rel}"));
+            assert!(
+                ln_bytes.len() <= 120 * 1024,
+                "{ln_rel} exceeds 120 KB ({} bytes)",
+                ln_bytes.len()
+            );
+            let ln_val: Value =
+                serde_json::from_slice(ln_bytes).unwrap_or_else(|e| panic!("parse {ln_rel}: {e}"));
+            assert_eq!(ln_val["lineSlug"], lslug);
+            assert_eq!(
+                ln_val["stopCount"].as_u64(),
+                ln_val["stops"].as_array().map(|a| a.len() as u64)
+            );
+        }
+    }
+    assert!(
+        map_a.contains_key("lines/caltrain/mainline.json"),
+        "expected lines/caltrain/mainline.json"
+    );
+
     let mut diffs = Vec::new();
     for (rel, rust_bytes) in &map_a {
         let ts_bytes = &ts_map[rel];
@@ -660,6 +815,12 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
                                 obj.remove("health");
                             }
                         }
+                    }
+                }
+            } else if rel.starts_with("agencies/") && rel.ends_with(".json") {
+                for root in [&mut rust_val, &mut ts_val] {
+                    if let Some(obj) = root.as_object_mut() {
+                        obj.remove("health");
                     }
                 }
             }

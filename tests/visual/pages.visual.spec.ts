@@ -31,6 +31,16 @@ const PAGE_CASES: readonly PageVisualCase[] = [
   },
   {name: 'agencies', path: '/agencies', waitForSelector: 'article.agency-card'},
   {
+    name: 'agency-report',
+    path: '/agency/caltrain',
+    waitForSelector: '.agency-dist-card',
+  },
+  {
+    name: 'line-strip',
+    path: '/line/caltrain/mainline',
+    waitForSelector: '.line-spine-card',
+  },
+  {
     name: 'changes',
     path: '/changes',
     waitForSelector: 'article.changes-event-card',

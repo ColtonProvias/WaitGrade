@@ -3,7 +3,9 @@ import {join, resolve} from 'node:path';
 import {SPEC_VERSION} from '../core/constants.js';
 import type {
   AgenciesDirectoryData,
+  AgencyReportSnapshot,
   ChangelogData,
+  LineReportSnapshot,
   SiteIndex,
   TripSnapshot,
 } from '../core/types.js';
@@ -120,3 +122,47 @@ export function getTripSnapshot(
 ): TripSnapshot | null {
   return readJsonOrNull<TripSnapshot>(`trips/${originSlug}__${destSlug}.json`);
 }
+
+const LOCAL_SLUG_RE = /^[a-z0-9-]+$/;
+
+function isSafeLocalSlug(value: string): boolean {
+  return value.length > 0 && value.length <= 128 && LOCAL_SLUG_RE.test(value);
+}
+
+/**
+ * Loads a precompiled local agency report card for `feedId`, or `null` if absent or invalid.
+ */
+export function getAgencyReport(feedId: string): AgencyReportSnapshot | null {
+  const clean = feedId.trim().toLowerCase();
+  if (!isSafeLocalSlug(clean)) {
+    return null;
+  }
+  return readJsonOrNull<AgencyReportSnapshot>(`agencies/${clean}.json`);
+}
+
+/**
+ * Loads a precompiled local line report card for `(feedId, lineSlug)`, or `null` if absent or invalid.
+ */
+export function getLineReport(
+  feedId: string,
+  lineSlug: string,
+): LineReportSnapshot | null {
+  const cleanFeed = feedId.trim().toLowerCase();
+  const cleanLine = lineSlug.trim().toLowerCase();
+  if (!isSafeLocalSlug(cleanFeed) || !isSafeLocalSlug(cleanLine)) {
+    return null;
+  }
+  return readJsonOrNull<LineReportSnapshot>(
+    `lines/${cleanFeed}/${cleanLine}.json`,
+  );
+}
+
+/**
+ * Alias for {@link getAgencyReport} matching local snapshot loader naming conventions.
+ */
+export const getAgencyReportLocal = getAgencyReport;
+
+/**
+ * Alias for {@link getLineReport} matching local snapshot loader naming conventions.
+ */
+export const getLineReportLocal = getLineReport;

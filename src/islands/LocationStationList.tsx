@@ -138,7 +138,7 @@ export function LocationStationList({
               setQuery((e.target as HTMLInputElement).value);
               setVisibleCount(24);
             }}
-            placeholder={`Filter ${stations.length} stations in ${city} by name, code, or line...`}
+            placeholder={`Filter ${stations.length} ${city} stations...`}
             aria-label={`Search stations in ${city}`}
           />
           {query && (
