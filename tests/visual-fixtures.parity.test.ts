@@ -1,5 +1,9 @@
 import {describe, expect, it} from 'vitest';
 import {REGION_META} from '../src/core/constants.js';
+import {
+  computeGradeDistribution,
+  rankGradeWithDash,
+} from '../src/core/scorecard.js';
 import {TIER_ORDER, pickBestGradeRow} from '../src/core/tiers.js';
 import type {GradeDistribution, StationHubSnapshot} from '../src/core/types.js';
 import {GRADE_META, baseGradeKey} from '../src/design-system/tokens.js';
@@ -239,10 +243,71 @@ describe('visual fixtures parity and label hygiene', () => {
         expect(lineReport.partWeekStopCount).toBe(
           lineReport.stops.filter((s) => s.isPartWeek).length,
         );
+        expect(lineSummary.isPartWeek).toBe(
+          lineSummary.floorWdGrade === '—' ||
+            lineSummary.floorWeGrade === '—' ||
+            lineSummary.hubsWdGrade === '—' ||
+            lineSummary.hubsWeGrade === '—' ||
+            lineReport.partWeekStopCount > 0,
+        );
+        expect(lineReport.stationDistribution).toEqual(
+          computeGradeDistribution(lineReport.stops.map((s) => s.wdGrade)),
+        );
+        expect(
+          rankGradeWithDash(lineSummary.hubsWdGrade),
+        ).toBeGreaterThanOrEqual(rankGradeWithDash(lineSummary.floorWdGrade));
+        expect(
+          rankGradeWithDash(lineSummary.hubsWeGrade),
+        ).toBeGreaterThanOrEqual(rankGradeWithDash(lineSummary.floorWeGrade));
+        expect(
+          rankGradeWithDash(lineReport.hubsWdGrade),
+        ).toBeGreaterThanOrEqual(rankGradeWithDash(lineReport.floorWdGrade));
+        expect(
+          rankGradeWithDash(lineReport.hubsWeGrade),
+        ).toBeGreaterThanOrEqual(rankGradeWithDash(lineReport.floorWeGrade));
+
+        const lineMaxWd = Math.max(
+          0,
+          ...lineReport.stops.map((s) =>
+            Math.max(s.wdTripsDirA, s.wdTripsDirB),
+          ),
+        );
+        const lineMaxSat = Math.max(
+          0,
+          ...lineReport.stops.map((s) => s.satTrips),
+        );
+        const lineMaxSun = Math.max(
+          0,
+          ...lineReport.stops.map((s) => s.sunTrips),
+        );
 
         const stopSlugs = new Set(lineReport.stops.map((s) => s.stopSlug));
         for (let i = 0; i < lineReport.stops.length; i++) {
-          expect(lineReport.stops[i].order).toBe(i);
+          const s = lineReport.stops[i];
+          expect(s.order).toBe(i);
+          if (s.isPartWeek) {
+            expect(
+              s.wdGrade === '—' ||
+                s.weGrade === '—' ||
+                s.satGrade === '—' ||
+                s.sunGrade === '—',
+            ).toBe(true);
+          }
+          if (s.excludedFromFloor || s.excludedFromWdFloor || s.isFloorStop) {
+            expect(s.isPartWeek).toBe(
+              s.wdGrade === '—' || s.satGrade === '—' || s.sunGrade === '—',
+            );
+          }
+          const wdMax = Math.max(s.wdTripsDirA, s.wdTripsDirB);
+          const wdLt5 = lineMaxWd === 0 || wdMax < 0.05 * lineMaxWd;
+          const satLt5 = lineMaxSat === 0 || s.satTrips < 0.05 * lineMaxSat;
+          const sunLt5 = lineMaxSun === 0 || s.sunTrips < 0.05 * lineMaxSun;
+          expect(s.excludedFromFloor, `${lineKey}:${s.stopSlug} excl`).toBe(
+            wdLt5 && satLt5 && sunLt5,
+          );
+          expect(s.excludedFromWdFloor, `${lineKey}:${s.stopSlug} wdExcl`).toBe(
+            lineMaxWd > 0 && wdMax < 0.05 * lineMaxWd,
+          );
         }
         for (const dir of lineReport.directions) {
           for (const slug of dir.stopSlugs) {
