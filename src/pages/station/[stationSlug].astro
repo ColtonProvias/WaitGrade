@@ -313,7 +313,7 @@ const stationTestimony = station
                     : stationRecentChange.dir === 'down'
                       ? 'Grade changed ↓ this week'
                       : 'Updated this week'}{' '}
-                  · See changelog <span aria-hidden="true">→</span>
+                  · Recent changes <span aria-hidden="true">→</span>
                 </a>
               </div>
             )}
@@ -321,7 +321,7 @@ const stationTestimony = station
 
           {primaryBest && (
             <div class="station-best">
-              <div class="station-best-label">HIGHEST FREQUENCY CORRIDOR</div>
+              <div class="station-best-label">HIGHEST-GRADED CORRIDOR</div>
               <div class="station-best-route">
                 {primaryBest.route} <span aria-hidden="true">→</span>{' '}
                 {primaryBest.destination}

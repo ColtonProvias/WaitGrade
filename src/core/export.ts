@@ -287,8 +287,16 @@ export interface TripCsvInput {
     };
   };
   weekendPeriods: {
-    saturday: {midday: TripCsvWindow; evening: TripCsvWindow};
-    sunday: {midday: TripCsvWindow; evening: TripCsvWindow};
+    saturday: {
+      morning: TripCsvWindow;
+      midday: TripCsvWindow;
+      evening: TripCsvWindow;
+    };
+    sunday: {
+      morning: TripCsvWindow;
+      midday: TripCsvWindow;
+      evening: TripCsvWindow;
+    };
   };
 }
 
@@ -332,10 +340,14 @@ export function buildTripCsv(
     'WD_PM_Peak_HEff',
     'WD_Evening_Grade',
     'WD_Evening_HEff',
+    'Sat_Morning_Grade',
+    'Sat_Morning_HEff',
     'Sat_Daytime_Grade',
     'Sat_Daytime_HEff',
     'Sat_Evening_Grade',
     'Sat_Evening_HEff',
+    'Sun_Morning_Grade',
+    'Sun_Morning_HEff',
     'Sun_Daytime_Grade',
     'Sun_Daytime_HEff',
     'Sun_Evening_Grade',
@@ -393,6 +405,10 @@ export function buildTripCsv(
     wp?.evening.hEff !== null && wp?.evening.hEff !== undefined
       ? wp.evening.hEff.toFixed(1)
       : '',
+    weekendPeriods.saturday.morning.grade,
+    weekendPeriods.saturday.morning.hEff !== null
+      ? weekendPeriods.saturday.morning.hEff.toFixed(1)
+      : '',
     weekendPeriods.saturday.midday.grade,
     weekendPeriods.saturday.midday.hEff !== null
       ? weekendPeriods.saturday.midday.hEff.toFixed(1)
@@ -400,6 +416,10 @@ export function buildTripCsv(
     weekendPeriods.saturday.evening.grade,
     weekendPeriods.saturday.evening.hEff !== null
       ? weekendPeriods.saturday.evening.hEff.toFixed(1)
+      : '',
+    weekendPeriods.sunday.morning.grade,
+    weekendPeriods.sunday.morning.hEff !== null
+      ? weekendPeriods.sunday.morning.hEff.toFixed(1)
       : '',
     weekendPeriods.sunday.midday.grade,
     weekendPeriods.sunday.midday.hEff !== null

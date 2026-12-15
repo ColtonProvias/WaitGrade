@@ -1690,14 +1690,18 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         "saturday by time of day" in trip_lower
         or "sunday by time of day" in trip_lower
     ), "Expected structured weekend time-of-day section on trip page"
+    symbol_key = page.locator(".trip-symbol-key").inner_text()
+    assert "~2\u00d7 avg wait" in symbol_key, symbol_key
+    assert "\u00bd" not in symbol_key, symbol_key
+    explain_title = page.locator("h3.trip-explain-title")
     page.get_by_role("button", name="Saturday", exact=True).click()
-    assert (
-        page.locator("h3.trip-explain-title").inner_text().startswith("Why WE")
-    ), "Expected explainer to sync to WE when Saturday is selected"
+    assert explain_title.inner_text().startswith("Why Weekend"), (
+        "Expected explainer to sync to WE when Saturday is selected"
+    )
     page.get_by_role("button", name="Weekday", exact=True).click()
-    assert (
-        page.locator("h3.trip-explain-title").inner_text().startswith("Why WD")
-    ), "Expected explainer to sync back to WD when Weekday is selected"
+    assert explain_title.inner_text().startswith("Why Weekday"), (
+        "Expected explainer to sync back to WD when Weekday is selected"
+    )
 
     target_details = page.locator("details.planner-target-details")
     assert target_details.count() == 1, (
@@ -2726,7 +2730,7 @@ def run_browser_e2e(base_url: str) -> None:
         explain_sec.get_by_role("button", name="WE", exact=True).click()
         page.wait_for_function(
             "document.querySelector('.trip-explain-title')"
-            "?.textContent?.includes('Why WE')",
+            "?.textContent?.includes('Why Weekend')",
             timeout=10000,
         )
         sat_btn = page.locator(".trip-sched-section").get_by_role(
@@ -2760,6 +2764,9 @@ def run_browser_e2e(base_url: str) -> None:
         page.wait_for_selector("h1", timeout=10000)
         st_text = page.inner_text("body")
         assert "USSFO-MLBR" in st_text, "Missing USSFO-MLBR code on station"
+        sb_legend = page.locator(".sb-legend-row").inner_text()
+        assert "~2\u00d7 avg wait" in sb_legend, sb_legend
+        assert "\u00bd" not in sb_legend, sb_legend
         assert page.locator('a[href="/location/millbrae-ca"]').count() >= 1, (
             "Missing /location/millbrae-ca link on Millbrae station page"
         )
@@ -2927,7 +2934,7 @@ def run_browser_e2e(base_url: str) -> None:
             "Representative journey & transfers",
             "Multi-day",
             "07:00\u201309:00",
-            "Why WD",
+            "Why Weekday",
         ]:
             assert expected_tok in multihop_body, (
                 f"Expected {expected_tok!r} on Sunnyvale -> Greensburg"
@@ -2954,7 +2961,7 @@ def run_browser_e2e(base_url: str) -> None:
         bart_xfer_body = page.inner_text("body")
         for expected_tok in [
             "Representative journey & transfers",
-            "Why WD",
+            "Why Weekday",
         ]:
             assert expected_tok in bart_xfer_body, (
                 f"Expected {expected_tok!r} on Embarcadero -> Berryessa"

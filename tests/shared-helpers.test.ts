@@ -9,7 +9,11 @@ import {
   SPEC_HEADER_NAME,
   SPEC_VERSION,
 } from '../src/core/constants.js';
-import {computeWeekendPeriods, formatClockHhmm} from '../src/core/headway.js';
+import {
+  computeWeekendPeriods,
+  formatClockHhmm,
+  summarizePeriodTiming,
+} from '../src/core/headway.js';
 import {
   compareGradePairs,
   computeBestByTier,
@@ -25,6 +29,7 @@ import {riderScheduleBarSvg} from '../src/design-system/schedule-bar.js';
 import {
   convenienceHeadline,
   formatAvgWaitCue,
+  formatPeriodMeta,
   modeNounsForModes,
 } from '../src/design-system/tokens.js';
 import {
@@ -529,6 +534,142 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     expect(modeNounsForModes([]).plural).toBe('departures');
   });
 
+  it('summarizes early-ending, late-starting, continuous, sparse, and empty period windows', () => {
+    // Early-ending evening (19:00–23:00): stops at 20:30 after 15m cadence
+    const earlyEvening = summarizePeriodTiming(
+      [1140, 1155, 1170, 1185, 1200, 1215, 1230],
+      1140,
+      1380,
+    );
+    expect(earlyEvening).toEqual({
+      kind: 'ends-early',
+      firstHhmm: '19:00',
+      lastHhmm: '20:30',
+    });
+
+    // Late-starting weekend morning (06:00–09:00): starts at 07:30 on 15m cadence
+    const lateMorning = summarizePeriodTiming(
+      [450, 465, 480, 495, 510, 525],
+      360,
+      540,
+    );
+    expect(lateMorning).toEqual({
+      kind: 'starts-late',
+      firstHhmm: '07:30',
+      lastHhmm: '08:45',
+    });
+
+    // Continuous 30m evening (19:00–23:00) spans window without boundary cutoff
+    const continuousEvening = summarizePeriodTiming(
+      [1155, 1185, 1215, 1245, 1275, 1305, 1335, 1365],
+      1140,
+      1380,
+    );
+    expect(continuousEvening).toEqual({
+      kind: 'continuous',
+      firstHhmm: '19:15',
+      lastHhmm: '22:45',
+    });
+
+    // Genuine 2h sparse evening (19:30 and 21:30) remains continuous (interval matches boundary gap)
+    const sparseEvening = summarizePeriodTiming([1170, 1290], 1140, 1380);
+    expect(sparseEvening).toEqual({
+      kind: 'continuous',
+      firstHhmm: '19:30',
+      lastHhmm: '21:30',
+    });
+
+    // Empty window returns null clock markers
+    expect(summarizePeriodTiming([600, 720], 360, 540)).toEqual({
+      kind: 'empty',
+      firstHhmm: null,
+      lastHhmm: null,
+    });
+
+    // Weekend periods expose Morning (06:00–09:00) alongside Daytime and Evening
+    const weMorning = computeWeekendPeriods(
+      [450, 480, 510, 600, 660, 1200],
+      'Regional',
+    );
+    expect(weMorning.morning.count).toBe(3);
+    expect(weMorning.morning.grade).not.toBe('—');
+
+    // Once-daily trip (sorted.length === 1) must not trigger false ends-early/starts-late
+    const onceDailyTiming = summarizePeriodTiming([445], 420, 540);
+    expect(onceDailyTiming).toEqual({
+      kind: 'continuous',
+      firstHhmm: '07:25',
+      lastHhmm: '07:25',
+    });
+    expect(
+      formatPeriodMeta({hEff: 2210, count: 1}, onceDailyTiming, 'trains'),
+    ).toBe('Departs at 07:25 · 1 trip');
+
+    // Departures right outside a window boundary prevent false cutoffs
+    // 16:38, 17:08, 17:38 followed by 18:38 right after 18:30 PM Peak
+    expect(
+      summarizePeriodTiming([938, 998, 1028, 1058, 1118], 990, 1110).kind,
+    ).toBe('continuous');
+    // 16:25 right before 16:30 PM Peak preceding 17:30, 18:00
+    expect(
+      summarizePeriodTiming([930, 985, 1050, 1080, 1145], 990, 1110).kind,
+    ).toBe('continuous');
+    // 06:10, 07:00, 09:00 right at AM Peak end
+    expect(
+      summarizePeriodTiming([300, 370, 420, 540, 560], 420, 540).kind,
+    ).toBe('continuous');
+    // Sparse 5-trip day [07:15, 09:50, 14:10, 17:20, 19:10]
+    const fiveTripDay = [435, 590, 850, 1040, 1150];
+    expect(summarizePeriodTiming(fiveTripDay, 420, 540).kind).toBe(
+      'continuous',
+    );
+    expect(summarizePeriodTiming(fiveTripDay, 600, 900).kind).toBe(
+      'continuous',
+    );
+    // Last train of day at 22:48 inside [18:00, 23:00) is not starts-late
+    expect(summarizePeriodTiming([529, 1008, 1368], 1080, 1380).kind).toBe(
+      'continuous',
+    );
+
+    // Single morning departure with continuing hourly service is still recognized as starts-late
+    const satMorningStartsLate = summarizePeriodTiming(
+      [539, 599, 659, 719],
+      360,
+      540,
+    );
+    expect(satMorningStartsLate).toEqual({
+      kind: 'starts-late',
+      firstHhmm: '08:59',
+      lastHhmm: '08:59',
+    });
+    expect(
+      formatPeriodMeta({hEff: 178, count: 1}, satMorningStartsLate, 'trains'),
+    ).toBe('Starts at 08:59 · 1 trip');
+
+    // Capped minEdgeGap preserves real evening cutoffs on 5h weekend windows (18:00–23:00)
+    const shinkansenWeDeps: number[] = [];
+    for (let m = 360; m <= 1279; m += 9) {
+      shinkansenWeDeps.push(m);
+    }
+    expect(summarizePeriodTiming(shinkansenWeDeps, 1080, 1380)).toEqual({
+      kind: 'ends-early',
+      firstHhmm: '18:00',
+      lastHhmm: '21:18',
+    });
+    const berryessaSunDeps = [
+      403.7, 423.7, 443.7, 463.7, 483.7, 503.5, 523.5, 543.5, 563.5, 583.5,
+      603.5, 623.5, 643.5, 663.5, 683.5, 703.5, 723.5, 743.5, 763.5, 783.5,
+      803.5, 823.5, 843.5, 863.5, 883.5, 903.5, 923.5, 943.5, 963.5, 983.5,
+      1003.5, 1023.5, 1043.5, 1063.5, 1083.5, 1103.5, 1123.5, 1143.5, 1163.5,
+      1190.5, 1220.5, 1250.5, 1280.5, 1310.5,
+    ];
+    expect(summarizePeriodTiming(berryessaSunDeps, 1080, 1380)).toEqual({
+      kind: 'ends-early',
+      firstHhmm: '18:04',
+      lastHhmm: '21:51',
+    });
+  });
+
   it('formats plain-English avg wait cues, F★ headlines, weekend windows, and mode-aware schedule bars', () => {
     expect(formatAvgWaitCue(5.2)).toBe('~2.6m avg wait');
     expect(formatAvgWaitCue(null)).toBeNull();
@@ -539,6 +680,7 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     expect(convenienceHeadline('—', '—', ['FERRY'])).toContain('ferries');
 
     const we = computeWeekendPeriods([600, 660, 720, 1200], 'Regional');
+    expect(we.morning).toEqual({hEff: null, grade: '—', count: 0});
     expect(we.midday.count).toBe(3);
     expect(we.evening.count).toBe(1);
 
