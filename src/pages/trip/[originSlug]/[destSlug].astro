@@ -87,6 +87,7 @@ const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
 
 const initialService =
   Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
+const initialSim = Astro.url.searchParams.get('sim')?.trim() || undefined;
 const origEntry = origMatch;
 const destEntry = destMatch;
 const wdSummaryMeta = trip
@@ -190,6 +191,7 @@ const tripOgImage = trip
       destCity={destEntry?.city}
       destCitySlug={destEntry?.citySlug}
       initialService={initialService}
+      initialSim={initialSim}
       recentChange={tripRecentChange}
     />
   )}

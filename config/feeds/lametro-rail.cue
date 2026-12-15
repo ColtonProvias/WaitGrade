@@ -24,6 +24,10 @@ feeds: "lametro-rail": {
 	"attributionText":       "Metro Rail (A, B, C, D, E, K Lines) schedule data provided by LA Metro."
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by LA Metro (LACMTA). Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "LA Metro GitLab (gitlab.com/LACMTA)"
+	"publicCommentUrl":      "https://boardagendas.metro.net/contact/"
+	"publicCommentLabel":    "LA Metro Board Public Comment"
+	"riderAdvocacyUrl":      "https://www.movela.org/our_successes"
+	"riderAdvocacyLabel":    "Move LA"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All LA Metro subway lines (B Red, D Purple) and light rail lines (A Blue, C Green, E Expo, K Crenshaw)."

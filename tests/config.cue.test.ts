@@ -68,6 +68,25 @@ describe('CUE configuration validation & deterministic export', () => {
       if (f.websiteUrl !== undefined) {
         expect(f.websiteUrl).toMatch(/^https?:\/\//);
       }
+      if (f.publicCommentUrl !== undefined) {
+        expect(f.publicCommentUrl).toMatch(
+          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
+        );
+      }
+      if (f.publicCommentLabel !== undefined) {
+        expect(f.publicCommentLabel.trim().length).toBeGreaterThan(0);
+        expect(f.publicCommentUrl).toBeDefined();
+      }
+      if (f.riderAdvocacyUrl !== undefined) {
+        expect(f.riderAdvocacyUrl).toMatch(
+          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
+        );
+        expect(f.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
+      }
+      if (f.riderAdvocacyLabel !== undefined) {
+        expect(f.riderAdvocacyLabel.trim().length).toBeGreaterThan(0);
+        expect(f.riderAdvocacyUrl).toBeDefined();
+      }
       expect(f.coverage.includedSummary.trim().length).toBeGreaterThan(0);
       expect(f.coverage.excludedSummary.trim().length).toBeGreaterThan(0);
       expect(typeof f.coverage.excludesLocalBus).toBe('boolean');
@@ -94,6 +113,38 @@ describe('CUE configuration validation & deterministic export', () => {
       'City and County of San Francisco',
     );
     expect(lametroBrt?.brtRouteIdPrefixes).toEqual(['901-', '910-']);
+
+    const majorCivicFeedIds = [
+      'bart',
+      'caltrain',
+      'muni',
+      'vta',
+      'mta-subway',
+      'lirr',
+      'mnr',
+      'cta',
+      'metra',
+      'mbta',
+      'wmata-rail',
+      'septa-metro',
+      'septa-rail',
+      'lametro-rail',
+      'lametro-brt',
+      'sound-transit',
+      'ttc',
+    ];
+    for (const feedId of majorCivicFeedIds) {
+      const feed = cfg.feeds.find((f) => f.id === feedId);
+      expect(feed).toBeDefined();
+      expect(feed?.publicCommentUrl).toMatch(/^https:\/\//);
+      expect(feed?.publicCommentLabel?.trim().length ?? 0).toBeGreaterThan(0);
+      expect(feed?.riderAdvocacyUrl).toMatch(/^https:\/\//);
+      expect(feed?.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
+    }
+    expect(amtrak?.publicCommentUrl).toBeUndefined();
+    expect(amtrak?.publicCommentLabel).toBeUndefined();
+    expect(amtrak?.riderAdvocacyUrl).toBe('https://www.railpassengers.org/');
+    expect(amtrak?.riderAdvocacyLabel).toBe('Rail Passengers Association');
 
     const allAliases = new Set(
       cfg.regions.flatMap((r) =>
@@ -506,6 +557,142 @@ feeds: bart: auth: {
           `package feeds
 feeds: "lametro-brt": brtRouteIdPrefixes: [""]
 `,
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it(
+    'rejects invalid civic submission URLs and unpaired civic labels',
+    {timeout: 30_000},
+    () => {
+      function makeCivicProbeFeed(id: string, extraLines: string): string {
+        return `package feeds
+feeds: "${id}": {
+  id: "${id}"
+  file: "${id}.zip"
+  name: "Civic Probe"
+  mode: "RAIL"
+  region: "bay-area"
+  defaultCity: "San Francisco, CA"
+  defaultLocode: "USSFO"
+  tzOffsetMin: -480
+  defaultAllowTransfers: false
+  agencyName: "Civic Probe Transit"
+  agencyUrl: "https://example.org/probe"
+  termsUrl: "https://example.org/probe/terms"
+  licenseName: "Open Data"
+  attributionText: "Data provided by Civic Probe Transit."
+  feedKind: "gtfs-static-regular"
+  coverage: {
+    includedSummary: "Probe rail."
+    excludedSummary: "Local bus."
+  }
+  ${extraLines}
+}
+`;
+      }
+
+      // Sanity check: valid publicCommentUrl without label is permitted
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_ok_comment_only.cue',
+          makeCivicProbeFeed(
+            'civic-ok-comment-only',
+            'publicCommentUrl: "https://example.org/comment"',
+          ),
+        ),
+      ).toBe(true);
+
+      // Reject http:// scheme
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_http_comment.cue',
+          makeCivicProbeFeed(
+            'civic-http-comment',
+            'publicCommentUrl: "http://example.org/comment"',
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_http_advocacy.cue',
+          makeCivicProbeFeed(
+            'civic-http-advocacy',
+            `riderAdvocacyUrl: "http://example.org/advocacy"
+  riderAdvocacyLabel: "Example Riders"`,
+          ),
+        ),
+      ).toBe(false);
+
+      // Reject javascript: scheme
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_js_comment.cue',
+          makeCivicProbeFeed(
+            'civic-js-comment',
+            'publicCommentUrl: "javascript:alert(1)"',
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_js_advocacy.cue',
+          makeCivicProbeFeed(
+            'civic-js-advocacy',
+            `riderAdvocacyUrl: "javascript:void(0)"
+  riderAdvocacyLabel: "Example Riders"`,
+          ),
+        ),
+      ).toBe(false);
+
+      // Reject URLs containing whitespace
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_ws_comment.cue',
+          makeCivicProbeFeed(
+            'civic-ws-comment',
+            'publicCommentUrl: "https://example.org/public comment"',
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_ws_advocacy.cue',
+          makeCivicProbeFeed(
+            'civic-ws-advocacy',
+            `riderAdvocacyUrl: "https://example.org/riders union"
+  riderAdvocacyLabel: "Example Riders"`,
+          ),
+        ),
+      ).toBe(false);
+
+      // Reject unpaired civic fields
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_adv_url_without_label.cue',
+          makeCivicProbeFeed(
+            'civic-adv-url-only',
+            'riderAdvocacyUrl: "https://example.org/advocacy"',
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_adv_label_without_url.cue',
+          makeCivicProbeFeed(
+            'civic-adv-label-only',
+            'riderAdvocacyLabel: "Example Riders"',
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        runCueVetNegative(
+          'config/feeds/civic_comment_label_without_url.cue',
+          makeCivicProbeFeed(
+            'civic-comment-label-only',
+            'publicCommentLabel: "Board Public Comment"',
+          ),
         ),
       ).toBe(false);
     },

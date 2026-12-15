@@ -25,6 +25,10 @@ feeds: "vta": {
 	"attributionText":       "Schedule data provided by Santa Clara Valley Transportation Authority (VTA)."
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by VTA. Data is provided 'as is' without warranty."
 	"hostProvider":          "VTA Open Data (gtfs.vta.org)"
+	"publicCommentUrl":      "https://www.vta.org/about/board-and-committees"
+	"publicCommentLabel":    "VTA Board & Committees"
+	"riderAdvocacyUrl":      "https://www.seamlessbayarea.org/"
+	"riderAdvocacyLabel":    "Seamless Bay Area"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All three VTA Light Rail lines (Blue, Green, Orange) across Silicon Valley."

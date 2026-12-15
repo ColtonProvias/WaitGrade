@@ -316,6 +316,23 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     expect(shaA).not.toBe(shaC);
     expect(shaB).not.toBe(shaC);
 
+    const shaCivicAdded = computeFeedConfigSha256({
+      ...baseFeed,
+      publicCommentUrl: 'https://boardagendas.metro.net/contact/',
+      publicCommentLabel: 'LA Metro Board Public Comment',
+      riderAdvocacyUrl: 'https://www.movela.org/our_successes',
+      riderAdvocacyLabel: 'Move LA',
+    });
+    const shaCivicChanged = computeFeedConfigSha256({
+      ...baseFeed,
+      publicCommentUrl: 'https://example.org/comment',
+      publicCommentLabel: 'Changed Comment Label',
+      riderAdvocacyUrl: 'https://example.org/advocacy',
+      riderAdvocacyLabel: 'Changed Advocacy Label',
+    });
+    expect(shaCivicAdded).toBe(shaA);
+    expect(shaCivicChanged).toBe(shaA);
+
     const prev: FeedStateEntry = {
       zipSha256: 'same-zip',
       configSha256: shaA,

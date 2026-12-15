@@ -31,6 +31,10 @@ feeds: "caltrain": {
 	"attributionText":       "Schedule data provided by Peninsula Corridor Joint Powers Board (Caltrain), hosted via Trillium / Optibus."
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by Caltrain or PCJPB. Schedule data is provided under a non-exclusive, limited, revocable license 'as is' without warranty."
 	"hostProvider":          "Trillium / Optibus"
+	"publicCommentUrl":      "https://www.caltrain.com/board-of-directors/meetings"
+	"publicCommentLabel":    "Caltrain Board Public Comment"
+	"riderAdvocacyUrl":      "https://www.seamlessbayarea.org/"
+	"riderAdvocacyLabel":    "Seamless Bay Area"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All Caltrain Local, Limited, Express, and South County rail service (San Francisco–San Jose–Gilroy)."

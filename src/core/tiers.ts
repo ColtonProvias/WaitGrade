@@ -304,6 +304,25 @@ export function shouldCondenseDaily(wdGrade: string, weGrade: string): boolean {
 }
 
 /**
+ * Returns `true` when weekend service drops by at least two base letter grades
+ * relative to weekday service (ignoring `'★'` 24/7 markers), or drops from any
+ * active weekday grade (`'A'`–`'F'`) to `'—'` (no weekend service).
+ */
+export function isWeekendCliff(wdGrade: string, weGrade: string): boolean {
+  const wdBase = normGrade(wdGrade).replace('★', '');
+  const weBase = normGrade(weGrade).replace('★', '');
+  if (wdBase === '—') {
+    return false;
+  }
+  if (weBase === '—') {
+    return true;
+  }
+  return (
+    gradeRank(wdBase as GradeLetter) - gradeRank(weBase as GradeLetter) >= 2
+  );
+}
+
+/**
  * Computes the winning destination per distance tier across `rows`.
  * Tiers without destinations map to `null`; within each tier, {@link pickBestGradeRow}
  * selects the top corridor (preferring operating weekday service).

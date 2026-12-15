@@ -1,22 +1,35 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
+import {
+  INTERPRETATION_BOUNDARY_SENTENCE,
+  extractCivicLinksFromFeedMeta,
+} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {buildTripCsv, triggerFileDownload} from '../core/export.js';
 import {type ExplainDayMode, explainTripGrade} from '../core/grade-explain.js';
 import {computeWeekendPeriods} from '../core/headway.js';
 import {
   TIER_THRESHOLDS,
+  isWeekendCliff,
   pickWorseDay,
   shouldCondenseDaily,
 } from '../core/tiers.js';
 import type {
+  FeedMetaEntry,
   RecentChangedBadge,
   ServiceTierEvaluation,
   TripSnapshot,
 } from '../core/types.js';
+import {
+  type SimSpec,
+  formatSimParam,
+  parseSimParam,
+  simulateSchedule,
+} from '../core/what-if.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {
   MODE_COLORS,
+  baseGradeKey,
   convenienceHeadline,
   fmtDur,
   formatAvgWaitCue,
@@ -32,6 +45,7 @@ import {
   type LookupStationOption,
   type LookupTripPair,
 } from './TripLookup.tsx';
+import {useClipboardFeedback} from './use-clipboard.js';
 
 /** Props for the interactive multi-tier trip breakdown component. */
 export interface TripTierViewProps {
@@ -39,12 +53,15 @@ export interface TripTierViewProps {
   stations: readonly LookupStationOption[];
   trips: readonly LookupTripPair[];
   feedGraph?: Readonly<Record<string, readonly string[]>>;
-  feedMeta?: Readonly<Record<string, {readonly name: string}>>;
+  feedMeta?: Readonly<
+    Record<string, Partial<FeedMetaEntry> & {readonly name: string}>
+  >;
   originCity?: string;
   originCitySlug?: string;
   destCity?: string;
   destCitySlug?: string;
   initialService?: string;
+  readonly initialSim?: string;
   recentChange?: RecentChangedBadge;
 }
 
@@ -80,21 +97,36 @@ export function TripTierView({
   destCity,
   destCitySlug,
   initialService,
+  initialSim,
   recentChange,
 }: TripTierViewProps) {
-  const initialSlug = useMemo(() => {
+  const initialTier = useMemo(() => {
     const param = initialService?.toLowerCase();
     const matched = param
       ? trip.tiers.find((t) => t.slug.toLowerCase() === param)
       : undefined;
-    return matched ? matched.slug : 'combined';
-  }, [trip.tiers, initialService]);
+    return matched ?? trip.combined;
+  }, [trip.tiers, trip.combined, initialService]);
 
-  const [selectedSlug, setSelectedSlug] = useState(initialSlug);
+  const initialSimSpec = useMemo(() => parseSimParam(initialSim), [initialSim]);
+
+  const [selectedSlug, setSelectedSlug] = useState(initialTier.slug);
   const [schedDay, setSchedDay] = useState<'weekday' | 'saturday' | 'sunday'>(
-    'weekday',
+    () => {
+      if (initialSimSpec?.day !== 'we') {
+        return 'weekday';
+      }
+      const worse = pickWorseDay(initialTier.saturday, initialTier.sunday);
+      const sunWorse =
+        worse === initialTier.sunday &&
+        initialTier.saturday.hEff !== initialTier.sunday.hEff;
+      return sunWorse ? 'sunday' : 'saturday';
+    },
   );
-  const [explainDay, setExplainDay] = useState<ExplainDayMode>('weekday');
+  const [explainDay, setExplainDay] = useState<ExplainDayMode>(
+    initialSimSpec?.day === 'we' ? 'weekend' : 'weekday',
+  );
+  const [activeSim, setActiveSim] = useState<SimSpec | null>(initialSimSpec);
   const [liveStatus, setLiveStatus] = useState('');
 
   useEffect(() => {
@@ -106,7 +138,52 @@ export function TripTierView({
     if (matched) {
       setSelectedSlug(matched.slug);
     }
-  }, [trip.tiers]);
+    const simParsed = parseSimParam(sp.get('sim'));
+    if (simParsed) {
+      setActiveSim(simParsed);
+      setExplainDay(simParsed.day === 'we' ? 'weekend' : 'weekday');
+      if (simParsed.day === 'we') {
+        const tierForSim = matched ?? trip.combined;
+        const worse = pickWorseDay(tierForSim.saturday, tierForSim.sunday);
+        const sunWorse =
+          worse === tierForSim.sunday &&
+          tierForSim.saturday.hEff !== tierForSim.sunday.hEff;
+        setSchedDay(sunWorse ? 'sunday' : 'saturday');
+      } else {
+        setSchedDay('weekday');
+      }
+    }
+  }, [trip.tiers, trip.combined]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    let prevOpen: boolean | null = null;
+    const handleBeforePrint = () => {
+      const details = document.querySelector('details.planner-target-details');
+      if (details instanceof HTMLDetailsElement) {
+        prevOpen = details.open;
+        details.open = true;
+      }
+    };
+    const handleAfterPrint = () => {
+      if (prevOpen === null) {
+        return;
+      }
+      const details = document.querySelector('details.planner-target-details');
+      if (details instanceof HTMLDetailsElement) {
+        details.open = prevOpen;
+      }
+      prevOpen = null;
+    };
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, []);
 
   const activeTier: ServiceTierEvaluation = useMemo(() => {
     if (selectedSlug.toLowerCase() === 'combined') {
@@ -124,6 +201,11 @@ export function TripTierView({
     [trip, activeTier, explainDay],
   );
 
+  const simResult = useMemo(
+    () => (activeSim ? simulateSchedule(trip, activeTier, activeSim) : null),
+    [trip, activeTier, activeSim],
+  );
+
   const handleSelectTier = (slug: string, tierName: string) => {
     setSelectedSlug(slug);
     setLiveStatus(`Showing ${tierName} route option.`);
@@ -133,6 +215,39 @@ export function TripTierView({
         url.searchParams.delete('service');
       } else {
         url.searchParams.set('service', slug);
+      }
+      window.history.replaceState(null, '', url.toString());
+    }
+  };
+
+  const handleSelectSim = (next: SimSpec | null) => {
+    if (next && !simulateSchedule(trip, activeTier, next)) {
+      return;
+    }
+    setActiveSim(next);
+    if (next) {
+      setExplainDay(next.day === 'wd' ? 'weekday' : 'weekend');
+      if (next.day === 'wd') {
+        setSchedDay('weekday');
+      } else if (schedDay === 'weekday') {
+        const worse = pickWorseDay(activeTier.saturday, activeTier.sunday);
+        const sunWorse =
+          worse === activeTier.sunday &&
+          activeTier.saturday.hEff !== activeTier.sunday.hEff;
+        setSchedDay(sunWorse ? 'sunday' : 'saturday');
+      }
+      setLiveStatus(
+        `Simulated ${next.day === 'wd' ? 'weekday' : 'weekend'} schedule scenario active.`,
+      );
+    } else {
+      setLiveStatus('Reset schedule simulation to baseline.');
+    }
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (next) {
+        url.searchParams.set('sim', formatSimParam(next));
+      } else {
+        url.searchParams.delete('sim');
       }
       window.history.replaceState(null, '', url.toString());
     }
@@ -277,21 +392,89 @@ export function TripTierView({
     setLiveStatus('Exported corridor WaitGrade CSV.');
   };
 
-  const pageUrl = `${SITE_ORIGIN}/trip/${trip.originSlug}/${trip.destSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`;
-  const testimonyCitation = `Per WaitGrade Spec v${SPEC_VERSION} (${isCurated ? 'Curated Timetable Estimate' : `GTFS Snapshots: WD ${trip.dates.weekday}, Sat ${trip.dates.saturday}, Sun ${trip.dates.sunday}`}), ${trip.originName} → ${trip.destName} (${trip.tier} tier, ${trip.distanceKm.toFixed(1)} km${activeTier.slug !== 'combined' ? `, ${activeTier.name}` : ''}) rates Weekday ${sum.weekdayGrade} (${sum.weekdayHEff !== null ? `every ~${sum.weekdayHEff.toFixed(1)}m eff. / ${formatAvgWaitCue(sum.weekdayHEff)}` : 'no service'}), Saturday ${satDay.displayGrade} (${satDay.hEff !== null ? `~${satDay.hEff.toFixed(1)}m eff.` : 'none'}), Sunday ${sunDay.displayGrade} (${sunDay.hEff !== null ? `~${sunDay.hEff.toFixed(1)}m eff.` : 'none'}). Scheduled service only (excludes real-time disruptions). Source: ${pageUrl}`;
+  const {copied, copyError, copyText} = useClipboardFeedback(
+    'Clipboard unavailable — use Share / Cite drawer below to copy.',
+  );
+
+  const extraQuery = useMemo(() => {
+    const params = new URLSearchParams();
+    if (activeTier.slug !== 'combined') {
+      params.set('service', activeTier.slug);
+    }
+    if (simResult) {
+      params.set('sim', formatSimParam(simResult.spec));
+    }
+    const qs = params.toString();
+    return qs || undefined;
+  }, [activeTier.slug, simResult]);
+
+  const effectivePageUrl = `${SITE_ORIGIN}/trip/${trip.originSlug}/${trip.destSlug}${extraQuery ? `?${extraQuery}` : ''}`;
+  const testimonyCitation = `Per WaitGrade Spec v${SPEC_VERSION} (${isCurated ? 'Curated Timetable Estimate' : `GTFS Snapshots: WD ${trip.dates.weekday}, Sat ${trip.dates.saturday}, Sun ${trip.dates.sunday}`}), ${trip.originName} → ${trip.destName} (${trip.tier} tier, ${trip.distanceKm.toFixed(1)} km${activeTier.slug !== 'combined' ? `, ${activeTier.name}` : ''}) rates Weekday ${sum.weekdayGrade} (${sum.weekdayHEff !== null ? `every ~${sum.weekdayHEff.toFixed(1)}m eff. / ${formatAvgWaitCue(sum.weekdayHEff)}` : 'no service'}), Saturday ${satDay.displayGrade} (${satDay.hEff !== null ? `~${satDay.hEff.toFixed(1)}m eff.` : 'none'}), Sunday ${sunDay.displayGrade} (${sunDay.hEff !== null ? `~${sunDay.hEff.toFixed(1)}m eff.` : 'none'}). Scheduled service only (excludes real-time disruptions).${simResult ? ` ${simResult.testimonyAddendum}` : ''} ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${effectivePageUrl}`;
+
+  const civicLinks = useMemo(
+    () => extractCivicLinksFromFeedMeta(trip.feedIds, feedMeta, trip.operators),
+    [trip.feedIds, feedMeta, trip.operators],
+  );
+
+  const handleCopySimLink = () => {
+    void copyText('sim-link', effectivePageUrl);
+  };
+
+  const handleCopySimTestimony = () => {
+    void copyText('sim-testimony', testimonyCitation);
+  };
+
+  const handlePrintBrief = () => {
+    window.print();
+  };
+
+  const simCopiedFeedback = copyError
+    ? copyError
+    : copied === 'sim-link'
+      ? 'Copied scenario link to clipboard.'
+      : copied === 'sim-testimony'
+        ? 'Copied neutral testimony to clipboard.'
+        : null;
+
+  const wdBase = baseGradeKey(sum.weekdayGrade);
+  const weBase = baseGradeKey(sum.weekendGrade);
+  const wdIsLow = wdBase === 'D' || wdBase === 'F';
+  const weIsLow = weBase === 'D' || weBase === 'F';
+  const showImprovementCue = wdIsLow || weIsLow;
+  const hasCliff = isWeekendCliff(sum.weekdayGrade, sum.weekendGrade);
+  const lowPeriodLabel =
+    wdIsLow && weIsLow ? 'Weekday & weekend' : wdIsLow ? 'Weekday' : 'Weekend';
+  const lowRatingLabel =
+    (wdIsLow && wdBase === 'F') || (weIsLow && weBase === 'F')
+      ? wdIsLow && weIsLow && wdBase !== weBase
+        ? 'Limited/Infrequent'
+        : 'Infrequent'
+      : 'Limited';
+  const cMax = bounds[2]?.[0] ?? 10;
+  const dMax = bounds[3]?.[0] ?? 15;
+  const tierScaleSummary = `${bounds.map(([limit, letter]) => `${letter} ≤${limit}m`).join(' · ')} · F >${maxD}m`;
 
   const sameCitySlug =
     originCitySlug && destCitySlug && originCitySlug === destCitySlug;
 
   return (
-    <div class="trip-body-wrap">
+    <div class={`trip-body-wrap${simResult ? ' has-active-sim' : ''}`}>
       <div class="container-narrow">
         <div class="sr-only" aria-live="polite" aria-atomic="true">
           {liveStatus}
         </div>
 
+        <div class="print-only print-brief-masthead">
+          <span>WAITGRADE SCHEDULE EVIDENCE BRIEF · SPEC v{SPEC_VERSION}</span>
+          <span class="mono">
+            {isCurated
+              ? 'Curated Timetable Estimate'
+              : `GTFS Snapshots: WD ${trip.dates.weekday} · Sat ${trip.dates.saturday} · Sun ${trip.dates.sunday}`}
+          </span>
+        </div>
+
         {/* Themed Inline Lookup Bar */}
-        <div class="trip-lookup-bar">
+        <div class="trip-lookup-bar no-print">
           <TripLookup
             stations={stations}
             trips={trips}
@@ -546,6 +729,26 @@ export function TripTierView({
             </div>
           </div>
 
+          {showImprovementCue && (
+            <p class="trip-improvement-cue">
+              {lowPeriodLabel} {lowRatingLabel} schedule
+              {hasCliff ? ' (Weekend Cliff)' : ''} — reaching D (≤{dMax}m) or C
+              (≤{cMax}m) is modeled below via re-spacing or additional trips.{' '}
+              <a
+                href="#what-if-simulator"
+                onClick={() => {
+                  const details = document.getElementById('what-if-simulator');
+                  if (details instanceof HTMLDetailsElement) {
+                    details.open = true;
+                  }
+                }}
+                class="trip-improvement-link"
+              >
+                Open simulator
+              </a>
+            </p>
+          )}
+
           {/* Weekday Peak vs. Midday vs. Evening Diagnostic Strip */}
           {periodCards && sum.weekdayGrade !== '—' && (
             <div class="trip-periods-block">
@@ -664,6 +867,15 @@ export function TripTierView({
                 `Showing ${day === 'weekday' ? 'weekday' : 'weekend'} grade explanation and schedule.`,
               );
             }}
+            trip={trip}
+            activeTier={activeTier}
+            activeSim={simResult ? activeSim : null}
+            simResult={simResult}
+            onSelectSim={handleSelectSim}
+            onCopySimLink={handleCopySimLink}
+            onCopySimTestimony={handleCopySimTestimony}
+            onPrintBrief={handlePrintBrief}
+            simCopiedFeedback={simCopiedFeedback}
           />
 
           {/* When Vehicles Run */}
@@ -711,7 +923,9 @@ export function TripTierView({
                   class={
                     hr % 6 === 3
                       ? 'sched-axis-tick sched-axis-minor'
-                      : 'sched-axis-tick'
+                      : hr === 6 || hr === 18
+                        ? 'sched-axis-tick sched-axis-mid'
+                        : 'sched-axis-tick'
                   }
                 >
                   {String(hr).padStart(2, '0')}:00
@@ -760,7 +974,34 @@ export function TripTierView({
                 >
                   Export CSV
                 </button>
+                <span class="trip-action-sep" aria-hidden="true">
+                  ·
+                </span>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  class="sb-text-btn trip-print-btn"
+                >
+                  Print Brief
+                </button>
               </div>
+            </div>
+          </div>
+
+          <div class="print-only print-brief-footer">
+            <div class="print-brief-footer-title">
+              REPRODUCIBLE SPEC v{SPEC_VERSION} TESTIMONY &amp; SIMULATION
+              RECORD
+            </div>
+            <p class="print-brief-footer-body">{testimonyCitation}</p>
+            <div class="print-brief-footer-key mono">
+              Key: {tierScaleSummary} · ★ = 24/7 · — = No service ·
+              waitgrade.org
+            </div>
+            <div class="print-brief-footer-disclaimer">
+              Independent project — not affiliated with, sponsored by, or
+              endorsed by any transit agency; schedules only, excludes real-time
+              operations or fares.
             </div>
           </div>
         </div>
@@ -813,17 +1054,16 @@ export function TripTierView({
               ? `${sum.weekendHEff.toFixed(1)}m`
               : undefined
           }
-          extraQuery={
-            activeTier.slug !== 'combined'
-              ? `service=${activeTier.slug}`
-              : undefined
-          }
+          extraQuery={extraQuery}
           attribution={
             !isCurated && trip.dates?.weekday
               ? `${trip.operators.join(' & ')} · GTFS ${trip.dates.weekday}`
               : `${trip.operators.join(' & ')} · Curated Timetable`
           }
           testimonyCitation={testimonyCitation}
+          shareCardPngUrl={`/og/trip/${trip.originSlug}/${trip.destSlug}.png`}
+          onExportCsv={handleExportCsv}
+          civicLinks={civicLinks}
         />
 
         {/* Quiet Footer Navigation */}
@@ -832,11 +1072,15 @@ export function TripTierView({
             <a href={`/station/${trip.originSlug}`} class="link">
               {trip.originName} departures <span aria-hidden="true">→</span>
             </a>
-            <span aria-hidden="true">·</span>
+            <span class="trip-footer-sep" aria-hidden="true">
+              ·
+            </span>
             <a href={`/station/${trip.destSlug}`} class="link">
               {trip.destName} departures <span aria-hidden="true">→</span>
             </a>
-            <span aria-hidden="true">·</span>
+            <span class="trip-footer-sep" aria-hidden="true">
+              ·
+            </span>
             <a
               href={
                 isCurated

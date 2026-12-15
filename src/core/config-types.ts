@@ -121,6 +121,10 @@ export interface FeedDataConfig {
   attributionText: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
+  publicCommentUrl?: string;
+  publicCommentLabel?: string;
+  riderAdvocacyUrl?: string;
+  riderAdvocacyLabel?: string;
   feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented';
   coverage: CoverageSummaryConfig;
   routeTiers?: RouteTierConfig[];
