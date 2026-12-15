@@ -11,10 +11,10 @@ feeds: "lametro-brt": {
 	"defaultLocode": "USLAX"
 	"tzOffsetMin":   -480
 	"codePrefix":    "LB"
-	"railOnly":      true
-	"brtRouteIds": [
-		"901-13201",
-		"910-13201",
+	"railOnly": true
+	"brtRouteIdPrefixes": [
+		"901-",
+		"910-",
 	]
 	"brtRouteShortNames": [
 		"G Line",

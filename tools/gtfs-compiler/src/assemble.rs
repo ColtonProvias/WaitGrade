@@ -1474,6 +1474,16 @@ pub fn compile_single_feed(
         &route_tier_by_id,
     )?;
 
+    let total_trips = shard.weekday.len() + shard.saturday.len() + shard.sunday.len();
+    if shard.stops.is_empty() || total_trips == 0 {
+        return Err(format!(
+            "compiled feed '{}' produced empty schedule shard (stops={}, trips={})",
+            cfg.id,
+            shard.stops.len(),
+            total_trips
+        ));
+    }
+
     if let Some(p) = out_capnp.parent() {
         fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
     }
@@ -3045,6 +3055,7 @@ mod tests {
             include_route_ids: None,
             include_route_short_names: None,
             brt_route_ids: None,
+            brt_route_id_prefixes: None,
             brt_route_short_names: None,
             auth: None,
             merge_transfers: None,
