@@ -216,6 +216,7 @@ pub struct RouteFilter {
     pub include_route_ids: HashSet<String>,
     pub include_route_short_names: HashSet<String>,
     pub brt_route_ids: HashSet<String>,
+    pub brt_route_id_prefixes: Vec<String>,
     pub brt_route_short_names: HashSet<String>,
 }
 
@@ -224,6 +225,15 @@ impl RouteFilter {
         let to_set = |opt: Option<&Vec<String>>| -> HashSet<String> {
             opt.map(|list| list.iter().map(|s| s.trim().to_string()).collect())
                 .unwrap_or_default()
+        };
+        let to_prefixes = |opt: Option<&Vec<String>>| -> Vec<String> {
+            opt.map(|list| {
+                list.iter()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
         };
         Self {
             rail_only: cfg.rail_only,
@@ -234,6 +244,7 @@ impl RouteFilter {
             include_route_ids: to_set(cfg.include_route_ids.as_ref()),
             include_route_short_names: to_set(cfg.include_route_short_names.as_ref()),
             brt_route_ids: to_set(cfg.brt_route_ids.as_ref()),
+            brt_route_id_prefixes: to_prefixes(cfg.brt_route_id_prefixes.as_ref()),
             brt_route_short_names: to_set(cfg.brt_route_short_names.as_ref()),
         }
     }
@@ -252,7 +263,12 @@ impl RouteFilter {
     }
 
     pub fn is_brt(&self, route_id: &str, short_name: &str) -> bool {
-        self.brt_route_ids.contains(route_id.trim())
+        let rid = route_id.trim();
+        self.brt_route_ids.contains(rid)
+            || self
+                .brt_route_id_prefixes
+                .iter()
+                .any(|prefix| rid.starts_with(prefix.as_str()))
             || self.brt_route_short_names.contains(short_name.trim())
     }
 
@@ -2189,5 +2205,58 @@ mod tests {
             GtfsFeed::from_zip_bytes_with_filter("CalEnd", &zip_bytes, &RouteFilter::default())
                 .expect("parse zip");
         assert_eq!(feed.calendar_end_date().as_deref(), Some("2027-04-01"));
+    }
+
+    #[test]
+    fn brt_route_id_prefixes_match_even_with_empty_short_name() {
+        let zip_bytes = build_test_zip(&[
+            (
+                "stops.txt",
+                "stop_id,stop_name,stop_lat,stop_lon\nS1,Start,34.0,-118.2\nS2,End,34.1,-118.2\n",
+            ),
+            (
+                "routes.txt",
+                "route_id,route_short_name,route_long_name,route_type\n\
+                 901-13207,,Metro G Line (Orange) 901,3\n\
+                 2-13207,2,Metro Local Line,3\n",
+            ),
+            (
+                "calendar.txt",
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n\
+                 WD,1,1,1,1,1,0,0,20261201,20270315\n",
+            ),
+            (
+                "trips.txt",
+                "route_id,service_id,trip_id\n901-13207,WD,T_BRT\n2-13207,WD,T_LOCAL\n",
+            ),
+            (
+                "stop_times.txt",
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n\
+                 T_BRT,08:00:00,08:00:00,S1,1\n\
+                 T_BRT,08:15:00,08:15:00,S2,2\n\
+                 T_LOCAL,08:05:00,08:05:00,S1,1\n\
+                 T_LOCAL,08:20:00,08:20:00,S2,2\n",
+            ),
+        ]);
+
+        let filter = RouteFilter {
+            rail_only: true,
+            brt_route_id_prefixes: vec!["901-".to_string(), "910-".to_string()],
+            ..RouteFilter::default()
+        };
+        assert!(filter.is_brt("901-13207", ""));
+        assert!(!filter.is_brt("2-13207", "2"));
+        assert!(!filter.is_excluded("901-13207", "", "3"));
+        assert!(filter.is_excluded("2-13207", "2", "3"));
+
+        let feed = GtfsFeed::from_zip_bytes_with_filter("LA BRT", &zip_bytes, &filter)
+            .expect("parse zip");
+        assert!(feed.routes.contains_key("901-13207"));
+        assert!(feed.trips.contains_key("T_BRT"));
+        assert!(!feed.trips.contains_key("T_LOCAL"));
+        assert_eq!(
+            filter.resolve_mode("901-13207", "", "3", ModeCode::Bus),
+            ModeCode::Brt
+        );
     }
 }

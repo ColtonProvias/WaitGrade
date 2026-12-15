@@ -179,6 +179,8 @@ pub struct FeedDataConfig {
     #[serde(default)]
     pub brt_route_ids: Option<Vec<String>>,
     #[serde(default)]
+    pub brt_route_id_prefixes: Option<Vec<String>>,
+    #[serde(default)]
     pub brt_route_short_names: Option<Vec<String>>,
     #[serde(default)]
     #[allow(dead_code)]
