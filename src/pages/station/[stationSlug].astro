@@ -1,4 +1,8 @@
 ---
+import {
+  INTERPRETATION_BOUNDARY_SENTENCE,
+  extractCivicLinksFromFeedMeta,
+} from '../../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../../core/constants.js';
 import {ShareEmbedDrawer} from '../../islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../islands/StationBoard.tsx';
@@ -70,6 +74,9 @@ const locSuffix =
     : '';
 const stationFeeds = station
   ? (stationEntry?.feeds ?? station.services.map((s) => s.slug))
+  : [];
+const stationCivicLinks = station
+  ? extractCivicLinksFromFeedMeta(stationFeeds, index?.feedMeta)
   : [];
 const indexedStationSlugs = station
   ? Array.from(
@@ -153,7 +160,7 @@ const stationOgImage = station
   ? `${SITE_ORIGIN}/og/station/${station.slug}.png`
   : `${SITE_ORIGIN}/brand/og-default.png`;
 const stationTestimony = station
-  ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${stationCode}, ${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${primaryBest?.wdHEff !== null && primaryBest?.wdHEff !== undefined ? ` (~${primaryBest.wdHEff.toFixed(1)}m eff.${primaryAvgCue ? ` / ${primaryAvgCue}` : ''})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${primaryBest?.weHEff !== null && primaryBest?.weHEff !== undefined ? ` (~${primaryBest.weHEff.toFixed(1)}m eff.)` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: WD ${t.winner.wdGrade}/WE ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. Source: ${SITE_ORIGIN}/station/${station.slug}`
+  ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${stationCode}, ${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${primaryBest?.wdHEff !== null && primaryBest?.wdHEff !== undefined ? ` (~${primaryBest.wdHEff.toFixed(1)}m eff.${primaryAvgCue ? ` / ${primaryAvgCue}` : ''})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${primaryBest?.weHEff !== null && primaryBest?.weHEff !== undefined ? ` (~${primaryBest.weHEff.toFixed(1)}m eff.)` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: WD ${t.winner.wdGrade}/WE ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/station/${station.slug}`
   : '';
 ---
 
@@ -377,6 +384,8 @@ const stationTestimony = station
               : station.services.map((s) => s.name).join(' · ')
           }
           testimonyCitation={stationTestimony}
+          shareCardPngUrl={`/og/station/${station.slug}.png`}
+          civicLinks={stationCivicLinks}
         />
       </div>
     </div>

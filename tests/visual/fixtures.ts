@@ -985,6 +985,10 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       },
       stopCount: 50,
       tripCount: 1620,
+      publicCommentUrl: 'https://www.bart.gov/about/bod/contact',
+      publicCommentLabel: 'BART Board Public Comment Portal',
+      riderAdvocacyUrl: 'https://www.seamlessbayarea.org/',
+      riderAdvocacyLabel: 'Seamless Bay Area',
     },
     caltrain: {
       name: 'Caltrain',
@@ -998,6 +1002,10 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       },
       stopCount: 31,
       tripCount: 244,
+      publicCommentUrl: 'https://www.caltrain.com/board-of-directors/meetings',
+      publicCommentLabel: 'Caltrain Board Public Comment',
+      riderAdvocacyUrl: 'https://www.seamlessbayarea.org/',
+      riderAdvocacyLabel: 'Seamless Bay Area',
     },
     'mta-subway': {
       name: 'NYC Subway',

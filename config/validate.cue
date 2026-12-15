@@ -253,3 +253,18 @@ _stopCityChecks: {
 		}
 	}
 }
+
+// Civic submission links must pair labels and URLs consistently
+_feedCivicChecks: {
+	for fId, f in allFeeds {
+		if f.riderAdvocacyUrl != _|_ {
+			"advocacy_label:\(fId)": true & (f.riderAdvocacyLabel != _|_)
+		}
+		if f.riderAdvocacyLabel != _|_ {
+			"advocacy_url:\(fId)": true & (f.riderAdvocacyUrl != _|_)
+		}
+		if f.publicCommentLabel != _|_ {
+			"comment_url:\(fId)": true & (f.publicCommentUrl != _|_)
+		}
+	}
+}

@@ -212,6 +212,14 @@ pub struct FeedDataConfig {
     pub attribution_text: String,
     pub required_disclaimer: Option<String>,
     pub host_provider: Option<String>,
+    #[serde(default)]
+    pub public_comment_url: Option<String>,
+    #[serde(default)]
+    pub public_comment_label: Option<String>,
+    #[serde(default)]
+    pub rider_advocacy_url: Option<String>,
+    #[serde(default)]
+    pub rider_advocacy_label: Option<String>,
     pub feed_kind: String,
     pub coverage: CoverageSummaryConfig,
     pub route_tiers: Option<Vec<RouteTierConfig>>,

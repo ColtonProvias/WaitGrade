@@ -24,6 +24,10 @@ feeds: "septa-rail": {
 	"attributionText":       "SEPTA Regional Rail GTFS schedule data provided by the Southeastern Pennsylvania Transportation Authority."
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by SEPTA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "SEPTA Developer Portal (www3.septa.org)"
+	"publicCommentUrl":      "https://www.septa.org/about/septa-board/"
+	"publicCommentLabel":    "SEPTA Board Public Comment"
+	"riderAdvocacyUrl":      "https://www.transitforwardphilly.org/"
+	"riderAdvocacyLabel":    "Transit Forward Philadelphia"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All 13 SEPTA Regional Rail commuter lines serving Center City Philadelphia, PHL Airport, and PA/NJ/DE suburbs."

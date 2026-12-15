@@ -25,6 +25,10 @@ feeds: "metra": {
 	"attributionText":       "Schedule data provided by Metra."
 	"requiredDisclaimer":    "WaitGrade is not sponsored, affiliated, or operated by Metra. Metra schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness; see last-updated timestamp above."
 	"hostProvider":          "Metra GTFS (schedules.metrarail.com)"
+	"publicCommentUrl":      "https://metra.com/board-meetings"
+	"publicCommentLabel":    "Metra Board Meetings & Public Comment"
+	"riderAdvocacyUrl":      "https://www.ctaction.org/"
+	"riderAdvocacyLabel":    "Commuters Take Action"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All 11 Metra commuter rail lines serving Chicago downtown terminals and suburbs."

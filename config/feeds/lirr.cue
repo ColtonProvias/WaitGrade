@@ -28,6 +28,10 @@ feeds: "lirr": {
 	"attributionText":       "Schedule data provided by the Metropolitan Transportation Authority (MTA LIRR), including short-term service adjustments."
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":          "MTA AWS S3"
+	"publicCommentUrl":      "https://www.mta.info/transparency/board-and-committee-meetings/how-to-comment"
+	"publicCommentLabel":    "MTA Board Public Comment"
+	"riderAdvocacyUrl":      "https://www.ridersalliance.org/"
+	"riderAdvocacyLabel":    "Riders Alliance"
 	"feedKind":              "gtfs-static-supplemented"
 	"coverage": {
 		"includedSummary":  "All Long Island Rail Road branches serving Penn Station, Grand Central Madison, Atlantic Terminal, and Long Island."

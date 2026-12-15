@@ -223,7 +223,10 @@ export const prerender = true;
             </strong>{' '}
             Zero departures (<code>n = 0</code>) renders with a diagonally
             hatched neutral tile labeled <code>—</code> (never collapsed into{' '}
-            <code>DAILY</code>, never disguised as an operating <code>F</code>).
+            <code>DAILY</code>, never disguised as an operating <code>F</code>).{' '}
+            <code>—</code> ranks strictly below <code>F</code> in every sort,
+            rollup, and floor calculation, so removing an <code>F</code> service
+            is always a downgrade.
           </li>
           <li>
             <strong>
@@ -315,6 +318,13 @@ export const prerender = true;
             on TRB HCM / FHWA MUTCD design speeds with network circuity (Ballou
             et al. 2002; Boscoe et al. 2012) over Haversine coordinates (Sinnott
             1984).
+          </li>
+          <li>
+            <strong>Interpretation boundary:</strong> WaitGrade measures
+            scheduled frequency convenience for riders—never ridership demand,
+            cost-effectiveness, or route viability; low grades highlight
+            underserved timetables, and eliminating service drops a corridor to{' '}
+            <code>—</code> (strictly below <code>F</code>).
           </li>
           <li>
             <strong>Full bibliography, caveats &amp; agency terms:</strong>{' '}

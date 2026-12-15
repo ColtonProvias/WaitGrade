@@ -334,6 +334,10 @@ export interface FeedMetaEntry {
   attributionText?: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
+  publicCommentUrl?: string;
+  publicCommentLabel?: string;
+  riderAdvocacyUrl?: string;
+  riderAdvocacyLabel?: string;
   feedKind?: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
 }
 
@@ -404,6 +408,10 @@ export interface AgencyDirectoryEntry {
   requiredDisclaimer?: string;
   sourceUrl?: string;
   hostProvider?: string;
+  publicCommentUrl?: string;
+  publicCommentLabel?: string;
+  riderAdvocacyUrl?: string;
+  riderAdvocacyLabel?: string;
   feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
   coverage: AgencyCoverageSummary;
   modes: ModeCode[];
@@ -417,6 +425,16 @@ export interface AgencyDirectoryEntry {
   repDates: {weekday: string; saturday: string; sunday: string};
   calendarEndDate?: string;
   health?: AgencyFeedHealth;
+}
+
+/** Official agency public-comment portal and/or independent riders' union link for Zone 3 drawers. */
+export interface CivicSubmissionLink {
+  readonly feedId: string;
+  readonly agencyName: string;
+  readonly publicCommentUrl?: string;
+  readonly publicCommentLabel?: string;
+  readonly riderAdvocacyUrl?: string;
+  readonly riderAdvocacyLabel?: string;
 }
 
 /** Curated benchmark agency entry derived at compile time into `v1/agencies.json`. */

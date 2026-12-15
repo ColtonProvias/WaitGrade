@@ -601,6 +601,12 @@ select {
   }
 }
 
+@media (max-width: 420px) {
+  .sched-gap-pill {
+    display: none;
+  }
+}
+
 @media (max-width: 400px) {
   .calm-nav-inner {
     gap: 8px;
@@ -622,6 +628,12 @@ select {
   .calm-nav-link {
     font-size: 0.8125rem;
     padding: 0 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  .sched-axis-mid {
+    display: none;
   }
 }
 

@@ -26,6 +26,10 @@ feeds: "cta": {
 	"attributionText":       "Data provided by Chicago Transit Authority."
 	"requiredDisclaimer":    "WaitGrade is not affiliated with, sponsored by, or endorsed by the Chicago Transit Authority (CTA). Scheduled service data is provided 'as is' without warranty of accuracy or completeness."
 	"hostProvider":          "CTA Developer Center (transitchicago.com)"
+	"publicCommentUrl":      "https://www.transitchicago.com/board/publiccommentprocess/"
+	"publicCommentLabel":    "CTA Board Public Comment Process"
+	"riderAdvocacyUrl":      "https://www.ctaction.org/"
+	"riderAdvocacyLabel":    "Commuters Take Action"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All eight CTA 'L' rapid transit lines (Red, Blue, Brown, Green, Orange, Pink, Purple, Yellow)."

@@ -27,6 +27,10 @@ feeds: "mnr": {
 	"attributionText":       "Schedule data provided by the Metropolitan Transportation Authority (MTA Metro-North Railroad; East-of-Hudson lines, with short-term service adjustments)."
 	"requiredDisclaimer":    "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":          "MTA AWS S3"
+	"publicCommentUrl":      "https://www.mta.info/transparency/board-and-committee-meetings/how-to-comment"
+	"publicCommentLabel":    "MTA Board Public Comment"
+	"riderAdvocacyUrl":      "https://www.ridersalliance.org/"
+	"riderAdvocacyLabel":    "Riders Alliance"
 	"feedKind":              "gtfs-static-supplemented"
 	"coverage": {
 		"includedSummary":  "Metro-North Hudson, Harlem, and New Haven lines (plus New Canaan, Danbury, and Waterbury branches)."

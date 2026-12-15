@@ -56,8 +56,8 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       soft: '#FFF7ED',
       softText: '#9A3412',
       border: '#FED7AA',
-      label: 'INCONVENIENT',
-      word: 'Inconvenient',
+      label: 'LIMITED',
+      word: 'Limited',
       feel: 'Check times',
     },
     F: {
@@ -66,8 +66,8 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       soft: '#FEF2F2',
       softText: '#991B1B',
       border: '#FECACA',
-      label: 'POOR',
-      word: 'Poor',
+      label: 'INFREQUENT',
+      word: 'Infrequent',
       feel: 'Plan ahead',
     },
     '—': {
