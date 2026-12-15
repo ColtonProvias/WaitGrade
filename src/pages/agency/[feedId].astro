@@ -1,0 +1,248 @@
+---
+import {computeFeedFreshness} from '../../core/agency-freshness.js';
+import {extractCivicLinksFromFeedMeta} from '../../core/civic.js';
+import {REGIONS} from '../../core/constants.js';
+import type {FeedMetaEntry} from '../../core/types.js';
+import {
+  applyEdgePageHeaders,
+  canonicalRedirectResponse,
+  isValidSlug,
+  loadEdgeAgencies,
+  loadEdgeFeedState,
+  loadEdgeIndex,
+  safeDecodeParam,
+} from '../../data/edge.js';
+import {loadEdgeAgencyReport} from '../../data/edge-storage.js';
+import {modePillHtml} from '../../design-system/icons.js';
+import {AgencyReportView} from '../../islands/AgencyReportView.tsx';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export const prerender = false;
+
+const {feedId} = Astro.params;
+const rawFeed = (feedId ?? '').trim();
+const cleanFeed = safeDecodeParam(rawFeed).toLowerCase();
+const validSlug = isValidSlug(cleanFeed);
+
+const [rawReport, index, agencies, feedState] = await Promise.all([
+  validSlug
+    ? loadEdgeAgencyReport(Astro.request, cleanFeed)
+    : Promise.resolve(null),
+  loadEdgeIndex(Astro.request),
+  loadEdgeAgencies(Astro.request),
+  loadEdgeFeedState(Astro.request),
+]);
+
+if (rawReport && rawFeed !== rawReport.feedId) {
+  return canonicalRedirectResponse(
+    `/agency/${encodeURIComponent(rawReport.feedId)}${Astro.url.search}`,
+  );
+}
+
+const feedEntry = rawReport
+  ? agencies?.feeds.find((f) => f.id === rawReport.feedId)
+  : undefined;
+const liveHealth = rawReport ? feedState?.feeds?.[rawReport.feedId] : undefined;
+const mergedHealth =
+  rawReport && (rawReport.health || feedEntry?.health || liveHealth)
+    ? {
+        ...feedEntry?.health,
+        ...rawReport.health,
+        ...liveHealth,
+      }
+    : undefined;
+const report = rawReport
+  ? {
+      ...rawReport,
+      ...(mergedHealth ? {health: mergedHealth} : {}),
+    }
+  : null;
+
+const isDataUnavailable = index === null && agencies === null;
+applyEdgePageHeaders(Astro.response, Boolean(report), isDataUnavailable);
+
+const curatedMatch =
+  !report && cleanFeed
+    ? agencies?.curated.find((c) => c.id === cleanFeed)
+    : undefined;
+
+const nowIsoRaw =
+  typeof process !== 'undefined' ? process.env?.WAITGRADE_NOW_ISO : undefined;
+const parsedNow = nowIsoRaw ? Date.parse(nowIsoRaw) : Number.NaN;
+const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
+
+const freshness = report
+  ? computeFeedFreshness(
+      {
+        repDates: report.dates,
+        calendarEndDate: report.calendarEndDate,
+        health: report.health,
+      },
+      nowMs,
+    )
+  : null;
+
+const regionLabel = report
+  ? (REGIONS.find((r) => r.id === report.region)?.label ?? report.region)
+  : '';
+const feedMetaEntry = report ? index?.feedMeta?.[report.feedId] : undefined;
+const fallbackMetaMap: Record<string, FeedMetaEntry> | undefined =
+  report && !feedMetaEntry && feedEntry
+    ? {
+        [report.feedId]: {
+          name: feedEntry.name,
+          agencyName: feedEntry.agencyName,
+          dates: feedEntry.repDates,
+          stopCount: feedEntry.stopCount,
+          tripCount: feedEntry.tripCount,
+          region: feedEntry.region,
+          mode: feedEntry.modes[0],
+          publicCommentUrl: feedEntry.publicCommentUrl,
+          publicCommentLabel: feedEntry.publicCommentLabel,
+          riderAdvocacyUrl: feedEntry.riderAdvocacyUrl,
+          riderAdvocacyLabel: feedEntry.riderAdvocacyLabel,
+        },
+      }
+    : undefined;
+const civicLinks = report
+  ? extractCivicLinksFromFeedMeta(
+      [report.feedId],
+      index?.feedMeta ?? fallbackMetaMap,
+    )
+  : [];
+
+const rawExcluded = feedEntry?.coverage.excludedSummary?.trim();
+const exclusionNote = rawExcluded
+  ? /^(excludes|no )/i.test(rawExcluded)
+    ? rawExcluded
+    : `Excludes ${rawExcluded}`
+  : feedEntry?.coverage.excludesLocalBus
+    ? 'Excludes local city buses'
+    : '';
+---
+
+<BaseLayout
+  title={
+    report
+      ? `${report.name} — Agency Report Card | WaitGrade`
+      : isDataUnavailable
+        ? 'Agency Report Temporarily Unavailable — WaitGrade'
+        : 'Agency Report Card Not Found — WaitGrade'
+  }
+  description={
+    report
+      ? `Line-by-line scheduled frequency report card for ${report.name} (${report.agencyName}): ${report.lineCount} lines across ${report.stationCount.toLocaleString()} stations.`
+      : 'Browse official GTFS transit agency report cards across WaitGrade.'
+  }
+  activeNav="agencies"
+  noindex={!report}
+>
+  {!report ? (
+    <div class="page-wrap page-wrap--empty">
+      <div class="container-hero web-card empty-card">
+        <h1 class="empty-title">
+          {isDataUnavailable
+            ? 'Agency report temporarily unavailable'
+            : curatedMatch
+              ? `${curatedMatch.datasetName} is a curated benchmark`
+              : 'Agency report card not found'}
+        </h1>
+        <p class="empty-body">
+          {isDataUnavailable ? (
+            'Schedule snapshot storage could not be reached right now. Please try again shortly.'
+          ) : curatedMatch ? (
+            <>
+              {curatedMatch.datasetName} is modeled from a published reference
+              timetable rather than a live GTFS feed. Browse its stations in
+              Explore or view benchmark provenance on Supported Agencies.
+            </>
+          ) : (
+            <>
+              No agency report card was found for{' '}
+              <span class="mono">{cleanFeed || rawFeed || 'this URL'}</span>.
+              WaitGrade publishes line-level report cards for all 47 official
+              fixed-route GTFS feeds.
+            </>
+          )}
+        </p>
+        <div class="empty-actions">
+          <a href="/agencies" class="soft-chip chip-action">
+            Supported Agencies <span aria-hidden="true">→</span>
+          </a>
+          <a href="/explore" class="link empty-link">
+            Browse all stations
+          </a>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div class="page-wrap page-wrap--explore">
+      <div class="container-wide page-stack page-stack--lg">
+        <nav class="crumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">›</span>
+          <a href="/agencies">Agencies</a>
+          <span aria-hidden="true">›</span>
+          <span aria-current="page">{report.name}</span>
+        </nav>
+
+        <header class="agency-report-hero">
+          <div class="agency-report-title-row">
+            <h1 class="page-title--fluid">{report.name}</h1>
+            <div class="agency-badges">
+              <span class="agency-mode-list">
+                {report.modes.map((m) => (
+                  <Fragment set:html={modePillHtml(m)} />
+                ))}
+              </span>
+              <span
+                class={`provenance-pill${report.feedKind === 'gtfs-static-supplemented' ? ' provenance-pill--gtfs' : ''}`}
+              >
+                {report.feedKind === 'gtfs-static-supplemented'
+                  ? 'Supplemented GTFS'
+                  : 'Official GTFS'}
+              </span>
+              {freshness && (
+                <span
+                  class="agency-freshness-pill"
+                  data-freshness={freshness.tier}
+                  title={freshness.detail}
+                >
+                  {freshness.label}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <p class="agency-report-subtitle">
+            {report.agencyName}
+            {regionLabel ? ` · ${regionLabel}` : ''} · Agency Report Card
+          </p>
+
+          <p class="mono agency-report-meta">
+            Snapshot: WD {report.dates.weekday} · Sat {report.dates.saturday} ·
+            Sun {report.dates.sunday}
+            {exclusionNote ? ` · ${exclusionNote}` : ''}
+          </p>
+        </header>
+
+        <AgencyReportView
+          client:load
+          report={report}
+          coverage={feedEntry?.coverage}
+          websiteUrl={feedEntry?.websiteUrl}
+          agencyUrl={feedEntry?.agencyUrl ?? feedMetaEntry?.agencyUrl}
+          termsUrl={feedEntry?.termsUrl ?? feedMetaEntry?.termsUrl}
+          licenseName={feedEntry?.licenseName ?? feedMetaEntry?.licenseName}
+          attributionText={
+            feedEntry?.attributionText ?? feedMetaEntry?.attributionText
+          }
+          requiredDisclaimer={
+            feedEntry?.requiredDisclaimer ?? feedMetaEntry?.requiredDisclaimer
+          }
+          civicLinks={civicLinks}
+        />
+      </div>
+    </div>
+  )}
+</BaseLayout>

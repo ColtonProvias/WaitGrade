@@ -474,6 +474,153 @@ export interface AgenciesDirectoryData {
   curated: CuratedAgencyEntry[];
 }
 
+/** Per-line convenience, equity spread, and weekend-cliff rollup summary inside {@link AgencyReportSnapshot}. */
+export interface AgencyLineSummary {
+  lineSlug: string;
+  shortName: string;
+  longName?: string;
+  color: string;
+  textColor?: string;
+  mode: ModeCode;
+  sortRank: number;
+  tier: DistanceTier;
+  routeLengthKm: number;
+  tierDistanceKm: number;
+  stopCount: number;
+  regularStopCount: number;
+  excludedStopCount: number;
+  partWeekStopCount: number;
+  hubsWdGrade: DisplayGrade;
+  hubsWdHEff: number | null;
+  hubsWeGrade: DisplayGrade;
+  hubsWeHEff: number | null;
+  hubsLabel?: string;
+  floorWdGrade: DisplayGrade;
+  floorWdHEff: number | null;
+  floorWeGrade: DisplayGrade;
+  floorWeHEff: number | null;
+  floorStopName?: string;
+  floorStopSlug?: string;
+  equitySpread: number;
+  peakMiddaySkew: number | null;
+  peakWdGrade: DisplayGrade;
+  middayWdGrade: DisplayGrade;
+  isWeekendCliff: boolean;
+  isPartWeek: boolean;
+}
+
+/** Precomputed agency-wide line frequency and equity report card (`v1/agencies/<feedId>.json`). */
+export interface AgencyReportSnapshot {
+  feedId: string;
+  name: string;
+  agencyName: string;
+  region: RegionId;
+  mode: ModeCode;
+  modes: ModeCode[];
+  feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
+  dates: {weekday: string; saturday: string; sunday: string};
+  calendarEndDate?: string;
+  stationCount: number;
+  lineCount: number;
+  weekendCliffCount: number;
+  equitySpreadCount: number;
+  medianHubsWdGrade: DisplayGrade;
+  medianHubsWdHEff: number | null;
+  medianHubsWeGrade: DisplayGrade;
+  medianHubsWeHEff: number | null;
+  medianFloorWdGrade: DisplayGrade;
+  medianFloorWdHEff: number | null;
+  medianFloorWeGrade: DisplayGrade;
+  medianFloorWeHEff: number | null;
+  stationDistribution: GradeDistribution;
+  lines: AgencyLineSummary[];
+  health?: AgencyFeedHealth;
+}
+
+/** Ordered stop slug sequence for one direction or branch of a transit line. */
+export interface LineDirectionStops {
+  id: string;
+  label: string;
+  terminusSlug: string;
+  terminusName: string;
+  wdTrips: number;
+  weTrips: number;
+  stopSlugs: string[];
+}
+
+/** Ordered stop convenience row along a transit line strip map (`v1/lines/<feedId>/<lineSlug>.json`). */
+export interface LineStopGradeRow {
+  order: number;
+  stopSlug: string;
+  stopName: string;
+  stopCode?: string;
+  skipBefore?: number;
+  wdGrade: DisplayGrade;
+  wdHEff: number | null;
+  weGrade: DisplayGrade;
+  weHEff: number | null;
+  satGrade: DisplayGrade;
+  satHEff: number | null;
+  sunGrade: DisplayGrade;
+  sunHEff: number | null;
+  wdTripsDirA: number;
+  wdTripsDirB: number;
+  weTrips: number;
+  satTrips: number;
+  sunTrips: number;
+  directionRule: 'primary' | 'worse';
+  isTerminus: boolean;
+  isMajorHub: boolean;
+  isFloorStop: boolean;
+  excludedFromFloor: boolean;
+  excludedFromWdFloor: boolean;
+  isPartWeek: boolean;
+  isWeekendCliff: boolean;
+}
+
+/** Precomputed line strip-map and stop-by-stop frequency report card (`v1/lines/<feedId>/<lineSlug>.json`). */
+export interface LineReportSnapshot {
+  feedId: string;
+  name: string;
+  agencyName: string;
+  region: RegionId;
+  lineSlug: string;
+  shortName: string;
+  longName?: string;
+  color: string;
+  textColor?: string;
+  mode: ModeCode;
+  feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
+  dates: {weekday: string; saturday: string; sunday: string};
+  tier: DistanceTier;
+  routeLengthKm: number;
+  tierDistanceKm: number;
+  stopCount: number;
+  regularStopCount: number;
+  excludedStopCount: number;
+  wdExcludedStopCount: number;
+  partWeekStopCount: number;
+  hubsWdGrade: DisplayGrade;
+  hubsWdHEff: number | null;
+  hubsWeGrade: DisplayGrade;
+  hubsWeHEff: number | null;
+  hubsLabel?: string;
+  floorWdGrade: DisplayGrade;
+  floorWdHEff: number | null;
+  floorWeGrade: DisplayGrade;
+  floorWeHEff: number | null;
+  floorStopName?: string;
+  floorStopSlug?: string;
+  equitySpread: number;
+  peakMiddaySkew: number | null;
+  peakWdGrade: DisplayGrade;
+  middayWdGrade: DisplayGrade;
+  isWeekendCliff: boolean;
+  stationDistribution: GradeDistribution;
+  directions: LineDirectionStops[];
+  stops: LineStopGradeRow[];
+}
+
 /** Site-wide station and featured trip directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;

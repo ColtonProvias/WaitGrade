@@ -1,7 +1,9 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {
+  buildAgencyLinesCsv,
   buildCsv,
+  buildLineStopsCsv,
   buildStationBoardCsv,
   buildStationDirectoryCsv,
   buildTripCsv,
@@ -16,6 +18,10 @@ import {
   WEEKDAY_PERIOD_WINDOWS,
   WEEKEND_PERIOD_WINDOWS,
 } from '../src/core/headway.js';
+import type {
+  AgencyReportSnapshot,
+  LineReportSnapshot,
+} from '../src/core/types.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -434,5 +440,228 @@ describe('CSV and embed export helpers', () => {
       expect(optByHeader.get(`${prefix}_Grade`)).toBe('');
       expect(optByHeader.get(`${prefix}_HEff`)).toBe('');
     }
+  });
+
+  it('builds agency lines CSV and line stops CSV with formula neutralization and null handling', () => {
+    const agencyReport: AgencyReportSnapshot = {
+      feedId: 'caltrain',
+      name: 'Caltrain',
+      agencyName: 'Caltrain',
+      region: 'bay-area',
+      mode: 'RAIL',
+      modes: ['RAIL'],
+      feedKind: 'gtfs-static-regular',
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      stationCount: 31,
+      lineCount: 2,
+      weekendCliffCount: 1,
+      equitySpreadCount: 1,
+      medianHubsWdGrade: 'D',
+      medianHubsWdHEff: 23.9,
+      medianHubsWeGrade: 'F',
+      medianHubsWeHEff: 31.7,
+      medianFloorWdGrade: 'F',
+      medianFloorWdHEff: 182.0,
+      medianFloorWeGrade: '—',
+      medianFloorWeHEff: null,
+      stationDistribution: {A: 0, B: 0, C: 0, D: 18, F: 11, dash: 2},
+      lines: [
+        {
+          lineSlug: 'mainline',
+          shortName: 'Mainline',
+          longName: '=HYPERLINK("https://evil.example","Main")',
+          color: '#E31837',
+          textColor: '#FFFFFF',
+          mode: 'RAIL',
+          sortRank: 1,
+          tier: 'Regional',
+          routeLengthKm: 77.4,
+          tierDistanceKm: 38.7,
+          stopCount: 31,
+          regularStopCount: 29,
+          excludedStopCount: 2,
+          partWeekStopCount: 3,
+          hubsWdGrade: 'D',
+          hubsWdHEff: 23.9,
+          hubsWeGrade: 'F',
+          hubsWeHEff: 31.7,
+          floorWdGrade: 'F',
+          floorWdHEff: 182.0,
+          floorWeGrade: '—',
+          floorWeHEff: null,
+          floorStopName: 'Gilroy',
+          floorStopSlug: 'ussjc-gilroy',
+          equitySpread: 1,
+          peakMiddaySkew: 1.65,
+          peakWdGrade: 'B',
+          middayWdGrade: 'F',
+          isWeekendCliff: true,
+          isPartWeek: true,
+        },
+        {
+          lineSlug: 'shuttle',
+          shortName: 'Shuttle',
+          color: '#005EA5',
+          mode: 'RAIL',
+          sortRank: 2,
+          tier: 'Urban',
+          routeLengthKm: 12.0,
+          tierDistanceKm: 6.0,
+          stopCount: 4,
+          regularStopCount: 4,
+          excludedStopCount: 0,
+          partWeekStopCount: 0,
+          hubsWdGrade: 'C',
+          hubsWdHEff: 10.0,
+          hubsWeGrade: 'C',
+          hubsWeHEff: 10.0,
+          floorWdGrade: 'C',
+          floorWdHEff: 10.0,
+          floorWeGrade: 'C',
+          floorWeHEff: 10.0,
+          equitySpread: 0,
+          peakMiddaySkew: null,
+          peakWdGrade: 'C',
+          middayWdGrade: 'C',
+          isWeekendCliff: false,
+          isPartWeek: false,
+        },
+      ],
+    };
+
+    const agencyCsv = buildAgencyLinesCsv(agencyReport);
+    expect(agencyCsv.startsWith('\uFEFF')).toBe(true);
+    const agencyLines = agencyCsv
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split('\n');
+    expect(agencyLines).toHaveLength(3);
+    expect(agencyLines[0]).toContain('Line_Slug');
+    expect(agencyLines[0]).toContain('Part_Week_Stops');
+    expect(agencyLines[0]).toContain('Peak_Midday_Skew');
+    expect(agencyLines[1]).toContain(
+      '"\'=HYPERLINK(""https://evil.example"",""Main"")"',
+    );
+    expect(agencyLines[1]).toContain(
+      'https://waitgrade.org/line/caltrain/mainline',
+    );
+    expect(agencyLines[1]).toContain(',1.65,B,F,Yes,Yes,');
+    expect(agencyLines[2]).toContain(',0,,C,C,No,No,');
+
+    const filteredCsv = buildAgencyLinesCsv(
+      agencyReport,
+      'https://waitgrade.org',
+      [agencyReport.lines[1]],
+    );
+    expect(filteredCsv.trim().split('\n')).toHaveLength(2);
+
+    const lineReport: LineReportSnapshot = {
+      feedId: 'caltrain',
+      name: 'Caltrain',
+      agencyName: 'Caltrain',
+      region: 'bay-area',
+      lineSlug: 'mainline',
+      shortName: 'Mainline',
+      color: '#E31837',
+      mode: 'RAIL',
+      feedKind: 'gtfs-static-regular',
+      dates: agencyReport.dates,
+      tier: 'Regional',
+      routeLengthKm: 77.4,
+      tierDistanceKm: 38.7,
+      stopCount: 2,
+      regularStopCount: 1,
+      excludedStopCount: 1,
+      wdExcludedStopCount: 1,
+      partWeekStopCount: 1,
+      hubsWdGrade: 'D',
+      hubsWdHEff: 23.9,
+      hubsWeGrade: 'F',
+      hubsWeHEff: 31.7,
+      floorWdGrade: 'D',
+      floorWdHEff: 23.9,
+      floorWeGrade: 'F',
+      floorWeHEff: 31.7,
+      equitySpread: 0,
+      peakMiddaySkew: 1.5,
+      peakWdGrade: 'B',
+      middayWdGrade: 'F',
+      isWeekendCliff: false,
+      stationDistribution: {A: 0, B: 0, C: 0, D: 1, F: 0, dash: 1},
+      directions: [],
+      stops: [
+        {
+          order: 0,
+          stopSlug: 'ussfo-sf',
+          stopName: '+San Francisco',
+          stopCode: 'SFK',
+          wdGrade: 'D',
+          wdHEff: 23.9,
+          weGrade: 'F',
+          weHEff: 31.7,
+          satGrade: 'F',
+          satHEff: 31.7,
+          sunGrade: 'F',
+          sunHEff: 31.7,
+          wdTripsDirA: 52,
+          wdTripsDirB: 52,
+          weTrips: 36,
+          satTrips: 36,
+          sunTrips: 36,
+          directionRule: 'primary',
+          isTerminus: true,
+          isMajorHub: true,
+          isFloorStop: false,
+          excludedFromFloor: false,
+          excludedFromWdFloor: false,
+          isPartWeek: false,
+          isWeekendCliff: false,
+        },
+        {
+          order: 1,
+          stopSlug: 'ussfo-bway',
+          stopName: 'Broadway',
+          wdGrade: '—',
+          wdHEff: null,
+          weGrade: 'F',
+          weHEff: 34.9,
+          satGrade: 'F',
+          satHEff: 34.9,
+          sunGrade: 'F',
+          sunHEff: 34.9,
+          wdTripsDirA: 0,
+          wdTripsDirB: 0,
+          weTrips: 33,
+          satTrips: 33,
+          sunTrips: 33,
+          directionRule: 'worse',
+          isTerminus: false,
+          isMajorHub: false,
+          isFloorStop: false,
+          excludedFromFloor: false,
+          excludedFromWdFloor: true,
+          isPartWeek: true,
+          isWeekendCliff: false,
+        },
+      ],
+    };
+
+    const lineCsv = buildLineStopsCsv(lineReport);
+    const lineRows = lineCsv
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split('\n');
+    expect(lineRows).toHaveLength(3);
+    const hdrCount = lineRows[0].split(',').length;
+    expect(lineRows[1].split(',').length).toBe(hdrCount);
+    expect(lineRows[2].split(',').length).toBe(hdrCount);
+    expect(lineRows[1]).toContain("'+San Francisco");
+    expect(lineRows[1]).toContain('https://waitgrade.org/station/ussfo-sf');
+    expect(lineRows[2]).toContain('https://waitgrade.org/station/ussfo-bway');
+    expect(lineRows[2]).toContain(',—,,F,34.9,');
   });
 });

@@ -9,6 +9,9 @@ use serde_json::Value;
 use waitgrade_core::headway::{
     compute_h_eff, compute_weekday_periods, compute_window_h_eff, round_to,
 };
+use waitgrade_core::line_eval::{
+    evaluate_agency_reports_from_shard, AgencyReportInput, DirectionRule,
+};
 use waitgrade_core::pareto::filter_and_score_itineraries;
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::service_lines::hub_transfer_penalty_min;
@@ -20,6 +23,7 @@ use waitgrade_core::shard_io::{
     read_shard_capnp, read_transfer_graph_capnp, write_shard_capnp, write_transfer_graph_capnp,
     LoadedShard, LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION,
 };
+use waitgrade_core::tiers::{display_grade_rank, is_weekend_cliff};
 use waitgrade_core::types::{
     CompactTripTuple, DisplayGrade, DistanceTier, FeedRouteRecord, FeedScheduleShard,
     FeedStopRecord, Itinerary, ModeCode, ServiceDates, StationHubSnapshot, StationImportanceMeta,
@@ -1898,4 +1902,390 @@ fn same_feed_combined_tagline_reflects_actual_kept_transfers_and_direct_service(
     .expect("transfer-only trip");
     assert_eq!(xfer_snap.combined.tagline, "Metro Xfer · timed transfer");
     assert!(xfer_snap.transfer_summary.is_some());
+}
+
+#[test]
+fn report_cards_caltrain_level3_and_cliff_invariants() {
+    let raw = fs::read(resolve_fixture("caltrain.schedule.capnp.bin")).unwrap();
+    let mut shard = read_shard_capnp(&raw).expect("decode caltrain capnp");
+    // Apply Caltrain mainline branding matching config/feeds/caltrain.cue
+    for rt in &mut shard.routes {
+        rt.service_key = Some("mainline".to_string());
+        rt.display_short_name = Some("Caltrain".to_string());
+        rt.display_long_name = Some("Mainline".to_string());
+        rt.color = Some("#CE2029".to_string());
+        rt.text_color = Some("#FFFFFF".to_string());
+        rt.sort_rank = Some(1);
+    }
+    let loaded = LoadedShard::from_json_shard(&shard).expect("reload branded caltrain shard");
+    let bundle = evaluate_agency_reports_from_shard(
+        &loaded,
+        AgencyReportInput {
+            agency_name: "Peninsula Corridor Joint Powers Board (Caltrain)",
+            region: "bay-area",
+            modes: vec![ModeCode::Rail],
+            feed_kind: "gtfs-static-regular",
+            station_count: None,
+            station_distribution: None,
+            health: None,
+        },
+    );
+
+    assert_eq!(bundle.agency.feed_id, "caltrain");
+    assert_eq!(bundle.agency.region, "bay-area");
+    assert_eq!(bundle.agency.line_count, 1);
+    assert_eq!(bundle.lines.len(), 1);
+    let line = &bundle.lines[0];
+    assert_eq!(line.line_slug, "mainline");
+    assert_eq!(line.short_name, "Caltrain");
+    assert_eq!(line.long_name.as_deref(), Some("Mainline"));
+    assert_eq!(line.tier, DistanceTier::Regional);
+    assert!(line.stop_count >= 30);
+
+    // Every direction slug must exist in stops[] and stops must have contiguous 0..N-1 order
+    let stop_slug_set: std::collections::HashSet<&str> =
+        line.stops.iter().map(|s| s.stop_slug.as_str()).collect();
+    for (idx, row) in line.stops.iter().enumerate() {
+        assert_eq!(row.order, idx);
+        assert_eq!(
+            row.is_weekend_cliff,
+            is_weekend_cliff(row.wd_grade.as_str(), row.we_grade.as_str()),
+            "cliff parity on {}",
+            row.stop_slug
+        );
+    }
+    assert_eq!(line.directions.len(), 2);
+    for dir in &line.directions {
+        assert!(!dir.stop_slugs.is_empty());
+        for slug in &dir.stop_slugs {
+            assert!(
+                stop_slug_set.contains(slug.as_str()),
+                "direction {} references unknown stop {}",
+                dir.id,
+                slug
+            );
+        }
+    }
+
+    // Distribution sum matches stop_count
+    let dist = &line.station_distribution;
+    assert_eq!(
+        dist.a + dist.b + dist.c + dist.d + dist.f + dist.dash,
+        line.stop_count
+    );
+
+    // Broadway: 0% WD (WE only), excluded from WD floor, kept in stops[] and WE floor, not a cliff
+    let broadway = line
+        .stops
+        .iter()
+        .find(|s| s.stop_slug == "ussfo-bway")
+        .expect("Broadway present in stops");
+    assert_eq!(broadway.wd_grade, DisplayGrade::Dash);
+    assert_eq!(broadway.wd_trips_dir_a, 0);
+    assert_eq!(broadway.wd_trips_dir_b, 0);
+    assert!(broadway.we_trips > 0);
+    assert_ne!(broadway.we_grade, DisplayGrade::Dash);
+    assert!(broadway.excluded_from_wd_floor);
+    assert!(!broadway.excluded_from_floor);
+    assert!(broadway.is_part_week);
+    assert!(!broadway.is_weekend_cliff);
+
+    // College Park: <5% daily trips, excluded from floor, kept in stops[]
+    let college_park = line
+        .stops
+        .iter()
+        .find(|s| s.stop_slug == "ussjc-ctcollegepar")
+        .expect("College Park present in stops");
+    assert!(college_park.wd_trips_dir_a.max(college_park.wd_trips_dir_b) > 0);
+    assert_eq!(college_park.we_trips, 0);
+    assert_eq!(college_park.we_grade, DisplayGrade::Dash);
+    assert!(college_park.excluded_from_floor);
+    assert!(college_park.excluded_from_wd_floor);
+    assert!(college_park.is_part_week);
+
+    // Gilroy: terminus (primary direction), WD F, WE —, regular stop (>=5% WD), weekend cliff
+    let gilroy = line
+        .stops
+        .iter()
+        .find(|s| s.stop_slug == "ussjc-glr")
+        .expect("Gilroy present in stops");
+    assert_eq!(gilroy.wd_grade, DisplayGrade::F);
+    assert_eq!(gilroy.we_grade, DisplayGrade::Dash);
+    assert!(gilroy.is_terminus);
+    assert_eq!(gilroy.direction_rule, DirectionRule::Primary);
+    assert!(!gilroy.excluded_from_floor);
+    assert!(gilroy.is_part_week);
+    assert!(gilroy.is_weekend_cliff);
+
+    // SF and San Jose Diridon: < 0.6 * max terminal / short-turn rule -> Primary direction
+    let sf = line
+        .stops
+        .iter()
+        .find(|s| s.stop_slug == "ussfo-4thk")
+        .expect("SF present");
+    assert!(sf.is_terminus);
+    assert_eq!(sf.direction_rule, DirectionRule::Primary);
+    assert_ne!(sf.wd_grade, DisplayGrade::Dash);
+
+    let sj = line
+        .stops
+        .iter()
+        .find(|s| s.stop_slug == "ussjc-dir")
+        .expect("San Jose Diridon present");
+    assert!(sj.is_terminus);
+    assert_eq!(sj.direction_rule, DirectionRule::Primary);
+    assert_eq!(sj.wd_grade, sf.wd_grade);
+
+    // Hubs >= Floor invariant (including — < F) on both line and agency medians
+    assert!(
+        display_grade_rank(line.hubs_wd_grade) <= display_grade_rank(line.floor_wd_grade),
+        "hubs_wd {:?} must be >= floor_wd {:?}",
+        line.hubs_wd_grade,
+        line.floor_wd_grade
+    );
+    assert!(
+        display_grade_rank(line.hubs_we_grade) <= display_grade_rank(line.floor_we_grade),
+        "hubs_we {:?} must be >= floor_we {:?}",
+        line.hubs_we_grade,
+        line.floor_we_grade
+    );
+    assert!(
+        display_grade_rank(bundle.agency.median_hubs_wd_grade)
+            <= display_grade_rank(bundle.agency.median_floor_wd_grade)
+    );
+    assert!(
+        display_grade_rank(bundle.agency.median_hubs_we_grade)
+            <= display_grade_rank(bundle.agency.median_floor_we_grade)
+    );
+    assert!(line.is_weekend_cliff);
+    assert_eq!(bundle.agency.weekend_cliff_count, 1);
+
+    // CamelCase JSON key checks matching Phase 1 contract
+    let agency_json: Value = serde_json::to_value(&bundle.agency).unwrap();
+    assert!(agency_json.get("feedId").is_some());
+    assert!(agency_json.get("medianHubsWdHEff").is_some());
+    assert!(agency_json
+        .get("stationDistribution")
+        .unwrap()
+        .get("dash")
+        .is_some());
+    let line_json: Value = serde_json::to_value(line).unwrap();
+    assert!(line_json.get("hubsWdHEff").is_some());
+    assert!(line_json.get("floorWeHEff").is_some());
+    assert!(line_json.get("peakMiddaySkew").is_some());
+    assert!(line_json.get("equitySpread").is_some());
+    let stop0 = &line_json["stops"][0];
+    assert!(stop0.get("wdHEff").is_some());
+    assert!(stop0.get("satHEff").is_some());
+    assert!(stop0.get("sunHEff").is_some());
+    assert!(stop0.get("wdTripsDirA").is_some());
+    assert!(stop0.get("wdTripsDirB").is_some());
+    assert!(stop0.get("weTrips").is_some());
+    assert!(stop0.get("excludedFromFloor").is_some());
+    assert!(stop0.get("excludedFromWdFloor").is_some());
+}
+
+#[test]
+fn report_cards_slug_collision_and_dash_below_f_invariants() {
+    // Two distinct route service_keys differing only by punctuation/case ("Blue_Line" vs "blue line")
+    // plus a weekend cliff (WD B -> WE F) and a long slug truncated <= 128 chars.
+    let long_key = "x".repeat(140);
+    let mut wd_trips = Vec::new();
+    let mut sat_trips = Vec::new();
+    // Route 0: 72 WD (15m) / 20 WE (60m) -> Urban or Regional
+    for k in 0..72 {
+        wd_trips.push(CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 0,
+            dep_off_idx: 0,
+            t0: 360.0 + (k as f64) * 15.0,
+            arr_off_idx: None,
+        });
+        wd_trips.push(CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 1,
+            dep_off_idx: 0,
+            t0: 365.0 + (k as f64) * 15.0,
+            arr_off_idx: None,
+        });
+    }
+    for k in 0..16 {
+        sat_trips.push(CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 0,
+            dep_off_idx: 0,
+            t0: 480.0 + (k as f64) * 60.0,
+            arr_off_idx: None,
+        });
+        sat_trips.push(CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 1,
+            dep_off_idx: 0,
+            t0: 490.0 + (k as f64) * 60.0,
+            arr_off_idx: None,
+        });
+    }
+    // Route 1 and Route 2 collide on sanitize_lower_alnum_dash ("blue-line")
+    for r in [1u16, 2u16] {
+        for k in 0..20 {
+            wd_trips.push(CompactTripTuple {
+                route_idx: r,
+                pattern_idx: 0,
+                dep_off_idx: 0,
+                t0: 420.0 + (k as f64) * 30.0,
+                arr_off_idx: None,
+            });
+        }
+    }
+    // Route 3 tests >128 char key truncation
+    wd_trips.push(CompactTripTuple {
+        route_idx: 3,
+        pattern_idx: 0,
+        dep_off_idx: 0,
+        t0: 540.0,
+        arr_off_idx: None,
+    });
+
+    let shard = LoadedShard::from_json_shard(&FeedScheduleShard {
+        feed_id: "synth".to_string(),
+        name: "Synth Transit".to_string(),
+        default_mode: ModeCode::Rail,
+        allow_transfers: false,
+        tz_offset_min: -300,
+        is_multi_timezone: false,
+        default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
+        dates: ServiceDates {
+            weekday: "2026-12-09".to_string(),
+            saturday: "2026-12-12".to_string(),
+            sunday: "2026-12-13".to_string(),
+        },
+        calendar_end_date: None,
+        stops: vec![
+            FeedStopRecord {
+                id: "S1".to_string(),
+                code: None,
+                slug: "s1".to_string(),
+                name: "North Term".to_string(),
+                lat: 40.40,
+                lon: -75.00,
+                tz_offset_min: None,
+            },
+            FeedStopRecord {
+                id: "S2".to_string(),
+                code: None,
+                slug: "s2".to_string(),
+                name: "Mid Stop".to_string(),
+                lat: 40.20,
+                lon: -75.00,
+                tz_offset_min: None,
+            },
+            FeedStopRecord {
+                id: "S3".to_string(),
+                code: None,
+                slug: "s3".to_string(),
+                name: "South Term".to_string(),
+                lat: 40.00,
+                lon: -75.00,
+                tz_offset_min: None,
+            },
+        ],
+        routes: vec![
+            FeedRouteRecord {
+                id: "R0".to_string(),
+                short_name: "Red".to_string(),
+                long_name: "Red Line".to_string(),
+                mode: ModeCode::Rail,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: Some("red".to_string()),
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: Some(1),
+            },
+            FeedRouteRecord {
+                id: "R1".to_string(),
+                short_name: "Blue1".to_string(),
+                long_name: "Blue 1".to_string(),
+                mode: ModeCode::Rail,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: Some("Blue_Line".to_string()),
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: Some(2),
+            },
+            FeedRouteRecord {
+                id: "R2".to_string(),
+                short_name: "Blue2".to_string(),
+                long_name: "Blue 2".to_string(),
+                mode: ModeCode::Rail,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: Some("blue line".to_string()),
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: Some(3),
+            },
+            FeedRouteRecord {
+                id: "R3".to_string(),
+                short_name: "Long".to_string(),
+                long_name: "Long Key".to_string(),
+                mode: ModeCode::Rail,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: Some(long_key),
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: Some(4),
+            },
+        ],
+        patterns: vec![vec![0, 1, 2], vec![2, 1, 0]],
+        pattern_flags: None,
+        offsets: vec![vec![0.0, 15.0, 30.0]],
+        weekday: wd_trips,
+        saturday: sat_trips.clone(),
+        sunday: sat_trips,
+    })
+    .expect("load synth shard");
+
+    let bundle = evaluate_agency_reports_from_shard(
+        &shard,
+        AgencyReportInput {
+            agency_name: "Synth Transit Authority",
+            region: "philadelphia",
+            modes: vec![ModeCode::Rail],
+            feed_kind: "gtfs-static-regular",
+            station_count: None,
+            station_distribution: None,
+            health: None,
+        },
+    );
+    assert_eq!(bundle.lines.len(), 4);
+    let slugs: Vec<&str> = bundle.lines.iter().map(|l| l.line_slug.as_str()).collect();
+    assert!(slugs.contains(&"red"));
+    assert!(slugs.contains(&"blue-line"));
+    assert!(slugs.contains(&"blue-line-2"));
+    for s in &slugs {
+        assert!(!s.is_empty() && s.len() <= 128);
+        assert!(s
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+    }
+    let red = bundle.lines.iter().find(|l| l.line_slug == "red").unwrap();
+    assert_eq!(red.tier, DistanceTier::Regional);
+    assert_eq!(red.hubs_wd_grade, DisplayGrade::B);
+    assert_eq!(red.hubs_we_grade, DisplayGrade::F);
+    assert!(red.is_weekend_cliff);
 }

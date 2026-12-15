@@ -1,5 +1,7 @@
 ---
 import {REGIONS} from '../../core/constants.js';
+import {buildLocationScorecard} from '../../core/scorecard.js';
+import {LocationScorecard} from '../../islands/LocationScorecard.tsx';
 import {LocationStationList} from '../../islands/LocationStationList.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {getSiteIndex} from '../../data/local.js';
@@ -34,6 +36,11 @@ export function getStaticPaths() {
     const serviceList = Array.from(
       new Set(sortedStations.flatMap((s) => s.services)),
     ).slice(0, 8);
+    const scorecard = buildLocationScorecard(
+      cityName,
+      sortedStations,
+      locationSlug,
+    );
     return {
       params: {locationSlug},
       props: {
@@ -42,6 +49,7 @@ export function getStaticPaths() {
         primaryRegionLabel,
         serviceList,
         sortedStations,
+        scorecard,
       },
     };
   });
@@ -53,12 +61,13 @@ const {
   primaryRegionLabel,
   serviceList,
   sortedStations,
+  scorecard,
 } = Astro.props;
 ---
 
 <BaseLayout
   title={`${cityName} — Stations | WaitGrade`}
-  description={`WaitGrade transit station directory for ${cityName} (${sortedStations.length} indexed ${sortedStations.length === 1 ? 'station' : 'stations'}).`}
+  description={`WaitGrade transit station directory and frequency scorecard for ${cityName} (${sortedStations.length} indexed ${sortedStations.length === 1 ? 'station' : 'stations'}).`}
   activeNav="stations"
 >
   <div class="container-wide page-main">
@@ -98,6 +107,8 @@ const {
         )}
       </div>
     </header>
+
+    <LocationScorecard client:load scorecard={scorecard} />
 
     <LocationStationList
       client:load

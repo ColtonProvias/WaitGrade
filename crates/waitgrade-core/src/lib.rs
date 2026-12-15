@@ -3,6 +3,7 @@
 //! offline GTFS compiler and the WebAssembly Cloudflare Worker runtime.
 
 pub mod headway;
+pub mod line_eval;
 pub mod pareto;
 pub mod raptor;
 pub mod service_lines;

@@ -229,6 +229,8 @@ def run_http_smoke(base_url: str) -> None:
         "/about",
         "/spec",
         "/agencies",
+        "/agency/caltrain",
+        "/line/caltrain/mainline",
         "/changes",
         "/design",
         "/explore",
@@ -278,6 +280,16 @@ def run_http_smoke(base_url: str) -> None:
         assert len(body) > 1000, (
             f"Unexpectedly small HTML response for {route}: {len(body)}B"
         )
+        if route.startswith(("/agency/", "/line/", "/station/", "/trip/")):
+            assert hdrs.get("x-frame-options") == "DENY", (
+                f"Missing X-Frame-Options: DENY on SSR {route}: {hdrs}"
+            )
+            assert hdrs.get("referrer-policy") == (
+                "strict-origin-when-cross-origin"
+            ), f"Missing Referrer-Policy on SSR {route}: {hdrs}"
+            assert hdrs.get("x-content-type-options") == "nosniff", (
+                f"Missing nosniff on SSR {route}: {hdrs}"
+            )
         if route in {"/", "/agencies"}:
             seo_text = body.decode("utf-8")
             assert '<link rel="canonical"' in seo_text, (
@@ -390,7 +402,7 @@ def run_http_smoke(base_url: str) -> None:
     )
 
     # Removed pages must return HTTP 404 with custom noindex page
-    for removed in ["/studio", "/calculator", "/line/caltrain/mainline"]:
+    for removed in ["/studio", "/calculator"]:
         code404, _, body404 = fetch(f"{base_url}{removed}")
         assert code404 == 404, (
             f"Expected 404 for removed route {removed}, got {code404}"
@@ -404,6 +416,8 @@ def run_http_smoke(base_url: str) -> None:
         ("/station/millbrae", "/station/ussfo-mlbr"),
         ("/station/USSFO-MLBR", "/station/ussfo-mlbr"),
         ("/trip/kyoto/tokyo", "/trip/jpkyo-kyo/jptyo-tyo"),
+        ("/agency/Caltrain", "/agency/caltrain"),
+        ("/line/Caltrain/Mainline", "/line/caltrain/mainline"),
     ]
     for legacy, canonical_path in redirect_cases:
         r_code, r_hdrs = fetch_no_redirect(f"{base_url}{legacy}")
@@ -419,6 +433,20 @@ def run_http_smoke(base_url: str) -> None:
         )
         assert "max-age=" in r_hdrs.get("cache-control", ""), (
             f"Missing cache-control max-age on 301 {legacy}: {r_hdrs}"
+        )
+
+    # Unknown agency/line routes must return 404 no-store
+    for missing_route in [
+        "/agency/nonexistent-agency",
+        "/agency/tokaido-shinkansen",
+        "/line/caltrain/nonexistent-line",
+        "/api/v1/agency/nonexistent-agency",
+    ]:
+        m_code, m_hdrs, _ = fetch(f"{base_url}{missing_route}")
+        assert m_code == 404, f"Expected 404 for {missing_route}, got {m_code}"
+        assert m_hdrs.get("cache-control") == "no-store", (
+            f"Expected no-store on {missing_route}, "
+            f"got {m_hdrs.get('cache-control')}"
         )
 
     # Self-trips must return 404 no-store (never 301 redirect loops)
@@ -467,6 +495,7 @@ def run_http_smoke(base_url: str) -> None:
     api_routes = [
         "/api/v1/stations",
         "/api/v1/agencies",
+        "/api/v1/agency/caltrain",
         "/api/v1/changes",
         "/api/v1/sources",
         "/api/v1/station/ussfo-mlbr?service=bart",
@@ -509,6 +538,9 @@ def run_http_smoke(base_url: str) -> None:
         assert hdrs.get("x-content-type-options") == "nosniff", (
             f"Missing nosniff header on {route}"
         )
+        assert "x-frame-options" not in hdrs, (
+            f"Unexpected X-Frame-Options on JSON API {route}: {hdrs}"
+        )
         assert "max-age=86400" in hdrs.get("cdn-cache-control", ""), (
             f"Missing CDN-Cache-Control max-age=86400 on {route}: {hdrs}"
         )
@@ -521,6 +553,10 @@ def run_http_smoke(base_url: str) -> None:
             f"Expected 304 on If-None-Match for {route}, got {code304}"
         )
         data = json.loads(body.decode("utf-8"))
+        if route == "/api/v1/agency/caltrain":
+            assert data.get("feedId") == "caltrain", data
+            assert len(data.get("lines", [])) >= 1, data
+            assert data.get("stationCount") >= 1, data
         if route == "/api/v1/trip/usbrl-ctburlingame/ussjc-snv":
             periods = data.get("combined", {}).get("weekdayPeriods", {})
             assert "evening" in periods, (
@@ -850,6 +886,8 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         "/about",
         "/spec",
         "/agencies",
+        "/agency/caltrain",
+        "/line/caltrain/mainline",
         "/changes",
         "/design",
     ]:
@@ -1199,6 +1237,8 @@ def verify_mobile_and_forced_colors(
         "/design",
         "/about",
         "/agencies",
+        "/agency/caltrain",
+        "/line/caltrain/mainline",
         "/changes",
     ]
     for width, height in viewports:
@@ -1258,11 +1298,18 @@ def verify_mobile_and_forced_colors(
                         '.about-drawer-links a',
                         '.agency-links a',
                         '.agency-primary-btn',
+                        '.agency-action-btn',
+                        '.agency-line-title',
+                        '.agency-report-sources-links a',
                         '.agencies-api-links a',
                         '.about-tier-link',
                         '.station-city-link',
                         '.explore-city-chip',
                         '.dir-chip',
+                        '.loc-day-btn',
+                        '.loc-copy-btn',
+                        '.loc-spotlight-row',
+                        '.line-stop-link',
                         '.soft-chip.chip-action',
                         '.link.empty-link',
                         '.scale-freshness-link',
@@ -1325,6 +1372,27 @@ def verify_mobile_and_forced_colors(
             tpage.wait_for_selector(".sb-current-row", timeout=10000)
             verify_mobile_station_card_layout(tpage, "/station/ussfo-mlbr", 320)
 
+            tpage.goto(f"{base_url}/agency/caltrain", wait_until="networkidle")
+            assert tpage.locator(".agency-lines-mobile").is_visible(), (
+                "Expected mobile agency cards at 320px on /agency/caltrain"
+            )
+            assert not tpage.locator(".agency-lines-table-wrap").is_visible(), (
+                "Desktop agency table must be hidden at 320px"
+            )
+
+            tpage.goto(
+                f"{base_url}/line/caltrain/mainline", wait_until="networkidle"
+            )
+            assert not tpage.locator(".line-strip-card").is_visible(), (
+                "Desktop horizontal SVG strip must be hidden at 320px"
+            )
+            assert tpage.locator(".line-mobile-legend").is_visible(), (
+                "Compact mobile ring/skip legend must be visible at 320px"
+            )
+            assert tpage.locator(".line-spine-card").is_visible(), (
+                "Vertical .line-rail spine must stay visible at 320px"
+            )
+
         tctx.close()
 
     # Windows High Contrast / forced-colors emulation
@@ -1339,7 +1407,10 @@ def verify_mobile_and_forced_colors(
         "/",
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
+        "/location/oakland-ca",
         "/agencies",
+        "/agency/caltrain",
+        "/line/caltrain/mainline",
         "/changes",
         "/design",
     ]:
@@ -2483,6 +2554,8 @@ def run_browser_e2e(base_url: str) -> None:
             "/about",
             "/spec",
             "/agencies",
+            "/agency/caltrain",
+            "/line/caltrain/mainline",
             "/changes",
             "/design",
             "/explore",
@@ -2991,8 +3064,9 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Removed section {forbidden_sec!r} rendered on /design"
             )
 
-        # 3. Wave 7-2 interactive, semantic DOM, axe, keyboard, mobile, HCM
+        # 3. Report cards, changelog, interactive, axe, keyboard, mobile, HCM
         verify_agencies_directory(page, base_url)
+        verify_agency_line_report_cards(page, base_url)
         verify_changes_page(page, base_url, browser)
         verify_wave3_features(page, base_url)
         verify_semantic_dom(page, base_url)
@@ -3008,10 +3082,210 @@ def run_browser_e2e(base_url: str) -> None:
         assert not errors, "Browser errors detected:\n" + "\n".join(errors)
         print(
             "[browser-desktop] Passed Home tabs, Station UN/LOCODE & spines, "
-            "Location page, Explore busiest-10 & Japan, Trip wait chart, "
-            "Design lockup, WCAG axe-core AA, keyboard, mobile 320-667px, "
-            "& forced-colors checks."
+            "Location scorecard, Agency report cards, Line strip maps, "
+            "Explore busiest-10 & Japan, Trip wait chart, Design lockup, "
+            "WCAG axe-core AA, keyboard, mobile 320-667px, & forced-colors."
         )
+
+
+def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
+    """Verifies LocationScorecard, /agency/<feedId>, and /line/<feedId>/<line>.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+    """
+    # 1. Location scorecard on /location/oakland-ca (no /near link)
+    page.goto(f"{base_url}/location/oakland-ca", wait_until="networkidle")
+    scorecard = page.locator(".loc-scorecard")
+    sync_api.expect(scorecard).to_be_visible()
+    sc_text = scorecard.inner_text()
+    assert "Check an address" not in sc_text, (
+        "Deferred /near CTA must not render in LocationScorecard"
+    )
+    assert page.locator('a[href^="/near"]').count() == 0, (
+        "Unexpected /near link on location page"
+    )
+    assert "(highest-graded corridor per station)" in sc_text, (
+        f"Missing highest-graded corridor disclosure in scorecard: {sc_text!r}"
+    )
+    assert "no service)" in sc_text, (
+        f"Missing plain-English no service share label: {sc_text!r}"
+    )
+    assert scorecard.locator(".loc-scale-key").is_visible(), (
+        "Missing grade scale key in LocationScorecard"
+    )
+    assert scorecard.locator(".loc-drop-pill").count() >= 1, (
+        "Expected weekend drop pills in Oakland LocationScorecard"
+    )
+    wknd_btn = scorecard.get_by_role("button", name="Weekend", exact=True)
+    wknd_btn.click()
+    assert wknd_btn.get_attribute("aria-pressed") == "true", (
+        "Expected Weekend button to set aria-pressed=true"
+    )
+    assert scorecard.locator(".agency-grade-bar").is_visible(), (
+        "Missing grade distribution bar in LocationScorecard"
+    )
+    assert scorecard.locator("a.loc-spotlight-row").count() >= 2, (
+        "Expected spotlight station links on /location/oakland-ca"
+    )
+
+    page.goto(f"{base_url}/location/edmonds-wa", wait_until="networkidle")
+    assert page.locator(".loc-scorecard .loc-drop-pill.is-mild").count() >= 1, (
+        "Expected neutral .is-mild pill for 1-tier A->C weekend drops"
+    )
+
+    # 2. /agencies -> Report card link -> /agency/caltrain
+    page.goto(f"{base_url}/agencies", wait_until="networkidle")
+    caltrain_report_link = page.locator("#caltrain a.agency-report-link")
+    sync_api.expect(caltrain_report_link).to_be_visible()
+    caltrain_report_link.click()
+    page.wait_for_function(
+        "window.location.pathname === '/agency/caltrain'",
+        timeout=15000,
+    )
+    page.wait_for_selector(".agency-dist-card", timeout=10000)
+
+    hero_text = page.locator(".agency-report-hero").inner_text()
+    assert "Agency Report Card" in hero_text, hero_text
+    assert "Spec" not in hero_text, (
+        f"Spec attribution must stay in footnote, not hero: {hero_text!r}"
+    )
+    assert page.locator(".agency-kpi-card").count() == 3, (
+        "Expected 3 KPI cards on /agency/caltrain"
+    )
+    assert page.locator(".agency-kpi-badge-pair").count() == 2, (
+        "Expected both Hubs and Floor grade pairs in KPI 2"
+    )
+    kpi_text = " ".join(page.locator(".agency-kpi-card").all_inner_texts())
+    assert "Spec" not in kpi_text, (
+        f"Spec attribution must stay in footnote, not KPIs: {kpi_text!r}"
+    )
+    assert "Distance tiers based on half route length" in kpi_text
+    assert "avg wait" in kpi_text, kpi_text
+    assert page.locator(".agency-dist-card .agency-grade-bar").is_visible()
+    assert page.locator(".agency-dist-card .loc-scale-key").is_visible()
+    dist_note = page.locator(".agency-dist-note").inner_text()
+    assert (
+        "evaluated" in dist_note
+        and "no service" in dist_note
+        and "stations with no weekday service" in dist_note
+        and "halts" not in dist_note
+    ), dist_note
+    footnote = page.locator(".agency-report-footnote").inner_text()
+    assert "WaitGrade line methodology (Spec §2):" in footnote, (
+        f"Missing methodology footnote opening: {footnote!r}"
+    )
+
+    # Verify ShareEmbedDrawer Zone 1/3 only (no Zone 2 badge embed)
+    assert page.locator("#share-cite-drawer[open]").count() == 1, (
+        "Expected Zone 1/3 ShareEmbedDrawer open on /agency/caltrain"
+    )
+    assert page.locator(".share-embed-subdrawer").count() == 0, (
+        "Zone 2 badge embed must be omitted on /agency/caltrain"
+    )
+    ag_testimony = page.locator(
+        '[data-snippet="testimony"] .share-snippet-code'
+    ).inner_text()
+    assert "1 evaluated line " in ag_testimony, ag_testimony
+    assert "(—)" not in ag_testimony, ag_testimony
+    assert "≥ 2-grade" in ag_testimony, ag_testimony
+
+    # Verify filter/sort controls & CSV export
+    sort_select = page.locator("#agency-line-sort")
+    assert sort_select.input_value() == "worst-floor"
+    sort_select.select_option("line-order")
+    assert sort_select.input_value() == "line-order"
+    with page.expect_download() as ag_dl:
+        page.get_by_role("button", name="Export Agency CSV", exact=True).click()
+    ag_csv_path = ag_dl.value.path()
+    assert ag_csv_path is not None
+    ag_csv = pathlib.Path(ag_csv_path).read_bytes()
+    assert ag_csv.startswith(b"\xef\xbb\xbf"), (
+        "Expected UTF-8 BOM in agency CSV"
+    )
+    assert "Line_Slug" in ag_csv.decode("utf-8-sig")
+
+    # 3. Navigate from /agency/caltrain -> /line/caltrain/mainline
+    mainline_link = page.locator(
+        '.agency-lines-table a[href="/line/caltrain/mainline"]'
+    ).first
+    sync_api.expect(mainline_link).to_be_visible()
+    mainline_link.click()
+    page.wait_for_function(
+        "window.location.pathname === '/line/caltrain/mainline'",
+        timeout=15000,
+    )
+    page.wait_for_selector(".line-spine-card", timeout=10000)
+
+    assert page.locator(".line-zone-card").count() == 3, (
+        "Expected 3 summary zone cards on /line/caltrain/mainline"
+    )
+    zones_text = " ".join(page.locator(".line-zone-card").all_inner_texts())
+    assert "avg wait" in zones_text, zones_text
+    assert "No weekend service (—)" in zones_text, zones_text
+    assert "<5% daily trips" in zones_text and "no WD service" in zones_text, (
+        zones_text
+    )
+    assert "Key hubs & exceptions" in page.inner_text(".line-controls-bar")
+    strip_legend = page.locator(".line-strip-legend").inner_text()
+    assert "Skipped local stops" in strip_legend, strip_legend
+    assert "<5% trips (excl. from floor)" in strip_legend, strip_legend
+    assert page.locator(".line-strip-svg").is_visible(), (
+        "Expected desktop horizontal SVG strip map on /line/caltrain/mainline"
+    )
+    svg_texts = page.locator(".line-strip-svg text").all_text_contents()
+    assert not any("…" in t or "**" in t for t in svg_texts), (
+        f"Desktop SVG strip labels must not truncate or double *: {svg_texts!r}"
+    )
+    spine_text = page.locator(".line-spine-card").inner_text()
+    assert "Weekends only (No WD)" in spine_text, spine_text
+    assert "No weekday service · excl. from WD floor" in spine_text, spine_text
+    assert "halts" not in spine_text, spine_text
+    line_footnote = page.locator(".agency-report-footnote").inner_text()
+    assert "WaitGrade line methodology (Spec §2):" in line_footnote, (
+        line_footnote
+    )
+    assert page.locator(".line-spine-card .line-rail").count() >= 5, (
+        "Expected vertical .line-rail spine rows on /line/caltrain/mainline"
+    )
+    assert page.locator(".line-skip-row").count() >= 1, (
+        "Expected skip dividers in condensed key-hubs view on Caltrain"
+    )
+
+    # Toggle WD | Sat | Sun and All stops
+    sat_sun_btn = page.get_by_role("button", name="WD | Sat | Sun", exact=True)
+    sat_sun_btn.click()
+    assert sat_sun_btn.get_attribute("aria-pressed") == "true"
+    assert page.locator(".line-triad-stamp").count() >= 1
+    page.get_by_role("button", name="WD | WE", exact=True).click()
+
+    all_stops_btn = page.get_by_role(
+        "button", name=re.compile(r"^All stops \(")
+    )
+    all_stops_btn.click()
+    assert page.locator(".line-skip-row").count() == 0, (
+        "All stops view should show every stop with zero skip dividers"
+    )
+
+    with page.expect_download() as line_dl:
+        page.get_by_role("button", name="Export Line CSV", exact=True).click()
+    line_csv_path = line_dl.value.path()
+    assert line_csv_path is not None
+    line_csv = pathlib.Path(line_csv_path).read_bytes()
+    assert line_csv.startswith(b"\xef\xbb\xbf"), (
+        "Expected UTF-8 BOM in line CSV"
+    )
+    assert "Stop_Slug" in line_csv.decode("utf-8-sig")
+
+    assert page.locator("#share-cite-drawer[open]").count() == 0, (
+        "Expected ShareEmbedDrawer collapsed by default on /line/*"
+    )
+    page.locator('button[data-open-share="true"]').click()
+    page.wait_for_selector("#share-cite-drawer[open]", timeout=10000)
+    assert page.locator(".share-embed-subdrawer").count() == 0, (
+        "Zone 2 badge embed must be omitted on /line/*"
+    )
 
 
 def main() -> int:

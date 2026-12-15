@@ -5,7 +5,9 @@ import type {GradeDistribution, StationHubSnapshot} from '../src/core/types.js';
 import {GRADE_META, baseGradeKey} from '../src/design-system/tokens.js';
 import {
   VISUAL_AGENCIES,
+  VISUAL_AGENCY_REPORTS,
   VISUAL_CHANGELOG,
+  VISUAL_LINE_REPORTS,
   VISUAL_SITE_INDEX,
   VISUAL_STATIONS,
   VISUAL_TRIPS,
@@ -195,6 +197,62 @@ describe('visual fixtures parity and label hygiene', () => {
     }
   });
 
+  it('keeps agency and line report fixtures aligned with VISUAL_AGENCIES and stop lists', () => {
+    for (const [feedId, agencyReport] of Object.entries(
+      VISUAL_AGENCY_REPORTS,
+    )) {
+      expect(agencyReport.feedId).toBe(feedId);
+      expect(agencyReport.lineCount).toBe(agencyReport.lines.length);
+      expect(sumGradeDistribution(agencyReport.stationDistribution)).toBe(
+        agencyReport.stationCount,
+      );
+
+      const dirEntry = VISUAL_AGENCIES.feeds.find((f) => f.id === feedId);
+      expect(dirEntry).toBeDefined();
+      if (dirEntry) {
+        expect(agencyReport.stationCount).toBe(dirEntry.stationCount);
+        expect(agencyReport.stationDistribution).toEqual(
+          dirEntry.gradeDistribution,
+        );
+      }
+
+      for (const lineSummary of agencyReport.lines) {
+        const lineKey = `${feedId}__${lineSummary.lineSlug}`;
+        const lineReport = VISUAL_LINE_REPORTS[lineKey];
+        expect(lineReport).toBeDefined();
+        if (!lineReport) {
+          continue;
+        }
+        expect(lineReport.feedId).toBe(feedId);
+        expect(lineReport.lineSlug).toBe(lineSummary.lineSlug);
+        expect(lineReport.stopCount).toBe(lineReport.stops.length);
+        expect(lineReport.stopCount).toBe(lineSummary.stopCount);
+        expect(lineReport.regularStopCount).toBe(
+          lineReport.stops.filter((s) => !s.excludedFromFloor).length,
+        );
+        expect(lineReport.excludedStopCount).toBe(
+          lineReport.stops.filter((s) => s.excludedFromFloor).length,
+        );
+        expect(lineReport.wdExcludedStopCount).toBe(
+          lineReport.stops.filter((s) => s.excludedFromWdFloor).length,
+        );
+        expect(lineReport.partWeekStopCount).toBe(
+          lineReport.stops.filter((s) => s.isPartWeek).length,
+        );
+
+        const stopSlugs = new Set(lineReport.stops.map((s) => s.stopSlug));
+        for (let i = 0; i < lineReport.stops.length; i++) {
+          expect(lineReport.stops[i].order).toBe(i);
+        }
+        for (const dir of lineReport.directions) {
+          for (const slug of dir.stopSlugs) {
+            expect(stopSlugs.has(slug)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
   it('enforces constructive label hygiene in GRADE_META and all visual fixtures', () => {
     const bannedTerms = /\b(inconvenient|poor)\b/i;
 
@@ -215,6 +273,8 @@ describe('visual fixtures parity and label hygiene', () => {
       ['VISUAL_TRIPS', VISUAL_TRIPS],
       ['VISUAL_SITE_INDEX', VISUAL_SITE_INDEX],
       ['VISUAL_AGENCIES', VISUAL_AGENCIES],
+      ['VISUAL_AGENCY_REPORTS', VISUAL_AGENCY_REPORTS],
+      ['VISUAL_LINE_REPORTS', VISUAL_LINE_REPORTS],
       ['VISUAL_CHANGELOG', VISUAL_CHANGELOG],
     ];
     for (const [bundleName, payload] of fixtureBundles) {

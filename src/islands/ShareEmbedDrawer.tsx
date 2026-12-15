@@ -42,8 +42,8 @@ export interface ShareEmbedDrawerProps {
   readonly title: string;
   /** Canonical path on waitgrade.org (e.g. `"/trip/ussfo-embr/ussfo-daly"`). */
   readonly pagePath: string;
-  /** SVG badge path (e.g. `"/badge/trip/ussfo-embr/ussfo-daly.svg"`). */
-  readonly badgePath: string;
+  /** Optional SVG badge path (e.g. `"/badge/trip/ussfo-embr/ussfo-daly.svg"`). Omit to hide Zone 2 embed controls. */
+  readonly badgePath?: string;
   /** JSON API endpoint path (e.g. `"/api/v1/trip/ussfo-embr/ussfo-daly"`). */
   readonly jsonApiPath: string;
   /** Headline weekday display grade. */
@@ -68,6 +68,8 @@ export interface ShareEmbedDrawerProps {
   readonly onExportCsv?: () => void;
   /** Optional validated agency public-comment and independent advocacy links for Zone 3. */
   readonly civicLinks?: readonly CivicSubmissionLink[];
+  /** Expand the evidence drawer initially when `true`. Defaults to `false`. */
+  readonly defaultOpen?: boolean;
 }
 
 /**
@@ -90,6 +92,7 @@ export function ShareEmbedDrawer({
   shareCardPngUrl,
   onExportCsv,
   civicLinks,
+  defaultOpen = false,
 }: ShareEmbedDrawerProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [surface, setSurface] = useState<BadgeSurface>('light');
@@ -196,23 +199,27 @@ export function ShareEmbedDrawer({
     effectiveQueryStr,
   ]);
 
-  const badgeRelUrl = `${badgePath}?${badgeQueryString}`;
-  const badgeFullUrl = `${origin}${badgeRelUrl}`;
+  const hasBadge = Boolean(badgePath);
+  const badgeRelUrl = badgePath ? `${badgePath}?${badgeQueryString}` : '';
+  const badgeFullUrl = badgePath ? `${origin}${badgeRelUrl}` : '';
 
   const svgMarkup = useMemo(
     () =>
-      renderBadgeSvg({
-        wd: activeWdGrade,
-        we: activeWeGrade,
-        size: effectiveSize,
-        lockup,
-        surface,
-        condense,
-        wdSub: activeWdSub,
-        weSub: activeWeSub,
-        uid: `share_${surface}_${lockup}_${effectiveSize}_${condense ? 'c' : 's'}`,
-      }),
+      hasBadge
+        ? renderBadgeSvg({
+            wd: activeWdGrade,
+            we: activeWeGrade,
+            size: effectiveSize,
+            lockup,
+            surface,
+            condense,
+            wdSub: activeWdSub,
+            weSub: activeWeSub,
+            uid: `share_${surface}_${lockup}_${effectiveSize}_${condense ? 'c' : 's'}`,
+          })
+        : '',
     [
+      hasBadge,
       activeWdGrade,
       activeWeGrade,
       effectiveSize,
@@ -268,11 +275,16 @@ export function ShareEmbedDrawer({
   const hasAdvocacyLink = validCivicLinks.some((l) =>
     Boolean(l.riderAdvocacyUrl),
   );
+  const baseSummaryMeta = hasBadge
+    ? 'Citation · Print · Badge'
+    : onExportCsv
+      ? 'Citation · CSV'
+      : 'Citation · Print';
   const summaryMeta = hasOfficialComment
-    ? 'Citation · Print · Badge · Public Comment'
+    ? `${baseSummaryMeta} · Public Comment`
     : hasAdvocacyLink
-      ? 'Citation · Print · Badge · Advocacy'
-      : 'Citation · Print · Badge';
+      ? `${baseSummaryMeta} · Advocacy`
+      : baseSummaryMeta;
 
   const citationText = `${activeTitle} — WaitGrade Weekday ${activeWdGrade}, Weekend ${activeWeGrade}. ${pageUrl}${attribution ? ` (${attribution})` : ''}`;
   const testimonyText =
@@ -280,11 +292,18 @@ export function ShareEmbedDrawer({
       ? testimonyCitation
       : `Per WaitGrade Spec v0.3 scheduled timetable evaluation (${attribution ?? 'official public schedules'}), ${activeTitle} records Weekday WaitGrade ${activeWdGrade}${activeWdSub ? ` (~${activeWdSub} effective spacing)` : ''} and Weekend WaitGrade ${activeWeGrade}${activeWeSub ? ` (~${activeWeSub} effective spacing)` : ''}. Figures reflect published schedules only (excludes real-time delays or disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${pageUrl}`;
   const markdownAlt = `WaitGrade ${activeTitle}: WD ${activeWdGrade} | WE ${activeWeGrade}`;
-  const markdownEmbed = `[![${escapeMarkdownAlt(markdownAlt)}](${escapeMarkdownUrl(badgeFullUrl)})](${escapeMarkdownUrl(pageUrl)})`;
+  const markdownEmbed = badgeFullUrl
+    ? `[![${escapeMarkdownAlt(markdownAlt)}](${escapeMarkdownUrl(badgeFullUrl)})](${escapeMarkdownUrl(pageUrl)})`
+    : '';
   const htmlAlt = `WaitGrade ${activeTitle}: Weekday ${activeWdGrade}, Weekend ${activeWeGrade}`;
-  const htmlEmbed = `<a href="${escapeHtmlAttr(pageUrl)}"><img src="${escapeHtmlAttr(badgeFullUrl)}" alt="${escapeHtmlAttr(htmlAlt)}" /></a>`;
+  const htmlEmbed = badgeFullUrl
+    ? `<a href="${escapeHtmlAttr(pageUrl)}"><img src="${escapeHtmlAttr(badgeFullUrl)}" alt="${escapeHtmlAttr(htmlAlt)}" /></a>`
+    : '';
 
   const downloadSvg = () => {
+    if (!svgMarkup) {
+      return;
+    }
     const rawSlug = selectedServiceSlug
       ? `${pagePath}-${selectedServiceSlug}`
       : pagePath;
@@ -324,6 +343,7 @@ export function ShareEmbedDrawer({
     <details
       id="share-cite-drawer"
       ref={detailsRef}
+      open={defaultOpen || undefined}
       class="formula-box share-drawer"
     >
       <summary class="share-drawer-summary">
@@ -375,7 +395,7 @@ export function ShareEmbedDrawer({
               tabIndex={0}
               role="region"
               aria-label="Canonical link snippet"
-              class="mono share-snippet-code"
+              class="mono share-snippet-code share-snippet-code--wrap"
             >
               {pageUrl}
             </code>
@@ -407,194 +427,197 @@ export function ShareEmbedDrawer({
           </div>
         </div>
 
-        <details class="share-embed-subdrawer">
-          <summary class="share-embed-subdrawer-summary">
-            Badge, SVG &amp; Markdown/HTML Embed
-          </summary>
-          <div class="share-embed-subdrawer-body">
-            <div
-              class={`share-controls-grid${serviceOptions && serviceOptions.length > 0 ? ' has-service' : ''}`}
-            >
-              <label class="share-field-label">
-                Background
-                <select
-                  value={surface}
-                  onChange={(e) =>
-                    setSurface(
-                      (e.currentTarget as HTMLSelectElement)
-                        .value as BadgeSurface,
-                    )
-                  }
-                  class="share-select"
-                >
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select>
-              </label>
-              <label class="share-field-label">
-                Logo position
-                <select
-                  value={lockup}
-                  onChange={(e) => {
-                    const next = (e.currentTarget as HTMLSelectElement)
-                      .value as Exclude<BadgeLockup, 'none'>;
-                    setLockup(next);
-                    if (
-                      (next === 'stack_right' || next === 'bottom') &&
-                      size === 'micro'
-                    ) {
-                      setSize('compact');
-                    }
-                  }}
-                  class="share-select"
-                >
-                  <option value="right">Logo Right</option>
-                  <option value="bottom">Bottom Tab</option>
-                  <option value="stack_right">Stack + Right</option>
-                </select>
-              </label>
-              <label class="share-field-label">
-                Size
-                <select
-                  value={effectiveSize}
-                  onChange={(e) =>
-                    setSize(
-                      (e.currentTarget as HTMLSelectElement).value as BadgeSize,
-                    )
-                  }
-                  class="share-select"
-                >
-                  <option value="compact">Compact</option>
-                  <option value="standard">Standard</option>
-                  <option value="micro" disabled={microDisabled}>
-                    Micro
-                  </option>
-                </select>
-              </label>
-              {serviceOptions && serviceOptions.length > 0 && (
+        {hasBadge && (
+          <details class="share-embed-subdrawer">
+            <summary class="share-embed-subdrawer-summary">
+              Badge, SVG &amp; Markdown/HTML Embed
+            </summary>
+            <div class="share-embed-subdrawer-body">
+              <div
+                class={`share-controls-grid${serviceOptions && serviceOptions.length > 0 ? ' has-service' : ''}`}
+              >
                 <label class="share-field-label">
-                  Service
+                  Background
                   <select
-                    value={selectedServiceSlug}
+                    value={surface}
                     onChange={(e) =>
-                      setSelectedServiceSlug(
-                        (e.currentTarget as HTMLSelectElement).value,
+                      setSurface(
+                        (e.currentTarget as HTMLSelectElement)
+                          .value as BadgeSurface,
                       )
                     }
                     class="share-select"
                   >
-                    <option value="">All services</option>
-                    {serviceOptions.map((opt) => (
-                      <option key={opt.slug} value={opt.slug}>
-                        {opt.name}
-                      </option>
-                    ))}
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
                   </select>
                 </label>
-              )}
-            </div>
-
-            <label class="share-condense-label">
-              <input
-                type="checkbox"
-                checked={condense}
-                onChange={(e) =>
-                  setCondense((e.currentTarget as HTMLInputElement).checked)
-                }
-              />
-              <span>
-                Combine matching Weekday &amp; Weekend grades into{' '}
-                <code class="mono">DAILY</code>
-              </span>
-            </label>
-
-            <div
-              class="share-preview-box"
-              data-surface={surface}
-              tabIndex={0}
-              role="region"
-              aria-label="Badge preview"
-            >
-              <div dangerouslySetInnerHTML={{__html: svgMarkup}} />
-            </div>
-
-            <div class="share-snippets">
-              <div class="share-snippet-row" data-snippet="cite">
-                <span class="share-snippet-label">Cite</span>
-                <code
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Citation snippet"
-                  class="mono share-snippet-code share-snippet-code--wrap"
-                >
-                  {citationText}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => copyText('cite', citationText)}
-                  class="share-copy-btn"
-                >
-                  {copied === 'cite' ? 'Copied' : 'Copy Citation'}
-                </button>
+                <label class="share-field-label">
+                  Logo position
+                  <select
+                    value={lockup}
+                    onChange={(e) => {
+                      const next = (e.currentTarget as HTMLSelectElement)
+                        .value as Exclude<BadgeLockup, 'none'>;
+                      setLockup(next);
+                      if (
+                        (next === 'stack_right' || next === 'bottom') &&
+                        size === 'micro'
+                      ) {
+                        setSize('compact');
+                      }
+                    }}
+                    class="share-select"
+                  >
+                    <option value="right">Logo Right</option>
+                    <option value="bottom">Bottom Tab</option>
+                    <option value="stack_right">Stack + Right</option>
+                  </select>
+                </label>
+                <label class="share-field-label">
+                  Size
+                  <select
+                    value={effectiveSize}
+                    onChange={(e) =>
+                      setSize(
+                        (e.currentTarget as HTMLSelectElement)
+                          .value as BadgeSize,
+                      )
+                    }
+                    class="share-select"
+                  >
+                    <option value="compact">Compact</option>
+                    <option value="standard">Standard</option>
+                    <option value="micro" disabled={microDisabled}>
+                      Micro
+                    </option>
+                  </select>
+                </label>
+                {serviceOptions && serviceOptions.length > 0 && (
+                  <label class="share-field-label">
+                    Service
+                    <select
+                      value={selectedServiceSlug}
+                      onChange={(e) =>
+                        setSelectedServiceSlug(
+                          (e.currentTarget as HTMLSelectElement).value,
+                        )
+                      }
+                      class="share-select"
+                    >
+                      <option value="">All services</option>
+                      {serviceOptions.map((opt) => (
+                        <option key={opt.slug} value={opt.slug}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
-              <div class="share-snippet-row" data-snippet="markdown">
-                <span class="share-snippet-label">Markdown</span>
-                <code
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Markdown embed snippet"
-                  class="mono share-snippet-code share-snippet-code--wrap"
-                >
-                  {markdownEmbed}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => copyText('md', markdownEmbed)}
-                  class="share-copy-btn"
-                >
-                  {copied === 'md' ? 'Copied' : 'Copy Markdown'}
-                </button>
-              </div>
-              <div class="share-snippet-row" data-snippet="html">
-                <span class="share-snippet-label">HTML</span>
-                <code
-                  tabIndex={0}
-                  role="region"
-                  aria-label="HTML embed snippet"
-                  class="mono share-snippet-code share-snippet-code--wrap"
-                >
-                  {htmlEmbed}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => copyText('html', htmlEmbed)}
-                  class="share-copy-btn"
-                >
-                  {copied === 'html' ? 'Copied' : 'Copy HTML'}
-                </button>
-              </div>
-            </div>
 
-            <div class="share-embed-links">
-              <button
-                type="button"
-                onClick={downloadSvg}
-                class="share-copy-btn"
+              <label class="share-condense-label">
+                <input
+                  type="checkbox"
+                  checked={condense}
+                  onChange={(e) =>
+                    setCondense((e.currentTarget as HTMLInputElement).checked)
+                  }
+                />
+                <span>
+                  Combine matching Weekday &amp; Weekend grades into{' '}
+                  <code class="mono">DAILY</code>
+                </span>
+              </label>
+
+              <div
+                class="share-preview-box"
+                data-surface={surface}
+                tabIndex={0}
+                role="region"
+                aria-label="Badge preview"
               >
-                Download SVG
-              </button>
-              <a href={badgeRelUrl} class="soft-chip chip-action">
-                Raw SVG <span aria-hidden="true">→</span>
-              </a>
-              <a href={activeJsonApiPath} class="soft-chip chip-action">
-                JSON API <span aria-hidden="true">→</span>
-              </a>
-              <a href="/design" class="soft-chip chip-action">
-                Custom Builder <span aria-hidden="true">→</span>
-              </a>
+                <div dangerouslySetInnerHTML={{__html: svgMarkup}} />
+              </div>
+
+              <div class="share-snippets">
+                <div class="share-snippet-row" data-snippet="cite">
+                  <span class="share-snippet-label">Cite</span>
+                  <code
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Citation snippet"
+                    class="mono share-snippet-code share-snippet-code--wrap"
+                  >
+                    {citationText}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => copyText('cite', citationText)}
+                    class="share-copy-btn"
+                  >
+                    {copied === 'cite' ? 'Copied' : 'Copy Citation'}
+                  </button>
+                </div>
+                <div class="share-snippet-row" data-snippet="markdown">
+                  <span class="share-snippet-label">Markdown</span>
+                  <code
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Markdown embed snippet"
+                    class="mono share-snippet-code share-snippet-code--wrap"
+                  >
+                    {markdownEmbed}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => copyText('md', markdownEmbed)}
+                    class="share-copy-btn"
+                  >
+                    {copied === 'md' ? 'Copied' : 'Copy Markdown'}
+                  </button>
+                </div>
+                <div class="share-snippet-row" data-snippet="html">
+                  <span class="share-snippet-label">HTML</span>
+                  <code
+                    tabIndex={0}
+                    role="region"
+                    aria-label="HTML embed snippet"
+                    class="mono share-snippet-code share-snippet-code--wrap"
+                  >
+                    {htmlEmbed}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => copyText('html', htmlEmbed)}
+                    class="share-copy-btn"
+                  >
+                    {copied === 'html' ? 'Copied' : 'Copy HTML'}
+                  </button>
+                </div>
+              </div>
+
+              <div class="share-embed-links">
+                <button
+                  type="button"
+                  onClick={downloadSvg}
+                  class="share-copy-btn"
+                >
+                  Download SVG
+                </button>
+                <a href={badgeRelUrl} class="soft-chip chip-action">
+                  Raw SVG <span aria-hidden="true">→</span>
+                </a>
+                <a href={activeJsonApiPath} class="soft-chip chip-action">
+                  JSON API <span aria-hidden="true">→</span>
+                </a>
+                <a href="/design" class="soft-chip chip-action">
+                  Custom Builder <span aria-hidden="true">→</span>
+                </a>
+              </div>
             </div>
-          </div>
-        </details>
+          </details>
+        )}
 
         {validCivicLinks.length > 0 && (
           <>
