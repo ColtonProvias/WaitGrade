@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     name: Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)
@@ -147,6 +151,7 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");
+            const {execFileSync} = require("node:child_process");
             const wr = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8"));
             if (wr.cache?.enabled !== true) {
               throw new Error("Expected cache.enabled === true in dist/server/wrangler.json");
@@ -209,15 +214,27 @@ jobs:
             if (!changesXml.includes("<feed") || !changesXml.includes("</feed>")) {
               throw new Error("Invalid Atom XML in dist/client/changes.xml");
             }
+            const cfg = JSON.parse(
+              execFileSync("cue", ["export", "./config", "-e", "exportedConfig", "--out", "json"], {
+                encoding: "utf8",
+                maxBuffer: 10 * 1024 * 1024,
+              }),
+            );
+            const expectedFeeds = Array.isArray(cfg.feeds) ? cfg.feeds.length : 0;
+            const expectedCurated = Array.isArray(cfg.curated) ? cfg.curated.length : 0;
+            const expectedRegions = cfg.regionMeta ? Object.keys(cfg.regionMeta).length : 0;
+            if (expectedFeeds <= 0 || expectedCurated <= 0 || expectedRegions <= 0) {
+              throw new Error("Expected positive counts in exported CUE config");
+            }
             const agencies = JSON.parse(fs.readFileSync("dist/client/data/v1/agencies.json", "utf8"));
-            if (!Array.isArray(agencies.feeds) || agencies.feeds.length !== 47) {
-              throw new Error("Expected 47 feeds in agencies.json, found " + (agencies.feeds || []).length);
+            if (!Array.isArray(agencies.feeds) || agencies.feeds.length !== expectedFeeds) {
+              throw new Error("Expected " + expectedFeeds + " feeds in agencies.json, found " + (agencies.feeds || []).length);
             }
-            if (!Array.isArray(agencies.curated) || agencies.curated.length !== 1) {
-              throw new Error("Expected 1 curated benchmark in agencies.json");
+            if (!Array.isArray(agencies.curated) || agencies.curated.length !== expectedCurated) {
+              throw new Error("Expected " + expectedCurated + " curated benchmark(s) in agencies.json");
             }
-            if (!Array.isArray(agencies.regions) || agencies.regions.length !== 12) {
-              throw new Error("Expected 12 regions in agencies.json");
+            if (!Array.isArray(agencies.regions) || agencies.regions.length !== expectedRegions) {
+              throw new Error("Expected " + expectedRegions + " regions in agencies.json");
             }
             const feedsDir = "dist/client/data/v1/feeds";
             for (const entry of fs.readdirSync(feedsDir)) {
@@ -231,8 +248,8 @@ jobs:
             const index = JSON.parse(fs.readFileSync("dist/client/data/v1/index.json", "utf8"));
             const manifest = JSON.parse(fs.readFileSync("dist/client/data/v1/manifest.json", "utf8"));
             const feedIds = Object.keys(index.feedMeta || {});
-            if (feedIds.length < 47) {
-              throw new Error("Expected at least 47 feeds in index.feedMeta, found " + feedIds.length);
+            if (feedIds.length < expectedFeeds) {
+              throw new Error("Expected at least " + expectedFeeds + " feeds in index.feedMeta, found " + feedIds.length);
             }
             for (const fid of feedIds) {
               const rel = "feeds/" + fid + ".schedule.capnp.bin";
@@ -483,17 +500,25 @@ jobs:
                 })
                 .catch((err) => { console.error(err); process.exit(1); });
             ' "$BASE" || return 1
+            EXPECTED_FEEDS=$(node -e '
+              const fs = require("node:fs");
+              const d = JSON.parse(fs.readFileSync("dist/client/data/v1/agencies.json", "utf8"));
+              if (!Array.isArray(d.feeds) || d.feeds.length === 0) process.exit(1);
+              console.log(d.feeds.length);
+            ') || return 1
             AGENCIES=$(fetch_url "${BASE}/api/v1/agencies") || return 1
             node -e '
-              const d = JSON.parse(process.argv[1]);
-              if (!Array.isArray(d.feeds) || d.feeds.length !== 47) process.exit(1);
+              const expected = Number(process.argv[1]);
+              const d = JSON.parse(process.argv[2]);
+              if (!Array.isArray(d.feeds) || d.feeds.length !== expected) process.exit(1);
               if (!d.feeds.every((f) => f.coverage && f.coverage.includedSummary && Array.isArray(f.modes))) process.exit(1);
-            ' "$AGENCIES" || return 1
+            ' "$EXPECTED_FEEDS" "$AGENCIES" || return 1
             SOURCES=$(fetch_url "${BASE}/api/v1/sources") || return 1
             node -e '
-              const d = JSON.parse(process.argv[1]);
-              if (!Array.isArray(d.feeds) || d.feeds.length !== 47) process.exit(1);
-            ' "$SOURCES" || return 1
+              const expected = Number(process.argv[1]);
+              const d = JSON.parse(process.argv[2]);
+              if (!Array.isArray(d.feeds) || d.feeds.length !== expected) process.exit(1);
+            ' "$EXPECTED_FEEDS" "$SOURCES" || return 1
             check_url "${BASE}/about" || return 1
             check_url "${BASE}/changes" || return 1
             CHANGES_XML=$(fetch_url "${BASE}/changes.xml") || return 1

@@ -12,7 +12,7 @@ use waitgrade_core::shard_eval::evaluate_pair_from_shard;
 use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
 use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
-use gtfs_compiler::assemble::{run_compile, CompileInput};
+use gtfs_compiler::assemble::{compile_single_feed, run_compile, CompileInput};
 use gtfs_compiler::config::{
     CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId,
 };
@@ -252,6 +252,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         include_route_ids: None,
         include_route_short_names: None,
         brt_route_ids: None,
+        brt_route_id_prefixes: None,
         brt_route_short_names: None,
         auth: None,
         merge_transfers: Some(true),
@@ -715,4 +716,69 @@ fn gtfs_route_color_and_wcag_contrast_persist_across_capnp_roundtrip() {
             assert_eq!(fg, LIGHT_INK_COLOR);
         }
     }
+}
+
+#[test]
+fn route_filter_brt_prefixes_force_include_matching_routes() {
+    let zip_bytes =
+        fs::read(resolve_fixture("mini_gtfs.zip")).expect("read tests/fixtures/mini_gtfs.zip");
+    let filter = RouteFilter {
+        rail_only: true,
+        brt_route_id_prefixes: vec!["R_B".to_string()],
+        ..RouteFilter::default()
+    };
+
+    let feed = GtfsFeed::from_zip_bytes_with_filter("Mini Prefix BRT", &zip_bytes, &filter)
+        .expect("parse mini_gtfs.zip with brt_route_id_prefixes");
+    assert!(feed.routes.contains_key("R_BUS"));
+    assert!(feed.trips.contains_key("BUS_1"));
+    assert_eq!(
+        filter.resolve_mode("R_BUS", "", "3", ModeCode::Bus),
+        ModeCode::Brt
+    );
+}
+
+#[test]
+fn compile_single_feed_rejects_empty_shard_and_writes_no_file() {
+    let root = repo_root();
+    let mut cfg = export_cue_config(&root);
+    let mut empty_feed = cfg.feeds[0].clone();
+    empty_feed.id = "empty-probe".to_string();
+    empty_feed.rail_only = false;
+    empty_feed.exclude_route_types = Some(
+        ["0", "1", "2", "3", "4", "5", "6", "7", "11"]
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
+    );
+    empty_feed.include_route_ids = None;
+    empty_feed.include_route_short_names = None;
+    empty_feed.brt_route_ids = None;
+    empty_feed.brt_route_id_prefixes = None;
+    empty_feed.brt_route_short_names = None;
+    cfg.feeds = vec![empty_feed];
+
+    let out_dir = temp_base_dir(&root).join("test-empty-compile-single");
+    let _ = fs::remove_dir_all(&out_dir);
+    let out_capnp = out_dir.join("empty-probe.schedule.capnp.bin");
+    let res = compile_single_feed(
+        &cfg,
+        "empty-probe",
+        &resolve_fixture("mini_gtfs.zip"),
+        &out_capnp,
+        "2026-12-09",
+    );
+    assert!(
+        res.is_err(),
+        "compile_single_feed must fail on 0-trip/0-stop output"
+    );
+    assert!(
+        res.unwrap_err().contains("empty schedule shard"),
+        "expected empty schedule shard error message"
+    );
+    assert!(
+        !out_capnp.exists(),
+        "empty schedule shard must not be written to disk"
+    );
+    let _ = fs::remove_dir_all(&out_dir);
 }

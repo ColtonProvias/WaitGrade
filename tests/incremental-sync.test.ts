@@ -1,5 +1,11 @@
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
@@ -18,6 +24,7 @@ import {
 import {computeR2SyncPlan, type ManifestEntry} from '../scripts/r2-diff.js';
 import {
   computeFeedConfigSha256,
+  finalizeCompiledShard,
   isShardDateStale,
   runIsolatedFeedLoop,
   validateAssembledSnapshots,
@@ -301,7 +308,13 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       ...baseFeed,
       brtRouteIds: ['901-13201'],
     });
+    const shaC = computeFeedConfigSha256({
+      ...baseFeed,
+      brtRouteIdPrefixes: ['901-', '910-'],
+    });
     expect(shaA).not.toBe(shaB);
+    expect(shaA).not.toBe(shaC);
+    expect(shaB).not.toBe(shaC);
 
     const prev: FeedStateEntry = {
       zipSha256: 'same-zip',
@@ -498,5 +511,35 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     expect(indexIdx).toBeLessThan(delIdx);
     expect(delIdx).toBeLessThan(manifestIdx);
     expect(manifestIdx).toBe(events.length - 1);
+  });
+
+  it('rejects missing or undersized temp shards in finalizeCompiledShard without overwriting prior shards', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'waitgrade-finalize-'));
+    try {
+      const target = join(tempDir, 'lametro-brt.schedule.capnp.bin');
+      const tmp = join(tempDir, 'lametro-brt.schedule.capnp.bin.tmp');
+      const priorPayload = Buffer.alloc(700, 7);
+      writeFileSync(target, priorPayload);
+
+      expect(() => finalizeCompiledShard(tmp, target)).toThrow(
+        /missing or below 500 bytes/,
+      );
+      expect(readFileSync(target)).toEqual(priorPayload);
+
+      writeFileSync(tmp, Buffer.alloc(120, 1));
+      expect(() => finalizeCompiledShard(tmp, target)).toThrow(
+        /missing or below 500 bytes/,
+      );
+      expect(existsSync(tmp)).toBe(false);
+      expect(readFileSync(target)).toEqual(priorPayload);
+
+      const nextPayload = Buffer.alloc(900, 9);
+      writeFileSync(tmp, nextPayload);
+      finalizeCompiledShard(tmp, target);
+      expect(existsSync(tmp)).toBe(false);
+      expect(readFileSync(target)).toEqual(nextPayload);
+    } finally {
+      rmSync(tempDir, {recursive: true, force: true});
+    }
   });
 });

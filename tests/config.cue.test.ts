@@ -78,6 +78,7 @@ describe('CUE configuration validation & deterministic export', () => {
     const amtrak = cfg.feeds.find((f) => f.id === 'amtrak');
     const metra = cfg.feeds.find((f) => f.id === 'metra');
     const muni = cfg.feeds.find((f) => f.id === 'muni');
+    const lametroBrt = cfg.feeds.find((f) => f.id === 'lametro-brt');
     expect(caltrain?.railOnly).toBe(true);
     expect(caltrain?.autoIndexRail).toBe(true);
     expect(caltrain?.branding?.collapseKey).toBe('mainline');
@@ -92,6 +93,7 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(muni?.requiredDisclaimer).toContain(
       'City and County of San Francisco',
     );
+    expect(lametroBrt?.brtRouteIdPrefixes).toEqual(['901-', '910-']);
 
     const allAliases = new Set(
       cfg.regions.flatMap((r) =>
@@ -494,6 +496,15 @@ feeds: bart: auth: {
   envVar: "lowercase_not_allowed"
   header: "X-API-Key"
 }
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/feeds/empty_brt_prefix.cue',
+          `package feeds
+feeds: "lametro-brt": brtRouteIdPrefixes: [""]
 `,
         ),
       ).toBe(false);
