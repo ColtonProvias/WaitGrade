@@ -354,54 +354,29 @@ fn round_trip_caltrain_fixture_capnp_deterministic() {
 
 #[test]
 fn parity_golden_20_corridors_from_capnp_shards() {
-    let root = repo_root();
-    let feeds_dir = root.join("public/data/v1/feeds");
-    if !feeds_dir.exists() {
-        assert!(
-            !require_snapshots(),
-            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
-            feeds_dir.display()
-        );
-        eprintln!("Skipping shard parity: public/data/v1/feeds absent");
-        return;
-    }
-
-    let mut shards = HashMap::<String, LoadedShard>::new();
-    for entry in fs::read_dir(&feeds_dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.ends_with(".schedule.capnp.bin"))
-        {
-            let bytes = fs::read(&path).unwrap();
-            let loaded = LoadedShard::from_bytes(&bytes).unwrap();
-            let decoded = read_shard_capnp(&bytes).unwrap();
-            assert_eq!(decoded.feed_id, loaded.feed_id);
-            shards.insert(loaded.feed_id.clone(), loaded);
-        }
-    }
-
     let golden: GoldenCorridorsFile =
         serde_json::from_slice(&fs::read(resolve_fixture("golden_corridors.json")).unwrap())
             .unwrap();
-
     assert_eq!(golden.gtfs_corridors.len(), 20);
-    for c in &golden.gtfs_corridors {
-        let mut entries = Vec::new();
-        for f in &c.feeds {
-            let shard = shards.get(&f.feed_id).unwrap_or_else(|| {
-                panic!(
-                    "missing shard {} for golden corridor {}",
-                    f.feed_id, c.origin_slug
-                )
-            });
-            entries.push(TripShardEntry {
-                shard,
-                orig_stop_ids: value_to_stop_ids(&f.orig_stop_id),
-                dest_stop_ids: value_to_stop_ids(&f.dest_stop_id),
-            });
-        }
+
+    // 1. Frozen Caltrain fixture parity (immutable, always checked).
+    let caltrain_bytes = fs::read(resolve_fixture("caltrain.schedule.capnp.bin")).unwrap();
+    let caltrain_shard = LoadedShard::from_bytes(&caltrain_bytes).unwrap();
+    let caltrain_decoded = read_shard_capnp(&caltrain_bytes).unwrap();
+    assert_eq!(caltrain_decoded.feed_id, caltrain_shard.feed_id);
+    let frozen_caltrain: Vec<&GoldenCorridor> = golden
+        .gtfs_corridors
+        .iter()
+        .filter(|c| c.feeds.len() == 1 && c.feeds[0].feed_id == "caltrain")
+        .collect();
+    assert_eq!(frozen_caltrain.len(), 4);
+    for c in frozen_caltrain {
+        let f = &c.feeds[0];
+        let entries = [TripShardEntry {
+            shard: &caltrain_shard,
+            orig_stop_ids: value_to_stop_ids(&f.orig_stop_id),
+            dest_stop_ids: value_to_stop_ids(&f.dest_stop_id),
+        }];
         let trip = evaluate_trip_across_shards(
             Some(&c.origin_code),
             &c.origin_slug,
@@ -411,7 +386,12 @@ fn parity_golden_20_corridors_from_capnp_shards() {
             &c.dest_name,
             &entries,
         )
-        .unwrap_or_else(|| panic!("empty eval for {} -> {}", c.origin_slug, c.dest_slug));
+        .unwrap_or_else(|| {
+            panic!(
+                "empty frozen caltrain eval for {} -> {}",
+                c.origin_slug, c.dest_slug
+            )
+        });
 
         assert!(
             (trip.distance_km - c.distance_km).abs() <= 0.1,
@@ -443,6 +423,8 @@ fn parity_golden_20_corridors_from_capnp_shards() {
                 got,
                 exp_wd
             );
+        } else {
+            assert_eq!(trip.combined.summary.weekday_h_eff, None);
         }
         if let Some(exp_we) = c.combined.weekend_h_eff {
             let got = trip.combined.summary.weekend_h_eff.unwrap();
@@ -454,6 +436,139 @@ fn parity_golden_20_corridors_from_capnp_shards() {
                 got,
                 exp_we
             );
+        } else {
+            assert_eq!(trip.combined.summary.weekend_h_eff, None);
+        }
+    }
+
+    // 2. Live upstream shard structural invariants + compiled-JSON parity.
+    let root = repo_root();
+    let feeds_dir = root.join("public/data/v1/feeds");
+    if !feeds_dir.exists() {
+        assert!(
+            !require_snapshots(),
+            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
+            feeds_dir.display()
+        );
+        eprintln!("Skipping shard parity: public/data/v1/feeds absent");
+        return;
+    }
+
+    let mut shards = HashMap::<String, LoadedShard>::new();
+    for entry in fs::read_dir(&feeds_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with(".schedule.capnp.bin"))
+        {
+            let bytes = fs::read(&path).unwrap();
+            let loaded = LoadedShard::from_bytes(&bytes).unwrap();
+            let decoded = read_shard_capnp(&bytes).unwrap();
+            assert_eq!(decoded.feed_id, loaded.feed_id);
+            shards.insert(loaded.feed_id.clone(), loaded);
+        }
+    }
+
+    let trips_dir = root.join("public/data/v1/trips");
+    for c in &golden.gtfs_corridors {
+        let mut entries = Vec::new();
+        for f in &c.feeds {
+            let shard = shards.get(&f.feed_id).unwrap_or_else(|| {
+                panic!(
+                    "missing shard {} for golden corridor {}",
+                    f.feed_id, c.origin_slug
+                )
+            });
+            entries.push(TripShardEntry {
+                shard,
+                orig_stop_ids: value_to_stop_ids(&f.orig_stop_id),
+                dest_stop_ids: value_to_stop_ids(&f.dest_stop_id),
+            });
+        }
+        let trip = evaluate_trip_across_shards(
+            Some(&c.origin_code),
+            &c.origin_slug,
+            &c.origin_name,
+            Some(&c.dest_code),
+            &c.dest_slug,
+            &c.dest_name,
+            &entries,
+        )
+        .unwrap_or_else(|| panic!("empty eval for {} -> {}", c.origin_slug, c.dest_slug));
+
+        assert!(
+            (trip.distance_km - c.distance_km).abs() <= 0.5,
+            "{} -> {}: dist {} != {}",
+            c.origin_slug,
+            c.dest_slug,
+            trip.distance_km,
+            c.distance_km
+        );
+        assert_eq!(trip.tier, c.tier);
+        if c.combined.weekday_count > 0 {
+            assert!(
+                trip.combined.weekday.count_raw > 0,
+                "{} -> {} expected active weekday service",
+                c.origin_slug,
+                c.dest_slug
+            );
+            assert!(
+                trip.combined.summary.weekday_h_eff.is_some(),
+                "{} -> {} expected weekday_h_eff",
+                c.origin_slug,
+                c.dest_slug
+            );
+        }
+        if c.combined.saturday_count + c.combined.sunday_count > 0 {
+            assert!(
+                trip.combined.saturday.count_raw + trip.combined.sunday.count_raw > 0,
+                "{} -> {} expected active weekend service",
+                c.origin_slug,
+                c.dest_slug
+            );
+            assert!(
+                trip.combined.summary.weekend_h_eff.is_some(),
+                "{} -> {} expected weekend_h_eff",
+                c.origin_slug,
+                c.dest_slug
+            );
+        }
+
+        let trip_json_path = trips_dir.join(format!("{}__{}.json", c.origin_slug, c.dest_slug));
+        if trip_json_path.exists() {
+            let compiled: TripSnapshot =
+                serde_json::from_slice(&fs::read(&trip_json_path).unwrap()).unwrap();
+            if compiled.transfer_summary.is_none() {
+                assert_eq!(
+                    trip.combined.summary.weekday_grade,
+                    compiled.combined.summary.weekday_grade,
+                    "{} -> {} weekday_grade vs compiled JSON",
+                    c.origin_slug,
+                    c.dest_slug
+                );
+                assert_eq!(
+                    trip.combined.summary.weekend_grade,
+                    compiled.combined.summary.weekend_grade,
+                    "{} -> {} weekend_grade vs compiled JSON",
+                    c.origin_slug,
+                    c.dest_slug
+                );
+                assert_eq!(
+                    trip.combined.summary.weekday_h_eff,
+                    compiled.combined.summary.weekday_h_eff,
+                    "{} -> {} weekday_h_eff vs compiled JSON",
+                    c.origin_slug,
+                    c.dest_slug
+                );
+                assert_eq!(
+                    trip.combined.summary.weekend_h_eff,
+                    compiled.combined.summary.weekend_h_eff,
+                    "{} -> {} weekend_h_eff vs compiled JSON",
+                    c.origin_slug,
+                    c.dest_slug
+                );
+            }
         }
     }
 }
