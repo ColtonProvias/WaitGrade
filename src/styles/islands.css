@@ -872,6 +872,7 @@
 .trip-period-window {
   color: var(--ink-muted);
   font-size: 0.6875rem;
+  white-space: nowrap;
 }
 
 .trip-period-badge {
@@ -2462,6 +2463,12 @@
   white-space: nowrap;
 }
 
+.share-snippet-code--wrap {
+  overflow-wrap: anywhere;
+  overflow-x: visible;
+  white-space: pre-wrap;
+}
+
 .share-copy-btn {
   background: #fff;
   border: 1px solid var(--border-control);
@@ -2707,8 +2714,8 @@
   margin-top: 12px;
 }
 
-.trip-periods-grid--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.trip-periods-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .trip-explain-body {
@@ -3649,6 +3656,10 @@
     min-width: 44px;
   }
 
+  .trip-footer-links a {
+    gap: 4px;
+  }
+
   .share-civic-link {
     align-items: center;
     display: inline-flex;
@@ -3783,6 +3794,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .trip-periods-grid--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .web-card.trip-answer-card {
     padding: 16px 14px;
   }
@@ -3810,10 +3825,6 @@
 @media (max-width: 520px) {
   .trip-journey-block {
     padding: 14px;
-  }
-
-  .trip-periods-grid--two {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .trip-journey-step {
@@ -4601,8 +4612,8 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .trip-periods-grid--two {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .trip-periods-grid--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .trip-period-card {

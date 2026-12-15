@@ -6,6 +6,9 @@ import {
   formatClockHhmm,
   mod1440,
   roundTo,
+  summarizePeriodTiming,
+  WEEKDAY_PERIOD_WINDOWS,
+  WEEKEND_PERIOD_WINDOWS,
 } from './headway.js';
 import {
   TIER_THRESHOLDS,
@@ -20,6 +23,7 @@ import type {
   OdDayEvaluation,
   ServiceTierEvaluation,
   TripSnapshot,
+  WeekendPeriodBreakdown,
 } from './types.js';
 
 /** Service-day focus accepted by {@link explainTripGrade}. */
@@ -538,12 +542,21 @@ function explainWeekendGrade(
       sat.hEff !== null &&
       sun.hEff !== null &&
       Math.abs(sat.hEff - sun.hEff) < 1;
-    const scope = bothEqual
-      ? `Saturday and Sunday each score ${currentGrade}`
-      : `${bindingLabel} sets the weekend rating at ${currentGrade}`;
-    reasons.push(
-      `${scope}: effective spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} (${tier} ${currentGrade} = ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
-    );
+    if (metrics.countRaw === 1) {
+      const weScope = bothEqual
+        ? 'Once-daily Saturday & Sunday service'
+        : `Once-daily ${bindingLabel} service`;
+      reasons.push(
+        `${weScope} (1 trip across ${metrics.activeDayText} scores ~${hEff.toFixed(0)}m eff. spacing; ${tier} ${currentGrade}: ${band.label}, ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+      );
+    } else {
+      const scope = bothEqual
+        ? `Saturday and Sunday each score ${currentGrade}`
+        : `${bindingLabel} sets the weekend rating at ${currentGrade}`;
+      reasons.push(
+        `${scope}: effective spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} trips in ${metrics.activeDayText} (${tier} ${currentGrade}: ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+      );
+    }
   } else {
     reasons.push(
       `Both Saturday and Sunday meet ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m; ${bindingLabel} ~${hEff.toFixed(1)}m across ${metrics.countRaw} trips).`,
@@ -575,14 +588,15 @@ function explainWeekendGrade(
     );
   }
 
+  let wkPeriods: WeekendPeriodBreakdown | null = null;
+  const toBase = (g: string): GradeLetter =>
+    (g.replace('★', '') || 'F') as GradeLetter;
   if (
     reasons.length < 4 &&
     currentGrade !== '—' &&
     bindingDay.departuresMod1440.length > 0
   ) {
-    const wkPeriods = computeWeekendPeriods(bindingDay.departuresMod1440, tier);
-    const toBase = (g: string): GradeLetter =>
-      (g.replace('★', '') || 'F') as GradeLetter;
+    wkPeriods = computeWeekendPeriods(bindingDay.departuresMod1440, tier);
     if (wkPeriods.midday.grade !== '—' && wkPeriods.evening.grade === '—') {
       reasons.push(
         `${bindingLabel} evening service ends early: no departures scheduled after 18:00.`,
@@ -594,9 +608,20 @@ function explainWeekendGrade(
         gradeRank(toBase(wkPeriods.evening.grade)) >=
         1
     ) {
-      reasons.push(
-        `${bindingLabel} evening service trails daytime: drops from ${wkPeriods.midday.grade} midday to ${wkPeriods.evening.grade}${wkPeriods.evening.hEff !== null ? ` (~${wkPeriods.evening.hEff.toFixed(1)}m)` : ''} after 18:00.`,
+      const evTiming = summarizePeriodTiming(
+        bindingDay.departuresMod1440,
+        WEEKEND_PERIOD_WINDOWS.evening[0],
+        WEEKEND_PERIOD_WINDOWS.evening[1],
       );
+      if (evTiming.kind === 'ends-early' && evTiming.lastHhmm) {
+        reasons.push(
+          `${bindingLabel} evening service ends early at ${evTiming.lastHhmm} (${wkPeriods.evening.grade}; ${wkPeriods.evening.count} ${wkPeriods.evening.count === 1 ? 'trip' : 'trips'} after 18:00).`,
+        );
+      } else {
+        reasons.push(
+          `${bindingLabel} evening service trails daytime: drops from ${wkPeriods.midday.grade} midday to ${wkPeriods.evening.grade}${wkPeriods.evening.hEff !== null ? ` (~${wkPeriods.evening.hEff.toFixed(1)}m)` : ''} after 18:00.`,
+        );
+      }
     }
   }
 
@@ -611,6 +636,37 @@ function explainWeekendGrade(
       nextTargetMaxHEff ?? bounds[0][0],
       bindingLabel,
     );
+  }
+
+  if (
+    reasons.length < 4 &&
+    wkPeriods !== null &&
+    wkPeriods.midday.grade !== '—'
+  ) {
+    if (wkPeriods.morning.grade === '—') {
+      reasons.push(
+        `${bindingLabel} morning service starts late: no departures scheduled during 06:00–09:00.`,
+      );
+    } else if (
+      gradeRank(toBase(wkPeriods.midday.grade)) -
+        gradeRank(toBase(wkPeriods.morning.grade)) >=
+      1
+    ) {
+      const amTiming = summarizePeriodTiming(
+        bindingDay.departuresMod1440,
+        WEEKEND_PERIOD_WINDOWS.morning[0],
+        WEEKEND_PERIOD_WINDOWS.morning[1],
+      );
+      if (amTiming.kind === 'starts-late' && amTiming.firstHhmm) {
+        reasons.push(
+          `${bindingLabel} morning service starts late at ${amTiming.firstHhmm} (${wkPeriods.morning.grade}; ${wkPeriods.morning.count} ${wkPeriods.morning.count === 1 ? 'trip' : 'trips'} during 06:00–09:00 vs. ${wkPeriods.midday.grade} midday).`,
+        );
+      } else {
+        reasons.push(
+          `${bindingLabel} morning service trails daytime: ${wkPeriods.morning.grade}${wkPeriods.morning.hEff !== null ? ` (~${wkPeriods.morning.hEff.toFixed(1)}m)` : ''} during 06:00–09:00 vs. ${wkPeriods.midday.grade} midday.`,
+        );
+      }
+    }
   }
 
   if (isOvernightGapMiss) {
@@ -711,9 +767,15 @@ function explainWeekdayGrade(
     );
   } else if (nextTargetMaxHEff !== null) {
     const band = tierBandText(currentGrade, tier);
-    reasons.push(
-      `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} (${tier} ${currentGrade} = ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
-    );
+    if (metrics.countRaw === 1) {
+      reasons.push(
+        `Once-daily weekday service (1 trip across ${metrics.activeDayText} scores ~${hEff.toFixed(0)}m eff. spacing; ${tier} ${currentGrade}: ${band.label}, ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+      );
+    } else {
+      reasons.push(
+        `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} trips in ${metrics.activeDayText} (${tier} ${currentGrade}: ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+      );
+    }
   } else {
     reasons.push(
       `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} — already at ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m).`,
@@ -728,7 +790,11 @@ function explainWeekdayGrade(
     nextTargetMaxHEff ?? bounds[0][0],
   );
 
-  if (activeTier.weekdayPeriods && currentGrade !== '—') {
+  if (
+    activeTier.weekdayPeriods &&
+    currentGrade !== '—' &&
+    metrics.countRaw > 1
+  ) {
     const {amPeak, midday, pmPeak, evening} = activeTier.weekdayPeriods;
     const toBase = (g: string): GradeLetter =>
       (g.replace('★', '') || 'F') as GradeLetter;
@@ -757,13 +823,17 @@ function explainWeekdayGrade(
     ) {
       const peakParts: string[] = [];
       if (amPeak.grade !== '—') {
+        const showAmHEff =
+          amPeak.hEff !== null && !(amPeak.count === 1 && amPeak.hEff >= 360);
         peakParts.push(
-          `AM ${amPeak.grade}${amPeak.hEff !== null ? ` (~${amPeak.hEff.toFixed(1)}m)` : ''}`,
+          `AM ${amPeak.grade}${showAmHEff && amPeak.hEff !== null ? ` (~${amPeak.hEff.toFixed(1)}m)` : ''}`,
         );
       }
       if (pmPeak.grade !== '—') {
+        const showPmHEff =
+          pmPeak.hEff !== null && !(pmPeak.count === 1 && pmPeak.hEff >= 360);
         peakParts.push(
-          `PM ${pmPeak.grade}${pmPeak.hEff !== null ? ` (~${pmPeak.hEff.toFixed(1)}m)` : ''}`,
+          `PM ${pmPeak.grade}${showPmHEff && pmPeak.hEff !== null ? ` (~${pmPeak.hEff.toFixed(1)}m)` : ''}`,
         );
       }
       reasons.push(
@@ -787,9 +857,20 @@ function explainWeekdayGrade(
         evening.grade !== '—' &&
         maxDayRank - gradeRank(toBase(evening.grade)) >= 1
       ) {
-        reasons.push(
-          `Evening service trails daytime: 19:00–23:00 drops to ${evening.grade}${evening.hEff !== null ? ` (~${evening.hEff.toFixed(1)}m)` : ''}.`,
+        const evTiming = summarizePeriodTiming(
+          wd.departuresMod1440,
+          WEEKDAY_PERIOD_WINDOWS.evening[0],
+          WEEKDAY_PERIOD_WINDOWS.evening[1],
         );
+        if (evTiming.kind === 'ends-early' && evTiming.lastHhmm) {
+          reasons.push(
+            `Evening service ends early at ${evTiming.lastHhmm} (${evening.grade}; ${evening.count} ${evening.count === 1 ? 'trip' : 'trips'} in 19:00–23:00).`,
+          );
+        } else {
+          reasons.push(
+            `Evening service trails daytime: 19:00–23:00 drops to ${evening.grade}${evening.hEff !== null ? ` (~${evening.hEff.toFixed(1)}m)` : ''}.`,
+          );
+        }
       }
     }
   }
@@ -822,9 +903,27 @@ function explainWeekdayGrade(
     } else if (
       displayGradeRank(sum.weekendGrade) > displayGradeRank(currentGrade)
     ) {
-      reasons.push(
-        `Weekend service trails weekdays at WE ${sum.weekendGrade}${sum.weekendHEff !== null ? ` (~${sum.weekendHEff.toFixed(1)}m)` : ''}.`,
+      const bindingWeDay = pickWorseDay(activeTier.saturday, activeTier.sunday);
+      const bindingWeLabel =
+        bindingWeDay === activeTier.saturday ? 'Saturday' : 'Sunday';
+      const weMorningTiming = summarizePeriodTiming(
+        bindingWeDay.departuresMod1440,
+        WEEKEND_PERIOD_WINDOWS.morning[0],
+        WEEKEND_PERIOD_WINDOWS.morning[1],
       );
+      if (
+        weMorningTiming.kind === 'starts-late' &&
+        weMorningTiming.firstHhmm &&
+        sum.weekendHEff !== null
+      ) {
+        reasons.push(
+          `Weekend service trails weekdays at WE ${sum.weekendGrade} (~${sum.weekendHEff.toFixed(1)}m eff. spacing; ${bindingWeLabel} starts at ${weMorningTiming.firstHhmm}).`,
+        );
+      } else {
+        reasons.push(
+          `Weekend service trails weekdays at WE ${sum.weekendGrade}${sum.weekendHEff !== null ? ` (~${sum.weekendHEff.toFixed(1)}m eff. spacing)` : ''}.`,
+        );
+      }
     }
   }
 

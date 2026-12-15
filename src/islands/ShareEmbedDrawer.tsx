@@ -359,7 +359,7 @@ export function ShareEmbedDrawer({
             }}
             class="share-copy-btn"
           >
-            Share
+            Share Page
           </button>
           {onExportCsv && (
             <button type="button" onClick={onExportCsv} class="share-copy-btn">
@@ -393,7 +393,7 @@ export function ShareEmbedDrawer({
               tabIndex={0}
               role="region"
               aria-label="Full testimony citation snippet"
-              class="mono share-snippet-code"
+              class="mono share-snippet-code share-snippet-code--wrap"
             >
               {testimonyText}
             </code>
@@ -416,7 +416,7 @@ export function ShareEmbedDrawer({
               class={`share-controls-grid${serviceOptions && serviceOptions.length > 0 ? ' has-service' : ''}`}
             >
               <label class="share-field-label">
-                Surface
+                Background
                 <select
                   value={surface}
                   onChange={(e) =>
@@ -427,12 +427,12 @@ export function ShareEmbedDrawer({
                   }
                   class="share-select"
                 >
-                  <option value="light">Light surface</option>
-                  <option value="dark">Dark surface</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
                 </select>
               </label>
               <label class="share-field-label">
-                Lockup
+                Logo position
                 <select
                   value={lockup}
                   onChange={(e) => {
@@ -503,7 +503,7 @@ export function ShareEmbedDrawer({
                 }
               />
               <span>
-                Condense matching <code class="mono">WD|WE</code> into{' '}
+                Combine matching Weekday &amp; Weekend grades into{' '}
                 <code class="mono">DAILY</code>
               </span>
             </label>
@@ -525,7 +525,7 @@ export function ShareEmbedDrawer({
                   tabIndex={0}
                   role="region"
                   aria-label="Citation snippet"
-                  class="mono share-snippet-code"
+                  class="mono share-snippet-code share-snippet-code--wrap"
                 >
                   {citationText}
                 </code>
@@ -543,7 +543,7 @@ export function ShareEmbedDrawer({
                   tabIndex={0}
                   role="region"
                   aria-label="Markdown embed snippet"
-                  class="mono share-snippet-code"
+                  class="mono share-snippet-code share-snippet-code--wrap"
                 >
                   {markdownEmbed}
                 </code>
@@ -561,7 +561,7 @@ export function ShareEmbedDrawer({
                   tabIndex={0}
                   role="region"
                   aria-label="HTML embed snippet"
-                  class="mono share-snippet-code"
+                  class="mono share-snippet-code share-snippet-code--wrap"
                 >
                   {htmlEmbed}
                 </code>

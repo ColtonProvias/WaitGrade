@@ -5,6 +5,7 @@ import type {
   HeadwayMetrics,
   TimeWindowMetrics,
   WeekdayPeriodBreakdown,
+  WeekendPeriodBreakdown,
 } from './types.js';
 
 /**
@@ -260,8 +261,9 @@ export const WEEKDAY_PERIOD_WINDOWS = {
   evening: [1140.0, 1380.0] as const,
 };
 
-/** Fixed daytime and evening weekend evaluation windows in minutes since midnight (`[startMin, endMin)`). */
+/** Fixed morning, daytime, and evening weekend evaluation windows in minutes since midnight (`[startMin, endMin)`). */
 export const WEEKEND_PERIOD_WINDOWS = {
+  morning: [360.0, 540.0] as const,
   midday: [540.0, 1080.0] as const,
   evening: [1080.0, 1380.0] as const,
 };
@@ -355,15 +357,171 @@ export function computeWeekdayPeriods(
   };
 }
 
-/** Compute structured daytime and evening weekend effective headways for a Saturday or Sunday departure sequence. */
+/** Period timing shape classification inside a fixed clock window. */
+export interface PeriodTimingCue {
+  /** Period coverage shape inside `[startMin, endMin)`. */
+  kind: 'empty' | 'continuous' | 'starts-late' | 'ends-early';
+  /** Formatted `HH:MM` of the first departure inside the window, or `null` when empty. */
+  firstHhmm: string | null;
+  /** Formatted `HH:MM` of the last departure inside the window, or `null` when empty. */
+  lastHhmm: string | null;
+}
+
+/**
+ * Minimum silent edge (minutes) before classifying a window as late-starting or early-ending;
+ * floored at 45m to ignore schedule jitter and capped at 60m so 5h–9h weekend windows still catch real cutoffs.
+ */
+const MIN_EDGE_GAP_FLOOR_MIN = 45.0;
+const MIN_EDGE_GAP_CAP_MIN = 60.0;
+const MIN_EDGE_GAP_SPAN_RATIO = 0.35;
+
+/** Minimum silent share and opposite-edge slack required when only one departure falls inside a window. */
+const SINGLE_TRIP_MAJOR_GAP_RATIO = 0.5;
+const SINGLE_TRIP_OPPOSITE_MAX_RATIO = 0.25;
+/** Max neighbor gap (minutes) outside the window that still indicates active adjacent service for a single-trip window. */
+const SINGLE_TRIP_ACTIVE_NEIGHBOR_MAX_MIN = 90.0;
+/** External gap on the cut-off side must be at least 2x the active neighbor gap to count as a start/end cutoff. */
+const SINGLE_TRIP_GAP_ASYMMETRY_RATIO = 2.0;
+
+/** Cadence multipliers distinguishing true service cutoffs from wide regular intervals across 2+ trips. */
+const CADENCE_MEAN_MULTIPLIER = 1.5;
+const CADENCE_MAX_INTERNAL_MULTIPLIER = 1.15;
+const EDGE_TO_OPPOSITE_ASYMMETRY_RATIO = 1.5;
+const MULTI_TRIP_OPPOSITE_MAX_RATIO = 0.3;
+
+/**
+ * Classifies whether departures inside `[startMin, endMin)` span the period continuously
+ * or run only in an early-ending / late-starting slice so period cards can show
+ * `Ends at HH:MM` or `Starts at HH:MM` instead of distorted boundary-gap averages.
+ */
+export function summarizePeriodTiming(
+  departuresMod1440Input: readonly number[],
+  startMin: number,
+  endMin: number,
+): PeriodTimingCue {
+  const span = endMin - startMin;
+  if (span <= 0) {
+    return {kind: 'empty', firstHhmm: null, lastHhmm: null};
+  }
+  const sorted = normalizeSortedDepartures(departuresMod1440Input);
+  const inside = sorted.filter((t) => t >= startMin && t < endMin);
+  if (inside.length === 0) {
+    return {kind: 'empty', firstHhmm: null, lastHhmm: null};
+  }
+
+  const firstMin = inside[0];
+  const lastMin = inside[inside.length - 1];
+  const firstHhmm = formatClockHhmm(firstMin);
+  const lastHhmm = formatClockHhmm(lastMin);
+  // A single daily trip has no adjacent schedule to start late from or end early before.
+  if (sorted.length < 2) {
+    return {kind: 'continuous', firstHhmm, lastHhmm};
+  }
+
+  let prevBefore = sorted[sorted.length - 1] - MINUTES_PER_DAY;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i] < startMin) {
+      prevBefore = sorted[i];
+      break;
+    }
+  }
+  let nextAfter = sorted[0] + MINUTES_PER_DAY;
+  for (const d of sorted) {
+    if (d >= endMin) {
+      nextAfter = d;
+      break;
+    }
+  }
+
+  const leadGap = firstMin - startMin;
+  const tailGap = endMin - lastMin;
+  const minEdgeGap = Math.min(
+    MIN_EDGE_GAP_CAP_MIN,
+    Math.max(MIN_EDGE_GAP_FLOOR_MIN, span * MIN_EDGE_GAP_SPAN_RATIO),
+  );
+  const prevExternalGap = firstMin - prevBefore;
+  const nextExternalGap = nextAfter - lastMin;
+
+  if (inside.length === 1) {
+    const singleMajorGap = Math.max(
+      MIN_EDGE_GAP_FLOOR_MIN,
+      span * SINGLE_TRIP_MAJOR_GAP_RATIO,
+    );
+    const activeNeighborLimit = Math.max(
+      SINGLE_TRIP_ACTIVE_NEIGHBOR_MAX_MIN,
+      span * SINGLE_TRIP_MAJOR_GAP_RATIO,
+    );
+    if (
+      tailGap >= singleMajorGap &&
+      leadGap <= span * SINGLE_TRIP_OPPOSITE_MAX_RATIO &&
+      nextAfter - endMin >= minEdgeGap &&
+      prevExternalGap <= activeNeighborLimit &&
+      nextExternalGap >= prevExternalGap * SINGLE_TRIP_GAP_ASYMMETRY_RATIO
+    ) {
+      return {kind: 'ends-early', firstHhmm, lastHhmm};
+    }
+    if (
+      leadGap >= singleMajorGap &&
+      tailGap <= span * SINGLE_TRIP_OPPOSITE_MAX_RATIO &&
+      startMin - prevBefore >= minEdgeGap &&
+      nextExternalGap <= activeNeighborLimit &&
+      prevExternalGap >= nextExternalGap * SINGLE_TRIP_GAP_ASYMMETRY_RATIO
+    ) {
+      return {kind: 'starts-late', firstHhmm, lastHhmm};
+    }
+    return {kind: 'continuous', firstHhmm, lastHhmm};
+  }
+
+  const meanGap = (lastMin - firstMin) / (inside.length - 1);
+  let maxInternalGap = 0;
+  for (let i = 0; i < inside.length - 1; i++) {
+    const gap = inside[i + 1] - inside[i];
+    if (gap > maxInternalGap) {
+      maxInternalGap = gap;
+    }
+  }
+  const cadenceAllowance = Math.max(
+    meanGap * CADENCE_MEAN_MULTIPLIER,
+    maxInternalGap * CADENCE_MAX_INTERNAL_MULTIPLIER,
+  );
+
+  if (
+    tailGap >= minEdgeGap &&
+    tailGap > cadenceAllowance &&
+    nextAfter - endMin >= minEdgeGap &&
+    nextExternalGap > cadenceAllowance &&
+    tailGap >= leadGap * EDGE_TO_OPPOSITE_ASYMMETRY_RATIO &&
+    leadGap <= span * MULTI_TRIP_OPPOSITE_MAX_RATIO
+  ) {
+    return {kind: 'ends-early', firstHhmm, lastHhmm};
+  }
+
+  if (
+    leadGap >= minEdgeGap &&
+    leadGap > cadenceAllowance &&
+    startMin - prevBefore >= minEdgeGap &&
+    prevExternalGap > cadenceAllowance &&
+    leadGap >= tailGap * EDGE_TO_OPPOSITE_ASYMMETRY_RATIO &&
+    tailGap <= span * MULTI_TRIP_OPPOSITE_MAX_RATIO
+  ) {
+    return {kind: 'starts-late', firstHhmm, lastHhmm};
+  }
+
+  return {kind: 'continuous', firstHhmm, lastHhmm};
+}
+
+/** Compute structured morning, daytime, and evening weekend effective headways for a Saturday or Sunday departure sequence. */
 export function computeWeekendPeriods(
   departuresMod1440Input: readonly number[],
   tier: DistanceTier,
-): {
-  midday: TimeWindowMetrics;
-  evening: TimeWindowMetrics;
-} {
+): WeekendPeriodBreakdown {
   return {
+    morning: computeWindowHEff(
+      departuresMod1440Input,
+      WEEKEND_PERIOD_WINDOWS.morning[0],
+      WEEKEND_PERIOD_WINDOWS.morning[1],
+      tier,
+    ),
     midday: computeWindowHEff(
       departuresMod1440Input,
       WEEKEND_PERIOD_WINDOWS.midday[0],
