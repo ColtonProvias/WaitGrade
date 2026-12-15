@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use indexmap::IndexMap;
 use serde_json::Value;
 use waitgrade_core::service_lines::{
     contrast_ratio, DARK_INK_COLOR, LIGHT_INK_COLOR, MIN_WCAG_CONTRAST,
@@ -14,7 +15,7 @@ use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
 use gtfs_compiler::assemble::{compile_single_feed, run_compile, CompileInput};
 use gtfs_compiler::config::{
-    CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId,
+    CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId, RegionMetaConfig,
 };
 use gtfs_compiler::gtfs::{
     apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter,
@@ -274,6 +275,10 @@ fn compile_mini_gtfs_fixture_deterministic() {
         attribution_text: "Data provided by Beta Transit.".to_string(),
         required_disclaimer: None,
         host_provider: None,
+        public_comment_url: Some("https://example.org/beta/comment".to_string()),
+        public_comment_label: Some("Beta Board Public Comment".to_string()),
+        rider_advocacy_url: Some("https://example.org/beta-riders/".to_string()),
+        rider_advocacy_label: Some("Beta Riders Union".to_string()),
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: "Beta rail line.".to_string(),
@@ -394,6 +399,86 @@ fn compile_mini_gtfs_fixture_deterministic() {
         alpha_to_gamma.weekday.eval_direct_only.overtaken_dropped, 1,
         "EXP_FAST should overtake 1 slower local departure"
     );
+
+    let mut region_meta = IndexMap::new();
+    region_meta.insert(
+        RegionId::BayArea,
+        RegionMetaConfig {
+            label: "Bay Area".to_string(),
+            country: "US".to_string(),
+            order: 0,
+        },
+    );
+    let mut city_locode_map = IndexMap::new();
+    city_locode_map.insert("San Francisco, CA".to_string(), "USSFO".to_string());
+
+    let loaded_cfg = LoadedDataConfig {
+        target_date: "2026-12-09".to_string(),
+        region_meta,
+        city_locode_map,
+        feeds: vec![cfg],
+        regions: vec![],
+        curated: vec![],
+        transfers: vec![],
+    };
+    let fixtures_dir = resolve_fixture("mini_gtfs.zip")
+        .parent()
+        .expect("fixtures dir")
+        .to_path_buf();
+    let compile_out = temp_base_dir(&repo_root()).join("test-mini-gtfs-civic-compile");
+    let _ = fs::remove_dir_all(&compile_out);
+    run_compile(
+        &loaded_cfg,
+        CompileInput::FeedsDir(&fixtures_dir),
+        &compile_out,
+        "2026-12-09",
+    )
+    .expect("run_compile mini_gtfs with civic metadata");
+
+    let index_val: Value = serde_json::from_slice(
+        &fs::read(compile_out.join("index.json")).expect("read compiled index.json"),
+    )
+    .expect("parse compiled index.json");
+    let mini_meta = &index_val["feedMeta"]["mini"];
+    assert_eq!(
+        mini_meta["publicCommentUrl"],
+        "https://example.org/beta/comment"
+    );
+    assert_eq!(
+        mini_meta["publicCommentLabel"],
+        "Beta Board Public Comment"
+    );
+    assert_eq!(
+        mini_meta["riderAdvocacyUrl"],
+        "https://example.org/beta-riders/"
+    );
+    assert_eq!(mini_meta["riderAdvocacyLabel"], "Beta Riders Union");
+
+    let agencies_val: Value = serde_json::from_slice(
+        &fs::read(compile_out.join("agencies.json")).expect("read compiled agencies.json"),
+    )
+    .expect("parse compiled agencies.json");
+    let mini_agency = agencies_val["feeds"]
+        .as_array()
+        .expect("feeds array")
+        .iter()
+        .find(|f| f["id"] == "mini")
+        .expect("mini entry in agencies.json");
+    assert_eq!(
+        mini_agency["publicCommentUrl"],
+        "https://example.org/beta/comment"
+    );
+    assert_eq!(
+        mini_agency["publicCommentLabel"],
+        "Beta Board Public Comment"
+    );
+    assert_eq!(
+        mini_agency["riderAdvocacyUrl"],
+        "https://example.org/beta-riders/"
+    );
+    assert_eq!(mini_agency["riderAdvocacyLabel"], "Beta Riders Union");
+
+    let _ = fs::remove_dir_all(&compile_out);
 }
 
 #[test]

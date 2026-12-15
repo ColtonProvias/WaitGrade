@@ -24,6 +24,10 @@ feeds: "septa-metro": {
 	"attributionText":       "SEPTA Metro (MFL, BSL, NHSL, and Trolley lines) GTFS schedule data provided by SEPTA."
 	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by SEPTA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":          "SEPTA Developer Portal (www3.septa.org)"
+	"publicCommentUrl":      "https://www.septa.org/about/septa-board/"
+	"publicCommentLabel":    "SEPTA Board Public Comment"
+	"riderAdvocacyUrl":      "https://www.transitforwardphilly.org/"
+	"riderAdvocacyLabel":    "Transit Forward Philadelphia"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "SEPTA Metro rapid transit (L Market–Frankford, B Broad Street, M Norristown High Speed) and trolley/light rail routes (T, D, G)."

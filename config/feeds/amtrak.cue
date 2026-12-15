@@ -39,6 +39,8 @@ feeds: "amtrak": {
 	"attributionText":       "Schedule data published by Amtrak (GTFS Schedule)."
 	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Amtrak. Schedule data is provided as is without warranty."
 	"hostProvider":          "Amtrak GTFS (content.amtrak.com)"
+	"riderAdvocacyUrl":      "https://www.railpassengers.org/"
+	"riderAdvocacyLabel":    "Rail Passengers Association"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Amtrak Northeast Corridor (Acela & Northeast Regional), state-supported corridors, and national long-distance rail."
