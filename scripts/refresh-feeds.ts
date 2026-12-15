@@ -76,6 +76,7 @@ export function computeFeedConfigSha256(feed: FeedDataConfig): string {
     includeRouteIds: feed.includeRouteIds,
     includeRouteShortNames: feed.includeRouteShortNames,
     brtRouteIds: feed.brtRouteIds,
+    brtRouteIdPrefixes: feed.brtRouteIdPrefixes,
     brtRouteShortNames: feed.brtRouteShortNames,
     mergeTransfers: feed.mergeTransfers,
     mergeDirectionalStops: feed.mergeDirectionalStops,
@@ -237,6 +238,24 @@ export function validateAssembledSnapshots(
       );
     }
   }
+}
+
+/**
+ * Validates that a freshly compiled temporary shard meets the minimum byte size and
+ * atomically promotes it over `targetPath`, deleting the corrupt temp file otherwise.
+ */
+export function finalizeCompiledShard(
+  tmpPath: string,
+  targetPath: string,
+  minBytes = 500,
+): void {
+  if (!existsSync(tmpPath) || statSync(tmpPath).size < minBytes) {
+    rmSync(tmpPath, {force: true});
+    throw new Error(
+      `Compiled shard ${targetPath} is missing or below ${minBytes} bytes`,
+    );
+  }
+  renameSync(tmpPath, targetPath);
 }
 
 function loadPreviousState(
@@ -641,22 +660,29 @@ async function main(): Promise<void> {
     }
 
     console.log(`[refresh-gtfs] Compiling feed ${f.id} into staging...`);
-    execFileSync(
-      compilerBin,
-      [
-        'compile-feed',
-        '--config',
-        cfgPath,
-        '--feed-id',
-        f.id,
-        '--zip',
-        zipPath,
-        '--out-capnp',
-        stagedCapnp,
-        '--auto-date',
-      ],
-      {cwd: REPO_ROOT, stdio: 'inherit'},
-    );
+    const tmpCapnp = `${stagedCapnp}.tmp.${process.pid}`;
+    try {
+      execFileSync(
+        compilerBin,
+        [
+          'compile-feed',
+          '--config',
+          cfgPath,
+          '--feed-id',
+          f.id,
+          '--zip',
+          zipPath,
+          '--out-capnp',
+          tmpCapnp,
+          '--auto-date',
+        ],
+        {cwd: REPO_ROOT, stdio: 'inherit'},
+      );
+      finalizeCompiledShard(tmpCapnp, stagedCapnp);
+    } catch (err) {
+      rmSync(tmpCapnp, {force: true});
+      throw err;
+    }
     if (pendingState) {
       nextFeedsState[f.id] = pendingState;
     }

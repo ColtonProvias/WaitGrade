@@ -96,6 +96,7 @@ package schema
 	includeRouteIds?:         [...(string & !="")]
 	includeRouteShortNames?:  [...(string & !="")]
 	brtRouteIds?:             [...(string & !="")]
+	brtRouteIdPrefixes?:      [...(string & !="")]
 	brtRouteShortNames?:      [...(string & !="")]
 	auth?:                    #FeedAuthConfig
 	mergeTransfers?:          bool
