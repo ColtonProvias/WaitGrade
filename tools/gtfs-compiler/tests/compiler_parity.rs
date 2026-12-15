@@ -444,10 +444,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         mini_meta["publicCommentUrl"],
         "https://example.org/beta/comment"
     );
-    assert_eq!(
-        mini_meta["publicCommentLabel"],
-        "Beta Board Public Comment"
-    );
+    assert_eq!(mini_meta["publicCommentLabel"], "Beta Board Public Comment");
     assert_eq!(
         mini_meta["riderAdvocacyUrl"],
         "https://example.org/beta-riders/"
@@ -598,17 +595,22 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let agencies_bytes = map_a
         .get("agencies.json")
         .expect("compiled output missing agencies.json");
-    let agencies_val: Value =
-        serde_json::from_slice(agencies_bytes).expect("parse agencies.json");
+    let agencies_val: Value = serde_json::from_slice(agencies_bytes).expect("parse agencies.json");
     let feeds_arr = agencies_val["feeds"].as_array().expect("feeds array");
     assert_eq!(feeds_arr.len(), 47, "expected 47 official feeds");
     assert_eq!(
-        agencies_val["curated"].as_array().expect("curated array").len(),
+        agencies_val["curated"]
+            .as_array()
+            .expect("curated array")
+            .len(),
         1,
         "expected 1 curated benchmark"
     );
     assert_eq!(
-        agencies_val["regions"].as_array().expect("regions array").len(),
+        agencies_val["regions"]
+            .as_array()
+            .expect("regions array")
+            .len(),
         12,
         "expected 12 regions in agencies.json"
     );

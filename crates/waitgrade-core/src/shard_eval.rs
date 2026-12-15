@@ -549,14 +549,7 @@ fn eval_shard_day(
                         continue;
                     }
                     let o_stop_idx = view.pattern_stop(p_start, slot.o_pos);
-                    hub_slots.push((
-                        slot.h,
-                        slot.o_pos,
-                        o_stop_idx,
-                        slot.j,
-                        min_leg2,
-                        hub_pen,
-                    ));
+                    hub_slots.push((slot.h, slot.o_pos, o_stop_idx, slot.j, min_leg2, hub_pen));
                 }
                 if hub_slots.is_empty() {
                     continue;
@@ -634,7 +627,8 @@ fn eval_shard_day(
                         };
 
                         for &(h, j, d_pos, d_stop_idx, min_leg1) in &hub_slots {
-                            let arr_d = (t0_t + view.offset_tenths(arr_off_idx, d_pos)) as f64 / 10.0;
+                            let arr_d =
+                                (t0_t + view.offset_tenths(arr_off_idx, d_pos)) as f64 / 10.0;
                             let dep_h = (t0_t + view.offset_tenths(dep_off_idx, j)) as f64 / 10.0;
                             if has_finite_cap
                                 && min_leg1 + 2.0 + (arr_d - dep_h) - 0.2 > max_xfer_dur
@@ -897,9 +891,9 @@ pub fn evaluate_pair_from_shard_with_options(
 
         let mut orig_dest_positions = HashMap::new();
         for &p_idx in orig_pats.iter().chain(dest_pats.iter()) {
-            orig_dest_positions
-                .entry(p_idx)
-                .or_insert_with(|| collect_pattern_stop_positions(view, p_idx, &orig_set, &dest_set));
+            orig_dest_positions.entry(p_idx).or_insert_with(|| {
+                collect_pattern_stop_positions(view, p_idx, &orig_set, &dest_set)
+            });
         }
 
         let weekday = eval_shard_day(
@@ -1373,11 +1367,31 @@ pub fn evaluate_trip_across_shards(
                                     route.get_id().unwrap().to_str().unwrap(),
                                     route.get_short_name().unwrap().to_str().unwrap(),
                                     route.get_long_name().unwrap().to_str().unwrap(),
-                                    route.get_service_key().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
-                                    route.get_display_short_name().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
-                                    route.get_display_long_name().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
-                                    route.get_color().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
-                                    route.get_text_color().ok().and_then(|t| t.to_str().ok()).unwrap_or(""),
+                                    route
+                                        .get_service_key()
+                                        .ok()
+                                        .and_then(|t| t.to_str().ok())
+                                        .unwrap_or(""),
+                                    route
+                                        .get_display_short_name()
+                                        .ok()
+                                        .and_then(|t| t.to_str().ok())
+                                        .unwrap_or(""),
+                                    route
+                                        .get_display_long_name()
+                                        .ok()
+                                        .and_then(|t| t.to_str().ok())
+                                        .unwrap_or(""),
+                                    route
+                                        .get_color()
+                                        .ok()
+                                        .and_then(|t| t.to_str().ok())
+                                        .unwrap_or(""),
+                                    route
+                                        .get_text_color()
+                                        .ok()
+                                        .and_then(|t| t.to_str().ok())
+                                        .unwrap_or(""),
                                     route.get_sort_rank(),
                                 )
                             })
@@ -1550,11 +1564,31 @@ pub fn evaluate_trip_across_shards(
                             .ok()
                             .and_then(|s| s.to_str().ok())
                             .unwrap_or("");
-                        let skey = r.get_service_key().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
-                        let dsn = r.get_display_short_name().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
-                        let dln = r.get_display_long_name().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
-                        let color = r.get_color().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
-                        let text_color = r.get_text_color().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
+                        let skey = r
+                            .get_service_key()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("");
+                        let dsn = r
+                            .get_display_short_name()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("");
+                        let dln = r
+                            .get_display_long_name()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("");
+                        let color = r
+                            .get_color()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("");
+                        let text_color = r
+                            .get_text_color()
+                            .ok()
+                            .and_then(|s| s.to_str().ok())
+                            .unwrap_or("");
                         let norm = normalized_service_from_record(
                             rid,
                             rs,
@@ -2339,9 +2373,8 @@ pub fn evaluate_station_hub_from_shards(
                         pat_slug_set.insert(dest_slug_raw.to_string());
 
                         let bucket =
-                            buckets
-                                .entry(dest_slug_raw.to_string())
-                                .or_insert_with(|| DestBucket {
+                            buckets.entry(dest_slug_raw.to_string()).or_insert_with(|| {
+                                DestBucket {
                                     slug: dest_slug_raw.to_string(),
                                     stop_idxs: IndexSet::new(),
                                     stop_hits: IndexMap::new(),
@@ -2351,7 +2384,8 @@ pub fn evaluate_station_hub_from_shards(
                                     weekday: Vec::new(),
                                     saturday: Vec::new(),
                                     sunday: Vec::new(),
-                                });
+                                }
+                            });
                         bucket.stop_idxs.insert(d_idx);
                         *bucket.stop_hits.entry(d_idx).or_insert(0) += total_trips_for_pat;
                         bucket.hits += total_trips_for_pat;
@@ -2444,11 +2478,31 @@ pub fn evaluate_station_hub_from_shards(
                     let rid = route.get_id().unwrap().to_str().unwrap();
                     let rsn = route.get_short_name().unwrap().to_str().unwrap();
                     let rln = route.get_long_name().unwrap().to_str().unwrap();
-                    let skey = route.get_service_key().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
-                    let dsn = route.get_display_short_name().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
-                    let dln = route.get_display_long_name().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
-                    let color = route.get_color().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
-                    let text_color = route.get_text_color().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
+                    let skey = route
+                        .get_service_key()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .unwrap_or("");
+                    let dsn = route
+                        .get_display_short_name()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .unwrap_or("");
+                    let dln = route
+                        .get_display_long_name()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .unwrap_or("");
+                    let color = route
+                        .get_color()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .unwrap_or("");
+                    let text_color = route
+                        .get_text_color()
+                        .ok()
+                        .and_then(|t| t.to_str().ok())
+                        .unwrap_or("");
                     let rmode = ModeCode::from_capnp(route.get_mode().unwrap());
                     let norm = normalized_service_from_record(
                         rid,
@@ -3020,9 +3074,10 @@ pub fn evaluate_station_summary_from_shards(
             let mut slug_cache = HashMap::<usize, String>::new();
 
             for &p_idx in &pat_set {
-                let total_trips_for_pat = shard.derived.trips_for_pat(DayKind::Weekday, p_idx).len()
-                    + shard.derived.trips_for_pat(DayKind::Saturday, p_idx).len()
-                    + shard.derived.trips_for_pat(DayKind::Sunday, p_idx).len();
+                let total_trips_for_pat =
+                    shard.derived.trips_for_pat(DayKind::Weekday, p_idx).len()
+                        + shard.derived.trips_for_pat(DayKind::Saturday, p_idx).len()
+                        + shard.derived.trips_for_pat(DayKind::Sunday, p_idx).len();
                 if total_trips_for_pat == 0 {
                     continue;
                 }
@@ -3109,7 +3164,7 @@ pub fn evaluate_station_summary_from_shards(
             let mut selected_tiers = HashMap::<String, DistanceTier>::new();
             for list in &mut by_tier {
                 list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-                for (d_slug, _, tier) in list.into_iter().take(2) {
+                for (d_slug, _, tier) in list.iter().take(2) {
                     selected_tiers.insert(d_slug.clone(), *tier);
                 }
             }
@@ -3168,7 +3223,8 @@ pub fn evaluate_station_summary_from_shards(
                         let Some(d_slug) = slug_cache.get(&d_idx) else {
                             continue;
                         };
-                        if !selected_tiers.contains_key(d_slug) || !seen_dest.insert(d_slug.clone()) {
+                        if !selected_tiers.contains_key(d_slug) || !seen_dest.insert(d_slug.clone())
+                        {
                             continue;
                         }
                         dest_entries.push((d_slug.clone(), o_pos, j));
@@ -3265,7 +3321,11 @@ pub fn evaluate_station_summary_from_shards(
                                 })
                                 .is_lt()
                         };
-                        if better { cand } else { cur }
+                        if better {
+                            cand
+                        } else {
+                            cur
+                        }
                     }
                 });
             }

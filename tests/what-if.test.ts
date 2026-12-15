@@ -1,3 +1,5 @@
+import {readFileSync, readdirSync} from 'node:fs';
+import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {
   extractCivicLinksFromFeedMeta,
@@ -658,5 +660,66 @@ describe('what-if schedule simulator presets & transformations', () => {
       expect(simWe?.afterWeGrade).toBe(direct.displayGrade);
       expect(simWe?.afterTrips).toBe(direct.countRaw);
     }
+  });
+
+  it('never leaks internal infrastructure, pricing, or raw query tokens into user-facing UI copy', () => {
+    const internalOutputRe = /\$\d+|worker\s+cpu|client-side|\?sim=/i;
+    const {trip, activeTier} = makeTripFixture({
+      tier: 'Urban',
+      distanceKm: 12,
+      wdDepartures: [360, 420, 480, 600, 720, 960, 1200],
+      satDepartures: [480, 600, 900, 1140],
+      sunDepartures: [540, 720, 1080],
+    });
+
+    for (const day of ['wd', 'we'] as const) {
+      for (const preset of getAvailableSimPresets(trip, activeTier, day)) {
+        expect(preset.label).not.toMatch(internalOutputRe);
+        expect(preset.shortTitle).not.toMatch(internalOutputRe);
+        const res = simulateSchedule(trip, activeTier, {
+          day,
+          preset: preset.id,
+        });
+        if (res) {
+          expect(res.kickerLabel).not.toMatch(internalOutputRe);
+          expect(res.summaryProse).not.toMatch(internalOutputRe);
+          expect(res.testimonyAddendum).not.toMatch(internalOutputRe);
+        }
+      }
+    }
+
+    const uiPatternRe =
+      /\$\d+|worker\s+cpu|client-side|copy\s+\?sim=|copied\s+\?sim=/i;
+    function walkFiles(dir: string, ext: string): string[] {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir, {withFileTypes: true})) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          files.push(...walkFiles(full, ext));
+        } else if (entry.name.endsWith(ext)) {
+          files.push(full);
+        }
+      }
+      return files;
+    }
+
+    const targets = [
+      ...walkFiles(join(process.cwd(), 'src/islands'), '.tsx'),
+      ...walkFiles(join(process.cwd(), 'src/pages'), '.astro'),
+    ];
+    expect(targets.length).toBeGreaterThan(0);
+
+    const leaks: string[] = [];
+    for (const filePath of targets) {
+      const stripped = readFileSync(filePath, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/^\s*\/\/.*$/gm, '');
+      const hit = uiPatternRe.exec(stripped);
+      if (hit) {
+        leaks.push(`${filePath}: ${hit[0]}`);
+      }
+    }
+    expect(leaks).toEqual([]);
   });
 });

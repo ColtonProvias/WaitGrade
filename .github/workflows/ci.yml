@@ -42,6 +42,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
 
       - name: Cache Cargo dependencies
         uses: actions/cache@v6
@@ -125,17 +126,20 @@ jobs:
       - name: Run style & lint checks
         run: npm run lint
 
+      - name: Run Rust format & lint checks (rustfmt + clippy)
+        run: npm run lint:rs
+
       - name: Run Python lint (Ruff)
         uses: astral-sh/ruff-action@v4.1.0
         with:
           args: 'check'
-          src: 'tests/e2e/verify_site.py'
+          src: 'tests scripts'
 
       - name: Run Python format check (Ruff)
         uses: astral-sh/ruff-action@v4.1.0
         with:
           args: 'format --check'
-          src: 'tests/e2e/verify_site.py'
+          src: 'tests scripts'
 
       - name: Run typecheck (Astro + TypeScript)
         run: npm run typecheck

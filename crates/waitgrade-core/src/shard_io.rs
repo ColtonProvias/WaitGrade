@@ -902,9 +902,7 @@ impl LoadedShard {
             .expect("prevalidated patternStarts");
         let pat_stops = root.get_pattern_stops().expect("prevalidated patternStops");
         let pat_stop_flags = if root.has_pattern_stop_flags() {
-            root.get_pattern_stop_flags()
-                .ok()
-                .filter(|f| !f.is_empty())
+            root.get_pattern_stop_flags().ok().filter(|f| !f.is_empty())
         } else {
             None
         };
@@ -1117,17 +1115,14 @@ pub const TRANSFER_GRAPH_SCHEMA_VERSION: u16 = 1;
 /// Converts standard GTFS/IANA timezone names into standard (non-DST) UTC offset minutes.
 pub fn iana_to_standard_offset_min(tz: &str) -> Option<i16> {
     match tz.trim() {
-        "America/Los_Angeles" | "America/Vancouver" | "US/Pacific" | "Canada/Pacific" | "PST"
+        "America/Los_Angeles"
+        | "America/Vancouver"
+        | "US/Pacific"
+        | "Canada/Pacific"
+        | "PST"
         | "PST8PDT" => Some(-480),
-        "America/Denver"
-        | "America/Phoenix"
-        | "America/Boise"
-        | "America/Edmonton"
-        | "US/Mountain"
-        | "US/Arizona"
-        | "Canada/Mountain"
-        | "MST"
-        | "MST7MDT" => Some(-420),
+        "America/Denver" | "America/Phoenix" | "America/Boise" | "America/Edmonton"
+        | "US/Mountain" | "US/Arizona" | "Canada/Mountain" | "MST" | "MST7MDT" => Some(-420),
         "America/Chicago"
         | "America/Winnipeg"
         | "America/Regina"

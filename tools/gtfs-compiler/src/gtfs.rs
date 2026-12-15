@@ -20,8 +20,7 @@ use waitgrade_core::types::{
 use zip::ZipArchive;
 
 use crate::calendar::{
-    dow_sun0, format_iso_days, format_ymd_days, parse_gtfs_ymd_days, parse_iso_days,
-    today_utc_days,
+    dow_sun0, format_iso_days, format_ymd_days, parse_gtfs_ymd_days, parse_iso_days, today_utc_days,
 };
 use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig};
 
@@ -700,16 +699,16 @@ impl GtfsFeed {
                     let d_end = list[next].shape_dist.unwrap_or(0.0);
                     let dist_span = d_end - d_start;
                     let idx_span = (next - anchor) as f64;
-                    for k in (anchor + 1)..next {
+                    for (offset, item) in list[(anchor + 1)..next].iter_mut().enumerate() {
                         let frac = if use_shape && dist_span > 1e-6 {
-                            (list[k].shape_dist.unwrap_or(d_start) - d_start) / dist_span
+                            (item.shape_dist.unwrap_or(d_start) - d_start) / dist_span
                         } else {
-                            (k - anchor) as f64 / idx_span
+                            (offset + 1) as f64 / idx_span
                         };
                         let interp = t_start + frac * (t_end - t_start);
-                        list[k].arr_min = interp;
-                        list[k].dep_min = interp;
-                        list[k].has_time = true;
+                        item.arr_min = interp;
+                        item.dep_min = interp;
+                        item.has_time = true;
                     }
                 }
                 anchor = next;
@@ -978,11 +977,8 @@ impl GtfsFeed {
     /// Returns the latest scheduled service date (`YYYY-MM-DD`) from `calendar.txt` and
     /// `calendar_dates.txt` (`exception_type == "1"`), preferring services used by retained trips.
     pub fn calendar_end_date(&self) -> Option<String> {
-        let used_services: HashSet<&str> = self
-            .trips
-            .values()
-            .map(|t| t.service_id.as_str())
-            .collect();
+        let used_services: HashSet<&str> =
+            self.trips.values().map(|t| t.service_id.as_str()).collect();
 
         let compute_max = |filter_used: bool| -> Option<i64> {
             let mut max_day: Option<i64> = None;
@@ -1182,14 +1178,7 @@ fn normalize_directional_label(raw: &str, extra_slash_tokens: &[String]) -> Stri
     {
         s = s[5..].trim_start().to_string();
     }
-    let generic_slash_tokens = [
-        "Downtown",
-        "Downtn",
-        "Outbound",
-        "Outbd",
-        "Inbound",
-        "Inbd",
-    ];
+    let generic_slash_tokens = ["Downtown", "Downtn", "Outbound", "Outbd", "Inbound", "Inbd"];
     if let Some(slash_pos) = s.rfind('/') {
         let after = s[slash_pos + 1..].trim();
         let matched = generic_slash_tokens
@@ -1467,35 +1456,32 @@ pub fn resolve_route_branding(
 
     let stripped_short = strip_ci_suffix_list(raw_short, short_suffixes).to_string();
     let base_long = strip_ci_suffix_list(rln, long_suffixes);
-    let stripped_long = if branding.and_then(|b| b.title_case_long_name) == Some(true)
-        && !base_long.is_empty()
-    {
-        title_case_ascii_words(base_long)
-    } else {
-        base_long.to_string()
-    };
+    let stripped_long =
+        if branding.and_then(|b| b.title_case_long_name) == Some(true) && !base_long.is_empty() {
+            title_case_ascii_words(base_long)
+        } else {
+            base_long.to_string()
+        };
 
-    let matched_rule = branding
-        .and_then(|b| b.rules.as_deref())
-        .and_then(|rules| {
-            let rln_low = rln.to_ascii_lowercase();
-            rules.iter().find(|rule| {
-                let m = &rule.r#match;
-                let id_hit = m
-                    .route_ids
-                    .as_ref()
-                    .is_some_and(|ids| ids.iter().any(|x| x == rid));
-                let sn_hit = m.route_short_names.as_ref().is_some_and(|sns| {
-                    sns.iter()
-                        .any(|x| x == raw_short || x == stripped_short.as_str())
-                });
-                let ln_hit = m
-                    .long_name_contains
-                    .as_ref()
-                    .is_some_and(|sub| rln_low.contains(&sub.to_ascii_lowercase()));
-                id_hit || sn_hit || ln_hit
-            })
-        });
+    let matched_rule = branding.and_then(|b| b.rules.as_deref()).and_then(|rules| {
+        let rln_low = rln.to_ascii_lowercase();
+        rules.iter().find(|rule| {
+            let m = &rule.r#match;
+            let id_hit = m
+                .route_ids
+                .as_ref()
+                .is_some_and(|ids| ids.iter().any(|x| x == rid));
+            let sn_hit = m.route_short_names.as_ref().is_some_and(|sns| {
+                sns.iter()
+                    .any(|x| x == raw_short || x == stripped_short.as_str())
+            });
+            let ln_hit = m
+                .long_name_contains
+                .as_ref()
+                .is_some_and(|sub| rln_low.contains(&sub.to_ascii_lowercase()));
+            id_hit || sn_hit || ln_hit
+        })
+    });
 
     let short_name = if let Some(s) = matched_rule.and_then(|r| r.short_name.as_deref()) {
         s.trim().to_string()
@@ -1738,9 +1724,8 @@ pub fn build_schedule_shard_with_options(
             continue;
         };
         let idx = stops.len();
-        u32::try_from(idx).map_err(|_| {
-            format!("Feed '{feed_id}' stop count exceeds u32::MAX limit ({idx})")
-        })?;
+        u32::try_from(idx)
+            .map_err(|_| format!("Feed '{feed_id}' stop count exceeds u32::MAX limit ({idx})"))?;
         stop_idx_map.insert(cid, idx);
         let slug = stop_slug_by_id.get(cid).cloned().unwrap_or_else(|| {
             let mut s = String::new();
@@ -1781,9 +1766,8 @@ pub fn build_schedule_shard_with_options(
             .map(|r| filter.resolve_mode(rid, &r.short_name, &r.route_type, default_mode))
             .unwrap_or(default_mode);
         let tier_info = route_tier_by_id.get(rid);
-        let idx = u16::try_from(routes.len()).map_err(|_| {
-            format!("Feed '{feed_id}' route count exceeds u16::MAX (65535)")
-        })?;
+        let idx = u16::try_from(routes.len())
+            .map_err(|_| format!("Feed '{feed_id}' route count exceeds u16::MAX (65535)"))?;
         route_idx_map.insert(rid, idx);
         let r_short = rm.map(|r| r.short_name.as_str()).unwrap_or("");
         let r_long = rm.map(|r| r.long_name.as_str()).unwrap_or("");
@@ -1852,7 +1836,8 @@ pub fn build_schedule_shard_with_options(
             continue;
         }
 
-        let pat_key: Vec<(usize, u8)> = s_idx.iter().copied().zip(s_flags.iter().copied()).collect();
+        let pat_key: Vec<(usize, u8)> =
+            s_idx.iter().copied().zip(s_flags.iter().copied()).collect();
         let pat_idx = if let Some(&idx) = pat_key_to_idx.get(&pat_key) {
             idx
         } else {
@@ -1872,9 +1857,8 @@ pub fn build_schedule_shard_with_options(
         let dep_off_idx = if let Some(&idx) = off_key_to_idx.get(&dep_off_t) {
             idx
         } else {
-            let idx = u32::try_from(offsets.len()).map_err(|_| {
-                format!("Feed '{feed_id}' offset count exceeds u32::MAX")
-            })?;
+            let idx = u32::try_from(offsets.len())
+                .map_err(|_| format!("Feed '{feed_id}' offset count exceeds u32::MAX"))?;
             offsets.push(dep_off_t.iter().map(|&t| t as f64 / 10.0).collect());
             off_key_to_idx.insert(dep_off_t.clone(), idx);
             idx
@@ -1886,9 +1870,8 @@ pub fn build_schedule_shard_with_options(
         } else if let Some(&idx) = off_key_to_idx.get(&arr_off_t) {
             Some(idx)
         } else {
-            let idx = u32::try_from(offsets.len()).map_err(|_| {
-                format!("Feed '{feed_id}' offset count exceeds u32::MAX")
-            })?;
+            let idx = u32::try_from(offsets.len())
+                .map_err(|_| format!("Feed '{feed_id}' offset count exceeds u32::MAX"))?;
             offsets.push(arr_off_t.iter().map(|&t| t as f64 / 10.0).collect());
             off_key_to_idx.insert(arr_off_t, idx);
             Some(idx)
@@ -2017,14 +2000,8 @@ mod tests {
     #[test]
     fn route_branding_preserves_gtfs_colors_enforces_wcag_and_applies_cue_overrides() {
         // Generic newer feed preserves GTFS route_color + auto-fixes low-contrast route_text_color
-        let mbta = resolve_route_branding(
-            "Orange",
-            "Orange",
-            "Orange Line",
-            "ED8B00",
-            "FFFFFF",
-            None,
-        );
+        let mbta =
+            resolve_route_branding("Orange", "Orange", "Orange Line", "ED8B00", "FFFFFF", None);
         assert_eq!(mbta.color, "#ED8B00");
         assert_eq!(mbta.text_color, "#0B0D10"); // white has <4.5:1 on bright orange
         assert_eq!(mbta.short_name, "Orange");
@@ -2249,8 +2226,8 @@ mod tests {
         assert!(!filter.is_excluded("901-13207", "", "3"));
         assert!(filter.is_excluded("2-13207", "2", "3"));
 
-        let feed = GtfsFeed::from_zip_bytes_with_filter("LA BRT", &zip_bytes, &filter)
-            .expect("parse zip");
+        let feed =
+            GtfsFeed::from_zip_bytes_with_filter("LA BRT", &zip_bytes, &filter).expect("parse zip");
         assert!(feed.routes.contains_key("901-13207"));
         assert!(feed.trips.contains_key("T_BRT"));
         assert!(!feed.trips.contains_key("T_LOCAL"));

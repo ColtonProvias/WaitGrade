@@ -16,7 +16,9 @@
     "test:visual:components": "WAITGRADE_VISUAL_SCOPE=components playwright test tests/visual/components.visual.spec.ts",
     "test:visual:pages": "WAITGRADE_VISUAL_SCOPE=pages playwright test tests/visual/pages.visual.spec.ts",
     "test:visual:update": "playwright test --update-snapshots",
+    "test:visual:update:all": "playwright test --update-snapshots=all",
     "test:visual:update:docker": "docker run --rm --ipc=host -v \"$PWD:/work\" -w /work mcr.microsoft.com/playwright:v1.65.2-noble npx playwright test --update-snapshots",
+    "test:visual:update:docker:all": "docker run --rm --ipc=host -v \"$PWD:/work\" -w /work mcr.microsoft.com/playwright:v1.65.2-noble npx playwright test --update-snapshots=all",
     "test:visual:report": "playwright show-report",
     "config:vet": "./config/vet_test.sh",
     "config:export": "cue export ./config -e exportedConfig --out json",
@@ -32,10 +34,13 @@
     "lint:ts": "eslint .",
     "lint:css": "stylelint \"src/styles/**/*.css\"",
     "lint:md": "markdownlint-cli2 \"README.md\" \"docs/**/*.md\"",
-    "lint:py": "ruff check tests/e2e/verify_site.py && ruff format --check tests/e2e/verify_site.py",
+    "lint:py": "ruff check tests scripts && ruff format --check tests scripts",
+    "lint:rs": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "npm run lint:ts && npm run lint:css && npm run lint:md && npm run format:check"
+    "format:rs": "cargo fmt --all",
+    "lint": "npm run lint:ts && npm run lint:css && npm run lint:md && npm run format:check",
+    "lint:all": "npm run lint && npm run lint:py && npm run lint:rs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",

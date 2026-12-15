@@ -194,9 +194,9 @@ export function GradeExplainerSection({
                     <button
                       type="button"
                       role="radio"
-                      aria-checked={!activeSim}
+                      aria-checked={!(activeSim && activeSim.day === simDay)}
                       onClick={() => onSelectSim(null)}
-                      class={`sim-preset-btn${!activeSim ? ' is-active' : ''}`}
+                      class={`sim-preset-btn${!(activeSim && activeSim.day === simDay) ? ' is-active' : ''}`}
                     >
                       Baseline
                     </button>

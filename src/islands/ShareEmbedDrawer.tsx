@@ -262,6 +262,18 @@ export function ShareEmbedDrawer({
     return out;
   }, [civicLinks]);
 
+  const hasOfficialComment = validCivicLinks.some((l) =>
+    Boolean(l.publicCommentUrl),
+  );
+  const hasAdvocacyLink = validCivicLinks.some((l) =>
+    Boolean(l.riderAdvocacyUrl),
+  );
+  const summaryMeta = hasOfficialComment
+    ? 'Citation · Print · Badge · Public Comment'
+    : hasAdvocacyLink
+      ? 'Citation · Print · Badge · Advocacy'
+      : 'Citation · Print · Badge';
+
   const citationText = `${activeTitle} — WaitGrade Weekday ${activeWdGrade}, Weekend ${activeWeGrade}. ${pageUrl}${attribution ? ` (${attribution})` : ''}`;
   const testimonyText =
     testimonyCitation && !activeServiceOption
@@ -321,9 +333,7 @@ export function ShareEmbedDrawer({
           </span>{' '}
           Use This Evidence — Cite, Share &amp; Act
         </span>
-        <span class="share-drawer-summary-meta">
-          Citation · Print · Badge · Public Comment
-        </span>
+        <span class="share-drawer-summary-meta">{summaryMeta}</span>
       </summary>
       <div class="formula-panel share-drawer-body">
         <div class="share-zone-kicker">
