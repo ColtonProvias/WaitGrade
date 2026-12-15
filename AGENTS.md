@@ -18,12 +18,14 @@ This file only names the WaitGrade doc homes and the authoritative sources.
 
 - Locked decisions: the ADRs in `Decisions/`. To change one, write a
   superseding ADR; never edit an old one.
-- Memory: `projects/waitgrade.md` (index),
-  `topics/swarm-retrospectives.md`, `topics/transit-frequency-research.md`.
+- Memory: `base/preferences.md`, `projects/waitgrade.md` (index),
+  `topics/transit-frequency-research.md`.
 - Link to these sources; never copy their contents.
 
 ## Before editing code
 
 - Inspect the codebase first: `rg` the symbols and run the relevant linters.
-- Full checks: `npm run lint`, `npm run typecheck`, `npm test`,
+- Full checks: `npm run lint:all`, `npm run typecheck`, `npm test`,
   `cargo test --workspace`, `npm run build`, `npm run verify:e2e`.
+- Use `npm run test:visual:update:all` for copy/token changes (`< 0.2%` pixel diffs are skipped by bare `--update-snapshots`).
+- Keep public code, commits, and PR text neutral (avoid internal shorthand); clean up local `wrangler dev` process groups on exit.
