@@ -12,6 +12,10 @@ import {
   formatGradeFilenamePart,
   triggerFileDownload,
 } from '../src/core/export.js';
+import {
+  WEEKDAY_PERIOD_WINDOWS,
+  WEEKEND_PERIOD_WINDOWS,
+} from '../src/core/headway.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -240,5 +244,195 @@ describe('CSV and embed export helpers', () => {
     expect(tripHdr.split(',').length).toBe(tripRow.split(',').length);
     expect(tripRow).toContain('Burlingame');
     expect(tripRow).toContain('Sunnyvale');
+  });
+
+  it('enforces exhaustive 1:1 buildTripCsv period-key parity with headway windows', () => {
+    const weekdayCsvPrefixByKey: Record<
+      keyof typeof WEEKDAY_PERIOD_WINDOWS,
+      string
+    > = {
+      amPeak: 'WD_AM_Peak',
+      midday: 'WD_Midday',
+      pmPeak: 'WD_PM_Peak',
+      evening: 'WD_Evening',
+    };
+    const weekendCsvStemByKey: Record<
+      keyof typeof WEEKEND_PERIOD_WINDOWS,
+      string
+    > = {
+      morning: 'Morning',
+      midday: 'Daytime',
+      evening: 'Evening',
+    };
+
+    const weekdayKeys = Object.keys(WEEKDAY_PERIOD_WINDOWS) as Array<
+      keyof typeof WEEKDAY_PERIOD_WINDOWS
+    >;
+    const weekendKeys = Object.keys(WEEKEND_PERIOD_WINDOWS) as Array<
+      keyof typeof WEEKEND_PERIOD_WINDOWS
+    >;
+    expect([...weekdayKeys].sort()).toEqual(
+      Object.keys(weekdayCsvPrefixByKey).sort(),
+    );
+    expect([...weekendKeys].sort()).toEqual(
+      Object.keys(weekendCsvStemByKey).sort(),
+    );
+
+    const weekdayPeriods: Record<
+      keyof typeof WEEKDAY_PERIOD_WINDOWS,
+      {hEff: number | null; grade: string; count: number}
+    > = {
+      amPeak: {hEff: 12.1, grade: 'B', count: 12},
+      midday: {hEff: 20.2, grade: 'C', count: 14},
+      pmPeak: {hEff: 14.3, grade: 'B★', count: 10},
+      evening: {hEff: 31.4, grade: 'D', count: 8},
+    };
+    const weekendPeriods: Record<
+      'saturday' | 'sunday',
+      Record<
+        keyof typeof WEEKEND_PERIOD_WINDOWS,
+        {hEff: number | null; grade: string; count: number}
+      >
+    > = {
+      saturday: {
+        morning: {hEff: 21.5, grade: 'C', count: 6},
+        midday: {hEff: 29.6, grade: 'C', count: 20},
+        evening: {hEff: 44.7, grade: 'D', count: 8},
+      },
+      sunday: {
+        morning: {hEff: 22.8, grade: 'C', count: 5},
+        midday: {hEff: 33.9, grade: 'D', count: 16},
+        evening: {hEff: null, grade: '—', count: 0},
+      },
+    };
+
+    const csv = buildTripCsv({
+      originSlug: 'usbrl-ctburlingame',
+      originName: 'Burlingame',
+      destSlug: 'ussjc-snv',
+      destName: 'Sunnyvale',
+      distanceKm: 34.5,
+      tier: 'Regional',
+      modes: ['RAIL'],
+      operators: ['Caltrain'],
+      fastestDurMin: 35,
+      medianDurMin: 38,
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      specVersion: '0.3',
+      activeTier: {
+        name: 'Combined',
+        summary: {
+          weekdayGrade: 'B',
+          weekdayHEff: 18.2,
+          weekendGrade: 'C',
+          weekendHEff: 30.0,
+          directWeekdayGrade: 'B',
+          directWeekdayHEff: 18.2,
+        },
+        weekday: {countRaw: 50},
+        saturday: {displayGrade: 'C', hEff: 30.0, countRaw: 36},
+        sunday: {displayGrade: 'C', hEff: 30.0, countRaw: 36},
+        weekdayPeriods,
+      },
+      weekendPeriods,
+    });
+
+    const [hdrLine, rowLine] = csv
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split('\n');
+    const headers = hdrLine.split(',');
+    const cells = rowLine.split(',');
+    expect(headers.length).toBe(cells.length);
+    expect(new Set(headers).size).toBe(headers.length);
+
+    const byHeader = new Map(headers.map((h, i) => [h, cells[i]]));
+    const expectedPeriodCols = new Set<string>();
+
+    for (const key of weekdayKeys) {
+      const prefix = weekdayCsvPrefixByKey[key];
+      const gradeCol = `${prefix}_Grade`;
+      const heffCol = `${prefix}_HEff`;
+      expectedPeriodCols.add(gradeCol);
+      expectedPeriodCols.add(heffCol);
+      const w = weekdayPeriods[key];
+      expect(byHeader.get(gradeCol)).toBe(w.grade);
+      expect(byHeader.get(heffCol)).toBe(
+        w.hEff !== null ? w.hEff.toFixed(1) : '',
+      );
+    }
+
+    for (const [dayPrefix, dayPeriods] of [
+      ['Sat', weekendPeriods.saturday],
+      ['Sun', weekendPeriods.sunday],
+    ] as const) {
+      for (const key of weekendKeys) {
+        const stem = weekendCsvStemByKey[key];
+        const gradeCol = `${dayPrefix}_${stem}_Grade`;
+        const heffCol = `${dayPrefix}_${stem}_HEff`;
+        expectedPeriodCols.add(gradeCol);
+        expectedPeriodCols.add(heffCol);
+        const w = dayPeriods[key];
+        expect(byHeader.get(gradeCol)).toBe(w.grade);
+        expect(byHeader.get(heffCol)).toBe(
+          w.hEff !== null ? w.hEff.toFixed(1) : '',
+        );
+      }
+    }
+
+    const actualPeriodCols = headers.filter((h) =>
+      /^(WD|Sat|Sun)_(?!Grade$|HEff_min$|Count$).+_(Grade|HEff)$/.test(h),
+    );
+    expect(actualPeriodCols.sort()).toEqual([...expectedPeriodCols].sort());
+
+    const withoutWeekdayPeriods = buildTripCsv({
+      originSlug: 'usbrl-ctburlingame',
+      originName: 'Burlingame',
+      destSlug: 'ussjc-snv',
+      destName: 'Sunnyvale',
+      distanceKm: 34.5,
+      tier: 'Regional',
+      modes: ['RAIL'],
+      operators: ['Caltrain'],
+      fastestDurMin: 35,
+      medianDurMin: 38,
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      specVersion: '0.3',
+      activeTier: {
+        name: 'Combined',
+        summary: {
+          weekdayGrade: 'B',
+          weekdayHEff: 18.2,
+          weekendGrade: 'C',
+          weekendHEff: 30.0,
+          directWeekdayGrade: 'B',
+          directWeekdayHEff: 18.2,
+        },
+        weekday: {countRaw: 50},
+        saturday: {displayGrade: 'C', hEff: 30.0, countRaw: 36},
+        sunday: {displayGrade: 'C', hEff: 30.0, countRaw: 36},
+      },
+      weekendPeriods,
+    });
+    const [optHdrLine, optRowLine] = withoutWeekdayPeriods
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split('\n');
+    const optHeaders = optHdrLine.split(',');
+    const optCells = optRowLine.split(',');
+    const optByHeader = new Map(optHeaders.map((h, i) => [h, optCells[i]]));
+    for (const key of weekdayKeys) {
+      const prefix = weekdayCsvPrefixByKey[key];
+      expect(optByHeader.get(`${prefix}_Grade`)).toBe('');
+      expect(optByHeader.get(`${prefix}_HEff`)).toBe('');
+    }
   });
 });
