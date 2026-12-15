@@ -1,7 +1,9 @@
 import {describe, expect, it, vi} from 'vitest';
 import type {
   AgenciesDirectoryData,
+  AgencyReportSnapshot,
   ChangelogData,
+  LineReportSnapshot,
   SiteIndex,
   StationHubSnapshot,
   TripSnapshot,
@@ -34,6 +36,36 @@ vi.mock('../src/data/edge-storage.js', () => ({
   loadEdgeBytes: async () => null,
   loadEdgeJson: async (_req: Request, rel: string) =>
     storageState.jsonMap.get(rel) ?? null,
+  loadEdgeAgencyReport: async (_req: Request, feedId: string) => {
+    const clean = feedId.trim().toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(clean) || clean.length > 128) {
+      return null;
+    }
+    return (
+      (storageState.jsonMap.get(`agencies/${clean}.json`) as
+        AgencyReportSnapshot | undefined) ?? null
+    );
+  },
+  loadEdgeLineReport: async (
+    _req: Request,
+    feedId: string,
+    lineSlug: string,
+  ) => {
+    const cleanFeed = feedId.trim().toLowerCase();
+    const cleanLine = lineSlug.trim().toLowerCase();
+    if (
+      !/^[a-z0-9-]+$/.test(cleanFeed) ||
+      !/^[a-z0-9-]+$/.test(cleanLine) ||
+      cleanFeed.length > 128 ||
+      cleanLine.length > 128
+    ) {
+      return null;
+    }
+    return (
+      (storageState.jsonMap.get(`lines/${cleanFeed}/${cleanLine}.json`) as
+        LineReportSnapshot | undefined) ?? null
+    );
+  },
 }));
 
 const sampleStation: StationHubSnapshot = {
@@ -964,6 +996,161 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(optsRes.headers.get('access-control-allow-origin')).toBe('*');
     } finally {
       storageState.changelog = prevChangelog;
+    }
+  });
+
+  it('serves /api/v1/agency/[feedId] with health merging, ETag 304, CORS, and 404/503 semantics', async () => {
+    const agencyApi = await import('../src/pages/api/v1/agency/[feedId].js');
+    const prevIndex = storageState.index;
+    const prevAgencies = storageState.agencies;
+    const prevFeedState = storageState.feedState;
+    const prevReport = storageState.jsonMap.get('agencies/caltrain.json');
+
+    try {
+      storageState.index = null;
+      storageState.agencies = null;
+      storageState.feedState = null;
+      storageState.jsonMap.delete('agencies/caltrain.json');
+
+      const badSlugRes = await agencyApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/agency/bad_slug'),
+        params: {feedId: 'bad_slug'},
+      } as never);
+      expect(badSlugRes.status).toBe(404);
+      expect(badSlugRes.headers.get('cache-control')).toBe('no-store');
+
+      const missing503 = await agencyApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/agency/caltrain'),
+        params: {feedId: 'caltrain'},
+      } as never);
+      expect(missing503.status).toBe(503);
+      expect(missing503.headers.get('cache-control')).toBe('no-store');
+
+      storageState.index = sampleIndex;
+      const missing404 = await agencyApi.GET({
+        request: new Request(
+          'https://waitgrade.org/api/v1/agency/tokaido-shinkansen',
+        ),
+        params: {feedId: 'tokaido-shinkansen'},
+      } as never);
+      expect(missing404.status).toBe(404);
+      expect(missing404.headers.get('cache-control')).toBe('no-store');
+
+      const sampleReport: AgencyReportSnapshot = {
+        feedId: 'caltrain',
+        name: 'Caltrain',
+        agencyName: 'Peninsula Corridor Joint Powers Board (Caltrain)',
+        region: 'bay-area',
+        mode: 'RAIL',
+        modes: ['RAIL'],
+        feedKind: 'gtfs-static-regular',
+        dates: {
+          weekday: '2026-12-09',
+          saturday: '2026-12-12',
+          sunday: '2026-12-13',
+        },
+        calendarEndDate: '2027-03-31',
+        stationCount: 31,
+        lineCount: 1,
+        weekendCliffCount: 1,
+        equitySpreadCount: 0,
+        medianHubsWdGrade: 'D',
+        medianHubsWdHEff: 23.9,
+        medianHubsWeGrade: 'F',
+        medianHubsWeHEff: 31.7,
+        medianFloorWdGrade: 'F',
+        medianFloorWdHEff: 182.0,
+        medianFloorWeGrade: '—',
+        medianFloorWeHEff: null,
+        stationDistribution: {A: 0, B: 0, C: 0, D: 18, F: 11, dash: 2},
+        lines: [
+          {
+            lineSlug: 'mainline',
+            shortName: 'Mainline',
+            color: '#E31837',
+            textColor: '#FFFFFF',
+            mode: 'RAIL',
+            sortRank: 1,
+            tier: 'Regional',
+            routeLengthKm: 77.4,
+            tierDistanceKm: 38.7,
+            stopCount: 31,
+            regularStopCount: 29,
+            excludedStopCount: 2,
+            partWeekStopCount: 3,
+            hubsWdGrade: 'D',
+            hubsWdHEff: 23.9,
+            hubsWeGrade: 'F',
+            hubsWeHEff: 31.7,
+            floorWdGrade: 'F',
+            floorWdHEff: 182.0,
+            floorWeGrade: '—',
+            floorWeHEff: null,
+            floorStopName: 'Gilroy',
+            floorStopSlug: 'ussjc-gilroy',
+            equitySpread: 1,
+            peakMiddaySkew: 1.65,
+            peakWdGrade: 'B',
+            middayWdGrade: 'F',
+            isWeekendCliff: true,
+            isPartWeek: true,
+          },
+        ],
+      };
+
+      storageState.jsonMap.set('agencies/caltrain.json', sampleReport);
+      storageState.feedState = {
+        specVersion: '0.3',
+        feeds: {
+          caltrain: {
+            checkedAt: '2026-12-10T06:00:00.000Z',
+            updatedAt: '2026-12-08T06:00:00.000Z',
+            status: 'ok',
+            consecutiveFailures: 0,
+          },
+        },
+      };
+
+      const res = await agencyApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/agency/Caltrain'),
+        params: {feedId: 'Caltrain'},
+      } as never);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      expect(res.headers.get('x-waitgrade-spec')).toBe('0.3');
+      expect(res.headers.get('cdn-cache-control')).toContain('max-age=86400');
+      const etag = res.headers.get('etag');
+      expect(etag).toBeTruthy();
+
+      const body = (await res.json()) as AgencyReportSnapshot;
+      expect(body.feedId).toBe('caltrain');
+      expect(body.lines).toHaveLength(1);
+      expect(body.health?.checkedAt).toBe('2026-12-10T06:00:00.000Z');
+
+      const notModified = await agencyApi.GET({
+        request: new Request('https://waitgrade.org/api/v1/agency/caltrain', {
+          headers: etag ? {'if-none-match': etag} : {},
+        }),
+        params: {feedId: 'caltrain'},
+      } as never);
+      expect(notModified.status).toBe(304);
+
+      const optsRes = await agencyApi.OPTIONS({
+        request: new Request('https://waitgrade.org/api/v1/agency/caltrain', {
+          method: 'OPTIONS',
+        }),
+      } as never);
+      expect(optsRes.status).toBe(204);
+      expect(optsRes.headers.get('access-control-allow-origin')).toBe('*');
+    } finally {
+      storageState.index = prevIndex;
+      storageState.agencies = prevAgencies;
+      storageState.feedState = prevFeedState;
+      if (prevReport === undefined) {
+        storageState.jsonMap.delete('agencies/caltrain.json');
+      } else {
+        storageState.jsonMap.set('agencies/caltrain.json', prevReport);
+      }
     }
   });
 });

@@ -11,6 +11,10 @@ use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use waitgrade_core::headway::{compute_h_eff, haversine_km, js_round, round_to};
+use waitgrade_core::line_eval::{
+    evaluate_agency_reports_from_shard, AgencyReportBundle, AgencyReportHealth, AgencyReportInput,
+    GradeDistribution as LineGradeDistribution,
+};
 use waitgrade_core::pareto::{
     build_od_summary, evaluate_multi_tier_pair, make_piecewise_departures, ServiceTierDef,
 };
@@ -1690,6 +1694,8 @@ fn run_compile_staged(
     fs::create_dir_all(out_root.join("stations")).map_err(|e| format!("mkdir stations: {e}"))?;
     fs::create_dir_all(out_root.join("trips")).map_err(|e| format!("mkdir trips: {e}"))?;
     fs::create_dir_all(out_root.join("feeds")).map_err(|e| format!("mkdir feeds: {e}"))?;
+    fs::create_dir_all(out_root.join("agencies")).map_err(|e| format!("mkdir agencies: {e}"))?;
+    fs::create_dir_all(out_root.join("lines")).map_err(|e| format!("mkdir lines: {e}"))?;
 
     let feed_cfg_map: HashMap<&str, &FeedDataConfig> =
         config.feeds.iter().map(|f| (f.id.as_str(), f)).collect();
@@ -3015,6 +3021,65 @@ fn run_compile_staged(
     let feed_routes_bytes = to_js_json_bytes(&feed_routes_map)?;
     write_json("feed-routes.json", &feed_routes_bytes, 150 * 1024)?;
 
+    let report_bundles: Vec<AgencyReportBundle> = agencies_dir
+        .feeds
+        .par_iter()
+        .map(|entry| {
+            let loaded = &loaded_shards[&entry.id];
+            let region_str = region_slug(entry.region);
+            let dist = LineGradeDistribution {
+                a: entry.grade_distribution.a,
+                b: entry.grade_distribution.b,
+                c: entry.grade_distribution.c,
+                d: entry.grade_distribution.d,
+                f: entry.grade_distribution.f,
+                dash: entry.grade_distribution.dash,
+            };
+            let health = entry.health.as_ref().map(|h| AgencyReportHealth {
+                checked_at: h.checked_at.clone(),
+                updated_at: h.updated_at.clone(),
+                compiled_at: h.compiled_at.clone(),
+                last_modified: h.last_modified.clone(),
+                status: h.status.clone(),
+                consecutive_failures: h.consecutive_failures,
+            });
+            evaluate_agency_reports_from_shard(
+                loaded,
+                AgencyReportInput {
+                    agency_name: &entry.agency_name,
+                    region: region_str,
+                    modes: entry.modes.clone(),
+                    feed_kind: &entry.feed_kind,
+                    station_count: Some(entry.station_count),
+                    station_distribution: Some(dist),
+                    health,
+                },
+            )
+        })
+        .collect();
+
+    for bundle in &report_bundles {
+        let agency_report_bytes = to_js_json_bytes(&bundle.agency)?;
+        write_json(
+            &format!("agencies/{}.json", bundle.agency.feed_id),
+            &agency_report_bytes,
+            150 * 1024,
+        )?;
+        if !bundle.lines.is_empty() {
+            let line_dir = out_root.join("lines").join(&bundle.agency.feed_id);
+            fs::create_dir_all(&line_dir)
+                .map_err(|e| format!("mkdir {}: {e}", line_dir.display()))?;
+            for line in &bundle.lines {
+                let line_bytes = to_js_json_bytes(line)?;
+                write_json(
+                    &format!("lines/{}/{}.json", bundle.agency.feed_id, line.line_slug),
+                    &line_bytes,
+                    120 * 1024,
+                )?;
+            }
+        }
+    }
+
     println!(
         "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
         file_count,
@@ -3029,6 +3094,23 @@ fn run_compile_staged(
     );
 
     Ok(())
+}
+
+fn region_slug(region: RegionId) -> &'static str {
+    match region {
+        RegionId::BayArea => "bay-area",
+        RegionId::Nyc => "nyc",
+        RegionId::Chicago => "chicago",
+        RegionId::Boston => "boston",
+        RegionId::DcBaltimore => "dc-baltimore",
+        RegionId::Philadelphia => "philadelphia",
+        RegionId::LosAngeles => "los-angeles",
+        RegionId::Toronto => "toronto",
+        RegionId::Seattle => "seattle",
+        RegionId::Montreal => "montreal",
+        RegionId::National => "national",
+        RegionId::Japan => "japan",
+    }
 }
 
 trait TierStrExt {

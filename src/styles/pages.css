@@ -1551,6 +1551,36 @@
   color: #1e293b;
 }
 
+/* Agency & Line Report Card Headers */
+.agency-report-hero,
+.line-report-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agency-report-title-row,
+.line-report-title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.agency-report-subtitle {
+  color: var(--ink-body);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.agency-report-meta,
+.line-report-meta {
+  color: var(--ink-muted);
+  font-size: 0.7813rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 768px), (pointer: coarse) {
   .scale-freshness-link,
   .change-pill {
