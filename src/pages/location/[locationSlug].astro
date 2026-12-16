@@ -108,7 +108,11 @@ const {
       </div>
     </header>
 
-    <LocationScorecard client:load scorecard={scorecard} />
+    <LocationScorecard
+      client:load
+      scorecard={scorecard}
+      region={primaryRegionId}
+    />
 
     <LocationStationList
       client:load

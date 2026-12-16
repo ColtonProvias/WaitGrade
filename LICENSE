@@ -50,3 +50,8 @@ transit agency GTFS schedule feeds or bundled typefaces:
 - Bundled Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono typefaces
   are copyright Braille Institute of America, Inc., licensed under the SIL
   Open Font License 1.1 (OFL-1.1).
+- Geographic gazetteer centroids (config/geo/places.tsv) incorporate GeoNames
+  postal code and populated-place data (https://www.geonames.org, licensed
+  under Creative Commons Attribution 4.0 International / CC BY 4.0:
+  https://creativecommons.org/licenses/by/4.0/) and US Census Bureau 2024
+  ZCTA Gazetteer centroids (public domain).

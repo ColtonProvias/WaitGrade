@@ -12,7 +12,10 @@ import {
   type BadgeWidthMode,
   renderBadgeSvg,
 } from '../design-system/badge.js';
-import {loadClientSiteIndex} from './client-index.js';
+import {
+  loadAllRegionSearchStations,
+  loadClientSiteIndex,
+} from './client-index.js';
 import {useClipboardFeedback} from './use-clipboard.js';
 
 const GRADE_OPTIONS = [
@@ -124,6 +127,12 @@ export function BadgePlayground({
     useState<readonly PlaygroundStationOption[]>(stations);
   const [allTrips, setAllTrips] =
     useState<readonly PlaygroundTripOption[]>(trips);
+  const [stationsLoadState, setStationsLoadState] = useState<
+    'idle' | 'loading' | 'loaded' | 'error'
+  >('idle');
+  const [tripsLoadState, setTripsLoadState] = useState<
+    'idle' | 'loading' | 'loaded' | 'error'
+  >('idle');
   const [stationSlug, setStationSlug] = useState(stations[0]?.slug ?? '');
   const [tripKey, setTripKey] = useState(
     trips[0] ? `${trips[0].originSlug}/${trips[0].destSlug}` : '',
@@ -138,50 +147,72 @@ export function BadgePlayground({
   const {copied, copyError, copyText} = useClipboardFeedback();
 
   useEffect(() => {
+    if (stationQuery.trim().length < 2 || stationsLoadState !== 'idle') {
+      return undefined;
+    }
+    let active = true;
+    setStationsLoadState('loading');
+    void loadAllRegionSearchStations().then((loaded) => {
+      if (!active) {
+        return;
+      }
+      if (!loaded) {
+        setStationsLoadState('error');
+        return;
+      }
+      setAllStations(
+        loaded.map((s) => ({
+          slug: s.slug,
+          code: s.code,
+          name: s.name,
+          city: s.city,
+          wdGrade: s.wdGrade ?? '—',
+          weGrade: s.weGrade ?? '—',
+        })),
+      );
+      setStationsLoadState('loaded');
+    });
+    return () => {
+      active = false;
+    };
+  }, [stationQuery, stationsLoadState]);
+
+  useEffect(() => {
     if (
-      (stationQuery.trim().length > 0 || tripQuery.trim().length > 0) &&
-      allStations.length <= stations.length
+      tripQuery.trim().length < 2 ||
+      allTrips.length > 0 ||
+      tripsLoadState !== 'idle'
     ) {
-      let active = true;
-      void loadClientSiteIndex().then((idx) => {
-        if (!active || !idx) {
-          return;
-        }
-        setAllStations(
-          idx.stations.map((s) => ({
-            slug: s.slug,
-            code: s.code,
-            name: s.name,
-            city: s.city,
-            wdGrade: s.wdGrade ?? '—',
-            weGrade: s.weGrade ?? '—',
+      return undefined;
+    }
+    let active = true;
+    setTripsLoadState('loading');
+    void loadClientSiteIndex().then((idx) => {
+      if (!active) {
+        return;
+      }
+      if (!idx) {
+        setTripsLoadState('error');
+        return;
+      }
+      if (idx.featuredTrips.length > 0) {
+        setAllTrips(
+          idx.featuredTrips.map((t) => ({
+            originSlug: t.originSlug,
+            destSlug: t.destSlug,
+            originName: t.originName,
+            destName: t.destName,
+            wdGrade: t.wdGrade,
+            weGrade: t.weGrade,
           })),
         );
-        if (idx.featuredTrips.length > allTrips.length) {
-          setAllTrips(
-            idx.featuredTrips.map((t) => ({
-              originSlug: t.originSlug,
-              destSlug: t.destSlug,
-              originName: t.originName,
-              destName: t.destName,
-              wdGrade: t.wdGrade,
-              weGrade: t.weGrade,
-            })),
-          );
-        }
-      });
-      return () => {
-        active = false;
-      };
-    }
-    return undefined;
-  }, [
-    stationQuery,
-    tripQuery,
-    allStations.length,
-    allTrips.length,
-    stations.length,
-  ]);
+      }
+      setTripsLoadState('loaded');
+    });
+    return () => {
+      active = false;
+    };
+  }, [tripQuery, allTrips.length, tripsLoadState]);
 
   const filteredStations = useMemo(() => {
     const q = stationQuery.trim().toLowerCase();

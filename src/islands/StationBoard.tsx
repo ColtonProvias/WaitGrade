@@ -7,7 +7,7 @@ import {
   shouldCondenseDaily,
 } from '../core/tiers.js';
 import type {
-  SiteIndex,
+  ClientSiteStation,
   StationDestinationRow,
   StationHubSnapshot,
 } from '../core/types.js';
@@ -21,7 +21,11 @@ import {
   formatAvgWaitCue,
   modeNounsForModes,
 } from '../design-system/tokens.js';
-import {loadClientSiteIndex} from './client-index.js';
+import {
+  loadAllRegionSearchStations,
+  loadClientSiteIndex,
+  loadRegionSearchStations,
+} from './client-index.js';
 import {
   type ResolvedBranch,
   type ResolvedServiceLine,
@@ -78,7 +82,7 @@ export function StationBoard({
   );
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [expanded, setExpanded] = useState(false);
-  const [allStations, setAllStations] = useState<SiteIndex['stations']>([]);
+  const [allStations, setAllStations] = useState<ClientSiteStation[]>([]);
   const [indexStatus, setIndexStatus] = useState<
     'idle' | 'loading' | 'loaded' | 'error'
   >('idle');
@@ -109,22 +113,88 @@ export function StationBoard({
     }
     let active = true;
     setIndexStatus('loading');
-    loadClientSiteIndex().then((payload) => {
+    const baseFeeds =
+      stationFeeds && stationFeeds.length > 0
+        ? stationFeeds
+        : station.services.map((s) => s.slug);
+
+    void (async () => {
+      const payload = await loadClientSiteIndex();
       if (!active) {
         return;
       }
-      const list = payload?.stations ?? [];
-      if (list.length > 0) {
-        setAllStations(list);
+      if (!payload || payload.stations.length === 0) {
+        setIndexStatus('error');
+        return;
+      }
+
+      const reachable = computeReachableFeeds(
+        baseFeeds,
+        payload.feedGraph ?? feedGraph,
+        4,
+      );
+      const targetRegions = new Set<string>();
+      let needsAllShards = false;
+      for (const fid of reachable) {
+        if (fid === 'amtrak' || fid === 'via-rail') {
+          needsAllShards = true;
+          break;
+        }
+        const metaRegion = payload.feedMeta?.[fid]?.region;
+        if (metaRegion && payload.regions[metaRegion]) {
+          targetRegions.add(metaRegion);
+        } else if (metaRegion !== 'japan') {
+          needsAllShards = true;
+          break;
+        }
+      }
+
+      let shardStations: ClientSiteStation[] | null = null;
+      if (needsAllShards || targetRegions.size === 0) {
+        shardStations = await loadAllRegionSearchStations();
+      } else {
+        const lists = await Promise.all(
+          Array.from(targetRegions).map((reg) => loadRegionSearchStations(reg)),
+        );
+        if (lists.every((list) => list !== null)) {
+          const bySlug = new Map<string, ClientSiteStation>();
+          for (const st of payload.stations) {
+            bySlug.set(st.slug, st);
+          }
+          for (const list of lists) {
+            if (!list) {
+              continue;
+            }
+            for (const st of list) {
+              bySlug.set(st.slug, st);
+            }
+          }
+          shardStations = Array.from(bySlug.values());
+        }
+      }
+
+      if (!active) {
+        return;
+      }
+      if (shardStations && shardStations.length > 0) {
+        setAllStations(shardStations);
         setIndexStatus('loaded');
       } else {
         setIndexStatus('error');
       }
-    });
+    })();
+
     return () => {
       active = false;
     };
-  }, [shouldLoadNetwork, indexAttempt, allStations.length]);
+  }, [
+    shouldLoadNetwork,
+    indexAttempt,
+    allStations.length,
+    stationFeeds,
+    station.services,
+    feedGraph,
+  ]);
 
   useEffect(() => {
     const pending = pendingFocusRef.current;

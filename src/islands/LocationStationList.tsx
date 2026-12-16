@@ -311,7 +311,12 @@ export function LocationStationList({
               setVisibleCount((c) => c + 24);
             }}
           >
-            +24 more ({filtered.length - visibleCount} remaining)
+            {(() => {
+              const remaining = filtered.length - visibleCount;
+              return remaining <= 24
+                ? `Show ${remaining} remaining`
+                : `+24 more (${remaining} remaining)`;
+            })()}
           </button>
         </div>
       )}

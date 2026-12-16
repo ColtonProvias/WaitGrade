@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /badge/
-Disallow: /trip/
+Sitemap: https://waitgrade.org/sitemap.xml

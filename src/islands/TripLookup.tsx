@@ -1,11 +1,26 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
+import {REGION_META} from '../core/constants.js';
 import {
   computeReachableFeeds,
   findUnambiguousStationMatch,
   normalizeSearchText,
   scoreStationSearch,
 } from '../core/search.js';
-import {type LookupStationOption, loadClientSiteIndex} from './client-index.js';
+import type {GeoIndex, GeoPlaceEntry} from '../core/types.js';
+import {
+  type LookupStationOption,
+  formatPlaceOptionKind,
+  inferGeoRegionsForQuery,
+  loadAllRegionSearchStations,
+  loadClientSiteIndex,
+  loadGeoIndex,
+  loadGeoPlaces,
+  loadRegionSearchStations,
+  mergeLookupStations,
+  quantizeCoord,
+  resolveBestGeoPlace,
+  scoreGeoPlaceMatch,
+} from './client-index.js';
 import {StationCombobox} from './StationCombobox.js';
 
 export type {LookupStationOption};
@@ -16,7 +31,7 @@ export interface LookupTripPair {
   readonly destSlug: string;
 }
 
-/** Props for the accessible origin/destination and station lookup widget. */
+/** Props for the accessible origin/destination, station, and nearby lookup widget. */
 export interface TripLookupProps {
   readonly stations: readonly LookupStationOption[];
   readonly trips: readonly LookupTripPair[];
@@ -28,7 +43,11 @@ export interface TripLookupProps {
   readonly variant?: 'hero' | 'compact';
 }
 
+type LookupTabMode = 'trip' | 'station' | 'near';
+
 const MAX_SUGGESTIONS = 28;
+const MAX_NEAR_SUGGESTIONS = 12;
+const TAB_ORDER: readonly LookupTabMode[] = ['trip', 'station', 'near'];
 
 const HERO_EXAMPLES: ReadonlyArray<{
   readonly label: string;
@@ -57,6 +76,24 @@ const HERO_EXAMPLES: ReadonlyArray<{
   },
 ];
 
+const NEAR_EXAMPLES: ReadonlyArray<{
+  readonly label: string;
+  readonly href: string;
+}> = [
+  {
+    label: 'SF Mission (94110)',
+    href: '/near?q=94110&region=bay-area&label=94110%20(Mission)',
+  },
+  {
+    label: 'Chicago Logan Sq (60647)',
+    href: '/near?q=60647&region=chicago&label=60647%20(Logan%20Sq)',
+  },
+  {
+    label: 'NYC Midtown (10001)',
+    href: '/near?q=10001&region=nyc&label=10001%20(Midtown)',
+  },
+];
+
 function formatFallbackFeedName(feedId: string): string {
   return feedId
     .split('-')
@@ -79,8 +116,33 @@ function rankLookupStation(
   return scoreStationSearch(station, q);
 }
 
+function mergeGeoPlaces(
+  base: readonly GeoPlaceEntry[],
+  incoming: readonly GeoPlaceEntry[],
+): GeoPlaceEntry[] {
+  const byKey = new Map<string, GeoPlaceEntry>();
+  for (const p of base) {
+    byKey.set(`${p.region}:${p.kind}:${p.key}:${p.label}`, p);
+  }
+  for (const p of incoming) {
+    byKey.set(`${p.region}:${p.kind}:${p.key}:${p.label}`, p);
+  }
+  return Array.from(byKey.values());
+}
+
+function buildNearPlaceUrl(place: GeoPlaceEntry): string {
+  const params = new URLSearchParams({
+    lat: String(quantizeCoord(place.lat)),
+    lon: String(quantizeCoord(place.lon)),
+    label: place.label,
+    region: place.region,
+    q: place.key,
+  });
+  return `/near?${params.toString()}`;
+}
+
 /**
- * Dual-mode tabbed transit lookup widget supporting Trip O-D and Station Board modes.
+ * Multi-mode tabbed transit lookup widget supporting Trip O-D, Station Board, and Near Me modes.
  */
 export function TripLookup({
   stations,
@@ -94,7 +156,7 @@ export function TripLookup({
 }: TripLookupProps) {
   const isCompact = variant === 'compact';
 
-  const [lookupTab, setLookupTab] = useState<'trip' | 'station'>('trip');
+  const [lookupTab, setLookupTab] = useState<LookupTabMode>('trip');
   const [allStations, setAllStations] =
     useState<readonly LookupStationOption[]>(stations);
   const [allTrips, setAllTrips] = useState<readonly LookupTripPair[]>(trips);
@@ -104,10 +166,27 @@ export function TripLookup({
   const [activeFeedMeta, setActiveFeedMeta] = useState<
     Readonly<Record<string, {readonly name: string}>> | undefined
   >(feedMeta);
+  const [liveTotalCount, setLiveTotalCount] = useState<number | undefined>(
+    totalStationCount,
+  );
 
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
   const [indexAttempt, setIndexAttempt] = useState(0);
+  const [shardsLoaded, setShardsLoaded] = useState(false);
+  const [failedShardAttempt, setFailedShardAttempt] = useState(-1);
+
+  const [geoIndex, setGeoIndex] = useState<GeoIndex | null>(null);
+  const [geoRequested, setGeoRequested] = useState(false);
+  const [geoPlaces, setGeoPlaces] = useState<readonly GeoPlaceEntry[]>([]);
+  const [loadedPlaceRegions, setLoadedPlaceRegions] = useState<string[]>([]);
+  const [nearInput, setNearInput] = useState('');
+  const [selectedNearPlace, setSelectedNearPlace] =
+    useState<GeoPlaceEntry | null>(null);
+  const [nearOpen, setNearOpen] = useState(false);
+  const [nearActiveIdx, setNearActiveIdx] = useState(-1);
+  const [gpsLocating, setGpsLocating] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState('');
 
   useEffect(() => {
     if (feedGraph) {
@@ -136,7 +215,10 @@ export function TripLookup({
       }
       setIndexError(false);
       setIndexLoading(false);
-      setAllStations(payload.stations);
+      setAllStations((prev) => mergeLookupStations(prev, payload.stations));
+      if (payload.totalStationCount > 0) {
+        setLiveTotalCount((prev) => prev ?? payload.totalStationCount);
+      }
       if (payload.featuredTrips.length > 0) {
         setAllTrips(payload.featuredTrips);
       }
@@ -153,15 +235,18 @@ export function TripLookup({
   }, [indexAttempt]);
 
   const formatAgencyLabel = (station: LookupStationOption): string => {
-    if (station.services && station.services.length > 0) {
-      return station.services.slice(0, 3).join(' · ');
+    const names =
+      station.services && station.services.length > 0
+        ? station.services
+        : (station.feeds ?? []).map(
+            (f) => activeFeedMeta?.[f]?.name ?? formatFallbackFeedName(f),
+          );
+    if (names.length === 0) {
+      return '';
     }
-    if (station.feeds && station.feeds.length > 0) {
-      return station.feeds
-        .map((f) => activeFeedMeta?.[f]?.name ?? formatFallbackFeedName(f))
-        .join(' · ');
-    }
-    return '';
+    return names.length > 2
+      ? `${names.slice(0, 2).join(' · ')} +${names.length - 2}`
+      : names.join(' · ');
   };
 
   const stationBySlug = useMemo(() => {
@@ -194,10 +279,113 @@ export function TripLookup({
 
   const originWrapRef = useRef<HTMLDivElement>(null);
   const destWrapRef = useRef<HTMLDivElement>(null);
+  const nearWrapRef = useRef<HTMLDivElement>(null);
   const originInputRef = useRef<HTMLInputElement>(null);
   const destInputRef = useRef<HTMLInputElement>(null);
+  const nearInputRef = useRef<HTMLInputElement>(null);
   const tripTabRef = useRef<HTMLButtonElement>(null);
   const stationTabRef = useRef<HTMLButtonElement>(null);
+  const nearTabRef = useRef<HTMLButtonElement>(null);
+
+  const shouldLoadAllShards =
+    lookupTab !== 'near' &&
+    (originInput.trim().length >= 2 || destInput.trim().length >= 2);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !shouldLoadAllShards ||
+      shardsLoaded ||
+      failedShardAttempt === indexAttempt
+    ) {
+      return;
+    }
+    let active = true;
+    void loadAllRegionSearchStations().then((loaded) => {
+      if (!active) {
+        return;
+      }
+      if (loaded && loaded.length > 0) {
+        setAllStations((prev) => mergeLookupStations(prev, loaded));
+        setShardsLoaded(true);
+      } else {
+        setFailedShardAttempt(indexAttempt);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [shouldLoadAllShards, shardsLoaded, indexAttempt, failedShardAttempt]);
+
+  const ensureGeoIndexLoaded = () => {
+    if (typeof window === 'undefined' || geoIndex || geoRequested) {
+      return;
+    }
+    setGeoRequested(true);
+    void loadGeoIndex().then((idx) => {
+      if (idx) {
+        setGeoIndex(idx);
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (lookupTab !== 'near' && !geoRequested) {
+      return;
+    }
+    if (typeof window === 'undefined' || geoIndex) {
+      return;
+    }
+    let active = true;
+    void loadGeoIndex().then((idx) => {
+      if (active && idx) {
+        setGeoIndex(idx);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [lookupTab, geoRequested, geoIndex, indexAttempt]);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      lookupTab !== 'near' ||
+      !geoIndex ||
+      nearInput.trim().length < 2
+    ) {
+      return;
+    }
+    const candidates = inferGeoRegionsForQuery(nearInput, geoIndex).filter(
+      (r) => !loadedPlaceRegions.includes(r),
+    );
+    if (candidates.length === 0) {
+      return;
+    }
+    let active = true;
+    void Promise.all(candidates.map((r) => loadGeoPlaces(r))).then((lists) => {
+      if (!active) {
+        return;
+      }
+      const nextLoaded: string[] = [];
+      const merged: GeoPlaceEntry[] = [];
+      lists.forEach((list, i) => {
+        if (list) {
+          nextLoaded.push(candidates[i]);
+          merged.push(...list);
+        }
+      });
+      if (nextLoaded.length > 0) {
+        setLoadedPlaceRegions((prev) =>
+          Array.from(new Set([...prev, ...nextLoaded])),
+        );
+        setGeoPlaces((prev) => mergeGeoPlaces(prev, merged));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [lookupTab, geoIndex, nearInput, loadedPlaceRegions]);
 
   useEffect(() => {
     if (!originEditing && originSlug) {
@@ -239,6 +427,14 @@ export function TripLookup({
   }, [destOpen, destActiveIdx]);
 
   useEffect(() => {
+    if (!nearOpen || nearActiveIdx < 0) {
+      return;
+    }
+    const el = document.getElementById(`lookup-near-opt-${nearActiveIdx}`);
+    el?.scrollIntoView({block: 'nearest'});
+  }, [nearOpen, nearActiveIdx]);
+
+  useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (
@@ -261,12 +457,42 @@ export function TripLookup({
         setDestActiveIdx(-1);
         setDestNavigated(false);
       }
+      if (
+        nearWrapRef.current &&
+        target &&
+        !nearWrapRef.current.contains(target)
+      ) {
+        setNearOpen(false);
+        setNearActiveIdx(-1);
+      }
     };
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, []);
 
   const originStation = stationBySlug.get(originSlug);
+
+  useEffect(() => {
+    const reg = originStation?.region;
+    if (
+      typeof window === 'undefined' ||
+      !reg ||
+      reg === 'japan' ||
+      reg === 'national' ||
+      shardsLoaded
+    ) {
+      return;
+    }
+    let active = true;
+    void loadRegionSearchStations(reg).then((loaded) => {
+      if (active && loaded && loaded.length > 0) {
+        setAllStations((prev) => mergeLookupStations(prev, loaded));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [originStation?.region, shardsLoaded]);
 
   const reachableFeedsFromOrigin = useMemo(
     () => computeReachableFeeds(originStation?.feeds, activeFeedGraph, 4),
@@ -355,6 +581,25 @@ export function TripLookup({
     destEditing,
   ]);
 
+  const nearSuggestions = useMemo(() => {
+    const q = nearInput.trim();
+    if (q.length < 2) {
+      return [];
+    }
+    return geoPlaces
+      .map((place) => ({place, score: scoreGeoPlaceMatch(place, q)}))
+      .filter((item) => item.score > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          Number(b.place.region !== 'national') -
+            Number(a.place.region !== 'national') ||
+          a.place.label.localeCompare(b.place.label),
+      )
+      .slice(0, MAX_NEAR_SUGGESTIONS)
+      .map((item) => item.place);
+  }, [geoPlaces, nearInput]);
+
   const selectOrigin = (station: LookupStationOption) => {
     setOriginSlug(station.slug);
     setOriginInput(station.name);
@@ -403,6 +648,15 @@ export function TripLookup({
     setDestActiveIdx(-1);
     setDestNavigated(false);
     setSubmitError('');
+  };
+
+  const selectNearPlace = (place: GeoPlaceEntry) => {
+    setSelectedNearPlace(place);
+    setNearInput(place.label);
+    setNearOpen(false);
+    setNearActiveIdx(-1);
+    setSubmitError('');
+    setGpsStatus('');
   };
 
   const handleSwap = () => {
@@ -463,14 +717,103 @@ export function TripLookup({
   };
 
   const isStationMode = !isCompact && lookupTab === 'station';
+  const isNearMode = !isCompact && lookupTab === 'near';
 
-  const submitLookup = () => {
+  const submitNearLookup = async () => {
     setSubmitError('');
-    const originRes = resolveSlugFromInput(
+    setGpsStatus('');
+    const trimmed = nearInput.trim();
+    if (!trimmed) {
+      setSubmitError(
+        'Enter a neighborhood, ZIP code, or landmark, or use your location.',
+      );
+      nearInputRef.current?.focus();
+      return;
+    }
+
+    if (
+      selectedNearPlace &&
+      normalizeSearchText(trimmed) ===
+        normalizeSearchText(selectedNearPlace.label)
+    ) {
+      window.location.href = buildNearPlaceUrl(selectedNearPlace);
+      return;
+    }
+
+    const activeGeoIdx = geoIndex ?? (await loadGeoIndex());
+    if (activeGeoIdx && !geoIndex) {
+      setGeoIndex(activeGeoIdx);
+    }
+    if (!activeGeoIdx) {
+      const params = new URLSearchParams({q: trimmed, label: trimmed});
+      window.location.href = `/near?${params.toString()}`;
+      return;
+    }
+
+    const candidateRegions = inferGeoRegionsForQuery(trimmed, activeGeoIdx);
+    const missingRegions = candidateRegions.filter(
+      (r) => !loadedPlaceRegions.includes(r),
+    );
+    let combinedPlaces = [...geoPlaces];
+    if (missingRegions.length > 0) {
+      const lists = await Promise.all(
+        missingRegions.map((r) => loadGeoPlaces(r)),
+      );
+      const nextLoaded: string[] = [];
+      const fetched: GeoPlaceEntry[] = [];
+      lists.forEach((list, i) => {
+        if (list) {
+          nextLoaded.push(missingRegions[i]);
+          fetched.push(...list);
+        }
+      });
+      if (nextLoaded.length > 0) {
+        setLoadedPlaceRegions((prev) =>
+          Array.from(new Set([...prev, ...nextLoaded])),
+        );
+        combinedPlaces = mergeGeoPlaces(combinedPlaces, fetched);
+        setGeoPlaces(combinedPlaces);
+      }
+    }
+
+    const best = resolveBestGeoPlace(combinedPlaces, trimmed);
+    if (best) {
+      window.location.href = buildNearPlaceUrl(best);
+      return;
+    }
+
+    const params = new URLSearchParams({q: trimmed, label: trimmed});
+    window.location.href = `/near?${params.toString()}`;
+  };
+
+  const submitLookup = async () => {
+    if (isNearMode) {
+      await submitNearLookup();
+      return;
+    }
+
+    setSubmitError('');
+    let workingStations = allStations;
+    let originRes = resolveSlugFromInput(
       originSlug,
       originInput,
-      allStations,
+      workingStations,
     );
+
+    if (!originRes.slug && originInput.trim().length >= 2 && !shardsLoaded) {
+      const loaded = await loadAllRegionSearchStations();
+      if (loaded && loaded.length > 0) {
+        workingStations = mergeLookupStations(workingStations, loaded);
+        setAllStations(workingStations);
+        setShardsLoaded(true);
+        originRes = resolveSlugFromInput(
+          originSlug,
+          originInput,
+          workingStations,
+        );
+      }
+    }
+
     const resolvedOrigin = originRes.slug;
     if (!resolvedOrigin) {
       if (originRes.ambiguous) {
@@ -504,11 +847,21 @@ export function TripLookup({
       return;
     }
 
-    const destRes = resolveSlugFromInput(
-      destSlug,
-      trimmedDest,
-      reachableDestStations,
-    );
+    let workingDestPool = reachableDestStations;
+    let destRes = resolveSlugFromInput(destSlug, trimmedDest, workingDestPool);
+    if (!destRes.slug && trimmedDest.length >= 2 && !shardsLoaded) {
+      const loaded = await loadAllRegionSearchStations();
+      if (loaded && loaded.length > 0) {
+        workingStations = mergeLookupStations(workingStations, loaded);
+        setAllStations(workingStations);
+        setShardsLoaded(true);
+        workingDestPool = workingStations.filter(
+          (s) => s.slug !== resolvedOrigin,
+        );
+        destRes = resolveSlugFromInput(destSlug, trimmedDest, workingDestPool);
+      }
+    }
+
     const resolvedDest = destRes.slug;
     if (resolvedDest && resolvedDest !== resolvedOrigin) {
       window.location.href = `/trip/${resolvedOrigin}/${resolvedDest}`;
@@ -533,7 +886,9 @@ export function TripLookup({
       return;
     }
 
-    const resolvedOriginStation = stationBySlug.get(resolvedOrigin);
+    const resolvedOriginStation = workingStations.find(
+      (s) => s.slug === resolvedOrigin,
+    );
     setSubmitError(
       resolvedOriginStation
         ? `No connected route from ${resolvedOriginStation.name} matches "${trimmedDest}". Clear the origin or pick from suggestions.`
@@ -544,7 +899,47 @@ export function TripLookup({
 
   const handleSubmit = (e: Event) => {
     e.preventDefault();
-    submitLookup();
+    void submitLookup();
+  };
+
+  const handleUseMyLocation = () => {
+    setSubmitError('');
+    setGpsStatus('');
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatus(
+        'Location services are unavailable in this browser. Enter a ZIP code, neighborhood, or landmark instead.',
+      );
+      nearInputRef.current?.focus();
+      return;
+    }
+    setGpsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsLocating(false);
+        const lat = quantizeCoord(pos.coords.latitude);
+        const lon = quantizeCoord(pos.coords.longitude);
+        const params = new URLSearchParams({
+          lat: String(lat),
+          lon: String(lon),
+          gps: '1',
+        });
+        window.location.href = `/near?${params.toString()}`;
+      },
+      (err) => {
+        setGpsLocating(false);
+        if (err.code === 1) {
+          setGpsStatus(
+            'Location access was blocked. Enter a neighborhood, ZIP code, or landmark instead.',
+          );
+        } else {
+          setGpsStatus(
+            'Unable to determine your location right now. Enter a neighborhood, ZIP code, or landmark instead.',
+          );
+        }
+        nearInputRef.current?.focus();
+      },
+      {enableHighAccuracy: false, timeout: 10000, maximumAge: 60000},
+    );
   };
 
   const createKeyDownHandler =
@@ -593,7 +988,7 @@ export function TripLookup({
           setOpen(false);
           setEditing(false);
           setNavigated(false);
-          submitLookup();
+          void submitLookup();
         }
       } else if (e.key === 'Escape') {
         setOpen(false);
@@ -631,14 +1026,68 @@ export function TripLookup({
     selectDest,
   );
 
-  const switchLookupTab = (next: 'trip' | 'station') => {
+  const handleNearKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setNearOpen(true);
+      if (nearSuggestions.length === 0) {
+        setNearActiveIdx(-1);
+        return;
+      }
+      setNearActiveIdx((i) =>
+        i < 0 ? 0 : Math.min(nearSuggestions.length - 1, i + 1),
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (nearSuggestions.length === 0) {
+        setNearActiveIdx(-1);
+        return;
+      }
+      setNearActiveIdx((i) => (i <= 0 ? 0 : i - 1));
+    } else if (e.key === 'Enter') {
+      if (
+        nearOpen &&
+        nearSuggestions.length > 0 &&
+        nearActiveIdx >= 0 &&
+        nearActiveIdx < nearSuggestions.length
+      ) {
+        e.preventDefault();
+        const chosen = nearSuggestions[nearActiveIdx];
+        selectNearPlace(chosen);
+        window.location.href = buildNearPlaceUrl(chosen);
+      } else {
+        e.preventDefault();
+        setNearOpen(false);
+        void submitNearLookup();
+      }
+    } else if (e.key === 'Escape') {
+      setNearOpen(false);
+      setNearActiveIdx(-1);
+    } else if (e.key === 'Tab') {
+      setNearOpen(false);
+      setNearActiveIdx(-1);
+    }
+  };
+
+  const switchLookupTab = (next: LookupTabMode) => {
     setLookupTab(next);
     setSubmitError('');
-    if (next === 'station') {
+    setGpsStatus('');
+    if (next === 'station' || next === 'near') {
       setDestOpen(false);
       setDestEditing(false);
       setDestActiveIdx(-1);
       setDestNavigated(false);
+    }
+    if (next === 'near') {
+      setOriginOpen(false);
+      setOriginEditing(false);
+      setOriginActiveIdx(-1);
+      setOriginNavigated(false);
+      ensureGeoIndexLoaded();
+    } else {
+      setNearOpen(false);
+      setNearActiveIdx(-1);
     }
   };
 
@@ -650,19 +1099,24 @@ export function TripLookup({
       e.key === 'End'
     ) {
       e.preventDefault();
-      let next: 'trip' | 'station';
+      const idx = TAB_ORDER.indexOf(lookupTab);
+      let next: LookupTabMode;
       if (e.key === 'Home') {
         next = 'trip';
       } else if (e.key === 'End') {
-        next = 'station';
+        next = 'near';
+      } else if (e.key === 'ArrowLeft') {
+        next = TAB_ORDER[(idx + TAB_ORDER.length - 1) % TAB_ORDER.length];
       } else {
-        next = lookupTab === 'trip' ? 'station' : 'trip';
+        next = TAB_ORDER[(idx + 1) % TAB_ORDER.length];
       }
       switchLookupTab(next);
       if (next === 'trip') {
         tripTabRef.current?.focus();
-      } else {
+      } else if (next === 'station') {
         stationTabRef.current?.focus();
+      } else {
+        nearTabRef.current?.focus();
       }
     }
   };
@@ -670,22 +1124,31 @@ export function TripLookup({
   const compactCls = isCompact ? ' is-compact' : '';
   const hasOrigin = Boolean(originSlug || originInput.trim());
   const hasDest = Boolean(destSlug || destInput.trim());
-  const canSubmit = isStationMode
-    ? hasOrigin
-    : isCompact
+  const hasNear = Boolean(nearInput.trim());
+  const canSubmit = isNearMode
+    ? hasNear && !gpsLocating
+    : isStationMode
       ? hasOrigin
-      : hasOrigin && hasDest;
+      : isCompact
+        ? hasOrigin
+        : hasOrigin && hasDest;
 
   const originNoun = isStationMode ? 'station' : 'origin station';
-  const liveStatus = originOpen
-    ? originSuggestions.items.length === 0
-      ? `No matching ${originNoun}s found.`
-      : `${originSuggestions.total} ${originNoun}${originSuggestions.total === 1 ? '' : 's'} found, showing ${originSuggestions.items.length}.`
-    : destOpen
-      ? destSuggestions.items.length === 0
-        ? 'No matching destination stations found.'
-        : `${destSuggestions.total} reachable destination ${destSuggestions.total === 1 ? 'station' : 'stations'} found, showing ${destSuggestions.items.length}.`
-      : '';
+  const liveStatus = isNearMode
+    ? nearOpen && nearInput.trim().length >= 2
+      ? nearSuggestions.length === 0
+        ? 'No matching places in covered metros.'
+        : `${nearSuggestions.length} matching location${nearSuggestions.length === 1 ? '' : 's'} found.`
+      : ''
+    : originOpen
+      ? originSuggestions.items.length === 0
+        ? `No matching ${originNoun}s found.`
+        : `${originSuggestions.total} ${originNoun}${originSuggestions.total === 1 ? '' : 's'} found, showing ${originSuggestions.items.length}.`
+      : destOpen
+        ? destSuggestions.items.length === 0
+          ? 'No matching destination stations found.'
+          : `${destSuggestions.total} reachable destination ${destSuggestions.total === 1 ? 'station' : 'stations'} found, showing ${destSuggestions.items.length}.`
+        : '';
 
   const destEmptyContent = (
     <>
@@ -721,7 +1184,217 @@ export function TripLookup({
     </>
   );
 
-  const lookupPanelBody = (
+  const nearSafeActiveIdx =
+    nearActiveIdx >= 0 && nearActiveIdx < nearSuggestions.length
+      ? nearActiveIdx
+      : -1;
+  const nearActiveDescendant =
+    nearOpen && nearSafeActiveIdx >= 0
+      ? `lookup-near-opt-${nearSafeActiveIdx}`
+      : undefined;
+
+  const nearPanelBody = (
+    <>
+      <div class="lookup-near-row">
+        <div
+          ref={nearWrapRef}
+          class="lookup-field lookup-near-field"
+          onBlur={(e) => {
+            const related = e.relatedTarget as Node | null;
+            if (
+              nearWrapRef.current &&
+              related &&
+              !nearWrapRef.current.contains(related)
+            ) {
+              setNearOpen(false);
+              setNearActiveIdx(-1);
+            }
+          }}
+        >
+          <label for="lookup-near" class="lookup-label">
+            Neighborhood, ZIP, or landmark
+          </label>
+          <div class="lookup-input-wrap">
+            <input
+              ref={nearInputRef}
+              id="lookup-near"
+              type="text"
+              role="combobox"
+              aria-label="Neighborhood, ZIP, or landmark"
+              aria-expanded={nearOpen && nearSuggestions.length > 0}
+              aria-autocomplete="list"
+              aria-controls={
+                nearOpen && nearSuggestions.length > 0
+                  ? 'lookup-near-list'
+                  : undefined
+              }
+              aria-activedescendant={nearActiveDescendant}
+              autocomplete="off"
+              placeholder="ZIP or neighborhood..."
+              value={nearInput}
+              class="lookup-input lookup-input--near"
+              onFocus={() => {
+                ensureGeoIndexLoaded();
+                if (nearInput.trim().length >= 2) {
+                  setNearOpen(true);
+                  setNearActiveIdx(-1);
+                }
+              }}
+              onInput={(e) => {
+                const val = (e.currentTarget as HTMLInputElement).value;
+                setNearInput(val);
+                setSelectedNearPlace(null);
+                setNearOpen(val.trim().length >= 2);
+                setNearActiveIdx(-1);
+                setSubmitError('');
+                setGpsStatus('');
+                ensureGeoIndexLoaded();
+              }}
+              onKeyDown={handleNearKeyDown}
+            />
+            {nearInput && (
+              <button
+                type="button"
+                aria-label="Clear location"
+                onClick={() => {
+                  setNearInput('');
+                  setSelectedNearPlace(null);
+                  setNearOpen(false);
+                  setNearActiveIdx(-1);
+                  setSubmitError('');
+                  setGpsStatus('');
+                  nearInputRef.current?.focus();
+                }}
+                class="lookup-clear-btn"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+
+          {nearOpen && nearSuggestions.length > 0 && (
+            <div class="lookup-popover">
+              <div
+                id="lookup-near-list"
+                role="listbox"
+                aria-label="Matching places"
+                class="lookup-listbox"
+              >
+                {nearSuggestions.map((place, idx) => {
+                  const isHighlighted = idx === nearSafeActiveIdx;
+                  const regionLabel =
+                    REGION_META[place.region]?.label ?? place.region;
+                  return (
+                    <button
+                      key={`${place.region}-${place.kind}-${place.key}-${place.label}`}
+                      id={`lookup-near-opt-${idx}`}
+                      type="button"
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isHighlighted}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                      }}
+                      onClick={() => selectNearPlace(place)}
+                      onMouseMove={(e) => {
+                        if (
+                          nearSafeActiveIdx !== idx &&
+                          (e.movementX !== 0 || e.movementY !== 0)
+                        ) {
+                          setNearActiveIdx(idx);
+                        }
+                      }}
+                      class={`lookup-option${isHighlighted ? ' is-highlighted' : ''}`}
+                    >
+                      <span class="lookup-option-top">
+                        <span class="lookup-option-name">{place.label}</span>
+                        <span class="lookup-option-agency">{regionLabel}</span>
+                      </span>
+                      <span class="lookup-option-meta">
+                        <span class="lookup-city-pill">
+                          {formatPlaceOptionKind(place)}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleUseMyLocation}
+          disabled={gpsLocating}
+          class="lookup-gps-btn"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+            class="lookup-gps-icon"
+          >
+            <circle
+              cx="8"
+              cy="8"
+              r="5"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+            <path
+              d="M8 1v2M8 13v2M1 8h2M13 8h2"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>{gpsLocating ? 'Locating...' : 'Use my location'}</span>
+        </button>
+      </div>
+
+      {gpsStatus && (
+        <div role="status" class="lookup-gps-status">
+          {gpsStatus}
+        </div>
+      )}
+
+      {submitError && (
+        <div role="alert" class="lookup-error">
+          {submitError}
+        </div>
+      )}
+
+      <div class="lookup-hero-meta lookup-near-helper">
+        Find nearby stations (straight-line distance) &amp; transit convenience
+        across 10 metros
+      </div>
+
+      <div class="lookup-near-actions">
+        <button type="submit" disabled={!canSubmit} class="lookup-submit-btn">
+          Find Nearby Stations
+        </button>
+      </div>
+
+      <div class="lookup-examples" aria-label="Example locations across metros">
+        <span class="lookup-examples-label">Examples:</span>
+        <div class="lookup-examples-list">
+          {NEAR_EXAMPLES.map((ex) => (
+            <a key={ex.href} href={ex.href} class="lookup-example-chip">
+              {ex.label}
+            </a>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+
+  const lookupPanelBody = isNearMode ? (
+    nearPanelBody
+  ) : (
     <>
       <div class={isStationMode ? 'lookup-field' : `lookup-grid${compactCls}`}>
         <StationCombobox
@@ -732,8 +1405,8 @@ export function TripLookup({
           ariaLabel={isStationMode ? 'Station search' : 'From station'}
           placeholder={
             isStationMode
-              ? 'Chicago Union, NY Penn, SFO, Toronto Union...'
-              : 'Chicago Union, NY Penn, SFO...'
+              ? 'Station name or code...'
+              : 'SF, NYC, Chicago, DC...'
           }
           clearAriaLabel={
             isStationMode ? 'Clear station' : 'Clear origin station'
@@ -757,7 +1430,7 @@ export function TripLookup({
           }}
           onFocusInput={() => {
             setOriginOpen(true);
-            setOriginActiveIdx(originEditing ? 0 : -1);
+            setOriginActiveIdx(-1);
             setOriginNavigated(false);
           }}
           onClickInput={() => setOriginOpen(true)}
@@ -765,7 +1438,7 @@ export function TripLookup({
             setOriginInput(val);
             setOriginEditing(true);
             setOriginOpen(true);
-            setOriginActiveIdx(0);
+            setOriginActiveIdx(-1);
             setOriginNavigated(false);
             setSubmitError('');
             const qNorm = normalizeSearchText(val);
@@ -782,7 +1455,7 @@ export function TripLookup({
             setOriginInput('');
             setOriginEditing(true);
             setOriginOpen(true);
-            setOriginActiveIdx(0);
+            setOriginActiveIdx(-1);
             setOriginNavigated(false);
             setSubmitError('');
             originInputRef.current?.focus();
@@ -809,7 +1482,7 @@ export function TripLookup({
               optionIdPrefix="lookup-dest-opt"
               label="To"
               ariaLabel="To station"
-              placeholder="Baltimore Penn, Daly City, Union Sq..."
+              placeholder="Destination station..."
               clearAriaLabel="Clear destination station"
               inputValue={destInput}
               selectedSlug={destSlug}
@@ -831,7 +1504,7 @@ export function TripLookup({
               }}
               onFocusInput={() => {
                 setDestOpen(true);
-                setDestActiveIdx(destEditing ? 0 : -1);
+                setDestActiveIdx(-1);
                 setDestNavigated(false);
               }}
               onClickInput={() => setDestOpen(true)}
@@ -839,7 +1512,7 @@ export function TripLookup({
                 setDestInput(val);
                 setDestEditing(true);
                 setDestOpen(true);
-                setDestActiveIdx(0);
+                setDestActiveIdx(-1);
                 setDestNavigated(false);
                 setSubmitError('');
                 const qNorm = normalizeSearchText(val);
@@ -859,7 +1532,7 @@ export function TripLookup({
                 setDestInput('');
                 setDestEditing(true);
                 setDestOpen(true);
-                setDestActiveIdx(0);
+                setDestActiveIdx(-1);
                 setDestNavigated(false);
                 setSubmitError('');
                 destInputRef.current?.focus();
@@ -907,8 +1580,7 @@ export function TripLookup({
         <>
           <div class="lookup-hero-foot">
             <div class="lookup-hero-meta">
-              Search{' '}
-              {(totalStationCount ?? allStations.length).toLocaleString()}{' '}
+              Search {(liveTotalCount ?? allStations.length).toLocaleString()}{' '}
               fixed-route stations across 10 North American metros (47 official
               transit schedules), Amtrak &amp; Shinkansen
             </div>
@@ -946,6 +1618,13 @@ export function TripLookup({
       )}
     </>
   );
+
+  const activeTabId =
+    lookupTab === 'near'
+      ? 'tl-tab-near'
+      : lookupTab === 'station'
+        ? 'tl-tab-station'
+        : 'tl-tab-trip';
 
   return (
     <form
@@ -986,15 +1665,26 @@ export function TripLookup({
           >
             Station
           </button>
+          <button
+            ref={nearTabRef}
+            id="tl-tab-near"
+            type="button"
+            role="tab"
+            tabIndex={lookupTab === 'near' ? 0 : -1}
+            aria-selected={lookupTab === 'near'}
+            aria-controls="tl-panel-lookup"
+            onKeyDown={handleTabKeyDown}
+            onFocus={ensureGeoIndexLoaded}
+            class={`tl-tab${lookupTab === 'near' ? ' is-active' : ''}`}
+            onClick={() => switchLookupTab('near')}
+          >
+            Near Me
+          </button>
         </div>
       )}
 
       {!isCompact ? (
-        <div
-          id="tl-panel-lookup"
-          role="tabpanel"
-          aria-labelledby={isStationMode ? 'tl-tab-station' : 'tl-tab-trip'}
-        >
+        <div id="tl-panel-lookup" role="tabpanel" aria-labelledby={activeTabId}>
           {lookupPanelBody}
         </div>
       ) : (

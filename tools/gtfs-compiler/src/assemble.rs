@@ -20,8 +20,9 @@ use waitgrade_core::pareto::{
 };
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::shard_eval::{
-    evaluate_station_hub_from_shards, evaluate_station_summary_from_shards,
-    evaluate_trip_across_shards, HubShardEntry, TripShardEntry, DEFAULT_TRANSFER_UPGRADE_LIMIT,
+    evaluate_station_hub_from_shards, evaluate_station_summary_metrics_from_shards,
+    evaluate_trip_across_shards, HubShardEntry, StationSummaryMetrics, TripShardEntry,
+    DEFAULT_TRANSFER_UPGRADE_LIMIT,
 };
 use waitgrade_core::shard_io::{
     infer_na_tz_offset_from_coords, read_shard_capnp, write_shard_capnp,
@@ -359,15 +360,19 @@ struct RegistryEntry {
     is_featured: bool,
     destination_count: usize,
     weekday_trips: usize,
+    lat: Option<f64>,
+    lon: Option<f64>,
     wd_grade: Option<DisplayGrade>,
     we_grade: Option<DisplayGrade>,
+    wd_h_eff: Option<f64>,
+    we_h_eff: Option<f64>,
     aliases: BTreeSet<String>,
 }
 
-fn pick_summary_grades_from_best_by_tier(
+fn pick_summary_metrics_from_best_by_tier(
     best: &BestByTier,
     rows: &[StationDestinationRow],
-) -> (Option<DisplayGrade>, Option<DisplayGrade>) {
+) -> StationSummaryMetrics {
     let tier_winners: Vec<&TierWinner> = [
         best.urban.as_ref(),
         best.regional.as_ref(),
@@ -397,9 +402,27 @@ fn pick_summary_grades_from_best_by_tier(
                         .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
                         .unwrap_or(Ordering::Equal)
                 })
+                .then_with(|| {
+                    a.we_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.we_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+                .then_with(|| a.destination.cmp(&b.destination))
         });
         if let Some(top) = pool.first() {
-            return (Some(top.wd_grade), Some(top.we_grade));
+            return StationSummaryMetrics {
+                wd_grade: Some(top.wd_grade),
+                we_grade: Some(top.we_grade),
+                wd_h_eff: top
+                    .wd_h_eff
+                    .filter(|v| v.is_finite())
+                    .map(|v| round_to(v, 1)),
+                we_h_eff: top
+                    .we_h_eff
+                    .filter(|v| v.is_finite())
+                    .map(|v| round_to(v, 1)),
+            };
         }
     }
 
@@ -421,13 +444,31 @@ fn pick_summary_grades_from_best_by_tier(
                         .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
                         .unwrap_or(Ordering::Equal)
                 })
+                .then_with(|| {
+                    a.we_h_eff
+                        .unwrap_or(f64::INFINITY)
+                        .partial_cmp(&b.we_h_eff.unwrap_or(f64::INFINITY))
+                        .unwrap_or(Ordering::Equal)
+                })
+                .then_with(|| a.dest_slug.cmp(&b.dest_slug))
         });
         if let Some(top) = pool.first() {
-            return (Some(top.wd_grade), Some(top.we_grade));
+            return StationSummaryMetrics {
+                wd_grade: Some(top.wd_grade),
+                we_grade: Some(top.we_grade),
+                wd_h_eff: top
+                    .wd_h_eff
+                    .filter(|v| v.is_finite())
+                    .map(|v| round_to(v, 1)),
+                we_h_eff: top
+                    .we_h_eff
+                    .filter(|v| v.is_finite())
+                    .map(|v| round_to(v, 1)),
+            };
         }
     }
 
-    (None, None)
+    StationSummaryMetrics::default()
 }
 
 fn dep_spec_to_minutes(spec: &PiecewiseDepSpec) -> Vec<f64> {
@@ -1103,7 +1144,7 @@ struct CuratedMetaEntry {
     trip_count: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SiteIndexStationOut {
     code: String,
@@ -1164,6 +1205,257 @@ struct SiteIndexOut {
     feed_graph: BTreeMap<String, Vec<String>>,
     stations: Vec<SiteIndexStationOut>,
     featured_trips: Vec<SiteIndexTripOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClientRegionShardMetaOut {
+    station_count: usize,
+    search_file: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClientSiteIndexOut<'a> {
+    generated_at: &'a str,
+    spec_version: &'static str,
+    total_station_count: usize,
+    feed_meta: &'a BTreeMap<String, FeedMetaEntry>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    curated_meta: &'a Vec<CuratedMetaEntry>,
+    feed_graph: &'a BTreeMap<String, Vec<String>>,
+    regions: BTreeMap<RegionId, ClientRegionShardMetaOut>,
+    stations: Vec<SiteIndexStationOut>,
+    featured_trips: &'a [SiteIndexTripOut],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RegionSearchFileOut<'a> {
+    generated_at: &'a str,
+    spec_version: &'static str,
+    region: RegionId,
+    stations: Vec<SiteIndexStationOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeoBboxOut {
+    min_lat: f64,
+    max_lat: f64,
+    min_lon: f64,
+    max_lon: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeoRegionMetaOut {
+    bbox: GeoBboxOut,
+    stop_count: usize,
+    stops_file: String,
+    places_file: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeoIndexOut<'a> {
+    generated_at: &'a str,
+    spec_version: &'static str,
+    regions: BTreeMap<RegionId, GeoRegionMetaOut>,
+    #[serde(rename = "zip3ToRegion")]
+    zip3_to_region: BTreeMap<String, RegionId>,
+    #[serde(rename = "fsa1ToRegions")]
+    fsa1_to_regions: BTreeMap<String, Vec<RegionId>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeoStopEntryOut {
+    slug: String,
+    code: String,
+    name: String,
+    city: String,
+    location: String,
+    region: RegionId,
+    lat: f64,
+    lon: f64,
+    modes: Vec<ModeCode>,
+    services: Vec<String>,
+    feeds: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wd_grade: Option<DisplayGrade>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    we_grade: Option<DisplayGrade>,
+    #[serde(rename = "wdHEff", skip_serializing_if = "Option::is_none")]
+    wd_h_eff: Option<f64>,
+    #[serde(rename = "weHEff", skip_serializing_if = "Option::is_none")]
+    we_h_eff: Option<f64>,
+    weekday_trips: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeoRegionStopsFileOut<'a> {
+    generated_at: &'a str,
+    spec_version: &'static str,
+    region: RegionId,
+    stops: Vec<GeoStopEntryOut>,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum GeoPlaceKind {
+    Zip,
+    Fsa,
+    Neighborhood,
+    City,
+    Landmark,
+}
+
+impl GeoPlaceKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::Fsa => "fsa",
+            Self::Neighborhood => "neighborhood",
+            Self::City => "city",
+            Self::Landmark => "landmark",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim() {
+            "zip" => Ok(Self::Zip),
+            "fsa" => Ok(Self::Fsa),
+            "neighborhood" => Ok(Self::Neighborhood),
+            "city" => Ok(Self::City),
+            "landmark" => Ok(Self::Landmark),
+            other => Err(format!("unknown geo place kind: {other}")),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeoPlaceEntryOut {
+    kind: GeoPlaceKind,
+    key: String,
+    label: String,
+    region: RegionId,
+    lat: f64,
+    lon: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aliases: Option<Vec<String>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeoRegionPlacesFileOut<'a> {
+    generated_at: &'a str,
+    spec_version: &'static str,
+    region: RegionId,
+    places: Vec<GeoPlaceEntryOut>,
+}
+
+fn parse_region_id(raw: &str) -> Result<RegionId, String> {
+    match raw.trim() {
+        "bay-area" => Ok(RegionId::BayArea),
+        "nyc" => Ok(RegionId::Nyc),
+        "chicago" => Ok(RegionId::Chicago),
+        "boston" => Ok(RegionId::Boston),
+        "dc-baltimore" => Ok(RegionId::DcBaltimore),
+        "philadelphia" => Ok(RegionId::Philadelphia),
+        "los-angeles" => Ok(RegionId::LosAngeles),
+        "toronto" => Ok(RegionId::Toronto),
+        "seattle" => Ok(RegionId::Seattle),
+        "montreal" => Ok(RegionId::Montreal),
+        "national" => Ok(RegionId::National),
+        "japan" => Ok(RegionId::Japan),
+        other => Err(format!("unknown region id in places TSV: {other}")),
+    }
+}
+
+fn parse_places_tsv(path: &Path) -> Result<Vec<GeoPlaceEntryOut>, String> {
+    let raw = fs::read_to_string(path)
+        .map_err(|e| format!("failed reading places TSV {}: {e}", path.display()))?;
+    let mut out = Vec::new();
+    for (idx, line) in raw.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 6 {
+            return Err(format!(
+                "{}:{}: expected at least 6 tab-separated columns, found {}",
+                path.display(),
+                idx + 1,
+                cols.len()
+            ));
+        }
+        if idx == 0 && cols[0].trim() == "kind" && cols[1].trim() == "key" {
+            continue;
+        }
+        let kind = GeoPlaceKind::parse(cols[0])?;
+        let key = cols[1].trim().to_string();
+        let label = cols[2].trim().to_string();
+        if key.is_empty() || label.is_empty() {
+            return Err(format!(
+                "{}:{}: empty key or label in places TSV",
+                path.display(),
+                idx + 1
+            ));
+        }
+        let region = parse_region_id(cols[3])?;
+        let lat: f64 = cols[4].trim().parse().map_err(|e| {
+            format!(
+                "{}:{}: invalid lat '{}': {e}",
+                path.display(),
+                idx + 1,
+                cols[4]
+            )
+        })?;
+        let lon: f64 = cols[5].trim().parse().map_err(|e| {
+            format!(
+                "{}:{}: invalid lon '{}': {e}",
+                path.display(),
+                idx + 1,
+                cols[5]
+            )
+        })?;
+        if !is_valid_coord(lat, lon) {
+            return Err(format!(
+                "{}:{}: out-of-range coordinate ({lat}, {lon})",
+                path.display(),
+                idx + 1
+            ));
+        }
+        let aliases = cols.get(6).and_then(|raw_aliases| {
+            let mut list = Vec::new();
+            let mut seen = HashSet::new();
+            for part in raw_aliases.split('|') {
+                let clean = part.trim();
+                if !clean.is_empty() && seen.insert(clean.to_string()) {
+                    list.push(clean.to_string());
+                }
+            }
+            if list.is_empty() {
+                None
+            } else {
+                Some(list)
+            }
+        });
+        out.push(GeoPlaceEntryOut {
+            kind,
+            key,
+            label,
+            region,
+            lat: round_to(lat, 5),
+            lon: round_to(lon, 5),
+            aliases,
+        });
+    }
+    Ok(out)
 }
 
 const PROJECT_DISCLAIMER_TEXT: &str = "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by any transit agency. Grades reflect published schedules only, not real-time operations.";
@@ -1534,7 +1826,7 @@ pub fn run_compile(
     out_root: &Path,
     target_date: &str,
 ) -> Result<(), String> {
-    run_compile_with_feed_state(config, input, out_root, target_date, None)
+    run_compile_with_options(config, input, out_root, target_date, None, None)
 }
 
 pub fn run_compile_with_feed_state(
@@ -1544,7 +1836,22 @@ pub fn run_compile_with_feed_state(
     target_date: &str,
     feed_state_path: Option<&Path>,
 ) -> Result<(), String> {
+    run_compile_with_options(config, input, out_root, target_date, feed_state_path, None)
+}
+
+pub fn run_compile_with_options(
+    config: &LoadedDataConfig,
+    input: CompileInput<'_>,
+    out_root: &Path,
+    target_date: &str,
+    feed_state_path: Option<&Path>,
+    places_path: Option<&Path>,
+) -> Result<(), String> {
     let feed_state_map = load_feed_state_map(feed_state_path);
+    let places = match places_path {
+        Some(path) => Some(parse_places_tsv(path)?),
+        None => None,
+    };
     let parent = out_root
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -1571,6 +1878,7 @@ pub fn run_compile_with_feed_state(
         base_name,
         target_date,
         &feed_state_map,
+        places.as_deref(),
     );
     if let Err(err) = res {
         let _ = fs::remove_dir_all(&staging_root);
@@ -1616,6 +1924,7 @@ fn run_compile_staged(
     display_dir_name: &str,
     target_date: &str,
     feed_state_map: &HashMap<String, AgencyFeedHealthOut>,
+    places_input: Option<&[GeoPlaceEntryOut]>,
 ) -> Result<(), String> {
     let t_start = Instant::now();
     let mode_label = match input {
@@ -1696,6 +2005,8 @@ fn run_compile_staged(
     fs::create_dir_all(out_root.join("feeds")).map_err(|e| format!("mkdir feeds: {e}"))?;
     fs::create_dir_all(out_root.join("agencies")).map_err(|e| format!("mkdir agencies: {e}"))?;
     fs::create_dir_all(out_root.join("lines")).map_err(|e| format!("mkdir lines: {e}"))?;
+    fs::create_dir_all(out_root.join("regions")).map_err(|e| format!("mkdir regions: {e}"))?;
+    fs::create_dir_all(out_root.join("geo")).map_err(|e| format!("mkdir geo: {e}"))?;
 
     let feed_cfg_map: HashMap<&str, &FeedDataConfig> =
         config.feeds.iter().map(|f| (f.id.as_str(), f)).collect();
@@ -1772,8 +2083,12 @@ fn run_compile_staged(
                 is_featured: cw.is_featured.unwrap_or(false),
                 destination_count: 0,
                 weekday_trips: 0,
+                lat: None,
+                lon: None,
                 wd_grade: None,
                 we_grade: None,
+                wd_h_eff: None,
+                we_h_eff: None,
                 aliases: BTreeSet::new(),
             };
 
@@ -1856,8 +2171,12 @@ fn run_compile_staged(
                 is_featured: st.is_featured,
                 destination_count: dest_count,
                 weekday_trips: st.weekday_trips,
+                lat: None,
+                lon: None,
                 wd_grade: None,
                 we_grade: None,
+                wd_h_eff: None,
+                we_h_eff: None,
                 aliases: BTreeSet::new(),
             };
             if let Some(aliases) = &st.aliases {
@@ -1951,8 +2270,12 @@ fn run_compile_staged(
                 is_featured: false,
                 destination_count: 0,
                 weekday_trips: 0,
+                lat: None,
+                lon: None,
                 wd_grade: None,
                 we_grade: None,
+                wd_h_eff: None,
+                we_h_eff: None,
                 aliases: BTreeSet::new(),
             };
             register_alias(
@@ -2154,14 +2477,24 @@ fn run_compile_staged(
             continue;
         }
         let mut derived_modes = BTreeSet::<ModeCode>::new();
+        let mut lat_sum = 0.0_f64;
+        let mut lon_sum = 0.0_f64;
+        let mut coord_count = 0_usize;
         for (f_id, stop_ids) in &entry.feed_stops {
             let mut found_for_feed = false;
-            if let (Some(stop_modes), Some(stop_map)) =
-                (multimodal_stop_modes.get(f_id), shard_stop_lookup.get(f_id))
+            if let (Some(sh), Some(stop_map)) = (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
             {
+                let stop_modes = multimodal_stop_modes.get(f_id);
                 for sid in stop_ids {
                     if let Some(&s_idx) = stop_map.get(sid) {
-                        if let Some(modes_at_stop) = stop_modes.get(s_idx) {
+                        if let Some(st) = sh.stops.get(s_idx) {
+                            if is_valid_coord(st.lat, st.lon) {
+                                lat_sum += st.lat;
+                                lon_sum += st.lon;
+                                coord_count += 1;
+                            }
+                        }
+                        if let Some(modes_at_stop) = stop_modes.and_then(|v| v.get(s_idx)) {
                             if !modes_at_stop.is_empty() {
                                 derived_modes.extend(modes_at_stop.iter().copied());
                                 found_for_feed = true;
@@ -2178,6 +2511,14 @@ fn run_compile_staged(
         }
         if !derived_modes.is_empty() {
             entry.modes = derived_modes;
+        }
+        if coord_count > 0 {
+            let avg_lat = round_to(lat_sum / coord_count as f64, 5);
+            let avg_lon = round_to(lon_sum / coord_count as f64, 5);
+            if is_valid_coord(avg_lat, avg_lon) {
+                entry.lat = Some(avg_lat);
+                entry.lon = Some(avg_lon);
+            }
         }
     }
 
@@ -2473,10 +2814,11 @@ fn run_compile_staged(
 
     for entry in &mut registry {
         if let Some(snap) = station_snapshots.get(&entry.slug) {
-            let (wd_g, we_g) =
-                pick_summary_grades_from_best_by_tier(&snap.best_by_tier, &snap.destinations);
-            entry.wd_grade = wd_g;
-            entry.we_grade = we_g;
+            let m = pick_summary_metrics_from_best_by_tier(&snap.best_by_tier, &snap.destinations);
+            entry.wd_grade = m.wd_grade;
+            entry.we_grade = m.we_grade;
+            entry.wd_h_eff = m.wd_h_eff;
+            entry.we_h_eff = m.we_h_eff;
         }
     }
 
@@ -2487,8 +2829,7 @@ fn run_compile_staged(
         .map(|(i, _)| i)
         .collect();
 
-    type StationGradePair = (Option<DisplayGrade>, Option<DisplayGrade>);
-    let extra_grades: Vec<(usize, StationGradePair)> = non_snap_indices
+    let extra_grades: Vec<(usize, StationSummaryMetrics)> = non_snap_indices
         .par_iter()
         .filter_map(|&idx| {
             let entry = &registry[idx];
@@ -2507,14 +2848,16 @@ fn run_compile_staged(
             }
             Some((
                 idx,
-                evaluate_station_summary_from_shards(&entry.slug, &entries),
+                evaluate_station_summary_metrics_from_shards(&entry.slug, &entries),
             ))
         })
         .collect();
 
-    for (idx, (wd_g, we_g)) in extra_grades {
-        registry[idx].wd_grade = wd_g;
-        registry[idx].we_grade = we_g;
+    for (idx, m) in extra_grades {
+        registry[idx].wd_grade = m.wd_grade;
+        registry[idx].we_grade = m.we_grade;
+        registry[idx].wd_h_eff = m.wd_h_eff;
+        registry[idx].we_h_eff = m.we_h_eff;
     }
 
     let fmt_dur_rust = |mins: f64| -> String {
@@ -2773,6 +3116,222 @@ fn run_compile_staged(
     };
     let idx_bytes = to_js_json_bytes(&index)?;
     write_json("index.json", &idx_bytes, 5 * 1024 * 1024)?;
+
+    let mut featured_client_stations = Vec::<SiteIndexStationOut>::new();
+    let mut region_search_stations = BTreeMap::<RegionId, Vec<SiteIndexStationOut>>::new();
+    for st in &index.stations {
+        let mut client_st = st.clone();
+        client_st.feed_stops = None;
+        if client_st.is_featured {
+            featured_client_stations.push(client_st.clone());
+        }
+        let reg_id = client_st.region.unwrap_or(RegionId::National);
+        region_search_stations
+            .entry(reg_id)
+            .or_default()
+            .push(client_st);
+    }
+
+    let mut client_regions = BTreeMap::<RegionId, ClientRegionShardMetaOut>::new();
+    for (reg_id, reg_stations) in region_search_stations {
+        let search_rel = format!("regions/{}.search.json", region_slug(reg_id));
+        client_regions.insert(
+            reg_id,
+            ClientRegionShardMetaOut {
+                station_count: reg_stations.len(),
+                search_file: search_rel.clone(),
+            },
+        );
+        let search_payload = RegionSearchFileOut {
+            generated_at: &generated_at,
+            spec_version: "0.3",
+            region: reg_id,
+            stations: reg_stations,
+        };
+        let search_bytes = to_js_json_bytes(&search_payload)?;
+        write_json(&search_rel, &search_bytes, 400 * 1024)?;
+    }
+
+    let client_index = ClientSiteIndexOut {
+        generated_at: &generated_at,
+        spec_version: "0.3",
+        total_station_count: index.stations.len(),
+        feed_meta: &index.feed_meta,
+        curated_meta: &index.curated_meta,
+        feed_graph: &index.feed_graph,
+        regions: client_regions,
+        stations: featured_client_stations,
+        featured_trips: &index.featured_trips,
+    };
+    let client_idx_bytes = to_js_json_bytes(&client_index)?;
+    write_json("client-index.json", &client_idx_bytes, 500 * 1024)?;
+
+    let mut geo_stops_by_region = BTreeMap::<RegionId, Vec<&RegistryEntry>>::new();
+    for r in &registry {
+        if let (Some(lat), Some(lon)) = (r.lat, r.lon) {
+            if is_valid_coord(lat, lon) {
+                geo_stops_by_region.entry(r.region).or_default().push(r);
+            }
+        }
+    }
+
+    let mut geo_regions_meta = BTreeMap::<RegionId, GeoRegionMetaOut>::new();
+    for (&reg_id, reg_entries) in &geo_stops_by_region {
+        let mut min_lat = f64::INFINITY;
+        let mut max_lat = f64::NEG_INFINITY;
+        let mut min_lon = f64::INFINITY;
+        let mut max_lon = f64::NEG_INFINITY;
+        let mut stops = Vec::with_capacity(reg_entries.len());
+
+        for r in reg_entries {
+            let (Some(lat), Some(lon)) = (r.lat, r.lon) else {
+                continue;
+            };
+            min_lat = min_lat.min(lat);
+            max_lat = max_lat.max(lat);
+            min_lon = min_lon.min(lon);
+            max_lon = max_lon.max(lon);
+            let sorted_feed_keys: Vec<String> = r.feed_stops.keys().cloned().collect();
+            let feeds = if sorted_feed_keys.is_empty() {
+                vec!["curated".to_string()]
+            } else {
+                sorted_feed_keys
+            };
+            stops.push(GeoStopEntryOut {
+                slug: r.slug.clone(),
+                code: r.code.clone(),
+                name: r.name.clone(),
+                city: r.city.clone(),
+                location: r.location.clone(),
+                region: r.region,
+                lat,
+                lon,
+                modes: r.modes.iter().copied().collect(),
+                services: r.services.iter().cloned().collect(),
+                feeds,
+                wd_grade: r.wd_grade,
+                we_grade: r.we_grade,
+                wd_h_eff: r.wd_h_eff.filter(|v| v.is_finite()),
+                we_h_eff: r.we_h_eff.filter(|v| v.is_finite()),
+                weekday_trips: r.weekday_trips,
+            });
+        }
+
+        if stops.is_empty() {
+            continue;
+        }
+        let slug = region_slug(reg_id);
+        let stops_rel = format!("geo/{slug}.stops.json");
+        let places_rel = format!("geo/{slug}.places.json");
+        let stop_count = stops.len();
+
+        let stops_payload = GeoRegionStopsFileOut {
+            generated_at: &generated_at,
+            spec_version: "0.3",
+            region: reg_id,
+            stops,
+        };
+        let stops_bytes = to_js_json_bytes(&stops_payload)?;
+        write_json(&stops_rel, &stops_bytes, 300 * 1024)?;
+
+        geo_regions_meta.insert(
+            reg_id,
+            GeoRegionMetaOut {
+                bbox: GeoBboxOut {
+                    min_lat: round_to(min_lat, 5),
+                    max_lat: round_to(max_lat, 5),
+                    min_lon: round_to(min_lon, 5),
+                    max_lon: round_to(max_lon, 5),
+                },
+                stop_count,
+                stops_file: stops_rel,
+                places_file: places_rel,
+            },
+        );
+    }
+
+    let mut places_by_region = BTreeMap::<RegionId, Vec<GeoPlaceEntryOut>>::new();
+    let mut zip3_counts = BTreeMap::<String, HashMap<RegionId, usize>>::new();
+    let mut fsa1_sets = BTreeMap::<String, BTreeSet<RegionId>>::new();
+
+    if let Some(places) = places_input {
+        for p in places {
+            if !geo_regions_meta.contains_key(&p.region) {
+                continue;
+            }
+            if p.kind == GeoPlaceKind::Zip
+                && p.key.len() >= 3
+                && p.key.as_bytes()[..3].iter().all(u8::is_ascii_digit)
+            {
+                let zip3 = p.key[..3].to_string();
+                *zip3_counts
+                    .entry(zip3)
+                    .or_default()
+                    .entry(p.region)
+                    .or_insert(0) += 1;
+            } else if p.kind == GeoPlaceKind::Fsa {
+                if let Some(first) = p.key.chars().next() {
+                    if first.is_ascii_alphabetic() {
+                        fsa1_sets
+                            .entry(first.to_ascii_uppercase().to_string())
+                            .or_default()
+                            .insert(p.region);
+                    }
+                }
+            }
+            places_by_region
+                .entry(p.region)
+                .or_default()
+                .push(p.clone());
+        }
+    }
+
+    for (&reg_id, meta) in &geo_regions_meta {
+        let mut places = places_by_region.remove(&reg_id).unwrap_or_default();
+        places.sort_by(|a, b| {
+            a.kind
+                .as_str()
+                .cmp(b.kind.as_str())
+                .then_with(|| a.key.cmp(&b.key))
+                .then_with(|| a.label.cmp(&b.label))
+        });
+        let places_payload = GeoRegionPlacesFileOut {
+            generated_at: &generated_at,
+            spec_version: "0.3",
+            region: reg_id,
+            places,
+        };
+        let places_bytes = to_js_json_bytes(&places_payload)?;
+        write_json(&meta.places_file, &places_bytes, 150 * 1024)?;
+    }
+
+    let mut zip3_to_region = BTreeMap::<String, RegionId>::new();
+    for (zip3, counts) in zip3_counts {
+        if let Some((&winner, _)) = counts.iter().max_by(|(ra, ca), (rb, cb)| {
+            ca.cmp(cb)
+                .then_with(|| (**rb == RegionId::National).cmp(&(**ra == RegionId::National)))
+                .then_with(|| region_slug(**rb).cmp(region_slug(**ra)))
+        }) {
+            zip3_to_region.insert(zip3, winner);
+        }
+    }
+
+    let mut fsa1_to_regions = BTreeMap::<String, Vec<RegionId>>::new();
+    for (fsa1, set) in fsa1_sets {
+        let mut list: Vec<RegionId> = set.into_iter().collect();
+        list.sort_by(|a, b| region_slug(*a).cmp(region_slug(*b)));
+        fsa1_to_regions.insert(fsa1, list);
+    }
+
+    let geo_index = GeoIndexOut {
+        generated_at: &generated_at,
+        spec_version: "0.3",
+        regions: geo_regions_meta,
+        zip3_to_region,
+        fsa1_to_regions,
+    };
+    let geo_index_bytes = to_js_json_bytes(&geo_index)?;
+    write_json("geo/index.json", &geo_index_bytes, 50 * 1024)?;
 
     let mut feeds_by_station_slug = HashMap::<&str, HashSet<&str>>::with_capacity(registry.len());
     let mut stations_by_feed = HashMap::<&str, Vec<&RegistryEntry>>::new();
@@ -3259,6 +3818,44 @@ mod tests {
         preserve_existing_changelog(&out_dir, &staging_dir).expect("preserve");
         let copied = fs::read(staging_dir.join("changelog.json")).expect("read staged changelog");
         assert_eq!(copied, expected);
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn parse_places_tsv_handles_aliases_and_rejects_bad_coords() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let tmp_root = std::env::temp_dir().join(format!("wg-places-tsv-{nanos}"));
+        fs::create_dir_all(&tmp_root).expect("mkdir");
+        let good = tmp_root.join("good.tsv");
+        fs::write(
+            &good,
+            "kind\tkey\tlabel\tregion\tlat\tlon\taliases\n\
+             neighborhood\tmission-district\tMission District · San Francisco, CA\tbay-area\t37.759934\t-122.419142\tSF Mission|SF Mission|Mission\n\
+             zip\t94110\t94110 · San Francisco, CA\tbay-area\t37.75002\t-122.41520\t\n",
+        )
+        .expect("write good tsv");
+        let parsed = parse_places_tsv(&good).expect("parse good tsv");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].kind, GeoPlaceKind::Neighborhood);
+        assert_eq!(parsed[0].lat, 37.75993);
+        assert_eq!(
+            parsed[0].aliases,
+            Some(vec!["SF Mission".to_string(), "Mission".to_string()])
+        );
+        assert_eq!(parsed[1].aliases, None);
+
+        let bad = tmp_root.join("bad.tsv");
+        fs::write(
+            &bad,
+            "kind\tkey\tlabel\tregion\tlat\tlon\taliases\n\
+             zip\t00000\tNull Island\tbay-area\t0.0\t0.0\t\n",
+        )
+        .expect("write bad tsv");
+        assert!(parse_places_tsv(&bad).is_err());
 
         let _ = fs::remove_dir_all(&tmp_root);
     }

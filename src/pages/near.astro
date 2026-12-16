@@ -1,0 +1,39 @@
+---
+import {getSiteIndex} from '../data/local.js';
+import {NearExplorer} from '../islands/NearExplorer.tsx';
+import {toLookupStationOption} from '../islands/client-index.js';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+export const prerender = true;
+
+const index = getSiteIndex();
+const featuredStations = index.stations
+  .filter((s) => s.isFeatured)
+  .map(toLookupStationOption);
+const lookupTrips = index.featuredTrips.map((t) => ({
+  originSlug: t.originSlug,
+  destSlug: t.destSlug,
+}));
+---
+
+<BaseLayout
+  title="Stations Near Me — WaitGrade"
+  description="Find fixed-route rail, metro, light rail, BRT, and ferry stations near any neighborhood, ZIP code, or landmark with straight-line distance and WaitGrade frequency grades."
+  activeNav="none"
+>
+  <div class="container-wide page-main">
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">Near Me</span>
+    </nav>
+
+    <NearExplorer
+      client:load
+      stations={featuredStations}
+      trips={lookupTrips}
+      feedGraph={index.feedGraph}
+      feedMeta={index.feedMeta}
+    />
+  </div>
+</BaseLayout>

@@ -15,11 +15,21 @@ import type {
   AgencyLineSummary,
   AgencyReportSnapshot,
   ChangelogData,
+  ClientRegionShardMeta,
+  ClientSiteIndex,
+  ClientSiteStation,
   DisplayGrade,
   DistanceTier,
+  GeoIndex,
+  GeoRegionMeta,
+  GeoRegionPlacesFile,
+  GeoRegionStopsFile,
+  GeoStopEntry,
   LineReportSnapshot,
   LineStopGradeRow,
   OdDayEvaluation,
+  RegionId,
+  RegionSearchFile,
   ServiceTierEvaluation,
   SiteIndex,
   StationDestinationRow,
@@ -2608,3 +2618,246 @@ export const VISUAL_LINE_REPORTS: Readonly<Record<string, LineReportSnapshot>> =
       stops: CALTRAIN_MAINLINE_STOPS,
     },
   };
+
+function stripFeedStops(
+  station: SiteIndex['stations'][number],
+): ClientSiteStation {
+  const {feedStops: _omit, ...rest} = station;
+  return rest;
+}
+
+const REGION_SEARCH_FILES_MUT: Record<string, RegionSearchFile> = {};
+const CLIENT_REGIONS_META: Partial<Record<RegionId, ClientRegionShardMeta>> =
+  {};
+
+for (const st of VISUAL_SITE_INDEX.stations) {
+  const reg = st.region;
+  if (!reg) {
+    continue;
+  }
+  const clean = stripFeedStops(st);
+  const existing = REGION_SEARCH_FILES_MUT[reg];
+  if (existing) {
+    existing.stations.push(clean);
+  } else {
+    REGION_SEARCH_FILES_MUT[reg] = {
+      generatedAt: VISUAL_FIXED_NOW_ISO,
+      specVersion: '0.3',
+      region: reg,
+      stations: [clean],
+    };
+  }
+}
+
+for (const [reg, file] of Object.entries(REGION_SEARCH_FILES_MUT)) {
+  CLIENT_REGIONS_META[reg as RegionId] = {
+    stationCount: file.stations.length,
+    searchFile: `regions/${reg}.search.json`,
+  };
+}
+
+export const VISUAL_REGION_SEARCH_FILES: Readonly<
+  Record<string, RegionSearchFile>
+> = REGION_SEARCH_FILES_MUT;
+
+export const VISUAL_CLIENT_SITE_INDEX: ClientSiteIndex = {
+  generatedAt: VISUAL_FIXED_NOW_ISO,
+  specVersion: '0.3',
+  totalStationCount: VISUAL_SITE_INDEX.stations.length,
+  feedMeta: VISUAL_SITE_INDEX.feedMeta,
+  curatedMeta: VISUAL_SITE_INDEX.curatedMeta,
+  feedGraph: VISUAL_SITE_INDEX.feedGraph,
+  regions: CLIENT_REGIONS_META,
+  stations: VISUAL_SITE_INDEX.stations
+    .filter((s) => s.isFeatured)
+    .map(stripFeedStops),
+  featuredTrips: VISUAL_SITE_INDEX.featuredTrips,
+};
+
+const VISUAL_GEO_METRICS: Readonly<
+  Record<
+    string,
+    {
+      readonly lat: number;
+      readonly lon: number;
+      readonly wdHEff: number | null;
+      readonly weHEff: number | null;
+    }
+  >
+> = {
+  'ussfo-embr': {lat: 37.79, lon: -122.397, wdHEff: 5.0, weHEff: 12.0},
+  'ussfo-4th': {lat: 37.779, lon: -122.395, wdHEff: 18.4, weHEff: 32.0},
+  'ussfo-daly': {lat: 37.706, lon: -122.469, wdHEff: 5.0, weHEff: 12.0},
+  'ussfo-mlbr': {lat: 37.6, lon: -122.387, wdHEff: 8.5, weHEff: 12.0},
+  'ussfo-sfo': {lat: 37.616, lon: -122.392, wdHEff: 8.5, weHEff: 12.0},
+  'ussfo-bway': {lat: 37.588, lon: -122.363, wdHEff: null, weHEff: 48.0},
+  'ussjc-pao': {lat: 37.443, lon: -122.165, wdHEff: 18.4, weHEff: 32.0},
+  'ussjc-snv': {lat: 37.378, lon: -122.031, wdHEff: 26.5, weHEff: 45.0},
+  'ussjc-dir': {lat: 37.33, lon: -121.902, wdHEff: 14.5, weHEff: 28.0},
+  'usoak-12th': {lat: 37.804, lon: -122.272, wdHEff: 6.0, weHEff: 14.0},
+  'usoak-19th': {lat: 37.808, lon: -122.269, wdHEff: 6.0, weHEff: 14.0},
+  'usoak-mcar': {lat: 37.829, lon: -122.267, wdHEff: 5.5, weHEff: 12.0},
+  'usoak-jls': {lat: 37.795, lon: -122.279, wdHEff: 24.0, weHEff: 45.0},
+  'usnyc-nyp': {lat: 40.75, lon: -73.993, wdHEff: 4.0, weHEff: 6.5},
+  'usphl-phl': {lat: 39.956, lon: -75.182, wdHEff: 22.0, weHEff: 28.0},
+  'usamr-gnb': {lat: 40.301, lon: -79.547, wdHEff: 720.0, weHEff: 720.0},
+};
+
+const GEO_STOPS_MUT: Record<string, GeoRegionStopsFile> = {};
+for (const st of VISUAL_SITE_INDEX.stations) {
+  const geo = VISUAL_GEO_METRICS[st.slug];
+  if (!geo || !st.region || st.region === 'japan') {
+    continue;
+  }
+  const entry: GeoStopEntry = {
+    slug: st.slug,
+    code: st.code,
+    name: st.name,
+    city: st.city,
+    location: st.location,
+    region: st.region,
+    lat: geo.lat,
+    lon: geo.lon,
+    modes: st.modes,
+    services: st.services,
+    feeds: st.feeds ?? [],
+    wdGrade: st.wdGrade,
+    weGrade: st.weGrade,
+    wdHEff: geo.wdHEff,
+    weHEff: geo.weHEff,
+    weekdayTrips: st.weekdayTrips,
+  };
+  const existing = GEO_STOPS_MUT[st.region];
+  if (existing) {
+    existing.stops.push(entry);
+  } else {
+    GEO_STOPS_MUT[st.region] = {
+      generatedAt: VISUAL_FIXED_NOW_ISO,
+      specVersion: '0.3',
+      region: st.region,
+      stops: [entry],
+    };
+  }
+}
+
+export const VISUAL_GEO_STOPS: Readonly<Record<string, GeoRegionStopsFile>> =
+  GEO_STOPS_MUT;
+
+export const VISUAL_GEO_PLACES: Readonly<Record<string, GeoRegionPlacesFile>> =
+  {
+    'bay-area': {
+      generatedAt: VISUAL_FIXED_NOW_ISO,
+      specVersion: '0.3',
+      region: 'bay-area',
+      places: [
+        {
+          kind: 'zip',
+          key: '94105',
+          label: '94105 (Rincon Hill / Embarcadero)',
+          region: 'bay-area',
+          lat: 37.785,
+          lon: -122.396,
+          aliases: ['Embarcadero', 'Rincon Hill'],
+        },
+        {
+          kind: 'zip',
+          key: '94110',
+          label: '94110 (Mission)',
+          region: 'bay-area',
+          lat: 37.752,
+          lon: -122.415,
+          aliases: ['Mission', 'SF Mission'],
+        },
+        {
+          kind: 'zip',
+          key: '94612',
+          label: '94612 (Downtown Oakland)',
+          region: 'bay-area',
+          lat: 37.805,
+          lon: -122.271,
+          aliases: ['Oakland', 'Downtown Oakland'],
+        },
+      ],
+    },
+    nyc: {
+      generatedAt: VISUAL_FIXED_NOW_ISO,
+      specVersion: '0.3',
+      region: 'nyc',
+      places: [
+        {
+          kind: 'zip',
+          key: '10001',
+          label: '10001 (Midtown)',
+          region: 'nyc',
+          lat: 40.75,
+          lon: -73.993,
+          aliases: ['Midtown', 'NYC Midtown'],
+        },
+      ],
+    },
+    philadelphia: {
+      generatedAt: VISUAL_FIXED_NOW_ISO,
+      specVersion: '0.3',
+      region: 'philadelphia',
+      places: [
+        {
+          kind: 'zip',
+          key: '19104',
+          label: '19104 (University City)',
+          region: 'philadelphia',
+          lat: 39.956,
+          lon: -75.182,
+          aliases: ['University City', '30th St'],
+        },
+      ],
+    },
+    national: {
+      generatedAt: VISUAL_FIXED_NOW_ISO,
+      specVersion: '0.3',
+      region: 'national',
+      places: [
+        {
+          kind: 'city',
+          key: 'greensburg-pa',
+          label: 'Greensburg, PA',
+          region: 'national',
+          lat: 40.301,
+          lon: -79.547,
+        },
+      ],
+    },
+  };
+
+const GEO_INDEX_REGIONS: Partial<Record<RegionId, GeoRegionMeta>> = {};
+for (const [reg, stopsFile] of Object.entries(GEO_STOPS_MUT)) {
+  const lats = stopsFile.stops.map((s) => s.lat);
+  const lons = stopsFile.stops.map((s) => s.lon);
+  GEO_INDEX_REGIONS[reg as RegionId] = {
+    bbox: {
+      minLat: Math.min(...lats) - 0.1,
+      maxLat: Math.max(...lats) + 0.1,
+      minLon: Math.min(...lons) - 0.1,
+      maxLon: Math.max(...lons) + 0.1,
+    },
+    stopCount: stopsFile.stops.length,
+    stopsFile: `geo/${reg}.stops.json`,
+    placesFile: `geo/${reg}.places.json`,
+  };
+}
+
+export const VISUAL_GEO_INDEX: GeoIndex = {
+  generatedAt: VISUAL_FIXED_NOW_ISO,
+  specVersion: '0.3',
+  regions: GEO_INDEX_REGIONS,
+  zip3ToRegion: {
+    '940': 'bay-area',
+    '941': 'bay-area',
+    '943': 'bay-area',
+    '946': 'bay-area',
+    '951': 'bay-area',
+    '100': 'nyc',
+    '191': 'philadelphia',
+    '156': 'national',
+  },
+  fsa1ToRegions: {},
+};

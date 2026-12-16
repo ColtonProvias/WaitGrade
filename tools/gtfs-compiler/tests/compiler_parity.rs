@@ -13,7 +13,9 @@ use waitgrade_core::shard_eval::evaluate_pair_from_shard;
 use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
 use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
-use gtfs_compiler::assemble::{compile_single_feed, run_compile, CompileInput};
+use gtfs_compiler::assemble::{
+    compile_single_feed, run_compile, run_compile_with_options, CompileInput,
+};
 use gtfs_compiler::config::{
     CoverageSummaryConfig, CuratedDataConfig, FeedDataConfig, LoadedDataConfig, RegionId,
     RegionMetaConfig,
@@ -560,6 +562,60 @@ fn compile_mini_gtfs_fixture_deterministic() {
         assert!(!line_val["stops"].as_array().expect("stops").is_empty());
     }
 
+    // Verify dual-index split and spatial geo files on mini_gtfs + curated japan fixture
+    let mini_client_bytes =
+        fs::read(compile_out.join("client-index.json")).expect("read client-index.json");
+    assert!(mini_client_bytes.len() <= 500 * 1024);
+    let mini_client: Value =
+        serde_json::from_slice(&mini_client_bytes).expect("parse client-index.json");
+    assert_eq!(
+        mini_client["totalStationCount"].as_u64(),
+        index_val["stations"].as_array().map(|a| a.len() as u64)
+    );
+    for st in mini_client["stations"].as_array().expect("client stations") {
+        assert_eq!(st["isFeatured"].as_bool(), Some(true));
+        assert!(
+            st.get("feedStops").is_none(),
+            "client-index.json must not include feedStops"
+        );
+    }
+    let mini_bay_search_bytes = fs::read(compile_out.join("regions/bay-area.search.json"))
+        .expect("read regions/bay-area.search.json");
+    assert!(mini_bay_search_bytes.len() <= 400 * 1024);
+    let mini_bay_search: Value = serde_json::from_slice(&mini_bay_search_bytes).unwrap();
+    for st in mini_bay_search["stations"].as_array().unwrap() {
+        assert!(st.get("feedStops").is_none());
+    }
+    assert!(!compile_out.join("regions/japan.search.json").exists());
+
+    let mini_geo_idx_bytes =
+        fs::read(compile_out.join("geo/index.json")).expect("read geo/index.json");
+    assert!(mini_geo_idx_bytes.len() <= 50 * 1024);
+    let mini_geo_idx: Value = serde_json::from_slice(&mini_geo_idx_bytes).unwrap();
+    let mini_geo_regions = mini_geo_idx["regions"].as_object().expect("geo regions");
+    assert!(mini_geo_regions.contains_key("bay-area"));
+    assert!(
+        !mini_geo_regions.contains_key("japan"),
+        "zero-coord curated region japan must be omitted from geo/index.json"
+    );
+    assert!(!compile_out.join("geo/japan.stops.json").exists());
+    assert!(!compile_out.join("geo/japan.places.json").exists());
+    assert!(compile_out.join("geo/bay-area.places.json").is_file());
+    let mini_bay_stops_bytes = fs::read(compile_out.join("geo/bay-area.stops.json"))
+        .expect("read geo/bay-area.stops.json");
+    assert!(mini_bay_stops_bytes.len() <= 300 * 1024);
+    let mini_bay_stops: Value = serde_json::from_slice(&mini_bay_stops_bytes).unwrap();
+    for st in mini_bay_stops["stops"].as_array().unwrap() {
+        let lat = st["lat"].as_f64().expect("stop lat");
+        let lon = st["lon"].as_f64().expect("stop lon");
+        assert!(lat.is_finite() && (-90.0..=90.0).contains(&lat));
+        assert!(lon.is_finite() && (-180.0..=180.0).contains(&lon));
+        assert!(lat.abs() >= 1e-6 || lon.abs() >= 1e-6);
+        assert!(st.get("feedStops").is_none());
+        assert!(st.get("walkMin").is_none());
+        assert!(st.get("walkMinutes").is_none());
+    }
+
     let _ = fs::remove_dir_all(&compile_out);
     let _ = fs::remove_dir_all(&compile_out_b);
 }
@@ -579,6 +635,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     }
 
     let config = export_cue_config(&root);
+    let places_tsv = root.join("config/geo/places.tsv");
+    let places_opt = places_tsv.is_file().then_some(places_tsv.as_path());
     let tmp_root = temp_base_dir(&root);
     let out_a = tmp_root.join("test-rust-v1-a");
     let out_b = tmp_root.join("test-rust-v1-b");
@@ -587,19 +645,23 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let _ = fs::remove_dir_all(&out_b);
     let _ = fs::remove_dir_all(&out_capnp_only);
 
-    run_compile(
+    run_compile_with_options(
         &config,
         CompileInput::FromShards(&baseline_feeds),
         &out_a,
         &config.target_date,
+        None,
+        places_opt,
     )
     .expect("run_compile A");
 
-    run_compile(
+    run_compile_with_options(
         &config,
         CompileInput::FromShards(&baseline_feeds),
         &out_b,
         &config.target_date,
+        None,
+        places_opt,
     )
     .expect("run_compile B");
 
@@ -634,11 +696,13 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             fs::copy(&p, capnp_in_dir.join(p.file_name().unwrap())).unwrap();
         }
     }
-    run_compile(
+    run_compile_with_options(
         &config,
         CompileInput::FromShards(&capnp_in_dir),
         &out_capnp_only,
         &config.target_date,
+        None,
+        places_opt,
     )
     .expect("run_compile from capnp-only shards");
     let map_capnp = collect_files_map(&out_capnp_only);
@@ -663,6 +727,162 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         ts_map.keys().collect::<Vec<_>>(),
         "Rust compiler file set differs from TS baseline"
     );
+
+    // Verify dual-index split and spatial geo invariants & byte caps
+    let index_bytes = map_a.get("index.json").expect("missing index.json");
+    assert!(index_bytes.len() <= 5 * 1024 * 1024);
+    let index_val: Value = serde_json::from_slice(index_bytes).expect("parse index.json");
+    let index_stations = index_val["stations"].as_array().expect("index stations");
+
+    let client_bytes = map_a
+        .get("client-index.json")
+        .expect("missing client-index.json");
+    assert!(
+        client_bytes.len() <= 500 * 1024,
+        "client-index.json exceeds 500 KB ({} bytes)",
+        client_bytes.len()
+    );
+    let client_val: Value = serde_json::from_slice(client_bytes).expect("parse client-index.json");
+    let total_station_count = client_val["totalStationCount"]
+        .as_u64()
+        .expect("totalStationCount") as usize;
+    assert_eq!(total_station_count, index_stations.len());
+    let client_stations = client_val["stations"].as_array().expect("client stations");
+    assert!(!client_stations.is_empty());
+    assert!(client_stations.len() < total_station_count);
+    for st in client_stations {
+        assert_eq!(st["isFeatured"].as_bool(), Some(true));
+        assert!(
+            st.get("feedStops").is_none(),
+            "client-index.json must omit feedStops"
+        );
+    }
+    let client_regions = client_val["regions"].as_object().expect("client regions");
+    assert_eq!(client_regions.len(), 12);
+    let mut region_station_sum = 0usize;
+    for (reg_key, reg_meta) in client_regions {
+        let search_file = reg_meta["searchFile"].as_str().expect("searchFile");
+        assert_eq!(search_file, format!("regions/{reg_key}.search.json"));
+        let search_bytes = map_a
+            .get(search_file)
+            .unwrap_or_else(|| panic!("missing {search_file}"));
+        assert!(
+            search_bytes.len() <= 400 * 1024,
+            "{search_file} exceeds 400 KB ({} bytes)",
+            search_bytes.len()
+        );
+        let search_val: Value = serde_json::from_slice(search_bytes).expect("parse search json");
+        let arr = search_val["stations"].as_array().expect("region stations");
+        assert_eq!(
+            reg_meta["stationCount"].as_u64(),
+            Some(arr.len() as u64),
+            "stationCount mismatch for {search_file}"
+        );
+        region_station_sum += arr.len();
+        for st in arr {
+            assert_eq!(st["region"].as_str(), Some(reg_key.as_str()));
+            assert!(
+                st.get("feedStops").is_none(),
+                "{search_file} must omit feedStops"
+            );
+        }
+    }
+    assert_eq!(region_station_sum, total_station_count);
+
+    let geo_idx_bytes = map_a.get("geo/index.json").expect("missing geo/index.json");
+    assert!(
+        geo_idx_bytes.len() <= 50 * 1024,
+        "geo/index.json exceeds 50 KB ({} bytes)",
+        geo_idx_bytes.len()
+    );
+    let geo_idx: Value = serde_json::from_slice(geo_idx_bytes).expect("parse geo/index.json");
+    let geo_regions = geo_idx["regions"].as_object().expect("geo regions");
+    assert!(
+        !geo_regions.contains_key("japan"),
+        "zero-coord curated region japan must be omitted from geo/index.json"
+    );
+    assert_eq!(geo_regions.len(), 11);
+    let zip3_map = geo_idx["zip3ToRegion"].as_object().expect("zip3ToRegion");
+    let fsa1_map = geo_idx["fsa1ToRegions"].as_object().expect("fsa1ToRegions");
+    if places_opt.is_some() {
+        assert_eq!(
+            zip3_map.get("941").and_then(Value::as_str),
+            Some("bay-area")
+        );
+        assert_eq!(zip3_map.get("606").and_then(Value::as_str), Some("chicago"));
+        assert_eq!(zip3_map.get("100").and_then(Value::as_str), Some("nyc"));
+        assert!(!fsa1_map.is_empty());
+        assert!(fsa1_map.contains_key("M"));
+        assert!(fsa1_map.contains_key("H"));
+    }
+
+    for (reg_key, reg_meta) in geo_regions {
+        let stops_file = reg_meta["stopsFile"].as_str().expect("stopsFile");
+        let places_file = reg_meta["placesFile"].as_str().expect("placesFile");
+        let stops_bytes = map_a
+            .get(stops_file)
+            .unwrap_or_else(|| panic!("missing {stops_file}"));
+        assert!(
+            stops_bytes.len() <= 300 * 1024,
+            "{stops_file} exceeds 300 KB ({} bytes)",
+            stops_bytes.len()
+        );
+        let stops_val: Value = serde_json::from_slice(stops_bytes).expect("parse stops json");
+        let stops_arr = stops_val["stops"].as_array().expect("stops array");
+        assert_eq!(
+            reg_meta["stopCount"].as_u64(),
+            Some(stops_arr.len() as u64),
+            "stopCount mismatch in {stops_file}"
+        );
+        for st in stops_arr {
+            let lat = st["lat"].as_f64().expect("stop lat");
+            let lon = st["lon"].as_f64().expect("stop lon");
+            assert!(lat.is_finite() && (-90.0..=90.0).contains(&lat));
+            assert!(lon.is_finite() && (-180.0..=180.0).contains(&lon));
+            assert!(lat.abs() >= 1e-6 || lon.abs() >= 1e-6);
+            assert!(st.get("feedStops").is_none());
+            assert!(st.get("walkMin").is_none());
+            assert!(st.get("walkMinutes").is_none());
+            for key in ["wdHEff", "weHEff"] {
+                if let Some(v) = st.get(key) {
+                    assert!(
+                        v.as_f64().is_some_and(f64::is_finite),
+                        "non-finite {key} in {stops_file}"
+                    );
+                }
+            }
+        }
+
+        let places_bytes = map_a
+            .get(places_file)
+            .unwrap_or_else(|| panic!("missing {places_file}"));
+        assert!(
+            places_bytes.len() <= 150 * 1024,
+            "{places_file} exceeds 150 KB ({} bytes)",
+            places_bytes.len()
+        );
+        let places_val: Value = serde_json::from_slice(places_bytes).expect("parse places json");
+        let places_arr = places_val["places"].as_array().expect("places array");
+        if places_opt.is_some() {
+            assert!(!places_arr.is_empty(), "{places_file} must not be empty");
+            for pl in places_arr {
+                assert_eq!(pl["region"].as_str(), Some(reg_key.as_str()));
+                let lat = pl["lat"].as_f64().expect("place lat");
+                let lon = pl["lon"].as_f64().expect("place lon");
+                assert!(lat.is_finite() && (-90.0..=90.0).contains(&lat));
+                assert!(lon.is_finite() && (-180.0..=180.0).contains(&lon));
+                if pl["kind"].as_str() == Some("zip") {
+                    let key = pl["key"].as_str().expect("zip key");
+                    let z3 = &key[..3];
+                    assert_eq!(
+                        zip3_map.get(z3).and_then(Value::as_str),
+                        Some(reg_key.as_str()),
+                        "zip3ToRegion misaligned for {key}"
+                    );
+                }
+            }
+        }
+    }
 
     let feed_routes_bytes = map_a
         .get("feed-routes.json")

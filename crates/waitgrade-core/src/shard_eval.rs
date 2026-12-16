@@ -3030,19 +3030,30 @@ pub fn evaluate_station_hub_from_shards(
     }
 }
 
+/// Headline weekday and weekend grades and effective headways for a station hub.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct StationSummaryMetrics {
+    pub wd_grade: Option<DisplayGrade>,
+    pub we_grade: Option<DisplayGrade>,
+    pub wd_h_eff: Option<f64>,
+    pub we_h_eff: Option<f64>,
+}
+
 /// Fast station summary evaluator for non-featured stations included in `index.json`.
 /// Selects the highest-frequency direct destinations per distance tier in each feed shard
 /// instead of materializing full corridor tables or service spines, keeping directory
 /// grade computation exact on primary direct tiers while reducing runtime by >50x.
-pub fn evaluate_station_summary_from_shards(
+pub fn evaluate_station_summary_metrics_from_shards(
     hub_slug: &str,
     shard_entries: &[HubShardEntry<'_>],
-) -> (Option<DisplayGrade>, Option<DisplayGrade>) {
-    #[derive(Clone, Copy)]
+) -> StationSummaryMetrics {
+    #[derive(Clone)]
     struct SummaryCandidate {
+        dest_slug: String,
         wd_grade: DisplayGrade,
         we_grade: DisplayGrade,
         wd_h_eff: Option<f64>,
+        we_h_eff: Option<f64>,
     }
 
     let mut best: Option<SummaryCandidate> = None;
@@ -3054,6 +3065,7 @@ pub fn evaluate_station_summary_from_shards(
             continue;
         }
         let orig_set: HashSet<usize> = orig_idxs.iter().copied().collect();
+        let best_ref = &mut best;
 
         shard.with_view(|view| {
             let mut pat_set = IndexSet::<usize>::new();
@@ -3161,7 +3173,7 @@ pub fn evaluate_station_summary_from_shards(
                 by_tier[t_idx].push((d_slug.clone(), meta.hits, tier));
             }
 
-            let mut selected_tiers = HashMap::<String, DistanceTier>::new();
+            let mut selected_tiers = std::collections::BTreeMap::<String, DistanceTier>::new();
             for list in &mut by_tier {
                 list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
                 for (d_slug, _, tier) in list.iter().take(2) {
@@ -3295,11 +3307,17 @@ pub fn evaluate_station_summary_from_shards(
                     wk_w.m.count_raw,
                 );
                 let cand = SummaryCandidate {
+                    dest_slug: d_slug,
                     wd_grade: wd_m.display_grade,
                     we_grade,
-                    wd_h_eff: wd_m.h_eff.map(|v| round_to(v, 1)),
+                    wd_h_eff: wd_m.h_eff.filter(|v| v.is_finite()).map(|v| round_to(v, 1)),
+                    we_h_eff: wk_w
+                        .m
+                        .h_eff
+                        .filter(|v| v.is_finite())
+                        .map(|v| round_to(v, 1)),
                 };
-                best = Some(match best {
+                *best_ref = Some(match best_ref.take() {
                     None => cand,
                     Some(cur) => {
                         let cand_has_wd = cand.wd_grade != DisplayGrade::Dash;
@@ -3319,6 +3337,13 @@ pub fn evaluate_station_summary_from_shards(
                                         .partial_cmp(&cur.wd_h_eff.unwrap_or(f64::INFINITY))
                                         .unwrap_or(Ordering::Equal)
                                 })
+                                .then_with(|| {
+                                    cand.we_h_eff
+                                        .unwrap_or(f64::INFINITY)
+                                        .partial_cmp(&cur.we_h_eff.unwrap_or(f64::INFINITY))
+                                        .unwrap_or(Ordering::Equal)
+                                })
+                                .then_with(|| cand.dest_slug.cmp(&cur.dest_slug))
                                 .is_lt()
                         };
                         if better {
@@ -3333,7 +3358,21 @@ pub fn evaluate_station_summary_from_shards(
     }
 
     match best {
-        Some(c) => (Some(c.wd_grade), Some(c.we_grade)),
-        None => (None, None),
+        Some(c) => StationSummaryMetrics {
+            wd_grade: Some(c.wd_grade),
+            we_grade: Some(c.we_grade),
+            wd_h_eff: c.wd_h_eff,
+            we_h_eff: c.we_h_eff,
+        },
+        None => StationSummaryMetrics::default(),
     }
+}
+
+/// Fast station summary evaluator returning `(wd_grade, we_grade)` for callers needing grades only.
+pub fn evaluate_station_summary_from_shards(
+    hub_slug: &str,
+    shard_entries: &[HubShardEntry<'_>],
+) -> (Option<DisplayGrade>, Option<DisplayGrade>) {
+    let m = evaluate_station_summary_metrics_from_shards(hub_slug, shard_entries);
+    (m.wd_grade, m.we_grade)
 }
