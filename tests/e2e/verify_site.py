@@ -369,9 +369,12 @@ def run_http_smoke(base_url: str) -> None:
                 "Expected /api/v1/ API schema docs in /spec"
             )
 
+    png_bodies: dict[str, bytes] = {}
     for png_route in [
         "/brand/og-default.png",
         "/og/trip/usbrl-ctburlingame/ussjc-snv.png",
+        "/og/trip/jptyo-tyo/jposa-sos.png",
+        "/og/trip/jptyo-tyo/jposa-sos.png?service=kodama",
         "/og/station/usbrl-ctburlingame.png",
     ]:
         p_code, p_hdrs, p_body = fetch(f"{base_url}{png_route}")
@@ -382,6 +385,11 @@ def run_http_smoke(base_url: str) -> None:
         assert p_body.startswith(b"\x89PNG\r\n\x1a\n"), (
             f"Invalid PNG header on {png_route}"
         )
+        png_bodies[png_route] = p_body
+    assert (
+        png_bodies["/og/trip/jptyo-tyo/jposa-sos.png"]
+        != png_bodies["/og/trip/jptyo-tyo/jposa-sos.png?service=kodama"]
+    ), "Expected ?service=kodama PNG to differ from combined trip PNG"
 
     # Robots policy file must be served
     rob_code, _, rob_body = fetch(f"{base_url}/robots.txt")
@@ -532,6 +540,7 @@ def run_http_smoke(base_url: str) -> None:
     for bogus_route in [
         "/api/v1/station/usbrl-ctburlingame?service=bogus",
         "/badge/station/usbrl-ctburlingame.svg?service=bogus",
+        "/og/trip/jptyo-tyo/jposa-sos.png?service=bogus",
     ]:
         b_code, b_hdrs, _ = fetch(f"{base_url}{bogus_route}")
         assert b_code == 404, f"Expected 404 for {bogus_route}, got {b_code}"
@@ -1444,7 +1453,13 @@ def verify_mobile_and_forced_colors(
                         '.soft-chip.chip-action',
                         '.link.empty-link',
                         '.scale-freshness-link',
-                        '.change-pill',
+                        'a.change-pill',
+                        '.pin-btn',
+                        '.quick-action-btn',
+                        '.watchlist-edit-btn',
+                        '.watchlist-clear-btn',
+                        '.watchlist-remove-btn',
+                        '.watchlist-item-link',
                         '.changes-action-btn',
                         '.changes-copy-btn',
                         '.changes-agency-link',
@@ -1890,6 +1905,11 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert page.locator(".trip-avg-wait-cue").count() >= 1, (
         "Expected plain-English avg wait cue on trip page"
     )
+    periods_drawer = page.locator(".trip-periods-details")
+    assert periods_drawer.get_attribute("open") is None, (
+        "Expected .trip-periods-details collapsed by default"
+    )
+    periods_drawer.locator("summary").click()
     trip_text = page.inner_text("body")
     trip_lower = trip_text.lower()
     assert "Evening" in trip_text and "19:00\u201323:00" in trip_text, (
@@ -2792,6 +2812,7 @@ def run_browser_e2e(base_url: str) -> None:
         assert mobile_page.locator(".trip-explain-block").count() == 1, (
             "Missing .trip-explain-block on mobile trip page"
         )
+        mobile_page.locator(".trip-periods-details > summary").click()
         kyoto_body = mobile_page.inner_text("body")
         assert "Trip options" in kyoto_body, "Missing 'Trip options' heading"
         assert "Best route" in kyoto_body, "Missing 'Best route' option"
@@ -2916,6 +2937,7 @@ def run_browser_e2e(base_url: str) -> None:
             timeout=15000,
         )
         page.wait_for_selector("h1", timeout=10000)
+        page.locator(".trip-periods-details > summary").click()
         rdw_body = page.inner_text("body")
         for expected_tok in [
             "AM Peak",
@@ -3093,6 +3115,7 @@ def run_browser_e2e(base_url: str) -> None:
         page.goto(
             f"{base_url}/trip/usnyc-tsq/usnyc-usq", wait_until="networkidle"
         )
+        page.locator(".trip-periods-details > summary").click()
         nyc_body = page.inner_text("body")
         for expected_tok in [
             "AM Peak",
@@ -3140,6 +3163,7 @@ def run_browser_e2e(base_url: str) -> None:
         page.goto(
             f"{base_url}/trip/ussjc-snv/usamr-gnb", wait_until="networkidle"
         )
+        page.locator(".trip-periods-details > summary").click()
         multihop_body = page.inner_text("body")
         for expected_tok in [
             "Representative journey & transfers",
@@ -3214,6 +3238,7 @@ def run_browser_e2e(base_url: str) -> None:
         verify_mobile_and_forced_colors(browser, base_url, errors)
         verify_wave7_civic_and_simulator(page, base_url, browser, errors)
         verify_wave9_near_and_seo(page, base_url, browser, errors)
+        verify_wave10_lifestyle_watchlist_share(page, base_url, browser, errors)
 
         ctx.close()
         browser.close()
@@ -3576,7 +3601,7 @@ def verify_wave9_near_and_seo(
     geo_page.wait_for_selector(".near-stop-card", timeout=10000)
     near_text = geo_page.inner_text("main")
     assert "straight-line" in near_text, near_text
-    assert "Pin area" not in near_text, "Deferred Pin area must not render"
+    assert "Pin area" in near_text, "Expected Pin area button on /near results"
     assert "Distances are straight-line" in near_text, near_text
     assert "?walk=" not in geo_page.content(), "Unexpected ?walk= param"
 
@@ -3737,6 +3762,407 @@ def verify_wave9_near_and_seo(
     off_near_page.locator(".index-retry-btn").click()
     off_near_page.wait_for_selector(".near-stop-card", timeout=10000)
     off_near_ctx.close()
+
+
+def _install_cls_observer(context: sync_api.BrowserContext) -> None:
+    """Installs a PerformanceObserver accumulating non-input layout shift.
+
+    Args:
+        context: Playwright browser context receiving the init script.
+    """
+    context.add_init_script(
+        """(() => {
+            window.__wgCls = 0;
+            if (typeof PerformanceObserver === 'function') {
+                try {
+                    const po = new PerformanceObserver((list) => {
+                        for (const entry of list.getEntries()) {
+                            if (!entry.hadRecentInput) {
+                                window.__wgCls += entry.value || 0;
+                            }
+                        }
+                    });
+                    po.observe({ type: 'layout-shift', buffered: true });
+                } catch {
+                    // Unsupported layout-shift entry type.
+                }
+            }
+        })();"""
+    )
+
+
+def verify_wave10_lifestyle_watchlist_share(
+    page: sync_api.Page,
+    base_url: str,
+    browser: sync_api.Browser,
+    errors: list[str],
+) -> None:
+    """Verifies Lifestyle Readout, zero-CLS Watchlist, Quick Actions, and PDF.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+        browser: Browser for isolated CLS, mobile, and blocked-storage runs.
+        errors: Shared browser error list for console and page errors.
+    """
+    # 1. Lifestyle Readout + Weekend Cliff pill + collapsed 6-window drawer
+    page.goto(
+        f"{base_url}/trip/ussfo-embr/usoak-12th", wait_until="networkidle"
+    )
+    lifestyle_cards = page.locator(".trip-lifestyle-card")
+    assert lifestyle_cards.count() == 3, (
+        f"Expected 3 lifestyle cards, got {lifestyle_cards.count()}"
+    )
+    life_text = page.locator(".trip-lifestyle-block").inner_text()
+    for heading in (
+        "9\u20135 Commute",
+        "Midday & Errands",
+        "Weekends & Late Night",
+    ):
+        assert heading in life_text, f"Missing lifestyle card {heading!r}"
+    cliff_pill = page.locator(".trip-lifestyle-tag.is-cliff")
+    sync_api.expect(cliff_pill).to_be_visible()
+    assert "Weekend Cliff" in cliff_pill.inner_text()
+
+    periods_details = page.locator(".trip-periods-details")
+    assert periods_details.count() == 1, "Missing .trip-periods-details"
+    assert periods_details.get_attribute("open") is None, (
+        "Expected .trip-periods-details collapsed by default"
+    )
+    periods_summary = periods_details.locator("summary")
+    assert "Show" in periods_summary.inner_text()
+    periods_summary.click()
+    assert periods_details.get_attribute("open") is not None, (
+        "Expected .trip-periods-details to expand on click"
+    )
+    assert "Hide" in periods_summary.inner_text()
+    assert "AM Peak" in periods_details.inner_text()
+
+    # Non-cliff 1-letter drop corridor must not show Weekend Cliff pill
+    page.goto(
+        f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
+    )
+    assert page.locator(".trip-lifestyle-tag.is-cliff").count() == 0, (
+        "1-letter WD B -> WE C drop must not show Weekend Cliff pill"
+    )
+
+    # Letter 1-page PDF + single-call window.print() check
+    for pdf_route in (
+        "/trip/ussfo-embr/ussfo-daly",
+        "/trip/ussfo-embr/usoak-12th",
+    ):
+        page.goto(f"{base_url}{pdf_route}", wait_until="networkidle")
+        pdf_bytes = page.pdf(format="Letter")
+        pdf_pages = _count_pdf_pages(pdf_bytes)
+        assert pdf_pages == 1, (
+            f"Expected 1-page Letter PDF on {pdf_route}, got {pdf_pages}"
+        )
+        page.emulate_media(media="print")
+        try:
+            assert page.locator(".trip-lifestyle-grid").is_visible()
+            assert not page.locator(".trip-periods-details").is_visible()
+            assert not page.locator(".trip-quick-actions").is_visible()
+            cols = page.evaluate(
+                "window.getComputedStyle("
+                "document.querySelector('.trip-lifestyle-grid')"
+                ").gridTemplateColumns.split(' ').length"
+            )
+            assert cols == 3, f"Expected 3 print lifestyle columns, got {cols}"
+        finally:
+            page.emulate_media(media="null")
+
+    print_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    print_ctx.add_init_script(
+        "(() => { window.__pCalls = 0; "
+        "window.print = () => { window.__pCalls++; }; })();"
+    )
+    print_page = print_ctx.new_page()
+    print_page.goto(
+        f"{base_url}/trip/ussfo-embr/usoak-12th", wait_until="networkidle"
+    )
+    print_page.locator("button.trip-print-btn").click()
+    assert print_page.evaluate("window.__pCalls") == 1, (
+        "Expected single window.print() call on trip-print-btn click"
+    )
+    print_ctx.close()
+
+    # 2. Tier-aware Save PNG (?service=kodama 200 vs ?service=bogus 404)
+    page.goto(f"{base_url}/trip/jptyo-tyo/jposa-sos", wait_until="networkidle")
+    save_png = page.locator(".trip-quick-actions a", has_text="Save PNG")
+    assert save_png.get_attribute("href") == "/og/trip/jptyo-tyo/jposa-sos.png"
+    page.get_by_role("button", name=re.compile(r"Kodama", re.I)).first.click()
+    page.wait_for_function(
+        "window.location.search.includes('service=kodama')", timeout=10000
+    )
+    assert (
+        save_png.get_attribute("href")
+        == "/og/trip/jptyo-tyo/jposa-sos.png?service=kodama"
+    )
+
+    # 3. Zero-CLS cold-start / (0 pins), Pin round-trip, Edit/Remove/Clear all
+    wl_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    _install_cls_observer(wl_ctx)
+    wl_page = wl_ctx.new_page()
+    wl_page.on("pageerror", _make_page_error_handler(errors))
+    wl_page.on("console", _make_console_error_handler(errors))
+
+    wl_page.goto(f"{base_url}/", wait_until="networkidle")
+    wl_page.wait_for_timeout(150)
+    cold_cls = wl_page.evaluate("window.__wgCls || 0")
+    assert cold_cls <= 0.002, (
+        f"Expected near-zero CLS on cold /, got {cold_cls}"
+    )
+    # Warm reload of / with 0 pins must have 0.000 CLS
+    wl_page.goto(f"{base_url}/", wait_until="networkidle")
+    wl_page.wait_for_timeout(150)
+    warm_empty_cls = wl_page.evaluate("window.__wgCls || 0")
+    assert warm_empty_cls == 0.0, (
+        f"Expected 0.000 CLS on warm empty /, got {warm_empty_cls}"
+    )
+    assert (
+        wl_page.evaluate(
+            "document.documentElement.getAttribute('data-has-pins')"
+        )
+        is None
+    ), "Unexpected data-has-pins on empty /"
+    assert not wl_page.locator(".watchlist-slot").is_visible()
+
+    # Pin trip (ussfo-embr/usoak-12th)
+    wl_page.goto(
+        f"{base_url}/trip/ussfo-embr/usoak-12th", wait_until="networkidle"
+    )
+    pin_trip_btn = wl_page.locator(".trip-quick-actions .pin-btn")
+    pin_trip_btn.click()
+    sync_api.expect(pin_trip_btn).to_have_attribute("aria-pressed", "true")
+    assert "Pinned" in pin_trip_btn.inner_text()
+
+    # Reload / with 1 pin -> 0.000 CLS & attribute before paint
+    wl_page.goto(f"{base_url}/", wait_until="networkidle")
+    wl_page.wait_for_selector(".watchlist-item-link", timeout=10000)
+    wl_page.wait_for_timeout(150)
+    one_pin_cls = wl_page.evaluate("window.__wgCls || 0")
+    assert one_pin_cls == 0.0, (
+        f"Expected 0.000 CLS on 1-pin /, got {one_pin_cls}"
+    )
+
+    # Pin station (/station/ussfo-mlbr) and /near (94110)
+    wl_page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
+    pin_st_btn = wl_page.locator(".trip-quick-actions .pin-btn")
+    pin_st_btn.click()
+    sync_api.expect(pin_st_btn).to_have_attribute("aria-pressed", "true")
+
+    wl_page.goto(
+        f"{base_url}/near?lat=37.752&lon=-122.415&label=94110%20(Mission)"
+        "&region=bay-area&q=94110",
+        wait_until="networkidle",
+    )
+    wl_page.wait_for_selector(".near-summary-actions .pin-btn", timeout=10000)
+    pin_area_btn = wl_page.locator(".near-summary-actions .pin-btn")
+    pin_area_btn.click()
+    sync_api.expect(pin_area_btn).to_have_attribute("aria-pressed", "true")
+
+    raw_store = wl_page.evaluate(
+        "window.localStorage.getItem('wg_watchlist_v1') || ''"
+    )
+    assert "walk" not in raw_store.lower(), (
+        f"Unexpected walk field persisted in watchlist: {raw_store!r}"
+    )
+    parsed_store = json.loads(raw_store)
+    assert len(parsed_store) == 3, f"Expected 3 saved places: {parsed_store}"
+    near_saved = next(x for x in parsed_store if x["kind"] == "near")
+    assert near_saved.get("condenseDaily") is False
+    assert "Near Me \u00b7 Best of" in near_saved["subtitle"]
+
+    # Intercept /api/v1/changes for change pill (page.route disables HTTP font
+    # cache in Playwright, so keep routed CLS within cold budget <= 0.002)
+    wl_page.route(
+        "**/api/v1/changes",
+        lambda r: r.fulfill(
+            status=200,
+            content_type="application/json",
+            body=_sample_populated_changelog_json(),
+        ),
+    )
+    wl_page.goto(f"{base_url}/", wait_until="networkidle")
+    wl_page.wait_for_selector(".watchlist-change-pill", timeout=10000)
+    pill_text = wl_page.locator(".watchlist-change-pill").first.inner_text()
+    assert "this week" in pill_text, f"Unexpected change pill: {pill_text!r}"
+    wl_page.goto(f"{base_url}/", wait_until="networkidle")
+    wl_page.wait_for_selector(".watchlist-change-pill", timeout=10000)
+    wl_page.wait_for_timeout(150)
+    three_pin_cls = wl_page.evaluate("window.__wgCls || 0")
+    assert three_pin_cls <= 0.002, (
+        f"Expected <= 0.002 routed CLS on 3-pin /, got {three_pin_cls}"
+    )
+    wl_title = wl_page.locator(".watchlist-title").inner_text()
+    assert "saved places (3)" in wl_title.lower(), wl_title
+    nested_links = wl_page.evaluate(
+        "document.querySelectorAll('.watchlist-item-link button').length"
+    )
+    assert nested_links == 0, "Watchlist browse rows must not nest buttons"
+    run_axe_checks(wl_page, "Home with Watchlist browse mode")
+
+    # Edit -> Done before Clear all Tab order -> Remove focus -> Clear all
+    edit_btn = wl_page.get_by_role("button", name="Edit", exact=True)
+    edit_btn.focus()
+    wl_page.keyboard.press("Enter")
+    wl_page.wait_for_selector(".watchlist-remove-btn", timeout=5000)
+    run_axe_checks(wl_page, "Home with Watchlist edit mode")
+    wl_page.keyboard.press("Tab")
+    focused_after_done = wl_page.evaluate(
+        "(document.activeElement?.textContent || '').trim()"
+    )
+    assert focused_after_done == "Clear all", (
+        f"Expected Tab from Done -> Clear all, got {focused_after_done!r}"
+    )
+    wl_page.locator(".watchlist-remove-btn").first.focus()
+    wl_page.keyboard.press("Enter")
+    wl_title_after = wl_page.locator(".watchlist-title").inner_text()
+    assert "saved places (2)" in wl_title_after.lower(), wl_title_after
+    focused_after_rm = wl_page.evaluate(
+        "document.activeElement?.className || ''"
+    )
+    assert "watchlist-remove-btn" in focused_after_rm, (
+        f"Expected focus on next Remove button, got {focused_after_rm!r}"
+    )
+    wl_page.get_by_role("button", name="Clear all", exact=True).click()
+    wl_page.wait_for_function(
+        "document.querySelectorAll('.watchlist-item').length === 0",
+        timeout=5000,
+    )
+    focused_after_clear = wl_page.evaluate("document.activeElement?.id || ''")
+    assert focused_after_clear == "lookup-origin", (
+        f"Expected focus on #lookup-origin after Clear all, "
+        f"got {focused_after_clear!r}"
+    )
+    assert (
+        wl_page.evaluate(
+            "document.documentElement.getAttribute('data-has-pins')"
+        )
+        is None
+    )
+    wl_ctx.close()
+
+    # Verify exact 0.000 CLS on warm 3-pin returning / in an un-routed context
+    warm_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    _install_cls_observer(warm_ctx)
+    warm_page = warm_ctx.new_page()
+    warm_page.on("pageerror", _make_page_error_handler(errors))
+    warm_page.on("console", _make_console_error_handler(errors))
+    warm_page.goto(f"{base_url}/", wait_until="networkidle")
+    warm_page.evaluate(
+        """(itemsRaw) => {
+            window.localStorage.setItem('wg_watchlist_v1', itemsRaw);
+        }""",
+        raw_store,
+    )
+    warm_page.goto(f"{base_url}/", wait_until="networkidle")
+    warm_page.wait_for_selector(".watchlist-item-link", timeout=10000)
+    warm_page.wait_for_timeout(150)
+    warm_three_pin_cls = warm_page.evaluate("window.__wgCls || 0")
+    assert warm_three_pin_cls == 0.0, (
+        f"Expected 0.000 CLS on warm 3-pin /, got {warm_three_pin_cls}"
+    )
+    warm_ctx.close()
+
+    # 4. 320x800 mobile checks: 1-row quick actions >= 44px, /near & 0.000 CLS
+    m320_ctx = browser.new_context(
+        viewport={"width": 320, "height": 800},
+        has_touch=True,
+    )
+    _install_cls_observer(m320_ctx)
+    m320 = m320_ctx.new_page()
+    m320.on("pageerror", _make_page_error_handler(errors))
+    m320.on("console", _make_console_error_handler(errors))
+
+    m320.goto(f"{base_url}/", wait_until="networkidle")
+    m320.wait_for_timeout(150)
+    m320_cold_cls = m320.evaluate("window.__wgCls || 0")
+    assert m320_cold_cls <= 0.002, (
+        f"Expected near-zero CLS on 320px cold /, got {m320_cold_cls}"
+    )
+
+    for mob_route in (
+        "/trip/jpkyo-kyo/jptyo-tyo",
+        "/station/ussfo-mlbr",
+    ):
+        m320.goto(f"{base_url}{mob_route}", wait_until="networkidle")
+        sw = m320.evaluate("document.documentElement.scrollWidth")
+        assert sw <= 320, f"320px overflow on {mob_route}: {sw}"
+        qa_stats = m320.evaluate(
+            """() => {
+                const btns = Array.from(
+                    document.querySelectorAll(
+                        '.trip-quick-actions button, .trip-quick-actions a'
+                    )
+                );
+                return btns.map((el) => {
+                    const r = el.getBoundingClientRect();
+                    return {
+                        text: (el.textContent || '').trim(),
+                        top: Math.round(r.top),
+                        w: Math.round(r.width * 10) / 10,
+                        h: Math.round(r.height * 10) / 10,
+                    };
+                });
+            }"""
+        )
+        assert len(qa_stats) == 3, f"Expected 3 quick actions on {mob_route}"
+        tops = [b["top"] for b in qa_stats]
+        assert max(tops) - min(tops) <= 4, (
+            f"Quick actions wrapped on 320px {mob_route}: {qa_stats}"
+        )
+        assert all(b["w"] >= 43.5 and b["h"] >= 43.5 for b in qa_stats), (
+            f"Quick actions below 44x44 at 320px on {mob_route}: {qa_stats}"
+        )
+
+    m320.goto(
+        f"{base_url}/near?lat=37.752&lon=-122.415&label=94110%20(Mission)"
+        "&region=bay-area&q=94110",
+        wait_until="networkidle",
+    )
+    m320.wait_for_selector(".near-summary-actions .pin-btn", timeout=10000)
+    m320.get_by_role("button", name="Pin area", exact=True).click()
+    sort_box = m320.locator(".near-sort-select").bounding_box()
+    assert sort_box and sort_box["width"] >= 260 and sort_box["height"] >= 44, (
+        f"Expected full-width unclipped Sort select on 320px, got {sort_box}"
+    )
+    near_sw = m320.evaluate("document.documentElement.scrollWidth")
+    assert near_sw <= 320, f"320px overflow on /near with Pin area: {near_sw}"
+
+    # 320px returning / with pinned near area -> 0.000 CLS
+    m320.goto(f"{base_url}/", wait_until="networkidle")
+    m320.wait_for_selector(".watchlist-item-link", timeout=10000)
+    m320.wait_for_timeout(150)
+    m320_pin_cls = m320.evaluate("window.__wgCls || 0")
+    assert m320_pin_cls == 0.0, (
+        f"Expected 0.000 CLS on 320px pinned /, got {m320_pin_cls}"
+    )
+    m320_ctx.close()
+
+    # 5. Blocked localStorage resilience
+    blk_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    blk_ctx.add_init_script(
+        """(() => {
+            Object.defineProperty(window, 'localStorage', {
+                configurable: true,
+                get() {
+                    throw new DOMException('Blocked', 'SecurityError');
+                },
+            });
+        })();"""
+    )
+    blk_page = blk_ctx.new_page()
+    blk_page.on("pageerror", _make_page_error_handler(errors))
+    blk_page.on("console", _make_console_error_handler(errors))
+    blk_page.goto(f"{base_url}/", wait_until="networkidle")
+    assert not blk_page.locator(".watchlist-slot").is_visible()
+    blk_page.goto(
+        f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
+    )
+    blk_page.locator(".trip-quick-actions .pin-btn").click()
+    sync_api.expect(blk_page.locator(".quick-action-status")).to_be_visible()
+    blk_ctx.close()
 
 
 def main() -> int:

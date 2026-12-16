@@ -4,6 +4,7 @@ import {
   extractCivicLinksFromFeedMeta,
 } from '../../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../../core/constants.js';
+import {QuickActionsBar} from '../../islands/QuickActionsBar.tsx';
 import {ShareEmbedDrawer} from '../../islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../islands/StationBoard.tsx';
 import {TripLookup} from '../../islands/TripLookup.tsx';
@@ -176,6 +177,26 @@ const hasCuratedData = station?.sourceKind === 'curated-estimate';
 const stationOgImage = station
   ? `${SITE_ORIGIN}/og/station/${station.slug}.png`
   : `${SITE_ORIGIN}/brand/og-default.png`;
+const stationServicesLabel = station
+  ? station.services.map((s) => s.name).join(' · ')
+  : '';
+const stationWatchlistItem = station
+  ? {
+      id: `station:${station.slug}`,
+      kind: 'station' as const,
+      title: station.name,
+      subtitle: displayCity
+        ? `${displayCity}${stationServicesLabel ? ` · ${stationServicesLabel}` : ''}`
+        : stationServicesLabel,
+      href: `/station/${station.slug}`,
+      wdGrade: primaryBest?.wdGrade ?? '—',
+      weGrade: primaryBest?.weGrade ?? '—',
+      condenseDaily: primaryBest
+        ? shouldCondenseDaily(primaryBest.wdGrade, primaryBest.weGrade)
+        : false,
+      changeKey: station.slug,
+    }
+  : null;
 const stationTestimony = station
   ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${stationCode}, ${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${primaryBest?.wdHEff !== null && primaryBest?.wdHEff !== undefined ? ` (~${primaryBest.wdHEff.toFixed(1)}m eff.${primaryAvgCue ? ` / ${primaryAvgCue}` : ''})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${primaryBest?.weHEff !== null && primaryBest?.weHEff !== undefined ? ` (~${primaryBest.weHEff.toFixed(1)}m eff.)` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: WD ${t.winner.wdGrade}/WE ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/station/${station.slug}`
   : '';
@@ -333,6 +354,16 @@ const stationTestimony = station
                   · Recent changes <span aria-hidden="true">→</span>
                 </a>
               </div>
+            )}
+            {stationWatchlistItem && (
+              <QuickActionsBar
+                client:idle
+                item={stationWatchlistItem}
+                shareTitle={`${station.name} (${stationCode}) — WaitGrade`}
+                sharePath={`/station/${station.slug}`}
+                pngUrl={`/og/station/${station.slug}.png`}
+                pngDownloadName={`waitgrade-${station.slug}.png`}
+              />
             )}
           </div>
 

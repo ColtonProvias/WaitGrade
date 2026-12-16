@@ -1,3 +1,63 @@
+@font-face {
+  ascent-override: 101%;
+  descent-override: 32%;
+  font-family: 'Atkinson Hyperlegible Next Fallback';
+  font-weight: 100 500;
+  line-gap-override: 0%;
+  size-adjust: 96%;
+  src: local('Liberation Sans'), local('Arial'), local('Helvetica Neue');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF,
+    U+FFFD;
+}
+
+@font-face {
+  ascent-override: 101%;
+  descent-override: 32%;
+  font-family: 'Atkinson Hyperlegible Next Fallback';
+  font-weight: 501 900;
+  line-gap-override: 0%;
+  size-adjust: 100.5%;
+  src:
+    local('Liberation Sans Bold'), local('Arial Bold'),
+    local('Helvetica Neue Bold'), local('Liberation Sans'), local('Arial');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF,
+    U+FFFD;
+}
+
+@font-face {
+  ascent-override: 112%;
+  descent-override: 36%;
+  font-family: 'Atkinson Hyperlegible Next Wide Fallback';
+  font-weight: 100 900;
+  line-gap-override: 0%;
+  size-adjust: 87%;
+  src: local('DejaVu Sans');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF,
+    U+FFFD;
+}
+
+@font-face {
+  ascent-override: 101%;
+  descent-override: 32%;
+  font-family: 'Atkinson Hyperlegible Mono Fallback';
+  font-weight: 100 900;
+  line-gap-override: 0%;
+  size-adjust: 93%;
+  src:
+    local('Liberation Mono'), local('DejaVu Sans Mono'), local('Menlo'),
+    local('Consolas');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2212, U+2215, U+FEFF,
+    U+FFFD;
+}
+
 *,
 *::before,
 *::after {
@@ -16,10 +76,13 @@
   --border-mid: #cbd5e1;
   --font-mono:
     'Atkinson Hyperlegible Mono Variable', 'Atkinson Hyperlegible Mono',
-    ui-monospace, SFMono-Regular, Menlo, monospace;
+    'Atkinson Hyperlegible Mono Fallback', ui-monospace, SFMono-Regular, Menlo,
+    monospace;
   --font-sans:
     'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next',
-    system-ui, -apple-system, sans-serif;
+    'Atkinson Hyperlegible Next Fallback',
+    'Atkinson Hyperlegible Next Wide Fallback', system-ui, -apple-system,
+    sans-serif;
   --ink-body: #334155;
   --ink-muted: #526071;
   --ink-strong: #0b0d10;
@@ -264,6 +327,16 @@ select {
   margin: 0 auto;
   max-width: 1040px;
   width: 100%;
+}
+
+.watchlist-slot {
+  display: none;
+}
+
+[data-has-pins='1'] .watchlist-slot {
+  display: block;
+  margin-top: 14px;
+  min-height: var(--wl-min-h, 92px);
 }
 
 .web-card {

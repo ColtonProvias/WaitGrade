@@ -1,5 +1,11 @@
 import {expect, test} from '@playwright/test';
-import {HARNESS_BASE_URL, openVisualUrl, settleVisualPage} from './helpers.js';
+import {
+  HARNESS_BASE_URL,
+  VISUAL_WATCHLIST_ITEMS,
+  VISUAL_WATCHLIST_STORAGE_KEY,
+  openVisualUrl,
+  settleVisualPage,
+} from './helpers.js';
 
 const COMPONENT_CASES: readonly string[] = [
   'station-line-card-expanded',
@@ -9,6 +15,9 @@ const COMPONENT_CASES: readonly string[] = [
   'trip-lookup-hero',
   'trip-lookup-compact',
   'trip-tier-direct',
+  'trip-lifestyle-cliff',
+  'quick-actions-bar',
+  'watchlist-strip',
   'journey-breakdown',
   'grade-explainer',
   'share-embed-drawer',
@@ -22,6 +31,18 @@ const COMPONENT_CASES: readonly string[] = [
 
 for (const caseId of COMPONENT_CASES) {
   test(`component: ${caseId}`, async ({page}) => {
+    if (caseId === 'watchlist-strip') {
+      await page.addInitScript(
+        ({key, value}) => {
+          window.localStorage.setItem(key, value);
+        },
+        {
+          key: VISUAL_WATCHLIST_STORAGE_KEY,
+          value: JSON.stringify(VISUAL_WATCHLIST_ITEMS),
+        },
+      );
+    }
+
     const {assertNoErrors} = await openVisualUrl(
       page,
       `${HARNESS_BASE_URL}/?case=${encodeURIComponent(caseId)}`,
@@ -30,6 +51,13 @@ for (const caseId of COMPONENT_CASES) {
     if (caseId === 'changes-feed') {
       await page.locator('details.changes-refreshes-drawer summary').click();
       await expect(page.locator('.changes-refresh-row').first()).toBeVisible();
+      await settleVisualPage(page);
+    }
+
+    if (caseId === 'watchlist-strip') {
+      await expect(
+        page.locator('.watchlist-change-pill').first(),
+      ).toBeVisible();
       await settleVisualPage(page);
     }
 
