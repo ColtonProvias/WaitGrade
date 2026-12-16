@@ -806,22 +806,23 @@ async function main(): Promise<void> {
   console.log(
     `[refresh-gtfs] Assembling staged snapshots into v1.next/ (${changedFeeds.length} changed feed(s): ${changedFeeds.join(', ') || 'forced'})...`,
   );
-  execFileSync(
-    compilerBin,
-    [
-      'assemble',
-      '--config',
-      cfgPath,
-      '--shards-dir',
-      stagingFeedsDir,
-      '--out',
-      stagingRoot,
-      '--feed-state',
-      localStatePath,
-      '--auto-date',
-    ],
-    {cwd: REPO_ROOT, stdio: 'inherit'},
-  );
+  const placesPath = join(REPO_ROOT, 'config', 'geo', 'places.tsv');
+  const assembleArgs = [
+    'assemble',
+    '--config',
+    cfgPath,
+    '--shards-dir',
+    stagingFeedsDir,
+    '--out',
+    stagingRoot,
+    '--feed-state',
+    localStatePath,
+    '--auto-date',
+  ];
+  if (existsSync(placesPath)) {
+    assembleArgs.push('--places', placesPath);
+  }
+  execFileSync(compilerBin, assembleArgs, {cwd: REPO_ROOT, stdio: 'inherit'});
 
   const index = JSON.parse(
     readFileSync(join(stagingRoot, 'index.json'), 'utf-8'),

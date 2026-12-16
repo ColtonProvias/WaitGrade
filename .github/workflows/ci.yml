@@ -184,6 +184,7 @@ jobs:
               "dist/client/_headers",
               "dist/client/_redirects",
               "dist/client/robots.txt",
+              "dist/client/sitemap.xml",
               "dist/client/index.html",
               "dist/client/agencies/index.html",
               "dist/client/changes/index.html",
@@ -194,6 +195,8 @@ jobs:
               "dist/client/design/index.html",
               "dist/client/explore/index.html",
               "dist/client/data/v1/index.json",
+              "dist/client/data/v1/client-index.json",
+              "dist/client/data/v1/geo/index.json",
               "dist/client/data/v1/agencies.json",
               "dist/client/data/v1/agencies/caltrain.json",
               "dist/client/data/v1/lines/caltrain/mainline.json",
@@ -261,6 +264,119 @@ jobs:
             }
             const index = JSON.parse(fs.readFileSync("dist/client/data/v1/index.json", "utf8"));
             const manifest = JSON.parse(fs.readFileSync("dist/client/data/v1/manifest.json", "utf8"));
+            const sitemapXml = fs.readFileSync("dist/client/sitemap.xml", "utf8");
+            if (!sitemapXml.includes("<urlset") || !sitemapXml.includes("</urlset>")) {
+              throw new Error("Invalid XML in dist/client/sitemap.xml");
+            }
+            const featuredTripSet = new Set(
+              (index.featuredTrips || []).map((ft) => "/trip/" + encodeURIComponent(ft.originSlug) + "/" + encodeURIComponent(ft.destSlug)),
+            );
+            const sitemapTripMatches = Array.from(sitemapXml.matchAll(/<loc>https:\/\/waitgrade\.org(\/trip\/[^<]+)<\/loc>/g), (m) => m[1]);
+            for (const tp of sitemapTripMatches) {
+              if (!featuredTripSet.has(tp)) {
+                throw new Error("Non-featured trip URL in dist/client/sitemap.xml: " + tp);
+              }
+            }
+            if (sitemapTripMatches.length !== featuredTripSet.size) {
+              throw new Error("Expected " + featuredTripSet.size + " featuredTrips in sitemap.xml, found " + sitemapTripMatches.length);
+            }
+            const clientIdxPath = "dist/client/data/v1/client-index.json";
+            if (fs.statSync(clientIdxPath).size > 500 * 1024) {
+              throw new Error("client-index.json exceeds 500 KB cap: " + fs.statSync(clientIdxPath).size);
+            }
+            if (!manifest.files || !manifest.files["client-index.json"]) {
+              throw new Error("Missing manifest entry for client-index.json");
+            }
+            const clientIdx = JSON.parse(fs.readFileSync(clientIdxPath, "utf8"));
+            if (clientIdx.totalStationCount !== (index.stations || []).length) {
+              throw new Error("client-index totalStationCount mismatch");
+            }
+            for (const st of clientIdx.stations || []) {
+              if ("feedStops" in st) {
+                throw new Error("Unexpected feedStops in client-index.json station: " + st.slug);
+              }
+            }
+            for (const [regId, meta] of Object.entries(clientIdx.regions || {})) {
+              const rel = meta.searchFile;
+              const diskPath = path.join("dist/client/data/v1", rel);
+              if (!fs.existsSync(diskPath)) {
+                throw new Error("Missing region search file: " + diskPath);
+              }
+              if (fs.statSync(diskPath).size > 400 * 1024) {
+                throw new Error("Region search file exceeds 400 KB cap: " + diskPath);
+              }
+              if (!manifest.files[rel]) {
+                throw new Error("Missing manifest entry for region search file: " + rel);
+              }
+              const regData = JSON.parse(fs.readFileSync(diskPath, "utf8"));
+              if (regData.region !== regId || !Array.isArray(regData.stations) || regData.stations.length !== meta.stationCount) {
+                throw new Error("Invalid region search payload: " + diskPath);
+              }
+              for (const st of regData.stations) {
+                if ("feedStops" in st) {
+                  throw new Error("Unexpected feedStops in " + rel + " station: " + st.slug);
+                }
+              }
+            }
+            const geoIdxPath = "dist/client/data/v1/geo/index.json";
+            if (fs.statSync(geoIdxPath).size > 50 * 1024) {
+              throw new Error("geo/index.json exceeds 50 KB cap: " + fs.statSync(geoIdxPath).size);
+            }
+            if (!manifest.files["geo/index.json"]) {
+              throw new Error("Missing manifest entry for geo/index.json");
+            }
+            const geoIdx = JSON.parse(fs.readFileSync(geoIdxPath, "utf8"));
+            if (geoIdx.regions && geoIdx.regions.japan) {
+              throw new Error("Zero-coord region japan must be omitted from geo/index.json");
+            }
+            for (const [regId, meta] of Object.entries(geoIdx.regions || {})) {
+              const stopsRel = meta.stopsFile;
+              const stopsPath = path.join("dist/client/data/v1", stopsRel);
+              if (!fs.existsSync(stopsPath)) {
+                throw new Error("Missing geo stops file: " + stopsPath);
+              }
+              if (fs.statSync(stopsPath).size > 300 * 1024) {
+                throw new Error("Geo stops file exceeds 300 KB cap: " + stopsPath);
+              }
+              if (!manifest.files[stopsRel]) {
+                throw new Error("Missing manifest entry for geo stops file: " + stopsRel);
+              }
+              const stopsData = JSON.parse(fs.readFileSync(stopsPath, "utf8"));
+              if (stopsData.region !== regId || !Array.isArray(stopsData.stops) || stopsData.stops.length !== meta.stopCount) {
+                throw new Error("Invalid geo stops payload: " + stopsPath);
+              }
+              for (const st of stopsData.stops) {
+                if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon) || (Math.abs(st.lat) < 1e-6 && Math.abs(st.lon) < 1e-6)) {
+                  throw new Error("Invalid stop coordinates in " + stopsRel + ": " + st.slug);
+                }
+                if ("feedStops" in st || "walkMin" in st || "walkMinutes" in st) {
+                  throw new Error("Forbidden field in " + stopsRel + ": " + st.slug);
+                }
+                if ((st.wdHEff !== undefined && !Number.isFinite(st.wdHEff)) || (st.weHEff !== undefined && !Number.isFinite(st.weHEff))) {
+                  throw new Error("Non-finite wdHEff/weHEff in " + stopsRel + ": " + st.slug);
+                }
+              }
+              const placesRel = meta.placesFile;
+              const placesPath = path.join("dist/client/data/v1", placesRel);
+              if (!fs.existsSync(placesPath)) {
+                throw new Error("Missing geo places file: " + placesPath);
+              }
+              if (fs.statSync(placesPath).size > 150 * 1024) {
+                throw new Error("Geo places file exceeds 150 KB cap: " + placesPath);
+              }
+              if (!manifest.files[placesRel]) {
+                throw new Error("Missing manifest entry for geo places file: " + placesRel);
+              }
+              const placesData = JSON.parse(fs.readFileSync(placesPath, "utf8"));
+              if (placesData.region !== regId || !Array.isArray(placesData.places) || placesData.places.length === 0) {
+                throw new Error("Invalid geo places payload: " + placesPath);
+              }
+              for (const pl of placesData.places) {
+                if (!Number.isFinite(pl.lat) || !Number.isFinite(pl.lon)) {
+                  throw new Error("Invalid place coords in " + placesRel + ": " + pl.key);
+                }
+              }
+            }
             const feedIds = Object.keys(index.feedMeta || {});
             if (feedIds.length < expectedFeeds) {
               throw new Error("Expected at least " + expectedFeeds + " feeds in index.feedMeta, found " + feedIds.length);

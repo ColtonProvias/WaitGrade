@@ -105,7 +105,7 @@ and Cloudflare asset/domain guardrails before deploying to `waitgrade-web`:
 - **Scheduled refresh:**
   [`.github/workflows/refresh-gtfs.yml`](./.github/workflows/refresh-gtfs.yml)
   tracks upstream `ETag`, `Last-Modified`, and archive SHA-256 in R2
-  `v1/feed-state.json`, recompiles changed feeds weekly (`cron: 0 9 * * 1`),
+  `v1/feed-state.json`, recompiles changed feeds daily (`cron: 0 9 * * *`),
   and re-deploys under `waitgrade-production-deploy`.
 
 ## Documentation & Spec

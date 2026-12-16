@@ -12,7 +12,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
 import type {DistanceTier, TierWinner} from '../../core/types.js';
 import {
-  applyEdgePageHeaders,
+  applySnapshotPageHeaders,
   canonicalRedirectResponse,
   loadEdgeChangelog,
   loadEdgeIndex,
@@ -47,11 +47,28 @@ const station = index
     )
   : null;
 
-applyEdgePageHeaders(Astro.response, Boolean(station), index === null);
-
 const stationRecentChange = station
   ? changelog?.recentChangedSlugs?.stations?.[station.slug]
   : undefined;
+
+const notModified = await applySnapshotPageHeaders(
+  Astro.request,
+  Astro.response,
+  Boolean(station),
+  index === null,
+  station && index
+    ? JSON.stringify({
+        k: 'station',
+        g: index.generatedAt,
+        s: station.slug,
+        dates: station.sampleDates,
+        chg: stationRecentChange ?? null,
+      })
+    : undefined,
+);
+if (notModified) {
+  return notModified;
+}
 
 const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
 const seedStations = (index?.stations ?? [])

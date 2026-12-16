@@ -234,6 +234,7 @@ def run_http_smoke(base_url: str) -> None:
         "/changes",
         "/design",
         "/explore",
+        "/near",
         "/station/ussfo-mlbr",
         "/station/ussjc-rdw",
         "/station/ussfo-powl",
@@ -385,7 +386,74 @@ def run_http_smoke(base_url: str) -> None:
     # Robots policy file must be served
     rob_code, _, rob_body = fetch(f"{base_url}/robots.txt")
     assert rob_code == 200, f"Expected 200 for /robots.txt, got {rob_code}"
-    assert b"User-agent: *" in rob_body, "Expected User-agent: * in /robots.txt"
+    rob_text = rob_body.decode("utf-8")
+    assert "User-agent: *" in rob_text, "Expected User-agent: * in /robots.txt"
+    assert "Disallow: /api/" in rob_text, "Expected Disallow: /api/ in robots"
+    assert "Disallow: /badge/" in rob_text, (
+        "Expected Disallow: /badge/ in /robots.txt"
+    )
+    assert "Disallow: /trip/" not in rob_text, (
+        "Robots must not disallow /trip/ (non-featured pages use noindex)"
+    )
+    assert "Sitemap:" in rob_text and "/sitemap.xml" in rob_text, (
+        f"Expected Sitemap directive in /robots.txt: {rob_text!r}"
+    )
+
+    # Sitemap XML serves static pages, stations, locations, and featured trips
+    sm_code, sm_hdrs, sm_body = fetch(f"{base_url}/sitemap.xml")
+    assert sm_code == 200, f"Expected 200 for /sitemap.xml, got {sm_code}"
+    assert "xml" in sm_hdrs.get("content-type", ""), (
+        f"Expected XML content-type on /sitemap.xml, got {sm_hdrs}"
+    )
+    sm_root = xml.etree.ElementTree.fromstring(sm_body.decode("utf-8"))
+    assert sm_root.tag.endswith("urlset"), (
+        f"Expected <urlset> root on /sitemap.xml, got {sm_root.tag!r}"
+    )
+    sm_locs = [
+        el.text for el in sm_root.iter() if el.tag.endswith("loc") and el.text
+    ]
+    assert any(u.endswith("/near") for u in sm_locs), (
+        "Expected /near inside /sitemap.xml"
+    )
+    assert any("/station/ussfo-mlbr" in u for u in sm_locs), (
+        "Expected /station/ussfo-mlbr inside /sitemap.xml"
+    )
+    assert any("/location/oakland-ca" in u for u in sm_locs), (
+        "Expected /location/oakland-ca inside /sitemap.xml"
+    )
+    assert any("/agency/caltrain" in u for u in sm_locs), (
+        "Expected /agency/caltrain inside /sitemap.xml"
+    )
+    assert any("/line/caltrain/mainline" in u for u in sm_locs), (
+        "Expected /line/caltrain/mainline inside /sitemap.xml"
+    )
+    sm_trip_urls = [u for u in sm_locs if "/trip/" in u]
+    assert 1 <= len(sm_trip_urls) <= 500, (
+        f"Expected featured trips only in /sitemap.xml, got {len(sm_trip_urls)}"
+    )
+    assert not any("/trip/ussfo-sbrn/ussfo-daly" in u for u in sm_trip_urls), (
+        "Non-featured combinatorial trip must not appear in /sitemap.xml"
+    )
+
+    # Featured trip has canonical, non-featured connected trip has noindex
+    ft_code, _, ft_body = fetch(f"{base_url}/trip/ussfo-embr/ussfo-daly")
+    assert ft_code == 200
+    ft_html = ft_body.decode("utf-8")
+    assert '<link rel="canonical"' in ft_html, (
+        "Featured trip must render canonical link"
+    )
+    assert 'name="robots" content="noindex' not in ft_html, (
+        "Featured trip must not render noindex"
+    )
+    nft_code, _, nft_body = fetch(f"{base_url}/trip/ussfo-sbrn/ussfo-daly")
+    assert nft_code == 200
+    nft_html = nft_body.decode("utf-8")
+    assert 'name="robots" content="noindex, follow"' in nft_html, (
+        "Non-featured trip must render noindex, follow"
+    )
+    assert '<link rel="canonical"' not in nft_html, (
+        "Non-featured trip must omit canonical link"
+    )
 
     # Atom changelog XML must be served and well-formed under 50 KB
     xml_code, xml_hdrs, xml_body = fetch(f"{base_url}/changes.xml")
@@ -435,15 +503,18 @@ def run_http_smoke(base_url: str) -> None:
             f"Missing cache-control max-age on 301 {legacy}: {r_hdrs}"
         )
 
-    # Unknown agency/line routes must return 404 no-store
-    for missing_route in [
-        "/agency/nonexistent-agency",
-        "/agency/tokaido-shinkansen",
-        "/line/caltrain/nonexistent-line",
-        "/api/v1/agency/nonexistent-agency",
+    # Unknown agency/line routes must return 404 no-store; bad near is 400
+    for missing_route, expected_status in [
+        ("/agency/nonexistent-agency", 404),
+        ("/agency/tokaido-shinkansen", 404),
+        ("/line/caltrain/nonexistent-line", 404),
+        ("/api/v1/agency/nonexistent-agency", 404),
+        ("/api/v1/near?lat=999&lon=0", 400),
     ]:
         m_code, m_hdrs, _ = fetch(f"{base_url}{missing_route}")
-        assert m_code == 404, f"Expected 404 for {missing_route}, got {m_code}"
+        assert m_code == expected_status, (
+            f"Expected {expected_status} for {missing_route}, got {m_code}"
+        )
         assert m_hdrs.get("cache-control") == "no-store", (
             f"Expected no-store on {missing_route}, "
             f"got {m_hdrs.get('cache-control')}"
@@ -522,6 +593,8 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/trip/uswas-was/usbal-bal",
         "/api/v1/trip/usphl-frk/usphl-nrg",
         "/api/v1/trip/uslax-7mc/uslax-noho",
+        "/api/v1/near?lat=37.7524&lon=-122.4154",
+        "/api/v1/near?lat=21.307&lon=-157.858",
     ]
     for route in api_routes:
         code, hdrs, body = fetch(f"{base_url}{route}")
@@ -623,6 +696,26 @@ def run_http_smoke(base_url: str) -> None:
             assert isinstance(data.get("days"), list), (
                 f"Expected days[] list on /api/v1/changes: {data}"
             )
+        if route == "/api/v1/near?lat=37.7524&lon=-122.4154":
+            q = data.get("query", {})
+            assert q.get("lat") == 37.752, f"Bad quantized lat: {q}"
+            assert q.get("lon") == -122.415, f"Bad quantized lon: {q}"
+            assert q.get("radiusM") == 800, f"Bad default radiusM: {q}"
+            assert data.get("covered") is True, data
+            assert data.get("distanceKind") == "straight-line", data
+            assert data.get("barrierCaveat"), data
+            stops = data.get("stops") or []
+            assert len(stops) >= 1, f"Expected stops near 94110: {data}"
+            dists = [s["distanceM"] for s in stops]
+            assert dists == sorted(dists), (
+                f"Stops must sort by distanceM: {dists}"
+            )
+            assert all("walkMin" not in s and "walk" not in s for s in stops), (
+                f"Unexpected walk time field in /api/v1/near stops: {stops}"
+            )
+        if route == "/api/v1/near?lat=21.307&lon=-157.858":
+            assert data.get("covered") is False, data
+            assert data.get("stops") == [], data
         if "service=kodama" in route:
             tier = data.get("selectedTier") or data.get("tier")
             assert tier["summary"]["weekdayGrade"] == "C", (
@@ -654,6 +747,20 @@ def run_http_smoke(base_url: str) -> None:
                     "Expected spansMultipleDays=True on "
                     f"Sunnyvale->Greensburg: {summary}"
                 )
+
+    for data_asset in ["/data/v1/client-index.json", "/data/v1/geo/index.json"]:
+        d_code, _, d_body = fetch(f"{base_url}{data_asset}")
+        assert d_code == 200, f"Expected 200 for {data_asset}, got {d_code}"
+        parsed_asset = json.loads(d_body.decode("utf-8"))
+        assert parsed_asset.get("specVersion") == "0.3", data_asset
+        if data_asset == "/data/v1/client-index.json":
+            assert len(parsed_asset.get("stations", [])) < 500, (
+                "client-index.json must only contain featured stations"
+            )
+            assert len(parsed_asset.get("regions", {})) >= 8, parsed_asset
+            assert "feedStops" not in d_body.decode("utf-8"), (
+                "client-index.json must omit feedStops"
+            )
 
     # Edge SVG badge routes (including coercion of deprecated lockup=none)
     svg_routes = [
@@ -788,6 +895,7 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
     """
     for route in [
         "/",
+        "/near",
         "/explore",
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
@@ -877,8 +985,13 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         page: Active desktop Playwright page.
         base_url: Base origin of the running WaitGrade server.
     """
+    near_route = (
+        "/near?lat=37.752&lon=-122.415&label=94110%20(Mission)"
+        "&region=bay-area&q=94110"
+    )
     for route in [
         "/",
+        near_route,
         "/explore",
         "/station/ussfo-mlbr",
         "/location/oakland-ca",
@@ -894,7 +1007,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         page.goto(f"{base_url}{route}", wait_until="networkidle")
         run_axe_checks(page, f"route {route}")
 
-    # Open combobox states on Home (empty focus + typed query)
+    # Open combobox states on Home (empty focus + typed query + Near Me tab)
     page.goto(f"{base_url}/", wait_until="networkidle")
     orig = page.locator("#lookup-origin")
     orig.click()
@@ -907,6 +1020,9 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         "#lookup-origin-list button[role='option']", timeout=10000
     )
     run_axe_checks(page, "Home open typed combobox")
+    page.get_by_role("tab", name="Near Me", exact=True).click()
+    page.wait_for_selector("#lookup-near", timeout=10000)
+    run_axe_checks(page, "Home Near Me tab")
 
     # Station page with expanded line card + Share drawer
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
@@ -1228,8 +1344,13 @@ def verify_mobile_and_forced_colors(
         (390, 844),
         (667, 375),
     ]
+    near_route = (
+        "/near?lat=37.752&lon=-122.415&label=94110%20(Mission)"
+        "&region=bay-area&q=94110"
+    )
     routes = [
         "/",
+        near_route,
         "/explore",
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
@@ -1308,7 +1429,17 @@ def verify_mobile_and_forced_colors(
                         '.dir-chip',
                         '.loc-day-btn',
                         '.loc-copy-btn',
+                        '.loc-near-link',
                         '.loc-spotlight-row',
+                        '.near-station-link',
+                        '.near-walk-link',
+                        '.near-plan-btn',
+                        '.near-gps-btn',
+                        '.near-radius-btn',
+                        '.near-mode-btn',
+                        '.near-expand-btn',
+                        '.near-agencies-link',
+                        '.lookup-gps-btn',
                         '.line-stop-link',
                         '.soft-chip.chip-action',
                         '.link.empty-link',
@@ -1365,6 +1496,12 @@ def verify_mobile_and_forced_colors(
             ), "Clicking mobile filter toggle should expand filters"
 
         if width == 320:
+            tpage.goto(f"{base_url}/", wait_until="networkidle")
+            sub_box = tpage.locator(".hero-subtitle").bounding_box()
+            assert sub_box and sub_box["height"] <= 62, (
+                f"Expected 320px hero subtitle <= 3 lines, got {sub_box}"
+            )
+
             tpage.goto(
                 f"{base_url}/station/ussfo-mlbr", wait_until="networkidle"
             )
@@ -1405,6 +1542,7 @@ def verify_mobile_and_forced_colors(
     hc_page.on("console", _make_console_error_handler(errors))
     for route in [
         "/",
+        near_route,
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
         "/location/oakland-ca",
@@ -1608,12 +1746,12 @@ def verify_wave2_interactive_regressions(
     def abort_index(route: sync_api.Route) -> None:
         route.abort()
 
-    off_page.route("**/data/v1/index.json", abort_index)
+    off_page.route("**/data/v1/client-index.json", abort_index)
     off_page.goto(f"{base_url}/", wait_until="domcontentloaded")
     off_page.wait_for_selector(
         '.lookup-error--index[role="alert"]', timeout=10000
     )
-    off_page.unroute("**/data/v1/index.json")
+    off_page.unroute("**/data/v1/client-index.json")
     off_page.locator(".lookup-retry-btn").click()
     off_page.wait_for_function(
         "!document.querySelector('.lookup-error--index')", timeout=10000
@@ -1632,7 +1770,7 @@ def verify_wave2_interactive_regressions(
         fetch_count += 1
         route.abort()
 
-    off_page.route("**/data/v1/index.json", count_abort_index)
+    off_page.route("**/data/v1/client-index.json", count_abort_index)
     off_page.goto(
         f"{base_url}/station/ussfo-mlbr", wait_until="domcontentloaded"
     )
@@ -1644,7 +1782,7 @@ def verify_wave2_interactive_regressions(
     assert fetch_count == 1, (
         f"Expected 1 index fetch attempt despite typing, got {fetch_count}"
     )
-    off_page.unroute("**/data/v1/index.json")
+    off_page.unroute("**/data/v1/client-index.json")
     off_page.locator(".index-retry-btn").click()
     off_page.wait_for_function(
         "!document.querySelector('.index-load-error')", timeout=10000
@@ -3075,13 +3213,14 @@ def run_browser_e2e(base_url: str) -> None:
         verify_wave2_interactive_regressions(page, base_url, browser)
         verify_mobile_and_forced_colors(browser, base_url, errors)
         verify_wave7_civic_and_simulator(page, base_url, browser, errors)
+        verify_wave9_near_and_seo(page, base_url, browser, errors)
 
         ctx.close()
         browser.close()
 
         assert not errors, "Browser errors detected:\n" + "\n".join(errors)
         print(
-            "[browser-desktop] Passed Home tabs, Station UN/LOCODE & spines, "
+            "[browser-desktop] Passed Home tabs, Near Me, Station UN/LOCODE, "
             "Location scorecard, Agency report cards, Line strip maps, "
             "Explore busiest-10 & Japan, Trip wait chart, Design lockup, "
             "WCAG axe-core AA, keyboard, mobile 320-667px, & forced-colors."
@@ -3095,16 +3234,19 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         page: Active desktop Playwright page.
         base_url: Base origin of the running WaitGrade server.
     """
-    # 1. Location scorecard on /location/oakland-ca (no /near link)
+    # 1. Location scorecard on /location/oakland-ca (with /near link)
     page.goto(f"{base_url}/location/oakland-ca", wait_until="networkidle")
     scorecard = page.locator(".loc-scorecard")
     sync_api.expect(scorecard).to_be_visible()
     sc_text = scorecard.inner_text()
-    assert "Check an address" not in sc_text, (
-        "Deferred /near CTA must not render in LocationScorecard"
+    assert "Check an address" in sc_text, (
+        f"Expected /near CTA in LocationScorecard: {sc_text!r}"
     )
-    assert page.locator('a[href^="/near"]').count() == 0, (
-        "Unexpected /near link on location page"
+    near_link = scorecard.locator('a[href^="/near"]')
+    assert near_link.count() == 1, "Expected 1 /near link on location page"
+    near_href = near_link.get_attribute("href") or ""
+    assert "region=bay-area" in near_href and "city=Oakland" in near_href, (
+        f"Unexpected /near href on /location/oakland-ca: {near_href!r}"
     )
     assert "(highest-graded corridor per station)" in sc_text, (
         f"Missing highest-graded corridor disclosure in scorecard: {sc_text!r}"
@@ -3128,6 +3270,10 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
     assert scorecard.locator("a.loc-spotlight-row").count() >= 2, (
         "Expected spotlight station links on /location/oakland-ca"
+    )
+    more_btn_text = page.locator(".dir-more-btn").inner_text()
+    assert "+24 more" not in more_btn_text and "remaining" in more_btn_text, (
+        f"Expected exact remaining count on Oakland btn: {more_btn_text!r}"
     )
 
     page.goto(f"{base_url}/location/edmonds-wa", wait_until="networkidle")
@@ -3286,6 +3432,311 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert page.locator(".share-embed-subdrawer").count() == 0, (
         "Zone 2 badge embed must be omitted on /line/*"
     )
+
+
+def verify_wave9_near_and_seo(
+    page: sync_api.Page,
+    base_url: str,
+    browser: sync_api.Browser,
+    errors: list[str],
+) -> None:
+    """Verifies Wave 9 lazy shards, Near Me tab, /near explorer, and SEO.
+
+    Args:
+        page: Active desktop Playwright page.
+        base_url: Base origin of the running WaitGrade server.
+        browser: Playwright browser for isolated request/geo/offline contexts.
+        errors: Shared browser error list for console and page errors.
+    """
+    # 1. Verify / does NOT fetch regions/*.search.json or geo/* upfront
+    lazy_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    lazy_page = lazy_ctx.new_page()
+    lazy_page.on("pageerror", _make_page_error_handler(errors))
+    lazy_page.on("console", _make_console_error_handler(errors))
+    seen_urls: list[str] = []
+    lazy_page.on("request", lambda req: seen_urls.append(req.url))
+
+    lazy_page.goto(f"{base_url}/", wait_until="networkidle")
+    assert any("/data/v1/client-index.json" in u for u in seen_urls), (
+        f"Expected /data/v1/client-index.json on / load: {seen_urls}"
+    )
+    assert not any("/data/v1/regions/" in u for u in seen_urls), (
+        f"Unexpected eager region shard fetch on / load: {seen_urls}"
+    )
+    assert not any("/data/v1/geo/" in u for u in seen_urls), (
+        f"Unexpected eager geo fetch on / load: {seen_urls}"
+    )
+
+    # Typing >= 2 chars for non-featured station lazy-loads regional shards
+    orig_input = lazy_page.locator("#lookup-origin")
+    orig_input.click()
+    orig_input.fill("Broadway")
+    lazy_page.wait_for_selector(
+        "#lookup-origin-list button[role='option']", timeout=10000
+    )
+    assert any(
+        "/data/v1/regions/bay-area.search.json" in u for u in seen_urls
+    ), "Expected lazy regional search shard fetch on non-featured query"
+    assert (
+        lazy_page.locator(
+            "#lookup-origin-list button[role='option']", has_text="Broadway"
+        ).count()
+        >= 1
+    ), "Expected non-featured 'Broadway' from lazy bay-area shard"
+    lazy_ctx.close()
+
+    # 2. Near Me tab, roving tablist, lazy geo/index, GPS denial, submit
+    geo_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    geo_ctx.add_init_script(
+        """() => {
+            Object.defineProperty(navigator, 'geolocation', {
+                configurable: true,
+                value: {
+                    getCurrentPosition: (_ok, err) => {
+                        if (err) {
+                            err({
+                                code: 1,
+                                PERMISSION_DENIED: 1,
+                                message: 'User denied Geolocation',
+                            });
+                        }
+                    },
+                },
+            });
+        }"""
+    )
+    geo_page = geo_ctx.new_page()
+    geo_page.on("pageerror", _make_page_error_handler(errors))
+    geo_page.on("console", _make_console_error_handler(errors))
+    geo_urls: list[str] = []
+    geo_page.on("request", lambda req: geo_urls.append(req.url))
+
+    geo_page.goto(f"{base_url}/", wait_until="networkidle")
+    assert not any("/data/v1/geo/" in u for u in geo_urls), (
+        "Geo files must not load before Near Me tab focus/activation"
+    )
+    trip_tab = geo_page.get_by_role("tab", name="Trip", exact=True)
+    trip_tab.focus()
+    geo_page.keyboard.press("ArrowRight")
+    geo_page.keyboard.press("ArrowRight")
+    near_tab = geo_page.get_by_role("tab", name="Near Me", exact=True)
+    assert near_tab.get_attribute("aria-selected") == "true", (
+        "ArrowRight twice from Trip tab should activate Near Me tab"
+    )
+    geo_page.wait_for_selector("#lookup-near", timeout=10000)
+    geo_page.wait_for_function("() => true", timeout=2000)
+    home_near_text = geo_page.inner_text(".lookup-form")
+    assert "straight-line distance" in home_near_text, home_near_text
+    for ex_label in [
+        "SF Mission (94110)",
+        "Chicago Logan Sq (60647)",
+        "NYC Midtown (10001)",
+    ]:
+        assert ex_label in home_near_text, f"Missing {ex_label!r} on Near Me"
+    assert any("/data/v1/geo/index.json" in u for u in geo_urls), (
+        f"Expected lazy geo/index.json load on Near Me activation: {geo_urls}"
+    )
+
+    geo_page.locator(".lookup-gps-btn").click()
+    status_el = geo_page.locator('.lookup-gps-status[role="status"]')
+    sync_api.expect(status_el).to_be_visible()
+    assert "blocked" in status_el.inner_text().lower(), status_el.inner_text()
+    focused_id = geo_page.evaluate("document.activeElement?.id || ''")
+    assert focused_id == "lookup-near", (
+        f"GPS denial should return focus to #lookup-near, got {focused_id!r}"
+    )
+
+    near_box = geo_page.locator("#lookup-near")
+    near_box.fill("Oakland")
+    geo_page.wait_for_selector(
+        "#lookup-near-list button[role='option']", timeout=10000
+    )
+    oak_first = geo_page.locator("#lookup-near-opt-0").inner_text()
+    assert "Oakland, CA" in oak_first, (
+        f"Expected Oakland, CA ranked #1 for 'Oakland', got {oak_first!r}"
+    )
+    assert "oakland-ca" not in oak_first.lower(), (
+        f"Raw place slug exposed in Near Me dropdown: {oak_first!r}"
+    )
+    assert "Oaklands, BC" not in geo_page.inner_text("#lookup-near-list"), (
+        "Unexpected Oaklands, BC in Near Me autocomplete"
+    )
+
+    near_box.fill("94110")
+    geo_page.wait_for_selector(
+        "#lookup-near-list button[role='option']", timeout=10000
+    )
+    geo_page.locator(
+        "#lookup-near-list button[role='option']", has_text="94110"
+    ).first.click()
+    geo_page.get_by_role(
+        "button", name="Find Nearby Stations", exact=True
+    ).click()
+    geo_page.wait_for_url("**/near**", timeout=15000)
+    geo_page.wait_for_selector(".near-stop-card", timeout=10000)
+    near_text = geo_page.inner_text("main")
+    assert "straight-line" in near_text, near_text
+    assert "Pin area" not in near_text, "Deferred Pin area must not render"
+    assert "Distances are straight-line" in near_text, near_text
+    assert "?walk=" not in geo_page.content(), "Unexpected ?walk= param"
+
+    # Radius switch 0.5 mi -> 1 mi -> 2 mi
+    geo_page.get_by_role("button", name="1 mi", exact=True).click()
+    geo_page.wait_for_function(
+        "window.location.search.includes('radius_m=1600')", timeout=10000
+    )
+    geo_page.wait_for_selector(".near-stop-card", timeout=10000)
+
+    # Plan trip from here -> context chip -> ArrowDown selects #1 -> trip
+    geo_page.locator("button.near-plan-btn").first.click()
+    sync_api.expect(geo_page.locator(".near-origin-chip")).to_be_visible()
+    sync_api.expect(geo_page.locator(".near-origin-hint")).to_be_visible()
+    sync_api.expect(geo_page.locator(".near-top-caveat")).to_be_visible()
+    dest_box = geo_page.locator("#near-dest")
+    dest_box.fill("Embarcadero")
+    geo_page.wait_for_selector(
+        "#near-dest-list button[role='option']", timeout=10000
+    )
+    first_dest_text = geo_page.locator(
+        "#near-dest-list button[role='option']"
+    ).first.inner_text()
+    assert "SF Embarcadero" in first_dest_text, (
+        f"Expected SF Embarcadero ranked #1, got {first_dest_text!r}"
+    )
+    geo_page.keyboard.press("ArrowDown")
+    first_dest_opt = geo_page.locator("#near-dest-opt-0")
+    assert first_dest_opt.get_attribute("aria-selected") == "true", (
+        "ArrowDown should highlight first option (index 0), not skip to 1"
+    )
+    geo_page.keyboard.press("Enter")
+    sync_api.expect(geo_page.locator("a.near-go-trip-btn")).to_be_visible()
+    plan_links = geo_page.locator('a.near-plan-link[href^="/trip/"]')
+    assert plan_links.count() >= 1, (
+        "Expected canonical /trip/ Plan trip links after picking destination"
+    )
+    first_trip_href = plan_links.first.get_attribute("href") or ""
+    assert "?walk=" not in first_trip_href, (
+        f"Unexpected ?walk= param in trip link: {first_trip_href!r}"
+    )
+    assert "?from=" not in first_trip_href, (
+        f"Unexpected ?from= param in trip link: {first_trip_href!r}"
+    )
+    plan_links.first.click()
+    geo_page.wait_for_url("**/trip/**", timeout=15000)
+    geo_ctx.close()
+
+    # 3. GPS Walking route link + degraded states (empty, street, landmark)
+    page.goto(
+        f"{base_url}/near?lat=37.752&lon=-122.415&gps=1",
+        wait_until="networkidle",
+    )
+    page.wait_for_selector(".near-stop-card", timeout=10000)
+    assert page.locator(".near-walk-link").count() >= 1, (
+        "Expected Walking route link when gps=1"
+    )
+
+    page.goto(
+        f"{base_url}/near?q=123%20Valencia%20St", wait_until="networkidle"
+    )
+    street_text = page.inner_text("main")
+    assert "Full street-address geocoding isn't built in yet." in street_text, (
+        street_text
+    )
+    assert page.locator(".near-radius-group").count() == 0, (
+        "Radius switch should be hidden on unresolved street-address state"
+    )
+
+    page.goto(f"{base_url}/near?q=Ferry%20Building", wait_until="networkidle")
+    landmark_text = page.inner_text("main")
+    assert (
+        "Couldn\u2019t match" in landmark_text
+        or "Couldn't match" in landmark_text
+    ), landmark_text
+
+    page.goto(f"{base_url}/near?q=99999", wait_until="networkidle")
+    uncovered_text = page.inner_text("main")
+    assert "WaitGrade doesn't index transit in 99999 yet." in uncovered_text, (
+        uncovered_text
+    )
+    assert page.locator(".near-radius-group").count() == 0, (
+        "Radius switch should be hidden on uncovered state"
+    )
+    assert page.locator('main a[href="/explore"]').count() >= 1
+    assert page.locator('main a[href="/agencies"]').count() >= 1
+
+    # Mocked empty radius with outsideRadiusNearest + offline retry
+    deg_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    deg_page = deg_ctx.new_page()
+    deg_page.on("pageerror", _make_page_error_handler(errors))
+    deg_page.on("console", _make_console_error_handler(errors))
+
+    def _empty_radius_near(route: sync_api.Route) -> None:
+        payload = {
+            "specVersion": "0.3",
+            "generatedAt": "2026-12-15T00:00:00.000Z",
+            "query": {"lat": 37.752, "lon": -122.415, "radiusM": 800},
+            "covered": True,
+            "distanceKind": "straight-line",
+            "barrierCaveat": (
+                "Distances are straight-line and may differ from walking."
+            ),
+            "stops": [],
+            "outsideRadiusNearest": [
+                {
+                    "slug": "ussfo-embr",
+                    "code": "USSFO-EMBR",
+                    "name": "SF Embarcadero",
+                    "city": "San Francisco",
+                    "location": "San Francisco, CA",
+                    "region": "bay-area",
+                    "lat": 37.793,
+                    "lon": -122.397,
+                    "modes": ["METRO"],
+                    "services": ["BART"],
+                    "feeds": ["bart"],
+                    "wdGrade": "A",
+                    "weGrade": "B",
+                    "wdHEff": 5.0,
+                    "weHEff": 12.0,
+                    "weekdayTrips": 920,
+                    "distanceM": 2150,
+                }
+            ],
+        }
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        )
+
+    deg_page.route("**/api/v1/near*", _empty_radius_near)
+    deg_page.goto(
+        f"{base_url}/near?lat=37.752&lon=-122.415&label=94110",
+        wait_until="networkidle",
+    )
+    deg_page.wait_for_selector(".near-expand-btn", timeout=10000)
+    deg_text = deg_page.inner_text("main")
+    assert "Expand to 1 mi" in deg_text and "Expand to 2 mi" in deg_text, (
+        deg_text
+    )
+    assert "SF Embarcadero" in deg_text, deg_text
+    deg_ctx.close()
+
+    off_near_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    off_near_page = off_near_ctx.new_page()
+    off_near_page.on("pageerror", _make_page_error_handler(errors))
+    off_near_page.route("**/api/v1/near*", lambda r: r.abort())
+    off_near_page.goto(
+        f"{base_url}/near?lat=37.752&lon=-122.415&label=94110",
+        wait_until="domcontentloaded",
+    )
+    off_near_page.wait_for_selector(
+        '.index-load-error[role="alert"]', timeout=10000
+    )
+    off_near_page.unroute("**/api/v1/near*")
+    off_near_page.locator(".index-retry-btn").click()
+    off_near_page.wait_for_selector(".near-stop-card", timeout=10000)
+    off_near_ctx.close()
 
 
 def main() -> int:

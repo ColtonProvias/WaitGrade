@@ -1,6 +1,7 @@
 import {
   EDGE_CACHE_CONTROL,
   EDGE_CDN_CACHE_CONTROL,
+  EDGE_PAGE_CACHE_CONTROL,
   EDGE_REDIRECT_CACHE_CONTROL,
   EDGE_SVG_CSP,
   SPEC_HEADER_NAME,
@@ -223,6 +224,22 @@ export function uncachedJsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+/** Optional cache-control and validator overrides for {@link applyEdgePageHeaders}. */
+export interface EdgePageHeaderOptions {
+  /** Deterministic entity tag emitted on `200` SSR page responses. */
+  etag?: string;
+  /** Override for the `Cache-Control` header on `200` SSR page responses. */
+  cacheControl?: string;
+}
+
+/**
+ * Computes a deterministic quoted ETag (`"wg-<hex>"`) scoped to {@link SPEC_VERSION}
+ * and a caller-provided snapshot seed string.
+ */
+export async function computeSnapshotEtag(seed: string): Promise<string> {
+  return computeEtag(`${SPEC_VERSION}:${seed}`);
+}
+
 /**
  * Sets standard WaitGrade spec, `nosniff`, and cache headers on an Astro SSR page response.
  * When `unavailable` is true, sets HTTP `503` and `no-store`. When `found` is false, sets
@@ -232,6 +249,7 @@ export function applyEdgePageHeaders(
   response: {status?: number; headers: Headers},
   found: boolean,
   unavailable = false,
+  options?: EdgePageHeaderOptions,
 ): void {
   response.headers.set(SPEC_HEADER_NAME, SPEC_VERSION);
   response.headers.set('X-Content-Type-Options', 'nosniff');
@@ -239,14 +257,52 @@ export function applyEdgePageHeaders(
     response.status = 503;
     response.headers.set('Cache-Control', 'no-store');
     response.headers.delete('CDN-Cache-Control');
+    response.headers.delete('ETag');
   } else if (found) {
-    response.headers.set('Cache-Control', EDGE_CACHE_CONTROL);
+    response.headers.set(
+      'Cache-Control',
+      options?.cacheControl ?? EDGE_CACHE_CONTROL,
+    );
     response.headers.set('CDN-Cache-Control', EDGE_CDN_CACHE_CONTROL);
+    if (options?.etag) {
+      response.headers.set('ETag', options.etag);
+    }
   } else {
     response.status = 404;
     response.headers.set('Cache-Control', 'no-store');
     response.headers.delete('CDN-Cache-Control');
+    response.headers.delete('ETag');
   }
+}
+
+/**
+ * Applies snapshot-hashed `ETag` and `s-maxage=86400` / `stale-while-revalidate=604800`
+ * caching headers to a `200` SSR HTML response, returning a `304 Not Modified` `Response`
+ * when the request's `If-None-Match` header matches. Preserves `404`/`503` `no-store` semantics.
+ */
+export async function applySnapshotPageHeaders(
+  request: Request,
+  response: {status?: number; headers: Headers},
+  found: boolean,
+  unavailable: boolean,
+  etagSeed?: string,
+): Promise<Response | null> {
+  if (unavailable || !found) {
+    applyEdgePageHeaders(response, found, unavailable);
+    return null;
+  }
+  const etag = etagSeed ? await computeSnapshotEtag(etagSeed) : undefined;
+  applyEdgePageHeaders(response, true, false, {
+    etag,
+    cacheControl: EDGE_PAGE_CACHE_CONTROL,
+  });
+  if (etag && matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
+    const headers = new Headers(response.headers);
+    headers.set('X-Frame-Options', 'DENY');
+    headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    return new Response(null, {status: 304, headers});
+  }
+  return null;
 }
 
 /**

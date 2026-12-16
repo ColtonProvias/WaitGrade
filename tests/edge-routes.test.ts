@@ -1,27 +1,48 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {describe, expect, it, vi} from 'vitest';
 import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
   ChangelogData,
+  GeoIndex,
+  GeoRegionStopsFile,
   LineReportSnapshot,
+  NearApiResponse,
   SiteIndex,
   StationHubSnapshot,
   TripSnapshot,
 } from '../src/core/types.js';
-import type {EdgeFeedState} from '../src/data/edge-storage.js';
+import type * as edgeStorageModule from '../src/data/edge-storage.js';
 import * as tripApi from '../src/pages/api/v1/trip/[originSlug]/[destSlug].js';
 import * as stationOgPng from '../src/pages/og/station/[stationSlug].png.js';
 import * as tripOgPng from '../src/pages/og/trip/[originSlug]/[destSlug].png.js';
 
+const mockWorkerEnv = vi.hoisted(() => ({
+  DATA_BUCKET: undefined as
+    | {
+        get: (key: string) => Promise<{json: <T>() => Promise<T>} | null>;
+      }
+    | undefined,
+}));
+
 const storageState = {
   index: null as SiteIndex | null,
   agencies: null as AgenciesDirectoryData | null,
-  feedState: null as EdgeFeedState | null,
+  feedState: null as edgeStorageModule.EdgeFeedState | null,
   changelog: null as ChangelogData | null,
+  geoIndex: null as GeoIndex | null,
   jsonMap: new Map<string, unknown>(),
 };
 
-vi.mock('cloudflare:workers', () => ({env: {}}));
+vi.mock('cloudflare:workers', () => ({env: mockWorkerEnv}));
 vi.mock('@astrojs/cloudflare/handler', () => ({
   handle: async () => new Response('astro-ssr-ok', {status: 200}),
 }));
@@ -33,6 +54,18 @@ vi.mock('../src/data/edge-storage.js', () => ({
   loadEdgeAgencies: async () => storageState.agencies,
   loadEdgeFeedState: async () => storageState.feedState,
   loadEdgeChangelog: async () => storageState.changelog,
+  loadEdgeGeoIndex: async () => storageState.geoIndex,
+  loadEdgeGeoRegionStops: async (_req: Request, region: string) => {
+    const clean = region.trim().toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(clean) || clean.length > 128) {
+      return null;
+    }
+    return (
+      (storageState.jsonMap.get(`geo/${clean}.stops.json`) as
+        GeoRegionStopsFile | undefined) ?? null
+    );
+  },
+  resetEdgeGeoCache: () => {},
   loadEdgeBytes: async () => null,
   loadEdgeJson: async (_req: Request, rel: string) =>
     storageState.jsonMap.get(rel) ?? null,
@@ -1151,6 +1184,630 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       } else {
         storageState.jsonMap.set('agencies/caltrain.json', prevReport);
       }
+    }
+  });
+
+  it('serves /api/v1/near with ~110m quantization, validation, uncovered regions, outsideRadiusNearest, zero walk fields, ETag 304, CORS, and < 3ms CPU', async () => {
+    const nearApi = await import('../src/pages/api/v1/near.js');
+    const {quantizeCoord3, snapNearRadiusM} =
+      await import('../src/data/near.js');
+
+    const prevGeoIndex = storageState.geoIndex;
+    const prevBayStops = storageState.jsonMap.get('geo/bay-area.stops.json');
+    const prevNatStops = storageState.jsonMap.get('geo/national.stops.json');
+
+    try {
+      expect(Object.is(quantizeCoord3(-0.0001), -0)).toBe(false);
+      expect(quantizeCoord3(-0.0001)).toBe(0);
+      expect(quantizeCoord3(37.75249)).toBe(37.752);
+      expect(snapNearRadiusM(null)).toBe(800);
+      expect(snapNearRadiusM('150')).toBe(400);
+      expect(snapNearRadiusM('1649')).toBe(1600);
+      expect(snapNearRadiusM('5000')).toBe(3200);
+
+      // OPTIONS preflight
+      const optsRes = await nearApi.OPTIONS({
+        request: new Request('https://waitgrade.org/api/v1/near', {
+          method: 'OPTIONS',
+        }),
+      } as never);
+      expect(optsRes.status).toBe(204);
+      expect(optsRes.headers.get('access-control-allow-origin')).toBe('*');
+
+      // 400 + no-store for invalid or missing coordinates
+      for (const badUrl of [
+        'https://waitgrade.org/api/v1/near',
+        'https://waitgrade.org/api/v1/near?lat=37.75',
+        'https://waitgrade.org/api/v1/near?lat=91&lon=-122.4',
+        'https://waitgrade.org/api/v1/near?lat=37.75&lon=-181',
+        'https://waitgrade.org/api/v1/near?lat=NaN&lon=-122.4',
+        'https://waitgrade.org/api/v1/near?lat=37.75&lon=abc',
+      ]) {
+        const badRes = await nearApi.GET({
+          request: new Request(badUrl),
+          url: new URL(badUrl),
+        } as never);
+        expect(badRes.status).toBe(400);
+        expect(badRes.headers.get('cache-control')).toBe('no-store');
+        expect(badRes.headers.get('cdn-cache-control')).toBeNull();
+      }
+
+      // 503 + no-store when geoIndex unavailable
+      storageState.geoIndex = null;
+      const unavailUrl =
+        'https://waitgrade.org/api/v1/near?lat=37.752&lon=-122.418';
+      const res503 = await nearApi.GET({
+        request: new Request(unavailUrl),
+        url: new URL(unavailUrl),
+      } as never);
+      expect(res503.status).toBe(503);
+      expect(res503.headers.get('cache-control')).toBe('no-store');
+
+      // Populate geoIndex + 30 metro stops + continental national stops (only Denver)
+      const bayStops: GeoRegionStopsFile = {
+        generatedAt: '2026-12-10T09:00:00.000Z',
+        specVersion: '0.3',
+        region: 'bay-area',
+        stops: Array.from({length: 30}, (_, i) => ({
+          slug: `ussfo-stop-${String(i).padStart(2, '0')}`,
+          code: `S${String(i).padStart(2, '0')}`,
+          name: i === 0 ? '24th St Mission' : `Mission Stop ${i}`,
+          city: 'San Francisco',
+          location: 'San Francisco, CA',
+          region: 'bay-area',
+          lat: 37.752 + i * 0.0004,
+          lon: -122.418,
+          modes: ['METRO'],
+          services: ['BART'],
+          feeds: ['bart'],
+          wdGrade: 'B',
+          weGrade: 'C',
+          wdHEff: 6.2,
+          weHEff: 12.4,
+          weekdayTrips: 200 - i,
+        })),
+      };
+      const nationalStops: GeoRegionStopsFile = {
+        generatedAt: '2026-12-10T09:00:00.000Z',
+        specVersion: '0.3',
+        region: 'national',
+        stops: [
+          {
+            slug: 'usden-den',
+            code: 'DEN',
+            name: 'Denver Union Station',
+            city: 'Denver',
+            location: 'Denver, CO',
+            region: 'national',
+            lat: 39.753,
+            lon: -105.0,
+            modes: ['RAIL'],
+            services: ['Amtrak'],
+            feeds: ['amtrak'],
+            wdGrade: 'F',
+            weGrade: 'F',
+            wdHEff: 180,
+            weHEff: 180,
+            weekdayTrips: 2,
+          },
+          {
+            slug: 'usamr-mia',
+            code: 'MIA',
+            name: 'Miami',
+            city: 'United States',
+            location: 'United States · Amtrak',
+            region: 'national',
+            lat: 25.84955,
+            lon: -80.25776,
+            modes: ['RAIL'],
+            services: ['Amtrak'],
+            feeds: ['amtrak'],
+            wdGrade: 'F',
+            weGrade: 'F',
+            wdHEff: 720,
+            weHEff: 720,
+            weekdayTrips: 4,
+          },
+        ],
+      };
+
+      storageState.geoIndex = {
+        generatedAt: '2026-12-10T09:00:00.000Z',
+        specVersion: '0.3',
+        regions: {
+          'bay-area': {
+            bbox: {
+              minLat: 37.3,
+              maxLat: 37.9,
+              minLon: -122.5,
+              maxLon: -121.8,
+            },
+            stopCount: bayStops.stops.length,
+            stopsFile: 'geo/bay-area.stops.json',
+            placesFile: 'geo/bay-area.places.json',
+          },
+          national: {
+            bbox: {
+              minLat: 24.5,
+              maxLat: 49.0,
+              minLon: -124.7,
+              maxLon: -67.0,
+            },
+            stopCount: nationalStops.stops.length,
+            stopsFile: 'geo/national.stops.json',
+            placesFile: 'geo/national.places.json',
+          },
+        },
+        zip3ToRegion: {'941': 'bay-area'},
+        fsa1ToRegions: {},
+      };
+      storageState.jsonMap.set('geo/bay-area.stops.json', bayStops);
+      storageState.jsonMap.set('geo/national.stops.json', nationalStops);
+
+      // Quantized ~110m query + sorted top 25 + headers + zero walk fields
+      const q1 =
+        'https://waitgrade.org/api/v1/near?lat=37.7524&lon=-122.4184&radius_m=1540';
+      const t0 = performance.now();
+      const res1 = await nearApi.GET({
+        request: new Request(q1),
+        url: new URL(q1),
+      } as never);
+      const elapsedMs = performance.now() - t0;
+      expect(elapsedMs).toBeLessThan(15);
+
+      expect(res1.status).toBe(200);
+      expect(res1.headers.get('access-control-allow-origin')).toBe('*');
+      expect(res1.headers.get('x-waitgrade-spec')).toBe('0.3');
+      expect(res1.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res1.headers.get('cdn-cache-control')).toBe(
+        'public, max-age=86400, stale-while-revalidate=604800',
+      );
+      const etag1 = res1.headers.get('etag');
+      expect(etag1).toBeTruthy();
+
+      const body1 = (await res1.json()) as NearApiResponse;
+      expect(body1.covered).toBe(true);
+      expect(body1.distanceKind).toBe('straight-line');
+      expect(body1.barrierCaveat).toContain('straight-line');
+      expect(body1.query).toEqual({lat: 37.752, lon: -122.418, radiusM: 1500});
+      expect(body1.stops.length).toBe(25);
+      expect(body1.outsideRadiusNearest).toEqual([]);
+      for (let i = 1; i < body1.stops.length; i++) {
+        expect(body1.stops[i].distanceM).toBeGreaterThanOrEqual(
+          body1.stops[i - 1].distanceM,
+        );
+      }
+      for (const stop of body1.stops) {
+        const record = stop as unknown as Record<string, unknown>;
+        expect(record.walkMin).toBeUndefined();
+        expect(record.walkTime).toBeUndefined();
+        expect(record.walkMinutes).toBeUndefined();
+        expect(record.feedStops).toBeUndefined();
+      }
+      expect(body1.stops[0].wdGrade).toBe('B');
+      expect(body1.stops[0].weGrade).toBe('C');
+
+      // Warm CPU timing check across 950 stops (NYC scale, < 3ms per request)
+      const largeStops: GeoRegionStopsFile = {
+        generatedAt: '2026-12-10T09:00:00.000Z',
+        specVersion: '0.3',
+        region: 'bay-area',
+        stops: Array.from({length: 950}, (_, i) => ({
+          ...bayStops.stops[0],
+          slug: `ussfo-bulk-${i}`,
+          lat: 37.7 + (i % 50) * 0.002,
+          lon: -122.45 + Math.floor(i / 50) * 0.005,
+        })),
+      };
+      storageState.jsonMap.set('geo/bay-area.stops.json', largeStops);
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        await nearApi.GET({
+          request: new Request(q1),
+          url: new URL(q1),
+        } as never);
+        const iterations = 10;
+        const cpuStart = performance.now();
+        for (let k = 0; k < iterations; k++) {
+          const warmRes = await nearApi.GET({
+            request: new Request(q1),
+            url: new URL(q1),
+          } as never);
+          expect(warmRes.status).toBe(200);
+        }
+        const avgCpuMs = (performance.now() - cpuStart) / iterations;
+        expect(avgCpuMs).toBeLessThan(3);
+      } finally {
+        logSpy.mockRestore();
+      }
+      storageState.jsonMap.set('geo/bay-area.stops.json', bayStops);
+
+      // Equivalent quantized coordinate (~110m bucket) hits 304 ETag
+      const q2 =
+        'https://waitgrade.org/api/v1/near?lat=37.7519&lon=-122.4176&radius_m=1460';
+      const res304 = await nearApi.GET({
+        request: new Request(q2, {
+          headers: etag1 ? {'if-none-match': etag1} : {},
+        }),
+        url: new URL(q2),
+      } as never);
+      expect(res304.status).toBe(304);
+
+      // Empty radius inside covered metro -> outsideRadiusNearest up to 5
+      const edgeMetroUrl =
+        'https://waitgrade.org/api/v1/near?lat=37.35&lon=-122.0&radius_m=400';
+      const edgeRes = await nearApi.GET({
+        request: new Request(edgeMetroUrl),
+        url: new URL(edgeMetroUrl),
+      } as never);
+      expect(edgeRes.status).toBe(200);
+      const edgeBody = (await edgeRes.json()) as NearApiResponse;
+      expect(edgeBody.covered).toBe(true);
+      expect(edgeBody.stops).toEqual([]);
+      expect(edgeBody.outsideRadiusNearest.length).toBe(5);
+      expect(edgeBody.outsideRadiusNearest[0].distanceM).toBeGreaterThan(400);
+
+      // Continental national bbox must NOT falsely mark uncovered cities (Austin without local stop, Miami 12km from Amtrak) as covered
+      for (const uncoveredUrl of [
+        'https://waitgrade.org/api/v1/near?lat=30.267&lon=-97.743',
+        'https://waitgrade.org/api/v1/near?lat=25.76&lon=-80.19',
+      ]) {
+        const uncovRes = await nearApi.GET({
+          request: new Request(uncoveredUrl),
+          url: new URL(uncoveredUrl),
+        } as never);
+        expect(uncovRes.status).toBe(200);
+        const uncovBody = (await uncovRes.json()) as NearApiResponse;
+        expect(uncovBody.covered).toBe(false);
+        expect(uncovBody.stops).toEqual([]);
+        expect(uncovBody.outsideRadiusNearest).toEqual([]);
+      }
+
+      // National stop within 50km proximity DOES mark covered: true
+      const denverUrl =
+        'https://waitgrade.org/api/v1/near?lat=39.75&lon=-105.0&radius_m=800';
+      const denverRes = await nearApi.GET({
+        request: new Request(denverUrl),
+        url: new URL(denverUrl),
+      } as never);
+      const denverBody = (await denverRes.json()) as NearApiResponse;
+      expect(denverBody.covered).toBe(true);
+      expect(denverBody.stops.map((s) => s.slug)).toEqual(['usden-den']);
+    } finally {
+      storageState.geoIndex = prevGeoIndex;
+      if (prevBayStops === undefined) {
+        storageState.jsonMap.delete('geo/bay-area.stops.json');
+      } else {
+        storageState.jsonMap.set('geo/bay-area.stops.json', prevBayStops);
+      }
+      if (prevNatStops === undefined) {
+        storageState.jsonMap.delete('geo/national.stops.json');
+      } else {
+        storageState.jsonMap.set('geo/national.stops.json', prevNatStops);
+      }
+    }
+  });
+
+  it('caps selectReachableFeeds default at <= 4 feeds while preserving shortest cross-feed bridge', async () => {
+    const {selectReachableFeeds} = await import('../src/data/edge.js');
+    const graph: Record<string, string[]> = {
+      'njt-rail': ['lirr', 'mta-subway', 'septa-rail'],
+      lirr: ['mta-subway', 'njt-rail'],
+      'mta-subway': ['lirr', 'njt-rail', 'path'],
+      path: ['mta-subway', 'njt-rail'],
+      'septa-rail': ['njt-rail', 'septa-metro', 'patco'],
+      'septa-metro': ['septa-rail', 'patco'],
+      patco: ['septa-rail', 'septa-metro'],
+    };
+    const meta = {
+      'njt-rail': {stopCount: 160, tripCount: 700},
+      'mta-subway': {stopCount: 472, tripCount: 8000},
+      lirr: {stopCount: 120, tripCount: 900},
+      path: {stopCount: 13, tripCount: 400},
+      'septa-rail': {stopCount: 150, tripCount: 500},
+      'septa-metro': {stopCount: 70, tripCount: 1200},
+      patco: {stopCount: 13, tripCount: 200},
+    };
+
+    const selected = selectReachableFeeds(
+      ['lirr', 'mta-subway', 'njt-rail', 'path'],
+      ['patco', 'septa-metro', 'septa-rail'],
+      graph,
+      undefined,
+      meta,
+    );
+    expect(selected.length).toBeLessThanOrEqual(4);
+    expect(selected).toContain('njt-rail');
+    expect(selected).toContain('septa-rail');
+  });
+
+  it('applies snapshot-hashed ETag 304, s-maxage=86400, and 404/503 no-store semantics for SSR /trip/* and /station/*', async () => {
+    const {applySnapshotPageHeaders} = await import('../src/data/edge-http.js');
+
+    const okRes = {status: 200, headers: new Headers()};
+    const seed = JSON.stringify({
+      k: 'trip',
+      g: '2026-12-10T09:00:00.000Z',
+      o: 'ussfo-embr',
+      d: 'ussfo-daly',
+    });
+    const miss304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/trip/ussfo-embr/ussfo-daly'),
+      okRes,
+      true,
+      false,
+      seed,
+    );
+    expect(miss304).toBeNull();
+    expect(okRes.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(okRes.headers.get('Cache-Control')).toContain(
+      'stale-while-revalidate=604800',
+    );
+    expect(okRes.headers.get('CDN-Cache-Control')).toBe(
+      'public, max-age=86400, stale-while-revalidate=604800',
+    );
+    const etag = okRes.headers.get('ETag');
+    expect(etag).toMatch(/^"wg-[0-9a-f]{24}"$/);
+
+    const hitRes = {status: 200, headers: new Headers()};
+    const hit304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/trip/ussfo-embr/ussfo-daly', {
+        headers: etag ? {'If-None-Match': etag} : {},
+      }),
+      hitRes,
+      true,
+      false,
+      seed,
+    );
+    expect(hit304?.status).toBe(304);
+    expect(hit304?.headers.get('ETag')).toBe(etag);
+    expect(hit304?.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(hit304?.headers.get('X-Frame-Options')).toBe('DENY');
+
+    // Snapshot bump produces a different ETag -> stale If-None-Match yields null (200)
+    const staleRes = {status: 200, headers: new Headers()};
+    const stale304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/station/ussfo-embr', {
+        headers: etag ? {'If-None-Match': etag} : {},
+      }),
+      staleRes,
+      true,
+      false,
+      JSON.stringify({
+        k: 'trip',
+        g: '2026-12-11T09:00:00.000Z',
+        o: 'ussfo-embr',
+        d: 'ussfo-daly',
+      }),
+    );
+    expect(stale304).toBeNull();
+    expect(staleRes.headers.get('ETag')).not.toBe(etag);
+
+    // 404 and 503 stay Cache-Control: no-store even when If-None-Match: * is sent
+    const res404 = {status: 200, headers: new Headers()};
+    const notFound304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/trip/missing/none', {
+        headers: {'If-None-Match': '*'},
+      }),
+      res404,
+      false,
+      false,
+    );
+    expect(notFound304).toBeNull();
+    expect(res404.status).toBe(404);
+    expect(res404.headers.get('Cache-Control')).toBe('no-store');
+    expect(res404.headers.get('ETag')).toBeNull();
+
+    const res503 = {status: 200, headers: new Headers()};
+    const unavail304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/station/ussfo-embr', {
+        headers: {'If-None-Match': '*'},
+      }),
+      res503,
+      false,
+      true,
+    );
+    expect(unavail304).toBeNull();
+    expect(res503.status).toBe(503);
+    expect(res503.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('builds /sitemap.xml with static, location, agency, line, station, and featuredTrips only (zero combinatorial pairs)', async () => {
+    const {buildSitemapXml} = await import('../src/pages/sitemap.xml.js');
+    const tempDir = mkdtempSync(join(tmpdir(), 'wg-sitemap-'));
+    const prevDir = process.env.WAITGRADE_DATA_DIR;
+
+    try {
+      mkdirSync(join(tempDir, 'agencies'), {recursive: true});
+      writeFileSync(
+        join(tempDir, 'index.json'),
+        JSON.stringify({
+          generatedAt: '2026-12-10T09:00:00.000Z',
+          specVersion: '0.3',
+          stations: [
+            {
+              code: 'CTB',
+              slug: 'usbrl-ctburlingame',
+              name: 'Burlingame',
+              city: 'Burlingame, CA',
+              citySlug: 'burlingame-ca',
+              location: 'Burlingame, CA',
+              services: ['Caltrain'],
+              modes: ['RAIL'],
+              destinationCount: 10,
+              weekdayTrips: 60,
+            },
+            {
+              code: 'SNV',
+              slug: 'ussjc-snv',
+              name: 'Sunnyvale',
+              city: 'Sunnyvale, CA',
+              citySlug: 'sunnyvale-ca',
+              location: 'Sunnyvale, CA',
+              services: ['Caltrain'],
+              modes: ['RAIL'],
+              destinationCount: 10,
+              weekdayTrips: 60,
+            },
+            {
+              code: 'EMBR',
+              slug: 'ussfo-embr',
+              name: 'Embarcadero',
+              city: 'San Francisco, CA',
+              citySlug: 'san-francisco-ca',
+              location: 'San Francisco, CA',
+              services: ['BART'],
+              modes: ['METRO'],
+              destinationCount: 40,
+              weekdayTrips: 400,
+            },
+          ],
+          featuredTrips: [
+            {
+              tripSlug: 'usbrl-ctburlingame/ussjc-snv',
+              originCode: 'CTB',
+              originSlug: 'usbrl-ctburlingame',
+              originName: 'Burlingame',
+              destCode: 'SNV',
+              destSlug: 'ussjc-snv',
+              destName: 'Sunnyvale',
+              distanceKm: 34.5,
+              tier: 'Regional',
+              wdGrade: 'C',
+              weGrade: 'C',
+              operators: ['Caltrain'],
+              hasTiers: false,
+            },
+          ],
+        }),
+      );
+      writeFileSync(
+        join(tempDir, 'agencies.json'),
+        JSON.stringify({
+          generatedAt: '2026-12-10T09:00:00.000Z',
+          specVersion: '0.3',
+          disclaimer: 'Independent.',
+          totals: {
+            metroCount: 1,
+            feedCount: 1,
+            curatedCount: 0,
+            stationCount: 3,
+          },
+          regions: [],
+          feeds: [{id: 'caltrain'}],
+          curated: [],
+        }),
+      );
+      writeFileSync(
+        join(tempDir, 'agencies', 'caltrain.json'),
+        JSON.stringify({
+          feedId: 'caltrain',
+          lines: [{lineSlug: 'mainline'}],
+        }),
+      );
+
+      process.env.WAITGRADE_DATA_DIR = tempDir;
+      const xml = buildSitemapXml('https://waitgrade.org');
+      expect(xml).toContain('https://waitgrade.org/near</loc>');
+      expect(xml).toContain(
+        'https://waitgrade.org/location/burlingame-ca</loc>',
+      );
+      expect(xml).toContain('https://waitgrade.org/agency/caltrain</loc>');
+      expect(xml).toContain(
+        'https://waitgrade.org/line/caltrain/mainline</loc>',
+      );
+      expect(xml).toContain(
+        'https://waitgrade.org/station/usbrl-ctburlingame</loc>',
+      );
+      expect(xml).toContain(
+        'https://waitgrade.org/trip/usbrl-ctburlingame/ussjc-snv</loc>',
+      );
+      expect(xml).not.toContain('/trip/usbrl-ctburlingame/ussfo-embr');
+      const tripMatches = xml.match(/\/trip\//g) ?? [];
+      expect(tripMatches).toHaveLength(1);
+    } finally {
+      if (prevDir === undefined) {
+        delete process.env.WAITGRADE_DATA_DIR;
+      } else {
+        process.env.WAITGRADE_DATA_DIR = prevDir;
+      }
+      rmSync(tempDir, {recursive: true, force: true});
+    }
+  });
+
+  it('isolate-caches geo index and regional stops in edge-storage with concurrent dedup and safe slugs', async () => {
+    const actualStorage = await vi.importActual<typeof edgeStorageModule>(
+      '../src/data/edge-storage.js',
+    );
+    actualStorage.resetEdgeGeoCache();
+
+    const calls: string[] = [];
+    const prevBucket = mockWorkerEnv.DATA_BUCKET;
+    mockWorkerEnv.DATA_BUCKET = {
+      get: async (key: string) => {
+        calls.push(key);
+        if (key === 'v1/geo/index.json') {
+          return {
+            json: async <T>() =>
+              ({
+                generatedAt: '2026-12-10T09:00:00.000Z',
+                specVersion: '0.3',
+                regions: {},
+                zip3ToRegion: {},
+                fsa1ToRegions: {},
+              }) as T,
+          };
+        }
+        if (key === 'v1/geo/bay-area.stops.json') {
+          return {
+            json: async <T>() =>
+              ({
+                generatedAt: '2026-12-10T09:00:00.000Z',
+                specVersion: '0.3',
+                region: 'bay-area',
+                stops: [],
+              }) as T,
+          };
+        }
+        return null;
+      },
+    };
+
+    try {
+      const req = new Request('https://waitgrade.org/api/v1/near');
+      const [g1, g2] = await Promise.all([
+        actualStorage.loadEdgeGeoIndex(req),
+        actualStorage.loadEdgeGeoIndex(req),
+      ]);
+      expect(g1?.specVersion).toBe('0.3');
+      expect(g2?.specVersion).toBe('0.3');
+      expect(await actualStorage.loadEdgeGeoIndex(req)).not.toBeNull();
+      expect(calls.filter((k) => k === 'v1/geo/index.json')).toHaveLength(1);
+
+      expect(
+        await actualStorage.loadEdgeGeoRegionStops(req, '../secret'),
+      ).toBeNull();
+      const [s1, s2] = await Promise.all([
+        actualStorage.loadEdgeGeoRegionStops(req, 'bay-area'),
+        actualStorage.loadEdgeGeoRegionStops(req, 'BAY-AREA'),
+      ]);
+      expect(s1?.region).toBe('bay-area');
+      expect(s2?.region).toBe('bay-area');
+      expect(
+        calls.filter((k) => k === 'v1/geo/bay-area.stops.json'),
+      ).toHaveLength(1);
+
+      const robots = readFileSync(
+        join(process.cwd(), 'public', 'robots.txt'),
+        'utf-8',
+      );
+      expect(robots).not.toContain('Disallow: /trip/');
+      expect(robots).toContain('Disallow: /api/');
+      expect(robots).toContain('Disallow: /badge/');
+      expect(robots).toContain('Sitemap: https://waitgrade.org/sitemap.xml');
+    } finally {
+      actualStorage.resetEdgeGeoCache();
+      mockWorkerEnv.DATA_BUCKET = prevBucket;
     }
   });
 });

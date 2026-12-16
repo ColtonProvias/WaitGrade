@@ -18,6 +18,10 @@ export const EDGE_CACHE_CONTROL =
 export const EDGE_CDN_CACHE_CONTROL =
   'public, max-age=86400, stale-while-revalidate=604800';
 
+/** Browser and shared-cache Cache-Control header for snapshot-backed SSR HTML pages. */
+export const EDGE_PAGE_CACHE_CONTROL =
+  'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
+
 /** Cache-Control header for permanent canonical 301 redirects. */
 export const EDGE_REDIRECT_CACHE_CONTROL = 'public, max-age=86400';
 
