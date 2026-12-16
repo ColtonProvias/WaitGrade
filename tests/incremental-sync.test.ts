@@ -471,6 +471,11 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     const phases = partitionPublishPhases([
       'manifest.json',
       'index.json',
+      'client-index.json',
+      'geo/index.json',
+      'geo/bay-area.stops.json',
+      'geo/bay-area.places.json',
+      'regions/bay-area.search.json',
       'agencies.json',
       'changelog.json',
       'trips/a__b.json',
@@ -482,11 +487,16 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     expect(phases.pointerFiles).toEqual([
       'agencies.json',
       'changelog.json',
+      'client-index.json',
       'feed-state.json',
+      'geo/index.json',
       'index.json',
     ]);
     expect(phases.dataFiles).toEqual([
       'feeds/bart.schedule.capnp.bin',
+      'geo/bay-area.places.json',
+      'geo/bay-area.stops.json',
+      'regions/bay-area.search.json',
       'stations/ussfo-embr.json',
       'transfers.capnp.bin',
       'trips/a__b.json',
@@ -497,6 +507,10 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       filesToUploadRel: [
         'manifest.json',
         'index.json',
+        'client-index.json',
+        'geo/index.json',
+        'geo/bay-area.stops.json',
+        'regions/bay-area.search.json',
         'feed-state.json',
         'feeds/bart.schedule.capnp.bin',
         'stations/ussfo-embr.json',
@@ -516,16 +530,34 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
 
     const dataIdxMax = Math.max(
       events.indexOf('put:feeds/bart.schedule.capnp.bin'),
+      events.indexOf('put:geo/bay-area.stops.json'),
+      events.indexOf('put:regions/bay-area.search.json'),
       events.indexOf('put:stations/ussfo-embr.json'),
     );
+    const clientIndexIdx = events.indexOf('put:client-index.json');
     const feedStateIdx = events.indexOf('put:feed-state.json');
+    const geoIndexIdx = events.indexOf('put:geo/index.json');
     const indexIdx = events.indexOf('put:index.json');
+    const pointerIdxMin = Math.min(
+      clientIndexIdx,
+      feedStateIdx,
+      geoIndexIdx,
+      indexIdx,
+    );
+    const pointerIdxMax = Math.max(
+      clientIndexIdx,
+      feedStateIdx,
+      geoIndexIdx,
+      indexIdx,
+    );
     const delIdx = events.indexOf('del:stations/old.json');
     const manifestIdx = events.indexOf('put:manifest.json');
 
-    expect(dataIdxMax).toBeLessThan(feedStateIdx);
-    expect(feedStateIdx).toBeLessThan(indexIdx);
-    expect(indexIdx).toBeLessThan(delIdx);
+    expect(dataIdxMax).toBeLessThan(pointerIdxMin);
+    expect(clientIndexIdx).toBeLessThan(feedStateIdx);
+    expect(feedStateIdx).toBeLessThan(geoIndexIdx);
+    expect(geoIndexIdx).toBeLessThan(indexIdx);
+    expect(pointerIdxMax).toBeLessThan(delIdx);
     expect(delIdx).toBeLessThan(manifestIdx);
     expect(manifestIdx).toBe(events.length - 1);
   });

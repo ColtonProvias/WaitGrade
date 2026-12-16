@@ -5,7 +5,7 @@ import {TripTierView} from '../../../islands/TripTierView.tsx';
 import {toLookupStationOption} from '../../../islands/client-index.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import {
-  applyEdgePageHeaders,
+  applySnapshotPageHeaders,
   canonicalRedirectResponse,
   loadEdgeChangelog,
   loadEdgeIndex,
@@ -56,13 +56,46 @@ const trip =
       )
     : null;
 
-applyEdgePageHeaders(Astro.response, Boolean(trip), index === null);
-
 const tripRecentChange = trip
   ? changelog?.recentChangedSlugs?.trips?.[
       `${trip.originSlug}__${trip.destSlug}`
     ]
   : undefined;
+
+const initialService =
+  Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
+const initialSim = Astro.url.searchParams.get('sim')?.trim() || undefined;
+
+const notModified = await applySnapshotPageHeaders(
+  Astro.request,
+  Astro.response,
+  Boolean(trip),
+  index === null,
+  trip && index
+    ? JSON.stringify({
+        k: 'trip',
+        g: index.generatedAt,
+        o: trip.originSlug,
+        d: trip.destSlug,
+        dates: trip.dates,
+        svc: initialService ?? '',
+        sim: initialSim ?? '',
+        chg: tripRecentChange ?? null,
+      })
+    : undefined,
+);
+if (notModified) {
+  return notModified;
+}
+
+const isFeaturedTrip = Boolean(
+  trip &&
+  index?.featuredTrips.some(
+    (ft) =>
+      (ft.originSlug === trip.originSlug && ft.destSlug === trip.destSlug) ||
+      ft.tripSlug === `${trip.originSlug}/${trip.destSlug}`,
+  ),
+);
 
 const seedStations = (index?.stations ?? [])
   .filter((s) => s.isFeatured)
@@ -85,9 +118,6 @@ const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
   destSlug: t.destSlug,
 }));
 
-const initialService =
-  Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
-const initialSim = Astro.url.searchParams.get('sim')?.trim() || undefined;
 const origEntry = origMatch;
 const destEntry = destMatch;
 const wdSummaryMeta = trip
@@ -118,7 +148,7 @@ const tripOgImage = trip
       ? `${trip.originName} to ${trip.destName} WaitGrade card: Weekday ${trip.combined.summary.weekdayGrade}, Weekend ${trip.combined.summary.weekendGrade}`
       : 'WaitGrade — Route not connected in fixed-route schedule feeds'
   }
-  noindex={!trip}
+  noindex={!trip || !isFeaturedTrip}
 >
   {!trip ? (
     <div class="page-wrap page-wrap--empty">

@@ -7,6 +7,10 @@ import {
 } from '../src/design-system/og-png.js';
 import {
   VISUAL_CHANGELOG,
+  VISUAL_CLIENT_SITE_INDEX,
+  VISUAL_GEO_INDEX,
+  VISUAL_GEO_PLACES,
+  VISUAL_REGION_SEARCH_FILES,
   VISUAL_SITE_INDEX,
   VISUAL_STATIONS,
   VISUAL_TRIPS,
@@ -17,6 +21,8 @@ const DEFAULT_PORT = 4173;
 
 function visualFixturePlugin(): Plugin {
   const indexJson = JSON.stringify(VISUAL_SITE_INDEX);
+  const clientIndexJson = JSON.stringify(VISUAL_CLIENT_SITE_INDEX);
+  const geoIndexJson = JSON.stringify(VISUAL_GEO_INDEX);
   const changelogJson = JSON.stringify(VISUAL_CHANGELOG);
   const defaultOg = renderDefaultOgPng();
   const tripOg = renderTripOgPng(VISUAL_TRIPS['ussfo-embr__ussfo-daly']);
@@ -32,6 +38,40 @@ function visualFixturePlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(indexJson);
           return;
+        }
+        if (urlPath === '/data/v1/client-index.json') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(clientIndexJson);
+          return;
+        }
+        if (urlPath === '/data/v1/geo/index.json') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(geoIndexJson);
+          return;
+        }
+        const regionMatch =
+          /^\/data\/v1\/regions\/([a-z0-9-]+)\.search\.json$/.exec(urlPath);
+        if (regionMatch) {
+          const payload = VISUAL_REGION_SEARCH_FILES[regionMatch[1]];
+          if (payload) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify(payload));
+            return;
+          }
+        }
+        const placesMatch =
+          /^\/data\/v1\/geo\/([a-z0-9-]+)\.places\.json$/.exec(urlPath);
+        if (placesMatch) {
+          const payload = VISUAL_GEO_PLACES[placesMatch[1]];
+          if (payload) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify(payload));
+            return;
+          }
         }
         if (urlPath === '/api/v1/changes') {
           res.statusCode = 200;

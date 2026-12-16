@@ -3,11 +3,20 @@ import {REGIONS} from '../core/constants.js';
 import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
 import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
 import {shouldCondenseDaily} from '../core/tiers.js';
-import type {FeedMetaEntry, SiteIndex} from '../core/types.js';
+import type {
+  ClientRegionShardMeta,
+  FeedMetaEntry,
+  RegionId,
+  SiteIndex,
+} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {modePillHtml} from '../design-system/icons.js';
 import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
-import {loadClientSiteIndex} from './client-index.js';
+import {
+  loadAllRegionSearchStations,
+  loadClientSiteIndex,
+  loadRegionSearchStations,
+} from './client-index.js';
 import {
   MODE_FILTER_OPTIONS,
   normalizeModeFilterKey,
@@ -24,6 +33,20 @@ type ExploreSortMode = 'trips' | 'destinations' | 'alpha';
 
 const DEFAULT_BUSIEST_LIMIT = 10;
 const SEARCH_PAGE_SIZE = 24;
+
+function mergeExploreStations(
+  base: SiteIndex['stations'],
+  incoming: SiteIndex['stations'],
+): SiteIndex['stations'] {
+  const bySlug = new Map<string, SiteIndex['stations'][number]>();
+  for (const st of base) {
+    bySlug.set(st.slug, st);
+  }
+  for (const st of incoming) {
+    bySlug.set(st.slug, st);
+  }
+  return Array.from(bySlug.values());
+}
 
 function agencySlug(name: string): string {
   return normalizeSearchText(name).replace(/\s+/g, '-');
@@ -64,7 +87,16 @@ export function ExploreDirectory({
   totalStationCount,
 }: ExploreDirectoryProps) {
   const [liveIndex, setLiveIndex] = useState<SiteIndex>(index);
-  const [fullIndexLoaded, setFullIndexLoaded] = useState(false);
+  const [regionMeta, setRegionMeta] = useState<
+    Partial<Record<RegionId, ClientRegionShardMeta>>
+  >({});
+  const [liveTotalCount, setLiveTotalCount] = useState<number>(
+    totalStationCount ?? index.stations.length,
+  );
+  const [bootstrapLoaded, setBootstrapLoaded] = useState(false);
+  const [loadedRegions, setLoadedRegions] = useState<string[]>([]);
+  const [allShardsLoaded, setAllShardsLoaded] = useState(false);
+  const [failedShardAttempt, setFailedShardAttempt] = useState(-1);
   const [urlHydrated, setUrlHydrated] = useState(false);
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
@@ -120,8 +152,23 @@ export function ExploreDirectory({
         return;
       }
       if (payload?.stations?.length) {
-        setLiveIndex(payload);
-        setFullIndexLoaded(true);
+        setLiveIndex((prev) => ({
+          generatedAt: payload.generatedAt,
+          specVersion: payload.specVersion,
+          feedMeta: payload.feedMeta ?? prev.feedMeta,
+          curatedMeta: payload.curatedMeta ?? prev.curatedMeta,
+          feedGraph: payload.feedGraph ?? prev.feedGraph,
+          stations: mergeExploreStations(prev.stations, payload.stations),
+          featuredTrips:
+            payload.featuredTrips.length > 0
+              ? payload.featuredTrips
+              : prev.featuredTrips,
+        }));
+        setRegionMeta(payload.regions ?? {});
+        if (payload.totalStationCount > 0) {
+          setLiveTotalCount(payload.totalStationCount);
+        }
+        setBootstrapLoaded(true);
         setIndexError(false);
       } else {
         setIndexError(true);
@@ -132,6 +179,117 @@ export function ExploreDirectory({
       active = false;
     };
   }, [indexAttempt]);
+
+  const rawAgencyRegion =
+    agencyFilter !== 'ALL'
+      ? liveIndex.feedMeta?.[agencyFilter]?.region
+      : undefined;
+  const agencyRegion =
+    rawAgencyRegion && rawAgencyRegion !== 'national'
+      ? rawAgencyRegion
+      : undefined;
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !urlHydrated ||
+      !bootstrapLoaded ||
+      failedShardAttempt === indexAttempt
+    ) {
+      return;
+    }
+
+    const qLen = query.trim().length;
+    const regionNeedsLoad =
+      regionFilter !== 'ALL' && !loadedRegions.includes(regionFilter);
+    const agencyRegionNeedsLoad =
+      regionFilter === 'ALL' &&
+      agencyRegion !== undefined &&
+      !loadedRegions.includes(agencyRegion);
+    const needsAllShards =
+      regionFilter === 'ALL' &&
+      !allShardsLoaded &&
+      (qLen >= 2 ||
+        modeFilter !== 'ALL' ||
+        (agencyFilter !== 'ALL' && !agencyRegion) ||
+        (browseLimit > DEFAULT_BUSIEST_LIMIT &&
+          browseLimit > liveIndex.stations.length &&
+          liveIndex.stations.length < liveTotalCount));
+
+    if (!regionNeedsLoad && !agencyRegionNeedsLoad && !needsAllShards) {
+      return;
+    }
+
+    let active = true;
+    setIndexLoading(true);
+    setIndexError(false);
+
+    if (needsAllShards) {
+      loadAllRegionSearchStations().then((stations) => {
+        if (!active) {
+          return;
+        }
+        if (stations) {
+          setLiveIndex((prev) => ({
+            ...prev,
+            stations: mergeExploreStations(prev.stations, stations),
+          }));
+          setAllShardsLoaded(true);
+          setLoadedRegions(Object.keys(regionMeta));
+          setIndexError(false);
+        } else {
+          setFailedShardAttempt(indexAttempt);
+          setIndexError(true);
+        }
+        setIndexLoading(false);
+      });
+    } else {
+      const targetRegion = regionNeedsLoad ? regionFilter : agencyRegion;
+      if (!targetRegion) {
+        setIndexLoading(false);
+        return;
+      }
+      loadRegionSearchStations(targetRegion).then((stations) => {
+        if (!active) {
+          return;
+        }
+        if (stations) {
+          setLiveIndex((prev) => ({
+            ...prev,
+            stations: mergeExploreStations(prev.stations, stations),
+          }));
+          setLoadedRegions((prev) =>
+            prev.includes(targetRegion) ? prev : [...prev, targetRegion],
+          );
+          setIndexError(false);
+        } else {
+          setFailedShardAttempt(indexAttempt);
+          setIndexError(true);
+        }
+        setIndexLoading(false);
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [
+    urlHydrated,
+    bootstrapLoaded,
+    regionFilter,
+    query,
+    modeFilter,
+    agencyFilter,
+    agencyRegion,
+    browseLimit,
+    liveIndex.stations.length,
+    liveTotalCount,
+    loadedRegions,
+    allShardsLoaded,
+    regionMeta,
+    indexAttempt,
+    failedShardAttempt,
+  ]);
 
   useEffect(() => {
     if (!urlHydrated || typeof window === 'undefined') {
@@ -186,6 +344,17 @@ export function ExploreDirectory({
         modeSet.add(normalizeModeFilterKey(m));
       }
     }
+    if (liveIndex.feedMeta) {
+      for (const meta of Object.values(liveIndex.feedMeta)) {
+        if (!meta.mode) {
+          continue;
+        }
+        if (regionFilter !== 'ALL' && meta.region !== regionFilter) {
+          continue;
+        }
+        modeSet.add(normalizeModeFilterKey(meta.mode));
+      }
+    }
     const ordered: Array<{id: string; label: string}> = [
       {id: 'ALL', label: 'All modes'},
     ];
@@ -195,7 +364,7 @@ export function ExploreDirectory({
       }
     }
     return ordered;
-  }, [liveIndex.stations, regionFilter]);
+  }, [liveIndex.stations, liveIndex.feedMeta, regionFilter]);
 
   const agencyOptions = useMemo(() => {
     const bySlug = new Map<string, string>();
@@ -223,10 +392,35 @@ export function ExploreDirectory({
         }
       }
     }
+    if (liveIndex.feedMeta) {
+      for (const [fid, meta] of Object.entries(liveIndex.feedMeta)) {
+        if (regionFilter !== 'ALL' && meta.region !== regionFilter) {
+          continue;
+        }
+        if (
+          modeFilter !== 'ALL' &&
+          (!meta.mode || !stationMatchesModeFilter([meta.mode], modeFilter))
+        ) {
+          continue;
+        }
+        if (!bySlug.has(fid)) {
+          bySlug.set(fid, meta.name);
+        }
+      }
+    }
     return Array.from(bySlug.entries())
       .map(([slug, label]) => ({slug, label}))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [liveIndex.stations, liveIndex.feedMeta, regionFilter, modeFilter]);
+
+  const fullIndexLoaded =
+    bootstrapLoaded &&
+    (regionFilter !== 'ALL'
+      ? loadedRegions.includes(regionFilter)
+      : modeFilter === 'ALL' && agencyFilter === 'ALL'
+        ? true
+        : allShardsLoaded ||
+          Boolean(agencyRegion && loadedRegions.includes(agencyRegion)));
 
   useEffect(() => {
     if (
@@ -404,7 +598,7 @@ export function ExploreDirectory({
   ]);
 
   const regionTabs = useMemo(() => {
-    const activeRegions = new Set<string>();
+    const activeRegions = new Set<string>(Object.keys(regionMeta));
     for (const s of liveIndex.stations) {
       if (s.region) {
         activeRegions.add(s.region);
@@ -417,7 +611,7 @@ export function ExploreDirectory({
         label: r.label,
       })),
     ];
-  }, [liveIndex.stations]);
+  }, [liveIndex.stations, regionMeta]);
 
   const isSearching = q.length > 0 || agencyFilter !== 'ALL';
   const activeLimit = isSearching ? visibleCount : browseLimit;
@@ -436,12 +630,19 @@ export function ExploreDirectory({
     target?.focus();
   }, [shownStations.length]);
 
+  const activeRegionTotal =
+    regionFilter !== 'ALL'
+      ? regionMeta[regionFilter as RegionId]?.stationCount
+      : undefined;
   const poolTotal =
-    regionFilter === 'ALL' &&
-    modeFilter === 'ALL' &&
-    agencyFilter === 'ALL' &&
-    !q
-      ? Math.max(totalStationCount ?? 0, liveIndex.stations.length)
+    modeFilter === 'ALL' && agencyFilter === 'ALL' && !q
+      ? regionFilter === 'ALL'
+        ? Math.max(
+            totalStationCount ?? 0,
+            liveTotalCount,
+            liveIndex.stations.length,
+          )
+        : Math.max(activeRegionTotal ?? 0, filteredStations.length)
       : filteredStations.length;
 
   const activeSecondaryCount =
@@ -726,15 +927,19 @@ export function ExploreDirectory({
             })}
           </div>
         )}
-        {filteredStations.length > activeLimit && (
+        {Math.max(poolTotal, filteredStations.length) > activeLimit && (
           <div class="explore-more-row">
             <button
               type="button"
               onClick={() => {
                 setHasInteracted(true);
                 const prevLimit = activeLimit;
+                const totalAvailable = Math.max(
+                  poolTotal,
+                  filteredStations.length,
+                );
                 const nextLimit = prevLimit + SEARCH_PAGE_SIZE;
-                if (nextLimit >= filteredStations.length) {
+                if (nextLimit >= totalAvailable) {
                   pendingRevealStartRef.current = prevLimit;
                 }
                 if (isSearching) {
@@ -748,9 +953,13 @@ export function ExploreDirectory({
               Load +
               {Math.min(
                 SEARCH_PAGE_SIZE,
-                filteredStations.length - activeLimit,
+                Math.max(poolTotal, filteredStations.length) - activeLimit,
               )}{' '}
-              more ({filteredStations.length - activeLimit} remaining)
+              more (
+              {(
+                Math.max(poolTotal, filteredStations.length) - activeLimit
+              ).toLocaleString()}{' '}
+              remaining)
             </button>
           </div>
         )}

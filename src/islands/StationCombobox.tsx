@@ -97,6 +97,10 @@ export function StationCombobox({
   onHighlightIdx,
 }: StationComboboxProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
+  const lastPointerRef = useRef<{
+    readonly x: number;
+    readonly y: number;
+  } | null>(null);
 
   const safeActiveIdx =
     activeIdx >= 0 && activeIdx < suggestions.length ? activeIdx : -1;
@@ -104,6 +108,12 @@ export function StationCombobox({
     open && safeActiveIdx >= 0
       ? `${optionIdPrefix}-${safeActiveIdx}`
       : undefined;
+
+  useEffect(() => {
+    if (!open) {
+      lastPointerRef.current = null;
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') {
@@ -257,7 +267,20 @@ export function StationCombobox({
                         e.preventDefault();
                       }}
                       onClick={() => onSelectStation(st)}
-                      onMouseEnter={() => onHighlightIdx(idx)}
+                      onMouseMove={(e) => {
+                        const prev = lastPointerRef.current;
+                        if (
+                          prev &&
+                          prev.x === e.clientX &&
+                          prev.y === e.clientY
+                        ) {
+                          return;
+                        }
+                        lastPointerRef.current = {x: e.clientX, y: e.clientY};
+                        if (safeActiveIdx !== idx) {
+                          onHighlightIdx(idx);
+                        }
+                      }}
                       class={`lookup-option${isHighlighted ? ' is-highlighted' : isSelected ? ' is-active' : ''}`}
                     >
                       <span class="lookup-option-top">

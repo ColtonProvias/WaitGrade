@@ -28,12 +28,14 @@ import {
 
 export {
   applyEdgePageHeaders,
+  applySnapshotPageHeaders,
   cachedEdgeResponse,
   cachedJsonResponse,
   cachedPngResponse,
   cachedSvgResponse,
   computeBytesEtag,
   computeEtag,
+  computeSnapshotEtag,
   corsPreflightResponse,
   isValidSlug,
   logEdgeEvent,
@@ -51,6 +53,8 @@ export {
   loadEdgeBytes,
   loadEdgeChangelog,
   loadEdgeFeedState,
+  loadEdgeGeoIndex,
+  loadEdgeGeoRegionStops,
   loadEdgeIndex,
   loadEdgeJson,
 } from './edge-storage.js';
@@ -218,7 +222,7 @@ export function selectReachableFeeds(
   origFeeds: readonly string[],
   destFeeds: readonly string[],
   feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
-  maxFeeds = 12,
+  maxFeeds = 4,
   feedMeta?: Readonly<Record<string, {stopCount?: number; tripCount?: number}>>,
 ): string[] {
   if (!feedGraph || origFeeds.length === 0 || destFeeds.length === 0) {
@@ -231,6 +235,9 @@ export function selectReachableFeeds(
   };
 
   const computeReach = (allowAmtrak: boolean): string[] | null => {
+    if (maxFeeds <= 0) {
+      return [];
+    }
     const orig = allowAmtrak
       ? origFeeds
       : origFeeds.filter((f) => f !== 'amtrak');
@@ -300,11 +307,52 @@ export function selectReachableFeeds(
     }
 
     const picked = new Set<string>();
-    for (const f of orig) {
-      picked.add(f);
+    let bestDest: string | null = null;
+    for (const d of dest) {
+      if ((distO.get(d) ?? 999) === minSum) {
+        if (
+          !bestDest ||
+          feedWeight(d) > feedWeight(bestDest) ||
+          (feedWeight(d) === feedWeight(bestDest) &&
+            d.localeCompare(bestDest) < 0)
+        ) {
+          bestDest = d;
+        }
+      }
     }
-    for (const f of dest) {
-      picked.add(f);
+
+    const corePath: string[] = [];
+    if (bestDest !== null) {
+      let cur = bestDest;
+      corePath.push(cur);
+      for (let step = minSum; step > 0; step--) {
+        let bestPrev: string | null = null;
+        for (const nbr of adj.get(cur) ?? []) {
+          if (distO.get(nbr) === step - 1) {
+            if (
+              !bestPrev ||
+              feedWeight(nbr) > feedWeight(bestPrev) ||
+              (feedWeight(nbr) === feedWeight(bestPrev) &&
+                nbr.localeCompare(bestPrev) < 0)
+            ) {
+              bestPrev = nbr;
+            }
+          }
+        }
+        if (!bestPrev) {
+          break;
+        }
+        corePath.push(bestPrev);
+        cur = bestPrev;
+      }
+      corePath.reverse();
+    }
+
+    for (const fid of corePath) {
+      if (picked.size >= maxFeeds) {
+        break;
+      }
+      picked.add(fid);
     }
 
     const ranked: Array<{fid: string; sum: number}> = [];
@@ -321,6 +369,14 @@ export function selectReachableFeeds(
         a.fid.localeCompare(b.fid),
     );
     for (const {fid} of ranked) {
+      if (picked.size >= maxFeeds) {
+        break;
+      }
+      picked.add(fid);
+    }
+    for (const fid of [...orig, ...dest].sort(
+      (a, b) => feedWeight(b) - feedWeight(a) || a.localeCompare(b),
+    )) {
       if (picked.size >= maxFeeds) {
         break;
       }
@@ -539,7 +595,7 @@ async function evaluateMultihopFromEdge(
     origFeedKeys,
     destFeedKeys,
     index.feedGraph,
-    12,
+    4,
     index.feedMeta,
   );
   if (neededFeeds.length === 0) {

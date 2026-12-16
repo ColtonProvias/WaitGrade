@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process;
 
 use gtfs_compiler::assemble::{
-    compile_single_feed, resolve_target_iso_date, run_compile_with_feed_state, CompileInput,
+    compile_single_feed, resolve_target_iso_date, run_compile_with_options, CompileInput,
 };
 use gtfs_compiler::config::LoadedDataConfig;
 use waitgrade_core::shard_io::{read_capnp_schema_version, SHARD_SCHEMA_VERSION};
@@ -12,8 +12,8 @@ use waitgrade_core::shard_io::{read_capnp_schema_version, SHARD_SCHEMA_VERSION};
 fn usage_and_exit() -> ! {
     eprintln!(
         "Usage:
-  gtfs-compiler compile --config <cfg.json> (--feeds-dir <dir> | --from-shards <dir>) --out <out_dir> [--feed-state <path>] [--target-date YYYY-MM-DD] [--auto-date]
-  gtfs-compiler assemble --config <cfg.json> --shards-dir <dir> --out <out_dir> [--feed-state <path>] [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler compile --config <cfg.json> (--feeds-dir <dir> | --from-shards <dir>) --out <out_dir> [--feed-state <path>] [--places <path>] [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler assemble --config <cfg.json> --shards-dir <dir> --out <out_dir> [--feed-state <path>] [--places <path>] [--target-date YYYY-MM-DD] [--auto-date]
   gtfs-compiler compile-feed --config <cfg.json> --feed-id <id> --zip <in.zip> --out-capnp <out.schedule.capnp.bin> [--target-date YYYY-MM-DD] [--auto-date]
   gtfs-compiler check-shard-version <shard.schedule.capnp.bin>"
     );
@@ -62,6 +62,7 @@ fn run_cli() -> Result<(), String> {
     let mut shards_dir: Option<PathBuf> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut feed_state_path: Option<PathBuf> = None;
+    let mut places_path: Option<PathBuf> = None;
     let mut feed_id: Option<String> = None;
     let mut zip_path: Option<PathBuf> = None;
     let mut out_capnp: Option<PathBuf> = None;
@@ -77,6 +78,7 @@ fn run_cli() -> Result<(), String> {
             "--shards-dir" => shards_dir = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--out" => out_dir = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--feed-state" => feed_state_path = Some(PathBuf::from(take_arg(&args, &mut i))),
+            "--places" => places_path = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--feed-id" => feed_id = Some(take_arg(&args, &mut i)),
             "--zip" => zip_path = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--out-capnp" => out_capnp = Some(PathBuf::from(take_arg(&args, &mut i))),
@@ -102,31 +104,34 @@ fn run_cli() -> Result<(), String> {
         "assemble" => {
             let sd = shards_dir.ok_or_else(|| "missing --shards-dir".to_string())?;
             let od = out_dir.ok_or_else(|| "missing --out".to_string())?;
-            run_compile_with_feed_state(
+            run_compile_with_options(
                 &config,
                 CompileInput::FromShards(&sd),
                 &od,
                 &target_date,
                 feed_state_path.as_deref(),
+                places_path.as_deref(),
             )
         }
         "compile" => {
             let od = out_dir.ok_or_else(|| "missing --out".to_string())?;
             if let Some(sd) = from_shards {
-                run_compile_with_feed_state(
+                run_compile_with_options(
                     &config,
                     CompileInput::FromShards(&sd),
                     &od,
                     &target_date,
                     feed_state_path.as_deref(),
+                    places_path.as_deref(),
                 )
             } else if let Some(fd) = feeds_dir {
-                run_compile_with_feed_state(
+                run_compile_with_options(
                     &config,
                     CompileInput::FeedsDir(&fd),
                     &od,
                     &target_date,
                     feed_state_path.as_deref(),
+                    places_path.as_deref(),
                 )
             } else {
                 Err("compile requires --feeds-dir <dir> or --from-shards <dir>".to_string())

@@ -3,7 +3,7 @@ import {
   type LocationScorecardData,
   rankGradeWithDash,
 } from '../core/scorecard.js';
-import type {GradeDistribution} from '../core/types.js';
+import type {GradeDistribution, RegionId} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {baseGradeKey} from '../design-system/tokens.js';
 import {useClipboardFeedback} from './use-clipboard.js';
@@ -12,6 +12,8 @@ import {useClipboardFeedback} from './use-clipboard.js';
 export interface LocationScorecardProps {
   /** Precomputed city-level median grades, distributions, and spotlights. */
   readonly scorecard: LocationScorecardData;
+  /** Optional canonical metro region ID for prefilling `/near` address lookup. */
+  readonly region?: RegionId;
 }
 
 const GRADE_BUCKETS: ReadonlyArray<{
@@ -56,7 +58,7 @@ function summarizeDistribution(dist: GradeDistribution) {
  * Interactive city transit frequency scorecard displaying median hub grade,
  * weekday/weekend grade distribution bar, copyable summary, and hub spotlights.
  */
-export function LocationScorecard({scorecard}: LocationScorecardProps) {
+export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
   const [day, setDay] = useState<'weekday' | 'weekend'>('weekday');
   const {copied, copyError, copyText} = useClipboardFeedback(
     'Clipboard unavailable — copy from the summary stats manually.',
@@ -74,6 +76,16 @@ export function LocationScorecard({scorecard}: LocationScorecardProps) {
     () => summarizeDistribution(activeDist),
     [activeDist],
   );
+
+  const nearParams = new URLSearchParams();
+  if (region) {
+    nearParams.set('region', region);
+  }
+  if (scorecard.city) {
+    nearParams.set('city', scorecard.city);
+  }
+  const nearQuery = nearParams.toString();
+  const nearHref = nearQuery ? `/near?${nearQuery}` : '/near';
 
   const hubWord = scorecard.totalStations === 1 ? 'hub' : 'hubs';
   const medianBadgeHtml = renderBadgeHtml({
@@ -147,6 +159,10 @@ export function LocationScorecard({scorecard}: LocationScorecardProps) {
           >
             {copied === 'summary' ? 'Copied' : 'Copy summary'}
           </button>
+
+          <a href={nearHref} class="loc-near-link">
+            Check an address <span aria-hidden="true">→</span>
+          </a>
         </div>
       </div>
 

@@ -881,6 +881,49 @@ impl LoadedShard {
         self.words.len() * 8
     }
 
+    /// Estimates total heap + inline memory retained by this loaded shard and its derived indices.
+    pub fn estimated_ram_bytes(&self) -> usize {
+        use std::mem::size_of;
+
+        let mut total = size_of::<Self>();
+        total += self.words.capacity() * size_of::<capnp::Word>();
+        total += self.feed_id.capacity()
+            + self.name.capacity()
+            + self.dates.weekday.capacity()
+            + self.dates.saturday.capacity()
+            + self.dates.sunday.capacity()
+            + self.calendar_end_date.as_ref().map_or(0, String::capacity);
+        total += self.stop_tz_offsets.capacity() * size_of::<i16>();
+
+        let d = &self.derived;
+        total += d.stop_idx_by_id.capacity() * (size_of::<String>() + size_of::<usize>() + 1);
+        total += d.stop_idx_by_id.keys().map(String::capacity).sum::<usize>();
+        total += d.patterns_by_stop.capacity() * size_of::<Vec<usize>>();
+        total += d
+            .patterns_by_stop
+            .iter()
+            .map(|v| v.capacity() * size_of::<usize>())
+            .sum::<usize>();
+        total += d.pattern_stop_pos.capacity() * size_of::<HashMap<usize, usize>>();
+        total += d
+            .pattern_stop_pos
+            .iter()
+            .map(|m| m.capacity() * (size_of::<usize>() * 2 + 1))
+            .sum::<usize>();
+        for by_pat in [&d.weekday_by_pat, &d.saturday_by_pat, &d.sunday_by_pat] {
+            total += by_pat.capacity() * size_of::<Vec<u32>>();
+            total += by_pat
+                .iter()
+                .map(|v| v.capacity() * size_of::<u32>())
+                .sum::<usize>();
+        }
+        total += d.stop_volume.capacity() * size_of::<u32>();
+        total += d.is_terminus.capacity() * size_of::<bool>();
+        total += d.hub_transfer_penalty.capacity() * size_of::<u8>();
+
+        total
+    }
+
     pub fn with_view<F, R>(&self, f: F) -> R
     where
         F: FnOnce(&ShardView<'_>) -> R,

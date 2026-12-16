@@ -11,6 +11,11 @@ interface PageVisualCase {
 const PAGE_CASES: readonly PageVisualCase[] = [
   {name: 'home', path: '/'},
   {
+    name: 'near-results',
+    path: '/near?lat=37.785&lon=-122.396&label=94105%20(Embarcadero)&region=bay-area&q=94105',
+    waitForSelector: '.near-stop-card',
+  },
+  {
     name: 'explore',
     path: '/explore',
     waitForSelector: 'a.explore-station-card',

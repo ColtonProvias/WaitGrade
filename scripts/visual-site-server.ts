@@ -14,8 +14,13 @@ import {
   VISUAL_AGENCIES,
   VISUAL_AGENCY_REPORTS,
   VISUAL_CHANGELOG,
+  VISUAL_CLIENT_SITE_INDEX,
   VISUAL_FIXED_NOW_ISO,
+  VISUAL_GEO_INDEX,
+  VISUAL_GEO_PLACES,
+  VISUAL_GEO_STOPS,
   VISUAL_LINE_REPORTS,
+  VISUAL_REGION_SEARCH_FILES,
   VISUAL_SITE_INDEX,
   VISUAL_STATIONS,
   VISUAL_TRIPS,
@@ -51,8 +56,26 @@ function writeVisualDataFixtures(visualDataDir: string): void {
   mkdirSync(visualDataDir, {recursive: true});
 
   writeJsonFile(join(visualDataDir, 'index.json'), VISUAL_SITE_INDEX);
+  writeJsonFile(
+    join(visualDataDir, 'client-index.json'),
+    VISUAL_CLIENT_SITE_INDEX,
+  );
   writeJsonFile(join(visualDataDir, 'agencies.json'), VISUAL_AGENCIES);
   writeJsonFile(join(visualDataDir, 'changelog.json'), VISUAL_CHANGELOG);
+
+  for (const [reg, searchFile] of Object.entries(VISUAL_REGION_SEARCH_FILES)) {
+    writeJsonFile(
+      join(visualDataDir, 'regions', `${reg}.search.json`),
+      searchFile,
+    );
+  }
+  writeJsonFile(join(visualDataDir, 'geo', 'index.json'), VISUAL_GEO_INDEX);
+  for (const [reg, stopsFile] of Object.entries(VISUAL_GEO_STOPS)) {
+    writeJsonFile(join(visualDataDir, 'geo', `${reg}.stops.json`), stopsFile);
+  }
+  for (const [reg, placesFile] of Object.entries(VISUAL_GEO_PLACES)) {
+    writeJsonFile(join(visualDataDir, 'geo', `${reg}.places.json`), placesFile);
+  }
 
   for (const [slug, station] of Object.entries(VISUAL_STATIONS)) {
     writeJsonFile(join(visualDataDir, 'stations', `${slug}.json`), station);

@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {mkdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {ensureBaselineChangelog} from './changelog-diff.js';
 import {writeChangelogAtomXml} from './changelog-rss.js';
@@ -47,6 +47,11 @@ function main(): void {
     compilerArgs.push('--feeds-dir', feedsDir);
   }
   compilerArgs.push('--out', outRoot);
+
+  const placesPath = join(REPO_ROOT, 'config', 'geo', 'places.tsv');
+  if (existsSync(placesPath)) {
+    compilerArgs.push('--places', placesPath);
+  }
 
   const cliTargetDate = takeArg(argv, '--target-date')?.trim();
   const envTargetDate = process.env.WAITGRADE_TARGET_DATE?.trim();

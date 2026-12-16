@@ -881,3 +881,135 @@ export interface ChangelogData {
     trips: Record<string, RecentChangedBadge>;
   };
 }
+
+/** Browser-safe station search entry omitting server-only `feedStops` (`v1/client-index.json`, `v1/regions/*.search.json`). */
+export type ClientSiteStation = Omit<
+  SiteIndex['stations'][number],
+  'feedStops'
+>;
+
+/** Per-region station count and search shard path stored inside {@link ClientSiteIndex}. */
+export interface ClientRegionShardMeta {
+  stationCount: number;
+  searchFile: string;
+}
+
+/** Lightweight browser bootstrap index (`v1/client-index.json`) holding featured stations and regional shard pointers. */
+export interface ClientSiteIndex {
+  generatedAt: string;
+  specVersion: '0.3';
+  totalStationCount: number;
+  feedMeta?: Record<string, FeedMetaEntry>;
+  curatedMeta?: CuratedMetaEntry[];
+  feedGraph?: Record<string, string[]>;
+  regions: Partial<Record<RegionId, ClientRegionShardMeta>>;
+  stations: ClientSiteStation[];
+  featuredTrips: SiteIndex['featuredTrips'];
+}
+
+/** Lazy-loaded per-region station search bundle (`v1/regions/<region>.search.json`). */
+export interface RegionSearchFile {
+  generatedAt: string;
+  specVersion: '0.3';
+  region: RegionId;
+  stations: ClientSiteStation[];
+}
+
+/** Geographic bounding box in WGS84 decimal degrees. */
+export interface GeoBbox {
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+}
+
+/** Per-region spatial metadata and shard paths inside {@link GeoIndex}. */
+export interface GeoRegionMeta {
+  bbox: GeoBbox;
+  stopCount: number;
+  stopsFile: string;
+  placesFile: string;
+}
+
+/** Lightweight spatial routing index (`v1/geo/index.json`) mapping regions, US ZIP3 prefixes, and Canadian FSA1 letters. */
+export interface GeoIndex {
+  generatedAt: string;
+  specVersion: '0.3';
+  regions: Partial<Record<RegionId, GeoRegionMeta>>;
+  zip3ToRegion: Record<string, RegionId>;
+  fsa1ToRegions: Record<string, RegionId[]>;
+}
+
+/** Precompiled station record with coordinates and WaitGrade summary (`v1/geo/<region>.stops.json`). */
+export interface GeoStopEntry {
+  slug: string;
+  code: string;
+  name: string;
+  city: string;
+  location: string;
+  region: RegionId;
+  lat: number;
+  lon: number;
+  modes: ModeCode[];
+  services: string[];
+  feeds: string[];
+  wdGrade?: DisplayGrade;
+  weGrade?: DisplayGrade;
+  wdHEff?: number | null;
+  weHEff?: number | null;
+  weekdayTrips: number;
+}
+
+/** Regional spatial stop file (`v1/geo/<region>.stops.json`) backing `/api/v1/near`. */
+export interface GeoRegionStopsFile {
+  generatedAt: string;
+  specVersion: '0.3';
+  region: RegionId;
+  stops: GeoStopEntry[];
+}
+
+/** Gazetteer entry category for place-to-coordinate resolution on `/near`. */
+export type GeoPlaceKind = 'zip' | 'fsa' | 'neighborhood' | 'city' | 'landmark';
+
+/** Precompiled place centroid entry (`v1/geo/<region>.places.json`) for browser ZIP/neighborhood lookup. */
+export interface GeoPlaceEntry {
+  kind: GeoPlaceKind;
+  key: string;
+  label: string;
+  region: RegionId;
+  lat: number;
+  lon: number;
+  aliases?: string[];
+}
+
+/** Regional gazetteer bundle (`v1/geo/<region>.places.json`) for client-side place resolution. */
+export interface GeoRegionPlacesFile {
+  generatedAt: string;
+  specVersion: '0.3';
+  region: RegionId;
+  places: GeoPlaceEntry[];
+}
+
+/** Normalized quantized query coordinates and snapped search radius returned by `/api/v1/near`. */
+export interface NearQuery {
+  lat: number;
+  lon: number;
+  radiusM: number;
+}
+
+/** Nearby transit stop record paired with straight-line distance in meters. */
+export interface NearStopResult extends GeoStopEntry {
+  distanceM: number;
+}
+
+/** Response envelope returned by `GET /api/v1/near`. */
+export interface NearApiResponse {
+  specVersion: '0.3';
+  generatedAt: string;
+  query: NearQuery;
+  covered: boolean;
+  distanceKind: 'straight-line';
+  barrierCaveat: string;
+  stops: NearStopResult[];
+  outsideRadiusNearest: NearStopResult[];
+}
