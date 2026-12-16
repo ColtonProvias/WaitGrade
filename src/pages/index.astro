@@ -1,5 +1,6 @@
 ---
 import {TripLookup} from '../islands/TripLookup.tsx';
+import {WatchlistStrip} from '../islands/WatchlistStrip.tsx';
 import {toLookupStationOption} from '../islands/client-index.js';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {formatDateYmd} from '../core/agency-freshness.js';
@@ -35,6 +36,44 @@ const freshnessPulseText =
   activeNav="home"
   whiteBg={true}
 >
+  <script is:inline slot="head">
+    try {
+      const raw = window.localStorage.getItem('wg_watchlist_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const hasValid = parsed.some((entry) => {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+              return false;
+            }
+            const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+            const kind = entry.kind;
+            const title =
+              typeof entry.title === 'string' ? entry.title.trim() : '';
+            const href =
+              typeof entry.href === 'string' ? entry.href.trim() : '';
+            return (
+              id.length > 0 &&
+              id.length <= 240 &&
+              (kind === 'trip' || kind === 'station' || kind === 'near') &&
+              title.length > 0 &&
+              title.length <= 240 &&
+              href.length > 0 &&
+              href.length <= 512 &&
+              href.startsWith('/') &&
+              !href.startsWith('//')
+            );
+          });
+          if (hasValid) {
+            document.documentElement.setAttribute('data-has-pins', '1');
+          }
+        }
+      }
+    } catch {
+      // Blocked or unavailable localStorage preserves the cold-start 0px slot.
+    }
+  </script>
+
   <section class="hero-section">
     <div class="container-hero">
       <h1 class="hero-title">How convenient is your transit trip?</h1>
@@ -57,6 +96,190 @@ const freshnessPulseText =
         totalStationCount={index.stations.length}
         variant="hero"
       />
+
+      <div class="watchlist-slot">
+        <div
+          id="wg-watchlist-prepaint"
+          class="watchlist-prepaint"
+          aria-hidden="true"
+        ></div>
+        <WatchlistStrip client:load />
+        <script is:inline>
+          try {
+            const raw = window.localStorage.getItem('wg_watchlist_v1');
+            const host = document.getElementById('wg-watchlist-prepaint');
+            if (raw && host) {
+              const parsed = JSON.parse(raw);
+              const valid = [];
+              const seen = new Set();
+              if (Array.isArray(parsed)) {
+                for (const entry of parsed) {
+                  if (
+                    !entry ||
+                    typeof entry !== 'object' ||
+                    Array.isArray(entry)
+                  ) {
+                    continue;
+                  }
+                  const id =
+                    typeof entry.id === 'string' ? entry.id.trim() : '';
+                  const kind = entry.kind;
+                  const title =
+                    typeof entry.title === 'string' ? entry.title.trim() : '';
+                  const href =
+                    typeof entry.href === 'string' ? entry.href.trim() : '';
+                  if (
+                    !id ||
+                    id.length > 240 ||
+                    (kind !== 'trip' &&
+                      kind !== 'station' &&
+                      kind !== 'near') ||
+                    !title ||
+                    title.length > 240 ||
+                    !href ||
+                    href.length > 512 ||
+                    !href.startsWith('/') ||
+                    href.startsWith('//') ||
+                    seen.has(id)
+                  ) {
+                    continue;
+                  }
+                  seen.add(id);
+                  valid.push(entry);
+                  if (valid.length >= 12) {
+                    break;
+                  }
+                }
+              }
+              if (valid.length > 0) {
+                document.documentElement.setAttribute('data-has-pins', '1');
+                let cachedHints = null;
+                try {
+                  const chRaw = window.localStorage.getItem(
+                    'wg_changes_cache_v1',
+                  );
+                  if (chRaw) {
+                    const chParsed = JSON.parse(chRaw);
+                    if (
+                      chParsed &&
+                      typeof chParsed === 'object' &&
+                      !Array.isArray(chParsed)
+                    ) {
+                      cachedHints = chParsed;
+                    }
+                  }
+                } catch {
+                  // Ignore corrupt or blocked change cache.
+                }
+                const wrap = document.createElement('div');
+                wrap.className = 'watchlist-strip';
+                const card = document.createElement('div');
+                card.className = 'web-card watchlist-card';
+                const head = document.createElement('div');
+                head.className = 'watchlist-head';
+                const heading = document.createElement('span');
+                heading.className = 'watchlist-title';
+                heading.textContent = `Saved places (${valid.length})`;
+                const actions = document.createElement('div');
+                actions.className = 'watchlist-head-actions';
+                const editBtn = document.createElement('span');
+                editBtn.className = 'watchlist-edit-btn';
+                editBtn.textContent = 'Edit';
+                actions.appendChild(editBtn);
+                head.appendChild(heading);
+                head.appendChild(actions);
+                card.appendChild(head);
+
+                const grid = document.createElement('div');
+                grid.className = 'watchlist-grid';
+                for (const item of valid) {
+                  const row = document.createElement('div');
+                  row.className = 'watchlist-item';
+                  const main = document.createElement('div');
+                  main.className = 'watchlist-item-main';
+                  const titleEl = document.createElement('div');
+                  titleEl.className = 'watchlist-item-title';
+                  titleEl.textContent = item.title.trim();
+                  main.appendChild(titleEl);
+
+                  const subtitle =
+                    typeof item.subtitle === 'string'
+                      ? item.subtitle.trim().slice(0, 240)
+                      : '';
+                  const idKey = item.id.trim();
+                  const hint =
+                    cachedHints &&
+                    item.kind !== 'near' &&
+                    cachedHints[idKey] &&
+                    typeof cachedHints[idKey] === 'object'
+                      ? cachedHints[idKey]
+                      : null;
+                  const hintLabel =
+                    hint && typeof hint.label === 'string' ? hint.label : '';
+                  const hintDir =
+                    hint &&
+                    (hint.dir === 'up' ||
+                      hint.dir === 'down' ||
+                      hint.dir === 'changed')
+                      ? hint.dir
+                      : '';
+
+                  if (subtitle || (hintLabel && hintDir)) {
+                    const meta = document.createElement('div');
+                    meta.className = 'watchlist-item-meta';
+                    if (subtitle) {
+                      const subEl = document.createElement('span');
+                      subEl.className = 'watchlist-item-sub';
+                      subEl.textContent = subtitle;
+                      meta.appendChild(subEl);
+                    }
+                    if (hintLabel && hintDir) {
+                      const pill = document.createElement('span');
+                      pill.className = `change-pill watchlist-change-pill is-${hintDir}`;
+                      pill.textContent = hintLabel;
+                      meta.appendChild(pill);
+                    }
+                    main.appendChild(meta);
+                  }
+
+                  const wd =
+                    typeof item.wdGrade === 'string' ? item.wdGrade : '—';
+                  const we =
+                    typeof item.weGrade === 'string' ? item.weGrade : '—';
+                  const condense =
+                    item.kind === 'near'
+                      ? false
+                      : typeof item.condenseDaily === 'boolean'
+                        ? item.condenseDaily
+                        : wd !== '—' && wd === we;
+                  const badge = document.createElement('span');
+                  badge.className =
+                    condense && wd !== '—' && wd === we
+                      ? 'wg-prepaint-badge wg-prepaint-badge--daily'
+                      : 'wg-prepaint-badge';
+
+                  row.appendChild(main);
+                  row.appendChild(badge);
+                  grid.appendChild(row);
+                }
+                card.appendChild(grid);
+                wrap.appendChild(card);
+                host.replaceChildren(wrap);
+              } else {
+                document.documentElement.removeAttribute('data-has-pins');
+              }
+            }
+          } catch {
+            // Blocked or malformed storage falls back cleanly without prepaint DOM.
+          }
+        </script>
+      </div>
+      <div
+        id="watchlist-live-status"
+        class="sr-only"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
     </div>
   </section>
 

@@ -18,8 +18,12 @@ import {
   serializeFeedStateJson,
 } from '../scripts/feed-state.js';
 import {
+  deleteRemoteObject,
   executePublishPhases,
+  isTransientR2Error,
   partitionPublishPhases,
+  uploadSnapshotFile,
+  withR2Retry,
 } from '../scripts/publish-r2.js';
 import {computeR2SyncPlan, type ManifestEntry} from '../scripts/r2-diff.js';
 import {
@@ -590,5 +594,209 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     } finally {
       rmSync(tempDir, {recursive: true, force: true});
     }
+  });
+
+  it('retries transient R2 500 and code 10001 errors with exponential backoff before succeeding', async () => {
+    const delays: number[] = [];
+    let attempts = 0;
+
+    const result = await withR2Retry(
+      async () => {
+        attempts++;
+        if (attempts === 1) {
+          throw new Error('HTTP 500 Internal Server Error');
+        }
+        if (attempts === 2) {
+          throw Object.assign(
+            new Error(
+              'Command failed: npx wrangler r2 object put waitgrade-snapshots/v1/index.json --remote',
+            ),
+            {
+              stderr:
+                'We encountered an internal error. Please try again. (err code: 10001)',
+            },
+          );
+        }
+        return 'ok';
+      },
+      {
+        maxAttempts: 3,
+        baseDelayMs: 50,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    );
+
+    expect(result).toBe('ok');
+    expect(attempts).toBe(3);
+    expect(delays).toEqual([50, 100]);
+
+    let putAttempts = 0;
+    const putArgsSeen: string[][] = [];
+    await uploadSnapshotFile('/tmp/index.json', 'index.json', '--remote', {
+      baseDelayMs: 0,
+      sleep: async () => {},
+      onRetry: () => {},
+      exec: async (_file, args) => {
+        putAttempts++;
+        putArgsSeen.push([...args]);
+        if (putAttempts === 1) {
+          throw Object.assign(new Error('wrangler failed'), {
+            stderr: 'Cloudflare API error code 10001',
+          });
+        }
+        return {stdout: '', stderr: ''};
+      },
+    });
+    expect(putAttempts).toBe(2);
+    expect(putArgsSeen[0]).toEqual([
+      'wrangler',
+      'r2',
+      'object',
+      'put',
+      'waitgrade-snapshots/v1/index.json',
+      '--file',
+      '/tmp/index.json',
+      '--content-type',
+      'application/json',
+      '--remote',
+    ]);
+
+    let delAttempts = 0;
+    await deleteRemoteObject('stations/old.json', '--remote', {
+      baseDelayMs: 0,
+      sleep: async () => {},
+      onRetry: () => {},
+      exec: async () => {
+        delAttempts++;
+        if (delAttempts === 1) {
+          throw new Error('503 Service Unavailable');
+        }
+        return {stdout: '', stderr: ''};
+      },
+    });
+    expect(delAttempts).toBe(2);
+  });
+
+  it('fails after exhausting max attempts on persistent transient R2 errors', async () => {
+    const delays: number[] = [];
+    let attempts = 0;
+
+    await expect(
+      withR2Retry(
+        async () => {
+          attempts++;
+          throw new Error(`502 Bad Gateway (attempt ${attempts})`);
+        },
+        {
+          maxAttempts: 3,
+          baseDelayMs: 10,
+          sleep: async (ms) => {
+            delays.push(ms);
+          },
+        },
+      ),
+    ).rejects.toThrow(/502 Bad Gateway \(attempt 3\)/);
+    expect(attempts).toBe(3);
+    expect(delays).toEqual([10, 20]);
+
+    let networkAttempts = 0;
+    await expect(
+      uploadSnapshotFile(
+        '/tmp/shard.bin',
+        'feeds/bart.schedule.capnp.bin',
+        '--remote',
+        {
+          maxAttempts: 3,
+          baseDelayMs: 0,
+          sleep: async () => {},
+          onRetry: () => {},
+          exec: async () => {
+            networkAttempts++;
+            throw Object.assign(new Error('read ECONNRESET'), {
+              code: 'ECONNRESET',
+            });
+          },
+        },
+      ),
+    ).rejects.toThrow(/ECONNRESET/);
+    expect(networkAttempts).toBe(3);
+  });
+
+  it('fails fast without retrying permanent 4xx or invalid-argument R2 errors', async () => {
+    expect(
+      isTransientR2Error(new Error('HTTP 500 Internal Server Error')),
+    ).toBe(true);
+    expect(isTransientR2Error(new Error('502 Bad Gateway'))).toBe(true);
+    expect(isTransientR2Error(new Error('503 Service Unavailable'))).toBe(true);
+    expect(isTransientR2Error(new Error('504 Gateway Timeout'))).toBe(true);
+    expect(isTransientR2Error(new Error('API error code 10001'))).toBe(true);
+    expect(
+      isTransientR2Error(
+        Object.assign(new Error('reset'), {code: 'ECONNRESET'}),
+      ),
+    ).toBe(true);
+    expect(isTransientR2Error(new Error('connect ETIMEDOUT'))).toBe(true);
+    expect(isTransientR2Error(new Error('getaddrinfo EAI_AGAIN'))).toBe(true);
+    expect(isTransientR2Error(new Error('socket hang up'))).toBe(true);
+
+    expect(isTransientR2Error(new Error('HTTP 400 Bad Request'))).toBe(false);
+    expect(isTransientR2Error(new Error('401 Unauthorized'))).toBe(false);
+    expect(isTransientR2Error(new Error('403 Forbidden'))).toBe(false);
+    expect(isTransientR2Error(new Error('404 Not Found'))).toBe(false);
+    expect(isTransientR2Error(new Error('Unknown argument: --bogus'))).toBe(
+      false,
+    );
+    expect(isTransientR2Error(new Error('Invalid argument: key'))).toBe(false);
+    expect(
+      isTransientR2Error(
+        Object.assign(
+          new Error(
+            'Command failed: npx wrangler r2 object put waitgrade-snapshots/v1/stations/500.json --remote',
+          ),
+          {stderr: 'Unknown argument: --bad-flag'},
+        ),
+      ),
+    ).toBe(false);
+
+    let sleepCalls = 0;
+    let putAttempts = 0;
+    await expect(
+      uploadSnapshotFile('/tmp/index.json', 'index.json', '--remote', {
+        baseDelayMs: 0,
+        sleep: async () => {
+          sleepCalls++;
+        },
+        onRetry: () => {},
+        exec: async () => {
+          putAttempts++;
+          throw Object.assign(new Error('wrangler put failed'), {
+            stderr: 'HTTP 403 Forbidden',
+          });
+        },
+      }),
+    ).rejects.toThrow(/wrangler put failed/);
+    expect(putAttempts).toBe(1);
+    expect(sleepCalls).toBe(0);
+
+    let delAttempts = 0;
+    await expect(
+      deleteRemoteObject('stations/old.json', '--remote', {
+        baseDelayMs: 0,
+        sleep: async () => {
+          sleepCalls++;
+        },
+        onRetry: () => {},
+        exec: async () => {
+          delAttempts++;
+          throw Object.assign(new Error('wrangler delete failed'), {
+            stderr: 'Unknown argument: bogus',
+          });
+        },
+      }),
+    ).rejects.toThrow(/wrangler delete failed/);
+    expect(delAttempts).toBe(1);
+    expect(sleepCalls).toBe(0);
   });
 });

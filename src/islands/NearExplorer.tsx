@@ -6,7 +6,11 @@ import {
   normalizeSearchText,
   scoreStationSearch,
 } from '../core/search.js';
-import {displayGradeRank, shouldCondenseDaily} from '../core/tiers.js';
+import {
+  displayGradeRank,
+  pickBestGradeRow,
+  shouldCondenseDaily,
+} from '../core/tiers.js';
 import type {
   GeoIndex,
   GeoPlaceEntry,
@@ -14,6 +18,7 @@ import type {
   NearStopResult,
   RegionId,
 } from '../core/types.js';
+import type {WatchlistItemInput} from '../core/watchlist.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {modePillHtml} from '../design-system/icons.js';
 import {
@@ -33,6 +38,7 @@ import {
   scoreGeoPlaceMatch,
   snapNearRadiusM,
 } from './client-index.js';
+import {PinPlaceButton} from './PinPlaceButton.tsx';
 import {StationCombobox} from './StationCombobox.js';
 import type {LookupTripPair} from './TripLookup.tsx';
 import {
@@ -1308,6 +1314,80 @@ export function NearExplorer({
       ? [...filteredInRadiusStops].sort((a, b) => a.distanceM - b.distanceM)[0]
       : null;
 
+  const nearWatchlistItem = useMemo<WatchlistItemInput | null>(() => {
+    if (
+      !nearResponse?.covered ||
+      !queryCoords ||
+      filteredInRadiusStops.length === 0
+    ) {
+      return null;
+    }
+    const bestStop = pickBestGradeRow(
+      filteredInRadiusStops.map((stop) => ({
+        wdGrade: stop.wdGrade ?? '—',
+        weGrade: stop.weGrade ?? '—',
+        wdHEff: stop.wdHEff,
+        weHEff: stop.weHEff,
+        wdCount: stop.weekdayTrips,
+        destSlug: stop.slug,
+      })),
+    );
+    const params = new URLSearchParams({
+      lat: String(queryCoords.lat),
+      lon: String(queryCoords.lon),
+    });
+    if (displayLabel) {
+      params.set('label', displayLabel);
+    }
+    if (radiusM !== 800) {
+      params.set('radius_m', String(radiusM));
+    }
+    if (urlQueryText) {
+      params.set('q', urlQueryText);
+    }
+    if (contextRegion) {
+      params.set('region', contextRegion);
+    }
+    if (contextCity) {
+      params.set('city', contextCity);
+    }
+    if (isGps) {
+      params.set('gps', '1');
+    }
+    const areaTitle = isGps
+      ? `Near ${queryCoords.lat.toFixed(3)}, ${queryCoords.lon.toFixed(3)}`
+      : displayLabel ||
+        (urlQueryText
+          ? urlQueryText.toUpperCase()
+          : `${queryCoords.lat.toFixed(3)}, ${queryCoords.lon.toFixed(3)}`);
+    const stopCount = filteredInRadiusStops.length;
+    const stopWord = stopCount === 1 ? 'stop' : 'stops';
+    const modeSuffix =
+      modeFilter !== 'ALL' ? ` (${modeFilterShortLabel(modeFilter)})` : '';
+    return {
+      id: `near:${queryCoords.lat.toFixed(3)},${queryCoords.lon.toFixed(3)}:${radiusM}:${modeFilter}`,
+      kind: 'near',
+      title: areaTitle,
+      subtitle: `Near Me · Best of ${stopCount} ${stopWord} ≤ ${activeRadiusLabel}${modeSuffix}`,
+      href: `/near?${params.toString()}`,
+      wdGrade: bestStop?.wdGrade ?? '—',
+      weGrade: bestStop?.weGrade ?? '—',
+      condenseDaily: false,
+    };
+  }, [
+    nearResponse,
+    queryCoords,
+    filteredInRadiusStops,
+    displayLabel,
+    radiusM,
+    urlQueryText,
+    contextRegion,
+    contextCity,
+    isGps,
+    activeRadiusLabel,
+    modeFilter,
+  ]);
+
   const showCoveredControls = Boolean(
     queryCoords && unresolvedKind === null && nearResponse?.covered !== false,
   );
@@ -1954,22 +2034,31 @@ export function NearExplorer({
                     )}
                   </div>
 
-                  <select
-                    aria-label="Sort nearby stations"
-                    value={sortBy}
-                    onChange={(e) => {
-                      setHasInteracted(true);
-                      setSortBy(
-                        (e.currentTarget as HTMLSelectElement)
-                          .value as NearSortMode,
-                      );
-                    }}
-                    class="explore-sort-select near-sort-select"
-                  >
-                    <option value="distance">Sort: Closest distance</option>
-                    <option value="wd-grade">Sort: Best weekday grade</option>
-                    <option value="we-grade">Sort: Best weekend grade</option>
-                  </select>
+                  <div class="near-summary-actions">
+                    {nearWatchlistItem && (
+                      <PinPlaceButton
+                        item={nearWatchlistItem}
+                        label="Pin area"
+                        pinnedLabel="Pinned ✓"
+                      />
+                    )}
+                    <select
+                      aria-label="Sort nearby stations"
+                      value={sortBy}
+                      onChange={(e) => {
+                        setHasInteracted(true);
+                        setSortBy(
+                          (e.currentTarget as HTMLSelectElement)
+                            .value as NearSortMode,
+                        );
+                      }}
+                      class="explore-sort-select near-sort-select"
+                    >
+                      <option value="distance">Sort: Closest distance</option>
+                      <option value="wd-grade">Sort: Best weekday grade</option>
+                      <option value="we-grade">Sort: Best weekend grade</option>
+                    </select>
+                  </div>
                 </div>
 
                 <p class="near-top-caveat">

@@ -538,6 +538,227 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     }
   });
 
+  it('serves tier-specific trip OG PNGs for ?service=kodama and returns 404 no-store for unknown ?service=bogus', async () => {
+    const prevIdx = storageState.index;
+    const prevTrip = storageState.jsonMap.get(
+      'trips/jptyo-tyo__jposa-sos.json',
+    );
+
+    const mkDay = (
+      hEff: number,
+      grade: 'A' | 'C',
+      minDurMin: number,
+      departures: number[],
+    ) => ({
+      countRaw: departures.length,
+      countActive: departures.length,
+      tFastMin: minDurMin,
+      wMin: 900,
+      mMin: 540,
+      hEff,
+      sumSqMin2: null,
+      grade,
+      displayGrade: grade,
+      is247: false,
+      maxRawGapMin: 540,
+      excisedWindow: [1270, 350] as [number, number],
+      minDurMin,
+      medianDurMin: minDurMin,
+      directKept: departures.length,
+      transferKept: 0,
+      overtakenDropped: 0,
+      durCapDropped: 0,
+      departuresMod1440: departures,
+    });
+
+    const shinkansenTrip: TripSnapshot = {
+      originCode: 'JPTYO-TYO',
+      originSlug: 'jptyo-tyo',
+      originName: 'Tokyo Station',
+      destCode: 'JPOSA-SOS',
+      destSlug: 'jposa-sos',
+      destName: 'Shin-Osaka',
+      distanceKm: 515.4,
+      distanceSource: 'curated_tokaido',
+      tier: 'Inter-City',
+      operators: ['Tokaido Shinkansen (JR Central)'],
+      modes: ['HSR'],
+      fastestDurMin: 150,
+      medianDurMin: 150,
+      combined: {
+        slug: 'combined',
+        name: 'Best route',
+        tagline: 'Combined · fastest available',
+        summary: {
+          weekdayGrade: 'A',
+          weekdayHEff: 8.1,
+          weekendGrade: 'A',
+          weekendHEff: 8.4,
+          directWeekdayGrade: 'A',
+          directWeekdayHEff: 8.1,
+          directWeekendGrade: 'A',
+          directWeekendHEff: 8.4,
+          is247Weekday: false,
+          is247Weekend: false,
+          condenseDaily: true,
+        },
+        weekday: mkDay(8.1, 'A', 150, [360, 420, 480, 540, 600, 1200]),
+        saturday: mkDay(8.4, 'A', 150, [360, 420, 480, 540, 600, 1200]),
+        sunday: mkDay(8.4, 'A', 150, [360, 420, 480, 540, 600, 1200]),
+      },
+      tiers: [
+        {
+          slug: 'kodama',
+          name: 'Kodama',
+          tagline: 'Budget · all stops',
+          summary: {
+            weekdayGrade: 'C',
+            weekdayHEff: 41.6,
+            weekendGrade: 'C',
+            weekendHEff: 41.6,
+            directWeekdayGrade: 'C',
+            directWeekdayHEff: 41.6,
+            directWeekendGrade: 'C',
+            directWeekendHEff: 41.6,
+            is247Weekday: false,
+            is247Weekend: false,
+            condenseDaily: true,
+          },
+          weekday: mkDay(41.6, 'C', 230, [366, 408, 450, 492, 600, 1206]),
+          saturday: mkDay(41.6, 'C', 230, [366, 408, 450, 492, 600, 1206]),
+          sunday: mkDay(41.6, 'C', 230, [366, 408, 450, 492, 600, 1206]),
+        },
+      ],
+      directOnlySummary: {
+        weekdayGrade: 'A',
+        weekdayHEff: 8.1,
+        weekendGrade: 'A',
+        weekendHEff: 8.4,
+        directWeekdayGrade: 'A',
+        directWeekdayHEff: 8.1,
+        directWeekendGrade: 'A',
+        directWeekendHEff: 8.4,
+        is247Weekday: false,
+        is247Weekend: false,
+        condenseDaily: true,
+      },
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      source: 'Curated Timetable Estimate',
+      sourceKind: 'curated-estimate',
+    };
+
+    try {
+      storageState.index = {
+        specVersion: '0.3',
+        generatedAt: '2026-12-09T00:00:00Z',
+        stations: [
+          {
+            code: 'JPTYO-TYO',
+            slug: 'jptyo-tyo',
+            name: 'Tokyo Station',
+            city: 'Tokyo',
+            citySlug: 'tokyo',
+            location: 'Tokyo, JP',
+            region: 'japan',
+            services: ['Tokaido Shinkansen'],
+            modes: ['HSR'],
+            destinationCount: 2,
+            weekdayTrips: 120,
+            isFeatured: true,
+          },
+          {
+            code: 'JPOSA-SOS',
+            slug: 'jposa-sos',
+            name: 'Shin-Osaka',
+            city: 'Osaka',
+            citySlug: 'osaka',
+            location: 'Osaka, JP',
+            region: 'japan',
+            services: ['Tokaido Shinkansen'],
+            modes: ['HSR'],
+            destinationCount: 2,
+            weekdayTrips: 120,
+            isFeatured: true,
+          },
+        ],
+        featuredTrips: [
+          {
+            tripSlug: 'jptyo-tyo/jposa-sos',
+            originCode: 'JPTYO-TYO',
+            originSlug: 'jptyo-tyo',
+            originName: 'Tokyo Station',
+            destCode: 'JPOSA-SOS',
+            destSlug: 'jposa-sos',
+            destName: 'Shin-Osaka',
+            distanceKm: 515.4,
+            tier: 'Inter-City',
+            wdGrade: 'A',
+            weGrade: 'A',
+            operators: ['Tokaido Shinkansen (JR Central)'],
+            hasTiers: true,
+          },
+        ],
+      };
+      storageState.jsonMap.set(
+        'trips/jptyo-tyo__jposa-sos.json',
+        shinkansenTrip,
+      );
+
+      const combinedReq = new Request(
+        'https://waitgrade.org/og/trip/jptyo-tyo/jposa-sos.png',
+      );
+      const combinedRes = await tripOgPng.GET({
+        request: combinedReq,
+        params: {originSlug: 'jptyo-tyo', destSlug: 'jposa-sos'},
+        url: new URL(combinedReq.url),
+      } as never);
+      expect(combinedRes.status).toBe(200);
+      const combinedBytes = Buffer.from(await combinedRes.arrayBuffer());
+
+      const kodamaReq = new Request(
+        'https://waitgrade.org/og/trip/jptyo-tyo/jposa-sos.png?service=kodama',
+      );
+      const kodamaRes = await tripOgPng.GET({
+        request: kodamaReq,
+        params: {originSlug: 'jptyo-tyo', destSlug: 'jposa-sos'},
+        url: new URL(kodamaReq.url),
+      } as never);
+      expect(kodamaRes.status).toBe(200);
+      expect(kodamaRes.headers.get('Content-Type')).toBe('image/png');
+      expect(kodamaRes.headers.get('Cache-Control')).toContain('max-age=');
+      expect(kodamaRes.headers.get('ETag')).not.toBe(
+        combinedRes.headers.get('ETag'),
+      );
+      const kodamaBytes = Buffer.from(await kodamaRes.arrayBuffer());
+      expect(kodamaBytes.equals(combinedBytes)).toBe(false);
+
+      const bogusReq = new Request(
+        'https://waitgrade.org/og/trip/jptyo-tyo/jposa-sos.png?service=bogus',
+      );
+      const bogusRes = await tripOgPng.GET({
+        request: bogusReq,
+        params: {originSlug: 'jptyo-tyo', destSlug: 'jposa-sos'},
+        url: new URL(bogusReq.url),
+      } as never);
+      expect(bogusRes.status).toBe(404);
+      expect(bogusRes.headers.get('Content-Type')).toBe('image/png');
+      expect(bogusRes.headers.get('Cache-Control')).toBe('no-store');
+      expect(bogusRes.headers.get('CDN-Cache-Control')).toBeNull();
+      expect(bogusRes.headers.get('ETag')).toBeNull();
+    } finally {
+      storageState.index = prevIdx;
+      if (prevTrip === undefined) {
+        storageState.jsonMap.delete('trips/jptyo-tyo__jposa-sos.json');
+      } else {
+        storageState.jsonMap.set('trips/jptyo-tyo__jposa-sos.json', prevTrip);
+      }
+    }
+  });
+
   it('scopes /api/v1/od/* via CUE aliases and feedIds/feedStops without global -<suffix> fallback', async () => {
     const odApi =
       await import('../src/pages/api/v1/od/[agency]/[origin]/[dest].js');

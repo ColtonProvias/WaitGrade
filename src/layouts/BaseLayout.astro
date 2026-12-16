@@ -1,5 +1,6 @@
 ---
 import '@fontsource-variable/atkinson-hyperlegible-next';
+import atkinsonNextLatinWoff2 from '@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2?url';
 import '@fontsource-variable/atkinson-hyperlegible-mono';
 import '../styles/global.css';
 import '../styles/pages.css';
@@ -42,6 +43,13 @@ const year = Number.isFinite(parsedNow)
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link
+      rel="preload"
+      href={atkinsonNextLatinWoff2}
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <meta name="description" content={description} />
     {noindex ? (
       <meta name="robots" content="noindex, follow" />
@@ -75,6 +83,7 @@ const year = Number.isFinite(parsedNow)
       type="image/svg+xml"
       href="/brand/waitgrade_logo_mark.svg"
     />
+    <slot name="head" />
   </head>
   <body class={whiteBg ? 'bg-white' : undefined}>
     <a href="#main-content" class="skip-link">

@@ -31,11 +31,13 @@ import {ExploreDirectory} from '../../../src/islands/ExploreDirectory.tsx';
 import {GradeExplainerSection} from '../../../src/islands/GradeExplainerSection.tsx';
 import {JourneyBreakdown} from '../../../src/islands/JourneyBreakdown.tsx';
 import {LocationStationList} from '../../../src/islands/LocationStationList.tsx';
+import {QuickActionsBar} from '../../../src/islands/QuickActionsBar.tsx';
 import {ShareEmbedDrawer} from '../../../src/islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../../src/islands/StationBoard.tsx';
 import {StationLineCard} from '../../../src/islands/StationLineCard.tsx';
 import {TripLookup} from '../../../src/islands/TripLookup.tsx';
 import {TripTierView} from '../../../src/islands/TripTierView.tsx';
+import {WatchlistStrip} from '../../../src/islands/WatchlistStrip.tsx';
 import {
   VISUAL_AGENCIES,
   VISUAL_CHANGELOG,
@@ -61,6 +63,9 @@ const ALL_CASES = [
   'trip-lookup-hero',
   'trip-lookup-compact',
   'trip-tier-direct',
+  'trip-lifestyle-cliff',
+  'quick-actions-bar',
+  'watchlist-strip',
   'journey-breakdown',
   'grade-explainer',
   'share-embed-drawer',
@@ -412,6 +417,51 @@ function renderCase(caseId: string, dropdown: boolean) {
             destCitySlug="osaka-jp"
             recentChange={{dir: 'up', date: '2026-06-15'}}
           />
+        </Stage>
+      );
+    case 'trip-lifestyle-cliff':
+      return (
+        <Stage caseId={caseId} variant="full">
+          <TripTierView
+            trip={VISUAL_TRIPS['ussfo-embr__ussfo-daly']}
+            stations={VISUAL_LOOKUP_STATIONS}
+            trips={VISUAL_LOOKUP_TRIPS}
+            feedGraph={VISUAL_SITE_INDEX.feedGraph}
+            feedMeta={VISUAL_SITE_INDEX.feedMeta}
+            originCity="San Francisco"
+            originCitySlug="san-francisco-ca"
+            destCity="Daly City"
+            destCitySlug="daly-city-ca"
+            recentChange={{dir: 'up', date: '2026-06-15'}}
+          />
+        </Stage>
+      );
+    case 'quick-actions-bar':
+      return (
+        <Stage caseId={caseId} variant="narrow">
+          <QuickActionsBar
+            item={{
+              id: 'trip:ussfo-embr__ussfo-daly',
+              kind: 'trip',
+              title: 'SF Embarcadero → Daly City',
+              subtitle: 'BART',
+              href: '/trip/ussfo-embr/ussfo-daly',
+              wdGrade: 'A',
+              weGrade: 'D',
+              condenseDaily: false,
+              changeKey: 'ussfo-embr__ussfo-daly',
+            }}
+            shareTitle="SF Embarcadero → Daly City"
+            sharePath="/trip/ussfo-embr/ussfo-daly"
+            pngUrl="/og-fixture/trip.png"
+            pngDownloadName="waitgrade-ussfo-embr-to-ussfo-daly.png"
+          />
+        </Stage>
+      );
+    case 'watchlist-strip':
+      return (
+        <Stage caseId={caseId} variant="hero">
+          <WatchlistStrip />
         </Stage>
       );
     case 'journey-breakdown': {
