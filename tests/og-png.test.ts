@@ -215,4 +215,83 @@ describe('PNG OpenGraph card renderer', () => {
     );
     expect(readPngHeader(missingPng)).toEqual({width: 1200, height: 630});
   });
+
+  it('renders tier-specific trip PNGs when selectedTier differs from combined while keeping default output unchanged', () => {
+    const trip = makeTrip('A★', 3.4, 'A★', 4.1);
+    const kodamaBase = makeTier('F★', 41.6);
+    const kodama: ServiceTierEvaluation = {
+      ...kodamaBase,
+      slug: 'kodama',
+      name: 'Kodama',
+      tagline: 'Budget · all stops',
+      summary: {
+        ...kodamaBase.summary,
+        weekdayGrade: 'C',
+        weekdayHEff: 41.6,
+        weekendGrade: 'C',
+        weekendHEff: 41.6,
+        is247Weekday: false,
+        is247Weekend: false,
+        condenseDaily: true,
+      },
+      weekday: {...kodamaBase.weekday, minDurMin: 230, displayGrade: 'C'},
+      saturday: {...kodamaBase.saturday, minDurMin: 230, displayGrade: 'C'},
+      sunday: {...kodamaBase.sunday, minDurMin: 230, displayGrade: 'C'},
+    };
+    const splitBase = makeTier('F★', 28.0);
+    const splitTier: ServiceTierEvaluation = {
+      ...splitBase,
+      slug: 'local',
+      name: 'Local',
+      tagline: 'All stops',
+      summary: {
+        ...splitBase.summary,
+        weekdayGrade: 'B',
+        weekdayHEff: 12.0,
+        weekendGrade: 'D',
+        weekendHEff: 26.0,
+        condenseDaily: false,
+      },
+    };
+    trip.tiers = [kodama, splitTier];
+
+    const defaultBytes = renderTripOgPng(trip);
+    const explicitCombinedBytes = renderTripOgPng(trip, trip.combined);
+    expect(
+      Buffer.from(defaultBytes).equals(Buffer.from(explicitCombinedBytes)),
+    ).toBe(true);
+
+    const kodamaBytes = renderTripOgPng(trip, kodama);
+    expect(readPngHeader(kodamaBytes)).toEqual({width: 1200, height: 630});
+    expect(Buffer.from(kodamaBytes).equals(Buffer.from(defaultBytes))).toBe(
+      false,
+    );
+
+    const splitBytes = renderTripOgPng(trip, splitTier);
+    expect(readPngHeader(splitBytes)).toEqual({width: 1200, height: 630});
+    expect(Buffer.from(splitBytes).equals(Buffer.from(kodamaBytes))).toBe(
+      false,
+    );
+
+    const tripSatDiff = makeTrip('A★', 3.4, 'A★', 4.1);
+    if (tripSatDiff.combined.weekdayPeriods) {
+      tripSatDiff.combined.weekdayPeriods.evening = {
+        hEff: 2.0,
+        count: 30,
+        grade: 'A',
+      };
+    }
+    const tripMatchingSat = makeTrip('A★', 3.4, 'A★', 4.1);
+    if (tripMatchingSat.combined.weekdayPeriods) {
+      tripMatchingSat.combined.weekdayPeriods.evening = {
+        hEff: 30.0,
+        count: 4,
+        grade: 'F',
+      };
+    }
+    const diffBytes = renderTripOgPng(tripSatDiff);
+    const matchBytes = renderTripOgPng(tripMatchingSat);
+    expect(readPngHeader(diffBytes)).toEqual({width: 1200, height: 630});
+    expect(Buffer.from(diffBytes).equals(Buffer.from(matchBytes))).toBe(false);
+  });
 });

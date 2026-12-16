@@ -75,6 +75,7 @@ const year = Number.isFinite(parsedNow)
       type="image/svg+xml"
       href="/brand/waitgrade_logo_mark.svg"
     />
+    <slot name="head" />
   </head>
   <body class={whiteBg ? 'bg-white' : undefined}>
     <a href="#main-content" class="skip-link">

@@ -1,8 +1,48 @@
 import {expect, type ConsoleMessage, type Page} from '@playwright/test';
+import type {WatchlistItem} from '../../src/core/watchlist.js';
 import {VISUAL_FIXED_NOW_ISO} from './clock.js';
 
 export const HARNESS_BASE_URL = 'http://127.0.0.1:4173';
 export const SITE_BASE_URL = 'http://127.0.0.1:8789';
+export const VISUAL_WATCHLIST_STORAGE_KEY = 'wg_watchlist_v1';
+
+export const VISUAL_WATCHLIST_ITEMS: readonly WatchlistItem[] = [
+  {
+    id: 'trip:ussfo-embr__ussfo-daly',
+    kind: 'trip',
+    title: 'SF Embarcadero → Daly City',
+    subtitle: 'BART',
+    href: '/trip/ussfo-embr/ussfo-daly',
+    wdGrade: 'A',
+    weGrade: 'D',
+    condenseDaily: false,
+    changeKey: 'ussfo-embr__ussfo-daly',
+    pinnedAt: VISUAL_FIXED_NOW_ISO,
+  },
+  {
+    id: 'station:ussfo-mlbr',
+    kind: 'station',
+    title: 'Millbrae Transit Center',
+    subtitle: 'Millbrae · BART · Caltrain',
+    href: '/station/ussfo-mlbr',
+    wdGrade: 'B',
+    weGrade: 'D',
+    condenseDaily: false,
+    changeKey: 'ussfo-mlbr',
+    pinnedAt: VISUAL_FIXED_NOW_ISO,
+  },
+  {
+    id: 'near:37.785,-122.396:800:ALL',
+    kind: 'near',
+    title: '94105 (Embarcadero)',
+    subtitle: 'Near Me · Best of 2 stops ≤ 0.5 mi',
+    href: '/near?lat=37.785&lon=-122.396&label=94105%20(Embarcadero)&region=bay-area&q=94105',
+    wdGrade: 'A',
+    weGrade: 'B',
+    condenseDaily: false,
+    pinnedAt: VISUAL_FIXED_NOW_ISO,
+  },
+];
 
 export interface OpenVisualOptions {
   readonly allowHttp404?: boolean;

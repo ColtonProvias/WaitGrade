@@ -4,6 +4,7 @@ import {computeWeekendPeriods} from '../core/headway.js';
 import {pickBestGradeRow, shouldCondenseDaily} from '../core/tiers.js';
 import type {
   DistanceTier,
+  ServiceTierEvaluation,
   StationHubSnapshot,
   TierWinner,
   TripSnapshot,
@@ -481,19 +482,21 @@ function drawFooterBar(
   canvas: Canvas,
   leftText: string,
   rightText: string,
+  rightMaxWidth = 360,
 ): void {
   const barY = OG_IMAGE_HEIGHT - 84;
   canvas.fillRect(31, barY, OG_IMAGE_WIDTH - 62, 53, SURFACE_ALT);
   canvas.fillRect(31, barY, OG_IMAGE_WIDTH - 62, 2, BORDER_SUBTLE);
+  const leftMaxWidth = Math.max(420, 1088 - rightMaxWidth - 20);
   canvas.drawText(
-    truncateToWidth(canvas, leftText, 'b18', 740),
+    truncateToWidth(canvas, leftText, 'b18', leftMaxWidth),
     56,
     barY + 34,
     'b18',
     SLATE_INK,
   );
   canvas.drawText(
-    truncateToWidth(canvas, rightText, 'b18', 360),
+    truncateToWidth(canvas, rightText, 'b18', rightMaxWidth),
     OG_IMAGE_WIDTH - 56,
     barY + 34,
     'b18',
@@ -621,9 +624,21 @@ function formatSpacingLabel(
  * Renders a `1200×630` OpenGraph PNG card for a specific corridor trip page, showing the
  * origin/destination corridor, distance tier, travel time, weekday/weekend grades, and average wait.
  */
-export function renderTripOgPng(trip: TripSnapshot): Uint8Array {
+export function renderTripOgPng(
+  trip: TripSnapshot,
+  selectedTier: ServiceTierEvaluation = trip.combined,
+): Uint8Array {
   const canvas = new Canvas(CANVAS_BG);
-  const tierLabel = `${trip.tier.toUpperCase()} CORRIDOR · ${trip.distanceKm.toFixed(1)} KM`;
+  const isCustomTier = selectedTier.slug.toLowerCase() !== 'combined';
+  const baseTierLabel = `${trip.tier.toUpperCase()} CORRIDOR · ${trip.distanceKm.toFixed(1)} KM`;
+  const tierLabel = isCustomTier
+    ? truncateToWidth(
+        canvas,
+        `${baseTierLabel} · ${selectedTier.name.toUpperCase()}`,
+        'b18',
+        780,
+      )
+    : baseTierLabel;
   drawHeaderFrame(canvas, tierLabel, `SPEC v${SPEC_VERSION}`);
 
   const routeText = `${trip.originName} → ${trip.destName}`;
@@ -640,20 +655,29 @@ export function renderTripOgPng(trip: TripSnapshot): Uint8Array {
     cursorY += 50;
   }
 
+  const fastestDur = isCustomTier
+    ? (selectedTier.weekday.minDurMin ??
+      selectedTier.saturday.minDurMin ??
+      selectedTier.sunday.minDurMin ??
+      trip.fastestDurMin)
+    : trip.fastestDurMin;
   const durText =
-    trip.fastestDurMin !== null
-      ? `~${Math.round(trip.fastestDurMin)}m fastest`
+    fastestDur !== null
+      ? `~${Math.round(fastestDur)}m fastest`
       : 'Scheduled corridor';
   const ops = trip.operators.slice(0, 3).join(' · ') || 'Official schedule';
+  const subText = isCustomTier
+    ? `${ops} · ${selectedTier.name}${selectedTier.tagline ? ` (${selectedTier.tagline})` : ''} · ${durText}`
+    : `${ops} · ${durText}`;
   canvas.drawText(
-    truncateToWidth(canvas, `${ops} · ${durText}`, 'r24', OG_IMAGE_WIDTH - 112),
+    truncateToWidth(canvas, subText, 'r24', OG_IMAGE_WIDTH - 112),
     56,
     cursorY + 4,
     'r24',
     SLATE_INK,
   );
 
-  const sum = trip.combined.summary;
+  const sum = selectedTier.summary;
   const wdInfo = formatSpacingLabel(sum.weekdayGrade, sum.weekdayHEff);
   const weInfo = formatSpacingLabel(sum.weekendGrade, sum.weekendHEff);
   const cardY = 304;
@@ -661,12 +685,17 @@ export function renderTripOgPng(trip: TripSnapshot): Uint8Array {
 
   if (shouldCondenseDaily(sum.weekdayGrade, sum.weekendGrade)) {
     const satDay = computeWeekendPeriods(
-      trip.combined.saturday.departuresMod1440,
+      selectedTier.saturday.departuresMod1440,
       trip.tier,
     );
+    const wdEve = selectedTier.weekdayPeriods?.evening;
+    const eveLabel =
+      wdEve && wdEve.grade !== satDay.evening.grade
+        ? `WD eve ${wdEve.grade} · Sat eve ${satDay.evening.grade}`
+        : `Sat eve ${satDay.evening.grade}`;
     const satInfo =
       satDay.midday.hEff !== null
-        ? `Daytime ~${satDay.midday.hEff.toFixed(1)}m · Evening ${satDay.evening.grade}`
+        ? `Sat daytime ~${satDay.midday.hEff.toFixed(1)}m eff. · ${eveLabel}`
         : wdInfo.avgWait;
     drawBadgeTile(
       canvas,
@@ -707,10 +736,14 @@ export function renderTripOgPng(trip: TripSnapshot): Uint8Array {
     );
   }
 
+  const footerUrl = isCustomTier
+    ? `waitgrade.org/trip/${trip.originSlug}/${trip.destSlug}?service=${encodeURIComponent(selectedTier.slug)}`
+    : `waitgrade.org/trip/${trip.originSlug}/${trip.destSlug}`;
   drawFooterBar(
     canvas,
     `SNAPSHOTS: WD ${trip.dates.weekday} · SAT ${trip.dates.saturday} · SUN ${trip.dates.sunday}`,
-    `waitgrade.org/trip/${trip.originSlug}/${trip.destSlug}`,
+    footerUrl,
+    isCustomTier ? 480 : 360,
   );
   return canvas.toPng();
 }

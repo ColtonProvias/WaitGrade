@@ -1,5 +1,11 @@
 import {expect, test} from '@playwright/test';
-import {SITE_BASE_URL, openVisualUrl, settleVisualPage} from './helpers.js';
+import {
+  SITE_BASE_URL,
+  VISUAL_WATCHLIST_ITEMS,
+  VISUAL_WATCHLIST_STORAGE_KEY,
+  openVisualUrl,
+  settleVisualPage,
+} from './helpers.js';
 
 interface PageVisualCase {
   readonly name: string;
@@ -89,6 +95,29 @@ test('page: station-hub-expanded', async ({page}) => {
   await settleVisualPage(page);
 
   await expect(page).toHaveScreenshot('page-station-hub-expanded.png', {
+    fullPage: true,
+  });
+  assertNoErrors();
+});
+
+test('page: home-watchlist', async ({page}) => {
+  await page.addInitScript(
+    ({key, value}) => {
+      window.localStorage.setItem(key, value);
+    },
+    {
+      key: VISUAL_WATCHLIST_STORAGE_KEY,
+      value: JSON.stringify(VISUAL_WATCHLIST_ITEMS),
+    },
+  );
+
+  const {assertNoErrors} = await openVisualUrl(page, `${SITE_BASE_URL}/`);
+
+  await expect(page.locator('.watchlist-item-link').first()).toBeVisible();
+  await expect(page.locator('.watchlist-change-pill').first()).toBeVisible();
+  await settleVisualPage(page);
+
+  await expect(page).toHaveScreenshot('page-home-watchlist.png', {
     fullPage: true,
   });
   assertNoErrors();
