@@ -26,7 +26,6 @@ import {
   detectChangelogTrigger,
   diffSnapshotDirs,
   ensureBaselineChangelog,
-  headwayShiftThreshold,
   MAX_CORRIDOR_CHANGES_PER_DAY,
   MAX_LINE_CHANGES_PER_DAY,
   MAX_RECENT_HIGHLIGHTS,
@@ -472,34 +471,16 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     });
   });
 
-  it('enforces Tier 2 headway shift thresholds by distance tier', () => {
-    expect(headwayShiftThreshold(12, 'Urban')).toBe(2);
-    expect(headwayShiftThreshold(30, 'Regional')).toBe(3);
-    expect(headwayShiftThreshold(25, 'Inter-City')).toBe(5);
-    expect(headwayShiftThreshold(80, 'Long-Distance')).toBe(8);
-
+  it('suppresses same-grade headway shifts and emits grade changes including F <-> —', () => {
     const prevIndex = makeBaseIndex();
     const nextIndex = makeBaseIndex();
 
-    const smallUrbanKey = 'ussfo-embr__usoak-12th';
-    const bigUrbanKey = 'usoak-12th__ussfo-embr';
-    const smallInterCityKey = 'usbrl-ctburlingame__ussfo-embr';
-    const bigInterCityKey = 'usbrl-ctburlingame__usoak-12th';
+    const sameGradeKey = 'usoak-12th__ussfo-embr';
+    const dropToDashKey = 'usbrl-ctburlingame__ussfo-embr';
 
     const prevTrips = new Map<string, TripSnapshot>([
       [
-        smallUrbanKey,
-        makeTrip({
-          tier: 'Urban',
-          wdGrade: 'B',
-          wdHEff: 12.0,
-          weGrade: 'C',
-          satHEff: 20,
-          sunHEff: 20,
-        }),
-      ],
-      [
-        bigUrbanKey,
+        sameGradeKey,
         makeTrip({
           originSlug: 'usoak-12th',
           destSlug: 'ussfo-embr',
@@ -512,86 +493,47 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
         }),
       ],
       [
-        smallInterCityKey,
+        dropToDashKey,
         makeTrip({
           originSlug: 'usbrl-ctburlingame',
           destSlug: 'ussfo-embr',
-          tier: 'Inter-City',
-          wdGrade: 'C',
-          wdHEff: 30.0,
+          tier: 'Regional',
+          wdGrade: 'F',
+          wdHEff: 45.0,
           weGrade: 'C',
-          satHEff: 30,
-          sunHEff: 30,
-        }),
-      ],
-      [
-        bigInterCityKey,
-        makeTrip({
-          originSlug: 'usbrl-ctburlingame',
-          destSlug: 'usoak-12th',
-          tier: 'Long-Distance',
-          wdGrade: 'D',
-          wdHEff: 40.0,
-          weGrade: 'D',
-          satHEff: 40,
-          sunHEff: 40,
+          satHEff: 20,
+          sunHEff: 20,
         }),
       ],
     ]);
 
     const nextTrips = new Map<string, TripSnapshot>([
-      // 1.5m < 2.0m floor: suppressed
+      // -4.5m shift without crossing letter boundary: must NOT emit event
       [
-        smallUrbanKey,
-        makeTrip({
-          tier: 'Urban',
-          wdGrade: 'B',
-          wdHEff: 13.5,
-          weGrade: 'C',
-          satHEff: 20,
-          sunHEff: 20,
-        }),
-      ],
-      // -2.5m >= 2.0m: Tier 2 headway-up
-      [
-        bigUrbanKey,
+        sameGradeKey,
         makeTrip({
           originSlug: 'usoak-12th',
           destSlug: 'ussfo-embr',
           tier: 'Urban',
           wdGrade: 'B',
-          wdHEff: 9.5,
+          wdHEff: 7.5,
           weGrade: 'C',
           satHEff: 20,
           sunHEff: 20,
         }),
       ],
-      // +4.0m < 5.0m Inter-City floor: suppressed
+      // F -> — grade drop: must emit grade-down
       [
-        smallInterCityKey,
+        dropToDashKey,
         makeTrip({
           originSlug: 'usbrl-ctburlingame',
           destSlug: 'ussfo-embr',
-          tier: 'Inter-City',
-          wdGrade: 'C',
-          wdHEff: 34.0,
+          tier: 'Regional',
+          wdGrade: '—',
+          wdHEff: null,
           weGrade: 'C',
-          satHEff: 30,
-          sunHEff: 30,
-        }),
-      ],
-      // +6.0m >= max(5.0, 4.0): Tier 2 headway-down
-      [
-        bigInterCityKey,
-        makeTrip({
-          originSlug: 'usbrl-ctburlingame',
-          destSlug: 'usoak-12th',
-          tier: 'Long-Distance',
-          wdGrade: 'D',
-          wdHEff: 46.0,
-          weGrade: 'D',
-          satHEff: 40,
-          sunHEff: 40,
+          satHEff: 20,
+          sunHEff: 20,
         }),
       ],
     ]);
@@ -610,23 +552,25 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     });
 
     const corridors = res.changelog.days[0].corridorChanges;
-    expect(corridors).toHaveLength(2);
-    expect(corridors.map((c) => `${c.tripKey}:${c.kind}`)).toEqual([
-      `${bigInterCityKey}:headway-down`,
-      `${bigUrbanKey}:headway-up`,
-    ]);
+    expect(corridors).toHaveLength(1);
+    expect(corridors[0]).toMatchObject({
+      tripKey: dropToDashKey,
+      kind: 'grade-down',
+      before: 'F',
+      after: '—',
+    });
+    expect(res.changelog.summary.headwayShifts).toBe(0);
   });
 
-  it('tracks Tier 3 agencies, stations by canonical code, and lines via feed-routes.json while ignoring route_id churn', () => {
+  it('tracks agency and line removals via feed-routes.json while suppressing additions and ignoring route_id churn', () => {
     const prevIndex = makeBaseIndex();
     const nextIndex = makeBaseIndex();
 
-    // Rename slug for existing code EMBR without adding/removing station
+    // Rename slug for existing code EMBR and add/remove station: no station-added/removed emitted
     nextIndex.stations[0] = {
       ...nextIndex.stations[0],
       slug: 'ussfo-embarcadero-new',
     };
-    // Add station
     nextIndex.stations.push({
       code: 'MLBR',
       slug: 'ussfo-mlbr',
@@ -642,7 +586,6 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       feeds: ['bart', 'caltrain'],
       isFeatured: true,
     });
-    // Remove Caltrain from stations so we test agency removal + addition separately
     if (nextIndex.feedMeta) {
       delete nextIndex.feedMeta.caltrain;
       nextIndex.feedMeta.muni = {
@@ -669,7 +612,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     };
     const nextFeedRoutes: FeedRoutesMap = {
       bart: [
-        // Schedule-pick ID rename only: must NOT emit add+remove!
+        // Schedule-pick ID rename only: must NOT emit removal
         {id: 'RED-NEW-PICK', shortName: 'Red', mode: 'METRO', wdTrips: 120},
         {id: 'BLUE-1', shortName: 'Blue', mode: 'METRO', wdTrips: 100},
         {id: 'OAK-AIR', shortName: 'Beige', mode: 'RAIL', wdTrips: 90},
@@ -690,19 +633,12 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     });
 
     const day = res.changelog.days[0];
-    expect(day.stationChanges.map((s) => `${s.kind}:${s.code}`)).toEqual([
-      'station-added:MLBR',
-    ]);
+    expect(day.stationChanges).toHaveLength(0);
     expect(
       day.lineChanges.map((l) => `${l.kind}:${l.routeShortName ?? l.feedId}`),
-    ).toEqual([
-      'agency-removed:caltrain',
-      'agency-added:muni',
-      'line-added:Beige',
-      'line-removed:Purple',
-    ]);
+    ).toEqual(['agency-removed:caltrain', 'line-removed:Purple']);
 
-    // Missing prevFeedRoutes (migration safety): no line-added rows emitted
+    // Missing prevFeedRoutes (migration safety): no line-removed rows emitted
     const missingBaselineRes = computeChangelogDiff({
       prevIndex: makeBaseIndex(),
       nextIndex: makeBaseIndex(),
@@ -719,7 +655,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     expect(missingBaselineRes.changelog.days).toHaveLength(0);
   });
 
-  it('tracks Tier 4 refreshes (>=1% trip delta), curated edition bumps, and consecutiveFailures>=2 errors while suppressing noise', () => {
+  it('omits Tier 4 feed refreshes, errors, curated edition bumps, and quiet archive logs', () => {
     const prevIndex = makeBaseIndex({tripCount: 1000});
     const prevState: FeedStateFile = {
       specVersion: '0.3',
@@ -735,10 +671,18 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       },
     };
 
-    // 1. Identical / HTTP 304 check -> 0 rows, daysChanged=false
-    const unchangedRes = computeChangelogDiff({
+    const nextIndexTier4 = makeBaseIndex({
+      wdDate: '2026-12-11',
+      satDate: '2026-12-12',
+      sunDate: '2026-12-13',
+      tripCount: 1030,
+    });
+    if (nextIndexTier4.curatedMeta?.[0]) {
+      nextIndexTier4.curatedMeta[0].timetableEdition = '2026-04';
+    }
+    const res = computeChangelogDiff({
       prevIndex,
-      nextIndex: makeBaseIndex({tripCount: 1000}),
+      nextIndex: nextIndexTier4,
       prevTrips: new Map(),
       nextTrips: new Map(),
       prevStations: new Map(),
@@ -749,73 +693,6 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
         nowIso: '2026-12-09T09:00:00.000Z',
         feedsCheckedCount: 2,
       }),
-      prevFeedState: prevState,
-      nextFeedState: prevState,
-      nowIso: '2026-12-10T09:00:00.000Z',
-    });
-    expect(unchangedRes.hasNewMaterialEntries).toBe(false);
-    expect(unchangedRes.daysChanged).toBe(false);
-    expect(unchangedRes.changelog.lastCheckedAt).toBe(
-      '2026-12-10T09:00:00.000Z',
-    );
-    expect(unchangedRes.changelog.quietUpdatesCount).toBe(0);
-
-    // 2. Zero-impact zip repack (new zipSha, 0.2% trip delta, <0.5m deltaH) -> 0 rows + quietUpdatesCount=1
-    const repackTripsPrev = new Map([
-      ['ussfo-embr__usoak-12th', makeTrip({wdHEff: 12.0})],
-    ]);
-    const repackTripsNext = new Map([
-      ['ussfo-embr__usoak-12th', makeTrip({wdHEff: 12.2})],
-    ]);
-    const repackRes = computeChangelogDiff({
-      prevIndex,
-      nextIndex: makeBaseIndex({tripCount: 1002}),
-      prevTrips: repackTripsPrev,
-      nextTrips: repackTripsNext,
-      prevStations: new Map(),
-      nextStations: new Map(),
-      prevFeedRoutes: null,
-      nextFeedRoutes: null,
-      prevChangelog: unchangedRes.changelog,
-      prevFeedState: prevState,
-      nextFeedState: {
-        specVersion: '0.3',
-        feeds: {
-          bart: makeFeedStateEntry({zipSha256: 'sha-repack'}),
-          caltrain: makeFeedStateEntry({
-            zipSha256: 'ct-1',
-            status: 'error',
-            consecutiveFailures: 1,
-          }),
-        },
-      },
-      nowIso: '2026-12-10T09:00:00.000Z',
-    });
-    expect(repackRes.hasNewMaterialEntries).toBe(false);
-    expect(repackRes.quietUpdatesThisRun).toBe(1);
-    expect(repackRes.changelog.quietUpdatesCount).toBe(1);
-    expect(repackRes.changelog.days).toHaveLength(0);
-
-    // 3. >= 1% trip shift + curated edition bump + consecutiveFailures=2 error
-    const nextIndexTier4 = makeBaseIndex({
-      wdDate: '2026-12-11',
-      satDate: '2026-12-12',
-      sunDate: '2026-12-13',
-      tripCount: 1030,
-    });
-    if (nextIndexTier4.curatedMeta?.[0]) {
-      nextIndexTier4.curatedMeta[0].timetableEdition = '2026-04';
-    }
-    const tier4Res = computeChangelogDiff({
-      prevIndex,
-      nextIndex: nextIndexTier4,
-      prevTrips: new Map(),
-      nextTrips: new Map(),
-      prevStations: new Map(),
-      nextStations: new Map(),
-      prevFeedRoutes: null,
-      nextFeedRoutes: null,
-      prevChangelog: repackRes.changelog,
       prevFeedState: prevState,
       nextFeedState: {
         specVersion: '0.3',
@@ -830,13 +707,14 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       },
       nowIso: '2026-12-10T10:00:00.000Z',
     });
-    expect(tier4Res.hasNewMaterialEntries).toBe(true);
-    const refreshes = tier4Res.changelog.days[0].feedRefreshes;
-    expect(refreshes.map((r) => `${r.kind}:${r.feedId}`)).toEqual([
-      'feed-refreshed:bart',
-      'feed-error:caltrain',
-      'curated-updated:tokaido-shinkansen',
-    ]);
+    expect(res.hasNewMaterialEntries).toBe(false);
+    expect(res.newMaterialCount).toBe(0);
+    expect(res.quietUpdatesThisRun).toBe(0);
+    expect(res.changelog.quietUpdatesCount).toBe(0);
+    expect(res.changelog.quietArchiveDays).toBeUndefined();
+    expect(res.changelog.days).toHaveLength(0);
+    expect(res.changelog.summary.feedRefreshes).toBe(0);
+    expect(res.changelog.summary.feedErrors).toBe(0);
   });
 
   it('coalesces same-day UTC updates, cancels same-day reverts, and attributes gtfs/config/compiler triggers', () => {
@@ -1227,7 +1105,8 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       '2026-12-10',
       '2026-12-04',
     ]);
-    expect(res.changelog.quietUpdatesCount).toBe(2);
+    expect(res.changelog.quietUpdatesCount).toBe(0);
+    expect(res.changelog.quietArchiveDays).toBeUndefined();
     expect(res.changelog.recentChangedSlugs.trips['old__trip']).toBeUndefined();
     expect(res.changelog.recentChangedSlugs.trips['kept__trip']).toEqual({
       dir: 'up',
@@ -1251,7 +1130,11 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       MAX_LINE_CHANGES_PER_DAY,
     );
     expect(today.totals.upgrades).toBe(230); // Exact totals preserved before display truncation
-    expect(today.totals.coverageChanges).toBe(150);
+    expect(today.totals.coverageChanges).toBe(75);
+    expect(today.totals.headwayShifts).toBe(0);
+    expect(today.totals.feedRefreshes).toBe(0);
+    expect(today.totals.feedErrors).toBe(0);
+    expect(today.feedRefreshes).toEqual([]);
 
     const bytes = Buffer.byteLength(JSON.stringify(res.changelog), 'utf-8');
     expect(bytes).toBeLessThan(CHANGELOG_MAX_BYTES);
@@ -1279,6 +1162,252 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       );
       expect(satBytes).toBeLessThan(CHANGELOG_MAX_BYTES);
     }
+  });
+
+  it('sanitizes carried-forward legacy events and defensively filters Atom XML output', () => {
+    const idx = makeBaseIndex();
+    const legacyPrev: ChangelogData = {
+      ...createEmptyChangelog({
+        nowIso: '2026-12-09T09:00:00.000Z',
+        feedsCheckedCount: 2,
+      }),
+      quietUpdatesCount: 7,
+      quietArchiveDays: [{date: '2026-12-09', count: 7}],
+      days: [
+        {
+          date: '2026-12-09',
+          updatedAt: '2026-12-09T09:00:00.000Z',
+          triggers: ['gtfs-refresh'],
+          totals: {
+            upgrades: 0,
+            downgrades: 0,
+            headwayShifts: 1,
+            corridorChanges: 1,
+            stationChanges: 1,
+            coverageChanges: 2,
+            feedRefreshes: 1,
+            feedErrors: 0,
+            quietUpdates: 7,
+          },
+          corridorChanges: [
+            {
+              id: 'corridor:legacy-hw',
+              tier: 2,
+              kind: 'headway-up',
+              tripKey: 'a__b',
+              tripSlug: 'a/b',
+              originName: 'Alpha',
+              destName: 'Beta',
+              distanceTier: 'Urban',
+              feedIds: ['bart'],
+              operators: ['BART'],
+              modes: ['METRO'],
+              period: 'wd',
+              driverDay: 'weekday',
+              before: 'B',
+              after: 'B',
+              prevHEff: 12,
+              nextHEff: 9,
+              deltaHEff: -3,
+              trigger: 'gtfs-refresh',
+              date: '2026-12-09',
+            },
+          ],
+          stationChanges: [
+            {
+              id: 'station-added:X',
+              tier: 3,
+              kind: 'station-added',
+              code: 'X',
+              slug: 'x',
+              name: 'Station X',
+              city: 'Oakland',
+              feedIds: ['bart'],
+              services: ['BART'],
+              modes: ['METRO'],
+              trigger: 'gtfs-refresh',
+              date: '2026-12-09',
+            },
+          ],
+          lineChanges: [
+            {
+              id: 'line-added:bart:NEW',
+              tier: 3,
+              kind: 'line-added',
+              feedId: 'bart',
+              feedName: 'BART',
+              routeShortName: 'NewLine',
+              trigger: 'gtfs-refresh',
+              date: '2026-12-09',
+            },
+          ],
+          feedRefreshes: [
+            {
+              id: 'feed-refreshed:bart',
+              tier: 4,
+              kind: 'feed-refreshed',
+              feedId: 'bart',
+              feedName: 'BART',
+              trigger: 'gtfs-refresh',
+              date: '2026-12-09',
+            },
+          ],
+        },
+        {
+          date: '2026-12-08',
+          updatedAt: '2026-12-08T09:00:00.000Z',
+          triggers: ['gtfs-refresh'],
+          totals: {
+            upgrades: 1,
+            downgrades: 0,
+            headwayShifts: 1,
+            corridorChanges: 2,
+            stationChanges: 0,
+            coverageChanges: 1,
+            feedRefreshes: 1,
+            feedErrors: 0,
+            quietUpdates: 0,
+          },
+          corridorChanges: [
+            {
+              id: 'corridor:kept-grade',
+              tier: 1,
+              kind: 'grade-up',
+              tripKey: 'ussfo-embr__usoak-12th',
+              tripSlug: 'ussfo-embr/usoak-12th',
+              originName: 'Embarcadero',
+              destName: '12th St Oakland',
+              distanceTier: 'Urban',
+              feedIds: ['bart'],
+              operators: ['BART'],
+              modes: ['METRO'],
+              period: 'wd',
+              driverDay: 'weekday',
+              before: 'C',
+              after: 'B',
+              prevHEff: 18,
+              nextHEff: 12,
+              deltaHEff: -6,
+              trigger: 'gtfs-refresh',
+              date: '2026-12-08',
+            },
+            {
+              id: 'corridor:dropped-hw',
+              tier: 2,
+              kind: 'headway-down',
+              tripKey: 'c__d',
+              tripSlug: 'c/d',
+              originName: 'Gamma',
+              destName: 'Delta',
+              distanceTier: 'Urban',
+              feedIds: ['bart'],
+              operators: ['BART'],
+              modes: ['METRO'],
+              period: 'wd',
+              driverDay: 'weekday',
+              before: 'B',
+              after: 'B',
+              prevHEff: 10,
+              nextHEff: 13,
+              deltaHEff: 3,
+              trigger: 'gtfs-refresh',
+              date: '2026-12-08',
+            },
+          ],
+          stationChanges: [],
+          lineChanges: [
+            {
+              id: 'line-removed:bart:OLD',
+              tier: 3,
+              kind: 'line-removed',
+              feedId: 'bart',
+              feedName: 'BART',
+              routeShortName: 'OldLine',
+              trigger: 'gtfs-refresh',
+              date: '2026-12-08',
+            },
+          ],
+          feedRefreshes: [
+            {
+              id: 'feed-refreshed:bart',
+              tier: 4,
+              kind: 'feed-refreshed',
+              feedId: 'bart',
+              feedName: 'BART',
+              trigger: 'gtfs-refresh',
+              date: '2026-12-08',
+            },
+          ],
+        },
+      ],
+      recentHighlights: [
+        {
+          id: 'hl-hw',
+          date: '2026-12-05',
+          tier: 2,
+          category: 'corridor',
+          kind: 'headway-up',
+          title: 'Legacy Highlight',
+          subtitle: 'WD 12m -> 9m',
+          href: '/trip/a/b',
+          feedIds: ['bart'],
+          trigger: 'gtfs-refresh',
+        },
+        {
+          id: 'hl-grade',
+          date: '2026-12-05',
+          tier: 1,
+          category: 'corridor',
+          kind: 'grade-down',
+          title: 'Kept Highlight',
+          subtitle: 'WD B -> C',
+          href: '/trip/c/d',
+          feedIds: ['bart'],
+          trigger: 'gtfs-refresh',
+        },
+      ],
+    };
+
+    const xmlFromLegacy = renderChangelogAtomXml(legacyPrev);
+    expect(xmlFromLegacy).toContain('Embarcadero');
+    expect(xmlFromLegacy).toContain('OldLine');
+    expect(xmlFromLegacy).not.toContain('Alpha');
+    expect(xmlFromLegacy).not.toContain('Station X');
+    expect(xmlFromLegacy).not.toContain('NewLine');
+    expect(xmlFromLegacy).not.toContain('Gamma');
+
+    const res = computeChangelogDiff({
+      prevIndex: idx,
+      nextIndex: idx,
+      prevTrips: new Map(),
+      nextTrips: new Map(),
+      prevStations: new Map(),
+      nextStations: new Map(),
+      prevFeedRoutes: null,
+      nextFeedRoutes: null,
+      prevChangelog: legacyPrev,
+      nowIso: '2026-12-10T09:00:00.000Z',
+    });
+
+    expect(res.daysChanged).toBe(true);
+    expect(res.changelog.quietUpdatesCount).toBe(0);
+    expect(res.changelog.quietArchiveDays).toBeUndefined();
+    expect(res.changelog.days.map((d) => d.date)).toEqual(['2026-12-08']);
+    expect(res.changelog.days[0].feedRefreshes).toEqual([]);
+    expect(res.changelog.days[0].totals).toMatchObject({
+      upgrades: 1,
+      downgrades: 0,
+      headwayShifts: 0,
+      corridorChanges: 1,
+      stationChanges: 0,
+      coverageChanges: 1,
+      feedRefreshes: 0,
+      feedErrors: 0,
+      quietUpdates: 0,
+    });
+    expect(res.changelog.recentHighlights.map((h) => h.id)).toEqual([
+      'hl-grade',
+    ]);
   });
 
   it('generates valid escaped Atom 1.0 XML (< 50 KB) with quiet-week fallback and diffSnapshotDirs on disk', () => {

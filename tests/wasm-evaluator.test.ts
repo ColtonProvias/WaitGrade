@@ -165,12 +165,15 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
       ord?.transferSummary?.representativeLegs.length,
     ).toBeGreaterThanOrEqual(1);
 
-    const gnb = runCorridor('ussjc-snv', 'usamr-gnb');
-    expect(gnb).not.toBeNull();
-    expect(gnb?.tier).toBe('Long-Distance');
-    expect(gnb?.transferSummary?.spansMultipleDays).toBe(true);
+    const jol = runCorridor('ussjc-snv', 'uschi-jol');
+    expect(jol).not.toBeNull();
+    expect(jol?.tier).toBe('Long-Distance');
+    expect(jol?.transferSummary?.spansMultipleDays).toBe(true);
     expect(
-      gnb?.transferSummary?.representativeLegs.length,
+      jol?.transferSummary?.representativeLegs.length,
     ).toBeGreaterThanOrEqual(4);
+
+    // Same-feed Amtrak -> Amtrak transfers are disallowed when allow_transfers=false
+    expect(runCorridor('ussjc-snv', 'usamr-gnb')).toBeNull();
   });
 });

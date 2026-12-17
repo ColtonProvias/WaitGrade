@@ -195,9 +195,7 @@ export function LineStripMap({
   civicLinks,
 }: LineStripMapProps) {
   const [branchId, setBranchId] = useState<string>('ALL');
-  const [viewFilter, setViewFilter] = useState<LineViewFilter>(() =>
-    report.stops.length > 8 ? 'key' : 'all',
-  );
+  const [viewFilter, setViewFilter] = useState<LineViewFilter>('all');
   const [dayMode, setDayMode] = useState<DayDisplayMode>('wd-we');
   const [hasInteracted, setHasInteracted] = useState(false);
 

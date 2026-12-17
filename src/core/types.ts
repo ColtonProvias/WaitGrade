@@ -641,6 +641,7 @@ export interface SiteIndex {
     modes: ModeCode[];
     destinationCount: number;
     weekdayTrips: number;
+    weekendTrips?: number;
     aliases?: string[];
     feeds?: string[];
     feedStops?: Record<string, string | string[]>;

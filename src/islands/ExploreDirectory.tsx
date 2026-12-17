@@ -496,11 +496,13 @@ export function ExploreDirectory({
         return (
           b.st.destinationCount - a.st.destinationCount ||
           (b.st.weekdayTrips ?? 0) - (a.st.weekdayTrips ?? 0) ||
+          (b.st.weekendTrips ?? 0) - (a.st.weekendTrips ?? 0) ||
           a.st.name.localeCompare(b.st.name)
         );
       }
       return (
         (b.st.weekdayTrips ?? 0) - (a.st.weekdayTrips ?? 0) ||
+        (b.st.weekendTrips ?? 0) - (a.st.weekendTrips ?? 0) ||
         Number(Boolean(b.st.isFeatured)) - Number(Boolean(a.st.isFeatured)) ||
         b.score - a.score ||
         a.st.name.localeCompare(b.st.name)
@@ -868,6 +870,7 @@ export function ExploreDirectory({
               const multiService = st.services.length >= 2;
               const nouns = modeNounsForModes(st.modes);
               const hasGrades = Boolean(st.wdGrade && st.weGrade);
+              const weekendTrips = st.weekendTrips ?? 0;
               return (
                 <a
                   key={st.slug}
@@ -918,7 +921,9 @@ export function ExploreDirectory({
                     <span class="explore-station-trips">
                       {st.weekdayTrips > 0
                         ? `${st.weekdayTrips.toLocaleString()} WD ${nouns.plural}`
-                        : `${st.destinationCount} corridors`}{' '}
+                        : weekendTrips > 0
+                          ? `Weekends only · ${weekendTrips.toLocaleString()} WE ${weekendTrips === 1 ? nouns.singular : nouns.plural}`
+                          : `${st.destinationCount} ${st.destinationCount === 1 ? 'corridor' : 'corridors'}`}{' '}
                       <span aria-hidden="true">→</span>
                     </span>
                   </div>

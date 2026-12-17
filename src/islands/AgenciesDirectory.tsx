@@ -512,7 +512,9 @@ export function AgenciesDirectory({
                             <strong>
                               {feed.weekdayTripCount.toLocaleString()}
                             </strong>{' '}
-                            WD trips
+                            {feed.weekdayTripCount === 1
+                              ? 'weekday run'
+                              : 'weekday runs'}
                           </span>
                           {feed.featuredCorridorCount > 0 && (
                             <>

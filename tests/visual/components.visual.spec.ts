@@ -48,12 +48,6 @@ for (const caseId of COMPONENT_CASES) {
       `${HARNESS_BASE_URL}/?case=${encodeURIComponent(caseId)}`,
     );
 
-    if (caseId === 'changes-feed') {
-      await page.locator('details.changes-refreshes-drawer summary').click();
-      await expect(page.locator('.changes-refresh-row').first()).toBeVisible();
-      await settleVisualPage(page);
-    }
-
     if (caseId === 'watchlist-strip') {
       await expect(
         page.locator('.watchlist-change-pill').first(),

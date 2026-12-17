@@ -96,6 +96,7 @@ export function LocationStationList({
       }
       return (
         (b.st.weekdayTrips ?? 0) - (a.st.weekdayTrips ?? 0) ||
+        (b.st.weekendTrips ?? 0) - (a.st.weekendTrips ?? 0) ||
         a.st.name.localeCompare(b.st.name)
       );
     });
@@ -238,6 +239,7 @@ export function LocationStationList({
           {visible.map((st) => {
             const nouns = modeNounsForModes(st.modes);
             const hasGrades = Boolean(st.wdGrade && st.weGrade);
+            const weekendTrips = st.weekendTrips ?? 0;
             return (
               <a
                 key={st.slug}
@@ -284,7 +286,9 @@ export function LocationStationList({
                     <span>
                       {st.weekdayTrips > 0
                         ? `${st.weekdayTrips.toLocaleString()} WD ${nouns.plural}`
-                        : `${st.destinationCount} destinations`}
+                        : weekendTrips > 0
+                          ? `Weekends only · ${weekendTrips.toLocaleString()} WE ${weekendTrips === 1 ? nouns.singular : nouns.plural}`
+                          : `${st.destinationCount} ${st.destinationCount === 1 ? 'destination' : 'destinations'}`}
                     </span>
                   </div>
                   <span class="station-dir-cta">

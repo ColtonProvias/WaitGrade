@@ -689,9 +689,12 @@ fn evaluate_multihop_day(
             if nodes[node].is_dest {
                 continue;
             }
-            if !offers_by_round[r - 1][node].is_empty()
+            let allow_xfers = shards[nodes[node].shard_idx].shard.allow_transfers;
+            if (allow_xfers && !offers_by_round[r - 1][node].is_empty())
                 || nodes[node].walk_edges.iter().any(|we| {
-                    !nodes[we.target].is_dest && !offers_by_round[r - 1][we.target].is_empty()
+                    !nodes[we.target].is_dest
+                        && (we.is_cross_feed || allow_xfers)
+                        && !offers_by_round[r - 1][we.target].is_empty()
                 })
             {
                 node_has_prev_or_walk[node] = true;
@@ -921,9 +924,13 @@ fn evaluate_multihop_day(
                                     }
                                 };
 
-                            eval_target(node, 0, TransferKind::InStation, false, None);
+                            if sp.shard.allow_transfers {
+                                eval_target(node, 0, TransferKind::InStation, false, None);
+                            }
                             for we in &nodes[node].walk_edges {
-                                if !nodes[we.target].is_dest {
+                                if !nodes[we.target].is_dest
+                                    && (we.is_cross_feed || sp.shard.allow_transfers)
+                                {
                                     eval_target(
                                         we.target,
                                         we.walk_min,

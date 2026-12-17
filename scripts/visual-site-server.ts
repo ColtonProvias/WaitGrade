@@ -25,7 +25,6 @@ import {
   VISUAL_STATIONS,
   VISUAL_TRIPS,
 } from '../tests/visual/fixtures.js';
-import {writeChangelogAtomXml} from './changelog-rss.js';
 import {REPO_ROOT, takeArg} from './lib/cli-utils.js';
 
 const DEFAULT_PORT = 8789;
@@ -147,7 +146,6 @@ export async function startVisualSiteServer(
   const r2Dir = join(REPO_ROOT, '.cache', 'visual-r2');
   const distVisualDir = join(REPO_ROOT, 'dist-visual');
   const clientDataDir = join(distVisualDir, 'client', 'data', 'v1');
-  const changesXmlPath = join(distVisualDir, 'client', 'changes.xml');
   const wranglerCfgPath = join(distVisualDir, 'server', 'wrangler.json');
 
   console.log('[visual-site] Writing deterministic fixture snapshots...');
@@ -171,7 +169,6 @@ export async function startVisualSiteServer(
 
   rmSync(clientDataDir, {recursive: true, force: true});
   cpSync(visualDataDir, clientDataDir, {recursive: true});
-  writeChangelogAtomXml(visualDataDir, changesXmlPath, false);
 
   await seedVisualR2(wranglerCfgPath, r2Dir, visualDataDir);
 

@@ -387,50 +387,83 @@ function orderStopsForView(
     : [...stops].sort((a, b) => a.order - b.order);
 }
 
+function addEvenlySampled(
+  pool: readonly number[],
+  quota: number,
+  target: Set<number>,
+): void {
+  if (quota <= 0 || pool.length === 0) {
+    return;
+  }
+  if (pool.length <= quota) {
+    for (const idx of pool) {
+      target.add(idx);
+    }
+    return;
+  }
+  for (let k = 0; k < quota; k++) {
+    const pick = Math.floor((k * pool.length) / quota);
+    target.add(pool[pick]);
+  }
+}
+
 function selectKeyIndices(seq: readonly LineStopGradeRow[]): number[] {
   const n = seq.length;
   if (n <= 8) {
     return seq.map((_, i) => i);
   }
 
-  const anchorIndices = new Set<number>([0, n - 1]);
-  const hubIndices: number[] = [];
+  const core = new Set<number>([0, n - 1]);
+  const majorHubs: number[] = [];
+  const exceptions: number[] = [];
+  const skipContext: number[] = [];
+
   for (let i = 0; i < n; i++) {
     const s = seq[i];
-    if (
-      s.isTerminus ||
-      s.isFloorStop ||
-      s.isPartWeek ||
-      s.excludedFromFloor ||
-      s.excludedFromWdFloor
-    ) {
-      anchorIndices.add(i);
-    } else if (s.isMajorHub || (s.skipBefore ?? 0) > 0) {
-      hubIndices.push(i);
+    if (i === 0 || i === n - 1 || s.isTerminus || s.isFloorStop) {
+      core.add(i);
+    } else if (s.isMajorHub) {
+      majorHubs.push(i);
+    } else if (s.isPartWeek || s.excludedFromFloor || s.excludedFromWdFloor) {
+      exceptions.push(i);
+    } else if ((s.skipBefore ?? 0) > 0) {
+      skipContext.push(i);
     }
   }
 
   const maxVisible = 10;
-  const remainingSlots = Math.max(0, maxVisible - anchorIndices.size);
-  if (hubIndices.length <= remainingSlots) {
-    for (const idx of hubIndices) {
-      anchorIndices.add(idx);
-    }
-  } else if (remainingSlots > 0) {
-    for (let k = 0; k < remainingSlots; k++) {
-      const pick = Math.floor((k * hubIndices.length) / remainingSlots);
-      anchorIndices.add(hubIndices[pick]);
-    }
+  const chosen = new Set<number>(core);
+  const remaining = Math.max(0, maxVisible - chosen.size);
+
+  if (majorHubs.length + exceptions.length <= remaining) {
+    addEvenlySampled(majorHubs, majorHubs.length, chosen);
+    addEvenlySampled(exceptions, exceptions.length, chosen);
+  } else if (remaining > 0) {
+    const majorHubQuota = Math.min(
+      majorHubs.length,
+      Math.max(0, remaining - Math.min(exceptions.length, 2)),
+    );
+    const exceptionQuota = Math.min(
+      exceptions.length,
+      Math.max(0, remaining - majorHubQuota),
+    );
+    addEvenlySampled(majorHubs, majorHubQuota, chosen);
+    addEvenlySampled(exceptions, exceptionQuota, chosen);
   }
 
-  if (anchorIndices.size < 4 && n >= 6) {
+  const spare = Math.max(0, maxVisible - chosen.size);
+  if (spare > 0 && skipContext.length > 0) {
+    addEvenlySampled(skipContext, Math.min(skipContext.length, spare), chosen);
+  }
+
+  if (chosen.size < 4 && n >= 6) {
     const step = Math.floor(n / 4);
-    for (let idx = step; idx < n - 1 && anchorIndices.size < 5; idx += step) {
-      anchorIndices.add(idx);
+    for (let idx = step; idx < n - 1 && chosen.size < 5; idx += step) {
+      chosen.add(idx);
     }
   }
 
-  return Array.from(anchorIndices).sort((a, b) => a - b);
+  return Array.from(chosen).sort((a, b) => a - b);
 }
 
 /**

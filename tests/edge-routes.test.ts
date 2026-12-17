@@ -40,6 +40,7 @@ const storageState = {
   changelog: null as ChangelogData | null,
   geoIndex: null as GeoIndex | null,
   jsonMap: new Map<string, unknown>(),
+  bytesMap: new Map<string, Uint8Array>(),
 };
 
 vi.mock('cloudflare:workers', () => ({env: mockWorkerEnv}));
@@ -66,7 +67,8 @@ vi.mock('../src/data/edge-storage.js', () => ({
     );
   },
   resetEdgeGeoCache: () => {},
-  loadEdgeBytes: async () => null,
+  loadEdgeBytes: async (_req: Request, rel: string) =>
+    storageState.bytesMap.get(rel) ?? null,
   loadEdgeJson: async (_req: Request, rel: string) =>
     storageState.jsonMap.get(rel) ?? null,
   loadEdgeAgencyReport: async (_req: Request, feedId: string) => {
@@ -1253,6 +1255,153 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     }
   });
 
+  it('serves /changes.xml Atom feed dynamically with caching, ETag 304, CORS, defensive filtering, and 503 fallback', async () => {
+    const changesXmlRoute = await import('../src/pages/changes.xml.js');
+    const prevChangelog = storageState.changelog;
+    try {
+      storageState.changelog = null;
+      const missingRes = await changesXmlRoute.GET({
+        request: new Request('https://waitgrade.org/changes.xml'),
+      } as never);
+      expect(missingRes.status).toBe(503);
+      expect(missingRes.headers.get('cache-control')).toBe('no-store');
+
+      storageState.changelog = {
+        schemaVersion: 1,
+        specVersion: '0.3',
+        lastCheckedAt: '2026-12-10T09:00:00.000Z',
+        lastChangedAt: '2026-12-10T09:00:00.000Z',
+        feedsCheckedCount: 47,
+        quietUpdatesCount: 0,
+        windowDays: 7,
+        summary: {
+          upgrades: 1,
+          downgrades: 0,
+          headwayShifts: 0,
+          coverageChanges: 1,
+          feedRefreshes: 0,
+          feedErrors: 0,
+          activeFeedIds: ['bart'],
+        },
+        days: [
+          {
+            date: '2026-12-10',
+            updatedAt: '2026-12-10T09:00:00.000Z',
+            triggers: ['gtfs-refresh'],
+            totals: {
+              upgrades: 1,
+              downgrades: 0,
+              headwayShifts: 0,
+              corridorChanges: 2,
+              stationChanges: 0,
+              coverageChanges: 1,
+              feedRefreshes: 0,
+              feedErrors: 0,
+              quietUpdates: 0,
+            },
+            corridorChanges: [
+              {
+                id: 'corridor:ussfo-embr__usoak-12th:wd',
+                tier: 1,
+                kind: 'grade-up',
+                tripKey: 'ussfo-embr__usoak-12th',
+                tripSlug: 'ussfo-embr/usoak-12th',
+                originName: 'Embarcadero',
+                destName: '12th St Oakland',
+                distanceTier: 'Urban',
+                feedIds: ['bart'],
+                operators: ['BART'],
+                modes: ['METRO'],
+                period: 'wd',
+                driverDay: 'weekday',
+                before: 'C',
+                after: 'B',
+                prevHEff: 18,
+                nextHEff: 12,
+                deltaHEff: -6,
+                trigger: 'gtfs-refresh',
+                date: '2026-12-10',
+              },
+              {
+                id: 'corridor:legacy:hw',
+                tier: 2,
+                kind: 'headway-up',
+                tripKey: 'a__b',
+                tripSlug: 'a/b',
+                originName: 'IgnoredAlpha',
+                destName: 'IgnoredBeta',
+                distanceTier: 'Urban',
+                feedIds: ['bart'],
+                operators: ['BART'],
+                modes: ['METRO'],
+                period: 'wd',
+                driverDay: 'weekday',
+                before: 'B',
+                after: 'B',
+                prevHEff: 12,
+                nextHEff: 9,
+                deltaHEff: -3,
+                trigger: 'gtfs-refresh',
+                date: '2026-12-10',
+              },
+            ],
+            stationChanges: [],
+            lineChanges: [
+              {
+                id: 'line-removed:bart:OLD',
+                tier: 3,
+                kind: 'line-removed',
+                feedId: 'bart',
+                feedName: 'BART',
+                routeShortName: 'OldLine',
+                trigger: 'gtfs-refresh',
+                date: '2026-12-10',
+              },
+            ],
+            feedRefreshes: [],
+          },
+        ],
+        recentHighlights: [],
+        recentChangedSlugs: {stations: {}, trips: {}},
+      };
+
+      const res = await changesXmlRoute.GET({
+        request: new Request('https://waitgrade.org/changes.xml'),
+      } as never);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe(
+        'application/atom+xml; charset=utf-8',
+      );
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      expect(res.headers.get('x-waitgrade-spec')).toBe('0.3');
+      const etag = res.headers.get('etag');
+      expect(etag).toBeTruthy();
+
+      const xml = await res.text();
+      expect(xml).toContain('<updated>2026-12-10T09:00:00.000Z</updated>');
+      expect(xml).toContain('Embarcadero');
+      expect(xml).toContain('OldLine');
+      expect(xml).not.toContain('IgnoredAlpha');
+
+      const notModified = await changesXmlRoute.GET({
+        request: new Request('https://waitgrade.org/changes.xml', {
+          headers: etag ? {'if-none-match': etag} : {},
+        }),
+      } as never);
+      expect(notModified.status).toBe(304);
+
+      const optsRes = await changesXmlRoute.OPTIONS({
+        request: new Request('https://waitgrade.org/changes.xml', {
+          method: 'OPTIONS',
+        }),
+      } as never);
+      expect(optsRes.status).toBe(204);
+      expect(optsRes.headers.get('access-control-allow-origin')).toBe('*');
+    } finally {
+      storageState.changelog = prevChangelog;
+    }
+  });
+
   it('serves /api/v1/agency/[feedId] with health merging, ETag 304, CORS, and 404/503 semantics', async () => {
     const agencyApi = await import('../src/pages/api/v1/agency/[feedId].js');
     const prevIndex = storageState.index;
@@ -2029,6 +2178,274 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     } finally {
       actualStorage.resetEdgeGeoCache();
       mockWorkerEnv.DATA_BUCKET = prevBucket;
+    }
+  });
+
+  it('expands selectReachableFeeds via detourSlack=1 and retries resolveOrEvaluateTripEdge once when detourSlack=0 returns null', async () => {
+    const {selectReachableFeeds} = await import('../src/data/edge.js');
+    const graph: Record<string, string[]> = {
+      caltrain: ['amtrak', 'bart', 'vta'],
+      bart: ['caltrain', 'amtrak'],
+      vta: ['caltrain', 'amtrak'],
+      amtrak: ['caltrain', 'bart', 'vta', 'cta', 'metra'],
+      metra: ['amtrak', 'cta'],
+      cta: ['amtrak', 'metra'],
+    };
+    const meta = {
+      caltrain: {stopCount: 30, tripCount: 244},
+      bart: {stopCount: 50, tripCount: 2689},
+      vta: {stopCount: 63, tripCount: 1008},
+      amtrak: {stopCount: 531, tripCount: 1069},
+      metra: {stopCount: 239, tripCount: 1197},
+      cta: {stopCount: 140, tripCount: 5070},
+    };
+
+    expect(
+      selectReachableFeeds(
+        ['caltrain'],
+        ['amtrak', 'metra'],
+        graph,
+        4,
+        meta,
+        0,
+      ),
+    ).toEqual(['amtrak', 'caltrain', 'metra']);
+    const expanded = selectReachableFeeds(
+      ['caltrain'],
+      ['amtrak', 'metra'],
+      graph,
+      4,
+      meta,
+      1,
+    );
+    expect(expanded).toEqual(['amtrak', 'bart', 'caltrain', 'metra']);
+    expect(expanded.length).toBeLessThanOrEqual(4);
+
+    const prevIndex = storageState.index;
+    const prevBytes = new Map(storageState.bytesMap);
+    vi.resetModules();
+    const {WasmShardEvaluator} = await import('../src/core/wasm-evaluator.js');
+    const loadedShards = new Set<string>();
+    let hasGraph = false;
+    const evalCalls: string[][] = [];
+    let requireBart = false;
+
+    const mkDay = () => ({
+      countRaw: 1,
+      countActive: 1,
+      tFastMin: 3000,
+      wMin: 1080,
+      mMin: 1080,
+      hEff: 1440,
+      sumSqMin2: null,
+      grade: 'F' as const,
+      displayGrade: 'F' as const,
+      is247: false,
+      maxRawGapMin: 1440,
+      excisedWindow: null,
+      minDurMin: 3000,
+      medianDurMin: 3000,
+      directKept: 0,
+      transferKept: 1,
+      overtakenDropped: 0,
+      durCapDropped: 0,
+      departuresMod1440: [480],
+    });
+    const fakeSummary = {
+      weekdayGrade: 'F' as const,
+      weekdayHEff: 1440,
+      weekendGrade: 'F' as const,
+      weekendHEff: 1440,
+      directWeekdayGrade: '—' as const,
+      directWeekdayHEff: null,
+      directWeekendGrade: '—' as const,
+      directWeekendHEff: null,
+      is247Weekday: false,
+      is247Weekend: false,
+      condenseDaily: true,
+    };
+
+    const fakeSnap: TripSnapshot = {
+      originCode: 'USSJC-SNV',
+      originSlug: 'ussjc-snv',
+      originName: 'Sunnyvale',
+      destCode: 'USCHI-JOL',
+      destSlug: 'uschi-jol',
+      destName: 'Joliet Union Station',
+      distanceKm: 3000,
+      distanceSource: 'haversine',
+      tier: 'Long-Distance',
+      sourceKind: 'gtfs',
+      operators: ['Caltrain', 'BART', 'Amtrak', 'Metra'],
+      modes: ['RAIL', 'METRO'],
+      fastestDurMin: 3000,
+      medianDurMin: 3000,
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      source: 'test',
+      combined: {
+        slug: 'combined',
+        name: 'Combined',
+        tagline: 'Combined',
+        weekday: mkDay(),
+        saturday: mkDay(),
+        sunday: mkDay(),
+        summary: fakeSummary,
+      },
+      tiers: [],
+      directOnlySummary: fakeSummary,
+    };
+
+    const fakeEvaluator = {
+      loadShard: (fid: string) => {
+        loadedShards.add(fid);
+      },
+      hasShard: (fid: string) => loadedShards.has(fid),
+      loadTransferGraph: () => {
+        hasGraph = true;
+      },
+      hasTransferGraph: () => hasGraph,
+      setStationImportance: () => {},
+      evaluateMultihopTrip: (req: {feedIds: string[]}) => {
+        evalCalls.push([...req.feedIds]);
+        if (requireBart && !req.feedIds.includes('bart')) {
+          return null;
+        }
+        return fakeSnap;
+      },
+    } as unknown as Awaited<ReturnType<typeof WasmShardEvaluator.fromModule>>;
+
+    const spy = vi
+      .spyOn(WasmShardEvaluator, 'fromModule')
+      .mockResolvedValue(fakeEvaluator);
+
+    try {
+      storageState.index = {
+        generatedAt: '2026-12-09T00:00:00.000Z',
+        specVersion: '0.3',
+        feedGraph: graph,
+        feedMeta: {
+          caltrain: {
+            name: 'Caltrain',
+            dates: {
+              weekday: '2026-12-09',
+              saturday: '2026-12-12',
+              sunday: '2026-12-13',
+            },
+            stopCount: 30,
+            tripCount: 244,
+          },
+          bart: {
+            name: 'BART',
+            dates: {
+              weekday: '2026-12-09',
+              saturday: '2026-12-12',
+              sunday: '2026-12-13',
+            },
+            stopCount: 50,
+            tripCount: 2689,
+          },
+          amtrak: {
+            name: 'Amtrak',
+            dates: {
+              weekday: '2026-12-09',
+              saturday: '2026-12-12',
+              sunday: '2026-12-13',
+            },
+            stopCount: 531,
+            tripCount: 1069,
+          },
+          metra: {
+            name: 'Metra',
+            dates: {
+              weekday: '2026-12-09',
+              saturday: '2026-12-12',
+              sunday: '2026-12-13',
+            },
+            stopCount: 239,
+            tripCount: 1197,
+          },
+        },
+        stations: [
+          {
+            code: 'USSJC-SNV',
+            slug: 'ussjc-snv',
+            name: 'Sunnyvale',
+            city: 'Sunnyvale',
+            citySlug: 'sunnyvale-ca',
+            location: 'Sunnyvale, CA',
+            services: ['Caltrain'],
+            modes: ['RAIL'],
+            destinationCount: 1,
+            weekdayTrips: 50,
+            feeds: ['caltrain'],
+            feedStops: {caltrain: 'sunnyvale'},
+            isFeatured: true,
+          },
+          {
+            code: 'USCHI-JOL',
+            slug: 'uschi-jol',
+            name: 'Joliet Union Station',
+            city: 'Joliet',
+            citySlug: 'joliet-il',
+            location: 'Joliet, IL',
+            services: ['Amtrak', 'Metra'],
+            modes: ['RAIL'],
+            destinationCount: 1,
+            weekdayTrips: 40,
+            feeds: ['amtrak', 'metra'],
+            feedStops: {amtrak: 'JOL', metra: 'JOLIET'},
+            isFeatured: true,
+          },
+        ],
+        featuredTrips: [],
+      };
+      storageState.bytesMap.set('transfers.capnp.bin', new Uint8Array([1]));
+      for (const fid of ['amtrak', 'bart', 'caltrain', 'metra']) {
+        storageState.bytesMap.set(
+          `feeds/${fid}.schedule.capnp.bin`,
+          new Uint8Array([1]),
+        );
+      }
+
+      const freshEdge = await import('../src/data/edge.js');
+
+      // 1. Direct shortest path succeeds -> single call, zero bart shard load
+      requireBart = false;
+      const directRes = await freshEdge.resolveOrEvaluateTripEdge(
+        new Request('https://waitgrade.org/trip/ussjc-snv/uschi-jol'),
+        'ussjc-snv',
+        'uschi-jol',
+      );
+      expect(directRes?.destSlug).toBe('uschi-jol');
+      expect(evalCalls).toEqual([['amtrak', 'caltrain', 'metra']]);
+      expect(loadedShards.has('bart')).toBe(false);
+
+      // 2. Direct path returns null -> single detourSlack=1 retry loads bart (<=4 feeds)
+      evalCalls.length = 0;
+      requireBart = true;
+      const retryRes = await freshEdge.resolveOrEvaluateTripEdge(
+        new Request('https://waitgrade.org/trip/ussjc-snv/uschi-jol'),
+        'ussjc-snv',
+        'uschi-jol',
+      );
+      expect(retryRes?.destSlug).toBe('uschi-jol');
+      expect(evalCalls).toEqual([
+        ['amtrak', 'caltrain', 'metra'],
+        ['amtrak', 'bart', 'caltrain', 'metra'],
+      ]);
+      expect(loadedShards.has('bart')).toBe(true);
+    } finally {
+      spy.mockRestore();
+      vi.resetModules();
+      storageState.index = prevIndex;
+      storageState.bytesMap.clear();
+      for (const [k, v] of prevBytes.entries()) {
+        storageState.bytesMap.set(k, v);
+      }
     }
   });
 });

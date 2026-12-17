@@ -245,6 +245,12 @@ pub fn compute_best_by_tier(
             .filter(|r| r.tier == tier && r.wd_grade != DisplayGrade::Dash)
             .collect();
         if eligible.is_empty() {
+            eligible = rows
+                .iter()
+                .filter(|r| r.tier == tier && r.we_grade != DisplayGrade::Dash)
+                .collect();
+        }
+        if eligible.is_empty() {
             continue;
         }
         eligible.sort_by(|a, b| {
@@ -343,5 +349,84 @@ mod tests {
         assert!(equity_grade_rank(DisplayGrade::F) > equity_grade_rank(DisplayGrade::Dash));
         assert_eq!(equity_grade_rank(DisplayGrade::AStar), 4);
         assert_eq!(equity_grade_rank(DisplayGrade::Dash), -1);
+    }
+
+    #[test]
+    fn compute_best_by_tier_falls_back_to_weekend_only_corridors() {
+        use crate::types::{ModeCode, StationDestinationRow};
+
+        let make_row = |dest_slug: &str,
+                        tier: DistanceTier,
+                        wd_grade: DisplayGrade,
+                        wd_h_eff: Option<f64>,
+                        we_grade: DisplayGrade,
+                        we_h_eff: Option<f64>| StationDestinationRow {
+            dest_slug: dest_slug.to_string(),
+            dest_name: dest_slug.to_uppercase(),
+            distance_km: 12.0,
+            tier,
+            dur_min: Some(15),
+            operator: "Caltrain".to_string(),
+            operator_slug: "caltrain".to_string(),
+            mode: ModeCode::Rail,
+            route_label: Some("Local Weekend".to_string()),
+            note: None,
+            wd_grade,
+            wd_h_eff,
+            we_grade,
+            we_h_eff,
+            sat_h_eff: we_h_eff,
+            sun_h_eff: we_h_eff,
+            wd_count: 0,
+            we_count: 33,
+            is_part_week: true,
+            direct_wd_grade: None,
+            direct_wd_h_eff: None,
+        };
+
+        let rows = vec![
+            make_row(
+                "ussfo-mlbr",
+                DistanceTier::Urban,
+                DisplayGrade::Dash,
+                None,
+                DisplayGrade::F,
+                Some(35.9),
+            ),
+            make_row(
+                "ussjc-dir",
+                DistanceTier::Regional,
+                DisplayGrade::Dash,
+                None,
+                DisplayGrade::F,
+                Some(31.7),
+            ),
+            make_row(
+                "ussfo-inactive",
+                DistanceTier::InterCity,
+                DisplayGrade::Dash,
+                None,
+                DisplayGrade::Dash,
+                None,
+            ),
+        ];
+
+        let best = compute_best_by_tier(&rows);
+        let urban = best.urban.expect("weekend-only Urban tier must be kept");
+        assert_eq!(urban.wd_grade, DisplayGrade::Dash);
+        assert_eq!(urban.we_grade, DisplayGrade::F);
+        assert_eq!(urban.we_h_eff, Some(35.9));
+
+        let regional = best
+            .regional
+            .expect("weekend-only Regional tier must be kept");
+        assert_eq!(regional.wd_grade, DisplayGrade::Dash);
+        assert_eq!(regional.we_grade, DisplayGrade::F);
+        assert_eq!(regional.we_h_eff, Some(31.7));
+
+        assert!(
+            best.inter_city.is_none(),
+            "corridor with Dash on both weekday and weekend must stay None"
+        );
     }
 }
