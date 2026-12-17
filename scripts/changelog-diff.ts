@@ -27,11 +27,9 @@ import type {
   CoverageChangeEvent,
   DisplayGrade,
   DistanceTier,
-  FeedRefreshEvent,
   FeedRouteSummary,
   FeedRoutesMap,
   ModeCode,
-  QuietArchiveRecord,
   RecentChangedBadge,
   RegionId,
   SiteIndex,
@@ -248,21 +246,6 @@ export function ensureBaselineChangelog(
 }
 
 /**
- * Returns the minimum effective headway change in minutes required to emit a Tier 2 shift
- * (`max(2.0m, 10% * prevHEff)` for Urban/Regional, `max(5.0m, 10% * prevHEff)` for Inter-City/Long-Distance).
- */
-export function headwayShiftThreshold(
-  prevHEff: number,
-  distanceTier: DistanceTier,
-): number {
-  const floorMin =
-    distanceTier === 'Inter-City' || distanceTier === 'Long-Distance'
-      ? 5.0
-      : 2.0;
-  return Math.max(floorMin, 0.1 * prevHEff);
-}
-
-/**
  * Attributes an observed snapshot change to upstream GTFS updates, WaitGrade config edits,
  * or WaitGrade compiler/scoring changes using checksum and git revision comparisons.
  */
@@ -345,20 +328,6 @@ export function detectChangelogTrigger(
     return 'compiler-update';
   }
   return 'gtfs-refresh';
-}
-
-function datesChangedFor(
-  a?: {weekday: string; saturday: string; sunday: string},
-  b?: {weekday: string; saturday: string; sunday: string},
-): boolean {
-  if (!a || !b) {
-    return false;
-  }
-  return (
-    a.weekday !== b.weekday ||
-    a.saturday !== b.saturday ||
-    a.sunday !== b.sunday
-  );
 }
 
 function computeTripDriverDay(
@@ -545,40 +514,17 @@ function resolveStationSampleDate(
   return sampleVals[0];
 }
 
-function departureSpanMin(
-  departures: readonly number[],
-): [number, number] | null {
-  if (!departures || departures.length === 0) {
-    return null;
-  }
-  let minVal = Number.POSITIVE_INFINITY;
-  let maxVal = Number.NEGATIVE_INFINITY;
-  for (const dep of departures) {
-    const shifted = (((dep - 210) % 1440) + 1440) % 1440;
-    if (shifted < minVal) {
-      minVal = shifted;
-    }
-    if (shifted > maxVal) {
-      maxVal = shifted;
-    }
-  }
-  return [minVal, maxVal];
-}
-
-function computeSpanShiftMin(
-  prevDeps: readonly number[],
-  nextDeps: readonly number[],
-): number {
-  const p = departureSpanMin(prevDeps);
-  const n = departureSpanMin(nextDeps);
-  if (!p && !n) {
-    return 0;
-  }
-  if (!p || !n) {
-    return Number.POSITIVE_INFINITY;
-  }
-  return Math.max(Math.abs(p[0] - n[0]), Math.abs(p[1] - n[1]));
-}
+const ALLOWED_GRADE_KINDS = new Set<string>(['grade-up', 'grade-down']);
+const ALLOWED_COVERAGE_KINDS = new Set<string>([
+  'line-removed',
+  'agency-removed',
+]);
+const ALLOWED_HIGHLIGHT_KINDS = new Set<string>([
+  'grade-up',
+  'grade-down',
+  'line-removed',
+  'agency-removed',
+]);
 
 function collectFeedDatesMap(
   index: SiteIndex | null,
@@ -655,27 +601,6 @@ function diffFeedRoutes(
     }
   }
 
-  for (let ni = 0; ni < nextRoutes.length; ni++) {
-    if (matchedNext.has(ni)) {
-      continue;
-    }
-    const r = nextRoutes[ni];
-    events.push({
-      id: `line-added:${feedId}:${r.id}`,
-      tier: 3,
-      kind: 'line-added',
-      feedId,
-      feedName,
-      region,
-      routeId: r.id,
-      routeShortName: r.shortName,
-      mode: r.mode,
-      wdTrips: r.wdTrips,
-      trigger,
-      date: todayUtc,
-    });
-  }
-
   for (let pi = 0; pi < prevRoutes.length; pi++) {
     if (matchedPrev.has(pi)) {
       continue;
@@ -743,8 +668,8 @@ function compareCoverageEvents(
   a: CoverageChangeEvent,
   b: CoverageChangeEvent,
 ): number {
-  const isAgencyA = a.kind === 'agency-added' || a.kind === 'agency-removed';
-  const isAgencyB = b.kind === 'agency-added' || b.kind === 'agency-removed';
+  const isAgencyA = a.kind === 'agency-removed';
+  const isAgencyB = b.kind === 'agency-removed';
   if (isAgencyA !== isAgencyB) {
     return isAgencyA ? -1 : 1;
   }
@@ -789,26 +714,6 @@ function mergeCorridorChange(
     };
   }
 
-  if (
-    before !== '—' &&
-    prevHEff !== null &&
-    nextHEff !== null &&
-    Math.abs(nextHEff - prevHEff) >=
-      headwayShiftThreshold(prevHEff, incoming.distanceTier) - 1e-9
-  ) {
-    return {
-      ...incoming,
-      tier: 2,
-      kind: nextHEff < prevHEff ? 'headway-up' : 'headway-down',
-      before,
-      after,
-      prevHEff,
-      nextHEff,
-      deltaHEff,
-      prevDate: existing.prevDate ?? incoming.prevDate,
-    };
-  }
-
   return null;
 }
 
@@ -817,16 +722,6 @@ function mergeStationChange(
   incoming: StationChangeEvent,
 ): StationChangeEvent | null {
   if (!existing) {
-    return incoming;
-  }
-  if (existing.tier === 3 || incoming.tier === 3) {
-    if (
-      (existing.kind === 'station-added' &&
-        incoming.kind === 'station-removed') ||
-      (existing.kind === 'station-removed' && incoming.kind === 'station-added')
-    ) {
-      return null;
-    }
     return incoming;
   }
 
@@ -854,30 +749,6 @@ function mergeStationChange(
     };
   }
 
-  if (
-    before !== '—' &&
-    prevHEff !== null &&
-    nextHEff !== null &&
-    Math.abs(nextHEff - prevHEff) >=
-      headwayShiftThreshold(
-        prevHEff,
-        incoming.distanceTier ?? existing.distanceTier ?? 'Urban',
-      ) -
-        1e-9
-  ) {
-    return {
-      ...incoming,
-      tier: 2,
-      kind: nextHEff < prevHEff ? 'headway-up' : 'headway-down',
-      before,
-      after,
-      prevHEff,
-      nextHEff,
-      deltaHEff,
-      prevDate: existing.prevDate ?? incoming.prevDate,
-    };
-  }
-
   return null;
 }
 
@@ -886,16 +757,16 @@ function buildHighlightsFromDay(
 ): ChangelogHighlight[] {
   const out: ChangelogHighlight[] = [];
   for (const c of bucket.corridorChanges) {
+    if (!ALLOWED_GRADE_KINDS.has(c.kind)) {
+      continue;
+    }
     const periodLabel = c.period === 'wd' ? 'WD' : 'WE';
     const title = `${c.originName} → ${c.destName}`;
-    const subtitle =
-      c.tier === 1
-        ? `${c.operators.join(' & ')} · ${periodLabel} ${c.before} → ${c.after}${c.deltaHEff !== null ? ` (${c.deltaHEff > 0 ? '+' : ''}${c.deltaHEff.toFixed(1)}m eff.)` : ''}`
-        : `${c.operators.join(' & ')} · ${periodLabel} ${c.prevHEff?.toFixed(1) ?? '—'}m → ${c.nextHEff?.toFixed(1) ?? '—'}m eff.`;
+    const subtitle = `${c.operators.join(' & ')} · ${periodLabel} ${c.before} → ${c.after}${c.deltaHEff !== null ? ` (${c.deltaHEff > 0 ? '+' : ''}${c.deltaHEff.toFixed(1)}m eff.)` : ''}`;
     out.push({
       id: c.id,
       date: c.date,
-      tier: c.tier,
+      tier: 1,
       category: 'corridor',
       kind: c.kind,
       title,
@@ -915,22 +786,15 @@ function buildHighlightsFromDay(
   }
 
   for (const s of bucket.stationChanges) {
-    let subtitle: string;
-    if (s.kind === 'station-added') {
-      subtitle = `${s.services.join(' & ')} · Indexed station added (${s.city})`;
-    } else if (s.kind === 'station-removed') {
-      subtitle = `${s.services.join(' & ')} · Indexed station removed (${s.city})`;
-    } else if (s.tier === 1 && s.before && s.after) {
-      const periodLabel = s.period === 'we' ? 'WE' : 'WD';
-      subtitle = `${s.services.join(' & ')} · ${periodLabel} ${s.before} → ${s.after}`;
-    } else {
-      const periodLabel = s.period === 'we' ? 'WE' : 'WD';
-      subtitle = `${s.services.join(' & ')} · ${periodLabel} ${s.prevHEff?.toFixed(1) ?? '—'}m → ${s.nextHEff?.toFixed(1) ?? '—'}m eff.`;
+    if (!ALLOWED_GRADE_KINDS.has(s.kind) || !s.before || !s.after) {
+      continue;
     }
+    const periodLabel = s.period === 'we' ? 'WE' : 'WD';
+    const subtitle = `${s.services.join(' & ')} · ${periodLabel} ${s.before} → ${s.after}`;
     out.push({
       id: s.id,
       date: s.date,
-      tier: s.tier,
+      tier: 1,
       category: 'station',
       kind: s.kind,
       title: s.name,
@@ -950,18 +814,17 @@ function buildHighlightsFromDay(
   }
 
   for (const l of bucket.lineChanges) {
+    if (!ALLOWED_COVERAGE_KINDS.has(l.kind)) {
+      continue;
+    }
     const title =
-      l.kind === 'agency-added' || l.kind === 'agency-removed'
+      l.kind === 'agency-removed'
         ? l.feedName
         : `${l.feedName} ${l.routeShortName ?? l.routeId ?? ''}`.trim();
     const subtitle =
-      l.kind === 'agency-added'
-        ? `Agency feed added (${l.stationCount ?? 0} stations)`
-        : l.kind === 'agency-removed'
-          ? `Agency feed removed`
-          : l.kind === 'line-added'
-            ? `Transit line added (${l.wdTrips ?? 0} weekday trips)`
-            : `Transit line removed`;
+      l.kind === 'agency-removed'
+        ? 'Agency feed removed'
+        : 'Transit line removed';
     out.push({
       id: l.id,
       date: l.date,
@@ -984,19 +847,14 @@ function computeDayTotals(
   corridors: readonly CorridorChangeEvent[],
   stations: readonly StationChangeEvent[],
   lines: readonly CoverageChangeEvent[],
-  refreshes: readonly FeedRefreshEvent[],
-  quietUpdates: number,
 ): ChangelogDayTotals {
   let upgrades = 0;
   let downgrades = 0;
-  let headwayShifts = 0;
   for (const c of corridors) {
     if (c.kind === 'grade-up') {
       upgrades++;
     } else if (c.kind === 'grade-down') {
       downgrades++;
-    } else {
-      headwayShifts++;
     }
   }
   for (const s of stations) {
@@ -1004,32 +862,18 @@ function computeDayTotals(
       upgrades++;
     } else if (s.kind === 'grade-down') {
       downgrades++;
-    } else if (s.kind === 'headway-up' || s.kind === 'headway-down') {
-      headwayShifts++;
-    }
-  }
-  const stationCoverageCount = stations.filter(
-    (s) => s.kind === 'station-added' || s.kind === 'station-removed',
-  ).length;
-  let feedRefreshes = 0;
-  let feedErrors = 0;
-  for (const r of refreshes) {
-    if (r.kind === 'feed-error') {
-      feedErrors++;
-    } else {
-      feedRefreshes++;
     }
   }
   return {
     upgrades,
     downgrades,
-    headwayShifts,
+    headwayShifts: 0,
     corridorChanges: corridors.length,
     stationChanges: stations.length,
-    coverageChanges: lines.length + stationCoverageCount,
-    feedRefreshes,
-    feedErrors,
-    quietUpdates,
+    coverageChanges: lines.length,
+    feedRefreshes: 0,
+    feedErrors: 0,
+    quietUpdates: 0,
   };
 }
 
@@ -1039,10 +883,7 @@ function computeSummaryAndBadges(days: readonly ChangelogDayBucket[]): {
 } {
   let upgrades = 0;
   let downgrades = 0;
-  let headwayShifts = 0;
   let coverageChanges = 0;
-  let feedRefreshes = 0;
-  let feedErrors = 0;
   const activeFeeds = new Set<string>();
   const stationBadges: Record<string, RecentChangedBadge> = {};
   const tripBadges: Record<string, RecentChangedBadge> = {};
@@ -1056,22 +897,13 @@ function computeSummaryAndBadges(days: readonly ChangelogDayBucket[]): {
     const prev = map[key];
     if (!prev || date > prev.date) {
       map[key] = {dir, date};
-    } else if (
-      date === prev.date &&
-      prev.dir === 'changed' &&
-      dir !== 'changed'
-    ) {
-      map[key] = {dir, date};
     }
   };
 
   for (const day of days) {
     upgrades += day.totals.upgrades;
     downgrades += day.totals.downgrades;
-    headwayShifts += day.totals.headwayShifts;
     coverageChanges += day.totals.coverageChanges;
-    feedRefreshes += day.totals.feedRefreshes;
-    feedErrors += day.totals.feedErrors;
 
     for (const c of day.corridorChanges) {
       for (const fid of c.feedIds) {
@@ -1079,8 +911,7 @@ function computeSummaryAndBadges(days: readonly ChangelogDayBucket[]): {
           activeFeeds.add(fid);
         }
       }
-      const dir: ChangeDirection =
-        c.kind === 'grade-up' || c.kind === 'headway-up' ? 'up' : 'down';
+      const dir: ChangeDirection = c.kind === 'grade-up' ? 'up' : 'down';
       recordBadge(tripBadges, c.tripKey, dir, day.date);
     }
     for (const s of day.stationChanges) {
@@ -1089,24 +920,12 @@ function computeSummaryAndBadges(days: readonly ChangelogDayBucket[]): {
           activeFeeds.add(fid);
         }
       }
-      if (s.kind !== 'station-removed') {
-        const dir: ChangeDirection =
-          s.kind === 'grade-up' || s.kind === 'headway-up'
-            ? 'up'
-            : s.kind === 'grade-down' || s.kind === 'headway-down'
-              ? 'down'
-              : 'changed';
-        recordBadge(stationBadges, s.slug, dir, day.date);
-      }
+      const dir: ChangeDirection = s.kind === 'grade-up' ? 'up' : 'down';
+      recordBadge(stationBadges, s.slug, dir, day.date);
     }
     for (const l of day.lineChanges) {
       if (l.feedId !== 'curated') {
         activeFeeds.add(l.feedId);
-      }
-    }
-    for (const r of day.feedRefreshes) {
-      if (r.kind !== 'curated-updated' && r.kind !== 'feed-error') {
-        activeFeeds.add(r.feedId);
       }
     }
   }
@@ -1115,10 +934,10 @@ function computeSummaryAndBadges(days: readonly ChangelogDayBucket[]): {
     summary: {
       upgrades,
       downgrades,
-      headwayShifts,
+      headwayShifts: 0,
       coverageChanges,
-      feedRefreshes,
-      feedErrors,
+      feedRefreshes: 0,
+      feedErrors: 0,
       activeFeedIds: Array.from(activeFeeds).sort(),
     },
     recentChangedSlugs: {
@@ -1227,7 +1046,6 @@ export function computeChangelogDiff(
     };
   }
 
-  const prevLookup = buildStationIndexLookup(input.prevIndex);
   const nextLookup = buildStationIndexLookup(input.nextIndex);
   const prevFeedDates = collectFeedDatesMap(input.prevIndex);
   const nextFeedDates = collectFeedDatesMap(input.nextIndex);
@@ -1254,34 +1072,6 @@ export function computeChangelogDiff(
   const newCorridors: CorridorChangeEvent[] = [];
   const newStations: StationChangeEvent[] = [];
   const newCoverage: CoverageChangeEvent[] = [];
-  const newRefreshes: FeedRefreshEvent[] = [];
-
-  const feedTier1To3Set = new Set<string>();
-  const feedMaxDeltaHEff = new Map<string, number>();
-  const feedSpanShifted = new Set<string>();
-
-  const recordFeedMetrics = (
-    feedIds: readonly string[],
-    delta: number | null,
-    spanShift: number,
-    isMaterial: boolean,
-  ) => {
-    for (const fid of feedIds) {
-      if (isMaterial) {
-        feedTier1To3Set.add(fid);
-      }
-      if (delta !== null && Number.isFinite(delta)) {
-        const absD = Math.abs(delta);
-        const cur = feedMaxDeltaHEff.get(fid) ?? 0;
-        if (absD > cur) {
-          feedMaxDeltaHEff.set(fid, absD);
-        }
-      }
-      if (spanShift >= 5) {
-        feedSpanShifted.add(fid);
-      }
-    }
-  };
 
   const featuredTripRegions = new Map<string, RegionId>();
   for (const ft of input.nextIndex.featuredTrips) {
@@ -1290,7 +1080,7 @@ export function computeChangelogDiff(
     }
   }
 
-  // 1 & 2. Corridors (trips/*.json) Tier 1 Grade Changes & Tier 2 Notable Headway Shifts
+  // 1. Corridors (trips/*.json): Tier 1 letter-grade changes only
   for (const [tripKey, nextTrip] of input.nextTrips.entries()) {
     const prevTrip = input.prevTrips.get(tripKey);
     if (!prevTrip) {
@@ -1302,36 +1092,6 @@ export function computeChangelogDiff(
       nextLookup.byCode.get(nextTrip.originCode.trim().toUpperCase())?.region ??
       nextLookup.bySlug.get(nextTrip.originSlug)?.region;
     const trigger = inferTrigger(feedIds);
-
-    const spanShift = Math.max(
-      computeSpanShiftMin(
-        prevTrip.combined.weekday.departuresMod1440,
-        nextTrip.combined.weekday.departuresMod1440,
-      ),
-      computeSpanShiftMin(
-        prevTrip.combined.saturday.departuresMod1440,
-        nextTrip.combined.saturday.departuresMod1440,
-      ),
-      computeSpanShiftMin(
-        prevTrip.combined.sunday.departuresMod1440,
-        nextTrip.combined.sunday.departuresMod1440,
-      ),
-    );
-    const maxDayDelta = Math.max(
-      Math.abs(
-        (nextTrip.combined.weekday.hEff ?? 0) -
-          (prevTrip.combined.weekday.hEff ?? 0),
-      ),
-      Math.abs(
-        (nextTrip.combined.saturday.hEff ?? 0) -
-          (prevTrip.combined.saturday.hEff ?? 0),
-      ),
-      Math.abs(
-        (nextTrip.combined.sunday.hEff ?? 0) -
-          (prevTrip.combined.sunday.hEff ?? 0),
-      ),
-    );
-    recordFeedMetrics(feedIds, maxDayDelta, spanShift, false);
 
     const periods: Array<{
       period: 'wd' | 'we';
@@ -1373,9 +1133,11 @@ export function computeChangelogDiff(
     ];
 
     for (const p of periods) {
-      const delta =
-        p.prevH !== null && p.nextH !== null ? round1(p.nextH - p.prevH) : null;
       if (p.before !== p.after) {
+        const delta =
+          p.prevH !== null && p.nextH !== null
+            ? round1(p.nextH - p.prevH)
+            : null;
         const kind =
           displayGradeRank(p.after) < displayGradeRank(p.before)
             ? 'grade-up'
@@ -1405,45 +1167,11 @@ export function computeChangelogDiff(
           trigger,
           date: todayUtc,
         });
-        recordFeedMetrics(feedIds, delta, 0, true);
-      } else if (
-        p.before !== '—' &&
-        p.prevH !== null &&
-        p.nextH !== null &&
-        Math.abs(p.nextH - p.prevH) >=
-          headwayShiftThreshold(p.prevH, nextTrip.tier) - 1e-9
-      ) {
-        newCorridors.push({
-          id: `corridor:${tripKey}:${p.period}`,
-          tier: 2,
-          kind: p.nextH < p.prevH ? 'headway-up' : 'headway-down',
-          tripKey,
-          tripSlug: `${nextTrip.originSlug}/${nextTrip.destSlug}`,
-          originName: nextTrip.originName,
-          destName: nextTrip.destName,
-          distanceTier: nextTrip.tier,
-          region,
-          feedIds,
-          operators: nextTrip.operators,
-          modes: nextTrip.modes,
-          period: p.period,
-          driverDay: p.driverDay,
-          before: p.before,
-          after: p.after,
-          prevHEff: p.prevH,
-          nextHEff: p.nextH,
-          deltaHEff: delta,
-          prevDate: p.prevDate,
-          nextDate: p.nextDate,
-          trigger,
-          date: todayUtc,
-        });
-        recordFeedMetrics(feedIds, delta, 0, true);
       }
     }
   }
 
-  // Featured station hubs (stations/*.json) Tier 1 Grade Changes & Tier 2 Headway Shifts
+  // 2. Featured station hubs (stations/*.json): Tier 1 letter-grade changes only
   const prevStationHubByCode = new Map<string, StationHubSnapshot>();
   for (const hub of input.prevStations.values()) {
     prevStationHubByCode.set(hub.code.trim().toUpperCase(), hub);
@@ -1506,25 +1234,25 @@ export function computeChangelogDiff(
     ];
 
     for (const p of periods) {
-      const delta =
-        p.prevH !== null && p.nextH !== null ? round1(p.nextH - p.prevH) : null;
-      recordFeedMetrics(feedIds, delta, 0, false);
-      const prevDate = resolveStationSampleDate(
-        prevHub,
-        feedIds,
-        p.driverDay,
-        input.prevIndex,
-        prefFeed,
-      );
-      const nextDate = resolveStationSampleDate(
-        nextHub,
-        feedIds,
-        p.driverDay,
-        input.nextIndex,
-        prefFeed,
-      );
-
       if (p.before !== p.after) {
+        const delta =
+          p.prevH !== null && p.nextH !== null
+            ? round1(p.nextH - p.prevH)
+            : null;
+        const prevDate = resolveStationSampleDate(
+          prevHub,
+          feedIds,
+          p.driverDay,
+          input.prevIndex,
+          prefFeed,
+        );
+        const nextDate = resolveStationSampleDate(
+          nextHub,
+          feedIds,
+          p.driverDay,
+          input.nextIndex,
+          prefFeed,
+        );
         newStations.push({
           id: `station:${nextHub.code.toUpperCase()}:${p.period}`,
           tier: 1,
@@ -1553,45 +1281,11 @@ export function computeChangelogDiff(
           trigger,
           date: todayUtc,
         });
-        recordFeedMetrics(feedIds, delta, 0, true);
-      } else if (
-        p.before !== '—' &&
-        p.prevH !== null &&
-        p.nextH !== null &&
-        Math.abs(p.nextH - p.prevH) >=
-          headwayShiftThreshold(p.prevH, nextEval.tier) - 1e-9
-      ) {
-        newStations.push({
-          id: `station:${nextHub.code.toUpperCase()}:${p.period}`,
-          tier: 2,
-          kind: p.nextH < p.prevH ? 'headway-up' : 'headway-down',
-          code: nextHub.code,
-          slug: nextHub.slug,
-          name: nextHub.name,
-          city: nextHub.city,
-          region,
-          distanceTier: nextEval.tier,
-          feedIds,
-          services,
-          modes,
-          period: p.period,
-          driverDay: p.driverDay,
-          before: p.before,
-          after: p.after,
-          prevHEff: p.prevH,
-          nextHEff: p.nextH,
-          deltaHEff: delta,
-          prevDate,
-          nextDate,
-          trigger,
-          date: todayUtc,
-        });
-        recordFeedMetrics(feedIds, delta, 0, true);
       }
     }
   }
 
-  // 3. Network Coverage: Agencies, Stations (keyed by code), and Transit Lines (feed-routes.json)
+  // 3. Service removals only: agency removals and route removals (via feed-routes.json)
   const prevMeta = input.prevIndex.feedMeta ?? {};
   const nextMeta = input.nextIndex.feedMeta ?? {};
 
@@ -1604,26 +1298,8 @@ export function computeChangelogDiff(
     }
     return counts;
   };
-  const nextFeedStations = stationCountByFeed(input.nextIndex);
   const prevFeedStations = stationCountByFeed(input.prevIndex);
 
-  for (const [fid, meta] of Object.entries(nextMeta)) {
-    if (!Object.prototype.hasOwnProperty.call(prevMeta, fid)) {
-      const trigger = inferTrigger([fid]);
-      newCoverage.push({
-        id: `agency-added:${fid}`,
-        tier: 3,
-        kind: 'agency-added',
-        feedId: fid,
-        feedName: meta.name,
-        region: meta.region,
-        stationCount: nextFeedStations.get(fid) ?? 0,
-        trigger,
-        date: todayUtc,
-      });
-      feedTier1To3Set.add(fid);
-    }
-  }
   for (const [fid, meta] of Object.entries(prevMeta)) {
     if (!Object.prototype.hasOwnProperty.call(nextMeta, fid)) {
       const trigger = inferTrigger([fid]);
@@ -1638,59 +1314,9 @@ export function computeChangelogDiff(
         trigger,
         date: todayUtc,
       });
-      feedTier1To3Set.add(fid);
     }
   }
 
-  // Stations keyed strictly by canonical code
-  for (const [code, nextSt] of nextLookup.byCode.entries()) {
-    if (!prevLookup.byCode.has(code)) {
-      const feedIds = nextSt.feeds ?? [];
-      newStations.push({
-        id: `station-added:${code}`,
-        tier: 3,
-        kind: 'station-added',
-        code: nextSt.code,
-        slug: nextSt.slug,
-        name: nextSt.name,
-        city: nextSt.city,
-        region: nextSt.region,
-        feedIds,
-        services: nextSt.services,
-        modes: nextSt.modes,
-        trigger: inferTrigger(feedIds),
-        date: todayUtc,
-      });
-      for (const fid of feedIds) {
-        feedTier1To3Set.add(fid);
-      }
-    }
-  }
-  for (const [code, prevSt] of prevLookup.byCode.entries()) {
-    if (!nextLookup.byCode.has(code)) {
-      const feedIds = prevSt.feeds ?? [];
-      newStations.push({
-        id: `station-removed:${code}`,
-        tier: 3,
-        kind: 'station-removed',
-        code: prevSt.code,
-        slug: prevSt.slug,
-        name: prevSt.name,
-        city: prevSt.city,
-        region: prevSt.region,
-        feedIds,
-        services: prevSt.services,
-        modes: prevSt.modes,
-        trigger: inferTrigger(feedIds),
-        date: todayUtc,
-      });
-      for (const fid of feedIds) {
-        feedTier1To3Set.add(fid);
-      }
-    }
-  }
-
-  // Lines via feed-routes.json (only for feeds present in BOTH baselines)
   if (input.prevFeedRoutes && input.nextFeedRoutes) {
     for (const fid of Object.keys(input.nextFeedRoutes).sort()) {
       const prevRoutes = input.prevFeedRoutes[fid];
@@ -1715,144 +1341,56 @@ export function computeChangelogDiff(
       );
       if (lineEvents.length > 0) {
         newCoverage.push(...lineEvents);
-        feedTier1To3Set.add(fid);
       }
     }
   }
 
-  // 4. Tier 4: Feed Refreshes, Curated Edition Bumps, Fetch Errors & Zero-Impact Noise Suppression
-  const prevCuratedMap = new Map(
-    (input.prevIndex.curatedMeta ?? []).map((c) => [c.id, c]),
-  );
-  for (const nextCur of input.nextIndex.curatedMeta ?? []) {
-    const prevCur = prevCuratedMap.get(nextCur.id);
-    if (
-      prevCur &&
-      prevCur.timetableEdition !== nextCur.timetableEdition &&
-      (prevCur.timetableEdition || nextCur.timetableEdition)
-    ) {
-      newRefreshes.push({
-        id: `curated-updated:${nextCur.id}`,
-        tier: 4,
-        kind: 'curated-updated',
-        feedId: nextCur.id,
-        feedName: nextCur.datasetName ?? nextCur.id,
-        region: nextCur.region,
-        prevEdition: prevCur.timetableEdition,
-        nextEdition: nextCur.timetableEdition,
-        trigger: inferTrigger(['curated']),
-        date: todayUtc,
-      });
-    }
-  }
-
-  for (const [fid, stateEntry] of Object.entries(
-    input.nextFeedState?.feeds ?? {},
-  )) {
-    if (
-      stateEntry.status === 'error' &&
-      (stateEntry.consecutiveFailures ?? 0) >= 2
-    ) {
-      const meta = nextMeta[fid] ?? prevMeta[fid];
-      newRefreshes.push({
-        id: `feed-error:${fid}`,
-        tier: 4,
-        kind: 'feed-error',
-        feedId: fid,
-        feedName: meta?.name ?? fid,
-        region: meta?.region,
-        consecutiveFailures: stateEntry.consecutiveFailures,
-        trigger: 'gtfs-refresh',
-        date: todayUtc,
-      });
-    }
-  }
-
-  let quietUpdatesThisRun = 0;
-  for (const [fid, nMeta] of Object.entries(nextMeta)) {
-    const pMeta = prevMeta[fid];
-    if (!pMeta) {
-      continue;
-    }
-    const prevZip = input.prevFeedState?.feeds?.[fid]?.zipSha256;
-    const nextZip = input.nextFeedState?.feeds?.[fid]?.zipSha256;
-    const zipChanged = Boolean(prevZip && nextZip && prevZip !== nextZip);
-    const repDatesChanged = datesChangedFor(pMeta.dates, nMeta.dates);
-
-    if (!zipChanged && !repDatesChanged) {
-      continue;
-    }
-
-    const prevTrips = pMeta.tripCount;
-    const nextTrips = nMeta.tripCount;
-    const tripDeltaPct =
-      prevTrips > 0
-        ? ((nextTrips - prevTrips) / prevTrips) * 100
-        : nextTrips > 0
-          ? 100
-          : 0;
-
-    if (Math.abs(tripDeltaPct) >= 1.0) {
-      newRefreshes.push({
-        id: `feed-refreshed:${fid}`,
-        tier: 4,
-        kind: 'feed-refreshed',
-        feedId: fid,
-        feedName: nMeta.name,
-        region: nMeta.region,
-        prevDates: pMeta.dates,
-        nextDates: nMeta.dates,
-        prevTrips,
-        nextTrips,
-        tripDeltaPct: round1(tripDeltaPct),
-        trigger: inferTrigger([fid]),
-        date: todayUtc,
-      });
-    } else {
-      const hasTier1To3 = feedTier1To3Set.has(fid);
-      const maxDelta = feedMaxDeltaHEff.get(fid) ?? 0;
-      const spanShifted = feedSpanShifted.has(fid);
-      if (!hasTier1To3 && maxDelta < 0.5 && !spanShifted) {
-        quietUpdatesThisRun++;
-      }
-    }
-  }
-
+  const quietUpdatesThisRun = 0;
   const newMaterialCount =
-    newCorridors.length +
-    newStations.length +
-    newCoverage.length +
-    newRefreshes.length;
+    newCorridors.length + newStations.length + newCoverage.length;
 
-  // Coalesce into UTC day buckets and prune strictly to rolling 7 calendar days
+  // Coalesce into UTC day buckets, sanitize legacy kinds/refreshes, and prune to rolling 7 calendar days
   const retainedBuckets = new Map<string, ChangelogDayBucket>();
   for (const day of prevChangelog?.days ?? []) {
     const ageDays = daysBetweenUtcDates(day.date, todayUtc);
-    if (ageDays >= 0 && ageDays < WINDOW_DAYS) {
-      retainedBuckets.set(day.date, {
-        ...day,
-        triggers: [...day.triggers],
-        totals: {...day.totals},
-        corridorChanges: [...day.corridorChanges],
-        stationChanges: [...day.stationChanges],
-        lineChanges: [...day.lineChanges],
-        feedRefreshes: [...day.feedRefreshes],
-      });
+    if (ageDays < 0 || ageDays >= WINDOW_DAYS) {
+      continue;
     }
-  }
-
-  const quietArchiveMap = new Map<string, number>();
-  for (const q of prevChangelog?.quietArchiveDays ?? []) {
-    const ageDays = daysBetweenUtcDates(q.date, todayUtc);
-    if (ageDays >= 0 && ageDays < WINDOW_DAYS && q.count > 0) {
-      quietArchiveMap.set(q.date, (quietArchiveMap.get(q.date) ?? 0) + q.count);
-    }
-  }
-  if (quietUpdatesThisRun > 0) {
-    quietArchiveMap.set(
-      todayUtc,
-      (quietArchiveMap.get(todayUtc) ?? 0) + quietUpdatesThisRun,
+    const corridorChanges = day.corridorChanges.filter((c) =>
+      ALLOWED_GRADE_KINDS.has(c.kind),
     );
+    const stationChanges = day.stationChanges.filter((s) =>
+      ALLOWED_GRADE_KINDS.has(s.kind),
+    );
+    const lineChanges = day.lineChanges.filter((l) =>
+      ALLOWED_COVERAGE_KINDS.has(l.kind),
+    );
+    if (
+      corridorChanges.length === 0 &&
+      stationChanges.length === 0 &&
+      lineChanges.length === 0
+    ) {
+      continue;
+    }
+    const triggersSet = new Set<ChangelogTrigger>();
+    for (const c of corridorChanges) {
+      triggersSet.add(c.trigger);
+    }
+    for (const s of stationChanges) {
+      triggersSet.add(s.trigger);
+    }
+    for (const l of lineChanges) {
+      triggersSet.add(l.trigger);
+    }
+    retainedBuckets.set(day.date, {
+      ...day,
+      triggers: Array.from(triggersSet).sort(),
+      totals: computeDayTotals(corridorChanges, stationChanges, lineChanges),
+      corridorChanges,
+      stationChanges,
+      lineChanges,
+      feedRefreshes: [],
+    });
   }
 
   const existingToday = retainedBuckets.get(todayUtc);
@@ -1888,46 +1426,7 @@ export function computeChangelogDiff(
       lineMap.set(l.id, l);
     }
     for (const l of newCoverage) {
-      if (l.kind === 'line-added') {
-        const oppositeId = l.id.replace('line-added:', 'line-removed:');
-        if (lineMap.has(oppositeId)) {
-          lineMap.delete(oppositeId);
-          continue;
-        }
-      } else if (l.kind === 'line-removed') {
-        const oppositeId = l.id.replace('line-removed:', 'line-added:');
-        if (lineMap.has(oppositeId)) {
-          lineMap.delete(oppositeId);
-          continue;
-        }
-      }
       lineMap.set(l.id, l);
-    }
-
-    const refreshMap = new Map<string, FeedRefreshEvent>();
-    for (const r of existingToday?.feedRefreshes ?? []) {
-      refreshMap.set(r.id, r);
-    }
-    for (const r of newRefreshes) {
-      const prevR = refreshMap.get(r.id);
-      if (
-        prevR &&
-        r.kind === 'feed-refreshed' &&
-        prevR.kind === 'feed-refreshed'
-      ) {
-        const prevT = prevR.prevTrips ?? r.prevTrips ?? 0;
-        const nextT = r.nextTrips ?? 0;
-        const deltaPct =
-          prevT > 0 ? round1(((nextT - prevT) / prevT) * 100) : r.tripDeltaPct;
-        refreshMap.set(r.id, {
-          ...r,
-          prevDates: prevR.prevDates ?? r.prevDates,
-          prevTrips: prevR.prevTrips ?? r.prevTrips,
-          tripDeltaPct: deltaPct,
-        });
-      } else {
-        refreshMap.set(r.id, r);
-      }
     }
 
     const allCorridors = Array.from(corridorMap.values()).sort(
@@ -1937,15 +1436,9 @@ export function computeChangelogDiff(
       compareStationEvents,
     );
     const allLines = Array.from(lineMap.values()).sort(compareCoverageEvents);
-    const allRefreshes = Array.from(refreshMap.values()).sort((a, b) =>
-      a.feedId.localeCompare(b.feedId),
-    );
 
     const hasRows =
-      allCorridors.length > 0 ||
-      allStations.length > 0 ||
-      allLines.length > 0 ||
-      allRefreshes.length > 0;
+      allCorridors.length > 0 || allStations.length > 0 || allLines.length > 0;
 
     if (hasRows) {
       const triggersSet = new Set<ChangelogTrigger>(
@@ -1960,18 +1453,8 @@ export function computeChangelogDiff(
       for (const l of allLines) {
         triggersSet.add(l.trigger);
       }
-      for (const r of allRefreshes) {
-        triggersSet.add(r.trigger);
-      }
 
-      const quietToday = quietArchiveMap.get(todayUtc) ?? 0;
-      const totals = computeDayTotals(
-        allCorridors,
-        allStations,
-        allLines,
-        allRefreshes,
-        quietToday,
-      );
+      const totals = computeDayTotals(allCorridors, allStations, allLines);
 
       retainedBuckets.set(todayUtc, {
         date: todayUtc,
@@ -1987,7 +1470,7 @@ export function computeChangelogDiff(
         corridorChanges: allCorridors.slice(0, MAX_CORRIDOR_CHANGES_PER_DAY),
         stationChanges: allStations.slice(0, MAX_STATION_CHANGES_PER_DAY),
         lineChanges: allLines.slice(0, MAX_LINE_CHANGES_PER_DAY),
-        feedRefreshes: allRefreshes,
+        feedRefreshes: [],
       });
     } else {
       retainedBuckets.delete(todayUtc);
@@ -1998,11 +1481,15 @@ export function computeChangelogDiff(
     b.date.localeCompare(a.date),
   );
 
-  // Merge 30-day Tier 1-3 highlights (rebuilding todayUtc strictly from todayBucket)
+  // Merge 30-day highlights (rebuilding todayUtc strictly from todayBucket, filtering disallowed kinds)
   const highlightMap = new Map<string, ChangelogHighlight>();
   for (const h of prevChangelog?.recentHighlights ?? []) {
     const ageDays = daysBetweenUtcDates(h.date, todayUtc);
-    if (ageDays > 0 && ageDays < HIGHLIGHT_WINDOW_DAYS) {
+    if (
+      ageDays > 0 &&
+      ageDays < HIGHLIGHT_WINDOW_DAYS &&
+      ALLOWED_HIGHLIGHT_KINDS.has(h.kind)
+    ) {
       highlightMap.set(h.id, h);
     }
   }
@@ -2022,16 +1509,6 @@ export function computeChangelogDiff(
     )
     .slice(0, MAX_RECENT_HIGHLIGHTS);
 
-  const quietArchiveDays: QuietArchiveRecord[] = Array.from(
-    quietArchiveMap.entries(),
-  )
-    .map(([date, count]) => ({date, count}))
-    .sort((a, b) => b.date.localeCompare(a.date));
-  const quietUpdatesCount = quietArchiveDays.reduce(
-    (sum, item) => sum + item.count,
-    0,
-  );
-
   const {summary, recentChangedSlugs} = computeSummaryAndBadges(days);
   const lastChangedAt =
     newMaterialCount > 0
@@ -2044,9 +1521,8 @@ export function computeChangelogDiff(
     lastCheckedAt: input.nowIso,
     lastChangedAt,
     feedsCheckedCount: nextFeedCount,
-    quietUpdatesCount,
+    quietUpdatesCount: 0,
     windowDays: 7,
-    ...(quietArchiveDays.length > 0 ? {quietArchiveDays} : {}),
     summary,
     days,
     recentHighlights,

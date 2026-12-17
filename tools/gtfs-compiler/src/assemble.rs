@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use waitgrade_core::headway::{compute_h_eff, haversine_km, js_round, round_to};
 use waitgrade_core::line_eval::{
     evaluate_agency_reports_from_shard, AgencyReportBundle, AgencyReportHealth, AgencyReportInput,
-    GradeDistribution as LineGradeDistribution,
 };
 use waitgrade_core::pareto::{
     build_od_summary, evaluate_multi_tier_pair, make_piecewise_departures, ServiceTierDef,
@@ -161,15 +160,50 @@ fn keep_upper_token(tok_upper: &str) -> bool {
     )
 }
 
+/// Repairs mixed-case stop names baked into pre-compiled schedule shards when an earlier
+/// ASCII-only pass split alphabetic runs around non-ASCII uppercase letters (e.g. `CrÉMazie`).
+fn is_mangled_non_ascii_title_run(run: &str) -> bool {
+    let mut chars = run.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    let rest: Vec<char> = chars.collect();
+    let has_lower = first.is_lowercase() || rest.iter().any(|c| c.is_lowercase());
+    if !has_lower {
+        return false;
+    }
+    let non_first_non_ascii_upper = rest.iter().any(|c| c.is_uppercase() && !c.is_ascii());
+    let starts_non_ascii_double_upper =
+        first.is_uppercase() && !first.is_ascii() && rest.first().is_some_and(|c| c.is_uppercase());
+    non_first_non_ascii_upper || starts_non_ascii_double_upper
+}
+
+fn contains_mangled_non_ascii_run(s: &str) -> bool {
+    let mut run = String::new();
+    for ch in s.chars() {
+        if ch.is_alphabetic() {
+            run.push(ch);
+        } else if !run.is_empty() {
+            if is_mangled_non_ascii_title_run(&run) {
+                return true;
+            }
+            run.clear();
+        }
+    }
+    !run.is_empty() && is_mangled_non_ascii_title_run(&run)
+}
+
 pub fn title_case_if_all_caps(s: &str) -> String {
-    if s.chars().count() <= 4 || s != s.to_uppercase() || !s.chars().any(|c| c.is_ascii_uppercase())
-    {
+    let is_all_caps =
+        s.chars().count() > 4 && s == s.to_uppercase() && s.chars().any(|c| c.is_uppercase());
+    let has_mangled_non_ascii = !is_all_caps && contains_mangled_non_ascii_run(s);
+    if !is_all_caps && !has_mangled_non_ascii {
         return s.to_string();
     }
     let words: Vec<String> = s
         .split_whitespace()
         .map(|w| {
-            if keep_upper_token(w) {
+            if is_all_caps && keep_upper_token(w) {
                 return w.to_string();
             }
             let mut out = String::with_capacity(w.len());
@@ -178,22 +212,27 @@ pub fn title_case_if_all_caps(s: &str) -> String {
                 if buf.is_empty() {
                     return;
                 }
-                let up = buf.to_ascii_uppercase();
-                if keep_upper_token(&up) {
+                if !is_all_caps && !is_mangled_non_ascii_title_run(buf) {
+                    dest.push_str(buf);
+                    buf.clear();
+                    return;
+                }
+                let up = buf.to_uppercase();
+                if is_all_caps && keep_upper_token(&up) {
                     dest.push_str(&up);
                 } else {
                     let mut chars = buf.chars();
                     if let Some(first) = chars.next() {
-                        dest.push(first.to_ascii_uppercase());
+                        dest.extend(first.to_uppercase());
                         for rest in chars {
-                            dest.push(rest.to_ascii_lowercase());
+                            dest.extend(rest.to_lowercase());
                         }
                     }
                 }
                 buf.clear();
             };
             for ch in w.chars() {
-                if ch.is_ascii_alphabetic() {
+                if ch.is_alphabetic() {
                     run.push(ch);
                 } else {
                     flush_run(&mut run, &mut out);
@@ -360,6 +399,7 @@ struct RegistryEntry {
     is_featured: bool,
     destination_count: usize,
     weekday_trips: usize,
+    weekend_trips: usize,
     lat: Option<f64>,
     lon: Option<f64>,
     wd_grade: Option<DisplayGrade>,
@@ -790,11 +830,13 @@ fn count_stop_stats_from_shard(shard: &FeedScheduleShard) -> Vec<StopStat> {
         .collect()
 }
 
-fn compute_station_weekday_trips(
+fn compute_station_trip_counts(
     feed_stops: &BTreeMap<String, Vec<String>>,
     shards: &HashMap<String, FeedScheduleShard>,
-) -> usize {
-    let mut total = 0usize;
+) -> (usize, usize) {
+    let mut wd_total = 0usize;
+    let mut sat_total = 0usize;
+    let mut sun_total = 0usize;
     for (f_id, id_list) in feed_stops {
         let Some(sh) = shards.get(f_id) else {
             continue;
@@ -819,11 +861,26 @@ fn compute_station_weekday_trips(
             .collect();
         for tr in &sh.weekday {
             if pat_match.contains(&tr.pattern_idx) {
-                total += 1;
+                wd_total += 1;
+            }
+        }
+        for tr in &sh.saturday {
+            if pat_match.contains(&tr.pattern_idx) {
+                sat_total += 1;
+            }
+        }
+        for tr in &sh.sunday {
+            if pat_match.contains(&tr.pattern_idx) {
+                sun_total += 1;
             }
         }
     }
-    total
+    let we_total = if sat_total.min(sun_total) == 0 {
+        sat_total.max(sun_total)
+    } else {
+        sat_total.min(sun_total)
+    };
+    (wd_total, we_total)
 }
 
 fn build_transfer_graph(
@@ -1160,6 +1217,7 @@ struct SiteIndexStationOut {
     modes: Vec<ModeCode>,
     destination_count: usize,
     weekday_trips: usize,
+    weekend_trips: usize,
     feeds: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     feed_stops: Option<BTreeMap<String, FeedStopValue>>,
@@ -2083,6 +2141,7 @@ fn run_compile_staged(
                 is_featured: cw.is_featured.unwrap_or(false),
                 destination_count: 0,
                 weekday_trips: 0,
+                weekend_trips: 0,
                 lat: None,
                 lon: None,
                 wd_grade: None,
@@ -2171,6 +2230,7 @@ fn run_compile_staged(
                 is_featured: st.is_featured,
                 destination_count: dest_count,
                 weekday_trips: st.weekday_trips,
+                weekend_trips: 0,
                 lat: None,
                 lon: None,
                 wd_grade: None,
@@ -2270,6 +2330,7 @@ fn run_compile_staged(
                 is_featured: false,
                 destination_count: 0,
                 weekday_trips: 0,
+                weekend_trips: 0,
                 lat: None,
                 lon: None,
                 wd_grade: None,
@@ -2546,7 +2607,9 @@ fn run_compile_staged(
             },
         );
         if !entry.feed_stops.is_empty() {
-            entry.weekday_trips = compute_station_weekday_trips(&entry.feed_stops, &feed_shards);
+            let (wd_trips, we_trips) = compute_station_trip_counts(&entry.feed_stops, &feed_shards);
+            entry.weekday_trips = wd_trips;
+            entry.weekend_trips = we_trips;
         }
     }
 
@@ -3047,6 +3110,7 @@ fn run_compile_staged(
                 modes: r.modes.iter().copied().collect(),
                 destination_count: r.destination_count,
                 weekday_trips: r.weekday_trips,
+                weekend_trips: r.weekend_trips,
                 feeds,
                 feed_stops: feed_stops_out,
                 aliases,
@@ -3334,14 +3398,10 @@ fn run_compile_staged(
     write_json("geo/index.json", &geo_index_bytes, 50 * 1024)?;
 
     let mut feeds_by_station_slug = HashMap::<&str, HashSet<&str>>::with_capacity(registry.len());
-    let mut stations_by_feed = HashMap::<&str, Vec<&RegistryEntry>>::new();
     let mut stations_by_region = HashMap::<RegionId, usize>::new();
     for entry in &registry {
         *stations_by_region.entry(entry.region).or_insert(0) += 1;
         let fset: HashSet<&str> = entry.feed_stops.keys().map(String::as_str).collect();
-        for &f_id in &fset {
-            stations_by_feed.entry(f_id).or_default().push(entry);
-        }
         feeds_by_station_slug.insert(entry.slug.as_str(), fset);
     }
 
@@ -3363,8 +3423,15 @@ fn run_compile_staged(
         }
     }
 
+    struct FeedPrep<'a> {
+        cfg: &'a FeedDataConfig,
+        modes: Vec<ModeCode>,
+        route_count: usize,
+        health: Option<AgencyFeedHealthOut>,
+    }
+
     let mut feed_routes_map = BTreeMap::<String, Vec<FeedRouteSummaryOut>>::new();
-    let mut agencies_feeds: Vec<AgencyDirectoryEntryOut> = Vec::with_capacity(sorted_feeds.len());
+    let mut feed_preps: Vec<FeedPrep<'_>> = Vec::with_capacity(sorted_feeds.len());
     for f_cfg in &sorted_feeds {
         let sh = &feed_shards[&f_cfg.id];
         let mut wd_counts = vec![0usize; sh.routes.len()];
@@ -3433,20 +3500,68 @@ fn run_compile_staged(
             modes.push(f_cfg.mode);
         }
 
-        let feed_stations = stations_by_feed
-            .get(f_cfg.id.as_str())
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        let mut grade_distribution = GradeDistributionOut::default();
-        for st in feed_stations {
-            grade_distribution.tally(st.wd_grade);
-        }
-
         let route_count = if used_route_indices.is_empty() {
             sh.routes.len()
         } else {
             used_route_indices.len()
         };
+
+        feed_preps.push(FeedPrep {
+            cfg: f_cfg,
+            modes,
+            route_count,
+            health: feed_state_map.get(&f_cfg.id).cloned(),
+        });
+    }
+
+    let report_bundles: Vec<AgencyReportBundle> = feed_preps
+        .par_iter()
+        .map(|prep| {
+            let loaded = &loaded_shards[&prep.cfg.id];
+            let region_str = region_slug(prep.cfg.region);
+            let health = prep.health.as_ref().map(|h| AgencyReportHealth {
+                checked_at: h.checked_at.clone(),
+                updated_at: h.updated_at.clone(),
+                compiled_at: h.compiled_at.clone(),
+                last_modified: h.last_modified.clone(),
+                status: h.status.clone(),
+                consecutive_failures: h.consecutive_failures,
+            });
+            evaluate_agency_reports_from_shard(
+                loaded,
+                AgencyReportInput {
+                    agency_name: &prep.cfg.agency_name,
+                    region: region_str,
+                    modes: prep.modes.clone(),
+                    feed_kind: &prep.cfg.feed_kind,
+                    station_count: None,
+                    station_distribution: None,
+                    health,
+                },
+            )
+        })
+        .collect();
+
+    let mut agencies_feeds: Vec<AgencyDirectoryEntryOut> = Vec::with_capacity(feed_preps.len());
+    for (prep, bundle) in feed_preps.iter().zip(&report_bundles) {
+        let f_cfg = prep.cfg;
+        let sh = &feed_shards[&f_cfg.id];
+        let dist = &bundle.agency.station_distribution;
+        let grade_distribution = GradeDistributionOut {
+            a: dist.a,
+            b: dist.b,
+            c: dist.c,
+            d: dist.d,
+            f: dist.f,
+            dash: dist.dash,
+        };
+        let dist_sum = dist.a + dist.b + dist.c + dist.d + dist.f + dist.dash;
+        if dist_sum != bundle.agency.station_count {
+            return Err(format!(
+                "Agency {} distribution sum {} != stationCount {}",
+                f_cfg.id, dist_sum, bundle.agency.station_count
+            ));
+        }
 
         agencies_feeds.push(AgencyDirectoryEntryOut {
             id: f_cfg.id.clone(),
@@ -3468,10 +3583,10 @@ fn run_compile_staged(
             rider_advocacy_label: f_cfg.rider_advocacy_label.clone(),
             feed_kind: f_cfg.feed_kind.clone(),
             coverage: f_cfg.coverage.clone(),
-            modes,
-            station_count: feed_stations.len(),
+            modes: prep.modes.clone(),
+            station_count: bundle.agency.station_count,
             stop_count: sh.stops.len(),
-            route_count,
+            route_count: prep.route_count,
             weekday_trip_count: sh.weekday.len(),
             trip_count: sh.weekday.len() + sh.saturday.len() + sh.sunday.len(),
             featured_corridor_count: featured_corridors_by_feed
@@ -3481,7 +3596,7 @@ fn run_compile_staged(
             grade_distribution,
             rep_dates: sh.dates.clone(),
             calendar_end_date: sh.calendar_end_date.clone(),
-            health: feed_state_map.get(&f_cfg.id).cloned(),
+            health: prep.health.clone(),
         });
     }
 
@@ -3579,43 +3694,6 @@ fn run_compile_staged(
 
     let feed_routes_bytes = to_js_json_bytes(&feed_routes_map)?;
     write_json("feed-routes.json", &feed_routes_bytes, 150 * 1024)?;
-
-    let report_bundles: Vec<AgencyReportBundle> = agencies_dir
-        .feeds
-        .par_iter()
-        .map(|entry| {
-            let loaded = &loaded_shards[&entry.id];
-            let region_str = region_slug(entry.region);
-            let dist = LineGradeDistribution {
-                a: entry.grade_distribution.a,
-                b: entry.grade_distribution.b,
-                c: entry.grade_distribution.c,
-                d: entry.grade_distribution.d,
-                f: entry.grade_distribution.f,
-                dash: entry.grade_distribution.dash,
-            };
-            let health = entry.health.as_ref().map(|h| AgencyReportHealth {
-                checked_at: h.checked_at.clone(),
-                updated_at: h.updated_at.clone(),
-                compiled_at: h.compiled_at.clone(),
-                last_modified: h.last_modified.clone(),
-                status: h.status.clone(),
-                consecutive_failures: h.consecutive_failures,
-            });
-            evaluate_agency_reports_from_shard(
-                loaded,
-                AgencyReportInput {
-                    agency_name: &entry.agency_name,
-                    region: region_str,
-                    modes: entry.modes.clone(),
-                    feed_kind: &entry.feed_kind,
-                    station_count: Some(entry.station_count),
-                    station_distribution: Some(dist),
-                    health,
-                },
-            )
-        })
-        .collect();
 
     for bundle in &report_bundles {
         let agency_report_bytes = to_js_json_bytes(&bundle.agency)?;
@@ -3858,5 +3936,141 @@ mod tests {
         assert!(parse_places_tsv(&bad).is_err());
 
         let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn title_case_if_all_caps_preserves_unicode_accents_and_acronyms() {
+        assert_eq!(
+            title_case_if_all_caps("STATION CRÉMAZIE"),
+            "Station Crémazie"
+        );
+        assert_eq!(
+            title_case_if_all_caps("CÔTE-STE-CATHERINE"),
+            "Côte-Ste-Catherine"
+        );
+        assert_eq!(
+            title_case_if_all_caps("STATION ÉDOUARD-MONTPETIT"),
+            "Station Édouard-Montpetit"
+        );
+        assert_eq!(title_case_if_all_caps("STM CRÉMAZIE"), "STM Crémazie");
+        assert_eq!(
+            title_case_if_all_caps("Station CrÉMazie"),
+            "Station Crémazie"
+        );
+        assert_eq!(
+            title_case_if_all_caps("Station CÔTe-Ste-Catherine"),
+            "Station Côte-Ste-Catherine"
+        );
+        assert_eq!(
+            title_case_if_all_caps("Station ÉDouard-Montpetit"),
+            "Station Édouard-Montpetit"
+        );
+        assert_eq!(
+            title_case_if_all_caps("Station De L'ÉGlise"),
+            "Station De L'Église"
+        );
+        assert_eq!(
+            title_case_if_all_caps("Station UniversitÉ De Montreal"),
+            "Station Université De Montreal"
+        );
+        assert_eq!(
+            title_case_if_all_caps("Station Crémazie"),
+            "Station Crémazie"
+        );
+        assert_eq!(title_case_if_all_caps("McDonald"), "McDonald");
+        assert_eq!(title_case_if_all_caps("LaGuardia"), "LaGuardia");
+        assert_eq!(title_case_if_all_caps("Côte-des-Neiges"), "Côte-des-Neiges");
+        assert_eq!(title_case_if_all_caps("BART"), "BART");
+
+        assert!(is_mangled_non_ascii_title_run("CrÉMazie"));
+        assert!(is_mangled_non_ascii_title_run("CÔTe"));
+        assert!(is_mangled_non_ascii_title_run("ÉDouard"));
+        assert!(!is_mangled_non_ascii_title_run("McDonald"));
+        assert!(!is_mangled_non_ascii_title_run("LaGuardia"));
+        assert!(!is_mangled_non_ascii_title_run("Crémazie"));
+    }
+
+    #[test]
+    fn compute_station_trip_counts_computes_weekday_and_weekend_days() {
+        use waitgrade_core::types::{CompactTripTuple, FeedRouteRecord, FeedStopRecord};
+
+        let make_trips = |n: usize| -> Vec<CompactTripTuple> {
+            (0..n)
+                .map(|k| CompactTripTuple {
+                    route_idx: 0,
+                    pattern_idx: 0,
+                    dep_off_idx: 0,
+                    t0: 480.0 + (k as f64) * 20.0,
+                    arr_off_idx: None,
+                })
+                .collect()
+        };
+
+        let shard_a = FeedScheduleShard {
+            feed_id: "feed-a".to_string(),
+            name: "Feed A".to_string(),
+            default_mode: ModeCode::Rail,
+            allow_transfers: false,
+            tz_offset_min: -480,
+            is_multi_timezone: false,
+            default_service_class: waitgrade_core::types::DefaultServiceClass::Regional,
+            dates: ServiceDates {
+                weekday: "2026-12-09".to_string(),
+                saturday: "2026-12-12".to_string(),
+                sunday: "2026-12-13".to_string(),
+            },
+            calendar_end_date: None,
+            stops: vec![
+                FeedStopRecord {
+                    id: "BWAY".to_string(),
+                    code: None,
+                    slug: "bway".to_string(),
+                    name: "Broadway".to_string(),
+                    lat: 37.58,
+                    lon: -122.36,
+                    tz_offset_min: None,
+                },
+                FeedStopRecord {
+                    id: "MLBR".to_string(),
+                    code: None,
+                    slug: "mlbr".to_string(),
+                    name: "Millbrae".to_string(),
+                    lat: 37.60,
+                    lon: -122.38,
+                    tz_offset_min: None,
+                },
+            ],
+            routes: vec![FeedRouteRecord {
+                id: "R1".to_string(),
+                short_name: "Local".to_string(),
+                long_name: "Local".to_string(),
+                mode: ModeCode::Rail,
+                tier_slug: None,
+                tier_name: None,
+                tier_tagline: None,
+                service_key: None,
+                display_short_name: None,
+                display_long_name: None,
+                color: None,
+                text_color: None,
+                sort_rank: None,
+            }],
+            patterns: vec![vec![0, 1]],
+            pattern_flags: None,
+            offsets: vec![vec![0.0, 5.0]],
+            weekday: Vec::new(),
+            saturday: make_trips(32),
+            sunday: make_trips(28),
+        };
+
+        let mut shards = HashMap::new();
+        shards.insert("feed-a".to_string(), shard_a);
+        let mut feed_stops = BTreeMap::new();
+        feed_stops.insert("feed-a".to_string(), vec!["BWAY".to_string()]);
+        assert_eq!(compute_station_trip_counts(&feed_stops, &shards), (0, 28));
+
+        // When only Saturday runs, weekend_trips equals Saturday count
+        shards.get_mut("feed-a").unwrap().sunday.clear();
+        assert_eq!(compute_station_trip_counts(&feed_stops, &shards), (0, 32));
     }
 }

@@ -224,6 +224,7 @@ export function selectReachableFeeds(
   feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
   maxFeeds = 4,
   feedMeta?: Readonly<Record<string, {stopCount?: number; tripCount?: number}>>,
+  detourSlack = 0,
 ): string[] {
   if (!feedGraph || origFeeds.length === 0 || destFeeds.length === 0) {
     return [];
@@ -358,7 +359,7 @@ export function selectReachableFeeds(
     const ranked: Array<{fid: string; sum: number}> = [];
     for (const f of adj.keys()) {
       const sum = (distO.get(f) ?? 999) + (distD.get(f) ?? 999);
-      if (sum <= minSum) {
+      if (sum <= minSum + detourSlack) {
         ranked.push({fid: f, sum});
       }
     }
@@ -589,14 +590,17 @@ async function evaluateMultihopFromEdge(
   if (!origSt.feedStops || !destSt.feedStops) {
     return null;
   }
-  const origFeedKeys = Object.keys(origSt.feedStops);
-  const destFeedKeys = Object.keys(destSt.feedStops);
+  const origFeedStopsMap = origSt.feedStops;
+  const destFeedStopsMap = destSt.feedStops;
+  const origFeedKeys = Object.keys(origFeedStopsMap);
+  const destFeedKeys = Object.keys(destFeedStopsMap);
   const neededFeeds = selectReachableFeeds(
     origFeedKeys,
     destFeedKeys,
     index.feedGraph,
     4,
     index.feedMeta,
+    0,
   );
   if (neededFeeds.length === 0) {
     return null;
@@ -607,34 +611,36 @@ async function evaluateMultihopFromEdge(
     return null;
   }
 
-  try {
+  const runWithFeeds = async (
+    feeds: readonly string[],
+  ): Promise<TripSnapshot | null> => {
     const [graphOk, allShardsOk] = await Promise.all([
       ensureWasmTransferGraphLoaded(request, evaluator),
-      ensureAllWasmShardsLoaded(request, evaluator, neededFeeds),
+      ensureAllWasmShardsLoaded(request, evaluator, feeds),
     ]);
     if (!graphOk && !evaluator.hasTransferGraph()) {
       return null;
     }
     if (!allShardsOk) {
-      const available = neededFeeds.filter((f) =>
+      const available = feeds.filter((f) =>
         evaluator.hasShard(f.trim().toLowerCase()),
       );
       await ensureAllWasmShardsLoaded(request, evaluator, available);
     }
-    const loadedFeeds = neededFeeds.filter((f) =>
+    const loadedFeeds = feeds.filter((f) =>
       evaluator.hasShard(f.trim().toLowerCase()),
     );
     if (loadedFeeds.length === 0 || !evaluator.hasTransferGraph()) {
       return null;
     }
     const loadedSet = new Set(loadedFeeds);
-    const originFeedStops = Object.entries(origSt.feedStops)
+    const originFeedStops = Object.entries(origFeedStopsMap)
       .filter(([f]) => loadedSet.has(f))
       .map(([feedId, val]) => ({
         feedId,
         stopIds: normalizeStopIdList(val),
       }));
-    const destFeedStops = Object.entries(destSt.feedStops)
+    const destFeedStops = Object.entries(destFeedStopsMap)
       .filter(([f]) => loadedSet.has(f))
       .map(([feedId, val]) => ({
         feedId,
@@ -654,6 +660,28 @@ async function evaluateMultihopFromEdge(
       destFeedStops,
       feedIds: loadedFeeds,
     });
+  };
+
+  try {
+    const direct = await runWithFeeds(neededFeeds);
+    if (direct) {
+      return direct;
+    }
+    const expandedFeeds = selectReachableFeeds(
+      origFeedKeys,
+      destFeedKeys,
+      index.feedGraph,
+      4,
+      index.feedMeta,
+      1,
+    );
+    const sameFeedSet =
+      expandedFeeds.length === neededFeeds.length &&
+      expandedFeeds.every((f, idx) => f === neededFeeds[idx]);
+    if (expandedFeeds.length === 0 || sameFeedSet) {
+      return null;
+    }
+    return await runWithFeeds(expandedFeeds);
   } catch (err) {
     logEdgeEvent('wasm_multihop_eval_error', {
       originSlug: origSt.slug,
