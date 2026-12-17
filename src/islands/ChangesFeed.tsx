@@ -13,7 +13,6 @@ import type {
   ChangelogTrigger,
   CorridorChangeEvent,
   CoverageChangeEvent,
-  FeedRefreshEvent,
   RegionId,
   StationChangeEvent,
 } from '../core/types.js';
@@ -33,23 +32,45 @@ export interface ChangesFeedProps {
   feeds: readonly ChangesFeedOption[];
 }
 
-type DirectionFilter = 'all' | 'up' | 'down' | 'coverage';
-type TypeFilter = 'all' | 'grades' | 'headways' | 'coverage' | 'refreshes';
+type DirectionFilter = 'all' | 'up' | 'down' | 'removed';
+type TypeFilter = 'all' | 'grades' | 'removals';
 
 const DIR_OPTIONS: ReadonlyArray<{id: DirectionFilter; label: string}> = [
-  {id: 'all', label: 'All directions'},
+  {id: 'all', label: 'All changes'},
   {id: 'up', label: 'Upgrades ↑'},
   {id: 'down', label: 'Downgrades ↓'},
-  {id: 'coverage', label: 'Coverage'},
+  {id: 'removed', label: 'Service removals'},
 ];
 
 const TYPE_OPTIONS: ReadonlyArray<{id: TypeFilter; label: string}> = [
   {id: 'all', label: 'All types'},
-  {id: 'grades', label: 'Grades'},
-  {id: 'headways', label: 'Headways'},
-  {id: 'coverage', label: 'Coverage'},
-  {id: 'refreshes', label: 'Refreshes'},
+  {id: 'grades', label: 'Grade changes'},
+  {id: 'removals', label: 'Service removals'},
 ];
+
+const ALLOWED_GRADE_KINDS = new Set<string>(['grade-up', 'grade-down']);
+const ALLOWED_COVERAGE_KINDS = new Set<string>([
+  'line-removed',
+  'agency-removed',
+]);
+const ALLOWED_HIGHLIGHT_KINDS = new Set<string>([
+  'grade-up',
+  'grade-down',
+  'line-removed',
+  'agency-removed',
+]);
+
+function hasLegacyDayNoise(day: ChangelogDayBucket): boolean {
+  return (
+    day.feedRefreshes.length > 0 ||
+    day.totals.headwayShifts > 0 ||
+    day.totals.feedRefreshes > 0 ||
+    day.totals.feedErrors > 0 ||
+    day.corridorChanges.some((c) => !ALLOWED_GRADE_KINDS.has(c.kind)) ||
+    day.stationChanges.some((s) => !ALLOWED_GRADE_KINDS.has(s.kind)) ||
+    day.lineChanges.some((l) => !ALLOWED_COVERAGE_KINDS.has(l.kind))
+  );
+}
 
 function formatUtcTimestamp(iso: string | null | undefined): string {
   if (!iso) {
@@ -105,31 +126,18 @@ function matchesSearchText(
 
 function kindBadgeMeta(kind: string): {
   label: string;
-  tone: 'up' | 'down' | 'add' | 'remove' | 'neutral';
+  tone: 'up' | 'down' | 'remove' | 'neutral';
 } {
   switch (kind) {
     case 'grade-up':
       return {label: '↑ Upgrade', tone: 'up'};
     case 'grade-down':
       return {label: '↓ Downgrade', tone: 'down'};
-    case 'headway-up':
-      return {label: '↑ Faster', tone: 'up'};
-    case 'headway-down':
-      return {label: '↓ Slower', tone: 'down'};
-    case 'station-added':
-    case 'agency-added':
-    case 'line-added':
-      return {label: '+ Added', tone: 'add'};
-    case 'station-removed':
     case 'agency-removed':
     case 'line-removed':
       return {label: '− Removed', tone: 'remove'};
-    case 'feed-error':
-      return {label: '! Fetch error', tone: 'down'};
-    case 'curated-updated':
-      return {label: 'Edition updated', tone: 'neutral'};
     default:
-      return {label: 'Feed refreshed', tone: 'neutral'};
+      return {label: 'Changed', tone: 'neutral'};
   }
 }
 
@@ -261,22 +269,15 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         setAgencyFilter(aParam);
       }
     }
-    if (
-      dParam === 'up' ||
-      dParam === 'down' ||
-      dParam === 'coverage' ||
-      dParam === 'all'
-    ) {
+    if (dParam === 'up' || dParam === 'down' || dParam === 'all') {
       setDirFilter(dParam);
+    } else if (dParam === 'removed' || dParam === 'coverage') {
+      setDirFilter('removed');
     }
-    if (
-      tParam === 'grades' ||
-      tParam === 'headways' ||
-      tParam === 'coverage' ||
-      tParam === 'refreshes' ||
-      tParam === 'all'
-    ) {
+    if (tParam === 'grades' || tParam === 'all') {
       setTypeFilter(tParam);
+    } else if (tParam === 'removals' || tParam === 'coverage') {
+      setTypeFilter('removals');
     }
     if (qParam.trim()) {
       setQuery(qParam);
@@ -327,53 +328,106 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [feeds, regionFilter]);
 
-  const hasAnySevenDayTier1To3 = useMemo(
-    () =>
-      liveData.days.some(
-        (d) =>
-          d.corridorChanges.length > 0 ||
-          d.stationChanges.length > 0 ||
-          d.lineChanges.length > 0,
-      ),
-    [liveData.days],
-  );
+  const sanitizedDays = useMemo(() => {
+    const out: ChangelogDayBucket[] = [];
+    for (const day of liveData.days) {
+      const corridorChanges = day.corridorChanges.filter((c) =>
+        ALLOWED_GRADE_KINDS.has(c.kind),
+      );
+      const stationChanges = day.stationChanges.filter((s) =>
+        ALLOWED_GRADE_KINDS.has(s.kind),
+      );
+      const lineChanges = day.lineChanges.filter((l) =>
+        ALLOWED_COVERAGE_KINDS.has(l.kind),
+      );
+      if (
+        corridorChanges.length === 0 &&
+        stationChanges.length === 0 &&
+        lineChanges.length === 0
+      ) {
+        continue;
+      }
+      const totals = hasLegacyDayNoise(day)
+        ? {
+            ...day.totals,
+            upgrades:
+              corridorChanges.filter((c) => c.kind === 'grade-up').length +
+              stationChanges.filter((s) => s.kind === 'grade-up').length,
+            downgrades:
+              corridorChanges.filter((c) => c.kind === 'grade-down').length +
+              stationChanges.filter((s) => s.kind === 'grade-down').length,
+            headwayShifts: 0,
+            corridorChanges: corridorChanges.length,
+            stationChanges: stationChanges.length,
+            coverageChanges: lineChanges.length,
+            feedRefreshes: 0,
+            feedErrors: 0,
+            quietUpdates: 0,
+          }
+        : day.totals;
+      out.push({
+        ...day,
+        totals,
+        corridorChanges,
+        stationChanges,
+        lineChanges,
+        feedRefreshes: [],
+      });
+    }
+    return out;
+  }, [liveData.days]);
+
+  const displaySummary = useMemo(() => {
+    const summaryDirty =
+      liveData.summary.headwayShifts > 0 ||
+      liveData.summary.feedRefreshes > 0 ||
+      liveData.summary.feedErrors > 0 ||
+      liveData.days.some(hasLegacyDayNoise);
+    if (!summaryDirty) {
+      return liveData.summary;
+    }
+    let upgrades = 0;
+    let downgrades = 0;
+    let coverageChanges = 0;
+    for (const d of sanitizedDays) {
+      upgrades += d.totals.upgrades;
+      downgrades += d.totals.downgrades;
+      coverageChanges += d.totals.coverageChanges;
+    }
+    return {
+      ...liveData.summary,
+      upgrades,
+      downgrades,
+      headwayShifts: 0,
+      coverageChanges,
+      feedRefreshes: 0,
+      feedErrors: 0,
+    };
+  }, [liveData.days, liveData.summary, sanitizedDays]);
+
+  const hasAnySevenDayChanges = sanitizedDays.length > 0;
 
   const matchesDir = (kind: string): boolean => {
     if (dirFilter === 'all') {
       return true;
     }
     if (dirFilter === 'up') {
-      return kind === 'grade-up' || kind === 'headway-up';
+      return kind === 'grade-up';
     }
     if (dirFilter === 'down') {
-      return kind === 'grade-down' || kind === 'headway-down';
+      return kind === 'grade-down';
     }
-    return (
-      kind === 'station-added' ||
-      kind === 'station-removed' ||
-      kind === 'agency-added' ||
-      kind === 'agency-removed' ||
-      kind === 'line-added' ||
-      kind === 'line-removed'
-    );
+    return kind === 'agency-removed' || kind === 'line-removed';
   };
 
-  const matchesType = (tier: 1 | 2 | 3 | 4, kind: string): boolean => {
+  const matchesType = (kind: string): boolean => {
     if (typeFilter === 'all') {
       return true;
     }
     if (typeFilter === 'grades') {
-      return tier === 1;
+      return ALLOWED_GRADE_KINDS.has(kind);
     }
-    if (typeFilter === 'headways') {
-      return tier === 2;
-    }
-    if (typeFilter === 'coverage') {
-      return (
-        tier === 3 || kind === 'station-added' || kind === 'station-removed'
-      );
-    }
-    return tier === 4;
+    return ALLOWED_COVERAGE_KINDS.has(kind);
   };
 
   const matchesRegionAndAgency = (
@@ -391,11 +445,11 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
 
   const filteredDays = useMemo(() => {
     const out: ChangelogDayBucket[] = [];
-    for (const day of liveData.days) {
+    for (const day of sanitizedDays) {
       const corridorChanges = day.corridorChanges.filter(
         (c) =>
           matchesDir(c.kind) &&
-          matchesType(c.tier, c.kind) &&
+          matchesType(c.kind) &&
           matchesRegionAndAgency(c.region, c.feedIds) &&
           matchesSearchText(
             [
@@ -412,7 +466,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       const stationChanges = day.stationChanges.filter(
         (s) =>
           matchesDir(s.kind) &&
-          matchesType(s.tier, s.kind) &&
+          matchesType(s.kind) &&
           matchesRegionAndAgency(s.region, s.feedIds) &&
           matchesSearchText(
             [
@@ -430,7 +484,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       const lineChanges = day.lineChanges.filter(
         (l) =>
           matchesDir(l.kind) &&
-          matchesType(l.tier, l.kind) &&
+          matchesType(l.kind) &&
           matchesRegionAndAgency(l.region, [l.feedId]) &&
           matchesSearchText(
             [
@@ -443,40 +497,23 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
             qLow,
           ),
       );
-      const feedRefreshes = day.feedRefreshes.filter(
-        (r) =>
-          dirFilter === 'all' &&
-          matchesType(4, r.kind) &&
-          matchesRegionAndAgency(r.region, [r.feedId]) &&
-          matchesSearchText(
-            [
-              r.feedName,
-              r.feedId,
-              r.prevEdition,
-              r.nextEdition,
-              r.region ? regionLabelById.get(r.region) : '',
-            ],
-            qLow,
-          ),
-      );
       if (
         corridorChanges.length > 0 ||
         stationChanges.length > 0 ||
-        lineChanges.length > 0 ||
-        feedRefreshes.length > 0
+        lineChanges.length > 0
       ) {
         out.push({
           ...day,
           corridorChanges,
           stationChanges,
           lineChanges,
-          feedRefreshes,
+          feedRefreshes: [],
         });
       }
     }
     return out;
   }, [
-    liveData.days,
+    sanitizedDays,
     regionFilter,
     agencyFilter,
     dirFilter,
@@ -488,8 +525,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
   const filteredHighlights = useMemo(() => {
     return liveData.recentHighlights.filter(
       (h) =>
+        ALLOWED_HIGHLIGHT_KINDS.has(h.kind) &&
         matchesDir(h.kind) &&
-        matchesType(h.tier, h.kind) &&
+        matchesType(h.kind) &&
         matchesRegionAndAgency(h.region, h.feedIds) &&
         matchesSearchText(
           [
@@ -519,8 +557,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       total +=
         d.corridorChanges.length +
         d.stationChanges.length +
-        d.lineChanges.length +
-        d.feedRefreshes.length;
+        d.lineChanges.length;
     }
     return total;
   }, [filteredDays]);
@@ -622,23 +659,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           href: `/agencies#${l.feedId}`,
         });
       }
-      for (const r of d.feedRefreshes) {
-        rows.push({
-          date: r.date,
-          tier: 4,
-          category: 'refresh',
-          kind: r.kind,
-          title: r.feedName,
-          agency: r.feedName,
-          region: r.region,
-          prevDate: r.prevDates?.weekday,
-          nextDate: r.nextDates?.weekday,
-          trigger: r.trigger,
-          href: `/agencies#${r.feedId}`,
-        });
-      }
     }
-    if (rows.length === 0 && !hasAnySevenDayTier1To3) {
+    if (rows.length === 0 && !hasAnySevenDayChanges) {
       for (const h of filteredHighlights) {
         rows.push({
           date: h.date,
@@ -748,10 +770,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
     const badge = kindBadgeMeta(s.kind);
     const periodLabel = s.period === 'we' ? 'WE' : 'WD';
     const deltaText = formatDeltaHEff(s.deltaHEff);
-    const citation =
-      s.tier === 3
-        ? `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} (${s.code}, ${s.city}) was ${s.kind === 'station-added' ? 'added to' : 'removed from'} ${s.services.join(' & ')}. Source: ${SITE_ORIGIN}/station/${s.slug}`
-        : `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} (${s.code}) changed ${periodLabel} ${s.before ?? '—'} → ${s.after ?? '—'}${s.prevHEff !== null && s.prevHEff !== undefined && s.nextHEff !== null && s.nextHEff !== undefined ? ` (~${s.prevHEff.toFixed(1)}m → ~${s.nextHEff.toFixed(1)}m eff., ${s.driverDay ?? 'weekday'})` : ''}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
+    const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} (${s.code}) changed ${periodLabel} ${s.before ?? '—'} → ${s.after ?? '—'}${s.prevHEff !== null && s.prevHEff !== undefined && s.nextHEff !== null && s.nextHEff !== undefined ? ` (~${s.prevHEff.toFixed(1)}m → ~${s.nextHEff.toFixed(1)}m eff., ${s.driverDay ?? 'weekday'})` : ''}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
 
     return (
       <article key={s.id} class="web-card changes-event-card">
@@ -773,15 +792,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
 
         <div class="changes-card-main">
           <h3 class="changes-card-title">
-            {s.kind === 'station-removed' ? (
-              <span>
-                {s.name} ({s.city})
-              </span>
-            ) : (
-              <a href={`/station/${s.slug}`} class="changes-card-link">
-                {s.name}
-              </a>
-            )}
+            <a href={`/station/${s.slug}`} class="changes-card-link">
+              {s.name}
+            </a>
           </h3>
           <div class="changes-card-metrics">
             <span>{s.city}</span>
@@ -834,17 +847,13 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
   const renderCoverageCard = (l: CoverageChangeEvent) => {
     const badge = kindBadgeMeta(l.kind);
     const title =
-      l.kind === 'agency-added' || l.kind === 'agency-removed'
+      l.kind === 'agency-removed'
         ? l.feedName
         : `${l.feedName} ${l.routeShortName ?? l.routeId ?? ''}`.trim();
     const detail =
-      l.kind === 'agency-added'
-        ? `Official GTFS feed added (${l.stationCount ?? 0} indexed stations)`
-        : l.kind === 'agency-removed'
-          ? `Agency feed removed (${l.stationCount ?? 0} prior stations)`
-          : l.kind === 'line-added'
-            ? `Transit line added${l.mode ? ` · ${l.mode}` : ''}${l.wdTrips !== undefined ? ` · ${l.wdTrips} weekday trips` : ''}`
-            : `Transit line removed${l.mode ? ` · ${l.mode}` : ''}`;
+      l.kind === 'agency-removed'
+        ? `Agency feed removed (${l.stationCount ?? 0} prior stations)`
+        : `Transit line removed${l.mode ? ` · ${l.mode}` : ''}`;
     const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${l.date}, ${l.trigger}), ${title}: ${detail}. Source: ${SITE_ORIGIN}/agencies#${l.feedId}`;
 
     return (
@@ -888,60 +897,6 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </button>
         </div>
       </article>
-    );
-  };
-
-  const renderRefreshList = (refreshes: readonly FeedRefreshEvent[]) => {
-    if (refreshes.length === 0) {
-      return null;
-    }
-    return (
-      <details
-        class="formula-box changes-refreshes-drawer"
-        open={typeFilter === 'refreshes'}
-      >
-        <summary>
-          <span>Feed refreshes &amp; health ({refreshes.length})</span>
-          <span class="formula-toggle-caret" aria-hidden="true">
-            ▸
-          </span>
-        </summary>
-        <div class="formula-panel changes-refreshes-panel">
-          <ul class="changes-refresh-list">
-            {refreshes.map((r) => {
-              const badge = kindBadgeMeta(r.kind);
-              return (
-                <li key={r.id} class="changes-refresh-row">
-                  <span class={`changes-kind-pill is-${badge.tone}`}>
-                    {badge.label}
-                  </span>
-                  <a href={`/agencies#${r.feedId}`} class="link">
-                    {r.feedName}
-                  </a>
-                  {r.kind === 'feed-error' ? (
-                    <span class="mono changes-refresh-meta">
-                      {r.consecutiveFailures ?? 2} consecutive fetch failures
-                    </span>
-                  ) : r.kind === 'curated-updated' ? (
-                    <span class="mono changes-refresh-meta">
-                      {r.prevEdition ?? '—'} → {r.nextEdition ?? '—'}
-                    </span>
-                  ) : (
-                    <span class="mono changes-refresh-meta">
-                      {r.prevDates?.weekday ?? '—'} →{' '}
-                      {r.nextDates?.weekday ?? '—'}
-                      {r.tripDeltaPct !== undefined
-                        ? ` (${r.tripDeltaPct > 0 ? '+' : ''}${r.tripDeltaPct.toFixed(1)}% trips)`
-                        : ''}
-                    </span>
-                  )}
-                  <TriggerPill trigger={r.trigger} />
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </details>
     );
   };
 
@@ -1032,18 +987,18 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </div>
           <div class="mono changes-summary-pills">
             <span class="changes-summary-pill">
-              <strong>{liveData.summary.upgrades}</strong>{' '}
-              {liveData.summary.upgrades === 1 ? 'upgrade' : 'upgrades'}
+              <strong>{displaySummary.upgrades}</strong>{' '}
+              {displaySummary.upgrades === 1 ? 'upgrade' : 'upgrades'}
             </span>
             <span class="changes-summary-pill">
-              <strong>{liveData.summary.downgrades}</strong>{' '}
-              {liveData.summary.downgrades === 1 ? 'downgrade' : 'downgrades'}
+              <strong>{displaySummary.downgrades}</strong>{' '}
+              {displaySummary.downgrades === 1 ? 'downgrade' : 'downgrades'}
             </span>
             <span class="changes-summary-pill">
-              <strong>{liveData.summary.headwayShifts}</strong> headway shifts
-            </span>
-            <span class="changes-summary-pill">
-              <strong>{liveData.summary.coverageChanges}</strong> coverage
+              <strong>{displaySummary.coverageChanges}</strong>{' '}
+              {displaySummary.coverageChanges === 1
+                ? 'service removal'
+                : 'service removals'}
             </span>
           </div>
         </div>
@@ -1240,7 +1195,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
 
         <div class="agencies-status-row">
           <p role="status" aria-live="polite" class="agencies-status-text">
-            {hasAnySevenDayTier1To3 || filteredDays.length > 0 ? (
+            {hasAnySevenDayChanges || filteredDays.length > 0 ? (
               <>
                 Showing <strong>{visibleEventCount}</strong>{' '}
                 {visibleEventCount === 1 ? 'event' : 'events'} across{' '}
@@ -1267,22 +1222,22 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         </div>
       </section>
 
-      {/* Quiet-Week Banner when 0 Tier 1-3 changes occurred in the past 7 days */}
-      {!hasAnySevenDayTier1To3 && (
+      {/* Quiet-Week Banner when 0 grade changes or service removals occurred in the past 7 days */}
+      {!hasAnySevenDayChanges && (
         <section
           class="web-card changes-quiet-banner"
           aria-labelledby="quiet-week-heading"
         >
           <h2 id="quiet-week-heading" class="spec-h2">
-            No major grade or coverage changes in the last 7 days
+            No grade changes or service removals in the last 7 days
           </h2>
           <p class="spec-copy">
-            All {liveData.feedsCheckedCount} feeds verified{' '}
+            All {liveData.feedsCheckedCount} transit schedules verified{' '}
             <span class="mono">
               {formatUtcTimestamp(liveData.lastCheckedAt)}
             </span>
-            . Zero indexed corridors or featured hubs crossed a WaitGrade letter
-            boundary or notable headway shift threshold this week.
+            . No routes or stations changed letter grades or ended service this
+            week.
           </p>
         </section>
       )}
@@ -1317,8 +1272,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
                   </div>
                   <span class="mono changes-day-meta">
                     {day.totals.upgrades}↑ · {day.totals.downgrades}↓ ·{' '}
-                    {day.totals.headwayShifts} headway ·{' '}
-                    {day.totals.coverageChanges} coverage
+                    {day.totals.coverageChanges}{' '}
+                    {day.totals.coverageChanges === 1 ? 'removal' : 'removals'}
                   </span>
                 </div>
 
@@ -1331,21 +1286,19 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
                     {day.lineChanges.map(renderCoverageCard)}
                   </div>
                 )}
-
-                {renderRefreshList(day.feedRefreshes)}
               </section>
             );
           })}
         </div>
       ) : (
-        hasAnySevenDayTier1To3 && (
+        hasAnySevenDayChanges && (
           <div class="web-card agencies-empty">
             <p class="agencies-empty-title">
-              No changelog events matched these filters.
+              No changes matched these filters.
             </p>
             <p class="agencies-empty-copy">
-              Try clearing the search query or switching back to all regions and
-              directions.
+              Try clearing your search or switching back to all regions and
+              event types.
             </p>
             <button
               type="button"
@@ -1358,17 +1311,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         )
       )}
 
-      {/* Suppressed zero-impact upstream archive repacks notice */}
-      {liveData.quietUpdatesCount > 0 && (
-        <p class="changes-quiet-note">
-          Suppressed {liveData.quietUpdatesCount} zero-impact upstream GTFS
-          archive {liveData.quietUpdatesCount === 1 ? 'repack' : 'repacks'} (
-          &lt;0.5m effective headway change) over the past 7 days.
-        </p>
-      )}
-
       {/* Quiet-Week 30-Day Highlights Fallback */}
-      {!hasAnySevenDayTier1To3 && (
+      {!hasAnySevenDayChanges && (
         <section
           class="changes-highlights-section"
           aria-labelledby="recent-highlights-heading"
@@ -1385,7 +1329,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
               <p class="spec-copy">
                 {hasActiveFilter
                   ? 'No prior 30-day highlights matched these filters.'
-                  : 'No Tier 1–3 grade or coverage changes have been recorded in the prior 30 days.'}
+                  : 'No grade changes or service removals have been recorded in the prior 30 days.'}
               </p>
             </div>
           )}

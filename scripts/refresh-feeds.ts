@@ -16,7 +16,6 @@ import type {FeedAuthConfig, FeedDataConfig} from '../src/core/config-types.js';
 import {SPEC_VERSION} from '../src/core/constants.js';
 import type {SiteIndex} from '../src/core/types.js';
 import {diffSnapshotDirs, ensureBaselineChangelog} from './changelog-diff.js';
-import {writeChangelogAtomXml} from './changelog-rss.js';
 import {
   applyFeedAuth,
   buildConditionalHeaders,
@@ -735,7 +734,6 @@ async function main(): Promise<void> {
 
     if (onlyMissing) {
       ensureBaselineChangelog(dataRoot, nowIso);
-      writeChangelogAtomXml(dataRoot, join(REPO_ROOT, 'public', 'changes.xml'));
       atomicWriteJsonFile(outcomePath, {
         materialChanges: false,
         changedFeeds: [],
@@ -761,7 +759,6 @@ async function main(): Promise<void> {
       nextConfigSha256: globalConfigSha256,
     });
     atomicWriteJsonFile(join(dataRoot, 'changelog.json'), diff.changelog);
-    writeChangelogAtomXml(dataRoot, join(REPO_ROOT, 'public', 'changes.xml'));
     const materialChanges = diff.hasNewMaterialEntries || diff.daysChanged;
     atomicWriteJsonFile(outcomePath, {
       materialChanges,
@@ -845,7 +842,6 @@ async function main(): Promise<void> {
   });
   atomicWriteJsonFile(join(stagingRoot, 'changelog.json'), diff.changelog);
   swapStagedDirectory(stagingRoot, dataRoot);
-  writeChangelogAtomXml(dataRoot, join(REPO_ROOT, 'public', 'changes.xml'));
 
   const materialChanges =
     changedFeeds.length > 0 || diff.hasNewMaterialEntries || diff.daysChanged;

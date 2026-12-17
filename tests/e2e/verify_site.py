@@ -254,7 +254,7 @@ def run_http_smoke(base_url: str) -> None:
         "/trip/ussjc-snv/ussfo-sfo",
         "/trip/ussfo-embr/ussjc-bery",
         "/trip/uschi-cus/uschi-ord",
-        "/trip/ussjc-snv/usamr-gnb",
+        "/trip/ussjc-snv/uschi-jol",
         "/trip/jptyo-tyo/jposa-sos",
         "/trip/jpkyo-kyo/jptyo-tyo",
         "/station/usbos-bos",
@@ -281,7 +281,9 @@ def run_http_smoke(base_url: str) -> None:
         assert len(body) > 1000, (
             f"Unexpectedly small HTML response for {route}: {len(body)}B"
         )
-        if route.startswith(("/agency/", "/line/", "/station/", "/trip/")):
+        if route == "/changes" or route.startswith(
+            ("/agency/", "/line/", "/station/", "/trip/")
+        ):
             assert hdrs.get("x-frame-options") == "DENY", (
                 f"Missing X-Frame-Options: DENY on SSR {route}: {hdrs}"
             )
@@ -463,18 +465,36 @@ def run_http_smoke(base_url: str) -> None:
         "Non-featured trip must omit canonical link"
     )
 
-    # Atom changelog XML must be served and well-formed under 50 KB
+    # Atom changelog XML must serve dynamically with ETag 304 & synced <updated>
     xml_code, xml_hdrs, xml_body = fetch(f"{base_url}/changes.xml")
     assert xml_code == 200, f"Expected 200 for /changes.xml, got {xml_code}"
     assert len(xml_body) < 50 * 1024, (
         f"Expected /changes.xml < 50 KB, got {len(xml_body)} bytes"
     )
-    assert "xml" in xml_hdrs.get("content-type", ""), (
-        f"Expected XML content-type on /changes.xml, got {xml_hdrs}"
+    assert "application/atom+xml" in xml_hdrs.get("content-type", ""), (
+        f"Expected application/atom+xml content-type on /changes.xml, "
+        f"got {xml_hdrs}"
+    )
+    xml_etag = xml_hdrs.get("etag")
+    assert xml_etag, f"Missing ETag header on /changes.xml: {xml_hdrs}"
+    xml_304_code, _, _ = fetch(
+        f"{base_url}/changes.xml", headers={"If-None-Match": xml_etag}
+    )
+    assert xml_304_code == 304, (
+        f"Expected 304 on If-None-Match for /changes.xml, got {xml_304_code}"
     )
     parsed_feed = xml.etree.ElementTree.fromstring(xml_body.decode("utf-8"))
     assert parsed_feed.tag.endswith("feed"), (
         f"Expected Atom <feed> root on /changes.xml, got {parsed_feed.tag!r}"
+    )
+    atom_updated = parsed_feed.findtext("{http://www.w3.org/2005/Atom}updated")
+    _, _, changes_json_raw = fetch(f"{base_url}/api/v1/changes")
+    changes_last_checked = json.loads(changes_json_raw.decode("utf-8")).get(
+        "lastCheckedAt"
+    )
+    assert atom_updated == changes_last_checked, (
+        f"Expected /changes.xml <updated> {atom_updated!r} == "
+        f"/api/v1/changes lastCheckedAt {changes_last_checked!r}"
     )
 
     # Removed pages must return HTTP 404 with custom noindex page
@@ -511,12 +531,13 @@ def run_http_smoke(base_url: str) -> None:
             f"Missing cache-control max-age on 301 {legacy}: {r_hdrs}"
         )
 
-    # Unknown agency/line routes must return 404 no-store; bad near is 400
+    # Unknown or disallowed routes return 404 no-store; bad near is 400
     for missing_route, expected_status in [
         ("/agency/nonexistent-agency", 404),
         ("/agency/tokaido-shinkansen", 404),
         ("/line/caltrain/nonexistent-line", 404),
         ("/api/v1/agency/nonexistent-agency", 404),
+        ("/api/v1/trip/ussjc-snv/usamr-gnb", 404),
         ("/api/v1/near?lat=999&lon=0", 400),
     ]:
         m_code, m_hdrs, _ = fetch(f"{base_url}{missing_route}")
@@ -593,7 +614,7 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/trip/ussjc-snv/ussfo-sfo",
         "/api/v1/trip/ussfo-embr/ussjc-bery",
         "/api/v1/trip/uschi-cus/uschi-ord",
-        "/api/v1/trip/ussjc-snv/usamr-gnb",
+        "/api/v1/trip/ussjc-snv/uschi-jol",
         "/api/v1/od/bart/EMBR/DALY",
         "/api/v1/od/bart/POWL/MCAR",
         "/api/v1/station/cator-un",
@@ -735,7 +756,7 @@ def run_http_smoke(base_url: str) -> None:
             "/api/v1/trip/ussjc-snv/ussfo-sfo",
             "/api/v1/trip/ussfo-embr/ussjc-bery",
             "/api/v1/trip/uschi-cus/uschi-ord",
-            "/api/v1/trip/ussjc-snv/usamr-gnb",
+            "/api/v1/trip/ussjc-snv/uschi-jol",
         }:
             summary = data.get("transferSummary")
             assert isinstance(summary, dict), (
@@ -751,10 +772,10 @@ def run_http_smoke(base_url: str) -> None:
             assert all(leg.get("wdGrade") for leg in legs), (
                 f"Expected per-leg wdGrade on {route}: {legs}"
             )
-            if route == "/api/v1/trip/ussjc-snv/usamr-gnb":
+            if route == "/api/v1/trip/ussjc-snv/uschi-jol":
                 assert summary.get("spansMultipleDays") is True, (
                     "Expected spansMultipleDays=True on "
-                    f"Sunnyvale->Greensburg: {summary}"
+                    f"Sunnyvale->Joliet: {summary}"
                 )
 
     for data_asset in ["/data/v1/client-index.json", "/data/v1/geo/index.json"]:
@@ -853,7 +874,9 @@ def _make_console_error_handler(
 
     def handle_console(msg: sync_api.ConsoleMessage) -> None:
         if msg.type == "error":
-            errors.append(f"console.{msg.type}: {msg.text}")
+            loc = (msg.location or {}).get("url", "")
+            suffix = f" ({loc})" if loc else ""
+            errors.append(f"console.{msg.type}: {msg.text}{suffix}")
 
     return handle_console
 
@@ -1868,7 +1891,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     examples.first.click()
     page.wait_for_url("**/trip/**", timeout=10000)
 
-    # 2. Explore URL-synced ?region= & ?agency= + station WaitGrade badges
+    # 2. Explore URL-synced ?region= & ?agency= + Broadway weekend trips
     page.goto(
         f"{base_url}/explore?region=bay-area&agency=caltrain",
         wait_until="networkidle",
@@ -1880,6 +1903,23 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert page.locator(".explore-station-card svg").count() >= 1, (
         "Expected WaitGrade badges on /explore station cards"
     )
+    explore_search = page.get_by_label(
+        "Search stations, codes, cities, or transit agencies"
+    )
+    explore_search.fill("Broadway")
+    page.wait_for_function(
+        "document.body.innerText.includes('Weekends only')",
+        timeout=10000,
+    )
+    bway_trips = page.locator(
+        'a.explore-station-card[href="/station/ussfo-bway"] '
+        ".explore-station-trips"
+    ).inner_text()
+    assert "Weekends only" in bway_trips and "WE" in bway_trips, (
+        "Expected 'Weekends only · N WE trains' on Broadway card, "
+        f"got {bway_trips!r}"
+    )
+    explore_search.fill("")
     agency_sel.select_option("ALL")
     page.wait_for_function(
         "!window.location.search.includes('agency=')", timeout=10000
@@ -2029,16 +2069,22 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         "Expected WaitGrade badges on /location/* cards"
     )
 
-    # Unreachable pair links sources, both station hubs, & compact lookup
-    page.goto(
+    # Unreachable pair returns 404 and links sources, station hubs, & lookup
+    dead_page = page.context.new_page()
+    dead_resp = dead_page.goto(
         f"{base_url}/trip/usbrl-ctburlingame/usnyc-nyp",
         wait_until="networkidle",
     )
-    dead_html = page.content()
+    assert dead_resp is not None and dead_resp.status == 404, (
+        "Expected 404 for unreachable /trip/usbrl-ctburlingame/usnyc-nyp, "
+        f"got {dead_resp.status if dead_resp else None}"
+    )
+    dead_html = dead_page.content()
     assert "/agencies" in dead_html
     assert "/station/usbrl-ctburlingame" in dead_html
     assert "/station/usnyc-nyp" in dead_html
-    assert page.locator("#lookup-origin").count() == 1
+    assert dead_page.locator("#lookup-origin").count() == 1
+    dead_page.close()
 
     # Spot-check newly covered E2E metros (DC-Bal, Philly, LA)
     for route, needle in [
@@ -2160,14 +2206,14 @@ def _sample_populated_changelog_json() -> str:
         "lastCheckedAt": "2026-12-10T09:00:00.000Z",
         "lastChangedAt": "2026-12-10T09:00:00.000Z",
         "feedsCheckedCount": 47,
-        "quietUpdatesCount": 3,
+        "quietUpdatesCount": 0,
         "windowDays": 7,
         "summary": {
             "upgrades": 1,
             "downgrades": 1,
             "headwayShifts": 0,
             "coverageChanges": 1,
-            "feedRefreshes": 1,
+            "feedRefreshes": 0,
             "feedErrors": 0,
             "activeFeedIds": ["bart", "caltrain"],
         },
@@ -2183,9 +2229,9 @@ def _sample_populated_changelog_json() -> str:
                     "corridorChanges": 2,
                     "stationChanges": 0,
                     "coverageChanges": 1,
-                    "feedRefreshes": 1,
+                    "feedRefreshes": 0,
                     "feedErrors": 0,
-                    "quietUpdates": 3,
+                    "quietUpdates": 0,
                 },
                 "corridorChanges": [
                     {
@@ -2242,9 +2288,9 @@ def _sample_populated_changelog_json() -> str:
                 "stationChanges": [],
                 "lineChanges": [
                     {
-                        "id": "line-added:bart:OAK-AIR",
+                        "id": "line-removed:bart:OAK-AIR",
                         "tier": 3,
-                        "kind": "line-added",
+                        "kind": "line-removed",
                         "feedId": "bart",
                         "feedName": "BART",
                         "region": "bay-area",
@@ -2256,31 +2302,7 @@ def _sample_populated_changelog_json() -> str:
                         "date": "2026-12-10",
                     }
                 ],
-                "feedRefreshes": [
-                    {
-                        "id": "feed-refreshed:caltrain",
-                        "tier": 4,
-                        "kind": "feed-refreshed",
-                        "feedId": "caltrain",
-                        "feedName": "Caltrain",
-                        "region": "bay-area",
-                        "prevDates": {
-                            "weekday": "2026-12-02",
-                            "saturday": "2026-12-05",
-                            "sunday": "2026-12-06",
-                        },
-                        "nextDates": {
-                            "weekday": "2026-12-09",
-                            "saturday": "2026-12-12",
-                            "sunday": "2026-12-13",
-                        },
-                        "prevTrips": 238,
-                        "nextTrips": 244,
-                        "tripDeltaPct": 2.5,
-                        "trigger": "gtfs-refresh",
-                        "date": "2026-12-10",
-                    }
-                ],
+                "feedRefreshes": [],
             }
         ],
         "recentHighlights": [],
@@ -2328,6 +2350,7 @@ def verify_changes_page(
     page.goto(f"{base_url}/changes", wait_until="networkidle")
     trust = page.locator(".changes-trust-bar").inner_text()
     assert "Last verified:" in trust and "feeds checked" in trust
+    assert "headway shifts" not in trust.lower(), trust
     assert page.locator('a[href="/changes.xml"]').count() >= 1
     assert (
         page.locator(".changes-quiet-banner").count() == 1
@@ -2353,10 +2376,8 @@ def verify_changes_page(
     body_text = mock_page.inner_text("main")
     assert "Embarcadero" in body_text and "12th St Oakland" in body_text
     assert "WaitGrade config update" in body_text
-    assert "Suppressed 3 zero-impact" in body_text
-    assert mock_page.locator("details.changes-refreshes-drawer").count() == 1
-    mock_page.locator("details.changes-refreshes-drawer summary").click()
-    assert mock_page.locator(".changes-refresh-row").count() == 1
+    assert "Suppressed" not in body_text
+    assert mock_page.locator("details.changes-refreshes-drawer").count() == 0
 
     # URL-synced filters
     mock_page.locator(
@@ -2366,7 +2387,7 @@ def verify_changes_page(
     mock_page.locator(
         ".changes-chip-rail button", has_text="Upgrades ↑"
     ).click()
-    mock_page.get_by_role("button", name="Grades", exact=True).click()
+    mock_page.get_by_role("button", name="Grade changes", exact=True).click()
     mock_page.locator("#changes-search-input").fill("Embarcadero")
     mock_page.wait_for_function(
         "window.location.search.includes('region=bay-area')"
@@ -2724,7 +2745,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/trip/ussfo-embr/ussfo-daly",
             "/trip/usnyc-tsq/usnyc-usq",
             "/trip/jpkyo-kyo/jptyo-tyo",
-            "/trip/ussjc-snv/usamr-gnb",
+            "/trip/ussjc-snv/uschi-jol",
             "/trip/ussfo-embr/ussjc-bery",
         ]:
             mobile_page.goto(f"{base_url}{route}", wait_until="networkidle")
@@ -3159,9 +3180,9 @@ def run_browser_e2e(base_url: str) -> None:
             "Missing .trip-explain-block on Times Sq -> Union Sq"
         )
 
-        # Multi-hop cross-country trip: Sunnyvale -> Greensburg
+        # Multi-hop cross-country trip: Sunnyvale -> Joliet
         page.goto(
-            f"{base_url}/trip/ussjc-snv/usamr-gnb", wait_until="networkidle"
+            f"{base_url}/trip/ussjc-snv/uschi-jol", wait_until="networkidle"
         )
         page.locator(".trip-periods-details > summary").click()
         multihop_body = page.inner_text("body")
@@ -3172,21 +3193,21 @@ def run_browser_e2e(base_url: str) -> None:
             "Why Weekday",
         ]:
             assert expected_tok in multihop_body, (
-                f"Expected {expected_tok!r} on Sunnyvale -> Greensburg"
+                f"Expected {expected_tok!r} on Sunnyvale -> Joliet"
             )
         leg_count = page.locator(".trip-journey-leg").count()
         assert leg_count >= 4, (
-            "Expected >= 4 journey legs on Sunnyvale -> Greensburg, "
+            "Expected >= 4 journey legs on Sunnyvale -> Joliet, "
             f"got {leg_count}"
         )
         assert page.locator(".trip-journey-leg-grade").count() >= 4, (
-            "Missing per-leg WaitGrade badges on Sunnyvale -> Greensburg"
+            "Missing per-leg WaitGrade badges on Sunnyvale -> Joliet"
         )
         assert page.locator(".trip-journey-calc").count() == 1, (
-            "Missing transfer calculation note on Sunnyvale -> Greensburg"
+            "Missing transfer calculation note on Sunnyvale -> Joliet"
         )
         assert page.locator(".trip-explain-block").count() == 1, (
-            "Missing .trip-explain-block on Sunnyvale -> Greensburg"
+            "Missing .trip-explain-block on Sunnyvale -> Joliet"
         )
 
         # Same-feed 1-transfer corridor: Embarcadero -> Berryessa
@@ -3398,6 +3419,15 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "<5% daily trips" in zones_text and "no WD service" in zones_text, (
         zones_text
     )
+    all_stops_btn = page.get_by_role(
+        "button", name=re.compile(r"^All stops \(")
+    )
+    key_hubs_btn = page.get_by_role(
+        "button", name=re.compile(r"^Key hubs & exceptions \(")
+    )
+    assert all_stops_btn.get_attribute("aria-pressed") == "true", (
+        "Expected All stops view active by default on /line/caltrain/mainline"
+    )
     assert "Key hubs & exceptions" in page.inner_text(".line-controls-bar")
     strip_legend = page.locator(".line-strip-legend").inner_text()
     assert "Skipped local stops" in strip_legend, strip_legend
@@ -3409,7 +3439,13 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert not any("…" in t or "**" in t for t in svg_texts), (
         f"Desktop SVG strip labels must not truncate or double *: {svg_texts!r}"
     )
+    assert page.locator(".line-skip-row").count() == 0, (
+        "Default All stops view should show every stop with zero skip dividers"
+    )
     spine_text = page.locator(".line-spine-card").inner_text()
+    assert "Palo Alto" in spine_text and "Mountain View" in spine_text, (
+        f"Expected Palo Alto & Mountain View visible by default: {spine_text!r}"
+    )
     assert "Weekends only (No WD)" in spine_text, spine_text
     assert "No weekday service · excl. from WD floor" in spine_text, spine_text
     assert "halts" not in spine_text, spine_text
@@ -3417,23 +3453,32 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "WaitGrade line methodology (Spec §2):" in line_footnote, (
         line_footnote
     )
-    assert page.locator(".line-spine-card .line-rail").count() >= 5, (
-        "Expected vertical .line-rail spine rows on /line/caltrain/mainline"
-    )
-    assert page.locator(".line-skip-row").count() >= 1, (
-        "Expected skip dividers in condensed key-hubs view on Caltrain"
+    assert page.locator(".line-spine-card .line-rail").count() >= 25, (
+        "Expected full Caltrain vertical .line-rail spine rows by default"
     )
 
-    # Toggle WD | Sat | Sun and All stops
+    # Toggle Key hubs & exceptions; check major hub kept and <= 10 stops
+    key_hubs_btn.click()
+    assert key_hubs_btn.get_attribute("aria-pressed") == "true"
+    assert page.locator(".line-skip-row").count() >= 1, (
+        "Expected skip dividers in condensed Key hubs & exceptions view"
+    )
+    key_rail_count = page.locator(".line-spine-card .line-table-row").count()
+    assert 1 <= key_rail_count <= 10, (
+        f"Expected <= 10 stops in key view, got {key_rail_count}"
+    )
+    key_spine_text = page.locator(".line-spine-card").inner_text()
+    assert "Major Hub (75th pct)" in key_spine_text, (
+        f"Major hub must not be starved in key view: {key_spine_text!r}"
+    )
+
+    # Toggle WD | Sat | Sun and switch back to All stops
     sat_sun_btn = page.get_by_role("button", name="WD | Sat | Sun", exact=True)
     sat_sun_btn.click()
     assert sat_sun_btn.get_attribute("aria-pressed") == "true"
     assert page.locator(".line-triad-stamp").count() >= 1
     page.get_by_role("button", name="WD | WE", exact=True).click()
 
-    all_stops_btn = page.get_by_role(
-        "button", name=re.compile(r"^All stops \(")
-    )
     all_stops_btn.click()
     assert page.locator(".line-skip-row").count() == 0, (
         "All stops view should show every stop with zero skip dividers"

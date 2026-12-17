@@ -187,8 +187,6 @@ jobs:
               "dist/client/sitemap.xml",
               "dist/client/index.html",
               "dist/client/agencies/index.html",
-              "dist/client/changes/index.html",
-              "dist/client/changes.xml",
               "dist/client/location/oakland-ca/index.html",
               "dist/client/about/index.html",
               "dist/client/spec/index.html",
@@ -215,13 +213,13 @@ jobs:
             if (changelog.schemaVersion !== 1 || !Array.isArray(changelog.days)) {
               throw new Error("Invalid changelog.json schema");
             }
-            const changesXmlStat = fs.statSync("dist/client/changes.xml");
-            if (changesXmlStat.size >= 50 * 1024) {
-              throw new Error("changes.xml exceeds 50 KB limit: " + changesXmlStat.size);
-            }
-            const changesXml = fs.readFileSync("dist/client/changes.xml", "utf8");
-            if (!changesXml.includes("<feed") || !changesXml.includes("</feed>")) {
-              throw new Error("Invalid Atom XML in dist/client/changes.xml");
+            for (const shadowedPath of [
+              "dist/client/changes/index.html",
+              "dist/client/changes.xml",
+            ]) {
+              if (fs.existsSync(shadowedPath)) {
+                throw new Error("Dynamic SSR route shadowed by static asset: " + shadowedPath);
+              }
             }
             const cfg = JSON.parse(
               execFileSync("cue", ["export", "./config", "-e", "exportedConfig", "--out", "json"], {
