@@ -180,3 +180,28 @@ jobs:
           done
           echo "::error::Post-refresh live smoke checks failed."
           exit 1
+  report-failure:
+    needs: refresh-and-deploy
+    if: always() && (needs.refresh-and-deploy.result == 'failure' || needs.refresh-and-deploy.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Update or close rolling CI failure issue
+        run: |
+          gh label create "ci-failure" --color "d73a4a" --description "Automated CI failure" --force
+          ISSUE=$(gh issue list --repo "${{ github.repository }}" --label "ci-failure" --state open --search "[CI] Refresh GTFS Snapshots & Deploy" --json number --jq '.[0].number // empty')
+
+          if [ "${{ needs.refresh-and-deploy.result }}" = "failure" ]; then
+            BODY="Run failed on \`${{ github.sha }}\` (${{ github.ref_name }}): ${RUN_URL}"
+            if [ -n "$ISSUE" ]; then
+              gh issue comment "$ISSUE" --repo "${{ github.repository }}" --body "$BODY"
+            else
+              gh issue create --repo "${{ github.repository }}" --title "[CI] Refresh GTFS Snapshots & Deploy failing" --label "ci-failure" --body "$BODY"
+            fi
+          elif [ -n "$ISSUE" ]; then
+            gh issue close "$ISSUE" --repo "${{ github.repository }}" --comment "Recovered on \`${{ github.sha }}\`: ${RUN_URL}"
+          fi
