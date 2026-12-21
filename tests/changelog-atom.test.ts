@@ -199,18 +199,54 @@ describe('renderChangelogAtomXml output safety', () => {
       ]),
     );
 
-    expect(xml).not.toContain(']]>');
+    // Every `]]>` left in the output must be a CDATA terminator written by the serializer.
+    expect(xml.split(']]>').length).toBe(xml.split('<![CDATA[').length);
     expect(xml).toContain('Saint-Jérôme ]]&gt; 🚆');
     expect(xml).toContain('Montréal');
   });
 
-  it('emits entry titles and summaries as plain text, not HTML', () => {
+  it('escapes HTML-typed titles and summaries so they display as plain text', () => {
     const xml = renderChangelogAtomXml(
-      changelog([day({corridorChanges: [corridor()]})]),
+      changelog([
+        day({corridorChanges: [corridor({originName: 'Market <West> & Co'})]}),
+      ]),
     );
 
-    expect(xml).not.toContain('type="html"');
-    expect(xml).not.toContain('<![CDATA[');
+    expect(xml).toContain(
+      '<title type="html"><![CDATA[[↑ Upgrade] BART Market &lt;West&gt; &amp; Co',
+    );
+    expect(xml).toContain(
+      '<summary type="html"><![CDATA[[↑ Upgrade] BART Market &lt;West&gt;',
+    );
+    expect(xml).not.toContain('<West>');
+  });
+
+  it('keeps entry ids unchanged so feed readers do not see duplicates', () => {
+    const xml = renderChangelogAtomXml(
+      changelog([
+        day({corridorChanges: [corridor()], stationChanges: [station()]}),
+      ]),
+    );
+
+    expect(xml).toContain('<id>tag:waitgrade.org,2026-12-17:corridor-1</id>');
+    expect(xml).toContain('<id>tag:waitgrade.org,2026-12-17:station-1</id>');
+  });
+
+  it('falls back to a valid timestamp when changelog dates are malformed', () => {
+    const data = changelog([
+      day({updatedAt: 'not-a-date', corridorChanges: [corridor()]}),
+    ]);
+    data.lastCheckedAt = 'also-not-a-date';
+
+    const xml = renderChangelogAtomXml(data);
+    const updated = [...xml.matchAll(/<updated>([^<]+)<\/updated>/g)].map(
+      (m) => m[1],
+    );
+
+    expect(updated.length).toBe(2);
+    for (const value of updated) {
+      expect(Number.isNaN(new Date(value).getTime())).toBe(false);
+    }
   });
 
   it('drops entries to stay under the byte cap', () => {

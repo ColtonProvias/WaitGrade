@@ -1,53 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <id>https://waitgrade.org/changes.xml</id>
-  <title>WaitGrade Recent Schedule &amp; Grade Changes</title>
-  <subtitle>Rolling 7-day WaitGrade letter-grade changes and service removals across fixed-route GTFS feeds.</subtitle>
-  <link href="https://waitgrade.org/changes" rel="alternate" type="text/html" />
-  <link href="https://waitgrade.org/changes.xml" rel="self" type="application/atom+xml" />
-  <updated>2026-12-17T15:39:14.478Z</updated>
-  <author>
-    <name>WaitGrade</name>
-    <uri>https://waitgrade.org</uri>
-  </author>
-  <entry>
-    <id>tag:waitgrade.org,2026-12-17:corridor-1</id>
-    <title>[↑ Upgrade] BART Embarcadero → 12th St: WE F → D</title>
-    <link href="https://waitgrade.org/trip/ussfo-embr/usoak-12th" rel="alternate" type="text/html" />
+    <id>https://waitgrade.org/changes.xml</id>
+    <title>WaitGrade Recent Schedule &amp; Grade Changes</title>
     <updated>2026-12-17T15:39:14.478Z</updated>
-    <category term="grade-up" />
-    <summary>[↑ Upgrade] BART Embarcadero → 12th St: WE F → D. Effective wait spacing Δ -14.5m (sunday). Trigger: upstream GTFS refresh.</summary>
-  </entry>
-  <entry>
-    <id>tag:waitgrade.org,2026-12-17:corridor-2</id>
-    <title>[↓ Downgrade] BART Embarcadero → 12th St: WD C → D</title>
-    <link href="https://waitgrade.org/trip/ussfo-embr/usoak-12th" rel="alternate" type="text/html" />
-    <updated>2026-12-17T15:39:14.478Z</updated>
-    <category term="grade-down" />
-    <summary>[↓ Downgrade] BART Embarcadero → 12th St: WD C → D. Effective wait spacing Δ +6.0m (weekday). Trigger: upstream GTFS refresh.</summary>
-  </entry>
-  <entry>
-    <id>tag:waitgrade.org,2026-12-17:station-1</id>
-    <title>[↓ Downgrade] BART Embarcadero: WD B → C</title>
-    <link href="https://waitgrade.org/station/ussfo-embr" rel="alternate" type="text/html" />
-    <updated>2026-12-17T15:39:14.478Z</updated>
-    <category term="grade-down" />
-    <summary>[↓ Downgrade] BART Embarcadero: WD B → C. Station USSFO-EMBR. Trigger: gtfs-refresh.</summary>
-  </entry>
-  <entry>
-    <id>tag:waitgrade.org,2026-12-17:coverage-1</id>
-    <title>[− Removed] BART Yellow</title>
-    <link href="https://waitgrade.org/agencies#bart" rel="alternate" type="text/html" />
-    <updated>2026-12-17T15:39:14.478Z</updated>
-    <category term="line-removed" />
-    <summary>[− Removed] BART Yellow. Trigger: gtfs-refresh.</summary>
-  </entry>
-  <entry>
-    <id>tag:waitgrade.org,2026-12-17:coverage-2</id>
-    <title>[− Removed] BART agency feed</title>
-    <link href="https://waitgrade.org/agencies#bart" rel="alternate" type="text/html" />
-    <updated>2026-12-17T15:39:14.478Z</updated>
-    <category term="agency-removed" />
-    <summary>[− Removed] BART agency feed. Trigger: gtfs-refresh.</summary>
-  </entry>
+    <generator>https://github.com/jpmonette/feed</generator>
+    <author>
+        <name>WaitGrade</name>
+        <uri>https://waitgrade.org/</uri>
+    </author>
+    <link rel="alternate" href="https://waitgrade.org/changes"/>
+    <link rel="self" href="https://waitgrade.org/changes.xml"/>
+    <subtitle>Rolling 7-day WaitGrade letter-grade changes and service removals across fixed-route GTFS feeds.</subtitle>
+    <entry>
+        <title type="html"><![CDATA[[↑ Upgrade] BART Embarcadero → 12th St: WE F → D]]></title>
+        <id>tag:waitgrade.org,2026-12-17:corridor-1</id>
+        <link href="https://waitgrade.org/trip/ussfo-embr/usoak-12th"/>
+        <updated>2026-12-17T15:39:14.478Z</updated>
+        <summary type="html"><![CDATA[[↑ Upgrade] BART Embarcadero → 12th St: WE F → D. Effective wait spacing Δ -14.5m (sunday). Trigger: upstream GTFS refresh.]]></summary>
+        <category term="grade-up"/>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[[↓ Downgrade] BART Embarcadero → 12th St: WD C → D]]></title>
+        <id>tag:waitgrade.org,2026-12-17:corridor-2</id>
+        <link href="https://waitgrade.org/trip/ussfo-embr/usoak-12th"/>
+        <updated>2026-12-17T15:39:14.478Z</updated>
+        <summary type="html"><![CDATA[[↓ Downgrade] BART Embarcadero → 12th St: WD C → D. Effective wait spacing Δ +6.0m (weekday). Trigger: upstream GTFS refresh.]]></summary>
+        <category term="grade-down"/>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[[↓ Downgrade] BART Embarcadero: WD B → C]]></title>
+        <id>tag:waitgrade.org,2026-12-17:station-1</id>
+        <link href="https://waitgrade.org/station/ussfo-embr"/>
+        <updated>2026-12-17T15:39:14.478Z</updated>
+        <summary type="html"><![CDATA[[↓ Downgrade] BART Embarcadero: WD B → C. Station USSFO-EMBR. Trigger: gtfs-refresh.]]></summary>
+        <category term="grade-down"/>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[[− Removed] BART Yellow]]></title>
+        <id>tag:waitgrade.org,2026-12-17:coverage-1</id>
+        <link href="https://waitgrade.org/agencies#bart"/>
+        <updated>2026-12-17T15:39:14.478Z</updated>
+        <summary type="html"><![CDATA[[− Removed] BART Yellow. Trigger: gtfs-refresh.]]></summary>
+        <category term="line-removed"/>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[[− Removed] BART agency feed]]></title>
+        <id>tag:waitgrade.org,2026-12-17:coverage-2</id>
+        <link href="https://waitgrade.org/agencies#bart"/>
+        <updated>2026-12-17T15:39:14.478Z</updated>
+        <summary type="html"><![CDATA[[− Removed] BART agency feed. Trigger: gtfs-refresh.]]></summary>
+        <category term="agency-removed"/>
+    </entry>
 </feed>
