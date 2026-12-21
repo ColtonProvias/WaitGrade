@@ -1,3 +1,4 @@
+import {Feed} from 'feed';
 import {xmlEsc} from '../design-system/tokens.js';
 import {SITE_ORIGIN} from './constants.js';
 import type {
@@ -130,42 +131,48 @@ function collectEntriesFromBucket(
   return out;
 }
 
+/**
+ * Parses an ISO timestamp, falling back to `fallback` when it is missing or invalid so a
+ * malformed changelog date cannot make `feed` throw while rendering.
+ */
+function toValidDate(value: string | undefined, fallback: Date): Date {
+  const parsed = value ? new Date(value) : fallback;
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+/**
+ * Serializes the feed with `feed`. Entry titles and summaries are emitted by `feed` as
+ * `type="html"`, so they are escaped first (which also strips illegal XML 1.0 characters)
+ * and therefore still display as plain text.
+ */
 function renderFeedXmlWithEntries(
   changelog: ChangelogData,
   entries: readonly AtomEntryRecord[],
   siteOrigin: string,
 ): string {
-  const updated = changelog.lastCheckedAt || new Date().toISOString();
-  const entryXml = entries
-    .map(
-      (e) =>
-        `  <entry>\n` +
-        `    <id>${escapeXml(e.id)}</id>\n` +
-        `    <title>${escapeXml(e.title)}</title>\n` +
-        `    <link href="${escapeXml(e.link)}" rel="alternate" type="text/html" />\n` +
-        `    <updated>${escapeXml(e.updatedIso)}</updated>\n` +
-        `    <category term="${escapeXml(e.category)}" />\n` +
-        `    <summary>${escapeXml(e.summary)}</summary>\n` +
-        `  </entry>`,
-    )
-    .join('\n');
-
-  return (
-    `<?xml version="1.0" encoding="utf-8"?>\n` +
-    `<feed xmlns="http://www.w3.org/2005/Atom">\n` +
-    `  <id>${escapeXml(`${siteOrigin}/changes.xml`)}</id>\n` +
-    `  <title>WaitGrade Recent Schedule &amp; Grade Changes</title>\n` +
-    `  <subtitle>Rolling 7-day WaitGrade letter-grade changes and service removals across fixed-route GTFS feeds.</subtitle>\n` +
-    `  <link href="${escapeXml(`${siteOrigin}/changes`)}" rel="alternate" type="text/html" />\n` +
-    `  <link href="${escapeXml(`${siteOrigin}/changes.xml`)}" rel="self" type="application/atom+xml" />\n` +
-    `  <updated>${escapeXml(updated)}</updated>\n` +
-    `  <author>\n` +
-    `    <name>WaitGrade</name>\n` +
-    `    <uri>${escapeXml(siteOrigin)}</uri>\n` +
-    `  </author>\n` +
-    (entryXml ? `${entryXml}\n` : '') +
-    `</feed>\n`
-  );
+  const now = new Date();
+  const feed = new Feed({
+    id: `${siteOrigin}/changes.xml`,
+    title: 'WaitGrade Recent Schedule & Grade Changes',
+    description:
+      'Rolling 7-day WaitGrade letter-grade changes and service removals across fixed-route GTFS feeds.',
+    link: `${siteOrigin}/changes`,
+    feedLinks: {atom: `${siteOrigin}/changes.xml`},
+    updated: toValidDate(changelog.lastCheckedAt, now),
+    author: {name: 'WaitGrade', link: siteOrigin},
+    copyright: '',
+  });
+  for (const e of entries) {
+    feed.addItem({
+      id: e.id,
+      title: escapeXml(e.title),
+      link: e.link,
+      date: toValidDate(e.updatedIso, now),
+      description: escapeXml(e.summary),
+      category: [{term: e.category}],
+    });
+  }
+  return `${feed.atom1()}\n`;
 }
 
 /**
