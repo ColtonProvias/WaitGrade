@@ -5,7 +5,7 @@ import {
   VISUAL_WATCHLIST_STORAGE_KEY,
   openVisualUrl,
   settleVisualPage,
-} from './helpers.js';
+} from './snapshot-runtime.js';
 
 interface PageVisualCase {
   readonly name: string;
