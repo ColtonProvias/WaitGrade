@@ -19,6 +19,7 @@ import {
   pickWorseDay,
   shouldCondenseDaily,
 } from '../core/tiers.js';
+import {getTransferLiftCue} from '../core/transfer-display.js';
 import type {
   FeedMetaEntry,
   RecentChangedBadge,
@@ -309,6 +310,7 @@ export function TripTierView({
     {grade: 'F', label: `>${maxD}m`},
   ];
 
+  const transferLiftCue = getTransferLiftCue(trip, activeTier);
   const hasTransferLift =
     activeTier.slug === 'combined' &&
     (sum.directWeekdayGrade !== sum.weekdayGrade ||
@@ -520,19 +522,7 @@ export function TripTierView({
       condenseDaily: sum.condenseDaily,
       changeKey: `${trip.originSlug}__${trip.destSlug}`,
     }),
-    [
-      trip.originSlug,
-      trip.destSlug,
-      trip.originName,
-      trip.destName,
-      trip.operators,
-      activeTier.slug,
-      activeTier.name,
-      tripServiceQuery,
-      sum.weekdayGrade,
-      sum.weekendGrade,
-      sum.condenseDaily,
-    ],
+    [trip, activeTier, tripServiceQuery, sum],
   );
 
   return (
@@ -644,6 +634,11 @@ export function TripTierView({
                 </span>
               ) : (
                 isCurated && <span>Estimated regular timetable</span>
+              )}
+              {transferLiftCue && (
+                <span class="provenance-pill provenance-pill--curated">
+                  {transferLiftCue.label}
+                </span>
               )}
               {recentChange && (
                 <a

@@ -31,7 +31,7 @@ afterEach(() => {
 function makeClientIndex(): ClientSiteIndex {
   return {
     generatedAt: '2026-12-15T00:00:00.000Z',
-    specVersion: '0.3',
+    specVersion: '0.4',
     totalStationCount: 3,
     regions: {
       'bay-area': {
@@ -130,7 +130,7 @@ describe('regional search shard loaders', () => {
   it('memoizes regional search shards per region and clears only failed regions on retry', async () => {
     const baySearch: RegionSearchFile = {
       generatedAt: '2026-12-15T00:00:00.000Z',
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: 'bay-area',
       stations: [
         {
@@ -176,7 +176,7 @@ describe('regional search shard loaders', () => {
     const idx = makeClientIndex();
     const baySearch: RegionSearchFile = {
       generatedAt: '2026-12-15T00:00:00.000Z',
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: 'bay-area',
       stations: [
         {
@@ -196,7 +196,7 @@ describe('regional search shard loaders', () => {
     };
     const nycSearch: RegionSearchFile = {
       generatedAt: '2026-12-15T00:00:00.000Z',
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: 'nyc',
       stations: [
         {
@@ -264,7 +264,7 @@ describe('regional search shard loaders', () => {
 describe('geo index, geo places loaders, and gazetteer resolution', () => {
   const sampleGeoIndex: GeoIndex = {
     generatedAt: '2026-12-15T00:00:00.000Z',
-    specVersion: '0.3',
+    specVersion: '0.4',
     regions: {
       'bay-area': {
         bbox: {minLat: 37.2, maxLat: 38.0, minLon: -122.6, maxLon: -121.8},
@@ -289,7 +289,7 @@ describe('geo index, geo places loaders, and gazetteer resolution', () => {
 
   const samplePlaces: GeoRegionPlacesFile = {
     generatedAt: '2026-12-15T00:00:00.000Z',
-    specVersion: '0.3',
+    specVersion: '0.4',
     region: 'bay-area',
     places: [
       {

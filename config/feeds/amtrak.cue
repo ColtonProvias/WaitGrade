@@ -13,9 +13,11 @@ feeds: "amtrak": {
 	"codePrefix":            ""
 	"railOnly":              true
 	"autoIndexRail":         true
-	"defaultAllowTransfers": false
+	"defaultAllowTransfers": true
 	"isMultiTimezone":       true
 	"defaultServiceClass":   "intercity"
+	"transferClass":         "reserved-intercity"
+	"minGuaranteedConnMin":  60
 	"stripNameSuffixes": [
 		"Amtrak Station",
 	]

@@ -90,7 +90,7 @@ function makeDestinationRow(
 
 describe('core constants & headway helpers', () => {
   it('aligns REGIONS and REGION_IDS monotonically without duplicates', () => {
-    expect(SPEC_VERSION).toBe('0.3');
+    expect(SPEC_VERSION).toBe('0.4');
     expect(SPEC_HEADER_NAME).toBe('X-WaitGrade-Spec');
     expect(EDGE_CACHE_CONTROL).toContain('public');
     expect(REGION_IDS).toEqual(REGIONS.map((r) => r.id));
@@ -287,7 +287,7 @@ describe('badge query parsing & service-line feed inference', () => {
 
   it('resolves station slugs via canonical slug/code or explicit CUE aliases without global -<suffix> fallback', () => {
     const idx: SiteIndex = {
-      specVersion: '0.3',
+      specVersion: '0.4',
       generatedAt: '2026-12-09T00:00:00Z',
       stations: [
         {

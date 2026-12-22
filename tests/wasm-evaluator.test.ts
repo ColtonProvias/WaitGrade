@@ -173,7 +173,12 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
       jol?.transferSummary?.representativeLegs.length,
     ).toBeGreaterThanOrEqual(4);
 
-    // Same-feed Amtrak -> Amtrak transfers are disallowed when allow_transfers=false
-    expect(runCorridor('ussjc-snv', 'usamr-gnb')).toBeNull();
+    // Under ADR 0013, Amtrak allows reserved-intercity transfers with minGuaranteedConnMin: 60.
+    const gnb = runCorridor('ussjc-snv', 'usamr-gnb');
+    expect(gnb).not.toBeNull();
+    expect(gnb?.combined.summary.weekdayGrade).toBe('F');
+    expect(gnb?.directOnlySummary.weekdayGrade).toBe('—');
+    expect(gnb?.transferSummary?.typicalTransfers).toBeGreaterThanOrEqual(1);
+    expect(gnb?.transferSummary?.spansMultipleDays).toBe(true);
   });
 });

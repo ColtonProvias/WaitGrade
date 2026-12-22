@@ -7,10 +7,11 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::headway::{compute_h_eff, compute_weekday_periods, haversine_km, mod1440, round_to};
-use crate::service_lines::{normalized_service_from_record, NormalizedFeedService};
-use crate::shard_eval::{
-    js_locale_cmp, merge_spine_order, sanitize_lower_alnum_dash, ServicePatternSeq, TermStopInfo,
+use crate::service_lines::{
+    allocate_line_slug, is_public_stop_name, is_valid_coord, normalized_service_from_record,
+    NormalizedFeedService,
 };
+use crate::shard_eval::{js_locale_cmp, merge_spine_order, ServicePatternSeq, TermStopInfo};
 use crate::shard_io::{DayKind, LoadedShard, STOP_FLAG_NO_PICKUP};
 use crate::tiers::{
     display_grade_rank, equity_grade_rank, format_weekend_grade, is_weekend_cliff, pick_worse_day,
@@ -282,58 +283,6 @@ struct MetricsWrapper {
 impl HasHEff for MetricsWrapper {
     fn h_eff(&self) -> Option<f64> {
         self.m.h_eff
-    }
-}
-
-#[inline]
-fn is_valid_coord(lat: f64, lon: f64) -> bool {
-    lat.is_finite()
-        && lon.is_finite()
-        && (-90.0..=90.0).contains(&lat)
-        && (-180.0..=180.0).contains(&lon)
-        && !(lat.abs() < 1e-6 && lon.abs() < 1e-6)
-}
-
-#[inline]
-fn is_public_stop_name(name: &str) -> bool {
-    let up = name.to_ascii_uppercase();
-    !up.contains("NOT A PUBLIC STOP") && !up.contains("POCKET TRACK")
-}
-
-fn truncate_slug(base: &str, max_len: usize) -> String {
-    if max_len == 0 {
-        return String::new();
-    }
-    let mut end = base.len().min(max_len);
-    while end > 0 && !base.is_char_boundary(end) {
-        end -= 1;
-    }
-    let trimmed = base[..end].trim_end_matches('-');
-    if trimmed.is_empty() {
-        let fb = "line";
-        let fb_end = fb.len().min(max_len);
-        fb[..fb_end].to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
-fn allocate_line_slug(raw_key: &str, used: &mut HashSet<String>) -> String {
-    let base = sanitize_lower_alnum_dash(raw_key);
-    let cand = truncate_slug(&base, 128);
-    if used.insert(cand.clone()) {
-        return cand;
-    }
-    let mut n = 2usize;
-    loop {
-        let suffix = format!("-{n}");
-        let max_base = 128usize.saturating_sub(suffix.len());
-        let prefix = truncate_slug(&base, max_base);
-        let next = format!("{prefix}{suffix}");
-        if used.insert(next.clone()) {
-            return next;
-        }
-        n += 1;
     }
 }
 

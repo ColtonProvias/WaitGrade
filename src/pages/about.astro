@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import {SPEC_VERSION} from '../core/constants.js';
 import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
 import {getSiteIndex, getTripSnapshot} from '../data/local.js';
 import {resolveStationInIndex} from '../data/edge-aliases.js';
@@ -82,14 +83,14 @@ const clustTicksSvg = clustDeps
   .join('');
 const schedAxisHours = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 const proofAxisLabels: Array<{label: string; minor: boolean}> = [
-  {label: '06:00', minor: false},
-  {label: '09:00', minor: true},
-  {label: '12:00', minor: false},
-  {label: '15:00', minor: true},
-  {label: '18:00', minor: false},
-  {label: '21:00', minor: true},
-  {label: '23:30', minor: false},
-];
+  ['06:00', false],
+  ['09:00', true],
+  ['12:00', false],
+  ['15:00', true],
+  ['18:00', false],
+  ['21:00', true],
+  ['23:30', false],
+].map(([label, minor]) => ({label: String(label), minor: Boolean(minor)}));
 
 const barEvenSvg =
   `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains evenly spaced every 15 minutes from 06:00 to 23:30">` +
@@ -103,18 +104,17 @@ const barClustSvg =
   `<rect x="${xPos(1200).toFixed(1)}" y="3" width="${(xPos(1380) - xPos(1200)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
   `${clustTicksSvg}</svg>`;
 
-const TIER_DIST_LABELS = {
-  Urban: '< 20 km',
-  Regional: '20–100 km',
-  'Inter-City': '100–550 km',
-  'Long-Distance': '> 550 km',
-} as const;
-
 const tierRows = TIER_ORDER.map((t) => {
-  const b = TIER_THRESHOLDS[t].bounds;
+  const s = TIER_THRESHOLDS[t];
+  const b = s.bounds;
+  const dist = Number.isFinite(s.maxKm)
+    ? s.minKm === 0
+      ? `< ${s.maxKm} km`
+      : `${s.minKm}–${s.maxKm} km`
+    : `> ${s.minKm} km`;
   return {
     name: t,
-    dist: TIER_DIST_LABELS[t],
+    dist,
     a: `≤ ${b[0][0]}m`,
     b: `≤ ${b[1][0]}m`,
     c: `≤ ${b[2][0]}m`,
@@ -130,80 +130,45 @@ function miniTile(g: 'A' | 'B' | 'C' | 'D' | 'F'): string {
 function fmtWait(h: number | null): string {
   return h === null ? '0' : `${h.toFixed(1)}m`;
 }
+function exampleRow(
+  t: typeof dalyTrip,
+  trip: string,
+  meta: string,
+  wait = `${fmtWait(t.combined.summary.weekdayHEff)} / ${fmtWait(t.combined.summary.weekendHEff)}`,
+  condense = false,
+) {
+  return {
+    href: `/trip/${t.originSlug}/${t.destSlug}`,
+    trip,
+    meta: `${Math.round(t.distanceKm)} km · ${meta}`,
+    wait,
+    badge: renderBadgeHtml({
+      wd: t.combined.summary.weekdayGrade,
+      we: t.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+      ...(condense ? {condense: true} : {}),
+    }),
+  };
+}
 const examples = [
-  {
-    href: tokyoHref,
-    trip: 'Tokyo → Shin-Osaka',
-    meta: `${Math.round(tokyoTrip.distanceKm)} km · Inter-City`,
-    wait: `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
-    badge: renderBadgeHtml({
-      wd: tokyoTrip.combined.summary.weekdayGrade,
-      we: tokyoTrip.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
-      condense: true,
-    }),
-  },
-  {
-    href: `/trip/${dalyTrip.originSlug}/${dalyTrip.destSlug}`,
-    trip: 'Embarcadero → Daly City',
-    meta: `${Math.round(dalyTrip.distanceKm)} km · Urban`,
-    wait: `${fmtWait(dalyTrip.combined.summary.weekdayHEff)} / ${fmtWait(dalyTrip.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({
-      wd: dalyTrip.combined.summary.weekdayGrade,
-      we: dalyTrip.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
-    }),
-  },
-  {
-    href: `/trip/${mlbrEmbr.originSlug}/${mlbrEmbr.destSlug}`,
-    trip: 'Millbrae → SF Embarcadero',
-    meta: `${Math.round(mlbrEmbr.distanceKm)} km · Regional`,
-    wait: `${fmtWait(mlbrEmbr.combined.summary.weekdayHEff)} / ${fmtWait(mlbrEmbr.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({
-      wd: mlbrEmbr.combined.summary.weekdayGrade,
-      we: mlbrEmbr.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
-    }),
-  },
-  {
-    href: `/trip/${nypPhl.originSlug}/${nypPhl.destSlug}`,
-    trip: 'NY Moynihan → Philadelphia',
-    meta: `${Math.round(nypPhl.distanceKm)} km · Inter-City`,
-    wait: `${fmtWait(nypPhl.combined.summary.weekdayHEff)} / ${fmtWait(nypPhl.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({
-      wd: nypPhl.combined.summary.weekdayGrade,
-      we: nypPhl.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
-    }),
-  },
-  {
-    href: `/trip/${mlbrPalo.originSlug}/${mlbrPalo.destSlug}`,
-    trip: 'Millbrae → Palo Alto',
-    meta: `${Math.round(mlbrPalo.distanceKm)} km · Regional`,
-    wait: `${fmtWait(mlbrPalo.combined.summary.weekdayHEff)} / ${fmtWait(mlbrPalo.combined.summary.weekendHEff)}`,
-    badge: renderBadgeHtml({
-      wd: mlbrPalo.combined.summary.weekdayGrade,
-      we: mlbrPalo.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
-    }),
-  },
-  {
-    href: `/trip/${mlbrBway.originSlug}/${mlbrBway.destSlug}`,
-    trip: 'Millbrae → Broadway*',
-    meta: `${Math.round(mlbrBway.distanceKm)} km · Urban`,
-    wait: `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
-    badge: renderBadgeHtml({
-      wd: mlbrBway.combined.summary.weekdayGrade,
-      we: mlbrBway.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
-    }),
-  },
+  exampleRow(
+    tokyoTrip,
+    'Tokyo → Shin-Osaka',
+    'Inter-City',
+    `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
+    true,
+  ),
+  exampleRow(dalyTrip, 'Embarcadero → Daly City', 'Urban'),
+  exampleRow(mlbrEmbr, 'Millbrae → SF Embarcadero', 'Regional'),
+  exampleRow(nypPhl, 'NY Moynihan → Philadelphia', 'Inter-City'),
+  exampleRow(mlbrPalo, 'Millbrae → Palo Alto', 'Regional'),
+  exampleRow(
+    mlbrBway,
+    'Millbrae → Broadway*',
+    'Urban',
+    `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
+  ),
 ];
 ---
 
@@ -421,12 +386,14 @@ const examples = [
             <div class="formula-panel">
               Each transfer adds a discomfort penalty{' '}
               <code>
-                P_xfer = max(P_hub(u), P_hub(v)) + round(0.5 × walk_min) + (2m
-                if cross_agency)
+                P_xfer = max(P_hub(u), P_hub(v)) + round(1.0 × walk_min) +
+                cross_agency + hop_friction
               </code>{' '}
               (with same-feed hub penalties{' '}
-              <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code> and direct rides
-              having <code>P_xfer = 0m</code>), giving generalized arrival{' '}
+              <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code>, cross-agency{' '}
+              <code>+5m</code> open / <code>+9m</code> gated or fare-class,
+              progressive hop friction <code>+0m / +4m / +8m</code>, and direct
+              rides having <code>P_xfer = 0m</code>), giving generalized arrival{' '}
               <code>eff_arr = arr + P_xfer</code>. Itinerary <var>a</var> is
               discarded if a later departure <var>b</var> exists with{' '}
               <code>dep(b) ≥ dep(a)</code> and{' '}
@@ -811,7 +778,8 @@ const examples = [
       <div class="web-card about-drawer">
         <div class="about-drawer-links">
           <a href="/spec" class="link">
-            Formal Specification (v0.3) <span aria-hidden="true">→</span>
+            Formal Specification (v{SPEC_VERSION}){' '}
+            <span aria-hidden="true">→</span>
           </a>
           <span aria-hidden="true">·</span>
           <a href="/agencies" class="link">

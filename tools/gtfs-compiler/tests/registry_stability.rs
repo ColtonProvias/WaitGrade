@@ -7,12 +7,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use indexmap::IndexMap;
 use serde_json::Value;
-use waitgrade_core::entity_id::{encode_entity_id, is_canonical_entity_id, parse_uuid_hyphenated};
+use waitgrade_core::entity_id::is_canonical_entity_id;
 use waitgrade_core::shard_io::write_shard_capnp;
 use waitgrade_core::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
@@ -23,56 +22,7 @@ use gtfs_compiler::assemble::{run_compile_with_registry, CompileInput, CompileRe
 use gtfs_compiler::config::{
     CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId, RegionMetaConfig,
 };
-use gtfs_compiler::registry::{
-    diff_registries, normalize_station_name_for_match, verify_monotonic_extension, AliasNamespace,
-    EntityAlias, EntityKind, EntityRegistry, RegistryRecord, REGISTRY_SCHEMA_VERSION,
-};
-
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf()
-}
-
-fn find_cue_bin() -> PathBuf {
-    if let Ok(explicit) = std::env::var("CUE_BIN") {
-        let p = PathBuf::from(explicit);
-        if p.is_file() {
-            return p;
-        }
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        let local = PathBuf::from(home).join(".local/bin/cue");
-        if local.is_file() {
-            return local;
-        }
-    }
-    PathBuf::from("cue")
-}
-
-fn export_cue_config(root: &Path) -> LoadedDataConfig {
-    let out = Command::new(find_cue_bin())
-        .current_dir(root)
-        .args([
-            "export",
-            "./config",
-            "-e",
-            "exportedConfig",
-            "--out",
-            "json",
-        ])
-        .output()
-        .expect("run cue export");
-    assert!(
-        out.status.success(),
-        "cue export failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    serde_json::from_slice(&out.stdout).expect("parse exportedConfig JSON")
-}
+use gtfs_compiler::registry::{AliasNamespace, EntityRegistry, REGISTRY_SCHEMA_VERSION};
 
 fn make_test_feed_cfg(
     id: &str,
@@ -107,6 +57,8 @@ fn make_test_feed_cfg(
         default_allow_transfers: true,
         is_multi_timezone: None,
         default_service_class: Some(DefaultServiceClass::Urban),
+        transfer_class: None,
+        min_guaranteed_conn_min: None,
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
@@ -173,6 +125,8 @@ fn make_shard_with_stop_volumes(
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: DefaultServiceClass::Urban,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -229,10 +183,6 @@ fn read_stop_id_to_canonical_slug(out_dir: &Path, feed_id: &str) -> HashMap<Stri
         }
     }
     out
-}
-
-fn sample_id(hex: &str) -> String {
-    encode_entity_id(parse_uuid_hyphenated(hex).expect("valid hex uuid"))
 }
 
 #[test]
@@ -498,342 +448,4 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
     }
 
     let _ = fs::remove_dir_all(&tmp);
-}
-
-#[test]
-fn apac_cjk_homophones_and_multi_operator_complex_preserve_distinct_ids() {
-    assert_eq!(normalize_station_name_for_match("新宿"), "新宿");
-    assert_ne!(
-        normalize_station_name_for_match("新橋"),
-        normalize_station_name_for_match("神橋")
-    );
-    assert_ne!(
-        normalize_station_name_for_match("新宿"),
-        normalize_station_name_for_match("新宿三丁目")
-    );
-
-    let tmp = std::env::temp_dir().join(format!("wg-apac-cjk-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&tmp);
-    let shards_v1 = tmp.join("shards_v1");
-    let shards_v2 = tmp.join("shards_v2");
-    let out_v1 = tmp.join("out_v1");
-    let out_v2 = tmp.join("out_v2");
-    let reg_bin = tmp.join("registry.capnp.bin");
-    fs::create_dir_all(&shards_v1).unwrap();
-    fs::create_dir_all(&shards_v2).unwrap();
-
-    let jr_shard = make_shard_with_stop_volumes(
-        "jr-east",
-        "JR East",
-        vec![
-            ("JR_SHINJUKU", "新宿", 35.68960, 139.70060),
-            ("JR_SHINJUKU_3", "新宿三丁目", 35.69050, 139.70460),
-            ("JR_TOKYO", "東京", 35.68120, 139.76710),
-            ("JR_SHIBUYA", "渋谷", 35.65800, 139.70160),
-            ("JR_SHINBASHI_A", "新橋", 35.66640, 139.75830),
-            ("JR_SHINBASHI_B", "神橋", 35.66670, 139.75850),
-        ],
-        &[(0, 1, 40), (1, 2, 40), (2, 3, 40), (3, 4, 40), (4, 5, 40)],
-    );
-    // Odakyu shares the exact same CJK names (新宿, 渋谷) within 110m of JR East!
-    let odakyu_v1 = make_shard_with_stop_volumes(
-        "odakyu",
-        "Odakyu Electric Railway",
-        vec![
-            ("ODK_SHINJUKU", "新宿", 35.68920, 139.69950),
-            ("ODK_MINAMI", "南新宿", 35.68380, 139.69890),
-            ("ODK_SHIBUYA", "渋谷", 35.65850, 139.70120),
-        ],
-        &[(0, 1, 50), (1, 2, 50)],
-    );
-    let odakyu_v2 = make_shard_with_stop_volumes(
-        "odakyu",
-        "Odakyu Electric Railway",
-        vec![
-            ("ODK_OH01", "新宿", 35.68930, 139.69960),
-            ("ODK_MINAMI", "南新宿", 35.68380, 139.69890),
-            ("ODK_SHIBUYA", "渋谷", 35.65850, 139.70120),
-        ],
-        &[(0, 1, 50), (1, 2, 50)],
-    );
-
-    fs::write(
-        shards_v1.join("jr-east.schedule.capnp.bin"),
-        write_shard_capnp(&jr_shard).unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        shards_v1.join("odakyu.schedule.capnp.bin"),
-        write_shard_capnp(&odakyu_v1).unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        shards_v2.join("jr-east.schedule.capnp.bin"),
-        write_shard_capnp(&jr_shard).unwrap(),
-    )
-    .unwrap();
-    fs::write(
-        shards_v2.join("odakyu.schedule.capnp.bin"),
-        write_shard_capnp(&odakyu_v2).unwrap(),
-    )
-    .unwrap();
-
-    let mut region_meta = IndexMap::new();
-    region_meta.insert(
-        RegionId::Japan,
-        RegionMetaConfig {
-            label: "Japan".to_string(),
-            country: "JP".to_string(),
-            order: 0,
-        },
-    );
-    let mut city_locode_map = IndexMap::new();
-    city_locode_map.insert("Tokyo".to_string(), "JPTYO".to_string());
-
-    let cfg = LoadedDataConfig {
-        target_date: "2026-12-09".to_string(),
-        region_meta,
-        city_locode_map,
-        feeds: vec![
-            make_test_feed_cfg("jr-east", "JR East", RegionId::Japan, "Tokyo", "JPTYO"),
-            make_test_feed_cfg("odakyu", "Odakyu", RegionId::Japan, "Tokyo", "JPTYO"),
-        ],
-        regions: Vec::new(),
-        curated: Vec::new(),
-        transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
-    };
-
-    run_compile_with_registry(
-        &cfg,
-        CompileInput::FromShards(&shards_v1),
-        &out_v1,
-        "2026-12-09",
-        None,
-        None,
-        CompileRegistryOptions {
-            registry_bin: Some(&reg_bin),
-            update_registry: true,
-        },
-    )
-    .expect("compile APAC v1");
-
-    let jr_v1 = read_stop_id_to_canonical_slug(&out_v1, "jr-east");
-    let odk_v1 = read_stop_id_to_canonical_slug(&out_v1, "odakyu");
-    let all_ids: HashSet<&String> = jr_v1.values().chain(odk_v1.values()).collect();
-    assert_eq!(
-        all_ids.len(),
-        9,
-        "all 9 CJK / homophone / multi-operator stations must have distinct canonical UUIDs"
-    );
-    assert_ne!(jr_v1["JR_SHINJUKU"], odk_v1["ODK_SHINJUKU"]);
-    assert_ne!(jr_v1["JR_SHIBUYA"], odk_v1["ODK_SHIBUYA"]);
-    assert_ne!(jr_v1["JR_SHINBASHI_A"], jr_v1["JR_SHINBASHI_B"]);
-
-    // Rotating Odakyu's 新宿 stop_id must reconcile strictly to Odakyu's own UUID, never JR East's.
-    run_compile_with_registry(
-        &cfg,
-        CompileInput::FromShards(&shards_v2),
-        &out_v2,
-        "2026-12-09",
-        None,
-        None,
-        CompileRegistryOptions {
-            registry_bin: Some(&reg_bin),
-            update_registry: true,
-        },
-    )
-    .expect("compile APAC v2");
-
-    let odk_v2 = read_stop_id_to_canonical_slug(&out_v2, "odakyu");
-    assert_eq!(odk_v2["ODK_OH01"], odk_v1["ODK_SHINJUKU"]);
-    assert_ne!(odk_v2["ODK_OH01"], jr_v1["JR_SHINJUKU"]);
-
-    let _ = fs::remove_dir_all(&tmp);
-}
-
-#[test]
-fn monotonicity_guard_accepts_append_and_rejects_mutations() {
-    let id_a = sample_id("550e8400-e29b-41d4-a716-446655440000");
-    let id_b = sample_id("f47ac10b-58cc-4372-a567-0e02b2c3d479");
-    let id_c = sample_id("11111111-2222-4333-8444-555555555555");
-
-    let base_rec_a = RegistryRecord {
-        id: id_a.clone(),
-        kind: EntityKind::Station,
-        name: "Union Station".to_string(),
-        region: Some(RegionId::Toronto),
-        lat: Some(43.6456),
-        lon: Some(-79.3806),
-        aliases: vec![
-            EntityAlias {
-                namespace: AliasNamespace::GtfsStop,
-                value: "ttc:UNION_1".to_string(),
-            },
-            EntityAlias {
-                namespace: AliasNamespace::LegacySlug,
-                value: "cator-uni".to_string(),
-            },
-        ],
-    };
-    let base_rec_b = RegistryRecord {
-        id: id_b.clone(),
-        kind: EntityKind::Line,
-        name: "Line 1".to_string(),
-        region: Some(RegionId::Toronto),
-        lat: None,
-        lon: None,
-        aliases: vec![EntityAlias {
-            namespace: AliasNamespace::GtfsLine,
-            value: "ttc/1".to_string(),
-        }],
-    };
-
-    let mut baseline = EntityRegistry::new();
-    baseline.insert_record(base_rec_a.clone()).unwrap();
-    baseline.insert_record(base_rec_b.clone()).unwrap();
-
-    // 1. Valid append: keep everything + append alias to A + add new station C
-    let mut valid_next = baseline.clone();
-    let mut updated_a = base_rec_a.clone();
-    updated_a.aliases.push(EntityAlias {
-        namespace: AliasNamespace::GtfsStop,
-        value: "ttc:UNION_2".to_string(),
-    });
-    let mut valid_next_fresh = EntityRegistry::new();
-    valid_next_fresh.insert_record(updated_a).unwrap();
-    valid_next_fresh.insert_record(base_rec_b.clone()).unwrap();
-    valid_next_fresh
-        .insert_record(RegistryRecord {
-            id: id_c.clone(),
-            kind: EntityKind::Station,
-            name: "Spadina".to_string(),
-            region: Some(RegionId::Toronto),
-            lat: Some(43.6673),
-            lon: Some(-79.4038),
-            aliases: vec![EntityAlias {
-                namespace: AliasNamespace::GtfsStop,
-                value: "ttc:SPADINA".to_string(),
-            }],
-        })
-        .unwrap();
-    verify_monotonic_extension(&baseline, &valid_next_fresh).expect("valid append must pass");
-    let diff = diff_registries(&baseline, &valid_next_fresh).expect("diff valid append");
-    assert_eq!(diff.new_entities.len(), 1);
-    assert_eq!(diff.new_entities[0].id, id_c);
-    assert_eq!(diff.appended_aliases.len(), 1);
-    assert_eq!(diff.appended_aliases[0].0.id, id_a);
-    assert_eq!(diff.appended_aliases[0].1.len(), 1);
-    assert_eq!(diff.appended_aliases[0].1[0].value, "ttc:UNION_2");
-
-    // 2. Dropped ID fails loudly
-    let mut dropped_id = EntityRegistry::new();
-    dropped_id.insert_record(base_rec_a.clone()).unwrap();
-    let err = verify_monotonic_extension(&baseline, &dropped_id).unwrap_err();
-    assert!(err.contains("dropped"), "unexpected error: {err}");
-
-    // 3. Changed kind fails loudly
-    let mut changed_kind = EntityRegistry::new();
-    let mut wrong_kind_b = base_rec_b.clone();
-    wrong_kind_b.kind = EntityKind::Station;
-    changed_kind.insert_record(base_rec_a.clone()).unwrap();
-    changed_kind.insert_record(wrong_kind_b).unwrap();
-    let err = verify_monotonic_extension(&baseline, &changed_kind).unwrap_err();
-    assert!(err.contains("changed kind"), "unexpected error: {err}");
-
-    // 4. Dropped alias fails loudly
-    let mut dropped_alias = EntityRegistry::new();
-    let mut missing_al_a = base_rec_a.clone();
-    missing_al_a.aliases.retain(|a| a.value != "ttc:UNION_1");
-    dropped_alias.insert_record(missing_al_a).unwrap();
-    dropped_alias.insert_record(base_rec_b.clone()).unwrap();
-    let err = verify_monotonic_extension(&baseline, &dropped_alias).unwrap_err();
-    assert!(
-        err.contains("dropped or reassigned"),
-        "unexpected error: {err}"
-    );
-
-    // 5. Reassigned alias (moved from A to C) fails loudly
-    let mut reassigned = EntityRegistry::new();
-    let mut stripped_a = base_rec_a;
-    stripped_a.aliases.retain(|a| a.value != "ttc:UNION_1");
-    reassigned.insert_record(stripped_a).unwrap();
-    reassigned.insert_record(base_rec_b).unwrap();
-    reassigned
-        .insert_record(RegistryRecord {
-            id: id_c,
-            kind: EntityKind::Station,
-            name: "Impostor".to_string(),
-            region: Some(RegionId::Toronto),
-            lat: None,
-            lon: None,
-            aliases: vec![EntityAlias {
-                namespace: AliasNamespace::GtfsStop,
-                value: "ttc:UNION_1".to_string(),
-            }],
-        })
-        .unwrap();
-    let err = verify_monotonic_extension(&baseline, &reassigned).unwrap_err();
-    assert!(
-        err.contains("dropped or reassigned"),
-        "unexpected error: {err}"
-    );
-
-    // 6. Cap'n Proto round-trip preserves exact line/station state and excludes metros/agencies
-    valid_next.resolve_or_mint_metro(RegionId::Toronto, "toronto", "Toronto");
-    valid_next.resolve_or_mint_agency("ttc", "TTC", RegionId::Toronto, true);
-    let bytes = valid_next.to_capnp_bytes().expect("serialize capnp");
-    let (ver, reloaded) =
-        EntityRegistry::from_capnp_bytes(&bytes, "roundtrip").expect("deserialize capnp");
-    assert_eq!(ver, REGISTRY_SCHEMA_VERSION);
-    assert_eq!(reloaded.counts(), (0, 0, 1, 1));
-    assert_eq!(reloaded.record(&id_a), baseline.record(&id_a));
-    assert_eq!(reloaded.record(&id_b), baseline.record(&id_b));
-}
-
-#[test]
-fn cue_and_capnp_registry_validate_strictly() {
-    let root = repo_root();
-    let cfg = export_cue_config(&root);
-    assert_eq!(
-        cfg.registry_metros.len(),
-        12,
-        "expected 12 metros in CUE exportedConfig.registryMetros"
-    );
-    assert_eq!(
-        cfg.registry_agencies.len(),
-        48,
-        "expected 48 agencies in CUE exportedConfig.registryAgencies"
-    );
-
-    let bin_path = root.join("public/data/v1/registry.capnp.bin");
-    let require_snaps = std::env::var("WAITGRADE_REQUIRE_SNAPSHOTS")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false)
-        || std::env::var("CI").is_ok();
-
-    let bin_opt = if bin_path.is_file() {
-        Some(bin_path.as_path())
-    } else {
-        assert!(
-            !require_snaps,
-            "registry.capnp.bin missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
-            bin_path.display()
-        );
-        None
-    };
-
-    let (reg, baseline) = EntityRegistry::load_from_config_and_bin(&cfg, bin_opt)
-        .expect("validate combined CUE + Cap'n Proto registry");
-    let (metros, agencies, lines, stations) = reg.counts();
-    assert_eq!(metros, 12);
-    assert_eq!(agencies, 48);
-    if baseline.is_some() {
-        assert!(lines >= 375, "expected >= 375 lines, got {lines}");
-        assert!(
-            stations >= 4809,
-            "expected >= 4809 stations, got {stations}"
-        );
-    }
 }

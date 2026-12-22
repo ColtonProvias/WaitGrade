@@ -8,6 +8,7 @@ use crate::headway::{
 };
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
 use crate::service_lines::normalized_service_from_record;
+use crate::service_lines::sanitize_service_id_key;
 use crate::shard_io::{
     shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL,
     STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP,
@@ -15,6 +16,10 @@ use crate::shard_io::{
 use crate::tiers::{
     compute_best_by_tier, display_grade_rank, format_weekend_grade, pick_worse_day, slugify_city,
     tier_for_distance,
+};
+use crate::transfer_policy::{
+    format_same_feed_calculation_note, missed_connection_risk_tenths, same_feed_transfer_window,
+    should_suppress_transfers_for_direct_dominance,
 };
 use crate::types::{
     BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
@@ -24,16 +29,6 @@ use crate::types::{
 };
 
 pub const DEFAULT_TRANSFER_UPGRADE_LIMIT: usize = 12;
-
-#[inline]
-fn same_feed_max_transfer_wait_min(tier: DistanceTier) -> f64 {
-    match tier {
-        DistanceTier::Urban => 15.0,
-        DistanceTier::Regional => 30.0,
-        DistanceTier::InterCity => 45.0,
-        DistanceTier::LongDistance => 60.0,
-    }
-}
 
 #[inline]
 fn shift_dep_arr_min(dep_min: f64, arr_min: f64, delta_min: f64) -> (f64, f64) {
@@ -295,7 +290,7 @@ fn eval_shard_day(
         f64::INFINITY
     };
     let has_finite_cap = max_xfer_dur.is_finite();
-    let max_wait = same_feed_max_transfer_wait_min(tier);
+    let (min_buf, max_wait) = same_feed_transfer_window(shard, tier);
 
     if allow_transfers && !orig_pats.is_empty() && !dest_pats.is_empty() {
         struct OrigSlotMeta {
@@ -535,7 +530,7 @@ fn eval_shard_day(
                     let Some(&min_leg2) = candidate_hub_min_leg2.get(&slot.h) else {
                         continue;
                     };
-                    if has_finite_cap && slot.min_dur1 + 2.0 + min_leg2 > max_xfer_dur + 0.2 {
+                    if has_finite_cap && slot.min_dur1 + min_buf + min_leg2 > max_xfer_dur + 0.2 {
                         continue;
                     }
                     let hub_pen = if disable_transfer_penalty {
@@ -544,7 +539,7 @@ fn eval_shard_day(
                         shard.derived.hub_transfer_penalty[slot.h] as f64
                     };
                     if slot.max_rem_direct.is_finite()
-                        && slot.max_rem_direct + 0.2 <= 2.0 + min_leg2 + hub_pen
+                        && slot.max_rem_direct + 0.2 <= min_buf + min_leg2 + hub_pen
                     {
                         continue;
                     }
@@ -575,11 +570,13 @@ fn eval_shard_day(
                             .map(|&a| a as f64 / 10.0);
                         let arr_h_t = t0_t + view.offset_tenths(arr_off_idx, j);
                         let arr_h = arr_h_t as f64 / 10.0;
-                        if has_finite_cap && (arr_h - dep_o) + 2.0 + min_leg2 - 0.2 > max_xfer_dur {
+                        if has_finite_cap
+                            && (arr_h - dep_o) + min_buf + min_leg2 - 0.2 > max_xfer_dur
+                        {
                             continue;
                         }
                         if let Some(d_arr) = direct_arr {
-                            if arr_h + 2.0 + min_leg2 + hub_pen - 0.2 >= d_arr {
+                            if arr_h + min_buf + min_leg2 + hub_pen - 0.2 >= d_arr {
                                 continue;
                             }
                         }
@@ -707,14 +704,15 @@ fn eval_shard_day(
                             None => (f64::INFINITY, f64::INFINITY, false),
                         },
                     };
-                    if has_finite_cap && (l1.arr_h - l1.dep_o) + 2.0 + min_leg2 - 0.2 > max_xfer_dur
+                    if has_finite_cap
+                        && (l1.arr_h - l1.dep_o) + min_buf + min_leg2 - 0.2 > max_xfer_dur
                     {
                         continue;
                     }
-                    if l1.arr_h + 2.0 + min_leg2 + hub_pen - 0.2 >= cur_best_eff {
+                    if l1.arr_h + min_buf + min_leg2 + hub_pen - 0.2 >= cur_best_eff {
                         continue;
                     }
-                    let min_dep = l1.arr_h + 2.0;
+                    let min_dep = l1.arr_h + min_buf;
                     while k0 < leg2s_raw.len() && leg2s_raw[k0].dep_h < min_dep {
                         k0 += 1;
                     }
@@ -729,7 +727,18 @@ fn eval_shard_day(
                             && l2.arr_d > l1.dep_o
                             && (l2.arr_d - l1.dep_o) <= max_xfer_dur
                         {
-                            let cand_eff = l2.arr_d + hub_pen;
+                            let wait_m = (l2.dep_h - l1.arr_h).max(0.0);
+                            let h_next = leg2s_raw
+                                .get(k + 1)
+                                .map(|n| n.dep_h - l2.dep_h)
+                                .filter(|&g| g > 0.0);
+                            let risk_m = if disable_transfer_penalty {
+                                0.0
+                            } else {
+                                missed_connection_risk_tenths(wait_m, h_next, false) as f64 / 10.0
+                            };
+                            let pen_m = hub_pen + risk_m;
+                            let cand_eff = l2.arr_d + pen_m;
                             let is_better = if best_is_direct {
                                 cand_eff < best_eff - 1e-9
                             } else {
@@ -747,7 +756,7 @@ fn eval_shard_day(
                                         dep_o: l1.dep_o,
                                         arr_min: l2.arr_d,
                                         eff_arr: cand_eff,
-                                        transfer_penalty_min: hub_pen,
+                                        transfer_penalty_min: pen_m,
                                         r1_idx: l1.r_idx,
                                         r2_idx: l2.r_idx,
                                         o_stop_idx: l1.o_stop_idx,
@@ -1155,9 +1164,21 @@ pub fn evaluate_trip_across_shards(
         (m_dir, m_all, kept_all)
     };
 
-    let (wd_dir, wd_xfer, wd_kept) = pool_day(|r| &r.weekday);
-    let (sat_dir, sat_xfer, sat_kept) = pool_day(|r| &r.saturday);
-    let (sun_dir, sun_xfer, sun_kept) = pool_day(|r| &r.sunday);
+    let (wd_dir, mut wd_xfer, mut wd_kept) = pool_day(|r| &r.weekday);
+    let (sat_dir, mut sat_xfer, mut sat_kept) = pool_day(|r| &r.saturday);
+    let (sun_dir, mut sun_xfer, mut sun_kept) = pool_day(|r| &r.sunday);
+    if should_suppress_transfers_for_direct_dominance(
+        wd_dir.display_grade,
+        wd_dir.h_eff,
+        wd_xfer.h_eff,
+    ) {
+        wd_xfer = wd_dir.clone();
+        sat_xfer = sat_dir.clone();
+        sun_xfer = sun_dir.clone();
+        wd_kept.retain(|it| it.is_direct);
+        sat_kept.retain(|it| it.is_direct);
+        sun_kept.retain(|it| it.is_direct);
+    }
     let comb_summary = build_od_summary(
         &wd_xfer,
         &sat_xfer,
@@ -1742,26 +1763,17 @@ pub fn evaluate_trip_across_shards(
                         direct_only_summary.weekend_h_eff,
                     ),
                 };
-                let mix_desc = if direct_cnt > 0 {
-                    let dir_wait = dir_wait_opt
-                        .map(|h| format!(" · {:.1}m", h))
-                        .unwrap_or_default();
-                    format!(
-                        "{direct_cnt} direct + {xfer_cnt} 1-transfer {day_ctx} departures (direct alone: {dir_tag} {dir_grade}{dir_wait})"
-                    )
-                } else {
-                    format!(
-                        "{xfer_cnt} timed 1-transfer {day_ctx} departures (no direct service)"
-                    )
-                };
-                let pen_desc = if tr.hub_pen_min > 0 {
-                    format!("+{}m station transfer penalty", tr.hub_pen_min)
-                } else {
-                    "0m transfer penalty".to_string()
-                };
-                let max_wait_i = same_feed_max_transfer_wait_min(tier) as i64;
-                let calculation_note = format!(
-                    "Combined {mix_desc} using timed 2–{max_wait_i}m connections {hub_desc} ({pen_desc} added to generalized arrivals during schedule comparison; physical ride durations remain unmodified)."
+                let calculation_note = format_same_feed_calculation_note(
+                    evals[0].shard,
+                    tier,
+                    direct_cnt,
+                    xfer_cnt,
+                    day_ctx,
+                    dir_tag,
+                    dir_grade,
+                    dir_wait_opt,
+                    &hub_desc,
+                    tr.hub_pen_min,
                 );
 
                 TransferSummary {
@@ -1842,27 +1854,6 @@ pub(crate) fn sanitize_lower_alnum_dash(s: &str) -> String {
         "line".to_string()
     } else {
         out
-    }
-}
-
-fn sanitize_service_id_key(s: &str) -> String {
-    let mut mapped = String::with_capacity(s.len());
-    let mut in_bad = false;
-    for ch in s.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
-            mapped.push(ch);
-            in_bad = false;
-        } else if !in_bad {
-            mapped.push('-');
-            in_bad = true;
-        }
-    }
-    let trimmed = mapped.strip_prefix('-').unwrap_or(&mapped);
-    let trimmed = trimmed.strip_suffix('-').unwrap_or(trimmed);
-    if trimmed.is_empty() {
-        "line".to_string()
-    } else {
-        trimmed.to_string()
     }
 }
 
