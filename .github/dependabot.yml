@@ -1,0 +1,44 @@
+# Weekly dependency updates with a 7-day cooldown on new releases
+# (security updates are never delayed). For npm and Cargo, minor and patch
+# updates are grouped into one pull request and major updates arrive
+# individually; GitHub Actions updates are grouped into one pull request.
+version: 2
+updates:
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-patch:
+        update-types: ['minor', 'patch']
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+
+  - package-ecosystem: 'cargo'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
+    groups:
+      cargo-minor-patch:
+        update-types: ['minor', 'patch']
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
