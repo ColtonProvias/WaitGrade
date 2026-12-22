@@ -105,6 +105,10 @@ pub struct LineDirectionStops {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineReportSnapshot {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub entity_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agency_entity_id: String,
     pub feed_id: String,
     pub name: String,
     pub agency_name: String,
@@ -158,6 +162,8 @@ pub struct LineReportSnapshot {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgencyLineSummary {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub entity_id: String,
     pub line_slug: String,
     pub short_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,6 +226,8 @@ pub struct AgencyReportHealth {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgencyReportSnapshot {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub entity_id: String,
     pub feed_id: String,
     pub name: String,
     pub agency_name: String,
@@ -1434,6 +1442,7 @@ pub fn evaluate_agency_reports_from_shard(
             let regular_stop_count = n_stops.saturating_sub(excluded_stop_count);
 
             line_summaries.push(AgencyLineSummary {
+                entity_id: String::new(),
                 line_slug: line_slug.clone(),
                 short_name: item.norm.short_name.clone(),
                 long_name: item.norm.long_name.clone(),
@@ -1468,6 +1477,8 @@ pub fn evaluate_agency_reports_from_shard(
             });
 
             line_snapshots.push(LineReportSnapshot {
+                entity_id: String::new(),
+                agency_entity_id: String::new(),
                 feed_id: shard.feed_id.clone(),
                 name: shard.name.clone(),
                 agency_name: input.agency_name.to_string(),
@@ -1580,6 +1591,7 @@ pub fn evaluate_agency_reports_from_shard(
         };
 
         let agency = AgencyReportSnapshot {
+            entity_id: String::new(),
             feed_id: shard.feed_id.clone(),
             name: shard.name.clone(),
             agency_name: input.agency_name.to_string(),

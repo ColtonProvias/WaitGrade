@@ -398,10 +398,21 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
       }
     });
 
-    it('unites BART & Caltrain on /station/ussfo-mlbr and separates tiers on Shinkansen & NEC', () => {
+    it('unites BART & Caltrain on Millbrae and separates tiers on Shinkansen & NEC', async () => {
+      const {resolveStationInIndex} =
+        await import('../src/data/edge-aliases.js');
+      const index = JSON.parse(
+        readFileSync(join(DATA_V1_ROOT, 'index.json'), 'utf-8'),
+      ) as SiteIndex;
+      const slugOf = (alias: string): string => {
+        const hit = resolveStationInIndex(index, alias);
+        expect(hit, `missing station ${alias}`).not.toBeNull();
+        return hit ? hit.slug : alias;
+      };
+
       const millbrae = JSON.parse(
         readFileSync(
-          join(DATA_V1_ROOT, 'stations', 'ussfo-mlbr.json'),
+          join(DATA_V1_ROOT, 'stations', `${slugOf('ussfo-mlbr')}.json`),
           'utf-8',
         ),
       ) as StationHubSnapshot;
@@ -414,24 +425,29 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
       ]);
       expect(
         millbrae.destinations.some(
-          (d) => d.operator === 'BART' && d.destSlug === 'ussfo-embr',
+          (d) => d.operator === 'BART' && d.destSlug === slugOf('ussfo-embr'),
         ),
       ).toBe(true);
       expect(
         millbrae.destinations.some(
-          (d) => d.operator === 'Caltrain' && d.destSlug === 'ussjc-pao',
+          (d) =>
+            d.operator === 'Caltrain' && d.destSlug === slugOf('ussjc-pao'),
         ),
       ).toBe(true);
 
       const broadwayRow = millbrae.destinations.find(
-        (d) => d.destSlug === 'ussfo-bway',
+        (d) => d.destSlug === slugOf('ussfo-bway'),
       );
       expect(broadwayRow?.wdGrade).toBe('—');
       expect(broadwayRow?.weGrade).toBe('F');
 
       const tokyoTrip = JSON.parse(
         readFileSync(
-          join(DATA_V1_ROOT, 'trips', 'jptyo-tyo__jposa-sos.json'),
+          join(
+            DATA_V1_ROOT,
+            'trips',
+            `${slugOf('jptyo-tyo')}__${slugOf('jposa-sos')}.json`,
+          ),
           'utf-8',
         ),
       ) as TripSnapshot;
@@ -449,7 +465,11 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
 
       const kyotoTokyoTrip = JSON.parse(
         readFileSync(
-          join(DATA_V1_ROOT, 'trips', 'jpkyo-kyo__jptyo-tyo.json'),
+          join(
+            DATA_V1_ROOT,
+            'trips',
+            `${slugOf('jpkyo-kyo')}__${slugOf('jptyo-tyo')}.json`,
+          ),
           'utf-8',
         ),
       ) as TripSnapshot;
@@ -466,7 +486,11 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
 
       const nypPhl = JSON.parse(
         readFileSync(
-          join(DATA_V1_ROOT, 'trips', 'usnyc-nyp__usphl-phl.json'),
+          join(
+            DATA_V1_ROOT,
+            'trips',
+            `${slugOf('usnyc-nyp')}__${slugOf('usphl-phl')}.json`,
+          ),
           'utf-8',
         ),
       ) as TripSnapshot;
@@ -627,11 +651,22 @@ describe.skipIf(
     expect(rankGradeWithDash(mainline.hubsWdGrade)).toBeGreaterThanOrEqual(
       rankGradeWithDash(mainline.floorWdGrade),
     );
-    const broadway = mainline.stops.find((s) => s.stopSlug === 'ussfo-bway');
+    const index = JSON.parse(
+      readFileSync(join(DATA_V1_ROOT, 'index.json'), 'utf-8'),
+    ) as SiteIndex;
+    const bwaySlug =
+      index.stations.find(
+        (s) => s.slug === 'ussfo-bway' || s.aliases?.includes('ussfo-bway'),
+      )?.slug ?? 'ussfo-bway';
+    const gilroySlug =
+      index.stations.find(
+        (s) => s.slug === 'ussjc-gilroy' || s.aliases?.includes('ussjc-gilroy'),
+      )?.slug ?? 'ussjc-gilroy';
+    const broadway = mainline.stops.find((s) => s.stopSlug === bwaySlug);
     expect(broadway?.wdGrade).toBe('—');
     expect(broadway?.excludedFromWdFloor).toBe(true);
     expect(broadway?.isPartWeek).toBe(true);
-    const gilroy = mainline.stops.find((s) => s.stopSlug === 'ussjc-gilroy');
+    const gilroy = mainline.stops.find((s) => s.stopSlug === gilroySlug);
     if (gilroy) {
       expect(gilroy.weGrade).toBe('—');
       expect(gilroy.isPartWeek).toBe(true);

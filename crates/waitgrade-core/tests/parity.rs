@@ -135,6 +135,7 @@ struct SiteIndexStation {
     services: Vec<String>,
     feeds: Option<Vec<String>>,
     feed_stops: Option<HashMap<String, Value>>,
+    aliases: Option<Vec<String>>,
     is_featured: Option<bool>,
 }
 
@@ -1229,11 +1230,16 @@ fn v0_3_real_shards_multihop_smoke_when_present() {
     }
     let refs: HashMap<String, &LoadedShard> =
         loaded_map.iter().map(|(k, v)| (k.clone(), v)).collect();
-    let st_by_slug: HashMap<&str, &SiteIndexStation> = index
-        .stations
-        .iter()
-        .map(|s| (s.slug.as_str(), s))
-        .collect();
+    let mut st_by_slug: HashMap<String, &SiteIndexStation> = HashMap::new();
+    for s in &index.stations {
+        st_by_slug.insert(s.slug.clone(), s);
+        st_by_slug.entry(s.code.to_ascii_lowercase()).or_insert(s);
+        if let Some(aliases) = &s.aliases {
+            for al in aliases {
+                st_by_slug.entry(al.to_ascii_lowercase()).or_insert(s);
+            }
+        }
+    }
 
     let to_fs = |st: &SiteIndexStation| -> Vec<(String, Vec<String>)> {
         st.feed_stops

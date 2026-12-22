@@ -304,6 +304,7 @@ export interface StationServiceLine {
 
 /** Unified multi-service station convenience snapshot. */
 export interface StationHubSnapshot {
+  id?: string;
   code: string;
   slug: string;
   name: string;
@@ -386,6 +387,7 @@ export interface AgencyFeedHealth {
 /** Region-level summary entry included in `v1/agencies.json`. */
 export interface AgencyRegionSummary {
   id: RegionId;
+  entityId: string;
   label: string;
   country: 'US' | 'CA' | 'JP' | string;
   order: number;
@@ -397,6 +399,7 @@ export interface AgencyRegionSummary {
 /** Official GTFS agency entry derived at compile time into `v1/agencies.json`. */
 export interface AgencyDirectoryEntry {
   id: string;
+  entityId: string;
   name: string;
   agencyName: string;
   operatorGroup?: string;
@@ -441,6 +444,7 @@ export interface CivicSubmissionLink {
 /** Curated benchmark agency entry derived at compile time into `v1/agencies.json`. */
 export interface CuratedAgencyEntry {
   id: string;
+  entityId: string;
   datasetName: string;
   agencyName: string;
   operatorGroup?: string;
@@ -476,6 +480,7 @@ export interface AgenciesDirectoryData {
 
 /** Per-line convenience, equity spread, and weekend-cliff rollup summary inside {@link AgencyReportSnapshot}. */
 export interface AgencyLineSummary {
+  entityId: string;
   lineSlug: string;
   shortName: string;
   longName?: string;
@@ -511,6 +516,7 @@ export interface AgencyLineSummary {
 
 /** Precomputed agency-wide line frequency and equity report card (`v1/agencies/<feedId>.json`). */
 export interface AgencyReportSnapshot {
+  entityId: string;
   feedId: string;
   name: string;
   agencyName: string;
@@ -580,6 +586,8 @@ export interface LineStopGradeRow {
 
 /** Precomputed line strip-map and stop-by-stop frequency report card (`v1/lines/<feedId>/<lineSlug>.json`). */
 export interface LineReportSnapshot {
+  entityId: string;
+  agencyEntityId: string;
   feedId: string;
   name: string;
   agencyName: string;
@@ -629,6 +637,7 @@ export interface SiteIndex {
   curatedMeta?: CuratedMetaEntry[];
   feedGraph?: Record<string, string[]>;
   stations: Array<{
+    id?: string;
     code: string;
     slug: string;
     name: string;
@@ -943,6 +952,7 @@ export interface GeoIndex {
 
 /** Precompiled station record with coordinates and WaitGrade summary (`v1/geo/<region>.stops.json`). */
 export interface GeoStopEntry {
+  id?: string;
   slug: string;
   code: string;
   name: string;
@@ -1013,4 +1023,30 @@ export interface NearApiResponse {
   barrierCaveat: string;
   stops: NearStopResult[];
   outsideRadiusNearest: NearStopResult[];
+}
+
+/** Canonical agency entry inside `v1/entity-index.json`. */
+export interface EntityIndexAgencyEntry {
+  feedId: string;
+  aliases: string[];
+}
+
+/** Canonical line entry inside `v1/entity-index.json`. */
+export interface EntityIndexLineEntry {
+  feedId: string;
+  lineSlug: string;
+  agencyId: string;
+  aliases: string[];
+}
+
+/**
+ * Canonical agency and line ID-to-alias lookup manifest (`v1/entity-index.json`)
+ * backing opaque `/agency/<uuid>` and `/line/<uuid>` routing and legacy `301` redirects.
+ */
+export interface EntityIndex {
+  schemaVersion: 1;
+  agencies: Record<string, EntityIndexAgencyEntry>;
+  agencyAliases: Record<string, string>;
+  lines: Record<string, EntityIndexLineEntry>;
+  lineAliases: Record<string, string>;
 }

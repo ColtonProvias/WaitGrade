@@ -75,6 +75,10 @@ jobs:
           else
             npm run pull:data || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
           fi
+          if [ ! -f public/data/v1/registry.capnp.bin ]; then
+            echo "[refresh-gtfs] Bootstrapping initial public/data/v1/registry.capnp.bin from pinned fixture seed."
+            tar -xzf tests/fixtures/ci-snapshots.tar.gz -C public/data/v1 registry.capnp.bin
+          fi
 
       - name: Incremental feed refresh & 7-day changelog diff
         id: refresh

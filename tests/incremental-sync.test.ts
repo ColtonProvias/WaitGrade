@@ -18,10 +18,14 @@ import {
   serializeFeedStateJson,
 } from '../scripts/feed-state.js';
 import {
+  buildRegistryBackupRelPath,
   deleteRemoteObject,
   executePublishPhases,
+  filterPrunableR2Paths,
+  isProtectedR2Path,
   isTransientR2Error,
   partitionPublishPhases,
+  REGISTRY_BIN_REL_PATH,
   uploadSnapshotFile,
   withR2Retry,
 } from '../scripts/publish-r2.js';
@@ -476,6 +480,8 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       'manifest.json',
       'index.json',
       'client-index.json',
+      'entity-index.json',
+      REGISTRY_BIN_REL_PATH,
       'geo/index.json',
       'geo/bay-area.stops.json',
       'geo/bay-area.places.json',
@@ -492,9 +498,11 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       'agencies.json',
       'changelog.json',
       'client-index.json',
+      'entity-index.json',
       'feed-state.json',
       'geo/index.json',
       'index.json',
+      'registry.capnp.bin',
     ]);
     expect(phases.dataFiles).toEqual([
       'feeds/bart.schedule.capnp.bin',
@@ -506,12 +514,34 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       'trips/a__b.json',
     ]);
 
+    const backupRel = buildRegistryBackupRelPath(
+      'ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+      new Date('2026-12-22T15:30:00.000Z'),
+    );
+    expect(backupRel).toBe(
+      'registry-history/2026-12-22-abcdef012345.capnp.bin',
+    );
+    expect(() => buildRegistryBackupRelPath('not-a-sha')).toThrow(
+      /Invalid SHA-256/,
+    );
+    expect(isProtectedR2Path(backupRel)).toBe(true);
+    expect(isProtectedR2Path(`/${backupRel}`)).toBe(true);
+    expect(isProtectedR2Path('stations/old.json')).toBe(false);
+    expect(
+      filterPrunableR2Paths([
+        backupRel,
+        'stations/old.json',
+        'registry-history/2026-12-21-001122334455.capnp.bin',
+      ]),
+    ).toEqual(['stations/old.json']);
+
     const events: string[] = [];
     await executePublishPhases({
       filesToUploadRel: [
         'manifest.json',
         'index.json',
         'client-index.json',
+        REGISTRY_BIN_REL_PATH,
         'geo/index.json',
         'geo/bay-area.stops.json',
         'regions/bay-area.search.json',
@@ -519,8 +549,14 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
         'feeds/bart.schedule.capnp.bin',
         'stations/ussfo-embr.json',
       ],
-      staleToDelete: ['stations/old.json'],
+      staleToDelete: [
+        'stations/old.json',
+        'registry-history/2026-12-21-001122334455.capnp.bin',
+      ],
       concurrency: 2,
+      beforePointerRollout: async () => {
+        events.push(`put:${backupRel}`);
+      },
       uploadFile: async (rel) => {
         events.push(`put:${rel}`);
       },
@@ -538,32 +574,41 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
       events.indexOf('put:regions/bay-area.search.json'),
       events.indexOf('put:stations/ussfo-embr.json'),
     );
+    const backupIdx = events.indexOf(`put:${backupRel}`);
     const clientIndexIdx = events.indexOf('put:client-index.json');
     const feedStateIdx = events.indexOf('put:feed-state.json');
     const geoIndexIdx = events.indexOf('put:geo/index.json');
     const indexIdx = events.indexOf('put:index.json');
+    const registryIdx = events.indexOf('put:registry.capnp.bin');
     const pointerIdxMin = Math.min(
       clientIndexIdx,
       feedStateIdx,
       geoIndexIdx,
       indexIdx,
+      registryIdx,
     );
     const pointerIdxMax = Math.max(
       clientIndexIdx,
       feedStateIdx,
       geoIndexIdx,
       indexIdx,
+      registryIdx,
     );
     const delIdx = events.indexOf('del:stations/old.json');
     const manifestIdx = events.indexOf('put:manifest.json');
 
-    expect(dataIdxMax).toBeLessThan(pointerIdxMin);
+    expect(dataIdxMax).toBeLessThan(backupIdx);
+    expect(backupIdx).toBeLessThan(pointerIdxMin);
     expect(clientIndexIdx).toBeLessThan(feedStateIdx);
     expect(feedStateIdx).toBeLessThan(geoIndexIdx);
     expect(geoIndexIdx).toBeLessThan(indexIdx);
+    expect(indexIdx).toBeLessThan(registryIdx);
     expect(pointerIdxMax).toBeLessThan(delIdx);
     expect(delIdx).toBeLessThan(manifestIdx);
     expect(manifestIdx).toBe(events.length - 1);
+    expect(events.some((ev) => ev.startsWith('del:registry-history/'))).toBe(
+      false,
+    );
   });
 
   it('rejects missing or undersized temp shards in finalizeCompiledShard without overwriting prior shards', () => {

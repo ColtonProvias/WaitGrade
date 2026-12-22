@@ -249,7 +249,6 @@ export function LocationStationList({
                 <div class="station-dir-top">
                   <div class="station-dir-title-wrap">
                     <strong class="station-dir-name">{st.name}</strong>
-                    <span class="station-code-pill">{st.code}</span>
                   </div>
                   {hasGrades && st.wdGrade && st.weGrade ? (
                     <span

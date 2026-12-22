@@ -1,8 +1,29 @@
-import type {SiteIndex} from '../core/types.js';
+import type {EntityIndex, SiteIndex} from '../core/types.js';
+
+/** Resolved canonical agency record from {@link EntityIndex}. */
+export interface ResolvedAgencyEntity {
+  entityId: string;
+  feedId: string;
+  aliases: string[];
+  /** `true` only when the input matched the exact lowercase canonical `entityId`. */
+  isCanonicalMatch: boolean;
+}
+
+/** Resolved canonical line record from {@link EntityIndex}. */
+export interface ResolvedLineEntity {
+  entityId: string;
+  feedId: string;
+  lineSlug: string;
+  agencyId: string;
+  aliases: string[];
+  /** `true` only when the input matched the exact lowercase canonical `entityId`. */
+  isCanonicalMatch: boolean;
+}
 
 /**
- * Resolves a station slug or CUE-configured alias (`index.stations[].aliases`) against
- * `SiteIndex`. Returns `null` when empty or unmatched.
+ * Resolves a canonical station UUID, legacy slug, or configured alias
+ * (`index.stations[].aliases`) against `SiteIndex`. Returns `null` when empty
+ * or unmatched.
  */
 export function resolveStationInIndex(
   index: SiteIndex,
@@ -12,9 +33,157 @@ export function resolveStationInIndex(
   if (!clean) {
     return null;
   }
-  const exact = index.stations.find((s) => s.slug === clean);
+  const exact = index.stations.find((s) => s.slug === clean || s.id === clean);
   if (exact) {
     return exact;
   }
-  return index.stations.find((s) => s.aliases?.includes(clean)) ?? null;
+  return (
+    index.stations.find((s) =>
+      s.aliases?.some((alias) => alias.toLowerCase() === clean),
+    ) ?? null
+  );
+}
+
+/**
+ * Resolves a canonical agency UUID or legacy feed/alias identifier against
+ * `EntityIndex`. Returns `null` when empty or unmatched.
+ */
+export function resolveAgencyInEntityIndex(
+  entityIndex: EntityIndex,
+  raw: string,
+): ResolvedAgencyEntity | null {
+  const trimmed = raw.trim();
+  const clean = trimmed.toLowerCase();
+  if (!clean) {
+    return null;
+  }
+  const direct = entityIndex.agencies[clean];
+  if (direct) {
+    return {
+      entityId: clean,
+      feedId: direct.feedId,
+      aliases: direct.aliases,
+      isCanonicalMatch: trimmed === clean,
+    };
+  }
+  const aliasTarget = entityIndex.agencyAliases[clean];
+  if (aliasTarget) {
+    const entry = entityIndex.agencies[aliasTarget];
+    if (entry) {
+      return {
+        entityId: aliasTarget,
+        feedId: entry.feedId,
+        aliases: entry.aliases,
+        isCanonicalMatch: false,
+      };
+    }
+  }
+  for (const [entityId, entry] of Object.entries(entityIndex.agencies)) {
+    if (
+      entry.feedId.toLowerCase() === clean ||
+      entry.aliases.some((alias) => alias.toLowerCase() === clean)
+    ) {
+      return {
+        entityId,
+        feedId: entry.feedId,
+        aliases: entry.aliases,
+        isCanonicalMatch: false,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves a canonical line UUID (single-arg form) or legacy `(feedId, lineSlug)`
+ * pair (two-arg form, also supporting an agency UUID in the first position)
+ * against `EntityIndex`. Returns `null` when empty or unmatched.
+ */
+export function resolveLineInEntityIndex(
+  entityIndex: EntityIndex,
+  rawIdOrFeed: string,
+  rawLineSlug?: string,
+): ResolvedLineEntity | null {
+  if (rawLineSlug === undefined) {
+    const trimmed = rawIdOrFeed.trim();
+    const clean = trimmed.toLowerCase();
+    if (!clean) {
+      return null;
+    }
+    const direct = entityIndex.lines[clean];
+    if (direct) {
+      return {
+        entityId: clean,
+        feedId: direct.feedId,
+        lineSlug: direct.lineSlug,
+        agencyId: direct.agencyId,
+        aliases: direct.aliases,
+        isCanonicalMatch: trimmed === clean,
+      };
+    }
+    const aliasTarget = entityIndex.lineAliases[clean];
+    if (aliasTarget) {
+      const entry = entityIndex.lines[aliasTarget];
+      if (entry) {
+        return {
+          entityId: aliasTarget,
+          feedId: entry.feedId,
+          lineSlug: entry.lineSlug,
+          agencyId: entry.agencyId,
+          aliases: entry.aliases,
+          isCanonicalMatch: false,
+        };
+      }
+    }
+    return null;
+  }
+
+  const cleanFeed = rawIdOrFeed.trim().toLowerCase();
+  const cleanLine = rawLineSlug.trim().toLowerCase();
+  if (!cleanFeed || !cleanLine) {
+    return null;
+  }
+  const resolvedAgency = resolveAgencyInEntityIndex(entityIndex, cleanFeed);
+  const feedCandidates = Array.from(
+    new Set([
+      cleanFeed,
+      ...(resolvedAgency ? [resolvedAgency.feedId.toLowerCase()] : []),
+    ]),
+  );
+
+  for (const feed of feedCandidates) {
+    const aliasKey = `${feed}/${cleanLine}`;
+    const aliasTarget = entityIndex.lineAliases[aliasKey];
+    if (aliasTarget) {
+      const entry = entityIndex.lines[aliasTarget];
+      if (entry) {
+        return {
+          entityId: aliasTarget,
+          feedId: entry.feedId,
+          lineSlug: entry.lineSlug,
+          agencyId: entry.agencyId,
+          aliases: entry.aliases,
+          isCanonicalMatch: false,
+        };
+      }
+    }
+  }
+
+  for (const [entityId, entry] of Object.entries(entityIndex.lines)) {
+    if (
+      feedCandidates.includes(entry.feedId.toLowerCase()) &&
+      entry.lineSlug.toLowerCase() === cleanLine
+    ) {
+      return {
+        entityId,
+        feedId: entry.feedId,
+        lineSlug: entry.lineSlug,
+        agencyId: entry.agencyId,
+        aliases: entry.aliases,
+        isCanonicalMatch: false,
+      };
+    }
+  }
+
+  return null;
 }

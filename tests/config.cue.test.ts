@@ -5,6 +5,7 @@ import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {loadExportedConfig, resolveCueBinary} from '../scripts/load-config.js';
 import {REGION_META} from '../src/core/constants.js';
+import {isCanonicalEntityId} from '../src/core/ids.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const CUE_BIN = resolveCueBinary();
@@ -57,6 +58,56 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
       true,
     );
+
+    const registryMetros = cfg.registryMetros ?? [];
+    const registryAgencies = cfg.registryAgencies ?? [];
+    expect(registryMetros).toHaveLength(Object.keys(cfg.regionMeta).length);
+    expect(registryAgencies).toHaveLength(
+      cfg.feeds.length + cfg.curated.length,
+    );
+    expect(registryMetros.map((m) => m.id)).toEqual(
+      [...registryMetros.map((m) => m.id)].sort(),
+    );
+    expect(registryAgencies.map((a) => a.id)).toEqual(
+      [...registryAgencies.map((a) => a.id)].sort(),
+    );
+
+    const seenRegistryIds = new Set<string>();
+    const metroLegacySlugs = new Set<string>();
+    for (const m of registryMetros) {
+      expect(m.kind).toBe('metro');
+      expect(isCanonicalEntityId(m.id)).toBe(true);
+      expect(seenRegistryIds.has(m.id)).toBe(false);
+      seenRegistryIds.add(m.id);
+      for (const alias of m.aliases) {
+        if (alias.namespace === 'legacy_slug') {
+          metroLegacySlugs.add(alias.value);
+        }
+      }
+    }
+    expect(metroLegacySlugs).toEqual(new Set(Object.keys(cfg.regionMeta)));
+
+    const agencyKeys = new Set<string>();
+    for (const a of registryAgencies) {
+      expect(a.kind).toBe('agency');
+      expect(isCanonicalEntityId(a.id)).toBe(true);
+      expect(seenRegistryIds.has(a.id)).toBe(false);
+      seenRegistryIds.add(a.id);
+      for (const alias of a.aliases) {
+        if (
+          alias.namespace === 'gtfs_feed' ||
+          alias.namespace === 'legacy_slug'
+        ) {
+          agencyKeys.add(alias.value);
+        }
+      }
+    }
+    for (const feed of cfg.feeds) {
+      expect(agencyKeys.has(feed.id)).toBe(true);
+    }
+    for (const cur of cfg.curated) {
+      expect(agencyKeys.has(cur.id)).toBe(true);
+    }
 
     for (const f of cfg.feeds) {
       expect(f.agencyName.trim().length).toBeGreaterThan(0);

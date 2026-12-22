@@ -479,13 +479,16 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
     });
 
     it('builds non-preset station hub snapshots via WASM on demand', async () => {
+      const index = loadIndex();
+      const slugOf = (alias: string): string =>
+        requireStation(index, alias).slug;
       const ev = await getEvaluator();
       ensureShard(ev, 'caltrain');
       ensureShard(ev, 'amtrak');
 
       const redwoodHub = assertDefined(
         ev.evaluateStationHub({
-          slug: 'ussjc-rdw',
+          slug: slugOf('ussjc-rdw'),
           code: 'USSJC-RDW',
           name: 'Redwood City',
           location: 'Redwood City, CA',
@@ -500,12 +503,12 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(redwoodHub.sourceKind).toBe('gtfs');
       expect(redwoodHub.destinations.length).toBeGreaterThan(8);
       expect(
-        redwoodHub.destinations.some((d) => d.destSlug === 'ussjc-mtv'),
+        redwoodHub.destinations.some((d) => d.destSlug === slugOf('ussjc-mtv')),
       ).toBe(true);
 
       const newarkHub = assertDefined(
         ev.evaluateStationHub({
-          slug: 'usnwk-nwk',
+          slug: slugOf('usnwk-nwk'),
           code: 'USNWK-NWK',
           name: 'Newark',
           location: 'Newark, NJ',
@@ -517,7 +520,7 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       );
       expect(newarkHub.destinations.length).toBeGreaterThan(5);
       expect(
-        newarkHub.destinations.some((d) => d.destSlug === 'usphl-phl'),
+        newarkHub.destinations.some((d) => d.destSlug === slugOf('usphl-phl')),
       ).toBe(true);
     });
 
@@ -738,9 +741,11 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
 
     it('evaluates full reachable destination lists, serviceLines structure, and hub transfer penalties cleanly', async () => {
       const index = loadIndex();
+      const slugOf = (alias: string): string =>
+        requireStation(index, alias).slug;
       const sunnyvale = JSON.parse(
         fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', 'ussjc-snv.json'),
+          path.join(DATA_ROOT, 'stations', `${slugOf('ussjc-snv')}.json`),
           'utf8',
         ),
       ) as StationHubSnapshot;
@@ -748,7 +753,7 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(sunnyvale.sourceKind).toBe('gtfs');
       expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(22);
       const destSlugs = sunnyvale.destinations.map((d) => d.destSlug);
-      for (const expectedSlug of [
+      for (const expectedAlias of [
         'ussfo-4thk',
         'ussfo-mlbr',
         'ussjc-rdw',
@@ -760,12 +765,12 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
         'usmpk-ctmenlopark',
         'ussfo-bway',
       ]) {
-        expect(destSlugs).toContain(expectedSlug);
+        expect(destSlugs).toContain(slugOf(expectedAlias));
       }
       expect(
         assertDefined(sunnyvale.destinations[0], 'sunnyvale.destinations[0]')
           .destSlug,
-      ).toBe('ussfo-4thk');
+      ).toBe(slugOf('ussfo-4thk'));
       expect(sunnyvale.bestByTier.Regional?.wdGrade).toBe('D');
 
       const ev = await getEvaluator();
@@ -823,8 +828,8 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       ).length;
       expect(caltrainCount).toBeGreaterThanOrEqual(20);
       expect(vtaCount).toBeGreaterThanOrEqual(20);
-      expect(mvSlugs).toContain('ussfo-4thk');
-      expect(mvSlugs).toContain('ussjc-dir');
+      expect(mvSlugs).toContain(slugOf('ussfo-4thk'));
+      expect(mvSlugs).toContain(slugOf('ussjc-dir'));
 
       const top16 = mvHub.destinations.slice(0, 16);
       expect(
@@ -860,40 +865,40 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
         hub: StationHubSnapshot;
         origStop: string | readonly string[];
         origEntry: SiteIndex['stations'][number];
-        destSlug: string;
+        destAlias: string;
         feedId: string;
       }> = [
         {
           hub: sunnyvaleDirectHub,
           origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
           origEntry: sunnyvaleEntry,
-          destSlug: 'ussfo-4thk',
+          destAlias: 'ussfo-4thk',
           feedId: 'caltrain',
         },
         {
           hub: sunnyvaleDirectHub,
           origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
           origEntry: sunnyvaleEntry,
-          destSlug: 'ussjc-pao',
+          destAlias: 'ussjc-pao',
           feedId: 'caltrain',
         },
         {
           hub: sunnyvaleDirectHub,
           origStop: requireFeedStop(sunnyvaleEntry, 'caltrain'),
           origEntry: sunnyvaleEntry,
-          destSlug: 'ussfo-bway',
+          destAlias: 'ussfo-bway',
           feedId: 'caltrain',
         },
         {
           hub: mvHub,
           origStop: requireFeedStop(mountainView, 'vta'),
           origEntry: mountainView,
-          destSlug: 'ussjc-bery',
+          destAlias: 'ussjc-bery',
           feedId: 'vta',
         },
       ];
       for (const chk of parityChecks) {
-        const destEntry = requireStation(index, chk.destSlug);
+        const destEntry = requireStation(index, chk.destAlias);
         const trip = assertDefined(
           evaluateFeedPair(
             ev,
@@ -903,13 +908,14 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
             chk.origEntry,
             destEntry,
           ),
-          `pair ${chk.destSlug}`,
+          `pair ${chk.destAlias}`,
         );
         const row = assertDefined(
           chk.hub.destinations.find(
-            (d) => d.destSlug === chk.destSlug && d.operatorSlug === chk.feedId,
+            (d) =>
+              d.destSlug === destEntry.slug && d.operatorSlug === chk.feedId,
           ),
-          `row ${chk.destSlug}`,
+          `row ${chk.destAlias}`,
         );
         expect(row.wdGrade).toBe(trip.combined.summary.weekdayGrade);
         expect(row.weGrade).toBe(trip.combined.summary.weekendGrade);
@@ -952,7 +958,7 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
 
       const timesSqCompiled = JSON.parse(
         fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', 'usnyc-tsq.json'),
+          path.join(DATA_ROOT, 'stations', `${slugOf('usnyc-tsq')}.json`),
           'utf8',
         ),
       ) as StationHubSnapshot;
@@ -1010,17 +1016,17 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       );
       expect(nbBranch.position).toBe('before');
       expect(nbBranch.destSlugs.length).toBe(19);
-      expect(nbBranch.destSlugs[0]).toBe('ussjc-mtv');
+      expect(nbBranch.destSlugs[0]).toBe(slugOf('ussjc-mtv'));
       expect(nbBranch.destSlugs[nbBranch.destSlugs.length - 1]).toBe(
-        'ussfo-4thk',
+        slugOf('ussfo-4thk'),
       );
-      const brIdx = nbBranch.destSlugs.indexOf('ussfo-bway');
+      const brIdx = nbBranch.destSlugs.indexOf(slugOf('ussfo-bway'));
       expect(brIdx).toBeGreaterThan(0);
-      expect(nbBranch.destSlugs[brIdx - 1]).toBe('usbrl-ctburlingame');
-      expect(nbBranch.destSlugs[brIdx + 1]).toBe('ussfo-mlbr');
+      expect(nbBranch.destSlugs[brIdx - 1]).toBe(slugOf('usbrl-ctburlingame'));
+      expect(nbBranch.destSlugs[brIdx + 1]).toBe(slugOf('ussfo-mlbr'));
       expect(sbBranch.position).toBe('after');
       expect(sbBranch.destSlugs.length).toBe(5);
-      expect(sbBranch.destSlugs[0]).toBe('ussnv-ctlawrence');
+      expect(sbBranch.destSlugs[0]).toBe(slugOf('ussnv-ctlawrence'));
 
       const mvLines = mvHub.serviceLines ?? [];
       expect(mvLines.map((l) => l.shortName)).toEqual([
@@ -1040,7 +1046,7 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
 
       const nyPenn = JSON.parse(
         fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', 'usnyc-nyp.json'),
+          path.join(DATA_ROOT, 'stations', `${slugOf('usnyc-nyp')}.json`),
           'utf8',
         ),
       ) as StationHubSnapshot;
@@ -1050,7 +1056,7 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
 
       const sjd = JSON.parse(
         fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', 'ussjc-dir.json'),
+          path.join(DATA_ROOT, 'stations', `${slugOf('ussjc-dir')}.json`),
           'utf8',
         ),
       ) as StationHubSnapshot;

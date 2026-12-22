@@ -2,10 +2,12 @@
 //! transit line normalization, and Cap'n Proto shard serialization shared between the
 //! offline GTFS compiler and the WebAssembly Cloudflare Worker runtime.
 
+pub mod entity_id;
 pub mod headway;
 pub mod line_eval;
 pub mod pareto;
 pub mod raptor;
+pub mod registry_io;
 pub mod service_lines;
 pub mod shard_eval;
 pub mod shard_io;
@@ -15,4 +17,9 @@ pub mod types;
 #[allow(clippy::all, dead_code, unused_parens)]
 pub mod schedule_shard_capnp {
     include!(concat!(env!("OUT_DIR"), "/schedule_shard_capnp.rs"));
+}
+
+#[allow(clippy::all, dead_code, unused_parens)]
+pub mod registry_capnp {
+    include!(concat!(env!("OUT_DIR"), "/registry_capnp.rs"));
 }

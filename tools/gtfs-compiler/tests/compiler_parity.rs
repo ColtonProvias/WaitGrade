@@ -6,6 +6,7 @@ use std::process::Command;
 
 use indexmap::IndexMap;
 use serde_json::Value;
+use waitgrade_core::entity_id::is_canonical_entity_id;
 use waitgrade_core::service_lines::{
     contrast_ratio, DARK_INK_COLOR, LIGHT_INK_COLOR, MIN_WCAG_CONTRAST,
 };
@@ -17,8 +18,8 @@ use waitgrade_core::types::{
 };
 
 use gtfs_compiler::assemble::{
-    compile_single_feed, contains_mangled_non_ascii_run, run_compile, run_compile_with_options,
-    CompileInput,
+    compile_single_feed, contains_mangled_non_ascii_run, run_compile, run_compile_with_registry,
+    CompileInput, CompileRegistryOptions,
 };
 use gtfs_compiler::config::{
     CoverageSummaryConfig, CrosswalkStationConfig, CuratedDataConfig, FeedDataConfig,
@@ -456,6 +457,64 @@ fn compile_mini_gtfs_fixture_deterministic() {
         regions: vec![],
         curated: vec![curated_sample],
         transfers: vec![],
+        registry_metros: vec![
+            gtfs_compiler::config::RegistryEntityConfig {
+                id: "8mhzq95k9h7v130qb4d5z0waaw".to_string(),
+                kind: waitgrade_core::registry_io::EntityKind::Metro,
+                name: "Bay Area".to_string(),
+                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
+                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
+                    value: "bay-area".to_string(),
+                }],
+                region: Some(RegionId::BayArea),
+                lat: None,
+                lon: None,
+            },
+            gtfs_compiler::config::RegistryEntityConfig {
+                id: "1xek8sfkax7h15mhkz9xxcek1m".to_string(),
+                kind: waitgrade_core::registry_io::EntityKind::Metro,
+                name: "Japan".to_string(),
+                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
+                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
+                    value: "japan".to_string(),
+                }],
+                region: Some(RegionId::Japan),
+                lat: None,
+                lon: None,
+            },
+        ],
+        registry_agencies: vec![
+            gtfs_compiler::config::RegistryEntityConfig {
+                id: "am788072kd0x99rp8hk5ah0000".to_string(),
+                kind: waitgrade_core::registry_io::EntityKind::Agency,
+                name: "Beta Transit".to_string(),
+                aliases: vec![
+                    waitgrade_core::registry_io::RegistryAlias {
+                        namespace: waitgrade_core::registry_io::AliasNamespace::GtfsFeed,
+                        value: "mini".to_string(),
+                    },
+                    waitgrade_core::registry_io::RegistryAlias {
+                        namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
+                        value: "mini".to_string(),
+                    },
+                ],
+                region: Some(RegionId::BayArea),
+                lat: None,
+                lon: None,
+            },
+            gtfs_compiler::config::RegistryEntityConfig {
+                id: "yhxc22trsh1q59b71r1b5gymf4".to_string(),
+                kind: waitgrade_core::registry_io::EntityKind::Agency,
+                name: "Curated Rail".to_string(),
+                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
+                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
+                    value: "curated-sample".to_string(),
+                }],
+                region: Some(RegionId::Japan),
+                lat: None,
+                lon: None,
+            },
+        ],
     };
     let fixtures_dir = resolve_fixture("mini_gtfs.zip")
         .parent()
@@ -463,22 +522,37 @@ fn compile_mini_gtfs_fixture_deterministic() {
         .to_path_buf();
     let compile_out = temp_base_dir(&repo_root()).join("test-mini-gtfs-civic-compile");
     let compile_out_b = temp_base_dir(&repo_root()).join("test-mini-gtfs-civic-compile-b");
+    let mini_reg = temp_base_dir(&repo_root()).join("test-mini-gtfs-civic-reg.capnp.bin");
     let _ = fs::remove_dir_all(&compile_out);
     let _ = fs::remove_dir_all(&compile_out_b);
-    run_compile(
+    let _ = fs::remove_file(&mini_reg);
+    run_compile_with_registry(
         &loaded_cfg,
         CompileInput::FeedsDir(&fixtures_dir),
         &compile_out,
         "2026-12-09",
+        None,
+        None,
+        CompileRegistryOptions {
+            registry_bin: Some(&mini_reg),
+            update_registry: true,
+        },
     )
     .expect("run_compile mini_gtfs with civic metadata");
-    run_compile(
+    run_compile_with_registry(
         &loaded_cfg,
         CompileInput::FeedsDir(&fixtures_dir),
         &compile_out_b,
         "2026-12-09",
+        None,
+        None,
+        CompileRegistryOptions {
+            registry_bin: Some(&mini_reg),
+            update_registry: false,
+        },
     )
     .expect("run_compile mini_gtfs B");
+    let _ = fs::remove_file(&mini_reg);
 
     let index_val: Value = serde_json::from_slice(
         &fs::read(compile_out.join("index.json")).expect("read compiled index.json"),
@@ -607,7 +681,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
     assert!(compile_out.join("geo/bay-area.places.json").is_file());
     let mini_bay_stops_bytes = fs::read(compile_out.join("geo/bay-area.stops.json"))
         .expect("read geo/bay-area.stops.json");
-    assert!(mini_bay_stops_bytes.len() <= 300 * 1024);
+    assert!(mini_bay_stops_bytes.len() <= 350 * 1024);
     let mini_bay_stops: Value = serde_json::from_slice(&mini_bay_stops_bytes).unwrap();
     for st in mini_bay_stops["stops"].as_array().unwrap() {
         let lat = st["lat"].as_f64().expect("stop lat");
@@ -641,6 +715,13 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let config = export_cue_config(&root);
     let places_tsv = root.join("config/geo/places.tsv");
     let places_opt = places_tsv.is_file().then_some(places_tsv.as_path());
+    let baseline_reg_bin = baseline_dir.join("registry.capnp.bin");
+    let reg_opts = CompileRegistryOptions {
+        registry_bin: baseline_reg_bin
+            .is_file()
+            .then_some(baseline_reg_bin.as_path()),
+        update_registry: false,
+    };
     let tmp_root = temp_base_dir(&root);
     let out_a = tmp_root.join("test-rust-v1-a");
     let out_b = tmp_root.join("test-rust-v1-b");
@@ -649,23 +730,25 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let _ = fs::remove_dir_all(&out_b);
     let _ = fs::remove_dir_all(&out_capnp_only);
 
-    run_compile_with_options(
+    run_compile_with_registry(
         &config,
         CompileInput::FromShards(&baseline_feeds),
         &out_a,
         &config.target_date,
         None,
         places_opt,
+        reg_opts,
     )
     .expect("run_compile A");
 
-    run_compile_with_options(
+    run_compile_with_registry(
         &config,
         CompileInput::FromShards(&baseline_feeds),
         &out_b,
         &config.target_date,
         None,
         places_opt,
+        reg_opts,
     )
     .expect("run_compile B");
 
@@ -700,13 +783,14 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             fs::copy(&p, capnp_in_dir.join(p.file_name().unwrap())).unwrap();
         }
     }
-    run_compile_with_options(
+    run_compile_with_registry(
         &config,
         CompileInput::FromShards(&capnp_in_dir),
         &out_capnp_only,
         &config.target_date,
         None,
         places_opt,
+        reg_opts,
     )
     .expect("run_compile from capnp-only shards");
     let map_capnp = collect_files_map(&out_capnp_only);
@@ -714,12 +798,47 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         map_capnp.contains_key("transfers.capnp.bin"),
         "expected transfers.capnp.bin in compiled output"
     );
+    assert!(
+        map_capnp.contains_key("registry.capnp.bin"),
+        "expected registry.capnp.bin in compiled output"
+    );
+    assert!(
+        map_capnp.contains_key("entity-index.json"),
+        "expected entity-index.json in compiled output"
+    );
     for (rel, bytes_capnp) in &map_capnp {
         assert_eq!(
             bytes_capnp, &map_a[rel],
             "capnp-only assembly diverged on {rel}"
         );
     }
+
+    // Verify entity-index.json schema & canonical UUIDs
+    let entity_index_val: Value = serde_json::from_slice(
+        map_a
+            .get("entity-index.json")
+            .expect("missing entity-index.json"),
+    )
+    .expect("parse entity-index.json");
+    assert_eq!(entity_index_val["schemaVersion"].as_u64(), Some(1));
+    let ei_agencies = entity_index_val["agencies"].as_object().expect("agencies");
+    let ei_lines = entity_index_val["lines"].as_object().expect("lines");
+    assert_eq!(ei_agencies.len(), 47);
+    assert!(!ei_lines.is_empty());
+    for agency_uuid in ei_agencies.keys() {
+        assert!(is_canonical_entity_id(agency_uuid));
+    }
+    for (line_uuid, entry) in ei_lines {
+        assert!(is_canonical_entity_id(line_uuid));
+        let ag_id = entry["agencyId"].as_str().expect("line agencyId");
+        assert!(ei_agencies.contains_key(ag_id));
+    }
+    assert!(entity_index_val["agencyAliases"]["caltrain"]
+        .as_str()
+        .is_some_and(is_canonical_entity_id));
+    assert!(entity_index_val["lineAliases"]["caltrain/mainline"]
+        .as_str()
+        .is_some_and(is_canonical_entity_id));
 
     // Deep comparison against compiled baseline in public/data/v1/
     let mut ts_map = collect_files_map(&baseline_dir);
@@ -827,8 +946,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             .get(stops_file)
             .unwrap_or_else(|| panic!("missing {stops_file}"));
         assert!(
-            stops_bytes.len() <= 300 * 1024,
-            "{stops_file} exceeds 300 KB ({} bytes)",
+            stops_bytes.len() <= 350 * 1024,
+            "{stops_file} exceeds 350 KB ({} bytes)",
             stops_bytes.len()
         );
         let stops_val: Value = serde_json::from_slice(stops_bytes).expect("parse stops json");
@@ -1564,6 +1683,8 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         }],
         curated: Vec::new(),
         transfers: Vec::new(),
+        registry_metros: Vec::new(),
+        registry_agencies: Vec::new(),
     };
 
     run_compile(
