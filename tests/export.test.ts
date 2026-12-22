@@ -206,7 +206,7 @@ describe('CSV and embed export helpers', () => {
         saturday: '2026-12-12',
         sunday: '2026-12-13',
       },
-      specVersion: '0.3',
+      specVersion: '0.4',
       activeTier: {
         name: 'Combined',
         summary: {
@@ -328,7 +328,7 @@ describe('CSV and embed export helpers', () => {
         saturday: '2026-12-12',
         sunday: '2026-12-13',
       },
-      specVersion: '0.3',
+      specVersion: '0.4',
       activeTier: {
         name: 'Combined',
         summary: {
@@ -411,7 +411,7 @@ describe('CSV and embed export helpers', () => {
         saturday: '2026-12-12',
         sunday: '2026-12-13',
       },
-      specVersion: '0.3',
+      specVersion: '0.4',
       activeTier: {
         name: 'Combined',
         summary: {

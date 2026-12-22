@@ -106,6 +106,8 @@ package schema
 	defaultAllowTransfers:    bool
 	isMultiTimezone?:         bool
 	defaultServiceClass?:     #ServiceClass
+	transferClass?:           #TransferClass
+	minGuaranteedConnMin?:    int & >=0 & <=180
 	directionalSlashTokens?:  [...(string & !="")]
 	stripNameSuffixes?:       [...(string & !="")]
 	branding?:                #FeedBrandingConfig
@@ -129,6 +131,8 @@ package schema
 	stopLocodes?:             {[string]: #Locode}
 })
 
+#TransferClass: "open-turn-up-and-go" | "gated-cross-agency" | "reserved-intercity"
+
 #TransferKind: "in-station" | "same-complex" | "street-walk"
 
 #TransferOverride: close({
@@ -141,6 +145,8 @@ package schema
 	label?:         string & !=""
 	bidirectional?: bool
 	blocked?:       bool
+	transferType?:  0 | 1 | 2 | 3
+	guaranteed?:    bool
 })
 
 #ComparisonPair: [#StationCode, #StationCode]

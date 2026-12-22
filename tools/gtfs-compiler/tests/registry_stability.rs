@@ -107,6 +107,8 @@ fn make_test_feed_cfg(
         default_allow_transfers: true,
         is_multi_timezone: None,
         default_service_class: Some(DefaultServiceClass::Urban),
+        transfer_class: None,
+        min_guaranteed_conn_min: None,
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
@@ -173,6 +175,8 @@ fn make_shard_with_stop_volumes(
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: DefaultServiceClass::Urban,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),

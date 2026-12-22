@@ -950,6 +950,8 @@ fn build_transfer_graph(
                 walk_min: tr.walk_min,
                 kind: tr.kind,
                 label: tr.label.clone(),
+                transfer_type: tr.transfer_type.unwrap_or(0),
+                guaranteed: tr.guaranteed.unwrap_or(tr.transfer_type == Some(1)),
             },
         );
         if tr.bidirectional.unwrap_or(true) {
@@ -969,6 +971,8 @@ fn build_transfer_graph(
                     walk_min: tr.walk_min,
                     kind: tr.kind,
                     label: tr.label.clone(),
+                    transfer_type: tr.transfer_type.unwrap_or(0),
+                    guaranteed: tr.guaranteed.unwrap_or(tr.transfer_type == Some(1)),
                 },
             );
         }
@@ -1020,6 +1024,8 @@ fn build_transfer_graph(
                                 walk_min,
                                 kind: TransferKind::SameComplex,
                                 label: Some(entry.name.clone()),
+                                transfer_type: 0,
+                                guaranteed: false,
                             },
                         );
                     }
@@ -1127,6 +1133,8 @@ fn build_transfer_graph(
                                     walk_min,
                                     kind,
                                     label: None,
+                                    transfer_type: 0,
+                                    guaranteed: false,
                                 },
                             );
                         }
@@ -2561,6 +2569,13 @@ fn run_compile_staged(
                 next.tz_offset_min = cfg.tz_offset_min;
                 next.is_multi_timezone = cfg.is_multi_timezone.unwrap_or(false);
                 next.default_service_class = cfg.default_service_class.unwrap_or_default();
+                next.transfer_class = cfg.transfer_class.unwrap_or_else(|| {
+                    waitgrade_core::transfer_policy::default_transfer_class(
+                        next.default_mode,
+                        next.default_service_class,
+                    )
+                });
+                next.min_guaranteed_conn_min = cfg.min_guaranteed_conn_min.unwrap_or(0);
                 for st in &mut next.stops {
                     if next.is_multi_timezone && st.tz_offset_min.is_none() {
                         st.tz_offset_min = infer_na_tz_offset_from_coords(st.lat, st.lon);
@@ -2631,7 +2646,16 @@ fn run_compile_staged(
                     &filter,
                     &tier_by_route_id,
                 ) {
-                    Ok(sh) => sh,
+                    Ok(mut sh) => {
+                        sh.transfer_class = cfg.transfer_class.unwrap_or_else(|| {
+                            waitgrade_core::transfer_policy::default_transfer_class(
+                                sh.default_mode,
+                                sh.default_service_class,
+                            )
+                        });
+                        sh.min_guaranteed_conn_min = cfg.min_guaranteed_conn_min.unwrap_or(0);
+                        sh
+                    }
                     Err(e) => return Some(Err(e)),
                 }
             };
@@ -3364,7 +3388,7 @@ fn run_compile_staged(
     let generated_at = format!("{max_rep_date}T00:00:00.000Z");
     let index = SiteIndexOut {
         generated_at: generated_at.clone(),
-        spec_version: "0.3",
+        spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
         feed_meta,
         curated_meta,
         feed_graph,
@@ -3413,7 +3437,7 @@ fn run_compile_staged(
         );
         let search_payload = RegionSearchFileOut {
             generated_at: &generated_at,
-            spec_version: "0.3",
+            spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
             region: reg_id,
             stations: reg_stations,
         };
@@ -3423,7 +3447,7 @@ fn run_compile_staged(
 
     let client_index = ClientSiteIndexOut {
         generated_at: &generated_at,
-        spec_version: "0.3",
+        spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
         total_station_count: index.stations.len(),
         feed_meta: &index.feed_meta,
         curated_meta: &index.curated_meta,
@@ -3496,7 +3520,7 @@ fn run_compile_staged(
 
         let stops_payload = GeoRegionStopsFileOut {
             generated_at: &generated_at,
-            spec_version: "0.3",
+            spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
             region: reg_id,
             stops,
         };
@@ -3566,7 +3590,7 @@ fn run_compile_staged(
         });
         let places_payload = GeoRegionPlacesFileOut {
             generated_at: &generated_at,
-            spec_version: "0.3",
+            spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
             region: reg_id,
             places,
         };
@@ -3594,7 +3618,7 @@ fn run_compile_staged(
 
     let geo_index = GeoIndexOut {
         generated_at: &generated_at,
-        spec_version: "0.3",
+        spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
         regions: geo_regions_meta,
         zip3_to_region,
         fsa1_to_regions,
@@ -4004,7 +4028,7 @@ fn run_compile_staged(
 
     let agencies_dir = AgenciesDirectoryOut {
         generated_at,
-        spec_version: "0.3",
+        spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
         disclaimer: PROJECT_DISCLAIMER_TEXT,
         totals: AgenciesTotalsOut {
             metro_count,
@@ -4318,6 +4342,8 @@ mod tests {
             name: "Feed A".to_string(),
             default_mode: ModeCode::Rail,
             allow_transfers: false,
+            transfer_class: waitgrade_core::types::TransferClass::OpenTurnUpAndGo,
+            min_guaranteed_conn_min: 0,
             tz_offset_min: -480,
             is_multi_timezone: false,
             default_service_class: waitgrade_core::types::DefaultServiceClass::Regional,

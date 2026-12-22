@@ -992,7 +992,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
 
 export const VISUAL_SITE_INDEX: SiteIndex = {
   generatedAt: VISUAL_FIXED_NOW_ISO,
-  specVersion: '0.3',
+  specVersion: '0.4',
   feedMeta: {
     bart: {
       name: 'BART',
@@ -1511,7 +1511,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
 
 export const VISUAL_AGENCIES: AgenciesDirectoryData = {
   generatedAt: VISUAL_FIXED_NOW_ISO,
-  specVersion: '0.3',
+  specVersion: '0.4',
   disclaimer:
     'WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by any transit agency. Grades reflect published schedules only, not real-time operations.',
   totals: {
@@ -1800,7 +1800,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
 
 export const VISUAL_CHANGELOG: ChangelogData = {
   schemaVersion: 1,
-  specVersion: '0.3',
+  specVersion: '0.4',
   lastCheckedAt: '2026-06-15T09:00:00.000Z',
   lastChangedAt: '2026-06-15T09:00:00.000Z',
   feedsCheckedCount: 5,
@@ -2609,7 +2609,7 @@ for (const st of VISUAL_SITE_INDEX.stations) {
   } else {
     REGION_SEARCH_FILES_MUT[reg] = {
       generatedAt: VISUAL_FIXED_NOW_ISO,
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: reg,
       stations: [clean],
     };
@@ -2629,7 +2629,7 @@ export const VISUAL_REGION_SEARCH_FILES: Readonly<
 
 export const VISUAL_CLIENT_SITE_INDEX: ClientSiteIndex = {
   generatedAt: VISUAL_FIXED_NOW_ISO,
-  specVersion: '0.3',
+  specVersion: '0.4',
   totalStationCount: VISUAL_SITE_INDEX.stations.length,
   feedMeta: VISUAL_SITE_INDEX.feedMeta,
   curatedMeta: VISUAL_SITE_INDEX.curatedMeta,
@@ -2700,7 +2700,7 @@ for (const st of VISUAL_SITE_INDEX.stations) {
   } else {
     GEO_STOPS_MUT[st.region] = {
       generatedAt: VISUAL_FIXED_NOW_ISO,
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: st.region,
       stops: [entry],
     };
@@ -2714,7 +2714,7 @@ export const VISUAL_GEO_PLACES: Readonly<Record<string, GeoRegionPlacesFile>> =
   {
     'bay-area': {
       generatedAt: VISUAL_FIXED_NOW_ISO,
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: 'bay-area',
       places: [
         {
@@ -2748,7 +2748,7 @@ export const VISUAL_GEO_PLACES: Readonly<Record<string, GeoRegionPlacesFile>> =
     },
     nyc: {
       generatedAt: VISUAL_FIXED_NOW_ISO,
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: 'nyc',
       places: [
         {
@@ -2764,7 +2764,7 @@ export const VISUAL_GEO_PLACES: Readonly<Record<string, GeoRegionPlacesFile>> =
     },
     philadelphia: {
       generatedAt: VISUAL_FIXED_NOW_ISO,
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: 'philadelphia',
       places: [
         {
@@ -2780,7 +2780,7 @@ export const VISUAL_GEO_PLACES: Readonly<Record<string, GeoRegionPlacesFile>> =
     },
     national: {
       generatedAt: VISUAL_FIXED_NOW_ISO,
-      specVersion: '0.3',
+      specVersion: '0.4',
       region: 'national',
       places: [
         {
@@ -2814,7 +2814,7 @@ for (const [reg, stopsFile] of Object.entries(GEO_STOPS_MUT)) {
 
 export const VISUAL_GEO_INDEX: GeoIndex = {
   generatedAt: VISUAL_FIXED_NOW_ISO,
-  specVersion: '0.3',
+  specVersion: '0.4',
   regions: GEO_INDEX_REGIONS,
   zip3ToRegion: {
     '940': 'bay-area',

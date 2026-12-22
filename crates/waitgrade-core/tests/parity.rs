@@ -864,6 +864,8 @@ fn make_synth_shard(
         tz_offset_min,
         is_multi_timezone: false,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -987,6 +989,8 @@ fn v0_3_namba_minoo_walkable_discomfort_and_caps() {
             walk_min: 14,
             kind: TransferKind::StreetWalk,
             label: Some("Osaka Station ↔ Hankyu Umeda".to_string()),
+            transfer_type: 0,
+            guaranteed: false,
         }],
     });
 
@@ -1025,6 +1029,8 @@ fn v0_3_namba_minoo_walkable_discomfort_and_caps() {
             walk_min: 22,
             kind: TransferKind::StreetWalk,
             label: None,
+            transfer_type: 0,
+            guaranteed: false,
         }],
     });
     assert!(evaluate_multihop_trip(&orig, &dest, &shards, &xfers_too_long, false).is_none());
@@ -1062,6 +1068,8 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
         tz_offset_min: -300,
         is_multi_timezone: true,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -1162,6 +1170,8 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
             walk_min: 3,
             kind: TransferKind::SameComplex,
             label: Some("Diridon concourse".to_string()),
+            transfer_type: 0,
+            guaranteed: false,
         }],
     };
     let bytes = write_transfer_graph_capnp(&tg).expect("encode transfer graph");
@@ -1290,27 +1300,32 @@ fn v0_3_real_shards_multihop_smoke_when_present() {
     let gnb = st_by_slug["usamr-gnb"];
     let snv_fs = to_fs(snv);
     let gnb_fs = to_fs(gnb);
-    assert!(
-        evaluate_multihop_trip(
-            &MultihopEndpoint {
-                code: Some(&snv.code),
-                slug: &snv.slug,
-                name: &snv.name,
-                feed_stops: &snv_fs,
-            },
-            &MultihopEndpoint {
-                code: Some(&gnb.code),
-                slug: &gnb.slug,
-                name: &gnb.name,
-                feed_stops: &gnb_fs,
-            },
-            &refs,
-            &tg,
-            false,
-        )
-        .is_none(),
-        "ussjc-snv -> usamr-gnb must return None when Amtrak allow_transfers = false"
+    let am = refs["amtrak"];
+    assert!(am.allow_transfers);
+    assert_eq!(
+        am.transfer_class,
+        waitgrade_core::types::TransferClass::ReservedIntercity
     );
+    assert_eq!(am.min_guaranteed_conn_min, 60);
+    let snv_gnb = evaluate_multihop_trip(
+        &MultihopEndpoint {
+            code: Some(&snv.code),
+            slug: &snv.slug,
+            name: &snv.name,
+            feed_stops: &snv_fs,
+        },
+        &MultihopEndpoint {
+            code: Some(&gnb.code),
+            slug: &gnb.slug,
+            name: &gnb.name,
+            feed_stops: &gnb_fs,
+        },
+        &refs,
+        &tg,
+        false,
+    )
+    .expect("ussjc-snv -> usamr-gnb connects under ADR 0013 reserved-intercity policy");
+    assert!(snv_gnb.transfer_summary.is_some());
 }
 
 #[test]
@@ -1326,6 +1341,8 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
         tz_offset_min: -300,
         is_multi_timezone: true,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -1614,6 +1631,8 @@ fn wave1_raptor_modal_transfers_directional_bottleneck_and_singular_grammar() {
             walk_min: 2,
             kind: TransferKind::SameComplex,
             label: Some("Hub B transfer".to_string()),
+            transfer_type: 0,
+            guaranteed: false,
         }],
     });
     let mut shards = HashMap::new();
@@ -1693,6 +1712,8 @@ fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() 
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Urban,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -1815,32 +1836,11 @@ fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() 
         snap.combined.summary.weekend_h_eff,
         snap.combined.summary.direct_weekend_h_eff
     );
-    assert_eq!(snap.combined.weekday.transfer_kept, 1);
-    assert_eq!(snap.combined.tagline, "Metro · direct + timed transfer");
-
-    let ts = snap
-        .transfer_summary
-        .expect("transfer_summary must populate whenever transfers are kept");
-    assert_eq!(ts.typical_transfers, 0);
-    assert_eq!(
-        ts.transfer_hubs.as_deref(),
-        Some(&["Transfer Hub".to_string()][..])
-    );
+    assert_eq!(snap.combined.weekday.transfer_kept, 0);
+    assert_eq!(snap.combined.tagline, "Metro · direct service");
     assert!(
-        ts.calculation_note
-            .as_deref()
-            .unwrap_or("")
-            .contains("Transfer Hub"),
-        "calculation_note must mention Transfer Hub: {:?}",
-        ts.calculation_note
-    );
-    assert_eq!(ts.representative_legs.len(), 2);
-    assert_eq!(
-        ts.representative_legs[0]
-            .transfer_after
-            .as_ref()
-            .map(|t| t.at_stop_name.as_str()),
-        Some("Transfer Hub")
+        snap.transfer_summary.is_none(),
+        "ADR 0013 direct-dominance suppresses noisy transfers when H_eff matches direct on WD A/B"
     );
 }
 
@@ -2186,6 +2186,8 @@ fn report_cards_slug_collision_and_dash_below_f_invariants() {
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -2353,6 +2355,8 @@ fn raptor_allow_transfers_false_blocks_same_feed_but_allows_cross_feed() {
             tz_offset_min: -300,
             is_multi_timezone: false,
             default_service_class: waitgrade_core::types::DefaultServiceClass::Regional,
+            transfer_class: Default::default(),
+            min_guaranteed_conn_min: 0,
             dates: ServiceDates {
                 weekday: "2026-12-09".to_string(),
                 saturday: "2026-12-12".to_string(),
@@ -2467,6 +2471,8 @@ fn raptor_allow_transfers_false_blocks_same_feed_but_allows_cross_feed() {
             walk_min: 2,
             kind: TransferKind::SameComplex,
             label: Some("Hub H concourse".to_string()),
+            transfer_type: 0,
+            guaranteed: false,
         }],
     });
 

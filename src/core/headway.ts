@@ -63,7 +63,7 @@ function normalizeSortedDepartures(
 }
 
 /**
- * Computes WaitGrade Specification v0.3 effective headway (`H_eff`) and grades over an active
+ * Computes WaitGrade Specification v0.4 effective headway (`H_eff`) and grades over an active
  * service window `W = max(720, 1080 - tFastMin)` with optimal `M = 1440 - W` quiet-window excision.
  *
  * Contract:

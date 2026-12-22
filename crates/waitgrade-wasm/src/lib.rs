@@ -700,6 +700,8 @@ mod tests {
             tz_offset_min: -480,
             is_multi_timezone: false,
             default_service_class: DefaultServiceClass::Auto,
+            transfer_class: Default::default(),
+            min_guaranteed_conn_min: 0,
             dates: ServiceDates {
                 weekday: "2026-12-09".to_string(),
                 saturday: "2026-12-12".to_string(),

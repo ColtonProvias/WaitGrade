@@ -238,7 +238,7 @@ function makeBaseIndex(opts?: {
   const satDate = opts?.satDate ?? '2026-12-12';
   const sunDate = opts?.sunDate ?? '2026-12-13';
   return {
-    specVersion: '0.3',
+    specVersion: '0.4',
     generatedAt: '2026-12-09T09:00:00.000Z',
     stations: [
       {
@@ -658,7 +658,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
   it('omits Tier 4 feed refreshes, errors, curated edition bumps, and quiet archive logs', () => {
     const prevIndex = makeBaseIndex({tripCount: 1000});
     const prevState: FeedStateFile = {
-      specVersion: '0.3',
+      specVersion: '0.4',
       feeds: {
         bart: makeFeedStateEntry({
           zipSha256: 'sha-old',
@@ -695,7 +695,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       }),
       prevFeedState: prevState,
       nextFeedState: {
-        specVersion: '0.3',
+        specVersion: '0.4',
         feeds: {
           bart: makeFeedStateEntry({zipSha256: 'sha-new'}),
           caltrain: makeFeedStateEntry({
@@ -723,11 +723,11 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
         prevConfigSha256: 'cfg1',
         nextConfigSha256: 'cfg2',
         prevFeedState: {
-          specVersion: '0.3',
+          specVersion: '0.4',
           feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
         },
         nextFeedState: {
-          specVersion: '0.3',
+          specVersion: '0.4',
           feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
         },
       }),
@@ -748,11 +748,11 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
         prevConfigSha256: 'cfg1',
         nextConfigSha256: 'cfg2',
         prevFeedState: {
-          specVersion: '0.3',
+          specVersion: '0.4',
           feeds: {bart: makeFeedStateEntry({zipSha256: 'z1'})},
         },
         nextFeedState: {
-          specVersion: '0.3',
+          specVersion: '0.4',
           feeds: {bart: makeFeedStateEntry({zipSha256: 'z2'})},
         },
       }),

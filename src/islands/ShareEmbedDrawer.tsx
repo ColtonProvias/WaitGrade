@@ -290,7 +290,7 @@ export function ShareEmbedDrawer({
   const testimonyText =
     testimonyCitation && !activeServiceOption
       ? testimonyCitation
-      : `Per WaitGrade Spec v0.3 scheduled timetable evaluation (${attribution ?? 'official public schedules'}), ${activeTitle} records Weekday WaitGrade ${activeWdGrade}${activeWdSub ? ` (~${activeWdSub} effective spacing)` : ''} and Weekend WaitGrade ${activeWeGrade}${activeWeSub ? ` (~${activeWeSub} effective spacing)` : ''}. Figures reflect published schedules only (excludes real-time delays or disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${pageUrl}`;
+      : `Per WaitGrade Spec v0.4 scheduled timetable evaluation (${attribution ?? 'official public schedules'}), ${activeTitle} records Weekday WaitGrade ${activeWdGrade}${activeWdSub ? ` (~${activeWdSub} effective spacing)` : ''} and Weekend WaitGrade ${activeWeGrade}${activeWeSub ? ` (~${activeWeSub} effective spacing)` : ''}. Figures reflect published schedules only (excludes real-time delays or disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${pageUrl}`;
   const markdownAlt = `WaitGrade ${activeTitle}: WD ${activeWdGrade} | WE ${activeWeGrade}`;
   const markdownEmbed = badgeFullUrl
     ? `[![${escapeMarkdownAlt(markdownAlt)}](${escapeMarkdownUrl(badgeFullUrl)})](${escapeMarkdownUrl(pageUrl)})`

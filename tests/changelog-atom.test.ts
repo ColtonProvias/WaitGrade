@@ -108,7 +108,7 @@ function day(overrides: Partial<ChangelogDayBucket> = {}): ChangelogDayBucket {
 function changelog(days: ChangelogDayBucket[]): ChangelogData {
   return {
     schemaVersion: 1,
-    specVersion: '0.3',
+    specVersion: '0.4',
     lastCheckedAt: UPDATED_AT,
     lastChangedAt: UPDATED_AT,
     feedsCheckedCount: 1,

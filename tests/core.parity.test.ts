@@ -356,7 +356,7 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
       expect(existsSync(indexPath)).toBe(true);
       const index = JSON.parse(readFileSync(indexPath, 'utf-8')) as SiteIndex;
 
-      expect(index.specVersion).toBe('0.3');
+      expect(index.specVersion).toBe('0.4');
       expect(index.stations.length).toBeGreaterThanOrEqual(600);
       expect(index.featuredTrips.length).toBeGreaterThanOrEqual(40);
       expect(

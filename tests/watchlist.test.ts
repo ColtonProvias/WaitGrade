@@ -284,7 +284,7 @@ describe('watchlist localStorage store', () => {
   it('matches trip and station items against /api/v1/changes and omits synthetic pills on near pins', () => {
     const changelog: ChangelogData = {
       schemaVersion: 1,
-      specVersion: '0.3',
+      specVersion: '0.4',
       lastCheckedAt: '2026-12-15T06:00:00.000Z',
       lastChangedAt: '2026-12-15T05:00:00.000Z',
       feedsCheckedCount: 47,

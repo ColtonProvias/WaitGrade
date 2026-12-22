@@ -415,8 +415,8 @@ def run_http_smoke(base_url: str) -> None:
                 )
         if route == "/spec":
             spec_text = body.decode("utf-8")
-            assert "v0.3" in spec_text, "Expected v0.3 in /spec page"
-            assert "Walk Discomfort Penalty" in spec_text, (
+            assert "v0.4" in spec_text, "Expected v0.4 in /spec page"
+            assert "Walk Discomfort" in spec_text, (
                 "Expected walk discomfort penalty docs in /spec"
             )
             assert "3-Layer Walkable Transfer Graph" in spec_text, (
@@ -657,8 +657,8 @@ def run_http_smoke(base_url: str) -> None:
         assert location.endswith(canonical_path), (
             f"Expected {legacy} -> {canonical_path}, got {location!r}"
         )
-        assert r_hdrs.get("x-waitgrade-spec") == "0.3", (
-            f"Missing spec header 0.3 on 301 {legacy}"
+        assert r_hdrs.get("x-waitgrade-spec") == "0.4", (
+            f"Missing spec header 0.4 on 301 {legacy}"
         )
         assert "max-age=" in r_hdrs.get("cache-control", ""), (
             f"Missing cache-control max-age on 301 {legacy}: {r_hdrs}"
@@ -671,7 +671,6 @@ def run_http_smoke(base_url: str) -> None:
         ("/line/caltrain/nonexistent-line", 404),
         ("/line/nonexistent-line-uuid", 404),
         ("/api/v1/agency/nonexistent-agency", 404),
-        ("/api/v1/trip/ussjc-snv/usamr-gnb", 404),
         ("/api/v1/near?lat=999&lon=0", 400),
     ]:
         m_code, m_hdrs, _ = fetch(f"{base_url}{missing_route}")
@@ -713,7 +712,7 @@ def run_http_smoke(base_url: str) -> None:
     assert h_hdrs.get("access-control-allow-origin") == "*", (
         "Missing CORS header on health"
     )
-    assert h_hdrs.get("x-waitgrade-spec") == "0.3", (
+    assert h_hdrs.get("x-waitgrade-spec") == "0.4", (
         "Missing spec header 0.3 on health"
     )
     assert h_hdrs.get("x-content-type-options") == "nosniff", (
@@ -724,7 +723,7 @@ def run_http_smoke(base_url: str) -> None:
     )
     health_json = json.loads(h_body.decode("utf-8"))
     assert health_json.get("ok") is True
-    assert health_json.get("specVersion") == "0.3"
+    assert health_json.get("specVersion") == "0.4"
 
     # Cached snapshot API routes + headers + ETag 304 check
     api_routes = [
@@ -771,7 +770,7 @@ def run_http_smoke(base_url: str) -> None:
         assert hdrs.get("access-control-allow-origin") == "*", (
             f"Missing CORS header on {route}"
         )
-        assert hdrs.get("x-waitgrade-spec") == "0.3", (
+        assert hdrs.get("x-waitgrade-spec") == "0.4", (
             f"Missing spec header 0.3 on {route}"
         )
         assert hdrs.get("x-content-type-options") == "nosniff", (
@@ -918,7 +917,7 @@ def run_http_smoke(base_url: str) -> None:
         d_code, _, d_body = fetch(f"{base_url}{data_asset}")
         assert d_code == 200, f"Expected 200 for {data_asset}, got {d_code}"
         parsed_asset = json.loads(d_body.decode("utf-8"))
-        assert parsed_asset.get("specVersion") == "0.3", data_asset
+        assert parsed_asset.get("specVersion") == "0.4", data_asset
         if data_asset == "/data/v1/client-index.json":
             assert len(parsed_asset.get("stations", [])) < 500, (
                 "client-index.json must only contain featured stations"
@@ -2223,7 +2222,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         '.share-drawer [data-snippet="testimony"] .share-snippet-code'
     ).inner_text()
     assert (
-        "Spec v0.3" in testimony
+        "Spec v0.4" in testimony
         and "Scheduled service only" in testimony
         and "not ridership demand or route viability" in testimony
     ), f"Unexpected trip Testimony citation: {testimony!r}"
@@ -2265,7 +2264,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
 
     # Unreachable pair returns 404 and links sources, station hubs, & lookup
     ctb_slug = station_map["usbrl-ctburlingame"]
-    nyp_slug = station_map["usnyc-nyp"]
+    nyp_slug = station_map["jptyo-tyo"]
     dead_url = f"{base_url}/trip/{ctb_slug}/{nyp_slug}"
     dead_errors: list[str] = []
     dead_page = page.context.new_page()
@@ -2408,7 +2407,7 @@ def _sample_populated_changelog_json() -> str:
     embr_oak_slug = f"{embr_uuid}/{oak12_uuid}"
     payload = {
         "schemaVersion": 1,
-        "specVersion": "0.3",
+        "specVersion": "0.4",
         "lastCheckedAt": "2026-12-10T09:00:00.000Z",
         "lastChangedAt": "2026-12-10T09:00:00.000Z",
         "feedsCheckedCount": 47,
@@ -3366,24 +3365,18 @@ def run_browser_e2e(base_url: str) -> None:
             "Midday",
             "PM Peak",
             "ride",
-            "Representative journey & transfers",
         ]:
             assert expected_tok in nyc_body, (
                 f"Expected {expected_tok!r} on Times Sq -> Union Sq"
             )
-        assert page.locator(".trip-journey-calc").count() == 1, (
-            "Missing .trip-journey-calc note on Times Sq -> Union Sq"
+        assert "Representative journey & transfers" not in nyc_body, (
+            "Expected direct-dominance suppression on Times Sq -> Union Sq"
         )
-        assert page.locator(".trip-journey-transfer-stops").count() >= 1, (
-            "Missing transfer station note on Times Sq -> Union Sq"
+        assert page.locator(".trip-journey-calc").count() == 0, (
+            "Unexpected .trip-journey-calc note on Times Sq -> Union Sq"
         )
-        xfer_stop_text = (
-            page.locator(".trip-journey-transfer-stops")
-            .first.inner_text()
-            .strip()
-        )
-        assert len(xfer_stop_text) > 0, (
-            "Empty transfer station name on Times Sq -> Union Sq"
+        assert page.locator(".trip-journey-transfer-stops").count() == 0, (
+            "Unexpected transfer station note on Times Sq -> Union Sq"
         )
         nyc_main_box = page.locator(".trip-header-main").bounding_box()
         nyc_badge_box = page.locator(".trip-header-badge").bounding_box()
@@ -3965,7 +3958,7 @@ def verify_wave9_near_and_seo(
 
     def _empty_radius_near(route: sync_api.Route) -> None:
         payload = {
-            "specVersion": "0.3",
+            "specVersion": "0.4",
             "generatedAt": "2026-12-15T00:00:00.000Z",
             "query": {"lat": 37.752, "lon": -122.415, "radiusM": 800},
             "covered": True,

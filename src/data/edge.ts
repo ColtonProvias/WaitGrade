@@ -573,7 +573,10 @@ export async function resolveOrEvaluateTripEdge(
     }
   }
 
-  if (sharedResult && sharedResult.combined.weekday.countRaw > 4) {
+  if (
+    sharedResult &&
+    /^[AB]/.test(sharedResult.directOnlySummary.weekdayGrade)
+  ) {
     return sharedResult;
   }
 

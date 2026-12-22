@@ -1904,6 +1904,11 @@ pub fn build_schedule_shard_with_options(
         tz_offset_min,
         is_multi_timezone,
         default_service_class,
+        transfer_class: waitgrade_core::transfer_policy::default_transfer_class(
+            default_mode,
+            default_service_class,
+        ),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: rep_dates.weekday.date.clone(),
             saturday: rep_dates.saturday.date.clone(),

@@ -389,6 +389,35 @@ impl TransferKind {
     }
 }
 
+#[derive(
+    Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum TransferClass {
+    #[default]
+    OpenTurnUpAndGo,
+    GatedCrossAgency,
+    ReservedIntercity,
+}
+
+impl TransferClass {
+    pub fn to_capnp(self) -> schedule_shard_capnp::TransferClass {
+        match self {
+            Self::OpenTurnUpAndGo => schedule_shard_capnp::TransferClass::OpenTurnUpAndGo,
+            Self::GatedCrossAgency => schedule_shard_capnp::TransferClass::GatedCrossAgency,
+            Self::ReservedIntercity => schedule_shard_capnp::TransferClass::ReservedIntercity,
+        }
+    }
+
+    pub fn from_capnp(c: schedule_shard_capnp::TransferClass) -> Self {
+        match c {
+            schedule_shard_capnp::TransferClass::OpenTurnUpAndGo => Self::OpenTurnUpAndGo,
+            schedule_shard_capnp::TransferClass::GatedCrossAgency => Self::GatedCrossAgency,
+            schedule_shard_capnp::TransferClass::ReservedIntercity => Self::ReservedIntercity,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferEdgeRecord {
@@ -400,6 +429,10 @@ pub struct TransferEdgeRecord {
     pub kind: TransferKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    #[serde(default)]
+    pub transfer_type: u8,
+    #[serde(default)]
+    pub guaranteed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -772,6 +805,10 @@ pub struct FeedScheduleShard {
     pub is_multi_timezone: bool,
     #[serde(default)]
     pub default_service_class: DefaultServiceClass,
+    #[serde(default)]
+    pub transfer_class: TransferClass,
+    #[serde(default)]
+    pub min_guaranteed_conn_min: u16,
     pub dates: ServiceDates,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calendar_end_date: Option<String>,

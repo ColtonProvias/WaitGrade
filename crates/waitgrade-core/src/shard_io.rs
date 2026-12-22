@@ -8,7 +8,7 @@ use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
 use crate::service_lines::{hub_transfer_penalty_min, normalized_service_from_record};
 use crate::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
-    ModeCode, ServiceDates,
+    ModeCode, ServiceDates, TransferClass,
 };
 
 pub const SAME_ARR_OFFSET_SENTINEL: u32 = u32::MAX;
@@ -38,6 +38,8 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
         root.set_tz_offset_min(shard.tz_offset_min);
         root.set_is_multi_timezone(shard.is_multi_timezone);
         root.set_default_service_class(shard.default_service_class.to_capnp());
+        root.set_transfer_class(shard.transfer_class.to_capnp());
+        root.set_min_guaranteed_conn_min(shard.min_guaranteed_conn_min);
         root.set_calendar_end_date(shard.calendar_end_date.as_deref().unwrap_or(""));
 
         {
@@ -441,6 +443,8 @@ pub struct LoadedShard {
     pub tz_offset_min: i16,
     pub is_multi_timezone: bool,
     pub default_service_class: DefaultServiceClass,
+    pub transfer_class: TransferClass,
+    pub min_guaranteed_conn_min: u16,
     pub stop_tz_offsets: Vec<i16>,
     pub dates: ServiceDates,
     pub calendar_end_date: Option<String>,
@@ -517,6 +521,13 @@ impl LoadedShard {
             .get_default_service_class()
             .map(DefaultServiceClass::from_capnp)
             .unwrap_or(DefaultServiceClass::Auto);
+        let transfer_class = root
+            .get_transfer_class()
+            .map(TransferClass::from_capnp)
+            .unwrap_or_else(|_| {
+                crate::transfer_policy::default_transfer_class(default_mode, default_service_class)
+            });
+        let min_guaranteed_conn_min = root.get_min_guaranteed_conn_min();
         let calendar_end_date = root
             .get_calendar_end_date()
             .ok()
@@ -865,6 +876,8 @@ impl LoadedShard {
             tz_offset_min,
             is_multi_timezone,
             default_service_class,
+            transfer_class,
+            min_guaranteed_conn_min,
             stop_tz_offsets,
             dates,
             calendar_end_date,
@@ -1125,6 +1138,8 @@ impl LoadedShard {
                 tz_offset_min: self.tz_offset_min,
                 is_multi_timezone: self.is_multi_timezone,
                 default_service_class: self.default_service_class,
+                transfer_class: self.transfer_class,
+                min_guaranteed_conn_min: self.min_guaranteed_conn_min,
                 dates: self.dates.clone(),
                 calendar_end_date: self.calendar_end_date.clone(),
                 stops,
@@ -1224,6 +1239,8 @@ pub struct WalkTransferEdge {
     pub walk_min: u8,
     pub kind: crate::types::TransferKind,
     pub label: Option<String>,
+    pub transfer_type: u8,
+    pub guaranteed: bool,
 }
 
 pub struct LoadedTransferGraph {
@@ -1258,6 +1275,8 @@ impl LoadedTransferGraph {
                     walk_min: e.walk_min,
                     kind: e.kind,
                     label: e.label.clone(),
+                    transfer_type: e.transfer_type,
+                    guaranteed: e.guaranteed,
                 });
             feed_adj
                 .entry(e.from_feed.clone())
@@ -1343,6 +1362,8 @@ pub fn write_transfer_graph_capnp(
                 eb.set_walk_min(e.walk_min);
                 eb.set_kind(e.kind.to_capnp());
                 eb.set_label(e.label.as_deref().unwrap_or(""));
+                eb.set_transfer_type(e.transfer_type);
+                eb.set_guaranteed(e.guaranteed);
             }
         }
     }
@@ -1432,6 +1453,8 @@ pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<crate::types::TransferG
             walk_min: er.get_walk_min(),
             kind,
             label,
+            transfer_type: er.get_transfer_type(),
+            guaranteed: er.get_guaranteed(),
         });
     }
     Ok(crate::types::TransferGraphFile {

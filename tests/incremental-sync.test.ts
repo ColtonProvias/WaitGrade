@@ -151,7 +151,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     });
     expect(raw.indexOf('"bart"')).toBeLessThan(raw.indexOf('"mta"'));
     const parsed = parseFeedStateJson(raw);
-    expect(parsed.specVersion).toBe('0.3');
+    expect(parsed.specVersion).toBe('0.4');
     expect(Object.keys(parsed.feeds)).toEqual(['bart', 'mta']);
   });
 
@@ -436,7 +436,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
         validateAssembledSnapshots(
           {
             generatedAt: '2026-12-09T00:00:00.000Z',
-            specVersion: '0.3',
+            specVersion: '0.4',
             feedMeta: {
               bart: {
                 name: 'BART',

@@ -511,7 +511,7 @@ function drawFooterBar(
  */
 export function renderDefaultOgPng(): Uint8Array {
   const canvas = new Canvas(CANVAS_BG);
-  drawHeaderFrame(canvas, 'FREQUENCY-FIRST TRANSIT SCORECARD', 'SPEC v0.3');
+  drawHeaderFrame(canvas, 'FREQUENCY-FIRST TRANSIT SCORECARD', 'SPEC v0.4');
 
   canvas.drawText('How long do you actually wait?', 56, 166, 'b42', INK);
   canvas.drawText(
@@ -865,7 +865,7 @@ export function renderStationOgPng(station: StationHubSnapshot): Uint8Array {
  */
 export function renderMissingOgPng(subtitle: string): Uint8Array {
   const canvas = new Canvas(CANVAS_BG);
-  drawHeaderFrame(canvas, 'FIXED-ROUTE RAIL, METRO, BRT & FERRY', 'SPEC v0.3');
+  drawHeaderFrame(canvas, 'FIXED-ROUTE RAIL, METRO, BRT & FERRY', 'SPEC v0.4');
   canvas.drawText('No matching corridor or station found', 56, 200, 'b42', INK);
   canvas.drawText(
     truncateToWidth(canvas, subtitle, 'r24', OG_IMAGE_WIDTH - 112),
@@ -885,6 +885,6 @@ export function renderMissingOgPng(subtitle: string): Uint8Array {
     'No scheduled direct or evaluated route',
     'Search across 10 North American metros at waitgrade.org/explore',
   );
-  drawFooterBar(canvas, 'WAITGRADE SCHEDULES · SPEC v0.3', 'waitgrade.org');
+  drawFooterBar(canvas, 'WAITGRADE SCHEDULES · SPEC v0.4', 'waitgrade.org');
   return canvas.toPng();
 }
