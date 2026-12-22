@@ -2000,7 +2000,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
               slug: 'usbrl-ctburlingame',
               name: 'Burlingame',
               city: 'Burlingame, CA',
-              citySlug: 'burlingame-ca',
+              citySlug: 'usbrl',
               location: 'Burlingame, CA',
               services: ['Caltrain'],
               modes: ['RAIL'],
@@ -2012,7 +2012,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
               slug: 'ussjc-snv',
               name: 'Sunnyvale',
               city: 'Sunnyvale, CA',
-              citySlug: 'sunnyvale-ca',
+              citySlug: 'ussjc',
               location: 'Sunnyvale, CA',
               services: ['Caltrain'],
               modes: ['RAIL'],
@@ -2024,7 +2024,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
               slug: 'ussfo-embr',
               name: 'Embarcadero',
               city: 'San Francisco, CA',
-              citySlug: 'san-francisco-ca',
+              citySlug: 'ussfo',
               location: 'San Francisco, CA',
               services: ['BART'],
               modes: ['METRO'],
@@ -2079,9 +2079,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       process.env.WAITGRADE_DATA_DIR = tempDir;
       const xml = buildSitemapXml('https://waitgrade.org');
       expect(xml).toContain('https://waitgrade.org/near</loc>');
-      expect(xml).toContain(
-        'https://waitgrade.org/location/burlingame-ca</loc>',
-      );
+      expect(xml).toContain('https://waitgrade.org/location/usbrl</loc>');
       expect(xml).toContain('https://waitgrade.org/agency/caltrain</loc>');
       expect(xml).toContain(
         'https://waitgrade.org/line/caltrain/mainline</loc>',

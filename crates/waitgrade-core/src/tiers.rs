@@ -197,8 +197,37 @@ pub fn format_weekend_grade(
     )
 }
 
-/// Converts an arbitrary name into a lowercase ASCII hyphenated slug, eliding apostrophes
-/// and returning `fallback` when empty. Matches `slugifyCity` in `src/core/config-types.ts`.
+/// Folds common Latin diacritics to their lowercase ASCII equivalents without extra crates.
+fn fold_latin_diacritic(ch: char) -> Option<&'static str> {
+    Some(match ch {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' | 'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å'
+        | 'Ā' | 'Ă' | 'Ą' => "a",
+        'æ' | 'Æ' => "ae",
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' | 'Ç' | 'Ć' | 'Ĉ' | 'Ċ' | 'Č' => "c",
+        'ď' | 'đ' | 'Ď' | 'Đ' => "d",
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' | 'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ĕ'
+        | 'Ė' | 'Ę' | 'Ě' => "e",
+        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' | 'Ì' | 'Í' | 'Î' | 'Ï' | 'Ĩ' | 'Ī'
+        | 'Ĭ' | 'Į' => "i",
+        'ñ' | 'ń' | 'ņ' | 'ň' | 'Ñ' | 'Ń' | 'Ņ' | 'Ň' => "n",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' | 'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø'
+        | 'Ō' | 'Ŏ' | 'Ő' => "o",
+        'œ' | 'Œ' => "oe",
+        'ŕ' | 'ŗ' | 'ř' | 'Ŕ' | 'Ŗ' | 'Ř' => "r",
+        'ś' | 'ŝ' | 'ş' | 'š' | 'Ś' | 'Ŝ' | 'Ş' | 'Š' => "s",
+        'ß' => "ss",
+        'ţ' | 'ť' | 'ŧ' | 'Ţ' | 'Ť' | 'Ŧ' => "t",
+        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' | 'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ũ'
+        | 'Ū' | 'Ŭ' | 'Ů' | 'Ű' | 'Ų' => "u",
+        'ý' | 'ÿ' | 'ŷ' | 'Ý' | 'Ÿ' | 'Ŷ' => "y",
+        'ź' | 'ż' | 'ž' | 'Ź' | 'Ż' | 'Ž' => "z",
+        _ => return None,
+    })
+}
+
+/// Converts an arbitrary name into a lowercase ASCII hyphenated slug, folding common Latin
+/// diacritics, eliding apostrophes, and returning `fallback` when empty.
+/// Matches `slugifyCity` in `src/core/config-types.ts`.
 pub fn slugify_with_fallback(raw: &str, fallback: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut prev_dash = false;
@@ -209,6 +238,9 @@ pub fn slugify_with_fallback(raw: &str, fallback: &str) -> String {
         }
         if low.is_ascii_lowercase() || low.is_ascii_digit() {
             out.push(low);
+            prev_dash = false;
+        } else if let Some(folded) = fold_latin_diacritic(ch) {
+            out.push_str(folded);
             prev_dash = false;
         } else if !prev_dash && !out.is_empty() {
             out.push('-');
@@ -326,7 +358,8 @@ mod tests {
     fn slugify_city_matches_url_rules() {
         assert_eq!(slugify_city("San Francisco, CA"), "san-francisco-ca");
         assert_eq!(slugify_city("O'Hare, IL"), "ohare-il");
-        assert_eq!(slugify_city("  Montréal, QC "), "montr-al-qc");
+        assert_eq!(slugify_city("  Montréal, QC "), "montreal-qc");
+        assert_eq!(slugify_city("Saint-Jérôme, QC"), "saint-jerome-qc");
         assert_eq!(slugify_city("St. Louis, MO"), "st-louis-mo");
         assert_eq!(slugify_city("---"), "location");
     }

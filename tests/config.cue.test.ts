@@ -559,6 +559,66 @@ feeds: "lametro-brt": brtRouteIdPrefixes: [""]
 `,
         ),
       ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/dup_locode.cue',
+          `package config
+cityLocodeMap: {
+  "Duplicate Probe, CA": "USSFO"
+}
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/regions/bad_crosswalk_city.cue',
+          `package regions
+regions: "bay-area": crosswalks: [{
+  code: "USSFO-UNMAP"
+  name: "Unmapped City Station"
+  city: "Unmapped City, CA"
+  feedStops: {bart: "EMBR"}
+}]
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/curated/bad_curated_city.cue',
+          `package curated
+curated: "bad-city-curated": {
+  id: "bad-city-curated"
+  datasetName: "Bad City Curated"
+  agencyName: "Bad City Rail"
+  sourceKind: "curated-estimate"
+  timetableEdition: "2026"
+  sourceUrl: "https://example.com"
+  scopeNote: "test"
+  disclaimer: "test"
+  coverage: {
+    includedSummary: "Test"
+    excludedSummary: "Other"
+  }
+  region: "japan"
+  stations: [{
+    code: "JPTYO-UNMAP"
+    name: "Unmapped City Station"
+    city: "Atlantis, JP"
+    region: "japan"
+    isFeatured: false
+    weekdayTrips: 10
+    sampleDates: {Curated: "2026"}
+    services: [{slug: "shinkansen", name: "Shinkansen", mode: "HSR"}]
+    bestByTier: {Urban: null, Regional: null, "Inter-City": null, "Long-Distance": null}
+    destinations: []
+  }]
+}
+`,
+        ),
+      ).toBe(false);
     },
   );
 

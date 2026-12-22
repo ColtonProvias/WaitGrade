@@ -321,6 +321,28 @@ fn is_valid_coord(lat: f64, lon: f64) -> bool {
         && !(lat.abs() < 1e-6 && lon.abs() < 1e-6)
 }
 
+/// Resolves a station display city to its canonical `/location/<slug>` identifier.
+///
+/// - `"United States"` returns `Ok("")` so the country-level fallback never emits a `/location/` page.
+/// - When `city_locode_map` is populated, the city must exist in the map and resolves to its
+///   lowercase UN/LOCODE (e.g., `"casjr"`, `"usoak"`). Missing entries return an error.
+/// - When `city_locode_map` is empty (synthetic unit-test configs), falls back to `slugify_city`.
+pub fn resolve_city_slug(
+    city: &str,
+    city_locode_map: &IndexMap<String, String>,
+) -> Result<String, String> {
+    if city == "United States" {
+        return Ok(String::new());
+    }
+    if city_locode_map.is_empty() {
+        return Ok(slugify_city(city));
+    }
+    city_locode_map
+        .get(city)
+        .map(|code| code.to_ascii_lowercase())
+        .ok_or_else(|| format!("City \"{city}\" is missing from cityLocodeMap"))
+}
+
 pub fn assign_auto_station_code(
     cfg: &FeedDataConfig,
     stop_id: &str,
@@ -2131,7 +2153,7 @@ fn run_compile_staged(
                 slug: slug.clone(),
                 name: cw.name.clone(),
                 city: cw.city.clone(),
-                city_slug: slugify_city(&cw.city),
+                city_slug: resolve_city_slug(&cw.city, &config.city_locode_map)?,
                 location,
                 region: cw.region.unwrap_or(reg.region),
                 source_kind: SourceKind::Gtfs,
@@ -2220,7 +2242,7 @@ fn run_compile_staged(
                 slug: slug.clone(),
                 name: st.name.clone(),
                 city: st.city.clone(),
-                city_slug: slugify_city(&st.city),
+                city_slug: resolve_city_slug(&st.city, &config.city_locode_map)?,
                 location,
                 region: st.region,
                 source_kind: SourceKind::CuratedEstimate,
@@ -2320,7 +2342,7 @@ fn run_compile_staged(
                 slug: slug.clone(),
                 name: clean_name.clone(),
                 city: city.to_string(),
-                city_slug: slugify_city(city),
+                city_slug: resolve_city_slug(city, &config.city_locode_map)?,
                 location: format!("{city} · {}", cfg.name),
                 region: cfg.region,
                 source_kind: SourceKind::Gtfs,
@@ -4072,5 +4094,28 @@ mod tests {
         // When only Saturday runs, weekend_trips equals Saturday count
         shards.get_mut("feed-a").unwrap().sunday.clear();
         assert_eq!(compute_station_trip_counts(&feed_stops, &shards), (0, 32));
+    }
+
+    #[test]
+    fn resolve_city_slug_uses_locodes_omits_country_and_fails_on_missing() {
+        let mut map = IndexMap::new();
+        map.insert("Oakland, CA".to_string(), "USOAK".to_string());
+        map.insert("Saint-Jérôme, QC".to_string(), "CASJR".to_string());
+        map.insert("United States".to_string(), "USAMR".to_string());
+
+        assert_eq!(resolve_city_slug("Oakland, CA", &map).unwrap(), "usoak");
+        assert_eq!(
+            resolve_city_slug("Saint-Jérôme, QC", &map).unwrap(),
+            "casjr"
+        );
+        assert_eq!(resolve_city_slug("United States", &map).unwrap(), "");
+        assert!(resolve_city_slug("Unknown, CA", &map).is_err());
+
+        let empty = IndexMap::new();
+        assert_eq!(
+            resolve_city_slug("Saint-Jérôme, QC", &empty).unwrap(),
+            "saint-jerome-qc"
+        );
+        assert_eq!(resolve_city_slug("United States", &empty).unwrap(), "");
     }
 }

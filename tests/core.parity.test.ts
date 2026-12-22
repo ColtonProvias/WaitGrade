@@ -365,7 +365,12 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
 
       for (const s of index.stations) {
         expect(s.code).toMatch(/^[A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+$/);
-        expect(s.citySlug.length).toBeGreaterThan(0);
+        if (s.city === 'United States') {
+          expect(s.citySlug).toBe('');
+        } else {
+          expect(s.citySlug).toMatch(/^[a-z0-9]{5}$/);
+          expect(s.citySlug).not.toBe('usamr');
+        }
         expect(typeof s.weekdayTrips).toBe('number');
         if (s.isFeatured) {
           expect(
@@ -401,7 +406,7 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
         ),
       ) as StationHubSnapshot;
       expect(millbrae.code).toBe('USSFO-MLBR');
-      expect(millbrae.citySlug).toBe('millbrae-ca');
+      expect(millbrae.citySlug).toBe('usmlb');
       expect(millbrae.sourceKind).toBe('gtfs');
       expect(millbrae.services.map((s) => s.slug)).toEqual([
         'bart',

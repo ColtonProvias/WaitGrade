@@ -206,7 +206,7 @@ describe('scorecard rollups, sorting, and visible line stops', () => {
     const metroCard = buildLocationScorecard(
       'San Francisco, CA',
       metroCity,
-      'san-francisco-ca',
+      'ussfo',
     );
     expect(metroCard.showSpotlight).toBe(true);
     expect(metroCard.wdAcPct).toBe(67);
@@ -227,7 +227,7 @@ describe('scorecard rollups, sorting, and visible line stops', () => {
     );
     expect(metroCard.summaryText).toContain(INTERPRETATION_BOUNDARY_SENTENCE);
     expect(metroCard.summaryText).toContain(
-      'https://waitgrade.org/location/san-francisco-ca',
+      'https://waitgrade.org/location/ussfo',
     );
   });
 

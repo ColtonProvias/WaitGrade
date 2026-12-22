@@ -291,7 +291,7 @@ describe('badge query parsing & service-line feed inference', () => {
           slug: 'ussfo-4thk',
           name: 'San Francisco 4th & King',
           city: 'San Francisco, CA',
-          citySlug: 'san-francisco-ca',
+          citySlug: 'ussfo',
           location: 'San Francisco, CA',
           services: ['Caltrain'],
           modes: ['RAIL'],

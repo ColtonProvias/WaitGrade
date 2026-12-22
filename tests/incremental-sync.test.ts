@@ -451,7 +451,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
                 slug: 'ussfo-embr',
                 name: 'Embarcadero',
                 city: 'San Francisco',
-                citySlug: 'san-francisco-ca',
+                citySlug: 'ussfo',
                 location: 'San Francisco, CA',
                 services: ['BART'],
                 modes: ['METRO'],

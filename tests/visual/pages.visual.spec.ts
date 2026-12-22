@@ -37,7 +37,7 @@ const PAGE_CASES: readonly PageVisualCase[] = [
   {name: 'trip-multihop', path: '/trip/ussjc-snv/usamr-gnb'},
   {
     name: 'location-city',
-    path: '/location/oakland-ca',
+    path: '/location/usoak',
     waitForSelector: 'a[href^="/station/usoak-"]',
   },
   {name: 'agencies', path: '/agencies', waitForSelector: 'article.agency-card'},
