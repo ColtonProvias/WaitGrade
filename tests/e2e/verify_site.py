@@ -860,25 +860,80 @@ def _make_page_error_handler(
     return handle_page_error
 
 
-def _make_console_error_handler(
+def _make_response_error_handler(
     errors: list[str],
-) -> collections.abc.Callable[[sync_api.ConsoleMessage], None]:
-    """Creates a listener that records browser console error messages.
+    *,
+    allowed_404_urls: collections.abc.Container[str] = (),
+    failed_urls: list[str] | None = None,
+) -> collections.abc.Callable[[sync_api.Response], None]:
+    """Creates a listener recording unexpected HTTP 4xx/5xx response URLs.
 
     Args:
-        errors: Mutable list receiving formatted console error descriptions.
+        errors: Mutable list receiving formatted `http.<status>: <url>` entries.
+        allowed_404_urls: Exact response URLs intentionally expected to return
+            404.
+        failed_urls: Optional list recording unexpected failing responses so
+            subsequent console 404 messages can include the failing URL.
 
     Returns:
-        Callback suitable for `page.on("console", ...)`.
+        Callback suitable for `page.on("response", ...)`.
     """
 
-    def handle_console(msg: sync_api.ConsoleMessage) -> None:
-        if msg.type == "error":
-            loc = (msg.location or {}).get("url", "")
-            suffix = f" ({loc})" if loc else ""
-            errors.append(f"console.{msg.type}: {msg.text}{suffix}")
+    def handle_response(resp: sync_api.Response) -> None:
+        if resp.status < 400:
+            return
+        if resp.status == 404 and resp.url in allowed_404_urls:
+            return
+        if failed_urls is not None:
+            failed_urls.append(f"{resp.status} {resp.url}")
+        errors.append(f"http.{resp.status}: {resp.url}")
 
-    return handle_console
+    return handle_response
+
+
+def _attach_page_error_listeners(
+    page: sync_api.Page,
+    errors: list[str],
+    *,
+    allowed_404_urls: collections.abc.Collection[str] = (),
+) -> None:
+    """Attaches pageerror, console, and HTTP error response listeners to a page.
+
+    Args:
+        page: Playwright page to observe.
+        errors: Mutable list receiving formatted error descriptions.
+        allowed_404_urls: Exact URLs allowed to return HTTP 404 without failing.
+    """
+    allowed = frozenset(allowed_404_urls)
+    failed_urls: list[str] = []
+    page.on("pageerror", _make_page_error_handler(errors))
+    page.on(
+        "response",
+        _make_response_error_handler(
+            errors, allowed_404_urls=allowed, failed_urls=failed_urls
+        ),
+    )
+
+    def handle_console(msg: sync_api.ConsoleMessage) -> None:
+        if msg.type != "error":
+            return
+        loc = (msg.location or {}).get("url", "")
+        is_network_err = (
+            "404" in msg.text or "Failed to load resource" in msg.text
+        )
+        if is_network_err and loc in allowed:
+            return
+        details: list[str] = []
+        if loc:
+            details.append(loc)
+        elif page.url:
+            details.append(f"page={page.url}")
+        if is_network_err and failed_urls:
+            details.append(f"failed={failed_urls[-1]}")
+        suffix = f" ({', '.join(details)})" if details else ""
+        errors.append(f"console.{msg.type}: {msg.text}{suffix}")
+
+    page.on("console", handle_console)
 
 
 def run_axe_checks(page: sync_api.Page, context_label: str) -> None:
@@ -1400,8 +1455,7 @@ def verify_mobile_and_forced_colors(
             has_touch=True,
         )
         tpage = tctx.new_page()
-        tpage.on("pageerror", _make_page_error_handler(errors))
-        tpage.on("console", _make_console_error_handler(errors))
+        _attach_page_error_listeners(tpage, errors)
         for route in routes:
             tpage.goto(f"{base_url}{route}", wait_until="networkidle")
             sw = tpage.evaluate("document.documentElement.scrollWidth")
@@ -1576,8 +1630,7 @@ def verify_mobile_and_forced_colors(
         forced_colors="active",
     )
     hc_page = hc_ctx.new_page()
-    hc_page.on("pageerror", _make_page_error_handler(errors))
-    hc_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(hc_page, errors)
     for route in [
         "/",
         near_route,
@@ -2070,11 +2123,13 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     )
 
     # Unreachable pair returns 404 and links sources, station hubs, & lookup
+    dead_url = f"{base_url}/trip/usbrl-ctburlingame/usnyc-nyp"
+    dead_errors: list[str] = []
     dead_page = page.context.new_page()
-    dead_resp = dead_page.goto(
-        f"{base_url}/trip/usbrl-ctburlingame/usnyc-nyp",
-        wait_until="networkidle",
+    _attach_page_error_listeners(
+        dead_page, dead_errors, allowed_404_urls=(dead_url,)
     )
+    dead_resp = dead_page.goto(dead_url, wait_until="networkidle")
     assert dead_resp is not None and dead_resp.status == 404, (
         "Expected 404 for unreachable /trip/usbrl-ctburlingame/usnyc-nyp, "
         f"got {dead_resp.status if dead_resp else None}"
@@ -2084,6 +2139,9 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert "/station/usbrl-ctburlingame" in dead_html
     assert "/station/usnyc-nyp" in dead_html
     assert dead_page.locator("#lookup-origin").count() == 1
+    assert not dead_errors, (
+        f"Unexpected errors on intentional 404 page {dead_url}: {dead_errors}"
+    )
     dead_page.close()
 
     # Spot-check newly covered E2E metros (DC-Bal, Philly, LA)
@@ -2666,8 +2724,7 @@ def verify_wave7_civic_and_simulator(
         has_touch=True,
     )
     mob_page = mob_ctx.new_page()
-    mob_page.on("pageerror", _make_page_error_handler(errors))
-    mob_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(mob_page, errors)
     mob_page.goto(sim_url, wait_until="networkidle")
     mob_page.wait_for_selector(".sim-stage", timeout=10000)
     sw = mob_page.evaluate("document.documentElement.scrollWidth")
@@ -2725,8 +2782,7 @@ def run_browser_e2e(base_url: str) -> None:
         # 1. Mobile 390x844 overflow + interactive checks
         mobile_ctx = browser.new_context(viewport={"width": 390, "height": 844})
         mobile_page = mobile_ctx.new_page()
-        mobile_page.on("pageerror", _make_page_error_handler(errors))
-        mobile_page.on("console", _make_console_error_handler(errors))
+        _attach_page_error_listeners(mobile_page, errors)
 
         for route in [
             "/",
@@ -2882,8 +2938,7 @@ def run_browser_e2e(base_url: str) -> None:
         # 2. Desktop 1440x900 feature & UI verification
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
-        page.on("pageerror", _make_page_error_handler(errors))
-        page.on("console", _make_console_error_handler(errors))
+        _attach_page_error_listeners(page, errors)
 
         # Home page: footer credit, removed UI items, tabbed Trip/Station
         page.goto(f"{base_url}/", wait_until="networkidle")
@@ -3521,8 +3576,7 @@ def verify_wave9_near_and_seo(
     # 1. Verify / does NOT fetch regions/*.search.json or geo/* upfront
     lazy_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     lazy_page = lazy_ctx.new_page()
-    lazy_page.on("pageerror", _make_page_error_handler(errors))
-    lazy_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(lazy_page, errors)
     seen_urls: list[str] = []
     lazy_page.on("request", lambda req: seen_urls.append(req.url))
 
@@ -3576,8 +3630,7 @@ def verify_wave9_near_and_seo(
         }"""
     )
     geo_page = geo_ctx.new_page()
-    geo_page.on("pageerror", _make_page_error_handler(errors))
-    geo_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(geo_page, errors)
     geo_urls: list[str] = []
     geo_page.on("request", lambda req: geo_urls.append(req.url))
 
@@ -3737,8 +3790,7 @@ def verify_wave9_near_and_seo(
     # Mocked empty radius with outsideRadiusNearest + offline retry
     deg_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     deg_page = deg_ctx.new_page()
-    deg_page.on("pageerror", _make_page_error_handler(errors))
-    deg_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(deg_page, errors)
 
     def _empty_radius_near(route: sync_api.Route) -> None:
         payload = {
@@ -3948,8 +4000,7 @@ def verify_wave10_lifestyle_watchlist_share(
     wl_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
     _install_cls_observer(wl_ctx)
     wl_page = wl_ctx.new_page()
-    wl_page.on("pageerror", _make_page_error_handler(errors))
-    wl_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(wl_page, errors)
 
     wl_page.goto(f"{base_url}/", wait_until="networkidle")
     wl_page.wait_for_timeout(150)
@@ -4092,8 +4143,7 @@ def verify_wave10_lifestyle_watchlist_share(
     warm_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
     _install_cls_observer(warm_ctx)
     warm_page = warm_ctx.new_page()
-    warm_page.on("pageerror", _make_page_error_handler(errors))
-    warm_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(warm_page, errors)
     warm_page.goto(f"{base_url}/", wait_until="networkidle")
     warm_page.evaluate(
         """(itemsRaw) => {
@@ -4117,8 +4167,7 @@ def verify_wave10_lifestyle_watchlist_share(
     )
     _install_cls_observer(m320_ctx)
     m320 = m320_ctx.new_page()
-    m320.on("pageerror", _make_page_error_handler(errors))
-    m320.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(m320, errors)
 
     m320.goto(f"{base_url}/", wait_until="networkidle")
     m320.wait_for_timeout(150)
@@ -4198,8 +4247,7 @@ def verify_wave10_lifestyle_watchlist_share(
         })();"""
     )
     blk_page = blk_ctx.new_page()
-    blk_page.on("pageerror", _make_page_error_handler(errors))
-    blk_page.on("console", _make_console_error_handler(errors))
+    _attach_page_error_listeners(blk_page, errors)
     blk_page.goto(f"{base_url}/", wait_until="networkidle")
     assert not blk_page.locator(".watchlist-slot").is_visible()
     blk_page.goto(

@@ -161,7 +161,7 @@ fn keep_upper_token(tok_upper: &str) -> bool {
 }
 
 /// Repairs mixed-case stop names baked into pre-compiled schedule shards when an earlier
-/// ASCII-only pass split alphabetic runs around non-ASCII uppercase letters (e.g. `CrÉMazie`).
+/// ASCII-only pass split alphabetic runs around non-ASCII letters (e.g. `CrÉMazie`, `MontréAl`).
 fn is_mangled_non_ascii_title_run(run: &str) -> bool {
     let mut chars = run.chars();
     let Some(first) = chars.next() else {
@@ -173,12 +173,14 @@ fn is_mangled_non_ascii_title_run(run: &str) -> bool {
         return false;
     }
     let non_first_non_ascii_upper = rest.iter().any(|c| c.is_uppercase() && !c.is_ascii());
-    let starts_non_ascii_double_upper =
-        first.is_uppercase() && !first.is_ascii() && rest.first().is_some_and(|c| c.is_uppercase());
-    non_first_non_ascii_upper || starts_non_ascii_double_upper
+    let non_ascii_before_upper = std::iter::once(first)
+        .chain(rest.iter().copied())
+        .zip(rest.iter().copied())
+        .any(|(prev, next)| !prev.is_ascii() && prev.is_alphabetic() && next.is_uppercase());
+    non_first_non_ascii_upper || non_ascii_before_upper
 }
 
-fn contains_mangled_non_ascii_run(s: &str) -> bool {
+pub fn contains_mangled_non_ascii_run(s: &str) -> bool {
     let mut run = String::new();
     for ch in s.chars() {
         if ch.is_alphabetic() {
@@ -2393,6 +2395,8 @@ fn run_compile_staged(
                             st.code = Some(e.code.clone());
                             st.name = e.name.clone();
                         }
+                    } else if contains_mangled_non_ascii_run(&st.name) {
+                        st.name = title_case_if_all_caps(&st.name);
                     }
                 }
                 for r in &mut next.routes {
@@ -3973,6 +3977,7 @@ mod tests {
             title_case_if_all_caps("Station UniversitÉ De Montreal"),
             "Station Université De Montreal"
         );
+        assert_eq!(title_case_if_all_caps("MontréAl"), "Montréal");
         assert_eq!(
             title_case_if_all_caps("Station Crémazie"),
             "Station Crémazie"
@@ -3980,14 +3985,38 @@ mod tests {
         assert_eq!(title_case_if_all_caps("McDonald"), "McDonald");
         assert_eq!(title_case_if_all_caps("LaGuardia"), "LaGuardia");
         assert_eq!(title_case_if_all_caps("Côte-des-Neiges"), "Côte-des-Neiges");
+        assert_eq!(title_case_if_all_caps("Saint-Jérôme"), "Saint-Jérôme");
+        assert_eq!(
+            title_case_if_all_caps("Édouard-Montpetit"),
+            "Édouard-Montpetit"
+        );
         assert_eq!(title_case_if_all_caps("BART"), "BART");
+        assert_eq!(title_case_if_all_caps("STM"), "STM");
+        assert_eq!(title_case_if_all_caps("東京駅"), "東京駅");
 
         assert!(is_mangled_non_ascii_title_run("CrÉMazie"));
         assert!(is_mangled_non_ascii_title_run("CÔTe"));
+        assert!(is_mangled_non_ascii_title_run("UniversitÉ"));
         assert!(is_mangled_non_ascii_title_run("ÉDouard"));
+        assert!(is_mangled_non_ascii_title_run("MontréAl"));
+        assert!(contains_mangled_non_ascii_run("Station CrÉMazie"));
+        assert!(contains_mangled_non_ascii_run("Station ÉDouard-Montpetit"));
+        assert!(contains_mangled_non_ascii_run("Station De L'ÉGlise"));
+        assert!(contains_mangled_non_ascii_run("MontréAl Central"));
+
         assert!(!is_mangled_non_ascii_title_run("McDonald"));
         assert!(!is_mangled_non_ascii_title_run("LaGuardia"));
         assert!(!is_mangled_non_ascii_title_run("Crémazie"));
+        assert!(!contains_mangled_non_ascii_run("BART"));
+        assert!(!contains_mangled_non_ascii_run("STM"));
+        assert!(!contains_mangled_non_ascii_run("McDonald"));
+        assert!(!contains_mangled_non_ascii_run("LaGuardia"));
+        assert!(!contains_mangled_non_ascii_run("Côte-des-Neiges"));
+        assert!(!contains_mangled_non_ascii_run("Saint-Jérôme"));
+        assert!(!contains_mangled_non_ascii_run("Crémazie"));
+        assert!(!contains_mangled_non_ascii_run("Édouard-Montpetit"));
+        assert!(!contains_mangled_non_ascii_run("東京駅"));
+        assert!(!contains_mangled_non_ascii_run("新宿"));
     }
 
     #[test]
