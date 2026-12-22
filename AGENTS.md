@@ -46,8 +46,13 @@ verification workflow for all contributors and agents.
 
 ## Code modularity
 
-- **No God Files**: Keep files focused—~350 non-blank, non-comment lines max
-  for TS/TSX/Astro (enforced by ESLint `max-lines` with a shrinking allowlist
-  for existing monoliths) and ~500 lines target for Rust.
+- **No God Files**: Keep files focused—`350` non-blank, non-comment lines max
+  for TS/TSX/MJS/Astro (ESLint `max-lines`), Python, Shell, CSS, and
+  schema/logic CUE (`config/*.cue`, `config/schema/*.cue`); `500` lines max for
+  Rust (`*.rs`).
+- Existing large files are capped at their current lengths in
+  `file-size-caps.json` (no growth allowed). Run `npm run lint:sizes:tighten`
+  periodically to ratchet caps down and remove files once they drop within the
+  default limit.
 - Avoid catch-all filenames (`utils`, `helpers`, `common`, `misc`, `shared`);
   use domain-specific names (enforced in CI).

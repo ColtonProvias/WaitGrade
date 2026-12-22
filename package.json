@@ -40,10 +40,12 @@
     "lint:md": "markdownlint-cli2 \"README.md\" \"docs/**/*.md\"",
     "lint:py": "ruff check tests scripts && ruff format --check tests scripts",
     "lint:rs": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
+    "lint:sizes": "tsx scripts/check-file-size-limits.ts",
+    "lint:sizes:tighten": "tsx scripts/check-file-size-limits.ts --tighten",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "format:rs": "cargo fmt --all",
-    "lint": "npm run lint:ts && npm run lint:css && npm run lint:md && npm run format:check",
+    "lint": "npm run lint:ts && npm run lint:css && npm run lint:md && npm run format:check && npm run lint:sizes",
     "lint:all": "npm run lint && npm run lint:py && npm run lint:rs"
   },
   "dependencies": {
