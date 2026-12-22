@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -2444,6 +2445,157 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       for (const [k, v] of prevBytes.entries()) {
         storageState.bytesMap.set(k, v);
       }
+    }
+  });
+
+  it('validates all E2E multi-hop corridors through selectReachableFeeds on a synthetic graph', async () => {
+    const {selectReachableFeeds} = await import('../src/data/edge.js');
+
+    const feedGraph: Record<string, string[]> = {
+      caltrain: ['bart', 'amtrak'],
+      bart: ['caltrain', 'amtrak', 'vta'],
+      vta: ['bart'],
+      metra: ['cta', 'amtrak'],
+      cta: ['metra'],
+      amtrak: ['caltrain', 'bart', 'metra'],
+    };
+    const feedMeta: Record<string, {stopCount: number; tripCount: number}> = {
+      caltrain: {stopCount: 31, tripCount: 100},
+      bart: {stopCount: 50, tripCount: 400},
+      vta: {stopCount: 60, tripCount: 250},
+      metra: {stopCount: 240, tripCount: 300},
+      cta: {stopCount: 145, tripCount: 900},
+      amtrak: {stopCount: 500, tripCount: 300},
+    };
+
+    const corridors: Array<{
+      label: string;
+      origFeeds: string[];
+      destFeeds: string[];
+      mustInclude: string[];
+      detourSlack?: number;
+      mustIncludeWithSlack?: string[];
+    }> = [
+      {
+        label: 'ussjc-snv -> ussfo-sfo',
+        origFeeds: ['caltrain'],
+        destFeeds: ['bart'],
+        mustInclude: ['caltrain', 'bart'],
+      },
+      {
+        label: 'ussfo-embr -> ussjc-bery',
+        origFeeds: ['bart'],
+        destFeeds: ['bart', 'vta'],
+        mustInclude: ['bart'],
+      },
+      {
+        label: 'uschi-cus -> uschi-ord',
+        origFeeds: ['metra', 'amtrak'],
+        destFeeds: ['cta'],
+        mustInclude: ['metra', 'cta'],
+      },
+      {
+        label: 'ussjc-snv -> uschi-jol',
+        origFeeds: ['caltrain'],
+        destFeeds: ['amtrak', 'metra'],
+        mustInclude: ['caltrain', 'amtrak', 'metra'],
+        detourSlack: 1,
+        mustIncludeWithSlack: ['caltrain', 'bart', 'amtrak', 'metra'],
+      },
+    ];
+
+    for (const c of corridors) {
+      const selected = selectReachableFeeds(
+        c.origFeeds,
+        c.destFeeds,
+        feedGraph,
+        4,
+        feedMeta,
+        0,
+      );
+      expect(selected.length, c.label).toBeGreaterThan(0);
+      expect(selected.length, c.label).toBeLessThanOrEqual(4);
+      for (const f of c.mustInclude) {
+        expect(selected, c.label).toContain(f);
+      }
+      if (c.detourSlack !== undefined && c.mustIncludeWithSlack) {
+        const expanded = selectReachableFeeds(
+          c.origFeeds,
+          c.destFeeds,
+          feedGraph,
+          4,
+          feedMeta,
+          c.detourSlack,
+        );
+        expect(expanded.length, `${c.label} (slack)`).toBeLessThanOrEqual(4);
+        for (const f of c.mustIncludeWithSlack) {
+          expect(expanded, `${c.label} (slack)`).toContain(f);
+        }
+      }
+    }
+  });
+
+  it('validates all E2E multi-hop corridors through selectReachableFeeds on compiled public/data/v1/index.json', async () => {
+    const indexPath = join(process.cwd(), 'public', 'data', 'v1', 'index.json');
+    const requireSnapshots =
+      process.env.WAITGRADE_REQUIRE_SNAPSHOTS === '1' ||
+      process.env.CI === 'true';
+    if (!existsSync(indexPath)) {
+      expect(
+        requireSnapshots,
+        `Missing compiled snapshot at ${indexPath} under CI/WAITGRADE_REQUIRE_SNAPSHOTS`,
+      ).toBe(false);
+      return;
+    }
+
+    const {selectReachableFeeds} = await import('../src/data/edge.js');
+    const indexData = JSON.parse(readFileSync(indexPath, 'utf8')) as SiteIndex;
+    const bySlug = new Map(indexData.stations.map((s) => [s.slug, s]));
+    const e2eCorridors: ReadonlyArray<readonly [string, string]> = [
+      ['ussjc-snv', 'ussfo-sfo'],
+      ['ussfo-embr', 'ussjc-bery'],
+      ['uschi-cus', 'uschi-ord'],
+      ['ussjc-snv', 'uschi-jol'],
+    ];
+
+    for (const [origSlug, destSlug] of e2eCorridors) {
+      const orig = bySlug.get(origSlug);
+      const dest = bySlug.get(destSlug);
+      expect(orig, `missing origin station ${origSlug}`).toBeDefined();
+      expect(dest, `missing dest station ${destSlug}`).toBeDefined();
+      const origFeeds = Object.keys(orig?.feedStops ?? {});
+      const destFeeds = Object.keys(dest?.feedStops ?? {});
+      const fallbackOrig =
+        origFeeds.length > 0 ? origFeeds : (orig?.feeds ?? []);
+      const fallbackDest =
+        destFeeds.length > 0 ? destFeeds : (dest?.feeds ?? []);
+      const direct = selectReachableFeeds(
+        fallbackOrig,
+        fallbackDest,
+        indexData.feedGraph,
+        4,
+        indexData.feedMeta,
+        0,
+      );
+      const resolved =
+        direct.length > 0
+          ? direct
+          : selectReachableFeeds(
+              fallbackOrig,
+              fallbackDest,
+              indexData.feedGraph,
+              4,
+              indexData.feedMeta,
+              1,
+            );
+      expect(
+        resolved.length,
+        `selectReachableFeeds returned empty for ${origSlug} -> ${destSlug}`,
+      ).toBeGreaterThan(0);
+      expect(
+        resolved.length,
+        `selectReachableFeeds exceeded cap for ${origSlug} -> ${destSlug}`,
+      ).toBeLessThanOrEqual(4);
     }
   });
 });
