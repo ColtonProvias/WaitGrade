@@ -67,6 +67,12 @@ struct CompactTrip {
   t0Tenths @4 :Int32;
 }
 
+enum TransferClass {
+  openTurnUpAndGo @0;
+  gatedCrossAgency @1;
+  reservedIntercity @2;
+}
+
 struct FeedScheduleShard {
   schemaVersion @0 :UInt16;
   feedId @1 :Text;
@@ -87,6 +93,8 @@ struct FeedScheduleShard {
   isMultiTimezone @16 :Bool;
   defaultServiceClass @17 :DefaultServiceClass;
   calendarEndDate @18 :Text;
+  transferClass @19 :TransferClass;
+  minGuaranteedConnMin @20 :UInt16;
 }
 
 enum TransferKind {
@@ -103,6 +111,8 @@ struct TransferEdge {
   walkMin @4 :UInt8;
   kind @5 :TransferKind;
   label @6 :Text;
+  transferType @7 :UInt8;
+  guaranteed @8 :Bool;
 }
 
 struct TransferGraph {

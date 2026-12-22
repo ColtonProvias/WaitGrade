@@ -22,7 +22,10 @@ use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
 };
 use waitgrade_core::shard_io::{LoadedShard, LoadedTransferGraph};
+mod wire_types;
+
 use waitgrade_core::types::StationImportanceMeta;
+use wire_types::{EvaluateMultihopTripRequest, RawOdRequest, StationHubRequest, TripRequest};
 
 const MAX_CACHED_BYTES: usize = 48 * 1024 * 1024;
 
@@ -266,26 +269,6 @@ pub unsafe extern "C" fn set_station_importance(req_ptr: *const u8, req_len: usi
     0
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct TripRequestEntry {
-    feed_id: String,
-    orig_stop_ids: Vec<String>,
-    dest_stop_ids: Vec<String>,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct TripRequest {
-    origin_code: Option<String>,
-    origin_slug: String,
-    origin_name: String,
-    dest_code: Option<String>,
-    dest_slug: String,
-    dest_name: String,
-    shard_entries: Vec<TripRequestEntry>,
-}
-
 /// Evaluates an O-D trip across pre-loaded feed shards matching `TripRequest` JSON.
 ///
 /// Returns `1` (`TripSnapshot` written to `RESULT_BUF`), `0` (no scheduled service), or `-1`
@@ -336,28 +319,6 @@ pub unsafe extern "C" fn evaluate_trip(req_ptr: *const u8, req_len: usize) -> i3
         );
         write_optional_json_result(snap, "TripSnapshot")
     })
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct HubRequestEntry {
-    feed_id: String,
-    stop_ids: Vec<String>,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StationHubRequest {
-    code: Option<String>,
-    slug: String,
-    name: String,
-    location: String,
-    city: Option<String>,
-    city_slug: Option<String>,
-    shard_entries: Vec<HubRequestEntry>,
-    station_importance: Option<HashMap<String, StationImportanceMeta>>,
-    max_destinations: Option<usize>,
-    transfer_upgrade_limit: Option<usize>,
 }
 
 /// Evaluates all reachable destinations and service lines departing a station hub across shards.
@@ -429,14 +390,6 @@ pub unsafe extern "C" fn evaluate_station_hub(req_ptr: *const u8, req_len: usize
 
         write_optional_json_result(Some(snap), "StationHubSnapshot")
     })
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawOdRequest {
-    feed_id: String,
-    orig_raw: String,
-    dest_raw: String,
 }
 
 /// Evaluates an O-D trip identified by raw GTFS stop IDs or stop slugs inside one cached feed.
@@ -544,27 +497,6 @@ pub unsafe extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usiz
 #[no_mangle]
 pub extern "C" fn has_transfer_graph() -> i32 {
     TRANSFER_GRAPH.with(|cell| i32::from(cell.borrow().is_some()))
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MultihopFeedStopInput {
-    feed_id: String,
-    stop_ids: Vec<String>,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct EvaluateMultihopTripRequest {
-    origin_code: Option<String>,
-    origin_slug: String,
-    origin_name: String,
-    origin_feed_stops: Vec<MultihopFeedStopInput>,
-    dest_code: Option<String>,
-    dest_slug: String,
-    dest_name: String,
-    dest_feed_stops: Vec<MultihopFeedStopInput>,
-    feed_ids: Vec<String>,
 }
 
 /// Runs cross-feed multi-hop RAPTOR routing across cached shards and the cached transfer graph.
@@ -700,6 +632,8 @@ mod tests {
             tz_offset_min: -480,
             is_multi_timezone: false,
             default_service_class: DefaultServiceClass::Auto,
+            transfer_class: Default::default(),
+            min_guaranteed_conn_min: 0,
             dates: ServiceDates {
                 weekday: "2026-12-09".to_string(),
                 saturday: "2026-12-12".to_string(),

@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import {SPEC_VERSION} from '../core/constants.js';
 import {AgenciesDirectory} from '../islands/AgenciesDirectory.tsx';
 import {getAgenciesDirectory, getChangelogData} from '../data/local.js';
 import {modePillHtml} from '../design-system/icons.js';
@@ -21,27 +22,20 @@ const buildReferenceNowMs = Number.isFinite(parsedGen)
 const NEW_AGENCY_ISSUE_URL =
   'https://github.com/ColtonProvias/WaitGrade/issues/new?title=Add+transit+agency:+%5BAgency+Name%5D&body=Agency+name:%0ACity+%2F+Metro:%0AOfficial+GTFS+Static+URL:%0AModes+(rail,+metro,+light+rail,+BRT,+ferry):%0ATerms+%2F+License+URL:';
 
+const GRADE_LABELS: ReadonlyArray<readonly [keyof GradeDistribution, string]> =
+  [
+    ['A', 'Grade A'],
+    ['B', 'Grade B'],
+    ['C', 'Grade C'],
+    ['D', 'Grade D'],
+    ['F', 'Grade F'],
+    ['dash', 'ungraded'],
+  ];
+
 function formatGradeSummary(dist: GradeDistribution): string {
-  const parts: string[] = [];
-  if (dist.A > 0) {
-    parts.push(`${dist.A} Grade A`);
-  }
-  if (dist.B > 0) {
-    parts.push(`${dist.B} Grade B`);
-  }
-  if (dist.C > 0) {
-    parts.push(`${dist.C} Grade C`);
-  }
-  if (dist.D > 0) {
-    parts.push(`${dist.D} Grade D`);
-  }
-  if (dist.F > 0) {
-    parts.push(`${dist.F} Grade F`);
-  }
-  if (dist.dash > 0) {
-    parts.push(`${dist.dash} ungraded`);
-  }
-  return parts.join(', ');
+  return GRADE_LABELS.filter(([k]) => dist[k] > 0)
+    .map(([k, label]) => `${dist[k]} ${label}`)
+    .join(', ');
 }
 ---
 
@@ -289,8 +283,8 @@ function formatGradeSummary(dist: GradeDistribution): string {
           following peer-reviewed literature and technical standards. Parameters
           specific to WaitGrade (such as the 18-hour active window formula,
           nighttime excision rule, hub line-count tiers, and 24/7 <code>★</code>{' '}
-          thresholds) are WaitGrade Specification v0.3 conventions rather than
-          fixed constants in external standards.
+          thresholds) are WaitGrade Specification v{SPEC_VERSION} conventions
+          rather than fixed constants in external standards.
         </p>
         <ol class="sources-bib">
           <li>
@@ -430,8 +424,8 @@ function formatGradeSummary(dist: GradeDistribution): string {
         </h2>
         <p class="spec-copy">
           WaitGrade source code is released under the{' '}
-          <strong>MIT License</strong>; Specification v0.3 and brand assets
-          under <strong>CC BY 4.0</strong>; bundled Atkinson Hyperlegible
+          <strong>MIT License</strong>; Specification v{SPEC_VERSION} and brand
+          assets under <strong>CC BY 4.0</strong>; bundled Atkinson Hyperlegible
           typefaces under <strong>SIL OFL 1.1</strong>. Upstream transit agency
           GTFS schedules remain the property of their publishing agencies under
           their respective licenses linked above.

@@ -1,21 +1,25 @@
-import {env} from 'cloudflare:workers';
 import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
   ChangelogData,
-  EntityIndex,
-  GeoIndex,
-  GeoRegionStopsFile,
   LineReportSnapshot,
-  RegionId,
   SiteIndex,
 } from '../core/types.js';
-import {isValidSlug, logEdgeEvent} from './edge-http.js';
+import {isValidSlug} from './edge-http.js';
+import {
+  ISOLATE_TTL_MS,
+  loadEdgeBytes,
+  loadEdgeJson,
+} from './edge-resource-io.js';
 
-/** Isolate in-memory TTL (`5m`) balancing fresh R2 snapshots against edge compute. */
-export const ISOLATE_TTL_MS = 5 * 60 * 1000;
-
-const SAFE_REL_PATH_RE = /^[a-z0-9/_.-]+$/i;
+export {ISOLATE_TTL_MS, loadEdgeBytes, loadEdgeJson};
+export {
+  loadEdgeEntityIndex,
+  loadEdgeGeoIndex,
+  loadEdgeGeoRegionStops,
+  resetEdgeEntityIndexCache,
+  resetEdgeGeoCache,
+} from './edge-entity-storage.js';
 
 let cachedIndex: {
   value: SiteIndex;
@@ -24,12 +28,6 @@ let cachedIndex: {
 } | null = null;
 let indexInFlight: Promise<{value: SiteIndex; loadedAt: number} | null> | null =
   null;
-
-let cachedEntityIndex: {
-  value: EntityIndex;
-  expiresAt: number;
-} | null = null;
-let entityIndexInFlight: Promise<EntityIndex | null> | null = null;
 
 let cachedAgencies: {
   value: AgenciesDirectoryData;
@@ -42,23 +40,6 @@ let cachedChangelog: {
   expiresAt: number;
 } | null = null;
 let changelogInFlight: Promise<ChangelogData | null> | null = null;
-
-let cachedGeoIndex: {
-  value: GeoIndex;
-  expiresAt: number;
-} | null = null;
-let geoIndexInFlight: Promise<GeoIndex | null> | null = null;
-
-const cachedGeoRegionStops = new Map<
-  string,
-  {value: GeoRegionStopsFile; expiresAt: number}
->();
-const geoRegionStopsInFlight = new Map<
-  string,
-  Promise<GeoRegionStopsFile | null>
->();
-
-const bytesInFlight = new Map<string, Promise<Uint8Array | null>>();
 
 /** Per-feed upstream fetch and byte-size telemetry stored optionally in `v1/feed-state.json`. */
 export interface EdgeFeedStateEntry {
@@ -79,122 +60,6 @@ export interface EdgeFeedState {
 
 let cachedFeedState: {value: EdgeFeedState; expiresAt: number} | null = null;
 let feedStateInFlight: Promise<EdgeFeedState | null> | null = null;
-
-function isSafeDataRelPath(cleanRel: string): boolean {
-  if (!cleanRel || cleanRel.length > 256) {
-    return false;
-  }
-  if (
-    cleanRel.startsWith('/') ||
-    cleanRel.includes('\\') ||
-    cleanRel.includes('%') ||
-    cleanRel.includes('?') ||
-    cleanRel.includes('#') ||
-    !SAFE_REL_PATH_RE.test(cleanRel)
-  ) {
-    return false;
-  }
-  return cleanRel
-    .split('/')
-    .every((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
-}
-
-async function readEdgeResource<T>(
-  request: Request,
-  relPath: string,
-  mode: 'json' | 'bytes',
-): Promise<T | null> {
-  const cleanRel = relPath.replace(/^\/+/, '');
-  if (!isSafeDataRelPath(cleanRel)) {
-    return null;
-  }
-  const r2Key = `v1/${cleanRel}`;
-  const r2ErrEvent = mode === 'json' ? 'r2_read_error' : 'r2_binary_read_error';
-  const assetsErrEvent =
-    mode === 'json' ? 'assets_fallback_error' : 'assets_binary_fallback_error';
-
-  let r2Available = false;
-  if (env.DATA_BUCKET) {
-    try {
-      const obj = await env.DATA_BUCKET.get(r2Key);
-      r2Available = true;
-      if (obj) {
-        if (mode === 'json') {
-          return await obj.json<T>();
-        }
-        return new Uint8Array(await obj.arrayBuffer()) as T;
-      }
-      return null;
-    } catch (err) {
-      logEdgeEvent(r2ErrEvent, {
-        key: r2Key,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  if (!r2Available && env.ASSETS) {
-    try {
-      const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
-      if (!assetUrl.pathname.startsWith('/data/v1/')) {
-        return null;
-      }
-      const res = await env.ASSETS.fetch(new Request(assetUrl.toString()));
-      if (res.ok) {
-        if (mode === 'json') {
-          return (await res.json()) as T;
-        }
-        return new Uint8Array(await res.arrayBuffer()) as T;
-      }
-      await res.body?.cancel();
-    } catch (err) {
-      logEdgeEvent(assetsErrEvent, {
-        relPath: cleanRel,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  return null;
-}
-
-/**
- * Loads a JSON artifact from R2 (`v1/<relPath>`) with Static Assets fallback when R2 is unbound
- * or errors. Rejects unsafe or traversal-like relative paths and returns `null` if missing.
- */
-export async function loadEdgeJson<T>(
-  request: Request,
-  relPath: string,
-): Promise<T | null> {
-  return readEdgeResource<T>(request, relPath, 'json');
-}
-
-/**
- * Loads a binary Cap'n Proto or data artifact from R2 (`v1/<relPath>`) with Static Assets fallback
- * when R2 is unbound or errors, deduplicating concurrent in-flight reads per key.
- */
-export async function loadEdgeBytes(
-  request: Request,
-  relPath: string,
-): Promise<Uint8Array | null> {
-  const cleanRel = relPath.replace(/^\/+/, '');
-  if (!isSafeDataRelPath(cleanRel)) {
-    return null;
-  }
-  const existing = bytesInFlight.get(cleanRel);
-  if (existing) {
-    return existing;
-  }
-  const promise = readEdgeResource<Uint8Array>(
-    request,
-    cleanRel,
-    'bytes',
-  ).finally(() => {
-    bytesInFlight.delete(cleanRel);
-  });
-  bytesInFlight.set(cleanRel, promise);
-  return promise;
-}
 
 /**
  * Loads and isolate-caches the global `SiteIndex` alongside the timestamp (`loadedAt`)
@@ -236,50 +101,6 @@ export async function loadEdgeIndex(
 ): Promise<SiteIndex | null> {
   const entry = await loadEdgeIndexWithMeta(request);
   return entry ? entry.value : null;
-}
-
-/**
- * Loads and isolate-caches (`ISOLATE_TTL_MS`) the canonical agency/line entity
- * and alias index (`v1/entity-index.json`), returning `null` when absent or malformed.
- */
-export async function loadEdgeEntityIndex(
-  request: Request,
-): Promise<EntityIndex | null> {
-  const now = Date.now();
-  if (cachedEntityIndex && cachedEntityIndex.expiresAt > now) {
-    return cachedEntityIndex.value;
-  }
-  if (entityIndexInFlight) {
-    return entityIndexInFlight;
-  }
-  entityIndexInFlight = (async () => {
-    const idx = await loadEdgeJson<EntityIndex>(request, 'entity-index.json');
-    if (
-      idx &&
-      idx.schemaVersion === 1 &&
-      typeof idx.agencies === 'object' &&
-      idx.agencies !== null &&
-      typeof idx.agencyAliases === 'object' &&
-      idx.agencyAliases !== null &&
-      typeof idx.lines === 'object' &&
-      idx.lines !== null &&
-      typeof idx.lineAliases === 'object' &&
-      idx.lineAliases !== null
-    ) {
-      cachedEntityIndex = {value: idx, expiresAt: Date.now() + ISOLATE_TTL_MS};
-      return idx;
-    }
-    return null;
-  })().finally(() => {
-    entityIndexInFlight = null;
-  });
-  return entityIndexInFlight;
-}
-
-/** Clears isolate-cached entity index (for unit tests). */
-export function resetEdgeEntityIndexCache(): void {
-  cachedEntityIndex = null;
-  entityIndexInFlight = null;
 }
 
 /**
@@ -424,91 +245,4 @@ export async function loadEdgeLineReport(
     return report;
   }
   return null;
-}
-
-/**
- * Loads and isolate-caches (`ISOLATE_TTL_MS`) the global spatial routing index
- * (`v1/geo/index.json`), deduplicating concurrent in-flight reads and returning `null`
- * when absent or malformed.
- */
-export async function loadEdgeGeoIndex(
-  request: Request,
-): Promise<GeoIndex | null> {
-  const now = Date.now();
-  if (cachedGeoIndex && cachedGeoIndex.expiresAt > now) {
-    return cachedGeoIndex.value;
-  }
-  if (geoIndexInFlight) {
-    return geoIndexInFlight;
-  }
-  geoIndexInFlight = (async () => {
-    const idx = await loadEdgeJson<GeoIndex>(request, 'geo/index.json');
-    if (
-      idx &&
-      typeof idx.regions === 'object' &&
-      idx.regions !== null &&
-      typeof idx.zip3ToRegion === 'object' &&
-      idx.zip3ToRegion !== null &&
-      typeof idx.fsa1ToRegions === 'object' &&
-      idx.fsa1ToRegions !== null
-    ) {
-      cachedGeoIndex = {value: idx, expiresAt: Date.now() + ISOLATE_TTL_MS};
-      return idx;
-    }
-    return null;
-  })().finally(() => {
-    geoIndexInFlight = null;
-  });
-  return geoIndexInFlight;
-}
-
-/**
- * Loads and isolate-caches (`ISOLATE_TTL_MS`) a regional spatial stop bundle
- * (`v1/geo/<region>.stops.json`), validating slug safety and deduplicating concurrent loads.
- */
-export async function loadEdgeGeoRegionStops(
-  request: Request,
-  region: RegionId | string,
-): Promise<GeoRegionStopsFile | null> {
-  const clean = region.trim().toLowerCase();
-  if (!isValidSlug(clean)) {
-    return null;
-  }
-  const now = Date.now();
-  const hit = cachedGeoRegionStops.get(clean);
-  if (hit && hit.expiresAt > now) {
-    return hit.value;
-  }
-  const pending = geoRegionStopsInFlight.get(clean);
-  if (pending) {
-    return pending;
-  }
-  const promise = (async () => {
-    const data = await loadEdgeJson<GeoRegionStopsFile>(
-      request,
-      `geo/${clean}.stops.json`,
-    );
-    if (data && typeof data.region === 'string' && Array.isArray(data.stops)) {
-      cachedGeoRegionStops.set(clean, {
-        value: data,
-        expiresAt: Date.now() + ISOLATE_TTL_MS,
-      });
-      return data;
-    }
-    return null;
-  })().finally(() => {
-    if (geoRegionStopsInFlight.get(clean) === promise) {
-      geoRegionStopsInFlight.delete(clean);
-    }
-  });
-  geoRegionStopsInFlight.set(clean, promise);
-  return promise;
-}
-
-/** Clears isolate-cached geo index and regional stop bundles (for unit tests). */
-export function resetEdgeGeoCache(): void {
-  cachedGeoIndex = null;
-  geoIndexInFlight = null;
-  cachedGeoRegionStops.clear();
-  geoRegionStopsInFlight.clear();
 }

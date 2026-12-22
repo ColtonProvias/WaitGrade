@@ -1,7 +1,8 @@
-# WaitGrade — Transit Frequency Grading Standard (v0.3 Draft)
+# WaitGrade — Transit Frequency Grading Standard (v0.4)
 
-> **Status:** Draft v0.3 Specification (reference engine: Rust `waitgrade-core`
-> / `waitgrade-wasm` + Cap'n Proto v2)
+> **Status:** v0.4 Specification (reference engine: Rust `waitgrade-core`
+> / `waitgrade-wasm` + Cap'n Proto v2, calibrated per
+> [ADR 0013](adr/0013-transfer-realism-direct-dominance-and-reserved-rail.md))
 > **Scope:** Fixed-route public mass transit (rail, metro, light rail, BRT,
 > bus, ferry)
 > **Project Identity:** `WaitGrade` (`waitgrade.org`)
@@ -144,10 +145,15 @@ Include all departures within the 24-hour service day belonging to:
      overrides (up to `30m`), shared complexes, and spatial footpaths with
      `walk_min = ceil(2 + 1.3 * dist_m / 75)` (per-tier caps: `15m` Urban /
      `20m` within complex, `20m` Regional, `30m` Inter-City & Long-Distance).
-   - **Transfer Wait Window:** Layover satisfies
+   - **Transfer Wait Window & Reserved-Rail Buffers:** Layover satisfies
      `min_gap <= wait <= min_gap + max_slack`, where `min_gap = max(walk_min,
-     board_buf)` (`2–20m`) and `max_slack` scales by distance tier (`15m–300m`).
-     Chains allow up to `2 / 2 / 3 / 4` hops across UTC-normalized schedules.
+     board_buf)` (`2m` Urban, `2m/4m` Regional, `10m` Inter-City, `20m`
+     Long-Distance; reserved-intercity defaults `60m` Amtrak, `90m`
+     long-distance→NEC, `45m` VIA Rail hubs) and `max_slack` scales by distance
+     tier (`10m` Urban, `40m` Regional, `120m` Inter-City, `300m`
+     Long-Distance). Guaranteed GTFS `transfer_type = 1` timed transfers bypass
+     `board_buffer_min` when `wait >= 0`. Chains allow up to `2 / 2 / 3 / 4`
+     hops across UTC-normalized schedules (`5`-day horizon for Long-Distance).
    - **Transfer Competitiveness Cap:** Total door-to-door physical duration
      (in-vehicle + walks + transfer waits) must not exceed:
 
@@ -160,13 +166,24 @@ Include all departures within the 24-hour service day belonging to:
 
 ### Step 4.2: Apply the Generalized Pareto (Overtake) Filter
 
-Assign each transfer itinerary its hub-size and walk discomfort penalty
-($P_{\text{hub}} \in \{4\text{m}, 5\text{m}, 7\text{m}, 9\text{m}\}$ for
-in-station hops; $\max(P_{\text{hub}}(u), P_{\text{hub}}(v)) +
-\text{round}(0.5 \times \text{walk\_min}) + 2\text{m cross-agency}$ per
-walkable hop; direct trips have $P_{\text{xfer}} = 0$), yielding
-$\text{eff\_arr}(i) = \text{arr}(i) + \sum P_{\text{xfer}}(i)$. Discard any
-candidate itinerary $A$ if there exists another valid itinerary $B$ such that:
+Assign each transfer itinerary its hub-size, walk discomfort, cross-agency, hop
+friction, and missed-connection risk penalty:
+
+- **Base hub penalty:** $P_{\text{hub}} \in \{4\text{m}, 5\text{m}, 7\text{m},
+  9\text{m}\}$ (reduced by `-50%`, floor `2m`, for GTFS `transfer_type = 1`
+  timed transfers).
+- **Walk discomfort:** $\text{round}(1.0 \times \text{walk\_min})$ per walkable
+  hop (direct trips have $P_{\text{xfer}} = 0$).
+- **Cross-agency penalty:** `+5m` open-barrier same-region, or `+9m` gated or
+  separate-fare-class rail boundary.
+- **Progressive hop friction:** `+0m` (hop 1), `+4m` (hop 2), `+8m` (hop 3+).
+- **Missed-connection risk (unguaranteed transfers only):** when `wait < 8m`
+  onto a connecting leg with `H_next > 10m`, add
+  `min(15, 0.25 * H_next * (8 - wait) / 8)`.
+
+This yields $\text{eff\_arr}(i) = \text{arr}(i) + \sum P_{\text{xfer}}(i)$.
+Discard any candidate itinerary $A$ if there exists another valid itinerary $B$
+such that:
 
 $$
 \text{dep}(B) \ge \text{dep}(A) \quad \text{and} \quad \text{eff\_arr}(B) \le \text{eff\_arr}(A)
@@ -175,6 +192,11 @@ $$
 If two itineraries tie identically on departure and generalized arrival, break
 the tie in favor of a **direct** trip over a transfer trip and earlier physical
 arrival.
+
+- **Direct-Dominance Suppression:** When direct-only weekday service already
+  earns **`WD A` or `WD B`** and transfers improve $H_{\text{eff}}$ by less than
+  `1.0m` (or `< 5%`), suppress transfer itineraries from `transferSummary` and
+  candidate pooling.
 
 #### Why This Solves Skip-Stop & Overtaking Corridors
 
@@ -194,10 +216,11 @@ arrival.
   *Kodama* on its own tier beneath (Step 4.3), *Kodama* trains are evaluated
   independently against one another without *Nozomi*/*Hikari* overtaking.
 
-> **Transparency Rule:** Whenever including 1-transfer itineraries improves an
-> O–D pair's grade by $\ge 1$ letter over direct-only service, the web tool and
-> report card should also display the **Direct-Only** score as a secondary
-> breakdown (e.g., `B (with transfer) · F (direct only)`).
+> **Transparency Rule (`#26`):** Surface `"Transfer at <Hub> · Direct alone:
+> <Grade>"` whenever combined service improves over direct-only by $\ge 1$
+> letter grade **or** reduces weekday $H_{\text{eff}}$ by $\ge 15\%$ (or no
+> direct service exists), **and** transfers account for $\ge 10\%$ of kept
+> departures (or `direct == 0`).
 
 ### Step 4.3: Multi-Service & Fare-Tier Rule (Combined Headline + Tiers Beneath)
 
@@ -650,8 +673,9 @@ upstream feed codes (locked in
 1. **Strict 5-Letter vs. `+`/`-` Modifiers:** Decide whether to keep strictly
    `A, B, C, D, F` paired with the numeric $H_{\text{eff}}$ subtitle (recommended
    for signage clarity) or introduce `+`/`-` modifiers.
-2. **Urban Transfer Wait Cap:** Confirm whether the 15-minute transfer wait cap
-   should tighten to 10 minutes on Urban ($< 20\text{ km}$) itineraries.
+2. **Urban Transfer Wait Cap *(Locked in v0.4)*:** Tightened from 15 minutes
+   to **10 minutes** on Urban ($< 20\text{ km}$) itineraries per
+   [ADR 0013](adr/0013-transfer-realism-direct-dominance-and-reserved-rail.md).
 3. **Urban Bus / Non-Rail Calibration:** Verify the Urban rubric (`4 / 7 / 10 /
    15m`) against major high-ridership bus/BRT GTFS feeds (e.g., SF Muni, NYC MTA
    Bus, London, or Bogotá).

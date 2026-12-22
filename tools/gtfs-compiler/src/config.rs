@@ -233,6 +233,10 @@ pub struct FeedDataConfig {
     #[serde(default)]
     pub default_service_class: Option<DefaultServiceClass>,
     #[serde(default)]
+    pub transfer_class: Option<waitgrade_core::types::TransferClass>,
+    #[serde(default)]
+    pub min_guaranteed_conn_min: Option<u16>,
+    #[serde(default)]
     pub directional_slash_tokens: Option<Vec<String>>,
     #[serde(default)]
     pub strip_name_suffixes: Option<Vec<String>>,
@@ -439,6 +443,10 @@ pub struct TransferOverrideConfig {
     pub label: Option<String>,
     pub bidirectional: Option<bool>,
     pub blocked: Option<bool>,
+    #[serde(default)]
+    pub transfer_type: Option<u8>,
+    #[serde(default)]
+    pub guaranteed: Option<bool>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

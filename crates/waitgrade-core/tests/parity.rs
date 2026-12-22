@@ -864,6 +864,8 @@ fn make_synth_shard(
         tz_offset_min,
         is_multi_timezone: false,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -987,6 +989,8 @@ fn v0_3_namba_minoo_walkable_discomfort_and_caps() {
             walk_min: 14,
             kind: TransferKind::StreetWalk,
             label: Some("Osaka Station ↔ Hankyu Umeda".to_string()),
+            transfer_type: 0,
+            guaranteed: false,
         }],
     });
 
@@ -1025,6 +1029,8 @@ fn v0_3_namba_minoo_walkable_discomfort_and_caps() {
             walk_min: 22,
             kind: TransferKind::StreetWalk,
             label: None,
+            transfer_type: 0,
+            guaranteed: false,
         }],
     });
     assert!(evaluate_multihop_trip(&orig, &dest, &shards, &xfers_too_long, false).is_none());
@@ -1062,6 +1068,8 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
         tz_offset_min: -300,
         is_multi_timezone: true,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -1162,6 +1170,8 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
             walk_min: 3,
             kind: TransferKind::SameComplex,
             label: Some("Diridon concourse".to_string()),
+            transfer_type: 0,
+            guaranteed: false,
         }],
     };
     let bytes = write_transfer_graph_capnp(&tg).expect("encode transfer graph");
@@ -1290,27 +1300,32 @@ fn v0_3_real_shards_multihop_smoke_when_present() {
     let gnb = st_by_slug["usamr-gnb"];
     let snv_fs = to_fs(snv);
     let gnb_fs = to_fs(gnb);
-    assert!(
-        evaluate_multihop_trip(
-            &MultihopEndpoint {
-                code: Some(&snv.code),
-                slug: &snv.slug,
-                name: &snv.name,
-                feed_stops: &snv_fs,
-            },
-            &MultihopEndpoint {
-                code: Some(&gnb.code),
-                slug: &gnb.slug,
-                name: &gnb.name,
-                feed_stops: &gnb_fs,
-            },
-            &refs,
-            &tg,
-            false,
-        )
-        .is_none(),
-        "ussjc-snv -> usamr-gnb must return None when Amtrak allow_transfers = false"
+    let am = refs["amtrak"];
+    assert!(am.allow_transfers);
+    assert_eq!(
+        am.transfer_class,
+        waitgrade_core::types::TransferClass::ReservedIntercity
     );
+    assert_eq!(am.min_guaranteed_conn_min, 60);
+    let snv_gnb = evaluate_multihop_trip(
+        &MultihopEndpoint {
+            code: Some(&snv.code),
+            slug: &snv.slug,
+            name: &snv.name,
+            feed_stops: &snv_fs,
+        },
+        &MultihopEndpoint {
+            code: Some(&gnb.code),
+            slug: &gnb.slug,
+            name: &gnb.name,
+            feed_stops: &gnb_fs,
+        },
+        &refs,
+        &tg,
+        false,
+    )
+    .expect("ussjc-snv -> usamr-gnb connects under ADR 0013 reserved-intercity policy");
+    assert!(snv_gnb.transfer_summary.is_some());
 }
 
 #[test]
@@ -1326,6 +1341,8 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
         tz_offset_min: -300,
         is_multi_timezone: true,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -1614,6 +1631,8 @@ fn wave1_raptor_modal_transfers_directional_bottleneck_and_singular_grammar() {
             walk_min: 2,
             kind: TransferKind::SameComplex,
             label: Some("Hub B transfer".to_string()),
+            transfer_type: 0,
+            guaranteed: false,
         }],
     });
     let mut shards = HashMap::new();
@@ -1693,6 +1712,8 @@ fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() 
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Urban,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -1815,32 +1836,11 @@ fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() 
         snap.combined.summary.weekend_h_eff,
         snap.combined.summary.direct_weekend_h_eff
     );
-    assert_eq!(snap.combined.weekday.transfer_kept, 1);
-    assert_eq!(snap.combined.tagline, "Metro · direct + timed transfer");
-
-    let ts = snap
-        .transfer_summary
-        .expect("transfer_summary must populate whenever transfers are kept");
-    assert_eq!(ts.typical_transfers, 0);
-    assert_eq!(
-        ts.transfer_hubs.as_deref(),
-        Some(&["Transfer Hub".to_string()][..])
-    );
+    assert_eq!(snap.combined.weekday.transfer_kept, 0);
+    assert_eq!(snap.combined.tagline, "Metro · direct service");
     assert!(
-        ts.calculation_note
-            .as_deref()
-            .unwrap_or("")
-            .contains("Transfer Hub"),
-        "calculation_note must mention Transfer Hub: {:?}",
-        ts.calculation_note
-    );
-    assert_eq!(ts.representative_legs.len(), 2);
-    assert_eq!(
-        ts.representative_legs[0]
-            .transfer_after
-            .as_ref()
-            .map(|t| t.at_stop_name.as_str()),
-        Some("Transfer Hub")
+        snap.transfer_summary.is_none(),
+        "ADR 0013 direct-dominance suppresses noisy transfers when H_eff matches direct on WD A/B"
     );
 }
 
@@ -2186,6 +2186,8 @@ fn report_cards_slug_collision_and_dash_below_f_invariants() {
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
+        transfer_class: Default::default(),
+        min_guaranteed_conn_min: 0,
         dates: ServiceDates {
             weekday: "2026-12-09".to_string(),
             saturday: "2026-12-12".to_string(),
@@ -2320,199 +2322,4 @@ fn report_cards_slug_collision_and_dash_below_f_invariants() {
     assert_eq!(red.hubs_wd_grade, DisplayGrade::B);
     assert_eq!(red.hubs_we_grade, DisplayGrade::F);
     assert!(red.is_weekend_cliff);
-}
-
-#[test]
-fn raptor_allow_transfers_false_blocks_same_feed_but_allows_cross_feed() {
-    let build_rail_shard = |allow_transfers: bool| -> LoadedShard {
-        let mut wd_trips = Vec::new();
-        for k in 0..12 {
-            let base = 420.0 + (k as f64) * 60.0;
-            // Route 0: A -> H (10m)
-            wd_trips.push(CompactTripTuple {
-                route_idx: 0,
-                pattern_idx: 0,
-                dep_off_idx: 0,
-                t0: base,
-                arr_off_idx: None,
-            });
-            // Route 1: H -> B (departs 18m later so in-station transfer is valid when allowed)
-            wd_trips.push(CompactTripTuple {
-                route_idx: 1,
-                pattern_idx: 1,
-                dep_off_idx: 0,
-                t0: base + 18.0,
-                arr_off_idx: None,
-            });
-        }
-        LoadedShard::from_json_shard(&FeedScheduleShard {
-            feed_id: "rail-a".to_string(),
-            name: "Rail A".to_string(),
-            default_mode: ModeCode::Rail,
-            allow_transfers,
-            tz_offset_min: -300,
-            is_multi_timezone: false,
-            default_service_class: waitgrade_core::types::DefaultServiceClass::Regional,
-            dates: ServiceDates {
-                weekday: "2026-12-09".to_string(),
-                saturday: "2026-12-12".to_string(),
-                sunday: "2026-12-13".to_string(),
-            },
-            calendar_end_date: None,
-            stops: vec![
-                FeedStopRecord {
-                    id: "A".to_string(),
-                    code: None,
-                    slug: "stop-a".to_string(),
-                    name: "Stop A".to_string(),
-                    lat: 40.000,
-                    lon: -75.000,
-                    tz_offset_min: None,
-                },
-                FeedStopRecord {
-                    id: "H".to_string(),
-                    code: None,
-                    slug: "stop-h".to_string(),
-                    name: "Hub H".to_string(),
-                    lat: 40.040,
-                    lon: -75.000,
-                    tz_offset_min: None,
-                },
-                FeedStopRecord {
-                    id: "B".to_string(),
-                    code: None,
-                    slug: "stop-b".to_string(),
-                    name: "Stop B".to_string(),
-                    lat: 40.080,
-                    lon: -75.000,
-                    tz_offset_min: None,
-                },
-            ],
-            routes: vec![
-                FeedRouteRecord {
-                    id: "R1".to_string(),
-                    short_name: "Route 1".to_string(),
-                    long_name: "Route 1".to_string(),
-                    mode: ModeCode::Rail,
-                    tier_slug: None,
-                    tier_name: None,
-                    tier_tagline: None,
-                    service_key: None,
-                    display_short_name: None,
-                    display_long_name: None,
-                    color: None,
-                    text_color: None,
-                    sort_rank: None,
-                },
-                FeedRouteRecord {
-                    id: "R2".to_string(),
-                    short_name: "Route 2".to_string(),
-                    long_name: "Route 2".to_string(),
-                    mode: ModeCode::Rail,
-                    tier_slug: None,
-                    tier_name: None,
-                    tier_tagline: None,
-                    service_key: None,
-                    display_short_name: None,
-                    display_long_name: None,
-                    color: None,
-                    text_color: None,
-                    sort_rank: None,
-                },
-            ],
-            patterns: vec![vec![0, 1], vec![1, 2]],
-            pattern_flags: None,
-            offsets: vec![vec![0.0, 10.0]],
-            weekday: wd_trips,
-            saturday: Vec::new(),
-            sunday: Vec::new(),
-        })
-        .expect("load synthetic rail shard")
-    };
-
-    let rail_no_xfer = build_rail_shard(false);
-    let rail_with_xfer = build_rail_shard(true);
-
-    let metro_trips: Vec<CompactTripTuple> = (0..12)
-        .map(|k| CompactTripTuple {
-            route_idx: 0,
-            pattern_idx: 0,
-            dep_off_idx: 0,
-            t0: 420.0 + (k as f64) * 60.0 + 20.0,
-            arr_off_idx: None,
-        })
-        .collect();
-    let metro_b = make_synth_shard(
-        "metro-b",
-        "Metro B",
-        ModeCode::Metro,
-        -300,
-        vec![
-            ("H2", "Hub H Metro", 40.040, -75.001),
-            ("C", "Stop C", 40.080, -75.020),
-        ],
-        vec![("M1", "Metro 1")],
-        vec![vec![0, 1]],
-        vec![vec![0.0, 10.0]],
-        metro_trips,
-    );
-
-    let tg = LoadedTransferGraph::from_file(&TransferGraphFile {
-        schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
-        edges: vec![TransferEdgeRecord {
-            from_feed: "rail-a".to_string(),
-            from_stop_id: "H".to_string(),
-            to_feed: "metro-b".to_string(),
-            to_stop_id: "H2".to_string(),
-            walk_min: 2,
-            kind: TransferKind::SameComplex,
-            label: Some("Hub H concourse".to_string()),
-        }],
-    });
-
-    let orig_a = MultihopEndpoint {
-        code: Some("TST-A"),
-        slug: "stop-a",
-        name: "Stop A",
-        feed_stops: &[("rail-a".to_string(), vec!["A".to_string()])],
-    };
-    let dest_b = MultihopEndpoint {
-        code: Some("TST-B"),
-        slug: "stop-b",
-        name: "Stop B",
-        feed_stops: &[("rail-a".to_string(), vec!["B".to_string()])],
-    };
-    let dest_c = MultihopEndpoint {
-        code: Some("TST-C"),
-        slug: "stop-c",
-        name: "Stop C",
-        feed_stops: &[("metro-b".to_string(), vec!["C".to_string()])],
-    };
-
-    // (1) allow_transfers = false shard must NOT synthesize same-feed transfers (A -> H -> B = None)
-    let mut shards_no_xfer = HashMap::new();
-    shards_no_xfer.insert("rail-a".to_string(), &rail_no_xfer);
-    shards_no_xfer.insert("metro-b".to_string(), &metro_b);
-    assert!(
-        evaluate_multihop_trip(&orig_a, &dest_b, &shards_no_xfer, &tg, false).is_none(),
-        "allow_transfers = false must block same-feed RAPTOR transfers"
-    );
-
-    // (2) allow_transfers = true on the same shard emits the 1-transfer itinerary (A -> H -> B)
-    let mut shards_with_xfer = HashMap::new();
-    shards_with_xfer.insert("rail-a".to_string(), &rail_with_xfer);
-    let snap_ab = evaluate_multihop_trip(&orig_a, &dest_b, &shards_with_xfer, &tg, false)
-        .expect("allow_transfers = true must emit 1-transfer same-feed itinerary");
-    let ts_ab = snap_ab.transfer_summary.expect("transfer summary A->B");
-    assert_eq!(ts_ab.typical_transfers, 1);
-    assert_eq!(ts_ab.representative_legs.len(), 2);
-
-    // (3) Cross-feed TransferGraphFile edge from H (on allow_transfers = false shard) to metro-b (H2 -> C) succeeds
-    let snap_ac = evaluate_multihop_trip(&orig_a, &dest_c, &shards_no_xfer, &tg, false)
-        .expect("cross-feed transfer from allow_transfers = false shard must succeed");
-    let ts_ac = snap_ac.transfer_summary.expect("transfer summary A->C");
-    assert_eq!(ts_ac.typical_transfers, 1);
-    assert_eq!(ts_ac.representative_legs.len(), 2);
-    assert_eq!(ts_ac.representative_legs[0].feed_id, "rail-a");
-    assert_eq!(ts_ac.representative_legs[1].feed_id, "metro-b");
 }

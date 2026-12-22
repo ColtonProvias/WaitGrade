@@ -2,7 +2,7 @@ import regionMetaJson from './region-meta.json';
 import type {RegionId} from './types.js';
 
 /** Active WaitGrade grading and snapshot schema version. */
-export const SPEC_VERSION = '0.3' as const;
+export const SPEC_VERSION = '0.4' as const;
 
 /** HTTP response header identifying the WaitGrade specification version. */
 export const SPEC_HEADER_NAME = 'X-WaitGrade-Spec';

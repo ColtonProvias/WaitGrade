@@ -12,6 +12,9 @@ pub mod service_lines;
 pub mod shard_eval;
 pub mod shard_io;
 pub mod tiers;
+pub mod transfer_graph_io;
+pub mod transfer_policy;
+pub mod transfer_types;
 pub mod types;
 
 #[allow(clippy::all, dead_code, unused_parens)]

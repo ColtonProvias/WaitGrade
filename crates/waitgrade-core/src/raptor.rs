@@ -12,6 +12,11 @@ use crate::shard_io::{
     STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP,
 };
 use crate::tiers::tier_for_distance;
+use crate::transfer_policy::{
+    compute_transfer_edge_penalty_tenths, day_kind_for_offset, effective_board_buffer_min,
+    missed_connection_risk_tenths, should_suppress_transfers_for_direct_dominance,
+    tier_day_horizon, tier_max_transfers, walk_eligible, ServiceClass, TransferEdgePenaltyInput,
+};
 use crate::types::{
     DefaultServiceClass, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
     OdDayEvaluation, ServiceDates, ServiceTierEvaluation, SourceKind, TransferKind,
@@ -25,102 +30,6 @@ pub struct MultihopEndpoint<'a> {
     pub feed_stops: &'a [(String, Vec<String>)],
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ServiceClass {
-    Urban = 0,
-    Regional = 1,
-    InterCity = 2,
-    LongDistance = 3,
-}
-
-impl ServiceClass {
-    #[inline]
-    fn board_buffer_min(self, is_same_feed: bool) -> f64 {
-        match self {
-            Self::Urban => 2.0,
-            Self::Regional => {
-                if is_same_feed {
-                    2.0
-                } else {
-                    4.0
-                }
-            }
-            Self::InterCity => 10.0,
-            Self::LongDistance => 20.0,
-        }
-    }
-
-    #[inline]
-    fn max_slack_min(self) -> f64 {
-        match self {
-            Self::Urban => 15.0,
-            Self::Regional => 40.0,
-            Self::InterCity => 120.0,
-            Self::LongDistance => 300.0,
-        }
-    }
-}
-
-#[inline]
-fn tier_max_transfers(tier: DistanceTier) -> usize {
-    match tier {
-        DistanceTier::Urban | DistanceTier::Regional => 2,
-        DistanceTier::InterCity => 3,
-        DistanceTier::LongDistance => 4,
-    }
-}
-
-#[inline]
-fn tier_day_horizon(tier: DistanceTier) -> i32 {
-    match tier {
-        DistanceTier::LongDistance => 5,
-        DistanceTier::Urban | DistanceTier::Regional | DistanceTier::InterCity => 2,
-    }
-}
-
-#[inline]
-fn walk_eligible(kind: TransferKind, walk_min: u8, tier: DistanceTier) -> bool {
-    let cap = match kind {
-        TransferKind::InStation => 30,
-        TransferKind::SameComplex => match tier {
-            DistanceTier::Urban | DistanceTier::Regional => 20,
-            DistanceTier::InterCity | DistanceTier::LongDistance => 30,
-        },
-        TransferKind::StreetWalk => match tier {
-            DistanceTier::Urban => 15,
-            DistanceTier::Regional => 20,
-            DistanceTier::InterCity | DistanceTier::LongDistance => 30,
-        },
-    };
-    walk_min <= cap
-}
-
-#[inline]
-fn day_kind_for_offset(base: DayKind, day_shift: i32) -> DayKind {
-    match (base, day_shift) {
-        (DayKind::Weekday, _) => DayKind::Weekday,
-        (DayKind::Saturday, 0) => DayKind::Saturday,
-        (DayKind::Saturday, 1) => DayKind::Sunday,
-        (DayKind::Saturday, _) => DayKind::Weekday,
-        (DayKind::Sunday, -1) => DayKind::Saturday,
-        (DayKind::Sunday, 0) => DayKind::Sunday,
-        (DayKind::Sunday, _) => DayKind::Weekday,
-    }
-}
-
-#[inline]
-fn compute_walk_discomfort_tenths(
-    hub_pen_u: u8,
-    hub_pen_v: u8,
-    walk_min: u8,
-    is_cross_feed: bool,
-) -> i32 {
-    let hub = hub_pen_u.max(hub_pen_v) as i32 * 10;
-    let walk_half = js_round(0.5 * walk_min as f64) as i32 * 10;
-    let cross = if is_cross_feed { 20 } else { 0 };
-    hub + walk_half + cross
-}
-
 #[derive(Clone)]
 struct NodeWalkEdge {
     target: usize,
@@ -128,6 +37,8 @@ struct NodeWalkEdge {
     kind: TransferKind,
     is_cross_feed: bool,
     label: Option<String>,
+    transfer_type: u8,
+    guaranteed: bool,
 }
 
 struct NodeInfo {
@@ -623,12 +534,17 @@ fn evaluate_multihop_day(
                                 let pen_t = if disable_transfer_penalty {
                                     0
                                 } else {
-                                    compute_walk_discomfort_tenths(
-                                        nodes[node].hub_pen,
-                                        nodes[we.target].hub_pen,
-                                        we.walk_min,
-                                        we.is_cross_feed,
-                                    )
+                                    let to_sh = shards[nodes[we.target].shard_idx].shard;
+                                    compute_transfer_edge_penalty_tenths(TransferEdgePenaltyInput {
+                                        hub_pen_u: nodes[node].hub_pen,
+                                        hub_pen_v: nodes[we.target].hub_pen,
+                                        walk_min: we.walk_min,
+                                        is_cross_feed: we.is_cross_feed,
+                                        from_class: sp.shard.transfer_class,
+                                        to_class: to_sh.transfer_class,
+                                        transfer_type: we.transfer_type,
+                                        hop_index_1based: 1,
+                                    })
                                 };
                                 let eff_t = phys_t + pen_t;
                                 let replace = match &cand_opt {
@@ -803,6 +719,8 @@ fn evaluate_multihop_day(
                                  walk_min: u8,
                                  kind: TransferKind,
                                  is_cross_feed: bool,
+                                 transfer_type: u8,
+                                 guaranteed: bool,
                                  label: Option<&str>| {
                                     let target_list = &offers_by_round[r - 1][target_node];
                                     if target_list.is_empty() {
@@ -811,22 +729,23 @@ fn evaluate_multihop_day(
                                     let Some(node_max_cls) = prev_max_class[target_node] else {
                                         return;
                                     };
-                                    let edge_pen_t = if disable_transfer_penalty {
-                                        0
-                                    } else if !is_cross_feed && walk_min == 0 {
-                                        (nodes[node].hub_pen as i32) * 10
-                                    } else {
-                                        compute_walk_discomfort_tenths(
-                                            nodes[node].hub_pen,
-                                            nodes[target_node].hub_pen,
-                                            walk_min,
-                                            is_cross_feed,
-                                        )
-                                    };
+                                    let to_sh = shards[nodes[target_node].shard_idx].shard;
+                                    let is_guar = guaranteed || transfer_type == 1;
                                     let eff_max_cls = tr.service_class.max(node_max_cls);
-                                    let eff_buf_t = js_round(
-                                        node_max_cls.board_buffer_min(!is_cross_feed) * 10.0,
-                                    ) as i32;
+                                    let buf_t_for = |cls: ServiceClass| -> i32 {
+                                        js_round(
+                                            effective_board_buffer_min(
+                                                cls,
+                                                !is_cross_feed,
+                                                sp.shard.transfer_class,
+                                                to_sh.transfer_class,
+                                                sp.shard.min_guaranteed_conn_min,
+                                                to_sh.min_guaranteed_conn_min,
+                                                transfer_type,
+                                            ) * 10.0,
+                                        ) as i32
+                                    };
+                                    let eff_buf_t = buf_t_for(node_max_cls);
                                     let eff_slack_t =
                                         js_round(eff_max_cls.max_slack_min() * 10.0) as i32;
                                     let lo_t = arr_t + (walk_min as i32) * 10;
@@ -835,19 +754,10 @@ fn evaluate_multihop_day(
                                         + eff_slack_t;
                                     let min_rem_t = prev_min_rem_eff_t[target_node];
                                     let start_idx = target_list.partition_point(|o| o.dep_t < lo_t);
-                                    for oref in &target_list[start_idx..] {
+                                    for (off_i, oref) in target_list[start_idx..].iter().enumerate()
+                                    {
                                         if oref.dep_t > hi_t {
                                             break;
-                                        }
-                                        if let Some(ref prev) = best_after {
-                                            if oref
-                                                .dep_t
-                                                .saturating_add(min_rem_t)
-                                                .saturating_add(edge_pen_t)
-                                                > prev.eff_arr_t
-                                            {
-                                                break;
-                                            }
                                         }
                                         let next_off = &arena[oref.offer_id as usize];
                                         if next_off.trip_uid == tr.trip_uid {
@@ -857,11 +767,50 @@ fn evaluate_multihop_day(
                                         if xfers_rem > max_transfers as u8 {
                                             continue;
                                         }
+                                        let edge_pen_t = if disable_transfer_penalty {
+                                            0
+                                        } else {
+                                            let base_t = compute_transfer_edge_penalty_tenths(
+                                                TransferEdgePenaltyInput {
+                                                    hub_pen_u: nodes[node].hub_pen,
+                                                    hub_pen_v: nodes[target_node].hub_pen,
+                                                    walk_min,
+                                                    is_cross_feed,
+                                                    from_class: sp.shard.transfer_class,
+                                                    to_class: to_sh.transfer_class,
+                                                    transfer_type,
+                                                    hop_index_1based: xfers_rem,
+                                                },
+                                            );
+                                            let wait_after_walk_m = ((oref.dep_t - arr_t)
+                                                - (walk_min as i32) * 10)
+                                                .max(0)
+                                                as f64
+                                                / 10.0;
+                                            let abs_idx = start_idx + off_i;
+                                            let h_next = target_list
+                                                .get(abs_idx + 1)
+                                                .map(|n| (n.dep_t - oref.dep_t) as f64 / 10.0)
+                                                .filter(|&g| g > 0.0);
+                                            base_t
+                                                + missed_connection_risk_tenths(
+                                                    wait_after_walk_m,
+                                                    h_next,
+                                                    is_guar,
+                                                )
+                                        };
+                                        if let Some(ref prev) = best_after {
+                                            if oref
+                                                .dep_t
+                                                .saturating_add(min_rem_t)
+                                                .saturating_add(edge_pen_t)
+                                                > prev.eff_arr_t
+                                            {
+                                                continue;
+                                            }
+                                        }
                                         let next_cls = next_off.service_class;
-                                        let buf_t = js_round(
-                                            next_cls.board_buffer_min(!is_cross_feed) * 10.0,
-                                        )
-                                            as i32;
+                                        let buf_t = buf_t_for(next_cls);
                                         let min_gap_t = ((walk_min as i32) * 10).max(buf_t);
                                         let wait_t = oref.dep_t - arr_t;
                                         if wait_t < min_gap_t {
@@ -925,7 +874,15 @@ fn evaluate_multihop_day(
                                 };
 
                             if sp.shard.allow_transfers {
-                                eval_target(node, 0, TransferKind::InStation, false, None);
+                                eval_target(
+                                    node,
+                                    0,
+                                    TransferKind::InStation,
+                                    false,
+                                    0,
+                                    false,
+                                    None,
+                                );
                             }
                             for we in &nodes[node].walk_edges {
                                 if !nodes[we.target].is_dest
@@ -936,6 +893,8 @@ fn evaluate_multihop_day(
                                         we.walk_min,
                                         we.kind,
                                         we.is_cross_feed,
+                                        we.transfer_type,
+                                        we.guaranteed,
                                         we.label.as_deref(),
                                     );
                                 }
@@ -1000,12 +959,18 @@ fn evaluate_multihop_day(
             let access_pen_t = if disable_transfer_penalty {
                 0
             } else {
-                compute_walk_discomfort_tenths(
-                    nodes[o_node].hub_pen,
-                    nodes[we.target].hub_pen,
-                    we.walk_min,
-                    we.is_cross_feed,
-                )
+                let from_sh = shards[nodes[o_node].shard_idx].shard;
+                let to_sh = shards[nodes[we.target].shard_idx].shard;
+                compute_transfer_edge_penalty_tenths(TransferEdgePenaltyInput {
+                    hub_pen_u: nodes[o_node].hub_pen,
+                    hub_pen_v: nodes[we.target].hub_pen,
+                    walk_min: we.walk_min,
+                    is_cross_feed: we.is_cross_feed,
+                    from_class: from_sh.transfer_class,
+                    to_class: to_sh.transfer_class,
+                    transfer_type: we.transfer_type,
+                    hop_index_1based: 1,
+                })
             };
             let target_tz = shards[nodes[we.target].shard_idx]
                 .shard
@@ -1284,7 +1249,7 @@ pub fn evaluate_multihop_trip(
         }
         let mut built = Vec::new();
         for e in raw_edges {
-            if !walk_eligible(e.kind, e.walk_min, tier) {
+            if e.transfer_type == 3 || !walk_eligible(e.kind, e.walk_min, tier) {
                 continue;
             }
             let Some(&to_sidx) = feed_to_sidx.get(e.to_feed.as_str()) else {
@@ -1304,6 +1269,8 @@ pub fn evaluate_multihop_trip(
                 kind: e.kind,
                 is_cross_feed: nodes[u].shard_idx != nodes[v].shard_idx,
                 label: e.label.clone(),
+                transfer_type: e.transfer_type,
+                guaranteed: e.guaranteed,
             });
         }
         built.sort_by(|a, b| {
@@ -1526,6 +1493,23 @@ pub fn evaluate_multihop_trip(
         disable_transfer_penalty,
     );
 
+    let mut wd = wd;
+    let mut sat = sat;
+    let mut sun = sun;
+    let direct_suppressed = should_suppress_transfers_for_direct_dominance(
+        wd.eval_direct.display_grade,
+        wd.eval_direct.h_eff,
+        wd.eval_all.h_eff,
+    );
+    if direct_suppressed {
+        wd.eval_all = wd.eval_direct.clone();
+        sat.eval_all = sat.eval_direct.clone();
+        sun.eval_all = sun.eval_direct.clone();
+        wd.kept_traces.retain(|t| t.total_transfers == 0);
+        sat.kept_traces.retain(|t| t.total_transfers == 0);
+        sun.kept_traces.retain(|t| t.total_transfers == 0);
+    }
+
     let total_count = wd.eval_all.count_raw + sat.eval_all.count_raw + sun.eval_all.count_raw;
     if total_count == 0 {
         return None;
@@ -1611,7 +1595,10 @@ pub fn evaluate_multihop_trip(
                 .then_with(|| day_a.partial_cmp(&day_b).unwrap_or(Ordering::Equal))
         });
 
-    let transfer_summary = rep_trace.map(|rep| {
+    let transfer_summary = if direct_suppressed {
+        None
+    } else {
+        rep_trace.map(|rep| {
         let mut representative_legs = Vec::with_capacity(rep.legs.len());
         let mut egress_walk = None;
         let mut sparse_note: Option<(usize, String)> = None;
@@ -1763,7 +1750,7 @@ pub fn evaluate_multihop_trip(
             format!(" via {}", transfer_hubs.join(", "))
         };
         let calculation_note = format!(
-            "Best-case schedule combines {mix_desc}{hubs_desc} using UTC-normalized Range-RAPTOR with tier boarding buffers, slack caps, and discomfort penalties max(P_hub) + round(0.5 × walk_min) + 2m cross-agency on arrivals while leaving physical ride durations unmodified."
+            "Best-case schedule combines {mix_desc}{hubs_desc} using UTC-normalized Range-RAPTOR with tier boarding buffers, slack caps, and discomfort penalties max(P_hub) + 1.0 × walk_min + cross-agency + progressive hop friction + missed-connection risk on arrivals while leaving physical ride durations unmodified."
         );
 
         TransferSummary {
@@ -1789,7 +1776,8 @@ pub fn evaluate_multihop_trip(
             representative_legs,
             bottleneck_note,
         }
-    });
+        })
+    };
 
     let summary = build_od_summary(
         &wd.eval_all,

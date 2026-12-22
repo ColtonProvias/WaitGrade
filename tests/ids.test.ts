@@ -181,7 +181,7 @@ describe('entity alias resolution', () => {
     const {resolveStationInIndex} = await import('../src/data/edge-aliases.js');
     const siteIndex = {
       generatedAt: '2026-12-22T00:00:00Z',
-      specVersion: '0.3' as const,
+      specVersion: '0.4' as const,
       stations: [
         {
           id: 'am788072kd0x99rp8hk5ah0000',

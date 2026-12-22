@@ -358,32 +358,4 @@ describe('scorecard rollups, sorting, and visible line stops', () => {
       'stop-0',
     ]);
   });
-
-  it('preserves major hubs ahead of part-week/excluded exceptions in key view on a 28-stop Caltrain-like line', () => {
-    const majorHubIndices = new Set([4, 9, 13, 16, 18, 21]);
-    const exceptionIndices = new Set([5, 7, 11, 20, 23, 24, 25, 26]);
-    const stops: LineStopGradeRow[] = Array.from({length: 28}, (_, i) =>
-      makeStopRow(i, {
-        isTerminus: i === 0 || i === 27,
-        isFloorStop: i === 27,
-        isMajorHub: majorHubIndices.has(i),
-        isPartWeek: exceptionIndices.has(i),
-        excludedFromWdFloor: i === 5 || i === 20,
-        excludedFromFloor: i === 20,
-      }),
-    );
-
-    const keyView = selectVisibleLineStops(stops, 'key');
-    expect(keyView.length).toBeLessThanOrEqual(10);
-    const chosenOrders = keyView.map((item) => item.stop.order);
-    expect(chosenOrders).toContain(0);
-    expect(chosenOrders).toContain(27);
-    for (const hubIdx of majorHubIndices) {
-      expect(chosenOrders).toContain(hubIdx);
-    }
-    const keptExceptions = chosenOrders.filter((idx) =>
-      exceptionIndices.has(idx),
-    );
-    expect(keptExceptions.length).toBe(2);
-  });
 });

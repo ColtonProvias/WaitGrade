@@ -1,4 +1,5 @@
 import {shouldCondenseDaily} from '../core/tiers.js';
+import {getTransferLiftCue} from '../core/transfer-display.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
@@ -23,6 +24,7 @@ export function JourneyBreakdown({
   hasTransferLift,
 }: JourneyBreakdownProps) {
   const sum = activeTier.summary;
+  const transferLiftCue = getTransferLiftCue(trip, activeTier);
   const showDirectNote = hasTransferLift && !trip.transferSummary;
   const xferSummary = trip.transferSummary;
   const modePlural = modeNounsForModes(trip.modes).plural;
@@ -75,10 +77,12 @@ export function JourneyBreakdown({
             </div>
           </div>
 
-          {(xferSummary.calculationNote || hasTransferLift) && (
+          {(xferSummary.calculationNote ||
+            (hasTransferLift && !transferLiftCue)) && (
             <p class="trip-journey-calc">
               {xferSummary.calculationNote}
               {hasTransferLift &&
+                !transferLiftCue &&
                 !xferSummary.calculationNote?.includes('direct alone:') && (
                   <>
                     {xferSummary.calculationNote ? ' ' : ''}

@@ -17,7 +17,7 @@ export interface FeedStateEntry {
 
 /** Root structure persisted at `v1/feed-state.json` and `.cache/feeds/feed-state.json`. */
 export interface FeedStateFile {
-  specVersion: '0.3' | '0.2' | '0.1';
+  specVersion: '0.4' | '0.3' | '0.2' | '0.1';
   configSha256?: string;
   gitSha?: string;
   feeds: Record<string, FeedStateEntry>;
@@ -142,7 +142,8 @@ export function parseFeedStateJson(raw: string): FeedStateFile {
   const specVersion =
     parsed.specVersion === '0.1' ||
     parsed.specVersion === '0.2' ||
-    parsed.specVersion === '0.3'
+    parsed.specVersion === '0.3' ||
+    parsed.specVersion === '0.4'
       ? parsed.specVersion
       : SPEC_VERSION;
   return {

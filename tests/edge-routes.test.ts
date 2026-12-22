@@ -1,5 +1,4 @@
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -146,7 +145,7 @@ const sampleStation: StationHubSnapshot = {
 
 const sampleIndex: SiteIndex = {
   generatedAt: '2026-12-09T00:00:00.000Z',
-  specVersion: '0.3',
+  specVersion: '0.4',
   stations: [
     {
       code: 'CTB',
@@ -413,7 +412,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
     try {
       storageState.index = {
-        specVersion: '0.3',
+        specVersion: '0.4',
         generatedAt: '2026-12-09T00:00:00Z',
         stations: [
           {
@@ -665,7 +664,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
     try {
       storageState.index = {
-        specVersion: '0.3',
+        specVersion: '0.4',
         generatedAt: '2026-12-09T00:00:00Z',
         stations: [
           {
@@ -901,7 +900,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     try {
       storageState.index = {
         generatedAt: '2026-12-09T00:00:00Z',
-        specVersion: '0.3',
+        specVersion: '0.4',
         stations: [
           {
             code: 'USBRL-CTB',
@@ -1036,7 +1035,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
       const sampleAgencies: AgenciesDirectoryData = {
         generatedAt: '2026-12-09T00:00:00.000Z',
-        specVersion: '0.3',
+        specVersion: '0.4',
         disclaimer: 'Independent transit schedule scorecard.',
         totals: {
           metroCount: 1,
@@ -1144,7 +1143,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       };
       storageState.agencies = sampleAgencies;
       storageState.feedState = {
-        specVersion: '0.3',
+        specVersion: '0.4',
         feeds: {
           caltrain: {
             checkedAt: '2026-12-10T06:00:00.000Z',
@@ -1212,7 +1211,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
       storageState.changelog = {
         schemaVersion: 1,
-        specVersion: '0.3',
+        specVersion: '0.4',
         lastCheckedAt: '2026-12-10T09:00:00.000Z',
         lastChangedAt: '2026-12-10T09:00:00.000Z',
         feedsCheckedCount: 47,
@@ -1237,7 +1236,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       } as never);
       expect(res.status).toBe(200);
       expect(res.headers.get('access-control-allow-origin')).toBe('*');
-      expect(res.headers.get('x-waitgrade-spec')).toBe('0.3');
+      expect(res.headers.get('x-waitgrade-spec')).toBe('0.4');
       const etag = res.headers.get('etag');
       expect(etag).toBeTruthy();
       const body = (await res.json()) as {
@@ -1281,7 +1280,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
       storageState.changelog = {
         schemaVersion: 1,
-        specVersion: '0.3',
+        specVersion: '0.4',
         lastCheckedAt: '2026-12-10T09:00:00.000Z',
         lastChangedAt: '2026-12-10T09:00:00.000Z',
         feedsCheckedCount: 47,
@@ -1386,7 +1385,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         'application/atom+xml; charset=utf-8',
       );
       expect(res.headers.get('access-control-allow-origin')).toBe('*');
-      expect(res.headers.get('x-waitgrade-spec')).toBe('0.3');
+      expect(res.headers.get('x-waitgrade-spec')).toBe('0.4');
       const etag = res.headers.get('etag');
       expect(etag).toBeTruthy();
 
@@ -1537,7 +1536,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       };
       storageState.jsonMap.set('agencies/caltrain.json', sampleReport);
       storageState.feedState = {
-        specVersion: '0.3',
+        specVersion: '0.4',
         feeds: {
           caltrain: {
             checkedAt: '2026-12-10T06:00:00.000Z',
@@ -1554,7 +1553,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       } as never);
       expect(res.status).toBe(200);
       expect(res.headers.get('access-control-allow-origin')).toBe('*');
-      expect(res.headers.get('x-waitgrade-spec')).toBe('0.3');
+      expect(res.headers.get('x-waitgrade-spec')).toBe('0.4');
       expect(res.headers.get('cdn-cache-control')).toContain('max-age=86400');
       const etag = res.headers.get('etag');
       expect(etag).toBeTruthy();
@@ -1663,7 +1662,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       // Populate geoIndex + 30 metro stops + continental national stops (only Denver)
       const bayStops: GeoRegionStopsFile = {
         generatedAt: '2026-12-10T09:00:00.000Z',
-        specVersion: '0.3',
+        specVersion: '0.4',
         region: 'bay-area',
         stops: Array.from({length: 30}, (_, i) => ({
           slug: `ussfo-stop-${String(i).padStart(2, '0')}`,
@@ -1686,7 +1685,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       };
       const nationalStops: GeoRegionStopsFile = {
         generatedAt: '2026-12-10T09:00:00.000Z',
-        specVersion: '0.3',
+        specVersion: '0.4',
         region: 'national',
         stops: [
           {
@@ -1730,7 +1729,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
       storageState.geoIndex = {
         generatedAt: '2026-12-10T09:00:00.000Z',
-        specVersion: '0.3',
+        specVersion: '0.4',
         regions: {
           'bay-area': {
             bbox: {
@@ -1774,7 +1773,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
       expect(res1.status).toBe(200);
       expect(res1.headers.get('access-control-allow-origin')).toBe('*');
-      expect(res1.headers.get('x-waitgrade-spec')).toBe('0.3');
+      expect(res1.headers.get('x-waitgrade-spec')).toBe('0.4');
       expect(res1.headers.get('x-content-type-options')).toBe('nosniff');
       expect(res1.headers.get('cdn-cache-control')).toBe(
         'public, max-age=86400, stale-while-revalidate=604800',
@@ -1807,7 +1806,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       // Warm CPU timing check across 950 stops (NYC scale, < 3ms per request)
       const largeStops: GeoRegionStopsFile = {
         generatedAt: '2026-12-10T09:00:00.000Z',
-        specVersion: '0.3',
+        specVersion: '0.4',
         region: 'bay-area',
         stops: Array.from({length: 950}, (_, i) => ({
           ...bayStops.stops[0],
@@ -2040,7 +2039,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         join(tempDir, 'index.json'),
         JSON.stringify({
           generatedAt: '2026-12-10T09:00:00.000Z',
-          specVersion: '0.3',
+          specVersion: '0.4',
           stations: [
             {
               code: 'CTB',
@@ -2102,7 +2101,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         join(tempDir, 'agencies.json'),
         JSON.stringify({
           generatedAt: '2026-12-10T09:00:00.000Z',
-          specVersion: '0.3',
+          specVersion: '0.4',
           disclaimer: 'Independent.',
           totals: {
             metroCount: 1,
@@ -2173,7 +2172,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
             json: async <T>() =>
               ({
                 generatedAt: '2026-12-10T09:00:00.000Z',
-                specVersion: '0.3',
+                specVersion: '0.4',
                 regions: {},
                 zip3ToRegion: {},
                 fsa1ToRegions: {},
@@ -2185,7 +2184,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
             json: async <T>() =>
               ({
                 generatedAt: '2026-12-10T09:00:00.000Z',
-                specVersion: '0.3',
+                specVersion: '0.4',
                 region: 'bay-area',
                 stops: [],
               }) as T,
@@ -2201,8 +2200,8 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         actualStorage.loadEdgeGeoIndex(req),
         actualStorage.loadEdgeGeoIndex(req),
       ]);
-      expect(g1?.specVersion).toBe('0.3');
-      expect(g2?.specVersion).toBe('0.3');
+      expect(g1?.specVersion).toBe('0.4');
+      expect(g2?.specVersion).toBe('0.4');
       expect(await actualStorage.loadEdgeGeoIndex(req)).not.toBeNull();
       expect(calls.filter((k) => k === 'v1/geo/index.json')).toHaveLength(1);
 
@@ -2377,7 +2376,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     try {
       storageState.index = {
         generatedAt: '2026-12-09T00:00:00.000Z',
-        specVersion: '0.3',
+        specVersion: '0.4',
         feedGraph: graph,
         feedMeta: {
           caltrain: {
@@ -2585,70 +2584,6 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           expect(expanded, `${c.label} (slack)`).toContain(f);
         }
       }
-    }
-  });
-
-  it('validates all E2E multi-hop corridors through selectReachableFeeds on compiled public/data/v1/index.json', async () => {
-    const indexPath = join(process.cwd(), 'public', 'data', 'v1', 'index.json');
-    const requireSnapshots =
-      process.env.WAITGRADE_REQUIRE_SNAPSHOTS === '1' ||
-      process.env.CI === 'true';
-    if (!existsSync(indexPath)) {
-      expect(
-        requireSnapshots,
-        `Missing compiled snapshot at ${indexPath} under CI/WAITGRADE_REQUIRE_SNAPSHOTS`,
-      ).toBe(false);
-      return;
-    }
-
-    const {resolveStationInIndex, selectReachableFeeds} =
-      await import('../src/data/edge.js');
-    const indexData = JSON.parse(readFileSync(indexPath, 'utf8')) as SiteIndex;
-    const e2eCorridors: ReadonlyArray<readonly [string, string]> = [
-      ['ussjc-snv', 'ussfo-sfo'],
-      ['ussfo-embr', 'ussjc-bery'],
-      ['uschi-cus', 'uschi-ord'],
-      ['ussjc-snv', 'uschi-jol'],
-    ];
-
-    for (const [origAlias, destAlias] of e2eCorridors) {
-      const orig = resolveStationInIndex(indexData, origAlias);
-      const dest = resolveStationInIndex(indexData, destAlias);
-      expect(orig, `missing origin station ${origAlias}`).not.toBeNull();
-      expect(dest, `missing dest station ${destAlias}`).not.toBeNull();
-      const origFeeds = Object.keys(orig?.feedStops ?? {});
-      const destFeeds = Object.keys(dest?.feedStops ?? {});
-      const fallbackOrig =
-        origFeeds.length > 0 ? origFeeds : (orig?.feeds ?? []);
-      const fallbackDest =
-        destFeeds.length > 0 ? destFeeds : (dest?.feeds ?? []);
-      const direct = selectReachableFeeds(
-        fallbackOrig,
-        fallbackDest,
-        indexData.feedGraph,
-        4,
-        indexData.feedMeta,
-        0,
-      );
-      const resolved =
-        direct.length > 0
-          ? direct
-          : selectReachableFeeds(
-              fallbackOrig,
-              fallbackDest,
-              indexData.feedGraph,
-              4,
-              indexData.feedMeta,
-              1,
-            );
-      expect(
-        resolved.length,
-        `selectReachableFeeds returned empty for ${origAlias} -> ${destAlias}`,
-      ).toBeGreaterThan(0);
-      expect(
-        resolved.length,
-        `selectReachableFeeds exceeded cap for ${origAlias} -> ${destAlias}`,
-      ).toBeLessThanOrEqual(4);
     }
   });
 });

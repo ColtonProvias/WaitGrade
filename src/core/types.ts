@@ -162,58 +162,13 @@ export type RegionId =
   | 'national'
   | 'japan';
 
-/** Physical relationship classifying a transfer edge. */
-export type TransferKind = 'in-station' | 'same-complex' | 'street-walk';
-
-/** Representative transfer or access/egress walk segment between transit legs. */
-export interface JourneyTransfer {
-  atStopName: string;
-  toStopName?: string;
-  atStopSlug?: string;
-  toStopSlug?: string;
-  walkMin: number;
-  kind?: TransferKind;
-  waitMinTypical: number;
-  penaltyMin?: number;
-  label?: string;
-}
-
-/** One representative transit leg in a multi-hop corridor itinerary. */
-export interface JourneyLeg {
-  feedId: string;
-  operator: string;
-  serviceName: string;
-  mode: ModeCode;
-  fromStopName: string;
-  toStopName: string;
-  fromStopSlug?: string;
-  toStopSlug?: string;
-  rideMinTypical?: number;
-  wdGrade?: DisplayGrade;
-  weGrade?: DisplayGrade;
-  wdHEff?: number;
-  weHEff?: number;
-  tier?: DistanceTier;
-  distanceKm?: number;
-  transferAfter?: JourneyTransfer;
-}
-
-/** Summary of transfer chain structure and representative hops for multi-agency corridors. */
-export interface TransferSummary {
-  maxTransfers: number;
-  typicalTransfers: number;
-  includesWalkTransfer: boolean;
-  totalWalkMinTypical: number;
-  spansMultipleDays: boolean;
-  directTripCount?: number;
-  transferTripCount?: number;
-  transferHubs?: string[];
-  calculationNote?: string;
-  accessWalk?: JourneyTransfer;
-  egressWalk?: JourneyTransfer;
-  representativeLegs: JourneyLeg[];
-  bottleneckNote?: string;
-}
+export type {
+  JourneyLeg,
+  JourneyTransfer,
+  TransferKind,
+  TransferSummary,
+} from './transfer-types.js';
+import type {TransferSummary} from './transfer-types.js';
 
 /** Complete origin-destination trip convenience snapshot. */
 export interface TripSnapshot {
@@ -465,7 +420,7 @@ export interface CuratedAgencyEntry {
 /** Canonical site-wide agencies, scope, provenance, and freshness manifest (`v1/agencies.json`). */
 export interface AgenciesDirectoryData {
   generatedAt: string;
-  specVersion: '0.3';
+  specVersion: '0.4';
   disclaimer: string;
   totals: {
     metroCount: number;
@@ -632,7 +587,7 @@ export interface LineReportSnapshot {
 /** Site-wide station and featured trip directory index (`index.json`). */
 export interface SiteIndex {
   generatedAt: string;
-  specVersion: '0.3';
+  specVersion: '0.4';
   feedMeta?: Record<string, FeedMetaEntry>;
   curatedMeta?: CuratedMetaEntry[];
   feedGraph?: Record<string, string[]>;
@@ -868,7 +823,7 @@ export interface QuietArchiveRecord {
 /** Rolling 7-day site-wide changelog manifest published at `v1/changelog.json`. */
 export interface ChangelogData {
   schemaVersion: 1;
-  specVersion: '0.3';
+  specVersion: '0.4';
   lastCheckedAt: string;
   lastChangedAt: string | null;
   feedsCheckedCount: number;
@@ -907,7 +862,7 @@ export interface ClientRegionShardMeta {
 /** Lightweight browser bootstrap index (`v1/client-index.json`) holding featured stations and regional shard pointers. */
 export interface ClientSiteIndex {
   generatedAt: string;
-  specVersion: '0.3';
+  specVersion: '0.4';
   totalStationCount: number;
   feedMeta?: Record<string, FeedMetaEntry>;
   curatedMeta?: CuratedMetaEntry[];
@@ -920,7 +875,7 @@ export interface ClientSiteIndex {
 /** Lazy-loaded per-region station search bundle (`v1/regions/<region>.search.json`). */
 export interface RegionSearchFile {
   generatedAt: string;
-  specVersion: '0.3';
+  specVersion: '0.4';
   region: RegionId;
   stations: ClientSiteStation[];
 }
@@ -944,7 +899,7 @@ export interface GeoRegionMeta {
 /** Lightweight spatial routing index (`v1/geo/index.json`) mapping regions, US ZIP3 prefixes, and Canadian FSA1 letters. */
 export interface GeoIndex {
   generatedAt: string;
-  specVersion: '0.3';
+  specVersion: '0.4';
   regions: Partial<Record<RegionId, GeoRegionMeta>>;
   zip3ToRegion: Record<string, RegionId>;
   fsa1ToRegions: Record<string, RegionId[]>;
@@ -974,7 +929,7 @@ export interface GeoStopEntry {
 /** Regional spatial stop file (`v1/geo/<region>.stops.json`) backing `/api/v1/near`. */
 export interface GeoRegionStopsFile {
   generatedAt: string;
-  specVersion: '0.3';
+  specVersion: '0.4';
   region: RegionId;
   stops: GeoStopEntry[];
 }
@@ -996,7 +951,7 @@ export interface GeoPlaceEntry {
 /** Regional gazetteer bundle (`v1/geo/<region>.places.json`) for client-side place resolution. */
 export interface GeoRegionPlacesFile {
   generatedAt: string;
-  specVersion: '0.3';
+  specVersion: '0.4';
   region: RegionId;
   places: GeoPlaceEntry[];
 }
@@ -1015,7 +970,7 @@ export interface NearStopResult extends GeoStopEntry {
 
 /** Response envelope returned by `GET /api/v1/near`. */
 export interface NearApiResponse {
-  specVersion: '0.3';
+  specVersion: '0.4';
   generatedAt: string;
   query: NearQuery;
   covered: boolean;
