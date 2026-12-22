@@ -66,6 +66,15 @@ const initialService =
   Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
 const initialSim = Astro.url.searchParams.get('sim')?.trim() || undefined;
 
+const isFeaturedTrip = Boolean(
+  trip &&
+  index?.featuredTrips.some(
+    (ft) =>
+      (ft.originSlug === trip.originSlug && ft.destSlug === trip.destSlug) ||
+      ft.tripSlug === `${trip.originSlug}/${trip.destSlug}`,
+  ),
+);
+
 const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,
@@ -83,19 +92,11 @@ const notModified = await applySnapshotPageHeaders(
         chg: tripRecentChange ?? null,
       })
     : undefined,
+  {noindex: !isFeaturedTrip},
 );
 if (notModified) {
   return notModified;
 }
-
-const isFeaturedTrip = Boolean(
-  trip &&
-  index?.featuredTrips.some(
-    (ft) =>
-      (ft.originSlug === trip.originSlug && ft.destSlug === trip.destSlug) ||
-      ft.tripSlug === `${trip.originSlug}/${trip.destSlug}`,
-  ),
-);
 
 const seedStations = (index?.stations ?? [])
   .filter((s) => s.isFeatured)

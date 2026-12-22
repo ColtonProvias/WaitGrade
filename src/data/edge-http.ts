@@ -4,6 +4,8 @@ import {
   EDGE_PAGE_CACHE_CONTROL,
   EDGE_REDIRECT_CACHE_CONTROL,
   EDGE_SVG_CSP,
+  ROBOTS_NOINDEX_FOLLOW,
+  ROBOTS_NOINDEX_NOFOLLOW,
   SPEC_HEADER_NAME,
   SPEC_VERSION,
 } from '../core/constants.js';
@@ -135,6 +137,7 @@ export async function cachedEdgeResponse(
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': status === 200 ? EDGE_CACHE_CONTROL : 'no-store',
     ...(status === 200 ? {'CDN-Cache-Control': EDGE_CDN_CACHE_CONTROL} : {}),
+    'X-Robots-Tag': ROBOTS_NOINDEX_NOFOLLOW,
     ...extraHeaders,
   };
 
@@ -220,6 +223,7 @@ export function uncachedJsonResponse(payload: unknown, status = 200): Response {
       [SPEC_HEADER_NAME]: SPEC_VERSION,
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
+      'X-Robots-Tag': ROBOTS_NOINDEX_NOFOLLOW,
     },
   });
 }
@@ -230,6 +234,8 @@ export interface EdgePageHeaderOptions {
   etag?: string;
   /** Override for the `Cache-Control` header on `200` SSR page responses. */
   cacheControl?: string;
+  /** Emit `X-Robots-Tag: noindex, follow` on `200` SSR page responses. */
+  noindex?: boolean;
 }
 
 /**
@@ -241,9 +247,9 @@ export async function computeSnapshotEtag(seed: string): Promise<string> {
 }
 
 /**
- * Sets standard WaitGrade spec, `nosniff`, and cache headers on an Astro SSR page response.
- * When `unavailable` is true, sets HTTP `503` and `no-store`. When `found` is false, sets
- * HTTP `404` and disables caching (`no-store`).
+ * Sets standard WaitGrade spec, `nosniff`, `X-Robots-Tag`, and cache headers on an Astro SSR page response.
+ * When `unavailable` is true, sets HTTP `503`, `no-store`, and `X-Robots-Tag: noindex, follow`.
+ * When `found` is false, sets HTTP `404`, disables caching (`no-store`), and sets `X-Robots-Tag: noindex, follow`.
  */
 export function applyEdgePageHeaders(
   response: {status?: number; headers: Headers},
@@ -258,6 +264,7 @@ export function applyEdgePageHeaders(
     response.headers.set('Cache-Control', 'no-store');
     response.headers.delete('CDN-Cache-Control');
     response.headers.delete('ETag');
+    response.headers.set('X-Robots-Tag', ROBOTS_NOINDEX_FOLLOW);
   } else if (found) {
     response.headers.set(
       'Cache-Control',
@@ -267,11 +274,17 @@ export function applyEdgePageHeaders(
     if (options?.etag) {
       response.headers.set('ETag', options.etag);
     }
+    if (options?.noindex === true) {
+      response.headers.set('X-Robots-Tag', ROBOTS_NOINDEX_FOLLOW);
+    } else {
+      response.headers.delete('X-Robots-Tag');
+    }
   } else {
     response.status = 404;
     response.headers.set('Cache-Control', 'no-store');
     response.headers.delete('CDN-Cache-Control');
     response.headers.delete('ETag');
+    response.headers.set('X-Robots-Tag', ROBOTS_NOINDEX_FOLLOW);
   }
 }
 
@@ -286,15 +299,17 @@ export async function applySnapshotPageHeaders(
   found: boolean,
   unavailable: boolean,
   etagSeed?: string,
+  options?: {noindex?: boolean},
 ): Promise<Response | null> {
   if (unavailable || !found) {
-    applyEdgePageHeaders(response, found, unavailable);
+    applyEdgePageHeaders(response, found, unavailable, options);
     return null;
   }
   const etag = etagSeed ? await computeSnapshotEtag(etagSeed) : undefined;
   applyEdgePageHeaders(response, true, false, {
     etag,
     cacheControl: EDGE_PAGE_CACHE_CONTROL,
+    noindex: options?.noindex,
   });
   if (etag && matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
     const headers = new Headers(response.headers);

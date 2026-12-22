@@ -1,4 +1,10 @@
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -199,5 +205,114 @@ describe('edge parameter & HTTP security helpers', () => {
     } finally {
       rmSync(tempDir, {recursive: true, force: true});
     }
+  });
+});
+
+describe('public/robots.txt and public/_headers policy', () => {
+  it('separates search/answer bots from AI training scrapers without disallowing /trip/', () => {
+    const robots = readFileSync(
+      join(process.cwd(), 'public', 'robots.txt'),
+      'utf8',
+    );
+    const blocks = new Map<string, string[]>();
+    let currentAgent: string | null = null;
+    for (const rawLine of robots.split('\n')) {
+      const line = rawLine.trim();
+      if (!line) {
+        currentAgent = null;
+        continue;
+      }
+      if (line.startsWith('User-agent:')) {
+        currentAgent = line.slice('User-agent:'.length).trim();
+        if (!blocks.has(currentAgent)) {
+          blocks.set(currentAgent, []);
+        }
+      } else if (currentAgent) {
+        blocks.get(currentAgent)?.push(line);
+      }
+    }
+
+    expect(robots).toContain('Sitemap: https://waitgrade.org/sitemap.xml');
+    expect(robots).not.toMatch(/^Disallow:\s*\/trip\/?/im);
+
+    for (const agent of [
+      '*',
+      'OAI-SearchBot',
+      'PerplexityBot',
+      'Claude-SearchBot',
+      'Googlebot',
+      'Bingbot',
+    ]) {
+      const rules = blocks.get(agent);
+      expect(rules, `expected robots rules for ${agent}`).toBeDefined();
+      expect(rules).toContain('Allow: /');
+      expect(rules).toContain('Disallow: /api/');
+      expect(rules).toContain('Disallow: /badge/');
+      expect(rules).not.toContain('Disallow: /');
+    }
+
+    for (const agent of [
+      'GPTBot',
+      'CCBot',
+      'ClaudeBot',
+      'Google-Extended',
+      'Bytespider',
+      'Amazonbot',
+      'Applebot-Extended',
+      'meta-externalagent',
+      'anthropic-ai',
+    ]) {
+      expect(blocks.get(agent), `expected disallow for ${agent}`).toEqual([
+        'Disallow: /',
+      ]);
+    }
+  });
+
+  it('declares cache headers for hashed assets, brand assets, robots.txt, sitemap.xml, and changes.xml', () => {
+    const headersFile = readFileSync(
+      join(process.cwd(), 'public', '_headers'),
+      'utf8',
+    );
+    const sections = new Map<string, string[]>();
+    let currentPath: string | null = null;
+    for (const rawLine of headersFile.split('\n')) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        currentPath = null;
+        continue;
+      }
+      if (!rawLine.startsWith(' ')) {
+        currentPath = trimmed;
+        sections.set(currentPath, []);
+      } else if (currentPath) {
+        sections.get(currentPath)?.push(trimmed);
+      }
+    }
+
+    expect(sections.get('/*')).toEqual([
+      'X-Content-Type-Options: nosniff',
+      'Referrer-Policy: strict-origin-when-cross-origin',
+      'X-Frame-Options: DENY',
+    ]);
+    expect(sections.get('/_astro/*')).toEqual([
+      'Cache-Control: public, max-age=31536000, immutable',
+    ]);
+    expect(sections.get('/brand/*')).toEqual([
+      'Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+      'CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=2592000',
+    ]);
+    expect(sections.get('/robots.txt')).toEqual([
+      'Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+      'CDN-Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+    ]);
+    expect(sections.get('/sitemap.xml')).toEqual([
+      'Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+      'CDN-Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+    ]);
+    expect(sections.get('/changes.xml')).toEqual([
+      'Content-Type: application/atom+xml; charset=utf-8',
+      'Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+      'CDN-Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
+    ]);
   });
 });

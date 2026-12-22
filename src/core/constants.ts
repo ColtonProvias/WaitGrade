@@ -29,6 +29,12 @@ export const EDGE_REDIRECT_CACHE_CONTROL = 'public, max-age=86400';
 export const EDGE_SVG_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
+/** X-Robots-Tag directive applied to API and SVG badge responses. */
+export const ROBOTS_NOINDEX_NOFOLLOW = 'noindex, nofollow';
+
+/** X-Robots-Tag directive applied to non-featured, 404, and 503 HTML page responses. */
+export const ROBOTS_NOINDEX_FOLLOW = 'noindex, follow';
+
 /** Number of minutes in a standard 24-hour service day. */
 export const MINUTES_PER_DAY = 1440;
 

@@ -4,7 +4,7 @@ import {extractCivicLinksFromFeedMeta} from '../../core/civic.js';
 import {REGIONS} from '../../core/constants.js';
 import type {FeedMetaEntry} from '../../core/types.js';
 import {
-  applyEdgePageHeaders,
+  applySnapshotPageHeaders,
   canonicalRedirectResponse,
   isValidSlug,
   loadEdgeAgencies,
@@ -59,7 +59,24 @@ const report = rawReport
   : null;
 
 const isDataUnavailable = index === null && agencies === null;
-applyEdgePageHeaders(Astro.response, Boolean(report), isDataUnavailable);
+const notModified = await applySnapshotPageHeaders(
+  Astro.request,
+  Astro.response,
+  Boolean(report),
+  isDataUnavailable,
+  report
+    ? JSON.stringify({
+        k: 'agency',
+        g: index?.generatedAt ?? agencies?.generatedAt ?? '',
+        f: report.feedId,
+        dates: report.dates,
+        h: report.health?.updatedAt ?? report.health?.compiledAt ?? null,
+      })
+    : undefined,
+);
+if (notModified) {
+  return notModified;
+}
 
 const curatedMatch =
   !report && cleanFeed
