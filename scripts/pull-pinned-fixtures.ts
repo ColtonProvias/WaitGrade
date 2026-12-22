@@ -1,15 +1,6 @@
 import {execFileSync} from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join, resolve, sep} from 'node:path';
-import {SITE_ORIGIN, SPEC_VERSION} from '../src/core/constants.js';
+import {existsSync, mkdirSync, readFileSync, rmSync} from 'node:fs';
+import {resolve, sep} from 'node:path';
 import {
   DEFAULT_DATA_V1_DIR,
   REPO_ROOT,
@@ -18,7 +9,7 @@ import {
 } from './lib/cli-utils.js';
 
 /** Default path to the committed pinned CI fixture lockfile. */
-export const DEFAULT_FIXTURE_LOCK_PATH = join(
+export const DEFAULT_FIXTURE_LOCK_PATH = resolve(
   REPO_ROOT,
   'tests',
   'fixtures',
@@ -27,48 +18,39 @@ export const DEFAULT_FIXTURE_LOCK_PATH = join(
 
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const WINDOWS_ABS_RE = /^[A-Za-z]:[\\/]/;
-const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
 
 /** Schema of `tests/fixtures/ci-snapshots.lock.json`. */
 export interface FixtureLock {
-  /** GitHub Release tag hosting the pinned fixture tarball. */
-  releaseTag: string;
-  /** Release asset filename. */
-  asset: string;
-  /** Direct HTTPS download URL for the fixture tarball. */
-  url: string;
-  /** Expected lowercase hex SHA-256 digest of the tarball bytes. */
+  /** Repository-relative path to the pinned `.tar.gz` fixture archive. */
+  archive: string;
+  /** Expected lowercase hex SHA-256 digest of the archive bytes. */
   sha256: string;
-  /** Expected exact byte length of the tarball. */
+  /** Expected exact byte length of the archive. */
   bytes: number;
 }
 
-/** Options controlling how pinned CI fixtures are fetched and extracted. */
+/** Options controlling how pinned CI fixtures are verified and extracted. */
 export interface PullPinnedFixturesOptions {
   /** Path to the fixture lockfile (defaults to `tests/fixtures/ci-snapshots.lock.json`). */
   lockPath?: string;
-  /** Optional local tarball path for offline verification and tests. */
+  /** Optional local archive path override for tests. */
   archivePath?: string;
   /** Destination directory populated with extracted fixture files. */
   outDir?: string;
-  /** Optional GitHub token sent as a Bearer header when downloading from GitHub. */
-  githubToken?: string;
-  /** Network request timeout in milliseconds (default `60000`). */
-  requestTimeoutMs?: number;
 }
 
 /** Summary returned after verifying and extracting pinned CI fixtures. */
 export interface PullPinnedFixturesResult {
   /** Lock metadata used for verification. */
   lock: FixtureLock;
+  /** Resolved archive path read from disk. */
+  archivePath: string;
   /** Number of entries extracted from the archive. */
   extractedEntries: number;
   /** Verified archive byte length. */
   bytes: number;
   /** Verified lowercase hex SHA-256 digest. */
   sha256: string;
-  /** True when loaded from `--archive` rather than downloaded over HTTP. */
-  fromLocalArchive: boolean;
 }
 
 /**
@@ -83,17 +65,17 @@ export function parseFixtureLock(
   if (!parsed || typeof parsed !== 'object') {
     throw new Error(`Invalid fixture lock at ${sourceLabel}: expected object`);
   }
-  if (typeof parsed.releaseTag !== 'string' || !parsed.releaseTag.trim()) {
-    throw new Error(
-      `Invalid fixture lock at ${sourceLabel}: missing releaseTag`,
-    );
+  if (typeof parsed.archive !== 'string' || !parsed.archive.trim()) {
+    throw new Error(`Invalid fixture lock at ${sourceLabel}: missing archive`);
   }
-  if (typeof parsed.asset !== 'string' || !parsed.asset.trim()) {
-    throw new Error(`Invalid fixture lock at ${sourceLabel}: missing asset`);
-  }
-  if (typeof parsed.url !== 'string' || !parsed.url.startsWith('https://')) {
+  if (
+    parsed.archive.startsWith('/') ||
+    parsed.archive.startsWith('\\') ||
+    WINDOWS_ABS_RE.test(parsed.archive) ||
+    parsed.archive.split(/[\\/]/).includes('..')
+  ) {
     throw new Error(
-      `Invalid fixture lock at ${sourceLabel}: url must start with https://`,
+      `Invalid fixture lock at ${sourceLabel}: archive must be a safe relative path`,
     );
   }
   if (typeof parsed.sha256 !== 'string' || !SHA256_HEX_RE.test(parsed.sha256)) {
@@ -111,9 +93,7 @@ export function parseFixtureLock(
     );
   }
   return {
-    releaseTag: parsed.releaseTag,
-    asset: parsed.asset,
-    url: parsed.url,
+    archive: parsed.archive,
     sha256: parsed.sha256,
     bytes: parsed.bytes,
   };
@@ -126,13 +106,13 @@ export function parseFixtureLock(
 export function verifyArchiveDigest(buf: Uint8Array, lock: FixtureLock): void {
   if (buf.byteLength !== lock.bytes) {
     throw new Error(
-      `Fixture archive size mismatch for ${lock.asset}: expected ${lock.bytes} bytes, got ${buf.byteLength}`,
+      `Fixture archive size mismatch for ${lock.archive}: expected ${lock.bytes} bytes, got ${buf.byteLength}`,
     );
   }
   const actualSha = sha256Hex(buf);
   if (actualSha !== lock.sha256) {
     throw new Error(
-      `Fixture archive SHA-256 mismatch for ${lock.asset}: expected ${lock.sha256}, got ${actualSha}`,
+      `Fixture archive SHA-256 mismatch for ${lock.archive}: expected ${lock.sha256}, got ${actualSha}`,
     );
   }
 }
@@ -227,105 +207,53 @@ export function extractTarballSafely(
   return entries.length;
 }
 
-async function downloadArchive(
-  lock: FixtureLock,
-  githubToken: string | undefined,
-  timeoutMs: number,
-): Promise<Uint8Array> {
-  const headers: Record<string, string> = {
-    'User-Agent': `WaitGrade-Pull-Fixtures/${SPEC_VERSION} (+${SITE_ORIGIN})`,
-  };
-  if (githubToken) {
-    headers.Authorization = `Bearer ${githubToken}`;
-  }
-  const res = await fetch(lock.url, {
-    headers,
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) {
-    throw new Error(
-      `HTTP ${res.status} downloading pinned fixture ${lock.url}`,
-    );
-  }
-  return new Uint8Array(await res.arrayBuffer());
-}
-
 /**
- * Fetches (or reads from `--archive`), verifies SHA-256 and byte length, and safely
- * extracts the pinned CI fixture tarball into `outDir`.
+ * Reads the committed local fixture archive (or `--archive` override), verifies
+ * exact byte length and SHA-256, and safely extracts it into `outDir`.
  */
-export async function pullPinnedFixtures(
+export function pullPinnedFixtures(
   opts: PullPinnedFixturesOptions = {},
-): Promise<PullPinnedFixturesResult> {
+): PullPinnedFixturesResult {
   const lockPath = resolve(opts.lockPath ?? DEFAULT_FIXTURE_LOCK_PATH);
   if (!existsSync(lockPath)) {
     throw new Error(`Fixture lockfile not found: ${lockPath}`);
   }
   const lock = parseFixtureLock(readFileSync(lockPath, 'utf-8'), lockPath);
   const outDir = resolve(opts.outDir ?? DEFAULT_DATA_V1_DIR);
-  const fromLocalArchive = Boolean(opts.archivePath);
+  const archivePath = opts.archivePath
+    ? resolve(opts.archivePath)
+    : resolve(REPO_ROOT, lock.archive);
 
-  let tempDir: string | undefined;
-  let archiveOnDisk: string;
-  let payload: Uint8Array;
-
-  try {
-    if (opts.archivePath) {
-      archiveOnDisk = resolve(opts.archivePath);
-      if (!existsSync(archiveOnDisk)) {
-        throw new Error(`Local fixture archive not found: ${archiveOnDisk}`);
-      }
-      payload = new Uint8Array(readFileSync(archiveOnDisk));
-    } else {
-      const token =
-        opts.githubToken?.trim() ||
-        process.env.GITHUB_TOKEN?.trim() ||
-        undefined;
-      payload = await downloadArchive(
-        lock,
-        token,
-        opts.requestTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
-      );
-      tempDir = mkdtempSync(join(tmpdir(), 'waitgrade-fixtures-'));
-      archiveOnDisk = join(tempDir, lock.asset);
-      writeFileSync(archiveOnDisk, payload);
-    }
-
-    verifyArchiveDigest(payload, lock);
-    const extractedEntries = extractTarballSafely(archiveOnDisk, outDir);
-
-    return {
-      lock,
-      extractedEntries,
-      bytes: payload.byteLength,
-      sha256: lock.sha256,
-      fromLocalArchive,
-    };
-  } finally {
-    if (tempDir) {
-      rmSync(tempDir, {recursive: true, force: true});
-    }
+  if (!existsSync(archivePath)) {
+    throw new Error(`Local fixture archive not found: ${archivePath}`);
   }
+  const payload = new Uint8Array(readFileSync(archivePath));
+  verifyArchiveDigest(payload, lock);
+  const extractedEntries = extractTarballSafely(archivePath, outDir);
+
+  return {
+    lock,
+    archivePath,
+    extractedEntries,
+    bytes: payload.byteLength,
+    sha256: lock.sha256,
+  };
 }
 
-async function main(): Promise<void> {
+function main(): void {
   const argv = process.argv.slice(2);
   const lockArg = takeArg(argv, '--lock');
   const archiveArg = takeArg(argv, '--archive');
   const outArg = takeArg(argv, '--out');
 
-  const result = await pullPinnedFixtures({
+  const result = pullPinnedFixtures({
     lockPath: lockArg ? resolve(lockArg) : undefined,
     archivePath: archiveArg ? resolve(archiveArg) : undefined,
     outDir: outArg ? resolve(outArg) : undefined,
   });
 
-  const sourceLabel = result.fromLocalArchive
-    ? resolve(archiveArg ?? '')
-    : result.lock.url;
-
   console.log(
-    `[pull-fixtures] Verified ${result.lock.asset} (${result.bytes} bytes, sha256=${result.sha256}) from ${sourceLabel} and extracted ${result.extractedEntries} entries.`,
+    `[pull-fixtures] Verified ${result.archivePath} (${result.bytes} bytes, sha256=${result.sha256}) and extracted ${result.extractedEntries} entries.`,
   );
 }
 
@@ -333,8 +261,10 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === resolve(import.meta.filename)
 ) {
-  main().catch((err) => {
+  try {
+    main();
+  } catch (err) {
     console.error('[pull-fixtures] Failed:', err);
     process.exit(1);
-  });
+  }
 }

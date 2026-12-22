@@ -51,9 +51,7 @@ function createValidArchive(root: string): {
   );
   const bytes = readFileSync(archivePath);
   const lock: FixtureLock = {
-    releaseTag: 'ci-fixtures-v1',
-    asset: 'waitgrade-ci-fixtures-v1.tar.gz',
-    url: 'https://example.test/releases/download/ci-fixtures-v1/waitgrade-ci-fixtures-v1.tar.gz',
+    archive: 'tests/fixtures/ci-snapshots.tar.gz',
     sha256: sha256(bytes),
     bytes: bytes.byteLength,
   };
@@ -85,43 +83,51 @@ function parseWorkflowSteps(yml: string): Array<{
   });
 }
 
-describe('pinned CI fixtures lockfile and script', () => {
-  it('validates the committed tests/fixtures/ci-snapshots.lock.json schema', () => {
+describe('pinned CI fixtures lockfile and offline script', () => {
+  it('validates the committed tests/fixtures/ci-snapshots.lock.json and archive digest', () => {
     expect(existsSync(DEFAULT_FIXTURE_LOCK_PATH)).toBe(true);
     const lock = parseFixtureLock(
       readFileSync(DEFAULT_FIXTURE_LOCK_PATH, 'utf-8'),
       DEFAULT_FIXTURE_LOCK_PATH,
     );
-    expect(lock.releaseTag).toBe('ci-fixtures-v1');
-    expect(lock.asset).toBe('waitgrade-ci-fixtures-v1.tar.gz');
-    expect(lock.url).toBe(
-      'https://github.com/ColtonProvias/WaitGrade/releases/download/ci-fixtures-v1/waitgrade-ci-fixtures-v1.tar.gz',
-    );
+    expect(lock.archive).toBe('tests/fixtures/ci-snapshots.tar.gz');
     expect(lock.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(Number.isSafeInteger(lock.bytes)).toBe(true);
     expect(lock.bytes).toBeGreaterThan(0);
+
+    const archiveAbs = resolve(REPO_ROOT, lock.archive);
+    expect(existsSync(archiveAbs)).toBe(true);
+    expect(() =>
+      verifyArchiveDigest(new Uint8Array(readFileSync(archiveAbs)), lock),
+    ).not.toThrow();
   });
 
   it('rejects malformed lockfiles', () => {
-    expect(() => parseFixtureLock('{}', 'test')).toThrow(/releaseTag/);
+    expect(() => parseFixtureLock('{}', 'test')).toThrow(/archive/);
     expect(() =>
       parseFixtureLock(
         JSON.stringify({
-          releaseTag: 'ci-fixtures-v1',
-          asset: 'a.tar.gz',
-          url: 'http://insecure.example/a.tar.gz',
+          archive: '../escape.tar.gz',
           sha256: 'a'.repeat(64),
           bytes: 10,
         }),
         'test',
       ),
-    ).toThrow(/https:\/\//);
+    ).toThrow(/safe relative path/);
     expect(() =>
       parseFixtureLock(
         JSON.stringify({
-          releaseTag: 'ci-fixtures-v1',
-          asset: 'a.tar.gz',
-          url: 'https://example.test/a.tar.gz',
+          archive: '/abs/path.tar.gz',
+          sha256: 'a'.repeat(64),
+          bytes: 10,
+        }),
+        'test',
+      ),
+    ).toThrow(/safe relative path/);
+    expect(() =>
+      parseFixtureLock(
+        JSON.stringify({
+          archive: 'tests/fixtures/ci-snapshots.tar.gz',
           sha256: 'not-a-sha',
           bytes: 10,
         }),
@@ -131,9 +137,7 @@ describe('pinned CI fixtures lockfile and script', () => {
     expect(() =>
       parseFixtureLock(
         JSON.stringify({
-          releaseTag: 'ci-fixtures-v1',
-          asset: 'a.tar.gz',
-          url: 'https://example.test/a.tar.gz',
+          archive: 'tests/fixtures/ci-snapshots.tar.gz',
           sha256: 'a'.repeat(64),
           bytes: 0,
         }),
@@ -145,9 +149,7 @@ describe('pinned CI fixtures lockfile and script', () => {
   it('verifies matching digests and fails loudly on SHA-256 or byte mismatch', () => {
     const payload = Buffer.from('waitgrade-pinned-fixture', 'utf-8');
     const lock: FixtureLock = {
-      releaseTag: 'ci-fixtures-v1',
-      asset: 'fixture.tar.gz',
-      url: 'https://example.test/fixture.tar.gz',
+      archive: 'tests/fixtures/ci-snapshots.tar.gz',
       sha256: sha256(payload),
       bytes: payload.byteLength,
     };
@@ -165,7 +167,7 @@ describe('pinned CI fixtures lockfile and script', () => {
     );
   });
 
-  it('extracts valid local archives cleanly and removes stale files', async () => {
+  it('extracts valid local archives cleanly and removes stale files', () => {
     const root = mkdtempSync(join(tmpdir(), 'waitgrade-pinned-ok-'));
     try {
       const {archivePath, lock} = createValidArchive(root);
@@ -176,12 +178,12 @@ describe('pinned CI fixtures lockfile and script', () => {
       mkdirSync(outDir, {recursive: true});
       writeFileSync(join(outDir, 'stale.json'), '{"stale":true}');
 
-      const result = await pullPinnedFixtures({
+      const result = pullPinnedFixtures({
         lockPath,
         archivePath,
         outDir,
       });
-      expect(result.fromLocalArchive).toBe(true);
+      expect(result.archivePath).toBe(resolve(archivePath));
       expect(result.bytes).toBe(lock.bytes);
       expect(result.sha256).toBe(lock.sha256);
       expect(existsSync(join(outDir, 'stale.json'))).toBe(false);
@@ -194,7 +196,22 @@ describe('pinned CI fixtures lockfile and script', () => {
     }
   });
 
-  it('rejects SHA-256 mismatch for local archives', async () => {
+  it('extracts the committed offline archive using default lockfile', () => {
+    const root = mkdtempSync(join(tmpdir(), 'waitgrade-pinned-default-'));
+    try {
+      const outDir = join(root, 'out-v1');
+      const result = pullPinnedFixtures({outDir});
+      expect(result.extractedEntries).toBeGreaterThanOrEqual(2);
+      expect(existsSync(join(outDir, 'changelog.json'))).toBe(true);
+      expect(
+        existsSync(join(outDir, 'feeds', 'caltrain.schedule.capnp.bin')),
+      ).toBe(true);
+    } finally {
+      rmSync(root, {recursive: true, force: true});
+    }
+  });
+
+  it('rejects SHA-256 mismatch for local archives', () => {
     const root = mkdtempSync(join(tmpdir(), 'waitgrade-pinned-bad-sha-'));
     try {
       const {archivePath, lock} = createValidArchive(root);
@@ -207,45 +224,14 @@ describe('pinned CI fixtures lockfile and script', () => {
       const lockPath = join(root, 'lock.json');
       writeFileSync(lockPath, JSON.stringify(badLock));
 
-      await expect(
+      expect(() =>
         pullPinnedFixtures({
           lockPath,
           archivePath,
           outDir: join(root, 'out-v1'),
         }),
-      ).rejects.toThrow(/SHA-256 mismatch/);
+      ).toThrow(/SHA-256 mismatch/);
     } finally {
-      rmSync(root, {recursive: true, force: true});
-    }
-  });
-
-  it('sends Authorization header when downloading with GITHUB_TOKEN', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'waitgrade-pinned-http-'));
-    const origFetch = globalThis.fetch;
-    try {
-      const {archivePath, lock} = createValidArchive(root);
-      const lockPath = join(root, 'lock.json');
-      writeFileSync(lockPath, JSON.stringify(lock));
-      const archiveBytes = readFileSync(archivePath);
-
-      let seenAuth: string | null = null;
-      globalThis.fetch = async (input, init) => {
-        expect(String(input)).toBe(lock.url);
-        const headers = new Headers(init?.headers);
-        seenAuth = headers.get('authorization');
-        return new Response(archiveBytes, {status: 200});
-      };
-
-      const res = await pullPinnedFixtures({
-        lockPath,
-        outDir: join(root, 'out-v1'),
-        githubToken: 'test-token-value',
-      });
-      expect(seenAuth).toBe('Bearer test-token-value');
-      expect(res.fromLocalArchive).toBe(false);
-      expect(existsSync(join(root, 'out-v1', 'changelog.json'))).toBe(true);
-    } finally {
-      globalThis.fetch = origFetch;
       rmSync(root, {recursive: true, force: true});
     }
   });
@@ -332,6 +318,9 @@ describe('.github/workflows/ci.yml pinned PR fixture contract', () => {
     expect(pinnedCacheStep?.block).toContain('v1-pinned-fixtures-');
     expect(pinnedCacheStep?.block).toContain(
       'tests/fixtures/ci-snapshots.lock.json',
+    );
+    expect(pinnedCacheStep?.block).toContain(
+      'tests/fixtures/ci-snapshots.tar.gz',
     );
     expect(pinnedPullStep?.ifExpr).toBe("github.event_name == 'pull_request'");
     expect(pinnedPullStep?.block).toContain('npm run compile:shards');

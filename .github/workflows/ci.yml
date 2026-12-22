@@ -123,13 +123,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: public/data/v1
-          key: v1-pinned-fixtures-${{ hashFiles('tests/fixtures/ci-snapshots.lock.json', 'config/**', 'tools/gtfs-compiler/**', 'crates/**', 'schemas/**') }}
+          key: v1-pinned-fixtures-${{ hashFiles('tests/fixtures/ci-snapshots.lock.json', 'tests/fixtures/ci-snapshots.tar.gz', 'config/**', 'tools/gtfs-compiler/**', 'crates/**', 'schemas/**') }}
 
       - name: Pull pinned fixtures & compile Cap'n Proto v2 shards
         if: github.event_name == 'pull_request'
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ steps.pinned_fixtures_cache.outputs.cache-hit }}" != "true" ]; then
             npm run pull:fixtures
