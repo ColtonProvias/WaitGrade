@@ -17,7 +17,8 @@ use waitgrade_core::types::{
 };
 
 use gtfs_compiler::assemble::{
-    compile_single_feed, run_compile, run_compile_with_options, CompileInput,
+    compile_single_feed, contains_mangled_non_ascii_run, run_compile, run_compile_with_options,
+    CompileInput,
 };
 use gtfs_compiler::config::{
     CoverageSummaryConfig, CrosswalkStationConfig, CuratedDataConfig, FeedDataConfig,
@@ -1638,4 +1639,75 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
 
     let _ = fs::remove_dir_all(&shards_dir);
     let _ = fs::remove_dir_all(&compile_out);
+}
+
+#[test]
+fn station_and_stop_names_have_no_mangled_non_ascii_runs() {
+    let root = repo_root();
+    let baseline_dir = root.join("public/data/v1");
+    let index_path = baseline_dir.join("index.json");
+    let feeds_dir = baseline_dir.join("feeds");
+    if !index_path.is_file() || !feeds_dir.is_dir() {
+        assert!(
+            !require_snapshots(),
+            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
+            baseline_dir.display()
+        );
+        return;
+    }
+
+    let mut offenders = Vec::<String>::new();
+
+    let index_raw = fs::read(&index_path)
+        .unwrap_or_else(|e| panic!("failed reading {}: {e}", index_path.display()));
+    let index_val: Value = serde_json::from_slice(&index_raw).expect("parse index.json");
+    let stations = index_val["stations"]
+        .as_array()
+        .expect("index.json stations array");
+    for st in stations {
+        let slug = st["slug"].as_str().unwrap_or("<unknown>");
+        let name = st["name"].as_str().unwrap_or("");
+        if contains_mangled_non_ascii_run(name) {
+            offenders.push(format!("index.json station={slug} name={name:?}"));
+        }
+    }
+
+    let mut shard_paths: Vec<PathBuf> = fs::read_dir(&feeds_dir)
+        .unwrap_or_else(|e| panic!("read_dir {}: {e}", feeds_dir.display()))
+        .filter_map(Result::ok)
+        .map(|ent| ent.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|s| s.ends_with(".schedule.capnp.bin"))
+        })
+        .collect();
+    shard_paths.sort();
+    assert!(
+        !shard_paths.is_empty(),
+        "expected at least one *.schedule.capnp.bin shard in {}",
+        feeds_dir.display()
+    );
+
+    for shard_path in &shard_paths {
+        let raw = fs::read(shard_path)
+            .unwrap_or_else(|e| panic!("failed reading {}: {e}", shard_path.display()));
+        let shard = read_shard_capnp(&raw)
+            .unwrap_or_else(|e| panic!("failed decoding {}: {e}", shard_path.display()));
+        for stop in &shard.stops {
+            if contains_mangled_non_ascii_run(&stop.name) {
+                offenders.push(format!(
+                    "feed={} stop={} name={:?}",
+                    shard.feed_id, stop.id, stop.name
+                ));
+            }
+        }
+    }
+
+    assert!(
+        offenders.is_empty(),
+        "Found {} station/stop name(s) with mangled non-ASCII runs:\n{}",
+        offenders.len(),
+        offenders.join("\n")
+    );
 }
