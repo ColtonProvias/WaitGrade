@@ -421,7 +421,7 @@ export function BadgePlayground({
                 onInput={(e) =>
                   setStationQuery((e.currentTarget as HTMLInputElement).value)
                 }
-                placeholder="Search by station name, city, or code..."
+                placeholder="Search by station name or city..."
                 class="bp-search-input"
               />
             </label>

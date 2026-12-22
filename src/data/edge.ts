@@ -16,11 +16,15 @@ import {
   normalizeStopIdList,
 } from '../core/wasm-evaluator.js';
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
-import {resolveStationInIndex} from './edge-aliases.js';
+import {
+  resolveAgencyInEntityIndex,
+  resolveStationInIndex,
+} from './edge-aliases.js';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
   ISOLATE_TTL_MS,
   loadEdgeBytes,
+  loadEdgeEntityIndex,
   loadEdgeIndex,
   loadEdgeIndexWithMeta,
   loadEdgeJson,
@@ -52,13 +56,20 @@ export {
   loadEdgeAgencies,
   loadEdgeBytes,
   loadEdgeChangelog,
+  loadEdgeEntityIndex,
   loadEdgeFeedState,
   loadEdgeGeoIndex,
   loadEdgeGeoRegionStops,
   loadEdgeIndex,
   loadEdgeJson,
 } from './edge-storage.js';
-export {resolveStationInIndex} from './edge-aliases.js';
+export {
+  type ResolvedAgencyEntity,
+  type ResolvedLineEntity,
+  resolveAgencyInEntityIndex,
+  resolveLineInEntityIndex,
+  resolveStationInIndex,
+} from './edge-aliases.js';
 
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
 const inFlightWasmShards = new Map<string, Promise<boolean>>();
@@ -808,9 +819,16 @@ export async function resolveOrEvaluateRawOdEdge(
   origRaw: string,
   destRaw: string,
 ): Promise<TripSnapshot | null> {
-  const agencyLow = agency.trim().toLowerCase();
+  let agencyLow = agency.trim().toLowerCase();
   if (!isValidSlug(agencyLow)) {
     return null;
+  }
+  const entityIndex = await loadEdgeEntityIndex(request);
+  if (entityIndex) {
+    const resolvedAgency = resolveAgencyInEntityIndex(entityIndex, agencyLow);
+    if (resolvedAgency) {
+      agencyLow = resolvedAgency.feedId.trim().toLowerCase();
+    }
   }
 
   const decodedOrig = origRaw.trim();

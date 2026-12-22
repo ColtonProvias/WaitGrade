@@ -307,7 +307,7 @@ export function LineStripMap({
     'riders—not',
     'riders, not',
   );
-  const lineTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${lineFullTitle} (${report.tier} tier, 50% route distance ${report.tierDistanceKm.toFixed(1)} km) records Major Hubs (75th pct) WD ${report.hubsWdGrade}${fmtEffParen(report.hubsWdHEff)} / WE ${report.hubsWeGrade}${fmtEffParen(report.hubsWeHEff)} and All-Stops Floor (10th pct across ${report.regularStopCount} regular stops) WD ${report.floorWdGrade}${fmtEffParen(report.floorWdHEff)} / WE ${report.floorWeGrade}${fmtEffParen(report.floorWeHEff)}. ${boundarySentence} Source: ${SITE_ORIGIN}/line/${report.feedId}/${report.lineSlug}`;
+  const lineTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${lineFullTitle} (${report.tier} tier, 50% route distance ${report.tierDistanceKm.toFixed(1)} km) records Major Hubs (75th pct) WD ${report.hubsWdGrade}${fmtEffParen(report.hubsWdHEff)} / WE ${report.hubsWeGrade}${fmtEffParen(report.hubsWeHEff)} and All-Stops Floor (10th pct across ${report.regularStopCount} regular stops) WD ${report.floorWdGrade}${fmtEffParen(report.floorWdHEff)} / WE ${report.floorWeGrade}${fmtEffParen(report.floorWeHEff)}. ${boundarySentence} Source: ${SITE_ORIGIN}/line/${report.entityId}`;
 
   const dailyExclCount = report.excludedStopCount;
   const zeroWdOnlyExclCount = report.stops.filter(
@@ -1096,8 +1096,8 @@ export function LineStripMap({
 
       <ShareEmbedDrawer
         title={lineFullTitle}
-        pagePath={`/line/${report.feedId}/${report.lineSlug}`}
-        jsonApiPath={`/api/v1/agency/${report.feedId}`}
+        pagePath={`/line/${report.entityId}`}
+        jsonApiPath={`/api/v1/agency/${report.agencyEntityId}`}
         wdGrade={report.hubsWdGrade}
         weGrade={report.hubsWeGrade}
         wdSub={

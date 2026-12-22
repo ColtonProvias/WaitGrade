@@ -16,3 +16,4 @@ decision, write a superseding ADR rather than editing an accepted record.
 | 0009 | [Station index scaling: partitioned R2 JSON](0009-station-index-partitioned-r2-json.md) | Accepted | 2026-12-14 |
 | 0010 | [Two-layer transit ID architecture](0010-two-layer-transit-id-architecture.md) | Accepted | 2026-12-21 |
 | 0011 | [DaisyUI v5 design system and themes](0011-daisyui-v5-design-system-and-theme-architecture.md) | Accepted | 2026-12-21 |
+| 0012 | [Split CUE and R2 Cap'n Proto entity registry](0012-split-cue-and-r2-capnp-entity-registry.md) | Accepted | 2026-12-22 |

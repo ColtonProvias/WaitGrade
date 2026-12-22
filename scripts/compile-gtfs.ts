@@ -40,6 +40,15 @@ function main(): void {
   const compilerBin = resolveCompilerBinary(rebuildCompiler);
   const compilerArgs: string[] = ['compile', '--config', configPath];
 
+  const registryBinArg = takeArg(argv, '--registry-bin');
+  const registryBinPath = registryBinArg
+    ? resolve(registryBinArg)
+    : join(outRoot, 'registry.capnp.bin');
+  compilerArgs.push('--registry-bin', registryBinPath);
+  if (argv.includes('--update-registry')) {
+    compilerArgs.push('--update-registry');
+  }
+
   if (fromShards) {
     compilerArgs.push('--from-shards', join(outRoot, 'feeds'));
   } else {

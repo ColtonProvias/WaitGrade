@@ -338,10 +338,45 @@ export const prerender = true;
       </section>
 
       <section class="web-card spec-card">
-        <h2 class="spec-h2">7. Public JSON API &amp; Embed Badge Reference</h2>
+        <h2 class="spec-h2">7. Two-Layer Entity ID &amp; Alias Standard</h2>
+        <p class="spec-copy spec-copy--mb">
+          To prevent silent URL swaps when agencies rotate upstream GTFS{' '}
+          <code>stop_id</code> values or when multi-script complexes share
+          names, WaitGrade separates immutable identity from human-readable
+          aliases (see ADR 0010):
+        </p>
+        <ul class="spec-list">
+          <li>
+            <strong>Layer 1 (Canonical Identity &amp; Opaque URLs):</strong>{' '}
+            Every metro, agency, line, and station has a 128-bit{' '}
+            <strong>UUIDv4</strong> encoded as 26 lowercase{' '}
+            <strong>Crockford Base32</strong> characters (
+            <code>/^[0-9a-hjkmnp-tv-z]&#123;26&#125;$/</code>) recorded in an
+            append-only registry. Canonical pages use opaque IDs:{' '}
+            <code>/station/:id</code>, <code>/agency/:id</code>,{' '}
+            <code>/line/:id</code>, and <code>/trip/:originId/:destId</code>.
+            Canonical IDs are minted only in the offline compiler; edge runtimes
+            only parse and validate.
+          </li>
+          <li>
+            <strong>Layer 2 (Namespaced Aliases &amp; Redirects):</strong>{' '}
+            Display names, operator/line codes, UN/LOCODE short codes, legacy
+            slugs, and upstream <code>&lt;feedId&gt;:&lt;stopId&gt;</code> keys
+            are stored strictly as namespaced <code>(namespace, value)</code>{' '}
+            aliases pointing to canonical IDs. Legacy page URLs (for example{' '}
+            <code>/station/ussfo-embr</code>, <code>/agency/caltrain</code>, or{' '}
+            <code>/line/caltrain/mainline</code>) return permanent{' '}
+            <code>301</code> redirects to their canonical UUID URLs.
+          </li>
+        </ul>
+      </section>
+
+      <section class="web-card spec-card">
+        <h2 class="spec-h2">8. Public JSON API &amp; Embed Badge Reference</h2>
         <p class="spec-copy spec-copy--mb">
           All edge endpoints are CORS-enabled, backed by versioned Cap&rsquo;n
-          Proto schedules evaluated in Rust/WASM, and return JSON (with{' '}
+          Proto schedules evaluated in Rust/WASM, accept both canonical 26-char
+          entity IDs and legacy aliases transparently, and return JSON (with{' '}
           <code>ETag</code> caching) or vector SVG / PNG badges:
         </p>
         <ul class="spec-list">
@@ -351,34 +386,43 @@ export const prerender = true;
           </li>
           <li>
             <code>GET /api/v1/stations</code> — Site directory index (
-            <code>stations[]</code> with <code>sourceKind</code>,{' '}
-            <code>feedStops</code>, <code>aliases</code>, summary{' '}
-            <code>wdGrade</code>/<code>weGrade</code>, plus{' '}
-            <code>featuredTrips[]</code>, <code>feedMeta</code>, and{' '}
-            <code>curatedMeta</code>).
+            <code>stations[]</code> with canonical <code>slug</code>/
+            <code>id</code>, <code>sourceKind</code>, <code>feedStops</code>,{' '}
+            <code>aliases</code>, summary <code>wdGrade</code>/
+            <code>weGrade</code>, plus <code>featuredTrips[]</code>,{' '}
+            <code>feedMeta</code>, and <code>curatedMeta</code>).
           </li>
           <li>
-            <code>GET /api/v1/station/:slug[?service=&lt;slug&gt;]</code> — Full
+            <code>GET /api/v1/station/:id[?service=&lt;slug&gt;]</code> — Full
             station hub snapshot (<code>bestByTier</code>,{' '}
             <code>destinations[]</code>, GTFS-colored{' '}
             <code>serviceLines[]</code>, <code>sampleDates</code>, and{' '}
-            <code>sourceKind</code>).
+            <code>sourceKind</code>). Accepts canonical station UUIDs or legacy
+            aliases.
           </li>
           <li>
             <code>GET /api/v1/trip/:origin/:dest[?service=&lt;tier&gt;]</code> —
             Single- or multi-hop trip snapshot (<code>combined</code>,{' '}
             <code>tiers[]</code>, <code>directOnlySummary</code>,{' '}
             <code>transferSummary</code>, <code>feedIds[]</code>, and{' '}
-            <code>sourceKind</code>).
+            <code>sourceKind</code>). Accepts canonical station UUIDs or legacy
+            aliases.
           </li>
           <li>
             <code>GET /api/v1/od/:agency/:origin/:dest</code> — Agency-scoped OD
-            lookup supporting GTFS stop IDs and CUE crosswalk aliases.
+            lookup supporting canonical IDs, GTFS stop IDs, and crosswalk
+            aliases.
           </li>
           <li>
             <code>GET /api/v1/agencies</code> — Derived agency coverage scopes,
-            modes, grade distributions, calendar windows, and pipeline health
-            telemetry (legacy alias: <code>GET /api/v1/sources</code>).
+            canonical <code>entityId</code> values, modes, grade distributions,
+            calendar windows, and pipeline health telemetry (legacy alias:{' '}
+            <code>GET /api/v1/sources</code>).
+          </li>
+          <li>
+            <code>GET /api/v1/agency/:id</code> — Agency-wide line frequency and
+            equity report card accepting either canonical agency UUIDs or legacy
+            feed slugs.
           </li>
           <li>
             <code>GET /api/v1/changes</code> and <code>GET /changes.xml</code> —
@@ -386,7 +430,7 @@ export const prerender = true;
             and Atom 1.0 XML feed.
           </li>
           <li>
-            <code>GET /badge/station/:slug.svg</code>,{' '}
+            <code>GET /badge/station/:id.svg</code>,{' '}
             <code>/badge/trip/:origin/:dest.svg</code>,{' '}
             <code>/badge/od/:agency/:origin/:dest.svg</code>, and{' '}
             <code>/badge/custom.svg</code> — Embeddable WaitGrade SVG badges

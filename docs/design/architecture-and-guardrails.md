@@ -9,7 +9,7 @@
   order, and lint/E2E gates.
 
 - **Scope:** design only; problem, goals, and user flows live in the PRD.
-- **Locked decisions:** [ADR 0001](../adr/0001-advocacy-links.md)–0009 in
+- **Locked decisions:** [ADR 0001](../adr/0001-advocacy-links.md)–0012 in
   `docs/adr/`, cited by number.
 - **Memory:** `repository docs`, `repository docs`, `repository docs`.
 - **Code-adjacent references:** `docs/transit_frequency_spec_v0.1.md`,
@@ -44,9 +44,13 @@
   reusable by P2 CLI and RT audits).
 - WASM evaluator in `crates/waitgrade-wasm`; offline GTFS compiler in
   `tools/gtfs-compiler`.
-- CUE config in `config/`: schema in `config/schema/schema.cue`, cross-checks in
-  `config/validate.cue`.
-- Cap'n Proto schedule shards (`schemas/schedule_shard.capnp`).
+- CUE config in `config/`: schema in `config/schema/`, human-authored metro and
+  agency identities in pure CUE under `config/registry/`, and cross-checks in
+  `config/validate.cue` ([ADR
+  0012](../adr/0012-split-cue-and-r2-capnp-entity-registry.md)).
+- Cap'n Proto schedule shards (`schemas/schedule_shard.capnp`) and compiler-owned
+  line/station entity registry (`schemas/registry.capnp` ->
+  `v1/registry.capnp.bin`).
 - Incremental SHA-256 R2 sync (`scripts/publish-r2.ts` + `scripts/r2-diff.ts`).
 - TS parity copies: `src/core/headway.ts` (`computeHEff`) and
   `src/core/tiers.ts`, verified bit-for-bit by `tests/core.parity.test.ts`.
@@ -106,26 +110,32 @@
   - `geo/index.json` + `geo/<region>.{stops,places}.json` for `/near`.
   - `agencies/<feedId>.json` + `lines/<feedId>/<lineSlug>.json` for Spec §2
     Level 3.
-  - `*.schedule.capnp.bin` shards + `transfers.capnp.bin`.
+  - `*.schedule.capnp.bin` shards + `transfers.capnp.bin` +
+    `registry.capnp.bin` (monotonic Cap'n Proto line/station entity registry).
 - `scripts/changelog-diff.ts` writes `changelog.json`;
   `scripts/changelog-rss.ts` writes `/changes.xml`.
 
 ### R2 Sync & Pruning
 
-- The sync deletes every remote `v1/` object that has no local copy.
-  - Code: `publish-r2.ts:298–349` and `r2-diff.ts:78–104`.
+- The sync deletes every non-protected remote `v1/` object that has no local
+  copy.
+  - Code: `scripts/publish-r2.ts` and `scripts/r2-diff.ts`.
   - It aborts if more than 30% would be deleted (`MAX_SAFE_DELETE_RATIO`,
     `r2-diff.ts:44`).
   - It spawns one `npx wrangler r2 object put` per file.
+  - Phase 3 pruning never deletes keys under `v1/registry-history/`.
 - Consequences:
   - Immutable monthly/pick drift archives live outside `v1/`, at
     `archive/YYYY-MM/summary.json`.
   - The same goes for `archive/index.json` and
     `archive/YYYY-MM/agencies/<feedId>.json`.
+  - Immutable registry backups are written to
+    `v1/registry-history/<YYYY-MM-DD>-<sha12>.capnp.bin` before Phase 2 updates
+    `v1/registry.capnp.bin` on remote publishes.
   - `/near` uses coarse regional spatial JSON bundles.
   - `v1/geo/index.json` (`<= 50 KB`) + `<region>.{stops,places}.json`.
-  - `client-index.json` and `geo/index.json` must be added to
-    `POINTER_FILE_PATHS` (`publish-r2.ts:103`).
+  - `client-index.json`, `entity-index.json`, `geo/index.json`, and
+    `registry.capnp.bin` live in `POINTER_FILE_PATHS` (`scripts/publish-r2.ts`).
 - P1-2 `changelog-diff.ts` emits **Service Loss / Downgrade** events for removed
   routes/stops and `F → —` drops.
   - These events never improve agency medians.
@@ -205,11 +215,15 @@
   isolate for 5m.
 - `v1/client-index.json`: `<= 500 KB`, about 245 KB (55 KB gzipped); no
   `feedStops`.
+- `v1/entity-index.json`: `<= 150 KB`, canonical agency/line UUID & alias lookup
+  pointer (Phase 2 R2 rollout).
+- `v1/registry.capnp.bin`: append-only Cap'n Proto line/station entity registry
+  pointer (Phase 2 R2 rollout; immutable backups under `v1/registry-history/`).
 - `v1/regions/<region>.search.json`: 12 files, `<= 400 KB` each.
 - `v1/geo/index.json`: `<= 50 KB`.
   - Fields: `regions{bbox, stopCount, stopsFile, placesFile}`, `zip3ToRegion`,
     `fsa1ToRegions`.
-- `v1/geo/<region>.stops.json`: 12 files, `<= 300 KB` each.
+- `v1/geo/<region>.stops.json`: 12 files, `<= 350 KB` each.
   - Contents: `GeoStopEntry[]`, including `wdHEff?` and `weHEff?`.
 - `v1/geo/<region>.places.json`: 12 files, `<= 150 KB` each.
   - Built from `config/geo/places.tsv` *(new)*.

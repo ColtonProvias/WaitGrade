@@ -10,6 +10,7 @@ use std::time::Instant;
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use waitgrade_core::entity_id::is_canonical_entity_id;
 use waitgrade_core::headway::{compute_h_eff, haversine_km, js_round, round_to};
 use waitgrade_core::line_eval::{
     evaluate_agency_reports_from_shard, AgencyReportBundle, AgencyReportHealth, AgencyReportInput,
@@ -43,6 +44,10 @@ use crate::config::{
 use crate::gtfs::{
     apply_feed_normalization, build_schedule_shard_with_options, resolve_route_branding, GtfsFeed,
     RepresentativeDatesMap, RouteFilter, RouteTierMatcher,
+};
+use crate::registry::{
+    verify_monotonic_extension, write_bytes_atomic, AliasNamespace, AutoStationRequest,
+    EntityRegistry,
 };
 
 #[inline]
@@ -343,68 +348,6 @@ pub fn resolve_city_slug(
         .get(city)
         .map(|code| code.to_ascii_lowercase())
         .ok_or_else(|| format!("City \"{city}\" is missing from cityLocodeMap"))
-}
-
-pub fn assign_auto_station_code(
-    cfg: &FeedDataConfig,
-    stop_id: &str,
-    explicit_city: Option<&str>,
-    used_codes: &mut HashSet<String>,
-    city_locode_map: &IndexMap<String, String>,
-) -> String {
-    let explicit_locode = cfg.stop_locodes.as_ref().and_then(|m| m.get(stop_id));
-    let raw_locode = explicit_locode
-        .or_else(|| explicit_city.and_then(|c| city_locode_map.get(c)))
-        .unwrap_or(&cfg.default_locode);
-    let mut locode: String = raw_locode
-        .chars()
-        .map(|c| c.to_ascii_uppercase())
-        .filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-        .take(5)
-        .collect();
-    while locode.len() < 5 {
-        locode.push('X');
-    }
-
-    let prefix: String = cfg
-        .code_prefix
-        .as_deref()
-        .unwrap_or("")
-        .chars()
-        .map(|c| c.to_ascii_uppercase())
-        .filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-        .collect();
-
-    let stop_upper = stop_id.to_ascii_uppercase();
-    let after_place = if let Some(rest) = stop_upper.strip_prefix("PLACE") {
-        rest.strip_prefix('_')
-            .or_else(|| rest.strip_prefix('-'))
-            .unwrap_or(rest)
-    } else {
-        stop_upper.as_str()
-    };
-    let cleaned_stop: String = after_place
-        .chars()
-        .filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-        .collect();
-    let stop_part = if cleaned_stop.is_empty() {
-        "STN"
-    } else {
-        cleaned_stop.as_str()
-    };
-    let base_stn: String = format!("{prefix}{stop_part}").chars().take(12).collect();
-
-    let mut code = format!("{locode}-{base_stn}");
-    let mut seq = 2usize;
-    while used_codes.contains(&code) {
-        let suffix = seq.to_string();
-        seq += 1;
-        let trunc_len = (12_usize.saturating_sub(suffix.len())).max(2);
-        let trunc: String = base_stn.chars().take(trunc_len).collect();
-        code = format!("{locode}-{trunc}{suffix}");
-    }
-    used_codes.insert(code.clone());
-    code
 }
 
 #[derive(Clone, Debug)]
@@ -731,7 +674,25 @@ fn build_curated_station(
         .unwrap_or(&entry.name)
         .to_uppercase();
 
+    let service_lines = cfg.service_lines.as_ref().map(|lines| {
+        lines
+            .iter()
+            .map(|line| {
+                let mut cloned = line.clone();
+                for br in &mut cloned.branches {
+                    for ds in &mut br.dest_slugs {
+                        if let Some(&d_idx) = registry_by_code.get(&ds.to_ascii_uppercase()) {
+                            *ds = entries[d_idx].slug.clone();
+                        }
+                    }
+                }
+                cloned
+            })
+            .collect()
+    });
+
     StationHubSnapshot {
+        id: Some(entry.slug.clone()),
         code: entry.code.clone(),
         slug: entry.slug.clone(),
         name: entry.name.clone(),
@@ -752,14 +713,19 @@ fn build_curated_station(
         sample_dates: cfg.sample_dates.clone(),
         best_by_tier: compute_best_by_tier(&rows),
         destinations: rows,
-        service_lines: cfg.service_lines.clone(),
+        service_lines,
     }
 }
 
 struct StopStat {
     id: String,
     name: String,
+    lat: f64,
+    lon: f64,
+    legacy_code: Option<String>,
+    legacy_slug: Option<String>,
     total_count: usize,
+    #[allow(dead_code)]
     wd_count: usize,
 }
 
@@ -811,6 +777,10 @@ fn count_stop_stats_from_feed(
             Some(StopStat {
                 id: cid.to_string(),
                 name: meta.name.clone(),
+                lat: meta.lat,
+                lon: meta.lon,
+                legacy_code: None,
+                legacy_slug: None,
                 total_count,
                 wd_count: wd_counts.get(cid).copied().unwrap_or(0),
             })
@@ -845,11 +815,18 @@ fn count_stop_stats_from_shard(shard: &FeedScheduleShard) -> Vec<StopStat> {
         .stops
         .iter()
         .enumerate()
-        .map(|(i, st)| StopStat {
-            id: st.id.clone(),
-            name: st.name.clone(),
-            total_count: total_counts[i],
-            wd_count: wd_counts[i],
+        .map(|(i, st)| {
+            let is_canon = is_canonical_entity_id(&st.slug);
+            StopStat {
+                id: st.id.clone(),
+                name: st.name.clone(),
+                lat: st.lat,
+                lon: st.lon,
+                legacy_code: (!is_canon).then(|| st.code.clone()).flatten(),
+                legacy_slug: (!is_canon && !st.slug.is_empty()).then(|| st.slug.clone()),
+                total_count: total_counts[i],
+                wd_count: wd_counts[i],
+            }
         })
         .collect()
 }
@@ -1228,6 +1205,8 @@ struct CuratedMetaEntry {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SiteIndexStationOut {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     code: String,
     slug: String,
     name: String,
@@ -1607,6 +1586,7 @@ struct AgenciesTotalsOut {
 #[serde(rename_all = "camelCase")]
 struct AgencyRegionSummaryOut {
     id: RegionId,
+    entity_id: String,
     label: String,
     country: String,
     order: i32,
@@ -1619,6 +1599,7 @@ struct AgencyRegionSummaryOut {
 #[serde(rename_all = "camelCase")]
 struct AgencyDirectoryEntryOut {
     id: String,
+    entity_id: String,
     name: String,
     agency_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1665,6 +1646,7 @@ struct AgencyDirectoryEntryOut {
 #[serde(rename_all = "camelCase")]
 struct CuratedAgencyOut {
     id: String,
+    entity_id: String,
     dataset_name: String,
     agency_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1694,6 +1676,32 @@ struct AgenciesDirectoryOut {
     regions: Vec<AgencyRegionSummaryOut>,
     feeds: Vec<AgencyDirectoryEntryOut>,
     curated: Vec<CuratedAgencyOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EntityIndexAgencyEntryOut {
+    feed_id: String,
+    aliases: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EntityIndexLineEntryOut {
+    feed_id: String,
+    line_slug: String,
+    agency_id: String,
+    aliases: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EntityIndexOut {
+    schema_version: u8,
+    agencies: BTreeMap<String, EntityIndexAgencyEntryOut>,
+    agency_aliases: BTreeMap<String, String>,
+    lines: BTreeMap<String, EntityIndexLineEntryOut>,
+    line_aliases: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -1758,12 +1766,36 @@ pub fn resolve_target_iso_date(
     config_default.to_string()
 }
 
+#[derive(Copy, Clone, Debug, Default)]
+pub struct CompileRegistryOptions<'a> {
+    pub registry_bin: Option<&'a Path>,
+    pub update_registry: bool,
+}
+
 pub fn compile_single_feed(
     config: &LoadedDataConfig,
     feed_id: &str,
     zip_path: &Path,
     out_capnp: &Path,
     target_date: &str,
+) -> Result<(), String> {
+    compile_single_feed_with_registry(
+        config,
+        feed_id,
+        zip_path,
+        out_capnp,
+        target_date,
+        CompileRegistryOptions::default(),
+    )
+}
+
+pub fn compile_single_feed_with_registry(
+    config: &LoadedDataConfig,
+    feed_id: &str,
+    zip_path: &Path,
+    out_capnp: &Path,
+    target_date: &str,
+    registry_opts: CompileRegistryOptions<'_>,
 ) -> Result<(), String> {
     let cfg = config
         .feeds
@@ -1782,27 +1814,40 @@ pub fn compile_single_feed(
     apply_feed_normalization(&mut feed, cfg);
     let rep_dates = feed.pick_representative_dates(target_date);
 
+    let (mut entity_registry, baseline_bin) =
+        EntityRegistry::load_from_config_and_bin(config, registry_opts.registry_bin)?;
+
     let mut stop_slug_by_id = HashMap::new();
     let mut stop_code_by_id = HashMap::new();
     let mut stop_name_by_id = HashMap::new();
-    let mut used_codes = HashSet::new();
+    let mut claimed_station_ids = HashSet::new();
     for reg in &config.regions {
         for cw in &reg.crosswalks {
+            let Some(val) = cw.feed_stops.get(feed_id) else {
+                continue;
+            };
             let code = cw.code.trim().to_ascii_uppercase();
-            let slug = code.to_ascii_lowercase();
-            used_codes.insert(code.clone());
-            if let Some(val) = cw.feed_stops.get(feed_id) {
-                for sid in val.as_vec() {
-                    stop_slug_by_id.insert(sid.clone(), slug.clone());
-                    stop_code_by_id.insert(sid.clone(), code.clone());
-                    stop_name_by_id.insert(sid, cw.name.clone());
-                }
+            let pairs: Vec<(String, String)> = val
+                .as_vec()
+                .into_iter()
+                .map(|sid| (feed_id.to_string(), sid))
+                .collect();
+            let extra_aliases = cw.aliases.as_deref().unwrap_or(&[]);
+            let name_slug = slugify_station_name(&cw.name);
+            let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
+                &code,
+                &cw.name,
+                cw.region.unwrap_or(reg.region),
+                &pairs,
+                extra_aliases,
+                Some(&name_slug),
+            );
+            claimed_station_ids.insert(canonical_id.clone());
+            for (_, sid) in pairs {
+                stop_slug_by_id.insert(sid.clone(), canonical_id.clone());
+                stop_code_by_id.insert(sid.clone(), code.clone());
+                stop_name_by_id.insert(sid, cw.name.clone());
             }
-        }
-    }
-    for cur in &config.curated {
-        for st in cur.stations.as_deref().unwrap_or(&[]) {
-            used_codes.insert(st.code.trim().to_ascii_uppercase());
         }
     }
 
@@ -1815,38 +1860,43 @@ pub fn compile_single_feed(
     }
 
     let mut stats = count_stop_stats_from_feed(&feed, &rep_dates, &filter);
-    stats.sort_by(|a, b| {
-        b.total_count
-            .cmp(&a.total_count)
-            .then_with(|| b.wd_count.cmp(&a.wd_count))
-            .then_with(|| js_locale_cmp(&a.id, &b.id))
-    });
+    // Deterministic stop_id order independent of trip volumes (ADR 0010).
+    stats.sort_by(|a, b| js_locale_cmp(&a.id, &b.id));
+    let active_feed_stops: HashSet<String> = stats
+        .iter()
+        .filter(|st| st.total_count > 0)
+        .map(|st| st.id.clone())
+        .collect();
     if cfg.auto_index_rail {
         for st in &stats {
-            if st.total_count == 0 || stop_code_by_id.contains_key(&st.id) {
+            if st.total_count == 0 || stop_slug_by_id.contains_key(&st.id) {
                 continue;
             }
-            let explicit_city = cfg
-                .stop_cities
-                .as_ref()
-                .and_then(|m| m.get(&st.id))
-                .map(String::as_str);
-            let code = assign_auto_station_code(
-                cfg,
-                &st.id,
-                explicit_city,
-                &mut used_codes,
-                &config.city_locode_map,
+            let clean_name = clean_auto_station_name(
+                &st.name,
+                cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
             );
-            stop_slug_by_id.insert(st.id.clone(), code.to_ascii_lowercase());
+            let name_slug = slugify_station_name(&clean_name);
+            let canonical_id = entity_registry.resolve_or_mint_auto_station(
+                AutoStationRequest {
+                    feed_id: &cfg.id,
+                    stop_id: &st.id,
+                    name: &clean_name,
+                    region: cfg.region,
+                    lat: is_valid_coord(st.lat, st.lon).then_some(st.lat),
+                    lon: is_valid_coord(st.lat, st.lon).then_some(st.lon),
+                    legacy_code: st.legacy_code.as_deref(),
+                    legacy_slug: st.legacy_slug.as_deref(),
+                    name_slug: Some(&name_slug),
+                },
+                &active_feed_stops,
+                &claimed_station_ids,
+            );
+            claimed_station_ids.insert(canonical_id.clone());
+            let code = entity_registry.display_code_for_station(&canonical_id);
+            stop_slug_by_id.insert(st.id.clone(), canonical_id);
             stop_code_by_id.insert(st.id.clone(), code);
-            stop_name_by_id.insert(
-                st.id.clone(),
-                clean_auto_station_name(
-                    &st.name,
-                    cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
-                ),
-            );
+            stop_name_by_id.insert(st.id.clone(), clean_name);
         }
     }
 
@@ -1884,6 +1934,16 @@ pub fn compile_single_feed(
     let capnp_bytes = write_shard_capnp(&shard)?;
     fs::write(out_capnp, &capnp_bytes)
         .map_err(|e| format!("write {}: {e}", out_capnp.display()))?;
+
+    if registry_opts.update_registry {
+        if let Some(bin_path) = registry_opts.registry_bin {
+            entity_registry.validate()?;
+            if let Some(ref baseline) = baseline_bin {
+                verify_monotonic_extension(baseline, &entity_registry)?;
+            }
+            entity_registry.save_capnp_atomic(bin_path)?;
+        }
+    }
     Ok(())
 }
 
@@ -1929,6 +1989,26 @@ pub fn run_compile_with_options(
     feed_state_path: Option<&Path>,
     places_path: Option<&Path>,
 ) -> Result<(), String> {
+    run_compile_with_registry(
+        config,
+        input,
+        out_root,
+        target_date,
+        feed_state_path,
+        places_path,
+        CompileRegistryOptions::default(),
+    )
+}
+
+pub fn run_compile_with_registry(
+    config: &LoadedDataConfig,
+    input: CompileInput<'_>,
+    out_root: &Path,
+    target_date: &str,
+    feed_state_path: Option<&Path>,
+    places_path: Option<&Path>,
+    registry_opts: CompileRegistryOptions<'_>,
+) -> Result<(), String> {
     let feed_state_map = load_feed_state_map(feed_state_path);
     let places = match places_path {
         Some(path) => Some(parse_places_tsv(path)?),
@@ -1953,7 +2033,7 @@ pub fn run_compile_with_options(
         let _ = fs::remove_dir_all(&backup_root);
     }
 
-    let res = run_compile_staged(
+    let registry_capnp_bytes = match run_compile_staged(
         config,
         input,
         &staging_root,
@@ -1961,11 +2041,14 @@ pub fn run_compile_with_options(
         target_date,
         &feed_state_map,
         places.as_deref(),
-    );
-    if let Err(err) = res {
-        let _ = fs::remove_dir_all(&staging_root);
-        return Err(err);
-    }
+        registry_opts,
+    ) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            let _ = fs::remove_dir_all(&staging_root);
+            return Err(err);
+        }
+    };
 
     if let Err(err) = preserve_existing_changelog(out_root, &staging_root) {
         let _ = fs::remove_dir_all(&staging_root);
@@ -1996,9 +2079,23 @@ pub fn run_compile_with_options(
     if backup_root.exists() {
         let _ = fs::remove_dir_all(&backup_root);
     }
+
+    if registry_opts.update_registry {
+        if let Some(target_bin) = registry_opts.registry_bin {
+            let emitted_bin = out_root.join("registry.capnp.bin");
+            let same_file = match (fs::canonicalize(target_bin), fs::canonicalize(&emitted_bin)) {
+                (Ok(a), Ok(b)) => a == b,
+                _ => target_bin == emitted_bin,
+            };
+            if !same_file {
+                write_bytes_atomic(target_bin, &registry_capnp_bytes)?;
+            }
+        }
+    }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_compile_staged(
     config: &LoadedDataConfig,
     input: CompileInput<'_>,
@@ -2007,7 +2104,8 @@ fn run_compile_staged(
     target_date: &str,
     feed_state_map: &HashMap<String, AgencyFeedHealthOut>,
     places_input: Option<&[GeoPlaceEntryOut]>,
-) -> Result<(), String> {
+    registry_opts: CompileRegistryOptions<'_>,
+) -> Result<Vec<u8>, String> {
     let t_start = Instant::now();
     let mode_label = match input {
         CompileInput::FromShards(_) => "from-shards",
@@ -2107,7 +2205,9 @@ fn run_compile_staged(
         available_stops_by_feed.insert(cfg.id.clone(), set);
     }
 
-    let mut used_codes = HashSet::<String>::new();
+    let (mut entity_registry, baseline_bin) =
+        EntityRegistry::load_from_config_and_bin(config, registry_opts.registry_bin)?;
+    let mut claimed_station_ids = HashSet::<String>::new();
     let mut claimed_aliases = HashSet::<String>::new();
     let mut registry = Vec::<RegistryEntry>::new();
     let mut idx_by_slug = HashMap::<String, usize>::new();
@@ -2144,39 +2244,15 @@ fn run_compile_staged(
     for reg in &config.regions {
         for cw in &reg.crosswalks {
             let code = cw.code.trim().to_ascii_uppercase();
-            let slug = code.to_ascii_lowercase();
-            used_codes.insert(code.clone());
             let location = match &cw.subtitle {
                 Some(sub) if !sub.is_empty() => format!("{} · {}", cw.city, sub),
                 _ => cw.city.clone(),
             };
-            let mut entry = RegistryEntry {
-                code: code.clone(),
-                slug: slug.clone(),
-                name: cw.name.clone(),
-                city: cw.city.clone(),
-                city_slug: resolve_city_slug(&cw.city, &config.city_locode_map)?,
-                location,
-                region: cw.region.unwrap_or(reg.region),
-                source_kind: SourceKind::Gtfs,
-                services: BTreeSet::new(),
-                modes: BTreeSet::new(),
-                feed_stops: BTreeMap::new(),
-                is_featured: cw.is_featured.unwrap_or(false),
-                destination_count: 0,
-                weekday_trips: 0,
-                weekend_trips: 0,
-                lat: None,
-                lon: None,
-                wd_grade: None,
-                we_grade: None,
-                wd_h_eff: None,
-                we_h_eff: None,
-                aliases: BTreeSet::new(),
-            };
 
             let mut fs_keys: Vec<&String> = cw.feed_stops.keys().collect();
             fs_keys.sort();
+            let mut resolved_feed_stops = Vec::<(String, Vec<String>, &FeedDataConfig)>::new();
+            let mut flat_pairs = Vec::<(String, String)>::new();
             for f_id in fs_keys {
                 let raw_val = &cw.feed_stops[f_id];
                 let (Some(f_cfg), Some(stop_pool)) = (
@@ -2200,24 +2276,57 @@ fn run_compile_staged(
                     );
                     continue;
                 }
+                for sid in &valid_ids {
+                    flat_pairs.push((f_id.clone(), sid.clone()));
+                }
+                resolved_feed_stops.push((f_id.clone(), valid_ids, *f_cfg));
+            }
+
+            let extra_aliases = cw.aliases.as_deref().unwrap_or(&[]);
+            let name_slug = slugify_station_name(&cw.name);
+            let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
+                &code,
+                &cw.name,
+                cw.region.unwrap_or(reg.region),
+                &flat_pairs,
+                extra_aliases,
+                Some(&name_slug),
+            );
+            claimed_station_ids.insert(canonical_id.clone());
+
+            let mut entry = RegistryEntry {
+                code: code.clone(),
+                slug: canonical_id.clone(),
+                name: cw.name.clone(),
+                city: cw.city.clone(),
+                city_slug: resolve_city_slug(&cw.city, &config.city_locode_map)?,
+                location,
+                region: cw.region.unwrap_or(reg.region),
+                source_kind: SourceKind::Gtfs,
+                services: BTreeSet::new(),
+                modes: BTreeSet::new(),
+                feed_stops: BTreeMap::new(),
+                is_featured: cw.is_featured.unwrap_or(false),
+                destination_count: 0,
+                weekday_trips: 0,
+                weekend_trips: 0,
+                lat: None,
+                lon: None,
+                wd_grade: None,
+                we_grade: None,
+                wd_h_eff: None,
+                we_h_eff: None,
+                aliases: BTreeSet::new(),
+            };
+
+            for (f_id, valid_ids, f_cfg) in resolved_feed_stops {
                 entry.services.insert(f_cfg.name.clone());
                 entry.modes.insert(f_cfg.mode);
-                assign_feed_stop(&mut entry, f_id, &valid_ids, &mut feed_stop_to_slug);
+                assign_feed_stop(&mut entry, &f_id, &valid_ids, &mut feed_stop_to_slug);
             }
-
-            if let Some(aliases) = &cw.aliases {
-                for al in aliases {
-                    register_alias(&mut entry, al, &mut claimed_aliases);
-                }
-            }
-            register_alias(
-                &mut entry,
-                &slugify_station_name(&cw.name),
-                &mut claimed_aliases,
-            );
 
             let idx = registry.len();
-            idx_by_slug.insert(slug, idx);
+            idx_by_slug.insert(canonical_id, idx);
             idx_by_code.insert(code, idx);
             registry.push(entry);
         }
@@ -2232,16 +2341,26 @@ fn run_compile_staged(
     for cur in &config.curated {
         for st in cur.stations.as_deref().unwrap_or(&[]) {
             let code = st.code.trim().to_ascii_uppercase();
-            let slug = code.to_ascii_lowercase();
-            used_codes.insert(code.clone());
             let location = match &st.subtitle {
                 Some(sub) if !sub.is_empty() => format!("{} · {}", st.city, sub),
                 _ => st.city.clone(),
             };
+            let extra_aliases = st.aliases.as_deref().unwrap_or(&[]);
+            let name_slug = slugify_station_name(&st.name);
+            let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
+                &code,
+                &st.name,
+                st.region,
+                &[],
+                extra_aliases,
+                Some(&name_slug),
+            );
+            claimed_station_ids.insert(canonical_id.clone());
+
             let dest_count = st.destinations.len() + st.trip_refs.as_ref().map_or(0, Vec::len);
-            let mut entry = RegistryEntry {
+            let entry = RegistryEntry {
                 code: code.clone(),
-                slug: slug.clone(),
+                slug: canonical_id.clone(),
                 name: st.name.clone(),
                 city: st.city.clone(),
                 city_slug: resolve_city_slug(&st.city, &config.city_locode_map)?,
@@ -2263,18 +2382,8 @@ fn run_compile_staged(
                 we_h_eff: None,
                 aliases: BTreeSet::new(),
             };
-            if let Some(aliases) = &st.aliases {
-                for al in aliases {
-                    register_alias(&mut entry, al, &mut claimed_aliases);
-                }
-            }
-            register_alias(
-                &mut entry,
-                &slugify_station_name(&st.name),
-                &mut claimed_aliases,
-            );
             let idx = registry.len();
-            idx_by_slug.insert(slug, idx);
+            idx_by_slug.insert(canonical_id, idx);
             idx_by_code.insert(code, idx);
             registry.push(entry);
             curated_station_configs.push(CuratedReg {
@@ -2283,8 +2392,9 @@ fn run_compile_staged(
             });
         }
     }
+    let explicit_station_count = registry.len();
 
-    // C. Auto-discover remaining active stops across all feeds
+    // C. Auto-discover remaining active stops across all feeds (deterministic stop_id order)
     for cfg in &config.feeds {
         let mut stop_list = if let Some(sh) = existing_shards.get(&cfg.id) {
             count_stop_stats_from_shard(sh)
@@ -2295,16 +2405,18 @@ fn run_compile_staged(
             Vec::new()
         };
 
-        stop_list.sort_by(|a, b| {
-            b.total_count
-                .cmp(&a.total_count)
-                .then_with(|| b.wd_count.cmp(&a.wd_count))
-                .then_with(|| js_locale_cmp(&a.id, &b.id))
-        });
+        // Never order by trip volumes (ADR 0010).
+        stop_list.sort_by(|a, b| js_locale_cmp(&a.id, &b.id));
 
         if !cfg.auto_index_rail {
             continue;
         }
+
+        let active_feed_stops: HashSet<String> = stop_list
+            .iter()
+            .filter(|st| st.total_count > 0)
+            .map(|st| st.id.clone())
+            .collect();
 
         for st in stop_list {
             if st.total_count == 0 {
@@ -2320,18 +2432,29 @@ fn run_compile_staged(
                 .and_then(|m| m.get(&st.id))
                 .map(String::as_str);
             let city = explicit_city.unwrap_or(&cfg.default_city);
-            let code = assign_auto_station_code(
-                cfg,
-                &st.id,
-                explicit_city,
-                &mut used_codes,
-                &config.city_locode_map,
-            );
-            let slug = code.to_ascii_lowercase();
             let clean_name = clean_auto_station_name(
                 &st.name,
                 cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
             );
+            let name_slug = slugify_station_name(&clean_name);
+            let canonical_id = entity_registry.resolve_or_mint_auto_station(
+                AutoStationRequest {
+                    feed_id: &cfg.id,
+                    stop_id: &st.id,
+                    name: &clean_name,
+                    region: cfg.region,
+                    lat: is_valid_coord(st.lat, st.lon).then_some(st.lat),
+                    lon: is_valid_coord(st.lat, st.lon).then_some(st.lon),
+                    legacy_code: st.legacy_code.as_deref(),
+                    legacy_slug: st.legacy_slug.as_deref(),
+                    name_slug: Some(&name_slug),
+                },
+                &active_feed_stops,
+                &claimed_station_ids,
+            );
+            claimed_station_ids.insert(canonical_id.clone());
+            let code = entity_registry.display_code_for_station(&canonical_id);
+
             let mut feed_stops = BTreeMap::new();
             feed_stops.insert(cfg.id.clone(), vec![st.id.clone()]);
             let mut services = BTreeSet::new();
@@ -2339,10 +2462,10 @@ fn run_compile_staged(
             let mut modes = BTreeSet::new();
             modes.insert(cfg.mode);
 
-            let mut entry = RegistryEntry {
+            let entry = RegistryEntry {
                 code: code.clone(),
-                slug: slug.clone(),
-                name: clean_name.clone(),
+                slug: canonical_id.clone(),
+                name: clean_name,
                 city: city.to_string(),
                 city_slug: resolve_city_slug(city, &config.city_locode_map)?,
                 location: format!("{city} · {}", cfg.name),
@@ -2363,16 +2486,49 @@ fn run_compile_staged(
                 we_h_eff: None,
                 aliases: BTreeSet::new(),
             };
-            register_alias(
-                &mut entry,
-                &slugify_station_name(&clean_name),
-                &mut claimed_aliases,
-            );
-            feed_stop_to_slug.insert(key, slug.clone());
+            feed_stop_to_slug.insert(key, canonical_id.clone());
             let idx = registry.len();
-            idx_by_slug.insert(slug, idx);
-            idx_by_code.insert(code, idx);
+            idx_by_slug.insert(canonical_id, idx);
+            idx_by_code.entry(code).or_insert(idx);
             registry.push(entry);
+        }
+    }
+
+    // Populate lookup aliases in strict priority order:
+    // 1. Crosswalk & curated explicit legacy slugs / UN/LOCODEs / operator codes
+    // 2. Auto-indexed legacy slugs / UN/LOCODEs / operator codes
+    // 3. Name slugs (unclaimed only)
+    for (pass, slice) in [
+        (0u8, 0..explicit_station_count),
+        (1u8, explicit_station_count..registry.len()),
+        (2u8, 0..registry.len()),
+    ] {
+        for idx in slice {
+            let canonical_id = registry[idx].slug.clone();
+            let rec_aliases: Vec<(AliasNamespace, String)> = entity_registry
+                .record(&canonical_id)
+                .map(|r| {
+                    r.aliases
+                        .iter()
+                        .map(|a| (a.namespace, a.value.clone()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let entry = &mut registry[idx];
+            for (ns, val) in rec_aliases {
+                let include = match pass {
+                    0 | 1 => matches!(
+                        ns,
+                        AliasNamespace::LegacySlug
+                            | AliasNamespace::UnlocodeStation
+                            | AliasNamespace::OperatorCode
+                    ),
+                    _ => ns == AliasNamespace::NameSlug,
+                };
+                if include {
+                    register_alias(entry, &val, &mut claimed_aliases);
+                }
+            }
         }
     }
 
@@ -2605,6 +2761,7 @@ fn run_compile_staged(
             if is_valid_coord(avg_lat, avg_lon) {
                 entry.lat = Some(avg_lat);
                 entry.lon = Some(avg_lon);
+                entity_registry.update_station_coords(&entry.slug, avg_lat, avg_lon);
             }
         }
     }
@@ -2963,11 +3120,13 @@ fn run_compile_staged(
     for (trip_key, pairs) in comparison_specs {
         let mut comps = Vec::new();
         for [o_code, d_code] in &pairs {
-            let c_key = format!(
-                "{}__{}",
-                o_code.to_ascii_lowercase(),
-                d_code.to_ascii_lowercase()
-            );
+            let (Some(&o_idx), Some(&d_idx)) = (
+                idx_by_code.get(&o_code.to_ascii_uppercase()),
+                idx_by_code.get(&d_code.to_ascii_uppercase()),
+            ) else {
+                continue;
+            };
+            let c_key = format!("{}__{}", registry[o_idx].slug, registry[d_idx].slug);
             if let Some(other) = trip_snapshots.get(&c_key) {
                 let dur_min = other.fastest_dur_min.map(js_round);
                 let meta = match dur_min {
@@ -3124,6 +3283,7 @@ fn run_compile_staged(
                 Some(r.aliases.iter().cloned().collect())
             };
             SiteIndexStationOut {
+                id: Some(r.slug.clone()),
                 code: r.code.clone(),
                 slug: r.slug.clone(),
                 name: r.name.clone(),
@@ -3168,13 +3328,20 @@ fn run_compile_staged(
         })
         .collect();
 
-    let unique_code_count: HashSet<&str> = stations_out.iter().map(|s| s.code.as_str()).collect();
-    if unique_code_count.len() != stations_out.len() {
-        return Err(format!(
-            "Station code collision detected ({} unique vs {} stations)",
-            unique_code_count.len(),
-            stations_out.len()
-        ));
+    let mut unique_slugs = HashSet::<&str>::with_capacity(stations_out.len());
+    for s in &stations_out {
+        if !is_canonical_entity_id(&s.slug) {
+            return Err(format!(
+                "Station '{}' has non-canonical entity ID '{}'",
+                s.name, s.slug
+            ));
+        }
+        if !unique_slugs.insert(s.slug.as_str()) {
+            return Err(format!(
+                "Duplicate canonical station entity ID '{}'",
+                s.slug
+            ));
+        }
     }
 
     let curated_meta: Vec<CuratedMetaEntry> = config
@@ -3211,7 +3378,19 @@ fn run_compile_staged(
     let mut region_search_stations = BTreeMap::<RegionId, Vec<SiteIndexStationOut>>::new();
     for st in &index.stations {
         let mut client_st = st.clone();
+        client_st.id = None;
         client_st.feed_stops = None;
+        if let Some(aliases) = client_st.aliases.take() {
+            let code_lower = client_st.code.to_ascii_lowercase();
+            let name_slug = slugify_station_name(&client_st.name);
+            let compact: Vec<String> = aliases
+                .into_iter()
+                .filter(|al| al != &code_lower && al != &name_slug)
+                .collect();
+            if !compact.is_empty() {
+                client_st.aliases = Some(compact);
+            }
+        }
         if client_st.is_featured {
             featured_client_stations.push(client_st.clone());
         }
@@ -3322,7 +3501,7 @@ fn run_compile_staged(
             stops,
         };
         let stops_bytes = to_js_json_bytes(&stops_payload)?;
-        write_json(&stops_rel, &stops_bytes, 300 * 1024)?;
+        write_json(&stops_rel, &stops_bytes, 350 * 1024)?;
 
         geo_regions_meta.insert(
             reg_id,
@@ -3540,7 +3719,7 @@ fn run_compile_staged(
         });
     }
 
-    let report_bundles: Vec<AgencyReportBundle> = feed_preps
+    let mut report_bundles: Vec<AgencyReportBundle> = feed_preps
         .par_iter()
         .map(|prep| {
             let loaded = &loaded_shards[&prep.cfg.id];
@@ -3568,8 +3747,13 @@ fn run_compile_staged(
         })
         .collect();
 
+    let mut entity_index_agencies = BTreeMap::<String, EntityIndexAgencyEntryOut>::new();
+    let mut entity_index_agency_aliases = BTreeMap::<String, String>::new();
+    let mut entity_index_lines = BTreeMap::<String, EntityIndexLineEntryOut>::new();
+    let mut entity_index_line_aliases = BTreeMap::<String, String>::new();
+
     let mut agencies_feeds: Vec<AgencyDirectoryEntryOut> = Vec::with_capacity(feed_preps.len());
-    for (prep, bundle) in feed_preps.iter().zip(&report_bundles) {
+    for (prep, bundle) in feed_preps.iter().zip(&mut report_bundles) {
         let f_cfg = prep.cfg;
         let sh = &feed_shards[&f_cfg.id];
         let dist = &bundle.agency.station_distribution;
@@ -3589,8 +3773,101 @@ fn run_compile_staged(
             ));
         }
 
+        let agency_entity_id = entity_registry.resolve_or_mint_agency(
+            &f_cfg.id,
+            &f_cfg.agency_name,
+            f_cfg.region,
+            true,
+        );
+        bundle.agency.entity_id = agency_entity_id.clone();
+
+        let mut agency_aliases = BTreeSet::<String>::new();
+        agency_aliases.insert(f_cfg.id.to_ascii_lowercase());
+        if let Some(rec) = entity_registry.record(&agency_entity_id) {
+            for al in &rec.aliases {
+                if matches!(
+                    al.namespace,
+                    AliasNamespace::GtfsFeed | AliasNamespace::LegacySlug
+                ) {
+                    agency_aliases.insert(al.value.trim().to_ascii_lowercase());
+                }
+            }
+        }
+        let agency_alias_list: Vec<String> = agency_aliases.into_iter().collect();
+        for al in &agency_alias_list {
+            entity_index_agency_aliases
+                .entry(al.clone())
+                .or_insert_with(|| agency_entity_id.clone());
+        }
+        entity_index_agencies.insert(
+            agency_entity_id.clone(),
+            EntityIndexAgencyEntryOut {
+                feed_id: f_cfg.id.clone(),
+                aliases: agency_alias_list,
+            },
+        );
+
+        let mut line_indices: Vec<usize> = (0..bundle.lines.len()).collect();
+        line_indices.sort_by(|&a, &b| {
+            js_locale_cmp(&bundle.lines[a].line_slug, &bundle.lines[b].line_slug)
+        });
+        let mut line_uuid_by_slug = HashMap::<String, String>::with_capacity(bundle.lines.len());
+        for idx in line_indices {
+            let line = &mut bundle.lines[idx];
+            let display_name = line
+                .long_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&line.short_name);
+            let line_entity_id = entity_registry.resolve_or_mint_line(
+                &f_cfg.id,
+                &line.line_slug,
+                display_name,
+                f_cfg.region,
+            );
+            line.entity_id = line_entity_id.clone();
+            line.agency_entity_id = agency_entity_id.clone();
+            line_uuid_by_slug.insert(line.line_slug.clone(), line_entity_id.clone());
+
+            let default_alias = format!("{}/{}", f_cfg.id, line.line_slug).to_ascii_lowercase();
+            let mut line_aliases = BTreeSet::<String>::new();
+            line_aliases.insert(default_alias);
+            if let Some(rec) = entity_registry.record(&line_entity_id) {
+                for al in &rec.aliases {
+                    if matches!(
+                        al.namespace,
+                        AliasNamespace::GtfsLine | AliasNamespace::LegacySlug
+                    ) {
+                        line_aliases.insert(al.value.trim().to_ascii_lowercase());
+                    }
+                }
+            }
+            let line_alias_list: Vec<String> = line_aliases.into_iter().collect();
+            for al in &line_alias_list {
+                entity_index_line_aliases
+                    .entry(al.clone())
+                    .or_insert_with(|| line_entity_id.clone());
+            }
+            entity_index_lines.insert(
+                line_entity_id,
+                EntityIndexLineEntryOut {
+                    feed_id: f_cfg.id.clone(),
+                    line_slug: line.line_slug.clone(),
+                    agency_id: agency_entity_id.clone(),
+                    aliases: line_alias_list,
+                },
+            );
+        }
+        for summary in &mut bundle.agency.lines {
+            if let Some(lid) = line_uuid_by_slug.get(&summary.line_slug) {
+                summary.entity_id = lid.clone();
+            }
+        }
+
         agencies_feeds.push(AgencyDirectoryEntryOut {
             id: f_cfg.id.clone(),
+            entity_id: agency_entity_id,
             name: f_cfg.name.clone(),
             agency_name: f_cfg.agency_name.clone(),
             operator_group: f_cfg.operator_group.clone(),
@@ -3624,6 +3901,16 @@ fn run_compile_staged(
             calendar_end_date: sh.calendar_end_date.clone(),
             health: prep.health.clone(),
         });
+    }
+
+    let mut curated_entity_ids = HashMap::<String, String>::new();
+    let mut sorted_curated_ids: Vec<&crate::config::CuratedDataConfig> =
+        config.curated.iter().collect();
+    sorted_curated_ids.sort_by(|a, b| js_locale_cmp(&a.id, &b.id));
+    for cur in sorted_curated_ids {
+        let eid =
+            entity_registry.resolve_or_mint_agency(&cur.id, &cur.agency_name, cur.region, false);
+        curated_entity_ids.insert(cur.id.clone(), eid);
     }
 
     let agencies_curated: Vec<CuratedAgencyOut> = config
@@ -3662,6 +3949,7 @@ fn run_compile_staged(
             }
             CuratedAgencyOut {
                 id: cur.id.clone(),
+                entity_id: curated_entity_ids[&cur.id].clone(),
                 dataset_name: cur.dataset_name.clone(),
                 agency_name: cur.agency_name.clone(),
                 operator_group: cur.operator_group.clone(),
@@ -3681,11 +3969,24 @@ fn run_compile_staged(
         })
         .collect();
 
+    let mut region_entries: Vec<(RegionId, &crate::config::RegionMetaConfig)> = config
+        .region_meta
+        .iter()
+        .map(|(&reg_id, meta)| (reg_id, meta))
+        .collect();
+    region_entries.sort_by(|a, b| region_slug(a.0).cmp(region_slug(b.0)));
+    let mut region_entity_ids = HashMap::<RegionId, String>::new();
+    for (reg_id, meta) in &region_entries {
+        let eid = entity_registry.resolve_or_mint_metro(*reg_id, region_slug(*reg_id), &meta.label);
+        region_entity_ids.insert(*reg_id, eid);
+    }
+
     let mut agencies_regions: Vec<AgencyRegionSummaryOut> = config
         .region_meta
         .iter()
         .map(|(&reg_id, meta)| AgencyRegionSummaryOut {
             id: reg_id,
+            entity_id: region_entity_ids[&reg_id].clone(),
             label: meta.label.clone(),
             country: meta.country.clone(),
             order: meta.order,
@@ -3718,6 +4019,16 @@ fn run_compile_staged(
     let agencies_bytes = to_js_json_bytes(&agencies_dir)?;
     write_json("agencies.json", &agencies_bytes, 250 * 1024)?;
 
+    let entity_index = EntityIndexOut {
+        schema_version: 1,
+        agencies: entity_index_agencies,
+        agency_aliases: entity_index_agency_aliases,
+        lines: entity_index_lines,
+        line_aliases: entity_index_line_aliases,
+    };
+    let entity_index_bytes = to_js_json_bytes(&entity_index)?;
+    write_json("entity-index.json", &entity_index_bytes, 500 * 1024)?;
+
     let feed_routes_bytes = to_js_json_bytes(&feed_routes_map)?;
     write_json("feed-routes.json", &feed_routes_bytes, 150 * 1024)?;
 
@@ -3743,6 +4054,15 @@ fn run_compile_staged(
         }
     }
 
+    entity_registry.validate()?;
+    if let Some(ref baseline) = baseline_bin {
+        verify_monotonic_extension(baseline, &entity_registry)?;
+    }
+    let registry_capnp_bytes = entity_registry.to_capnp_bytes()?;
+    let registry_out_path = out_root.join("registry.capnp.bin");
+    fs::write(&registry_out_path, &registry_capnp_bytes)
+        .map_err(|e| format!("write {}: {e}", registry_out_path.display()))?;
+
     println!(
         "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
         file_count,
@@ -3756,7 +4076,7 @@ fn run_compile_staged(
         t_start.elapsed().as_secs_f64(),
     );
 
-    Ok(())
+    Ok(registry_capnp_bytes)
 }
 
 fn region_slug(region: RegionId) -> &'static str {
@@ -3803,70 +4123,6 @@ mod tests {
         assert!(!is_valid_coord(95.0, -122.0));
         assert!(is_valid_coord(37.79, -122.39));
         assert!(is_valid_coord(0.0, -78.5));
-    }
-
-    #[test]
-    fn assign_auto_station_code_preserves_prefix_when_explicit_city_absent() {
-        let mut city_map = indexmap::IndexMap::new();
-        city_map.insert("Washington, DC".to_string(), "USWAS".to_string());
-        city_map.insert("Greensburg, PA".to_string(), "USGNB".to_string());
-        let cfg = FeedDataConfig {
-            id: "amtrak".to_string(),
-            file: "amtrak.zip".to_string(),
-            url: None,
-            name: "Amtrak".to_string(),
-            mode: ModeCode::Rail,
-            region: RegionId::National,
-            default_city: "Washington, DC".to_string(),
-            default_locode: "USAMR".to_string(),
-            tz_offset_min: -300,
-            code_prefix: None,
-            rail_only: true,
-            exclude_route_types: None,
-            include_route_ids: None,
-            include_route_short_names: None,
-            brt_route_ids: None,
-            brt_route_id_prefixes: None,
-            brt_route_short_names: None,
-            auth: None,
-            merge_transfers: None,
-            merge_directional_stops: None,
-            stop_merges: None,
-            auto_index_rail: true,
-            default_allow_transfers: true,
-            is_multi_timezone: None,
-            default_service_class: None,
-            directional_slash_tokens: None,
-            strip_name_suffixes: None,
-            branding: None,
-            agency_name: "Amtrak".to_string(),
-            operator_group: None,
-            website_url: Some("https://www.amtrak.com".to_string()),
-            agency_url: "https://www.amtrak.com".to_string(),
-            terms_url: "https://www.amtrak.com/terms".to_string(),
-            license_name: "Public GTFS".to_string(),
-            attribution_text: "Data provided by Amtrak.".to_string(),
-            required_disclaimer: None,
-            host_provider: Some("Amtrak".to_string()),
-            public_comment_url: None,
-            public_comment_label: None,
-            rider_advocacy_url: None,
-            rider_advocacy_label: None,
-            feed_kind: "gtfs-static-regular".to_string(),
-            coverage: CoverageSummaryConfig::default(),
-            route_tiers: None,
-            stop_cities: None,
-            stop_locodes: None,
-        };
-        let mut used = HashSet::new();
-        assert_eq!(
-            assign_auto_station_code(&cfg, "GNB", None, &mut used, &city_map),
-            "USAMR-GNB"
-        );
-        assert_eq!(
-            assign_auto_station_code(&cfg, "GNB", Some("Greensburg, PA"), &mut used, &city_map),
-            "USGNB-GNB"
-        );
     }
 
     #[test]

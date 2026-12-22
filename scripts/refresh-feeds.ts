@@ -660,6 +660,7 @@ async function main(): Promise<void> {
 
     console.log(`[refresh-gtfs] Compiling feed ${f.id} into staging...`);
     const tmpCapnp = `${stagedCapnp}.tmp.${process.pid}`;
+    const baselineRegistryBin = join(dataRoot, 'registry.capnp.bin');
     try {
       execFileSync(
         compilerBin,
@@ -673,6 +674,8 @@ async function main(): Promise<void> {
           zipPath,
           '--out-capnp',
           tmpCapnp,
+          '--registry-bin',
+          baselineRegistryBin,
           '--auto-date',
         ],
         {cwd: REPO_ROOT, stdio: 'inherit'},
@@ -723,12 +726,14 @@ async function main(): Promise<void> {
     );
   }
 
+  const baselineRegistryBin = join(dataRoot, 'registry.capnp.bin');
   if (
     changedFeeds.length === 0 &&
     !forceAll &&
     existsSync(join(dataRoot, 'index.json')) &&
     existsSync(join(dataRoot, 'agencies.json')) &&
-    existsSync(join(dataRoot, 'feed-routes.json'))
+    existsSync(join(dataRoot, 'feed-routes.json')) &&
+    existsSync(baselineRegistryBin)
   ) {
     rmSync(stagingRoot, {recursive: true, force: true});
 
@@ -812,6 +817,8 @@ async function main(): Promise<void> {
     stagingFeedsDir,
     '--out',
     stagingRoot,
+    '--registry-bin',
+    baselineRegistryBin,
     '--feed-state',
     localStatePath,
     '--auto-date',
@@ -820,6 +827,37 @@ async function main(): Promise<void> {
     assembleArgs.push('--places', placesPath);
   }
   execFileSync(compilerBin, assembleArgs, {cwd: REPO_ROOT, stdio: 'inherit'});
+
+  const stagedRegistryBin = join(stagingRoot, 'registry.capnp.bin');
+  if (!existsSync(stagedRegistryBin)) {
+    throw new Error(
+      `Integrity check failed: missing assembled registry ${stagedRegistryBin}`,
+    );
+  }
+  if (existsSync(baselineRegistryBin)) {
+    const prevRegistrySha = sha256Hex(readFileSync(baselineRegistryBin));
+    const nextRegistrySha = sha256Hex(readFileSync(stagedRegistryBin));
+    if (prevRegistrySha !== nextRegistrySha) {
+      console.log(
+        `[refresh-gtfs] Registry changed (${prevRegistrySha.slice(0, 12)} -> ${nextRegistrySha.slice(0, 12)}); verifying monotonicity & logging diff...`,
+      );
+      execFileSync(
+        compilerBin,
+        [
+          'diff-registry',
+          '--base',
+          baselineRegistryBin,
+          '--next',
+          stagedRegistryBin,
+        ],
+        {cwd: REPO_ROOT, stdio: 'inherit'},
+      );
+    } else {
+      console.log(
+        `[refresh-gtfs] Registry unchanged (${nextRegistrySha.slice(0, 12)}).`,
+      );
+    }
+  }
 
   const index = JSON.parse(
     readFileSync(join(stagingRoot, 'index.json'), 'utf-8'),

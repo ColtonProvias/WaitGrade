@@ -3012,6 +3012,7 @@ pub fn evaluate_station_hub_from_shards(
         .unwrap_or_else(|| slugify_city(city));
 
     StationHubSnapshot {
+        id: crate::entity_id::is_canonical_entity_id(slug).then(|| slug.to_string()),
         code: code
             .map(str::to_string)
             .unwrap_or_else(|| slug.to_uppercase()),

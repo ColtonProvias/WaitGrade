@@ -3,6 +3,7 @@ import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
   ChangelogData,
+  EntityIndex,
   GeoIndex,
   GeoRegionStopsFile,
   LineReportSnapshot,
@@ -23,6 +24,12 @@ let cachedIndex: {
 } | null = null;
 let indexInFlight: Promise<{value: SiteIndex; loadedAt: number} | null> | null =
   null;
+
+let cachedEntityIndex: {
+  value: EntityIndex;
+  expiresAt: number;
+} | null = null;
+let entityIndexInFlight: Promise<EntityIndex | null> | null = null;
 
 let cachedAgencies: {
   value: AgenciesDirectoryData;
@@ -229,6 +236,50 @@ export async function loadEdgeIndex(
 ): Promise<SiteIndex | null> {
   const entry = await loadEdgeIndexWithMeta(request);
   return entry ? entry.value : null;
+}
+
+/**
+ * Loads and isolate-caches (`ISOLATE_TTL_MS`) the canonical agency/line entity
+ * and alias index (`v1/entity-index.json`), returning `null` when absent or malformed.
+ */
+export async function loadEdgeEntityIndex(
+  request: Request,
+): Promise<EntityIndex | null> {
+  const now = Date.now();
+  if (cachedEntityIndex && cachedEntityIndex.expiresAt > now) {
+    return cachedEntityIndex.value;
+  }
+  if (entityIndexInFlight) {
+    return entityIndexInFlight;
+  }
+  entityIndexInFlight = (async () => {
+    const idx = await loadEdgeJson<EntityIndex>(request, 'entity-index.json');
+    if (
+      idx &&
+      idx.schemaVersion === 1 &&
+      typeof idx.agencies === 'object' &&
+      idx.agencies !== null &&
+      typeof idx.agencyAliases === 'object' &&
+      idx.agencyAliases !== null &&
+      typeof idx.lines === 'object' &&
+      idx.lines !== null &&
+      typeof idx.lineAliases === 'object' &&
+      idx.lineAliases !== null
+    ) {
+      cachedEntityIndex = {value: idx, expiresAt: Date.now() + ISOLATE_TTL_MS};
+      return idx;
+    }
+    return null;
+  })().finally(() => {
+    entityIndexInFlight = null;
+  });
+  return entityIndexInFlight;
+}
+
+/** Clears isolate-cached entity index (for unit tests). */
+export function resetEdgeEntityIndexCache(): void {
+  cachedEntityIndex = null;
+  entityIndexInFlight = null;
 }
 
 /**

@@ -201,8 +201,9 @@ describe('pinned CI fixtures lockfile and offline script', () => {
     try {
       const outDir = join(root, 'out-v1');
       const result = pullPinnedFixtures({outDir});
-      expect(result.extractedEntries).toBeGreaterThanOrEqual(2);
+      expect(result.extractedEntries).toBeGreaterThanOrEqual(3);
       expect(existsSync(join(outDir, 'changelog.json'))).toBe(true);
+      expect(existsSync(join(outDir, 'registry.capnp.bin'))).toBe(true);
       expect(
         existsSync(join(outDir, 'feeds', 'caltrain.schedule.capnp.bin')),
       ).toBe(true);

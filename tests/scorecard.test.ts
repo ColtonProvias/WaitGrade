@@ -17,6 +17,7 @@ function makeLineSummary(
   overrides: Partial<AgencyLineSummary>,
 ): AgencyLineSummary {
   return {
+    entityId: '0000000001001000000000001g',
     lineSlug: 'line-a',
     shortName: 'Line A',
     color: '#005EA5',

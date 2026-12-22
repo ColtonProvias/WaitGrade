@@ -53,22 +53,28 @@ main() {
 
   local out1_capnp="${tmpdir}/run1.schedule.capnp.bin"
   local out2_capnp="${tmpdir}/run2.schedule.capnp.bin"
+  local reg_bin="${tmpdir}/registry.capnp.bin"
 
   "${compiler}" compile-feed \
     --config "${cfg}" \
     --feed-id caltrain \
     --zip "${zip}" \
+    --registry-bin "${reg_bin}" \
+    --update-registry \
     --out-capnp "${out1_capnp}"
 
   "${compiler}" compile-feed \
     --config "${cfg}" \
     --feed-id caltrain \
     --zip "${zip}" \
+    --registry-bin "${reg_bin}" \
     --out-capnp "${out2_capnp}"
 
   test -s "${out1_capnp}"
+  test -s "${reg_bin}"
   cmp -s "${out1_capnp}" "${out2_capnp}"
   "${compiler}" check-shard-version "${out1_capnp}"
+  "${compiler}" inspect-registry --registry-bin "${reg_bin}" > /dev/null
 }
 
 main "$@"
