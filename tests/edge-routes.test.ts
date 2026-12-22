@@ -221,6 +221,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     expect(healthRes.status).toBe(200);
     expect(healthRes.headers.get('Cache-Control')).toBe('no-store');
     expect(healthRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(healthRes.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
 
     // 1. Index unavailable -> 503 + Cache-Control: no-store
     storageState.index = null;
@@ -290,6 +291,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     );
     expect(api200.status).toBe(200);
     expect(api200.headers.get('CDN-Cache-Control')).toContain('max-age=86400');
+    expect(api200.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
 
     const apiBogus = await callRoute(
       stationApi.GET,
@@ -298,6 +300,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     );
     expect(apiBogus.status).toBe(404);
     expect(apiBogus.headers.get('Cache-Control')).toBe('no-store');
+    expect(apiBogus.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
 
     const badgeBogus = await callRoute(
       stationBadge.GET,
@@ -306,6 +309,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     );
     expect(badgeBogus.status).toBe(404);
     expect(badgeBogus.headers.get('Cache-Control')).toBe('no-store');
+    expect(badgeBogus.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
     expect(badgeBogus.headers.get('Content-Security-Policy')).toContain(
       'sandbox',
     );
@@ -466,6 +470,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(tripRes.status).toBe(200);
       expect(tripRes.headers.get('Content-Type')).toBe('image/png');
       expect(tripRes.headers.get('Cache-Control')).toContain('max-age=');
+      expect(tripRes.headers.get('X-Robots-Tag')).toBeNull();
       const etag = tripRes.headers.get('ETag');
       expect(etag).toBeTruthy();
       const pngBytes = new Uint8Array(await tripRes.arrayBuffer());

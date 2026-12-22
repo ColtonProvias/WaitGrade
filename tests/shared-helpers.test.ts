@@ -2,10 +2,13 @@ import {describe, expect, it, vi} from 'vitest';
 import {
   EDGE_CACHE_CONTROL,
   EDGE_CDN_CACHE_CONTROL,
+  EDGE_PAGE_CACHE_CONTROL,
   EDGE_REDIRECT_CACHE_CONTROL,
   EDGE_SVG_CSP,
   REGION_IDS,
   REGIONS,
+  ROBOTS_NOINDEX_FOLLOW,
+  ROBOTS_NOINDEX_NOFOLLOW,
   SPEC_HEADER_NAME,
   SPEC_VERSION,
 } from '../src/core/constants.js';
@@ -34,6 +37,7 @@ import {
 } from '../src/design-system/tokens.js';
 import {
   applyEdgePageHeaders,
+  applySnapshotPageHeaders,
   cachedEdgeResponse,
   canonicalRedirectResponse,
   missingBadgeResponse,
@@ -694,5 +698,143 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     expect(normalizeModeFilterKey('hsr')).toBe('RAIL');
     expect(normalizeModeFilterKey('metro')).toBe('METRO');
     expect(normalizeModeFilterKey('Ferry')).toBe('FERRY');
+  });
+
+  it('applies X-Robots-Tag policy across API, badge, SSR, and snapshot 304 responses', async () => {
+    const apiOk = await cachedEdgeResponse(
+      new Request('https://waitgrade.org/api/v1/stations'),
+      '{"ok":true}',
+      'application/json; charset=utf-8',
+      200,
+    );
+    expect(apiOk.headers.get('X-Robots-Tag')).toBe(ROBOTS_NOINDEX_NOFOLLOW);
+
+    const apiOverride = await cachedEdgeResponse(
+      new Request('https://waitgrade.org/api/v1/custom'),
+      '{"ok":true}',
+      'application/json; charset=utf-8',
+      200,
+      {'X-Robots-Tag': 'index, follow'},
+    );
+    expect(apiOverride.headers.get('X-Robots-Tag')).toBe('index, follow');
+
+    const health = uncachedJsonResponse({ok: true});
+    expect(health.headers.get('X-Robots-Tag')).toBe(ROBOTS_NOINDEX_NOFOLLOW);
+
+    const featured = {status: 200, headers: new Headers()};
+    featured.headers.set('X-Robots-Tag', 'stale');
+    applyEdgePageHeaders(featured, true, false, {noindex: false});
+    expect(featured.headers.get('X-Robots-Tag')).toBeNull();
+
+    const nonFeatured = {status: 200, headers: new Headers()};
+    applyEdgePageHeaders(nonFeatured, true, false, {noindex: true});
+    expect(nonFeatured.headers.get('X-Robots-Tag')).toBe(ROBOTS_NOINDEX_FOLLOW);
+
+    const miss = {status: 200, headers: new Headers()};
+    applyEdgePageHeaders(miss, false, false);
+    expect(miss.status).toBe(404);
+    expect(miss.headers.get('X-Robots-Tag')).toBe(ROBOTS_NOINDEX_FOLLOW);
+
+    const down = {status: 200, headers: new Headers()};
+    applyEdgePageHeaders(down, false, true);
+    expect(down.status).toBe(503);
+    expect(down.headers.get('X-Robots-Tag')).toBe(ROBOTS_NOINDEX_FOLLOW);
+
+    const tripSeed = JSON.stringify({
+      k: 'trip',
+      g: '2026-12-09',
+      o: 'a',
+      d: 'b',
+    });
+    const tripRes = {status: 200, headers: new Headers()};
+    const first = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/trip/a/b'),
+      tripRes,
+      true,
+      false,
+      tripSeed,
+      {noindex: true},
+    );
+    expect(first).toBeNull();
+    expect(tripRes.headers.get('Cache-Control')).toBe(EDGE_PAGE_CACHE_CONTROL);
+    expect(tripRes.headers.get('X-Robots-Tag')).toBe(ROBOTS_NOINDEX_FOLLOW);
+    const tripEtag = tripRes.headers.get('ETag');
+    expect(tripEtag).toBeTruthy();
+
+    const trip304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/trip/a/b', {
+        headers: {'If-None-Match': tripEtag as string},
+      }),
+      {status: 200, headers: new Headers()},
+      true,
+      false,
+      tripSeed,
+      {noindex: true},
+    );
+    expect(trip304?.status).toBe(304);
+    expect(trip304?.headers.get('X-Robots-Tag')).toBe(ROBOTS_NOINDEX_FOLLOW);
+    expect(trip304?.headers.get('X-Frame-Options')).toBe('DENY');
+
+    const agencySeed = JSON.stringify({
+      k: 'agency',
+      g: '2026-12-09',
+      f: 'caltrain',
+    });
+    const agencyRes = {status: 200, headers: new Headers()};
+    await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/agency/caltrain'),
+      agencyRes,
+      true,
+      false,
+      agencySeed,
+    );
+    expect(agencyRes.headers.get('Cache-Control')).toBe(
+      EDGE_PAGE_CACHE_CONTROL,
+    );
+    expect(agencyRes.headers.get('X-Robots-Tag')).toBeNull();
+    const agencyEtag = agencyRes.headers.get('ETag');
+    expect(agencyEtag).toBeTruthy();
+
+    const agency304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/agency/caltrain', {
+        headers: {'If-None-Match': agencyEtag as string},
+      }),
+      {status: 200, headers: new Headers()},
+      true,
+      false,
+      agencySeed,
+    );
+    expect(agency304?.status).toBe(304);
+    expect(agency304?.headers.get('X-Robots-Tag')).toBeNull();
+
+    const lineSeed = JSON.stringify({
+      k: 'line',
+      g: '2026-12-09',
+      f: 'caltrain',
+      l: 'mainline',
+    });
+    const lineRes = {status: 200, headers: new Headers()};
+    await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/line/caltrain/mainline'),
+      lineRes,
+      true,
+      false,
+      lineSeed,
+    );
+    expect(lineRes.headers.get('Cache-Control')).toBe(EDGE_PAGE_CACHE_CONTROL);
+    expect(lineRes.headers.get('X-Robots-Tag')).toBeNull();
+    const lineEtag = lineRes.headers.get('ETag');
+    expect(lineEtag).toBeTruthy();
+
+    const line304 = await applySnapshotPageHeaders(
+      new Request('https://waitgrade.org/line/caltrain/mainline', {
+        headers: {'If-None-Match': lineEtag as string},
+      }),
+      {status: 200, headers: new Headers()},
+      true,
+      false,
+      lineSeed,
+    );
+    expect(line304?.status).toBe(304);
   });
 });

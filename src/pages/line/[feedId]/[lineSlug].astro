@@ -3,7 +3,7 @@ import {extractCivicLinksFromFeedMeta} from '../../../core/civic.js';
 import {TIER_THRESHOLDS} from '../../../core/tiers.js';
 import type {FeedMetaEntry} from '../../../core/types.js';
 import {
-  applyEdgePageHeaders,
+  applySnapshotPageHeaders,
   canonicalRedirectResponse,
   isValidSlug,
   loadEdgeAgencies,
@@ -39,7 +39,24 @@ if (report && (rawFeed !== report.feedId || rawLine !== report.lineSlug)) {
 }
 
 const isDataUnavailable = index === null && agencies === null;
-applyEdgePageHeaders(Astro.response, Boolean(report), isDataUnavailable);
+const notModified = await applySnapshotPageHeaders(
+  Astro.request,
+  Astro.response,
+  Boolean(report),
+  isDataUnavailable,
+  report
+    ? JSON.stringify({
+        k: 'line',
+        g: index?.generatedAt ?? agencies?.generatedAt ?? '',
+        f: report.feedId,
+        l: report.lineSlug,
+        dates: report.dates,
+      })
+    : undefined,
+);
+if (notModified) {
+  return notModified;
+}
 
 const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
 const indexedStopSlugs = report
