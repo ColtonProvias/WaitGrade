@@ -10,6 +10,8 @@
     "preview": "astro build && astro preview",
     "deploy": "astro build && wrangler deploy --config dist/server/wrangler.json",
     "cf-typegen": "wrangler types",
+    "cf:rules:plan": "tsx scripts/sync-cloudflare-rules.ts --plan",
+    "cf:rules:apply": "tsx scripts/sync-cloudflare-rules.ts --apply",
     "typecheck": "astro check && tsc --noEmit",
     "test": "vitest run",
     "test:visual": "playwright test",

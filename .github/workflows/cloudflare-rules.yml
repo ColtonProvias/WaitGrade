@@ -1,0 +1,45 @@
+name: Cloudflare Rulesets
+
+on:
+  pull_request:
+    paths:
+      - 'infra/cloudflare/**'
+      - 'scripts/sync-cloudflare-rules.ts'
+      - '.github/workflows/cloudflare-rules.yml'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Apply rulesets to Cloudflare zone'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  rulesets:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_RULES_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID || vars.CLOUDFLARE_ZONE_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Plan Cloudflare rulesets
+        if: github.event_name == 'pull_request' || inputs.apply != true
+        run: npm run cf:rules:plan
+
+      - name: Apply Cloudflare rulesets
+        if: github.event_name == 'workflow_dispatch' && inputs.apply == true
+        run: npm run cf:rules:apply
