@@ -1,0 +1,18 @@
+# Architecture Decision Records
+
+Locked architecture and product decisions for WaitGrade. To change a locked
+decision, write a superseding ADR rather than editing an accepted record.
+
+| ADR | Title | Status | Date |
+| --- | --- | --- | --- |
+| 0001 | [Advocacy links](0001-advocacy-links.md) | Accepted | 2026-12-10 |
+| 0002 | [Edge tier capacity guardrails](0002-edge-tier-capacity-guardrails.md) | Accepted | 2026-12-10 |
+| 0003 | [Urban C cutoff locked at 10 minutes](0003-urban-c-cutoff-10-min.md) | Accepted | 2026-12-10 |
+| 0004 | [Search indexing limited to curated trips](0004-search-indexing-curated-trips.md) | Accepted | 2026-12-10 |
+| 0005 | [Nearby lookup: straight-line to OSM walk-sheds](0005-nearby-lookup-straight-line-to-osm.md) | Accepted | 2026-12-10 |
+| 0006 | [Anti-weaponization and constructive framing](0006-anti-weaponization-constructive-framing.md) | Accepted | 2026-12-11 |
+| 0007 | [Schedule shard schema v3: UInt32 indices](0007-schedule-shard-schema-v3-uint32.md) | Accepted | 2026-12-14 |
+| 0008 | [Spec v0.4: multi-hop routing and transfers](0008-spec-v0-4-multi-hop-routing-and-transfers.md) | Accepted | 2026-12-14 |
+| 0009 | [Station index scaling: partitioned R2 JSON](0009-station-index-partitioned-r2-json.md) | Accepted | 2026-12-14 |
+| 0010 | [Two-layer transit ID architecture](0010-two-layer-transit-id-architecture.md) | Accepted | 2026-12-21 |
+| 0011 | [DaisyUI v5 design system and themes](0011-daisyui-v5-design-system-and-theme-architecture.md) | Accepted | 2026-12-21 |
