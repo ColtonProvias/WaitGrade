@@ -5,7 +5,7 @@ import {
   VISUAL_WATCHLIST_STORAGE_KEY,
   openVisualUrl,
   settleVisualPage,
-} from './helpers.js';
+} from './snapshot-runtime.js';
 
 const COMPONENT_CASES: readonly string[] = [
   'station-line-card-expanded',

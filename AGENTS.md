@@ -43,3 +43,11 @@ verification workflow for all contributors and agents.
 - Remember `tests/e2e/verify_site.py` validates compiled `public/data/v1` (not
   `tests/visual/fixtures.ts`), and inspect `git diff --name-only` after
   `npm run test:visual:update:all` to revert unrelated subpixel drift.
+
+## Code modularity
+
+- **No God Files**: Keep files focused—~350 non-blank, non-comment lines max
+  for TS/TSX/Astro (enforced by ESLint `max-lines` with a shrinking allowlist
+  for existing monoliths) and ~500 lines target for Rust.
+- Avoid catch-all filenames (`utils`, `helpers`, `common`, `misc`, `shared`);
+  use domain-specific names (enforced in CI).
