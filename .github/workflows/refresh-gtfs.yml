@@ -192,7 +192,7 @@ jobs:
     steps:
       - name: Update or close rolling CI failure issue
         run: |
-          gh label create "ci-failure" --color "d73a4a" --description "Automated CI failure" --force
+          gh label create "ci-failure" --repo "${{ github.repository }}" --color "d73a4a" --description "Automated CI failure" --force
           ISSUE=$(gh issue list --repo "${{ github.repository }}" --label "ci-failure" --state open --search "[CI] Refresh GTFS Snapshots & Deploy" --json number --jq '.[0].number // empty')
 
           if [ "${{ needs.refresh-and-deploy.result }}" = "failure" ]; then
