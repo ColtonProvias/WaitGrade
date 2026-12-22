@@ -160,6 +160,42 @@ pub fn parse_frequencies_csv(
     Ok(by_trip)
 }
 
+/// Reads raw `transfers.txt` rows `(from_stop_id, to_stop_id, min_transfer_time)` into `TransferRule`s.
+pub fn parse_transfer_rules_csv(
+    bytes: Option<&[u8]>,
+) -> Result<Vec<crate::gtfs::TransferRule>, String> {
+    let Some(raw) = bytes else {
+        return Ok(Vec::new());
+    };
+    let clean = raw.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(raw);
+    let mut rdr = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .from_reader(clean);
+    let headers = rdr
+        .headers()
+        .map_err(|e| format!("transfers.txt header error: {e}"))?;
+    let i_from = headers.iter().position(|h| h == "from_stop_id");
+    let i_to = headers.iter().position(|h| h == "to_stop_id");
+    let i_min = headers.iter().position(|h| h == "min_transfer_time");
+    let mut out = Vec::new();
+    for row in rdr.records() {
+        let rec = row.map_err(|e| format!("transfers.txt row error: {e}"))?;
+        let from_stop_id = i_from.and_then(|i| rec.get(i)).unwrap_or("").to_string();
+        let to_stop_id = i_to.and_then(|i| rec.get(i)).unwrap_or("").to_string();
+        let min_transfer_time = i_min.and_then(|i| rec.get(i)).unwrap_or("").to_string();
+        if !from_stop_id.is_empty() && !to_stop_id.is_empty() {
+            out.push(crate::gtfs::TransferRule {
+                from_stop_id,
+                to_stop_id,
+                min_transfer_time,
+            });
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

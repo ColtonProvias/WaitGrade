@@ -8,6 +8,7 @@ use crate::headway::{
 };
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
 use crate::service_lines::normalized_service_from_record;
+use crate::service_lines::sanitize_service_id_key;
 use crate::shard_io::{
     shard_stop_indices, DayKind, LoadedShard, ShardView, SAME_ARR_OFFSET_SENTINEL,
     STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP,
@@ -17,8 +18,8 @@ use crate::tiers::{
     tier_for_distance,
 };
 use crate::transfer_policy::{
-    effective_board_buffer_min, missed_connection_risk_tenths,
-    should_suppress_transfers_for_direct_dominance, ServiceClass,
+    format_same_feed_calculation_note, missed_connection_risk_tenths, same_feed_transfer_window,
+    should_suppress_transfers_for_direct_dominance,
 };
 use crate::types::{
     BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
@@ -28,32 +29,6 @@ use crate::types::{
 };
 
 pub const DEFAULT_TRANSFER_UPGRADE_LIMIT: usize = 12;
-
-#[inline]
-fn same_feed_transfer_window(shard: &LoadedShard, tier: DistanceTier) -> (f64, f64) {
-    let cls = match shard.default_service_class {
-        crate::types::DefaultServiceClass::Urban => ServiceClass::Urban,
-        crate::types::DefaultServiceClass::Regional => ServiceClass::Regional,
-        crate::types::DefaultServiceClass::Intercity => ServiceClass::InterCity,
-        crate::types::DefaultServiceClass::LongDistance => ServiceClass::LongDistance,
-        crate::types::DefaultServiceClass::Auto => match tier {
-            DistanceTier::Urban => ServiceClass::Urban,
-            DistanceTier::Regional => ServiceClass::Regional,
-            DistanceTier::InterCity => ServiceClass::InterCity,
-            DistanceTier::LongDistance => ServiceClass::LongDistance,
-        },
-    };
-    let min_buf = effective_board_buffer_min(
-        cls,
-        true,
-        shard.transfer_class,
-        shard.transfer_class,
-        shard.min_guaranteed_conn_min,
-        shard.min_guaranteed_conn_min,
-        0,
-    );
-    (min_buf, min_buf + cls.max_slack_min())
-}
 
 #[inline]
 fn shift_dep_arr_min(dep_min: f64, arr_min: f64, delta_min: f64) -> (f64, f64) {
@@ -1788,27 +1763,17 @@ pub fn evaluate_trip_across_shards(
                         direct_only_summary.weekend_h_eff,
                     ),
                 };
-                let mix_desc = if direct_cnt > 0 {
-                    let dir_wait = dir_wait_opt
-                        .map(|h| format!(" · {:.1}m", h))
-                        .unwrap_or_default();
-                    format!(
-                        "{direct_cnt} direct + {xfer_cnt} 1-transfer {day_ctx} departures (direct alone: {dir_tag} {dir_grade}{dir_wait})"
-                    )
-                } else {
-                    format!(
-                        "{xfer_cnt} timed 1-transfer {day_ctx} departures (no direct service)"
-                    )
-                };
-                let pen_desc = if tr.hub_pen_min > 0 {
-                    format!("+{}m station transfer penalty", tr.hub_pen_min)
-                } else {
-                    "0m transfer penalty".to_string()
-                };
-                let (min_buf_f, max_wait_f) = same_feed_transfer_window(evals[0].shard, tier);
-                let (min_buf_i, max_wait_i) = (min_buf_f as i64, max_wait_f as i64);
-                let calculation_note = format!(
-                    "Combined {mix_desc} using timed {min_buf_i}–{max_wait_i}m connections {hub_desc} ({pen_desc} included as a connection cushion)."
+                let calculation_note = format_same_feed_calculation_note(
+                    evals[0].shard,
+                    tier,
+                    direct_cnt,
+                    xfer_cnt,
+                    day_ctx,
+                    dir_tag,
+                    dir_grade,
+                    dir_wait_opt,
+                    &hub_desc,
+                    tr.hub_pen_min,
                 );
 
                 TransferSummary {
@@ -1889,27 +1854,6 @@ pub(crate) fn sanitize_lower_alnum_dash(s: &str) -> String {
         "line".to_string()
     } else {
         out
-    }
-}
-
-fn sanitize_service_id_key(s: &str) -> String {
-    let mut mapped = String::with_capacity(s.len());
-    let mut in_bad = false;
-    for ch in s.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
-            mapped.push(ch);
-            in_bad = false;
-        } else if !in_bad {
-            mapped.push('-');
-            in_bad = true;
-        }
-    }
-    let trimmed = mapped.strip_prefix('-').unwrap_or(&mapped);
-    let trimmed = trimmed.strip_suffix('-').unwrap_or(trimmed);
-    if trimmed.is_empty() {
-        "line".to_string()
-    } else {
-        trimmed.to_string()
     }
 }
 

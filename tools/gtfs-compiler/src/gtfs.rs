@@ -752,19 +752,9 @@ impl GtfsFeed {
             });
         })?;
 
-        let mut transfers = Vec::new();
-        read_csv_table(files.get("transfers.txt"), |rec, cols| {
-            let from_stop_id = col(rec, cols, "from_stop_id").to_string();
-            let to_stop_id = col(rec, cols, "to_stop_id").to_string();
-            let min_transfer_time = col(rec, cols, "min_transfer_time").to_string();
-            if !from_stop_id.is_empty() && !to_stop_id.is_empty() {
-                transfers.push(TransferRule {
-                    from_stop_id,
-                    to_stop_id,
-                    min_transfer_time,
-                });
-            }
-        })?;
+        let transfers = crate::gtfs_transfers::parse_transfer_rules_csv(
+            files.get("transfers.txt").map(Vec::as_slice),
+        )?;
 
         Ok(Self {
             name: name.to_string(),

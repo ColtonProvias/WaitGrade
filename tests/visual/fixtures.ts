@@ -1,4 +1,7 @@
 import {explainTripGrade} from '../../src/core/grade-explain.js';
+import {SNV_GNB_TRANSFER_SUMMARY} from './fixtures-multihop.js';
+
+export {SNV_GNB_TRANSFER_SUMMARY};
 import {computeHEff, computeWeekdayPeriods} from '../../src/core/headway.js';
 import {computeEquitySpread} from '../../src/core/scorecard.js';
 import {
@@ -902,91 +905,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
     },
     source: 'Caltrain + Amtrak GTFS Static',
     sourceKind: 'gtfs',
-    transferSummary: {
-      maxTransfers: 2,
-      typicalTransfers: 2,
-      includesWalkTransfer: true,
-      totalWalkMinTypical: 9,
-      spansMultipleDays: true,
-      directTripCount: 0,
-      transferTripCount: 1,
-      transferHubs: ['San Jose Diridon', 'Chicago Union Station'],
-      calculationNote:
-        'Combined itinerary scored across timed Caltrain and Amtrak daily departures with 6–8m station connection buffers.',
-      accessWalk: {
-        atStopName: 'Sunnyvale Platform',
-        walkMin: 2,
-        kind: 'in-station',
-        waitMinTypical: 6,
-      },
-      representativeLegs: [
-        {
-          feedId: 'caltrain',
-          operator: 'Caltrain',
-          serviceName: 'Local Southbound',
-          mode: 'RAIL',
-          fromStopName: 'Sunnyvale',
-          toStopName: 'San Jose Diridon',
-          fromStopSlug: 'ussjc-snv',
-          toStopSlug: 'ussjc-dir',
-          rideMinTypical: 14,
-          wdGrade: gradeForHEff(14.5, 'Urban'),
-          weGrade: gradeForHEff(28.0, 'Urban'),
-          wdHEff: 14.5,
-          weHEff: 28.0,
-          tier: 'Urban',
-          distanceKm: 12.6,
-          transferAfter: {
-            atStopName: 'San Jose Diridon',
-            walkMin: 4,
-            kind: 'in-station',
-            waitMinTypical: 28,
-            penaltyMin: 6,
-            label: 'Platform transfer',
-          },
-        },
-        {
-          feedId: 'amtrak',
-          operator: 'Amtrak',
-          serviceName: 'California Zephyr',
-          mode: 'RAIL',
-          fromStopName: 'San Jose Diridon',
-          toStopName: 'Chicago Union Station',
-          rideMinTypical: 3120,
-          wdGrade: gradeForHEff(720, 'Long-Distance'),
-          weGrade: gradeForHEff(720, 'Long-Distance'),
-          wdHEff: 720,
-          weHEff: 720,
-          tier: 'Long-Distance',
-          distanceKm: 3180,
-          transferAfter: {
-            atStopName: 'Chicago Union Station',
-            walkMin: 3,
-            kind: 'same-complex',
-            waitMinTypical: 95,
-            penaltyMin: 8,
-            label: 'Concourse transfer',
-          },
-        },
-        {
-          feedId: 'amtrak',
-          operator: 'Amtrak',
-          serviceName: 'Pennsylvanian',
-          mode: 'RAIL',
-          fromStopName: 'Chicago Union Station',
-          toStopName: 'Greensburg',
-          rideMinTypical: 640,
-          wdGrade: gradeForHEff(720, 'Inter-City'),
-          weGrade: gradeForHEff(720, 'Inter-City'),
-          wdHEff: 720,
-          weHEff: 720,
-          tier: 'Inter-City',
-          distanceKm: 747,
-        },
-      ],
-      bottleneckNote:
-        "Once-daily long-distance Amtrak segments set the corridor's frequency limit.",
-    },
+    transferSummary: SNV_GNB_TRANSFER_SUMMARY,
   },
 };
 

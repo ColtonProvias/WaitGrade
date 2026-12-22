@@ -288,6 +288,70 @@ pub fn should_suppress_transfers_for_direct_dominance(
     gain_min < DIRECT_DOMINANCE_MIN_GAIN_MIN || gain_frac < DIRECT_DOMINANCE_MIN_GAIN_FRAC
 }
 
+#[inline]
+pub fn same_feed_transfer_window(
+    shard: &crate::shard_io::LoadedShard,
+    tier: DistanceTier,
+) -> (f64, f64) {
+    let cls = match shard.default_service_class {
+        DefaultServiceClass::Urban => ServiceClass::Urban,
+        DefaultServiceClass::Regional => ServiceClass::Regional,
+        DefaultServiceClass::Intercity => ServiceClass::InterCity,
+        DefaultServiceClass::LongDistance => ServiceClass::LongDistance,
+        DefaultServiceClass::Auto => match tier {
+            DistanceTier::Urban => ServiceClass::Urban,
+            DistanceTier::Regional => ServiceClass::Regional,
+            DistanceTier::InterCity => ServiceClass::InterCity,
+            DistanceTier::LongDistance => ServiceClass::LongDistance,
+        },
+    };
+    let min_buf = effective_board_buffer_min(
+        cls,
+        true,
+        shard.transfer_class,
+        shard.transfer_class,
+        shard.min_guaranteed_conn_min,
+        shard.min_guaranteed_conn_min,
+        0,
+    );
+    (min_buf, min_buf + cls.max_slack_min())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn format_same_feed_calculation_note(
+    shard: &crate::shard_io::LoadedShard,
+    tier: DistanceTier,
+    direct_cnt: usize,
+    xfer_cnt: usize,
+    day_ctx: &str,
+    dir_tag: &str,
+    dir_grade: &str,
+    dir_wait_opt: Option<f64>,
+    hub_desc: &str,
+    hub_pen_min: u8,
+) -> String {
+    let mix_desc = if direct_cnt > 0 {
+        let dir_wait = dir_wait_opt
+            .map(|h| format!(" · {:.1}m", h))
+            .unwrap_or_default();
+        format!(
+            "{direct_cnt} direct + {xfer_cnt} 1-transfer {day_ctx} departures (direct alone: {dir_tag} {dir_grade}{dir_wait})"
+        )
+    } else {
+        format!("{xfer_cnt} timed 1-transfer {day_ctx} departures (no direct service)")
+    };
+    let pen_desc = if hub_pen_min > 0 {
+        format!("+{hub_pen_min}m station transfer penalty")
+    } else {
+        "0m transfer penalty".to_string()
+    };
+    let (min_buf_f, max_wait_f) = same_feed_transfer_window(shard, tier);
+    let (min_buf_i, max_wait_i) = (min_buf_f as i64, max_wait_f as i64);
+    format!(
+        "Combined {mix_desc} using timed {min_buf_i}–{max_wait_i}m connections {hub_desc} ({pen_desc} included as a connection cushion)."
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -164,6 +164,79 @@ pub fn hub_transfer_penalty_min(distinct_service_count: usize) -> u8 {
     }
 }
 
+#[inline]
+pub fn is_valid_coord(lat: f64, lon: f64) -> bool {
+    lat.is_finite()
+        && lon.is_finite()
+        && (-90.0..=90.0).contains(&lat)
+        && (-180.0..=180.0).contains(&lon)
+        && !(lat.abs() < 1e-6 && lon.abs() < 1e-6)
+}
+
+#[inline]
+pub fn is_public_stop_name(name: &str) -> bool {
+    let up = name.to_ascii_uppercase();
+    !up.contains("NOT A PUBLIC STOP") && !up.contains("POCKET TRACK")
+}
+
+pub fn truncate_slug(base: &str, max_len: usize) -> String {
+    if max_len == 0 {
+        return String::new();
+    }
+    let mut end = base.len().min(max_len);
+    while end > 0 && !base.is_char_boundary(end) {
+        end -= 1;
+    }
+    let trimmed = base[..end].trim_end_matches('-');
+    if trimmed.is_empty() {
+        let fb = "line";
+        let fb_end = fb.len().min(max_len);
+        fb[..fb_end].to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+pub fn allocate_line_slug(raw_key: &str, used: &mut std::collections::HashSet<String>) -> String {
+    let base = crate::shard_eval::sanitize_lower_alnum_dash(raw_key);
+    let cand = truncate_slug(&base, 128);
+    if used.insert(cand.clone()) {
+        return cand;
+    }
+    let mut n = 2usize;
+    loop {
+        let suffix = format!("-{n}");
+        let max_base = 128usize.saturating_sub(suffix.len());
+        let prefix = truncate_slug(&base, max_base);
+        let next = format!("{prefix}{suffix}");
+        if used.insert(next.clone()) {
+            return next;
+        }
+        n += 1;
+    }
+}
+
+pub fn sanitize_service_id_key(s: &str) -> String {
+    let mut mapped = String::with_capacity(s.len());
+    let mut in_bad = false;
+    for ch in s.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+            mapped.push(ch);
+            in_bad = false;
+        } else if !in_bad {
+            mapped.push('-');
+            in_bad = true;
+        }
+    }
+    let trimmed = mapped.strip_prefix('-').unwrap_or(&mapped);
+    let trimmed = trimmed.strip_suffix('-').unwrap_or(trimmed);
+    if trimmed.is_empty() {
+        "line".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
