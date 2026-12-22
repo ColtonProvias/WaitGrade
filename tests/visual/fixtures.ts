@@ -1092,7 +1092,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       slug: 'ussfo-embr',
       name: 'SF Embarcadero',
       city: 'San Francisco',
-      citySlug: 'san-francisco-ca',
+      citySlug: 'ussfo',
       location: 'San Francisco, CA',
       region: 'bay-area',
       services: ['BART'],
@@ -1146,7 +1146,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       slug: 'ussfo-4th',
       name: 'San Francisco 4th & King Terminal',
       city: 'San Francisco',
-      citySlug: 'san-francisco-ca',
+      citySlug: 'ussfo',
       location: 'San Francisco, CA',
       region: 'bay-area',
       services: ['Caltrain'],
@@ -1231,7 +1231,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       slug: 'ussfo-sfo',
       name: 'SFO International Terminal',
       city: 'San Francisco',
-      citySlug: 'san-francisco-ca',
+      citySlug: 'ussfo',
       location: 'San Francisco, CA',
       region: 'bay-area',
       services: ['BART'],
@@ -1248,7 +1248,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       slug: 'usoak-12th',
       name: '12th St / Oakland City Center',
       city: 'Oakland',
-      citySlug: 'oakland-ca',
+      citySlug: 'usoak',
       location: 'Oakland, CA',
       region: 'bay-area',
       services: ['BART'],
@@ -1265,7 +1265,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       slug: 'usoak-19th',
       name: '19th St / Oakland',
       city: 'Oakland',
-      citySlug: 'oakland-ca',
+      citySlug: 'usoak',
       location: 'Oakland, CA',
       region: 'bay-area',
       services: ['BART'],
@@ -1282,7 +1282,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       slug: 'usoak-mcar',
       name: 'MacArthur',
       city: 'Oakland',
-      citySlug: 'oakland-ca',
+      citySlug: 'usoak',
       location: 'Oakland, CA',
       region: 'bay-area',
       services: ['BART'],
@@ -1299,7 +1299,7 @@ export const VISUAL_SITE_INDEX: SiteIndex = {
       slug: 'usoak-jls',
       name: 'Oakland Jack London Square Ferry & Rail',
       city: 'Oakland',
-      citySlug: 'oakland-ca',
+      citySlug: 'usoak',
       location: 'Oakland, CA',
       region: 'bay-area',
       services: ['Amtrak', 'San Francisco Bay Ferry'],
@@ -1964,7 +1964,7 @@ export const VISUAL_LOOKUP_TRIPS: readonly LookupTripPair[] =
   }));
 
 export const VISUAL_OAKLAND_STATIONS: SiteIndex['stations'] =
-  VISUAL_SITE_INDEX.stations.filter((s) => s.citySlug === 'oakland-ca');
+  VISUAL_SITE_INDEX.stations.filter((s) => s.citySlug === 'usoak');
 
 export const VISUAL_PLAYGROUND_STATIONS: readonly PlaygroundStationOption[] =
   VISUAL_SITE_INDEX.stations

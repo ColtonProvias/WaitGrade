@@ -187,7 +187,7 @@ jobs:
               "dist/client/sitemap.xml",
               "dist/client/index.html",
               "dist/client/agencies/index.html",
-              "dist/client/location/oakland-ca/index.html",
+              "dist/client/location/usoak/index.html",
               "dist/client/about/index.html",
               "dist/client/spec/index.html",
               "dist/client/design/index.html",

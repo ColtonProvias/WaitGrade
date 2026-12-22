@@ -230,7 +230,15 @@ _aliasCollisionChecks: {
 	}
 }
 
-// Every city referenced in feed defaultCity or stopCities must exist in cityLocodeMap,
+// Unique UN/LOCODE values across cityLocodeMap
+_cityLocodeOwners: {
+	for city, locode in cityLocodeMap {
+		(locode): city
+	}
+}
+
+// Every city referenced in feed defaultCity, stopCities, regional crosswalks,
+// or curated stations must exist in cityLocodeMap,
 // defaultLocode must match cityLocodeMap[defaultCity],
 // and stopCities must not reference alias stop IDs merged away by stopMerges
 _cityKeys: [for c, _ in cityLocodeMap {c}]
@@ -249,6 +257,18 @@ _stopCityChecks: {
 						"stop_city_not_alias:\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
 					}
 				}
+			}
+		}
+	}
+	for rKey, reg in allRegions {
+		for idx, cw in reg.crosswalks {
+			"crosswalk_city:\(rKey):\(idx)": true & list.Contains(_cityKeys, cw.city)
+		}
+	}
+	for cKey, cur in allCurated {
+		if cur.stations != _|_ {
+			for idx, st in cur.stations {
+				"curated_city:\(cKey):\(idx)": true & list.Contains(_cityKeys, st.city)
 			}
 		}
 	}

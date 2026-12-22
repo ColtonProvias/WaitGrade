@@ -224,6 +224,30 @@ def run_http_smoke(base_url: str) -> None:
             f"got {loc!r}"
         )
 
+    for legacy_loc, expected_target in (
+        ("/location/oakland-ca", "/location/usoak"),
+        ("/location/saint-j-r-me-qc", "/location/casjr"),
+    ):
+        redir_code, redir_hdrs = fetch_no_redirect(f"{base_url}{legacy_loc}")
+        assert redir_code == 301, (
+            f"Expected 301 on {legacy_loc}, got {redir_code}"
+        )
+        loc = redir_hdrs.get("location", "")
+        assert loc.endswith(expected_target), (
+            f"Expected Location ending with {expected_target} for "
+            f"{legacy_loc}, got {loc!r}"
+        )
+
+    for omitted_loc in ("/location/usamr", "/location/united-states"):
+        code, _hdrs, _body = fetch(f"{base_url}{omitted_loc}")
+        assert code == 404, f"Expected 404 on {omitted_loc}, got {code}"
+
+    sjr_code, _sjr_hdrs, sjr_body = fetch(f"{base_url}/location/casjr")
+    assert sjr_code == 200, f"Expected 200 on /location/casjr, got {sjr_code}"
+    assert "Saint-Jérôme" in sjr_body.decode("utf-8", errors="replace"), (
+        "Expected 'Saint-Jérôme' in /location/casjr HTML"
+    )
+
     html_routes = [
         "/",
         "/about",
@@ -242,9 +266,10 @@ def run_http_smoke(base_url: str) -> None:
         "/station/usnyc-gct",
         "/station/uschi-cus",
         "/station/uschi-clk",
-        "/location/oakland-ca",
-        "/location/new-york-ny",
-        "/location/millbrae-ca",
+        "/location/usoak",
+        "/location/usnyc",
+        "/location/usmlb",
+        "/location/casjr",
         "/trip/ussfo-embr/ussfo-daly",
         "/trip/ussjc-rdw/ussjc-mtv",
         "/trip/ussfo-powl/usoak-mcar",
@@ -428,8 +453,8 @@ def run_http_smoke(base_url: str) -> None:
     assert any("/station/ussfo-mlbr" in u for u in sm_locs), (
         "Expected /station/ussfo-mlbr inside /sitemap.xml"
     )
-    assert any("/location/oakland-ca" in u for u in sm_locs), (
-        "Expected /location/oakland-ca inside /sitemap.xml"
+    assert any("/location/usoak" in u for u in sm_locs), (
+        "Expected /location/usoak inside /sitemap.xml"
     )
     assert any("/agency/caltrain" in u for u in sm_locs), (
         "Expected /agency/caltrain inside /sitemap.xml"
@@ -1026,7 +1051,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         near_route,
         "/explore",
         "/station/ussfo-mlbr",
-        "/location/oakland-ca",
+        "/location/usoak",
         "/trip/ussfo-embr/ussfo-daly",
         "/about",
         "/spec",
@@ -1386,7 +1411,7 @@ def verify_mobile_and_forced_colors(
         "/explore",
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
-        "/location/oakland-ca",
+        "/location/usoak",
         "/design",
         "/about",
         "/agencies",
@@ -1583,7 +1608,7 @@ def verify_mobile_and_forced_colors(
         near_route,
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
-        "/location/oakland-ca",
+        "/location/usoak",
         "/agencies",
         "/agency/caltrain",
         "/line/caltrain/mainline",
@@ -2060,7 +2085,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     page.wait_for_selector(".sb-other-prominent", timeout=10000)
     assert "OTHER REACHABLE STATIONS" in page.inner_text(".sb-other-prominent")
 
-    page.goto(f"{base_url}/location/oakland-ca", wait_until="networkidle")
+    page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
     loc_text = page.inner_text("body")
     assert "Explore all" in loc_text, (
         "Expected 'Explore all [Region]' link on /location/*"
@@ -2741,7 +2766,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/station/ussfo-mlbr",
             "/station/ussjc-snv",
             "/station/usnyc-tsq",
-            "/location/oakland-ca",
+            "/location/usoak",
             "/trip/ussfo-embr/ussfo-daly",
             "/trip/usnyc-tsq/usnyc-usq",
             "/trip/jpkyo-kyo/jptyo-tyo",
@@ -3021,8 +3046,8 @@ def run_browser_e2e(base_url: str) -> None:
         sb_legend = page.locator(".sb-legend-row").inner_text()
         assert "~2\u00d7 avg wait" in sb_legend, sb_legend
         assert "\u00bd" not in sb_legend, sb_legend
-        assert page.locator('a[href="/location/millbrae-ca"]').count() >= 1, (
-            "Missing /location/millbrae-ca link on Millbrae station page"
+        assert page.locator('a[href="/location/usmlb"]').count() >= 1, (
+            "Missing /location/usmlb link on Millbrae station page"
         )
         expanded_btns = page.locator('button[aria-expanded="true"]')
         assert expanded_btns.count() == 0, (
@@ -3046,8 +3071,8 @@ def run_browser_e2e(base_url: str) -> None:
             f"Unexpected 'From ' branch direction label: {branch_labels!r}"
         )
 
-        # Location page: /location/oakland-ca
-        page.goto(f"{base_url}/location/oakland-ca", wait_until="networkidle")
+        # Location page: /location/usoak
+        page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
         oakland_links = page.locator('a[href^="/station/usoak-"]')
         assert oakland_links.count() >= 9, (
             f"Expected >= 9 Oakland station links, got {oakland_links.count()}"
@@ -3280,8 +3305,8 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         page: Active desktop Playwright page.
         base_url: Base origin of the running WaitGrade server.
     """
-    # 1. Location scorecard on /location/oakland-ca (with /near link)
-    page.goto(f"{base_url}/location/oakland-ca", wait_until="networkidle")
+    # 1. Location scorecard on /location/usoak (with /near link)
+    page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
     scorecard = page.locator(".loc-scorecard")
     sync_api.expect(scorecard).to_be_visible()
     sc_text = scorecard.inner_text()
@@ -3292,7 +3317,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert near_link.count() == 1, "Expected 1 /near link on location page"
     near_href = near_link.get_attribute("href") or ""
     assert "region=bay-area" in near_href and "city=Oakland" in near_href, (
-        f"Unexpected /near href on /location/oakland-ca: {near_href!r}"
+        f"Unexpected /near href on /location/usoak: {near_href!r}"
     )
     assert "(highest-graded corridor per station)" in sc_text, (
         f"Missing highest-graded corridor disclosure in scorecard: {sc_text!r}"
@@ -3315,14 +3340,14 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         "Missing grade distribution bar in LocationScorecard"
     )
     assert scorecard.locator("a.loc-spotlight-row").count() >= 2, (
-        "Expected spotlight station links on /location/oakland-ca"
+        "Expected spotlight station links on /location/usoak"
     )
     more_btn_text = page.locator(".dir-more-btn").inner_text()
     assert "+24 more" not in more_btn_text and "remaining" in more_btn_text, (
         f"Expected exact remaining count on Oakland btn: {more_btn_text!r}"
     )
 
-    page.goto(f"{base_url}/location/edmonds-wa", wait_until="networkidle")
+    page.goto(f"{base_url}/location/usedm", wait_until="networkidle")
     assert page.locator(".loc-scorecard .loc-drop-pill.is-mild").count() >= 1, (
         "Expected neutral .is-mild pill for 1-tier A->C weekend drops"
     )
