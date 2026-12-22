@@ -19,6 +19,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Reject catch-all filenames
+        run: |
+          if MATCHES=$(git ls-files | grep -iE '(^|/)(utils?|helpers?|common|misc|shared)(\.[^/]+)?$'); then
+            echo "::error::Catch-all filenames are disallowed. Rename each file below to a domain-specific name matching what it owns:"
+            printf '%s\n' "$MATCHES"
+            exit 1
+          fi
+
       - name: Setup Node.js 22
         uses: actions/setup-node@v7
         with:
