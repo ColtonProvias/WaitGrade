@@ -429,7 +429,7 @@ function renderCase(caseId: string, dropdown: boolean) {
             feedGraph={VISUAL_SITE_INDEX.feedGraph}
             feedMeta={VISUAL_SITE_INDEX.feedMeta}
             originCity="San Francisco"
-            originCitySlug="san-francisco-ca"
+            originCitySlug="ussfo"
             destCity="Daly City"
             destCitySlug="daly-city-ca"
             recentChange={{dir: 'up', date: '2026-06-15'}}
