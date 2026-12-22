@@ -614,6 +614,35 @@ representative weekday/weekend departure distributions, station stop metadata,
 and segment runtimes—allow curated global benchmarks (Tokaido Shinkansen) to sit
 transparently beside GTFS feeds.
 
+### 9.3 Two-Layer Entity ID & Alias Standard
+
+WaitGrade separates immutable entity identity from mutable display names and
+upstream feed codes (locked in
+[ADR 0010](adr/0010-two-layer-transit-id-architecture.md)):
+
+- **Layer 1 (Canonical Identity & Public URLs):** Every metro, agency, line, and
+  station carries an opaque 128-bit **UUIDv4** encoded in 26-character lowercase
+  **Crockford Base32** (`^[0-9a-hjkmnp-tv-z]{26}$`, unpadded, MSB-first with two
+  zero trailing bits) stored in a split append-only registry
+  ([ADR 0012](adr/0012-split-cue-and-r2-capnp-entity-registry.md)): human-authored
+  metros and agencies in pure CUE under `config/registry/`, and compiler-owned
+  lines and stations in Cap'n Proto (`schemas/registry.capnp` →
+  `v1/registry.capnp.bin` on R2). Public entity pages use opaque canonical routes
+  with no mutable slugs: `/station/<id>`, `/agency/<id>`, `/line/<id>`, and
+  `/trip/<originId>/<destId>`. Canonical IDs are minted strictly inside the Rust
+  compiler; web and Worker runtimes only parse and validate using pinned
+  libraries (`data-encoding` in Rust, `@scure/base` in TypeScript).
+- **Layer 2 (Namespaced Lookup Aliases & `301` Compatibility):** Human-readable
+  names, operator/line codes (e.g., JR `JY01`), UN/LOCODE short codes, and
+  upstream `gtfs_stop` keys (`<feedId>:<stopId>`) live strictly as namespaced
+  `(namespace, value)` aliases pointing to canonical IDs. Upstream `stop_id`
+  rotations reconcile spatially by coordinates and normalized name without
+  changing canonical identity, and legacy slug URLs (`/station/<legacy>`,
+  `/agency/<feedId>`, `/line/<feedId>/<lineSlug>`, `/trip/<legacy>/<legacy>`)
+  resolve via runtime `301` redirects to their canonical UUID paths while JSON
+  and badge endpoints resolve both canonical IDs and legacy aliases
+  transparently.
+
 ---
 
 ## 10. Open Decisions to Lock Before v1.0

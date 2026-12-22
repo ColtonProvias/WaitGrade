@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 capnp = "0.20"
+data-encoding = "=2.11.1"
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 

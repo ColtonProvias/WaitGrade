@@ -628,7 +628,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           tier: s.tier,
           category: 'station',
           kind: s.kind,
-          title: `${s.name} (${s.code})`,
+          title: s.name,
           agency: s.services.join(' & '),
           region: s.region,
           period: s.period ? s.period.toUpperCase() : '',
@@ -770,7 +770,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
     const badge = kindBadgeMeta(s.kind);
     const periodLabel = s.period === 'we' ? 'WE' : 'WD';
     const deltaText = formatDeltaHEff(s.deltaHEff);
-    const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} (${s.code}) changed ${periodLabel} ${s.before ?? '—'} → ${s.after ?? '—'}${s.prevHEff !== null && s.prevHEff !== undefined && s.nextHEff !== null && s.nextHEff !== undefined ? ` (~${s.prevHEff.toFixed(1)}m → ~${s.nextHEff.toFixed(1)}m eff., ${s.driverDay ?? 'weekday'})` : ''}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
+    const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} changed ${periodLabel} ${s.before ?? '—'} → ${s.after ?? '—'}${s.prevHEff !== null && s.prevHEff !== undefined && s.nextHEff !== null && s.nextHEff !== undefined ? ` (~${s.prevHEff.toFixed(1)}m → ~${s.nextHEff.toFixed(1)}m eff., ${s.driverDay ?? 'weekday'})` : ''}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
 
     return (
       <article key={s.id} class="web-card changes-event-card">
@@ -779,10 +779,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
             <span class={`changes-kind-pill is-${badge.tone}`}>
               {badge.label}
             </span>
-            <span class="station-code-pill">
-              {s.code}
-              {s.period ? ` · ${periodLabel}` : ''}
-            </span>
+            {s.period && <span class="station-code-pill">{periodLabel}</span>}
             <TriggerPill trigger={s.trigger} />
           </div>
           {s.before && s.after && (

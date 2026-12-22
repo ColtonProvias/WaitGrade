@@ -99,7 +99,6 @@ export function renderLineBadge(line: StationServiceLine, small = false) {
 export function StationLineCard({
   item: {line, branches, uniqueStopCount, bestRow},
   stationName,
-  stationCode,
   stationSlug,
   indexedSet,
   isOpen,
@@ -350,11 +349,6 @@ export function StationLineCard({
                 </div>
               </div>
             </div>
-            {stationCode && (
-              <span class="station-code-pill sb-current-code">
-                {stationCode}
-              </span>
-            )}
           </div>
 
           {afterBranches.map((br, bIdx) =>

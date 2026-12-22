@@ -1462,7 +1462,6 @@ export function NearExplorer({
           <div class="near-stop-info">
             <div class="near-stop-title-row">
               <strong class="near-stop-name">{stop.name}</strong>
-              <span class="station-code-pill">{stop.code}</span>
             </div>
             <div class="near-stop-services">
               <span class="near-stop-modes">

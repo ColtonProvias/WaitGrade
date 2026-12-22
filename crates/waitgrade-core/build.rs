@@ -22,25 +22,29 @@ fn resolve_input(raw: &str) -> PathBuf {
     direct.to_path_buf()
 }
 
-fn main() {
-    println!("cargo:rerun-if-env-changed=CAPNP");
-    println!("cargo:rerun-if-env-changed=WAITGRADE_CAPNP_SCHEMA");
-    println!("cargo:rerun-if-env-changed=WAITGRADE_PREGENERATED_CAPNP_RS");
+fn compile_schema(
+    schema_env: &str,
+    default_rel: &str,
+    pregen_env: &str,
+    out_filename: &str,
+    out_dir: &Path,
+) {
+    println!("cargo:rerun-if-env-changed={schema_env}");
+    println!("cargo:rerun-if-env-changed={pregen_env}");
 
-    let schema_path = match env::var("WAITGRADE_CAPNP_SCHEMA") {
+    let schema_path = match env::var(schema_env) {
         Ok(raw) if !raw.trim().is_empty() => resolve_input(raw.trim()),
-        _ => PathBuf::from("../../schemas/schedule_shard.capnp"),
+        _ => PathBuf::from(default_rel),
     };
     println!("cargo:rerun-if-changed={}", schema_path.display());
 
-    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR must be set"));
-    let target = out_dir.join("schedule_shard_capnp.rs");
+    let target = out_dir.join(out_filename);
 
-    if let Ok(pregen) = env::var("WAITGRADE_PREGENERATED_CAPNP_RS") {
+    if let Ok(pregen) = env::var(pregen_env) {
         let trimmed = pregen.trim();
         if !trimmed.is_empty() {
             fs::copy(resolve_input(trimmed), &target)
-                .expect("copy pregenerated schedule_shard_capnp.rs");
+                .unwrap_or_else(|e| panic!("copy pregenerated {out_filename}: {e}"));
             return;
         }
     }
@@ -57,5 +61,25 @@ fn main() {
     }
     cmd.file(&schema_path)
         .run()
-        .expect("compiling schemas/schedule_shard.capnp");
+        .unwrap_or_else(|e| panic!("compiling {}: {e}", schema_path.display()));
+}
+
+fn main() {
+    println!("cargo:rerun-if-env-changed=CAPNP");
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR must be set"));
+
+    compile_schema(
+        "WAITGRADE_CAPNP_SCHEMA",
+        "../../schemas/schedule_shard.capnp",
+        "WAITGRADE_PREGENERATED_CAPNP_RS",
+        "schedule_shard_capnp.rs",
+        &out_dir,
+    );
+    compile_schema(
+        "WAITGRADE_REGISTRY_CAPNP_SCHEMA",
+        "../../schemas/registry.capnp",
+        "WAITGRADE_PREGENERATED_REGISTRY_CAPNP_RS",
+        "registry_capnp.rs",
+        &out_dir,
+    );
 }

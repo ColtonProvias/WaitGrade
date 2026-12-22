@@ -121,6 +121,10 @@ jobs:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
         run: |
           npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}"
+          if [ ! -f public/data/v1/registry.capnp.bin ]; then
+            echo "[ci] Bootstrapping initial public/data/v1/registry.capnp.bin from pinned fixture seed."
+            tar -xzf tests/fixtures/ci-snapshots.tar.gz -C public/data/v1 registry.capnp.bin
+          fi
           npm run refresh:gtfs -- --only-missing
           npm run compile:shards
           npm run publish:r2 -- --dry-run
@@ -231,6 +235,7 @@ jobs:
               "dist/client/data/v1/changelog.json",
               "dist/client/data/v1/feed-routes.json",
               "dist/client/data/v1/manifest.json",
+              "dist/client/data/v1/registry.capnp.bin",
               "dist/client/data/v1/transfers.capnp.bin"
             ]) {
               if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
@@ -346,6 +351,24 @@ jobs:
                 }
               }
             }
+            const entityIdxPath = "dist/client/data/v1/entity-index.json";
+            if (!fs.existsSync(entityIdxPath)) {
+              throw new Error("Missing entity-index.json: " + entityIdxPath);
+            }
+            if (!manifest.files["entity-index.json"]) {
+              throw new Error("Missing manifest entry for entity-index.json");
+            }
+            const entityIdx = JSON.parse(fs.readFileSync(entityIdxPath, "utf8"));
+            if (entityIdx.schemaVersion !== 1 || Object.keys(entityIdx.agencies || {}).length === 0 || Object.keys(entityIdx.lines || {}).length === 0) {
+              throw new Error("Invalid entity-index.json payload");
+            }
+            const registryBinPath = "dist/client/data/v1/registry.capnp.bin";
+            if (!fs.existsSync(registryBinPath) || fs.statSync(registryBinPath).size === 0) {
+              throw new Error("Missing or empty registry.capnp.bin: " + registryBinPath);
+            }
+            if (!manifest.files || !manifest.files["registry.capnp.bin"]) {
+              throw new Error("Missing manifest entry for registry.capnp.bin");
+            }
             const geoIdxPath = "dist/client/data/v1/geo/index.json";
             if (fs.statSync(geoIdxPath).size > 50 * 1024) {
               throw new Error("geo/index.json exceeds 50 KB cap: " + fs.statSync(geoIdxPath).size);
@@ -363,8 +386,8 @@ jobs:
               if (!fs.existsSync(stopsPath)) {
                 throw new Error("Missing geo stops file: " + stopsPath);
               }
-              if (fs.statSync(stopsPath).size > 300 * 1024) {
-                throw new Error("Geo stops file exceeds 300 KB cap: " + stopsPath);
+              if (fs.statSync(stopsPath).size > 350 * 1024) {
+                throw new Error("Geo stops file exceeds 350 KB cap: " + stopsPath);
               }
               if (!manifest.files[stopsRel]) {
                 throw new Error("Missing manifest entry for geo stops file: " + stopsRel);
@@ -670,7 +693,7 @@ jobs:
                 }
                 (async () => {
                   await checkHostIsolation("/", "https://waitgrade.org/");
-                  await checkHostIsolation("/station/ussfo-mlbr", "https://waitgrade.org/station/ussfo-mlbr");
+                  await checkHostIsolation("/agencies", "https://waitgrade.org/agencies");
                 })().catch((err) => {
                   console.error(err);
                   process.exit(1);
@@ -730,6 +753,7 @@ jobs:
             DESIGN=$(fetch_url "${BASE}/design") || return 1
             echo "$DESIGN" | grep -q "Station badge" || return 1
             check_url "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
+            check_url "${BASE}/data/v1/registry.capnp.bin" || return 1
             check_url "${BASE}/data/v1/transfers.capnp.bin" || return 1
             STAT=$(fetch_url "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT" || return 1

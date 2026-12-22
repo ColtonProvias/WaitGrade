@@ -20,6 +20,7 @@ import type {
   ClientSiteStation,
   DisplayGrade,
   DistanceTier,
+  EntityIndex,
   GeoIndex,
   GeoRegionMeta,
   GeoRegionPlacesFile,
@@ -1522,6 +1523,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
   regions: [
     {
       id: 'bay-area',
+      entityId: '00000000010010000000000004',
       label: 'Bay Area',
       country: 'US',
       order: 2,
@@ -1531,6 +1533,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'nyc',
+      entityId: '00000000010010000000000008',
       label: 'NYC Metro',
       country: 'US',
       order: 1,
@@ -1540,6 +1543,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'philadelphia',
+      entityId: '0000000001001000000000000c',
       label: 'Philadelphia',
       country: 'US',
       order: 6,
@@ -1549,6 +1553,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'national',
+      entityId: '0000000001001000000000000g',
       label: 'US National',
       country: 'US',
       order: 11,
@@ -1558,6 +1563,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'japan',
+      entityId: '0000000001001000000000000m',
       label: 'Japan',
       country: 'JP',
       order: 12,
@@ -1569,6 +1575,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
   feeds: [
     {
       id: 'bart',
+      entityId: '0000000001001000000000000r',
       name: 'BART',
       agencyName: 'San Francisco Bay Area Rapid Transit District',
       region: 'bay-area',
@@ -1608,6 +1615,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'caltrain',
+      entityId: '0000000001001000000000000w',
       name: 'Caltrain',
       agencyName: 'Peninsula Corridor Joint Powers Board',
       region: 'bay-area',
@@ -1646,6 +1654,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'mta-subway',
+      entityId: '00000000010010000000000010',
       name: 'NYC Subway',
       agencyName: 'MTA New York City Transit',
       region: 'nyc',
@@ -1684,6 +1693,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'amtrak',
+      entityId: '00000000010010000000000014',
       name: 'Amtrak',
       agencyName: 'National Railroad Passenger Corporation',
       region: 'national',
@@ -1722,6 +1732,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
     },
     {
       id: 'sf-bay-ferry',
+      entityId: '00000000010010000000000018',
       name: 'San Francisco Bay Ferry',
       agencyName: 'Water Emergency Transportation Authority',
       region: 'bay-area',
@@ -1762,6 +1773,7 @@ export const VISUAL_AGENCIES: AgenciesDirectoryData = {
   curated: [
     {
       id: 'tokaido-shinkansen',
+      entityId: '0000000001001000000000001c',
       datasetName: 'Tokaido Shinkansen',
       agencyName: 'Central Japan Railway Company (JR Central)',
       region: 'japan',
@@ -2418,6 +2430,7 @@ const CALTRAIN_MAINLINE_STOPS: LineStopGradeRow[] = CALTRAIN_CORRIDOR_STOPS.map(
 );
 
 const CALTRAIN_MAINLINE_SUMMARY: AgencyLineSummary = {
+  entityId: '0000000001001000000000001g',
   lineSlug: 'mainline',
   shortName: 'Mainline',
   longName: 'SF ↔ San Jose ↔ Gilroy',
@@ -2457,6 +2470,7 @@ export const VISUAL_AGENCY_REPORTS: Readonly<
   Record<string, AgencyReportSnapshot>
 > = {
   caltrain: {
+    entityId: '0000000001001000000000000w',
     feedId: 'caltrain',
     name: 'Caltrain',
     agencyName: 'Peninsula Corridor Joint Powers Board',
@@ -2496,6 +2510,8 @@ export const VISUAL_AGENCY_REPORTS: Readonly<
 export const VISUAL_LINE_REPORTS: Readonly<Record<string, LineReportSnapshot>> =
   {
     caltrain__mainline: {
+      entityId: '0000000001001000000000001g',
+      agencyEntityId: '0000000001001000000000000w',
       feedId: 'caltrain',
       name: 'Caltrain',
       agencyName: 'Peninsula Corridor Joint Powers Board',
@@ -2811,4 +2827,37 @@ export const VISUAL_GEO_INDEX: GeoIndex = {
     '156': 'national',
   },
   fsa1ToRegions: {},
+};
+
+export const VISUAL_ENTITY_INDEX: EntityIndex = {
+  schemaVersion: 1,
+  agencies: Object.fromEntries(
+    [...VISUAL_AGENCIES.feeds, ...VISUAL_AGENCIES.curated].map((a) => [
+      a.entityId,
+      {feedId: a.id, aliases: [a.id]},
+    ]),
+  ),
+  agencyAliases: Object.fromEntries(
+    [...VISUAL_AGENCIES.feeds, ...VISUAL_AGENCIES.curated].map((a) => [
+      a.id,
+      a.entityId,
+    ]),
+  ),
+  lines: Object.fromEntries(
+    Object.values(VISUAL_LINE_REPORTS).map((l) => [
+      l.entityId,
+      {
+        feedId: l.feedId,
+        lineSlug: l.lineSlug,
+        agencyId: l.agencyEntityId,
+        aliases: [`${l.feedId}/${l.lineSlug}`],
+      },
+    ]),
+  ),
+  lineAliases: Object.fromEntries(
+    Object.values(VISUAL_LINE_REPORTS).map((l) => [
+      `${l.feedId}/${l.lineSlug}`,
+      l.entityId,
+    ]),
+  ),
 };

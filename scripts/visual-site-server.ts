@@ -15,6 +15,7 @@ import {
   VISUAL_AGENCY_REPORTS,
   VISUAL_CHANGELOG,
   VISUAL_CLIENT_SITE_INDEX,
+  VISUAL_ENTITY_INDEX,
   VISUAL_FIXED_NOW_ISO,
   VISUAL_GEO_INDEX,
   VISUAL_GEO_PLACES,
@@ -55,6 +56,7 @@ function writeVisualDataFixtures(visualDataDir: string): void {
   mkdirSync(visualDataDir, {recursive: true});
 
   writeJsonFile(join(visualDataDir, 'index.json'), VISUAL_SITE_INDEX);
+  writeJsonFile(join(visualDataDir, 'entity-index.json'), VISUAL_ENTITY_INDEX);
   writeJsonFile(
     join(visualDataDir, 'client-index.json'),
     VISUAL_CLIENT_SITE_INDEX,

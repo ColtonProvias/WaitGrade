@@ -588,7 +588,7 @@ export function buildAgencyLinesCsv(
     line.isWeekendCliff ? 'Yes' : 'No',
     line.isPartWeek ? 'Yes' : 'No',
     snapshotDates,
-    `${siteOrigin}/line/${encodeURIComponent(report.feedId)}/${encodeURIComponent(line.lineSlug)}`,
+    `${siteOrigin}/line/${encodeURIComponent(line.entityId)}`,
   ]);
   return buildCsv(headers, rows);
 }
@@ -599,7 +599,7 @@ export function buildLineStopsCsv(
   siteOrigin = 'https://waitgrade.org',
 ): string {
   const snapshotDates = `WD ${line.dates.weekday}; Sat ${line.dates.saturday}; Sun ${line.dates.sunday}`;
-  const lineUrl = `${siteOrigin}/line/${encodeURIComponent(line.feedId)}/${encodeURIComponent(line.lineSlug)}`;
+  const lineUrl = `${siteOrigin}/line/${encodeURIComponent(line.entityId)}`;
   const headers = [
     'Feed_ID',
     'Agency',

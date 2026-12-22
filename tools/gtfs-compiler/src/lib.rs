@@ -5,3 +5,5 @@ pub mod assemble;
 pub mod calendar;
 pub mod config;
 pub mod gtfs;
+pub mod registry;
+pub mod registry_guard;

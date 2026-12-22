@@ -2,17 +2,23 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
 import {getSiteIndex, getTripSnapshot} from '../data/local.js';
+import {resolveStationInIndex} from '../data/edge-aliases.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {transitFirstLast} from '../design-system/tokens.js';
 
 export const prerender = true;
-const feedCount = Object.keys(getSiteIndex().feedMeta ?? {}).length;
+const siteIndex = getSiteIndex();
+const feedCount = Object.keys(siteIndex.feedMeta ?? {}).length;
 
 function requireTrip(origin: string, dest: string) {
-  const trip = getTripSnapshot(origin, dest);
+  const originSlug = resolveStationInIndex(siteIndex, origin)?.slug ?? origin;
+  const destSlug = resolveStationInIndex(siteIndex, dest)?.slug ?? dest;
+  const trip = getTripSnapshot(originSlug, destSlug);
   if (!trip) {
-    throw new Error(`Missing trip snapshot ${origin} -> ${dest}`);
+    throw new Error(
+      `Missing trip snapshot ${origin} (${originSlug}) -> ${dest} (${destSlug})`,
+    );
   }
   return trip;
 }
@@ -28,6 +34,7 @@ const mlbrEmbr = requireTrip('ussfo-mlbr', 'ussfo-embr');
 const nypPhl = requireTrip('usnyc-nyp', 'usphl-phl');
 const mlbrPalo = requireTrip('ussfo-mlbr', 'ussjc-pao');
 const mlbrBway = requireTrip('ussfo-mlbr', 'ussfo-bway');
+const tokyoHref = `/trip/${tokyoTrip.originSlug}/${tokyoTrip.destSlug}`;
 
 const wdDaly = dalyTrip.combined.weekday;
 const satDaly = dalyTrip.combined.saturday;
@@ -125,7 +132,7 @@ function fmtWait(h: number | null): string {
 }
 const examples = [
   {
-    href: '/trip/jptyo-tyo/jposa-sos',
+    href: tokyoHref,
     trip: 'Tokyo → Shin-Osaka',
     meta: `${Math.round(tokyoTrip.distanceKm)} km · Inter-City`,
     wait: `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
@@ -138,7 +145,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/ussfo-embr/ussfo-daly',
+    href: `/trip/${dalyTrip.originSlug}/${dalyTrip.destSlug}`,
     trip: 'Embarcadero → Daly City',
     meta: `${Math.round(dalyTrip.distanceKm)} km · Urban`,
     wait: `${fmtWait(dalyTrip.combined.summary.weekdayHEff)} / ${fmtWait(dalyTrip.combined.summary.weekendHEff)}`,
@@ -150,7 +157,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/ussfo-mlbr/ussfo-embr',
+    href: `/trip/${mlbrEmbr.originSlug}/${mlbrEmbr.destSlug}`,
     trip: 'Millbrae → SF Embarcadero',
     meta: `${Math.round(mlbrEmbr.distanceKm)} km · Regional`,
     wait: `${fmtWait(mlbrEmbr.combined.summary.weekdayHEff)} / ${fmtWait(mlbrEmbr.combined.summary.weekendHEff)}`,
@@ -162,7 +169,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/usnyc-nyp/usphl-phl',
+    href: `/trip/${nypPhl.originSlug}/${nypPhl.destSlug}`,
     trip: 'NY Moynihan → Philadelphia',
     meta: `${Math.round(nypPhl.distanceKm)} km · Inter-City`,
     wait: `${fmtWait(nypPhl.combined.summary.weekdayHEff)} / ${fmtWait(nypPhl.combined.summary.weekendHEff)}`,
@@ -174,7 +181,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/ussfo-mlbr/ussjc-pao',
+    href: `/trip/${mlbrPalo.originSlug}/${mlbrPalo.destSlug}`,
     trip: 'Millbrae → Palo Alto',
     meta: `${Math.round(mlbrPalo.distanceKm)} km · Regional`,
     wait: `${fmtWait(mlbrPalo.combined.summary.weekdayHEff)} / ${fmtWait(mlbrPalo.combined.summary.weekendHEff)}`,
@@ -186,7 +193,7 @@ const examples = [
     }),
   },
   {
-    href: '/trip/ussfo-mlbr/ussfo-bway',
+    href: `/trip/${mlbrBway.originSlug}/${mlbrBway.destSlug}`,
     trip: 'Millbrae → Broadway*',
     meta: `${Math.round(mlbrBway.distanceKm)} km · Urban`,
     wait: `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
@@ -345,7 +352,7 @@ const examples = [
           <div class="about-subpanel">
             <div class="about-corridor-head">
               <div>
-                <a href="/trip/jptyo-tyo/jposa-sos" class="about-corridor-link">
+                <a href={tokyoHref} class="about-corridor-link">
                   Tokyo → Shin-Osaka
                 </a>
                 <span class="about-corridor-meta">
@@ -366,7 +373,7 @@ const examples = [
             <div class="grid-3col">
               {tokyoTrip.tiers.map((tier) => (
                 <a
-                  href={`/trip/jptyo-tyo/jposa-sos?service=${tier.slug}`}
+                  href={`${tokyoHref}?service=${tier.slug}`}
                   class="about-tier-link"
                 >
                   <div>

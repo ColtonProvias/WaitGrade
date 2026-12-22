@@ -8,8 +8,10 @@ import {
   canonicalRedirectResponse,
   isValidSlug,
   loadEdgeAgencies,
+  loadEdgeEntityIndex,
   loadEdgeFeedState,
   loadEdgeIndex,
+  resolveAgencyInEntityIndex,
   safeDecodeParam,
 } from '../../data/edge.js';
 import {loadEdgeAgencyReport} from '../../data/edge-storage.js';
@@ -20,22 +22,39 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 export const prerender = false;
 
 const {feedId} = Astro.params;
-const rawFeed = (feedId ?? '').trim();
-const cleanFeed = safeDecodeParam(rawFeed).toLowerCase();
-const validSlug = isValidSlug(cleanFeed);
+const rawParam = (feedId ?? '').trim();
+const decodedParam = safeDecodeParam(rawParam);
+const cleanParam = decodedParam.toLowerCase();
 
-const [rawReport, index, agencies, feedState] = await Promise.all([
-  validSlug
-    ? loadEdgeAgencyReport(Astro.request, cleanFeed)
-    : Promise.resolve(null),
+const [entityIndex, index, agencies, feedState] = await Promise.all([
+  loadEdgeEntityIndex(Astro.request),
   loadEdgeIndex(Astro.request),
   loadEdgeAgencies(Astro.request),
   loadEdgeFeedState(Astro.request),
 ]);
 
-if (rawReport && rawFeed !== rawReport.feedId) {
+const resolvedAgency =
+  entityIndex && decodedParam
+    ? resolveAgencyInEntityIndex(entityIndex, decodedParam)
+    : null;
+const directoryMatch =
+  !resolvedAgency && cleanParam
+    ? agencies?.feeds.find(
+        (f) => f.entityId === cleanParam || f.id === cleanParam,
+      )
+    : undefined;
+const targetFeedId = resolvedAgency?.feedId ?? directoryMatch?.id ?? cleanParam;
+const validSlug = isValidSlug(targetFeedId);
+
+const rawReport = validSlug
+  ? await loadEdgeAgencyReport(Astro.request, targetFeedId)
+  : null;
+
+const canonicalEntityId =
+  resolvedAgency?.entityId ?? directoryMatch?.entityId ?? rawReport?.entityId;
+if (rawReport && canonicalEntityId && rawParam !== canonicalEntityId) {
   return canonicalRedirectResponse(
-    `/agency/${encodeURIComponent(rawReport.feedId)}${Astro.url.search}`,
+    `/agency/${encodeURIComponent(canonicalEntityId)}${Astro.url.search}`,
   );
 }
 
@@ -58,7 +77,8 @@ const report = rawReport
     }
   : null;
 
-const isDataUnavailable = index === null && agencies === null;
+const isDataUnavailable =
+  index === null && agencies === null && entityIndex === null;
 const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,
@@ -68,6 +88,7 @@ const notModified = await applySnapshotPageHeaders(
     ? JSON.stringify({
         k: 'agency',
         g: index?.generatedAt ?? agencies?.generatedAt ?? '',
+        id: report.entityId,
         f: report.feedId,
         dates: report.dates,
         h: report.health?.updatedAt ?? report.health?.compiledAt ?? null,
@@ -79,8 +100,10 @@ if (notModified) {
 }
 
 const curatedMatch =
-  !report && cleanFeed
-    ? agencies?.curated.find((c) => c.id === cleanFeed)
+  !report && (targetFeedId || cleanParam)
+    ? agencies?.curated.find(
+        (c) => c.id === targetFeedId || c.entityId === cleanParam,
+      )
     : undefined;
 
 const nowIsoRaw =
@@ -176,7 +199,7 @@ const exclusionNote = rawExcluded
           ) : (
             <>
               No agency report card was found for{' '}
-              <span class="mono">{cleanFeed || rawFeed || 'this URL'}</span>.
+              <span class="mono">{cleanParam || rawParam || 'this URL'}</span>.
               WaitGrade publishes line-level report cards for all 47 official
               fixed-route GTFS feeds.
             </>

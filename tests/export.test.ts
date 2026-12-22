@@ -444,6 +444,7 @@ describe('CSV and embed export helpers', () => {
 
   it('builds agency lines CSV and line stops CSV with formula neutralization and null handling', () => {
     const agencyReport: AgencyReportSnapshot = {
+      entityId: '0000000001001000000000000w',
       feedId: 'caltrain',
       name: 'Caltrain',
       agencyName: 'Caltrain',
@@ -471,6 +472,7 @@ describe('CSV and embed export helpers', () => {
       stationDistribution: {A: 0, B: 0, C: 0, D: 18, F: 11, dash: 2},
       lines: [
         {
+          entityId: '0000000001001000000000001g',
           lineSlug: 'mainline',
           shortName: 'Mainline',
           longName: '=HYPERLINK("https://evil.example","Main")',
@@ -503,6 +505,7 @@ describe('CSV and embed export helpers', () => {
           isPartWeek: true,
         },
         {
+          entityId: '0000000001001000000000001m',
           lineSlug: 'shuttle',
           shortName: 'Shuttle',
           color: '#005EA5',
@@ -547,7 +550,7 @@ describe('CSV and embed export helpers', () => {
       '"\'=HYPERLINK(""https://evil.example"",""Main"")"',
     );
     expect(agencyLines[1]).toContain(
-      'https://waitgrade.org/line/caltrain/mainline',
+      'https://waitgrade.org/line/0000000001001000000000001g',
     );
     expect(agencyLines[1]).toContain(',1.65,B,F,Yes,Yes,');
     expect(agencyLines[2]).toContain(',0,,C,C,No,No,');
@@ -560,6 +563,8 @@ describe('CSV and embed export helpers', () => {
     expect(filteredCsv.trim().split('\n')).toHaveLength(2);
 
     const lineReport: LineReportSnapshot = {
+      entityId: '0000000001001000000000001g',
+      agencyEntityId: '0000000001001000000000000w',
       feedId: 'caltrain',
       name: 'Caltrain',
       agencyName: 'Caltrain',

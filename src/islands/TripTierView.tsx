@@ -568,11 +568,7 @@ export function TripTierView({
         <div class="trip-header">
           <div class="trip-header-main">
             <div class="trip-header-meta">
-              <span class="mono">
-                {trip.originCode ?? trip.originSlug.toUpperCase()} →{' '}
-                {trip.destCode ?? trip.destSlug.toUpperCase()}
-              </span>{' '}
-              · {trip.tier} · {distText}
+              {trip.tier} · {distText}
               {headerRideSpan ? ` · ${headerRideSpan}` : ''} · Served by{' '}
               {trip.operators.join(' & ')}
               {(originCity && originCitySlug) || (destCity && destCitySlug) ? (

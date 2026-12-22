@@ -294,9 +294,6 @@ export function StationCombobox({
                         {detailLoc && (
                           <span class="lookup-option-loc">{detailLoc}</span>
                         )}
-                        <span class="tl-code tl-code--subtle">
-                          {st.code ?? st.slug.toUpperCase()}
-                        </span>
                       </span>
                     </button>
                   );

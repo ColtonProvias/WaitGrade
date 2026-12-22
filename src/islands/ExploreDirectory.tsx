@@ -694,8 +694,8 @@ export function ExploreDirectory({
         <div class="explore-search-row">
           <input
             type="search"
-            aria-label="Search stations, codes, cities, or transit agencies"
-            placeholder="Search station name, code (e.g. USSFO-MLBR, JPKYO-KYO), city, or agency..."
+            aria-label="Search station name, city, or agency"
+            placeholder="Search station name, city, or agency..."
             value={query}
             onInput={(e) => {
               setHasInteracted(true);
@@ -897,9 +897,7 @@ export function ExploreDirectory({
                             }),
                           }}
                         />
-                      ) : (
-                        <span class="explore-station-code">{st.code}</span>
-                      )}
+                      ) : null}
                     </div>
                     <div class="explore-station-loc">
                       {st.city}

@@ -469,12 +469,22 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
             for i in 0..view.num_stops() {
                 let st = view.stop(i);
                 let id = st.get_id().unwrap().to_str().unwrap();
+                let code = st
+                    .get_code()
+                    .ok()
+                    .and_then(|c| c.to_str().ok())
+                    .unwrap_or("");
                 let slug = st.get_slug().unwrap().to_str().unwrap();
                 let name = st.get_name().unwrap().to_str().unwrap();
-                if orig.is_none() && (id.eq_ignore_ascii_case(&o_key) || slug == o_key) {
+                let matches = |key: &str| {
+                    id.eq_ignore_ascii_case(key)
+                        || slug == key
+                        || (!code.is_empty() && code.eq_ignore_ascii_case(key))
+                };
+                if orig.is_none() && matches(&o_key) {
                     orig = Some((id.to_string(), slug.to_string(), name.to_string()));
                 }
-                if dest.is_none() && (id.eq_ignore_ascii_case(&d_key) || slug == d_key) {
+                if dest.is_none() && matches(&d_key) {
                     dest = Some((id.to_string(), slug.to_string(), name.to_string()));
                 }
                 if orig.is_some() && dest.is_some() {

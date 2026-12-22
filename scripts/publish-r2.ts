@@ -351,9 +351,17 @@ async function fetchRemoteManifest(
   }
 }
 
+/** Relative path of the canonical Cap'n Proto entity registry snapshot under `v1/`. */
+export const REGISTRY_BIN_REL_PATH = 'registry.capnp.bin';
+
+/** Relative prefix under `v1/` reserved for immutable registry backups (never pruned). */
+export const REGISTRY_HISTORY_PREFIX = 'registry-history/';
+
 const POINTER_FILE_PATHS = new Set([
   'index.json',
   'client-index.json',
+  'entity-index.json',
+  REGISTRY_BIN_REL_PATH,
   'agencies.json',
   'changelog.json',
   'feed-state.json',
@@ -364,7 +372,7 @@ const POINTER_FILE_PATHS = new Set([
 export interface PublishPhases {
   /** Shards, transfer graph, regional/geo bundles, station hubs, and trip snapshots uploaded in Phase 1. */
   dataFiles: string[];
-  /** Pointer manifests (`index.json`, `client-index.json`, `agencies.json`, `changelog.json`, `feed-state.json`, `geo/index.json`) uploaded in Phase 2. */
+  /** Pointer manifests (`index.json`, `client-index.json`, `entity-index.json`, `registry.capnp.bin`, `agencies.json`, `changelog.json`, `feed-state.json`, `geo/index.json`) uploaded in Phase 2. */
   pointerFiles: string[];
 }
 
@@ -380,6 +388,8 @@ export interface ExecutePublishPhasesOptions {
   deleteFile: (rel: string) => Promise<void>;
   /** Callback uploading `manifest.json` after all uploads and stale deletions finish. */
   uploadManifest: () => Promise<void>;
+  /** Optional hook executed after Phase 1 and before Phase 2 pointer rollout (for example immutable registry backup). */
+  beforePointerRollout?: () => Promise<void>;
   /** Maximum concurrent object puts/deletes per phase (default `8`). */
   concurrency?: number;
 }
@@ -390,6 +400,41 @@ export interface ExecutePublishPhasesOptions {
  */
 function compareCodeUnits(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Returns `true` when `relPath` lives under an immutable protected R2 prefix
+ * (`registry-history/`) that Phase 3 stale-object pruning must never delete.
+ */
+export function isProtectedR2Path(relPath: string): boolean {
+  const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  return normalized.startsWith(REGISTRY_HISTORY_PREFIX);
+}
+
+/**
+ * Filters candidate stale R2 relative paths to exclude protected immutable prefixes
+ * such as `registry-history/`.
+ */
+export function filterPrunableR2Paths(relPaths: readonly string[]): string[] {
+  return relPaths.filter((rel) => !isProtectedR2Path(rel));
+}
+
+/**
+ * Builds the immutable `v1/`-relative R2 backup path for a changed `registry.capnp.bin`
+ * (`registry-history/<YYYY-MM-DD>-<sha12>.capnp.bin`).
+ */
+export function buildRegistryBackupRelPath(
+  sha256: string,
+  now: Date = new Date(),
+): string {
+  const dateUtc = now.toISOString().slice(0, 10);
+  const sha12 = sha256.trim().toLowerCase().slice(0, 12);
+  if (!/^[0-9a-f]{12}$/.test(sha12)) {
+    throw new Error(
+      `Invalid SHA-256 digest for registry backup path: ${sha256}`,
+    );
+  }
+  return `${REGISTRY_HISTORY_PREFIX}${dateUtc}-${sha12}.capnp.bin`;
 }
 
 /**
@@ -420,8 +465,9 @@ export function partitionPublishPhases(
 /**
  * Executes strict 3-phase R2 snapshot publishing:
  * Phase 1 uploads payload objects (shards, transfer graph, hubs, trips);
- * Phase 2 uploads pointer manifests (`index.json`, `feed-state.json`);
- * Phase 3 prunes stale objects and uploads `manifest.json` last.
+ * optional pre-pointer hook archives immutable `registry-history/` backups;
+ * Phase 2 uploads pointer manifests (`index.json`, `entity-index.json`, `registry.capnp.bin`, `feed-state.json`);
+ * Phase 3 prunes non-protected stale objects and uploads `manifest.json` last.
  */
 export async function executePublishPhases(
   opts: ExecutePublishPhasesOptions,
@@ -433,11 +479,15 @@ export async function executePublishPhases(
   if (dataFiles.length > 0) {
     await runWithConcurrency(dataFiles, concurrency, opts.uploadFile);
   }
+  if (opts.beforePointerRollout) {
+    await opts.beforePointerRollout();
+  }
   for (const rel of pointerFiles) {
     await opts.uploadFile(rel);
   }
-  if (opts.staleToDelete.length > 0) {
-    await runWithConcurrency(opts.staleToDelete, concurrency, opts.deleteFile);
+  const prunableStale = filterPrunableR2Paths(opts.staleToDelete);
+  if (prunableStale.length > 0) {
+    await runWithConcurrency(prunableStale, concurrency, opts.deleteFile);
   }
   await opts.uploadManifest();
 }
@@ -520,16 +570,28 @@ async function main(): Promise<void> {
         force: forceAll,
         forcePrune,
       });
+      const prunableDeletes = filterPrunableR2Paths(plan.toDelete);
       console.log(
-        `[publish-r2:dry-run] Diff vs remote: ${plan.toUpload.length} upload(s), ${plan.toDelete.length} stale deletion(s), ${plan.unchangedCount} unchanged.`,
+        `[publish-r2:dry-run] Diff vs remote: ${plan.toUpload.length} upload(s), ${prunableDeletes.length} stale deletion(s), ${plan.unchangedCount} unchanged.`,
       );
-      if (plan.toDelete.length > 0) {
-        const sample = plan.toDelete.slice(0, 20).join(', ');
+      if (
+        plan.toUpload.includes(REGISTRY_BIN_REL_PATH) &&
+        filesMap[REGISTRY_BIN_REL_PATH]
+      ) {
+        const backupRel = buildRegistryBackupRelPath(
+          filesMap[REGISTRY_BIN_REL_PATH].sha256,
+        );
         console.log(
-          `[publish-r2:dry-run] Stale objects preview (${Math.min(20, plan.toDelete.length)}/${plan.toDelete.length}): ${sample}`,
+          `[publish-r2:dry-run] Would archive immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
         );
       }
-      if (plan.pruneBlockedReason) {
+      if (prunableDeletes.length > 0) {
+        const sample = prunableDeletes.slice(0, 20).join(', ');
+        console.log(
+          `[publish-r2:dry-run] Stale objects preview (${Math.min(20, prunableDeletes.length)}/${prunableDeletes.length}): ${sample}`,
+        );
+      }
+      if (prunableDeletes.length > 0 && plan.pruneBlockedReason) {
         console.log(
           `[publish-r2:dry-run] Safety verdict: BLOCKED (${plan.pruneBlockedReason})`,
         );
@@ -553,11 +615,12 @@ async function main(): Promise<void> {
       force: forceAll,
       forcePrune,
     });
-    if (plan.toDelete.length > 0 && plan.pruneBlockedReason) {
+    const prunableDeletes = filterPrunableR2Paths(plan.toDelete);
+    if (prunableDeletes.length > 0 && plan.pruneBlockedReason) {
       throw new Error(plan.pruneBlockedReason);
     }
     filesToUploadRel = plan.toUpload;
-    staleToDelete = plan.toDelete;
+    staleToDelete = prunableDeletes;
     if (filesToUploadRel.length === 0 && staleToDelete.length === 0) {
       console.log(
         `[publish-r2:${modeLabel}] All ${snapshotFiles.length} snapshot files already up to date in r2://${R2_BUCKET_NAME}/v1/ (0 uploads, 0 deletes); skipping manifest rewrite.`,
@@ -575,9 +638,29 @@ async function main(): Promise<void> {
 
   let uploaded = 0;
   let deleted = 0;
+  const shouldBackupRegistry =
+    useRemote &&
+    filesToUploadRel.includes(REGISTRY_BIN_REL_PATH) &&
+    Boolean(filesMap[REGISTRY_BIN_REL_PATH]);
   await executePublishPhases({
     filesToUploadRel,
     staleToDelete,
+    beforePointerRollout: shouldBackupRegistry
+      ? async () => {
+          const registryAbs = relToAbs.get(REGISTRY_BIN_REL_PATH);
+          const registryEntry = filesMap[REGISTRY_BIN_REL_PATH];
+          if (!registryAbs || !registryEntry) {
+            throw new Error(
+              `Missing local registry file for backup: ${REGISTRY_BIN_REL_PATH}`,
+            );
+          }
+          const backupRel = buildRegistryBackupRelPath(registryEntry.sha256);
+          await uploadSnapshotFile(registryAbs, backupRel, scopeFlag);
+          console.log(
+            `[publish-r2:remote] Archived immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
+          );
+        }
+      : undefined,
     uploadFile: async (rel) => {
       const abs = relToAbs.get(rel);
       if (!abs) {

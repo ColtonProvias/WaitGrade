@@ -23,8 +23,8 @@ const STATIC_SITEMAP_PATHS = [
 
 /**
  * Builds the curated XML sitemap (`sitemap.xml`) containing static pages, `/location/*`,
- * `/agency/*`, `/line/*` (via {@link getAgencyReport}), `/station/*`, and curated
- * `featuredTrips` only (zero combinatorial trip pairs).
+ * canonical `/agency/<uuid>`, `/line/<uuid>` (via {@link getAgencyReport}),
+ * `/station/<uuid>`, and curated `featuredTrips` only (zero combinatorial trip pairs).
  */
 export function buildSitemapXml(siteOrigin = SITE_ORIGIN): string {
   const cleanOrigin = siteOrigin.replace(/\/+$/, '');
@@ -48,22 +48,20 @@ export function buildSitemapXml(siteOrigin = SITE_ORIGIN): string {
     paths.push(`/location/${encodeURIComponent(slug)}`);
   }
 
-  const feedIds = agencies.feeds
-    .map((f) => f.id.trim())
-    .filter((id) => id.length > 0)
-    .sort((a, b) => a.localeCompare(b));
-  for (const feedId of feedIds) {
-    paths.push(`/agency/${encodeURIComponent(feedId)}`);
-    const report = getAgencyReport(feedId);
+  const sortedFeeds = agencies.feeds
+    .filter((f) => f.id.trim().length > 0 && f.entityId.trim().length > 0)
+    .slice()
+    .sort((a, b) => a.entityId.localeCompare(b.entityId));
+  for (const feed of sortedFeeds) {
+    paths.push(`/agency/${encodeURIComponent(feed.entityId.trim())}`);
+    const report = getAgencyReport(feed.id.trim());
     if (report) {
-      const lineSlugs = report.lines
-        .map((l) => l.lineSlug.trim())
-        .filter((ls) => ls.length > 0)
+      const lineIds = report.lines
+        .map((l) => l.entityId.trim())
+        .filter((id) => id.length > 0)
         .sort((a, b) => a.localeCompare(b));
-      for (const lineSlug of lineSlugs) {
-        paths.push(
-          `/line/${encodeURIComponent(feedId)}/${encodeURIComponent(lineSlug)}`,
-        );
+      for (const lineId of lineIds) {
+        paths.push(`/line/${encodeURIComponent(lineId)}`);
       }
     }
   }

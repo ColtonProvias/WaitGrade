@@ -39,6 +39,43 @@ pub enum RegionId {
     Japan,
 }
 
+impl RegionId {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BayArea => "bay-area",
+            Self::Nyc => "nyc",
+            Self::Chicago => "chicago",
+            Self::Boston => "boston",
+            Self::DcBaltimore => "dc-baltimore",
+            Self::Philadelphia => "philadelphia",
+            Self::LosAngeles => "los-angeles",
+            Self::Toronto => "toronto",
+            Self::Seattle => "seattle",
+            Self::Montreal => "montreal",
+            Self::National => "national",
+            Self::Japan => "japan",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw {
+            "bay-area" => Ok(Self::BayArea),
+            "nyc" => Ok(Self::Nyc),
+            "chicago" => Ok(Self::Chicago),
+            "boston" => Ok(Self::Boston),
+            "dc-baltimore" => Ok(Self::DcBaltimore),
+            "philadelphia" => Ok(Self::Philadelphia),
+            "los-angeles" => Ok(Self::LosAngeles),
+            "toronto" => Ok(Self::Toronto),
+            "seattle" => Ok(Self::Seattle),
+            "montreal" => Ok(Self::Montreal),
+            "national" => Ok(Self::National),
+            "japan" => Ok(Self::Japan),
+            other => Err(format!("unknown region id '{other}'")),
+        }
+    }
+}
+
 /// Station stop mapping supporting either a single GTFS `stop_id` or a list of platform IDs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -406,6 +443,21 @@ pub struct TransferOverrideConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RegistryEntityConfig {
+    pub id: String,
+    pub kind: waitgrade_core::registry_io::EntityKind,
+    pub name: String,
+    pub aliases: Vec<waitgrade_core::registry_io::RegistryAlias>,
+    #[serde(default)]
+    pub region: Option<RegionId>,
+    #[serde(default)]
+    pub lat: Option<f64>,
+    #[serde(default)]
+    pub lon: Option<f64>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LoadedDataConfig {
     pub target_date: String,
     pub region_meta: IndexMap<RegionId, RegionMetaConfig>,
@@ -415,6 +467,10 @@ pub struct LoadedDataConfig {
     pub curated: Vec<CuratedDataConfig>,
     #[serde(default)]
     pub transfers: Vec<TransferOverrideConfig>,
+    #[serde(default)]
+    pub registry_metros: Vec<RegistryEntityConfig>,
+    #[serde(default)]
+    pub registry_agencies: Vec<RegistryEntityConfig>,
 }
 
 pub use waitgrade_core::tiers::{slugify_city, slugify_with_fallback};

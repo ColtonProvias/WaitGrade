@@ -32,6 +32,46 @@ _AXE_PATH = _REPO_ROOT / "node_modules" / "axe-core" / "axe.min.js"
 _PORT = int(os.environ.get("WAITGRADE_E2E_PORT", "8788"))
 _BASE_URL = os.environ.get("WAITGRADE_BASE_URL", f"http://127.0.0.1:{_PORT}")
 _AUTO_SPAWN = os.environ.get("WAITGRADE_AUTO_SPAWN", "1") == "1"
+_CANONICAL_ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{26}$")
+
+
+def _load_compiled_resolvers() -> tuple[
+    dict[str, str], dict[str, str], dict[str, str]
+]:
+    """Loads station, agency, and line alias->UUID maps from compiled v1 data.
+
+    Returns:
+        Tuple of `(station_map, agency_map, line_map)` keyed by lowercase
+        canonical IDs and legacy aliases.
+    """
+    data_dir = _REPO_ROOT / "public" / "data" / "v1"
+    idx = json.loads((data_dir / "index.json").read_text(encoding="utf-8"))
+    entity_idx = json.loads(
+        (data_dir / "entity-index.json").read_text(encoding="utf-8")
+    )
+    station_map: dict[str, str] = {}
+    for st in idx.get("stations", []):
+        slug = str(st["slug"]).lower()
+        station_map[slug] = slug
+        if st.get("code"):
+            station_map[str(st["code"]).lower()] = slug
+        for alias in st.get("aliases") or []:
+            station_map[str(alias).lower()] = slug
+    agency_map: dict[str, str] = {
+        k.lower(): v for k, v in (entity_idx.get("agencyAliases") or {}).items()
+    }
+    for eid, entry in (entity_idx.get("agencies") or {}).items():
+        agency_map[eid.lower()] = eid
+        if entry.get("feedId"):
+            agency_map[str(entry["feedId"]).lower()] = eid
+    line_map: dict[str, str] = {
+        k.lower(): v for k, v in (entity_idx.get("lineAliases") or {}).items()
+    }
+    for eid, entry in (entity_idx.get("lines") or {}).items():
+        line_map[eid.lower()] = eid
+        if entry.get("feedId") and entry.get("lineSlug"):
+            line_map[f"{entry['feedId']}/{entry['lineSlug']}".lower()] = eid
+    return station_map, agency_map, line_map
 
 
 def fetch(
@@ -434,7 +474,60 @@ def run_http_smoke(base_url: str) -> None:
         f"Expected Sitemap directive in /robots.txt: {rob_text!r}"
     )
 
-    # Sitemap XML serves static pages, stations, locations, and featured trips
+    station_map, agency_map, line_map = _load_compiled_resolvers()
+
+    def st_id(alias: str) -> str:
+        resolved = station_map.get(alias.lower())
+        assert resolved and _CANONICAL_ID_RE.match(resolved), (
+            f"Expected canonical 26-char station UUID for {alias!r}, "
+            f"got {resolved!r}"
+        )
+        return resolved
+
+    def ag_id(alias: str) -> str:
+        resolved = agency_map.get(alias.lower())
+        assert resolved and _CANONICAL_ID_RE.match(resolved), (
+            f"Expected canonical 26-char agency UUID for {alias!r}, "
+            f"got {resolved!r}"
+        )
+        return resolved
+
+    def ln_id(alias: str) -> str:
+        resolved = line_map.get(alias.lower())
+        assert resolved and _CANONICAL_ID_RE.match(resolved), (
+            f"Expected canonical 26-char line UUID for {alias!r}, "
+            f"got {resolved!r}"
+        )
+        return resolved
+
+    caltrain_uuid = ag_id("caltrain")
+    mainline_uuid = ln_id("caltrain/mainline")
+    mlbr_uuid = st_id("ussfo-mlbr")
+    embr_uuid = st_id("ussfo-embr")
+    daly_uuid = st_id("ussfo-daly")
+    tsq_uuid = st_id("times-sq-42-st")
+    sbrn_uuid = st_id("ussfo-sbrn")
+    kyo_uuid = st_id("jpkyo-kyo")
+    tyo_uuid = st_id("jptyo-tyo")
+
+    # Canonical opaque entity URLs must return direct 200 (no redirect hop)
+    for canonical_route in [
+        f"/station/{mlbr_uuid}",
+        f"/station/{embr_uuid}",
+        f"/agency/{caltrain_uuid}",
+        f"/line/{mainline_uuid}",
+        f"/trip/{embr_uuid}/{daly_uuid}",
+    ]:
+        direct_code, direct_hdrs = fetch_no_redirect(
+            f"{base_url}{canonical_route}"
+        )
+        assert direct_code == 200, (
+            f"Expected direct 200 on canonical {canonical_route}, "
+            f"got {direct_code} (location={direct_hdrs.get('location')!r})"
+        )
+
+    # Sitemap XML serves static pages, locations, canonical UUID entities,
+    # and featured trips
     sm_code, sm_hdrs, sm_body = fetch(f"{base_url}/sitemap.xml")
     assert sm_code == 200, f"Expected 200 for /sitemap.xml, got {sm_code}"
     assert "xml" in sm_hdrs.get("content-type", ""), (
@@ -450,28 +543,37 @@ def run_http_smoke(base_url: str) -> None:
     assert any(u.endswith("/near") for u in sm_locs), (
         "Expected /near inside /sitemap.xml"
     )
-    assert any("/station/ussfo-mlbr" in u for u in sm_locs), (
-        "Expected /station/ussfo-mlbr inside /sitemap.xml"
+    assert any(f"/station/{mlbr_uuid}" in u for u in sm_locs), (
+        f"Expected /station/{mlbr_uuid} inside /sitemap.xml"
+    )
+    assert not any("/station/ussfo-mlbr" in u for u in sm_locs), (
+        "Legacy /station/ussfo-mlbr must not appear in /sitemap.xml"
     )
     assert any("/location/usoak" in u for u in sm_locs), (
         "Expected /location/usoak inside /sitemap.xml"
     )
-    assert any("/agency/caltrain" in u for u in sm_locs), (
-        "Expected /agency/caltrain inside /sitemap.xml"
+    assert any(f"/agency/{caltrain_uuid}" in u for u in sm_locs), (
+        f"Expected /agency/{caltrain_uuid} inside /sitemap.xml"
     )
-    assert any("/line/caltrain/mainline" in u for u in sm_locs), (
-        "Expected /line/caltrain/mainline inside /sitemap.xml"
+    assert not any("/agency/caltrain" in u for u in sm_locs), (
+        "Legacy /agency/caltrain must not appear in /sitemap.xml"
+    )
+    assert any(f"/line/{mainline_uuid}" in u for u in sm_locs), (
+        f"Expected /line/{mainline_uuid} inside /sitemap.xml"
+    )
+    assert not any("/line/caltrain/mainline" in u for u in sm_locs), (
+        "Legacy /line/caltrain/mainline must not appear in /sitemap.xml"
     )
     sm_trip_urls = [u for u in sm_locs if "/trip/" in u]
     assert 1 <= len(sm_trip_urls) <= 500, (
         f"Expected featured trips only in /sitemap.xml, got {len(sm_trip_urls)}"
     )
-    assert not any("/trip/ussfo-sbrn/ussfo-daly" in u for u in sm_trip_urls), (
-        "Non-featured combinatorial trip must not appear in /sitemap.xml"
-    )
+    assert not any(
+        f"/trip/{sbrn_uuid}/{daly_uuid}" in u for u in sm_trip_urls
+    ), "Non-featured combinatorial trip must not appear in /sitemap.xml"
 
     # Featured trip has canonical, non-featured connected trip has noindex
-    ft_code, _, ft_body = fetch(f"{base_url}/trip/ussfo-embr/ussfo-daly")
+    ft_code, _, ft_body = fetch(f"{base_url}/trip/{embr_uuid}/{daly_uuid}")
     assert ft_code == 200
     ft_html = ft_body.decode("utf-8")
     assert '<link rel="canonical"' in ft_html, (
@@ -480,7 +582,7 @@ def run_http_smoke(base_url: str) -> None:
     assert 'name="robots" content="noindex' not in ft_html, (
         "Featured trip must not render noindex"
     )
-    nft_code, _, nft_body = fetch(f"{base_url}/trip/ussfo-sbrn/ussfo-daly")
+    nft_code, _, nft_body = fetch(f"{base_url}/trip/{sbrn_uuid}/{daly_uuid}")
     assert nft_code == 200
     nft_html = nft_body.decode("utf-8")
     assert 'name="robots" content="noindex, follow"' in nft_html, (
@@ -532,13 +634,19 @@ def run_http_smoke(base_url: str) -> None:
             f"Expected custom noindex 404 body for {removed}"
         )
 
-    # Legacy alias & uppercase HTML URLs must 301 redirect cleanly
+    # Legacy alias & uppercase HTML URLs must 301 redirect cleanly to UUIDs
     redirect_cases = [
-        ("/station/millbrae", "/station/ussfo-mlbr"),
-        ("/station/USSFO-MLBR", "/station/ussfo-mlbr"),
-        ("/trip/kyoto/tokyo", "/trip/jpkyo-kyo/jptyo-tyo"),
-        ("/agency/Caltrain", "/agency/caltrain"),
-        ("/line/Caltrain/Mainline", "/line/caltrain/mainline"),
+        ("/station/ussfo-embr", f"/station/{embr_uuid}"),
+        ("/station/times-sq-42-st", f"/station/{tsq_uuid}"),
+        ("/station/millbrae", f"/station/{mlbr_uuid}"),
+        ("/station/USSFO-MLBR", f"/station/{mlbr_uuid}"),
+        (f"/station/{mlbr_uuid.upper()}", f"/station/{mlbr_uuid}"),
+        ("/trip/ussfo-embr/ussfo-daly", f"/trip/{embr_uuid}/{daly_uuid}"),
+        ("/trip/kyoto/tokyo", f"/trip/{kyo_uuid}/{tyo_uuid}"),
+        ("/agency/caltrain", f"/agency/{caltrain_uuid}"),
+        ("/agency/Caltrain", f"/agency/{caltrain_uuid}"),
+        ("/line/caltrain/mainline", f"/line/{mainline_uuid}"),
+        ("/line/Caltrain/Mainline", f"/line/{mainline_uuid}"),
     ]
     for legacy, canonical_path in redirect_cases:
         r_code, r_hdrs = fetch_no_redirect(f"{base_url}{legacy}")
@@ -561,6 +669,7 @@ def run_http_smoke(base_url: str) -> None:
         ("/agency/nonexistent-agency", 404),
         ("/agency/tokaido-shinkansen", 404),
         ("/line/caltrain/nonexistent-line", 404),
+        ("/line/nonexistent-line-uuid", 404),
         ("/api/v1/agency/nonexistent-agency", 404),
         ("/api/v1/trip/ussjc-snv/usamr-gnb", 404),
         ("/api/v1/near?lat=999&lon=0", 400),
@@ -575,7 +684,7 @@ def run_http_smoke(base_url: str) -> None:
         )
 
     # Self-trips must return 404 no-store (never 301 redirect loops)
-    self_code, self_hdrs, _ = fetch(f"{base_url}/trip/ussfo-mlbr/ussfo-mlbr")
+    self_code, self_hdrs, _ = fetch(f"{base_url}/trip/{mlbr_uuid}/{mlbr_uuid}")
     assert self_code == 404, f"Expected 404 for self-trip, got {self_code}"
     assert self_hdrs.get("cache-control") == "no-store", (
         "Expected no-store on self-trip 404, "
@@ -622,8 +731,10 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/stations",
         "/api/v1/agencies",
         "/api/v1/agency/caltrain",
+        f"/api/v1/agency/{caltrain_uuid}",
         "/api/v1/changes",
         "/api/v1/sources",
+        f"/api/v1/station/{mlbr_uuid}?service=bart",
         "/api/v1/station/ussfo-mlbr?service=bart",
         "/api/v1/station/millbrae?service=bart",
         "/api/v1/station/usnwk-nwk",
@@ -1268,18 +1379,23 @@ def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
     )
 
     # 5. Pre-filled Enter regression + compact inline error on /trip/*
-    page.goto(
-        f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
+    station_map, _, _ = _load_compiled_resolvers()
+    embr_daly_path = (
+        f"/trip/{station_map['ussfo-embr']}/{station_map['ussfo-daly']}"
     )
+    page.goto(f"{base_url}{embr_daly_path}", wait_until="networkidle")
     page.wait_for_selector(".lookup-form--compact", timeout=10000)
     comp_orig = page.locator("#lookup-origin")
     comp_dest = page.locator("#lookup-dest")
     comp_orig.click()
+    assert page.locator("#lookup-origin-list .tl-code").count() == 0, (
+        "Combobox options must not render raw internal station codes (#16)"
+    )
     with page.expect_navigation(wait_until="networkidle"):
         page.keyboard.press("Enter")
-    assert page.evaluate("window.location.pathname") == (
-        "/trip/ussfo-embr/ussfo-daly"
-    ), "Enter on pre-filled origin must keep current trip, not hijack station"
+    assert page.evaluate("window.location.pathname") == embr_daly_path, (
+        "Enter on pre-filled origin must keep current trip, not hijack station"
+    )
     assert "Embarcadero" in comp_orig.input_value(), (
         "Origin input changed unexpectedly on pre-filled Enter"
     )
@@ -1292,9 +1408,9 @@ def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
     page.wait_for_selector(
         '.lookup-form--compact .lookup-error[role="alert"]', timeout=5000
     )
-    assert page.evaluate("window.location.pathname") == (
-        "/trip/ussfo-embr/ussfo-daly"
-    ), "Compact lookup must stay on page with inline error when dest is empty"
+    assert page.evaluate("window.location.pathname") == embr_daly_path, (
+        "Compact lookup must stay on page with inline error when dest is empty"
+    )
 
 
 def verify_mobile_station_card_layout(
@@ -1981,16 +2097,16 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert page.locator(".explore-station-card svg").count() >= 1, (
         "Expected WaitGrade badges on /explore station cards"
     )
-    explore_search = page.get_by_label(
-        "Search stations, codes, cities, or transit agencies"
-    )
+    explore_search = page.get_by_label("Search station name, city, or agency")
     explore_search.fill("Broadway")
     page.wait_for_function(
         "document.body.innerText.includes('Weekends only')",
         timeout=10000,
     )
+    station_map, _, _ = _load_compiled_resolvers()
+    bway_slug = station_map["ussfo-bway"]
     bway_trips = page.locator(
-        'a.explore-station-card[href="/station/ussfo-bway"] '
+        f'a.explore-station-card[href="/station/{bway_slug}"] '
         ".explore-station-trips"
     ).inner_text()
     assert "Weekends only" in bway_trips and "WE" in bway_trips, (
@@ -2148,7 +2264,9 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     )
 
     # Unreachable pair returns 404 and links sources, station hubs, & lookup
-    dead_url = f"{base_url}/trip/usbrl-ctburlingame/usnyc-nyp"
+    ctb_slug = station_map["usbrl-ctburlingame"]
+    nyp_slug = station_map["usnyc-nyp"]
+    dead_url = f"{base_url}/trip/{ctb_slug}/{nyp_slug}"
     dead_errors: list[str] = []
     dead_page = page.context.new_page()
     _attach_page_error_listeners(
@@ -2156,13 +2274,13 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     )
     dead_resp = dead_page.goto(dead_url, wait_until="networkidle")
     assert dead_resp is not None and dead_resp.status == 404, (
-        "Expected 404 for unreachable /trip/usbrl-ctburlingame/usnyc-nyp, "
+        f"Expected 404 for unreachable {dead_url}, "
         f"got {dead_resp.status if dead_resp else None}"
     )
     dead_html = dead_page.content()
     assert "/agencies" in dead_html
-    assert "/station/usbrl-ctburlingame" in dead_html
-    assert "/station/usnyc-nyp" in dead_html
+    assert f"/station/{ctb_slug}" in dead_html
+    assert f"/station/{nyp_slug}" in dead_html
     assert dead_page.locator("#lookup-origin").count() == 1
     assert not dead_errors, (
         f"Unexpected errors on intentional 404 page {dead_url}: {dead_errors}"
@@ -2283,6 +2401,11 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
 
 def _sample_populated_changelog_json() -> str:
     """Returns a populated Wave 6 ChangelogData JSON fixture for E2E tests."""
+    station_map, _, _ = _load_compiled_resolvers()
+    embr_uuid = station_map["ussfo-embr"]
+    oak12_uuid = station_map["usoak-12th"]
+    embr_oak_key = f"{embr_uuid}__{oak12_uuid}"
+    embr_oak_slug = f"{embr_uuid}/{oak12_uuid}"
     payload = {
         "schemaVersion": 1,
         "specVersion": "0.3",
@@ -2318,11 +2441,11 @@ def _sample_populated_changelog_json() -> str:
                 },
                 "corridorChanges": [
                     {
-                        "id": "corridor:ussfo-embr__usoak-12th:we",
+                        "id": f"corridor:{embr_oak_key}:we",
                         "tier": 1,
                         "kind": "grade-up",
-                        "tripKey": "ussfo-embr__usoak-12th",
-                        "tripSlug": "ussfo-embr/usoak-12th",
+                        "tripKey": embr_oak_key,
+                        "tripSlug": embr_oak_slug,
                         "originName": "Embarcadero",
                         "destName": "12th St Oakland",
                         "distanceTier": "Urban",
@@ -2392,7 +2515,7 @@ def _sample_populated_changelog_json() -> str:
         "recentChangedSlugs": {
             "stations": {},
             "trips": {
-                "ussfo-embr__usoak-12th": {
+                embr_oak_key: {
                     "dir": "up",
                     "date": "2026-12-10",
                 }
@@ -3032,12 +3155,24 @@ def run_browser_e2e(base_url: str) -> None:
             has_text="Mountain View",
         ).first.click()
 
+        station_map, _, _ = _load_compiled_resolvers()
+        rdw_slug = station_map["ussjc-rdw"]
+        mtv_slug = station_map["ussjc-mtv"]
+        mlbr_slug = station_map["ussfo-mlbr"]
+        kyo_slug = station_map["jpkyo-kyo"]
+        tyo_slug = station_map["jptyo-tyo"]
+
         page.locator("form button[type='submit']").first.click()
         page.wait_for_function(
-            "window.location.pathname.startsWith('/trip/ussjc-rdw/ussjc-mtv')",
+            f"window.location.pathname.startsWith('/trip/{rdw_slug}/{mtv_slug}')",
             timeout=15000,
         )
         page.wait_for_selector("h1", timeout=10000)
+        trip_meta_text = page.locator(".trip-header-meta").inner_text()
+        assert "USSJC-RDW" not in trip_meta_text, (
+            "Raw internal station code leaked into trip header: "
+            f"{trip_meta_text!r}"
+        )
         page.locator(".trip-periods-details > summary").click()
         rdw_body = page.inner_text("body")
         for expected_tok in [
@@ -3075,7 +3210,7 @@ def run_browser_e2e(base_url: str) -> None:
             "Expected Saturday button to set aria-pressed=true"
         )
 
-        # Station tab on Home -> /station/ussfo-mlbr
+        # Station tab on Home -> canonical /station/<mlbr_uuid>
         page.goto(f"{base_url}/", wait_until="networkidle")
         page.get_by_role("tab", name="Station", exact=True).click()
         assert page.locator("#lookup-dest").count() == 0, (
@@ -3084,20 +3219,29 @@ def run_browser_e2e(base_url: str) -> None:
         st_box = page.locator("#lookup-origin")
         st_box.click()
         st_box.fill("Millbrae")
+        assert page.locator("#lookup-origin-list .tl-code").count() == 0, (
+            "Station combobox must not show raw internal codes (#16)"
+        )
         page.locator(
             "#lookup-origin-list button[role='option']",
             has_text="Millbrae",
         ).first.click()
         page.locator("form button[type='submit']").first.click()
         page.wait_for_function(
-            "window.location.pathname.startsWith('/station/ussfo-mlbr')",
+            f"window.location.pathname.startsWith('/station/{mlbr_slug}')",
             timeout=15000,
         )
 
-        # Station page: UN/LOCODE badge, location link, collapsed lines, spine
+        # Station page: no raw internal code pill (#16), location link, spines
         page.wait_for_selector("h1", timeout=10000)
-        st_text = page.inner_text("body")
-        assert "USSFO-MLBR" in st_text, "Missing USSFO-MLBR code on station"
+        title_row_text = page.locator(".station-title-row").inner_text()
+        assert "USSFO-MLBR" not in title_row_text, (
+            "Raw internal code must not appear in station header: "
+            f"{title_row_text!r}"
+        )
+        assert (
+            page.locator(".station-title-row .station-code-pill").count() == 0
+        ), "Expected station-code-pill removed from station header (#16)"
         sb_legend = page.locator(".sb-legend-row").inner_text()
         assert "~2\u00d7 avg wait" in sb_legend, sb_legend
         assert "\u00bd" not in sb_legend, sb_legend
@@ -3128,10 +3272,13 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Location page: /location/usoak
         page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
-        oakland_links = page.locator('a[href^="/station/usoak-"]')
+        oakland_links = page.locator('.station-dir-grid a[href^="/station/"]')
         assert oakland_links.count() >= 9, (
             f"Expected >= 9 Oakland station links, got {oakland_links.count()}"
         )
+        assert (
+            page.locator(".station-dir-card .station-code-pill").count() == 0
+        ), "Location station cards must not show raw internal code pills (#16)"
 
         # Explore page: top 10 busiest default, no Show All, US National + Japan
         page.goto(f"{base_url}/explore", wait_until="networkidle")
@@ -3166,13 +3313,10 @@ def run_browser_e2e(base_url: str) -> None:
         assert us_nat_btn.count() == 1
         region_group.get_by_role("button", name="Japan", exact=True).click()
         page.wait_for_function(
-            "document.body.innerText.includes('Kyoto Station') || "
-            "document.body.innerText.includes('JPKYO-KYO')",
+            "document.body.innerText.includes('Kyoto Station')",
             timeout=10000,
         )
-        search_box = page.get_by_label(
-            "Search stations, codes, cities, or transit agencies"
-        )
+        search_box = page.get_by_label("Search station name, city, or agency")
         search_box.fill("JPKYO-KYO")
         page.wait_for_function(
             "document.querySelectorAll('a.explore-station-card').length === 1",
@@ -3181,20 +3325,19 @@ def run_browser_e2e(base_url: str) -> None:
         search_box.fill("")
         region_group.get_by_role("button", name="Toronto", exact=True).click()
         page.wait_for_function(
-            "document.body.innerText.includes('Union Station') || "
-            "document.body.innerText.includes('CATOR-UN')",
+            "document.body.innerText.includes('Union Station')",
             timeout=10000,
         )
 
         # Trip page: linked stations, wait-colored ticks, compact container bar
         page.goto(
-            f"{base_url}/trip/jpkyo-kyo/jptyo-tyo", wait_until="networkidle"
+            f"{base_url}/trip/{kyo_slug}/{tyo_slug}", wait_until="networkidle"
         )
-        assert page.locator('a[href="/station/jpkyo-kyo"]').count() >= 1, (
-            "Missing link from origin station name to /station/jpkyo-kyo"
+        assert page.locator(f'a[href="/station/{kyo_slug}"]').count() >= 1, (
+            f"Missing link from origin station name to /station/{kyo_slug}"
         )
-        assert page.locator('a[href="/station/jptyo-tyo"]').count() >= 1, (
-            "Missing link from destination station name to /station/jptyo-tyo"
+        assert page.locator(f'a[href="/station/{tyo_slug}"]').count() >= 1, (
+            f"Missing link from destination station name to /station/{tyo_slug}"
         )
         compact_bar = page.locator(
             ".container-narrow .trip-lookup-bar .lookup-form--compact"
@@ -3407,13 +3550,16 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         "Expected neutral .is-mild pill for 1-tier A->C weekend drops"
     )
 
-    # 2. /agencies -> Report card link -> /agency/caltrain
+    # 2. /agencies -> Report card link -> canonical /agency/<caltrain_uuid>
+    _, agency_map, line_map = _load_compiled_resolvers()
+    caltrain_uuid = agency_map["caltrain"]
+    mainline_uuid = line_map["caltrain/mainline"]
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
     caltrain_report_link = page.locator("#caltrain a.agency-report-link")
     sync_api.expect(caltrain_report_link).to_be_visible()
     caltrain_report_link.click()
     page.wait_for_function(
-        "window.location.pathname === '/agency/caltrain'",
+        f"window.location.pathname === '/agency/{caltrain_uuid}'",
         timeout=15000,
     )
     page.wait_for_selector(".agency-dist-card", timeout=10000)
@@ -3478,14 +3624,14 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
     assert "Line_Slug" in ag_csv.decode("utf-8-sig")
 
-    # 3. Navigate from /agency/caltrain -> /line/caltrain/mainline
+    # 3. Navigate from /agency/<caltrain_uuid> -> /line/<mainline_uuid>
     mainline_link = page.locator(
-        '.agency-lines-table a[href="/line/caltrain/mainline"]'
+        f'.agency-lines-table a[href="/line/{mainline_uuid}"]'
     ).first
     sync_api.expect(mainline_link).to_be_visible()
     mainline_link.click()
     page.wait_for_function(
-        "window.location.pathname === '/line/caltrain/mainline'",
+        f"window.location.pathname === '/line/{mainline_uuid}'",
         timeout=15000,
     )
     page.wait_for_selector(".line-spine-card", timeout=10000)
@@ -4009,16 +4155,23 @@ def verify_wave10_lifestyle_watchlist_share(
     print_ctx.close()
 
     # 2. Tier-aware Save PNG (?service=kodama 200 vs ?service=bogus 404)
-    page.goto(f"{base_url}/trip/jptyo-tyo/jposa-sos", wait_until="networkidle")
+    station_map, _, _ = _load_compiled_resolvers()
+    tyo_uuid = station_map["jptyo-tyo"]
+    sos_uuid = station_map["jposa-sos"]
+    page.goto(
+        f"{base_url}/trip/{tyo_uuid}/{sos_uuid}", wait_until="networkidle"
+    )
     save_png = page.locator(".trip-quick-actions a", has_text="Save PNG")
-    assert save_png.get_attribute("href") == "/og/trip/jptyo-tyo/jposa-sos.png"
+    assert (
+        save_png.get_attribute("href") == f"/og/trip/{tyo_uuid}/{sos_uuid}.png"
+    )
     page.get_by_role("button", name=re.compile(r"Kodama", re.I)).first.click()
     page.wait_for_function(
         "window.location.search.includes('service=kodama')", timeout=10000
     )
     assert (
         save_png.get_attribute("href")
-        == "/og/trip/jptyo-tyo/jposa-sos.png?service=kodama"
+        == f"/og/trip/{tyo_uuid}/{sos_uuid}.png?service=kodama"
     )
 
     # 3. Zero-CLS cold-start / (0 pins), Pin round-trip, Edit/Remove/Clear all

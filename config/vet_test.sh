@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Validates all CUE configuration schemas and foreign-key constraints under ./config.
+# Validates all CUE configuration schemas, foreign-key constraints, and the
+# human-authored metro/agency entity registry under ./config.
 
 set -euo pipefail
 

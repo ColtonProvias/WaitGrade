@@ -1157,7 +1157,7 @@ export function TripLookup({
           ? `No reachable destinations from ${originStation.name} match "${destInput.trim()}".`
           : destInput.trim()
             ? `No destinations match "${destInput.trim()}".`
-            : 'Type a destination name, city, or code.'}
+            : 'Type a destination name or city.'}
       </span>
       {originStation && destInput.trim() && (
         <button
@@ -1405,7 +1405,7 @@ export function TripLookup({
           ariaLabel={isStationMode ? 'Station search' : 'From station'}
           placeholder={
             isStationMode
-              ? 'Station name or code...'
+              ? 'Station name or city...'
               : 'SF, NYC, Chicago, DC...'
           }
           clearAriaLabel={
@@ -1602,15 +1602,29 @@ export function TripLookup({
             >
               <span class="lookup-examples-label">Examples:</span>
               <div class="lookup-examples-list">
-                {HERO_EXAMPLES.map((ex) => (
-                  <a
-                    key={`${ex.originSlug}-${ex.destSlug}`}
-                    href={`/trip/${ex.originSlug}/${ex.destSlug}`}
-                    class="lookup-example-chip"
-                  >
-                    {ex.label}
-                  </a>
-                ))}
+                {HERO_EXAMPLES.map((ex) => {
+                  const orig = allStations.find(
+                    (s) =>
+                      s.slug === ex.originSlug ||
+                      s.aliases?.includes(ex.originSlug),
+                  );
+                  const dest = allStations.find(
+                    (s) =>
+                      s.slug === ex.destSlug ||
+                      s.aliases?.includes(ex.destSlug),
+                  );
+                  const origSlug = orig?.slug ?? ex.originSlug;
+                  const destSlug = dest?.slug ?? ex.destSlug;
+                  return (
+                    <a
+                      key={`${ex.originSlug}-${ex.destSlug}`}
+                      href={`/trip/${origSlug}/${destSlug}`}
+                      class="lookup-example-chip"
+                    >
+                      {ex.label}
+                    </a>
+                  );
+                })}
               </div>
             </div>
           )}

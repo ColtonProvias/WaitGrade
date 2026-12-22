@@ -111,17 +111,17 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
       }
     }
 
+    const {resolveStationInIndex} = await import('../src/data/edge-aliases.js');
     const index = JSON.parse(readFileSync(indexPath, 'utf-8')) as SiteIndex;
-    const bySlug = new Map(index.stations.map((s) => [s.slug, s]));
     const loadedSet = new Set(loadedFeeds);
 
-    const runCorridor = (originSlug: string, destSlug: string) => {
-      const orig = bySlug.get(originSlug);
-      const dest = bySlug.get(destSlug);
+    const runCorridor = (originAlias: string, destAlias: string) => {
+      const orig = resolveStationInIndex(index, originAlias);
+      const dest = resolveStationInIndex(index, destAlias);
       expect(orig).toBeDefined();
       expect(dest).toBeDefined();
       if (!orig?.feedStops || !dest?.feedStops) {
-        throw new Error(`Missing feedStops for ${originSlug} -> ${destSlug}`);
+        throw new Error(`Missing feedStops for ${originAlias} -> ${destAlias}`);
       }
       const originFeedStops = Object.entries(orig.feedStops)
         .filter(([fid]) => loadedSet.has(fid))

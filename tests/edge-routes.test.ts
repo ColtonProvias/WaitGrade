@@ -13,6 +13,7 @@ import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
   ChangelogData,
+  EntityIndex,
   GeoIndex,
   GeoRegionStopsFile,
   LineReportSnapshot,
@@ -36,6 +37,7 @@ const mockWorkerEnv = vi.hoisted(() => ({
 
 const storageState = {
   index: null as SiteIndex | null,
+  entityIndex: null as EntityIndex | null,
   agencies: null as AgenciesDirectoryData | null,
   feedState: null as edgeStorageModule.EdgeFeedState | null,
   changelog: null as ChangelogData | null,
@@ -53,6 +55,8 @@ vi.mock('../src/data/edge-storage.js', () => ({
   loadEdgeIndex: async () => storageState.index,
   loadEdgeIndexWithMeta: async () =>
     storageState.index ? {value: storageState.index, loadedAt: 1} : null,
+  loadEdgeEntityIndex: async () => storageState.entityIndex,
+  resetEdgeEntityIndexCache: () => {},
   loadEdgeAgencies: async () => storageState.agencies,
   loadEdgeFeedState: async () => storageState.feedState,
   loadEdgeChangelog: async () => storageState.changelog,
@@ -1043,6 +1047,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         regions: [
           {
             id: 'bay-area',
+            entityId: '00000000010010000000000004',
             label: 'Bay Area',
             country: 'US',
             order: 2,
@@ -1054,6 +1059,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         feeds: [
           {
             id: 'caltrain',
+            entityId: '0000000001001000000000000w',
             name: 'Caltrain',
             agencyName: 'Peninsula Corridor Joint Powers Board (Caltrain)',
             region: 'bay-area',
@@ -1087,6 +1093,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         curated: [
           {
             id: 'tokaido-shinkansen',
+            entityId: '0000000001001000000000001c',
             datasetName: 'Tokaido Shinkansen (Curated Benchmark)',
             agencyName: 'JR Central',
             region: 'japan',
@@ -1446,6 +1453,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(missing404.headers.get('cache-control')).toBe('no-store');
 
       const sampleReport: AgencyReportSnapshot = {
+        entityId: '0000000001001000000000000w',
         feedId: 'caltrain',
         name: 'Caltrain',
         agencyName: 'Peninsula Corridor Joint Powers Board (Caltrain)',
@@ -1474,6 +1482,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         stationDistribution: {A: 0, B: 0, C: 0, D: 18, F: 11, dash: 2},
         lines: [
           {
+            entityId: '0000000001001000000000001g',
             lineSlug: 'mainline',
             shortName: 'Mainline',
             color: '#E31837',
@@ -1507,6 +1516,25 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         ],
       };
 
+      storageState.entityIndex = {
+        schemaVersion: 1,
+        agencies: {
+          '0000000001001000000000000w': {
+            feedId: 'caltrain',
+            aliases: ['caltrain'],
+          },
+        },
+        agencyAliases: {caltrain: '0000000001001000000000000w'},
+        lines: {
+          '0000000001001000000000001g': {
+            feedId: 'caltrain',
+            lineSlug: 'mainline',
+            agencyId: '0000000001001000000000000w',
+            aliases: ['caltrain/mainline'],
+          },
+        },
+        lineAliases: {'caltrain/mainline': '0000000001001000000000001g'},
+      };
       storageState.jsonMap.set('agencies/caltrain.json', sampleReport);
       storageState.feedState = {
         specVersion: '0.3',
@@ -1533,8 +1561,20 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
       const body = (await res.json()) as AgencyReportSnapshot;
       expect(body.feedId).toBe('caltrain');
+      expect(body.entityId).toBe('0000000001001000000000000w');
       expect(body.lines).toHaveLength(1);
       expect(body.health?.checkedAt).toBe('2026-12-10T06:00:00.000Z');
+
+      const byUuid = await agencyApi.GET({
+        request: new Request(
+          'https://waitgrade.org/api/v1/agency/0000000001001000000000000w',
+        ),
+        params: {feedId: '0000000001001000000000000w'},
+      } as never);
+      expect(byUuid.status).toBe(200);
+      const uuidBody = (await byUuid.json()) as AgencyReportSnapshot;
+      expect(uuidBody.feedId).toBe('caltrain');
+      expect(uuidBody.entityId).toBe('0000000001001000000000000w');
 
       const notModified = await agencyApi.GET({
         request: new Request('https://waitgrade.org/api/v1/agency/caltrain', {
@@ -1553,6 +1593,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(optsRes.headers.get('access-control-allow-origin')).toBe('*');
     } finally {
       storageState.index = prevIndex;
+      storageState.entityIndex = null;
       storageState.agencies = prevAgencies;
       storageState.feedState = prevFeedState;
       if (prevReport === undefined) {
@@ -2070,15 +2111,18 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
             stationCount: 3,
           },
           regions: [],
-          feeds: [{id: 'caltrain'}],
+          feeds: [{id: 'caltrain', entityId: '0000000001001000000000000w'}],
           curated: [],
         }),
       );
       writeFileSync(
         join(tempDir, 'agencies', 'caltrain.json'),
         JSON.stringify({
+          entityId: '0000000001001000000000000w',
           feedId: 'caltrain',
-          lines: [{lineSlug: 'mainline'}],
+          lines: [
+            {entityId: '0000000001001000000000001g', lineSlug: 'mainline'},
+          ],
         }),
       );
 
@@ -2086,10 +2130,14 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       const xml = buildSitemapXml('https://waitgrade.org');
       expect(xml).toContain('https://waitgrade.org/near</loc>');
       expect(xml).toContain('https://waitgrade.org/location/usbrl</loc>');
-      expect(xml).toContain('https://waitgrade.org/agency/caltrain</loc>');
       expect(xml).toContain(
-        'https://waitgrade.org/line/caltrain/mainline</loc>',
+        'https://waitgrade.org/agency/0000000001001000000000000w</loc>',
       );
+      expect(xml).toContain(
+        'https://waitgrade.org/line/0000000001001000000000001g</loc>',
+      );
+      expect(xml).not.toContain('/agency/caltrain</loc>');
+      expect(xml).not.toContain('/line/caltrain/mainline</loc>');
       expect(xml).toContain(
         'https://waitgrade.org/station/usbrl-ctburlingame</loc>',
       );
@@ -2553,9 +2601,9 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       return;
     }
 
-    const {selectReachableFeeds} = await import('../src/data/edge.js');
+    const {resolveStationInIndex, selectReachableFeeds} =
+      await import('../src/data/edge.js');
     const indexData = JSON.parse(readFileSync(indexPath, 'utf8')) as SiteIndex;
-    const bySlug = new Map(indexData.stations.map((s) => [s.slug, s]));
     const e2eCorridors: ReadonlyArray<readonly [string, string]> = [
       ['ussjc-snv', 'ussfo-sfo'],
       ['ussfo-embr', 'ussjc-bery'],
@@ -2563,11 +2611,11 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       ['ussjc-snv', 'uschi-jol'],
     ];
 
-    for (const [origSlug, destSlug] of e2eCorridors) {
-      const orig = bySlug.get(origSlug);
-      const dest = bySlug.get(destSlug);
-      expect(orig, `missing origin station ${origSlug}`).toBeDefined();
-      expect(dest, `missing dest station ${destSlug}`).toBeDefined();
+    for (const [origAlias, destAlias] of e2eCorridors) {
+      const orig = resolveStationInIndex(indexData, origAlias);
+      const dest = resolveStationInIndex(indexData, destAlias);
+      expect(orig, `missing origin station ${origAlias}`).not.toBeNull();
+      expect(dest, `missing dest station ${destAlias}`).not.toBeNull();
       const origFeeds = Object.keys(orig?.feedStops ?? {});
       const destFeeds = Object.keys(dest?.feedStops ?? {});
       const fallbackOrig =
@@ -2595,11 +2643,11 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
             );
       expect(
         resolved.length,
-        `selectReachableFeeds returned empty for ${origSlug} -> ${destSlug}`,
+        `selectReachableFeeds returned empty for ${origAlias} -> ${destAlias}`,
       ).toBeGreaterThan(0);
       expect(
         resolved.length,
-        `selectReachableFeeds exceeded cap for ${origSlug} -> ${destSlug}`,
+        `selectReachableFeeds exceeded cap for ${origAlias} -> ${destAlias}`,
       ).toBeLessThanOrEqual(4);
     }
   });

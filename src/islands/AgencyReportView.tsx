@@ -292,7 +292,7 @@ export function AgencyReportView({
     'riders—not',
     'riders, not',
   );
-  const agencyTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${report.name} (${report.agencyName}) spans ${report.lineCount} evaluated ${lineWord} across ${report.stationCount.toLocaleString()} indexed stations: median Major Hubs (75th pct) WD ${report.medianHubsWdGrade}${fmtEffParen(report.medianHubsWdHEff)} / WE ${report.medianHubsWeGrade}${fmtEffParen(report.medianHubsWeHEff)}, median All-Stops Floor (10th pct) WD ${report.medianFloorWdGrade}${fmtEffParen(report.medianFloorWdHEff)} / WE ${report.medianFloorWeGrade}${fmtEffParen(report.medianFloorWeHEff)}, with ${report.weekendCliffCount} of ${report.lineCount} ${lineWord} showing a Weekend Cliff and ${report.equitySpreadCount} showing ≥ 2-grade Hubs-Floor equity spread. ${boundarySentence} Source: ${SITE_ORIGIN}/agency/${report.feedId}`;
+  const agencyTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${report.name} (${report.agencyName}) spans ${report.lineCount} evaluated ${lineWord} across ${report.stationCount.toLocaleString()} indexed stations: median Major Hubs (75th pct) WD ${report.medianHubsWdGrade}${fmtEffParen(report.medianHubsWdHEff)} / WE ${report.medianHubsWeGrade}${fmtEffParen(report.medianHubsWeHEff)}, median All-Stops Floor (10th pct) WD ${report.medianFloorWdGrade}${fmtEffParen(report.medianFloorWdHEff)} / WE ${report.medianFloorWeGrade}${fmtEffParen(report.medianFloorWeHEff)}, with ${report.weekendCliffCount} of ${report.lineCount} ${lineWord} showing a Weekend Cliff and ${report.equitySpreadCount} showing ≥ 2-grade Hubs-Floor equity spread. ${boundarySentence} Source: ${SITE_ORIGIN}/agency/${report.entityId}`;
 
   const liveAnnouncement = hasInteracted
     ? `Showing ${visibleLines.length} of ${report.lines.length} ${report.lines.length === 1 ? 'line' : 'lines'} sorted by ${SORT_LABELS[sortBy]}.`
@@ -552,7 +552,7 @@ export function AgencyReportView({
               <tbody>
                 {visibleLines.map((line) => {
                   const title = lineDisplayTitle(line);
-                  const lineHref = `/line/${encodeURIComponent(report.feedId)}/${encodeURIComponent(line.lineSlug)}`;
+                  const lineHref = `/line/${encodeURIComponent(line.entityId)}`;
                   const hubsBadge = renderBadgeHtml({
                     wd: line.hubsWdGrade,
                     we: line.hubsWeGrade,
@@ -642,7 +642,7 @@ export function AgencyReportView({
           <div class="agency-lines-mobile">
             {visibleLines.map((line) => {
               const title = lineDisplayTitle(line);
-              const lineHref = `/line/${encodeURIComponent(report.feedId)}/${encodeURIComponent(line.lineSlug)}`;
+              const lineHref = `/line/${encodeURIComponent(line.entityId)}`;
               const hubsBadge = renderBadgeHtml({
                 wd: line.hubsWdGrade,
                 we: line.hubsWeGrade,
@@ -739,8 +739,8 @@ export function AgencyReportView({
 
       <ShareEmbedDrawer
         title={`${report.name} (${report.agencyName})`}
-        pagePath={`/agency/${report.feedId}`}
-        jsonApiPath={`/api/v1/agency/${report.feedId}`}
+        pagePath={`/agency/${report.entityId}`}
+        jsonApiPath={`/api/v1/agency/${report.entityId}`}
         wdGrade={report.medianHubsWdGrade}
         weGrade={report.medianHubsWeGrade}
         wdSub={

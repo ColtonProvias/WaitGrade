@@ -588,7 +588,7 @@ export function AgenciesDirectory({
                         </a>
                         <div class="agency-links">
                           <a
-                            href={`/agency/${encodeURIComponent(feed.id)}`}
+                            href={`/agency/${encodeURIComponent(feed.entityId)}`}
                             class="link agency-report-link"
                           >
                             Report card <span aria-hidden="true">→</span>

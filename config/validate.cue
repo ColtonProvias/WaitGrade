@@ -6,6 +6,7 @@ import (
 	"waitgrade.org/waitgrade/config/curated"
 	"waitgrade.org/waitgrade/config/feeds"
 	"waitgrade.org/waitgrade/config/regions"
+	"waitgrade.org/waitgrade/config/registry"
 	"waitgrade.org/waitgrade/config/schema"
 	"waitgrade.org/waitgrade/config/transfers"
 )
@@ -286,5 +287,93 @@ _feedCivicChecks: {
 		if f.publicCommentLabel != _|_ {
 			"comment_url:\(fId)": true & (f.publicCommentUrl != _|_)
 		}
+	}
+}
+
+allRegistryMetros: [schema.#RegionId]: schema.#MetroRegistryEntry
+allRegistryMetros: registry.metros
+
+allRegistryAgencies: [string]: schema.#AgencyRegistryEntry
+allRegistryAgencies: registry.agencies
+
+// Globally unique canonical entity IDs across all human-authored metros and agencies
+_registryIdOwners: {
+	for mKey, m in allRegistryMetros {
+		(m.id): "metro:\(mKey)"
+	}
+	for aKey, a in allRegistryAgencies {
+		(a.id): "agency:\(aKey)"
+	}
+}
+
+// Unique (namespace, value) aliases within metros and within agencies
+_metroAliasOwners: {
+	for _, m in allRegistryMetros {
+		for al in m.aliases {
+			"\(al.namespace):\(strings.ToLower(al.value))": m.id
+		}
+	}
+}
+
+_agencyAliasOwners: {
+	for _, a in allRegistryAgencies {
+		for al in a.aliases {
+			"\(al.namespace):\(strings.ToLower(al.value))": a.id
+		}
+	}
+}
+
+_metroByLegacySlug: {
+	for _, m in allRegistryMetros {
+		for al in m.aliases {
+			if al.namespace == "legacy_slug" {
+				(al.value): m.id
+			}
+		}
+	}
+}
+
+_agencyBySourceKey: {
+	for _, a in allRegistryAgencies {
+		for al in a.aliases {
+			if al.namespace == "gtfs_feed" || al.namespace == "legacy_slug" {
+				(al.value): a.id
+			}
+		}
+	}
+}
+
+_validAgencyKeys: {
+	for fId, _ in allFeeds {
+		(fId): true
+	}
+	for cId, _ in allCurated {
+		(cId): true
+	}
+}
+
+// Bijection: regionMeta <-> metros (via legacy_slug) and allFeeds+allCurated <-> agencies (via gtfs_feed or legacy_slug)
+_registryCoverageChecks: {
+	for rId, _ in regionMeta {
+		"metro_for_region:\(rId)": string & _metroByLegacySlug[rId]
+	}
+	for mSlug, _ in _metroByLegacySlug {
+		"region_for_metro:\(mSlug)": schema.#RegionMeta & regionMeta[mSlug]
+	}
+	for mKey, m in allRegistryMetros {
+		"metro_key_matches_alias:\(mKey)": m.id & _metroByLegacySlug[mKey]
+	}
+	for fId, _ in allFeeds {
+		"agency_for_feed:\(fId)": string & _agencyBySourceKey[fId]
+	}
+	for cId, _ in allCurated {
+		"agency_for_curated:\(cId)": string & _agencyBySourceKey[cId]
+	}
+	for aSlug, _ in _agencyBySourceKey {
+		"source_for_agency:\(aSlug)": true & _validAgencyKeys[aSlug]
+	}
+	for aKey, a in allRegistryAgencies {
+		"agency_key_matches_source:\(aKey)": true & _validAgencyKeys[aKey]
+		"agency_key_matches_alias:\(aKey)":  a.id & _agencyBySourceKey[aKey]
 	}
 }

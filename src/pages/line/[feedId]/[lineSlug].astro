@@ -1,214 +1,115 @@
 ---
-import {extractCivicLinksFromFeedMeta} from '../../../core/civic.js';
-import {TIER_THRESHOLDS} from '../../../core/tiers.js';
-import type {FeedMetaEntry} from '../../../core/types.js';
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
   isValidSlug,
-  loadEdgeAgencies,
+  loadEdgeEntityIndex,
   loadEdgeIndex,
+  resolveAgencyInEntityIndex,
+  resolveLineInEntityIndex,
   safeDecodeParam,
 } from '../../../data/edge.js';
 import {loadEdgeLineReport} from '../../../data/edge-storage.js';
-import {modePillHtml} from '../../../design-system/icons.js';
-import {LineMarkBadge, LineStripMap} from '../../../islands/LineStripMap.tsx';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 
 export const prerender = false;
 
 const {feedId, lineSlug} = Astro.params;
-const rawFeed = (feedId ?? '').trim();
-const rawLine = (lineSlug ?? '').trim();
-const cleanFeed = safeDecodeParam(rawFeed).toLowerCase();
-const cleanLine = safeDecodeParam(rawLine).toLowerCase();
-const validSlugs = isValidSlug(cleanFeed) && isValidSlug(cleanLine);
+const cleanFeed = safeDecodeParam(feedId).toLowerCase();
+const cleanLine = safeDecodeParam(lineSlug).toLowerCase();
 
-const [report, index, agencies] = await Promise.all([
-  validSlugs
-    ? loadEdgeLineReport(Astro.request, cleanFeed, cleanLine)
-    : Promise.resolve(null),
+const [entityIndex, index] = await Promise.all([
+  loadEdgeEntityIndex(Astro.request),
   loadEdgeIndex(Astro.request),
-  loadEdgeAgencies(Astro.request),
 ]);
 
-if (report && (rawFeed !== report.feedId || rawLine !== report.lineSlug)) {
+const resolvedLine =
+  entityIndex && cleanFeed && cleanLine
+    ? resolveLineInEntityIndex(entityIndex, cleanFeed, cleanLine)
+    : null;
+
+if (resolvedLine) {
   return canonicalRedirectResponse(
-    `/line/${encodeURIComponent(report.feedId)}/${encodeURIComponent(report.lineSlug)}${Astro.url.search}`,
+    `/line/${encodeURIComponent(resolvedLine.entityId)}${Astro.url.search}`,
   );
 }
 
-const isDataUnavailable = index === null && agencies === null;
+const resolvedAgency =
+  entityIndex && cleanFeed
+    ? resolveAgencyInEntityIndex(entityIndex, cleanFeed)
+    : null;
+const fallbackFeedId = resolvedAgency?.feedId ?? cleanFeed;
+
+if (isValidSlug(fallbackFeedId) && isValidSlug(cleanLine)) {
+  const report = await loadEdgeLineReport(
+    Astro.request,
+    fallbackFeedId,
+    cleanLine,
+  );
+  if (report?.entityId) {
+    return canonicalRedirectResponse(
+      `/line/${encodeURIComponent(report.entityId)}${Astro.url.search}`,
+    );
+  }
+}
+
+const isDataUnavailable = entityIndex === null && index === null;
 const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,
-  Boolean(report),
+  false,
   isDataUnavailable,
-  report
-    ? JSON.stringify({
-        k: 'line',
-        g: index?.generatedAt ?? agencies?.generatedAt ?? '',
-        f: report.feedId,
-        l: report.lineSlug,
-        dates: report.dates,
-      })
-    : undefined,
 );
 if (notModified) {
   return notModified;
 }
 
-const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
-const indexedStopSlugs = report
-  ? report.stops.map((st) => st.stopSlug).filter((slug) => indexedSet.has(slug))
-  : [];
-
-const feedEntry = report
-  ? agencies?.feeds.find((f) => f.id === report.feedId)
-  : undefined;
-const feedMetaEntry = report ? index?.feedMeta?.[report.feedId] : undefined;
-const fallbackMetaMap: Record<string, FeedMetaEntry> | undefined =
-  report && !feedMetaEntry && feedEntry
-    ? {
-        [report.feedId]: {
-          name: feedEntry.name,
-          agencyName: feedEntry.agencyName,
-          dates: feedEntry.repDates,
-          stopCount: feedEntry.stopCount,
-          tripCount: feedEntry.tripCount,
-          region: feedEntry.region,
-          mode: feedEntry.modes[0],
-          publicCommentUrl: feedEntry.publicCommentUrl,
-          publicCommentLabel: feedEntry.publicCommentLabel,
-          riderAdvocacyUrl: feedEntry.riderAdvocacyUrl,
-          riderAdvocacyLabel: feedEntry.riderAdvocacyLabel,
-        },
-      }
-    : undefined;
-const civicLinks = report
-  ? extractCivicLinksFromFeedMeta(
-      [report.feedId],
-      index?.feedMeta ?? fallbackMetaMap,
-    )
-  : [];
-
-const tierThresholdsSummary = report
-  ? `${TIER_THRESHOLDS[report.tier].bounds.map(([limit, letter]) => `${letter} ≤${limit}m`).join(', ')}, F >${TIER_THRESHOLDS[report.tier].bounds[3][0]}m`
-  : '';
-
-const lineHeading = report
-  ? report.longName &&
-    report.longName.toLowerCase() !== report.shortName.toLowerCase()
-    ? `${report.name} ${report.shortName} (${report.longName})`
-    : `${report.name} ${report.shortName}`
-  : '';
-const lineBreadcrumb = report
-  ? report.shortName.trim() || report.lineSlug
-  : cleanLine;
+const agencyHref = resolvedAgency
+  ? `/agency/${encodeURIComponent(resolvedAgency.entityId)}`
+  : null;
 ---
 
 <BaseLayout
   title={
-    report
-      ? `${lineHeading} — Line Strip Map | WaitGrade`
-      : isDataUnavailable
-        ? 'Line Report Temporarily Unavailable — WaitGrade'
-        : 'Transit Line Not Found — WaitGrade'
+    isDataUnavailable
+      ? 'Line Report Temporarily Unavailable — WaitGrade'
+      : 'Transit Line Not Found — WaitGrade'
   }
-  description={
-    report
-      ? `Stop-by-stop WaitGrade strip map for ${lineHeading}: Major Hubs WD ${report.hubsWdGrade}/WE ${report.hubsWeGrade}, All-Stops Floor WD ${report.floorWdGrade}/WE ${report.floorWeGrade}.`
-      : 'Browse line-level transit strip maps and agency report cards across WaitGrade.'
-  }
+  description="Browse line-level transit strip maps and agency report cards across WaitGrade."
   activeNav="agencies"
-  noindex={!report}
+  noindex={true}
 >
-  {!report ? (
-    <div class="page-wrap page-wrap--empty">
-      <div class="container-hero web-card empty-card">
-        <h1 class="empty-title">
-          {isDataUnavailable
-            ? 'Line report temporarily unavailable'
-            : 'Transit line not found'}
-        </h1>
-        <p class="empty-body">
-          {isDataUnavailable ? (
-            'Schedule snapshot storage could not be reached right now. Please try again shortly.'
-          ) : (
-            <>
-              No line report was found for{' '}
-              <span class="mono">
-                {cleanFeed}/{cleanLine || 'unknown'}
-              </span>
-              . Browse an agency report card or search indexed stations across
-              WaitGrade.
-            </>
-          )}
-        </p>
-        <div class="empty-actions">
-          {validSlugs && cleanFeed && (
-            <a
-              href={`/agency/${encodeURIComponent(cleanFeed)}`}
-              class="soft-chip chip-action"
-            >
-              View agency lines <span aria-hidden="true">→</span>
-            </a>
-          )}
-          <a href="/agencies" class="link empty-link">
-            Supported Agencies
+  <div class="page-wrap page-wrap--empty">
+    <div class="container-hero web-card empty-card">
+      <h1 class="empty-title">
+        {isDataUnavailable
+          ? 'Line report temporarily unavailable'
+          : 'Transit line not found'}
+      </h1>
+      <p class="empty-body">
+        {isDataUnavailable ? (
+          'Schedule snapshot storage could not be reached right now. Please try again shortly.'
+        ) : (
+          <>
+            No line report was found for{' '}
+            <span class="mono">
+              {cleanFeed}/{cleanLine || 'unknown'}
+            </span>
+            . Browse an agency report card or search indexed stations across
+            WaitGrade.
+          </>
+        )}
+      </p>
+      <div class="empty-actions">
+        {agencyHref && (
+          <a href={agencyHref} class="soft-chip chip-action">
+            View agency lines <span aria-hidden="true">→</span>
           </a>
-        </div>
+        )}
+        <a href="/agencies" class="link empty-link">
+          Supported Agencies
+        </a>
       </div>
     </div>
-  ) : (
-    <div class="page-wrap page-wrap--explore">
-      <div class="container-wide page-stack page-stack--lg">
-        <nav class="crumb" aria-label="Breadcrumb">
-          <a href="/">Home</a>
-          <span aria-hidden="true">›</span>
-          <a href="/agencies">Agencies</a>
-          <span aria-hidden="true">›</span>
-          <a href={`/agency/${encodeURIComponent(report.feedId)}`}>
-            {report.name}
-          </a>
-          <span aria-hidden="true">›</span>
-          <span aria-current="page">{lineBreadcrumb}</span>
-        </nav>
-
-        <header class="line-report-hero">
-          <div class="line-report-title-row">
-            <LineMarkBadge
-              shortName={report.shortName}
-              color={report.color}
-              textColor={report.textColor}
-            />
-            <h1 class="page-title--fluid">{lineHeading}</h1>
-            <div class="agency-badges">
-              <Fragment set:html={modePillHtml(report.mode)} />
-              <span
-                class={`provenance-pill${report.feedKind === 'gtfs-static-supplemented' ? ' provenance-pill--gtfs' : ''}`}
-              >
-                {report.feedKind === 'gtfs-static-supplemented'
-                  ? 'Supplemented GTFS'
-                  : 'Official GTFS'}
-              </span>
-            </div>
-          </div>
-
-          <p class="mono line-report-meta">
-            {report.tier} tier (50% route = {report.tierDistanceKm.toFixed(1)}{' '}
-            km · {tierThresholdsSummary}) · WD {report.dates.weekday} · Sat{' '}
-            {report.dates.saturday} · Sun {report.dates.sunday}
-          </p>
-        </header>
-
-        <LineStripMap
-          client:load
-          report={report}
-          indexedStopSlugs={indexedStopSlugs}
-          civicLinks={civicLinks}
-        />
-      </div>
-    </div>
-  )}
+  </div>
 </BaseLayout>

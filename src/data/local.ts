@@ -5,12 +5,14 @@ import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
   ChangelogData,
+  EntityIndex,
   LineReportSnapshot,
   SiteIndex,
   TripSnapshot,
 } from '../core/types.js';
 
 let cachedSiteIndex: {root: string; value: SiteIndex} | null = null;
+let cachedEntityIndex: {root: string; value: EntityIndex} | null = null;
 let cachedAgencies: {root: string; value: AgenciesDirectoryData} | null = null;
 let cachedChangelog: {root: string; value: ChangelogData} | null = null;
 
@@ -47,6 +49,23 @@ export function getSiteIndex(): SiteIndex {
     );
   }
   cachedSiteIndex = {root, value: idx};
+  return idx;
+}
+
+/**
+ * Loads and memoizes the build-time agency and line entity/alias lookup manifest
+ * from `public/data/v1/entity-index.json`, returning `null` if absent.
+ */
+export function getEntityIndex(): EntityIndex | null {
+  const root = dataRoot();
+  if (cachedEntityIndex && cachedEntityIndex.root === root) {
+    return cachedEntityIndex.value;
+  }
+  const idx = readJsonOrNull<EntityIndex>('entity-index.json');
+  if (!idx || idx.schemaVersion !== 1) {
+    return null;
+  }
+  cachedEntityIndex = {root, value: idx};
   return idx;
 }
 
