@@ -1,9 +1,18 @@
+import fs from 'node:fs';
 import js from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import eslintPluginAstro from 'eslint-plugin-astro';
 import jsdoc from 'eslint-plugin-jsdoc';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+
+const FILE_SIZE_CAPS = JSON.parse(
+  fs.readFileSync(new URL('./file-size-caps.json', import.meta.url), 'utf8'),
+);
+
+function escapeEslintGlob(filePath) {
+  return filePath.replace(/[[\]{}()*?!]/g, '\\$&');
+}
 
 const GOOGLE_TS_RESTRICTED_SYNTAX = [
   {
@@ -131,65 +140,14 @@ export default [
       ],
     },
   },
-  // Shrinking allowlist for existing files exceeding 350 non-blank,
-  // non-comment lines. Do not add new files; remove entries as files are
-  // split into smaller modules.
-  {
-    files: [
-      'scripts/build-geo-gazetteer.ts',
-      'scripts/changelog-diff.ts',
-      'scripts/publish-r2.ts',
-      'scripts/refresh-feeds.ts',
-      'src/core/export.ts',
-      'src/core/grade-explain.ts',
-      'src/core/headway.ts',
-      'src/core/scorecard.ts',
-      'src/core/search.ts',
-      'src/core/types.ts',
-      'src/core/watchlist.ts',
-      'src/core/what-if.ts',
-      'src/data/edge-storage.ts',
-      'src/data/edge.ts',
-      'src/design-system/badge.ts',
-      'src/design-system/og-font-data.ts',
-      'src/design-system/og-png.ts',
-      'src/islands/AgenciesDirectory.tsx',
-      'src/islands/AgencyReportView.tsx',
-      'src/islands/BadgePlayground.tsx',
-      'src/islands/ChangesFeed.tsx',
-      'src/islands/client-index.ts',
-      'src/islands/ExploreDirectory.tsx',
-      'src/islands/GradeExplainerSection.tsx',
-      'src/islands/LineStripMap.tsx',
-      'src/islands/NearExplorer.tsx',
-      'src/islands/ShareEmbedDrawer.tsx',
-      'src/islands/StationBoard.tsx',
-      'src/islands/TripLookup.tsx',
-      'src/islands/TripTierView.tsx',
-      'src/pages/about.astro',
-      'src/pages/agencies.astro',
-      'src/pages/spec.astro',
-      'src/pages/station/\\[stationSlug\\].astro',
-      'tests/changelog-diff.test.ts',
-      'tests/client-index.test.ts',
-      'tests/config.cue.test.ts',
-      'tests/core.parity.test.ts',
-      'tests/edge-routes.test.ts',
-      'tests/export.test.ts',
-      'tests/grade-explain.test.ts',
-      'tests/incremental-sync.test.ts',
-      'tests/schedule-shard.test.ts',
-      'tests/scorecard.test.ts',
-      'tests/shared-helpers.test.ts',
-      'tests/visual/fixtures.ts',
-      'tests/visual/harness/main.tsx',
-      'tests/watchlist.test.ts',
-      'tests/what-if.test.ts',
-    ],
+  // Per-file legacy caps loaded from file-size-caps.json (no growth allowed).
+  // Run `npm run lint:sizes:tighten` periodically to ratchet caps downward.
+  ...Object.entries(FILE_SIZE_CAPS.eslint).map(([file, max]) => ({
+    files: [escapeEslintGlob(file)],
     rules: {
-      'max-lines': 'off',
+      'max-lines': ['error', {max, skipBlankLines: true, skipComments: true}],
     },
-  },
+  })),
   {
     files: ['src/env.d.ts'],
     rules: {
