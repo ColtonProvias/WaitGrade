@@ -53,6 +53,7 @@ describe('infra/cloudflare/rulesets.json', () => {
     );
 
     const redirectRule = config.phases.http_request_dynamic_redirect.rules[0];
+    expect(redirectRule?.ref).toBe('redirect_www_to_apex');
     expect(redirectRule?.action).toBe('redirect');
     expect(redirectRule?.expression).toContain('www.waitgrade.org');
     expect(redirectRule?.action_parameters).toMatchObject({
@@ -62,17 +63,40 @@ describe('infra/cloudflare/rulesets.json', () => {
       },
     });
 
-    const cacheExprs = config.phases.http_request_cache_settings.rules.map(
-      (rule) => rule.expression,
-    );
+    const cacheRules = config.phases.http_request_cache_settings.rules;
+    const cacheExprs = cacheRules.map((rule) => rule.expression);
     expect(cacheExprs.some((expr) => expr.includes('/_astro/'))).toBe(true);
     expect(cacheExprs.some((expr) => expr.includes('/brand/'))).toBe(true);
     expect(cacheExprs.some((expr) => expr.includes('/robots.txt'))).toBe(true);
     expect(cacheExprs.some((expr) => expr.includes('/sitemap.xml'))).toBe(true);
     expect(cacheExprs.some((expr) => expr.includes('/changes.xml'))).toBe(true);
 
-    const healthRule = config.phases.http_request_cache_settings.rules.find(
-      (rule) => rule.expression.includes('/api/v1/health'),
+    const staticHtmlRule = cacheRules.find(
+      (rule) => rule.ref === 'cache-static-editorial-and-directories',
+    );
+    expect(staticHtmlRule?.expression).toContain('"/"');
+    expect(staticHtmlRule?.expression).toContain('"/about"');
+    expect(staticHtmlRule?.expression).toContain('"/location/"');
+
+    const ssrHtmlRule = cacheRules.find(
+      (rule) => rule.ref === 'cache-ssr-entity-and-trip-pages',
+    );
+    for (const prefix of [
+      '/station/',
+      '/agency/',
+      '/line/',
+      '/trip/',
+      '/changes',
+    ]) {
+      expect(ssrHtmlRule?.expression).toContain(prefix);
+    }
+    expect(ssrHtmlRule?.action_parameters).toMatchObject({
+      cache: true,
+      edge_ttl: {mode: 'respect_origin'},
+    });
+
+    const healthRule = cacheRules.find((rule) =>
+      rule.expression.includes('/api/v1/health'),
     );
     expect(healthRule?.action_parameters).toMatchObject({cache: false});
   });
@@ -82,10 +106,21 @@ describe('infra/cloudflare/rulesets.json', () => {
     const rateRules = config.phases.http_ratelimit.rules;
     expect(rateRules.length).toBeGreaterThan(0);
     for (const rule of rateRules) {
-      expect(rule.expression).toContain('/trip/');
-      expect(rule.expression).toContain('/api/v1/');
-      expect(rule.expression).toContain('/og/');
-      expect(rule.expression).toContain('/badge/');
+      for (const prefix of [
+        '/trip/',
+        '/api/v1/',
+        '/og/',
+        '/badge/',
+        '/station/',
+        '/agency/',
+        '/line/',
+      ]) {
+        expect(rule.expression).toContain(prefix);
+      }
+      expect(rule.ratelimit).toMatchObject({
+        period: 10,
+        mitigation_timeout: 10,
+      });
       expect(rule.expression).toMatch(/\bnot\s*\(/i);
       for (const excluded of REQUIRED_RATELIMIT_EXCLUSIONS) {
         expect(rule.expression).toContain(excluded);
