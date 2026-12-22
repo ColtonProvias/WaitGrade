@@ -30,6 +30,7 @@
     "refresh:gtfs": "tsx scripts/refresh-feeds.ts",
     "publish:r2": "tsx scripts/publish-r2.ts",
     "pull:data": "tsx scripts/pull-data.ts",
+    "pull:fixtures": "tsx scripts/pull-pinned-fixtures.ts",
     "verify:e2e": "python3 tests/e2e/verify_site.py",
     "lint:ts": "eslint .",
     "lint:css": "stylelint \"src/styles/**/*.css\"",
