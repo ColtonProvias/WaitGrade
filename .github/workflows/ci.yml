@@ -86,6 +86,7 @@ jobs:
           npm run fixture:check
 
       - name: Resolve live snapshot manifest digest
+        if: github.event_name != 'pull_request'
         id: live_manifest
         env:
           WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
@@ -106,6 +107,7 @@ jobs:
           echo "data_url=${DATA_URL}" >> "$GITHUB_OUTPUT"
 
       - name: Cache public/data/v1 snapshots
+        if: github.event_name != 'pull_request'
         uses: actions/cache@v6
         with:
           path: public/data/v1
@@ -114,11 +116,31 @@ jobs:
             v1-snapshots-
 
       - name: Pull SHA-256 verified snapshots & compile Cap'n Proto v2 shards
+        if: github.event_name != 'pull_request'
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
         run: |
           npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}"
           npm run refresh:gtfs -- --only-missing
+          npm run compile:shards
+          npm run publish:r2 -- --dry-run
+
+      - name: Cache pinned public/data/v1 fixtures
+        if: github.event_name == 'pull_request'
+        id: pinned_fixtures_cache
+        uses: actions/cache@v6
+        with:
+          path: public/data/v1
+          key: v1-pinned-fixtures-${{ hashFiles('tests/fixtures/ci-snapshots.lock.json', 'tests/fixtures/ci-snapshots.tar.gz', 'config/**', 'tools/gtfs-compiler/**', 'crates/**', 'schemas/**') }}
+
+      - name: Pull pinned fixtures & compile Cap'n Proto v2 shards
+        if: github.event_name == 'pull_request'
+        env:
+          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
+        run: |
+          if [ "${{ steps.pinned_fixtures_cache.outputs.cache-hit }}" != "true" ]; then
+            npm run pull:fixtures
+          fi
           npm run compile:shards
           npm run publish:r2 -- --dry-run
 
