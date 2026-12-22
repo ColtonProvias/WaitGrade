@@ -1,0 +1,7 @@
+{
+  "releaseTag": "ci-fixtures-v1",
+  "asset": "waitgrade-ci-fixtures-v1.tar.gz",
+  "url": "https://github.com/ColtonProvias/WaitGrade/releases/download/ci-fixtures-v1/waitgrade-ci-fixtures-v1.tar.gz",
+  "sha256": "f72f17a9590ea499f0baa30a027195e4d8ade30ec383292e951b62a6e97749aa",
+  "bytes": 920512
+}
