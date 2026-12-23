@@ -4,7 +4,6 @@ import {
   extractCivicLinksFromFeedMeta,
 } from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
-import {buildTripCsv, triggerFileDownload} from '../core/export.js';
 import {type ExplainDayMode, explainTripGrade} from '../core/grade-explain.js';
 import {
   computeWeekendPeriods,
@@ -15,7 +14,6 @@ import {
 import {deriveLifestyleReadout} from '../core/lifestyle.js';
 import {
   TIER_THRESHOLDS,
-  isWeekendCliff,
   pickWorseDay,
   shouldCondenseDaily,
 } from '../core/tiers.js';
@@ -34,10 +32,10 @@ import {
   simulateSchedule,
 } from '../core/what-if.js';
 import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderHeadwayScaleHtml} from '../design-system/headway-scale.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {
   MODE_COLORS,
-  baseGradeKey,
   convenienceHeadline,
   fmtDur,
   formatAvgWaitCue,
@@ -404,33 +402,6 @@ export function TripTierView({
     );
   };
 
-  const handleExportCsv = () => {
-    const csv = buildTripCsv({
-      originSlug: trip.originSlug,
-      originName: trip.originName,
-      destSlug: trip.destSlug,
-      destName: trip.destName,
-      distanceKm: trip.distanceKm,
-      tier: trip.tier,
-      modes: trip.modes,
-      operators: trip.operators,
-      fastestDurMin: trip.fastestDurMin,
-      medianDurMin: trip.medianDurMin,
-      dates: trip.dates,
-      specVersion: SPEC_VERSION,
-      activeTier,
-      weekendPeriods,
-    });
-    const tierSuffix =
-      activeTier.slug !== 'combined' ? `-${activeTier.slug}` : '';
-    triggerFileDownload(
-      csv,
-      `waitgrade-${trip.originSlug}-to-${trip.destSlug}${tierSuffix}.csv`,
-      'text/csv;charset=utf-8',
-    );
-    setLiveStatus('Exported corridor WaitGrade CSV.');
-  };
-
   const {copied, copyError, copyText} = useClipboardFeedback(
     'Clipboard unavailable — use Share / Cite drawer below to copy.',
   );
@@ -475,22 +446,6 @@ export function TripTierView({
         ? 'Copied neutral testimony to clipboard.'
         : null;
 
-  const wdBase = baseGradeKey(sum.weekdayGrade);
-  const weBase = baseGradeKey(sum.weekendGrade);
-  const wdIsLow = wdBase === 'D' || wdBase === 'F';
-  const weIsLow = weBase === 'D' || weBase === 'F';
-  const showImprovementCue = wdIsLow || weIsLow;
-  const hasCliff = isWeekendCliff(sum.weekdayGrade, sum.weekendGrade);
-  const lowPeriodLabel =
-    wdIsLow && weIsLow ? 'Weekday & weekend' : wdIsLow ? 'Weekday' : 'Weekend';
-  const lowRatingLabel =
-    (wdIsLow && wdBase === 'F') || (weIsLow && weBase === 'F')
-      ? wdIsLow && weIsLow && wdBase !== weBase
-        ? 'Limited/Infrequent'
-        : 'Infrequent'
-      : 'Limited';
-  const cMax = bounds[2]?.[0] ?? 10;
-  const dMax = bounds[3]?.[0] ?? 15;
   const tierScaleSummary = `${bounds.map(([limit, letter]) => `${letter} ≤${limit}m`).join(' · ')} · F >${maxD}m`;
 
   const sameCitySlug =
@@ -624,7 +579,9 @@ export function TripTierView({
               <span
                 class={`provenance-pill ${isCurated ? 'provenance-pill--curated' : 'provenance-pill--gtfs'}`}
               >
-                {isCurated ? 'Curated Timetable Estimate' : 'Official Schedule'}
+                {isCurated
+                  ? 'Curated Timetable Estimate'
+                  : 'Published schedule'}
               </span>
               {!isCurated && trip.dates?.weekday ? (
                 <span class="mono">
@@ -826,25 +783,16 @@ export function TripTierView({
             </div>
           </div>
 
-          {showImprovementCue && (
-            <p class="trip-improvement-cue">
-              {lowPeriodLabel} {lowRatingLabel} schedule
-              {hasCliff ? ' trails weekdays' : ''} — see what it takes to reach
-              D (≤{dMax}m) or C (≤{cMax}m) below.{' '}
-              <a
-                href="#what-if-simulator"
-                onClick={() => {
-                  const details = document.getElementById('what-if-simulator');
-                  if (details instanceof HTMLDetailsElement) {
-                    details.open = true;
-                  }
-                }}
-                class="trip-improvement-link"
-              >
-                Open simulator
-              </a>
-            </p>
-          )}
+          <div
+            class="trip-headway-scale"
+            dangerouslySetInnerHTML={{
+              __html: renderHeadwayScaleHtml({
+                tier: trip.tier,
+                weekdayHEff: sum.weekdayHEff,
+                weekendHEff: sum.weekendHEff,
+              }),
+            }}
+          />
 
           {/* Real-Life Lifestyle Readout */}
           <div class="trip-lifestyle-block">
@@ -1131,8 +1079,8 @@ export function TripTierView({
             </div>
             <div class="trip-card-footer">
               <p class="trip-symbol-key">
-                ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
-                <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
+                Underline = 24/7 service · <span class="mono">WD</span> Weekday
+                · <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
                 <span class="mono">eff.</span> effective wait spacing (~2× avg
                 wait) · <span class="mono">—</span> No service
               </p>
@@ -1148,26 +1096,6 @@ export function TripTierView({
                 >
                   Share / Cite
                 </button>
-                <span class="trip-action-sep" aria-hidden="true">
-                  ·
-                </span>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  class="sb-text-btn trip-csv-btn"
-                >
-                  Export CSV
-                </button>
-                <span class="trip-action-sep" aria-hidden="true">
-                  ·
-                </span>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  class="sb-text-btn trip-print-btn"
-                >
-                  Print Brief
-                </button>
               </div>
             </div>
           </div>
@@ -1179,7 +1107,7 @@ export function TripTierView({
             </div>
             <p class="print-brief-footer-body">{testimonyCitation}</p>
             <div class="print-brief-footer-key mono">
-              Key: {tierScaleSummary} · ★ = 24/7 · — = No service ·
+              Key: {tierScaleSummary} · Underline = 24/7 · — = No service ·
               waitgrade.org
             </div>
             <div class="print-brief-footer-disclaimer">
@@ -1246,7 +1174,6 @@ export function TripTierView({
           }
           testimonyCitation={testimonyCitation}
           shareCardPngUrl={tripPngUrl}
-          onExportCsv={handleExportCsv}
           civicLinks={civicLinks}
         />
 

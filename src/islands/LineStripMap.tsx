@@ -358,17 +358,7 @@ export function LineStripMap({
           class="agency-action-btn"
           onClick={handleExportCsv}
         >
-          Export Line CSV
-        </button>
-        <button
-          type="button"
-          class="agency-action-btn"
-          onClick={() => window.print()}
-        >
-          Print Brief
-        </button>
-        <button type="button" data-open-share="true" class="agency-action-btn">
-          Use This Evidence
+          Export CSV
         </button>
       </div>
 
@@ -550,10 +540,10 @@ export function LineStripMap({
         <>
           <section
             class="web-card line-strip-card"
-            aria-label="Horizontal corridor strip map"
+            aria-label="Horizontal line strip map"
           >
             <div class="line-strip-head">
-              <span class="line-strip-title">Corridor Strip Map</span>
+              <span class="line-strip-title">Line Strip Map</span>
               <span class="line-strip-legend">
                 <span>— Consecutive stops</span>
                 <span>- - Skipped local stops</span>

@@ -1,16 +1,15 @@
-function renderGlyphPrimitives(fg: string, acc: string): string {
+const W_PATH_D = 'M6.2 7.5L9.8 18L14 9.5L18.2 18L21.8 7.5';
+
+function renderGlyphPrimitives(fg: string, datum: string): string {
   return (
-    `<rect x="7" y="5" width="4.5" height="2" rx="0.5" fill="${fg}"/>` +
-    `<rect x="17.75" y="5" width="4.5" height="2" rx="0.5" fill="${acc}"/>` +
-    `<rect x="28.5" y="5" width="4.5" height="2" rx="0.5" fill="${fg}"/>` +
-    `<polygon points="7,8 11.5,8 14.5,22.5 18.2,11 21.8,11 25.5,22.5 28.5,8 33,8 27.5,28 23.8,28 20,16.5 16.2,28 12.5,28" fill="${fg}"/>` +
-    `<rect x="6" y="30.5" width="28" height="3.5" rx="1" fill="${acc}"/>`
+    `<path d="${W_PATH_D}" stroke="${fg}" stroke-width="2.75" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>` +
+    `<rect x="5.5" y="20.8" width="17" height="2.4" rx="0.5" fill="${datum}"/>`
   );
 }
 
 /**
- * Renders the decorative WaitGrade brand mark SVG inside a rounded square backdrop (`aria-hidden="true"`).
- * `monoInk` forces high-contrast monochrome white-on-obsidian ink regardless of `darkBg`.
+ * Renders the decorative WaitGrade `W + Datum` brand mark SVG inside a rounded square backdrop (`aria-hidden="true"`).
+ * `monoInk` forces one-color monochrome print ink (`datum = fg`).
  */
 export function waitgradeLogoSvg(
   size = 32,
@@ -18,35 +17,36 @@ export function waitgradeLogoSvg(
 ): string {
   const darkBg = opts?.darkBg ?? true;
   const monoInk = opts?.monoInk ?? false;
-  const bg = monoInk ? '#0B0D10' : darkBg ? '#0B0D10' : '#FFFFFF';
-  const fg = monoInk ? '#FFFFFF' : darkBg ? '#FFFFFF' : '#0B0D10';
-  const acc = monoInk ? '#FFFFFF' : '#E5A000';
+  const bg = monoInk ? '#1F2937' : darkBg ? '#1F2937' : '#E5E7EB';
+  const fg = monoInk ? '#FFFFFF' : darkBg ? '#FFFFFF' : '#111827';
+  const datum = monoInk ? fg : darkBg ? '#A5B4FC' : '#4338CA';
 
   return (
-    `<svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" ` +
+    `<svg width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" ` +
     `xmlns="http://www.w3.org/2000/svg" class="svg-logo" aria-hidden="true">` +
-    `<rect x="0" y="0" width="40" height="40" rx="4" fill="${bg}"/>` +
-    `${renderGlyphPrimitives(fg, acc)}` +
+    `<rect x="0" y="0" width="28" height="28" rx="2" fill="${bg}"/>` +
+    `${renderGlyphPrimitives(fg, datum)}` +
     `</svg>`
   );
 }
 
 /**
- * Renders the standalone WaitGrade emblem SVG without a backdrop rectangle (`aria-hidden="true"`).
- * When `darkBg` is `true`, renders white letterforms with gold accent bars; otherwise obsidian ink.
+ * Renders the standalone WaitGrade `W + Datum` emblem SVG without a backdrop rectangle (`aria-hidden="true"`).
+ * When `darkBg` is `true`, uses white `W` with `#A5B4FC` datum; on light grounds, `#111827` `W` with `#4338CA` datum.
  */
 export function waitgradeGlyphSvg(size = 17, darkBg = true): string {
-  const fg = darkBg ? '#FFFFFF' : '#0B0D10';
+  const fg = darkBg ? '#FFFFFF' : '#111827';
+  const datum = darkBg ? '#A5B4FC' : '#4338CA';
   return (
-    `<svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" ` +
+    `<svg width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" ` +
     `xmlns="http://www.w3.org/2000/svg" class="svg-logo" aria-hidden="true">` +
-    `${renderGlyphPrimitives(fg, '#E5A000')}` +
+    `${renderGlyphPrimitives(fg, datum)}` +
     `</svg>`
   );
 }
 
 /**
- * Emits a translated and scaled SVG `<g>` containing the bare WaitGrade glyph primitives
+ * Emits a translated and scaled SVG `<g>` containing the bare WaitGrade `W + Datum` primitives
  * for embedding inside composite SVG badges at `(x, y)` with rendered pixel size `size`.
  */
 export function waitgradeGlyphInner(
@@ -55,11 +55,12 @@ export function waitgradeGlyphInner(
   y: number,
   darkBg = true,
 ): string {
-  const fg = darkBg ? '#FFFFFF' : '#0B0D10';
-  const scale = size / 40;
+  const fg = darkBg ? '#FFFFFF' : '#111827';
+  const datum = darkBg ? '#A5B4FC' : '#4338CA';
+  const scale = size / 28;
   return (
     `<g transform="translate(${x.toFixed(2)}, ${y.toFixed(2)}) scale(${scale.toFixed(4)})">` +
-    `${renderGlyphPrimitives(fg, '#E5A000')}` +
+    `${renderGlyphPrimitives(fg, datum)}` +
     `</g>`
   );
 }

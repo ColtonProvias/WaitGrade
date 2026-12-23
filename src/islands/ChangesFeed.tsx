@@ -16,7 +16,7 @@ import type {
   RegionId,
   StationChangeEvent,
 } from '../core/types.js';
-import {baseGradeKey} from '../design-system/tokens.js';
+import {renderGradeTileHtml} from '../design-system/grade-tile.js';
 
 /** Minimal agency metadata entry passed to {@link ChangesFeed}. */
 export interface ChangesFeedOption {
@@ -85,10 +85,10 @@ function formatUtcTimestamp(iso: string | null | undefined): string {
 
 function formatTriggerLabel(trigger: ChangelogTrigger): string | null {
   if (trigger === 'config-update') {
-    return 'WaitGrade config update';
+    return 'Grading method update';
   }
   if (trigger === 'compiler-update') {
-    return 'WaitGrade compiler update';
+    return 'Grading engine update';
   }
   return null;
 }
@@ -111,7 +111,7 @@ function formatDeltaHEff(delta: number | null | undefined): string | null {
     return null;
   }
   const sign = delta > 0 ? '+' : '';
-  return `${sign}${delta.toFixed(1)}m eff.`;
+  return `${sign}${delta.toFixed(1)}m wait`;
 }
 
 function matchesSearchText(
@@ -145,32 +145,18 @@ function GradePair({before, after}: {before?: string; after?: string}) {
   if (!before && !after) {
     return null;
   }
-  const bKey = baseGradeKey(before);
-  const aKey = baseGradeKey(after);
-  const bAttr = bKey === '—' ? 'none' : bKey.toLowerCase();
-  const aAttr = aKey === '—' ? 'none' : aKey.toLowerCase();
+  const beforeHtml = renderGradeTileHtml(before ?? '—', {size: 20});
+  const afterHtml = renderGradeTileHtml(after ?? '—', {size: 20});
   return (
     <span class="changes-grade-pair">
       <span class="sr-only">
         Grade changed from {before ?? 'none'} to {after ?? 'none'}
       </span>
-      <span
-        class="grade-tile grade-tile--mini"
-        data-grade={bAttr}
-        aria-hidden="true"
-      >
-        {before ?? '—'}
-      </span>
+      <span aria-hidden="true" dangerouslySetInnerHTML={{__html: beforeHtml}} />
       <span class="changes-grade-arrow" aria-hidden="true">
         →
       </span>
-      <span
-        class="grade-tile grade-tile--mini"
-        data-grade={aAttr}
-        aria-hidden="true"
-      >
-        {after ?? '—'}
-      </span>
+      <span aria-hidden="true" dangerouslySetInnerHTML={{__html: afterHtml}} />
     </span>
   );
 }
@@ -979,7 +965,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              <strong>{liveData.feedsCheckedCount}</strong> feeds checked
+              <strong>{liveData.feedsCheckedCount}</strong> schedules checked
             </span>
           </div>
           <div class="mono changes-summary-pills">
@@ -1103,7 +1089,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
 
           <div class="agencies-search-wrap">
             <label for="changes-search-input" class="agencies-control-label">
-              Search corridor, station, or line
+              Search route, station, or line
             </label>
             <div class="agencies-search-box">
               <input
@@ -1197,7 +1183,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
                 Showing <strong>{visibleEventCount}</strong>{' '}
                 {visibleEventCount === 1 ? 'event' : 'events'} across{' '}
                 <strong>{filteredDays.length}</strong>{' '}
-                {filteredDays.length === 1 ? 'UTC day' : 'UTC days'}
+                {filteredDays.length === 1 ? 'day' : 'days'}
               </>
             ) : (
               <>

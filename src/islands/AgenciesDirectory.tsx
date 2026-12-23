@@ -523,8 +523,8 @@ export function AgenciesDirectory({
                                 <strong>{feed.featuredCorridorCount}</strong>{' '}
                                 featured{' '}
                                 {feed.featuredCorridorCount === 1
-                                  ? 'corridor'
-                                  : 'corridors'}
+                                  ? 'route'
+                                  : 'routes'}
                               </span>
                             </>
                           )}
@@ -591,7 +591,7 @@ export function AgenciesDirectory({
                             href={`/agency/${encodeURIComponent(feed.entityId)}`}
                             class="link agency-report-link"
                           >
-                            Report card <span aria-hidden="true">→</span>
+                            View overview <span aria-hidden="true">→</span>
                           </a>
                           {feed.websiteUrl && (
                             <a

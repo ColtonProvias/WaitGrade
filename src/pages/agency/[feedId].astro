@@ -164,15 +164,15 @@ const exclusionNote = rawExcluded
 <BaseLayout
   title={
     report
-      ? `${report.name} — Agency Report Card | WaitGrade`
+      ? `${report.name} — Agency Overview | WaitGrade`
       : isDataUnavailable
-        ? 'Agency Report Temporarily Unavailable — WaitGrade'
-        : 'Agency Report Card Not Found — WaitGrade'
+        ? 'Agency Overview Temporarily Unavailable — WaitGrade'
+        : 'Agency Overview Not Found — WaitGrade'
   }
   description={
     report
-      ? `Line-by-line scheduled frequency report card for ${report.name} (${report.agencyName}): ${report.lineCount} lines across ${report.stationCount.toLocaleString()} stations.`
-      : 'Browse official GTFS transit agency report cards across WaitGrade.'
+      ? `Line-by-line scheduled frequency summary for ${report.name} (${report.agencyName}): ${report.lineCount} lines across ${report.stationCount.toLocaleString()} stations.`
+      : 'Browse transit agency service summaries across WaitGrade.'
   }
   activeNav="agencies"
   noindex={!report}
@@ -182,14 +182,14 @@ const exclusionNote = rawExcluded
       <div class="container-hero web-card empty-card">
         <h1 class="empty-title">
           {isDataUnavailable
-            ? 'Agency report temporarily unavailable'
+            ? 'Agency overview temporarily unavailable'
             : curatedMatch
               ? `${curatedMatch.datasetName} is a curated benchmark`
-              : 'Agency report card not found'}
+              : 'Agency overview not found'}
         </h1>
         <p class="empty-body">
           {isDataUnavailable ? (
-            'Schedule snapshot storage could not be reached right now. Please try again shortly.'
+            "Schedule data isn't available right now. Please try again shortly."
           ) : curatedMatch ? (
             <>
               {curatedMatch.datasetName} is modeled from a published reference
@@ -198,10 +198,10 @@ const exclusionNote = rawExcluded
             </>
           ) : (
             <>
-              No agency report card was found for{' '}
+              No agency overview was found for{' '}
               <span class="mono">{cleanParam || rawParam || 'this URL'}</span>.
-              WaitGrade publishes line-level report cards for all 47 official
-              fixed-route GTFS feeds.
+              WaitGrade publishes line-level service summaries for every
+              supported fixed-route transit agency.
             </>
           )}
         </p>
@@ -256,7 +256,7 @@ const exclusionNote = rawExcluded
 
           <p class="agency-report-subtitle">
             {report.agencyName}
-            {regionLabel ? ` · ${regionLabel}` : ''} · Agency Report Card
+            {regionLabel ? ` · ${regionLabel}` : ''} · Agency Overview
           </p>
 
           <p class="mono agency-report-meta">

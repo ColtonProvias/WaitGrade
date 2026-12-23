@@ -135,7 +135,7 @@ const agencyHref = report
   description={
     report
       ? `Stop-by-stop WaitGrade strip map for ${lineHeading}: Major Hubs WD ${report.hubsWdGrade}/WE ${report.hubsWeGrade}, All-Stops Floor WD ${report.floorWdGrade}/WE ${report.floorWeGrade}.`
-      : 'Browse line-level transit strip maps and agency report cards across WaitGrade.'
+      : 'Browse line-level transit strip maps and agency service summaries across WaitGrade.'
   }
   activeNav="agencies"
   noindex={!report}
@@ -145,18 +145,17 @@ const agencyHref = report
       <div class="container-hero web-card empty-card">
         <h1 class="empty-title">
           {isDataUnavailable
-            ? 'Line report temporarily unavailable'
+            ? 'Line summary temporarily unavailable'
             : 'Transit line not found'}
         </h1>
         <p class="empty-body">
           {isDataUnavailable ? (
-            'Schedule snapshot storage could not be reached right now. Please try again shortly.'
+            "Schedule data isn't available right now. Please try again shortly."
           ) : (
             <>
-              No line report was found for{' '}
+              No line summary was found for{' '}
               <span class="mono">{cleanParam || rawParam || 'this URL'}</span>.
-              Browse an agency report card or search indexed stations across
-              WaitGrade.
+              Browse an agency overview or search stations across WaitGrade.
             </>
           )}
         </p>

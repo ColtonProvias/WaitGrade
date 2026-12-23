@@ -207,8 +207,8 @@ export function StationCombobox({
                   <span>{emptyMessage}</span>
                   <span class="lookup-empty-scope">
                     Covers fixed-route rail, metro, light rail, rapid bus &amp;
-                    ferry across 10 North American metros, Amtrak, and
-                    Shinkansen (excludes local buses).{' '}
+                    ferry across North American metros, Amtrak, and Shinkansen
+                    (excludes local buses).{' '}
                     <a
                       href="/explore"
                       class="link"

@@ -857,7 +857,7 @@ export function ExploreDirectory({
             <p>No stations match {query ? `"${query}"` : 'these filters'}.</p>
             <p class="empty-state-note">
               WaitGrade covers fixed-route rail, metro, light rail, BRT, and
-              ferry across 10 North American metros, Amtrak, and Shinkansen
+              ferry across North American metros, Amtrak, and Shinkansen
               (excluding local buses).{' '}
               <a href="/agencies" class="link">
                 See supported agencies &amp; feeds
@@ -921,7 +921,7 @@ export function ExploreDirectory({
                         ? `${st.weekdayTrips.toLocaleString()} WD ${nouns.plural}`
                         : weekendTrips > 0
                           ? `Weekends only · ${weekendTrips.toLocaleString()} WE ${weekendTrips === 1 ? nouns.singular : nouns.plural}`
-                          : `${st.destinationCount} ${st.destinationCount === 1 ? 'corridor' : 'corridors'}`}{' '}
+                          : `${st.destinationCount} ${st.destinationCount === 1 ? 'route' : 'routes'}`}{' '}
                       <span aria-hidden="true">→</span>
                     </span>
                   </div>

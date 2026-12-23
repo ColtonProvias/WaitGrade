@@ -21,7 +21,7 @@ export interface GradeToken {
 export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken> =
   {
     A: {
-      bg: '#007A3D',
+      bg: '#00723A',
       fg: '#FFFFFF',
       soft: '#F0F9F4',
       softText: '#065F46',
@@ -41,8 +41,8 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       feel: 'Short wait',
     },
     C: {
-      bg: '#E5A000',
-      fg: '#0B0D10',
+      bg: '#D99400',
+      fg: '#111827',
       soft: '#FFFBEB',
       softText: '#92400E',
       border: '#FDE68A',
@@ -51,7 +51,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       feel: 'Dependable',
     },
     D: {
-      bg: '#B54700',
+      bg: '#B04500',
       fg: '#FFFFFF',
       soft: '#FFF7ED',
       softText: '#9A3412',
@@ -61,7 +61,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       feel: 'Check times',
     },
     F: {
-      bg: '#C41E22',
+      bg: '#B91C1C',
       fg: '#FFFFFF',
       soft: '#FEF2F2',
       softText: '#991B1B',
@@ -71,24 +71,37 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       feel: 'Plan ahead',
     },
     '—': {
-      bg: '#E2E8F0',
-      fg: '#0F172A',
+      bg: '#F3F4F6',
+      fg: '#1F2937',
       soft: '#F8FAFC',
-      softText: '#334155',
-      border: '#CBD5E1',
+      softText: '#374151',
+      border: '#CFD4DC',
       label: 'NO SERVICE',
       word: 'No service',
       feel: 'None scheduled',
     },
   };
 
+/** Dark-surface WCAG 2.2 AA grade fill and foreground ink tokens per ADR 0014. */
+export const GRADE_META_DARK: Record<
+  'A' | 'B' | 'C' | 'D' | 'F' | '—',
+  {bg: string; fg: string; border: string}
+> = {
+  A: {bg: '#34D399', fg: '#042116', border: '#34D399'},
+  B: {bg: '#60A5FA', fg: '#06172B', border: '#60A5FA'},
+  C: {bg: '#F5B82E', fg: '#140E00', border: '#F5B82E'},
+  D: {bg: '#F08B43', fg: '#1C0B00', border: '#F08B43'},
+  F: {bg: '#F26464', fg: '#1F0505', border: '#F26464'},
+  '—': {bg: '#181D24', fg: '#D1D5DB', border: '#303946'},
+};
+
 /** CSS repeating-linear-gradient hatch background for zero-service tiles on light surfaces. */
 export const HATCH_LIGHT_BG =
-  'repeating-linear-gradient(-45deg, #F1F5F9, #F1F5F9 3px, #CBD5E1 3px, #CBD5E1 4.5px)';
+  'repeating-linear-gradient(-45deg, #F3F4F6, #F3F4F6 3px, #CFD4DC 3px, #CFD4DC 4.5px)';
 
 /** CSS repeating-linear-gradient hatch background for zero-service tiles on dark surfaces. */
 export const HATCH_DARK_BG =
-  'repeating-linear-gradient(-45deg, #1E293B, #1E293B 3px, #334155 3px, #334155 4.5px)';
+  'repeating-linear-gradient(-45deg, #181D24, #181D24 3px, #303946 3px, #303946 4.5px)';
 
 /** Canonical mode-pill background hex colors keyed by {@link ModeCode}. */
 export const MODE_COLORS: Record<ModeCode, string> = {
@@ -134,7 +147,7 @@ export function gradeToken(g: string | null | undefined): GradeToken {
 /**
  * Resolves HTML CSS `background` and `color` values for a grade cell.
  * For `'—'` (zero service), returns the surface-appropriate diagonal hatch gradient and
- * contrast-matched text ink; for active grades, returns `GRADE_META` solid fill colors.
+ * contrast-matched text ink; for active grades, returns `GRADE_META` (or `GRADE_META_DARK`) solid fill colors.
  */
 export function cellStyleForGrade(
   g: string | null | undefined,
@@ -144,10 +157,10 @@ export function cellStyleForGrade(
   if (key === '—') {
     return {
       bg: darkSurface ? HATCH_DARK_BG : HATCH_LIGHT_BG,
-      fg: darkSurface ? '#E2E8F0' : '#0F172A',
+      fg: darkSurface ? GRADE_META_DARK['—'].fg : GRADE_META['—'].fg,
     };
   }
-  const meta = GRADE_META[key];
+  const meta = darkSurface ? GRADE_META_DARK[key] : GRADE_META[key];
   return {bg: meta.bg, fg: meta.fg};
 }
 

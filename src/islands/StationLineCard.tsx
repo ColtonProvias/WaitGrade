@@ -206,8 +206,8 @@ export function StationLineCard({
                     {!hasTripPage && (
                       <span
                         class="sb-summary-tag"
-                        title="Direct headway summary from this station; full corridor page with transfers and time-of-day periods is not pre-indexed."
-                        aria-label="Summary only: direct headway preview without dedicated corridor page"
+                        title="Direct headway summary from this station; full route page with transfers and time-of-day periods is not listed."
+                        aria-label="Summary only: direct headway preview without dedicated route page"
                       >
                         Summary only
                       </span>

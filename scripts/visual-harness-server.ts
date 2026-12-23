@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import {createServer, type Connect, type Plugin} from 'vite';
 import {join} from 'node:path';
 import {
@@ -114,7 +115,7 @@ export async function startVisualHarnessServer(
   const server = await createServer({
     root: join(REPO_ROOT, 'tests', 'visual', 'harness'),
     publicDir: join(REPO_ROOT, 'public'),
-    plugins: [visualFixturePlugin()],
+    plugins: [tailwindcss(), visualFixturePlugin()],
     server: {
       host: '127.0.0.1',
       port,

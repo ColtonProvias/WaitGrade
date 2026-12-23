@@ -2,10 +2,28 @@
   "extends": ["stylelint-config-standard"],
   "plugins": ["stylelint-order"],
   "rules": {
+    "at-rule-no-unknown": [
+      true,
+      {
+        "ignoreAtRules": [
+          "apply",
+          "config",
+          "custom-variant",
+          "layer",
+          "plugin",
+          "reference",
+          "source",
+          "theme",
+          "utility",
+          "variant"
+        ]
+      }
+    ],
     "color-hex-length": "short",
     "color-named": "never",
     "custom-property-pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
     "declaration-block-no-duplicate-properties": true,
+    "import-notation": null,
     "length-zero-no-unit": true,
     "media-feature-range-notation": "prefix",
     "order/properties-alphabetical-order": true,

@@ -360,7 +360,7 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 | Condition | Surface(s) | Exact UX Behavior |
 | :---- | :---- | :---- |
 | **`1C-Underline` (24/7)** | All `1:1` grade tiles, Lifestyle Pill #3 | Bottom accent bar proportional to square tile size (`~10%`, min `2px`) per [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md); pair with legend cue (`Underline = 24/7 service`) and `"24/7"` in `aria-label` (retires `★` in Wave B2 `#25`). |
-| **`—` (Zero Service)** | All tiles, Watchlist, Strip Map | Diagonal hatch + `—`; ranks strictly below `F`. Never condense `WD — / WE —` into `DAILY —; label WD — / WE F` `"Weekends only"` (no cliff). |
+| **`—` (Zero Service)** | All tiles, Watchlist, Strip Map | Diagonal hatch + `—`; ranks strictly below `F`. Never condense `WD — / WE —` into `DAILY —`; label `WD — / WE F` `"Weekends only"` (no cliff). |
 | **Unconnected O–D** | `/trip/[o]/[d]` | Keep `noindex`; state cross-metro separation or link origin `/location/*` and `/near`. |
 | **Empty Metro Radius** | `/near` | Distinguish from uncovered cities; offer 1-click `"Expand to 1 mi"` / `"Expand to 2 mi"` + link closest stop outside radius. |
 | **Uncovered ZIP / Area** | `/near`, `TripLookup` | *"WaitGrade doesn't index transit in {label} yet."* Link `/explore` + `/agencies`. |

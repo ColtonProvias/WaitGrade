@@ -140,7 +140,7 @@ const tripOgImage = trip
   description={
     trip
       ? `How convenient is ${trip.originName} to ${trip.destName}? ${wdSummaryMeta}, Weekend ${trip.combined.summary.weekendGrade}.`
-      : 'Check connected fixed-route rail, metro, light rail, BRT, or ferry stations across 10 North American metros.'
+      : 'Check connected fixed-route rail, metro, light rail, BRT, or ferry stations across North American metros.'
   }
   activeNav="home"
   ogImage={tripOgImage}
@@ -157,7 +157,7 @@ const tripOgImage = trip
         <h1 class="empty-title">
           {origEntry && destEntry
             ? `No scheduled route between ${origEntry.name} and ${destEntry.name}`
-            : 'Trip corridor not found'}
+            : 'Trip route not found'}
         </h1>
         <p class="empty-body">
           These stations do not share a direct or evaluated transfer connection
@@ -174,8 +174,7 @@ const tripOgImage = trip
               href={`/station/${origEntry.slug}`}
               class="soft-chip chip-action"
             >
-              All corridors from {origEntry.name}{' '}
-              <span aria-hidden="true">→</span>
+              All routes from {origEntry.name} <span aria-hidden="true">→</span>
             </a>
           )}
           {destEntry && destEntry.slug !== origEntry?.slug && (
@@ -183,8 +182,7 @@ const tripOgImage = trip
               href={`/station/${destEntry.slug}`}
               class="soft-chip chip-action"
             >
-              All corridors at {destEntry.name}{' '}
-              <span aria-hidden="true">→</span>
+              All routes at {destEntry.name} <span aria-hidden="true">→</span>
             </a>
           )}
           <a href="/explore" class="soft-chip chip-action">

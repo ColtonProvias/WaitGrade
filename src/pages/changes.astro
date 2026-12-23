@@ -57,10 +57,10 @@ const feedOptions = agencies
 <BaseLayout
   title={
     isAvailable
-      ? 'Recent Schedule & WaitGrade Changes (7-Day Log) — WaitGrade'
+      ? 'Recent Schedule & WaitGrade Changes — WaitGrade'
       : 'Recent Changes Temporarily Unavailable — WaitGrade'
   }
-  description="Rolling 7-day log of WaitGrade letter grade upgrades, downgrades, and service removals across fixed-route transit schedules."
+  description="Recent 7-day log of WaitGrade letter grade upgrades, downgrades, and service removals across fixed-route transit schedules."
   activeNav="none"
   noindex={!isAvailable}
 >
@@ -69,8 +69,8 @@ const feedOptions = agencies
       <div class="container-hero web-card empty-card">
         <h1 class="empty-title">Recent changes temporarily unavailable</h1>
         <p class="empty-body">
-          Schedule snapshot storage could not be reached right now. Please try
-          again shortly.
+          Recent changes aren&rsquo;t available right now. Please try again
+          shortly.
         </p>
         <div class="empty-actions">
           <a href="/" class="soft-chip chip-action">
@@ -87,14 +87,14 @@ const feedOptions = agencies
       <div class="container-wide page-stack page-stack--lg">
         <header class="changes-hero">
           <div class="page-kicker page-kicker--spec">
-            ROLLING 7-DAY DATA CHANGELOG
+            WEEKLY SCHEDULE UPDATES
           </div>
           <h1 class="page-title page-title--mb8">
             Recent Schedule &amp; WaitGrade Changes
           </h1>
           <p class="page-subtitle">
-            Daily log of WaitGrade letter grade upgrades and downgrades and
-            service removals across indexed transit schedules.
+            Daily log of WaitGrade letter grade upgrades, downgrades, and
+            service removals across tracked transit schedules.
           </p>
         </header>
 
