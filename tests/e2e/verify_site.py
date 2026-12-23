@@ -2990,10 +2990,10 @@ def run_browser_e2e(base_url: str) -> None:
             f"Missing link from destination station name to /station/{tyo_slug}"
         )
         compact_bar = page.locator(
-            ".container-narrow .trip-lookup-bar .lookup-form--compact"
+            ".trip-lookup-bar-band .trip-lookup-bar .lookup-form--compact"
         )
         assert compact_bar.count() == 1, (
-            "Compact From/To lookup should sit inside .container-narrow"
+            "Compact From/To lookup should sit inside .trip-lookup-bar-band"
         )
         assert page.locator(".chart-grade-legend").count() == 1, (
             "Missing frequency chart wait-grade color legend"
