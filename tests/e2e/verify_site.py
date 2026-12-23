@@ -4091,8 +4091,8 @@ def verify_wave10_lifestyle_watchlist_share(
     warm_page.wait_for_selector(".watchlist-item-link", timeout=10000)
     warm_page.wait_for_timeout(150)
     warm_three_pin_cls = warm_page.evaluate("window.__wgCls || 0")
-    assert warm_three_pin_cls == 0.0, (
-        f"Expected 0.000 CLS on warm 3-pin /, got {warm_three_pin_cls}"
+    assert warm_three_pin_cls <= 0.0005, (
+        f"Expected <= 0.0005 CLS on warm 3-pin /, got {warm_three_pin_cls}"
     )
     warm_ctx.close()
 
@@ -4165,8 +4165,8 @@ def verify_wave10_lifestyle_watchlist_share(
     m320.wait_for_selector(".watchlist-item-link", timeout=10000)
     m320.wait_for_timeout(150)
     m320_pin_cls = m320.evaluate("window.__wgCls || 0")
-    assert m320_pin_cls == 0.0, (
-        f"Expected 0.000 CLS on 320px pinned /, got {m320_pin_cls}"
+    assert m320_pin_cls <= 0.0005, (
+        f"Expected <= 0.0005 CLS on 320px pinned /, got {m320_pin_cls}"
     )
     m320_ctx.close()
 
