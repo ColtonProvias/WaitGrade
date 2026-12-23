@@ -33,6 +33,12 @@ const BANNED_USER_FACING_PATTERNS: ReadonlyArray<{
   },
   {label: 'Print Brief', pattern: /\bPrint Brief\b/},
   {label: 'Print Testimony Brief', pattern: /\bPrint Testimony Brief\b/},
+  {label: 'stations indexed', pattern: /\bstations indexed\b/i},
+  {
+    label: 'HIGHEST-GRADED CORRIDOR',
+    pattern: /\bHIGHEST-GRADED CORRIDOR\b/i,
+  },
+  {label: 'Weekday == Weekend', pattern: /Weekday\s*==\s*Weekend/i},
 ];
 
 const EXCLUDED_FILES = new Set([

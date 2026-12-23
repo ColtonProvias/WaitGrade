@@ -3,7 +3,6 @@ import {
   BOTTOM_SPECS,
   HORIZONTAL_SPECS,
   MONO_FONT,
-  SANS_FONT,
   STACK_RIGHT_SPECS,
   formatBadgeAriaLabel,
   resolveCondensedSublabel,
@@ -12,25 +11,9 @@ import {
   type BadgeLabelMode,
   type BadgeOptions,
 } from './badge-specs.js';
-import {is247Grade} from './grade-tile.js';
+import {renderGradeTileSvg} from './grade-tile.js';
 import {waitgradeGlyphInner} from './logo.js';
-import {GRADE_META, GRADE_META_DARK, baseGradeKey, xmlEsc} from './tokens.js';
-
-function renderSvgUnderline(
-  cx: number,
-  baseY: number,
-  g: string,
-  fg: string,
-  fs: number,
-  uH: number,
-): string {
-  const key = baseGradeKey(g);
-  if (key === '—' || !is247Grade(g)) {
-    return '';
-  }
-  const w = Math.max(7, fs * 0.72);
-  return `<rect x="${(cx - w / 2).toFixed(2)}" y="${(baseY + 1.5).toFixed(2)}" width="${w.toFixed(2)}" height="${uH}" rx="0.5" fill="${fg}"/>`;
-}
+import {xmlEsc} from './tokens.js';
 
 function renderHatchPattern(hatchId: string, darkSurface: boolean): string {
   const hatchBg = darkSurface ? '#181D24' : '#F3F4F6';
@@ -72,8 +55,51 @@ function wrapSvgDocument(opts: SvgDocumentOptions): string {
   );
 }
 
+function renderInlineRow(opts: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  grade: string;
+  tileSize: number;
+  pFs: number;
+  labelInk: string;
+  sub?: string;
+  subFs?: number;
+  subInk?: string;
+  surface: 'light' | 'dark';
+  hatchId: string;
+}): string {
+  const tileY = opts.y + (opts.h - opts.tileSize) / 2;
+  const subText = opts.sub?.trim() ?? '';
+  const gap = 4;
+  const labelW = opts.label.length * opts.pFs * 0.62;
+  const subW = subText ? (opts.subFs ?? 7.5) * 0.6 * subText.length + gap : 0;
+  const contentW = labelW + gap + opts.tileSize + subW;
+  const startX = opts.x + (opts.w - contentW) / 2;
+  const labelY = opts.y + opts.h / 2 + opts.pFs * 0.355;
+  const tileX = startX + labelW + gap;
+  const subHtml = subText
+    ? `<text x="${(tileX + opts.tileSize + gap).toFixed(2)}" y="${(opts.y + opts.h / 2 + (opts.subFs ?? 7.5) * 0.355).toFixed(2)}" font-family="${MONO_FONT}" font-size="${opts.subFs ?? 7.5}" font-weight="600" fill="${opts.subInk ?? opts.labelInk}">${xmlEsc(subText)}</text>`
+    : '';
+
+  return (
+    `<text x="${startX.toFixed(2)}" y="${labelY.toFixed(2)}" font-family="${MONO_FONT}" font-size="${opts.pFs}" font-weight="700" fill="${opts.labelInk}">${opts.label} </text>` +
+    renderGradeTileSvg(opts.grade, {
+      x: tileX,
+      y: tileY,
+      size: opts.tileSize,
+      surface: opts.surface,
+      hatchId: opts.hatchId,
+    }) +
+    subHtml
+  );
+}
+
 /**
- * Renders a self-contained XML SVG WaitGrade badge for `/badge/*.svg` endpoints and embeds.
+ * Renders a self-contained XML SVG WaitGrade badge using canonical `1:1` square
+ * grade tiles (`renderGradeTileSvg`) inside an AC-3 framed card container.
  * Defaults to `'compact'` labels on `micro`/`compact` and `'full'` labels on `standard`/`hero`.
  * Never renders `★` visually; uses `1C-Underline` bars for 24/7 service.
  */
@@ -82,7 +108,8 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const weG = normGrade(opts.we);
   const size = opts.size ?? 'compact';
   const lockup = opts.lockup ?? 'right';
-  const darkSurface = opts.surface === 'dark';
+  const surface = opts.surface === 'dark' ? 'dark' : 'light';
+  const darkSurface = surface === 'dark';
   const condense = opts.condense ?? true;
   const fixedWidth = (opts.width ?? 'fixed') === 'fixed';
   const labelMode: BadgeLabelMode =
@@ -93,30 +120,18 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const weSub = opts.weSub ?? '';
   const uid = opts.uid
     ? safeId(opts.uid)
-    : safeId(`wg_${wdG}_${weG}_${lockup}_${size}_${opts.surface ?? 'light'}`);
+    : safeId(`wg_${wdG}_${weG}_${lockup}_${size}_${surface}`);
 
+  const frameBg = darkSurface ? '#101318' : '#FDFDFC';
   const keyline = darkSurface ? '#F3F4F6' : '#111827';
+  const divider = darkSurface ? '#2B3340' : '#D8DCE2';
+  const labelInk = darkSurface ? '#9CA3AF' : '#4B5563';
+  const subInk = darkSurface ? '#F3F4F6' : '#111827';
   const logoBoxBg = darkSurface ? '#E5E7EB' : '#1F2937';
   const glyphOnDark = !darkSurface;
   const isCondensed = condense && shouldCondenseDaily(wdG, weG);
   const hatchId = `hatch_${uid}`;
   const clipId = `clip_${uid}`;
-
-  const svgFill = (g: string): {fill: string; fg: string; key: string} => {
-    const key = baseGradeKey(g);
-    if (key === '—') {
-      return {
-        fill: `url(#${hatchId})`,
-        fg: darkSurface ? GRADE_META_DARK['—'].fg : GRADE_META['—'].fg,
-        key,
-      };
-    }
-    const meta = darkSurface ? GRADE_META_DARK[key] : GRADE_META[key];
-    return {fill: meta.bg, fg: meta.fg, key};
-  };
-
-  const wdC = svgFill(wdG);
-  const weC = svgFill(weG);
   const titleText = formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub);
 
   if (lockup === 'stack_right') {
@@ -132,37 +147,62 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
           ? spec.leftSubW
           : spec.leftW;
     const totalW = leftW + spec.logoW;
-    const rowH = spec.totalH / 2;
     const glyphX = leftW + (spec.logoW - spec.gsz) / 2;
     const glyphY = (spec.totalH - spec.gsz) / 2;
     const subTxt = resolveCondensedSublabel(wdSub, weSub);
-    const wdBaseY = rowH / 2 + spec.gFs * 0.355;
-    const weBaseY = rowH + rowH / 2 + spec.gFs * 0.355;
 
     const innerBody = isCondensed
-      ? `<rect x="0" y="0" width="${leftW}" height="${spec.totalH}" fill="${wdC.fill}"/>` +
+      ? `<rect x="0" y="0" width="${leftW}" height="${spec.totalH}" fill="${frameBg}"/>` +
         `<rect x="${leftW}" y="0" width="${spec.logoW}" height="${spec.totalH}" fill="${logoBoxBg}"/>` +
         `<line x1="${leftW}" y1="0" x2="${leftW}" y2="${spec.totalH}" stroke="${keyline}" stroke-width="1.5"/>` +
-        `<text x="${leftW / 2}" y="${spec.dailyLabelY}" font-family="${MONO_FONT}" font-size="${spec.cPFs}" font-weight="800" fill="${wdC.fg}" text-anchor="middle" letter-spacing="0.5">${lbl.daily}</text>` +
-        `<text x="${leftW / 2}" y="${spec.dailyGradeY}" font-family="${SANS_FONT}" font-size="${spec.cGFs}" font-weight="800" fill="${wdC.fg}" text-anchor="middle">${xmlEsc(wdC.key)}${subTxt ? `<tspan font-family="${MONO_FONT}" font-size="${spec.sFs}" font-weight="700"> ${xmlEsc(subTxt)}</tspan>` : ''}</text>` +
-        renderSvgUnderline(
-          leftW / 2,
-          spec.dailyGradeY,
-          wdG,
-          wdC.fg,
-          spec.cGFs,
-          2,
-        ) +
+        `<text x="${leftW / 2}" y="${spec.dailyLabelY}" font-family="${MONO_FONT}" font-size="${spec.cPFs}" font-weight="800" fill="${labelInk}" text-anchor="middle" letter-spacing="0.4">${lbl.daily}</text>` +
+        renderGradeTileSvg(wdG, {
+          x: (leftW - spec.tile) / 2 - (subTxt ? subTxt.length * 2.2 : 0),
+          y: spec.dailyTileY,
+          size: spec.tile,
+          surface,
+          hatchId,
+        }) +
+        (subTxt
+          ? `<text x="${((leftW + spec.tile) / 2 - subTxt.length * 2.2 + 5).toFixed(2)}" y="${(spec.dailyTileY + spec.tile / 2 + spec.sFs * 0.355).toFixed(2)}" font-family="${MONO_FONT}" font-size="${spec.sFs}" font-weight="700" fill="${subInk}">${xmlEsc(subTxt)}</text>`
+          : '') +
         waitgradeGlyphInner(spec.gsz, glyphX, glyphY, glyphOnDark)
-      : `<rect x="0" y="0" width="${leftW}" height="${rowH}" fill="${wdC.fill}"/>` +
-        `<rect x="0" y="${rowH}" width="${leftW}" height="${rowH}" fill="${weC.fill}"/>` +
+      : `<rect x="0" y="0" width="${leftW}" height="${spec.totalH}" fill="${frameBg}"/>` +
         `<rect x="${leftW}" y="0" width="${spec.logoW}" height="${spec.totalH}" fill="${logoBoxBg}"/>` +
-        `<line x1="0" y1="${rowH}" x2="${leftW}" y2="${rowH}" stroke="${keyline}" stroke-width="1.5"/>` +
+        `<line x1="0" y1="${spec.rowH}" x2="${leftW}" y2="${spec.rowH}" stroke="${divider}" stroke-width="1"/>` +
         `<line x1="${leftW}" y1="0" x2="${leftW}" y2="${spec.totalH}" stroke="${keyline}" stroke-width="1.5"/>` +
-        `<text x="${leftW / 2}" y="${wdBaseY}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">${lbl.wd} </tspan>${xmlEsc(wdC.key)}${wdSub ? `<tspan font-family="${MONO_FONT}" font-size="${spec.sFs}" font-weight="600"> ${xmlEsc(wdSub)}</tspan>` : ''}</text>` +
-        renderSvgUnderline(leftW / 2, wdBaseY, wdG, wdC.fg, spec.gFs, 1.5) +
-        `<text x="${leftW / 2}" y="${weBaseY}" text-anchor="middle" fill="${weC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">${lbl.we} </tspan>${xmlEsc(weC.key)}${weSub ? `<tspan font-family="${MONO_FONT}" font-size="${spec.sFs}" font-weight="600"> ${xmlEsc(weSub)}</tspan>` : ''}</text>` +
-        renderSvgUnderline(leftW / 2, weBaseY, weG, weC.fg, spec.gFs, 1.5) +
+        renderInlineRow({
+          x: 0,
+          y: 0,
+          w: leftW,
+          h: spec.rowH,
+          label: lbl.wd,
+          grade: wdG,
+          tileSize: spec.tile,
+          pFs: spec.pFs,
+          labelInk,
+          sub: wdSub,
+          subFs: spec.sFs,
+          subInk,
+          surface,
+          hatchId,
+        }) +
+        renderInlineRow({
+          x: 0,
+          y: spec.rowH,
+          w: leftW,
+          h: spec.rowH,
+          label: lbl.we,
+          grade: weG,
+          tileSize: spec.tile,
+          pFs: spec.pFs,
+          labelInk,
+          sub: weSub,
+          subFs: spec.sFs,
+          subInk,
+          surface,
+          hatchId,
+        }) +
         waitgradeGlyphInner(spec.gsz, glyphX, glyphY, glyphOnDark);
 
     return wrapSvgDocument({
@@ -188,71 +228,52 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         : spec.slimCondW
       : spec.cellW * 2;
     const totalH = spec.cellH + spec.tabH;
-    const tabX = (topW - spec.tabW) / 2;
     const glyphX = (topW - spec.gsz) / 2;
     const glyphY = spec.cellH + (spec.tabH - spec.gsz) / 2;
     const condSubTxt = resolveCondensedSublabel(wdSub, weSub);
-    const hasHeroCondSub = size === 'hero' && Boolean(condSubTxt);
-    const hasHeroWdSub = size === 'hero' && Boolean(wdSub);
-    const hasHeroWeSub = size === 'hero' && Boolean(weSub);
-    const baseY = spec.cellH / 2 + spec.gFs * 0.355;
-    const uH = size === 'hero' ? 2.5 : 1.5;
+    const labelY = size === 'hero' ? 16 : size === 'standard' ? 13 : 11;
+    const tileY = size === 'hero' ? 22 : size === 'standard' ? 17 : 14;
+
+    const renderStackedCell = (
+      cx: number,
+      label: string,
+      g: string,
+      sub: string,
+    ) =>
+      `<text x="${cx.toFixed(2)}" y="${labelY}" text-anchor="middle" fill="${labelInk}" font-family="${MONO_FONT}" font-size="${spec.pFs}" font-weight="700">${label}</text>` +
+      renderGradeTileSvg(g, {
+        x: cx - spec.tile / 2,
+        y: tileY,
+        size: spec.tile,
+        surface,
+        hatchId,
+        subCaption: size === 'hero' ? sub : undefined,
+      });
+
+    const footerBar =
+      `<rect x="0" y="${spec.cellH}" width="${topW}" height="${spec.tabH}" fill="${logoBoxBg}"/>` +
+      `<line x1="0" y1="${spec.cellH}" x2="${topW}" y2="${spec.cellH}" stroke="${keyline}" stroke-width="1.5"/>` +
+      waitgradeGlyphInner(spec.gsz, glyphX, glyphY, glyphOnDark);
 
     const topCells = isCondensed
-      ? `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${wdC.fill}"/>` +
-        `<text x="${topW / 2}" y="${hasHeroCondSub ? 26.5 : baseY}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.pFs}" font-weight="800">${lbl.daily} </tspan>${xmlEsc(wdC.key)}</text>` +
-        renderSvgUnderline(
-          topW / 2,
-          hasHeroCondSub ? 26.5 : baseY,
-          wdG,
-          wdC.fg,
-          spec.gFs,
-          uH,
-        ) +
-        (hasHeroCondSub
-          ? `<text x="${topW / 2}" y="42" text-anchor="middle" fill="${wdC.fg}" font-family="${MONO_FONT}" font-size="${spec.subFs}" font-weight="700">${xmlEsc(condSubTxt)}</text>`
-          : '')
-      : `<rect x="0" y="0" width="${spec.cellW}" height="${spec.cellH}" fill="${wdC.fill}"/>` +
-        `<rect x="${spec.cellW}" y="0" width="${spec.cellW}" height="${spec.cellH}" fill="${weC.fill}"/>` +
-        `<line x1="${spec.cellW}" y1="0" x2="${spec.cellW}" y2="${spec.cellH}" stroke="${keyline}" stroke-width="1.5"/>` +
-        `<text x="${spec.cellW / 2}" y="${hasHeroWdSub ? 26.5 : baseY}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">${lbl.wd} </tspan>${xmlEsc(wdC.key)}</text>` +
-        renderSvgUnderline(
-          spec.cellW / 2,
-          hasHeroWdSub ? 26.5 : baseY,
-          wdG,
-          wdC.fg,
-          spec.gFs,
-          uH,
-        ) +
-        (hasHeroWdSub
-          ? `<text x="${spec.cellW / 2}" y="42" text-anchor="middle" fill="${wdC.fg}" font-family="${MONO_FONT}" font-size="${spec.subFs}" font-weight="700">${xmlEsc(wdSub)}</text>`
-          : '') +
-        `<text x="${spec.cellW + spec.cellW / 2}" y="${hasHeroWeSub ? 26.5 : baseY}" text-anchor="middle" fill="${weC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">${lbl.we} </tspan>${xmlEsc(weC.key)}</text>` +
-        renderSvgUnderline(
-          spec.cellW + spec.cellW / 2,
-          hasHeroWeSub ? 26.5 : baseY,
-          weG,
-          weC.fg,
-          spec.gFs,
-          uH,
-        ) +
-        (hasHeroWeSub
-          ? `<text x="${spec.cellW + spec.cellW / 2}" y="42" text-anchor="middle" fill="${weC.fg}" font-family="${MONO_FONT}" font-size="${spec.subFs}" font-weight="700">${xmlEsc(weSub)}</text>`
-          : '');
+      ? `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${frameBg}"/>` +
+        renderStackedCell(topW / 2, lbl.daily, wdG, condSubTxt) +
+        footerBar
+      : `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${frameBg}"/>` +
+        `<line x1="${spec.cellW}" y1="0" x2="${spec.cellW}" y2="${spec.cellH}" stroke="${divider}" stroke-width="1"/>` +
+        renderStackedCell(spec.cellW / 2, lbl.wd, wdG, wdSub) +
+        renderStackedCell(spec.cellW + spec.cellW / 2, lbl.we, weG, weSub) +
+        footerBar;
 
     return wrapSvgDocument({
       width: topW,
       height: totalH,
-      frameHeight: spec.cellH,
       title: titleText,
       keyline,
       hatchId,
       clipId,
       darkSurface,
       body: topCells,
-      extra:
-        `<rect x="${tabX}" y="${spec.cellH - 0.75}" width="${spec.tabW}" height="${spec.tabH}" rx="2.5" fill="${logoBoxBg}" stroke="${keyline}" stroke-width="1.5"/>` +
-        waitgradeGlyphInner(spec.gsz, glyphX, glyphY, glyphOnDark),
     });
   }
 
@@ -269,34 +290,50 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
       : spec.svgSlimCondW
     : spec.svgWCell * 2;
   const totalW = wMain + effLogoW;
-  const condBaseY = spec.h / 2 + spec.cGFs * 0.355;
-  const splitBaseY = spec.h / 2 + spec.gFs * 0.355;
 
   const mainSvg = isCondensed
-    ? `<rect x="0" y="0" width="${wMain}" height="${spec.h}" fill="${wdC.fill}"/>` +
-      `<text x="${wMain / 2}" y="${condBaseY}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.cGFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.cPFs}" font-weight="800">${lbl.daily} </tspan>${xmlEsc(wdC.key)}</text>` +
-      renderSvgUnderline(wMain / 2, condBaseY, wdG, wdC.fg, spec.cGFs, 1.5)
-    : `<rect x="0" y="0" width="${spec.svgWCell}" height="${spec.h}" fill="${wdC.fill}"/>` +
-      `<rect x="${spec.svgWCell}" y="0" width="${spec.svgWCell}" height="${spec.h}" fill="${weC.fill}"/>` +
-      `<line x1="${spec.svgWCell}" y1="0" x2="${spec.svgWCell}" y2="${spec.h}" stroke="${keyline}" stroke-width="1.5"/>` +
-      `<text x="${spec.svgWCell / 2}" y="${splitBaseY}" text-anchor="middle" fill="${wdC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">${lbl.wd} </tspan>${xmlEsc(wdC.key)}</text>` +
-      renderSvgUnderline(
-        spec.svgWCell / 2,
-        splitBaseY,
-        wdG,
-        wdC.fg,
-        spec.gFs,
-        1.5,
-      ) +
-      `<text x="${spec.svgWCell + spec.svgWCell / 2}" y="${splitBaseY}" text-anchor="middle" fill="${weC.fg}" font-family="${SANS_FONT}" font-size="${spec.gFs}" font-weight="800"><tspan font-family="${MONO_FONT}" font-size="${spec.pFs}">${lbl.we} </tspan>${xmlEsc(weC.key)}</text>` +
-      renderSvgUnderline(
-        spec.svgWCell + spec.svgWCell / 2,
-        splitBaseY,
-        weG,
-        weC.fg,
-        spec.gFs,
-        1.5,
-      );
+    ? `<rect x="0" y="0" width="${wMain}" height="${spec.h}" fill="${frameBg}"/>` +
+      renderInlineRow({
+        x: 0,
+        y: 0,
+        w: wMain,
+        h: spec.h,
+        label: lbl.daily,
+        grade: wdG,
+        tileSize: spec.tile,
+        pFs: spec.cPFs,
+        labelInk,
+        surface,
+        hatchId,
+      })
+    : `<rect x="0" y="0" width="${wMain}" height="${spec.h}" fill="${frameBg}"/>` +
+      `<line x1="${spec.svgWCell}" y1="0" x2="${spec.svgWCell}" y2="${spec.h}" stroke="${divider}" stroke-width="1"/>` +
+      renderInlineRow({
+        x: 0,
+        y: 0,
+        w: spec.svgWCell,
+        h: spec.h,
+        label: lbl.wd,
+        grade: wdG,
+        tileSize: spec.tile,
+        pFs: spec.pFs,
+        labelInk,
+        surface,
+        hatchId,
+      }) +
+      renderInlineRow({
+        x: spec.svgWCell,
+        y: 0,
+        w: spec.svgWCell,
+        h: spec.h,
+        label: lbl.we,
+        grade: weG,
+        tileSize: spec.tile,
+        pFs: spec.pFs,
+        labelInk,
+        surface,
+        hatchId,
+      });
 
   const logoSvg = hasLogo
     ? `<rect x="${wMain}" y="0" width="${effLogoW}" height="${spec.h}" fill="${logoBoxBg}"/>` +

@@ -1,0 +1,401 @@
+.trip-body-wrap {
+  background: var(--color-base-100);
+}
+
+.trip-lookup-bar-band {
+  background: var(--color-base-100);
+  border-bottom: 1px solid var(--wg-hairline);
+  margin-bottom: 24px;
+  padding: 14px 24px;
+  width: 100%;
+}
+
+.trip-lookup-bar-inner {
+  margin: 0 auto;
+  max-width: 1040px;
+}
+
+.trip-content-wrap {
+  padding-bottom: 48px;
+  padding-top: 8px;
+}
+
+.trip-header {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.trip-header-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.trip-title-row {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trip-header-title {
+  color: var(--ink-strong);
+  font-size: clamp(1.375rem, 2.4vw, 1.875rem);
+  font-weight: 800;
+  line-height: 1.2;
+  margin: 4px 0;
+}
+
+.trip-station-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.trip-station-link:hover {
+  text-decoration: underline;
+}
+
+.trip-header-meta {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.trip-header-dates {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.trip-header-right {
+  flex-shrink: 0;
+}
+
+.trip-answer-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  padding: 20px;
+}
+
+.trip-headline {
+  color: var(--ink-strong);
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0 0 16px;
+}
+
+.trip-tiers-block {
+  margin-bottom: 16px;
+}
+
+.trip-tiers-label,
+.trip-periods-kicker,
+.trip-compare-label {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.trip-tier-btn {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-field);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  text-align: left;
+  width: 100%;
+}
+
+.trip-tier-btn.is-active {
+  border-color: var(--ink-strong);
+}
+
+.trip-tier-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.trip-tier-name {
+  color: var(--ink-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.trip-tier-tagline {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.trip-split-tiles {
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.trip-day-tile,
+.trip-lifestyle-card,
+.trip-period-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-field);
+  padding: 12px 14px;
+}
+
+.trip-day-head,
+.trip-lifestyle-top,
+.trip-period-top,
+.trip-lifestyle-head,
+.trip-periods-head,
+.trip-explain-head,
+.trip-sched-head,
+.trip-journey-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.trip-day-kicker {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.trip-day-title {
+  color: var(--ink-strong);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+.trip-day-sub,
+.trip-periods-note,
+.trip-lifestyle-detail,
+.trip-lifestyle-note,
+.trip-period-meta,
+.trip-symbol-key {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.trip-lifestyle-block,
+.trip-explain-block,
+.trip-sched-section,
+.trip-journey-block,
+.trip-compare-block {
+  border-top: 1px solid var(--wg-hairline);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.trip-lifestyle-grid,
+.trip-periods-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  margin-top: 8px;
+}
+
+.trip-lifestyle-label,
+.trip-period-label {
+  color: var(--ink-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.trip-explain-title-group {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.trip-explain-title,
+.trip-sched-title,
+.trip-journey-title {
+  color: var(--ink-strong);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.trip-compare-card {
+  align-items: center;
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-field);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 14px;
+  text-decoration: none;
+}
+
+.trip-compare-card:hover {
+  background: var(--color-base-200);
+}
+
+.trip-compare-name {
+  color: var(--ink-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.trip-compare-meta {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.trip-footer-links {
+  margin-top: 20px;
+}
+
+.trip-footer-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: 8px;
+}
+
+.trip-footer-sep {
+  color: var(--ink-muted);
+}
+
+.trip-card-footer {
+  margin-top: 12px;
+}
+
+.trip-periods-summary,
+.planner-target-summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 12px;
+  justify-content: space-between;
+  list-style: none;
+  padding: 10px 14px;
+}
+
+.trip-periods-details,
+.planner-target-details {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-field);
+  margin-top: 12px;
+}
+
+.trip-periods-details .trip-periods-toggle-hide,
+.trip-periods-details[open] .trip-periods-toggle-show {
+  display: none;
+}
+
+.trip-periods-details[open] .trip-periods-toggle-hide {
+  display: inline;
+}
+
+.trip-periods-panel,
+.planner-target-body {
+  border-top: 1px solid var(--wg-hairline);
+  padding: 12px 14px;
+}
+
+.sim-summary-right {
+  align-items: center;
+  color: var(--ink-muted);
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 8px;
+}
+
+.trip-lifestyle-tag {
+  border: 1px solid var(--wg-hairline);
+  border-radius: 3px;
+  display: inline-block;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  margin-top: 6px;
+  padding: 2px 7px;
+}
+
+.trip-lifestyle-tag.is-cliff {
+  background: var(--wg-f-soft);
+  border-color: var(--wg-f-border);
+  color: var(--wg-f-text);
+}
+
+.trip-lifestyle-tag.is-info {
+  background: var(--wg-b-soft);
+  border-color: var(--wg-b-border);
+  color: var(--wg-b-text);
+}
+
+.sched-axis {
+  color: var(--ink-muted);
+  display: flex;
+  font-size: 0.6875rem;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.chart-grade-legend {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+
+.chart-grade-item {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+}
+
+.chart-grade-swatch {
+  border-radius: 2px;
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+}
+
+.chart-grade-swatch[data-grade='a'] {
+  background: var(--wg-a-bg);
+}
+
+.chart-grade-swatch[data-grade='b'] {
+  background: var(--wg-b-bg);
+}
+
+.chart-grade-swatch[data-grade='c'] {
+  background: var(--wg-c-bg);
+}
+
+.chart-grade-swatch[data-grade='d'] {
+  background: var(--wg-d-bg);
+}
+
+.chart-grade-swatch[data-grade='f'] {
+  background: var(--wg-f-bg);
+}

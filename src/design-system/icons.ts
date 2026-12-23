@@ -73,7 +73,7 @@ export function iconPaths(kind: string, color: string): string {
 export function modeIconSvg(
   kind: string,
   size = 12,
-  color = '#FFFFFF',
+  color = 'currentColor',
 ): string {
   return (
     `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" ` +
@@ -89,7 +89,7 @@ export function modeIconSvg(
 export function modePillHtml(modeCode: ModeCode | string): string {
   const mc = modeCode.toUpperCase() as ModeCode;
   const modeAttr = mc.toLowerCase();
-  const icon = modeIconSvg(mc, 11, '#FFFFFF');
+  const icon = modeIconSvg(mc, 11, 'currentColor');
   return (
     `<span class="mode-pill-wrap">` +
     `<span class="mono stamp mode-pill" data-mode="${xmlEsc(modeAttr)}">` +

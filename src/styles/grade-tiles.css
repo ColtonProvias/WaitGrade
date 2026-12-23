@@ -1,0 +1,529 @@
+/* ADR 0014 canonical 1:1 square grade tiles, pairs, headway scale, and layout helpers */
+
+.grade-tile {
+  background: var(--grade-tile-bg);
+  border-radius: 3px;
+  box-sizing: border-box;
+  color: var(--grade-tile-fg);
+  display: inline-block;
+  flex-shrink: 0;
+  height: 24px;
+  line-height: 1;
+  min-height: 24px;
+  min-width: 24px;
+  overflow: hidden;
+  position: relative;
+  vertical-align: middle;
+  width: 24px;
+}
+
+.grade-tile[data-grade='none'],
+.scale-tile[data-grade='none'] {
+  border: 1px dashed var(--wg-rule);
+}
+
+.grade-tile-glyph {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  left: 50%;
+  line-height: 1;
+  position: absolute;
+  text-box-edge: cap alphabetic;
+  text-box-trim: trim-both;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.grade-tile-underline {
+  background: currentColor;
+  border-radius: 0.5px;
+  bottom: 2px;
+  height: 2.5px;
+  left: 17%;
+  position: absolute;
+  right: 17%;
+}
+
+.grade-tile-sub,
+.grade-tile-desc {
+  bottom: 6px;
+  font-size: 7.5px;
+  font-weight: 700;
+  left: 0;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  position: absolute;
+  right: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.is-247 .grade-tile-sub,
+.is-247 .grade-tile-desc {
+  bottom: 9px;
+}
+
+/* Explicit surface polarity overrides for embedded badges */
+.grade-tile[data-surface='light'][data-grade='a'] {
+  background: #00723a;
+  color: #fff;
+}
+
+.grade-tile[data-surface='light'][data-grade='b'] {
+  background: #005ea5;
+  color: #fff;
+}
+
+.grade-tile[data-surface='light'][data-grade='c'] {
+  background: #d99400;
+  color: #111827;
+}
+
+.grade-tile[data-surface='light'][data-grade='d'] {
+  background: #b04500;
+  color: #fff;
+}
+
+.grade-tile[data-surface='light'][data-grade='f'] {
+  background: #b91c1c;
+  color: #fff;
+}
+
+.grade-tile[data-surface='light'][data-grade='none'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    #f3f4f6,
+    #f3f4f6 3px,
+    #cfd4dc 3px,
+    #cfd4dc 4.5px
+  );
+  border: 1px dashed #374151;
+  color: #1f2937;
+}
+
+.grade-tile[data-surface='dark'][data-grade='a'] {
+  background: #34d399;
+  color: #042116;
+}
+
+.grade-tile[data-surface='dark'][data-grade='b'] {
+  background: #60a5fa;
+  color: #06172b;
+}
+
+.grade-tile[data-surface='dark'][data-grade='c'] {
+  background: #f5b82e;
+  color: #140e00;
+}
+
+.grade-tile[data-surface='dark'][data-grade='d'] {
+  background: #f08b43;
+  color: #1c0b00;
+}
+
+.grade-tile[data-surface='dark'][data-grade='f'] {
+  background: #f26464;
+  color: #1f0505;
+}
+
+.grade-tile[data-surface='dark'][data-grade='none'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    #181d24,
+    #181d24 3px,
+    #303946 3px,
+    #303946 4.5px
+  );
+  border: 1px dashed #4b5563;
+  color: #d1d5db;
+}
+
+/* Size modifiers */
+.grade-tile--20 {
+  height: 20px;
+  min-height: 20px;
+  min-width: 20px;
+  width: 20px;
+}
+
+.grade-tile--20 .grade-tile-glyph {
+  font-size: 13px;
+}
+
+.grade-tile--20 .grade-tile-underline {
+  height: 2px;
+}
+
+.grade-tile--24 {
+  height: 24px;
+  min-height: 24px;
+  min-width: 24px;
+  width: 24px;
+}
+
+.grade-tile--24 .grade-tile-glyph {
+  font-size: 15px;
+}
+
+.grade-tile--24 .grade-tile-underline {
+  height: 2.5px;
+}
+
+.grade-tile--26 {
+  height: 26px;
+  min-height: 26px;
+  min-width: 26px;
+  width: 26px;
+}
+
+.grade-tile--26 .grade-tile-glyph {
+  font-size: 16px;
+}
+
+.grade-tile--26 .grade-tile-underline {
+  height: 2.5px;
+}
+
+.grade-tile--30 {
+  height: 30px;
+  min-height: 30px;
+  min-width: 30px;
+  width: 30px;
+}
+
+.grade-tile--30 .grade-tile-glyph {
+  font-size: 18px;
+}
+
+.grade-tile--30 .grade-tile-underline {
+  bottom: 2.5px;
+  height: 3px;
+}
+
+.grade-tile--32 {
+  height: 32px;
+  min-height: 32px;
+  min-width: 32px;
+  width: 32px;
+}
+
+.grade-tile--32 .grade-tile-glyph {
+  font-size: 19px;
+}
+
+.grade-tile--32 .grade-tile-underline {
+  bottom: 2.5px;
+  height: 3px;
+}
+
+.grade-tile--44 {
+  height: 44px;
+  min-height: 44px;
+  min-width: 44px;
+  width: 44px;
+}
+
+.grade-tile--44 .grade-tile-glyph {
+  font-size: 26px;
+}
+
+.grade-tile--44 .grade-tile-underline {
+  bottom: 3.5px;
+  height: 4px;
+}
+
+.grade-tile--56 {
+  height: 56px;
+  min-height: 56px;
+  min-width: 56px;
+  width: 56px;
+}
+
+.grade-tile--56 .grade-tile-glyph {
+  font-size: 34px;
+}
+
+.grade-tile--56 .grade-tile-sub,
+.grade-tile--56 .grade-tile-desc {
+  font-size: 8.5px;
+}
+
+.grade-tile--56 .grade-tile-underline {
+  bottom: 4.5px;
+  height: 5px;
+}
+
+.grade-tile--64 {
+  height: 64px;
+  min-height: 64px;
+  min-width: 64px;
+  width: 64px;
+}
+
+.grade-tile--64 .grade-tile-glyph {
+  font-size: 36px;
+}
+
+.grade-tile--64 .grade-tile-sub,
+.grade-tile--64 .grade-tile-desc {
+  font-size: 8.5px;
+}
+
+.grade-tile--64 .grade-tile-underline {
+  bottom: 4.5px;
+  height: 5px;
+}
+
+.grade-tile--44.has-sub .grade-tile-glyph {
+  font-size: 22px;
+}
+
+.grade-tile--56.has-sub .grade-tile-glyph {
+  font-size: 28px;
+}
+
+.grade-tile--64.has-sub .grade-tile-glyph {
+  font-size: 30px;
+}
+
+/* Paired grade tiles */
+.wg-grade-pair {
+  align-items: flex-end;
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.wg-grade-pair--inline {
+  align-items: center;
+  gap: 10px;
+}
+
+.wg-grade-pair--table {
+  justify-content: center;
+  min-width: 96px;
+}
+
+.wg-grade-pair-col {
+  align-items: center;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wg-grade-pair--inline .wg-grade-pair-col {
+  flex-direction: row;
+  gap: 6px;
+}
+
+.wg-grade-pair-lbl {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.5938rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Linear headway scale track */
+.headway-scale {
+  max-width: 520px;
+  width: 100%;
+}
+
+.headway-scale-head {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.headway-scale-tier {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.headway-scale-svg {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+/* Trip & Station headers + baseline-aligned borderless star */
+.trip-header-right,
+.station-header-right {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.trip-title-row,
+.station-title-row {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.pin-btn--icon {
+  align-items: baseline;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ink-muted);
+  min-height: 36px;
+  min-width: 36px;
+  padding: 6px;
+  vertical-align: baseline;
+}
+
+.pin-btn--icon svg {
+  display: block;
+  transform: translateY(2px);
+}
+
+.pin-btn--icon:hover {
+  background: transparent;
+  color: var(--ink-strong);
+}
+
+.pin-btn--icon.is-pinned {
+  color: var(--wg-c-bg);
+}
+
+/* Trip full-bleed search bar */
+.trip-lookup-bar-band {
+  background: var(--color-base-100);
+  border-bottom: 1px solid var(--wg-hairline);
+  margin-bottom: 24px;
+  padding: 14px 24px;
+  width: 100%;
+}
+
+.trip-lookup-bar-inner {
+  margin: 0 auto;
+  max-width: 1040px;
+}
+
+.trip-lookup-bar-inner .trip-lookup-bar {
+  margin-bottom: 0;
+}
+
+.trip-lookup-bar-inner .lookup-form--compact {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.lookup-swap-btn:hover {
+  background: var(--color-base-300);
+  color: var(--ink-strong);
+}
+
+/* Uniform 32px desktop control parity */
+.btn-sm,
+.select-sm,
+.input-sm {
+  height: 2rem;
+  min-height: 2rem;
+}
+
+@media (min-width: 681px) {
+  .lookup-grid-hero {
+    align-items: end;
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr) auto;
+    width: 100%;
+  }
+
+  .lookup-grid-hero--station {
+    align-items: end;
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+}
+
+@media (max-width: 680px) {
+  .lookup-grid-hero,
+  .lookup-form--compact {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .lookup-grid-hero > :nth-child(1),
+  .lookup-form--compact > :nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .lookup-grid-hero > :nth-child(3),
+  .lookup-form--compact > :nth-child(3) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .lookup-swap-btn {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin-top: 14px;
+    min-height: 44px;
+    min-width: 44px;
+    place-self: center;
+    transform: rotate(90deg);
+  }
+
+  .lookup-grid-hero .lookup-submit-btn,
+  .lookup-form--compact .lookup-go-btn {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    width: 100%;
+  }
+
+  .lookup-grid-hero--station {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .btn,
+  .input,
+  .select,
+  .btn-sm,
+  .select-sm,
+  .input-sm {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .pin-btn--icon {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .tabs .tab {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .trip-lookup-bar-band {
+    padding: 10px 12px;
+  }
+
+  .trip-header-right,
+  .station-header-right {
+    align-items: flex-start;
+    width: 100%;
+  }
+}

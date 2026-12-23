@@ -936,9 +936,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
     page.locator("button.sb-line-head-btn").first.click()
     page.wait_for_selector(".sb-current-row", timeout=10000)
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
     page.locator(".share-drawer summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
     run_axe_checks(page, "Station expanded line + share drawer")
@@ -947,9 +945,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
     page.goto(
         f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
     )
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
     page.locator(".share-drawer summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
     run_axe_checks(page, "Trip share drawer")
@@ -1399,7 +1395,7 @@ def verify_mobile_and_forced_colors(
 
         if width == 390 and height == 844:
             tpage.goto(f"{base_url}/explore", wait_until="networkidle")
-            first_top = tpage.locator("a.explore-station-card").first
+            first_top = tpage.locator("a.wg-station-card").first
             card_box = first_top.bounding_box()
             assert card_box and card_box["y"] < 700, (
                 f"First /explore card should appear above fold, got {card_box}"
@@ -1511,9 +1507,7 @@ def verify_wave2_interactive_regressions(
     """
     # 1. ShareEmbedDrawer: panel class, micro lockup guard, condense, service
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
     page.wait_for_selector(".share-drawer .formula-panel", timeout=10000)
     drawer = page.locator(".share-drawer")
     drawer.locator("summary.share-embed-subdrawer-summary").click()
@@ -1589,14 +1583,14 @@ def verify_wave2_interactive_regressions(
     sb_search.fill("")
 
     with page.expect_download() as dl_all:
-        page.get_by_role("button", name="Export CSV", exact=True).click()
+        page.get_by_role("button", name="CSV", exact=True).click()
     all_csv_path = dl_all.value.path()
     assert all_csv_path is not None
     all_lines_count = len(pathlib.Path(all_csv_path).read_text().splitlines())
 
     first_btn.click()
     with page.expect_download() as dl_filtered:
-        page.get_by_role("button", name="Export CSV", exact=True).click()
+        page.get_by_role("button", name="CSV", exact=True).click()
     filt_csv_path = dl_filtered.value.path()
     assert filt_csv_path is not None
     filt_csv = pathlib.Path(filt_csv_path).read_text(encoding="utf-8")
@@ -1620,18 +1614,17 @@ def verify_wave2_interactive_regressions(
         page.get_by_role("button", name="Download SVG", exact=True).click()
     assert svg_dl.value.suggested_filename.endswith(".svg")
 
-    # 3b. Header theme toggle sets cookie + data-theme, zero Vary: Cookie
+    # 3b. System-only dark mode (zero theme toggle, zero Vary: Cookie)
     home_resp = page.goto(f"{base_url}/", wait_until="networkidle")
     assert home_resp is not None
     assert "cookie" not in (home_resp.headers.get("vary") or "").lower()
-    theme_toggle = page.locator("[data-theme-toggle]").first
-    assert theme_toggle.count() == 1
-    theme_toggle.click()
-    active_theme = page.evaluate(
-        "document.documentElement.getAttribute('data-theme')"
+    assert page.locator("[data-theme-toggle]").count() == 0
+    page.emulate_media(color_scheme="dark")
+    dark_bg = page.evaluate(
+        "getComputedStyle(document.documentElement).backgroundColor"
     )
-    assert active_theme in ("light", "dark")
-    theme_toggle.click()
+    assert dark_bg == "rgb(16, 19, 24)", f"Expected dark bg, got {dark_bg!r}"
+    page.emulate_media(color_scheme="light")
 
     # 4. client-index.ts offline & retry without poisoning session or looping
     off_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -1744,10 +1737,12 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     )
     orig_input.press("Escape")
 
-    examples = page.locator(".lookup-example-chip")
-    assert examples.count() >= 3, "Expected >= 3 cross-metro example pills"
-    examples.first.click()
-    page.wait_for_url("**/trip/**", timeout=10000)
+    assert page.locator(".lookup-example-chip").count() == 0, (
+        "Home examples were intentionally dropped"
+    )
+    assert page.locator("#lookup-origin").is_visible()
+    assert page.locator("#lookup-dest").is_visible()
+    assert page.locator(".lookup-submit-btn").is_visible()
 
     # 2. Explore URL-synced ?region= & ?agency= + Broadway weekend trips
     page.goto(
@@ -1758,7 +1753,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert agency_sel.input_value() == "caltrain", (
         f"Expected ?agency=caltrain synced, got {agency_sel.input_value()!r}"
     )
-    assert page.locator(".explore-station-card svg").count() >= 1, (
+    assert page.locator(".wg-station-card svg").count() >= 1, (
         "Expected WaitGrade badges on /explore station cards"
     )
     explore_search = page.get_by_label("Search station name, city, or agency")
@@ -1770,8 +1765,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     station_map, _, _ = _load_compiled_resolvers()
     bway_slug = station_map["ussfo-bway"]
     bway_trips = page.locator(
-        f'a.explore-station-card[href="/station/{bway_slug}"] '
-        ".explore-station-trips"
+        f'a.wg-station-card[href="/station/{bway_slug}"] .explore-station-trips'
     ).inner_text()
     assert "Weekends only" in bway_trips and "WE" in bway_trips, (
         "Expected 'Weekends only · N WE trains' on Broadway card, "
@@ -1865,7 +1859,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
 
     assert page.locator(".trip-card-footer button.trip-csv-btn").count() == 0
     assert page.locator(".trip-card-footer button.trip-print-btn").count() == 0
-    page.locator(".trip-card-footer button.trip-share-btn").click()
+    page.locator("#share-cite-drawer > summary").click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     assert (
         page.locator(".share-drawer .share-actions-bar")
@@ -1920,11 +1914,11 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert "OTHER REACHABLE STATIONS" in page.inner_text(".sb-other-prominent")
 
     page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
-    loc_text = page.inner_text("body")
-    assert "Explore all" in loc_text, (
-        "Expected 'Explore all [Region]' link on /location/*"
+    region_link = page.locator('a[href*="/explore?region="]').first
+    assert region_link.is_visible(), (
+        "Expected breadcrumb region link on /location/*"
     )
-    assert page.locator(".station-dir-card svg").count() >= 1, (
+    assert page.locator(".wg-station-card svg").count() >= 1, (
         "Expected WaitGrade badges on /location/* cards"
     )
 
@@ -2019,8 +2013,8 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         " && window.location.search.includes('agency=mbta')",
         timeout=15000,
     )
-    page.wait_for_selector("a.explore-station-card", timeout=10000)
-    assert page.locator("a.explore-station-card").count() >= 5, (
+    page.wait_for_selector("a.wg-station-card", timeout=10000)
+    assert page.locator("a.wg-station-card").count() >= 5, (
         "Expected MBTA stations when navigating from /agencies#mbta"
     )
 
@@ -2046,8 +2040,8 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     assert "region=national" not in page.evaluate("window.location.search"), (
         "Amtrak CTA must not restrict cross-region hubs with region=national"
     )
-    page.wait_for_selector("a.explore-station-card", timeout=10000)
-    assert page.locator("a.explore-station-card").count() >= 10, (
+    page.wait_for_selector("a.wg-station-card", timeout=10000)
+    assert page.locator("a.wg-station-card").count() >= 10, (
         "Expected Amtrak stations when navigating from /agencies#amtrak"
     )
 
@@ -2055,11 +2049,11 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         f"{base_url}/explore?region=nyc&agency=mta-subway",
         wait_until="networkidle",
     )
-    page.wait_for_selector("a.explore-station-card", timeout=10000)
+    page.wait_for_selector("a.wg-station-card", timeout=10000)
     assert "agency=mta-subway" in page.evaluate("window.location.search"), (
         "Expected canonical ?agency=mta-subway to persist in /explore URL"
     )
-    assert page.locator("a.explore-station-card").count() >= 10, (
+    assert page.locator("a.wg-station-card").count() >= 10, (
         "Expected NYC Subway stations for ?agency=mta-subway"
     )
 
@@ -2242,7 +2236,7 @@ def verify_changes_page(
 
     mock_page.route("**/api/v1/changes", _fulfill_changes)
     mock_page.goto(f"{base_url}/changes", wait_until="networkidle")
-    mock_page.wait_for_selector("article.changes-event-card", timeout=10000)
+    mock_page.wait_for_selector("article.wg-panel", timeout=10000)
 
     body_text = mock_page.inner_text("main")
     assert "Embarcadero" in body_text and "12th St Oakland" in body_text
@@ -2268,14 +2262,14 @@ def verify_changes_page(
         " && window.location.search.includes('q=Embarcadero')",
         timeout=10000,
     )
-    assert mock_page.locator("article.changes-event-card").count() == 1
+    assert mock_page.locator("article.wg-panel").count() == 1
 
     mock_page.locator("button.agency-reset-btn").click()
     mock_page.wait_for_function(
         "window.location.search === ''",
         timeout=10000,
     )
-    assert mock_page.locator("article.changes-event-card").count() == 3
+    assert mock_page.locator("article.wg-panel").count() == 3
 
     # Copy citation
     copy_btn = mock_page.locator("button.changes-copy-btn").first
@@ -2284,7 +2278,7 @@ def verify_changes_page(
 
     # Export CSV download
     with mock_page.expect_download() as dl_info:
-        mock_page.locator('button:has-text("Export CSV")').click()
+        mock_page.get_by_role("button", name="CSV", exact=True).click()
     dl = dl_info.value
     assert dl.suggested_filename == "waitgrade-changes-7d.csv"
     csv_path = dl.path()
@@ -2307,7 +2301,7 @@ def verify_changes_page(
         mpage = mctx.new_page()
         mpage.route("**/api/v1/changes", _fulfill_changes)
         mpage.goto(f"{base_url}/changes", wait_until="networkidle")
-        mpage.wait_for_selector("article.changes-event-card", timeout=10000)
+        mpage.wait_for_selector("article.wg-panel", timeout=10000)
         sw = mpage.evaluate("document.documentElement.scrollWidth")
         assert sw <= mob_w + 1, (
             f"Populated /changes overflow at {mob_w}x{mob_h}: scrollWidth={sw}"
@@ -2429,9 +2423,7 @@ def verify_wave7_civic_and_simulator(
     """
     # 1. Zone 3 civic links on BAY station page (Millbrae: BART + Caltrain)
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     _assert_zone3_civic_links(
         page.locator(".share-drawer"),
@@ -2442,16 +2434,13 @@ def verify_wave7_civic_and_simulator(
     # 2. Wave 7 ?sim=we:match + baseline immutability + 1-page Letter PDF
     trip_path = "/trip/ussjc-rdw/ussjc-mtv"
     page.goto(f"{base_url}{trip_path}", wait_until="networkidle")
-    sync_api.expect(page.locator(".trip-headway-scale")).to_be_visible()
     assert page.locator(".trip-explain-block .share-civic-link").count() == 0
     assert page.locator(".trip-explain-block .share-civic-card").count() == 0
     assert page.locator(".trip-explain-block a[href]").count() == 0, (
         "Expected zero advocacy/comment links inside .trip-explain-block"
     )
 
-    drawer_summary = page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    )
+    drawer_summary = page.locator('summary:has-text("Cite, Share, & Act")')
     drawer_summary.click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     _assert_zone3_civic_links(
@@ -2544,9 +2533,7 @@ def verify_wave7_civic_and_simulator(
     assert sw <= 320, (
         f"320px horizontal overflow on ?sim=we:match: scrollWidth={sw}"
     )
-    mob_page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    mob_page.locator('summary:has-text("Cite, Share, & Act")').click()
     mob_page.wait_for_selector(".share-civic-grid", timeout=10000)
     sw_open = mob_page.evaluate("document.documentElement.scrollWidth")
     assert sw_open <= 320, (
@@ -2725,9 +2712,7 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Expected {expected_tok!r} on Kodama tier view"
             )
 
-        mobile_page.locator(
-            'summary:has-text("Use This Evidence — Cite, Share & Act")'
-        ).click()
+        mobile_page.locator('summary:has-text("Cite, Share, & Act")').click()
         mobile_page.locator(
             ".share-drawer summary.share-embed-subdrawer-summary"
         ).click()
@@ -2846,7 +2831,7 @@ def run_browser_e2e(base_url: str) -> None:
             "PM Peak",
             "Evening",
             "Saturday",
-            "Use This Evidence — Cite, Share & Act",
+            "Cite, Share, & Act",
             "ride",
         ]:
             assert expected_tok in rdw_body, (
@@ -2947,7 +2932,7 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Explore page: top 10 busiest default, no Show All, US National + Japan
         page.goto(f"{base_url}/explore", wait_until="networkidle")
-        default_cards = page.locator("a.explore-station-card").count()
+        default_cards = page.locator("a.wg-station-card").count()
         assert 1 <= default_cards <= 10, (
             f"Expected 1..10 default Explore cards, got {default_cards}"
         )
@@ -2968,7 +2953,7 @@ def run_browser_e2e(base_url: str) -> None:
         )
         load_more_btn.first.click()
         page.wait_for_function(
-            "document.querySelectorAll('a.explore-station-card').length > 10",
+            "document.querySelectorAll('a.wg-station-card').length > 10",
             timeout=10000,
         )
         region_group = page.locator('[aria-label="Filter by region"]')
@@ -2984,7 +2969,7 @@ def run_browser_e2e(base_url: str) -> None:
         search_box = page.get_by_label("Search station name, city, or agency")
         search_box.fill("JPKYO-KYO")
         page.wait_for_function(
-            "document.querySelectorAll('a.explore-station-card').length === 1",
+            "document.querySelectorAll('a.wg-station-card').length === 1",
             timeout=10000,
         )
         search_box.fill("")
@@ -3221,7 +3206,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         f"window.location.pathname === '/agency/{caltrain_uuid}'",
         timeout=15000,
     )
-    page.wait_for_selector(".agency-dist-card", timeout=10000)
+    page.wait_for_selector(".ag-dist-head", timeout=10000)
 
     hero_text = page.locator(".agency-report-hero").inner_text()
     assert "Agency Overview" in hero_text, hero_text
@@ -3240,8 +3225,8 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
     assert "Distance tiers based on half route length" in kpi_text
     assert "avg wait" in kpi_text, kpi_text
-    assert page.locator(".agency-dist-card .agency-grade-bar").is_visible()
-    assert page.locator(".agency-dist-card .loc-scale-key").is_visible()
+    assert page.locator(".agency-grade-bar").first.is_visible()
+    assert page.locator(".loc-scale-key").first.is_visible()
     dist_note = page.locator(".agency-dist-note").inner_text()
     assert (
         "evaluated" in dist_note
@@ -3276,7 +3261,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     sort_select.select_option("line-order")
     assert sort_select.input_value() == "line-order"
     with page.expect_download() as ag_dl:
-        page.get_by_role("button", name="Export CSV", exact=True).first.click()
+        page.get_by_role("button", name="CSV", exact=True).first.click()
     ag_csv_path = ag_dl.value.path()
     assert ag_csv_path is not None
     ag_csv = pathlib.Path(ag_csv_path).read_bytes()
@@ -3372,7 +3357,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
 
     with page.expect_download() as line_dl:
-        page.get_by_role("button", name="Export CSV", exact=True).first.click()
+        page.get_by_role("button", name="CSV", exact=True).first.click()
     line_csv_path = line_dl.value.path()
     assert line_csv_path is not None
     line_csv = pathlib.Path(line_csv_path).read_bytes()
@@ -3811,7 +3796,7 @@ def verify_wave10_lifestyle_watchlist_share(
     print_page.goto(
         f"{base_url}/trip/ussfo-embr/usoak-12th", wait_until="networkidle"
     )
-    print_page.locator("button.trip-share-btn").click()
+    print_page.locator("#share-cite-drawer > summary").click()
     print_page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     print_page.locator(".share-drawer .share-actions-bar").get_by_role(
         "button", name="Print", exact=True
@@ -3877,7 +3862,7 @@ def verify_wave10_lifestyle_watchlist_share(
     pin_trip_btn = wl_page.locator(".trip-quick-actions .pin-btn")
     pin_trip_btn.click()
     sync_api.expect(pin_trip_btn).to_have_attribute("aria-pressed", "true")
-    assert "Saved" in pin_trip_btn.inner_text()
+    assert "Saved" in (pin_trip_btn.get_attribute("aria-label") or "")
 
     # Reload / with 1 pin -> 0.000 CLS & attribute before paint
     wl_page.goto(f"{base_url}/", wait_until="networkidle")

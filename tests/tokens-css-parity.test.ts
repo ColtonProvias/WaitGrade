@@ -200,8 +200,8 @@ describe('AC-3 Civic Slate theme & ADR 0014 CSS parity', () => {
   });
 
   it('removes legacy prepaint badges, 999px pills, and box-shadow from core styles', () => {
-    expect(GLOBAL_CSS).not.toMatch(/box-shadow\s*:/);
-    expect(THEME_CSS).not.toMatch(/box-shadow\s*:/);
+    expect(GLOBAL_CSS).not.toMatch(/box-shadow\s*:(?!\s*none\b)/);
+    expect(THEME_CSS).not.toMatch(/box-shadow\s*:(?!\s*none\b)/);
     for (const file of readdirSync(STYLES_DIR).filter((f) =>
       f.endsWith('.css'),
     )) {
@@ -211,13 +211,11 @@ describe('AC-3 Civic Slate theme & ADR 0014 CSS parity', () => {
     }
   });
 
-  it('keeps BaseLayout theme switcher edge-cache-safe with synchronous head init', () => {
-    const [frontmatter, body] = BASE_LAYOUT.split('---').slice(1);
-    expect(frontmatter).not.toContain('wg_theme');
-    expect(frontmatter).not.toContain('Astro.cookies');
-    expect(body).toContain('<script is:inline>');
-    expect(body).toContain('wg_theme');
-    expect(body).toContain('data-theme-toggle');
-    expect(body).not.toMatch(/\bvar\s+/);
+  it('keeps BaseLayout strictly system-driven with zero theme toggle or cookie logic', () => {
+    expect(BASE_LAYOUT).not.toContain('wg_theme');
+    expect(BASE_LAYOUT).not.toContain('Astro.cookies');
+    expect(BASE_LAYOUT).not.toContain('data-theme-toggle');
+    expect(BASE_LAYOUT).not.toContain('theme-toggle-btn');
+    expect(THEME_CSS).toContain('@media (prefers-color-scheme: dark)');
   });
 });

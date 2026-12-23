@@ -12,6 +12,8 @@ import {
   triggerFileDownload,
 } from '../core/export.js';
 import type {CivicSubmissionLink} from '../core/types.js';
+import './ShareEmbedDrawer.css';
+import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';
 import {
   type BadgeLockup,
   type BadgeSize,
@@ -344,18 +346,16 @@ export function ShareEmbedDrawer({
       id="share-cite-drawer"
       ref={detailsRef}
       open={defaultOpen || undefined}
-      class="formula-box share-drawer"
+      class="details-disclosure share-drawer no-print"
     >
       <summary class="share-drawer-summary">
         <span class="share-drawer-summary-title">
-          <span class="formula-toggle-caret" aria-hidden="true">
-            ▸
-          </span>{' '}
-          Use This Evidence — Cite, Share &amp; Act
+          <DisclosureChevron />
+          Cite, Share, &amp; Act
         </span>
         <span class="share-drawer-summary-meta">{summaryMeta}</span>
       </summary>
-      <div class="formula-panel share-drawer-body">
+      <div class="share-drawer-body">
         <div class="share-zone-kicker">
           Neutral schedule evidence &amp; exports
         </div>
@@ -363,27 +363,29 @@ export function ShareEmbedDrawer({
           <button
             type="button"
             onClick={() => window.print()}
-            class="share-copy-btn"
+            class="btn btn-outline btn-sm"
           >
             Print
           </button>
           {shareCardPngUrl && (
-            <a href={shareCardPngUrl} download class="share-copy-btn">
+            <a href={shareCardPngUrl} download class="btn btn-outline btn-sm">
               Download Share Card (PNG)
             </a>
           )}
           <button
             type="button"
-            onClick={() => {
-              void handleShare();
-            }}
-            class="share-copy-btn"
+            onClick={() => void handleShare()}
+            class="btn btn-outline btn-sm"
           >
             Share Page
           </button>
           {onExportCsv && (
-            <button type="button" onClick={onExportCsv} class="share-copy-btn">
-              Export CSV
+            <button
+              type="button"
+              onClick={onExportCsv}
+              class="btn btn-outline btn-sm"
+            >
+              CSV
             </button>
           )}
         </div>
@@ -677,17 +679,9 @@ export function ShareEmbedDrawer({
           class={copyError ? 'share-status is-error' : 'sr-only'}
         >
           {copyError ??
-            (copied === 'url'
-              ? 'Copied canonical link to clipboard.'
-              : copied === 'cite'
-                ? 'Copied formatted citation to clipboard.'
-                : copied === 'md'
-                  ? 'Copied Markdown badge embed to clipboard.'
-                  : copied === 'html'
-                    ? 'Copied HTML badge embed to clipboard.'
-                    : copied === 'testimony'
-                      ? 'Copied full testimony citation to clipboard.'
-                      : '')}
+            (copied
+              ? `Copied ${copied === 'url' ? 'canonical link' : copied === 'cite' ? 'formatted citation' : copied === 'md' ? 'Markdown badge embed' : copied === 'html' ? 'HTML badge embed' : 'full testimony citation'} to clipboard.`
+              : '')}
         </div>
       </div>
     </details>

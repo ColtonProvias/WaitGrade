@@ -1,0 +1,269 @@
+/* Semantic CSS for renderBadgeHtml() — zero inline style attributes */
+
+.wg-stamp {
+  --st-bg: #fdfdfc;
+  --st-ink: #111827;
+  --st-div: #d8dce2;
+  --st-lbl: #4b5563;
+  --st-logo-bg: #1f2937;
+
+  align-items: stretch;
+  background: var(--st-bg);
+  border: 1.5px solid var(--st-ink);
+  border-radius: 3px;
+  display: inline-flex;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.wg-stamp--dark {
+  --st-bg: #101318;
+  --st-ink: #f3f4f6;
+  --st-div: #2b3340;
+  --st-lbl: #9ca3af;
+  --st-logo-bg: #e5e7eb;
+}
+
+.wg-stamp--bottom {
+  flex-direction: column;
+}
+
+.wg-stamp-top {
+  align-items: stretch;
+  display: inline-flex;
+}
+
+.wg-stamp-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.wg-stamp-cell,
+.wg-stamp-row {
+  align-items: center;
+  background: var(--st-bg);
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.wg-stamp--full-lbl .wg-stamp-cell {
+  padding: 0 7px;
+}
+
+.wg-stamp-cell--div {
+  border-left: 1px solid var(--st-div);
+}
+
+.wg-stamp-row--div {
+  border-top: 1px solid var(--st-div);
+}
+
+.wg-stamp-inline {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.wg-stamp-lbl {
+  color: var(--st-lbl);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wg-stamp--condensed .wg-stamp-lbl {
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.wg-stamp-sub {
+  color: var(--st-ink);
+  font-weight: 600;
+}
+
+.wg-stamp-logo {
+  align-items: center;
+  background: var(--st-logo-bg);
+  border-left: 1.5px solid var(--st-ink);
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.wg-stamp--bottom .wg-stamp-logo {
+  border-left: 0;
+  border-top: 1.5px solid var(--st-ink);
+}
+
+.wg-stamp--bottom .wg-stamp-cell {
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 6px;
+}
+
+.wg-stamp--stack-right .wg-stamp-cell--cond {
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1;
+  padding: 3px 7px;
+}
+
+/* Horizontal right lockup sizes */
+.wg-stamp--right.wg-stamp--micro {
+  height: 24px;
+}
+
+.wg-stamp--right.wg-stamp--micro .wg-stamp-cell {
+  min-width: 40px;
+}
+
+.wg-stamp--right.wg-stamp--micro .wg-stamp-lbl {
+  font-size: 9px;
+}
+
+.wg-stamp--right.wg-stamp--micro .wg-stamp-logo {
+  flex: 0 0 22px;
+  width: 22px;
+}
+
+.wg-stamp--right.wg-stamp--compact {
+  height: 28px;
+}
+
+.wg-stamp--right.wg-stamp--compact .wg-stamp-cell {
+  min-width: 48px;
+}
+
+.wg-stamp--right.wg-stamp--compact .wg-stamp-lbl {
+  font-size: 10px;
+}
+
+.wg-stamp--right.wg-stamp--compact .wg-stamp-logo {
+  flex: 0 0 26px;
+  width: 26px;
+}
+
+.wg-stamp--right.wg-stamp--standard {
+  height: 34px;
+}
+
+.wg-stamp--right.wg-stamp--standard .wg-stamp-cell {
+  gap: 6px;
+  min-width: 78px;
+}
+
+.wg-stamp--right.wg-stamp--standard .wg-stamp-lbl {
+  font-size: 11px;
+}
+
+.wg-stamp--right.wg-stamp--standard .wg-stamp-logo {
+  flex: 0 0 32px;
+  width: 32px;
+}
+
+.wg-stamp--right.wg-stamp--condensed:not(.wg-stamp--slim) .wg-stamp-cell--cond {
+  min-width: 96px;
+}
+
+.wg-stamp--right.wg-stamp--standard.wg-stamp--condensed:not(.wg-stamp--slim)
+  .wg-stamp-cell--cond {
+  min-width: 156px;
+}
+
+/* Bottom lockup sizes */
+.wg-stamp--bottom.wg-stamp--compact .wg-stamp-cell {
+  height: 36px;
+  min-width: 48px;
+}
+
+.wg-stamp--bottom.wg-stamp--compact .wg-stamp-lbl {
+  font-size: 8.5px;
+}
+
+.wg-stamp--bottom.wg-stamp--compact .wg-stamp-logo {
+  height: 17px;
+}
+
+.wg-stamp--bottom.wg-stamp--standard .wg-stamp-cell {
+  height: 44px;
+  min-width: 64px;
+}
+
+.wg-stamp--bottom.wg-stamp--standard .wg-stamp-lbl {
+  font-size: 9px;
+}
+
+.wg-stamp--bottom.wg-stamp--standard .wg-stamp-logo {
+  height: 18px;
+}
+
+.wg-stamp--bottom.wg-stamp--hero .wg-stamp-cell {
+  height: 70px;
+  min-width: 88px;
+}
+
+.wg-stamp--bottom.wg-stamp--hero .wg-stamp-lbl {
+  font-size: 10px;
+}
+
+.wg-stamp--bottom.wg-stamp--hero .wg-stamp-logo {
+  height: 23px;
+}
+
+.wg-stamp--bottom.wg-stamp--condensed:not(.wg-stamp--slim) .wg-stamp-cell {
+  min-width: 128px;
+}
+
+.wg-stamp--bottom.wg-stamp--hero.wg-stamp--condensed:not(.wg-stamp--slim)
+  .wg-stamp-cell {
+  min-width: 176px;
+}
+
+/* Stack-right lockup sizes */
+.wg-stamp--stack-right .wg-stamp-row {
+  padding: 2px 7px;
+}
+
+.wg-stamp--stack-right.wg-stamp--compact {
+  min-height: 52px;
+}
+
+.wg-stamp--stack-right.wg-stamp--compact .wg-stamp-row {
+  min-height: 26px;
+}
+
+.wg-stamp--stack-right.wg-stamp--compact .wg-stamp-lbl {
+  font-size: 9px;
+}
+
+.wg-stamp--stack-right.wg-stamp--compact .wg-stamp-sub {
+  font-size: 9px;
+}
+
+.wg-stamp--stack-right.wg-stamp--compact .wg-stamp-logo {
+  flex: 0 0 28px;
+  width: 28px;
+}
+
+.wg-stamp--stack-right.wg-stamp--standard {
+  min-height: 64px;
+}
+
+.wg-stamp--stack-right.wg-stamp--standard .wg-stamp-row {
+  min-height: 32px;
+}
+
+.wg-stamp--stack-right.wg-stamp--standard .wg-stamp-lbl {
+  font-size: 10px;
+}
+
+.wg-stamp--stack-right.wg-stamp--standard .wg-stamp-sub {
+  font-size: 10px;
+}
+
+.wg-stamp--stack-right.wg-stamp--standard .wg-stamp-logo {
+  flex: 0 0 34px;
+  width: 34px;
+}

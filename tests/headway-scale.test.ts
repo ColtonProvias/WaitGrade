@@ -48,7 +48,7 @@ describe('Linear headway scale track (ADR 0014)', () => {
 
     // All callout pill rects must share the same single top row y="22" (never stacked vertically)
     const calloutRects =
-      svg.match(/<rect x="[^"]+" y="22" width="[^"]+" height="22"/g) ?? [];
+      svg.match(/<rect x="[^"]+" y="22" width="[^"]+" height="17"/g) ?? [];
     expect(calloutRects.length).toBe(2);
 
     // Must not use purple for callouts
@@ -61,8 +61,19 @@ describe('Linear headway scale track (ADR 0014)', () => {
       weekendHEff: 24,
     });
     expect(html).toContain('class="headway-scale"');
+    expect(html).toContain('class="headway-scale-head"');
+    expect(html).toContain('class="headway-scale-tier"');
+    expect(html).toContain('class="headway-scale-svg"');
+    expect(html).toContain('width="420" height="74" viewBox="0 0 420 74"');
     expect(html).toContain('Regional scale · 20–100 km');
     expect(html).toContain('45m+');
     expect(html).toContain('var(--ink-muted, #4B5563)');
+    expect(html).toContain('var(--wg-b-bg,');
+    expect(html).toContain('var(--wg-b-fg,');
+    const htmlCallouts =
+      html.match(/<rect x="[^"]+" y="6" width="[^"]+" height="17"/g) ?? [];
+    expect(htmlCallouts.length).toBe(2);
+    expect(html.toLowerCase()).not.toContain('#7c3aed');
+    expect(html.toLowerCase()).not.toContain('#9333ea');
   });
 });
