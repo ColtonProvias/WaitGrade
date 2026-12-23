@@ -1,9 +1,13 @@
 # WaitGrade — Unified UX & Visual Design Specification (`v0.3 → v1.0`)
 
 > **Note:** [ADR
-0011](../adr/0011-daisyui-v5-design-system-and-theme-architecture.md)
-> supersedes the hand-rolled CSS token primitives below with DaisyUI v5 custom
-> `@plugin "daisyui/theme"` light and dark themes.
+> 0011](../adr/0011-daisyui-v5-design-system-and-theme-architecture.md) and
+> [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md) lock
+> the DaisyUI v5 `AC-3 — Civic Slate` theme, `Crisp` radii, `W + Datum` logo
+> mark, `1C-Underline` 24/7 indicator, `2B` day-type labels, `1:1` square grade
+> tiles, linear headway scale track, `29/25/20/13/7` schedule-bar ticks, and
+> `1200x630` OpenGraph card standard. Wave B2 (`#25`) implements the code
+> migration from legacy tokens and `★` / `WD` / `WE` surfaces below.
 
 **Owner:** Cold-Start Rider & Product/UX Review, synthesized against
 WaitGrade PRD v1 and `ColtonProvias/WaitGrade`.
@@ -34,9 +38,14 @@ strict editorial neutrality.
   ground (`--bg-page`), `#f1f5f9` subtle wells (`--bg-subtle`), `#cbd5e1` /
   `#e2e8f0` hairlines, `#768496` interactive control borders
   (`--border-control`), `#0b0d10` protective stamp keylines.
-- **Radii:** `0px` panels/cards (`--radius-panel`), `3px` grade tiles/badges
-  (`--radius-badge`), `2px` buttons/inputs/pills (`--radius-control`), `999px`
-  route bullets & status pills (`--radius-circle`).
+- **Locked Target Theme (`ADR 0014`, Wave B2 `#25`):** `AC-3 — Civic Slate`
+  DaisyUI v5 light/dark themes (`#FDFDFC`/`#F3F4F6`/`#E5E7EB` light;
+  `#101318`/`#181D24`/`#252C36` dark), `--depth: 0; --noise: 0;`,
+  grade-decoupled neutral chrome, and the `WaitGrade W + Datum` square mark.
+- **Radii (`Crisp`):** `2px` panels/cards/boxes (`--radius-box`), `2px`
+  buttons/inputs (`--radius-field`), `3px` `1:1` square grade tiles/badges
+  (`--radius-selector`), `1px` keylines (`--border`). (Replaces legacy `0px`
+  panel tokens in Wave B2 `#25`.)
 - **Typography:** Self-hosted `Atkinson Hyperlegible Next` (UI/prose) +
   `Atkinson Hyperlegible Mono` (`font-variant-numeric: tabular-nums` via
   `.mono`) on all headways, trip counts, deltas, timestamps, and citation
@@ -124,9 +133,10 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 
 ## 3. Verified Visual Specifications & Mockup Gallery
 
-> **Standalone PNGs:** All 15 mockups below are also stored individually in
-> Drive under `WaitGrade/Design/Mockups` (` Note: sections covering Waves 8–10
-> and P1 show target mockups alongside shipped Wave 7 / PR #6 foundations.
+> **Note:** Sections covering Waves 8–10 and P1 show target layouts alongside
+> shipped foundations. Wave B2 (`#25`) migrates legacy tokens, `★` badges, and
+> `WD`/`WE` site labels to [ADR
+> 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md).
 
 ### 3.1 `/` Calm Hero & Zero-CLS `WatchlistStrip` (`P0-3`, `P0-4`)
 
@@ -201,13 +211,14 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
   2. **Midday & Errands:** `weekdayPeriods.midday` (`"No midday service ·
      Peak-only route"` when `—` while peaks run).
   3. **Weekends & Late Night:** Combines `summary.weekendGrade`,
-     `weekdayPeriods.evening`, and Sunday span (`24/7` `★` note or `Weekend
-     Cliff` pill).
+     `weekdayPeriods.evening`, and Sunday span (`1C-Underline` `24/7` indicator
+     per [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md)
+     or `Weekend Cliff` pill).
 - **Canonical `Weekend Cliff` Predicate (`src/core/tiers.ts` &
   `line_eval.rs`):** Uses **base letter rank** (`wdBase !== '—' && (weBase ===
   '—' || gradeRank(wdBase) - gradeRank(weBase) >= 2)`), eliminating false alarms
-  on `B★ → C` while catching `C → D★`, `C → F`, and `D → —`. (`WD — / WE F`
-  renders `"Weekends only"`, never `"Weekend Cliff"`.)
+  on legacy `B★ → C` while catching `C → D★`, `C → F`, and `D → —`. (`Weekday —
+  / Weekend F` renders `"Weekends only"`, never `"Weekend Cliff"`.)
 - **Raw 6-Window Progressive Disclosure:** `<details class="formula-box
   trip-periods-details">` starts collapsed with crisp summary `"All 6
   time-of-day windows"` + `"Show ▸"` (no multi-line wrapping at `320px`) and
@@ -348,7 +359,7 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 
 | Condition | Surface(s) | Exact UX Behavior |
 | :---- | :---- | :---- |
-| **`★` (24/7)** | All grade cards, Lifestyle Pill #3 | Keep `★` inside tile; explain factually (`"24/7 all-night coverage (max gap ≤ 30m)"` / `≤ 60m` Regional). |
+| **`1C-Underline` (24/7)** | All `1:1` grade tiles, Lifestyle Pill #3 | Bottom accent bar proportional to square tile size (`~10%`, min `2px`) per [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md); pair with legend cue (`Underline = 24/7 service`) and `"24/7"` in `aria-label` (retires `★` in Wave B2 `#25`). |
 | **`—` (Zero Service)** | All tiles, Watchlist, Strip Map | Diagonal hatch + `—`; ranks strictly below `F`. Never condense `WD — / WE —` into `DAILY —; label WD — / WE F` `"Weekends only"` (no cliff). |
 | **Unconnected O–D** | `/trip/[o]/[d]` | Keep `noindex`; state cross-metro separation or link origin `/location/*` and `/near`. |
 | **Empty Metro Radius** | `/near` | Distinguish from uncovered cities; offer 1-click `"Expand to 1 mi"` / `"Expand to 2 mi"` + link closest stop outside radius. |
