@@ -21,8 +21,8 @@ export const CAPS_MANIFEST_PATH = 'file-size-caps.json';
 
 const IGNORED_PREFIXES = [
   '.astro/',
+  '.cloudflare/',
   'dist/',
-  'dist-visual/',
   'node_modules/',
   'public/data/',
   'src/core/wasm/',

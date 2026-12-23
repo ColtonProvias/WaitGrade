@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .astro/
+.cloudflare/
 .wrangler/
 .env
 .env.*
@@ -13,6 +14,5 @@ public/data/v1/
 public/data/v1.next/
 public/changes.xml
 .cache/
-dist-visual/
 playwright-report/
 test-results/

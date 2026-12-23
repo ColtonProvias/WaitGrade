@@ -70,12 +70,12 @@ npm run compile:shards          # Compile config/ + v2 shards -> v1/ (Rust)
 npm run compile:gtfs            # Compile local GTFS feeds + config/ -> v1/
 npm run refresh:gtfs            # Conditional fetch (ETag/SHA-256), compile, R2
 npm run publish:r2 -- --dry-run # Write manifest.json & preview R2 sync/prune
-npm run cf-typegen              # Regenerate worker-configuration.d.ts
+npm run cf-typegen              # Regenerate .cloudflare/types/index.d.ts
 npm run lint                    # Run ESLint, Stylelint, Markdownlint, Prettier
 npm run lint:py                 # Run Ruff lint and format checks on Python
 npm run typecheck               # Run astro check && tsc --noEmit
 npm test                        # Run Vitest unit, CUE, WASM & sync suites
-npm run build                   # Build static assets + Worker bundle into dist/
+npm run build                   # Build static assets + Worker bundle (.cloudflare/output/v1/)
 npm run preview                 # Build and preview locally
 npm run verify:e2e              # Run Chromium Playwright & Worker E2E suite
 npm run deploy                  # Build & deploy to Cloudflare Workers
@@ -90,7 +90,8 @@ Git), upgrades/compiles Cap'n Proto v2 schedule shards, runs Rust workspace
 parity tests, linting, typechecking, Vitest, production build, Playwright E2E,
 and Cloudflare asset/domain guardrails before deploying to `waitgrade-web`:
 
-- **Custom domains & redirects:** [`wrangler.jsonc`](./wrangler.jsonc) binds
+- **Custom domains & redirects:**
+  [`cloudflare.config.ts`](./cloudflare.config.ts) binds
   `waitgrade.org` and `www.waitgrade.org` as Workers Custom Domains, and
   `waitgrade.com` / `www.waitgrade.com` permanently redirect (`301`, preserving
   path and query string) to `https://waitgrade.org`.

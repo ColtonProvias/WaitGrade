@@ -7,7 +7,7 @@ export default defineConfig({
       'bazel-*/**',
       'target/**',
       'dist/**',
-      'dist-visual/**',
+      '.cloudflare/**',
       'tests/visual/**',
     ],
   },
