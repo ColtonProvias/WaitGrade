@@ -2846,7 +2846,7 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Toggle WE explanation & Saturday schedule bar on trip page
         explain_sec = page.locator(".trip-explain-block")
-        explain_sec.get_by_role("button", name="WE", exact=True).click()
+        explain_sec.get_by_role("button", name="Weekend", exact=True).click()
         page.wait_for_function(
             "document.querySelector('.trip-explain-title')"
             "?.textContent?.includes('Why Weekend')",
@@ -2922,12 +2922,12 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Location page: /location/usoak
         page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
-        oakland_links = page.locator('.station-dir-grid a[href^="/station/"]')
+        oakland_links = page.locator('.loc-grid a[href^="/station/"]')
         assert oakland_links.count() >= 9, (
             f"Expected >= 9 Oakland station links, got {oakland_links.count()}"
         )
         assert (
-            page.locator(".station-dir-card .station-code-pill").count() == 0
+            page.locator(".wg-station-card .station-code-pill").count() == 0
         ), "Location station cards must not show raw internal code pills (#16)"
 
         # Explore page: top 10 busiest default, no Show All, US National + Japan
@@ -2942,7 +2942,7 @@ def run_browser_e2e(base_url: str) -> None:
         assert show_all_btns.count() == 0, (
             "Explore should not have a 'Show all' button"
         )
-        assert page.locator("a.explore-city-chip").count() >= 1, (
+        assert page.locator("a.exp-city-chip").count() >= 1, (
             "Expected Browse by city chips on /explore"
         )
         load_more_btn = page.get_by_role(
@@ -3149,7 +3149,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     """
     # 1. Location scorecard on /location/usoak (with /near link)
     page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
-    scorecard = page.locator(".loc-scorecard")
+    scorecard = page.locator(".loc-card")
     sync_api.expect(scorecard).to_be_visible()
     sc_text = scorecard.inner_text()
     assert "Check an address" in sc_text, (
@@ -3167,8 +3167,8 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "no service)" in sc_text, (
         f"Missing plain-English no service share label: {sc_text!r}"
     )
-    assert scorecard.locator(".loc-scale-key").is_visible(), (
-        "Missing grade scale key in LocationScorecard"
+    assert scorecard.locator(".agency-grade-legend").is_visible(), (
+        "Missing grade legend in LocationScorecard"
     )
     assert scorecard.locator(".loc-drop-pill").count() >= 1, (
         "Expected weekend drop pills in Oakland LocationScorecard"
@@ -3181,16 +3181,16 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert scorecard.locator(".agency-grade-bar").is_visible(), (
         "Missing grade distribution bar in LocationScorecard"
     )
-    assert scorecard.locator("a.loc-spotlight-row").count() >= 2, (
+    assert scorecard.locator("a.loc-spot-row").count() >= 2, (
         "Expected spotlight station links on /location/usoak"
     )
-    more_btn_text = page.locator(".dir-more-btn").inner_text()
+    more_btn_text = page.locator(".loc-more-row button").inner_text()
     assert "+24 more" not in more_btn_text and "remaining" in more_btn_text, (
         f"Expected exact remaining count on Oakland btn: {more_btn_text!r}"
     )
 
     page.goto(f"{base_url}/location/usedm", wait_until="networkidle")
-    assert page.locator(".loc-scorecard .loc-drop-pill.is-mild").count() >= 1, (
+    assert page.locator(".loc-card .loc-drop-pill.is-mild").count() >= 1, (
         "Expected neutral .is-mild pill for 1-tier A->C weekend drops"
     )
 
@@ -3199,7 +3199,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     caltrain_uuid = agency_map["caltrain"]
     mainline_uuid = line_map["caltrain/mainline"]
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    caltrain_report_link = page.locator("#caltrain a.agency-report-link")
+    caltrain_report_link = page.locator('#caltrain a[href^="/agency/"]')
     sync_api.expect(caltrain_report_link).to_be_visible()
     caltrain_report_link.click()
     page.wait_for_function(
@@ -3208,33 +3208,33 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
     page.wait_for_selector(".ag-dist-head", timeout=10000)
 
-    hero_text = page.locator(".agency-report-hero").inner_text()
+    hero_text = page.locator("header").first.inner_text()
     assert "Agency Overview" in hero_text, hero_text
     assert "Spec" not in hero_text, (
         f"Spec attribution must stay in footnote, not hero: {hero_text!r}"
     )
-    assert page.locator(".agency-kpi-card").count() == 3, (
+    assert page.locator(".ag-kpi-grid > div").count() == 3, (
         "Expected 3 KPI cards on /agency/caltrain"
     )
-    assert page.locator(".agency-kpi-badge-pair").count() == 2, (
+    assert page.locator(".ag-kpi-badge-pair").count() == 2, (
         "Expected both Hubs and Floor grade pairs in KPI 2"
     )
-    kpi_text = " ".join(page.locator(".agency-kpi-card").all_inner_texts())
+    kpi_text = " ".join(page.locator(".ag-kpi-grid > div").all_inner_texts())
     assert "Spec" not in kpi_text, (
         f"Spec attribution must stay in footnote, not KPIs: {kpi_text!r}"
     )
     assert "Distance tiers based on half route length" in kpi_text
     assert "avg wait" in kpi_text, kpi_text
     assert page.locator(".agency-grade-bar").first.is_visible()
-    assert page.locator(".loc-scale-key").first.is_visible()
-    dist_note = page.locator(".agency-dist-note").inner_text()
+    assert page.locator(".ag-note").first.is_visible()
+    dist_note = page.locator(".ag-dist-head .ag-note").inner_text()
     assert (
         "evaluated" in dist_note
         and "no service" in dist_note
         and "stations with no weekday service" in dist_note
         and "halts" not in dist_note
     ), dist_note
-    footnote = page.locator(".agency-report-footnote").inner_text()
+    footnote = page.locator(".ag-footnote").inner_text()
     assert "WaitGrade line methodology (Spec §2):" in footnote, (
         f"Missing methodology footnote opening: {footnote!r}"
     )
@@ -3467,12 +3467,8 @@ def verify_wave9_near_and_seo(
     geo_page.wait_for_function("() => true", timeout=2000)
     home_near_text = geo_page.inner_text(".lookup-form")
     assert "straight-line distance" in home_near_text, home_near_text
-    for ex_label in [
-        "SF Mission (94110)",
-        "Chicago Logan Sq (60647)",
-        "NYC Midtown (10001)",
-    ]:
-        assert ex_label in home_near_text, f"Missing {ex_label!r} on Near Me"
+    assert geo_page.locator("#lookup-near").is_visible()
+    assert geo_page.locator(".lookup-gps-btn").is_visible()
     assert any("/data/v1/geo/index.json" in u for u in geo_urls), (
         f"Expected lazy geo/index.json load on Near Me activation: {geo_urls}"
     )
