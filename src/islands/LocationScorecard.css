@@ -17,6 +17,8 @@
 
 .loc-card {
   margin-bottom: 24px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-top {
@@ -25,6 +27,8 @@
   flex-wrap: wrap;
   gap: 16px;
   justify-content: space-between;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-summary {
@@ -32,6 +36,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -40,6 +45,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-shrink {
@@ -67,9 +74,10 @@
 .loc-actions {
   align-items: center;
   display: flex;
-  flex-shrink: 0;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-spotlights {
@@ -77,6 +85,8 @@
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 100%;
+  min-width: 0;
   padding-top: 12px;
 }
 
@@ -85,6 +95,8 @@
   flex-direction: column;
   list-style: none;
   margin: 0;
+  max-width: 100%;
+  min-width: 0;
   padding: 0;
 }
 
@@ -98,6 +110,8 @@
   display: flex;
   gap: 8px;
   justify-content: space-between;
+  max-width: 100%;
+  min-width: 0;
   padding: 8px 0;
   text-decoration: none;
 }
@@ -123,7 +137,9 @@
   flex-shrink: 0;
   font-size: 0.75rem;
   font-weight: 600;
+  max-width: 100%;
   padding: 2px 6px;
+  white-space: nowrap;
 }
 
 .loc-drop-pill.is-mild {
@@ -141,10 +157,13 @@
   align-items: center;
   display: flex;
   gap: 8px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-search-input {
   max-width: 100%;
+  min-width: 0;
   width: 100%;
 }
 
@@ -154,13 +173,18 @@
   flex-wrap: wrap;
   gap: 8px;
   justify-content: space-between;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-seg-wrap {
   flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-select {
+  max-width: 100%;
   width: auto;
 }
 
@@ -168,6 +192,8 @@
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 100%;
+  min-width: 0;
 }
 
 .loc-empty {
@@ -196,5 +222,17 @@
   .loc-spotlights,
   .loc-grid {
     grid-template-columns: 1fr;
+  }
+
+  .loc-spot-row {
+    flex-wrap: wrap;
+  }
+
+  .loc-spot-name {
+    white-space: normal;
+  }
+
+  .loc-drop-pill {
+    white-space: normal;
   }
 }
