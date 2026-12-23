@@ -1,102 +1,37 @@
-import {useEffect, useRef, useState} from 'preact/hooks';
-import {SITE_ORIGIN} from '../core/constants.js';
+import {useState} from 'preact/hooks';
 import type {WatchlistItemInput} from '../core/watchlist.js';
 import {PinPlaceButton, type PinStatusUpdate} from './PinPlaceButton.tsx';
-import {useClipboardFeedback} from './use-clipboard.js';
 
-/** Props for the 1-row quick action strip (`Pin`, `Share`, `Save PNG`). */
+/** Props for the compact header save action bar. */
 export interface QuickActionsBarProps {
-  /** Watchlist entry payload passed to the Pin button. */
+  /** Watchlist entry payload passed to the Save button. */
   readonly item: WatchlistItemInput;
-  /** Title passed to the browser's native Web Share sheet. */
-  readonly shareTitle: string;
-  /** Canonical path (with optional query) shared via Web Share or clipboard. */
-  readonly sharePath: string;
-  /** Share-card PNG URL downloaded by the `Save PNG` link. */
-  readonly pngUrl: string;
-  /** Optional label override for the Pin button (default `'Pin'`). */
+  /** Retained for caller compatibility; sharing now lives inside the Share/Cite drawer. */
+  readonly shareTitle?: string;
+  /** Retained for caller compatibility; sharing now lives inside the Share/Cite drawer. */
+  readonly sharePath?: string;
+  /** Retained for caller compatibility; PNG download now lives inside the Share/Cite drawer. */
+  readonly pngUrl?: string;
+  /** Optional label override for the Save button (default `'Save'`). */
   readonly pinLabel?: string;
-  /** Optional pinned label override for the Pin button (default `'Pinned ✓'`). */
+  /** Optional saved label override for the Save button (default `'Saved'`). */
   readonly pinnedLabel?: string;
-  /** Optional suggested filename for the downloaded PNG card. */
+  /** Retained for caller compatibility; PNG download now lives inside the Share/Cite drawer. */
   readonly pngDownloadName?: string;
 }
 
 /**
- * Single-row quick utility strip (`Pin`, `Share`, `Save PNG`) for trip and
- * station headers, keeping mobile targets `>= 44px` on one horizontal row.
+ * Compact header utility bar rendering a single `Save` star button top-right
+ * (keeping mobile targets `>= 44px`). Secondary share/export/print actions live
+ * inside the collapsed `ShareEmbedDrawer`.
  */
 export function QuickActionsBar({
   item,
-  shareTitle,
-  sharePath,
-  pngUrl,
-  pinLabel = 'Pin',
-  pinnedLabel = 'Pinned ✓',
-  pngDownloadName,
+  pinLabel = 'Save',
+  pinnedLabel = 'Saved',
 }: QuickActionsBarProps) {
   const [pinStatus, setPinStatus] = useState<PinStatusUpdate | null>(null);
-  const [shareNotice, setShareNotice] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const {copied, copyError, copyText} = useClipboardFeedback(
-    'Clipboard unavailable — use Use This Evidence below to copy.',
-  );
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  const handleShare = async () => {
-    const shareUrl = sharePath.startsWith('http')
-      ? sharePath
-      : `${SITE_ORIGIN}${sharePath}`;
-
-    if (
-      typeof navigator !== 'undefined' &&
-      typeof navigator.share === 'function'
-    ) {
-      try {
-        await navigator.share({title: shareTitle, url: shareUrl});
-        setPinStatus(null);
-        setShareNotice('Shared link.');
-        if (timerRef.current !== null) {
-          clearTimeout(timerRef.current);
-        }
-        timerRef.current = window.setTimeout(() => {
-          timerRef.current = null;
-          setShareNotice(null);
-        }, 2000);
-        return;
-      } catch (err) {
-        if (
-          typeof err === 'object' &&
-          err !== null &&
-          'name' in err &&
-          err.name === 'AbortError'
-        ) {
-          return;
-        }
-      }
-    }
-
-    setPinStatus(null);
-    setShareNotice(null);
-    await copyText('quick-share', shareUrl);
-  };
-
-  const activeStatus: PinStatusUpdate | null = copyError
-    ? {message: copyError, isError: true}
-    : copied === 'quick-share'
-      ? {message: 'Link copied to clipboard.', isError: false}
-      : shareNotice
-        ? {message: shareNotice, isError: false}
-        : pinStatus;
-
-  const showVisibleStatus = Boolean(activeStatus?.isError);
+  const showVisibleStatus = Boolean(pinStatus?.isError);
 
   return (
     <div class="trip-quick-actions-wrap no-print">
@@ -106,39 +41,16 @@ export function QuickActionsBar({
           label={pinLabel}
           pinnedLabel={pinnedLabel}
           inlineStatus={false}
-          onStatusChange={(next) => {
-            setShareNotice(null);
-            setPinStatus(next);
-          }}
+          onStatusChange={setPinStatus}
         />
-        <button
-          type="button"
-          onClick={() => {
-            void handleShare();
-          }}
-          class="quick-action-btn"
-        >
-          {copied === 'quick-share' ? 'Copied ✓' : 'Share'}
-        </button>
-        <a
-          href={pngUrl}
-          download={pngDownloadName ?? ''}
-          class="quick-action-btn"
-        >
-          Save PNG
-        </a>
       </div>
       <div
         role="status"
         aria-live="polite"
         aria-atomic="true"
-        class={
-          showVisibleStatus
-            ? `quick-action-status${activeStatus?.isError ? '' : ' is-ok'}`
-            : 'sr-only'
-        }
+        class={showVisibleStatus ? 'quick-action-status' : 'sr-only'}
       >
-        {activeStatus?.message ?? ''}
+        {pinStatus?.message ?? ''}
       </div>
     </div>
   );

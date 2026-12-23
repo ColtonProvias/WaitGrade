@@ -1421,7 +1421,7 @@ export function NearExplorer({
     }
     if (nearResponse?.covered) {
       if (nearResponse.stops.length === 0) {
-        return `No indexed stations within ${activeRadiusLabel} straight-line.`;
+        return `No stations within ${activeRadiusLabel} straight-line.`;
       }
       return `Showing ${filteredInRadiusStops.length} stations within ${activeRadiusLabel}.`;
     }
@@ -1999,7 +1999,7 @@ export function NearExplorer({
               </p>
               <p class="empty-state-note">
                 WaitGrade currently covers fixed-route rail, metro, light rail,
-                BRT, and ferry across 10 North American metros, Amtrak, and
+                BRT, and ferry across North American metros, Amtrak, and
                 Shinkansen (excluding local city buses).
               </p>
               <div class="near-empty-actions">
@@ -2037,8 +2037,8 @@ export function NearExplorer({
                     {nearWatchlistItem && (
                       <PinPlaceButton
                         item={nearWatchlistItem}
-                        label="Pin area"
-                        pinnedLabel="Pinned ✓"
+                        label="Save area"
+                        pinnedLabel="Saved"
                       />
                     )}
                     <select
@@ -2134,7 +2134,7 @@ export function NearExplorer({
                   <div class="near-outside-block">
                     <div class="near-summary-bar">
                       <div class="near-outside-title">
-                        CLOSEST INDEXED STATIONS OUTSIDE{' '}
+                        CLOSEST STATIONS OUTSIDE{' '}
                         {activeRadiusLabel.toUpperCase()}
                       </div>
                       <select

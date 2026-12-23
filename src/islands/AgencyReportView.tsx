@@ -108,7 +108,7 @@ function summarizeDistribution(dist: GradeDistribution) {
     barItems: items.filter((item) => item.count > 0),
     legendItems: items.filter((item) => item.count > 0 || item.key === 'dash'),
     srSummary:
-      srParts.length > 0 ? srParts.join(', ') : 'No indexed stations evaluated',
+      srParts.length > 0 ? srParts.join(', ') : 'No stations evaluated',
   };
 }
 
@@ -292,7 +292,7 @@ export function AgencyReportView({
     'riders—not',
     'riders, not',
   );
-  const agencyTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${report.name} (${report.agencyName}) spans ${report.lineCount} evaluated ${lineWord} across ${report.stationCount.toLocaleString()} indexed stations: median Major Hubs (75th pct) WD ${report.medianHubsWdGrade}${fmtEffParen(report.medianHubsWdHEff)} / WE ${report.medianHubsWeGrade}${fmtEffParen(report.medianHubsWeHEff)}, median All-Stops Floor (10th pct) WD ${report.medianFloorWdGrade}${fmtEffParen(report.medianFloorWdHEff)} / WE ${report.medianFloorWeGrade}${fmtEffParen(report.medianFloorWeHEff)}, with ${report.weekendCliffCount} of ${report.lineCount} ${lineWord} showing a Weekend Cliff and ${report.equitySpreadCount} showing ≥ 2-grade Hubs-Floor equity spread. ${boundarySentence} Source: ${SITE_ORIGIN}/agency/${report.entityId}`;
+  const agencyTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${report.name} (${report.agencyName}) spans ${report.lineCount} evaluated ${lineWord} across ${report.stationCount.toLocaleString()} stations: median Major Hubs (75th pct) WD ${report.medianHubsWdGrade}${fmtEffParen(report.medianHubsWdHEff)} / WE ${report.medianHubsWeGrade}${fmtEffParen(report.medianHubsWeHEff)}, median All-Stops Floor (10th pct) WD ${report.medianFloorWdGrade}${fmtEffParen(report.medianFloorWdHEff)} / WE ${report.medianFloorWeGrade}${fmtEffParen(report.medianFloorWeHEff)}, with ${report.weekendCliffCount} of ${report.lineCount} ${lineWord} showing a Weekend Cliff and ${report.equitySpreadCount} showing ≥ 2-grade Hubs-Floor equity spread. ${boundarySentence} Source: ${SITE_ORIGIN}/agency/${report.entityId}`;
 
   const liveAnnouncement = hasInteracted
     ? `Showing ${visibleLines.length} of ${report.lines.length} ${report.lines.length === 1 ? 'line' : 'lines'} sorted by ${SORT_LABELS[sortBy]}.`
@@ -315,14 +315,7 @@ export function AgencyReportView({
           class="agency-action-btn"
           onClick={handleExportCsv}
         >
-          Export Agency CSV
-        </button>
-        <button
-          type="button"
-          class="agency-action-btn"
-          onClick={() => window.print()}
-        >
-          Print 1-Page Brief
+          Export CSV
         </button>
       </div>
 
@@ -757,7 +750,7 @@ export function AgencyReportView({
         testimonyCitation={agencyTestimony}
         onExportCsv={handleExportCsv}
         civicLinks={civicLinks}
-        defaultOpen={true}
+        defaultOpen={false}
       />
 
       <section

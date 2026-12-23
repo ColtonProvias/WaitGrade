@@ -1287,7 +1287,7 @@ export function TripLookup({
 
       <div class="lookup-hero-meta lookup-near-helper">
         Find nearby stations (straight-line distance) &amp; transit convenience
-        across 10 metros
+        across metros
       </div>
 
       <div class="lookup-near-actions">
@@ -1498,8 +1498,8 @@ export function TripLookup({
           <div class="lookup-hero-foot">
             <div class="lookup-hero-meta">
               Search {(liveTotalCount ?? allStations.length).toLocaleString()}{' '}
-              fixed-route stations across 10 North American metros (47 official
-              transit schedules), Amtrak &amp; Shinkansen
+              fixed-route stations across North American metros, Amtrak &amp;
+              Shinkansen
             </div>
             <div class="lookup-hero-actions">
               <button
@@ -1515,7 +1515,7 @@ export function TripLookup({
           {!isStationMode && (
             <div
               class="lookup-examples"
-              aria-label="Example corridors across metros"
+              aria-label="Example routes across metros"
             >
               <span class="lookup-examples-label">Examples:</span>
               <div class="lookup-examples-list">

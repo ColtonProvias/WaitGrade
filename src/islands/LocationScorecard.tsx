@@ -50,7 +50,7 @@ function summarizeDistribution(dist: GradeDistribution) {
     barItems: items.filter((item) => item.count > 0),
     legendItems: items,
     srSummary:
-      srParts.length > 0 ? srParts.join(', ') : 'No indexed stations evaluated',
+      srParts.length > 0 ? srParts.join(', ') : 'No stations evaluated',
   };
 }
 
@@ -117,8 +117,8 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
                 <strong>{scorecard.weAcPct}% A–C weekends</strong>
               </p>
               <p class="loc-scorecard-sub">
-                Median across {scorecard.totalStations} indexed {hubWord}{' '}
-                (highest-graded corridor per station) · {activeEvaluated}/
+                Median across {scorecard.totalStations} {hubWord}{' '}
+                (highest-graded route per station) · {activeEvaluated}/
                 {scorecard.totalStations} with {activeDayLabel} service (
                 {activeDashPct}% — no service)
               </p>

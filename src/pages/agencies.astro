@@ -41,7 +41,7 @@ function formatGradeSummary(dist: GradeDistribution): string {
 
 <BaseLayout
   title="Supported Transit Agencies, Scope & Data Sources — WaitGrade"
-  description="Browse all 47 official transit GTFS feeds, service mode coverage, local bus exclusions, snapshot freshness, curated international benchmarks, and methodology citations behind WaitGrade."
+  description={`Browse all ${data.totals.feedCount} published transit agency schedules, service mode coverage, local bus exclusions, snapshot freshness, curated international benchmarks, and methodology citations behind WaitGrade.`}
   activeNav="agencies"
 >
   <div class="page-wrap page-wrap--explore">
@@ -70,7 +70,7 @@ function formatGradeSummary(dist: GradeDistribution): string {
             <span class="mono agencies-summary-num">
               {data.totals.feedCount}
             </span>
-            <span class="agencies-summary-label">Official GTFS Feeds</span>
+            <span class="agencies-summary-label">Agency Schedules</span>
           </div>
           <div class="web-card agencies-summary-item">
             <span class="mono agencies-summary-num">
@@ -82,7 +82,7 @@ function formatGradeSummary(dist: GradeDistribution): string {
             <span class="mono agencies-summary-num">
               {data.totals.stationCount.toLocaleString()}
             </span>
-            <span class="agencies-summary-label">Indexed Stations</span>
+            <span class="agencies-summary-label">Stations</span>
           </div>
         </div>
       </header>
@@ -187,7 +187,7 @@ function formatGradeSummary(dist: GradeDistribution): string {
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong>{cur.tripCount}</strong> benchmark corridors
+                  <strong>{cur.tripCount}</strong> benchmark routes
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{formatGradeSummary(cur.gradeDistribution)}</span>

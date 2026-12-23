@@ -196,7 +196,7 @@ describe('edge HTTP & station service filtering', () => {
     expect(badgeRes.headers.get('Content-Type')).toContain('image/svg+xml');
     const svg = await badgeRes.text();
     expect(svg).toContain('—');
-    expect(svg).toContain('#FFFFFF');
+    expect(svg).toContain('#F3F4F6');
   });
 
   it('filters a StationHubSnapshot cleanly by operator slug', () => {
