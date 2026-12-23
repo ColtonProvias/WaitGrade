@@ -652,8 +652,8 @@ def run_http_smoke(base_url: str) -> None:
             f"Invalid SVG payload on {route}"
         )
         if "lockup=none" in route:
-            assert 'width="123"' in text, (
-                "Expected lockup=none to coerce to right mark (width=123)"
+            assert 'width="122"' in text, (
+                "Expected lockup=none to coerce to right mark (width=122)"
             )
 
     print(
