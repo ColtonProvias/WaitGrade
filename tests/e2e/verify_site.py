@@ -4006,7 +4006,7 @@ def verify_wave10_lifestyle_watchlist_share(
     assert "Near Me \u00b7 Best of" in near_saved["subtitle"]
 
     # Intercept /api/v1/changes for change pill (page.route disables HTTP font
-    # cache in Playwright, so keep routed CLS within cold budget <= 0.003)
+    # cache in Playwright, so keep routed CLS within cold budget <= 0.002)
     wl_page.route(
         "**/api/v1/changes",
         lambda r: r.fulfill(
@@ -4023,8 +4023,8 @@ def verify_wave10_lifestyle_watchlist_share(
     wl_page.wait_for_selector(".watchlist-change-pill", timeout=10000)
     wl_page.wait_for_timeout(150)
     three_pin_cls = wl_page.evaluate("window.__wgCls || 0")
-    assert three_pin_cls <= 0.003, (
-        f"Expected <= 0.003 routed CLS on 3-pin /, got {three_pin_cls}"
+    assert three_pin_cls <= 0.002, (
+        f"Expected <= 0.002 routed CLS on 3-pin /, got {three_pin_cls}"
     )
     wl_title = wl_page.locator(".watchlist-title").inner_text()
     assert "saved places (3)" in wl_title.lower(), wl_title

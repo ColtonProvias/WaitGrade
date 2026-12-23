@@ -252,24 +252,38 @@ const freshnessPulseText =
                       : typeof item.condenseDaily === 'boolean'
                         ? item.condenseDaily
                         : wd !== '—' && wd === we;
-                  const badge = document.createElement('span');
-                  badge.className = 'grade-tile grade-tile--sm';
-                  badge.setAttribute('aria-hidden', 'true');
-                  badge.textContent = '';
-
-                  row.appendChild(main);
+                  const mkCell = (lbl, g, minW, gap, wLbl, gFs, bLeft) => {
+                    const c = document.createElement('span');
+                    c.style.cssText = `min-width:${minW}px;padding:0 7px;display:flex;align-items:center;justify-content:center;gap:${gap}px;white-space:nowrap;${bLeft ? 'border-left:1.5px solid transparent;' : ''}`;
+                    const l = document.createElement('span');
+                    l.className = 'mono';
+                    l.style.cssText = `font-size:7.5px;font-weight:${wLbl};`;
+                    l.textContent = lbl;
+                    const v = document.createElement('span');
+                    v.style.cssText = `font-size:${gFs}px;font-weight:800;line-height:1;`;
+                    v.textContent = g.replace('★', '');
+                    c.append(l, v);
+                    return c;
+                  };
+                  const badgeWrap = document.createElement('span');
+                  badgeWrap.className = 'watchlist-item-badge';
+                  badgeWrap.setAttribute('aria-hidden', 'true');
+                  const stamp = document.createElement('span');
+                  stamp.className = 'stamp';
+                  stamp.style.cssText =
+                    'display:inline-flex;align-items:stretch;height:22px;border:1.5px solid transparent;border-radius:3px;overflow:hidden;flex-shrink:0;visibility:hidden;';
                   if (condense && wd !== '—' && wd === we) {
-                    row.appendChild(badge);
+                    stamp.appendChild(
+                      mkCell('Daily', wd, 66, 4, 800, 11, false),
+                    );
                   } else {
-                    const pair = document.createElement('span');
-                    pair.className = 'watchlist-item-grades';
-                    pair.appendChild(badge);
-                    const badge2 = document.createElement('span');
-                    badge2.className = 'grade-tile grade-tile--sm';
-                    badge2.setAttribute('aria-hidden', 'true');
-                    pair.appendChild(badge2);
-                    row.appendChild(pair);
+                    stamp.append(
+                      mkCell('Weekday', wd, 48, 3, 700, 10.5, false),
+                      mkCell('Weekend', we, 48, 3, 700, 10.5, true),
+                    );
                   }
+                  badgeWrap.appendChild(stamp);
+                  row.append(main, badgeWrap);
                   grid.appendChild(row);
                 }
                 card.appendChild(grid);
