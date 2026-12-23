@@ -2,6 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .line-report-actions {
@@ -13,21 +15,47 @@
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  max-width: 100%;
+  min-width: 0;
 }
 
 .line-zone-card {
   background: var(--color-base-100);
   border: 1px solid var(--wg-hairline);
   border-radius: var(--radius-box);
+  min-width: 0;
   padding: 14px 16px;
 }
 
+.line-controls-bar,
+.line-controls-left,
+.line-view-chips,
+.line-day-switch,
 .line-filter-row,
 .line-filter-group {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.line-controls-bar {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.line-branch-wrap {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.line-branch-wrap select {
+  max-width: 100%;
 }
 
 .line-filter-btn {
@@ -55,6 +83,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
   padding: 14px 16px;
 }
 
@@ -107,6 +138,8 @@
 }
 
 .line-strip-scroll {
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   width: 100%;
 }
@@ -119,6 +152,8 @@
   background: var(--color-base-100);
   border: 1px solid var(--wg-hairline);
   border-radius: var(--radius-box);
+  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -126,6 +161,7 @@
   align-items: center;
   border-bottom: 1px solid var(--wg-hairline);
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   justify-content: space-between;
   padding: 10px 16px;
@@ -157,8 +193,11 @@
   align-items: center;
   border-top: 1px solid var(--wg-hairline);
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   justify-content: space-between;
+  max-width: 100%;
+  min-width: 0;
   padding: 10px 16px;
 }
 
