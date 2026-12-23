@@ -109,7 +109,7 @@ fn make_shard_with_stop_volumes(
         for k in 0..count {
             weekday.push(CompactTripTuple {
                 route_idx: 0,
-                pattern_idx: p_idx as u16,
+                pattern_idx: p_idx as u32,
                 dep_off_idx: 0,
                 t0: 360.0 + (k as f64) * 5.0,
                 arr_off_idx: None,

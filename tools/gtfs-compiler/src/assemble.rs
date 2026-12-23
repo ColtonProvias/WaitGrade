@@ -3351,7 +3351,7 @@ fn run_compile_staged(
                 *c += 1;
             }
         }
-        let used_route_indices: HashSet<u16> = sh
+        let used_route_indices: HashSet<u32> = sh
             .weekday
             .iter()
             .chain(sh.saturday.iter())
@@ -3361,10 +3361,10 @@ fn run_compile_staged(
         let mut route_summaries = Vec::new();
         let mut mode_set = HashSet::<ModeCode>::new();
         for (idx, route) in sh.routes.iter().enumerate() {
-            if used_route_indices.contains(&(idx as u16)) {
+            if used_route_indices.contains(&(idx as u32)) {
                 mode_set.insert(route.mode);
             }
-            if used_route_indices.is_empty() || used_route_indices.contains(&(idx as u16)) {
+            if used_route_indices.is_empty() || used_route_indices.contains(&(idx as u32)) {
                 let short_name = route
                     .display_short_name
                     .as_deref()

@@ -1748,15 +1748,15 @@ pub fn build_schedule_shard_with_options(
     let mut sorted_route_ids: Vec<&str> = used_route_ids.into_iter().collect();
     sorted_route_ids.sort_unstable();
     let mut routes = Vec::with_capacity(sorted_route_ids.len());
-    let mut route_idx_map = HashMap::<&str, u16>::with_capacity(sorted_route_ids.len());
+    let mut route_idx_map = HashMap::<&str, u32>::with_capacity(sorted_route_ids.len());
     for rid in sorted_route_ids {
         let rm = feed.routes.get(rid);
         let mode = rm
             .map(|r| filter.resolve_mode(rid, &r.short_name, &r.route_type, default_mode))
             .unwrap_or(default_mode);
         let tier_info = route_tier_by_id.get(rid);
-        let idx = u16::try_from(routes.len())
-            .map_err(|_| format!("Feed '{feed_id}' route count exceeds u16::MAX (65535)"))?;
+        let idx = u32::try_from(routes.len())
+            .map_err(|_| format!("Feed '{feed_id}' route count exceeds u32::MAX"))?;
         route_idx_map.insert(rid, idx);
         let r_short = rm.map(|r| r.short_name.as_str()).unwrap_or("");
         let r_long = rm.map(|r| r.long_name.as_str()).unwrap_or("");
@@ -1783,7 +1783,7 @@ pub fn build_schedule_shard_with_options(
     let mut patterns: Vec<Vec<usize>> = Vec::new();
     let mut pattern_flags: Vec<Vec<u8>> = Vec::new();
     let mut has_any_flags = false;
-    let mut pat_key_to_idx = HashMap::<Vec<(usize, u8)>, u16>::new();
+    let mut pat_key_to_idx = HashMap::<Vec<(usize, u8)>, u32>::new();
     let mut offsets: Vec<Vec<f64>> = Vec::new();
     let mut off_key_to_idx = HashMap::<Vec<i32>, u32>::new();
 
@@ -1830,9 +1830,8 @@ pub fn build_schedule_shard_with_options(
         let pat_idx = if let Some(&idx) = pat_key_to_idx.get(&pat_key) {
             idx
         } else {
-            let idx = u16::try_from(patterns.len()).map_err(|_| {
-                format!("Feed '{feed_id}' unique pattern count exceeds u16::MAX (65535)")
-            })?;
+            let idx = u32::try_from(patterns.len())
+                .map_err(|_| format!("Feed '{feed_id}' unique pattern count exceeds u32::MAX"))?;
             pat_key_to_idx.insert(pat_key, idx);
             patterns.push(s_idx);
             pattern_flags.push(s_flags);

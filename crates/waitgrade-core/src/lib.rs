@@ -10,6 +10,7 @@ pub mod raptor;
 pub mod registry_io;
 pub mod service_lines;
 pub mod shard_eval;
+pub mod shard_index_lists;
 pub mod shard_io;
 pub mod tiers;
 pub mod transfer_graph_io;

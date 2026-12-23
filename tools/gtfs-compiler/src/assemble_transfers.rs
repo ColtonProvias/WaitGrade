@@ -35,12 +35,12 @@ pub(crate) fn compute_station_trip_counts(
         if stop_idx_set.is_empty() {
             continue;
         }
-        let pat_match: HashSet<u16> = sh
+        let pat_match: HashSet<u32> = sh
             .patterns
             .iter()
             .enumerate()
             .filter(|(_, pat)| pat.iter().any(|s_idx| stop_idx_set.contains(s_idx)))
-            .map(|(p_idx, _)| p_idx as u16)
+            .map(|(p_idx, _)| p_idx as u32)
             .collect();
         for tr in &sh.weekday {
             if pat_match.contains(&tr.pattern_idx) {

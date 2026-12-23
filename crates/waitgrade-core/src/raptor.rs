@@ -74,7 +74,7 @@ struct ShardPrecomp<'a> {
 struct PatTrip {
     trip_uid: u64,
     day_shift: i32,
-    route_idx: u16,
+    route_idx: u32,
     service_class: ServiceClass,
     dep_off_idx: u32,
     arr_off_idx: u32,
@@ -98,7 +98,7 @@ struct OfferNode {
     board_node: usize,
     alight_node: usize,
     shard_idx: usize,
-    route_idx: u16,
+    route_idx: u32,
     trip_uid: u64,
     day_shift: i32,
     service_class: ServiceClass,
@@ -151,7 +151,7 @@ struct DayOutcome {
 
 fn count_route_dir_wd_departures(
     shard: &LoadedShard,
-    route_idx: u16,
+    route_idx: u32,
     board_stop_idx: usize,
     alight_stop_idx: usize,
 ) -> usize {
@@ -220,7 +220,7 @@ fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_>
         let mut modes = Vec::with_capacity(num_routes);
         let mut svc_names = Vec::with_capacity(num_routes);
         for (r_idx, &span_t) in max_span_by_route.iter().enumerate() {
-            let r = view.route(r_idx as u16);
+            let r = view.route(r_idx as u32);
             let mode = r
                 .get_mode()
                 .map(ModeCode::from_capnp)

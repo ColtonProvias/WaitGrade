@@ -2158,7 +2158,7 @@ fn report_cards_slug_collision_and_dash_below_f_invariants() {
         });
     }
     // Route 1 and Route 2 collide on sanitize_lower_alnum_dash ("blue-line")
-    for r in [1u16, 2u16] {
+    for r in [1u32, 2u32] {
         for k in 0..20 {
             wd_trips.push(CompactTripTuple {
                 route_idx: r,
