@@ -9,7 +9,7 @@
 use crate::headway::js_round;
 use crate::schedule_shard_capnp::{compact_trip, compact_trip_wide, feed_schedule_shard};
 use crate::shard_io::SAME_ARR_OFFSET_SENTINEL;
-use crate::types::CompactTripTuple;
+use crate::types::{CompactTripTuple, FeedScheduleShard};
 
 /// Flattened stop indexes for every pattern (`patternStops`).
 #[derive(Clone, Copy)]
@@ -169,6 +169,16 @@ pub fn write_pattern_stops(
         }
     }
     Ok(())
+}
+
+/// Returns `true` when every stop, route, and pattern index in `shard` fits the 16-bit
+/// form, meaning the writer stores all of its index lists in the 16-bit layout.
+pub fn shard_fits_u16(shard: &FeedScheduleShard) -> bool {
+    let max_u16 = usize::from(u16::MAX);
+    shard.patterns.iter().flatten().all(|&s| s <= max_u16)
+        && [&shard.weekday, &shard.saturday, &shard.sunday]
+            .iter()
+            .all(|trips| trips_fit_u16(trips))
 }
 
 fn trips_fit_u16(trips: &[CompactTripTuple]) -> bool {

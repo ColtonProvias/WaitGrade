@@ -48,6 +48,7 @@ use crate::registry::{
     verify_monotonic_extension, write_bytes_atomic, AliasNamespace, AutoStationRequest,
     EntityRegistry,
 };
+use crate::shard_telemetry::write_feed_shards;
 
 #[inline]
 fn js_locale_cmp(a: &str, b: &str) -> Ordering {
@@ -2896,13 +2897,8 @@ fn run_compile_staged(
         write_json(&format!("trips/{key}.json"), &bytes, 250 * 1024)?;
     }
 
-    let mut feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
-    feed_ids_sorted.sort();
-    for f_id in &feed_ids_sorted {
-        let capnp_path = out_root.join(format!("feeds/{f_id}.schedule.capnp.bin"));
-        fs::write(&capnp_path, &capnp_blobs[*f_id])
-            .map_err(|e| format!("write {}: {e}", capnp_path.display()))?;
-    }
+    let feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
+    write_feed_shards(out_root, &capnp_blobs, &feed_shards, &transfer_graph.edges)?;
 
     let transfer_capnp_path = out_root.join("transfers.capnp.bin");
     fs::write(&transfer_capnp_path, &transfer_capnp_bytes)
