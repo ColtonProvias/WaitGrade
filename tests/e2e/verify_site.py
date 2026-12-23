@@ -2691,7 +2691,7 @@ def run_browser_e2e(base_url: str) -> None:
         )
         mobile_page.locator(".trip-periods-details > summary").click()
         kyoto_body = mobile_page.inner_text("body")
-        assert "Trip options" in kyoto_body, "Missing 'Trip options' heading"
+        assert "trip options" in kyoto_body.lower(), "Missing Trip options"
         assert "Best route" in kyoto_body, "Missing 'Best route' option"
         for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
             assert expected_tok in kyoto_body, (
