@@ -3473,7 +3473,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert page.locator("#share-cite-drawer[open]").count() == 0, (
         "Expected ShareEmbedDrawer collapsed by default on /line/*"
     )
-    page.locator('button[data-open-share="true"]').click()
+    page.locator("#share-cite-drawer > summary").click()
     page.wait_for_selector("#share-cite-drawer[open]", timeout=10000)
     assert page.locator(".share-embed-subdrawer").count() == 0, (
         "Zone 2 badge embed must be omitted on /line/*"
