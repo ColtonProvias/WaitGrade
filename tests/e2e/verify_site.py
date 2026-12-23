@@ -1720,6 +1720,7 @@ def verify_wave2_interactive_regressions(
         "document.documentElement.getAttribute('data-theme')"
     )
     assert active_theme in ("light", "dark")
+    theme_toggle.click()
 
     # 4. client-index.ts offline & retry without poisoning session or looping
     off_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -2308,7 +2309,7 @@ def verify_changes_page(
     # Real baseline /changes page (quiet-week or active state)
     page.goto(f"{base_url}/changes", wait_until="networkidle")
     trust = page.locator(".changes-trust-bar").inner_text()
-    assert "Last verified:" in trust and "feeds checked" in trust
+    assert "Last verified:" in trust and "schedules checked" in trust
     assert "headway shifts" not in trust.lower(), trust
     assert page.locator('a[href="/changes.xml"]').count() >= 1
     assert (
@@ -2334,7 +2335,7 @@ def verify_changes_page(
 
     body_text = mock_page.inner_text("main")
     assert "Embarcadero" in body_text and "12th St Oakland" in body_text
-    assert "WaitGrade config update" in body_text
+    assert "Grading method update" in body_text
     assert "Suppressed" not in body_text
     assert mock_page.locator("details.changes-refreshes-drawer").count() == 0
 
@@ -2530,7 +2531,7 @@ def verify_wave7_civic_and_simulator(
     # 2. Wave 7 ?sim=we:match + baseline immutability + 1-page Letter PDF
     trip_path = "/trip/ussjc-rdw/ussjc-mtv"
     page.goto(f"{base_url}{trip_path}", wait_until="networkidle")
-    sync_api.expect(page.locator(".trip-improvement-cue")).to_be_visible()
+    sync_api.expect(page.locator(".trip-headway-scale")).to_be_visible()
     assert page.locator(".trip-explain-block .share-civic-link").count() == 0
     assert page.locator(".trip-explain-block .share-civic-card").count() == 0
     assert page.locator(".trip-explain-block a[href]").count() == 0, (
@@ -3364,7 +3365,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     sort_select.select_option("line-order")
     assert sort_select.input_value() == "line-order"
     with page.expect_download() as ag_dl:
-        page.get_by_role("button", name="Export CSV", exact=True).click()
+        page.get_by_role("button", name="Export CSV", exact=True).first.click()
     ag_csv_path = ag_dl.value.path()
     assert ag_csv_path is not None
     ag_csv = pathlib.Path(ag_csv_path).read_bytes()
@@ -3460,7 +3461,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
 
     with page.expect_download() as line_dl:
-        page.get_by_role("button", name="Export CSV", exact=True).click()
+        page.get_by_role("button", name="Export CSV", exact=True).first.click()
     line_csv_path = line_dl.value.path()
     assert line_csv_path is not None
     line_csv = pathlib.Path(line_csv_path).read_bytes()
@@ -3916,7 +3917,9 @@ def verify_wave10_lifestyle_watchlist_share(
     page.goto(
         f"{base_url}/trip/{tyo_uuid}/{sos_uuid}", wait_until="networkidle"
     )
-    save_png = page.locator(".trip-quick-actions a", has_text="Save PNG")
+    save_png = page.locator(
+        ".share-drawer a.share-copy-btn", has_text="Download Share Card (PNG)"
+    )
     assert (
         save_png.get_attribute("href") == f"/og/trip/{tyo_uuid}/{sos_uuid}.png"
     )
@@ -4134,7 +4137,7 @@ def verify_wave10_lifestyle_watchlist_share(
                 });
             }"""
         )
-        assert len(qa_stats) == 3, f"Expected 3 quick actions on {mob_route}"
+        assert len(qa_stats) == 1, f"Expected 1 quick action on {mob_route}"
         tops = [b["top"] for b in qa_stats]
         assert max(tops) - min(tops) <= 4, (
             f"Quick actions wrapped on 320px {mob_route}: {qa_stats}"
