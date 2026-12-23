@@ -350,3 +350,26 @@
     max-height: 110px;
   }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .about-tier-link,
+  .about-drawer-links a,
+  .agency-links a,
+  .agency-line-title,
+  .agencies-api-links a,
+  .trip-footer-links a,
+  .soft-chip.chip-action,
+  .link.empty-link,
+  .watchlist-edit-btn,
+  .watchlist-clear-btn,
+  .watchlist-remove-btn,
+  .watchlist-item-link,
+  .changes-agency-link,
+  .changes-card-link,
+  .lookup-gps-btn {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

@@ -168,7 +168,10 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .near-plan-btn {
+  .near-plan-btn,
+  .near-station-link,
+  .near-walk-link,
+  .near-agencies-link {
     align-items: center;
     display: inline-flex;
     min-height: 44px;
