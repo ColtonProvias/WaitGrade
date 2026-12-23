@@ -1511,7 +1511,7 @@ def verify_wave2_interactive_regressions(
     # 1. ShareEmbedDrawer: panel class, micro lockup guard, condense, service
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
     page.locator('summary:has-text("Cite, Share, & Act")').click()
-    page.wait_for_selector(".share-drawer .formula-panel", timeout=10000)
+    page.wait_for_selector(".share-drawer .share-drawer-body", timeout=10000)
     drawer = page.locator(".share-drawer")
     drawer.locator("summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
