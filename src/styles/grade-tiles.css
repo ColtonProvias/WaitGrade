@@ -354,3 +354,50 @@
   height: auto;
   width: 100%;
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  .lookup-input,
+  .lookup-input.near-input,
+  .lookup-input.is-compact,
+  .share-select {
+    font-size: max(1rem, 16px);
+  }
+
+  .lookup-input,
+  .lookup-input.is-compact,
+  .lookup-clear-btn,
+  .near-gps-btn,
+  .near-radius-btn,
+  .near-mode-btn,
+  .near-expand-btn,
+  .share-copy-btn,
+  .share-select,
+  .sim-preset-btn,
+  .agency-primary-btn,
+  .explore-sort-select,
+  .loc-day-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .scale-freshness-link,
+  .crumb a,
+  .station-city-link,
+  .change-pill,
+  .share-embed-subdrawer-summary,
+  .share-condense-label,
+  .share-civic-link,
+  .trip-periods-summary,
+  .planner-target-summary,
+  .agd-drawer-summary,
+  .agency-chip,
+  .line-stop-link {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

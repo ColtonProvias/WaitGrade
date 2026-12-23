@@ -1663,14 +1663,14 @@ def verify_wave2_interactive_regressions(
     sb_box.wait_for(state="visible", timeout=10000)
     sb_box.click()
     sb_box.type("NoDirect99", delay=20)
-    off_page.wait_for_selector('.index-load-error[role="alert"]', timeout=10000)
+    off_page.wait_for_selector('.sb-error-alert[role="alert"]', timeout=10000)
     assert fetch_count == 1, (
         f"Expected 1 index fetch attempt despite typing, got {fetch_count}"
     )
     off_page.unroute("**/data/v1/client-index.json")
-    off_page.locator(".index-retry-btn").click()
+    off_page.locator(".sb-retry-btn").click()
     off_page.wait_for_function(
-        "!document.querySelector('.index-load-error')", timeout=10000
+        "!document.querySelector('.sb-error-alert')", timeout=10000
     )
     off_ctx.close()
 

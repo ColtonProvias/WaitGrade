@@ -166,3 +166,12 @@
     width: 100%;
   }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .near-plan-btn {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

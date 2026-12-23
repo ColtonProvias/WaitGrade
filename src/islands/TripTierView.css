@@ -376,6 +376,7 @@
 }
 
 @media print {
+  .trip-lookup-bar-band,
   .trip-periods-details,
   .trip-quick-actions,
   .trip-compare-block,
@@ -385,15 +386,15 @@
 
   .trip-content-wrap,
   .trip-answer-card {
-    padding: 8px 12px;
+    padding: 4px 8px;
   }
 
   .trip-header {
-    margin-bottom: 8px;
+    margin-bottom: 4px;
   }
 
   .trip-lifestyle-grid {
-    gap: 6px;
+    gap: 4px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
@@ -401,7 +402,7 @@
   .trip-explain-block,
   .trip-sched-section,
   .trip-journey-block {
-    margin-top: 8px;
-    padding-top: 6px;
+    margin-top: 4px;
+    padding-top: 4px;
   }
 }

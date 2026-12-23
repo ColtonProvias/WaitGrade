@@ -194,3 +194,22 @@
     order: 3;
   }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .share-select {
+    font-size: max(1rem, 16px);
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .share-copy-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media print {
+  .share-drawer {
+    display: none;
+  }
+}

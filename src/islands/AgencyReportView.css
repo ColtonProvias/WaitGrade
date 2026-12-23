@@ -314,6 +314,26 @@
 }
 
 @media (max-width: 768px) {
+  .ag-hero-title {
+    font-size: clamp(1.375rem, 6vw, 1.875rem);
+    overflow-wrap: anywhere;
+  }
+
+  .ag-filter-bar,
+  .ag-seg-wrap {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .ag-sort-wrap {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .ag-select {
+    max-width: 100%;
+  }
+
   .ag-kpi-grid {
     grid-template-columns: 1fr;
   }
