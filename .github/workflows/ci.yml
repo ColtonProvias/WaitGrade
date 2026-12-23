@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      force_prune_r2:
+        description: 'Pass --force-prune to R2 snapshot sync for intentional bulk path migrations (>30% prune cap)'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -675,7 +681,13 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npm run publish:r2 -- --remote
+          FORCE_PRUNE_R2: ${{ github.event_name == 'workflow_dispatch' && inputs.force_prune_r2 == true }}
+        run: |
+          if [ "${FORCE_PRUNE_R2}" = "true" ]; then
+            npm run publish:r2 -- --remote --force-prune
+          else
+            npm run publish:r2 -- --remote
+          fi
 
       - name: Deploy Worker & static assets to Cloudflare
         env:
