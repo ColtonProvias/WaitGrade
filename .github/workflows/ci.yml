@@ -751,7 +751,7 @@ jobs:
             ' "$CHANGES_JSON" || return 1
             check_url "${BASE}/spec" || return 1
             DESIGN=$(fetch_url "${BASE}/design") || return 1
-            echo "$DESIGN" | grep -q "Station badge" || return 1
+            echo "$DESIGN" | grep -q "WaitGrade Badge Generator" || return 1
             check_url "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
             check_url "${BASE}/data/v1/registry.capnp.bin" || return 1
             check_url "${BASE}/data/v1/transfers.capnp.bin" || return 1

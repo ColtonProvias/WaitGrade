@@ -27,17 +27,17 @@ export interface ScheduleBarOptions {
 }
 
 const GRADE_TICK_TOP_Y: Record<'A' | 'B' | 'C' | 'D' | 'F', number> = {
-  A: 12,
+  A: 11,
   B: 15,
-  C: 18,
-  D: 22,
-  F: 26,
+  C: 20,
+  D: 27,
+  F: 33,
 };
 
 function renderNightShadePattern(patId: string): string {
   return (
     `<defs><pattern id="${patId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">` +
-    `<rect width="6" height="6" fill="#F1F5F9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#CBD5E1" stroke-width="2"/>` +
+    `<rect width="6" height="6" fill="#F3F4F6"/><line x1="0" y1="0" x2="0" y2="6" stroke="#CFD4DC" stroke-width="2"/>` +
     `</pattern></defs>`
   );
 }

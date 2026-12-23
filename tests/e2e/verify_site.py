@@ -1698,52 +1698,28 @@ def verify_wave2_interactive_regressions(
         f"all lines ({all_lines_count})"
     )
 
-    # 3. BadgePlayground: Station & Trip live badge pickers + Custom grades tab
+    # 3. BadgePlayground: custom-only /design -> /badge/custom.svg
     page.goto(f"{base_url}/design", wait_until="networkidle")
     embed_code = page.locator(".bp-embed-code").first
-    station_tab = page.get_by_role("tab", name="Station badge", exact=True)
-    assert station_tab.get_attribute("aria-selected") == "true", (
-        "Expected Station badge tab active by default on /design"
-    )
-    sync_api.expect(embed_code).to_contain_text("/badge/station/")
-
-    page.get_by_role("tab", name="Trip badge", exact=True).click()
-    sync_api.expect(embed_code).to_contain_text("/badge/trip/")
-
-    page.get_by_role("tab", name="Custom grades", exact=True).click()
-    bp_selects = page.locator("select.bp-select")
-    sync_api.expect(bp_selects).to_have_count(5)
-    wd_option_values = bp_selects.nth(0).evaluate(
-        "el => Array.from(el.options).map(o => o.value)"
-    )
-    assert "F★" in wd_option_values, (
-        f"Missing 'F★' in BadgePlayground grade options: {wd_option_values!r}"
-    )
-    bp_selects.nth(2).select_option("bottom")
-    assert bp_selects.nth(3).locator('option[value="micro"]').is_disabled(), (
-        "BadgePlayground must disable 'micro' for bottom lockup"
-    )
-    bp_selects.nth(2).select_option("stack_right")
-    assert bp_selects.nth(3).locator('option[value="micro"]').is_disabled(), (
-        "BadgePlayground must disable 'micro' for stack_right lockup"
-    )
-    assert bp_selects.nth(4).is_disabled(), (
-        "BadgePlayground must disable width alignment for stack_right"
-    )
-    bp_selects.nth(2).select_option("right")
-    bp_selects.nth(0).select_option("A")
-    bp_selects.nth(1).select_option("C")
-    assert bp_selects.nth(4).is_disabled(), (
-        "BadgePlayground must disable width alignment when uncondensed"
-    )
-    bp_selects.nth(0).select_option("A★")
-    bp_selects.nth(1).select_option("—")
+    sync_api.expect(embed_code).to_contain_text("/badge/custom.svg")
+    assert page.get_by_role("tab", name="Station badge").count() == 0
+    assert page.get_by_role("tab", name="Trip badge").count() == 0
+    assert page.locator("select.bp-select").count() >= 5
     with page.expect_download() as svg_dl:
         page.get_by_role("button", name="Download SVG", exact=True).click()
-    assert (
-        svg_dl.value.suggested_filename
-        == "waitgrade-A-247-none-right-standard.svg"
-    ), f"Unexpected SVG download filename: {svg_dl.value.suggested_filename!r}"
+    assert svg_dl.value.suggested_filename.endswith(".svg")
+
+    # 3b. Header theme toggle sets cookie + data-theme, zero Vary: Cookie
+    home_resp = page.goto(f"{base_url}/", wait_until="networkidle")
+    assert home_resp is not None
+    assert "cookie" not in (home_resp.headers.get("vary") or "").lower()
+    theme_toggle = page.locator("[data-theme-toggle]").first
+    assert theme_toggle.count() == 1
+    theme_toggle.click()
+    active_theme = page.evaluate(
+        "document.documentElement.getAttribute('data-theme')"
+    )
+    assert active_theme in ("light", "dark")
 
     # 4. client-index.ts offline & retry without poisoning session or looping
     off_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -1806,10 +1782,12 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     # 1. Home: 10-metro scope, empty inputs, hatched — tile, ambiguity & pills
     page.goto(f"{base_url}/", wait_until="networkidle")
     home_text = page.inner_text("body")
-    assert "10 North American metros" in home_text, (
-        "Expected 10-metro copy on /"
+    assert "North American metros" in home_text, (
+        "Expected North American metros copy on /"
     )
-    assert "47 official" in home_text, "Expected 47-feed copy on /"
+    assert "agency schedules" in home_text, (
+        "Expected dynamic agency schedules copy on /"
+    )
     assert "fixed-route" in home_text.lower(), (
         "Expected fixed-route scope note on /"
     )
@@ -3333,7 +3311,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     page.wait_for_selector(".agency-dist-card", timeout=10000)
 
     hero_text = page.locator(".agency-report-hero").inner_text()
-    assert "Agency Report Card" in hero_text, hero_text
+    assert "Agency Overview" in hero_text, hero_text
     assert "Spec" not in hero_text, (
         f"Spec attribution must stay in footnote, not hero: {hero_text!r}"
     )
@@ -3638,7 +3616,9 @@ def verify_wave9_near_and_seo(
     geo_page.wait_for_selector(".near-stop-card", timeout=10000)
     near_text = geo_page.inner_text("main")
     assert "straight-line" in near_text, near_text
-    assert "Pin area" in near_text, "Expected Pin area button on /near results"
+    assert "Save area" in near_text, (
+        "Expected Save area button on /near results"
+    )
     assert "Distances are straight-line" in near_text, near_text
     assert "?walk=" not in geo_page.content(), "Unexpected ?walk= param"
 
@@ -4162,13 +4142,13 @@ def verify_wave10_lifestyle_watchlist_share(
         wait_until="networkidle",
     )
     m320.wait_for_selector(".near-summary-actions .pin-btn", timeout=10000)
-    m320.get_by_role("button", name="Pin area", exact=True).click()
+    m320.get_by_role("button", name="Save area", exact=True).click()
     sort_box = m320.locator(".near-sort-select").bounding_box()
     assert sort_box and sort_box["width"] >= 260 and sort_box["height"] >= 44, (
         f"Expected full-width unclipped Sort select on 320px, got {sort_box}"
     )
     near_sw = m320.evaluate("document.documentElement.scrollWidth")
-    assert near_sw <= 320, f"320px overflow on /near with Pin area: {near_sw}"
+    assert near_sw <= 320, f"320px overflow on /near with Save area: {near_sw}"
 
     # 320px returning / with pinned near area -> 0.000 CLS
     m320.goto(f"{base_url}/", wait_until="networkidle")

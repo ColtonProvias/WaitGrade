@@ -273,25 +273,18 @@ describe('PNG OpenGraph card renderer', () => {
       false,
     );
 
-    const tripSatDiff = makeTrip('A★', 3.4, 'A★', 4.1);
-    if (tripSatDiff.combined.weekdayPeriods) {
-      tripSatDiff.combined.weekdayPeriods.evening = {
-        hEff: 2.0,
-        count: 30,
-        grade: 'A',
-      };
-    }
-    const tripMatchingSat = makeTrip('A★', 3.4, 'A★', 4.1);
-    if (tripMatchingSat.combined.weekdayPeriods) {
-      tripMatchingSat.combined.weekdayPeriods.evening = {
-        hEff: 30.0,
-        count: 4,
-        grade: 'F',
-      };
-    }
-    const diffBytes = renderTripOgPng(tripSatDiff);
-    const matchBytes = renderTripOgPng(tripMatchingSat);
-    expect(readPngHeader(diffBytes)).toEqual({width: 1200, height: 630});
-    expect(Buffer.from(diffBytes).equals(Buffer.from(matchBytes))).toBe(false);
+    const tripSparseDeps = makeTrip('A★', 3.4, 'A★', 4.1);
+    tripSparseDeps.combined.weekday.departuresMod1440 = [360, 720, 1080];
+    const tripDenseDeps = makeTrip('A★', 3.4, 'A★', 4.1);
+    tripDenseDeps.combined.weekday.departuresMod1440 = [
+      360, 364, 368, 372, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960,
+      1020, 1080, 1200,
+    ];
+    const sparseBytes = renderTripOgPng(tripSparseDeps);
+    const denseBytes = renderTripOgPng(tripDenseDeps);
+    expect(readPngHeader(sparseBytes)).toEqual({width: 1200, height: 630});
+    expect(Buffer.from(sparseBytes).equals(Buffer.from(denseBytes))).toBe(
+      false,
+    );
   });
 });

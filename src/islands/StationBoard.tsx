@@ -841,8 +841,8 @@ export function StationBoard({
                         {!hasTripPage && (
                           <span
                             class="sb-summary-tag"
-                            title="Direct headway summary from this station; full corridor page with transfers and time-of-day periods is not pre-indexed."
-                            aria-label="Summary only: direct headway preview without dedicated corridor page"
+                            title="Direct headway summary from this station; full route page with transfers and time-of-day periods is not listed."
+                            aria-label="Summary only: direct headway preview without dedicated route page"
                           >
                             Summary only
                           </span>
@@ -911,7 +911,7 @@ export function StationBoard({
       )}
 
       <div class="sb-legend-row">
-        ★ 24/7 coverage · <span class="mono">WD</span> Weekday ·{' '}
+        Underline = 24/7 service · <span class="mono">WD</span> Weekday ·{' '}
         <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
         <span class="mono">eff.</span> effective wait spacing (~2× avg wait) ·{' '}
         <span class="mono">—</span> No service · Grades scale by distance tier

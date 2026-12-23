@@ -17,9 +17,9 @@ export interface PinStatusUpdate {
 export interface PinPlaceButtonProps {
   /** Watchlist entry payload saved when the place is pinned. */
   readonly item: WatchlistItemInput;
-  /** Label shown when unpinned (default `'Pin'`). */
+  /** Label shown when unpinned (default `'Save'`). */
   readonly label?: string;
-  /** Label shown when pinned (default `'Pinned ✓'`). */
+  /** Label shown when pinned (default `'Saved'`). */
   readonly pinnedLabel?: string;
   /** Optional extra CSS classes applied to the button element. */
   readonly className?: string;
@@ -30,13 +30,13 @@ export interface PinPlaceButtonProps {
 }
 
 /**
- * Interactive Pin / Pinned button backed by the device-local `wg_watchlist_v1`
+ * Interactive Save / Saved star button backed by the device-local `wg_watchlist_v1`
  * store with polite live announcements for cap and blocked-storage states.
  */
 export function PinPlaceButton({
   item,
-  label = 'Pin',
-  pinnedLabel = 'Pinned ✓',
+  label = 'Save',
+  pinnedLabel = 'Saved',
   className = '',
   inlineStatus = true,
   onStatusChange,
@@ -111,7 +111,20 @@ export function PinPlaceButton({
         onClick={handleClick}
         class={btnCls}
       >
-        {pinned ? pinnedLabel : label}
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill={pinned ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+        <span>{pinned ? pinnedLabel : label}</span>
       </button>
       {inlineStatus && (
         <div

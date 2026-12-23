@@ -365,7 +365,7 @@ export function ShareEmbedDrawer({
             onClick={() => window.print()}
             class="share-copy-btn"
           >
-            Print Testimony Brief
+            Print
           </button>
           {shareCardPngUrl && (
             <a href={shareCardPngUrl} download class="share-copy-btn">
@@ -641,8 +641,8 @@ export function ShareEmbedDrawer({
                         <span aria-hidden="true">↗</span>
                       </a>
                       <p class="share-civic-desc">
-                        Submit schedule testimony or corridor metrics directly
-                        to {link.agencyName}.
+                        Submit schedule testimony or route metrics directly to{' '}
+                        {link.agencyName}.
                       </p>
                     </div>
                   )}
