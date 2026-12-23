@@ -662,16 +662,18 @@
 
   .calm-nav-link {
     font-size: 0.75rem;
-    min-width: 0;
+    justify-content: center;
+    min-width: 44px;
     padding: 0 5px;
+    text-align: center;
   }
 
   .theme-toggle-btn {
     flex-shrink: 0;
-    height: 36px;
-    min-height: 36px;
-    min-width: 36px;
-    width: 36px;
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    width: 44px;
   }
 
   .legend-grid.scale-grid {

@@ -334,3 +334,13 @@
     display: block;
   }
 }
+
+@media (max-width: 360px) {
+  .calm-nav-word {
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
