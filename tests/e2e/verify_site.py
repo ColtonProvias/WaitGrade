@@ -1400,13 +1400,16 @@ def verify_mobile_and_forced_colors(
             assert card_box and card_box["y"] < 700, (
                 f"First /explore card should appear above fold, got {card_box}"
             )
-            toggle = tpage.locator(".explore-mobile-filter-toggle")
+            toggle = tpage.locator(".exp-mobile-toggle")
             assert toggle.is_visible(), (
                 "Missing mobile Filters & sort toggle on 390px /explore"
             )
             toggle.click()
             assert (
-                tpage.locator("#explore-secondary-filters.is-open").count() == 1
+                tpage.locator(
+                    "#explore-secondary-filters:not(.is-collapsed)"
+                ).count()
+                == 1
             ), "Clicking mobile filter toggle should expand filters"
 
         if width == 320:
@@ -1424,10 +1427,10 @@ def verify_mobile_and_forced_colors(
             verify_mobile_station_card_layout(tpage, "/station/ussfo-mlbr", 320)
 
             tpage.goto(f"{base_url}/agency/caltrain", wait_until="networkidle")
-            assert tpage.locator(".agency-lines-mobile").is_visible(), (
+            assert tpage.locator(".ag-mobile-list").is_visible(), (
                 "Expected mobile agency cards at 320px on /agency/caltrain"
             )
-            assert not tpage.locator(".agency-lines-table-wrap").is_visible(), (
+            assert not tpage.locator(".ag-table-wrap").is_visible(), (
                 "Desktop agency table must be hidden at 320px"
             )
 
@@ -1765,7 +1768,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     station_map, _, _ = _load_compiled_resolvers()
     bway_slug = station_map["ussfo-bway"]
     bway_trips = page.locator(
-        f'a.wg-station-card[href="/station/{bway_slug}"] .explore-station-trips'
+        f'a.wg-station-card[href="/station/{bway_slug}"] .wg-station-card-meta'
     ).inner_text()
     assert "Weekends only" in bway_trips and "WE" in bway_trips, (
         "Expected 'Weekends only · N WE trains' on Broadway card, "
@@ -1895,11 +1898,11 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     # 4. Multi-tier hub, prominent other stations, location, & dead-end recovery
     page.goto(f"{base_url}/station/uswas-was", wait_until="networkidle")
     assert "Washington Union Station" in page.inner_text("body")
-    assert page.locator(".station-tier-chip").count() >= 2, (
-        "Expected per-tier/service summary chips on USWAS-WAS hub"
+    assert page.locator(".station-service-chip").count() >= 2, (
+        "Expected per-service chips on USWAS-WAS hub"
     )
-    assert page.locator("button.station-share-btn").is_visible(), (
-        "Expected visible Share / Cite button in station hero"
+    assert page.locator("#share-cite-drawer > summary").is_visible(), (
+        "Expected visible Share & Cite drawer summary on station page"
     )
 
     page.goto(f"{base_url}/station/cator-un", wait_until="networkidle")
@@ -1971,7 +1974,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         f"{base_url}/agencies?region=boston&mode=FERRY",
         wait_until="networkidle",
     )
-    status_text = page.locator(".agencies-status-text").inner_text()
+    status_text = page.locator(".agd-status-text").inner_text()
     assert "Showing 1 of 47" in status_text, (
         f"Expected 1 Boston ferry feed, got: {status_text!r}"
     )
@@ -1979,12 +1982,12 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     assert page.locator("#bart").count() == 0
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    assert page.locator("article.agency-card[id]").count() >= 47
+    assert page.locator("article.wg-panel[id]").count() >= 47
     assert page.locator("#tokaido-shinkansen").count() == 1
     search = page.locator("#agencies-search-input")
     search.fill("Caltrain")
     page.wait_for_function(
-        "document.querySelector('.agencies-status-text')"
+        "document.querySelector('.agd-status-text')"
         "?.textContent?.includes('Showing 1 of 47')",
         timeout=10000,
     )
@@ -1993,19 +1996,19 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     caltrain_text = caltrain_card.inner_text().lower()
     assert "included" in caltrain_text
     assert "excluded" in caltrain_text
-    caltrain_card.locator("details.agency-drawer summary").click()
+    caltrain_card.locator("details.agd-drawer summary").click()
     assert "Peninsula Corridor" in (
-        caltrain_card.locator(".agency-drawer-panel").inner_text()
+        caltrain_card.locator(".agd-drawer-body").inner_text()
     )
 
-    page.locator("button.agency-reset-btn").click()
+    page.get_by_role("button", name="Reset filters", exact=True).click()
     page.wait_for_function(
-        "document.querySelector('.agencies-status-text')"
+        "document.querySelector('.agd-status-text')"
         "?.textContent?.includes('Showing 47 of 47')",
         timeout=10000,
     )
 
-    mbta_cta = page.locator("#mbta a.agency-primary-btn")
+    mbta_cta = page.locator('#mbta a[href^="/explore"]')
     mbta_cta.click()
     page.wait_for_function(
         "window.location.pathname.startsWith('/explore')"
@@ -2218,8 +2221,8 @@ def verify_changes_page(
     assert "headway shifts" not in trust.lower(), trust
     assert page.locator('a[href="/changes.xml"]').count() >= 1
     assert (
-        page.locator(".changes-quiet-banner").count() == 1
-        or page.locator(".changes-day-section").count() >= 1
+        page.locator("#quiet-week-heading").count() == 1
+        or page.locator(".changes-day-head").count() >= 1
     ), "Expected quiet-week banner or active day sections on /changes"
 
     # Populated state via isolated route interception on /api/v1/changes
@@ -2246,11 +2249,12 @@ def verify_changes_page(
 
     # URL-synced filters
     mock_page.locator(
-        ".changes-region-rail button", has_text=re.compile("bay area", re.I)
+        '[aria-label="Metro or network"] button',
+        has_text=re.compile("bay area", re.I),
     ).click()
     mock_page.locator("#changes-agency-select").select_option("bart")
     mock_page.locator(
-        ".changes-chip-rail button", has_text="Upgrades ↑"
+        '[aria-label="Direction"] button', has_text="Upgrades ↑"
     ).click()
     mock_page.get_by_role("button", name="Grade changes", exact=True).click()
     mock_page.locator("#changes-search-input").fill("Embarcadero")
@@ -2264,7 +2268,7 @@ def verify_changes_page(
     )
     assert mock_page.locator("article.wg-panel").count() == 1
 
-    mock_page.locator("button.agency-reset-btn").click()
+    mock_page.get_by_role("button", name="Reset filters", exact=True).click()
     mock_page.wait_for_function(
         "window.location.search === ''",
         timeout=10000,
@@ -3272,7 +3276,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
 
     # 3. Navigate from /agency/<caltrain_uuid> -> /line/<mainline_uuid>
     mainline_link = page.locator(
-        f'.agency-lines-table a[href="/line/{mainline_uuid}"]'
+        f'.ag-table a[href="/line/{mainline_uuid}"]'
     ).first
     sync_api.expect(mainline_link).to_be_visible()
     mainline_link.click()
