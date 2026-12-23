@@ -4,6 +4,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import {extname, join, relative, resolve} from 'node:path';
@@ -13,30 +14,18 @@ import {
   type MiniflareOptions,
   type MiniflareWorkerConfig,
 } from 'miniflare';
-import {REPO_ROOT, takeArg} from './lib/cli-utils.js';
+import {REPO_ROOT, runWithConcurrency, takeArg} from './lib/cli-utils.js';
 
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8788;
 const DEFAULT_WORKER_DIR = join(
   REPO_ROOT,
-  '.cloudflare',
-  'output',
-  'v1',
-  'workers',
-  'default',
+  '.cloudflare/output/v1/workers/default',
 );
 const R2_SEED_CONCURRENCY = 16;
 
-type ModuleType =
-  | 'json'
-  | 'text'
-  | 'esm'
-  | 'cjs'
-  | 'python'
-  | 'python-requirement'
-  | 'wasm'
-  | 'data'
-  | 'sourcemap';
+type ManifestConfig = NonNullable<MiniflareWorkerConfig['manifest']>;
+type ModuleType = ManifestConfig['modules'][string]['type'];
 
 interface BuildOutputManifest {
   type: 'partial' | 'complete';
@@ -101,30 +90,24 @@ function inferPartialModuleType(filePath: string): ModuleType | undefined {
   if (ext === '.js' || ext === '.mjs') {
     return 'esm';
   }
-  if (ext === '.map') {
-    return 'sourcemap';
-  }
-  return undefined;
+  return ext === '.map' ? 'sourcemap' : undefined;
 }
 
 function loadMiniflareManifest(
   bundleDir: string,
   manifest: BuildOutputManifest,
-): NonNullable<MiniflareWorkerConfig['manifest']> {
+): ManifestConfig {
   const entries: Record<string, {type: ModuleType}> = {};
   if (manifest.type === 'partial') {
     for (const abs of collectFiles(bundleDir)) {
       const type = inferPartialModuleType(abs);
       if (type) {
-        const rel = relative(bundleDir, abs).replace(/\\/g, '/');
-        entries[rel] = {type};
+        entries[relative(bundleDir, abs).replace(/\\/g, '/')] = {type};
       }
     }
   }
   if (manifest.modules) {
-    for (const [rel, descriptor] of Object.entries(manifest.modules)) {
-      entries[rel] = descriptor;
-    }
+    Object.assign(entries, manifest.modules);
   }
   if (!entries[manifest.mainModule]) {
     throw new Error(
@@ -132,10 +115,9 @@ function loadMiniflareManifest(
     );
   }
 
-  const modules: NonNullable<MiniflareWorkerConfig['manifest']>['modules'] = {};
+  const modules: ManifestConfig['modules'] = {};
   for (const [rel, {type}] of Object.entries(entries)) {
-    const abs = join(bundleDir, rel);
-    const raw = readFileSync(abs);
+    const raw = readFileSync(join(bundleDir, rel));
     modules[rel] = {
       type,
       contents:
@@ -144,12 +126,7 @@ function loadMiniflareManifest(
           : raw.toString('utf-8'),
     };
   }
-
-  return {
-    mainModule: manifest.mainModule,
-    modulesRoot: bundleDir,
-    modules,
-  };
+  return {mainModule: manifest.mainModule, modulesRoot: bundleDir, modules};
 }
 
 function buildWorkerConfig(
@@ -171,14 +148,11 @@ function buildWorkerConfig(
     throw new Error(`Missing Build Output Worker bundle at ${bundleDir}`);
   }
 
-  const env: NonNullable<MiniflareWorkerConfig['env']> = {
-    ...(raw.env ?? {}),
-  };
+  const env: NonNullable<MiniflareWorkerConfig['env']> = {...(raw.env ?? {})};
   if (nowIso) {
     env.WAITGRADE_NOW_ISO = {type: 'text', value: nowIso};
   }
-
-  const workerConfig: MiniflareWorkerConfig = {
+  return {
     name: raw.name,
     compatibilityDate: raw.compatibilityDate,
     compatibilityFlags: raw.compatibilityFlags,
@@ -195,8 +169,22 @@ function buildWorkerConfig(
         }
       : {}),
   };
+}
 
-  return workerConfig;
+function validateDataDir(dataDir: string): string {
+  const trimmed = dataDir.trim();
+  if (!trimmed) {
+    throw new Error('Explicit dataDir must be a non-empty directory path.');
+  }
+  const resolved = resolve(trimmed);
+  const stats = statSync(resolved, {throwIfNoEntry: false});
+  if (!stats) {
+    throw new Error(`Snapshot dataDir does not exist: ${resolved}`);
+  }
+  if (!stats.isDirectory()) {
+    throw new Error(`Snapshot dataDir is not a directory: ${resolved}`);
+  }
+  return resolved;
 }
 
 async function seedR2Bucket(
@@ -223,22 +211,15 @@ async function seedR2Bucket(
   try {
     await seeder.ready;
     const bucket = await seeder.getR2Bucket('DATA_BUCKET');
-    let cursor = 0;
-    const concurrency = Math.min(R2_SEED_CONCURRENCY, files.length);
-    await Promise.all(
-      Array.from({length: concurrency}, async () => {
-        while (cursor < files.length) {
-          const abs = files[cursor++];
-          const rel = relative(dataDir, abs).replace(/\\/g, '/');
-          const contentType = rel.endsWith('.bin')
-            ? 'application/octet-stream'
-            : 'application/json';
-          await bucket.put(`v1/${rel}`, readFileSync(abs), {
-            httpMetadata: {contentType},
-          });
-        }
-      }),
-    );
+    await runWithConcurrency(files, R2_SEED_CONCURRENCY, async (abs) => {
+      const rel = relative(dataDir, abs).replace(/\\/g, '/');
+      const contentType = rel.endsWith('.bin')
+        ? 'application/octet-stream'
+        : 'application/json';
+      await bucket.put(`v1/${rel}`, readFileSync(abs), {
+        httpMetadata: {contentType},
+      });
+    });
     console.log(
       `[${logPrefix}] Seeded ${files.length} local R2 objects into DATA_BUCKET.`,
     );
@@ -255,6 +236,10 @@ export async function startLocalWorkerServer(
   options: LocalWorkerServerOptions = {},
 ): Promise<LocalWorkerServerHandle> {
   const workerDir = resolve(options.workerDir ?? DEFAULT_WORKER_DIR);
+  const resolvedDataDir =
+    options.dataDir !== undefined
+      ? validateDataDir(options.dataDir)
+      : undefined;
   const host = options.host ?? DEFAULT_HOST;
   const port = options.port ?? DEFAULT_PORT;
   const logPrefix = options.logPrefix ?? 'local-worker';
@@ -277,17 +262,14 @@ export async function startLocalWorkerServer(
   try {
     const workerConfig = buildWorkerConfig(workerDir, options.nowIso);
 
-    if (options.dataDir) {
-      const resolvedDataDir = resolve(options.dataDir);
-      if (existsSync(resolvedDataDir)) {
-        await seedR2Bucket(
-          workerConfig,
-          persistDir,
-          tmpDir,
-          resolvedDataDir,
-          logPrefix,
-        );
-      }
+    if (resolvedDataDir) {
+      await seedR2Bucket(
+        workerConfig,
+        persistDir,
+        tmpDir,
+        resolvedDataDir,
+        logPrefix,
+      );
     }
 
     mf = new Miniflare({
@@ -324,6 +306,51 @@ export async function startLocalWorkerServer(
 }
 
 /**
+ * Waits for `SIGINT` or `SIGTERM`, disposes `handle` once, logs any disposal
+ * error to `stderr`, and sets a non-zero exit code without unhandled rejections.
+ */
+export async function waitForServerShutdownSignal(
+  handle: Pick<LocalWorkerServerHandle, 'dispose'>,
+  logPrefix = 'local-worker',
+  signalTarget: {
+    once: (event: NodeJS.Signals, listener: () => void) => unknown;
+    off: (event: NodeJS.Signals, listener: () => void) => unknown;
+  } = process,
+): Promise<void> {
+  await new Promise<void>((resolveShutdown) => {
+    let shuttingDown = false;
+    const onSigint = (): void => {
+      void shutdown('SIGINT');
+    };
+    const onSigterm = (): void => {
+      void shutdown('SIGTERM');
+    };
+    const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
+      if (shuttingDown) {
+        return;
+      }
+      shuttingDown = true;
+      signalTarget.off('SIGINT', onSigint);
+      signalTarget.off('SIGTERM', onSigterm);
+      console.log(`[${logPrefix}] Received ${signal}, shutting down...`);
+      try {
+        await handle.dispose();
+      } catch (error: unknown) {
+        console.error(
+          `[${logPrefix}] Error while disposing local worker server:`,
+          error,
+        );
+        process.exitCode = 1;
+      } finally {
+        resolveShutdown();
+      }
+    };
+    signalTarget.once('SIGINT', onSigint);
+    signalTarget.once('SIGTERM', onSigterm);
+  });
+}
+
+/**
  * Runs a local Miniflare server until `SIGINT` or `SIGTERM`, ensuring `workerd`
  * is cleanly disposed before exit.
  */
@@ -333,20 +360,7 @@ export async function runLocalWorkerServerUntilSignal(
   const logPrefix = options.logPrefix ?? 'local-worker';
   const handle = await startLocalWorkerServer(options);
   console.log(`[${logPrefix}] Listening on ${handle.url.href}`);
-
-  await new Promise<void>((resolveShutdown) => {
-    let shuttingDown = false;
-    const shutdown = (signal: NodeJS.Signals): void => {
-      if (shuttingDown) {
-        return;
-      }
-      shuttingDown = true;
-      console.log(`[${logPrefix}] Received ${signal}, shutting down...`);
-      void handle.dispose().finally(() => resolveShutdown());
-    };
-    process.once('SIGINT', () => shutdown('SIGINT'));
-    process.once('SIGTERM', () => shutdown('SIGTERM'));
-  });
+  await waitForServerShutdownSignal(handle, logPrefix);
 }
 
 const isEntrypoint =
@@ -355,24 +369,27 @@ const isEntrypoint =
 
 if (isEntrypoint) {
   const argv = process.argv.slice(2);
-  const workerDirArg = takeArg(argv, '--worker-dir');
-  const dataDirArg = takeArg(argv, '--data-dir');
-  const persistDirArg = takeArg(argv, '--persist-dir');
-  const hostArg = takeArg(argv, '--host');
   const portArg = takeArg(argv, '--port');
-  const nowIsoArg = takeArg(argv, '--now-iso');
   const parsedPort = portArg ? Number.parseInt(portArg, 10) : DEFAULT_PORT;
 
   runLocalWorkerServerUntilSignal({
-    workerDir: workerDirArg,
-    dataDir: dataDirArg,
-    persistDir: persistDirArg,
-    host: hostArg,
+    workerDir: takeArg(argv, '--worker-dir'),
+    dataDir: argv.includes('--data-dir')
+      ? (takeArg(argv, '--data-dir') ?? '')
+      : undefined,
+    persistDir: takeArg(argv, '--persist-dir'),
+    host: takeArg(argv, '--host'),
     port:
       Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_PORT,
-    nowIso: nowIsoArg,
-  }).catch((error: unknown) => {
-    console.error(error);
-    process.exit(1);
-  });
+    nowIso: takeArg(argv, '--now-iso'),
+  })
+    .then(() => {
+      if (process.exitCode && process.exitCode !== 0) {
+        process.exit(process.exitCode);
+      }
+    })
+    .catch((error: unknown) => {
+      console.error(error);
+      process.exit(1);
+    });
 }
