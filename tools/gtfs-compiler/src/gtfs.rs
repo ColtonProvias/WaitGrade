@@ -455,12 +455,11 @@ impl GtfsFeed {
             if file.is_dir() {
                 continue;
             }
-            let base = file
+            let entry_name = file
                 .name()
-                .rsplit('/')
-                .next()
-                .unwrap_or("")
-                .to_ascii_lowercase();
+                .map_err(|e| format!("zip entry error in {name}: {e}"))?;
+            let tail = entry_name.rsplit('/').next().unwrap_or("");
+            let base = tail.to_ascii_lowercase();
             if !needed.contains(base.as_str()) || files.contains_key(&base) {
                 continue;
             }
