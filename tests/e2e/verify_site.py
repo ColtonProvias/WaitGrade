@@ -1822,10 +1822,9 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert explain_title.inner_text().startswith("Why Weekend"), (
         "Expected explainer to sync to WE when Saturday is selected"
     )
-    page.get_by_role("button", name="Weekday", exact=True).click()
-    assert explain_title.inner_text().startswith("Why Weekday"), (
-        "Expected explainer to sync back to WD when Weekday is selected"
-    )
+    sched_group = page.get_by_role("group", name="Schedule day")
+    sched_group.get_by_role("button", name="Weekday", exact=True).click()
+    assert explain_title.inner_text().startswith("Why Weekday")
 
     target_details = page.locator("details.planner-target-details")
     assert target_details.count() == 1, (
