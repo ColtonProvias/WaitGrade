@@ -1696,8 +1696,8 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert "agency schedules" in home_text, (
         "Expected dynamic agency schedules copy on /"
     )
-    assert "fixed-route" in home_text.lower(), (
-        "Expected fixed-route scope note on /"
+    assert "excluding local buses" in home_text.lower(), (
+        "Expected local bus exclusion scope note on /"
     )
     orig_input = page.locator("#lookup-origin")
     dest_input = page.locator("#lookup-dest")
