@@ -27,8 +27,8 @@
 - Static assets are served first; `ci.yml:157` forbids `run_worker_first ===
   true`.
 - Headers:
-  - Static `dist/client/*` gets `X-Frame-Options: DENY` from
-    `public/_headers:4`.
+  - Static `.cloudflare/output/v1/workers/default/assets/*` gets
+    `X-Frame-Options: DENY` from `public/_headers:4`.
   - SSR routes (`prerender = false`) get `X-Frame-Options: DENY` +
     `Referrer-Policy` from `src/middleware.ts`.
   - P1-3 `/embed/*` is `prerender = false` (bypasses `_headers`); middleware

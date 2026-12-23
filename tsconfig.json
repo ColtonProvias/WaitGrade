@@ -7,10 +7,11 @@
   },
   "include": [
     ".astro/types.d.ts",
-    "worker-configuration.d.ts",
+    ".cloudflare/types/index.d.ts",
+    "cloudflare.config.ts",
     "src/**/*",
     "scripts/**/*",
     "tests/**/*"
   ],
-  "exclude": ["dist", "dist-visual", "playwright-report", "test-results"]
+  "exclude": ["dist", ".cloudflare/output", "playwright-report", "test-results"]
 }

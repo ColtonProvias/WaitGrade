@@ -1,15 +1,13 @@
-import {type ChildProcess, execFileSync, spawn} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {
   cpSync,
   existsSync,
   mkdirSync,
-  readdirSync,
-  readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import {dirname, join, relative} from 'node:path';
-import {getPlatformProxy} from 'wrangler';
+import {dirname, join} from 'node:path';
 import {
   VISUAL_AGENCIES,
   VISUAL_AGENCY_REPORTS,
@@ -27,28 +25,13 @@ import {
   VISUAL_TRIPS,
 } from '../tests/visual/fixtures.js';
 import {REPO_ROOT, takeArg} from './lib/cli-utils.js';
+import {runLocalWorkerServerUntilSignal} from './local-worker-server.js';
 
 const DEFAULT_PORT = 8789;
 
 function writeJsonFile(filePath: string, data: unknown): void {
   mkdirSync(dirname(filePath), {recursive: true});
   writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf-8');
-}
-
-function collectFiles(dir: string): string[] {
-  if (!existsSync(dir)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const entry of readdirSync(dir, {withFileTypes: true})) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...collectFiles(full));
-    } else if (entry.isFile()) {
-      out.push(full);
-    }
-  }
-  return out;
 }
 
 function writeVisualDataFixtures(visualDataDir: string): void {
@@ -100,132 +83,96 @@ function writeVisualDataFixtures(visualDataDir: string): void {
   }
 }
 
-async function seedVisualR2(
-  wranglerCfgPath: string,
-  r2Dir: string,
+function buildIsolatedVisualOutput(
   visualDataDir: string,
-): Promise<void> {
-  rmSync(r2Dir, {recursive: true, force: true});
-  mkdirSync(r2Dir, {recursive: true});
+  visualOutputDir: string,
+): string {
+  const cfOutputDir = join(REPO_ROOT, '.cloudflare', 'output');
+  const backupOutputDir = join(
+    REPO_ROOT,
+    '.cache',
+    `visual-cf-output-backup-${process.pid}`,
+  );
+  const visualDistDir = join(REPO_ROOT, '.cache', 'visual-dist');
+  const hadExistingOutput = existsSync(cfOutputDir);
 
-  const proxy = await getPlatformProxy<Env>({
-    configPath: wranglerCfgPath,
-    remoteBindings: false,
-    persist: {path: join(r2Dir, 'v3')},
-  });
+  rmSync(backupOutputDir, {recursive: true, force: true});
+  rmSync(visualDistDir, {recursive: true, force: true});
+  rmSync(visualOutputDir, {recursive: true, force: true});
+
+  if (hadExistingOutput) {
+    mkdirSync(dirname(backupOutputDir), {recursive: true});
+    renameSync(cfOutputDir, backupOutputDir);
+  }
 
   try {
-    const bucket = proxy.env.DATA_BUCKET;
-    if (!bucket) {
-      throw new Error(
-        'Missing DATA_BUCKET binding in dist-visual wrangler.json',
-      );
+    console.log(
+      '[visual-site] Building Astro site with deterministic visual fixtures...',
+    );
+    execFileSync('npx', ['astro', 'build', '--outDir', visualDistDir], {
+      cwd: REPO_ROOT,
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        WAITGRADE_DATA_DIR: visualDataDir,
+        WAITGRADE_NOW_ISO: VISUAL_FIXED_NOW_ISO,
+      },
+    });
+
+    const builtV1Dir = join(cfOutputDir, 'v1');
+    if (!existsSync(builtV1Dir)) {
+      throw new Error(`Missing Build Output v1 directory at ${builtV1Dir}`);
     }
-    const files = collectFiles(visualDataDir);
-    for (const abs of files) {
-      const rel = relative(visualDataDir, abs).replace(/\\/g, '/');
-      const contentType = rel.endsWith('.bin')
-        ? 'application/octet-stream'
-        : 'application/json';
-      await bucket.put(`v1/${rel}`, readFileSync(abs), {
-        httpMetadata: {contentType},
-      });
-    }
-    console.log(`[visual-site] Seeded ${files.length} fixture R2 objects.`);
+    mkdirSync(visualOutputDir, {recursive: true});
+    renameSync(builtV1Dir, join(visualOutputDir, 'v1'));
   } finally {
-    await proxy.dispose();
+    rmSync(cfOutputDir, {recursive: true, force: true});
+    rmSync(visualDistDir, {recursive: true, force: true});
+    if (hadExistingOutput && existsSync(backupOutputDir)) {
+      mkdirSync(dirname(cfOutputDir), {recursive: true});
+      renameSync(backupOutputDir, cfOutputDir);
+    }
   }
+
+  return join(visualOutputDir, 'v1', 'workers', 'default');
 }
 
 /**
- * Builds Astro into `dist-visual/` using frozen visual fixture snapshots, seeds
- * local Miniflare R2 storage, and launches `wrangler dev` for full-page visual tests.
+ * Builds Astro into an isolated `.cache/visual-output/` Build Output v1 tree
+ * using frozen visual fixture snapshots (without disturbing `.cloudflare/output/`),
+ * seeds local Miniflare R2 storage, and serves the Worker for full-page visual tests.
  */
 export async function startVisualSiteServer(
   port = DEFAULT_PORT,
 ): Promise<void> {
   const visualDataDir = join(REPO_ROOT, '.cache', 'visual-data');
   const r2Dir = join(REPO_ROOT, '.cache', 'visual-r2');
-  const distVisualDir = join(REPO_ROOT, 'dist-visual');
-  const clientDataDir = join(distVisualDir, 'client', 'data', 'v1');
-  const wranglerCfgPath = join(distVisualDir, 'server', 'wrangler.json');
+  const visualOutputDir = join(REPO_ROOT, '.cache', 'visual-output');
 
   console.log('[visual-site] Writing deterministic fixture snapshots...');
   writeVisualDataFixtures(visualDataDir);
 
-  rmSync(distVisualDir, {recursive: true, force: true});
-  console.log('[visual-site] Building Astro site into dist-visual/...');
-  execFileSync('npx', ['astro', 'build', '--outDir', 'dist-visual'], {
-    cwd: REPO_ROOT,
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      WAITGRADE_DATA_DIR: visualDataDir,
-      WAITGRADE_NOW_ISO: VISUAL_FIXED_NOW_ISO,
-    },
-  });
+  const visualWorkerDir = buildIsolatedVisualOutput(
+    visualDataDir,
+    visualOutputDir,
+  );
+  const assetsDataDir = join(visualWorkerDir, 'assets', 'data', 'v1');
+  rmSync(assetsDataDir, {recursive: true, force: true});
+  cpSync(visualDataDir, assetsDataDir, {recursive: true});
 
-  if (!existsSync(wranglerCfgPath)) {
-    throw new Error(`Missing built Wrangler config at ${wranglerCfgPath}`);
-  }
-
-  rmSync(clientDataDir, {recursive: true, force: true});
-  cpSync(visualDataDir, clientDataDir, {recursive: true});
-
-  await seedVisualR2(wranglerCfgPath, r2Dir, visualDataDir);
+  rmSync(r2Dir, {recursive: true, force: true});
+  mkdirSync(r2Dir, {recursive: true});
 
   console.log(
-    `[visual-site] Starting wrangler dev on http://127.0.0.1:${port}...`,
+    `[visual-site] Starting Miniflare v5 server on http://127.0.0.1:${port}...`,
   );
-  const child: ChildProcess = spawn(
-    'npx',
-    [
-      'wrangler',
-      'dev',
-      '--config',
-      wranglerCfgPath,
-      '--persist-to',
-      r2Dir,
-      '--port',
-      String(port),
-      '--ip',
-      '127.0.0.1',
-      '--var',
-      `WAITGRADE_NOW_ISO:${VISUAL_FIXED_NOW_ISO}`,
-    ],
-    {
-      cwd: REPO_ROOT,
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        WRANGLER_SEND_METRICS: 'false',
-      },
-    },
-  );
-
-  let exiting = false;
-  const terminateChild = (signal: NodeJS.Signals) => {
-    if (exiting) {
-      return;
-    }
-    exiting = true;
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill(signal);
-    }
-  };
-
-  process.on('SIGINT', () => terminateChild('SIGINT'));
-  process.on('SIGTERM', () => terminateChild('SIGTERM'));
-
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    child.on('error', rejectPromise);
-    child.on('exit', (code) => {
-      if (exiting || code === 0 || code === null) {
-        resolvePromise();
-      } else {
-        rejectPromise(new Error(`wrangler dev exited with status ${code}`));
-      }
-    });
+  await runLocalWorkerServerUntilSignal({
+    workerDir: visualWorkerDir,
+    dataDir: visualDataDir,
+    persistDir: r2Dir,
+    port,
+    nowIso: VISUAL_FIXED_NOW_ISO,
+    logPrefix: 'visual-site',
   });
 }
 
