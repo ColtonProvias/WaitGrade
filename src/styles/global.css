@@ -649,7 +649,8 @@
 
   .calm-nav-brand {
     gap: 4px;
-    min-width: 0;
+    justify-content: center;
+    min-width: 44px;
   }
 
   .calm-nav-word {
