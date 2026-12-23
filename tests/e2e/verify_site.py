@@ -3364,7 +3364,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     sort_select.select_option("line-order")
     assert sort_select.input_value() == "line-order"
     with page.expect_download() as ag_dl:
-        page.get_by_role("button", name="Export Agency CSV", exact=True).click()
+        page.get_by_role("button", name="Export CSV", exact=True).click()
     ag_csv_path = ag_dl.value.path()
     assert ag_csv_path is not None
     ag_csv = pathlib.Path(ag_csv_path).read_bytes()
@@ -3460,7 +3460,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
 
     with page.expect_download() as line_dl:
-        page.get_by_role("button", name="Export Line CSV", exact=True).click()
+        page.get_by_role("button", name="Export CSV", exact=True).click()
     line_csv_path = line_dl.value.path()
     assert line_csv_path is not None
     line_csv = pathlib.Path(line_csv_path).read_bytes()
