@@ -2033,7 +2033,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    amtrak_cta = page.locator("#amtrak a.agency-primary-btn")
+    amtrak_cta = page.locator('#amtrak a[href^="/explore"]')
     amtrak_cta.click()
     page.wait_for_function(
         "window.location.pathname.startsWith('/explore')"
