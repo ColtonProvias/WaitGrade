@@ -3212,7 +3212,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
     page.wait_for_selector(".ag-dist-head", timeout=10000)
 
-    hero_text = page.locator("header").first.inner_text()
+    hero_text = page.locator("main header").first.inner_text()
     assert "Agency Overview" in hero_text, hero_text
     assert "Spec" not in hero_text, (
         f"Spec attribution must stay in footnote, not hero: {hero_text!r}"
