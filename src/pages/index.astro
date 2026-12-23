@@ -257,12 +257,17 @@ const freshnessPulseText =
                     c.style.cssText = `min-width:${minW}px;padding:0 7px;display:flex;align-items:center;justify-content:center;gap:${gap}px;white-space:nowrap;${bLeft ? 'border-left:1.5px solid transparent;' : ''}`;
                     const l = document.createElement('span');
                     l.className = 'mono';
-                    l.style.cssText = `font-size:7.5px;font-weight:${wLbl};`;
+                    l.style.cssText = `font-size:7.5px;font-weight:${wLbl};${lbl === 'Daily' ? 'letter-spacing:0.3px;' : ''}`;
                     l.textContent = lbl;
+                    const m = document.createElement('span');
+                    m.className = 'badge-grade-mark';
+                    m.style.cssText =
+                      'display:inline-flex;flex-direction:column;align-items:center;line-height:1;';
                     const v = document.createElement('span');
                     v.style.cssText = `font-size:${gFs}px;font-weight:800;line-height:1;`;
                     v.textContent = g.replace('★', '');
-                    c.append(l, v);
+                    m.appendChild(v);
+                    c.append(l, m);
                     return c;
                   };
                   const badgeWrap = document.createElement('span');
