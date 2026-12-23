@@ -19,6 +19,15 @@
   font-weight: 600;
 }
 
+.tl-tabs .tl-tab {
+  color: var(--ink-muted);
+}
+
+.tl-tabs .tl-tab:hover,
+.tl-tabs .tl-tab.is-active {
+  color: var(--color-base-content);
+}
+
 .lookup-field {
   display: flex;
   flex-direction: column;
