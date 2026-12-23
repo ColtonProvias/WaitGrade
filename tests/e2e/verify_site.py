@@ -1560,19 +1560,15 @@ def verify_wave2_interactive_regressions(
         "Expected uppercase ?service=KODAMA to activate Kodama 41.5m tier"
     )
 
-    # 2. StationBoard: full line aria-label, empty line filter + focus, CSV BOM
+    # 2. StationBoard: Lines dropdown, empty line filter + focus, CSV BOM
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
-    line_group = page.locator('[aria-label="Filter by transit line"]')
-    line_btns = line_group.locator('button[aria-label^="Filter by "]')
-    assert line_btns.count() >= 2, (
-        "Expected accessible 'Filter by ...' line filter buttons"
-    )
-    first_btn = line_btns.first
-    first_label = first_btn.get_attribute("aria-label") or ""
-    assert "line" in first_label.lower(), (
-        f"Line filter button aria-label should read naturally: {first_label!r}"
-    )
-    first_btn.click()
+    lines_btn = page.get_by_role("button", name="Lines")
+    lines_btn.click()
+    lines_menu = page.locator('[aria-label="Lines options"]')
+    line_boxes = lines_menu.locator('input[type="checkbox"]')
+    assert line_boxes.count() >= 2, "Expected >= 2 line filter checkboxes"
+    line_boxes.first.check()
+    page.keyboard.press("Escape")
     sb_search = page.locator(".sb-search-input")
     sb_search.fill("ZzzNoSuchStation999")
     page.wait_for_selector(".sb-empty-line-wrap", timeout=5000)
@@ -1591,19 +1587,18 @@ def verify_wave2_interactive_regressions(
     assert all_csv_path is not None
     all_lines_count = len(pathlib.Path(all_csv_path).read_text().splitlines())
 
-    first_btn.click()
+    lines_btn.click()
+    line_boxes.first.check()
+    page.keyboard.press("Escape")
     with page.expect_download() as dl_filtered:
         page.get_by_role("button", name="CSV", exact=True).click()
     filt_csv_path = dl_filtered.value.path()
     assert filt_csv_path is not None
     filt_csv = pathlib.Path(filt_csv_path).read_text(encoding="utf-8")
-    assert filt_csv.startswith("\ufeff"), (
-        "Station CSV export must start with BOM"
-    )
+    assert filt_csv.startswith("\ufeff"), "Station CSV must start with BOM"
     filt_lines_count = len(filt_csv.splitlines())
     assert 2 <= filt_lines_count < all_lines_count, (
-        f"Filtered line CSV should have fewer rows ({filt_lines_count}) than "
-        f"all lines ({all_lines_count})"
+        f"Filtered CSV ({filt_lines_count}) >= all lines ({all_lines_count})"
     )
 
     # 3. BadgePlayground: custom-only /design -> /badge/custom.svg
@@ -2468,7 +2463,7 @@ def verify_wave7_civic_and_simulator(
     match_radio = page.get_by_role("radio", name="Match Weekday")
     if match_radio.count() == 0:
         page.locator(".trip-explain-block").get_by_role(
-            "button", name="WE", exact=True
+            "button", name="Weekend", exact=True
         ).click()
     match_radio.wait_for(state="visible", timeout=10000)
     match_radio.click()
@@ -2513,7 +2508,7 @@ def verify_wave7_civic_and_simulator(
     _assert_print_brief_provenance(page, f"{trip_path}?sim=we:match")
 
     page.locator(".trip-explain-block").get_by_role(
-        "button", name="WD", exact=True
+        "button", name="Weekday", exact=True
     ).click()
     page.wait_for_function(
         "!window.location.search.includes('sim=')",
@@ -3813,7 +3808,7 @@ def verify_wave10_lifestyle_watchlist_share(
         f"{base_url}/trip/{tyo_uuid}/{sos_uuid}", wait_until="networkidle"
     )
     save_png = page.locator(
-        ".share-drawer a.share-copy-btn", has_text="Download Share Card (PNG)"
+        ".share-drawer a", has_text="Download Share Card (PNG)"
     )
     assert (
         save_png.get_attribute("href") == f"/og/trip/{tyo_uuid}/{sos_uuid}.png"

@@ -30,6 +30,7 @@
 
 .near-field {
   min-width: 0;
+  position: relative;
 }
 
 .near-input {
