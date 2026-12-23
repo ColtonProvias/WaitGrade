@@ -24,8 +24,11 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      capnproto:
+        patterns: ['capnp', 'capnpc']
       cargo-minor-patch:
         update-types: ['minor', 'patch']
+        exclude-patterns: ['capnp', 'capnpc']
     commit-message:
       prefix: 'chore'
       include: 'scope'
