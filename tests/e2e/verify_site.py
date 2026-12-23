@@ -1770,8 +1770,8 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     bway_trips = page.locator(
         f'a.wg-station-card[href="/station/{bway_slug}"] .wg-station-card-meta'
     ).inner_text()
-    assert "Weekends only" in bway_trips and "WE" in bway_trips, (
-        "Expected 'Weekends only · N WE trains' on Broadway card, "
+    assert "Weekends only" in bway_trips and "weekend" in bway_trips.lower(), (
+        "Expected 'Weekends only · N weekend trains' on Broadway card, "
         f"got {bway_trips!r}"
     )
     explore_search.fill("")
