@@ -2276,9 +2276,9 @@ def verify_changes_page(
     assert mock_page.locator("article.wg-panel").count() == 3
 
     # Copy citation
-    copy_btn = mock_page.locator("button.changes-copy-btn").first
+    copy_btn = mock_page.get_by_role("button", name="Copy citation").first
     copy_btn.click()
-    assert "Copied citation" in copy_btn.inner_text()
+    assert mock_page.get_by_text("Copied citation").first.is_visible()
 
     # Export CSV download
     with mock_page.expect_download() as dl_info:
