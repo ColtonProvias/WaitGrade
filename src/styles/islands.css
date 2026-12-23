@@ -6962,6 +6962,7 @@
 }
 
 @media print {
+  .has-active-sim .trip-headway-scale,
   .has-active-sim .trip-improvement-cue,
   .has-active-sim .trip-sched-section,
   .near-summary-actions,
