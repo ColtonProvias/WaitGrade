@@ -1,10 +1,4 @@
 import {useMemo, useState} from 'preact/hooks';
-import {SITE_ORIGIN} from '../core/constants.js';
-import {
-  escapeHtmlAttr,
-  formatGradeFilenamePart,
-  triggerFileDownload,
-} from '../core/export.js';
 import type {DisplayGrade} from '../core/types.js';
 import {
   type BadgeLockup,
@@ -12,7 +6,7 @@ import {
   type BadgeWidthMode,
   renderBadgeSvg,
 } from '../design-system/badge.js';
-import {useClipboardFeedback} from './use-clipboard.js';
+import {BadgeEmbedSnippets, formatBadgeAltPart} from './BadgeEmbedSnippets.js';
 
 const BASE_GRADE_OPTIONS = ['A', 'B', 'C', 'D', 'F', '—'] as const;
 
@@ -94,7 +88,6 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
   const [condense, setCondense] = useState(true);
   const [widthMode, setWidthMode] = useState<BadgeWidthMode>('fixed');
   const [swatchId, setSwatchId] = useState('light');
-  const {copied, copyError, copyText} = useClipboardFeedback();
 
   const activeWd = wdBase === '—' ? '—' : wd247 ? `${wdBase}★` : wdBase;
   const activeWe = weBase === '—' ? '—' : we247 ? `${weBase}★` : weBase;
@@ -135,34 +128,6 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
       widthMode,
     ],
   );
-
-  const queryUrl = useMemo(() => {
-    const params = new URLSearchParams({
-      wd: activeWd,
-      we: activeWe,
-      lockup,
-      size: effectiveSize,
-      surface: swatch.surface,
-      condense: condense ? '1' : '0',
-      width: widthMode,
-    });
-    return `/badge/custom.svg?${params.toString()}`;
-  }, [
-    activeWd,
-    activeWe,
-    lockup,
-    effectiveSize,
-    swatch.surface,
-    condense,
-    widthMode,
-  ]);
-
-  const fullEmbedUrl = `${SITE_ORIGIN}${queryUrl}`;
-  const fmtAltPart = (base: string, is247: boolean) =>
-    base === '—' ? 'No service' : is247 ? `${base} 24/7` : base;
-  const altLabel = `WaitGrade Weekday ${fmtAltPart(wdBase, wd247)}, Weekend ${fmtAltPart(weBase, we247)}`;
-  const mdSnippet = `[![${altLabel}](${fullEmbedUrl})](${SITE_ORIGIN})`;
-  const htmlSnippet = `<img src="${escapeHtmlAttr(fullEmbedUrl)}" alt="${escapeHtmlAttr(altLabel)}" />`;
 
   return (
     <div class="island-stack">
@@ -366,102 +331,26 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
           <div dangerouslySetInnerHTML={{__html: svgMarkup}} />
           <div class="mono bp-preview-caption">
             {isCondensed
-              ? `Condensed Daily ${fmtAltPart(wdBase, wd247)} · underline = 24/7 service`
-              : `Weekday ${fmtAltPart(wdBase, wd247)} | Weekend ${fmtAltPart(weBase, we247)} · underline = 24/7 service`}
+              ? `Condensed Daily ${formatBadgeAltPart(wdBase, wd247)} · underline = 24/7 service`
+              : `Weekday ${formatBadgeAltPart(wdBase, wd247)} | Weekend ${formatBadgeAltPart(weBase, we247)} · underline = 24/7 service`}
           </div>
         </div>
       </section>
 
-      <section
-        aria-labelledby="bp-embed-heading"
-        class="web-card bp-embed-card"
-      >
-        <div class="bp-embed-head">
-          <h2 id="bp-embed-heading" class="bp-embed-title">
-            Live Edge-Cached SVG Embed Code
-          </h2>
-          <button
-            type="button"
-            onClick={() => {
-              const filename = `waitgrade-${formatGradeFilenamePart(activeWd)}-${formatGradeFilenamePart(activeWe)}-${lockup}-${effectiveSize}.svg`;
-              triggerFileDownload(
-                svgMarkup,
-                filename,
-                'image/svg+xml;charset=utf-8',
-              );
-            }}
-            class="bp-copy-btn"
-          >
-            Download SVG
-          </button>
-        </div>
-        <div class="bp-embed-list">
-          <div class="bp-embed-row">
-            <code
-              tabIndex={0}
-              role="region"
-              aria-label="Embed URL snippet"
-              class="mono bp-embed-code"
-            >
-              {fullEmbedUrl}
-            </code>
-            <button
-              type="button"
-              onClick={() => copyText('url', fullEmbedUrl)}
-              class="bp-copy-btn"
-            >
-              {copied === 'url' ? 'Copied' : 'Copy URL'}
-            </button>
-          </div>
-          <div class="bp-embed-row">
-            <code
-              tabIndex={0}
-              role="region"
-              aria-label="Markdown embed snippet"
-              class="mono bp-embed-code"
-            >
-              {mdSnippet}
-            </code>
-            <button
-              type="button"
-              onClick={() => copyText('md', mdSnippet)}
-              class="bp-copy-btn"
-            >
-              {copied === 'md' ? 'Copied' : 'Copy Markdown'}
-            </button>
-          </div>
-          <div class="bp-embed-row">
-            <code
-              tabIndex={0}
-              role="region"
-              aria-label="HTML embed snippet"
-              class="mono bp-embed-code"
-            >
-              {htmlSnippet}
-            </code>
-            <button
-              type="button"
-              onClick={() => copyText('html', htmlSnippet)}
-              class="bp-copy-btn"
-            >
-              {copied === 'html' ? 'Copied' : 'Copy HTML'}
-            </button>
-          </div>
-        </div>
-        <div
-          aria-live="polite"
-          class={copyError ? 'bp-copy-status is-error' : 'sr-only'}
-        >
-          {copyError ??
-            (copied === 'url'
-              ? 'Copied embed URL to clipboard.'
-              : copied === 'md'
-                ? 'Copied Markdown badge embed to clipboard.'
-                : copied === 'html'
-                  ? 'Copied HTML image tag to clipboard.'
-                  : '')}
-        </div>
-      </section>
+      <BadgeEmbedSnippets
+        activeWd={activeWd}
+        activeWe={activeWe}
+        wdBase={wdBase}
+        weBase={weBase}
+        wd247={wd247}
+        we247={we247}
+        lockup={lockup}
+        effectiveSize={effectiveSize}
+        surface={swatch.surface}
+        condense={condense}
+        widthMode={widthMode}
+        svgMarkup={svgMarkup}
+      />
     </div>
   );
 }
