@@ -59,19 +59,9 @@ struct OffsetTable {
   }
 }
 
-struct CompactTripWide {
-  # Same as CompactTrip, with 32-bit route and pattern indexes for feeds that
-  # exceed 65,535 routes or patterns.
+struct CompactTrip {
   routeIdx @0 :UInt32;
   patternIdx @1 :UInt32;
-  depOffsetIdx @2 :UInt32;
-  arrOffsetIdx @3 :UInt32;
-  t0Tenths @4 :Int32;
-}
-
-struct CompactTrip {
-  routeIdx @0 :UInt16;
-  patternIdx @1 :UInt16;
   depOffsetIdx @2 :UInt32;
   arrOffsetIdx @3 :UInt32;
   t0Tenths @4 :Int32;
@@ -93,24 +83,11 @@ struct FeedScheduleShard {
   stops @6 :List(StopRecord);
   routes @7 :List(RouteRecord);
   patternStarts @8 :List(UInt32);
-  patternStops :union {
-    # The compiler writes u16 when every stop index fits, otherwise u32.
-    u16 @9 :List(UInt16);
-    u32 @21 :List(UInt32);
-  }
+  patternStops @9 :List(UInt32);
   offsets @10 :OffsetTable;
-  weekday :union {
-    u16 @11 :List(CompactTrip);
-    u32 @22 :List(CompactTripWide);
-  }
-  saturday :union {
-    u16 @12 :List(CompactTrip);
-    u32 @23 :List(CompactTripWide);
-  }
-  sunday :union {
-    u16 @13 :List(CompactTrip);
-    u32 @24 :List(CompactTripWide);
-  }
+  weekday @11 :List(CompactTrip);
+  saturday @12 :List(CompactTrip);
+  sunday @13 :List(CompactTrip);
   tzOffsetMin @14 :Int16;
   patternStopFlags @15 :List(UInt8);
   isMultiTimezone @16 :Bool;

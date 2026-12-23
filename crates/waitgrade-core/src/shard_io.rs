@@ -6,10 +6,6 @@ use capnp::serialize;
 use crate::headway::js_round;
 use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
 use crate::service_lines::{hub_transfer_penalty_min, normalized_service_from_record};
-use crate::shard_index_lists::{
-    write_pattern_stops, write_saturday, write_sunday, write_weekday, PatternStopsRef, TripListRef,
-    TripRef,
-};
 use crate::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
     ModeCode, ServiceDates, TransferClass,
@@ -109,11 +105,16 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
             }
             pat_starts.set(shard.patterns.len() as u32, cursor);
 
-            write_pattern_stops(
-                root.reborrow().init_pattern_stops(),
-                &shard.patterns,
-                cursor,
-            )?;
+            let mut pat_stops = root.reborrow().init_pattern_stops(cursor);
+            let mut stop_cursor: u32 = 0;
+            for pat in &shard.patterns {
+                for &s_idx in pat {
+                    let s_u32 = u32::try_from(s_idx)
+                        .map_err(|_| "stop index exceeds u32 in patternStops")?;
+                    pat_stops.set(stop_cursor, s_u32);
+                    stop_cursor += 1;
+                }
+            }
 
             if let Some(flag_pats) = &shard.pattern_flags {
                 if flag_pats.len() == shard.patterns.len()
@@ -178,9 +179,35 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
             }
         }
 
-        write_weekday(root.reborrow().init_weekday(), &shard.weekday);
-        write_saturday(root.reborrow().init_saturday(), &shard.saturday);
-        write_sunday(root.reborrow().init_sunday(), &shard.sunday);
+        fn encode_trips(
+            trips: &[CompactTripTuple],
+            mut builder: capnp::struct_list::Builder<
+                '_,
+                crate::schedule_shard_capnp::compact_trip::Owned,
+            >,
+        ) {
+            for (i, tr) in trips.iter().enumerate() {
+                let mut tb = builder.reborrow().get(i as u32);
+                tb.set_route_idx(tr.route_idx);
+                tb.set_pattern_idx(tr.pattern_idx);
+                tb.set_dep_offset_idx(tr.dep_off_idx);
+                tb.set_arr_offset_idx(tr.arr_off_idx.unwrap_or(SAME_ARR_OFFSET_SENTINEL));
+                tb.set_t0_tenths(js_round(tr.t0 * 10.0) as i32);
+            }
+        }
+
+        encode_trips(
+            &shard.weekday,
+            root.reborrow().init_weekday(shard.weekday.len() as u32),
+        );
+        encode_trips(
+            &shard.saturday,
+            root.reborrow().init_saturday(shard.saturday.len() as u32),
+        );
+        encode_trips(
+            &shard.sunday,
+            root.reborrow().init_sunday(shard.sunday.len() as u32),
+        );
     }
 
     Ok(serialize::write_message_to_words(&message))
@@ -231,13 +258,13 @@ pub struct ShardView<'a> {
     stops: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::stop_record::Owned>,
     routes: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::route_record::Owned>,
     pat_starts: capnp::primitive_list::Reader<'a, u32>,
-    pat_stops: PatternStopsRef<'a>,
+    pat_stops: capnp::primitive_list::Reader<'a, u32>,
     pat_stop_flags: Option<capnp::primitive_list::Reader<'a, u8>>,
     off_starts: capnp::primitive_list::Reader<'a, u32>,
     off_vals: OffsetValuesRef<'a>,
-    weekday: TripListRef<'a>,
-    saturday: TripListRef<'a>,
-    sunday: TripListRef<'a>,
+    weekday: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::compact_trip::Owned>,
+    saturday: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::compact_trip::Owned>,
+    sunday: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::compact_trip::Owned>,
 }
 
 impl<'a> ShardView<'a> {
@@ -333,7 +360,11 @@ impl<'a> ShardView<'a> {
     }
 
     #[inline]
-    pub fn day_trip(&self, day: DayKind, idx: u32) -> TripRef<'a> {
+    pub fn day_trip(
+        &self,
+        day: DayKind,
+        idx: u32,
+    ) -> crate::schedule_shard_capnp::compact_trip::Reader<'a> {
         match day {
             DayKind::Weekday => self.weekday.get(idx),
             DayKind::Saturday => self.saturday.get(idx),
@@ -465,7 +496,7 @@ impl LoadedShard {
             .map_err(|e| format!("failed to read root FeedScheduleShard: {e}"))?;
 
         let version = root.get_schema_version();
-        if !(1..=SHARD_SCHEMA_VERSION).contains(&version) {
+        if version != SHARD_SCHEMA_VERSION {
             return Err(format!("unsupported shard schemaVersion {version}"));
         }
 
@@ -534,7 +565,8 @@ impl LoadedShard {
         let pat_starts = root
             .get_pattern_starts()
             .map_err(|e| format!("invalid patternStarts: {e}"))?;
-        let pat_stops = PatternStopsRef::read(root.get_pattern_stops())
+        let pat_stops = root
+            .get_pattern_stops()
             .map_err(|e| format!("invalid patternStops: {e}"))?;
         if root.has_pattern_stop_flags() {
             let pat_stop_flags = root
@@ -719,7 +751,11 @@ impl LoadedShard {
             }
         }
 
-        let validate_and_bucket = |trips: TripListRef<'_>| -> Result<Vec<Vec<u32>>, String> {
+        let validate_and_bucket = |trips: capnp::struct_list::Reader<
+            '_,
+            crate::schedule_shard_capnp::compact_trip::Owned,
+        >|
+         -> Result<Vec<Vec<u32>>, String> {
             let mut by_pat = vec![Vec::new(); num_patterns];
             for i in 0..trips.len() {
                 let tr = trips.get(i);
@@ -756,11 +792,14 @@ impl LoadedShard {
             Ok(by_pat)
         };
 
-        let weekday_list = TripListRef::weekday(root.get_weekday())
+        let weekday_list = root
+            .get_weekday()
             .map_err(|e| format!("invalid weekday list: {e}"))?;
-        let saturday_list = TripListRef::saturday(root.get_saturday())
+        let saturday_list = root
+            .get_saturday()
             .map_err(|e| format!("invalid saturday list: {e}"))?;
-        let sunday_list = TripListRef::sunday(root.get_sunday())
+        let sunday_list = root
+            .get_sunday()
             .map_err(|e| format!("invalid sunday list: {e}"))?;
 
         let weekday_by_pat = validate_and_bucket(weekday_list)?;
@@ -917,8 +956,7 @@ impl LoadedShard {
         let pat_starts = root
             .get_pattern_starts()
             .expect("prevalidated patternStarts");
-        let pat_stops =
-            PatternStopsRef::read(root.get_pattern_stops()).expect("prevalidated patternStops");
+        let pat_stops = root.get_pattern_stops().expect("prevalidated patternStops");
         let pat_stop_flags = if root.has_pattern_stop_flags() {
             root.get_pattern_stop_flags().ok().filter(|f| !f.is_empty())
         } else {
@@ -934,9 +972,9 @@ impl LoadedShard {
             offset_table::values::I16Tenths(r) => OffsetValuesRef::I16(r.expect("i16")),
             offset_table::values::I32Tenths(r) => OffsetValuesRef::I32(r.expect("i32")),
         };
-        let weekday = TripListRef::weekday(root.get_weekday()).expect("prevalidated weekday");
-        let saturday = TripListRef::saturday(root.get_saturday()).expect("prevalidated saturday");
-        let sunday = TripListRef::sunday(root.get_sunday()).expect("prevalidated sunday");
+        let weekday = root.get_weekday().expect("prevalidated weekday");
+        let saturday = root.get_saturday().expect("prevalidated saturday");
+        let sunday = root.get_sunday().expect("prevalidated sunday");
         let view = ShardView {
             root,
             stops,

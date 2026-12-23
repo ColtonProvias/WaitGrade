@@ -1,9 +1,8 @@
-//! Schema v3 index width: a feed with more than 65,535 stops, routes, and patterns is
-//! written with 32-bit indexes, round-trips exactly, and grades identically to an
-//! equivalent small feed that keeps the 16-bit layout.
+//! Schema v3 index width: a feed with more than 65,535 stops, routes, and patterns
+//! round-trips exactly and grades identically to an equivalent small feed, and shards
+//! from older schema versions are rejected.
 
-use capnp::message::ReaderOptions;
-use capnp::serialize;
+use capnp::{message, serialize};
 use waitgrade_core::schedule_shard_capnp::feed_schedule_shard;
 use waitgrade_core::shard_eval::evaluate_pair_from_shard;
 use waitgrade_core::shard_io::{
@@ -96,57 +95,27 @@ fn build_feed(feed_id: &str, stop_numbers: &[usize], route_count: usize) -> Feed
     }
 }
 
-/// Returns the schema version and whether `patternStops` and each day's trips use the
-/// 32-bit form.
-fn stored_widths(bytes: &[u8]) -> (u16, bool, [bool; 3]) {
-    let message =
-        serialize::read_message(&mut &bytes[..], ReaderOptions::new()).expect("read shard message");
-    let root = message
-        .get_root::<feed_schedule_shard::Reader>()
-        .expect("read shard root");
-    let stops_wide = matches!(
-        root.get_pattern_stops()
-            .which()
-            .expect("patternStops union"),
-        feed_schedule_shard::pattern_stops::U32(_)
-    );
-    let trips_wide = [
-        matches!(
-            root.get_weekday().which().expect("weekday union"),
-            feed_schedule_shard::weekday::U32(_)
-        ),
-        matches!(
-            root.get_saturday().which().expect("saturday union"),
-            feed_schedule_shard::saturday::U32(_)
-        ),
-        matches!(
-            root.get_sunday().which().expect("sunday union"),
-            feed_schedule_shard::sunday::U32(_)
-        ),
-    ];
-    (root.get_schema_version(), stops_wide, trips_wide)
+#[test]
+fn rejects_shards_from_older_schema_versions() {
+    for version in [1, 2] {
+        let mut builder = message::Builder::new_default();
+        builder
+            .init_root::<feed_schedule_shard::Builder>()
+            .set_schema_version(version);
+        let bytes = serialize::write_message_to_words(&builder);
+        let err = LoadedShard::from_bytes(&bytes)
+            .err()
+            .expect("older shard must be rejected");
+        assert_eq!(err, format!("unsupported shard schemaVersion {version}"));
+    }
 }
 
 #[test]
-fn feeds_within_u16_keep_the_16_bit_layout() {
-    let shard = build_feed("narrow", &[0, 1, 69_998, 69_999], 2);
-    let bytes = write_shard_capnp(&shard).expect("write narrow shard");
-    assert_eq!(
-        stored_widths(&bytes),
-        (SHARD_SCHEMA_VERSION, false, [false; 3])
-    );
+fn feeds_over_65535_patterns_round_trip_and_grade_identically() {
     assert_eq!(SHARD_SCHEMA_VERSION, 3);
-}
-
-#[test]
-fn feeds_over_65535_patterns_use_32_bit_indexes_and_grade_identically() {
     let all_stops: Vec<usize> = (0..WIDE_COUNT).collect();
     let wide = build_feed("wide", &all_stops, WIDE_COUNT);
     let wide_bytes = write_shard_capnp(&wide).expect("write wide shard");
-    assert_eq!(
-        stored_widths(&wide_bytes),
-        (SHARD_SCHEMA_VERSION, true, [true; 3])
-    );
 
     let decoded = read_shard_capnp(&wide_bytes).expect("decode wide shard");
     assert_eq!(decoded.patterns, wide.patterns);

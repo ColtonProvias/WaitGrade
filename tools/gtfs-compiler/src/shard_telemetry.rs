@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
-use waitgrade_core::shard_index_lists::shard_fits_u16;
 use waitgrade_core::transfer_types::TransferEdgeRecord;
 use waitgrade_core::types::FeedScheduleShard;
 
@@ -20,9 +19,8 @@ fn telemetry_line(
         .iter()
         .filter(|e| e.from_feed == feed_id || e.to_feed == feed_id)
         .count();
-    let width = if shard_fits_u16(shard) { "u16" } else { "u32" };
     format!(
-        "[shard] {feed_id}: {:.1} KB | {} stops | {} routes | {} patterns | {edge_count} transfer edges | indexes {width}",
+        "[shard] {feed_id}: {:.1} KB | {} stops | {} routes | {} patterns | {edge_count} transfer edges",
         shard_bytes as f64 / 1024.0,
         shard.stops.len(),
         shard.routes.len(),
@@ -53,7 +51,7 @@ mod tests {
     use super::*;
     use waitgrade_core::transfer_policy::default_transfer_class;
     use waitgrade_core::transfer_types::TransferKind;
-    use waitgrade_core::types::{CompactTripTuple, DefaultServiceClass, ModeCode, ServiceDates};
+    use waitgrade_core::types::{DefaultServiceClass, ModeCode, ServiceDates};
 
     fn one_pattern_shard() -> FeedScheduleShard {
         FeedScheduleShard {
@@ -98,8 +96,8 @@ mod tests {
     }
 
     #[test]
-    fn telemetry_reports_size_counts_edges_and_index_width() {
-        let mut shard = one_pattern_shard();
+    fn telemetry_reports_size_counts_and_edges() {
+        let shard = one_pattern_shard();
         let edges = [
             edge("bart", "muni"),
             edge("caltrain", "bart"),
@@ -107,15 +105,7 @@ mod tests {
         ];
         assert_eq!(
             telemetry_line("bart", 2048, &shard, &edges),
-            "[shard] bart: 2.0 KB | 0 stops | 0 routes | 1 patterns | 2 transfer edges | indexes u16"
+            "[shard] bart: 2.0 KB | 0 stops | 0 routes | 1 patterns | 2 transfer edges"
         );
-        shard.weekday.push(CompactTripTuple {
-            route_idx: 70_000,
-            pattern_idx: 0,
-            dep_off_idx: 0,
-            t0: 0.0,
-            arr_off_idx: None,
-        });
-        assert!(telemetry_line("bart", 2048, &shard, &edges).ends_with("indexes u32"));
     }
 }
