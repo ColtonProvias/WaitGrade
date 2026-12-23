@@ -3342,10 +3342,12 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         f"Missing methodology footnote opening: {footnote!r}"
     )
 
-    # Verify ShareEmbedDrawer Zone 1/3 only (no Zone 2 badge embed)
-    assert page.locator("#share-cite-drawer[open]").count() == 1, (
-        "Expected Zone 1/3 ShareEmbedDrawer open on /agency/caltrain"
+    # Verify ShareEmbedDrawer defaults closed, Zone 1/3 only (no Zone 2)
+    assert page.locator("#share-cite-drawer[open]").count() == 0, (
+        "Expected ShareEmbedDrawer closed by default on /agency/caltrain"
     )
+    page.locator("#share-cite-drawer > summary").click()
+    page.wait_for_selector("#share-cite-drawer[open]", timeout=5000)
     assert page.locator(".share-embed-subdrawer").count() == 0, (
         "Zone 2 badge embed must be omitted on /agency/caltrain"
     )
