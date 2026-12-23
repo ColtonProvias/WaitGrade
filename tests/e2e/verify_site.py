@@ -1951,14 +1951,15 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         f"{badge_box} vs {main_box}"
     )
 
-    assert page.locator(".trip-card-footer button.trip-csv-btn").is_visible(), (
-        "Expected visible Export CSV button in trip card footer"
-    )
-    assert page.locator(
-        ".trip-card-footer button.trip-print-btn"
-    ).is_visible(), "Expected visible Print Brief button in trip card footer"
+    assert page.locator(".trip-card-footer button.trip-csv-btn").count() == 0
+    assert page.locator(".trip-card-footer button.trip-print-btn").count() == 0
     page.locator(".trip-card-footer button.trip-share-btn").click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
+    assert (
+        page.locator(".share-drawer .share-actions-bar")
+        .get_by_role("button", name="Print", exact=True)
+        .is_visible()
+    ), "Expected visible Print button in opened Share/Cite drawer"
     assert (
         page.locator("details.share-embed-subdrawer").get_attribute("open")
         is None
@@ -3263,8 +3264,8 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "region=bay-area" in near_href and "city=Oakland" in near_href, (
         f"Unexpected /near href on /location/usoak: {near_href!r}"
     )
-    assert "(highest-graded corridor per station)" in sc_text, (
-        f"Missing highest-graded corridor disclosure in scorecard: {sc_text!r}"
+    assert "(highest-graded route per station)" in sc_text, (
+        f"Missing highest-graded route disclosure in scorecard: {sc_text!r}"
     )
     assert "no service)" in sc_text, (
         f"Missing plain-English no service share label: {sc_text!r}"
@@ -3896,9 +3897,13 @@ def verify_wave10_lifestyle_watchlist_share(
     print_page.goto(
         f"{base_url}/trip/ussfo-embr/usoak-12th", wait_until="networkidle"
     )
-    print_page.locator("button.trip-print-btn").click()
+    print_page.locator("button.trip-share-btn").click()
+    print_page.wait_for_selector("details.share-drawer[open]", timeout=10000)
+    print_page.locator(".share-drawer .share-actions-bar").get_by_role(
+        "button", name="Print", exact=True
+    ).click()
     assert print_page.evaluate("window.__pCalls") == 1, (
-        "Expected single window.print() call on trip-print-btn click"
+        "Expected single window.print() call on Print button click"
     )
     print_ctx.close()
 
@@ -3956,7 +3961,7 @@ def verify_wave10_lifestyle_watchlist_share(
     pin_trip_btn = wl_page.locator(".trip-quick-actions .pin-btn")
     pin_trip_btn.click()
     sync_api.expect(pin_trip_btn).to_have_attribute("aria-pressed", "true")
-    assert "Pinned" in pin_trip_btn.inner_text()
+    assert "Saved" in pin_trip_btn.inner_text()
 
     # Reload / with 1 pin -> 0.000 CLS & attribute before paint
     wl_page.goto(f"{base_url}/", wait_until="networkidle")
