@@ -18,6 +18,7 @@ describe('parseNearQueryParams', () => {
     ['lat=%20%20&lon=-122', 'Missing required query parameter: lat'],
     ['lat=37', 'Missing required query parameter: lon'],
     ['lat=37&lon=', 'Missing required query parameter: lon'],
+    ['lat=abc&lon=', 'Missing required query parameter: lon'],
     ['lat=abc&lon=-122', LAT_RANGE],
     ['lat=90.0001&lon=0', LAT_RANGE],
     ['lat=-91&lon=0', LAT_RANGE],
