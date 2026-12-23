@@ -155,6 +155,33 @@ describe('infra/cloudflare/rulesets.json', () => {
   });
 });
 
+function sortKeys(v: unknown): unknown {
+  if (Array.isArray(v)) {
+    return v.map(sortKeys);
+  }
+  return v && typeof v === 'object'
+    ? Object.fromEntries(
+        Object.entries(v)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([k, val]) => [k, sortKeys(val)]),
+      )
+    : v;
+}
+
+function runSync(
+  fetchImpl: typeof fetch,
+  opts: Partial<Parameters<typeof syncCloudflareRules>[0]> = {},
+) {
+  return syncCloudflareRules({
+    config: loadRepoConfig(),
+    mode: 'plan',
+    apiToken: 'tok',
+    fetchImpl,
+    log: vi.fn(),
+    ...opts,
+  });
+}
+
 describe('scripts/sync-cloudflare-rules.ts', () => {
   it('parses CLI flags and rejects conflicting modes', () => {
     expect(parseSyncArgs(['--plan'])).toMatchObject({
@@ -187,20 +214,12 @@ describe('scripts/sync-cloudflare-rules.ts', () => {
     const config = loadRepoConfig();
     const log = vi.fn();
 
-    const skipped = await syncCloudflareRules({
-      config,
-      mode: 'plan',
-      log,
-    });
+    const skipped = await syncCloudflareRules({config, mode: 'plan', log});
     expect(skipped.status).toBe('skipped');
     expect(log).toHaveBeenCalled();
 
     await expect(
-      syncCloudflareRules({
-        config,
-        mode: 'plan',
-        strict: true,
-      }),
+      syncCloudflareRules({config, mode: 'plan', strict: true}),
     ).rejects.toThrow(/CLOUDFLARE_API_TOKEN/);
   });
 
@@ -255,14 +274,7 @@ describe('scripts/sync-cloudflare-rules.ts', () => {
       return jsonResponse({success: true, result: {rules: []}});
     });
 
-    const result = await syncCloudflareRules({
-      config,
-      mode: 'plan',
-      apiToken: 'tok',
-      fetchImpl: fetchMock,
-      log: vi.fn(),
-    });
-
+    const result = await runSync(fetchMock, {config});
     expect(result.status).toBe('planned');
     expect(result.zoneId).toBe('zone-1');
     expect(result.diffs.some((d) => d.includes('up to date'))).toBe(true);
@@ -272,89 +284,90 @@ describe('scripts/sync-cloudflare-rules.ts', () => {
     expect(result.diffs.some((d) => d.includes('update'))).toBe(true);
   });
 
-  it('applies all four phase entrypoints via PUT', async () => {
+  it('plans up to date when API returns alphabetically reordered nested keys', async () => {
     const config = loadRepoConfig();
-    const putUrls: string[] = [];
+    const reordered = Object.fromEntries(
+      MANAGED_PHASES.map((p) => [p, sortKeys(config.phases[p].rules)]),
+    );
+    expect(JSON.stringify(reordered.http_request_cache_settings)).not.toBe(
+      JSON.stringify(config.phases.http_request_cache_settings.rules),
+    );
+    expect(JSON.stringify(reordered.http_ratelimit)).not.toBe(
+      JSON.stringify(config.phases.http_ratelimit.rules),
+    );
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const phase = MANAGED_PHASES.find((p) => String(input).includes(p));
+      return jsonResponse({
+        success: true,
+        result: {rules: phase ? reordered[phase] : []},
+      });
+    });
+
+    const result = await runSync(fetchMock, {config, zoneId: 'zone-1'});
+    expect(result.status).toBe('planned');
+    expect(result.diffs).toHaveLength(MANAGED_PHASES.length);
+    for (const phase of MANAGED_PHASES) {
+      const len = config.phases[phase].rules.length;
+      expect(result.diffs).toContain(`${phase}: up to date (${len})`);
+    }
+  });
+
+  it('applies all four phase entrypoints via PUT without kind or phase', async () => {
+    const config = loadRepoConfig();
+    const puts: Array<{url: string; body: Record<string, unknown>}> = [];
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-      const url = String(input);
       if (init?.method === 'PUT') {
-        putUrls.push(url);
+        puts.push({
+          url: String(input),
+          body: JSON.parse(String(init.body)) as Record<string, unknown>,
+        });
       }
       return jsonResponse({success: true, result: {id: 'rs-1'}});
     });
 
-    const result = await syncCloudflareRules({
+    const result = await runSync(fetchMock, {
       config,
       mode: 'apply',
-      apiToken: 'tok',
       zoneId: 'zone-99',
-      fetchImpl: fetchMock,
-      log: vi.fn(),
     });
-
     expect(result.status).toBe('applied');
-    expect(putUrls).toHaveLength(MANAGED_PHASES.length);
-    for (const phase of MANAGED_PHASES) {
-      expect(putUrls).toContain(
+    expect(puts).toHaveLength(MANAGED_PHASES.length);
+    for (const [i, phase] of MANAGED_PHASES.entries()) {
+      const put = puts[i];
+      const body = put?.body ?? {};
+      const keys = Object.keys(body).sort();
+      expect(put?.url).toBe(
         `https://api.cloudflare.com/client/v4/zones/zone-99/rulesets/phases/${phase}/entrypoint`,
       );
+      expect(keys).toEqual(['description', 'name', 'rules']);
+      expect(body).not.toHaveProperty('kind');
+      expect(body).not.toHaveProperty('phase');
+      expect(body).toEqual({
+        name: `${config.zone} ${phase}`,
+        description: config.phases[phase].description,
+        rules: config.phases[phase].rules,
+      });
     }
   });
 
   it('handles permission errors gracefully unless strict mode is enabled', async () => {
-    const config = loadRepoConfig();
+    const err = {code: 10000, message: 'Authentication error'};
     const fetchMock = vi.fn<typeof fetch>(async () =>
-      jsonResponse(
-        {
-          success: false,
-          errors: [{code: 10000, message: 'Authentication error'}],
-        },
-        403,
-      ),
+      jsonResponse({success: false, errors: [err]}, 403),
     );
-
-    const skipped = await syncCloudflareRules({
-      config,
-      mode: 'plan',
-      apiToken: 'tok',
-      fetchImpl: fetchMock,
-      log: vi.fn(),
-    });
-    expect(skipped.status).toBe('skipped');
-
-    await expect(
-      syncCloudflareRules({
-        config,
-        mode: 'plan',
-        strict: true,
-        apiToken: 'tok',
-        fetchImpl: fetchMock,
-        log: vi.fn(),
-      }),
-    ).rejects.toThrow(/HTTP 403/);
+    expect((await runSync(fetchMock)).status).toBe('skipped');
+    await expect(runSync(fetchMock, {strict: true})).rejects.toThrow(
+      /HTTP 403/,
+    );
   });
 
   it('surfaces non-permission API errors even in non-strict mode', async () => {
-    const config = loadRepoConfig();
+    const err = {code: 50000, message: 'Internal error'};
     const fetchMock = vi.fn<typeof fetch>(async () =>
-      jsonResponse(
-        {
-          success: false,
-          errors: [{code: 50000, message: 'Internal error'}],
-        },
-        500,
-      ),
+      jsonResponse({success: false, errors: [err]}, 500),
     );
-
     await expect(
-      syncCloudflareRules({
-        config,
-        mode: 'apply',
-        apiToken: 'tok',
-        zoneId: 'zone-99',
-        fetchImpl: fetchMock,
-        log: vi.fn(),
-      }),
+      runSync(fetchMock, {mode: 'apply', zoneId: 'zone-99'}),
     ).rejects.toThrow(/HTTP 500/);
   });
 });

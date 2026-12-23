@@ -231,14 +231,28 @@ export async function resolveZoneId(opts: {
   return id;
 }
 
+function canonicalize(v: unknown): unknown {
+  if (Array.isArray(v)) {
+    return v.map(canonicalize);
+  }
+  return isObj(v)
+    ? Object.fromEntries(
+        Object.keys(v)
+          .sort()
+          .filter((k) => v[k] !== undefined)
+          .map((k) => [k, canonicalize(v[k])]),
+      )
+    : v;
+}
+
 function ruleSig(r: CloudflareRule): string {
   return JSON.stringify([
     r.expression,
     r.action,
     r.enabled,
     r.description,
-    r.action_parameters,
-    r.ratelimit,
+    canonicalize(r.action_parameters),
+    canonicalize(r.ratelimit),
   ]);
 }
 
@@ -304,8 +318,6 @@ export async function syncCloudflareRules(opts: {
         const body = JSON.stringify({
           name: `${cfg.zone} ${p}`,
           description: d.description,
-          kind: 'zone',
-          phase: p,
           rules: d.rules,
         });
         await cfReq(f, token, url, {method: 'PUT', body});
