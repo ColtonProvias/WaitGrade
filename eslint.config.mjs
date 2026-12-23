@@ -52,6 +52,7 @@ export default [
   {
     ignores: [
       'dist/**',
+      '.cache/**',
       '.cloudflare/**',
       'playwright-report/**',
       'test-results/**',
