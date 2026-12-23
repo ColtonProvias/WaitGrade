@@ -16,7 +16,7 @@ WaitGrade uses `@playwright/test` to verify visual consistency across both isola
    - Imports WaitGrade's real CSS (`global.css`, `pages.css`, `islands.css`) and self-hosted Atkinson Hyperlegible fonts.
    - Renders every interactive Preact island and design-system matrix (SVG/HTML badges, 24h schedule bars, OpenGraph PNG cards) from `tests/visual/fixtures.ts`.
 2. **Full Pages (`tests/visual/pages.visual.spec.ts`)**
-   - Served by `scripts/visual-site-server.ts`, which writes `tests/visual/fixtures.ts` to `.cache/visual-data/`, builds Astro cleanly into `dist-visual/` with `WAITGRADE_DATA_DIR` and frozen `WAITGRADE_NOW_ISO`, seeds local Miniflare R2 storage, and launches `wrangler dev`.
+   - Served by `scripts/visual-site-server.ts`, which writes `tests/visual/fixtures.ts` to `.cache/visual-data/`, builds Astro into an isolated `.cache/visual-output/` Build Output v1 tree with `WAITGRADE_DATA_DIR` and frozen `WAITGRADE_NOW_ISO`, seeds local Miniflare R2 storage, and serves the Worker via Miniflare v5.
    - Verifies full SSR + island hydration across `/`, `/explore`, `/station/*`, `/trip/*`, `/location/*`, `/agencies`, `/changes`, `/design`, `/about`, `/spec`, and `404`.
 
 ## Commands

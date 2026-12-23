@@ -52,12 +52,11 @@ export default [
   {
     ignores: [
       'dist/**',
-      'dist-visual/**',
+      '.cloudflare/**',
       'playwright-report/**',
       'test-results/**',
       '.astro/**',
       'node_modules/**',
-      'worker-configuration.d.ts',
       'public/data/**',
       'src/core/wasm/**',
       'tests/fixtures/**',

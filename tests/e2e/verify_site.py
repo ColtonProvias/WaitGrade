@@ -129,95 +129,6 @@ def fetch_no_redirect(
         conn.close()
 
 
-_R2_SEED_SCRIPT = r"""
-(async () => {
-  const { readdirSync, readFileSync } = await import('node:fs');
-  const { join, relative } = await import('node:path');
-  const { getPlatformProxy } = await import('wrangler');
-
-  const [configPath, persistPath, dataDir] = process.argv.slice(1);
-  if (!configPath || !persistPath || !dataDir) {
-    throw new Error('Usage: seed <configPath> <persistPath> <dataDir>');
-  }
-
-  function collectFiles(dir) {
-    const out = [];
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        out.push(...collectFiles(full));
-      } else if (entry.isFile()) {
-        out.push(full);
-      }
-    }
-    return out;
-  }
-
-  const proxy = await getPlatformProxy({
-    configPath,
-    remoteBindings: false,
-    persist: { path: persistPath },
-  });
-
-  try {
-    const bucket = proxy.env.DATA_BUCKET;
-    if (!bucket) {
-      throw new Error('Missing DATA_BUCKET binding in wrangler config');
-    }
-    const files = collectFiles(dataDir);
-    let cursor = 0;
-    const workers = Math.min(16, Math.max(1, files.length));
-    await Promise.all(
-      Array.from({ length: workers }, async () => {
-        while (cursor < files.length) {
-          const abs = files[cursor++];
-          const rel = relative(dataDir, abs).replace(/\\/g, '/');
-          const contentType = rel.endsWith('.bin')
-            ? 'application/octet-stream'
-            : 'application/json';
-          await bucket.put(`v1/${rel}`, readFileSync(abs), {
-            httpMetadata: { contentType },
-          });
-        }
-      }),
-    );
-    console.log(`[e2e] Seeded ${files.length} R2 objects in ${persistPath}`);
-  } finally {
-    await proxy.dispose();
-  }
-})().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
-"""
-
-
-def _seed_local_r2(
-    wrangler_cfg: pathlib.Path,
-    persist_dir: pathlib.Path,
-    data_dir: pathlib.Path,
-) -> None:
-    """Populates Miniflare's local R2 storage before starting wrangler dev.
-
-    Args:
-        wrangler_cfg: Path to the built Wrangler configuration JSON file.
-        persist_dir: Temporary directory passed to `wrangler dev --persist-to`.
-        data_dir: Local snapshot directory (`v1/`) to upload under `v1/*`.
-    """
-    subprocess.run(
-        [
-            "node",
-            "-e",
-            _R2_SEED_SCRIPT,
-            str(wrangler_cfg),
-            str(persist_dir / "v3"),
-            str(data_dir),
-        ],
-        cwd=str(_REPO_ROOT),
-        check=True,
-    )
-
-
 def wait_for_server(base_url: str, timeout_s: float = 35.0) -> None:
     """Polls the local server health endpoint until it responds or times out.
 
@@ -243,7 +154,7 @@ def wait_for_server(base_url: str, timeout_s: float = 35.0) -> None:
             pass
         time.sleep(0.5)
     raise RuntimeError(
-        f"Timed out waiting for local wrangler server at {base_url}"
+        f"Timed out waiting for local Worker server at {base_url}"
     )
 
 
@@ -4205,53 +4116,71 @@ def verify_wave10_lifestyle_watchlist_share(
 
 
 def main() -> int:
-    """Runs E2E verification and optionally spawns local wrangler dev.
+    """Runs E2E verification and optionally spawns the local Worker server.
 
     Returns:
         Exit code 0 when all checks pass.
 
     Raises:
-        RuntimeError: If `AUTO_SPAWN` is enabled and `wrangler.json` is missing.
+        RuntimeError: If `AUTO_SPAWN` is enabled and Build Output v1 is missing.
     """
     proc: subprocess.Popen[bytes] | None = None
     persist_dir: tempfile.TemporaryDirectory[str] | None = None
+    log_handle = None
     try:
         if _AUTO_SPAWN:
-            wrangler_cfg = _REPO_ROOT / "dist" / "server" / "wrangler.json"
-            if not wrangler_cfg.exists():
+            worker_dir = (
+                _REPO_ROOT
+                / ".cloudflare"
+                / "output"
+                / "v1"
+                / "workers"
+                / "default"
+            )
+            worker_cfg = worker_dir / "worker.config.json"
+            if not worker_cfg.exists():
                 raise RuntimeError(
-                    "Missing dist/server/wrangler.json — run `npm run build` "
-                    "first."
+                    "Missing .cloudflare/output/v1/workers/default/"
+                    "worker.config.json — run `npm run build` first."
                 )
-            data_dir = _REPO_ROOT / "dist" / "client" / "data" / "v1"
+            data_dir = worker_dir / "assets" / "data" / "v1"
             if not data_dir.exists():
                 data_dir = _REPO_ROOT / "public" / "data" / "v1"
             persist_dir = tempfile.TemporaryDirectory(
                 prefix="waitgrade-e2e-r2-"
             )
-            _seed_local_r2(
-                wrangler_cfg, pathlib.Path(persist_dir.name), data_dir
-            )
+            log_path = pathlib.Path(persist_dir.name) / "worker.log"
+            log_handle = log_path.open("wb")
             proc = subprocess.Popen(
                 [
                     "npx",
-                    "wrangler",
-                    "dev",
-                    "--config",
-                    str(wrangler_cfg),
-                    "--persist-to",
-                    persist_dir.name,
+                    "tsx",
+                    "scripts/local-worker-server.ts",
+                    "--worker-dir",
+                    str(worker_dir),
+                    "--data-dir",
+                    str(data_dir),
+                    "--persist-dir",
+                    str(pathlib.Path(persist_dir.name) / "state"),
                     "--port",
                     str(_PORT),
-                    "--ip",
+                    "--host",
                     "127.0.0.1",
                 ],
                 cwd=str(_REPO_ROOT),
-                stdout=subprocess.PIPE,
+                stdout=log_handle,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
-            wait_for_server(_BASE_URL, timeout_s=45.0)
+            try:
+                wait_for_server(_BASE_URL, timeout_s=60.0)
+            except RuntimeError as err:
+                tail = ""
+                if log_path.exists():
+                    tail = log_path.read_text(
+                        encoding="utf-8", errors="replace"
+                    )[-2000:]
+                raise RuntimeError(f"{err}\n{tail}") from err
 
         run_http_smoke(_BASE_URL)
         run_browser_e2e(_BASE_URL)
@@ -4268,6 +4197,8 @@ def main() -> int:
                     proc.wait(timeout=5)
                 except (OSError, subprocess.TimeoutExpired):
                     pass
+        if log_handle is not None:
+            log_handle.close()
         if persist_dir is not None:
             persist_dir.cleanup()
 

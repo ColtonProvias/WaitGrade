@@ -185,73 +185,98 @@ jobs:
         run: npm run build
 
       - name: Verify Cloudflare asset-first, zero-KV, WASM & Cap'n Proto guardrails
+        env:
+          CF_SEND_TELEMETRY: 'false'
         run: |
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");
             const {execFileSync} = require("node:child_process");
-            const wr = JSON.parse(fs.readFileSync("dist/server/wrangler.json", "utf8"));
-            if (wr.cache?.enabled !== true) {
-              throw new Error("Expected cache.enabled === true in dist/server/wrangler.json");
+            const workerDir = ".cloudflare/output/v1/workers/default";
+            const assetsDir = path.join(workerDir, "assets");
+            const bundleDir = path.join(workerDir, "bundle");
+            const workerCfgPath = path.join(workerDir, "worker.config.json");
+            const wc = JSON.parse(fs.readFileSync(workerCfgPath, "utf8"));
+            if (wc.name !== "waitgrade-web") {
+              throw new Error("Expected worker name waitgrade-web in " + workerCfgPath);
             }
-            if (!Array.isArray(wr.kv_namespaces) || wr.kv_namespaces.length !== 0) {
-              throw new Error("Expected empty kv_namespaces for asset-first architecture");
+            if (wc.workersDev !== true) {
+              throw new Error("Expected workersDev === true in " + workerCfgPath);
             }
-            if (wr.assets?.run_worker_first === true) {
-              throw new Error("Global run_worker_first must not be enabled");
+            if (wc.cache?.enabled !== true) {
+              throw new Error("Expected cache.enabled === true in " + workerCfgPath);
             }
-            const hasBucket = (wr.r2_buckets || []).some((b) => b.binding === "DATA_BUCKET");
-            if (!hasBucket) {
-              throw new Error("Missing R2 binding DATA_BUCKET in dist/server/wrangler.json");
+            if (
+              wc.observability?.enabled !== true ||
+              wc.observability?.logs?.enabled !== true ||
+              wc.observability?.traces?.enabled !== true
+            ) {
+              throw new Error("Expected observability logs & traces enabled in " + workerCfgPath);
+            }
+            const kvBindings = Object.entries(wc.env || {}).filter(([, b]) => b && b.type === "kv");
+            if (kvBindings.length !== 0) {
+              throw new Error("Expected zero KV bindings for asset-first architecture");
+            }
+            if (wc.env?.ASSETS?.type !== "assets") {
+              throw new Error("Missing ASSETS binding in " + workerCfgPath);
+            }
+            if (wc.assets?.runWorkerFirst === true || wc.assets?.run_worker_first === true) {
+              throw new Error("Global runWorkerFirst must not be enabled");
+            }
+            if (wc.env?.DATA_BUCKET?.type !== "r2" || wc.env?.DATA_BUCKET?.name !== "waitgrade-snapshots") {
+              throw new Error("Missing R2 binding DATA_BUCKET -> waitgrade-snapshots in " + workerCfgPath);
             }
             const customDomains = new Set(
-              (wr.routes || [])
-                .filter((r) => typeof r === "object" && r && r.custom_domain === true)
-                .map((r) => r.pattern),
+              (wc.domains || [])
+                .map((d) => (typeof d === "string" ? d : d && typeof d === "object" ? d.hostname : null))
+                .filter(Boolean),
             );
             for (const host of ["waitgrade.org", "www.waitgrade.org"]) {
               if (!customDomains.has(host)) {
-                throw new Error("Missing custom_domain route in dist/server/wrangler.json: " + host);
+                throw new Error("Missing custom domain in " + workerCfgPath + ": " + host);
               }
             }
-            for (const p of [
-              "dist/client/_headers",
-              "dist/client/_redirects",
-              "dist/client/robots.txt",
-              "dist/client/sitemap.xml",
-              "dist/client/index.html",
-              "dist/client/agencies/index.html",
-              "dist/client/location/usoak/index.html",
-              "dist/client/about/index.html",
-              "dist/client/spec/index.html",
-              "dist/client/design/index.html",
-              "dist/client/explore/index.html",
-              "dist/client/data/v1/index.json",
-              "dist/client/data/v1/client-index.json",
-              "dist/client/data/v1/geo/index.json",
-              "dist/client/data/v1/agencies.json",
-              "dist/client/data/v1/agencies/caltrain.json",
-              "dist/client/data/v1/lines/caltrain/mainline.json",
-              "dist/client/data/v1/changelog.json",
-              "dist/client/data/v1/feed-routes.json",
-              "dist/client/data/v1/manifest.json",
-              "dist/client/data/v1/registry.capnp.bin",
-              "dist/client/data/v1/transfers.capnp.bin"
+            for (const rel of [
+              "_headers",
+              "_redirects",
+              "robots.txt",
+              "sitemap.xml",
+              "index.html",
+              "agencies/index.html",
+              "location/usoak/index.html",
+              "about/index.html",
+              "spec/index.html",
+              "design/index.html",
+              "explore/index.html",
+              "data/v1/index.json",
+              "data/v1/client-index.json",
+              "data/v1/geo/index.json",
+              "data/v1/agencies.json",
+              "data/v1/agencies/caltrain.json",
+              "data/v1/lines/caltrain/mainline.json",
+              "data/v1/changelog.json",
+              "data/v1/feed-routes.json",
+              "data/v1/manifest.json",
+              "data/v1/registry.capnp.bin",
+              "data/v1/transfers.capnp.bin"
             ]) {
+              const p = path.join(assetsDir, rel);
               if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
             }
-            const changelogStat = fs.statSync("dist/client/data/v1/changelog.json");
+            const dataRoot = path.join(assetsDir, "data/v1");
+            const changelogStat = fs.statSync(path.join(dataRoot, "changelog.json"));
             if (changelogStat.size >= 100 * 1024) {
               throw new Error("changelog.json exceeds 100 KB limit: " + changelogStat.size);
             }
-            const changelog = JSON.parse(fs.readFileSync("dist/client/data/v1/changelog.json", "utf8"));
+            const changelog = JSON.parse(fs.readFileSync(path.join(dataRoot, "changelog.json"), "utf8"));
             if (changelog.schemaVersion !== 1 || !Array.isArray(changelog.days)) {
               throw new Error("Invalid changelog.json schema");
             }
-            for (const shadowedPath of [
-              "dist/client/changes/index.html",
-              "dist/client/changes.xml",
+            for (const shadowedRel of [
+              "changes/index.html",
+              "changes.xml",
             ]) {
+              const shadowedPath = path.join(assetsDir, shadowedRel);
               if (fs.existsSync(shadowedPath)) {
                 throw new Error("Dynamic SSR route shadowed by static asset: " + shadowedPath);
               }
@@ -268,7 +293,7 @@ jobs:
             if (expectedFeeds <= 0 || expectedCurated <= 0 || expectedRegions <= 0) {
               throw new Error("Expected positive counts in exported CUE config");
             }
-            const agencies = JSON.parse(fs.readFileSync("dist/client/data/v1/agencies.json", "utf8"));
+            const agencies = JSON.parse(fs.readFileSync(path.join(dataRoot, "agencies.json"), "utf8"));
             if (!Array.isArray(agencies.feeds) || agencies.feeds.length !== expectedFeeds) {
               throw new Error("Expected " + expectedFeeds + " feeds in agencies.json, found " + (agencies.feeds || []).length);
             }
@@ -279,27 +304,27 @@ jobs:
               throw new Error("Expected " + expectedRegions + " regions in agencies.json");
             }
             for (const c of cfg.curated || []) {
-              if (fs.existsSync("dist/client/data/v1/agencies/" + c.id + ".json")) {
+              if (fs.existsSync(path.join(dataRoot, "agencies", c.id + ".json"))) {
                 throw new Error("Unexpected curated agency report JSON: " + c.id);
               }
-              if (fs.existsSync("dist/client/data/v1/lines/" + c.id)) {
+              if (fs.existsSync(path.join(dataRoot, "lines", c.id))) {
                 throw new Error("Unexpected curated line reports directory: " + c.id);
               }
             }
-            const feedsDir = "dist/client/data/v1/feeds";
+            const feedsDir = path.join(dataRoot, "feeds");
             for (const entry of fs.readdirSync(feedsDir)) {
               if (entry.endsWith(".schedule.json")) {
                 throw new Error("Unexpected legacy JSON schedule shard present: " + entry);
               }
             }
-            if (fs.existsSync("dist/client/data/v1/transfers.json")) {
+            if (fs.existsSync(path.join(dataRoot, "transfers.json"))) {
               throw new Error("Unexpected legacy transfers.json present");
             }
-            const index = JSON.parse(fs.readFileSync("dist/client/data/v1/index.json", "utf8"));
-            const manifest = JSON.parse(fs.readFileSync("dist/client/data/v1/manifest.json", "utf8"));
-            const sitemapXml = fs.readFileSync("dist/client/sitemap.xml", "utf8");
+            const index = JSON.parse(fs.readFileSync(path.join(dataRoot, "index.json"), "utf8"));
+            const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot, "manifest.json"), "utf8"));
+            const sitemapXml = fs.readFileSync(path.join(assetsDir, "sitemap.xml"), "utf8");
             if (!sitemapXml.includes("<urlset") || !sitemapXml.includes("</urlset>")) {
-              throw new Error("Invalid XML in dist/client/sitemap.xml");
+              throw new Error("Invalid XML in sitemap.xml");
             }
             const featuredTripSet = new Set(
               (index.featuredTrips || []).map((ft) => "/trip/" + encodeURIComponent(ft.originSlug) + "/" + encodeURIComponent(ft.destSlug)),
@@ -307,13 +332,13 @@ jobs:
             const sitemapTripMatches = Array.from(sitemapXml.matchAll(/<loc>https:\/\/waitgrade\.org(\/trip\/[^<]+)<\/loc>/g), (m) => m[1]);
             for (const tp of sitemapTripMatches) {
               if (!featuredTripSet.has(tp)) {
-                throw new Error("Non-featured trip URL in dist/client/sitemap.xml: " + tp);
+                throw new Error("Non-featured trip URL in sitemap.xml: " + tp);
               }
             }
             if (sitemapTripMatches.length !== featuredTripSet.size) {
               throw new Error("Expected " + featuredTripSet.size + " featuredTrips in sitemap.xml, found " + sitemapTripMatches.length);
             }
-            const clientIdxPath = "dist/client/data/v1/client-index.json";
+            const clientIdxPath = path.join(dataRoot, "client-index.json");
             if (fs.statSync(clientIdxPath).size > 500 * 1024) {
               throw new Error("client-index.json exceeds 500 KB cap: " + fs.statSync(clientIdxPath).size);
             }
@@ -331,7 +356,7 @@ jobs:
             }
             for (const [regId, meta] of Object.entries(clientIdx.regions || {})) {
               const rel = meta.searchFile;
-              const diskPath = path.join("dist/client/data/v1", rel);
+              const diskPath = path.join(dataRoot, rel);
               if (!fs.existsSync(diskPath)) {
                 throw new Error("Missing region search file: " + diskPath);
               }
@@ -351,7 +376,7 @@ jobs:
                 }
               }
             }
-            const entityIdxPath = "dist/client/data/v1/entity-index.json";
+            const entityIdxPath = path.join(dataRoot, "entity-index.json");
             if (!fs.existsSync(entityIdxPath)) {
               throw new Error("Missing entity-index.json: " + entityIdxPath);
             }
@@ -362,14 +387,14 @@ jobs:
             if (entityIdx.schemaVersion !== 1 || Object.keys(entityIdx.agencies || {}).length === 0 || Object.keys(entityIdx.lines || {}).length === 0) {
               throw new Error("Invalid entity-index.json payload");
             }
-            const registryBinPath = "dist/client/data/v1/registry.capnp.bin";
+            const registryBinPath = path.join(dataRoot, "registry.capnp.bin");
             if (!fs.existsSync(registryBinPath) || fs.statSync(registryBinPath).size === 0) {
               throw new Error("Missing or empty registry.capnp.bin: " + registryBinPath);
             }
             if (!manifest.files || !manifest.files["registry.capnp.bin"]) {
               throw new Error("Missing manifest entry for registry.capnp.bin");
             }
-            const geoIdxPath = "dist/client/data/v1/geo/index.json";
+            const geoIdxPath = path.join(dataRoot, "geo/index.json");
             if (fs.statSync(geoIdxPath).size > 50 * 1024) {
               throw new Error("geo/index.json exceeds 50 KB cap: " + fs.statSync(geoIdxPath).size);
             }
@@ -382,7 +407,7 @@ jobs:
             }
             for (const [regId, meta] of Object.entries(geoIdx.regions || {})) {
               const stopsRel = meta.stopsFile;
-              const stopsPath = path.join("dist/client/data/v1", stopsRel);
+              const stopsPath = path.join(dataRoot, stopsRel);
               if (!fs.existsSync(stopsPath)) {
                 throw new Error("Missing geo stops file: " + stopsPath);
               }
@@ -408,7 +433,7 @@ jobs:
                 }
               }
               const placesRel = meta.placesFile;
-              const placesPath = path.join("dist/client/data/v1", placesRel);
+              const placesPath = path.join(dataRoot, placesRel);
               if (!fs.existsSync(placesPath)) {
                 throw new Error("Missing geo places file: " + placesPath);
               }
@@ -435,7 +460,7 @@ jobs:
             let totalLineReports = 0;
             for (const fid of feedIds) {
               const rel = "feeds/" + fid + ".schedule.capnp.bin";
-              const diskPath = path.join("dist/client/data/v1", rel);
+              const diskPath = path.join(dataRoot, rel);
               if (!fs.existsSync(diskPath)) {
                 throw new Error("Missing built Cap\x27n Proto shard: " + diskPath);
               }
@@ -443,7 +468,7 @@ jobs:
                 throw new Error("Missing manifest entry for Cap\x27n Proto shard: " + rel);
               }
               const agRel = "agencies/" + fid + ".json";
-              const agPath = path.join("dist/client/data/v1", agRel);
+              const agPath = path.join(dataRoot, agRel);
               if (!fs.existsSync(agPath)) {
                 throw new Error("Missing agency report JSON: " + agPath);
               }
@@ -459,7 +484,7 @@ jobs:
               }
               for (const line of ag.lines) {
                 const lnRel = "lines/" + fid + "/" + line.lineSlug + ".json";
-                const lnPath = path.join("dist/client/data/v1", lnRel);
+                const lnPath = path.join(dataRoot, lnRel);
                 if (!fs.existsSync(lnPath)) {
                   throw new Error("Missing line report JSON: " + lnPath);
                 }
@@ -477,17 +502,24 @@ jobs:
               }
             }
             let foundWasm = false;
-            const walkServer = (dir) => {
+            const walkBundle = (dir) => {
               for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
                 const full = path.join(dir, e.name);
-                if (e.isDirectory()) walkServer(full);
+                if (e.isDirectory()) walkBundle(full);
                 else if (e.name.endsWith(".wasm") && e.name.includes("waitgrade_wasm")) foundWasm = true;
               }
             };
-            walkServer("dist/server");
-            if (!foundWasm) throw new Error("Missing waitgrade_wasm*.wasm bundle in dist/server/");
-            console.log("Verified asset-first, zero-KV, WASM, " + feedIds.length + " shards & " + totalLineReports + " line reports.");
+            walkBundle(bundleDir);
+            if (!foundWasm) throw new Error("Missing waitgrade_wasm*.wasm bundle in " + bundleDir);
+            const hasManifestWasm = Object.entries(wc.manifest?.modules || {}).some(
+              ([k, v]) => k.endsWith(".wasm") && k.includes("waitgrade_wasm") && v?.type === "wasm",
+            );
+            if (!hasManifestWasm) {
+              throw new Error("Missing waitgrade_wasm*.wasm module declaration in " + workerCfgPath);
+            }
+            console.log("Verified Build Output v1, asset-first, zero-KV, WASM, " + feedIds.length + " shards & " + totalLineReports + " line reports.");
           '
+          npx cf deploy --prebuilt --dry-run
 
       - name: Install Playwright & run Chromium E2E suite
         run: |
@@ -647,9 +679,10 @@ jobs:
 
       - name: Deploy Worker & static assets to Cloudflare
         env:
+          CF_SEND_TELEMETRY: 'false'
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy --config dist/server/wrangler.json
+        run: npx cf deploy --prebuilt
 
       - name: Purge Cloudflare edge cache
         env:
@@ -723,7 +756,7 @@ jobs:
             ' "$BASE" || return 1
             EXPECTED_FEEDS=$(node -e '
               const fs = require("node:fs");
-              const d = JSON.parse(fs.readFileSync("dist/client/data/v1/agencies.json", "utf8"));
+              const d = JSON.parse(fs.readFileSync(".cloudflare/output/v1/workers/default/assets/data/v1/agencies.json", "utf8"));
               if (!Array.isArray(d.feeds) || d.feeds.length === 0) process.exit(1);
               console.log(d.feeds.length);
             ') || return 1
