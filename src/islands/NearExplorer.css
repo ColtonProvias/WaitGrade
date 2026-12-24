@@ -177,4 +177,9 @@
     min-height: 44px;
     min-width: 44px;
   }
+
+  .near-sort-select {
+    max-width: 100%;
+    width: 100%;
+  }
 }
