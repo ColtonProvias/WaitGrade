@@ -56,3 +56,12 @@ verification workflow for all contributors and agents.
   default limit.
 - Avoid catch-all filenames (`utils`, `helpers`, `common`, `misc`, `shared`);
   use domain-specific names (enforced in CI).
+
+## Responsive CSS
+
+- Write desktop/mobile layout switches as mutually exclusive media queries so
+  they don't depend on stylesheet order in the bundle: desktop-only rules
+  (including `display: none` that hides mobile-only UI) in
+  `@media (min-width: 769px)`, mobile rules in `@media (max-width: 768px)`, and
+  desktop `24×24px` target-size rules in
+  `@media (min-width: 769px) and (pointer: fine)`.
