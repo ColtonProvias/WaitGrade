@@ -1793,10 +1793,8 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         f"{base_url}/explore?region=bay-area&agency=caltrain",
         wait_until="networkidle",
     )
-    agency_sel = page.locator('select[aria-label="Filter by agency"]')
-    assert agency_sel.input_value() == "caltrain", (
-        f"Expected ?agency=caltrain synced, got {agency_sel.input_value()!r}"
-    )
+    ag_btn = page.get_by_role("button", name="Agency (1)")
+    assert ag_btn.is_visible(), "Expected Agency (1) filter button"
     assert page.locator(".exp-results svg").count() >= 1, (
         "Expected WaitGrade badges on /explore station rows"
     )
@@ -1810,15 +1808,16 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     bway_slug = station_map["ussfo-bway"]
     bway_trips = page.locator(
         ".exp-desktop-only tbody tr",
-        has=page.locator(
-            f'a.explore-station-card[href="/station/{bway_slug}"]'
-        ),
+        has=page.locator(f'a[href="/station/{bway_slug}"]'),
     ).inner_text()
     assert "Weekends only" in bway_trips and "weekend" in bway_trips.lower(), (
         f"Expected 'Weekends only' on Broadway row, got {bway_trips!r}"
     )
     explore_search.fill("")
-    agency_sel.select_option("ALL")
+    ag_btn.click()
+    ag_menu = page.get_by_role("group", name="Agency options")
+    assert ag_menu.get_by_label("Caltrain").is_checked()
+    ag_menu.get_by_role("button", name="All / Clear").click()
     page.wait_for_function(
         "!window.location.search.includes('agency=')", timeout=10000
     )
