@@ -164,9 +164,17 @@
 }
 
 .exp-more-row {
+  align-items: center;
   display: flex;
-  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
   padding-top: 8px;
+}
+
+.exp-more-row .wg-export-bar {
+  margin-left: auto;
+  margin-top: 0;
 }
 
 .exp-empty {
@@ -211,10 +219,8 @@
   }
 
   .exp-seg-wrap {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
   .exp-seg-wrap .join-item {

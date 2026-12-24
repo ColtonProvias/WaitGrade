@@ -656,6 +656,8 @@ export function ExploreDirectory({
     (agencyFilter !== 'ALL' ? 1 : 0) +
     (sortBy !== 'trips' ? 1 : 0);
 
+  const remainingCount =
+    Math.max(poolTotal, filteredStations.length) - activeLimit;
   const liveStatus = hasInteracted
     ? `Showing ${shownStations.length} of ${filteredStations.length.toLocaleString()} matching stations.`
     : '';
@@ -839,52 +841,40 @@ export function ExploreDirectory({
             />
           </div>
         )}
-        {Math.max(poolTotal, filteredStations.length) > activeLimit && (
+        {(remainingCount > 0 || filteredStations.length > 0) && (
           <div class="exp-more-row">
-            <button
-              type="button"
-              onClick={() => {
-                setHasInteracted(true);
-                const prevLimit = activeLimit;
-                const totalAvailable = Math.max(
-                  poolTotal,
-                  filteredStations.length,
-                );
-                const nextLimit = prevLimit + SEARCH_PAGE_SIZE;
-                if (nextLimit >= totalAvailable) {
-                  pendingRevealStartRef.current = prevLimit;
-                }
-                if (isSearching) {
-                  setVisibleCount((n) => n + SEARCH_PAGE_SIZE);
-                } else {
-                  setBrowseLimit((n) => n + SEARCH_PAGE_SIZE);
-                }
-              }}
-              class="btn btn-outline btn-sm"
-            >
-              Load +
-              {Math.min(
-                SEARCH_PAGE_SIZE,
-                Math.max(poolTotal, filteredStations.length) - activeLimit,
-              )}{' '}
-              more (
-              {(
-                Math.max(poolTotal, filteredStations.length) - activeLimit
-              ).toLocaleString()}{' '}
-              remaining)
-            </button>
+            {remainingCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHasInteracted(true);
+                  if (SEARCH_PAGE_SIZE >= remainingCount) {
+                    pendingRevealStartRef.current = activeLimit;
+                  }
+                  if (isSearching) {
+                    setVisibleCount((n) => n + SEARCH_PAGE_SIZE);
+                  } else {
+                    setBrowseLimit((n) => n + SEARCH_PAGE_SIZE);
+                  }
+                }}
+                class="btn btn-outline btn-sm"
+              >
+                Load +{Math.min(SEARCH_PAGE_SIZE, remainingCount)} more (
+                {remainingCount.toLocaleString()} remaining)
+              </button>
+            )}
+            {filteredStations.length > 0 && (
+              <DataExportBar
+                items={[
+                  {
+                    format: 'csv',
+                    label: 'CSV',
+                    onClick: () => downloadDirectoryCsv(filteredStations),
+                  },
+                ]}
+              />
+            )}
           </div>
-        )}
-        {filteredStations.length > 0 && (
-          <DataExportBar
-            items={[
-              {
-                format: 'csv',
-                label: 'CSV',
-                onClick: () => downloadDirectoryCsv(filteredStations),
-              },
-            ]}
-          />
         )}
       </section>
 

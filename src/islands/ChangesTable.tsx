@@ -188,11 +188,13 @@ export function ChangesTable({
               </div>
             </div>
             <div class="chg-mcard-foot">
-              <GradeShiftCell
-                periodLabel={row.periodLabel}
-                before={row.before}
-                after={row.after}
-              />
+              {(row.before || row.after) && (
+                <GradeShiftCell
+                  periodLabel={row.periodLabel}
+                  before={row.before}
+                  after={row.after}
+                />
+              )}
               <button
                 type="button"
                 class="btn btn-outline btn-xs"

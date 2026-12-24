@@ -213,14 +213,15 @@
 }
 
 .chg-agency-link {
-  border-bottom: 1px dotted var(--wg-border-control);
   color: var(--ink-body);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--wg-border-control);
+  text-underline-offset: 2px;
 }
 
 .chg-agency-link:hover {
-  border-bottom-style: solid;
   color: var(--ink-strong);
+  text-decoration-color: var(--ink-strong);
 }
 
 .chg-entity-cell {
