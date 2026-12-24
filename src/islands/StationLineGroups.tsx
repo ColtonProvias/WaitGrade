@@ -1,9 +1,6 @@
 import {canonicalLineHref} from '../core/entity-links.js';
 import {modePillHtml} from '../design-system/icons.js';
-import {
-  type ResolvedServiceLine,
-  StationLineCard,
-} from './StationLineCard.tsx';
+import {type ResolvedServiceLine, StationLineCard} from './StationLineCard.tsx';
 
 /** Grouped station service lines under a single transit agency and mode. */
 export interface StationAgencyGroup {

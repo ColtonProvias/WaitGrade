@@ -5,7 +5,10 @@ import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {canonicalStationHref} from '../core/entity-links.js';
 import {buildLineStopsCsv, triggerFileDownload} from '../core/export.js';
-import {type LineViewFilter, selectVisibleLineStops} from '../core/scorecard.js';
+import {
+  type LineViewFilter,
+  selectVisibleLineStops,
+} from '../core/scorecard.js';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import type {
   CivicSubmissionLink,

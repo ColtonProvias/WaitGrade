@@ -184,10 +184,15 @@ export function AgenciesDirectory({
     const col = sort.col as AgencySortKey;
     return filtered.slice().sort((a, b) => {
       if (col === 'stations') {
-        return (a.stationCount - b.stationCount) * mul || a.name.localeCompare(b.name);
+        return (
+          (a.stationCount - b.stationCount) * mul ||
+          a.name.localeCompare(b.name)
+        );
       }
       if (col === 'routes') {
-        return (a.routeCount - b.routeCount) * mul || a.name.localeCompare(b.name);
+        return (
+          (a.routeCount - b.routeCount) * mul || a.name.localeCompare(b.name)
+        );
       }
       if (col === 'runs') {
         return (
@@ -257,10 +262,7 @@ export function AgenciesDirectory({
       renderCell: (feed) => (
         <span class="agd-mode-list">
           {feed.modes.map((m) => (
-            <span
-              key={m}
-              dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
-            />
+            <span key={m} dangerouslySetInnerHTML={{__html: modePillHtml(m)}} />
           ))}
         </span>
       ),

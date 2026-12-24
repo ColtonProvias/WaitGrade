@@ -30,7 +30,10 @@ import {
   loadRegionSearchStations,
 } from './client-index.js';
 import type {ResolvedBranch, ResolvedServiceLine} from './StationLineCard.tsx';
-import {StationLineGroups, groupStationServiceLines} from './StationLineGroups.tsx';
+import {
+  StationLineGroups,
+  groupStationServiceLines,
+} from './StationLineGroups.tsx';
 
 const AUTO_SHOW_ALL_THRESHOLD = 30;
 const INITIAL_COLLAPSED_COUNT = 20;
@@ -492,97 +495,97 @@ export function StationBoard({
 
       {/* Filter, View Mode & Sort Controls */}
       {showFilters && (
-      <div class="sb-controls">
-        <input
-          ref={searchInputRef}
-          type="search"
-          aria-label={`Filter destinations from ${station.name}`}
-          placeholder="Filter destinations, lines, or stations..."
-          value={search}
-          onInput={(e) => {
-            setHasInteracted(true);
-            setSearch((e.target as HTMLInputElement).value);
-          }}
-          class="input input-bordered input-sm sb-search-input"
-        />
-
-        {station.services.length > 1 && (
-          <FilterCheckboxDropdown
-            label="Services"
-            options={station.services.map((svc) => ({
-              value: svc.slug.toLowerCase(),
-              label: svc.name,
-              count: countsByService.get(svc.slug.toLowerCase()) ?? 0,
-            }))}
-            selected={selectedServices}
-            onChange={(next) => {
+        <div class="sb-controls">
+          <input
+            ref={searchInputRef}
+            type="search"
+            aria-label={`Filter destinations from ${station.name}`}
+            placeholder="Filter destinations, lines, or stations..."
+            value={search}
+            onInput={(e) => {
               setHasInteracted(true);
-              setSelectedServices(next);
-              setSelectedLineIds(new Set());
+              setSearch((e.target as HTMLInputElement).value);
             }}
+            class="input input-bordered input-sm sb-search-input"
           />
-        )}
 
-        {viewMode === 'lines' && operatorFilteredLines.length > 1 && (
-          <FilterCheckboxDropdown
-            label="Lines"
-            options={operatorFilteredLines.map((line) => ({
-              value: line.id,
-              label:
-                line.longName && line.longName !== line.shortName
-                  ? `${line.shortName} · ${line.longName}`
-                  : line.shortName,
-              swatchColor: line.color,
-            }))}
-            selected={selectedLineIds}
-            onChange={(next) => {
-              setHasInteracted(true);
-              setSelectedLineIds(next);
-              if (next.size > 0) {
-                setOpenLines((prev) => {
-                  const copy = {...prev};
-                  next.forEach((id) => {
-                    copy[id] = true;
+          {station.services.length > 1 && (
+            <FilterCheckboxDropdown
+              label="Services"
+              options={station.services.map((svc) => ({
+                value: svc.slug.toLowerCase(),
+                label: svc.name,
+                count: countsByService.get(svc.slug.toLowerCase()) ?? 0,
+              }))}
+              selected={selectedServices}
+              onChange={(next) => {
+                setHasInteracted(true);
+                setSelectedServices(next);
+                setSelectedLineIds(new Set());
+              }}
+            />
+          )}
+
+          {viewMode === 'lines' && operatorFilteredLines.length > 1 && (
+            <FilterCheckboxDropdown
+              label="Lines"
+              options={operatorFilteredLines.map((line) => ({
+                value: line.id,
+                label:
+                  line.longName && line.longName !== line.shortName
+                    ? `${line.shortName} · ${line.longName}`
+                    : line.shortName,
+                swatchColor: line.color,
+              }))}
+              selected={selectedLineIds}
+              onChange={(next) => {
+                setHasInteracted(true);
+                setSelectedLineIds(next);
+                if (next.size > 0) {
+                  setOpenLines((prev) => {
+                    const copy = {...prev};
+                    next.forEach((id) => {
+                      copy[id] = true;
+                    });
+                    return copy;
                   });
-                  return copy;
-                });
-              }
-            }}
-          />
-        )}
+                }
+              }}
+            />
+          )}
 
-        {hasServiceLines && (
-          <SegmentedControl
-            ariaLabel="Destination view mode"
-            options={[
-              {value: 'lines', label: 'By line'},
-              {value: 'list', label: 'All stops'},
-            ]}
-            value={viewMode}
-            onChange={(val) => {
-              setHasInteracted(true);
-              setViewMode(val as ViewMode);
-            }}
-          />
-        )}
+          {hasServiceLines && (
+            <SegmentedControl
+              ariaLabel="Destination view mode"
+              options={[
+                {value: 'lines', label: 'By line'},
+                {value: 'list', label: 'All stops'},
+              ]}
+              value={viewMode}
+              onChange={(val) => {
+                setHasInteracted(true);
+                setViewMode(val as ViewMode);
+              }}
+            />
+          )}
 
-        {viewMode === 'list' && (
-          <select
-            aria-label="Sort destinations"
-            value={sortBy}
-            onChange={(e) => {
-              setHasInteracted(true);
-              setSortBy((e.target as HTMLSelectElement).value as SortMode);
-            }}
-            class="select select-bordered select-sm"
-          >
-            <option value="default">Sort: Key hubs</option>
-            <option value="grade">Sort: Best grade</option>
-            <option value="duration">Sort: Shortest ride</option>
-            <option value="alpha">Sort: A–Z</option>
-          </select>
-        )}
-      </div>
+          {viewMode === 'list' && (
+            <select
+              aria-label="Sort destinations"
+              value={sortBy}
+              onChange={(e) => {
+                setHasInteracted(true);
+                setSortBy((e.target as HTMLSelectElement).value as SortMode);
+              }}
+              class="select select-bordered select-sm"
+            >
+              <option value="default">Sort: Key hubs</option>
+              <option value="grade">Sort: Best grade</option>
+              <option value="duration">Sort: Shortest ride</option>
+              <option value="alpha">Sort: A–Z</option>
+            </select>
+          )}
+        </div>
       )}
 
       {shouldLoadNetwork && indexStatus === 'error' && (

@@ -153,7 +153,6 @@ export function StationLineCard({
       <div
         key={`${line.id}__${isBefore ? 'b' : 'a'}__${branch.directionLabel}`}
       >
-
         {displayRows.map((row, rIdx) => {
           const tripKey = `${stationSlug}/${row.destSlug}`;
           const hasTripPage =

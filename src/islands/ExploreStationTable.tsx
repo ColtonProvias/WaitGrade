@@ -64,7 +64,8 @@ function resolveStationAgencyLinks(
   if (feedIds.length > 0) {
     for (const fid of feedIds) {
       const label = feedMeta?.[fid]?.name ?? fid;
-      const entityId = agencyEntityIds?.[fid] ?? agencyEntityIds?.[slugKey(fid)];
+      const entityId =
+        agencyEntityIds?.[fid] ?? agencyEntityIds?.[slugKey(fid)];
       const href = entityId ? `/agency/${encodeURIComponent(entityId)}` : null;
       const dedupeKey = href ?? label.toLowerCase();
       if (!seen.has(dedupeKey)) {
@@ -88,7 +89,11 @@ function resolveStationAgencyLinks(
   return links;
 }
 
-function AgencyLinksInline({items}: {readonly items: readonly AgencyLinkItem[]}) {
+function AgencyLinksInline({
+  items,
+}: {
+  readonly items: readonly AgencyLinkItem[];
+}) {
   if (items.length === 0) {
     return <span class="exp-muted">—</span>;
   }

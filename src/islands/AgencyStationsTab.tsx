@@ -92,7 +92,8 @@ export function AgencyStationsTab({
       <div class="ag-empty">
         <p class="ag-empty-title">No stations listed.</p>
         <p class="wg-muted">
-          Station-level pages are not available for {agencyName} in this snapshot.
+          Station-level pages are not available for {agencyName} in this
+          snapshot.
         </p>
       </div>
     );
@@ -175,14 +176,18 @@ export function AgencyStationsTab({
             },
           ]}
           emptyState={
-            <p class="ag-note">No stations matched &ldquo;{query.trim()}&rdquo;.</p>
+            <p class="ag-note">
+              No stations matched &ldquo;{query.trim()}&rdquo;.
+            </p>
           }
         />
       </div>
 
       <div class="ag-mobile-list wg-mcard-list">
         {sorted.length === 0 ? (
-          <p class="ag-note">No stations matched &ldquo;{query.trim()}&rdquo;.</p>
+          <p class="ag-note">
+            No stations matched &ldquo;{query.trim()}&rdquo;.
+          </p>
         ) : (
           sorted.map((st) => (
             <article key={st.slug} class="wg-mcard">

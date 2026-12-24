@@ -720,7 +720,9 @@ export function ExploreDirectory({
             <FilterCheckboxDropdown
               label="Agency"
               selected={
-                agencyFilter === 'ALL' ? new Set<string>() : new Set([agencyFilter])
+                agencyFilter === 'ALL'
+                  ? new Set<string>()
+                  : new Set([agencyFilter])
               }
               options={agencyOptions.map((ag) => ({
                 value: ag.slug,
@@ -729,7 +731,9 @@ export function ExploreDirectory({
               onChange={(next) => {
                 setHasInteracted(true);
                 const picked = Array.from(next);
-                setAgencyFilter(picked.length > 0 ? picked[picked.length - 1] : 'ALL');
+                setAgencyFilter(
+                  picked.length > 0 ? picked[picked.length - 1] : 'ALL',
+                );
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
               }}
