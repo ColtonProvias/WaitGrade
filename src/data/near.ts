@@ -1,3 +1,4 @@
+import {z} from 'zod/mini';
 import {SPEC_VERSION} from '../core/constants.js';
 import type {
   GeoBbox,
@@ -77,36 +78,50 @@ export function snapNearRadiusM(raw: string | null | undefined): number {
   return Math.round(clamped / NEAR_RADIUS_STEP_M) * NEAR_RADIUS_STEP_M;
 }
 
+function requiredParam(name: string) {
+  const error = `Missing required query parameter: ${name}`;
+  return z
+    .string({error})
+    .check(z.refine((value) => value.trim() !== '', {error}));
+}
+
+function coordinate(name: string, limit: number) {
+  const error = `Parameter ${name} must be a finite number in [-${limit}, ${limit}]`;
+  return z.coerce
+    .number({error})
+    .check(z.minimum(-limit, {error}), z.maximum(limit, {error}));
+}
+
+// Both coordinates must be present before either is range-checked, so a missing `lon`
+// is reported ahead of an invalid `lat`.
+const nearPresenceSchema = z.object({
+  lat: requiredParam('lat'),
+  lon: requiredParam('lon'),
+});
+const nearCoordinateSchema = z.object({
+  lat: coordinate('lat', 90),
+  lon: coordinate('lon', 180),
+});
+
 /**
  * Validates, quantizes (`~110 m`), and snaps query parameters for `GET /api/v1/near`.
  */
 export function parseNearQueryParams(params: URLSearchParams): ParsedNearQuery {
-  const rawLat = params.get('lat');
-  const rawLon = params.get('lon');
-  if (rawLat === null || rawLat.trim() === '') {
-    return {ok: false, error: 'Missing required query parameter: lat'};
+  const present = nearPresenceSchema.safeParse({
+    lat: params.get('lat'),
+    lon: params.get('lon'),
+  });
+  if (!present.success) {
+    return {ok: false, error: present.error.issues[0].message};
   }
-  if (rawLon === null || rawLon.trim() === '') {
-    return {ok: false, error: 'Missing required query parameter: lon'};
-  }
-  const parsedLat = Number(rawLat);
-  const parsedLon = Number(rawLon);
-  if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
-    return {
-      ok: false,
-      error: 'Parameter lat must be a finite number in [-90, 90]',
-    };
-  }
-  if (!Number.isFinite(parsedLon) || parsedLon < -180 || parsedLon > 180) {
-    return {
-      ok: false,
-      error: 'Parameter lon must be a finite number in [-180, 180]',
-    };
+  const coords = nearCoordinateSchema.safeParse(present.data);
+  if (!coords.success) {
+    return {ok: false, error: coords.error.issues[0].message};
   }
   return {
     ok: true,
-    lat: quantizeCoord3(parsedLat),
-    lon: quantizeCoord3(parsedLon),
+    lat: quantizeCoord3(coords.data.lat),
+    lon: quantizeCoord3(coords.data.lon),
     radiusM: snapNearRadiusM(params.get('radius_m')),
   };
 }
