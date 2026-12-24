@@ -72,7 +72,7 @@ fn monotonicity_guard_accepts_append_and_rejects_mutations() {
         id: id_a.clone(),
         kind: EntityKind::Station,
         name: "Union Station".to_string(),
-        region: Some(RegionId::Toronto),
+        region: Some(RegionId::parse("toronto").unwrap()),
         lat: Some(43.6456),
         lon: Some(-79.3806),
         aliases: vec![
@@ -90,7 +90,7 @@ fn monotonicity_guard_accepts_append_and_rejects_mutations() {
         id: id_b.clone(),
         kind: EntityKind::Line,
         name: "Line 1".to_string(),
-        region: Some(RegionId::Toronto),
+        region: Some(RegionId::parse("toronto").unwrap()),
         lat: None,
         lon: None,
         aliases: vec![EntityAlias {
@@ -118,7 +118,7 @@ fn monotonicity_guard_accepts_append_and_rejects_mutations() {
             id: id_c.clone(),
             kind: EntityKind::Station,
             name: "Spadina".to_string(),
-            region: Some(RegionId::Toronto),
+            region: Some(RegionId::parse("toronto").unwrap()),
             lat: Some(43.6673),
             lon: Some(-79.4038),
             aliases: vec![EntityAlias {
@@ -174,7 +174,7 @@ fn monotonicity_guard_accepts_append_and_rejects_mutations() {
             id: id_c,
             kind: EntityKind::Station,
             name: "Impostor".to_string(),
-            region: Some(RegionId::Toronto),
+            region: Some(RegionId::parse("toronto").unwrap()),
             lat: None,
             lon: None,
             aliases: vec![EntityAlias {
@@ -190,8 +190,8 @@ fn monotonicity_guard_accepts_append_and_rejects_mutations() {
     );
 
     // 6. Cap'n Proto round-trip preserves exact line/station state and excludes metros/agencies
-    valid_next.resolve_or_mint_metro(RegionId::Toronto, "toronto", "Toronto");
-    valid_next.resolve_or_mint_agency("ttc", "TTC", RegionId::Toronto, true);
+    valid_next.resolve_or_mint_metro(RegionId::parse("toronto").unwrap(), "toronto", "Toronto");
+    valid_next.resolve_or_mint_agency("ttc", "TTC", RegionId::parse("toronto").unwrap(), true);
     let bytes = valid_next.to_capnp_bytes().expect("serialize capnp");
     let (ver, reloaded) =
         EntityRegistry::from_capnp_bytes(&bytes, "roundtrip").expect("deserialize capnp");

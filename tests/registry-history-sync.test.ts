@@ -29,7 +29,9 @@ describe('Registry history backup & phased R2 publishing', () => {
       'feeds/bart.schedule.capnp.bin',
       'stations/ussfo-embr.json',
       'ids/0a.json',
-      'transfers.capnp.bin',
+      'locations/usoak.json',
+      'transfers/bay-area.capnp.bin',
+      'transfers/cross-region.capnp.bin',
     ]);
     expect(phases.hasMetaFile).toBe(true);
     expect(phases.pointerFiles).toEqual([
@@ -47,9 +49,11 @@ describe('Registry history backup & phased R2 publishing', () => {
       'geo/bay-area.places.json',
       'geo/bay-area.stops.json',
       'ids/0a.json',
+      'locations/usoak.json',
       'regions/bay-area.search.json',
       'stations/ussfo-embr.json',
-      'transfers.capnp.bin',
+      'transfers/bay-area.capnp.bin',
+      'transfers/cross-region.capnp.bin',
       'trips/a__b.json',
     ]);
 
@@ -88,7 +92,10 @@ describe('Registry history backup & phased R2 publishing', () => {
         'feed-state.json',
         'feeds/bart.schedule.capnp.bin',
         'ids/0a.json',
+        'locations/usoak.json',
         'stations/ussfo-embr.json',
+        'transfers/bay-area.capnp.bin',
+        'transfers/cross-region.capnp.bin',
       ],
       staleToDelete: [
         'stations/old.json',
@@ -116,8 +123,11 @@ describe('Registry history backup & phased R2 publishing', () => {
       events.indexOf('put:feeds/bart.schedule.capnp.bin'),
       events.indexOf('put:geo/bay-area.stops.json'),
       events.indexOf('put:ids/0a.json'),
+      events.indexOf('put:locations/usoak.json'),
       events.indexOf('put:regions/bay-area.search.json'),
       events.indexOf('put:stations/ussfo-embr.json'),
+      events.indexOf('put:transfers/bay-area.capnp.bin'),
+      events.indexOf('put:transfers/cross-region.capnp.bin'),
     );
     const backupIdx = events.indexOf(`put:${backupRel}`);
     const clientIndexIdx = events.indexOf('put:client-index.json');

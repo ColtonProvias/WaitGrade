@@ -26,6 +26,7 @@ import urllib.request
 
 from playwright import sync_api
 from verify_entity_routes import verify_entity_routes
+from verify_stations_api import verify_paginated_stations_api
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 _AXE_PATH = _REPO_ROOT / "node_modules" / "axe-core" / "axe.min.js"
@@ -496,14 +497,7 @@ def run_http_smoke(base_url: str) -> None:
                 f"Expected weekdayPeriods.evening in API response: {periods}"
             )
         if route == "/api/v1/stations":
-            station_count = len(data["stations"])
-            assert station_count >= 1500, (
-                f"Expected >= 1500 indexed stations, got {station_count}"
-            )
-            feed_meta = data.get("feedMeta", {})
-            assert len(feed_meta) == 47, (
-                f"Expected 47 feedMeta entries, got {len(feed_meta)}"
-            )
+            verify_paginated_stations_api(base_url, data, fetch)
         if route == "/api/v1/agencies":
             feeds = data.get("feeds", [])
             assert len(feeds) == 47, (
@@ -3393,22 +3387,28 @@ def verify_wave9_near_and_seo(
         f"Unexpected eager geo fetch on / load: {seen_urls}"
     )
 
-    # Typing >= 2 chars for non-featured station lazy-loads regional shards
+    # Typing >= 2 chars queries bounded /api/v1/stations
     orig_input = lazy_page.locator("#lookup-origin")
     orig_input.click()
-    orig_input.fill("Broadway")
+    with lazy_page.expect_response(
+        lambda r: "/api/v1/stations" in r.url and r.status == 200
+    ):
+        orig_input.fill("Broadway")
     lazy_page.wait_for_selector(
         "#lookup-origin-list button[role='option']", timeout=10000
     )
-    assert any(
-        "/data/v1/regions/bay-area.search.json" in u for u in seen_urls
-    ), "Expected lazy regional search shard fetch on non-featured query"
+    assert any("/api/v1/stations" in u for u in seen_urls), (
+        f"Expected /api/v1/stations fetch on query: {seen_urls}"
+    )
+    assert not any("/data/v1/regions/" in u for u in seen_urls), (
+        f"Unexpected regional search shard dump on home lookup: {seen_urls}"
+    )
     assert (
         lazy_page.locator(
             "#lookup-origin-list button[role='option']", has_text="Broadway"
         ).count()
         >= 1
-    ), "Expected non-featured 'Broadway' from lazy bay-area shard"
+    ), "Expected non-featured 'Broadway' from bounded station search API"
     lazy_ctx.close()
 
     # 2. Unified Station or place tab, lazy geo/index, GPS denial, submit

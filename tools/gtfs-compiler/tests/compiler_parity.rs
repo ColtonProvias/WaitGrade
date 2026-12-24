@@ -248,7 +248,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         url: None,
         name: "Mini Rail".to_string(),
         mode: ModeCode::Rail,
-        region: RegionId::BayArea,
+        region: RegionId::parse("bay-area").unwrap(),
         default_city: "San Francisco, CA".to_string(),
         default_locode: "USSFO".to_string(),
         tz_offset_min: -480,
@@ -407,9 +407,11 @@ fn compile_mini_gtfs_fixture_deterministic() {
         "EXP_FAST should overtake 1 slower local departure"
     );
 
+    let bay_area = RegionId::parse("bay-area").unwrap();
+    let japan = RegionId::parse("japan").unwrap();
     let mut region_meta = IndexMap::new();
     region_meta.insert(
-        RegionId::BayArea,
+        bay_area.clone(),
         RegionMetaConfig {
             label: "Bay Area".to_string(),
             country: "US".to_string(),
@@ -420,7 +422,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
     city_locode_map.insert("San Francisco, CA".to_string(), "USSFO".to_string());
 
     region_meta.insert(
-        RegionId::Japan,
+        japan.clone(),
         RegionMetaConfig {
             label: "Japan".to_string(),
             country: "JP".to_string(),
@@ -443,7 +445,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
             excluded_summary: "None".to_string(),
             excludes_local_bus: true,
         },
-        region: RegionId::Japan,
+        region: japan.clone(),
         stations: None,
         trips: None,
     };
@@ -465,7 +467,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
                     namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
                     value: "bay-area".to_string(),
                 }],
-                region: Some(RegionId::BayArea),
+                region: Some(bay_area.clone()),
                 lat: None,
                 lon: None,
             },
@@ -477,7 +479,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
                     namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
                     value: "japan".to_string(),
                 }],
-                region: Some(RegionId::Japan),
+                region: Some(japan.clone()),
                 lat: None,
                 lon: None,
             },
@@ -497,7 +499,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
                         value: "mini".to_string(),
                     },
                 ],
-                region: Some(RegionId::BayArea),
+                region: Some(bay_area),
                 lat: None,
                 lon: None,
             },
@@ -509,7 +511,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
                     namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
                     value: "curated-sample".to_string(),
                 }],
-                region: Some(RegionId::Japan),
+                region: Some(japan),
                 lat: None,
                 lon: None,
             },
@@ -793,10 +795,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     )
     .expect("run_compile from capnp-only shards");
     let map_capnp = collect_files_map(&out_capnp_only);
-    assert!(
-        map_capnp.contains_key("transfers.capnp.bin"),
-        "expected transfers.capnp.bin in compiled output"
-    );
+    assert!(!map_capnp.contains_key("transfers.capnp.bin"));
+    assert!(map_capnp.contains_key("transfers/cross-region.capnp.bin"));
     assert!(
         map_capnp.contains_key("registry.capnp.bin"),
         "expected registry.capnp.bin in compiled output"

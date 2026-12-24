@@ -270,7 +270,6 @@ jobs:
               "sitemap.xml",
               "index.html",
               "agencies/index.html",
-              "location/usoak/index.html",
               "about/index.html",
               "methodology/index.html",
               "terms/index.html",
@@ -283,12 +282,14 @@ jobs:
               "data/v1/agencies.json",
               "data/v1/agencies/caltrain.json",
               "data/v1/lines/caltrain/mainline.json",
+              "data/v1/locations/usoak.json",
               "data/v1/changelog.json",
               "data/v1/feed-routes.json",
               "data/v1/manifest.json",
               "data/v1/meta.json",
               "data/v1/registry.capnp.bin",
-              "data/v1/transfers.capnp.bin"
+              "data/v1/transfers/bay-area.capnp.bin",
+              "data/v1/transfers/cross-region.capnp.bin"
             ]) {
               const p = path.join(assetsDir, rel);
               if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
@@ -305,6 +306,7 @@ jobs:
             for (const shadowedRel of [
               "changes/index.html",
               "changes.xml",
+              "location/usoak/index.html",
             ]) {
               const shadowedPath = path.join(assetsDir, shadowedRel);
               if (fs.existsSync(shadowedPath)) {
@@ -350,6 +352,9 @@ jobs:
             if (fs.existsSync(path.join(dataRoot, "transfers.json"))) {
               throw new Error("Unexpected legacy transfers.json present");
             }
+            if (fs.existsSync(path.join(dataRoot, "transfers.capnp.bin"))) {
+              throw new Error("Unexpected monolithic transfers.capnp.bin present");
+            }
             const index = JSON.parse(fs.readFileSync(path.join(dataRoot, "index.json"), "utf8"));
             const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot, "manifest.json"), "utf8"));
             const sitemapXml = fs.readFileSync(path.join(assetsDir, "sitemap.xml"), "utf8");
@@ -390,8 +395,8 @@ jobs:
               if (!fs.existsSync(diskPath)) {
                 throw new Error("Missing region search file: " + diskPath);
               }
-              if (fs.statSync(diskPath).size > 400 * 1024) {
-                throw new Error("Region search file exceeds 400 KB cap: " + diskPath);
+              if (fs.statSync(diskPath).size > 8 * 1024 * 1024) {
+                throw new Error("Region search file exceeds 8 MB cap: " + diskPath);
               }
               if (!manifest.files[rel]) {
                 throw new Error("Missing manifest entry for region search file: " + rel);
@@ -435,6 +440,25 @@ jobs:
             const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
             if (meta.schemaVersion !== 3 || meta.idBucketCount !== 64) {
               throw new Error("Invalid meta.json schemaVersion or idBucketCount");
+            }
+            if (!Array.isArray(meta.transferRegions) || meta.transferRegions.length === 0) {
+              throw new Error("Missing transferRegions array in meta.json");
+            }
+            for (const tr of meta.transferRegions) {
+              const trRel = "transfers/" + tr + ".capnp.bin";
+              const trPath = path.join(dataRoot, trRel);
+              if (!fs.existsSync(trPath) || fs.statSync(trPath).size === 0) {
+                throw new Error("Missing or empty regional transfer file: " + trPath);
+              }
+              if (!manifest.files[trRel]) {
+                throw new Error("Missing manifest entry for regional transfer file: " + trRel);
+              }
+            }
+            if (!manifest.files["locations/usoak.json"]) {
+              throw new Error("Missing manifest entry for locations/usoak.json");
+            }
+            if (fs.existsSync(path.join(dataRoot, "locations/usamr.json"))) {
+              throw new Error("Unexpected omitted location JSON: locations/usamr.json");
             }
             for (let b = 0; b < 64; b++) {
               const bucketRel = "ids/" + b.toString(16).padStart(2, "0") + ".json";
@@ -891,7 +915,9 @@ jobs:
             echo "$DESIGN" | grep -q "WaitGrade Badge Generator" || return 1
             check_url "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
             check_url "${BASE}/data/v1/registry.capnp.bin" || return 1
-            check_url "${BASE}/data/v1/transfers.capnp.bin" || return 1
+            check_url "${BASE}/data/v1/transfers/bay-area.capnp.bin" || return 1
+            check_url "${BASE}/data/v1/transfers/cross-region.capnp.bin" || return 1
+            check_url "${BASE}/location/usoak" || return 1
             STAT=$(fetch_url "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
             node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT" || return 1
             TRIP=$(fetch_url "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv") || return 1

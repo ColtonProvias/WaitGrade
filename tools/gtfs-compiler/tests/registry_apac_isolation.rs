@@ -259,8 +259,9 @@ fn apac_cjk_homophones_and_multi_operator_complex_preserve_distinct_ids() {
     .unwrap();
 
     let mut region_meta = IndexMap::new();
+    let japan = RegionId::parse("japan").unwrap();
     region_meta.insert(
-        RegionId::Japan,
+        japan.clone(),
         RegionMetaConfig {
             label: "Japan".to_string(),
             country: "JP".to_string(),
@@ -275,8 +276,8 @@ fn apac_cjk_homophones_and_multi_operator_complex_preserve_distinct_ids() {
         region_meta,
         city_locode_map,
         feeds: vec![
-            make_test_feed_cfg("jr-east", "JR East", RegionId::Japan, "Tokyo", "JPTYO"),
-            make_test_feed_cfg("odakyu", "Odakyu", RegionId::Japan, "Tokyo", "JPTYO"),
+            make_test_feed_cfg("jr-east", "JR East", japan.clone(), "Tokyo", "JPTYO"),
+            make_test_feed_cfg("odakyu", "Odakyu", japan, "Tokyo", "JPTYO"),
         ],
         regions: Vec::new(),
         curated: Vec::new(),

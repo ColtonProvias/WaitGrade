@@ -1,18 +1,18 @@
-import {useEffect, useState} from 'preact/hooks';
+import {useEffect, useRef, useState} from 'preact/hooks';
 import type {GeoIndex, GeoPlaceEntry} from '../core/types.js';
 import {
   type LookupStationOption,
   inferGeoRegionsForQuery,
-  loadAllRegionSearchStations,
   loadClientSiteIndex,
   loadGeoIndex,
   loadGeoPlaces,
   loadRegionSearchStations,
   mergeLookupStations,
+  searchStationsApi,
 } from './client-index.js';
 import {type LookupTripPair, mergeGeoPlaces} from './trip-lookup-state.js';
 
-/** Options controlling lazy client-index, search-shard, and geo gazetteer loading. */
+/** Options controlling lazy client-index, bounded API search, and geo gazetteer loading. */
 export interface UseLookupDataOptions {
   readonly initialStations: readonly LookupStationOption[];
   readonly initialTrips: readonly LookupTripPair[];
@@ -22,11 +22,33 @@ export interface UseLookupDataOptions {
   readonly originRegion?: string;
   readonly isUnifiedTabActive: boolean;
   readonly unifiedQuery: string;
+  readonly searchQuery?: string;
+}
+
+/** Picks the currently active lookup search text across unified, origin, and destination fields. */
+export function pickLookupSearchQuery(
+  isUnified: boolean,
+  unified: string,
+  originEditing: boolean,
+  origin: string,
+  destEditing: boolean,
+  dest: string,
+): string {
+  if (isUnified) {
+    return unified;
+  }
+  if (originEditing) {
+    return origin;
+  }
+  if (destEditing) {
+    return dest;
+  }
+  return origin.trim().length >= 2 ? origin : dest;
 }
 
 /**
- * Manages lazy loading and caching of the client station index, regional search shards,
- * and geo gazetteer files (loaded only when the unified `Station or place` tab is requested).
+ * Manages lazy loading and caching of the client station index, bounded Worker station search,
+ * single-region shards, and geo gazetteer files.
  */
 export function useLookupData({
   initialStations,
@@ -37,6 +59,7 @@ export function useLookupData({
   originRegion,
   isUnifiedTabActive,
   unifiedQuery,
+  searchQuery,
 }: UseLookupDataOptions) {
   const [allStations, setAllStations] =
     useState<readonly LookupStationOption[]>(initialStations);
@@ -52,13 +75,14 @@ export function useLookupData({
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
   const [indexAttempt, setIndexAttempt] = useState(0);
-  const [shardsLoaded, setShardsLoaded] = useState(false);
-  const [failedShardAttempt, setFailedShardAttempt] = useState(-1);
 
   const [geoIndex, setGeoIndex] = useState<GeoIndex | null>(null);
   const [geoRequested, setGeoRequested] = useState(false);
   const [geoPlaces, setGeoPlaces] = useState<readonly GeoPlaceEntry[]>([]);
   const [loadedPlaceRegions, setLoadedPlaceRegions] = useState<string[]>([]);
+  const lastFetchedQueryRef = useRef<string>('');
+
+  const activeQuery = (searchQuery ?? unifiedQuery).trim();
 
   useEffect(() => {
     if (initialFeedGraph) {
@@ -107,35 +131,39 @@ export function useLookupData({
     if (
       typeof window === 'undefined' ||
       !shouldLoadAllShards ||
-      shardsLoaded ||
-      failedShardAttempt === indexAttempt
+      activeQuery.length < 2 ||
+      lastFetchedQueryRef.current === activeQuery.toLowerCase()
     ) {
       return;
     }
-    let active = true;
-    void loadAllRegionSearchStations().then((loaded) => {
-      if (!active) {
-        return;
-      }
-      if (loaded && loaded.length > 0) {
-        setAllStations((prev) => mergeLookupStations(prev, loaded));
-        setShardsLoaded(true);
-      } else {
-        setFailedShardAttempt(indexAttempt);
-      }
-    });
+    const controller = new AbortController();
+    const qNorm = activeQuery.toLowerCase();
+    const timer = window.setTimeout(() => {
+      void searchStationsApi(
+        {q: activeQuery, limit: 25},
+        {signal: controller.signal},
+      ).then((res) => {
+        if (controller.signal.aborted || !res) {
+          return;
+        }
+        lastFetchedQueryRef.current = qNorm;
+        if (res.stations.length > 0) {
+          setAllStations((prev) => mergeLookupStations(prev, res.stations));
+        }
+      });
+    }, 100);
     return () => {
-      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [shouldLoadAllShards, shardsLoaded, indexAttempt, failedShardAttempt]);
+  }, [shouldLoadAllShards, activeQuery, indexAttempt]);
 
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
       !originRegion ||
       originRegion === 'japan' ||
-      originRegion === 'national' ||
-      shardsLoaded
+      originRegion === 'national'
     ) {
       return;
     }
@@ -148,7 +176,7 @@ export function useLookupData({
     return () => {
       active = false;
     };
-  }, [originRegion, shardsLoaded]);
+  }, [originRegion]);
 
   const ensureGeoIndexLoaded = () => {
     if (typeof window === 'undefined' || geoIndex || geoRequested) {
@@ -221,17 +249,26 @@ export function useLookupData({
     };
   }, [isUnifiedTabActive, geoIndex, unifiedQuery, loadedPlaceRegions]);
 
-  const ensureAllShardsLoaded = async (): Promise<
-    readonly LookupStationOption[]
-  > => {
-    if (shardsLoaded) {
-      return allStations;
-    }
-    const loaded = await loadAllRegionSearchStations();
-    if (loaded && loaded.length > 0) {
-      const merged = mergeLookupStations(allStations, loaded);
+  const ensureAllShardsLoaded = async (
+    queryOverride?: string,
+  ): Promise<readonly LookupStationOption[]> => {
+    const q = (queryOverride ?? activeQuery).trim();
+    const res = await searchStationsApi(
+      q.length >= 2
+        ? {q, limit: 25}
+        : {
+            region:
+              originRegion &&
+              originRegion !== 'national' &&
+              originRegion !== 'japan'
+                ? originRegion
+                : undefined,
+            limit: 50,
+          },
+    );
+    if (res && res.stations.length > 0) {
+      const merged = mergeLookupStations(allStations, res.stations);
       setAllStations(merged);
-      setShardsLoaded(true);
       return merged;
     }
     return allStations;
