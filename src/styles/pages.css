@@ -307,21 +307,35 @@
     size: letter;
   }
 
+  html,
   body {
+    display: block;
     font-size: 8.5px;
+    height: auto;
     line-height: 1.18;
+    min-height: 0;
   }
 
+  body .calm-nav,
   body .crumb,
   body .no-print,
   body .site-footer,
   body .trip-lookup-bar-band,
   body .share-drawer,
+  body .trip-tiers-block,
+  body .trip-day-switch,
+  body .sim-preset-controls,
+  body .sim-actions-bar,
+  body .planner-target-chevron,
   body .trip-periods-details,
   body .trip-compare-block,
   body .trip-footer-links,
   body .trip-quick-actions {
     display: none;
+  }
+
+  body .trip-answer-card {
+    break-inside: auto;
   }
 
   body .trip-body-wrap,
@@ -347,6 +361,11 @@
     gap: 2px;
     margin-top: 2px;
     padding-top: 2px;
+  }
+
+  body .has-active-sim .trip-improvement-cue,
+  body .has-active-sim .trip-sched-section {
+    display: none;
   }
 
   body .trip-lifestyle-card {

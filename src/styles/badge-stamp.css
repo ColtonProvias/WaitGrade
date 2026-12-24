@@ -267,3 +267,17 @@
   flex: 0 0 34px;
   width: 34px;
 }
+
+@media print {
+  .print-brief-masthead {
+    align-items: center;
+    border-bottom: 2px solid #0b0d10;
+    display: flex;
+    font-size: 0.625rem;
+    font-weight: 700;
+    gap: 10px;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    padding-bottom: 3px;
+  }
+}
