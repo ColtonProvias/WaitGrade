@@ -37,7 +37,7 @@ const GRADE_TICK_TOP_Y: Record<'A' | 'B' | 'C' | 'D' | 'F', number> = {
 function renderNightShadePattern(patId: string): string {
   return (
     `<defs><pattern id="${patId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">` +
-    `<rect width="6" height="6" fill="#F3F4F6"/><line x1="0" y1="0" x2="0" y2="6" stroke="#CFD4DC" stroke-width="2"/>` +
+    `<rect width="6" height="6" fill="var(--wg-none-bg, #F3F4F6)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--wg-none-border, #CFD4DC)" stroke-width="2"/>` +
     `</pattern></defs>`
   );
 }
@@ -47,7 +47,7 @@ function renderHourAxisLabels(xm: (m: number) => number): string {
   for (let hr = 0; hr <= 24; hr += 3) {
     const xh = xm(hr * 60);
     const anc = hr === 0 ? 'start' : hr === 24 ? 'end' : 'middle';
-    hrs += `<text x="${xh.toFixed(1)}" y="59" font-size="11" font-weight="700" fill="#475569" text-anchor="${anc}" class="mono">${String(hr).padStart(2, '0')}:00</text>`;
+    hrs += `<text x="${xh.toFixed(1)}" y="59" font-size="11" font-weight="700" fill="var(--ink-muted, #4B5563)" text-anchor="${anc}" class="mono">${String(hr).padStart(2, '0')}:00</text>`;
   }
   return hrs;
 }
@@ -90,9 +90,9 @@ export function riderScheduleBarSvg(
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="svg-fluid" role="img" aria-label="No ${xmlEsc(nouns.plural)} scheduled over 24 hours">` +
       shadeDefs +
-      `<rect x="${pl}" y="10" width="${pw}" height="32" fill="url(#${patId})" stroke="#0B0D10" stroke-width="1.6"/>` +
-      `<rect x="${(w / 2 - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
-      `<text x="${w / 2}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">${xmlEsc(noTodayText)}</text>` +
+      `<rect x="${pl}" y="10" width="${pw}" height="32" fill="url(#${patId})" stroke="var(--wg-rule, #374151)" stroke-width="1.6"/>` +
+      `<rect x="${(w / 2 - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="var(--bg-card, #FFFFFF)" stroke="var(--wg-hairline, #D8DCE2)" stroke-width="0.9"/>` +
+      `<text x="${w / 2}" y="29.5" font-size="10.5" font-weight="700" fill="var(--ink-muted, #4B5563)" text-anchor="middle" class="mono">${xmlEsc(noTodayText)}</text>` +
       `${hrs}</svg>`
     );
   }
@@ -175,7 +175,11 @@ export function riderScheduleBarSvg(
       }
       const grade = opts?.tier ? gradeForHEff(effGap, opts.tier) : null;
       const tickColor =
-        grade === 'C' ? '#B47800' : grade ? GRADE_META[grade].bg : color;
+        grade === 'C'
+          ? 'var(--wg-c-tick, #B47800)'
+          : grade
+            ? `var(--wg-${grade.toLowerCase()}-bg, ${GRADE_META[grade].bg})`
+            : color;
       const tickY1 = grade ? GRADE_TICK_TOP_Y[grade] : 13;
       const title = grade
         ? `${fmtHhmm(d)} · ${Math.round(effGap)}m gap (Grade ${grade})`
@@ -200,8 +204,8 @@ export function riderScheduleBarSvg(
   const pillSvg =
     shadeRects.length > 0
       ? `<g class="sched-gap-pill">` +
-        `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>` +
-        `<text x="${pillCx.toFixed(1)}" y="29.5" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle" class="mono">${xmlEsc(noGapText)}</text>` +
+        `<rect x="${(pillCx - pillW / 2).toFixed(1)}" y="17" width="${pillW.toFixed(1)}" height="18" rx="0" fill="var(--bg-card, #FFFFFF)" stroke="var(--wg-hairline, #D8DCE2)" stroke-width="0.9"/>` +
+        `<text x="${pillCx.toFixed(1)}" y="29.5" font-size="10.5" font-weight="700" fill="var(--ink-muted, #4B5563)" text-anchor="middle" class="mono">${xmlEsc(noGapText)}</text>` +
         `</g>`
       : '';
 
@@ -214,7 +218,7 @@ export function riderScheduleBarSvg(
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="svg-fluid" role="img" aria-label="${xmlEsc(ariaSummary)}">` +
     shadeDefs +
-    `<rect x="${pl}" y="10" width="${pw}" height="32" fill="#FFFFFF" stroke="#0B0D10" stroke-width="1.6"/>` +
+    `<rect x="${pl}" y="10" width="${pw}" height="32" fill="var(--bg-card, #FFFFFF)" stroke="var(--wg-rule, #374151)" stroke-width="1.6"/>` +
     `${shadesSvg}${ticks}${pillSvg}${hrs}</svg>`
   );
 }

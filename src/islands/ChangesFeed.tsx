@@ -16,7 +16,10 @@ import type {
   RegionId,
   StationChangeEvent,
 } from '../core/types.js';
+import {DataExportBar} from '../components/ui/DataExportBar.tsx';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
 import {renderGradeTileHtml} from '../design-system/grade-tile.js';
+import './ChangesFeed.css';
 
 /** Minimal agency metadata entry passed to {@link ChangesFeed}. */
 export interface ChangesFeedOption {
@@ -681,14 +684,48 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
     setLiveStatus('Exported WaitGrade changelog CSV.');
   };
 
+  const renderCardFoot = (
+    id: string,
+    citation: string,
+    feedIds: readonly string[],
+  ) => (
+    <div class="changes-card-foot">
+      <div class="changes-card-agencies">
+        {feedIds.map((fid) => (
+          <a
+            key={fid}
+            href={
+              fid === 'curated'
+                ? '/agencies#curated-benchmarks'
+                : `/agencies#${fid}`
+            }
+            class="link changes-agency-link"
+          >
+            {feedNameById.get(fid) ?? fid}
+          </a>
+        ))}
+      </div>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        onClick={() => handleCopyCitation(id, citation)}
+      >
+        {copiedId === id ? 'Copied citation ✓' : 'Copy citation'}
+      </button>
+    </div>
+  );
+
   const renderCorridorCard = (c: CorridorChangeEvent) => {
     const badge = kindBadgeMeta(c.kind);
-    const periodLabel = c.period === 'wd' ? 'WD' : 'WE';
+    const periodLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
     const deltaText = formatDeltaHEff(c.deltaHEff);
     const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${c.date}, ${c.trigger}), ${c.operators.join(' & ')} ${c.originName} → ${c.destName} changed ${periodLabel} ${c.before} → ${c.after}${c.prevHEff !== null && c.nextHEff !== null ? ` (~${c.prevHEff.toFixed(1)}m → ~${c.nextHEff.toFixed(1)}m eff., ${c.driverDay})` : ''}${c.prevDate && c.nextDate ? ` [GTFS ${c.prevDate} → ${c.nextDate}]` : ''}. Source: ${SITE_ORIGIN}/trip/${c.tripSlug}`;
 
     return (
-      <article key={c.id} class="web-card changes-event-card">
+      <article
+        key={c.id}
+        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
+      >
         <div class="changes-card-top">
           <div class="changes-card-badges">
             <span class={`changes-kind-pill is-${badge.tone}`}>
@@ -702,9 +739,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           <GradePair before={c.before} after={c.after} />
         </div>
 
-        <div class="changes-card-main">
+        <div class="wg-stack wg-stack--sm">
           <h3 class="changes-card-title">
-            <a href={`/trip/${c.tripSlug}`} class="changes-card-link">
+            <a href={`/trip/${c.tripSlug}`} class="link changes-card-link">
               {c.originName} <span aria-hidden="true">→</span> {c.destName}
             </a>
           </h3>
@@ -724,42 +761,22 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </div>
         </div>
 
-        <div class="changes-card-foot">
-          <div class="changes-card-agencies">
-            {c.feedIds.map((fid) => (
-              <a
-                key={fid}
-                href={
-                  fid === 'curated'
-                    ? '/agencies#curated-benchmarks'
-                    : `/agencies#${fid}`
-                }
-                class="changes-agency-link"
-              >
-                {feedNameById.get(fid) ?? fid}
-              </a>
-            ))}
-          </div>
-          <button
-            type="button"
-            class="changes-copy-btn"
-            onClick={() => handleCopyCitation(c.id, citation)}
-          >
-            {copiedId === c.id ? 'Copied citation ✓' : 'Copy citation'}
-          </button>
-        </div>
+        {renderCardFoot(c.id, citation, c.feedIds)}
       </article>
     );
   };
 
   const renderStationCard = (s: StationChangeEvent) => {
     const badge = kindBadgeMeta(s.kind);
-    const periodLabel = s.period === 'we' ? 'WE' : 'WD';
+    const periodLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
     const deltaText = formatDeltaHEff(s.deltaHEff);
     const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} changed ${periodLabel} ${s.before ?? '—'} → ${s.after ?? '—'}${s.prevHEff !== null && s.prevHEff !== undefined && s.nextHEff !== null && s.nextHEff !== undefined ? ` (~${s.prevHEff.toFixed(1)}m → ~${s.nextHEff.toFixed(1)}m eff., ${s.driverDay ?? 'weekday'})` : ''}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
 
     return (
-      <article key={s.id} class="web-card changes-event-card">
+      <article
+        key={s.id}
+        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
+      >
         <div class="changes-card-top">
           <div class="changes-card-badges">
             <span class={`changes-kind-pill is-${badge.tone}`}>
@@ -773,9 +790,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           )}
         </div>
 
-        <div class="changes-card-main">
+        <div class="wg-stack wg-stack--sm">
           <h3 class="changes-card-title">
-            <a href={`/station/${s.slug}`} class="changes-card-link">
+            <a href={`/station/${s.slug}`} class="link changes-card-link">
               {s.name}
             </a>
           </h3>
@@ -799,30 +816,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </div>
         </div>
 
-        <div class="changes-card-foot">
-          <div class="changes-card-agencies">
-            {s.feedIds.map((fid) => (
-              <a
-                key={fid}
-                href={
-                  fid === 'curated'
-                    ? '/agencies#curated-benchmarks'
-                    : `/agencies#${fid}`
-                }
-                class="changes-agency-link"
-              >
-                {feedNameById.get(fid) ?? fid}
-              </a>
-            ))}
-          </div>
-          <button
-            type="button"
-            class="changes-copy-btn"
-            onClick={() => handleCopyCitation(s.id, citation)}
-          >
-            {copiedId === s.id ? 'Copied citation ✓' : 'Copy citation'}
-          </button>
-        </div>
+        {renderCardFoot(s.id, citation, s.feedIds)}
       </article>
     );
   };
@@ -840,7 +834,10 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
     const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${l.date}, ${l.trigger}), ${title}: ${detail}. Source: ${SITE_ORIGIN}/agencies#${l.feedId}`;
 
     return (
-      <article key={l.id} class="web-card changes-event-card">
+      <article
+        key={l.id}
+        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
+      >
         <div class="changes-card-top">
           <div class="changes-card-badges">
             <span class={`changes-kind-pill is-${badge.tone}`}>
@@ -851,9 +848,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </div>
         </div>
 
-        <div class="changes-card-main">
+        <div class="wg-stack wg-stack--sm">
           <h3 class="changes-card-title">
-            <a href={`/agencies#${l.feedId}`} class="changes-card-link">
+            <a href={`/agencies#${l.feedId}`} class="link changes-card-link">
               {title}
             </a>
           </h3>
@@ -865,20 +862,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </div>
         </div>
 
-        <div class="changes-card-foot">
-          <div class="changes-card-agencies">
-            <a href={`/agencies#${l.feedId}`} class="changes-agency-link">
-              {l.feedName}
-            </a>
-          </div>
-          <button
-            type="button"
-            class="changes-copy-btn"
-            onClick={() => handleCopyCitation(l.id, citation)}
-          >
-            {copiedId === l.id ? 'Copied citation ✓' : 'Copy citation'}
-          </button>
-        </div>
+        {renderCardFoot(l.id, citation, [l.feedId])}
       </article>
     );
   };
@@ -889,7 +873,10 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
     const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${h.date}, ${h.trigger}), ${h.title}: ${h.subtitle}. Source: ${SITE_ORIGIN}${h.href}`;
 
     return (
-      <article key={h.id} class="web-card changes-event-card">
+      <article
+        key={h.id}
+        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
+      >
         <div class="changes-card-top">
           <div class="changes-card-badges">
             <span class={`changes-kind-pill is-${badge.tone}`}>
@@ -903,9 +890,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           )}
         </div>
 
-        <div class="changes-card-main">
+        <div class="wg-stack wg-stack--sm">
           <h3 class="changes-card-title">
-            <a href={h.href} class="changes-card-link">
+            <a href={h.href} class="link changes-card-link">
               {h.title}
             </a>
           </h3>
@@ -915,46 +902,23 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </div>
         </div>
 
-        <div class="changes-card-foot">
-          <div class="changes-card-agencies">
-            {h.feedIds.map((fid) => (
-              <a
-                key={fid}
-                href={
-                  fid === 'curated'
-                    ? '/agencies#curated-benchmarks'
-                    : `/agencies#${fid}`
-                }
-                class="changes-agency-link"
-              >
-                {feedNameById.get(fid) ?? fid}
-              </a>
-            ))}
-          </div>
-          <button
-            type="button"
-            class="changes-copy-btn"
-            onClick={() => handleCopyCitation(h.id, citation)}
-          >
-            {copiedId === h.id ? 'Copied citation ✓' : 'Copy citation'}
-          </button>
-        </div>
+        {renderCardFoot(h.id, citation, h.feedIds)}
       </article>
     );
   };
 
   return (
-    <div class="changes-feed">
+    <div class="wg-stack wg-stack--lg">
       <div class="sr-only" aria-live="polite" aria-atomic="true">
         {liveStatus}
       </div>
 
       {/* Quiet Trust Header */}
       <section
-        class="web-card changes-trust-bar"
+        class="wg-panel wg-panel--compact changes-trust-bar"
         aria-label="Verification status and 7-day summary"
       >
-        <div class="changes-trust-meta">
+        <div class="wg-stack wg-stack--sm">
           <div class="changes-trust-line">
             <span class="changes-verified-dot" aria-hidden="true" />
             <span>
@@ -968,110 +932,73 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
               <strong>{liveData.feedsCheckedCount}</strong> schedules checked
             </span>
           </div>
-          <div class="mono changes-summary-pills">
-            <span class="changes-summary-pill">
-              <strong>{displaySummary.upgrades}</strong>{' '}
+          <div class="mono changes-summary-row">
+            <span>
+              <strong class="changes-summary-num">
+                {displaySummary.upgrades}
+              </strong>{' '}
               {displaySummary.upgrades === 1 ? 'upgrade' : 'upgrades'}
             </span>
-            <span class="changes-summary-pill">
-              <strong>{displaySummary.downgrades}</strong>{' '}
+            <span>
+              <strong class="changes-summary-num">
+                {displaySummary.downgrades}
+              </strong>{' '}
               {displaySummary.downgrades === 1 ? 'downgrade' : 'downgrades'}
             </span>
-            <span class="changes-summary-pill">
-              <strong>{displaySummary.coverageChanges}</strong>{' '}
+            <span>
+              <strong class="changes-summary-num">
+                {displaySummary.coverageChanges}
+              </strong>{' '}
               {displaySummary.coverageChanges === 1
                 ? 'service removal'
                 : 'service removals'}
             </span>
           </div>
         </div>
-
-        <div class="changes-trust-actions">
-          <a
-            href="/changes.xml"
-            class="soft-chip chip-action changes-action-btn"
-          >
-            Atom / RSS
-          </a>
-          <a
-            href="/api/v1/changes"
-            class="soft-chip chip-action changes-action-btn"
-          >
-            JSON API
-          </a>
-          <button
-            type="button"
-            class="soft-chip chip-action changes-action-btn"
-            onClick={handleExportCsv}
-          >
-            Export CSV
-          </button>
-        </div>
       </section>
 
       {/* URL-Synced Filters */}
       <section
-        class="web-card changes-controls"
+        class="wg-panel wg-panel--compact wg-stack"
         aria-label="Filter changelog events"
       >
-        <div class="agencies-control-block">
-          <span class="agencies-control-label" id="changes-region-label">
+        <div class="wg-stack wg-stack--sm">
+          <span class="wg-field-label" id="changes-region-label">
             Metro or network
           </span>
-          <div
-            class="changes-region-rail"
-            role="group"
-            aria-labelledby="changes-region-label"
-          >
-            <button
-              type="button"
-              class={`agency-chip${regionFilter === 'ALL' ? ' is-active' : ''}`}
-              aria-pressed={regionFilter === 'ALL'}
-              onClick={() => {
-                setRegionFilter('ALL');
+          <SegmentedControl
+            ariaLabel="Metro or network"
+            className="changes-seg-wrap"
+            value={regionFilter}
+            options={[
+              {value: 'ALL', label: 'All metros'},
+              ...activeRegions.map((reg) => ({
+                value: reg.id,
+                label: reg.label,
+              })),
+            ]}
+            onChange={(next) => {
+              setRegionFilter(next);
+              if (
+                next !== 'ALL' &&
+                agencyFilter !== 'ALL' &&
+                !feeds.some((f) => f.id === agencyFilter && f.region === next)
+              ) {
                 setAgencyFilter('ALL');
-              }}
-            >
-              All metros
-            </button>
-            {activeRegions.map((reg) => {
-              const active = regionFilter === reg.id;
-              return (
-                <button
-                  key={reg.id}
-                  type="button"
-                  class={`agency-chip${active ? ' is-active' : ''}`}
-                  aria-pressed={active}
-                  onClick={() => {
-                    const next = regionFilter === reg.id ? 'ALL' : reg.id;
-                    setRegionFilter(next);
-                    if (
-                      next !== 'ALL' &&
-                      agencyFilter !== 'ALL' &&
-                      !feeds.some(
-                        (f) => f.id === agencyFilter && f.region === next,
-                      )
-                    ) {
-                      setAgencyFilter('ALL');
-                    }
-                  }}
-                >
-                  {reg.label}
-                </button>
-              );
-            })}
-          </div>
+              }
+            }}
+          />
         </div>
 
         <div class="changes-filter-row">
-          <div class="changes-select-wrap">
-            <label for="changes-agency-select" class="agencies-control-label">
+          <div class="wg-stack wg-stack--sm">
+            <label for="changes-agency-select" class="wg-field-label">
               Agency
             </label>
             <select
               id="changes-agency-select"
               aria-label="Filter by agency"
-              class="changes-select"
+              class="select select-bordered select-sm"
               value={agencyFilter}
               onChange={(e) => setAgencyFilter(e.currentTarget.value)}
             >
@@ -1087,15 +1014,15 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
             </select>
           </div>
 
-          <div class="agencies-search-wrap">
-            <label for="changes-search-input" class="agencies-control-label">
+          <div class="wg-stack wg-stack--sm">
+            <label for="changes-search-input" class="wg-field-label">
               Search route, station, or line
             </label>
-            <div class="agencies-search-box">
+            <div class="changes-search-box">
               <input
                 id="changes-search-input"
                 type="search"
-                class="agencies-search-input"
+                class="input input-bordered input-sm"
                 value={query}
                 placeholder="e.g. BART, Caltrain, Millbrae, Red Line..."
                 onInput={(e) => setQuery(e.currentTarget.value)}
@@ -1103,11 +1030,11 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
               {query.length > 0 && (
                 <button
                   type="button"
-                  class="agencies-search-clear"
+                  class="btn btn-ghost btn-sm"
                   aria-label="Clear changelog search"
                   onClick={() => setQuery('')}
                 >
-                  <span aria-hidden="true">×</span>
+                  Clear
                 </button>
               )}
             </div>
@@ -1115,69 +1042,41 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         </div>
 
         <div class="changes-pill-groups">
-          <div class="agencies-control-block">
-            <span class="agencies-control-label" id="changes-dir-label">
+          <div class="wg-stack wg-stack--sm">
+            <span class="wg-field-label" id="changes-dir-label">
               Direction
             </span>
-            <div
-              class="changes-chip-rail"
-              role="group"
-              aria-labelledby="changes-dir-label"
-            >
-              {DIR_OPTIONS.map((opt) => {
-                const active = dirFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    class={`agency-chip${active ? ' is-active' : ''}`}
-                    aria-pressed={active}
-                    onClick={() =>
-                      setDirFilter((prev) =>
-                        prev === opt.id && opt.id !== 'all' ? 'all' : opt.id,
-                      )
-                    }
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              ariaLabel="Direction"
+              className="changes-seg-wrap"
+              value={dirFilter}
+              options={DIR_OPTIONS.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
+              onChange={(next) => setDirFilter(next as DirectionFilter)}
+            />
           </div>
 
-          <div class="agencies-control-block">
-            <span class="agencies-control-label" id="changes-type-label">
+          <div class="wg-stack wg-stack--sm">
+            <span class="wg-field-label" id="changes-type-label">
               Event type
             </span>
-            <div
-              class="changes-chip-rail"
-              role="group"
-              aria-labelledby="changes-type-label"
-            >
-              {TYPE_OPTIONS.map((opt) => {
-                const active = typeFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    class={`agency-chip${active ? ' is-active' : ''}`}
-                    aria-pressed={active}
-                    onClick={() =>
-                      setTypeFilter((prev) =>
-                        prev === opt.id && opt.id !== 'all' ? 'all' : opt.id,
-                      )
-                    }
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              ariaLabel="Event type"
+              className="changes-seg-wrap"
+              value={typeFilter}
+              options={TYPE_OPTIONS.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
+              onChange={(next) => setTypeFilter(next as TypeFilter)}
+            />
           </div>
         </div>
 
-        <div class="agencies-status-row">
-          <p role="status" aria-live="polite" class="agencies-status-text">
+        <div class="changes-status-row">
+          <p role="status" aria-live="polite" class="changes-status-text">
             {hasAnySevenDayChanges || filteredDays.length > 0 ? (
               <>
                 Showing <strong>{visibleEventCount}</strong>{' '}
@@ -1196,7 +1095,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           {hasActiveFilter && (
             <button
               type="button"
-              class="agency-reset-btn"
+              class="btn btn-outline btn-sm"
               onClick={resetFilters}
             >
               Reset filters
@@ -1208,13 +1107,13 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       {/* Quiet-Week Banner when 0 grade changes or service removals occurred in the past 7 days */}
       {!hasAnySevenDayChanges && (
         <section
-          class="web-card changes-quiet-banner"
+          class="wg-panel wg-panel--compact"
           aria-labelledby="quiet-week-heading"
         >
-          <h2 id="quiet-week-heading" class="spec-h2">
+          <h2 id="quiet-week-heading" class="changes-card-title">
             No grade changes or service removals in the last 7 days
           </h2>
-          <p class="spec-copy">
+          <p class="wg-muted">
             All {liveData.feedsCheckedCount} transit schedules verified{' '}
             <span class="mono">
               {formatUtcTimestamp(liveData.lastCheckedAt)}
@@ -1227,7 +1126,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
 
       {/* Rolling 7-Day UTC Day Buckets */}
       {filteredDays.length > 0 ? (
-        <div class="changes-days-list">
+        <div class="wg-stack wg-stack--lg">
           {filteredDays.map((day) => {
             const triggerLabels = day.triggers
               .map(formatTriggerLabel)
@@ -1236,19 +1135,19 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
               <section
                 key={day.date}
                 id={`day-${day.date}`}
-                class="changes-day-section"
+                class="wg-stack wg-stack--sm"
                 aria-labelledby={`heading-day-${day.date}`}
               >
                 <div class="changes-day-head">
                   <div class="changes-day-title-wrap">
                     <h2
                       id={`heading-day-${day.date}`}
-                      class="changes-day-title"
+                      class="mono changes-day-title"
                     >
                       {day.date}
                     </h2>
                     {triggerLabels.map((lbl) => (
-                      <span key={lbl} class="changes-trigger-pill">
+                      <span key={lbl} class="changes-badge-tag">
                         {lbl}
                       </span>
                     ))}
@@ -1263,7 +1162,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
                 {(day.corridorChanges.length > 0 ||
                   day.stationChanges.length > 0 ||
                   day.lineChanges.length > 0) && (
-                  <div class="changes-card-list">
+                  <div class="wg-stack wg-stack--sm">
                     {day.corridorChanges.map(renderCorridorCard)}
                     {day.stationChanges.map(renderStationCard)}
                     {day.lineChanges.map(renderCoverageCard)}
@@ -1275,17 +1174,15 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         </div>
       ) : (
         hasAnySevenDayChanges && (
-          <div class="web-card agencies-empty">
-            <p class="agencies-empty-title">
-              No changes matched these filters.
-            </p>
-            <p class="agencies-empty-copy">
+          <div class="wg-panel changes-empty">
+            <p class="changes-empty-title">No changes matched these filters.</p>
+            <p class="changes-empty-copy">
               Try clearing your search or switching back to all regions and
               event types.
             </p>
             <button
               type="button"
-              class="agency-primary-btn"
+              class="btn btn-primary btn-sm"
               onClick={resetFilters}
             >
               Reset filters
@@ -1297,19 +1194,22 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       {/* Quiet-Week 30-Day Highlights Fallback */}
       {!hasAnySevenDayChanges && (
         <section
-          class="changes-highlights-section"
+          class="wg-stack wg-stack--sm"
           aria-labelledby="recent-highlights-heading"
         >
-          <h2 id="recent-highlights-heading" class="changes-section-heading">
+          <h2
+            id="recent-highlights-heading"
+            class="changes-day-head changes-day-title"
+          >
             Latest notable changes — prior 30 days
           </h2>
           {filteredHighlights.length > 0 ? (
-            <div class="changes-card-list">
+            <div class="wg-stack wg-stack--sm">
               {filteredHighlights.map(renderHighlightCard)}
             </div>
           ) : (
-            <div class="web-card changes-empty-card">
-              <p class="spec-copy">
+            <div class="wg-panel changes-empty">
+              <p class="changes-empty-copy">
                 {hasActiveFilter
                   ? 'No prior 30-day highlights matched these filters.'
                   : 'No grade changes or service removals have been recorded in the prior 30 days.'}
@@ -1318,6 +1218,14 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           )}
         </section>
       )}
+
+      <DataExportBar
+        items={[
+          {format: 'rss', label: 'RSS', href: '/changes.xml'},
+          {format: 'json', label: 'JSON', href: '/api/v1/changes'},
+          {format: 'csv', label: 'CSV', onClick: handleExportCsv},
+        ]}
+      />
     </div>
   );
 }

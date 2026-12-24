@@ -1,0 +1,12 @@
+/* Styles for DisclosureChevron */
+
+.wg-disclosure-chevron {
+  color: var(--ink-muted);
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.wg-disclosure-chevron.is-open,
+.details-disclosure[open] > summary .wg-disclosure-chevron {
+  transform: rotate(90deg);
+}

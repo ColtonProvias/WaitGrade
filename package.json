@@ -36,7 +36,7 @@
     "purge:cache": "tsx scripts/purge-cache.ts",
     "verify:e2e": "python3 tests/e2e/verify_site.py",
     "lint:ts": "eslint .",
-    "lint:css": "stylelint \"src/styles/**/*.css\"",
+    "lint:css": "stylelint \"src/**/*.css\"",
     "lint:md": "markdownlint-cli2 \"README.md\" \"docs/**/*.md\"",
     "lint:py": "ruff check tests scripts && ruff format --check tests scripts",
     "lint:rs": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",

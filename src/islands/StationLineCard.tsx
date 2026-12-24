@@ -1,6 +1,8 @@
+import './StationBoard.css';
+import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import type {StationDestinationRow, StationServiceLine} from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
 import {fmtDur, fmtKm, formatAvgWaitCue} from '../design-system/tokens.js';
 
@@ -56,10 +58,10 @@ function formatWaitShort(row: StationDestinationRow): string {
   }
   if (row.weGrade === '—') {
     if (row.wdHEff === null) {
-      return 'WD only';
+      return 'Weekdays only';
     }
     const cue = formatAvgWaitCue(row.wdHEff);
-    return `WD every ~${Math.round(row.wdHEff)}m${cue ? ` (${cue})` : ''}`;
+    return `Weekday every ~${Math.round(row.wdHEff)}m${cue ? ` (${cue})` : ''}`;
   }
   if (row.wdHEff === null) {
     return '—';
@@ -239,13 +241,12 @@ export function StationLineCard({
                 <div
                   class="island-shrink-0"
                   dangerouslySetInnerHTML={{
-                    __html: renderBadgeHtml({
+                    __html: renderGradePairHtml({
                       wd: row.wdGrade,
                       we: row.weGrade,
-                      size: 'compact',
-                      lockup: 'none',
+                      size: 20,
                       condense: shouldCondenseDaily(row.wdGrade, row.weGrade),
-                      width: 'fixed',
+                      fixedWidth: true,
                     }),
                   }}
                 />
@@ -276,8 +277,8 @@ export function StationLineCard({
   const headContent = (
     <>
       <span class="sb-line-head-left">
-        {renderLineBadge(line)}
-        <span class="island-flex-min0 sb-line-head-meta">
+        <span class="sb-line-badge-col">{renderLineBadge(line)}</span>
+        <span class="sb-line-head-meta">
           <span class="sb-line-title">{heading}</span>
           <span class="sb-line-sub">
             {uniqueStopCount} {uniqueStopCount === 1 ? 'stop' : 'stops'}
@@ -290,28 +291,23 @@ export function StationLineCard({
         {bestRow && (
           <span
             dangerouslySetInnerHTML={{
-              __html: renderBadgeHtml({
+              __html: renderGradePairHtml({
                 wd: bestRow.wdGrade,
                 we: bestRow.weGrade,
-                size: 'compact',
-                lockup: 'none',
+                size: 24,
                 condense: shouldCondenseDaily(bestRow.wdGrade, bestRow.weGrade),
-                width: 'fixed',
+                fixedWidth: true,
               }),
             }}
           />
         )}
-        {canCollapse && (
-          <span class="mono sb-line-caret" aria-hidden="true">
-            {isOpen ? '▾' : '▸'}
-          </span>
-        )}
+        {canCollapse && <DisclosureChevron open={isOpen} />}
       </span>
     </>
   );
 
   return (
-    <section class="web-card sb-card">
+    <section class="sb-card">
       {canCollapse ? (
         <h3 class="sb-line-heading">
           <button

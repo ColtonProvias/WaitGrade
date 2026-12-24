@@ -1,4 +1,5 @@
 import {Fragment} from 'preact';
+import './LineStripMap.css';
 import {useMemo, useState} from 'preact/hooks';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
@@ -14,7 +15,7 @@ import type {
   LineReportSnapshot,
   LineStopGradeRow,
 } from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
 import {
   GRADE_META,
@@ -253,23 +254,15 @@ export function LineStripMap({
     );
   };
 
-  const hubsBadgeHtml = renderBadgeHtml({
-    wd: report.hubsWdGrade,
-    we: report.hubsWeGrade,
-    size: 'compact',
-    lockup: 'none',
-    condense: shouldCondenseDaily(report.hubsWdGrade, report.hubsWeGrade),
-    width: 'fixed',
-  });
-
-  const floorBadgeHtml = renderBadgeHtml({
-    wd: report.floorWdGrade,
-    we: report.floorWeGrade,
-    size: 'compact',
-    lockup: 'none',
-    condense: shouldCondenseDaily(report.floorWdGrade, report.floorWeGrade),
-    width: 'fixed',
-  });
+  const mkPair = (wd: string, we: string) =>
+    renderGradePairHtml({
+      wd,
+      we,
+      size: 30,
+      condense: shouldCondenseDaily(wd, we),
+    });
+  const hubsBadgeHtml = mkPair(report.hubsWdGrade, report.hubsWeGrade);
+  const floorBadgeHtml = mkPair(report.floorWdGrade, report.floorWeGrade);
 
   const hatchId = `line_hatch_${report.feedId}_${report.lineSlug}`.replace(
     /[^a-zA-Z0-9_-]/g,
@@ -355,10 +348,10 @@ export function LineStripMap({
       <div class="line-report-actions no-print">
         <button
           type="button"
-          class="agency-action-btn"
+          class="btn btn-outline btn-sm"
           onClick={handleExportCsv}
         >
-          Export CSV
+          CSV
         </button>
       </div>
 
@@ -913,13 +906,11 @@ export function LineStripMap({
 
               const badgeHtml =
                 dayMode === 'wd-we'
-                  ? renderBadgeHtml({
+                  ? renderGradePairHtml({
                       wd: stop.wdGrade,
                       we: stop.weGrade,
-                      size: 'compact',
-                      lockup: 'none',
+                      size: 24,
                       condense: shouldCondenseDaily(stop.wdGrade, stop.weGrade),
-                      width: 'fixed',
                     })
                   : '';
 

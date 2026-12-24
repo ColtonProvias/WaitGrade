@@ -87,9 +87,7 @@ test('component: share-embed-drawer-open', async ({page}) => {
     `${HARNESS_BASE_URL}/?case=share-embed-drawer`,
   );
 
-  await page
-    .locator('summary:has-text("Use This Evidence — Cite, Share & Act")')
-    .click();
+  await page.locator('summary:has-text("Cite, Share, & Act")').click();
   const embedSummary = page.locator('details.share-embed-subdrawer > summary');
   await expect(embedSummary).toBeVisible();
   await embedSummary.click();

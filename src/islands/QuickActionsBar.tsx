@@ -41,6 +41,7 @@ export function QuickActionsBar({
           label={pinLabel}
           pinnedLabel={pinnedLabel}
           inlineStatus={false}
+          iconOnly={true}
           onStatusChange={setPinStatus}
         />
       </div>

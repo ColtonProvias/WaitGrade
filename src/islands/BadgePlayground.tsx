@@ -7,6 +7,7 @@ import {
   renderBadgeSvg,
 } from '../design-system/badge.js';
 import {BadgeEmbedSnippets, formatBadgeAltPart} from './BadgeEmbedSnippets.js';
+import './BadgePlayground.css';
 
 const BASE_GRADE_OPTIONS = ['A', 'B', 'C', 'D', 'F', '—'] as const;
 
@@ -51,25 +52,25 @@ function getWidthPixelHints(
 ): {fixedPx: number; slimPx: number} {
   if (lockup === 'bottom') {
     if (size === 'hero') {
-      return {fixedPx: 192, slimPx: 136};
+      return {fixedPx: 176, slimPx: 112};
     }
     if (size === 'standard') {
-      return {fixedPx: 132, slimPx: 88};
+      return {fixedPx: 128, slimPx: 80};
     }
-    return {fixedPx: 96, slimPx: 68};
+    return {fixedPx: 96, slimPx: 64};
   }
   if (lockup === 'stack_right') {
     return size === 'standard'
-      ? {fixedPx: 140, slimPx: 140}
-      : {fixedPx: 98, slimPx: 98};
+      ? {fixedPx: 138, slimPx: 138}
+      : {fixedPx: 94, slimPx: 94};
   }
   if (size === 'micro') {
-    return {fixedPx: 90, slimPx: 75};
+    return {fixedPx: 102, slimPx: 76};
   }
   if (size === 'standard') {
-    return {fixedPx: 178, slimPx: 126};
+    return {fixedPx: 188, slimPx: 110};
   }
-  return {fixedPx: 123, slimPx: 93};
+  return {fixedPx: 122, slimPx: 92};
 }
 
 /**
@@ -130,16 +131,19 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
   );
 
   return (
-    <div class="island-stack">
-      <section aria-labelledby="bp-config-heading" class="web-card bp-card">
+    <div class="wg-stack wg-stack--lg">
+      <section
+        aria-labelledby="bp-config-heading"
+        class="wg-panel wg-stack wg-stack--lg"
+      >
         <h2 id="bp-config-heading" class="sr-only">
           Custom badge configuration
         </h2>
 
-        <div class="grid-3col bp-row-end">
-          <div class="bp-field-label">
-            <label class="bp-field-label">
-              WEEKDAY
+        <div class="bp-form-row">
+          <div class="bp-field-group">
+            <label class="bp-field">
+              <span>WEEKDAY</span>
               <select
                 value={wdBase}
                 onChange={(e) =>
@@ -148,7 +152,7 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
                       .value as (typeof BASE_GRADE_OPTIONS)[number],
                   )
                 }
-                class="bp-select"
+                class="select select-bordered select-sm bp-select"
               >
                 {BASE_GRADE_OPTIONS.map((g) => (
                   <option key={g} value={g}>
@@ -157,22 +161,23 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
                 ))}
               </select>
             </label>
-            <label class="bp-checkbox-label">
+            <label class="bp-check-sub">
               <input
                 type="checkbox"
+                class="checkbox checkbox-sm"
                 checked={wdBase !== '—' && wd247}
                 disabled={wdBase === '—'}
                 onChange={(e) =>
                   setWd247((e.currentTarget as HTMLInputElement).checked)
                 }
               />
-              24/7 service (underline)
+              <span>24/7 service (underline)</span>
             </label>
           </div>
 
-          <div class="bp-field-label">
-            <label class="bp-field-label">
-              WEEKEND
+          <div class="bp-field-group">
+            <label class="bp-field">
+              <span>WEEKEND</span>
               <select
                 value={weBase}
                 onChange={(e) =>
@@ -181,7 +186,7 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
                       .value as (typeof BASE_GRADE_OPTIONS)[number],
                   )
                 }
-                class="bp-select"
+                class="select select-bordered select-sm bp-select"
               >
                 {BASE_GRADE_OPTIONS.map((g) => (
                   <option key={g} value={g}>
@@ -190,21 +195,22 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
                 ))}
               </select>
             </label>
-            <label class="bp-checkbox-label">
+            <label class="bp-check-sub">
               <input
                 type="checkbox"
+                class="checkbox checkbox-sm"
                 checked={weBase !== '—' && we247}
                 disabled={weBase === '—'}
                 onChange={(e) =>
                   setWe247((e.currentTarget as HTMLInputElement).checked)
                 }
               />
-              24/7 service (underline)
+              <span>24/7 service (underline)</span>
             </label>
           </div>
 
-          <label class="bp-field-label">
-            LOCKUP PLACEMENT
+          <label class="bp-field">
+            <span>LOCKUP PLACEMENT</span>
             <select
               value={lockup}
               onChange={(e) => {
@@ -221,18 +227,18 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
                   setSize('compact');
                 }
               }}
-              class="bp-select"
+              class="select select-bordered select-sm bp-select"
             >
               <option value="right">Lockup A — Logo Right</option>
-              <option value="bottom">Lockup B — Bottom Tab</option>
+              <option value="bottom">Lockup B — Bottom Bar</option>
               <option value="stack_right">Lockup C — Stack + Right</option>
             </select>
           </label>
         </div>
 
-        <div class="grid-3col bp-row-center">
-          <label class="bp-field-label">
-            SIZE
+        <div class="bp-form-row bp-form-row--end">
+          <label class="bp-field">
+            <span>SIZE</span>
             <select
               value={effectiveSize}
               onChange={(e) =>
@@ -240,33 +246,33 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
                   (e.currentTarget as HTMLSelectElement).value as BadgeSize,
                 )
               }
-              class="bp-select"
+              class="select select-bordered select-sm bp-select"
             >
               <option value="micro" disabled={microDisabled}>
-                Micro (90×19 table row)
+                Micro (102×24 table row)
               </option>
               <option value="compact">
                 {lockup === 'bottom'
-                  ? 'Compact (96×36 / bottom tab)'
+                  ? 'Compact (96×53 / bottom bar)'
                   : lockup === 'stack_right'
-                    ? 'Compact (98×41 / stacked)'
-                    : 'Compact (123×22 / LED)'}
+                    ? 'Compact (94×52 / stacked)'
+                    : 'Compact (122×28 / LED)'}
               </option>
               <option value="standard">
                 {lockup === 'bottom'
-                  ? 'Standard (132×45 / bottom tab)'
+                  ? 'Standard (128×62 / bottom bar)'
                   : lockup === 'stack_right'
-                    ? 'Standard (140×51 / stacked)'
-                    : 'Standard (178×28 / placard)'}
+                    ? 'Standard (138×64 / stacked)'
+                    : 'Standard (188×34 / placard)'}
               </option>
               <option value="hero" disabled={lockup !== 'bottom'}>
-                Hero (192×70 / Lockup B large)
+                Hero (176×93 / Lockup B large)
               </option>
             </select>
           </label>
 
-          <label class="bp-field-label">
-            WIDTH ALIGNMENT
+          <label class="bp-field">
+            <span>WIDTH ALIGNMENT</span>
             <select
               value={widthMode}
               disabled={widthModeIgnored}
@@ -276,30 +282,25 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
                     .value as BadgeWidthMode,
                 )
               }
-              class="bp-select"
+              class="select select-bordered select-sm bp-select"
             >
-              <option value="fixed">
-                {widthModeIgnored
-                  ? `Fixed column (${fixedPx}px · condensed only)`
-                  : `Fixed column (${fixedPx}px / matches split)`}
-              </option>
-              <option value="slim">
-                {widthModeIgnored
-                  ? `Slim standalone Daily (${slimPx}px · condensed only)`
-                  : `Slim standalone Daily (${slimPx}px)`}
-              </option>
+              <option value="fixed">{`Fixed column (${fixedPx}px)`}</option>
+              <option value="slim">{`Slim Daily (${slimPx}px)`}</option>
             </select>
           </label>
 
-          <label class="bp-checkbox-label">
+          <label class="bp-condense-check">
             <input
               type="checkbox"
+              class="checkbox checkbox-sm"
               checked={condense}
               onChange={(e) =>
                 setCondense((e.currentTarget as HTMLInputElement).checked)
               }
             />
-            Condense to <code>Daily</code> when Weekday == Weekend
+            <span class="bp-condense-label">
+              Condense to <code>Daily</code> when weekday and weekend match
+            </span>
           </label>
         </div>
 
@@ -312,22 +313,28 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
             aria-label="Preview surface polarity"
             class="bp-swatch-list"
           >
-            {SURFACE_SWATCHES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-pressed={swatchId === s.id}
-                onClick={() => setSwatchId(s.id)}
-                class={`bp-swatch-btn${swatchId === s.id ? ' is-active' : ''}`}
-              >
-                <span class="bp-swatch-chip" data-swatch={s.id} />
-                {s.label}
-              </button>
-            ))}
+            {SURFACE_SWATCHES.map((s) => {
+              const active = swatchId === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSwatchId(s.id)}
+                  class={`btn btn-sm bp-swatch-btn${active ? ' is-active' : ' btn-outline'}`}
+                >
+                  <span
+                    class={`bp-swatch-chip bp-swatch--${s.id}`}
+                    aria-hidden="true"
+                  />
+                  {s.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div class="bp-preview" data-swatch={swatch.id}>
+        <div class={`bp-preview bp-swatch--${swatch.id}`}>
           <div dangerouslySetInnerHTML={{__html: svgMarkup}} />
           <div class="mono bp-preview-caption">
             {isCondensed

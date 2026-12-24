@@ -11,8 +11,11 @@ import type {
   StationDestinationRow,
   StationHubSnapshot,
 } from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
-import {isBulletShortName} from '../design-system/service-lines.js';
+import './StationBoard.css';
+import {DataExportBar} from '../components/ui/DataExportBar.tsx';
+import {FilterCheckboxDropdown} from '../components/ui/FilterCheckboxDropdown.tsx';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {
   GRADE_META,
   baseGradeKey,
@@ -30,7 +33,6 @@ import {
   type ResolvedBranch,
   type ResolvedServiceLine,
   StationLineCard,
-  renderLineBadge,
 } from './StationLineCard.tsx';
 
 const AUTO_SHOW_ALL_THRESHOLD = 30;
@@ -72,11 +74,15 @@ export function StationBoard({
   const hasServiceLines = allServiceLines.length > 0;
 
   const [search, setSearch] = useState('');
-  const [activeService, setActiveService] = useState('ALL');
+  const [selectedServices, setSelectedServices] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [viewMode, setViewMode] = useState<ViewMode>(
     hasServiceLines ? 'lines' : 'list',
   );
-  const [activeLineId, setActiveLineId] = useState('ALL');
+  const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [openLines, setOpenLines] = useState<Record<string, boolean>>(() =>
     allServiceLines.length === 1 ? {[allServiceLines[0].id]: true} : {},
   );
@@ -90,7 +96,6 @@ export function StationBoard({
   const [hasInteracted, setHasInteracted] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const allLinesBtnRef = useRef<HTMLButtonElement>(null);
   const listCardRef = useRef<HTMLDivElement>(null);
   const showTopBtnRef = useRef<HTMLButtonElement>(null);
   const expandBtnRef = useRef<HTMLButtonElement>(null);
@@ -231,8 +236,8 @@ export function StationBoard({
 
   const filtered = useMemo(() => {
     return station.destinations.filter((row) => {
-      if (activeService !== 'ALL') {
-        if (row.operatorSlug.toLowerCase() !== activeService.toLowerCase()) {
+      if (selectedServices.size > 0) {
+        if (!selectedServices.has(row.operatorSlug.toLowerCase())) {
           return false;
         }
       }
@@ -245,7 +250,7 @@ export function StationBoard({
         (row.routeLabel ?? '').toLowerCase().includes(q)
       );
     });
-  }, [station.destinations, activeService, q]);
+  }, [station.destinations, selectedServices, q]);
 
   const sorted = useMemo(() => {
     if (sortBy === 'default') {
@@ -280,10 +285,10 @@ export function StationBoard({
   const operatorFilteredLines = useMemo(() => {
     return allServiceLines.filter(
       (l) =>
-        activeService === 'ALL' ||
-        l.operatorSlug.toLowerCase() === activeService.toLowerCase(),
+        selectedServices.size === 0 ||
+        selectedServices.has(l.operatorSlug.toLowerCase()),
     );
-  }, [allServiceLines, activeService]);
+  }, [allServiceLines, selectedServices]);
 
   const searchedLines: ResolvedServiceLine[] = useMemo(() => {
     const out: ResolvedServiceLine[] = [];
@@ -354,11 +359,11 @@ export function StationBoard({
   }, [operatorFilteredLines, destByKey, q]);
 
   const visibleLines = useMemo(() => {
-    if (activeLineId === 'ALL') {
+    if (selectedLineIds.size === 0) {
       return searchedLines;
     }
-    return searchedLines.filter((item) => item.line.id === activeLineId);
-  }, [searchedLines, activeLineId]);
+    return searchedLines.filter((item) => selectedLineIds.has(item.line.id));
+  }, [searchedLines, selectedLineIds]);
 
   const visibleLineRows = useMemo(() => {
     const seen = new Set<string>();
@@ -384,11 +389,11 @@ export function StationBoard({
       stationFeeds && stationFeeds.length > 0
         ? stationFeeds
         : station.services.map((s) => s.slug);
-    if (activeService !== 'ALL') {
+    if (selectedServices.size > 0) {
       return new Set(base.map((f) => f.toLowerCase()));
     }
     return computeReachableFeeds(base, feedGraph, 4);
-  }, [stationFeeds, station.services, feedGraph, activeService]);
+  }, [stationFeeds, station.services, feedGraph, selectedServices]);
 
   const otherMatches = useMemo(() => {
     if (q.length < 2 || allStations.length === 0) {
@@ -408,8 +413,8 @@ export function StationBoard({
           return false;
         }
         if (
-          activeService !== 'ALL' &&
-          !stFeeds.some((f) => f.toLowerCase() === activeService.toLowerCase())
+          selectedServices.size > 0 &&
+          !stFeeds.some((f) => selectedServices.has(f.toLowerCase()))
         ) {
           return false;
         }
@@ -420,7 +425,15 @@ export function StationBoard({
       .sort((a, b) => b.score - a.score || a.st.name.localeCompare(b.st.name))
       .slice(0, 8)
       .map((item) => item.st);
-  }, [q, search, allStations, filtered, station.slug, feedSet, activeService]);
+  }, [
+    q,
+    search,
+    allStations,
+    filtered,
+    station.slug,
+    feedSet,
+    selectedServices,
+  ]);
 
   const waitWord = (g: string, plural = 'departures') => {
     if (g === '—') {
@@ -442,7 +455,10 @@ export function StationBoard({
     setOpenLines(nextState);
   };
 
-  const selectedLineObj = allServiceLines.find((l) => l.id === activeLineId);
+  const selectedLineNames = allServiceLines
+    .filter((l) => selectedLineIds.has(l.id))
+    .map((l) => l.shortName)
+    .join(', ');
   const liveStatus = hasInteracted
     ? viewMode === 'lines'
       ? `Showing ${visibleLines.length} ${visibleLines.length === 1 ? 'service' : 'services'} and ${totalUniqueStopsInLines} ${totalUniqueStopsInLines === 1 ? 'destination' : 'destinations'}.`
@@ -463,160 +479,99 @@ export function StationBoard({
 
       {/* Filter, View Mode & Sort Controls */}
       <div class="sb-controls">
-        <div class="sb-search-row">
-          <input
-            ref={searchInputRef}
-            type="search"
-            aria-label={`Filter destinations from ${station.name}`}
-            placeholder="Filter destinations, lines, or search any reachable station..."
-            value={search}
-            onInput={(e) => {
-              setHasInteracted(true);
-              setSearch((e.target as HTMLInputElement).value);
-            }}
-            class="sb-search-input"
-          />
+        <input
+          ref={searchInputRef}
+          type="search"
+          aria-label={`Filter destinations from ${station.name}`}
+          placeholder="Filter destinations, lines, or stations..."
+          value={search}
+          onInput={(e) => {
+            setHasInteracted(true);
+            setSearch((e.target as HTMLInputElement).value);
+          }}
+          class="input input-bordered input-sm sb-search-input"
+        />
 
-          {hasServiceLines && (
-            <div
-              role="group"
-              aria-label="Destination view mode"
-              class="sb-view-toggle"
-            >
-              {(
-                [
-                  {id: 'lines' as const, label: 'By line'},
-                  {id: 'list' as const, label: 'All stops'},
-                ] as const
-              ).map((tab) => {
-                const active = viewMode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setHasInteracted(true);
-                      setViewMode(tab.id);
-                    }}
-                    class={`sb-view-btn${active ? ' is-active' : ''}`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {viewMode === 'list' && (
-            <select
-              aria-label="Sort destinations"
-              value={sortBy}
-              onChange={(e) => {
-                setHasInteracted(true);
-                setSortBy((e.target as HTMLSelectElement).value as SortMode);
-              }}
-              class="sb-sort-select"
-            >
-              <option value="default">Sort: Key hubs</option>
-              <option value="grade">Sort: Best grade</option>
-              <option value="duration">Sort: Shortest ride</option>
-              <option value="alpha">Sort: A–Z</option>
-            </select>
-          )}
-        </div>
-
-        {/* Multi-operator filter pills */}
         {station.services.length > 1 && (
-          <div
-            role="group"
-            aria-label="Filter by transit operator"
-            class="sb-pill-row"
-          >
-            <button
-              type="button"
-              aria-pressed={activeService === 'ALL'}
-              onClick={() => {
-                setHasInteracted(true);
-                setActiveService('ALL');
-                setActiveLineId('ALL');
-              }}
-              class={`sb-filter-pill${activeService === 'ALL' ? ' is-active' : ''}`}
-            >
-              All services ({station.destinations.length})
-            </button>
-            {station.services.map((svc) => {
-              const active = activeService === svc.slug;
-              const count = countsByService.get(svc.slug.toLowerCase()) ?? 0;
-              return (
-                <button
-                  key={svc.slug}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setHasInteracted(true);
-                    setActiveService(svc.slug);
-                    setActiveLineId('ALL');
-                  }}
-                  class={`sb-filter-pill${active ? ' is-active' : ''}`}
-                >
-                  {svc.name} ({count})
-                </button>
-              );
-            })}
-          </div>
+          <FilterCheckboxDropdown
+            label="Services"
+            options={station.services.map((svc) => ({
+              value: svc.slug.toLowerCase(),
+              label: svc.name,
+              count: countsByService.get(svc.slug.toLowerCase()) ?? 0,
+            }))}
+            selected={selectedServices}
+            onChange={(next) => {
+              setHasInteracted(true);
+              setSelectedServices(next);
+              setSelectedLineIds(new Set());
+            }}
+          />
         )}
 
-        {/* Quick Line Switcher Strip */}
-        {viewMode === 'lines' && operatorFilteredLines.length >= 2 && (
-          <div
-            role="group"
-            aria-label="Filter by transit line"
-            class="sb-pill-row sb-pill-row--lines"
+        {viewMode === 'lines' && operatorFilteredLines.length > 1 && (
+          <FilterCheckboxDropdown
+            label="Lines"
+            options={operatorFilteredLines.map((line) => ({
+              value: line.id,
+              label:
+                line.longName && line.longName !== line.shortName
+                  ? `${line.shortName} · ${line.longName}`
+                  : line.shortName,
+              swatchColor: line.color,
+            }))}
+            selected={selectedLineIds}
+            onChange={(next) => {
+              setHasInteracted(true);
+              setSelectedLineIds(next);
+              if (next.size > 0) {
+                setOpenLines((prev) => {
+                  const copy = {...prev};
+                  next.forEach((id) => {
+                    copy[id] = true;
+                  });
+                  return copy;
+                });
+              }
+            }}
+          />
+        )}
+
+        {hasServiceLines && (
+          <SegmentedControl
+            ariaLabel="Destination view mode"
+            options={[
+              {value: 'lines', label: 'By line'},
+              {value: 'list', label: 'All stops'},
+            ]}
+            value={viewMode}
+            onChange={(val) => {
+              setHasInteracted(true);
+              setViewMode(val as ViewMode);
+            }}
+          />
+        )}
+
+        {viewMode === 'list' && (
+          <select
+            aria-label="Sort destinations"
+            value={sortBy}
+            onChange={(e) => {
+              setHasInteracted(true);
+              setSortBy((e.target as HTMLSelectElement).value as SortMode);
+            }}
+            class="select select-bordered select-sm"
           >
-            <button
-              ref={allLinesBtnRef}
-              type="button"
-              aria-pressed={activeLineId === 'ALL'}
-              onClick={() => {
-                setHasInteracted(true);
-                setActiveLineId('ALL');
-              }}
-              class={`sb-line-filter-pill${activeLineId === 'ALL' ? ' is-active' : ''}`}
-            >
-              All lines ({operatorFilteredLines.length})
-            </button>
-            {operatorFilteredLines.map((line) => {
-              const selected = activeLineId === line.id;
-              const hasLineWord = /\bline\b/i.test(line.shortName);
-              const lineFilterLabel = `Filter by ${line.shortName}${hasLineWord ? '' : ' line'}${line.longName && line.longName !== line.shortName ? ` (${line.longName})` : ''}`;
-              return (
-                <button
-                  key={line.id}
-                  type="button"
-                  aria-pressed={selected}
-                  aria-label={lineFilterLabel}
-                  onClick={() => {
-                    setHasInteracted(true);
-                    if (selected) {
-                      setActiveLineId('ALL');
-                    } else {
-                      setActiveLineId(line.id);
-                      setOpenLines((prev) => ({...prev, [line.id]: true}));
-                    }
-                  }}
-                  class={`sb-line-badge-btn${isBulletShortName(line.shortName) ? ' sb-line-badge-btn--bullet' : ''}${selected ? ' is-selected' : ''}`}
-                >
-                  {renderLineBadge(line, true)}
-                </button>
-              );
-            })}
-          </div>
+            <option value="default">Sort: Key hubs</option>
+            <option value="grade">Sort: Best grade</option>
+            <option value="duration">Sort: Shortest ride</option>
+            <option value="alpha">Sort: A–Z</option>
+          </select>
         )}
       </div>
 
       {shouldLoadNetwork && indexStatus === 'error' && (
-        <div role="alert" class="index-load-error">
+        <div role="alert" class="sb-error-alert">
           <span>
             Unable to load additional network stations right now. Direct
             departures above remain available.
@@ -624,7 +579,7 @@ export function StationBoard({
           <button
             type="button"
             onClick={() => setIndexAttempt((n) => n + 1)}
-            class="index-retry-btn"
+            class="btn btn-outline btn-sm sb-retry-btn"
           >
             Retry
           </button>
@@ -633,7 +588,7 @@ export function StationBoard({
 
       {/* Promoted cross-network matches when searching */}
       {otherMatches.length > 0 && (
-        <div class="web-card sb-card sb-other-prominent">
+        <div class="sb-card sb-other-prominent">
           <h2 class="sb-other-head">
             OTHER REACHABLE STATIONS FROM {station.name.toUpperCase()}
           </h2>
@@ -668,38 +623,27 @@ export function StationBoard({
                 {totalUniqueStopsInLines} reachable{' '}
                 {totalUniqueStopsInLines === 1 ? 'destination' : 'destinations'}
               </span>
-              <div class="sb-summary-actions">
-                {visibleLines.length > 1 &&
-                  activeLineId === 'ALL' &&
-                  q.length === 0 && (
-                    <button
-                      type="button"
-                      onClick={toggleAllVisibleLines}
-                      class="sb-text-btn"
-                    >
-                      {allVisibleExpanded ? 'Collapse all' : 'Expand all'}
-                    </button>
-                  )}
-                {visibleLineRows.length > 0 && (
+              {visibleLines.length > 1 &&
+                selectedLineIds.size === 0 &&
+                q.length === 0 && (
                   <button
                     type="button"
-                    onClick={() => downloadStationCsv(station, visibleLineRows)}
-                    class="sb-text-btn"
+                    onClick={toggleAllVisibleLines}
+                    class="btn btn-ghost btn-xs"
                   >
-                    Export CSV
+                    {allVisibleExpanded ? 'Collapse all' : 'Expand all'}
                   </button>
                 )}
-              </div>
             </div>
           )}
 
           {visibleLines.length === 0 ? (
-            <div class="web-card sb-empty-box">
-              {activeLineId !== 'ALL' ? (
+            <div class="sb-empty-box">
+              {selectedLineIds.size > 0 ? (
                 <div class="sb-empty-line-wrap">
                   <p>
                     No matching stops on{' '}
-                    <strong>{selectedLineObj?.shortName ?? 'this line'}</strong>
+                    <strong>{selectedLineNames || 'selected lines'}</strong>
                     {q ? ` for "${search.trim()}"` : ''}.
                     {searchedLines.length > 0
                       ? ` ${searchedLines.length} other ${searchedLines.length === 1 ? 'line has' : 'lines have'} matches.`
@@ -708,13 +652,11 @@ export function StationBoard({
                   <button
                     type="button"
                     onClick={() => {
-                      (
-                        allLinesBtnRef.current ?? searchInputRef.current
-                      )?.focus();
+                      searchInputRef.current?.focus();
                       setHasInteracted(true);
-                      setActiveLineId('ALL');
+                      setSelectedLineIds(new Set());
                     }}
-                    class="sb-clear-line-btn"
+                    class="btn btn-outline btn-sm"
                   >
                     Clear line filter
                   </button>
@@ -728,17 +670,17 @@ export function StationBoard({
               )}
             </div>
           ) : (
-            <div class="island-stack island-stack--sm">
+            <div class="sb-lines-stack">
               {visibleLines.map((item) => {
                 const {line} = item;
                 const isOpen =
                   Boolean(openLines[line.id]) ||
                   allServiceLines.length === 1 ||
-                  activeLineId === line.id ||
+                  selectedLineIds.has(line.id) ||
                   q.length > 0;
                 const canCollapse =
                   allServiceLines.length > 1 &&
-                  activeLineId === 'ALL' &&
+                  selectedLineIds.size === 0 &&
                   q.length === 0;
                 return (
                   <StationLineCard
@@ -774,35 +716,26 @@ export function StationBoard({
                   ? `Showing all ${sorted.length} reachable destinations`
                   : `Showing top ${visibleRows.length} of ${sorted.length} reachable destinations`}
               </span>
-              <div class="sb-summary-actions">
-                {expanded &&
-                  sorted.length > AUTO_SHOW_ALL_THRESHOLD &&
-                  q.length === 0 && (
-                    <button
-                      ref={showTopBtnRef}
-                      type="button"
-                      onClick={() => {
-                        setHasInteracted(true);
-                        pendingFocusRef.current = 'show-less';
-                        setExpanded(false);
-                      }}
-                      class="sb-text-btn"
-                    >
-                      Show top {INITIAL_COLLAPSED_COUNT}
-                    </button>
-                  )}
-                <button
-                  type="button"
-                  onClick={() => downloadStationCsv(station, sorted)}
-                  class="sb-text-btn"
-                >
-                  Export CSV
-                </button>
-              </div>
+              {expanded &&
+                sorted.length > AUTO_SHOW_ALL_THRESHOLD &&
+                q.length === 0 && (
+                  <button
+                    ref={showTopBtnRef}
+                    type="button"
+                    onClick={() => {
+                      setHasInteracted(true);
+                      pendingFocusRef.current = 'show-less';
+                      setExpanded(false);
+                    }}
+                    class="btn btn-ghost btn-xs"
+                  >
+                    Show top {INITIAL_COLLAPSED_COUNT}
+                  </button>
+                )}
             </div>
           )}
 
-          <div ref={listCardRef} class="web-card sb-card">
+          <div ref={listCardRef} class="sb-card">
             {visibleRows.length === 0 ? (
               <div class="sb-empty-box">
                 {indexStatus === 'loading'
@@ -830,7 +763,7 @@ export function StationBoard({
                   <div
                     class={`sb-flat-row${idx === 0 ? ' is-first' : ''}${hasTripPage ? '' : ' is-static'}`}
                   >
-                    <div class="island-min0">
+                    <div class="sb-flat-main">
                       <div class="sb-flat-title-line">
                         <span class="sb-flat-dest">{row.destName}</span>
                         {hasTripPage && (
@@ -850,7 +783,7 @@ export function StationBoard({
                         {row.directWdGrade &&
                           row.directWdGrade !== row.wdGrade && (
                             <span
-                              class="mono sb-xfer-pill sb-xfer-pill--list"
+                              class="mono sb-xfer-pill"
                               title={`This row grade includes timed transfers; direct single-seat service alone scores ${row.directWdGrade}.`}
                             >
                               With transfer · direct {row.directWdGrade}
@@ -860,15 +793,14 @@ export function StationBoard({
                       <div class="sb-flat-sub">{metaLine}</div>
                     </div>
                     <div
-                      class="island-shrink-0"
+                      class="sb-row-badge"
                       dangerouslySetInnerHTML={{
-                        __html: renderBadgeHtml({
+                        __html: renderGradePairHtml({
                           wd: row.wdGrade,
                           we: row.weGrade,
-                          size: 'compact',
-                          lockup: 'none',
+                          size: 20,
                           condense: condenses,
-                          width: 'fixed',
+                          fixedWidth: true,
                         }),
                       }}
                     />
@@ -879,7 +811,7 @@ export function StationBoard({
                   <a
                     key={`${row.destSlug}-${row.operatorSlug}`}
                     href={`/trip/${tripKey}`}
-                    class="island-row-link"
+                    class="island-row-link sb-row-link"
                   >
                     {content}
                   </a>
@@ -900,7 +832,7 @@ export function StationBoard({
                   pendingFocusRef.current = 'show-more';
                   setExpanded(true);
                 }}
-                class="sb-expand-btn"
+                class="btn btn-ghost btn-sm sb-expand-btn"
               >
                 Show all {sorted.length} reachable destinations (+{hiddenCount}{' '}
                 more)
@@ -910,9 +842,24 @@ export function StationBoard({
         </>
       )}
 
+      {(viewMode === 'lines' ? visibleLineRows : sorted).length > 0 && (
+        <DataExportBar
+          items={[
+            {
+              format: 'csv',
+              label: 'CSV',
+              onClick: () =>
+                downloadStationCsv(
+                  station,
+                  viewMode === 'lines' ? visibleLineRows : sorted,
+                ),
+            },
+          ]}
+        />
+      )}
+
       <div class="sb-legend-row">
-        Underline = 24/7 service · <span class="mono">WD</span> Weekday ·{' '}
-        <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
+        Underline = 24/7 service · Weekend shows the lower of Sat/Sun ·{' '}
         <span class="mono">eff.</span> effective wait spacing (~2× avg wait) ·{' '}
         <span class="mono">—</span> No service · Grades scale by distance tier
         (Urban vs. Regional)

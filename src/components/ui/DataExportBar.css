@@ -1,0 +1,23 @@
+/* Styles for DataExportBar */
+
+.wg-export-bar,
+.changes-bottom-exports {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.wg-export-bar-lead {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  margin-right: auto;
+}
+
+.wg-export-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

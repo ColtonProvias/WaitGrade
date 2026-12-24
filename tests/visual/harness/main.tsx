@@ -3,6 +3,9 @@ import '@fontsource-variable/atkinson-hyperlegible-mono';
 import '../../../src/styles/global.css';
 import '../../../src/styles/pages.css';
 import '../../../src/styles/islands.css';
+import '../../../src/styles/transit-diagrams.css';
+import '../../../src/styles/badge-stamp.css';
+import '../../../src/styles/grade-tiles.css';
 import './harness.css';
 
 import {render, type ComponentChildren} from 'preact';
@@ -545,11 +548,7 @@ function renderCase(caseId: string, dropdown: boolean) {
           <ChangesFeed
             changelog={VISUAL_CHANGELOG}
             regions={VISUAL_AGENCIES.regions}
-            feeds={VISUAL_AGENCIES.feeds.map((f) => ({
-              id: f.id,
-              name: f.name,
-              region: f.region,
-            }))}
+            feeds={VISUAL_AGENCIES.feeds}
           />
         </Stage>
       );
@@ -607,8 +606,6 @@ function renderCase(caseId: string, dropdown: boolean) {
 
 const rootEl = document.getElementById('app');
 if (rootEl) {
-  const params = new URLSearchParams(window.location.search);
-  const caseId = params.get('case') ?? '';
-  const dropdown = params.get('dropdown') === '1';
-  render(renderCase(caseId, dropdown), rootEl);
+  const p = new URLSearchParams(window.location.search);
+  render(renderCase(p.get('case') ?? '', p.get('dropdown') === '1'), rootEl);
 }

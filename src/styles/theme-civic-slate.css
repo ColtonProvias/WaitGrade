@@ -107,6 +107,7 @@
   --wg-b-fg: #fff;
   --wg-b-soft: #f0f7fc;
   --wg-b-soft-text: #1e40af;
+  --wg-border-control: #94a3b8;
   --wg-c-bg: #d99400;
   --wg-c-border: #fde68a;
   --wg-c-fg: #111827;
@@ -152,6 +153,7 @@
   --wg-b-fg: #06172b;
   --wg-b-soft: #0d1f36;
   --wg-b-soft-text: #93c5fd;
+  --wg-border-control: #3b4656;
   --wg-c-bg: #f5b82e;
   --wg-c-border: #92400e;
   --wg-c-fg: #140e00;
@@ -198,6 +200,7 @@
     --wg-b-fg: #06172b;
     --wg-b-soft: #0d1f36;
     --wg-b-soft-text: #93c5fd;
+    --wg-border-control: #3b4656;
     --wg-c-bg: #f5b82e;
     --wg-c-border: #92400e;
     --wg-c-fg: #140e00;
@@ -293,48 +296,6 @@
   --grade-tile-fg: var(--wg-none-fg);
 }
 
-.theme-toggle-btn {
-  align-items: center;
-  background: transparent;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-control);
-  color: var(--ink-muted);
-  cursor: pointer;
-  display: inline-flex;
-  height: 34px;
-  justify-content: center;
-  padding: 0;
-  width: 34px;
-}
-
-.theme-toggle-btn:hover {
-  background: var(--bg-subtle);
-  border-color: var(--border-control);
-  color: var(--ink-strong);
-}
-
-.theme-icon--sun {
-  display: none;
-}
-
-[data-theme='dark'] .theme-icon--moon {
-  display: none;
-}
-
-[data-theme='dark'] .theme-icon--sun {
-  display: block;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .theme-icon--moon {
-    display: none;
-  }
-
-  :root:not([data-theme='light']) .theme-icon--sun {
-    display: block;
-  }
-}
-
 @media (max-width: 360px) {
   .calm-nav-brand {
     justify-content: center;
@@ -348,4 +309,63 @@
     white-space: nowrap;
     width: 1px;
   }
+}
+
+/* DaisyUI v5 AC-3 crisp overrides (zero shadow, 2px field radius, 1px border) */
+.btn,
+.input,
+.select,
+.tabs {
+  border-radius: var(--radius-field);
+  border-width: var(--border);
+  box-shadow: none;
+}
+
+.btn-outline,
+.input,
+.select {
+  border-color: var(--wg-border-control);
+}
+
+.btn-outline:hover,
+.join .btn-outline:hover {
+  background: var(--color-base-200);
+  border-color: var(--wg-rule);
+  color: var(--color-base-content);
+  z-index: 1;
+}
+
+.input:hover,
+.select:hover,
+.input:focus,
+.select:focus {
+  border-color: var(--wg-rule);
+}
+
+.btn.btn-primary,
+.btn.btn-primary.is-active,
+.btn.btn-primary:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-content);
+}
+
+.lookup-submit-btn:disabled,
+.btn-primary:disabled,
+.btn-primary[disabled] {
+  background: var(--color-base-300);
+  border: 1px solid var(--border-light);
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+.tl-tabs {
+  border: 0;
+  border-bottom: 1px solid var(--wg-hairline);
+  border-radius: 0;
+}
+
+.tl-tabs .tab {
+  border: 0;
+  border-radius: 0;
 }

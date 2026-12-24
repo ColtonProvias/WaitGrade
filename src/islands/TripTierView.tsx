@@ -31,8 +31,10 @@ import {
   parseSimParam,
   simulateSchedule,
 } from '../core/what-if.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
-import {renderHeadwayScaleHtml} from '../design-system/headway-scale.js';
+import {
+  renderGradePairHtml,
+  renderGradeTileHtml,
+} from '../design-system/grade-tile.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {
   MODE_COLORS,
@@ -44,6 +46,8 @@ import {
   modeNounsForModes,
   transitFirstLast,
 } from '../design-system/tokens.js';
+import './TripTierView.css';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
 import {GradeExplainerSection} from './GradeExplainerSection.tsx';
 import {JourneyBreakdown} from './JourneyBreakdown.tsx';
 import {QuickActionsBar} from './QuickActionsBar.tsx';
@@ -314,13 +318,11 @@ export function TripTierView({
     (sum.directWeekdayGrade !== sum.weekdayGrade ||
       sum.directWeekendGrade !== sum.weekendGrade);
 
-  const badgeHtml = renderBadgeHtml({
+  const badgeHtml = renderGradePairHtml({
     wd: sum.weekdayGrade,
     we: sum.weekendGrade,
-    size: 'standard',
-    lockup: 'right',
+    size: 44,
     condense: sum.condenseDaily,
-    width: 'slim',
   });
 
   const allTierCards = [trip.combined, ...trip.tiers];
@@ -482,7 +484,23 @@ export function TripTierView({
 
   return (
     <div class={`trip-body-wrap${simResult ? ' has-active-sim' : ''}`}>
-      <div class="container-narrow">
+      <div class="trip-lookup-bar-band no-print">
+        <div class="trip-lookup-bar-inner">
+          <div class="trip-lookup-bar">
+            <TripLookup
+              stations={stations}
+              trips={trips}
+              feedGraph={feedGraph}
+              feedMeta={feedMeta}
+              initialOrigin={trip.originSlug}
+              initialDest={trip.destSlug}
+              variant="compact"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="container-narrow trip-content-wrap">
         <div class="sr-only" aria-live="polite" aria-atomic="true">
           {liveStatus}
         </div>
@@ -494,19 +512,6 @@ export function TripTierView({
               ? 'Curated Timetable Estimate'
               : `GTFS Snapshots: WD ${trip.dates.weekday} · Sat ${trip.dates.saturday} · Sun ${trip.dates.sunday}`}
           </span>
-        </div>
-
-        {/* Themed Inline Lookup Bar */}
-        <div class="trip-lookup-bar no-print">
-          <TripLookup
-            stations={stations}
-            trips={trips}
-            feedGraph={feedGraph}
-            feedMeta={feedMeta}
-            initialOrigin={trip.originSlug}
-            initialDest={trip.destSlug}
-            variant="compact"
-          />
         </div>
 
         {/* Route Header */}
@@ -566,15 +571,21 @@ export function TripTierView({
                 </>
               )}
             </div>
-            <h1 class="trip-header-title">
-              <a href={`/station/${trip.originSlug}`} class="trip-station-link">
-                {trip.originName}
-              </a>{' '}
-              →{' '}
-              <a href={`/station/${trip.destSlug}`} class="trip-station-link">
-                {trip.destName}
-              </a>
-            </h1>
+            <div class="trip-title-row">
+              <h1 class="trip-header-title">
+                <a
+                  href={`/station/${trip.originSlug}`}
+                  class="trip-station-link"
+                >
+                  {trip.originName}
+                </a>{' '}
+                →{' '}
+                <a href={`/station/${trip.destSlug}`} class="trip-station-link">
+                  {trip.destName}
+                </a>
+              </h1>
+              <QuickActionsBar item={tripWatchlistItem} />
+            </div>
             <div class="trip-header-dates">
               <span
                 class={`provenance-pill ${isCurated ? 'provenance-pill--curated' : 'provenance-pill--gtfs'}`}
@@ -611,18 +622,13 @@ export function TripTierView({
                 </a>
               )}
             </div>
-            <QuickActionsBar
-              item={tripWatchlistItem}
-              shareTitle={`${trip.originName} → ${trip.destName}${activeTier.slug !== 'combined' ? ` (${activeTier.name})` : ''}`}
-              sharePath={`/trip/${trip.originSlug}/${trip.destSlug}${extraQuery ? `?${extraQuery}` : ''}`}
-              pngUrl={tripPngUrl}
-              pngDownloadName={`waitgrade-${trip.originSlug}-to-${trip.destSlug}${activeTier.slug !== 'combined' ? `-${activeTier.slug}` : ''}.png`}
+          </div>
+          <div class="trip-header-right">
+            <div
+              class="trip-header-badge"
+              dangerouslySetInnerHTML={{__html: badgeHtml}}
             />
           </div>
-          <div
-            class="trip-header-badge"
-            dangerouslySetInnerHTML={{__html: badgeHtml}}
-          />
         </div>
 
         {/* Main Convenience Answer Card */}
@@ -651,13 +657,11 @@ export function TripTierView({
                       tier.saturday.medianDurMin ??
                       tier.sunday.medianDurMin,
                   );
-                  const tierChip = renderBadgeHtml({
+                  const tierChip = renderGradePairHtml({
                     wd: tier.summary.weekdayGrade,
                     we: tier.summary.weekendGrade,
-                    size: 'micro',
-                    lockup: 'none',
+                    size: 20,
                     condense: tier.summary.condenseDaily,
-                    width: 'slim',
                   });
                   return (
                     <button
@@ -687,7 +691,12 @@ export function TripTierView({
             <div class="trip-day-tile" data-grade={gradeAttr(sum.weekdayGrade)}>
               <div class="trip-day-head">
                 <span class="trip-day-kicker">WEEKDAYS</span>
-                <span class="mono trip-day-badge">WD {sum.weekdayGrade}</span>
+                <span
+                  class="trip-day-badge-tile"
+                  dangerouslySetInnerHTML={{
+                    __html: renderGradeTileHtml(sum.weekdayGrade, {size: 30}),
+                  }}
+                />
               </div>
               <div class="trip-day-title">
                 {sum.weekdayGrade === '—' ? (
@@ -734,7 +743,12 @@ export function TripTierView({
             <div class="trip-day-tile" data-grade={gradeAttr(sum.weekendGrade)}>
               <div class="trip-day-head">
                 <span class="trip-day-kicker">WEEKENDS</span>
-                <span class="mono trip-day-badge">WE {sum.weekendGrade}</span>
+                <span
+                  class="trip-day-badge-tile"
+                  dangerouslySetInnerHTML={{
+                    __html: renderGradeTileHtml(sum.weekendGrade, {size: 30}),
+                  }}
+                />
               </div>
               <div class="trip-day-title">
                 {sum.weekendGrade === '—' ? (
@@ -783,17 +797,6 @@ export function TripTierView({
             </div>
           </div>
 
-          <div
-            class="trip-headway-scale"
-            dangerouslySetInnerHTML={{
-              __html: renderHeadwayScaleHtml({
-                tier: trip.tier,
-                weekdayHEff: sum.weekdayHEff,
-                weekendHEff: sum.weekendHEff,
-              }),
-            }}
-          />
-
           {/* Real-Life Lifestyle Readout */}
           <div class="trip-lifestyle-block">
             <div class="trip-lifestyle-head">
@@ -811,7 +814,12 @@ export function TripTierView({
                 >
                   <div class="trip-lifestyle-top">
                     <span class="trip-lifestyle-label">{card.title}</span>
-                    <span class="mono trip-lifestyle-badge">{card.grade}</span>
+                    <span
+                      class="trip-lifestyle-badge-tile"
+                      dangerouslySetInnerHTML={{
+                        __html: renderGradeTileHtml(card.grade, {size: 24}),
+                      }}
+                    />
                   </div>
                   <div class="trip-lifestyle-detail">{card.summary}</div>
                   {card.note && (
@@ -881,9 +889,14 @@ export function TripTierView({
                                   {cell.window}
                                 </span>
                               </div>
-                              <span class="mono trip-period-badge">
-                                {cell.m.grade}
-                              </span>
+                              <span
+                                class="trip-period-badge-tile"
+                                dangerouslySetInnerHTML={{
+                                  __html: renderGradeTileHtml(cell.m.grade, {
+                                    size: 24,
+                                  }),
+                                }}
+                              />
                             </div>
                             <div class="trip-period-meta">
                               {formatPeriodMeta(
@@ -954,9 +967,14 @@ export function TripTierView({
                                   {cell.window}
                                 </span>
                               </div>
-                              <span class="mono trip-period-badge">
-                                {cell.m.grade}
-                              </span>
+                              <span
+                                class="trip-period-badge-tile"
+                                dangerouslySetInnerHTML={{
+                                  __html: renderGradeTileHtml(cell.m.grade, {
+                                    size: 24,
+                                  }),
+                                }}
+                              />
                             </div>
                             <div class="trip-period-meta">
                               {formatPeriodMeta(
@@ -1016,36 +1034,20 @@ export function TripTierView({
               <h3 class="trip-sched-title">
                 When {modeNouns.plural} run · {activeTier.name}
               </h3>
-              <div
-                role="group"
-                aria-label="Schedule day"
-                class="trip-day-switch"
-              >
-                <button
-                  type="button"
-                  aria-pressed={schedDay === 'weekday'}
-                  onClick={() => handleScheduleDayClick('weekday')}
-                  class={`trip-day-switch-btn${schedDay === 'weekday' ? ' is-active' : ''}`}
-                >
-                  Weekday
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={schedDay === 'saturday'}
-                  onClick={() => handleScheduleDayClick('saturday')}
-                  class={`trip-day-switch-btn${schedDay === 'saturday' ? ' is-active' : ''}`}
-                >
-                  Saturday
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={schedDay === 'sunday'}
-                  onClick={() => handleScheduleDayClick('sunday')}
-                  class={`trip-day-switch-btn${schedDay === 'sunday' ? ' is-active' : ''}`}
-                >
-                  Sunday
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel="Schedule day"
+                options={[
+                  {value: 'weekday', label: 'Weekday'},
+                  {value: 'saturday', label: 'Saturday'},
+                  {value: 'sunday', label: 'Sunday'},
+                ]}
+                value={schedDay}
+                onChange={(val) =>
+                  handleScheduleDayClick(
+                    val as 'weekday' | 'saturday' | 'sunday',
+                  )
+                }
+              />
             </div>
             <div dangerouslySetInnerHTML={{__html: schedSvg}} />
             <div class="sched-axis mono" aria-hidden="true">
@@ -1079,24 +1081,10 @@ export function TripTierView({
             </div>
             <div class="trip-card-footer">
               <p class="trip-symbol-key">
-                Underline = 24/7 service · <span class="mono">WD</span> Weekday
-                · <span class="mono">WE</span> Weekend (lower of Sat/Sun) ·{' '}
+                Underline = 24/7 service · Weekend shows the lower of Sat/Sun ·{' '}
                 <span class="mono">eff.</span> effective wait spacing (~2× avg
                 wait) · <span class="mono">—</span> No service
               </p>
-              <div class="trip-card-actions">
-                <button
-                  type="button"
-                  onClick={() =>
-                    window.dispatchEvent(
-                      new CustomEvent('waitgrade:open-share'),
-                    )
-                  }
-                  class="sb-text-btn trip-share-btn"
-                >
-                  Share / Cite
-                </button>
-              </div>
             </div>
           </div>
 
@@ -1124,11 +1112,10 @@ export function TripTierView({
             <h2 class="trip-compare-label">Compare nearby trips</h2>
             <div class="grid-3col">
               {trip.comparisons.map((c) => {
-                const chip = renderBadgeHtml({
+                const chip = renderGradePairHtml({
                   wd: c.wdGrade,
                   we: c.weGrade,
-                  size: 'micro',
-                  lockup: 'none',
+                  size: 24,
                   condense: shouldCondenseDaily(c.wdGrade, c.weGrade),
                 });
                 return (

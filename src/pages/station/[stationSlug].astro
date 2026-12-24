@@ -20,7 +20,7 @@ import {
   resolveOrEvaluateStationEdge,
   resolveStationInIndex,
 } from '../../data/edge.js';
-import {renderBadgeHtml} from '../../design-system/badge.js';
+import {renderGradePairHtml} from '../../design-system/grade-tile.js';
 import {modePillHtml} from '../../design-system/icons.js';
 import {formatAvgWaitCue} from '../../design-system/tokens.js';
 
@@ -150,21 +150,6 @@ const serviceOptions = station
     })
   : [];
 
-const showServiceSummary =
-  station !== null && (serviceOptions.length >= 2 || tierSummaries.length >= 2);
-const serviceHeroSummary =
-  serviceOptions.length >= 2
-    ? serviceOptions.map((s) => ({
-        label: s.name,
-        wdGrade: s.wdGrade,
-        weGrade: s.weGrade,
-      }))
-    : tierSummaries.map((t) => ({
-        label: t.tier,
-        wdGrade: t.winner.wdGrade,
-        weGrade: t.winner.weGrade,
-      }));
-
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
@@ -259,14 +244,14 @@ const stationTestimony = station
     <div class="page-wrap">
       <div class="container-narrow">
         <!-- Station Hero Header -->
-        <div class="page-head-row page-head-row--station">
-          <div>
-            <div class="station-location">
+        <div class="page-head-row page-head-row--station flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div class="min-w-0 flex-1">
+            <div class="station-location text-xs font-medium text-base-content/60">
               {displayCity && displayCitySlug ? (
                 <>
                   <a
                     href={`/location/${displayCitySlug}`}
-                    class="station-city-link"
+                    class="station-city-link hover:underline"
                   >
                     {displayCity}
                   </a>
@@ -276,46 +261,27 @@ const stationTestimony = station
                 station.location
               )}
             </div>
-            <div class="station-title-row">
+            <div class="station-title-row mt-1 flex flex-wrap items-baseline gap-2">
               <h1 class="page-title--fluid">{station.name}</h1>
+              {stationWatchlistItem && (
+                <QuickActionsBar client:idle item={stationWatchlistItem} />
+              )}
               {hasCuratedData && (
                 <span class="provenance-pill provenance-pill--curated">
                   Includes Curated Estimate
                 </span>
               )}
-              <button
-                type="button"
-                data-open-share="true"
-                class="soft-chip chip-action station-share-btn"
-              >
-                Share / Cite
-              </button>
             </div>
-            <div class="station-services">
+            <div class="station-services mt-3 flex flex-wrap items-center gap-x-6 gap-y-2.5">
               {station.services.map((s) => (
-                <span class="station-service-chip">
+                <span class="station-service-chip inline-flex items-center gap-1.5 text-sm font-medium">
                   <Fragment set:html={modePillHtml(s.mode)} />
                   <span>{s.name}</span>
                 </span>
               ))}
             </div>
-            {showServiceSummary && (
-              <div
-                class="station-tier-strip"
-                aria-label="Service and tier summary grades"
-              >
-                {serviceHeroSummary.slice(0, 6).map((item) => (
-                  <span class="station-tier-chip">
-                    <span class="station-tier-chip-name">{item.label}</span>
-                    <span class="mono station-tier-chip-grades">
-                      WD {item.wdGrade} · WE {item.weGrade}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            )}
             {dateSummary && (
-              <div class="mono station-snapshot">
+              <div class="mono station-snapshot mt-2.5 text-xs text-base-content/60">
                 Schedule snapshot: {dateSummary}
                 {stationFeeds[0] && (
                   <>
@@ -336,7 +302,7 @@ const stationTestimony = station
               </div>
             )}
             {stationRecentChange && (
-              <div class="change-pill-row">
+              <div class="change-pill-row mt-2">
                 <a
                   href={`/changes?q=${encodeURIComponent(station.name)}`}
                   class={`change-pill is-${stationRecentChange.dir}`}
@@ -350,47 +316,36 @@ const stationTestimony = station
                 </a>
               </div>
             )}
-            {stationWatchlistItem && (
-              <QuickActionsBar
-                client:idle
-                item={stationWatchlistItem}
-                shareTitle={`${station.name} — WaitGrade`}
-                sharePath={`/station/${station.slug}`}
-                pngUrl={`/og/station/${station.slug}.png`}
-                pngDownloadName={`waitgrade-${station.slug}.png`}
-              />
-            )}
           </div>
 
-          {primaryBest && (
-            <div class="station-best">
-              <div class="station-best-label">HIGHEST-GRADED CORRIDOR</div>
-              <div class="station-best-route">
-                {primaryBest.route} <span aria-hidden="true">→</span>{' '}
-                {primaryBest.destination}
-                {primaryBest.wdHEff !== null ? (
-                  <span class="station-best-spacing">
-                    {' '}
-                    · every ~{primaryBest.wdHEff.toFixed(1)}m
-                    {primaryAvgCue ? ` (${primaryAvgCue})` : ''}
-                  </span>
-                ) : null}
+          <div class="station-header-right shrink-0 sm:pt-4 sm:text-right">
+            {primaryBest && (
+              <div class="station-best flex flex-col items-start gap-1.5 sm:items-end">
+                <Fragment
+                  set:html={renderGradePairHtml({
+                    wd: primaryBest.wdGrade,
+                    we: primaryBest.weGrade,
+                    size: 44,
+                    condense: shouldCondenseDaily(
+                      primaryBest.wdGrade,
+                      primaryBest.weGrade,
+                    ),
+                  })}
+                />
+                <div class="station-best-route text-xs text-base-content/65">
+                  Highest-graded route · {primaryBest.route}{' '}
+                  <span aria-hidden="true">→</span> {primaryBest.destination}
+                  {primaryBest.wdHEff !== null ? (
+                    <span class="station-best-spacing">
+                      {' '}
+                      · every ~{primaryBest.wdHEff.toFixed(1)}m
+                      {primaryAvgCue ? ` (${primaryAvgCue})` : ''}
+                    </span>
+                  ) : null}
+                </div>
               </div>
-              <Fragment
-                set:html={renderBadgeHtml({
-                  wd: primaryBest.wdGrade,
-                  we: primaryBest.weGrade,
-                  size: 'compact',
-                  lockup: 'right',
-                  condense: shouldCondenseDaily(
-                    primaryBest.wdGrade,
-                    primaryBest.weGrade,
-                  ),
-                  width: 'slim',
-                })}
-              />
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <!-- Interactive Filter + Destination List -->

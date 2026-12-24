@@ -4,9 +4,11 @@ import {
   rankGradeWithDash,
 } from '../core/scorecard.js';
 import type {GradeDistribution, RegionId} from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {baseGradeKey} from '../design-system/tokens.js';
 import {useClipboardFeedback} from './use-clipboard.js';
+import './LocationScorecard.css';
 
 /** Props for the prerendered city transit convenience scorecard island. */
 export interface LocationScorecardProps {
@@ -88,35 +90,33 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
   const nearHref = nearQuery ? `/near?${nearQuery}` : '/near';
 
   const hubWord = scorecard.totalStations === 1 ? 'hub' : 'hubs';
-  const medianBadgeHtml = renderBadgeHtml({
+  const medianBadgeHtml = renderGradePairHtml({
     wd: scorecard.medianWdGrade,
     we: scorecard.medianWeGrade,
-    size: 'standard',
-    lockup: 'none',
+    size: 30,
     condense: false,
-    width: 'fixed',
   });
 
   return (
     <section
-      class="web-card loc-scorecard"
+      class="wg-panel wg-stack loc-card"
       aria-label={`${scorecard.city} transit frequency scorecard`}
     >
-      <div class="loc-scorecard-top">
-        <div class="loc-scorecard-summary">
-          <div class="loc-scorecard-kicker">CITY MEDIAN HUB</div>
-          <div class="loc-scorecard-badge-row">
+      <div class="loc-top">
+        <div class="loc-summary">
+          <div class="wg-kicker">CITY MEDIAN HUB</div>
+          <div class="loc-badge-row">
             <span
-              class="island-shrink-0"
+              class="loc-shrink"
               dangerouslySetInnerHTML={{__html: medianBadgeHtml}}
             />
-            <div class="loc-scorecard-metrics">
-              <p class="loc-scorecard-headline">
+            <div class="loc-metrics">
+              <p class="loc-headline">
                 <strong>{scorecard.wdAcPct}% A–C weekdays</strong> (
                 {scorecard.wdAbPct}% A–B) ·{' '}
                 <strong>{scorecard.weAcPct}% A–C weekends</strong>
               </p>
-              <p class="loc-scorecard-sub">
+              <p class="loc-sub">
                 Median across {scorecard.totalStations} {hubWord}{' '}
                 (highest-graded route per station) · {activeEvaluated}/
                 {scorecard.totalStations} with {activeDayLabel} service (
@@ -126,33 +126,20 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
           </div>
         </div>
 
-        <div class="loc-scorecard-actions">
-          <div
-            class="loc-day-switch"
-            role="group"
-            aria-label="Grade distribution day"
-          >
-            <button
-              type="button"
-              class={`loc-day-btn${day === 'weekday' ? ' is-active' : ''}`}
-              aria-pressed={day === 'weekday'}
-              onClick={() => setDay('weekday')}
-            >
-              Weekday
-            </button>
-            <button
-              type="button"
-              class={`loc-day-btn${day === 'weekend' ? ' is-active' : ''}`}
-              aria-pressed={day === 'weekend'}
-              onClick={() => setDay('weekend')}
-            >
-              Weekend
-            </button>
-          </div>
+        <div class="loc-actions">
+          <SegmentedControl
+            ariaLabel="Grade distribution day"
+            value={day}
+            options={[
+              {value: 'weekday', label: 'Weekday'},
+              {value: 'weekend', label: 'Weekend'},
+            ]}
+            onChange={(next) => setDay(next as 'weekday' | 'weekend')}
+          />
 
           <button
             type="button"
-            class="loc-copy-btn"
+            class="btn btn-outline btn-sm"
             onClick={() => {
               void copyText('summary', scorecard.summaryText);
             }}
@@ -160,7 +147,7 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
             {copied === 'summary' ? 'Copied' : 'Copy summary'}
           </button>
 
-          <a href={nearHref} class="loc-near-link">
+          <a href={nearHref} class="btn btn-outline btn-sm">
             Check an address <span aria-hidden="true">→</span>
           </a>
         </div>
@@ -201,27 +188,26 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
       )}
 
       {scorecard.showSpotlight && (
-        <div class="loc-spotlight-grid">
-          <div class="loc-spotlight-card">
-            <h2 class="loc-spotlight-title">TOP CAR-LITE HUBS</h2>
-            <ul class="loc-spotlight-list">
+        <div class="loc-spotlights">
+          <div class="wg-stack wg-stack--sm">
+            <h2 class="wg-kicker">TOP CAR-LITE HUBS</h2>
+            <ul class="loc-spot-list">
               {scorecard.topHubs.map((hub) => (
                 <li key={hub.slug}>
                   <a
                     href={`/station/${encodeURIComponent(hub.slug)}`}
-                    class="loc-spotlight-row"
+                    class="loc-spot-row"
                   >
-                    <span class="loc-spotlight-name">{hub.name}</span>
+                    <span class="loc-spot-name">{hub.name}</span>
                     <span
-                      class="island-shrink-0"
+                      class="loc-shrink"
                       dangerouslySetInnerHTML={{
-                        __html: renderBadgeHtml({
+                        __html: renderGradePairHtml({
                           wd: hub.wdGrade,
                           we: hub.weGrade,
-                          size: 'micro',
-                          lockup: 'none',
+                          size: 24,
                           condense: false,
-                          width: 'fixed',
+                          fixedWidth: true,
                         }),
                       }}
                     />
@@ -231,14 +217,14 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
             </ul>
           </div>
 
-          <div class="loc-spotlight-card">
-            <h2 class="loc-spotlight-title">BIGGEST WEEKEND DROPS</h2>
+          <div class="wg-stack wg-stack--sm">
+            <h2 class="wg-kicker">BIGGEST WEEKEND DROPS</h2>
             {scorecard.weekendDrops.length === 0 ? (
-              <p class="loc-spotlight-empty">
-                No weekday-to-weekend grade drops across indexed hubs.
+              <p class="wg-muted">
+                No weekday-to-weekend grade drops across hubs.
               </p>
             ) : (
-              <ul class="loc-spotlight-list">
+              <ul class="loc-spot-list">
                 {scorecard.weekendDrops.map((drop) => {
                   const dropAmount =
                     rankGradeWithDash(drop.wdGrade) -
@@ -251,13 +237,13 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
                     <li key={drop.slug}>
                       <a
                         href={`/station/${encodeURIComponent(drop.slug)}`}
-                        class="loc-spotlight-row"
+                        class="loc-spot-row"
                       >
-                        <span class="loc-spotlight-name">{drop.name}</span>
+                        <span class="loc-spot-name">{drop.name}</span>
                         <span
                           class={`mono loc-drop-pill${isMild ? ' is-mild' : ''}`}
                         >
-                          WD {drop.wdGrade} → WE {drop.weGrade}
+                          Weekday {drop.wdGrade} → Weekend {drop.weGrade}
                         </span>
                       </a>
                     </li>
@@ -269,15 +255,12 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
         </div>
       )}
 
-      <p class="loc-scale-key">
+      <p class="loc-sub">
         A Great · B Good · C Solid · D Limited · F Infrequent · — No service
         (below F) · Urban C ≤10m / Regional C ≤20m eff. (~2× avg wait)
       </p>
 
-      <div
-        aria-live="polite"
-        class={copyError ? 'share-status is-error' : 'sr-only'}
-      >
+      <div aria-live="polite" class={copyError ? 'loc-copy-error' : 'sr-only'}>
         {copyError ??
           (copied === 'summary'
             ? `Copied ${scorecard.city} transit scorecard summary to clipboard.`

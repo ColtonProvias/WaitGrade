@@ -37,6 +37,7 @@ const HATCH_BG: Rgb = [243, 244, 246];
 const HATCH_LINE: Rgb = [207, 212, 220];
 const RULE_INK: Rgb = [55, 65, 81];
 const TICK_C_RGB: Rgb = [180, 120, 0];
+const DATUM_DARK: Rgb = [245, 184, 46];
 
 const TICK_HEIGHTS: Record<'A' | 'B' | 'C' | 'D' | 'F', number> = {
   A: 29,
@@ -246,7 +247,7 @@ export function drawHeaderFrame(
     HAIRLINE,
   );
   canvas.fillRect(28, 28, OG_IMAGE_WIDTH - 56, 62, HEADER_BG);
-  drawWDatumMark(canvas, 50, 41, 36, [255, 255, 255], ACCENT_DARK);
+  drawWDatumMark(canvas, 50, 41, 36, [255, 255, 255], DATUM_DARK);
   canvas.drawText('WaitGrade', 98, 69, 'b26', [255, 255, 255]);
   canvas.drawText(leftTag, 248, 66, 'b18', ACCENT_DARK);
   canvas.drawText(

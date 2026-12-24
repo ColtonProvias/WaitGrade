@@ -1,0 +1,68 @@
+/* Styles for StationCard */
+
+.wg-station-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 14px 16px;
+  text-decoration: none;
+}
+
+.wg-station-card:hover {
+  border-color: var(--wg-border-control);
+}
+
+.wg-station-card-head {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.wg-station-card-title-wrap {
+  min-width: 0;
+}
+
+.wg-station-card-name {
+  color: var(--color-base-content);
+  font-size: 0.9688rem;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.wg-station-card-sub {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  margin-top: 3px;
+}
+
+.wg-station-card-grades {
+  flex-shrink: 0;
+}
+
+.wg-station-card-foot {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.wg-station-card-modes {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.wg-station-card-meta {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}

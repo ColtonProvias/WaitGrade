@@ -17,6 +17,7 @@ import {
 import {loadEdgeAgencyReport} from '../../data/edge-storage.js';
 import {modePillHtml} from '../../design-system/icons.js';
 import {AgencyReportView} from '../../islands/AgencyReportView.tsx';
+import '../../islands/AgencyReportView.css';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 
 export const prerender = false;
@@ -226,11 +227,11 @@ const exclusionNote = rawExcluded
           <span aria-current="page">{report.name}</span>
         </nav>
 
-        <header class="agency-report-hero">
-          <div class="agency-report-title-row">
-            <h1 class="page-title--fluid">{report.name}</h1>
-            <div class="agency-badges">
-              <span class="agency-mode-list">
+        <header class="wg-stack wg-stack--sm">
+          <div class="ag-hero-title-row">
+            <h1 class="ag-hero-title">{report.name}</h1>
+            <div class="ag-hero-badges">
+              <span class="ag-mode-list">
                 {report.modes.map((m) => (
                   <Fragment set:html={modePillHtml(m)} />
                 ))}
@@ -244,7 +245,7 @@ const exclusionNote = rawExcluded
               </span>
               {freshness && (
                 <span
-                  class="agency-freshness-pill"
+                  class="ag-freshness-tag"
                   data-freshness={freshness.tier}
                   title={freshness.detail}
                 >
@@ -254,12 +255,12 @@ const exclusionNote = rawExcluded
             </div>
           </div>
 
-          <p class="agency-report-subtitle">
+          <p class="ag-hero-subtitle">
             {report.agencyName}
             {regionLabel ? ` · ${regionLabel}` : ''} · Agency Overview
           </p>
 
-          <p class="mono agency-report-meta">
+          <p class="mono ag-hero-meta">
             Snapshot: WD {report.dates.weekday} · Sat {report.dates.saturday} ·
             Sun {report.dates.sunday}
             {exclusionNote ? ` · ${exclusionNote}` : ''}

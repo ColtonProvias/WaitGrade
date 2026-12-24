@@ -21,6 +21,7 @@ import {
   resolveBestGeoPlace,
   scoreGeoPlaceMatch,
 } from './client-index.js';
+import './TripLookup.css';
 import {StationCombobox} from './StationCombobox.js';
 
 export type {LookupStationOption};
@@ -29,12 +30,14 @@ export type {LookupStationOption};
 export interface LookupTripPair {
   readonly originSlug: string;
   readonly destSlug: string;
+  readonly wdGrade?: string;
+  readonly weGrade?: string;
 }
 
 /** Props for the accessible origin/destination, station, and nearby lookup widget. */
 export interface TripLookupProps {
   readonly stations: readonly LookupStationOption[];
-  readonly trips: readonly LookupTripPair[];
+  readonly trips?: readonly LookupTripPair[];
   readonly feedGraph?: Readonly<Record<string, readonly string[]>>;
   readonly feedMeta?: Readonly<Record<string, {readonly name: string}>>;
   readonly totalStationCount?: number;
@@ -50,8 +53,6 @@ const MAX_NEAR_SUGGESTIONS = 12;
 const TAB_ORDER: readonly LookupTabMode[] = ['trip', 'station', 'near'];
 
 import {
-  HERO_EXAMPLES,
-  NEAR_EXAMPLES,
   buildNearPlaceUrl,
   formatFallbackFeedName,
   mergeGeoPlaces,
@@ -63,10 +64,9 @@ import {
  */
 export function TripLookup({
   stations,
-  trips,
+  trips = [],
   feedGraph,
   feedMeta,
-  totalStationCount,
   initialOrigin = '',
   initialDest = '',
   variant = 'hero',
@@ -77,15 +77,8 @@ export function TripLookup({
   const [allStations, setAllStations] =
     useState<readonly LookupStationOption[]>(stations);
   const [allTrips, setAllTrips] = useState<readonly LookupTripPair[]>(trips);
-  const [activeFeedGraph, setActiveFeedGraph] = useState<
-    Readonly<Record<string, readonly string[]>> | undefined
-  >(feedGraph);
-  const [activeFeedMeta, setActiveFeedMeta] = useState<
-    Readonly<Record<string, {readonly name: string}>> | undefined
-  >(feedMeta);
-  const [liveTotalCount, setLiveTotalCount] = useState<number | undefined>(
-    totalStationCount,
-  );
+  const [activeFeedGraph, setActiveFeedGraph] = useState(feedGraph);
+  const [activeFeedMeta, setActiveFeedMeta] = useState(feedMeta);
 
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
@@ -133,9 +126,6 @@ export function TripLookup({
       setIndexError(false);
       setIndexLoading(false);
       setAllStations((prev) => mergeLookupStations(prev, payload.stations));
-      if (payload.totalStationCount > 0) {
-        setLiveTotalCount((prev) => prev ?? payload.totalStationCount);
-      }
       if (payload.featuredTrips.length > 0) {
         setAllTrips(payload.featuredTrips);
       }
@@ -1149,7 +1139,7 @@ export function TripLookup({
               autocomplete="off"
               placeholder="ZIP or neighborhood..."
               value={nearInput}
-              class="lookup-input lookup-input--near"
+              class="input input-bordered lookup-input lookup-input--near"
               onFocus={() => {
                 ensureGeoIndexLoaded();
                 if (nearInput.trim().length >= 2) {
@@ -1291,20 +1281,13 @@ export function TripLookup({
       </div>
 
       <div class="lookup-near-actions">
-        <button type="submit" disabled={!canSubmit} class="lookup-submit-btn">
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          class="btn btn-primary lookup-submit-btn"
+        >
           Find Nearby Stations
         </button>
-      </div>
-
-      <div class="lookup-examples" aria-label="Example locations across metros">
-        <span class="lookup-examples-label">Examples:</span>
-        <div class="lookup-examples-list">
-          {NEAR_EXAMPLES.map((ex) => (
-            <a key={ex.href} href={ex.href} class="lookup-example-chip">
-              {ex.label}
-            </a>
-          ))}
-        </div>
       </div>
     </>
   );
@@ -1313,7 +1296,15 @@ export function TripLookup({
     nearPanelBody
   ) : (
     <>
-      <div class={isStationMode ? 'lookup-field' : `lookup-grid${compactCls}`}>
+      <div
+        class={
+          isStationMode
+            ? 'lookup-field lookup-row lookup-row--station lookup-grid-hero--station'
+            : isCompact
+              ? `lookup-grid${compactCls}`
+              : 'lookup-grid lookup-row lookup-grid-hero'
+        }
+      >
         <StationCombobox
           inputId="lookup-origin"
           listId="lookup-origin-list"
@@ -1388,9 +1379,21 @@ export function TripLookup({
               onClick={handleSwap}
               aria-label="Swap origin and destination"
               title="Swap stations"
-              class={`lookup-swap-btn${compactCls}`}
+              class={`btn btn-ghost btn-sm btn-square lookup-swap-btn${compactCls}`}
             >
-              <span aria-hidden="true">⇄</span>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" />
+              </svg>
             </button>
 
             <StationCombobox
@@ -1460,9 +1463,21 @@ export function TripLookup({
           </>
         )}
 
-        {isCompact && (
-          <button type="submit" disabled={!canSubmit} class="lookup-go-btn">
+        {isCompact ? (
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            class="btn btn-primary btn-sm lookup-go-btn"
+          >
             Go
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            class="btn btn-primary lookup-submit-btn lookup-submit-btn--inline"
+          >
+            {isStationMode ? 'Open Station Board' : 'Check Wait Grade'}
           </button>
         )}
       </div>
@@ -1492,61 +1507,6 @@ export function TripLookup({
           {submitError}
         </div>
       )}
-
-      {!isCompact && (
-        <>
-          <div class="lookup-hero-foot">
-            <div class="lookup-hero-meta">
-              Search {(liveTotalCount ?? allStations.length).toLocaleString()}{' '}
-              fixed-route stations across North American metros, Amtrak &amp;
-              Shinkansen
-            </div>
-            <div class="lookup-hero-actions">
-              <button
-                type="submit"
-                disabled={!canSubmit}
-                class="lookup-submit-btn"
-              >
-                {isStationMode ? 'Open Station Board' : 'Check Wait Grade'}
-              </button>
-            </div>
-          </div>
-
-          {!isStationMode && (
-            <div
-              class="lookup-examples"
-              aria-label="Example routes across metros"
-            >
-              <span class="lookup-examples-label">Examples:</span>
-              <div class="lookup-examples-list">
-                {HERO_EXAMPLES.map((ex) => {
-                  const orig = allStations.find(
-                    (s) =>
-                      s.slug === ex.originSlug ||
-                      s.aliases?.includes(ex.originSlug),
-                  );
-                  const dest = allStations.find(
-                    (s) =>
-                      s.slug === ex.destSlug ||
-                      s.aliases?.includes(ex.destSlug),
-                  );
-                  const origSlug = orig?.slug ?? ex.originSlug;
-                  const destSlug = dest?.slug ?? ex.destSlug;
-                  return (
-                    <a
-                      key={`${ex.originSlug}-${ex.destSlug}`}
-                      href={`/trip/${origSlug}/${destSlug}`}
-                      class="lookup-example-chip"
-                    >
-                      {ex.label}
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </>
-      )}
     </>
   );
 
@@ -1560,57 +1520,42 @@ export function TripLookup({
   return (
     <form
       onSubmit={handleSubmit}
-      class={isCompact ? 'lookup-form--compact' : 'web-card lookup-form'}
+      class={isCompact ? 'lookup-form--compact' : 'lookup-form'}
     >
       <div class="sr-only" aria-live="polite" aria-atomic="true">
         {liveStatus}
       </div>
 
       {!isCompact && (
-        <div class="tl-tabs" role="tablist" aria-label="Lookup mode">
-          <button
-            ref={tripTabRef}
-            id="tl-tab-trip"
-            type="button"
-            role="tab"
-            tabIndex={lookupTab === 'trip' ? 0 : -1}
-            aria-selected={lookupTab === 'trip'}
-            aria-controls="tl-panel-lookup"
-            onKeyDown={handleTabKeyDown}
-            class={`tl-tab${lookupTab === 'trip' ? ' is-active' : ''}`}
-            onClick={() => switchLookupTab('trip')}
-          >
-            Trip
-          </button>
-          <button
-            ref={stationTabRef}
-            id="tl-tab-station"
-            type="button"
-            role="tab"
-            tabIndex={lookupTab === 'station' ? 0 : -1}
-            aria-selected={lookupTab === 'station'}
-            aria-controls="tl-panel-lookup"
-            onKeyDown={handleTabKeyDown}
-            class={`tl-tab${lookupTab === 'station' ? ' is-active' : ''}`}
-            onClick={() => switchLookupTab('station')}
-          >
-            Station
-          </button>
-          <button
-            ref={nearTabRef}
-            id="tl-tab-near"
-            type="button"
-            role="tab"
-            tabIndex={lookupTab === 'near' ? 0 : -1}
-            aria-selected={lookupTab === 'near'}
-            aria-controls="tl-panel-lookup"
-            onKeyDown={handleTabKeyDown}
-            onFocus={ensureGeoIndexLoaded}
-            class={`tl-tab${lookupTab === 'near' ? ' is-active' : ''}`}
-            onClick={() => switchLookupTab('near')}
-          >
-            Near Me
-          </button>
+        <div
+          class="tabs tabs-border tl-tabs"
+          role="tablist"
+          aria-label="Lookup mode"
+        >
+          {(
+            [
+              ['trip', 'Trip', tripTabRef],
+              ['station', 'Station', stationTabRef],
+              ['near', 'Near Me', nearTabRef],
+            ] as const
+          ).map(([id, label, ref]) => (
+            <button
+              key={id}
+              ref={ref}
+              id={`tl-tab-${id}`}
+              type="button"
+              role="tab"
+              tabIndex={lookupTab === id ? 0 : -1}
+              aria-selected={lookupTab === id}
+              aria-controls="tl-panel-lookup"
+              onKeyDown={handleTabKeyDown}
+              onFocus={id === 'near' ? ensureGeoIndexLoaded : undefined}
+              class={`tab tl-tab${lookupTab === id ? ' tab-active is-active' : ''}`}
+              onClick={() => switchLookupTab(id)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       )}
 

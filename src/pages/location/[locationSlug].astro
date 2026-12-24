@@ -3,6 +3,7 @@ import {REGIONS} from '../../core/constants.js';
 import {buildLocationScorecard} from '../../core/scorecard.js';
 import {LocationScorecard} from '../../islands/LocationScorecard.tsx';
 import {LocationStationList} from '../../islands/LocationStationList.tsx';
+import '../../islands/LocationScorecard.css';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {getSiteIndex} from '../../data/local.js';
 
@@ -67,7 +68,7 @@ const {
 
 <BaseLayout
   title={`${cityName} — Stations | WaitGrade`}
-  description={`WaitGrade transit station directory and frequency scorecard for ${cityName} (${sortedStations.length} indexed ${sortedStations.length === 1 ? 'station' : 'stations'}).`}
+  description={`WaitGrade transit station directory and frequency scorecard for ${cityName} (${sortedStations.length} ${sortedStations.length === 1 ? 'station' : 'stations'}).`}
   activeNav="stations"
 >
   <div class="container-wide page-main">
@@ -88,24 +89,12 @@ const {
     </nav>
 
     <header class="loc-header">
-      <div class="loc-header-row">
-        <div>
-          <h1>{cityName}</h1>
-          <p class="loc-subtitle">
-            {sortedStations.length}{' '}
-            {sortedStations.length === 1 ? 'station' : 'stations'} indexed
-            {serviceList.length > 0 ? ` · ${serviceList.join(' · ')}` : ''}
-          </p>
-        </div>
-        {primaryRegionId && primaryRegionLabel && (
-          <a
-            href={`/explore?region=${primaryRegionId}`}
-            class="soft-chip chip-action loc-region-link"
-          >
-            Explore all {primaryRegionLabel} <span aria-hidden="true">→</span>
-          </a>
-        )}
-      </div>
+      <h1 class="loc-title">{cityName}</h1>
+      <p class="loc-subtitle">
+        {sortedStations.length}{' '}
+        {sortedStations.length === 1 ? 'station' : 'stations'}
+        {serviceList.length > 0 ? ` · ${serviceList.join(' · ')}` : ''}
+      </p>
     </header>
 
     <LocationScorecard

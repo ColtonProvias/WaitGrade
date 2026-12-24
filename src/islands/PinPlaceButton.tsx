@@ -25,6 +25,8 @@ export interface PinPlaceButtonProps {
   readonly className?: string;
   /** Render visible cap/storage-blocked feedback below the button (default `true`). */
   readonly inlineStatus?: boolean;
+  /** Render a borderless, transparent star-icon-only button (no visible text or outline). */
+  readonly iconOnly?: boolean;
   /** Optional callback notified whenever pin status changes. */
   readonly onStatusChange?: (status: PinStatusUpdate | null) => void;
 }
@@ -39,6 +41,7 @@ export function PinPlaceButton({
   pinnedLabel = 'Saved',
   className = '',
   inlineStatus = true,
+  iconOnly = false,
   onStatusChange,
 }: PinPlaceButtonProps) {
   const [pinned, setPinned] = useState(false);
@@ -99,21 +102,38 @@ export function PinPlaceButton({
     );
   };
 
-  const btnCls = ['pin-btn', pinned ? 'is-pinned' : '', className]
+  const btnCls = [
+    'btn',
+    iconOnly ? 'btn-ghost' : 'btn-outline',
+    'btn-sm',
+    'pin-btn',
+    iconOnly ? 'pin-btn--icon' : '',
+    pinned ? 'is-pinned' : '',
+    className,
+  ]
     .filter(Boolean)
     .join(' ');
+  const iconSize = iconOnly ? '20' : '14';
 
   return (
-    <div class="pin-wrap">
+    <div class={iconOnly ? 'pin-wrap pin-wrap--icon' : 'pin-wrap'}>
       <button
         type="button"
         aria-pressed={pinned}
+        aria-label={iconOnly ? (pinned ? pinnedLabel : label) : undefined}
+        title={
+          iconOnly
+            ? pinned
+              ? 'Remove from saved places'
+              : 'Save place'
+            : undefined
+        }
         onClick={handleClick}
         class={btnCls}
       >
         <svg
-          width="14"
-          height="14"
+          width={iconSize}
+          height={iconSize}
           viewBox="0 0 24 24"
           fill={pinned ? 'currentColor' : 'none'}
           stroke="currentColor"
@@ -124,7 +144,9 @@ export function PinPlaceButton({
         >
           <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
         </svg>
-        <span>{pinned ? pinnedLabel : label}</span>
+        <span class={iconOnly ? 'sr-only' : undefined}>
+          {pinned ? pinnedLabel : label}
+        </span>
       </button>
       {inlineStatus && (
         <div

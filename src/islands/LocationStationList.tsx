@@ -2,16 +2,16 @@ import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {slugifyCity} from '../core/config-types.js';
 import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
 import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
-import {shouldCondenseDaily} from '../core/tiers.js';
 import type {SiteIndex} from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
-import {modePillHtml} from '../design-system/icons.js';
-import {modeNounsForModes} from '../design-system/tokens.js';
+import {DataExportBar} from '../components/ui/DataExportBar.tsx';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
+import {StationCard} from '../components/ui/StationCard.tsx';
 import {
   modeFilterShortLabel,
   normalizeModeFilterKey,
   stationMatchesModeFilter,
 } from './mode-filter.js';
+import './LocationScorecard.css';
 
 /** Props for the interactive station list on a city location page. */
 export interface LocationStationListProps {
@@ -122,17 +122,17 @@ export function LocationStationList({
     : '';
 
   return (
-    <div class="loc-dir">
+    <div class="wg-stack">
       <div class="sr-only" aria-live="polite" aria-atomic="true">
         {liveStatus}
       </div>
 
-      <div class="dir-controls">
-        <div class="dir-search-wrap">
+      <div class="wg-panel wg-panel--compact wg-stack wg-stack--sm">
+        <div class="loc-search-row">
           <input
             ref={searchInputRef}
             type="search"
-            class="dir-search"
+            class="input input-bordered input-sm loc-search-input"
             value={query}
             onInput={(e) => {
               setHasInteracted(true);
@@ -145,7 +145,7 @@ export function LocationStationList({
           {query && (
             <button
               type="button"
-              class="dir-clear"
+              class="btn btn-ghost btn-sm loc-shrink"
               onClick={() => {
                 setHasInteracted(true);
                 setQuery('');
@@ -157,76 +157,51 @@ export function LocationStationList({
             </button>
           )}
         </div>
-        <div class="dir-filter-bar">
+        <div class="loc-filter-bar">
           {availableModes.length > 2 && (
-            <div
-              class="dir-filter-row"
-              role="group"
-              aria-label="Filter by mode"
-            >
-              {availableModes.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={modeFilter === m}
-                  class={`dir-chip${modeFilter === m ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setHasInteracted(true);
-                    setModeFilter(m);
-                    setVisibleCount(24);
-                  }}
-                >
-                  {modeFilterShortLabel(m)}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel="Filter by mode"
+              className="loc-seg-wrap"
+              value={modeFilter}
+              options={availableModes.map((m) => ({
+                value: m,
+                label: modeFilterShortLabel(m),
+              }))}
+              onChange={(next) => {
+                setHasInteracted(true);
+                setModeFilter(next);
+                setVisibleCount(24);
+              }}
+            />
           )}
-          <div class="dir-secondary-actions">
-            {availableAgencies.length > 1 && (
-              <select
-                aria-label="Filter by agency"
-                value={agencyFilter}
-                onChange={(e) => {
-                  setHasInteracted(true);
-                  setAgencyFilter((e.currentTarget as HTMLSelectElement).value);
-                  setVisibleCount(24);
-                }}
-                class="explore-sort-select"
-              >
-                <option value="ALL">All agencies</option>
-                {availableAgencies.map((ag) => (
-                  <option key={ag.slug} value={ag.slug}>
-                    {ag.label}
-                  </option>
-                ))}
-              </select>
-            )}
-            {filtered.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const csv = buildStationDirectoryCsv(filtered);
-                  triggerFileDownload(
-                    csv,
-                    `waitgrade-${slugifyCity(city)}-stations.csv`,
-                    'text/csv;charset=utf-8',
-                  );
-                }}
-                class="sb-text-btn"
-              >
-                Export CSV
-              </button>
-            )}
-          </div>
+          {availableAgencies.length > 1 && (
+            <select
+              aria-label="Filter by agency"
+              value={agencyFilter}
+              onChange={(e) => {
+                setHasInteracted(true);
+                setAgencyFilter((e.currentTarget as HTMLSelectElement).value);
+                setVisibleCount(24);
+              }}
+              class="select select-bordered select-sm loc-select"
+            >
+              <option value="ALL">All agencies</option>
+              {availableAgencies.map((ag) => (
+                <option key={ag.slug} value={ag.slug}>
+                  {ag.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
 
       {visible.length === 0 ? (
-        <div class="empty-state">
-          <p>
+        <div class="wg-panel loc-empty">
+          <p class="loc-empty-title">
             No stations in {city} match {query ? `"${query}"` : 'this filter'}.
           </p>
-          <p class="empty-state-note">
+          <p class="wg-muted">
             WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
             stations (local city buses are excluded).{' '}
             <a href="/agencies" class="link">
@@ -235,76 +210,24 @@ export function LocationStationList({
           </p>
         </div>
       ) : (
-        <div ref={gridRef} class="station-dir-grid">
-          {visible.map((st) => {
-            const nouns = modeNounsForModes(st.modes);
-            const hasGrades = Boolean(st.wdGrade && st.weGrade);
-            const weekendTrips = st.weekendTrips ?? 0;
-            return (
-              <a
-                key={st.slug}
-                href={`/station/${st.slug}`}
-                class="station-dir-card"
-              >
-                <div class="station-dir-top">
-                  <div class="station-dir-title-wrap">
-                    <strong class="station-dir-name">{st.name}</strong>
-                  </div>
-                  {hasGrades && st.wdGrade && st.weGrade ? (
-                    <span
-                      class="island-shrink-0"
-                      dangerouslySetInnerHTML={{
-                        __html: renderBadgeHtml({
-                          wd: st.wdGrade,
-                          we: st.weGrade,
-                          size: 'micro',
-                          lockup: 'none',
-                          condense: shouldCondenseDaily(st.wdGrade, st.weGrade),
-                          width: 'slim',
-                        }),
-                      }}
-                    />
-                  ) : (
-                    <span
-                      class="station-dir-modes"
-                      dangerouslySetInnerHTML={{
-                        __html: st.modes.map((m) => modePillHtml(m)).join(''),
-                      }}
-                    />
-                  )}
-                </div>
-                <div class="station-dir-loc">{st.services.join(' · ')}</div>
-                <div class="station-dir-foot">
-                  <div class="explore-station-modes">
-                    {st.modes.map((m) => (
-                      <span
-                        key={m}
-                        dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
-                      />
-                    ))}
-                    <span>
-                      {st.weekdayTrips > 0
-                        ? `${st.weekdayTrips.toLocaleString()} WD ${nouns.plural}`
-                        : weekendTrips > 0
-                          ? `Weekends only · ${weekendTrips.toLocaleString()} WE ${weekendTrips === 1 ? nouns.singular : nouns.plural}`
-                          : `${st.destinationCount} ${st.destinationCount === 1 ? 'destination' : 'destinations'}`}
-                    </span>
-                  </div>
-                  <span class="station-dir-cta">
-                    View board <span aria-hidden="true">→</span>
-                  </span>
-                </div>
-              </a>
-            );
-          })}
+        <div ref={gridRef} class="loc-grid">
+          {visible.map((st) => (
+            <StationCard
+              key={st.slug}
+              station={st}
+              showCity={false}
+              showCuratedPill={false}
+              footerAction="View board"
+            />
+          ))}
         </div>
       )}
 
       {filtered.length > visibleCount && (
-        <div class="dir-more-row">
+        <div class="loc-more-row">
           <button
             type="button"
-            class="dir-more-btn"
+            class="btn btn-outline btn-sm"
             onClick={() => {
               setHasInteracted(true);
               const prevCount = visibleCount;
@@ -322,6 +245,25 @@ export function LocationStationList({
             })()}
           </button>
         </div>
+      )}
+
+      {filtered.length > 0 && (
+        <DataExportBar
+          items={[
+            {
+              format: 'csv',
+              label: 'CSV',
+              onClick: () => {
+                const csv = buildStationDirectoryCsv(filtered);
+                triggerFileDownload(
+                  csv,
+                  `waitgrade-${slugifyCity(city)}-stations.csv`,
+                  'text/csv;charset=utf-8',
+                );
+              },
+            },
+          ]}
+        />
       )}
     </div>
   );

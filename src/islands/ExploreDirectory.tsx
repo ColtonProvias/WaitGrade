@@ -2,16 +2,17 @@ import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {REGIONS} from '../core/constants.js';
 import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
 import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
-import {shouldCondenseDaily} from '../core/tiers.js';
 import type {
   ClientRegionShardMeta,
   FeedMetaEntry,
   RegionId,
   SiteIndex,
 } from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
-import {modePillHtml} from '../design-system/icons.js';
-import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
+import {DataExportBar} from '../components/ui/DataExportBar.tsx';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
+import {StationCard} from '../components/ui/StationCard.tsx';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
+import {fmtDur} from '../design-system/tokens.js';
 import {
   loadAllRegionSearchStations,
   loadClientSiteIndex,
@@ -22,6 +23,7 @@ import {
   normalizeModeFilterKey,
   stationMatchesModeFilter,
 } from './mode-filter.js';
+import './ExploreDirectory.css';
 
 /** Props for the interactive station & corridor directory island. */
 export interface ExploreDirectoryProps {
@@ -657,61 +659,50 @@ export function ExploreDirectory({
     : '';
 
   return (
-    <div class="island-stack">
+    <div class="wg-stack wg-stack--lg">
       <div class="sr-only" aria-live="polite" aria-atomic="true">
         {liveStatus}
       </div>
 
       {/* Search, Region, Agency & Mode Filters */}
-      <div class="web-card explore-filter-card">
-        <div
-          class="explore-tab-row explore-region-rail"
-          role="group"
-          aria-label="Filter by region"
-        >
-          {regionTabs.map((reg) => {
-            const active = regionFilter === reg.id;
-            return (
-              <button
-                key={reg.id}
-                type="button"
-                aria-pressed={active}
-                data-region={reg.id}
-                onClick={() => {
-                  setHasInteracted(true);
-                  setRegionFilter(reg.id);
-                  setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-                  setVisibleCount(SEARCH_PAGE_SIZE);
-                }}
-                class={`explore-region-btn${active ? ' is-active' : ''}`}
-              >
-                {reg.label}
-              </button>
-            );
-          })}
-        </div>
+      <div class="wg-panel wg-panel--compact wg-stack wg-stack--sm">
+        <SegmentedControl
+          ariaLabel="Filter by region"
+          className="exp-seg-wrap"
+          value={regionFilter}
+          options={regionTabs.map((reg) => ({
+            value: reg.id,
+            label: reg.label,
+          }))}
+          onChange={(next) => {
+            setHasInteracted(true);
+            setRegionFilter(next);
+            setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
+            setVisibleCount(SEARCH_PAGE_SIZE);
+          }}
+        />
 
-        <div class="explore-search-row">
-          <input
-            type="search"
-            aria-label="Search station name, city, or agency"
-            placeholder="Search station name, city, or agency..."
-            value={query}
-            onInput={(e) => {
-              setHasInteracted(true);
-              setQuery((e.target as HTMLInputElement).value);
-              setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-              setVisibleCount(SEARCH_PAGE_SIZE);
-            }}
-            class="explore-search-input"
-          />
+        <input
+          type="search"
+          aria-label="Search station name, city, or agency"
+          placeholder="Search station name, city, or agency..."
+          value={query}
+          onInput={(e) => {
+            setHasInteracted(true);
+            setQuery((e.target as HTMLInputElement).value);
+            setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
+            setVisibleCount(SEARCH_PAGE_SIZE);
+          }}
+          class="input input-bordered input-md exp-search-input"
+        />
 
+        <div class="exp-toolbar">
           <button
             type="button"
             aria-expanded={mobileFiltersOpen}
             aria-controls="explore-secondary-filters"
             onClick={() => setMobileFiltersOpen((v) => !v)}
-            class="explore-mobile-filter-toggle"
+            class="btn btn-outline btn-sm exp-mobile-toggle"
           >
             <span>
               Filters &amp; sort
@@ -722,7 +713,7 @@ export function ExploreDirectory({
 
           <div
             id="explore-secondary-filters"
-            class={`explore-secondary-filters${mobileFiltersOpen ? ' is-open' : ''}`}
+            class={`exp-secondary${mobileFiltersOpen ? '' : ' is-collapsed'}`}
           >
             <select
               aria-label="Filter by agency"
@@ -733,7 +724,7 @@ export function ExploreDirectory({
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
               }}
-              class="explore-sort-select"
+              class="select select-bordered select-sm exp-select"
             >
               <option value="ALL">All agencies</option>
               {agencyFilter !== 'ALL' &&
@@ -760,43 +751,33 @@ export function ExploreDirectory({
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
               }}
-              class="explore-sort-select"
+              class="select select-bordered select-sm exp-select"
             >
               <option value="trips">Sort: Busiest</option>
               <option value="destinations">Sort: Most destinations</option>
               <option value="alpha">Sort: A–Z</option>
             </select>
-            <div
-              class="explore-tab-row explore-mode-rail"
-              role="group"
-              aria-label="Filter by mode"
-            >
-              {modeTabs.map((tab) => {
-                const active = modeFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setHasInteracted(true);
-                      setModeFilter(tab.id);
-                      setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
-                      setVisibleCount(SEARCH_PAGE_SIZE);
-                    }}
-                    class={`explore-mode-btn${active ? ' is-active' : ''}`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              ariaLabel="Filter by mode"
+              className="exp-mode-seg"
+              value={modeFilter}
+              options={modeTabs.map((tab) => ({
+                value: tab.id,
+                label: tab.label,
+              }))}
+              onChange={(next) => {
+                setHasInteracted(true);
+                setModeFilter(next);
+                setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
+                setVisibleCount(SEARCH_PAGE_SIZE);
+              }}
+            />
           </div>
         </div>
       </div>
 
       {indexError && (
-        <div role="alert" class="index-load-error">
+        <div role="alert" class="exp-error">
           <span>
             Unable to load the full station index. Busiest regional stations
             remain available below.
@@ -805,7 +786,7 @@ export function ExploreDirectory({
             type="button"
             disabled={indexLoading}
             onClick={() => setIndexAttempt((n) => n + 1)}
-            class="index-retry-btn"
+            class="btn btn-outline btn-sm"
           >
             {indexLoading ? 'Retrying...' : 'Retry'}
           </button>
@@ -814,13 +795,13 @@ export function ExploreDirectory({
 
       {/* Browse by City Quick Links */}
       {topCities.length > 0 && (
-        <nav class="explore-city-strip" aria-label="Browse by city">
-          <span class="explore-city-kicker">Browse by city:</span>
+        <nav class="exp-city-strip" aria-label="Browse by city">
+          <span class="wg-kicker">Browse by city:</span>
           {topCities.map((c) => (
             <a
               key={c.citySlug}
               href={`/location/${c.citySlug}`}
-              class="explore-city-chip"
+              class="btn btn-ghost btn-xs exp-city-chip"
             >
               {c.city} ({c.count})
             </a>
@@ -829,33 +810,27 @@ export function ExploreDirectory({
       )}
 
       {/* Stations Grid */}
-      <section aria-labelledby="explore-stations-heading">
-        <div class="explore-section-head">
-          <h2 id="explore-stations-heading" class="explore-section-title">
-            {isSearching
-              ? `MATCHING STATIONS (${filteredStations.length.toLocaleString()})`
-              : `BUSIEST STATIONS (TOP ${shownStations.length} OF ${poolTotal.toLocaleString()})`}
-            {!isSearching && (
-              <span class="explore-count-note">
-                {' '}
-                — search above or filter by region &amp; agency
-              </span>
-            )}
-          </h2>
-          {filteredStations.length > 0 && (
-            <button
-              type="button"
-              onClick={() => downloadDirectoryCsv(filteredStations)}
-              class="sb-text-btn"
-            >
-              Export CSV
-            </button>
+      <section
+        aria-labelledby="explore-stations-heading"
+        class="wg-stack wg-stack--sm"
+      >
+        <h2 id="explore-stations-heading" class="exp-section-title">
+          {isSearching
+            ? `MATCHING STATIONS (${filteredStations.length.toLocaleString()})`
+            : `BUSIEST STATIONS (TOP ${shownStations.length} OF ${poolTotal.toLocaleString()})`}
+          {!isSearching && (
+            <span class="exp-count-note">
+              {' '}
+              — search above or filter by region &amp; agency
+            </span>
           )}
-        </div>
+        </h2>
         {shownStations.length === 0 ? (
-          <div class="empty-state">
-            <p>No stations match {query ? `"${query}"` : 'these filters'}.</p>
-            <p class="empty-state-note">
+          <div class="wg-panel exp-empty">
+            <p class="exp-empty-title">
+              No stations match {query ? `"${query}"` : 'these filters'}.
+            </p>
+            <p class="exp-empty-note">
               WaitGrade covers fixed-route rail, metro, light rail, BRT, and
               ferry across North American metros, Amtrak, and Shinkansen
               (excluding local buses).{' '}
@@ -865,73 +840,19 @@ export function ExploreDirectory({
             </p>
           </div>
         ) : (
-          <div ref={stationGridRef} class="grid-3col">
-            {shownStations.map((st) => {
-              const multiService = st.services.length >= 2;
-              const nouns = modeNounsForModes(st.modes);
-              const hasGrades = Boolean(st.wdGrade && st.weGrade);
-              const weekendTrips = st.weekendTrips ?? 0;
-              return (
-                <a
-                  key={st.slug}
-                  href={`/station/${st.slug}`}
-                  class={`web-card explore-station-card${multiService ? ' is-multi-service' : ''}`}
-                >
-                  <div>
-                    <div class="explore-station-top">
-                      <div class="explore-station-name">{st.name}</div>
-                      {hasGrades && st.wdGrade && st.weGrade ? (
-                        <span
-                          class="island-shrink-0"
-                          dangerouslySetInnerHTML={{
-                            __html: renderBadgeHtml({
-                              wd: st.wdGrade,
-                              we: st.weGrade,
-                              size: 'micro',
-                              lockup: 'none',
-                              condense: shouldCondenseDaily(
-                                st.wdGrade,
-                                st.weGrade,
-                              ),
-                              width: 'slim',
-                            }),
-                          }}
-                        />
-                      ) : null}
-                    </div>
-                    <div class="explore-station-loc">
-                      {st.city}
-                      {multiService ? ` · ${st.services.join(' · ')}` : ''}
-                    </div>
-                  </div>
-                  <div class="explore-station-foot">
-                    <div class="explore-station-modes">
-                      {st.modes.map((m) => (
-                        <span
-                          key={m}
-                          dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
-                        />
-                      ))}
-                      {st.sourceKind === 'curated-estimate' && (
-                        <span class="explore-curated-tag">Curated</span>
-                      )}
-                    </div>
-                    <span class="explore-station-trips">
-                      {st.weekdayTrips > 0
-                        ? `${st.weekdayTrips.toLocaleString()} WD ${nouns.plural}`
-                        : weekendTrips > 0
-                          ? `Weekends only · ${weekendTrips.toLocaleString()} WE ${weekendTrips === 1 ? nouns.singular : nouns.plural}`
-                          : `${st.destinationCount} ${st.destinationCount === 1 ? 'route' : 'routes'}`}{' '}
-                      <span aria-hidden="true">→</span>
-                    </span>
-                  </div>
-                </a>
-              );
-            })}
+          <div ref={stationGridRef} class="exp-grid">
+            {shownStations.map((st) => (
+              <StationCard
+                key={st.slug}
+                station={st}
+                showCity
+                showCuratedPill
+              />
+            ))}
           </div>
         )}
         {Math.max(poolTotal, filteredStations.length) > activeLimit && (
-          <div class="explore-more-row">
+          <div class="exp-more-row">
             <button
               type="button"
               onClick={() => {
@@ -951,7 +872,7 @@ export function ExploreDirectory({
                   setBrowseLimit((n) => n + SEARCH_PAGE_SIZE);
                 }
               }}
-              class="explore-more-btn"
+              class="btn btn-outline btn-sm"
             >
               Load +
               {Math.min(
@@ -966,28 +887,42 @@ export function ExploreDirectory({
             </button>
           </div>
         )}
+        {filteredStations.length > 0 && (
+          <DataExportBar
+            items={[
+              {
+                format: 'csv',
+                label: 'CSV',
+                onClick: () => downloadDirectoryCsv(filteredStations),
+              },
+            ]}
+          />
+        )}
       </section>
 
       {/* Featured Corridors */}
       {filteredTrips.length > 0 && (
-        <section aria-labelledby="explore-corridors-heading">
-          <h2 id="explore-corridors-heading" class="explore-section-title">
+        <section
+          aria-labelledby="explore-corridors-heading"
+          class="wg-stack wg-stack--sm"
+        >
+          <h2 id="explore-corridors-heading" class="exp-section-title">
             {q || regionFilter !== 'ALL' || agencyFilter !== 'ALL'
               ? 'FEATURED CORRIDORS IN VIEW'
               : 'FEATURED CORRIDORS'}
           </h2>
-          <div class="grid-2col explore-trips-grid">
+          <div class="exp-trips-grid">
             {filteredTrips.map((t) => (
               <a
                 key={t.tripSlug}
                 href={`/trip/${t.tripSlug}`}
-                class="web-card explore-trip-card"
+                class="exp-trip-card"
               >
-                <div class="island-min0">
-                  <div class="explore-trip-name">
+                <div class="exp-trip-main">
+                  <div class="exp-trip-name">
                     {t.originName} → {t.destName}
                   </div>
-                  <div class="explore-trip-meta">
+                  <div class="exp-trip-meta">
                     {t.operators.join(' · ')} · {t.tier} (
                     {Math.round(t.distanceKm)} km)
                     {t.fastestDurMin ? ` · ~${fmtDur(t.fastestDurMin)}` : ''}
@@ -995,13 +930,14 @@ export function ExploreDirectory({
                   </div>
                 </div>
                 <div
+                  class="exp-trip-badge"
                   dangerouslySetInnerHTML={{
-                    __html: renderBadgeHtml({
+                    __html: renderGradePairHtml({
                       wd: t.wdGrade,
                       we: t.weGrade,
-                      size: 'compact',
-                      lockup: 'right',
+                      size: 24,
                       condense: true,
+                      fixedWidth: true,
                     }),
                   }}
                 />

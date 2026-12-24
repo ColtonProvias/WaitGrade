@@ -1,12 +1,5 @@
-import {normGrade} from '../core/tiers.js';
-import {
-  GRADE_META,
-  GRADE_META_DARK,
-  HATCH_DARK_BG,
-  HATCH_LIGHT_BG,
-  baseGradeKey,
-  xmlEsc,
-} from './tokens.js';
+import {normGrade, shouldCondenseDaily} from '../core/tiers.js';
+import {GRADE_META, GRADE_META_DARK, baseGradeKey, xmlEsc} from './tokens.js';
 
 /** Canonical `1:1` square grade tile sizes (px) locked in ADR 0014. */
 export type GradeTileSize = 20 | 24 | 30 | 44 | 56;
@@ -15,13 +8,37 @@ export type GradeTileSize = 20 | 24 | 30 | 44 | 56;
 export interface GradeTileOptions {
   /** Square side length in pixels (`20`, `24`, `30`, `44`, or `56`); defaults to `24`. */
   size?: GradeTileSize | number;
-  /** Target surface polarity controlling palette and empty hatch colors; defaults to `'light'`. */
+  /** Target surface polarity controlling palette and empty hatch colors. When omitted in HTML, uses theme-aware CSS vars. */
   surface?: 'light' | 'dark';
   /** Optional compact wait caption shown inside hero (`56px`) tiles (e.g. `~4.2m avg`). */
   subCaption?: string;
+  /** Optional hero descriptor word (`Great`/`Good`/`Solid`/`Limited`/`Infreq.`/`None`) on `>= 56px` tiles. */
+  showWord?: boolean;
   /** Optional override for the accessible label. */
   ariaLabel?: string;
   /** Optional extra CSS class name appended to the HTML tile element. */
+  className?: string;
+}
+
+/** Options for rendering a paired Weekday/Weekend (or condensed Daily) square grade tile group. */
+export interface GradePairOptions {
+  /** Weekday grade string (e.g. `'A'`, `'B★'`, `'—'`). */
+  wd: string | null | undefined;
+  /** Weekend grade string (e.g. `'B'`, `'F★'`, `'—'`). */
+  we: string | null | undefined;
+  /** Square side length in pixels; defaults to `24`. */
+  size?: GradeTileSize | number;
+  /** Condense identical Weekday & Weekend grades to `Daily` (never condenses `—/—`). */
+  condense?: boolean;
+  /** Layout direction: `'stacked'` puts label above tile, `'inline'` puts label beside tile. */
+  layout?: 'stacked' | 'inline';
+  /** Show visible `Weekday` / `Weekend` / `Daily` micro-labels (default `true`). */
+  showLabels?: boolean;
+  /** Center condensed `Daily` across the full Weekday+Weekend pair column width. */
+  fixedWidth?: boolean;
+  /** Optional explicit surface polarity; omitted uses theme-aware CSS variables. */
+  surface?: 'light' | 'dark';
+  /** Optional extra CSS class name on the wrapper element. */
   className?: string;
 }
 
@@ -89,63 +106,120 @@ function defaultTileAriaLabel(g: string | null | undefined): string {
   return is247Grade(g) ? `WaitGrade ${key} 24/7` : `WaitGrade ${key}`;
 }
 
+function dataGradeAttr(key: string): string {
+  return key === '—' ? 'none' : key.toLowerCase();
+}
+
 /**
  * Renders a canonical `1:1` square WaitGrade tile as inline-safe HTML (`<span>` only).
  * Uses `1C-Underline` for 24/7 grades (never renders `★` visually) and `text-box-trim`
  * optical cap-height centering via `.grade-tile-glyph`.
+ * When `opts.surface` is omitted, uses `data-grade` CSS variables for automatic light/dark switching.
  */
 export function renderGradeTileHtml(
   grade: string | null | undefined,
   opts?: GradeTileOptions,
 ): string {
   const size = opts?.size ?? 24;
-  const dark = opts?.surface === 'dark';
+  const hasExplicitSurface = opts?.surface !== undefined;
   const key = baseGradeKey(grade);
+  const gradeAttr = dataGradeAttr(key);
   const is247 = key !== '—' && is247Grade(grade);
   const sub = size >= 44 && opts?.subCaption ? opts.subCaption.trim() : '';
   const hasSub = sub.length > 0;
-  const letterFs = tileLetterFontSize(size, hasSub);
-  const subFs = size >= 56 ? 8.5 : 7.5;
-  const uH = underlineThicknessPx(size);
-  const uInset = Number((size * 0.17).toFixed(2));
-  const uBottom = is247 ? Math.max(2, Math.round(size * 0.08 * 2) / 2) : 0;
-
-  const meta = dark ? GRADE_META_DARK[key] : GRADE_META[key];
-  const bg = key === '—' ? (dark ? HATCH_DARK_BG : HATCH_LIGHT_BG) : meta.bg;
-  const border =
-    key === '—'
-      ? `1px dashed ${dark ? GRADE_META_DARK['—'].border : GRADE_META['—'].border}`
-      : 'none';
-
+  const showWord = Boolean(opts?.showWord && size >= 56 && !hasSub);
   const aria = opts?.ariaLabel ?? defaultTileAriaLabel(grade);
   const fullAria = is247 && !aria.includes('24/7') ? `${aria} (24/7)` : aria;
+
   const cls = [
     'grade-tile',
+    `grade-tile--${size}`,
     is247 ? 'is-247' : '',
     key === '—' ? 'is-empty' : '',
     hasSub ? 'has-sub' : '',
+    showWord ? 'has-word' : '',
     opts?.className ?? '',
   ]
     .filter(Boolean)
     .join(' ');
 
+  const descWords: Record<string, string> = {
+    A: 'Great',
+    B: 'Good',
+    C: 'Solid',
+    D: 'Limited',
+    F: 'Infreq.',
+    '—': 'None',
+  };
+  const surfaceAttr = hasExplicitSurface
+    ? ` data-surface="${opts.surface}"`
+    : '';
   const underlineHtml = is247
-    ? `<span class="grade-tile-underline" aria-hidden="true" style="position:absolute;left:${uInset}px;right:${uInset}px;bottom:${uBottom}px;height:${uH}px;background:${meta.fg};border-radius:0.5px;"></span>`
+    ? '<span class="grade-tile-underline" aria-hidden="true"></span>'
     : '';
   const subHtml = hasSub
-    ? `<span class="mono grade-tile-sub" style="font-size:${subFs}px;font-weight:700;line-height:1;letter-spacing:-0.01em;margin-top:2px;white-space:nowrap;">${xmlEsc(sub)}</span>`
-    : '';
-  const pb = is247 ? Math.max(2, Math.round(uH * 0.9)) : 0;
+    ? `<span class="mono grade-tile-sub">${xmlEsc(sub)}</span>`
+    : showWord
+      ? `<span class="grade-tile-desc">${xmlEsc(descWords[key] ?? '')}</span>`
+      : '';
 
   return (
-    `<span class="${cls}" role="img" aria-label="${xmlEsc(fullAria)}" ` +
-    `style="position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;` +
-    `width:${size}px;height:${size}px;min-width:${size}px;min-height:${size}px;border-radius:3px;` +
-    `background:${bg};color:${meta.fg};border:${border};line-height:1;box-sizing:border-box;` +
-    `flex-shrink:0;overflow:hidden;vertical-align:middle;padding-bottom:${pb}px;">` +
-    `<span class="grade-tile-glyph" style="font-size:${letterFs}px;font-weight:800;line-height:1;display:block;">${xmlEsc(key)}</span>` +
+    `<span class="${cls}" data-grade="${gradeAttr}"${surfaceAttr} role="img" aria-label="${xmlEsc(fullAria)}">` +
+    `<span class="grade-tile-glyph">${xmlEsc(key)}</span>` +
     `${subHtml}${underlineHtml}</span>`
   );
+}
+
+/**
+ * Renders paired Weekday/Weekend (or condensed Daily) `1:1` square grade tiles
+ * with spelled-out site labels per ADR 0014 §4–5. Never condenses `—/—`.
+ */
+export function renderGradePairHtml(opts: GradePairOptions): string {
+  const size = opts.size ?? 24;
+  const layout = opts.layout ?? 'stacked';
+  const showLabels = opts.showLabels ?? true;
+  const wdKey = baseGradeKey(opts.wd);
+  const weKey = baseGradeKey(opts.we);
+  const isCondensed = Boolean(
+    opts.condense &&
+    shouldCondenseDaily(normGrade(opts.wd), normGrade(opts.we)),
+  );
+  const wd247 = wdKey !== '—' && is247Grade(opts.wd);
+  const we247 = weKey !== '—' && is247Grade(opts.we);
+  const wdWord =
+    wdKey === '—' ? 'No service' : `${wdKey}${wd247 ? ' 24/7' : ''}`;
+  const weWord =
+    weKey === '—' ? 'No service' : `${weKey}${we247 ? ' 24/7' : ''}`;
+  const ariaLabel = isCondensed
+    ? `Daily ${wdWord}`
+    : `Weekday ${wdWord}, Weekend ${weWord}`;
+
+  const cls = [
+    'wg-grade-pair',
+    layout === 'inline' ? 'wg-grade-pair--inline' : '',
+    opts.fixedWidth ? 'wg-grade-pair--table' : '',
+    opts.className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const renderCol = (label: string, grade: string | null | undefined) => {
+    const tile = renderGradeTileHtml(grade, {
+      size,
+      surface: opts.surface,
+      ariaLabel: `${label} ${baseGradeKey(grade)}`,
+    });
+    const lblHtml = showLabels
+      ? `<span class="wg-grade-pair-lbl" aria-hidden="true">${label}</span>`
+      : '';
+    return `<span class="wg-grade-pair-col">${lblHtml}${tile}</span>`;
+  };
+
+  const inner = isCondensed
+    ? renderCol('Daily', opts.wd)
+    : `${renderCol('Weekday', opts.wd)}${renderCol('Weekend', opts.we)}`;
+
+  return `<span class="${cls}" role="group" aria-label="${xmlEsc(ariaLabel)}">${inner}</span>`;
 }
 
 /**

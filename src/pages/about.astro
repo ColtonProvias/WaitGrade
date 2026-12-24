@@ -1,10 +1,14 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import './about.css';
 import {SPEC_VERSION} from '../core/constants.js';
 import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
 import {getSiteIndex, getTripSnapshot} from '../data/local.js';
 import {resolveStationInIndex} from '../data/edge-aliases.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {
+  renderGradePairHtml,
+  renderGradeTileHtml,
+} from '../design-system/grade-tile.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {transitFirstLast} from '../design-system/tokens.js';
 
@@ -37,9 +41,7 @@ const mlbrPalo = requireTrip('ussfo-mlbr', 'ussjc-pao');
 const mlbrBway = requireTrip('ussfo-mlbr', 'ussfo-bway');
 const tokyoHref = `/trip/${tokyoTrip.originSlug}/${tokyoTrip.destSlug}`;
 
-const wdDaly = dalyTrip.combined.weekday;
-const satDaly = dalyTrip.combined.saturday;
-const sunDaly = dalyTrip.combined.sunday;
+const {weekday: wdDaly, saturday: satDaly, sunday: sunDaly} = dalyTrip.combined;
 const spanDaly = transitFirstLast(wdDaly.departuresMod1440) ?? [
   '05:05',
   '01:10',
@@ -142,11 +144,10 @@ function exampleRow(
     trip,
     meta: `${Math.round(t.distanceKm)} km · ${meta}`,
     wait,
-    badge: renderBadgeHtml({
+    badge: renderGradePairHtml({
       wd: t.combined.summary.weekdayGrade,
       we: t.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
+      size: 24,
       ...(condense ? {condense: true} : {}),
     }),
   };
@@ -325,13 +326,11 @@ const examples = [
                 </span>
               </div>
               <Fragment
-                set:html={renderBadgeHtml({
+                set:html={renderGradePairHtml({
                   wd: tokyoTrip.combined.summary.weekdayGrade,
                   we: tokyoTrip.combined.summary.weekendGrade,
-                  size: 'compact',
-                  lockup: 'none',
+                  size: 24,
                   condense: true,
-                  width: 'slim',
                 })}
               />
             </div>
@@ -346,13 +345,11 @@ const examples = [
                     <div class="about-tier-tagline">{tier.tagline}</div>
                   </div>
                   <Fragment
-                    set:html={renderBadgeHtml({
+                    set:html={renderGradePairHtml({
                       wd: tier.summary.weekdayGrade,
                       we: tier.summary.weekendGrade,
-                      size: 'micro',
-                      lockup: 'none',
+                      size: 20,
                       condense: true,
-                      width: 'slim',
                     })}
                   />
                 </a>
@@ -554,7 +551,7 @@ const examples = [
                 <span class="about-bar-stats">
                   <span class="mono about-bar-eq">(70 × 15²) ÷ 1,050m =</span>
                   <span class="mono about-bar-res">15.0m</span>
-                  <span class="mono about-wd-pill">WD B</span>
+                  <Fragment set:html={renderGradeTileHtml('B', {size: 24})} />
                 </span>
               </div>
               <Fragment set:html={barEvenSvg} />
@@ -570,9 +567,7 @@ const examples = [
                   <span class="mono about-bar-res about-bar-res--bad">
                     42.0m
                   </span>
-                  <span class="mono about-wd-pill about-wd-pill--bad">
-                    WD F
-                  </span>
+                  <Fragment set:html={renderGradeTileHtml('F', {size: 24})} />
                 </span>
               </div>
               <Fragment set:html={barClustSvg} />
@@ -655,11 +650,10 @@ const examples = [
                 </div>
               </div>
               <Fragment
-                set:html={renderBadgeHtml({
+                set:html={renderGradePairHtml({
                   wd: dalyTrip.combined.summary.weekdayGrade,
                   we: dalyTrip.combined.summary.weekendGrade,
-                  size: 'compact',
-                  lockup: 'none',
+                  size: 24,
                 })}
               />
             </div>
@@ -676,11 +670,10 @@ const examples = [
                 </div>
               </div>
               <Fragment
-                set:html={renderBadgeHtml({
+                set:html={renderGradePairHtml({
                   wd: '—',
                   we: mlbrBway.combined.summary.weekendGrade,
-                  size: 'compact',
-                  lockup: 'none',
+                  size: 24,
                 })}
               />
             </div>

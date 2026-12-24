@@ -12,6 +12,7 @@ import type {
   BadgeWidthMode,
 } from '../design-system/badge.js';
 import {useClipboardFeedback} from './use-clipboard.js';
+import './BadgePlayground.css';
 
 /** Formats a single day-type grade part for badge alt text and captions. */
 export function formatBadgeAltPart(base: string, is247: boolean): string {
@@ -73,7 +74,10 @@ export function BadgeEmbedSnippets({
   const htmlSnippet = `<img src="${escapeHtmlAttr(fullEmbedUrl)}" alt="${escapeHtmlAttr(altLabel)}" />`;
 
   return (
-    <section aria-labelledby="bp-embed-heading" class="web-card bp-embed-card">
+    <section
+      aria-labelledby="bp-embed-heading"
+      class="wg-panel wg-stack wg-stack--sm"
+    >
       <div class="bp-embed-head">
         <h2 id="bp-embed-heading" class="bp-embed-title">
           Live Edge-Cached SVG Embed Code
@@ -88,7 +92,7 @@ export function BadgeEmbedSnippets({
               'image/svg+xml;charset=utf-8',
             );
           }}
-          class="bp-copy-btn"
+          class="btn btn-outline btn-sm"
         >
           Download SVG
         </button>
@@ -106,7 +110,7 @@ export function BadgeEmbedSnippets({
           <button
             type="button"
             onClick={() => copyText('url', fullEmbedUrl)}
-            class="bp-copy-btn"
+            class="btn btn-outline btn-sm bp-embed-btn"
           >
             {copied === 'url' ? 'Copied' : 'Copy URL'}
           </button>
@@ -123,7 +127,7 @@ export function BadgeEmbedSnippets({
           <button
             type="button"
             onClick={() => copyText('md', mdSnippet)}
-            class="bp-copy-btn"
+            class="btn btn-outline btn-sm bp-embed-btn"
           >
             {copied === 'md' ? 'Copied' : 'Copy Markdown'}
           </button>
@@ -140,16 +144,13 @@ export function BadgeEmbedSnippets({
           <button
             type="button"
             onClick={() => copyText('html', htmlSnippet)}
-            class="bp-copy-btn"
+            class="btn btn-outline btn-sm bp-embed-btn"
           >
             {copied === 'html' ? 'Copied' : 'Copy HTML'}
           </button>
         </div>
       </div>
-      <div
-        aria-live="polite"
-        class={copyError ? 'bp-copy-status is-error' : 'sr-only'}
-      >
+      <div aria-live="polite" class={copyError ? 'bp-copy-error' : 'sr-only'}>
         {copyError ??
           (copied === 'url'
             ? 'Copied embed URL to clipboard.'

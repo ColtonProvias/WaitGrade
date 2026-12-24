@@ -17,10 +17,13 @@ import type {
   CivicSubmissionLink,
   GradeDistribution,
 } from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {DataExportBar} from '../components/ui/DataExportBar.tsx';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
 import {formatAvgWaitCue} from '../design-system/tokens.js';
 import {ShareEmbedDrawer} from './ShareEmbedDrawer.tsx';
+import './AgencyReportView.css';
 
 /** Props for the interactive agency frequency and equity report card island. */
 export interface AgencyReportViewProps {
@@ -263,22 +266,18 @@ export function AgencyReportView({
     setSortBy('worst-floor');
   };
 
-  const medianHubsBadge = renderBadgeHtml({
+  const medianHubsBadge = renderGradePairHtml({
     wd: report.medianHubsWdGrade,
     we: report.medianHubsWeGrade,
-    size: 'compact',
-    lockup: 'none',
+    size: 30,
     condense: false,
-    width: 'fixed',
   });
 
-  const medianFloorBadge = renderBadgeHtml({
+  const medianFloorBadge = renderGradePairHtml({
     wd: report.medianFloorWdGrade,
     we: report.medianFloorWeGrade,
-    size: 'compact',
-    lockup: 'none',
+    size: 30,
     condense: false,
-    width: 'fixed',
   });
 
   const exploreHref =
@@ -308,91 +307,19 @@ export function AgencyReportView({
       : 0;
 
   return (
-    <div class="agency-report-stack">
-      <div class="agency-report-actions no-print">
-        <button
-          type="button"
-          class="agency-action-btn"
-          onClick={handleExportCsv}
-        >
-          Export CSV
-        </button>
-      </div>
-
-      <section
-        class="grid-3col agency-kpi-grid"
-        aria-label="Agency summary metrics"
-      >
-        <div class="web-card agency-kpi-card">
-          <div class="agency-kpi-label">LINES EVALUATED</div>
-          <div class="agency-kpi-main">
-            <strong class="mono agency-kpi-num">{report.lineCount}</strong>
-            <span class="agency-kpi-unit">
-              {report.stationCount.toLocaleString()} indexed{' '}
-              {report.stationCount === 1 ? 'station' : 'stations'}
-            </span>
-          </div>
-          <p class="agency-kpi-sub">
-            Distance tiers based on half route length
-          </p>
-        </div>
-
-        <div class="web-card agency-kpi-card">
-          <div class="agency-kpi-label">MEDIAN HUBS / FLOOR</div>
-          <div class="agency-kpi-badge-wrap">
-            <div class="agency-kpi-badge-stack">
-              <div class="agency-kpi-badge-pair">
-                <span class="agency-kpi-badge-tag">Hubs</span>
-                <span
-                  class="island-shrink-0"
-                  dangerouslySetInnerHTML={{__html: medianHubsBadge}}
-                />
-              </div>
-              <div class="agency-kpi-badge-pair">
-                <span class="agency-kpi-badge-tag">Floor</span>
-                <span
-                  class="island-shrink-0"
-                  dangerouslySetInnerHTML={{__html: medianFloorBadge}}
-                />
-              </div>
-            </div>
-          </div>
-          <p class="agency-kpi-sub">
-            Hubs WD {fmtEffWithAvgWait(report.medianHubsWdHEff)} vs Floor WD{' '}
-            {fmtEffWithAvgWait(report.medianFloorWdHEff)}
-          </p>
-        </div>
-
-        <div class="web-card agency-kpi-card">
-          <div class="agency-kpi-label">WEEKEND CLIFF LINES</div>
-          <div class="agency-kpi-main">
-            <strong class="mono agency-kpi-num">
-              {report.weekendCliffCount} of {report.lineCount}
-            </strong>
-            <span class="agency-cliff-pill">≥ 2 grade drop or WE —</span>
-          </div>
-          <p class="agency-kpi-sub">
-            {report.equitySpreadCount}{' '}
-            {report.equitySpreadCount === 1
-              ? 'line also shows'
-              : 'lines also show'}{' '}
-            ≥ 2-grade gap between major hubs and local stops
-          </p>
-        </div>
-      </section>
-
+    <div class="wg-stack wg-stack--lg">
       {distSummary.total > 0 && (
         <section
-          class="web-card agency-dist-card"
+          class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
           aria-label="System weekday station grade distribution"
         >
-          <div class="agency-dist-head">
-            <span class="agency-dist-title">
+          <div class="ag-dist-head">
+            <span class="wg-kicker">
               SYSTEM WEEKDAY STATION DISTRIBUTION (
               {report.stationCount.toLocaleString()}{' '}
               {report.stationCount === 1 ? 'STATION' : 'STATIONS'})
             </span>
-            <span class="agency-dist-note">
+            <span class="ag-note">
               {evaluatedCount}/{distSummary.total} evaluated ({dashPct}% — no
               service) · Share of stations by weekday grade · — marks stations
               with no weekday service
@@ -430,71 +357,102 @@ export function AgencyReportView({
             </div>
           </div>
 
-          <p class="loc-scale-key">
+          <p class="ag-note">
             A Great · B Good · C Solid · D Limited · F Infrequent · — No service
             (below F) · Urban C ≤10m / Regional C ≤20m eff. (~2× avg wait)
           </p>
         </section>
       )}
 
-      <section
-        class="web-card agency-filter-bar no-print"
-        aria-label="Filter and sort agency lines"
-      >
-        <div
-          class="agency-filter-chips"
-          role="group"
-          aria-label="Filter lines by equity or weekend status"
-        >
-          <button
-            type="button"
-            class={`agency-chip${filter === 'all' ? ' is-active' : ''}`}
-            aria-pressed={filter === 'all'}
-            onClick={() => {
-              setHasInteracted(true);
-              setFilter('all');
-            }}
-          >
-            <span>All lines</span>
-            <span class="agency-chip-count">{report.lines.length}</span>
-          </button>
-          <button
-            type="button"
-            class={`agency-chip${filter === 'weekend-cliffs' ? ' is-active' : ''}`}
-            aria-pressed={filter === 'weekend-cliffs'}
-            onClick={() => {
-              setHasInteracted(true);
-              setFilter((prev) =>
-                prev === 'weekend-cliffs' ? 'all' : 'weekend-cliffs',
-              );
-            }}
-          >
-            <span>Weekend Cliffs</span>
-            <span class="agency-chip-count">{cliffCount}</span>
-          </button>
-          <button
-            type="button"
-            class={`agency-chip${filter === 'equity-spread' ? ' is-active' : ''}`}
-            aria-pressed={filter === 'equity-spread'}
-            onClick={() => {
-              setHasInteracted(true);
-              setFilter((prev) =>
-                prev === 'equity-spread' ? 'all' : 'equity-spread',
-              );
-            }}
-          >
-            <span>Equity Spread ≥ 2</span>
-            <span class="agency-chip-count">{spreadCount}</span>
-          </button>
+      <section class="ag-kpi-grid" aria-label="Agency summary metrics">
+        <div class="wg-panel wg-panel--compact wg-stack wg-stack--sm">
+          <div class="wg-kicker">LINES EVALUATED</div>
+          <div class="ag-kpi-main">
+            <strong class="mono ag-kpi-num">{report.lineCount}</strong>
+            <span class="ag-kpi-unit">
+              {report.stationCount.toLocaleString()}{' '}
+              {report.stationCount === 1 ? 'station' : 'stations'}
+            </span>
+          </div>
+          <p class="ag-note">Distance tiers based on half route length</p>
         </div>
 
-        <div class="agency-sort-wrap">
-          <label for="agency-line-sort" class="agencies-control-label">
+        <div class="wg-panel wg-panel--compact wg-stack wg-stack--sm">
+          <div class="wg-kicker">MEDIAN HUBS / FLOOR</div>
+          <div class="ag-kpi-badges">
+            <div class="ag-kpi-badge-pair">
+              <span class="ag-kpi-badge-tag">Hubs</span>
+              <span
+                class="ag-shrink"
+                dangerouslySetInnerHTML={{__html: medianHubsBadge}}
+              />
+            </div>
+            <div class="ag-kpi-badge-pair">
+              <span class="ag-kpi-badge-tag">Floor</span>
+              <span
+                class="ag-shrink"
+                dangerouslySetInnerHTML={{__html: medianFloorBadge}}
+              />
+            </div>
+          </div>
+          <p class="ag-note">
+            Hubs WD {fmtEffWithAvgWait(report.medianHubsWdHEff)} vs Floor WD{' '}
+            {fmtEffWithAvgWait(report.medianFloorWdHEff)}
+          </p>
+        </div>
+
+        <div class="wg-panel wg-panel--compact wg-stack wg-stack--sm">
+          <div class="wg-kicker">WEEKEND CLIFF LINES</div>
+          <div class="ag-kpi-main">
+            <strong class="mono ag-kpi-num">
+              {report.weekendCliffCount} of {report.lineCount}
+            </strong>
+            <span class="ag-freshness-tag">≥ 2 grade drop or WE —</span>
+          </div>
+          <p class="ag-note">
+            {report.equitySpreadCount}{' '}
+            {report.equitySpreadCount === 1
+              ? 'line also shows'
+              : 'lines also show'}{' '}
+            ≥ 2-grade gap between major hubs and local stops
+          </p>
+        </div>
+      </section>
+
+      <section
+        class="wg-panel wg-panel--compact ag-filter-bar no-print"
+        aria-label="Filter and sort agency lines"
+      >
+        <SegmentedControl
+          ariaLabel="Filter lines by equity or weekend status"
+          className="ag-seg-wrap"
+          value={filter}
+          options={[
+            {value: 'all', label: 'All lines', count: report.lines.length},
+            {
+              value: 'weekend-cliffs',
+              label: 'Weekend Cliffs',
+              count: cliffCount,
+            },
+            {
+              value: 'equity-spread',
+              label: 'Equity Spread ≥ 2',
+              count: spreadCount,
+            },
+          ]}
+          onChange={(next) => {
+            setHasInteracted(true);
+            setFilter(next as AgencyLineFilter);
+          }}
+        />
+
+        <div class="ag-sort-wrap">
+          <label for="agency-line-sort" class="wg-field-label ag-sort-label">
             SORT LINES BY
           </label>
           <select
             id="agency-line-sort"
-            class="explore-sort-select"
+            class="select select-bordered select-sm ag-select"
             value={sortBy}
             onChange={(e) => {
               setHasInteracted(true);
@@ -517,20 +475,24 @@ export function AgencyReportView({
       </div>
 
       {visibleLines.length === 0 ? (
-        <div class="web-card agencies-empty">
-          <p class="agencies-empty-title">No lines matched this filter.</p>
-          <p class="agencies-empty-copy">
+        <div class="wg-panel ag-empty">
+          <p class="ag-empty-title">No lines matched this filter.</p>
+          <p class="wg-muted">
             Reset filters to view all {report.lines.length} evaluated {lineWord}{' '}
             on {report.name}.
           </p>
-          <button type="button" class="agency-reset-btn" onClick={resetFilters}>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            onClick={resetFilters}
+          >
             Reset filters
           </button>
         </div>
       ) : (
         <>
-          <div class="web-card agency-lines-table-wrap">
-            <table class="data-table agency-lines-table">
+          <div class="wg-panel ag-table-wrap">
+            <table class="data-table ag-table">
               <caption class="sr-only">
                 Evaluated transit lines for {report.name} ({report.agencyName})
               </caption>
@@ -546,28 +508,16 @@ export function AgencyReportView({
                 {visibleLines.map((line) => {
                   const title = lineDisplayTitle(line);
                   const lineHref = `/line/${encodeURIComponent(line.entityId)}`;
-                  const hubsBadge = renderBadgeHtml({
-                    wd: line.hubsWdGrade,
-                    we: line.hubsWeGrade,
-                    size: 'compact',
-                    lockup: 'none',
-                    condense: shouldCondenseDaily(
-                      line.hubsWdGrade,
-                      line.hubsWeGrade,
-                    ),
-                    width: 'fixed',
-                  });
-                  const floorBadge = renderBadgeHtml({
-                    wd: line.floorWdGrade,
-                    we: line.floorWeGrade,
-                    size: 'compact',
-                    lockup: 'none',
-                    condense: shouldCondenseDaily(
-                      line.floorWdGrade,
-                      line.floorWeGrade,
-                    ),
-                    width: 'fixed',
-                  });
+                  const pair = (wd: string, we: string) =>
+                    renderGradePairHtml({
+                      wd,
+                      we,
+                      size: 24,
+                      condense: shouldCondenseDaily(wd, we),
+                      fixedWidth: true,
+                    });
+                  const hubsBadge = pair(line.hubsWdGrade, line.hubsWeGrade);
+                  const floorBadge = pair(line.floorWdGrade, line.floorWeGrade);
                   const flags = buildLineFlags(line);
                   return (
                     <tr key={line.lineSlug} class="data-table-row">
@@ -632,46 +582,34 @@ export function AgencyReportView({
             </table>
           </div>
 
-          <div class="agency-lines-mobile">
+          <div class="ag-mobile-list">
             {visibleLines.map((line) => {
               const title = lineDisplayTitle(line);
               const lineHref = `/line/${encodeURIComponent(line.entityId)}`;
-              const hubsBadge = renderBadgeHtml({
-                wd: line.hubsWdGrade,
-                we: line.hubsWeGrade,
-                size: 'compact',
-                lockup: 'none',
-                condense: shouldCondenseDaily(
-                  line.hubsWdGrade,
-                  line.hubsWeGrade,
-                ),
-                width: 'fixed',
-              });
-              const floorBadge = renderBadgeHtml({
-                wd: line.floorWdGrade,
-                we: line.floorWeGrade,
-                size: 'compact',
-                lockup: 'none',
-                condense: shouldCondenseDaily(
-                  line.floorWdGrade,
-                  line.floorWeGrade,
-                ),
-                width: 'fixed',
-              });
+              const pair = (wd: string, we: string) =>
+                renderGradePairHtml({
+                  wd,
+                  we,
+                  size: 24,
+                  condense: shouldCondenseDaily(wd, we),
+                  fixedWidth: true,
+                });
+              const hubsBadge = pair(line.hubsWdGrade, line.hubsWeGrade);
+              const floorBadge = pair(line.floorWdGrade, line.floorWeGrade);
               const flags = buildLineFlags(line);
               return (
                 <article
                   key={line.lineSlug}
-                  class="web-card agency-mobile-card"
+                  class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
                 >
-                  <div class="agency-line-cell">
+                  <div class="ag-mobile-line-head">
                     {renderLineMark(line)}
-                    <div class="agency-line-meta">
-                      <a href={lineHref} class="agency-line-title">
+                    <div class="ag-mobile-line-meta">
+                      <a href={lineHref} class="link ag-mobile-line-title">
                         {title}
                         {'\u00A0→'}
                       </a>
-                      <div class="agency-line-sub">
+                      <div class="ag-note">
                         {line.tier} · {line.routeLengthKm.toFixed(1)} km ·{' '}
                         {line.stopCount}{' '}
                         {line.stopCount === 1 ? 'stop' : 'stops'}
@@ -682,29 +620,27 @@ export function AgencyReportView({
                     </div>
                   </div>
 
-                  <div class="agency-mobile-metric-box">
-                    <div class="agency-mobile-metric-label">
-                      MAJOR HUBS (75TH)
+                  <div class="ag-mobile-metrics">
+                    <div class="ag-mobile-metric-col">
+                      <div class="wg-kicker">MAJOR HUBS (75TH)</div>
+                      <span dangerouslySetInnerHTML={{__html: hubsBadge}} />
+                      <div class="mono ag-note">
+                        WD {fmtEff(line.hubsWdHEff)} / WE{' '}
+                        {fmtEff(line.hubsWeHEff)}
+                      </div>
                     </div>
-                    <span dangerouslySetInnerHTML={{__html: hubsBadge}} />
-                    <div class="mono agency-metric-sub">
-                      WD {fmtEff(line.hubsWdHEff)} / WE{' '}
-                      {fmtEff(line.hubsWeHEff)}
+
+                    <div class="ag-mobile-metric-col">
+                      <div class="wg-kicker">ALL-STOPS FLOOR (10TH)</div>
+                      <span dangerouslySetInnerHTML={{__html: floorBadge}} />
+                      <div class="ag-note">
+                        {line.floorStopName || 'All regular stops'} (
+                        <span class="mono">WD {fmtEff(line.floorWdHEff)}</span>)
+                      </div>
                     </div>
                   </div>
 
-                  <div class="agency-mobile-metric-box">
-                    <div class="agency-mobile-metric-label">
-                      ALL-STOPS FLOOR (10TH)
-                    </div>
-                    <span dangerouslySetInnerHTML={{__html: floorBadge}} />
-                    <div class="agency-metric-sub">
-                      {line.floorStopName || 'All regular stops'} (
-                      <span class="mono">WD {fmtEff(line.floorWdHEff)}</span>)
-                    </div>
-                  </div>
-
-                  <div class="agency-flags-list">
+                  <div class="ag-flags-list">
                     {flags.map((flag, idx) => (
                       <span
                         key={idx}
@@ -721,7 +657,7 @@ export function AgencyReportView({
         </>
       )}
 
-      <p class="agency-report-footnote">
+      <p class="ag-footnote">
         WaitGrade line methodology (Spec §2): <strong>Major Hubs</strong>{' '}
         evaluates the 75th-percentile regular stop and{' '}
         <strong>All-Stops Floor</strong> evaluates the 10th-percentile regular
@@ -729,6 +665,10 @@ export function AgencyReportView({
         by &lt; 5% of daily trips are excluded from the Floor and graded
         individually on each line strip map. {INTERPRETATION_BOUNDARY_SENTENCE}
       </p>
+
+      <DataExportBar
+        items={[{format: 'csv', label: 'CSV', onClick: handleExportCsv}]}
+      />
 
       <ShareEmbedDrawer
         title={`${report.name} (${report.agencyName})`}
@@ -754,11 +694,11 @@ export function AgencyReportView({
       />
 
       <section
-        class="web-card agency-report-sources no-print"
+        class="wg-panel wg-panel--compact wg-stack wg-stack--sm no-print"
         aria-label="Agency coverage and data provenance"
       >
-        <div class="agency-report-sources-links">
-          <a href={exploreHref} class="soft-chip chip-action">
+        <div class="ag-sources-links">
+          <a href={exploreHref} class="btn btn-outline btn-sm">
             Explore {report.stationCount.toLocaleString()}{' '}
             {report.stationCount === 1 ? 'station' : 'stations'}{' '}
             <span aria-hidden="true">→</span>
