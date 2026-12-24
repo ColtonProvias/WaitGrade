@@ -10,12 +10,18 @@ import {StationBoard} from '../../islands/StationBoard.tsx';
 import StationNotFound from '../../components/StationNotFound.astro';
 import {toLookupStationOption} from '../../islands/client-index.js';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  canonicalAgencyHref,
+  resolveAgencyEntityId,
+  resolveStationLineEntityId,
+} from '../../core/entity-links.js';
 import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
 import type {DistanceTier, TierWinner} from '../../core/types.js';
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
   loadEdgeChangelog,
+  loadEdgeEntityIndex,
   loadEdgeIndex,
   resolveOrEvaluateStationEdge,
   resolveStationInIndex,
@@ -29,9 +35,10 @@ export const prerender = false;
 const {stationSlug} = Astro.params;
 const rawSlug = (stationSlug ?? '').trim();
 const cleanSlug = rawSlug.toLowerCase();
-const [index, changelog] = await Promise.all([
+const [index, changelog, entityIndex] = await Promise.all([
   loadEdgeIndex(Astro.request),
   loadEdgeChangelog(Astro.request),
+  loadEdgeEntityIndex(Astro.request),
 ]);
 const matched =
   index && cleanSlug ? resolveStationInIndex(index, cleanSlug) : null;
@@ -150,6 +157,37 @@ const serviceOptions = station
     })
   : [];
 
+const agencyEntityIds: Record<string, string> = {};
+const lineEntityIds: Record<string, string> = {};
+if (station && entityIndex) {
+  for (const svc of station.services) {
+    const resolved = resolveAgencyEntityId(entityIndex, svc.slug);
+    if (resolved) {
+      agencyEntityIds[svc.slug.toLowerCase()] = resolved;
+    }
+  }
+  for (const line of station.serviceLines ?? []) {
+    const opKey = line.operatorSlug.toLowerCase();
+    if (!agencyEntityIds[opKey]) {
+      const resolvedAgency = resolveAgencyEntityId(
+        entityIndex,
+        line.operatorSlug,
+      );
+      if (resolvedAgency) {
+        agencyEntityIds[opKey] = resolvedAgency;
+      }
+    }
+    const resolvedLine = resolveStationLineEntityId(
+      entityIndex,
+      line.operatorSlug,
+      line,
+    );
+    if (resolvedLine) {
+      lineEntityIds[line.id] = resolvedLine;
+    }
+  }
+}
+
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
@@ -255,89 +293,45 @@ const stationTestimony = station
             </div>
             <div class="station-services mt-3 flex flex-wrap items-center gap-x-6 gap-y-2.5">
               {station.services.map((s) => (
-                <span class="station-service-chip inline-flex items-center gap-1.5 text-sm font-medium">
+                <a href={s.slug === 'curated' ? '/agencies#curated-benchmarks' : canonicalAgencyHref(s.slug, entityIndex)} class="station-service-chip station-service-link inline-flex items-center gap-1.5 text-sm font-medium">
                   <Fragment set:html={modePillHtml(s.mode)} />
                   <span>{s.name}</span>
-                </span>
+                </a>
               ))}
             </div>
             {dateSummary && (
               <div class="mono station-snapshot mt-2.5 text-xs text-base-content/60">
                 Schedule snapshot: {dateSummary}
                 {stationFeeds[0] && (
-                  <>
-                    {' '}
-                    ·{' '}
-                    <a
-                      href={
-                        stationFeeds[0] === 'curated' || hasCuratedData
-                          ? '/agencies#curated-benchmarks'
-                          : `/agencies#${stationFeeds[0]}`
-                      }
-                      class="link"
-                    >
-                      Agency scope &amp; source
-                    </a>
-                  </>
+                  <> · <a href={stationFeeds[0] === 'curated' || hasCuratedData ? '/agencies#curated-benchmarks' : canonicalAgencyHref(stationFeeds[0], entityIndex)} class="link">Agency scope &amp; source</a></>
                 )}
               </div>
             )}
             {stationRecentChange && (
               <div class="change-pill-row mt-2">
-                <a
-                  href={`/changes?q=${encodeURIComponent(station.name)}`}
-                  class={`change-pill is-${stationRecentChange.dir}`}
-                >
-                  {stationRecentChange.dir === 'up'
-                    ? 'Grade changed ↑ this week'
-                    : stationRecentChange.dir === 'down'
-                      ? 'Grade changed ↓ this week'
-                      : 'Updated this week'}{' '}
-                  · Recent changes <span aria-hidden="true">→</span>
+                <a href={`/changes?q=${encodeURIComponent(station.name)}`} class={`change-pill is-${stationRecentChange.dir}`}>
+                  {stationRecentChange.dir === 'up' ? 'Grade changed ↑ this week' : stationRecentChange.dir === 'down' ? 'Grade changed ↓ this week' : 'Updated this week'} · Recent changes <span aria-hidden="true">→</span>
                 </a>
               </div>
             )}
           </div>
-
           <div class="station-header-right shrink-0 sm:pt-4 sm:text-right">
             {primaryBest && (
               <div class="station-best flex flex-col items-start gap-1.5 sm:items-end">
-                <Fragment
-                  set:html={renderGradePairHtml({
-                    wd: primaryBest.wdGrade,
-                    we: primaryBest.weGrade,
-                    size: 44,
-                    condense: shouldCondenseDaily(
-                      primaryBest.wdGrade,
-                      primaryBest.weGrade,
-                    ),
-                  })}
-                />
-                <div class="station-best-route text-xs text-base-content/65">
-                  Highest-graded route · {primaryBest.route}{' '}
-                  <span aria-hidden="true">→</span> {primaryBest.destination}
-                  {primaryBest.wdHEff !== null ? (
-                    <span class="station-best-spacing">
-                      {' '}
-                      · every ~{primaryBest.wdHEff.toFixed(1)}m
-                      {primaryAvgCue ? ` (${primaryAvgCue})` : ''}
-                    </span>
-                  ) : null}
-                </div>
+                <Fragment set:html={renderGradePairHtml({wd: primaryBest.wdGrade, we: primaryBest.weGrade, size: 44, condense: shouldCondenseDaily(primaryBest.wdGrade, primaryBest.weGrade)})} />
               </div>
             )}
           </div>
         </div>
-
-        <!-- Interactive Filter + Destination List -->
         <StationBoard
           client:load
           station={station}
           indexedStationSlugs={indexedStationSlugs}
           stationFeeds={stationFeeds}
           feedGraph={index?.feedGraph}
+          agencyEntityIds={agencyEntityIds}
+          lineEntityIds={lineEntityIds}
         />
-
         <ShareEmbedDrawer
           client:idle
           title={station.name}
@@ -346,25 +340,14 @@ const stationTestimony = station
           jsonApiPath={`/api/v1/station/${station.slug}`}
           wdGrade={primaryBest?.wdGrade ?? '—'}
           weGrade={primaryBest?.weGrade ?? '—'}
-          wdSub={
-            primaryBest && primaryBest.wdHEff !== null
-              ? `${primaryBest.wdHEff.toFixed(1)}m`
-              : undefined
-          }
-          weSub={
-            primaryBest && primaryBest.weHEff !== null
-              ? `${primaryBest.weHEff.toFixed(1)}m`
-              : undefined
-          }
+          wdSub={primaryBest && primaryBest.wdHEff !== null ? `${primaryBest.wdHEff.toFixed(1)}m` : undefined}
+          weSub={primaryBest && primaryBest.weHEff !== null ? `${primaryBest.weHEff.toFixed(1)}m` : undefined}
           serviceOptions={serviceOptions}
-          attribution={
-            dateSummary
-              ? `${station.services.map((s) => s.name).join(' · ')} · ${dateSummary}`
-              : station.services.map((s) => s.name).join(' · ')
-          }
+          attribution={dateSummary ? `${station.services.map((s) => s.name).join(' · ')} · ${dateSummary}` : station.services.map((s) => s.name).join(' · ')}
           testimonyCitation={stationTestimony}
           shareCardPngUrl={`/og/station/${station.slug}.png`}
           civicLinks={stationCivicLinks}
+          defaultOpen={false}
         />
       </div>
     </div>

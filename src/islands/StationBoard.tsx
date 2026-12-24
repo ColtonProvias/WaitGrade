@@ -29,11 +29,8 @@ import {
   loadClientSiteIndex,
   loadRegionSearchStations,
 } from './client-index.js';
-import {
-  type ResolvedBranch,
-  type ResolvedServiceLine,
-  StationLineCard,
-} from './StationLineCard.tsx';
+import type {ResolvedBranch, ResolvedServiceLine} from './StationLineCard.tsx';
+import {StationLineGroups, groupStationServiceLines} from './StationLineGroups.tsx';
 
 const AUTO_SHOW_ALL_THRESHOLD = 30;
 const INITIAL_COLLAPSED_COUNT = 20;
@@ -47,6 +44,8 @@ export interface StationBoardProps {
   indexedStationSlugs: readonly string[];
   stationFeeds?: readonly string[];
   feedGraph?: Readonly<Record<string, readonly string[]>>;
+  agencyEntityIds?: Readonly<Record<string, string>>;
+  lineEntityIds?: Readonly<Record<string, string>>;
 }
 
 function downloadStationCsv(
@@ -69,9 +68,18 @@ export function StationBoard({
   indexedStationSlugs,
   stationFeeds,
   feedGraph,
+  agencyEntityIds,
+  lineEntityIds,
 }: StationBoardProps) {
   const allServiceLines = station.serviceLines ?? [];
   const hasServiceLines = allServiceLines.length > 0;
+  const uniqueAgencyCount =
+    new Set(allServiceLines.map((l) => l.operatorSlug.toLowerCase())).size ||
+    station.services.length;
+  const showFilters =
+    allServiceLines.length >= 6 ||
+    station.destinations.length >= 30 ||
+    (uniqueAgencyCount >= 2 && allServiceLines.length >= 4);
 
   const [search, setSearch] = useState('');
   const [selectedServices, setSelectedServices] = useState<Set<string>>(
@@ -365,6 +373,11 @@ export function StationBoard({
     return searchedLines.filter((item) => selectedLineIds.has(item.line.id));
   }, [searchedLines, selectedLineIds]);
 
+  const groupedLines = useMemo(
+    () => groupStationServiceLines(visibleLines),
+    [visibleLines],
+  );
+
   const visibleLineRows = useMemo(() => {
     const seen = new Set<string>();
     const rows: StationDestinationRow[] = [];
@@ -478,6 +491,7 @@ export function StationBoard({
       </div>
 
       {/* Filter, View Mode & Sort Controls */}
+      {showFilters && (
       <div class="sb-controls">
         <input
           ref={searchInputRef}
@@ -569,6 +583,7 @@ export function StationBoard({
           </select>
         )}
       </div>
+      )}
 
       {shouldLoadNetwork && indexStatus === 'error' && (
         <div role="alert" class="sb-error-alert">
@@ -670,38 +685,22 @@ export function StationBoard({
               )}
             </div>
           ) : (
-            <div class="sb-lines-stack">
-              {visibleLines.map((item) => {
-                const {line} = item;
-                const isOpen =
-                  Boolean(openLines[line.id]) ||
-                  allServiceLines.length === 1 ||
-                  selectedLineIds.has(line.id) ||
-                  q.length > 0;
-                const canCollapse =
-                  allServiceLines.length > 1 &&
-                  selectedLineIds.size === 0 &&
-                  q.length === 0;
-                return (
-                  <StationLineCard
-                    key={line.id}
-                    item={item}
-                    stationName={station.name}
-                    stationCode={station.code}
-                    stationSlug={station.slug}
-                    indexedSet={indexedSet}
-                    isOpen={isOpen}
-                    canCollapse={canCollapse}
-                    onToggleOpen={() =>
-                      setOpenLines((prev) => ({
-                        ...prev,
-                        [line.id]: !prev[line.id],
-                      }))
-                    }
-                  />
-                );
-              })}
-            </div>
+            <StationLineGroups
+              groups={groupedLines}
+              stationName={station.name}
+              stationCode={station.code}
+              stationSlug={station.slug}
+              indexedSet={indexedSet}
+              allServiceLineCount={allServiceLines.length}
+              selectedLineIds={selectedLineIds}
+              query={q}
+              openLines={openLines}
+              agencyEntityIds={agencyEntityIds}
+              lineEntityIds={lineEntityIds}
+              onToggleLine={(id) =>
+                setOpenLines((prev) => ({...prev, [id]: !prev[id]}))
+              }
+            />
           )}
         </>
       )}

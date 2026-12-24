@@ -1,0 +1,30 @@
+@media print {
+  .ag-tabs-bar,
+  .ag-mobile-list {
+    display: none;
+  }
+
+  .ag-root,
+  .ag-tab-panel,
+  .ag-mode-section,
+  .ag-table-wrap {
+    overflow: visible;
+  }
+
+  .ag-table-wrap {
+    display: block;
+  }
+
+  .ag-table thead {
+    display: table-header-group;
+  }
+
+  .ag-table tr {
+    break-inside: avoid;
+  }
+
+  .ag-scope-footer {
+    border-top-color: #000;
+    margin-top: 16px;
+  }
+}

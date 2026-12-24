@@ -3,11 +3,9 @@ import './LineStripMap.css';
 import {useMemo, useState} from 'preact/hooks';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
+import {canonicalStationHref} from '../core/entity-links.js';
 import {buildLineStopsCsv, triggerFileDownload} from '../core/export.js';
-import {
-  type LineViewFilter,
-  selectVisibleLineStops,
-} from '../core/scorecard.js';
+import {type LineViewFilter, selectVisibleLineStops} from '../core/scorecard.js';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import type {
   CivicSubmissionLink,
@@ -359,7 +357,7 @@ export function LineStripMap({
         class="grid-3col line-zones-grid"
         aria-label="Line frequency summary"
       >
-        <div class="web-card agency-kpi-card line-zone-card">
+        <div class="agency-kpi-card line-zone-card">
           <div class="agency-kpi-label">MAJOR HUBS (75TH PCT)</div>
           <div class="agency-kpi-badge-wrap">
             <span
@@ -374,7 +372,7 @@ export function LineStripMap({
           </p>
         </div>
 
-        <div class="web-card agency-kpi-card line-zone-card">
+        <div class="agency-kpi-card line-zone-card">
           <div class="agency-kpi-label">ALL-STOPS FLOOR (10TH PCT)</div>
           <div class="agency-kpi-badge-wrap">
             <span
@@ -394,7 +392,7 @@ export function LineStripMap({
           </p>
         </div>
 
-        <div class="web-card agency-kpi-card line-zone-card">
+        <div class="agency-kpi-card line-zone-card">
           <div class="agency-kpi-label">HOW THIS LINE IS GRADED</div>
           <p class="line-rule-copy">
             Terminals use the main direction; mid-line stops use whichever
@@ -404,7 +402,7 @@ export function LineStripMap({
       </section>
 
       <section
-        class="web-card line-controls-bar no-print"
+        class="line-controls-bar no-print"
         aria-label="Stop visibility and day mode controls"
       >
         <div class="line-controls-left">
@@ -512,7 +510,7 @@ export function LineStripMap({
       </div>
 
       {visibleStops.length === 0 ? (
-        <div class="web-card agencies-empty">
+        <div class="agencies-empty">
           <p class="agencies-empty-title">No stops matched this view filter.</p>
           <p class="agencies-empty-copy">
             Switch back to all stops to inspect the complete stop sequence.
@@ -532,7 +530,7 @@ export function LineStripMap({
       ) : (
         <>
           <section
-            class="web-card line-strip-card"
+            class="line-strip-card"
             aria-label="Horizontal line strip map"
           >
             <div class="line-strip-head">
@@ -862,7 +860,7 @@ export function LineStripMap({
           </div>
 
           <section
-            class="web-card line-spine-card"
+            class="line-spine-card"
             aria-label="Ordered stop-by-stop convenience list"
           >
             <div class="sb-branch-bar line-spine-head">
@@ -965,7 +963,7 @@ export function LineStripMap({
                         <div class="line-stop-title-row">
                           {hasStationPage ? (
                             <a
-                              href={`/station/${encodeURIComponent(stop.stopSlug)}`}
+                              href={canonicalStationHref(stop.stopSlug)}
                               class="line-stop-link"
                             >
                               {stop.stopName}
