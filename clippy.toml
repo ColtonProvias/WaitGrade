@@ -1,0 +1,3 @@
+# Tests may unwrap and expect: a failure there is a test failure, not a Worker panic.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
