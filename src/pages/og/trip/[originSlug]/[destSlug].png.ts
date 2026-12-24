@@ -2,7 +2,7 @@ import type {APIRoute} from 'astro';
 import {
   cachedPngResponse,
   corsPreflightResponse,
-  loadEdgeIndex,
+  hasEdgeSnapshotMeta,
   logEdgeEvent,
   pickTierFromTrip,
   resolveOrEvaluateTripEdge,
@@ -24,13 +24,13 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const destSlug = (params.destSlug ?? '').trim().toLowerCase();
   const trip = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
   if (!trip) {
-    const idx = await loadEdgeIndex(request);
+    const hasMeta = await hasEdgeSnapshotMeta(request);
     const png = renderMissingOgPng(
-      idx
+      hasMeta
         ? `${originSlug} → ${destSlug} was not found in the current schedule snapshot.`
         : 'Schedule data is temporarily unavailable.',
     );
-    return cachedPngResponse(request, png, idx ? 404 : 503);
+    return cachedPngResponse(request, png, hasMeta ? 404 : 503);
   }
 
   const reqUrl = url ?? new URL(request.url);

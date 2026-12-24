@@ -67,6 +67,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",

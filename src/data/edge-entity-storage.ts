@@ -1,10 +1,15 @@
+import {
+  entityIndexSchema,
+  geoIndexSchema,
+  geoRegionStopsSchema,
+} from '../core/snapshot-schemas.js';
 import type {
   EntityIndex,
   GeoIndex,
   GeoRegionStopsFile,
   RegionId,
 } from '../core/types.js';
-import {isValidSlug} from './edge-http.js';
+import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {ISOLATE_TTL_MS, loadEdgeJson} from './edge-resource-io.js';
 
 let cachedEntityIndex: {
@@ -43,23 +48,21 @@ export async function loadEdgeEntityIndex(
     return entityIndexInFlight;
   }
   entityIndexInFlight = (async () => {
-    const idx = await loadEdgeJson<EntityIndex>(request, 'entity-index.json');
-    if (
-      idx &&
-      idx.schemaVersion === 1 &&
-      typeof idx.agencies === 'object' &&
-      idx.agencies !== null &&
-      typeof idx.agencyAliases === 'object' &&
-      idx.agencyAliases !== null &&
-      typeof idx.lines === 'object' &&
-      idx.lines !== null &&
-      typeof idx.lineAliases === 'object' &&
-      idx.lineAliases !== null
-    ) {
-      cachedEntityIndex = {value: idx, expiresAt: Date.now() + ISOLATE_TTL_MS};
-      return idx;
+    const raw = await loadEdgeJson<unknown>(request, 'entity-index.json');
+    if (raw === null) {
+      return null;
     }
-    return null;
+    const parsed = entityIndexSchema.safeParse(raw);
+    if (!parsed.success) {
+      logEdgeEvent('r2_json_validation_error', {
+        path: 'entity-index.json',
+        issueCount: parsed.error.issues.length,
+      });
+      return null;
+    }
+    const idx = raw as EntityIndex;
+    cachedEntityIndex = {value: idx, expiresAt: Date.now() + ISOLATE_TTL_MS};
+    return idx;
   })().finally(() => {
     entityIndexInFlight = null;
   });
@@ -88,20 +91,21 @@ export async function loadEdgeGeoIndex(
     return geoIndexInFlight;
   }
   geoIndexInFlight = (async () => {
-    const idx = await loadEdgeJson<GeoIndex>(request, 'geo/index.json');
-    if (
-      idx &&
-      typeof idx.regions === 'object' &&
-      idx.regions !== null &&
-      typeof idx.zip3ToRegion === 'object' &&
-      idx.zip3ToRegion !== null &&
-      typeof idx.fsa1ToRegions === 'object' &&
-      idx.fsa1ToRegions !== null
-    ) {
-      cachedGeoIndex = {value: idx, expiresAt: Date.now() + ISOLATE_TTL_MS};
-      return idx;
+    const raw = await loadEdgeJson<unknown>(request, 'geo/index.json');
+    if (raw === null) {
+      return null;
     }
-    return null;
+    const parsed = geoIndexSchema.safeParse(raw);
+    if (!parsed.success) {
+      logEdgeEvent('r2_json_validation_error', {
+        path: 'geo/index.json',
+        issueCount: parsed.error.issues.length,
+      });
+      return null;
+    }
+    const idx = raw as GeoIndex;
+    cachedGeoIndex = {value: idx, expiresAt: Date.now() + ISOLATE_TTL_MS};
+    return idx;
   })().finally(() => {
     geoIndexInFlight = null;
   });
@@ -129,19 +133,26 @@ export async function loadEdgeGeoRegionStops(
   if (pending) {
     return pending;
   }
+  const path = `geo/${clean}.stops.json`;
   const promise = (async () => {
-    const data = await loadEdgeJson<GeoRegionStopsFile>(
-      request,
-      `geo/${clean}.stops.json`,
-    );
-    if (data && typeof data.region === 'string' && Array.isArray(data.stops)) {
-      cachedGeoRegionStops.set(clean, {
-        value: data,
-        expiresAt: Date.now() + ISOLATE_TTL_MS,
-      });
-      return data;
+    const raw = await loadEdgeJson<unknown>(request, path);
+    if (raw === null) {
+      return null;
     }
-    return null;
+    const parsed = geoRegionStopsSchema.safeParse(raw);
+    if (!parsed.success) {
+      logEdgeEvent('r2_json_validation_error', {
+        path,
+        issueCount: parsed.error.issues.length,
+      });
+      return null;
+    }
+    const data = raw as GeoRegionStopsFile;
+    cachedGeoRegionStops.set(clean, {
+      value: data,
+      expiresAt: Date.now() + ISOLATE_TTL_MS,
+    });
+    return data;
   })().finally(() => {
     if (geoRegionStopsInFlight.get(clean) === promise) {
       geoRegionStopsInFlight.delete(clean);

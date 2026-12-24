@@ -9,9 +9,10 @@ import {
   canonicalRedirectResponse,
   loadEdgeAgencies,
   loadEdgeChangelog,
-  loadEdgeIndex,
+  loadEdgeClientIndex,
+  loadEdgeMeta,
+  resolveEdgeStation,
   resolveOrEvaluateTripEdge,
-  resolveStationInIndex,
 } from '../../../data/edge.js';
 
 export const prerender = false;
@@ -22,21 +23,25 @@ const rawDest = (destSlug ?? '').trim();
 const cleanOrigin = rawOrigin.toLowerCase();
 const cleanDest = rawDest.toLowerCase();
 
-const [index, changelog, agencies] = await Promise.all([
-  loadEdgeIndex(Astro.request),
-  loadEdgeChangelog(Astro.request),
-  loadEdgeAgencies(Astro.request),
-]);
-const origMatch =
-  index && cleanOrigin ? resolveStationInIndex(index, cleanOrigin) : null;
-const destMatch =
-  index && cleanDest ? resolveStationInIndex(index, cleanDest) : null;
+const [meta, changelog, agencies, clientIndex, origMatch, destMatch] =
+  await Promise.all([
+    loadEdgeMeta(Astro.request),
+    loadEdgeChangelog(Astro.request),
+    loadEdgeAgencies(Astro.request),
+    loadEdgeClientIndex(Astro.request),
+    cleanOrigin
+      ? resolveEdgeStation(Astro.request, cleanOrigin)
+      : Promise.resolve(null),
+    cleanDest
+      ? resolveEdgeStation(Astro.request, cleanDest)
+      : Promise.resolve(null),
+  ]);
 const isSelfTrip = Boolean(
   origMatch && destMatch && origMatch.slug === destMatch.slug,
 );
 
 if (
-  index &&
+  meta &&
   origMatch &&
   destMatch &&
   !isSelfTrip &&
@@ -50,7 +55,7 @@ if (
 const canonicalOrigin = origMatch?.slug ?? cleanOrigin;
 const canonicalDest = destMatch?.slug ?? cleanDest;
 const trip =
-  index && !isSelfTrip
+  meta && !isSelfTrip
     ? await resolveOrEvaluateTripEdge(
         Astro.request,
         canonicalOrigin,
@@ -77,24 +82,22 @@ const tripRecentChange = trip
 const initialService =
   Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
 
+const featuredKeys = new Set(meta?.featuredTripKeys ?? []);
 const isFeaturedTrip = Boolean(
   trip &&
-  index?.featuredTrips.some(
-    (ft) =>
-      (ft.originSlug === trip.originSlug && ft.destSlug === trip.destSlug) ||
-      ft.tripSlug === `${trip.originSlug}/${trip.destSlug}`,
-  ),
+  (featuredKeys.has(`${trip.originSlug}__${trip.destSlug}`) ||
+    featuredKeys.has(`${trip.originSlug}/${trip.destSlug}`)),
 );
 
 const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,
   Boolean(trip),
-  index === null,
-  trip && index
+  meta === null,
+  trip && meta
     ? JSON.stringify({
         k: 'trip',
-        g: index.generatedAt,
+        g: meta.generatedAt,
         o: trip.originSlug,
         d: trip.destSlug,
         dates: trip.dates,
@@ -108,23 +111,17 @@ if (notModified) {
   return notModified;
 }
 
-const seedStations = (index?.stations ?? [])
+const seedStations = (clientIndex?.stations ?? [])
   .filter((s) => s.isFeatured)
   .map(toLookupStationOption);
 
 // Ensure active origin/dest names appear even if neither is a flagship hub
-if (index) {
-  for (const slug of [canonicalOrigin, canonicalDest]) {
-    if (!seedStations.some((s) => s.slug === slug)) {
-      const found = index.stations.find((s) => s.slug === slug);
-      if (found) {
-        seedStations.push(toLookupStationOption(found));
-      }
-    }
+for (const found of [origMatch, destMatch]) {
+  if (found && !seedStations.some((s) => s.slug === found.slug)) {
+    seedStations.push(toLookupStationOption(found));
   }
 }
-
-const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
+const lookupTrips = (clientIndex?.featuredTrips ?? []).map((t) => ({
   originSlug: t.originSlug,
   destSlug: t.destSlug,
 }));
@@ -207,9 +204,9 @@ const tripOgImage = trip
             client:load
             stations={seedStations}
             trips={lookupTrips}
-            feedGraph={index?.feedGraph}
-            feedMeta={index?.feedMeta}
-            totalStationCount={index?.stations.length}
+            feedGraph={meta?.feedGraph}
+            feedMeta={clientIndex?.feedMeta ?? meta?.feedMeta}
+            totalStationCount={meta?.stationCount}
             initialOrigin={origEntry?.slug ?? ''}
             initialDest=""
             variant="compact"
@@ -223,8 +220,8 @@ const tripOgImage = trip
       trip={trip}
       stations={seedStations}
       trips={lookupTrips}
-      feedGraph={index?.feedGraph}
-      feedMeta={index?.feedMeta}
+      feedGraph={meta?.feedGraph}
+      feedMeta={clientIndex?.feedMeta ?? meta?.feedMeta}
       originCity={origEntry?.city}
       originCitySlug={origEntry?.citySlug}
       destCity={destEntry?.city}

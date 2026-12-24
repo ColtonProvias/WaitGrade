@@ -16,8 +16,8 @@ import {
   type ManifestEntry,
   type SnapshotManifest,
 } from './r2-diff.js';
-
 import {
+  META_JSON_REL_PATH,
   REGISTRY_BIN_REL_PATH,
   REGISTRY_HISTORY_PREFIX,
   buildRegistryBackupRelPath,
@@ -26,29 +26,42 @@ import {
   filterPrunableR2Paths,
   isProtectedR2Path,
   partitionPublishPhases,
+  stampSnapshotMeta,
   type ExecutePublishPhasesOptions,
   type PublishPhases,
 } from './publish-r2-registry.js';
+import {
+  DEFAULT_R2_MAX_ATTEMPTS,
+  DEFAULT_R2_RETRY_DELAY_MS,
+  DEFAULT_S3_CONCURRENCY,
+  createR2S3Transport,
+  isTransientR2Error,
+  resolveR2S3Config,
+  summarizeR2Error,
+  withR2Retry,
+  type R2S3Transport,
+  type RetryR2Options,
+} from './publish-r2-s3.js';
 
 export {
+  DEFAULT_R2_MAX_ATTEMPTS,
+  DEFAULT_R2_RETRY_DELAY_MS,
+  META_JSON_REL_PATH,
   REGISTRY_BIN_REL_PATH,
   REGISTRY_HISTORY_PREFIX,
   buildRegistryBackupRelPath,
   executePublishPhases,
   filterPrunableR2Paths,
   isProtectedR2Path,
+  isTransientR2Error,
   partitionPublishPhases,
+  withR2Retry,
   type ExecutePublishPhasesOptions,
   type PublishPhases,
+  type RetryR2Options,
 };
 
 const execFileAsync = promisify(execFile);
-
-/** Default maximum number of attempts for transient R2 object put/delete failures. */
-export const DEFAULT_R2_MAX_ATTEMPTS = 3;
-
-/** Default base delay in milliseconds before exponential backoff on transient R2 errors. */
-export const DEFAULT_R2_RETRY_DELAY_MS = 500;
 
 /** Command execution signature matching `execFile` for Wrangler CLI test injection. */
 export type WranglerExecFn = (
@@ -57,213 +70,22 @@ export type WranglerExecFn = (
   options: {cwd: string},
 ) => Promise<unknown>;
 
-/** Options controlling bounded exponential-backoff retries for R2 object operations. */
-export interface RetryR2Options {
-  /** Total attempts including the initial try (default `3`). */
-  maxAttempts?: number;
-  /** Base backoff delay in milliseconds doubled on each retry (default `500`). */
-  baseDelayMs?: number;
-  /** Injectable delay function for deterministic unit testing. */
-  sleep?: (delayMs: number) => Promise<void>;
-  /** Optional callback invoked before each retry wait. */
-  onRetry?: (
-    attempt: number,
-    maxAttempts: number,
-    delayMs: number,
-    error: unknown,
-  ) => void;
-}
-
 /** Options for Wrangler-backed R2 snapshot upload and delete operations. */
 export interface R2ObjectCommandOptions extends RetryR2Options {
   /** Optional command executor overriding `execFile` during unit tests. */
   exec?: WranglerExecFn;
 }
 
-const TRANSIENT_NODE_ERROR_CODES = new Set([
-  'ECONNRESET',
-  'ETIMEDOUT',
-  'EAI_AGAIN',
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EPIPE',
-  'ENETUNREACH',
-  'EHOSTUNREACH',
-  'ESOCKETTIMEDOUT',
-  'UND_ERR_CONNECT_TIMEOUT',
-  'UND_ERR_SOCKET',
-  'UND_ERR_HEADERS_TIMEOUT',
-  'UND_ERR_BODY_TIMEOUT',
-]);
-
-const PERMANENT_NODE_ERROR_CODES = new Set([
-  'ENOENT',
-  'EACCES',
-  'EPERM',
-  'EISDIR',
-  'ENOTDIR',
-  'EINVAL',
-]);
-
-const PERMANENT_R2_TEXT_PATTERNS = [
-  /\b(?:unknown argument|unknown option|missing required argument|not enough non-option arguments|invalid argument|mutually exclusive|no such file or directory)\b/i,
-  /\b(?:ENOENT|EISDIR|EACCES|EINVAL|ENOTDIR|EPERM)\b/,
-  /\b(?:HTTP(?:\/\d+(?:\.\d+)?)?\s+|status(?:\s+code)?[:=\s]+|error[:=\s]+|returned\s+|r2\s+)(?:400|401|403|404|405|409|411|412|413|414|415|422)\b/i,
-  /\b(?:400\s+Bad\s+Request|401\s+Unauthorized|403\s+Forbidden|404\s+Not\s+Found|405\s+Method\s+Not\s+Allowed|409\s+Conflict|412\s+Precondition\s+Failed|413\s+(?:Payload|Content)\s+Too\s+Large|422\s+Unprocessable)\b/i,
-  /(?:^|\s|:|\(|\[)(?:400|401|403|404)(?:$|\s|:|\)|\]|,)/m,
-  /\b(?:NoSuchBucket|NoSuchKey|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|Authentication error|InvalidArgument)\b/i,
-  /\b(?:err(?:or)?\s*)?code\s*[:=]?\s*10000\b|"code"\s*:\s*10000\b|\[\s*code\s*:\s*10000\s*\]/i,
-];
-
-const TRANSIENT_R2_TEXT_PATTERNS = [
-  /\b(?:err(?:or)?\s*)?code\s*[:=]?\s*10001\b|"code"\s*:\s*10001\b|\[\s*code\s*:\s*10001\s*\]/i,
-  /\b(?:HTTP(?:\/\d+(?:\.\d+)?)?\s+|status(?:\s+code)?[:=\s]+|error[:=\s]+|returned\s+|r2\s+)(?:408|429|500|502|503|504|520|521|522|523|524)\b/i,
-  /\b(?:500\s+Internal\s+Server\s+Error|502\s+Bad\s+Gateway|503\s+Service\s+Unavailable|504\s+Gateway\s+Timeout|429\s+Too\s+Many\s+Requests|408\s+Request\s+Timeout)\b/i,
-  /\b(?:500|502|503|504)\s+error\b/i,
-  /(?:^|\s|:|\(|\[)(?:500|502|503|504)(?:$|\s|:|\)|\]|,)/m,
-  /\b(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|ENOTFOUND|EPIPE|ENETUNREACH|EHOSTUNREACH|ESOCKETTIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/,
-  /socket hang up|fetch failed|network\s+(?:error|timeout|failure)|timed?\s*out|internal error\.?\s*please try again|malformed response from the api|service unavailable|bad gateway|gateway time-?out|too many requests|temporarily unavailable/i,
-];
-
-function decodeStreamText(value: unknown): string {
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (Buffer.isBuffer(value)) {
-    return value.toString('utf-8');
-  }
-  return '';
+function contentTypeForRel(rel: string): string {
+  return rel.endsWith('.bin') ? 'application/octet-stream' : 'application/json';
 }
 
-function extractR2ErrorText(err: Record<string, unknown>): string {
-  const rawMessage = typeof err.message === 'string' ? err.message : '';
-  const strippedMessage = rawMessage.startsWith('Command failed: ')
-    ? rawMessage.replace(/^Command failed:[^\r\n]*(?:\r?\n|$)/, '')
-    : rawMessage;
-  const stderr = decodeStreamText(err.stderr);
-  const stdout = decodeStreamText(err.stdout);
-  return [strippedMessage, stderr, stdout].filter(Boolean).join('\n');
-}
-
-function isTransientR2ErrorInner(err: unknown, visited: Set<unknown>): boolean {
-  if (typeof err === 'string') {
-    if (PERMANENT_R2_TEXT_PATTERNS.some((re) => re.test(err))) {
-      return false;
-    }
-    return TRANSIENT_R2_TEXT_PATTERNS.some((re) => re.test(err));
-  }
-  if (!err || typeof err !== 'object' || visited.has(err)) {
-    return false;
-  }
-  visited.add(err);
-
-  const record = err as Record<string, unknown>;
-  if (typeof record.code === 'string') {
-    if (PERMANENT_NODE_ERROR_CODES.has(record.code)) {
-      return false;
-    }
-    if (TRANSIENT_NODE_ERROR_CODES.has(record.code)) {
-      return true;
-    }
-  }
-
-  const statusValue =
-    typeof record.status === 'number'
-      ? record.status
-      : typeof record.statusCode === 'number'
-        ? record.statusCode
-        : undefined;
-  if (statusValue !== undefined) {
-    if (
-      statusValue === 408 ||
-      statusValue === 429 ||
-      (statusValue >= 500 && statusValue < 600)
-    ) {
-      return true;
-    }
-    if (statusValue >= 400 && statusValue < 500) {
-      return false;
-    }
-  }
-
-  if (record.killed === true && Boolean(record.signal)) {
-    return true;
-  }
-
-  const combinedText = extractR2ErrorText(record);
-  if (combinedText) {
-    if (PERMANENT_R2_TEXT_PATTERNS.some((re) => re.test(combinedText))) {
-      return false;
-    }
-    if (TRANSIENT_R2_TEXT_PATTERNS.some((re) => re.test(combinedText))) {
-      return true;
-    }
-  }
-
-  if (record.cause !== undefined) {
-    return isTransientR2ErrorInner(record.cause, visited);
-  }
-  return false;
-}
-
-/**
- * Classifies whether a Wrangler R2 CLI or network error is transient and safe to retry
- * (HTTP 5xx, Cloudflare `code 10001`, 408/429, or transient network errors), while returning
- * `false` for permanent 4xx responses and CLI/invalid-argument failures.
- */
-export function isTransientR2Error(err: unknown): boolean {
-  return isTransientR2ErrorInner(err, new Set());
-}
-
-/**
- * Runs an asynchronous R2 operation with bounded exponential-backoff retries when
- * {@link isTransientR2Error} returns `true`, failing fast on permanent errors.
- */
-export async function withR2Retry<T>(
-  operation: () => Promise<T>,
-  opts: RetryR2Options = {},
-): Promise<T> {
-  const maxAttempts = Math.max(1, opts.maxAttempts ?? DEFAULT_R2_MAX_ATTEMPTS);
-  const baseDelayMs = Math.max(
-    0,
-    opts.baseDelayMs ?? DEFAULT_R2_RETRY_DELAY_MS,
-  );
-  const sleep =
-    opts.sleep ??
-    ((delayMs: number) =>
-      delayMs > 0
-        ? new Promise<void>((resolveDelay) => setTimeout(resolveDelay, delayMs))
-        : Promise.resolve());
-
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await operation();
-    } catch (err) {
-      lastError = err;
-      if (attempt >= maxAttempts || !isTransientR2Error(err)) {
-        throw err;
-      }
-      const delayMs = baseDelayMs * 2 ** (attempt - 1);
-      opts.onRetry?.(attempt, maxAttempts, delayMs, err);
-      await sleep(delayMs);
-    }
-  }
-  throw lastError;
-}
-
-function summarizeR2Error(err: unknown): string {
-  if (err && typeof err === 'object') {
-    const record = err as Record<string, unknown>;
-    const extracted = extractR2ErrorText(record).trim();
-    if (extracted) {
-      return extracted.split(/\r?\n/)[0].slice(0, 200);
-    }
-    if (typeof record.message === 'string' && record.message.trim()) {
-      return record.message.split(/\r?\n/)[0].slice(0, 200);
-    }
-  }
-  return String(err).split(/\r?\n/)[0].slice(0, 200);
+function makeRetryLogger(label: string): RetryR2Options['onRetry'] {
+  return (attempt, maxAttempts, delayMs, err) => {
+    console.warn(
+      `[publish-r2] Transient R2 error on ${label} (attempt ${attempt}/${maxAttempts}), retrying in ${delayMs}ms: ${summarizeR2Error(err)}`,
+    );
+  };
 }
 
 async function runWranglerR2WithRetry(
@@ -274,43 +96,30 @@ async function runWranglerR2WithRetry(
   const runExec: WranglerExecFn =
     opts.exec ??
     ((file, args, execOpts) => execFileAsync(file, [...args], execOpts));
-  const onRetry =
-    opts.onRetry ??
-    ((attempt, maxAttempts, delayMs, err) => {
-      console.warn(
-        `[publish-r2] Transient R2 error on ${label} (attempt ${attempt}/${maxAttempts}), retrying in ${delayMs}ms: ${summarizeR2Error(err)}`,
-      );
-    });
   await withR2Retry(() => runExec('npx', wranglerArgs, {cwd: REPO_ROOT}), {
     ...opts,
-    onRetry,
+    onRetry: opts.onRetry ?? makeRetryLogger(label),
   });
 }
 
-/**
- * Uploads one snapshot file to Cloudflare R2 with bounded retries for transient errors.
- */
+/** Uploads one snapshot file to Cloudflare R2 via Wrangler with bounded retries. */
 export async function uploadSnapshotFile(
   abs: string,
   rel: string,
   scopeFlag: '--remote' | '--local',
   opts: R2ObjectCommandOptions = {},
 ): Promise<void> {
-  const key = `${R2_BUCKET_NAME}/v1/${rel}`;
-  const contentType = rel.endsWith('.bin')
-    ? 'application/octet-stream'
-    : 'application/json';
   await runWranglerR2WithRetry(
     [
       'wrangler',
       'r2',
       'object',
       'put',
-      key,
+      `${R2_BUCKET_NAME}/v1/${rel}`,
       '--file',
       abs,
       '--content-type',
-      contentType,
+      contentTypeForRel(rel),
       scopeFlag,
     ],
     `put v1/${rel}`,
@@ -318,17 +127,21 @@ export async function uploadSnapshotFile(
   );
 }
 
-/**
- * Deletes one stale snapshot object from Cloudflare R2 with bounded retries for transient errors.
- */
+/** Deletes one stale snapshot object from Cloudflare R2 via Wrangler with bounded retries. */
 export async function deleteRemoteObject(
   rel: string,
   scopeFlag: '--remote' | '--local',
   opts: R2ObjectCommandOptions = {},
 ): Promise<void> {
-  const key = `${R2_BUCKET_NAME}/v1/${rel}`;
   await runWranglerR2WithRetry(
-    ['wrangler', 'r2', 'object', 'delete', key, scopeFlag],
+    [
+      'wrangler',
+      'r2',
+      'object',
+      'delete',
+      `${R2_BUCKET_NAME}/v1/${rel}`,
+      scopeFlag,
+    ],
     `delete v1/${rel}`,
     opts,
   );
@@ -336,6 +149,7 @@ export async function deleteRemoteObject(
 
 async function fetchRemoteManifest(
   explicitManifestPath?: string,
+  s3?: R2S3Transport | null,
 ): Promise<SnapshotManifest | null> {
   if (explicitManifestPath) {
     const abs = resolve(explicitManifestPath);
@@ -345,10 +159,23 @@ async function fetchRemoteManifest(
     const parsed = JSON.parse(
       readFileSync(abs, 'utf-8'),
     ) as Partial<SnapshotManifest>;
-    if (parsed && typeof parsed.files === 'object' && parsed.files !== null) {
-      return parsed as SnapshotManifest;
+    return parsed && typeof parsed.files === 'object' && parsed.files !== null
+      ? (parsed as SnapshotManifest)
+      : null;
+  }
+
+  if (s3) {
+    try {
+      const parsed = await s3.getJson<Partial<SnapshotManifest>>(
+        R2_BUCKET_NAME,
+        'v1/manifest.json',
+      );
+      return parsed && typeof parsed.files === 'object' && parsed.files !== null
+        ? (parsed as SnapshotManifest)
+        : null;
+    } catch {
+      return null;
     }
-    return null;
   }
 
   try {
@@ -366,13 +193,47 @@ async function fetchRemoteManifest(
       {cwd: REPO_ROOT, maxBuffer: 10 * 1024 * 1024},
     );
     const parsed = JSON.parse(stdout) as Partial<SnapshotManifest>;
-    if (parsed && typeof parsed.files === 'object' && parsed.files !== null) {
-      return parsed as SnapshotManifest;
-    }
-    return null;
+    return parsed && typeof parsed.files === 'object' && parsed.files !== null
+      ? (parsed as SnapshotManifest)
+      : null;
   } catch {
     return null;
   }
+}
+
+function resolveRemoteTransport(
+  useRemote: boolean,
+  requireS3: boolean,
+): R2S3Transport | null {
+  if (!useRemote) {
+    return null;
+  }
+  const {config, missing} = resolveR2S3Config(process.env);
+  if (config) {
+    return createR2S3Transport(config);
+  }
+  if (requireS3) {
+    throw new Error(
+      `--require-s3 specified but missing R2 S3 environment variable(s): ${missing.join(', ')}`,
+    );
+  }
+  if (process.env.CLOUDFLARE_API_TOKEN?.trim()) {
+    console.warn(
+      `[publish-r2:remote] R2 S3 credentials missing (${missing.join(', ')}); falling back to Wrangler CLI transport.`,
+    );
+  }
+  return null;
+}
+
+function parseConcurrency(raw?: string): number {
+  if (!raw) {
+    return DEFAULT_S3_CONCURRENCY;
+  }
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n < 1) {
+    throw new Error(`Invalid --concurrency value: ${raw}`);
+  }
+  return n;
 }
 
 async function main(): Promise<void> {
@@ -382,7 +243,9 @@ async function main(): Promise<void> {
   const useLocal = args.has('--local');
   const forceAll = args.has('--force');
   const forcePrune = args.has('--force-prune');
+  const requireS3 = args.has('--require-s3');
   const compareRemote = args.has('--compare-remote');
+  const concurrency = parseConcurrency(takeArg(argv, '--concurrency'));
   const remoteManifestArg = takeArg(argv, '--remote-manifest');
   const dataRootArg = takeArg(argv, '--data-dir');
   const dataRoot = dataRootArg ? resolve(dataRootArg) : DEFAULT_DATA_V1_DIR;
@@ -401,17 +264,19 @@ async function main(): Promise<void> {
 
   const filesMap: Record<string, ManifestEntry> = {};
   let totalBytes = 0;
-
   for (const abs of snapshotFiles) {
     const rel = relative(dataRoot, abs).replace(/\\/g, '/');
     const buf = readFileSync(abs);
-    const sha256 = sha256Hex(buf);
-    filesMap[rel] = {bytes: buf.length, sha256};
+    filesMap[rel] = {bytes: buf.length, sha256: sha256Hex(buf)};
     totalBytes += buf.length;
   }
 
-  const contentSha256 = sha256Hex(JSON.stringify(filesMap));
+  const stamped = stampSnapshotMeta(dataRoot, filesMap);
+  if (stamped.updated) {
+    totalBytes += stamped.bytesDelta;
+  }
 
+  const contentSha256 = sha256Hex(JSON.stringify(filesMap));
   const manifest: SnapshotManifest = {
     contentSha256,
     specVersion: SPEC_VERSION,
@@ -435,10 +300,11 @@ async function main(): Promise<void> {
     `[publish-r2:${modeLabel}] Target R2 bucket prefix: r2://${R2_BUCKET_NAME}/v1/`,
   );
 
+  const s3 = resolveRemoteTransport(useRemote, requireS3);
   const shouldCompare =
     useRemote || compareRemote || Boolean(remoteManifestArg);
   const remoteManifest = shouldCompare
-    ? await fetchRemoteManifest(remoteManifestArg)
+    ? await fetchRemoteManifest(remoteManifestArg, s3)
     : null;
 
   if (!useRemote && !useLocal) {
@@ -474,13 +340,11 @@ async function main(): Promise<void> {
           `[publish-r2:dry-run] Stale objects preview (${Math.min(20, prunableDeletes.length)}/${prunableDeletes.length}): ${sample}`,
         );
       }
-      if (prunableDeletes.length > 0 && plan.pruneBlockedReason) {
-        console.log(
-          `[publish-r2:dry-run] Safety verdict: BLOCKED (${plan.pruneBlockedReason})`,
-        );
-      } else {
-        console.log('[publish-r2:dry-run] Safety verdict: OK');
-      }
+      console.log(
+        prunableDeletes.length > 0 && plan.pruneBlockedReason
+          ? `[publish-r2:dry-run] Safety verdict: BLOCKED (${plan.pruneBlockedReason})`
+          : '[publish-r2:dry-run] Safety verdict: OK',
+      );
     }
     return;
   }
@@ -511,13 +375,27 @@ async function main(): Promise<void> {
       return;
     }
     console.log(
-      `[publish-r2:${modeLabel}] Uploading ${filesToUploadRel.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s)...`,
+      `[publish-r2:${modeLabel}] Uploading ${filesToUploadRel.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s) (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency})...`,
     );
   } else if (useRemote && !forceAll) {
     console.log(
-      `[publish-r2:remote] No remote manifest found (initial seed); uploading all ${snapshotFiles.length} snapshot files.`,
+      `[publish-r2:remote] No remote manifest found (initial seed); uploading all ${snapshotFiles.length} snapshot files (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency}).`,
     );
   }
+
+  const putObject = async (abs: string, rel: string): Promise<void> => {
+    if (s3) {
+      await s3.putFile(
+        R2_BUCKET_NAME,
+        `v1/${rel}`,
+        abs,
+        contentTypeForRel(rel),
+        {onRetry: makeRetryLogger(`put v1/${rel}`)},
+      );
+      return;
+    }
+    await uploadSnapshotFile(abs, rel, scopeFlag);
+  };
 
   let uploaded = 0;
   let deleted = 0;
@@ -525,9 +403,12 @@ async function main(): Promise<void> {
     useRemote &&
     filesToUploadRel.includes(REGISTRY_BIN_REL_PATH) &&
     Boolean(filesMap[REGISTRY_BIN_REL_PATH]);
+  const metaAbs = relToAbs.get(META_JSON_REL_PATH);
+
   await executePublishPhases({
     filesToUploadRel,
     staleToDelete,
+    concurrency,
     beforePointerRollout: shouldBackupRegistry
       ? async () => {
           const registryAbs = relToAbs.get(REGISTRY_BIN_REL_PATH);
@@ -538,7 +419,7 @@ async function main(): Promise<void> {
             );
           }
           const backupRel = buildRegistryBackupRelPath(registryEntry.sha256);
-          await uploadSnapshotFile(registryAbs, backupRel, scopeFlag);
+          await putObject(registryAbs, backupRel);
           console.log(
             `[publish-r2:remote] Archived immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
           );
@@ -549,7 +430,7 @@ async function main(): Promise<void> {
       if (!abs) {
         throw new Error(`Missing local snapshot file for upload: ${rel}`);
       }
-      await uploadSnapshotFile(abs, rel, scopeFlag);
+      await putObject(abs, rel);
       uploaded++;
       if (uploaded % 25 === 0 || uploaded === filesToUploadRel.length) {
         console.log(
@@ -557,6 +438,14 @@ async function main(): Promise<void> {
         );
       }
     },
+    uploadMeta: metaAbs
+      ? async () => {
+          await putObject(metaAbs, META_JSON_REL_PATH);
+          console.log(
+            `[publish-r2:${modeLabel}] Updated atomic runtime swap r2://${R2_BUCKET_NAME}/v1/${META_JSON_REL_PATH}`,
+          );
+        }
+      : undefined,
     deleteFile: async (rel) => {
       await deleteRemoteObject(rel, scopeFlag);
       deleted++;
@@ -566,8 +455,20 @@ async function main(): Promise<void> {
         );
       }
     },
+    deleteFilesBatch: s3
+      ? async (rels) => {
+          await s3.deleteKeys(
+            R2_BUCKET_NAME,
+            rels.map((rel) => `v1/${rel}`),
+            {onRetry: makeRetryLogger(`delete batch (${rels.length})`)},
+          );
+          console.log(
+            `[publish-r2:${modeLabel}] Pruned ${rels.length}/${staleToDelete.length} stale object(s) in batch`,
+          );
+        }
+      : undefined,
     uploadManifest: async () => {
-      await uploadSnapshotFile(manifestPath, 'manifest.json', scopeFlag);
+      await putObject(manifestPath, 'manifest.json');
       console.log(
         `[publish-r2:${modeLabel}] Updated r2://${R2_BUCKET_NAME}/v1/manifest.json`,
       );

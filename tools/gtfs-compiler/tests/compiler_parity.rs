@@ -1172,21 +1172,20 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
                 .unwrap_or_else(|e| panic!("parse rust {rel}: {e}"));
             let mut ts_val: Value =
                 serde_json::from_slice(ts_bytes).unwrap_or_else(|e| panic!("parse ts {rel}: {e}"));
-            if rel == "agencies.json" {
-                for root in [&mut rust_val, &mut ts_val] {
-                    if let Some(feeds) = root.get_mut("feeds").and_then(Value::as_array_mut) {
-                        for f in feeds {
-                            if let Some(obj) = f.as_object_mut() {
-                                obj.remove("health");
-                            }
-                        }
+            for root in [&mut rust_val, &mut ts_val] {
+                if rel == "agencies.json" {
+                    for f in root["feeds"].as_array_mut().into_iter().flatten() {
+                        f.as_object_mut().map(|o| o.remove("health"));
                     }
-                }
-            } else if rel.starts_with("agencies/") && rel.ends_with(".json") {
-                for root in [&mut rust_val, &mut ts_val] {
-                    if let Some(obj) = root.as_object_mut() {
-                        obj.remove("health");
-                    }
+                } else if let Some(obj) = root.as_object_mut() {
+                    let drop = match rel.as_str() {
+                        "meta.json" => &["contentSha256", "zipSha256"][..],
+                        s if s.starts_with("agencies/") && s.ends_with(".json") => &["health"][..],
+                        _ => &[],
+                    };
+                    drop.iter().for_each(|k| {
+                        obj.remove(*k);
+                    });
                 }
             }
             if let Some(d) = first_json_diff(rel, &rust_val, &ts_val) {
