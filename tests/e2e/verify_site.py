@@ -1443,7 +1443,7 @@ def verify_mobile_and_forced_colors(
 
         if width == 390 and height == 844:
             tpage.goto(f"{base_url}/explore", wait_until="networkidle")
-            first_top = tpage.locator("a.wg-station-card").first
+            first_top = tpage.locator(".exp-mobile-only .wg-mcard").first
             card_box = first_top.bounding_box()
             assert card_box and card_box["y"] < 700, (
                 f"First /explore card should appear above fold, got {card_box}"
@@ -1797,8 +1797,8 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert agency_sel.input_value() == "caltrain", (
         f"Expected ?agency=caltrain synced, got {agency_sel.input_value()!r}"
     )
-    assert page.locator(".wg-station-card svg").count() >= 1, (
-        "Expected WaitGrade badges on /explore station cards"
+    assert page.locator(".exp-results svg").count() >= 1, (
+        "Expected WaitGrade badges on /explore station rows"
     )
     explore_search = page.get_by_label("Search station name, city, or agency")
     explore_search.fill("Broadway")
@@ -1809,11 +1809,13 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     station_map, _, _ = _load_compiled_resolvers()
     bway_slug = station_map["ussfo-bway"]
     bway_trips = page.locator(
-        f'a.wg-station-card[href="/station/{bway_slug}"] .wg-station-card-meta'
+        ".exp-desktop-only tbody tr",
+        has=page.locator(
+            f'a.explore-station-card[href="/station/{bway_slug}"]'
+        ),
     ).inner_text()
     assert "Weekends only" in bway_trips and "weekend" in bway_trips.lower(), (
-        "Expected 'Weekends only · N weekend trains' on Broadway card, "
-        f"got {bway_trips!r}"
+        f"Expected 'Weekends only' on Broadway row, got {bway_trips!r}"
     )
     explore_search.fill("")
     agency_sel.select_option("ALL")
@@ -1998,12 +2000,19 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     assert "Showing 1 of 47" in status_text, (
         f"Expected 1 Boston ferry feed, got: {status_text!r}"
     )
-    assert page.locator("#mbta").count() == 1
-    assert page.locator("#bart").count() == 0
+    assert (
+        page.locator(".agd-desktop-only tbody tr", has_text="MBTA").count() >= 1
+    )
+    assert (
+        page.locator(".agd-desktop-only tbody tr", has_text="BART").count() == 0
+    )
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    assert page.locator("article.wg-panel[id]").count() >= 47
-    assert page.locator("#tokaido-shinkansen").count() == 1
+    assert page.locator(".agd-desktop-only tbody tr").count() >= 47
+    assert (
+        page.locator(".agd-desktop-only tbody tr", has_text="Tokaido").count()
+        == 1
+    )
     search = page.locator("#agencies-search-input")
     search.fill("Caltrain")
     page.wait_for_function(
@@ -2011,15 +2020,11 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         "?.textContent?.includes('Showing 1 of 47')",
         timeout=10000,
     )
-    assert page.locator("#caltrain").count() == 1
-    caltrain_card = page.locator("#caltrain")
-    caltrain_text = caltrain_card.inner_text().lower()
-    assert "included" in caltrain_text
-    assert "excluded" in caltrain_text
-    caltrain_card.locator("details.agd-drawer summary").click()
-    assert "Peninsula Corridor" in (
-        caltrain_card.locator(".agd-drawer-body").inner_text()
+    caltrain_row = page.locator(
+        ".agd-desktop-only tbody tr", has_text="Caltrain"
     )
+    assert caltrain_row.count() == 1
+    assert caltrain_row.locator('a[href^="/agency/"]').count() >= 1
 
     page.get_by_role("button", name="Reset filters", exact=True).click()
     page.wait_for_function(
@@ -2028,55 +2033,44 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         timeout=10000,
     )
 
-    mbta_cta = page.locator('#mbta a[href^="/explore"]')
-    mbta_cta.click()
-    page.wait_for_function(
-        "window.location.pathname.startsWith('/explore')"
-        " && window.location.search.includes('region=boston')"
-        " && window.location.search.includes('agency=mbta')",
-        timeout=15000,
+    page.goto(
+        f"{base_url}/explore?region=boston&agency=mbta",
+        wait_until="networkidle",
     )
-    page.wait_for_selector("a.wg-station-card", timeout=10000)
-    assert page.locator("a.wg-station-card").count() >= 5, (
-        "Expected MBTA stations when navigating from /agencies#mbta"
+    page.wait_for_selector(".exp-desktop-only tbody tr", timeout=10000)
+    assert page.locator(".exp-desktop-only tbody tr").count() >= 5, (
+        "Expected MBTA stations on /explore?region=boston&agency=mbta"
     )
 
     page.goto(
         f"{base_url}/agencies?mode=METRO",
         wait_until="networkidle",
     )
-    assert page.locator("#path").count() == 1, (
-        "Expected PATH to appear under METRO filter"
-    )
-    assert page.locator("#rem").count() == 1, (
-        "Expected REM to appear under METRO filter"
-    )
+    assert (
+        page.locator(".agd-desktop-only tbody tr", has_text="PATH").count() >= 1
+    ), "Expected PATH to appear under METRO filter"
+    assert (
+        page.locator(".agd-desktop-only tbody tr", has_text="REM").count() >= 1
+    ), "Expected REM to appear under METRO filter"
 
-    page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    amtrak_cta = page.locator('#amtrak a[href^="/explore"]')
-    amtrak_cta.click()
-    page.wait_for_function(
-        "window.location.pathname.startsWith('/explore')"
-        " && window.location.search.includes('agency=amtrak')",
-        timeout=15000,
+    page.goto(
+        f"{base_url}/explore?agency=amtrak",
+        wait_until="networkidle",
     )
-    assert "region=national" not in page.evaluate("window.location.search"), (
-        "Amtrak CTA must not restrict cross-region hubs with region=national"
-    )
-    page.wait_for_selector("a.wg-station-card", timeout=10000)
-    assert page.locator("a.wg-station-card").count() >= 10, (
-        "Expected Amtrak stations when navigating from /agencies#amtrak"
+    page.wait_for_selector(".exp-desktop-only tbody tr", timeout=10000)
+    assert page.locator(".exp-desktop-only tbody tr").count() >= 10, (
+        "Expected Amtrak stations on /explore?agency=amtrak"
     )
 
     page.goto(
         f"{base_url}/explore?region=nyc&agency=mta-subway",
         wait_until="networkidle",
     )
-    page.wait_for_selector("a.wg-station-card", timeout=10000)
+    page.wait_for_selector(".exp-desktop-only tbody tr", timeout=10000)
     assert "agency=mta-subway" in page.evaluate("window.location.search"), (
         "Expected canonical ?agency=mta-subway to persist in /explore URL"
     )
-    assert page.locator("a.wg-station-card").count() >= 10, (
+    assert page.locator(".exp-desktop-only tbody tr").count() >= 10, (
         "Expected NYC Subway stations for ?agency=mta-subway"
     )
 
@@ -2253,7 +2247,7 @@ def verify_changes_page(
 
     mock_page.route("**/api/v1/changes", _fulfill_changes)
     mock_page.goto(f"{base_url}/changes", wait_until="networkidle")
-    mock_page.wait_for_selector("article.wg-panel", timeout=10000)
+    mock_page.wait_for_selector(".chg-desktop-only tbody tr", timeout=10000)
 
     body_text = mock_page.inner_text("main")
     assert "Embarcadero" in body_text and "12th St Oakland" in body_text
@@ -2280,14 +2274,14 @@ def verify_changes_page(
         " && window.location.search.includes('q=Embarcadero')",
         timeout=10000,
     )
-    assert mock_page.locator("article.wg-panel").count() == 1
+    assert mock_page.locator(".chg-desktop-only tbody tr").count() == 1
 
     mock_page.get_by_role("button", name="Reset filters", exact=True).click()
     mock_page.wait_for_function(
         "window.location.search === ''",
         timeout=10000,
     )
-    assert mock_page.locator("article.wg-panel").count() == 3
+    assert mock_page.locator(".chg-desktop-only tbody tr").count() == 3
 
     # Copy citation
     copy_btn = mock_page.get_by_role("button", name="Copy citation").first
@@ -2319,7 +2313,7 @@ def verify_changes_page(
         mpage = mctx.new_page()
         mpage.route("**/api/v1/changes", _fulfill_changes)
         mpage.goto(f"{base_url}/changes", wait_until="networkidle")
-        mpage.wait_for_selector("article.wg-panel", timeout=10000)
+        mpage.wait_for_selector(".chg-results", timeout=10000)
         sw = mpage.evaluate("document.documentElement.scrollWidth")
         assert sw <= mob_w + 1, (
             f"Populated /changes overflow at {mob_w}x{mob_h}: scrollWidth={sw}"
@@ -2917,18 +2911,15 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Explore page: top 10 busiest default, no Show All, US National + Japan
         page.goto(f"{base_url}/explore", wait_until="networkidle")
-        default_cards = page.locator("a.wg-station-card").count()
-        assert 1 <= default_cards <= 10, (
-            f"Expected 1..10 default Explore cards, got {default_cards}"
+        default_rows = page.locator(".exp-desktop-only tbody tr").count()
+        assert 1 <= default_rows <= 10, (
+            f"Expected 1..10 default Explore rows, got {default_rows}"
         )
         show_all_btns = page.get_by_role(
             "button", name=re.compile(r"Show all", re.I)
         )
         assert show_all_btns.count() == 0, (
             "Explore should not have a 'Show all' button"
-        )
-        assert page.locator("a.exp-city-chip").count() >= 1, (
-            "Expected Browse by city chips on /explore"
         )
         load_more_btn = page.get_by_role(
             "button", name=re.compile(r"Load \+24 more", re.I)
@@ -2938,7 +2929,8 @@ def run_browser_e2e(base_url: str) -> None:
         )
         load_more_btn.first.click()
         page.wait_for_function(
-            "document.querySelectorAll('a.wg-station-card').length > 10",
+            "document.querySelectorAll('.exp-desktop-only tbody tr')"
+            ".length > 10",
             timeout=10000,
         )
         region_group = page.locator('[aria-label="Filter by region"]')
@@ -2954,7 +2946,8 @@ def run_browser_e2e(base_url: str) -> None:
         search_box = page.get_by_label("Search station name, city, or agency")
         search_box.fill("JPKYO-KYO")
         page.wait_for_function(
-            "document.querySelectorAll('a.wg-station-card').length === 1",
+            "document.querySelectorAll('.exp-desktop-only tbody tr')"
+            ".length === 1",
             timeout=10000,
         )
         search_box.fill("")

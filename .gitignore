@@ -15,4 +15,5 @@ public/data/v1.next/
 public/changes.xml
 .cache/
 playwright-report/
+playwright-a11y-report/
 test-results/
