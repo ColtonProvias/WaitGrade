@@ -7,6 +7,7 @@ pub mod calendar;
 pub mod config;
 pub mod gtfs;
 pub mod gtfs_transfers;
+pub mod id_buckets;
 pub mod registry;
 pub mod registry_guard;
 mod registry_reconcile;

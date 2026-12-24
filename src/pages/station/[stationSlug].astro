@@ -19,11 +19,13 @@ import type {DistanceTier, TierWinner} from '../../core/types.js';
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
+  filterIndexedStationSlugs,
   loadEdgeChangelog,
-  loadEdgeEntityIndex,
-  loadEdgeIndex,
+  loadEdgeClientIndex,
+  loadEdgeMeta,
+  resolveEdgeStation,
   resolveOrEvaluateStationEdge,
-  resolveStationInIndex,
+  resolveStationEntityIndex,
 } from '../../data/edge.js';
 import {renderGradePairHtml} from '../../design-system/grade-tile.js';
 import {modePillHtml} from '../../design-system/icons.js';
@@ -34,20 +36,21 @@ export const prerender = false;
 const {stationSlug} = Astro.params;
 const rawSlug = (stationSlug ?? '').trim();
 const cleanSlug = rawSlug.toLowerCase();
-const [index, changelog, entityIndex] = await Promise.all([
-  loadEdgeIndex(Astro.request),
+const [meta, changelog, clientIndex, matched] = await Promise.all([
+  loadEdgeMeta(Astro.request),
   loadEdgeChangelog(Astro.request),
-  loadEdgeEntityIndex(Astro.request),
+  loadEdgeClientIndex(Astro.request),
+  cleanSlug
+    ? resolveEdgeStation(Astro.request, cleanSlug)
+    : Promise.resolve(null),
 ]);
-const matched =
-  index && cleanSlug ? resolveStationInIndex(index, cleanSlug) : null;
-if (index && matched && matched.slug !== rawSlug) {
+if (meta && matched && matched.slug !== rawSlug) {
   return canonicalRedirectResponse(
     `/station/${matched.slug}${Astro.url.search}`,
   );
 }
 
-const station = index
+const station = meta
   ? await resolveOrEvaluateStationEdge(
       Astro.request,
       matched?.slug ?? cleanSlug,
@@ -62,11 +65,11 @@ const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,
   Boolean(station),
-  index === null,
-  station && index
+  meta === null,
+  station && meta
     ? JSON.stringify({
         k: 'station',
-        g: index.generatedAt,
+        g: meta.generatedAt,
         s: station.slug,
         dates: station.sampleDates,
         chg: stationRecentChange ?? null,
@@ -77,17 +80,11 @@ if (notModified) {
   return notModified;
 }
 
-const indexedSet = new Set((index?.stations ?? []).map((s) => s.slug));
-const seedStations = (index?.stations ?? [])
+const seedStations = (clientIndex?.stations ?? [])
   .filter((s) => s.isFeatured)
   .map(toLookupStationOption);
-const lookupTrips = (index?.featuredTrips ?? []).map((t) => ({
-  originSlug: t.originSlug,
-  destSlug: t.destSlug,
-}));
-const stationEntry = station
-  ? (index?.stations ?? []).find((s) => s.slug === station.slug)
-  : undefined;
+const lookupTrips = clientIndex?.featuredTrips ?? [];
+const stationEntry = matched;
 const displayCity = station?.city ?? stationEntry?.city;
 const displayCitySlug = station?.citySlug ?? stationEntry?.citySlug;
 const locSuffix =
@@ -97,16 +94,15 @@ const locSuffix =
 const stationFeeds = station
   ? (stationEntry?.feeds ?? station.services.map((s) => s.slug))
   : [];
+const fullFeedMeta = clientIndex?.feedMeta ?? meta?.feedMeta;
 const stationCivicLinks = station
-  ? extractCivicLinksFromFeedMeta(stationFeeds, index?.feedMeta)
+  ? extractCivicLinksFromFeedMeta(stationFeeds, fullFeedMeta)
   : [];
 const indexedStationSlugs = station
-  ? Array.from(
-      new Set(
-        station.destinations
-          .map((d) => d.destSlug)
-          .filter((slug) => indexedSet.has(slug)),
-      ),
+  ? await filterIndexedStationSlugs(
+      Astro.request,
+      station.slug,
+      station.destinations.map((d) => d.destSlug),
     )
   : [];
 
@@ -156,6 +152,9 @@ const serviceOptions = station
     })
   : [];
 
+const entityIndex = station
+  ? await resolveStationEntityIndex(Astro.request, station, stationFeeds)
+  : null;
 const {agencyEntityIds, lineEntityIds} = station
   ? buildStationEntityMaps(
       entityIndex,
@@ -224,9 +223,9 @@ const stationTestimony = station
       cleanSlug={cleanSlug}
       stations={seedStations}
       trips={lookupTrips}
-      feedGraph={index?.feedGraph}
-      feedMeta={index?.feedMeta}
-      totalStationCount={index?.stations.length}
+      feedGraph={meta?.feedGraph}
+      feedMeta={fullFeedMeta}
+      totalStationCount={meta?.stationCount}
     />
   ) : (
     <div class="page-wrap">
@@ -342,7 +341,7 @@ const stationTestimony = station
           station={station}
           indexedStationSlugs={indexedStationSlugs}
           stationFeeds={stationFeeds}
-          feedGraph={index?.feedGraph}
+          feedGraph={meta?.feedGraph}
           agencyEntityIds={agencyEntityIds}
           lineEntityIds={lineEntityIds}
         />

@@ -7,11 +7,13 @@ import {
   partitionPublishPhases,
   REGISTRY_BIN_REL_PATH,
 } from '../scripts/publish-r2.js';
+import {META_JSON_REL_PATH} from '../scripts/publish-r2-registry.js';
 
 describe('Registry history backup & phased R2 publishing', () => {
-  it('orders R2 publish into Phase 1 data files, Phase 2 pointers, Phase 3 stale deletes, then manifest.json last', async () => {
+  it('orders R2 publish into Phase 1 data files, Phase 2 pointers, Phase 2b meta.json, Phase 3 stale deletes, then manifest.json last', async () => {
     const phases = partitionPublishPhases([
       'manifest.json',
+      META_JSON_REL_PATH,
       'index.json',
       'client-index.json',
       'entity-index.json',
@@ -26,8 +28,10 @@ describe('Registry history backup & phased R2 publishing', () => {
       'feed-state.json',
       'feeds/bart.schedule.capnp.bin',
       'stations/ussfo-embr.json',
+      'ids/0a.json',
       'transfers.capnp.bin',
     ]);
+    expect(phases.hasMetaFile).toBe(true);
     expect(phases.pointerFiles).toEqual([
       'agencies.json',
       'changelog.json',
@@ -42,6 +46,7 @@ describe('Registry history backup & phased R2 publishing', () => {
       'feeds/bart.schedule.capnp.bin',
       'geo/bay-area.places.json',
       'geo/bay-area.stops.json',
+      'ids/0a.json',
       'regions/bay-area.search.json',
       'stations/ussfo-embr.json',
       'transfers.capnp.bin',
@@ -73,6 +78,7 @@ describe('Registry history backup & phased R2 publishing', () => {
     await executePublishPhases({
       filesToUploadRel: [
         'manifest.json',
+        META_JSON_REL_PATH,
         'index.json',
         'client-index.json',
         REGISTRY_BIN_REL_PATH,
@@ -81,6 +87,7 @@ describe('Registry history backup & phased R2 publishing', () => {
         'regions/bay-area.search.json',
         'feed-state.json',
         'feeds/bart.schedule.capnp.bin',
+        'ids/0a.json',
         'stations/ussfo-embr.json',
       ],
       staleToDelete: [
@@ -94,6 +101,9 @@ describe('Registry history backup & phased R2 publishing', () => {
       uploadFile: async (rel) => {
         events.push(`put:${rel}`);
       },
+      uploadMeta: async () => {
+        events.push(`put:${META_JSON_REL_PATH}`);
+      },
       deleteFile: async (rel) => {
         events.push(`del:${rel}`);
       },
@@ -105,6 +115,7 @@ describe('Registry history backup & phased R2 publishing', () => {
     const dataIdxMax = Math.max(
       events.indexOf('put:feeds/bart.schedule.capnp.bin'),
       events.indexOf('put:geo/bay-area.stops.json'),
+      events.indexOf('put:ids/0a.json'),
       events.indexOf('put:regions/bay-area.search.json'),
       events.indexOf('put:stations/ussfo-embr.json'),
     );
@@ -114,6 +125,7 @@ describe('Registry history backup & phased R2 publishing', () => {
     const geoIndexIdx = events.indexOf('put:geo/index.json');
     const indexIdx = events.indexOf('put:index.json');
     const registryIdx = events.indexOf('put:registry.capnp.bin');
+    const metaIdx = events.indexOf(`put:${META_JSON_REL_PATH}`);
     const pointerIdxMin = Math.min(
       clientIndexIdx,
       feedStateIdx,
@@ -137,7 +149,8 @@ describe('Registry history backup & phased R2 publishing', () => {
     expect(feedStateIdx).toBeLessThan(geoIndexIdx);
     expect(geoIndexIdx).toBeLessThan(indexIdx);
     expect(indexIdx).toBeLessThan(registryIdx);
-    expect(pointerIdxMax).toBeLessThan(delIdx);
+    expect(pointerIdxMax).toBeLessThan(metaIdx);
+    expect(metaIdx).toBeLessThan(delIdx);
     expect(delIdx).toBeLessThan(manifestIdx);
     expect(manifestIdx).toBe(events.length - 1);
     expect(events.some((ev) => ev.startsWith('del:registry-history/'))).toBe(

@@ -1,13 +1,62 @@
-import {WasmShardEvaluator} from '../core/wasm-evaluator.js';
+import {
+  ShardSchemaVersionError,
+  WasmShardEvaluator,
+} from '../core/wasm-evaluator.js';
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
-import {ISOLATE_TTL_MS, loadEdgeBytes} from './edge-storage.js';
+import {
+  ISOLATE_TTL_MS,
+  loadEdgeBytes,
+  loadEdgeMetaWithTime,
+} from './edge-storage.js';
 
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
 const inFlightWasmShards = new Map<string, Promise<boolean>>();
 let inFlightWasmTransferGraph: Promise<boolean> | null = null;
 const wasmShardExpiry = new Map<string, number>();
 let wasmTransferGraphExpiry = 0;
+let wasmSnapshotEpoch = '';
+
+function resetWasmCaches(evaluator: WasmShardEvaluator): void {
+  evaluator.clearShards();
+  wasmShardExpiry.clear();
+  wasmTransferGraphExpiry = 0;
+}
+
+async function gateWasmSnapshot(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+  target: 'shard' | 'transfer-graph',
+): Promise<boolean> {
+  const metaEntry = await loadEdgeMetaWithTime(request);
+  if (!metaEntry) {
+    return true;
+  }
+  const {value: meta, epoch} = metaEntry;
+  try {
+    evaluator.assertSnapshotCompatible(meta);
+  } catch (err) {
+    resetWasmCaches(evaluator);
+    logEdgeEvent('wasm_schema_version_mismatch', {
+      target,
+      shardSchemaVersion: meta.schemaVersion,
+      supportedShardSchemaVersion: evaluator.supportedShardSchemaVersion(),
+      transferGraphSchemaVersion: meta.transferGraphSchemaVersion,
+      supportedTransferGraphSchemaVersion:
+        evaluator.supportedTransferGraphSchemaVersion(),
+      epoch,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+  if (epoch && wasmSnapshotEpoch && wasmSnapshotEpoch !== epoch) {
+    resetWasmCaches(evaluator);
+  }
+  if (epoch) {
+    wasmSnapshotEpoch = epoch;
+  }
+  return true;
+}
 
 /** Lazily instantiates and caches the singleton WASM shard evaluator. */
 export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
@@ -39,6 +88,9 @@ export async function ensureWasmShardLoaded(
   if (!isValidSlug(clean)) {
     return false;
   }
+  if (!(await gateWasmSnapshot(request, evaluator, 'shard'))) {
+    return false;
+  }
   const now = Date.now();
   const exp = wasmShardExpiry.get(clean) ?? 0;
   if (evaluator.hasShard(clean) && exp > now) {
@@ -61,6 +113,16 @@ export async function ensureWasmShardLoaded(
       wasmShardExpiry.set(clean, Date.now() + ISOLATE_TTL_MS);
       return true;
     } catch (err) {
+      if (err instanceof ShardSchemaVersionError) {
+        resetWasmCaches(evaluator);
+        logEdgeEvent('wasm_schema_version_mismatch', {
+          target: 'shard',
+          feedId: clean,
+          supportedShardSchemaVersion: evaluator.supportedShardSchemaVersion(),
+          error: err.message,
+        });
+        return false;
+      }
       logEdgeEvent('wasm_shard_load_error', {
         feedId: clean,
         error: err instanceof Error ? err.message : String(err),
@@ -90,6 +152,9 @@ export async function ensureAllWasmShardsLoaded(
   );
   if (unique.length === 0) {
     return true;
+  }
+  if (!(await gateWasmSnapshot(request, evaluator, 'shard'))) {
+    return false;
   }
   for (let pass = 0; pass < 3; pass++) {
     const missing = unique.filter((fid) => !evaluator.hasShard(fid));
@@ -125,6 +190,9 @@ export async function ensureWasmTransferGraphLoaded(
   request: Request,
   evaluator: WasmShardEvaluator,
 ): Promise<boolean> {
+  if (!(await gateWasmSnapshot(request, evaluator, 'transfer-graph'))) {
+    return false;
+  }
   const now = Date.now();
   if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > now) {
     return true;
@@ -142,6 +210,16 @@ export async function ensureWasmTransferGraphLoaded(
       wasmTransferGraphExpiry = Date.now() + ISOLATE_TTL_MS;
       return true;
     } catch (err) {
+      if (err instanceof ShardSchemaVersionError) {
+        resetWasmCaches(evaluator);
+        logEdgeEvent('wasm_schema_version_mismatch', {
+          target: 'transfer-graph',
+          supportedTransferGraphSchemaVersion:
+            evaluator.supportedTransferGraphSchemaVersion(),
+          error: err.message,
+        });
+        return false;
+      }
       logEdgeEvent('wasm_transfer_graph_load_error', {
         error: err instanceof Error ? err.message : String(err),
       });

@@ -1,7 +1,16 @@
-import {runWithConcurrency} from './lib/cli-utils.js';
+import {existsSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {runWithConcurrency, sha256Hex} from './lib/cli-utils.js';
+import type {ManifestEntry} from './r2-diff.js';
 
 /** Relative path of the canonical Cap'n Proto entity registry snapshot under `v1/`. */
 export const REGISTRY_BIN_REL_PATH = 'registry.capnp.bin';
+
+/** Relative path of the atomic runtime swap metadata file under `v1/`. */
+export const META_JSON_REL_PATH = 'meta.json';
+
+/** Maximum byte size permitted for `v1/meta.json`. */
+export const MAX_META_JSON_BYTES = 50 * 1024;
 
 /** Relative prefix under `v1/` reserved for immutable registry backups (never pruned). */
 export const REGISTRY_HISTORY_PREFIX = 'registry-history/';
@@ -20,10 +29,12 @@ export const POINTER_FILE_PATHS = new Set([
 
 /** Grouped relative snapshot paths for phased atomic R2 publishing. */
 export interface PublishPhases {
-  /** Shards, transfer graph, regional/geo bundles, station hubs, and trip snapshots uploaded in Phase 1. */
+  /** Shards, transfer graph, regional/geo bundles, station hubs, ID buckets, and trip snapshots uploaded in Phase 1. */
   dataFiles: string[];
   /** Pointer manifests (`index.json`, `client-index.json`, `entity-index.json`, `registry.capnp.bin`, `agencies.json`, `changelog.json`, `feed-state.json`, `geo/index.json`) uploaded in Phase 2. */
   pointerFiles: string[];
+  /** True when `meta.json` was present and reserved for Phase 2b atomic swap. */
+  hasMetaFile?: boolean;
 }
 
 /**
@@ -71,16 +82,22 @@ export function buildRegistryBackupRelPath(
 
 /**
  * Partitions relative snapshot paths into Phase 1 data objects and Phase 2 pointer files,
- * excluding `manifest.json` (which is always committed last after stale deletions).
+ * excluding `meta.json` (Phase 2b atomic swap) and `manifest.json` (committed last after
+ * stale deletions).
  */
 export function partitionPublishPhases(
   relPaths: readonly string[],
 ): PublishPhases {
   const dataFiles: string[] = [];
   const pointerFiles: string[] = [];
+  let hasMetaFile = false;
   for (const raw of relPaths) {
     const rel = raw.replace(/\\/g, '/').replace(/^\/+/, '');
     if (!rel || rel === 'manifest.json') {
+      continue;
+    }
+    if (rel === META_JSON_REL_PATH) {
+      hasMetaFile = true;
       continue;
     }
     if (POINTER_FILE_PATHS.has(rel)) {
@@ -91,20 +108,24 @@ export function partitionPublishPhases(
   }
   dataFiles.sort(compareCodeUnits);
   pointerFiles.sort(compareCodeUnits);
-  return {dataFiles, pointerFiles};
+  return {dataFiles, pointerFiles, ...(hasMetaFile ? {hasMetaFile: true} : {})};
 }
 
-/** Options for {@link executePublishPhases} implementing strict 3-phase R2 rollout. */
+/** Options for {@link executePublishPhases} implementing strict phased atomic R2 rollout. */
 export interface ExecutePublishPhasesOptions {
   /** Relative paths of changed files to upload (excluding `manifest.json`). */
   filesToUploadRel: readonly string[];
-  /** Relative paths of obsolete R2 objects to delete after pointers update. */
+  /** Relative paths of obsolete R2 objects to delete after pointers and `meta.json` update. */
   staleToDelete: readonly string[];
   /** Callback uploading a single relative path to the target bucket. */
   uploadFile: (rel: string) => Promise<void>;
   /** Callback deleting a single stale relative path from the target bucket. */
   deleteFile: (rel: string) => Promise<void>;
-  /** Callback uploading `manifest.json` after all uploads and stale deletions finish. */
+  /** Optional batched stale deletion callback (for S3 `DeleteObjectsCommand`). */
+  deleteFilesBatch?: (rels: readonly string[]) => Promise<void>;
+  /** Callback uploading `meta.json` in Phase 2b strictly after data files, backups, and pointers succeed. */
+  uploadMeta?: () => Promise<void>;
+  /** Callback uploading `manifest.json` last after all uploads and stale deletions finish. */
   uploadManifest: () => Promise<void>;
   /** Optional hook executed after Phase 1 and before Phase 2 pointer rollout (for example immutable registry backup). */
   beforePointerRollout?: () => Promise<void>;
@@ -113,10 +134,11 @@ export interface ExecutePublishPhasesOptions {
 }
 
 /**
- * Executes strict 3-phase R2 snapshot publishing:
- * Phase 1 uploads payload objects (shards, transfer graph, hubs, trips);
+ * Executes strict phased atomic R2 snapshot publishing:
+ * Phase 1 uploads payload objects (shards, transfer graph, ID buckets, hubs, trips);
  * optional pre-pointer hook archives immutable `registry-history/` backups;
  * Phase 2 uploads pointer manifests (`index.json`, `entity-index.json`, `registry.capnp.bin`, `feed-state.json`);
+ * Phase 2b uploads `meta.json` (atomic runtime swap) strictly after Phase 1, backup, and Phase 2 succeed;
  * Phase 3 prunes non-protected stale objects and uploads `manifest.json` last.
  */
 export async function executePublishPhases(
@@ -135,9 +157,92 @@ export async function executePublishPhases(
   for (const rel of pointerFiles) {
     await opts.uploadFile(rel);
   }
+  if (opts.uploadMeta) {
+    await opts.uploadMeta();
+  }
   const prunableStale = filterPrunableR2Paths(opts.staleToDelete);
   if (prunableStale.length > 0) {
-    await runWithConcurrency(prunableStale, concurrency, opts.deleteFile);
+    if (opts.deleteFilesBatch) {
+      await opts.deleteFilesBatch(prunableStale);
+    } else {
+      await runWithConcurrency(prunableStale, concurrency, opts.deleteFile);
+    }
   }
   await opts.uploadManifest();
+}
+
+function computeZipSha256(
+  dataRoot: string,
+  filesMap: Record<string, ManifestEntry>,
+): string {
+  const candidates = [
+    join(process.cwd(), '.cache', 'feeds', 'feed-state.json'),
+    join(dataRoot, 'feed-state.json'),
+  ];
+  for (const statePath of candidates) {
+    if (!existsSync(statePath)) {
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(readFileSync(statePath, 'utf-8')) as {
+        feeds?: Record<string, {zipSha256?: string}>;
+      };
+      const entries = Object.entries(parsed.feeds ?? {})
+        .filter(([, v]) => typeof v?.zipSha256 === 'string' && v.zipSha256)
+        .sort(([a], [b]) => compareCodeUnits(a, b));
+      if (entries.length > 0) {
+        return sha256Hex(
+          entries.map(([id, v]) => `${id}:${v.zipSha256}\n`).join(''),
+        );
+      }
+    } catch {
+      // Fall through to deterministic shard hash fallback.
+    }
+  }
+  const shardLines = Object.keys(filesMap)
+    .filter((rel) => rel.startsWith('feeds/') && rel.endsWith('.capnp.bin'))
+    .sort(compareCodeUnits)
+    .map((rel) => `${rel}:${filesMap[rel].sha256}\n`)
+    .join('');
+  return sha256Hex(shardLines);
+}
+
+/**
+ * Stamps deterministic `contentSha256` and `zipSha256` into `dataRoot/meta.json` when
+ * present, writes atomically, enforces the `< 50 KB` size cap, and updates `filesMap`.
+ */
+export function stampSnapshotMeta(
+  dataRoot: string,
+  filesMap: Record<string, ManifestEntry>,
+): {updated: boolean; bytesDelta: number} {
+  const metaPath = join(dataRoot, META_JSON_REL_PATH);
+  if (!existsSync(metaPath)) {
+    return {updated: false, bytesDelta: 0};
+  }
+  const prevBytes = filesMap[META_JSON_REL_PATH]?.bytes ?? 0;
+  const contentEntries: Record<string, ManifestEntry> = {};
+  for (const key of Object.keys(filesMap).sort(compareCodeUnits)) {
+    if (key !== META_JSON_REL_PATH && key !== 'manifest.json') {
+      contentEntries[key] = filesMap[key];
+    }
+  }
+  const contentSha256 = sha256Hex(JSON.stringify(contentEntries));
+  const zipSha256 = computeZipSha256(dataRoot, filesMap);
+  const meta = JSON.parse(readFileSync(metaPath, 'utf-8')) as Record<
+    string,
+    unknown
+  >;
+  meta.contentSha256 = contentSha256;
+  meta.zipSha256 = zipSha256;
+  const buf = Buffer.from(JSON.stringify(meta), 'utf-8');
+  if (buf.length >= MAX_META_JSON_BYTES) {
+    throw new Error(
+      `meta.json exceeds ${MAX_META_JSON_BYTES} byte limit (${buf.length} bytes)`,
+    );
+  }
+  const tmpPath = `${metaPath}.tmp`;
+  writeFileSync(tmpPath, buf);
+  renameSync(tmpPath, metaPath);
+  filesMap[META_JSON_REL_PATH] = {bytes: buf.length, sha256: sha256Hex(buf)};
+  return {updated: true, bytesDelta: buf.length - prevBytes};
 }

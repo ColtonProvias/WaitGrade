@@ -24,6 +24,8 @@ interface WasmExports extends WebAssembly.Exports {
   load_transfer_graph: (dataPtr: number, dataLen: number) => number;
   has_transfer_graph: () => number;
   evaluate_multihop_trip: (reqPtr: number, reqLen: number) => number;
+  supported_shard_schema_version: () => number;
+  supported_transfer_graph_schema_version: () => number;
 }
 
 /** Origin or destination stop IDs belonging to one agency feed for multi-hop routing. */
@@ -125,6 +127,8 @@ function assertWasmExports(
     'load_transfer_graph',
     'has_transfer_graph',
     'evaluate_multihop_trip',
+    'supported_shard_schema_version',
+    'supported_transfer_graph_schema_version',
   ];
   for (const name of required) {
     if (!(name in rawExports)) {
@@ -134,6 +138,23 @@ function assertWasmExports(
 }
 
 const SHARD_SCHEMA_MISMATCH = /^unsupported shard schemaVersion \d+$/;
+
+/** Error thrown when a Cap'n Proto shard or transfer graph schema version is incompatible with this WASM build. */
+export class ShardSchemaVersionError extends Error {
+  readonly kind: 'shard' | 'transfer-graph';
+  readonly feedId?: string;
+
+  constructor(
+    kind: 'shard' | 'transfer-graph',
+    message: string,
+    feedId?: string,
+  ) {
+    super(message);
+    this.name = 'ShardSchemaVersionError';
+    this.kind = kind;
+    this.feedId = feedId;
+  }
+}
 
 /**
  * Adds a rebuild hint to a shard load error when the shard's schema version doesn't
@@ -238,9 +259,52 @@ export class WasmShardEvaluator {
     return JSON.parse(this.readResultText()) as T;
   }
 
+  /** Returns the Cap'n Proto schedule shard schema version supported by this WASM build. */
+  supportedShardSchemaVersion(): number {
+    return this.exports.supported_shard_schema_version();
+  }
+
+  /** Returns the Cap'n Proto transfer graph schema version supported by this WASM build. */
+  supportedTransferGraphSchemaVersion(): number {
+    return this.exports.supported_transfer_graph_schema_version();
+  }
+
+  /** Returns `true` when `version` matches this WASM build's supported schedule shard schema version. */
+  isShardSchemaSupported(version: number): boolean {
+    return version === this.supportedShardSchemaVersion();
+  }
+
+  /** Returns `true` when `version` matches this WASM build's supported transfer graph schema version. */
+  isTransferGraphSchemaSupported(version: number): boolean {
+    return version === this.supportedTransferGraphSchemaVersion();
+  }
+
+  /**
+   * Asserts that `meta.json` shard and transfer graph schema versions match this WASM build.
+   * Throws {@link ShardSchemaVersionError} on mismatch.
+   */
+  assertSnapshotCompatible(meta: {
+    schemaVersion: number;
+    transferGraphSchemaVersion: number;
+  }): void {
+    if (!this.isShardSchemaSupported(meta.schemaVersion)) {
+      throw new ShardSchemaVersionError(
+        'shard',
+        `unsupported shard schemaVersion ${meta.schemaVersion} (WASM supports ${this.supportedShardSchemaVersion()})`,
+      );
+    }
+    if (!this.isTransferGraphSchemaSupported(meta.transferGraphSchemaVersion)) {
+      throw new ShardSchemaVersionError(
+        'transfer-graph',
+        `unsupported transfer graph schemaVersion ${meta.transferGraphSchemaVersion} (WASM supports ${this.supportedTransferGraphSchemaVersion()})`,
+      );
+    }
+  }
+
   /**
    * Decodes and caches a binary Cap'n Proto schedule shard under normalized `feedId`
-   * in the WASM isolate LRU cache. Throws if `feedId` is empty or decoding fails.
+   * in the WASM isolate LRU cache. Throws {@link ShardSchemaVersionError} on `-2`
+   * schema mismatch or `Error` if `feedId` is empty or decoding fails.
    */
   loadShard(feedId: string, capnpBytes: Uint8Array): void {
     const feedBytes = this.encoder.encode(feedId);
@@ -250,12 +314,14 @@ export class WasmShardEvaluator {
       ),
     );
     if (rc < 0) {
-      throw new Error(
-        withShardVersionHint(
-          feedId,
-          this.readResultText() || `loadShard(${feedId}) failed`,
-        ),
+      const msg = withShardVersionHint(
+        feedId,
+        this.readResultText() || `loadShard(${feedId}) failed`,
       );
+      if (rc === -2) {
+        throw new ShardSchemaVersionError('shard', msg, feedId);
+      }
+      throw new Error(msg);
     }
   }
 
@@ -338,7 +404,11 @@ export class WasmShardEvaluator {
       this.exports.load_transfer_graph(dataPtr, dataLen),
     );
     if (rc < 0) {
-      throw new Error(this.readResultText() || 'loadTransferGraph failed');
+      const msg = this.readResultText() || 'loadTransferGraph failed';
+      if (rc === -2) {
+        throw new ShardSchemaVersionError('transfer-graph', msg);
+      }
+      throw new Error(msg);
     }
   }
 

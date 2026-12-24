@@ -1,10 +1,11 @@
 import type {APIRoute} from 'astro';
+import {parseStationApiParams} from '../../../../core/api-param-schemas.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
   filterStationSnapshotByService,
+  hasEdgeSnapshotMeta,
   hasStationService,
-  loadEdgeIndex,
   logEdgeEvent,
   resolveOrEvaluateStationEdge,
 } from '../../../../data/edge.js';
@@ -17,10 +18,17 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Returns station convenience metrics, optionally filtered by service operator. */
 export const GET: APIRoute = async ({request, params, url}) => {
-  const stationSlug = (params.stationSlug ?? '').trim().toLowerCase();
+  const parsed = parseStationApiParams(
+    params.stationSlug,
+    url.searchParams.get('service'),
+  );
+  if (!parsed.ok) {
+    return cachedJsonResponse(request, {error: parsed.error}, 400);
+  }
+  const {stationSlug, service} = parsed;
   const station = await resolveOrEvaluateStationEdge(request, stationSlug);
   if (!station) {
-    if (!(await loadEdgeIndex(request))) {
+    if (!(await hasEdgeSnapshotMeta(request))) {
       return cachedJsonResponse(
         request,
         {error: 'Station index unavailable'},
@@ -34,7 +42,6 @@ export const GET: APIRoute = async ({request, params, url}) => {
     );
   }
 
-  const service = (url.searchParams.get('service') ?? '').trim().toLowerCase();
   if (service && service !== 'all') {
     if (!hasStationService(station, service)) {
       return cachedJsonResponse(

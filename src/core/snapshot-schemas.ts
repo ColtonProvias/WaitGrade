@@ -1,0 +1,167 @@
+import {z} from 'zod/mini';
+import type {EntityIndex, SiteIndex} from './types.js';
+
+const nonEmptyString = z.string().check(z.minLength(1));
+
+/** Compact snapshot metadata stored at `v1/meta.json` (< 50 KB). */
+export interface EdgeMeta {
+  metaSchemaVersion: number;
+  schemaVersion: number;
+  transferGraphSchemaVersion: number;
+  specVersion: string;
+  generatedAt: string;
+  contentSha256?: string;
+  zipSha256?: string;
+  idBucketCount: number;
+  stationCount: number;
+  feedMeta: NonNullable<SiteIndex['feedMeta']>;
+  curatedMeta?: SiteIndex['curatedMeta'];
+  feedGraph?: Record<string, string[]>;
+  featuredTripKeys?: string[];
+  stationImportance?: Record<
+    string,
+    {isFeatured?: boolean; serviceCount: number}
+  >;
+}
+
+/** One deterministic ID lookup bucket stored at `v1/ids/<00..3f>.json`. */
+export interface IdBucketFile {
+  schemaVersion: number;
+  bucket: string;
+  stations: Record<string, SiteIndex['stations'][number]>;
+  stationAliases: Record<string, string>;
+  agencies: EntityIndex['agencies'];
+  agencyAliases: Record<string, string>;
+  lines: EntityIndex['lines'];
+  lineAliases: Record<string, string>;
+}
+
+/** Snapshot publish manifest stored at `v1/manifest.json`. */
+export interface SnapshotManifest {
+  specVersion: string;
+  generatedAt: string;
+  files: Record<string, {sha256: string; bytes: number}>;
+}
+
+/** `zod/mini` schema for `v1/meta.json`. */
+export const edgeMetaSchema = z.object({
+  metaSchemaVersion: z.number(),
+  schemaVersion: z.number(),
+  transferGraphSchemaVersion: z.number(),
+  specVersion: nonEmptyString,
+  generatedAt: z.string(),
+  contentSha256: z.optional(z.string()),
+  zipSha256: z.optional(z.string()),
+  idBucketCount: z.number(),
+  stationCount: z.number(),
+  feedMeta: z.record(z.string(), z.unknown()),
+  curatedMeta: z.optional(z.array(z.unknown())),
+  feedGraph: z.optional(z.record(z.string(), z.array(z.string()))),
+  featuredTripKeys: z.optional(z.array(z.string())),
+  stationImportance: z.optional(
+    z.record(
+      z.string(),
+      z.object({
+        isFeatured: z.optional(z.boolean()),
+        serviceCount: z.number(),
+      }),
+    ),
+  ),
+});
+
+/** `zod/mini` schema for `v1/ids/<00..3f>.json`. */
+export const idBucketSchema = z.object({
+  schemaVersion: z.number(),
+  bucket: z.string().check(z.regex(/^[0-3][0-9a-f]$/)),
+  stations: z.record(z.string(), z.unknown()),
+  stationAliases: z.record(z.string(), z.string()),
+  agencies: z.record(z.string(), z.unknown()),
+  agencyAliases: z.record(z.string(), z.string()),
+  lines: z.record(z.string(), z.unknown()),
+  lineAliases: z.record(z.string(), z.string()),
+});
+
+/** `zod/mini` schema for `v1/manifest.json`. */
+export const snapshotManifestSchema = z.object({
+  specVersion: nonEmptyString,
+  generatedAt: z.string(),
+  files: z.record(
+    z.string(),
+    z.object({
+      sha256: z.string(),
+      bytes: z.number(),
+    }),
+  ),
+});
+
+/** `zod/mini` schema for `v1/entity-index.json`. */
+export const entityIndexSchema = z.object({
+  schemaVersion: z.literal(1),
+  agencies: z.record(z.string(), z.unknown()),
+  agencyAliases: z.record(z.string(), z.string()),
+  lines: z.record(z.string(), z.unknown()),
+  lineAliases: z.record(z.string(), z.string()),
+});
+
+/** `zod/mini` schema for `v1/agencies.json`. */
+export const agenciesDirectorySchema = z.object({
+  feeds: z.array(z.unknown()),
+  regions: z.array(z.unknown()),
+  curated: z.array(z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/changelog.json`. */
+export const changelogSchema = z.object({
+  schemaVersion: z.literal(1),
+  days: z.array(z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/feed-state.json`. */
+export const feedStateSchema = z.object({
+  specVersion: z.optional(nonEmptyString),
+  feeds: z.record(z.string(), z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/geo/index.json`. */
+export const geoIndexSchema = z.object({
+  regions: z.record(z.string(), z.unknown()),
+  zip3ToRegion: z.record(z.string(), z.string()),
+  fsa1ToRegions: z.record(z.string(), z.array(z.string())),
+});
+
+/** `zod/mini` schema for `v1/geo/<region>.stops.json`. */
+export const geoRegionStopsSchema = z.object({
+  region: z.string(),
+  stops: z.array(z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/agencies/<feedId>.json`. */
+export const agencyReportSchema = z.object({
+  feedId: z.string(),
+  lines: z.array(z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/lines/<feedId>/<lineSlug>.json`. */
+export const lineReportSchema = z.object({
+  feedId: z.string(),
+  lineSlug: z.string(),
+  stops: z.array(z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/client-index.json`. */
+export const clientIndexSchema = z.object({
+  specVersion: nonEmptyString,
+  generatedAt: z.string(),
+  totalStationCount: z.number(),
+  regions: z.record(z.string(), z.unknown()),
+  stations: z.array(z.unknown()),
+  featuredTrips: z.array(z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/index.json`. */
+export const siteIndexSchema = z.object({
+  specVersion: nonEmptyString,
+  generatedAt: z.string(),
+  stations: z.array(z.unknown()),
+  featuredTrips: z.array(z.unknown()),
+});

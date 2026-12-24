@@ -2,7 +2,7 @@ import type {APIRoute} from 'astro';
 import {
   cachedSvgResponse,
   corsPreflightResponse,
-  loadEdgeIndex,
+  hasEdgeSnapshotMeta,
   logEdgeEvent,
   missingBadgeResponse,
   pickTierFromTrip,
@@ -26,7 +26,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const destSlug = (params.destSlug ?? '').trim().toLowerCase();
   const trip = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
   if (!trip) {
-    if (!(await loadEdgeIndex(request))) {
+    if (!(await hasEdgeSnapshotMeta(request))) {
       return unavailableBadgeResponse(request, url);
     }
     return missingBadgeResponse(request, url);

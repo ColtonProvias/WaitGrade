@@ -8,10 +8,10 @@ import {
   canonicalRedirectResponse,
   isValidSlug,
   loadEdgeAgencies,
-  loadEdgeEntityIndex,
+  loadEdgeClientIndex,
   loadEdgeFeedState,
-  loadEdgeIndex,
-  resolveAgencyInEntityIndex,
+  loadEdgeMeta,
+  resolveEdgeAgency,
   safeDecodeParam,
 } from '../../data/edge.js';
 import {loadEdgeAgencyReport} from '../../data/edge-storage.js';
@@ -27,17 +27,15 @@ const rawParam = (feedId ?? '').trim();
 const decodedParam = safeDecodeParam(rawParam);
 const cleanParam = decodedParam.toLowerCase();
 
-const [entityIndex, index, agencies, feedState] = await Promise.all([
-  loadEdgeEntityIndex(Astro.request),
-  loadEdgeIndex(Astro.request),
+const [resolvedAgency, meta, agencies, feedState] = await Promise.all([
+  decodedParam
+    ? resolveEdgeAgency(Astro.request, decodedParam)
+    : Promise.resolve(null),
+  loadEdgeMeta(Astro.request),
   loadEdgeAgencies(Astro.request),
   loadEdgeFeedState(Astro.request),
 ]);
 
-const resolvedAgency =
-  entityIndex && decodedParam
-    ? resolveAgencyInEntityIndex(entityIndex, decodedParam)
-    : null;
 const directoryMatch =
   !resolvedAgency && cleanParam
     ? agencies?.feeds.find(
@@ -78,8 +76,7 @@ const report = rawReport
     }
   : null;
 
-const isDataUnavailable =
-  index === null && agencies === null && entityIndex === null;
+const isDataUnavailable = meta === null && agencies === null && !resolvedAgency;
 const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,
@@ -88,7 +85,7 @@ const notModified = await applySnapshotPageHeaders(
   report
     ? JSON.stringify({
         k: 'agency',
-        g: index?.generatedAt ?? agencies?.generatedAt ?? '',
+        g: meta?.generatedAt ?? agencies?.generatedAt ?? '',
         id: report.entityId,
         f: report.feedId,
         dates: report.dates,
@@ -126,30 +123,36 @@ const freshness = report
 const regionLabel = report
   ? (REGIONS.find((r) => r.id === report.region)?.label ?? report.region)
   : '';
-const feedMetaEntry = report ? index?.feedMeta?.[report.feedId] : undefined;
-const fallbackMetaMap: Record<string, FeedMetaEntry> | undefined =
-  report && !feedMetaEntry && feedEntry
-    ? {
-        [report.feedId]: {
-          name: feedEntry.name,
-          agencyName: feedEntry.agencyName,
-          dates: feedEntry.repDates,
-          stopCount: feedEntry.stopCount,
-          tripCount: feedEntry.tripCount,
-          region: feedEntry.region,
-          mode: feedEntry.modes[0],
-          publicCommentUrl: feedEntry.publicCommentUrl,
-          publicCommentLabel: feedEntry.publicCommentLabel,
-          riderAdvocacyUrl: feedEntry.riderAdvocacyUrl,
-          riderAdvocacyLabel: feedEntry.riderAdvocacyLabel,
-        },
-      }
-    : undefined;
+const feedMetaEntry = report ? meta?.feedMeta?.[report.feedId] : undefined;
+const civicFeedMeta: Record<string, FeedMetaEntry> | undefined = report
+  ? {
+      [report.feedId]: {
+        name: feedMetaEntry?.name ?? feedEntry?.name ?? report.name,
+        agencyName:
+          feedMetaEntry?.agencyName ??
+          feedEntry?.agencyName ??
+          report.agencyName,
+        dates: feedMetaEntry?.dates ?? feedEntry?.repDates ?? report.dates,
+        stopCount:
+          feedMetaEntry?.stopCount ??
+          feedEntry?.stopCount ??
+          report.stationCount,
+        tripCount: feedMetaEntry?.tripCount ?? feedEntry?.tripCount ?? 0,
+        region: feedMetaEntry?.region ?? feedEntry?.region ?? report.region,
+        mode: feedMetaEntry?.mode ?? feedEntry?.modes[0] ?? report.mode,
+        publicCommentUrl:
+          feedEntry?.publicCommentUrl ?? feedMetaEntry?.publicCommentUrl,
+        publicCommentLabel:
+          feedEntry?.publicCommentLabel ?? feedMetaEntry?.publicCommentLabel,
+        riderAdvocacyUrl:
+          feedEntry?.riderAdvocacyUrl ?? feedMetaEntry?.riderAdvocacyUrl,
+        riderAdvocacyLabel:
+          feedEntry?.riderAdvocacyLabel ?? feedMetaEntry?.riderAdvocacyLabel,
+      },
+    }
+  : undefined;
 const civicLinks = report
-  ? extractCivicLinksFromFeedMeta(
-      [report.feedId],
-      index?.feedMeta ?? fallbackMetaMap,
-    )
+  ? extractCivicLinksFromFeedMeta([report.feedId], civicFeedMeta)
   : [];
 
 const rawExcluded = feedEntry?.coverage.excludedSummary?.trim();
@@ -160,9 +163,10 @@ const exclusionNote = rawExcluded
   : feedEntry?.coverage.excludesLocalBus
     ? 'Excludes local city buses'
     : '';
+const clientIndex = report ? await loadEdgeClientIndex(Astro.request) : null;
 const agencyStations =
-  report && index
-    ? index.stations
+  report && clientIndex
+    ? clientIndex.stations
         .filter((s) => s.feeds?.includes(report.feedId))
         .map((s) => ({
           slug: s.slug,
