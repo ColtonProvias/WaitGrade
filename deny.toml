@@ -1,0 +1,9 @@
+# License checks for Rust dependencies (`cargo deny check licenses`). npm packages
+# are checked separately by scripts/check-licenses.ts (`npm run lint:licenses`).
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+
+# The workspace crates are not published (`publish = false`), so their own missing
+# license fields are not checked.
+[licenses.private]
+ignore = true

@@ -169,6 +169,11 @@ jobs:
       - name: Run Rust format & lint checks (rustfmt + clippy)
         run: npm run lint:rs
 
+      - name: Check Rust dependency licenses (cargo-deny)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
+
       - name: Run Python lint (Ruff)
         uses: astral-sh/ruff-action@v4.1.0
         with:
