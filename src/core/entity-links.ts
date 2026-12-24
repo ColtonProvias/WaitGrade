@@ -194,3 +194,51 @@ export function canonicalLineHref(entityId: string): string {
 export function canonicalStationHref(stationId: string): string {
   return `/station/${encodeURIComponent(stationId)}`;
 }
+
+/** Builds agency and line entity ID lookup maps for a station page. */
+export function buildStationEntityMaps(
+  entityIndex: EntityIndex | null | undefined,
+  services: ReadonlyArray<{slug: string}>,
+  serviceLines: ReadonlyArray<{
+    id: string;
+    operatorSlug: string;
+    shortName?: string | null;
+    longName?: string | null;
+  }>,
+): {
+  agencyEntityIds: Record<string, string>;
+  lineEntityIds: Record<string, string>;
+} {
+  const agencyEntityIds: Record<string, string> = {};
+  const lineEntityIds: Record<string, string> = {};
+  if (!entityIndex) {
+    return {agencyEntityIds, lineEntityIds};
+  }
+  for (const svc of services) {
+    const resolved = resolveAgencyEntityId(entityIndex, svc.slug);
+    if (resolved) {
+      agencyEntityIds[svc.slug.toLowerCase()] = resolved;
+    }
+  }
+  for (const line of serviceLines) {
+    const opKey = line.operatorSlug.toLowerCase();
+    if (!agencyEntityIds[opKey]) {
+      const resolvedAgency = resolveAgencyEntityId(
+        entityIndex,
+        line.operatorSlug,
+      );
+      if (resolvedAgency) {
+        agencyEntityIds[opKey] = resolvedAgency;
+      }
+    }
+    const resolvedLine = resolveStationLineEntityId(
+      entityIndex,
+      line.operatorSlug,
+      line,
+    );
+    if (resolvedLine) {
+      lineEntityIds[line.id] = resolvedLine;
+    }
+  }
+  return {agencyEntityIds, lineEntityIds};
+}
