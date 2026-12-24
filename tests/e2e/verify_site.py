@@ -3177,13 +3177,22 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     caltrain_uuid = agency_map["caltrain"]
     mainline_uuid = line_map["caltrain/mainline"]
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    caltrain_report_link = page.locator('#caltrain a[href^="/agency/"]')
+    caltrain_report_link = (
+        page.locator(".agd-desktop-only tbody tr", has_text="Caltrain")
+        .locator('a[href^="/agency/"]')
+        .first
+    )
     sync_api.expect(caltrain_report_link).to_be_visible()
     caltrain_report_link.click()
     page.wait_for_function(
         f"window.location.pathname === '/agency/{caltrain_uuid}'",
         timeout=15000,
     )
+    page.wait_for_selector(".ag-kpi-disclosure", timeout=10000)
+    assert page.locator(".ag-kpi-disclosure[open]").count() == 0, (
+        "Expected .ag-kpi-disclosure collapsed by default on /agency/caltrain"
+    )
+    page.locator(".ag-kpi-disclosure > summary").click()
     page.wait_for_selector(".ag-dist-head", timeout=10000)
 
     hero_text = page.locator("main header").first.inner_text()
@@ -3233,11 +3242,11 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "(—)" not in ag_testimony, ag_testimony
     assert "≥ 2-grade" in ag_testimony, ag_testimony
 
-    # Verify filter/sort controls & CSV export
-    sort_select = page.locator("#agency-line-sort")
-    assert sort_select.input_value() == "worst-floor"
-    sort_select.select_option("line-order")
-    assert sort_select.input_value() == "line-order"
+    # Verify Lines/Stations tabs & CSV export
+    assert page.get_by_role("tab", name=re.compile(r"Lines", re.I)).count() == 1
+    assert (
+        page.get_by_role("tab", name=re.compile(r"Stations", re.I)).count() == 1
+    )
     with page.expect_download() as ag_dl:
         page.get_by_role("button", name="CSV", exact=True).first.click()
     ag_csv_path = ag_dl.value.path()
