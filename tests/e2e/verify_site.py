@@ -864,9 +864,9 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
                 "Missing screen-reader new-tab cue on footer external link"
             )
         if route == "/explore":
-            assert (
-                page.locator('nav[aria-label="Browse by city"]').count() == 1
-            ), "Missing <nav aria-label='Browse by city'> on /explore"
+            assert page.locator(".exp-results").count() == 1, (
+                "Missing .exp-results container on /explore"
+            )
 
     page.goto(f"{base_url}/methodology", wait_until="networkidle")
     meth_regions = page.locator('[role="region"][tabindex="0"] table')
@@ -2892,8 +2892,11 @@ def run_browser_e2e(base_url: str) -> None:
         branch_labels = " | ".join(
             page.locator(".sb-branch-label").all_inner_texts()
         )
-        assert "← Toward " in branch_labels and "→ Toward " in branch_labels, (
-            f"Expected directional Toward labels, got {branch_labels!r}"
+        assert "← Toward " not in branch_labels, (
+            f"Unexpected legacy '← Toward ' label: {branch_labels!r}"
+        )
+        assert "→ Toward " not in branch_labels, (
+            f"Unexpected legacy '→ Toward ' label: {branch_labels!r}"
         )
         assert "From " not in branch_labels, (
             f"Unexpected 'From ' branch direction label: {branch_labels!r}"
