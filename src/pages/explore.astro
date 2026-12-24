@@ -2,11 +2,25 @@
 import {ExploreDirectory} from '../islands/ExploreDirectory.tsx';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {REGION_IDS} from '../core/constants.js';
-import {getSiteIndex} from '../data/local.js';
+import {getEntityIndex, getSiteIndex} from '../data/local.js';
 
 export const prerender = true;
 
 const rawIndex = getSiteIndex();
+const entityIndex = getEntityIndex();
+const agencyEntityIds: Record<string, string> = {};
+if (entityIndex) {
+  for (const [alias, id] of Object.entries(entityIndex.agencyAliases)) {
+    agencyEntityIds[alias.toLowerCase()] = id;
+  }
+  for (const [id, entry] of Object.entries(entityIndex.agencies)) {
+    agencyEntityIds[entry.feedId.toLowerCase()] = id;
+    for (const alias of entry.aliases) {
+      agencyEntityIds[alias.toLowerCase()] = id;
+    }
+  }
+}
+
 const sortedAll = [...rawIndex.stations].sort(
   (a, b) =>
     (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
@@ -27,12 +41,7 @@ for (const region of REGION_IDS) {
 const seedStations = Array.from(seedSet.values()).map(
   ({feedStops: _omit, ...rest}) => rest,
 );
-const tieredTrips = rawIndex.featuredTrips.filter((t) => t.hasTiers);
-const seedTrips = (
-  tieredTrips.length >= 8
-    ? tieredTrips
-    : [...tieredTrips, ...rawIndex.featuredTrips.filter((t) => !t.hasTiers)]
-).slice(0, 8);
+const seedTrips = rawIndex.featuredTrips.slice(0, 8);
 const index = {
   ...rawIndex,
   stations: seedStations,
@@ -66,6 +75,7 @@ const index = {
         client:load
         index={index}
         totalStationCount={rawIndex.stations.length}
+        agencyEntityIds={agencyEntityIds}
       />
     </div>
   </div>

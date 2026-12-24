@@ -9,21 +9,18 @@ import type {
   AgencyRegionSummary,
   ChangelogData,
   ChangelogDayBucket,
-  ChangelogHighlight,
-  ChangelogTrigger,
-  CorridorChangeEvent,
-  CoverageChangeEvent,
   RegionId,
-  StationChangeEvent,
 } from '../core/types.js';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
 import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
-import {renderGradeTileHtml} from '../design-system/grade-tile.js';
+import type {SortState} from '../components/ui/SortableTable.tsx';
+import {ChangesTable, type ChangeTableRow} from './ChangesTable.tsx';
 import './ChangesFeed.css';
 
 /** Minimal agency metadata entry passed to {@link ChangesFeed}. */
 export interface ChangesFeedOption {
   id: string;
+  entityId?: string;
   name: string;
   region: RegionId;
 }
@@ -86,29 +83,6 @@ function formatUtcTimestamp(iso: string | null | undefined): string {
   return iso.slice(0, 10);
 }
 
-function formatTriggerLabel(trigger: ChangelogTrigger): string | null {
-  if (trigger === 'config-update') {
-    return 'Grading method update';
-  }
-  if (trigger === 'compiler-update') {
-    return 'Grading engine update';
-  }
-  return null;
-}
-
-function formatDriverDay(day?: string): string {
-  if (day === 'weekday') {
-    return 'Weekday';
-  }
-  if (day === 'saturday') {
-    return 'Saturday';
-  }
-  if (day === 'sunday') {
-    return 'Sunday';
-  }
-  return '';
-}
-
 function formatDeltaHEff(delta: number | null | undefined): string | null {
   if (delta === null || delta === undefined || !Number.isFinite(delta)) {
     return null;
@@ -144,34 +118,6 @@ function kindBadgeMeta(kind: string): {
   }
 }
 
-function GradePair({before, after}: {before?: string; after?: string}) {
-  if (!before && !after) {
-    return null;
-  }
-  const beforeHtml = renderGradeTileHtml(before ?? '—', {size: 20});
-  const afterHtml = renderGradeTileHtml(after ?? '—', {size: 20});
-  return (
-    <span class="changes-grade-pair">
-      <span class="sr-only">
-        Grade changed from {before ?? 'none'} to {after ?? 'none'}
-      </span>
-      <span aria-hidden="true" dangerouslySetInnerHTML={{__html: beforeHtml}} />
-      <span class="changes-grade-arrow" aria-hidden="true">
-        →
-      </span>
-      <span aria-hidden="true" dangerouslySetInnerHTML={{__html: afterHtml}} />
-    </span>
-  );
-}
-
-function TriggerPill({trigger}: {trigger: ChangelogTrigger}) {
-  const label = formatTriggerLabel(trigger);
-  if (!label) {
-    return null;
-  }
-  return <span class="changes-trigger-pill">{label}</span>;
-}
-
 /**
  * Interactive, URL-synced rolling 7-day changelog viewer with region, agency, direction,
  * type, keyword search, CSV export, citation copying, and quiet-week 30-day highlights fallback.
@@ -186,6 +132,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
   const [urlHydrated, setUrlHydrated] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<string>('');
+  const [sort, setSort] = useState<SortState>({col: 'date', dir: 'desc'});
 
   const activeRegions = useMemo(
     () => regions.filter((r) => r.feedCount > 0 || r.curatedCount > 0),
@@ -198,6 +145,16 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       map.set(f.id, f.name);
     }
     map.set('curated', 'Curated Benchmark');
+    return map;
+  }, [feeds]);
+
+  const feedEntityIdById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of feeds) {
+      if (f.entityId) {
+        map.set(f.id, f.entityId);
+      }
+    }
     return map;
   }, [feeds]);
 
@@ -684,228 +641,166 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
     setLiveStatus('Exported WaitGrade changelog CSV.');
   };
 
-  const renderCardFoot = (
-    id: string,
-    citation: string,
-    feedIds: readonly string[],
-  ) => (
-    <div class="changes-card-foot">
-      <div class="changes-card-agencies">
-        {feedIds.map((fid) => (
-          <a
-            key={fid}
-            href={
-              fid === 'curated'
-                ? '/agencies#curated-benchmarks'
-                : `/agencies#${fid}`
-            }
-            class="link changes-agency-link"
-          >
-            {feedNameById.get(fid) ?? fid}
-          </a>
-        ))}
-      </div>
-      <button
-        type="button"
-        class="btn btn-outline btn-sm"
-        onClick={() => handleCopyCitation(id, citation)}
-      >
-        {copiedId === id ? 'Copied citation ✓' : 'Copy citation'}
-      </button>
-    </div>
-  );
+  const agencyLinksFor = (feedIds: readonly string[]) =>
+    feedIds.map((fid) => {
+      const entityId = feedEntityIdById.get(fid);
+      return {
+        key: fid,
+        label: feedNameById.get(fid) ?? fid,
+        href:
+          fid === 'curated'
+            ? '/agencies#curated-benchmarks'
+            : entityId
+              ? `/agency/${encodeURIComponent(entityId)}`
+              : `/agencies#${fid}`,
+      };
+    });
 
-  const renderCorridorCard = (c: CorridorChangeEvent) => {
-    const badge = kindBadgeMeta(c.kind);
-    const periodLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
-    const deltaText = formatDeltaHEff(c.deltaHEff);
-    const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${c.date}, ${c.trigger}), ${c.operators.join(' & ')} ${c.originName} → ${c.destName} changed ${periodLabel} ${c.before} → ${c.after}${c.prevHEff !== null && c.nextHEff !== null ? ` (~${c.prevHEff.toFixed(1)}m → ~${c.nextHEff.toFixed(1)}m eff., ${c.driverDay})` : ''}${c.prevDate && c.nextDate ? ` [GTFS ${c.prevDate} → ${c.nextDate}]` : ''}. Source: ${SITE_ORIGIN}/trip/${c.tripSlug}`;
-
-    return (
-      <article
-        key={c.id}
-        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
-      >
-        <div class="changes-card-top">
-          <div class="changes-card-badges">
-            <span class={`changes-kind-pill is-${badge.tone}`}>
-              {badge.label}
-            </span>
-            <span class="station-code-pill">
-              {c.distanceTier} · {periodLabel}
-            </span>
-            <TriggerPill trigger={c.trigger} />
-          </div>
-          <GradePair before={c.before} after={c.after} />
-        </div>
-
-        <div class="wg-stack wg-stack--sm">
-          <h3 class="changes-card-title">
-            <a href={`/trip/${c.tripSlug}`} class="link changes-card-link">
-              {c.originName} <span aria-hidden="true">→</span> {c.destName}
-            </a>
-          </h3>
-          <div class="changes-card-metrics">
-            {c.prevHEff !== null && c.nextHEff !== null && (
-              <span class="mono">
-                {c.prevHEff.toFixed(1)}m → {c.nextHEff.toFixed(1)}m eff.
-                {deltaText ? ` (${deltaText})` : ''}
-              </span>
-            )}
-            {c.driverDay && <span>Driver: {formatDriverDay(c.driverDay)}</span>}
-            {c.prevDate && c.nextDate && c.prevDate !== c.nextDate && (
-              <span class="mono">
-                Dates: {c.prevDate} → {c.nextDate}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {renderCardFoot(c.id, citation, c.feedIds)}
-      </article>
-    );
+  const periodWord = (p?: string): 'Weekday' | 'Weekend' | 'Daily' | '' => {
+    if (p === 'wd') {
+      return 'Weekday';
+    }
+    if (p === 'we') {
+      return 'Weekend';
+    }
+    if (p === 'daily') {
+      return 'Daily';
+    }
+    return '';
   };
 
-  const renderStationCard = (s: StationChangeEvent) => {
-    const badge = kindBadgeMeta(s.kind);
-    const periodLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
-    const deltaText = formatDeltaHEff(s.deltaHEff);
-    const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} changed ${periodLabel} ${s.before ?? '—'} → ${s.after ?? '—'}${s.prevHEff !== null && s.prevHEff !== undefined && s.nextHEff !== null && s.nextHEff !== undefined ? ` (~${s.prevHEff.toFixed(1)}m → ~${s.nextHEff.toFixed(1)}m eff., ${s.driverDay ?? 'weekday'})` : ''}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
-
-    return (
-      <article
-        key={s.id}
-        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
-      >
-        <div class="changes-card-top">
-          <div class="changes-card-badges">
-            <span class={`changes-kind-pill is-${badge.tone}`}>
-              {badge.label}
-            </span>
-            {s.period && <span class="station-code-pill">{periodLabel}</span>}
-            <TriggerPill trigger={s.trigger} />
-          </div>
-          {s.before && s.after && (
-            <GradePair before={s.before} after={s.after} />
-          )}
-        </div>
-
-        <div class="wg-stack wg-stack--sm">
-          <h3 class="changes-card-title">
-            <a href={`/station/${s.slug}`} class="link changes-card-link">
-              {s.name}
-            </a>
-          </h3>
-          <div class="changes-card-metrics">
-            <span>{s.city}</span>
-            {s.prevHEff !== null &&
-              s.prevHEff !== undefined &&
-              s.nextHEff !== null &&
-              s.nextHEff !== undefined && (
-                <span class="mono">
-                  {s.prevHEff.toFixed(1)}m → {s.nextHEff.toFixed(1)}m eff.
-                  {deltaText ? ` (${deltaText})` : ''}
-                </span>
-              )}
-            {s.driverDay && <span>Driver: {formatDriverDay(s.driverDay)}</span>}
-            {s.prevDate && s.nextDate && s.prevDate !== s.nextDate && (
-              <span class="mono">
-                Dates: {s.prevDate} → {s.nextDate}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {renderCardFoot(s.id, citation, s.feedIds)}
-      </article>
-    );
+  const sortChangeRows = (rows: ChangeTableRow[]): ChangeTableRow[] => {
+    const mul = sort.dir === 'asc' ? 1 : -1;
+    return rows.slice().sort((a, b) => {
+      if (sort.col === 'kind') {
+        return a.kindLabel.localeCompare(b.kindLabel) * mul;
+      }
+      if (sort.col === 'agency') {
+        const aa = a.agencies[0]?.label ?? '';
+        const ba = b.agencies[0]?.label ?? '';
+        return aa.localeCompare(ba) * mul || b.date.localeCompare(a.date);
+      }
+      if (sort.col === 'entity') {
+        return (
+          a.entityLabel.localeCompare(b.entityLabel) * mul ||
+          b.date.localeCompare(a.date)
+        );
+      }
+      return (
+        a.date.localeCompare(b.date) * mul ||
+        a.entityLabel.localeCompare(b.entityLabel)
+      );
+    });
   };
 
-  const renderCoverageCard = (l: CoverageChangeEvent) => {
-    const badge = kindBadgeMeta(l.kind);
-    const title =
-      l.kind === 'agency-removed'
-        ? l.feedName
-        : `${l.feedName} ${l.routeShortName ?? l.routeId ?? ''}`.trim();
-    const detail =
-      l.kind === 'agency-removed'
-        ? `Agency feed removed (${l.stationCount ?? 0} prior stations)`
-        : `Transit line removed${l.mode ? ` · ${l.mode}` : ''}`;
-    const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${l.date}, ${l.trigger}), ${title}: ${detail}. Source: ${SITE_ORIGIN}/agencies#${l.feedId}`;
+  const dayTableRows = useMemo<ChangeTableRow[]>(() => {
+    const rows: ChangeTableRow[] = [];
+    for (const day of filteredDays) {
+      for (const c of day.corridorChanges) {
+        const badge = kindBadgeMeta(c.kind);
+        const pLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
+        const deltaText = formatDeltaHEff(c.deltaHEff);
+        const detail =
+          c.prevHEff !== null && c.nextHEff !== null
+            ? `${c.prevHEff.toFixed(1)}m → ${c.nextHEff.toFixed(1)}m${deltaText ? ` (${deltaText})` : ''}`
+            : c.distanceTier;
+        const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${c.date}, ${c.trigger}), ${c.operators.join(' & ')} ${c.originName} → ${c.destName} changed ${pLabel} ${c.before} → ${c.after}. Source: ${SITE_ORIGIN}/trip/${c.tripSlug}`;
+        rows.push({
+          id: c.id,
+          date: c.date,
+          kindLabel: badge.label,
+          kindTone: badge.tone,
+          entityLabel: `${c.originName} → ${c.destName}`,
+          entityHref: `/trip/${c.tripSlug}`,
+          detail,
+          periodLabel: pLabel,
+          before: c.before,
+          after: c.after,
+          agencies: agencyLinksFor(c.feedIds),
+          citation,
+        });
+      }
+      for (const s of day.stationChanges) {
+        const badge = kindBadgeMeta(s.kind);
+        const pLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
+        const deltaText = formatDeltaHEff(s.deltaHEff);
+        const detail =
+          s.prevHEff !== null &&
+          s.prevHEff !== undefined &&
+          s.nextHEff !== null &&
+          s.nextHEff !== undefined
+            ? `${s.city} · ${s.prevHEff.toFixed(1)}m → ${s.nextHEff.toFixed(1)}m${deltaText ? ` (${deltaText})` : ''}`
+            : s.city;
+        const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} changed ${pLabel} ${s.before ?? '—'} → ${s.after ?? '—'}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
+        rows.push({
+          id: s.id,
+          date: s.date,
+          kindLabel: badge.label,
+          kindTone: badge.tone,
+          entityLabel: s.name,
+          entityHref: `/station/${s.slug}`,
+          detail,
+          periodLabel: pLabel,
+          before: s.before,
+          after: s.after,
+          agencies: agencyLinksFor(s.feedIds),
+          citation,
+        });
+      }
+      for (const l of day.lineChanges) {
+        const badge = kindBadgeMeta(l.kind);
+        const entityId = feedEntityIdById.get(l.feedId);
+        const title =
+          l.kind === 'agency-removed'
+            ? l.feedName
+            : `${l.feedName} ${l.routeShortName ?? l.routeId ?? ''}`.trim();
+        const detail =
+          l.kind === 'agency-removed'
+            ? `Agency feed removed (${l.stationCount ?? 0} prior stations)`
+            : `Transit line removed${l.mode ? ` · ${l.mode}` : ''}`;
+        const href = entityId
+          ? `/agency/${encodeURIComponent(entityId)}`
+          : `/agencies#${l.feedId}`;
+        const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${l.date}, ${l.trigger}), ${title}: ${detail}. Source: ${SITE_ORIGIN}${href}`;
+        rows.push({
+          id: l.id,
+          date: l.date,
+          kindLabel: badge.label,
+          kindTone: badge.tone,
+          entityLabel: title,
+          entityHref: href,
+          detail,
+          periodLabel: '',
+          agencies: agencyLinksFor([l.feedId]),
+          citation,
+        });
+      }
+    }
+    return sortChangeRows(rows);
+  }, [filteredDays, feedEntityIdById, feedNameById, sort]);
 
-    return (
-      <article
-        key={l.id}
-        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
-      >
-        <div class="changes-card-top">
-          <div class="changes-card-badges">
-            <span class={`changes-kind-pill is-${badge.tone}`}>
-              {badge.label}
-            </span>
-            {l.mode && <span class="station-code-pill">{l.mode}</span>}
-            <TriggerPill trigger={l.trigger} />
-          </div>
-        </div>
-
-        <div class="wg-stack wg-stack--sm">
-          <h3 class="changes-card-title">
-            <a href={`/agencies#${l.feedId}`} class="link changes-card-link">
-              {title}
-            </a>
-          </h3>
-          <div class="changes-card-metrics">
-            <span>{detail}</span>
-            {l.region && (
-              <span>{regionLabelById.get(l.region) ?? l.region}</span>
-            )}
-          </div>
-        </div>
-
-        {renderCardFoot(l.id, citation, [l.feedId])}
-      </article>
-    );
-  };
-
-  const renderHighlightCard = (h: ChangelogHighlight) => {
-    const badge = kindBadgeMeta(h.kind);
-    const deltaText = formatDeltaHEff(h.deltaHEff);
-    const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${h.date}, ${h.trigger}), ${h.title}: ${h.subtitle}. Source: ${SITE_ORIGIN}${h.href}`;
-
-    return (
-      <article
-        key={h.id}
-        class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
-      >
-        <div class="changes-card-top">
-          <div class="changes-card-badges">
-            <span class={`changes-kind-pill is-${badge.tone}`}>
-              {badge.label}
-            </span>
-            <span class="mono station-code-pill">{h.date}</span>
-            <TriggerPill trigger={h.trigger} />
-          </div>
-          {h.before && h.after && (
-            <GradePair before={h.before} after={h.after} />
-          )}
-        </div>
-
-        <div class="wg-stack wg-stack--sm">
-          <h3 class="changes-card-title">
-            <a href={h.href} class="link changes-card-link">
-              {h.title}
-            </a>
-          </h3>
-          <div class="changes-card-metrics">
-            <span>{h.subtitle}</span>
-            {deltaText && <span class="mono">({deltaText})</span>}
-          </div>
-        </div>
-
-        {renderCardFoot(h.id, citation, h.feedIds)}
-      </article>
-    );
-  };
+  const highlightTableRows = useMemo<ChangeTableRow[]>(() => {
+    const rows: ChangeTableRow[] = filteredHighlights.map((h) => {
+      const badge = kindBadgeMeta(h.kind);
+      const deltaText = formatDeltaHEff(h.deltaHEff);
+      const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${h.date}, ${h.trigger}), ${h.title}: ${h.subtitle}. Source: ${SITE_ORIGIN}${h.href}`;
+      return {
+        id: h.id,
+        date: h.date,
+        kindLabel: badge.label,
+        kindTone: badge.tone,
+        entityLabel: h.title,
+        entityHref: h.href,
+        detail: `${h.subtitle}${deltaText ? ` (${deltaText})` : ''}`,
+        periodLabel: periodWord(h.period),
+        before: h.before,
+        after: h.after,
+        agencies: agencyLinksFor(h.feedIds),
+        citation,
+      };
+    });
+    return sortChangeRows(rows);
+  }, [filteredHighlights, feedEntityIdById, feedNameById, sort]);
 
   return (
     <div class="wg-stack wg-stack--lg">
@@ -1124,54 +1019,15 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         </section>
       )}
 
-      {/* Rolling 7-Day UTC Day Buckets */}
-      {filteredDays.length > 0 ? (
-        <div class="wg-stack wg-stack--lg">
-          {filteredDays.map((day) => {
-            const triggerLabels = day.triggers
-              .map(formatTriggerLabel)
-              .filter((v): v is string => v !== null);
-            return (
-              <section
-                key={day.date}
-                id={`day-${day.date}`}
-                class="wg-stack wg-stack--sm"
-                aria-labelledby={`heading-day-${day.date}`}
-              >
-                <div class="changes-day-head">
-                  <div class="changes-day-title-wrap">
-                    <h2
-                      id={`heading-day-${day.date}`}
-                      class="mono changes-day-title"
-                    >
-                      {day.date}
-                    </h2>
-                    {triggerLabels.map((lbl) => (
-                      <span key={lbl} class="changes-badge-tag">
-                        {lbl}
-                      </span>
-                    ))}
-                  </div>
-                  <span class="mono changes-day-meta">
-                    {day.totals.upgrades}↑ · {day.totals.downgrades}↓ ·{' '}
-                    {day.totals.coverageChanges}{' '}
-                    {day.totals.coverageChanges === 1 ? 'removal' : 'removals'}
-                  </span>
-                </div>
-
-                {(day.corridorChanges.length > 0 ||
-                  day.stationChanges.length > 0 ||
-                  day.lineChanges.length > 0) && (
-                  <div class="wg-stack wg-stack--sm">
-                    {day.corridorChanges.map(renderCorridorCard)}
-                    {day.stationChanges.map(renderStationCard)}
-                    {day.lineChanges.map(renderCoverageCard)}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
+      {/* Rolling 7-Day Changes Table */}
+      {dayTableRows.length > 0 ? (
+        <ChangesTable
+          rows={dayTableRows}
+          sort={sort}
+          onSortChange={setSort}
+          copiedId={copiedId}
+          onCopyCitation={handleCopyCitation}
+        />
       ) : (
         hasAnySevenDayChanges && (
           <div class="wg-panel changes-empty">
@@ -1203,10 +1059,14 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           >
             Latest notable changes — prior 30 days
           </h2>
-          {filteredHighlights.length > 0 ? (
-            <div class="wg-stack wg-stack--sm">
-              {filteredHighlights.map(renderHighlightCard)}
-            </div>
+          {highlightTableRows.length > 0 ? (
+            <ChangesTable
+              rows={highlightTableRows}
+              sort={sort}
+              onSortChange={setSort}
+              copiedId={copiedId}
+              onCopyCitation={handleCopyCitation}
+            />
           ) : (
             <div class="wg-panel changes-empty">
               <p class="changes-empty-copy">

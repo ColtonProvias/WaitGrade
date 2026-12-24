@@ -9,8 +9,9 @@ import type {
   SiteIndex,
 } from '../core/types.js';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
+import {FilterCheckboxDropdown} from '../components/ui/FilterCheckboxDropdown.tsx';
 import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
-import {StationCard} from '../components/ui/StationCard.tsx';
+import type {SortState} from '../components/ui/SortableTable.tsx';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {fmtDur} from '../design-system/tokens.js';
 import {
@@ -18,6 +19,7 @@ import {
   loadClientSiteIndex,
   loadRegionSearchStations,
 } from './client-index.js';
+import {ExploreStationTable, gradeSortRank} from './ExploreStationTable.tsx';
 import {
   MODE_FILTER_OPTIONS,
   normalizeModeFilterKey,
@@ -29,9 +31,10 @@ import './ExploreDirectory.css';
 export interface ExploreDirectoryProps {
   index: SiteIndex;
   totalStationCount?: number;
+  agencyEntityIds?: Record<string, string>;
 }
 
-type ExploreSortMode = 'trips' | 'destinations' | 'alpha';
+type ExploreSortMode = 'trips' | 'destinations' | 'alpha' | 'grade';
 
 const DEFAULT_BUSIEST_LIMIT = 10;
 const SEARCH_PAGE_SIZE = 24;
@@ -87,6 +90,7 @@ function downloadDirectoryCsv(stations: SiteIndex['stations']) {
 export function ExploreDirectory({
   index,
   totalStationCount,
+  agencyEntityIds,
 }: ExploreDirectoryProps) {
   const [liveIndex, setLiveIndex] = useState<SiteIndex>(index);
   const [regionMeta, setRegionMeta] = useState<
@@ -107,7 +111,11 @@ export function ExploreDirectory({
   const [modeFilter, setModeFilter] = useState('ALL');
   const [regionFilter, setRegionFilter] = useState('ALL');
   const [agencyFilter, setAgencyFilter] = useState('ALL');
-  const [sortBy, setSortBy] = useState<ExploreSortMode>('trips');
+  const [sortState, setSortState] = useState<SortState>({
+    col: 'trips',
+    dir: 'desc',
+  });
+  const sortBy = sortState.col as ExploreSortMode;
   const [browseLimit, setBrowseLimit] = useState(DEFAULT_BUSIEST_LIMIT);
   const [visibleCount, setVisibleCount] = useState(SEARCH_PAGE_SIZE);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -139,8 +147,16 @@ export function ExploreDirectory({
     if (qParam) {
       setQuery(qParam);
     }
-    if (sParam === 'trips' || sParam === 'destinations' || sParam === 'alpha') {
-      setSortBy(sParam);
+    if (
+      sParam === 'trips' ||
+      sParam === 'destinations' ||
+      sParam === 'alpha' ||
+      sParam === 'grade'
+    ) {
+      setSortState({
+        col: sParam,
+        dir: sParam === 'alpha' ? 'asc' : 'desc',
+      });
     }
     setUrlHydrated(true);
   }, []);
@@ -487,25 +503,46 @@ export function ExploreDirectory({
       }))
       .filter((entry) => entry.score > 0);
 
+    const mul = sortState.dir === 'asc' ? 1 : -1;
     scored.sort((a, b) => {
       if (q && sortBy === 'trips' && b.score !== a.score) {
         return b.score - a.score;
       }
       if (sortBy === 'alpha') {
-        return a.st.name.localeCompare(b.st.name);
+        return a.st.name.localeCompare(b.st.name) * mul;
       }
-      if (sortBy === 'destinations') {
+      if (sortBy === 'grade') {
+        const wdDiff =
+          gradeSortRank(a.st.wdGrade) - gradeSortRank(b.st.wdGrade);
+        if (wdDiff !== 0) {
+          return wdDiff * mul;
+        }
+        const weDiff =
+          gradeSortRank(a.st.weGrade) - gradeSortRank(b.st.weGrade);
+        if (weDiff !== 0) {
+          return weDiff * mul;
+        }
         return (
-          b.st.destinationCount - a.st.destinationCount ||
           (b.st.weekdayTrips ?? 0) - (a.st.weekdayTrips ?? 0) ||
-          (b.st.weekendTrips ?? 0) - (a.st.weekendTrips ?? 0) ||
           a.st.name.localeCompare(b.st.name)
         );
       }
+      if (sortBy === 'destinations') {
+        const dDiff = a.st.destinationCount - b.st.destinationCount;
+        if (dDiff !== 0) {
+          return dDiff * mul;
+        }
+        return (
+          (b.st.weekdayTrips ?? 0) - (a.st.weekdayTrips ?? 0) ||
+          a.st.name.localeCompare(b.st.name)
+        );
+      }
+      const tDiff = (a.st.weekdayTrips ?? 0) - (b.st.weekdayTrips ?? 0);
+      if (tDiff !== 0) {
+        return tDiff * mul;
+      }
       return (
-        (b.st.weekdayTrips ?? 0) - (a.st.weekdayTrips ?? 0) ||
         (b.st.weekendTrips ?? 0) - (a.st.weekendTrips ?? 0) ||
-        Number(Boolean(b.st.isFeatured)) - Number(Boolean(a.st.isFeatured)) ||
         b.score - a.score ||
         a.st.name.localeCompare(b.st.name)
       );
@@ -520,42 +557,8 @@ export function ExploreDirectory({
     regionFilter,
     agencyFilter,
     sortBy,
+    sortState.dir,
   ]);
-
-  const topCities = useMemo(() => {
-    const byCity = new Map<
-      string,
-      {city: string; citySlug: string; count: number; trips: number}
-    >();
-    for (const st of liveIndex.stations) {
-      if (regionFilter !== 'ALL' && st.region !== regionFilter) {
-        continue;
-      }
-      if (!st.citySlug || !st.city) {
-        continue;
-      }
-      const existing = byCity.get(st.citySlug);
-      if (existing) {
-        existing.count += 1;
-        existing.trips += st.weekdayTrips ?? 0;
-      } else {
-        byCity.set(st.citySlug, {
-          city: st.city,
-          citySlug: st.citySlug,
-          count: 1,
-          trips: st.weekdayTrips ?? 0,
-        });
-      }
-    }
-    return Array.from(byCity.values())
-      .sort(
-        (a, b) =>
-          b.count - a.count ||
-          b.trips - a.trips ||
-          a.city.localeCompare(b.city),
-      )
-      .slice(0, 10);
-  }, [liveIndex.stations, regionFilter]);
 
   const filteredTrips = useMemo(() => {
     const activeFeedName =
@@ -580,8 +583,7 @@ export function ExploreDirectory({
     });
     const qLow = q.toLowerCase();
     if (!qLow) {
-      const tiered = inRegion.filter((t) => t.hasTiers);
-      return (tiered.length > 0 ? tiered : inRegion).slice(0, 6);
+      return inRegion.slice(0, 6);
     }
     return inRegion
       .filter(
@@ -715,45 +717,41 @@ export function ExploreDirectory({
             id="explore-secondary-filters"
             class={`exp-secondary${mobileFiltersOpen ? '' : ' is-collapsed'}`}
           >
-            <select
-              aria-label="Filter by agency"
-              value={agencyFilter}
-              onChange={(e) => {
+            <FilterCheckboxDropdown
+              label="Agency"
+              selected={
+                agencyFilter === 'ALL' ? new Set<string>() : new Set([agencyFilter])
+              }
+              options={agencyOptions.map((ag) => ({
+                value: ag.slug,
+                label: ag.label,
+              }))}
+              onChange={(next) => {
                 setHasInteracted(true);
-                setAgencyFilter((e.currentTarget as HTMLSelectElement).value);
+                const picked = Array.from(next);
+                setAgencyFilter(picked.length > 0 ? picked[picked.length - 1] : 'ALL');
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
               }}
-              class="select select-bordered select-sm exp-select"
-            >
-              <option value="ALL">All agencies</option>
-              {agencyFilter !== 'ALL' &&
-                !agencyOptions.some((ag) => ag.slug === agencyFilter) && (
-                  <option value={agencyFilter}>
-                    {liveIndex.feedMeta?.[agencyFilter]?.name ?? agencyFilter}
-                  </option>
-                )}
-              {agencyOptions.map((ag) => (
-                <option key={ag.slug} value={ag.slug}>
-                  {ag.label}
-                </option>
-              ))}
-            </select>
+            />
             <select
               aria-label="Sort stations"
               value={sortBy}
               onChange={(e) => {
                 setHasInteracted(true);
-                setSortBy(
-                  (e.currentTarget as HTMLSelectElement)
-                    .value as ExploreSortMode,
-                );
+                const col = (e.currentTarget as HTMLSelectElement)
+                  .value as ExploreSortMode;
+                setSortState({
+                  col,
+                  dir: col === 'alpha' ? 'asc' : 'desc',
+                });
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
               }}
               class="select select-bordered select-sm exp-select"
             >
               <option value="trips">Sort: Busiest</option>
+              <option value="grade">Sort: Highest grade</option>
               <option value="destinations">Sort: Most destinations</option>
               <option value="alpha">Sort: A–Z</option>
             </select>
@@ -793,23 +791,7 @@ export function ExploreDirectory({
         </div>
       )}
 
-      {/* Browse by City Quick Links */}
-      {topCities.length > 0 && (
-        <nav class="exp-city-strip" aria-label="Browse by city">
-          <span class="wg-kicker">Browse by city:</span>
-          {topCities.map((c) => (
-            <a
-              key={c.citySlug}
-              href={`/location/${c.citySlug}`}
-              class="btn btn-ghost btn-xs exp-city-chip"
-            >
-              {c.city} ({c.count})
-            </a>
-          ))}
-        </nav>
-      )}
-
-      {/* Stations Grid */}
+      {/* Stations Table */}
       <section
         aria-labelledby="explore-stations-heading"
         class="wg-stack wg-stack--sm"
@@ -840,15 +822,17 @@ export function ExploreDirectory({
             </p>
           </div>
         ) : (
-          <div ref={stationGridRef} class="exp-grid">
-            {shownStations.map((st) => (
-              <StationCard
-                key={st.slug}
-                station={st}
-                showCity
-                showCuratedPill
-              />
-            ))}
+          <div ref={stationGridRef}>
+            <ExploreStationTable
+              stations={shownStations}
+              sort={sortState}
+              onSortChange={(next) => {
+                setHasInteracted(true);
+                setSortState(next);
+              }}
+              feedMeta={liveIndex.feedMeta}
+              agencyEntityIds={agencyEntityIds}
+            />
           </div>
         )}
         {Math.max(poolTotal, filteredStations.length) > activeLimit && (
