@@ -286,3 +286,9 @@
     padding: 18px 12px 32px;
   }
 }
+
+@media (forced-colors: active) {
+  .agency-grade-seg {
+    border: 1px solid canvastext;
+  }
+}
