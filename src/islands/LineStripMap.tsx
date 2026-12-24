@@ -1,5 +1,6 @@
 import {Fragment} from 'preact';
 import './LineStripMap.css';
+import './LineStopList.css';
 import {useMemo, useState} from 'preact/hooks';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
@@ -76,25 +77,14 @@ interface RenderedStopItem {
   readonly skipBefore: number;
 }
 
-function fmtEff(hEff: number | null): string {
-  if (hEff === null || !Number.isFinite(hEff)) {
-    return '—';
-  }
-  return `~${hEff.toFixed(1)}m`;
+function fmtEff(h: number | null) {
+  return h !== null && Number.isFinite(h) ? `~${h.toFixed(1)}m` : '—';
 }
-
-function fmtEffUnit(hEff: number | null): string {
-  if (hEff === null || !Number.isFinite(hEff)) {
-    return '—';
-  }
-  return `~${hEff.toFixed(1)}m eff.`;
+function fmtEffUnit(h: number | null) {
+  return h !== null && Number.isFinite(h) ? `~${h.toFixed(1)}m eff.` : '—';
 }
-
-function fmtEffParen(hEff: number | null): string {
-  if (hEff === null || !Number.isFinite(hEff)) {
-    return '';
-  }
-  return ` (~${hEff.toFixed(1)}m)`;
+function fmtEffParen(h: number | null) {
+  return h !== null && Number.isFinite(h) ? ` (~${h.toFixed(1)}m)` : '';
 }
 
 function fmtDayEffCue(

@@ -1,6 +1,7 @@
 @media print {
   .ag-tabs-bar,
-  .ag-mobile-list {
+  .ag-mobile-list,
+  .wg-mcard-list.ag-mobile-list {
     display: none;
   }
 
@@ -15,12 +16,29 @@
     display: block;
   }
 
+  .ag-mode-section-head,
+  .ag-table thead {
+    break-after: avoid;
+  }
+
   .ag-table thead {
     display: table-header-group;
   }
 
   .ag-table tr {
     break-inside: avoid;
+  }
+
+  .ag-table tbody tr:first-child {
+    break-before: avoid;
+  }
+
+  .ag-kpi-disclosure > .ag-kpi-body {
+    display: block;
+  }
+
+  .ag-kpi-disclosure > summary {
+    list-style: none;
   }
 
   .ag-scope-footer {

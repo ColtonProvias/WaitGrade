@@ -64,6 +64,22 @@
   text-align: right;
 }
 
+.station-snapshot .link {
+  color: var(--ink-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--wg-border-control);
+  text-underline-offset: 2px;
+}
+
+.station-service-link {
+  color: var(--ink-strong);
+  text-decoration: none;
+}
+
+.station-service-link:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 768px), (pointer: coarse) {
   .sb-agency-link,
   .sb-line-ext-link {
@@ -84,6 +100,33 @@
 
   .line-meta-mobile {
     display: inline;
+  }
+
+  .sb-line-head-row {
+    flex-wrap: wrap;
+  }
+
+  .sb-line-head-btn,
+  .sb-line-head-static {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .sb-line-head-left {
+    flex: 1 1 100%;
+  }
+
+  .sb-line-title,
+  .sb-line-sub {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .sb-line-ext-link {
+    border-left: 0;
+    border-top: 1px solid var(--wg-hairline);
+    justify-content: flex-end;
+    width: 100%;
   }
 
   .sb-row-left,

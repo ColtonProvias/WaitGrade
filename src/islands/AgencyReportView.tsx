@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'preact/hooks';
+import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
@@ -66,34 +66,21 @@ const GRADE_BUCKETS: ReadonlyArray<{
   {key: 'F', attr: 'f', label: 'F'},
   {key: 'dash', attr: 'none', label: '—'},
 ];
-
-function compareLexical(a: string, b: string): number {
+function compareLexical(a: string, b: string) {
   return a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'});
 }
-
-function fmtEff(hEff: number | null): string {
-  if (hEff === null || !Number.isFinite(hEff)) {
-    return '—';
-  }
-  return `~${hEff.toFixed(1)}m`;
+function fmtEff(h: number | null) {
+  return h !== null && Number.isFinite(h) ? `~${h.toFixed(1)}m` : '—';
 }
-
-function fmtEffParen(hEff: number | null): string {
-  if (hEff === null || !Number.isFinite(hEff)) {
-    return '';
-  }
-  return ` (~${hEff.toFixed(1)}m)`;
+function fmtEffParen(h: number | null) {
+  return h !== null && Number.isFinite(h) ? ` (~${h.toFixed(1)}m)` : '';
 }
-
-function fmtEffWithAvgWait(
-  hEff: number | null,
-  noServiceLabel = 'No service (—)',
-): string {
-  if (hEff === null || !Number.isFinite(hEff)) {
-    return noServiceLabel;
+function fmtEffWithAvgWait(h: number | null, fallback = 'No service (—)') {
+  if (h === null || !Number.isFinite(h)) {
+    return fallback;
   }
-  const avg = formatAvgWaitCue(hEff);
-  return `~${hEff.toFixed(1)}m eff.${avg ? ` (${avg})` : ''}`;
+  const avg = formatAvgWaitCue(h);
+  return `~${h.toFixed(1)}m eff.${avg ? ` (${avg})` : ''}`;
 }
 
 function summarizeDistribution(dist: GradeDistribution) {
@@ -212,6 +199,13 @@ export function AgencyReportView({
   civicLinks,
 }: AgencyReportViewProps) {
   const [activeTab, setActiveTab] = useState<AgencyTab>('lines');
+  const kpiDetailsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const onBeforePrint = () => kpiDetailsRef.current?.setAttribute('open', '');
+    window.addEventListener('beforeprint', onBeforePrint);
+    return () => window.removeEventListener('beforeprint', onBeforePrint);
+  }, []);
 
   const linesByMode = useMemo(() => {
     const map = new Map<string, AgencyLineSummary[]>();
@@ -518,7 +512,7 @@ export function AgencyReportView({
         <AgencyStationsTab agencyName={report.name} stations={stations} />
       </section>
 
-      <details class="ag-kpi-disclosure">
+      <details ref={kpiDetailsRef} class="ag-kpi-disclosure">
         <summary class="ag-kpi-summary">
           System summary &amp; grade distribution
         </summary>

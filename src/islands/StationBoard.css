@@ -134,9 +134,12 @@
 }
 
 .sb-agency-link {
+  align-items: center;
   color: var(--ink-strong);
+  display: inline-flex;
   font-size: 0.9375rem;
   font-weight: 700;
+  gap: 6px;
   text-decoration: none;
 }
 

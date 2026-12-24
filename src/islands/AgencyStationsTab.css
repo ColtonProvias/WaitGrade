@@ -25,7 +25,7 @@
     display: none;
   }
 
-  .ag-mobile-list {
+  .wg-mcard-list.ag-mobile-list {
     display: flex;
   }
 }

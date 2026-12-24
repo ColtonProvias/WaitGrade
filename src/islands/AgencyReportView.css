@@ -224,7 +224,7 @@
   color: var(--wg-d-soft-text);
 }
 
-.ag-mobile-list {
+.wg-mcard-list.ag-mobile-list {
   display: none;
 }
 
