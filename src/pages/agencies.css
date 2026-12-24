@@ -261,6 +261,13 @@
   opacity: 0.92;
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+  .agency-primary-btn,
+  .chip-action {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 820px) {
   .agencies-card-grid {
     grid-template-columns: minmax(0, 1fr);
