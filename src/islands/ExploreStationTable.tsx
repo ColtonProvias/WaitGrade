@@ -186,8 +186,21 @@ export function ExploreStationTable({
       sortable: true,
       defaultDir: 'desc',
       cellClassName: 'mono',
-      renderCell: (st) =>
-        st.weekdayTrips !== undefined ? st.weekdayTrips.toLocaleString() : '—',
+      renderCell: (st) => {
+        const wd = st.weekdayTrips ?? 0;
+        const we = st.weekendTrips ?? 0;
+        if (wd === 0 && we > 0) {
+          return (
+            <div>
+              <div>{we.toLocaleString()} weekend</div>
+              <div class="exp-cell-sub">Weekends only</div>
+            </div>
+          );
+        }
+        return st.weekdayTrips !== undefined
+          ? st.weekdayTrips.toLocaleString()
+          : '—';
+      },
     },
     {
       key: 'destinations',
@@ -220,6 +233,8 @@ export function ExploreStationTable({
             feedMeta,
             agencyEntityIds,
           );
+          const isWeekendOnly =
+            (st.weekdayTrips ?? 0) === 0 && (st.weekendTrips ?? 0) > 0;
           return (
             <div key={st.slug} class="wg-mcard">
               <div class="wg-mcard-head">
@@ -251,13 +266,22 @@ export function ExploreStationTable({
                 />
               </div>
               <div class="wg-mcard-stats">
-                {st.weekdayTrips !== undefined && (
+                {isWeekendOnly ? (
                   <span class="wg-stat-vf">
                     <span class="wg-stat-vf-value">
-                      {st.weekdayTrips.toLocaleString()}
+                      {(st.weekendTrips ?? 0).toLocaleString()}
                     </span>
-                    <span class="wg-stat-vf-label">Daily trips</span>
+                    <span class="wg-stat-vf-label">Weekends only</span>
                   </span>
+                ) : (
+                  st.weekdayTrips !== undefined && (
+                    <span class="wg-stat-vf">
+                      <span class="wg-stat-vf-value">
+                        {st.weekdayTrips.toLocaleString()}
+                      </span>
+                      <span class="wg-stat-vf-label">Daily trips</span>
+                    </span>
+                  )
                 )}
                 <span class="wg-stat-vf">
                   <span class="wg-stat-vf-value">
