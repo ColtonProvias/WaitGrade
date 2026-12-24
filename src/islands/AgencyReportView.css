@@ -224,8 +224,10 @@
   color: var(--wg-d-soft-text);
 }
 
-.wg-mcard-list.ag-mobile-list {
-  display: none;
+@media (min-width: 769px) {
+  .wg-mcard-list.ag-mobile-list {
+    display: none;
+  }
 }
 
 .ag-mobile-line-head {
