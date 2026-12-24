@@ -14,7 +14,12 @@ import type {
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
 import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
 import type {SortState} from '../components/ui/SortableTable.tsx';
-import {ChangesTable, type ChangeTableRow} from './ChangesTable.tsx';
+import {
+  ChangesTable,
+  type ChangeTableRow,
+  periodLabelWord,
+  withTriggerLabel,
+} from './ChangesTable.tsx';
 import './ChangesFeed.css';
 
 /** Minimal agency metadata entry passed to {@link ChangesFeed}. */
@@ -656,19 +661,6 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       };
     });
 
-  const periodWord = (p?: string): 'Weekday' | 'Weekend' | 'Daily' | '' => {
-    if (p === 'wd') {
-      return 'Weekday';
-    }
-    if (p === 'we') {
-      return 'Weekend';
-    }
-    if (p === 'daily') {
-      return 'Daily';
-    }
-    return '';
-  };
-
   const sortChangeRows = (rows: ChangeTableRow[]): ChangeTableRow[] => {
     const mul = sort.dir === 'asc' ? 1 : -1;
     return rows.slice().sort((a, b) => {
@@ -700,7 +692,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         const badge = kindBadgeMeta(c.kind);
         const pLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
         const deltaText = formatDeltaHEff(c.deltaHEff);
-        const detail =
+        const baseDetail =
           c.prevHEff !== null && c.nextHEff !== null
             ? `${c.prevHEff.toFixed(1)}m → ${c.nextHEff.toFixed(1)}m${deltaText ? ` (${deltaText})` : ''}`
             : c.distanceTier;
@@ -712,7 +704,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           kindTone: badge.tone,
           entityLabel: `${c.originName} → ${c.destName}`,
           entityHref: `/trip/${c.tripSlug}`,
-          detail,
+          detail: withTriggerLabel(baseDetail, c.trigger),
           periodLabel: pLabel,
           before: c.before,
           after: c.after,
@@ -724,7 +716,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         const badge = kindBadgeMeta(s.kind);
         const pLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
         const deltaText = formatDeltaHEff(s.deltaHEff);
-        const detail =
+        const baseDetail =
           s.prevHEff !== null &&
           s.prevHEff !== undefined &&
           s.nextHEff !== null &&
@@ -739,7 +731,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           kindTone: badge.tone,
           entityLabel: s.name,
           entityHref: `/station/${s.slug}`,
-          detail,
+          detail: withTriggerLabel(baseDetail, s.trigger),
           periodLabel: pLabel,
           before: s.before,
           after: s.after,
@@ -754,14 +746,14 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           l.kind === 'agency-removed'
             ? l.feedName
             : `${l.feedName} ${l.routeShortName ?? l.routeId ?? ''}`.trim();
-        const detail =
+        const baseDetail =
           l.kind === 'agency-removed'
             ? `Agency feed removed (${l.stationCount ?? 0} prior stations)`
             : `Transit line removed${l.mode ? ` · ${l.mode}` : ''}`;
         const href = entityId
           ? `/agency/${encodeURIComponent(entityId)}`
           : `/agencies#${l.feedId}`;
-        const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${l.date}, ${l.trigger}), ${title}: ${detail}. Source: ${SITE_ORIGIN}${href}`;
+        const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${l.date}, ${l.trigger}), ${title}: ${baseDetail}. Source: ${SITE_ORIGIN}${href}`;
         rows.push({
           id: l.id,
           date: l.date,
@@ -769,7 +761,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           kindTone: badge.tone,
           entityLabel: title,
           entityHref: href,
-          detail,
+          detail: withTriggerLabel(baseDetail, l.trigger),
           periodLabel: '',
           agencies: agencyLinksFor([l.feedId]),
           citation,
@@ -791,8 +783,11 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         kindTone: badge.tone,
         entityLabel: h.title,
         entityHref: h.href,
-        detail: `${h.subtitle}${deltaText ? ` (${deltaText})` : ''}`,
-        periodLabel: periodWord(h.period),
+        detail: withTriggerLabel(
+          `${h.subtitle}${deltaText ? ` (${deltaText})` : ''}`,
+          h.trigger,
+        ),
+        periodLabel: periodLabelWord(h.period),
         before: h.before,
         after: h.after,
         agencies: agencyLinksFor(h.feedIds),

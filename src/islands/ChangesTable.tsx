@@ -25,6 +25,33 @@ export interface ChangeTableRow {
   readonly citation: string;
 }
 
+/** Appends a plain-language trigger label for grading-method or engine updates. */
+export function withTriggerLabel(base: string, trigger?: string): string {
+  const lbl =
+    trigger === 'config-update'
+      ? 'Grading method update'
+      : trigger === 'compiler-update'
+        ? 'Grading engine update'
+        : null;
+  return lbl ? `${base} · ${lbl}` : base;
+}
+
+/** Maps a changelog period code (`wd`/`we`/`daily`) to a rider-facing label. */
+export function periodLabelWord(
+  period?: string,
+): 'Weekday' | 'Weekend' | 'Daily' | '' {
+  if (period === 'wd') {
+    return 'Weekday';
+  }
+  if (period === 'we') {
+    return 'Weekend';
+  }
+  if (period === 'daily') {
+    return 'Daily';
+  }
+  return '';
+}
+
 /** Props for the responsive hairline `/changes` table and mobile cards. */
 export interface ChangesTableProps {
   readonly rows: readonly ChangeTableRow[];
