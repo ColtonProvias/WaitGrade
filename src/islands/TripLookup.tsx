@@ -12,7 +12,6 @@ import {
   resolveBestGeoPlace,
   scoreGeoPlaceMatch,
 } from './client-index.js';
-import {FeaturedTripsStrip} from './FeaturedTripsStrip.js';
 import {StationCombobox} from './StationCombobox.js';
 import './TripLookup.css';
 import {
@@ -1298,9 +1297,6 @@ export function TripLookup({
       {!isCompact ? (
         <div id="tl-panel-lookup" role="tabpanel" aria-labelledby={activeTabId}>
           {lookupPanelBody}
-          {!isUnifiedMode && (
-            <FeaturedTripsStrip trips={allTrips} stations={allStations} />
-          )}
         </div>
       ) : (
         lookupPanelBody

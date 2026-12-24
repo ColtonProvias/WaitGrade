@@ -91,7 +91,16 @@ const {
         <span class="about-bar-stats">
           <span class="mono">(70 × 15²) ÷ 1,050m =</span>
           <span class="mono about-bar-res">15.0m</span>
-          <span class="mono about-wd-pill">Weekday B</span>
+          <Fragment
+            set:html={renderBadgeHtml({
+              wd: 'B',
+              we: null,
+              only: 'wd',
+              size: 'micro',
+              lockup: 'none',
+              width: 'slim',
+            })}
+          />
         </span>
       </div>
       <Fragment set:html={barEvenSvg} />
@@ -105,7 +114,16 @@ const {
         <span class="about-bar-stats">
           <span class="mono">44,100 ÷ 1,050m =</span>
           <span class="mono about-bar-res--bad">42.0m</span>
-          <span class="mono about-wd-pill about-wd-pill--bad">Weekday F</span>
+          <Fragment
+            set:html={renderBadgeHtml({
+              wd: 'F',
+              we: null,
+              only: 'wd',
+              size: 'micro',
+              lockup: 'none',
+              width: 'slim',
+            })}
+          />
         </span>
       </div>
       <Fragment set:html={barClustSvg} />

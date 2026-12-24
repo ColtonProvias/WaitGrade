@@ -89,23 +89,6 @@
   margin-top: 12px;
 }
 
-.about-wd-pill {
-  background: var(--wg-b-bg);
-  border-radius: var(--radius-badge);
-  color: var(--wg-b-fg);
-  display: inline-flex;
-  font-size: 0.7188rem;
-  font-weight: 800;
-  line-height: 1;
-  padding: 4px 7px;
-  white-space: nowrap;
-}
-
-.about-wd-pill--bad {
-  background: var(--wg-f-bg);
-  color: var(--wg-f-fg);
-}
-
 .about-split-stat {
   color: var(--ink-strong);
   font-size: 0.8125rem;

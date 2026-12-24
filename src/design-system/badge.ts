@@ -44,8 +44,9 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   const wdSub = opts.wdSub ?? '';
   const weSub = opts.weSub ?? '';
   const glyphOnDark = !darkSurface;
-  const isCondensed = condense && shouldCondenseDaily(wdG, weG);
-  const a11yAttrs = `role="img" aria-label="${xmlEsc(formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub))}"`;
+  const only = opts.only;
+  const isCondensed = !only && condense && shouldCondenseDaily(wdG, weG);
+  const a11yAttrs = `role="img" aria-label="${xmlEsc(formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub, only))}"`;
 
   const lockupClass =
     lockup === 'stack_right'
@@ -139,6 +140,17 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
     lockup === 'right' && spec.wLogo > 0
       ? `<span class="wg-stamp-logo">${waitgradeGlyphSvg(spec.gsz, glyphOnDark)}</span>`
       : '';
+
+  if (only === 'wd' || only === 'we') {
+    const onlyLabel = only === 'wd' ? lbl.wd : lbl.we;
+    const onlyGrade = only === 'wd' ? wdG : weG;
+    return (
+      `<span class="${rootCls}" ${a11yAttrs}>` +
+      `<span class="wg-stamp-cell">` +
+      `<span class="mono wg-stamp-lbl">${onlyLabel}</span>${renderGradeTileHtml(onlyGrade, {size: spec.tile, surface})}</span>` +
+      `${logoCell}</span>`
+    );
+  }
 
   if (isCondensed) {
     return (

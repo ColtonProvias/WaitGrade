@@ -250,4 +250,44 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(owlSvg).toContain('5 departures from 05:05 to 01:10');
     expect(owlSvg).not.toContain('>00:00</text>');
   });
+
+  it('renders single-day horizontal badges when only is wd or we', () => {
+    const wdOnly = renderBadgeHtml({
+      wd: 'B',
+      we: null,
+      only: 'wd',
+      size: 'micro',
+      lockup: 'none',
+      width: 'slim',
+    });
+    expect(wdOnly).toContain('aria-label="WaitGrade Weekday B"');
+    expect(wdOnly).toContain('wg-stamp--slim');
+    expect(wdOnly).toContain('>Weekday</span>');
+    expect(wdOnly).not.toContain('Weekend');
+    expect(wdOnly).not.toContain('wg-stamp-cell--div');
+    expect(wdOnly).not.toContain('style=');
+    expect(wdOnly).not.toContain('wg-stamp--light');
+
+    const weOnly = renderBadgeHtml({
+      wd: null,
+      we: 'A★',
+      only: 'we',
+      size: 'micro',
+      lockup: 'none',
+      width: 'slim',
+    });
+    expect(weOnly).toContain('aria-label="WaitGrade Weekend A 24/7"');
+    expect(weOnly).toContain('>Weekend</span>');
+    expect(weOnly).not.toContain('Weekday');
+
+    const wdNone = renderBadgeHtml({
+      wd: null,
+      we: 'F',
+      only: 'wd',
+      size: 'micro',
+      lockup: 'none',
+      width: 'slim',
+    });
+    expect(wdNone).toContain('aria-label="WaitGrade Weekday No service"');
+  });
 });

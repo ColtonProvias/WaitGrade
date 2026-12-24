@@ -1781,18 +1781,8 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     )
     orig_input.press("Escape")
 
-    example_chips = page.locator(".lookup-example-chip")
-    assert example_chips.count() == 3, (
-        f"Expected 3 featured trip chips on /, got {example_chips.count()}"
-    )
-    chips_with_badges = page.evaluate(
-        """() => Array.from(
-            document.querySelectorAll('.lookup-example-chip')
-        ).filter((el) => el.querySelector('.wg-stamp, svg')).length"""
-    )
-    assert chips_with_badges == 3, (
-        f"Expected inline badges on all 3 featured trip chips, "
-        f"got {chips_with_badges}"
+    assert page.locator(".lookup-example-chip").count() == 0, (
+        "Home example trips strip was removed"
     )
     assert page.locator("#lookup-origin").is_visible()
     assert page.locator("#lookup-dest").is_visible()
