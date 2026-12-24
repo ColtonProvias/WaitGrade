@@ -194,6 +194,7 @@
   display: block;
 }
 
+.wg-mcard-list.chg-mobile-only,
 .chg-mobile-only {
   display: none;
 }
@@ -291,6 +292,7 @@
     display: none;
   }
 
+  .wg-mcard-list.chg-mobile-only,
   .chg-mobile-only {
     display: flex;
   }

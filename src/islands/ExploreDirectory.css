@@ -70,6 +70,7 @@
   display: block;
 }
 
+.wg-mcard-list.exp-mobile-only,
 .exp-mobile-only {
   display: none;
 }
@@ -192,6 +193,7 @@
     display: none;
   }
 
+  .wg-mcard-list.exp-mobile-only,
   .exp-mobile-only {
     display: flex;
   }

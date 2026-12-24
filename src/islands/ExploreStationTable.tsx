@@ -62,8 +62,17 @@ function resolveStationAgencyLinks(
   const feedIds = (station.feeds ?? []).filter((fid) => fid !== 'curated');
 
   if (feedIds.length > 0) {
-    for (const fid of feedIds) {
-      const label = feedMeta?.[fid]?.name ?? fid;
+    for (let i = 0; i < feedIds.length; i++) {
+      const fid = feedIds[i];
+      const fallbackSvc =
+        station.services.find((s) => slugKey(s) === slugKey(fid)) ??
+        (feedIds.length === 1 && station.services.length === 1
+          ? station.services[0]
+          : undefined);
+      const label =
+        feedMeta?.[fid]?.name ??
+        fallbackSvc ??
+        fid.replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
       const entityId =
         agencyEntityIds?.[fid] ?? agencyEntityIds?.[slugKey(fid)];
       const href = entityId ? `/agency/${encodeURIComponent(entityId)}` : null;

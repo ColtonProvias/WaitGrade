@@ -40,6 +40,7 @@
   display: block;
 }
 
+.wg-mcard-list.agd-mobile-only,
 .agd-mobile-only {
   display: none;
 }
@@ -117,6 +118,7 @@
     display: none;
   }
 
+  .wg-mcard-list.agd-mobile-only,
   .agd-mobile-only {
     display: flex;
   }
