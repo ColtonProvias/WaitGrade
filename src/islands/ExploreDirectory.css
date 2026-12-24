@@ -166,6 +166,32 @@
     margin-left: 0;
   }
 
+  .exp-seg-wrap {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .exp-seg-wrap .join-item {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .exp-city-strip {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .exp-city-strip .wg-kicker,
+  .exp-city-chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
   .exp-grid,
   .exp-trips-grid {
     grid-template-columns: 1fr;
