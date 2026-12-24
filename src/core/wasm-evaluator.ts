@@ -133,6 +133,19 @@ function assertWasmExports(
   }
 }
 
+const SHARD_SCHEMA_MISMATCH = /^unsupported shard schemaVersion \d+$/;
+
+/**
+ * Adds a rebuild hint to a shard load error when the shard's schema version doesn't
+ * match this WASM build, and returns any other error message unchanged.
+ */
+export function withShardVersionHint(feedId: string, message: string): string {
+  if (!SHARD_SCHEMA_MISMATCH.test(message)) {
+    return message;
+  }
+  return `${message} in shard '${feedId}'. The shard and this WASM build use different schema versions: recompile the shards with this build's gtfs-compiler (npm run compile:shards), or redeploy the Worker if the shards are newer.`;
+}
+
 /**
  * TypeScript host wrapper around the `waitgrade_wasm` Rust/Cap'n Proto WebAssembly module.
  *
@@ -237,7 +250,12 @@ export class WasmShardEvaluator {
       ),
     );
     if (rc < 0) {
-      throw new Error(this.readResultText() || `loadShard(${feedId}) failed`);
+      throw new Error(
+        withShardVersionHint(
+          feedId,
+          this.readResultText() || `loadShard(${feedId}) failed`,
+        ),
+      );
     }
   }
 
