@@ -75,8 +75,8 @@ pub struct SameFeedTransferTrace {
     pub o_stop_idx: usize,
     pub hub_idx: usize,
     pub d_stop_idx: usize,
-    pub r1_idx: u16,
-    pub r2_idx: u16,
+    pub r1_idx: u32,
+    pub r2_idx: u32,
     pub ride1_min: u16,
     pub wait_min: u16,
     pub ride2_min: u16,
@@ -101,7 +101,7 @@ pub struct ShardPairDayData {
     pub transfer_traces: Vec<SameFeedTransferTrace>,
     pub eval_with_transfers: OdDayEvaluation,
     pub eval_direct_only: OdDayEvaluation,
-    pub used_route_indices: IndexSet<u16>,
+    pub used_route_indices: IndexSet<u32>,
 }
 
 pub struct ShardPairEvalResult {
@@ -112,7 +112,7 @@ pub struct ShardPairEvalResult {
     pub saturday: ShardPairDayData,
     pub sunday: ShardPairDayData,
     pub summary: OdSummary,
-    pub used_route_indices: IndexSet<u16>,
+    pub used_route_indices: IndexSet<u32>,
 }
 
 #[inline]
@@ -198,7 +198,7 @@ fn eval_shard_day(
     let mut direct_itins = Vec::new();
     let mut transfer_itins = Vec::new();
     let mut transfer_traces = Vec::new();
-    let mut used_route_indices = IndexSet::<u16>::new();
+    let mut used_route_indices = IndexSet::<u32>::new();
     let mut direct_min_arr_by_dep = HashMap::<i32, i32>::new();
     let mut direct_limit_by_seg = HashMap::<(usize, usize), usize>::new();
     let mut min_direct_dur = f64::INFINITY;
@@ -504,7 +504,7 @@ fn eval_shard_day(
                 dep_o_t: i32,
                 dep_o: f64,
                 arr_h: f64,
-                r_idx: u16,
+                r_idx: u32,
                 p_idx: usize,
                 t_pos: usize,
                 o_stop_idx: usize,
@@ -513,7 +513,7 @@ fn eval_shard_day(
             struct Leg2 {
                 dep_h: f64,
                 arr_d: f64,
-                r_idx: u16,
+                r_idx: u32,
                 p_idx: usize,
                 t_pos: usize,
                 d_stop_idx: usize,
@@ -661,8 +661,8 @@ fn eval_shard_day(
                 arr_min: f64,
                 eff_arr: f64,
                 transfer_penalty_min: f64,
-                r1_idx: u16,
-                r2_idx: u16,
+                r1_idx: u32,
+                r2_idx: u32,
                 o_stop_idx: usize,
                 hub_idx: usize,
                 d_stop_idx: usize,
@@ -1270,7 +1270,7 @@ pub fn evaluate_trip_across_shards(
             struct TierBucket {
                 name: String,
                 tagline: String,
-                route_idxs: HashSet<u16>,
+                route_idxs: HashSet<u32>,
             }
             let mut tier_buckets = IndexMap::<String, TierBucket>::new();
 
@@ -1373,7 +1373,7 @@ pub fn evaluate_trip_across_shards(
                 }
                 let mut svc_buckets = IndexMap::<String, SvcAcc>::new();
                 let mut norm_cache =
-                    HashMap::<u16, crate::service_lines::NormalizedFeedService>::new();
+                    HashMap::<u32, crate::service_lines::NormalizedFeedService>::new();
 
                 let mut collect_day = |dk: DayKind, itins: &[Itinerary]| {
                     for it in itins {
@@ -1572,7 +1572,7 @@ pub fn evaluate_trip_across_shards(
                             .unwrap_or("")
                             .to_string()
                     };
-                    let r_meta = |r_idx: u16| -> (String, ModeCode) {
+                    let r_meta = |r_idx: u32| -> (String, ModeCode) {
                         let r = view.route(r_idx);
                         let rid = r.get_id().ok().and_then(|s| s.to_str().ok()).unwrap_or("");
                         let rs = r
@@ -2404,7 +2404,7 @@ pub fn evaluate_station_hub_from_shards(
                     wd: usize,
                     total: usize,
                 }
-                let mut r_counts = IndexMap::<u16, RCount>::new();
+                let mut r_counts = IndexMap::<u32, RCount>::new();
                 for &dk in &day_kinds {
                     let list = shard.derived.trips_for_pat(dk, p_idx);
                     if list.is_empty() {

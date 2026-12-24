@@ -60,8 +60,8 @@ struct OffsetTable {
 }
 
 struct CompactTrip {
-  routeIdx @0 :UInt16;
-  patternIdx @1 :UInt16;
+  routeIdx @0 :UInt32;
+  patternIdx @1 :UInt32;
   depOffsetIdx @2 :UInt32;
   arrOffsetIdx @3 :UInt32;
   t0Tenths @4 :Int32;
@@ -83,7 +83,7 @@ struct FeedScheduleShard {
   stops @6 :List(StopRecord);
   routes @7 :List(RouteRecord);
   patternStarts @8 :List(UInt32);
-  patternStops @9 :List(UInt16);
+  patternStops @9 :List(UInt32);
   offsets @10 :OffsetTable;
   weekday @11 :List(CompactTrip);
   saturday @12 :List(CompactTrip);

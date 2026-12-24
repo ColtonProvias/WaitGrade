@@ -10,3 +10,4 @@ pub mod gtfs_transfers;
 pub mod registry;
 pub mod registry_guard;
 mod registry_reconcile;
+mod shard_telemetry;

@@ -48,6 +48,7 @@ use crate::registry::{
     verify_monotonic_extension, write_bytes_atomic, AliasNamespace, AutoStationRequest,
     EntityRegistry,
 };
+use crate::shard_telemetry::write_feed_shards;
 
 #[inline]
 fn js_locale_cmp(a: &str, b: &str) -> Ordering {
@@ -2896,13 +2897,8 @@ fn run_compile_staged(
         write_json(&format!("trips/{key}.json"), &bytes, 250 * 1024)?;
     }
 
-    let mut feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
-    feed_ids_sorted.sort();
-    for f_id in &feed_ids_sorted {
-        let capnp_path = out_root.join(format!("feeds/{f_id}.schedule.capnp.bin"));
-        fs::write(&capnp_path, &capnp_blobs[*f_id])
-            .map_err(|e| format!("write {}: {e}", capnp_path.display()))?;
-    }
+    let feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
+    write_feed_shards(out_root, &capnp_blobs, &feed_shards, &transfer_graph.edges)?;
 
     let transfer_capnp_path = out_root.join("transfers.capnp.bin");
     fs::write(&transfer_capnp_path, &transfer_capnp_bytes)
@@ -3351,7 +3347,7 @@ fn run_compile_staged(
                 *c += 1;
             }
         }
-        let used_route_indices: HashSet<u16> = sh
+        let used_route_indices: HashSet<u32> = sh
             .weekday
             .iter()
             .chain(sh.saturday.iter())
@@ -3361,10 +3357,10 @@ fn run_compile_staged(
         let mut route_summaries = Vec::new();
         let mut mode_set = HashSet::<ModeCode>::new();
         for (idx, route) in sh.routes.iter().enumerate() {
-            if used_route_indices.contains(&(idx as u16)) {
+            if used_route_indices.contains(&(idx as u32)) {
                 mode_set.insert(route.mode);
             }
-            if used_route_indices.is_empty() || used_route_indices.contains(&(idx as u16)) {
+            if used_route_indices.is_empty() || used_route_indices.contains(&(idx as u32)) {
                 let short_name = route
                     .display_short_name
                     .as_deref()

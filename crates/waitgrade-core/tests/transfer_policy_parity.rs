@@ -52,8 +52,8 @@ fn route(id: &str, mode: ModeCode) -> FeedRouteRecord {
 }
 
 fn trips_range(
-    route_idx: u16,
-    pattern_idx: u16,
+    route_idx: u32,
+    pattern_idx: u32,
     dep_off_idx: u32,
     start_min: f64,
     end_min: f64,

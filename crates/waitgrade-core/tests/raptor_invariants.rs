@@ -151,12 +151,12 @@ fn make_route(id: &str, mode: ModeCode) -> FeedRouteRecord {
     }
 }
 
-fn build_linear_trips(rp: u16, start: f64, hw: f64, count: usize) -> Vec<CompactTripTuple> {
+fn build_linear_trips(rp: u32, start: f64, hw: f64, count: usize) -> Vec<CompactTripTuple> {
     (0..count)
         .map(|k| CompactTripTuple {
             route_idx: rp,
             pattern_idx: rp,
-            dep_off_idx: rp as u32,
+            dep_off_idx: rp,
             t0: start + k as f64 * hw,
             arr_off_idx: None,
         })
