@@ -9,7 +9,7 @@ export default defineConfig({
       'dist/**',
       '.cloudflare/**',
       'tests/visual/**',
-      'tests/a11y.spec.ts',
+      'tests/**/*.spec.ts',
     ],
   },
 });
