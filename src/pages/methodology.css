@@ -182,6 +182,10 @@
   padding: 12px 14px;
 }
 
+.about-corridor-head {
+  align-items: center;
+}
+
 .about-corridor-head,
 .about-sched-head,
 .about-examples-head {

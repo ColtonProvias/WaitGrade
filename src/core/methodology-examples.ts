@@ -1,7 +1,9 @@
 import {getSiteIndex, getTripSnapshot} from '../data/local.js';
 import {resolveStationInIndex} from '../data/edge-aliases.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
-import {renderGradeTileHtml} from '../design-system/grade-tile.js';
+import {
+  renderGradePairHtml,
+  renderGradeTileHtml,
+} from '../design-system/grade-tile.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {transitFirstLast} from '../design-system/tokens.js';
 import {TIER_ORDER, TIER_THRESHOLDS} from './tiers.js';
@@ -96,11 +98,11 @@ function exampleRow(
     trip,
     meta: `${Math.round(t.distanceKm)} km · ${meta}`,
     wait,
-    badge: renderBadgeHtml({
+    badge: renderGradePairHtml({
       wd: t.combined.summary.weekdayGrade,
       we: t.combined.summary.weekendGrade,
-      size: 'compact',
-      lockup: 'none',
+      size: 24,
+      fixedWidth: true,
       ...(condense ? {condense: true} : {}),
     }),
   };

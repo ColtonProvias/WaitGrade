@@ -8,7 +8,7 @@ import {
   loadMethodologyData,
   miniGradeTile,
 } from '../core/methodology-examples.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 
 export const prerender = true;
 const {
@@ -174,13 +174,11 @@ const {
                 </span>
               </div>
               <Fragment
-                set:html={renderBadgeHtml({
+                set:html={renderGradePairHtml({
                   wd: tokyoTrip.combined.summary.weekdayGrade,
                   we: tokyoTrip.combined.summary.weekendGrade,
-                  size: 'compact',
-                  lockup: 'none',
+                  size: 24,
                   condense: true,
-                  width: 'slim',
                 })}
               />
             </div>
@@ -195,13 +193,11 @@ const {
                     <div class="about-tier-tagline">{tier.tagline}</div>
                   </div>
                   <Fragment
-                    set:html={renderBadgeHtml({
+                    set:html={renderGradePairHtml({
                       wd: tier.summary.weekdayGrade,
                       we: tier.summary.weekendGrade,
-                      size: 'micro',
-                      lockup: 'none',
+                      size: 20,
                       condense: true,
-                      width: 'slim',
                     })}
                   />
                 </a>

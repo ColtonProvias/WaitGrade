@@ -3,7 +3,7 @@ import './MethodologyExamples.css';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SPEC_VERSION} from '../core/constants.js';
 import {PROOF_AXIS_LABELS} from '../core/methodology-examples.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 
 export interface ExampleRow {
   href: string;
@@ -92,13 +92,11 @@ const {
           <span class="mono">(70 × 15²) ÷ 1,050m =</span>
           <span class="mono about-bar-res">15.0m</span>
           <Fragment
-            set:html={renderBadgeHtml({
+            set:html={renderGradePairHtml({
               wd: 'B',
               we: null,
               only: 'wd',
-              size: 'micro',
-              lockup: 'none',
-              width: 'slim',
+              size: 20,
             })}
           />
         </span>
@@ -115,13 +113,11 @@ const {
           <span class="mono">44,100 ÷ 1,050m =</span>
           <span class="mono about-bar-res--bad">42.0m</span>
           <Fragment
-            set:html={renderBadgeHtml({
+            set:html={renderGradePairHtml({
               wd: 'F',
               we: null,
               only: 'wd',
-              size: 'micro',
-              lockup: 'none',
-              width: 'slim',
+              size: 20,
             })}
           />
         </span>
@@ -172,11 +168,10 @@ const {
         </div>
       </div>
       <Fragment
-        set:html={renderBadgeHtml({
+        set:html={renderGradePairHtml({
           wd: dalyWdGrade,
           we: dalyWeGrade,
-          size: 'compact',
-          lockup: 'none',
+          size: 24,
         })}
       />
     </div>
@@ -190,11 +185,10 @@ const {
         <div class="about-split-note">Zero-train days show hatched —</div>
       </div>
       <Fragment
-        set:html={renderBadgeHtml({
+        set:html={renderGradePairHtml({
           wd: '—',
           we: mlbrWeGrade,
-          size: 'compact',
-          lockup: 'none',
+          size: 24,
         })}
       />
     </div>

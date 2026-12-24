@@ -24,7 +24,6 @@ export interface BadgeOptions {
   labelMode?: BadgeLabelMode;
   wdSub?: string;
   weSub?: string;
-  only?: 'wd' | 'we';
   uid?: string;
 }
 
@@ -193,7 +192,6 @@ export function formatBadgeAriaLabel(
   isCondensed: boolean,
   wdSub = '',
   weSub = '',
-  only?: 'wd' | 'we',
 ): string {
   const fmtGradeText = (g: string) => {
     const key = baseGradeKey(g);
@@ -202,12 +200,6 @@ export function formatBadgeAriaLabel(
     }
     return is247Grade(g) ? `${key} 24/7` : key;
   };
-  if (only === 'wd') {
-    return `WaitGrade Weekday ${fmtGradeText(wdG)}${wdSub ? ` (${wdSub})` : ''}`;
-  }
-  if (only === 'we') {
-    return `WaitGrade Weekend ${fmtGradeText(weG)}${weSub ? ` (${weSub})` : ''}`;
-  }
   if (wdG === '—' && weG === '—') {
     return 'WaitGrade No service';
   }
