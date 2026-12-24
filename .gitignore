@@ -17,3 +17,5 @@ public/changes.xml
 playwright-report/
 playwright-a11y-report/
 test-results/
+__pycache__/
+*.pyc
