@@ -411,16 +411,22 @@ impl ShardDerivedIndex {
     }
 }
 
-pub fn read_capnp_schema_version(bytes: &[u8]) -> Result<u16, String> {
+fn open_shard_words(bytes: &[u8]) -> Result<Vec<capnp::Word>, String> {
     if !bytes.len().is_multiple_of(8) {
         return Err(format!(
             "Cap'n Proto shard length {} is not a multiple of 8 bytes",
             bytes.len()
         ));
     }
-    let word_count = bytes.len() / 8;
-    let mut words = capnp::Word::allocate_zeroed_vec(word_count);
+    let mut words = capnp::Word::allocate_zeroed_vec(bytes.len() / 8);
     capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
+    Ok(words)
+}
+
+/// Reads only the root `schemaVersion` from Cap'n Proto shard bytes without validating or
+/// building derived indexes.
+pub fn peek_shard_schema_version(bytes: &[u8]) -> Result<u16, String> {
+    let words = open_shard_words(bytes)?;
     let opts = ReaderOptions {
         traversal_limit_in_words: None,
         nesting_limit: 64,
@@ -433,6 +439,8 @@ pub fn read_capnp_schema_version(bytes: &[u8]) -> Result<u16, String> {
         .map_err(|e| format!("failed to read root FeedScheduleShard: {e}"))?;
     Ok(root.get_schema_version())
 }
+
+pub use peek_shard_schema_version as read_capnp_schema_version;
 
 pub struct LoadedShard {
     words: Vec<capnp::Word>,
@@ -474,15 +482,7 @@ impl LoadedShard {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        if !bytes.len().is_multiple_of(8) {
-            return Err(format!(
-                "Cap'n Proto shard length {} is not a multiple of 8 bytes",
-                bytes.len()
-            ));
-        }
-        let word_count = bytes.len() / 8;
-        let mut words = capnp::Word::allocate_zeroed_vec(word_count);
-        capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
+        let words = open_shard_words(bytes)?;
 
         let opts = ReaderOptions {
             traversal_limit_in_words: None,

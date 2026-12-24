@@ -153,6 +153,31 @@ pub fn write_transfer_graph_capnp(graph: &TransferGraphFile) -> Result<Vec<u8>, 
     Ok(serialize::write_message_to_words(&message))
 }
 
+/// Reads only the root `schemaVersion` from Cap'n Proto transfer graph bytes without decoding
+/// feeds or edges.
+pub fn peek_transfer_graph_schema_version(bytes: &[u8]) -> Result<u16, String> {
+    if !bytes.len().is_multiple_of(8) {
+        return Err(format!(
+            "Cap'n Proto transfer graph length {} is not a multiple of 8 bytes",
+            bytes.len()
+        ));
+    }
+    let word_count = bytes.len() / 8;
+    let mut words = capnp::Word::allocate_zeroed_vec(word_count);
+    capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
+    let opts = ReaderOptions {
+        traversal_limit_in_words: None,
+        nesting_limit: 64,
+    };
+    let mut slice = capnp::Word::words_to_bytes(&words);
+    let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
+        .map_err(|e| format!("failed to parse Cap'n Proto transfer graph: {e}"))?;
+    let root = reader
+        .get_root::<crate::schedule_shard_capnp::transfer_graph::Reader<'_>>()
+        .map_err(|e| format!("failed to read root TransferGraph: {e}"))?;
+    Ok(root.get_schema_version())
+}
+
 pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, String> {
     if !bytes.len().is_multiple_of(8) {
         return Err(format!(

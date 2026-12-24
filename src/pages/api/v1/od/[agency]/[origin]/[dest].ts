@@ -1,8 +1,9 @@
 import type {APIRoute} from 'astro';
+import {parseOdApiParams} from '../../../../../../core/api-param-schemas.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
-  loadEdgeIndex,
+  hasEdgeSnapshotMeta,
   logEdgeEvent,
   pickTierFromTrip,
   resolveOrEvaluateRawOdEdge,
@@ -16,9 +17,21 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Resolves an agency stop-ID or alias pair and returns its WaitGrade JSON evaluation. */
 export const GET: APIRoute = async ({request, params, url}) => {
-  const agency = params.agency ?? '';
-  const rawOrigin = params.origin ?? '';
-  const rawDest = params.dest ?? '';
+  const parsed = parseOdApiParams(
+    params.agency,
+    params.origin,
+    params.dest,
+    url.searchParams.get('service'),
+  );
+  if (!parsed.ok) {
+    return cachedJsonResponse(request, {error: parsed.error}, 400);
+  }
+  const {
+    agency,
+    origin: rawOrigin,
+    dest: rawDest,
+    service: explicitService,
+  } = parsed;
   const trip = await resolveOrEvaluateRawOdEdge(
     request,
     agency,
@@ -28,7 +41,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const originSlug = trip?.originSlug ?? rawOrigin;
   const destSlug = trip?.destSlug ?? rawDest;
   if (!trip) {
-    if (!(await loadEdgeIndex(request))) {
+    if (!(await hasEdgeSnapshotMeta(request))) {
       return cachedJsonResponse(
         request,
         {error: 'Station index unavailable'},
@@ -42,7 +55,6 @@ export const GET: APIRoute = async ({request, params, url}) => {
     );
   }
 
-  const explicitService = url.searchParams.get('service');
   if (explicitService) {
     const explicitTier = pickTierFromTrip(trip, explicitService);
     if (!explicitTier) {
@@ -57,7 +69,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
     }
   }
 
-  const service = explicitService ?? agency;
+  const service = explicitService || agency;
   const selected = pickTierFromTrip(trip, service) ?? trip.combined;
   logEdgeEvent('api_od_alias', {
     agency,

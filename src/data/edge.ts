@@ -15,16 +15,13 @@ import {
   type WasmStationImportanceEntry,
   normalizeStopIdList,
 } from '../core/wasm-evaluator.js';
-import {
-  resolveAgencyInEntityIndex,
-  resolveStationInIndex,
-} from './edge-aliases.js';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
-  loadEdgeEntityIndex,
-  loadEdgeIndex,
-  loadEdgeIndexWithMeta,
   loadEdgeJson,
+  resolveEdgeAgencyId,
+  resolveEdgeStationContext,
+  resolveEdgeStationPair,
+  resolveEdgeTripContext,
 } from './edge-storage.js';
 
 export {
@@ -50,15 +47,28 @@ export {
 export {
   type EdgeFeedState,
   type EdgeFeedStateEntry,
+  type EdgeMeta,
+  type IdBucketFile,
+  filterIndexedStationSlugs,
+  hasEdgeSnapshotMeta,
   loadEdgeAgencies,
   loadEdgeBytes,
   loadEdgeChangelog,
+  loadEdgeClientIndex,
   loadEdgeEntityIndex,
   loadEdgeFeedState,
   loadEdgeGeoIndex,
   loadEdgeGeoRegionStops,
+  loadEdgeIdBucket,
   loadEdgeIndex,
   loadEdgeJson,
+  loadEdgeMeta,
+  loadEdgeMetaWithTime,
+  loadEdgeRegionSearch,
+  resetEdgeIdLookupCache,
+  resolveEdgeAgency,
+  resolveEdgeLine,
+  resolveEdgeStation,
 } from './edge-storage.js';
 export {
   type ResolvedAgencyEntity,
@@ -271,38 +281,14 @@ export function selectReachableFeeds(
 
 function syncWasmStationImportance(
   evaluator: WasmShardEvaluator,
-  index: SiteIndex,
-  indexLoadedAt: number,
+  importance: Record<string, WasmStationImportanceEntry>,
+  loadedAt: number,
 ): void {
-  if (wasmImportanceSyncedAt === indexLoadedAt) {
+  if (wasmImportanceSyncedAt === loadedAt) {
     return;
   }
-  const importanceMap: Record<string, WasmStationImportanceEntry> = {};
-  for (const s of index.stations) {
-    importanceMap[s.slug] = {
-      isFeatured: s.isFeatured,
-      serviceCount: s.services.length,
-    };
-  }
-  evaluator.setStationImportance(importanceMap);
-  wasmImportanceSyncedAt = indexLoadedAt;
-}
-
-const featuredTripKeyCache = new WeakMap<SiteIndex, Set<string>>();
-
-function getFeaturedTripKeys(index: SiteIndex): Set<string> {
-  let cached = featuredTripKeyCache.get(index);
-  if (!cached) {
-    cached = new Set<string>();
-    for (const ft of index.featuredTrips) {
-      cached.add(`${ft.originSlug}__${ft.destSlug}`);
-      if (ft.tripSlug) {
-        cached.add(ft.tripSlug);
-      }
-    }
-    featuredTripKeyCache.set(index, cached);
-  }
-  return cached;
+  evaluator.setStationImportance(importance);
+  wasmImportanceSyncedAt = loadedAt;
 }
 
 function isBetterTripCandidate(
@@ -343,24 +329,17 @@ export async function resolveOrEvaluateTripEdge(
     return null;
   }
 
-  const index = await loadEdgeIndex(request);
-  if (!index) {
+  const ctx = await resolveEdgeTripContext(request, originSlug, destSlug);
+  if (!ctx) {
     return null;
   }
-
-  const origSt = resolveStationInIndex(index, originSlug);
-  const destSt = resolveStationInIndex(index, destSlug);
-  if (!origSt || !destSt || origSt.slug === destSt.slug) {
-    return null;
-  }
+  const {origSt, destSt, featuredKeys, feedGraph, feedMeta} = ctx;
 
   const canonicalKey = `${origSt.slug}__${destSt.slug}`;
   if (
     isValidSlug(origSt.slug) &&
     isValidSlug(destSt.slug) &&
-    (getFeaturedTripKeys(index).has(canonicalKey) ||
-      !origSt.feedStops ||
-      !destSt.feedStops)
+    (featuredKeys.has(canonicalKey) || !origSt.feedStops || !destSt.feedStops)
   ) {
     const pre = await loadEdgeJson<TripSnapshot>(
       request,
@@ -436,7 +415,8 @@ export async function resolveOrEvaluateTripEdge(
 
   const multihop = await evaluateMultihopFromEdge(
     request,
-    index,
+    feedGraph,
+    feedMeta,
     origSt,
     destSt,
   );
@@ -451,7 +431,8 @@ export async function resolveOrEvaluateTripEdge(
 
 async function evaluateMultihopFromEdge(
   request: Request,
-  index: SiteIndex,
+  feedGraph: SiteIndex['feedGraph'],
+  feedMeta: SiteIndex['feedMeta'],
   origSt: SiteIndex['stations'][number],
   destSt: SiteIndex['stations'][number],
 ): Promise<TripSnapshot | null> {
@@ -465,9 +446,9 @@ async function evaluateMultihopFromEdge(
   const neededFeeds = selectReachableFeeds(
     origFeedKeys,
     destFeedKeys,
-    index.feedGraph,
+    feedGraph,
     4,
-    index.feedMeta,
+    feedMeta,
     0,
   );
   if (neededFeeds.length === 0) {
@@ -538,9 +519,9 @@ async function evaluateMultihopFromEdge(
     const expandedFeeds = selectReachableFeeds(
       origFeedKeys,
       destFeedKeys,
-      index.feedGraph,
+      feedGraph,
       4,
-      index.feedMeta,
+      feedMeta,
       1,
     );
     const sameFeedSet =
@@ -573,16 +554,11 @@ export async function resolveOrEvaluateStationEdge(
     return null;
   }
 
-  const indexEntry = await loadEdgeIndexWithMeta(request);
-  if (!indexEntry) {
+  const ctx = await resolveEdgeStationContext(request, stationSlug);
+  if (!ctx) {
     return null;
   }
-  const {value: index, loadedAt} = indexEntry;
-
-  const st = resolveStationInIndex(index, stationSlug);
-  if (!st) {
-    return null;
-  }
+  const {station: st, loadedAt, importance} = ctx;
 
   if (isValidSlug(st.slug) && (st.isFeatured || !st.feedStops)) {
     const pre = await loadEdgeJson<StationHubSnapshot>(
@@ -613,7 +589,7 @@ export async function resolveOrEvaluateStationEdge(
     return null;
   }
   try {
-    syncWasmStationImportance(evaluator, index, loadedAt);
+    syncWasmStationImportance(evaluator, importance, loadedAt);
     return evaluator.evaluateStationHub({
       code: st.code,
       slug: st.slug,
@@ -639,7 +615,8 @@ export async function resolveOrEvaluateStationEdge(
 function tripServesAgency(
   trip: TripSnapshot,
   agencyLow: string,
-  index: SiteIndex | null,
+  origSt?: SiteIndex['stations'][number] | null,
+  destSt?: SiteIndex['stations'][number] | null,
 ): boolean {
   if (trip.feedIds) {
     if (!trip.feedIds.includes(agencyLow)) {
@@ -653,14 +630,8 @@ function tripServesAgency(
       return false;
     }
   }
-  if (index) {
-    const origSt = index.stations.find((s) => s.slug === trip.originSlug);
-    const destSt = index.stations.find((s) => s.slug === trip.destSlug);
-    if (origSt?.feedStops && destSt?.feedStops) {
-      return Boolean(
-        origSt.feedStops[agencyLow] && destSt.feedStops[agencyLow],
-      );
-    }
+  if (origSt?.feedStops && destSt?.feedStops) {
+    return Boolean(origSt.feedStops[agencyLow] && destSt.feedStops[agencyLow]);
   }
   return true;
 }
@@ -676,17 +647,11 @@ export async function resolveOrEvaluateRawOdEdge(
   origRaw: string,
   destRaw: string,
 ): Promise<TripSnapshot | null> {
-  let agencyLow = agency.trim().toLowerCase();
-  if (!isValidSlug(agencyLow)) {
+  const rawAgencyLow = agency.trim().toLowerCase();
+  if (!isValidSlug(rawAgencyLow)) {
     return null;
   }
-  const entityIndex = await loadEdgeEntityIndex(request);
-  if (entityIndex) {
-    const resolvedAgency = resolveAgencyInEntityIndex(entityIndex, agencyLow);
-    if (resolvedAgency) {
-      agencyLow = resolvedAgency.feedId.trim().toLowerCase();
-    }
-  }
+  const agencyLow = await resolveEdgeAgencyId(request, rawAgencyLow);
 
   const decodedOrig = origRaw.trim();
   const decodedDest = destRaw.trim();
@@ -700,8 +665,12 @@ export async function resolveOrEvaluateRawOdEdge(
     decodedDest.toLowerCase(),
   );
   if (bySlug) {
-    const index = await loadEdgeIndex(request);
-    if (tripServesAgency(bySlug, agencyLow, index)) {
+    const [origSt, destSt] = await resolveEdgeStationPair(
+      request,
+      bySlug.originSlug,
+      bySlug.destSlug,
+    );
+    if (tripServesAgency(bySlug, agencyLow, origSt, destSt)) {
       return bySlug;
     }
   }

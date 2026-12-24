@@ -1,15 +1,15 @@
 import type {APIRoute} from 'astro';
+import {parseAgencyApiParams} from '../../../../core/api-param-schemas.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
+  hasEdgeSnapshotMeta,
   isValidSlug,
   loadEdgeAgencies,
-  loadEdgeEntityIndex,
   loadEdgeFeedState,
-  loadEdgeIndex,
+  loadEdgeMeta,
   logEdgeEvent,
-  resolveAgencyInEntityIndex,
-  safeDecodeParam,
+  resolveEdgeAgency,
 } from '../../../../data/edge.js';
 import {loadEdgeAgencyReport} from '../../../../data/edge-storage.js';
 
@@ -25,25 +25,19 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
  * health from `v1/feed-state.json` and `v1/agencies.json`.
  */
 export const GET: APIRoute = async ({request, params}) => {
-  const decodedParam = safeDecodeParam(params.feedId);
-  const cleanParam = decodedParam.toLowerCase();
-  if (!isValidSlug(cleanParam)) {
-    return cachedJsonResponse(
-      request,
-      {error: 'Invalid agency identifier'},
-      404,
-    );
+  const parsed = parseAgencyApiParams(params.feedId);
+  if (!parsed.ok) {
+    return cachedJsonResponse(request, {error: parsed.error}, 400);
   }
+  const cleanParam = parsed.feedId;
 
-  const [entityIndex, agencies, feedState] = await Promise.all([
-    loadEdgeEntityIndex(request),
+  const [resolvedAgency, agencies, feedState, meta] = await Promise.all([
+    resolveEdgeAgency(request, cleanParam),
     loadEdgeAgencies(request),
     loadEdgeFeedState(request),
+    loadEdgeMeta(request),
   ]);
 
-  const resolvedAgency = entityIndex
-    ? resolveAgencyInEntityIndex(entityIndex, decodedParam)
-    : null;
   const directoryMatch = !resolvedAgency
     ? agencies?.feeds.find(
         (f) => f.entityId === cleanParam || f.id === cleanParam,
@@ -57,7 +51,7 @@ export const GET: APIRoute = async ({request, params}) => {
     : null;
 
   if (!report) {
-    if (!entityIndex && !agencies && !(await loadEdgeIndex(request))) {
+    if (!meta && !agencies && !(await hasEdgeSnapshotMeta(request))) {
       return cachedJsonResponse(
         request,
         {error: 'Agency report index unavailable'},

@@ -44,6 +44,10 @@ use crate::gtfs::{
     apply_feed_normalization, build_schedule_shard_with_options, resolve_route_branding, GtfsFeed,
     RepresentativeDatesMap, RouteFilter, RouteTierMatcher,
 };
+use crate::id_buckets::{
+    write_meta_and_id_buckets, EntityIndexAgencyEntryOut, EntityIndexLineEntryOut, EntityIndexOut,
+    FeedMetaEntry, IdBucketBuildInput, SiteIndexStationOut, SiteIndexTripOut,
+};
 use crate::registry::{
     verify_monotonic_extension, write_bytes_atomic, AliasNamespace, AutoStationRequest,
     EntityRegistry,
@@ -835,45 +839,6 @@ use crate::assemble_transfers::{build_transfer_graph, compute_station_trip_count
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FeedMetaEntry {
-    name: String,
-    dates: ServiceDates,
-    stop_count: usize,
-    trip_count: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    region: Option<RegionId>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    mode: Option<ModeCode>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    agency_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    source_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    agency_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    terms_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    license_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    attribution_text: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    required_disclaimer: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    host_provider: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    public_comment_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    public_comment_label: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rider_advocacy_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    rider_advocacy_label: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    feed_kind: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct CuratedMetaEntry {
     id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -891,59 +856,6 @@ struct CuratedMetaEntry {
     disclaimer: Option<String>,
     station_count: usize,
     trip_count: usize,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SiteIndexStationOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<String>,
-    code: String,
-    slug: String,
-    name: String,
-    city: String,
-    city_slug: String,
-    location: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    region: Option<RegionId>,
-    services: Vec<String>,
-    source_kind: SourceKind,
-    modes: Vec<ModeCode>,
-    destination_count: usize,
-    weekday_trips: usize,
-    weekend_trips: usize,
-    feeds: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    feed_stops: Option<BTreeMap<String, FeedStopValue>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    aliases: Option<Vec<String>>,
-    is_featured: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    wd_grade: Option<DisplayGrade>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    we_grade: Option<DisplayGrade>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SiteIndexTripOut {
-    trip_slug: String,
-    origin_code: String,
-    origin_slug: String,
-    origin_name: String,
-    dest_code: String,
-    dest_slug: String,
-    dest_name: String,
-    distance_km: f64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    fastest_dur_min: Option<f64>,
-    tier: DistanceTier,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    region: Option<RegionId>,
-    wd_grade: DisplayGrade,
-    we_grade: DisplayGrade,
-    operators: Vec<String>,
-    has_tiers: bool,
 }
 
 #[derive(Serialize)]
@@ -1367,32 +1279,6 @@ struct AgenciesDirectoryOut {
     regions: Vec<AgencyRegionSummaryOut>,
     feeds: Vec<AgencyDirectoryEntryOut>,
     curated: Vec<CuratedAgencyOut>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct EntityIndexAgencyEntryOut {
-    feed_id: String,
-    aliases: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct EntityIndexLineEntryOut {
-    feed_id: String,
-    line_slug: String,
-    agency_id: String,
-    aliases: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct EntityIndexOut {
-    schema_version: u8,
-    agencies: BTreeMap<String, EntityIndexAgencyEntryOut>,
-    agency_aliases: BTreeMap<String, String>,
-    lines: BTreeMap<String, EntityIndexLineEntryOut>,
-    line_aliases: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -3730,6 +3616,21 @@ fn run_compile_staged(
     };
     let entity_index_bytes = to_js_json_bytes(&entity_index)?;
     write_json("entity-index.json", &entity_index_bytes, 500 * 1024)?;
+
+    let bucket_input = IdBucketBuildInput {
+        generated_at: &agencies_dir.generated_at,
+        content_sha256: None,
+        zip_sha256: None,
+        feed_meta: &index.feed_meta,
+        curated_meta: &index.curated_meta,
+        feed_graph: &index.feed_graph,
+        stations: &index.stations,
+        featured_trips: &index.featured_trips,
+        entity_index: &entity_index,
+    };
+    let ids_dir = out_root.join("ids");
+    fs::create_dir_all(&ids_dir).map_err(|e| format!("mkdir {}: {e}", ids_dir.display()))?;
+    write_meta_and_id_buckets(&bucket_input, to_js_json_bytes, &mut write_json)?;
 
     let feed_routes_bytes = to_js_json_bytes(&feed_routes_map)?;
     write_json("feed-routes.json", &feed_routes_bytes, 150 * 1024)?;

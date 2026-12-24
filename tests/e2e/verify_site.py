@@ -44,19 +44,20 @@ def _load_compiled_resolvers() -> tuple[
         Tuple of `(station_map, agency_map, line_map)` keyed by lowercase
         canonical IDs and legacy aliases.
     """
-    data_dir = _REPO_ROOT / "public" / "data" / "v1"
-    idx = json.loads((data_dir / "index.json").read_text(encoding="utf-8"))
-    entity_idx = json.loads(
-        (data_dir / "entity-index.json").read_text(encoding="utf-8")
-    )
+    d = _REPO_ROOT / "public" / "data" / "v1"
+    mp = d / "meta.json"
+    assert mp.is_file() and mp.stat().st_size < 51200, "meta.json"
+    meta = json.loads(mp.read_text("utf-8"))
+    assert meta.get("schemaVersion") == 3 and meta.get("idBucketCount") == 64
+    assert all((d / "ids" / f"{i:02x}.json").is_file() for i in range(64))
+    idx = json.loads((d / "index.json").read_text("utf-8"))
+    entity_idx = json.loads((d / "entity-index.json").read_text("utf-8"))
     station_map: dict[str, str] = {}
     for st in idx.get("stations", []):
         slug = str(st["slug"]).lower()
-        station_map[slug] = slug
-        if st.get("code"):
-            station_map[str(st["code"]).lower()] = slug
-        for alias in st.get("aliases") or []:
-            station_map[str(alias).lower()] = slug
+        keys = [slug, *(st.get("aliases") or [])]
+        keys += [st["code"]] if st.get("code") else []
+        station_map.update({str(k).lower(): slug for k in keys})
     agency_map: dict[str, str] = {
         k.lower(): v for k, v in (entity_idx.get("agencyAliases") or {}).items()
     }

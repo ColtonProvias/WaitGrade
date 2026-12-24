@@ -2,7 +2,7 @@ import type {APIRoute} from 'astro';
 import {
   cachedPngResponse,
   corsPreflightResponse,
-  loadEdgeIndex,
+  hasEdgeSnapshotMeta,
   logEdgeEvent,
   resolveOrEvaluateStationEdge,
 } from '../../../data/edge.js';
@@ -22,13 +22,13 @@ export const GET: APIRoute = async ({request, params}) => {
   const stationSlug = (params.stationSlug ?? '').trim().toLowerCase();
   const station = await resolveOrEvaluateStationEdge(request, stationSlug);
   if (!station) {
-    const idx = await loadEdgeIndex(request);
+    const hasMeta = await hasEdgeSnapshotMeta(request);
     const png = renderMissingOgPng(
-      idx
+      hasMeta
         ? `Station '${stationSlug}' was not found in the current schedule snapshot.`
         : 'Schedule data is temporarily unavailable.',
     );
-    return cachedPngResponse(request, png, idx ? 404 : 503);
+    return cachedPngResponse(request, png, hasMeta ? 404 : 503);
   }
 
   const png = renderStationOgPng(station);

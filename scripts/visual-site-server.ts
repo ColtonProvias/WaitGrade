@@ -9,6 +9,12 @@ import {
 } from 'node:fs';
 import {dirname, join} from 'node:path';
 import {
+  ALL_ID_BUCKETS,
+  ID_BUCKET_COUNT,
+  computeIdBucketHex,
+} from '../src/core/id-buckets.js';
+import type {EdgeMeta, IdBucketFile} from '../src/core/snapshot-schemas.js';
+import {
   VISUAL_AGENCIES,
   VISUAL_AGENCY_REPORTS,
   VISUAL_CHANGELOG,
@@ -34,6 +40,121 @@ function writeJsonFile(filePath: string, data: unknown): void {
   writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf-8');
 }
 
+function writeVisualMetaAndBuckets(visualDataDir: string): void {
+  const buckets = new Map<string, IdBucketFile>();
+  for (const hex of ALL_ID_BUCKETS) {
+    buckets.set(hex, {
+      schemaVersion: 1,
+      bucket: hex,
+      stations: {},
+      stationAliases: {},
+      agencies: {},
+      agencyAliases: {},
+      lines: {},
+      lineAliases: {},
+    });
+  }
+  const stationImportance: NonNullable<EdgeMeta['stationImportance']> = {};
+  for (const st of VISUAL_SITE_INDEX.stations) {
+    const slugLow = st.slug.trim().toLowerCase();
+    const stBucket = buckets.get(computeIdBucketHex(slugLow));
+    if (stBucket) {
+      stBucket.stations[slugLow] = st;
+    }
+    const aliases = [
+      ...(st.aliases ?? []),
+      ...(st.id && st.id.toLowerCase() !== slugLow ? [st.id] : []),
+    ];
+    for (const alias of aliases) {
+      const aliasLow = alias.trim().toLowerCase();
+      if (!aliasLow || aliasLow === slugLow) {
+        continue;
+      }
+      const b = buckets.get(computeIdBucketHex(aliasLow));
+      if (b && !(aliasLow in b.stationAliases)) {
+        b.stationAliases[aliasLow] = slugLow;
+      }
+    }
+    if (st.isFeatured || st.services.length >= 2) {
+      stationImportance[slugLow] = {
+        ...(st.isFeatured ? {isFeatured: true} : {}),
+        serviceCount: st.services.length,
+      };
+    }
+  }
+  for (const [id, entry] of Object.entries(VISUAL_ENTITY_INDEX.agencies)) {
+    const b = buckets.get(computeIdBucketHex(id));
+    if (b) {
+      b.agencies[id] = entry;
+    }
+    const feedLow = entry.feedId.trim().toLowerCase();
+    const ab = buckets.get(computeIdBucketHex(feedLow));
+    if (ab && !(feedLow in ab.agencyAliases)) {
+      ab.agencyAliases[feedLow] = id;
+    }
+  }
+  for (const [alias, id] of Object.entries(VISUAL_ENTITY_INDEX.agencyAliases)) {
+    const aliasLow = alias.trim().toLowerCase();
+    const b = buckets.get(computeIdBucketHex(aliasLow));
+    if (b && !(aliasLow in b.agencyAliases)) {
+      b.agencyAliases[aliasLow] = id;
+    }
+  }
+  for (const [id, entry] of Object.entries(VISUAL_ENTITY_INDEX.lines)) {
+    const b = buckets.get(computeIdBucketHex(id));
+    if (b) {
+      b.lines[id] = entry;
+    }
+    const key = `${entry.feedId}/${entry.lineSlug}`.trim().toLowerCase();
+    const lb = buckets.get(computeIdBucketHex(key));
+    if (lb && !(key in lb.lineAliases)) {
+      lb.lineAliases[key] = id;
+    }
+  }
+  for (const [alias, id] of Object.entries(VISUAL_ENTITY_INDEX.lineAliases)) {
+    const aliasLow = alias.trim().toLowerCase();
+    const b = buckets.get(computeIdBucketHex(aliasLow));
+    if (b && !(aliasLow in b.lineAliases)) {
+      b.lineAliases[aliasLow] = id;
+    }
+  }
+
+  const slimFeedMeta: EdgeMeta['feedMeta'] = {};
+  for (const [id, fm] of Object.entries(VISUAL_SITE_INDEX.feedMeta ?? {})) {
+    slimFeedMeta[id] = {
+      name: fm.name,
+      dates: fm.dates,
+      stopCount: fm.stopCount,
+      tripCount: fm.tripCount,
+      ...(fm.region !== undefined ? {region: fm.region} : {}),
+      ...(fm.mode !== undefined ? {mode: fm.mode} : {}),
+      ...(fm.feedKind !== undefined ? {feedKind: fm.feedKind} : {}),
+      ...(fm.agencyName !== undefined ? {agencyName: fm.agencyName} : {}),
+    };
+  }
+
+  const meta: EdgeMeta = {
+    metaSchemaVersion: 1,
+    schemaVersion: 3,
+    transferGraphSchemaVersion: 1,
+    specVersion: VISUAL_SITE_INDEX.specVersion,
+    generatedAt: VISUAL_SITE_INDEX.generatedAt,
+    idBucketCount: ID_BUCKET_COUNT,
+    stationCount: VISUAL_SITE_INDEX.stations.length,
+    feedMeta: slimFeedMeta,
+    curatedMeta: VISUAL_SITE_INDEX.curatedMeta,
+    feedGraph: VISUAL_SITE_INDEX.feedGraph,
+    featuredTripKeys: VISUAL_SITE_INDEX.featuredTrips.map(
+      (t) => `${t.originSlug}__${t.destSlug}`,
+    ),
+    stationImportance,
+  };
+  writeJsonFile(join(visualDataDir, 'meta.json'), meta);
+  for (const [hex, bucket] of buckets) {
+    writeJsonFile(join(visualDataDir, 'ids', `${hex}.json`), bucket);
+  }
+}
+
 function writeVisualDataFixtures(visualDataDir: string): void {
   rmSync(visualDataDir, {recursive: true, force: true});
   mkdirSync(visualDataDir, {recursive: true});
@@ -46,6 +167,7 @@ function writeVisualDataFixtures(visualDataDir: string): void {
   );
   writeJsonFile(join(visualDataDir, 'agencies.json'), VISUAL_AGENCIES);
   writeJsonFile(join(visualDataDir, 'changelog.json'), VISUAL_CHANGELOG);
+  writeVisualMetaAndBuckets(visualDataDir);
 
   for (const [reg, searchFile] of Object.entries(VISUAL_REGION_SEARCH_FILES)) {
     writeJsonFile(

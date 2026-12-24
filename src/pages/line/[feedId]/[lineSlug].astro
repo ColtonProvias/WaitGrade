@@ -3,10 +3,9 @@ import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
   isValidSlug,
-  loadEdgeEntityIndex,
-  loadEdgeIndex,
-  resolveAgencyInEntityIndex,
-  resolveLineInEntityIndex,
+  loadEdgeMeta,
+  resolveEdgeAgency,
+  resolveEdgeLine,
   safeDecodeParam,
 } from '../../../data/edge.js';
 import {loadEdgeLineReport} from '../../../data/edge-storage.js';
@@ -18,15 +17,12 @@ const {feedId, lineSlug} = Astro.params;
 const cleanFeed = safeDecodeParam(feedId).toLowerCase();
 const cleanLine = safeDecodeParam(lineSlug).toLowerCase();
 
-const [entityIndex, index] = await Promise.all([
-  loadEdgeEntityIndex(Astro.request),
-  loadEdgeIndex(Astro.request),
+const [resolvedLine, meta] = await Promise.all([
+  cleanFeed && cleanLine
+    ? resolveEdgeLine(Astro.request, cleanFeed, cleanLine)
+    : Promise.resolve(null),
+  loadEdgeMeta(Astro.request),
 ]);
-
-const resolvedLine =
-  entityIndex && cleanFeed && cleanLine
-    ? resolveLineInEntityIndex(entityIndex, cleanFeed, cleanLine)
-    : null;
 
 if (resolvedLine) {
   return canonicalRedirectResponse(
@@ -34,10 +30,9 @@ if (resolvedLine) {
   );
 }
 
-const resolvedAgency =
-  entityIndex && cleanFeed
-    ? resolveAgencyInEntityIndex(entityIndex, cleanFeed)
-    : null;
+const resolvedAgency = cleanFeed
+  ? await resolveEdgeAgency(Astro.request, cleanFeed)
+  : null;
 const fallbackFeedId = resolvedAgency?.feedId ?? cleanFeed;
 
 if (isValidSlug(fallbackFeedId) && isValidSlug(cleanLine)) {
@@ -53,7 +48,7 @@ if (isValidSlug(fallbackFeedId) && isValidSlug(cleanLine)) {
   }
 }
 
-const isDataUnavailable = entityIndex === null && index === null;
+const isDataUnavailable = meta === null && !resolvedAgency;
 const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,

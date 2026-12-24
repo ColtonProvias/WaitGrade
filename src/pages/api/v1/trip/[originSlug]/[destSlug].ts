@@ -1,8 +1,9 @@
 import type {APIRoute} from 'astro';
+import {parseTripApiParams} from '../../../../../core/api-param-schemas.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
-  loadEdgeIndex,
+  hasEdgeSnapshotMeta,
   logEdgeEvent,
   pickTierFromTrip,
   resolveOrEvaluateTripEdge,
@@ -16,11 +17,18 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Returns corridor WaitGrade evaluations, optionally selecting a specific service tier. */
 export const GET: APIRoute = async ({request, params, url}) => {
-  const originSlug = (params.originSlug ?? '').trim().toLowerCase();
-  const destSlug = (params.destSlug ?? '').trim().toLowerCase();
+  const parsed = parseTripApiParams(
+    params.originSlug,
+    params.destSlug,
+    url.searchParams.get('service'),
+  );
+  if (!parsed.ok) {
+    return cachedJsonResponse(request, {error: parsed.error}, 400);
+  }
+  const {originSlug, destSlug, service} = parsed;
   const trip = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
   if (!trip) {
-    if (!(await loadEdgeIndex(request))) {
+    if (!(await hasEdgeSnapshotMeta(request))) {
       return cachedJsonResponse(
         request,
         {error: 'Station index unavailable'},
@@ -34,7 +42,6 @@ export const GET: APIRoute = async ({request, params, url}) => {
     );
   }
 
-  const service = url.searchParams.get('service');
   if (service) {
     const selected = pickTierFromTrip(trip, service);
     if (!selected) {

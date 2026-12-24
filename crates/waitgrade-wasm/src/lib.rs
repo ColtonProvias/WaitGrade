@@ -8,8 +8,10 @@
 //!   [`result_ptr`] and [`result_len`] until the next FFI call on the same thread.
 //! - Endpoints returning `i32` follow the convention: `> 0` indicates success with response bytes
 //!   written to `RESULT_BUF` (or shard/graph loaded), `0` indicates no service / empty result
-//!   (or void-like `set_station_importance` / `load_shard` completion), and `-1` indicates an error
-//!   whose UTF-8 message has been placed into `RESULT_BUF`.
+//!   (or void-like `set_station_importance` / `load_shard` completion), `-1` indicates an error
+//!   whose UTF-8 message has been placed into `RESULT_BUF`, and `-2` (from `load_shard` /
+//!   `load_transfer_graph`) indicates a schema-version mismatch whose exact error message has been
+//!   placed into `RESULT_BUF`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -21,7 +23,12 @@ use waitgrade_core::raptor::{evaluate_multihop_trip as core_eval_multihop, Multi
 use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
 };
-use waitgrade_core::shard_io::{LoadedShard, LoadedTransferGraph};
+use waitgrade_core::shard_io::{
+    peek_shard_schema_version, LoadedShard, LoadedTransferGraph, SHARD_SCHEMA_VERSION,
+};
+use waitgrade_core::transfer_graph_io::{
+    peek_transfer_graph_schema_version, TRANSFER_GRAPH_SCHEMA_VERSION,
+};
 mod wire_types;
 
 use waitgrade_core::{capnp_text::text_or_none, types::StationImportanceMeta};
@@ -124,6 +131,11 @@ fn set_error(msg: &str) -> i32 {
     -1
 }
 
+fn set_schema_mismatch_error(msg: &str) -> i32 {
+    set_result(msg.as_bytes().to_vec());
+    -2
+}
+
 unsafe fn slice_from_raw<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if ptr.is_null() || len == 0 {
         &[]
@@ -193,9 +205,22 @@ pub extern "C" fn result_len() -> usize {
     RESULT_BUF.with(|buf| buf.borrow().len())
 }
 
+/// Returns the Cap'n Proto `FeedScheduleShard` schema version supported by this WASM module.
+#[no_mangle]
+pub extern "C" fn supported_shard_schema_version() -> u32 {
+    SHARD_SCHEMA_VERSION as u32
+}
+
+/// Returns the Cap'n Proto `TransferGraph` schema version supported by this WASM module.
+#[no_mangle]
+pub extern "C" fn supported_transfer_graph_schema_version() -> u32 {
+    TRANSFER_GRAPH_SCHEMA_VERSION as u32
+}
+
 /// Parses and stores a Cap'n Proto feed schedule shard into the LRU cache under `feed_id`.
 ///
-/// Returns `0` on success or `-1` if `feed_id` is invalid UTF-8/empty or decoding fails.
+/// Returns `0` on success, `-2` on schema-version mismatch, or `-1` if `feed_id` is invalid
+/// UTF-8/empty or decoding fails.
 ///
 /// # Safety
 /// `feed_ptr..feed_ptr+feed_len` and `data_ptr..data_ptr+data_len` must be valid readable byte
@@ -216,6 +241,15 @@ pub unsafe extern "C" fn load_shard(
         return set_error("feedId must be non-empty");
     }
     let data = slice_from_raw(data_ptr, data_len);
+    match peek_shard_schema_version(data) {
+        Ok(version) if version != SHARD_SCHEMA_VERSION => {
+            return set_schema_mismatch_error(&format!(
+                "unsupported shard schemaVersion {version}"
+            ));
+        }
+        Err(err) => return set_error(&err),
+        Ok(_) => {}
+    }
     match LoadedShard::from_bytes(data) {
         Ok(shard) => {
             SHARD_CACHE.with(|cache| {
@@ -473,7 +507,7 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
 
 /// Parses and caches the cross-feed Cap'n Proto transfer graph for multi-hop RAPTOR evaluation.
 ///
-/// Returns `1` on success or `-1` on Cap'n Proto decode failure.
+/// Returns `1` on success, `-2` on schema-version mismatch, or `-1` on Cap'n Proto decode failure.
 ///
 /// # Safety
 /// When `!data_ptr.is_null()` and `data_len > 0`, `data_ptr..data_ptr+data_len` must be a valid
@@ -481,6 +515,15 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
 #[no_mangle]
 pub unsafe extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usize) -> i32 {
     let bytes = slice_from_raw(data_ptr, data_len);
+    match peek_transfer_graph_schema_version(bytes) {
+        Ok(version) if version != TRANSFER_GRAPH_SCHEMA_VERSION => {
+            return set_schema_mismatch_error(&format!(
+                "unsupported transfer graph schemaVersion {version}"
+            ));
+        }
+        Err(e) => return set_error(&format!("failed to parse TransferGraph Cap'n Proto: {e}")),
+        Ok(_) => {}
+    }
     match LoadedTransferGraph::from_bytes(bytes) {
         Ok(tg) => {
             TRANSFER_GRAPH.with(|cell| {
@@ -586,135 +629,4 @@ pub unsafe extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usi
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use waitgrade_core::types::{
-        CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
-        ModeCode, ServiceDates,
-    };
-
-    fn make_synthetic_shard(feed_id: &str, extra_stops: usize) -> LoadedShard {
-        let mut stops = Vec::with_capacity(2 + extra_stops);
-        stops.push(FeedStopRecord {
-            id: "S0".to_string(),
-            code: Some("USAAA-S0".to_string()),
-            slug: "usaaa-s0".to_string(),
-            name: "Origin".to_string(),
-            lat: 37.77,
-            lon: -122.41,
-            tz_offset_min: None,
-        });
-        stops.push(FeedStopRecord {
-            id: "S1".to_string(),
-            code: Some("USAAA-S1".to_string()),
-            slug: "usaaa-s1".to_string(),
-            name: "Dest".to_string(),
-            lat: 37.78,
-            lon: -122.40,
-            tz_offset_min: None,
-        });
-        for i in 0..extra_stops {
-            stops.push(FeedStopRecord {
-                id: format!("SX_{i}"),
-                code: None,
-                slug: format!("usaaa-sx-{i}"),
-                name: format!("Extra Stop {i}"),
-                lat: 37.78 + (i as f64) * 0.001,
-                lon: -122.40,
-                tz_offset_min: None,
-            });
-        }
-        let shard = FeedScheduleShard {
-            feed_id: feed_id.to_string(),
-            name: format!("Feed {feed_id}"),
-            default_mode: ModeCode::Rail,
-            allow_transfers: true,
-            tz_offset_min: -480,
-            is_multi_timezone: false,
-            default_service_class: DefaultServiceClass::Auto,
-            transfer_class: Default::default(),
-            min_guaranteed_conn_min: 0,
-            dates: ServiceDates {
-                weekday: "2026-12-09".to_string(),
-                saturday: "2026-12-12".to_string(),
-                sunday: "2026-12-13".to_string(),
-            },
-            calendar_end_date: None,
-            stops,
-            routes: vec![FeedRouteRecord {
-                id: "R1".to_string(),
-                short_name: "R1".to_string(),
-                long_name: "Route 1".to_string(),
-                mode: ModeCode::Rail,
-                tier_slug: None,
-                tier_name: None,
-                tier_tagline: None,
-                service_key: None,
-                display_short_name: None,
-                display_long_name: None,
-                color: None,
-                text_color: None,
-                sort_rank: None,
-            }],
-            patterns: vec![vec![0, 1]],
-            pattern_flags: None,
-            offsets: vec![vec![0.0, 10.0]],
-            weekday: vec![CompactTripTuple {
-                route_idx: 0,
-                pattern_idx: 0,
-                dep_off_idx: 0,
-                t0: 480.0,
-                arr_off_idx: None,
-            }],
-            saturday: Vec::new(),
-            sunday: Vec::new(),
-        };
-        LoadedShard::from_json_shard(&shard).expect("build synthetic LoadedShard")
-    }
-
-    #[test]
-    fn lru_shard_cache_evicts_oldest_when_byte_budget_exceeded() {
-        assert_eq!(MAX_CACHED_BYTES, 48 * 1024 * 1024);
-
-        let a = make_synthetic_shard("feed-a", 10);
-        let b = make_synthetic_shard("feed-b", 10);
-        let c = make_synthetic_shard("feed-c", 10);
-        let single_ram = a.estimated_ram_bytes();
-        assert!(single_ram >= a.byte_len());
-
-        let budget = single_ram * 2 + 128;
-        let mut cache = LruShardCache::with_max_bytes(budget);
-        cache.insert("feed-a".to_string(), a);
-        cache.insert("feed-b".to_string(), b);
-        assert_eq!(cache.entries.len(), 2);
-        assert!(cache.total_bytes <= budget);
-
-        // Touch feed-a so feed-b becomes the LRU entry.
-        assert!(cache.contains("feed-a"));
-
-        cache.insert("feed-c".to_string(), c);
-        assert!(cache.total_bytes <= budget);
-        assert!(cache.get_ref("feed-a").is_some());
-        assert!(cache.get_ref("feed-c").is_some());
-        assert!(
-            cache.get_ref("feed-b").is_none(),
-            "LRU entry feed-b must be evicted when inserting feed-c exceeds byte budget"
-        );
-
-        // Replacing an existing entry updates total_bytes without double-counting.
-        let a2 = make_synthetic_shard("feed-a", 120);
-        let a2_ram = a2.estimated_ram_bytes();
-        let big_budget = single_ram + a2_ram + 128;
-        let mut cache2 = LruShardCache::with_max_bytes(big_budget);
-        cache2.insert("feed-a".to_string(), make_synthetic_shard("feed-a", 10));
-        cache2.insert("feed-c".to_string(), make_synthetic_shard("feed-c", 10));
-        cache2.insert("feed-a".to_string(), a2);
-        assert_eq!(cache2.total_bytes, single_ram + a2_ram);
-        assert!(cache2.get_ref("feed-a").is_some());
-        assert!(cache2.get_ref("feed-c").is_some());
-
-        cache2.clear();
-        assert_eq!(cache2.total_bytes, 0);
-        assert!(cache2.entries.is_empty());
-    }
-}
+mod schema_gate_tests;

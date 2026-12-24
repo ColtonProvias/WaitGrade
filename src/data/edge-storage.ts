@@ -1,3 +1,11 @@
+import {
+  agenciesDirectorySchema,
+  agencyReportSchema,
+  changelogSchema,
+  feedStateSchema,
+  lineReportSchema,
+  siteIndexSchema,
+} from '../core/snapshot-schemas.js';
 import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
@@ -5,7 +13,7 @@ import type {
   LineReportSnapshot,
   SiteIndex,
 } from '../core/types.js';
-import {isValidSlug} from './edge-http.js';
+import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
   ISOLATE_TTL_MS,
   loadEdgeBytes,
@@ -20,26 +28,27 @@ export {
   resetEdgeEntityIndexCache,
   resetEdgeGeoCache,
 } from './edge-entity-storage.js';
-
-let cachedIndex: {
-  value: SiteIndex;
-  expiresAt: number;
-  loadedAt: number;
-} | null = null;
-let indexInFlight: Promise<{value: SiteIndex; loadedAt: number} | null> | null =
-  null;
-
-let cachedAgencies: {
-  value: AgenciesDirectoryData;
-  expiresAt: number;
-} | null = null;
-let agenciesInFlight: Promise<AgenciesDirectoryData | null> | null = null;
-
-let cachedChangelog: {
-  value: ChangelogData;
-  expiresAt: number;
-} | null = null;
-let changelogInFlight: Promise<ChangelogData | null> | null = null;
+export {
+  type EdgeMeta,
+  type IdBucketFile,
+  loadEdgeClientIndex,
+  loadEdgeIdBucket,
+  loadEdgeMeta,
+  loadEdgeMetaWithTime,
+  resetEdgeIdLookupCache,
+  resolveEdgeAgency,
+  resolveEdgeLine,
+  resolveEdgeStation,
+} from './edge-id-storage.js';
+export {
+  filterIndexedStationSlugs,
+  hasEdgeSnapshotMeta,
+  loadEdgeRegionSearch,
+  resolveEdgeAgencyId,
+  resolveEdgeStationContext,
+  resolveEdgeStationPair,
+  resolveEdgeTripContext,
+} from './edge-lookup-context.js';
 
 /** Per-feed upstream fetch and byte-size telemetry stored optionally in `v1/feed-state.json`. */
 export interface EdgeFeedStateEntry {
@@ -58,144 +67,109 @@ export interface EdgeFeedState {
   feeds: Record<string, EdgeFeedStateEntry>;
 }
 
-let cachedFeedState: {value: EdgeFeedState; expiresAt: number} | null = null;
-let feedStateInFlight: Promise<EdgeFeedState | null> | null = null;
-
-/**
- * Loads and isolate-caches the global `SiteIndex` alongside the timestamp (`loadedAt`)
- * at which it was fetched, deduplicating concurrent cold-start loads.
- */
-export async function loadEdgeIndexWithMeta(
-  request: Request,
-): Promise<{value: SiteIndex; loadedAt: number} | null> {
-  const now = Date.now();
-  if (cachedIndex && cachedIndex.expiresAt > now) {
-    return cachedIndex;
-  }
-  if (indexInFlight) {
-    return indexInFlight;
-  }
-  indexInFlight = (async () => {
-    const idx = await loadEdgeJson<SiteIndex>(request, 'index.json');
-    if (idx) {
-      const loadedAt = Date.now();
-      cachedIndex = {
-        value: idx,
-        expiresAt: loadedAt + ISOLATE_TTL_MS,
-        loadedAt,
-      };
-      return cachedIndex;
-    }
-    return null;
-  })().finally(() => {
-    indexInFlight = null;
-  });
-  return indexInFlight;
+interface MiniSchema {
+  safeParse: (v: unknown) => {success: boolean; error?: {issues: unknown[]}};
 }
 
-/**
- * Loads and isolate-caches (`ISOLATE_TTL_MS`) the global WaitGrade station and trip directory index.
- */
+function validateJson<T>(
+  path: string,
+  raw: unknown,
+  schema: MiniSchema,
+): T | null {
+  if (raw === null) {
+    return null;
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    logEdgeEvent('r2_json_validation_error', {
+      path,
+      issueCount: parsed.error?.issues.length ?? 0,
+    });
+    return null;
+  }
+  return raw as T;
+}
+
+function createSingletonLoader<T>(path: string, schema: MiniSchema) {
+  let cached: {value: T; expiresAt: number; loadedAt: number} | null = null;
+  let inFlight: Promise<{value: T; loadedAt: number} | null> | null = null;
+  return async (
+    request: Request,
+  ): Promise<{value: T; loadedAt: number} | null> => {
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) {
+      return cached;
+    }
+    if (inFlight) {
+      return inFlight;
+    }
+    inFlight = (async () => {
+      const value = validateJson<T>(
+        path,
+        await loadEdgeJson<unknown>(request, path),
+        schema,
+      );
+      if (!value) {
+        return null;
+      }
+      const loadedAt = Date.now();
+      cached = {value, expiresAt: loadedAt + ISOLATE_TTL_MS, loadedAt};
+      return cached;
+    })().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  };
+}
+
+/** Loads and isolate-caches `SiteIndex` alongside its fetch timestamp (`loadedAt`). */
+export const loadEdgeIndexWithMeta = createSingletonLoader<SiteIndex>(
+  'index.json',
+  siteIndexSchema,
+);
+
+const loadFeedStateEntry = createSingletonLoader<EdgeFeedState>(
+  'feed-state.json',
+  feedStateSchema,
+);
+const loadAgenciesEntry = createSingletonLoader<AgenciesDirectoryData>(
+  'agencies.json',
+  agenciesDirectorySchema,
+);
+const loadChangelogEntry = createSingletonLoader<ChangelogData>(
+  'changelog.json',
+  changelogSchema,
+);
+
+/** Loads and isolate-caches (`ISOLATE_TTL_MS`) the global WaitGrade directory index. */
 export async function loadEdgeIndex(
   request: Request,
 ): Promise<SiteIndex | null> {
-  const entry = await loadEdgeIndexWithMeta(request);
-  return entry ? entry.value : null;
+  return (await loadEdgeIndexWithMeta(request))?.value ?? null;
 }
 
-/**
- * Loads and isolate-caches optional upstream fetch timestamps from `v1/feed-state.json`.
- * Returns `null` when absent or malformed.
- */
+/** Loads and isolate-caches optional upstream fetch timestamps from `v1/feed-state.json`. */
 export async function loadEdgeFeedState(
   request: Request,
 ): Promise<EdgeFeedState | null> {
-  const now = Date.now();
-  if (cachedFeedState && cachedFeedState.expiresAt > now) {
-    return cachedFeedState.value;
-  }
-  if (feedStateInFlight) {
-    return feedStateInFlight;
-  }
-  feedStateInFlight = (async () => {
-    const state = await loadEdgeJson<EdgeFeedState>(request, 'feed-state.json');
-    if (state && typeof state.feeds === 'object' && state.feeds !== null) {
-      cachedFeedState = {value: state, expiresAt: Date.now() + ISOLATE_TTL_MS};
-      return state;
-    }
-    return null;
-  })().finally(() => {
-    feedStateInFlight = null;
-  });
-  return feedStateInFlight;
+  return (await loadFeedStateEntry(request))?.value ?? null;
 }
 
-/**
- * Loads and isolate-caches (`ISOLATE_TTL_MS`) the derived site-wide agencies manifest
- * from `v1/agencies.json`, returning `null` when absent or malformed.
- */
+/** Loads and isolate-caches the derived agencies manifest from `v1/agencies.json`. */
 export async function loadEdgeAgencies(
   request: Request,
 ): Promise<AgenciesDirectoryData | null> {
-  const now = Date.now();
-  if (cachedAgencies && cachedAgencies.expiresAt > now) {
-    return cachedAgencies.value;
-  }
-  if (agenciesInFlight) {
-    return agenciesInFlight;
-  }
-  agenciesInFlight = (async () => {
-    const dir = await loadEdgeJson<AgenciesDirectoryData>(
-      request,
-      'agencies.json',
-    );
-    if (
-      dir &&
-      Array.isArray(dir.feeds) &&
-      Array.isArray(dir.regions) &&
-      Array.isArray(dir.curated)
-    ) {
-      cachedAgencies = {value: dir, expiresAt: Date.now() + ISOLATE_TTL_MS};
-      return dir;
-    }
-    return null;
-  })().finally(() => {
-    agenciesInFlight = null;
-  });
-  return agenciesInFlight;
+  return (await loadAgenciesEntry(request))?.value ?? null;
 }
 
-/**
- * Loads and isolate-caches (`ISOLATE_TTL_MS`) the rolling 7-day changelog manifest
- * from `v1/changelog.json`, returning `null` when absent or malformed.
- */
+/** Loads and isolate-caches the rolling 7-day changelog manifest from `v1/changelog.json`. */
 export async function loadEdgeChangelog(
   request: Request,
 ): Promise<ChangelogData | null> {
-  const now = Date.now();
-  if (cachedChangelog && cachedChangelog.expiresAt > now) {
-    return cachedChangelog.value;
-  }
-  if (changelogInFlight) {
-    return changelogInFlight;
-  }
-  changelogInFlight = (async () => {
-    const data = await loadEdgeJson<ChangelogData>(request, 'changelog.json');
-    if (data && data.schemaVersion === 1 && Array.isArray(data.days)) {
-      cachedChangelog = {value: data, expiresAt: Date.now() + ISOLATE_TTL_MS};
-      return data;
-    }
-    return null;
-  })().finally(() => {
-    changelogInFlight = null;
-  });
-  return changelogInFlight;
+  return (await loadChangelogEntry(request))?.value ?? null;
 }
 
-/**
- * Loads an agency-wide line frequency and equity report card from `v1/agencies/<feedId>.json`,
- * returning `null` when missing, malformed, or requested with an invalid slug.
- */
+/** Loads an agency report card from `v1/agencies/<feedId>.json`. */
 export async function loadEdgeAgencyReport(
   request: Request,
   feedId: string,
@@ -204,24 +178,15 @@ export async function loadEdgeAgencyReport(
   if (!isValidSlug(clean)) {
     return null;
   }
-  const report = await loadEdgeJson<AgencyReportSnapshot>(
-    request,
-    `agencies/${clean}.json`,
+  const path = `agencies/${clean}.json`;
+  return validateJson<AgencyReportSnapshot>(
+    path,
+    await loadEdgeJson<unknown>(request, path),
+    agencyReportSchema,
   );
-  if (
-    report &&
-    typeof report.feedId === 'string' &&
-    Array.isArray(report.lines)
-  ) {
-    return report;
-  }
-  return null;
 }
 
-/**
- * Loads a line-level stop-by-stop report card from `v1/lines/<feedId>/<lineSlug>.json`,
- * returning `null` when missing, malformed, or requested with invalid slugs.
- */
+/** Loads a line report card from `v1/lines/<feedId>/<lineSlug>.json`. */
 export async function loadEdgeLineReport(
   request: Request,
   feedId: string,
@@ -232,17 +197,10 @@ export async function loadEdgeLineReport(
   if (!isValidSlug(cleanFeed) || !isValidSlug(cleanLine)) {
     return null;
   }
-  const report = await loadEdgeJson<LineReportSnapshot>(
-    request,
-    `lines/${cleanFeed}/${cleanLine}.json`,
+  const path = `lines/${cleanFeed}/${cleanLine}.json`;
+  return validateJson<LineReportSnapshot>(
+    path,
+    await loadEdgeJson<unknown>(request, path),
+    lineReportSchema,
   );
-  if (
-    report &&
-    typeof report.feedId === 'string' &&
-    typeof report.lineSlug === 'string' &&
-    Array.isArray(report.stops)
-  ) {
-    return report;
-  }
-  return null;
 }

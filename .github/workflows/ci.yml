@@ -286,6 +286,7 @@ jobs:
               "data/v1/changelog.json",
               "data/v1/feed-routes.json",
               "data/v1/manifest.json",
+              "data/v1/meta.json",
               "data/v1/registry.capnp.bin",
               "data/v1/transfers.capnp.bin"
             ]) {
@@ -422,6 +423,28 @@ jobs:
             }
             if (!manifest.files || !manifest.files["registry.capnp.bin"]) {
               throw new Error("Missing manifest entry for registry.capnp.bin");
+            }
+            const metaPath = path.join(dataRoot, "meta.json");
+            const metaStat = fs.statSync(metaPath);
+            if (metaStat.size >= 50 * 1024) {
+              throw new Error("meta.json exceeds 50 KB cap: " + metaStat.size);
+            }
+            if (!manifest.files["meta.json"]) {
+              throw new Error("Missing manifest entry for meta.json");
+            }
+            const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+            if (meta.schemaVersion !== 3 || meta.idBucketCount !== 64) {
+              throw new Error("Invalid meta.json schemaVersion or idBucketCount");
+            }
+            for (let b = 0; b < 64; b++) {
+              const bucketRel = "ids/" + b.toString(16).padStart(2, "0") + ".json";
+              const bucketPath = path.join(dataRoot, bucketRel);
+              if (!fs.existsSync(bucketPath)) {
+                throw new Error("Missing partitioned ID bucket: " + bucketPath);
+              }
+              if (!manifest.files[bucketRel]) {
+                throw new Error("Missing manifest entry for ID bucket: " + bucketRel);
+              }
             }
             const geoIdxPath = path.join(dataRoot, "geo/index.json");
             if (fs.statSync(geoIdxPath).size > 50 * 1024) {
@@ -748,6 +771,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           FORCE_PRUNE_R2: ${{ github.event_name == 'workflow_dispatch' && inputs.force_prune_r2 == true }}
         run: |
           if [ "${FORCE_PRUNE_R2}" = "true" ]; then
