@@ -270,4 +270,38 @@ export default [
       curly: ['error', 'all'],
     },
   },
+  // Islands and UI components run in the browser, so they must not import Worker,
+  // R2, or server modules. (.astro components render on the server and are exempt.)
+  {
+    files: ['src/islands/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'cloudflare:workers',
+              message: 'Worker runtime module: not available to browser code.',
+            },
+          ],
+          patterns: [
+            {
+              regex: '^node:',
+              message: 'Node built-ins are not available to browser code.',
+            },
+            {
+              regex: '(^|/)(data|pages)/',
+              message:
+                'src/data and src/pages are Worker/server code (R2, storage, routes).',
+            },
+            {
+              regex: '(^|/)(worker|middleware)(\\.js)?$',
+              message:
+                'Worker entry and server middleware: not for browser code.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
