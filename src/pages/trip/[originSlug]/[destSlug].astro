@@ -7,6 +7,7 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
+  loadEdgeAgencies,
   loadEdgeChangelog,
   loadEdgeIndex,
   resolveOrEvaluateTripEdge,
@@ -21,9 +22,10 @@ const rawDest = (destSlug ?? '').trim();
 const cleanOrigin = rawOrigin.toLowerCase();
 const cleanDest = rawDest.toLowerCase();
 
-const [index, changelog] = await Promise.all([
+const [index, changelog, agencies] = await Promise.all([
   loadEdgeIndex(Astro.request),
   loadEdgeChangelog(Astro.request),
+  loadEdgeAgencies(Astro.request),
 ]);
 const origMatch =
   index && cleanOrigin ? resolveStationInIndex(index, cleanOrigin) : null;
@@ -56,6 +58,16 @@ const trip =
       )
     : null;
 
+const agencyEntityIds: Record<string, string> = {};
+if (agencies?.feeds && trip?.feedIds) {
+  for (const fid of trip.feedIds) {
+    const match = agencies.feeds.find((f) => f.id === fid);
+    if (match?.entityId) {
+      agencyEntityIds[fid] = match.entityId;
+    }
+  }
+}
+
 const tripRecentChange = trip
   ? changelog?.recentChangedSlugs?.trips?.[
       `${trip.originSlug}__${trip.destSlug}`
@@ -64,7 +76,6 @@ const tripRecentChange = trip
 
 const initialService =
   Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
-const initialSim = Astro.url.searchParams.get('sim')?.trim() || undefined;
 
 const isFeaturedTrip = Boolean(
   trip &&
@@ -88,7 +99,6 @@ const notModified = await applySnapshotPageHeaders(
         d: trip.destSlug,
         dates: trip.dates,
         svc: initialService ?? '',
-        sim: initialSim ?? '',
         chg: tripRecentChange ?? null,
       })
     : undefined,
@@ -220,7 +230,7 @@ const tripOgImage = trip
       destCity={destEntry?.city}
       destCitySlug={destEntry?.citySlug}
       initialService={initialService}
-      initialSim={initialSim}
+      agencyEntityIds={agencyEntityIds}
       recentChange={tripRecentChange}
     />
   )}

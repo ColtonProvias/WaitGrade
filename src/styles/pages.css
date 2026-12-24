@@ -117,8 +117,9 @@
   align-items: center;
   cursor: pointer;
   display: flex;
+  flex-wrap: wrap;
   font-size: 0.8125rem;
-  gap: 12px;
+  gap: 6px 12px;
   justify-content: space-between;
   list-style: none;
   padding: 10px 12px;
@@ -133,6 +134,7 @@
   color: var(--ink-body);
   font-size: 0.8125rem;
   line-height: 1.5;
+  overflow-wrap: anywhere;
   padding: 10px 12px 12px;
 }
 

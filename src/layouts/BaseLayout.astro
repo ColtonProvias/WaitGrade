@@ -113,13 +113,6 @@ const year = Number.isFinite(parsedNow)
           >
             Agencies
           </a>
-          <a
-            href="/about"
-            aria-current={activeNav === 'about' ? 'page' : undefined}
-            class={`calm-nav-link${activeNav === 'about' ? ' is-active' : ''}`}
-          >
-            About
-          </a>
         </nav>
       </div>
     </header>
@@ -149,17 +142,13 @@ const year = Number.isFinite(parsedNow)
           </a>
           <a href="/agencies" class="link">
             {' '}
-            Agencies &amp; Sources{' '}
-          </a>
-          <a href="/changes" class="link">
-            {' '}
-            Recent Changes{' '}
-          </a>
-          <a href="/changes.xml" class="link">
-            {' '}
-            RSS{' '}
+            Agencies{' '}
           </a>
           <a href="/about" class="link">
+            {' '}
+            About{' '}
+          </a>
+          <a href="/methodology" class="link">
             {' '}
             Methodology{' '}
           </a>
@@ -167,9 +156,17 @@ const year = Number.isFinite(parsedNow)
             {' '}
             Full Spec{' '}
           </a>
+          <a href="/changes" class="link">
+            {' '}
+            Recent Changes{' '}
+          </a>
           <a href="/design" class="link">
             {' '}
             Badge Generator{' '}
+          </a>
+          <a href="/changes.xml" class="link">
+            {' '}
+            RSS{' '}
           </a>
           <a
             href="https://github.com/ColtonProvias/WaitGrade"
@@ -185,7 +182,7 @@ const year = Number.isFinite(parsedNow)
         Independent project — not affiliated with, sponsored by, or endorsed by
         any transit agency. Grades reflect published schedules, not real-time
         operations or fares.{' '}
-        <a href="/agencies#terms" class="link">
+        <a href="/terms" class="link">
           Terms &amp; disclaimers
         </a>
       </div>

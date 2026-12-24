@@ -1,4 +1,5 @@
 ---
+import {renderTex, renderTexBlock} from '../core/katex-render.js';
 import {
   ACTIVE_WINDOW_POLICY,
   BOARD_BUFFER_MIN,
@@ -24,157 +25,189 @@ const timedReductionPct = Math.round(
 );
 const directGradesList =
   DIRECT_DOMINANCE_SUPPRESSION.eligibleDirectGrades.join('/');
+
+const eqActiveWindow = renderTexBlock(
+  `W = \\max\\!\\left(${ACTIVE_WINDOW_POLICY.minActiveMin},\\; ${ACTIVE_WINDOW_POLICY.baseActiveMin} - T_{\\text{fast}}\\right), \\qquad M = ${ACTIVE_WINDOW_POLICY.fullDayMin} - W`,
+  'Active day window and overnight maintenance forgiveness equation',
+);
+const eqTransferPenalty = renderTexBlock(
+  `P_{\\text{xfer}} = \\max\\!\\bigl(P_{\\text{hub}}(u),\\, P_{\\text{hub}}(v)\\bigr) + \\operatorname{round}\\!\\bigl(${WALK_DISCOMFORT_MULTIPLIER} \\times t_{\\text{walk}}\\bigr) + P_{\\text{agency}} + P_{\\text{hop}}`,
+  'Transfer discomfort penalty equation',
+);
+const eqWalkTime = renderTexBlock(
+  `t_{\\text{walk}} = \\left\\lceil ${WALK_TIME_MODEL.baseMin} + \\frac{${WALK_TIME_MODEL.circuity} \\times d_{\\text{m}}}{${WALK_TIME_MODEL.speedMPerMin}} \\right\\rceil`,
+  'Footpath walk time estimate equation',
+);
+const eqMissedConn = renderTexBlock(
+  `P_{\\text{risk}} = \\min\\!\\left(${MISSED_CONNECTION_RISK.maxPenaltyMin},\\; ${MISSED_CONNECTION_RISK.headwayFactor} \\cdot H_{\\text{next}} \\cdot \\frac{${MISSED_CONNECTION_RISK.waitThresholdMin} - w}{${MISSED_CONNECTION_RISK.waitThresholdMin}}\\right)`,
+  'Missed-connection risk penalty equation',
+);
+const eqHeadway = renderTexBlock(
+  `H_{\\text{eff}} = \\frac{\\sum_{i} {g'_{i}}^{2}}{W} = 2\\,E[\\text{wait}]`,
+  'Squared-gap effective headway equation',
+);
+const texTfast = renderTex('T_{\\text{fast}}');
+const texPxfer = renderTex('P_{\\text{xfer}}');
+const texEffArr = renderTex(
+  '\\text{eff\\_arr}(i) = \\text{arr}(i) + \\sum P_{\\text{xfer}}(i)',
+);
+const texDurCap = renderTex(
+  `\\max\\!\\left(${DURATION_COMPETITIVENESS_CAP.multiplier} \\times T_{\\text{base}},\\; T_{\\text{base}} + ${DURATION_COMPETITIVENESS_CAP.floorAddMin}\\text{ min}\\right)`,
+);
 ---
 
-<section class="web-card spec-card">
+<section class="spec-section">
   <h2 class="spec-h2">2. Core Equations &amp; Multi-Hop Transfer Model</h2>
   <div class="spec-equations">
-    <div>
-      <strong>Active Day Window:</strong>{' '}
-      <code>
-        W = max({ACTIVE_WINDOW_POLICY.minActiveMin},{' '}
-        {ACTIVE_WINDOW_POLICY.baseActiveMin} − T_fast)
-      </code>{' '}
-      minutes; <code>M = {ACTIVE_WINDOW_POLICY.fullDayMin} − W</code> minutes
-      forgiven overnight. <code>T_fast</code> uses physical clock ride duration{' '}
-      <code>arr(i) − dep(i)</code> without artificial penalties.
+    <div class="spec-eq-group">
+      <p class="spec-copy">
+        <strong>Active Day Window:</strong> <Fragment set:html={texTfast} />{' '}
+        uses physical clock ride duration <code>arr(i) − dep(i)</code> without
+        artificial penalties.
+      </p>
+      <Fragment set:html={eqActiveWindow} />
     </div>
-    <div>
-      <strong>
-        Station-Size, Walk Discomfort &amp; Hop Friction (<code>P_xfer</code>):
-      </strong>{' '}
-      Same-feed in-station transfers add a hub complexity penalty keyed to
-      distinct services calling at the interchange:{' '}
-      {HUB_PENALTY_TIERS.map((tier, i) => (
-        <>
-          {i > 0 ? ', ' : ''}
-          <code>
-            {tier.label} → {tier.penaltyMin}m
-          </code>
-        </>
-      ))}
-      . Walkable or cross-agency transfers add{' '}
-      <code>
-        max(P_hub(u), P_hub(v)) + round({WALK_DISCOMFORT_MULTIPLIER}× ×
-        walk_min) + cross_agency + hop_friction
-      </code>{' '}
-      per hop (cross-agency:{' '}
-      <code>+{CROSS_AGENCY_PENALTY_MIN.openSameRegion}m</code> open same-region,{' '}
-      <code>+{CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass}m</code> gated or
-      fare-class boundary; progressive hop friction:{' '}
-      <code>
-        +{PROGRESSIVE_HOP_FRICTION_MIN.hop1}m / +
-        {PROGRESSIVE_HOP_FRICTION_MIN.hop2}m / +
-        {PROGRESSIVE_HOP_FRICTION_MIN.hop3Plus}m
-      </code>
-      ; direct rides have <code>P_xfer = 0m</code>). Guaranteed GTFS{' '}
-      <code>transfer_type = 1</code> timed transfers bypass{' '}
-      <code>board_buffer_min</code> when <code>wait ≥ 0</code> and reduce{' '}
-      <code>P_hub</code> by <code>-{timedReductionPct}%</code> (floor{' '}
-      <code>{TIMED_TRANSFER_POLICY.hubPenaltyFloorMin}m</code>).
+
+    <div class="spec-eq-group">
+      <p class="spec-copy">
+        <strong>
+          Station-Size, Walk Discomfort &amp; Hop Friction (
+          <Fragment set:html={texPxfer} />
+          ):
+        </strong>{' '}
+        Same-feed in-station transfers add a hub complexity penalty keyed to
+        distinct services calling at the interchange:{' '}
+        {HUB_PENALTY_TIERS.map((tier, i) => (
+          <>
+            {i > 0 ? ', ' : ''}
+            <code>
+              {tier.label} → {tier.penaltyMin}m
+            </code>
+          </>
+        ))}
+        . Cross-agency offsets add{' '}
+        <code>+{CROSS_AGENCY_PENALTY_MIN.openSameRegion}m</code> (open
+        same-region) or{' '}
+        <code>+{CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass}m</code> (gated or
+        fare-class boundary); progressive hop friction adds{' '}
+        <code>
+          +{PROGRESSIVE_HOP_FRICTION_MIN.hop1}m / +
+          {PROGRESSIVE_HOP_FRICTION_MIN.hop2}m / +
+          {PROGRESSIVE_HOP_FRICTION_MIN.hop3Plus}m
+        </code>
+        ; direct rides have <code>P_xfer = 0m</code>. Guaranteed GTFS{' '}
+        <code>transfer_type = 1</code> timed transfers bypass{' '}
+        <code>board_buffer_min</code> when <code>wait ≥ 0</code> and reduce{' '}
+        <code>P_hub</code> by <code>-{timedReductionPct}%</code> (floor{' '}
+        <code>{TIMED_TRANSFER_POLICY.hubPenaltyFloorMin}m</code>).
+      </p>
+      <Fragment set:html={eqTransferPenalty} />
     </div>
-    <div>
-      <strong>3-Layer Walkable Transfer Graph &amp; Eligibility Caps:</strong>{' '}
-      Cross-agency links combine curated overrides (up to{' '}
-      <code>{WALK_TIME_MODEL.curatedCapMin}m</code>), co-located station
-      complexes, and spatial-grid footpaths with{' '}
-      <code>
-        walk_min = ceil({WALK_TIME_MODEL.baseMin} + {WALK_TIME_MODEL.circuity} ×
-        dist_m / {WALK_TIME_MODEL.speedMPerMin})
-      </code>{' '}
-      (capped at <code>{WALK_TIME_MODEL.ordinaryCapMin}m</code> for ordinary
-      stops, <code>{WALK_TIME_MODEL.majorHubCapMin}m</code> between major rail
-      hubs). Per-trip eligibility requires{' '}
-      <code>walk_min ≤ {WALK_CAP_MIN.streetWalkUrban}m</code> for Urban (
-      <code>{WALK_CAP_MIN.sameComplexUrbanRegional}m</code> within same
-      complex), <code>≤ {WALK_CAP_MIN.streetWalkRegional}m</code> for Regional,
-      and <code>≤ {WALK_CAP_MIN.streetWalkInterCityLongDistance}m</code> for
-      Inter-City and Long-Distance.
+
+    <div class="spec-eq-group">
+      <p class="spec-copy">
+        <strong>3-Layer Walkable Transfer Graph &amp; Eligibility Caps:</strong>{' '}
+        Cross-agency links combine curated overrides (up to{' '}
+        <code>{WALK_TIME_MODEL.curatedCapMin}m</code>), co-located station
+        complexes, and spatial-grid footpaths (capped at{' '}
+        <code>{WALK_TIME_MODEL.ordinaryCapMin}m</code> ordinary,{' '}
+        <code>{WALK_TIME_MODEL.majorHubCapMin}m</code> major rail hubs).
+        Per-trip eligibility requires{' '}
+        <code>walk_min ≤ {WALK_CAP_MIN.streetWalkUrban}m</code> for Urban (
+        <code>{WALK_CAP_MIN.sameComplexUrbanRegional}m</code> within same
+        complex), <code>≤ {WALK_CAP_MIN.streetWalkRegional}m</code> for
+        Regional, and{' '}
+        <code>≤ {WALK_CAP_MIN.streetWalkInterCityLongDistance}m</code> for
+        Inter-City and Long-Distance.
+      </p>
+      <Fragment set:html={eqWalkTime} />
     </div>
-    <div>
-      <strong>
-        Tier-Scaled Boarding, Slack &amp; Missed-Connection Risk (Range-RAPTOR):
-      </strong>{' '}
-      Schedules normalize per feed to UTC before connecting across time zones,
-      converting origin departures back to origin local clock time. A connection
-      requires <code>min_gap ≤ wait ≤ min_gap + max_slack</code>, where{' '}
-      <code>min_gap = max(walk_min, board_buf)</code> (
-      <code>{BOARD_BUFFER_MIN.Urban}m</code> Urban,{' '}
-      <code>
-        {BOARD_BUFFER_MIN.RegionalSameFeed}m/
-        {BOARD_BUFFER_MIN.RegionalCrossFeed}m
-      </code>{' '}
-      Regional, <code>{BOARD_BUFFER_MIN.InterCity}m</code> Inter-City,{' '}
-      <code>{BOARD_BUFFER_MIN.LongDistance}m</code> Long-Distance;
-      reserved-intercity default minimum guaranteed connection{' '}
-      <code>{RESERVED_INTERCITY_DEFAULTS.amtrakIntercityMinConnMin}m</code>{' '}
-      Amtrak,{' '}
-      <code>
-        {RESERVED_INTERCITY_DEFAULTS.amtrakLongDistanceToNecMinConnMin}m
-      </code>{' '}
-      LD→NEC, <code>{RESERVED_INTERCITY_DEFAULTS.viaRailHubMinConnMin}m</code>{' '}
-      VIA Rail) and <code>max_slack = max(slack_prev, slack_next)</code> (
-      <code>{MAX_SLACK_MIN.Urban}m</code> Urban,{' '}
-      <code>{MAX_SLACK_MIN.Regional}m</code> Regional,{' '}
-      <code>{MAX_SLACK_MIN.InterCity}m</code> Inter-City,{' '}
-      <code>{MAX_SLACK_MIN.LongDistance}m</code> Long-Distance). Unguaranteed
-      tight connections with{' '}
-      <code>wait &lt; {MISSED_CONNECTION_RISK.waitThresholdMin}m</code> onto
-      legs with{' '}
-      <code>H_next &gt; {MISSED_CONNECTION_RISK.nextHeadwayThresholdMin}m</code>{' '}
-      add{' '}
-      <code>
-        min({MISSED_CONNECTION_RISK.maxPenaltyMin},{' '}
-        {MISSED_CONNECTION_RISK.headwayFactor} × H_next × (
-        {MISSED_CONNECTION_RISK.waitThresholdMin} − wait) /{' '}
-        {MISSED_CONNECTION_RISK.waitThresholdMin})
-      </code>
-      . Max transfers scale by tier (
-      <code>
-        {MAX_TRANSFERS_BY_TIER.Urban} / {MAX_TRANSFERS_BY_TIER.Regional} /{' '}
-        {MAX_TRANSFERS_BY_TIER['Inter-City']} /{' '}
-        {MAX_TRANSFERS_BY_TIER['Long-Distance']}
-      </code>
-      , with a <code>{DAY_HORIZON_BY_TIER['Long-Distance']}</code>-day horizon
-      for Long-Distance).
+
+    <div class="spec-eq-group">
+      <p class="spec-copy">
+        <strong>
+          Tier-Scaled Boarding, Slack &amp; Missed-Connection Risk
+          (Range-RAPTOR):
+        </strong>{' '}
+        Schedules normalize per feed to UTC before connecting across time zones,
+        converting origin departures back to origin local clock time. A
+        connection requires <code>min_gap ≤ wait ≤ min_gap + max_slack</code>,
+        where <code>min_gap = max(walk_min, board_buf)</code> (
+        <code>{BOARD_BUFFER_MIN.Urban}m</code> Urban,{' '}
+        <code>
+          {BOARD_BUFFER_MIN.RegionalSameFeed}m/
+          {BOARD_BUFFER_MIN.RegionalCrossFeed}m
+        </code>{' '}
+        Regional, <code>{BOARD_BUFFER_MIN.InterCity}m</code> Inter-City,{' '}
+        <code>{BOARD_BUFFER_MIN.LongDistance}m</code> Long-Distance;
+        reserved-intercity defaults{' '}
+        <code>{RESERVED_INTERCITY_DEFAULTS.amtrakIntercityMinConnMin}m</code>{' '}
+        Amtrak,{' '}
+        <code>
+          {RESERVED_INTERCITY_DEFAULTS.amtrakLongDistanceToNecMinConnMin}m
+        </code>{' '}
+        LD→NEC, <code>{RESERVED_INTERCITY_DEFAULTS.viaRailHubMinConnMin}m</code>{' '}
+        VIA Rail) and <code>max_slack = max(slack_prev, slack_next)</code> (
+        <code>{MAX_SLACK_MIN.Urban}m</code> /{' '}
+        <code>{MAX_SLACK_MIN.Regional}m</code> /{' '}
+        <code>{MAX_SLACK_MIN.InterCity}m</code> /{' '}
+        <code>{MAX_SLACK_MIN.LongDistance}m</code>). Unguaranteed tight
+        connections with{' '}
+        <code>wait &lt; {MISSED_CONNECTION_RISK.waitThresholdMin}m</code> onto
+        legs with{' '}
+        <code>
+          H_next &gt; {MISSED_CONNECTION_RISK.nextHeadwayThresholdMin}m
+        </code>{' '}
+        add risk penalty below. Max transfers scale by tier (
+        <code>
+          {MAX_TRANSFERS_BY_TIER.Urban} / {MAX_TRANSFERS_BY_TIER.Regional} /{' '}
+          {MAX_TRANSFERS_BY_TIER['Inter-City']} /{' '}
+          {MAX_TRANSFERS_BY_TIER['Long-Distance']}
+        </code>
+        , with a <code>{DAY_HORIZON_BY_TIER['Long-Distance']}</code>-day horizon
+        for Long-Distance).
+      </p>
+      <Fragment set:html={eqMissedConn} />
     </div>
-    <div>
-      <strong>
-        Generalized Pareto Filter &amp; Direct-Dominance Suppression:
-      </strong>{' '}
-      Transfer candidates must satisfy a physical duration cap of{' '}
-      <code>
-        max({DURATION_COMPETITIVENESS_CAP.multiplier} × T_base, T_base +{' '}
-        {DURATION_COMPETITIVENESS_CAP.floorAddMin} min)
-      </code>{' '}
-      relative to the fastest direct (or overall) ride. Compute{' '}
-      <code>eff_arr(i) = arr(i) + Σ P_xfer(i)</code>. Discard departure{' '}
-      <var>a</var> if a later departure <var>b</var> leaves at or after{' '}
-      <var>a</var> (<code>dep(b) ≥ dep(a)</code>) with lower or equal
-      generalized arrival (<code>eff_arr(b) ≤ eff_arr(a)</code>; exact ties
-      prefer direct trains, then earlier physical arrival). When direct-only
-      weekday service already earns <code>WD {directGradesList}</code> and
-      transfers reduce <code>H_eff</code> by less than{' '}
-      <code>{DIRECT_DOMINANCE_SUPPRESSION.minHEffGainMin.toFixed(1)}m</code> (or{' '}
-      <code>{DIRECT_DOMINANCE_SUPPRESSION.minHEffGainPct}%</code>), transfers
-      are suppressed from <code>transferSummary</code> and candidate pooling.
-      Transfer-hub disclosure cues appear when combined service improves by{' '}
-      <code>≥ {TRANSFER_LIFT_BADGE.minGradeLift}</code> letter grade or{' '}
-      <code>≥ {TRANSFER_LIFT_BADGE.minHEffReductionPct}%</code>{' '}
-      <code>H_eff</code> reduction and transfers account for{' '}
-      <code>≥ {TRANSFER_LIFT_BADGE.minTransferSharePct}%</code> of kept
-      departures (or zero direct trips).
+
+    <div class="spec-eq-group">
+      <p class="spec-copy">
+        <strong>
+          Generalized Pareto Filter &amp; Direct-Dominance Suppression:
+        </strong>{' '}
+        Transfer candidates must satisfy physical duration cap{' '}
+        <Fragment set:html={texDurCap} /> relative to the fastest direct (or
+        overall) ride. Compute <Fragment set:html={texEffArr} /> and discard
+        departure <var>a</var> if a later departure <var>b</var> leaves at or
+        after <var>a</var> with lower or equal generalized arrival (ties prefer
+        direct trains, then earlier physical arrival). When direct-only weekday
+        service already earns <code>WD {directGradesList}</code> and transfers
+        reduce <code>H_eff</code> by less than{' '}
+        <code>{DIRECT_DOMINANCE_SUPPRESSION.minHEffGainMin.toFixed(1)}m</code>{' '}
+        (or <code>{DIRECT_DOMINANCE_SUPPRESSION.minHEffGainPct}%</code>),
+        transfers are suppressed from <code>transferSummary</code> and candidate
+        pooling. Transfer-hub disclosure cues appear when combined service
+        improves by <code>≥ {TRANSFER_LIFT_BADGE.minGradeLift}</code> letter
+        grade or <code>≥ {TRANSFER_LIFT_BADGE.minHEffReductionPct}%</code>{' '}
+        <code>H_eff</code> reduction and transfers account for{' '}
+        <code>≥ {TRANSFER_LIFT_BADGE.minTransferSharePct}%</code> of kept
+        departures (or zero direct trips).
+      </p>
     </div>
-    <div>
-      <strong>Squared-Gap Headway:</strong> Excise the contiguous <code>M</code>
-      -minute block minimizing <code>Σ g'ᵢ²</code> on the circle; then{' '}
-      <code>H_eff = (Σ g'ᵢ²) / W</code>.
-    </div>
-    <div>
-      <strong>24/7 Flag (★):</strong> Max unexcised raw 24-hour gap{' '}
-      <code>≤ {ACTIVE_WINDOW_POLICY.starMaxGapUrbanMin} min</code> (Urban) or{' '}
-      <code>≤ {ACTIVE_WINDOW_POLICY.starMaxGapRegionalMin} min</code>{' '}
-      (Regional).
+
+    <div class="spec-eq-group">
+      <p class="spec-copy">
+        <strong>Squared-Gap Headway:</strong> Excise the contiguous{' '}
+        <code>M</code>-minute block minimizing <code>Σ g&prime;ᵢ²</code> on the
+        circle:
+      </p>
+      <Fragment set:html={eqHeadway} />
+      <p class="spec-copy">
+        <strong>24/7 Flag (★):</strong> Max unexcised raw 24-hour gap{' '}
+        <code>≤ {ACTIVE_WINDOW_POLICY.starMaxGapUrbanMin} min</code> (Urban) or{' '}
+        <code>≤ {ACTIVE_WINDOW_POLICY.starMaxGapRegionalMin} min</code>{' '}
+        (Regional).
+      </p>
     </div>
   </div>
 </section>

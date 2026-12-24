@@ -35,7 +35,7 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   const weG = normGrade(opts.we);
   const size = opts.size ?? 'compact';
   const lockup = opts.lockup ?? 'right';
-  const surface = opts.surface === 'dark' ? 'dark' : 'light';
+  const surface = opts.surface;
   const darkSurface = surface === 'dark';
   const condense = opts.condense ?? false;
   const slim = (opts.width ?? 'fixed') !== 'fixed';
@@ -58,7 +58,7 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
     'wg-stamp',
     lockupClass,
     `wg-stamp--${size}`,
-    `wg-stamp--${surface}`,
+    surface ? `wg-stamp--${surface}` : '',
     isCondensed ? 'wg-stamp--condensed' : '',
     slim ? 'wg-stamp--slim' : '',
     labelMode === 'full' ? 'wg-stamp--full-lbl' : 'wg-stamp--short-lbl',

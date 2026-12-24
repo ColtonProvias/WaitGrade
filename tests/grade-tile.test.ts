@@ -145,4 +145,43 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
     expect(dark).toContain('data-surface="dark"');
     expect(dark).not.toContain('style=');
   });
+
+  it('renders single-day stacked grade column when only is wd or we', () => {
+    const wdOnly = renderGradePairHtml({
+      wd: 'B',
+      we: null,
+      only: 'wd',
+      size: 20,
+      condense: true,
+    });
+    expect(wdOnly).toContain('role="group"');
+    expect(wdOnly).toContain('aria-label="Weekday B"');
+    expect(wdOnly).toContain('wg-grade-pair-lbl" aria-hidden="true">Weekday');
+    expect(wdOnly).toContain('grade-tile--20');
+    expect(wdOnly).not.toContain('Weekend');
+    expect(wdOnly).not.toContain('Daily');
+    expect(wdOnly).not.toContain('data-surface=');
+    expect(wdOnly).not.toContain('style=');
+
+    const we247 = renderGradePairHtml({
+      wd: null,
+      we: 'A★',
+      only: 'we',
+      size: 20,
+    });
+    expect(we247).toContain('aria-label="Weekend A 24/7"');
+    expect(we247).toContain('>Weekend<');
+    expect(we247).toContain('grade-tile-underline');
+    expect(we247).not.toContain('Weekday');
+    expect(we247).not.toContain('★');
+
+    const wdNone = renderGradePairHtml({
+      wd: '—',
+      we: 'F',
+      only: 'wd',
+      size: 20,
+    });
+    expect(wdNone).toContain('aria-label="Weekday No service"');
+    expect(wdNone).toContain('is-empty');
+  });
 });

@@ -40,6 +40,11 @@ function formatGradeSummary(dist: GradeDistribution): string {
 >
   <div class="page-wrap page-wrap--explore">
     <div class="container-wide page-stack page-stack--lg">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">Agencies</span>
+      </nav>
       <header class="agencies-hero">
         <div class="page-kicker page-kicker--spec">
           SUPPORTED AGENCIES &amp; DATA SOURCES
@@ -52,33 +57,6 @@ function formatGradeSummary(dist: GradeDistribution): string {
           rail, metro, light rail, BRT, and ferry lines are included or
           excluded, schedule snapshot dates, and official GTFS provenance.
         </p>
-
-        <div class="agencies-summary-bar" aria-label="Coverage totals">
-          <div class="web-card agencies-summary-item">
-            <span class="mono agencies-summary-num">
-              {data.totals.metroCount}
-            </span>
-            <span class="agencies-summary-label">North American Metros</span>
-          </div>
-          <div class="web-card agencies-summary-item">
-            <span class="mono agencies-summary-num">
-              {data.totals.feedCount}
-            </span>
-            <span class="agencies-summary-label">Agency Schedules</span>
-          </div>
-          <div class="web-card agencies-summary-item">
-            <span class="mono agencies-summary-num">
-              {data.totals.curatedCount}
-            </span>
-            <span class="agencies-summary-label">Curated Benchmark</span>
-          </div>
-          <div class="web-card agencies-summary-item">
-            <span class="mono agencies-summary-num">
-              {data.totals.stationCount.toLocaleString()}
-            </span>
-            <span class="agencies-summary-label">Stations</span>
-          </div>
-        </div>
       </header>
 
       <section
@@ -416,41 +394,17 @@ function formatGradeSummary(dist: GradeDistribution): string {
         aria-labelledby="terms-heading"
       >
         <h2 id="terms-heading" class="spec-h2">
-          Machine-Readable APIs, Terms &amp; Open Licensing
+          Terms, Disclaimers &amp; Open Licensing
         </h2>
         <p class="spec-copy">
-          WaitGrade source code is released under the{' '}
-          <strong>MIT License</strong>; Specification v{SPEC_VERSION} and brand
-          assets under <strong>CC BY 4.0</strong>; bundled Atkinson Hyperlegible
-          typefaces under <strong>SIL OFL 1.1</strong>. Upstream transit agency
-          GTFS schedules remain the property of their publishing agencies under
-          their respective licenses linked above.
+          Schedule caveats, project independence, reuse licenses (MIT, CC BY
+          4.0, SIL OFL 1.1, and upstream GTFS terms), and machine-readable API
+          links live on{' '}
+          <a href="/terms" class="link">
+            Terms &amp; Disclaimers <span aria-hidden="true">→</span>
+          </a>
+          .
         </p>
-        <div class="agencies-api-links mono">
-          <a href="/api/v1/agencies" class="link">
-            /api/v1/agencies
-          </a>
-          <span aria-hidden="true">·</span>
-          <a href="/api/v1/changes" class="link">
-            /api/v1/changes
-          </a>
-          <span aria-hidden="true">·</span>
-          <a href="/changes.xml" class="link">
-            /changes.xml
-          </a>
-          <span aria-hidden="true">·</span>
-          <a href="/api/v1/sources" class="link">
-            /api/v1/sources
-          </a>
-          <span aria-hidden="true">·</span>
-          <a href="/api/v1/stations" class="link">
-            /api/v1/stations
-          </a>
-          <span aria-hidden="true">·</span>
-          <a href="/spec" class="link">
-            /spec
-          </a>
-        </div>
       </section>
     </div>
   </div>

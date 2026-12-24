@@ -272,6 +272,8 @@ jobs:
               "agencies/index.html",
               "location/usoak/index.html",
               "about/index.html",
+              "methodology/index.html",
+              "terms/index.html",
               "spec/index.html",
               "design/index.html",
               "explore/index.html",

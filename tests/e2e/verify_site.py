@@ -202,6 +202,8 @@ def run_http_smoke(base_url: str) -> None:
     html_routes = [
         "/",
         "/about",
+        "/methodology",
+        "/terms",
         "/spec",
         "/agencies",
         "/agency/caltrain",
@@ -384,6 +386,12 @@ def run_http_smoke(base_url: str) -> None:
     assert "Sitemap:" in rob_text and "/sitemap.xml" in rob_text, (
         f"Expected Sitemap directive in /robots.txt: {rob_text!r}"
     )
+
+    sm_code, _, sm_body = fetch(f"{base_url}/sitemap.xml")
+    assert sm_code == 200, f"Expected 200 for /sitemap.xml, got {sm_code}"
+    sm_text = sm_body.decode("utf-8")
+    for sm_route in ("/methodology", "/terms"):
+        assert sm_route in sm_text, f"Missing {sm_route} in /sitemap.xml"
 
     caltrain_uuid, mlbr_uuid = verify_entity_routes(
         base_url, fetch, fetch_no_redirect, _load_compiled_resolvers
@@ -807,6 +815,11 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
         "/explore",
         "/station/ussfo-mlbr",
         "/trip/ussfo-embr/ussfo-daly",
+        "/about",
+        "/methodology",
+        "/terms",
+        "/spec",
+        "/agencies",
         "/changes",
         "/design",
     ]:
@@ -820,7 +833,30 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
         assert page.locator("main h2").count() >= 1, (
             f"Expected at least one <h2> heading inside <main> on {route}"
         )
+        if route != "/":
+            crumb = page.locator('nav.crumb[aria-label="Breadcrumb"]')
+            assert crumb.count() == 1, f"Missing crumb on {route}"
         if route == "/":
+            nav = page.locator(".calm-nav-links .calm-nav-link")
+            nav_labels = [t.strip() for t in nav.all_inner_texts()]
+            assert nav_labels == ["Stations", "Agencies"], nav_labels
+            theme_btn = page.locator("header button[aria-label*='theme' i]")
+            assert theme_btn.count() == 0, "Unexpected theme toggle"
+            footer_links = page.locator(".site-footer-links a")
+            footer_labels = [t.strip() for t in footer_links.all_inner_texts()]
+            for label in (
+                "Stations",
+                "Agencies",
+                "About",
+                "Methodology",
+                "Full Spec",
+                "Recent Changes",
+                "Badge Generator",
+            ):
+                assert label in footer_labels, f"Missing footer {label!r}"
+            disc = page.locator(".site-footer-disclaimer")
+            assert disc.locator('a[href="/terms"]').count() == 1
+            assert disc.locator('a[href="/agencies#terms"]').count() == 0
             footer_sr = page.locator(
                 'footer a[target="_blank"] .sr-only'
             ).all_inner_texts()
@@ -832,13 +868,13 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
                 page.locator('nav[aria-label="Browse by city"]').count() == 1
             ), "Missing <nav aria-label='Browse by city'> on /explore"
 
-    page.goto(f"{base_url}/about", wait_until="networkidle")
-    about_regions = page.locator('[role="region"][tabindex="0"] table')
-    assert about_regions.count() >= 2, (
-        "Expected keyboard-scrollable role=region tables on /about"
+    page.goto(f"{base_url}/methodology", wait_until="networkidle")
+    meth_regions = page.locator('[role="region"][tabindex="0"] table')
+    assert meth_regions.count() >= 2, (
+        "Expected keyboard-scrollable role=region tables on /methodology"
     )
     assert page.locator("table caption.sr-only").count() >= 2, (
-        "Expected <caption> elements on /about tables"
+        "Expected <caption> elements on /methodology tables"
     )
     th_missing_scope = page.evaluate(
         """() => Array.from(document.querySelectorAll('table thead th')).filter(
@@ -846,7 +882,7 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
         ).length"""
     )
     assert th_missing_scope == 0, (
-        "Found <thead><th> missing scope='col' on /about"
+        "Found <thead><th> missing scope='col' on /methodology"
     )
     bad_example_rows = page.evaluate(
         """() => Array.from(
@@ -858,6 +894,18 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.goto(f"{base_url}/spec", wait_until="networkidle")
+    assert page.locator(".katex").count() >= 1, (
+        "Expected build-time KaTeX .katex elements on /spec"
+    )
+    assert page.locator("math").count() >= 1, (
+        "Expected MathML <math> elements on /spec"
+    )
+    assert page.locator(".web-card").count() == 0, (
+        "Expected editorial /spec with zero .web-card wrappers"
+    )
+    assert page.locator("script").count() == 0, (
+        "Expected zero <script> tags on pure zero-JS /spec"
+    )
     assert page.locator('[role="region"][tabindex="0"] table').count() >= 1, (
         "Missing scrollable role=region table on /spec"
     )
@@ -905,6 +953,8 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         "/location/usoak",
         "/trip/ussfo-embr/ussfo-daly",
         "/about",
+        "/methodology",
+        "/terms",
         "/spec",
         "/agencies",
         "/agency/caltrain",
@@ -915,7 +965,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         page.goto(f"{base_url}{route}", wait_until="networkidle")
         run_axe_checks(page, f"route {route}")
 
-    # Open combobox states on Home (empty focus + typed query + Near Me tab)
+    # Open combobox states on Home (empty focus + typed query + unified tab)
     page.goto(f"{base_url}/", wait_until="networkidle")
     orig = page.locator("#lookup-origin")
     orig.click()
@@ -928,9 +978,9 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
         "#lookup-origin-list button[role='option']", timeout=10000
     )
     run_axe_checks(page, "Home open typed combobox")
-    page.get_by_role("tab", name="Near Me", exact=True).click()
-    page.wait_for_selector("#lookup-near", timeout=10000)
-    run_axe_checks(page, "Home Near Me tab")
+    page.locator("#tl-tab-station").click()
+    page.wait_for_selector("#lookup-unified", timeout=10000)
+    run_axe_checks(page, "Home Station or place tab")
 
     # Station page with expanded line card + Share drawer
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
@@ -996,25 +1046,25 @@ def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
     page.wait_for_selector(".lookup-popover", timeout=5000)
     page.get_by_role("tab", name="Trip", exact=True).focus()
     page.keyboard.press("ArrowRight")
-    station_tab = page.get_by_role("tab", name="Station", exact=True)
+    station_tab = page.locator("#tl-tab-station")
     assert station_tab.get_attribute("aria-selected") == "true", (
-        "ArrowRight on Trip tab should activate Station tab"
+        "ArrowRight on Trip tab should activate Station or place tab"
     )
     assert page.locator("#lookup-dest").count() == 0, (
-        "Station tab should hide dest field and clear destOpen"
+        "Unified tab should hide dest field and clear destOpen"
     )
     assert page.locator('.lookup-error[role="alert"]').count() == 0, (
         "ArrowRight tab switch should clear submitError"
     )
-    orig.fill("Embarcadero")
-    assert page.locator('button[aria-label="Clear station"]').count() == 1, (
-        "Expected mode-aware 'Clear station' label on Station tab"
-    )
+    page.locator("#lookup-unified").fill("Embarcadero")
+    assert (
+        page.locator('button[aria-label="Clear station or place"]').count() == 1
+    ), "Expected 'Clear station or place' label on unified tab"
 
-    page.get_by_role("tab", name="Station", exact=True).focus()
+    station_tab.focus()
     page.keyboard.press("ArrowLeft")
     assert page.locator("#lookup-dest").count() == 1, (
-        "ArrowLeft on Station tab should return to Trip tab"
+        "ArrowLeft on Station or place tab should return to Trip tab"
     )
     assert (
         page.locator('button[aria-label="Clear origin station"]').count() == 1
@@ -1266,6 +1316,8 @@ def verify_mobile_and_forced_colors(
         "/location/usoak",
         "/design",
         "/about",
+        "/methodology",
+        "/terms",
         "/agencies",
         "/agency/caltrain",
         "/line/caltrain/mainline",
@@ -1318,11 +1370,9 @@ def verify_mobile_and_forced_colors(
                         '.bp-checkbox-label',
                         '.share-condense-label',
                         '.share-civic-link',
-                        '.sim-preset-btn',
                         '.calm-nav-brand',
                         '.calm-nav-link',
                         '.site-footer-links a',
-                        '.trip-footer-links a',
                         '.crumb a',
                         '.about-drawer-links a',
                         '.agency-links a',
@@ -1330,7 +1380,6 @@ def verify_mobile_and_forced_colors(
                         '.agency-action-btn',
                         '.agency-line-title',
                         '.agency-report-sources-links a',
-                        '.agencies-api-links a',
                         '.about-tier-link',
                         '.station-city-link',
                         '.explore-city-chip',
@@ -1351,7 +1400,6 @@ def verify_mobile_and_forced_colors(
                         '.line-stop-link',
                         '.soft-chip.chip-action',
                         '.link.empty-link',
-                        '.scale-freshness-link',
                         'a.change-pill',
                         '.pin-btn',
                         '.quick-action-btn',
@@ -1682,17 +1730,15 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         page: Active Playwright page instance.
         base_url: Base origin of the running WaitGrade server.
     """
-    # 1. Home: 10-metro scope, empty inputs, hatched — tile, ambiguity & pills
+    # 1. Home: hero subtitle, empty inputs, hatched — tile, ambiguity & pills
     page.goto(f"{base_url}/", wait_until="networkidle")
     home_text = page.inner_text("body")
-    assert "North American metros" in home_text, (
-        "Expected North American metros copy on /"
+    hero_sub = page.locator(".hero-subtitle").inner_text()
+    assert "Honest A\u2013F wait grades" in hero_sub, (
+        f"Expected Wave C hero subtitle prefix, got {hero_sub!r}"
     )
-    assert "agency schedules" in home_text, (
-        "Expected dynamic agency schedules copy on /"
-    )
-    assert "excluding local buses" in home_text.lower(), (
-        "Expected local bus exclusion scope note on /"
+    assert "rapid bus, and ferry schedules" in hero_sub, (
+        f"Expected Wave C hero subtitle modes, got {hero_sub!r}"
     )
     orig_input = page.locator("#lookup-origin")
     dest_input = page.locator("#lookup-dest")
@@ -1736,7 +1782,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     orig_input.press("Escape")
 
     assert page.locator(".lookup-example-chip").count() == 0, (
-        "Home examples were intentionally dropped"
+        "Home example trips strip was removed"
     )
     assert page.locator("#lookup-origin").is_visible()
     assert page.locator("#lookup-dest").is_visible()
@@ -1813,45 +1859,25 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert "~2\u00d7 avg wait" in symbol_key, symbol_key
     assert "\u00bd" not in symbol_key, symbol_key
     explain_title = page.locator("h3.trip-explain-title")
-    page.get_by_role("button", name="Saturday", exact=True).click()
+    sched_group = page.get_by_role("group", name="Schedule day")
+    sched_group.get_by_role("button", name="Saturday", exact=True).click()
     assert explain_title.inner_text().startswith("Why Weekend"), (
         "Expected explainer to sync to WE when Saturday is selected"
     )
-    sched_group = page.get_by_role("group", name="Schedule day")
     sched_group.get_by_role("button", name="Weekday", exact=True).click()
     assert explain_title.inner_text().startswith("Why Weekday")
 
-    target_details = page.locator("details.planner-target-details")
-    assert target_details.count() == 1, (
-        "Expected collapsible What-If Schedule Simulator block"
-    )
-    assert target_details.get_attribute("open") is None, (
-        "What-If Schedule Simulator should be collapsed by default"
-    )
-    target_summary = page.locator("summary.planner-target-summary")
-    assert "What-If Schedule Simulator" in target_summary.inner_text(), (
-        "Expected 'What-If Schedule Simulator' in .planner-target-summary"
-    )
-    target_summary.click()
-    assert target_details.get_attribute("open") is not None, (
-        "What-If Schedule Simulator should expand when clicked"
+    assert page.locator("details.planner-target-details").count() == 0, (
+        "What-If Schedule Simulator should be removed in Wave C"
     )
     assert page.locator(".trip-explain-block a[href]").count() == 0, (
         "Expected zero advocacy/comment links inside .trip-explain-block"
     )
-
-    main_box = page.locator(".trip-header-main").bounding_box()
-    badge_box = page.locator(".trip-header-badge").bounding_box()
-    assert main_box is not None and badge_box is not None, (
-        "Expected .trip-header-main and .trip-header-badge bounding boxes"
+    assert page.locator(".trip-hero-tiles-btn").is_visible(), (
+        "Expected visible interactive hero grade tiles button"
     )
-    assert badge_box["x"] >= main_box["x"] + main_box["width"] - 2, (
-        f"Overall grade badge should stay right-aligned: "
-        f"{badge_box} vs {main_box}"
-    )
-    assert badge_box["y"] < main_box["y"] + main_box["height"], (
-        f"Overall grade badge should stay aligned with header row: "
-        f"{badge_box} vs {main_box}"
+    assert 2 <= page.locator("#next-grade-steps li").count() <= 3, (
+        "Expected 2-3 quantified next-grade bullets on trip page"
     )
 
     assert page.locator(".trip-card-footer button.trip-csv-btn").count() == 0
@@ -2193,20 +2219,14 @@ def verify_changes_page(
         base_url: Base origin of the running WaitGrade server.
         browser: Active Playwright Chromium browser for isolated mock contexts.
     """
-    # Cross-site hooks on / and /agencies
-    page.goto(f"{base_url}/", wait_until="networkidle")
-    freshness = page.locator('a.scale-freshness-link[href="/changes"]')
-    assert freshness.count() == 1, "Missing Home freshness pulse link"
-    assert "Verified" in freshness.inner_text()
-
-    page.goto(f"{base_url}/agencies", wait_until="networkidle")
+    # Cross-site hooks on /terms
+    page.goto(f"{base_url}/terms", wait_until="networkidle")
     assert (
-        page.locator('.agencies-api-links a[href="/api/v1/changes"]').count()
-        == 1
-    ), "Missing /api/v1/changes link on /agencies"
+        page.locator('.terms-api-links a[href="/api/v1/changes"]').count() == 1
+    ), "Missing /api/v1/changes link on /terms"
     assert (
-        page.locator('.agencies-api-links a[href="/changes.xml"]').count() == 1
-    ), "Missing /changes.xml link on /agencies"
+        page.locator('.terms-api-links a[href="/changes.xml"]').count() == 1
+    ), "Missing /changes.xml link on /terms"
 
     # Real baseline /changes page (quiet-week or active state)
     page.goto(f"{base_url}/changes", wait_until="networkidle")
@@ -2429,7 +2449,7 @@ def verify_wave7_civic_and_simulator(
         "/station/ussfo-mlbr",
     )
 
-    # 2. Wave 7 ?sim=we:match + baseline immutability + 1-page Letter PDF
+    # 2. Wave C Trip: canonical agency link, math dialog, next-grade steps, PDF
     trip_path = "/trip/ussjc-rdw/ussjc-mtv"
     page.goto(f"{base_url}{trip_path}", wait_until="networkidle")
     assert page.locator(".trip-explain-block .share-civic-link").count() == 0
@@ -2437,6 +2457,37 @@ def verify_wave7_civic_and_simulator(
     assert page.locator(".trip-explain-block a[href]").count() == 0, (
         "Expected zero advocacy/comment links inside .trip-explain-block"
     )
+    assert page.locator("#what-if-simulator").count() == 0
+    assert page.locator("details.planner-target-details").count() == 0
+    assert page.locator(".sim-stage").count() == 0
+    assert page.locator(".trip-footer-links").count() == 0
+    assert "Compare Nearby Trips" not in page.inner_text("main")
+
+    agency_hrefs = page.evaluate(
+        """() => Array.from(
+            document.querySelectorAll('.trip-header-meta a[href^="/agency/"]')
+        ).map((a) => a.getAttribute('href') || '')"""
+    )
+    assert agency_hrefs, f"Expected canonical /agency/ link on {trip_path}"
+    for href in agency_hrefs:
+        slug = href.removeprefix("/agency/").split("?")[0]
+        assert _CANONICAL_ID_RE.match(slug), (
+            f"Expected canonical 26-char agency ID, got {href!r}"
+        )
+
+    steps_count = page.locator("#next-grade-steps li").count()
+    assert 2 <= steps_count <= 3, (
+        f"Expected 2-3 #next-grade-steps li bullets, got {steps_count}"
+    )
+
+    tiles_btn = page.locator(".trip-hero-tiles-btn")
+    assert tiles_btn.is_visible(), "Expected visible .trip-hero-tiles-btn"
+    tiles_btn.click()
+    math_dialog = page.locator("dialog.trip-math-dialog")
+    sync_api.expect(math_dialog).to_be_visible()
+    run_axe_checks(page, "Trip math dialog open")
+    page.keyboard.press("Escape")
+    sync_api.expect(math_dialog).to_be_hidden()
 
     drawer_summary = page.locator('summary:has-text("Cite, Share, & Act")')
     drawer_summary.click()
@@ -2456,91 +2507,25 @@ def verify_wave7_civic_and_simulator(
     )
     _assert_print_brief_provenance(page, f"baseline {trip_path}")
 
-    baseline_badge_html = page.locator(".trip-header-badge").inner_html()
-    baseline_tiles_text = page.locator(".trip-split-tiles").inner_text()
-
-    page.locator("summary.planner-target-summary").click()
-    match_radio = page.get_by_role("radio", name="Match Weekday")
-    if match_radio.count() == 0:
-        page.locator(".trip-explain-block").get_by_role(
-            "button", name="Weekend", exact=True
-        ).click()
-    match_radio.wait_for(state="visible", timeout=10000)
-    match_radio.click()
-
-    page.wait_for_function(
-        "window.location.search.includes('sim=we%3Amatch') || "
-        "window.location.search.includes('sim=we:match')",
-        timeout=10000,
-    )
-    page.wait_for_selector(".sim-stage", timeout=10000)
-    assert page.locator(".sim-stage").is_visible(), (
-        "Expected visible .sim-stage after selecting Match Weekday"
-    )
-    assert page.locator(".trip-header-badge").inner_html() == (
-        baseline_badge_html
-    ), "Simulator altered baseline .trip-header-badge HTML"
-    assert page.locator(".trip-split-tiles").inner_text() == (
-        baseline_tiles_text
-    ), "Simulator altered baseline .trip-split-tiles text"
-    assert page.locator(".trip-explain-block a[href]").count() == 0, (
-        "Expected zero advocacy/comment links inside active .trip-explain-block"
-    )
-
-    # 3. Reload ?sim=we:match -> auto-open, axe, 1-page Letter PDF, 320px
-    sim_url = f"{base_url}{trip_path}?sim=we:match"
-    page.goto(sim_url, wait_until="networkidle")
-    target_details = page.locator("details.planner-target-details")
-    assert target_details.get_attribute("open") is not None, (
-        "Expected .planner-target-details to auto-open for ?sim=we:match"
-    )
-    page.wait_for_selector(".sim-stage", timeout=10000)
-    assert page.locator(".sim-stage").is_visible(), (
-        "Expected visible .sim-stage on ?sim=we:match reload"
-    )
-    run_axe_checks(page, "Trip ?sim=we:match simulator")
-
-    pdf_bytes = page.pdf(format="Letter")
-    page_count = _count_pdf_pages(pdf_bytes)
-    assert page_count == 1, (
-        f"Expected 1-page Letter PDF for ?sim=we:match, got {page_count}"
-    )
-    _assert_print_brief_provenance(page, f"{trip_path}?sim=we:match")
-
-    page.locator(".trip-explain-block").get_by_role(
-        "button", name="Weekday", exact=True
-    ).click()
-    page.wait_for_function(
-        "!window.location.search.includes('sim=')",
-        timeout=10000,
-    )
-    baseline_radio = page.locator(".sim-preset-group").get_by_role(
-        "radio", name="Baseline"
-    )
-    sync_api.expect(baseline_radio).to_have_attribute("aria-checked", "true")
-
     mob_ctx = browser.new_context(
         viewport={"width": 320, "height": 800},
         has_touch=True,
     )
     mob_page = mob_ctx.new_page()
     _attach_page_error_listeners(mob_page, errors)
-    mob_page.goto(sim_url, wait_until="networkidle")
-    mob_page.wait_for_selector(".sim-stage", timeout=10000)
+    mob_page.goto(f"{base_url}{trip_path}", wait_until="networkidle")
     sw = mob_page.evaluate("document.documentElement.scrollWidth")
     assert sw <= 320, (
-        f"320px horizontal overflow on ?sim=we:match: scrollWidth={sw}"
+        f"320px horizontal overflow on {trip_path}: scrollWidth={sw}"
     )
     mob_page.locator('summary:has-text("Cite, Share, & Act")').click()
     mob_page.wait_for_selector(".share-civic-grid", timeout=10000)
     sw_open = mob_page.evaluate("document.documentElement.scrollWidth")
     assert sw_open <= 320, (
-        f"320px overflow with share drawer on ?sim=we:match: {sw_open}"
+        f"320px overflow with share drawer on {trip_path}: {sw_open}"
     )
     bad_wave7_targets = mob_page.evaluate(
-        """() => Array.from(
-            document.querySelectorAll('.sim-preset-btn, .share-civic-link')
-        )
+        """() => Array.from(document.querySelectorAll('.share-civic-link'))
             .map((el) => {
                 const r = el.getBoundingClientRect();
                 if (r.width === 0 || r.height === 0) return null;
@@ -2585,6 +2570,8 @@ def run_browser_e2e(base_url: str) -> None:
         for route in [
             "/",
             "/about",
+            "/methodology",
+            "/terms",
             "/spec",
             "/agencies",
             "/agency/caltrain",
@@ -2858,23 +2845,23 @@ def run_browser_e2e(base_url: str) -> None:
             "Expected Saturday button to set aria-pressed=true"
         )
 
-        # Station tab on Home -> canonical /station/<mlbr_uuid>
+        # Unified Station or place tab on Home -> canonical /station/<mlbr_uuid>
         page.goto(f"{base_url}/", wait_until="networkidle")
-        page.get_by_role("tab", name="Station", exact=True).click()
+        page.locator("#tl-tab-station").click()
         assert page.locator("#lookup-dest").count() == 0, (
-            "Station tab should hide destination combobox"
+            "Unified tab should hide destination combobox"
         )
-        st_box = page.locator("#lookup-origin")
+        st_box = page.locator("#lookup-unified")
         st_box.click()
         st_box.fill("Millbrae")
-        assert page.locator("#lookup-origin-list .tl-code").count() == 0, (
+        assert page.locator("#lookup-unified-list .tl-code").count() == 0, (
             "Station combobox must not show raw internal codes (#16)"
         )
         page.locator(
-            "#lookup-origin-list button[role='option']",
+            "#lookup-unified-list button[role='option']",
             has_text="Millbrae",
         ).first.click()
-        page.locator("form button[type='submit']").first.click()
+        page.get_by_role("button", name="Open", exact=True).click()
         page.wait_for_function(
             f"window.location.pathname.startsWith('/station/{mlbr_slug}')",
             timeout=15000,
@@ -2987,11 +2974,18 @@ def run_browser_e2e(base_url: str) -> None:
         assert page.locator(f'a[href="/station/{tyo_slug}"]').count() >= 1, (
             f"Missing link from destination station name to /station/{tyo_slug}"
         )
-        compact_bar = page.locator(
-            ".trip-lookup-bar-band .trip-lookup-bar .lookup-form--compact"
-        )
+        compact_bar = page.locator(".trip-lookup-bar .lookup-form--compact")
         assert compact_bar.count() == 1, (
-            "Compact From/To lookup should sit inside .trip-lookup-bar-band"
+            "Compact From/To lookup should render inside .trip-lookup-bar"
+        )
+        bar_in_narrow = page.evaluate(
+            """() => Boolean(
+                document.querySelector('.trip-lookup-bar')
+                    ?.closest('.container-narrow')
+            )"""
+        )
+        assert not bar_in_narrow, (
+            ".trip-lookup-bar must be full-bleed outside .container-narrow"
         )
         assert page.locator(".chart-grade-legend").count() == 1, (
             "Missing frequency chart wait-grade color legend"
@@ -3027,19 +3021,12 @@ def run_browser_e2e(base_url: str) -> None:
         assert page.locator(".trip-journey-transfer-stops").count() == 0, (
             "Unexpected transfer station note on Times Sq -> Union Sq"
         )
-        nyc_main_box = page.locator(".trip-header-main").bounding_box()
-        nyc_badge_box = page.locator(".trip-header-badge").bounding_box()
-        assert nyc_main_box is not None and nyc_badge_box is not None, (
-            "Expected trip header bounding boxes on Times Sq -> Union Sq"
+        nyc_tiles = page.locator(".trip-hero-tiles-btn")
+        assert nyc_tiles.is_visible(), (
+            "Expected visible .trip-hero-tiles-btn on Times Sq -> Union Sq"
         )
-        assert (
-            nyc_badge_box["x"] >= nyc_main_box["x"] + nyc_main_box["width"] - 2
-        ), f"Grade badge dropped on NYC trip: {nyc_badge_box} vs {nyc_main_box}"
-        assert (
-            nyc_badge_box["y"] < nyc_main_box["y"] + nyc_main_box["height"]
-        ), (
-            f"Grade badge pushed down on NYC trip: "
-            f"{nyc_badge_box} vs {nyc_main_box}"
+        assert nyc_tiles.bounding_box() is not None, (
+            "Expected .trip-hero-tiles-btn bounding box on Times Sq -> Union Sq"
         )
         assert page.locator(".trip-explain-block").count() == 1, (
             "Missing .trip-explain-block on Times Sq -> Union Sq"
@@ -3424,7 +3411,7 @@ def verify_wave9_near_and_seo(
     ), "Expected non-featured 'Broadway' from lazy bay-area shard"
     lazy_ctx.close()
 
-    # 2. Near Me tab, roving tablist, lazy geo/index, GPS denial, submit
+    # 2. Unified Station or place tab, lazy geo/index, GPS denial, submit
     geo_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     geo_ctx.add_init_script(
         """() => {
@@ -3451,61 +3438,58 @@ def verify_wave9_near_and_seo(
 
     geo_page.goto(f"{base_url}/", wait_until="networkidle")
     assert not any("/data/v1/geo/" in u for u in geo_urls), (
-        "Geo files must not load before Near Me tab focus/activation"
+        "Geo files must not load before Station or place tab focus/activation"
     )
     trip_tab = geo_page.get_by_role("tab", name="Trip", exact=True)
     trip_tab.focus()
     geo_page.keyboard.press("ArrowRight")
-    geo_page.keyboard.press("ArrowRight")
-    near_tab = geo_page.get_by_role("tab", name="Near Me", exact=True)
-    assert near_tab.get_attribute("aria-selected") == "true", (
-        "ArrowRight twice from Trip tab should activate Near Me tab"
+    station_tab = geo_page.locator("#tl-tab-station")
+    assert station_tab.get_attribute("aria-selected") == "true", (
+        "ArrowRight from Trip tab should activate Station or place tab"
     )
-    geo_page.wait_for_selector("#lookup-near", timeout=10000)
+    geo_page.wait_for_selector("#lookup-unified", timeout=10000)
     geo_page.wait_for_function("() => true", timeout=2000)
-    home_near_text = geo_page.inner_text(".lookup-form")
-    assert "straight-line distance" in home_near_text, home_near_text
-    assert geo_page.locator("#lookup-near").is_visible()
-    assert geo_page.locator(".lookup-gps-btn").is_visible()
+    assert geo_page.locator("#lookup-unified").is_visible()
+    gps_btn = geo_page.locator(".lookup-gps-btn")
+    assert gps_btn.is_visible()
+    assert "Near me" in gps_btn.inner_text()
     assert any("/data/v1/geo/index.json" in u for u in geo_urls), (
-        f"Expected lazy geo/index.json load on Near Me activation: {geo_urls}"
+        f"Expected lazy geo/index.json load on unified tab: {geo_urls}"
     )
 
-    geo_page.locator(".lookup-gps-btn").click()
+    gps_btn.click()
     status_el = geo_page.locator('.lookup-gps-status[role="status"]')
     sync_api.expect(status_el).to_be_visible()
     assert "blocked" in status_el.inner_text().lower(), status_el.inner_text()
     focused_id = geo_page.evaluate("document.activeElement?.id || ''")
-    assert focused_id == "lookup-near", (
-        f"GPS denial should return focus to #lookup-near, got {focused_id!r}"
+    assert focused_id == "lookup-unified", (
+        f"GPS denial should return focus to #lookup-unified, got {focused_id!r}"
     )
 
-    near_box = geo_page.locator("#lookup-near")
-    near_box.fill("Oakland")
+    unified_box = geo_page.locator("#lookup-unified")
+    unified_box.fill("Oakland")
     geo_page.wait_for_selector(
-        "#lookup-near-list button[role='option']", timeout=10000
+        "#lookup-unified-list button[role='option']", timeout=10000
     )
-    oak_first = geo_page.locator("#lookup-near-opt-0").inner_text()
-    assert "Oakland, CA" in oak_first, (
-        f"Expected Oakland, CA ranked #1 for 'Oakland', got {oak_first!r}"
+    oak_text = geo_page.inner_text("#lookup-unified-list")
+    assert "Oakland, CA" in oak_text, (
+        f"Expected Oakland, CA for 'Oakland', got {oak_text!r}"
     )
-    assert "oakland-ca" not in oak_first.lower(), (
-        f"Raw place slug exposed in Near Me dropdown: {oak_first!r}"
+    assert "oakland-ca" not in oak_text.lower(), (
+        f"Raw place slug exposed in unified dropdown: {oak_text!r}"
     )
-    assert "Oaklands, BC" not in geo_page.inner_text("#lookup-near-list"), (
-        "Unexpected Oaklands, BC in Near Me autocomplete"
+    assert "Oaklands, BC" not in oak_text, (
+        "Unexpected Oaklands, BC in unified autocomplete"
     )
 
-    near_box.fill("94110")
+    unified_box.fill("94110")
     geo_page.wait_for_selector(
-        "#lookup-near-list button[role='option']", timeout=10000
+        "#lookup-unified-list button[role='option']", timeout=10000
     )
     geo_page.locator(
-        "#lookup-near-list button[role='option']", has_text="94110"
+        "#lookup-unified-list button[role='option']", has_text="94110"
     ).first.click()
-    geo_page.get_by_role(
-        "button", name="Find Nearby Stations", exact=True
-    ).click()
+    geo_page.get_by_role("button", name="Open", exact=True).click()
     geo_page.wait_for_url("**/near**", timeout=15000)
     geo_page.wait_for_selector(".near-stop-card", timeout=10000)
     near_text = geo_page.inner_text("main")

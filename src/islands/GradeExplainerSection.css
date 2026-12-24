@@ -1,0 +1,81 @@
+.trip-explain-block {
+  border-top: 1px solid var(--wg-hairline);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.trip-explain-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.trip-explain-title-group {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.trip-explain-title {
+  color: var(--ink-strong);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.trip-explain-target {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.trip-improvement-cue {
+  background: var(--bg-subtle);
+  border-left: 3px solid var(--wg-rule);
+  color: var(--ink-body);
+  font-size: 0.8125rem;
+  margin: 10px 0 0;
+  padding: 6px 10px;
+}
+
+.trip-explain-body {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  margin-top: 10px;
+}
+
+.trip-explain-subhead {
+  color: var(--ink-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.trip-explain-list {
+  color: var(--ink-body);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  gap: 4px;
+  line-height: 1.45;
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media print {
+  .trip-explain-block {
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+
+  .trip-explain-body {
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 4px;
+  }
+}

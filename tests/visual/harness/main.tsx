@@ -16,11 +16,6 @@ import {
 } from '../../../src/core/grade-explain.js';
 import type {CivicSubmissionLink} from '../../../src/core/types.js';
 import {
-  parseSimParam,
-  simulateSchedule,
-  type SimSpec,
-} from '../../../src/core/what-if.js';
-import {
   renderBadgeHtml,
   renderBadgeSvg,
   type BadgeLockup,
@@ -86,29 +81,13 @@ function noop(): void {}
 
 function InteractiveGradeExplainer() {
   const [day, setDay] = useState<ExplainDayMode>('weekday');
-  const [simSpec, setSimSpec] = useState<SimSpec | null>(() => {
-    if (typeof window === 'undefined') {
-      return null;
-    }
-    return parseSimParam(
-      new URLSearchParams(window.location.search).get('sim'),
-    );
-  });
   const trip = VISUAL_TRIPS['ussfo-embr__ussfo-daly'];
   const explanation = explainTripGrade(trip, trip.combined, day);
-  const simResult = simSpec
-    ? simulateSchedule(trip, trip.combined, simSpec)
-    : null;
   return (
     <GradeExplainerSection
       explanation={explanation}
       explainDay={day}
       onChangeDay={setDay}
-      trip={trip}
-      activeTier={trip.combined}
-      activeSim={simSpec}
-      simResult={simResult}
-      onSelectSim={setSimSpec}
     />
   );
 }
@@ -414,6 +393,7 @@ function renderCase(caseId: string, dropdown: boolean) {
             trips={VISUAL_LOOKUP_TRIPS}
             feedGraph={VISUAL_SITE_INDEX.feedGraph}
             feedMeta={VISUAL_SITE_INDEX.feedMeta}
+            agencyEntityIds={{bart: 'us-ca-bart', caltrain: 'us-ca-caltrain'}}
             originCity="Tokyo"
             originCitySlug="tokyo-jp"
             destCity="Osaka"
@@ -431,6 +411,7 @@ function renderCase(caseId: string, dropdown: boolean) {
             trips={VISUAL_LOOKUP_TRIPS}
             feedGraph={VISUAL_SITE_INDEX.feedGraph}
             feedMeta={VISUAL_SITE_INDEX.feedMeta}
+            agencyEntityIds={{bart: 'us-ca-bart', caltrain: 'us-ca-caltrain'}}
             originCity="San Francisco"
             originCitySlug="ussfo"
             destCity="Daly City"

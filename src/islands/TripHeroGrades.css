@@ -1,0 +1,84 @@
+.trip-hero-grades {
+  align-items: center;
+  background: var(--bg-card);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+  justify-content: center;
+  margin-bottom: 14px;
+  padding: 16px 20px;
+}
+
+.trip-hero-tiles-wrap {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trip-hero-tiles-btn {
+  align-items: flex-end;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  cursor: pointer;
+  display: inline-flex;
+  gap: 12px;
+  padding: 6px 8px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.trip-hero-tiles-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--wg-hairline);
+}
+
+.trip-hero-tile-col {
+  align-items: center;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trip-hero-tile-label {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.trip-hero-calc-hint {
+  color: var(--ink-muted);
+  font-size: 0.7188rem;
+}
+
+.trip-hero-scale {
+  flex: 1 1 280px;
+  max-width: 440px;
+  min-width: 0;
+}
+
+@media print {
+  .trip-hero-calc-hint {
+    display: none;
+  }
+
+  .trip-hero-grades {
+    flex-flow: row nowrap;
+    gap: 12px;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    padding: 6px 10px;
+  }
+
+  .trip-hero-scale {
+    flex: 1 1 auto;
+    max-width: 360px;
+  }
+}

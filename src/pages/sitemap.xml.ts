@@ -16,6 +16,8 @@ const STATIC_SITEMAP_PATHS = [
   '/agencies',
   '/changes',
   '/about',
+  '/methodology',
+  '/terms',
   '/spec',
   '/design',
   '/near',

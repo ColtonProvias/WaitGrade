@@ -1,7 +1,7 @@
 .trip-lookup-bar-band {
-  background: var(--color-base-100);
+  background: var(--bg-card);
   border-bottom: 1px solid var(--wg-hairline);
-  margin-bottom: 24px;
+  margin-bottom: 20px;
   padding: 14px 24px;
   width: 100%;
 }
@@ -13,16 +13,16 @@
 
 .trip-content-wrap {
   padding-bottom: 48px;
-  padding-top: 8px;
+  padding-top: 4px;
 }
 
 .trip-header {
   align-items: flex-start;
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
   justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .trip-header-main {
@@ -42,7 +42,7 @@
   font-size: clamp(1.375rem, 2.4vw, 1.875rem);
   font-weight: 800;
   line-height: 1.2;
-  margin: 4px 0;
+  margin: 0 0 4px;
 }
 
 .trip-station-link {
@@ -57,6 +57,7 @@
 .trip-header-meta {
   color: var(--ink-muted);
   font-size: 0.8125rem;
+  margin: 0;
 }
 
 .trip-header-dates {
@@ -66,15 +67,11 @@
   flex-wrap: wrap;
   font-size: 0.75rem;
   gap: 8px;
-  margin-top: 6px;
-}
-
-.trip-header-right {
-  flex-shrink: 0;
+  margin-top: 8px;
 }
 
 .trip-answer-card {
-  background: var(--color-base-100);
+  background: var(--bg-card);
   border: 1px solid var(--wg-hairline);
   border-radius: var(--radius-box);
   padding: 20px;
@@ -92,8 +89,7 @@
 }
 
 .trip-tiers-label,
-.trip-periods-kicker,
-.trip-compare-label {
+.trip-periods-kicker {
   color: var(--ink-muted);
   font-size: 0.75rem;
   font-weight: 700;
@@ -103,7 +99,7 @@
 }
 
 .trip-tier-btn {
-  background: var(--color-base-100);
+  background: var(--bg-card);
   border: 1px solid var(--wg-hairline);
   border-radius: var(--radius-field);
   cursor: pointer;
@@ -146,27 +142,22 @@
 .trip-day-tile,
 .trip-lifestyle-card,
 .trip-period-card,
-.trip-compare-card,
-.trip-periods-details,
-.planner-target-details {
-  background: var(--color-base-100);
+.trip-periods-details {
+  background: var(--bg-card);
   border: 1px solid var(--wg-hairline);
   border-radius: var(--radius-field);
   padding: 12px 14px;
 }
 
-.trip-periods-details,
-.planner-target-details {
+.trip-periods-details {
   margin-top: 12px;
   padding: 0;
 }
 
 .trip-day-head,
-.trip-lifestyle-top,
 .trip-period-top,
 .trip-lifestyle-head,
 .trip-periods-head,
-.trip-explain-head,
 .trip-sched-head,
 .trip-journey-head {
   align-items: center;
@@ -174,6 +165,18 @@
   flex-wrap: wrap;
   gap: 8px;
   justify-content: space-between;
+}
+
+.trip-lifestyle-top {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.trip-lifestyle-badge-tile {
+  flex-shrink: 0;
 }
 
 .trip-day-kicker {
@@ -195,17 +198,14 @@
 .trip-lifestyle-detail,
 .trip-lifestyle-note,
 .trip-period-meta,
-.trip-symbol-key,
-.trip-compare-meta {
+.trip-symbol-key {
   color: var(--ink-muted);
   font-size: 0.75rem;
 }
 
 .trip-lifestyle-block,
-.trip-explain-block,
 .trip-sched-section,
-.trip-journey-block,
-.trip-compare-block {
+.trip-journey-block {
   border-top: 1px solid var(--wg-hairline);
   margin-top: 20px;
   padding-top: 16px;
@@ -226,14 +226,6 @@
   font-weight: 700;
 }
 
-.trip-explain-title-group {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.trip-explain-title,
 .trip-sched-title,
 .trip-journey-title {
   color: var(--ink-strong);
@@ -242,40 +234,11 @@
   margin: 0;
 }
 
-.trip-compare-card {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  text-decoration: none;
-}
-
-.trip-compare-card:hover {
-  background: var(--color-base-200);
-}
-
-.trip-compare-name {
-  color: var(--ink-strong);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.trip-footer-links,
 .trip-card-footer {
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
-.trip-footer-actions {
-  align-items: center;
-  color: var(--ink-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 0.8125rem;
-  gap: 8px;
-}
-
-.trip-periods-summary,
-.planner-target-summary {
+.trip-periods-summary {
   align-items: center;
   cursor: pointer;
   display: flex;
@@ -296,20 +259,9 @@
   display: inline;
 }
 
-.trip-periods-panel,
-.planner-target-body {
+.trip-periods-panel {
   border-top: 1px solid var(--wg-hairline);
   padding: 12px 14px;
-}
-
-.sim-summary-right {
-  align-items: center;
-  color: var(--ink-muted);
-  display: inline-flex;
-  flex-shrink: 0;
-  font-size: 0.75rem;
-  font-weight: 500;
-  gap: 8px;
 }
 
 .trip-lifestyle-tag {
@@ -325,13 +277,13 @@
 .trip-lifestyle-tag.is-cliff {
   background: var(--wg-f-soft);
   border-color: var(--wg-f-border);
-  color: var(--wg-f-text);
+  color: var(--wg-f-soft-text);
 }
 
 .trip-lifestyle-tag.is-info {
   background: var(--wg-b-soft);
   border-color: var(--wg-b-border);
-  color: var(--wg-b-text);
+  color: var(--wg-b-soft-text);
 }
 
 .chart-grade-legend {
@@ -376,11 +328,10 @@
 }
 
 @media print {
+  .crumb,
   .trip-lookup-bar-band,
   .trip-periods-details,
-  .trip-quick-actions,
-  .trip-compare-block,
-  .trip-footer-links {
+  .trip-quick-actions {
     display: none;
   }
 
@@ -399,7 +350,6 @@
   }
 
   .trip-lifestyle-block,
-  .trip-explain-block,
   .trip-sched-section,
   .trip-journey-block {
     margin-top: 4px;

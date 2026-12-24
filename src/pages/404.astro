@@ -12,6 +12,11 @@ export const prerender = true;
 >
   <div class="page-wrap page-wrap--empty">
     <div class="container-hero web-card empty-card">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">Not Found</span>
+      </nav>
       <h1 class="empty-title">Page not found</h1>
       <p class="empty-body">
         The station, route, or page you requested isn&rsquo;t at this URL.
@@ -29,7 +34,7 @@ export const prerender = true;
         <a href="/agencies" class="link empty-link">
           Supported agencies
         </a>
-        <a href="/about" class="link empty-link">
+        <a href="/methodology" class="link empty-link">
           How grades work
         </a>
       </div>
