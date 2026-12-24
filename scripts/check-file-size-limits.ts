@@ -259,10 +259,19 @@ export function tightenCaps(
   };
 }
 
-function listTrackedFiles(rootDir: string): string[] {
-  return execFileSync('git', ['ls-files'], {cwd: rootDir, encoding: 'utf8'})
+/**
+ * Lists the repository's tracked and untracked (not ignored) files that exist on
+ * disk, so new files are checked before they're added and deleted files don't
+ * crash the check.
+ */
+export function listRepoFiles(rootDir: string): string[] {
+  return execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard'],
+    {cwd: rootDir, encoding: 'utf8'},
+  )
     .split('\n')
-    .filter(Boolean);
+    .filter((file) => file && fs.existsSync(path.join(rootDir, file)));
 }
 
 function measureNonEslintCounts(
@@ -330,7 +339,7 @@ async function main(): Promise<void> {
   const rootDir = process.cwd();
   const manifestPath = path.join(rootDir, CAPS_MANIFEST_PATH);
   const args = new Set(process.argv.slice(2));
-  const trackedFiles = listTrackedFiles(rootDir);
+  const trackedFiles = listRepoFiles(rootDir);
   const nonEslintCounts = measureNonEslintCounts(rootDir, trackedFiles);
   if (args.has('--init')) {
     const eslint = await measureEslintOverages(rootDir);
