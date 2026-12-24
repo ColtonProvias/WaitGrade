@@ -2281,9 +2281,9 @@ def verify_changes_page(
     assert mock_page.locator(".chg-desktop-only tbody tr").count() == 3
 
     # Copy citation
-    copy_btn = mock_page.get_by_role("button", name="Copy citation").first
-    copy_btn.click()
-    assert mock_page.get_by_text("Copied citation").first.is_visible()
+    desk = mock_page.locator(".chg-desktop-only")
+    desk.get_by_role("button", name="Copy", exact=True).first.click()
+    assert desk.get_by_text("Copied ✓").first.is_visible()
 
     # Export CSV download
     with mock_page.expect_download() as dl_info:
