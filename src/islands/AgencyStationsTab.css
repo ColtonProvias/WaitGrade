@@ -1,0 +1,42 @@
+/* Responsive rules for AgencyReportView tabs and AgencyStationsTab */
+
+@media (max-width: 768px), (pointer: coarse) {
+  .ag-tab-btn,
+  .ag-kpi-summary {
+    min-height: 44px;
+  }
+
+  .ag-station-search {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .ag-hero-title {
+    font-size: clamp(1.375rem, 6vw, 1.875rem);
+    overflow-wrap: anywhere;
+  }
+
+  .ag-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ag-table-wrap {
+    display: none;
+  }
+
+  .wg-mcard-list.ag-mobile-list {
+    display: flex;
+  }
+}
+
+@media (forced-colors: active) {
+  .ag-tabs-bar,
+  .ag-mode-section-head {
+    border-bottom-color: CanvasText;
+  }
+
+  .ag-tab-btn.is-active {
+    border-bottom-color: Highlight;
+  }
+}

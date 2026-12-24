@@ -1,0 +1,227 @@
+/* Controls, stop list rows, pills, and responsive rules for LineStripMap */
+
+.line-controls-bar .agency-chip,
+.line-controls-bar .loc-day-btn {
+  align-items: center;
+  appearance: none;
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-border-control);
+  border-radius: var(--radius-field);
+  color: var(--color-base-content);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  justify-content: center;
+  line-height: 1.2;
+  min-height: 34px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.line-day-switch {
+  background: var(--color-base-200);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-field);
+  gap: 2px;
+  padding: 2px;
+}
+
+.line-day-switch .loc-day-btn {
+  background: transparent;
+  border: 0;
+  min-height: 30px;
+}
+
+.line-controls-bar .agency-chip:hover,
+.line-controls-bar .loc-day-btn:hover {
+  background: var(--color-base-200);
+}
+
+.line-controls-bar .agency-chip.is-active,
+.line-controls-bar .loc-day-btn.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-content);
+}
+
+.line-controls-bar .agency-chip:focus-visible,
+.line-controls-bar .loc-day-btn:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+
+.line-controls-bar .explore-sort-select {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-border-control);
+  border-radius: var(--radius-field);
+  color: var(--color-base-content);
+  font-size: 0.8125rem;
+  min-height: 34px;
+  padding: 4px 10px;
+}
+
+.line-table-row .sb-row-left {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 10px;
+  min-width: 0;
+}
+
+.line-table-row .sb-row-right {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: 14px;
+}
+
+.line-table-row .sb-row-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.line-col-desktop {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+}
+
+.line-meta-mobile {
+  display: none;
+}
+
+.line-stop-title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.line-stop-link {
+  color: var(--ink-strong);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.line-stop-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.line-stop-name {
+  color: var(--color-base-content);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.line-stop-sub {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+
+.line-stop-pill {
+  background: var(--color-base-200);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-selector);
+  color: var(--ink-body);
+  display: inline-flex;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.line-stop-pill.is-terminus {
+  color: var(--ink-strong);
+}
+
+.line-stop-pill.is-hub {
+  background: var(--wg-a-soft);
+  border-color: var(--wg-a-border);
+  color: var(--wg-a-soft-text);
+}
+
+.line-stop-pill.is-floor {
+  background: var(--wg-c-soft);
+  border-color: var(--wg-c-border);
+  color: var(--wg-c-soft-text);
+}
+
+.line-stop-pill.is-partweek,
+.line-stop-pill.is-excl {
+  background: var(--wg-d-soft);
+  border-color: var(--wg-d-border);
+  color: var(--wg-d-soft-text);
+}
+
+.line-stop-pill.is-cliff {
+  background: var(--wg-f-soft);
+  border-color: var(--wg-f-border);
+  color: var(--wg-f-soft-text);
+}
+
+.line-skip-row {
+  align-items: center;
+  border-top: 1px dashed var(--wg-hairline);
+  color: var(--ink-muted);
+  display: flex;
+  font-size: 0.75rem;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.line-skip-note {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.line-spine-card .line-table-row {
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .line-controls-bar .agency-chip,
+  .line-controls-bar .loc-day-btn {
+    min-height: 44px;
+  }
+
+  .line-controls-bar .explore-sort-select {
+    font-size: 1rem;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .line-spine-card .line-table-row {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .line-spine-card .line-col-desktop {
+    display: none;
+  }
+
+  .line-spine-card .line-meta-mobile {
+    display: inline;
+  }
+}
+
+@media (forced-colors: active) {
+  .line-controls-bar .agency-chip,
+  .line-controls-bar .loc-day-btn,
+  .line-stop-pill {
+    border-color: CanvasText;
+  }
+
+  .line-controls-bar .agency-chip.is-active,
+  .line-controls-bar .loc-day-btn.is-active {
+    border-color: Highlight;
+  }
+}

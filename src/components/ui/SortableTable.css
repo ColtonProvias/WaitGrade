@@ -1,0 +1,184 @@
+/* Styles for SortableTable and mobile value-first row cards */
+
+.wg-sortable-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.wg-sortable-table {
+  border-collapse: collapse;
+  color: var(--color-base-content);
+  font-size: 0.8125rem;
+  width: 100%;
+}
+
+.wg-sortable-table th {
+  border-bottom: 1px solid var(--wg-rule);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 8px 10px;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.wg-sortable-table td {
+  border-bottom: 1px solid var(--wg-hairline);
+  color: var(--color-base-content);
+  padding: 10px;
+  vertical-align: middle;
+}
+
+.wg-sortable-table.is-dense th,
+.wg-sortable-table.is-dense td {
+  padding: 6px 10px;
+}
+
+.wg-sortable-table .is-num {
+  text-align: right;
+}
+
+.wg-sortable-table tbody tr:hover td {
+  background: var(--color-base-200);
+}
+
+.wg-sort-btn {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 4px;
+  letter-spacing: inherit;
+  padding: 0;
+  text-transform: inherit;
+}
+
+.wg-sort-btn:hover {
+  color: var(--ink-strong);
+}
+
+.wg-sort-btn:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+
+.wg-sort-btn[data-active='true'] {
+  color: var(--ink-strong);
+}
+
+.wg-sort-icon {
+  color: var(--ink-muted);
+  flex-shrink: 0;
+  height: 12px;
+  width: 12px;
+}
+
+.wg-sort-btn[data-active='true'] .wg-sort-icon {
+  color: var(--ink-strong);
+}
+
+/* Mobile stacked row cards — ZERO internal horizontal rule inside a card */
+.wg-mcard-list {
+  border-top: 1px solid var(--wg-rule);
+  display: flex;
+  flex-direction: column;
+}
+
+.wg-mcard {
+  border-bottom: 1px solid var(--wg-hairline);
+  min-width: 0;
+  padding: 12px 2px;
+}
+
+.wg-mcard-head {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.wg-mcard-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wg-mcard-title a {
+  color: var(--ink-strong);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--wg-border-control);
+  text-underline-offset: 2px;
+}
+
+.wg-mcard-meta {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+
+.wg-mcard-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+
+.wg-stat-vf {
+  align-items: baseline;
+  display: inline-flex;
+  font-size: 0.75rem;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.wg-stat-vf-value {
+  color: var(--ink-strong);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.wg-stat-vf-label {
+  color: var(--ink-muted);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .wg-sort-btn {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+
+  .wg-mcard-title a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .wg-sortable-table th {
+    border-bottom-color: CanvasText;
+  }
+
+  .wg-sortable-table td,
+  .wg-mcard {
+    border-bottom-color: GrayText;
+  }
+
+  .wg-mcard-list {
+    border-top-color: CanvasText;
+  }
+}

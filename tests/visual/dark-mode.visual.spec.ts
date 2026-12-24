@@ -18,7 +18,7 @@ const DARK_MODE_CASES: readonly DarkModeCase[] = [
   {
     name: 'changes',
     path: '/changes',
-    waitForSelector: 'article.wg-panel',
+    waitForSelector: '.chg-results',
   },
   {name: 'design', path: '/design', waitForSelector: '.bp-preview svg'},
   {name: 'methodology', path: '/methodology'},
