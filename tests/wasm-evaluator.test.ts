@@ -86,11 +86,61 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
     expect(evaluator.hasShard('caltrain')).toBe(false);
   });
 
-  it('loads compiled CapnProto transfer graph and evaluates multi-hop corridors under 250ms', async () => {
+  it('enforces byte-budgeted LRU shard eviction, MRU promotion, replace accounting, and dynamic shrinking', async () => {
+    const wasmBytes = readFileSync(WASM_PATH);
+    const smallCapnp = new Uint8Array(readFileSync(FIXTURE_CAPNP_PATH));
+    const evaluator = await WasmShardEvaluator.fromBytes(
+      new Uint8Array(wasmBytes),
+    );
+
+    expect(evaluator.shardCacheLen()).toBe(0);
+    expect(evaluator.shardCacheBytes()).toBe(0);
+
+    evaluator.loadShard('feed-a', smallCapnp);
+    const oneBytes = evaluator.shardCacheBytes();
+    expect(oneBytes).toBeGreaterThan(smallCapnp.byteLength);
+    expect(evaluator.shardCacheLen()).toBe(1);
+
+    // Budget for exactly 2 copies of the fixture shard (+ small slack)
+    const twoBudget = oneBytes * 2 + 64;
+    expect(evaluator.setShardCacheMaxBytes(twoBudget)).toBe(oneBytes);
+
+    evaluator.loadShard('feed-b', smallCapnp);
+    expect(evaluator.shardCacheLen()).toBe(2);
+    expect(evaluator.shardCacheBytes()).toBe(oneBytes * 2);
+
+    // Promote feed-a to MRU so feed-b is evicted when feed-c is inserted
+    expect(evaluator.hasShard('feed-a')).toBe(true);
+    evaluator.loadShard('feed-c', smallCapnp);
+    expect(evaluator.shardCacheLen()).toBe(2);
+    expect(evaluator.shardCacheBytes()).toBe(oneBytes * 2);
+    expect(evaluator.hasShard('feed-a')).toBe(true);
+    expect(evaluator.hasShard('feed-c')).toBe(true);
+    expect(evaluator.hasShard('feed-b')).toBe(false);
+
+    // Replace existing key without double-counting cached bytes
+    evaluator.loadShard('feed-c', smallCapnp);
+    expect(evaluator.shardCacheLen()).toBe(2);
+    expect(evaluator.shardCacheBytes()).toBe(oneBytes * 2);
+
+    // Promote feed-a, then dynamically shrink to fit only 1 shard -> evicts feed-c
+    expect(evaluator.hasShard('feed-a')).toBe(true);
+    const afterShrink = evaluator.setShardCacheMaxBytes(oneBytes + 16);
+    expect(afterShrink).toBe(oneBytes);
+    expect(evaluator.shardCacheLen()).toBe(1);
+    expect(evaluator.hasShard('feed-a')).toBe(true);
+    expect(evaluator.hasShard('feed-c')).toBe(false);
+
+    evaluator.clearShards();
+    expect(evaluator.shardCacheLen()).toBe(0);
+    expect(evaluator.shardCacheBytes()).toBe(0);
+  });
+
+  it('loads regional CapnProto transfer graphs and evaluates multi-hop corridors under 250ms', async () => {
     const v1Dir = join(REPO_ROOT, 'public', 'data', 'v1');
-    const tgPath = join(v1Dir, 'transfers.capnp.bin');
+    const transfersDir = join(v1Dir, 'transfers');
     const indexPath = join(v1Dir, 'index.json');
-    if (!existsSync(tgPath) || !existsSync(indexPath)) {
+    if (!existsSync(transfersDir) || !existsSync(indexPath)) {
       return;
     }
 
@@ -98,8 +148,19 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
     const evaluator = await WasmShardEvaluator.fromBytes(
       new Uint8Array(wasmBytes),
     );
-    evaluator.loadTransferGraph(new Uint8Array(readFileSync(tgPath)));
-    expect(evaluator.hasTransferGraph()).toBe(true);
+    const regionsToLoad = ['bay-area', 'chicago', 'cross-region'];
+    for (const region of regionsToLoad) {
+      const regionPath = join(transfersDir, `${region}.capnp.bin`);
+      if (!existsSync(regionPath)) {
+        return;
+      }
+      expect(evaluator.hasTransferGraphRegion(region)).toBe(false);
+      evaluator.loadTransferGraphRegion(
+        region,
+        new Uint8Array(readFileSync(regionPath)),
+      );
+      expect(evaluator.hasTransferGraphRegion(region)).toBe(true);
+    }
 
     const feedsToLoad = ['caltrain', 'bart', 'amtrak', 'metra', 'cta'];
     const loadedFeeds: string[] = [];
@@ -115,7 +176,11 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
     const index = JSON.parse(readFileSync(indexPath, 'utf-8')) as SiteIndex;
     const loadedSet = new Set(loadedFeeds);
 
-    const runCorridor = (originAlias: string, destAlias: string) => {
+    const runCorridor = (
+      originAlias: string,
+      destAlias: string,
+      transferRegions: string[],
+    ) => {
       const orig = resolveStationInIndex(index, originAlias);
       const dest = resolveStationInIndex(index, destAlias);
       expect(orig).toBeDefined();
@@ -147,25 +212,33 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
         destName: dest.name,
         destFeedStops,
         feedIds: loadedFeeds,
+        transferRegions,
       });
       const elapsedMs = performance.now() - t0;
       expect(elapsedMs).toBeLessThan(250);
       return snap;
     };
 
-    const sfo = runCorridor('ussjc-snv', 'ussfo-sfo');
+    // Single-region Bay Area corridor uses ONLY bay-area regional transfer graph
+    const sfo = runCorridor('ussjc-snv', 'ussfo-sfo', ['bay-area']);
     expect(sfo).not.toBeNull();
     expect(
       sfo?.transferSummary?.representativeLegs.length,
     ).toBeGreaterThanOrEqual(2);
 
-    const ord = runCorridor('uschi-cus', 'uschi-ord');
+    // Single-region Chicago corridor uses ONLY chicago regional transfer graph
+    const ord = runCorridor('uschi-cus', 'uschi-ord', ['chicago']);
     expect(ord).not.toBeNull();
     expect(
       ord?.transferSummary?.representativeLegs.length,
     ).toBeGreaterThanOrEqual(1);
 
-    const jol = runCorridor('ussjc-snv', 'uschi-jol');
+    // Multi-region corridor combines bay-area + chicago + cross-region zero-clone
+    const jol = runCorridor('ussjc-snv', 'uschi-jol', [
+      'bay-area',
+      'chicago',
+      'cross-region',
+    ]);
     expect(jol).not.toBeNull();
     expect(jol?.tier).toBe('Long-Distance');
     expect(jol?.transferSummary?.spansMultipleDays).toBe(true);
@@ -174,7 +247,10 @@ describe('WasmShardEvaluator offline CapnProto fixture tests', () => {
     ).toBeGreaterThanOrEqual(4);
 
     // Under ADR 0013, Amtrak allows reserved-intercity transfers with minGuaranteedConnMin: 60.
-    const gnb = runCorridor('ussjc-snv', 'usamr-gnb');
+    const gnb = runCorridor('ussjc-snv', 'usamr-gnb', [
+      'bay-area',
+      'cross-region',
+    ]);
     expect(gnb).not.toBeNull();
     expect(gnb?.combined.summary.weekdayGrade).toBe('F');
     expect(gnb?.directOnlySummary.weekdayGrade).toBe('—');

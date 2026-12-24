@@ -83,6 +83,26 @@ fn compiled_meta_and_id_buckets_match_legacy_indexes() {
     assert_eq!(meta["idBucketCount"], ID_BUCKET_COUNT);
     let stations = index["stations"].as_array().expect("index.stations array");
     assert_eq!(meta["stationCount"], stations.len());
+    let transfer_regions: Vec<&str> = meta["transferRegions"]
+        .as_array()
+        .expect("meta.transferRegions array")
+        .iter()
+        .map(|v| v.as_str().expect("transfer region string"))
+        .collect();
+    assert!(
+        !transfer_regions.is_empty(),
+        "expected non-empty transferRegions"
+    );
+    for region_key in &transfer_regions {
+        let p = v1_dir
+            .join("transfers")
+            .join(format!("{region_key}.capnp.bin"));
+        assert!(
+            p.is_file(),
+            "missing regional transfer file {}",
+            p.display()
+        );
+    }
 
     let importance = meta["stationImportance"]
         .as_object()

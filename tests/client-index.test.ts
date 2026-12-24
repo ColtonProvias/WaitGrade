@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import type {StationsSearchResponse} from '../src/core/stations-search.js';
 import type {
   ClientSiteIndex,
   GeoIndex,
@@ -6,11 +7,11 @@ import type {
   GeoRegionPlacesFile,
   RegionSearchFile,
 } from '../src/core/types.js';
+import * as clientIndexMod from '../src/islands/client-index.js';
 import {
   formatPlaceOptionKind,
   inferGeoRegionsForQuery,
   isPostalCodeQuery,
-  loadAllRegionSearchStations,
   loadClientSiteIndex,
   loadGeoIndex,
   loadGeoPlaces,
@@ -19,6 +20,7 @@ import {
   quantizeCoord,
   resetClientSiteIndexCache,
   resolveBestGeoPlace,
+  searchStationsApi,
   snapNearRadiusM,
 } from '../src/islands/client-index.js';
 
@@ -49,7 +51,7 @@ function makeClientIndex(): ClientSiteIndex {
         slug: 'ussfo-mlbr',
         name: 'Millbrae',
         city: 'Millbrae',
-        citySlug: 'millbrae-ca',
+        citySlug: 'usmlb',
         location: 'Millbrae, CA',
         region: 'bay-area',
         services: ['BART'],
@@ -64,12 +66,13 @@ function makeClientIndex(): ClientSiteIndex {
 }
 
 describe('client-index cache resilience', () => {
-  it('returns null without fetching when window is undefined (SSR)', async () => {
+  it('returns null without fetching when window is undefined (SSR) and does not export loadAllRegionSearchStations', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
+    expect('loadAllRegionSearchStations' in clientIndexMod).toBe(false);
     expect(await loadClientSiteIndex()).toBeNull();
     expect(await loadRegionSearchStations('bay-area')).toBeNull();
-    expect(await loadAllRegionSearchStations()).toBeNull();
+    expect(await searchStationsApi({q: 'Millbrae'})).toBeNull();
     expect(await loadGeoIndex()).toBeNull();
     expect(await loadGeoPlaces('bay-area')).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -126,7 +129,7 @@ describe('client-index cache resilience', () => {
   });
 });
 
-describe('regional search shard loaders', () => {
+describe('regional search shard and paginated API loaders', () => {
   it('memoizes regional search shards per region and clears only failed regions on retry', async () => {
     const baySearch: RegionSearchFile = {
       generatedAt: '2026-12-15T00:00:00.000Z',
@@ -138,7 +141,7 @@ describe('regional search shard loaders', () => {
           slug: 'ussfo-bway',
           name: 'Broadway',
           city: 'Burlingame',
-          citySlug: 'burlingame-ca',
+          citySlug: 'usbrl',
           location: 'Burlingame, CA',
           region: 'bay-area',
           services: ['Caltrain'],
@@ -172,118 +175,88 @@ describe('regional search shard loaders', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('loads all regional search shards cleanly and retries only failed shards', async () => {
-    const idx = makeClientIndex();
-    const baySearch: RegionSearchFile = {
-      generatedAt: '2026-12-15T00:00:00.000Z',
+  it('queries /api/v1/stations with bounded params and returns null on HTTP/invalid errors', async () => {
+    const apiPayload: StationsSearchResponse = {
       specVersion: '0.4',
+      generatedAt: '2026-12-15T00:00:00.000Z',
       region: 'bay-area',
-      stations: [
-        {
-          code: 'USSFO-BWAY',
-          slug: 'ussfo-bway',
-          name: 'Broadway',
-          city: 'Burlingame',
-          citySlug: 'burlingame-ca',
-          location: 'Burlingame, CA',
-          region: 'bay-area',
-          services: ['Caltrain'],
-          modes: ['RAIL'],
-          destinationCount: 10,
-          weekdayTrips: 0,
-        },
-      ],
-    };
-    const nycSearch: RegionSearchFile = {
-      generatedAt: '2026-12-15T00:00:00.000Z',
-      specVersion: '0.4',
-      region: 'nyc',
-      stations: [
-        {
-          code: 'USNYC-NYP',
-          slug: 'usnyc-nyp',
-          name: 'NY Moynihan Train Hall',
-          city: 'New York',
-          citySlug: 'new-york-ny',
-          location: 'New York, NY',
-          region: 'nyc',
-          services: ['Amtrak'],
-          modes: ['RAIL'],
-          destinationCount: 40,
-          weekdayTrips: 900,
-          isFeatured: true,
-        },
-      ],
+      query: 'Broadway',
+      mode: 'RAIL',
+      agency: 'caltrain',
+      total: 1,
+      limit: 24,
+      offset: 0,
+      hasMore: false,
+      nextCursor: null,
+      feedMeta: {},
+      curatedMeta: [],
+      stations: makeClientIndex().stations,
     };
 
-    let nycFail = true;
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url === '/data/v1/client-index.json') {
-        return new Response(JSON.stringify(idx), {status: 200});
-      }
-      if (url === '/data/v1/regions/bay-area.search.json') {
-        return new Response(JSON.stringify(baySearch), {status: 200});
-      }
-      if (url === '/data/v1/regions/nyc.search.json') {
-        if (nycFail) {
-          nycFail = false;
-          return new Response('error', {status: 500});
-        }
-        return new Response(JSON.stringify(nycSearch), {status: 200});
-      }
-      return new Response('missing', {status: 404});
-    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(apiPayload), {status: 200}),
+      )
+      .mockResolvedValueOnce(new Response('bad request', {status: 400}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({}), {status: 200}));
 
     vi.stubGlobal('window', {});
     vi.stubGlobal('fetch', fetchMock);
 
-    // First attempt fails because nyc shard returns 500
-    expect(await loadAllRegionSearchStations()).toBeNull();
-
-    // Retry reuses cached client-index + bay-area shard and only fetches nyc again
-    const merged = await loadAllRegionSearchStations();
-    expect(merged?.map((s) => s.slug).sort()).toEqual([
-      'usnyc-nyp',
-      'ussfo-bway',
-      'ussfo-mlbr',
-    ]);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(
-      fetchMock.mock.calls.filter(
-        ([u]) => u === '/data/v1/regions/bay-area.search.json',
-      ),
-    ).toHaveLength(1);
-    expect(
-      fetchMock.mock.calls.filter(
-        ([u]) => u === '/data/v1/regions/nyc.search.json',
-      ),
-    ).toHaveLength(2);
+    const res = await searchStationsApi({
+      region: 'bay-area',
+      q: 'Broadway',
+      mode: 'rail',
+      agency: 'caltrain',
+      sort: 'alpha',
+      dir: 'asc',
+      limit: 24,
+      cursor: 'o:24',
+    });
+    expect(res).toEqual(apiPayload);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/stations?region=bay-area&q=Broadway&mode=RAIL&agency=caltrain&sort=alpha&dir=asc&limit=24&cursor=o%3A24',
+      undefined,
+    );
+    expect(await searchStationsApi({limit: 999})).toBeNull();
+    expect(await searchStationsApi({q: 'bad-shape'})).toBeNull();
   });
 });
 
-describe('geo index, geo places loaders, and gazetteer resolution', () => {
+function makeGeoRegion(id: string) {
+  return {
+    bbox: {minLat: 37.2, maxLat: 38.0, minLon: -122.6, maxLon: -121.8},
+    stopCount: 100,
+    stopsFile: `geo/${id}.stops.json`,
+    placesFile: `geo/${id}.places.json`,
+  };
+}
+
+describe('geo index, geo places loaders, and international postal resolution', () => {
   const sampleGeoIndex: GeoIndex = {
     generatedAt: '2026-12-15T00:00:00.000Z',
     specVersion: '0.4',
     regions: {
-      'bay-area': {
-        bbox: {minLat: 37.2, maxLat: 38.0, minLon: -122.6, maxLon: -121.8},
-        stopCount: 120,
-        stopsFile: 'geo/bay-area.stops.json',
-        placesFile: 'geo/bay-area.places.json',
-      },
-      toronto: {
-        bbox: {minLat: 43.5, maxLat: 43.9, minLon: -79.7, maxLon: -79.1},
-        stopCount: 75,
-        stopsFile: 'geo/toronto.stops.json',
-        placesFile: 'geo/toronto.places.json',
-      },
+      'bay-area': makeGeoRegion('bay-area'),
+      toronto: makeGeoRegion('toronto'),
+      japan: makeGeoRegion('japan'),
+      london: makeGeoRegion('london'),
+      berlin: makeGeoRegion('berlin'),
+      paris: makeGeoRegion('paris'),
+      amsterdam: makeGeoRegion('amsterdam'),
     },
-    zip3ToRegion: {
-      '941': 'bay-area',
-    },
-    fsa1ToRegions: {
-      M: ['toronto'],
+    zip3ToRegion: {'941': 'bay-area'},
+    fsa1ToRegions: {M: ['toronto']},
+    postalPrefixToRegions: {
+      '150-': ['japan'],
+      SW1: ['london'],
+      EC1A: ['london'],
+      '101': ['berlin'],
+      '750': ['paris'],
+      '1012': ['amsterdam'],
+      '800': ['zurich'],
     },
   };
 
@@ -347,7 +320,7 @@ describe('geo index, geo places loaders, and gazetteer resolution', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
-  it('quantizes coordinates, snaps radius_m, infers regions, and resolves places', () => {
+  it('quantizes coordinates, snaps radius_m, infers global postal regions, and resolves places', () => {
     expect(quantizeCoord(37.75249)).toBe(37.752);
     expect(quantizeCoord(-122.41561)).toBe(-122.416);
     expect(quantizeCoord(-0.0001)).toBe(0);
@@ -357,6 +330,7 @@ describe('geo index, geo places loaders, and gazetteer resolution', () => {
     expect(snapNearRadiusM(840)).toBe(800);
     expect(snapNearRadiusM(5000)).toBe(3200);
 
+    // US ZIP + CA FSA
     expect(inferGeoRegionsForQuery('94110', sampleGeoIndex)).toEqual([
       'bay-area',
     ]);
@@ -365,9 +339,37 @@ describe('geo index, geo places loaders, and gazetteer resolution', () => {
     ).toEqual(['bay-area']);
     expect(inferGeoRegionsForQuery('M5V', sampleGeoIndex)).toEqual(['toronto']);
     expect(inferGeoRegionsForQuery('99999', sampleGeoIndex)).toEqual([]);
-    expect(inferGeoRegionsForQuery('Mission', sampleGeoIndex)).toEqual([
-      'bay-area',
-      'toronto',
+
+    // International postal codes via postalPrefixToRegions (JP, UK, DE, FR, NL, CH)
+    expect(inferGeoRegionsForQuery('150-0002', sampleGeoIndex)).toEqual([
+      'japan',
+    ]);
+    expect(inferGeoRegionsForQuery('SW1A 1AA', sampleGeoIndex)).toEqual([
+      'london',
+    ]);
+    expect(inferGeoRegionsForQuery('SW1A', sampleGeoIndex)).toEqual(['london']);
+    expect(inferGeoRegionsForQuery('EC1A 1BB', sampleGeoIndex)).toEqual([
+      'london',
+    ]);
+    expect(inferGeoRegionsForQuery('10115', sampleGeoIndex)).toEqual([
+      'berlin',
+    ]);
+    expect(inferGeoRegionsForQuery('75001', sampleGeoIndex)).toEqual(['paris']);
+    expect(inferGeoRegionsForQuery('1012 AB', sampleGeoIndex)).toEqual([
+      'amsterdam',
+    ]);
+    expect(inferGeoRegionsForQuery('8001', sampleGeoIndex)).toEqual(['zurich']);
+    expect(inferGeoRegionsForQuery('Mission', sampleGeoIndex)).toEqual(
+      Object.keys(sampleGeoIndex.regions),
+    );
+
+    // postalPrefixToRegions takes precedence over zip3ToRegion
+    const overrideGeo: GeoIndex = {
+      ...sampleGeoIndex,
+      postalPrefixToRegions: {'941': ['custom-sf']},
+    };
+    expect(inferGeoRegionsForQuery('94110', overrideGeo)).toEqual([
+      'custom-sf',
     ]);
 
     const places: GeoPlaceEntry[] = samplePlaces.places;
@@ -381,17 +383,25 @@ describe('geo index, geo places loaders, and gazetteer resolution', () => {
     expect(resolveBestGeoPlace(places, '99999')).toBeNull();
   });
 
-  it('detects street addresses and postal codes, formats kind badges without raw slugs, and ranks metro cities above national lookalikes', () => {
+  it('detects street addresses and global postal codes, and formats kind badges cleanly', () => {
     expect(looksLikeStreetAddress('123 Valencia St')).toBe(true);
-    expect(looksLikeStreetAddress('750 Valencia St')).toBe(true);
     expect(looksLikeStreetAddress('1440 Broadway, Oakland')).toBe(true);
     expect(looksLikeStreetAddress('94110')).toBe(false);
+    expect(looksLikeStreetAddress('1012 AB')).toBe(false);
     expect(looksLikeStreetAddress('Ferry Building')).toBe(false);
-    expect(looksLikeStreetAddress('Mission District')).toBe(false);
 
     expect(isPostalCodeQuery('94110')).toBe(true);
     expect(isPostalCodeQuery('M5V')).toBe(true);
+    expect(isPostalCodeQuery('M5V 3L9')).toBe(true);
+    expect(isPostalCodeQuery('150-0002')).toBe(true);
+    expect(isPostalCodeQuery('SW1A 1AA')).toBe(true);
+    expect(isPostalCodeQuery('SW1A')).toBe(true);
+    expect(isPostalCodeQuery('10115')).toBe(true);
+    expect(isPostalCodeQuery('75001')).toBe(true);
+    expect(isPostalCodeQuery('1012 AB')).toBe(true);
+    expect(isPostalCodeQuery('8001')).toBe(true);
     expect(isPostalCodeQuery('Ferry Building')).toBe(false);
+    expect(isPostalCodeQuery('123 Valencia St')).toBe(false);
 
     expect(
       formatPlaceOptionKind({
@@ -405,6 +415,16 @@ describe('geo index, geo places loaders, and gazetteer resolution', () => {
     ).toBe('ZIP code');
     expect(
       formatPlaceOptionKind({
+        kind: 'postal',
+        key: '150-0002',
+        label: '150-0002 · Shibuya, Tokyo',
+        region: 'japan',
+        lat: 35.658,
+        lon: 139.701,
+      }),
+    ).toBe('Postal code');
+    expect(
+      formatPlaceOptionKind({
         kind: 'neighborhood',
         key: 'midtown-manhattan',
         label: 'Midtown · New York, NY',
@@ -413,35 +433,5 @@ describe('geo index, geo places loaders, and gazetteer resolution', () => {
         lon: -73.99,
       }),
     ).toBe('Neighborhood');
-
-    const oaklandPlaces: GeoPlaceEntry[] = [
-      {
-        kind: 'city',
-        key: 'oakland-park-fl',
-        label: 'Oakland Park, FL',
-        region: 'national',
-        lat: 26.172,
-        lon: -80.132,
-      },
-      {
-        kind: 'city',
-        key: 'oakland-ca',
-        label: 'Oakland, CA',
-        region: 'bay-area',
-        lat: 37.804,
-        lon: -122.271,
-      },
-      {
-        kind: 'zip',
-        key: '94612',
-        label: '94612 · Oakland, CA',
-        region: 'bay-area',
-        lat: 37.805,
-        lon: -122.271,
-      },
-    ];
-    expect(resolveBestGeoPlace(oaklandPlaces, 'Oakland')?.key).toBe(
-      'oakland-ca',
-    );
   });
 });

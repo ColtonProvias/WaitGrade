@@ -6,6 +6,7 @@ import type {
   GeoIndex,
   GeoRegionStopsFile,
   LineReportSnapshot,
+  LocationPageSnapshot,
   SiteIndex,
 } from '../src/core/types.js';
 import * as aliases from '../src/data/edge-aliases.js';
@@ -136,6 +137,7 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
         ? ((state.jsonMap.get(`regions/${c}.search.json`) as unknown) ?? null)
         : null;
     },
+    resetEdgeRegionSearchCache: () => {},
     loadEdgeEntityIndex: async () => state.entityIndex,
     resetEdgeEntityIndexCache: () => {},
     loadEdgeAgencies: async () => state.agencies,
@@ -167,6 +169,13 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
       return okSlug(cf) && okSlug(cl)
         ? ((state.jsonMap.get(`lines/${cf}/${cl}.json`) as
             LineReportSnapshot | undefined) ?? null)
+        : null;
+    },
+    loadEdgeLocationPage: async (_r: Request, loc: string) => {
+      const c = loc.trim().toLowerCase();
+      return okSlug(c)
+        ? ((state.jsonMap.get(`locations/${c}.json`) as
+            LocationPageSnapshot | undefined) ?? null)
         : null;
     },
   };

@@ -27,7 +27,6 @@ import {
   formatPlaceOptionKind,
   inferGeoRegionsForQuery,
   isPostalCodeQuery,
-  loadAllRegionSearchStations,
   loadClientSiteIndex,
   loadGeoIndex,
   loadGeoPlaces,
@@ -37,6 +36,7 @@ import {
   quantizeCoord,
   resolveBestGeoPlace,
   scoreGeoPlaceMatch,
+  searchStationsApi,
   snapNearRadiusM,
 } from './client-index.js';
 import {PinPlaceButton} from './PinPlaceButton.tsx';
@@ -272,7 +272,6 @@ export function NearExplorer({
   const [activeFeedMeta, setActiveFeedMeta] = useState<
     Readonly<Record<string, {readonly name: string}>> | undefined
   >(feedMeta);
-  const [shardsLoaded, setShardsLoaded] = useState(false);
 
   const [selectedOriginStop, setSelectedOriginStop] =
     useState<NearStopResult | null>(null);
@@ -631,20 +630,20 @@ export function NearExplorer({
 
   // Lazy-load client-index & destination stations when destination hub picker is opened/used
   useEffect(() => {
-    if (typeof window === 'undefined' || !urlHydrated) {
+    const trimmedDest = destInput.trim();
+    if (
+      typeof window === 'undefined' ||
+      !urlHydrated ||
+      (!destSlug &&
+        !destOpen &&
+        trimmedDest.length < 2 &&
+        selectedOriginStop === null)
+    ) {
       return;
     }
-    const needsDest =
-      Boolean(destSlug) ||
-      destOpen ||
-      destInput.trim().length >= 2 ||
-      selectedOriginStop !== null;
-    if (!needsDest) {
-      return;
-    }
-    let active = true;
+    const controller = new AbortController();
     void loadClientSiteIndex().then(async (payload) => {
-      if (!active || !payload) {
+      if (controller.signal.aborted || !payload) {
         return;
       }
       setAllStations((prev) => mergeLookupStations(prev, payload.stations));
@@ -657,24 +656,23 @@ export function NearExplorer({
       if (payload.feedMeta) {
         setActiveFeedMeta(payload.feedMeta);
       }
-
       const targetReg = selectedOriginStop?.region ?? contextRegion;
-      if (destInput.trim().length >= 2 && !shardsLoaded) {
-        const all = await loadAllRegionSearchStations();
-        if (active && all && all.length > 0) {
-          setAllStations((prev) => mergeLookupStations(prev, all));
-          setShardsLoaded(true);
-        }
-      } else if (targetReg && !shardsLoaded) {
-        const regStations = await loadRegionSearchStations(targetReg);
-        if (active && regStations && regStations.length > 0) {
-          setAllStations((prev) => mergeLookupStations(prev, regStations));
-        }
+      const incoming =
+        trimmedDest.length >= 2
+          ? (
+              await searchStationsApi(
+                {q: trimmedDest, limit: 25},
+                {signal: controller.signal},
+              )
+            )?.stations
+          : targetReg
+            ? await loadRegionSearchStations(targetReg)
+            : null;
+      if (!controller.signal.aborted && incoming?.length) {
+        setAllStations((prev) => mergeLookupStations(prev, incoming));
       }
     });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [
     urlHydrated,
     destSlug,
@@ -682,7 +680,6 @@ export function NearExplorer({
     destInput,
     selectedOriginStop,
     contextRegion,
-    shardsLoaded,
   ]);
 
   // Sync URL query params cleanly

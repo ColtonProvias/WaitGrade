@@ -19,7 +19,9 @@ use std::slice;
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use waitgrade_core::raptor::{evaluate_multihop_trip as core_eval_multihop, MultihopEndpoint};
+use waitgrade_core::raptor::{
+    evaluate_multihop_trip_with_graphs as core_eval_multihop_with_graphs, MultihopEndpoint,
+};
 use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
 };
@@ -29,95 +31,18 @@ use waitgrade_core::shard_io::{
 use waitgrade_core::transfer_graph_io::{
     peek_transfer_graph_schema_version, TRANSFER_GRAPH_SCHEMA_VERSION,
 };
+mod shard_cache;
 mod wire_types;
 
+use shard_cache::{LruShardCache, LruTransferGraphCache, GLOBAL_TRANSFER_GRAPH_KEY};
 use waitgrade_core::{capnp_text::text_or_none, types::StationImportanceMeta};
 use wire_types::{EvaluateMultihopTripRequest, RawOdRequest, StationHubRequest, TripRequest};
 
-const MAX_CACHED_BYTES: usize = 48 * 1024 * 1024;
-
-struct CachedShardEntry {
-    feed_id: String,
-    shard: LoadedShard,
-    ram_bytes: usize,
-}
-
-struct LruShardCache {
-    entries: Vec<CachedShardEntry>,
-    total_bytes: usize,
-    max_bytes: usize,
-}
-
-impl LruShardCache {
-    const fn new() -> Self {
-        Self::with_max_bytes(MAX_CACHED_BYTES)
-    }
-
-    const fn with_max_bytes(max_bytes: usize) -> Self {
-        Self {
-            entries: Vec::new(),
-            total_bytes: 0,
-            max_bytes,
-        }
-    }
-
-    fn contains(&mut self, feed_id: &str) -> bool {
-        if let Some(pos) = self.entries.iter().position(|e| e.feed_id == feed_id) {
-            let item = self.entries.remove(pos);
-            self.entries.push(item);
-            true
-        } else {
-            false
-        }
-    }
-
-    fn insert(&mut self, feed_id: String, shard: LoadedShard) {
-        if let Some(pos) = self.entries.iter().position(|e| e.feed_id == feed_id) {
-            let old = self.entries.remove(pos);
-            self.total_bytes = self.total_bytes.saturating_sub(old.ram_bytes);
-        }
-        let ram_bytes = shard.estimated_ram_bytes();
-        while !self.entries.is_empty()
-            && self.total_bytes.saturating_add(ram_bytes) > self.max_bytes
-        {
-            let evicted = self.entries.remove(0);
-            self.total_bytes = self.total_bytes.saturating_sub(evicted.ram_bytes);
-        }
-        self.total_bytes = self.total_bytes.saturating_add(ram_bytes);
-        self.entries.push(CachedShardEntry {
-            feed_id,
-            shard,
-            ram_bytes,
-        });
-    }
-
-    fn touch_all(&mut self, feed_ids: &[&str]) -> bool {
-        for &fid in feed_ids {
-            if !self.contains(fid) {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn get_ref(&self, feed_id: &str) -> Option<&LoadedShard> {
-        self.entries
-            .iter()
-            .find(|e| e.feed_id == feed_id)
-            .map(|e| &e.shard)
-    }
-
-    fn clear(&mut self) {
-        self.entries.clear();
-        self.total_bytes = 0;
-    }
-}
-
 thread_local! {
-    static SHARD_CACHE: RefCell<LruShardCache> = const { RefCell::new(LruShardCache::new()) };
+    static SHARD_CACHE: RefCell<LruShardCache> = RefCell::new(LruShardCache::new());
     static RESULT_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static STATION_IMPORTANCE: RefCell<Option<HashMap<String, StationImportanceMeta>>> = const { RefCell::new(None) };
-    static TRANSFER_GRAPH: RefCell<Option<LoadedTransferGraph>> = const { RefCell::new(None) };
+    static TRANSFER_GRAPH_CACHE: RefCell<LruTransferGraphCache> = RefCell::new(LruTransferGraphCache::new());
 }
 
 fn set_result(bytes: Vec<u8>) {
@@ -277,13 +202,32 @@ pub unsafe extern "C" fn has_shard(feed_ptr: *const u8, feed_len: usize) -> i32 
     SHARD_CACHE.with(|cache| i32::from(cache.borrow_mut().contains(&feed_id)))
 }
 
-/// Clears all cached schedule shards, station importance metadata, transfer graph, and result data.
+/// Clears all cached schedule shards, station importance metadata, transfer graphs, and result data.
 #[no_mangle]
 pub extern "C" fn clear_shards() {
     SHARD_CACHE.with(|cache| cache.borrow_mut().clear());
     STATION_IMPORTANCE.with(|imp| *imp.borrow_mut() = None);
-    TRANSFER_GRAPH.with(|tg| *tg.borrow_mut() = None);
+    TRANSFER_GRAPH_CACHE.with(|tg| tg.borrow_mut().clear());
     set_result(Vec::new());
+}
+
+/// Sets the byte budget for the schedule shard LRU cache, immediately evicting oldest entries
+/// until resident bytes fit within `max_bytes`, and returns the resulting cached byte total.
+#[no_mangle]
+pub extern "C" fn set_shard_cache_max_bytes(max_bytes: usize) -> usize {
+    SHARD_CACHE.with(|cache| cache.borrow_mut().set_max_bytes(max_bytes))
+}
+
+/// Returns the current estimated RAM bytes accounted in the schedule shard LRU cache.
+#[no_mangle]
+pub extern "C" fn shard_cache_bytes() -> usize {
+    SHARD_CACHE.with(|cache| cache.borrow().total_bytes())
+}
+
+/// Returns the current number of schedule shards resident in the LRU cache.
+#[no_mangle]
+pub extern "C" fn shard_cache_len() -> usize {
+    SHARD_CACHE.with(|cache| cache.borrow().len())
 }
 
 /// Caches global `stationSlug -> StationImportanceMeta` weights for station hub destination ranking.
@@ -505,16 +449,7 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
     })
 }
 
-/// Parses and caches the cross-feed Cap'n Proto transfer graph for multi-hop RAPTOR evaluation.
-///
-/// Returns `1` on success, `-2` on schema-version mismatch, or `-1` on Cap'n Proto decode failure.
-///
-/// # Safety
-/// When `!data_ptr.is_null()` and `data_len > 0`, `data_ptr..data_ptr+data_len` must be a valid
-/// readable byte slice containing encoded Cap'n Proto data for the duration of this call.
-#[no_mangle]
-pub unsafe extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usize) -> i32 {
-    let bytes = slice_from_raw(data_ptr, data_len);
+fn load_transfer_graph_under_key(region_key: String, bytes: &[u8]) -> i32 {
     match peek_transfer_graph_schema_version(bytes) {
         Ok(version) if version != TRANSFER_GRAPH_SCHEMA_VERSION => {
             return set_schema_mismatch_error(&format!(
@@ -526,8 +461,8 @@ pub unsafe extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usiz
     }
     match LoadedTransferGraph::from_bytes(bytes) {
         Ok(tg) => {
-            TRANSFER_GRAPH.with(|cell| {
-                *cell.borrow_mut() = Some(tg);
+            TRANSFER_GRAPH_CACHE.with(|cell| {
+                cell.borrow_mut().insert(region_key, tg, bytes.len());
             });
             set_result(Vec::new());
             1
@@ -536,16 +471,78 @@ pub unsafe extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usiz
     }
 }
 
-/// Returns `1` when a parsed transfer graph is loaded in thread-local WASM state, else `0`.
+/// Parses and caches a regional Cap'n Proto transfer graph into the transfer-graph LRU cache.
+///
+/// Returns `1` on success, `-2` on schema-version mismatch, or `-1` on invalid region key or
+/// Cap'n Proto decode failure.
+///
+/// # Safety
+/// `region_ptr..region_ptr+region_len` and `data_ptr..data_ptr+data_len` must be valid readable
+/// byte slices (or null/`0` for empty slices) for the duration of this call.
 #[no_mangle]
-pub extern "C" fn has_transfer_graph() -> i32 {
-    TRANSFER_GRAPH.with(|cell| i32::from(cell.borrow().is_some()))
+pub unsafe extern "C" fn load_transfer_graph_region(
+    region_ptr: *const u8,
+    region_len: usize,
+    data_ptr: *const u8,
+    data_len: usize,
+) -> i32 {
+    let region_bytes = slice_from_raw(region_ptr, region_len);
+    let Ok(region_raw) = std::str::from_utf8(region_bytes) else {
+        return set_error("invalid UTF-8 in transfer region");
+    };
+    let region_key = region_raw.trim().to_ascii_lowercase();
+    if region_key.is_empty() {
+        return set_error("transfer region must be non-empty");
+    }
+    let bytes = slice_from_raw(data_ptr, data_len);
+    load_transfer_graph_under_key(region_key, bytes)
 }
 
-/// Runs cross-feed multi-hop RAPTOR routing across cached shards and the cached transfer graph.
+/// Returns `1` when `region` is resident in the transfer-graph LRU cache (promoting recency), else `0`.
 ///
-/// Returns `1` (JSON written to `RESULT_BUF`), `0` (unreachable pair), or `-1` on invalid JSON or
-/// missing feed shard in `SHARD_CACHE`.
+/// # Safety
+/// When `!region_ptr.is_null()` and `region_len > 0`, `region_ptr..region_ptr+region_len` must
+/// point to a valid readable byte range for the duration of this call.
+#[no_mangle]
+pub unsafe extern "C" fn has_transfer_graph_region(
+    region_ptr: *const u8,
+    region_len: usize,
+) -> i32 {
+    let region_bytes = slice_from_raw(region_ptr, region_len);
+    let Ok(region_raw) = std::str::from_utf8(region_bytes) else {
+        return 0;
+    };
+    let region_key = region_raw.trim().to_ascii_lowercase();
+    if region_key.is_empty() {
+        return 0;
+    }
+    TRANSFER_GRAPH_CACHE.with(|cell| i32::from(cell.borrow_mut().contains(&region_key)))
+}
+
+/// Parses and caches the legacy global cross-feed Cap'n Proto transfer graph (`__global__`).
+///
+/// Returns `1` on success, `-2` on schema-version mismatch, or `-1` on Cap'n Proto decode failure.
+///
+/// # Safety
+/// When `!data_ptr.is_null()` and `data_len > 0`, `data_ptr..data_ptr+data_len` must be a valid
+/// readable byte slice containing encoded Cap'n Proto data for the duration of this call.
+#[no_mangle]
+pub unsafe extern "C" fn load_transfer_graph(data_ptr: *const u8, data_len: usize) -> i32 {
+    let bytes = slice_from_raw(data_ptr, data_len);
+    load_transfer_graph_under_key(GLOBAL_TRANSFER_GRAPH_KEY.to_string(), bytes)
+}
+
+/// Returns `1` when the legacy global transfer graph (`__global__`) is resident, else `0`.
+#[no_mangle]
+pub extern "C" fn has_transfer_graph() -> i32 {
+    TRANSFER_GRAPH_CACHE
+        .with(|cell| i32::from(cell.borrow_mut().contains(GLOBAL_TRANSFER_GRAPH_KEY)))
+}
+
+/// Runs cross-feed multi-hop RAPTOR routing across cached shards and cached transfer graph(s).
+///
+/// Returns `1` (JSON written to `RESULT_BUF`), `0` (unreachable pair), or `-1` on invalid JSON,
+/// missing feed shard, or missing requested transfer region in cache.
 ///
 /// # Safety
 /// When `!req_ptr.is_null()` and `req_len > 0`, `req_ptr..req_ptr+req_len` must be a valid
@@ -574,6 +571,16 @@ pub unsafe extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usi
         .map(|fid| fid.trim().to_ascii_lowercase())
         .collect();
     let feed_refs: Vec<&str> = norm_feed_ids.iter().map(String::as_str).collect();
+    let requested_regions: Option<Vec<String>> = req.transfer_regions.map(|regions| {
+        let mut out: Vec<String> = regions
+            .into_iter()
+            .map(|r| r.trim().to_ascii_lowercase())
+            .filter(|r| !r.is_empty())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    });
 
     let snapshot_res = SHARD_CACHE.with(|cache_cell| {
         let mut cache = cache_cell.borrow_mut();
@@ -592,17 +599,38 @@ pub unsafe extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usi
             };
             shard_refs.insert(fid.clone(), sh);
         }
-        TRANSFER_GRAPH.with(|tg_cell| {
-            let tg_ref = tg_cell.borrow();
-            let empty_fallback;
-            let tg = match tg_ref.as_ref() {
-                Some(loaded) => loaded,
+        TRANSFER_GRAPH_CACHE.with(|tg_cell| {
+            let mut tg_cache = tg_cell.borrow_mut();
+            let graph_refs: Vec<&LoadedTransferGraph> = match &requested_regions {
+                Some(regions) => {
+                    let region_refs: Vec<&str> = regions.iter().map(String::as_str).collect();
+                    if !tg_cache.touch_all(&region_refs) {
+                        let missing = regions
+                            .iter()
+                            .find(|r| tg_cache.get_ref(r).is_none())
+                            .cloned()
+                            .unwrap_or_default();
+                        return Err(format!(
+                            "transfer graph region '{missing}' not loaded in WASM cache"
+                        ));
+                    }
+                    regions.iter().filter_map(|r| tg_cache.get_ref(r)).collect()
+                }
                 None => {
-                    empty_fallback = LoadedTransferGraph::empty();
-                    &empty_fallback
+                    if tg_cache.contains(GLOBAL_TRANSFER_GRAPH_KEY) {
+                        tg_cache
+                            .get_ref(GLOBAL_TRANSFER_GRAPH_KEY)
+                            .into_iter()
+                            .collect()
+                    } else {
+                        let keys = tg_cache.keys_sorted();
+                        let key_refs: Vec<&str> = keys.iter().map(String::as_str).collect();
+                        let _ = tg_cache.touch_all(&key_refs);
+                        keys.iter().filter_map(|k| tg_cache.get_ref(k)).collect()
+                    }
                 }
             };
-            Ok(core_eval_multihop(
+            Ok(core_eval_multihop_with_graphs(
                 &MultihopEndpoint {
                     code: req.origin_code.as_deref(),
                     slug: &req.origin_slug,
@@ -616,7 +644,7 @@ pub unsafe extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usi
                     feed_stops: &dest_fs,
                 },
                 &shard_refs,
-                tg,
+                &graph_refs,
                 false,
             ))
         })

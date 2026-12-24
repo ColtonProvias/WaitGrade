@@ -46,10 +46,23 @@ impl LoadedTransferGraph {
     }
 
     pub fn from_file(file: &TransferGraphFile) -> Self {
-        let mut adjacency: HashMap<String, HashMap<String, Vec<WalkTransferEdge>>> = HashMap::new();
-        let mut feed_adj: HashMap<String, HashSet<String>> = HashMap::new();
+        Self::from_files(std::slice::from_ref(file))
+    }
+
+    pub fn from_files(files: &[TransferGraphFile]) -> Self {
+        let mut graph = Self::empty();
+        if let Some(first) = files.first() {
+            graph.schema_version = first.schema_version;
+        }
+        for file in files {
+            graph.merge(file);
+        }
+        graph
+    }
+
+    pub fn merge(&mut self, file: &TransferGraphFile) {
         for e in &file.edges {
-            adjacency
+            self.adjacency
                 .entry(e.from_feed.clone())
                 .or_default()
                 .entry(e.from_stop_id.clone())
@@ -63,26 +76,33 @@ impl LoadedTransferGraph {
                     transfer_type: e.transfer_type,
                     guaranteed: e.guaranteed,
                 });
-            feed_adj
+            self.feed_adj
                 .entry(e.from_feed.clone())
                 .or_default()
                 .insert(e.to_feed.clone());
-            feed_adj
+            self.feed_adj
                 .entry(e.to_feed.clone())
                 .or_default()
                 .insert(e.from_feed.clone());
         }
-        Self {
-            schema_version: file.schema_version,
-            edge_count: file.edges.len(),
-            adjacency,
-            feed_adj,
-        }
+        self.edge_count += file.edges.len();
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         let parsed = read_transfer_graph_capnp(bytes)?;
         Ok(Self::from_file(&parsed))
+    }
+
+    pub fn from_bytes_list<B: AsRef<[u8]>>(blobs: &[B]) -> Result<Self, String> {
+        let mut graph = Self::empty();
+        for (idx, blob) in blobs.iter().enumerate() {
+            let parsed = read_transfer_graph_capnp(blob.as_ref())?;
+            if idx == 0 {
+                graph.schema_version = parsed.schema_version;
+            }
+            graph.merge(&parsed);
+        }
+        Ok(graph)
     }
 
     #[inline]

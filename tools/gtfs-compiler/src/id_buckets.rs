@@ -183,7 +183,7 @@ pub struct SlimFeedMetaEntryOut<'a> {
     pub stop_count: usize,
     pub trip_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub region: Option<RegionId>,
+    pub region: Option<&'a RegionId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeCode>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -206,6 +206,7 @@ pub struct SiteMetaOut<'a, C> {
     pub zip_sha256: Option<&'a str>,
     pub id_bucket_count: usize,
     pub station_count: usize,
+    pub transfer_regions: &'a [String],
     pub feed_meta: BTreeMap<&'a str, SlimFeedMetaEntryOut<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub curated_meta: &'a Vec<C>,
@@ -231,6 +232,7 @@ pub(crate) struct IdBucketBuildInput<'a, C> {
     pub generated_at: &'a str,
     pub content_sha256: Option<&'a str>,
     pub zip_sha256: Option<&'a str>,
+    pub transfer_regions: &'a [String],
     pub feed_meta: &'a BTreeMap<String, FeedMetaEntry>,
     pub curated_meta: &'a Vec<C>,
     pub feed_graph: &'a BTreeMap<String, Vec<String>>,
@@ -257,7 +259,7 @@ fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
                     dates: &f.dates,
                     stop_count: f.stop_count,
                     trip_count: f.trip_count,
-                    region: f.region,
+                    region: f.region.as_ref(),
                     mode: f.mode,
                     feed_kind: f.feed_kind.as_deref(),
                     agency_name: f.agency_name.as_deref(),
@@ -290,6 +292,7 @@ fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
         zip_sha256: input.zip_sha256,
         id_bucket_count: ID_BUCKET_COUNT,
         station_count: input.stations.len(),
+        transfer_regions: input.transfer_regions,
         feed_meta,
         curated_meta: input.curated_meta,
         feed_graph: input.feed_graph,

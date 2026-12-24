@@ -12,15 +12,51 @@ import {
 
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
 const inFlightWasmShards = new Map<string, Promise<boolean>>();
+const inFlightWasmTransferRegions = new Map<string, Promise<boolean>>();
 let inFlightWasmTransferGraph: Promise<boolean> | null = null;
 const wasmShardExpiry = new Map<string, number>();
+const wasmTransferRegionExpiry = new Map<string, number>();
 let wasmTransferGraphExpiry = 0;
 let wasmSnapshotEpoch = '';
 
 function resetWasmCaches(evaluator: WasmShardEvaluator): void {
   evaluator.clearShards();
   wasmShardExpiry.clear();
+  wasmTransferRegionExpiry.clear();
   wasmTransferGraphExpiry = 0;
+}
+
+function handleWasmLoadError(
+  evaluator: WasmShardEvaluator,
+  target: 'shard' | 'transfer-graph',
+  err: unknown,
+  meta: Record<string, string>,
+): false {
+  if (err instanceof ShardSchemaVersionError) {
+    resetWasmCaches(evaluator);
+    logEdgeEvent('wasm_schema_version_mismatch', {
+      target,
+      ...meta,
+      ...(target === 'shard'
+        ? {supportedShardSchemaVersion: evaluator.supportedShardSchemaVersion()}
+        : {
+            supportedTransferGraphSchemaVersion:
+              evaluator.supportedTransferGraphSchemaVersion(),
+          }),
+      error: err.message,
+    });
+    return false;
+  }
+  logEdgeEvent(
+    target === 'shard'
+      ? 'wasm_shard_load_error'
+      : 'wasm_transfer_graph_load_error',
+    {
+      ...meta,
+      error: err instanceof Error ? err.message : String(err),
+    },
+  );
+  return false;
 }
 
 async function gateWasmSnapshot(
@@ -58,6 +94,80 @@ async function gateWasmSnapshot(
   return true;
 }
 
+async function ensureBatchResident(
+  uniqueKeys: readonly string[],
+  maxPasses: number,
+  isResident: (key: string) => boolean,
+  expiryMap: ReadonlyMap<string, number>,
+  loadOne: (key: string) => Promise<boolean>,
+): Promise<boolean> {
+  const now = Date.now();
+  for (let pass = 0; pass < maxPasses; pass++) {
+    const missing = uniqueKeys.filter(
+      (k) => !isResident(k) || (expiryMap.get(k) ?? 0) <= now,
+    );
+    if (missing.length === 0) {
+      return true;
+    }
+    const results =
+      pass === 0
+        ? await Promise.all(missing.map(loadOne))
+        : await (async () => {
+            const seq: boolean[] = [];
+            for (const k of missing) {
+              seq.push(await loadOne(k));
+            }
+            return seq;
+          })();
+    if (results.some((ok) => !ok)) {
+      return false;
+    }
+    if (uniqueKeys.every(isResident)) {
+      return true;
+    }
+  }
+  return uniqueKeys.every(isResident);
+}
+
+/**
+ * Selects the minimal regional transfer graph keys needed for `feeds`.
+ * Returns `null` when `availableTransferRegions` is absent (legacy monolithic `transfers.capnp.bin` fallback).
+ */
+export function selectTransferRegionsForFeeds(
+  feeds: readonly string[],
+  feedMeta: Readonly<Record<string, {region?: string}>> | undefined,
+  availableTransferRegions: readonly string[] | undefined,
+): string[] | null {
+  if (!availableTransferRegions) {
+    return null;
+  }
+  const available = new Set(
+    availableTransferRegions
+      .map((r) => r.trim().toLowerCase())
+      .filter(isValidSlug),
+  );
+  const distinctRegions = new Set<string>();
+  for (const fid of feeds) {
+    const region = feedMeta?.[fid]?.region?.trim().toLowerCase();
+    if (region) {
+      distinctRegions.add(region);
+    }
+  }
+  const needed = new Set<string>();
+  for (const r of distinctRegions) {
+    if (available.has(r)) {
+      needed.add(r);
+    }
+  }
+  if (
+    (distinctRegions.size > 1 || distinctRegions.has('national')) &&
+    available.has('cross-region')
+  ) {
+    needed.add('cross-region');
+  }
+  return Array.from(needed).sort();
+}
+
 /** Lazily instantiates and caches the singleton WASM shard evaluator. */
 export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
   if (!wasmEvaluatorPromise) {
@@ -78,22 +188,15 @@ export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
   }
 }
 
-/** Loads a single feed's Cap'n Proto schedule shard into the WASM evaluator cache. */
-export async function ensureWasmShardLoaded(
+async function loadWasmShardAfterGate(
   request: Request,
   evaluator: WasmShardEvaluator,
-  feedId: string,
+  clean: string,
 ): Promise<boolean> {
-  const clean = feedId.trim().toLowerCase();
-  if (!isValidSlug(clean)) {
-    return false;
-  }
-  if (!(await gateWasmSnapshot(request, evaluator, 'shard'))) {
-    return false;
-  }
-  const now = Date.now();
-  const exp = wasmShardExpiry.get(clean) ?? 0;
-  if (evaluator.hasShard(clean) && exp > now) {
+  if (
+    evaluator.hasShard(clean) &&
+    (wasmShardExpiry.get(clean) ?? 0) > Date.now()
+  ) {
     return true;
   }
   const pending = inFlightWasmShards.get(clean);
@@ -113,21 +216,7 @@ export async function ensureWasmShardLoaded(
       wasmShardExpiry.set(clean, Date.now() + ISOLATE_TTL_MS);
       return true;
     } catch (err) {
-      if (err instanceof ShardSchemaVersionError) {
-        resetWasmCaches(evaluator);
-        logEdgeEvent('wasm_schema_version_mismatch', {
-          target: 'shard',
-          feedId: clean,
-          supportedShardSchemaVersion: evaluator.supportedShardSchemaVersion(),
-          error: err.message,
-        });
-        return false;
-      }
-      logEdgeEvent('wasm_shard_load_error', {
-        feedId: clean,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return false;
+      return handleWasmLoadError(evaluator, 'shard', err, {feedId: clean});
     }
   })().finally(() => {
     if (inFlightWasmShards.get(clean) === promise) {
@@ -136,6 +225,22 @@ export async function ensureWasmShardLoaded(
   });
   inFlightWasmShards.set(clean, promise);
   return promise;
+}
+
+/** Loads a single feed's Cap'n Proto schedule shard into the WASM evaluator cache. */
+export async function ensureWasmShardLoaded(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+  feedId: string,
+): Promise<boolean> {
+  const clean = feedId.trim().toLowerCase();
+  if (!isValidSlug(clean)) {
+    return false;
+  }
+  if (!(await gateWasmSnapshot(request, evaluator, 'shard'))) {
+    return false;
+  }
+  return loadWasmShardAfterGate(request, evaluator, clean);
 }
 
 /**
@@ -156,36 +261,84 @@ export async function ensureAllWasmShardsLoaded(
   if (!(await gateWasmSnapshot(request, evaluator, 'shard'))) {
     return false;
   }
-  for (let pass = 0; pass < 3; pass++) {
-    const missing = unique.filter((fid) => !evaluator.hasShard(fid));
-    if (missing.length === 0) {
-      return true;
-    }
-    const results =
-      pass === 0
-        ? await Promise.all(
-            missing.map((fid) =>
-              ensureWasmShardLoaded(request, evaluator, fid),
-            ),
-          )
-        : await (async () => {
-            const seq: boolean[] = [];
-            for (const fid of missing) {
-              seq.push(await ensureWasmShardLoaded(request, evaluator, fid));
-            }
-            return seq;
-          })();
-    if (results.some((ok) => !ok)) {
-      return false;
-    }
-    if (unique.every((fid) => evaluator.hasShard(fid))) {
-      return true;
-    }
-  }
-  return unique.every((fid) => evaluator.hasShard(fid));
+  return ensureBatchResident(
+    unique,
+    3,
+    (fid) => evaluator.hasShard(fid),
+    wasmShardExpiry,
+    (fid) => loadWasmShardAfterGate(request, evaluator, fid),
+  );
 }
 
-/** Loads the cross-feed transfer graph into the WASM evaluator cache with TTL deduplication. */
+async function loadWasmTransferRegionAfterGate(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+  cleanRegion: string,
+): Promise<boolean> {
+  if (
+    evaluator.hasTransferGraphRegion(cleanRegion) &&
+    (wasmTransferRegionExpiry.get(cleanRegion) ?? 0) > Date.now()
+  ) {
+    return true;
+  }
+  const pending = inFlightWasmTransferRegions.get(cleanRegion);
+  if (pending) {
+    return pending;
+  }
+  const promise = (async () => {
+    try {
+      const bytes = await loadEdgeBytes(
+        request,
+        `transfers/${cleanRegion}.capnp.bin`,
+      );
+      if (!bytes) {
+        return false;
+      }
+      evaluator.loadTransferGraphRegion(cleanRegion, bytes);
+      wasmTransferRegionExpiry.set(cleanRegion, Date.now() + ISOLATE_TTL_MS);
+      return true;
+    } catch (err) {
+      return handleWasmLoadError(evaluator, 'transfer-graph', err, {
+        region: cleanRegion,
+      });
+    }
+  })().finally(() => {
+    if (inFlightWasmTransferRegions.get(cleanRegion) === promise) {
+      inFlightWasmTransferRegions.delete(cleanRegion);
+    }
+  });
+  inFlightWasmTransferRegions.set(cleanRegion, promise);
+  return promise;
+}
+
+/**
+ * Loads the specified regional transfer graphs (`transfers/<region>.capnp.bin`) in parallel
+ * with per-region TTL & in-flight deduplication, gated by a single snapshot check.
+ */
+export async function ensureWasmTransferGraphsLoaded(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+  regionKeys: readonly string[],
+): Promise<boolean> {
+  const unique = Array.from(
+    new Set(regionKeys.map((r) => r.trim().toLowerCase()).filter(isValidSlug)),
+  );
+  if (unique.length === 0) {
+    return true;
+  }
+  if (!(await gateWasmSnapshot(request, evaluator, 'transfer-graph'))) {
+    return false;
+  }
+  return ensureBatchResident(
+    unique,
+    2,
+    (r) => evaluator.hasTransferGraphRegion(r),
+    wasmTransferRegionExpiry,
+    (r) => loadWasmTransferRegionAfterGate(request, evaluator, r),
+  );
+}
+
+/** Loads the legacy monolithic transfer graph (`transfers.capnp.bin`) with TTL deduplication. */
 export async function ensureWasmTransferGraphLoaded(
   request: Request,
   evaluator: WasmShardEvaluator,
@@ -193,8 +346,7 @@ export async function ensureWasmTransferGraphLoaded(
   if (!(await gateWasmSnapshot(request, evaluator, 'transfer-graph'))) {
     return false;
   }
-  const now = Date.now();
-  if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > now) {
+  if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > Date.now()) {
     return true;
   }
   if (inFlightWasmTransferGraph) {
@@ -210,20 +362,7 @@ export async function ensureWasmTransferGraphLoaded(
       wasmTransferGraphExpiry = Date.now() + ISOLATE_TTL_MS;
       return true;
     } catch (err) {
-      if (err instanceof ShardSchemaVersionError) {
-        resetWasmCaches(evaluator);
-        logEdgeEvent('wasm_schema_version_mismatch', {
-          target: 'transfer-graph',
-          supportedTransferGraphSchemaVersion:
-            evaluator.supportedTransferGraphSchemaVersion(),
-          error: err.message,
-        });
-        return false;
-      }
-      logEdgeEvent('wasm_transfer_graph_load_error', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return false;
+      return handleWasmLoadError(evaluator, 'transfer-graph', err, {});
     }
   })().finally(() => {
     if (inFlightWasmTransferGraph === promise) {

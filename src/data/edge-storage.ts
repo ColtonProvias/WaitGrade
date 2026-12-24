@@ -4,6 +4,7 @@ import {
   changelogSchema,
   feedStateSchema,
   lineReportSchema,
+  locationPageSchema,
   siteIndexSchema,
 } from '../core/snapshot-schemas.js';
 import type {
@@ -11,6 +12,7 @@ import type {
   AgencyReportSnapshot,
   ChangelogData,
   LineReportSnapshot,
+  LocationPageSnapshot,
   SiteIndex,
 } from '../core/types.js';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
@@ -44,6 +46,7 @@ export {
   filterIndexedStationSlugs,
   hasEdgeSnapshotMeta,
   loadEdgeRegionSearch,
+  resetEdgeRegionSearchCache,
   resolveEdgeAgencyId,
   resolveEdgeStationContext,
   resolveEdgeStationPair,
@@ -202,5 +205,22 @@ export async function loadEdgeLineReport(
     path,
     await loadEdgeJson<unknown>(request, path),
     lineReportSchema,
+  );
+}
+
+/** Loads a precompiled city/locode location snapshot from `v1/locations/<locationSlug>.json`. */
+export async function loadEdgeLocationPage(
+  request: Request,
+  locationSlug: string,
+): Promise<LocationPageSnapshot | null> {
+  const clean = locationSlug.trim().toLowerCase();
+  if (!isValidSlug(clean)) {
+    return null;
+  }
+  const path = `locations/${clean}.json`;
+  return validateJson<LocationPageSnapshot>(
+    path,
+    await loadEdgeJson<unknown>(request, path),
+    locationPageSchema,
   );
 }

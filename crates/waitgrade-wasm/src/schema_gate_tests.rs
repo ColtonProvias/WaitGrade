@@ -87,7 +87,11 @@ fn make_synthetic_shard(feed_id: &str, extra_stops: usize) -> LoadedShard {
 
 #[test]
 fn lru_shard_cache_evicts_oldest_when_byte_budget_exceeded() {
-    assert_eq!(MAX_CACHED_BYTES, 48 * 1024 * 1024);
+    assert_eq!(shard_cache::MAX_SHARD_CACHE_BYTES, 48 * 1024 * 1024);
+    assert_eq!(
+        shard_cache::MAX_TRANSFER_GRAPH_CACHE_BYTES,
+        16 * 1024 * 1024
+    );
 
     let a = make_synthetic_shard("feed-a", 10);
     let b = make_synthetic_shard("feed-b", 10);
@@ -99,13 +103,16 @@ fn lru_shard_cache_evicts_oldest_when_byte_budget_exceeded() {
     let mut cache = LruShardCache::with_max_bytes(budget);
     cache.insert("feed-a".to_string(), a);
     cache.insert("feed-b".to_string(), b);
-    assert_eq!(cache.entries.len(), 2);
-    assert!(cache.total_bytes <= budget);
+    assert_eq!(cache.len(), 2);
+    assert_eq!(cache.total_bytes(), single_ram * 2);
+    assert!(cache.total_bytes() <= budget);
 
+    // Promote feed-a to MRU so feed-b becomes LRU
     assert!(cache.contains("feed-a"));
 
     cache.insert("feed-c".to_string(), c);
-    assert!(cache.total_bytes <= budget);
+    assert_eq!(cache.len(), 2);
+    assert!(cache.total_bytes() <= budget);
     assert!(cache.get_ref("feed-a").is_some());
     assert!(cache.get_ref("feed-c").is_some());
     assert!(
@@ -113,6 +120,7 @@ fn lru_shard_cache_evicts_oldest_when_byte_budget_exceeded() {
         "LRU entry feed-b must be evicted when inserting feed-c exceeds byte budget"
     );
 
+    // Exact byte accounting on key replacement
     let a2 = make_synthetic_shard("feed-a", 120);
     let a2_ram = a2.estimated_ram_bytes();
     let big_budget = single_ram + a2_ram + 128;
@@ -120,13 +128,147 @@ fn lru_shard_cache_evicts_oldest_when_byte_budget_exceeded() {
     cache2.insert("feed-a".to_string(), make_synthetic_shard("feed-a", 10));
     cache2.insert("feed-c".to_string(), make_synthetic_shard("feed-c", 10));
     cache2.insert("feed-a".to_string(), a2);
-    assert_eq!(cache2.total_bytes, single_ram + a2_ram);
+    assert_eq!(cache2.total_bytes(), single_ram + a2_ram);
     assert!(cache2.get_ref("feed-a").is_some());
     assert!(cache2.get_ref("feed-c").is_some());
 
+    // Dynamic shrinking via set_max_bytes evicts oldest (feed-c) immediately
+    let after_shrink = cache2.set_max_bytes(a2_ram + 16);
+    assert_eq!(after_shrink, a2_ram);
+    assert_eq!(cache2.len(), 1);
+    assert!(cache2.get_ref("feed-a").is_some());
+    assert!(cache2.get_ref("feed-c").is_none());
+
     cache2.clear();
-    assert_eq!(cache2.total_bytes, 0);
-    assert!(cache2.entries.is_empty());
+    assert_eq!(cache2.total_bytes(), 0);
+    assert_eq!(cache2.len(), 0);
+}
+
+#[test]
+fn lru_transfer_graph_cache_evicts_lru_and_promotes_on_contains() {
+    let make_graph = |n_edges: usize| -> (LoadedTransferGraph, usize) {
+        let edges = (0..n_edges)
+            .map(|i| waitgrade_core::types::TransferEdgeRecord {
+                from_feed: "f1".to_string(),
+                from_stop_id: format!("S{i}"),
+                to_feed: "f2".to_string(),
+                to_stop_id: format!("T{i}"),
+                walk_min: 3,
+                kind: waitgrade_core::types::TransferKind::SameComplex,
+                label: None,
+                transfer_type: 2,
+                guaranteed: false,
+            })
+            .collect();
+        let bytes = waitgrade_core::transfer_graph_io::write_transfer_graph_capnp(
+            &waitgrade_core::types::TransferGraphFile {
+                schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
+                edges,
+            },
+        )
+        .expect("encode transfer graph");
+        let len = bytes.len();
+        (
+            LoadedTransferGraph::from_bytes(&bytes).expect("decode"),
+            len,
+        )
+    };
+
+    let (g1, len1) = make_graph(4);
+    let (g2, len2) = make_graph(4);
+    let (g3, len3) = make_graph(4);
+    let one_ram = shard_cache::estimate_transfer_graph_ram_bytes(&g1, len1);
+
+    let mut tg_cache = LruTransferGraphCache::with_max_bytes(one_ram * 2 + 64);
+    tg_cache.insert("bay-area".to_string(), g1, len1);
+    tg_cache.insert("chicago".to_string(), g2, len2);
+    assert_eq!(tg_cache.len(), 2);
+    assert_eq!(tg_cache.total_bytes(), one_ram * 2);
+
+    assert!(tg_cache.contains("bay-area"));
+    tg_cache.insert("nyc".to_string(), g3, len3);
+    assert_eq!(tg_cache.len(), 2);
+    assert!(tg_cache.get_ref("bay-area").is_some());
+    assert!(tg_cache.get_ref("nyc").is_some());
+    assert!(tg_cache.get_ref("chicago").is_none());
+
+    let shrunk = tg_cache.set_max_bytes(one_ram + 16);
+    assert_eq!(shrunk, one_ram);
+    assert_eq!(tg_cache.len(), 1);
+    assert!(tg_cache.get_ref("nyc").is_some());
+    assert!(tg_cache.get_ref("bay-area").is_none());
+}
+
+#[test]
+fn ffi_shard_cache_budget_and_regional_transfer_exports_work() {
+    clear_shards();
+    set_shard_cache_max_bytes(shard_cache::MAX_SHARD_CACHE_BYTES);
+    assert_eq!(shard_cache_len(), 0);
+    assert_eq!(shard_cache_bytes(), 0);
+
+    let s1 = make_synthetic_shard("feed-1", 5);
+    let s2 = make_synthetic_shard("feed-2", 5);
+    let ram1 = s1.estimated_ram_bytes();
+    let raw1 =
+        waitgrade_core::shard_io::write_shard_capnp(&s1.to_owned_shard().expect("s1")).expect("w1");
+    let raw2 =
+        waitgrade_core::shard_io::write_shard_capnp(&s2.to_owned_shard().expect("s2")).expect("w2");
+
+    let rc1 = unsafe { load_shard(b"feed-1".as_ptr(), 6, raw1.as_ptr(), raw1.len()) };
+    let rc2 = unsafe { load_shard(b"feed-2".as_ptr(), 6, raw2.as_ptr(), raw2.len()) };
+    assert_eq!(rc1, 0);
+    assert_eq!(rc2, 0);
+    assert_eq!(shard_cache_len(), 2);
+    assert_eq!(shard_cache_bytes(), ram1 * 2);
+
+    // Promote feed-1 then shrink to hold only one shard -> feed-2 evicted
+    assert_eq!(unsafe { has_shard(b"feed-1".as_ptr(), 6) }, 1);
+    let after = set_shard_cache_max_bytes(ram1 + 16);
+    assert_eq!(after, ram1);
+    assert_eq!(shard_cache_len(), 1);
+    assert_eq!(unsafe { has_shard(b"feed-1".as_ptr(), 6) }, 1);
+    assert_eq!(unsafe { has_shard(b"feed-2".as_ptr(), 6) }, 0);
+
+    // Regional transfer graph load/check & schema mismatch (-2)
+    let tg_raw = waitgrade_core::transfer_graph_io::write_transfer_graph_capnp(
+        &waitgrade_core::types::TransferGraphFile {
+            schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
+            edges: Vec::new(),
+        },
+    )
+    .expect("encode tg");
+    assert_eq!(
+        unsafe { has_transfer_graph_region(b"bay-area".as_ptr(), 8) },
+        0
+    );
+    assert_eq!(
+        unsafe {
+            load_transfer_graph_region(b"bay-area".as_ptr(), 8, tg_raw.as_ptr(), tg_raw.len())
+        },
+        1
+    );
+    assert_eq!(
+        unsafe { has_transfer_graph_region(b"bay-area".as_ptr(), 8) },
+        1
+    );
+    assert_eq!(has_transfer_graph(), 0);
+
+    let bad_tg = patch_root_schema_version(
+        tg_raw,
+        TRANSFER_GRAPH_SCHEMA_VERSION,
+        TRANSFER_GRAPH_SCHEMA_VERSION + 1,
+    );
+    assert_eq!(
+        unsafe { load_transfer_graph_region(b"nyc".as_ptr(), 3, bad_tg.as_ptr(), bad_tg.len()) },
+        -2
+    );
+
+    clear_shards();
+    set_shard_cache_max_bytes(shard_cache::MAX_SHARD_CACHE_BYTES);
+    assert_eq!(
+        unsafe { has_transfer_graph_region(b"bay-area".as_ptr(), 8) },
+        0
+    );
 }
 
 fn read_result_string() -> String {
