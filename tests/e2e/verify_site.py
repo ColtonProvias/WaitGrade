@@ -1479,7 +1479,7 @@ def verify_mobile_and_forced_colors(
             assert tpage.locator(".ag-mobile-list").first.is_visible(), (
                 "Expected mobile agency cards at 320px on /agency/caltrain"
             )
-            assert not tpage.locator(".ag-table-wrap").is_visible(), (
+            assert not tpage.locator(".ag-table-wrap").first.is_visible(), (
                 "Desktop agency table must be hidden at 320px"
             )
 
