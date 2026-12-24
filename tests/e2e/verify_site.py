@@ -1997,7 +1997,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         wait_until="networkidle",
     )
     status_text = page.locator(".agd-status-text").inner_text()
-    assert "Showing 1 of 47" in status_text, (
+    assert "1 of 47 agencies" in status_text, (
         f"Expected 1 Boston ferry feed, got: {status_text!r}"
     )
     assert (
@@ -2017,7 +2017,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     search.fill("Caltrain")
     page.wait_for_function(
         "document.querySelector('.agd-status-text')"
-        "?.textContent?.includes('Showing 1 of 47')",
+        "?.textContent?.includes('1 of 47 agencies')",
         timeout=10000,
     )
     caltrain_row = page.locator(
@@ -2029,7 +2029,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     page.get_by_role("button", name="Reset filters", exact=True).click()
     page.wait_for_function(
         "document.querySelector('.agd-status-text')"
-        "?.textContent?.includes('Showing 47 of 47')",
+        "?.textContent?.includes('47 of 47 agencies')",
         timeout=10000,
     )
 
