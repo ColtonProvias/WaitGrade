@@ -58,6 +58,16 @@ routing architecture:
 
 ## Commands
 
+Local checks need the same tools CI installs: Node 22; Rust stable with the
+`wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`);
+Cap'n Proto (`capnp`); and CUE v0.18.0 as `cue` on your `PATH` or at
+`~/.local/bin/cue` (used by `npm run config:vet`, the compile commands, and
+`npm test`). The visual and accessibility suites need Playwright's Chromium for
+the installed `@playwright/test` (`npx playwright install chromium`, which also
+installs the headless shell). `npm run verify:e2e` uses Python Playwright with
+its own Chromium (`pip install playwright`, then `playwright install chromium`,
+ideally in a virtual environment).
+
 ```bash
 npm install                     # Install dependencies
 npm run pull:data               # Pull & SHA-256 verify R2 snapshots -> v1/
