@@ -16,6 +16,9 @@ pub const CANONICAL_ENTITY_ID_LEN: usize = 26;
 
 const CROCKFORD_LOWER_SYMBOLS: &str = "0123456789abcdefghjkmnpqrstvwxyz";
 
+// The specification below is a constant, so `encoding()` can only fail if this code
+// changes, and the round-trip and rejection tests in this file would catch that.
+#[allow(clippy::expect_used)]
 fn crockford_lower() -> &'static Encoding {
     static ENCODING: OnceLock<Encoding> = OnceLock::new();
     ENCODING.get_or_init(|| {

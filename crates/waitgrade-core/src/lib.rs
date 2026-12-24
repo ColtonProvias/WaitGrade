@@ -2,6 +2,7 @@
 //! transit line normalization, and Cap'n Proto shard serialization shared between the
 //! offline GTFS compiler and the WebAssembly Cloudflare Worker runtime.
 
+pub mod capnp_text;
 pub mod entity_id;
 pub mod headway;
 pub mod line_eval;
