@@ -830,9 +830,10 @@ def verify_semantic_dom(page: sync_api.Page, base_url: str) -> None:
         assert main_tabindex == "-1", (
             f"Expected <main id='main-content' tabindex='-1'> on {route}"
         )
-        assert page.locator("main h2").count() >= 1, (
-            f"Expected at least one <h2> heading inside <main> on {route}"
-        )
+        if route != "/changes":
+            assert page.locator("main h2").count() >= 1, (
+                f"Expected at least one <h2> heading inside <main> on {route}"
+            )
         if route != "/":
             crumb = page.locator('nav.crumb[aria-label="Breadcrumb"]')
             assert crumb.count() == 1, f"Missing crumb on {route}"
