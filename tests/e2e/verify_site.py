@@ -3210,7 +3210,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "Spec" not in kpi_text, (
         f"Spec attribution must stay in footnote, not KPIs: {kpi_text!r}"
     )
-    assert "Distance tiers based on half route length" in kpi_text
+    assert "MEDIAN HUBS / FLOOR" in kpi_text, kpi_text
     assert "avg wait" in kpi_text, kpi_text
     assert page.locator(".agency-grade-bar").first.is_visible()
     assert page.locator(".ag-note").first.is_visible()
