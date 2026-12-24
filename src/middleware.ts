@@ -1,5 +1,4 @@
 import {defineMiddleware} from 'astro:middleware';
-import {canonicalRedirectResponse} from './data/edge-http.js';
 
 function withMissingHeaders(
   response: Response,
@@ -28,17 +27,11 @@ function withMissingHeaders(
 }
 
 /**
- * Redirects `www.waitgrade.org` requests to `waitgrade.org` and applies default
- * clickjacking and referrer headers on non-embed SSR HTML responses.
+ * Applies default clickjacking and referrer headers on non-embed SSR HTML responses.
+ * `www.waitgrade.org` requests are redirected earlier, in `src/worker.ts`.
  */
 export const onRequest = defineMiddleware(async (context, next) => {
   const url = new URL(context.request.url);
-  if (url.hostname.toLowerCase() === 'www.waitgrade.org') {
-    return canonicalRedirectResponse(
-      `https://waitgrade.org${url.pathname}${url.search}`,
-      {edgeCache: false},
-    );
-  }
   const response = await next();
   const contentType = (
     response.headers.get('Content-Type') ?? ''

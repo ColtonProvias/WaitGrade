@@ -132,14 +132,14 @@ describe('edge parameter & HTTP security helpers', () => {
     );
     expect(jsonRes.headers.get('X-Frame-Options')).toBeNull();
 
+    // `www` redirects happen in src/worker.ts (tested in edge-routes.test.ts),
+    // so the middleware passes these requests through.
     const wwwRes = await callMiddleware(
       'https://www.waitgrade.org/agency/caltrain?x=1',
-      async () => new Response('unused'),
+      async () => new Response('passed through', {status: 200}),
     );
-    expect(wwwRes.status).toBe(301);
-    expect(wwwRes.headers.get('Location')).toBe(
-      'https://waitgrade.org/agency/caltrain?x=1',
-    );
+    expect(wwwRes.status).toBe(200);
+    expect(await wwwRes.text()).toBe('passed through');
   });
 
   it('rejects traversal slugs in edge and local agency/line report loaders', async () => {
