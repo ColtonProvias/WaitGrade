@@ -32,14 +32,16 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
           assertValidSvg(svg);
           expect(svg).toContain('role="img"');
           if (size === 'micro' || size === 'compact') {
-            expect(svg).toContain('WD ');
-            expect(svg).toContain('WE ');
+            expect(svg).toMatch(/\bWD\b/);
+            expect(svg).toMatch(/\bWE\b/);
           } else {
-            expect(svg).toContain('Weekday ');
-            expect(svg).toContain('Weekend ');
+            expect(svg).toMatch(/\bWeekday\b/);
+            expect(svg).toMatch(/\bWeekend\b/);
           }
           const expectedStroke = surface === 'dark' ? '#F3F4F6' : '#111827';
           expect(svg).toContain(`stroke="${expectedStroke}"`);
+          const expectedDatum = surface === 'dark' ? '#B47800' : '#F5B82E';
+          expect(svg).toContain(`fill="${expectedDatum}"`);
         }
       }
     }
@@ -50,7 +52,8 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
       lockup: 'right',
       size: 'micro',
     });
-    expect(microRight).toContain('width="90"');
+    expect(microRight).toContain('width="102"');
+    expect(microRight).toContain('height="24"');
     const microHtml = renderBadgeHtml({
       wd: 'A',
       we: 'B',
@@ -71,10 +74,10 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(opts.lockup).toBe('right');
     const svg = renderBadgeSvg({wd: 'A', we: 'B', ...opts});
     assertValidSvg(svg);
-    expect(svg).toContain('width="123"');
+    expect(svg).toContain('width="122"');
   });
 
-  it('matches exact 123px fixed vs. 93px slim condensed compact dimensions and handles edge cases', () => {
+  it('matches exact 122px fixed vs. 92px slim condensed compact dimensions and handles edge cases', () => {
     const splitCompact = renderBadgeSvg({
       wd: 'B',
       we: 'C',
@@ -82,8 +85,8 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
       lockup: 'right',
       width: 'fixed',
     });
-    expect(splitCompact).toContain('width="123"');
-    expect(splitCompact).toContain('height="22"');
+    expect(splitCompact).toContain('width="122"');
+    expect(splitCompact).toContain('height="28"');
 
     const dailyFixed = renderBadgeSvg({
       wd: 'A',
@@ -93,9 +96,9 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
       condense: true,
       width: 'fixed',
     });
-    expect(dailyFixed).toContain('width="123"');
-    expect(dailyFixed).toContain('DAILY ');
-    expect(dailyFixed).not.toContain('WD ');
+    expect(dailyFixed).toContain('width="122"');
+    expect(dailyFixed).toMatch(/\bDAILY\b/);
+    expect(dailyFixed).not.toMatch(/\bWD\b/);
 
     const dailySlim = renderBadgeSvg({
       wd: 'A',
@@ -105,8 +108,8 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
       condense: true,
       width: 'slim',
     });
-    expect(dailySlim).toContain('width="93"');
-    expect(dailySlim).toContain('DAILY ');
+    expect(dailySlim).toContain('width="92"');
+    expect(dailySlim).toMatch(/\bDAILY\b/);
 
     const bothEmpty = renderBadgeSvg({
       wd: '—',
@@ -124,7 +127,9 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(weekendsOnly).toContain(
       'aria-label="WaitGrade Weekends only, Weekend F"',
     );
-    expect(weekendsOnly).toContain('repeating-linear-gradient');
+    expect(weekendsOnly).toContain('is-empty');
+    expect(weekendsOnly).toContain('data-grade="none"');
+    expect(weekendsOnly).not.toContain('style=');
 
     const weekdaysOnly = renderBadgeSvg({wd: 'D', we: '—', condense: true});
     expect(weekdaysOnly).toContain(

@@ -1,0 +1,233 @@
+.line-report-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.line-report-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.line-zones-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  max-width: 100%;
+  min-width: 0;
+}
+
+.line-zone-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.line-controls-bar,
+.line-controls-left,
+.line-view-chips,
+.line-day-switch,
+.line-filter-row,
+.line-filter-group {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.line-controls-bar {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.line-branch-wrap {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.line-branch-wrap select {
+  max-width: 100%;
+}
+
+.line-filter-btn {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-border-control);
+  border-radius: var(--radius-field);
+  color: var(--color-base-content);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  height: 32px;
+  padding: 0 12px;
+}
+
+.line-filter-btn.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-content);
+}
+
+.line-strip-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  padding: 14px 16px;
+}
+
+.line-strip-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: space-between;
+}
+
+.line-strip-title {
+  color: var(--ink-strong);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.line-strip-legend {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.7188rem;
+  gap: 6px 14px;
+}
+
+.line-legend-item {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+}
+
+.line-legend-title {
+  color: var(--ink-body);
+  font-weight: 700;
+}
+
+.line-legend-ring {
+  background: var(--color-base-100);
+  border: 2px solid var(--ink-strong);
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  height: 11px;
+  width: 11px;
+}
+
+.line-legend-ring.is-dashed {
+  border-style: dashed;
+}
+
+.line-strip-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.line-strip-svg {
+  min-width: 700px;
+}
+
+.line-spine-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-box);
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.line-spine-head {
+  align-items: center;
+  border-bottom: 1px solid var(--wg-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+
+.line-spine-cols {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+}
+
+.line-col-eff,
+.line-col-grade {
+  color: var(--ink-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.line-col-eff {
+  min-width: 112px;
+}
+
+.line-col-grade {
+  min-width: 96px;
+}
+
+.line-table-row {
+  align-items: center;
+  border-top: 1px solid var(--wg-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 16px;
+}
+
+.line-table-row:hover {
+  background: var(--color-base-200);
+}
+
+.line-cell-eff {
+  color: var(--ink-body);
+  font-size: 0.75rem;
+  min-width: 112px;
+  text-align: right;
+}
+
+.line-mobile-legend {
+  color: var(--ink-muted);
+  display: none;
+  flex-wrap: wrap;
+  font-size: 0.7188rem;
+  gap: 6px 12px;
+}
+
+@media (max-width: 720px) {
+  .line-mobile-legend {
+    display: flex;
+  }
+
+  .line-strip-card,
+  .line-spine-cols,
+  .line-cell-eff {
+    display: none;
+  }
+}

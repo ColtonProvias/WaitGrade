@@ -24,7 +24,7 @@ const PAGE_CASES: readonly PageVisualCase[] = [
   {
     name: 'explore',
     path: '/explore',
-    waitForSelector: 'a.explore-station-card',
+    waitForSelector: 'a.wg-station-card',
   },
   {name: 'station-hub-collapsed', path: '/station/ussfo-mlbr'},
   {
@@ -44,7 +44,7 @@ const PAGE_CASES: readonly PageVisualCase[] = [
   {
     name: 'agency-report',
     path: '/agency/caltrain',
-    waitForSelector: '.agency-dist-card',
+    waitForSelector: '.ag-dist-head',
   },
   {
     name: 'line-strip',
@@ -54,7 +54,7 @@ const PAGE_CASES: readonly PageVisualCase[] = [
   {
     name: 'changes',
     path: '/changes',
-    waitForSelector: 'article.changes-event-card',
+    waitForSelector: 'article.wg-panel',
   },
   {name: 'design', path: '/design', waitForSelector: '.bp-preview svg'},
   {name: 'about', path: '/about'},

@@ -18,7 +18,8 @@ import {
   removeWatchlistItem,
   syncHasPinsAttribute,
 } from '../core/watchlist.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import './TripLookup.css';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 
 const CHANGES_CACHE_STORAGE_KEY = 'wg_changes_cache_v1';
 
@@ -44,21 +45,21 @@ function readCachedChangeHints(): Record<string, WatchlistChangeHint> {
       if (typeof v !== 'object' || v === null || Array.isArray(v)) {
         continue;
       }
-      const rec = v as Record<string, unknown>;
+      const r = v as Record<string, unknown>;
+      const validDir =
+        r.dir === 'up' || r.dir === 'down' || r.dir === 'changed';
       if (
-        (rec.dir === 'up' || rec.dir === 'down' || rec.dir === 'changed') &&
-        typeof rec.label === 'string' &&
-        typeof rec.date === 'string' &&
-        typeof rec.href === 'string'
+        validDir &&
+        typeof r.label === 'string' &&
+        typeof r.date === 'string' &&
+        typeof r.href === 'string'
       ) {
         clean[k] = {
-          dir: rec.dir,
-          label: rec.label,
-          date: rec.date,
-          href: rec.href,
-          ...(rec.period === 'wd' || rec.period === 'we'
-            ? {period: rec.period}
-            : {}),
+          dir: r.dir as WatchlistChangeHint['dir'],
+          label: r.label,
+          date: r.date,
+          href: r.href,
+          ...(r.period === 'wd' || r.period === 'we' ? {period: r.period} : {}),
         };
       }
     }
@@ -75,14 +76,13 @@ function writeCachedChangeHints(
     return;
   }
   try {
-    const storage = window.localStorage;
-    if (!storage) {
-      return;
-    }
     if (Object.keys(hints).length === 0) {
-      storage.removeItem(CHANGES_CACHE_STORAGE_KEY);
+      window.localStorage?.removeItem(CHANGES_CACHE_STORAGE_KEY);
     } else {
-      storage.setItem(CHANGES_CACHE_STORAGE_KEY, JSON.stringify(hints));
+      window.localStorage?.setItem(
+        CHANGES_CACHE_STORAGE_KEY,
+        JSON.stringify(hints),
+      );
     }
   } catch {
     // Blocked storage or quota errors degrade silently without impacting pins.
@@ -90,12 +90,12 @@ function writeCachedChangeHints(
 }
 
 function announceWatchlistStatus(message: string): void {
-  if (typeof document === 'undefined') {
-    return;
-  }
-  const external = document.getElementById('watchlist-live-status');
-  if (external) {
-    external.textContent = message;
+  const el =
+    typeof document !== 'undefined'
+      ? document.getElementById('watchlist-live-status')
+      : null;
+  if (el) {
+    el.textContent = message;
   }
 }
 
@@ -182,9 +182,7 @@ export function WatchlistStrip() {
     editBtnRef.current?.focus();
   }, [items, editing]);
 
-  const hasTrackableItems = items.some(
-    (item) => item.kind === 'trip' || item.kind === 'station',
-  );
+  const hasTrackableItems = items.some((item) => item.kind !== 'near');
 
   useEffect(() => {
     if (
@@ -211,19 +209,16 @@ export function WatchlistStrip() {
     };
   }, [hasTrackableItems]);
 
-  const changeHints = useMemo(() => {
-    if (!changelog) {
-      return cachedHints;
-    }
-    return matchWatchlistChanges(items, changelog);
-  }, [items, changelog, cachedHints]);
+  const changeHints = useMemo(
+    () => (changelog ? matchWatchlistChanges(items, changelog) : cachedHints),
+    [items, changelog, cachedHints],
+  );
 
   useEffect(() => {
-    if (!changelog) {
-      return;
+    if (changelog) {
+      writeCachedChangeHints(changeHints);
     }
-    writeCachedChangeHints(matchWatchlistChanges(items, changelog));
-  }, [items, changelog]);
+  }, [changelog, changeHints]);
 
   if (items.length === 0) {
     return null;
@@ -262,7 +257,7 @@ export function WatchlistStrip() {
 
   return (
     <section class="watchlist-strip" aria-labelledby="watchlist-heading">
-      <div class="web-card watchlist-card">
+      <div class="watchlist-card">
         <div class="watchlist-head">
           <h2 id="watchlist-heading" class="watchlist-title">
             Saved places ({items.length})
@@ -272,7 +267,7 @@ export function WatchlistStrip() {
               ref={editBtnRef}
               type="button"
               onClick={() => setEditing((v) => !v)}
-              class="watchlist-edit-btn"
+              class="btn btn-ghost btn-xs watchlist-edit-btn"
             >
               {editing ? 'Done' : 'Edit'}
             </button>
@@ -280,7 +275,7 @@ export function WatchlistStrip() {
               <button
                 type="button"
                 onClick={handleClearAll}
-                class="watchlist-clear-btn"
+                class="btn btn-ghost btn-xs watchlist-clear-btn"
               >
                 Clear all
               </button>
@@ -295,27 +290,39 @@ export function WatchlistStrip() {
                 ? false
                 : (item.condenseDaily ??
                   shouldCondenseDaily(item.wdGrade, item.weGrade));
-            const badgeHtml = renderBadgeHtml({
+            const badgeHtml = renderGradePairHtml({
               wd: item.wdGrade,
               we: item.weGrade,
-              size: 'compact',
-              lockup: 'none',
+              size: 24,
               condense,
-              width: 'slim',
+              fixedWidth: true,
             });
             const hint = changeHints[item.id];
+
+            const itemMain = (
+              <div class="watchlist-item-main">
+                <div class="watchlist-item-title">{item.title}</div>
+                {(item.subtitle || (!editing && hint)) && (
+                  <div class="watchlist-item-meta">
+                    {item.subtitle && (
+                      <span class="watchlist-item-sub">{item.subtitle}</span>
+                    )}
+                    {!editing && hint && (
+                      <span
+                        class={`change-pill watchlist-change-pill is-${hint.dir}`}
+                      >
+                        {hint.label}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
 
             if (editing) {
               return (
                 <div key={item.id} class="watchlist-item watchlist-item-edit">
-                  <div class="watchlist-item-main">
-                    <div class="watchlist-item-title">{item.title}</div>
-                    {item.subtitle && (
-                      <div class="watchlist-item-meta">
-                        <span class="watchlist-item-sub">{item.subtitle}</span>
-                      </div>
-                    )}
-                  </div>
+                  {itemMain}
                   <button
                     ref={(el) => {
                       if (el) {
@@ -327,7 +334,7 @@ export function WatchlistStrip() {
                     type="button"
                     aria-label={`Remove ${item.title} from saved places`}
                     onClick={() => handleRemove(item.id, item.title, idx)}
-                    class="watchlist-remove-btn"
+                    class="btn btn-outline btn-xs watchlist-remove-btn"
                   >
                     Remove
                   </button>
@@ -341,23 +348,7 @@ export function WatchlistStrip() {
                 href={item.href}
                 class="watchlist-item watchlist-item-link"
               >
-                <div class="watchlist-item-main">
-                  <div class="watchlist-item-title">{item.title}</div>
-                  {(item.subtitle || hint) && (
-                    <div class="watchlist-item-meta">
-                      {item.subtitle && (
-                        <span class="watchlist-item-sub">{item.subtitle}</span>
-                      )}
-                      {hint && (
-                        <span
-                          class={`change-pill watchlist-change-pill is-${hint.dir}`}
-                        >
-                          {hint.label}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
+                {itemMain}
                 <span
                   class="watchlist-item-badge"
                   dangerouslySetInnerHTML={{__html: badgeHtml}}

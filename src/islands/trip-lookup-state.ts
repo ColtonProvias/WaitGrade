@@ -7,26 +7,36 @@ export const HERO_EXAMPLES: ReadonlyArray<{
   readonly label: string;
   readonly originSlug: string;
   readonly destSlug: string;
+  readonly wdGrade: string;
+  readonly weGrade: string;
 }> = [
   {
     label: 'NYC: Times Sq → Union Sq',
     originSlug: 'usnyc-tsq',
     destSlug: 'usnyc-usq',
+    wdGrade: 'A★',
+    weGrade: 'A★',
   },
   {
     label: 'Chicago: Clark/Lake → Midway',
     originSlug: 'uschi-clk',
     destSlug: 'uschi-mdw',
+    wdGrade: 'B★',
+    weGrade: 'B★',
   },
   {
     label: 'DC: Washington → Baltimore',
     originSlug: 'uswas-was',
     destSlug: 'usbal-bal',
+    wdGrade: 'C',
+    weGrade: 'D',
   },
   {
     label: 'Bay Area: Embarcadero → Daly City',
     originSlug: 'ussfo-embr',
     destSlug: 'ussfo-daly',
+    wdGrade: 'B',
+    weGrade: 'F',
   },
 ];
 

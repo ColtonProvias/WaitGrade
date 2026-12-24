@@ -1,3 +1,4 @@
+import './NearExplorer.css';
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {REGION_META} from '../core/constants.js';
 import {
@@ -19,7 +20,7 @@ import type {
   RegionId,
 } from '../core/types.js';
 import type {WatchlistItemInput} from '../core/watchlist.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {modePillHtml} from '../design-system/icons.js';
 import {
   type LookupStationOption,
@@ -226,9 +227,7 @@ export function NearExplorer({
   const [nearInput, setNearInput] = useState('');
   const [displayLabel, setDisplayLabel] = useState('');
   const [urlQueryText, setUrlQueryText] = useState('');
-  const [contextRegion, setContextRegion] = useState<RegionId | undefined>(
-    undefined,
-  );
+  const [contextRegion, setContextRegion] = useState<RegionId>();
   const [contextCity, setContextCity] = useState('');
   const [queryCoords, setQueryCoords] = useState<{
     readonly lat: number;
@@ -1440,13 +1439,11 @@ export function NearExplorer({
     const wdGrade = stop.wdGrade ?? '—';
     const weGrade = stop.weGrade ?? '—';
     const waitCue = formatStopWaitCue(stop.wdHEff, stop.weHEff);
-    const badgeHtml = renderBadgeHtml({
+    const badgeHtml = renderGradePairHtml({
       wd: wdGrade,
       we: weGrade,
-      size: 'compact',
-      lockup: 'none',
+      size: 24,
       condense: shouldCondenseDaily(wdGrade, weGrade),
-      width: 'slim',
     });
     const isSelfDest = Boolean(destSlug && destSlug === stop.slug);
     const tripHref =

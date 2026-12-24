@@ -158,9 +158,26 @@ function buildCallouts(
   return list;
 }
 
+function gradeZoneColors(
+  grade: GradeLetter,
+  palette: Record<GradeLetter | '—', {bg: string; fg: string; border: string}>,
+  useThemeVars: boolean,
+): {bg: string; fg: string} {
+  const t = palette[grade];
+  if (!useThemeVars) {
+    return {bg: t.bg, fg: t.fg};
+  }
+  const k = grade.toLowerCase();
+  return {
+    bg: `var(--wg-${k}-bg, ${t.bg})`,
+    fg: `var(--wg-${k}-fg, ${t.fg})`,
+  };
+}
+
 function renderScaleSvgInternal(
   opts: HeadwayScaleOptions,
   useThemeVars: boolean,
+  omitHeader = false,
 ): string {
   const spec = HEADWAY_SCALE_SPECS[opts.tier];
   const dark = opts.surface === 'dark';
@@ -181,16 +198,19 @@ function renderScaleSvgInternal(
       ? '#4B5563'
       : '#374151';
 
-  const w = Math.max(280, opts.width ?? 390);
-  const h = 104;
+  const w = Math.max(280, opts.width ?? 420);
+  const h = omitHeader ? 74 : 90;
   const padL = 10;
   const padR = 10;
   const plotW = w - padL - padR;
   const xm = (m: number) =>
     padL + (Math.max(0, Math.min(spec.maxMin, m)) / spec.maxMin) * plotW;
 
-  const barY = 50;
-  const barH = 22;
+  const topShift = omitHeader ? 0 : 16;
+  const barY = 30 + topShift;
+  const barH = 18;
+  const pillY = 6 + topShift;
+  const pillH = 17;
   const bounds = TIER_THRESHOLDS[opts.tier].bounds;
   const edges: Array<{start: number; end: number; grade: GradeLetter}> = [];
   let prev = 0;
@@ -205,11 +225,11 @@ function renderScaleSvgInternal(
       const x0 = xm(z.start);
       const x1 = xm(z.end);
       const zw = x1 - x0;
-      const t = palette[z.grade];
+      const t = gradeZoneColors(z.grade, palette, useThemeVars);
       const cx = x0 + zw / 2;
       return (
         `<rect x="${x0.toFixed(2)}" y="${barY}" width="${zw.toFixed(2)}" height="${barH}" fill="${t.bg}"/>` +
-        `<text x="${cx.toFixed(2)}" y="${(barY + barH / 2 + 4.3).toFixed(2)}" text-anchor="middle" dominant-baseline="alphabetic" font-family="${SANS_FONT}" font-size="12" font-weight="800" fill="${t.fg}">${z.grade}</text>`
+        `<text x="${cx.toFixed(2)}" y="${(barY + barH / 2 + 3.9).toFixed(2)}" text-anchor="middle" dominant-baseline="alphabetic" font-family="${SANS_FONT}" font-size="11" font-weight="800" fill="${t.fg}">${z.grade}</text>`
       );
     })
     .join('');
@@ -232,39 +252,39 @@ function renderScaleSvgInternal(
     .map((t) => {
       const tx = xm(t.m);
       return (
-        `<line x1="${tx.toFixed(2)}" y1="${barY + barH}" x2="${tx.toFixed(2)}" y2="${barY + barH + 5}" stroke="${barBorder}" stroke-width="1"/>` +
-        `<text x="${tx.toFixed(2)}" y="${barY + barH + 19}" text-anchor="${t.anchor}" font-family="${MONO_FONT}" font-size="11" font-weight="700" fill="${mutedInk}">${xmlEsc(t.label)}</text>`
+        `<line x1="${tx.toFixed(2)}" y1="${barY + barH}" x2="${tx.toFixed(2)}" y2="${barY + barH + 5}" stroke="${barBorder}" stroke-width="1.1"/>` +
+        `<text x="${tx.toFixed(2)}" y="${barY + barH + 17}" text-anchor="${t.anchor}" font-family="${MONO_FONT}" font-size="9.5" font-weight="700" fill="${mutedInk}">${xmlEsc(t.label)}</text>`
       );
     })
     .join('');
 
   const callouts = buildCallouts(opts, spec, padL, plotW);
-  const pillY = 22;
-  const pillH = 22;
   const calloutsSvg = callouts
     .map((c) => {
-      const t = palette[c.grade];
+      const t = gradeZoneColors(c.grade, palette, useThemeVars);
       const triX = Math.max(padL + 4, Math.min(padL + plotW - 4, c.anchorX));
       const triTopY = pillY + pillH;
       const triBotY = barY;
       return (
         `<g>` +
         `<rect x="${c.pillX.toFixed(2)}" y="${pillY}" width="${c.pillW}" height="${pillH}" rx="2" fill="${t.bg}"/>` +
-        `<text x="${(c.pillX + c.pillW / 2).toFixed(2)}" y="${(pillY + pillH / 2 + 3.7).toFixed(2)}" text-anchor="middle" dominant-baseline="alphabetic" font-family="${MONO_FONT}" font-size="10.5" font-weight="700" fill="${t.fg}">${xmlEsc(c.label)}</text>` +
+        `<text x="${(c.pillX + c.pillW / 2).toFixed(2)}" y="${(pillY + pillH / 2 + 3.2).toFixed(2)}" text-anchor="middle" dominant-baseline="alphabetic" font-family="${MONO_FONT}" font-size="9.5" font-weight="700" fill="${t.fg}">${xmlEsc(c.label)}</text>` +
         `<polygon points="${(triX - 4).toFixed(2)},${triTopY} ${(triX + 4).toFixed(2)},${triTopY} ${triX.toFixed(2)},${triBotY}" fill="${t.bg}"/>` +
         `</g>`
       );
     })
     .join('');
 
-  const headerSvg = `<text x="${padL}" y="13" font-family="${MONO_FONT}" font-size="11" font-weight="700" letter-spacing="0.2" fill="${mutedInk}">${xmlEsc(spec.label)}</text>`;
+  const headerSvg = omitHeader
+    ? ''
+    : `<text x="${padL}" y="13" font-family="${MONO_FONT}" font-size="10" font-weight="700" letter-spacing="0.2" fill="${mutedInk}">${xmlEsc(spec.label)}</text>`;
   const ariaParts = [spec.label];
   for (const c of callouts) {
     ariaParts.push(`${c.label} (Grade ${c.grade})`);
   }
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="svg-fluid" role="img" aria-label="${xmlEsc(ariaParts.join(' · '))}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="headway-scale-svg" role="img" aria-label="${xmlEsc(ariaParts.join(' · '))}">` +
     headerSvg +
     calloutsSvg +
     zonesSvg +
@@ -281,15 +301,20 @@ function renderScaleSvgInternal(
  * centered WCAG AA grade letters inside each zone, and cutoff tick marks below the bar only.
  */
 export function renderHeadwayScaleSvg(opts: HeadwayScaleOptions): string {
-  return renderScaleSvgInternal(opts, false);
+  return renderScaleSvgInternal(opts, false, false);
 }
 
 /**
  * Renders the ADR 0014 linear headway scale track inside a lightweight HTML wrapper.
- * Uses theme-aware CSS custom properties for labels/borders when `opts.surface` is omitted.
+ * Renders the tier label in crisp HTML above a constrained 420×74 SVG using theme-aware CSS vars.
  */
 export function renderHeadwayScaleHtml(opts: HeadwayScaleOptions): string {
+  const spec = HEADWAY_SCALE_SPECS[opts.tier];
   const cls = ['headway-scale', opts.className ?? ''].filter(Boolean).join(' ');
   const useThemeVars = opts.surface === undefined;
-  return `<div class="${xmlEsc(cls)}">${renderScaleSvgInternal(opts, useThemeVars)}</div>`;
+  return (
+    `<div class="${xmlEsc(cls)}">` +
+    `<div class="headway-scale-head"><span class="headway-scale-tier">${xmlEsc(spec.label)}</span></div>` +
+    `${renderScaleSvgInternal(opts, useThemeVars, true)}</div>`
+  );
 }

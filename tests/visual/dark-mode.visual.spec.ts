@@ -18,7 +18,7 @@ const DARK_MODE_CASES: readonly DarkModeCase[] = [
   {
     name: 'changes',
     path: '/changes',
-    waitForSelector: 'article.changes-event-card',
+    waitForSelector: 'article.wg-panel',
   },
   {name: 'design', path: '/design', waitForSelector: '.bp-preview svg'},
 ];

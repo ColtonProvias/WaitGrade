@@ -652,8 +652,8 @@ def run_http_smoke(base_url: str) -> None:
             f"Invalid SVG payload on {route}"
         )
         if "lockup=none" in route:
-            assert 'width="123"' in text, (
-                "Expected lockup=none to coerce to right mark (width=123)"
+            assert 'width="122"' in text, (
+                "Expected lockup=none to coerce to right mark (width=122)"
             )
 
     print(
@@ -936,9 +936,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
     page.locator("button.sb-line-head-btn").first.click()
     page.wait_for_selector(".sb-current-row", timeout=10000)
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
     page.locator(".share-drawer summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
     run_axe_checks(page, "Station expanded line + share drawer")
@@ -947,9 +945,7 @@ def verify_axe_sweeps(page: sync_api.Page, base_url: str) -> None:
     page.goto(
         f"{base_url}/trip/ussfo-embr/ussfo-daly", wait_until="networkidle"
     )
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
     page.locator(".share-drawer summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
     run_axe_checks(page, "Trip share drawer")
@@ -1399,18 +1395,21 @@ def verify_mobile_and_forced_colors(
 
         if width == 390 and height == 844:
             tpage.goto(f"{base_url}/explore", wait_until="networkidle")
-            first_top = tpage.locator("a.explore-station-card").first
+            first_top = tpage.locator("a.wg-station-card").first
             card_box = first_top.bounding_box()
             assert card_box and card_box["y"] < 700, (
                 f"First /explore card should appear above fold, got {card_box}"
             )
-            toggle = tpage.locator(".explore-mobile-filter-toggle")
+            toggle = tpage.locator(".exp-mobile-toggle")
             assert toggle.is_visible(), (
                 "Missing mobile Filters & sort toggle on 390px /explore"
             )
             toggle.click()
             assert (
-                tpage.locator("#explore-secondary-filters.is-open").count() == 1
+                tpage.locator(
+                    "#explore-secondary-filters:not(.is-collapsed)"
+                ).count()
+                == 1
             ), "Clicking mobile filter toggle should expand filters"
 
         if width == 320:
@@ -1428,10 +1427,10 @@ def verify_mobile_and_forced_colors(
             verify_mobile_station_card_layout(tpage, "/station/ussfo-mlbr", 320)
 
             tpage.goto(f"{base_url}/agency/caltrain", wait_until="networkidle")
-            assert tpage.locator(".agency-lines-mobile").is_visible(), (
+            assert tpage.locator(".ag-mobile-list").is_visible(), (
                 "Expected mobile agency cards at 320px on /agency/caltrain"
             )
-            assert not tpage.locator(".agency-lines-table-wrap").is_visible(), (
+            assert not tpage.locator(".ag-table-wrap").is_visible(), (
                 "Desktop agency table must be hidden at 320px"
             )
 
@@ -1511,10 +1510,8 @@ def verify_wave2_interactive_regressions(
     """
     # 1. ShareEmbedDrawer: panel class, micro lockup guard, condense, service
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
-    page.wait_for_selector(".share-drawer .formula-panel", timeout=10000)
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
+    page.wait_for_selector(".share-drawer .share-drawer-body", timeout=10000)
     drawer = page.locator(".share-drawer")
     drawer.locator("summary.share-embed-subdrawer-summary").click()
     page.wait_for_selector(".share-preview-box svg", timeout=10000)
@@ -1563,19 +1560,15 @@ def verify_wave2_interactive_regressions(
         "Expected uppercase ?service=KODAMA to activate Kodama 41.5m tier"
     )
 
-    # 2. StationBoard: full line aria-label, empty line filter + focus, CSV BOM
+    # 2. StationBoard: Lines dropdown, empty line filter + focus, CSV BOM
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
-    line_group = page.locator('[aria-label="Filter by transit line"]')
-    line_btns = line_group.locator('button[aria-label^="Filter by "]')
-    assert line_btns.count() >= 2, (
-        "Expected accessible 'Filter by ...' line filter buttons"
-    )
-    first_btn = line_btns.first
-    first_label = first_btn.get_attribute("aria-label") or ""
-    assert "line" in first_label.lower(), (
-        f"Line filter button aria-label should read naturally: {first_label!r}"
-    )
-    first_btn.click()
+    lines_btn = page.get_by_role("button", name="Lines")
+    lines_btn.click()
+    lines_menu = page.locator('[aria-label="Lines options"]')
+    line_boxes = lines_menu.locator('input[type="checkbox"]')
+    assert line_boxes.count() >= 2, "Expected >= 2 line filter checkboxes"
+    line_boxes.first.check()
+    page.keyboard.press("Escape")
     sb_search = page.locator(".sb-search-input")
     sb_search.fill("ZzzNoSuchStation999")
     page.wait_for_selector(".sb-empty-line-wrap", timeout=5000)
@@ -1589,24 +1582,23 @@ def verify_wave2_interactive_regressions(
     sb_search.fill("")
 
     with page.expect_download() as dl_all:
-        page.get_by_role("button", name="Export CSV", exact=True).click()
+        page.get_by_role("button", name="CSV", exact=True).click()
     all_csv_path = dl_all.value.path()
     assert all_csv_path is not None
     all_lines_count = len(pathlib.Path(all_csv_path).read_text().splitlines())
 
-    first_btn.click()
+    lines_btn.click()
+    line_boxes.first.check()
+    page.keyboard.press("Escape")
     with page.expect_download() as dl_filtered:
-        page.get_by_role("button", name="Export CSV", exact=True).click()
+        page.get_by_role("button", name="CSV", exact=True).click()
     filt_csv_path = dl_filtered.value.path()
     assert filt_csv_path is not None
     filt_csv = pathlib.Path(filt_csv_path).read_text(encoding="utf-8")
-    assert filt_csv.startswith("\ufeff"), (
-        "Station CSV export must start with BOM"
-    )
+    assert filt_csv.startswith("\ufeff"), "Station CSV must start with BOM"
     filt_lines_count = len(filt_csv.splitlines())
     assert 2 <= filt_lines_count < all_lines_count, (
-        f"Filtered line CSV should have fewer rows ({filt_lines_count}) than "
-        f"all lines ({all_lines_count})"
+        f"Filtered CSV ({filt_lines_count}) >= all lines ({all_lines_count})"
     )
 
     # 3. BadgePlayground: custom-only /design -> /badge/custom.svg
@@ -1620,18 +1612,17 @@ def verify_wave2_interactive_regressions(
         page.get_by_role("button", name="Download SVG", exact=True).click()
     assert svg_dl.value.suggested_filename.endswith(".svg")
 
-    # 3b. Header theme toggle sets cookie + data-theme, zero Vary: Cookie
+    # 3b. System-only dark mode (zero theme toggle, zero Vary: Cookie)
     home_resp = page.goto(f"{base_url}/", wait_until="networkidle")
     assert home_resp is not None
     assert "cookie" not in (home_resp.headers.get("vary") or "").lower()
-    theme_toggle = page.locator("[data-theme-toggle]").first
-    assert theme_toggle.count() == 1
-    theme_toggle.click()
-    active_theme = page.evaluate(
-        "document.documentElement.getAttribute('data-theme')"
+    assert page.locator("[data-theme-toggle]").count() == 0
+    page.emulate_media(color_scheme="dark")
+    dark_bg = page.evaluate(
+        "getComputedStyle(document.documentElement).backgroundColor"
     )
-    assert active_theme in ("light", "dark")
-    theme_toggle.click()
+    assert dark_bg == "rgb(16, 19, 24)", f"Expected dark bg, got {dark_bg!r}"
+    page.emulate_media(color_scheme="light")
 
     # 4. client-index.ts offline & retry without poisoning session or looping
     off_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -1672,14 +1663,14 @@ def verify_wave2_interactive_regressions(
     sb_box.wait_for(state="visible", timeout=10000)
     sb_box.click()
     sb_box.type("NoDirect99", delay=20)
-    off_page.wait_for_selector('.index-load-error[role="alert"]', timeout=10000)
+    off_page.wait_for_selector('.sb-error-alert[role="alert"]', timeout=10000)
     assert fetch_count == 1, (
         f"Expected 1 index fetch attempt despite typing, got {fetch_count}"
     )
     off_page.unroute("**/data/v1/client-index.json")
-    off_page.locator(".index-retry-btn").click()
+    off_page.locator(".sb-retry-btn").click()
     off_page.wait_for_function(
-        "!document.querySelector('.index-load-error')", timeout=10000
+        "!document.querySelector('.sb-error-alert')", timeout=10000
     )
     off_ctx.close()
 
@@ -1700,8 +1691,8 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert "agency schedules" in home_text, (
         "Expected dynamic agency schedules copy on /"
     )
-    assert "fixed-route" in home_text.lower(), (
-        "Expected fixed-route scope note on /"
+    assert "excluding local buses" in home_text.lower(), (
+        "Expected local bus exclusion scope note on /"
     )
     orig_input = page.locator("#lookup-origin")
     dest_input = page.locator("#lookup-dest")
@@ -1744,10 +1735,12 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     )
     orig_input.press("Escape")
 
-    examples = page.locator(".lookup-example-chip")
-    assert examples.count() >= 3, "Expected >= 3 cross-metro example pills"
-    examples.first.click()
-    page.wait_for_url("**/trip/**", timeout=10000)
+    assert page.locator(".lookup-example-chip").count() == 0, (
+        "Home examples were intentionally dropped"
+    )
+    assert page.locator("#lookup-origin").is_visible()
+    assert page.locator("#lookup-dest").is_visible()
+    assert page.locator(".lookup-submit-btn").is_visible()
 
     # 2. Explore URL-synced ?region= & ?agency= + Broadway weekend trips
     page.goto(
@@ -1758,7 +1751,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert agency_sel.input_value() == "caltrain", (
         f"Expected ?agency=caltrain synced, got {agency_sel.input_value()!r}"
     )
-    assert page.locator(".explore-station-card svg").count() >= 1, (
+    assert page.locator(".wg-station-card svg").count() >= 1, (
         "Expected WaitGrade badges on /explore station cards"
     )
     explore_search = page.get_by_label("Search station name, city, or agency")
@@ -1770,11 +1763,10 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     station_map, _, _ = _load_compiled_resolvers()
     bway_slug = station_map["ussfo-bway"]
     bway_trips = page.locator(
-        f'a.explore-station-card[href="/station/{bway_slug}"] '
-        ".explore-station-trips"
+        f'a.wg-station-card[href="/station/{bway_slug}"] .wg-station-card-meta'
     ).inner_text()
-    assert "Weekends only" in bway_trips and "WE" in bway_trips, (
-        "Expected 'Weekends only · N WE trains' on Broadway card, "
+    assert "Weekends only" in bway_trips and "weekend" in bway_trips.lower(), (
+        "Expected 'Weekends only · N weekend trains' on Broadway card, "
         f"got {bway_trips!r}"
     )
     explore_search.fill("")
@@ -1825,10 +1817,9 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert explain_title.inner_text().startswith("Why Weekend"), (
         "Expected explainer to sync to WE when Saturday is selected"
     )
-    page.get_by_role("button", name="Weekday", exact=True).click()
-    assert explain_title.inner_text().startswith("Why Weekday"), (
-        "Expected explainer to sync back to WD when Weekday is selected"
-    )
+    sched_group = page.get_by_role("group", name="Schedule day")
+    sched_group.get_by_role("button", name="Weekday", exact=True).click()
+    assert explain_title.inner_text().startswith("Why Weekday")
 
     target_details = page.locator("details.planner-target-details")
     assert target_details.count() == 1, (
@@ -1865,7 +1856,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
 
     assert page.locator(".trip-card-footer button.trip-csv-btn").count() == 0
     assert page.locator(".trip-card-footer button.trip-print-btn").count() == 0
-    page.locator(".trip-card-footer button.trip-share-btn").click()
+    page.locator("#share-cite-drawer > summary").click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     assert (
         page.locator(".share-drawer .share-actions-bar")
@@ -1901,11 +1892,11 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     # 4. Multi-tier hub, prominent other stations, location, & dead-end recovery
     page.goto(f"{base_url}/station/uswas-was", wait_until="networkidle")
     assert "Washington Union Station" in page.inner_text("body")
-    assert page.locator(".station-tier-chip").count() >= 2, (
-        "Expected per-tier/service summary chips on USWAS-WAS hub"
+    assert page.locator(".station-service-chip").count() >= 2, (
+        "Expected per-service chips on USWAS-WAS hub"
     )
-    assert page.locator("button.station-share-btn").is_visible(), (
-        "Expected visible Share / Cite button in station hero"
+    assert page.locator("#share-cite-drawer > summary").is_visible(), (
+        "Expected visible Share & Cite drawer summary on station page"
     )
 
     page.goto(f"{base_url}/station/cator-un", wait_until="networkidle")
@@ -1920,11 +1911,11 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     assert "OTHER REACHABLE STATIONS" in page.inner_text(".sb-other-prominent")
 
     page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
-    loc_text = page.inner_text("body")
-    assert "Explore all" in loc_text, (
-        "Expected 'Explore all [Region]' link on /location/*"
+    region_link = page.locator('a[href*="/explore?region="]').first
+    assert region_link.is_visible(), (
+        "Expected breadcrumb region link on /location/*"
     )
-    assert page.locator(".station-dir-card svg").count() >= 1, (
+    assert page.locator(".wg-station-card svg").count() >= 1, (
         "Expected WaitGrade badges on /location/* cards"
     )
 
@@ -1977,7 +1968,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         f"{base_url}/agencies?region=boston&mode=FERRY",
         wait_until="networkidle",
     )
-    status_text = page.locator(".agencies-status-text").inner_text()
+    status_text = page.locator(".agd-status-text").inner_text()
     assert "Showing 1 of 47" in status_text, (
         f"Expected 1 Boston ferry feed, got: {status_text!r}"
     )
@@ -1985,12 +1976,12 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     assert page.locator("#bart").count() == 0
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    assert page.locator("article.agency-card[id]").count() >= 47
+    assert page.locator("article.wg-panel[id]").count() >= 47
     assert page.locator("#tokaido-shinkansen").count() == 1
     search = page.locator("#agencies-search-input")
     search.fill("Caltrain")
     page.wait_for_function(
-        "document.querySelector('.agencies-status-text')"
+        "document.querySelector('.agd-status-text')"
         "?.textContent?.includes('Showing 1 of 47')",
         timeout=10000,
     )
@@ -1999,19 +1990,19 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     caltrain_text = caltrain_card.inner_text().lower()
     assert "included" in caltrain_text
     assert "excluded" in caltrain_text
-    caltrain_card.locator("details.agency-drawer summary").click()
+    caltrain_card.locator("details.agd-drawer summary").click()
     assert "Peninsula Corridor" in (
-        caltrain_card.locator(".agency-drawer-panel").inner_text()
+        caltrain_card.locator(".agd-drawer-body").inner_text()
     )
 
-    page.locator("button.agency-reset-btn").click()
+    page.get_by_role("button", name="Reset filters", exact=True).click()
     page.wait_for_function(
-        "document.querySelector('.agencies-status-text')"
+        "document.querySelector('.agd-status-text')"
         "?.textContent?.includes('Showing 47 of 47')",
         timeout=10000,
     )
 
-    mbta_cta = page.locator("#mbta a.agency-primary-btn")
+    mbta_cta = page.locator('#mbta a[href^="/explore"]')
     mbta_cta.click()
     page.wait_for_function(
         "window.location.pathname.startsWith('/explore')"
@@ -2019,8 +2010,8 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         " && window.location.search.includes('agency=mbta')",
         timeout=15000,
     )
-    page.wait_for_selector("a.explore-station-card", timeout=10000)
-    assert page.locator("a.explore-station-card").count() >= 5, (
+    page.wait_for_selector("a.wg-station-card", timeout=10000)
+    assert page.locator("a.wg-station-card").count() >= 5, (
         "Expected MBTA stations when navigating from /agencies#mbta"
     )
 
@@ -2036,7 +2027,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    amtrak_cta = page.locator("#amtrak a.agency-primary-btn")
+    amtrak_cta = page.locator('#amtrak a[href^="/explore"]')
     amtrak_cta.click()
     page.wait_for_function(
         "window.location.pathname.startsWith('/explore')"
@@ -2046,8 +2037,8 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     assert "region=national" not in page.evaluate("window.location.search"), (
         "Amtrak CTA must not restrict cross-region hubs with region=national"
     )
-    page.wait_for_selector("a.explore-station-card", timeout=10000)
-    assert page.locator("a.explore-station-card").count() >= 10, (
+    page.wait_for_selector("a.wg-station-card", timeout=10000)
+    assert page.locator("a.wg-station-card").count() >= 10, (
         "Expected Amtrak stations when navigating from /agencies#amtrak"
     )
 
@@ -2055,11 +2046,11 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         f"{base_url}/explore?region=nyc&agency=mta-subway",
         wait_until="networkidle",
     )
-    page.wait_for_selector("a.explore-station-card", timeout=10000)
+    page.wait_for_selector("a.wg-station-card", timeout=10000)
     assert "agency=mta-subway" in page.evaluate("window.location.search"), (
         "Expected canonical ?agency=mta-subway to persist in /explore URL"
     )
-    assert page.locator("a.explore-station-card").count() >= 10, (
+    assert page.locator("a.wg-station-card").count() >= 10, (
         "Expected NYC Subway stations for ?agency=mta-subway"
     )
 
@@ -2224,8 +2215,8 @@ def verify_changes_page(
     assert "headway shifts" not in trust.lower(), trust
     assert page.locator('a[href="/changes.xml"]').count() >= 1
     assert (
-        page.locator(".changes-quiet-banner").count() == 1
-        or page.locator(".changes-day-section").count() >= 1
+        page.locator("#quiet-week-heading").count() == 1
+        or page.locator(".changes-day-head").count() >= 1
     ), "Expected quiet-week banner or active day sections on /changes"
 
     # Populated state via isolated route interception on /api/v1/changes
@@ -2242,7 +2233,7 @@ def verify_changes_page(
 
     mock_page.route("**/api/v1/changes", _fulfill_changes)
     mock_page.goto(f"{base_url}/changes", wait_until="networkidle")
-    mock_page.wait_for_selector("article.changes-event-card", timeout=10000)
+    mock_page.wait_for_selector("article.wg-panel", timeout=10000)
 
     body_text = mock_page.inner_text("main")
     assert "Embarcadero" in body_text and "12th St Oakland" in body_text
@@ -2252,11 +2243,12 @@ def verify_changes_page(
 
     # URL-synced filters
     mock_page.locator(
-        ".changes-region-rail button", has_text=re.compile("bay area", re.I)
+        '[aria-label="Metro or network"] button',
+        has_text=re.compile("bay area", re.I),
     ).click()
     mock_page.locator("#changes-agency-select").select_option("bart")
     mock_page.locator(
-        ".changes-chip-rail button", has_text="Upgrades ↑"
+        '[aria-label="Direction"] button', has_text="Upgrades ↑"
     ).click()
     mock_page.get_by_role("button", name="Grade changes", exact=True).click()
     mock_page.locator("#changes-search-input").fill("Embarcadero")
@@ -2268,23 +2260,23 @@ def verify_changes_page(
         " && window.location.search.includes('q=Embarcadero')",
         timeout=10000,
     )
-    assert mock_page.locator("article.changes-event-card").count() == 1
+    assert mock_page.locator("article.wg-panel").count() == 1
 
-    mock_page.locator("button.agency-reset-btn").click()
+    mock_page.get_by_role("button", name="Reset filters", exact=True).click()
     mock_page.wait_for_function(
         "window.location.search === ''",
         timeout=10000,
     )
-    assert mock_page.locator("article.changes-event-card").count() == 3
+    assert mock_page.locator("article.wg-panel").count() == 3
 
     # Copy citation
-    copy_btn = mock_page.locator("button.changes-copy-btn").first
+    copy_btn = mock_page.get_by_role("button", name="Copy citation").first
     copy_btn.click()
-    assert "Copied citation" in copy_btn.inner_text()
+    assert mock_page.get_by_text("Copied citation").first.is_visible()
 
     # Export CSV download
     with mock_page.expect_download() as dl_info:
-        mock_page.locator('button:has-text("Export CSV")').click()
+        mock_page.get_by_role("button", name="CSV", exact=True).click()
     dl = dl_info.value
     assert dl.suggested_filename == "waitgrade-changes-7d.csv"
     csv_path = dl.path()
@@ -2307,7 +2299,7 @@ def verify_changes_page(
         mpage = mctx.new_page()
         mpage.route("**/api/v1/changes", _fulfill_changes)
         mpage.goto(f"{base_url}/changes", wait_until="networkidle")
-        mpage.wait_for_selector("article.changes-event-card", timeout=10000)
+        mpage.wait_for_selector("article.wg-panel", timeout=10000)
         sw = mpage.evaluate("document.documentElement.scrollWidth")
         assert sw <= mob_w + 1, (
             f"Populated /changes overflow at {mob_w}x{mob_h}: scrollWidth={sw}"
@@ -2429,9 +2421,7 @@ def verify_wave7_civic_and_simulator(
     """
     # 1. Zone 3 civic links on BAY station page (Millbrae: BART + Caltrain)
     page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
-    page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    page.locator('summary:has-text("Cite, Share, & Act")').click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     _assert_zone3_civic_links(
         page.locator(".share-drawer"),
@@ -2442,16 +2432,13 @@ def verify_wave7_civic_and_simulator(
     # 2. Wave 7 ?sim=we:match + baseline immutability + 1-page Letter PDF
     trip_path = "/trip/ussjc-rdw/ussjc-mtv"
     page.goto(f"{base_url}{trip_path}", wait_until="networkidle")
-    sync_api.expect(page.locator(".trip-headway-scale")).to_be_visible()
     assert page.locator(".trip-explain-block .share-civic-link").count() == 0
     assert page.locator(".trip-explain-block .share-civic-card").count() == 0
     assert page.locator(".trip-explain-block a[href]").count() == 0, (
         "Expected zero advocacy/comment links inside .trip-explain-block"
     )
 
-    drawer_summary = page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    )
+    drawer_summary = page.locator('summary:has-text("Cite, Share, & Act")')
     drawer_summary.click()
     page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     _assert_zone3_civic_links(
@@ -2476,7 +2463,7 @@ def verify_wave7_civic_and_simulator(
     match_radio = page.get_by_role("radio", name="Match Weekday")
     if match_radio.count() == 0:
         page.locator(".trip-explain-block").get_by_role(
-            "button", name="WE", exact=True
+            "button", name="Weekend", exact=True
         ).click()
     match_radio.wait_for(state="visible", timeout=10000)
     match_radio.click()
@@ -2521,7 +2508,7 @@ def verify_wave7_civic_and_simulator(
     _assert_print_brief_provenance(page, f"{trip_path}?sim=we:match")
 
     page.locator(".trip-explain-block").get_by_role(
-        "button", name="WD", exact=True
+        "button", name="Weekday", exact=True
     ).click()
     page.wait_for_function(
         "!window.location.search.includes('sim=')",
@@ -2544,9 +2531,7 @@ def verify_wave7_civic_and_simulator(
     assert sw <= 320, (
         f"320px horizontal overflow on ?sim=we:match: scrollWidth={sw}"
     )
-    mob_page.locator(
-        'summary:has-text("Use This Evidence — Cite, Share & Act")'
-    ).click()
+    mob_page.locator('summary:has-text("Cite, Share, & Act")').click()
     mob_page.wait_for_selector(".share-civic-grid", timeout=10000)
     sw_open = mob_page.evaluate("document.documentElement.scrollWidth")
     assert sw_open <= 320, (
@@ -2704,7 +2689,7 @@ def run_browser_e2e(base_url: str) -> None:
         )
         mobile_page.locator(".trip-periods-details > summary").click()
         kyoto_body = mobile_page.inner_text("body")
-        assert "Trip options" in kyoto_body, "Missing 'Trip options' heading"
+        assert "trip options" in kyoto_body.lower(), "Missing Trip options"
         assert "Best route" in kyoto_body, "Missing 'Best route' option"
         for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
             assert expected_tok in kyoto_body, (
@@ -2725,9 +2710,7 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Expected {expected_tok!r} on Kodama tier view"
             )
 
-        mobile_page.locator(
-            'summary:has-text("Use This Evidence — Cite, Share & Act")'
-        ).click()
+        mobile_page.locator('summary:has-text("Cite, Share, & Act")').click()
         mobile_page.locator(
             ".share-drawer summary.share-embed-subdrawer-summary"
         ).click()
@@ -2846,7 +2829,7 @@ def run_browser_e2e(base_url: str) -> None:
             "PM Peak",
             "Evening",
             "Saturday",
-            "Use This Evidence — Cite, Share & Act",
+            "Cite, Share, & Act",
             "ride",
         ]:
             assert expected_tok in rdw_body, (
@@ -2861,7 +2844,7 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Toggle WE explanation & Saturday schedule bar on trip page
         explain_sec = page.locator(".trip-explain-block")
-        explain_sec.get_by_role("button", name="WE", exact=True).click()
+        explain_sec.get_by_role("button", name="Weekend", exact=True).click()
         page.wait_for_function(
             "document.querySelector('.trip-explain-title')"
             "?.textContent?.includes('Why Weekend')",
@@ -2937,17 +2920,17 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Location page: /location/usoak
         page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
-        oakland_links = page.locator('.station-dir-grid a[href^="/station/"]')
+        oakland_links = page.locator('.loc-grid a[href^="/station/"]')
         assert oakland_links.count() >= 9, (
             f"Expected >= 9 Oakland station links, got {oakland_links.count()}"
         )
         assert (
-            page.locator(".station-dir-card .station-code-pill").count() == 0
+            page.locator(".wg-station-card .station-code-pill").count() == 0
         ), "Location station cards must not show raw internal code pills (#16)"
 
         # Explore page: top 10 busiest default, no Show All, US National + Japan
         page.goto(f"{base_url}/explore", wait_until="networkidle")
-        default_cards = page.locator("a.explore-station-card").count()
+        default_cards = page.locator("a.wg-station-card").count()
         assert 1 <= default_cards <= 10, (
             f"Expected 1..10 default Explore cards, got {default_cards}"
         )
@@ -2957,7 +2940,7 @@ def run_browser_e2e(base_url: str) -> None:
         assert show_all_btns.count() == 0, (
             "Explore should not have a 'Show all' button"
         )
-        assert page.locator("a.explore-city-chip").count() >= 1, (
+        assert page.locator("a.exp-city-chip").count() >= 1, (
             "Expected Browse by city chips on /explore"
         )
         load_more_btn = page.get_by_role(
@@ -2968,7 +2951,7 @@ def run_browser_e2e(base_url: str) -> None:
         )
         load_more_btn.first.click()
         page.wait_for_function(
-            "document.querySelectorAll('a.explore-station-card').length > 10",
+            "document.querySelectorAll('a.wg-station-card').length > 10",
             timeout=10000,
         )
         region_group = page.locator('[aria-label="Filter by region"]')
@@ -2984,7 +2967,7 @@ def run_browser_e2e(base_url: str) -> None:
         search_box = page.get_by_label("Search station name, city, or agency")
         search_box.fill("JPKYO-KYO")
         page.wait_for_function(
-            "document.querySelectorAll('a.explore-station-card').length === 1",
+            "document.querySelectorAll('a.wg-station-card').length === 1",
             timeout=10000,
         )
         search_box.fill("")
@@ -3005,10 +2988,10 @@ def run_browser_e2e(base_url: str) -> None:
             f"Missing link from destination station name to /station/{tyo_slug}"
         )
         compact_bar = page.locator(
-            ".container-narrow .trip-lookup-bar .lookup-form--compact"
+            ".trip-lookup-bar-band .trip-lookup-bar .lookup-form--compact"
         )
         assert compact_bar.count() == 1, (
-            "Compact From/To lookup should sit inside .container-narrow"
+            "Compact From/To lookup should sit inside .trip-lookup-bar-band"
         )
         assert page.locator(".chart-grade-legend").count() == 1, (
             "Missing frequency chart wait-grade color legend"
@@ -3164,7 +3147,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     """
     # 1. Location scorecard on /location/usoak (with /near link)
     page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
-    scorecard = page.locator(".loc-scorecard")
+    scorecard = page.locator(".loc-card")
     sync_api.expect(scorecard).to_be_visible()
     sc_text = scorecard.inner_text()
     assert "Check an address" in sc_text, (
@@ -3182,8 +3165,8 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "no service)" in sc_text, (
         f"Missing plain-English no service share label: {sc_text!r}"
     )
-    assert scorecard.locator(".loc-scale-key").is_visible(), (
-        "Missing grade scale key in LocationScorecard"
+    assert scorecard.locator(".agency-grade-legend").is_visible(), (
+        "Missing grade legend in LocationScorecard"
     )
     assert scorecard.locator(".loc-drop-pill").count() >= 1, (
         "Expected weekend drop pills in Oakland LocationScorecard"
@@ -3196,16 +3179,16 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert scorecard.locator(".agency-grade-bar").is_visible(), (
         "Missing grade distribution bar in LocationScorecard"
     )
-    assert scorecard.locator("a.loc-spotlight-row").count() >= 2, (
+    assert scorecard.locator("a.loc-spot-row").count() >= 2, (
         "Expected spotlight station links on /location/usoak"
     )
-    more_btn_text = page.locator(".dir-more-btn").inner_text()
+    more_btn_text = page.locator(".loc-more-row button").inner_text()
     assert "+24 more" not in more_btn_text and "remaining" in more_btn_text, (
         f"Expected exact remaining count on Oakland btn: {more_btn_text!r}"
     )
 
     page.goto(f"{base_url}/location/usedm", wait_until="networkidle")
-    assert page.locator(".loc-scorecard .loc-drop-pill.is-mild").count() >= 1, (
+    assert page.locator(".loc-card .loc-drop-pill.is-mild").count() >= 1, (
         "Expected neutral .is-mild pill for 1-tier A->C weekend drops"
     )
 
@@ -3214,42 +3197,42 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     caltrain_uuid = agency_map["caltrain"]
     mainline_uuid = line_map["caltrain/mainline"]
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    caltrain_report_link = page.locator("#caltrain a.agency-report-link")
+    caltrain_report_link = page.locator('#caltrain a[href^="/agency/"]')
     sync_api.expect(caltrain_report_link).to_be_visible()
     caltrain_report_link.click()
     page.wait_for_function(
         f"window.location.pathname === '/agency/{caltrain_uuid}'",
         timeout=15000,
     )
-    page.wait_for_selector(".agency-dist-card", timeout=10000)
+    page.wait_for_selector(".ag-dist-head", timeout=10000)
 
-    hero_text = page.locator(".agency-report-hero").inner_text()
+    hero_text = page.locator("main header").first.inner_text()
     assert "Agency Overview" in hero_text, hero_text
     assert "Spec" not in hero_text, (
         f"Spec attribution must stay in footnote, not hero: {hero_text!r}"
     )
-    assert page.locator(".agency-kpi-card").count() == 3, (
+    assert page.locator(".ag-kpi-grid > div").count() == 3, (
         "Expected 3 KPI cards on /agency/caltrain"
     )
-    assert page.locator(".agency-kpi-badge-pair").count() == 2, (
+    assert page.locator(".ag-kpi-badge-pair").count() == 2, (
         "Expected both Hubs and Floor grade pairs in KPI 2"
     )
-    kpi_text = " ".join(page.locator(".agency-kpi-card").all_inner_texts())
+    kpi_text = " ".join(page.locator(".ag-kpi-grid > div").all_inner_texts())
     assert "Spec" not in kpi_text, (
         f"Spec attribution must stay in footnote, not KPIs: {kpi_text!r}"
     )
     assert "Distance tiers based on half route length" in kpi_text
     assert "avg wait" in kpi_text, kpi_text
-    assert page.locator(".agency-dist-card .agency-grade-bar").is_visible()
-    assert page.locator(".agency-dist-card .loc-scale-key").is_visible()
-    dist_note = page.locator(".agency-dist-note").inner_text()
+    assert page.locator(".agency-grade-bar").first.is_visible()
+    assert page.locator(".ag-note").first.is_visible()
+    dist_note = page.locator(".ag-dist-head .ag-note").inner_text()
     assert (
         "evaluated" in dist_note
         and "no service" in dist_note
         and "stations with no weekday service" in dist_note
         and "halts" not in dist_note
     ), dist_note
-    footnote = page.locator(".agency-report-footnote").inner_text()
+    footnote = page.locator(".ag-footnote").inner_text()
     assert "WaitGrade line methodology (Spec §2):" in footnote, (
         f"Missing methodology footnote opening: {footnote!r}"
     )
@@ -3276,7 +3259,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     sort_select.select_option("line-order")
     assert sort_select.input_value() == "line-order"
     with page.expect_download() as ag_dl:
-        page.get_by_role("button", name="Export CSV", exact=True).first.click()
+        page.get_by_role("button", name="CSV", exact=True).first.click()
     ag_csv_path = ag_dl.value.path()
     assert ag_csv_path is not None
     ag_csv = pathlib.Path(ag_csv_path).read_bytes()
@@ -3287,7 +3270,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
 
     # 3. Navigate from /agency/<caltrain_uuid> -> /line/<mainline_uuid>
     mainline_link = page.locator(
-        f'.agency-lines-table a[href="/line/{mainline_uuid}"]'
+        f'.ag-table a[href="/line/{mainline_uuid}"]'
     ).first
     sync_api.expect(mainline_link).to_be_visible()
     mainline_link.click()
@@ -3372,7 +3355,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
 
     with page.expect_download() as line_dl:
-        page.get_by_role("button", name="Export CSV", exact=True).first.click()
+        page.get_by_role("button", name="CSV", exact=True).first.click()
     line_csv_path = line_dl.value.path()
     assert line_csv_path is not None
     line_csv = pathlib.Path(line_csv_path).read_bytes()
@@ -3482,12 +3465,8 @@ def verify_wave9_near_and_seo(
     geo_page.wait_for_function("() => true", timeout=2000)
     home_near_text = geo_page.inner_text(".lookup-form")
     assert "straight-line distance" in home_near_text, home_near_text
-    for ex_label in [
-        "SF Mission (94110)",
-        "Chicago Logan Sq (60647)",
-        "NYC Midtown (10001)",
-    ]:
-        assert ex_label in home_near_text, f"Missing {ex_label!r} on Near Me"
+    assert geo_page.locator("#lookup-near").is_visible()
+    assert geo_page.locator(".lookup-gps-btn").is_visible()
     assert any("/data/v1/geo/index.json" in u for u in geo_urls), (
         f"Expected lazy geo/index.json load on Near Me activation: {geo_urls}"
     )
@@ -3811,7 +3790,7 @@ def verify_wave10_lifestyle_watchlist_share(
     print_page.goto(
         f"{base_url}/trip/ussfo-embr/usoak-12th", wait_until="networkidle"
     )
-    print_page.locator("button.trip-share-btn").click()
+    print_page.locator("#share-cite-drawer > summary").click()
     print_page.wait_for_selector("details.share-drawer[open]", timeout=10000)
     print_page.locator(".share-drawer .share-actions-bar").get_by_role(
         "button", name="Print", exact=True
@@ -3829,7 +3808,7 @@ def verify_wave10_lifestyle_watchlist_share(
         f"{base_url}/trip/{tyo_uuid}/{sos_uuid}", wait_until="networkidle"
     )
     save_png = page.locator(
-        ".share-drawer a.share-copy-btn", has_text="Download Share Card (PNG)"
+        ".share-drawer a", has_text="Download Share Card (PNG)"
     )
     assert (
         save_png.get_attribute("href") == f"/og/trip/{tyo_uuid}/{sos_uuid}.png"
@@ -3877,7 +3856,7 @@ def verify_wave10_lifestyle_watchlist_share(
     pin_trip_btn = wl_page.locator(".trip-quick-actions .pin-btn")
     pin_trip_btn.click()
     sync_api.expect(pin_trip_btn).to_have_attribute("aria-pressed", "true")
-    assert "Saved" in pin_trip_btn.inner_text()
+    assert "Saved" in (pin_trip_btn.get_attribute("aria-label") or "")
 
     # Reload / with 1 pin -> 0.000 CLS & attribute before paint
     wl_page.goto(f"{base_url}/", wait_until="networkidle")

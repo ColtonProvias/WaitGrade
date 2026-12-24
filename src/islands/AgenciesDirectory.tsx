@@ -5,7 +5,10 @@ import type {
   AgencyDirectoryEntry,
   GradeDistribution,
 } from '../core/types.js';
+import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
 import {modePillHtml} from '../design-system/icons.js';
+import './AgenciesDirectory.css';
 
 /** Props for the interactive supported transit agencies directory island. */
 export interface AgenciesDirectoryProps {
@@ -60,8 +63,7 @@ function summarizeGradeDistribution(dist: GradeDistribution): {
   );
   return {
     total,
-    srSummary:
-      srParts.length > 0 ? srParts.join(', ') : 'No graded stations indexed',
+    srSummary: srParts.length > 0 ? srParts.join(', ') : 'No graded stations',
     items,
   };
 }
@@ -233,93 +235,57 @@ export function AgenciesDirectory({
   };
 
   return (
-    <div class="agencies-directory">
+    <div class="wg-stack wg-stack--lg">
       <section
-        class="web-card agencies-controls"
+        class="wg-panel wg-panel--compact wg-stack"
         aria-label="Filter supported transit agencies"
       >
-        <div class="agencies-control-block">
-          <div class="agencies-control-header">
-            <span class="agencies-control-label" id="agencies-metro-label">
-              Metro or network
-            </span>
-          </div>
-          <div
-            class="agencies-metro-rail"
-            role="group"
-            aria-labelledby="agencies-metro-label"
-          >
-            <button
-              type="button"
-              class={`agency-chip${regionFilter === 'ALL' ? ' is-active' : ''}`}
-              aria-pressed={regionFilter === 'ALL'}
-              onClick={() => setRegionFilter('ALL')}
-            >
-              <span>All metros</span>
-              <span class="agency-chip-count">{data.feeds.length}</span>
-            </button>
-            {activeRegions.map((reg) => {
-              const active = regionFilter === reg.id;
-              return (
-                <button
-                  key={reg.id}
-                  type="button"
-                  class={`agency-chip${active ? ' is-active' : ''}`}
-                  aria-pressed={active}
-                  onClick={() =>
-                    setRegionFilter((prev) =>
-                      prev === reg.id ? 'ALL' : reg.id,
-                    )
-                  }
-                >
-                  <span>{reg.label}</span>
-                  <span class="agency-chip-count">{reg.feedCount}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div class="wg-stack wg-stack--sm">
+          <span class="wg-field-label" id="agencies-metro-label">
+            Metro or network
+          </span>
+          <SegmentedControl
+            ariaLabel="Metro or network"
+            className="agd-seg-wrap"
+            value={regionFilter}
+            options={[
+              {value: 'ALL', label: 'All metros', count: data.feeds.length},
+              ...activeRegions.map((reg) => ({
+                value: reg.id,
+                label: reg.label,
+                count: reg.feedCount,
+              })),
+            ]}
+            onChange={(next) => setRegionFilter(next)}
+          />
         </div>
 
-        <div class="agencies-filter-split">
-          <div class="agencies-control-block">
-            <span class="agencies-control-label" id="agencies-mode-label">
+        <div class="agd-filter-split">
+          <div class="wg-stack wg-stack--sm">
+            <span class="wg-field-label" id="agencies-mode-label">
               Service mode
             </span>
-            <div
-              class="agencies-mode-rail"
-              role="group"
-              aria-labelledby="agencies-mode-label"
-            >
-              {MODE_OPTIONS.map((opt) => {
-                const active = modeFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    class={`agency-chip${active ? ' is-active' : ''}`}
-                    aria-pressed={active}
-                    onClick={() =>
-                      setModeFilter((prev) =>
-                        prev === opt.id && opt.id !== 'ALL' ? 'ALL' : opt.id,
-                      )
-                    }
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              ariaLabel="Service mode"
+              className="agd-seg-wrap"
+              value={modeFilter}
+              options={MODE_OPTIONS.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
+              onChange={(next) => setModeFilter(next)}
+            />
           </div>
 
-          <div class="agencies-search-wrap">
-            <label for="agencies-search-input" class="agencies-control-label">
+          <div class="wg-stack wg-stack--sm">
+            <label for="agencies-search-input" class="wg-field-label">
               Search agency, line, or exclusion
             </label>
-            <div class="agencies-search-box">
+            <div class="agd-search-box">
               <input
                 id="agencies-search-input"
                 type="search"
-                class="agencies-search-input"
+                class="input input-bordered input-sm"
                 value={query}
                 placeholder="e.g. MBTA, BART, Caltrain, LIRR, Silver Line..."
                 onInput={(e) => setQuery(e.currentTarget.value)}
@@ -327,19 +293,19 @@ export function AgenciesDirectory({
               {query.length > 0 && (
                 <button
                   type="button"
-                  class="agencies-search-clear"
+                  class="btn btn-ghost btn-sm agd-clear-btn"
                   aria-label="Clear agency search"
                   onClick={() => setQuery('')}
                 >
-                  <span aria-hidden="true">×</span>
+                  Clear
                 </button>
               )}
             </div>
           </div>
         </div>
 
-        <div class="agencies-status-row">
-          <p role="status" aria-live="polite" class="agencies-status-text">
+        <div class="agd-status-row">
+          <p role="status" aria-live="polite" class="agd-status-text">
             Showing <strong>{filteredFeeds.length}</strong> of{' '}
             {data.feeds.length} official GTFS feeds across{' '}
             {visibleRegionGroups.length}{' '}
@@ -348,7 +314,7 @@ export function AgenciesDirectory({
           {hasActiveFilter && (
             <button
               type="button"
-              class="agency-reset-btn"
+              class="btn btn-outline btn-sm"
               onClick={resetFilters}
             >
               Reset filters
@@ -358,39 +324,36 @@ export function AgenciesDirectory({
       </section>
 
       {filteredFeeds.length === 0 ? (
-        <div class="web-card agencies-empty">
-          <p class="agencies-empty-title">
+        <div class="wg-panel agd-empty">
+          <p class="agd-empty-title">
             No official GTFS feeds matched these filters.
           </p>
-          <p class="agencies-empty-copy">
+          <p class="agd-empty-copy">
             Try clearing the keyword query or switching back to all modes and
             metros.
           </p>
           <button
             type="button"
-            class="agency-primary-btn"
+            class="btn btn-primary btn-sm"
             onClick={resetFilters}
           >
             Reset filters
           </button>
         </div>
       ) : (
-        <div class="agencies-groups">
+        <div class="wg-stack wg-stack--lg">
           {visibleRegionGroups.map(({region, feeds}) => (
             <section
               key={region.id}
               id={`region-${region.id}`}
-              class="agencies-region-group"
+              class="wg-stack wg-stack--sm"
               aria-labelledby={`heading-region-${region.id}`}
             >
-              <div class="agencies-region-head">
-                <h2
-                  id={`heading-region-${region.id}`}
-                  class="agencies-region-title"
-                >
+              <div class="agd-region-head">
+                <h2 id={`heading-region-${region.id}`} class="agd-region-title">
                   {region.label}
                 </h2>
-                <span class="mono agencies-region-meta">
+                <span class="mono agd-region-meta">
                   {hasActiveFilter ? (
                     <>
                       {feeds.length} of {region.feedCount}{' '}
@@ -406,7 +369,7 @@ export function AgenciesDirectory({
                 </span>
               </div>
 
-              <div class="agencies-card-grid">
+              <div class="wg-stack wg-stack--sm">
                 {feeds.map((feed) => {
                   const freshness = computeFeedFreshness(feed, referenceNowMs);
                   const grades = summarizeGradeDistribution(
@@ -417,23 +380,21 @@ export function AgenciesDirectory({
                     <article
                       key={feed.id}
                       id={feed.id}
-                      class="web-card agency-card"
+                      class="wg-panel wg-panel--compact wg-stack wg-stack--sm"
                     >
-                      <div class="agency-card-head">
-                        <div class="agency-identity">
-                          <div class="agency-title-line">
-                            <h3 class="agency-name">{feed.name}</h3>
+                      <div class="agd-card-head">
+                        <div class="agd-identity">
+                          <div class="agd-title-line">
+                            <h3 class="agd-name">{feed.name}</h3>
                             {feed.operatorGroup && (
-                              <span class="agency-group-pill">
-                                {feed.operatorGroup}
-                              </span>
+                              <span class="agd-tag">{feed.operatorGroup}</span>
                             )}
                           </div>
-                          <div class="agency-legal-name">{feed.agencyName}</div>
+                          <div class="agd-region-meta">{feed.agencyName}</div>
                         </div>
 
-                        <div class="agency-badges">
-                          <span class="agency-mode-list">
+                        <div class="agd-badges">
+                          <span class="agd-mode-list">
                             {feed.modes.map((m) => (
                               <span
                                 key={m}
@@ -456,17 +417,12 @@ export function AgenciesDirectory({
                         </div>
                       </div>
 
-                      <div class="agency-freshness-row">
-                        <span
-                          class="agency-freshness-pill"
-                          data-freshness={freshness.tier}
-                        >
+                      <div class="agd-meta-row">
+                        <span class="agd-tag" data-freshness={freshness.tier}>
                           {freshness.label}
                         </span>
-                        <span class="agency-freshness-detail">
-                          {freshness.detail}
-                        </span>
-                        <span class="mono agency-dates-line">
+                        <span>{freshness.detail}</span>
+                        <span class="mono">
                           WD {feed.repDates.weekday} · Sat{' '}
                           {feed.repDates.saturday} · Sun {feed.repDates.sunday}
                           {feed.calendarEndDate
@@ -475,27 +431,27 @@ export function AgenciesDirectory({
                         </span>
                       </div>
 
-                      <div class="agency-coverage">
-                        <div class="agency-coverage-row">
-                          <span class="agency-coverage-label is-included">
+                      <div class="agd-coverage">
+                        <div class="agd-coverage-col">
+                          <span class="agd-coverage-label agd-coverage-label--inc">
                             Included
                           </span>
-                          <p class="agency-coverage-text">
+                          <p class="agd-coverage-text">
                             {feed.coverage.includedSummary}
                           </p>
                         </div>
-                        <div class="agency-coverage-row">
-                          <span class="agency-coverage-label is-excluded">
+                        <div class="agd-coverage-col">
+                          <span class="agd-coverage-label agd-coverage-label--exc">
                             Excluded
                           </span>
-                          <p class="agency-coverage-text">
+                          <p class="agd-coverage-text">
                             {feed.coverage.excludedSummary}
                           </p>
                         </div>
                       </div>
 
-                      <div class="agency-metrics-row">
-                        <div class="mono agency-scale-stats">
+                      <div class="agd-metrics">
+                        <div class="mono agd-stats-line">
                           <span>
                             <strong>
                               {feed.stationCount.toLocaleString()}
@@ -573,23 +529,23 @@ export function AgenciesDirectory({
                         )}
                       </div>
 
-                      <div class="agency-actions">
+                      <div class="agd-actions">
                         <a
                           href={
                             feed.region === 'national'
                               ? `/explore?agency=${feed.id}`
                               : `/explore?region=${feed.region}&agency=${feed.id}`
                           }
-                          class="agency-primary-btn"
+                          class="btn btn-primary btn-sm"
                         >
                           Explore {feed.stationCount.toLocaleString()}{' '}
                           {feed.stationCount === 1 ? 'station' : 'stations'}{' '}
                           <span aria-hidden="true">→</span>
                         </a>
-                        <div class="agency-links">
+                        <div class="agd-links">
                           <a
                             href={`/agency/${encodeURIComponent(feed.entityId)}`}
-                            class="link agency-report-link"
+                            class="link"
                           >
                             View overview <span aria-hidden="true">→</span>
                           </a>
@@ -634,10 +590,7 @@ export function AgenciesDirectory({
                             </a>
                           )}
                           {activeFeedSet.has(feed.id) && (
-                            <a
-                              href={`/changes?agency=${feed.id}`}
-                              class="link agency-updated-link"
-                            >
+                            <a href={`/changes?agency=${feed.id}`} class="link">
                               Updated this week{' '}
                               <span aria-hidden="true">→</span>
                             </a>
@@ -645,19 +598,15 @@ export function AgenciesDirectory({
                         </div>
                       </div>
 
-                      <details class="formula-box agency-drawer">
-                        <summary>
+                      <details class="details-disclosure agd-drawer">
+                        <summary class="agd-drawer-summary">
                           <span>Attribution &amp; agency disclaimer</span>
-                          <span class="formula-toggle-caret" aria-hidden="true">
-                            ▸
-                          </span>
+                          <DisclosureChevron />
                         </summary>
-                        <div class="formula-panel agency-drawer-panel">
-                          <p class="sources-copy">{feed.attributionText}</p>
+                        <div class="agd-drawer-body">
+                          <p class="wg-muted">{feed.attributionText}</p>
                           {feed.requiredDisclaimer && (
-                            <p class="sources-disclaimer">
-                              {feed.requiredDisclaimer}
-                            </p>
+                            <p class="wg-muted">{feed.requiredDisclaimer}</p>
                           )}
                         </div>
                       </details>

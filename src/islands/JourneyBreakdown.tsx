@@ -1,7 +1,8 @@
+import './TripTierView.css';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import {getTransferLiftCue} from '../core/transfer-display.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
 
 /** Props for the representative itinerary and transfer breakdown card section. */
@@ -152,13 +153,11 @@ export function JourneyBreakdown({
               const nextLeg = xferSummary.representativeLegs[idx + 1];
               const weGrade = leg.weGrade ?? '—';
               const legBadge = leg.wdGrade
-                ? renderBadgeHtml({
+                ? renderGradePairHtml({
                     wd: leg.wdGrade,
                     we: weGrade,
-                    size: 'micro',
-                    lockup: 'none',
+                    size: 24,
                     condense: shouldCondenseDaily(leg.wdGrade, weGrade),
-                    width: 'slim',
                   })
                 : '';
               const canLinkLeg = Boolean(
@@ -208,7 +207,7 @@ export function JourneyBreakdown({
                             {leg.tier ? `${leg.tier} · ` : ''}
                             {leg.wdHEff >= 720
                               ? 'Once daily'
-                              : `WD every ~${leg.wdHEff.toFixed(1)}m`}
+                              : `Weekday every ~${leg.wdHEff.toFixed(1)}m`}
                           </span>
                         )}
                       </div>

@@ -11,7 +11,10 @@ import {
   type SimSpec,
   getAvailableSimPresets,
 } from '../core/what-if.js';
-import {renderBadgeHtml} from '../design-system/badge.js';
+import './TripTierView.css';
+import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';
+import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 
 /** Props for the trip grade driver breakdown and upgrade simulation section. */
@@ -93,18 +96,10 @@ export function GradeExplainerSection({
       ? `${simResult.presetTitle} simulation active for ${simResult.bindingDayLabel}: WD ${simResult.afterWdGrade}, WE ${simResult.afterWeGrade}.`
       : '';
 
-  const targetScope = simResult
-    ? simResult.spec.day === 'wd'
-      ? 'WD'
-      : 'WE'
-    : '';
-  const dayAbbr = simResult
-    ? simResult.bindingDayLabel === 'Weekday'
-      ? 'WD'
-      : simResult.bindingDayLabel === 'Saturday'
-        ? 'Sat'
-        : 'Sun'
-    : '';
+  const targetScope = simResult ? simResult.spec.day.toUpperCase() : '';
+  const dayAbbr = !simResult
+    ? ''
+    : simResult.bindingDayLabel.slice(0, 3).replace('Wee', 'WD');
 
   return (
     <section class="trip-explain-block" aria-label="Why this grade">
@@ -114,28 +109,15 @@ export function GradeExplainerSection({
             Why {explainDay === 'weekday' ? 'Weekday' : 'Weekend'}{' '}
             {explanation.currentGrade}
           </h3>
-          <div
-            role="group"
-            aria-label="Grade explanation day"
-            class="trip-day-switch"
-          >
-            <button
-              type="button"
-              aria-pressed={explainDay === 'weekday'}
-              onClick={() => onChangeDay('weekday')}
-              class={`trip-day-switch-btn${explainDay === 'weekday' ? ' is-active' : ''}`}
-            >
-              WD
-            </button>
-            <button
-              type="button"
-              aria-pressed={explainDay === 'weekend'}
-              onClick={() => onChangeDay('weekend')}
-              class={`trip-day-switch-btn${explainDay === 'weekend' ? ' is-active' : ''}`}
-            >
-              WE
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="Grade explanation day"
+            options={[
+              {value: 'weekday', label: 'Weekday'},
+              {value: 'weekend', label: 'Weekend'},
+            ]}
+            value={explainDay}
+            onChange={(val) => onChangeDay(val as ExplainDayMode)}
+          />
         </div>
         <div class="trip-explain-target">
           {explanation.nextGrade
@@ -159,7 +141,7 @@ export function GradeExplainerSection({
             id="what-if-simulator"
             ref={detailsRef}
             open={initialSsrOpen.current || undefined}
-            class="planner-target-details"
+            class="details-disclosure planner-target-details"
           >
             <summary class="planner-target-summary">
               <span>
@@ -174,12 +156,7 @@ export function GradeExplainerSection({
                 <span class="sim-summary-hint no-print">
                   Try schedule changes
                 </span>
-                <span
-                  class="planner-target-chevron no-print"
-                  aria-hidden="true"
-                >
-                  ▾
-                </span>
+                <DisclosureChevron className="no-print" />
               </span>
             </summary>
             <div class="planner-target-body">
@@ -235,13 +212,11 @@ export function GradeExplainerSection({
                       <span class="sim-kicker">CURRENT</span>
                       <div
                         dangerouslySetInnerHTML={{
-                          __html: renderBadgeHtml({
+                          __html: renderGradePairHtml({
                             wd: simResult.beforeWdGrade,
                             we: simResult.beforeWeGrade,
-                            size: 'micro',
-                            lockup: 'none',
+                            size: 24,
                             condense: false,
-                            width: 'slim',
                           }),
                         }}
                       />
@@ -262,13 +237,11 @@ export function GradeExplainerSection({
                       </span>
                       <div
                         dangerouslySetInnerHTML={{
-                          __html: renderBadgeHtml({
+                          __html: renderGradePairHtml({
                             wd: simResult.afterWdGrade,
                             we: simResult.afterWeGrade,
-                            size: 'micro',
-                            lockup: 'none',
+                            size: 24,
                             condense: false,
-                            width: 'slim',
                           }),
                         }}
                       />

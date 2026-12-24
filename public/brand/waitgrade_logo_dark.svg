@@ -4,7 +4,7 @@
   <g transform="translate(8, 10)">
     <rect x="0" y="0" width="28" height="28" rx="2" fill="#E5E7EB"/>
     <path d="M6.2 7.5L9.8 18L14 9.5L18.2 18L21.8 7.5" stroke="#111827" stroke-width="2.75" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>
-    <rect x="5.5" y="20.8" width="17" height="2.4" rx="0.5" fill="#4338CA"/>
+    <rect x="5.5" y="20.8" width="17" height="2.4" rx="0.5" fill="#B47800"/>
   </g>
   <text x="48" y="26" font-family="'Atkinson Hyperlegible Next', 'IBM Plex Sans', 'Liberation Sans', sans-serif" font-size="23" letter-spacing="-0.4">
     <tspan font-weight="800" fill="#F3F4F6">Wait</tspan><tspan font-weight="500" fill="#D1D5DB">Grade</tspan>

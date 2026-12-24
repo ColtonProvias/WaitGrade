@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import './agencies.css';
 import {SPEC_VERSION} from '../core/constants.js';
 import {AgenciesDirectory} from '../islands/AgenciesDirectory.tsx';
 import {getAgenciesDirectory, getChangelogData} from '../data/local.js';
@@ -13,28 +14,21 @@ const changelog = getChangelogData();
 const parsedGen = Date.parse(data.generatedAt);
 const nowIsoRaw =
   typeof process !== 'undefined' ? process.env?.WAITGRADE_NOW_ISO : undefined;
-const parsedNow = nowIsoRaw ? Date.parse(nowIsoRaw) : Number.NaN;
-const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now();
-const buildReferenceNowMs = Number.isFinite(parsedGen)
-  ? Math.min(nowMs, parsedGen)
-  : nowMs;
-
+const nowMs = Date.parse(nowIsoRaw ?? '') || Date.now();
 const NEW_AGENCY_ISSUE_URL =
   'https://github.com/ColtonProvias/WaitGrade/issues/new?title=Add+transit+agency:+%5BAgency+Name%5D&body=Agency+name:%0ACity+%2F+Metro:%0AOfficial+GTFS+Static+URL:%0AModes+(rail,+metro,+light+rail,+BRT,+ferry):%0ATerms+%2F+License+URL:';
-
-const GRADE_LABELS: ReadonlyArray<readonly [keyof GradeDistribution, string]> =
-  [
-    ['A', 'Grade A'],
-    ['B', 'Grade B'],
-    ['C', 'Grade C'],
-    ['D', 'Grade D'],
-    ['F', 'Grade F'],
-    ['dash', 'ungraded'],
-  ];
-
+const GRADE_LABELS: Record<keyof GradeDistribution, string> = {
+  A: 'Grade A',
+  B: 'Grade B',
+  C: 'Grade C',
+  D: 'Grade D',
+  F: 'Grade F',
+  dash: 'ungraded',
+};
 function formatGradeSummary(dist: GradeDistribution): string {
-  return GRADE_LABELS.filter(([k]) => dist[k] > 0)
-    .map(([k, label]) => `${dist[k]} ${label}`)
+  return (Object.keys(GRADE_LABELS) as Array<keyof GradeDistribution>)
+    .filter((k) => dist[k] > 0)
+    .map((k) => `${dist[k]} ${GRADE_LABELS[k]}`)
     .join(', ');
 }
 ---
@@ -119,7 +113,9 @@ function formatGradeSummary(dist: GradeDistribution): string {
       <AgenciesDirectory
         client:load
         data={data}
-        initialNowMs={buildReferenceNowMs}
+        initialNowMs={
+          Number.isFinite(parsedGen) ? Math.min(nowMs, parsedGen) : nowMs
+        }
         activeFeedIds={changelog.summary.activeFeedIds}
       />
 

@@ -19,7 +19,7 @@ export function waitgradeLogoSvg(
   const monoInk = opts?.monoInk ?? false;
   const bg = monoInk ? '#1F2937' : darkBg ? '#1F2937' : '#E5E7EB';
   const fg = monoInk ? '#FFFFFF' : darkBg ? '#FFFFFF' : '#111827';
-  const datum = monoInk ? fg : darkBg ? '#A5B4FC' : '#4338CA';
+  const datum = monoInk ? fg : darkBg ? '#F5B82E' : '#B47800';
 
   return (
     `<svg width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" ` +
@@ -32,11 +32,11 @@ export function waitgradeLogoSvg(
 
 /**
  * Renders the standalone WaitGrade `W + Datum` emblem SVG without a backdrop rectangle (`aria-hidden="true"`).
- * When `darkBg` is `true`, uses white `W` with `#A5B4FC` datum; on light grounds, `#111827` `W` with `#4338CA` datum.
+ * When `darkBg` is `true`, uses white `W` with `#F5B82E` datum; on light grounds, `#111827` `W` with `#B47800` datum.
  */
 export function waitgradeGlyphSvg(size = 17, darkBg = true): string {
   const fg = darkBg ? '#FFFFFF' : '#111827';
-  const datum = darkBg ? '#A5B4FC' : '#4338CA';
+  const datum = darkBg ? '#F5B82E' : '#B47800';
   return (
     `<svg width="${size}" height="${size}" viewBox="0 0 28 28" fill="none" ` +
     `xmlns="http://www.w3.org/2000/svg" class="svg-logo" aria-hidden="true">` +
@@ -56,7 +56,7 @@ export function waitgradeGlyphInner(
   darkBg = true,
 ): string {
   const fg = darkBg ? '#FFFFFF' : '#111827';
-  const datum = darkBg ? '#A5B4FC' : '#4338CA';
+  const datum = darkBg ? '#F5B82E' : '#B47800';
   const scale = size / 28;
   return (
     `<g transform="translate(${x.toFixed(2)}, ${y.toFixed(2)}) scale(${scale.toFixed(4)})">` +
