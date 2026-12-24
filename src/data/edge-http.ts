@@ -1,3 +1,4 @@
+import {z} from 'zod/mini';
 import {
   EDGE_CACHE_CONTROL,
   EDGE_CDN_CACHE_CONTROL,
@@ -11,14 +12,16 @@ import {
 } from '../core/constants.js';
 import {parseBadgeQuery, renderBadgeSvg} from '../design-system/badge.js';
 
-const SLUG_RE = /^[a-z0-9-]+$/;
+const slugSchema = z
+  .string()
+  .check(z.minLength(1), z.maxLength(128), z.regex(/^[a-z0-9-]+$/));
 
 /**
  * Validates that a station, agency, or feed slug contains only lowercase ASCII
  * alphanumerics and hyphens (`<= 128` chars), preventing path traversal in R2/asset keys.
  */
 export function isValidSlug(value: string): boolean {
-  return value.length > 0 && value.length <= 128 && SLUG_RE.test(value);
+  return slugSchema.safeParse(value).success;
 }
 
 /**
