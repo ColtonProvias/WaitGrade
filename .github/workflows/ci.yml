@@ -97,16 +97,25 @@ jobs:
         env:
           WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: |
+          MANIFEST_FILE=$(mktemp)
+          trap 'rm -f "$MANIFEST_FILE"' EXIT
+          is_valid_manifest() {
+            [ -s "$1" ] && node -e '
+              const fs = require("node:fs");
+              const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              if (!d || typeof d.files !== "object" || d.files === null) process.exit(1);
+            ' "$1" 2>/dev/null
+          }
           DATA_URL="https://waitgrade.org/data/v1"
-          MANIFEST=$(curl -fsSL "https://waitgrade.org/data/v1/manifest.json" 2>/dev/null || true)
-          if [ -z "$MANIFEST" ] || ! node -e 'const d = JSON.parse(process.argv[1]); if (!d.files) process.exit(1);' "$MANIFEST" 2>/dev/null; then
+          curl -fsSL "https://waitgrade.org/data/v1/manifest.json" -o "$MANIFEST_FILE" 2>/dev/null || : > "$MANIFEST_FILE"
+          if ! is_valid_manifest "$MANIFEST_FILE"; then
             DATA_URL="${WORKERS_DEV_URL}/data/v1"
-            MANIFEST=$(curl -fsSL "${DATA_URL}/manifest.json" 2>/dev/null || true)
+            curl -fsSL "${DATA_URL}/manifest.json" -o "$MANIFEST_FILE" 2>/dev/null || : > "$MANIFEST_FILE"
           fi
-          if [ -n "$MANIFEST" ] && node -e 'const d = JSON.parse(process.argv[1]); if (!d.files) process.exit(1);' "$MANIFEST" 2>/dev/null; then
-            SHA=$(printf '%s' "$MANIFEST" | sha256sum | awk '{print $1}')
+          if is_valid_manifest "$MANIFEST_FILE"; then
+            SHA=$(sha256sum "$MANIFEST_FILE" | awk '{print $1}')
           else
-            DATA_URL="https://waitgrade.org/data/v1"
+            DATA_URL="${WORKERS_DEV_URL}/data/v1"
             SHA="seed"
           fi
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
@@ -125,8 +134,15 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: |
-          npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}"
+          if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            npm run pull:data -- --r2 || npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}" || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
+          else
+            npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}" || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
+          fi
           if [ ! -f public/data/v1/registry.capnp.bin ]; then
             echo "[ci] Bootstrapping initial public/data/v1/registry.capnp.bin from pinned fixture seed."
             tar -xzf tests/fixtures/ci-snapshots.tar.gz -C public/data/v1 registry.capnp.bin
