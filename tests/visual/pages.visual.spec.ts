@@ -44,7 +44,7 @@ const PAGE_CASES: readonly PageVisualCase[] = [
   {
     name: 'agency-report',
     path: '/agency/caltrain',
-    waitForSelector: '.ag-dist-head',
+    waitForSelector: '.ag-kpi-disclosure',
   },
   {
     name: 'line-strip',
