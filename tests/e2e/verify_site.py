@@ -2889,12 +2889,10 @@ def run_browser_e2e(base_url: str) -> None:
         branch_labels = " | ".join(
             page.locator(".sb-branch-label").all_inner_texts()
         )
-        assert "← Toward " not in branch_labels, (
-            f"Unexpected legacy '← Toward ' label: {branch_labels!r}"
-        )
-        assert "→ Toward " not in branch_labels, (
-            f"Unexpected legacy '→ Toward ' label: {branch_labels!r}"
-        )
+        assert (
+            "← Toward " not in branch_labels
+            and "→ Toward " not in branch_labels
+        ), f"Unexpected legacy 'Toward' label: {branch_labels!r}"
         assert "From " not in branch_labels, (
             f"Unexpected 'From ' branch direction label: {branch_labels!r}"
         )
