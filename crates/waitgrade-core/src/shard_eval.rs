@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::{IndexMap, IndexSet};
 
+use crate::capnp_text::text_or_empty;
 use crate::headway::{
     compute_h_eff, compute_weekday_periods, haversine_km, js_round, mod1440, round_to,
 };
@@ -983,30 +984,10 @@ pub fn evaluate_leg_direct_grade(
     let (from_ids, from_slug, to_ids, to_slug) = shard.with_view(|view| {
         let s1 = view.stop(from_local_stop_idx);
         let s2 = view.stop(to_local_stop_idx);
-        let id1 = s1
-            .get_id()
-            .ok()
-            .and_then(|t| t.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        let slug1 = s1
-            .get_slug()
-            .ok()
-            .and_then(|t| t.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        let id2 = s2
-            .get_id()
-            .ok()
-            .and_then(|t| t.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        let slug2 = s2
-            .get_slug()
-            .ok()
-            .and_then(|t| t.to_str().ok())
-            .unwrap_or("")
-            .to_string();
+        let id1 = text_or_empty(s1.get_id()).to_string();
+        let slug1 = text_or_empty(s1.get_slug()).to_string();
+        let id2 = text_or_empty(s2.get_id()).to_string();
+        let slug2 = text_or_empty(s2.get_slug()).to_string();
 
         let collect_for_slug = |slug: &str, fallback_id: String| -> Vec<String> {
             if slug.is_empty() {
@@ -1385,34 +1366,14 @@ pub fn evaluate_trip_across_shards(
                             .or_insert_with(|| {
                                 let route = view.route(r_idx);
                                 normalized_service_from_record(
-                                    route.get_id().unwrap().to_str().unwrap(),
-                                    route.get_short_name().unwrap().to_str().unwrap(),
-                                    route.get_long_name().unwrap().to_str().unwrap(),
-                                    route
-                                        .get_service_key()
-                                        .ok()
-                                        .and_then(|t| t.to_str().ok())
-                                        .unwrap_or(""),
-                                    route
-                                        .get_display_short_name()
-                                        .ok()
-                                        .and_then(|t| t.to_str().ok())
-                                        .unwrap_or(""),
-                                    route
-                                        .get_display_long_name()
-                                        .ok()
-                                        .and_then(|t| t.to_str().ok())
-                                        .unwrap_or(""),
-                                    route
-                                        .get_color()
-                                        .ok()
-                                        .and_then(|t| t.to_str().ok())
-                                        .unwrap_or(""),
-                                    route
-                                        .get_text_color()
-                                        .ok()
-                                        .and_then(|t| t.to_str().ok())
-                                        .unwrap_or(""),
+                                    text_or_empty(route.get_id()),
+                                    text_or_empty(route.get_short_name()),
+                                    text_or_empty(route.get_long_name()),
+                                    text_or_empty(route.get_service_key()),
+                                    text_or_empty(route.get_display_short_name()),
+                                    text_or_empty(route.get_display_long_name()),
+                                    text_or_empty(route.get_color()),
+                                    text_or_empty(route.get_text_color()),
                                     route.get_sort_rank(),
                                 )
                             })
@@ -1930,12 +1891,18 @@ pub(crate) fn merge_spine_order(seqs: &[ServicePatternSeq]) -> Vec<String> {
         let mut last_anchor_idx: isize = -1;
         for (i, slug) in seq.iter().enumerate() {
             if in_out.contains(slug) {
-                last_anchor_idx = out.iter().position(|x| x == slug).unwrap() as isize;
+                last_anchor_idx = out
+                    .iter()
+                    .position(|x| x == slug)
+                    .map_or(-1, |p| p as isize);
             } else {
                 let mut next_anchor_idx: isize = -1;
                 for candidate in &seq[(i + 1)..] {
                     if in_out.contains(candidate) {
-                        next_anchor_idx = out.iter().position(|x| x == candidate).unwrap() as isize;
+                        next_anchor_idx = out
+                            .iter()
+                            .position(|x| x == candidate)
+                            .map_or(-1, |p| p as isize);
                         break;
                     }
                 }
@@ -2316,8 +2283,8 @@ pub fn evaluate_station_hub_from_shards(
                             break;
                         }
                         let rm = view.route(view.day_trip(dk, t_i).get_route_idx());
-                        let sn = rm.get_short_name().unwrap().to_str().unwrap();
-                        let ln = rm.get_long_name().unwrap().to_str().unwrap();
+                        let sn = text_or_empty(rm.get_short_name());
+                        let ln = text_or_empty(rm.get_long_name());
                         let lbl = if !sn.is_empty() {
                             sn
                         } else if !ln.is_empty() {
@@ -2356,7 +2323,7 @@ pub fn evaluate_station_hub_from_shards(
                         if orig_set.contains(&d_idx) {
                             continue;
                         }
-                        let dest_slug_raw = view.stop(d_idx).get_slug().unwrap().to_str().unwrap();
+                        let dest_slug_raw = text_or_empty(view.stop(d_idx).get_slug());
                         if dest_slug_raw == slug || seen_dest_in_seg.contains(dest_slug_raw) {
                             continue;
                         }
@@ -2433,7 +2400,9 @@ pub fn evaluate_station_hub_from_shards(
                             }
                             let arr10 = t0_t + view.offset_tenths(arr_off_idx, de.d_pos);
                             if arr10 > dep10 && arr10 < 1_048_576 {
-                                let b = buckets.get_mut(&de.slug).unwrap();
+                                let Some(b) = buckets.get_mut(&de.slug) else {
+                                    continue;
+                                };
                                 match dk {
                                     DayKind::Weekday => b.weekday.push((dep10, arr10)),
                                     DayKind::Saturday => b.saturday.push((dep10, arr10)),
@@ -2448,7 +2417,7 @@ pub fn evaluate_station_hub_from_shards(
                 let mut term_stop_idx = view.pattern_stop(p_start, last_pos);
                 for k in ((first_o_pos + 1)..=last_pos).rev() {
                     let cand_idx = view.pattern_stop(p_start, k);
-                    let cname = view.stop(cand_idx).get_name().unwrap().to_str().unwrap();
+                    let cname = text_or_empty(view.stop(cand_idx).get_name());
                     let upper = cname.to_ascii_uppercase();
                     if !upper.contains("NOT A PUBLIC STOP") && !upper.contains("POCKET TRACK") {
                         term_stop_idx = cand_idx;
@@ -2457,8 +2426,8 @@ pub fn evaluate_station_hub_from_shards(
                 }
                 let tstop = view.stop(term_stop_idx);
                 let term_info = TermStopInfo {
-                    name: tstop.get_name().unwrap().to_str().unwrap().to_string(),
-                    slug: tstop.get_slug().unwrap().to_str().unwrap().to_string(),
+                    name: text_or_empty(tstop.get_name()).to_string(),
+                    slug: text_or_empty(tstop.get_slug()).to_string(),
                     lat: view.stop_lat(term_stop_idx),
                     lon: view.stop_lon(term_stop_idx),
                 };
@@ -2466,35 +2435,17 @@ pub fn evaluate_station_hub_from_shards(
 
                 for (r_idx, rc) in r_counts {
                     let route = view.route(r_idx);
-                    let rid = route.get_id().unwrap().to_str().unwrap();
-                    let rsn = route.get_short_name().unwrap().to_str().unwrap();
-                    let rln = route.get_long_name().unwrap().to_str().unwrap();
-                    let skey = route
-                        .get_service_key()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .unwrap_or("");
-                    let dsn = route
-                        .get_display_short_name()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .unwrap_or("");
-                    let dln = route
-                        .get_display_long_name()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .unwrap_or("");
-                    let color = route
-                        .get_color()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .unwrap_or("");
-                    let text_color = route
-                        .get_text_color()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .unwrap_or("");
-                    let rmode = ModeCode::from_capnp(route.get_mode().unwrap());
+                    let rid = text_or_empty(route.get_id());
+                    let rsn = text_or_empty(route.get_short_name());
+                    let rln = text_or_empty(route.get_long_name());
+                    let skey = text_or_empty(route.get_service_key());
+                    let dsn = text_or_empty(route.get_display_short_name());
+                    let dln = text_or_empty(route.get_display_long_name());
+                    let color = text_or_empty(route.get_color());
+                    let text_color = text_or_empty(route.get_text_color());
+                    let rmode = route
+                        .get_mode()
+                        .map_or(shard.default_mode, ModeCode::from_capnp);
                     let norm = normalized_service_from_record(
                         rid,
                         rsn,
@@ -2649,8 +2600,8 @@ pub fn evaluate_station_hub_from_shards(
                 };
 
                 let dest_st = view.stop(best_d_idx);
-                let dest_name = dest_st.get_name().unwrap().to_str().unwrap().to_string();
-                let dest_slug = dest_st.get_slug().unwrap().to_str().unwrap().to_string();
+                let dest_name = text_or_empty(dest_st.get_name()).to_string();
+                let dest_slug = text_or_empty(dest_st.get_slug()).to_string();
                 let d_lat = view.stop_lat(best_d_idx);
                 let d_lon = view.stop_lon(best_d_idx);
 
@@ -2712,14 +2663,7 @@ pub fn evaluate_station_hub_from_shards(
                 let stop_ids: Vec<String> = bucket
                     .stop_idxs
                     .iter()
-                    .map(|&idx| {
-                        view.stop(idx)
-                            .get_id()
-                            .unwrap()
-                            .to_str()
-                            .unwrap()
-                            .to_string()
-                    })
+                    .map(|&idx| text_or_empty(view.stop(idx).get_id()).to_string())
                     .collect();
 
                 scored.push(ScoredCandidate {
@@ -2773,7 +2717,7 @@ pub fn evaluate_station_hub_from_shards(
                 scored.into_iter().map(Some).collect();
             let ordered: Vec<ScoredCandidate<'_>> = order_idxs
                 .into_iter()
-                .map(|idx| opt_scored[idx].take().unwrap())
+                .filter_map(|idx| opt_scored[idx].take())
                 .collect();
             feed_queues.push(ordered);
         });
@@ -2890,7 +2834,7 @@ pub fn evaluate_station_hub_from_shards(
                     break;
                 }
                 if cursors[f] < flat[f].len() {
-                    selected.push(flat[f][cursors[f]].take().unwrap());
+                    selected.extend(flat[f][cursors[f]].take());
                     cursors[f] += 1;
                     progressed = true;
                 }
@@ -2913,7 +2857,7 @@ pub fn evaluate_station_hub_from_shards(
                     break;
                 }
                 if cursors[f] < flat[f].len() {
-                    lead_cands.push(flat[f][cursors[f]].take().unwrap());
+                    lead_cands.extend(flat[f][cursors[f]].take());
                     cursors[f] += 1;
                     progressed = true;
                 }
@@ -3116,12 +3060,7 @@ pub fn evaluate_station_summary_metrics_from_shards(
                         let d_slug = slug_cache
                             .entry(d_idx)
                             .or_insert_with(|| {
-                                view.stop(d_idx)
-                                    .get_slug()
-                                    .unwrap()
-                                    .to_str()
-                                    .unwrap()
-                                    .to_string()
+                                text_or_empty(view.stop(d_idx).get_slug()).to_string()
                             })
                             .clone();
                         if d_slug == hub_slug || !seen_dest.insert(d_slug.clone()) {
@@ -3260,7 +3199,9 @@ pub fn evaluate_station_summary_metrics_from_shards(
                             }
                             let arr10 = t0_t + view.offset_tenths(arr_off_idx, *d_pos);
                             if arr10 > dep10 && arr10 < 1_048_576 {
-                                let p = packed_by_slug.get_mut(d_slug).unwrap();
+                                let Some(p) = packed_by_slug.get_mut(d_slug) else {
+                                    continue;
+                                };
                                 match dk {
                                     DayKind::Weekday => p.weekday.push((dep10, arr10)),
                                     DayKind::Saturday => p.saturday.push((dep10, arr10)),
