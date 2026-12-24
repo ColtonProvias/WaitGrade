@@ -24,7 +24,7 @@ use waitgrade_core::shard_eval::{
 use waitgrade_core::shard_io::{LoadedShard, LoadedTransferGraph};
 mod wire_types;
 
-use waitgrade_core::types::StationImportanceMeta;
+use waitgrade_core::{capnp_text::text_or_none, types::StationImportanceMeta};
 use wire_types::{EvaluateMultihopTripRequest, RawOdRequest, StationHubRequest, TripRequest};
 
 const MAX_CACHED_BYTES: usize = 48 * 1024 * 1024;
@@ -421,14 +421,14 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
             let mut dest: Option<(String, String, String)> = None;
             for i in 0..view.num_stops() {
                 let st = view.stop(i);
-                let id = st.get_id().unwrap().to_str().unwrap();
-                let code = st
-                    .get_code()
-                    .ok()
-                    .and_then(|c| c.to_str().ok())
-                    .unwrap_or("");
-                let slug = st.get_slug().unwrap().to_str().unwrap();
-                let name = st.get_name().unwrap().to_str().unwrap();
+                let (Some(id), Some(slug), Some(name)) = (
+                    text_or_none(st.get_id()),
+                    text_or_none(st.get_slug()),
+                    text_or_none(st.get_name()),
+                ) else {
+                    continue;
+                };
+                let code = text_or_none(st.get_code()).unwrap_or("");
                 let matches = |key: &str| {
                     id.eq_ignore_ascii_case(key)
                         || slug == key

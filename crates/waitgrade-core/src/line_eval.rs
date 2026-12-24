@@ -815,7 +815,7 @@ pub fn evaluate_agency_reports_from_shard(
                     rev.reverse();
                     rev
                 };
-                let term_slug = oriented_slugs.last().unwrap().clone();
+                let term_slug = oriented_slugs.last().cloned().unwrap_or_default();
                 let tm = &stop_metas[&term_slug];
                 merge_seqs.push(ServicePatternSeq {
                     slugs: oriented_slugs,
@@ -855,8 +855,8 @@ pub fn evaluate_agency_reports_from_shard(
             let mut e2e_durs = Vec::<f64>::new();
             let mut all_durs = Vec::<f64>::new();
             for p in &pat_list {
-                let first_pos = p.pub_positions.first().unwrap().0;
-                let last_pos = p.pub_positions.last().unwrap().0;
+                let first_pos = p.pub_positions.first().map_or(0, |pos| pos.0);
+                let last_pos = p.pub_positions.last().map_or(0, |pos| pos.0);
                 for dk in day_kinds {
                     let trips = match dk {
                         DayKind::Weekday => &p.wd,
@@ -1313,7 +1313,7 @@ pub fn evaluate_agency_reports_from_shard(
             let mut directions = Vec::new();
             if !dir_a_slugs.is_empty() {
                 let first_name = &stop_metas[&dir_a_slugs[0]].name;
-                let term_slug = dir_a_slugs.last().unwrap().clone();
+                let term_slug = dir_a_slugs.last().cloned().unwrap_or_default();
                 let term_name = stop_metas[&term_slug].name.clone();
                 let dir_prefix = if is_north_south {
                     "North → South"
@@ -1337,7 +1337,7 @@ pub fn evaluate_agency_reports_from_shard(
             }
             if !dir_b_slugs.is_empty() {
                 let first_name = &stop_metas[&dir_b_slugs[0]].name;
-                let term_slug = dir_b_slugs.last().unwrap().clone();
+                let term_slug = dir_b_slugs.last().cloned().unwrap_or_default();
                 let term_name = stop_metas[&term_slug].name.clone();
                 let dir_prefix = if is_north_south {
                     "South → North"
