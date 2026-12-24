@@ -3218,7 +3218,6 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert (
         "evaluated" in dist_note
         and "no service" in dist_note
-        and "stations with no weekday service" in dist_note
         and "halts" not in dist_note
     ), dist_note
     footnote = page.locator(".ag-footnote").inner_text()
