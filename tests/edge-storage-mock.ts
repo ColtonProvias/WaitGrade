@@ -130,14 +130,12 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
       Array.from(new Set(c)).filter((sl) =>
         state.index?.stations.some((s) => s.slug === sl),
       ),
-    resolveStationEntityIndex: async () =>
-      state.entityIndex ?? {
-        schemaVersion: 1,
-        agencies: {},
-        agencyAliases: {},
-        lines: {},
-        lineAliases: {},
-      },
+    loadEdgeRegionSearch: async (_r: Request, reg: string) => {
+      const c = reg.trim().toLowerCase();
+      return okSlug(c)
+        ? ((state.jsonMap.get(`regions/${c}.search.json`) as unknown) ?? null)
+        : null;
+    },
     loadEdgeEntityIndex: async () => state.entityIndex,
     resetEdgeEntityIndexCache: () => {},
     loadEdgeAgencies: async () => state.agencies,

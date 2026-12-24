@@ -43,11 +43,11 @@ export {
 export {
   filterIndexedStationSlugs,
   hasEdgeSnapshotMeta,
+  loadEdgeRegionSearch,
   resolveEdgeAgencyId,
   resolveEdgeStationContext,
   resolveEdgeStationPair,
   resolveEdgeTripContext,
-  resolveStationEntityIndex,
 } from './edge-lookup-context.js';
 
 /** Per-feed upstream fetch and byte-size telemetry stored optionally in `v1/feed-state.json`. */

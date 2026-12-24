@@ -7,6 +7,7 @@ import {
   canonicalRedirectResponse,
   filterIndexedStationSlugs,
   loadEdgeAgencies,
+  loadEdgeClientIndex,
   loadEdgeMeta,
   resolveEdgeLine,
   safeDecodeParam,
@@ -23,12 +24,13 @@ const rawParam = (lineId ?? '').trim();
 const decodedParam = safeDecodeParam(rawParam);
 const cleanParam = decodedParam.toLowerCase();
 
-const [resolvedLine, meta, agencies] = await Promise.all([
+const [resolvedLine, meta, agencies, clientIndex] = await Promise.all([
   decodedParam
     ? resolveEdgeLine(Astro.request, decodedParam)
     : Promise.resolve(null),
   loadEdgeMeta(Astro.request),
   loadEdgeAgencies(Astro.request),
+  loadEdgeClientIndex(Astro.request),
 ]);
 
 if (resolvedLine && !resolvedLine.isCanonicalMatch) {
@@ -78,27 +80,63 @@ const feedEntry = report
   ? agencies?.feeds.find((f) => f.id === report.feedId)
   : undefined;
 const feedMetaEntry = report ? meta?.feedMeta?.[report.feedId] : undefined;
+const clientFeedMeta = report
+  ? clientIndex?.feedMeta?.[report.feedId]
+  : undefined;
 const civicFeedMeta: Record<string, FeedMetaEntry> | undefined = report
   ? {
       [report.feedId]: {
-        name: feedMetaEntry?.name ?? feedEntry?.name ?? report.name,
+        name:
+          feedMetaEntry?.name ??
+          clientFeedMeta?.name ??
+          feedEntry?.name ??
+          report.name,
         agencyName:
           feedMetaEntry?.agencyName ??
+          clientFeedMeta?.agencyName ??
           feedEntry?.agencyName ??
           report.agencyName,
-        dates: feedMetaEntry?.dates ?? feedEntry?.repDates ?? report.dates,
-        stopCount: feedMetaEntry?.stopCount ?? feedEntry?.stopCount ?? 0,
-        tripCount: feedMetaEntry?.tripCount ?? feedEntry?.tripCount ?? 0,
-        region: feedMetaEntry?.region ?? feedEntry?.region ?? report.region,
-        mode: feedMetaEntry?.mode ?? feedEntry?.modes[0] ?? report.mode,
+        dates:
+          feedMetaEntry?.dates ??
+          clientFeedMeta?.dates ??
+          feedEntry?.repDates ??
+          report.dates,
+        stopCount:
+          feedMetaEntry?.stopCount ??
+          clientFeedMeta?.stopCount ??
+          feedEntry?.stopCount ??
+          0,
+        tripCount:
+          feedMetaEntry?.tripCount ??
+          clientFeedMeta?.tripCount ??
+          feedEntry?.tripCount ??
+          0,
+        region:
+          feedMetaEntry?.region ??
+          clientFeedMeta?.region ??
+          feedEntry?.region ??
+          report.region,
+        mode:
+          feedMetaEntry?.mode ??
+          clientFeedMeta?.mode ??
+          feedEntry?.modes[0] ??
+          report.mode,
         publicCommentUrl:
-          feedEntry?.publicCommentUrl ?? feedMetaEntry?.publicCommentUrl,
+          feedEntry?.publicCommentUrl ??
+          clientFeedMeta?.publicCommentUrl ??
+          feedMetaEntry?.publicCommentUrl,
         publicCommentLabel:
-          feedEntry?.publicCommentLabel ?? feedMetaEntry?.publicCommentLabel,
+          feedEntry?.publicCommentLabel ??
+          clientFeedMeta?.publicCommentLabel ??
+          feedMetaEntry?.publicCommentLabel,
         riderAdvocacyUrl:
-          feedEntry?.riderAdvocacyUrl ?? feedMetaEntry?.riderAdvocacyUrl,
+          feedEntry?.riderAdvocacyUrl ??
+          clientFeedMeta?.riderAdvocacyUrl ??
+          feedMetaEntry?.riderAdvocacyUrl,
         riderAdvocacyLabel:
-          feedEntry?.riderAdvocacyLabel ?? feedMetaEntry?.riderAdvocacyLabel,
+          feedEntry?.riderAdvocacyLabel ??
+          clientFeedMeta?.riderAdvocacyLabel ??
+          feedMetaEntry?.riderAdvocacyLabel,
       },
     }
   : undefined;

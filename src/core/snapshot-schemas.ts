@@ -165,3 +165,10 @@ export const siteIndexSchema = z.object({
   stations: z.array(z.unknown()),
   featuredTrips: z.array(z.unknown()),
 });
+
+/** `zod/mini` schema for `v1/regions/<region>.search.json`. */
+export const regionSearchSchema = z.object({
+  specVersion: nonEmptyString,
+  region: nonEmptyString,
+  stations: z.array(z.unknown()),
+});

@@ -1,21 +1,19 @@
 import {isCanonicalEntityId} from '../core/ids.js';
-import type {
-  EntityIndex,
-  SiteIndex,
-  StationHubSnapshot,
-} from '../core/types.js';
+import {regionSearchSchema} from '../core/snapshot-schemas.js';
+import type {RegionSearchFile, SiteIndex} from '../core/types.js';
 import {
   resolveAgencyInEntityIndex,
   resolveStationInIndex,
 } from './edge-aliases.js';
 import {loadEdgeEntityIndex} from './edge-entity-storage.js';
+import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
   loadEdgeMeta,
   loadEdgeMetaWithTime,
   resolveEdgeAgency,
-  resolveEdgeLine,
   resolveEdgeStation,
 } from './edge-id-storage.js';
+import {ISOLATE_TTL_MS, loadEdgeJson} from './edge-resource-io.js';
 import {loadEdgeIndex, loadEdgeIndexWithMeta} from './edge-storage.js';
 
 /** Returns `true` when either `v1/meta.json` or legacy `v1/index.json` is available. */
@@ -181,57 +179,58 @@ export async function filterIndexedStationSlugs(
   return checked.filter((slug): slug is string => slug !== null);
 }
 
-/** Builds a minimal `EntityIndex` scoped to a station's services and lines via partitioned ID buckets. */
-export async function resolveStationEntityIndex(
+const cachedRegionSearch = new Map<
+  string,
+  {value: RegionSearchFile; expiresAt: number}
+>();
+const regionSearchInFlight = new Map<
+  string,
+  Promise<RegionSearchFile | null>
+>();
+
+/** Loads and isolate-caches `v1/regions/<region>.search.json`, validating with `zod/mini`. */
+export async function loadEdgeRegionSearch(
   request: Request,
-  station: StationHubSnapshot,
-  stationFeeds: readonly string[],
-): Promise<EntityIndex> {
-  const agencySlugs = Array.from(
-    new Set([...station.services.map((s) => s.slug), ...stationFeeds]),
-  ).filter((s) => s && s !== 'curated');
-  const lineQueries = (station.serviceLines ?? []).flatMap((l) => {
-    const out: Array<[string, string?]> = [];
-    if (l.id) {
-      out.push([l.id]);
+  region: string,
+): Promise<RegionSearchFile | null> {
+  const clean = region.trim().toLowerCase();
+  if (!isValidSlug(clean)) {
+    return null;
+  }
+  const now = Date.now();
+  const hit = cachedRegionSearch.get(clean);
+  if (hit && hit.expiresAt > now) {
+    return hit.value;
+  }
+  const pending = regionSearchInFlight.get(clean);
+  if (pending) {
+    return pending;
+  }
+  const path = `regions/${clean}.search.json`;
+  const promise = (async () => {
+    const raw = await loadEdgeJson<unknown>(request, path);
+    if (raw === null) {
+      return null;
     }
-    const op = l.operatorSlug.trim().toLowerCase();
-    const shortSlug = l.shortName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    if (op && shortSlug) {
-      out.push([op, shortSlug]);
+    const parsed = regionSearchSchema.safeParse(raw);
+    if (!parsed.success) {
+      logEdgeEvent('r2_json_validation_error', {
+        path,
+        issueCount: parsed.error.issues.length,
+      });
+      return null;
     }
-    return out;
+    const value = raw as RegionSearchFile;
+    cachedRegionSearch.set(clean, {
+      value,
+      expiresAt: Date.now() + ISOLATE_TTL_MS,
+    });
+    return value;
+  })().finally(() => {
+    if (regionSearchInFlight.get(clean) === promise) {
+      regionSearchInFlight.delete(clean);
+    }
   });
-  const [agencyRes, lineRes] = await Promise.all([
-    Promise.all(agencySlugs.map((s) => resolveEdgeAgency(request, s))),
-    Promise.all(lineQueries.map(([a, b]) => resolveEdgeLine(request, a, b))),
-  ]);
-  const agencies: EntityIndex['agencies'] = {};
-  const agencyAliases: EntityIndex['agencyAliases'] = {};
-  for (const a of agencyRes) {
-    if (!a) {
-      continue;
-    }
-    agencies[a.entityId] = {feedId: a.feedId, aliases: a.aliases};
-    agencyAliases[a.feedId.toLowerCase()] = a.entityId;
-  }
-  const lines: EntityIndex['lines'] = {};
-  const lineAliases: EntityIndex['lineAliases'] = {};
-  for (const l of lineRes) {
-    if (!l) {
-      continue;
-    }
-    lines[l.entityId] = {
-      feedId: l.feedId,
-      lineSlug: l.lineSlug,
-      agencyId: l.agencyId,
-      aliases: l.aliases,
-    };
-    lineAliases[`${l.feedId}/${l.lineSlug}`.toLowerCase()] = l.entityId;
-  }
-  return {schemaVersion: 1, agencies, agencyAliases, lines, lineAliases};
+  regionSearchInFlight.set(clean, promise);
+  return promise;
 }

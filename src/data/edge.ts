@@ -64,11 +64,11 @@ export {
   loadEdgeJson,
   loadEdgeMeta,
   loadEdgeMetaWithTime,
+  loadEdgeRegionSearch,
   resetEdgeIdLookupCache,
   resolveEdgeAgency,
   resolveEdgeLine,
   resolveEdgeStation,
-  resolveStationEntityIndex,
 } from './edge-storage.js';
 export {
   type ResolvedAgencyEntity,

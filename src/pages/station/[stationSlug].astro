@@ -22,10 +22,10 @@ import {
   filterIndexedStationSlugs,
   loadEdgeChangelog,
   loadEdgeClientIndex,
+  loadEdgeEntityIndex,
   loadEdgeMeta,
   resolveEdgeStation,
   resolveOrEvaluateStationEdge,
-  resolveStationEntityIndex,
 } from '../../data/edge.js';
 import {renderGradePairHtml} from '../../design-system/grade-tile.js';
 import {modePillHtml} from '../../design-system/icons.js';
@@ -36,10 +36,11 @@ export const prerender = false;
 const {stationSlug} = Astro.params;
 const rawSlug = (stationSlug ?? '').trim();
 const cleanSlug = rawSlug.toLowerCase();
-const [meta, changelog, clientIndex, matched] = await Promise.all([
+const [meta, changelog, clientIndex, entityIndex, matched] = await Promise.all([
   loadEdgeMeta(Astro.request),
   loadEdgeChangelog(Astro.request),
   loadEdgeClientIndex(Astro.request),
+  loadEdgeEntityIndex(Astro.request),
   cleanSlug
     ? resolveEdgeStation(Astro.request, cleanSlug)
     : Promise.resolve(null),
@@ -152,9 +153,6 @@ const serviceOptions = station
     })
   : [];
 
-const entityIndex = station
-  ? await resolveStationEntityIndex(Astro.request, station, stationFeeds)
-  : null;
 const {agencyEntityIds, lineEntityIds} = station
   ? buildStationEntityMaps(
       entityIndex,
