@@ -1,3 +1,10 @@
+import type {SPEC_VERSION} from './constants.js';
+
+/** The spec version carried by published snapshots and API payloads; follows `SPEC_VERSION`. */
+export interface SpecVersioned {
+  specVersion: typeof SPEC_VERSION;
+}
+
 /**
  * Distance tier classification governing headway grade boundaries.
  * Thresholds: `< 20 km` Urban, `[20, 100) km` Regional, `[100, 550] km` Inter-City,
@@ -418,9 +425,8 @@ export interface CuratedAgencyEntry {
 }
 
 /** Canonical site-wide agencies, scope, provenance, and freshness manifest (`v1/agencies.json`). */
-export interface AgenciesDirectoryData {
+export interface AgenciesDirectoryData extends SpecVersioned {
   generatedAt: string;
-  specVersion: '0.4';
   disclaimer: string;
   totals: {
     metroCount: number;
@@ -585,9 +591,8 @@ export interface LineReportSnapshot {
 }
 
 /** Site-wide station and featured trip directory index (`index.json`). */
-export interface SiteIndex {
+export interface SiteIndex extends SpecVersioned {
   generatedAt: string;
-  specVersion: '0.4';
   feedMeta?: Record<string, FeedMetaEntry>;
   curatedMeta?: CuratedMetaEntry[];
   feedGraph?: Record<string, string[]>;
@@ -821,9 +826,8 @@ export interface QuietArchiveRecord {
 }
 
 /** Rolling 7-day site-wide changelog manifest published at `v1/changelog.json`. */
-export interface ChangelogData {
+export interface ChangelogData extends SpecVersioned {
   schemaVersion: 1;
-  specVersion: '0.4';
   lastCheckedAt: string;
   lastChangedAt: string | null;
   feedsCheckedCount: number;
@@ -860,9 +864,8 @@ export interface ClientRegionShardMeta {
 }
 
 /** Lightweight browser bootstrap index (`v1/client-index.json`) holding featured stations and regional shard pointers. */
-export interface ClientSiteIndex {
+export interface ClientSiteIndex extends SpecVersioned {
   generatedAt: string;
-  specVersion: '0.4';
   totalStationCount: number;
   feedMeta?: Record<string, FeedMetaEntry>;
   curatedMeta?: CuratedMetaEntry[];
@@ -873,9 +876,8 @@ export interface ClientSiteIndex {
 }
 
 /** Lazy-loaded per-region station search bundle (`v1/regions/<region>.search.json`). */
-export interface RegionSearchFile {
+export interface RegionSearchFile extends SpecVersioned {
   generatedAt: string;
-  specVersion: '0.4';
   region: RegionId;
   stations: ClientSiteStation[];
 }
@@ -897,9 +899,8 @@ export interface GeoRegionMeta {
 }
 
 /** Lightweight spatial routing index (`v1/geo/index.json`) mapping regions, US ZIP3 prefixes, and Canadian FSA1 letters. */
-export interface GeoIndex {
+export interface GeoIndex extends SpecVersioned {
   generatedAt: string;
-  specVersion: '0.4';
   regions: Partial<Record<RegionId, GeoRegionMeta>>;
   zip3ToRegion: Record<string, RegionId>;
   fsa1ToRegions: Record<string, RegionId[]>;
@@ -927,9 +928,8 @@ export interface GeoStopEntry {
 }
 
 /** Regional spatial stop file (`v1/geo/<region>.stops.json`) backing `/api/v1/near`. */
-export interface GeoRegionStopsFile {
+export interface GeoRegionStopsFile extends SpecVersioned {
   generatedAt: string;
-  specVersion: '0.4';
   region: RegionId;
   stops: GeoStopEntry[];
 }
@@ -949,9 +949,8 @@ export interface GeoPlaceEntry {
 }
 
 /** Regional gazetteer bundle (`v1/geo/<region>.places.json`) for client-side place resolution. */
-export interface GeoRegionPlacesFile {
+export interface GeoRegionPlacesFile extends SpecVersioned {
   generatedAt: string;
-  specVersion: '0.4';
   region: RegionId;
   places: GeoPlaceEntry[];
 }
@@ -969,8 +968,7 @@ export interface NearStopResult extends GeoStopEntry {
 }
 
 /** Response envelope returned by `GET /api/v1/near`. */
-export interface NearApiResponse {
-  specVersion: '0.4';
+export interface NearApiResponse extends SpecVersioned {
   generatedAt: string;
   query: NearQuery;
   covered: boolean;
