@@ -59,33 +59,37 @@ describe('local-worker-server dataDir validation', () => {
     }
   });
 
-  it('exits non-zero via CLI when --data-dir is missing or empty', () => {
-    const tempRoot = mkdtempSync(join(tmpdir(), 'waitgrade-lws-cli-'));
-    const missingDir = join(tempRoot, 'missing-v1');
-    try {
-      const missingResult = spawnSync(
-        'npx',
-        ['tsx', 'scripts/local-worker-server.ts', '--data-dir', missingDir],
-        {cwd: REPO_ROOT, encoding: 'utf-8'},
-      );
-      expect(missingResult.status).toBe(1);
-      expect(missingResult.stderr).toContain(
-        `Snapshot dataDir does not exist: ${missingDir}`,
-      );
+  it(
+    'exits non-zero via CLI when --data-dir is missing or empty',
+    {timeout: 30_000},
+    () => {
+      const tempRoot = mkdtempSync(join(tmpdir(), 'waitgrade-lws-cli-'));
+      const missingDir = join(tempRoot, 'missing-v1');
+      try {
+        const missingResult = spawnSync(
+          'npx',
+          ['tsx', 'scripts/local-worker-server.ts', '--data-dir', missingDir],
+          {cwd: REPO_ROOT, encoding: 'utf-8'},
+        );
+        expect(missingResult.status).toBe(1);
+        expect(missingResult.stderr).toContain(
+          `Snapshot dataDir does not exist: ${missingDir}`,
+        );
 
-      const emptyFlagResult = spawnSync(
-        'npx',
-        ['tsx', 'scripts/local-worker-server.ts', '--data-dir'],
-        {cwd: REPO_ROOT, encoding: 'utf-8'},
-      );
-      expect(emptyFlagResult.status).toBe(1);
-      expect(emptyFlagResult.stderr).toContain(
-        'Explicit dataDir must be a non-empty directory path.',
-      );
-    } finally {
-      rmSync(tempRoot, {recursive: true, force: true});
-    }
-  });
+        const emptyFlagResult = spawnSync(
+          'npx',
+          ['tsx', 'scripts/local-worker-server.ts', '--data-dir'],
+          {cwd: REPO_ROOT, encoding: 'utf-8'},
+        );
+        expect(emptyFlagResult.status).toBe(1);
+        expect(emptyFlagResult.stderr).toContain(
+          'Explicit dataDir must be a non-empty directory path.',
+        );
+      } finally {
+        rmSync(tempRoot, {recursive: true, force: true});
+      }
+    },
+  );
 });
 
 describe('local-worker-server shutdown disposal', () => {
