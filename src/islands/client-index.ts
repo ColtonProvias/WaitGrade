@@ -1,4 +1,13 @@
+import {
+  extractPostalCodeToken,
+  inferGeoRegionsForQuery,
+  isPostalCodeQuery,
+} from '../core/postal-codes.js';
 import {expandTokenSynonyms, normalizeSearchText} from '../core/search.js';
+import type {
+  StationsSearchResponse,
+  StationsSortMode,
+} from '../core/stations-search.js';
 import type {
   ClientSiteIndex,
   ClientSiteStation,
@@ -10,6 +19,21 @@ import type {
   RegionSearchFile,
   SiteIndex,
 } from '../core/types.js';
+
+export {inferGeoRegionsForQuery, isPostalCodeQuery};
+
+/** Query parameters accepted by `GET /api/v1/stations`. */
+export interface SearchStationsApiParams {
+  readonly region?: RegionId;
+  readonly q?: string;
+  readonly mode?: string;
+  readonly agency?: string;
+  readonly sort?: StationsSortMode;
+  readonly dir?: 'asc' | 'desc';
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly cursor?: string;
+}
 
 /** Station search entry passed to the trip/station lookup combobox. */
 export interface LookupStationOption {
@@ -50,7 +74,6 @@ const regionSearchCache = new Map<
   string,
   Promise<ClientSiteStation[] | null>
 >();
-let cachedAllRegionsPromise: Promise<ClientSiteStation[] | null> | null = null;
 let cachedGeoIndexPromise: Promise<GeoIndex | null> | null = null;
 const geoPlacesCache = new Map<string, Promise<GeoPlaceEntry[] | null>>();
 
@@ -64,7 +87,6 @@ function isSafeRegionSlug(region: string): boolean {
 export function resetClientSiteIndexCache(): void {
   cachedIndexPromise = null;
   regionSearchCache.clear();
-  cachedAllRegionsPromise = null;
   cachedGeoIndexPromise = null;
   geoPlacesCache.clear();
 }
@@ -146,58 +168,61 @@ export function loadRegionSearchStations(
 }
 
 /**
- * Lazy-loads and merges every regional search shard listed in `client-index.json`.
- * Clears the aggregate cache if any shard fails so retries only re-fetch failed shards.
- * Returns `null` during SSR or if the bootstrap index or any shard fails to load.
+ * Queries the paginated Worker station search API (`GET /api/v1/stations`) for bounded results.
+ * Returns `null` during SSR, on non-OK status, invalid payload, or aborted/failed fetch.
  */
-export function loadAllRegionSearchStations(): Promise<
-  ClientSiteStation[] | null
-> {
+export async function searchStationsApi(
+  params: SearchStationsApiParams = {},
+  options?: {signal?: AbortSignal},
+): Promise<StationsSearchResponse | null> {
   if (typeof window === 'undefined') {
-    return Promise.resolve(null);
+    return null;
   }
-  if (!cachedAllRegionsPromise) {
-    const request = loadClientSiteIndex()
-      .then(async (index) => {
-        if (!index) {
-          return null;
-        }
-        const regionKeys = Object.keys(index.regions ?? {});
-        if (regionKeys.length === 0) {
-          return [...index.stations];
-        }
-        const shardLists = await Promise.all(
-          regionKeys.map((reg) => loadRegionSearchStations(reg)),
-        );
-        if (shardLists.some((list) => list === null)) {
-          return null;
-        }
-        const bySlug = new Map<string, ClientSiteStation>();
-        for (const list of shardLists) {
-          if (!list) {
-            continue;
-          }
-          for (const st of list) {
-            bySlug.set(st.slug, st);
-          }
-        }
-        for (const st of index.stations) {
-          if (!bySlug.has(st.slug)) {
-            bySlug.set(st.slug, st);
-          }
-        }
-        return Array.from(bySlug.values());
-      })
-      .catch(() => null)
-      .then((result) => {
-        if (!result && cachedAllRegionsPromise === request) {
-          cachedAllRegionsPromise = null;
-        }
-        return result;
-      });
-    cachedAllRegionsPromise = request;
+  const sp = new URLSearchParams();
+  if (params.region && params.region.toLowerCase() !== 'all') {
+    sp.set('region', params.region.trim().toLowerCase());
   }
-  return cachedAllRegionsPromise;
+  if (params.q && params.q.trim()) {
+    sp.set('q', params.q.trim());
+  }
+  if (params.mode && params.mode.toUpperCase() !== 'ALL') {
+    sp.set('mode', params.mode.trim().toUpperCase());
+  }
+  if (params.agency && params.agency.toLowerCase() !== 'all') {
+    sp.set('agency', params.agency.trim().toLowerCase());
+  }
+  if (params.sort) {
+    sp.set('sort', params.sort);
+  }
+  if (params.dir) {
+    sp.set('dir', params.dir);
+  }
+  if (params.limit !== undefined) {
+    sp.set('limit', String(params.limit));
+  }
+  if (params.cursor) {
+    sp.set('cursor', params.cursor);
+  } else if (params.offset !== undefined && params.offset > 0) {
+    sp.set('offset', String(params.offset));
+  }
+  const qs = sp.toString();
+  const url = qs ? `/api/v1/stations?${qs}` : '/api/v1/stations';
+  try {
+    const res = await fetch(
+      url,
+      options?.signal ? {signal: options.signal} : undefined,
+    );
+    if (!res.ok) {
+      return null;
+    }
+    const data = (await res.json()) as StationsSearchResponse | null;
+    if (!data || !Array.isArray(data.stations)) {
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -301,42 +326,10 @@ export function snapNearRadiusM(rawRadiusM: number | null | undefined): number {
   return Math.round(clamped / 100) * 100;
 }
 
-/**
- * Infers candidate region IDs to fetch `<region>.places.json` for a user's location query
- * using `zip3ToRegion` and `fsa1ToRegions`, falling back to all indexed metro regions.
- */
-export function inferGeoRegionsForQuery(
-  query: string,
-  geoIndex: GeoIndex,
-): RegionId[] {
-  const trimmed = query.trim();
-  const allRegions = Object.keys(geoIndex.regions) as RegionId[];
-  if (!trimmed) {
-    return allRegions;
-  }
-
-  const zipMatch = /\b(\d{5})\b/.exec(trimmed) ?? /^\s*(\d{3})/.exec(trimmed);
-  if (zipMatch) {
-    const zip3 = zipMatch[1].slice(0, 3);
-    const hit = geoIndex.zip3ToRegion[zip3];
-    return hit ? [hit] : [];
-  }
-
-  const fsaMatch =
-    /\b([A-Za-z]\d[A-Za-z])\b/.exec(trimmed) ??
-    /^\s*([A-Za-z])\d/.exec(trimmed);
-  if (fsaMatch) {
-    const fsa1 = fsaMatch[1].charAt(0).toUpperCase();
-    const hits = geoIndex.fsa1ToRegions?.[fsa1];
-    return hits && hits.length > 0 ? [...hits] : [];
-  }
-
-  return allRegions;
-}
-
 const PLACE_KIND_PRIORITY: Readonly<Record<GeoPlaceEntry['kind'], number>> = {
   zip: 8,
   fsa: 8,
+  postal: 8,
   city: 7,
   neighborhood: 6,
   landmark: 5,
@@ -345,16 +338,13 @@ const PLACE_KIND_PRIORITY: Readonly<Record<GeoPlaceEntry['kind'], number>> = {
 const STREET_SUFFIX_RE =
   /\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|ct|court|pl|place|pkwy|parkway|ter|terrace|cir|circle|hwy|highway|alley|aly|sq|square)\b/i;
 
-const US_ZIP_RE = /^\d{5}(?:-\d{4})?$/;
-const CA_POSTAL_RE = /^[A-Za-z]\d[A-Za-z](?:\s?\d[A-Za-z]\d)?$/;
-
 /**
  * Returns `true` when `query` resembles a street address (house number + street name),
- * such as `"123 Valencia St"` or `"1440 Broadway"`, rather than a ZIP, city, or neighborhood.
+ * such as `"123 Valencia St"` or `"1440 Broadway"`, rather than a postal code, city, or neighborhood.
  */
 export function looksLikeStreetAddress(query: string): boolean {
   const trimmed = query.trim();
-  if (!trimmed) {
+  if (!trimmed || isPostalCodeQuery(trimmed)) {
     return false;
   }
   const leadMatch = /^(\d{1,6})\s+([A-Za-z0-9'.-].*)$/.exec(trimmed);
@@ -370,14 +360,6 @@ export function looksLikeStreetAddress(query: string): boolean {
 }
 
 /**
- * Returns `true` when `query` is a standalone US 5-digit ZIP or Canadian postal code/FSA.
- */
-export function isPostalCodeQuery(query: string): boolean {
-  const trimmed = query.trim();
-  return US_ZIP_RE.test(trimmed) || CA_POSTAL_RE.test(trimmed);
-}
-
-/**
  * Formats a clean human-readable category badge for a gazetteer place without exposing raw slugs.
  */
 export function formatPlaceOptionKind(place: GeoPlaceEntry): string {
@@ -387,6 +369,11 @@ export function formatPlaceOptionKind(place: GeoPlaceEntry): string {
   if (place.kind === 'fsa') {
     return place.label.startsWith(place.key)
       ? 'Postal area'
+      : `Postal ${place.key}`;
+  }
+  if (place.kind === 'postal') {
+    return place.label.startsWith(place.key)
+      ? 'Postal code'
       : `Postal ${place.key}`;
   }
   if (place.kind === 'city') {
@@ -420,7 +407,7 @@ function placeMatchesAllTokens(
 }
 
 /**
- * Scores a gazetteer place entry against a rider's ZIP, FSA, neighborhood, or landmark query,
+ * Scores a gazetteer place entry against a rider's postal code, neighborhood, or landmark query,
  * prioritizing exact/primary matches, covered metros over national fallback, and `preferredRegion`.
  * Returns `0` when the query does not match.
  */
@@ -448,11 +435,7 @@ export function scoreGeoPlaceMatch(
     .map((a) => normalizeSearchText(a))
     .filter(Boolean);
 
-  const zipExtract = /\b(\d{5})\b/.exec(query);
-  const fsaExtract = /\b([A-Za-z]\d[A-Za-z])\b/.exec(query);
-  const codeToken =
-    zipExtract?.[1] ??
-    (fsaExtract ? normalizeSearchText(fsaExtract[1]) : undefined);
+  const codeToken = extractPostalCodeToken(query);
 
   if (keyNorm === qNorm || (codeToken && keyNorm === codeToken)) {
     return 1000 + tieBonus;

@@ -50,7 +50,21 @@ vi.mock('@astrojs/cloudflare/handler', () => ({
 }));
 vi.mock('../src/data/edge-storage.js', async () => {
   const {createEdgeStorageMock} = await import('./edge-storage-mock.js');
-  return createEdgeStorageMock(storageState);
+  const mock = createEdgeStorageMock(storageState);
+  return {
+    ...mock,
+    resolveEdgeTripContext: async (r: Request, o: string, d: string) => {
+      const ctx = await mock.resolveEdgeTripContext(r, o, d);
+      if (!ctx) {
+        return null;
+      }
+      const regs = Array.from(storageState.bytesMap.keys())
+        .filter((k) => k.startsWith('transfers/') && k.endsWith('.capnp.bin'))
+        .map((k) => k.slice(10, -10))
+        .sort();
+      return regs.length > 0 ? {...ctx, transferRegions: regs} : ctx;
+    },
+  };
 });
 
 const sampleStation: StationHubSnapshot = {
@@ -2304,6 +2318,8 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       directOnlySummary: fakeSummary,
     };
 
+    const loadedRegions = new Set<string>();
+    const regionCalls: Array<string[] | undefined> = [];
     const fakeEvaluator = {
       loadShard: (fid: string) => {
         loadedShards.add(fid);
@@ -2311,6 +2327,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       hasShard: (fid: string) => loadedShards.has(fid),
       clearShards: () => {
         loadedShards.clear();
+        loadedRegions.clear();
         hasGraph = false;
       },
       supportedShardSchemaVersion: () => 3,
@@ -2322,9 +2339,19 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         hasGraph = true;
       },
       hasTransferGraph: () => hasGraph,
+      loadTransferGraphRegion: (region: string) => {
+        loadedRegions.add(region);
+      },
+      hasTransferGraphRegion: (region: string) => loadedRegions.has(region),
       setStationImportance: () => {},
-      evaluateMultihopTrip: (req: {feedIds: string[]}) => {
+      evaluateMultihopTrip: (req: {
+        feedIds: string[];
+        transferRegions?: string[];
+      }) => {
         evalCalls.push([...req.feedIds]);
+        regionCalls.push(
+          req.transferRegions ? [...req.transferRegions] : undefined,
+        );
         if (requireBart && !req.feedIds.includes('bart')) {
           return null;
         }
@@ -2337,87 +2364,71 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       .mockResolvedValue(fakeEvaluator);
 
     try {
+      const d = {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      };
+      const mkSt = (
+        code: string,
+        slug: string,
+        name: string,
+        feeds: string[],
+        feedStops: Record<string, string>,
+      ) => ({
+        code,
+        slug,
+        name,
+        city: name,
+        citySlug: slug,
+        location: name,
+        services: feeds,
+        modes: ['RAIL' as const],
+        destinationCount: 1,
+        weekdayTrips: 50,
+        feeds,
+        feedStops,
+        isFeatured: true,
+      });
+      const mkFeed = (
+        name: string,
+        stopCount: number,
+        tripCount: number,
+        region: 'bay-area' | 'national' | 'chicago',
+      ) => ({name, dates: d, stopCount, tripCount, region});
       storageState.index = {
         generatedAt: '2026-12-09T00:00:00.000Z',
         specVersion: '0.4',
         feedGraph: graph,
         feedMeta: {
-          caltrain: {
-            name: 'Caltrain',
-            dates: {
-              weekday: '2026-12-09',
-              saturday: '2026-12-12',
-              sunday: '2026-12-13',
-            },
-            stopCount: 30,
-            tripCount: 244,
-          },
-          bart: {
-            name: 'BART',
-            dates: {
-              weekday: '2026-12-09',
-              saturday: '2026-12-12',
-              sunday: '2026-12-13',
-            },
-            stopCount: 50,
-            tripCount: 2689,
-          },
-          amtrak: {
-            name: 'Amtrak',
-            dates: {
-              weekday: '2026-12-09',
-              saturday: '2026-12-12',
-              sunday: '2026-12-13',
-            },
-            stopCount: 531,
-            tripCount: 1069,
-          },
-          metra: {
-            name: 'Metra',
-            dates: {
-              weekday: '2026-12-09',
-              saturday: '2026-12-12',
-              sunday: '2026-12-13',
-            },
-            stopCount: 239,
-            tripCount: 1197,
-          },
+          caltrain: mkFeed('Caltrain', 30, 244, 'bay-area'),
+          bart: mkFeed('BART', 50, 2689, 'bay-area'),
+          amtrak: mkFeed('Amtrak', 531, 1069, 'national'),
+          metra: mkFeed('Metra', 239, 1197, 'chicago'),
         },
         stations: [
-          {
-            code: 'USSJC-SNV',
-            slug: 'ussjc-snv',
-            name: 'Sunnyvale',
-            city: 'Sunnyvale',
-            citySlug: 'sunnyvale-ca',
-            location: 'Sunnyvale, CA',
-            services: ['Caltrain'],
-            modes: ['RAIL'],
-            destinationCount: 1,
-            weekdayTrips: 50,
-            feeds: ['caltrain'],
-            feedStops: {caltrain: 'sunnyvale'},
-            isFeatured: true,
-          },
-          {
-            code: 'USCHI-JOL',
-            slug: 'uschi-jol',
-            name: 'Joliet Union Station',
-            city: 'Joliet',
-            citySlug: 'joliet-il',
-            location: 'Joliet, IL',
-            services: ['Amtrak', 'Metra'],
-            modes: ['RAIL'],
-            destinationCount: 1,
-            weekdayTrips: 40,
-            feeds: ['amtrak', 'metra'],
-            feedStops: {amtrak: 'JOL', metra: 'JOLIET'},
-            isFeatured: true,
-          },
+          mkSt('USSJC-SNV', 'ussjc-snv', 'Sunnyvale', ['caltrain'], {
+            caltrain: 'sunnyvale',
+          }),
+          mkSt('USSFO-SFO', 'ussfo-sfo', 'SFO Airport', ['bart'], {
+            bart: 'SFIA',
+          }),
+          mkSt(
+            'USCHI-JOL',
+            'uschi-jol',
+            'Joliet Union Station',
+            ['amtrak', 'metra'],
+            {amtrak: 'JOL', metra: 'JOLIET'},
+          ),
         ],
         featuredTrips: [],
       };
-      storageState.bytesMap.set('transfers.capnp.bin', new Uint8Array([1]));
+      for (const reg of ['bay-area', 'chicago', 'cross-region', 'nyc']) {
+        storageState.bytesMap.set(
+          `transfers/${reg}.capnp.bin`,
+          new Uint8Array([1]),
+        );
+      }
       for (const fid of ['amtrak', 'bart', 'caltrain', 'metra']) {
         storageState.bytesMap.set(
           `feeds/${fid}.schedule.capnp.bin`,
@@ -2427,8 +2438,22 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
       const freshEdge = await import('../src/data/edge.js');
 
-      // 1. Direct shortest path succeeds -> single call, zero bart shard load
+      // 0. Single-region Bay Area corridor loads ONLY bay-area (never cross-region or other regions)
       requireBart = false;
+      const bayRes = await freshEdge.resolveOrEvaluateTripEdge(
+        new Request('https://waitgrade.org/trip/ussjc-snv/ussfo-sfo'),
+        'ussjc-snv',
+        'ussfo-sfo',
+      );
+      expect(bayRes).not.toBeNull();
+      expect(Array.from(loadedRegions)).toEqual(['bay-area']);
+      expect(regionCalls).toEqual([['bay-area']]);
+      expect(hasGraph).toBe(false);
+
+      // 1. Multi-region direct shortest path loads bay-area + chicago + cross-region (never nyc), zero bart shard load
+      evalCalls.length = 0;
+      regionCalls.length = 0;
+      loadedShards.clear();
       const directRes = await freshEdge.resolveOrEvaluateTripEdge(
         new Request('https://waitgrade.org/trip/ussjc-snv/uschi-jol'),
         'ussjc-snv',
@@ -2436,6 +2461,8 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       );
       expect(directRes?.destSlug).toBe('uschi-jol');
       expect(evalCalls).toEqual([['amtrak', 'caltrain', 'metra']]);
+      expect(regionCalls).toEqual([['bay-area', 'chicago', 'cross-region']]);
+      expect(loadedRegions.has('nyc')).toBe(false);
       expect(loadedShards.has('bart')).toBe(false);
 
       // 2. Direct path returns null -> single detourSlack=1 retry loads bart (<=4 feeds)

@@ -82,7 +82,9 @@ import {
   ensureAllWasmShardsLoaded,
   ensureWasmShardLoaded,
   ensureWasmTransferGraphLoaded,
+  ensureWasmTransferGraphsLoaded,
   getWasmEvaluator,
+  selectTransferRegionsForFeeds,
 } from './edge-wasm-loader.js';
 
 let wasmImportanceSyncedAt = 0;
@@ -333,7 +335,8 @@ export async function resolveOrEvaluateTripEdge(
   if (!ctx) {
     return null;
   }
-  const {origSt, destSt, featuredKeys, feedGraph, feedMeta} = ctx;
+  const {origSt, destSt, featuredKeys, feedGraph, feedMeta, transferRegions} =
+    ctx;
 
   const canonicalKey = `${origSt.slug}__${destSt.slug}`;
   if (
@@ -417,6 +420,7 @@ export async function resolveOrEvaluateTripEdge(
     request,
     feedGraph,
     feedMeta,
+    transferRegions,
     origSt,
     destSt,
   );
@@ -433,6 +437,7 @@ async function evaluateMultihopFromEdge(
   request: Request,
   feedGraph: SiteIndex['feedGraph'],
   feedMeta: SiteIndex['feedMeta'],
+  availableTransferRegions: readonly string[] | undefined,
   origSt: SiteIndex['stations'][number],
   destSt: SiteIndex['stations'][number],
 ): Promise<TripSnapshot | null> {
@@ -463,26 +468,37 @@ async function evaluateMultihopFromEdge(
   const runWithFeeds = async (
     feeds: readonly string[],
   ): Promise<TripSnapshot | null> => {
+    const regionKeys = selectTransferRegionsForFeeds(
+      feeds,
+      feedMeta,
+      availableTransferRegions,
+    );
     const [graphOk, allShardsOk] = await Promise.all([
-      ensureWasmTransferGraphLoaded(request, evaluator),
+      regionKeys === null
+        ? ensureWasmTransferGraphLoaded(request, evaluator)
+        : ensureWasmTransferGraphsLoaded(request, evaluator, regionKeys),
       ensureAllWasmShardsLoaded(request, evaluator, feeds),
     ]);
-    if (!graphOk && !evaluator.hasTransferGraph()) {
+    const graphsReady =
+      regionKeys === null
+        ? graphOk || evaluator.hasTransferGraph()
+        : regionKeys.every((r) => evaluator.hasTransferGraphRegion(r));
+    if (!graphsReady) {
       return null;
     }
-    if (!allShardsOk) {
-      const available = feeds.filter((f) =>
-        evaluator.hasShard(f.trim().toLowerCase()),
-      );
-      await ensureAllWasmShardsLoaded(request, evaluator, available);
+    const loadedFeeds = allShardsOk
+      ? [...feeds]
+      : feeds.filter((f) => evaluator.hasShard(f.trim().toLowerCase()));
+    if (!allShardsOk && loadedFeeds.length > 0) {
+      await ensureAllWasmShardsLoaded(request, evaluator, loadedFeeds);
     }
-    const loadedFeeds = feeds.filter((f) =>
-      evaluator.hasShard(f.trim().toLowerCase()),
-    );
-    if (loadedFeeds.length === 0 || !evaluator.hasTransferGraph()) {
+    const residentFeeds = allShardsOk
+      ? loadedFeeds
+      : loadedFeeds.filter((f) => evaluator.hasShard(f.trim().toLowerCase()));
+    if (residentFeeds.length === 0) {
       return null;
     }
-    const loadedSet = new Set(loadedFeeds);
+    const loadedSet = new Set(residentFeeds);
     const originFeedStops = Object.entries(origFeedStopsMap)
       .filter(([f]) => loadedSet.has(f))
       .map(([feedId, val]) => ({
@@ -507,7 +523,8 @@ async function evaluateMultihopFromEdge(
       destSlug: destSt.slug,
       destName: destSt.name,
       destFeedStops,
-      feedIds: loadedFeeds,
+      feedIds: residentFeeds,
+      ...(regionKeys === null ? {} : {transferRegions: regionKeys}),
     });
   };
 

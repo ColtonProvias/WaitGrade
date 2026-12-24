@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use rayon::prelude::*;
+use rstar::{RTree, RTreeObject, AABB};
 use waitgrade_core::headway::{haversine_km, js_round};
 use waitgrade_core::service_lines::is_valid_coord;
 use waitgrade_core::shard_io::{LoadedShard, TRANSFER_GRAPH_SCHEMA_VERSION};
@@ -11,7 +13,13 @@ use waitgrade_core::types::{
 };
 
 use crate::assemble::RegistryEntry;
-use crate::config::LoadedDataConfig;
+use crate::config::{LoadedDataConfig, RegionId};
+
+/// Maximum `StreetWalk` distance (meters) between two non-major local bus stops (`ModeCode::Bus`).
+pub const LOCAL_BUS_WALK_CAP_M: f64 = 500.0;
+
+/// File key under `v1/transfers/<key>.capnp.bin` holding all cross-region transfer edges.
+pub const CROSS_REGION_TRANSFER_KEY: &str = "cross-region";
 
 pub(crate) fn compute_station_trip_counts(
     feed_stops: &BTreeMap<String, Vec<String>>,
@@ -216,25 +224,42 @@ pub(crate) fn build_transfer_graph(
         }
     }
 
-    // Layer 3: Deterministic spatial-grid walkable links across feeds
+    // Layer 3: Deterministic R*-tree (`rstar`) walkable links across feeds, parallelized via Rayon
     struct StopPt<'a> {
         feed_id: &'a str,
         stop_id: &'a str,
         lat: f64,
         lon: f64,
         is_major: bool,
+        is_local_bus: bool,
     }
+
+    #[derive(Clone, Copy)]
+    struct SpatialStopNode {
+        idx: usize,
+        lat: f64,
+        lon: f64,
+    }
+
+    impl RTreeObject for SpatialStopNode {
+        type Envelope = AABB<[f64; 2]>;
+
+        fn envelope(&self) -> Self::Envelope {
+            AABB::from_point([self.lat, self.lon])
+        }
+    }
+
     let mut feed_keys: Vec<&String> = feed_shards.keys().collect();
     feed_keys.sort();
 
     let mut stop_pts = Vec::<StopPt<'_>>::new();
-    let mut grid = HashMap::<(i32, i32), Vec<usize>>::new();
-    let cell_deg = 0.02_f64;
+    let mut rtree_nodes = Vec::<SpatialStopNode>::new();
 
     for f_id in feed_keys {
         let sh = &feed_shards[f_id];
         let ls = loaded_shards.get(f_id);
         let is_rail_hub_feed = matches!(sh.default_mode, ModeCode::Rail | ModeCode::Hsr);
+        let bus_only_stops = compute_bus_only_stops(sh);
         for (st_idx, st) in sh.stops.iter().enumerate() {
             if !is_valid_coord(st.lat, st.lon) {
                 continue;
@@ -250,84 +275,189 @@ pub(crate) fn build_transfer_graph(
                         || loaded.derived.hub_transfer_penalty[st_idx] >= 5
                 });
             let is_major = is_feat || is_hub_stop;
+            let is_local_bus = !is_major && bus_only_stops[st_idx];
 
             let pt_idx = stop_pts.len();
-            let clat = (st.lat / cell_deg).floor() as i32;
-            let clon = (st.lon / cell_deg).floor() as i32;
             stop_pts.push(StopPt {
                 feed_id: f_id.as_str(),
                 stop_id: st.id.as_str(),
                 lat: st.lat,
                 lon: st.lon,
                 is_major,
+                is_local_bus,
             });
-            grid.entry((clat, clon)).or_default().push(pt_idx);
+            rtree_nodes.push(SpatialStopNode {
+                idx: pt_idx,
+                lat: st.lat,
+                lon: st.lon,
+            });
         }
     }
 
-    for i in 0..stop_pts.len() {
-        let p_i = &stop_pts[i];
-        let clat = (p_i.lat / cell_deg).floor() as i32;
-        let clon = (p_i.lon / cell_deg).floor() as i32;
-        for dlat in -1..=1 {
-            for dlon in -1..=1 {
-                let Some(bucket) = grid.get(&(clat + dlat, clon + dlon)) else {
+    let rtree = RTree::bulk_load(rtree_nodes);
+
+    let layer3_edges: Vec<TransferEdgeRecord> = (0..stop_pts.len())
+        .into_par_iter()
+        .flat_map_iter(|i| {
+            let p_i = &stop_pts[i];
+            // Non-major stops require walk_min <= 15 (dist <= 750 m); both-major allows <= 25 (<= 1327 m).
+            let search_km = if p_i.is_major { 2.05 } else { 0.8 };
+            let dlat = search_km / 110.574;
+            let dlon = search_km / (111.320 * p_i.lat.to_radians().cos().abs().max(0.01));
+            let env = AABB::from_corners(
+                [p_i.lat - dlat, p_i.lon - dlon],
+                [p_i.lat + dlat, p_i.lon + dlon],
+            );
+            let mut local = Vec::new();
+            for node in rtree.locate_in_envelope(env) {
+                let j = node.idx;
+                if j <= i {
                     continue;
+                }
+                let p_j = &stop_pts[j];
+                if p_i.feed_id == p_j.feed_id {
+                    continue;
+                }
+                let km = haversine_km(p_i.lat, p_i.lon, p_j.lat, p_j.lon);
+                if km > 2.0 {
+                    continue;
+                }
+                let dist_m = km * 1000.0;
+                if p_i.is_local_bus && p_j.is_local_bus && dist_m > LOCAL_BUS_WALK_CAP_M {
+                    continue;
+                }
+                let walk_min = (2.0 + 1.3 * dist_m / 75.0).ceil() as u8;
+                let both_major = p_i.is_major && p_j.is_major;
+                if !((both_major && walk_min <= 25) || walk_min <= 15) {
+                    continue;
+                }
+                let kind = if dist_m <= 120.0 {
+                    TransferKind::SameComplex
+                } else {
+                    TransferKind::StreetWalk
                 };
-                for &j in bucket {
-                    if j <= i {
-                        continue;
-                    }
-                    let p_j = &stop_pts[j];
-                    if p_i.feed_id == p_j.feed_id {
-                        continue;
-                    }
-                    let km = haversine_km(p_i.lat, p_i.lon, p_j.lat, p_j.lon);
-                    if km > 2.0 {
-                        continue;
-                    }
-                    let dist_m = km * 1000.0;
-                    let walk_min = (2.0 + 1.3 * dist_m / 75.0).ceil() as u8;
-                    let both_major = p_i.is_major && p_j.is_major;
-                    if !((both_major && walk_min <= 25) || walk_min <= 15) {
-                        continue;
-                    }
-                    let kind = if dist_m <= 120.0 {
-                        TransferKind::SameComplex
-                    } else {
-                        TransferKind::StreetWalk
-                    };
-                    for (u, v) in [(p_i, p_j), (p_j, p_i)] {
-                        let key = (
-                            u.feed_id.to_string(),
-                            u.stop_id.to_string(),
-                            v.feed_id.to_string(),
-                            v.stop_id.to_string(),
-                        );
-                        if !blocked.contains(&key) && !edge_map.contains_key(&key) {
-                            edge_map.insert(
-                                key,
-                                TransferEdgeRecord {
-                                    from_feed: u.feed_id.to_string(),
-                                    from_stop_id: u.stop_id.to_string(),
-                                    to_feed: v.feed_id.to_string(),
-                                    to_stop_id: v.stop_id.to_string(),
-                                    walk_min,
-                                    kind,
-                                    label: None,
-                                    transfer_type: 0,
-                                    guaranteed: false,
-                                },
-                            );
-                        }
+                for (u, v) in [(p_i, p_j), (p_j, p_i)] {
+                    let key = (
+                        u.feed_id.to_string(),
+                        u.stop_id.to_string(),
+                        v.feed_id.to_string(),
+                        v.stop_id.to_string(),
+                    );
+                    if !blocked.contains(&key) && !edge_map.contains_key(&key) {
+                        local.push(TransferEdgeRecord {
+                            from_feed: u.feed_id.to_string(),
+                            from_stop_id: u.stop_id.to_string(),
+                            to_feed: v.feed_id.to_string(),
+                            to_stop_id: v.stop_id.to_string(),
+                            walk_min,
+                            kind,
+                            label: None,
+                            transfer_type: 0,
+                            guaranteed: false,
+                        });
                     }
                 }
             }
-        }
+            local
+        })
+        .collect();
+
+    for edge in layer3_edges {
+        let key = (
+            edge.from_feed.clone(),
+            edge.from_stop_id.clone(),
+            edge.to_feed.clone(),
+            edge.to_stop_id.clone(),
+        );
+        edge_map.entry(key).or_insert(edge);
     }
 
     TransferGraphFile {
         schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
         edges: edge_map.into_values().collect(),
     }
+}
+
+fn compute_bus_only_stops(sh: &FeedScheduleShard) -> Vec<bool> {
+    if sh.stops.is_empty() {
+        return Vec::new();
+    }
+    if sh.routes.is_empty() {
+        return vec![sh.default_mode == ModeCode::Bus; sh.stops.len()];
+    }
+    if sh.routes.iter().all(|r| r.mode == ModeCode::Bus) {
+        return vec![true; sh.stops.len()];
+    }
+    if sh.routes.iter().all(|r| r.mode != ModeCode::Bus) {
+        return vec![false; sh.stops.len()];
+    }
+    let mut has_bus = vec![false; sh.stops.len()];
+    let mut has_non_bus = vec![false; sh.stops.len()];
+    for tr in sh
+        .weekday
+        .iter()
+        .chain(sh.saturday.iter())
+        .chain(sh.sunday.iter())
+    {
+        let Some(rm) = sh.routes.get(tr.route_idx as usize) else {
+            continue;
+        };
+        let Some(pat) = sh.patterns.get(tr.pattern_idx as usize) else {
+            continue;
+        };
+        let is_bus = rm.mode == ModeCode::Bus;
+        for &s_idx in pat {
+            if s_idx < sh.stops.len() {
+                if is_bus {
+                    has_bus[s_idx] = true;
+                } else {
+                    has_non_bus[s_idx] = true;
+                }
+            }
+        }
+    }
+    (0..sh.stops.len())
+        .map(|i| {
+            if has_non_bus[i] {
+                false
+            } else if has_bus[i] {
+                true
+            } else {
+                sh.default_mode == ModeCode::Bus
+            }
+        })
+        .collect()
+}
+
+/// Partitions a deterministically sorted `TransferGraphFile` into per-region intra-region
+/// graphs (`v1/transfers/<region>.capnp.bin`) and a cross-region bridge graph
+/// (`v1/transfers/cross-region.capnp.bin`). Only non-empty partitions are emitted.
+pub(crate) fn partition_transfer_graph_by_region(
+    graph: &TransferGraphFile,
+    feed_regions: &HashMap<&str, &RegionId>,
+) -> BTreeMap<String, TransferGraphFile> {
+    let mut grouped = BTreeMap::<String, Vec<TransferEdgeRecord>>::new();
+    for edge in &graph.edges {
+        let key = match (
+            feed_regions.get(edge.from_feed.as_str()),
+            feed_regions.get(edge.to_feed.as_str()),
+        ) {
+            (Some(r_from), Some(r_to)) if r_from == r_to => r_from.as_str().to_string(),
+            _ => CROSS_REGION_TRANSFER_KEY.to_string(),
+        };
+        grouped.entry(key).or_default().push(edge.clone());
+    }
+    grouped
+        .into_iter()
+        .filter(|(_, edges)| !edges.is_empty())
+        .map(|(key, edges)| {
+            (
+                key,
+                TransferGraphFile {
+                    schema_version: graph.schema_version,
+                    edges,
+                },
+            )
+        })
+        .collect()
 }

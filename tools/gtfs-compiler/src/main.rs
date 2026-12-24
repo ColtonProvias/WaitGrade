@@ -207,7 +207,7 @@ fn run_diff_registry(base_path: &Path, next_path: &Path) -> Result<(), String> {
         diff.appended_aliases.len()
     );
     for rec in &diff.new_entities {
-        let region = rec.region.map(|r| r.as_str()).unwrap_or("-");
+        let region = rec.region.as_ref().map(|r| r.as_str()).unwrap_or("-");
         let aliases: Vec<String> = rec
             .aliases
             .iter()

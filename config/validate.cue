@@ -14,21 +14,13 @@ import (
 targetDate:    schema.#IsoDate
 cityLocodeMap: {[string]: schema.#Locode}
 
-regionMeta: {
-	"nyc":          schema.#RegionMeta
-	"bay-area":     schema.#RegionMeta
-	"chicago":      schema.#RegionMeta
-	"boston":       schema.#RegionMeta
-	"dc-baltimore": schema.#RegionMeta
-	"philadelphia": schema.#RegionMeta
-	"los-angeles":  schema.#RegionMeta
-	"toronto":      schema.#RegionMeta
-	"seattle":      schema.#RegionMeta
-	"montreal":     schema.#RegionMeta
-	"national":     schema.#RegionMeta
-	"japan":        schema.#RegionMeta
-}
 regionMeta: [schema.#RegionId]: schema.#RegionMeta
+
+_validRegionIds: {
+	for rId, _ in regionMeta {
+		(rId): true
+	}
+}
 
 _regionOrderUnique: {
 	for rId, rm in regionMeta {
@@ -134,10 +126,17 @@ _feedInternalChecks: {
 	}
 }
 
-// Foreign-key validations (every referenced feed id and station code must exist)
+// Foreign-key validations (every referenced feed id, region id, and station code must exist)
 _foreignKeyChecks: {
+	for fId, f in allFeeds {
+		"feed_region:\(fId)": true & _validRegionIds[f.region]
+	}
 	for rKey, reg in allRegions {
+		"region_fk:\(rKey)": true & _validRegionIds[rKey]
 		for idx, cw in reg.crosswalks {
+			if cw.region != _|_ {
+				"cw_region:\(rKey):\(idx)": true & _validRegionIds[cw.region]
+			}
 			for fId, _ in cw.feedStops {
 				"feed_fk:\(rKey):\(idx):\(fId)": true & _validFeedIds[fId]
 			}
@@ -155,8 +154,10 @@ _foreignKeyChecks: {
 		}
 	}
 	for cKey, cur in allCurated {
+		"cur_region:\(cKey)": true & _validRegionIds[cur.region]
 		if cur.stations != _|_ {
 			for sIdx, st in cur.stations {
+				"cur_st_region:\(cKey):\(sIdx)": true & _validRegionIds[st.region]
 				if st.tripRefs != _|_ {
 					for rIdx, tr in st.tripRefs {
 						"cur_ref:\(cKey):\(sIdx):\(rIdx)": string & _stationOwners[tr.destCode]
@@ -166,6 +167,7 @@ _foreignKeyChecks: {
 		}
 		if cur.trips != _|_ {
 			for tIdx, tr in cur.trips {
+				"cur_trip_region:\(cKey):\(tIdx)":   true & _validRegionIds[tr.region]
 				"cur_trip_distinct:\(cKey):\(tIdx)": true & (tr.originCode != tr.destCode)
 				"cur_trip_o:\(cKey):\(tIdx)":        string & _stationOwners[tr.originCode]
 				"cur_trip_d:\(cKey):\(tIdx)":        string & _stationOwners[tr.destCode]
@@ -361,6 +363,7 @@ _registryCoverageChecks: {
 		"region_for_metro:\(mSlug)": schema.#RegionMeta & regionMeta[mSlug]
 	}
 	for mKey, m in allRegistryMetros {
+		"metro_region:\(mKey)":            true & _validRegionIds[m.region]
 		"metro_key_matches_alias:\(mKey)": m.id & _metroByLegacySlug[mKey]
 	}
 	for fId, _ in allFeeds {
@@ -373,6 +376,7 @@ _registryCoverageChecks: {
 		"source_for_agency:\(aSlug)": true & _validAgencyKeys[aSlug]
 	}
 	for aKey, a in allRegistryAgencies {
+		"agency_region:\(aKey)":             true & _validRegionIds[a.region]
 		"agency_key_matches_source:\(aKey)": true & _validAgencyKeys[aKey]
 		"agency_key_matches_alias:\(aKey)":  a.id & _agencyBySourceKey[aKey]
 	}

@@ -1212,25 +1212,25 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
 
 #[test]
 fn v0_3_real_shards_multihop_smoke_when_present() {
-    let v1_dir = repo_root().join("public").join("data").join("v1");
-    let tg_path = v1_dir.join("transfers.capnp.bin");
-    if !tg_path.exists() {
-        assert!(
-            !require_snapshots(),
-            "Snapshots missing at {} under CI/WAITGRADE_REQUIRE_SNAPSHOTS",
-            tg_path.display()
-        );
+    let v1_dir = repo_root().join("public/data/v1");
+    let transfers_dir = v1_dir.join("transfers");
+    if !transfers_dir.is_dir() {
+        assert!(!require_snapshots(), "Missing {}", transfers_dir.display());
         return;
     }
-    let tg = LoadedTransferGraph::from_bytes(&fs::read(&tg_path).unwrap()).unwrap();
+    assert!(!v1_dir.join("transfers.capnp.bin").exists());
+    let mut tg = LoadedTransferGraph::empty();
+    for ent in fs::read_dir(&transfers_dir).unwrap().flatten() {
+        if let Ok(file) = read_transfer_graph_capnp(&fs::read(ent.path()).unwrap()) {
+            tg.merge(&file);
+        }
+    }
     let index: SiteIndexFile =
         serde_json::from_slice(&fs::read(v1_dir.join("index.json")).unwrap()).unwrap();
 
     let mut loaded_map = HashMap::<String, LoadedShard>::new();
     for fid in ["caltrain", "bart", "amtrak", "metra", "cta"] {
-        let p = v1_dir
-            .join("feeds")
-            .join(format!("{fid}.schedule.capnp.bin"));
+        let p = v1_dir.join(format!("feeds/{fid}.schedule.capnp.bin"));
         if p.exists() {
             loaded_map.insert(
                 fid.to_string(),

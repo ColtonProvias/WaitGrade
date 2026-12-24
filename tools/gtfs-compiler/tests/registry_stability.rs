@@ -232,8 +232,9 @@ fn stm_montreal_volume_shuffle_produces_zero_id_swaps() {
     .unwrap();
 
     let mut region_meta = IndexMap::new();
+    let montreal = RegionId::parse("montreal").unwrap();
     region_meta.insert(
-        RegionId::Montreal,
+        montreal.clone(),
         RegionMetaConfig {
             label: "Montréal".to_string(),
             country: "CA".to_string(),
@@ -250,7 +251,7 @@ fn stm_montreal_volume_shuffle_produces_zero_id_swaps() {
         feeds: vec![make_test_feed_cfg(
             "stm-montreal",
             "STM Metro",
-            RegionId::Montreal,
+            montreal,
             "Montréal, QC",
             "CAMTR",
         )],
@@ -358,8 +359,9 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
     .unwrap();
 
     let mut region_meta = IndexMap::new();
+    let toronto = RegionId::parse("toronto").unwrap();
     region_meta.insert(
-        RegionId::Toronto,
+        toronto.clone(),
         RegionMetaConfig {
             label: "Toronto".to_string(),
             country: "CA".to_string(),
@@ -376,7 +378,7 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
         feeds: vec![make_test_feed_cfg(
             "ttc",
             "TTC Subway",
-            RegionId::Toronto,
+            toronto,
             "Toronto, ON",
             "CATOR",
         )],

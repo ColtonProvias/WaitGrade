@@ -25,8 +25,8 @@ use waitgrade_core::shard_eval::{
     DEFAULT_TRANSFER_UPGRADE_LIMIT,
 };
 use waitgrade_core::shard_io::{
-    infer_na_tz_offset_from_coords, read_shard_capnp, write_shard_capnp,
-    write_transfer_graph_capnp, LoadedShard, LoadedTransferGraph,
+    read_shard_capnp, write_shard_capnp, write_transfer_graph_capnp, LoadedShard,
+    LoadedTransferGraph,
 };
 use waitgrade_core::tiers::{compute_best_by_tier, display_grade_rank, tier_for_distance};
 use waitgrade_core::types::{
@@ -35,6 +35,9 @@ use waitgrade_core::types::{
     StationImportanceMeta, StationServiceSummary, TierWinner, TripComparison, TripSnapshot,
 };
 
+use crate::assemble_transfers::{
+    build_transfer_graph, compute_station_trip_counts, partition_transfer_graph_by_region,
+};
 use crate::calendar::today_utc_iso;
 use crate::config::{
     slugify_city, slugify_station_name, CoverageSummaryConfig, CuratedStationConfig,
@@ -48,14 +51,16 @@ use crate::id_buckets::{
     write_meta_and_id_buckets, EntityIndexAgencyEntryOut, EntityIndexLineEntryOut, EntityIndexOut,
     FeedMetaEntry, IdBucketBuildInput, SiteIndexStationOut, SiteIndexTripOut,
 };
+use crate::location_pages::{project_client_station, write_location_pages};
 use crate::registry::{
     verify_monotonic_extension, write_bytes_atomic, AliasNamespace, AutoStationRequest,
     EntityRegistry,
 };
 use crate::shard_telemetry::write_feed_shards;
+use crate::timezone::infer_tz_offset_from_coords;
 
 #[inline]
-fn js_locale_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
     let mut ia = a.chars();
     let mut ib = b.chars();
     let mut first_case_diff: Option<Ordering> = None;
@@ -835,8 +840,6 @@ fn count_stop_stats_from_shard(shard: &FeedScheduleShard) -> Vec<StopStat> {
         .collect()
 }
 
-use crate::assemble_transfers::{build_transfer_graph, compute_station_trip_counts};
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CuratedMetaEntry {
@@ -930,6 +933,11 @@ struct GeoIndexOut<'a> {
     zip3_to_region: BTreeMap<String, RegionId>,
     #[serde(rename = "fsa1ToRegions")]
     fsa1_to_regions: BTreeMap<String, Vec<RegionId>>,
+    #[serde(
+        rename = "postalPrefixToRegions",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    postal_prefix_to_regions: BTreeMap<String, Vec<RegionId>>,
 }
 
 #[derive(Serialize)]
@@ -971,6 +979,7 @@ struct GeoRegionStopsFileOut<'a> {
 enum GeoPlaceKind {
     Zip,
     Fsa,
+    Postal,
     Neighborhood,
     City,
     Landmark,
@@ -981,6 +990,7 @@ impl GeoPlaceKind {
         match self {
             Self::Zip => "zip",
             Self::Fsa => "fsa",
+            Self::Postal => "postal",
             Self::Neighborhood => "neighborhood",
             Self::City => "city",
             Self::Landmark => "landmark",
@@ -991,6 +1001,7 @@ impl GeoPlaceKind {
         match raw.trim() {
             "zip" => Ok(Self::Zip),
             "fsa" => Ok(Self::Fsa),
+            "postal" => Ok(Self::Postal),
             "neighborhood" => Ok(Self::Neighborhood),
             "city" => Ok(Self::City),
             "landmark" => Ok(Self::Landmark),
@@ -1022,20 +1033,33 @@ struct GeoRegionPlacesFileOut<'a> {
 }
 
 fn parse_region_id(raw: &str) -> Result<RegionId, String> {
-    match raw.trim() {
-        "bay-area" => Ok(RegionId::BayArea),
-        "nyc" => Ok(RegionId::Nyc),
-        "chicago" => Ok(RegionId::Chicago),
-        "boston" => Ok(RegionId::Boston),
-        "dc-baltimore" => Ok(RegionId::DcBaltimore),
-        "philadelphia" => Ok(RegionId::Philadelphia),
-        "los-angeles" => Ok(RegionId::LosAngeles),
-        "toronto" => Ok(RegionId::Toronto),
-        "seattle" => Ok(RegionId::Seattle),
-        "montreal" => Ok(RegionId::Montreal),
-        "national" => Ok(RegionId::National),
-        "japan" => Ok(RegionId::Japan),
-        other => Err(format!("unknown region id in places TSV: {other}")),
+    RegionId::parse(raw.trim())
+        .map_err(|_| format!("unknown region id in places TSV: {}", raw.trim()))
+}
+
+fn extract_postal_prefix(raw_key: &str) -> Option<String> {
+    let clean: String = raw_key
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    let first = clean.chars().next()?;
+    if first.is_ascii_alphabetic() {
+        let prefix: String = clean
+            .chars()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .take(2)
+            .collect();
+        (!prefix.is_empty()).then_some(prefix)
+    } else if first.is_ascii_digit() {
+        let prefix: String = clean
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .take(3)
+            .collect();
+        (prefix.len() >= 2).then_some(prefix)
+    } else {
+        None
     }
 }
 
@@ -1414,7 +1438,7 @@ pub fn compile_single_feed_with_registry(
             let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
                 &code,
                 &cw.name,
-                cw.region.unwrap_or(reg.region),
+                cw.region.clone().unwrap_or_else(|| reg.region.clone()),
                 &pairs,
                 extra_aliases,
                 Some(&name_slug),
@@ -1459,7 +1483,7 @@ pub fn compile_single_feed_with_registry(
                     feed_id: &cfg.id,
                     stop_id: &st.id,
                     name: &clean_name,
-                    region: cfg.region,
+                    region: cfg.region.clone(),
                     lat: is_valid_coord(st.lat, st.lon).then_some(st.lat),
                     lon: is_valid_coord(st.lat, st.lon).then_some(st.lon),
                     legacy_code: st.legacy_code.as_deref(),
@@ -1764,6 +1788,8 @@ fn run_compile_staged(
     fs::create_dir_all(out_root.join("lines")).map_err(|e| format!("mkdir lines: {e}"))?;
     fs::create_dir_all(out_root.join("regions")).map_err(|e| format!("mkdir regions: {e}"))?;
     fs::create_dir_all(out_root.join("geo")).map_err(|e| format!("mkdir geo: {e}"))?;
+    fs::create_dir_all(out_root.join("transfers")).map_err(|e| format!("mkdir transfers: {e}"))?;
+    fs::create_dir_all(out_root.join("locations")).map_err(|e| format!("mkdir locations: {e}"))?;
 
     let feed_cfg_map: HashMap<&str, &FeedDataConfig> =
         config.feeds.iter().map(|f| (f.id.as_str(), f)).collect();
@@ -1861,10 +1887,11 @@ fn run_compile_staged(
 
             let extra_aliases = cw.aliases.as_deref().unwrap_or(&[]);
             let name_slug = slugify_station_name(&cw.name);
+            let cw_region = cw.region.clone().unwrap_or_else(|| reg.region.clone());
             let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
                 &code,
                 &cw.name,
-                cw.region.unwrap_or(reg.region),
+                cw_region.clone(),
                 &flat_pairs,
                 extra_aliases,
                 Some(&name_slug),
@@ -1878,7 +1905,7 @@ fn run_compile_staged(
                 city: cw.city.clone(),
                 city_slug: resolve_city_slug(&cw.city, &config.city_locode_map)?,
                 location,
-                region: cw.region.unwrap_or(reg.region),
+                region: cw_region,
                 source_kind: SourceKind::Gtfs,
                 services: BTreeSet::new(),
                 modes: BTreeSet::new(),
@@ -1927,7 +1954,7 @@ fn run_compile_staged(
             let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
                 &code,
                 &st.name,
-                st.region,
+                st.region.clone(),
                 &[],
                 extra_aliases,
                 Some(&name_slug),
@@ -1942,7 +1969,7 @@ fn run_compile_staged(
                 city: st.city.clone(),
                 city_slug: resolve_city_slug(&st.city, &config.city_locode_map)?,
                 location,
-                region: st.region,
+                region: st.region.clone(),
                 source_kind: SourceKind::CuratedEstimate,
                 services: st.services.iter().map(|s| s.name.clone()).collect(),
                 modes: st.services.iter().map(|s| s.mode).collect(),
@@ -2019,7 +2046,7 @@ fn run_compile_staged(
                     feed_id: &cfg.id,
                     stop_id: &st.id,
                     name: &clean_name,
-                    region: cfg.region,
+                    region: cfg.region.clone(),
                     lat: is_valid_coord(st.lat, st.lon).then_some(st.lat),
                     lon: is_valid_coord(st.lat, st.lon).then_some(st.lon),
                     legacy_code: st.legacy_code.as_deref(),
@@ -2046,7 +2073,7 @@ fn run_compile_staged(
                 city: city.to_string(),
                 city_slug: resolve_city_slug(city, &config.city_locode_map)?,
                 location: format!("{city} · {}", cfg.name),
-                region: cfg.region,
+                region: cfg.region.clone(),
                 source_kind: SourceKind::Gtfs,
                 services,
                 modes,
@@ -2147,7 +2174,7 @@ fn run_compile_staged(
                 next.min_guaranteed_conn_min = cfg.min_guaranteed_conn_min.unwrap_or(0);
                 for st in &mut next.stops {
                     if next.is_multi_timezone && st.tz_offset_min.is_none() {
-                        st.tz_offset_min = infer_na_tz_offset_from_coords(st.lat, st.lon);
+                        st.tz_offset_min = infer_tz_offset_from_coords(st.lat, st.lon);
                     }
                     if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id))
                     {
@@ -2251,7 +2278,7 @@ fn run_compile_staged(
                 dates: sh.dates.clone(),
                 stop_count: sh.stops.len(),
                 trip_count: sh.weekday.len() + sh.saturday.len() + sh.sunday.len(),
-                region: Some(f_cfg.region),
+                region: Some(f_cfg.region.clone()),
                 mode: Some(f_cfg.mode),
                 agency_name: Some(f_cfg.agency_name.clone()),
                 source_url: f_cfg.url.clone(),
@@ -2368,8 +2395,22 @@ fn run_compile_staged(
         &feed_stop_to_slug,
         &idx_by_slug,
     );
-    let transfer_capnp_bytes = write_transfer_graph_capnp(&transfer_graph)?;
-    let loaded_transfers = LoadedTransferGraph::from_bytes(&transfer_capnp_bytes)?;
+    let feed_region_map: HashMap<&str, &RegionId> = config
+        .feeds
+        .iter()
+        .map(|f| (f.id.as_str(), &f.region))
+        .collect();
+    let regional_transfer_graphs =
+        partition_transfer_graph_by_region(&transfer_graph, &feed_region_map);
+    let mut regional_transfer_blobs = BTreeMap::<String, Vec<u8>>::new();
+    for (region_key, sub_graph) in &regional_transfer_graphs {
+        regional_transfer_blobs.insert(region_key.clone(), write_transfer_graph_capnp(sub_graph)?);
+    }
+    let transfer_blob_slices: Vec<&[u8]> = regional_transfer_blobs
+        .values()
+        .map(Vec::as_slice)
+        .collect();
+    let loaded_transfers = LoadedTransferGraph::from_bytes_list(&transfer_blob_slices)?;
     let loaded_shard_refs: HashMap<String, &LoadedShard> =
         loaded_shards.iter().map(|(k, v)| (k.clone(), v)).collect();
 
@@ -2476,7 +2517,7 @@ fn run_compile_staged(
     let mut flat_trip_specs = Vec::new();
     for reg in &config.regions {
         for item in &reg.featured_trips {
-            flat_trip_specs.push((reg.region, item));
+            flat_trip_specs.push((&reg.region, item));
         }
     }
 
@@ -2585,7 +2626,7 @@ fn run_compile_staged(
                 Some(trip) => TripEvalOutcome::Ok {
                     key: format!("{}__{}", orig.slug, dest.slug),
                     trip: Box::new(trip),
-                    region,
+                    region: region.clone(),
                     comps: item.comparisons().cloned(),
                 },
                 None => TripEvalOutcome::Empty(orig.slug.clone(), dest.slug.clone()),
@@ -2635,7 +2676,7 @@ fn run_compile_staged(
             let trip = build_curated_trip(t_cfg, orig, dest);
             let trip_key = format!("{}__{}", orig.slug, dest.slug);
             trip_snapshots.insert(trip_key.clone(), trip);
-            trip_regions.insert(trip_key.clone(), t_cfg.region);
+            trip_regions.insert(trip_key.clone(), t_cfg.region.clone());
             if let Some(c) = &t_cfg.comparisons {
                 if !c.is_empty() {
                     comparison_specs.insert(trip_key, c.clone());
@@ -2786,9 +2827,14 @@ fn run_compile_staged(
     let feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
     write_feed_shards(out_root, &capnp_blobs, &feed_shards, &transfer_graph.edges)?;
 
-    let transfer_capnp_path = out_root.join("transfers.capnp.bin");
-    fs::write(&transfer_capnp_path, &transfer_capnp_bytes)
-        .map_err(|e| format!("write {}: {e}", transfer_capnp_path.display()))?;
+    let transfer_regions: Vec<String> = regional_transfer_blobs.keys().cloned().collect();
+    for (region_key, bytes) in &regional_transfer_blobs {
+        let transfer_path = out_root
+            .join("transfers")
+            .join(format!("{region_key}.capnp.bin"));
+        fs::write(&transfer_path, bytes)
+            .map_err(|e| format!("write {}: {e}", transfer_path.display()))?;
+    }
 
     let mut feed_graph_sets = BTreeMap::<String, std::collections::BTreeSet<String>>::new();
     for f_id in &feed_ids_sorted {
@@ -2878,7 +2924,7 @@ fn run_compile_staged(
                 city: r.city.clone(),
                 city_slug: r.city_slug.clone(),
                 location: r.location.clone(),
-                region: Some(r.region),
+                region: Some(r.region.clone()),
                 services: r.services.iter().cloned().collect(),
                 source_kind: r.source_kind,
                 modes: r.modes.iter().copied().collect(),
@@ -2908,7 +2954,12 @@ fn run_compile_staged(
             distance_km: t.distance_km,
             fastest_dur_min: t.fastest_dur_min.map(js_round),
             tier: t.tier,
-            region: Some(trip_regions.get(key).copied().unwrap_or(RegionId::National)),
+            region: Some(
+                trip_regions
+                    .get(key)
+                    .cloned()
+                    .unwrap_or_else(RegionId::national),
+            ),
             wd_grade: t.combined.summary.weekday_grade,
             we_grade: t.combined.summary.weekend_grade,
             operators: t.operators.clone(),
@@ -2938,7 +2989,7 @@ fn run_compile_staged(
         .map(|cur| CuratedMetaEntry {
             id: cur.id.clone(),
             dataset_name: Some(cur.dataset_name.clone()),
-            region: cur.region,
+            region: cur.region.clone(),
             source_kind: Some(cur.source_kind.clone()),
             timetable_edition: Some(cur.timetable_edition.clone()),
             source_url: Some(cur.source_url.clone()),
@@ -2965,24 +3016,11 @@ fn run_compile_staged(
     let mut featured_client_stations = Vec::<SiteIndexStationOut>::new();
     let mut region_search_stations = BTreeMap::<RegionId, Vec<SiteIndexStationOut>>::new();
     for st in &index.stations {
-        let mut client_st = st.clone();
-        client_st.id = None;
-        client_st.feed_stops = None;
-        if let Some(aliases) = client_st.aliases.take() {
-            let code_lower = client_st.code.to_ascii_lowercase();
-            let name_slug = slugify_station_name(&client_st.name);
-            let compact: Vec<String> = aliases
-                .into_iter()
-                .filter(|al| al != &code_lower && al != &name_slug)
-                .collect();
-            if !compact.is_empty() {
-                client_st.aliases = Some(compact);
-            }
-        }
+        let client_st = project_client_station(st);
         if client_st.is_featured {
             featured_client_stations.push(client_st.clone());
         }
-        let reg_id = client_st.region.unwrap_or(RegionId::National);
+        let reg_id = client_st.region.clone().unwrap_or_else(RegionId::national);
         region_search_stations
             .entry(reg_id)
             .or_default()
@@ -2991,9 +3029,9 @@ fn run_compile_staged(
 
     let mut client_regions = BTreeMap::<RegionId, ClientRegionShardMetaOut>::new();
     for (reg_id, reg_stations) in region_search_stations {
-        let search_rel = format!("regions/{}.search.json", region_slug(reg_id));
+        let search_rel = format!("regions/{}.search.json", reg_id.as_str());
         client_regions.insert(
-            reg_id,
+            reg_id.clone(),
             ClientRegionShardMetaOut {
                 station_count: reg_stations.len(),
                 search_file: search_rel.clone(),
@@ -3006,8 +3044,16 @@ fn run_compile_staged(
             stations: reg_stations,
         };
         let search_bytes = to_js_json_bytes(&search_payload)?;
-        write_json(&search_rel, &search_bytes, 400 * 1024)?;
+        write_json(&search_rel, &search_bytes, 8 * 1024 * 1024)?;
     }
+
+    write_location_pages(
+        &index.stations,
+        &config.region_meta,
+        &generated_at,
+        to_js_json_bytes,
+        &mut write_json,
+    )?;
 
     let client_index = ClientSiteIndexOut {
         generated_at: &generated_at,
@@ -3027,13 +3073,16 @@ fn run_compile_staged(
     for r in &registry {
         if let (Some(lat), Some(lon)) = (r.lat, r.lon) {
             if is_valid_coord(lat, lon) {
-                geo_stops_by_region.entry(r.region).or_default().push(r);
+                geo_stops_by_region
+                    .entry(r.region.clone())
+                    .or_default()
+                    .push(r);
             }
         }
     }
 
     let mut geo_regions_meta = BTreeMap::<RegionId, GeoRegionMetaOut>::new();
-    for (&reg_id, reg_entries) in &geo_stops_by_region {
+    for (reg_id, reg_entries) in &geo_stops_by_region {
         let mut min_lat = f64::INFINITY;
         let mut max_lat = f64::NEG_INFINITY;
         let mut min_lon = f64::INFINITY;
@@ -3060,7 +3109,7 @@ fn run_compile_staged(
                 name: r.name.clone(),
                 city: r.city.clone(),
                 location: r.location.clone(),
-                region: r.region,
+                region: r.region.clone(),
                 lat,
                 lon,
                 modes: r.modes.iter().copied().collect(),
@@ -3077,7 +3126,7 @@ fn run_compile_staged(
         if stops.is_empty() {
             continue;
         }
-        let slug = region_slug(reg_id);
+        let slug = reg_id.as_str();
         let stops_rel = format!("geo/{slug}.stops.json");
         let places_rel = format!("geo/{slug}.places.json");
         let stop_count = stops.len();
@@ -3085,14 +3134,14 @@ fn run_compile_staged(
         let stops_payload = GeoRegionStopsFileOut {
             generated_at: &generated_at,
             spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
-            region: reg_id,
+            region: reg_id.clone(),
             stops,
         };
         let stops_bytes = to_js_json_bytes(&stops_payload)?;
         write_json(&stops_rel, &stops_bytes, 350 * 1024)?;
 
         geo_regions_meta.insert(
-            reg_id,
+            reg_id.clone(),
             GeoRegionMetaOut {
                 bbox: GeoBboxOut {
                     min_lat: round_to(min_lat, 5),
@@ -3110,6 +3159,7 @@ fn run_compile_staged(
     let mut places_by_region = BTreeMap::<RegionId, Vec<GeoPlaceEntryOut>>::new();
     let mut zip3_counts = BTreeMap::<String, HashMap<RegionId, usize>>::new();
     let mut fsa1_sets = BTreeMap::<String, BTreeSet<RegionId>>::new();
+    let mut postal_prefix_sets = BTreeMap::<String, BTreeSet<RegionId>>::new();
 
     if let Some(places) = places_input {
         for p in places {
@@ -3124,7 +3174,7 @@ fn run_compile_staged(
                 *zip3_counts
                     .entry(zip3)
                     .or_default()
-                    .entry(p.region)
+                    .entry(p.region.clone())
                     .or_insert(0) += 1;
             } else if p.kind == GeoPlaceKind::Fsa {
                 if let Some(first) = p.key.chars().next() {
@@ -3132,19 +3182,26 @@ fn run_compile_staged(
                         fsa1_sets
                             .entry(first.to_ascii_uppercase().to_string())
                             .or_default()
-                            .insert(p.region);
+                            .insert(p.region.clone());
                     }
+                }
+            } else if p.kind == GeoPlaceKind::Postal {
+                if let Some(prefix) = extract_postal_prefix(&p.key) {
+                    postal_prefix_sets
+                        .entry(prefix)
+                        .or_default()
+                        .insert(p.region.clone());
                 }
             }
             places_by_region
-                .entry(p.region)
+                .entry(p.region.clone())
                 .or_default()
                 .push(p.clone());
         }
     }
 
-    for (&reg_id, meta) in &geo_regions_meta {
-        let mut places = places_by_region.remove(&reg_id).unwrap_or_default();
+    for (reg_id, meta) in &geo_regions_meta {
+        let mut places = places_by_region.remove(reg_id).unwrap_or_default();
         places.sort_by(|a, b| {
             a.kind
                 .as_str()
@@ -3155,7 +3212,7 @@ fn run_compile_staged(
         let places_payload = GeoRegionPlacesFileOut {
             generated_at: &generated_at,
             spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
-            region: reg_id,
+            region: reg_id.clone(),
             places,
         };
         let places_bytes = to_js_json_bytes(&places_payload)?;
@@ -3164,20 +3221,25 @@ fn run_compile_staged(
 
     let mut zip3_to_region = BTreeMap::<String, RegionId>::new();
     for (zip3, counts) in zip3_counts {
-        if let Some((&winner, _)) = counts.iter().max_by(|(ra, ca), (rb, cb)| {
+        if let Some((winner, _)) = counts.iter().max_by(|(ra, ca), (rb, cb)| {
             ca.cmp(cb)
-                .then_with(|| (**rb == RegionId::National).cmp(&(**ra == RegionId::National)))
-                .then_with(|| region_slug(**rb).cmp(region_slug(**ra)))
+                .then_with(|| rb.is_national().cmp(&ra.is_national()))
+                .then_with(|| rb.as_str().cmp(ra.as_str()))
         }) {
-            zip3_to_region.insert(zip3, winner);
+            zip3_to_region.insert(zip3, winner.clone());
         }
     }
 
     let mut fsa1_to_regions = BTreeMap::<String, Vec<RegionId>>::new();
     for (fsa1, set) in fsa1_sets {
-        let mut list: Vec<RegionId> = set.into_iter().collect();
-        list.sort_by(|a, b| region_slug(*a).cmp(region_slug(*b)));
+        let list: Vec<RegionId> = set.into_iter().collect();
         fsa1_to_regions.insert(fsa1, list);
+    }
+
+    let mut postal_prefix_to_regions = BTreeMap::<String, Vec<RegionId>>::new();
+    for (prefix, set) in postal_prefix_sets {
+        let list: Vec<RegionId> = set.into_iter().collect();
+        postal_prefix_to_regions.insert(prefix, list);
     }
 
     let geo_index = GeoIndexOut {
@@ -3186,6 +3248,7 @@ fn run_compile_staged(
         regions: geo_regions_meta,
         zip3_to_region,
         fsa1_to_regions,
+        postal_prefix_to_regions,
     };
     let geo_index_bytes = to_js_json_bytes(&geo_index)?;
     write_json("geo/index.json", &geo_index_bytes, 50 * 1024)?;
@@ -3193,7 +3256,7 @@ fn run_compile_staged(
     let mut feeds_by_station_slug = HashMap::<&str, HashSet<&str>>::with_capacity(registry.len());
     let mut stations_by_region = HashMap::<RegionId, usize>::new();
     for entry in &registry {
-        *stations_by_region.entry(entry.region).or_insert(0) += 1;
+        *stations_by_region.entry(entry.region.clone()).or_insert(0) += 1;
         let fset: HashSet<&str> = entry.feed_stops.keys().map(String::as_str).collect();
         feeds_by_station_slug.insert(entry.slug.as_str(), fset);
     }
@@ -3311,7 +3374,7 @@ fn run_compile_staged(
         .par_iter()
         .map(|prep| {
             let loaded = &loaded_shards[&prep.cfg.id];
-            let region_str = region_slug(prep.cfg.region);
+            let region_str = prep.cfg.region.as_str();
             let health = prep.health.as_ref().map(|h| AgencyReportHealth {
                 checked_at: h.checked_at.clone(),
                 updated_at: h.updated_at.clone(),
@@ -3364,7 +3427,7 @@ fn run_compile_staged(
         let agency_entity_id = entity_registry.resolve_or_mint_agency(
             &f_cfg.id,
             &f_cfg.agency_name,
-            f_cfg.region,
+            f_cfg.region.clone(),
             true,
         );
         bundle.agency.entity_id = agency_entity_id.clone();
@@ -3412,7 +3475,7 @@ fn run_compile_staged(
                 &f_cfg.id,
                 &line.line_slug,
                 display_name,
-                f_cfg.region,
+                f_cfg.region.clone(),
             );
             line.entity_id = line_entity_id.clone();
             line.agency_entity_id = agency_entity_id.clone();
@@ -3459,7 +3522,7 @@ fn run_compile_staged(
             name: f_cfg.name.clone(),
             agency_name: f_cfg.agency_name.clone(),
             operator_group: f_cfg.operator_group.clone(),
-            region: f_cfg.region,
+            region: f_cfg.region.clone(),
             website_url: f_cfg.website_url.clone(),
             agency_url: f_cfg.agency_url.clone(),
             terms_url: f_cfg.terms_url.clone(),
@@ -3496,8 +3559,12 @@ fn run_compile_staged(
         config.curated.iter().collect();
     sorted_curated_ids.sort_by(|a, b| js_locale_cmp(&a.id, &b.id));
     for cur in sorted_curated_ids {
-        let eid =
-            entity_registry.resolve_or_mint_agency(&cur.id, &cur.agency_name, cur.region, false);
+        let eid = entity_registry.resolve_or_mint_agency(
+            &cur.id,
+            &cur.agency_name,
+            cur.region.clone(),
+            false,
+        );
         curated_entity_ids.insert(cur.id.clone(), eid);
     }
 
@@ -3541,7 +3608,7 @@ fn run_compile_staged(
                 dataset_name: cur.dataset_name.clone(),
                 agency_name: cur.agency_name.clone(),
                 operator_group: cur.operator_group.clone(),
-                region: cur.region,
+                region: cur.region.clone(),
                 source_kind: cur.source_kind.clone(),
                 timetable_edition: cur.timetable_edition.clone(),
                 website_url: cur.website_url.clone(),
@@ -3557,37 +3624,39 @@ fn run_compile_staged(
         })
         .collect();
 
-    let mut region_entries: Vec<(RegionId, &crate::config::RegionMetaConfig)> = config
-        .region_meta
-        .iter()
-        .map(|(&reg_id, meta)| (reg_id, meta))
-        .collect();
-    region_entries.sort_by(|a, b| region_slug(a.0).cmp(region_slug(b.0)));
+    let mut region_entries: Vec<(&RegionId, &crate::config::RegionMetaConfig)> =
+        config.region_meta.iter().collect();
+    region_entries.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
     let mut region_entity_ids = HashMap::<RegionId, String>::new();
     for (reg_id, meta) in &region_entries {
-        let eid = entity_registry.resolve_or_mint_metro(*reg_id, region_slug(*reg_id), &meta.label);
-        region_entity_ids.insert(*reg_id, eid);
+        let eid =
+            entity_registry.resolve_or_mint_metro((*reg_id).clone(), reg_id.as_str(), &meta.label);
+        region_entity_ids.insert((*reg_id).clone(), eid);
     }
 
     let mut agencies_regions: Vec<AgencyRegionSummaryOut> = config
         .region_meta
         .iter()
-        .map(|(&reg_id, meta)| AgencyRegionSummaryOut {
-            id: reg_id,
-            entity_id: region_entity_ids[&reg_id].clone(),
+        .map(|(reg_id, meta)| AgencyRegionSummaryOut {
+            id: reg_id.clone(),
+            entity_id: region_entity_ids[reg_id].clone(),
             label: meta.label.clone(),
             country: meta.country.clone(),
             order: meta.order,
-            feed_count: sorted_feeds.iter().filter(|f| f.region == reg_id).count(),
-            curated_count: config.curated.iter().filter(|c| c.region == reg_id).count(),
-            station_count: stations_by_region.get(&reg_id).copied().unwrap_or(0),
+            feed_count: sorted_feeds.iter().filter(|f| &f.region == reg_id).count(),
+            curated_count: config
+                .curated
+                .iter()
+                .filter(|c| &c.region == reg_id)
+                .count(),
+            station_count: stations_by_region.get(reg_id).copied().unwrap_or(0),
         })
         .collect();
     agencies_regions.sort_by_key(|r| r.order);
 
     let metro_count = agencies_regions
         .iter()
-        .filter(|r| r.feed_count > 0 && r.id != RegionId::National && r.id != RegionId::Japan)
+        .filter(|r| r.feed_count > 0 && !r.id.is_national())
         .count();
 
     let agencies_dir = AgenciesDirectoryOut {
@@ -3621,6 +3690,7 @@ fn run_compile_staged(
         generated_at: &agencies_dir.generated_at,
         content_sha256: None,
         zip_sha256: None,
+        transfer_regions: &transfer_regions,
         feed_meta: &index.feed_meta,
         curated_meta: &index.curated_meta,
         feed_graph: &index.feed_graph,
@@ -3667,12 +3737,13 @@ fn run_compile_staged(
         .map_err(|e| format!("write {}: {e}", registry_out_path.display()))?;
 
     println!(
-        "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
+        "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges across {} regional files) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
         file_count,
         index.stations.len(),
         trip_snapshots.len(),
         feed_shards.len(),
         transfer_graph.edges.len(),
+        transfer_regions.len(),
         display_dir_name,
         total_bytes as f64 / 1024.0,
         max_file_bytes as f64 / 1024.0,
@@ -3680,23 +3751,6 @@ fn run_compile_staged(
     );
 
     Ok(registry_capnp_bytes)
-}
-
-fn region_slug(region: RegionId) -> &'static str {
-    match region {
-        RegionId::BayArea => "bay-area",
-        RegionId::Nyc => "nyc",
-        RegionId::Chicago => "chicago",
-        RegionId::Boston => "boston",
-        RegionId::DcBaltimore => "dc-baltimore",
-        RegionId::Philadelphia => "philadelphia",
-        RegionId::LosAngeles => "los-angeles",
-        RegionId::Toronto => "toronto",
-        RegionId::Seattle => "seattle",
-        RegionId::Montreal => "montreal",
-        RegionId::National => "national",
-        RegionId::Japan => "japan",
-    }
 }
 
 trait TierStrExt {

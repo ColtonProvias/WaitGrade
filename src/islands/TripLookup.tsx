@@ -22,7 +22,7 @@ import {
   rankLookupStation,
 } from './trip-lookup-state.js';
 import {UnifiedPlaceCombobox} from './UnifiedPlaceCombobox.js';
-import {useLookupData} from './use-lookup-data.js';
+import {pickLookupSearchQuery, useLookupData} from './use-lookup-data.js';
 
 export type {LookupStationOption, LookupTripPair};
 
@@ -105,15 +105,14 @@ export function TripLookup({
   const tripTabRef = useRef<HTMLButtonElement>(null);
   const stationTabRef = useRef<HTMLButtonElement>(null);
 
-  const shouldLoadAllShards = isUnifiedMode
-    ? unifiedInput.trim().length >= 2
-    : originInput.trim().length >= 2 || destInput.trim().length >= 2;
-
-  const initialOriginRegion = useMemo(
-    () => stations.find((s) => s.slug === originSlug)?.region,
-    [stations, originSlug],
+  const searchQuery = pickLookupSearchQuery(
+    isUnifiedMode,
+    unifiedInput,
+    originEditing,
+    originInput,
+    destEditing,
+    destInput,
   );
-
   const {
     allStations,
     allTrips,
@@ -131,19 +130,17 @@ export function TripLookup({
     initialTrips: trips,
     initialFeedGraph: feedGraph,
     initialFeedMeta: feedMeta,
-    shouldLoadAllShards,
-    originRegion: initialOriginRegion,
+    shouldLoadAllShards: searchQuery.trim().length >= 2,
+    originRegion: stations.find((s) => s.slug === originSlug)?.region,
     isUnifiedTabActive: isUnifiedMode,
     unifiedQuery: unifiedInput,
+    searchQuery,
   });
 
-  const stationBySlug = useMemo(() => {
-    const map = new Map<string, LookupStationOption>();
-    for (const s of allStations) {
-      map.set(s.slug, s);
-    }
-    return map;
-  }, [allStations]);
+  const stationBySlug = useMemo(
+    () => new Map(allStations.map((s) => [s.slug, s])),
+    [allStations],
+  );
 
   const originStation = stationBySlug.get(originSlug);
 
@@ -514,7 +511,7 @@ export function TripLookup({
     }
 
     const workingStations =
-      trimmed.length >= 2 ? await ensureAllShardsLoaded() : allStations;
+      trimmed.length >= 2 ? await ensureAllShardsLoaded(trimmed) : allStations;
     const stationMatch = resolveSlugFromInput(
       unifiedStationSlug,
       trimmed,
@@ -562,7 +559,7 @@ export function TripLookup({
       workingStations,
     );
     if (!originRes.slug && originInput.trim().length >= 2) {
-      workingStations = await ensureAllShardsLoaded();
+      workingStations = await ensureAllShardsLoaded(originInput);
       originRes = resolveSlugFromInput(
         originSlug,
         originInput,
@@ -597,7 +594,7 @@ export function TripLookup({
     let workingDestPool = reachableDestStations;
     let destRes = resolveSlugFromInput(destSlug, trimmedDest, workingDestPool);
     if (!destRes.slug && trimmedDest.length >= 2) {
-      workingStations = await ensureAllShardsLoaded();
+      workingStations = await ensureAllShardsLoaded(trimmedDest);
       workingDestPool = workingStations.filter(
         (s) => s.slug !== resolvedOrigin,
       );

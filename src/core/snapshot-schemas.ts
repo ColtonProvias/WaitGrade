@@ -18,6 +18,7 @@ export interface EdgeMeta {
   curatedMeta?: SiteIndex['curatedMeta'];
   feedGraph?: Record<string, string[]>;
   featuredTripKeys?: string[];
+  transferRegions?: string[];
   stationImportance?: Record<
     string,
     {isFeatured?: boolean; serviceCount: number}
@@ -58,6 +59,7 @@ export const edgeMetaSchema = z.object({
   curatedMeta: z.optional(z.array(z.unknown())),
   feedGraph: z.optional(z.record(z.string(), z.array(z.string()))),
   featuredTripKeys: z.optional(z.array(z.string())),
+  transferRegions: z.optional(z.array(z.string())),
   stationImportance: z.optional(
     z.record(
       z.string(),
@@ -127,6 +129,7 @@ export const geoIndexSchema = z.object({
   regions: z.record(z.string(), z.unknown()),
   zip3ToRegion: z.record(z.string(), z.string()),
   fsa1ToRegions: z.record(z.string(), z.array(z.string())),
+  postalPrefixToRegions: z.optional(z.record(z.string(), z.array(z.string()))),
 });
 
 /** `zod/mini` schema for `v1/geo/<region>.stops.json`. */
@@ -170,5 +173,17 @@ export const siteIndexSchema = z.object({
 export const regionSearchSchema = z.object({
   specVersion: nonEmptyString,
   region: nonEmptyString,
+  stations: z.array(z.unknown()),
+});
+
+/** `zod/mini` schema for `v1/locations/<locode>.json`. */
+export const locationPageSchema = z.object({
+  specVersion: nonEmptyString,
+  generatedAt: z.string(),
+  locationSlug: nonEmptyString,
+  city: nonEmptyString,
+  primaryRegionId: z.optional(z.string()),
+  primaryRegionLabel: z.optional(z.string()),
+  serviceList: z.array(z.string()),
   stations: z.array(z.unknown()),
 });

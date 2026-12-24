@@ -9,10 +9,7 @@ use waitgrade_core::headway::{haversine_km, js_round, round_to};
 use waitgrade_core::service_lines::{
     normalize_hex_color, pick_accessible_text_color, DEFAULT_ROUTE_COLOR,
 };
-use waitgrade_core::shard_io::{
-    iana_to_standard_offset_min, infer_na_tz_offset_from_coords, STOP_FLAG_NO_DROPOFF,
-    STOP_FLAG_NO_PICKUP,
-};
+use waitgrade_core::shard_io::{STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP};
 use waitgrade_core::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
     ModeCode, ServiceDates,
@@ -23,6 +20,10 @@ use crate::calendar::{
     dow_sun0, format_iso_days, format_ymd_days, parse_gtfs_ymd_days, parse_iso_days, today_utc_days,
 };
 use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig};
+use crate::timezone::{
+    iana_to_standard_offset_min, parse_agency_timezone_csv, resolve_feed_tz_offset_min,
+    resolve_stop_tz_offset_min,
+};
 
 #[derive(Clone, Debug)]
 pub struct RawStop {
@@ -394,6 +395,7 @@ pub struct GtfsFeed {
     pub transfers: Vec<TransferRule>,
     pub calendar: Vec<CalendarRow>,
     pub calendar_dates: IndexMap<String, Vec<CalendarDateEx>>,
+    pub agency_timezone: Option<String>,
 }
 
 impl GtfsFeed {
@@ -433,7 +435,8 @@ impl GtfsFeed {
             None => HashSet::new(),
         };
 
-        let needed: HashSet<&'static str> = [
+        const NEEDED: &[&str] = &[
+            "agency.txt",
             "routes.txt",
             "stops.txt",
             "trips.txt",
@@ -441,9 +444,7 @@ impl GtfsFeed {
             "calendar.txt",
             "calendar_dates.txt",
             "transfers.txt",
-        ]
-        .into_iter()
-        .collect();
+        ];
 
         let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
             .map_err(|e| format!("failed opening GTFS zip for {name}: {e}"))?;
@@ -460,7 +461,7 @@ impl GtfsFeed {
                 .map_err(|e| format!("zip entry error in {name}: {e}"))?;
             let tail = entry_name.rsplit('/').next().unwrap_or("");
             let base = tail.to_ascii_lowercase();
-            if !needed.contains(base.as_str()) || files.contains_key(&base) {
+            if !NEEDED.contains(&base.as_str()) || files.contains_key(&base) {
                 continue;
             }
             let mut buf = Vec::with_capacity(file.size() as usize);
@@ -519,55 +520,43 @@ impl GtfsFeed {
         let mut stop_to_canon = IndexMap::with_capacity(stops.len());
         let mut canonical_meta = IndexMap::<String, CanonicalStationMeta>::new();
         for s in stops.values() {
-            if s.location_type == "1" {
-                stop_to_canon.insert(s.stop_id.clone(), s.stop_id.clone());
-                let tz_offset_min = iana_to_standard_offset_min(&s.stop_timezone).or_else(|| {
-                    is_multi_timezone
-                        .then(|| infer_na_tz_offset_from_coords(s.lat, s.lon))
-                        .flatten()
-                });
-                canonical_meta.insert(
-                    s.stop_id.clone(),
-                    CanonicalStationMeta {
-                        name: s.stop_name.clone(),
-                        lat: s.lat,
-                        lon: s.lon,
-                        tz_offset_min,
-                    },
-                );
+            let cid = if s.location_type == "1" || s.parent_station.is_empty() {
+                s.stop_id.clone()
             } else {
-                let cid = if s.parent_station.is_empty() {
-                    s.stop_id.clone()
-                } else {
-                    s.parent_station.clone()
-                };
-                stop_to_canon.insert(s.stop_id.clone(), cid.clone());
+                s.parent_station.clone()
+            };
+            stop_to_canon.insert(s.stop_id.clone(), cid.clone());
+            if s.location_type != "1" {
                 if let Some(existing) = canonical_meta.get_mut(&cid) {
                     if let Some(child_tz) = iana_to_standard_offset_min(&s.stop_timezone) {
                         if existing.tz_offset_min.is_none() || is_multi_timezone {
                             existing.tz_offset_min = Some(child_tz);
                         }
                     }
-                } else {
-                    let parent = stops.get(&cid).unwrap_or(s);
-                    let tz_offset_min = iana_to_standard_offset_min(&parent.stop_timezone)
-                        .or_else(|| iana_to_standard_offset_min(&s.stop_timezone))
-                        .or_else(|| {
-                            is_multi_timezone
-                                .then(|| infer_na_tz_offset_from_coords(parent.lat, parent.lon))
-                                .flatten()
-                        });
-                    canonical_meta.insert(
-                        cid,
-                        CanonicalStationMeta {
-                            name: parent.stop_name.clone(),
-                            lat: parent.lat,
-                            lon: parent.lon,
-                            tz_offset_min,
-                        },
-                    );
+                    continue;
                 }
             }
+            let src = if s.location_type == "1" {
+                s
+            } else {
+                stops.get(&cid).unwrap_or(s)
+            };
+            let tz_offset_min = resolve_stop_tz_offset_min(
+                &src.stop_timezone,
+                &s.stop_timezone,
+                src.lat,
+                src.lon,
+                is_multi_timezone,
+            );
+            canonical_meta.insert(
+                cid,
+                CanonicalStationMeta {
+                    name: src.stop_name.clone(),
+                    lat: src.lat,
+                    lon: src.lon,
+                    tz_offset_min,
+                },
+            );
         }
 
         let mut trips = IndexMap::new();
@@ -751,6 +740,8 @@ impl GtfsFeed {
             });
         })?;
 
+        let agency_timezone =
+            parse_agency_timezone_csv(files.get("agency.txt").map(Vec::as_slice))?;
         let transfers = crate::gtfs_transfers::parse_transfer_rules_csv(
             files.get("transfers.txt").map(Vec::as_slice),
         )?;
@@ -768,6 +759,7 @@ impl GtfsFeed {
             transfers,
             calendar,
             calendar_dates,
+            agency_timezone,
         })
     }
 
@@ -1889,7 +1881,7 @@ pub fn build_schedule_shard_with_options(
         name: name.to_string(),
         default_mode,
         allow_transfers,
-        tz_offset_min,
+        tz_offset_min: resolve_feed_tz_offset_min(feed.agency_timezone.as_deref(), tz_offset_min),
         is_multi_timezone,
         default_service_class,
         transfer_class: waitgrade_core::transfer_policy::default_transfer_class(

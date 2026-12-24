@@ -155,19 +155,7 @@ export interface TripComparison {
 }
 
 /** Geographic region bucket used for directory filtering. */
-export type RegionId =
-  | 'bay-area'
-  | 'nyc'
-  | 'chicago'
-  | 'boston'
-  | 'dc-baltimore'
-  | 'philadelphia'
-  | 'los-angeles'
-  | 'toronto'
-  | 'seattle'
-  | 'montreal'
-  | 'national'
-  | 'japan';
+export type RegionId = string;
 
 export type {
   JourneyLeg,
@@ -898,12 +886,13 @@ export interface GeoRegionMeta {
   placesFile: string;
 }
 
-/** Lightweight spatial routing index (`v1/geo/index.json`) mapping regions, US ZIP3 prefixes, and Canadian FSA1 letters. */
+/** Lightweight spatial routing index (`v1/geo/index.json`) mapping regions and postal prefixes. */
 export interface GeoIndex extends SpecVersioned {
   generatedAt: string;
   regions: Partial<Record<RegionId, GeoRegionMeta>>;
   zip3ToRegion: Record<string, RegionId>;
   fsa1ToRegions: Record<string, RegionId[]>;
+  postalPrefixToRegions?: Record<string, RegionId[]>;
 }
 
 /** Precompiled station record with coordinates and WaitGrade summary (`v1/geo/<region>.stops.json`). */
@@ -935,9 +924,10 @@ export interface GeoRegionStopsFile extends SpecVersioned {
 }
 
 /** Gazetteer entry category for place-to-coordinate resolution on `/near`. */
-export type GeoPlaceKind = 'zip' | 'fsa' | 'neighborhood' | 'city' | 'landmark';
+export type GeoPlaceKind =
+  'zip' | 'fsa' | 'postal' | 'neighborhood' | 'city' | 'landmark';
 
-/** Precompiled place centroid entry (`v1/geo/<region>.places.json`) for browser ZIP/neighborhood lookup. */
+/** Precompiled place centroid entry (`v1/geo/<region>.places.json`) for browser postal/neighborhood lookup. */
 export interface GeoPlaceEntry {
   kind: GeoPlaceKind;
   key: string;
@@ -976,6 +966,17 @@ export interface NearApiResponse extends SpecVersioned {
   barrierCaveat: string;
   stops: NearStopResult[];
   outsideRadiusNearest: NearStopResult[];
+}
+
+/** Precompiled per-city/locode station directory snapshot (`v1/locations/<locode>.json`). */
+export interface LocationPageSnapshot extends SpecVersioned {
+  generatedAt: string;
+  locationSlug: string;
+  city: string;
+  primaryRegionId?: RegionId;
+  primaryRegionLabel?: string;
+  serviceList: string[];
+  stations: ClientSiteStation[];
 }
 
 /** Canonical agency entry inside `v1/entity-index.json`. */

@@ -25,36 +25,36 @@ import {
 } from './schedule-shard-assertions.js';
 
 function loadIndex(): SiteIndex {
-  return JSON.parse(
-    fs.readFileSync(path.join(DATA_ROOT, 'index.json'), 'utf8'),
-  ) as SiteIndex;
+  const raw = fs.readFileSync(path.join(DATA_ROOT, 'index.json'), 'utf8');
+  return JSON.parse(raw) as SiteIndex;
 }
 
 let cachedEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
 
 async function getEvaluator(): Promise<WasmShardEvaluator> {
   if (!cachedEvaluatorPromise) {
-    cachedEvaluatorPromise = (async () => {
-      const wasmBytes = new Uint8Array(fs.readFileSync(WASM_PATH));
-      const ev = await WasmShardEvaluator.fromBytes(wasmBytes);
-      const tgPath = path.join(DATA_ROOT, 'transfers.capnp.bin');
-      if (fs.existsSync(tgPath)) {
-        ev.loadTransferGraph(new Uint8Array(fs.readFileSync(tgPath)));
+    cachedEvaluatorPromise = WasmShardEvaluator.fromBytes(
+      new Uint8Array(fs.readFileSync(WASM_PATH)),
+    ).then((ev) => {
+      const tgDir = path.join(DATA_ROOT, 'transfers');
+      if (fs.existsSync(tgDir)) {
+        for (const f of fs.readdirSync(tgDir)) {
+          if (f.endsWith('.capnp.bin')) {
+            const bytes = fs.readFileSync(path.join(tgDir, f));
+            ev.loadTransferGraphRegion(f.slice(0, -10), new Uint8Array(bytes));
+          }
+        }
       }
       return ev;
-    })();
+    });
   }
   return cachedEvaluatorPromise;
 }
 
 function ensureShard(ev: WasmShardEvaluator, feedId: string): void {
   if (!ev.hasShard(feedId)) {
-    const capnpPath = path.join(
-      DATA_ROOT,
-      'feeds',
-      `${feedId}.schedule.capnp.bin`,
-    );
-    ev.loadShard(feedId, new Uint8Array(fs.readFileSync(capnpPath)));
+    const p = path.join(DATA_ROOT, 'feeds', `${feedId}.schedule.capnp.bin`);
+    ev.loadShard(feedId, new Uint8Array(fs.readFileSync(p)));
   }
 }
 

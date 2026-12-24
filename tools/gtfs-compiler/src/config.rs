@@ -10,69 +10,68 @@ fn default_true() -> bool {
     true
 }
 
-/// Geographic region identifier serialized as kebab-case matching `RegionSpec` in TS.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum RegionId {
-    #[serde(rename = "bay-area")]
-    BayArea,
-    #[serde(rename = "nyc")]
-    Nyc,
-    #[serde(rename = "chicago")]
-    Chicago,
-    #[serde(rename = "boston")]
-    Boston,
-    #[serde(rename = "dc-baltimore")]
-    DcBaltimore,
-    #[serde(rename = "philadelphia")]
-    Philadelphia,
-    #[serde(rename = "los-angeles")]
-    LosAngeles,
-    #[serde(rename = "toronto")]
-    Toronto,
-    #[serde(rename = "seattle")]
-    Seattle,
-    #[serde(rename = "montreal")]
-    Montreal,
-    #[serde(rename = "national")]
-    National,
-    #[serde(rename = "japan")]
-    Japan,
-}
+/// Validated kebab-case geographic region identifier (`^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[serde(transparent)]
+pub struct RegionId(String);
 
 impl RegionId {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::BayArea => "bay-area",
-            Self::Nyc => "nyc",
-            Self::Chicago => "chicago",
-            Self::Boston => "boston",
-            Self::DcBaltimore => "dc-baltimore",
-            Self::Philadelphia => "philadelphia",
-            Self::LosAngeles => "los-angeles",
-            Self::Toronto => "toronto",
-            Self::Seattle => "seattle",
-            Self::Montreal => "montreal",
-            Self::National => "national",
-            Self::Japan => "japan",
-        }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_national(&self) -> bool {
+        self.0 == "national"
+    }
+
+    pub fn national() -> Self {
+        Self("national".to_string())
     }
 
     pub fn parse(raw: &str) -> Result<Self, String> {
-        match raw {
-            "bay-area" => Ok(Self::BayArea),
-            "nyc" => Ok(Self::Nyc),
-            "chicago" => Ok(Self::Chicago),
-            "boston" => Ok(Self::Boston),
-            "dc-baltimore" => Ok(Self::DcBaltimore),
-            "philadelphia" => Ok(Self::Philadelphia),
-            "los-angeles" => Ok(Self::LosAngeles),
-            "toronto" => Ok(Self::Toronto),
-            "seattle" => Ok(Self::Seattle),
-            "montreal" => Ok(Self::Montreal),
-            "national" => Ok(Self::National),
-            "japan" => Ok(Self::Japan),
-            other => Err(format!("unknown region id '{other}'")),
+        let s = raw.trim();
+        let bytes = s.as_bytes();
+        let valid = !bytes.is_empty()
+            && bytes.len() <= 48
+            && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+            && (bytes[bytes.len() - 1].is_ascii_lowercase()
+                || bytes[bytes.len() - 1].is_ascii_digit())
+            && bytes
+                .iter()
+                .all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if valid {
+            Ok(Self(s.to_string()))
+        } else {
+            Err(format!("invalid region id '{raw}'"))
         }
+    }
+}
+
+impl std::fmt::Display for RegionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl AsRef<str> for RegionId {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::borrow::Borrow<str> for RegionId {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for RegionId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Self::parse(&raw).map_err(serde::de::Error::custom)
     }
 }
 

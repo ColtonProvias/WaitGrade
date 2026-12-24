@@ -25,10 +25,9 @@ import {
   modeNounsForModes,
 } from '../design-system/tokens.js';
 import {
-  loadAllRegionSearchStations,
-  loadClientSiteIndex,
-  loadRegionSearchStations,
-} from './client-index.js';
+  fetchStationBoardSearchMatches,
+  mergeStationLists,
+} from './station-network-search.js';
 import type {ResolvedBranch, ResolvedServiceLine} from './StationLineCard.tsx';
 import {
   StationLineGroups,
@@ -100,6 +99,7 @@ export function StationBoard({
   const [sortBy, setSortBy] = useState<SortMode>('default');
   const [expanded, setExpanded] = useState(false);
   const [allStations, setAllStations] = useState<ClientSiteStation[]>([]);
+  const [singleRegionLoaded, setSingleRegionLoaded] = useState(false);
   const [indexStatus, setIndexStatus] = useState<
     'idle' | 'loading' | 'loaded' | 'error'
   >('idle');
@@ -123,90 +123,48 @@ export function StationBoard({
     if (
       typeof window === 'undefined' ||
       !shouldLoadNetwork ||
-      allStations.length > 0
+      singleRegionLoaded
     ) {
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     setIndexStatus('loading');
     const baseFeeds =
       stationFeeds && stationFeeds.length > 0
         ? stationFeeds
         : station.services.map((s) => s.slug);
 
-    void (async () => {
-      const payload = await loadClientSiteIndex();
-      if (!active) {
-        return;
-      }
-      if (!payload || payload.stations.length === 0) {
-        setIndexStatus('error');
-        return;
-      }
-
-      const reachable = computeReachableFeeds(
+    const timer = window.setTimeout(() => {
+      void fetchStationBoardSearchMatches({
+        query: search,
         baseFeeds,
-        payload.feedGraph ?? feedGraph,
-        4,
-      );
-      const targetRegions = new Set<string>();
-      let needsAllShards = false;
-      for (const fid of reachable) {
-        if (fid === 'amtrak' || fid === 'via-rail') {
-          needsAllShards = true;
-          break;
+        feedGraph,
+        signal: controller.signal,
+      }).then((result) => {
+        if (controller.signal.aborted) {
+          return;
         }
-        const metaRegion = payload.feedMeta?.[fid]?.region;
-        if (metaRegion && payload.regions[metaRegion]) {
-          targetRegions.add(metaRegion);
-        } else if (metaRegion !== 'japan') {
-          needsAllShards = true;
-          break;
+        if (!result) {
+          setIndexStatus('error');
+          return;
         }
-      }
-
-      let shardStations: ClientSiteStation[] | null = null;
-      if (needsAllShards || targetRegions.size === 0) {
-        shardStations = await loadAllRegionSearchStations();
-      } else {
-        const lists = await Promise.all(
-          Array.from(targetRegions).map((reg) => loadRegionSearchStations(reg)),
-        );
-        if (lists.every((list) => list !== null)) {
-          const bySlug = new Map<string, ClientSiteStation>();
-          for (const st of payload.stations) {
-            bySlug.set(st.slug, st);
-          }
-          for (const list of lists) {
-            if (!list) {
-              continue;
-            }
-            for (const st of list) {
-              bySlug.set(st.slug, st);
-            }
-          }
-          shardStations = Array.from(bySlug.values());
+        setAllStations((prev) => mergeStationLists([prev, result.stations]));
+        if (result.singleRegionComplete) {
+          setSingleRegionLoaded(true);
         }
-      }
-
-      if (!active) {
-        return;
-      }
-      if (shardStations && shardStations.length > 0) {
-        setAllStations(shardStations);
         setIndexStatus('loaded');
-      } else {
-        setIndexStatus('error');
-      }
-    })();
+      });
+    }, 100);
 
     return () => {
-      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
     };
   }, [
     shouldLoadNetwork,
+    singleRegionLoaded,
+    search,
     indexAttempt,
-    allStations.length,
     stationFeeds,
     station.services,
     feedGraph,

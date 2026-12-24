@@ -48,7 +48,7 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         url: None,
         name: name.to_string(),
         mode,
-        region: RegionId::BayArea,
+        region: RegionId::parse("bay-area").unwrap(),
         default_city: "San Francisco, CA".to_string(),
         default_locode: "USSFO".to_string(),
         tz_offset_min: -480,
@@ -284,7 +284,7 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
 
     let mut region_meta = IndexMap::new();
     region_meta.insert(
-        RegionId::BayArea,
+        RegionId::parse("bay-area").unwrap(),
         RegionMetaConfig {
             label: "Bay Area".to_string(),
             country: "US".to_string(),
@@ -310,13 +310,13 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
             make_feed_cfg("commuter", "Slow Commuter", ModeCode::Rail, "CM"),
         ],
         regions: vec![RegionDataConfig {
-            region: RegionId::BayArea,
+            region: RegionId::parse("bay-area").unwrap(),
             crosswalks: vec![CrosswalkStationConfig {
                 code: "USHUB-HUB".to_string(),
                 name: "Shared Hub".to_string(),
                 city: "San Francisco, CA".to_string(),
                 subtitle: Some("Metro & Commuter".to_string()),
-                region: Some(RegionId::BayArea),
+                region: Some(RegionId::parse("bay-area").unwrap()),
                 aliases: None,
                 is_featured: Some(true),
                 feed_stops: hub_feed_stops,

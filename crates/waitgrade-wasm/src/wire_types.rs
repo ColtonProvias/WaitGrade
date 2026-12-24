@@ -74,4 +74,6 @@ pub(crate) struct EvaluateMultihopTripRequest {
     pub(crate) dest_name: String,
     pub(crate) dest_feed_stops: Vec<MultihopFeedStopInput>,
     pub(crate) feed_ids: Vec<String>,
+    #[serde(default)]
+    pub(crate) transfer_regions: Option<Vec<String>>,
 }

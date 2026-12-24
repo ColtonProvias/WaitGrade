@@ -14,8 +14,9 @@ use crate::shard_io::{
 use crate::tiers::tier_for_distance;
 use crate::transfer_policy::{
     compute_transfer_edge_penalty_tenths, day_kind_for_offset, effective_board_buffer_min,
-    missed_connection_risk_tenths, should_suppress_transfers_for_direct_dominance,
-    tier_day_horizon, tier_max_transfers, walk_eligible, ServiceClass, TransferEdgePenaltyInput,
+    missed_connection_risk_tenths, progressive_hop_penalty_tenths,
+    should_suppress_transfers_for_direct_dominance, tier_day_horizon, tier_max_transfers,
+    walk_eligible, ServiceClass, TransferEdgePenaltyInput,
 };
 use crate::types::{
     DefaultServiceClass, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
@@ -29,6 +30,8 @@ pub struct MultihopEndpoint<'a> {
     pub name: &'a str,
     pub feed_stops: &'a [(String, Vec<String>)],
 }
+
+const NO_WALK_EDGE_IDX: u16 = u16::MAX;
 
 #[derive(Clone)]
 struct NodeWalkEdge {
@@ -44,8 +47,6 @@ struct NodeWalkEdge {
 struct NodeInfo {
     shard_idx: usize,
     local_stop_idx: usize,
-    stop_name: String,
-    stop_slug: String,
     lat: f64,
     lon: f64,
     hub_pen: u8,
@@ -67,7 +68,6 @@ struct ShardPrecomp<'a> {
     node_offset: usize,
     route_classes: Vec<ServiceClass>,
     route_modes: Vec<ModeCode>,
-    route_service_names: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -82,26 +82,25 @@ struct PatTrip {
     first_dep_utc_t: i32,
 }
 
-#[derive(Clone)]
+#[derive(Copy, Clone)]
 struct TransferStepInfo {
-    at_stop_node: usize,
-    to_stop_node: usize,
+    at_stop_node: u32,
+    to_stop_node: u32,
     walk_min: u8,
     kind: TransferKind,
     wait_tenths: i32,
     penalty_tenths: i32,
-    label: Option<String>,
+    walk_edge_idx: u16,
 }
 
-#[derive(Clone)]
+#[derive(Copy, Clone)]
 struct OfferNode {
-    board_node: usize,
-    alight_node: usize,
-    shard_idx: usize,
+    board_node: u32,
+    alight_node: u32,
+    shard_idx: u16,
     route_idx: u32,
     trip_uid: u64,
-    day_shift: i32,
-    service_class: ServiceClass,
+    day_shift: i8,
     board_dep_utc_t: i32,
     alight_arr_utc_t: i32,
     next_offer_id: Option<u32>,
@@ -116,8 +115,10 @@ struct OfferNode {
 #[derive(Copy, Clone)]
 struct OfferRef {
     dep_t: i32,
-    service_class: ServiceClass,
+    eff_arr_t: i32,
+    suffix_min_eff_t: i32,
     offer_id: u32,
+    service_class: ServiceClass,
 }
 
 #[derive(Clone)]
@@ -147,6 +148,49 @@ struct DayOutcome {
     eval_direct: OdDayEvaluation,
     eval_all: OdDayEvaluation,
     kept_traces: Vec<UnpackedTrace>,
+}
+
+fn capnp_str(res: capnp::Result<capnp::text::Reader<'_>>) -> &str {
+    crate::capnp_text::text_or_none(res).unwrap_or("")
+}
+
+fn node_stop_name_slug(node: &NodeInfo, shards: &[ShardPrecomp<'_>]) -> (String, String) {
+    shards[node.shard_idx].shard.with_view(|view| {
+        let st = view.stop(node.local_stop_idx);
+        (
+            capnp_str(st.get_name()).to_string(),
+            capnp_str(st.get_slug()).to_string(),
+        )
+    })
+}
+
+fn route_service_short_name(shard: &LoadedShard, route_idx: u32) -> String {
+    shard.with_view(|view| {
+        let r = view.route(route_idx);
+        normalized_service_from_record(
+            capnp_str(r.get_id()),
+            capnp_str(r.get_short_name()),
+            capnp_str(r.get_long_name()),
+            capnp_str(r.get_service_key()),
+            capnp_str(r.get_display_short_name()),
+            capnp_str(r.get_display_long_name()),
+            capnp_str(r.get_color()),
+            capnp_str(r.get_text_color()),
+            r.get_sort_rank(),
+        )
+        .short_name
+    })
+}
+
+fn transfer_step_label<'a>(step: &TransferStepInfo, nodes: &'a [NodeInfo]) -> Option<&'a str> {
+    (step.walk_edge_idx != NO_WALK_EDGE_IDX)
+        .then(|| {
+            nodes[step.at_stop_node as usize]
+                .walk_edges
+                .get(step.walk_edge_idx as usize)
+                .and_then(|we| we.label.as_deref())
+        })
+        .flatten()
 }
 
 fn count_route_dir_wd_departures(
@@ -187,91 +231,61 @@ fn count_route_dir_wd_departures(
 }
 
 fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_> {
-    let (route_classes, route_modes, route_service_names) = shard.with_view(|view| {
+    let (route_classes, route_modes) = shard.with_view(|view| {
         let num_routes = view.num_routes();
-        let mut max_span_by_route = vec![0_i32; num_routes];
-        for dk in [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday] {
-            let n = view.day_len(dk);
-            for i in 0..n {
-                let tr = view.day_trip(dk, i);
-                let r_idx = tr.get_route_idx() as usize;
-                let p_idx = tr.get_pattern_idx() as usize;
-                let pat_len = view.pattern_len(p_idx);
-                if pat_len < 2 {
-                    continue;
-                }
-                let dep_off = tr.get_dep_offset_idx();
-                let raw_arr = tr.get_arr_offset_idx();
-                let arr_off = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
-                    dep_off
-                } else {
-                    raw_arr
-                };
-                let span =
-                    view.offset_tenths(arr_off, pat_len - 1) - view.offset_tenths(dep_off, 0);
-                if span > max_span_by_route[r_idx] {
-                    max_span_by_route[r_idx] = span;
+        let default_cls = shard.default_service_class;
+        let mut modes = Vec::with_capacity(num_routes);
+        let mut needs_span = default_cls == DefaultServiceClass::Intercity;
+        for r_idx in 0..num_routes {
+            let mode = view
+                .route(r_idx as u32)
+                .get_mode()
+                .map(ModeCode::from_capnp)
+                .unwrap_or(shard.default_mode);
+            if default_cls == DefaultServiceClass::Auto && mode == ModeCode::Hsr {
+                needs_span = true;
+            }
+            modes.push(mode);
+        }
+
+        let mut max_span_by_route = if needs_span {
+            vec![0_i32; num_routes]
+        } else {
+            Vec::new()
+        };
+        if needs_span {
+            for dk in [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday] {
+                let n = view.day_len(dk);
+                for i in 0..n {
+                    let tr = view.day_trip(dk, i);
+                    let r_idx = tr.get_route_idx() as usize;
+                    if max_span_by_route[r_idx] >= 3600 {
+                        continue;
+                    }
+                    let p_idx = tr.get_pattern_idx() as usize;
+                    let pat_len = view.pattern_len(p_idx);
+                    if pat_len < 2 {
+                        continue;
+                    }
+                    let dep_off = tr.get_dep_offset_idx();
+                    let raw_arr = tr.get_arr_offset_idx();
+                    let arr_off = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                        dep_off
+                    } else {
+                        raw_arr
+                    };
+                    let span =
+                        view.offset_tenths(arr_off, pat_len - 1) - view.offset_tenths(dep_off, 0);
+                    if span > max_span_by_route[r_idx] {
+                        max_span_by_route[r_idx] = span;
+                    }
                 }
             }
         }
 
-        let default_cls = shard.default_service_class;
         let mut classes = Vec::with_capacity(num_routes);
-        let mut modes = Vec::with_capacity(num_routes);
-        let mut svc_names = Vec::with_capacity(num_routes);
-        for (r_idx, &span_t) in max_span_by_route.iter().enumerate() {
-            let r = view.route(r_idx as u32);
-            let mode = r
-                .get_mode()
-                .map(ModeCode::from_capnp)
-                .unwrap_or(shard.default_mode);
-            let rid = r.get_id().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
-            let r_short = r
-                .get_short_name()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("");
-            let r_long = r
-                .get_long_name()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("");
-            let skey = r
-                .get_service_key()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("");
-            let dsn = r
-                .get_display_short_name()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("");
-            let dln = r
-                .get_display_long_name()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("");
-            let color = r
-                .get_color()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("");
-            let text_color = r
-                .get_text_color()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("");
-            let norm = normalized_service_from_record(
-                rid,
-                r_short,
-                r_long,
-                skey,
-                dsn,
-                dln,
-                color,
-                text_color,
-                r.get_sort_rank(),
-            );
+        for (r_idx, &mode) in modes.iter().enumerate() {
+            let span_t = max_span_by_route.get(r_idx).copied().unwrap_or(0);
             let cls = match default_cls {
                 DefaultServiceClass::Urban => ServiceClass::Urban,
                 DefaultServiceClass::Regional => ServiceClass::Regional,
@@ -300,10 +314,8 @@ fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_>
                 },
             };
             classes.push(cls);
-            modes.push(mode);
-            svc_names.push(norm.short_name);
         }
-        (classes, modes, svc_names)
+        (classes, modes)
     });
 
     ShardPrecomp {
@@ -311,7 +323,6 @@ fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_>
         node_offset,
         route_classes,
         route_modes,
-        route_service_names,
     }
 }
 
@@ -321,8 +332,8 @@ fn evaluate_multihop_day(
     shards: &[ShardPrecomp<'_>],
     nodes: &[NodeInfo],
     orig_nodes: &[usize],
-    orig_access_walks: &[(usize, NodeWalkEdge)],
-    orig_walk_target_set: &HashSet<usize>,
+    orig_access_walks: &[(usize, u16, NodeWalkEdge)],
+    orig_walk_target_mask: &[bool],
     surviving_pats: &[PatMeta],
     orig_min_legs: &[usize],
     dest_min_legs: &[usize],
@@ -395,57 +406,56 @@ fn evaluate_multihop_day(
         pat_trips.push(trips_vec);
     }
 
-    let finalize_round_offers = |round_offers: &mut [Vec<OfferRef>],
-                                 arena: &[OfferNode]|
-     -> (Vec<Option<ServiceClass>>, Vec<i32>) {
-        let mut max_cls_by_node = vec![None; round_offers.len()];
-        let mut min_rem_eff_by_node = vec![i32::MAX; round_offers.len()];
-        for (n_idx, list) in round_offers.iter_mut().enumerate() {
-            if list.is_empty() {
-                continue;
-            }
-            list.sort_by(|a, b| {
-                let oa = &arena[a.offer_id as usize];
-                let ob = &arena[b.offer_id as usize];
-                let ea = oa.final_phys_arr_t + oa.suffix_penalty_t;
-                let eb = ob.final_phys_arr_t + ob.suffix_penalty_t;
-                a.dep_t
-                    .cmp(&b.dep_t)
-                    .then_with(|| a.service_class.cmp(&b.service_class))
-                    .then_with(|| ea.cmp(&eb))
-                    .then_with(|| oa.final_phys_arr_t.cmp(&ob.final_phys_arr_t))
-                    .then_with(|| oa.transfers_rem.cmp(&ob.transfers_rem))
-                    .then_with(|| oa.walk_sum_min.cmp(&ob.walk_sum_min))
-            });
-            let mut write = 0usize;
-            let mut max_cls: Option<ServiceClass> = None;
-            let mut min_rem = i32::MAX;
-            for read in 0..list.len() {
-                if write > 0
-                    && list[write - 1].dep_t == list[read].dep_t
-                    && list[write - 1].service_class == list[read].service_class
-                {
+    let finalize_round_offers =
+        |round_offers: &mut [Vec<OfferRef>], arena: &[OfferNode]| -> Vec<Option<ServiceClass>> {
+            let mut max_cls_by_node = vec![None; round_offers.len()];
+            for (n_idx, list) in round_offers.iter_mut().enumerate() {
+                if list.is_empty() {
                     continue;
                 }
-                let oref = list[read];
-                list[write] = oref;
-                write += 1;
-                max_cls = Some(match max_cls {
-                    None => oref.service_class,
-                    Some(prev) => prev.max(oref.service_class),
+                list.sort_by(|a, b| {
+                    a.dep_t
+                        .cmp(&b.dep_t)
+                        .then_with(|| a.service_class.cmp(&b.service_class))
+                        .then_with(|| a.eff_arr_t.cmp(&b.eff_arr_t))
+                        .then_with(|| {
+                            let oa = &arena[a.offer_id as usize];
+                            let ob = &arena[b.offer_id as usize];
+                            oa.final_phys_arr_t
+                                .cmp(&ob.final_phys_arr_t)
+                                .then_with(|| oa.transfers_rem.cmp(&ob.transfers_rem))
+                                .then_with(|| oa.walk_sum_min.cmp(&ob.walk_sum_min))
+                        })
                 });
-                let oa = &arena[oref.offer_id as usize];
-                let rem = oa.final_phys_arr_t + oa.suffix_penalty_t - oa.board_dep_utc_t;
-                if rem < min_rem {
-                    min_rem = rem;
+                let mut write = 0usize;
+                let mut max_cls: Option<ServiceClass> = None;
+                for read in 0..list.len() {
+                    if write > 0
+                        && list[write - 1].dep_t == list[read].dep_t
+                        && list[write - 1].service_class == list[read].service_class
+                    {
+                        continue;
+                    }
+                    let oref = list[read];
+                    list[write] = oref;
+                    write += 1;
+                    max_cls = Some(match max_cls {
+                        None => oref.service_class,
+                        Some(prev) => prev.max(oref.service_class),
+                    });
                 }
+                list.truncate(write);
+                let mut run_min = i32::MAX;
+                for oref in list.iter_mut().rev() {
+                    if oref.eff_arr_t < run_min {
+                        run_min = oref.eff_arr_t;
+                    }
+                    oref.suffix_min_eff_t = run_min;
+                }
+                max_cls_by_node[n_idx] = max_cls;
             }
-            list.truncate(write);
-            max_cls_by_node[n_idx] = max_cls;
-            min_rem_eff_by_node[n_idx] = min_rem;
-        }
-        (max_cls_by_node, min_rem_eff_by_node)
-    };
+            max_cls_by_node
+        };
 
     // Round r = 0: final transit leg reaching destination (directly or via 1 egress walk)
     for (p_idx_surv, pm) in surviving_pats.iter().enumerate() {
@@ -456,7 +466,7 @@ fn evaluate_multihop_day(
         let pat_len = pm.stops.len();
         sp.shard.with_view(|view| {
             for tr in &pat_trips[p_idx_surv] {
-                #[derive(Clone)]
+                #[derive(Copy, Clone)]
                 struct BestSuffix {
                     eff_arr_t: i32,
                     phys_arr_t: i32,
@@ -472,27 +482,26 @@ fn evaluate_multihop_day(
                     let node = pm.stops[pos];
                     let stop_flags = pm.flags[pos];
                     if pos < pat_len - 1 && (stop_flags & STOP_FLAG_NO_PICKUP) == 0 {
-                        if let Some(ref best) = best_after {
+                        if let Some(best) = best_after {
                             let can_board_here = orig_min_legs[node] <= max_transfers
                                 && (orig_min_legs[node] > 0
                                     || nodes[node].is_origin
-                                    || orig_walk_target_set.contains(&node));
+                                    || orig_walk_target_mask[node]);
                             if can_board_here {
                                 let dep_t = tr.t0_utc_t + view.offset_tenths(tr.dep_off_idx, pos);
                                 if best.phys_arr_t > dep_t {
                                     let offer_id = arena.len() as u32;
                                     arena.push(OfferNode {
-                                        board_node: node,
-                                        alight_node: best.alight_node,
-                                        shard_idx: pm.shard_idx,
+                                        board_node: node as u32,
+                                        alight_node: best.alight_node as u32,
+                                        shard_idx: pm.shard_idx as u16,
                                         route_idx: tr.route_idx,
                                         trip_uid: tr.trip_uid,
-                                        day_shift: tr.day_shift,
-                                        service_class: tr.service_class,
+                                        day_shift: tr.day_shift as i8,
                                         board_dep_utc_t: dep_t,
                                         alight_arr_utc_t: best.alight_arr_t,
                                         next_offer_id: None,
-                                        transfer_after: best.egress.clone(),
+                                        transfer_after: best.egress,
                                         final_phys_arr_t: best.phys_arr_t,
                                         suffix_penalty_t: best.penalty_t,
                                         transfers_rem: if best.egress.is_some() { 1 } else { 0 },
@@ -501,8 +510,10 @@ fn evaluate_multihop_day(
                                     });
                                     offers_by_round[0][node].push(OfferRef {
                                         dep_t,
-                                        service_class: tr.service_class,
+                                        eff_arr_t: best.eff_arr_t,
+                                        suffix_min_eff_t: best.eff_arr_t,
                                         offer_id,
+                                        service_class: tr.service_class,
                                     });
                                 }
                             }
@@ -526,7 +537,7 @@ fn evaluate_multihop_day(
                                 egress: None,
                             });
                         } else {
-                            for we in &nodes[node].walk_edges {
+                            for (we_idx, we) in nodes[node].walk_edges.iter().enumerate() {
                                 if !nodes[we.target].is_dest {
                                     continue;
                                 }
@@ -547,14 +558,9 @@ fn evaluate_multihop_day(
                                     })
                                 };
                                 let eff_t = phys_t + pen_t;
-                                let replace = match &cand_opt {
-                                    None => true,
-                                    Some(prev) => {
-                                        eff_t < prev.eff_arr_t
-                                            || (eff_t == prev.eff_arr_t && phys_t < prev.phys_arr_t)
-                                    }
-                                };
-                                if replace {
+                                if cand_opt
+                                    .is_none_or(|p| (eff_t, phys_t) < (p.eff_arr_t, p.phys_arr_t))
+                                {
                                     cand_opt = Some(BestSuffix {
                                         eff_arr_t: eff_t,
                                         phys_arr_t: phys_t,
@@ -563,13 +569,13 @@ fn evaluate_multihop_day(
                                         alight_node: node,
                                         alight_arr_t: arr_t,
                                         egress: Some(TransferStepInfo {
-                                            at_stop_node: node,
-                                            to_stop_node: we.target,
+                                            at_stop_node: node as u32,
+                                            to_stop_node: we.target as u32,
                                             walk_min: we.walk_min,
                                             kind: we.kind,
                                             wait_tenths: 0,
                                             penalty_tenths: pen_t,
-                                            label: we.label.clone(),
+                                            walk_edge_idx: we_idx as u16,
                                         }),
                                     });
                                 }
@@ -577,15 +583,9 @@ fn evaluate_multihop_day(
                         }
 
                         if let Some(cand) = cand_opt {
-                            let replace = match &best_after {
-                                None => true,
-                                Some(prev) => {
-                                    cand.eff_arr_t < prev.eff_arr_t
-                                        || (cand.eff_arr_t == prev.eff_arr_t
-                                            && cand.phys_arr_t < prev.phys_arr_t)
-                                }
-                            };
-                            if replace {
+                            if best_after.is_none_or(|p| {
+                                (cand.eff_arr_t, cand.phys_arr_t) < (p.eff_arr_t, p.phys_arr_t)
+                            }) {
                                 best_after = Some(cand);
                             }
                         }
@@ -594,48 +594,123 @@ fn evaluate_multihop_day(
             }
         });
     }
-    let (mut prev_max_class, mut prev_min_rem_eff_t) =
-        finalize_round_offers(&mut offers_by_round[0], &arena);
+    let mut prev_max_class = finalize_round_offers(&mut offers_by_round[0], &arena);
+
+    const ALL_CLASSES: [ServiceClass; 4] = [
+        ServiceClass::Urban,
+        ServiceClass::Regional,
+        ServiceClass::InterCity,
+        ServiceClass::LongDistance,
+    ];
+
+    // Exact mask & time horizon of nodes/departures reachable by `is_last_round` (or direct origin/access-walk)
+    let mut penultimate_board_mask = orig_walk_target_mask.to_vec();
+    for &o in orig_nodes {
+        penultimate_board_mask[o] = true;
+    }
+    let mut max_last_round_arr_t = i32::MIN;
+    for (p_idx_surv, pm) in surviving_pats.iter().enumerate() {
+        let Some(first_o) =
+            pm.stops.iter().enumerate().position(|(pos, &n)| {
+                nodes[n].is_origin && (pm.flags[pos] & STOP_FLAG_NO_PICKUP) == 0
+            })
+        else {
+            continue;
+        };
+        let sp = &shards[pm.shard_idx];
+        let allow_xfers = sp.shard.allow_transfers;
+        let mut last_drop = first_o;
+        for pos in (first_o + 1)..pm.stops.len() {
+            let u = pm.stops[pos];
+            if (pm.flags[pos] & STOP_FLAG_NO_DROPOFF) != 0 || nodes[u].is_dest {
+                continue;
+            }
+            last_drop = pos;
+            penultimate_board_mask[u] |= allow_xfers;
+            for we in &nodes[u].walk_edges {
+                if !nodes[we.target].is_dest && (we.is_cross_feed || allow_xfers) {
+                    penultimate_board_mask[we.target] = true;
+                }
+            }
+        }
+        if last_drop > first_o {
+            let pat_same_tz = (sp.shard.effective_tz_offset_min() as f64 - orig_tz_min).abs() < 0.5;
+            sp.shard.with_view(|view| {
+                for tr in &pat_trips[p_idx_surv] {
+                    let ok = if pat_same_tz {
+                        tr.day_shift == 0
+                    } else {
+                        (-1..=1).contains(&tr.day_shift)
+                    };
+                    if ok {
+                        max_last_round_arr_t = max_last_round_arr_t
+                            .max(tr.t0_utc_t + view.offset_tenths(tr.arr_off_idx, last_drop));
+                    }
+                }
+            });
+        }
+    }
+    let max_gap_t = shards
+        .iter()
+        .map(|s| (s.shard.min_guaranteed_conn_min as i32) * 10)
+        .max()
+        .unwrap_or(0)
+        .max(300);
+    let max_slack_t = shards
+        .iter()
+        .flat_map(|s| s.route_classes.iter())
+        .map(|c| js_round(c.max_slack_min() * 10.0) as i32)
+        .max()
+        .unwrap_or(100);
+    let max_penultimate_dep_t = max_last_round_arr_t
+        .saturating_add(max_gap_t)
+        .saturating_add(max_slack_t);
 
     // Rounds r = 1 ..= max_transfers
     for r in 1..=max_transfers {
         let is_last_round = r == max_transfers;
+        let is_penultimate = r + 1 == max_transfers;
         let mut node_has_prev_or_walk = vec![false; num_nodes];
         for node in 0..num_nodes {
             if nodes[node].is_dest {
                 continue;
             }
             let allow_xfers = shards[nodes[node].shard_idx].shard.allow_transfers;
-            if (allow_xfers && !offers_by_round[r - 1][node].is_empty())
+            node_has_prev_or_walk[node] = (allow_xfers && !offers_by_round[r - 1][node].is_empty())
                 || nodes[node].walk_edges.iter().any(|we| {
                     !nodes[we.target].is_dest
                         && (we.is_cross_feed || allow_xfers)
                         && !offers_by_round[r - 1][we.target].is_empty()
-                })
-            {
-                node_has_prev_or_walk[node] = true;
-            }
+                });
         }
 
         let max_prefix_legs = max_transfers - r;
+        let can_board_node = |node: usize| -> bool {
+            if is_last_round {
+                nodes[node].is_origin
+            } else if is_penultimate {
+                penultimate_board_mask[node]
+            } else {
+                orig_min_legs[node] <= max_prefix_legs
+                    && (orig_min_legs[node] > 0
+                        || nodes[node].is_origin
+                        || orig_walk_target_mask[node])
+            }
+        };
 
         for (p_idx_surv, pm) in surviving_pats.iter().enumerate() {
-            if is_last_round && !pm.stops.iter().any(|&n| nodes[n].is_origin) {
-                continue;
-            }
-            if !pm.stops.iter().any(|&n| node_has_prev_or_walk[n]) {
-                continue;
-            }
-            if !is_last_round
-                && !pm
-                    .stops
-                    .iter()
-                    .any(|&n| orig_min_legs[n] <= max_prefix_legs)
-            {
-                continue;
-            }
-            let sp = &shards[pm.shard_idx];
             let pat_len = pm.stops.len();
+            let Some(first_board_pos) = (0..pat_len - 1).find(|&pos| {
+                (pm.flags[pos] & STOP_FLAG_NO_PICKUP) == 0 && can_board_node(pm.stops[pos])
+            }) else {
+                continue;
+            };
+            let Some(last_alight_pos) = ((first_board_pos + 1)..pat_len).rev().find(|&pos| {
+                node_has_prev_or_walk[pm.stops[pos]] && (pm.flags[pos] & STOP_FLAG_NO_DROPOFF) == 0
+            }) else {
+                continue;
+            };
+            let sp = &shards[pm.shard_idx];
             let pat_same_tz = (sp.shard.effective_tz_offset_min() as f64 - orig_tz_min).abs() < 0.5;
 
             sp.shard.with_view(|view| {
@@ -646,7 +721,18 @@ fn evaluate_multihop_day(
                     {
                         continue;
                     }
-                    #[derive(Clone)]
+                    if is_penultimate
+                        && pat_same_tz
+                        && tr.day_shift > 0
+                        && tr.first_dep_utc_t > max_penultimate_dep_t
+                    {
+                        continue;
+                    }
+                    let tr_slack_min = tr.service_class.max_slack_min();
+                    let slack_by_cls = ALL_CLASSES
+                        .map(|cls| js_round(tr_slack_min.max(cls.max_slack_min()) * 10.0) as i32);
+
+                    #[derive(Copy, Clone)]
                     struct BestNext {
                         eff_arr_t: i32,
                         phys_arr_t: i32,
@@ -661,37 +747,28 @@ fn evaluate_multihop_day(
                     }
                     let mut best_after: Option<BestNext> = None;
 
-                    for pos in (0..pat_len).rev() {
+                    for pos in (first_board_pos..=last_alight_pos).rev() {
                         let node = pm.stops[pos];
                         let stop_flags = pm.flags[pos];
 
-                        if pos < pat_len - 1 && (stop_flags & STOP_FLAG_NO_PICKUP) == 0 {
-                            if let Some(ref best) = best_after {
-                                let can_board_here = if is_last_round {
-                                    nodes[node].is_origin
-                                } else {
-                                    orig_min_legs[node] <= max_prefix_legs
-                                        && (orig_min_legs[node] > 0
-                                            || nodes[node].is_origin
-                                            || orig_walk_target_set.contains(&node))
-                                };
-                                if can_board_here {
+                        if pos < last_alight_pos && (stop_flags & STOP_FLAG_NO_PICKUP) == 0 {
+                            if let Some(best) = best_after {
+                                if can_board_node(node) {
                                     let dep_t =
                                         tr.t0_utc_t + view.offset_tenths(tr.dep_off_idx, pos);
                                     if best.phys_arr_t > dep_t {
                                         let offer_id = arena.len() as u32;
                                         arena.push(OfferNode {
-                                            board_node: node,
-                                            alight_node: best.alight_node,
-                                            shard_idx: pm.shard_idx,
+                                            board_node: node as u32,
+                                            alight_node: best.alight_node as u32,
+                                            shard_idx: pm.shard_idx as u16,
                                             route_idx: tr.route_idx,
                                             trip_uid: tr.trip_uid,
-                                            day_shift: tr.day_shift,
-                                            service_class: tr.service_class,
+                                            day_shift: tr.day_shift as i8,
                                             board_dep_utc_t: dep_t,
                                             alight_arr_utc_t: best.alight_arr_t,
                                             next_offer_id: Some(best.next_offer_id),
-                                            transfer_after: Some(best.transfer_info.clone()),
+                                            transfer_after: Some(best.transfer_info),
                                             final_phys_arr_t: best.phys_arr_t,
                                             suffix_penalty_t: best.penalty_t,
                                             transfers_rem: best.transfers_rem,
@@ -700,15 +777,17 @@ fn evaluate_multihop_day(
                                         });
                                         offers_by_round[r][node].push(OfferRef {
                                             dep_t,
-                                            service_class: tr.service_class,
+                                            eff_arr_t: best.eff_arr_t,
+                                            suffix_min_eff_t: best.eff_arr_t,
                                             offer_id,
+                                            service_class: tr.service_class,
                                         });
                                     }
                                 }
                             }
                         }
 
-                        if pos > 0
+                        if pos > first_board_pos
                             && node_has_prev_or_walk[node]
                             && (stop_flags & STOP_FLAG_NO_DROPOFF) == 0
                         {
@@ -721,18 +800,17 @@ fn evaluate_multihop_day(
                                  is_cross_feed: bool,
                                  transfer_type: u8,
                                  guaranteed: bool,
-                                 label: Option<&str>| {
+                                 walk_edge_idx: u16| {
                                     let target_list = &offers_by_round[r - 1][target_node];
-                                    if target_list.is_empty() {
-                                        return;
-                                    }
-                                    let Some(node_max_cls) = prev_max_class[target_node] else {
+                                    let (false, Some(node_max_cls)) =
+                                        (target_list.is_empty(), prev_max_class[target_node])
+                                    else {
                                         return;
                                     };
                                     let to_sh = shards[nodes[target_node].shard_idx].shard;
                                     let is_guar = guaranteed || transfer_type == 1;
-                                    let eff_max_cls = tr.service_class.max(node_max_cls);
-                                    let buf_t_for = |cls: ServiceClass| -> i32 {
+                                    let walk_t = (walk_min as i32) * 10;
+                                    let buf_by_cls = ALL_CLASSES.map(|cls| {
                                         js_round(
                                             effective_board_buffer_min(
                                                 cls,
@@ -744,52 +822,84 @@ fn evaluate_multihop_day(
                                                 transfer_type,
                                             ) * 10.0,
                                         ) as i32
+                                    });
+                                    let eff_buf_t = buf_by_cls[node_max_cls as usize];
+                                    let eff_slack_t = slack_by_cls[node_max_cls as usize];
+                                    let lo_t = arr_t + walk_t.max(buf_by_cls[0]);
+                                    let hi_t = arr_t + walk_t.max(eff_buf_t) + eff_slack_t;
+                                    if target_list[0].dep_t > hi_t
+                                        || target_list[target_list.len() - 1].dep_t < lo_t
+                                    {
+                                        return;
+                                    }
+                                    let base_pen_hop1_t = if disable_transfer_penalty {
+                                        0
+                                    } else {
+                                        compute_transfer_edge_penalty_tenths(
+                                            TransferEdgePenaltyInput {
+                                                hub_pen_u: nodes[node].hub_pen,
+                                                hub_pen_v: nodes[target_node].hub_pen,
+                                                walk_min,
+                                                is_cross_feed,
+                                                from_class: sp.shard.transfer_class,
+                                                to_class: to_sh.transfer_class,
+                                                transfer_type,
+                                                hop_index_1based: 1,
+                                            },
+                                        )
                                     };
-                                    let eff_buf_t = buf_t_for(node_max_cls);
-                                    let eff_slack_t =
-                                        js_round(eff_max_cls.max_slack_min() * 10.0) as i32;
-                                    let lo_t = arr_t + (walk_min as i32) * 10;
-                                    let hi_t = arr_t
-                                        + ((walk_min as i32) * 10).max(eff_buf_t)
-                                        + eff_slack_t;
-                                    let min_rem_t = prev_min_rem_eff_t[target_node];
                                     let start_idx = target_list.partition_point(|o| o.dep_t < lo_t);
+                                    if start_idx >= target_list.len()
+                                        || best_after.is_some_and(|p| {
+                                            target_list[start_idx]
+                                                .suffix_min_eff_t
+                                                .saturating_add(base_pen_hop1_t)
+                                                > p.eff_arr_t
+                                        })
+                                    {
+                                        return;
+                                    }
                                     for (off_i, oref) in target_list[start_idx..].iter().enumerate()
                                     {
-                                        if oref.dep_t > hi_t {
+                                        if oref.dep_t > hi_t
+                                            || best_after.is_some_and(|p| {
+                                                oref.suffix_min_eff_t
+                                                    .saturating_add(base_pen_hop1_t)
+                                                    > p.eff_arr_t
+                                            })
+                                        {
                                             break;
                                         }
-                                        let next_off = &arena[oref.offer_id as usize];
-                                        if next_off.trip_uid == tr.trip_uid {
+                                        if best_after.is_some_and(|p| {
+                                            oref.eff_arr_t.saturating_add(base_pen_hop1_t)
+                                                > p.eff_arr_t
+                                        }) {
                                             continue;
                                         }
+                                        let cls_idx = oref.service_class as usize;
+                                        let min_gap_t = walk_t.max(buf_by_cls[cls_idx]);
+                                        let wait_t = oref.dep_t - arr_t;
+                                        if wait_t < min_gap_t
+                                            || wait_t > min_gap_t + slack_by_cls[cls_idx]
+                                        {
+                                            continue;
+                                        }
+                                        let next_off = &arena[oref.offer_id as usize];
                                         let xfers_rem = next_off.transfers_rem + 1;
-                                        if xfers_rem > max_transfers as u8 {
+                                        if next_off.trip_uid == tr.trip_uid
+                                            || xfers_rem > max_transfers as u8
+                                        {
                                             continue;
                                         }
                                         let edge_pen_t = if disable_transfer_penalty {
                                             0
                                         } else {
-                                            let base_t = compute_transfer_edge_penalty_tenths(
-                                                TransferEdgePenaltyInput {
-                                                    hub_pen_u: nodes[node].hub_pen,
-                                                    hub_pen_v: nodes[target_node].hub_pen,
-                                                    walk_min,
-                                                    is_cross_feed,
-                                                    from_class: sp.shard.transfer_class,
-                                                    to_class: to_sh.transfer_class,
-                                                    transfer_type,
-                                                    hop_index_1based: xfers_rem,
-                                                },
-                                            );
-                                            let wait_after_walk_m = ((oref.dep_t - arr_t)
-                                                - (walk_min as i32) * 10)
-                                                .max(0)
-                                                as f64
-                                                / 10.0;
-                                            let abs_idx = start_idx + off_i;
+                                            let base_t = base_pen_hop1_t
+                                                + progressive_hop_penalty_tenths(xfers_rem);
+                                            let wait_after_walk_m =
+                                                (wait_t - walk_t).max(0) as f64 / 10.0;
                                             let h_next = target_list
-                                                .get(abs_idx + 1)
+                                                .get(start_idx + off_i + 1)
                                                 .map(|n| (n.dep_t - oref.dep_t) as f64 / 10.0)
                                                 .filter(|&g| g > 0.0);
                                             base_t
@@ -799,55 +909,19 @@ fn evaluate_multihop_day(
                                                     is_guar,
                                                 )
                                         };
-                                        if let Some(ref prev) = best_after {
-                                            if oref
-                                                .dep_t
-                                                .saturating_add(min_rem_t)
-                                                .saturating_add(edge_pen_t)
-                                                > prev.eff_arr_t
-                                            {
-                                                continue;
-                                            }
-                                        }
-                                        let next_cls = next_off.service_class;
-                                        let buf_t = buf_t_for(next_cls);
-                                        let min_gap_t = ((walk_min as i32) * 10).max(buf_t);
-                                        let wait_t = oref.dep_t - arr_t;
-                                        if wait_t < min_gap_t {
-                                            continue;
-                                        }
-                                        let max_slack_t = js_round(
-                                            tr.service_class
-                                                .max_slack_min()
-                                                .max(next_cls.max_slack_min())
-                                                * 10.0,
-                                        )
-                                            as i32;
-                                        if wait_t > min_gap_t + max_slack_t {
-                                            continue;
-                                        }
-
                                         let total_pen_t = next_off.suffix_penalty_t + edge_pen_t;
                                         let phys_t = next_off.final_phys_arr_t;
                                         let eff_t = phys_t + total_pen_t;
                                         let walk_sum = next_off.walk_sum_min + walk_min as u16;
-
-                                        let is_better = match &best_after {
-                                            None => true,
-                                            Some(prev) => {
-                                                eff_t < prev.eff_arr_t
-                                                    || (eff_t == prev.eff_arr_t
-                                                        && (phys_t < prev.phys_arr_t
-                                                            || (phys_t == prev.phys_arr_t
-                                                                && (xfers_rem
-                                                                    < prev.transfers_rem
-                                                                    || (xfers_rem
-                                                                        == prev.transfers_rem
-                                                                        && walk_sum
-                                                                            < prev.walk_sum_min)))))
-                                            }
-                                        };
-                                        if is_better {
+                                        if best_after.is_none_or(|p| {
+                                            (eff_t, phys_t, xfers_rem, walk_sum)
+                                                < (
+                                                    p.eff_arr_t,
+                                                    p.phys_arr_t,
+                                                    p.transfers_rem,
+                                                    p.walk_sum_min,
+                                                )
+                                        }) {
                                             best_after = Some(BestNext {
                                                 eff_arr_t: eff_t,
                                                 phys_arr_t: phys_t,
@@ -858,14 +932,13 @@ fn evaluate_multihop_day(
                                                 alight_arr_t: arr_t,
                                                 next_offer_id: oref.offer_id,
                                                 transfer_info: TransferStepInfo {
-                                                    at_stop_node: node,
-                                                    to_stop_node: target_node,
+                                                    at_stop_node: node as u32,
+                                                    to_stop_node: target_node as u32,
                                                     walk_min,
                                                     kind,
-                                                    wait_tenths: (wait_t - (walk_min as i32) * 10)
-                                                        .max(0),
+                                                    wait_tenths: (wait_t - walk_t).max(0),
                                                     penalty_tenths: edge_pen_t,
-                                                    label: label.map(str::to_string),
+                                                    walk_edge_idx,
                                                 },
                                                 has_egress_walk: next_off.has_egress_walk,
                                             });
@@ -881,10 +954,10 @@ fn evaluate_multihop_day(
                                     false,
                                     0,
                                     false,
-                                    None,
+                                    NO_WALK_EDGE_IDX,
                                 );
                             }
-                            for we in &nodes[node].walk_edges {
+                            for (we_idx, we) in nodes[node].walk_edges.iter().enumerate() {
                                 if !nodes[we.target].is_dest
                                     && (we.is_cross_feed || sp.shard.allow_transfers)
                                 {
@@ -895,7 +968,7 @@ fn evaluate_multihop_day(
                                         we.is_cross_feed,
                                         we.transfer_type,
                                         we.guaranteed,
-                                        we.label.as_deref(),
+                                        we_idx as u16,
                                     );
                                 }
                             }
@@ -904,12 +977,56 @@ fn evaluate_multihop_day(
                 }
             });
         }
-        let (next_max_cls, next_min_rem) = finalize_round_offers(&mut offers_by_round[r], &arena);
-        prev_max_class = next_max_cls;
-        prev_min_rem_eff_t = next_min_rem;
+        prev_max_class = finalize_round_offers(&mut offers_by_round[r], &arena);
     }
 
     let mut candidates: Vec<EvalCandidate> = Vec::new();
+    let mut push_candidate = |oref: &OfferRef,
+                              same_tz: bool,
+                              ready_offset_t: i32,
+                              extra_pen_t: i32,
+                              access_walk: Option<TransferStepInfo>,
+                              extra_xfers: u8,
+                              extra_walk_min: u16| {
+        let off = &arena[oref.offer_id as usize];
+        if (off.transfers_rem as usize) + (extra_xfers as usize) > max_transfers {
+            return;
+        }
+        let dep_utc_t = off.board_dep_utc_t - ready_offset_t;
+        let dep_local = dep_utc_t as f64 / 10.0 + orig_tz_min;
+        let allow = if same_tz {
+            off.day_shift == 0
+        } else {
+            (0.0..1440.0).contains(&dep_local)
+        };
+        if !allow {
+            return;
+        }
+        let arr_local = off.final_phys_arr_t as f64 / 10.0 + orig_tz_min;
+        if arr_local <= dep_local {
+            return;
+        }
+        let total_pen_t = off.suffix_penalty_t + extra_pen_t;
+        let is_direct = access_walk.is_none() && off.transfers_rem == 0 && !off.has_egress_walk;
+        candidates.push(EvalCandidate {
+            itinerary: Itinerary {
+                dep_min: dep_local,
+                arr_min: arr_local,
+                is_direct,
+                route_idx: None,
+                service_tier: None,
+                transfer_penalty_min: (!is_direct).then_some(total_pen_t as f64 / 10.0),
+            },
+            dep_utc_t,
+            phys_arr_utc_t: off.final_phys_arr_t,
+            eff_arr_utc_t: off.final_phys_arr_t + total_pen_t,
+            root_offer_id: oref.offer_id,
+            access_walk,
+            total_transfers: off.transfers_rem + extra_xfers,
+            total_walk_min: off.walk_sum_min + extra_walk_min,
+        });
+    };
+
     for round_offers in offers_by_round.iter().take(max_transfers + 1) {
         for &o_node in orig_nodes {
             let board_tz = shards[nodes[o_node].shard_idx]
@@ -917,45 +1034,13 @@ fn evaluate_multihop_day(
                 .effective_tz_offset_min() as f64;
             let same_tz = (board_tz - orig_tz_min).abs() < 0.5;
             for oref in &round_offers[o_node] {
-                let off = &arena[oref.offer_id as usize];
-                let dep_local = off.board_dep_utc_t as f64 / 10.0 + orig_tz_min;
-                let allow = if same_tz {
-                    off.day_shift == 0
-                } else {
-                    (0.0..1440.0).contains(&dep_local)
-                };
-                if !allow {
-                    continue;
-                }
-                let arr_local = off.final_phys_arr_t as f64 / 10.0 + orig_tz_min;
-                if arr_local <= dep_local {
-                    continue;
-                }
-                let pen_min = off.suffix_penalty_t as f64 / 10.0;
-                let is_direct = off.transfers_rem == 0 && !off.has_egress_walk;
-                candidates.push(EvalCandidate {
-                    itinerary: Itinerary {
-                        dep_min: dep_local,
-                        arr_min: arr_local,
-                        is_direct,
-                        route_idx: None,
-                        service_tier: None,
-                        transfer_penalty_min: if is_direct { None } else { Some(pen_min) },
-                    },
-                    dep_utc_t: off.board_dep_utc_t,
-                    phys_arr_utc_t: off.final_phys_arr_t,
-                    eff_arr_utc_t: off.final_phys_arr_t + off.suffix_penalty_t,
-                    root_offer_id: oref.offer_id,
-                    access_walk: None,
-                    total_transfers: off.transfers_rem,
-                    total_walk_min: off.walk_sum_min,
-                });
+                push_candidate(oref, same_tz, 0, 0, None, 0, 0);
             }
         }
     }
 
     for round_offers in offers_by_round.iter().take(max_transfers) {
-        for &(o_node, ref we) in orig_access_walks {
+        for &(o_node, we_idx, ref we) in orig_access_walks {
             let access_pen_t = if disable_transfer_penalty {
                 0
             } else {
@@ -976,52 +1061,26 @@ fn evaluate_multihop_day(
                 .shard
                 .effective_tz_offset_min() as f64;
             let same_tz = (target_tz - orig_tz_min).abs() < 0.5;
+            let acc_step = Some(TransferStepInfo {
+                at_stop_node: o_node as u32,
+                to_stop_node: we.target as u32,
+                walk_min: we.walk_min,
+                kind: we.kind,
+                wait_tenths: 0,
+                penalty_tenths: access_pen_t,
+                walk_edge_idx: we_idx,
+            });
+            let ready_offset_t = (we.walk_min as i32) * 10;
             for oref in &round_offers[we.target] {
-                let off = &arena[oref.offer_id as usize];
-                if (off.transfers_rem as usize) + 1 > max_transfers {
-                    continue;
-                }
-                let ready_offset_t = (we.walk_min as i32) * 10;
-                let dep_utc_t = off.board_dep_utc_t - ready_offset_t;
-                let dep_local = dep_utc_t as f64 / 10.0 + orig_tz_min;
-                let allow = if same_tz {
-                    off.day_shift == 0
-                } else {
-                    (0.0..1440.0).contains(&dep_local)
-                };
-                if !allow {
-                    continue;
-                }
-                let arr_local = off.final_phys_arr_t as f64 / 10.0 + orig_tz_min;
-                if arr_local <= dep_local {
-                    continue;
-                }
-                let total_pen_t = off.suffix_penalty_t + access_pen_t;
-                candidates.push(EvalCandidate {
-                    itinerary: Itinerary {
-                        dep_min: dep_local,
-                        arr_min: arr_local,
-                        is_direct: false,
-                        route_idx: None,
-                        service_tier: None,
-                        transfer_penalty_min: Some(total_pen_t as f64 / 10.0),
-                    },
-                    dep_utc_t,
-                    phys_arr_utc_t: off.final_phys_arr_t,
-                    eff_arr_utc_t: off.final_phys_arr_t + total_pen_t,
-                    root_offer_id: oref.offer_id,
-                    access_walk: Some(TransferStepInfo {
-                        at_stop_node: o_node,
-                        to_stop_node: we.target,
-                        walk_min: we.walk_min,
-                        kind: we.kind,
-                        wait_tenths: 0,
-                        penalty_tenths: access_pen_t,
-                        label: we.label.clone(),
-                    }),
-                    total_transfers: off.transfers_rem + 1,
-                    total_walk_min: off.walk_sum_min + we.walk_min as u16,
-                });
+                push_candidate(
+                    oref,
+                    same_tz,
+                    ready_offset_t,
+                    access_pen_t,
+                    acc_step,
+                    1,
+                    we.walk_min as u16,
+                );
             }
         }
     }
@@ -1054,7 +1113,7 @@ fn evaluate_multihop_day(
             let mut legs = Vec::new();
             let mut cur_id = Some(best_match.root_offer_id);
             while let Some(id) = cur_id {
-                let node = arena[id as usize].clone();
+                let node = arena[id as usize];
                 cur_id = node.next_offer_id;
                 legs.push(node);
             }
@@ -1064,7 +1123,7 @@ fn evaluate_multihop_day(
                 total_transfers: best_match.total_transfers,
                 total_walk_min: best_match.total_walk_min,
                 includes_walk: best_match.total_walk_min > 0,
-                access_walk: best_match.access_walk.clone(),
+                access_walk: best_match.access_walk,
                 legs,
             });
         }
@@ -1077,30 +1136,28 @@ fn evaluate_multihop_day(
     }
 }
 
-fn to_journey_transfer(step: &TransferStepInfo, nodes: &[NodeInfo]) -> JourneyTransfer {
-    let at_name = nodes[step.at_stop_node].stop_name.clone();
-    let to_name = nodes[step.to_stop_node].stop_name.clone();
-    let at_slug = nodes[step.at_stop_node].stop_slug.clone();
-    let to_slug = nodes[step.to_stop_node].stop_slug.clone();
+fn to_journey_transfer(
+    step: &TransferStepInfo,
+    nodes: &[NodeInfo],
+    shards: &[ShardPrecomp<'_>],
+) -> JourneyTransfer {
+    let (at_name, at_slug) = node_stop_name_slug(&nodes[step.at_stop_node as usize], shards);
+    let (to_name, to_slug) = if step.at_stop_node == step.to_stop_node {
+        (at_name.clone(), at_slug.clone())
+    } else {
+        node_stop_name_slug(&nodes[step.to_stop_node as usize], shards)
+    };
     let differ = step.at_stop_node != step.to_stop_node && to_name != at_name;
     JourneyTransfer {
         at_stop_name: at_name,
-        to_stop_name: if differ { Some(to_name) } else { None },
-        at_stop_slug: if at_slug.is_empty() {
-            None
-        } else {
-            Some(at_slug)
-        },
-        to_stop_slug: if differ && !to_slug.is_empty() {
-            Some(to_slug)
-        } else {
-            None
-        },
+        to_stop_name: differ.then_some(to_name),
+        at_stop_slug: (!at_slug.is_empty()).then_some(at_slug),
+        to_stop_slug: (differ && !to_slug.is_empty()).then_some(to_slug),
         walk_min: step.walk_min,
         kind: Some(step.kind),
         wait_min_typical: js_round((step.wait_tenths.max(0) as f64) / 10.0) as u16,
         penalty_min: Some(js_round((step.penalty_tenths.max(0) as f64) / 10.0) as u8),
-        label: step.label.clone(),
+        label: transfer_step_label(step, nodes).map(str::to_string),
     }
 }
 
@@ -1109,6 +1166,16 @@ pub fn evaluate_multihop_trip(
     dest: &MultihopEndpoint<'_>,
     shards: &HashMap<String, &LoadedShard>,
     transfers: &LoadedTransferGraph,
+    disable_transfer_penalty: bool,
+) -> Option<TripSnapshot> {
+    evaluate_multihop_trip_with_graphs(origin, dest, shards, &[transfers], disable_transfer_penalty)
+}
+
+pub fn evaluate_multihop_trip_with_graphs(
+    origin: &MultihopEndpoint<'_>,
+    dest: &MultihopEndpoint<'_>,
+    shards: &HashMap<String, &LoadedShard>,
+    transfer_graphs: &[&LoadedTransferGraph],
     disable_transfer_penalty: bool,
 ) -> Option<TripSnapshot> {
     let feed_order: BTreeSet<&str> = shards.keys().map(String::as_str).collect();
@@ -1127,6 +1194,7 @@ pub fn evaluate_multihop_trip(
         let node_offset = nodes.len();
         sh.with_view(|view| {
             let n_stops = view.num_stops();
+            nodes.reserve(n_stops);
             for (st_i, &hub_pen) in sh
                 .derived
                 .hub_transfer_penalty
@@ -1134,24 +1202,9 @@ pub fn evaluate_multihop_trip(
                 .enumerate()
                 .take(n_stops)
             {
-                let st = view.stop(st_i);
-                let stop_name = st
-                    .get_name()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .unwrap_or("")
-                    .to_string();
-                let stop_slug = st
-                    .get_slug()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .unwrap_or("")
-                    .to_string();
                 nodes.push(NodeInfo {
                     shard_idx: s_idx,
                     local_stop_idx: st_i,
-                    stop_name,
-                    stop_slug,
                     lat: view.stop_lat(st_i),
                     lon: view.stop_lon(st_i),
                     hub_pen,
@@ -1179,11 +1232,10 @@ pub fn evaluate_multihop_trip(
             if orig_node_set.insert(n_id) {
                 nodes[n_id].is_origin = true;
                 orig_nodes.push(n_id);
-                let replace_tz = match orig_tz_opt {
-                    None => true,
-                    Some((_, _, prev_multi_tz)) => prev_multi_tz && !is_multi_tz,
-                };
-                if replace_tz {
+                if orig_tz_opt
+                    .as_ref()
+                    .is_none_or(|(_, _, prev)| *prev && !is_multi_tz)
+                {
                     orig_tz_opt = Some((
                         sp.shard.effective_stop_tz_offset_min(st_idx),
                         sp.shard.dates.clone(),
@@ -1220,10 +1272,12 @@ pub fn evaluate_multihop_trip(
     let mut min_raw_km = f64::INFINITY;
     for &on in &orig_nodes {
         for &dn in &dest_nodes {
-            let km = haversine_km(nodes[on].lat, nodes[on].lon, nodes[dn].lat, nodes[dn].lon);
-            if km < min_raw_km {
-                min_raw_km = km;
-            }
+            min_raw_km = min_raw_km.min(haversine_km(
+                nodes[on].lat,
+                nodes[on].lon,
+                nodes[dn].lat,
+                nodes[dn].lon,
+            ));
         }
     }
     let distance_km = round_to(1.2 * min_raw_km, 1);
@@ -1232,53 +1286,67 @@ pub fn evaluate_multihop_trip(
     let max_rounds = max_transfers + 1;
     let day_horizon = tier_day_horizon(tier);
 
-    // Populate walk edges filtered by tier eligibility cap
-    for u in 0..nodes.len() {
-        let sp_u = &shard_precomps[nodes[u].shard_idx];
-        let stop_id_u = sp_u.shard.with_view(|view| {
-            view.stop(nodes[u].local_stop_idx)
-                .get_id()
-                .ok()
-                .and_then(|t| t.to_str().ok())
-                .unwrap_or("")
-                .to_string()
-        });
-        let raw_edges = transfers.edges_from(&sp_u.shard.feed_id, &stop_id_u);
-        if raw_edges.is_empty() {
+    // Populate walk edges filtered by tier eligibility cap directly from `&[&LoadedTransferGraph]`
+    for (s_idx, sp_u) in shard_precomps.iter().enumerate() {
+        let active_graphs: Vec<&LoadedTransferGraph> = transfer_graphs
+            .iter()
+            .copied()
+            .filter(|tg| tg.connected_feeds(&sp_u.shard.feed_id).is_some())
+            .collect();
+        if active_graphs.is_empty() {
             continue;
         }
-        let mut built = Vec::new();
-        for e in raw_edges {
-            if e.transfer_type == 3 || !walk_eligible(e.kind, e.walk_min, tier) {
-                continue;
+        let multi_graph = active_graphs.len() > 1;
+        sp_u.shard.with_view(|view| {
+            let n_stops = view.num_stops();
+            for st_i in 0..n_stops {
+                let stop_id_u = capnp_str(view.stop(st_i).get_id());
+                let u = sp_u.node_offset + st_i;
+                let mut built = Vec::new();
+                for tg in &active_graphs {
+                    for e in tg.edges_from(&sp_u.shard.feed_id, stop_id_u) {
+                        if e.transfer_type == 3 || !walk_eligible(e.kind, e.walk_min, tier) {
+                            continue;
+                        }
+                        let Some(&to_sidx) = feed_to_sidx.get(e.to_feed.as_str()) else {
+                            continue;
+                        };
+                        let sp_v = &shard_precomps[to_sidx];
+                        let Some(&v_local) = sp_v.shard.derived.stop_idx_by_id.get(&e.to_stop_id)
+                        else {
+                            continue;
+                        };
+                        let v = sp_v.node_offset + v_local;
+                        if v == u {
+                            continue;
+                        }
+                        built.push(NodeWalkEdge {
+                            target: v,
+                            walk_min: e.walk_min,
+                            kind: e.kind,
+                            is_cross_feed: s_idx != to_sidx,
+                            label: e.label.clone(),
+                            transfer_type: e.transfer_type,
+                            guaranteed: e.guaranteed,
+                        });
+                    }
+                }
+                if built.is_empty() {
+                    continue;
+                }
+                built.sort_by_key(|a| (a.walk_min, a.target));
+                if multi_graph {
+                    built.dedup_by(|a, b| {
+                        a.target == b.target
+                            && a.walk_min == b.walk_min
+                            && a.kind == b.kind
+                            && a.transfer_type == b.transfer_type
+                            && a.guaranteed == b.guaranteed
+                    });
+                }
+                nodes[u].walk_edges = built;
             }
-            let Some(&to_sidx) = feed_to_sidx.get(e.to_feed.as_str()) else {
-                continue;
-            };
-            let sp_v = &shard_precomps[to_sidx];
-            let Some(&v_local) = sp_v.shard.derived.stop_idx_by_id.get(&e.to_stop_id) else {
-                continue;
-            };
-            let v = sp_v.node_offset + v_local;
-            if v == u {
-                continue;
-            }
-            built.push(NodeWalkEdge {
-                target: v,
-                walk_min: e.walk_min,
-                kind: e.kind,
-                is_cross_feed: nodes[u].shard_idx != nodes[v].shard_idx,
-                label: e.label.clone(),
-                transfer_type: e.transfer_type,
-                guaranteed: e.guaranteed,
-            });
-        }
-        built.sort_by(|a, b| {
-            a.walk_min
-                .cmp(&b.walk_min)
-                .then_with(|| a.target.cmp(&b.target))
         });
-        nodes[u].walk_edges = built;
     }
     for u in 0..nodes.len() {
         let targets: Vec<usize> = nodes[u].walk_edges.iter().map(|we| we.target).collect();
@@ -1287,29 +1355,28 @@ pub fn evaluate_multihop_trip(
         }
     }
 
-    let mut best_walk_by_target: HashMap<usize, (usize, NodeWalkEdge)> = HashMap::new();
+    let mut best_walk_by_target: HashMap<usize, (usize, u16, NodeWalkEdge)> = HashMap::new();
     for &o in &orig_nodes {
-        for we in &nodes[o].walk_edges {
+        for (we_idx, we) in nodes[o].walk_edges.iter().enumerate() {
             if nodes[we.target].is_origin {
                 continue;
             }
             let key = (we.walk_min, we.is_cross_feed as u8, o);
-            let replace = match best_walk_by_target.get(&we.target) {
-                None => true,
-                Some((prev_o, prev_we)) => {
-                    key < (prev_we.walk_min, prev_we.is_cross_feed as u8, *prev_o)
-                }
-            };
-            if replace {
-                best_walk_by_target.insert(we.target, (o, we.clone()));
+            if best_walk_by_target
+                .get(&we.target)
+                .is_none_or(|(po, _, pwe)| key < (pwe.walk_min, pwe.is_cross_feed as u8, *po))
+            {
+                best_walk_by_target.insert(we.target, (o, we_idx as u16, we.clone()));
             }
         }
     }
-    let mut orig_access_walks: Vec<(usize, NodeWalkEdge)> =
+    let mut orig_access_walks: Vec<(usize, u16, NodeWalkEdge)> =
         best_walk_by_target.into_values().collect();
-    orig_access_walks.sort_by_key(|(o, we)| (we.target, *o));
-    let orig_walk_target_set: HashSet<usize> =
-        orig_access_walks.iter().map(|(_, we)| we.target).collect();
+    orig_access_walks.sort_by_key(|(o, _, we)| (we.target, *o));
+    let mut orig_walk_target_mask = vec![false; nodes.len()];
+    for (_, _, we) in &orig_access_walks {
+        orig_walk_target_mask[we.target] = true;
+    }
 
     // Extract static pattern stop sequences across all loaded shards
     let mut all_pats = Vec::<PatMeta>::new();
@@ -1444,95 +1511,57 @@ pub fn evaluate_multihop_trip(
         return None;
     }
 
-    let wd = evaluate_multihop_day(
-        DayKind::Weekday,
-        &shard_precomps,
-        &nodes,
-        &orig_nodes,
-        &orig_access_walks,
-        &orig_walk_target_set,
-        &surviving_pats,
-        &orig_min_legs,
-        &dest_min_legs,
-        tier,
-        max_transfers,
-        day_horizon,
-        orig_tz_min,
-        disable_transfer_penalty,
-    );
-    let sat = evaluate_multihop_day(
-        DayKind::Saturday,
-        &shard_precomps,
-        &nodes,
-        &orig_nodes,
-        &orig_access_walks,
-        &orig_walk_target_set,
-        &surviving_pats,
-        &orig_min_legs,
-        &dest_min_legs,
-        tier,
-        max_transfers,
-        day_horizon,
-        orig_tz_min,
-        disable_transfer_penalty,
-    );
-    let sun = evaluate_multihop_day(
-        DayKind::Sunday,
-        &shard_precomps,
-        &nodes,
-        &orig_nodes,
-        &orig_access_walks,
-        &orig_walk_target_set,
-        &surviving_pats,
-        &orig_min_legs,
-        &dest_min_legs,
-        tier,
-        max_transfers,
-        day_horizon,
-        orig_tz_min,
-        disable_transfer_penalty,
-    );
-
-    let mut wd = wd;
-    let mut sat = sat;
-    let mut sun = sun;
+    let eval_day = |dk: DayKind| {
+        evaluate_multihop_day(
+            dk,
+            &shard_precomps,
+            &nodes,
+            &orig_nodes,
+            &orig_access_walks,
+            &orig_walk_target_mask,
+            &surviving_pats,
+            &orig_min_legs,
+            &dest_min_legs,
+            tier,
+            max_transfers,
+            day_horizon,
+            orig_tz_min,
+            disable_transfer_penalty,
+        )
+    };
+    let mut wd = eval_day(DayKind::Weekday);
+    let mut sat = eval_day(DayKind::Saturday);
+    let mut sun = eval_day(DayKind::Sunday);
     let direct_suppressed = should_suppress_transfers_for_direct_dominance(
         wd.eval_direct.display_grade,
         wd.eval_direct.h_eff,
         wd.eval_all.h_eff,
     );
     if direct_suppressed {
-        wd.eval_all = wd.eval_direct.clone();
-        sat.eval_all = sat.eval_direct.clone();
-        sun.eval_all = sun.eval_direct.clone();
-        wd.kept_traces.retain(|t| t.total_transfers == 0);
-        sat.kept_traces.retain(|t| t.total_transfers == 0);
-        sun.kept_traces.retain(|t| t.total_transfers == 0);
+        for d in [&mut wd, &mut sat, &mut sun] {
+            d.eval_all = d.eval_direct.clone();
+            d.kept_traces.retain(|t| t.total_transfers == 0);
+        }
     }
 
-    let total_count = wd.eval_all.count_raw + sat.eval_all.count_raw + sun.eval_all.count_raw;
-    if total_count == 0 {
+    if wd.eval_all.count_raw + sat.eval_all.count_raw + sun.eval_all.count_raw == 0 {
         return None;
     }
-
-    let all_traces: Vec<&UnpackedTrace> = wd
-        .kept_traces
-        .iter()
-        .chain(sat.kept_traces.iter())
-        .chain(sun.kept_traces.iter())
-        .collect();
 
     let mut used_op_set = IndexSet::<usize>::new();
     let mut used_mode_set = IndexSet::<ModeCode>::new();
     let mut max_xfers = 0_u8;
-    for tr in &all_traces {
-        if tr.total_transfers > max_xfers {
-            max_xfers = tr.total_transfers;
-        }
+    for tr in wd
+        .kept_traces
+        .iter()
+        .chain(&sat.kept_traces)
+        .chain(&sun.kept_traces)
+    {
+        max_xfers = max_xfers.max(tr.total_transfers);
         for leg in &tr.legs {
-            used_op_set.insert(leg.shard_idx);
-            let m = shard_precomps[leg.shard_idx].route_modes[leg.route_idx as usize];
-            used_mode_set.insert(m);
+            let s_idx = leg.shard_idx as usize;
+            used_op_set.insert(s_idx);
+            used_mode_set.insert(shard_precomps[s_idx].route_modes[leg.route_idx as usize]);
         }
     }
 
@@ -1553,34 +1582,22 @@ pub fn evaluate_multihop_trip(
         .or(sat.eval_all.median_dur_min)
         .or(sun.eval_all.median_dur_min);
 
-    let rep_pool: &[UnpackedTrace] = if wd.kept_traces.iter().any(|t| t.total_transfers > 0) {
-        &wd.kept_traces
-    } else if sat.kept_traces.iter().any(|t| t.total_transfers > 0) {
-        &sat.kept_traces
-    } else if sun.kept_traces.iter().any(|t| t.total_transfers > 0) {
-        &sun.kept_traces
-    } else if !wd.kept_traces.is_empty() {
-        &wd.kept_traces
-    } else if !sat.kept_traces.is_empty() {
-        &sat.kept_traces
-    } else {
-        &sun.kept_traces
-    };
+    let day_pools = [&wd.kept_traces, &sat.kept_traces, &sun.kept_traces];
+    let rep_pool: &[UnpackedTrace] = day_pools
+        .into_iter()
+        .find(|p| p.iter().any(|t| t.total_transfers > 0))
+        .or_else(|| day_pools.into_iter().find(|p| !p.is_empty()))
+        .unwrap_or(&sun.kept_traces);
 
-    let target_med = median_dur_min.unwrap_or_else(|| fastest_dur_min.unwrap_or(0.0));
-    let modal_xfers = if !rep_pool.is_empty() {
-        let mut counts = HashMap::<u8, usize>::new();
-        for tr in rep_pool {
-            *counts.entry(tr.total_transfers).or_insert(0) += 1;
-        }
-        counts
-            .into_iter()
-            .max_by(|(xa, ca), (xb, cb)| ca.cmp(cb).then_with(|| xb.cmp(xa)))
-            .map(|(x, _)| x)
-            .unwrap_or(0)
-    } else {
-        0
-    };
+    let target_med = median_dur_min.or(fastest_dur_min).unwrap_or(0.0);
+    let mut xfer_counts = HashMap::<u8, usize>::new();
+    for tr in rep_pool {
+        *xfer_counts.entry(tr.total_transfers).or_insert(0) += 1;
+    }
+    let modal_xfers = xfer_counts
+        .into_iter()
+        .max_by(|(xa, ca), (xb, cb)| ca.cmp(cb).then_with(|| xb.cmp(xa)))
+        .map_or(0, |(x, _)| x);
     let rep_trace = rep_pool
         .iter()
         .filter(|tr| tr.total_transfers == modal_xfers)
@@ -1608,14 +1625,22 @@ pub fn evaluate_multihop_trip(
         let direct_trip_count = rep_pool.iter().filter(|t| t.total_transfers == 0).count();
         let transfer_trip_count = rep_pool.len().saturating_sub(direct_trip_count);
 
+        let mut stop_name_cache = HashMap::<u32, String>::new();
+        let mut cached_stop_name = |node_id: u32| -> String {
+            stop_name_cache
+                .entry(node_id)
+                .or_insert_with(|| node_stop_name_slug(&nodes[node_id as usize], &shard_precomps).0)
+                .clone()
+        };
+
         let mut hub_freq = HashMap::<String, usize>::new();
         let mut bump_hub = |step: &TransferStepInfo| {
-            let from_n = &nodes[step.at_stop_node].stop_name;
-            let to_n = &nodes[step.to_stop_node].stop_name;
+            let from_n = cached_stop_name(step.at_stop_node);
+            let to_n = cached_stop_name(step.to_stop_node);
             let key = if step.at_stop_node != step.to_stop_node && from_n != to_n {
                 format!("{from_n} → {to_n}")
             } else {
-                from_n.clone()
+                from_n
             };
             *hub_freq.entry(key).or_insert(0) += 1;
         };
@@ -1634,33 +1659,44 @@ pub fn evaluate_multihop_trip(
         let transfer_hubs: Vec<String> =
             hubs_sorted.into_iter().take(3).map(|(h, _)| h).collect();
 
-        if let Some(ref acc) = rep.access_walk {
-            let jt = to_journey_transfer(acc, &nodes);
-            if acc.walk_min >= 15 {
-                let lbl = acc
-                    .label
-                    .clone()
-                    .unwrap_or_else(|| format!("{} → {}", jt.at_stop_name, nodes[acc.to_stop_node].stop_name));
-                max_walk_step = Some((acc.walk_min, lbl));
-            }
-        }
+        let mut record_walk_step =
+            |step: &TransferStepInfo, jt: &JourneyTransfer, to_name: String| {
+                if step.walk_min >= 15
+                    && max_walk_step
+                        .as_ref()
+                        .is_none_or(|(prev_w, _)| step.walk_min > *prev_w)
+                {
+                    let lbl = transfer_step_label(step, &nodes)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| format!("{} → {to_name}", jt.at_stop_name));
+                    max_walk_step = Some((step.walk_min, lbl));
+                }
+            };
+
+        let access_walk = rep.access_walk.as_ref().map(|acc| {
+            let jt = to_journey_transfer(acc, &nodes, &shard_precomps);
+            record_walk_step(acc, &jt, cached_stop_name(acc.to_stop_node));
+            jt
+        });
 
         for o in &rep.legs {
-            let sp = &shard_precomps[o.shard_idx];
-            let svc_name = sp.route_service_names[o.route_idx as usize].clone();
-            let from_name = nodes[o.board_node].stop_name.clone();
-            let to_name = nodes[o.alight_node].stop_name.clone();
+            let sp = &shard_precomps[o.shard_idx as usize];
+            let board_idx = o.board_node as usize;
+            let alight_idx = o.alight_node as usize;
+            let svc_name = route_service_short_name(sp.shard, o.route_idx);
+            let from_name = cached_stop_name(o.board_node);
+            let to_name = cached_stop_name(o.alight_node);
             let ride_min = js_round(((o.alight_arr_utc_t - o.board_dep_utc_t).max(0) as f64) / 10.0) as u16;
             let leg_grade = evaluate_leg_direct_grade(
                 sp.shard,
-                nodes[o.board_node].local_stop_idx,
-                nodes[o.alight_node].local_stop_idx,
+                nodes[board_idx].local_stop_idx,
+                nodes[alight_idx].local_stop_idx,
             );
             let wd_freq = count_route_dir_wd_departures(
                 sp.shard,
                 o.route_idx,
-                nodes[o.board_node].local_stop_idx,
-                nodes[o.alight_node].local_stop_idx,
+                nodes[board_idx].local_stop_idx,
+                nodes[alight_idx].local_stop_idx,
             );
             if wd_freq > 0 && wd_freq <= 4 {
                 let desc = format!("{} {} ({from_name} → {to_name})", sp.shard.name, svc_name);
@@ -1671,17 +1707,8 @@ pub fn evaluate_multihop_trip(
 
             let transfer_after = if o.next_offer_id.is_some() {
                 o.transfer_after.as_ref().map(|step| {
-                    let jt = to_journey_transfer(step, &nodes);
-                    if step.walk_min >= 15
-                        && max_walk_step
-                            .as_ref()
-                            .is_none_or(|(prev_w, _)| step.walk_min > *prev_w)
-                    {
-                        let lbl = step.label.clone().unwrap_or_else(|| {
-                            format!("{} → {}", jt.at_stop_name, nodes[step.to_stop_node].stop_name)
-                        });
-                        max_walk_step = Some((step.walk_min, lbl));
-                    }
+                    let jt = to_journey_transfer(step, &nodes, &shard_precomps);
+                    record_walk_step(step, &jt, cached_stop_name(step.to_stop_node));
                     if jt.wait_min_typical >= 60
                         && max_wait_step
                             .as_ref()
@@ -1693,17 +1720,8 @@ pub fn evaluate_multihop_trip(
                 })
             } else {
                 if let Some(ref step) = o.transfer_after {
-                    let jt = to_journey_transfer(step, &nodes);
-                    if step.walk_min >= 15
-                        && max_walk_step
-                            .as_ref()
-                            .is_none_or(|(prev_w, _)| step.walk_min > *prev_w)
-                    {
-                        let lbl = step.label.clone().unwrap_or_else(|| {
-                            format!("{} → {}", jt.at_stop_name, nodes[step.to_stop_node].stop_name)
-                        });
-                        max_walk_step = Some((step.walk_min, lbl));
-                    }
+                    let jt = to_journey_transfer(step, &nodes, &shard_precomps);
+                    record_walk_step(step, &jt, cached_stop_name(step.to_stop_node));
                     egress_walk = Some(jt);
                 }
                 None
@@ -1762,16 +1780,9 @@ pub fn evaluate_multihop_trip(
                 || fastest_dur_min.is_some_and(|d| d >= 1440.0),
             direct_trip_count: Some(direct_trip_count),
             transfer_trip_count: Some(transfer_trip_count),
-            transfer_hubs: if transfer_hubs.is_empty() {
-                None
-            } else {
-                Some(transfer_hubs)
-            },
+            transfer_hubs: (!transfer_hubs.is_empty()).then_some(transfer_hubs),
             calculation_note: Some(calculation_note),
-            access_walk: rep
-                .access_walk
-                .as_ref()
-                .map(|step| to_journey_transfer(step, &nodes)),
+            access_walk,
             egress_walk,
             representative_legs,
             bottleneck_note,
@@ -1838,18 +1849,17 @@ pub fn evaluate_multihop_trip(
         .collect();
     feed_ids.sort();
     feed_ids.dedup();
+    let code_or_upper = |ep: &MultihopEndpoint<'_>| {
+        ep.code
+            .map(str::to_string)
+            .unwrap_or_else(|| ep.slug.to_uppercase())
+    };
 
     Some(TripSnapshot {
-        origin_code: origin
-            .code
-            .map(str::to_string)
-            .unwrap_or_else(|| origin.slug.to_uppercase()),
+        origin_code: code_or_upper(origin),
         origin_slug: origin.slug.to_string(),
         origin_name: origin.name.to_string(),
-        dest_code: dest
-            .code
-            .map(str::to_string)
-            .unwrap_or_else(|| dest.slug.to_uppercase()),
+        dest_code: code_or_upper(dest),
         dest_slug: dest.slug.to_string(),
         dest_name: dest.name.to_string(),
         distance_km,

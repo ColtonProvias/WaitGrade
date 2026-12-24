@@ -626,7 +626,7 @@ impl LoadedShard {
             } else if is_multi_timezone {
                 let lat = st.get_lat_e5() as f64 / 100_000.0;
                 let lon = st.get_lon_e5() as f64 / 100_000.0;
-                infer_na_tz_offset_from_coords(lat, lon).unwrap_or(feed_tz)
+                infer_tz_offset_from_lon(lat, lon).unwrap_or(feed_tz)
             } else {
                 feed_tz
             };
@@ -1189,25 +1189,17 @@ pub fn iana_to_standard_offset_min(tz: &str) -> Option<i16> {
     }
 }
 
-/// Infers standard UTC offset minutes for North American coordinates when per-stop
-/// GTFS `stop_timezone` is unavailable (primarily multi-timezone `amtrak` shards).
-pub fn infer_na_tz_offset_from_coords(lat: f64, lon: f64) -> Option<i16> {
+/// Global longitude-band fallback (`15°` per hour) for multi-timezone shards when
+/// pre-compiled per-stop timezone offsets are absent.
+pub fn infer_tz_offset_from_lon(lat: f64, lon: f64) -> Option<i16> {
     if !lat.is_finite()
         || !lon.is_finite()
-        || !(20.0..=72.0).contains(&lat)
-        || !(-170.0..=-50.0).contains(&lon)
+        || !(-90.0..=90.0).contains(&lat)
+        || !(-180.0..=180.0).contains(&lon)
     {
         return None;
     }
-    if (lat >= 47.0 && lon <= -116.1) || (lat < 47.0 && lon <= -114.2) {
-        Some(-480)
-    } else if (lat < 32.0 && lon <= -104.8) || (lat >= 32.0 && lon <= -103.8) {
-        Some(-420)
-    } else if lon <= -87.3 || (lat < 37.5 && lon <= -86.6) {
-        Some(-360)
-    } else {
-        Some(-300)
-    }
+    Some(((lon / 15.0).round() as i16 * 60).clamp(-720, 840))
 }
 
 pub use crate::transfer_graph_io::{

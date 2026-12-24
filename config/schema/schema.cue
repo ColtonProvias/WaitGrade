@@ -2,7 +2,9 @@ package schema
 
 #ModeCode: "HSR" | "RAIL" | "METRO" | "LRT" | "BRT" | "BUS" | "FERRY"
 
-#RegionId: "bay-area" | "nyc" | "chicago" | "boston" | "dc-baltimore" | "philadelphia" | "los-angeles" | "toronto" | "seattle" | "montreal" | "national" | "japan"
+#RegionId: string & =~"^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+
+#CountryCode: string & =~"^[A-Z]{2}$"
 
 #StationCode: string & =~"^[A-Z0-9]{5}-[A-Z0-9]{2,12}$"
 
@@ -70,7 +72,7 @@ package schema
 
 #RegionMeta: close({
 	label:   string & !=""
-	country: "US" | "CA" | "JP"
+	country: #CountryCode
 	order:   int & >=0
 })
 

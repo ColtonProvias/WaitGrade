@@ -14,17 +14,14 @@ import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
 import type {SortState} from '../components/ui/SortableTable.tsx';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {fmtDur} from '../design-system/tokens.js';
-import {
-  loadAllRegionSearchStations,
-  loadClientSiteIndex,
-  loadRegionSearchStations,
-} from './client-index.js';
+import {loadClientSiteIndex} from './client-index.js';
 import {ExploreStationTable, gradeSortRank} from './ExploreStationTable.tsx';
 import {
   MODE_FILTER_OPTIONS,
   normalizeModeFilterKey,
   stationMatchesModeFilter,
 } from './mode-filter.js';
+import {useExploreStations} from './use-explore-stations.js';
 import './ExploreDirectory.css';
 
 /** Props for the interactive station & corridor directory island. */
@@ -38,6 +35,7 @@ type ExploreSortMode = 'trips' | 'destinations' | 'alpha' | 'grade';
 
 const DEFAULT_BUSIEST_LIMIT = 10;
 const SEARCH_PAGE_SIZE = 24;
+const SAFE_REGION_SLUG_RE = /^[a-z0-9-]+$/;
 
 function mergeExploreStations(
   base: SiteIndex['stations'],
@@ -85,7 +83,7 @@ function downloadDirectoryCsv(stations: SiteIndex['stations']) {
 }
 
 /**
- * Filterable directory showing the 10 busiest hubs by default and full search across indexed stations.
+ * Filterable directory showing the 10 busiest hubs by default and bounded Worker-backed search across indexed stations.
  */
 export function ExploreDirectory({
   index,
@@ -100,9 +98,6 @@ export function ExploreDirectory({
     totalStationCount ?? index.stations.length,
   );
   const [bootstrapLoaded, setBootstrapLoaded] = useState(false);
-  const [loadedRegions, setLoadedRegions] = useState<string[]>([]);
-  const [allShardsLoaded, setAllShardsLoaded] = useState(false);
-  const [failedShardAttempt, setFailedShardAttempt] = useState(-1);
   const [urlHydrated, setUrlHydrated] = useState(false);
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
@@ -135,7 +130,7 @@ export function ExploreDirectory({
     const qParam = sp.get('q') ?? '';
     const sParam = sp.get('sort')?.trim().toLowerCase();
 
-    if (rParam && (rParam === 'all' || REGIONS.some((r) => r.id === rParam))) {
+    if (rParam && (rParam === 'all' || SAFE_REGION_SLUG_RE.test(rParam))) {
       setRegionFilter(rParam === 'all' ? 'ALL' : rParam);
     }
     if (aParam && aParam !== 'all') {
@@ -197,117 +192,6 @@ export function ExploreDirectory({
       active = false;
     };
   }, [indexAttempt]);
-
-  const rawAgencyRegion =
-    agencyFilter !== 'ALL'
-      ? liveIndex.feedMeta?.[agencyFilter]?.region
-      : undefined;
-  const agencyRegion =
-    rawAgencyRegion && rawAgencyRegion !== 'national'
-      ? rawAgencyRegion
-      : undefined;
-
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      !urlHydrated ||
-      !bootstrapLoaded ||
-      failedShardAttempt === indexAttempt
-    ) {
-      return;
-    }
-
-    const qLen = query.trim().length;
-    const regionNeedsLoad =
-      regionFilter !== 'ALL' && !loadedRegions.includes(regionFilter);
-    const agencyRegionNeedsLoad =
-      regionFilter === 'ALL' &&
-      agencyRegion !== undefined &&
-      !loadedRegions.includes(agencyRegion);
-    const needsAllShards =
-      regionFilter === 'ALL' &&
-      !allShardsLoaded &&
-      (qLen >= 2 ||
-        modeFilter !== 'ALL' ||
-        (agencyFilter !== 'ALL' && !agencyRegion) ||
-        (browseLimit > DEFAULT_BUSIEST_LIMIT &&
-          browseLimit > liveIndex.stations.length &&
-          liveIndex.stations.length < liveTotalCount));
-
-    if (!regionNeedsLoad && !agencyRegionNeedsLoad && !needsAllShards) {
-      return;
-    }
-
-    let active = true;
-    setIndexLoading(true);
-    setIndexError(false);
-
-    if (needsAllShards) {
-      loadAllRegionSearchStations().then((stations) => {
-        if (!active) {
-          return;
-        }
-        if (stations) {
-          setLiveIndex((prev) => ({
-            ...prev,
-            stations: mergeExploreStations(prev.stations, stations),
-          }));
-          setAllShardsLoaded(true);
-          setLoadedRegions(Object.keys(regionMeta));
-          setIndexError(false);
-        } else {
-          setFailedShardAttempt(indexAttempt);
-          setIndexError(true);
-        }
-        setIndexLoading(false);
-      });
-    } else {
-      const targetRegion = regionNeedsLoad ? regionFilter : agencyRegion;
-      if (!targetRegion) {
-        setIndexLoading(false);
-        return;
-      }
-      loadRegionSearchStations(targetRegion).then((stations) => {
-        if (!active) {
-          return;
-        }
-        if (stations) {
-          setLiveIndex((prev) => ({
-            ...prev,
-            stations: mergeExploreStations(prev.stations, stations),
-          }));
-          setLoadedRegions((prev) =>
-            prev.includes(targetRegion) ? prev : [...prev, targetRegion],
-          );
-          setIndexError(false);
-        } else {
-          setFailedShardAttempt(indexAttempt);
-          setIndexError(true);
-        }
-        setIndexLoading(false);
-      });
-    }
-
-    return () => {
-      active = false;
-    };
-  }, [
-    urlHydrated,
-    bootstrapLoaded,
-    regionFilter,
-    query,
-    modeFilter,
-    agencyFilter,
-    agencyRegion,
-    browseLimit,
-    liveIndex.stations.length,
-    liveTotalCount,
-    loadedRegions,
-    allShardsLoaded,
-    regionMeta,
-    indexAttempt,
-    failedShardAttempt,
-  ]);
 
   useEffect(() => {
     if (!urlHydrated || typeof window === 'undefined') {
@@ -431,14 +315,7 @@ export function ExploreDirectory({
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [liveIndex.stations, liveIndex.feedMeta, regionFilter, modeFilter]);
 
-  const fullIndexLoaded =
-    bootstrapLoaded &&
-    (regionFilter !== 'ALL'
-      ? loadedRegions.includes(regionFilter)
-      : modeFilter === 'ALL' && agencyFilter === 'ALL'
-        ? true
-        : allShardsLoaded ||
-          Boolean(agencyRegion && loadedRegions.includes(agencyRegion)));
+  const fullIndexLoaded = bootstrapLoaded;
 
   useEffect(() => {
     if (
@@ -610,18 +487,49 @@ export function ExploreDirectory({
         activeRegions.add(s.region);
       }
     }
+    const knownIds = new Set(REGIONS.map((r) => r.id));
+    const extraRegions = Array.from(activeRegions)
+      .filter((id) => !knownIds.has(id))
+      .sort()
+      .map((id) => ({
+        id,
+        label: id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      }));
     return [
       {id: 'ALL', label: 'All Regions'},
       ...REGIONS.filter((r) => activeRegions.has(r.id)).map((r) => ({
         id: r.id,
         label: r.label,
       })),
+      ...extraRegions,
     ];
   }, [liveIndex.stations, regionMeta]);
 
   const isSearching = q.length > 0 || agencyFilter !== 'ALL';
   const activeLimit = isSearching ? visibleCount : browseLimit;
-  const shownStations = filteredStations.slice(0, activeLimit);
+  const {
+    activeRemote,
+    loading: remoteLoading,
+    loadingMore,
+    apiError: remoteError,
+    loadMore: loadMoreRemote,
+    resetPagination,
+  } = useExploreStations({
+    urlHydrated,
+    regionFilter,
+    agencyFilter,
+    modeFilter,
+    query: q,
+    sortBy,
+    sortDir: sortState.dir,
+    initialLimit: isSearching ? SEARCH_PAGE_SIZE : DEFAULT_BUSIEST_LIMIT,
+    pageSize: SEARCH_PAGE_SIZE,
+    retryAttempt: indexAttempt,
+  });
+
+  const shownStations = activeRemote
+    ? [...activeRemote.stations]
+    : filteredStations.slice(0, activeLimit);
 
   useEffect(() => {
     const revealStart = pendingRevealStartRef.current;
@@ -640,8 +548,9 @@ export function ExploreDirectory({
     regionFilter !== 'ALL'
       ? regionMeta[regionFilter as RegionId]?.stationCount
       : undefined;
-  const poolTotal =
-    modeFilter === 'ALL' && agencyFilter === 'ALL' && !q
+  const poolTotal = activeRemote
+    ? activeRemote.total
+    : modeFilter === 'ALL' && agencyFilter === 'ALL' && !q
       ? regionFilter === 'ALL'
         ? Math.max(
             totalStationCount ?? 0,
@@ -650,17 +559,26 @@ export function ExploreDirectory({
           )
         : Math.max(activeRegionTotal ?? 0, filteredStations.length)
       : filteredStations.length;
+  const matchedTotal = activeRemote
+    ? activeRemote.total
+    : filteredStations.length;
+  const exportStations = activeRemote
+    ? [...activeRemote.stations]
+    : filteredStations;
 
   const activeSecondaryCount =
     (modeFilter !== 'ALL' ? 1 : 0) +
     (agencyFilter !== 'ALL' ? 1 : 0) +
     (sortBy !== 'trips' ? 1 : 0);
 
-  const remainingCount =
-    Math.max(poolTotal, filteredStations.length) - activeLimit;
+  const remainingCount = activeRemote
+    ? Math.max(0, activeRemote.total - activeRemote.stations.length)
+    : Math.max(poolTotal, filteredStations.length) - activeLimit;
   const liveStatus = hasInteracted
-    ? `Showing ${shownStations.length} of ${filteredStations.length.toLocaleString()} matching stations.`
+    ? `Showing ${shownStations.length} of ${matchedTotal.toLocaleString()} matching stations.`
     : '';
+  const hasLoadError = indexError || remoteError;
+  const isRetrying = indexLoading || remoteLoading;
 
   return (
     <div class="wg-stack wg-stack--lg">
@@ -683,6 +601,7 @@ export function ExploreDirectory({
             setRegionFilter(next);
             setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
             setVisibleCount(SEARCH_PAGE_SIZE);
+            resetPagination();
           }}
         />
 
@@ -696,6 +615,7 @@ export function ExploreDirectory({
             setQuery((e.target as HTMLInputElement).value);
             setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
             setVisibleCount(SEARCH_PAGE_SIZE);
+            resetPagination();
           }}
           class="input input-bordered input-md exp-search-input"
         />
@@ -738,6 +658,7 @@ export function ExploreDirectory({
                 );
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
+                resetPagination();
               }}
             />
             <select
@@ -753,6 +674,7 @@ export function ExploreDirectory({
                 });
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
+                resetPagination();
               }}
               class="select select-bordered select-sm exp-select"
             >
@@ -774,13 +696,14 @@ export function ExploreDirectory({
                 setModeFilter(next);
                 setBrowseLimit(DEFAULT_BUSIEST_LIMIT);
                 setVisibleCount(SEARCH_PAGE_SIZE);
+                resetPagination();
               }}
             />
           </div>
         </div>
       </div>
 
-      {indexError && (
+      {hasLoadError && (
         <div role="alert" class="exp-error">
           <span>
             Unable to load the full station index. Busiest regional stations
@@ -788,11 +711,11 @@ export function ExploreDirectory({
           </span>
           <button
             type="button"
-            disabled={indexLoading}
+            disabled={isRetrying}
             onClick={() => setIndexAttempt((n) => n + 1)}
             class="btn btn-outline btn-sm"
           >
-            {indexLoading ? 'Retrying...' : 'Retry'}
+            {isRetrying ? 'Retrying...' : 'Retry'}
           </button>
         </div>
       )}
@@ -804,7 +727,7 @@ export function ExploreDirectory({
       >
         <h2 id="explore-stations-heading" class="exp-section-title">
           {isSearching
-            ? `MATCHING STATIONS (${filteredStations.length.toLocaleString()})`
+            ? `MATCHING STATIONS (${matchedTotal.toLocaleString()})`
             : `BUSIEST STATIONS (TOP ${shownStations.length} OF ${poolTotal.toLocaleString()})`}
           {!isSearching && (
             <span class="exp-count-note">
@@ -835,27 +758,30 @@ export function ExploreDirectory({
               onSortChange={(next) => {
                 setHasInteracted(true);
                 setSortState(next);
+                resetPagination();
               }}
               feedMeta={liveIndex.feedMeta}
               agencyEntityIds={agencyEntityIds}
             />
           </div>
         )}
-        {(remainingCount > 0 || filteredStations.length > 0) && (
+        {(remainingCount > 0 || exportStations.length > 0) && (
           <div class="exp-more-row">
             {remainingCount > 0 && (
               <button
                 type="button"
+                disabled={loadingMore}
                 onClick={() => {
                   setHasInteracted(true);
                   if (SEARCH_PAGE_SIZE >= remainingCount) {
-                    pendingRevealStartRef.current = activeLimit;
+                    pendingRevealStartRef.current = shownStations.length;
                   }
                   if (isSearching) {
                     setVisibleCount((n) => n + SEARCH_PAGE_SIZE);
                   } else {
                     setBrowseLimit((n) => n + SEARCH_PAGE_SIZE);
                   }
+                  loadMoreRemote();
                 }}
                 class="btn btn-outline btn-sm"
               >
@@ -863,13 +789,13 @@ export function ExploreDirectory({
                 {remainingCount.toLocaleString()} remaining)
               </button>
             )}
-            {filteredStations.length > 0 && (
+            {exportStations.length > 0 && (
               <DataExportBar
                 items={[
                   {
                     format: 'csv',
                     label: 'CSV',
-                    onClick: () => downloadDirectoryCsv(filteredStations),
+                    onClick: () => downloadDirectoryCsv(exportStations),
                   },
                 ]}
               />

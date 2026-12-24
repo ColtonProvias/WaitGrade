@@ -3,27 +3,35 @@ import type {StationHubSnapshot, TripSnapshot} from './types.js';
 /** Default cap on top destinations per station hub evaluated for 1-transfer upgrades. */
 export const DEFAULT_TRANSFER_UPGRADE_LIMIT = 40;
 
+type KeyedBytesFn = (
+  keyPtr: number,
+  keyLen: number,
+  dataPtr: number,
+  dataLen: number,
+) => number;
+type SliceFn = (ptr: number, len: number) => number;
+
 interface WasmExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   alloc: (len: number) => number;
   dealloc: (ptr: number, len: number) => void;
   result_ptr: () => number;
   result_len: () => number;
-  load_shard: (
-    feedPtr: number,
-    feedLen: number,
-    dataPtr: number,
-    dataLen: number,
-  ) => number;
-  has_shard: (feedPtr: number, feedLen: number) => number;
+  load_shard: KeyedBytesFn;
+  has_shard: SliceFn;
   clear_shards: () => void;
-  set_station_importance: (reqPtr: number, reqLen: number) => number;
-  evaluate_trip: (reqPtr: number, reqLen: number) => number;
-  evaluate_station_hub: (reqPtr: number, reqLen: number) => number;
-  evaluate_raw_od: (reqPtr: number, reqLen: number) => number;
-  load_transfer_graph: (dataPtr: number, dataLen: number) => number;
+  set_station_importance: SliceFn;
+  evaluate_trip: SliceFn;
+  evaluate_station_hub: SliceFn;
+  evaluate_raw_od: SliceFn;
+  load_transfer_graph: SliceFn;
   has_transfer_graph: () => number;
-  evaluate_multihop_trip: (reqPtr: number, reqLen: number) => number;
+  load_transfer_graph_region: KeyedBytesFn;
+  has_transfer_graph_region: SliceFn;
+  set_shard_cache_max_bytes: (maxBytes: number) => number;
+  shard_cache_bytes: () => number;
+  shard_cache_len: () => number;
+  evaluate_multihop_trip: SliceFn;
   supported_shard_schema_version: () => number;
   supported_transfer_graph_schema_version: () => number;
 }
@@ -45,6 +53,7 @@ export interface MultihopTripRequest {
   destName: string;
   destFeedStops: MultihopFeedStopInput[];
   feedIds: string[];
+  transferRegions?: string[];
 }
 
 /** Feed entry passed to `WasmShardEvaluator.evaluateTrip`. */
@@ -98,39 +107,26 @@ export interface WasmRawOdRequest {
   destRaw: string;
 }
 
-/**
- * Normalizes a single stop ID or stop-ID list into a freshly allocated array
- * suitable for WASM JSON request payloads.
- */
+/** Normalizes a single stop ID or stop-ID list into a freshly allocated array for WASM payloads. */
 export function normalizeStopIdList(
   stopId: string | readonly string[],
 ): string[] {
   return typeof stopId === 'string' ? [stopId] : [...stopId];
 }
 
+const REQUIRED_WASM_EXPORTS = (
+  'memory alloc dealloc result_ptr result_len load_shard has_shard clear_shards ' +
+  'set_station_importance evaluate_trip evaluate_station_hub evaluate_raw_od ' +
+  'load_transfer_graph has_transfer_graph load_transfer_graph_region ' +
+  'has_transfer_graph_region set_shard_cache_max_bytes shard_cache_bytes ' +
+  'shard_cache_len evaluate_multihop_trip supported_shard_schema_version ' +
+  'supported_transfer_graph_schema_version'
+).split(' ');
+
 function assertWasmExports(
   rawExports: WebAssembly.Exports,
 ): asserts rawExports is WasmExports {
-  const required = [
-    'memory',
-    'alloc',
-    'dealloc',
-    'result_ptr',
-    'result_len',
-    'load_shard',
-    'has_shard',
-    'clear_shards',
-    'set_station_importance',
-    'evaluate_trip',
-    'evaluate_station_hub',
-    'evaluate_raw_od',
-    'load_transfer_graph',
-    'has_transfer_graph',
-    'evaluate_multihop_trip',
-    'supported_shard_schema_version',
-    'supported_transfer_graph_schema_version',
-  ];
-  for (const name of required) {
+  for (const name of REQUIRED_WASM_EXPORTS) {
     if (!(name in rawExports)) {
       throw new Error(`Missing expected WASM export: ${name}`);
     }
@@ -156,10 +152,7 @@ export class ShardSchemaVersionError extends Error {
   }
 }
 
-/**
- * Adds a rebuild hint to a shard load error when the shard's schema version doesn't
- * match this WASM build, and returns any other error message unchanged.
- */
+/** Adds a rebuild hint to a shard load error when its schema version doesn't match this WASM build. */
 export function withShardVersionHint(feedId: string, message: string): string {
   if (!SHARD_SCHEMA_MISMATCH.test(message)) {
     return message;
@@ -172,8 +165,8 @@ export function withShardVersionHint(feedId: string, message: string): string {
  *
  * Contract:
  * - Allocates request buffers inside WASM linear memory via `alloc`/`dealloc` and frees them in `finally`.
- * - Negative FFI return codes (`rc < 0`) reject/throw with the error string from WASM `result_ptr`/`result_len`.
- * - Single-instance stateful LRU shard cache (capacity 64) and optional loaded transfer graph.
+ * - Negative FFI return codes (`rc < 0`) throw with the error string from WASM `result_ptr`/`result_len`.
+ * - Byte-budgeted LRU shard cache (48 MiB default) and regional transfer graph LRU cache (16 MiB default).
  */
 export class WasmShardEvaluator {
   private readonly exports: WasmExports;
@@ -185,18 +178,16 @@ export class WasmShardEvaluator {
     this.exports = instance.exports;
   }
 
-  /** Instantiates an evaluator from a precompiled `WebAssembly.Module`. Throws if required exports are missing. */
+  /** Instantiates an evaluator from a precompiled `WebAssembly.Module`. */
   static async fromModule(
     mod: WebAssembly.Module,
   ): Promise<WasmShardEvaluator> {
-    const instance = await WebAssembly.instantiate(mod, {});
-    return new WasmShardEvaluator(instance);
+    return new WasmShardEvaluator(await WebAssembly.instantiate(mod, {}));
   }
 
   /** Compiles raw `.wasm` bytes and returns an instantiated {@link WasmShardEvaluator}. */
   static async fromBytes(bytes: BufferSource): Promise<WasmShardEvaluator> {
-    const compiled = await WebAssembly.compile(bytes);
-    return WasmShardEvaluator.fromModule(compiled);
+    return WasmShardEvaluator.fromModule(await WebAssembly.compile(bytes));
   }
 
   /** Returns the current linear memory allocation of the WASM instance in bytes. */
@@ -209,8 +200,11 @@ export class WasmShardEvaluator {
     if (len === 0) {
       return '';
     }
-    const ptr = this.exports.result_ptr();
-    const view = new Uint8Array(this.exports.memory.buffer, ptr, len);
+    const view = new Uint8Array(
+      this.exports.memory.buffer,
+      this.exports.result_ptr(),
+      len,
+    );
     return this.decoder.decode(view);
   }
 
@@ -230,33 +224,36 @@ export class WasmShardEvaluator {
     }
   }
 
+  private invokeKeyedBytes(
+    key: string,
+    payload: Uint8Array,
+    wasmFn: KeyedBytesFn,
+  ): number {
+    return this.withAllocatedBytes(this.encoder.encode(key), (kp, kl) =>
+      this.withAllocatedBytes(payload, (dp, dl) => wasmFn(kp, kl, dp, dl)),
+    );
+  }
+
+  private invokeKeyCheck(key: string, wasmFn: SliceFn): boolean {
+    return (
+      this.withAllocatedBytes(this.encoder.encode(key), (p, l) =>
+        wasmFn(p, l),
+      ) === 1
+    );
+  }
+
   private invokeJsonEndpoint<T>(
     opName: string,
     req: unknown,
-    wasmFn: (ptr: number, len: number) => number,
-    throwOnEmpty: true,
-  ): T;
-  private invokeJsonEndpoint<T>(
-    opName: string,
-    req: unknown,
-    wasmFn: (ptr: number, len: number) => number,
-    throwOnEmpty: false,
-  ): T | null;
-  private invokeJsonEndpoint<T>(
-    opName: string,
-    req: unknown,
-    wasmFn: (ptr: number, len: number) => number,
-    throwOnEmpty: boolean,
+    wasmFn: SliceFn,
+    throwOnEmpty = false,
   ): T | null {
     const payload = this.encoder.encode(JSON.stringify(req));
     const rc = this.withAllocatedBytes(payload, (ptr, len) => wasmFn(ptr, len));
     if (rc < 0 || (throwOnEmpty && rc === 0)) {
       throw new Error(this.readResultText() || `${opName} failed`);
     }
-    if (rc === 0) {
-      return null;
-    }
-    return JSON.parse(this.readResultText()) as T;
+    return rc === 0 ? null : (JSON.parse(this.readResultText()) as T);
   }
 
   /** Returns the Cap'n Proto schedule shard schema version supported by this WASM build. */
@@ -279,155 +276,165 @@ export class WasmShardEvaluator {
     return version === this.supportedTransferGraphSchemaVersion();
   }
 
-  /**
-   * Asserts that `meta.json` shard and transfer graph schema versions match this WASM build.
-   * Throws {@link ShardSchemaVersionError} on mismatch.
-   */
+  /** Asserts that `meta.json` shard and transfer graph schema versions match this WASM build. */
   assertSnapshotCompatible(meta: {
     schemaVersion: number;
     transferGraphSchemaVersion: number;
   }): void {
-    if (!this.isShardSchemaSupported(meta.schemaVersion)) {
+    const shVer = this.supportedShardSchemaVersion();
+    if (meta.schemaVersion !== shVer) {
       throw new ShardSchemaVersionError(
         'shard',
-        `unsupported shard schemaVersion ${meta.schemaVersion} (WASM supports ${this.supportedShardSchemaVersion()})`,
+        `unsupported shard schemaVersion ${meta.schemaVersion} (WASM supports ${shVer})`,
       );
     }
-    if (!this.isTransferGraphSchemaSupported(meta.transferGraphSchemaVersion)) {
+    const tgVer = this.supportedTransferGraphSchemaVersion();
+    if (meta.transferGraphSchemaVersion !== tgVer) {
       throw new ShardSchemaVersionError(
         'transfer-graph',
-        `unsupported transfer graph schemaVersion ${meta.transferGraphSchemaVersion} (WASM supports ${this.supportedTransferGraphSchemaVersion()})`,
+        `unsupported transfer graph schemaVersion ${meta.transferGraphSchemaVersion} (WASM supports ${tgVer})`,
       );
     }
   }
 
-  /**
-   * Decodes and caches a binary Cap'n Proto schedule shard under normalized `feedId`
-   * in the WASM isolate LRU cache. Throws {@link ShardSchemaVersionError} on `-2`
-   * schema mismatch or `Error` if `feedId` is empty or decoding fails.
-   */
+  private throwLoadError(
+    rc: number,
+    kind: 'shard' | 'transfer-graph',
+    fallback: string,
+    id?: string,
+  ): never {
+    const raw = this.readResultText() || fallback;
+    const msg = kind === 'shard' && id ? withShardVersionHint(id, raw) : raw;
+    throw rc === -2
+      ? new ShardSchemaVersionError(kind, msg, id)
+      : new Error(msg);
+  }
+
+  /** Decodes and caches a binary Cap'n Proto schedule shard under normalized `feedId`. */
   loadShard(feedId: string, capnpBytes: Uint8Array): void {
-    const feedBytes = this.encoder.encode(feedId);
-    const rc = this.withAllocatedBytes(feedBytes, (feedPtr, feedLen) =>
-      this.withAllocatedBytes(capnpBytes, (dataPtr, dataLen) =>
-        this.exports.load_shard(feedPtr, feedLen, dataPtr, dataLen),
-      ),
+    const rc = this.invokeKeyedBytes(
+      feedId,
+      capnpBytes,
+      this.exports.load_shard,
     );
     if (rc < 0) {
-      const msg = withShardVersionHint(
-        feedId,
-        this.readResultText() || `loadShard(${feedId}) failed`,
-      );
-      if (rc === -2) {
-        throw new ShardSchemaVersionError('shard', msg, feedId);
-      }
-      throw new Error(msg);
+      this.throwLoadError(rc, 'shard', `loadShard(${feedId}) failed`, feedId);
     }
   }
 
   /** Returns `true` if `feedId` (case-insensitive) is currently resident in the WASM LRU cache. */
   hasShard(feedId: string): boolean {
-    const feedBytes = this.encoder.encode(feedId);
-    const hit = this.withAllocatedBytes(feedBytes, (feedPtr, feedLen) =>
-      this.exports.has_shard(feedPtr, feedLen),
-    );
-    return hit === 1;
+    return this.invokeKeyCheck(feedId, this.exports.has_shard);
   }
 
-  /** Evicts all cached schedule shards, station importance metadata, and the transfer graph. */
+  /** Evicts all cached schedule shards, station importance metadata, and all transfer graphs. */
   clearShards(): void {
     this.exports.clear_shards();
   }
 
-  /**
-   * Stores station importance weights inside the WASM instance for subsequent
-   * {@link evaluateStationHub} calls. Throws if JSON serialization or parsing fails.
-   */
+  /** Sets the shard LRU cache byte budget, evicting LRU entries, and returns resulting cached bytes. */
+  setShardCacheMaxBytes(maxBytes: number): number {
+    return this.exports.set_shard_cache_max_bytes(maxBytes);
+  }
+
+  /** Returns estimated RAM bytes currently accounted in the WASM shard LRU cache. */
+  shardCacheBytes(): number {
+    return this.exports.shard_cache_bytes();
+  }
+
+  /** Returns the number of schedule shards currently resident in the WASM shard LRU cache. */
+  shardCacheLen(): number {
+    return this.exports.shard_cache_len();
+  }
+
+  /** Stores station importance weights inside the WASM instance for {@link evaluateStationHub}. */
   setStationImportance(
     stationImportance: Record<string, WasmStationImportanceEntry>,
   ): void {
     const payload = this.encoder.encode(JSON.stringify(stationImportance));
-    const rc = this.withAllocatedBytes(payload, (ptr, len) =>
-      this.exports.set_station_importance(ptr, len),
+    const rc = this.withAllocatedBytes(payload, (p, l) =>
+      this.exports.set_station_importance(p, l),
     );
     if (rc < 0) {
       throw new Error(this.readResultText() || 'set_station_importance failed');
     }
   }
 
-  /**
-   * Evaluates an origin-destination corridor across preloaded Cap'n Proto shards.
-   * Returns `null` when zero itineraries connect the pair; throws if a required shard
-   * is missing from the WASM cache or input JSON is invalid.
-   */
+  /** Evaluates an origin-destination corridor across preloaded Cap'n Proto shards. */
   evaluateTrip(req: WasmTripRequest): TripSnapshot | null {
-    return this.invokeJsonEndpoint<TripSnapshot>(
+    return this.invokeJsonEndpoint(
       'evaluate_trip',
       req,
-      (ptr, len) => this.exports.evaluate_trip(ptr, len),
-      false,
+      this.exports.evaluate_trip,
     );
   }
 
-  /**
-   * Synthesizes a multi-service station hub snapshot across preloaded shards.
-   * Throws if any referenced shard is missing or request serialization fails.
-   */
+  /** Synthesizes a multi-service station hub snapshot across preloaded shards. */
   evaluateStationHub(req: WasmStationHubRequest): StationHubSnapshot {
-    return this.invokeJsonEndpoint<StationHubSnapshot>(
+    const res = this.invokeJsonEndpoint<StationHubSnapshot>(
       'evaluate_station_hub',
       req,
-      (ptr, len) => this.exports.evaluate_station_hub(ptr, len),
+      this.exports.evaluate_station_hub,
       true,
     );
+    if (!res) {
+      throw new Error('evaluate_station_hub failed');
+    }
+    return res;
   }
 
-  /**
-   * Resolves agency stop IDs/slugs within a preloaded shard and evaluates the direct/transfer OD pair.
-   * Returns `null` when stops are absent or equal; throws if the shard is not loaded.
-   */
+  /** Resolves agency stop IDs/slugs within a preloaded shard and evaluates the OD pair. */
   evaluateRawOd(req: WasmRawOdRequest): TripSnapshot | null {
-    return this.invokeJsonEndpoint<TripSnapshot>(
+    return this.invokeJsonEndpoint(
       'evaluate_raw_od',
       req,
-      (ptr, len) => this.exports.evaluate_raw_od(ptr, len),
-      false,
+      this.exports.evaluate_raw_od,
     );
   }
 
-  /**
-   * Decodes and stores the cross-agency Cap'n Proto TransferGraph (`transfers.capnp.bin`).
-   * Throws if the binary payload is malformed.
-   */
-  loadTransferGraph(capnpBytes: Uint8Array): void {
-    const rc = this.withAllocatedBytes(capnpBytes, (dataPtr, dataLen) =>
-      this.exports.load_transfer_graph(dataPtr, dataLen),
+  /** Decodes and stores a regional Cap'n Proto TransferGraph (`transfers/<region>.capnp.bin`). */
+  loadTransferGraphRegion(region: string, capnpBytes: Uint8Array): void {
+    const rc = this.invokeKeyedBytes(
+      region,
+      capnpBytes,
+      this.exports.load_transfer_graph_region,
     );
     if (rc < 0) {
-      const msg = this.readResultText() || 'loadTransferGraph failed';
-      if (rc === -2) {
-        throw new ShardSchemaVersionError('transfer-graph', msg);
-      }
-      throw new Error(msg);
+      this.throwLoadError(
+        rc,
+        'transfer-graph',
+        `loadTransferGraphRegion(${region}) failed`,
+        region,
+      );
     }
   }
 
-  /** Returns `true` when a TransferGraph binary is currently loaded in WASM memory. */
+  /** Returns `true` when `region` is currently resident in the WASM transfer-graph LRU cache. */
+  hasTransferGraphRegion(region: string): boolean {
+    return this.invokeKeyCheck(region, this.exports.has_transfer_graph_region);
+  }
+
+  /** Decodes and stores the legacy global cross-agency Cap'n Proto TransferGraph. */
+  loadTransferGraph(capnpBytes: Uint8Array): void {
+    const rc = this.withAllocatedBytes(capnpBytes, (p, l) =>
+      this.exports.load_transfer_graph(p, l),
+    );
+    if (rc < 0) {
+      this.throwLoadError(rc, 'transfer-graph', 'loadTransferGraph failed');
+    }
+  }
+
+  /** Returns `true` when the legacy global TransferGraph binary is currently loaded in WASM memory. */
   hasTransferGraph(): boolean {
     return this.exports.has_transfer_graph() === 1;
   }
 
-  /**
-   * Evaluates a cross-agency multi-hop itinerary via WASM Range-RAPTOR.
-   * Returns `null` when no valid multi-hop chain connects the stops; throws if any
-   * listed `feedIds` shard is missing from the WASM cache.
-   */
+  /** Evaluates a cross-agency multi-hop itinerary via WASM Range-RAPTOR. */
   evaluateMultihopTrip(req: MultihopTripRequest): TripSnapshot | null {
-    return this.invokeJsonEndpoint<TripSnapshot>(
+    return this.invokeJsonEndpoint(
       'evaluate_multihop_trip',
       req,
-      (ptr, len) => this.exports.evaluate_multihop_trip(ptr, len),
-      false,
+      this.exports.evaluate_multihop_trip,
     );
   }
 }

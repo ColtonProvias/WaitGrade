@@ -8,12 +8,17 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {dirname, join} from 'node:path';
+import {REGION_META} from '../src/core/constants.js';
 import {
   ALL_ID_BUCKETS,
   ID_BUCKET_COUNT,
   computeIdBucketHex,
 } from '../src/core/id-buckets.js';
 import type {EdgeMeta, IdBucketFile} from '../src/core/snapshot-schemas.js';
+import type {
+  ClientSiteStation,
+  LocationPageSnapshot,
+} from '../src/core/types.js';
 import {
   VISUAL_AGENCIES,
   VISUAL_AGENCY_REPORTS,
@@ -201,6 +206,47 @@ function writeVisualDataFixtures(visualDataDir: string): void {
         `${lineReport.lineSlug}.json`,
       ),
       lineReport,
+    );
+  }
+
+  const byCitySlug = new Map<string, ClientSiteStation[]>();
+  for (const st of VISUAL_SITE_INDEX.stations) {
+    if (!st.citySlug) {
+      continue;
+    }
+    const {feedStops: _omit, ...clientSt} = st;
+    const list = byCitySlug.get(st.citySlug);
+    if (list) {
+      list.push(clientSt);
+    } else {
+      byCitySlug.set(st.citySlug, [clientSt]);
+    }
+  }
+  for (const [locationSlug, matching] of byCitySlug) {
+    const stations = [...matching].sort(
+      (a, b) =>
+        (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
+    const primaryRegionId = stations[0]?.region;
+    const primaryRegionLabel = primaryRegionId
+      ? (REGION_META[primaryRegionId]?.label ?? primaryRegionId)
+      : undefined;
+    const snapshot: LocationPageSnapshot = {
+      specVersion: VISUAL_SITE_INDEX.specVersion,
+      generatedAt: VISUAL_SITE_INDEX.generatedAt,
+      locationSlug,
+      city: stations[0]?.city ?? locationSlug,
+      ...(primaryRegionId ? {primaryRegionId} : {}),
+      ...(primaryRegionLabel ? {primaryRegionLabel} : {}),
+      serviceList: Array.from(
+        new Set(stations.flatMap((s) => s.services)),
+      ).slice(0, 8),
+      stations,
+    };
+    writeJsonFile(
+      join(visualDataDir, 'locations', `${locationSlug}.json`),
+      snapshot,
     );
   }
 }

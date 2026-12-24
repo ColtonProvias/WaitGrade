@@ -172,7 +172,7 @@ impl EntityRegistry {
                 kind: item.kind,
                 name: item.name.clone(),
                 aliases: item.aliases.clone(),
-                region: item.region,
+                region: item.region.clone(),
                 lat: item.lat,
                 lon: item.lon,
             };
@@ -276,7 +276,7 @@ impl EntityRegistry {
                 id: r.id.clone(),
                 kind: r.kind,
                 name: r.name.clone(),
-                region: r.region.map(|reg| reg.as_str().to_string()),
+                region: r.region.as_ref().map(|reg| reg.as_str().to_string()),
                 lat: r.lat,
                 lon: r.lon,
                 aliases: r.aliases.clone(),

@@ -34,6 +34,7 @@ export async function resolveEdgeTripContext(
   featuredKeys: Set<string>;
   feedGraph: SiteIndex['feedGraph'];
   feedMeta: SiteIndex['feedMeta'];
+  transferRegions?: string[];
 } | null> {
   const meta = await loadEdgeMeta(request);
   if (meta) {
@@ -50,6 +51,7 @@ export async function resolveEdgeTripContext(
       featuredKeys: new Set(meta.featuredTripKeys ?? []),
       feedGraph: meta.feedGraph,
       feedMeta: meta.feedMeta,
+      transferRegions: meta.transferRegions,
     };
   }
   const index = await loadEdgeIndex(request);
@@ -233,4 +235,10 @@ export async function loadEdgeRegionSearch(
   });
   regionSearchInFlight.set(clean, promise);
   return promise;
+}
+
+/** Clears isolate-cached `regions/<region>.search.json` entries (primarily for tests). */
+export function resetEdgeRegionSearchCache(): void {
+  cachedRegionSearch.clear();
+  regionSearchInFlight.clear();
 }
