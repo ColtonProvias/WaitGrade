@@ -1932,10 +1932,9 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.goto(f"{base_url}/station/ussjc-snv", wait_until="networkidle")
-    board_search = page.locator(".sb-search-input")
-    board_search.fill("Embarcadero")
-    page.wait_for_selector(".sb-other-prominent", timeout=10000)
-    assert "OTHER REACHABLE STATIONS" in page.inner_text(".sb-other-prominent")
+    assert page.locator(".sb-search-input").count() == 0
+    page.goto(f"{base_url}/station/ussfo-mlbr", wait_until="networkidle")
+    assert page.locator(".sb-search-input").is_visible()
 
     page.goto(f"{base_url}/location/usoak", wait_until="networkidle")
     region_link = page.locator('a[href*="/explore?region="]').first
