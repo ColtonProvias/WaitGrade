@@ -2227,8 +2227,8 @@ def verify_changes_page(
     assert page.locator('a[href="/changes.xml"]').count() >= 1
     assert (
         page.locator("#quiet-week-heading").count() == 1
-        or page.locator(".changes-day-head").count() >= 1
-    ), "Expected quiet-week banner or active day sections on /changes"
+        or page.locator(".chg-desktop-only tbody tr").count() >= 1
+    ), "Expected quiet-week banner or active changelog rows on /changes"
 
     # Populated state via isolated route interception on /api/v1/changes
     fixture_json = _sample_populated_changelog_json()
