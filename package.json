@@ -26,6 +26,7 @@
     "config:export": "cue export ./config -e exportedConfig --out json",
     "schema:check": "./schemas/validate_capnp_test.sh",
     "fixture:check": "./feeds/mini_fixture_pipeline_test.sh",
+    "bundle:check": "tsx scripts/check-bundle-sizes.ts",
     "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p waitgrade-wasm && mkdir -p src/core/wasm && cp target/wasm32-unknown-unknown/release/waitgrade_wasm.wasm src/core/wasm/waitgrade_wasm.wasm",
     "compile:gtfs": "tsx scripts/compile-gtfs.ts",
     "compile:shards": "tsx scripts/compile-gtfs.ts --from-shards",
