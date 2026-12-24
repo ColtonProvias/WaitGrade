@@ -46,6 +46,8 @@ export interface StationLineCardProps {
   readonly canCollapse: boolean;
   /** Callback invoked when toggling an expandable card header. */
   readonly onToggleOpen: () => void;
+  /** Optional canonical `/line/<uuid>` href rendered as a sibling link beside the toggle button. */
+  readonly lineHref?: string;
 }
 
 function formatWaitShort(row: StationDestinationRow): string {
@@ -106,6 +108,7 @@ export function StationLineCard({
   isOpen,
   canCollapse,
   onToggleOpen,
+  lineHref,
 }: StationLineCardProps) {
   const bullet = isBulletShortName(line.shortName);
   const heading = bullet
@@ -142,7 +145,6 @@ export function StationLineCard({
   const renderBranchBlock = (
     branch: ResolvedBranch,
     isBefore: boolean,
-    showHeaderCols: boolean,
     isFirstBefore: boolean,
     isLastAfter: boolean,
   ) => {
@@ -151,28 +153,6 @@ export function StationLineCard({
       <div
         key={`${line.id}__${isBefore ? 'b' : 'a'}__${branch.directionLabel}`}
       >
-        <div class={`sb-branch-bar${isBefore ? ' sb-branch-bar--before' : ''}`}>
-          <span class="sb-branch-label">
-            {isBefore ? (
-              <>
-                <span aria-hidden="true">←</span> Toward {branch.directionLabel}
-              </>
-            ) : (
-              <>
-                <span aria-hidden="true">→</span> Toward {branch.directionLabel}
-              </>
-            )}{' '}
-            · {displayRows.length} {displayRows.length === 1 ? 'stop' : 'stops'}
-          </span>
-          {showHeaderCols && (
-            <div class="line-col-desktop sb-branch-cols">
-              <span class="mono sb-col-ride">RIDE</span>
-              <span class="mono sb-col-wait">EFF. SPACING</span>
-              <span class="mono sb-col-grade">WAITGRADE</span>
-            </div>
-          )}
-        </div>
-
         {displayRows.map((row, rIdx) => {
           const tripKey = `${stationSlug}/${row.destSlug}`;
           const hasTripPage =
@@ -308,26 +288,45 @@ export function StationLineCard({
 
   return (
     <section class="sb-card">
-      {canCollapse ? (
-        <h3 class="sb-line-heading">
-          <button
-            type="button"
-            aria-expanded={isOpen}
-            aria-controls={panelId}
-            onClick={onToggleOpen}
-            class="sb-line-head-btn is-collapsible"
-          >
+      <div class="sb-line-head-row">
+        {canCollapse ? (
+          <h3 class="sb-line-heading sb-line-heading--flex">
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              onClick={onToggleOpen}
+              class="sb-line-head-btn is-collapsible"
+            >
+              {headContent}
+            </button>
+          </h3>
+        ) : (
+          <h3 class="sb-line-heading sb-line-heading--flex sb-line-head-static">
             {headContent}
-          </button>
-        </h3>
-      ) : (
-        <h3 class="sb-line-heading sb-line-head-static">{headContent}</h3>
-      )}
+          </h3>
+        )}
+        {lineHref && (
+          <a
+            href={lineHref}
+            class="sb-line-ext-link"
+            aria-label={`View ${heading} line page`}
+          >
+            Line <span aria-hidden="true">→</span>
+          </a>
+        )}
+      </div>
 
       {isOpen && (
         <div id={panelId} class="sb-branches-wrap">
+          <div class="sb-stops-head line-col-desktop">
+            <span class="mono sb-col-ride">RIDE</span>
+            <span class="mono sb-col-wait">EFF. SPACING</span>
+            <span class="mono sb-col-grade">WAITGRADE</span>
+          </div>
+
           {beforeBranches.map((br, bIdx) =>
-            renderBranchBlock(br, true, bIdx === 0, bIdx === 0, false),
+            renderBranchBlock(br, true, bIdx === 0, false),
           )}
 
           <div class="sb-current-row">
@@ -351,7 +350,6 @@ export function StationLineCard({
             renderBranchBlock(
               br,
               false,
-              beforeBranches.length === 0 && bIdx === 0,
               false,
               bIdx === afterBranches.length - 1,
             ),

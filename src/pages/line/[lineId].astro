@@ -205,7 +205,10 @@ const agencyHref = report
           </div>
 
           <p class="mono line-report-meta">
-            {report.tier} tier (50% route = {report.tierDistanceKm.toFixed(1)}{' '}
+            <a href={agencyHref ?? '/agencies'} class="line-report-agency-link">
+              {report.name}
+            </a>{' '}
+            · {report.tier} tier (50% route = {report.tierDistanceKm.toFixed(1)}{' '}
             km · {tierThresholdsSummary}) · WD {report.dates.weekday} · Sat{' '}
             {report.dates.saturday} · Sun {report.dates.sunday}
           </p>

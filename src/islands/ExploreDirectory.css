@@ -45,19 +45,6 @@
   padding: 12px;
 }
 
-.exp-city-strip {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 0.75rem;
-  gap: 8px;
-}
-
-.exp-city-chip {
-  border: 1px solid var(--wg-hairline);
-  font-weight: 500;
-}
-
 .exp-section-title {
   color: var(--ink-body);
   font-size: 0.75rem;
@@ -74,10 +61,64 @@
   text-transform: none;
 }
 
-.exp-grid {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.exp-results {
+  min-width: 0;
+  width: 100%;
+}
+
+.exp-desktop-only {
+  display: block;
+}
+
+.wg-mcard-list.exp-mobile-only,
+.exp-mobile-only {
+  display: none;
+}
+
+.exp-cell-station {
+  min-width: 0;
+}
+
+.exp-station-link {
+  color: var(--ink-strong);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--wg-border-control);
+  text-underline-offset: 2px;
+}
+
+.exp-station-link:hover {
+  text-decoration-color: var(--ink-strong);
+}
+
+.exp-cell-sub {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.exp-agency-links {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.exp-agency-link {
+  border-bottom: 1px dotted var(--wg-border-control);
+  color: var(--ink-body);
+  text-decoration: none;
+}
+
+.exp-agency-link:hover {
+  border-bottom-style: solid;
+  color: var(--ink-strong);
+}
+
+.exp-muted {
+  color: var(--ink-muted);
+}
+
+.exp-mcard-grade {
+  flex-shrink: 0;
 }
 
 .exp-trips-grid {
@@ -123,9 +164,17 @@
 }
 
 .exp-more-row {
+  align-items: center;
   display: flex;
-  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
   padding-top: 8px;
+}
+
+.exp-more-row .wg-export-bar {
+  margin-left: auto;
+  margin-top: 0;
 }
 
 .exp-empty {
@@ -147,13 +196,16 @@
   flex-wrap: wrap;
 }
 
-@media (max-width: 1024px) {
-  .exp-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 768px) {
+  .exp-desktop-only {
+    display: none;
+  }
+
+  .wg-mcard-list.exp-mobile-only,
+  .exp-mobile-only {
+    display: flex;
+  }
+
   .exp-mobile-toggle {
     display: inline-flex;
   }
@@ -167,10 +219,8 @@
   }
 
   .exp-seg-wrap {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
   .exp-seg-wrap .join-item {
@@ -178,21 +228,6 @@
     white-space: nowrap;
   }
 
-  .exp-city-strip {
-    flex-wrap: nowrap;
-    max-width: 100%;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .exp-city-strip .wg-kicker,
-  .exp-city-chip {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
-  .exp-grid,
   .exp-trips-grid {
     grid-template-columns: 1fr;
   }

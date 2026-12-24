@@ -53,6 +53,11 @@ export const LICENSE_EXCEPTIONS: readonly LicenseException[] = [
     reason:
       'Accessibility checks in the E2E tests (MPL-2.0), used in development only.',
   },
+  {
+    name: '@axe-core/playwright',
+    reason:
+      'Playwright integration for axe-core accessibility CI tests (MPL-2.0), used in development and CI only.',
+  },
 ];
 
 interface LockPackage {

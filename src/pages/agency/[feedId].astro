@@ -160,6 +160,19 @@ const exclusionNote = rawExcluded
   : feedEntry?.coverage.excludesLocalBus
     ? 'Excludes local city buses'
     : '';
+const agencyStations =
+  report && index
+    ? index.stations
+        .filter((s) => s.feeds?.includes(report.feedId))
+        .map((s) => ({
+          slug: s.slug,
+          name: s.name,
+          city: s.city,
+          destinationCount: s.destinationCount,
+          wdGrade: s.wdGrade ?? '—',
+          weGrade: s.weGrade ?? '—',
+        }))
+    : [];
 ---
 
 <BaseLayout
@@ -270,6 +283,7 @@ const exclusionNote = rawExcluded
         <AgencyReportView
           client:load
           report={report}
+          stations={agencyStations}
           coverage={feedEntry?.coverage}
           websiteUrl={feedEntry?.websiteUrl}
           agencyUrl={feedEntry?.agencyUrl ?? feedMetaEntry?.agencyUrl}

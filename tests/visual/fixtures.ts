@@ -501,7 +501,7 @@ export const VISUAL_STATIONS: Readonly<Record<string, StationHubSnapshot>> = {
         mode: 'METRO',
         shortName: 'Red',
         longName: 'Richmond — Millbrae / SFO',
-        color: '#ED1C24',
+        color: '#CC141B',
         textColor: '#FFFFFF',
         wdTrips: 138,
         branches: [

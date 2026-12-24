@@ -326,3 +326,9 @@
     display: none;
   }
 }
+
+@media (forced-colors: active) {
+  .agency-grade-seg {
+    border: 1px solid canvastext;
+  }
+}

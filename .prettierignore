@@ -13,4 +13,5 @@ package-lock.json
 *.md
 docs/concepts/*.html
 playwright-report/
+playwright-a11y-report/
 test-results/

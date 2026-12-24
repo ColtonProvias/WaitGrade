@@ -10,12 +10,17 @@ import {StationBoard} from '../../islands/StationBoard.tsx';
 import StationNotFound from '../../components/StationNotFound.astro';
 import {toLookupStationOption} from '../../islands/client-index.js';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  buildStationEntityMaps,
+  canonicalAgencyHref,
+} from '../../core/entity-links.js';
 import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
 import type {DistanceTier, TierWinner} from '../../core/types.js';
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
   loadEdgeChangelog,
+  loadEdgeEntityIndex,
   loadEdgeIndex,
   resolveOrEvaluateStationEdge,
   resolveStationInIndex,
@@ -29,9 +34,10 @@ export const prerender = false;
 const {stationSlug} = Astro.params;
 const rawSlug = (stationSlug ?? '').trim();
 const cleanSlug = rawSlug.toLowerCase();
-const [index, changelog] = await Promise.all([
+const [index, changelog, entityIndex] = await Promise.all([
   loadEdgeIndex(Astro.request),
   loadEdgeChangelog(Astro.request),
+  loadEdgeEntityIndex(Astro.request),
 ]);
 const matched =
   index && cleanSlug ? resolveStationInIndex(index, cleanSlug) : null;
@@ -150,6 +156,14 @@ const serviceOptions = station
     })
   : [];
 
+const {agencyEntityIds, lineEntityIds} = station
+  ? buildStationEntityMaps(
+      entityIndex,
+      station.services,
+      station.serviceLines ?? [],
+    )
+  : {agencyEntityIds: {}, lineEntityIds: {}};
+
 const dateSummary = station
   ? Object.entries(station.sampleDates)
       .map(([k, v]) => `${k} ${v}`)
@@ -255,10 +269,17 @@ const stationTestimony = station
             </div>
             <div class="station-services mt-3 flex flex-wrap items-center gap-x-6 gap-y-2.5">
               {station.services.map((s) => (
-                <span class="station-service-chip inline-flex items-center gap-1.5 text-sm font-medium">
+                <a
+                  href={
+                    s.slug === 'curated'
+                      ? '/agencies#curated-benchmarks'
+                      : canonicalAgencyHref(s.slug, entityIndex)
+                  }
+                  class="station-service-chip station-service-link inline-flex items-center gap-1.5 text-sm font-medium"
+                >
                   <Fragment set:html={modePillHtml(s.mode)} />
                   <span>{s.name}</span>
-                </span>
+                </a>
               ))}
             </div>
             {dateSummary && (
@@ -272,7 +293,7 @@ const stationTestimony = station
                       href={
                         stationFeeds[0] === 'curated' || hasCuratedData
                           ? '/agencies#curated-benchmarks'
-                          : `/agencies#${stationFeeds[0]}`
+                          : canonicalAgencyHref(stationFeeds[0], entityIndex)
                       }
                       class="link"
                     >
@@ -298,7 +319,6 @@ const stationTestimony = station
               </div>
             )}
           </div>
-
           <div class="station-header-right shrink-0 sm:pt-4 sm:text-right">
             {primaryBest && (
               <div class="station-best flex flex-col items-start gap-1.5 sm:items-end">
@@ -313,31 +333,19 @@ const stationTestimony = station
                     ),
                   })}
                 />
-                <div class="station-best-route text-xs text-base-content/65">
-                  Highest-graded route · {primaryBest.route}{' '}
-                  <span aria-hidden="true">→</span> {primaryBest.destination}
-                  {primaryBest.wdHEff !== null ? (
-                    <span class="station-best-spacing">
-                      {' '}
-                      · every ~{primaryBest.wdHEff.toFixed(1)}m
-                      {primaryAvgCue ? ` (${primaryAvgCue})` : ''}
-                    </span>
-                  ) : null}
-                </div>
               </div>
             )}
           </div>
         </div>
-
-        <!-- Interactive Filter + Destination List -->
         <StationBoard
           client:load
           station={station}
           indexedStationSlugs={indexedStationSlugs}
           stationFeeds={stationFeeds}
           feedGraph={index?.feedGraph}
+          agencyEntityIds={agencyEntityIds}
+          lineEntityIds={lineEntityIds}
         />
-
         <ShareEmbedDrawer
           client:idle
           title={station.name}
@@ -365,6 +373,7 @@ const stationTestimony = station
           testimonyCitation={stationTestimony}
           shareCardPngUrl={`/og/station/${station.slug}.png`}
           civicLinks={stationCivicLinks}
+          defaultOpen={false}
         />
       </div>
     </div>

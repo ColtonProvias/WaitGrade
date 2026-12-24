@@ -149,8 +149,12 @@
 }
 
 .agency-scale-stats {
+  align-items: center;
   color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 0.7813rem;
+  gap: 4px 8px;
 }
 
 .agencies-curated-section {
@@ -238,9 +242,30 @@
 }
 
 .agency-primary-btn {
+  align-items: center;
   background: var(--color-primary);
-  border-color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
   color: var(--color-primary-content);
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.agency-primary-btn:hover {
+  opacity: 0.92;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .agency-primary-btn,
+  .chip-action {
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 820px) {
@@ -252,11 +277,5 @@
 @media (max-width: 640px) {
   .page-wrap--explore {
     padding: 18px 12px 32px;
-  }
-}
-
-@media (forced-colors: active) {
-  .agency-grade-seg {
-    border: 1px solid canvastext;
   }
 }
