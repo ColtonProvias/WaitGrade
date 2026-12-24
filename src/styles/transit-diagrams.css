@@ -315,6 +315,12 @@
   }
 }
 
+@media (max-width: 720px) {
+  .line-strip-card {
+    display: none;
+  }
+}
+
 @media (max-width: 360px) {
   .sched-axis-mid {
     display: none;

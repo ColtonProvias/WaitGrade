@@ -225,6 +225,7 @@
     display: flex;
   }
 
+  .line-strip-card,
   .line-spine-cols,
   .line-cell-eff {
     display: none;
