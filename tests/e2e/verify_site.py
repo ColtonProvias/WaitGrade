@@ -2023,7 +2023,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     assert caltrain_row.count() == 1
     assert caltrain_row.locator('a[href^="/agency/"]').count() >= 1
 
-    page.get_by_role("button", name="Reset filters", exact=True).click()
+    page.get_by_role("button", name="Reset", exact=True).click()
     page.wait_for_function(
         "document.querySelector('.agd-status-text')"
         "?.textContent?.includes('47 of 47 agencies')",
