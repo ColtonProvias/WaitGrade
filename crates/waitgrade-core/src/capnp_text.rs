@@ -6,9 +6,15 @@ pub fn text_or_none<'a>(field: capnp::Result<capnp::text::Reader<'a>>) -> Option
     field.ok()?.to_str().ok()
 }
 
+/// Returns a text field's contents, or `""` if it can't be read. Meant for fields that
+/// `LoadedShard::from_bytes` already validated, so the fallback cannot trigger.
+pub fn text_or_empty<'a>(field: capnp::Result<capnp::text::Reader<'a>>) -> &'a str {
+    text_or_none(field).unwrap_or("")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::text_or_none;
+    use super::{text_or_empty, text_or_none};
 
     #[test]
     fn returns_valid_text() {
@@ -22,6 +28,15 @@ mod tests {
         assert_eq!(
             text_or_none(Err(capnp::Error::failed("bad".to_string()))),
             None
+        );
+    }
+
+    #[test]
+    fn text_or_empty_falls_back_to_empty() {
+        assert_eq!(text_or_empty(Ok("bart".into())), "bart");
+        assert_eq!(
+            text_or_empty(Err(capnp::Error::failed("bad".to_string()))),
+            ""
         );
     }
 }
