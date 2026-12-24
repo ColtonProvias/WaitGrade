@@ -3221,9 +3221,9 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         and "halts" not in dist_note
     ), dist_note
     footnote = page.locator(".ag-footnote").inner_text()
-    assert "WaitGrade line methodology (Spec §2):" in footnote, (
-        f"Missing methodology footnote opening: {footnote!r}"
-    )
+    assert (
+        "Major Hubs evaluates the 75th-percentile regular stop;" in footnote
+    ), f"Missing methodology footnote opening: {footnote!r}"
 
     # Verify ShareEmbedDrawer defaults closed, Zone 1/3 only (no Zone 2)
     assert page.locator("#share-cite-drawer[open]").count() == 0, (
