@@ -24,6 +24,20 @@
   --st-logo-bg: #e5e7eb;
 }
 
+@media (prefers-color-scheme: dark) {
+  .wg-stamp:not(.wg-stamp--light) {
+    --st-bg: #101318;
+    --st-ink: #f3f4f6;
+    --st-div: #2b3340;
+    --st-lbl: #9ca3af;
+    --st-logo-bg: #e5e7eb;
+  }
+
+  .wg-stamp:not(.wg-stamp--light, .wg-stamp--dark) .wg-stamp-logo svg {
+    filter: invert(1);
+  }
+}
+
 .wg-stamp--bottom {
   flex-direction: column;
 }

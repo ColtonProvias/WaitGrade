@@ -1,0 +1,53 @@
+---
+import type {ComponentProps} from 'astro/types';
+import {TripLookup} from '../islands/TripLookup.tsx';
+
+type TripLookupProps = ComponentProps<typeof TripLookup>;
+
+export interface Props {
+  cleanSlug: string;
+  stations: TripLookupProps['stations'];
+  trips: TripLookupProps['trips'];
+  feedGraph?: TripLookupProps['feedGraph'];
+  feedMeta?: TripLookupProps['feedMeta'];
+  totalStationCount?: TripLookupProps['totalStationCount'];
+}
+
+const {cleanSlug, stations, trips, feedGraph, feedMeta, totalStationCount} =
+  Astro.props;
+---
+
+<div class="page-wrap page-wrap--empty">
+  <div class="container-hero web-card empty-card">
+    <h1 class="empty-title">Station not found in current feeds</h1>
+    <p class="empty-body">
+      No active schedule was found for <span class="mono">{cleanSlug}</span>.
+      WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
+      stations across North American metros, Amtrak, and Shinkansen (excluding
+      local city buses).{' '}
+      <a href="/agencies" class="link">
+        See supported agencies &amp; feeds
+      </a>
+      .
+    </p>
+    <div class="empty-actions">
+      <a href="/explore" class="soft-chip chip-action">
+        Browse all stations <span aria-hidden="true">→</span>
+      </a>
+      <a href="/" class="link empty-link">
+        Back to trip lookup
+      </a>
+    </div>
+    <div class="empty-lookup">
+      <TripLookup
+        client:load
+        stations={stations}
+        trips={trips}
+        feedGraph={feedGraph}
+        feedMeta={feedMeta}
+        totalStationCount={totalStationCount}
+        variant="compact"
+      />
+    </div>
+  </div>
+</div>

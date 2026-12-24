@@ -1,789 +1,130 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import './about.css';
+import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SPEC_VERSION} from '../core/constants.js';
-import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
-import {getSiteIndex, getTripSnapshot} from '../data/local.js';
-import {resolveStationInIndex} from '../data/edge-aliases.js';
-import {
-  renderGradePairHtml,
-  renderGradeTileHtml,
-} from '../design-system/grade-tile.js';
-import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
-import {transitFirstLast} from '../design-system/tokens.js';
+import {getAgenciesDirectory} from '../data/local.js';
 
 export const prerender = true;
-const siteIndex = getSiteIndex();
-const feedCount = Object.keys(siteIndex.feedMeta ?? {}).length;
 
-function requireTrip(origin: string, dest: string) {
-  const originSlug = resolveStationInIndex(siteIndex, origin)?.slug ?? origin;
-  const destSlug = resolveStationInIndex(siteIndex, dest)?.slug ?? dest;
-  const trip = getTripSnapshot(originSlug, destSlug);
-  if (!trip) {
-    throw new Error(
-      `Missing trip snapshot ${origin} (${originSlug}) -> ${dest} (${destSlug})`,
-    );
-  }
-  return trip;
-}
-
-function fmtHm(mins: number): string {
-  const m = Math.max(0, Math.round(mins));
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
-}
-
-const dalyTrip = requireTrip('ussfo-embr', 'ussfo-daly');
-const tokyoTrip = requireTrip('jptyo-tyo', 'jposa-sos');
-const mlbrEmbr = requireTrip('ussfo-mlbr', 'ussfo-embr');
-const nypPhl = requireTrip('usnyc-nyp', 'usphl-phl');
-const mlbrPalo = requireTrip('ussfo-mlbr', 'ussjc-pao');
-const mlbrBway = requireTrip('ussfo-mlbr', 'ussfo-bway');
-const tokyoHref = `/trip/${tokyoTrip.originSlug}/${tokyoTrip.destSlug}`;
-
-const {weekday: wdDaly, saturday: satDaly, sunday: sunDaly} = dalyTrip.combined;
-const spanDaly = transitFirstLast(wdDaly.departuresMod1440) ?? [
-  '05:05',
-  '01:10',
-];
-const sunSpanDaly = transitFirstLast(sunDaly.departuresMod1440) ?? [
-  '08:05',
-  '01:10',
-];
-const bartSchedSvg = riderScheduleBarSvg(wdDaly.departuresMod1440, {
-  color: '#005EA5',
-  tier: dalyTrip.tier,
-  uid: 'about_bart',
-  hideAxis: true,
-});
-
-// 70-train even vs bunched proof SVG helpers
-const evenDeps = Array.from({length: 70}, (_, i) => 360 + 15 * i);
-const clustDeps = [
-  ...Array.from({length: 30}, (_, i) => 360 + 6 * i),
-  ...Array.from({length: 6}, (_, i) => 600 + 60 * i),
-  ...Array.from({length: 30}, (_, i) => 960 + 6 * i),
-  ...Array.from({length: 4}, (_, i) => 1200 + 60 * i),
-];
-const svgW = 740;
-
-function xPos(m: number): number {
-  return 8 + ((m - 345) / (1410 - 345)) * (svgW - 16);
-}
-
-const evenTicksSvg = evenDeps
-  .map(
-    (m) =>
-      `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="#005EA5" stroke-width="2.1"/>`,
-  )
-  .join('');
-const clustTicksSvg = clustDeps
-  .map(
-    (m) =>
-      `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="#C41E22" stroke-width="2.1"/>`,
-  )
-  .join('');
-const schedAxisHours = [0, 3, 6, 9, 12, 15, 18, 21, 24];
-const proofAxisLabels: Array<{label: string; minor: boolean}> = [
-  ['06:00', false],
-  ['09:00', true],
-  ['12:00', false],
-  ['15:00', true],
-  ['18:00', false],
-  ['21:00', true],
-  ['23:30', false],
-].map(([label, minor]) => ({label: String(label), minor: Boolean(minor)}));
-
-const barEvenSvg =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains evenly spaced every 15 minutes from 06:00 to 23:30">` +
-  `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>` +
-  `${evenTicksSvg}</svg>`;
-
-const barClustSvg =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains bunched in rush hours with 60-minute midday and late-evening gaps">` +
-  `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>` +
-  `<rect x="${xPos(600).toFixed(1)}" y="3" width="${(xPos(960) - xPos(600)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
-  `<rect x="${xPos(1200).toFixed(1)}" y="3" width="${(xPos(1380) - xPos(1200)).toFixed(1)}" height="22" fill="#FEF2F2"/>` +
-  `${clustTicksSvg}</svg>`;
-
-const tierRows = TIER_ORDER.map((t) => {
-  const s = TIER_THRESHOLDS[t];
-  const b = s.bounds;
-  const dist = Number.isFinite(s.maxKm)
-    ? s.minKm === 0
-      ? `< ${s.maxKm} km`
-      : `${s.minKm}–${s.maxKm} km`
-    : `> ${s.minKm} km`;
-  return {
-    name: t,
-    dist,
-    a: `≤ ${b[0][0]}m`,
-    b: `≤ ${b[1][0]}m`,
-    c: `≤ ${b[2][0]}m`,
-    d: `≤ ${b[3][0]}m`,
-    f: `> ${b[3][0]}m`,
-  };
-});
-
-function miniTile(g: 'A' | 'B' | 'C' | 'D' | 'F'): string {
-  return `<span class="grade-tile grade-tile--mini" data-grade="${g.toLowerCase()}">${g}</span>`;
-}
-
-function fmtWait(h: number | null): string {
-  return h === null ? '0' : `${h.toFixed(1)}m`;
-}
-function exampleRow(
-  t: typeof dalyTrip,
-  trip: string,
-  meta: string,
-  wait = `${fmtWait(t.combined.summary.weekdayHEff)} / ${fmtWait(t.combined.summary.weekendHEff)}`,
-  condense = false,
-) {
-  return {
-    href: `/trip/${t.originSlug}/${t.destSlug}`,
-    trip,
-    meta: `${Math.round(t.distanceKm)} km · ${meta}`,
-    wait,
-    badge: renderGradePairHtml({
-      wd: t.combined.summary.weekdayGrade,
-      we: t.combined.summary.weekendGrade,
-      size: 24,
-      ...(condense ? {condense: true} : {}),
-    }),
-  };
-}
-const examples = [
-  exampleRow(
-    tokyoTrip,
-    'Tokyo → Shin-Osaka',
-    'Inter-City',
-    `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
-    true,
-  ),
-  exampleRow(dalyTrip, 'Embarcadero → Daly City', 'Urban'),
-  exampleRow(mlbrEmbr, 'Millbrae → SF Embarcadero', 'Regional'),
-  exampleRow(nypPhl, 'NY Moynihan → Philadelphia', 'Inter-City'),
-  exampleRow(mlbrPalo, 'Millbrae → Palo Alto', 'Regional'),
-  exampleRow(
-    mlbrBway,
-    'Millbrae → Broadway*',
-    'Urban',
-    `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
-  ),
-];
+const {totals} = getAgenciesDirectory();
 ---
 
 <BaseLayout
-  title="About WaitGrade — How Transit Convenience Is Graded"
-  description="Follow five linear steps with worked arithmetic to see how WaitGrade turns real rail and transit timetables into an honest A–F convenience grade."
-  activeNav="about"
+  title="About WaitGrade — Vision, Mission & Coverage"
+  description="WaitGrade turns published rail, metro, light rail, BRT, and ferry timetables into honest A–F convenience grades for weekdays and weekends."
+  activeNav="none"
 >
-  <div class="page-wrap">
-    <div class="container-narrow">
-      <div class="about-header">
-        <div class="page-kicker">ABOUT WAITGRADE</div>
-        <h1 class="page-title page-title--about">
+  <div class="about-page">
+    <div class="about-inner">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">About</span>
+      </nav>
+
+      <header>
+        <div class="about-kicker">ABOUT WAITGRADE</div>
+        <h1 class="about-title">
           An honest grade for how convenient transit really is.
         </h1>
-        <p class="page-subtitle page-subtitle--about">
-          Schedules often highlight rush-hour peaks while leaving riders
-          stranded midday or on weekends. Follow the five steps below—with real
-          worked numbers at each step—to see how any schedule becomes one clear
-          A–F grade.
+        <p class="about-subtitle">
+          Published transit schedules often spotlight rush-hour peaks while
+          leaving riders waiting much longer midday or on weekends. WaitGrade
+          grades the full day—weekdays, Saturdays, and Sundays—on one clear A–F
+          scale.
         </p>
-      </div>
+      </header>
 
-      <div class="about-steps">
-        <!-- Step 1 -->
-        <article class="web-card about-step-card">
-          <div class="about-step-head">
-            <span class="about-step-num">1</span>
-            <div>
-              <h2 class="about-step-title">
-                Measure trip distance to set the scale
-              </h2>
-              <p class="about-step-desc">
-                Longer trips allow slightly longer waits. Cutoffs use physical
-                route distance—not travel time—so faster trains are never
-                penalized and slower fare tiers share the same yardstick.
-              </p>
-            </div>
-          </div>
-
-          <div
-            class="table-frame"
-            tabindex="0"
-            role="region"
-            aria-label="WaitGrade distance tier thresholds"
-          >
-            <table class="data-table">
-              <caption class="sr-only">
-                WaitGrade distance tiers and maximum effective headway
-                thresholds
-              </caption>
-              <thead>
-                <tr class="data-table-head-row">
-                  <th scope="col" class="about-th-dist">
-                    TRIP DISTANCE
-                  </th>
-                  <th scope="col" class="about-th-tile">
-                    <Fragment set:html={miniTile('A')} />
-                  </th>
-                  <th scope="col" class="about-th-tile">
-                    <Fragment set:html={miniTile('B')} />
-                  </th>
-                  <th scope="col" class="about-th-tile">
-                    <Fragment set:html={miniTile('C')} />
-                  </th>
-                  <th scope="col" class="about-th-tile">
-                    <Fragment set:html={miniTile('D')} />
-                  </th>
-                  <th scope="col" class="about-th-tile--last">
-                    <Fragment set:html={miniTile('F')} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {tierRows.map((row) => (
-                  <tr class="data-table-row">
-                    <td class="about-td-tier">
-                      {row.name} <span class="about-td-dist">{row.dist}</span>
-                    </td>
-                    <td class="mono about-td-num">{row.a}</td>
-                    <td class="mono about-td-num">{row.b}</td>
-                    <td class="mono about-td-num">{row.c}</td>
-                    <td class="mono about-td-num">{row.d}</td>
-                    <td class="mono about-td-num about-td-num--last">
-                      {row.f}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <details class="formula-box">
-            <summary>
-              <span class="formula-summary-text">
-                <b class="formula-summary-strong">
-                  Example · Embarcadero → Daly City:
-                </b>{' '}
-                <span class="mono formula-summary-bold">
-                  {dalyTrip.distanceKm.toFixed(1)} km
-                </span>{' '}
-                →{' '}
-                <b class="formula-summary-strong">
-                  {dalyTrip.tier} (&lt; 20 km)
-                </b>{' '}
-                <span class="mono formula-summary-muted">
-                  (A ≤ 4m · B ≤ 7m · C ≤ 10m · D ≤ 15m)
-                </span>
-              </span>
-              <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret" aria-hidden="true">
-                  ▸
-                </span>{' '}
-                Distance rules
-              </span>
-            </summary>
-            <div class="formula-panel">
-              GTFS corridor distance uses <code>1.2 × Haversine</code>{' '}
-              great-circle distance between canonical stop coordinates (curated
-              benchmarks use published track distances), never travel time. See{' '}
-              <a href="/spec" class="link">
-                Full Spec §1
-              </a>
-              .
-            </div>
-          </details>
-        </article>
-
-        <!-- Step 2 -->
-        <article class="web-card about-step-card">
-          <div class="about-step-head">
-            <span class="about-step-num">2</span>
-            <div>
-              <h2 class="about-step-title">
-                Gather usable trains &amp; keep fare tiers visible
-              </h2>
-              <p class="about-step-desc">
-                Same-fare expresses and fast timed transfers pool into one
-                combined convenience score, dropping slow trains overtaken en
-                route. Distinct fare classes are also graded independently
-                beneath so expensive expresses never hide budget options.
-              </p>
-            </div>
-          </div>
-
-          <div class="about-subpanel">
-            <div class="about-corridor-head">
-              <div>
-                <a href={tokyoHref} class="about-corridor-link">
-                  Tokyo → Shin-Osaka
-                </a>
-                <span class="about-corridor-meta">
-                  515 km · Inter-City · Best route combined headline
-                </span>
-              </div>
-              <Fragment
-                set:html={renderGradePairHtml({
-                  wd: tokyoTrip.combined.summary.weekdayGrade,
-                  we: tokyoTrip.combined.summary.weekendGrade,
-                  size: 24,
-                  condense: true,
-                })}
-              />
-            </div>
-            <div class="grid-3col">
-              {tokyoTrip.tiers.map((tier) => (
-                <a
-                  href={`${tokyoHref}?service=${tier.slug}`}
-                  class="about-tier-link"
-                >
-                  <div>
-                    <div class="about-tier-name">{tier.name}</div>
-                    <div class="about-tier-tagline">{tier.tagline}</div>
-                  </div>
-                  <Fragment
-                    set:html={renderGradePairHtml({
-                      wd: tier.summary.weekdayGrade,
-                      we: tier.summary.weekendGrade,
-                      size: 20,
-                      condense: true,
-                    })}
-                  />
-                </a>
-              ))}
-            </div>
-          </div>
-
-          <details class="formula-box">
-            <summary>
-              <span class="formula-summary-text">
-                <b class="formula-summary-strong">
-                  Example · Embarcadero → Daly City:
-                </b>{' '}
-                <span class="mono formula-summary-bold">{wdDaly.countRaw}</span>{' '}
-                weekday departures{' '}
-                <span class="mono formula-summary-muted">
-                  ({wdDaly.minDurMin}m fastest ·{' '}
-                  {wdDaly.directKept === wdDaly.countRaw
-                    ? '0 overtaken kept'
-                    : `${wdDaly.transferKept} transfer kept`}
-                  )
-                </span>
-              </span>
-              <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret" aria-hidden="true">
-                  ▸
-                </span>{' '}
-                Overtake &amp; transfer math
-              </span>
-            </summary>
-            <div class="formula-panel">
-              Each transfer adds a discomfort penalty{' '}
-              <code>
-                P_xfer = max(P_hub(u), P_hub(v)) + round(1.0 × walk_min) +
-                cross_agency + hop_friction
-              </code>{' '}
-              (with same-feed hub penalties{' '}
-              <code>P_hub ∈ &#123;4m, 5m, 7m, 9m&#125;</code>, cross-agency{' '}
-              <code>+5m</code> open / <code>+9m</code> gated or fare-class,
-              progressive hop friction <code>+0m / +4m / +8m</code>, and direct
-              rides having <code>P_xfer = 0m</code>), giving generalized arrival{' '}
-              <code>eff_arr = arr + P_xfer</code>. Itinerary <var>a</var> is
-              discarded if a later departure <var>b</var> exists with{' '}
-              <code>dep(b) ≥ dep(a)</code> and{' '}
-              <code>eff_arr(b) ≤ eff_arr(a)</code> (ties favor direct trains,
-              then earlier physical arrival). Transfer chains scale up to{' '}
-              <code>2–4</code> hops by distance tier with physical duration
-              capped at <code>max(1.25 × T_base, T_base + 10 min)</code>. See{' '}
-              <a href="/spec" class="link">
-                Full Spec §2
-              </a>
-              .
-            </div>
-          </details>
-        </article>
-
-        <!-- Step 3 -->
-        <article class="web-card about-step-card">
-          <div class="about-step-head">
-            <span class="about-step-num">3</span>
-            <div>
-              <h2 class="about-step-title">
-                Forgive the overnight track-maintenance window
-              </h2>
-              <p class="about-step-desc">
-                Most rail systems close overnight for inspection and
-                maintenance. WaitGrade grades an 18-hour active day minus one
-                ride time, forgiving the quietest ~6-hour overnight block—while
-                true all-night routes show a bottom underline (24/7).
-              </p>
-            </div>
-          </div>
-
-          <div class="about-subpanel about-subpanel--compact">
-            <div class="about-sched-head">
-              <span>
-                BART Embarcadero → Daly City · Active service vs. shaded
-                overnight closure
-              </span>
-              <span class="mono">
-                {spanDaly[0]}–{spanDaly[1]}
-              </span>
-            </div>
-            <Fragment set:html={bartSchedSvg} />
-            <div class="sched-axis mono" aria-hidden="true">
-              {schedAxisHours.map((hr) => (
-                <span
-                  class={
-                    hr % 6 === 3
-                      ? 'sched-axis-tick sched-axis-minor'
-                      : 'sched-axis-tick'
-                  }
-                >
-                  {String(hr).padStart(2, '0')}:00
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div class="grid-3col about-metrics">
-            <div class="about-metric-box">
-              <div class="about-metric-kicker">ACTIVE DAY</div>
-              <div class="mono about-metric-val">
-                1,080m − {wdDaly.tFastMin}m = {wdDaly.wMin.toLocaleString()}m
-              </div>
-              <div class="about-metric-sub">{fmtHm(wdDaly.wMin)}</div>
-            </div>
-            <div class="about-metric-box">
-              <div class="about-metric-kicker">OVERNIGHT FORGIVEN</div>
-              <div class="mono about-metric-val">
-                1,440m − {wdDaly.wMin.toLocaleString()}m = {wdDaly.mMin}m
-              </div>
-              <div class="about-metric-sub">{fmtHm(wdDaly.mMin)}</div>
-            </div>
-            <div class="about-metric-box">
-              <div class="about-metric-kicker">BART WEEKDAY CLOSURE</div>
-              <div class="mono about-metric-val about-metric-val--ok">
-                {wdDaly.maxRawGapMin}m ≤ {wdDaly.mMin}m → 0m penalty
-              </div>
-              <div class="about-metric-sub">
-                {spanDaly[1]}–{spanDaly[0]} fits inside cap
-              </div>
-            </div>
-          </div>
-
-          <details class="formula-box">
-            <summary>
-              <span class="formula-summary-muted">
-                {sunDaly.maxRawGapMin > wdDaly.mMin
-                  ? `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure), spilling ${sunDaly.maxRawGapMin - wdDaly.mMin}m past the ${wdDaly.mMin}m cap into active service.`
-                  : `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure, within the ${wdDaly.mMin}m cap).`}
-              </span>
-              <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret" aria-hidden="true">
-                  ▸
-                </span>{' '}
-                Active-window formula
-              </span>
-            </summary>
-            <div class="formula-panel">
-              Active evaluation length is{' '}
-              <code>W = max(720, 1080 − T_fast)</code> minutes, where{' '}
-              <code>T_fast</code> is the 10th-percentile Pareto ride duration.
-              The forgiven overnight maintenance allowance is{' '}
-              <code>M = 1440 − W</code> minutes, placed on the 24-hour clock to
-              minimize total squared active wait.
-            </div>
-          </details>
-        </article>
-
-        <!-- Step 4 -->
-        <article class="web-card about-step-card">
-          <div class="about-step-head">
-            <span class="about-step-num">4</span>
-            <div>
-              <h2 class="about-step-title">
-                Weight gaps by how long riders actually wait
-              </h2>
-              <p class="about-step-desc">
-                A gap twice as long is both twice as likely to catch you and
-                twice as long to wait out—so WaitGrade squares every gap, adds
-                them up, and divides by the active day. Long midday holes and
-                bunched departures hurt the grade immediately.
-              </p>
-            </div>
-          </div>
-
-          <div class="about-subpanel">
-            <div class="grid-2col about-proof-pair">
-              <div class="about-proof-box about-proof-box--even">
-                <div class="about-proof-title">
-                  Even hour · 2 trains (30m + 30m)
-                </div>
-                <div class="about-proof-math-row">
-                  <span class="mono about-proof-math about-proof-math--even">
-                    (30² + 30²) ÷ 60 = 30.0m
-                  </span>
-                  <span class="about-proof-avg">(15.0m avg wait)</span>
-                </div>
-              </div>
-              <div class="about-proof-box about-proof-box--bunched">
-                <div class="about-proof-title">
-                  Bunched hour · 2 trains (5m + 55m)
-                </div>
-                <div class="about-proof-math-row">
-                  <span class="mono about-proof-math about-proof-math--bunched">
-                    (5² + 55²) ÷ 60 = 50.8m
-                  </span>
-                  <span class="about-proof-avg">(25.4m avg wait)</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="about-bar-block">
-              <div class="about-bar-head">
-                <span class="about-bar-title">
-                  70 trains · evenly spaced every 15 min
-                </span>
-                <span class="about-bar-stats">
-                  <span class="mono about-bar-eq">(70 × 15²) ÷ 1,050m =</span>
-                  <span class="mono about-bar-res">15.0m</span>
-                  <Fragment set:html={renderGradeTileHtml('B', {size: 24})} />
-                </span>
-              </div>
-              <Fragment set:html={barEvenSvg} />
-            </div>
-
-            <div>
-              <div class="about-bar-head">
-                <span class="about-bar-title">
-                  70 trains · rush-hour bursts + 60m midday gaps
-                </span>
-                <span class="about-bar-stats">
-                  <span class="mono about-bar-eq">44,100 ÷ 1,050m =</span>
-                  <span class="mono about-bar-res about-bar-res--bad">
-                    42.0m
-                  </span>
-                  <Fragment set:html={renderGradeTileHtml('F', {size: 24})} />
-                </span>
-              </div>
-              <Fragment set:html={barClustSvg} />
-              <div class="sched-axis mono" aria-hidden="true">
-                {proofAxisLabels.map((item) => (
-                  <span
-                    class={
-                      item.minor
-                        ? 'sched-axis-tick sched-axis-minor'
-                        : 'sched-axis-tick'
-                    }
-                  >
-                    {item.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <details class="formula-box">
-            <summary>
-              <span class="formula-summary-text">
-                <b class="formula-summary-strong">
-                  Example · Embarcadero → Daly City (WD):
-                </b>{' '}
-                <span class="mono formula-summary-bold">
-                  {(wdDaly.sumSqMin2 ?? 0).toLocaleString()} ÷{' '}
-                  {wdDaly.wMin.toLocaleString()}m = {wdDaly.hEff?.toFixed(1)}m
-                </span>{' '}
-                → <b class="formula-summary-accent">WD {wdDaly.displayGrade}</b>{' '}
-                <span class="mono formula-summary-muted">(≤ 7m Urban)</span>
-              </span>
-              <span class="formula-summary-toggle">
-                <span class="formula-toggle-caret" aria-hidden="true">
-                  ▸
-                </span>{' '}
-                Squared-gap formula
-              </span>
-            </summary>
-            <div class="formula-panel">
-              For an active window of duration <code>W = Σ g'ᵢ</code>, a
-              uniform-random arrival expects wait{' '}
-              <code>E[wait] = (Σ g'ᵢ²) / (2W)</code>, and effective headway is
-              defined as <code>H_eff = 2 · E[wait] = (Σ g'ᵢ²) / W</code>. When
-              all intervals are equal, <code>H_eff</code> equals the clockface
-              headway exactly.
-            </div>
-          </details>
-        </article>
-
-        <!-- Step 5 -->
-        <article class="web-card about-step-card">
-          <div class="about-step-head">
-            <span class="about-step-num">5</span>
-            <div>
-              <h2 class="about-step-title">
-                Separate weekdays, weekends &amp; zero-service days
-              </h2>
-              <p class="about-step-desc">
-                Weekends report the worse of Saturday and Sunday so Sunday
-                service cuts stay visible. When weekday and weekend grades
-                match, badges can condense to DAILY; zero-train days always show
-                hatched — instead of red F.
-              </p>
-            </div>
-          </div>
-
-          <div class="grid-2col about-split-examples">
-            <div class="about-split-card">
-              <div>
-                <div class="about-split-name">Embarcadero → Daly City</div>
-                <div class="mono about-split-stat">
-                  WD {wdDaly.hEff?.toFixed(1)}m · Sat {satDaly.hEff?.toFixed(1)}
-                  m · Sun {sunDaly.hEff?.toFixed(1)}m
-                </div>
-                <div class="about-split-note">
-                  Sun {(sunDaly.sumSqMin2 ?? 0).toLocaleString()} ÷{' '}
-                  {sunDaly.wMin.toLocaleString()}m sets WE{' '}
-                  {dalyTrip.combined.summary.weekendGrade}
-                </div>
-              </div>
-              <Fragment
-                set:html={renderGradePairHtml({
-                  wd: dalyTrip.combined.summary.weekdayGrade,
-                  we: dalyTrip.combined.summary.weekendGrade,
-                  size: 24,
-                })}
-              />
-            </div>
-
-            <div class="about-split-card">
-              <div>
-                <div class="about-split-name">Millbrae → Broadway*</div>
-                <div class="mono about-split-stat">
-                  WD 0 trains · WE{' '}
-                  {mlbrBway.combined.summary.weekendHEff?.toFixed(1)}m
-                </div>
-                <div class="about-split-note">
-                  Zero-train days show hatched —
-                </div>
-              </div>
-              <Fragment
-                set:html={renderGradePairHtml({
-                  wd: '—',
-                  we: mlbrBway.combined.summary.weekendGrade,
-                  size: 24,
-                })}
-              />
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <!-- Worked Real-World Examples -->
-      <div class="web-card about-examples-card">
-        <div class="about-examples-head">
-          <h2 class="about-examples-title">Worked real-world examples</h2>
-          <span class="about-examples-sub">
-            Effective spacing (Weekdays / Weekends)
+      <section class="about-stats" aria-label="Coverage totals">
+        <div class="about-stat-card">
+          <span class="about-stat-num">{totals.metroCount}</span>
+          <span class="about-stat-label">North American Metros</span>
+        </div>
+        <div class="about-stat-card">
+          <span class="about-stat-num">{totals.feedCount}</span>
+          <span class="about-stat-label">Agency Schedules</span>
+        </div>
+        <div class="about-stat-card">
+          <span class="about-stat-num">{totals.curatedCount}</span>
+          <span class="about-stat-label">Curated Benchmark</span>
+        </div>
+        <div class="about-stat-card">
+          <span class="about-stat-num">
+            {totals.stationCount.toLocaleString()}
           </span>
+          <span class="about-stat-label">Stations</span>
         </div>
-        <div
-          class="table-scroll"
-          tabindex="0"
-          role="region"
-          aria-label="Worked real-world corridor examples"
-        >
-          <table class="data-table">
-            <caption class="sr-only">
-              Worked real-world transit corridor effective spacing and WaitGrade
-              examples
-            </caption>
-            <thead>
-              <tr class="data-table-head-row">
-                <th scope="col" class="about-th-dist">
-                  CORRIDOR
-                </th>
-                <th scope="col" class="about-th-dist">
-                  TIER &amp; OPERATOR
-                </th>
-                <th scope="col" class="about-th-dist">
-                  EFF. SPACING
-                </th>
-                <th scope="col" class="about-th-tile--last">
-                  GRADE
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {examples.map((ex) => (
-                <tr class="data-table-row">
-                  <td class="about-ex-td-name">
-                    <a href={ex.href} class="link about-ex-link">
-                      {ex.trip}
-                    </a>
-                  </td>
-                  <td class="about-ex-td-meta">{ex.meta}</td>
-                  <td class="mono about-ex-td-wait">{ex.wait}</td>
-                  <td class="about-ex-td-badge">
-                    <Fragment set:html={ex.badge} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </section>
 
-      <!-- Scope, Caveats & Data Provenance -->
-      <section class="web-card spec-card">
-        <h2 class="spec-h2">
-          What WaitGrade measures — and what it doesn&rsquo;t
+      <section class="about-section" aria-labelledby="mission-heading">
+        <h2 id="mission-heading" class="about-heading">
+          Vision, mission, strategy &amp; independence
         </h2>
-        <p class="spec-copy">
-          WaitGrade scores <strong>published schedule frequency</strong> across
-          the 18-hour active day and weekends. It does <strong>not</strong>{' '}
-          measure real-time delays, unscheduled cancellations, crowding, fares,
-          or elevator/step-free access. Above ~12–15 min headways, riders
-          increasingly time arrivals to timetables rather than arriving
-          randomly, so <code>H_eff</code> serves as a uniform schedule-spacing
-          scale across tiers (Welding 1957; Osuna &amp; Newell 1972; TCQSM
-          2nd/3rd Ed.; Walker <em>Human Transit</em>).
+        <p class="about-copy">
+          <strong>Vision:</strong> A world where people don&rsquo;t have to
+          worry about when their ride is coming, just where they&rsquo;re going.
         </p>
-        <p class="spec-copy mt-sm">
-          WaitGrade measures scheduled frequency convenience for riders—never
-          ridership demand, cost-effectiveness, or route viability. Low grades
-          (D Limited, F Infrequent) highlight underserved timetables where more
-          frequent or better-spaced service helps riders; eliminating a route
-          drops a corridor to — (No service), strictly below F.
+        <p class="about-copy">
+          <strong>Mission:</strong> Empower the public to advocate for more
+          convenient public transit.
         </p>
-        <p class="spec-copy mt-sm">
-          <a href="/agencies" class="link">
-            View all {feedCount} GTFS feeds, coverage scopes, curated benchmark
-            disclosures, agency terms &amp; bibliography{' '}
-            <span aria-hidden="true">→</span>
-          </a>
+        <p class="about-copy">
+          <strong>Strategy:</strong> Turn real transit schedules into an honest,
+          universal A–F convenience standard and open tools that make service
+          gaps impossible to ignore.
+        </p>
+        <p class="about-copy">
+          <strong>Independence:</strong> WaitGrade is an independent project. It
+          is not affiliated with, sponsored by, or endorsed by any transit
+          agency, operator, or government body.
         </p>
       </section>
 
-      <!-- Technical Spec & Tools Links -->
-      <div class="web-card about-drawer">
-        <div class="about-drawer-links">
+      <section class="about-section" aria-labelledby="scope-heading">
+        <h2 id="scope-heading" class="about-heading">
+          What WaitGrade measures — and what it doesn&rsquo;t
+        </h2>
+        <p class="about-copy">
+          WaitGrade scores <strong>published schedule frequency</strong> across
+          the 18-hour active day and weekends for fixed-route rail, metro, light
+          rail, dedicated bus rapid transit (BRT), and passenger ferries. It
+          does <strong>not</strong> measure real-time delays, unscheduled
+          cancellations, crowding, fares, or elevator and step-free access.
+        </p>
+        <p class="about-copy">
+          Above roughly 12–15 minutes between departures, riders increasingly
+          time their arrival to the timetable rather than showing up at random.
+          Our effective wait-spacing score therefore acts as a uniform,
+          apples-to-apples convenience yardstick across Urban, Regional,
+          Inter-City, and Long-Distance trips (Welding 1957; Osuna &amp; Newell
+          1972; TCQSM 2nd/3rd Ed.; Walker, <em>Human Transit</em>).
+        </p>
+        <p class="about-copy">{INTERPRETATION_BOUNDARY_SENTENCE}</p>
+      </section>
+
+      <section class="about-section" aria-labelledby="explore-heading">
+        <h2 id="explore-heading" class="about-heading">
+          Go deeper
+        </h2>
+        <div class="about-nav-links">
+          <a href="/methodology" class="link">
+            Methodology walkthrough <span aria-hidden="true">→</span>
+          </a>
           <a href="/spec" class="link">
-            Formal Specification (v{SPEC_VERSION}){' '}
-            <span aria-hidden="true">→</span>
+            Full Spec (v{SPEC_VERSION}) <span aria-hidden="true">→</span>
           </a>
-          <span aria-hidden="true">·</span>
           <a href="/agencies" class="link">
-            Supported Agencies &amp; Citations <span aria-hidden="true">→</span>
+            Agencies &amp; sources <span aria-hidden="true">→</span>
           </a>
-          <span aria-hidden="true">·</span>
+          <a href="/terms" class="link">
+            Terms &amp; disclaimers <span aria-hidden="true">→</span>
+          </a>
           <a href="/design" class="link">
             Badge Generator <span aria-hidden="true">→</span>
           </a>
         </div>
-      </div>
+      </section>
     </div>
   </div>
 </BaseLayout>

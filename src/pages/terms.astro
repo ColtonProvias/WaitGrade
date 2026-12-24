@@ -1,0 +1,124 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import './terms.css';
+import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
+import {SPEC_VERSION} from '../core/constants.js';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="Terms, Disclaimers & Open Licensing — WaitGrade"
+  description="Terms of use, published-schedule disclaimers, project independence notice, open-source licenses, and machine-readable API endpoints for WaitGrade."
+  activeNav="none"
+>
+  <div class="terms-page">
+    <div class="terms-inner">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">Terms &amp; Disclaimers</span>
+      </nav>
+
+      <header>
+        <div class="terms-kicker">TERMS &amp; OPEN LICENSING</div>
+        <h1 class="terms-title">Terms, Disclaimers &amp; Open Licensing</h1>
+        <p class="terms-subtitle">
+          Published-schedule caveats, project independence, reuse licenses, and
+          public machine-readable data endpoints.
+        </p>
+      </header>
+
+      <section class="terms-section" aria-labelledby="disclaimers-heading">
+        <h2 id="disclaimers-heading" class="terms-heading">
+          Schedule Disclaimers
+        </h2>
+        <p class="terms-copy">
+          WaitGrade grades are derived from <strong>published schedules</strong>{' '}
+          (GTFS Static archives and clearly labeled curated timetable
+          estimates), not real-time operations, unscheduled cancellations,
+          crowding, fares, or elevator and step-free access. Always confirm live
+          departure times with the operating agency before traveling.
+        </p>
+        <p class="terms-copy">
+          WaitGrade is an <strong>independent project</strong> — not affiliated
+          with, sponsored by, or endorsed by any transit agency, operator, or
+          government entity.
+        </p>
+        <p class="terms-copy">{INTERPRETATION_BOUNDARY_SENTENCE}</p>
+      </section>
+
+      <section class="terms-section" aria-labelledby="terms-use-heading">
+        <h2 id="terms-use-heading" class="terms-heading">
+          Terms of Use
+        </h2>
+        <p class="terms-copy">
+          WaitGrade data, badges, and web pages are provided &ldquo;as is&rdquo;
+          without warranty of any kind, express or implied, including fitness
+          for trip planning or regulatory compliance. Automated consumers should
+          use the versioned public API endpoints below and respect HTTP caching
+          headers.
+        </p>
+      </section>
+
+      <section class="terms-section" aria-labelledby="licensing-heading">
+        <h2 id="licensing-heading" class="terms-heading">
+          Open Licensing
+        </h2>
+        <ul class="terms-list">
+          <li>
+            <strong>Source code:</strong> Released under the{' '}
+            <strong>MIT License</strong>.
+          </li>
+          <li>
+            <strong>Specification v{SPEC_VERSION} &amp; brand assets:</strong>{' '}
+            Licensed under <strong>CC BY 4.0</strong>.
+          </li>
+          <li>
+            <strong>Typefaces:</strong> Bundled Atkinson Hyperlegible Next and
+            Mono are licensed under <strong>SIL OFL 1.1</strong>.
+          </li>
+          <li>
+            <strong>Upstream GTFS schedules:</strong> Remain the property of
+            their publishing transit agencies under their respective open-data
+            licenses linked on the{' '}
+            <a href="/agencies" class="link">
+              Agencies &amp; Sources
+            </a>{' '}
+            page.
+          </li>
+        </ul>
+      </section>
+
+      <section class="terms-section" aria-labelledby="api-links-heading">
+        <h2 id="api-links-heading" class="terms-heading">
+          Machine-Readable APIs &amp; Specification
+        </h2>
+        <p class="terms-copy">
+          Public read-only endpoints expose derived WaitGrade metrics, agency
+          coverage metadata, and rolling 7-day changelog feeds:
+        </p>
+        <div class="terms-api-links">
+          <a href="/api/v1/agencies" class="link">
+            /api/v1/agencies
+          </a>
+          <a href="/api/v1/changes" class="link">
+            /api/v1/changes
+          </a>
+          <a href="/changes.xml" class="link">
+            /changes.xml
+          </a>
+          <a href="/api/v1/sources" class="link">
+            /api/v1/sources
+          </a>
+          <a href="/api/v1/stations" class="link">
+            /api/v1/stations
+          </a>
+          <a href="/spec" class="link">
+            /spec
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

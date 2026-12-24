@@ -38,6 +38,8 @@ export interface GradePairOptions {
   fixedWidth?: boolean;
   /** Optional explicit surface polarity; omitted uses theme-aware CSS variables. */
   surface?: 'light' | 'dark';
+  /** When set, renders only the Weekday or Weekend column (bypasses `condense`). */
+  only?: 'wd' | 'we';
   /** Optional extra CSS class name on the wrapper element. */
   className?: string;
 }
@@ -180,7 +182,9 @@ export function renderGradePairHtml(opts: GradePairOptions): string {
   const showLabels = opts.showLabels ?? true;
   const wdKey = baseGradeKey(opts.wd);
   const weKey = baseGradeKey(opts.we);
+  const only = opts.only;
   const isCondensed = Boolean(
+    !only &&
     opts.condense &&
     shouldCondenseDaily(normGrade(opts.wd), normGrade(opts.we)),
   );
@@ -190,9 +194,14 @@ export function renderGradePairHtml(opts: GradePairOptions): string {
     wdKey === '—' ? 'No service' : `${wdKey}${wd247 ? ' 24/7' : ''}`;
   const weWord =
     weKey === '—' ? 'No service' : `${weKey}${we247 ? ' 24/7' : ''}`;
-  const ariaLabel = isCondensed
-    ? `Daily ${wdWord}`
-    : `Weekday ${wdWord}, Weekend ${weWord}`;
+  const ariaLabel =
+    only === 'wd'
+      ? `Weekday ${wdWord}`
+      : only === 'we'
+        ? `Weekend ${weWord}`
+        : isCondensed
+          ? `Daily ${wdWord}`
+          : `Weekday ${wdWord}, Weekend ${weWord}`;
 
   const cls = [
     'wg-grade-pair',
@@ -215,9 +224,14 @@ export function renderGradePairHtml(opts: GradePairOptions): string {
     return `<span class="wg-grade-pair-col">${lblHtml}${tile}</span>`;
   };
 
-  const inner = isCondensed
-    ? renderCol('Daily', opts.wd)
-    : `${renderCol('Weekday', opts.wd)}${renderCol('Weekend', opts.we)}`;
+  const inner =
+    only === 'wd'
+      ? renderCol('Weekday', opts.wd)
+      : only === 'we'
+        ? renderCol('Weekend', opts.we)
+        : isCondensed
+          ? renderCol('Daily', opts.wd)
+          : `${renderCol('Weekday', opts.wd)}${renderCol('Weekend', opts.we)}`;
 
   return `<span class="${cls}" role="group" aria-label="${xmlEsc(ariaLabel)}">${inner}</span>`;
 }

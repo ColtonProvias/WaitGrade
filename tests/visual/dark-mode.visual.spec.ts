@@ -21,6 +21,8 @@ const DARK_MODE_CASES: readonly DarkModeCase[] = [
     waitForSelector: 'article.wg-panel',
   },
   {name: 'design', path: '/design', waitForSelector: '.bp-preview svg'},
+  {name: 'methodology', path: '/methodology'},
+  {name: 'spec', path: '/spec'},
 ];
 
 test.use({colorScheme: 'dark'});

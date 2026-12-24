@@ -1,7 +1,12 @@
 ---
+import 'katex/dist/katex.min.css';
+import './spec.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import SpecApiReference from '../components/SpecApiReference.astro';
 import SpecTransferPolicy from '../components/SpecTransferPolicy.astro';
+import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SPEC_VERSION} from '../core/constants.js';
+import {renderTex} from '../core/katex-render.js';
 import {
   ACTIVE_WINDOW_POLICY,
   CROSS_AGENCY_PENALTY_MIN,
@@ -11,55 +16,64 @@ import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
 
 export const prerender = true;
 const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
+const texHaversine = renderTex('1.2 \\times \\text{Haversine}');
+const texHeffDef = renderTex(
+  'H_{\\text{eff}} = \\sum g_i^2 / W = 2\\,E[\\text{wait}]',
+);
 ---
 
 <BaseLayout
   title={`WaitGrade Specification (v${SPEC_VERSION})`}
   description={`Formal v${SPEC_VERSION} specification for WaitGrade distance tiers, 18-hour active window maintenance forgiveness, squared-gap headway weighting, empirically calibrated Range-RAPTOR transfers, direct-dominance suppression, reserved-rail fare classes, and multi-tier grading.`}
-  activeNav="about"
+  activeNav="none"
 >
-  <div class="page-wrap page-wrap--editorial">
-    <div class="container-narrow page-stack">
-      <div>
-        <div class="page-kicker page-kicker--spec">
-          SPECIFICATION · WAITGRADE v{SPEC_VERSION}
-        </div>
-        <h1 class="page-title page-title--mb8">
+  <div class="spec-page">
+    <div class="spec-inner">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">Specification</span>
+      </nav>
+
+      <header class="spec-header">
+        <div class="spec-kicker">SPECIFICATION · WAITGRADE v{SPEC_VERSION}</div>
+        <h1 class="spec-title">
           Transit Frequency &amp; Convenience Grading Specification
         </h1>
-        <p class="page-subtitle">
-          Formal algorithmic rules implemented identically by WaitGrade’s GTFS
-          compiler and edge runtime evaluator (
-          <a href="/about" class="link">
+        <p class="spec-subtitle">
+          Formal algorithmic rules implemented identically by WaitGrade&rsquo;s
+          GTFS compiler and edge runtime evaluator (
+          <a href="/methodology" class="link">
             see plain-English walkthrough <span aria-hidden="true">→</span>
           </a>
           ).
         </p>
-      </div>
+      </header>
 
-      <section class="web-card spec-card--flush">
-        <h2 class="spec-h2 spec-h2--mb">
-          1. Distance Tiers &amp; Grade Bounds
-        </h2>
-        <p class="spec-copy spec-copy--mb">
+      <section class="spec-section">
+        <h2 class="spec-h2">1. Distance Tiers &amp; Grade Bounds</h2>
+        <p class="spec-copy">
           Grade thresholds key strictly to origin–destination corridor distance
-          estimated via <code>1.2 × Haversine</code> great-circle distance
-          between canonical stop coordinates (or published rail distances on
-          curated benchmarks), never travel time.
+          estimated via{' '}
+          <span class="spec-nowrap">
+            <Fragment set:html={texHaversine} />
+          </span>{' '}
+          great-circle distance between canonical stop coordinates (or published
+          rail distances on curated benchmarks), never travel time.
         </p>
         <div
-          class="table-frame"
+          class="spec-table-wrap"
           tabindex="0"
           role="region"
           aria-label="Distance tier grade bounds"
         >
-          <table class="data-table data-table--13">
+          <table class="spec-table">
             <caption class="sr-only">
               WaitGrade v{SPEC_VERSION}distance tier effective headway grade
               bounds
             </caption>
             <thead>
-              <tr class="data-table-head-row">
+              <tr class="spec-table-head">
                 <th scope="col" class="spec-th spec-th--left">
                   TIER
                 </th>
@@ -93,15 +107,13 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
                       ? `${spec.minKm}–${spec.maxKm} km`
                       : `> ${spec.minKm} km`;
                 return (
-                  <tr class="data-table-row">
-                    <td class="spec-td spec-td--label">{t}</td>
-                    <td class="mono spec-td spec-td--muted">{distLabel}</td>
+                  <tr>
+                    <td class="spec-td-label">{t}</td>
+                    <td class="spec-td-muted">{distLabel}</td>
                     {spec.bounds.map(([lim]) => (
-                      <td class="mono spec-td">≤ {lim}m</td>
+                      <td class="spec-td-num">≤ {lim}m</td>
                     ))}
-                    <td class="mono spec-td spec-td--right-muted">
-                      &gt; {spec.bounds[3][0]}m
-                    </td>
+                    <td class="spec-td-num">&gt; {spec.bounds[3][0]}m</td>
                   </tr>
                 );
               })}
@@ -112,7 +124,7 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
 
       <SpecTransferPolicy />
 
-      <section class="web-card spec-card">
+      <section class="spec-section">
         <h2 class="spec-h2">3. Multi-Service &amp; Fare-Tier Rule</h2>
         <p class="spec-copy">
           When multiple fare classes or operators serve one corridor (e.g.,
@@ -121,8 +133,8 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
         </p>
         <ul class="spec-list">
           <li>
-            <strong>Combined ("Any train") Headline:</strong> Pools all
-            same-corridor services and applies Pareto overtake filtering so
+            <strong>Combined (&ldquo;Any train&rdquo;) Headline:</strong> Pools
+            all same-corridor services and applies Pareto overtake filtering so
             faster express options lift combined convenience.
           </li>
           <li>
@@ -133,7 +145,7 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
         </ul>
       </section>
 
-      <section class="web-card spec-card">
+      <section class="spec-section">
         <h2 class="spec-h2">4. Weekend &amp; Zero-Service Representation</h2>
         <ul class="spec-list">
           <li>
@@ -151,8 +163,7 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
             hatched neutral tile labeled <code>—</code> (never collapsed into{' '}
             <code>DAILY</code>, never disguised as an operating <code>F</code>).{' '}
             <code>—</code> ranks strictly below <code>F</code> in every sort,
-            rollup, and floor calculation, so removing an <code>F</code> service
-            is always a downgrade.
+            rollup, and floor calculation.
           </li>
           <li>
             <strong>
@@ -164,7 +175,7 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
         </ul>
       </section>
 
-      <section class="web-card spec-card">
+      <section class="spec-section">
         <h2 class="spec-h2">
           5. Weekday Peak vs. Midday &amp; Evening Breakdown
         </h2>
@@ -174,40 +185,36 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
         </p>
         <ul class="spec-list">
           <li>
-            <strong>AM Peak (07:00–09:00):</strong> 120-minute core morning
-            commute window (<code>[420, 540)</code> minutes past midnight).
+            <strong>AM Peak (07:00–09:00):</strong> 120-minute morning commute
+            window (<code>[420, 540)</code>).
           </li>
           <li>
-            <strong>Midday (10:00–15:00):</strong> 300-minute off-peak daytime
-            window (<code>[600, 900)</code>).
+            <strong>Midday (10:00–15:00):</strong> 300-minute daytime window (
+            <code>[600, 900)</code>).
           </li>
           <li>
-            <strong>PM Peak (16:30–18:30):</strong> 120-minute core evening
-            commute window (<code>[990, 1110)</code>).
+            <strong>PM Peak (16:30–18:30):</strong> 120-minute evening commute
+            window (<code>[990, 1110)</code>).
           </li>
           <li>
             <strong>Evening (19:00–23:00):</strong> 240-minute late-evening
-            window (<code>[1140, 1380)</code>) capturing post-peak drop-offs.
+            window (<code>[1140, 1380)</code>).
           </li>
           <li>
-            <strong>Weekend Morning, Daytime &amp; Evening:</strong> Evaluates{' '}
-            <code>Morning (06:00–09:00)</code> (<code>[360, 540)</code>),{' '}
-            <code>Daytime (09:00–18:00)</code> (<code>[540, 1080)</code>), and{' '}
-            <code>Evening (18:00–23:00)</code> (<code>[1080, 1380)</code>) on
-            both Saturday and Sunday.
+            <strong>Weekend Sub-Windows:</strong> Evaluates{' '}
+            <code>Morning (06:00–09:00)</code>,{' '}
+            <code>Daytime (09:00–18:00)</code>, and{' '}
+            <code>Evening (18:00–23:00)</code> on both Saturday and Sunday.
           </li>
           <li>
-            <strong>Window Integral:</strong> Each window uses the exact
-            uniform-arrival quadratic wait integral over fixed bounds{' '}
-            <code>[S, E)</code> against the full 24-hour departure cycle
-            (phase-invariant across clock offsets; zero departures in a window
-            yields <code>—</code>; sub-windows omit the 24/7 <code>★</code>{' '}
-            suffix).
+            <strong>Window Integral:</strong> Exact uniform-arrival quadratic
+            wait integral over fixed bounds <code>[S, E)</code> against the full
+            24-hour departure cycle (zero departures yields <code>—</code>).
           </li>
         </ul>
       </section>
 
-      <section class="web-card spec-card">
+      <section class="spec-section">
         <h2 class="spec-h2">
           6. Model Conventions, Caveats &amp; Primary References
         </h2>
@@ -219,49 +226,38 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
           </code>
           , overnight <code>M</code>-excision, distance-tier bounds,{' '}
           <code>★</code> max-gap limits, hub penalties (
-          <code>{hubPenList}m</code>
-          ), cross-agency discomfort offsets (
+          <code>{hubPenList}m</code>), and cross-agency discomfort offsets (
           <code>
             +{CROSS_AGENCY_PENALTY_MIN.openSameRegion}m/ +
             {CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass}m
           </code>
-          ), diagnostic windows, and UN/LOCODE-inspired city prefixes are
-          WaitGrade Specification v{SPEC_VERSION} conventions built upon
+          ) are WaitGrade Specification v{SPEC_VERSION} conventions built upon
           established transit engineering literature:
         </p>
         <ul class="spec-list">
           <li>
             <strong>Random-arrival wait expectation:</strong>{' '}
-            <code>H_eff = Σ gᵢ² / W = 2 E[wait]</code> follows Welding (1957,{' '}
-            <em>Operational Research Quarterly</em> 8(3):133–142) and Osuna
-            &amp; Newell (1972, <em>Transportation Science</em> 6(1):52–72).
-            Note that random passenger arrivals hold primarily up to ~10–15 min
-            headways (O&rsquo;Flaherty &amp; Mangan 1970; van Oort 2016); above
-            ~15 min riders increasingly time arrivals to schedules, so{' '}
-            <code>H_eff</code> acts as a uniform frequency-convenience index
-            rather than literal expected platform wait.
+            <Fragment set:html={texHeffDef} /> follows Welding (1957) and Osuna
+            &amp; Newell (1972). Above ~15 min headways riders increasingly time
+            arrivals to schedules, so <code>H_eff</code> acts as a uniform
+            frequency-convenience index.
           </li>
           <li>
-            <strong>Frequency bands &amp; transfer friction:</strong> Informed
-            by TRB TCRP Report 100 (TCQSM 2nd Ed.), TCRP Report 165 (TCQSM 3rd
-            Ed.), Walker (<em>Human Transit</em>, 2012), Wardman (2004,{' '}
-            <em>Transportation Research Part A</em>), Abrantes &amp; Wardman
-            (2011), Guo &amp; Wilson (2004), and Iseki &amp; Taylor (2009).
+            <strong>Frequency bands &amp; transfer friction:</strong> TRB TCRP
+            Report 100 (TCQSM 2nd Ed.), TCRP Report 165 (TCQSM 3rd Ed.), Walker
+            (<em>Human Transit</em>, 2012), Wardman (2004), Abrantes &amp;
+            Wardman (2011), Guo &amp; Wilson (2004), and Iseki &amp; Taylor
+            (2009).
           </li>
           <li>
             <strong>Routing, walking &amp; distance geometry:</strong>{' '}
-            Range-RAPTOR transfers follow Delling, Pajor &amp; Werneck (2015,{' '}
-            <em>Transportation Science</em> 49(3):591–604); walking times draw
-            on TRB HCM / FHWA MUTCD design speeds with network circuity (Ballou
-            et al. 2002; Boscoe et al. 2012) over Haversine coordinates (Sinnott
+            Range-RAPTOR (Delling, Pajor &amp; Werneck 2015), TRB HCM / FHWA
+            MUTCD walk speeds, and Haversine great-circle distance (Sinnott
             1984).
           </li>
           <li>
-            <strong>Interpretation boundary:</strong> WaitGrade measures
-            scheduled frequency convenience for riders—never ridership demand,
-            cost-effectiveness, or route viability; low grades highlight
-            underserved timetables, and eliminating service drops a corridor to{' '}
-            <code>—</code> (strictly below <code>F</code>).
+            <strong>Interpretation boundary:</strong>{' '}
+            {INTERPRETATION_BOUNDARY_SENTENCE}
           </li>
           <li>
             <strong>Full bibliography, caveats &amp; agency terms:</strong>{' '}
@@ -273,111 +269,7 @@ const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
         </ul>
       </section>
 
-      <section class="web-card spec-card">
-        <h2 class="spec-h2">7. Two-Layer Entity ID &amp; Alias Standard</h2>
-        <p class="spec-copy spec-copy--mb">
-          To prevent silent URL swaps when agencies rotate upstream GTFS{' '}
-          <code>stop_id</code> values or when multi-script complexes share
-          names, WaitGrade separates immutable identity from human-readable
-          aliases (see ADR 0010):
-        </p>
-        <ul class="spec-list">
-          <li>
-            <strong>Layer 1 (Canonical Identity &amp; Opaque URLs):</strong>{' '}
-            Every metro, agency, line, and station has a 128-bit{' '}
-            <strong>UUIDv4</strong> encoded as 26 lowercase{' '}
-            <strong>Crockford Base32</strong> characters (
-            <code>/^[0-9a-hjkmnp-tv-z]&#123;26&#125;$/</code>) recorded in an
-            append-only registry. Canonical pages use opaque IDs:{' '}
-            <code>/station/:id</code>, <code>/agency/:id</code>,{' '}
-            <code>/line/:id</code>, and <code>/trip/:originId/:destId</code>.
-            Canonical IDs are minted only in the offline compiler; edge runtimes
-            only parse and validate.
-          </li>
-          <li>
-            <strong>Layer 2 (Namespaced Aliases &amp; Redirects):</strong>{' '}
-            Display names, operator/line codes, UN/LOCODE short codes, legacy
-            slugs, and upstream <code>&lt;feedId&gt;:&lt;stopId&gt;</code> keys
-            are stored strictly as namespaced <code>(namespace, value)</code>{' '}
-            aliases pointing to canonical IDs. Legacy page URLs (for example{' '}
-            <code>/station/ussfo-embr</code>, <code>/agency/caltrain</code>, or{' '}
-            <code>/line/caltrain/mainline</code>) return permanent{' '}
-            <code>301</code> redirects to their canonical UUID URLs.
-          </li>
-        </ul>
-      </section>
-
-      <section class="web-card spec-card">
-        <h2 class="spec-h2">8. Public JSON API &amp; Embed Badge Reference</h2>
-        <p class="spec-copy spec-copy--mb">
-          All edge endpoints are CORS-enabled, backed by versioned Cap&rsquo;n
-          Proto schedules evaluated in Rust/WASM, accept both canonical 26-char
-          entity IDs and legacy aliases transparently, and return JSON (with{' '}
-          <code>ETag</code> caching) or vector SVG / PNG badges:
-        </p>
-        <ul class="spec-list">
-          <li>
-            <code>GET /api/v1/health</code> — Worker health, spec version (
-            <code>{SPEC_VERSION}</code>), and R2 availability check.
-          </li>
-          <li>
-            <code>GET /api/v1/stations</code> — Site directory index (
-            <code>stations[]</code> with canonical <code>slug</code>/
-            <code>id</code>, <code>sourceKind</code>, <code>feedStops</code>,{' '}
-            <code>aliases</code>, summary <code>wdGrade</code>/
-            <code>weGrade</code>, plus <code>featuredTrips[]</code>,{' '}
-            <code>feedMeta</code>, and <code>curatedMeta</code>).
-          </li>
-          <li>
-            <code>GET /api/v1/station/:id[?service=&lt;slug&gt;]</code> — Full
-            station hub snapshot (<code>bestByTier</code>,{' '}
-            <code>destinations[]</code>, GTFS-colored{' '}
-            <code>serviceLines[]</code>, <code>sampleDates</code>, and{' '}
-            <code>sourceKind</code>). Accepts canonical station UUIDs or legacy
-            aliases.
-          </li>
-          <li>
-            <code>GET /api/v1/trip/:origin/:dest[?service=&lt;tier&gt;]</code> —
-            Single- or multi-hop trip snapshot (<code>combined</code>,{' '}
-            <code>tiers[]</code>, <code>directOnlySummary</code>,{' '}
-            <code>transferSummary</code>, <code>feedIds[]</code>, and{' '}
-            <code>sourceKind</code>). Accepts canonical station UUIDs or legacy
-            aliases.
-          </li>
-          <li>
-            <code>GET /api/v1/od/:agency/:origin/:dest</code> — Agency-scoped OD
-            lookup supporting canonical IDs, GTFS stop IDs, and crosswalk
-            aliases.
-          </li>
-          <li>
-            <code>GET /api/v1/agencies</code> — Derived agency coverage scopes,
-            canonical <code>entityId</code> values, modes, grade distributions,
-            calendar windows, and pipeline health telemetry (legacy alias:{' '}
-            <code>GET /api/v1/sources</code>).
-          </li>
-          <li>
-            <code>GET /api/v1/agency/:id</code> — Agency-wide line frequency and
-            equity report card accepting either canonical agency UUIDs or legacy
-            feed slugs.
-          </li>
-          <li>
-            <code>GET /api/v1/changes</code> and <code>GET /changes.xml</code> —
-            Rolling 7-day schedule, grade, and network coverage changelog JSON
-            and Atom 1.0 XML feed.
-          </li>
-          <li>
-            <code>GET /badge/station/:id.svg</code>,{' '}
-            <code>/badge/trip/:origin/:dest.svg</code>,{' '}
-            <code>/badge/od/:agency/:origin/:dest.svg</code>, and{' '}
-            <code>/badge/custom.svg</code> — Embeddable WaitGrade SVG badges
-            supporting <code>?service=</code>,{' '}
-            <code>?lockup=right|bottom|stack_right</code>,{' '}
-            <code>?size=micro|compact|standard|hero</code>,{' '}
-            <code>?surface=light|dark</code>, <code>?condense=1|0</code>, and{' '}
-            <code>?width=fixed|slim</code>.
-          </li>
-        </ul>
-      </section>
+      <SpecApiReference />
     </div>
   </div>
 </BaseLayout>

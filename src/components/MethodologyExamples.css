@@ -1,0 +1,112 @@
+/* Co-located styles for MethodologyExamples.astro (steps 4–5 and worked corridor table) */
+
+.about-bar-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.about-split-name,
+.about-bar-title,
+.about-proof-title {
+  color: var(--ink-strong);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.about-split-note,
+.about-proof-avg,
+.about-bar-stats {
+  color: var(--ink-muted);
+  font-size: 0.7813rem;
+}
+
+.about-bar-stats {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.about-proof-pair,
+.about-split-examples {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.about-proof-box,
+.about-split-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-box);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+}
+
+.about-split-card {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  justify-content: space-between;
+}
+
+.about-proof-box--even {
+  border-color: var(--wg-a-border);
+}
+
+.about-proof-box--bunched {
+  border-color: var(--wg-f-border);
+}
+
+.about-proof-math-row {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.about-proof-math--even,
+.about-bar-res {
+  color: var(--wg-a-soft-text);
+  font-weight: 700;
+}
+
+.about-proof-math--bunched,
+.about-bar-res--bad {
+  color: var(--wg-f-soft-text);
+  font-weight: 700;
+}
+
+.about-bar-block {
+  margin-top: 12px;
+}
+
+.about-split-stat {
+  color: var(--ink-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  margin: 4px 0;
+}
+
+.about-drawer-links {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .about-proof-pair,
+  .about-split-examples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

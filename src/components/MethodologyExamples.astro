@@ -1,0 +1,263 @@
+---
+import './MethodologyExamples.css';
+import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
+import {SPEC_VERSION} from '../core/constants.js';
+import {PROOF_AXIS_LABELS} from '../core/methodology-examples.js';
+import {renderGradePairHtml} from '../design-system/grade-tile.js';
+
+export interface ExampleRow {
+  href: string;
+  trip: string;
+  meta: string;
+  wait: string;
+  badge: string;
+}
+
+export interface Props {
+  barEvenSvg: string;
+  barClustSvg: string;
+  dalyWdHEff: number | null;
+  dalySatHEff: number | null;
+  dalySunHEff: number | null;
+  dalySunSumSq: number;
+  dalySunWMin: number;
+  dalyWdGrade: string;
+  dalyWeGrade: string;
+  mlbrWeHEff: number | null;
+  mlbrWeGrade: string;
+  examples: ExampleRow[];
+  feedCount: number;
+}
+
+const {
+  barEvenSvg,
+  barClustSvg,
+  dalyWdHEff,
+  dalySatHEff,
+  dalySunHEff,
+  dalySunSumSq,
+  dalySunWMin,
+  dalyWdGrade,
+  dalyWeGrade,
+  mlbrWeHEff,
+  mlbrWeGrade,
+  examples,
+  feedCount,
+} = Astro.props;
+---
+
+<article class="about-step-card">
+  <div class="about-step-head">
+    <span class="about-step-num">4</span>
+    <div>
+      <h2 class="about-step-title">
+        Weight gaps by how long riders actually wait
+      </h2>
+      <p class="about-step-desc">
+        A gap twice as long is both twice as likely to catch you and twice as
+        long to wait out—so WaitGrade squares every gap, adds them up, and
+        divides by the active day.
+      </p>
+    </div>
+  </div>
+
+  <div class="about-subpanel">
+    <div class="about-proof-pair">
+      <div class="about-proof-box about-proof-box--even">
+        <div class="about-proof-title">Even hour · 2 trains (30m + 30m)</div>
+        <div class="about-proof-math-row">
+          <span class="mono about-proof-math--even">
+            (30² + 30²) ÷ 60 = 30.0m
+          </span>
+          <span class="about-proof-avg">(15.0m avg wait)</span>
+        </div>
+      </div>
+      <div class="about-proof-box about-proof-box--bunched">
+        <div class="about-proof-title">Bunched hour · 2 trains (5m + 55m)</div>
+        <div class="about-proof-math-row">
+          <span class="mono about-proof-math--bunched">
+            (5² + 55²) ÷ 60 = 50.8m
+          </span>
+          <span class="about-proof-avg">(25.4m avg wait)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="about-bar-block">
+      <div class="about-bar-head">
+        <span class="about-bar-title">
+          70 trains · evenly spaced every 15 min
+        </span>
+        <span class="about-bar-stats">
+          <span class="mono">(70 × 15²) ÷ 1,050m =</span>
+          <span class="mono about-bar-res">15.0m</span>
+          <Fragment
+            set:html={renderGradePairHtml({
+              wd: 'B',
+              we: null,
+              only: 'wd',
+              size: 20,
+            })}
+          />
+        </span>
+      </div>
+      <Fragment set:html={barEvenSvg} />
+    </div>
+
+    <div class="about-bar-block">
+      <div class="about-bar-head">
+        <span class="about-bar-title">
+          70 trains · rush-hour bursts + 60m midday gaps
+        </span>
+        <span class="about-bar-stats">
+          <span class="mono">44,100 ÷ 1,050m =</span>
+          <span class="mono about-bar-res--bad">42.0m</span>
+          <Fragment
+            set:html={renderGradePairHtml({
+              wd: 'F',
+              we: null,
+              only: 'wd',
+              size: 20,
+            })}
+          />
+        </span>
+      </div>
+      <Fragment set:html={barClustSvg} />
+      <div class="sched-axis mono" aria-hidden="true">
+        {PROOF_AXIS_LABELS.map((item) => (
+          <span
+            class={
+              item.minor
+                ? 'sched-axis-tick sched-axis-minor'
+                : 'sched-axis-tick'
+            }
+          >
+            {item.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  </div>
+</article>
+
+<article class="about-step-card">
+  <div class="about-step-head">
+    <span class="about-step-num">5</span>
+    <div>
+      <h2 class="about-step-title">
+        Separate weekdays, weekends &amp; zero-service days
+      </h2>
+      <p class="about-step-desc">
+        Weekends report the worse of Saturday and Sunday so Sunday service cuts
+        stay visible. Zero-train days show hatched — strictly below F.
+      </p>
+    </div>
+  </div>
+
+  <div class="about-split-examples">
+    <div class="about-split-card">
+      <div>
+        <div class="about-split-name">Embarcadero → Daly City</div>
+        <div class="mono about-split-stat">
+          Weekday {dalyWdHEff?.toFixed(1)}m · Sat {dalySatHEff?.toFixed(1)}m ·
+          Sun {dalySunHEff?.toFixed(1)}m
+        </div>
+        <div class="about-split-note">
+          Sun {dalySunSumSq.toLocaleString()} ÷ {dalySunWMin.toLocaleString()}m
+          sets Weekend {dalyWeGrade}
+        </div>
+      </div>
+      <Fragment
+        set:html={renderGradePairHtml({
+          wd: dalyWdGrade,
+          we: dalyWeGrade,
+          size: 24,
+        })}
+      />
+    </div>
+
+    <div class="about-split-card">
+      <div>
+        <div class="about-split-name">Millbrae → Broadway*</div>
+        <div class="mono about-split-stat">
+          Weekday 0 trains · Weekend {mlbrWeHEff?.toFixed(1)}m
+        </div>
+        <div class="about-split-note">Zero-train days show hatched —</div>
+      </div>
+      <Fragment
+        set:html={renderGradePairHtml({
+          wd: '—',
+          we: mlbrWeGrade,
+          size: 24,
+        })}
+      />
+    </div>
+  </div>
+</article>
+
+<section class="about-examples-card">
+  <div class="about-examples-head">
+    <h2 class="about-examples-title">Worked real-world examples</h2>
+    <span class="about-examples-sub">
+      Effective spacing (Weekday / Weekend)
+    </span>
+  </div>
+  <div
+    class="table-frame"
+    tabindex="0"
+    role="region"
+    aria-label="Worked real-world corridor examples"
+  >
+    <table class="about-table">
+      <caption class="sr-only">
+        Worked real-world transit corridor effective spacing and WaitGrade
+        examples
+      </caption>
+      <thead>
+        <tr class="about-table-head-row">
+          <th scope="col" class="about-th-dist">
+            CORRIDOR
+          </th>
+          <th scope="col" class="about-th-dist">
+            TIER &amp; OPERATOR
+          </th>
+          <th scope="col" class="about-th-dist">
+            EFF. SPACING
+          </th>
+          <th scope="col" class="about-th-tile--last">
+            GRADE
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {examples.map((ex) => (
+          <tr>
+            <td>
+              <a href={ex.href} class="link about-ex-link">
+                {ex.trip}
+              </a>
+            </td>
+            <td class="about-examples-sub">{ex.meta}</td>
+            <td class="mono about-td-num">{ex.wait}</td>
+            <td class="about-td-num">
+              <Fragment set:html={ex.badge} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="about-boundary-card">
+  <h2 class="about-boundary-heading">Interpretation boundary</h2>
+  <p class="about-boundary-copy">{INTERPRETATION_BOUNDARY_SENTENCE}</p>
+  <div class="about-drawer-links">
+    <a href="/spec" class="link">
+      Full Spec (v{SPEC_VERSION}) <span aria-hidden="true">→</span>
+    </a>
+    <a href="/agencies" class="link">
+      All {feedCount} agencies &amp; citations <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</section>

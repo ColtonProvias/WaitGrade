@@ -58,6 +58,8 @@ const PAGE_CASES: readonly PageVisualCase[] = [
   },
   {name: 'design', path: '/design', waitForSelector: '.bp-preview svg'},
   {name: 'about', path: '/about'},
+  {name: 'methodology', path: '/methodology'},
+  {name: 'terms', path: '/terms'},
   {name: 'spec', path: '/spec'},
   {name: 'not-found', path: '/does-not-exist-404', allowHttp404: true},
 ];

@@ -39,34 +39,6 @@
   margin-bottom: 8px;
 }
 
-.agencies-summary-bar {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: 16px;
-}
-
-.agencies-summary-item {
-  background: var(--color-base-100);
-  border: 1px solid var(--wg-hairline);
-  border-radius: var(--radius-box);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 14px;
-}
-
-.agencies-summary-num {
-  color: var(--color-base-content);
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.agencies-summary-label {
-  color: var(--ink-muted);
-  font-size: 0.75rem;
-}
-
 .agencies-scope-notice {
   background: var(--color-base-100);
   border: 1px solid var(--wg-hairline);
@@ -272,10 +244,6 @@
 }
 
 @media (max-width: 820px) {
-  .agencies-summary-bar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .agencies-card-grid {
     grid-template-columns: minmax(0, 1fr);
   }
