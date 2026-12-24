@@ -6,6 +6,7 @@ import {
 import {canonicalStationHref} from '../core/entity-links.js';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
+import './AgencyStationsTab.css';
 
 /** Minimal station entry passed from the agency Astro route to the Stations tab. */
 export interface AgencyStationRow {

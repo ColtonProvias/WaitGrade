@@ -1,0 +1,109 @@
+/* Responsive and row-column rules for StationLineGroups and StationLineCard */
+
+.sb-stops-head,
+.sb-branch-bar {
+  align-items: center;
+  border-top: 1px solid var(--wg-hairline);
+  color: var(--ink-muted);
+  display: flex;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 16px;
+  justify-content: flex-end;
+  padding: 6px 16px;
+}
+
+.line-col-desktop,
+.sb-branch-cols {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+}
+
+.line-meta-mobile {
+  display: none;
+}
+
+.sb-row-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sb-row-title-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sb-row-dest {
+  color: var(--color-base-content);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.sb-row-sub {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.sb-col-ride,
+.sb-cell-ride {
+  min-width: 56px;
+  text-align: right;
+}
+
+.sb-col-wait,
+.sb-cell-wait {
+  min-width: 140px;
+  text-align: right;
+}
+
+.sb-col-grade {
+  min-width: 96px;
+  text-align: right;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .sb-agency-link,
+  .sb-line-ext-link {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .sb-search-input {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 680px) {
+  .line-col-desktop {
+    display: none;
+  }
+
+  .line-meta-mobile {
+    display: inline;
+  }
+
+  .sb-row-left,
+  .sb-row-content {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .sb-row-right {
+    flex-shrink: 0;
+  }
+
+  .line-table-row {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+}
+
+@media (min-width: 640px) {
+  .sb-line-badge-col {
+    min-width: 68px;
+  }
+}
