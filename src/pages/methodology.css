@@ -184,7 +184,6 @@
 
 .about-corridor-head,
 .about-sched-head,
-.about-bar-head,
 .about-examples-head {
   align-items: baseline;
   display: flex;
@@ -197,10 +196,7 @@
 .about-corridor-link,
 .about-ex-link,
 .about-tier-name,
-.about-split-name,
-.about-bar-title,
-.about-examples-title,
-.about-proof-title {
+.about-examples-title {
   color: var(--ink-strong);
   font-weight: 800;
   text-decoration: none;
@@ -213,19 +209,9 @@
 .about-corridor-meta,
 .about-examples-sub,
 .about-tier-tagline,
-.about-split-note,
-.about-metric-sub,
-.about-proof-avg,
-.about-bar-stats {
+.about-metric-sub {
   color: var(--ink-muted);
   font-size: 0.7813rem;
-}
-
-.about-bar-stats {
-  align-items: center;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .about-tier-grid {
@@ -269,102 +255,14 @@
   color: var(--wg-a-soft-text);
 }
 
-.about-proof-pair,
-.about-split-examples {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .about-tier-link,
-.about-metric-box,
-.about-proof-box,
-.about-split-card {
+.about-metric-box {
   background: var(--bg-subtle);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-box);
   min-width: 0;
   overflow-wrap: anywhere;
   padding: 10px 12px;
-}
-
-.about-split-card {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-  justify-content: space-between;
-}
-
-.about-proof-box--even {
-  border-color: var(--wg-a-border);
-}
-
-.about-proof-box--bunched {
-  border-color: var(--wg-f-border);
-}
-
-.about-proof-math-row {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: space-between;
-  margin-top: 6px;
-}
-
-.about-proof-math--even,
-.about-bar-res {
-  color: var(--wg-a-soft-text);
-  font-weight: 700;
-}
-
-.about-proof-math--bunched,
-.about-bar-res--bad {
-  color: var(--wg-f-soft-text);
-  font-weight: 700;
-}
-
-.about-bar-block {
-  margin-top: 12px;
-}
-
-.about-wd-pill {
-  background: var(--wg-b-bg);
-  border-radius: var(--radius-badge);
-  color: var(--wg-b-fg);
-  display: inline-flex;
-  font-size: 0.7188rem;
-  font-weight: 800;
-  line-height: 1;
-  padding: 4px 7px;
-  white-space: nowrap;
-}
-
-.about-wd-pill--bad {
-  background: var(--wg-f-bg);
-  color: var(--wg-f-fg);
-}
-
-.about-split-stat {
-  color: var(--ink-strong);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  margin: 4px 0;
-}
-
-.about-drawer-links,
-.formula-summary-toggle {
-  align-items: center;
-  display: inline-flex;
-  gap: 4px;
-}
-
-.about-drawer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 12px;
 }
 
 .svg-fluid {
@@ -389,16 +287,17 @@
 }
 
 .formula-summary-toggle {
+  align-items: center;
   color: var(--ink-muted);
+  display: inline-flex;
   font-weight: 700;
+  gap: 4px;
   white-space: nowrap;
 }
 
 @media (max-width: 720px) {
   .about-tier-grid,
-  .about-metrics,
-  .about-proof-pair,
-  .about-split-examples {
+  .about-metrics {
     grid-template-columns: minmax(0, 1fr);
   }
 }
