@@ -66,7 +66,10 @@ Cap'n Proto (`capnp`); and CUE v0.18.0 as `cue` on your `PATH` or at
 the installed `@playwright/test` (`npx playwright install chromium`, which also
 installs the headless shell). `npm run verify:e2e` uses Python Playwright with
 its own Chromium (`pip install playwright`, then `playwright install chromium`,
-ideally in a virtual environment).
+ideally in a virtual environment). CI also checks Rust dependency licenses with
+`cargo deny check licenses` (configured in `deny.toml`); to run it locally,
+install `cargo-deny` (`cargo install --locked cargo-deny` or
+`brew install cargo-deny`).
 
 ```bash
 npm install                     # Install dependencies
