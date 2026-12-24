@@ -361,7 +361,12 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
       ).toBe(true);
 
       for (const s of index.stations) {
-        expect(s.code).toMatch(/^[A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+$/);
+        // Newly minted stations without a legacy UnlocodeStation alias fall back
+        // to an 8-char uppercase Crockford Base32 entity-ID prefix in
+        // tools/gtfs-compiler/src/registry.rs (`display_code_for_station`).
+        expect(s.code).toMatch(
+          /^([A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+|[0-9A-HJKMNP-TV-Z]{8})$/,
+        );
         if (s.city === 'United States') {
           expect(s.citySlug).toBe('');
         } else {
@@ -376,16 +381,9 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
         } else {
           expect(s.feeds?.length ?? 0).toBeGreaterThan(0);
           for (const feedId of s.feeds ?? []) {
-            expect(
-              existsSync(
-                join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule.capnp.bin`),
-              ),
-            ).toBe(true);
-            expect(
-              existsSync(
-                join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule.json`),
-              ),
-            ).toBe(false);
+            const p = join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule`);
+            expect(existsSync(`${p}.capnp.bin`)).toBe(true);
+            expect(existsSync(`${p}.json`)).toBe(false);
           }
         }
       }
