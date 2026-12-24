@@ -548,6 +548,9 @@ jobs:
           '
           npx cf deploy --prebuilt --dry-run
 
+      - name: Check WASM and Worker bundle size budgets
+        run: npm run bundle:check
+
       - name: Install Playwright & run Chromium E2E suite
         run: |
           python3 -m venv /tmp/pw-venv
