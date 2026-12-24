@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use capnp::message::ReaderOptions;
 use capnp::serialize;
 
+use crate::capnp_text::text_or_none;
 use crate::headway::js_round;
 use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
 use crate::service_lines::{hub_transfer_penalty_min, normalized_service_from_record};
@@ -937,6 +938,9 @@ impl LoadedShard {
         total
     }
 
+    // `from_bytes` runs every read below on these same immutable words with the same
+    // reader options and rejects the shard if any fails, so these expects cannot fire.
+    #[allow(clippy::expect_used)]
     pub fn with_view<F, R>(&self, f: F) -> R
     where
         F: FnOnce(&ShardView<'_>) -> R,
@@ -992,20 +996,22 @@ impl LoadedShard {
     }
 
     pub fn to_owned_shard(&self) -> Result<FeedScheduleShard, String> {
-        Ok(self.with_view(|view| {
+        self.with_view(|view| {
             let mut stops = Vec::with_capacity(view.num_stops());
             for i in 0..view.num_stops() {
                 let s = view.stop(i);
-                let code = s
-                    .get_code()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .and_then(opt_non_empty);
+                let code = text_or_none(s.get_code()).and_then(opt_non_empty);
                 stops.push(FeedStopRecord {
-                    id: s.get_id().unwrap().to_str().unwrap().to_string(),
+                    id: text_or_none(s.get_id())
+                        .ok_or("invalid stop id")?
+                        .to_string(),
                     code,
-                    slug: s.get_slug().unwrap().to_str().unwrap().to_string(),
-                    name: s.get_name().unwrap().to_str().unwrap().to_string(),
+                    slug: text_or_none(s.get_slug())
+                        .ok_or("invalid stop slug")?
+                        .to_string(),
+                    name: text_or_none(s.get_name())
+                        .ok_or("invalid stop name")?
+                        .to_string(),
                     lat: s.get_lat_e5() as f64 / 100_000.0,
                     lon: s.get_lon_e5() as f64 / 100_000.0,
                     tz_offset_min: view.stop_tz_offset_min(i),
@@ -1015,53 +1021,27 @@ impl LoadedShard {
             let mut routes = Vec::with_capacity(view.num_routes());
             for i in 0..view.num_routes() {
                 let r = view.route(i as u32);
-                let skey = r
-                    .get_service_key()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .and_then(opt_non_empty);
-                let dsn = r
-                    .get_display_short_name()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .and_then(opt_non_empty);
-                let dln = r
-                    .get_display_long_name()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .and_then(opt_non_empty);
-                let color = r
-                    .get_color()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .and_then(opt_non_empty);
-                let tcolor = r
-                    .get_text_color()
-                    .ok()
-                    .and_then(|t| t.to_str().ok())
-                    .and_then(opt_non_empty);
+                let skey = text_or_none(r.get_service_key()).and_then(opt_non_empty);
+                let dsn = text_or_none(r.get_display_short_name()).and_then(opt_non_empty);
+                let dln = text_or_none(r.get_display_long_name()).and_then(opt_non_empty);
+                let color = text_or_none(r.get_color()).and_then(opt_non_empty);
+                let tcolor = text_or_none(r.get_text_color()).and_then(opt_non_empty);
                 let srank = r.get_sort_rank();
                 let has_v2 = color.is_some() || skey.is_some() || dsn.is_some();
                 routes.push(FeedRouteRecord {
-                    id: r.get_id().unwrap().to_str().unwrap().to_string(),
-                    short_name: r.get_short_name().unwrap().to_str().unwrap().to_string(),
-                    long_name: r.get_long_name().unwrap().to_str().unwrap().to_string(),
-                    mode: ModeCode::from_capnp(r.get_mode().unwrap()),
-                    tier_slug: r
-                        .get_tier_slug()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .and_then(opt_non_empty),
-                    tier_name: r
-                        .get_tier_name()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .and_then(opt_non_empty),
-                    tier_tagline: r
-                        .get_tier_tagline()
-                        .ok()
-                        .and_then(|t| t.to_str().ok())
-                        .and_then(opt_non_empty),
+                    id: text_or_none(r.get_id())
+                        .ok_or("invalid route id")?
+                        .to_string(),
+                    short_name: text_or_none(r.get_short_name())
+                        .ok_or("invalid route")?
+                        .to_string(),
+                    long_name: text_or_none(r.get_long_name())
+                        .ok_or("invalid route")?
+                        .to_string(),
+                    mode: ModeCode::from_capnp(r.get_mode().map_err(|_| "invalid route mode")?),
+                    tier_slug: text_or_none(r.get_tier_slug()).and_then(opt_non_empty),
+                    tier_name: text_or_none(r.get_tier_name()).and_then(opt_non_empty),
+                    tier_tagline: text_or_none(r.get_tier_tagline()).and_then(opt_non_empty),
                     service_key: skey,
                     display_short_name: dsn,
                     display_long_name: dln,
@@ -1130,7 +1110,7 @@ impl LoadedShard {
                 out
             };
 
-            FeedScheduleShard {
+            Ok(FeedScheduleShard {
                 feed_id: self.feed_id.clone(),
                 name: self.name.clone(),
                 default_mode: self.default_mode,
@@ -1150,8 +1130,8 @@ impl LoadedShard {
                 weekday: decode_day(DayKind::Weekday),
                 saturday: decode_day(DayKind::Saturday),
                 sunday: decode_day(DayKind::Sunday),
-            }
-        }))
+            })
+        })
     }
 }
 
