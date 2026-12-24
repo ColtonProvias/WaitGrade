@@ -1521,7 +1521,8 @@ def verify_mobile_and_forced_colors(
         if route == "/station/ussfo-mlbr":
             hc_page.locator("button.sb-line-head-btn").first.click()
             hc_page.wait_for_selector(".sb-current-row", timeout=10000)
-        if route == "/agencies":
+        if route == "/agency/caltrain":
+            hc_page.locator(".ag-kpi-disclosure > summary").click()
             bar_border = hc_page.evaluate(
                 """() => {
                     const seg = document.querySelector('.agency-grade-seg');
