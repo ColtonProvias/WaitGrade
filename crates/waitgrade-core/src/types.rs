@@ -214,7 +214,7 @@ pub struct Itinerary {
     pub dep_min: f64,
     pub arr_min: f64,
     pub is_direct: bool,
-    pub route_idx: Option<u16>,
+    pub route_idx: Option<u32>,
     pub service_tier: Option<String>,
     pub transfer_penalty_min: Option<f64>,
 }
@@ -579,8 +579,8 @@ pub struct FeedRouteRecord {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct CompactTripTuple {
-    pub route_idx: u16,
-    pub pattern_idx: u16,
+    pub route_idx: u32,
+    pub pattern_idx: u32,
     pub dep_off_idx: u32,
     pub t0: f64,
     pub arr_off_idx: Option<u32>,
@@ -611,10 +611,10 @@ impl<'de> Visitor<'de> for CompactTripTupleVisitor {
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let route_idx: u16 = seq
+        let route_idx: u32 = seq
             .next_element()?
             .ok_or_else(|| de::Error::invalid_length(0, &self))?;
-        let pattern_idx: u16 = seq
+        let pattern_idx: u32 = seq
             .next_element()?
             .ok_or_else(|| de::Error::invalid_length(1, &self))?;
         let dep_off_idx: u32 = seq

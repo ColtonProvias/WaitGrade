@@ -12,7 +12,7 @@ use crate::types::{
 };
 
 pub const SAME_ARR_OFFSET_SENTINEL: u32 = u32::MAX;
-pub const SHARD_SCHEMA_VERSION: u16 = 2;
+pub const SHARD_SCHEMA_VERSION: u16 = 3;
 /// Pattern stop flag bit indicating boarding is prohibited (`pickup_type == 1`).
 pub const STOP_FLAG_NO_PICKUP: u8 = 1 << 0;
 /// Pattern stop flag bit indicating alighting is prohibited (`drop_off_type == 1`).
@@ -109,9 +109,9 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
             let mut stop_cursor: u32 = 0;
             for pat in &shard.patterns {
                 for &s_idx in pat {
-                    let s_u16 = u16::try_from(s_idx)
-                        .map_err(|_| "stop index exceeds u16 in patternStops")?;
-                    pat_stops.set(stop_cursor, s_u16);
+                    let s_u32 = u32::try_from(s_idx)
+                        .map_err(|_| "stop index exceeds u32 in patternStops")?;
+                    pat_stops.set(stop_cursor, s_u32);
                     stop_cursor += 1;
                 }
             }
@@ -258,7 +258,7 @@ pub struct ShardView<'a> {
     stops: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::stop_record::Owned>,
     routes: capnp::struct_list::Reader<'a, crate::schedule_shard_capnp::route_record::Owned>,
     pat_starts: capnp::primitive_list::Reader<'a, u32>,
-    pat_stops: capnp::primitive_list::Reader<'a, u16>,
+    pat_stops: capnp::primitive_list::Reader<'a, u32>,
     pat_stop_flags: Option<capnp::primitive_list::Reader<'a, u8>>,
     off_starts: capnp::primitive_list::Reader<'a, u32>,
     off_vals: OffsetValuesRef<'a>,
@@ -304,8 +304,8 @@ impl<'a> ShardView<'a> {
     }
 
     #[inline]
-    pub fn route(&self, idx: u16) -> crate::schedule_shard_capnp::route_record::Reader<'a> {
-        self.routes.get(idx as u32)
+    pub fn route(&self, idx: u32) -> crate::schedule_shard_capnp::route_record::Reader<'a> {
+        self.routes.get(idx)
     }
 
     #[inline]
@@ -496,7 +496,7 @@ impl LoadedShard {
             .map_err(|e| format!("failed to read root FeedScheduleShard: {e}"))?;
 
         let version = root.get_schema_version();
-        if version != 1 && version != SHARD_SCHEMA_VERSION {
+        if version != SHARD_SCHEMA_VERSION {
             return Err(format!("unsupported shard schemaVersion {version}"));
         }
 
@@ -1014,7 +1014,7 @@ impl LoadedShard {
 
             let mut routes = Vec::with_capacity(view.num_routes());
             for i in 0..view.num_routes() {
-                let r = view.route(i as u16);
+                let r = view.route(i as u32);
                 let skey = r
                     .get_service_key()
                     .ok()

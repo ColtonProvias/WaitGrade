@@ -394,7 +394,7 @@ pub fn evaluate_agency_reports_from_shard(
         let mut route_norms: Vec<(NormalizedFeedService, ModeCode)> =
             Vec::with_capacity(view.num_routes());
         for r_idx in 0..view.num_routes() {
-            let r = view.route(r_idx as u16);
+            let r = view.route(r_idx as u32);
             let rid = r.get_id().ok().and_then(|t| t.to_str().ok()).unwrap_or("");
             let rsn = r
                 .get_short_name()
@@ -457,7 +457,7 @@ pub fn evaluate_agency_reports_from_shard(
 
         struct ServiceGroup {
             key: String,
-            route_trip_counts: HashMap<u16, (usize, usize)>,
+            route_trip_counts: HashMap<u32, (usize, usize)>,
             by_pat: IndexMap<usize, PatternTripBucket>,
         }
 
@@ -524,7 +524,7 @@ pub fn evaluate_agency_reports_from_shard(
 
         let mut raw_lines = Vec::<RawLineItem>::new();
         for grp in service_groups.into_values() {
-            let mut best_route: Option<(u16, usize, usize, u16)> = None;
+            let mut best_route: Option<(u32, usize, usize, u16)> = None;
             let mut total_trips = 0usize;
             for (&r_idx, &(tot, wd)) in &grp.route_trip_counts {
                 total_trips += tot;
