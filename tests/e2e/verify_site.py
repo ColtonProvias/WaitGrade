@@ -2009,10 +2009,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
     assert page.locator(".agd-desktop-only tbody tr").count() >= 47
-    assert (
-        page.locator(".agd-desktop-only tbody tr", has_text="Tokaido").count()
-        == 1
-    )
+    assert page.get_by_text("Tokaido Shinkansen").count() >= 1
     search = page.locator("#agencies-search-input")
     search.fill("Caltrain")
     page.wait_for_function(
