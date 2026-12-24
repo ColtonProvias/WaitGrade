@@ -1,14 +1,39 @@
 import {scoreStationSearch} from '../core/search.js';
-import type {GeoPlaceEntry} from '../core/types.js';
+import type {DisplayGrade, GeoPlaceEntry, RegionId} from '../core/types.js';
 import {type LookupStationOption, quantizeCoord} from './client-index.js';
 
-/** Featured origin/destination example links shown in the hero lookup widget. */
+/** Pre-built origin/destination corridor link used to prioritize featured trip pairs. */
+export interface LookupTripPair {
+  readonly originSlug: string;
+  readonly destSlug: string;
+  readonly originName?: string;
+  readonly destName?: string;
+  readonly wdGrade?: DisplayGrade;
+  readonly weGrade?: DisplayGrade;
+  readonly region?: RegionId;
+}
+
+/** Discriminated option union rendered by the unified `Station or place` combobox. */
+export type UnifiedLookupOption =
+  | {readonly kind: 'station'; readonly station: LookupStationOption}
+  | {readonly kind: 'place'; readonly place: GeoPlaceEntry};
+
+/** Returns a stable React/Preact key for a unified station-or-place option. */
+export function getUnifiedOptionKey(opt: UnifiedLookupOption): string {
+  if (opt.kind === 'station') {
+    return `st:${opt.station.slug}`;
+  }
+  const p = opt.place;
+  return `pl:${p.region}:${p.kind}:${p.key}:${p.label}`;
+}
+
+/** Featured origin/destination example links shown when no graded trips are available. */
 export const HERO_EXAMPLES: ReadonlyArray<{
   readonly label: string;
   readonly originSlug: string;
   readonly destSlug: string;
-  readonly wdGrade: string;
-  readonly weGrade: string;
+  readonly wdGrade: DisplayGrade;
+  readonly weGrade: DisplayGrade;
 }> = [
   {
     label: 'NYC: Times Sq → Union Sq',
@@ -40,7 +65,7 @@ export const HERO_EXAMPLES: ReadonlyArray<{
   },
 ];
 
-/** Featured postal-code example links shown in the Near Me tab. */
+/** Featured postal-code example links shown in the Near Me surface. */
 export const NEAR_EXAMPLES: ReadonlyArray<{
   readonly label: string;
   readonly href: string;

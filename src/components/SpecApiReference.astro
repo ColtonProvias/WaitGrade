@@ -1,0 +1,89 @@
+---
+import {SPEC_VERSION} from '../core/constants.js';
+---
+
+<section class="spec-section">
+  <h2 class="spec-h2">7. Two-Layer Entity ID &amp; Alias Standard</h2>
+  <p class="spec-copy">
+    WaitGrade separates immutable identity from human-readable aliases (ADR
+    0010):
+  </p>
+  <ul class="spec-list">
+    <li>
+      <strong>Layer 1 (Canonical Identity &amp; Opaque URLs):</strong> 128-bit{' '}
+      <strong>UUIDv4</strong> encoded as 26 lowercase{' '}
+      <strong>Crockford Base32</strong> characters (
+      <code>/^[0-9a-hjkmnp-tv-z]&#123;26&#125;$/</code>) minted only in the
+      offline compiler. Canonical pages: <code>/station/:id</code>,{' '}
+      <code>/agency/:id</code>, <code>/line/:id</code>, and{' '}
+      <code>/trip/:originId/:destId</code>.
+    </li>
+    <li>
+      <strong>Layer 2 (Namespaced Aliases &amp; Redirects):</strong> Display
+      names, operator/line codes, UN/LOCODE short codes, legacy slugs, and
+      upstream <code>&lt;feedId&gt;:&lt;stopId&gt;</code> keys resolve to
+      canonical IDs; legacy page URLs return permanent <code>301</code>{' '}
+      redirects.
+    </li>
+  </ul>
+</section>
+
+<section class="spec-section">
+  <h2 class="spec-h2">8. Public JSON API &amp; Embed Badge Reference</h2>
+  <p class="spec-copy">
+    Edge endpoints are CORS-enabled, backed by versioned Cap&rsquo;n Proto
+    schedules evaluated in Rust/WASM, accept canonical 26-char entity IDs or
+    legacy aliases, and return JSON (with <code>ETag</code> caching) or SVG /
+    PNG badges:
+  </p>
+  <ul class="spec-list">
+    <li>
+      <code>GET /api/v1/health</code> — Worker health, spec version (
+      <code>{SPEC_VERSION}</code>), and R2 availability check.
+    </li>
+    <li>
+      <code>GET /api/v1/stations</code> — Site directory index with canonical{' '}
+      <code>slug</code>/<code>id</code>, aliases, grades,{' '}
+      <code>featuredTrips[]</code>, <code>feedMeta</code>, and{' '}
+      <code>curatedMeta</code>.
+    </li>
+    <li>
+      <code>GET /api/v1/station/:id[?service=&lt;slug&gt;]</code> — Full station
+      hub snapshot (<code>bestByTier</code>, <code>destinations[]</code>,{' '}
+      <code>serviceLines[]</code>, <code>sampleDates</code>).
+    </li>
+    <li>
+      <code>GET /api/v1/trip/:origin/:dest[?service=&lt;tier&gt;]</code> —
+      Single- or multi-hop trip snapshot (<code>combined</code>,{' '}
+      <code>tiers[]</code>, <code>directOnlySummary</code>,{' '}
+      <code>transferSummary</code>, <code>feedIds[]</code>).
+    </li>
+    <li>
+      <code>GET /api/v1/od/:agency/:origin/:dest</code> — Agency-scoped OD
+      lookup.
+    </li>
+    <li>
+      <code>GET /api/v1/agencies</code> — Derived agency coverage scopes,
+      canonical <code>entityId</code> values, modes, grade distributions, and
+      telemetry (legacy alias: <code>GET /api/v1/sources</code>).
+    </li>
+    <li>
+      <code>GET /api/v1/agency/:id</code> — Agency-wide line frequency report.
+    </li>
+    <li>
+      <code>GET /api/v1/changes</code> and <code>GET /changes.xml</code> —
+      Rolling 7-day changelog JSON and Atom 1.0 XML feed.
+    </li>
+    <li>
+      <code>GET /badge/station/:id.svg</code>,{' '}
+      <code>/badge/trip/:origin/:dest.svg</code>,{' '}
+      <code>/badge/od/:agency/:origin/:dest.svg</code>, and{' '}
+      <code>/badge/custom.svg</code> — Embeddable WaitGrade SVG badges
+      supporting <code>?service=</code>,{' '}
+      <code>?lockup=right|bottom|stack_right</code>,{' '}
+      <code>?size=micro|compact|standard|hero</code>,{' '}
+      <code>?surface=light|dark</code>, <code>?condense=1|0</code>, and{' '}
+      <code>?width=fixed|slim</code>.
+    </li>
+  </ul>
+</section>

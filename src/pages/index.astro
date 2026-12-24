@@ -4,14 +4,12 @@ import {TripLookup} from '../islands/TripLookup.tsx';
 import {WatchlistStrip} from '../islands/WatchlistStrip.tsx';
 import {toLookupStationOption} from '../islands/client-index.js';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import {formatDateYmd} from '../core/agency-freshness.js';
-import {getChangelogData, getSiteIndex} from '../data/local.js';
+import {getSiteIndex} from '../data/local.js';
 import {GRADE_META} from '../design-system/tokens.js';
 
 export const prerender = true;
 
 const index = getSiteIndex();
-const changelog = getChangelogData();
 const featuredStations = index.stations.filter((s) => s.isFeatured);
 const lookupStations = (
   featuredStations.length > 0 ? featuredStations : index.stations
@@ -19,23 +17,19 @@ const lookupStations = (
 const lookupTrips = index.featuredTrips.map((t) => ({
   originSlug: t.originSlug,
   destSlug: t.destSlug,
+  originName: t.originName,
+  destName: t.destName,
   wdGrade: t.wdGrade,
   weGrade: t.weGrade,
+  ...(t.region ? {region: t.region} : {}),
 }));
 
 const scaleGrades = ['A', 'B', 'C', 'D', 'F', '—'] as const;
-const verifiedDate = formatDateYmd(changelog.lastCheckedAt);
-const gradeChangesThisWeek =
-  changelog.summary.upgrades + changelog.summary.downgrades;
-const freshnessPulseText =
-  gradeChangesThisWeek > 0
-    ? `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} agency schedules · ${gradeChangesThisWeek} grade ${gradeChangesThisWeek === 1 ? 'change' : 'changes'} this week`
-    : `Verified ${verifiedDate} · ${changelog.feedsCheckedCount} agency schedules · No major grade changes this week`;
 ---
 
 <BaseLayout
   title="WaitGrade — How convenient is your transit trip?"
-  description={`Enter any two stations across North American metros (${changelog.feedsCheckedCount} published transit schedules), Amtrak, and Shinkansen for an honest A–F wait-time grade across fixed-route rail, metro, light rail, rapid bus, and ferry.`}
+  description="Honest A–F wait grades for rail, metro, light rail, rapid bus, and ferry schedules."
   activeNav="home"
 >
   <script is:inline slot="head">
@@ -80,11 +74,8 @@ const freshnessPulseText =
     <div class="container-hero">
       <h1 class="hero-title">How convenient is your transit trip?</h1>
       <p class="hero-subtitle">
-        Honest A–F wait grades across North American metros (
-        <a href="/agencies" class="link">
-          {changelog.feedsCheckedCount} agency schedules
-        </a>
-        ), Amtrak &amp; Shinkansen — excluding local buses.
+        Honest A–F wait grades for rail, metro, light rail, rapid bus, and ferry
+        schedules.
       </p>
 
       <h2 class="sr-only">Trip and station lookup</h2>
@@ -346,11 +337,6 @@ const freshnessPulseText =
         Grades score effective wait spacing over an 18-hour day—penalizing wide
         gaps, not just averages. Underline marks 24/7 routes; — marks days with
         no scheduled service (strictly below F).
-      </p>
-      <p class="scale-freshness">
-        <a href="/changes" class="link scale-freshness-link">
-          {freshnessPulseText} <span aria-hidden="true">→</span>
-        </a>
       </p>
     </div>
   </section>

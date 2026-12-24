@@ -1,0 +1,202 @@
+import {getSiteIndex, getTripSnapshot} from '../data/local.js';
+import {resolveStationInIndex} from '../data/edge-aliases.js';
+import {renderBadgeHtml} from '../design-system/badge.js';
+import {renderGradeTileHtml} from '../design-system/grade-tile.js';
+import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
+import {transitFirstLast} from '../design-system/tokens.js';
+import {TIER_ORDER, TIER_THRESHOLDS} from './tiers.js';
+import type {TripSnapshot} from './types.js';
+
+/** Formats minutes as `Xh YYm`. */
+export function fmtHm(mins: number): string {
+  const m = Math.max(0, Math.round(mins));
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
+/** Formats effective headway minutes or `'0'` when null. */
+export function fmtWait(h: number | null): string {
+  return h === null ? '0' : `${h.toFixed(1)}m`;
+}
+
+/** Renders a mini A–F grade tile using the grade-tile primitive. */
+export function miniGradeTile(grade: 'A' | 'B' | 'C' | 'D' | 'F'): string {
+  return renderGradeTileHtml(grade, {size: 20});
+}
+
+/** Builds the distance-tier threshold table rows for `/methodology`. */
+export function buildTierRows() {
+  return TIER_ORDER.map((t) => {
+    const s = TIER_THRESHOLDS[t];
+    const b = s.bounds;
+    const dist = Number.isFinite(s.maxKm)
+      ? s.minKm === 0
+        ? `< ${s.maxKm} km`
+        : `${s.minKm}–${s.maxKm} km`
+      : `> ${s.minKm} km`;
+    return {
+      name: t,
+      dist,
+      a: `≤ ${b[0][0]}m`,
+      b: `≤ ${b[1][0]}m`,
+      c: `≤ ${b[2][0]}m`,
+      d: `≤ ${b[3][0]}m`,
+      f: `> ${b[3][0]}m`,
+    };
+  });
+}
+
+function buildEvenVsBunchedSvgs() {
+  const evenDeps = Array.from({length: 70}, (_, i) => 360 + 15 * i);
+  const clustDeps = [
+    ...Array.from({length: 30}, (_, i) => 360 + 6 * i),
+    ...Array.from({length: 6}, (_, i) => 600 + 60 * i),
+    ...Array.from({length: 30}, (_, i) => 960 + 6 * i),
+    ...Array.from({length: 4}, (_, i) => 1200 + 60 * i),
+  ];
+  const svgW = 740;
+  const xPos = (m: number) => 8 + ((m - 345) / (1410 - 345)) * (svgW - 16);
+
+  const evenTicks = evenDeps
+    .map(
+      (m) =>
+        `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="var(--wg-b-bg)" stroke-width="2.1"/>`,
+    )
+    .join('');
+  const clustTicks = clustDeps
+    .map(
+      (m) =>
+        `<line x1="${xPos(m).toFixed(1)}" y1="4" x2="${xPos(m).toFixed(1)}" y2="24" stroke="var(--wg-f-bg)" stroke-width="2.1"/>`,
+    )
+    .join('');
+
+  const barEvenSvg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains evenly spaced every 15 minutes from 06:00 to 23:30">` +
+    `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="var(--bg-subtle)" stroke="var(--border-light)" stroke-width="1.2"/>` +
+    `${evenTicks}</svg>`;
+
+  const barClustSvg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="28" viewBox="0 0 ${svgW} 28" class="svg-fluid" role="img" aria-label="70 trains bunched in rush hours with 60-minute midday and late-evening gaps">` +
+    `<rect x="2" y="2" width="${svgW - 4}" height="24" rx="4" fill="var(--bg-subtle)" stroke="var(--border-light)" stroke-width="1.2"/>` +
+    `<rect x="${xPos(600).toFixed(1)}" y="3" width="${(xPos(960) - xPos(600)).toFixed(1)}" height="22" fill="var(--wg-f-soft)"/>` +
+    `<rect x="${xPos(1200).toFixed(1)}" y="3" width="${(xPos(1380) - xPos(1200)).toFixed(1)}" height="22" fill="var(--wg-f-soft)"/>` +
+    `${clustTicks}</svg>`;
+
+  return {barEvenSvg, barClustSvg};
+}
+
+function exampleRow(
+  t: TripSnapshot,
+  trip: string,
+  meta: string,
+  wait = `${fmtWait(t.combined.summary.weekdayHEff)} / ${fmtWait(t.combined.summary.weekendHEff)}`,
+  condense = false,
+) {
+  return {
+    href: `/trip/${t.originSlug}/${t.destSlug}`,
+    trip,
+    meta: `${Math.round(t.distanceKm)} km · ${meta}`,
+    wait,
+    badge: renderBadgeHtml({
+      wd: t.combined.summary.weekdayGrade,
+      we: t.combined.summary.weekendGrade,
+      size: 'compact',
+      lockup: 'none',
+      ...(condense ? {condense: true} : {}),
+    }),
+  };
+}
+
+/** Hour ticks displayed beneath the BART active-service schedule bar. */
+export const SCHED_AXIS_HOURS = [0, 3, 6, 9, 12, 15, 18, 21, 24] as const;
+
+/** Axis tick labels displayed beneath the 70-train even vs. bunched SVG proof. */
+export const PROOF_AXIS_LABELS: ReadonlyArray<{label: string; minor: boolean}> =
+  [
+    ['06:00', false],
+    ['09:00', true],
+    ['12:00', false],
+    ['15:00', true],
+    ['18:00', false],
+    ['21:00', true],
+    ['23:30', false],
+  ].map(([label, minor]) => ({label: String(label), minor: Boolean(minor)}));
+
+/** Loads all live trip snapshots and SVG proofs rendered on `/methodology`. */
+export function loadMethodologyData() {
+  const siteIndex = getSiteIndex();
+  const requireTrip = (origin: string, dest: string): TripSnapshot => {
+    const originSlug = resolveStationInIndex(siteIndex, origin)?.slug ?? origin;
+    const destSlug = resolveStationInIndex(siteIndex, dest)?.slug ?? dest;
+    const trip = getTripSnapshot(originSlug, destSlug);
+    if (!trip) {
+      throw new Error(
+        `Missing trip snapshot ${origin} (${originSlug}) -> ${dest} (${destSlug})`,
+      );
+    }
+    return trip;
+  };
+
+  const dalyTrip = requireTrip('ussfo-embr', 'ussfo-daly');
+  const tokyoTrip = requireTrip('jptyo-tyo', 'jposa-sos');
+  const mlbrEmbr = requireTrip('ussfo-mlbr', 'ussfo-embr');
+  const nypPhl = requireTrip('usnyc-nyp', 'usphl-phl');
+  const mlbrPalo = requireTrip('ussfo-mlbr', 'ussjc-pao');
+  const mlbrBway = requireTrip('ussfo-mlbr', 'ussfo-bway');
+
+  const wdDaly = dalyTrip.combined.weekday;
+  const satDaly = dalyTrip.combined.saturday;
+  const sunDaly = dalyTrip.combined.sunday;
+  const spanDaly = transitFirstLast(wdDaly.departuresMod1440) ?? [
+    '05:05',
+    '01:10',
+  ];
+  const sunSpanDaly = transitFirstLast(sunDaly.departuresMod1440) ?? [
+    '08:05',
+    '01:10',
+  ];
+  const bartSchedSvg = riderScheduleBarSvg(wdDaly.departuresMod1440, {
+    color: 'var(--wg-b-bg)',
+    tier: dalyTrip.tier,
+    uid: 'about_bart',
+    hideAxis: true,
+  });
+
+  const {barEvenSvg, barClustSvg} = buildEvenVsBunchedSvgs();
+  const examples = [
+    exampleRow(
+      tokyoTrip,
+      'Tokyo → Shin-Osaka',
+      'Inter-City',
+      `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
+      true,
+    ),
+    exampleRow(dalyTrip, 'Embarcadero → Daly City', 'Urban'),
+    exampleRow(mlbrEmbr, 'Millbrae → SF Embarcadero', 'Regional'),
+    exampleRow(nypPhl, 'NY Moynihan → Philadelphia', 'Inter-City'),
+    exampleRow(mlbrPalo, 'Millbrae → Palo Alto', 'Regional'),
+    exampleRow(
+      mlbrBway,
+      'Millbrae → Broadway*',
+      'Urban',
+      `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
+    ),
+  ];
+
+  return {
+    feedCount: Object.keys(siteIndex.feedMeta ?? {}).length,
+    dalyTrip,
+    tokyoTrip,
+    mlbrBway,
+    tokyoHref: `/trip/${tokyoTrip.originSlug}/${tokyoTrip.destSlug}`,
+    wdDaly,
+    satDaly,
+    sunDaly,
+    spanDaly,
+    sunSpanDaly,
+    bartSchedSvg,
+    barEvenSvg,
+    barClustSvg,
+    tierRows: buildTierRows(),
+    examples,
+  };
+}

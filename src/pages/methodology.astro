@@ -1,0 +1,352 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import './methodology.css';
+import MethodologyExamples from '../components/MethodologyExamples.astro';
+import {
+  SCHED_AXIS_HOURS,
+  fmtHm,
+  loadMethodologyData,
+  miniGradeTile,
+} from '../core/methodology-examples.js';
+import {renderBadgeHtml} from '../design-system/badge.js';
+
+export const prerender = true;
+const {
+  feedCount,
+  dalyTrip,
+  tokyoTrip,
+  mlbrBway,
+  tokyoHref,
+  wdDaly,
+  satDaly,
+  sunDaly,
+  spanDaly,
+  sunSpanDaly,
+  bartSchedSvg,
+  barEvenSvg,
+  barClustSvg,
+  tierRows,
+  examples,
+} = loadMethodologyData();
+---
+
+<BaseLayout
+  title="Methodology — How WaitGrade Scores Transit Frequency"
+  description="Follow five linear steps with worked arithmetic to see how WaitGrade turns real rail and transit timetables into an honest A–F convenience grade."
+  activeNav="none"
+>
+  <div class="methodology-page">
+    <div class="methodology-inner">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">Methodology</span>
+      </nav>
+
+      <header>
+        <div class="methodology-kicker">METHODOLOGY</div>
+        <h1 class="methodology-title">
+          How WaitGrade turns a schedule into an A–F grade.
+        </h1>
+        <p class="methodology-subtitle">
+          Follow the five steps below—with real worked numbers at each step—to
+          see how any published timetable becomes one clear convenience grade
+          for weekdays and weekends.
+        </p>
+      </header>
+
+      <div class="about-steps">
+        <article class="about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">1</span>
+            <div>
+              <h2 class="about-step-title">
+                Measure trip distance to set the scale
+              </h2>
+              <p class="about-step-desc">
+                Longer trips allow slightly longer waits. Cutoffs use physical
+                route distance—not travel time—so faster trains are never
+                penalized and slower fare tiers share the same yardstick.
+              </p>
+            </div>
+          </div>
+
+          <div
+            class="table-frame"
+            tabindex="0"
+            role="region"
+            aria-label="WaitGrade distance tier thresholds"
+          >
+            <table class="about-table">
+              <caption class="sr-only">
+                WaitGrade distance tiers and maximum effective headway
+                thresholds
+              </caption>
+              <thead>
+                <tr class="about-table-head-row">
+                  <th scope="col" class="about-th-dist">
+                    TRIP DISTANCE
+                  </th>
+                  <th scope="col" class="about-th-tile">
+                    <Fragment set:html={miniGradeTile('A')} />
+                  </th>
+                  <th scope="col" class="about-th-tile">
+                    <Fragment set:html={miniGradeTile('B')} />
+                  </th>
+                  <th scope="col" class="about-th-tile">
+                    <Fragment set:html={miniGradeTile('C')} />
+                  </th>
+                  <th scope="col" class="about-th-tile">
+                    <Fragment set:html={miniGradeTile('D')} />
+                  </th>
+                  <th scope="col" class="about-th-tile--last">
+                    <Fragment set:html={miniGradeTile('F')} />
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {tierRows.map((row) => (
+                  <tr>
+                    <td class="about-td-tier">
+                      {row.name} <span class="about-td-dist">{row.dist}</span>
+                    </td>
+                    <td class="mono about-td-num">{row.a}</td>
+                    <td class="mono about-td-num">{row.b}</td>
+                    <td class="mono about-td-num">{row.c}</td>
+                    <td class="mono about-td-num">{row.d}</td>
+                    <td class="mono about-td-num about-td-num--last">
+                      {row.f}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <details class="formula-box">
+            <summary>
+              <span class="formula-summary-text">
+                <strong>Example · Embarcadero → Daly City:</strong>{' '}
+                <span class="mono">{dalyTrip.distanceKm.toFixed(1)} km</span> →{' '}
+                <strong>{dalyTrip.tier} (&lt; 20 km)</strong>{' '}
+                <span class="mono">(A ≤ 4m · B ≤ 7m · C ≤ 10m · D ≤ 15m)</span>
+              </span>
+              <span class="formula-summary-toggle">
+                <span aria-hidden="true">▸</span> Distance rules
+              </span>
+            </summary>
+            <div class="formula-panel">
+              GTFS corridor distance uses <code>1.2 × Haversine</code>{' '}
+              great-circle distance between canonical stop coordinates (curated
+              benchmarks use published track distances), never travel time. See{' '}
+              <a href="/spec" class="link">
+                Full Spec §1
+              </a>
+              .
+            </div>
+          </details>
+        </article>
+
+        <article class="about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">2</span>
+            <div>
+              <h2 class="about-step-title">
+                Gather usable trains &amp; keep fare tiers visible
+              </h2>
+              <p class="about-step-desc">
+                Same-fare expresses and fast timed transfers pool into one
+                combined convenience score, dropping slow trains overtaken en
+                route. Distinct fare classes are also graded independently
+                beneath so expensive expresses never hide budget options.
+              </p>
+            </div>
+          </div>
+
+          <div class="about-subpanel">
+            <div class="about-corridor-head">
+              <div>
+                <a href={tokyoHref} class="about-corridor-link">
+                  Tokyo → Shin-Osaka
+                </a>
+                <span class="about-corridor-meta">
+                  515 km · Inter-City · Best route combined headline
+                </span>
+              </div>
+              <Fragment
+                set:html={renderBadgeHtml({
+                  wd: tokyoTrip.combined.summary.weekdayGrade,
+                  we: tokyoTrip.combined.summary.weekendGrade,
+                  size: 'compact',
+                  lockup: 'none',
+                  condense: true,
+                  width: 'slim',
+                })}
+              />
+            </div>
+            <div class="about-tier-grid">
+              {tokyoTrip.tiers.map((tier) => (
+                <a
+                  href={`${tokyoHref}?service=${tier.slug}`}
+                  class="about-tier-link"
+                >
+                  <div>
+                    <div class="about-tier-name">{tier.name}</div>
+                    <div class="about-tier-tagline">{tier.tagline}</div>
+                  </div>
+                  <Fragment
+                    set:html={renderBadgeHtml({
+                      wd: tier.summary.weekdayGrade,
+                      we: tier.summary.weekendGrade,
+                      size: 'micro',
+                      lockup: 'none',
+                      condense: true,
+                      width: 'slim',
+                    })}
+                  />
+                </a>
+              ))}
+            </div>
+          </div>
+
+          <details class="formula-box">
+            <summary>
+              <span class="formula-summary-text">
+                <strong>Example · Embarcadero → Daly City:</strong>{' '}
+                <span class="mono">{wdDaly.countRaw}</span> weekday departures{' '}
+                <span class="mono">
+                  ({wdDaly.minDurMin}m fastest ·{' '}
+                  {wdDaly.directKept === wdDaly.countRaw
+                    ? '0 overtaken kept'
+                    : `${wdDaly.transferKept} transfer kept`}
+                  )
+                </span>
+              </span>
+              <span class="formula-summary-toggle">
+                <span aria-hidden="true">▸</span> Overtake &amp; transfer math
+              </span>
+            </summary>
+            <div class="formula-panel">
+              Each transfer adds a discomfort penalty{' '}
+              <code>
+                P_xfer = max(P_hub(u), P_hub(v)) + round(1.0 × walk_min) +
+                cross_agency + hop_friction
+              </code>
+              , giving generalized arrival <code>eff_arr = arr + P_xfer</code>.
+              See{' '}
+              <a href="/spec" class="link">
+                Full Spec §2
+              </a>
+              .
+            </div>
+          </details>
+        </article>
+
+        <article class="about-step-card">
+          <div class="about-step-head">
+            <span class="about-step-num">3</span>
+            <div>
+              <h2 class="about-step-title">
+                Forgive the overnight track-maintenance window
+              </h2>
+              <p class="about-step-desc">
+                Most rail systems close overnight for inspection and
+                maintenance. WaitGrade grades an 18-hour active day minus one
+                ride time, forgiving the quietest ~6-hour overnight block—while
+                true all-night routes show a bottom underline (24/7).
+              </p>
+            </div>
+          </div>
+
+          <div class="about-subpanel about-subpanel--compact">
+            <div class="about-sched-head">
+              <span>
+                BART Embarcadero → Daly City · Active service vs. shaded
+                overnight closure
+              </span>
+              <span class="mono">
+                {spanDaly[0]}–{spanDaly[1]}
+              </span>
+            </div>
+            <Fragment set:html={bartSchedSvg} />
+            <div class="sched-axis mono" aria-hidden="true">
+              {SCHED_AXIS_HOURS.map((hr) => (
+                <span
+                  class={
+                    hr % 6 === 3
+                      ? 'sched-axis-tick sched-axis-minor'
+                      : 'sched-axis-tick'
+                  }
+                >
+                  {String(hr).padStart(2, '0')}:00
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div class="about-metrics">
+            <div class="about-metric-box">
+              <div class="about-metric-kicker">ACTIVE DAY</div>
+              <div class="mono about-metric-val">
+                1,080m − {wdDaly.tFastMin}m = {wdDaly.wMin.toLocaleString()}m
+              </div>
+              <div class="about-metric-sub">{fmtHm(wdDaly.wMin)}</div>
+            </div>
+            <div class="about-metric-box">
+              <div class="about-metric-kicker">OVERNIGHT FORGIVEN</div>
+              <div class="mono about-metric-val">
+                1,440m − {wdDaly.wMin.toLocaleString()}m = {wdDaly.mMin}m
+              </div>
+              <div class="about-metric-sub">{fmtHm(wdDaly.mMin)}</div>
+            </div>
+            <div class="about-metric-box">
+              <div class="about-metric-kicker">BART WEEKDAY CLOSURE</div>
+              <div class="mono about-metric-val about-metric-val--ok">
+                {wdDaly.maxRawGapMin}m ≤ {wdDaly.mMin}m → 0m penalty
+              </div>
+              <div class="about-metric-sub">
+                {spanDaly[1]}–{spanDaly[0]} fits inside cap
+              </div>
+            </div>
+          </div>
+
+          <details class="formula-box">
+            <summary>
+              <span>
+                {sunDaly.maxRawGapMin > wdDaly.mMin
+                  ? `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure), spilling ${sunDaly.maxRawGapMin - wdDaly.mMin}m past the ${wdDaly.mMin}m cap into active service.`
+                  : `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure, within the ${wdDaly.mMin}m cap).`}
+              </span>
+              <span class="formula-summary-toggle">
+                <span aria-hidden="true">▸</span> Active-window formula
+              </span>
+            </summary>
+            <div class="formula-panel">
+              Active evaluation length is{' '}
+              <code>W = max(720, 1080 − T_fast)</code> minutes, where{' '}
+              <code>T_fast</code> is the 10th-percentile Pareto ride duration.
+              The forgiven overnight maintenance allowance is{' '}
+              <code>M = 1440 − W</code> minutes.
+            </div>
+          </details>
+        </article>
+
+        <MethodologyExamples
+          barEvenSvg={barEvenSvg}
+          barClustSvg={barClustSvg}
+          dalyWdHEff={wdDaly.hEff}
+          dalySatHEff={satDaly.hEff}
+          dalySunHEff={sunDaly.hEff}
+          dalySunSumSq={sunDaly.sumSqMin2 ?? 0}
+          dalySunWMin={sunDaly.wMin}
+          dalyWdGrade={dalyTrip.combined.summary.weekdayGrade}
+          dalyWeGrade={dalyTrip.combined.summary.weekendGrade}
+          mlbrWeHEff={mlbrBway.combined.summary.weekendHEff}
+          mlbrWeGrade={mlbrBway.combined.summary.weekendGrade}
+          examples={examples}
+          feedCount={feedCount}
+        />
+      </div>
+    </div>
+  </div>
+</BaseLayout>

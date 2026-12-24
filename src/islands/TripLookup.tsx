@@ -1,40 +1,33 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {REGION_META} from '../core/constants.js';
 import {
   computeReachableFeeds,
   findUnambiguousStationMatch,
   normalizeSearchText,
   scoreStationSearch,
 } from '../core/search.js';
-import type {GeoIndex, GeoPlaceEntry} from '../core/types.js';
+import type {GeoPlaceEntry} from '../core/types.js';
 import {
   type LookupStationOption,
-  formatPlaceOptionKind,
-  inferGeoRegionsForQuery,
-  loadAllRegionSearchStations,
-  loadClientSiteIndex,
-  loadGeoIndex,
-  loadGeoPlaces,
-  loadRegionSearchStations,
-  mergeLookupStations,
   quantizeCoord,
   resolveBestGeoPlace,
   scoreGeoPlaceMatch,
 } from './client-index.js';
-import './TripLookup.css';
+import {FeaturedTripsStrip} from './FeaturedTripsStrip.js';
 import {StationCombobox} from './StationCombobox.js';
+import './TripLookup.css';
+import {
+  type LookupTripPair,
+  type UnifiedLookupOption,
+  buildNearPlaceUrl,
+  formatFallbackFeedName,
+  rankLookupStation,
+} from './trip-lookup-state.js';
+import {UnifiedPlaceCombobox} from './UnifiedPlaceCombobox.js';
+import {useLookupData} from './use-lookup-data.js';
 
-export type {LookupStationOption};
+export type {LookupStationOption, LookupTripPair};
 
-/** Pre-built origin/destination corridor link used to prioritize featured trip pairs. */
-export interface LookupTripPair {
-  readonly originSlug: string;
-  readonly destSlug: string;
-  readonly wdGrade?: string;
-  readonly weGrade?: string;
-}
-
-/** Props for the accessible origin/destination, station, and nearby lookup widget. */
+/** Props for the accessible origin/destination and unified station-or-place lookup widget. */
 export interface TripLookupProps {
   readonly stations: readonly LookupStationOption[];
   readonly trips?: readonly LookupTripPair[];
@@ -46,21 +39,14 @@ export interface TripLookupProps {
   readonly variant?: 'hero' | 'compact';
 }
 
-type LookupTabMode = 'trip' | 'station' | 'near';
+type LookupTabMode = 'trip' | 'station';
 
 const MAX_SUGGESTIONS = 28;
-const MAX_NEAR_SUGGESTIONS = 12;
-const TAB_ORDER: readonly LookupTabMode[] = ['trip', 'station', 'near'];
-
-import {
-  buildNearPlaceUrl,
-  formatFallbackFeedName,
-  mergeGeoPlaces,
-  rankLookupStation,
-} from './trip-lookup-state.js';
+const MAX_UNIFIED_SUGGESTIONS = 20;
+const TAB_ORDER: readonly LookupTabMode[] = ['trip', 'station'];
 
 /**
- * Multi-mode tabbed transit lookup widget supporting Trip O-D, Station Board, and Near Me modes.
+ * Dual-mode tabbed transit lookup widget supporting Trip O-D and unified Station-or-place search.
  */
 export function TripLookup({
   stations,
@@ -72,89 +58,85 @@ export function TripLookup({
   variant = 'hero',
 }: TripLookupProps) {
   const isCompact = variant === 'compact';
-
   const [lookupTab, setLookupTab] = useState<LookupTabMode>('trip');
-  const [allStations, setAllStations] =
-    useState<readonly LookupStationOption[]>(stations);
-  const [allTrips, setAllTrips] = useState<readonly LookupTripPair[]>(trips);
-  const [activeFeedGraph, setActiveFeedGraph] = useState(feedGraph);
-  const [activeFeedMeta, setActiveFeedMeta] = useState(feedMeta);
+  const isUnifiedMode = !isCompact && lookupTab === 'station';
 
-  const [indexLoading, setIndexLoading] = useState(false);
-  const [indexError, setIndexError] = useState(false);
-  const [indexAttempt, setIndexAttempt] = useState(0);
-  const [shardsLoaded, setShardsLoaded] = useState(false);
-  const [failedShardAttempt, setFailedShardAttempt] = useState(-1);
-
-  const [geoIndex, setGeoIndex] = useState<GeoIndex | null>(null);
-  const [geoRequested, setGeoRequested] = useState(false);
-  const [geoPlaces, setGeoPlaces] = useState<readonly GeoPlaceEntry[]>([]);
-  const [loadedPlaceRegions, setLoadedPlaceRegions] = useState<string[]>([]);
-  const [nearInput, setNearInput] = useState('');
-  const [selectedNearPlace, setSelectedNearPlace] =
-    useState<GeoPlaceEntry | null>(null);
-  const [nearOpen, setNearOpen] = useState(false);
-  const [nearActiveIdx, setNearActiveIdx] = useState(-1);
-  const [gpsLocating, setGpsLocating] = useState(false);
-  const [gpsStatus, setGpsStatus] = useState('');
-
-  useEffect(() => {
-    if (feedGraph) {
-      setActiveFeedGraph(feedGraph);
-    }
-  }, [feedGraph]);
-
-  useEffect(() => {
-    if (feedMeta) {
-      setActiveFeedMeta(feedMeta);
-    }
-  }, [feedMeta]);
-
-  useEffect(() => {
-    let active = true;
-    setIndexLoading(true);
-    setIndexError(false);
-    loadClientSiteIndex().then((payload) => {
-      if (!active) {
-        return;
-      }
-      if (!payload || payload.stations.length === 0) {
-        setIndexError(true);
-        setIndexLoading(false);
-        return;
-      }
-      setIndexError(false);
-      setIndexLoading(false);
-      setAllStations((prev) => mergeLookupStations(prev, payload.stations));
-      if (payload.featuredTrips.length > 0) {
-        setAllTrips(payload.featuredTrips);
-      }
-      if (payload.feedGraph) {
-        setActiveFeedGraph(payload.feedGraph);
-      }
-      if (payload.feedMeta) {
-        setActiveFeedMeta(payload.feedMeta);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [indexAttempt]);
-
-  const formatAgencyLabel = (station: LookupStationOption): string => {
-    const names =
-      station.services && station.services.length > 0
-        ? station.services
-        : (station.feeds ?? []).map(
-            (f) => activeFeedMeta?.[f]?.name ?? formatFallbackFeedName(f),
-          );
-    if (names.length === 0) {
+  const [originSlug, setOriginSlug] = useState(initialOrigin);
+  const [originInput, setOriginInput] = useState(() => {
+    if (!initialOrigin) {
       return '';
     }
-    return names.length > 2
-      ? `${names.slice(0, 2).join(' · ')} +${names.length - 2}`
-      : names.join(' · ');
-  };
+    return stations.find((s) => s.slug === initialOrigin)?.name ?? '';
+  });
+  const [originEditing, setOriginEditing] = useState(false);
+  const [originOpen, setOriginOpen] = useState(false);
+  const [originActiveIdx, setOriginActiveIdx] = useState(-1);
+  const [originNavigated, setOriginNavigated] = useState(false);
+
+  const [destSlug, setDestSlug] = useState(initialDest);
+  const [destInput, setDestInput] = useState(() => {
+    if (!initialDest) {
+      return '';
+    }
+    return stations.find((s) => s.slug === initialDest)?.name ?? '';
+  });
+  const [destEditing, setDestEditing] = useState(false);
+  const [destOpen, setDestOpen] = useState(false);
+  const [destActiveIdx, setDestActiveIdx] = useState(-1);
+  const [destNavigated, setDestNavigated] = useState(false);
+
+  const [unifiedInput, setUnifiedInput] = useState('');
+  const [unifiedEditing, setUnifiedEditing] = useState(false);
+  const [unifiedStationSlug, setUnifiedStationSlug] = useState('');
+  const [unifiedPlace, setUnifiedPlace] = useState<GeoPlaceEntry | null>(null);
+  const [unifiedOpen, setUnifiedOpen] = useState(false);
+  const [unifiedActiveIdx, setUnifiedActiveIdx] = useState(-1);
+  const [unifiedNavigated, setUnifiedNavigated] = useState(false);
+
+  const [gpsLocating, setGpsLocating] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState('');
+  const [submitError, setSubmitError] = useState('');
+
+  const originWrapRef = useRef<HTMLDivElement>(null);
+  const destWrapRef = useRef<HTMLDivElement>(null);
+  const unifiedWrapRef = useRef<HTMLDivElement>(null);
+  const originInputRef = useRef<HTMLInputElement>(null);
+  const destInputRef = useRef<HTMLInputElement>(null);
+  const unifiedInputRef = useRef<HTMLInputElement>(null);
+  const tripTabRef = useRef<HTMLButtonElement>(null);
+  const stationTabRef = useRef<HTMLButtonElement>(null);
+
+  const shouldLoadAllShards = isUnifiedMode
+    ? unifiedInput.trim().length >= 2
+    : originInput.trim().length >= 2 || destInput.trim().length >= 2;
+
+  const initialOriginRegion = useMemo(
+    () => stations.find((s) => s.slug === originSlug)?.region,
+    [stations, originSlug],
+  );
+
+  const {
+    allStations,
+    allTrips,
+    activeFeedGraph,
+    activeFeedMeta,
+    indexLoading,
+    indexError,
+    retryIndex,
+    ensureGeoIndexLoaded,
+    ensureAllShardsLoaded,
+    resolveGeoPlacesForQuery,
+    geoPlaces,
+  } = useLookupData({
+    initialStations: stations,
+    initialTrips: trips,
+    initialFeedGraph: feedGraph,
+    initialFeedMeta: feedMeta,
+    shouldLoadAllShards,
+    originRegion: initialOriginRegion,
+    isUnifiedTabActive: isUnifiedMode,
+    unifiedQuery: unifiedInput,
+  });
 
   const stationBySlug = useMemo(() => {
     const map = new Map<string, LookupStationOption>();
@@ -164,135 +146,7 @@ export function TripLookup({
     return map;
   }, [allStations]);
 
-  const initialOriginStation = stationBySlug.get(initialOrigin);
-  const initialDestStation = stationBySlug.get(initialDest);
-
-  const [originSlug, setOriginSlug] = useState(initialOrigin);
-  const [originInput, setOriginInput] = useState(
-    initialOriginStation?.name ?? '',
-  );
-  const [originEditing, setOriginEditing] = useState(false);
-  const [originOpen, setOriginOpen] = useState(false);
-  const [originActiveIdx, setOriginActiveIdx] = useState(-1);
-  const [originNavigated, setOriginNavigated] = useState(false);
-
-  const [destSlug, setDestSlug] = useState(initialDest);
-  const [destInput, setDestInput] = useState(initialDestStation?.name ?? '');
-  const [destEditing, setDestEditing] = useState(false);
-  const [destOpen, setDestOpen] = useState(false);
-  const [destActiveIdx, setDestActiveIdx] = useState(-1);
-  const [destNavigated, setDestNavigated] = useState(false);
-  const [submitError, setSubmitError] = useState('');
-
-  const originWrapRef = useRef<HTMLDivElement>(null);
-  const destWrapRef = useRef<HTMLDivElement>(null);
-  const nearWrapRef = useRef<HTMLDivElement>(null);
-  const originInputRef = useRef<HTMLInputElement>(null);
-  const destInputRef = useRef<HTMLInputElement>(null);
-  const nearInputRef = useRef<HTMLInputElement>(null);
-  const tripTabRef = useRef<HTMLButtonElement>(null);
-  const stationTabRef = useRef<HTMLButtonElement>(null);
-  const nearTabRef = useRef<HTMLButtonElement>(null);
-
-  const shouldLoadAllShards =
-    lookupTab !== 'near' &&
-    (originInput.trim().length >= 2 || destInput.trim().length >= 2);
-
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      !shouldLoadAllShards ||
-      shardsLoaded ||
-      failedShardAttempt === indexAttempt
-    ) {
-      return;
-    }
-    let active = true;
-    void loadAllRegionSearchStations().then((loaded) => {
-      if (!active) {
-        return;
-      }
-      if (loaded && loaded.length > 0) {
-        setAllStations((prev) => mergeLookupStations(prev, loaded));
-        setShardsLoaded(true);
-      } else {
-        setFailedShardAttempt(indexAttempt);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [shouldLoadAllShards, shardsLoaded, indexAttempt, failedShardAttempt]);
-
-  const ensureGeoIndexLoaded = () => {
-    if (typeof window === 'undefined' || geoIndex || geoRequested) {
-      return;
-    }
-    setGeoRequested(true);
-    void loadGeoIndex().then((idx) => {
-      if (idx) {
-        setGeoIndex(idx);
-      }
-    });
-  };
-
-  useEffect(() => {
-    if (lookupTab !== 'near' && !geoRequested) {
-      return;
-    }
-    if (typeof window === 'undefined' || geoIndex) {
-      return;
-    }
-    let active = true;
-    void loadGeoIndex().then((idx) => {
-      if (active && idx) {
-        setGeoIndex(idx);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [lookupTab, geoRequested, geoIndex, indexAttempt]);
-
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      lookupTab !== 'near' ||
-      !geoIndex ||
-      nearInput.trim().length < 2
-    ) {
-      return;
-    }
-    const candidates = inferGeoRegionsForQuery(nearInput, geoIndex).filter(
-      (r) => !loadedPlaceRegions.includes(r),
-    );
-    if (candidates.length === 0) {
-      return;
-    }
-    let active = true;
-    void Promise.all(candidates.map((r) => loadGeoPlaces(r))).then((lists) => {
-      if (!active) {
-        return;
-      }
-      const nextLoaded: string[] = [];
-      const merged: GeoPlaceEntry[] = [];
-      lists.forEach((list, i) => {
-        if (list) {
-          nextLoaded.push(candidates[i]);
-          merged.push(...list);
-        }
-      });
-      if (nextLoaded.length > 0) {
-        setLoadedPlaceRegions((prev) =>
-          Array.from(new Set([...prev, ...nextLoaded])),
-        );
-        setGeoPlaces((prev) => mergeGeoPlaces(prev, merged));
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [lookupTab, geoIndex, nearInput, loadedPlaceRegions]);
+  const originStation = stationBySlug.get(originSlug);
 
   useEffect(() => {
     if (!originEditing && originSlug) {
@@ -321,25 +175,28 @@ export function TripLookup({
     if (!originOpen || originActiveIdx < 0) {
       return;
     }
-    const el = document.getElementById(`lookup-origin-opt-${originActiveIdx}`);
-    el?.scrollIntoView({block: 'nearest'});
+    document
+      .getElementById(`lookup-origin-opt-${originActiveIdx}`)
+      ?.scrollIntoView({block: 'nearest'});
   }, [originOpen, originActiveIdx]);
 
   useEffect(() => {
     if (!destOpen || destActiveIdx < 0) {
       return;
     }
-    const el = document.getElementById(`lookup-dest-opt-${destActiveIdx}`);
-    el?.scrollIntoView({block: 'nearest'});
+    document
+      .getElementById(`lookup-dest-opt-${destActiveIdx}`)
+      ?.scrollIntoView({block: 'nearest'});
   }, [destOpen, destActiveIdx]);
 
   useEffect(() => {
-    if (!nearOpen || nearActiveIdx < 0) {
+    if (!unifiedOpen || unifiedActiveIdx < 0) {
       return;
     }
-    const el = document.getElementById(`lookup-near-opt-${nearActiveIdx}`);
-    el?.scrollIntoView({block: 'nearest'});
-  }, [nearOpen, nearActiveIdx]);
+    document
+      .getElementById(`lookup-unified-opt-${unifiedActiveIdx}`)
+      ?.scrollIntoView({block: 'nearest'});
+  }, [unifiedOpen, unifiedActiveIdx]);
 
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
@@ -365,41 +222,34 @@ export function TripLookup({
         setDestNavigated(false);
       }
       if (
-        nearWrapRef.current &&
+        unifiedWrapRef.current &&
         target &&
-        !nearWrapRef.current.contains(target)
+        !unifiedWrapRef.current.contains(target)
       ) {
-        setNearOpen(false);
-        setNearActiveIdx(-1);
+        setUnifiedOpen(false);
+        setUnifiedEditing(false);
+        setUnifiedActiveIdx(-1);
+        setUnifiedNavigated(false);
       }
     };
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, []);
 
-  const originStation = stationBySlug.get(originSlug);
-
-  useEffect(() => {
-    const reg = originStation?.region;
-    if (
-      typeof window === 'undefined' ||
-      !reg ||
-      reg === 'japan' ||
-      reg === 'national' ||
-      shardsLoaded
-    ) {
-      return;
+  const formatAgencyLabel = (station: LookupStationOption): string => {
+    const names =
+      station.services && station.services.length > 0
+        ? station.services
+        : (station.feeds ?? []).map(
+            (f) => activeFeedMeta?.[f]?.name ?? formatFallbackFeedName(f),
+          );
+    if (names.length === 0) {
+      return '';
     }
-    let active = true;
-    void loadRegionSearchStations(reg).then((loaded) => {
-      if (active && loaded && loaded.length > 0) {
-        setAllStations((prev) => mergeLookupStations(prev, loaded));
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [originStation?.region, shardsLoaded]);
+    return names.length > 2
+      ? `${names.slice(0, 2).join(' · ')} +${names.length - 2}`
+      : names.join(' · ');
+  };
 
   const reachableFeedsFromOrigin = useMemo(
     () => computeReachableFeeds(originStation?.feeds, activeFeedGraph, 4),
@@ -411,27 +261,22 @@ export function TripLookup({
     if (!originSlug) {
       return candidates;
     }
-
     const featuredDestSlugs = new Set<string>();
     for (const pair of allTrips) {
       if (pair.originSlug === originSlug) {
         featuredDestSlugs.add(pair.destSlug);
       }
     }
-
     if (reachableFeedsFromOrigin.size === 0 && featuredDestSlugs.size === 0) {
       return candidates;
     }
-
-    const reachable = candidates.filter((s) => {
-      if (featuredDestSlugs.has(s.slug)) {
-        return true;
-      }
-      return Boolean(
-        s.feeds?.some((f) => reachableFeedsFromOrigin.has(f.toLowerCase())),
-      );
-    });
-
+    const reachable = candidates.filter(
+      (s) =>
+        featuredDestSlugs.has(s.slug) ||
+        Boolean(
+          s.feeds?.some((f) => reachableFeedsFromOrigin.has(f.toLowerCase())),
+        ),
+    );
     return reachable.length > 0 ? reachable : candidates;
   }, [allStations, allTrips, originSlug, reachableFeedsFromOrigin]);
 
@@ -488,24 +333,33 @@ export function TripLookup({
     destEditing,
   ]);
 
-  const nearSuggestions = useMemo(() => {
-    const q = nearInput.trim();
-    if (q.length < 2) {
-      return [];
-    }
-    return geoPlaces
-      .map((place) => ({place, score: scoreGeoPlaceMatch(place, q)}))
-      .filter((item) => item.score > 0)
-      .sort(
-        (a, b) =>
-          b.score - a.score ||
-          Number(b.place.region !== 'national') -
-            Number(a.place.region !== 'national') ||
-          a.place.label.localeCompare(b.place.label),
-      )
-      .slice(0, MAX_NEAR_SUGGESTIONS)
-      .map((item) => item.place);
-  }, [geoPlaces, nearInput]);
+  const unifiedSuggestions = useMemo(() => {
+    const q = unifiedEditing ? unifiedInput.trim() : '';
+    const stationItems = allStations
+      .map((station) => ({
+        opt: {kind: 'station', station} as UnifiedLookupOption,
+        score: rankLookupStation(station, q) + (q ? 10 : 0),
+        label: station.name,
+      }))
+      .filter((item) => item.score > 0);
+    const placeItems =
+      q.length >= 2
+        ? geoPlaces
+            .map((place) => ({
+              opt: {kind: 'place', place} as UnifiedLookupOption,
+              score: scoreGeoPlaceMatch(place, q),
+              label: place.label,
+            }))
+            .filter((item) => item.score > 0)
+        : [];
+    const combined = [...stationItems, ...placeItems].sort(
+      (a, b) => b.score - a.score || a.label.localeCompare(b.label),
+    );
+    return {
+      total: combined.length,
+      items: combined.slice(0, MAX_UNIFIED_SUGGESTIONS).map((x) => x.opt),
+    };
+  }, [allStations, geoPlaces, unifiedInput, unifiedEditing]);
 
   const selectOrigin = (station: LookupStationOption) => {
     setOriginSlug(station.slug);
@@ -557,11 +411,26 @@ export function TripLookup({
     setSubmitError('');
   };
 
-  const selectNearPlace = (place: GeoPlaceEntry) => {
-    setSelectedNearPlace(place);
-    setNearInput(place.label);
-    setNearOpen(false);
-    setNearActiveIdx(-1);
+  const selectUnifiedStation = (station: LookupStationOption) => {
+    setUnifiedStationSlug(station.slug);
+    setUnifiedPlace(null);
+    setUnifiedInput(station.name);
+    setUnifiedEditing(false);
+    setUnifiedOpen(false);
+    setUnifiedActiveIdx(-1);
+    setUnifiedNavigated(false);
+    setSubmitError('');
+    setGpsStatus('');
+  };
+
+  const selectUnifiedPlace = (place: GeoPlaceEntry) => {
+    setUnifiedPlace(place);
+    setUnifiedStationSlug('');
+    setUnifiedInput(place.label);
+    setUnifiedEditing(false);
+    setUnifiedOpen(false);
+    setUnifiedActiveIdx(-1);
+    setUnifiedNavigated(false);
     setSubmitError('');
     setGpsStatus('');
   };
@@ -572,11 +441,8 @@ export function TripLookup({
     }
     const prevOrigSlug = originSlug;
     const prevOrigInput = originInput;
-    const prevDestSlug = destSlug;
-    const prevDestInput = destInput;
-
-    setOriginSlug(prevDestSlug);
-    setOriginInput(prevDestInput);
+    setOriginSlug(destSlug);
+    setOriginInput(destInput);
     setOriginEditing(false);
     setOriginOpen(false);
     setOriginActiveIdx(-1);
@@ -598,13 +464,12 @@ export function TripLookup({
   ): {slug: string; ambiguous: boolean} => {
     const trimmed = rawInput.trim();
     const selected = slug ? stationBySlug.get(slug) : undefined;
-    if (selected) {
-      if (
-        trimmed === '' ||
-        normalizeSearchText(trimmed) === normalizeSearchText(selected.name)
-      ) {
-        return {slug, ambiguous: false};
-      }
+    if (
+      selected &&
+      (trimmed === '' ||
+        normalizeSearchText(trimmed) === normalizeSearchText(selected.name))
+    ) {
+      return {slug, ambiguous: false};
     }
     const qNorm = normalizeSearchText(trimmed);
     if (!qNorm) {
@@ -623,69 +488,60 @@ export function TripLookup({
     return {slug: '', ambiguous: ranked.length > 1};
   };
 
-  const isStationMode = !isCompact && lookupTab === 'station';
-  const isNearMode = !isCompact && lookupTab === 'near';
-
-  const submitNearLookup = async () => {
+  const submitUnifiedLookup = async () => {
     setSubmitError('');
     setGpsStatus('');
-    const trimmed = nearInput.trim();
+    const trimmed = unifiedInput.trim();
     if (!trimmed) {
-      setSubmitError(
-        'Enter a neighborhood, ZIP code, or landmark, or use your location.',
-      );
-      nearInputRef.current?.focus();
+      setSubmitError('Enter a station, neighborhood, ZIP code, or landmark.');
+      unifiedInputRef.current?.focus();
       return;
     }
 
     if (
-      selectedNearPlace &&
+      unifiedStationSlug &&
       normalizeSearchText(trimmed) ===
-        normalizeSearchText(selectedNearPlace.label)
+        normalizeSearchText(stationBySlug.get(unifiedStationSlug)?.name ?? '')
     ) {
-      window.location.href = buildNearPlaceUrl(selectedNearPlace);
+      window.location.href = `/station/${unifiedStationSlug}`;
+      return;
+    }
+    if (
+      unifiedPlace &&
+      normalizeSearchText(trimmed) === normalizeSearchText(unifiedPlace.label)
+    ) {
+      window.location.href = buildNearPlaceUrl(unifiedPlace);
       return;
     }
 
-    const activeGeoIdx = geoIndex ?? (await loadGeoIndex());
-    if (activeGeoIdx && !geoIndex) {
-      setGeoIndex(activeGeoIdx);
-    }
-    if (!activeGeoIdx) {
-      const params = new URLSearchParams({q: trimmed, label: trimmed});
-      window.location.href = `/near?${params.toString()}`;
-      return;
-    }
-
-    const candidateRegions = inferGeoRegionsForQuery(trimmed, activeGeoIdx);
-    const missingRegions = candidateRegions.filter(
-      (r) => !loadedPlaceRegions.includes(r),
+    const workingStations =
+      trimmed.length >= 2 ? await ensureAllShardsLoaded() : allStations;
+    const stationMatch = resolveSlugFromInput(
+      unifiedStationSlug,
+      trimmed,
+      workingStations,
     );
-    let combinedPlaces = [...geoPlaces];
-    if (missingRegions.length > 0) {
-      const lists = await Promise.all(
-        missingRegions.map((r) => loadGeoPlaces(r)),
-      );
-      const nextLoaded: string[] = [];
-      const fetched: GeoPlaceEntry[] = [];
-      lists.forEach((list, i) => {
-        if (list) {
-          nextLoaded.push(missingRegions[i]);
-          fetched.push(...list);
-        }
-      });
-      if (nextLoaded.length > 0) {
-        setLoadedPlaceRegions((prev) =>
-          Array.from(new Set([...prev, ...nextLoaded])),
-        );
-        combinedPlaces = mergeGeoPlaces(combinedPlaces, fetched);
-        setGeoPlaces(combinedPlaces);
-      }
+    if (stationMatch.slug) {
+      window.location.href = `/station/${stationMatch.slug}`;
+      return;
     }
 
-    const best = resolveBestGeoPlace(combinedPlaces, trimmed);
-    if (best) {
-      window.location.href = buildNearPlaceUrl(best);
+    const combinedPlaces = await resolveGeoPlacesForQuery(trimmed);
+    const bestPlace = resolveBestGeoPlace(combinedPlaces, trimmed);
+    if (bestPlace) {
+      window.location.href = buildNearPlaceUrl(bestPlace);
+      return;
+    }
+
+    if (stationMatch.ambiguous) {
+      setUnifiedOpen(true);
+      setUnifiedEditing(true);
+      setUnifiedActiveIdx(0);
+      setUnifiedNavigated(false);
+      setSubmitError(
+        `Multiple matches for "${trimmed}" — pick one from the list.`,
+      );
+      unifiedInputRef.current?.focus();
       return;
     }
 
@@ -694,8 +550,8 @@ export function TripLookup({
   };
 
   const submitLookup = async () => {
-    if (isNearMode) {
-      await submitNearLookup();
+    if (isUnifiedMode) {
+      await submitUnifiedLookup();
       return;
     }
 
@@ -706,19 +562,13 @@ export function TripLookup({
       originInput,
       workingStations,
     );
-
-    if (!originRes.slug && originInput.trim().length >= 2 && !shardsLoaded) {
-      const loaded = await loadAllRegionSearchStations();
-      if (loaded && loaded.length > 0) {
-        workingStations = mergeLookupStations(workingStations, loaded);
-        setAllStations(workingStations);
-        setShardsLoaded(true);
-        originRes = resolveSlugFromInput(
-          originSlug,
-          originInput,
-          workingStations,
-        );
-      }
+    if (!originRes.slug && originInput.trim().length >= 2) {
+      workingStations = await ensureAllShardsLoaded();
+      originRes = resolveSlugFromInput(
+        originSlug,
+        originInput,
+        workingStations,
+      );
     }
 
     const resolvedOrigin = originRes.slug;
@@ -732,18 +582,9 @@ export function TripLookup({
           `Multiple stations match "${originInput.trim()}" — select a city from the list.`,
         );
       } else {
-        setSubmitError(
-          isStationMode
-            ? 'Select a matching station from the list.'
-            : 'Select a matching origin station from the list.',
-        );
+        setSubmitError('Select a matching origin station from the list.');
       }
       originInputRef.current?.focus();
-      return;
-    }
-
-    if (!isCompact && lookupTab === 'station') {
-      window.location.href = `/station/${resolvedOrigin}`;
       return;
     }
 
@@ -756,17 +597,12 @@ export function TripLookup({
 
     let workingDestPool = reachableDestStations;
     let destRes = resolveSlugFromInput(destSlug, trimmedDest, workingDestPool);
-    if (!destRes.slug && trimmedDest.length >= 2 && !shardsLoaded) {
-      const loaded = await loadAllRegionSearchStations();
-      if (loaded && loaded.length > 0) {
-        workingStations = mergeLookupStations(workingStations, loaded);
-        setAllStations(workingStations);
-        setShardsLoaded(true);
-        workingDestPool = workingStations.filter(
-          (s) => s.slug !== resolvedOrigin,
-        );
-        destRes = resolveSlugFromInput(destSlug, trimmedDest, workingDestPool);
-      }
+    if (!destRes.slug && trimmedDest.length >= 2) {
+      workingStations = await ensureAllShardsLoaded();
+      workingDestPool = workingStations.filter(
+        (s) => s.slug !== resolvedOrigin,
+      );
+      destRes = resolveSlugFromInput(destSlug, trimmedDest, workingDestPool);
     }
 
     const resolvedDest = destRes.slug;
@@ -774,13 +610,11 @@ export function TripLookup({
       window.location.href = `/trip/${resolvedOrigin}/${resolvedDest}`;
       return;
     }
-
     if (resolvedDest === resolvedOrigin) {
       setSubmitError('Origin and destination stations must be different.');
       destInputRef.current?.focus();
       return;
     }
-
     if (destRes.ambiguous) {
       setDestOpen(true);
       setDestEditing(true);
@@ -792,7 +626,6 @@ export function TripLookup({
       destInputRef.current?.focus();
       return;
     }
-
     const resolvedOriginStation = workingStations.find(
       (s) => s.slug === resolvedOrigin,
     );
@@ -804,11 +637,6 @@ export function TripLookup({
     destInputRef.current?.focus();
   };
 
-  const handleSubmit = (e: Event) => {
-    e.preventDefault();
-    void submitLookup();
-  };
-
   const handleUseMyLocation = () => {
     setSubmitError('');
     setGpsStatus('');
@@ -816,34 +644,28 @@ export function TripLookup({
       setGpsStatus(
         'Location services are unavailable in this browser. Enter a ZIP code, neighborhood, or landmark instead.',
       );
-      nearInputRef.current?.focus();
+      unifiedInputRef.current?.focus();
       return;
     }
     setGpsLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGpsLocating(false);
-        const lat = quantizeCoord(pos.coords.latitude);
-        const lon = quantizeCoord(pos.coords.longitude);
         const params = new URLSearchParams({
-          lat: String(lat),
-          lon: String(lon),
+          lat: String(quantizeCoord(pos.coords.latitude)),
+          lon: String(quantizeCoord(pos.coords.longitude)),
           gps: '1',
         });
         window.location.href = `/near?${params.toString()}`;
       },
       (err) => {
         setGpsLocating(false);
-        if (err.code === 1) {
-          setGpsStatus(
-            'Location access was blocked. Enter a neighborhood, ZIP code, or landmark instead.',
-          );
-        } else {
-          setGpsStatus(
-            'Unable to determine your location right now. Enter a neighborhood, ZIP code, or landmark instead.',
-          );
-        }
-        nearInputRef.current?.focus();
+        setGpsStatus(
+          err.code === 1
+            ? 'Location access was blocked. Enter a neighborhood, ZIP code, or landmark instead.'
+            : 'Unable to determine your location right now. Enter a neighborhood, ZIP code, or landmark instead.',
+        );
+        unifiedInputRef.current?.focus();
       },
       {enableHighAccuracy: false, timeout: 10000, maximumAge: 60000},
     );
@@ -933,46 +755,58 @@ export function TripLookup({
     selectDest,
   );
 
-  const handleNearKeyDown = (e: KeyboardEvent) => {
+  const handleUnifiedKeyDown = (e: KeyboardEvent) => {
+    const items = unifiedSuggestions.items;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setNearOpen(true);
-      if (nearSuggestions.length === 0) {
-        setNearActiveIdx(-1);
+      setUnifiedOpen(true);
+      if (items.length === 0) {
+        setUnifiedActiveIdx(-1);
         return;
       }
-      setNearActiveIdx((i) =>
-        i < 0 ? 0 : Math.min(nearSuggestions.length - 1, i + 1),
+      setUnifiedNavigated(true);
+      setUnifiedActiveIdx((i) =>
+        i < 0 ? 0 : Math.min(items.length - 1, i + 1),
       );
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (nearSuggestions.length === 0) {
-        setNearActiveIdx(-1);
+      if (items.length === 0) {
+        setUnifiedActiveIdx(-1);
         return;
       }
-      setNearActiveIdx((i) => (i <= 0 ? 0 : i - 1));
+      setUnifiedNavigated(true);
+      setUnifiedActiveIdx((i) => (i <= 0 ? 0 : i - 1));
     } else if (e.key === 'Enter') {
       if (
-        nearOpen &&
-        nearSuggestions.length > 0 &&
-        nearActiveIdx >= 0 &&
-        nearActiveIdx < nearSuggestions.length
+        unifiedOpen &&
+        items.length > 0 &&
+        unifiedActiveIdx >= 0 &&
+        unifiedActiveIdx < items.length &&
+        (unifiedEditing || unifiedNavigated)
       ) {
         e.preventDefault();
-        const chosen = nearSuggestions[nearActiveIdx];
-        selectNearPlace(chosen);
-        window.location.href = buildNearPlaceUrl(chosen);
+        const chosen = items[unifiedActiveIdx];
+        if (chosen.kind === 'station') {
+          selectUnifiedStation(chosen.station);
+          window.location.href = `/station/${chosen.station.slug}`;
+        } else {
+          selectUnifiedPlace(chosen.place);
+          window.location.href = buildNearPlaceUrl(chosen.place);
+        }
       } else {
         e.preventDefault();
-        setNearOpen(false);
-        void submitNearLookup();
+        setUnifiedOpen(false);
+        setUnifiedEditing(false);
+        setUnifiedNavigated(false);
+        void submitUnifiedLookup();
       }
     } else if (e.key === 'Escape') {
-      setNearOpen(false);
-      setNearActiveIdx(-1);
+      setUnifiedOpen(false);
+      setUnifiedNavigated(false);
     } else if (e.key === 'Tab') {
-      setNearOpen(false);
-      setNearActiveIdx(-1);
+      setUnifiedOpen(false);
+      setUnifiedEditing(false);
+      setUnifiedNavigated(false);
     }
   };
 
@@ -980,21 +814,21 @@ export function TripLookup({
     setLookupTab(next);
     setSubmitError('');
     setGpsStatus('');
-    if (next === 'station' || next === 'near') {
-      setDestOpen(false);
-      setDestEditing(false);
-      setDestActiveIdx(-1);
-      setDestNavigated(false);
-    }
-    if (next === 'near') {
+    if (next === 'station') {
       setOriginOpen(false);
       setOriginEditing(false);
       setOriginActiveIdx(-1);
       setOriginNavigated(false);
+      setDestOpen(false);
+      setDestEditing(false);
+      setDestActiveIdx(-1);
+      setDestNavigated(false);
       ensureGeoIndexLoaded();
     } else {
-      setNearOpen(false);
-      setNearActiveIdx(-1);
+      setUnifiedOpen(false);
+      setUnifiedEditing(false);
+      setUnifiedActiveIdx(-1);
+      setUnifiedNavigated(false);
     }
   };
 
@@ -1007,50 +841,42 @@ export function TripLookup({
     ) {
       e.preventDefault();
       const idx = TAB_ORDER.indexOf(lookupTab);
-      let next: LookupTabMode;
-      if (e.key === 'Home') {
-        next = 'trip';
-      } else if (e.key === 'End') {
-        next = 'near';
-      } else if (e.key === 'ArrowLeft') {
-        next = TAB_ORDER[(idx + TAB_ORDER.length - 1) % TAB_ORDER.length];
-      } else {
-        next = TAB_ORDER[(idx + 1) % TAB_ORDER.length];
-      }
+      const next: LookupTabMode =
+        e.key === 'Home'
+          ? 'trip'
+          : e.key === 'End'
+            ? 'station'
+            : TAB_ORDER[
+                (idx + (e.key === 'ArrowLeft' ? TAB_ORDER.length - 1 : 1)) %
+                  TAB_ORDER.length
+              ];
       switchLookupTab(next);
-      if (next === 'trip') {
-        tripTabRef.current?.focus();
-      } else if (next === 'station') {
-        stationTabRef.current?.focus();
-      } else {
-        nearTabRef.current?.focus();
-      }
+      (next === 'trip' ? tripTabRef : stationTabRef).current?.focus();
     }
   };
 
   const compactCls = isCompact ? ' is-compact' : '';
   const hasOrigin = Boolean(originSlug || originInput.trim());
   const hasDest = Boolean(destSlug || destInput.trim());
-  const hasNear = Boolean(nearInput.trim());
-  const canSubmit = isNearMode
-    ? hasNear && !gpsLocating
-    : isStationMode
+  const hasUnified = Boolean(
+    unifiedStationSlug || unifiedPlace || unifiedInput.trim(),
+  );
+  const canSubmit = isUnifiedMode
+    ? hasUnified && !gpsLocating
+    : isCompact
       ? hasOrigin
-      : isCompact
-        ? hasOrigin
-        : hasOrigin && hasDest;
+      : hasOrigin && hasDest;
 
-  const originNoun = isStationMode ? 'station' : 'origin station';
-  const liveStatus = isNearMode
-    ? nearOpen && nearInput.trim().length >= 2
-      ? nearSuggestions.length === 0
-        ? 'No matching places in covered metros.'
-        : `${nearSuggestions.length} matching location${nearSuggestions.length === 1 ? '' : 's'} found.`
+  const liveStatus = isUnifiedMode
+    ? unifiedOpen
+      ? unifiedSuggestions.items.length === 0
+        ? 'No matching stations or places found.'
+        : `${unifiedSuggestions.total} match${unifiedSuggestions.total === 1 ? '' : 'es'} found, showing ${unifiedSuggestions.items.length}.`
       : ''
     : originOpen
       ? originSuggestions.items.length === 0
-        ? `No matching ${originNoun}s found.`
-        : `${originSuggestions.total} ${originNoun}${originSuggestions.total === 1 ? '' : 's'} found, showing ${originSuggestions.items.length}.`
+        ? 'No matching origin stations found.'
+        : `${originSuggestions.total} origin station${originSuggestions.total === 1 ? '' : 's'} found, showing ${originSuggestions.items.length}.`
       : destOpen
         ? destSuggestions.items.length === 0
           ? 'No matching destination stations found.'
@@ -1091,176 +917,135 @@ export function TripLookup({
     </>
   );
 
-  const nearSafeActiveIdx =
-    nearActiveIdx >= 0 && nearActiveIdx < nearSuggestions.length
-      ? nearActiveIdx
-      : -1;
-  const nearActiveDescendant =
-    nearOpen && nearSafeActiveIdx >= 0
-      ? `lookup-near-opt-${nearSafeActiveIdx}`
-      : undefined;
+  const indexErrorBanner = indexError && (
+    <div role="alert" class={`lookup-error lookup-error--index${compactCls}`}>
+      <span>
+        Unable to load the full station directory. Featured stations remain
+        searchable — retry when back online.
+      </span>
+      <button
+        type="button"
+        disabled={indexLoading}
+        onClick={retryIndex}
+        class="lookup-retry-btn"
+      >
+        {indexLoading ? 'Retrying...' : 'Retry'}
+      </button>
+    </div>
+  );
 
-  const nearPanelBody = (
+  const lookupPanelBody = isUnifiedMode ? (
     <>
-      <div class="lookup-near-row">
-        <div
-          ref={nearWrapRef}
-          class="lookup-field lookup-near-field"
-          onBlur={(e) => {
-            const related = e.relatedTarget as Node | null;
-            if (
-              nearWrapRef.current &&
-              related &&
-              !nearWrapRef.current.contains(related)
-            ) {
-              setNearOpen(false);
-              setNearActiveIdx(-1);
-            }
+      <div class="lookup-unified-row">
+        <UnifiedPlaceCombobox
+          inputId="lookup-unified"
+          listId="lookup-unified-list"
+          optionIdPrefix="lookup-unified-opt"
+          inputValue={unifiedInput}
+          selectedStationSlug={unifiedStationSlug}
+          open={unifiedOpen}
+          activeIdx={unifiedActiveIdx}
+          suggestions={unifiedSuggestions.items}
+          totalMatches={unifiedSuggestions.total}
+          formatAgencyLabel={formatAgencyLabel}
+          wrapRef={unifiedWrapRef}
+          inputRef={unifiedInputRef}
+          onBlurOutside={() => {
+            setUnifiedOpen(false);
+            setUnifiedEditing(false);
+            setUnifiedActiveIdx(-1);
+            setUnifiedNavigated(false);
           }}
-        >
-          <label for="lookup-near" class="lookup-label">
-            Neighborhood, ZIP, or landmark
-          </label>
-          <div class="lookup-input-wrap">
-            <input
-              ref={nearInputRef}
-              id="lookup-near"
-              type="text"
-              role="combobox"
-              aria-label="Neighborhood, ZIP, or landmark"
-              aria-expanded={nearOpen && nearSuggestions.length > 0}
-              aria-autocomplete="list"
-              aria-controls={
-                nearOpen && nearSuggestions.length > 0
-                  ? 'lookup-near-list'
-                  : undefined
-              }
-              aria-activedescendant={nearActiveDescendant}
-              autocomplete="off"
-              placeholder="ZIP or neighborhood..."
-              value={nearInput}
-              class="input input-bordered lookup-input lookup-input--near"
-              onFocus={() => {
-                ensureGeoIndexLoaded();
-                if (nearInput.trim().length >= 2) {
-                  setNearOpen(true);
-                  setNearActiveIdx(-1);
-                }
-              }}
-              onInput={(e) => {
-                const val = (e.currentTarget as HTMLInputElement).value;
-                setNearInput(val);
-                setSelectedNearPlace(null);
-                setNearOpen(val.trim().length >= 2);
-                setNearActiveIdx(-1);
-                setSubmitError('');
-                setGpsStatus('');
-                ensureGeoIndexLoaded();
-              }}
-              onKeyDown={handleNearKeyDown}
-            />
-            {nearInput && (
-              <button
-                type="button"
-                aria-label="Clear location"
-                onClick={() => {
-                  setNearInput('');
-                  setSelectedNearPlace(null);
-                  setNearOpen(false);
-                  setNearActiveIdx(-1);
-                  setSubmitError('');
-                  setGpsStatus('');
-                  nearInputRef.current?.focus();
-                }}
-                class="lookup-clear-btn"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-          </div>
+          onFocusInput={() => {
+            ensureGeoIndexLoaded();
+            setUnifiedOpen(true);
+            setUnifiedActiveIdx(-1);
+            setUnifiedNavigated(false);
+          }}
+          onClickInput={() => {
+            ensureGeoIndexLoaded();
+            setUnifiedOpen(true);
+          }}
+          onInputText={(val) => {
+            ensureGeoIndexLoaded();
+            setUnifiedInput(val);
+            setUnifiedEditing(true);
+            setUnifiedOpen(true);
+            setUnifiedActiveIdx(-1);
+            setUnifiedNavigated(false);
+            setUnifiedPlace(null);
+            setSubmitError('');
+            setGpsStatus('');
+            const qNorm = normalizeSearchText(val);
+            if (!qNorm) {
+              setUnifiedStationSlug('');
+              return;
+            }
+            const exact = findUnambiguousStationMatch(allStations, qNorm);
+            setUnifiedStationSlug(exact ? exact.slug : '');
+          }}
+          onKeyDownInput={handleUnifiedKeyDown}
+          onClear={() => {
+            setUnifiedInput('');
+            setUnifiedStationSlug('');
+            setUnifiedPlace(null);
+            setUnifiedEditing(true);
+            setUnifiedOpen(true);
+            setUnifiedActiveIdx(-1);
+            setUnifiedNavigated(false);
+            setSubmitError('');
+            setGpsStatus('');
+            unifiedInputRef.current?.focus();
+          }}
+          onSelectStation={selectUnifiedStation}
+          onSelectPlace={selectUnifiedPlace}
+          onHighlightIdx={setUnifiedActiveIdx}
+        />
 
-          {nearOpen && nearSuggestions.length > 0 && (
-            <div class="lookup-popover">
-              <div
-                id="lookup-near-list"
-                role="listbox"
-                aria-label="Matching places"
-                class="lookup-listbox"
-              >
-                {nearSuggestions.map((place, idx) => {
-                  const isHighlighted = idx === nearSafeActiveIdx;
-                  const regionLabel =
-                    REGION_META[place.region]?.label ?? place.region;
-                  return (
-                    <button
-                      key={`${place.region}-${place.kind}-${place.key}-${place.label}`}
-                      id={`lookup-near-opt-${idx}`}
-                      type="button"
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={isHighlighted}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                      }}
-                      onClick={() => selectNearPlace(place)}
-                      onMouseMove={(e) => {
-                        if (
-                          nearSafeActiveIdx !== idx &&
-                          (e.movementX !== 0 || e.movementY !== 0)
-                        ) {
-                          setNearActiveIdx(idx);
-                        }
-                      }}
-                      class={`lookup-option${isHighlighted ? ' is-highlighted' : ''}`}
-                    >
-                      <span class="lookup-option-top">
-                        <span class="lookup-option-name">{place.label}</span>
-                        <span class="lookup-option-agency">{regionLabel}</span>
-                      </span>
-                      <span class="lookup-option-meta">
-                        <span class="lookup-city-pill">
-                          {formatPlaceOptionKind(place)}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleUseMyLocation}
-          disabled={gpsLocating}
-          class="lookup-gps-btn"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            class="lookup-gps-icon"
+        <div class="lookup-unified-actions">
+          <button
+            type="button"
+            onClick={handleUseMyLocation}
+            disabled={gpsLocating}
+            aria-label={
+              gpsLocating ? 'Locating...' : 'Near me — use my location'
+            }
+            class="btn btn-outline lookup-gps-btn"
           >
-            <circle
-              cx="8"
-              cy="8"
-              r="5"
-              stroke="currentColor"
-              stroke-width="1.5"
-            />
-            <circle cx="8" cy="8" r="1.5" fill="currentColor" />
-            <path
-              d="M8 1v2M8 13v2M1 8h2M13 8h2"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-          </svg>
-          <span>{gpsLocating ? 'Locating...' : 'Use my location'}</span>
-        </button>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              class="lookup-gps-icon"
+            >
+              <circle
+                cx="8"
+                cy="8"
+                r="5"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+              <path
+                d="M8 1v2M8 13v2M1 8h2M13 8h2"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span>{gpsLocating ? 'Locating...' : 'Near me'}</span>
+          </button>
+
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            class="btn btn-primary lookup-submit-btn lookup-submit-btn--inline"
+          >
+            Open
+          </button>
+        </div>
       </div>
 
       {gpsStatus && (
@@ -1269,56 +1054,31 @@ export function TripLookup({
         </div>
       )}
 
+      {indexErrorBanner}
+
       {submitError && (
         <div role="alert" class="lookup-error">
           {submitError}
         </div>
       )}
-
-      <div class="lookup-hero-meta lookup-near-helper">
-        Find nearby stations (straight-line distance) &amp; transit convenience
-        across metros
-      </div>
-
-      <div class="lookup-near-actions">
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          class="btn btn-primary lookup-submit-btn"
-        >
-          Find Nearby Stations
-        </button>
-      </div>
     </>
-  );
-
-  const lookupPanelBody = isNearMode ? (
-    nearPanelBody
   ) : (
     <>
       <div
         class={
-          isStationMode
-            ? 'lookup-field lookup-row lookup-row--station lookup-grid-hero--station'
-            : isCompact
-              ? `lookup-grid${compactCls}`
-              : 'lookup-grid lookup-row lookup-grid-hero'
+          isCompact
+            ? `lookup-grid${compactCls}`
+            : 'lookup-grid lookup-row lookup-grid-hero'
         }
       >
         <StationCombobox
           inputId="lookup-origin"
           listId="lookup-origin-list"
           optionIdPrefix="lookup-origin-opt"
-          label={isStationMode ? 'Station' : 'From'}
-          ariaLabel={isStationMode ? 'Station search' : 'From station'}
-          placeholder={
-            isStationMode
-              ? 'Station name or city...'
-              : 'SF, NYC, Chicago, DC...'
-          }
-          clearAriaLabel={
-            isStationMode ? 'Clear station' : 'Clear origin station'
-          }
+          label="From"
+          ariaLabel="From station"
+          placeholder="SF, NYC, Chicago, DC..."
+          clearAriaLabel="Clear origin station"
           inputValue={originInput}
           selectedSlug={originSlug}
           open={originOpen}
@@ -1372,96 +1132,92 @@ export function TripLookup({
           onHighlightIdx={setOriginActiveIdx}
         />
 
-        {!isStationMode && (
-          <>
-            <button
-              type="button"
-              onClick={handleSwap}
-              aria-label="Swap origin and destination"
-              title="Swap stations"
-              class={`btn btn-ghost btn-sm btn-square lookup-swap-btn${compactCls}`}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" />
-              </svg>
-            </button>
+        <button
+          type="button"
+          onClick={handleSwap}
+          aria-label="Swap origin and destination"
+          title="Swap stations"
+          class={`btn btn-ghost btn-sm btn-square lookup-swap-btn${compactCls}`}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" />
+          </svg>
+        </button>
 
-            <StationCombobox
-              inputId="lookup-dest"
-              listId="lookup-dest-list"
-              optionIdPrefix="lookup-dest-opt"
-              label="To"
-              ariaLabel="To station"
-              placeholder="Destination station..."
-              clearAriaLabel="Clear destination station"
-              inputValue={destInput}
-              selectedSlug={destSlug}
-              open={destOpen}
-              activeIdx={destActiveIdx}
-              suggestions={destSuggestions.items}
-              totalMatches={destSuggestions.total}
-              compactCls={compactCls}
-              moreHintSuffix="reachable stops"
-              formatAgencyLabel={formatAgencyLabel}
-              emptyContent={destEmptyContent}
-              wrapRef={destWrapRef}
-              inputRef={destInputRef}
-              onBlurOutside={() => {
-                setDestOpen(false);
-                setDestEditing(false);
-                setDestActiveIdx(-1);
-                setDestNavigated(false);
-              }}
-              onFocusInput={() => {
-                setDestOpen(true);
-                setDestActiveIdx(-1);
-                setDestNavigated(false);
-              }}
-              onClickInput={() => setDestOpen(true)}
-              onInputText={(val) => {
-                setDestInput(val);
-                setDestEditing(true);
-                setDestOpen(true);
-                setDestActiveIdx(-1);
-                setDestNavigated(false);
-                setSubmitError('');
-                const qNorm = normalizeSearchText(val);
-                if (!qNorm) {
-                  setDestSlug('');
-                  return;
-                }
-                const exact = findUnambiguousStationMatch(
-                  reachableDestStations,
-                  qNorm,
-                );
-                setDestSlug(exact ? exact.slug : '');
-              }}
-              onKeyDownInput={handleDestKeyDown}
-              onClear={() => {
-                setDestSlug('');
-                setDestInput('');
-                setDestEditing(true);
-                setDestOpen(true);
-                setDestActiveIdx(-1);
-                setDestNavigated(false);
-                setSubmitError('');
-                destInputRef.current?.focus();
-              }}
-              onSelectStation={selectDest}
-              onHighlightIdx={setDestActiveIdx}
-            />
-          </>
-        )}
+        <StationCombobox
+          inputId="lookup-dest"
+          listId="lookup-dest-list"
+          optionIdPrefix="lookup-dest-opt"
+          label="To"
+          ariaLabel="To station"
+          placeholder="Destination station..."
+          clearAriaLabel="Clear destination station"
+          inputValue={destInput}
+          selectedSlug={destSlug}
+          open={destOpen}
+          activeIdx={destActiveIdx}
+          suggestions={destSuggestions.items}
+          totalMatches={destSuggestions.total}
+          compactCls={compactCls}
+          moreHintSuffix="reachable stops"
+          formatAgencyLabel={formatAgencyLabel}
+          emptyContent={destEmptyContent}
+          wrapRef={destWrapRef}
+          inputRef={destInputRef}
+          onBlurOutside={() => {
+            setDestOpen(false);
+            setDestEditing(false);
+            setDestActiveIdx(-1);
+            setDestNavigated(false);
+          }}
+          onFocusInput={() => {
+            setDestOpen(true);
+            setDestActiveIdx(-1);
+            setDestNavigated(false);
+          }}
+          onClickInput={() => setDestOpen(true)}
+          onInputText={(val) => {
+            setDestInput(val);
+            setDestEditing(true);
+            setDestOpen(true);
+            setDestActiveIdx(-1);
+            setDestNavigated(false);
+            setSubmitError('');
+            const qNorm = normalizeSearchText(val);
+            if (!qNorm) {
+              setDestSlug('');
+              return;
+            }
+            const exact = findUnambiguousStationMatch(
+              reachableDestStations,
+              qNorm,
+            );
+            setDestSlug(exact ? exact.slug : '');
+          }}
+          onKeyDownInput={handleDestKeyDown}
+          onClear={() => {
+            setDestSlug('');
+            setDestInput('');
+            setDestEditing(true);
+            setDestOpen(true);
+            setDestActiveIdx(-1);
+            setDestNavigated(false);
+            setSubmitError('');
+            destInputRef.current?.focus();
+          }}
+          onSelectStation={selectDest}
+          onHighlightIdx={setDestActiveIdx}
+        />
 
         {isCompact ? (
           <button
@@ -1477,30 +1233,12 @@ export function TripLookup({
             disabled={!canSubmit}
             class="btn btn-primary lookup-submit-btn lookup-submit-btn--inline"
           >
-            {isStationMode ? 'Open Station Board' : 'Check Wait Grade'}
+            Check
           </button>
         )}
       </div>
 
-      {indexError && (
-        <div
-          role="alert"
-          class={`lookup-error lookup-error--index${compactCls}`}
-        >
-          <span>
-            Unable to load the full station directory. Featured stations remain
-            searchable — retry when back online.
-          </span>
-          <button
-            type="button"
-            disabled={indexLoading}
-            onClick={() => setIndexAttempt((n) => n + 1)}
-            class="lookup-retry-btn"
-          >
-            {indexLoading ? 'Retrying...' : 'Retry'}
-          </button>
-        </div>
-      )}
+      {indexErrorBanner}
 
       {submitError && (
         <div role="alert" class={`lookup-error${compactCls}`}>
@@ -1511,15 +1249,14 @@ export function TripLookup({
   );
 
   const activeTabId =
-    lookupTab === 'near'
-      ? 'tl-tab-near'
-      : lookupTab === 'station'
-        ? 'tl-tab-station'
-        : 'tl-tab-trip';
+    lookupTab === 'station' ? 'tl-tab-station' : 'tl-tab-trip';
 
   return (
     <form
-      onSubmit={handleSubmit}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submitLookup();
+      }}
       class={isCompact ? 'lookup-form--compact' : 'lookup-form'}
     >
       <div class="sr-only" aria-live="polite" aria-atomic="true">
@@ -1535,8 +1272,7 @@ export function TripLookup({
           {(
             [
               ['trip', 'Trip', tripTabRef],
-              ['station', 'Station', stationTabRef],
-              ['near', 'Near Me', nearTabRef],
+              ['station', 'Station or place', stationTabRef],
             ] as const
           ).map(([id, label, ref]) => (
             <button
@@ -1549,7 +1285,7 @@ export function TripLookup({
               aria-selected={lookupTab === id}
               aria-controls="tl-panel-lookup"
               onKeyDown={handleTabKeyDown}
-              onFocus={id === 'near' ? ensureGeoIndexLoaded : undefined}
+              onFocus={id === 'station' ? ensureGeoIndexLoaded : undefined}
               class={`tab tl-tab${lookupTab === id ? ' tab-active is-active' : ''}`}
               onClick={() => switchLookupTab(id)}
             >
@@ -1562,6 +1298,9 @@ export function TripLookup({
       {!isCompact ? (
         <div id="tl-panel-lookup" role="tabpanel" aria-labelledby={activeTabId}>
           {lookupPanelBody}
+          {!isUnifiedMode && (
+            <FeaturedTripsStrip trips={allTrips} stations={allStations} />
+          )}
         </div>
       ) : (
         lookupPanelBody

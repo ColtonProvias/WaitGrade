@@ -1,0 +1,148 @@
+.trip-math-dialog {
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-panel);
+  color: var(--ink-strong);
+  margin: auto;
+  max-height: 90vh;
+  max-width: 600px;
+  overflow-y: auto;
+  padding: 0;
+  width: calc(100vw - 32px);
+}
+
+.trip-math-dialog::backdrop {
+  background: rgb(16 19 24 / 55%);
+}
+
+.trip-math-head {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--border-light);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 16px 20px;
+}
+
+.trip-math-title {
+  color: var(--ink-strong);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.trip-math-subtitle {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  margin: 4px 0 0;
+}
+
+.trip-math-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.trip-math-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.trip-math-badge-wrap {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.trip-math-day-label {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.trip-math-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trip-math-step {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-field);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+}
+
+.trip-math-step-label {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.trip-math-step-value {
+  color: var(--ink-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.trip-math-step-detail {
+  color: var(--ink-body);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.trip-math-reasons-head {
+  color: var(--ink-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.trip-math-reasons-list {
+  color: var(--ink-body);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  gap: 4px;
+  line-height: 1.45;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.trip-math-foot {
+  align-items: center;
+  border-top: 1px solid var(--border-light);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 20px;
+}
+
+.trip-math-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.trip-math-link {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@media print {
+  .trip-math-dialog {
+    display: none;
+  }
+}

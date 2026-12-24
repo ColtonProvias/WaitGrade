@@ -7,7 +7,7 @@ import {SITE_ORIGIN, SPEC_VERSION} from '../../core/constants.js';
 import {QuickActionsBar} from '../../islands/QuickActionsBar.tsx';
 import {ShareEmbedDrawer} from '../../islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../islands/StationBoard.tsx';
-import {TripLookup} from '../../islands/TripLookup.tsx';
+import StationNotFound from '../../components/StationNotFound.astro';
 import {toLookupStationOption} from '../../islands/client-index.js';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
@@ -206,43 +206,24 @@ const stationTestimony = station
   noindex={!station}
 >
   {!station ? (
-    <div class="page-wrap page-wrap--empty">
-      <div class="container-hero web-card empty-card">
-        <h1 class="empty-title">Station not found in current feeds</h1>
-        <p class="empty-body">
-          No active schedule was found for <span class="mono">{cleanSlug}</span>
-          . WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
-          stations across North American metros, Amtrak, and Shinkansen
-          (excluding local city buses).{' '}
-          <a href="/agencies" class="link">
-            See supported agencies &amp; feeds
-          </a>
-          .
-        </p>
-        <div class="empty-actions">
-          <a href="/explore" class="soft-chip chip-action">
-            Browse all stations <span aria-hidden="true">→</span>
-          </a>
-          <a href="/" class="link empty-link">
-            Back to trip lookup
-          </a>
-        </div>
-        <div class="empty-lookup">
-          <TripLookup
-            client:load
-            stations={seedStations}
-            trips={lookupTrips}
-            feedGraph={index?.feedGraph}
-            feedMeta={index?.feedMeta}
-            totalStationCount={index?.stations.length}
-            variant="compact"
-          />
-        </div>
-      </div>
-    </div>
+    <StationNotFound
+      cleanSlug={cleanSlug}
+      stations={seedStations}
+      trips={lookupTrips}
+      feedGraph={index?.feedGraph}
+      feedMeta={index?.feedMeta}
+      totalStationCount={index?.stations.length}
+    />
   ) : (
     <div class="page-wrap">
       <div class="container-narrow">
+        <nav class="crumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">›</span>
+          <a href="/explore">Stations</a>
+          <span aria-hidden="true">›</span>
+          <span aria-current="page">{station.name}</span>
+        </nav>
         <!-- Station Hero Header -->
         <div class="page-head-row page-head-row--station flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div class="min-w-0 flex-1">
