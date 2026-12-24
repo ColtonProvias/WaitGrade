@@ -1476,7 +1476,7 @@ def verify_mobile_and_forced_colors(
             verify_mobile_station_card_layout(tpage, "/station/ussfo-mlbr", 320)
 
             tpage.goto(f"{base_url}/agency/caltrain", wait_until="networkidle")
-            assert tpage.locator(".ag-mobile-list").is_visible(), (
+            assert tpage.locator(".ag-mobile-list").first.is_visible(), (
                 "Expected mobile agency cards at 320px on /agency/caltrain"
             )
             assert not tpage.locator(".ag-table-wrap").is_visible(), (
