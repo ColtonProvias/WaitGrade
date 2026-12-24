@@ -355,6 +355,12 @@
     min-height: 44px;
   }
 
+  .btn,
+  .btn-sm,
+  .join-item {
+    min-width: 44px;
+  }
+
   .pin-btn--icon {
     min-height: 44px;
     min-width: 44px;
