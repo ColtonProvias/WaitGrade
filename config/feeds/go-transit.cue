@@ -1,17 +1,17 @@
 package feeds
 
 feeds: "go-transit": {
-	"id":                    "go-transit"
-	"file":                  "go-transit.zip"
-	"url":                   "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip"
-	"name":                  "GO Transit"
-	"mode":                  "RAIL"
-	"region":                "toronto"
-	"defaultCity":           "Toronto, ON"
-	"defaultLocode":         "CATOR"
-	"tzOffsetMin":           -300
-	"codePrefix":            "GO"
-	"railOnly":              true
+	"id":            "go-transit"
+	"file":          "go-transit.zip"
+	"url":           "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip"
+	"name":          "GO Transit"
+	"mode":          "RAIL"
+	"region":        "toronto"
+	"defaultCity":   "Toronto, ON"
+	"defaultLocode": "CATOR"
+	"tzOffsetMin":   -300
+	"codePrefix":    "GO"
+	"railOnly":      true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -23,10 +23,14 @@ feeds: "go-transit": {
 	"agencyUrl":             "https://www.gotransit.com/"
 	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"
 	"licenseName":           "Metrolinx Open Data"
-	"attributionText":       "Schedule data provided by Metrolinx Open Data for GO Transit."
-	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by Metrolinx or GO Transit. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "Metrolinx Open Data"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "Metrolinx Open Data"
+		"url":  "https://www.metrolinx.com/en/about-us/open-data"
+	}
+	"attributionText":    "Schedule data provided by Metrolinx Open Data for GO Transit."
+	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by Metrolinx or GO Transit. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "Metrolinx Open Data"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All seven GO Transit commuter rail corridors (Lakeshore West/East, Kitchener, Barrie, Stouffville, Richmond Hill, Milton) and frequent GO bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
 		"excludedSummary":  "Infrequent or peak-only GO regional bus routes and local municipal bus agencies."

@@ -20,10 +20,14 @@ feeds: "nyc-ferry": {
 	"agencyUrl":             "https://www.ferry.nyc/"
 	"termsUrl":              "https://www.ferry.nyc/developer-tools/"
 	"licenseName":           "NYC Ferry Open GTFS Schedule Data"
-	"attributionText":       "Ferry schedule data provided by NYC Ferry (NYCEDC)."
-	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by NYC Ferry or NYCEDC. Schedule data is provided 'as is'."
-	"hostProvider":          "NYC Ferry Connexionz"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "NYC Ferry Open GTFS Schedule Data"
+		"url":  "https://www.ferry.nyc/developer-tools/"
+	}
+	"attributionText":    "Ferry schedule data provided by NYC Ferry (NYCEDC)."
+	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with, sponsored by, or endorsed by NYC Ferry or NYCEDC. Schedule data is provided 'as is'."
+	"hostProvider":       "NYC Ferry Connexionz"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All NYC Ferry routes (East River, Astoria, South Brooklyn, Rockaway, Soundview, St. George, and seasonal Governors Island)."
 		"excludedSummary":  "NYC Ferry Rockaway shuttle buses and connecting MTA local buses."

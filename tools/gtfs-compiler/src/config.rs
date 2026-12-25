@@ -216,6 +216,15 @@ impl Default for FrequentBusConfig {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedLicense {
+    pub name: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spdx: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedDataConfig {
@@ -276,6 +285,10 @@ pub struct FeedDataConfig {
     pub terms_url: String,
     pub license_name: String,
     pub attribution_text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<FeedLicense>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<String>,
     pub required_disclaimer: Option<String>,
     pub host_provider: Option<String>,
     #[serde(default)]

@@ -1137,10 +1137,12 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         snapshotHorizonDate: string;
         feeds: Array<{
           id: string;
-          name: string;
           updatedAt?: string;
           coverage?: {includedSummary: string};
           modes?: string[];
+          license?: {name: string; url: string};
+          attribution?: string;
+          licenseName?: string;
         }>;
         curated: unknown[];
       };
@@ -1151,6 +1153,15 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         'Caltrain rail service.',
       );
       expect(srcBody.feeds[0].modes).toEqual(['RAIL']);
+      const calLic = 'Caltrain Developer License Agreement';
+      expect(srcBody.feeds[0].license).toEqual({
+        name: calLic,
+        url: 'https://www.caltrain.com/developer-resources',
+      });
+      expect(srcBody.feeds[0].attribution).toBe(
+        'Schedule data provided by Caltrain.',
+      );
+      expect(srcBody.feeds[0].licenseName).toBe(calLic);
       expect(srcBody.curated).toHaveLength(1);
     } finally {
       storageState.index = prevIndex;

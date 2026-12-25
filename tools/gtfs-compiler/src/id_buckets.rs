@@ -10,7 +10,7 @@ use waitgrade_core::transfer_graph_io::TRANSFER_GRAPH_SCHEMA_VERSION;
 use waitgrade_core::transfer_policy::SPEC_VERSION;
 use waitgrade_core::types::{DisplayGrade, DistanceTier, ModeCode, ServiceDates, SourceKind};
 
-use crate::config::{FeedStopValue, RegionId};
+use crate::config::{FeedLicense, FeedStopValue, RegionId};
 
 pub const ID_BUCKET_COUNT: usize = 64;
 pub const META_SCHEMA_VERSION: u8 = 1;
@@ -158,6 +158,10 @@ pub(crate) struct FeedMetaEntry {
     pub license_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attribution_text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license: Option<FeedLicense>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_disclaimer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -9148,3 +9148,68 @@ neighborhood	yonge-st-clair-on	Yonge-St.Clair, ON	toronto	43.68786	-79.39787
 neighborhood	york-university-heights-on	York University Heights, ON	toronto	43.76574	-79.48888	
 neighborhood	yorkdale-glen-park-on	Yorkdale-Glen Park, ON	toronto	43.71467	-79.45711	
 neighborhood	yorkville-toronto	Yorkville · Toronto, ON	toronto	43.6709	-79.3933	Yorkville|Bloor-Yorkville
+city	tokyo-jp	Tokyo, Japan	japan	35.6762	139.6503	東京|Tokyo
+city	shinjuku-jp	Shinjuku, Tokyo	japan	35.6896	139.6917	新宿
+city	shibuya-jp	Shibuya, Tokyo	japan	35.6580	139.7016	渋谷
+city	minato-jp	Minato, Tokyo	japan	35.6581	139.7515	港区|Shimbashi|Roppongi
+city	chiyoda-jp	Chiyoda, Tokyo	japan	35.6940	139.7536	千代田区|Otemachi|Jimbocho
+city	taito-jp	Taito, Tokyo	japan	35.7126	139.7800	台東区|Asakusa|Ueno
+city	chuo-jp	Chuo, Tokyo	japan	35.6707	139.7720	中央区|Ginza|Nihombashi
+city	sumida-jp	Sumida, Tokyo	japan	35.7107	139.8015	墨田区|Oshiage
+city	meguro-jp	Meguro, Tokyo	japan	35.6415	139.6982	目黒区
+city	arakawa-jp	Arakawa, Tokyo	japan	35.7361	139.7834	荒川区|Nippori
+city	kyoto-jp	Kyoto, Japan	japan	35.0116	135.7681	京都
+city	osaka-jp	Osaka, Japan	japan	34.6937	135.5023	大阪
+zip	100-0005	100-0005 · Marunouchi, Tokyo	japan	35.6812	139.7671	Tokyo Station
+zip	160-0022	160-0022 · Shinjuku, Tokyo	japan	35.6909	139.7005	
+zip	105-0004	105-0004 · Shimbashi, Tokyo	japan	35.6664	139.7583	
+zip	111-0032	111-0032 · Asakusa, Tokyo	japan	35.7119	139.7983	
+zip	106-0032	106-0032 · Roppongi, Tokyo	japan	35.6628	139.7314	
+city	zurich-ch	Zürich, Switzerland	switzerland	47.3769	8.5417	Zurich|Zuerich
+city	bern-ch	Bern, Switzerland	switzerland	46.9480	7.4474	Berne
+city	basel-ch	Basel, Switzerland	switzerland	47.5596	7.5886	Bâle
+city	geneva-ch	Genève, Switzerland	switzerland	46.2044	6.1432	Geneva|Geneve
+city	lausanne-ch	Lausanne, Switzerland	switzerland	46.5197	6.6323	
+city	lucerne-ch	Luzern, Switzerland	switzerland	47.0502	8.3093	Lucerne
+city	winterthur-ch	Winterthur, Switzerland	switzerland	47.4988	8.7237	
+city	st-gallen-ch	St. Gallen, Switzerland	switzerland	47.4245	9.3767	Saint-Gall
+city	lugano-ch	Lugano, Switzerland	switzerland	46.0037	8.9511	
+zip	8001	8001 · Zürich	switzerland	47.3724	8.5423	
+zip	3011	3011 · Bern	switzerland	46.9488	7.4391	
+zip	4051	4051 · Basel	switzerland	47.5515	7.5897	
+zip	1201	1201 · Genève	switzerland	46.2102	6.1424	
+zip	1003	1003 · Lausanne	switzerland	46.5197	6.6291	
+zip	6003	6003 · Luzern	switzerland	47.0499	8.3080	
+city	paris-fr	Paris, France	france	48.8566	2.3522	
+city	lyon-fr	Lyon, France	france	45.7640	4.8357	
+city	marseille-fr	Marseille, France	france	43.2965	5.3698	
+city	bordeaux-fr	Bordeaux, France	france	44.8378	-0.5792	
+city	lille-fr	Lille, France	france	50.6292	3.0573	
+city	strasbourg-fr	Strasbourg, France	france	48.5734	7.7521	
+city	toulouse-fr	Toulouse, France	france	43.6047	1.4442	
+city	nice-fr	Nice, France	france	43.7102	7.2620	
+city	nantes-fr	Nantes, France	france	47.2184	-1.5536	
+city	roissy-fr	Roissy-en-France, France	france	49.0097	2.5479	CDG
+zip	75001	75001 · Paris 1er (Châtelet)	france	48.8617	2.3470	
+zip	75010	75010 · Paris 10e (Gare du Nord / Est)	france	48.8768	2.3584	
+zip	75012	75012 · Paris 12e (Gare de Lyon)	france	48.8448	2.3735	
+zip	75015	75015 · Paris 15e (Montparnasse)	france	48.8412	2.3205	
+zip	69003	69003 · Lyon Part-Dieu	france	45.7606	4.8594	
+zip	13001	13001 · Marseille Saint-Charles	france	43.3027	5.3804	
+city	berlin-de	Berlin, Germany	germany	52.5200	13.4050	
+city	munich-de	München, Germany	germany	48.1351	11.5820	Munich|Muenchen
+city	frankfurt-de	Frankfurt am Main, Germany	germany	50.1109	8.6821	Frankfurt
+city	hamburg-de	Hamburg, Germany	germany	53.5511	9.9937	
+city	cologne-de	Köln, Germany	germany	50.9375	6.9603	Cologne|Koeln
+city	hanover-de	Hannover, Germany	germany	52.3759	9.7320	Hanover
+city	leipzig-de	Leipzig, Germany	germany	51.3397	12.3731	
+city	dusseldorf-de	Düsseldorf, Germany	germany	51.2277	6.7735	Dusseldorf
+city	potsdam-de	Potsdam, Germany	germany	52.3906	13.0645	
+city	schonefeld-de	Schönefeld, Germany	germany	52.3879	13.5162	Schoenefeld|BER
+zip	10117	10117 · Berlin-Mitte (Friedrichstraße)	germany	52.5202	13.3869	
+zip	10557	10557 · Berlin-Tiergarten (Berlin Hbf)	germany	52.5251	13.3694	
+zip	14473	14473 · Potsdam Hbf	germany	52.3915	13.0672	
+zip	80335	80335 · München Hbf	germany	48.1403	11.5596	
+zip	60329	60329 · Frankfurt (Main) Hbf	germany	50.1071	8.6638	
+zip	20099	20099 · Hamburg Hbf	germany	53.5528	10.0079	
+zip	50667	50667 · Köln Hbf	germany	50.9430	6.9587	

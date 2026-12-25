@@ -19,10 +19,14 @@ feeds: "rem": {
 	"agencyUrl":             "https://rem.info/"
 	"termsUrl":              "https://rem.info/en/open-data"
 	"licenseName":           "REM / GPMM Open Data Licence"
-	"attributionText":       "Schedule data published by Réseau express métropolitain (GPMM)."
-	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by REM or CDPQ Infra. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "GPMM Open Data"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "REM / GPMM Open Data Licence"
+		"url":  "https://rem.info/en/open-data"
+	}
+	"attributionText":    "Schedule data published by Réseau express métropolitain (GPMM)."
+	"requiredDisclaimer": "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by REM or CDPQ Infra. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "GPMM Open Data"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Réseau express métropolitain (REM) automated light metro line and active branches published in the live feed."
 		"excludedSummary":  "RTL, STM, and exo feeder shuttle buses."

@@ -41,7 +41,8 @@ use crate::assemble_transfers::{
 use crate::calendar::today_utc_iso;
 use crate::config::{
     slugify_city, slugify_station_name, CoverageSummaryConfig, CuratedStationConfig,
-    CuratedTripConfig, FeedDataConfig, FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
+    CuratedTripConfig, FeedDataConfig, FeedLicense, FeedStopValue, LoadedDataConfig,
+    PiecewiseDepSpec, RegionId,
 };
 use crate::gtfs::{
     build_schedule_shard_with_options, resolve_route_branding, GtfsFeed, RepresentativeDatesMap,
@@ -190,7 +191,9 @@ fn is_mangled_non_ascii_title_run(run: &str) -> bool {
     let non_ascii_before_upper = std::iter::once(first)
         .chain(rest.iter().copied())
         .zip(rest.iter().copied())
-        .any(|(prev, next)| !prev.is_ascii() && prev.is_alphabetic() && next.is_uppercase());
+        .any(|(prev, next)| {
+            !prev.is_ascii() && (prev.is_lowercase() || prev.is_uppercase()) && next.is_uppercase()
+        });
     non_first_non_ascii_upper || non_ascii_before_upper
 }
 
@@ -1238,6 +1241,10 @@ struct AgencyDirectoryEntryOut {
     terms_url: String,
     license_name: String,
     attribution_text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    license: Option<FeedLicense>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attribution: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     required_disclaimer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2314,6 +2321,8 @@ fn run_compile_staged(
                 terms_url: Some(f_cfg.terms_url.clone()),
                 license_name: Some(f_cfg.license_name.clone()),
                 attribution_text: Some(f_cfg.attribution_text.clone()),
+                license: f_cfg.license.clone(),
+                attribution: f_cfg.attribution.clone(),
                 required_disclaimer: f_cfg.required_disclaimer.clone(),
                 host_provider: f_cfg.host_provider.clone(),
                 public_comment_url: f_cfg.public_comment_url.clone(),
@@ -3039,7 +3048,7 @@ fn run_compile_staged(
         featured_trips: featured_trips_out,
     };
     let idx_bytes = to_js_json_bytes(&index)?;
-    write_json("index.json", &idx_bytes, 5 * 1024 * 1024)?;
+    write_json("index.json", &idx_bytes, 12 * 1024 * 1024)?;
 
     let mut featured_client_stations = Vec::<SiteIndexStationOut>::new();
     let mut region_search_stations = BTreeMap::<RegionId, Vec<SiteIndexStationOut>>::new();
@@ -3166,7 +3175,7 @@ fn run_compile_staged(
             stops,
         };
         let stops_bytes = to_js_json_bytes(&stops_payload)?;
-        write_json(&stops_rel, &stops_bytes, 350 * 1024)?;
+        write_json(&stops_rel, &stops_bytes, 2 * 1024 * 1024)?;
 
         geo_regions_meta.insert(
             reg_id.clone(),
@@ -3556,6 +3565,8 @@ fn run_compile_staged(
             terms_url: f_cfg.terms_url.clone(),
             license_name: f_cfg.license_name.clone(),
             attribution_text: f_cfg.attribution_text.clone(),
+            license: f_cfg.license.clone(),
+            attribution: f_cfg.attribution.clone(),
             required_disclaimer: f_cfg.required_disclaimer.clone(),
             source_url: f_cfg.url.clone(),
             host_provider: f_cfg.host_provider.clone(),
@@ -3738,7 +3749,7 @@ fn run_compile_staged(
         write_json(
             &format!("agencies/{}.json", bundle.agency.feed_id),
             &agency_report_bytes,
-            150 * 1024,
+            500 * 1024,
         )?;
         if !bundle.lines.is_empty() {
             let line_dir = out_root.join("lines").join(&bundle.agency.feed_id);

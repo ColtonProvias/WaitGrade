@@ -1,17 +1,17 @@
 package feeds
 
 feeds: "community-transit-swift": {
-	"id":                    "community-transit-swift"
-	"file":                  "community-transit-swift.zip"
-	"url":                   "https://www.communitytransit.org/docs/default-source/open-data/gtfs/current.zip"
-	"name":                  "Community Transit Swift"
-	"mode":                  "BRT"
-	"region":                "seattle"
-	"defaultCity":           "Everett, WA"
-	"defaultLocode":         "USPAE"
-	"tzOffsetMin":           -480
-	"codePrefix":            "CS"
-	"railOnly":              true
+	"id":            "community-transit-swift"
+	"file":          "community-transit-swift.zip"
+	"url":           "https://www.communitytransit.org/docs/default-source/open-data/gtfs/current.zip"
+	"name":          "Community Transit Swift"
+	"mode":          "BRT"
+	"region":        "seattle"
+	"defaultCity":   "Everett, WA"
+	"defaultLocode": "USPAE"
+	"tzOffsetMin":   -480
+	"codePrefix":    "CS"
+	"railOnly":      true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -25,10 +25,14 @@ feeds: "community-transit-swift": {
 	"agencyUrl":             "https://www.communitytransit.org/"
 	"termsUrl":              "https://www.communitytransit.org/open-data"
 	"licenseName":           "Community Transit Open Data"
-	"attributionText":       "Schedule data provided by Community Transit Open Data (Swift BRT)."
-	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by Community Transit. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "Community Transit Open Data"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "Community Transit Open Data"
+		"url":  "https://www.communitytransit.org/open-data"
+	}
+	"attributionText":    "Schedule data provided by Community Transit Open Data (Swift BRT)."
+	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with or endorsed by Community Transit. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "Community Transit Open Data"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Community Transit Swift Blue, Swift Green, and Swift Orange BRT lines plus frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
 		"excludedSummary":  "Infrequent local, commuter, and peak-only Double Tall bus routes."

@@ -29,9 +29,7 @@ describe('getNonEslintLimit', () => {
   it('excludes declarative CUE data, generated dirs, and ESLint files', () => {
     expect(getNonEslintLimit('config/regions/bay-area.cue')).toBeNull();
     expect(getNonEslintLimit('config/feeds/bart.cue')).toBeNull();
-    expect(
-      getNonEslintLimit('config/curated/tokaido-shinkansen.cue'),
-    ).toBeNull();
+    expect(getNonEslintLimit('config/curated/example.cue')).toBeNull();
     expect(getNonEslintLimit('config/transfers/transfers.cue')).toBeNull();
     expect(getNonEslintLimit('cue.mod/module.cue')).toBeNull();
     expect(getNonEslintLimit('target/debug/generated.rs')).toBeNull();

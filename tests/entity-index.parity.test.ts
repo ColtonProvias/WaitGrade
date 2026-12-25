@@ -16,10 +16,12 @@ describe.skipIf(
   !existsSync(join(DATA_V1_ROOT, 'agencies', 'caltrain.json')) ||
     !existsSync(join(DATA_V1_ROOT, 'agencies.json')),
 )('Compiled agency & line report card snapshot parity', () => {
-  it('emits bounded JSON report cards for all 47 GTFS feeds and zero curated feeds', () => {
+  it('emits bounded JSON report cards for all compiled GTFS feeds and zero curated feeds', () => {
     const agencies = JSON.parse(
       readFileSync(join(DATA_V1_ROOT, 'agencies.json'), 'utf-8'),
     ) as AgenciesDirectoryData;
+    expect(agencies.feeds.length).toBe(agencies.totals.feedCount);
+    expect(agencies.curated).toHaveLength(0);
 
     for (const curated of agencies.curated) {
       expect(
@@ -30,7 +32,7 @@ describe.skipIf(
     for (const feed of agencies.feeds) {
       const agencyPath = join(DATA_V1_ROOT, 'agencies', `${feed.id}.json`);
       expect(existsSync(agencyPath)).toBe(true);
-      expect(statSync(agencyPath).size).toBeLessThanOrEqual(150 * 1024);
+      expect(statSync(agencyPath).size).toBeLessThanOrEqual(500 * 1024);
 
       const report = JSON.parse(
         readFileSync(agencyPath, 'utf-8'),

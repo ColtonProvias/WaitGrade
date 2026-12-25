@@ -1,5 +1,6 @@
 import {explainTripGrade} from '../../src/core/grade-explain.js';
 import {SNV_GNB_TRANSFER_SUMMARY} from './fixtures-multihop.js';
+import {buildZurichBernFixture, VISUAL_DATES} from './fixtures-methodology.js';
 
 export {SNV_GNB_TRANSFER_SUMMARY};
 import {computeHEff, computeWeekdayPeriods} from '../../src/core/headway.js';
@@ -694,7 +695,7 @@ const SNV_GNB_COMBINED = buildTierEval({
   directWeekend: {grade: '—', hEff: null},
 });
 
-export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
+const VISUAL_TRIPS_BASE: Readonly<Record<string, TripSnapshot>> = {
   'ussfo-embr__ussfo-daly': {
     originCode: 'USSFO-EMBR',
     originSlug: 'ussfo-embr',
@@ -713,11 +714,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
     combined: DALY_COMBINED,
     tiers: [],
     directOnlySummary: DALY_COMBINED.summary,
-    dates: {
-      weekday: '2026-06-10',
-      saturday: '2026-06-13',
-      sunday: '2026-06-14',
-    },
+    dates: VISUAL_DATES,
     source: 'BART GTFS Static',
     sourceKind: 'gtfs',
     comparisons: [
@@ -761,11 +758,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
     combined: SHINKANSEN_COMBINED,
     tiers: [SHINKANSEN_NOZOMI, SHINKANSEN_HIKARI, SHINKANSEN_KODAMA],
     directOnlySummary: SHINKANSEN_COMBINED.summary,
-    dates: {
-      weekday: '2026-06-10',
-      saturday: '2026-06-13',
-      sunday: '2026-06-14',
-    },
+    dates: VISUAL_DATES,
     source: 'JR Central Tokaido Shinkansen Timetable (2026 Edition)',
     sourceKind: 'curated-estimate',
   },
@@ -787,11 +780,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
     combined: MLBR_EMBR_COMBINED,
     tiers: [],
     directOnlySummary: MLBR_EMBR_COMBINED.summary,
-    dates: {
-      weekday: '2026-06-10',
-      saturday: '2026-06-13',
-      sunday: '2026-06-14',
-    },
+    dates: VISUAL_DATES,
     source: 'BART GTFS Static',
     sourceKind: 'gtfs',
   },
@@ -813,11 +802,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
     combined: NYP_PHL_COMBINED,
     tiers: [],
     directOnlySummary: NYP_PHL_COMBINED.summary,
-    dates: {
-      weekday: '2026-06-10',
-      saturday: '2026-06-13',
-      sunday: '2026-06-14',
-    },
+    dates: VISUAL_DATES,
     source: 'Amtrak GTFS Static',
     sourceKind: 'gtfs',
   },
@@ -839,11 +824,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
     combined: MLBR_PAO_COMBINED,
     tiers: [],
     directOnlySummary: MLBR_PAO_COMBINED.summary,
-    dates: {
-      weekday: '2026-06-10',
-      saturday: '2026-06-13',
-      sunday: '2026-06-14',
-    },
+    dates: VISUAL_DATES,
     source: 'Caltrain GTFS Static',
     sourceKind: 'gtfs',
   },
@@ -865,11 +846,7 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
     combined: MLBR_BWAY_COMBINED,
     tiers: [],
     directOnlySummary: MLBR_BWAY_COMBINED.summary,
-    dates: {
-      weekday: '2026-06-10',
-      saturday: '2026-06-13',
-      sunday: '2026-06-14',
-    },
+    dates: VISUAL_DATES,
     source: 'Caltrain GTFS Static',
     sourceKind: 'gtfs',
   },
@@ -898,15 +875,18 @@ export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
       weekendHEff: null,
       condenseDaily: false,
     },
-    dates: {
-      weekday: '2026-06-10',
-      saturday: '2026-06-13',
-      sunday: '2026-06-14',
-    },
+    dates: VISUAL_DATES,
     source: 'Caltrain + Amtrak GTFS Static',
     sourceKind: 'gtfs',
     transferSummary: SNV_GNB_TRANSFER_SUMMARY,
   },
+};
+
+export const VISUAL_TRIPS: Readonly<Record<string, TripSnapshot>> = {
+  ...VISUAL_TRIPS_BASE,
+  'chzrh-hb__chbrn-brn': buildZurichBernFixture(
+    VISUAL_TRIPS_BASE['jptyo-tyo__jposa-sos'],
+  ),
 };
 
 export const VISUAL_SITE_INDEX: SiteIndex = {

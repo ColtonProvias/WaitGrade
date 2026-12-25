@@ -9,6 +9,7 @@ import {
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
+import {SYNC_BASE_FEED, SYNC_BART_FEED} from './incremental-sync-fixtures.js';
 import {
   applyFeedAuth,
   buildConditionalHeaders,
@@ -280,31 +281,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
   });
 
   it('invalidates cached shards on configSha256 mismatch or >14d date staleness', () => {
-    const baseFeed = {
-      id: 'lametro-brt',
-      file: 'lametro-bus.zip',
-      name: 'LA Metro BRT',
-      mode: 'BRT' as const,
-      region: 'los-angeles' as const,
-      defaultCity: 'Los Angeles, CA',
-      defaultLocode: 'USLAX',
-      tzOffsetMin: -480,
-      railOnly: true,
-      autoIndexRail: true,
-      brtRouteShortNames: ['G', 'J'],
-      defaultAllowTransfers: true,
-      agencyName: 'LA Metro',
-      agencyUrl: 'https://developer.metro.net',
-      termsUrl: 'https://developer.metro.net/terms',
-      licenseName: 'Open Data',
-      attributionText: 'Data provided by LA Metro.',
-      feedKind: 'gtfs-static-regular' as const,
-      coverage: {
-        includedSummary: 'G and J Line BRT.',
-        excludedSummary: 'Local bus routes.',
-        excludesLocalBus: true,
-      },
-    };
+    const baseFeed = SYNC_BASE_FEED;
     const shaA = computeFeedConfigSha256(baseFeed);
     const shaB = computeFeedConfigSha256({
       ...baseFeed,
@@ -400,32 +377,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     try {
       const capnpPath = join(tempDir, 'bart.schedule.capnp.bin');
       writeFileSync(capnpPath, Buffer.alloc(600, 1));
-      const feedCfg = [
-        {
-          id: 'bart',
-          file: 'bart.zip',
-          name: 'BART',
-          mode: 'METRO' as const,
-          region: 'bay-area' as const,
-          defaultCity: 'San Francisco, CA',
-          defaultLocode: 'USSFO',
-          tzOffsetMin: -480,
-          railOnly: true,
-          autoIndexRail: true,
-          defaultAllowTransfers: true,
-          agencyName: 'BART',
-          agencyUrl: 'https://www.bart.gov/schedules/developers/gtfs',
-          termsUrl: 'https://www.bart.gov/siteinfo/api_dev_license',
-          licenseName: 'BART Developer License',
-          attributionText: 'Data provided by BART.',
-          feedKind: 'gtfs-static-regular' as const,
-          coverage: {
-            includedSummary: 'BART rapid transit.',
-            excludedSummary: 'AC Transit buses.',
-            excludesLocalBus: true,
-          },
-        },
-      ];
+      const feedCfg = [SYNC_BART_FEED];
       expect(() =>
         validateAssembledSnapshots(
           {
