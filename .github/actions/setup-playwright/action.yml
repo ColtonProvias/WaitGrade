@@ -6,6 +6,10 @@ inputs:
     description: Playwright runtime mode ('node' or 'python')
     required: false
     default: 'node'
+  playwright-version:
+    description: Python Playwright package version to install when mode is 'python'
+    required: false
+    default: '1.66.1'
   venv-path:
     description: Virtualenv path when mode is 'python'
     required: false
@@ -20,7 +24,7 @@ runs:
   steps:
     - name: Cache Playwright Chromium browser (node)
       if: inputs.mode == 'node'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -34,16 +38,16 @@ runs:
 
     - name: Cache Playwright Chromium browser (python)
       if: inputs.mode == 'python'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-py-${{ runner.os }}-v1
+        key: playwright-py-${{ runner.os }}-${{ inputs.playwright-version }}
         restore-keys: |
           playwright-py-${{ runner.os }}-
 
     - name: Cache pip downloads (python)
       if: inputs.mode == 'python'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/pip
         key: pip-playwright-${{ runner.os }}-${{ hashFiles('.github/actions/setup-playwright/action.yml') }}
@@ -55,14 +59,15 @@ runs:
       shell: bash
       env:
         VENV_PATH: ${{ inputs.venv-path }}
+        PLAYWRIGHT_VERSION: ${{ inputs.playwright-version }}
         EXTRA_PIP_PACKAGES: ${{ inputs.extra-pip-packages }}
       run: |
         python3 -m venv "${VENV_PATH}"
+        packages=("playwright==${PLAYWRIGHT_VERSION}")
         if [ -n "${EXTRA_PIP_PACKAGES}" ]; then
-          # shellcheck disable=SC2086
-          "${VENV_PATH}/bin/pip" install --quiet playwright ${EXTRA_PIP_PACKAGES}
-        else
-          "${VENV_PATH}/bin/pip" install --quiet playwright
+          read -r -a extra_packages <<< "${EXTRA_PIP_PACKAGES}"
+          packages+=("${extra_packages[@]}")
         fi
+        "${VENV_PATH}/bin/pip" install --quiet "${packages[@]}"
         "${VENV_PATH}/bin/playwright" install chromium --with-deps
         echo "${VENV_PATH}/bin" >> "$GITHUB_PATH"
