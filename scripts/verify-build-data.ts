@@ -350,7 +350,12 @@ export function verifyBuildData(
     );
   }
   verifyAgenciesAndLegacy(dataRoot, cfg, expFeeds, expCurated, expRegions);
-  const index = readJson<DataIndexPayload>(path.join(dataRoot, 'index.json'));
+  const indexPath = path.join(dataRoot, 'index.json');
+  const indexSize = fs.statSync(indexPath).size;
+  if (indexSize > 24 * 1024 * 1024) {
+    throw new Error(`index.json exceeds 24 MiB limit: ${indexSize}`);
+  }
+  const index = readJson<DataIndexPayload>(indexPath);
   const files =
     readJson<{files?: ManifestFiles}>(path.join(dataRoot, 'manifest.json'))
       .files ?? {};
