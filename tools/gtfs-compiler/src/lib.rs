@@ -15,4 +15,5 @@ pub mod registry;
 pub mod registry_guard;
 mod registry_reconcile;
 mod shard_telemetry;
+pub mod snapshot_caps;
 pub mod timezone;

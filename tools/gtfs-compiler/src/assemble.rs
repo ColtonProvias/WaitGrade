@@ -60,6 +60,7 @@ use crate::registry::{
     EntityRegistry,
 };
 use crate::shard_telemetry::write_feed_shards;
+use crate::snapshot_caps::*;
 use crate::timezone::infer_tz_offset_from_coords;
 
 #[inline]
@@ -2801,12 +2802,14 @@ fn run_compile_staged(
     };
 
     for (slug, st) in &station_snapshots {
-        let bytes = to_js_json_bytes(st)?;
-        write_json(&format!("stations/{slug}.json"), &bytes, 350 * 1024)?;
+        let p = format!("stations/{slug}.json");
+        let b = to_js_json_bytes(st)?;
+        write_json(&p, &b, STATION_SNAPSHOT_MAX_BYTES)?;
     }
     for (key, trip) in &trip_snapshots {
-        let bytes = to_js_json_bytes(trip)?;
-        write_json(&format!("trips/{key}.json"), &bytes, 250 * 1024)?;
+        let p = format!("trips/{key}.json");
+        let b = to_js_json_bytes(trip)?;
+        write_json(&p, &b, TRIP_SNAPSHOT_MAX_BYTES)?;
     }
 
     let feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
@@ -2996,7 +2999,7 @@ fn run_compile_staged(
         featured_trips: featured_trips_out,
     };
     let idx_bytes = to_js_json_bytes(&index)?;
-    write_json("index.json", &idx_bytes, 12 * 1024 * 1024)?;
+    write_json("index.json", &idx_bytes, INDEX_JSON_MAX_BYTES)?;
 
     let mut featured_client_stations = Vec::<SiteIndexStationOut>::new();
     let mut region_search_stations = BTreeMap::<RegionId, Vec<SiteIndexStationOut>>::new();
@@ -3029,7 +3032,7 @@ fn run_compile_staged(
             stations: reg_stations,
         };
         let search_bytes = to_js_json_bytes(&search_payload)?;
-        write_json(&search_rel, &search_bytes, 8 * 1024 * 1024)?;
+        write_json(&search_rel, &search_bytes, REGION_SEARCH_MAX_BYTES)?;
     }
 
     write_location_pages(
@@ -3051,8 +3054,8 @@ fn run_compile_staged(
         stations: featured_client_stations,
         featured_trips: &index.featured_trips,
     };
-    let client_idx_bytes = to_js_json_bytes(&client_index)?;
-    write_json("client-index.json", &client_idx_bytes, 500 * 1024)?;
+    let b = to_js_json_bytes(&client_index)?;
+    write_json("client-index.json", &b, CLIENT_INDEX_MAX_BYTES)?;
 
     let mut geo_stops_by_region = BTreeMap::<RegionId, Vec<&RegistryEntry>>::new();
     for r in &registry {
@@ -3123,7 +3126,7 @@ fn run_compile_staged(
             stops,
         };
         let stops_bytes = to_js_json_bytes(&stops_payload)?;
-        write_json(&stops_rel, &stops_bytes, 2 * 1024 * 1024)?;
+        write_json(&stops_rel, &stops_bytes, GEO_STOPS_MAX_BYTES)?;
 
         geo_regions_meta.insert(
             reg_id.clone(),
@@ -3201,7 +3204,7 @@ fn run_compile_staged(
             places,
         };
         let places_bytes = to_js_json_bytes(&places_payload)?;
-        write_json(&meta.places_file, &places_bytes, 150 * 1024)?;
+        write_json(&meta.places_file, &places_bytes, GEO_PLACES_MAX_BYTES)?;
     }
 
     let mut zip3_to_region = BTreeMap::<String, RegionId>::new();
@@ -3236,7 +3239,7 @@ fn run_compile_staged(
         postal_prefix_to_regions,
     };
     let geo_index_bytes = to_js_json_bytes(&geo_index)?;
-    write_json("geo/index.json", &geo_index_bytes, 50 * 1024)?;
+    write_json("geo/index.json", &geo_index_bytes, GEO_INDEX_MAX_BYTES)?;
 
     let mut feeds_by_station_slug = HashMap::<&str, HashSet<&str>>::with_capacity(registry.len());
     let mut stations_by_region = HashMap::<RegionId, usize>::new();
@@ -3654,7 +3657,7 @@ fn run_compile_staged(
         curated: agencies_curated,
     };
     let agencies_bytes = to_js_json_bytes(&agencies_dir)?;
-    write_json("agencies.json", &agencies_bytes, 250 * 1024)?;
+    write_json("agencies.json", &agencies_bytes, AGENCIES_DIR_MAX_BYTES)?;
 
     let entity_index = EntityIndexOut {
         schema_version: 1,
@@ -3663,8 +3666,8 @@ fn run_compile_staged(
         lines: entity_index_lines,
         line_aliases: entity_index_line_aliases,
     };
-    let entity_index_bytes = to_js_json_bytes(&entity_index)?;
-    write_json("entity-index.json", &entity_index_bytes, 500 * 1024)?;
+    let b = to_js_json_bytes(&entity_index)?;
+    write_json("entity-index.json", &b, ENTITY_INDEX_MAX_BYTES)?;
 
     let bucket_input = IdBucketBuildInput {
         generated_at: &agencies_dir.generated_at,
@@ -3682,27 +3685,21 @@ fn run_compile_staged(
     fs::create_dir_all(&ids_dir).map_err(|e| format!("mkdir {}: {e}", ids_dir.display()))?;
     write_meta_and_id_buckets(&bucket_input, to_js_json_bytes, &mut write_json)?;
 
-    let feed_routes_bytes = to_js_json_bytes(&feed_routes_map)?;
-    write_json("feed-routes.json", &feed_routes_bytes, 150 * 1024)?;
+    let b = to_js_json_bytes(&feed_routes_map)?;
+    write_json("feed-routes.json", &b, FEED_ROUTES_MAX_BYTES)?;
 
     for bundle in &report_bundles {
-        let agency_report_bytes = to_js_json_bytes(&bundle.agency)?;
-        write_json(
-            &format!("agencies/{}.json", bundle.agency.feed_id),
-            &agency_report_bytes,
-            500 * 1024,
-        )?;
+        let b = to_js_json_bytes(&bundle.agency)?;
+        let p = format!("agencies/{}.json", bundle.agency.feed_id);
+        write_json(&p, &b, AGENCY_REPORT_MAX_BYTES)?;
         if !bundle.lines.is_empty() {
             let line_dir = out_root.join("lines").join(&bundle.agency.feed_id);
             fs::create_dir_all(&line_dir)
                 .map_err(|e| format!("mkdir {}: {e}", line_dir.display()))?;
             for line in &bundle.lines {
-                let line_bytes = to_js_json_bytes(line)?;
-                write_json(
-                    &format!("lines/{}/{}.json", bundle.agency.feed_id, line.line_slug),
-                    &line_bytes,
-                    120 * 1024,
-                )?;
+                let b = to_js_json_bytes(line)?;
+                let p = format!("lines/{}/{}.json", bundle.agency.feed_id, line.line_slug);
+                write_json(&p, &b, LINE_REPORT_MAX_BYTES)?;
             }
         }
     }

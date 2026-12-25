@@ -27,6 +27,7 @@ use gtfs_compiler::gtfs::{
     apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter,
     build_schedule_shard_with_options, GtfsFeed, RouteFilter,
 };
+use gtfs_compiler::snapshot_caps::*;
 
 mod fixture_support;
 
@@ -636,7 +637,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
     // Verify dual-index split and spatial geo files on mini_gtfs + curated japan fixture
     let mini_client_bytes =
         fs::read(compile_out.join("client-index.json")).expect("read client-index.json");
-    assert!(mini_client_bytes.len() <= 500 * 1024);
+    assert!(mini_client_bytes.len() <= CLIENT_INDEX_MAX_BYTES);
     let mini_client: Value =
         serde_json::from_slice(&mini_client_bytes).expect("parse client-index.json");
     assert_eq!(
@@ -661,7 +662,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
 
     let mini_geo_idx_bytes =
         fs::read(compile_out.join("geo/index.json")).expect("read geo/index.json");
-    assert!(mini_geo_idx_bytes.len() <= 50 * 1024);
+    assert!(mini_geo_idx_bytes.len() <= GEO_INDEX_MAX_BYTES);
     let mini_geo_idx: Value = serde_json::from_slice(&mini_geo_idx_bytes).unwrap();
     let mini_geo_regions = mini_geo_idx["regions"].as_object().expect("geo regions");
     assert!(mini_geo_regions.contains_key("bay-area"));
@@ -844,19 +845,17 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
 
     // Verify dual-index split and spatial geo invariants & byte caps
     let index_bytes = map_a.get("index.json").expect("missing index.json");
-    assert!(index_bytes.len() <= 12 * 1024 * 1024);
+    assert!(index_bytes.len() <= INDEX_JSON_MAX_BYTES);
     let index_val: Value = serde_json::from_slice(index_bytes).expect("parse index.json");
     let index_stations = index_val["stations"].as_array().expect("index stations");
 
-    let client_bytes = map_a
-        .get("client-index.json")
-        .expect("missing client-index.json");
+    let cb = &map_a["client-index.json"];
     assert!(
-        client_bytes.len() <= 500 * 1024,
-        "client-index.json exceeds 500 KB ({} bytes)",
-        client_bytes.len()
+        cb.len() <= CLIENT_INDEX_MAX_BYTES,
+        "client-index.json exceeds {CLIENT_INDEX_MAX_BYTES} bytes ({} bytes)",
+        cb.len()
     );
-    let client_val: Value = serde_json::from_slice(client_bytes).expect("parse client-index.json");
+    let client_val: Value = serde_json::from_slice(cb).expect("parse client-index.json");
     let total_station_count = client_val["totalStationCount"]
         .as_u64()
         .expect("totalStationCount") as usize;
@@ -881,8 +880,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             .get(search_file)
             .unwrap_or_else(|| panic!("missing {search_file}"));
         assert!(
-            search_bytes.len() <= 2 * 1024 * 1024,
-            "{search_file} exceeds 2 MB ({} bytes)",
+            search_bytes.len() <= REGION_SEARCH_MAX_BYTES,
+            "{search_file} exceeds {REGION_SEARCH_MAX_BYTES} bytes ({} bytes)",
             search_bytes.len()
         );
         let search_val: Value = serde_json::from_slice(search_bytes).expect("parse search json");
@@ -905,8 +904,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
 
     let geo_idx_bytes = map_a.get("geo/index.json").expect("missing geo/index.json");
     assert!(
-        geo_idx_bytes.len() <= 50 * 1024,
-        "geo/index.json exceeds 50 KB ({} bytes)",
+        geo_idx_bytes.len() <= GEO_INDEX_MAX_BYTES,
+        "geo/index.json exceeds {GEO_INDEX_MAX_BYTES} bytes ({} bytes)",
         geo_idx_bytes.len()
     );
     let geo_idx: Value = serde_json::from_slice(geo_idx_bytes).expect("parse geo/index.json");
@@ -937,8 +936,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             .get(stops_file)
             .unwrap_or_else(|| panic!("missing {stops_file}"));
         assert!(
-            stops_bytes.len() <= 2 * 1024 * 1024,
-            "{stops_file} exceeds 2 MB ({} bytes)",
+            stops_bytes.len() <= GEO_STOPS_MAX_BYTES,
+            "{stops_file} exceeds {GEO_STOPS_MAX_BYTES} bytes ({} bytes)",
             stops_bytes.len()
         );
         let stops_val: Value = serde_json::from_slice(stops_bytes).expect("parse stops json");
@@ -971,8 +970,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             .get(places_file)
             .unwrap_or_else(|| panic!("missing {places_file}"));
         assert!(
-            places_bytes.len() <= 150 * 1024,
-            "{places_file} exceeds 150 KB ({} bytes)",
+            places_bytes.len() <= GEO_PLACES_MAX_BYTES,
+            "{places_file} exceeds {GEO_PLACES_MAX_BYTES} bytes ({} bytes)",
             places_bytes.len()
         );
         let places_val: Value = serde_json::from_slice(places_bytes).expect("parse places json");
@@ -1090,8 +1089,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             .get(&ag_rel)
             .unwrap_or_else(|| panic!("missing {ag_rel}"));
         assert!(
-            ag_bytes.len() <= 500 * 1024,
-            "{ag_rel} exceeds 500 KB ({} bytes)",
+            ag_bytes.len() <= AGENCY_REPORT_MAX_BYTES,
+            "{ag_rel} exceeds {AGENCY_REPORT_MAX_BYTES} bytes ({} bytes)",
             ag_bytes.len()
         );
         let ag_val: Value =
