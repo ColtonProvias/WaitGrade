@@ -12,6 +12,9 @@ feeds: "lametro-brt": {
 	"tzOffsetMin":   -480
 	"codePrefix":    "LB"
 	"railOnly": true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"brtRouteIdPrefixes": [
 		"901-",
 		"910-",
@@ -41,9 +44,9 @@ feeds: "lametro-brt": {
 	"riderAdvocacyLabel":    "Move LA"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "LA Metro G Line (Orange busway) and J Line (Silver Transitway) BRT corridors."
-		"excludedSummary":  "All LA Metro local, Rapid (7xx), and express bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "LA Metro G Line (Orange busway), J Line (Silver Transitway) BRT corridors, and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency Rapid bus routes."
+		"excludesLocalBus": false
 	}
 	"stopMerges": [
 		{

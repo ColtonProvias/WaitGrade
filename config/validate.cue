@@ -292,6 +292,20 @@ _feedCivicChecks: {
 	}
 }
 
+// Frequent bus feeds must use a valid daytime window and must not exclude local bus coverage
+_frequentBusChecks: {
+	for fId, f in allFeeds if f.frequentBuses != _|_ {
+		"fb_window:\(fId)": true & (f.frequentBuses.daytimeStartMin < f.frequentBuses.daytimeEndMin)
+		if f.frequentBuses.enabled == true {
+			"fb_coverage:\(fId)": false & f.coverage.excludesLocalBus
+			if f.excludeRouteTypes != _|_ {
+				"fb_excl_bus3:\(fId)":  false & list.Contains(f.excludeRouteTypes, "3")
+				"fb_excl_bus11:\(fId)": false & list.Contains(f.excludeRouteTypes, "11")
+			}
+		}
+	}
+}
+
 allRegistryMetros: [schema.#RegionId]: schema.#MetroRegistryEntry
 allRegistryMetros: registry.metros
 

@@ -12,6 +12,9 @@ feeds: "septa-metro": {
 	"tzOffsetMin":           -300
 	"codePrefix":            "SM"
 	"railOnly":              true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
@@ -30,9 +33,9 @@ feeds: "septa-metro": {
 	"riderAdvocacyLabel":    "Transit Forward Philadelphia"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "SEPTA Metro rapid transit (L Market–Frankford, B Broad Street, M Norristown High Speed) and trolley/light rail routes (T, D, G)."
-		"excludedSummary":  "All SEPTA local, express, and trackless trolley bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "SEPTA Metro rapid transit (L Market–Frankford, B Broad Street, M Norristown High Speed), trolley/light rail routes (T, D, G), and frequent bus/trackless trolley routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency trackless trolley bus routes."
+		"excludesLocalBus": false
 	}
 	"stopMerges": [
 		{
