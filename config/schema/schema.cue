@@ -91,56 +91,64 @@ package schema
 	oppositeSidePairMaxMeters: number & >0 & <=150 | *75
 })
 
+#FeedLicense: close({
+	name:  string & !=""
+	url:   string & =~"^https?://"
+	spdx?: string & !=""
+})
+
 #FeedConfig: close({
-	id:                       string & =~"^[a-z0-9-]+$"
-	file:                     string & =~"\\.zip$"
-	url?:                     string & =~"^https?://"
-	name:                     string & !=""
-	mode:                     #ModeCode
-	region:                   #RegionId
-	defaultCity:              string & !=""
-	defaultLocode:            #Locode
-	tzOffsetMin:              int & >=-720 & <=840
-	codePrefix?:              string
-	railOnly:                 bool | *true
-	frequentBuses?:           #FrequentBusConfig
-	excludeRouteTypes?:       [...(string & !="")]
-	includeRouteIds?:         [...(string & !="")]
-	includeRouteShortNames?:  [...(string & !="")]
-	brtRouteIds?:             [...(string & !="")]
-	brtRouteIdPrefixes?:      [...(string & !="")]
-	brtRouteShortNames?:      [...(string & !="")]
-	auth?:                    #FeedAuthConfig
-	mergeTransfers?:          bool
-	mergeDirectionalStops?:   bool
-	stopMerges?:              [...#StopMerge]
-	autoIndexRail:            bool | *true
-	defaultAllowTransfers:    bool
-	isMultiTimezone?:         bool
-	defaultServiceClass?:     #ServiceClass
-	transferClass?:           #TransferClass
-	minGuaranteedConnMin?:    int & >=0 & <=180
-	directionalSlashTokens?:  [...(string & !="")]
-	stripNameSuffixes?:       [...(string & !="")]
-	branding?:                #FeedBrandingConfig
-	agencyName:               string & !=""
-	operatorGroup?:           string & !=""
-	websiteUrl?:              string & =~"^https?://"
-	agencyUrl:                string & =~"^https?://"
-	termsUrl:                 string & =~"^https?://"
-	licenseName:              string & !=""
-	attributionText:          string & !=""
-	requiredDisclaimer?:      string & !=""
-	hostProvider?:            string & !=""
-	publicCommentUrl?:        string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
-	publicCommentLabel?:      string & !=""
-	riderAdvocacyUrl?:        string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
-	riderAdvocacyLabel?:      string & !=""
-	feedKind:                 "gtfs-static-regular" | "gtfs-static-supplemented"
-	coverage:                 #CoverageSummary
-	routeTiers?:              [...#RouteTier]
-	stopCities?:              {[string]: string & !=""}
-	stopLocodes?:             {[string]: #Locode}
+	id:                      string & =~"^[a-z0-9-]+$"
+	file:                    string & =~"\\.zip$"
+	url?:                    string & =~"^https?://"
+	name:                    string & !=""
+	mode:                    #ModeCode
+	region:                  #RegionId
+	defaultCity:             string & !=""
+	defaultLocode:           #Locode
+	tzOffsetMin:             int & >=-720 & <=840
+	codePrefix?:             string
+	railOnly:                bool | *true
+	frequentBuses?:          #FrequentBusConfig
+	excludeRouteTypes?:      [...(string & !="")]
+	includeRouteIds?:        [...(string & !="")]
+	includeRouteShortNames?: [...(string & !="")]
+	brtRouteIds?:            [...(string & !="")]
+	brtRouteIdPrefixes?:     [...(string & !="")]
+	brtRouteShortNames?:     [...(string & !="")]
+	auth?:                   #FeedAuthConfig
+	mergeTransfers?:         bool
+	mergeDirectionalStops?:  bool
+	stopMerges?:             [...#StopMerge]
+	autoIndexRail:           bool | *true
+	defaultAllowTransfers:   bool
+	isMultiTimezone?:        bool
+	defaultServiceClass?:    #ServiceClass
+	transferClass?:          #TransferClass
+	minGuaranteedConnMin?:   int & >=0 & <=180
+	directionalSlashTokens?: [...(string & !="")]
+	stripNameSuffixes?:      [...(string & !="")]
+	branding?:               #FeedBrandingConfig
+	agencyName:              string & !=""
+	operatorGroup?:          string & !=""
+	websiteUrl?:             string & =~"^https?://"
+	agencyUrl:               string & =~"^https?://"
+	termsUrl:                string & =~"^https?://"
+	licenseName:             string & !=""
+	license:                 #FeedLicense
+	attribution?:            string & !=""
+	attributionText:         string & !=""
+	requiredDisclaimer?:     string & !=""
+	hostProvider?:           string & !=""
+	publicCommentUrl?:       string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	publicCommentLabel?:     string & !=""
+	riderAdvocacyUrl?:       string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	riderAdvocacyLabel?:     string & !=""
+	feedKind:                "gtfs-static-regular" | "gtfs-static-supplemented"
+	coverage:                #CoverageSummary
+	routeTiers?:             [...#RouteTier]
+	stopCities?:             {[string]: string & !=""}
+	stopLocodes?:            {[string]: #Locode}
 })
 
 #TransferClass: "open-turn-up-and-go" | "gated-cross-agency" | "reserved-intercity"

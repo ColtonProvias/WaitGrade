@@ -30,19 +30,23 @@ feeds: "bart": {
 			},
 		]
 	}
-	"agencyName":            "San Francisco Bay Area Rapid Transit District (BART)"
-	"websiteUrl":            "https://www.bart.gov/"
-	"agencyUrl":             "https://www.bart.gov/schedules/developers/gtfs"
-	"termsUrl":              "https://www.bart.gov/schedules/developers/developer-license-agreement"
-	"licenseName":           "BART Developer License Agreement"
-	"attributionText":       "Schedule data provided by San Francisco Bay Area Rapid Transit District (BART)."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by BART. Data is provided under a non-exclusive, limited, revocable license on an 'as is' basis without warranty."
-	"hostProvider":          "BART Developer Portal (bart.gov)"
-	"publicCommentUrl":      "https://www.bart.gov/about/bod/contact"
-	"publicCommentLabel":    "BART Board Public Comment Portal"
-	"riderAdvocacyUrl":      "https://www.seamlessbayarea.org/"
-	"riderAdvocacyLabel":    "Seamless Bay Area"
-	"feedKind":              "gtfs-static-regular"
+	"agencyName":  "San Francisco Bay Area Rapid Transit District (BART)"
+	"websiteUrl":  "https://www.bart.gov/"
+	"agencyUrl":   "https://www.bart.gov/schedules/developers/gtfs"
+	"termsUrl":    "https://www.bart.gov/schedules/developers/developer-license-agreement"
+	"licenseName": "BART Developer License Agreement"
+	"license": {
+		"name": "BART Developer License Agreement"
+		"url":  "https://www.bart.gov/schedules/developers/developer-license-agreement"
+	}
+	"attributionText":    "Schedule data provided by San Francisco Bay Area Rapid Transit District (BART)."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by BART. Data is provided under a non-exclusive, limited, revocable license on an 'as is' basis without warranty."
+	"hostProvider":       "BART Developer Portal (bart.gov)"
+	"publicCommentUrl":   "https://www.bart.gov/about/bod/contact"
+	"publicCommentLabel": "BART Board Public Comment Portal"
+	"riderAdvocacyUrl":   "https://www.seamlessbayarea.org/"
+	"riderAdvocacyLabel": "Seamless Bay Area"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All BART heavy-rail lines (Red, Orange, Yellow, Green, Blue), eBART Antioch extension, and Oakland Airport Connector."
 		"excludedSummary":  "BART bus bridges and connecting county bus agencies."

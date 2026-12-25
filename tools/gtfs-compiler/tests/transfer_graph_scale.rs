@@ -115,6 +115,8 @@ fn make_feed_cfg(
         terms_url: "https://example.org/terms".to_string(),
         license_name: "Open Data".to_string(),
         attribution_text: format!("Data provided by {name}."),
+        license: None,
+        attribution: None,
         required_disclaimer: None,
         host_provider: None,
         public_comment_url: None,

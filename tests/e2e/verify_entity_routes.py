@@ -62,8 +62,8 @@ def verify_entity_routes(
     daly_uuid = st_id("ussfo-daly")
     tsq_uuid = st_id("times-sq-42-st")
     sbrn_uuid = st_id("ussfo-sbrn")
-    kyo_uuid = st_id("jpkyo-kyo")
-    tyo_uuid = st_id("jptyo-tyo")
+    zrh_uuid = st_id("chzrh-hb")
+    brn_uuid = st_id("chbrn-brn")
 
     # Canonical opaque entity URLs must return direct 200 (no redirect hop)
     for canonical_route in [
@@ -198,7 +198,7 @@ def verify_entity_routes(
         ("/station/USSFO-MLBR", f"/station/{mlbr_uuid}"),
         (f"/station/{mlbr_uuid.upper()}", f"/station/{mlbr_uuid}"),
         ("/trip/ussfo-embr/ussfo-daly", f"/trip/{embr_uuid}/{daly_uuid}"),
-        ("/trip/kyoto/tokyo", f"/trip/{kyo_uuid}/{tyo_uuid}"),
+        ("/trip/chzrh-hb/chbrn-brn", f"/trip/{zrh_uuid}/{brn_uuid}"),
         ("/agency/caltrain", f"/agency/{caltrain_uuid}"),
         ("/agency/Caltrain", f"/agency/{caltrain_uuid}"),
         ("/line/caltrain/mainline", f"/line/{mainline_uuid}"),
@@ -250,7 +250,7 @@ def verify_entity_routes(
     for bogus_route in [
         "/api/v1/station/usbrl-ctburlingame?service=bogus",
         "/badge/station/usbrl-ctburlingame.svg?service=bogus",
-        "/og/trip/jptyo-tyo/jposa-sos.png?service=bogus",
+        "/og/trip/chzrh-hb/chbrn-brn.png?service=bogus",
     ]:
         b_code, b_hdrs, _ = fetch(f"{base_url}{bogus_route}")
         assert b_code == 404, f"Expected 404 for {bogus_route}, got {b_code}"

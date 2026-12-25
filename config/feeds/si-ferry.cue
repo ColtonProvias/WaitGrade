@@ -20,10 +20,14 @@ feeds: "si-ferry": {
 	"agencyUrl":             "https://www.nyc.gov/html/dot/html/ferrybus/staten-island-ferry.shtml"
 	"termsUrl":              "https://www.nyc.gov/html/dot/html/about/datafeeds.shtml"
 	"licenseName":           "NYC DOT Open Data Feed Terms"
-	"attributionText":       "Staten Island Ferry schedule data provided by the New York City Department of Transportation."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by the New York City Department of Transportation. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "NYC DOT"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "NYC DOT Open Data Feed Terms"
+		"url":  "https://www.nyc.gov/html/dot/html/about/datafeeds.shtml"
+	}
+	"attributionText":    "Staten Island Ferry schedule data provided by the New York City Department of Transportation."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by the New York City Department of Transportation. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "NYC DOT"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Staten Island Ferry 24/7 passenger route between Whitehall Terminal and St. George Terminal."
 		"excludedSummary":  "Ferry-only feed; Staten Island and Manhattan local MTA buses are excluded."

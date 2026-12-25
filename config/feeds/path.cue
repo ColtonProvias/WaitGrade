@@ -18,15 +18,19 @@ feeds: "path": {
 		"defaultShortName": "PATH"
 		"defaultColor":     "#005EA5"
 	}
-	"agencyName":            "Port Authority Trans-Hudson Corporation (PATH)"
-	"websiteUrl":            "https://www.panynj.gov/path/en/index.html"
-	"agencyUrl":             "https://www.panynj.gov/path/en/schedules-maps.html"
-	"termsUrl":              "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"
-	"licenseName":           "PATH GTFS Schedule Feed"
-	"attributionText":       "Schedule data published for Port Authority Trans-Hudson (PATH), hosted via Trillium / Optibus."
-	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by the Port Authority of New York and New Jersey or PATH. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "Trillium / Optibus"
-	"feedKind":              "gtfs-static-regular"
+	"agencyName":  "Port Authority Trans-Hudson Corporation (PATH)"
+	"websiteUrl":  "https://www.panynj.gov/path/en/index.html"
+	"agencyUrl":   "https://www.panynj.gov/path/en/schedules-maps.html"
+	"termsUrl":    "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"
+	"licenseName": "PATH GTFS Schedule Feed"
+	"license": {
+		"name": "PATH GTFS Schedule Feed"
+		"url":  "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"
+	}
+	"attributionText":    "Schedule data published for Port Authority Trans-Hudson (PATH), hosted via Trillium / Optibus."
+	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with or endorsed by the Port Authority of New York and New Jersey or PATH. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "Trillium / Optibus"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All four PATH rapid transit routes linking Newark, Journal Square, Hoboken, World Trade Center, and 33rd Street."
 		"excludedSummary":  "Rail-only agency feed; connecting NYC and NJ local buses are excluded."

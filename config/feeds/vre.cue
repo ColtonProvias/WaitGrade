@@ -19,10 +19,14 @@ feeds: "vre": {
 	"agencyUrl":             "https://www.vre.org/"
 	"termsUrl":              "https://www.vre.org/about/gtfs/"
 	"licenseName":           "VRE Public GTFS Schedule Data"
-	"attributionText":       "Commuter rail schedules provided by Virginia Railway Express (VRE)."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by VRE. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "VRE CDN (gtfs.vre.org)"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "VRE Public GTFS Schedule Data"
+		"url":  "https://www.vre.org/about/gtfs/"
+	}
+	"attributionText":    "Commuter rail schedules provided by Virginia Railway Express (VRE)."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by VRE. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "VRE CDN (gtfs.vre.org)"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Virginia Railway Express Fredericksburg and Manassas commuter rail lines into Alexandria, Crystal City, L'Enfant, and Washington Union Station."
 		"excludedSummary":  "Rail-only weekday commuter feed; Northern Virginia local and commuter buses are excluded."

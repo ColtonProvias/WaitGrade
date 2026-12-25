@@ -19,10 +19,14 @@ feeds: "metrolink": {
 	"agencyUrl":             "https://metrolinktrains.com/"
 	"termsUrl":              "https://metrolinktrains.com/about/agency/open-data/"
 	"licenseName":           "SCRRA Metrolink Open Transit Data"
-	"attributionText":       "Metrolink regional rail schedule data provided by the Southern California Regional Rail Authority."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by SCRRA or Metrolink. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "Metrolink (metrolinktrains.com)"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "SCRRA Metrolink Open Transit Data"
+		"url":  "https://metrolinktrains.com/about/agency/open-data/"
+	}
+	"attributionText":    "Metrolink regional rail schedule data provided by the Southern California Regional Rail Authority."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by SCRRA or Metrolink. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "Metrolink (metrolinktrains.com)"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All Metrolink commuter rail lines (Antelope Valley, Ventura County, San Bernardino, Riverside, Orange County, 91/Perris Valley, Inland Empire–OC, Arrow)."
 		"excludedSummary":  "Connecting county and municipal local bus routes."

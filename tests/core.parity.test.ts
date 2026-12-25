@@ -436,48 +436,33 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
       expect(broadwayRow?.wdGrade).toBe('—');
       expect(broadwayRow?.weGrade).toBe('F');
 
-      const tokyoTrip = JSON.parse(
+      const zurichBern = JSON.parse(
         readFileSync(
           join(
             DATA_V1_ROOT,
             'trips',
-            `${slugOf('jptyo-tyo')}__${slugOf('jposa-sos')}.json`,
+            `${slugOf('chzrh-hb')}__${slugOf('chbrn-brn')}.json`,
           ),
           'utf-8',
         ),
       ) as TripSnapshot;
-      expect(tokyoTrip.sourceKind).toBe('curated-estimate');
-      expect(tokyoTrip.combined.name).toBe('Best route');
-      expect(tokyoTrip.combined.summary.weekdayGrade).toBe('A');
-      expect(tokyoTrip.combined.summary.condenseDaily).toBe(true);
-      expect(
-        tokyoTrip.tiers.map((t) => [t.slug, t.summary.weekdayGrade]),
-      ).toEqual([
-        ['nozomi', 'A'],
-        ['hikari', 'B'],
-        ['kodama', 'C'],
-      ]);
+      expect(zurichBern.sourceKind).toBe('gtfs');
+      expect(zurichBern.combined.name).toBe('Best route');
+      expect(zurichBern.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
+      expect(zurichBern.tiers.length).toBeGreaterThan(0);
 
-      const kyotoTokyoTrip = JSON.parse(
+      const tokyoShinjuku = JSON.parse(
         readFileSync(
           join(
             DATA_V1_ROOT,
             'trips',
-            `${slugOf('jpkyo-kyo')}__${slugOf('jptyo-tyo')}.json`,
+            `${slugOf('jptyo-shj')}__${slugOf('jptyo-rpp')}.json`,
           ),
           'utf-8',
         ),
       ) as TripSnapshot;
-      expect(kyotoTokyoTrip.sourceKind).toBe('curated-estimate');
-      expect(kyotoTokyoTrip.combined.name).toBe('Best route');
-      expect(kyotoTokyoTrip.combined.summary.weekdayGrade).toBe('A');
-      expect(
-        kyotoTokyoTrip.tiers.map((t) => [t.slug, t.summary.weekdayGrade]),
-      ).toEqual([
-        ['nozomi', 'A'],
-        ['hikari', 'B'],
-        ['kodama', 'C'],
-      ]);
+      expect(tokyoShinjuku.sourceKind).toBe('gtfs');
+      expect(tokyoShinjuku.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
 
       const nypPhl = JSON.parse(
         readFileSync(

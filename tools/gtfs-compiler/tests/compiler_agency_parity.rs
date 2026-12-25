@@ -81,6 +81,8 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         terms_url: "https://example.org/terms".to_string(),
         license_name: "CC BY 4.0".to_string(),
         attribution_text: format!("Data provided by {name}."),
+        license: None,
+        attribution: None,
         required_disclaimer: None,
         host_provider: None,
         public_comment_url: None,

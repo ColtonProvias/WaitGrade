@@ -7,7 +7,7 @@ import {
 } from './feed-state.js';
 import {sha256Hex} from './lib/cli-utils.js';
 
-const DOWNLOAD_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 function isValidZipMagic(buf: Uint8Array): boolean {
   return (

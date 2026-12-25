@@ -20,10 +20,14 @@ feeds: "gg-ferry": {
 	"agencyUrl":             "https://www.goldengate.org/ferry/"
 	"termsUrl":              "https://www.goldengate.org/terms-of-use/"
 	"licenseName":           "Golden Gate Transit Open Data"
-	"attributionText":       "Golden Gate Ferry schedule data provided by the Golden Gate Bridge, Highway and Transportation District."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by the Golden Gate Bridge District. Schedules are provided 'as is' without warranty."
-	"hostProvider":          "Golden Gate Transit"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "Golden Gate Transit Open Data"
+		"url":  "https://www.goldengate.org/terms-of-use/"
+	}
+	"attributionText":    "Golden Gate Ferry schedule data provided by the Golden Gate Bridge, Highway and Transportation District."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by the Golden Gate Bridge District. Schedules are provided 'as is' without warranty."
+	"hostProvider":       "Golden Gate Transit"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Golden Gate Ferry routes (San Francisco–Larkspur, Sausalito, Tiburon, Angel Island)."
 		"excludedSummary":  "Golden Gate Transit regional and Marin local bus routes."

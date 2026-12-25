@@ -20,10 +20,14 @@ feeds: "ny-waterway": {
 	"agencyUrl":             "https://www.nywaterway.com/"
 	"termsUrl":              "https://www.nywaterway.com/TermsAndConditions.aspx"
 	"licenseName":           "NY Waterway GTFS Schedule Data"
-	"attributionText":       "Hudson River ferry schedule data provided by NY Waterway."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by NY Waterway. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "NY Waterway Connexionz"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "NY Waterway GTFS Schedule Data"
+		"url":  "https://www.nywaterway.com/TermsAndConditions.aspx"
+	}
+	"attributionText":    "Hudson River ferry schedule data provided by NY Waterway."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by NY Waterway. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "NY Waterway Connexionz"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "NY Waterway Hudson River and Raritan Bay ferry routes between New Jersey terminals and Manhattan."
 		"excludedSummary":  "NY Waterway Midtown connecting shuttle buses."

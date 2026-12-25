@@ -49,6 +49,30 @@ metros: {
 			},
 		]
 	}
+	"france": {
+		id:     "0gsrtp6z614v7czd6g328j3ba8"
+		kind:   "metro"
+		name:   "France"
+		region: "france"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "france"
+			},
+		]
+	}
+	"germany": {
+		id:     "cfjnn7aj3n3934zyd50k4c7av8"
+		kind:   "metro"
+		name:   "Germany"
+		region: "germany"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "germany"
+			},
+		]
+	}
 	"japan": {
 		id:     "1xek8sfkax7h15mhkz9xxcek1m"
 		kind:   "metro"
@@ -130,6 +154,18 @@ metros: {
 			{
 				namespace: "legacy_slug"
 				value:     "seattle"
+			},
+		]
+	}
+	"switzerland": {
+		id:     "y1fs5nzzm576z3s249ta9v7reg"
+		kind:   "metro"
+		name:   "Switzerland"
+		region: "switzerland"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "switzerland"
 			},
 		]
 	}

@@ -35,19 +35,23 @@ feeds: "muni": {
 	"branding": {
 		"titleCaseLongName": true
 	}
-	"agencyName":            "San Francisco Municipal Transportation Agency (SFMTA)"
-	"websiteUrl":            "https://www.sfmta.com/muni-transit"
-	"agencyUrl":             "https://www.sfmta.com/reports/gtfs-transit-data"
-	"termsUrl":              "https://www.sfmta.com/reports/gtfs-transit-data"
-	"licenseName":           "SFMTA Transit Data License Agreement"
-	"attributionText":       "Reproduced with permission granted by the City and County of San Francisco (SFMTA Muni Metro)."
-	"requiredDisclaimer":    "Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco. The City and County of San Francisco does not guarantee the accuracy, adequacy, completeness or usefulness of any information. The City and County of San Francisco provides this information 'as is,' without warranty of any kind."
-	"hostProvider":          "DataSF (data.sf.gov)"
-	"publicCommentUrl":      "https://www.sfmta.com/people/contact-board"
-	"publicCommentLabel":    "SFMTA Board of Directors Contact"
-	"riderAdvocacyUrl":      "https://www.seamlessbayarea.org/"
-	"riderAdvocacyLabel":    "Seamless Bay Area"
-	"feedKind":              "gtfs-static-regular"
+	"agencyName":  "San Francisco Municipal Transportation Agency (SFMTA)"
+	"websiteUrl":  "https://www.sfmta.com/muni-transit"
+	"agencyUrl":   "https://www.sfmta.com/reports/gtfs-transit-data"
+	"termsUrl":    "https://www.sfmta.com/reports/gtfs-transit-data"
+	"licenseName": "SFMTA Transit Data License Agreement"
+	"license": {
+		"name": "SFMTA Transit Data License Agreement"
+		"url":  "https://www.sfmta.com/reports/gtfs-transit-data"
+	}
+	"attributionText":    "Reproduced with permission granted by the City and County of San Francisco (SFMTA Muni Metro)."
+	"requiredDisclaimer": "Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco. The City and County of San Francisco does not guarantee the accuracy, adequacy, completeness or usefulness of any information. The City and County of San Francisco provides this information 'as is,' without warranty of any kind."
+	"hostProvider":       "DataSF (data.sf.gov)"
+	"publicCommentUrl":   "https://www.sfmta.com/people/contact-board"
+	"publicCommentLabel": "SFMTA Board of Directors Contact"
+	"riderAdvocacyUrl":   "https://www.seamlessbayarea.org/"
+	"riderAdvocacyLabel": "Seamless Bay Area"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Muni Metro light rail (J, K, L, M, N, T), F Market & Wharves historic streetcar, 49 Van Ness BRT, and frequent bus/trolleybus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
 		"excludedSummary":  "Infrequent or peak-only bus and trolleybus routes, and Cable Cars (GTFS route_type 5)."

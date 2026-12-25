@@ -11,6 +11,7 @@ import type {
   AgencyLineSummary,
   AgencyReportSnapshot,
   CivicSubmissionLink,
+  FeedLicense,
   GradeDistribution,
 } from '../core/types.js';
 import {
@@ -40,10 +41,14 @@ export interface AgencyReportViewProps {
   readonly websiteUrl?: string;
   /** Optional official agency developer portal URL. */
   readonly agencyUrl?: string;
+  /** Optional structured license metadata. */
+  readonly license?: FeedLicense;
   /** Optional schedule data terms or license URL. */
   readonly termsUrl?: string;
   /** Optional human-readable license name. */
   readonly licenseName?: string;
+  /** Optional structured agency attribution string. */
+  readonly attribution?: string;
   /** Optional agency attribution text. */
   readonly attributionText?: string;
   /** Optional mandatory agency legal disclaimer. */
@@ -85,21 +90,16 @@ function fmtEffWithAvgWait(h: number | null, fallback = 'No service (—)') {
 
 function summarizeDistribution(dist: GradeDistribution) {
   const total = dist.A + dist.B + dist.C + dist.D + dist.F + dist.dash;
-  const items = GRADE_BUCKETS.map((b) => ({
-    ...b,
-    count: dist[b.key],
-  }));
+  const items = GRADE_BUCKETS.map((b) => ({...b, count: dist[b.key]}));
   const srParts = items
-    .filter((item) => item.count > 0)
-    .map((item) =>
-      item.label === '—'
-        ? `${item.count} ungraded`
-        : `${item.count} Grade ${item.label}`,
+    .filter((i) => i.count > 0)
+    .map((i) =>
+      i.label === '—' ? `${i.count} ungraded` : `${i.count} Grade ${i.label}`,
     );
   return {
     total,
-    barItems: items.filter((item) => item.count > 0),
-    legendItems: items.filter((item) => item.count > 0 || item.key === 'dash'),
+    barItems: items.filter((i) => i.count > 0),
+    legendItems: items.filter((i) => i.count > 0 || i.key === 'dash'),
     srSummary:
       srParts.length > 0 ? srParts.join(', ') : 'No stations evaluated',
   };
@@ -192,8 +192,10 @@ export function AgencyReportView({
   coverage,
   websiteUrl,
   agencyUrl,
+  license,
   termsUrl,
   licenseName,
+  attribution: agencyAttribution,
   attributionText,
   requiredDisclaimer,
   civicLinks,
@@ -689,14 +691,15 @@ export function AgencyReportView({
               <span class="sr-only"> (opens in a new tab)</span>
             </a>
           )}
-          {termsUrl && (
+          {(license?.url ?? termsUrl) && (
             <a
-              href={termsUrl}
+              href={license?.url ?? termsUrl}
               target="_blank"
               rel="noopener noreferrer"
               class="link"
             >
-              {licenseName || 'Feed terms'} <span aria-hidden="true">↗</span>
+              {license?.name ?? (licenseName || 'Feed terms')}{' '}
+              <span aria-hidden="true">↗</span>
               <span class="sr-only"> (opens in a new tab)</span>
             </a>
           )}
@@ -712,7 +715,9 @@ export function AgencyReportView({
             <strong>Excluded:</strong> {coverage.excludedSummary}
           </p>
         )}
-        {attributionText && <p class="sources-copy">{attributionText}</p>}
+        {(agencyAttribution ?? attributionText) && (
+          <p class="sources-copy">{agencyAttribution ?? attributionText}</p>
+        )}
         {requiredDisclaimer && (
           <p class="sources-disclaimer">{requiredDisclaimer}</p>
         )}

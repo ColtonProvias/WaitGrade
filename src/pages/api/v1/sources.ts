@@ -54,9 +54,20 @@ export const GET: APIRoute = async ({request}) => {
       const updatedAt = mergedHealth?.updatedAt;
       const checkedAt = mergedHealth?.checkedAt;
       const lastModified = mergedHealth?.lastModified;
+      const license =
+        agency?.license ??
+        fm.license ??
+        (agency ? {name: agency.licenseName, url: agency.termsUrl} : undefined);
+      const attribution =
+        agency?.attribution ??
+        fm.attribution ??
+        agency?.attributionText ??
+        fm.attributionText;
       return {
         id,
         ...fm,
+        ...(license !== undefined ? {license} : {}),
+        ...(attribution !== undefined ? {attribution} : {}),
         ...(agency
           ? {
               operatorGroup: agency.operatorGroup,

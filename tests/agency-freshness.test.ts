@@ -116,8 +116,8 @@ describe('Agency freshness & calendar expiration helpers', () => {
   });
 
   it('derives REGIONS and REGION_IDS monotonically from canonical REGION_META', () => {
-    expect(REGIONS.length).toBe(12);
-    expect(REGION_IDS.length).toBe(12);
+    expect(REGIONS.length).toBe(15);
+    expect(REGION_IDS.length).toBe(15);
     expect(REGIONS.map((r) => r.id)).toEqual(REGION_IDS);
     for (let i = 1; i < REGIONS.length; i++) {
       expect(REGIONS[i].order).toBeGreaterThan(REGIONS[i - 1].order);

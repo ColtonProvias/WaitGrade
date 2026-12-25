@@ -129,6 +129,8 @@ fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
         terms_url: "https://example.org/terms".into(),
         license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
+        license: None,
+        attribution: None,
         required_disclaimer: None,
         host_provider: None,
         public_comment_url: None,

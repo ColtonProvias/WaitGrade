@@ -1,41 +1,12 @@
 import {execFileSync} from 'node:child_process';
 import {cpSync, existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {loadExportedConfig, resolveCueBinary} from '../scripts/load-config.js';
+import {loadExportedConfig} from '../scripts/load-config.js';
 import {REGION_META} from '../src/core/constants.js';
 import {isCanonicalEntityId} from '../src/core/ids.js';
-
-const REPO_ROOT = resolve(import.meta.dirname, '..');
-const CUE_BIN = resolveCueBinary();
-
-function runCueVetNegative(
-  overlayRelPath: string,
-  overlayContent: string,
-): boolean {
-  const tempRoot = mkdtempSync(join(tmpdir(), 'waitgrade-cue-neg-'));
-  try {
-    cpSync(join(REPO_ROOT, 'cue.mod'), join(tempRoot, 'cue.mod'), {
-      recursive: true,
-    });
-    cpSync(join(REPO_ROOT, 'config'), join(tempRoot, 'config'), {
-      recursive: true,
-    });
-    writeFileSync(join(tempRoot, overlayRelPath), overlayContent, 'utf-8');
-    try {
-      execFileSync(CUE_BIN, ['vet', '-c', './config/...'], {
-        cwd: tempRoot,
-        stdio: 'pipe',
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  } finally {
-    rmSync(tempRoot, {recursive: true, force: true});
-  }
-}
+import {CUE_BIN, REPO_ROOT, runCueVetNegative} from './cue-vet-runner.js';
 
 describe('CUE configuration validation & deterministic export', () => {
   it('passes cue vet -c across ./config/... and exports canonical config', () => {
@@ -49,10 +20,10 @@ describe('CUE configuration validation & deterministic export', () => {
     const cfg = loadExportedConfig(REPO_ROOT);
     expect(cfg.targetDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(cfg.regionMeta).toEqual(REGION_META);
-    expect(Object.keys(cfg.regionMeta)).toHaveLength(12);
-    expect(cfg.feeds.length).toBe(47);
-    expect(cfg.regions.length).toBe(11);
-    expect(cfg.curated.length).toBe(1);
+    expect(Object.keys(cfg.regionMeta)).toHaveLength(15);
+    expect(cfg.feeds.length).toBe(53);
+    expect(cfg.regions.length).toBe(15);
+    expect(cfg.curated.length).toBe(0);
     expect(cfg.transfers?.length ?? 0).toBeGreaterThanOrEqual(8);
     expect(Object.keys(cfg.cityLocodeMap).length).toBeGreaterThanOrEqual(70);
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
@@ -114,6 +85,8 @@ describe('CUE configuration validation & deterministic export', () => {
       expect(f.agencyUrl).toMatch(/^https?:\/\//);
       expect(f.termsUrl).toMatch(/^https?:\/\//);
       expect(f.licenseName.trim().length).toBeGreaterThan(0);
+      expect(f.license.name.trim().length).toBeGreaterThan(0);
+      expect(f.license.url).toMatch(/^https?:\/\//);
       expect(f.attributionText.trim().length).toBeGreaterThan(0);
       expect(f.feedKind).toMatch(/^gtfs-static-(regular|supplemented)$/);
       if (f.websiteUrl !== undefined) {
@@ -248,6 +221,7 @@ feeds: "default-probe": {
   agencyUrl: "https://example.org/probe"
   termsUrl: "https://example.org/probe/terms"
   licenseName: "Open Data"
+  license: { name: "Open Data", url: "https://example.org/probe/terms" }
   attributionText: "Data provided by Default Probe Transit."
   feedKind: "gtfs-static-regular"
   coverage: {

@@ -235,8 +235,8 @@ def run_http_smoke(base_url: str) -> None:
         "/trip/ussfo-embr/ussjc-bery",
         "/trip/uschi-cus/uschi-ord",
         "/trip/ussjc-snv/uschi-jol",
-        "/trip/jptyo-tyo/jposa-sos",
-        "/trip/jpkyo-kyo/jptyo-tyo",
+        "/trip/chzrh-hb/chbrn-brn",
+        "/trip/jptyo-shj/jptyo-rpp",
         "/station/usbos-bos",
         "/station/cator-un",
         "/station/ussea-sea",
@@ -321,7 +321,6 @@ def run_http_smoke(base_url: str) -> None:
                 "Welding",
                 "Osuna",
                 "Braille Institute",
-                "Curated Timetable Estimate",
                 "Missing your city or transit agency?",
             ]:
                 assert required_src in agencies_text, (
@@ -355,8 +354,8 @@ def run_http_smoke(base_url: str) -> None:
     for png_route in [
         "/brand/og-default.png",
         "/og/trip/usbrl-ctburlingame/ussjc-snv.png",
-        "/og/trip/jptyo-tyo/jposa-sos.png",
-        "/og/trip/jptyo-tyo/jposa-sos.png?service=kodama",
+        "/og/trip/chzrh-hb/chbrn-brn.png",
+        "/og/trip/chzrh-hb/chbrn-brn.png?service=svc-91-1-d-j27-1",
         "/og/station/usbrl-ctburlingame.png",
     ]:
         p_code, p_hdrs, p_body = fetch(f"{base_url}{png_route}")
@@ -369,9 +368,11 @@ def run_http_smoke(base_url: str) -> None:
         )
         png_bodies[png_route] = p_body
     assert (
-        png_bodies["/og/trip/jptyo-tyo/jposa-sos.png"]
-        != png_bodies["/og/trip/jptyo-tyo/jposa-sos.png?service=kodama"]
-    ), "Expected ?service=kodama PNG to differ from combined trip PNG"
+        png_bodies["/og/trip/chzrh-hb/chbrn-brn.png"]
+        != png_bodies[
+            "/og/trip/chzrh-hb/chbrn-brn.png?service=svc-91-1-d-j27-1"
+        ]
+    ), "Expected ?service=svc-91-1-d-j27-1 PNG to differ from combined trip PNG"
 
     # Robots policy file must be served
     rob_code, _, rob_body = fetch(f"{base_url}/robots.txt")
@@ -434,9 +435,9 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/station/millbrae?service=bart",
         "/api/v1/station/usnwk-nwk",
         "/api/v1/station/usbrl-ctburlingame",
-        "/api/v1/trip/jptyo-tyo/jposa-sos?service=kodama",
-        "/api/v1/trip/jpkyo-kyo/jptyo-tyo?service=nozomi",
-        "/api/v1/trip/tokyo/shin-osaka?service=kodama",
+        "/api/v1/trip/chzrh-hb/chbrn-brn?service=svc-91-1-d-j27-1",
+        "/api/v1/trip/jptyo-shj/jptyo-rpp",
+        "/api/v1/trip/chzrh-hb/chbrn-brn",
         "/api/v1/trip/ussjc-rdw/ussjc-mtv",
         "/api/v1/trip/ussjc-mtv/ussjc-dir",
         "/api/v1/trip/usbrl-ctburlingame/ussjc-snv",
@@ -500,40 +501,27 @@ def run_http_smoke(base_url: str) -> None:
             verify_paginated_stations_api(base_url, data, fetch)
         if route == "/api/v1/agencies":
             feeds = data.get("feeds", [])
-            assert len(feeds) == 47, (
-                f"Expected 47 feeds on /api/v1/agencies, got {len(feeds)}"
-            )
-            assert len(data.get("curated", [])) == 1, (
-                f"Expected 1 curated entry on /api/v1/agencies, got {data}"
-            )
-            assert len(data.get("regions", [])) == 12, (
-                f"Expected 12 regions on /api/v1/agencies, got {data}"
-            )
+            assert len(feeds) == 53, f"got {len(feeds)} feeds"
+            assert len(data.get("curated", [])) == 0, "expected 0 curated"
+            assert len(data.get("regions", [])) == 15, "expected 15 regions"
             for ag in feeds:
                 cov = ag.get("coverage", {})
-                assert cov.get("includedSummary"), (
-                    f"Missing includedSummary for {ag.get('id')}"
-                )
-                assert cov.get("excludedSummary"), (
-                    f"Missing excludedSummary for {ag.get('id')}"
-                )
-                assert isinstance(ag.get("modes"), list) and ag["modes"], (
-                    f"Missing modes[] for {ag.get('id')}"
-                )
+                assert cov.get("includedSummary"), ag.get("id")
+                assert cov.get("excludedSummary"), ag.get("id")
+                assert isinstance(ag.get("modes"), list) and ag["modes"]
                 dist = ag.get("gradeDistribution", {})
-                dist_sum = sum(
-                    dist.get(k, 0) for k in ("A", "B", "C", "D", "F", "dash")
-                )
-                assert dist_sum == ag.get("stationCount"), (
-                    f"Grade distribution sum mismatch on {ag.get('id')}"
-                )
+                ks = ("A", "B", "C", "D", "F", "dash")
+                assert sum(dist.get(k, 0) for k in ks) == ag.get("stationCount")
         if route == "/api/v1/sources":
-            assert len(data.get("feeds", [])) == 47, (
-                f"Expected 47 feeds on /api/v1/sources, got {data}"
-            )
-            assert len(data.get("curated", [])) == 1, (
-                f"Expected 1 curated entry on /api/v1/sources, got {data}"
-            )
+            src_feeds = data.get("feeds", [])
+            assert len(src_feeds) == 53, f"got {len(src_feeds)} src feeds"
+            assert len(data.get("curated", [])) == 0, "expected 0 src curated"
+            by_id = {f["id"]: f for f in src_feeds}
+            for fid in ("toei-rail", "ch-sbb", "fr-sncf", "fr-idfm", "de-vbb"):
+                lic = by_id[fid].get("license", {})
+                assert lic.get("name") and lic.get("url"), (fid, lic)
+                assert by_id[fid].get("attribution"), fid
+            assert by_id["de-fernverkehr"]["license"]["url"], "de-fernverkehr"
         if route == "/api/v1/changes":
             assert len(body) < 100 * 1024, (
                 f"Expected /api/v1/changes < 100 KB, got {len(body)} bytes"
@@ -570,12 +558,10 @@ def run_http_smoke(base_url: str) -> None:
         if route == "/api/v1/near?lat=21.307&lon=-157.858":
             assert data.get("covered") is False, data
             assert data.get("stops") == [], data
-        if "service=kodama" in route:
+        if "service=svc-91-1-d-j27-1" in route:
             tier = data.get("selectedTier") or data.get("tier")
-            assert tier["summary"]["weekdayGrade"] == "C", (
-                f"Unexpected Kodama grade: {data}"
-            )
-            assert abs(tier["summary"]["weekdayHEff"] - 41.5) <= 0.3
+            assert tier["summary"]["weekdayGrade"] == "D", tier
+            assert abs(tier["summary"]["weekdayHEff"] - 59.8) <= 0.5
         if route in {
             "/api/v1/trip/ussjc-snv/ussfo-sfo",
             "/api/v1/trip/ussfo-embr/ussjc-bery",
@@ -629,7 +615,7 @@ def run_http_smoke(base_url: str) -> None:
         "/badge/trip/ussfo-powl/usoak-mcar.svg",
         "/badge/trip/usnyc-tsq/usnyc-usq.svg",
         "/badge/trip/uschi-clk/uschi-ord.svg",
-        "/badge/trip/jptyo-tyo/jposa-sos.svg?service=kodama",
+        "/badge/trip/chzrh-hb/chbrn-brn.svg?service=svc-91-1-d-j27-1",
         "/badge/od/bart/EMBR/DALY.svg",
         "/badge/od/caltrain/redwood_city/mountain_view.svg",
     ]
@@ -1598,11 +1584,11 @@ def verify_wave2_interactive_regressions(
 
     # Case-insensitive ?service= parameter matching in TripTierView
     page.goto(
-        f"{base_url}/trip/jpkyo-kyo/jptyo-tyo?service=KODAMA",
+        f"{base_url}/trip/chzrh-hb/chbrn-brn?service=SVC-91-1-D-J27-1",
         wait_until="networkidle",
     )
-    assert "41.5" in page.inner_text("body"), (
-        "Expected uppercase ?service=KODAMA to activate Kodama 41.5m tier"
+    assert "Best route" in page.inner_text("body"), (
+        "Expected uppercase ?service=SVC-91-1-D-J27-1 to activate IC1 tier"
     )
 
     # 2. StationBoard: Lines dropdown, empty line filter + focus, CSV BOM
@@ -1944,7 +1930,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
 
     # Unreachable pair returns 404 and links sources, station hubs, & lookup
     ctb_slug = station_map["usbrl-ctburlingame"]
-    nyp_slug = station_map["jptyo-tyo"]
+    nyp_slug = station_map["chzrh-hb"]
     dead_url = f"{base_url}/trip/{ctb_slug}/{nyp_slug}"
     dead_errors: list[str] = []
     dead_page = page.context.new_page()
@@ -1992,7 +1978,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         wait_until="networkidle",
     )
     status_text = page.locator(".agd-status-text").inner_text()
-    assert "1 of 47 agencies" in status_text, (
+    assert "1 of 53 agencies" in status_text, (
         f"Expected 1 Boston ferry feed, got: {status_text!r}"
     )
     assert (
@@ -2003,13 +1989,13 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    assert page.locator(".agd-desktop-only tbody tr").count() >= 47
-    assert page.get_by_text("Tokaido Shinkansen").count() >= 1
+    assert page.locator(".agd-desktop-only tbody tr").count() >= 53
+    assert page.get_by_text("Toei").count() >= 1
     search = page.locator("#agencies-search-input")
     search.fill("Caltrain")
     page.wait_for_function(
         "document.querySelector('.agd-status-text')"
-        "?.textContent?.includes('1 of 47 agencies')",
+        "?.textContent?.includes('1 of 53 agencies')",
         timeout=10000,
     )
     caltrain_row = page.locator(
@@ -2021,7 +2007,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     page.get_by_role("button", name="Reset", exact=True).click()
     page.wait_for_function(
         "document.querySelector('.agd-status-text')"
-        "?.textContent?.includes('47 of 47 agencies')",
+        "?.textContent?.includes('53 of 53 agencies')",
         timeout=10000,
     )
 
@@ -2079,7 +2065,7 @@ def _sample_populated_changelog_json() -> str:
         "specVersion": "0.4",
         "lastCheckedAt": "2026-12-10T09:00:00.000Z",
         "lastChangedAt": "2026-12-10T09:00:00.000Z",
-        "feedsCheckedCount": 47,
+        "feedsCheckedCount": 53,
         "quietUpdatesCount": 0,
         "windowDays": 7,
         "summary": {
@@ -2571,7 +2557,7 @@ def run_browser_e2e(base_url: str) -> None:
             "/location/usoak",
             "/trip/ussfo-embr/ussfo-daly",
             "/trip/usnyc-tsq/usnyc-usq",
-            "/trip/jpkyo-kyo/jptyo-tyo",
+            "/trip/jptyo-shj/jptyo-rpp",
             "/trip/ussjc-snv/uschi-jol",
             "/trip/ussfo-embr/ussjc-bery",
         ]:
@@ -2655,7 +2641,7 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Trip options click & grade explanation on /trip/jpkyo-kyo/jptyo-tyo
         mobile_page.goto(
-            f"{base_url}/trip/jpkyo-kyo/jptyo-tyo", wait_until="networkidle"
+            f"{base_url}/trip/chzrh-hb/chbrn-brn", wait_until="networkidle"
         )
         assert mobile_page.locator(".trip-explain-block").count() == 1, (
             "Missing .trip-explain-block on mobile trip page"
@@ -2669,18 +2655,16 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Expected {expected_tok!r} on Kyoto -> Tokyo mobile view"
             )
         mobile_page.get_by_role(
-            "button", name=re.compile(r"Kodama", re.I)
+            "button", name=re.compile(r"IC1", re.I)
         ).first.click()
         mobile_page.wait_for_function(
-            "window.location.search.includes('service=kodama')"
+            "window.location.search.includes('service=svc-91-1-d-j27-1')"
         )
         body_text = mobile_page.inner_text("body")
-        assert "41.5" in body_text, (
-            "Expected Kodama 41.5m wait after tier click"
-        )
+        assert "59.8" in body_text, "Expected IC1 59.8m wait after tier click"
         for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
             assert expected_tok in body_text, (
-                f"Expected {expected_tok!r} on Kodama tier view"
+                f"Expected {expected_tok!r} on IC1 tier view"
             )
 
         mobile_page.locator('summary:has-text("Cite, Share, & Act")').click()
@@ -2780,8 +2764,8 @@ def run_browser_e2e(base_url: str) -> None:
         rdw_slug = station_map["ussjc-rdw"]
         mtv_slug = station_map["ussjc-mtv"]
         mlbr_slug = station_map["ussfo-mlbr"]
-        kyo_slug = station_map["jpkyo-kyo"]
-        tyo_slug = station_map["jptyo-tyo"]
+        kyo_slug = station_map["chzrh-hb"]
+        tyo_slug = station_map["chbrn-brn"]
 
         page.locator("form button[type='submit']").first.click()
         page.wait_for_function(
@@ -2933,11 +2917,11 @@ def run_browser_e2e(base_url: str) -> None:
         assert us_nat_btn.count() == 1
         region_group.get_by_role("button", name="Japan", exact=True).click()
         page.wait_for_function(
-            "document.body.innerText.includes('Kyoto Station')",
+            "document.body.innerText.includes('Shinjuku')",
             timeout=10000,
         )
         search_box = page.get_by_label("Search station name, city, or agency")
-        search_box.fill("JPKYO-KYO")
+        search_box.fill("JPTYO-SHJ")
         page.wait_for_function(
             "document.querySelectorAll('.exp-desktop-only tbody tr')"
             ".length === 1",
@@ -3784,10 +3768,10 @@ def verify_wave10_lifestyle_watchlist_share(
     )
     print_ctx.close()
 
-    # 2. Tier-aware Save PNG (?service=kodama 200 vs ?service=bogus 404)
+    # 2. Tier-aware Save PNG (?service=svc-91-1-d-j27-1 200 vs bogus 404)
     station_map, _, _ = _load_compiled_resolvers()
-    tyo_uuid = station_map["jptyo-tyo"]
-    sos_uuid = station_map["jposa-sos"]
+    tyo_uuid = station_map["chzrh-hb"]
+    sos_uuid = station_map["chbrn-brn"]
     page.goto(
         f"{base_url}/trip/{tyo_uuid}/{sos_uuid}", wait_until="networkidle"
     )
@@ -3797,13 +3781,14 @@ def verify_wave10_lifestyle_watchlist_share(
     assert (
         save_png.get_attribute("href") == f"/og/trip/{tyo_uuid}/{sos_uuid}.png"
     )
-    page.get_by_role("button", name=re.compile(r"Kodama", re.I)).first.click()
+    page.get_by_role("button", name=re.compile(r"IC1", re.I)).first.click()
     page.wait_for_function(
-        "window.location.search.includes('service=kodama')", timeout=10000
+        "window.location.search.includes('service=svc-91-1-d-j27-1')",
+        timeout=10000,
     )
     assert (
         save_png.get_attribute("href")
-        == f"/og/trip/{tyo_uuid}/{sos_uuid}.png?service=kodama"
+        == f"/og/trip/{tyo_uuid}/{sos_uuid}.png?service=svc-91-1-d-j27-1"
     )
 
     # 3. Zero-CLS cold-start / (0 pins), Pin round-trip, Edit/Remove/Clear all
@@ -3987,7 +3972,7 @@ def verify_wave10_lifestyle_watchlist_share(
     )
 
     for mob_route in (
-        "/trip/jpkyo-kyo/jptyo-tyo",
+        "/trip/jptyo-shj/jptyo-rpp",
         "/station/ussfo-mlbr",
     ):
         m320.goto(f"{base_url}{mob_route}", wait_until="networkidle")

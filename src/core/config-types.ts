@@ -92,6 +92,13 @@ export interface FrequentBusConfig {
   oppositeSidePairMaxMeters: number;
 }
 
+/** Structured open-data license metadata for a transit feed. */
+export interface FeedLicense {
+  name: string;
+  url: string;
+  spdx?: string;
+}
+
 /** Declarative GTFS agency feed definition exported from CUE config. */
 export interface FeedDataConfig {
   id: string;
@@ -130,6 +137,8 @@ export interface FeedDataConfig {
   termsUrl: string;
   licenseName: string;
   attributionText: string;
+  license: FeedLicense;
+  attribution?: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
   publicCommentUrl?: string;

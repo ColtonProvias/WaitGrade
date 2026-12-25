@@ -157,12 +157,14 @@ export interface TripComparison {
 /** Geographic region bucket used for directory filtering. */
 export type RegionId = string;
 
+export type {FeedLicense} from './config-types.js';
 export type {
   JourneyLeg,
   JourneyTransfer,
   TransferKind,
   TransferSummary,
 } from './transfer-types.js';
+import type {FeedLicense} from './config-types.js';
 import type {TransferSummary} from './transfer-types.js';
 
 /** Complete origin-destination trip convenience snapshot. */
@@ -184,11 +186,7 @@ export interface TripSnapshot {
   combined: ServiceTierEvaluation;
   tiers: ServiceTierEvaluation[];
   directOnlySummary: OdSummary;
-  dates: {
-    weekday: string;
-    saturday: string;
-    sunday: string;
-  };
+  dates: {weekday: string; saturday: string; sunday: string};
   source: string;
   sourceKind?: SourceKind;
   comparisons?: TripComparison[];
@@ -271,7 +269,10 @@ export interface StationHubSnapshot {
 }
 
 /** Per-feed snapshot summary and agency provenance metadata stored in `index.json`. */
-export interface FeedMetaEntry {
+export interface FeedMetaEntry extends Omit<
+  CivicSubmissionLink,
+  'feedId' | 'agencyName'
+> {
   name: string;
   dates: {weekday: string; saturday: string; sunday: string};
   stopCount: number;
@@ -284,12 +285,10 @@ export interface FeedMetaEntry {
   termsUrl?: string;
   licenseName?: string;
   attributionText?: string;
+  license?: FeedLicense;
+  attribution?: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
-  publicCommentUrl?: string;
-  publicCommentLabel?: string;
-  riderAdvocacyUrl?: string;
-  riderAdvocacyLabel?: string;
   feedKind?: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
 }
 
@@ -347,7 +346,10 @@ export interface AgencyRegionSummary {
 }
 
 /** Official GTFS agency entry derived at compile time into `v1/agencies.json`. */
-export interface AgencyDirectoryEntry {
+export interface AgencyDirectoryEntry extends Omit<
+  CivicSubmissionLink,
+  'feedId' | 'agencyName'
+> {
   id: string;
   entityId: string;
   name: string;
@@ -359,13 +361,11 @@ export interface AgencyDirectoryEntry {
   termsUrl: string;
   licenseName: string;
   attributionText: string;
+  license?: FeedLicense;
+  attribution?: string;
   requiredDisclaimer?: string;
   sourceUrl?: string;
   hostProvider?: string;
-  publicCommentUrl?: string;
-  publicCommentLabel?: string;
-  riderAdvocacyUrl?: string;
-  riderAdvocacyLabel?: string;
   feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
   coverage: AgencyCoverageSummary;
   modes: ModeCode[];

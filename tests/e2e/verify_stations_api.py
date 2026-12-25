@@ -27,8 +27,8 @@ def verify_paginated_stations_api(
         f"Missing nextCursor on default page: {default_payload}"
     )
     feed_meta = default_payload.get("feedMeta", {})
-    assert len(feed_meta) == 47, (
-        f"Expected 47 feedMeta entries, got {len(feed_meta)}"
+    assert len(feed_meta) == 53, (
+        f"Expected 53 feedMeta entries, got {len(feed_meta)}"
     )
 
     # Bounded regional query

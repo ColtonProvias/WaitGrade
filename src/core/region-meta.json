@@ -58,5 +58,20 @@
     "label": "Japan",
     "country": "JP",
     "order": 12
+  },
+  "switzerland": {
+    "label": "Switzerland",
+    "country": "CH",
+    "order": 13
+  },
+  "france": {
+    "label": "France",
+    "country": "FR",
+    "order": 14
+  },
+  "germany": {
+    "label": "Germany",
+    "country": "DE",
+    "order": 15
   }
 }

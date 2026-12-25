@@ -1,12 +1,12 @@
 package feeds
 
 feeds: "ac-transit-brt": {
-	"id":         "ac-transit-brt"
-	"file":       "ac-transit-brt.zip"
-	"url":        "https://files.mobilitydatabase.org/mdb-2455/latest.zip"
-	"name":       "AC Transit Tempo"
-	"mode":       "BRT"
-	"region":     "bay-area"
+	"id":            "ac-transit-brt"
+	"file":          "ac-transit-brt.zip"
+	"url":           "https://files.mobilitydatabase.org/mdb-2455/latest.zip"
+	"name":          "AC Transit Tempo"
+	"mode":          "BRT"
+	"region":        "bay-area"
 	"defaultCity":   "Oakland, CA"
 	"defaultLocode": "USOAK"
 	"tzOffsetMin":   -480
@@ -29,10 +29,14 @@ feeds: "ac-transit-brt": {
 	"agencyUrl":             "https://www.actransit.org/tempo"
 	"termsUrl":              "https://www.actransit.org/terms-of-use"
 	"licenseName":           "AC Transit Open GTFS Schedule Data"
-	"attributionText":       "Line 1T Tempo BRT schedules provided by AC Transit via Mobility Database."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by AC Transit. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "Mobility Database Mirror (AC Transit)"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "AC Transit Open GTFS Schedule Data"
+		"url":  "https://www.actransit.org/terms-of-use"
+	}
+	"attributionText":    "Line 1T Tempo BRT schedules provided by AC Transit via Mobility Database."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by AC Transit. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "Mobility Database Mirror (AC Transit)"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Line 1T Tempo BRT corridor (Downtown Oakland–San Leandro BART) and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
 		"excludedSummary":  "Infrequent local, Transbay, peak-only, and school bus routes."

@@ -20,10 +20,14 @@ feeds: "mdot-metro": {
 	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
 	"licenseName":           "MDOT MTA Open Transit Data"
-	"attributionText":       "Metro SubwayLink schedule data provided by Maryland Transit Administration (MDOT MTA)."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by MDOT MTA. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "MDOT MTA (feeds.mta.maryland.gov)"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "MDOT MTA Open Transit Data"
+		"url":  "https://www.mta.maryland.gov/developer-data"
+	}
+	"attributionText":    "Metro SubwayLink schedule data provided by Maryland Transit Administration (MDOT MTA)."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by MDOT MTA. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "MDOT MTA (feeds.mta.maryland.gov)"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Baltimore Metro SubwayLink (Owings Mills–Johns Hopkins Hospital)."
 		"excludedSummary":  "MDOT MTA CityLink, LocalLink, and commuter bus routes."

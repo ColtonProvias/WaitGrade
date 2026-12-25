@@ -20,10 +20,14 @@ feeds: "sf-bay-ferry": {
 	"agencyUrl":             "https://sanfranciscobayferry.com/"
 	"termsUrl":              "https://sanfranciscobayferry.com/terms-of-use/"
 	"licenseName":           "SF Bay Ferry Open GTFS Schedule Data"
-	"attributionText":       "Ferry schedule data provided by the San Francisco Bay Area Water Emergency Transportation Authority (SF Bay Ferry)."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by WETA or SF Bay Ferry. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "SF Bay Ferry"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "SF Bay Ferry Open GTFS Schedule Data"
+		"url":  "https://sanfranciscobayferry.com/terms-of-use/"
+	}
+	"attributionText":    "Ferry schedule data provided by the San Francisco Bay Area Water Emergency Transportation Authority (SF Bay Ferry)."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by WETA or SF Bay Ferry. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "SF Bay Ferry"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All SF Bay Ferry routes connecting San Francisco with Oakland, Alameda, Vallejo, Richmond, South San Francisco, and Treasure Island."
 		"excludedSummary":  "Ferry-only agency feed; connecting East Bay and SF local buses are excluded."

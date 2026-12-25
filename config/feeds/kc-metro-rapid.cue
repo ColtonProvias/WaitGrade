@@ -1,17 +1,17 @@
 package feeds
 
 feeds: "kc-metro-rapid": {
-	"id":                    "kc-metro-rapid"
-	"file":                  "kc-metro-rapid.zip"
-	"url":                   "https://gtfs.sound.obaweb.org/prod/1_gtfs.zip"
-	"name":                  "King County Metro RapidRide, Streetcar & Water Taxi"
-	"mode":                  "BRT"
-	"region":                "seattle"
-	"defaultCity":           "Seattle, WA"
-	"defaultLocode":         "USSEA"
-	"tzOffsetMin":           -480
-	"codePrefix":            "KC"
-	"railOnly":              true
+	"id":            "kc-metro-rapid"
+	"file":          "kc-metro-rapid.zip"
+	"url":           "https://gtfs.sound.obaweb.org/prod/1_gtfs.zip"
+	"name":          "King County Metro RapidRide, Streetcar & Water Taxi"
+	"mode":          "BRT"
+	"region":        "seattle"
+	"defaultCity":   "Seattle, WA"
+	"defaultLocode": "USSEA"
+	"tzOffsetMin":   -480
+	"codePrefix":    "KC"
+	"railOnly":      true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -25,10 +25,14 @@ feeds: "kc-metro-rapid": {
 	"agencyUrl":             "https://kingcounty.gov/en/dept/metro"
 	"termsUrl":              "https://kingcounty.gov/en/dept/metro/rider-tools/mobile-and-web-apps"
 	"licenseName":           "King County Metro Open Data"
-	"attributionText":       "Schedule data provided by King County Metro Transit (RapidRide, Seattle Streetcar, and King County Water Taxi)."
-	"requiredDisclaimer":    "WaitGrade is an independent site and is not affiliated with or endorsed by King County Metro or the City of Seattle. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "OneBusAway / Sound Transit"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "King County Metro Open Data"
+		"url":  "https://kingcounty.gov/en/dept/metro/rider-tools/mobile-and-web-apps"
+	}
+	"attributionText":    "Schedule data provided by King County Metro Transit (RapidRide, Seattle Streetcar, and King County Water Taxi)."
+	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with or endorsed by King County Metro or the City of Seattle. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "OneBusAway / Sound Transit"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "King County Metro RapidRide A–H BRT lines, Seattle Streetcar (First Hill & South Lake Union), King County Water Taxi (West Seattle & Vashon), and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
 		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency trolleybus routes."
@@ -36,43 +40,43 @@ feeds: "kc-metro-rapid": {
 	}
 	"stopMerges": [
 		{
-			"target": "1907"
-			"name":   "Pier 50 Water Taxi Terminal"
+			"target":  "1907"
+			"name":    "Pier 50 Water Taxi Terminal"
 			"aliases": ["1889"]
 		},
 		{
-			"target": "60921"
-			"name":   "Tukwila International Blvd Station"
+			"target":  "60921"
+			"name":    "Tukwila International Blvd Station"
 			"aliases": ["60922", "60923"]
 		},
 		{
-			"target": "59881"
-			"name":   "Tukwila Sounder Station"
+			"target":  "59881"
+			"name":    "Tukwila Sounder Station"
 			"aliases": ["59882"]
 		},
 		{
-			"target": "52304"
-			"name":   "Burien Transit Center"
+			"target":  "52304"
+			"name":    "Burien Transit Center"
 			"aliases": ["52303", "52306"]
 		},
 		{
-			"target": "1651"
-			"name":   "5th & Jackson"
+			"target":  "1651"
+			"name":    "5th & Jackson"
 			"aliases": ["1652"]
 		},
 		{
-			"target": "431"
-			"name":   "3rd Ave & Pike St"
+			"target":  "431"
+			"name":    "3rd Ave & Pike St"
 			"aliases": ["575", "433"]
 		},
 		{
-			"target": "481"
-			"name":   "3rd Ave & Columbia St"
+			"target":  "481"
+			"name":    "3rd Ave & Columbia St"
 			"aliases": ["538"]
 		},
 		{
-			"target": "13721"
-			"name":   "15th Ave NW & NW Market St"
+			"target":  "13721"
+			"name":    "15th Ave NW & NW Market St"
 			"aliases": ["14230"]
 		},
 	]

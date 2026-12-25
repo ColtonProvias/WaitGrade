@@ -139,7 +139,7 @@ export function loadMethodologyData() {
   };
 
   const dalyTrip = requireTrip('ussfo-embr', 'ussfo-daly');
-  const tokyoTrip = requireTrip('jptyo-tyo', 'jposa-sos');
+  const tokyoTrip = requireTrip('chzrh-hb', 'chbrn-brn');
   const mlbrEmbr = requireTrip('ussfo-mlbr', 'ussfo-embr');
   const nypPhl = requireTrip('usnyc-nyp', 'usphl-phl');
   const mlbrPalo = requireTrip('ussfo-mlbr', 'ussjc-pao');
@@ -167,9 +167,9 @@ export function loadMethodologyData() {
   const examples = [
     exampleRow(
       tokyoTrip,
-      'Tokyo → Shin-Osaka',
+      'Zürich HB → Bern',
       'Inter-City',
-      `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 8)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 8)}m`,
+      `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 26)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 27)}m`,
       true,
     ),
     exampleRow(dalyTrip, 'Embarcadero → Daly City', 'Urban'),

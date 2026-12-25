@@ -10,11 +10,7 @@ import type {GradeDistribution} from '../core/types.js';
 export const prerender = true;
 
 const data = getAgenciesDirectory();
-const changelog = getChangelogData();
 const parsedGen = Date.parse(data.generatedAt);
-const nowIsoRaw =
-  typeof process !== 'undefined' ? process.env?.WAITGRADE_NOW_ISO : undefined;
-const nowMs = Date.parse(nowIsoRaw ?? '') || Date.now();
 const NEW_AGENCY_ISSUE_URL =
   'https://github.com/ColtonProvias/WaitGrade/issues/new?title=Add+transit+agency:+%5BAgency+Name%5D&body=Agency+name:%0ACity+%2F+Metro:%0AOfficial+GTFS+Static+URL:%0AModes+(rail,+metro,+light+rail,+BRT,+ferry):%0ATerms+%2F+License+URL:';
 const GRADE_LABELS: Record<keyof GradeDistribution, string> = {
@@ -92,119 +88,123 @@ function formatGradeSummary(dist: GradeDistribution): string {
         client:load
         data={data}
         initialNowMs={
-          Number.isFinite(parsedGen) ? Math.min(nowMs, parsedGen) : nowMs
+          (typeof process !== 'undefined' &&
+            Date.parse(process.env?.WAITGRADE_NOW_ISO ?? '')) ||
+          (Number.isFinite(parsedGen) ? parsedGen : Date.now())
         }
-        activeFeedIds={changelog.summary.activeFeedIds}
+        activeFeedIds={getChangelogData().summary.activeFeedIds}
       />
 
-      <section
-        id="curated-benchmarks"
-        class="spec-card agencies-curated-section"
-        aria-labelledby="curated-heading"
-      >
-        <h2 id="curated-heading" class="spec-h2">
-          Curated International Benchmarks (Non-GTFS)
-        </h2>
-        <p class="spec-copy spec-copy--mb">
-          Where an operator does not publish an open GTFS Static archive,
-          WaitGrade models selected flagship corridors for international
-          headways comparison and clearly labels every record as a{' '}
-          <strong>Curated Timetable Estimate</strong>.
-        </p>
+      {data.curated.length > 0 && (
+        <section
+          id="curated-benchmarks"
+          class="spec-card agencies-curated-section"
+          aria-labelledby="curated-heading"
+        >
+          <h2 id="curated-heading" class="spec-h2">
+            Curated International Benchmarks (Non-GTFS)
+          </h2>
+          <p class="spec-copy spec-copy--mb">
+            Where an operator does not publish an open GTFS Static archive,
+            WaitGrade models selected flagship corridors for international
+            headways comparison and clearly labels every record as a{' '}
+            <strong>Curated Timetable Estimate</strong>.
+          </p>
 
-        <div class="agencies-card-grid">
-          {data.curated.map((cur) => (
-            <article id={cur.id} class="agency-card is-curated">
-              <div class="agency-card-head">
-                <div class="agency-identity">
-                  <div class="agency-title-line">
-                    <h3 class="agency-name">{cur.datasetName}</h3>
+          <div class="agencies-card-grid">
+            {data.curated.map((cur) => (
+              <article id={cur.id} class="agency-card is-curated">
+                <div class="agency-card-head">
+                  <div class="agency-identity">
+                    <div class="agency-title-line">
+                      <h3 class="agency-name">{cur.datasetName}</h3>
+                    </div>
+                    <div class="agency-legal-name">
+                      {cur.agencyName} · {cur.timetableEdition}
+                    </div>
                   </div>
-                  <div class="agency-legal-name">
-                    {cur.agencyName} · {cur.timetableEdition}
+                  <div class="agency-badges">
+                    <span class="agency-mode-list">
+                      {cur.modes.map((m) => (
+                        <Fragment set:html={modePillHtml(m)} />
+                      ))}
+                    </span>
+                    <span class="provenance-pill provenance-pill--curated">
+                      Curated Timetable Estimate
+                    </span>
                   </div>
                 </div>
-                <div class="agency-badges">
-                  <span class="agency-mode-list">
-                    {cur.modes.map((m) => (
-                      <Fragment set:html={modePillHtml(m)} />
-                    ))}
-                  </span>
-                  <span class="provenance-pill provenance-pill--curated">
-                    Curated Timetable Estimate
-                  </span>
+
+                <div class="agency-coverage">
+                  <div class="agency-coverage-row">
+                    <span class="agency-coverage-label is-included">
+                      Included
+                    </span>
+                    <p class="agency-coverage-text">
+                      {cur.coverage.includedSummary}
+                    </p>
+                  </div>
+                  <div class="agency-coverage-row">
+                    <span class="agency-coverage-label is-excluded">
+                      Excluded
+                    </span>
+                    <p class="agency-coverage-text">
+                      {cur.coverage.excludedSummary}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div class="agency-coverage">
-                <div class="agency-coverage-row">
-                  <span class="agency-coverage-label is-included">
-                    Included
+                <div class="mono agency-scale-stats">
+                  <span>
+                    <strong>{cur.stationCount}</strong> benchmark stations
                   </span>
-                  <p class="agency-coverage-text">
-                    {cur.coverage.includedSummary}
-                  </p>
-                </div>
-                <div class="agency-coverage-row">
-                  <span class="agency-coverage-label is-excluded">
-                    Excluded
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    <strong>{cur.tripCount}</strong> benchmark routes
                   </span>
-                  <p class="agency-coverage-text">
-                    {cur.coverage.excludedSummary}
-                  </p>
+                  <span aria-hidden="true">·</span>
+                  <span>{formatGradeSummary(cur.gradeDistribution)}</span>
                 </div>
-              </div>
 
-              <div class="mono agency-scale-stats">
-                <span>
-                  <strong>{cur.stationCount}</strong> benchmark stations
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  <strong>{cur.tripCount}</strong> benchmark routes
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{formatGradeSummary(cur.gradeDistribution)}</span>
-              </div>
+                <p class="sources-disclaimer">{cur.disclaimer}</p>
 
-              <p class="sources-disclaimer">{cur.disclaimer}</p>
-
-              <div class="agency-actions">
-                <a
-                  href={`/explore?region=${cur.region}`}
-                  class="agency-primary-btn"
-                >
-                  Explore {cur.stationCount} stations{' '}
-                  <span aria-hidden="true">→</span>
-                </a>
-                <div class="agency-links">
-                  {cur.websiteUrl && (
+                <div class="agency-actions">
+                  <a
+                    href={`/explore?region=${cur.region}`}
+                    class="agency-primary-btn"
+                  >
+                    Explore {cur.stationCount} stations{' '}
+                    <span aria-hidden="true">→</span>
+                  </a>
+                  <div class="agency-links">
+                    {cur.websiteUrl && (
+                      <a
+                        href={cur.websiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="link"
+                      >
+                        Operator website&nbsp;<span aria-hidden="true">↗</span>
+                        <span class="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    )}
                     <a
-                      href={cur.websiteUrl}
+                      href={cur.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       class="link"
                     >
-                      Operator website&nbsp;<span aria-hidden="true">↗</span>
+                      Official reference timetable&nbsp;
+                      <span aria-hidden="true">↗</span>
                       <span class="sr-only"> (opens in a new tab)</span>
                     </a>
-                  )}
-                  <a
-                    href={cur.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="link"
-                  >
-                    Official reference timetable&nbsp;
-                    <span aria-hidden="true">↗</span>
-                    <span class="sr-only"> (opens in a new tab)</span>
-                  </a>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section
         class="agencies-cta-card"

@@ -19,10 +19,14 @@ feeds: "south-shore": {
 	"agencyUrl":             "https://www.mysouthshoreline.com/"
 	"termsUrl":              "https://www.mysouthshoreline.com/about-us/"
 	"licenseName":           "NICTD South Shore Line GTFS Schedule Feed"
-	"attributionText":       "South Shore Line commuter rail schedules provided by the Northern Indiana Commuter Transportation District (NICTD)."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by NICTD or South Shore Line. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "South Shore Line (mysouthshoreline.com)"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "NICTD South Shore Line GTFS Schedule Feed"
+		"url":  "https://www.mysouthshoreline.com/about-us/"
+	}
+	"attributionText":    "South Shore Line commuter rail schedules provided by the Northern Indiana Commuter Transportation District (NICTD)."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by NICTD or South Shore Line. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "South Shore Line (mysouthshoreline.com)"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "South Shore Line commuter rail between Chicago Millennium Station, Northwest Indiana, Michigan City, and South Bend Airport."
 		"excludedSummary":  "Rail-only agency feed; connecting Chicago and Northwest Indiana local buses are excluded."

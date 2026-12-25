@@ -1,13 +1,13 @@
 package feeds
 
 feeds: "pace-pulse": {
-	"id":          "pace-pulse"
-	"file":        "pace-pulse.zip"
-	"url":         "https://www.pacebus.com/gtfsdownload"
-	"name":        "Pace Pulse BRT"
-	"mode":        "BRT"
-	"region":      "chicago"
-	"defaultCity": "Chicago, IL"
+	"id":            "pace-pulse"
+	"file":          "pace-pulse.zip"
+	"url":           "https://www.pacebus.com/gtfsdownload"
+	"name":          "Pace Pulse BRT"
+	"mode":          "BRT"
+	"region":        "chicago"
+	"defaultCity":   "Chicago, IL"
 	"defaultLocode": "USCHI"
 	"tzOffsetMin":   -360
 	"codePrefix":    "PP"
@@ -33,10 +33,14 @@ feeds: "pace-pulse": {
 	"agencyUrl":             "https://www.pacebus.com/pulse"
 	"termsUrl":              "https://www.pacebus.com/developer-tools"
 	"licenseName":           "Pace Suburban Bus Open Data Agreement"
-	"attributionText":       "Pulse Milwaukee Line (100) and Pulse Dempster Line (101) BRT schedules provided by Pace Suburban Bus."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by Pace Suburban Bus or RTA. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "Pace Suburban Bus"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "Pace Suburban Bus Open Data Agreement"
+		"url":  "https://www.pacebus.com/developer-tools"
+	}
+	"attributionText":    "Pulse Milwaukee Line (100) and Pulse Dempster Line (101) BRT schedules provided by Pace Suburban Bus."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by Pace Suburban Bus or RTA. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "Pace Suburban Bus"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Pace Pulse Milwaukee Line (Route 100) and Pulse Dempster Line (Route 101) arterial rapid transit corridors, plus frequent Pace bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
 		"excludedSummary":  "Infrequent local suburban buses, peak-only I-90 express buses, and paratransit."

@@ -3,6 +3,13 @@ import type {EntityIndex, SiteIndex} from './types.js';
 
 const nonEmptyString = z.string().check(z.minLength(1));
 
+/** `zod/mini` schema for structured feed license metadata. */
+export const feedLicenseSchema = z.object({
+  name: nonEmptyString,
+  url: z.string(),
+  spdx: z.optional(nonEmptyString),
+});
+
 /** Compact snapshot metadata stored at `v1/meta.json` (< 50 KB). */
 export interface EdgeMeta {
   metaSchemaVersion: number;

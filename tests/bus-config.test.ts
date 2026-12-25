@@ -63,7 +63,7 @@ describe('frequent bus CUE configuration and validation', () => {
     expect(enabledFeeds.map((f) => f.id).sort()).toEqual(
       [...ENABLED_MULTIMODAL_FEEDS].sort(),
     );
-    expect(cfg.feeds).toHaveLength(47);
+    expect(cfg.feeds).toHaveLength(53);
 
     for (const feed of cfg.feeds) {
       if (enabledSet.has(feed.id)) {
