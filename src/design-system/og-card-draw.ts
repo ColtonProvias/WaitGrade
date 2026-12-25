@@ -33,6 +33,10 @@ export const ACCENT_LIGHT: Rgb = [67, 56, 202];
 /** Civic Slate dark-surface accent (`#A5B4FC`). */
 export const ACCENT_DARK: Rgb = [165, 180, 252];
 
+/** Shared footer caption describing scheduled fixed-route transit scope. */
+export const SCOPE_FOOTER =
+  'Scheduled headways from official feeds · fixed-route rail, metro, BRT & ferry';
+
 const HATCH_BG: Rgb = [243, 244, 246];
 const HATCH_LINE: Rgb = [207, 212, 220];
 const RULE_INK: Rgb = [55, 65, 81];
@@ -55,17 +59,37 @@ export function truncateToWidth(
   maxWidth: number,
 ): string {
   const clean = sanitizeForFace(text.trim(), faceId);
-  if (canvas.measureText(clean, faceId) <= maxWidth) {
+  if (!clean) {
+    return '';
+  }
+  const ellipsisW = canvas.measureText('…', faceId);
+  const budget = maxWidth - ellipsisW;
+  let totalW = 0;
+  let idx = 0;
+  let firstCharEnd = 0;
+  let fitEndIdx = 0;
+  let exceeded = false;
+  for (const ch of clean) {
+    const chW = canvas.measureText(ch, faceId);
+    const nextW = totalW + chW;
+    const nextIdx = idx + ch.length;
+    if (idx === 0) {
+      firstCharEnd = nextIdx;
+    }
+    if (!exceeded && nextW <= budget) {
+      fitEndIdx = nextIdx;
+    }
+    totalW = nextW;
+    idx = nextIdx;
+    if (totalW > maxWidth) {
+      exceeded = true;
+      break;
+    }
+  }
+  if (!exceeded) {
     return clean;
   }
-  const chars = Array.from(clean);
-  while (
-    chars.length > 1 &&
-    canvas.measureText(`${chars.join('')}…`, faceId) > maxWidth
-  ) {
-    chars.pop();
-  }
-  return `${chars.join('').trimEnd()}…`;
+  return `${clean.slice(0, Math.max(fitEndIdx, firstCharEnd)).trimEnd()}…`;
 }
 
 /** Word-wraps text into at most `maxLines` lines constrained to `maxWidth` pixels. */
