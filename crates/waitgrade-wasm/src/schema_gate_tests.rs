@@ -145,6 +145,37 @@ fn lru_shard_cache_evicts_oldest_when_byte_budget_exceeded() {
 }
 
 #[test]
+fn lru_shard_cache_keeps_a_single_oversized_entry_after_evicting_the_rest() {
+    let a = make_synthetic_shard("feed-a", 10);
+    let b = make_synthetic_shard("feed-b", 10);
+    let small_ram = a.estimated_ram_bytes();
+    let big = make_synthetic_shard("feed-big", 400);
+    let big_ram = big.estimated_ram_bytes();
+
+    // Room for both small shards, but less than the one big shard on its own.
+    let budget = small_ram * 2 + 128;
+    assert!(
+        big_ram > budget,
+        "feed-big must be larger than the whole budget"
+    );
+    let mut cache = LruShardCache::with_max_bytes(budget);
+    cache.insert("feed-a".to_string(), a);
+    cache.insert("feed-b".to_string(), b);
+    assert_eq!(cache.len(), 2);
+
+    cache.insert("feed-big".to_string(), big);
+    assert_eq!(cache.len(), 1, "every earlier entry must be evicted");
+    assert!(cache.get_ref("feed-a").is_none());
+    assert!(cache.get_ref("feed-b").is_none());
+    assert!(
+        cache.get_ref("feed-big").is_some(),
+        "an entry larger than max_bytes must still be kept"
+    );
+    assert_eq!(cache.total_bytes(), big_ram);
+    assert!(cache.total_bytes() > budget);
+}
+
+#[test]
 fn lru_transfer_graph_cache_evicts_lru_and_promotes_on_contains() {
     let make_graph = |n_edges: usize| -> (LoadedTransferGraph, usize) {
         let edges = (0..n_edges)
