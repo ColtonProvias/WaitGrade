@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -63,13 +64,13 @@ function parseWorkflowSteps(yml: string): Array<{
   block: string;
   ifExpr: string | undefined;
 }> {
-  const verifyStart = yml.indexOf('  verify:');
+  const buildDataStart = yml.indexOf('  build-data:');
   const visualStart = yml.indexOf('  visual:');
-  expect(verifyStart).toBeGreaterThanOrEqual(0);
-  expect(visualStart).toBeGreaterThan(verifyStart);
-  const verifySection = yml.slice(verifyStart, visualStart);
+  expect(buildDataStart).toBeGreaterThanOrEqual(0);
+  expect(visualStart).toBeGreaterThan(buildDataStart);
+  const buildDataSection = yml.slice(buildDataStart, visualStart);
 
-  const stepChunks = verifySection.split(/\n {6}- name: /).slice(1);
+  const stepChunks = buildDataSection.split(/\n {6}- name: /).slice(1);
   return stepChunks.map((chunk) => {
     const [firstLine, ...rest] = chunk.split('\n');
     const name = firstLine.trim();
@@ -326,5 +327,29 @@ describe('.github/workflows/ci.yml pinned PR fixture contract', () => {
     expect(pinnedPullStep?.ifExpr).toBe("github.event_name == 'pull_request'");
     expect(pinnedPullStep?.block).toContain('npm run compile:shards');
     expect(pinnedPullStep?.block).toContain('npm run publish:r2 -- --dry-run');
+  });
+
+  it('contains zero inline node -e scripts across all workflows', () => {
+    const workflowsDir = join(REPO_ROOT, '.github', 'workflows');
+    const files = readdirSync(workflowsDir).filter((f) => f.endsWith('.yml'));
+    expect(files.length).toBeGreaterThan(0);
+
+    for (const file of files) {
+      const content = readFileSync(join(workflowsDir, file), 'utf-8');
+      expect(content, `${file} must not contain inline node -e`).not.toMatch(
+        /\bnode\s+-e\b/,
+      );
+    }
+  });
+
+  it('preserves required Protect main status check names verbatim in ci.yml', () => {
+    const yml = readFileSync(
+      join(REPO_ROOT, '.github', 'workflows', 'ci.yml'),
+      'utf-8',
+    );
+    expect(yml).toContain(
+      "Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)",
+    );
+    expect(yml).toContain('Visual Diff (Components & Pages, 4 Viewports)');
   });
 });

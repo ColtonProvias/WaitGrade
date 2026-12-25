@@ -1,0 +1,44 @@
+name: Setup CUE and Cap'n Proto
+description: Caches CUE binary and optionally installs capnproto via apt-get.
+
+inputs:
+  cue-version:
+    description: CUE release version to install (without leading v)
+    required: false
+    default: '0.18.0'
+  install-capnp:
+    description: Whether to install capnproto system package
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Cache CUE binary
+      id: cue_cache
+      uses: actions/cache@v6
+      with:
+        path: ~/.local/bin/cue
+        key: cue-${{ inputs.cue-version }}-${{ runner.os }}-amd64
+
+    - name: Install CUE binary
+      if: steps.cue_cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CUE_VERSION: ${{ inputs.cue-version }}
+      run: |
+        mkdir -p "$HOME/.local/bin"
+        curl -fsSL "https://github.com/cue-lang/cue/releases/download/v${CUE_VERSION}/cue_v${CUE_VERSION}_linux_amd64.tar.gz" \
+          | tar -xz -C "$HOME/.local/bin" cue
+        chmod +x "$HOME/.local/bin/cue"
+
+    - name: Add CUE to PATH
+      shell: bash
+      run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+    - name: Install Cap'n Proto
+      if: inputs.install-capnp == 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends capnproto

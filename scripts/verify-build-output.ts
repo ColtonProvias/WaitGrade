@@ -1,0 +1,282 @@
+/**
+ * Verifies Cloudflare Build Output v1 invariants after `npm run build`:
+ * asset-first routing, zero-KV Worker config, required static/data assets,
+ * unshadowed dynamic SSR routes, sitemap featured-trip parity, WASM bundle
+ * presence, and compiled `data/v1` shard integrity.
+ */
+
+import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {
+  type ExportedCueConfig,
+  verifyBuildData,
+  type VerifyBuildDataResult,
+} from './verify-build-data.js';
+
+/** Default Cloudflare Build Output v1 directory for the Worker. */
+export const DEFAULT_WORKER_DIR = '.cloudflare/output/v1/workers/default';
+
+/** Options for {@link verifyBuildOutput}. */
+export interface VerifyBuildOutputOptions {
+  readonly workerDir?: string;
+  readonly cfg?: ExportedCueConfig;
+}
+
+/** Summary counts returned by {@link verifyBuildOutput}. */
+export type VerifyBuildOutputResult = VerifyBuildDataResult;
+
+interface WorkerConfigPayload {
+  readonly name?: string;
+  readonly workersDev?: boolean;
+  readonly cache?: {readonly enabled?: boolean};
+  readonly observability?: {
+    readonly enabled?: boolean;
+    readonly logs?: {readonly enabled?: boolean};
+    readonly traces?: {readonly enabled?: boolean};
+  };
+  readonly env?: Readonly<
+    Record<string, {readonly type?: string; readonly name?: string} | undefined>
+  >;
+  readonly assets?: {
+    readonly runWorkerFirst?: boolean;
+    readonly run_worker_first?: boolean;
+  };
+  readonly domains?: ReadonlyArray<string | {readonly hostname?: string}>;
+  readonly manifest?: {
+    readonly modules?: Readonly<
+      Record<string, {readonly type?: string} | undefined>
+    >;
+  };
+}
+
+interface FeaturedTrip {
+  readonly originSlug: string;
+  readonly destSlug: string;
+}
+
+const REQUIRED_ASSETS: readonly string[] = [
+  '_headers',
+  '_redirects',
+  'robots.txt',
+  'sitemap.xml',
+  'index.html',
+  'agencies/index.html',
+  'about/index.html',
+  'methodology/index.html',
+  'terms/index.html',
+  'spec/index.html',
+  'design/index.html',
+  'explore/index.html',
+  'data/v1/index.json',
+  'data/v1/client-index.json',
+  'data/v1/geo/index.json',
+  'data/v1/agencies.json',
+  'data/v1/agencies/caltrain.json',
+  'data/v1/lines/caltrain/mainline.json',
+  'data/v1/locations/usoak.json',
+  'data/v1/changelog.json',
+  'data/v1/feed-routes.json',
+  'data/v1/manifest.json',
+  'data/v1/meta.json',
+  'data/v1/registry.capnp.bin',
+  'data/v1/transfers/bay-area.capnp.bin',
+  'data/v1/transfers/cross-region.capnp.bin',
+];
+
+const SHADOWED_DYNAMIC_ROUTES: readonly string[] = [
+  'changes/index.html',
+  'changes.xml',
+  'location/usoak/index.html',
+];
+
+const REQUIRED_CUSTOM_DOMAINS: readonly string[] = [
+  'waitgrade.org',
+  'www.waitgrade.org',
+];
+
+function verifyWorkerConfig(
+  workerCfgPath: string,
+  wc: WorkerConfigPayload,
+): void {
+  if (wc.name !== 'waitgrade-web') {
+    throw new Error(`Expected worker name waitgrade-web in ${workerCfgPath}`);
+  }
+  if (wc.workersDev !== true) {
+    throw new Error(`Expected workersDev === true in ${workerCfgPath}`);
+  }
+  if (wc.cache?.enabled !== true) {
+    throw new Error(`Expected cache.enabled === true in ${workerCfgPath}`);
+  }
+  if (
+    wc.observability?.enabled !== true ||
+    wc.observability?.logs?.enabled !== true ||
+    wc.observability?.traces?.enabled !== true
+  ) {
+    throw new Error(
+      `Expected observability logs & traces enabled in ${workerCfgPath}`,
+    );
+  }
+  const kvBindings = Object.entries(wc.env ?? {}).filter(
+    ([, binding]) => binding && binding.type === 'kv',
+  );
+  if (kvBindings.length !== 0) {
+    throw new Error('Expected zero KV bindings for asset-first architecture');
+  }
+  if (wc.env?.ASSETS?.type !== 'assets') {
+    throw new Error(`Missing ASSETS binding in ${workerCfgPath}`);
+  }
+  if (
+    wc.assets?.runWorkerFirst === true ||
+    wc.assets?.run_worker_first === true
+  ) {
+    throw new Error('Global runWorkerFirst must not be enabled');
+  }
+  if (
+    wc.env?.DATA_BUCKET?.type !== 'r2' ||
+    wc.env?.DATA_BUCKET?.name !== 'waitgrade-snapshots'
+  ) {
+    throw new Error(
+      `Missing R2 binding DATA_BUCKET -> waitgrade-snapshots in ${workerCfgPath}`,
+    );
+  }
+  const customDomains = new Set(
+    (wc.domains ?? [])
+      .map((d) => (typeof d === 'string' ? d : (d.hostname ?? null)))
+      .filter((host): host is string => Boolean(host)),
+  );
+  for (const host of REQUIRED_CUSTOM_DOMAINS) {
+    if (!customDomains.has(host)) {
+      throw new Error(`Missing custom domain in ${workerCfgPath}: ${host}`);
+    }
+  }
+}
+
+function verifySitemap(assetsDir: string, dataRoot: string): void {
+  const index = JSON.parse(
+    fs.readFileSync(path.join(dataRoot, 'index.json'), 'utf8'),
+  ) as {featuredTrips?: FeaturedTrip[]};
+  const sitemapXml = fs.readFileSync(
+    path.join(assetsDir, 'sitemap.xml'),
+    'utf8',
+  );
+  if (!sitemapXml.includes('<urlset') || !sitemapXml.includes('</urlset>')) {
+    throw new Error('Invalid XML in sitemap.xml');
+  }
+  const featuredTripSet = new Set(
+    (index.featuredTrips ?? []).map(
+      (ft) =>
+        `/trip/${encodeURIComponent(ft.originSlug)}/${encodeURIComponent(ft.destSlug)}`,
+    ),
+  );
+  const sitemapTripMatches = Array.from(
+    sitemapXml.matchAll(/<loc>https:\/\/waitgrade\.org(\/trip\/[^<]+)<\/loc>/g),
+    (match) => match[1],
+  );
+  for (const tripPath of sitemapTripMatches) {
+    if (tripPath === undefined || !featuredTripSet.has(tripPath)) {
+      throw new Error(`Non-featured trip URL in sitemap.xml: ${tripPath}`);
+    }
+  }
+  if (sitemapTripMatches.length !== featuredTripSet.size) {
+    throw new Error(
+      `Expected ${featuredTripSet.size} featuredTrips in sitemap.xml, found ${sitemapTripMatches.length}`,
+    );
+  }
+}
+
+function hasWasmFileInDir(dir: string): boolean {
+  for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (hasWasmFileInDir(full)) {
+        return true;
+      }
+    } else if (
+      entry.name.endsWith('.wasm') &&
+      entry.name.includes('waitgrade_wasm')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function loadExportedCueConfig(): ExportedCueConfig {
+  const raw = execFileSync(
+    'cue',
+    ['export', './config', '-e', 'exportedConfig', '--out', 'json'],
+    {encoding: 'utf8', maxBuffer: 10 * 1024 * 1024},
+  );
+  return JSON.parse(raw) as ExportedCueConfig;
+}
+
+/**
+ * Verifies the built Worker config, assets, dynamic SSR route shadowing,
+ * sitemap parity, `data/v1` artifacts, and WASM bundle declarations.
+ */
+export function verifyBuildOutput(
+  opts: VerifyBuildOutputOptions = {},
+): VerifyBuildOutputResult {
+  const workerDir = opts.workerDir ?? DEFAULT_WORKER_DIR;
+  const assetsDir = path.join(workerDir, 'assets');
+  const bundleDir = path.join(workerDir, 'bundle');
+  const workerCfgPath = path.join(workerDir, 'worker.config.json');
+  const wc = JSON.parse(
+    fs.readFileSync(workerCfgPath, 'utf8'),
+  ) as WorkerConfigPayload;
+
+  verifyWorkerConfig(workerCfgPath, wc);
+
+  for (const rel of REQUIRED_ASSETS) {
+    const assetPath = path.join(assetsDir, rel);
+    if (!fs.existsSync(assetPath)) {
+      throw new Error(`Missing built asset: ${assetPath}`);
+    }
+  }
+  for (const shadowedRel of SHADOWED_DYNAMIC_ROUTES) {
+    const shadowedPath = path.join(assetsDir, shadowedRel);
+    if (fs.existsSync(shadowedPath)) {
+      throw new Error(
+        `Dynamic SSR route shadowed by static asset: ${shadowedPath}`,
+      );
+    }
+  }
+
+  const dataRoot = path.join(assetsDir, 'data/v1');
+  verifySitemap(assetsDir, dataRoot);
+  const cfg = opts.cfg ?? loadExportedCueConfig();
+  const dataResult = verifyBuildData(dataRoot, cfg);
+
+  if (!hasWasmFileInDir(bundleDir)) {
+    throw new Error(`Missing waitgrade_wasm*.wasm bundle in ${bundleDir}`);
+  }
+  const hasManifestWasm = Object.entries(wc.manifest?.modules ?? {}).some(
+    ([key, value]) =>
+      key.endsWith('.wasm') &&
+      key.includes('waitgrade_wasm') &&
+      value?.type === 'wasm',
+  );
+  if (!hasManifestWasm) {
+    throw new Error(
+      `Missing waitgrade_wasm*.wasm module declaration in ${workerCfgPath}`,
+    );
+  }
+  return dataResult;
+}
+
+function main(): void {
+  const {feedCount, lineReportCount} = verifyBuildOutput();
+  console.log(
+    `Verified Build Output v1, asset-first, zero-KV, WASM, ${feedCount} shards & ${lineReportCount} line reports.`,
+  );
+}
+
+const isEntrypoint =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isEntrypoint) {
+  main();
+}
