@@ -15,6 +15,7 @@ import {
   OG_IMAGE_HEIGHT,
   OG_IMAGE_WIDTH,
   OgCanvas,
+  SCOPE_FOOTER,
   SLATE_INK,
   drawFooterBar,
   drawHeaderFrame,
@@ -26,9 +27,11 @@ import {
 import {GRADE_META, baseGradeKey} from './tokens.js';
 
 export {OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH};
-
-const SCOPE_FOOTER =
-  'Scheduled headways from official feeds · fixed-route rail, metro, BRT & ferry';
+export {
+  type FallbackOgKind,
+  getFallbackOgPng,
+  renderMissingOgPng,
+} from './og-fallback.js';
 
 function formatPlainAvgWait(hEff: number | null): string {
   if (hEff === null || !Number.isFinite(hEff) || hEff <= 0) {
@@ -350,43 +353,5 @@ export function renderStationOgPng(station: StationHubSnapshot): Uint8Array {
   }
 
   drawFooterBar(canvas, SCOPE_FOOTER, `waitgrade.org/station/${station.slug}`);
-  return canvas.toPng();
-}
-
-/**
- * Renders a crisp fallback `1200×630` PNG card when a requested corridor or station is missing.
- */
-export function renderMissingOgPng(subtitle: string): Uint8Array {
-  const canvas = new OgCanvas(CANVAS_BG);
-  drawHeaderFrame(
-    canvas,
-    'FIXED-ROUTE RAIL, METRO, BRT & FERRY',
-    `SPEC v${SPEC_VERSION}`,
-  );
-  canvas.drawText('No matching corridor or station found', 56, 200, 'b42', INK);
-  canvas.drawText(
-    truncateToWidth(canvas, subtitle, 'r24', OG_IMAGE_WIDTH - 112),
-    56,
-    252,
-    'r24',
-    SLATE_INK,
-  );
-  drawSquareGradeTile(canvas, 56, 314, 112, '—', 'b96');
-  canvas.drawText('STATUS', 194, 348, 'b18', SLATE_INK);
-  canvas.drawText(
-    'No scheduled direct or evaluated route',
-    194,
-    384,
-    'b26',
-    INK,
-  );
-  canvas.drawText(
-    'Search indexed corridors at waitgrade.org/explore',
-    194,
-    418,
-    'r24',
-    SLATE_INK,
-  );
-  drawFooterBar(canvas, SCOPE_FOOTER, 'waitgrade.org');
   return canvas.toPng();
 }

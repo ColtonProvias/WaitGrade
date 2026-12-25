@@ -10,8 +10,14 @@ import type {
   WeekdayPeriodBreakdown,
 } from '../src/core/types.js';
 import {
+  CANVAS_BG,
+  OgCanvas,
+  truncateToWidth,
+} from '../src/design-system/og-card-draw.js';
+import {
   OG_IMAGE_HEIGHT,
   OG_IMAGE_WIDTH,
+  getFallbackOgPng,
   renderDefaultOgPng,
   renderMissingOgPng,
   renderStationOgPng,
@@ -284,6 +290,63 @@ describe('PNG OpenGraph card renderer', () => {
     const denseBytes = renderTripOgPng(tripDenseDeps);
     expect(readPngHeader(sparseBytes)).toEqual({width: 1200, height: 630});
     expect(Buffer.from(sparseBytes).equals(Buffer.from(denseBytes))).toBe(
+      false,
+    );
+  });
+});
+
+describe('truncateToWidth', () => {
+  const canvas = new OgCanvas(CANVAS_BG);
+
+  it('returns empty string for empty/whitespace input and preserves exact-fit text', () => {
+    expect(truncateToWidth(canvas, '   ', 'r24', 200)).toBe('');
+    const sample = 'Union Station';
+    const exactW = canvas.measureText(sample, 'r24');
+    expect(truncateToWidth(canvas, sample, 'r24', exactW)).toBe(sample);
+  });
+
+  it('truncates with ellipsis, trims trailing spaces, and keeps first char on tiny maxWidth', () => {
+    const spaced = 'Alpha     Beta Gamma';
+    const prefixW = canvas.measureText('Alpha', 'r24');
+    const ellipsisW = canvas.measureText('…', 'r24');
+    const truncated = truncateToWidth(
+      canvas,
+      spaced,
+      'r24',
+      prefixW + ellipsisW + 6,
+    );
+    expect(truncated).toBe('Alpha…');
+    expect(canvas.measureText(truncated, 'r24')).toBeLessThanOrEqual(
+      prefixW + ellipsisW + 6,
+    );
+
+    const tiny = truncateToWidth(canvas, 'Station', 'r24', 1);
+    expect(tiny).toBe('S…');
+  });
+
+  it('truncates a 50,000-character string in linear time within maxWidth', () => {
+    const huge = 'a'.repeat(50_000);
+    const start = performance.now();
+    const out = truncateToWidth(canvas, huge, 'r24', 240);
+    const elapsedMs = performance.now() - start;
+    expect(out.endsWith('…')).toBe(true);
+    expect(canvas.measureText(out, 'r24')).toBeLessThanOrEqual(240);
+    expect(elapsedMs).toBeLessThan(200);
+  });
+});
+
+describe('getFallbackOgPng', () => {
+  it('returns distinct valid 1200x630 memoized PNGs by kind', () => {
+    const notFoundA = getFallbackOgPng('not-found');
+    const notFoundB = getFallbackOgPng('not-found');
+    const unavailableA = getFallbackOgPng('unavailable');
+    const unavailableB = getFallbackOgPng('unavailable');
+
+    expect(notFoundA).toBe(notFoundB);
+    expect(unavailableA).toBe(unavailableB);
+    expect(readPngHeader(notFoundA)).toEqual({width: 1200, height: 630});
+    expect(readPngHeader(unavailableA)).toEqual({width: 1200, height: 630});
+    expect(Buffer.from(notFoundA).equals(Buffer.from(unavailableA))).toBe(
       false,
     );
   });
