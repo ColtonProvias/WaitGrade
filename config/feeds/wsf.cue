@@ -19,10 +19,14 @@ feeds: "wsf": {
 	"agencyUrl":             "https://www.wsdot.wa.gov/ferries/"
 	"termsUrl":              "https://wsdot.wa.gov/about/data-and-information/open-data-portal-terms-use"
 	"licenseName":           "WSDOT Open Data Terms of Use"
-	"attributionText":       "Schedule data provided by Washington State Ferries (WSDOT)."
-	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Washington State Ferries or WSDOT. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "OneBusAway / Sound Transit"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "WSDOT Open Data Terms of Use"
+		"url":  "https://wsdot.wa.gov/about/data-and-information/open-data-portal-terms-use"
+	}
+	"attributionText":    "Schedule data provided by Washington State Ferries (WSDOT)."
+	"requiredDisclaimer": "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Washington State Ferries or WSDOT. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "OneBusAway / Sound Transit"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All Washington State Ferries Puget Sound and San Juan Islands ferry routes."
 		"excludedSummary":  "Ferry-only feed; connecting local county buses are excluded."

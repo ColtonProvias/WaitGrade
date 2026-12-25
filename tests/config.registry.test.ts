@@ -56,6 +56,7 @@ feeds: "${id}": {
   agencyUrl: "https://example.org/probe"
   termsUrl: "https://example.org/probe/terms"
   licenseName: "Open Data"
+  license: { name: "Open Data", url: "https://example.org/probe/terms" }
   attributionText: "Data provided by Civic Probe Transit."
   feedKind: "gtfs-static-regular"
   coverage: {

@@ -20,10 +20,15 @@ feeds: "exo-trains": {
 	"agencyUrl":             "https://exo.quebec/"
 	"termsUrl":              "https://exo.quebec/en/about/open-data"
 	"licenseName":           "exo Open Data Licence (CC BY 4.0)"
-	"attributionText":       "Schedule data provided by exo via Mobility Database."
-	"requiredDisclaimer":    "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by exo or ARTM. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "Mobility Database"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "exo Open Data Licence (CC BY 4.0)"
+		"url":  "https://exo.quebec/en/about/open-data"
+		"spdx": "CC-BY-4.0"
+	}
+	"attributionText":    "Schedule data provided by exo via Mobility Database."
+	"requiredDisclaimer": "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by exo or ARTM. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "Mobility Database"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All five exo commuter rail lines (Vaudreuil–Hudson, Saint-Jérôme, Mont-Saint-Hilaire, Candiac, Mascouche)."
 		"excludedSummary":  "exo suburban local and express bus networks."
@@ -31,73 +36,73 @@ feeds: "exo-trains": {
 	}
 	"stopMerges": [
 		{
-			"target": "MTL5B"
-			"name":   "Gare Centrale"
+			"target":  "MTL5B"
+			"name":    "Gare Centrale"
 			"aliases": ["MTL5D"]
 		},
 		{
-			"target": "MTL3A"
-			"name":   "Gare Lucien-L'Allier"
+			"target":  "MTL3A"
+			"name":    "Gare Lucien-L'Allier"
 			"aliases": ["MTL3C"]
 		},
 		{
-			"target": "MTL2A"
-			"name":   "Gare Vendôme"
+			"target":  "MTL2A"
+			"name":    "Gare Vendôme"
 			"aliases": ["MTL2C"]
 		},
 		{
-			"target": "MTL8B"
-			"name":   "Gare Parc"
+			"target":  "MTL8B"
+			"name":    "Gare Parc"
 			"aliases": ["MTL8D"]
 		},
 		{
-			"target": "MTL58A"
-			"name":   "Gare Sauvé"
+			"target":  "MTL58A"
+			"name":    "Gare Sauvé"
 			"aliases": ["MTL58C"]
 		},
 		{
-			"target": "MTL1A"
-			"name":   "Gare Montréal-Ouest"
+			"target":  "MTL1A"
+			"name":    "Gare Montréal-Ouest"
 			"aliases": ["MTL1C"]
 		},
 		{
-			"target": "LVL24A"
-			"name":   "Gare De la Concorde"
+			"target":  "LVL24A"
+			"name":    "Gare De la Concorde"
 			"aliases": ["LVL24C"]
 		},
 		{
-			"target": "STL1B"
-			"name":   "Gare Saint-Lambert"
+			"target":  "STL1B"
+			"name":    "Gare Saint-Lambert"
 			"aliases": ["STL1D"]
 		},
 		{
-			"target": "DVL2B"
-			"name":   "Gare Dorval"
+			"target":  "DVL2B"
+			"name":    "Gare Dorval"
 			"aliases": ["DVL2D"]
 		},
 		{
-			"target": "VAU8B"
-			"name":   "Gare Vaudreuil"
+			"target":  "VAU8B"
+			"name":    "Gare Vaudreuil"
 			"aliases": ["VAU8D"]
 		},
 		{
-			"target": "CAN1A"
-			"name":   "Gare Candiac"
+			"target":  "CAN1A"
+			"name":    "Gare Candiac"
 			"aliases": ["CAN1C"]
 		},
 		{
-			"target": "MSH1A"
-			"name":   "Gare Mont-Saint-Hilaire"
+			"target":  "MSH1A"
+			"name":    "Gare Mont-Saint-Hilaire"
 			"aliases": ["MSH1C"]
 		},
 		{
-			"target": "MAS1A"
-			"name":   "Gare Mascouche"
+			"target":  "MAS1A"
+			"name":    "Gare Mascouche"
 			"aliases": ["MAS1C"]
 		},
 		{
-			"target": "SJM1A"
-			"name":   "Gare Saint-Jérôme"
+			"target":  "SJM1A"
+			"name":    "Gare Saint-Jérôme"
 			"aliases": ["SJM1C"]
 		},
 	]

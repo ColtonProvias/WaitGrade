@@ -207,13 +207,13 @@ fn cue_and_capnp_registry_validate_strictly() {
     let cfg = export_cue_config(&root);
     assert_eq!(
         cfg.registry_metros.len(),
-        12,
-        "expected 12 metros in CUE exportedConfig.registryMetros"
+        15,
+        "expected 15 metros in CUE exportedConfig.registryMetros"
     );
     assert_eq!(
         cfg.registry_agencies.len(),
-        48,
-        "expected 48 agencies in CUE exportedConfig.registryAgencies"
+        53,
+        "expected 53 agencies in CUE exportedConfig.registryAgencies"
     );
 
     let bin_path = root.join("public/data/v1/registry.capnp.bin");
@@ -236,8 +236,8 @@ fn cue_and_capnp_registry_validate_strictly() {
     let (reg, baseline) = EntityRegistry::load_from_config_and_bin(&cfg, bin_opt)
         .expect("validate combined CUE + Cap'n Proto registry");
     let (metros, agencies, lines, stations) = reg.counts();
-    assert_eq!(metros, 12);
-    assert_eq!(agencies, 48);
+    assert_eq!(metros, 15);
+    assert_eq!(agencies, 53);
     if baseline.is_some() {
         assert!(lines >= 375, "expected >= 375 lines, got {lines}");
         assert!(

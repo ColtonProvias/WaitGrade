@@ -19,10 +19,14 @@ feeds: "ctrail-hartford": {
 	"agencyUrl":             "https://www.hartfordline.com/"
 	"termsUrl":              "https://ctrides.com/developer-resources/"
 	"licenseName":           "CTDOT Open Transit Data"
-	"attributionText":       "CTrail Hartford Line commuter rail schedule data provided by the Connecticut Department of Transportation."
-	"requiredDisclaimer":    "WaitGrade is not affiliated with or endorsed by CTDOT or CTrail. Schedule data is provided 'as is' without warranty."
-	"hostProvider":          "CTrail / CTrides"
-	"feedKind":              "gtfs-static-regular"
+	"license": {
+		"name": "CTDOT Open Transit Data"
+		"url":  "https://ctrides.com/developer-resources/"
+	}
+	"attributionText":    "CTrail Hartford Line commuter rail schedule data provided by the Connecticut Department of Transportation."
+	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by CTDOT or CTrail. Schedule data is provided 'as is' without warranty."
+	"hostProvider":       "CTrail / CTrides"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "CTrail Hartford Line commuter trains (New Haven–Hartford–Springfield, MA)."
 		"excludedSummary":  "CTtransit local buses, CTfastrak BRT, and Shore Line East."

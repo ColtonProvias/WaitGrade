@@ -15,7 +15,7 @@ feeds: "njt-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"branding": {
-		"keyMode": "longNameLower"
+		"keyMode":      "longNameLower"
 		"defaultColor": "#005EA5"
 		"rules": [
 			{
@@ -44,15 +44,19 @@ feeds: "njt-rail": {
 			},
 		]
 	}
-	"agencyName":            "NJ Transit Corporation (NJ Transit Rail)"
-	"websiteUrl":            "https://www.njtransit.com/"
-	"agencyUrl":             "https://developer.njtransit.com/"
-	"termsUrl":              "https://developer.njtransit.com/terms/"
-	"licenseName":           "NJ Transit Developer Terms and Conditions"
-	"attributionText":       "Schedule data provided by NJ Transit Corporation (includes West-of-Hudson Port Jervis and Pascack Valley rail lines)."
-	"requiredDisclaimer":    "WaitGrade is not licensed by, affiliated with, or endorsed by NJ Transit. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
-	"hostProvider":          "NJ Transit GTFS (njtransit.com)"
-	"feedKind":              "gtfs-static-regular"
+	"agencyName":  "NJ Transit Corporation (NJ Transit Rail)"
+	"websiteUrl":  "https://www.njtransit.com/"
+	"agencyUrl":   "https://developer.njtransit.com/"
+	"termsUrl":    "https://developer.njtransit.com/terms/"
+	"licenseName": "NJ Transit Developer Terms and Conditions"
+	"license": {
+		"name": "NJ Transit Developer Terms and Conditions"
+		"url":  "https://developer.njtransit.com/terms/"
+	}
+	"attributionText":    "Schedule data provided by NJ Transit Corporation (includes West-of-Hudson Port Jervis and Pascack Valley rail lines)."
+	"requiredDisclaimer": "WaitGrade is not licensed by, affiliated with, or endorsed by NJ Transit. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
+	"hostProvider":       "NJ Transit GTFS (njtransit.com)"
+	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All NJ Transit commuter rail lines plus Hudson-Bergen, Newark, and River LINE light rail."
 		"excludedSummary":  "All NJ Transit interstate and local bus routes."

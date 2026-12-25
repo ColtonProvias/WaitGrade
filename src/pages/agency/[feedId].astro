@@ -329,8 +329,10 @@ const agencyStations = report
           coverage={feedEntry?.coverage}
           websiteUrl={feedEntry?.websiteUrl}
           agencyUrl={feedEntry?.agencyUrl ?? feedMetaEntry?.agencyUrl}
+          license={feedEntry?.license ?? feedMetaEntry?.license}
           termsUrl={feedEntry?.termsUrl ?? feedMetaEntry?.termsUrl}
           licenseName={feedEntry?.licenseName ?? feedMetaEntry?.licenseName}
+          attribution={feedEntry?.attribution ?? feedMetaEntry?.attribution}
           attributionText={
             feedEntry?.attributionText ?? feedMetaEntry?.attributionText
           }

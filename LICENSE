@@ -1,7 +1,8 @@
 WaitGrade is dual-licensed:
 
 ================================================================================
-1. Software Source Code (src/, scripts/, tests/, config) — MIT License
+1. Software Source Code (src/, scripts/, tests/, config/, crates/, tools/)
+   — MIT License
 ================================================================================
 
 Copyright (c) 2026 WaitGrade Contributors
@@ -41,17 +42,20 @@ Full text: https://creativecommons.org/licenses/by/4.0/legalcode
 ================================================================================
 
 WaitGrade source-code and specification licenses do not sublicense third-party
-transit agency GTFS schedule feeds or bundled typefaces:
+transit agency GTFS schedule feeds, geographic datasets, open-source
+dependencies, or bundled typefaces. See THIRD_PARTY_NOTICES.md for the full
+inventory and license links:
 
-- Third-party GTFS schedules and agency service metadata (MTA, LIRR, MNR, NJ
-  Transit, PATH, BART, Caltrain, SFMTA Muni, VTA, SMART, CTA, Metra, Amtrak)
-  remain subject to each publishing agency's own license, attribution, and
-  terms of use (listed on /sources and in config/feeds/*.cue).
+- Third-party GTFS schedules and agency service metadata across North America,
+  Japan, Switzerland, France, and Germany remain subject to each publishing
+  agency's own license, attribution, and terms of use (listed in
+  THIRD_PARTY_NOTICES.md, on /sources, and in config/feeds/*.cue).
 - Bundled Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono typefaces
   are copyright Braille Institute of America, Inc., licensed under the SIL
   Open Font License 1.1 (OFL-1.1).
 - Geographic gazetteer centroids (config/geo/places.tsv) incorporate GeoNames
-  postal code and populated-place data (https://www.geonames.org, licensed
-  under Creative Commons Attribution 4.0 International / CC BY 4.0:
-  https://creativecommons.org/licenses/by/4.0/) and US Census Bureau 2024
-  ZCTA Gazetteer centroids (public domain).
+  postal code and populated-place data (https://www.geonames.org, CC BY 4.0)
+  and US Census Bureau 2024 ZCTA Gazetteer centroids (public domain).
+- Station code prefixes use UN/LOCODE identifiers maintained by UNECE.
+- Map tiles and street-geometry context use OpenStreetMap data
+  (© OpenStreetMap contributors, licensed under ODbL 1.0).

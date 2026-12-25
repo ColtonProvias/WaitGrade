@@ -235,6 +235,15 @@ impl RouteFilter {
         matches!(t, "3" | "11") || (t.len() == 3 && t.starts_with('7'))
     }
 
+    /// Returns true for GTFS basic/extended types excluded when `rail_only` is enabled:
+    /// bus (`3`, `11`, `700..=799`), aerial lift (`6`, `1300..=1399`), and funicular (`7`, `1400..=1499`).
+    pub fn is_excluded_when_rail_only(rt: &str) -> bool {
+        let t = rt.trim();
+        Self::is_bus_route_type(t)
+            || matches!(t, "6" | "7")
+            || (t.len() == 4 && (t.starts_with("13") || t.starts_with("14")))
+    }
+
     pub fn is_brt(&self, route_id: &str, short_name: &str) -> bool {
         let rid = route_id.trim();
         self.brt_route_ids.contains(rid)
@@ -258,7 +267,7 @@ impl RouteFilter {
         if let Some(excl) = &self.exclude_route_types {
             return excl.contains(route_type.trim());
         }
-        self.rail_only && Self::is_bus_route_type(route_type)
+        self.rail_only && Self::is_excluded_when_rail_only(route_type)
     }
 
     pub fn resolve_mode(
@@ -280,7 +289,8 @@ pub fn route_type_to_mode(route_type: &str, fallback: ModeCode) -> ModeCode {
     let t = route_type.trim();
     match t {
         "101" | "102" => ModeCode::Hsr,
-        "1" | "400" | "401" | "402" | "403" | "404" | "405" => ModeCode::Metro,
+        "1" => ModeCode::Metro,
+        other if other.len() == 3 && other.starts_with('4') => ModeCode::Metro,
         "0" | "5" | "6" | "7" | "12" => ModeCode::Lrt,
         "4" | "1000" | "1200" => ModeCode::Ferry,
         "2" => ModeCode::Rail,

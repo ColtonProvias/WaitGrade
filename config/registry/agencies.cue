@@ -81,6 +81,22 @@ agencies: {
 			},
 		]
 	}
+	"ch-sbb": {
+		id:     "b6tp248ngs1ss29155t7fsqg3w"
+		kind:   "agency"
+		name:   "Swiss Federal Railways / Schweizerische Bundesbahnen (SBB CFF FFS)"
+		region: "switzerland"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "ch-sbb"
+			},
+			{
+				namespace: "gtfs_feed"
+				value:     "ch-sbb"
+			},
+		]
+	}
 	"community-transit-swift": {
 		id:     "4mgxyzc0jd75sdj0k1w2mcgee4"
 		kind:   "agency"
@@ -129,6 +145,38 @@ agencies: {
 			},
 		]
 	}
+	"de-fernverkehr": {
+		id:     "e1c4z3yfe11zq6vnc7eqaff8mr"
+		kind:   "agency"
+		name:   "DB Fernverkehr (ICE / IC / EC)"
+		region: "germany"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "de-fernverkehr"
+			},
+			{
+				namespace: "gtfs_feed"
+				value:     "de-fernverkehr"
+			},
+		]
+	}
+	"de-vbb": {
+		id:     "sh35ysbpsh4wb5k8a5pxkq4650"
+		kind:   "agency"
+		name:   "Verkehrsverbund Berlin-Brandenburg (VBB)"
+		region: "germany"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "de-vbb"
+			},
+			{
+				namespace: "gtfs_feed"
+				value:     "de-vbb"
+			},
+		]
+	}
 	"exo-trains": {
 		id:     "3xt7gct0jd53v1da2z031qkfb0"
 		kind:   "agency"
@@ -142,6 +190,38 @@ agencies: {
 			{
 				namespace: "gtfs_feed"
 				value:     "exo-trains"
+			},
+		]
+	}
+	"fr-idfm": {
+		id:     "aff3djsvnx4gv2yfsck2yk2894"
+		kind:   "agency"
+		name:   "Île-de-France Mobilités (IDFM)"
+		region: "france"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "fr-idfm"
+			},
+			{
+				namespace: "gtfs_feed"
+				value:     "fr-idfm"
+			},
+		]
+	}
+	"fr-sncf": {
+		id:     "b6xy6p2zvd3wh0yaz9dw8p3b8g"
+		kind:   "agency"
+		name:   "SNCF Voyageurs (TGV / Intercités)"
+		region: "france"
+		aliases: [
+			{
+				namespace: "legacy_slug"
+				value:     "fr-sncf"
+			},
+			{
+				namespace: "gtfs_feed"
+				value:     "fr-sncf"
 			},
 		]
 	}
@@ -657,15 +737,19 @@ agencies: {
 			},
 		]
 	}
-	"tokaido-shinkansen": {
-		id:     "vy075hbg714zh1ervpz372j8t0"
+	"toei-rail": {
+		id:     "htevryjb3h26n6s9a6mgb513ew"
 		kind:   "agency"
-		name:   "JR Central / JR West / Osaka Metro"
+		name:   "Toei Transportation (Tokyo Metropolitan Bureau of Transportation)"
 		region: "japan"
 		aliases: [
 			{
 				namespace: "legacy_slug"
-				value:     "tokaido-shinkansen"
+				value:     "toei-rail"
+			},
+			{
+				namespace: "gtfs_feed"
+				value:     "toei-rail"
 			},
 		]
 	}

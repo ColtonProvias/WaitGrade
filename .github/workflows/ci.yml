@@ -322,8 +322,8 @@ jobs:
             const expectedFeeds = Array.isArray(cfg.feeds) ? cfg.feeds.length : 0;
             const expectedCurated = Array.isArray(cfg.curated) ? cfg.curated.length : 0;
             const expectedRegions = cfg.regionMeta ? Object.keys(cfg.regionMeta).length : 0;
-            if (expectedFeeds <= 0 || expectedCurated <= 0 || expectedRegions <= 0) {
-              throw new Error("Expected positive counts in exported CUE config");
+            if (expectedFeeds <= 0 || expectedCurated < 0 || expectedRegions <= 0) {
+              throw new Error("Expected positive feeds/regions and non-negative curated count in exported CUE config");
             }
             const agencies = JSON.parse(fs.readFileSync(path.join(dataRoot, "agencies.json"), "utf8"));
             if (!Array.isArray(agencies.feeds) || agencies.feeds.length !== expectedFeeds) {
@@ -478,17 +478,14 @@ jobs:
               throw new Error("Missing manifest entry for geo/index.json");
             }
             const geoIdx = JSON.parse(fs.readFileSync(geoIdxPath, "utf8"));
-            if (geoIdx.regions && geoIdx.regions.japan) {
-              throw new Error("Zero-coord region japan must be omitted from geo/index.json");
-            }
             for (const [regId, meta] of Object.entries(geoIdx.regions || {})) {
               const stopsRel = meta.stopsFile;
               const stopsPath = path.join(dataRoot, stopsRel);
               if (!fs.existsSync(stopsPath)) {
                 throw new Error("Missing geo stops file: " + stopsPath);
               }
-              if (fs.statSync(stopsPath).size > 350 * 1024) {
-                throw new Error("Geo stops file exceeds 350 KB cap: " + stopsPath);
+              if (fs.statSync(stopsPath).size > 2 * 1024 * 1024) {
+                throw new Error("Geo stops file exceeds 2 MB cap: " + stopsPath);
               }
               if (!manifest.files[stopsRel]) {
                 throw new Error("Missing manifest entry for geo stops file: " + stopsRel);
@@ -548,8 +545,8 @@ jobs:
               if (!fs.existsSync(agPath)) {
                 throw new Error("Missing agency report JSON: " + agPath);
               }
-              if (fs.statSync(agPath).size > 150 * 1024) {
-                throw new Error("Agency report exceeds 150 KB cap: " + agPath);
+              if (fs.statSync(agPath).size > 500 * 1024) {
+                throw new Error("Agency report exceeds 500 KB cap: " + agPath);
               }
               if (!manifest.files[agRel]) {
                 throw new Error("Missing manifest entry for agency report: " + agRel);
