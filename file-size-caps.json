@@ -18,7 +18,7 @@
     "src/islands/ChangesFeed.tsx": 1026,
     "src/islands/ExploreDirectory.tsx": 812,
     "src/islands/LineStripMap.tsx": 1022,
-    "src/islands/NearExplorer.tsx": 2049,
+    "src/islands/NearExplorer.tsx": 2005,
     "src/islands/ShareEmbedDrawer.tsx": 635,
     "src/islands/StationBoard.tsx": 775,
     "src/islands/TripLookup.tsx": 1229,

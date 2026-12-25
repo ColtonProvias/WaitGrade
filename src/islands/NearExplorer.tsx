@@ -75,32 +75,6 @@ const RADIUS_OPTIONS: ReadonlyArray<{
   {meters: 3200, label: '2 mi'},
 ];
 
-const NEAR_EXAMPLES: ReadonlyArray<{
-  readonly label: string;
-  readonly q: string;
-  readonly region: RegionId;
-  readonly display: string;
-}> = [
-  {
-    label: 'SF Mission (94110)',
-    q: '94110',
-    region: 'bay-area',
-    display: '94110 (Mission)',
-  },
-  {
-    label: 'Chicago Logan Sq (60647)',
-    q: '60647',
-    region: 'chicago',
-    display: '60647 (Logan Sq)',
-  },
-  {
-    label: 'NYC Midtown (10001)',
-    q: '10001',
-    region: 'nyc',
-    display: '10001 (Midtown)',
-  },
-];
-
 const MAX_PLACE_SUGGESTIONS = 12;
 const MAX_DEST_SUGGESTIONS = 28;
 
@@ -1901,8 +1875,8 @@ export function NearExplorer({
                 ? `Enter a 5-digit ZIP code or neighborhood in ${contextCity} above, or tap Use my location.`
                 : 'Enter a 5-digit ZIP code, neighborhood, or landmark above, or tap Use my location.'}
             </p>
-            <div class="near-context-chips">
-              {cityQuickPlace && (
+            {cityQuickPlace && (
+              <div class="near-context-chips">
                 <button
                   type="button"
                   onClick={() => applySelectedPlace(cityQuickPlace)}
@@ -1910,27 +1884,8 @@ export function NearExplorer({
                 >
                   Search near {cityQuickPlace.label}
                 </button>
-              )}
-              {NEAR_EXAMPLES.map((ex) => (
-                <a
-                  key={ex.q}
-                  href={`/near?q=${encodeURIComponent(ex.q)}&region=${encodeURIComponent(ex.region)}&label=${encodeURIComponent(ex.display)}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setHasInteracted(true);
-                    setNearInput(ex.display);
-                    setDisplayLabel(ex.display);
-                    setUrlQueryText(ex.q);
-                    setContextRegion(ex.region);
-                    setIsGps(false);
-                    setQueryCoords(null);
-                  }}
-                  class="lookup-example-chip"
-                >
-                  {ex.label}
-                </a>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
