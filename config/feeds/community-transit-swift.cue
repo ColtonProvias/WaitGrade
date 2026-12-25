@@ -12,6 +12,9 @@ feeds: "community-transit-swift": {
 	"tzOffsetMin":           -480
 	"codePrefix":            "CS"
 	"railOnly":              true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"brtRouteIds":           ["701", "702", "703"]
 	"brtRouteShortNames":    ["Swift Blue", "Swift Green", "Swift Orange"]
 	"autoIndexRail":         true
@@ -27,9 +30,9 @@ feeds: "community-transit-swift": {
 	"hostProvider":          "Community Transit Open Data"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Community Transit Swift Blue, Swift Green, and Swift Orange BRT lines."
-		"excludedSummary":  "Community Transit local, commuter, and Double Tall bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "Community Transit Swift Blue, Swift Green, and Swift Orange BRT lines plus frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, commuter, and peak-only Double Tall bus routes."
+		"excludesLocalBus": false
 	}
 	"stopCities": {
 		"185i5":  "Shoreline, WA"

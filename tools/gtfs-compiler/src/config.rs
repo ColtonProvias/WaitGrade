@@ -192,6 +192,30 @@ pub struct CoverageSummaryConfig {
     pub excludes_local_bus: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FrequentBusConfig {
+    pub enabled: bool,
+    pub min_weekday_trips_per_dir: usize,
+    pub max_daytime_headway_min: f64,
+    pub daytime_start_min: f64,
+    pub daytime_end_min: f64,
+    pub opposite_side_pair_max_meters: f64,
+}
+
+impl Default for FrequentBusConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            min_weekday_trips_per_dir: 45,
+            max_daytime_headway_min: 15.0,
+            daytime_start_min: 420.0,
+            daytime_end_min: 1140.0,
+            opposite_side_pair_max_meters: 75.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedDataConfig {
@@ -218,6 +242,8 @@ pub struct FeedDataConfig {
     pub brt_route_id_prefixes: Option<Vec<String>>,
     #[serde(default)]
     pub brt_route_short_names: Option<Vec<String>>,
+    #[serde(default)]
+    pub frequent_buses: Option<FrequentBusConfig>,
     #[serde(default)]
     #[allow(dead_code)]
     pub auth: Option<FeedAuthConfig>,

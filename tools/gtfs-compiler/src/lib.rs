@@ -3,6 +3,8 @@
 
 pub mod assemble;
 mod assemble_transfers;
+pub mod bus_qualification;
+pub mod bus_stop_pairing;
 pub mod calendar;
 pub mod config;
 pub mod gtfs;

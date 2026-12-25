@@ -260,6 +260,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         brt_route_ids: None,
         brt_route_id_prefixes: None,
         brt_route_short_names: None,
+        frequent_buses: None,
         auth: None,
         merge_transfers: Some(true),
         merge_directional_stops: Some(true),

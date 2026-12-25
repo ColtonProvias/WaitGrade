@@ -82,6 +82,15 @@ package schema
 	excludesLocalBus: bool | *true
 })
 
+#FrequentBusConfig: close({
+	enabled:                   bool | *false
+	minWeekdayTripsPerDir:     int & >=1 | *45
+	maxDaytimeHeadwayMin:      number & >0 | *15
+	daytimeStartMin:           int & >=0 & <1440 | *420
+	daytimeEndMin:             int & >0 & <=1440 | *1140
+	oppositeSidePairMaxMeters: number & >0 & <=150 | *75
+})
+
 #FeedConfig: close({
 	id:                       string & =~"^[a-z0-9-]+$"
 	file:                     string & =~"\\.zip$"
@@ -94,6 +103,7 @@ package schema
 	tzOffsetMin:              int & >=-720 & <=840
 	codePrefix?:              string
 	railOnly:                 bool | *true
+	frequentBuses?:           #FrequentBusConfig
 	excludeRouteTypes?:       [...(string & !="")]
 	includeRouteIds?:         [...(string & !="")]
 	includeRouteShortNames?:  [...(string & !="")]
