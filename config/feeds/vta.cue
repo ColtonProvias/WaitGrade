@@ -12,6 +12,9 @@ feeds: "vta": {
 	"tzOffsetMin":           -480
 	"codePrefix":            "VT"
 	"railOnly":              true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"branding": {
@@ -31,9 +34,9 @@ feeds: "vta": {
 	"riderAdvocacyLabel":    "Seamless Bay Area"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All three VTA Light Rail lines (Blue, Green, Orange) across Silicon Valley."
-		"excludedSummary":  "All VTA local, Rapid (5xx), and express bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "All three VTA Light Rail lines (Blue, Green, Orange) across Silicon Valley plus frequent VTA bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency Rapid bus routes."
+		"excludesLocalBus": false
 	}
 	"stopCities": {
 		"PS_MVTC": "Mountain View, CA"

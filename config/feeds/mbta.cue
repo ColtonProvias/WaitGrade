@@ -12,6 +12,9 @@ feeds: "mbta": {
 	"tzOffsetMin":   -300
 	"codePrefix":    "MB"
 	"railOnly":      true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"brtRouteIds": [
 		"741",
 		"742",
@@ -46,9 +49,9 @@ feeds: "mbta": {
 	"riderAdvocacyLabel":    "TransitMatters"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "MBTA Subway (Red, Orange, Blue), Green Line & Mattapan light rail, all Commuter Rail lines, Silver Line BRT (SL1–SL5, SLW), and MBTA Ferries."
-		"excludedSummary":  "MBTA local, Crosstown, and express bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "MBTA Subway (Red, Orange, Blue), Green Line & Mattapan light rail, all Commuter Rail lines, Silver Line BRT (SL1–SL5, SLW), MBTA Ferries, and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, peak-only express, and limited-service Crosstown bus routes."
+		"excludesLocalBus": false
 	}
 	"stopMerges": [
 		{

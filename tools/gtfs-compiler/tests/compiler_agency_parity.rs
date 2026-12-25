@@ -60,6 +60,7 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         brt_route_ids: None,
         brt_route_id_prefixes: None,
         brt_route_short_names: None,
+        frequent_buses: None,
         auth: None,
         merge_transfers: None,
         merge_directional_stops: None,

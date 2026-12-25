@@ -12,6 +12,9 @@ feeds: "pace-pulse": {
 	"tzOffsetMin":   -360
 	"codePrefix":    "PP"
 	"railOnly":      true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"brtRouteIds": [
 		"100",
 		"101",
@@ -35,9 +38,9 @@ feeds: "pace-pulse": {
 	"hostProvider":          "Pace Suburban Bus"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Pace Pulse Milwaukee Line (Route 100) and Pulse Dempster Line (Route 101) arterial rapid transit corridors."
-		"excludedSummary":  "Pace local suburban buses, I-90 express buses, and paratransit."
-		"excludesLocalBus": true
+		"includedSummary":  "Pace Pulse Milwaukee Line (Route 100) and Pulse Dempster Line (Route 101) arterial rapid transit corridors, plus frequent Pace bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local suburban buses, peak-only I-90 express buses, and paratransit."
+		"excludesLocalBus": false
 	}
 	"stopMerges": [
 		{

@@ -19,7 +19,7 @@ use zip::ZipArchive;
 use crate::calendar::{
     dow_sun0, format_iso_days, format_ymd_days, parse_gtfs_ymd_days, parse_iso_days, today_utc_days,
 };
-use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig};
+use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig, FrequentBusConfig};
 use crate::timezone::{
     iana_to_standard_offset_min, parse_agency_timezone_csv, resolve_feed_tz_offset_min,
     resolve_stop_tz_offset_min,
@@ -218,37 +218,10 @@ pub struct RouteFilter {
     pub brt_route_ids: HashSet<String>,
     pub brt_route_id_prefixes: Vec<String>,
     pub brt_route_short_names: HashSet<String>,
+    pub frequent_bus_config: Option<FrequentBusConfig>,
 }
 
 impl RouteFilter {
-    pub fn from_feed_config(cfg: &FeedDataConfig) -> Self {
-        let to_set = |opt: Option<&Vec<String>>| -> HashSet<String> {
-            opt.map(|list| list.iter().map(|s| s.trim().to_string()).collect())
-                .unwrap_or_default()
-        };
-        let to_prefixes = |opt: Option<&Vec<String>>| -> Vec<String> {
-            opt.map(|list| {
-                list.iter()
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default()
-        };
-        Self {
-            rail_only: cfg.rail_only,
-            exclude_route_types: cfg
-                .exclude_route_types
-                .as_ref()
-                .map(|list| list.iter().map(|s| s.trim().to_string()).collect()),
-            include_route_ids: to_set(cfg.include_route_ids.as_ref()),
-            include_route_short_names: to_set(cfg.include_route_short_names.as_ref()),
-            brt_route_ids: to_set(cfg.brt_route_ids.as_ref()),
-            brt_route_id_prefixes: to_prefixes(cfg.brt_route_id_prefixes.as_ref()),
-            brt_route_short_names: to_set(cfg.brt_route_short_names.as_ref()),
-        }
-    }
-
     pub fn from_exclude_set(exclude: &HashSet<String>) -> Self {
         Self {
             rail_only: false,
@@ -268,7 +241,7 @@ impl RouteFilter {
             || self
                 .brt_route_id_prefixes
                 .iter()
-                .any(|prefix| rid.starts_with(prefix.as_str()))
+                .any(|p| rid.starts_with(p.as_str()))
             || self.brt_route_short_names.contains(short_name.trim())
     }
 
@@ -282,14 +255,10 @@ impl RouteFilter {
         if self.is_force_included(route_id, short_name) {
             return false;
         }
-        let rt = route_type.trim();
         if let Some(excl) = &self.exclude_route_types {
-            return excl.contains(rt);
+            return excl.contains(route_type.trim());
         }
-        if self.rail_only {
-            return Self::is_bus_route_type(rt);
-        }
-        false
+        self.rail_only && Self::is_bus_route_type(route_type)
     }
 
     pub fn resolve_mode(
@@ -570,7 +539,9 @@ impl GtfsFeed {
                 .get(&route_id)
                 .map(|r| (r.route_type.as_str(), r.short_name.as_str()))
                 .unwrap_or(("", ""));
-            if filter.is_excluded(&route_id, short_name, rtype) {
+            if filter.is_excluded(&route_id, short_name, rtype)
+                && !filter.is_candidate_bus_route(&route_id, short_name, rtype)
+            {
                 return;
             }
             trips.insert(
@@ -788,6 +759,14 @@ impl GtfsFeed {
     }
 
     pub fn pick_representative_dates(&self, target_iso_date: &str) -> RepresentativeDatesMap {
+        self.pick_representative_dates_excluding_routes(target_iso_date, &HashSet::new())
+    }
+
+    pub fn pick_representative_dates_excluding_routes(
+        &self,
+        target_iso_date: &str,
+        excluded_routes: &HashSet<&str>,
+    ) -> RepresentativeDatesMap {
         let target_days = parse_iso_days(target_iso_date).unwrap_or_else(today_utc_days);
         let mut all_days = Vec::new();
         for row in &self.calendar {
@@ -840,7 +819,9 @@ impl GtfsFeed {
 
         let mut trips_per_svc = HashMap::<&str, usize>::new();
         for t in self.trips.values() {
-            *trips_per_svc.entry(t.service_id.as_str()).or_insert(0) += 1;
+            if !excluded_routes.contains(t.route_id.as_str()) {
+                *trips_per_svc.entry(t.service_id.as_str()).or_insert(0) += 1;
+            }
         }
 
         struct BucketItem {
@@ -1305,10 +1286,14 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
             lon: f64,
             ids: Vec<String>,
         }
+        let skip_bus_only = crate::bus_stop_pairing::bus_only_stops_if_enabled(feed, cfg);
         let mut sorted_active: Vec<String> = active_stops.into_iter().collect();
         sorted_active.sort();
         let mut groups: Vec<DirGroup> = Vec::new();
         for cid in sorted_active {
+            if skip_bus_only.contains(&cid) {
+                continue;
+            }
             let Some(meta) = feed.canonical_meta.get(&cid) else {
                 continue;
             };

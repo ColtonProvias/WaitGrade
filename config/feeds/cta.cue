@@ -12,6 +12,9 @@ feeds: "cta": {
 	"tzOffsetMin":           -360
 	"codePrefix":            "CT"
 	"railOnly":              true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
@@ -32,9 +35,9 @@ feeds: "cta": {
 	"riderAdvocacyLabel":    "Commuters Take Action"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All eight CTA 'L' rapid transit lines (Red, Blue, Brown, Green, Orange, Pink, Purple, Yellow)."
-		"excludedSummary":  "All CTA local and express bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "All eight CTA 'L' rapid transit lines (Red, Blue, Brown, Green, Orange, Pink, Purple, Yellow) plus frequent CTA bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, peak-only express, and Owl-only bus routes."
+		"excludesLocalBus": false
 	}
 	"stopCities": {
 		"40020": "Oak Park, IL"

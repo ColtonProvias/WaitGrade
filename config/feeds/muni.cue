@@ -12,8 +12,10 @@ feeds: "muni": {
 	"tzOffsetMin":   -480
 	"codePrefix":    "MN"
 	"railOnly":      true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"excludeRouteTypes": [
-		"3",
 		"5",
 	]
 	"brtRouteIds": [
@@ -47,9 +49,9 @@ feeds: "muni": {
 	"riderAdvocacyLabel":    "Seamless Bay Area"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Muni Metro light rail (J, K, L, M, N, T), F Market & Wharves historic streetcar, and 49 Van Ness BRT."
-		"excludedSummary":  "Muni local/rapid buses, trolleybuses, and Cable Cars (GTFS route_type 3 and 5)."
-		"excludesLocalBus": true
+		"includedSummary":  "Muni Metro light rail (J, K, L, M, N, T), F Market & Wharves historic streetcar, 49 Van Ness BRT, and frequent bus/trolleybus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent or peak-only bus and trolleybus routes, and Cable Cars (GTFS route_type 5)."
+		"excludesLocalBus": false
 	}
 	"stopMerges": [
 		{

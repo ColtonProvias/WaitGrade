@@ -12,6 +12,9 @@ feeds: "go-transit": {
 	"tzOffsetMin":           -300
 	"codePrefix":            "GO"
 	"railOnly":              true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Metrolinx / GO Transit"
@@ -25,9 +28,9 @@ feeds: "go-transit": {
 	"hostProvider":          "Metrolinx Open Data"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All seven GO Transit commuter rail corridors (Lakeshore West/East, Kitchener, Barrie, Stouffville, Richmond Hill, Milton)."
-		"excludedSummary":  "GO regional bus routes and local municipal bus agencies."
-		"excludesLocalBus": true
+		"includedSummary":  "All seven GO Transit commuter rail corridors (Lakeshore West/East, Kitchener, Barrie, Stouffville, Richmond Hill, Milton) and frequent GO bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent or peak-only GO regional bus routes and local municipal bus agencies."
+		"excludesLocalBus": false
 	}
 	"stopCities": {
 		"PO":   "Mississauga, ON"

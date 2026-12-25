@@ -82,6 +82,16 @@ export interface CoverageSummaryConfig {
   excludesLocalBus: boolean;
 }
 
+/** Objective frequent-bus qualification and stop-pairing configuration exported from CUE. */
+export interface FrequentBusConfig {
+  enabled: boolean;
+  minWeekdayTripsPerDir: number;
+  maxDaytimeHeadwayMin: number;
+  daytimeStartMin: number;
+  daytimeEndMin: number;
+  oppositeSidePairMaxMeters: number;
+}
+
 /** Declarative GTFS agency feed definition exported from CUE config. */
 export interface FeedDataConfig {
   id: string;
@@ -95,6 +105,7 @@ export interface FeedDataConfig {
   tzOffsetMin: number;
   codePrefix?: string;
   railOnly: boolean;
+  frequentBuses?: FrequentBusConfig;
   excludeRouteTypes?: string[];
   includeRouteIds?: string[];
   includeRouteShortNames?: string[];

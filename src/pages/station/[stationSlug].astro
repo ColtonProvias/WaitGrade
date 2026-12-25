@@ -4,6 +4,7 @@ import {
   extractCivicLinksFromFeedMeta,
 } from '../../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../../core/constants.js';
+import {isLocalBusOnlyStation} from '../../core/station-indexing.js';
 import {QuickActionsBar} from '../../islands/QuickActionsBar.tsx';
 import {ShareEmbedDrawer} from '../../islands/ShareEmbedDrawer.tsx';
 import {StationBoard} from '../../islands/StationBoard.tsx';
@@ -57,6 +58,11 @@ const station = meta
       matched?.slug ?? cleanSlug,
     )
   : null;
+const stationEntry = matched;
+const isBusOnlyLocalStop = isLocalBusOnlyStation({
+  modes: stationEntry?.modes ?? station?.services.map((s) => s.mode) ?? [],
+  isFeatured: stationEntry?.isFeatured,
+});
 
 const stationRecentChange = station
   ? changelog?.recentChangedSlugs?.stations?.[station.slug]
@@ -76,6 +82,7 @@ const notModified = await applySnapshotPageHeaders(
         chg: stationRecentChange ?? null,
       })
     : undefined,
+  {noindex: isBusOnlyLocalStop},
 );
 if (notModified) {
   return notModified;
@@ -85,7 +92,6 @@ const seedStations = (clientIndex?.stations ?? [])
   .filter((s) => s.isFeatured)
   .map(toLookupStationOption);
 const lookupTrips = clientIndex?.featuredTrips ?? [];
-const stationEntry = matched;
 const displayCity = station?.city ?? stationEntry?.city;
 const displayCitySlug = station?.citySlug ?? stationEntry?.citySlug;
 const locSuffix =
@@ -107,17 +113,14 @@ const indexedStationSlugs = station
     )
   : [];
 
-const TIER_ENTRIES: ReadonlyArray<{tier: DistanceTier; key: DistanceTier}> = [
-  {tier: 'Urban', key: 'Urban'},
-  {tier: 'Regional', key: 'Regional'},
-  {tier: 'Inter-City', key: 'Inter-City'},
-  {tier: 'Long-Distance', key: 'Long-Distance'},
+const TIERS: readonly DistanceTier[] = [
+  'Urban',
+  'Regional',
+  'Inter-City',
+  'Long-Distance',
 ];
 const tierSummaries = station
-  ? TIER_ENTRIES.map(({tier, key}) => ({
-      tier,
-      winner: station.bestByTier[key],
-    })).filter(
+  ? TIERS.map((tier) => ({tier, winner: station.bestByTier[tier]})).filter(
       (entry): entry is {tier: DistanceTier; winner: TierWinner} =>
         entry.winner !== null,
     )
@@ -214,7 +217,7 @@ const stationTestimony = station
       ? `${station.name} WaitGrade card: Weekday ${primaryBest?.wdGrade ?? '—'}, Weekend ${primaryBest?.weGrade ?? '—'}`
       : 'WaitGrade — Station not found in current fixed-route schedules'
   }
-  noindex={!station}
+  noindex={!station || isBusOnlyLocalStop}
 >
   {!station ? (
     <StationNotFound

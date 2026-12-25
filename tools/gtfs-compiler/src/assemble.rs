@@ -44,8 +44,8 @@ use crate::config::{
     CuratedTripConfig, FeedDataConfig, FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
 };
 use crate::gtfs::{
-    apply_feed_normalization, build_schedule_shard_with_options, resolve_route_branding, GtfsFeed,
-    RepresentativeDatesMap, RouteFilter, RouteTierMatcher,
+    build_schedule_shard_with_options, resolve_route_branding, GtfsFeed, RepresentativeDatesMap,
+    RouteFilter, RouteTierMatcher,
 };
 use crate::id_buckets::{
     write_meta_and_id_buckets, EntityIndexAgencyEntryOut, EntityIndexLineEntryOut, EntityIndexOut,
@@ -1405,15 +1405,25 @@ pub fn compile_single_feed_with_registry(
         .ok_or_else(|| format!("unknown feed-id '{feed_id}'"))?;
     let bytes =
         fs::read(zip_path).map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
-    let filter = RouteFilter::from_feed_config(cfg);
+    let parse_filter = RouteFilter::from_feed_config(cfg);
     let mut feed = GtfsFeed::from_zip_bytes_with_options(
         &cfg.name,
         &bytes,
-        &filter,
+        &parse_filter,
         cfg.is_multi_timezone.unwrap_or(false),
     )?;
-    apply_feed_normalization(&mut feed, cfg);
-    let rep_dates = feed.pick_representative_dates(target_date);
+    let (rep_dates, filter, fb_stats) =
+        crate::bus_qualification::prepare_feed_for_compile(&mut feed, cfg, target_date);
+    if fb_stats.candidate_routes > 0 {
+        println!(
+            "[bus] {}: {} qualified / {} candidate routes ({} pruned, {} stop pairs merged)",
+            cfg.name,
+            fb_stats.qualified_routes,
+            fb_stats.candidate_routes,
+            fb_stats.pruned_routes,
+            fb_stats.paired_stops
+        );
+    }
 
     let (mut entity_registry, baseline_bin) =
         EntityRegistry::load_from_config_and_bin(config, registry_opts.registry_bin)?;
@@ -1749,7 +1759,14 @@ fn run_compile_staged(
             }
         }
         CompileInput::FeedsDir(feeds_dir) => {
-            let parsed_list: Result<Vec<(String, LoadedFeedData)>, String> = config
+            let parsed_list: Result<
+                Vec<(
+                    String,
+                    LoadedFeedData,
+                    crate::bus_qualification::FrequentBusTelemetry,
+                )>,
+                String,
+            > = config
                 .feeds
                 .par_iter()
                 .map(|cfg| {
@@ -1763,12 +1780,16 @@ fn run_compile_staged(
                         &filter,
                         cfg.is_multi_timezone.unwrap_or(false),
                     )?;
-                    apply_feed_normalization(&mut feed, cfg);
-                    let rep_dates = feed.pick_representative_dates(target_date);
-                    Ok((cfg.id.clone(), LoadedFeedData { feed, rep_dates }))
+                    let (rep_dates, _post_filter, fb_stats) =
+                        crate::bus_qualification::prepare_feed_for_compile(
+                            &mut feed,
+                            cfg,
+                            target_date,
+                        );
+                    Ok((cfg.id.clone(), LoadedFeedData { feed, rep_dates }, fb_stats))
                 })
                 .collect();
-            for (id, lf) in parsed_list? {
+            for (id, lf, fb_stats) in parsed_list? {
                 println!(
                     "[feed] {}: {} trips | WD={} ({})",
                     lf.feed.name,
@@ -1776,6 +1797,13 @@ fn run_compile_staged(
                     lf.rep_dates.weekday.date,
                     lf.rep_dates.weekday.trip_count
                 );
+                if fb_stats.candidate_routes > 0 {
+                    println!(
+                        "[bus] {}: {} qualified / {} candidate routes ({} pruned, {} stop pairs merged)",
+                        lf.feed.name, fb_stats.qualified_routes, fb_stats.candidate_routes,
+                        fb_stats.pruned_routes, fb_stats.paired_stops
+                    );
+                }
                 loaded_feeds.insert(id, lf);
             }
         }
@@ -2003,7 +2031,7 @@ fn run_compile_staged(
         let mut stop_list = if let Some(sh) = existing_shards.get(&cfg.id) {
             count_stop_stats_from_shard(sh)
         } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
-            let filter = RouteFilter::from_feed_config(cfg);
+            let filter = RouteFilter::from_feed_config(cfg).after_bus_qualification();
             count_stop_stats_from_feed(&lf.feed, &lf.rep_dates, &filter)
         } else {
             Vec::new()
@@ -2158,7 +2186,7 @@ fn run_compile_staged(
                 }
             }
             let tier_matcher = RouteTierMatcher::from_feed_config(cfg);
-            let filter = RouteFilter::from_feed_config(cfg);
+            let filter = RouteFilter::from_feed_config(cfg).after_bus_qualification();
             let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
                 let mut next = prev.clone();
                 next.allow_transfers = cfg.default_allow_transfers;

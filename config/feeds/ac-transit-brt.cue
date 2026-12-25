@@ -12,6 +12,9 @@ feeds: "ac-transit-brt": {
 	"tzOffsetMin":   -480
 	"codePrefix":    "TP"
 	"railOnly":      true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"brtRouteIds": [
 		"1T",
 	]
@@ -31,9 +34,9 @@ feeds: "ac-transit-brt": {
 	"hostProvider":          "Mobility Database Mirror (AC Transit)"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Line 1T Tempo BRT corridor (Downtown Oakland–San Leandro BART)."
-		"excludedSummary":  "AC Transit local, rapid, Transbay, and school bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "Line 1T Tempo BRT corridor (Downtown Oakland–San Leandro BART) and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, Transbay, peak-only, and school bus routes."
+		"excludesLocalBus": false
 	}
 	"stopMerges": [
 		{

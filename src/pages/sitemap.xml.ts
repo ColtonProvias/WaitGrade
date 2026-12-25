@@ -1,5 +1,6 @@
 import type {APIRoute} from 'astro';
 import {SITE_ORIGIN} from '../core/constants.js';
+import {isLocalBusOnlyStation} from '../core/station-indexing.js';
 import {
   getAgenciesDirectory,
   getAgencyReport,
@@ -71,6 +72,7 @@ export function buildSitemapXml(siteOrigin = SITE_ORIGIN): string {
   const stationSlugs = Array.from(
     new Set(
       index.stations
+        .filter((s) => !isLocalBusOnlyStation(s))
         .map((s) => s.slug.trim())
         .filter((slug) => slug.length > 0),
     ),

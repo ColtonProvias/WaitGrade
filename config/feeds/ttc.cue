@@ -12,6 +12,9 @@ feeds: "ttc": {
 	"tzOffsetMin":           -300
 	"codePrefix":            "TT"
 	"railOnly":              true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
@@ -29,9 +32,9 @@ feeds: "ttc": {
 	"riderAdvocacyLabel":    "TTCriders"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All TTC subway lines (Lines 1, 2, 4) and Toronto streetcar / light rail routes."
-		"excludedSummary":  "All TTC local, express, and Blue Night bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "All TTC subway lines (Lines 1, 2, 4), Toronto streetcar / light rail routes, and frequent TTC bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent local, peak-only express, and Blue Night-only bus routes."
+		"excludesLocalBus": false
 	}
 	"stopMerges": [
 		{

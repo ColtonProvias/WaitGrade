@@ -12,6 +12,9 @@ feeds: "sound-transit": {
 	"tzOffsetMin":           -480
 	"codePrefix":            "ST"
 	"railOnly":              true
+	"frequentBuses": {
+		"enabled": true
+	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"agencyName":            "Central Puget Sound Regional Transit Authority (Sound Transit)"
@@ -28,9 +31,9 @@ feeds: "sound-transit": {
 	"riderAdvocacyLabel":    "Transportation Choices Coalition"
 	"feedKind":              "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Sound Transit Link light rail (1 Line, 2 Line, T Line) and Sounder commuter rail (N Line, S Line)."
-		"excludedSummary":  "Sound Transit ST Express regional bus routes."
-		"excludesLocalBus": true
+		"includedSummary":  "Sound Transit Link light rail (1 Line, 2 Line, T Line), Sounder commuter rail (N Line, S Line), and frequent ST Express bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"excludedSummary":  "Infrequent or peak-only ST Express regional bus routes."
+		"excludesLocalBus": false
 	}
 	"stopCities": {
 		"E07":  "Mercer Island, WA"
