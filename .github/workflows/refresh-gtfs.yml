@@ -19,41 +19,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
 
-      - name: Install Cap'n Proto & CUE v0.18.0
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends capnproto
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz \
-            | tar -xz -C "$HOME/.local/bin" cue
-          chmod +x "$HOME/.local/bin/cue"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Setup CUE and Cap'n Proto
+        uses: ./.github/actions/setup-cue-capnp
 
-      - name: Setup Rust toolchain (for waitgrade-wasm & gtfs-compiler)
-        uses: dtolnay/rust-toolchain@stable
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
         with:
           targets: wasm32-unknown-unknown
+          shared-key: refresh-gtfs
 
-      - name: Cache Cargo & upstream GTFS zip cache
+      - name: Cache upstream GTFS feeds
         uses: actions/cache@v6
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            .cache/feeds
-          key: refresh-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/**', 'tools/gtfs-compiler/**', 'schemas/**') }}
+          path: .cache/feeds
+          key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            refresh-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: npm ci
+            gtfs-feeds-${{ runner.os }}-
 
       - name: Validate CUE config & Cap'n Proto schema
         run: |
@@ -69,16 +53,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            npm run pull:data -- --r2 || npm run pull:data || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
-          else
-            npm run pull:data || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
-          fi
-          if [ ! -f public/data/v1/registry.capnp.bin ]; then
-            echo "[refresh-gtfs] Bootstrapping initial public/data/v1/registry.capnp.bin from pinned fixture seed."
-            tar -xzf tests/fixtures/ci-snapshots.tar.gz -C public/data/v1 registry.capnp.bin
-          fi
+        run: npm run pull:baseline
 
       - name: Incremental feed refresh & 7-day changelog diff
         id: refresh
@@ -92,14 +67,7 @@ jobs:
           else
             npm run refresh:gtfs
           fi
-          MATERIAL=$(node -e '
-            const fs = require("node:fs");
-            const p = ".cache/feeds/refresh-outcome.json";
-            if (!fs.existsSync(p)) { console.log("true"); process.exit(0); }
-            const d = JSON.parse(fs.readFileSync(p, "utf8"));
-            console.log(d.materialChanges ? "true" : "false");
-          ')
-          echo "material_changes=${MATERIAL}" >> "$GITHUB_OUTPUT"
+          npm run ci:refresh-outcome
 
       - name: Run Cargo workspace & live-snapshot parity tests
         env:
@@ -107,22 +75,27 @@ jobs:
           WAITGRADE_REQUIRE_SNAPSHOTS: '1'
         run: cargo test --workspace
 
+      - name: Setup Playwright Chromium & Ruff (Python)
+        uses: ./.github/actions/setup-playwright
+        with:
+          mode: python
+          extra-pip-packages: ruff
+
       - name: Run lint, Python lint, typecheck, unit tests & production build
         env:
           WAITGRADE_FEEDS_DIR: ${{ github.workspace }}/.cache/feeds
         run: |
-          python3 -m venv /tmp/pw-venv
-          /tmp/pw-venv/bin/pip install --quiet playwright ruff
-          /tmp/pw-venv/bin/playwright install chromium --with-deps
           npm run cf-typegen
           npm run lint
-          PATH="/tmp/pw-venv/bin:$PATH" npm run lint:py
+          npm run lint:py
           npm run typecheck
           npm test
           npm run build
+          npm run verify:build
+          npm run bundle:check
 
       - name: Run Chromium E2E & axe-core accessibility verification
-        run: PATH="/tmp/pw-venv/bin:$PATH" npm run verify:e2e
+        run: npm run verify:e2e
 
       - name: Sync snapshots, upload feed-state.json & conditionally deploy Worker
         env:
@@ -160,33 +133,8 @@ jobs:
           if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
             exit 0
           fi
-          check_endpoints() {
-            local BASE="$1"
-            curl -fsSL "${BASE}/api/v1/health" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (!d.ok) process.exit(1);' || return 1
-            curl -fsSL "${BASE}/changes" >/dev/null || return 1
-            curl -fsSL "${BASE}/changes.xml" | grep -q "<feed" || return 1
-            curl -fsSL "${BASE}/api/v1/changes" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (d.schemaVersion !== 1 || !d.lastCheckedAt) process.exit(1);' || return 1
-            if [ "${MATERIAL_CHANGES}" = "true" ]; then
-              curl -fsSL "${BASE}/agencies" >/dev/null || return 1
-              curl -fsSL "${BASE}/api/v1/station/usbrl-ctburlingame" >/dev/null || return 1
-              curl -fsSL "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv" >/dev/null || return 1
-            fi
-            return 0
-          }
-          for i in 1 2 3; do
-            if check_endpoints "https://waitgrade.org"; then
-              exit 0
-            fi
-            sleep 5
-          done
-          for i in 1 2 3 4 5 6; do
-            if check_endpoints "${WORKERS_DEV_URL}"; then
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::Post-refresh live smoke checks failed."
-          exit 1
+          npm run smoke:live -- --mode refresh
+
   report-failure:
     needs: refresh-and-deploy
     if: always() && (needs.refresh-and-deploy.result == 'failure' || needs.refresh-and-deploy.result == 'success')
