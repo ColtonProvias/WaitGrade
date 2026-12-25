@@ -3,37 +3,16 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Cursor, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use gtfs_compiler::config::RegionId;
 use gtfs_compiler::gtfs::{build_schedule_shard_with_options, GtfsFeed, RouteFilter};
 use waitgrade_core::types::{DefaultServiceClass, ModeCode};
-use zip::write::SimpleFileOptions;
-use zip::ZipWriter;
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("repo root")
-        .to_path_buf()
-}
+mod fixture_support;
 
-fn build_synthetic_zip(files: &[(&str, &str)]) -> Vec<u8> {
-    let mut buf = Cursor::new(Vec::new());
-    {
-        let mut zip = ZipWriter::new(&mut buf);
-        let opts = SimpleFileOptions::default();
-        for (name, content) in files {
-            zip.start_file(*name, opts).expect("start zip entry");
-            zip.write_all(content.as_bytes()).expect("write zip entry");
-        }
-        zip.finish().expect("finish zip");
-    }
-    buf.into_inner()
-}
+use fixture_support::{build_zip as build_synthetic_zip, repo_root};
 
 #[test]
 fn global_gtfs_timezone_priority_and_open_region_country_validation() {

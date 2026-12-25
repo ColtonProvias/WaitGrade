@@ -5,6 +5,7 @@ dist/
 .wrangler/
 node_modules/
 public/data/
+src/core/generated/
 src/core/wasm/
 tests/fixtures/
 target/

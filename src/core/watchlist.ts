@@ -451,19 +451,17 @@ function matchesBadgeDirection(kind: string, dir: ChangeDirection): boolean {
   return true;
 }
 
-function resolveTripPeriod(
-  tripKey: string,
+function resolveChangePeriod(
+  dayEvents: ReadonlyArray<{
+    kind: string;
+    date: string;
+    period?: 'wd' | 'we';
+  }>,
+  category: 'corridor' | 'station',
+  hrefPath: string,
   badge: RecentChangedBadge,
   changelog: ChangelogData,
 ): 'wd' | 'we' | undefined {
-  const slashPath = `/trip/${tripKey.replace('__', '/')}`;
-  const dayEvents = (changelog.days ?? []).flatMap((day) =>
-    (day.corridorChanges ?? []).filter(
-      (ev) =>
-        ev.tripKey.toLowerCase() === tripKey ||
-        ev.tripSlug.toLowerCase() === tripKey.replace('__', '/'),
-    ),
-  );
   const dirEvents = dayEvents.filter((ev) =>
     matchesBadgeDirection(ev.kind, badge.dir),
   );
@@ -484,8 +482,8 @@ function resolveTripPeriod(
   if (periods.size === 0) {
     const highlights = (changelog.recentHighlights ?? []).filter(
       (h) =>
-        h.category === 'corridor' &&
-        stripHrefQuery(h.href) === slashPath &&
+        h.category === category &&
+        stripHrefQuery(h.href) === hrefPath &&
         matchesBadgeDirection(h.kind, badge.dir),
     );
     for (const h of highlights) {
@@ -494,10 +492,29 @@ function resolveTripPeriod(
       }
     }
   }
-  if (periods.size === 1) {
-    return Array.from(periods)[0];
-  }
-  return undefined;
+  return periods.size === 1 ? Array.from(periods)[0] : undefined;
+}
+
+function resolveTripPeriod(
+  tripKey: string,
+  badge: RecentChangedBadge,
+  changelog: ChangelogData,
+): 'wd' | 'we' | undefined {
+  const slashSlug = tripKey.replace('__', '/');
+  const dayEvents = (changelog.days ?? []).flatMap((day) =>
+    (day.corridorChanges ?? []).filter(
+      (ev) =>
+        ev.tripKey.toLowerCase() === tripKey ||
+        ev.tripSlug.toLowerCase() === slashSlug,
+    ),
+  );
+  return resolveChangePeriod(
+    dayEvents,
+    'corridor',
+    `/trip/${slashSlug}`,
+    badge,
+    changelog,
+  );
 }
 
 function resolveStationPeriod(
@@ -505,46 +522,18 @@ function resolveStationPeriod(
   badge: RecentChangedBadge,
   changelog: ChangelogData,
 ): 'wd' | 'we' | undefined {
-  const stationPath = `/station/${stationSlug}`;
   const dayEvents = (changelog.days ?? []).flatMap((day) =>
     (day.stationChanges ?? []).filter(
       (ev) => ev.slug.toLowerCase() === stationSlug,
     ),
   );
-  const dirEvents = dayEvents.filter((ev) =>
-    matchesBadgeDirection(ev.kind, badge.dir),
+  return resolveChangePeriod(
+    dayEvents,
+    'station',
+    `/station/${stationSlug}`,
+    badge,
+    changelog,
   );
-  const datedEvents = dirEvents.filter((ev) => ev.date === badge.date);
-  const pool =
-    datedEvents.length > 0
-      ? datedEvents
-      : dirEvents.length > 0
-        ? dirEvents
-        : dayEvents;
-
-  const periods = new Set<'wd' | 'we'>();
-  for (const ev of pool) {
-    if (ev.period === 'wd' || ev.period === 'we') {
-      periods.add(ev.period);
-    }
-  }
-  if (periods.size === 0) {
-    const highlights = (changelog.recentHighlights ?? []).filter(
-      (h) =>
-        h.category === 'station' &&
-        stripHrefQuery(h.href) === stationPath &&
-        matchesBadgeDirection(h.kind, badge.dir),
-    );
-    for (const h of highlights) {
-      if (h.period === 'wd' || h.period === 'we') {
-        periods.add(h.period);
-      }
-    }
-  }
-  if (periods.size === 1) {
-    return Array.from(periods)[0];
-  }
-  return undefined;
 }
 
 function formatChangeLabel(

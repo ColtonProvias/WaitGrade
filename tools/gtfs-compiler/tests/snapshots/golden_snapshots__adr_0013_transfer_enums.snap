@@ -1,0 +1,16 @@
+---
+source: tools/gtfs-compiler/tests/golden_snapshots.rs
+expression: snapshot
+---
+{
+  "transferClasses": [
+    "open-turn-up-and-go",
+    "gated-cross-agency",
+    "reserved-intercity"
+  ],
+  "transferKinds": [
+    "in-station",
+    "same-complex",
+    "street-walk"
+  ]
+}

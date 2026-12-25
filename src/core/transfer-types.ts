@@ -1,7 +1,8 @@
+import type {TransferKind} from './generated/core-types.js';
 import type {DisplayGrade, DistanceTier, ModeCode} from './types.js';
 
 /** Physical relationship classifying a transfer edge. */
-export type TransferKind = 'in-station' | 'same-complex' | 'street-walk';
+export type {TransferKind};
 
 /** Representative transfer or access/egress walk segment between transit legs. */
 export interface JourneyTransfer {

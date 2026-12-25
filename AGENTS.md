@@ -26,8 +26,15 @@ verification workflow for all contributors and agents.
 ## Before editing code
 
 - Inspect the codebase first: `rg` the symbols and run the relevant linters.
-- Full checks: `npm run lint:all`, `npm run typecheck`, `npm test`,
-  `cargo test --workspace`, `npm run build`, `npm run verify:e2e`.
+- Full checks: `npm run lint:all` (includes `lint:dup`), `npm run typecheck`,
+  `npm test`, `cargo test --workspace`, `npm run build`, `npm run verify:e2e`.
+  Root `justfile` wraps common tasks (`just check`, `just lint`, `just build`,
+  `just build-wasm`, `just test`, `just test-rs`, `just verify-e2e`).
+- Wire types & drift gates: run `npm run ts:gen` (`ts-rs` feature `ts`) after
+  changing exported Rust wire DTOs (`src/core/generated/`), and
+  `npm run build:wasm` (`./scripts/build-wasm.sh`, pinned `rust-toolchain.toml`)
+  after Rust/WASM changes. CI verifies zero drift on both. Golden GTFS output
+  snapshots use `insta` in `tools/gtfs-compiler/tests/`.
 - Local checks need CI's tools: `capnp`, CUE v0.18.0 (as `cue` on `PATH` or at
   `~/.local/bin/cue`), Rust's `wasm32-unknown-unknown` target, `cargo-deny` (CI
   runs `cargo deny check licenses`), and Playwright's Chromium for the installed

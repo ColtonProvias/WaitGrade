@@ -66,7 +66,10 @@ fn compile_schema(
 
 fn main() {
     println!("cargo:rerun-if-env-changed=CAPNP");
-    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR must be set"));
+    let out_dir = match env::var("OUT_DIR") {
+        Ok(val) => PathBuf::from(val),
+        Err(err) => panic!("OUT_DIR must be set: {err}"),
+    };
 
     compile_schema(
         "WAITGRADE_CAPNP_SCHEMA",

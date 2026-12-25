@@ -19,3 +19,4 @@ decision, write a superseding ADR rather than editing an accepted record.
 | 0012 | [Split CUE and R2 Cap'n Proto entity registry](0012-split-cue-and-r2-capnp-entity-registry.md) | Accepted | 2026-12-22 |
 | 0013 | [Transfer realism, direct dominance, and reserved rail](0013-transfer-realism-direct-dominance-and-reserved-rail.md) | Accepted | 2026-12-22 |
 | 0014 | [Brand theme, notation, and grade-tile standard](0014-brand-theme-notation-and-grade-tile-standard.md) | Accepted | 2026-12-22 |
+| 0015 | [Anti-NIH, DRY, and drift guardrails](0015-anti-nih-and-drift-guardrails.md) | Accepted | 2026-12-25 |

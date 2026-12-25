@@ -1,5 +1,6 @@
 //! APAC CJK homophone and multi-operator complex isolation test (ADR 0010).
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;

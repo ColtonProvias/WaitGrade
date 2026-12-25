@@ -4,11 +4,16 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+default = []
+ts = ["dep:ts-rs"]
+
 [dependencies]
 capnp = "0.28"
 data-encoding = "=2.11.1"
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
+ts-rs = { version = "12.0.1", optional = true }
 
 [dev-dependencies]
 proptest = "1"
@@ -16,3 +21,6 @@ serde_json = "1"
 
 [build-dependencies]
 capnpc = "0.28"
+
+[lints]
+workspace = true

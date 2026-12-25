@@ -5,16 +5,19 @@ import {
   resolveAgencyInEntityIndex,
   resolveStationInIndex,
 } from './edge-aliases.js';
-import {loadEdgeEntityIndex} from './edge-entity-storage.js';
-import {isValidSlug, logEdgeEvent} from './edge-http.js';
+import {
+  loadEdgeEntityIndex,
+  loadEdgeIndex,
+  loadEdgeIndexWithMeta,
+} from './edge-entity-storage.js';
+import {isValidSlug} from './edge-http.js';
 import {
   loadEdgeMeta,
   loadEdgeMetaWithTime,
   resolveEdgeAgency,
   resolveEdgeStation,
 } from './edge-id-storage.js';
-import {ISOLATE_TTL_MS, loadEdgeJson} from './edge-resource-io.js';
-import {loadEdgeIndex, loadEdgeIndexWithMeta} from './edge-storage.js';
+import {createKeyedLoader} from './edge-resource-io.js';
 
 /** Returns `true` when either `v1/meta.json` or legacy `v1/index.json` is available. */
 export async function hasEdgeSnapshotMeta(request: Request): Promise<boolean> {
@@ -181,64 +184,21 @@ export async function filterIndexedStationSlugs(
   return checked.filter((slug): slug is string => slug !== null);
 }
 
-const cachedRegionSearch = new Map<
-  string,
-  {value: RegionSearchFile; expiresAt: number}
->();
-const regionSearchInFlight = new Map<
-  string,
-  Promise<RegionSearchFile | null>
->();
+const regionSearchLoader = createKeyedLoader<RegionSearchFile>({
+  pathForKey: (region) => `regions/${region}.search.json`,
+  schema: regionSearchSchema,
+  validateKey: isValidSlug,
+});
 
 /** Loads and isolate-caches `v1/regions/<region>.search.json`, validating with `zod/mini`. */
-export async function loadEdgeRegionSearch(
+export function loadEdgeRegionSearch(
   request: Request,
   region: string,
 ): Promise<RegionSearchFile | null> {
-  const clean = region.trim().toLowerCase();
-  if (!isValidSlug(clean)) {
-    return null;
-  }
-  const now = Date.now();
-  const hit = cachedRegionSearch.get(clean);
-  if (hit && hit.expiresAt > now) {
-    return hit.value;
-  }
-  const pending = regionSearchInFlight.get(clean);
-  if (pending) {
-    return pending;
-  }
-  const path = `regions/${clean}.search.json`;
-  const promise = (async () => {
-    const raw = await loadEdgeJson<unknown>(request, path);
-    if (raw === null) {
-      return null;
-    }
-    const parsed = regionSearchSchema.safeParse(raw);
-    if (!parsed.success) {
-      logEdgeEvent('r2_json_validation_error', {
-        path,
-        issueCount: parsed.error.issues.length,
-      });
-      return null;
-    }
-    const value = raw as RegionSearchFile;
-    cachedRegionSearch.set(clean, {
-      value,
-      expiresAt: Date.now() + ISOLATE_TTL_MS,
-    });
-    return value;
-  })().finally(() => {
-    if (regionSearchInFlight.get(clean) === promise) {
-      regionSearchInFlight.delete(clean);
-    }
-  });
-  regionSearchInFlight.set(clean, promise);
-  return promise;
+  return regionSearchLoader.load(request, region);
 }
 
 /** Clears isolate-cached `regions/<region>.search.json` entries (primarily for tests). */
 export function resetEdgeRegionSearchCache(): void {
-  cachedRegionSearch.clear();
-  regionSearchInFlight.clear();
+  regionSearchLoader.reset();
 }

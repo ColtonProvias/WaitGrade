@@ -2,9 +2,10 @@
 //! regional transfer graph partitioning, Rayon 1-vs-4 thread determinism, international
 //! postal prefix partitioning, and precompiled `v1/locations/<locode>.json` emission.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use gtfs_compiler::assemble::{run_compile_with_registry, CompileInput, CompileRegistryOptions};
 use gtfs_compiler::config::{
@@ -20,31 +21,9 @@ use waitgrade_core::types::{
     ModeCode, ServiceDates, TransferClass,
 };
 
-struct TempDirGuard(PathBuf);
+mod fixture_support;
 
-impl TempDirGuard {
-    fn new(prefix: &str) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir =
-            std::env::temp_dir().join(format!("waitgrade-{prefix}-{}-{nanos}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("mkdir temp dir");
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use fixture_support::TempDirGuard;
 
 fn collect_files(root: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {

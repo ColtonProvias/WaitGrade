@@ -66,7 +66,8 @@ export interface StationsSearchResponse extends SpecVersioned {
   stations: ClientSiteStation[];
 }
 
-function hasControlChar(value: string): boolean {
+/** Returns `true` when `value` contains ASCII control characters (`0x00–0x1F` or `0x7F`). */
+export function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
     if (code <= 0x1f || code === 0x7f) {

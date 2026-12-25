@@ -14,11 +14,13 @@ use waitgrade_core::entity_id::is_canonical_entity_id;
 use waitgrade_core::headway::{compute_h_eff, js_round, round_to};
 use waitgrade_core::line_eval::{
     evaluate_agency_reports_from_shard, AgencyReportBundle, AgencyReportHealth, AgencyReportInput,
+    GradeDistribution,
 };
 use waitgrade_core::pareto::{
     build_od_summary, evaluate_multi_tier_pair, make_piecewise_departures, ServiceTierDef,
 };
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
+use waitgrade_core::service_lines::is_valid_coord;
 use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_station_summary_metrics_from_shards,
     evaluate_trip_across_shards, HubShardEntry, StationSummaryMetrics, TripShardEntry,
@@ -329,15 +331,6 @@ pub fn clean_auto_station_name(raw: &str, strip_name_suffixes: &[String]) -> Str
     } else {
         final_s.to_string()
     }
-}
-
-#[inline]
-fn is_valid_coord(lat: f64, lon: f64) -> bool {
-    lat.is_finite()
-        && lon.is_finite()
-        && (-90.0..=90.0).contains(&lat)
-        && (-180.0..=180.0).contains(&lon)
-        && !(lat.abs() < 1e-6 && lon.abs() < 1e-6)
 }
 
 /// Resolves a station display city to its canonical `/location/<slug>` identifier.
@@ -1155,52 +1148,7 @@ const PROJECT_DISCLAIMER_TEXT: &str = "WaitGrade is an independent project and i
 #[serde(rename_all = "camelCase")]
 struct FeedStateInputFile {
     #[serde(default)]
-    feeds: HashMap<String, AgencyFeedHealthOut>,
-}
-
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgencyFeedHealthOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    checked_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    updated_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    compiled_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    last_modified: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    status: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    consecutive_failures: Option<u32>,
-}
-
-#[derive(Clone, Default, Serialize)]
-struct GradeDistributionOut {
-    #[serde(rename = "A")]
-    a: usize,
-    #[serde(rename = "B")]
-    b: usize,
-    #[serde(rename = "C")]
-    c: usize,
-    #[serde(rename = "D")]
-    d: usize,
-    #[serde(rename = "F")]
-    f: usize,
-    dash: usize,
-}
-
-impl GradeDistributionOut {
-    fn tally(&mut self, grade: Option<DisplayGrade>) {
-        match grade {
-            Some(DisplayGrade::A | DisplayGrade::AStar) => self.a += 1,
-            Some(DisplayGrade::B | DisplayGrade::BStar) => self.b += 1,
-            Some(DisplayGrade::C | DisplayGrade::CStar) => self.c += 1,
-            Some(DisplayGrade::D | DisplayGrade::DStar) => self.d += 1,
-            Some(DisplayGrade::F | DisplayGrade::FStar) => self.f += 1,
-            Some(DisplayGrade::Dash) | None => self.dash += 1,
-        }
-    }
+    feeds: HashMap<String, AgencyReportHealth>,
 }
 
 #[derive(Serialize)]
@@ -1268,12 +1216,12 @@ struct AgencyDirectoryEntryOut {
     weekday_trip_count: usize,
     trip_count: usize,
     featured_corridor_count: usize,
-    grade_distribution: GradeDistributionOut,
+    grade_distribution: GradeDistribution,
     rep_dates: ServiceDates,
     #[serde(skip_serializing_if = "Option::is_none")]
     calendar_end_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    health: Option<AgencyFeedHealthOut>,
+    health: Option<AgencyReportHealth>,
 }
 
 #[derive(Serialize)]
@@ -1297,7 +1245,7 @@ struct CuratedAgencyOut {
     modes: Vec<ModeCode>,
     station_count: usize,
     trip_count: usize,
-    grade_distribution: GradeDistributionOut,
+    grade_distribution: GradeDistribution,
 }
 
 #[derive(Serialize)]
@@ -1334,7 +1282,7 @@ fn mode_order_rank(m: ModeCode) -> u8 {
     }
 }
 
-fn load_feed_state_map(explicit_path: Option<&Path>) -> HashMap<String, AgencyFeedHealthOut> {
+fn load_feed_state_map(explicit_path: Option<&Path>) -> HashMap<String, AgencyReportHealth> {
     let Some(path) = explicit_path else {
         return HashMap::new();
     };
@@ -1720,7 +1668,7 @@ fn run_compile_staged(
     out_root: &Path,
     display_dir_name: &str,
     target_date: &str,
-    feed_state_map: &HashMap<String, AgencyFeedHealthOut>,
+    feed_state_map: &HashMap<String, AgencyReportHealth>,
     places_input: Option<&[GeoPlaceEntryOut]>,
     registry_opts: CompileRegistryOptions<'_>,
 ) -> Result<Vec<u8>, String> {
@@ -3320,7 +3268,7 @@ fn run_compile_staged(
         cfg: &'a FeedDataConfig,
         modes: Vec<ModeCode>,
         route_count: usize,
-        health: Option<AgencyFeedHealthOut>,
+        health: Option<AgencyReportHealth>,
     }
 
     let mut feed_routes_map = BTreeMap::<String, Vec<FeedRouteSummaryOut>>::new();
@@ -3445,14 +3393,7 @@ fn run_compile_staged(
         let f_cfg = prep.cfg;
         let sh = &feed_shards[&f_cfg.id];
         let dist = &bundle.agency.station_distribution;
-        let grade_distribution = GradeDistributionOut {
-            a: dist.a,
-            b: dist.b,
-            c: dist.c,
-            d: dist.d,
-            f: dist.f,
-            dash: dist.dash,
-        };
+        let grade_distribution = dist.clone();
         let dist_sum = dist.a + dist.b + dist.c + dist.d + dist.f + dist.dash;
         if dist_sum != bundle.agency.station_count {
             return Err(format!(
@@ -3628,7 +3569,7 @@ fn run_compile_staged(
             let mut modes: Vec<ModeCode> = mode_set.into_iter().collect();
             modes.sort_by_key(|&m| mode_order_rank(m));
 
-            let mut grade_distribution = GradeDistributionOut::default();
+            let mut grade_distribution = GradeDistribution::default();
             let mut st_count = 0usize;
             for st in &registry {
                 let matches_curated = if !curated_codes.is_empty() {
@@ -3637,7 +3578,7 @@ fn run_compile_staged(
                     st.region == cur.region && st.source_kind == SourceKind::CuratedEstimate
                 };
                 if matches_curated {
-                    grade_distribution.tally(st.wd_grade);
+                    grade_distribution.tally(st.wd_grade.unwrap_or(DisplayGrade::Dash));
                     st_count += 1;
                 }
             }

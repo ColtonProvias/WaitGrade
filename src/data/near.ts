@@ -285,6 +285,14 @@ async function evaluateNearStopsFromIndex(
     return Math.round(EARTH_RADIUS_M * c);
   };
 
+  const recordScoredStop = (stop: GeoStopEntry, dist: number): void => {
+    if (dist <= radiusM) {
+      insertTopBounded(topInRadius, {stop, distanceM: dist}, NEAR_MAX_STOPS);
+    } else if (topInRadius.length === 0) {
+      insertTopBounded(topOutside, {stop, distanceM: dist}, NEAR_OUTSIDE_LIMIT);
+    }
+  };
+
   if (matchedMetros.length > 0) {
     const metroFiles = await Promise.all(
       matchedMetros.map((region) => loadEdgeGeoRegionStops(request, region)),
@@ -301,20 +309,7 @@ async function evaluateNearStopsFromIndex(
       }
       metroLoadedCount++;
       for (const stop of file.stops) {
-        const dist = scoreStop(stop);
-        if (dist <= radiusM) {
-          insertTopBounded(
-            topInRadius,
-            {stop, distanceM: dist},
-            NEAR_MAX_STOPS,
-          );
-        } else if (topInRadius.length === 0) {
-          insertTopBounded(
-            topOutside,
-            {stop, distanceM: dist},
-            NEAR_OUTSIDE_LIMIT,
-          );
-        }
+        recordScoredStop(stop, scoreStop(stop));
       }
     }
 
@@ -335,19 +330,7 @@ async function evaluateNearStopsFromIndex(
         const dist = scoreStop(stop);
         if (dist <= NEAR_NATIONAL_MAX_PROXIMITY_M) {
           nationalMatched = true;
-          if (dist <= radiusM) {
-            insertTopBounded(
-              topInRadius,
-              {stop, distanceM: dist},
-              NEAR_MAX_STOPS,
-            );
-          } else if (topInRadius.length === 0) {
-            insertTopBounded(
-              topOutside,
-              {stop, distanceM: dist},
-              NEAR_OUTSIDE_LIMIT,
-            );
-          }
+          recordScoredStop(stop, dist);
         }
       }
     }
