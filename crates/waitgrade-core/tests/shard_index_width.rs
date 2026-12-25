@@ -2,6 +2,7 @@
 //! round-trips exactly and grades identically to an equivalent small feed, and shards
 //! from older schema versions are rejected.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use capnp::{message, serialize};
 use waitgrade_core::schedule_shard_capnp::feed_schedule_shard;
 use waitgrade_core::shard_eval::evaluate_pair_from_shard;

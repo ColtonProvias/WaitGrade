@@ -188,43 +188,63 @@ export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
   }
 }
 
-async function loadWasmShardAfterGate(
-  request: Request,
-  evaluator: WasmShardEvaluator,
-  clean: string,
-): Promise<boolean> {
-  if (
-    evaluator.hasShard(clean) &&
-    (wasmShardExpiry.get(clean) ?? 0) > Date.now()
-  ) {
+async function loadWasmKeyedAssetAfterGate(opts: {
+  request: Request;
+  evaluator: WasmShardEvaluator;
+  key: string;
+  target: 'shard' | 'transfer-graph';
+  relPath: string;
+  meta: Record<string, string>;
+  inFlight: Map<string, Promise<boolean>>;
+  expiry: Map<string, number>;
+  isResident: () => boolean;
+  loadBytes: (bytes: Uint8Array) => void;
+}): Promise<boolean> {
+  if (opts.isResident() && (opts.expiry.get(opts.key) ?? 0) > Date.now()) {
     return true;
   }
-  const pending = inFlightWasmShards.get(clean);
+  const pending = opts.inFlight.get(opts.key);
   if (pending) {
     return pending;
   }
   const promise = (async () => {
     try {
-      const bytes = await loadEdgeBytes(
-        request,
-        `feeds/${clean}.schedule.capnp.bin`,
-      );
+      const bytes = await loadEdgeBytes(opts.request, opts.relPath);
       if (!bytes) {
         return false;
       }
-      evaluator.loadShard(clean, bytes);
-      wasmShardExpiry.set(clean, Date.now() + ISOLATE_TTL_MS);
+      opts.loadBytes(bytes);
+      opts.expiry.set(opts.key, Date.now() + ISOLATE_TTL_MS);
       return true;
     } catch (err) {
-      return handleWasmLoadError(evaluator, 'shard', err, {feedId: clean});
+      return handleWasmLoadError(opts.evaluator, opts.target, err, opts.meta);
     }
   })().finally(() => {
-    if (inFlightWasmShards.get(clean) === promise) {
-      inFlightWasmShards.delete(clean);
+    if (opts.inFlight.get(opts.key) === promise) {
+      opts.inFlight.delete(opts.key);
     }
   });
-  inFlightWasmShards.set(clean, promise);
+  opts.inFlight.set(opts.key, promise);
   return promise;
+}
+
+function loadWasmShardAfterGate(
+  request: Request,
+  evaluator: WasmShardEvaluator,
+  clean: string,
+): Promise<boolean> {
+  return loadWasmKeyedAssetAfterGate({
+    request,
+    evaluator,
+    key: clean,
+    target: 'shard',
+    relPath: `feeds/${clean}.schedule.capnp.bin`,
+    meta: {feedId: clean},
+    inFlight: inFlightWasmShards,
+    expiry: wasmShardExpiry,
+    isResident: () => evaluator.hasShard(clean),
+    loadBytes: (bytes) => evaluator.loadShard(clean, bytes),
+  });
 }
 
 /** Loads a single feed's Cap'n Proto schedule shard into the WASM evaluator cache. */
@@ -270,45 +290,23 @@ export async function ensureAllWasmShardsLoaded(
   );
 }
 
-async function loadWasmTransferRegionAfterGate(
+function loadWasmTransferRegionAfterGate(
   request: Request,
   evaluator: WasmShardEvaluator,
   cleanRegion: string,
 ): Promise<boolean> {
-  if (
-    evaluator.hasTransferGraphRegion(cleanRegion) &&
-    (wasmTransferRegionExpiry.get(cleanRegion) ?? 0) > Date.now()
-  ) {
-    return true;
-  }
-  const pending = inFlightWasmTransferRegions.get(cleanRegion);
-  if (pending) {
-    return pending;
-  }
-  const promise = (async () => {
-    try {
-      const bytes = await loadEdgeBytes(
-        request,
-        `transfers/${cleanRegion}.capnp.bin`,
-      );
-      if (!bytes) {
-        return false;
-      }
-      evaluator.loadTransferGraphRegion(cleanRegion, bytes);
-      wasmTransferRegionExpiry.set(cleanRegion, Date.now() + ISOLATE_TTL_MS);
-      return true;
-    } catch (err) {
-      return handleWasmLoadError(evaluator, 'transfer-graph', err, {
-        region: cleanRegion,
-      });
-    }
-  })().finally(() => {
-    if (inFlightWasmTransferRegions.get(cleanRegion) === promise) {
-      inFlightWasmTransferRegions.delete(cleanRegion);
-    }
+  return loadWasmKeyedAssetAfterGate({
+    request,
+    evaluator,
+    key: cleanRegion,
+    target: 'transfer-graph',
+    relPath: `transfers/${cleanRegion}.capnp.bin`,
+    meta: {region: cleanRegion},
+    inFlight: inFlightWasmTransferRegions,
+    expiry: wasmTransferRegionExpiry,
+    isResident: () => evaluator.hasTransferGraphRegion(cleanRegion),
+    loadBytes: (bytes) => evaluator.loadTransferGraphRegion(cleanRegion, bytes),
   });
-  inFlightWasmTransferRegions.set(cleanRegion, promise);
-  return promise;
 }
 
 /**

@@ -18,14 +18,9 @@ use waitgrade_core::types::{
     ModeCode, ServiceDates,
 };
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf()
-}
+mod fixture_support;
+
+use fixture_support::repo_root;
 
 fn temp_base_dir(root: &Path) -> PathBuf {
     env::var_os("WAITGRADE_TEST_TMPDIR")

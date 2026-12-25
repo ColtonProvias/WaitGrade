@@ -5,7 +5,6 @@ import {
   feedStateSchema,
   lineReportSchema,
   locationPageSchema,
-  siteIndexSchema,
 } from '../core/snapshot-schemas.js';
 import type {
   AgenciesDirectoryData,
@@ -13,24 +12,18 @@ import type {
   ChangelogData,
   LineReportSnapshot,
   LocationPageSnapshot,
-  SiteIndex,
 } from '../core/types.js';
-import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
-  ISOLATE_TTL_MS,
-  loadEdgeBytes,
-  loadEdgeJson,
-} from './edge-resource-io.js';
-
-export {ISOLATE_TTL_MS, loadEdgeBytes, loadEdgeJson};
-export {
   loadEdgeEntityIndex,
   loadEdgeGeoIndex,
   loadEdgeGeoRegionStops,
+  loadEdgeIndex,
+  loadEdgeIndexWithMeta,
   resetEdgeEntityIndexCache,
   resetEdgeGeoCache,
 } from './edge-entity-storage.js';
-export {
+import {isValidSlug} from './edge-http.js';
+import {
   type EdgeMeta,
   type IdBucketFile,
   loadEdgeClientIndex,
@@ -42,7 +35,7 @@ export {
   resolveEdgeLine,
   resolveEdgeStation,
 } from './edge-id-storage.js';
-export {
+import {
   filterIndexedStationSlugs,
   hasEdgeSnapshotMeta,
   loadEdgeRegionSearch,
@@ -52,6 +45,44 @@ export {
   resolveEdgeStationPair,
   resolveEdgeTripContext,
 } from './edge-lookup-context.js';
+import {
+  ISOLATE_TTL_MS,
+  createSingletonLoader,
+  loadEdgeBytes,
+  loadEdgeJson,
+  validateJson,
+} from './edge-resource-io.js';
+
+export {
+  ISOLATE_TTL_MS,
+  loadEdgeBytes,
+  loadEdgeJson,
+  loadEdgeEntityIndex,
+  loadEdgeGeoIndex,
+  loadEdgeGeoRegionStops,
+  loadEdgeIndex,
+  loadEdgeIndexWithMeta,
+  resetEdgeEntityIndexCache,
+  resetEdgeGeoCache,
+  type EdgeMeta,
+  type IdBucketFile,
+  loadEdgeClientIndex,
+  loadEdgeIdBucket,
+  loadEdgeMeta,
+  loadEdgeMetaWithTime,
+  resetEdgeIdLookupCache,
+  resolveEdgeAgency,
+  resolveEdgeLine,
+  resolveEdgeStation,
+  filterIndexedStationSlugs,
+  hasEdgeSnapshotMeta,
+  loadEdgeRegionSearch,
+  resetEdgeRegionSearchCache,
+  resolveEdgeAgencyId,
+  resolveEdgeStationContext,
+  resolveEdgeStationPair,
+  resolveEdgeTripContext,
+};
 
 /** Per-feed upstream fetch and byte-size telemetry stored optionally in `v1/feed-state.json`. */
 export interface EdgeFeedStateEntry {
@@ -70,107 +101,27 @@ export interface EdgeFeedState {
   feeds: Record<string, EdgeFeedStateEntry>;
 }
 
-interface MiniSchema {
-  safeParse: (v: unknown) => {success: boolean; error?: {issues: unknown[]}};
-}
-
-function validateJson<T>(
-  path: string,
-  raw: unknown,
-  schema: MiniSchema,
-): T | null {
-  if (raw === null) {
-    return null;
-  }
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    logEdgeEvent('r2_json_validation_error', {
-      path,
-      issueCount: parsed.error?.issues.length ?? 0,
-    });
-    return null;
-  }
-  return raw as T;
-}
-
-function createSingletonLoader<T>(path: string, schema: MiniSchema) {
-  let cached: {value: T; expiresAt: number; loadedAt: number} | null = null;
-  let inFlight: Promise<{value: T; loadedAt: number} | null> | null = null;
-  return async (
-    request: Request,
-  ): Promise<{value: T; loadedAt: number} | null> => {
-    const now = Date.now();
-    if (cached && cached.expiresAt > now) {
-      return cached;
-    }
-    if (inFlight) {
-      return inFlight;
-    }
-    inFlight = (async () => {
-      const value = validateJson<T>(
-        path,
-        await loadEdgeJson<unknown>(request, path),
-        schema,
-      );
-      if (!value) {
-        return null;
-      }
-      const loadedAt = Date.now();
-      cached = {value, expiresAt: loadedAt + ISOLATE_TTL_MS, loadedAt};
-      return cached;
-    })().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  };
-}
-
-/** Loads and isolate-caches `SiteIndex` alongside its fetch timestamp (`loadedAt`). */
-export const loadEdgeIndexWithMeta = createSingletonLoader<SiteIndex>(
-  'index.json',
-  siteIndexSchema,
-);
-
-const loadFeedStateEntry = createSingletonLoader<EdgeFeedState>(
+const feedStateLoader = createSingletonLoader<EdgeFeedState>(
   'feed-state.json',
   feedStateSchema,
 );
-const loadAgenciesEntry = createSingletonLoader<AgenciesDirectoryData>(
+const agenciesLoader = createSingletonLoader<AgenciesDirectoryData>(
   'agencies.json',
   agenciesDirectorySchema,
 );
-const loadChangelogEntry = createSingletonLoader<ChangelogData>(
+const changelogLoader = createSingletonLoader<ChangelogData>(
   'changelog.json',
   changelogSchema,
 );
 
-/** Loads and isolate-caches (`ISOLATE_TTL_MS`) the global WaitGrade directory index. */
-export async function loadEdgeIndex(
-  request: Request,
-): Promise<SiteIndex | null> {
-  return (await loadEdgeIndexWithMeta(request))?.value ?? null;
-}
-
 /** Loads and isolate-caches optional upstream fetch timestamps from `v1/feed-state.json`. */
-export async function loadEdgeFeedState(
-  request: Request,
-): Promise<EdgeFeedState | null> {
-  return (await loadFeedStateEntry(request))?.value ?? null;
-}
+export const loadEdgeFeedState = feedStateLoader.loadValue;
 
 /** Loads and isolate-caches the derived agencies manifest from `v1/agencies.json`. */
-export async function loadEdgeAgencies(
-  request: Request,
-): Promise<AgenciesDirectoryData | null> {
-  return (await loadAgenciesEntry(request))?.value ?? null;
-}
+export const loadEdgeAgencies = agenciesLoader.loadValue;
 
 /** Loads and isolate-caches the rolling 7-day changelog manifest from `v1/changelog.json`. */
-export async function loadEdgeChangelog(
-  request: Request,
-): Promise<ChangelogData | null> {
-  return (await loadChangelogEntry(request))?.value ?? null;
-}
+export const loadEdgeChangelog = changelogLoader.loadValue;
 
 /** Loads an agency report card from `v1/agencies/<feedId>.json`. */
 export async function loadEdgeAgencyReport(

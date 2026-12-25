@@ -59,6 +59,7 @@ export default [
       '.astro/**',
       'node_modules/**',
       'public/data/**',
+      'src/core/generated/**',
       'src/core/wasm/**',
       'tests/fixtures/**',
       'target/**',

@@ -28,6 +28,7 @@ jobs:
       - name: Setup Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
+          toolchain: '1.100.0'
           targets: wasm32-unknown-unknown
           shared-key: refresh-gtfs
 

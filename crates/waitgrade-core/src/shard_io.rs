@@ -1148,47 +1148,6 @@ pub fn shard_stop_indices(shard: &LoadedShard, ids: &[String]) -> Vec<usize> {
     out
 }
 
-/// Converts standard GTFS/IANA timezone names into standard (non-DST) UTC offset minutes.
-pub fn iana_to_standard_offset_min(tz: &str) -> Option<i16> {
-    match tz.trim() {
-        "America/Los_Angeles"
-        | "America/Vancouver"
-        | "US/Pacific"
-        | "Canada/Pacific"
-        | "PST"
-        | "PST8PDT" => Some(-480),
-        "America/Denver" | "America/Phoenix" | "America/Boise" | "America/Edmonton"
-        | "US/Mountain" | "US/Arizona" | "Canada/Mountain" | "MST" | "MST7MDT" => Some(-420),
-        "America/Chicago"
-        | "America/Winnipeg"
-        | "America/Regina"
-        | "America/Menominee"
-        | "America/Indiana/Tell_City"
-        | "America/Indiana/Knox"
-        | "America/North_Dakota/Center"
-        | "US/Central"
-        | "Canada/Central"
-        | "CST"
-        | "CST6CDT" => Some(-360),
-        "America/New_York"
-        | "America/Detroit"
-        | "America/Toronto"
-        | "America/Montreal"
-        | "America/Indiana/Indianapolis"
-        | "America/Kentucky/Louisville"
-        | "US/Eastern"
-        | "Canada/Eastern"
-        | "EST"
-        | "EST5EDT" => Some(-300),
-        "America/Halifax" | "America/Moncton" | "Canada/Atlantic" => Some(-240),
-        "America/Anchorage" | "America/Juneau" | "US/Alaska" => Some(-540),
-        "Pacific/Honolulu" | "US/Hawaii" => Some(-600),
-        "Asia/Tokyo" | "Japan" => Some(540),
-        "Europe/London" | "UTC" | "Etc/UTC" | "GMT" => Some(0),
-        _ => None,
-    }
-}
-
 /// Global longitude-band fallback (`15°` per hour) for multi-timezone shards when
 /// pre-compiled per-stop timezone offsets are absent.
 pub fn infer_tz_offset_from_lon(lat: f64, lon: f64) -> Option<i16> {

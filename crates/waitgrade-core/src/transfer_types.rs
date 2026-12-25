@@ -7,6 +7,7 @@ use crate::schedule_shard_capnp;
 use crate::types::{DisplayGrade, DistanceTier, ModeCode};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum TransferKind {
     InStation,

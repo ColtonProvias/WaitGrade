@@ -2,11 +2,8 @@
 //! transit line normalization, and Cap'n Proto shard serialization shared between the
 //! offline GTFS compiler and the WebAssembly Cloudflare Worker runtime.
 
-// Worker code must not panic on unexpected data: unwrap/expect are denied outside tests
-// (see clippy.toml). Generated Cap'n Proto modules and documented exceptions are allowed.
-#![deny(clippy::unwrap_used, clippy::expect_used)]
-
 pub mod capnp_text;
+pub mod compact_trip_tuple;
 pub mod entity_id;
 pub mod headway;
 pub mod line_eval;

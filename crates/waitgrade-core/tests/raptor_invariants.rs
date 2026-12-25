@@ -193,7 +193,7 @@ fn build_two_stop_shard(feed_id: &str, stops: Vec<FeedStopRecord>, spec: &FeedSp
         saturday: trips.clone(),
         sunday: trips,
     };
-    LoadedShard::from_json_shard(&shard).expect("build synthetic two-stop shard")
+    LoadedShard::from_json_shard(&shard).unwrap_or_else(|e| panic!("build synthetic shard: {e}"))
 }
 
 fn make_edge(

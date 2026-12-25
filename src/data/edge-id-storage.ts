@@ -19,64 +19,46 @@ import {
   resolveStationInIndex,
 } from './edge-aliases.js';
 import {loadEdgeEntityIndex} from './edge-entity-storage.js';
-import {logEdgeEvent} from './edge-http.js';
-import {ISOLATE_TTL_MS, loadEdgeJson} from './edge-resource-io.js';
+import {createKeyedLoader, createSingletonLoader} from './edge-resource-io.js';
 
 export type {EdgeMeta, IdBucketFile};
 
 type StationEntry = SiteIndex['stations'][number];
 
-const MAX_BUCKET_CACHE_SIZE = ID_BUCKET_COUNT;
-
-let cachedMeta: {
-  value: EdgeMeta;
-  expiresAt: number;
-  loadedAt: number;
-  epoch: string;
-} | null = null;
-let metaInFlight: Promise<{
-  value: EdgeMeta;
-  loadedAt: number;
-  epoch: string;
-} | null> | null = null;
-
-let cachedClientIndex: {
-  value: ClientSiteIndex;
-  expiresAt: number;
-} | null = null;
-let clientIndexInFlight: Promise<ClientSiteIndex | null> | null = null;
+const BUCKET_HEX_RE = /^[0-3][0-9a-f]$/;
 
 let bucketCacheEpoch = '';
-const cachedBuckets = new Map<
-  string,
-  {value: IdBucketFile; expiresAt: number}
->();
-const bucketInFlight = new Map<string, Promise<IdBucketFile | null>>();
 
 function metaEpoch(meta: EdgeMeta): string {
   return meta.contentSha256 ?? meta.generatedAt;
 }
 
+const idBucketLoader = createKeyedLoader<IdBucketFile>({
+  pathForKey: idBucketRelPath,
+  schema: idBucketSchema,
+  validateKey: (hex) => BUCKET_HEX_RE.test(hex),
+  maxEntries: ID_BUCKET_COUNT,
+});
+
 function syncBucketEpoch(epoch: string): void {
   if (epoch && bucketCacheEpoch && bucketCacheEpoch !== epoch) {
-    cachedBuckets.clear();
+    idBucketLoader.clear();
   }
   if (epoch) {
     bucketCacheEpoch = epoch;
   }
 }
 
-function touchBucketCache(hex: string, value: IdBucketFile): void {
-  cachedBuckets.delete(hex);
-  cachedBuckets.set(hex, {value, expiresAt: Date.now() + ISOLATE_TTL_MS});
-  while (cachedBuckets.size > MAX_BUCKET_CACHE_SIZE) {
-    const oldest = cachedBuckets.keys().next().value;
-    if (oldest === undefined) {
-      break;
-    }
-    cachedBuckets.delete(oldest);
-  }
-}
+const metaLoader = createSingletonLoader<EdgeMeta>(
+  'meta.json',
+  edgeMetaSchema,
+  {onLoad: (value) => syncBucketEpoch(metaEpoch(value))},
+);
+
+const clientIndexLoader = createSingletonLoader<ClientSiteIndex>(
+  'client-index.json',
+  clientIndexSchema,
+);
 
 /**
  * Loads and isolate-caches `v1/meta.json` alongside its fetch timestamp and
@@ -85,129 +67,32 @@ function touchBucketCache(hex: string, value: IdBucketFile): void {
 export async function loadEdgeMetaWithTime(
   request: Request,
 ): Promise<{value: EdgeMeta; loadedAt: number; epoch: string} | null> {
-  const now = Date.now();
-  if (cachedMeta && cachedMeta.expiresAt > now) {
-    return cachedMeta;
+  const entry = await metaLoader.load(request);
+  if (!entry) {
+    return null;
   }
-  if (metaInFlight) {
-    return metaInFlight;
-  }
-  metaInFlight = (async () => {
-    const raw = await loadEdgeJson<unknown>(request, 'meta.json');
-    if (raw === null) {
-      return null;
-    }
-    const parsed = edgeMetaSchema.safeParse(raw);
-    if (!parsed.success) {
-      logEdgeEvent('r2_json_validation_error', {
-        path: 'meta.json',
-        issueCount: parsed.error.issues.length,
-      });
-      return null;
-    }
-    const value = raw as EdgeMeta;
-    const loadedAt = Date.now();
-    const epoch = metaEpoch(value);
-    syncBucketEpoch(epoch);
-    cachedMeta = {
-      value,
-      expiresAt: loadedAt + ISOLATE_TTL_MS,
-      loadedAt,
-      epoch,
-    };
-    return cachedMeta;
-  })().finally(() => {
-    metaInFlight = null;
-  });
-  return metaInFlight;
+  return {
+    value: entry.value,
+    loadedAt: entry.loadedAt,
+    epoch: metaEpoch(entry.value),
+  };
 }
 
 /** Loads and isolate-caches `v1/meta.json`, returning `null` when absent or invalid. */
-export async function loadEdgeMeta(request: Request): Promise<EdgeMeta | null> {
-  const entry = await loadEdgeMetaWithTime(request);
-  return entry ? entry.value : null;
-}
+export const loadEdgeMeta = metaLoader.loadValue;
 
 /** Loads and isolate-caches `v1/client-index.json`, validating with `zod/mini`. */
-export async function loadEdgeClientIndex(
-  request: Request,
-): Promise<ClientSiteIndex | null> {
-  const now = Date.now();
-  if (cachedClientIndex && cachedClientIndex.expiresAt > now) {
-    return cachedClientIndex.value;
-  }
-  if (clientIndexInFlight) {
-    return clientIndexInFlight;
-  }
-  clientIndexInFlight = (async () => {
-    const raw = await loadEdgeJson<unknown>(request, 'client-index.json');
-    if (raw === null) {
-      return null;
-    }
-    const parsed = clientIndexSchema.safeParse(raw);
-    if (!parsed.success) {
-      logEdgeEvent('r2_json_validation_error', {
-        path: 'client-index.json',
-        issueCount: parsed.error.issues.length,
-      });
-      return null;
-    }
-    const value = raw as ClientSiteIndex;
-    cachedClientIndex = {value, expiresAt: Date.now() + ISOLATE_TTL_MS};
-    return value;
-  })().finally(() => {
-    clientIndexInFlight = null;
-  });
-  return clientIndexInFlight;
-}
+export const loadEdgeClientIndex = clientIndexLoader.loadValue;
 
 /**
  * Loads and isolate-caches one partitioned ID bucket (`v1/ids/<00..3f>.json`)
  * in a bounded 64-entry LRU/TTL map, validating with `zod/mini`.
  */
-export async function loadEdgeIdBucket(
+export function loadEdgeIdBucket(
   request: Request,
   bucketHex: string,
 ): Promise<IdBucketFile | null> {
-  const hex = bucketHex.trim().toLowerCase();
-  if (!/^[0-3][0-9a-f]$/.test(hex)) {
-    return null;
-  }
-  const now = Date.now();
-  const hit = cachedBuckets.get(hex);
-  if (hit && hit.expiresAt > now) {
-    cachedBuckets.delete(hex);
-    cachedBuckets.set(hex, hit);
-    return hit.value;
-  }
-  const pending = bucketInFlight.get(hex);
-  if (pending) {
-    return pending;
-  }
-  const path = idBucketRelPath(hex);
-  const promise = (async () => {
-    const raw = await loadEdgeJson<unknown>(request, path);
-    if (raw === null) {
-      return null;
-    }
-    const parsed = idBucketSchema.safeParse(raw);
-    if (!parsed.success) {
-      logEdgeEvent('r2_json_validation_error', {
-        path,
-        issueCount: parsed.error.issues.length,
-      });
-      return null;
-    }
-    const value = raw as IdBucketFile;
-    touchBucketCache(hex, value);
-    return value;
-  })().finally(() => {
-    if (bucketInFlight.get(hex) === promise) {
-      bucketInFlight.delete(hex);
-    }
-  });
-  bucketInFlight.set(hex, promise);
-  return promise;
+  return idBucketLoader.load(request, bucketHex);
 }
 
 /**
@@ -361,11 +246,8 @@ export async function resolveEdgeLine(
 
 /** Clears isolate-cached `meta.json`, `client-index.json`, and ID buckets (for tests). */
 export function resetEdgeIdLookupCache(): void {
-  cachedMeta = null;
-  metaInFlight = null;
-  cachedClientIndex = null;
-  clientIndexInFlight = null;
+  metaLoader.reset();
+  clientIndexLoader.reset();
   bucketCacheEpoch = '';
-  cachedBuckets.clear();
-  bucketInFlight.clear();
+  idBucketLoader.reset();
 }
