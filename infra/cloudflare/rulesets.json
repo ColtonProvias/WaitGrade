@@ -27,14 +27,13 @@
       "rules": [
         {
           "ref": "cache-immutable-astro-assets",
-          "description": "Cache immutable /_astro/* build assets at the edge honoring browser headers",
+          "description": "Cache immutable /_astro/* build assets at the edge and browser honoring origin headers",
           "expression": "(starts_with(http.request.uri.path, \"/_astro/\"))",
           "action": "set_cache_settings",
           "action_parameters": {
             "cache": true,
             "edge_ttl": {
-              "mode": "override_origin",
-              "default": 2678400
+              "mode": "respect_origin"
             },
             "browser_ttl": {
               "mode": "respect_origin"
@@ -44,8 +43,8 @@
         },
         {
           "ref": "cache-static-brand-and-discovery",
-          "description": "Cache /brand/* assets and discovery files honoring origin headers",
-          "expression": "(starts_with(http.request.uri.path, \"/brand/\") or http.request.uri.path in {\"/robots.txt\" \"/sitemap.xml\" \"/changes.xml\"})",
+          "description": "Cache /brand/*, /data/*, and discovery files honoring origin headers",
+          "expression": "(starts_with(http.request.uri.path, \"/brand/\") or starts_with(http.request.uri.path, \"/data/\") or http.request.uri.path in {\"/robots.txt\" \"/sitemap.xml\" \"/changes.xml\"})",
           "action": "set_cache_settings",
           "action_parameters": {
             "cache": true,
@@ -60,14 +59,17 @@
         },
         {
           "ref": "cache-static-editorial-and-directories",
-          "description": "Cache prerendered editorial, directory, and location HTML pages for 24h",
-          "expression": "(http.request.uri.path in {\"/\" \"/about\" \"/methodology\" \"/terms\" \"/spec\" \"/explore\" \"/agencies\" \"/design\" \"/near\"} or starts_with(http.request.uri.path, \"/location/\"))",
+          "description": "Cache prerendered editorial and directory HTML pages for 24h",
+          "expression": "(http.request.uri.path in {\"/\" \"/about\" \"/methodology\" \"/terms\" \"/spec\" \"/explore\" \"/agencies\" \"/design\" \"/near\" \"/near/\"})",
           "action": "set_cache_settings",
           "action_parameters": {
             "cache": true,
             "edge_ttl": {
               "mode": "override_origin",
               "default": 86400
+            },
+            "browser_ttl": {
+              "mode": "respect_origin"
             }
           },
           "enabled": true
@@ -84,8 +86,8 @@
         },
         {
           "ref": "cache-ssr-entity-and-trip-pages",
-          "description": "Cache SSR station, agency, line, trip, and changes HTML pages honoring origin headers",
-          "expression": "(starts_with(http.request.uri.path, \"/station/\") or starts_with(http.request.uri.path, \"/agency/\") or starts_with(http.request.uri.path, \"/line/\") or starts_with(http.request.uri.path, \"/trip/\") or http.request.uri.path eq \"/changes\")",
+          "description": "Cache SSR station, agency, line, location, trip, and changes HTML pages honoring origin headers",
+          "expression": "(starts_with(http.request.uri.path, \"/station/\") or starts_with(http.request.uri.path, \"/agency/\") or starts_with(http.request.uri.path, \"/line/\") or starts_with(http.request.uri.path, \"/location/\") or starts_with(http.request.uri.path, \"/trip/\") or http.request.uri.path eq \"/changes\")",
           "action": "set_cache_settings",
           "action_parameters": {
             "cache": true,
@@ -122,12 +124,12 @@
         {
           "ref": "ratelimit-dynamic-routes",
           "description": "Protect dynamic HTML, API, OG, and badge routes while excluding static assets",
-          "expression": "((starts_with(http.request.uri.path, \"/trip/\") or starts_with(http.request.uri.path, \"/api/v1/\") or starts_with(http.request.uri.path, \"/og/\") or starts_with(http.request.uri.path, \"/badge/\") or starts_with(http.request.uri.path, \"/station/\") or starts_with(http.request.uri.path, \"/agency/\") or starts_with(http.request.uri.path, \"/line/\")) and not (starts_with(http.request.uri.path, \"/_astro/\") or starts_with(http.request.uri.path, \"/brand/\") or starts_with(http.request.uri.path, \"/data/\") or http.request.uri.path in {\"/robots.txt\" \"/sitemap.xml\" \"/changes.xml\"} or starts_with(http.request.uri.path, \"/favicon\")))",
+          "expression": "((starts_with(http.request.uri.path, \"/trip/\") or starts_with(http.request.uri.path, \"/api/v1/\") or starts_with(http.request.uri.path, \"/og/\") or starts_with(http.request.uri.path, \"/badge/\") or starts_with(http.request.uri.path, \"/station/\") or starts_with(http.request.uri.path, \"/agency/\") or starts_with(http.request.uri.path, \"/line/\") or starts_with(http.request.uri.path, \"/location/\") or http.request.uri.path eq \"/changes\") and not (starts_with(http.request.uri.path, \"/_astro/\") or starts_with(http.request.uri.path, \"/brand/\") or starts_with(http.request.uri.path, \"/data/\") or http.request.uri.path in {\"/robots.txt\" \"/sitemap.xml\" \"/changes.xml\"} or starts_with(http.request.uri.path, \"/favicon\")))",
           "action": "block",
           "ratelimit": {
             "characteristics": ["cf.colo.id", "ip.src"],
             "period": 10,
-            "requests_per_period": 30,
+            "requests_per_period": 20,
             "mitigation_timeout": 10
           },
           "enabled": true
@@ -135,26 +137,55 @@
       ]
     },
     "http_request_firewall_custom": {
-      "description": "Custom WAF rules allowing verified search and answer crawlers and blocking AI training scrapers",
+      "description": "Custom WAF rules blocking AI training scrapers, SEO crawlers, and non-unfurler OG image bots",
       "rules": [
         {
           "ref": "block-ai-training-scrapers",
           "description": "Block AI training scrapers matching public/robots.txt",
-          "expression": "(lower(http.user_agent) contains \"gptbot\" or lower(http.user_agent) contains \"ccbot\" or lower(http.user_agent) contains \"claudebot\" or lower(http.user_agent) contains \"google-extended\" or lower(http.user_agent) contains \"bytespider\" or lower(http.user_agent) contains \"amazonbot\" or lower(http.user_agent) contains \"applebot-extended\" or lower(http.user_agent) contains \"meta-externalagent\" or lower(http.user_agent) contains \"anthropic-ai\")",
+          "expression": "(lower(http.user_agent) contains \"gptbot\" or lower(http.user_agent) contains \"ccbot\" or lower(http.user_agent) contains \"claudebot\" or lower(http.user_agent) contains \"google-extended\" or lower(http.user_agent) contains \"bytespider\" or lower(http.user_agent) contains \"amazonbot\" or lower(http.user_agent) contains \"applebot-extended\" or lower(http.user_agent) contains \"meta-externalagent\" or lower(http.user_agent) contains \"anthropic-ai\" or lower(http.user_agent) contains \"reflectionbot\" or lower(http.user_agent) contains \"elevenlabscrawler\")",
           "action": "block",
           "enabled": true
         },
         {
-          "ref": "allow-search-and-answer-bots",
-          "description": "Allow verified search engines and answer bots matching public/robots.txt",
-          "expression": "(cf.client.bot or lower(http.user_agent) contains \"oai-searchbot\" or lower(http.user_agent) contains \"perplexitybot\" or lower(http.user_agent) contains \"claude-searchbot\" or lower(http.user_agent) contains \"googlebot\" or lower(http.user_agent) contains \"bingbot\")",
-          "action": "skip",
-          "action_parameters": {
-            "ruleset": "current"
-          },
+          "ref": "block-seo-and-aggressive-crawlers",
+          "description": "Block SEO/backlink and aggressive third-party crawlers matching public/robots.txt",
+          "expression": "(lower(http.user_agent) contains \"epochal-search\" or lower(http.user_agent) contains \"ahrefsbot\" or lower(http.user_agent) contains \"semrushbot\" or lower(http.user_agent) contains \"serankingbacklinksbot\")",
+          "action": "block",
+          "enabled": true
+        },
+        {
+          "ref": "protect-og-image-generation",
+          "description": "Block automated bots on /og/* except social and messaging link-preview unfurlers",
+          "expression": "(starts_with(http.request.uri.path, \"/og/\") and (cf.client.bot or lower(http.user_agent) contains \"bot\" or lower(http.user_agent) contains \"crawler\" or lower(http.user_agent) contains \"spider\" or lower(http.user_agent) contains \"scraper\" or http.user_agent eq \"\") and not (lower(http.user_agent) contains \"twitterbot\" or lower(http.user_agent) contains \"slackbot\" or lower(http.user_agent) contains \"discordbot\" or lower(http.user_agent) contains \"facebookexternalhit\" or lower(http.user_agent) contains \"facebot\" or lower(http.user_agent) contains \"linkedinbot\" or lower(http.user_agent) contains \"whatsapp\" or lower(http.user_agent) contains \"telegrambot\" or lower(http.user_agent) contains \"bluesky\" or lower(http.user_agent) contains \"redditbot\" or lower(http.user_agent) contains \"pinterest\" or lower(http.user_agent) contains \"applebot\" or lower(http.user_agent) contains \"bingpreview\" or lower(http.user_agent) contains \"skypeuripreview\" or lower(http.user_agent) contains \"googlebot-image\"))",
+          "action": "block",
           "enabled": true
         }
       ]
     }
+  },
+  "zone_settings": {
+    "smart_tiered_cache": "on",
+    "ssl": "strict",
+    "early_hints": "on",
+    "0rtt": "on",
+    "email_obfuscation": "off",
+    "security_header": {
+      "strict_transport_security": {
+        "enabled": true,
+        "max_age": 31536000,
+        "include_subdomains": true,
+        "preload": false,
+        "nosniff": true
+      }
+    }
+  },
+  "bot_management": {
+    "ai_bots_protection": "block",
+    "ai_training": "block",
+    "ai_search": "disabled",
+    "ai_user": "disabled",
+    "fight_mode": false,
+    "enable_js": true,
+    "is_robots_txt_managed": false
   }
 }
