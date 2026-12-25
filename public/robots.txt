@@ -2,31 +2,37 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /badge/
+Disallow: /og/
 
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /api/
 Disallow: /badge/
+Disallow: /og/
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /api/
 Disallow: /badge/
+Disallow: /og/
 
 User-agent: Claude-SearchBot
 Allow: /
 Disallow: /api/
 Disallow: /badge/
+Disallow: /og/
 
 User-agent: Googlebot
 Allow: /
 Disallow: /api/
 Disallow: /badge/
+Disallow: /og/
 
 User-agent: Bingbot
 Allow: /
 Disallow: /api/
 Disallow: /badge/
+Disallow: /og/
 
 User-agent: GPTBot
 Disallow: /
@@ -53,6 +59,24 @@ User-agent: meta-externalagent
 Disallow: /
 
 User-agent: anthropic-ai
+Disallow: /
+
+User-agent: Reflectionbot
+Disallow: /
+
+User-agent: ElevenlabsCrawler
+Disallow: /
+
+User-agent: Epochal-Search
+Disallow: /
+
+User-agent: AhrefsBot
+Disallow: /
+
+User-agent: SemrushBot
+Disallow: /
+
+User-agent: SERankingBacklinksBot
 Disallow: /
 
 Sitemap: https://waitgrade.org/sitemap.xml

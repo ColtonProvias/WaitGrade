@@ -248,6 +248,7 @@ describe('public/robots.txt and public/_headers policy', () => {
       expect(rules).toContain('Allow: /');
       expect(rules).toContain('Disallow: /api/');
       expect(rules).toContain('Disallow: /badge/');
+      expect(rules).toContain('Disallow: /og/');
       expect(rules).not.toContain('Disallow: /');
     }
 
@@ -261,6 +262,12 @@ describe('public/robots.txt and public/_headers policy', () => {
       'Applebot-Extended',
       'meta-externalagent',
       'anthropic-ai',
+      'Reflectionbot',
+      'ElevenlabsCrawler',
+      'Epochal-Search',
+      'AhrefsBot',
+      'SemrushBot',
+      'SERankingBacklinksBot',
     ]) {
       expect(blocks.get(agent), `expected disallow for ${agent}`).toEqual([
         'Disallow: /',
@@ -268,7 +275,7 @@ describe('public/robots.txt and public/_headers policy', () => {
     }
   });
 
-  it('declares cache headers for hashed assets, brand assets, robots.txt, sitemap.xml, and changes.xml', () => {
+  it('declares cache headers for hashed assets, brand assets, data assets, robots.txt, sitemap.xml, and changes.xml', () => {
     const headersFile = readFileSync(
       join(process.cwd(), 'public', '_headers'),
       'utf8',
@@ -300,6 +307,10 @@ describe('public/robots.txt and public/_headers policy', () => {
     expect(sections.get('/brand/*')).toEqual([
       'Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
       'CDN-Cache-Control: public, max-age=604800, stale-while-revalidate=2592000',
+    ]);
+    expect(sections.get('/data/*')).toEqual([
+      'Cache-Control: public, max-age=3600, stale-while-revalidate=86400',
+      'CDN-Cache-Control: public, max-age=86400, stale-while-revalidate=604800',
     ]);
     expect(sections.get('/robots.txt')).toEqual([
       'Cache-Control: public, max-age=3600, stale-while-revalidate=86400',

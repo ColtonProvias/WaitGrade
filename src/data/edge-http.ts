@@ -199,6 +199,7 @@ export async function cachedPngResponse(
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': status === 200 ? EDGE_CACHE_CONTROL : 'no-store',
     ...(status === 200 ? {'CDN-Cache-Control': EDGE_CDN_CACHE_CONTROL} : {}),
+    'X-Robots-Tag': ROBOTS_NOINDEX_NOFOLLOW,
   };
 
   if (status === 200) {

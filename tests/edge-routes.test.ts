@@ -433,7 +433,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(tripRes.status).toBe(200);
       expect(tripRes.headers.get('Content-Type')).toBe('image/png');
       expect(tripRes.headers.get('Cache-Control')).toContain('max-age=');
-      expect(tripRes.headers.get('X-Robots-Tag')).toBeNull();
+      expect(tripRes.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
       const etag = tripRes.headers.get('ETag');
       expect(etag).toBeTruthy();
       const pngBytes = new Uint8Array(await tripRes.arrayBuffer());

@@ -1,9 +1,22 @@
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+import {
+  CLOUDFLARE_API_BASE,
+  CfApiError,
+  type BotManagementConfig,
+  type ZoneSettingsConfig,
+  canonicalize,
+  cfReq,
+  isObj,
+  isPermError,
+  syncZoneConfig,
+  validateBotManagement,
+  validateZoneSettings,
+} from './lib/cloudflare-zone-sync.js';
 import {REPO_ROOT, takeArg} from './lib/cli-utils.js';
 
-/** Base URL for the Cloudflare v4 REST API. */
-export const CLOUDFLARE_API_BASE = 'https://api.cloudflare.com/client/v4';
+export {CLOUDFLARE_API_BASE};
+
 /** Default path to the declarative Cloudflare rulesets JSON config. */
 export const DEFAULT_RULESETS_PATH = join(
   REPO_ROOT,
@@ -44,6 +57,8 @@ export interface CloudflareRule {
 export interface CloudflareRulesetConfig {
   zone: string;
   phases: Record<ManagedPhase, {description: string; rules: CloudflareRule[]}>;
+  zone_settings?: ZoneSettingsConfig;
+  bot_management?: BotManagementConfig;
 }
 /** Parsed CLI flags for `scripts/sync-cloudflare-rules.ts`. */
 export interface SyncArgs {
@@ -73,24 +88,6 @@ const ACTIONS: Record<ManagedPhase, string[]> = {
     'log',
   ],
 };
-
-class CfError extends Error {
-  constructor(
-    readonly status: number,
-    msg: string,
-  ) {
-    super(msg);
-  }
-}
-
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
-function isPerm(e: unknown): boolean {
-  const s = e instanceof CfError ? e.status : 0;
-  return s === 401 || s === 403 || /auth|permission|forbidden/i.test(String(e));
-}
 
 /** Validates a parsed Cloudflare ruleset config and throws on any violation. */
 export function validateRulesetConfig(raw: unknown): CloudflareRulesetConfig {
@@ -154,6 +151,8 @@ export function validateRulesetConfig(raw: unknown): CloudflareRulesetConfig {
       }
     }
   }
+  validateZoneSettings(raw.zone_settings, errs);
+  validateBotManagement(raw.bot_management, errs);
   if (errs.length > 0) {
     throw new Error(`Invalid ruleset:\n- ${errs.join('\n- ')}`);
   }
@@ -173,39 +172,6 @@ export function parseSyncArgs(argv: readonly string[]): SyncArgs {
     configPath: cfg ? resolve(cfg) : DEFAULT_RULESETS_PATH,
     strict: args.includes('--strict'),
   };
-}
-
-async function cfReq<T>(
-  f: typeof fetch,
-  token: string,
-  path: string,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await f(`${CLOUDFLARE_API_BASE}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
-  });
-  let env: {
-    success?: boolean;
-    errors?: Array<{code?: number; message?: string}>;
-    result?: T;
-  };
-  try {
-    env = (await res.json()) as typeof env;
-  } catch {
-    throw new CfError(res.status, `HTTP ${res.status}: non-JSON body.`);
-  }
-  if (!res.ok || !env.success || env.result === undefined) {
-    const d = (env.errors ?? [])
-      .map((e) => `${e.code ?? ''}: ${e.message ?? 'Error'}`)
-      .join('; ');
-    throw new CfError(res.status, `HTTP ${res.status}: ${d || 'API error'}`);
-  }
-  return env.result;
 }
 
 /** Resolves zone ID from `envZoneId` or `GET /zones?name=<zoneName>`. */
@@ -231,18 +197,8 @@ export async function resolveZoneId(opts: {
   return id;
 }
 
-function canonicalize(v: unknown): unknown {
-  if (Array.isArray(v)) {
-    return v.map(canonicalize);
-  }
-  return isObj(v)
-    ? Object.fromEntries(
-        Object.keys(v)
-          .sort()
-          .filter((k) => v[k] !== undefined)
-          .map((k) => [k, canonicalize(v[k])]),
-      )
-    : v;
+function ruleKey(r: CloudflareRule, idx: number): string {
+  return r.ref ?? r.description ?? `#${idx}`;
 }
 
 function ruleSig(r: CloudflareRule): string {
@@ -254,6 +210,30 @@ function ruleSig(r: CloudflareRule): string {
     canonicalize(r.action_parameters),
     canonicalize(r.ratelimit),
   ]);
+}
+
+function describeRuleChanges(
+  cur: readonly CloudflareRule[],
+  desired: readonly CloudflareRule[],
+): string {
+  const curMap = new Map(cur.map((r, i) => [ruleKey(r, i), ruleSig(r)]));
+  const desiredMap = new Map(
+    desired.map((r, i) => [ruleKey(r, i), ruleSig(r)]),
+  );
+  const tags: string[] = [];
+  for (const [k, sig] of desiredMap) {
+    if (!curMap.has(k)) {
+      tags.push(`+${k}`);
+    } else if (curMap.get(k) !== sig) {
+      tags.push(`~${k}`);
+    }
+  }
+  for (const k of curMap.keys()) {
+    if (!desiredMap.has(k)) {
+      tags.push(`-${k}`);
+    }
+  }
+  return tags.length > 0 ? tags.join(', ') : 'reordered';
 }
 
 /** Validates config and plans diffs or applies each managed phase entrypoint. */
@@ -294,7 +274,7 @@ export async function syncCloudflareRules(opts: {
       fetchImpl: f,
     });
   } catch (err) {
-    if (!opts.strict && isPerm(err)) {
+    if (!opts.strict && isPermError(err)) {
       return skip(`No permission for ${cfg.zone}.`);
     }
     throw err;
@@ -306,14 +286,14 @@ export async function syncCloudflareRules(opts: {
     try {
       let msg: string;
       if (opts.mode === 'plan') {
-        const cur = (await cfReq<{rules?: CloudflareRule[]}>(f, token, url))
-          .rules;
+        const cur =
+          (await cfReq<{rules?: CloudflareRule[]}>(f, token, url)).rules ?? [];
         const ok =
-          cur?.length === d.rules.length &&
+          cur.length === d.rules.length &&
           cur.every((r, i) => d.rules[i] && ruleSig(r) === ruleSig(d.rules[i]));
         msg = ok
           ? `${p}: up to date (${d.rules.length})`
-          : `${p}: update (${cur?.length ?? 0} -> ${d.rules.length})`;
+          : `${p}: update (${cur.length} -> ${d.rules.length}) [${describeRuleChanges(cur, d.rules)}]`;
       } else {
         const body = JSON.stringify({
           name: `${cfg.zone} ${p}`,
@@ -328,17 +308,31 @@ export async function syncCloudflareRules(opts: {
     } catch (err) {
       if (
         opts.mode === 'plan' &&
-        err instanceof CfError &&
+        err instanceof CfApiError &&
         err.status === 404
       ) {
         diffs.push(`${p}: create entrypoint (${d.rules.length})`);
         log(`[cf-rules] [plan] ${p}: create entrypoint (${d.rules.length})`);
-      } else if (!opts.strict && isPerm(err)) {
+      } else if (!opts.strict && isPermError(err)) {
         return skip(`No permission for phase "${p}".`, zoneId, diffs);
       } else {
         throw err;
       }
     }
+  }
+  if (cfg.zone_settings || cfg.bot_management) {
+    diffs.push(
+      ...(await syncZoneConfig({
+        zoneId,
+        token,
+        mode: opts.mode,
+        strict: Boolean(opts.strict),
+        fetchImpl: f,
+        log,
+        zoneSettings: cfg.zone_settings,
+        botManagement: cfg.bot_management,
+      })),
+    );
   }
   return {
     status: opts.mode === 'plan' ? 'planned' : 'applied',

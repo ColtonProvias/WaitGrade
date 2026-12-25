@@ -5,6 +5,7 @@ on:
     paths:
       - 'infra/cloudflare/**'
       - 'scripts/sync-cloudflare-rules.ts'
+      - 'scripts/lib/cloudflare-zone-sync.ts'
       - '.github/workflows/cloudflare-rules.yml'
   workflow_dispatch:
     inputs:
