@@ -7,10 +7,13 @@
 use std::collections::{BTreeSet, HashSet};
 use std::io::Cursor;
 
-use capnp::message::ReaderOptions;
 use capnp::serialize;
 use serde::{Deserialize, Serialize};
 
+use crate::capnp_limits::{
+    parse_reader_options, try_hashset_with_capacity, try_vec_with_capacity, validate_list_len,
+    validate_message_byte_len,
+};
 use crate::entity_id::{decode_entity_id, encode_entity_id, is_valid_uuid_v4_bytes};
 use crate::registry_capnp::{
     entity_registry, AliasNamespace as CapnpAliasNamespace, EntityKind as CapnpEntityKind,
@@ -228,10 +231,8 @@ pub fn read_registry_capnp_with_version(bytes: &[u8]) -> Result<DecodedRegistryC
     if bytes.is_empty() {
         return Err("Cap'n Proto registry payload is empty".to_string());
     }
-    let opts = ReaderOptions {
-        traversal_limit_in_words: None,
-        nesting_limit: 64,
-    };
+    validate_message_byte_len(bytes.len(), "registry")?;
+    let opts = parse_reader_options(bytes.len());
     let mut cursor = Cursor::new(bytes);
     let reader = serialize::read_message(&mut cursor, opts)
         .map_err(|e| format!("failed to parse Cap'n Proto registry message: {e}"))?;
@@ -249,8 +250,9 @@ pub fn read_registry_capnp_with_version(bytes: &[u8]) -> Result<DecodedRegistryC
     let entries_reader = root
         .get_entries()
         .map_err(|e| format!("failed reading EntityRegistry entries: {e}"))?;
-    let mut entries = Vec::with_capacity(entries_reader.len() as usize);
-    let mut seen_ids = HashSet::with_capacity(entries_reader.len() as usize);
+    let entries_len = validate_list_len("registry entries", entries_reader.len(), bytes.len(), 8)?;
+    let mut entries = try_vec_with_capacity(entries_len, "registry entries")?;
+    let mut seen_ids = try_hashset_with_capacity(entries_len, "registry seen_ids")?;
 
     for idx in 0..entries_reader.len() {
         let er = entries_reader.get(idx);
@@ -312,7 +314,9 @@ pub fn read_registry_capnp_with_version(bytes: &[u8]) -> Result<DecodedRegistryC
         let aliases_reader = er
             .get_aliases()
             .map_err(|e| format!("registry entry '{id}' invalid aliases: {e}"))?;
-        let mut aliases = Vec::with_capacity(aliases_reader.len() as usize);
+        let aliases_len =
+            validate_list_len("registry aliases", aliases_reader.len(), bytes.len(), 8)?;
+        let mut aliases = try_vec_with_capacity(aliases_len, "registry aliases")?;
         for al_idx in 0..aliases_reader.len() {
             let ar = aliases_reader.get(al_idx);
             let namespace =
