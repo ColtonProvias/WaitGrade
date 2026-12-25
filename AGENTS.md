@@ -29,12 +29,16 @@ verification workflow for all contributors and agents.
 - Full checks: `npm run lint:all`, `npm run typecheck`, `npm test`,
   `cargo test --workspace`, `npm run build`, `npm run verify:e2e`.
 - Local checks need CI's tools: `capnp`, CUE v0.18.0 (as `cue` on `PATH` or at
-  `~/.local/bin/cue`), Rust's `wasm32-unknown-unknown` target, and Playwright's
-  Chromium for the installed `@playwright/test` (`npx playwright install
-  chromium`, which includes `chromium_headless_shell`), so visual and a11y runs
-  match CI. Without `cue`, `config.cue`, `config.registry`,
-  `location-redirects`, and `schedule-shard` fail with assertions that don't
-  mention CUE.
+  `~/.local/bin/cue`), Rust's `wasm32-unknown-unknown` target, `cargo-deny` (CI
+  runs `cargo deny check licenses`), and Playwright's Chromium for the installed
+  `@playwright/test` (`npx playwright install chromium`, which includes
+  `chromium_headless_shell`), so visual and a11y runs match CI. Without `cue`,
+  `config.cue`, `config.registry`, `location-redirects`, and `schedule-shard`
+  fail with assertions that don't mention CUE.
+- Vitest tests that import edge modules need
+  `vi.mock('cloudflare:workers', () => ({env: {}}))` (or a mock `env` with the
+  bindings they use): `src/data/edge-resource-io.ts` imports
+  `cloudflare:workers`, which only exists in the Worker runtime.
 - Use `npm run test:visual:update:all` for copy/token changes (`< 0.2%` pixel
   diffs are skipped by bare `--update-snapshots`).
 - Keep public code, commits, and PR text neutral (avoid internal shorthand);
