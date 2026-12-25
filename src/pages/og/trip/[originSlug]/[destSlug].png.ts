@@ -1,4 +1,5 @@
 import type {APIRoute} from 'astro';
+import {parseTripApiParams} from '../../../../core/api-param-schemas.js';
 import {
   cachedPngResponse,
   corsPreflightResponse,
@@ -8,7 +9,7 @@ import {
   resolveOrEvaluateTripEdge,
 } from '../../../../data/edge.js';
 import {
-  renderMissingOgPng,
+  getFallbackOgPng,
   renderTripOgPng,
 } from '../../../../design-system/og-png.js';
 
@@ -20,29 +21,32 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Renders an edge-cached 1200x630 OpenGraph PNG card for a station-to-station trip pair. */
 export const GET: APIRoute = async ({request, params, url}) => {
-  const originSlug = (params.originSlug ?? '').trim().toLowerCase();
-  const destSlug = (params.destSlug ?? '').trim().toLowerCase();
+  const reqUrl = url ?? new URL(request.url);
+  const parsed = parseTripApiParams(
+    params.originSlug,
+    params.destSlug,
+    reqUrl.searchParams.get('service'),
+  );
+  if (!parsed.ok) {
+    return cachedPngResponse(request, getFallbackOgPng('not-found'), 400);
+  }
+  const {originSlug, destSlug, service} = parsed;
   const trip = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
   if (!trip) {
     const hasMeta = await hasEdgeSnapshotMeta(request);
-    const png = renderMissingOgPng(
-      hasMeta
-        ? `${originSlug} → ${destSlug} was not found in the current schedule snapshot.`
-        : 'Schedule data is temporarily unavailable.',
+    const kind = hasMeta ? 'not-found' : 'unavailable';
+    return cachedPngResponse(
+      request,
+      getFallbackOgPng(kind),
+      hasMeta ? 404 : 503,
     );
-    return cachedPngResponse(request, png, hasMeta ? 404 : 503);
   }
 
-  const reqUrl = url ?? new URL(request.url);
-  const service = reqUrl.searchParams.get('service');
   const selectedTier = service
     ? pickTierFromTrip(trip, service)
     : trip.combined;
   if (!selectedTier) {
-    const png = renderMissingOgPng(
-      `Service tier '${service}' was not found on ${trip.originName} → ${trip.destName}.`,
-    );
-    return cachedPngResponse(request, png, 404);
+    return cachedPngResponse(request, getFallbackOgPng('not-found'), 404);
   }
 
   const png = renderTripOgPng(trip, selectedTier);
