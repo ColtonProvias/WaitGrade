@@ -89,43 +89,45 @@ const scorecard = locationPage
       </div>
     </div>
   ) : (
-    <div class="container-wide page-main">
-      <nav class="crumb" aria-label="Breadcrumb">
-        <a href="/">Home</a>
-        <span aria-hidden="true">›</span>
-        <a href="/explore">Stations</a>
-        {primaryRegionId && primaryRegionLabel && (
-          <>
-            <span aria-hidden="true">›</span>
-            <a href={`/explore?region=${primaryRegionId}`}>
-              {primaryRegionLabel}
-            </a>
-          </>
-        )}
-        <span aria-hidden="true">›</span>
-        <span aria-current="page">{cityName}</span>
-      </nav>
+    <div class="page-wrap">
+      <div class="container-wide">
+        <nav class="crumb" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span aria-hidden="true">›</span>
+          <a href="/explore">Stations</a>
+          {primaryRegionId && primaryRegionLabel && (
+            <>
+              <span aria-hidden="true">›</span>
+              <a href={`/explore?region=${primaryRegionId}`}>
+                {primaryRegionLabel}
+              </a>
+            </>
+          )}
+          <span aria-hidden="true">›</span>
+          <span aria-current="page">{cityName}</span>
+        </nav>
 
-      <header class="loc-header">
-        <h1 class="loc-title">{cityName}</h1>
-        <p class="loc-subtitle">
-          {sortedStations.length}{' '}
-          {sortedStations.length === 1 ? 'station' : 'stations'}
-          {serviceList.length > 0 ? ` · ${serviceList.join(' · ')}` : ''}
-        </p>
-      </header>
+        <header class="loc-header">
+          <h1 class="loc-title">{cityName}</h1>
+          <p class="loc-subtitle">
+            {sortedStations.length}{' '}
+            {sortedStations.length === 1 ? 'station' : 'stations'}
+            {serviceList.length > 0 ? ` · ${serviceList.join(' · ')}` : ''}
+          </p>
+        </header>
 
-      <LocationScorecard
-        client:load
-        scorecard={scorecard}
-        region={primaryRegionId}
-      />
+        <LocationScorecard
+          client:load
+          scorecard={scorecard}
+          region={primaryRegionId}
+        />
 
-      <LocationStationList
-        client:load
-        city={cityName}
-        stations={sortedStations}
-      />
+        <LocationStationList
+          client:load
+          city={cityName}
+          stations={sortedStations}
+        />
+      </div>
     </div>
   )}
 </BaseLayout>
