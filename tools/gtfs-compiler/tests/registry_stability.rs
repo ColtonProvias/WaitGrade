@@ -5,6 +5,7 @@
 //! 4. Strict append-only monotonicity guard (dropped ID, changed kind, dropped alias, reassigned alias).
 //! 5. Cap'n Proto registry round-trip and CUE metro/agency + Cap'n Proto snapshot integrity.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;

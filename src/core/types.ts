@@ -5,28 +5,21 @@ export interface SpecVersioned {
   specVersion: typeof SPEC_VERSION;
 }
 
-/**
- * Distance tier classification governing headway grade boundaries.
- * Thresholds: `< 20 km` Urban, `[20, 100) km` Regional, `[100, 550] km` Inter-City,
- * `> 550 km` Long-Distance.
- */
-export type DistanceTier =
-  'Urban' | 'Regional' | 'Inter-City' | 'Long-Distance';
-
-/** Base A–F convenience grade letter before 24/7 or zero-service decoration. */
-export type GradeLetter = 'A' | 'B' | 'C' | 'D' | 'F';
+import type {
+  DisplayGrade,
+  DistanceTier,
+  GradeLetter,
+  ModeCode,
+} from './generated/core-types.js';
 
 /**
- * Display grade token surfaced in UI, badges, and JSON snapshots.
- * `'★'` denotes qualifying 24/7 coverage (max gap `<= 30m` Urban or `<= 60m` Regional);
- * `'—'` denotes zero scheduled departures on that service day.
+ * Canonical transit enums re-exported from `ts-rs` generated bindings (`src/core/generated/core-types.ts`):
+ * - `DistanceTier`: `< 20 km` Urban, `[20, 100) km` Regional, `[100, 550] km` Inter-City, `> 550 km` Long-Distance.
+ * - `GradeLetter`: Base A–F convenience grade letter.
+ * - `DisplayGrade`: UI/badge/snapshot grade token (`★` 24/7 suffix, `—` zero service).
+ * - `ModeCode`: Canonical transit mode code.
  */
-export type DisplayGrade =
-  'A' | 'B' | 'C' | 'D' | 'F' | 'A★' | 'B★' | 'C★' | 'D★' | 'F★' | '—';
-
-/** Canonical transit mode code used across feeds, filters, and icon pills. */
-export type ModeCode =
-  'HSR' | 'RAIL' | 'METRO' | 'LRT' | 'BRT' | 'BUS' | 'FERRY';
+export type {DisplayGrade, DistanceTier, GradeLetter, ModeCode};
 
 /**
  * Effective headway metrics and excised overnight window for one service day.

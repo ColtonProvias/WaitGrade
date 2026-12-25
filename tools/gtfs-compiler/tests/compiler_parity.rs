@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::env;
 use std::fs;
@@ -27,14 +28,9 @@ use gtfs_compiler::gtfs::{
     build_schedule_shard_with_options, GtfsFeed, RouteFilter,
 };
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf()
-}
+mod fixture_support;
+
+use fixture_support::repo_root;
 
 fn require_snapshots() -> bool {
     if env::var("WAITGRADE_REQUIRE_SNAPSHOTS").as_deref() == Ok("1") {

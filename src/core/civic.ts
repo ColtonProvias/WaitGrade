@@ -111,3 +111,86 @@ export function extractCivicLinksFromFeedMeta(
 
   return out;
 }
+
+/** Merges agency/meta/client feed metadata into a single-feed `FeedMetaEntry` map for civic link lookup. */
+export function buildSingleFeedCivicMeta(opts: {
+  feedId: string;
+  name: string;
+  agencyName: string;
+  dates: FeedMetaEntry['dates'];
+  region: FeedMetaEntry['region'];
+  mode: FeedMetaEntry['mode'];
+  fallbackStopCount: number;
+  feedMetaEntry?: Partial<FeedMetaEntry>;
+  clientFeedMeta?: Partial<FeedMetaEntry>;
+  feedEntry?: {
+    name?: string;
+    agencyName?: string;
+    repDates?: FeedMetaEntry['dates'];
+    stopCount?: number;
+    tripCount?: number;
+    region?: FeedMetaEntry['region'];
+    modes?: ReadonlyArray<FeedMetaEntry['mode']>;
+    publicCommentUrl?: string;
+    publicCommentLabel?: string;
+    riderAdvocacyUrl?: string;
+    riderAdvocacyLabel?: string;
+  };
+}): Record<string, FeedMetaEntry> {
+  const {feedMetaEntry, clientFeedMeta, feedEntry} = opts;
+  return {
+    [opts.feedId]: {
+      name:
+        feedMetaEntry?.name ??
+        clientFeedMeta?.name ??
+        feedEntry?.name ??
+        opts.name,
+      agencyName:
+        feedMetaEntry?.agencyName ??
+        clientFeedMeta?.agencyName ??
+        feedEntry?.agencyName ??
+        opts.agencyName,
+      dates:
+        feedMetaEntry?.dates ??
+        clientFeedMeta?.dates ??
+        feedEntry?.repDates ??
+        opts.dates,
+      stopCount:
+        feedMetaEntry?.stopCount ??
+        clientFeedMeta?.stopCount ??
+        feedEntry?.stopCount ??
+        opts.fallbackStopCount,
+      tripCount:
+        feedMetaEntry?.tripCount ??
+        clientFeedMeta?.tripCount ??
+        feedEntry?.tripCount ??
+        0,
+      region:
+        feedMetaEntry?.region ??
+        clientFeedMeta?.region ??
+        feedEntry?.region ??
+        opts.region,
+      mode:
+        feedMetaEntry?.mode ??
+        clientFeedMeta?.mode ??
+        feedEntry?.modes?.[0] ??
+        opts.mode,
+      publicCommentUrl:
+        feedEntry?.publicCommentUrl ??
+        clientFeedMeta?.publicCommentUrl ??
+        feedMetaEntry?.publicCommentUrl,
+      publicCommentLabel:
+        feedEntry?.publicCommentLabel ??
+        clientFeedMeta?.publicCommentLabel ??
+        feedMetaEntry?.publicCommentLabel,
+      riderAdvocacyUrl:
+        feedEntry?.riderAdvocacyUrl ??
+        clientFeedMeta?.riderAdvocacyUrl ??
+        feedMetaEntry?.riderAdvocacyUrl,
+      riderAdvocacyLabel:
+        feedEntry?.riderAdvocacyLabel ??
+        clientFeedMeta?.riderAdvocacyLabel ??
+        feedMetaEntry?.riderAdvocacyLabel,
+    },
+  };
+}

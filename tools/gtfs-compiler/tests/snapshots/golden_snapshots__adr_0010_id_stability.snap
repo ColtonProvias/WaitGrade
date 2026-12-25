@@ -1,0 +1,12 @@
+---
+source: tools/gtfs-compiler/tests/golden_snapshots.rs
+expression: snapshot
+---
+{
+  "aliasNamespace": "LegacySlug",
+  "entityKind": "Metro",
+  "legacySlugBucketHex": "05",
+  "mintedLen": 26,
+  "sampleBucketHex": "04",
+  "sampleEntityId": "248h2492491k7124ananananam"
+}

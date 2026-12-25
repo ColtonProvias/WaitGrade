@@ -793,138 +793,126 @@ export function TripTierView({
               </summary>
               <div class="formula-panel trip-periods-panel">
                 {/* Weekday Peak vs. Midday vs. Evening Diagnostic Strip */}
-                {periodCards && sum.weekdayGrade !== '—' && (
-                  <div class="trip-periods-block">
-                    <div class="trip-periods-head">
-                      <h4 class="trip-periods-kicker">
-                        Weekday by time of day
-                      </h4>
-                      <span class="trip-periods-note">
-                        Overall grade uses the full active day
-                      </span>
-                    </div>
-                    <div class="trip-periods-grid">
-                      {periodCards.map((cell) => {
-                        const timing = summarizePeriodTiming(
-                          activeTier.weekday.departuresMod1440,
-                          cell.bounds[0],
-                          cell.bounds[1],
-                        );
-                        return (
-                          <div
-                            key={cell.label}
-                            class="trip-period-card"
-                            data-grade={gradeAttr(cell.m.grade)}
-                          >
-                            <div class="trip-period-top">
-                              <div>
-                                <span class="trip-period-label">
-                                  {cell.label}
-                                </span>{' '}
-                                <span class="mono trip-period-window">
-                                  {cell.window}
-                                </span>
-                              </div>
-                              <span
-                                class="trip-period-badge-tile"
-                                dangerouslySetInnerHTML={{
-                                  __html: renderGradeTileHtml(cell.m.grade, {
-                                    size: 24,
-                                  }),
-                                }}
-                              />
-                            </div>
-                            <div class="trip-period-meta">
-                              {formatPeriodMeta(
-                                cell.m,
-                                timing,
-                                modeNouns.plural,
-                              )}
-                            </div>
+                {(() => {
+                  const renderPeriodCard = (
+                    departures: readonly number[],
+                    cell: {
+                      label: string;
+                      window: string;
+                      bounds: readonly [number, number];
+                      m: {
+                        grade: string;
+                        hEff: number | null;
+                        count: number;
+                      };
+                    },
+                  ) => {
+                    const timing = summarizePeriodTiming(
+                      departures,
+                      cell.bounds[0],
+                      cell.bounds[1],
+                    );
+                    return (
+                      <div
+                        key={cell.label}
+                        class="trip-period-card"
+                        data-grade={gradeAttr(cell.m.grade)}
+                      >
+                        <div class="trip-period-top">
+                          <div>
+                            <span class="trip-period-label">{cell.label}</span>{' '}
+                            <span class="mono trip-period-window">
+                              {cell.window}
+                            </span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                          <span
+                            class="trip-period-badge-tile"
+                            dangerouslySetInnerHTML={{
+                              __html: renderGradeTileHtml(cell.m.grade, {
+                                size: 24,
+                              }),
+                            }}
+                          />
+                        </div>
+                        <div class="trip-period-meta">
+                          {formatPeriodMeta(cell.m, timing, modeNouns.plural)}
+                        </div>
+                      </div>
+                    );
+                  };
+                  const weekendDay =
+                    focusedWeekendDay === 'sunday' ? sunDay : satDay;
+                  const weekendCards = [
+                    {
+                      label: 'Morning',
+                      window: '06:00–09:00',
+                      bounds: WEEKEND_PERIOD_WINDOWS.morning,
+                      m: focusedWeekendCells.morning,
+                    },
+                    {
+                      label: 'Daytime',
+                      window: '09:00–18:00',
+                      bounds: WEEKEND_PERIOD_WINDOWS.midday,
+                      m: focusedWeekendCells.midday,
+                    },
+                    {
+                      label: 'Evening',
+                      window: '18:00–23:00',
+                      bounds: WEEKEND_PERIOD_WINDOWS.evening,
+                      m: focusedWeekendCells.evening,
+                    },
+                  ];
+                  return (
+                    <>
+                      {periodCards && sum.weekdayGrade !== '—' && (
+                        <div class="trip-periods-block">
+                          <div class="trip-periods-head">
+                            <h4 class="trip-periods-kicker">
+                              Weekday by time of day
+                            </h4>
+                            <span class="trip-periods-note">
+                              Overall grade uses the full active day
+                            </span>
+                          </div>
+                          <div class="trip-periods-grid">
+                            {periodCards.map((cell) =>
+                              renderPeriodCard(
+                                activeTier.weekday.departuresMod1440,
+                                cell,
+                              ),
+                            )}
+                          </div>
+                        </div>
+                      )}
 
-                {/* Weekend Morning, Daytime & Evening Breakdown */}
-                {(satDay.countRaw > 0 || sunDay.countRaw > 0) && (
-                  <div class="trip-periods-block trip-periods-block--weekend">
-                    <div class="trip-periods-head">
-                      <h4 class="trip-periods-kicker">
-                        {focusedWeekendDay === 'sunday' ? 'Sunday' : 'Saturday'}{' '}
-                        by time of day
-                      </h4>
-                      <span class="trip-periods-note">
-                        Sat ({satDay.displayGrade}) · Sun ({sunDay.displayGrade}
-                        )
-                      </span>
-                    </div>
-                    <div class="trip-periods-grid trip-periods-grid--three">
-                      {[
-                        {
-                          label: 'Morning',
-                          window: '06:00–09:00',
-                          bounds: WEEKEND_PERIOD_WINDOWS.morning,
-                          m: focusedWeekendCells.morning,
-                        },
-                        {
-                          label: 'Daytime',
-                          window: '09:00–18:00',
-                          bounds: WEEKEND_PERIOD_WINDOWS.midday,
-                          m: focusedWeekendCells.midday,
-                        },
-                        {
-                          label: 'Evening',
-                          window: '18:00–23:00',
-                          bounds: WEEKEND_PERIOD_WINDOWS.evening,
-                          m: focusedWeekendCells.evening,
-                        },
-                      ].map((cell) => {
-                        const timing = summarizePeriodTiming(
-                          (focusedWeekendDay === 'sunday' ? sunDay : satDay)
-                            .departuresMod1440,
-                          cell.bounds[0],
-                          cell.bounds[1],
-                        );
-                        return (
-                          <div
-                            key={cell.label}
-                            class="trip-period-card"
-                            data-grade={gradeAttr(cell.m.grade)}
-                          >
-                            <div class="trip-period-top">
-                              <div>
-                                <span class="trip-period-label">
-                                  {cell.label}
-                                </span>{' '}
-                                <span class="mono trip-period-window">
-                                  {cell.window}
-                                </span>
-                              </div>
-                              <span
-                                class="trip-period-badge-tile"
-                                dangerouslySetInnerHTML={{
-                                  __html: renderGradeTileHtml(cell.m.grade, {
-                                    size: 24,
-                                  }),
-                                }}
-                              />
-                            </div>
-                            <div class="trip-period-meta">
-                              {formatPeriodMeta(
-                                cell.m,
-                                timing,
-                                modeNouns.plural,
-                              )}
-                            </div>
+                      {/* Weekend Morning, Daytime & Evening Breakdown */}
+                      {(satDay.countRaw > 0 || sunDay.countRaw > 0) && (
+                        <div class="trip-periods-block trip-periods-block--weekend">
+                          <div class="trip-periods-head">
+                            <h4 class="trip-periods-kicker">
+                              {focusedWeekendDay === 'sunday'
+                                ? 'Sunday'
+                                : 'Saturday'}{' '}
+                              by time of day
+                            </h4>
+                            <span class="trip-periods-note">
+                              Sat ({satDay.displayGrade}) · Sun (
+                              {sunDay.displayGrade})
+                            </span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                          <div class="trip-periods-grid trip-periods-grid--three">
+                            {weekendCards.map((cell) =>
+                              renderPeriodCard(
+                                weekendDay.departuresMod1440,
+                                cell,
+                              ),
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </details>
           )}

@@ -13,10 +13,6 @@
 //!   `load_transfer_graph`) indicates a schema-version mismatch whose exact error message has been
 //!   placed into `RESULT_BUF`.
 
-// Worker code must not panic on unexpected data: unwrap/expect are denied outside tests
-// (see clippy.toml).
-#![deny(clippy::unwrap_used, clippy::expect_used)]
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::slice;

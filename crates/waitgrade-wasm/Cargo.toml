@@ -7,8 +7,16 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+default = []
+ts = ["dep:ts-rs", "waitgrade-core/ts"]
+
 [dependencies]
 lru = "0.19"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ts-rs = { version = "12.0.1", optional = true }
 waitgrade-core = { path = "../waitgrade-core" }
+
+[lints]
+workspace = true

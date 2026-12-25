@@ -36,76 +36,40 @@ interface WasmExports extends WebAssembly.Exports {
   supported_transfer_graph_schema_version: () => number;
 }
 
+import type {StationImportanceMeta as WasmStationImportanceEntry} from './generated/core-types.js';
+import type {
+  EvaluateMultihopTripRequest as MultihopTripRequest,
+  HubRequestEntry as WasmHubShardInput,
+  MultihopFeedStopInput,
+  RawOdRequest as WasmRawOdRequest,
+  StationHubRequest as WasmStationHubRequest,
+  TripRequest as WasmTripRequest,
+  TripRequestEntry as WasmTripShardInput,
+} from './generated/wasm-requests.js';
+
 /** Origin or destination stop IDs belonging to one agency feed for multi-hop routing. */
-export interface MultihopFeedStopInput {
-  feedId: string;
-  stopIds: string[];
-}
+export type {MultihopFeedStopInput};
 
 /** Input parameters for cross-agency multi-hop evaluation via WASM Range-RAPTOR. */
-export interface MultihopTripRequest {
-  originCode?: string;
-  originSlug: string;
-  originName: string;
-  originFeedStops: MultihopFeedStopInput[];
-  destCode?: string;
-  destSlug: string;
-  destName: string;
-  destFeedStops: MultihopFeedStopInput[];
-  feedIds: string[];
-  transferRegions?: string[];
-}
+export type {MultihopTripRequest};
 
 /** Feed entry passed to `WasmShardEvaluator.evaluateTrip`. */
-export interface WasmTripShardInput {
-  feedId: string;
-  origStopIds: string[];
-  destStopIds: string[];
-}
+export type {WasmTripShardInput};
 
 /** Request payload for `WasmShardEvaluator.evaluateTrip`. */
-export interface WasmTripRequest {
-  originCode?: string;
-  originSlug: string;
-  originName: string;
-  destCode?: string;
-  destSlug: string;
-  destName: string;
-  shardEntries: WasmTripShardInput[];
-}
+export type {WasmTripRequest};
 
 /** Feed entry passed to `WasmShardEvaluator.evaluateStationHub`. */
-export interface WasmHubShardInput {
-  feedId: string;
-  stopIds: string[];
-}
+export type {WasmHubShardInput};
 
 /** Importance metadata for destination ranking in station hub synthesis. */
-export interface WasmStationImportanceEntry {
-  isFeatured?: boolean;
-  serviceCount: number;
-}
+export type {WasmStationImportanceEntry};
 
 /** Request payload for `WasmShardEvaluator.evaluateStationHub`. */
-export interface WasmStationHubRequest {
-  code?: string;
-  slug: string;
-  name: string;
-  location: string;
-  city?: string;
-  citySlug?: string;
-  shardEntries: WasmHubShardInput[];
-  stationImportance?: Record<string, WasmStationImportanceEntry>;
-  maxDestinations?: number;
-  transferUpgradeLimit?: number;
-}
+export type {WasmStationHubRequest};
 
 /** Request payload for `WasmShardEvaluator.evaluateRawOd`. */
-export interface WasmRawOdRequest {
-  feedId: string;
-  origRaw: string;
-  destRaw: string;
-}
+export type {WasmRawOdRequest};
 
 /** Normalizes a single stop ID or stop-ID list into a freshly allocated array for WASM payloads. */
 export function normalizeStopIdList(

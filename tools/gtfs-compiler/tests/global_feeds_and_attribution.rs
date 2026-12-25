@@ -3,7 +3,6 @@
 //! timezones, ADR 0013 reserved-intercity transfers, and FeedLicense/attribution threading.
 
 use std::collections::HashMap;
-use std::io::Cursor;
 
 use gtfs_compiler::assemble::{contains_mangled_non_ascii_run, title_case_if_all_caps};
 use gtfs_compiler::config::{FeedBrandingConfig, FeedDataConfig, FeedLicense};
@@ -15,20 +14,9 @@ use gtfs_compiler::id_buckets::{SlimFeedMetaEntryOut, META_MAX_BYTES};
 use gtfs_compiler::timezone::{iana_to_standard_offset_min, infer_tz_offset_from_coords};
 use waitgrade_core::types::{DefaultServiceClass, ModeCode, ServiceDates, TransferClass};
 
-fn build_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut cur = Cursor::new(Vec::new());
-    {
-        let mut zip = zip::ZipWriter::new(&mut cur);
-        let opts = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored);
-        for (name, body) in files {
-            zip.start_file(*name, opts).expect("start zip entry");
-            std::io::Write::write_all(&mut zip, body).expect("write zip entry");
-        }
-        zip.finish().expect("finish zip");
-    }
-    cur.into_inner()
-}
+mod fixture_support;
+
+use fixture_support::build_zip_bytes as build_zip;
 
 #[test]
 fn extended_gtfs_route_types_filter_correctly_under_rail_only() {

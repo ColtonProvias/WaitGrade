@@ -1,5 +1,6 @@
 //! Monotonicity guard and CUE/Cap'n Proto registry validation tests (ADR 0010 / ADR 0012).
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -12,14 +13,9 @@ use gtfs_compiler::registry::{
     EntityRegistry, RegistryRecord, REGISTRY_SCHEMA_VERSION,
 };
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf()
-}
+mod fixture_support;
+
+use fixture_support::repo_root;
 
 fn find_cue_bin() -> PathBuf {
     if let Ok(explicit) = std::env::var("CUE_BIN") {

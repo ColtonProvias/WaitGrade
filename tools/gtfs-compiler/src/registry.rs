@@ -18,6 +18,7 @@ use waitgrade_core::headway::round_to;
 use waitgrade_core::registry_io::{
     read_registry_capnp_with_version, write_registry_capnp, RegistryEntryRecord,
 };
+use waitgrade_core::service_lines::is_valid_coord;
 
 pub use waitgrade_core::registry_io::{
     AliasNamespace, EntityKind, RegistryAlias as EntityAlias, REGISTRY_SCHEMA_VERSION,
@@ -63,15 +64,6 @@ pub struct EntityRegistry {
     alias_index: HashMap<(EntityKind, AliasNamespace, String), String>,
     pub(crate) station_norm_names: HashMap<String, String>,
     pub(crate) station_feed_stops: HashMap<String, HashMap<String, Vec<String>>>,
-}
-
-#[inline]
-fn is_valid_coord(lat: f64, lon: f64) -> bool {
-    lat.is_finite()
-        && lon.is_finite()
-        && (-90.0..=90.0).contains(&lat)
-        && (-180.0..=180.0).contains(&lon)
-        && !(lat.abs() < 1e-6 && lon.abs() < 1e-6)
 }
 
 impl EntityRegistry {

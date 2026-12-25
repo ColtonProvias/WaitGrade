@@ -2,6 +2,10 @@ name: Setup Rust toolchain and cache
 description: Configures stable Rust toolchain with optional targets/components and Swatinem/rust-cache.
 
 inputs:
+  toolchain:
+    description: Rust toolchain channel or version
+    required: false
+    default: '1.100.0'
   targets:
     description: Comma-separated Rust compilation targets
     required: false
@@ -23,8 +27,9 @@ runs:
   using: composite
   steps:
     - name: Setup Rust toolchain
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@master
       with:
+        toolchain: ${{ inputs.toolchain }}
         targets: ${{ inputs.targets }}
         components: ${{ inputs.components }}
 

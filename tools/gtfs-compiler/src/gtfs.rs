@@ -818,8 +818,8 @@ impl GtfsFeed {
             };
         }
 
-        let min_all = *all_days.iter().min().unwrap();
-        let max_all = *all_days.iter().max().unwrap();
+        let min_all = all_days.iter().copied().min().unwrap_or(target_days);
+        let max_all = all_days.iter().copied().max().unwrap_or(target_days);
         let mut min_d = min_all.max(target_days - 45);
         let mut max_d = max_all.min(target_days + 90);
         if min_d > max_d {
@@ -931,7 +931,13 @@ impl GtfsFeed {
                     best_diff = diff;
                 }
             }
-            let chosen = best.unwrap();
+            let Some(chosen) = best else {
+                return RepresentativeDayInfo {
+                    date: target_iso_date.to_string(),
+                    trip_count: 0,
+                    services: HashSet::new(),
+                };
+            };
             RepresentativeDayInfo {
                 date: format_iso_days(chosen.days),
                 trip_count: chosen.trip_count,

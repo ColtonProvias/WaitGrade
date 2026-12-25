@@ -1,0 +1,91 @@
+---
+source: tools/gtfs-compiler/tests/golden_snapshots.rs
+expression: summary
+---
+{
+  "dates": {
+    "saturday": "2026-12-12",
+    "sunday": "2026-12-06",
+    "weekday": "2026-12-09"
+  },
+  "defaultMode": "RAIL",
+  "defaultServiceClass": "regional",
+  "feedId": "caltrain",
+  "routes": [
+    {
+      "id": "R_BRANCH",
+      "mode": "RAIL",
+      "shortName": "BR"
+    },
+    {
+      "id": "R_BUS",
+      "mode": "BUS",
+      "shortName": "B1"
+    },
+    {
+      "id": "R_EXP",
+      "mode": "RAIL",
+      "shortName": "E1"
+    },
+    {
+      "id": "R_MAIN",
+      "mode": "RAIL",
+      "shortName": "M1"
+    }
+  ],
+  "saturdayTrips": 13,
+  "stops": [
+    {
+      "id": "ALPHA",
+      "lat": 37.78,
+      "lon": -122.4,
+      "name": "Alpha Terminal",
+      "slug": "alpha"
+    },
+    {
+      "id": "BETA_A",
+      "lat": 37.76,
+      "lon": -122.41,
+      "name": "Beta Platform A",
+      "slug": "beta-a"
+    },
+    {
+      "id": "BETA_B",
+      "lat": 37.7602,
+      "lon": -122.4102,
+      "name": "Beta Platform B",
+      "slug": "beta-b"
+    },
+    {
+      "id": "BUS_ONLY",
+      "lat": 37.7,
+      "lon": -122.44,
+      "name": "Bus Stop",
+      "slug": "bus-only"
+    },
+    {
+      "id": "DELTA",
+      "lat": 37.75,
+      "lon": -122.45,
+      "name": "Delta Branch",
+      "slug": "delta"
+    },
+    {
+      "id": "GAMMA_NB",
+      "lat": 37.72,
+      "lon": -122.43,
+      "name": "Gamma Northbound",
+      "slug": "gamma-nb"
+    },
+    {
+      "id": "GAMMA_SB",
+      "lat": 37.7202,
+      "lon": -122.4302,
+      "name": "Gamma Southbound",
+      "slug": "gamma-sb"
+    }
+  ],
+  "sundayTrips": 13,
+  "transferClass": "gated-cross-agency",
+  "weekdayTrips": 110
+}

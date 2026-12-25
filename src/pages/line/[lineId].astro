@@ -1,7 +1,9 @@
 ---
-import {extractCivicLinksFromFeedMeta} from '../../core/civic.js';
+import {
+  buildSingleFeedCivicMeta,
+  extractCivicLinksFromFeedMeta,
+} from '../../core/civic.js';
 import {TIER_THRESHOLDS} from '../../core/tiers.js';
-import type {FeedMetaEntry} from '../../core/types.js';
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
@@ -83,62 +85,19 @@ const feedMetaEntry = report ? meta?.feedMeta?.[report.feedId] : undefined;
 const clientFeedMeta = report
   ? clientIndex?.feedMeta?.[report.feedId]
   : undefined;
-const civicFeedMeta: Record<string, FeedMetaEntry> | undefined = report
-  ? {
-      [report.feedId]: {
-        name:
-          feedMetaEntry?.name ??
-          clientFeedMeta?.name ??
-          feedEntry?.name ??
-          report.name,
-        agencyName:
-          feedMetaEntry?.agencyName ??
-          clientFeedMeta?.agencyName ??
-          feedEntry?.agencyName ??
-          report.agencyName,
-        dates:
-          feedMetaEntry?.dates ??
-          clientFeedMeta?.dates ??
-          feedEntry?.repDates ??
-          report.dates,
-        stopCount:
-          feedMetaEntry?.stopCount ??
-          clientFeedMeta?.stopCount ??
-          feedEntry?.stopCount ??
-          0,
-        tripCount:
-          feedMetaEntry?.tripCount ??
-          clientFeedMeta?.tripCount ??
-          feedEntry?.tripCount ??
-          0,
-        region:
-          feedMetaEntry?.region ??
-          clientFeedMeta?.region ??
-          feedEntry?.region ??
-          report.region,
-        mode:
-          feedMetaEntry?.mode ??
-          clientFeedMeta?.mode ??
-          feedEntry?.modes[0] ??
-          report.mode,
-        publicCommentUrl:
-          feedEntry?.publicCommentUrl ??
-          clientFeedMeta?.publicCommentUrl ??
-          feedMetaEntry?.publicCommentUrl,
-        publicCommentLabel:
-          feedEntry?.publicCommentLabel ??
-          clientFeedMeta?.publicCommentLabel ??
-          feedMetaEntry?.publicCommentLabel,
-        riderAdvocacyUrl:
-          feedEntry?.riderAdvocacyUrl ??
-          clientFeedMeta?.riderAdvocacyUrl ??
-          feedMetaEntry?.riderAdvocacyUrl,
-        riderAdvocacyLabel:
-          feedEntry?.riderAdvocacyLabel ??
-          clientFeedMeta?.riderAdvocacyLabel ??
-          feedMetaEntry?.riderAdvocacyLabel,
-      },
-    }
+const civicFeedMeta = report
+  ? buildSingleFeedCivicMeta({
+      feedId: report.feedId,
+      name: report.name,
+      agencyName: report.agencyName,
+      dates: report.dates,
+      region: report.region,
+      mode: report.mode,
+      fallbackStopCount: 0,
+      feedMetaEntry,
+      clientFeedMeta,
+      feedEntry,
+    })
   : undefined;
 const civicLinks = report
   ? extractCivicLinksFromFeedMeta([report.feedId], civicFeedMeta)

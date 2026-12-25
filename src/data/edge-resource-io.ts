@@ -8,6 +8,174 @@ const SAFE_REL_PATH_RE = /^[a-z0-9/_.-]+$/i;
 
 const bytesInFlight = new Map<string, Promise<Uint8Array | null>>();
 
+/** Minimal `zod/mini`-compatible schema interface for runtime JSON validation. */
+export interface MiniSchema {
+  safeParse: (v: unknown) => {success: boolean; error?: {issues: unknown[]}};
+}
+
+/** Validates raw JSON against a `zod/mini` schema, logging structured failures and returning `null`. */
+export function validateJson<T>(
+  path: string,
+  raw: unknown,
+  schema: MiniSchema,
+): T | null {
+  if (raw === null) {
+    return null;
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    logEdgeEvent('r2_json_validation_error', {
+      path,
+      issueCount: parsed.error?.issues.length ?? 0,
+    });
+    return null;
+  }
+  return raw as T;
+}
+
+/** Cached entry returned by singleton isolate loaders. */
+export interface SingletonCacheEntry<T> {
+  value: T;
+  loadedAt: number;
+}
+
+/** Singleton TTL + in-flight deduplicating loader with optional post-load hook and cache reset. */
+export interface SingletonLoader<T> {
+  load: (request: Request) => Promise<SingletonCacheEntry<T> | null>;
+  loadValue: (request: Request) => Promise<T | null>;
+  reset: () => void;
+}
+
+/** Creates an isolate-cached singleton JSON loader backed by R2/Static Assets with `zod/mini` validation. */
+export function createSingletonLoader<T>(
+  path: string,
+  schema: MiniSchema,
+  opts?: {onLoad?: (value: T) => void},
+): SingletonLoader<T> {
+  let cached: (SingletonCacheEntry<T> & {expiresAt: number}) | null = null;
+  let inFlight: Promise<SingletonCacheEntry<T> | null> | null = null;
+
+  const load = async (
+    request: Request,
+  ): Promise<SingletonCacheEntry<T> | null> => {
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) {
+      return cached;
+    }
+    if (inFlight) {
+      return inFlight;
+    }
+    inFlight = (async () => {
+      const value = validateJson<T>(
+        path,
+        await loadEdgeJson<unknown>(request, path),
+        schema,
+      );
+      if (!value) {
+        return null;
+      }
+      const loadedAt = Date.now();
+      opts?.onLoad?.(value);
+      cached = {value, expiresAt: loadedAt + ISOLATE_TTL_MS, loadedAt};
+      return cached;
+    })().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  };
+
+  return {
+    load,
+    loadValue: async (request: Request) => (await load(request))?.value ?? null,
+    reset: () => {
+      cached = null;
+      inFlight = null;
+    },
+  };
+}
+
+/** Keyed TTL + optional LRU + in-flight deduplicating JSON loader. */
+export interface KeyedLoader<T> {
+  load: (request: Request, rawKey: string) => Promise<T | null>;
+  clear: () => void;
+  reset: () => void;
+}
+
+/** Creates an isolate-cached keyed JSON loader with optional key validation and LRU eviction. */
+export function createKeyedLoader<T>(opts: {
+  pathForKey: (key: string) => string;
+  schema: MiniSchema;
+  validateKey: (key: string) => boolean;
+  maxEntries?: number;
+}): KeyedLoader<T> {
+  const cached = new Map<string, {value: T; expiresAt: number}>();
+  const inFlight = new Map<string, Promise<T | null>>();
+
+  const touch = (key: string, value: T): void => {
+    cached.delete(key);
+    cached.set(key, {value, expiresAt: Date.now() + ISOLATE_TTL_MS});
+    if (opts.maxEntries !== undefined) {
+      while (cached.size > opts.maxEntries) {
+        const oldest = cached.keys().next().value;
+        if (oldest === undefined) {
+          break;
+        }
+        cached.delete(oldest);
+      }
+    }
+  };
+
+  const load = async (request: Request, rawKey: string): Promise<T | null> => {
+    const key = rawKey.trim().toLowerCase();
+    if (!opts.validateKey(key)) {
+      return null;
+    }
+    const now = Date.now();
+    const hit = cached.get(key);
+    if (hit && hit.expiresAt > now) {
+      if (opts.maxEntries !== undefined) {
+        cached.delete(key);
+        cached.set(key, hit);
+      }
+      return hit.value;
+    }
+    const pending = inFlight.get(key);
+    if (pending) {
+      return pending;
+    }
+    const path = opts.pathForKey(key);
+    const promise = (async () => {
+      const value = validateJson<T>(
+        path,
+        await loadEdgeJson<unknown>(request, path),
+        opts.schema,
+      );
+      if (!value) {
+        return null;
+      }
+      touch(key, value);
+      return value;
+    })().finally(() => {
+      if (inFlight.get(key) === promise) {
+        inFlight.delete(key);
+      }
+    });
+    inFlight.set(key, promise);
+    return promise;
+  };
+
+  return {
+    load,
+    clear: () => {
+      cached.clear();
+    },
+    reset: () => {
+      cached.clear();
+      inFlight.clear();
+    },
+  };
+}
+
 function isSafeDataRelPath(cleanRel: string): boolean {
   if (!cleanRel || cleanRel.length > 256) {
     return false;

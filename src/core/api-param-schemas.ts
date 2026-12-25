@@ -1,17 +1,9 @@
 import {z} from 'zod/mini';
 
+import {hasControlChar} from './stations-search.js';
+
 const MAX_PARAM_LEN = 128;
 const SLUG_RE = /^[a-z0-9-]+$/;
-
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-}
 
 function safeDecode(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') {

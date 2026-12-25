@@ -71,6 +71,7 @@ jobs:
       - name: Setup Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
+          toolchain: '1.100.0'
           targets: wasm32-unknown-unknown
           shared-key: ci-build
 
@@ -83,6 +84,12 @@ jobs:
         run: |
           npm run build:wasm
           npm run wasm:check
+
+      - name: Check WASM and ts-rs generated bindings for drift
+        run: |
+          npm run ts:gen
+          git diff --exit-code -- src/core/wasm/waitgrade_wasm.wasm src/core/generated/
+          test -z "$(git status --porcelain -- src/core/generated/)"
 
       - name: Build gtfs-compiler release binary & verify mini GTFS fixture
         run: |

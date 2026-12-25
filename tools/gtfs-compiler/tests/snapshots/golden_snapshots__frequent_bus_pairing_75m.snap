@@ -1,0 +1,25 @@
+---
+source: tools/gtfs-compiler/tests/golden_snapshots.rs
+expression: snapshot
+---
+{
+  "pairedCount": 2,
+  "stopParents": [
+    [
+      "N1",
+      ""
+    ],
+    [
+      "N2",
+      ""
+    ],
+    [
+      "S1",
+      ""
+    ],
+    [
+      "S2",
+      ""
+    ]
+  ]
+}

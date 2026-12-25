@@ -110,6 +110,15 @@ describe('search helpers', () => {
     expect(normalizeSearchText('Times Sq–42 St')).toBe('times sq 42 st');
   });
 
+  it('preserves Japanese/CJK and accented European characters', () => {
+    expect(normalizeSearchText('東京駅')).toBe('東京駅');
+    expect(normalizeSearchText('新大阪・Shinkansen')).toBe('新大阪 shinkansen');
+    expect(normalizeSearchText('Gare de Lyon — Café')).toBe(
+      'gare de lyon cafe',
+    );
+    expect(normalizeSearchText('München Hbf')).toBe('munchen hbf');
+  });
+
   it('expands transit token synonyms and ordinals', () => {
     expect(expandTokenSynonyms('Square')).toContain('sq');
     expect(expandTokenSynonyms('st')).toContain('street');
