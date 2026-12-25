@@ -21,19 +21,21 @@ const lookupTrips = index.featuredTrips.map((t) => ({
   description="Find fixed-route rail, metro, light rail, BRT, and ferry stations near any neighborhood, ZIP code, or landmark with straight-line distance and WaitGrade frequency grades."
   activeNav="none"
 >
-  <div class="container-wide page-main">
-    <nav class="crumb" aria-label="Breadcrumb">
-      <a href="/">Home</a>
-      <span aria-hidden="true">›</span>
-      <span aria-current="page">Near Me</span>
-    </nav>
+  <div class="page-wrap">
+    <div class="container-wide">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">Near Me</span>
+      </nav>
 
-    <NearExplorer
-      client:load
-      stations={featuredStations}
-      trips={lookupTrips}
-      feedGraph={index.feedGraph}
-      feedMeta={index.feedMeta}
-    />
+      <NearExplorer
+        client:load
+        stations={featuredStations}
+        trips={lookupTrips}
+        feedGraph={index.feedGraph}
+        feedMeta={index.feedMeta}
+      />
+    </div>
   </div>
 </BaseLayout>
