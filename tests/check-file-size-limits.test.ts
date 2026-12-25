@@ -2,11 +2,16 @@
  * @fileoverview Unit tests for the cross-language file-size cap checker.
  */
 
+import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {
   countCodeLines,
   evaluateCaps,
   getNonEslintLimit,
+  listRepoFiles,
   tightenCaps,
 } from '../scripts/check-file-size-limits.js';
 
@@ -144,5 +149,32 @@ describe('tightenCaps', () => {
     expect(res.errors).toHaveLength(2);
     expect(res.manifest.eslint['src/a.ts']).toBe(400);
     expect(res.manifest.nonEslint['src/c.rs']).toBe(600);
+  });
+});
+
+describe('listRepoFiles', () => {
+  it('lists tracked and untracked files, skipping ignored and deleted ones', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'size-caps-repo-'));
+    try {
+      const write = (file: string, text = 'x\n') =>
+        fs.writeFileSync(path.join(dir, file), text);
+      execFileSync('git', ['init', '-q'], {cwd: dir});
+      write('.gitignore', 'ignored.rs\n');
+      write('tracked.rs');
+      write('deleted.rs');
+      execFileSync('git', ['add', '.gitignore', 'tracked.rs', 'deleted.rs'], {
+        cwd: dir,
+      });
+      fs.rmSync(path.join(dir, 'deleted.rs'));
+      write('untracked.rs');
+      write('ignored.rs');
+      expect(listRepoFiles(dir).sort()).toEqual([
+        '.gitignore',
+        'tracked.rs',
+        'untracked.rs',
+      ]);
+    } finally {
+      fs.rmSync(dir, {recursive: true, force: true});
+    }
   });
 });
