@@ -17,57 +17,62 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
-    name: Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)
+  lint:
+    name: Lint, Typecheck & License Checks
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Reject catch-all filenames
-        run: |
-          if MATCHES=$(git ls-files | grep -iE '(^|/)(utils?|helpers?|common|misc|shared)(\.[^/]+)?$'); then
-            echo "::error::Catch-all filenames are disallowed. Rename each file below to a domain-specific name matching what it owns:"
-            printf '%s\n' "$MATCHES"
-            exit 1
-          fi
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
+      - name: Generate Cloudflare Worker types
+        run: npm run cf-typegen
+
+      - name: Run style, filename & lint checks
+        run: npm run lint
+
+      - name: Run Python lint (Ruff)
+        uses: astral-sh/ruff-action@v4.1.0
         with:
-          node-version: '22'
-          cache: npm
+          args: 'check'
+          src: 'tests scripts'
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Run Python format check (Ruff)
+        uses: astral-sh/ruff-action@v4.1.0
+        with:
+          args: 'format --check'
+          src: 'tests scripts'
 
-      - name: Install Cap'n Proto & CUE v0.18.0
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends capnproto
-          mkdir -p "$HOME/.local/bin"
-          curl -fsSL https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz \
-            | tar -xz -C "$HOME/.local/bin" cue
-          chmod +x "$HOME/.local/bin/cue"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Run typecheck (Astro + TypeScript)
+        run: npm run typecheck
 
-      - name: Setup Rust toolchain (for waitgrade-wasm & workspace tests)
-        uses: dtolnay/rust-toolchain@stable
+      - name: Check Rust dependency licenses (cargo-deny)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
+
+  build-data:
+    name: Build WASM, Data Shards & Worker Bundle
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Setup CUE and Cap'n Proto
+        uses: ./.github/actions/setup-cue-capnp
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
         with:
           targets: wasm32-unknown-unknown
-          components: rustfmt, clippy
-
-      - name: Cache Cargo dependencies
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: cargo-ci-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/**', 'tools/gtfs-compiler/**', 'schemas/**') }}
-          restore-keys: |
-            cargo-ci-${{ runner.os }}-
+          shared-key: ci-build
 
       - name: Validate CUE configuration & Cap'n Proto schemas
         run: |
@@ -77,14 +82,7 @@ jobs:
       - name: Build fresh waitgrade-wasm binary from Rust workspace
         run: |
           npm run build:wasm
-          node -e '
-            const fs = require("node:fs");
-            const wasm = fs.readFileSync("src/core/wasm/waitgrade_wasm.wasm");
-            if (wasm.length < 100000 || wasm.subarray(0, 4).toString("hex") !== "0061736d") {
-              throw new Error("Invalid waitgrade_wasm.wasm binary");
-            }
-            console.log("Built fresh waitgrade_wasm.wasm (" + wasm.length + " bytes).");
-          '
+          npm run wasm:check
 
       - name: Build gtfs-compiler release binary & verify mini GTFS fixture
         run: |
@@ -96,30 +94,7 @@ jobs:
         id: live_manifest
         env:
           WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
-        run: |
-          MANIFEST_FILE=$(mktemp)
-          trap 'rm -f "$MANIFEST_FILE"' EXIT
-          is_valid_manifest() {
-            [ -s "$1" ] && node -e '
-              const fs = require("node:fs");
-              const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-              if (!d || typeof d.files !== "object" || d.files === null) process.exit(1);
-            ' "$1" 2>/dev/null
-          }
-          DATA_URL="https://waitgrade.org/data/v1"
-          curl -fsSL "https://waitgrade.org/data/v1/manifest.json" -o "$MANIFEST_FILE" 2>/dev/null || : > "$MANIFEST_FILE"
-          if ! is_valid_manifest "$MANIFEST_FILE"; then
-            DATA_URL="${WORKERS_DEV_URL}/data/v1"
-            curl -fsSL "${DATA_URL}/manifest.json" -o "$MANIFEST_FILE" 2>/dev/null || : > "$MANIFEST_FILE"
-          fi
-          if is_valid_manifest "$MANIFEST_FILE"; then
-            SHA=$(sha256sum "$MANIFEST_FILE" | awk '{print $1}')
-          else
-            DATA_URL="${WORKERS_DEV_URL}/data/v1"
-            SHA="seed"
-          fi
-          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
-          echo "data_url=${DATA_URL}" >> "$GITHUB_OUTPUT"
+        run: npm run ci:live-manifest
 
       - name: Cache public/data/v1 snapshots
         if: github.event_name != 'pull_request'
@@ -138,15 +113,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: |
-          if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            npm run pull:data -- --r2 || npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}" || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
-          else
-            npm run pull:data -- --url "${{ steps.live_manifest.outputs.data_url }}" || npm run pull:data -- --url "${WORKERS_DEV_URL}/data/v1"
-          fi
-          if [ ! -f public/data/v1/registry.capnp.bin ]; then
-            echo "[ci] Bootstrapping initial public/data/v1/registry.capnp.bin from pinned fixture seed."
-            tar -xzf tests/fixtures/ci-snapshots.tar.gz -C public/data/v1 registry.capnp.bin
-          fi
+          npm run pull:baseline -- --data-url "${{ steps.live_manifest.outputs.data_url }}"
           npm run refresh:gtfs -- --only-missing
           npm run compile:shards
           npm run publish:r2 -- --dry-run
@@ -157,7 +124,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: public/data/v1
-          key: v1-pinned-fixtures-${{ hashFiles('tests/fixtures/ci-snapshots.lock.json', 'tests/fixtures/ci-snapshots.tar.gz', 'config/**', 'tools/gtfs-compiler/**', 'crates/**', 'schemas/**') }}
+          key: v1-pinned-fixtures-${{ hashFiles('tests/fixtures/ci-snapshots.lock.json', 'tests/fixtures/ci-snapshots.tar.gz', 'config/**', 'tools/gtfs-compiler/**', 'crates/**', 'schemas/**', 'scripts/compile-gtfs.ts', 'scripts/build-geo-gazetteer.ts', 'scripts/load-config.ts', 'scripts/changelog-*.ts') }}
 
       - name: Pull pinned fixtures & compile Cap'n Proto v2 shards
         if: github.event_name == 'pull_request'
@@ -166,47 +133,12 @@ jobs:
         run: |
           if [ "${{ steps.pinned_fixtures_cache.outputs.cache-hit }}" != "true" ]; then
             npm run pull:fixtures
+            npm run compile:shards
           fi
-          npm run compile:shards
           npm run publish:r2 -- --dry-run
-
-      - name: Run Cargo workspace & live-snapshot parity tests
-        env:
-          CI: 'true'
-          WAITGRADE_REQUIRE_SNAPSHOTS: '1'
-        run: cargo test --workspace
 
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
-
-      - name: Run style & lint checks
-        run: npm run lint
-
-      - name: Run Rust format & lint checks (rustfmt + clippy)
-        run: npm run lint:rs
-
-      - name: Check Rust dependency licenses (cargo-deny)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check licenses
-
-      - name: Run Python lint (Ruff)
-        uses: astral-sh/ruff-action@v4.1.0
-        with:
-          args: 'check'
-          src: 'tests scripts'
-
-      - name: Run Python format check (Ruff)
-        uses: astral-sh/ruff-action@v4.1.0
-        with:
-          args: 'format --check'
-          src: 'tests scripts'
-
-      - name: Run typecheck (Astro + TypeScript)
-        run: npm run typecheck
-
-      - name: Run Vitest unit, CUE, WASM, sync & shard suites
-        run: npm test
 
       - name: Build static assets & Worker bundle
         run: npm run build
@@ -215,405 +147,20 @@ jobs:
         env:
           CF_SEND_TELEMETRY: 'false'
         run: |
-          node -e '
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const {execFileSync} = require("node:child_process");
-            const workerDir = ".cloudflare/output/v1/workers/default";
-            const assetsDir = path.join(workerDir, "assets");
-            const bundleDir = path.join(workerDir, "bundle");
-            const workerCfgPath = path.join(workerDir, "worker.config.json");
-            const wc = JSON.parse(fs.readFileSync(workerCfgPath, "utf8"));
-            if (wc.name !== "waitgrade-web") {
-              throw new Error("Expected worker name waitgrade-web in " + workerCfgPath);
-            }
-            if (wc.workersDev !== true) {
-              throw new Error("Expected workersDev === true in " + workerCfgPath);
-            }
-            if (wc.cache?.enabled !== true) {
-              throw new Error("Expected cache.enabled === true in " + workerCfgPath);
-            }
-            if (
-              wc.observability?.enabled !== true ||
-              wc.observability?.logs?.enabled !== true ||
-              wc.observability?.traces?.enabled !== true
-            ) {
-              throw new Error("Expected observability logs & traces enabled in " + workerCfgPath);
-            }
-            const kvBindings = Object.entries(wc.env || {}).filter(([, b]) => b && b.type === "kv");
-            if (kvBindings.length !== 0) {
-              throw new Error("Expected zero KV bindings for asset-first architecture");
-            }
-            if (wc.env?.ASSETS?.type !== "assets") {
-              throw new Error("Missing ASSETS binding in " + workerCfgPath);
-            }
-            if (wc.assets?.runWorkerFirst === true || wc.assets?.run_worker_first === true) {
-              throw new Error("Global runWorkerFirst must not be enabled");
-            }
-            if (wc.env?.DATA_BUCKET?.type !== "r2" || wc.env?.DATA_BUCKET?.name !== "waitgrade-snapshots") {
-              throw new Error("Missing R2 binding DATA_BUCKET -> waitgrade-snapshots in " + workerCfgPath);
-            }
-            const customDomains = new Set(
-              (wc.domains || [])
-                .map((d) => (typeof d === "string" ? d : d && typeof d === "object" ? d.hostname : null))
-                .filter(Boolean),
-            );
-            for (const host of ["waitgrade.org", "www.waitgrade.org"]) {
-              if (!customDomains.has(host)) {
-                throw new Error("Missing custom domain in " + workerCfgPath + ": " + host);
-              }
-            }
-            for (const rel of [
-              "_headers",
-              "_redirects",
-              "robots.txt",
-              "sitemap.xml",
-              "index.html",
-              "agencies/index.html",
-              "about/index.html",
-              "methodology/index.html",
-              "terms/index.html",
-              "spec/index.html",
-              "design/index.html",
-              "explore/index.html",
-              "data/v1/index.json",
-              "data/v1/client-index.json",
-              "data/v1/geo/index.json",
-              "data/v1/agencies.json",
-              "data/v1/agencies/caltrain.json",
-              "data/v1/lines/caltrain/mainline.json",
-              "data/v1/locations/usoak.json",
-              "data/v1/changelog.json",
-              "data/v1/feed-routes.json",
-              "data/v1/manifest.json",
-              "data/v1/meta.json",
-              "data/v1/registry.capnp.bin",
-              "data/v1/transfers/bay-area.capnp.bin",
-              "data/v1/transfers/cross-region.capnp.bin"
-            ]) {
-              const p = path.join(assetsDir, rel);
-              if (!fs.existsSync(p)) throw new Error("Missing built asset: " + p);
-            }
-            const dataRoot = path.join(assetsDir, "data/v1");
-            const changelogStat = fs.statSync(path.join(dataRoot, "changelog.json"));
-            if (changelogStat.size >= 100 * 1024) {
-              throw new Error("changelog.json exceeds 100 KB limit: " + changelogStat.size);
-            }
-            const changelog = JSON.parse(fs.readFileSync(path.join(dataRoot, "changelog.json"), "utf8"));
-            if (changelog.schemaVersion !== 1 || !Array.isArray(changelog.days)) {
-              throw new Error("Invalid changelog.json schema");
-            }
-            for (const shadowedRel of [
-              "changes/index.html",
-              "changes.xml",
-              "location/usoak/index.html",
-            ]) {
-              const shadowedPath = path.join(assetsDir, shadowedRel);
-              if (fs.existsSync(shadowedPath)) {
-                throw new Error("Dynamic SSR route shadowed by static asset: " + shadowedPath);
-              }
-            }
-            const cfg = JSON.parse(
-              execFileSync("cue", ["export", "./config", "-e", "exportedConfig", "--out", "json"], {
-                encoding: "utf8",
-                maxBuffer: 10 * 1024 * 1024,
-              }),
-            );
-            const expectedFeeds = Array.isArray(cfg.feeds) ? cfg.feeds.length : 0;
-            const expectedCurated = Array.isArray(cfg.curated) ? cfg.curated.length : 0;
-            const expectedRegions = cfg.regionMeta ? Object.keys(cfg.regionMeta).length : 0;
-            if (expectedFeeds <= 0 || expectedCurated < 0 || expectedRegions <= 0) {
-              throw new Error("Expected positive feeds/regions and non-negative curated count in exported CUE config");
-            }
-            const agencies = JSON.parse(fs.readFileSync(path.join(dataRoot, "agencies.json"), "utf8"));
-            if (!Array.isArray(agencies.feeds) || agencies.feeds.length !== expectedFeeds) {
-              throw new Error("Expected " + expectedFeeds + " feeds in agencies.json, found " + (agencies.feeds || []).length);
-            }
-            if (!Array.isArray(agencies.curated) || agencies.curated.length !== expectedCurated) {
-              throw new Error("Expected " + expectedCurated + " curated benchmark(s) in agencies.json");
-            }
-            if (!Array.isArray(agencies.regions) || agencies.regions.length !== expectedRegions) {
-              throw new Error("Expected " + expectedRegions + " regions in agencies.json");
-            }
-            for (const c of cfg.curated || []) {
-              if (fs.existsSync(path.join(dataRoot, "agencies", c.id + ".json"))) {
-                throw new Error("Unexpected curated agency report JSON: " + c.id);
-              }
-              if (fs.existsSync(path.join(dataRoot, "lines", c.id))) {
-                throw new Error("Unexpected curated line reports directory: " + c.id);
-              }
-            }
-            const feedsDir = path.join(dataRoot, "feeds");
-            for (const entry of fs.readdirSync(feedsDir)) {
-              if (entry.endsWith(".schedule.json")) {
-                throw new Error("Unexpected legacy JSON schedule shard present: " + entry);
-              }
-            }
-            if (fs.existsSync(path.join(dataRoot, "transfers.json"))) {
-              throw new Error("Unexpected legacy transfers.json present");
-            }
-            if (fs.existsSync(path.join(dataRoot, "transfers.capnp.bin"))) {
-              throw new Error("Unexpected monolithic transfers.capnp.bin present");
-            }
-            const index = JSON.parse(fs.readFileSync(path.join(dataRoot, "index.json"), "utf8"));
-            const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot, "manifest.json"), "utf8"));
-            const sitemapXml = fs.readFileSync(path.join(assetsDir, "sitemap.xml"), "utf8");
-            if (!sitemapXml.includes("<urlset") || !sitemapXml.includes("</urlset>")) {
-              throw new Error("Invalid XML in sitemap.xml");
-            }
-            const featuredTripSet = new Set(
-              (index.featuredTrips || []).map((ft) => "/trip/" + encodeURIComponent(ft.originSlug) + "/" + encodeURIComponent(ft.destSlug)),
-            );
-            const sitemapTripMatches = Array.from(sitemapXml.matchAll(/<loc>https:\/\/waitgrade\.org(\/trip\/[^<]+)<\/loc>/g), (m) => m[1]);
-            for (const tp of sitemapTripMatches) {
-              if (!featuredTripSet.has(tp)) {
-                throw new Error("Non-featured trip URL in sitemap.xml: " + tp);
-              }
-            }
-            if (sitemapTripMatches.length !== featuredTripSet.size) {
-              throw new Error("Expected " + featuredTripSet.size + " featuredTrips in sitemap.xml, found " + sitemapTripMatches.length);
-            }
-            const clientIdxPath = path.join(dataRoot, "client-index.json");
-            if (fs.statSync(clientIdxPath).size > 500 * 1024) {
-              throw new Error("client-index.json exceeds 500 KB cap: " + fs.statSync(clientIdxPath).size);
-            }
-            if (!manifest.files || !manifest.files["client-index.json"]) {
-              throw new Error("Missing manifest entry for client-index.json");
-            }
-            const clientIdx = JSON.parse(fs.readFileSync(clientIdxPath, "utf8"));
-            if (clientIdx.totalStationCount !== (index.stations || []).length) {
-              throw new Error("client-index totalStationCount mismatch");
-            }
-            for (const st of clientIdx.stations || []) {
-              if ("feedStops" in st) {
-                throw new Error("Unexpected feedStops in client-index.json station: " + st.slug);
-              }
-            }
-            for (const [regId, meta] of Object.entries(clientIdx.regions || {})) {
-              const rel = meta.searchFile;
-              const diskPath = path.join(dataRoot, rel);
-              if (!fs.existsSync(diskPath)) {
-                throw new Error("Missing region search file: " + diskPath);
-              }
-              if (fs.statSync(diskPath).size > 8 * 1024 * 1024) {
-                throw new Error("Region search file exceeds 8 MB cap: " + diskPath);
-              }
-              if (!manifest.files[rel]) {
-                throw new Error("Missing manifest entry for region search file: " + rel);
-              }
-              const regData = JSON.parse(fs.readFileSync(diskPath, "utf8"));
-              if (regData.region !== regId || !Array.isArray(regData.stations) || regData.stations.length !== meta.stationCount) {
-                throw new Error("Invalid region search payload: " + diskPath);
-              }
-              for (const st of regData.stations) {
-                if ("feedStops" in st) {
-                  throw new Error("Unexpected feedStops in " + rel + " station: " + st.slug);
-                }
-              }
-            }
-            const entityIdxPath = path.join(dataRoot, "entity-index.json");
-            if (!fs.existsSync(entityIdxPath)) {
-              throw new Error("Missing entity-index.json: " + entityIdxPath);
-            }
-            if (!manifest.files["entity-index.json"]) {
-              throw new Error("Missing manifest entry for entity-index.json");
-            }
-            const entityIdx = JSON.parse(fs.readFileSync(entityIdxPath, "utf8"));
-            if (entityIdx.schemaVersion !== 1 || Object.keys(entityIdx.agencies || {}).length === 0 || Object.keys(entityIdx.lines || {}).length === 0) {
-              throw new Error("Invalid entity-index.json payload");
-            }
-            const registryBinPath = path.join(dataRoot, "registry.capnp.bin");
-            if (!fs.existsSync(registryBinPath) || fs.statSync(registryBinPath).size === 0) {
-              throw new Error("Missing or empty registry.capnp.bin: " + registryBinPath);
-            }
-            if (!manifest.files || !manifest.files["registry.capnp.bin"]) {
-              throw new Error("Missing manifest entry for registry.capnp.bin");
-            }
-            const metaPath = path.join(dataRoot, "meta.json");
-            const metaStat = fs.statSync(metaPath);
-            if (metaStat.size >= 50 * 1024) {
-              throw new Error("meta.json exceeds 50 KB cap: " + metaStat.size);
-            }
-            if (!manifest.files["meta.json"]) {
-              throw new Error("Missing manifest entry for meta.json");
-            }
-            const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-            if (meta.schemaVersion !== 3 || meta.idBucketCount !== 64) {
-              throw new Error("Invalid meta.json schemaVersion or idBucketCount");
-            }
-            if (!Array.isArray(meta.transferRegions) || meta.transferRegions.length === 0) {
-              throw new Error("Missing transferRegions array in meta.json");
-            }
-            for (const tr of meta.transferRegions) {
-              const trRel = "transfers/" + tr + ".capnp.bin";
-              const trPath = path.join(dataRoot, trRel);
-              if (!fs.existsSync(trPath) || fs.statSync(trPath).size === 0) {
-                throw new Error("Missing or empty regional transfer file: " + trPath);
-              }
-              if (!manifest.files[trRel]) {
-                throw new Error("Missing manifest entry for regional transfer file: " + trRel);
-              }
-            }
-            if (!manifest.files["locations/usoak.json"]) {
-              throw new Error("Missing manifest entry for locations/usoak.json");
-            }
-            if (fs.existsSync(path.join(dataRoot, "locations/usamr.json"))) {
-              throw new Error("Unexpected omitted location JSON: locations/usamr.json");
-            }
-            for (let b = 0; b < 64; b++) {
-              const bucketRel = "ids/" + b.toString(16).padStart(2, "0") + ".json";
-              const bucketPath = path.join(dataRoot, bucketRel);
-              if (!fs.existsSync(bucketPath)) {
-                throw new Error("Missing partitioned ID bucket: " + bucketPath);
-              }
-              if (!manifest.files[bucketRel]) {
-                throw new Error("Missing manifest entry for ID bucket: " + bucketRel);
-              }
-            }
-            const geoIdxPath = path.join(dataRoot, "geo/index.json");
-            if (fs.statSync(geoIdxPath).size > 50 * 1024) {
-              throw new Error("geo/index.json exceeds 50 KB cap: " + fs.statSync(geoIdxPath).size);
-            }
-            if (!manifest.files["geo/index.json"]) {
-              throw new Error("Missing manifest entry for geo/index.json");
-            }
-            const geoIdx = JSON.parse(fs.readFileSync(geoIdxPath, "utf8"));
-            for (const [regId, meta] of Object.entries(geoIdx.regions || {})) {
-              const stopsRel = meta.stopsFile;
-              const stopsPath = path.join(dataRoot, stopsRel);
-              if (!fs.existsSync(stopsPath)) {
-                throw new Error("Missing geo stops file: " + stopsPath);
-              }
-              if (fs.statSync(stopsPath).size > 2 * 1024 * 1024) {
-                throw new Error("Geo stops file exceeds 2 MB cap: " + stopsPath);
-              }
-              if (!manifest.files[stopsRel]) {
-                throw new Error("Missing manifest entry for geo stops file: " + stopsRel);
-              }
-              const stopsData = JSON.parse(fs.readFileSync(stopsPath, "utf8"));
-              if (stopsData.region !== regId || !Array.isArray(stopsData.stops) || stopsData.stops.length !== meta.stopCount) {
-                throw new Error("Invalid geo stops payload: " + stopsPath);
-              }
-              for (const st of stopsData.stops) {
-                if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon) || (Math.abs(st.lat) < 1e-6 && Math.abs(st.lon) < 1e-6)) {
-                  throw new Error("Invalid stop coordinates in " + stopsRel + ": " + st.slug);
-                }
-                if ("feedStops" in st || "walkMin" in st || "walkMinutes" in st) {
-                  throw new Error("Forbidden field in " + stopsRel + ": " + st.slug);
-                }
-                if ((st.wdHEff !== undefined && !Number.isFinite(st.wdHEff)) || (st.weHEff !== undefined && !Number.isFinite(st.weHEff))) {
-                  throw new Error("Non-finite wdHEff/weHEff in " + stopsRel + ": " + st.slug);
-                }
-              }
-              const placesRel = meta.placesFile;
-              const placesPath = path.join(dataRoot, placesRel);
-              if (!fs.existsSync(placesPath)) {
-                throw new Error("Missing geo places file: " + placesPath);
-              }
-              if (fs.statSync(placesPath).size > 150 * 1024) {
-                throw new Error("Geo places file exceeds 150 KB cap: " + placesPath);
-              }
-              if (!manifest.files[placesRel]) {
-                throw new Error("Missing manifest entry for geo places file: " + placesRel);
-              }
-              const placesData = JSON.parse(fs.readFileSync(placesPath, "utf8"));
-              if (placesData.region !== regId || !Array.isArray(placesData.places) || placesData.places.length === 0) {
-                throw new Error("Invalid geo places payload: " + placesPath);
-              }
-              for (const pl of placesData.places) {
-                if (!Number.isFinite(pl.lat) || !Number.isFinite(pl.lon)) {
-                  throw new Error("Invalid place coords in " + placesRel + ": " + pl.key);
-                }
-              }
-            }
-            const feedIds = Object.keys(index.feedMeta || {});
-            if (feedIds.length < expectedFeeds) {
-              throw new Error("Expected at least " + expectedFeeds + " feeds in index.feedMeta, found " + feedIds.length);
-            }
-            let totalLineReports = 0;
-            for (const fid of feedIds) {
-              const rel = "feeds/" + fid + ".schedule.capnp.bin";
-              const diskPath = path.join(dataRoot, rel);
-              if (!fs.existsSync(diskPath)) {
-                throw new Error("Missing built Cap\x27n Proto shard: " + diskPath);
-              }
-              if (!manifest.files || !manifest.files[rel]) {
-                throw new Error("Missing manifest entry for Cap\x27n Proto shard: " + rel);
-              }
-              const agRel = "agencies/" + fid + ".json";
-              const agPath = path.join(dataRoot, agRel);
-              if (!fs.existsSync(agPath)) {
-                throw new Error("Missing agency report JSON: " + agPath);
-              }
-              if (fs.statSync(agPath).size > 500 * 1024) {
-                throw new Error("Agency report exceeds 500 KB cap: " + agPath);
-              }
-              if (!manifest.files[agRel]) {
-                throw new Error("Missing manifest entry for agency report: " + agRel);
-              }
-              const ag = JSON.parse(fs.readFileSync(agPath, "utf8"));
-              if (ag.feedId !== fid || !Array.isArray(ag.lines) || ag.lines.length === 0) {
-                throw new Error("Invalid agency report payload: " + agPath);
-              }
-              for (const line of ag.lines) {
-                const lnRel = "lines/" + fid + "/" + line.lineSlug + ".json";
-                const lnPath = path.join(dataRoot, lnRel);
-                if (!fs.existsSync(lnPath)) {
-                  throw new Error("Missing line report JSON: " + lnPath);
-                }
-                if (fs.statSync(lnPath).size > 120 * 1024) {
-                  throw new Error("Line report exceeds 120 KB cap: " + lnPath);
-                }
-                if (!manifest.files[lnRel]) {
-                  throw new Error("Missing manifest entry for line report: " + lnRel);
-                }
-                const ln = JSON.parse(fs.readFileSync(lnPath, "utf8"));
-                if (ln.lineSlug !== line.lineSlug || !Array.isArray(ln.stops)) {
-                  throw new Error("Invalid line report payload: " + lnPath);
-                }
-                totalLineReports++;
-              }
-            }
-            let foundWasm = false;
-            const walkBundle = (dir) => {
-              for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
-                const full = path.join(dir, e.name);
-                if (e.isDirectory()) walkBundle(full);
-                else if (e.name.endsWith(".wasm") && e.name.includes("waitgrade_wasm")) foundWasm = true;
-              }
-            };
-            walkBundle(bundleDir);
-            if (!foundWasm) throw new Error("Missing waitgrade_wasm*.wasm bundle in " + bundleDir);
-            const hasManifestWasm = Object.entries(wc.manifest?.modules || {}).some(
-              ([k, v]) => k.endsWith(".wasm") && k.includes("waitgrade_wasm") && v?.type === "wasm",
-            );
-            if (!hasManifestWasm) {
-              throw new Error("Missing waitgrade_wasm*.wasm module declaration in " + workerCfgPath);
-            }
-            console.log("Verified Build Output v1, asset-first, zero-KV, WASM, " + feedIds.length + " shards & " + totalLineReports + " line reports.");
-          '
+          npm run verify:build
           npx cf deploy --prebuilt --dry-run
 
       - name: Check WASM and Worker bundle size budgets
         run: npm run bundle:check
 
-      - name: Install Playwright & run Chromium E2E suite
-        run: |
-          python3 -m venv /tmp/pw-venv
-          /tmp/pw-venv/bin/pip install --quiet playwright
-          /tmp/pw-venv/bin/playwright install chromium --with-deps
-          PATH="/tmp/pw-venv/bin:$PATH" npm run verify:e2e
-
-      - name: Upload verified snapshot bundle for deploy
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      - name: Upload verified snapshot bundle
         uses: actions/upload-artifact@v7
         with:
           name: v1-snapshots
           path: public/data/v1
           retention-days: 1
 
-      - name: Upload verified waitgrade-wasm binary for deploy
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      - name: Upload verified waitgrade-wasm binary
         uses: actions/upload-artifact@v7
         with:
           name: waitgrade-wasm
@@ -628,25 +175,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Setup Playwright Chromium
+        uses: ./.github/actions/setup-playwright
         with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Cache Playwright Chromium browser
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            playwright-chromium-${{ runner.os }}-
-
-      - name: Install Playwright Chromium & system dependencies
-        run: npx playwright install chromium --with-deps
+          mode: node
 
       - name: Run Playwright component & full-page visual diffs
         run: npm run test:visual
@@ -669,25 +204,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Setup Playwright Chromium
+        uses: ./.github/actions/setup-playwright
         with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Cache Playwright Chromium browser
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            playwright-chromium-${{ runner.os }}-
-
-      - name: Install Playwright Chromium & system dependencies
-        run: npx playwright install chromium --with-deps
+          mode: node
 
       - name: Run Playwright WCAG 2.2 AA accessibility audit
         run: npm run test:a11y
@@ -701,6 +224,138 @@ jobs:
             playwright-a11y-report
             test-results
           retention-days: 7
+
+  rust-test:
+    name: Rust Format, Clippy & Workspace Tests
+    needs: [build-data]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download verified public/data/v1 snapshot bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: v1-snapshots
+          path: public/data/v1
+
+      - name: Setup CUE and Cap'n Proto
+        uses: ./.github/actions/setup-cue-capnp
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+          shared-key: ci-rust-test
+
+      - name: Run Rust format & lint checks (rustfmt + clippy)
+        run: npm run lint:rs
+
+      - name: Run Cargo workspace & live-snapshot parity tests
+        env:
+          CI: 'true'
+          WAITGRADE_REQUIRE_SNAPSHOTS: '1'
+        run: cargo test --workspace
+
+  unit-test:
+    name: Vitest Unit, CUE, WASM & Shard Tests
+    needs: [build-data]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download verified public/data/v1 snapshot bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: v1-snapshots
+          path: public/data/v1
+
+      - name: Download verified waitgrade-wasm binary
+        uses: actions/download-artifact@v8
+        with:
+          name: waitgrade-wasm
+          path: src/core/wasm
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Setup CUE (without Cap'n Proto)
+        uses: ./.github/actions/setup-cue-capnp
+        with:
+          install-capnp: 'false'
+
+      - name: Run Vitest unit, CUE, WASM, sync & shard suites
+        run: npm test
+
+  e2e:
+    name: Chromium E2E Verification
+    needs: [build-data]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download verified public/data/v1 snapshot bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: v1-snapshots
+          path: public/data/v1
+
+      - name: Download verified waitgrade-wasm binary
+        uses: actions/download-artifact@v8
+        with:
+          name: waitgrade-wasm
+          path: src/core/wasm
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Setup Playwright Chromium (Python)
+        uses: ./.github/actions/setup-playwright
+        with:
+          mode: python
+
+      - name: Generate Cloudflare Worker types
+        run: npm run cf-typegen
+
+      - name: Build static assets & Worker bundle
+        run: npm run build
+
+      - name: Run Chromium E2E suite
+        run: npm run verify:e2e
+
+  verify:
+    name: Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)
+    needs: [lint, build-data, rust-test, unit-test, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Confirm all required verification jobs succeeded
+        run: |
+          RESULTS=(
+            "lint=${{ needs.lint.result }}"
+            "build-data=${{ needs.build-data.result }}"
+            "rust-test=${{ needs.rust-test.result }}"
+            "unit-test=${{ needs.unit-test.result }}"
+            "e2e=${{ needs.e2e.result }}"
+          )
+          FAILED=0
+          for entry in "${RESULTS[@]}"; do
+            echo "${entry}"
+            if [ "${entry#*=}" != "success" ]; then
+              FAILED=1
+            fi
+          done
+          if [ "${FAILED}" -ne 0 ]; then
+            echo "::error::One or more required verification jobs did not succeed."
+            exit 1
+          fi
 
   deploy:
     name: Deploy to Cloudflare Workers
@@ -718,14 +373,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
 
       - name: Download verified public/data/v1 snapshot bundle
         uses: actions/download-artifact@v8
@@ -753,34 +402,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if npx wrangler r2 object get waitgrade-snapshots/v1/changelog.json --remote --pipe > /tmp/r2-changelog.json 2>/dev/null; then
-            node -e '
-              const fs = require("node:fs");
-              const r2Raw = fs.readFileSync("/tmp/r2-changelog.json", "utf8");
-              const r2 = JSON.parse(r2Raw);
-              if (r2.schemaVersion !== 1 || !Array.isArray(r2.days) || typeof r2.lastCheckedAt !== "string") {
-                process.exit(0);
-              }
-              const localPath = "public/data/v1/changelog.json";
-              let useR2 = true;
-              if (fs.existsSync(localPath)) {
-                try {
-                  const local = JSON.parse(fs.readFileSync(localPath, "utf8"));
-                  useR2 =
-                    r2.lastCheckedAt >= (local.lastCheckedAt || "") ||
-                    (r2.days.length > 0 && (local.days || []).length === 0);
-                } catch {}
-              }
-              if (useR2) {
-                fs.copyFileSync("/tmp/r2-changelog.json", localPath);
-                console.log("[ci] Preserved live R2 v1/changelog.json (" + r2.lastCheckedAt + ")");
-              }
-            ' && npm run publish:r2 -- --dry-run || rm -f /tmp/r2-changelog.json
-          else
-            echo "[ci] No existing v1/changelog.json on R2; keeping snapshot baseline."
-          fi
-          rm -f /tmp/r2-changelog.json
+        run: npm run r2:preserve-changelog
 
       - name: Generate Cloudflare Worker types
         run: npm run cf-typegen
@@ -818,138 +440,4 @@ jobs:
       - name: Smoke-check live production endpoints
         env:
           WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
-        run: |
-          fetch_url() {
-            local url="$1"
-            local status=0
-            curl -fsSL "$url" || status=$?
-            if [ "$status" -ne 0 ]; then
-              echo "Smoke-check failed for ${url} (curl exit ${status})" >&2
-              return "$status"
-            fi
-          }
-
-          check_url() {
-            fetch_url "$1" >/dev/null
-          }
-
-          check_endpoints() {
-            local BASE="$1"
-            local BODY STAT TRIP MULTIHOP DESIGN METRO_JSON AGENCIES SOURCES
-            if [ "${BASE}" = "https://waitgrade.org" ]; then
-              node -e '
-                async function checkHostIsolation(path, expectLoc) {
-                  const wwwRes = await fetch("https://www.waitgrade.org" + path, { redirect: "manual" });
-                  const loc = wwwRes.headers.get("location") || "";
-                  if (wwwRes.status !== 301 || loc !== expectLoc) {
-                    throw new Error("Expected 301 -> " + expectLoc + " on www" + path + ", got " + wwwRes.status + " " + loc);
-                  }
-                  const apexRes = await fetch("https://waitgrade.org" + path, { redirect: "manual" });
-                  if (apexRes.status !== 200) {
-                    throw new Error("Expected 200 (no redirect loop) on apex" + path + ", got " + apexRes.status + " location=" + (apexRes.headers.get("location") || ""));
-                  }
-                }
-                (async () => {
-                  await checkHostIsolation("/", "https://waitgrade.org/");
-                  await checkHostIsolation("/agencies", "https://waitgrade.org/agencies");
-                })().catch((err) => {
-                  console.error(err);
-                  process.exit(1);
-                });
-              ' || return 1
-            else
-              node -e '
-                fetch(process.argv[1] + "/", { redirect: "manual" })
-                  .then((r) => { if (r.status !== 200) process.exit(1); })
-                  .catch(() => process.exit(1));
-              ' "$BASE" || return 1
-            fi
-            BODY=$(fetch_url "${BASE}/api/v1/health") || return 1
-            node -e 'const d = JSON.parse(process.argv[1]); if (!d.ok) process.exit(1);' "$BODY" 2>/dev/null || return 1
-            echo "Live health check passed on ${BASE}: ${BODY}"
-            check_url "${BASE}/station/times-sq-42-st" || return 1
-            check_url "${BASE}/agencies" || return 1
-            node -e '
-              fetch(process.argv[1] + "/sources", { redirect: "manual" })
-                .then((r) => {
-                  const loc = r.headers.get("location") || "";
-                  if (r.status !== 301 || !loc.endsWith("/agencies")) {
-                    throw new Error("Expected 301 -> /agencies on /sources, got " + r.status + " " + loc);
-                  }
-                })
-                .catch((err) => { console.error(err); process.exit(1); });
-            ' "$BASE" || return 1
-            EXPECTED_FEEDS=$(node -e '
-              const fs = require("node:fs");
-              const d = JSON.parse(fs.readFileSync(".cloudflare/output/v1/workers/default/assets/data/v1/agencies.json", "utf8"));
-              if (!Array.isArray(d.feeds) || d.feeds.length === 0) process.exit(1);
-              console.log(d.feeds.length);
-            ') || return 1
-            AGENCIES=$(fetch_url "${BASE}/api/v1/agencies") || return 1
-            node -e '
-              const expected = Number(process.argv[1]);
-              const d = JSON.parse(process.argv[2]);
-              if (!Array.isArray(d.feeds) || d.feeds.length !== expected) process.exit(1);
-              if (!d.feeds.every((f) => f.coverage && f.coverage.includedSummary && Array.isArray(f.modes))) process.exit(1);
-            ' "$EXPECTED_FEEDS" "$AGENCIES" || return 1
-            SOURCES=$(fetch_url "${BASE}/api/v1/sources") || return 1
-            node -e '
-              const expected = Number(process.argv[1]);
-              const d = JSON.parse(process.argv[2]);
-              if (!Array.isArray(d.feeds) || d.feeds.length !== expected) process.exit(1);
-            ' "$EXPECTED_FEEDS" "$SOURCES" || return 1
-            check_url "${BASE}/about" || return 1
-            check_url "${BASE}/changes" || return 1
-            CHANGES_XML=$(fetch_url "${BASE}/changes.xml") || return 1
-            echo "$CHANGES_XML" | grep -q "<feed" || return 1
-            CHANGES_JSON=$(fetch_url "${BASE}/api/v1/changes") || return 1
-            node -e '
-              const d = JSON.parse(process.argv[1]);
-              if (d.schemaVersion !== 1 || !d.lastCheckedAt || typeof d.feedsCheckedCount !== "number") process.exit(1);
-            ' "$CHANGES_JSON" || return 1
-            check_url "${BASE}/spec" || return 1
-            DESIGN=$(fetch_url "${BASE}/design") || return 1
-            echo "$DESIGN" | grep -q "WaitGrade Badge Generator" || return 1
-            check_url "${BASE}/data/v1/feeds/caltrain.schedule.capnp.bin" || return 1
-            check_url "${BASE}/data/v1/registry.capnp.bin" || return 1
-            check_url "${BASE}/data/v1/transfers/bay-area.capnp.bin" || return 1
-            check_url "${BASE}/data/v1/transfers/cross-region.capnp.bin" || return 1
-            check_url "${BASE}/location/usoak" || return 1
-            STAT=$(fetch_url "${BASE}/api/v1/station/usbrl-ctburlingame") || return 1
-            node -e 'const d = JSON.parse(process.argv[1]); if (!d.code || !Array.isArray(d.destinations)) process.exit(1);' "$STAT" || return 1
-            TRIP=$(fetch_url "${BASE}/api/v1/trip/usbrl-ctburlingame/ussjc-snv") || return 1
-            node -e 'const d = JSON.parse(process.argv[1]); if (!d.combined || !d.combined.summary) process.exit(1);' "$TRIP" || return 1
-            MULTIHOP=$(fetch_url "${BASE}/api/v1/trip/ussjc-snv/ussfo-sfo") || return 1
-            node -e 'const d = JSON.parse(process.argv[1]); if (!d.transferSummary || !Array.isArray(d.transferSummary.representativeLegs) || d.transferSummary.representativeLegs.length < 2) process.exit(1);' "$MULTIHOP" || return 1
-            for SLUG in usbos-bos uswas-met uslax-7mc cator-un camtr-gct; do
-              METRO_JSON=$(fetch_url "${BASE}/api/v1/station/${SLUG}") || return 1
-              node -e '
-                const d = JSON.parse(process.argv[1]);
-                if (!Array.isArray(d.serviceLines) || d.serviceLines.length === 0) process.exit(1);
-                const hasCustomColor = d.serviceLines.some((l) => l.color && l.color.toUpperCase() !== "#005EA5");
-                if (!hasCustomColor) process.exit(1);
-              ' "$METRO_JSON" || return 1
-            done
-            echo "Live station, trip, multi-metro GTFS branding & Cap\x27n Proto WASM checks passed on ${BASE}."
-            return 0
-          }
-
-          for i in 1 2 3; do
-            if check_endpoints "https://waitgrade.org"; then
-              exit 0
-            fi
-            echo "Attempt $i: waitgrade.org unavailable or challenged; retrying..."
-            sleep 5
-          done
-
-          for i in 1 2 3 4 5 6; do
-            if check_endpoints "${WORKERS_DEV_URL}"; then
-              exit 0
-            fi
-            echo "Fallback attempt $i: waiting for workers.dev propagation..."
-            sleep 10
-          done
-
-          echo "::error::Both waitgrade.org and ${WORKERS_DEV_URL} smoke checks failed."
-          curl -fsSL "${WORKERS_DEV_URL}/api/v1/health"
-          exit 1
+        run: npm run smoke:live -- --mode full
