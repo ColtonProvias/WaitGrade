@@ -49,8 +49,8 @@
     "crates/waitgrade-core/tests/parity.rs": 2175,
     "crates/waitgrade-wasm/src/lib.rs": 521,
     "tests/e2e/verify_site.py": 3795,
-    "tools/gtfs-compiler/src/assemble.rs": 3801,
-    "tools/gtfs-compiler/src/gtfs.rs": 2080,
-    "tools/gtfs-compiler/tests/compiler_parity.rs": 1382
+    "tools/gtfs-compiler/src/assemble.rs": 3798,
+    "tools/gtfs-compiler/src/gtfs.rs": 2047,
+    "tools/gtfs-compiler/tests/compiler_parity.rs": 1381
   }
 }

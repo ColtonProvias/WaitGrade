@@ -2,7 +2,7 @@
 //! and route/trip normalization into per-feed `FeedScheduleShard` structures.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 
 use indexmap::IndexMap;
 use waitgrade_core::headway::{haversine_km, js_round, round_to};
@@ -14,7 +14,6 @@ use waitgrade_core::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
     ModeCode, ServiceDates,
 };
-use zip::ZipArchive;
 
 use crate::calendar::{
     dow_sun0, format_iso_days, format_ymd_days, parse_gtfs_ymd_days, parse_iso_days, today_utc_days,
@@ -414,40 +413,7 @@ impl GtfsFeed {
             None => HashSet::new(),
         };
 
-        const NEEDED: &[&str] = &[
-            "agency.txt",
-            "routes.txt",
-            "stops.txt",
-            "trips.txt",
-            "stop_times.txt",
-            "calendar.txt",
-            "calendar_dates.txt",
-            "transfers.txt",
-        ];
-
-        let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
-            .map_err(|e| format!("failed opening GTFS zip for {name}: {e}"))?;
-        let mut files = HashMap::<String, Vec<u8>>::new();
-        for i in 0..archive.len() {
-            let mut file = archive
-                .by_index(i)
-                .map_err(|e| format!("zip entry error in {name}: {e}"))?;
-            if file.is_dir() {
-                continue;
-            }
-            let entry_name = file
-                .name()
-                .map_err(|e| format!("zip entry error in {name}: {e}"))?;
-            let tail = entry_name.rsplit('/').next().unwrap_or("");
-            let base = tail.to_ascii_lowercase();
-            if !NEEDED.contains(&base.as_str()) || files.contains_key(&base) {
-                continue;
-            }
-            let mut buf = Vec::with_capacity(file.size() as usize);
-            file.read_to_end(&mut buf)
-                .map_err(|e| format!("failed reading {base} in {name}: {e}"))?;
-            files.insert(base, buf);
-        }
+        let files = crate::gtfs_zip::extract_needed_gtfs_files(name, zip_bytes)?;
 
         let mut routes = IndexMap::new();
         read_csv_table(files.get("routes.txt"), |rec, cols| {

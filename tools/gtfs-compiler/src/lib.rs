@@ -9,6 +9,7 @@ pub mod calendar;
 pub mod config;
 pub mod gtfs;
 pub mod gtfs_transfers;
+pub mod gtfs_zip;
 pub mod id_buckets;
 pub mod location_pages;
 pub mod registry;
