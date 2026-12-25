@@ -1,8 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
-use capnp::message::ReaderOptions;
 use capnp::serialize;
 
+use crate::capnp_limits::{
+    parse_reader_options, try_allocate_words, try_hashmap_with_capacity, try_vec_filled,
+    try_vec_with_capacity, validate_list_len, view_reader_options,
+};
 use crate::capnp_text::text_or_none;
 use crate::headway::js_round;
 use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
@@ -413,25 +416,14 @@ impl ShardDerivedIndex {
 }
 
 fn open_shard_words(bytes: &[u8]) -> Result<Vec<capnp::Word>, String> {
-    if !bytes.len().is_multiple_of(8) {
-        return Err(format!(
-            "Cap'n Proto shard length {} is not a multiple of 8 bytes",
-            bytes.len()
-        ));
-    }
-    let mut words = capnp::Word::allocate_zeroed_vec(bytes.len() / 8);
-    capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
-    Ok(words)
+    try_allocate_words(bytes, "shard")
 }
 
 /// Reads only the root `schemaVersion` from Cap'n Proto shard bytes without validating or
 /// building derived indexes.
 pub fn peek_shard_schema_version(bytes: &[u8]) -> Result<u16, String> {
     let words = open_shard_words(bytes)?;
-    let opts = ReaderOptions {
-        traversal_limit_in_words: None,
-        nesting_limit: 64,
-    };
+    let opts = parse_reader_options(bytes.len());
     let mut slice = capnp::Word::words_to_bytes(&words);
     let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
         .map_err(|e| format!("failed to parse Cap'n Proto message: {e}"))?;
@@ -485,10 +477,7 @@ impl LoadedShard {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         let words = open_shard_words(bytes)?;
 
-        let opts = ReaderOptions {
-            traversal_limit_in_words: None,
-            nesting_limit: 64,
-        };
+        let opts = parse_reader_options(bytes.len());
         let mut slice = capnp::Word::words_to_bytes(&words);
         let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
             .map_err(|e| format!("failed to parse Cap'n Proto message: {e}"))?;
@@ -560,19 +549,24 @@ impl LoadedShard {
         let stops = root
             .get_stops()
             .map_err(|e| format!("invalid stops: {e}"))?;
+        let num_stops = validate_list_len("stops", stops.len(), bytes.len(), 8)?;
         let routes = root
             .get_routes()
             .map_err(|e| format!("invalid routes: {e}"))?;
+        let num_routes = validate_list_len("routes", routes.len(), bytes.len(), 8)?;
         let pat_starts = root
             .get_pattern_starts()
             .map_err(|e| format!("invalid patternStarts: {e}"))?;
+        validate_list_len("patternStarts", pat_starts.len(), bytes.len(), 4)?;
         let pat_stops = root
             .get_pattern_stops()
             .map_err(|e| format!("invalid patternStops: {e}"))?;
+        validate_list_len("patternStops", pat_stops.len(), bytes.len(), 4)?;
         if root.has_pattern_stop_flags() {
             let pat_stop_flags = root
                 .get_pattern_stop_flags()
                 .map_err(|e| format!("invalid patternStopFlags: {e}"))?;
+            validate_list_len("patternStopFlags", pat_stop_flags.len(), bytes.len(), 1)?;
             if !pat_stop_flags.is_empty() && pat_stop_flags.len() != pat_stops.len() {
                 return Err(format!(
                     "patternStopFlags len {} != patternStops len {}",
@@ -587,22 +581,26 @@ impl LoadedShard {
         let off_starts = offsets
             .get_starts()
             .map_err(|e| format!("invalid offsets.starts: {e}"))?;
+        validate_list_len("offsets.starts", off_starts.len(), bytes.len(), 4)?;
         let off_vals = match offsets
             .get_values()
             .which()
             .map_err(|e| format!("invalid offsets.values union: {e}"))?
         {
             offset_table::values::I16Tenths(r) => {
-                OffsetValuesRef::I16(r.map_err(|e| format!("invalid i16Tenths: {e}"))?)
+                let r = r.map_err(|e| format!("invalid i16Tenths: {e}"))?;
+                validate_list_len("i16Tenths", r.len(), bytes.len(), 2)?;
+                OffsetValuesRef::I16(r)
             }
             offset_table::values::I32Tenths(r) => {
-                OffsetValuesRef::I32(r.map_err(|e| format!("invalid i32Tenths: {e}"))?)
+                let r = r.map_err(|e| format!("invalid i32Tenths: {e}"))?;
+                validate_list_len("i32Tenths", r.len(), bytes.len(), 4)?;
+                OffsetValuesRef::I32(r)
             }
         };
 
-        let num_stops = stops.len() as usize;
-        let mut stop_idx_by_id = HashMap::with_capacity(num_stops);
-        let mut stop_tz_offsets = Vec::with_capacity(num_stops);
+        let mut stop_idx_by_id = try_hashmap_with_capacity(num_stops, "stop_idx_by_id")?;
+        let mut stop_tz_offsets = try_vec_with_capacity(num_stops, "stop_tz_offsets")?;
         for i in 0..stops.len() {
             let st = stops.get(i);
             let id = st
@@ -634,8 +632,7 @@ impl LoadedShard {
             stop_idx_by_id.insert(id.to_string(), i as usize);
         }
 
-        let num_routes = routes.len() as usize;
-        let mut route_service_key_id = Vec::with_capacity(num_routes);
+        let mut route_service_key_id = try_vec_with_capacity(num_routes, "route_service_key_id")?;
         let mut service_key_map = HashMap::<String, usize>::new();
         for i in 0..routes.len() {
             let rt = routes.get(i);
@@ -712,8 +709,10 @@ impl LoadedShard {
             return Err("patternStarts must have at least 1 entry".to_string());
         }
         let num_patterns = pat_starts.len() as usize - 1;
-        let mut patterns_by_stop: Vec<Vec<usize>> = vec![Vec::new(); num_stops];
-        let mut pattern_stop_pos: Vec<HashMap<usize, usize>> = Vec::with_capacity(num_patterns);
+        let mut patterns_by_stop: Vec<Vec<usize>> =
+            try_vec_filled(num_stops, Vec::new(), "patterns_by_stop")?;
+        let mut pattern_stop_pos: Vec<HashMap<usize, usize>> =
+            try_vec_with_capacity(num_patterns, "pattern_stop_pos")?;
 
         let pat_stops_len = pat_stops.len();
         for p_idx in 0..num_patterns {
@@ -723,7 +722,7 @@ impl LoadedShard {
                 return Err(format!("invalid patternStarts range [{start}, {end})"));
             }
             let pat_len = (end - start) as usize;
-            let mut pos_map = HashMap::with_capacity(pat_len);
+            let mut pos_map = try_hashmap_with_capacity(pat_len, "pattern_stop_pos")?;
             for pos in 0..pat_len {
                 let s_idx = pat_stops.get(start + pos as u32) as usize;
                 if s_idx >= num_stops {
@@ -757,7 +756,7 @@ impl LoadedShard {
             crate::schedule_shard_capnp::compact_trip::Owned,
         >|
          -> Result<Vec<Vec<u32>>, String> {
-            let mut by_pat = vec![Vec::new(); num_patterns];
+            let mut by_pat = try_vec_filled(num_patterns, Vec::new(), "trips_by_pat")?;
             for i in 0..trips.len() {
                 let tr = trips.get(i);
                 let r_idx = tr.get_route_idx() as usize;
@@ -796,20 +795,24 @@ impl LoadedShard {
         let weekday_list = root
             .get_weekday()
             .map_err(|e| format!("invalid weekday list: {e}"))?;
+        validate_list_len("weekday", weekday_list.len(), bytes.len(), 8)?;
         let saturday_list = root
             .get_saturday()
             .map_err(|e| format!("invalid saturday list: {e}"))?;
+        validate_list_len("saturday", saturday_list.len(), bytes.len(), 8)?;
         let sunday_list = root
             .get_sunday()
             .map_err(|e| format!("invalid sunday list: {e}"))?;
+        validate_list_len("sunday", sunday_list.len(), bytes.len(), 8)?;
 
         let weekday_by_pat = validate_and_bucket(weekday_list)?;
         let saturday_by_pat = validate_and_bucket(saturday_list)?;
         let sunday_by_pat = validate_and_bucket(sunday_list)?;
 
-        let mut stop_volume = vec![0_u32; num_stops];
-        let mut is_terminus = vec![false; num_stops];
-        let mut stop_service_sets: Vec<HashSet<usize>> = vec![HashSet::new(); num_stops];
+        let mut stop_volume = try_vec_filled(num_stops, 0_u32, "stop_volume")?;
+        let mut is_terminus = try_vec_filled(num_stops, false, "is_terminus")?;
+        let mut stop_service_sets: Vec<HashSet<usize>> =
+            try_vec_filled(num_stops, HashSet::new(), "stop_service_sets")?;
         for p_idx in 0..num_patterns {
             let start = pat_starts.get(p_idx as u32);
             let end = pat_starts.get(p_idx as u32 + 1);
@@ -938,17 +941,15 @@ impl LoadedShard {
         total
     }
 
-    // `from_bytes` runs every read below on these same immutable words with the same
-    // reader options and rejects the shard if any fails, so these expects cannot fire.
+    // `from_bytes` runs every read below on these same immutable words using `parse_reader_options`
+    // and rejects the shard if any fails; `view_reader_options` is strictly >= `parse_reader_options`
+    // for the same byte length, so these expects cannot fire.
     #[allow(clippy::expect_used)]
     pub fn with_view<F, R>(&self, f: F) -> R
     where
         F: FnOnce(&ShardView<'_>) -> R,
     {
-        let opts = ReaderOptions {
-            traversal_limit_in_words: None,
-            nesting_limit: 64,
-        };
+        let opts = view_reader_options(self.words.len());
         let mut slice = capnp::Word::words_to_bytes(&self.words);
         let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
             .expect("prevalidated Cap'n Proto message");

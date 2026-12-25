@@ -2,9 +2,11 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use capnp::message::ReaderOptions;
 use capnp::serialize;
 
+use crate::capnp_limits::{
+    parse_reader_options, try_allocate_words, try_vec_with_capacity, validate_list_len,
+};
 use crate::types::{TransferEdgeRecord, TransferGraphFile, TransferKind};
 
 pub const TRANSFER_GRAPH_SCHEMA_VERSION: u16 = 1;
@@ -176,19 +178,8 @@ pub fn write_transfer_graph_capnp(graph: &TransferGraphFile) -> Result<Vec<u8>, 
 /// Reads only the root `schemaVersion` from Cap'n Proto transfer graph bytes without decoding
 /// feeds or edges.
 pub fn peek_transfer_graph_schema_version(bytes: &[u8]) -> Result<u16, String> {
-    if !bytes.len().is_multiple_of(8) {
-        return Err(format!(
-            "Cap'n Proto transfer graph length {} is not a multiple of 8 bytes",
-            bytes.len()
-        ));
-    }
-    let word_count = bytes.len() / 8;
-    let mut words = capnp::Word::allocate_zeroed_vec(word_count);
-    capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
-    let opts = ReaderOptions {
-        traversal_limit_in_words: None,
-        nesting_limit: 64,
-    };
+    let words = try_allocate_words(bytes, "transfer graph")?;
+    let opts = parse_reader_options(bytes.len());
     let mut slice = capnp::Word::words_to_bytes(&words);
     let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
         .map_err(|e| format!("failed to parse Cap'n Proto transfer graph: {e}"))?;
@@ -199,20 +190,8 @@ pub fn peek_transfer_graph_schema_version(bytes: &[u8]) -> Result<u16, String> {
 }
 
 pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, String> {
-    if !bytes.len().is_multiple_of(8) {
-        return Err(format!(
-            "Cap'n Proto transfer graph length {} is not a multiple of 8 bytes",
-            bytes.len()
-        ));
-    }
-    let word_count = bytes.len() / 8;
-    let mut words = capnp::Word::allocate_zeroed_vec(word_count);
-    capnp::Word::words_to_bytes_mut(&mut words).copy_from_slice(bytes);
-
-    let opts = ReaderOptions {
-        traversal_limit_in_words: None,
-        nesting_limit: 64,
-    };
+    let words = try_allocate_words(bytes, "transfer graph")?;
+    let opts = parse_reader_options(bytes.len());
     let mut slice = capnp::Word::words_to_bytes(&words);
     let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
         .map_err(|e| format!("failed to parse Cap'n Proto transfer graph: {e}"))?;
@@ -228,7 +207,8 @@ pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, Stri
     let feeds_r = root
         .get_feeds()
         .map_err(|e| format!("invalid transfer feeds list: {e}"))?;
-    let mut feeds = Vec::with_capacity(feeds_r.len() as usize);
+    let feeds_len = validate_list_len("transfer feeds", feeds_r.len(), bytes.len(), 8)?;
+    let mut feeds = try_vec_with_capacity(feeds_len, "transfer feeds")?;
     for i in 0..feeds_r.len() {
         let fid = feeds_r
             .get(i)
@@ -241,7 +221,8 @@ pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, Stri
     let list = root
         .get_edges()
         .map_err(|e| format!("invalid transfer edges list: {e}"))?;
-    let mut edges = Vec::with_capacity(list.len() as usize);
+    let edges_len = validate_list_len("transfer edges", list.len(), bytes.len(), 8)?;
+    let mut edges = try_vec_with_capacity(edges_len, "transfer edges")?;
     for i in 0..list.len() {
         let er = list.get(i);
         let from_idx = er.get_from_feed_idx() as usize;
