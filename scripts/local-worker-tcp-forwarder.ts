@@ -26,6 +26,8 @@ export async function startTcpForwarder(
   const sockets = new Set<Socket>();
   const server: Server = createServer((client) => {
     const upstream = createConnection({host: targetHost, port: targetPort});
+    client.setNoDelay(true);
+    upstream.setNoDelay(true);
     sockets.add(client);
     sockets.add(upstream);
     const cleanup = (): void => {

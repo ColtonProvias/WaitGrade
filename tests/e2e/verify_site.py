@@ -2748,6 +2748,7 @@ def run_browser_e2e(base_url: str) -> None:
             timeout=15000,
         )
         page.wait_for_selector("h1", timeout=10000)
+        page.wait_for_load_state("networkidle")
         trip_meta_text = page.locator(".trip-header-meta").inner_text()
         assert "USSJC-RDW" not in trip_meta_text, (
             "Raw internal station code leaked into trip header: "
@@ -2814,6 +2815,7 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Station page: no raw internal code pill (#16), location link, spines
         page.wait_for_selector("h1", timeout=10000)
+        page.wait_for_load_state("networkidle")
         title_row_text = page.locator(".station-title-row").inner_text()
         assert "USSFO-MLBR" not in title_row_text, (
             "Raw internal code must not appear in station header: "
