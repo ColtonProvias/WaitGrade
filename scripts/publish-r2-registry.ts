@@ -1,6 +1,11 @@
 import {existsSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
-import {runWithConcurrency, sha256Hex} from './lib/cli-utils.js';
+import {join, resolve} from 'node:path';
+import {
+  DEFAULT_DATA_V1_DIR,
+  REPO_ROOT,
+  runWithConcurrency,
+  sha256Hex,
+} from './lib/cli-utils.js';
 import type {ManifestEntry} from './r2-diff.js';
 
 /** Relative path of the canonical Cap'n Proto entity registry snapshot under `v1/`. */
@@ -171,12 +176,37 @@ export async function executePublishPhases(
   await opts.uploadManifest();
 }
 
+/** Options for {@link stampSnapshotMeta}. */
+export interface StampSnapshotMetaOptions {
+  /** Optional explicit `feed-state.json` path checked before `<dataRoot>/feed-state.json`. */
+  feedStatePath?: string;
+}
+
+/**
+ * Resolves the feed-state cache path for publishing `DEFAULT_DATA_V1_DIR`.
+ * Returns `undefined` for custom `--data-dir` paths so they stay isolated to
+ * `<dataRoot>/feed-state.json`.
+ */
+export function resolvePublishFeedStatePath(
+  dataRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (resolve(dataRoot) !== resolve(DEFAULT_DATA_V1_DIR)) {
+    return undefined;
+  }
+  const cacheDir = resolve(
+    env.WAITGRADE_FEEDS_DIR?.trim() || join(REPO_ROOT, '.cache', 'feeds'),
+  );
+  return join(cacheDir, 'feed-state.json');
+}
+
 function computeZipSha256(
   dataRoot: string,
   filesMap: Record<string, ManifestEntry>,
+  feedStatePath?: string,
 ): string {
   const candidates = [
-    join(process.cwd(), '.cache', 'feeds', 'feed-state.json'),
+    ...(feedStatePath ? [feedStatePath] : []),
     join(dataRoot, 'feed-state.json'),
   ];
   for (const statePath of candidates) {
@@ -214,6 +244,7 @@ function computeZipSha256(
 export function stampSnapshotMeta(
   dataRoot: string,
   filesMap: Record<string, ManifestEntry>,
+  opts?: StampSnapshotMetaOptions,
 ): {updated: boolean; bytesDelta: number} {
   const metaPath = join(dataRoot, META_JSON_REL_PATH);
   if (!existsSync(metaPath)) {
@@ -227,7 +258,7 @@ export function stampSnapshotMeta(
     }
   }
   const contentSha256 = sha256Hex(JSON.stringify(contentEntries));
-  const zipSha256 = computeZipSha256(dataRoot, filesMap);
+  const zipSha256 = computeZipSha256(dataRoot, filesMap, opts?.feedStatePath);
   const meta = JSON.parse(readFileSync(metaPath, 'utf-8')) as Record<
     string,
     unknown
