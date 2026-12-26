@@ -6,6 +6,7 @@ import collections.abc
 import json
 import pathlib
 import sys
+import tempfile
 import urllib.request
 import xml.etree.ElementTree
 
@@ -112,6 +113,44 @@ def verify_bus_indexing(
         f"[bus-indexing] PASS: {len(bus_only)} BUS-only stops excluded from "
         f"/sitemap.xml; {len(sampled)} sampled returned noindex, follow"
     )
+
+
+def verify_bus_indexing_fixture() -> None:
+    """Exercises the non-skip path with a synthetic index and fake responses."""
+    base = "https://fixture.invalid"
+    stations = [
+        {"slug": "fixture-hub", "isFeatured": True, "modes": ["RAIL"]},
+        {"slug": "fixture-bus-stop", "isFeatured": False, "modes": ["BUS"]},
+    ]
+    sm_locs = [f"{base}/station/fixture-hub"]
+
+    def make_fetch(bus_robots: str) -> FetchFn:
+        def fetch(url: str) -> tuple[int, dict[str, str], bytes]:
+            if url.endswith("/station/fixture-bus-stop"):
+                meta = f'<meta name="robots" content="{bus_robots}">'
+                return 200, {"x-robots-tag": bus_robots}, meta.encode()
+            return 200, {}, b"<html></html>"
+
+        return fetch
+
+    with tempfile.TemporaryDirectory() as tmp:
+        data_dir = pathlib.Path(tmp)
+        index = json.dumps({"stations": stations})
+        (data_dir / "index.json").write_text(index, "utf-8")
+        verify_bus_indexing(
+            base, make_fetch("noindex, follow"), sm_locs, data_dir
+        )
+        try:
+            verify_bus_indexing(
+                base, make_fetch("index, follow"), sm_locs, data_dir
+            )
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(
+                "bus-indexing check must fail for an indexable BUS-only page"
+            )
+    print("[bus-indexing] fixture: non-skip path passes and catches a bad page")
 
 
 if __name__ == "__main__":
