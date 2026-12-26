@@ -60,3 +60,75 @@ pub fn build_zip(files: &[(&str, &str)]) -> Vec<u8> {
     let byte_files: Vec<(&str, &[u8])> = files.iter().map(|&(k, v)| (k, v.as_bytes())).collect();
     build_zip_bytes(&byte_files)
 }
+
+pub fn assert_constituent_generated_at(
+    index_val: &serde_json::Value,
+    files: &std::collections::BTreeMap<String, Vec<u8>>,
+) {
+    use serde_json::Value;
+    use std::collections::HashMap;
+
+    let feed_meta_obj = index_val["feedMeta"].as_object().expect("feedMeta");
+    let mut feed_max_date = HashMap::<&str, &str>::new();
+    let mut region_max_date = HashMap::<&str, &str>::new();
+    for (fid, fm) in feed_meta_obj {
+        let dates = &fm["dates"];
+        let max_d = [
+            dates["weekday"].as_str().unwrap_or(""),
+            dates["saturday"].as_str().unwrap_or(""),
+            dates["sunday"].as_str().unwrap_or(""),
+        ]
+        .into_iter()
+        .filter(|d| !d.is_empty())
+        .max()
+        .expect("feed rep date");
+        feed_max_date.insert(fid.as_str(), max_d);
+        if let Some(reg) = fm["region"].as_str() {
+            region_max_date
+                .entry(reg)
+                .and_modify(|cur| {
+                    if max_d > *cur {
+                        *cur = max_d;
+                    }
+                })
+                .or_insert(max_d);
+        }
+    }
+    for (reg, max_d) in &region_max_date {
+        let expected_iso = format!("{max_d}T00:00:00.000Z");
+        for rel in [
+            format!("regions/{reg}.search.json"),
+            format!("geo/{reg}.stops.json"),
+            format!("geo/{reg}.places.json"),
+        ] {
+            if let Some(raw) = files.get(&rel) {
+                let v: Value = serde_json::from_slice(raw).expect("parse region json");
+                assert_eq!(
+                    v["generatedAt"].as_str(),
+                    Some(expected_iso.as_str()),
+                    "{rel} generatedAt must match region constituent feed rep_date"
+                );
+            }
+        }
+    }
+    for (rel, raw) in files {
+        if rel.starts_with("locations/") && rel.ends_with(".json") {
+            let v: Value = serde_json::from_slice(raw).expect("parse location json");
+            let max_d = v["stations"]
+                .as_array()
+                .expect("location stations")
+                .iter()
+                .flat_map(|st| st["feeds"].as_array().into_iter().flatten())
+                .filter_map(|f| f.as_str().and_then(|fid| feed_max_date.get(fid).copied()))
+                .max();
+            if let Some(d) = max_d {
+                let expected_iso = format!("{d}T00:00:00.000Z");
+                assert_eq!(
+                    v["generatedAt"].as_str(),
+                    Some(expected_iso.as_str()),
+                    "{rel} generatedAt must match location constituent feed rep_date"
+                );
+            }
+        }
+    }
+}

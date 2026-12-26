@@ -5,6 +5,8 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {
   parseOutcomeArgs,
   readMaterialChanges,
+  readRefreshOutcome,
+  writeGithubRefreshOutputs,
 } from '../scripts/read-refresh-outcome.js';
 
 const tempDirs: string[] = [];
@@ -39,20 +41,70 @@ describe('parseOutcomeArgs', () => {
   });
 });
 
-describe('readMaterialChanges', () => {
-  it('defaults to true when outcome file is missing', () => {
+describe('readRefreshOutcome & readMaterialChanges', () => {
+  it('defaults fail-safe to materialChanges=true and changedFeedsCount=1 when outcome file is missing', () => {
     const dir = makeTempDir();
-    expect(readMaterialChanges(path.join(dir, 'missing.json'))).toBe(true);
+    const missing = path.join(dir, 'missing.json');
+    expect(readRefreshOutcome(missing)).toEqual({
+      materialChanges: true,
+      changedFeedsCount: 1,
+    });
+    expect(readMaterialChanges(missing)).toBe(true);
   });
 
-  it('returns boolean value of materialChanges when file exists', () => {
+  it('extracts materialChanges and changedFeedsCount accurately across all scenarios', () => {
     const dir = makeTempDir();
-    const truePath = path.join(dir, 'true.json');
-    const falsePath = path.join(dir, 'false.json');
-    fs.writeFileSync(truePath, JSON.stringify({materialChanges: true}));
-    fs.writeFileSync(falsePath, JSON.stringify({materialChanges: false}));
+    const changedPath = path.join(dir, 'changed.json');
+    const rolloverPath = path.join(dir, 'rollover.json');
+    const noopPath = path.join(dir, 'noop.json');
+    const legacyTruePath = path.join(dir, 'legacy-true.json');
 
-    expect(readMaterialChanges(truePath)).toBe(true);
-    expect(readMaterialChanges(falsePath)).toBe(false);
+    fs.writeFileSync(
+      changedPath,
+      JSON.stringify({
+        materialChanges: true,
+        changedFeeds: ['bart', 'caltrain'],
+      }),
+    );
+    fs.writeFileSync(
+      rolloverPath,
+      JSON.stringify({materialChanges: true, changedFeeds: []}),
+    );
+    fs.writeFileSync(
+      noopPath,
+      JSON.stringify({materialChanges: false, changedFeeds: []}),
+    );
+    fs.writeFileSync(legacyTruePath, JSON.stringify({materialChanges: true}));
+
+    expect(readRefreshOutcome(changedPath)).toEqual({
+      materialChanges: true,
+      changedFeedsCount: 2,
+    });
+    expect(readRefreshOutcome(rolloverPath)).toEqual({
+      materialChanges: true,
+      changedFeedsCount: 0,
+    });
+    expect(readRefreshOutcome(noopPath)).toEqual({
+      materialChanges: false,
+      changedFeedsCount: 0,
+    });
+    expect(readRefreshOutcome(legacyTruePath)).toEqual({
+      materialChanges: true,
+      changedFeedsCount: 1,
+    });
+    expect(readMaterialChanges(changedPath)).toBe(true);
+    expect(readMaterialChanges(noopPath)).toBe(false);
+  });
+
+  it('appends both material_changes and changed_feeds_count to GITHUB_OUTPUT', () => {
+    const dir = makeTempDir();
+    const outFile = path.join(dir, 'github-output.txt');
+    writeGithubRefreshOutputs(
+      {materialChanges: true, changedFeedsCount: 3},
+      outFile,
+    );
+    expect(fs.readFileSync(outFile, 'utf8')).toBe(
+      'material_changes=true\nchanged_feeds_count=3\n',
+    );
   });
 });

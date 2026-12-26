@@ -1,4 +1,3 @@
-import {execFile} from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -10,45 +9,35 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
-import {promisify} from 'node:util';
-import {SITE_ORIGIN, SPEC_VERSION} from '../src/core/constants.js';
 import {
   DEFAULT_DATA_V1_DIR,
   R2_BUCKET_NAME,
-  REPO_ROOT,
   collectSnapshotFiles,
   runWithConcurrency,
   sha256Hex,
   takeArg,
 } from './lib/cli-utils.js';
+import {DEFAULT_S3_PULL_CONCURRENCY} from './publish-r2-s3.js';
+import {
+  DEFAULT_DATA_URL,
+  DEFAULT_NON_S3_CONCURRENCY,
+  fetchPullPayload,
+  resolvePullR2Transport,
+  type PullTransportOptions,
+  type PullWranglerExecFn,
+} from './pull-data-transport.js';
 import type {SnapshotManifest} from './r2-diff.js';
 
-const execFileAsync = promisify(execFile);
+export {type PullWranglerExecFn};
 
-const DEFAULT_DATA_URL =
-  process.env.WAITGRADE_DATA_URL?.trim() || `${SITE_ORIGIN}/data/v1`;
-const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
-const DEFAULT_RETRY_DELAY_MS = 300;
 const TMP_FILE_RE = /\.tmp(?:\.[^/]+)?$/;
 
 /** Configuration options for downloading and verifying snapshot trees. */
-export interface PullDataOptions {
-  /** Transport source: public CDN (`'http'`), Cloudflare R2 CLI (`'r2'`), or local directory (`'source-dir'`). */
-  mode: 'http' | 'r2' | 'source-dir';
-  /** Base HTTPS URL ending at `/data/v1` used when `mode === 'http'`. */
-  baseUrl?: string;
-  /** Local filesystem snapshot directory used when `mode === 'source-dir'`. */
-  sourceDir?: string;
+export interface PullDataOptions extends PullTransportOptions {
   /** Destination directory on disk into which verified snapshots are materialized. */
   outDir: string;
   /** When true, skip network/source fetches if every file in local `manifest.json` already verifies. */
   ifMissing?: boolean;
-  /** Maximum concurrent file downloads (default `8`). */
-  concurrency?: number;
-  /** Per-request network/CLI timeout in milliseconds (default `30000`). */
-  requestTimeoutMs?: number;
-  /** Base exponential backoff delay in milliseconds for transient retries (default `300`). */
-  retryDelayMs?: number;
 }
 
 /** Summary telemetry returned after syncing a snapshot tree to disk. */
@@ -63,6 +52,8 @@ export interface PullDataResult {
   pruned: number;
   /** True when zero files required downloading or pruning. */
   upToDate: boolean;
+  /** Effective transport used for this pull (`'s3'`, `'wrangler'`, `'http'`, or `'source-dir'`). */
+  transport?: 's3' | 'wrangler' | 'http' | 'source-dir';
 }
 
 /** Computes lowercase hex-encoded SHA-256 for raw snapshot bytes. */
@@ -89,8 +80,7 @@ export function verifyFileSha256(
   if (expectedBytes !== undefined && st.size !== expectedBytes) {
     return false;
   }
-  const buf = readFileSync(filePath);
-  return sha256Bytes(buf) === expectedSha256;
+  return sha256Bytes(readFileSync(filePath)) === expectedSha256;
 }
 
 /**
@@ -135,17 +125,6 @@ export function sweepTempFiles(rootDir: string): number {
   return removed;
 }
 
-class NonRetryableHttpError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'NonRetryableHttpError';
-  }
-}
-
-function isRetryableHttpStatus(status: number): boolean {
-  return status === 408 || status === 429 || status >= 500;
-}
-
 function parseManifest(raw: Uint8Array, sourceLabel: string): SnapshotManifest {
   const parsed = JSON.parse(
     Buffer.from(raw).toString('utf-8'),
@@ -156,16 +135,6 @@ function parseManifest(raw: Uint8Array, sourceLabel: string): SnapshotManifest {
   return parsed as SnapshotManifest;
 }
 
-function removeFileQuietly(path: string): void {
-  try {
-    if (existsSync(path)) {
-      unlinkSync(path);
-    }
-  } catch {
-    // Ignore cleanup errors
-  }
-}
-
 function atomicWriteFile(dest: string, payload: Uint8Array): void {
   mkdirSync(dirname(dest), {recursive: true});
   const tmp = `${dest}.tmp.${process.pid}`;
@@ -173,106 +142,33 @@ function atomicWriteFile(dest: string, payload: Uint8Array): void {
     writeFileSync(tmp, payload);
     renameSync(tmp, dest);
   } catch (err) {
-    removeFileQuietly(tmp);
+    try {
+      if (existsSync(tmp)) {
+        unlinkSync(tmp);
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
     throw err;
   }
 }
 
-async function fetchPayloadOnce(
-  opts: PullDataOptions,
-  relPath: string,
-): Promise<Uint8Array> {
-  const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
-  if (opts.mode === 'source-dir') {
-    const dir = opts.sourceDir;
-    if (!dir) {
-      throw new Error('sourceDir required in source-dir mode');
-    }
-    const src = safeResolveWithin(dir, relPath);
-    return new Uint8Array(readFileSync(src));
-  }
-
-  if (opts.mode === 'r2') {
-    const cleanRel = relPath.replace(/^\/+/, '');
-    const {stdout} = await execFileAsync(
-      'npx',
-      [
-        'wrangler',
-        'r2',
-        'object',
-        'get',
-        `${R2_BUCKET_NAME}/v1/${cleanRel}`,
-        '--remote',
-        '--pipe',
-      ],
-      {
-        cwd: REPO_ROOT,
-        encoding: 'buffer',
-        maxBuffer: 32 * 1024 * 1024,
-        timeout: timeoutMs,
-      },
-    );
-    return new Uint8Array(stdout);
-  }
-
-  const base = (opts.baseUrl ?? DEFAULT_DATA_URL).replace(/\/+$/, '');
-  const cleanRel = relPath.replace(/^\/+/, '');
-  const res = await fetch(`${base}/${cleanRel}`, {
-    headers: {
-      'User-Agent': `WaitGrade-Pull-Data/${SPEC_VERSION} (+${SITE_ORIGIN})`,
-    },
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) {
-    const msg = `HTTP ${res.status} fetching ${base}/${cleanRel}`;
-    if (!isRetryableHttpStatus(res.status)) {
-      throw new NonRetryableHttpError(msg);
-    }
-    throw new Error(msg);
-  }
-  return new Uint8Array(await res.arrayBuffer());
-}
-
-async function fetchPayload(
-  opts: PullDataOptions,
-  relPath: string,
-): Promise<Uint8Array> {
-  if (opts.mode === 'source-dir') {
-    return fetchPayloadOnce(opts, relPath);
-  }
-  const baseDelay = opts.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
-  const maxRetries = 2;
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await fetchPayloadOnce(opts, relPath);
-    } catch (err) {
-      lastError = err;
-      if (err instanceof NonRetryableHttpError || attempt === maxRetries) {
-        throw err;
-      }
-      const delayMs = baseDelay * 2 ** attempt;
-      if (delayMs > 0) {
-        await new Promise((r) => setTimeout(r, delayMs));
-      }
-    }
-  }
-  throw lastError;
-}
-
 /**
- * Synchronizes verified `v1/` snapshots from HTTP, R2, or a local directory into `opts.outDir`.
- * Enforces path containment, verifies byte counts and SHA-256 checksums before atomic rename,
- * prunes orphaned files removed from the manifest, and writes `manifest.json` last.
+ * Synchronizes verified `v1/` snapshots from HTTP, R2 (S3 fast-path with Wrangler fallback),
+ * or a local directory into `opts.outDir`. Enforces path containment, verifies byte counts
+ * and SHA-256 checksums before atomic rename, prunes orphans, and writes `manifest.json` last.
  */
 export async function pullSnapshotsFromSource(
   opts: PullDataOptions,
 ): Promise<PullDataResult> {
+  const {s3, owned} = resolvePullR2Transport(opts);
+  const transport: PullDataResult['transport'] =
+    opts.mode === 'r2' ? (s3 ? 's3' : 'wrangler') : opts.mode;
   const outDir = resolve(opts.outDir);
-  mkdirSync(outDir, {recursive: true});
-  sweepTempFiles(outDir);
-
   try {
+    mkdirSync(outDir, {recursive: true});
+    sweepTempFiles(outDir);
+
     const localManifestPath = join(outDir, 'manifest.json');
     if (opts.ifMissing && existsSync(localManifestPath)) {
       try {
@@ -297,6 +193,7 @@ export async function pullSnapshotsFromSource(
             skipped: entries.length,
             pruned: 0,
             upToDate: true,
+            transport,
           };
         }
       } catch {
@@ -304,27 +201,40 @@ export async function pullSnapshotsFromSource(
       }
     }
 
-    const manifestBytes = await fetchPayload(opts, 'manifest.json');
+    const manifestBytes = await fetchPullPayload(
+      opts,
+      'manifest.json',
+      s3,
+      safeResolveWithin,
+    );
     const manifest = parseManifest(manifestBytes, 'manifest.json');
     const fileEntries = Object.entries(manifest.files).sort(([a], [b]) =>
       a < b ? -1 : a > b ? 1 : 0,
     );
 
-    const missingOrStale: Array<[string, {bytes: number; sha256: string}]> = [];
-    for (const [rel, entry] of fileEntries) {
-      const dest = safeResolveWithin(outDir, rel);
-      if (!verifyFileSha256(dest, entry.sha256, entry.bytes)) {
-        missingOrStale.push([rel, entry]);
-      }
-    }
+    const missingOrStale = fileEntries.filter(
+      ([rel, entry]) =>
+        !verifyFileSha256(
+          safeResolveWithin(outDir, rel),
+          entry.sha256,
+          entry.bytes,
+        ),
+    );
 
     let downloaded = 0;
-    const concurrency = opts.concurrency ?? 8;
+    const concurrency =
+      opts.concurrency ??
+      (s3 ? DEFAULT_S3_PULL_CONCURRENCY : DEFAULT_NON_S3_CONCURRENCY);
     await runWithConcurrency(
       missingOrStale,
       concurrency,
       async ([rel, entry]) => {
-        const payload = await fetchPayload(opts, rel);
+        const payload = await fetchPullPayload(
+          opts,
+          rel,
+          s3,
+          safeResolveWithin,
+        );
         if (payload.length !== entry.bytes) {
           throw new Error(
             `Size mismatch for ${rel}: expected ${entry.bytes} bytes, got ${payload.length}`,
@@ -336,8 +246,7 @@ export async function pullSnapshotsFromSource(
             `SHA-256 mismatch for ${rel}: expected ${entry.sha256}, got ${actualSha}`,
           );
         }
-        const dest = safeResolveWithin(outDir, rel);
-        atomicWriteFile(dest, payload);
+        atomicWriteFile(safeResolveWithin(outDir, rel), payload);
         downloaded++;
       },
     );
@@ -346,10 +255,7 @@ export async function pullSnapshotsFromSource(
     let pruned = 0;
     for (const abs of collectSnapshotFiles(outDir)) {
       const rel = relative(outDir, abs).replace(/\\/g, '/');
-      if (rel === 'manifest.json') {
-        continue;
-      }
-      if (!expectedRelSet.has(rel)) {
+      if (rel !== 'manifest.json' && !expectedRelSet.has(rel)) {
         unlinkSync(abs);
         pruned++;
       }
@@ -363,10 +269,25 @@ export async function pullSnapshotsFromSource(
       skipped: fileEntries.length - downloaded,
       pruned,
       upToDate: downloaded === 0 && pruned === 0,
+      transport,
     };
   } finally {
+    if (owned) {
+      s3?.destroy();
+    }
     sweepTempFiles(outDir);
   }
+}
+
+function parseConcurrencyArg(raw?: string): number | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n < 1) {
+    throw new Error(`Invalid --concurrency value: ${raw}`);
+  }
+  return n;
 }
 
 async function main(): Promise<void> {
@@ -374,9 +295,11 @@ async function main(): Promise<void> {
   const args = new Set(argv);
   const useR2 = args.has('--r2');
   const ifMissing = args.has('--if-missing');
+  const requireS3 = args.has('--require-s3');
   const sourceDirArg = takeArg(argv, '--source-dir');
   const urlArg = takeArg(argv, '--url');
   const outArg = takeArg(argv, '--out');
+  const concurrency = parseConcurrencyArg(takeArg(argv, '--concurrency'));
 
   const mode: PullDataOptions['mode'] = sourceDirArg
     ? 'source-dir'
@@ -390,13 +313,15 @@ async function main(): Promise<void> {
     sourceDir: sourceDirArg ? resolve(sourceDirArg) : undefined,
     outDir: outArg ? resolve(outArg) : DEFAULT_DATA_V1_DIR,
     ifMissing,
+    requireS3,
+    concurrency,
   });
 
   const sourceLabel =
     mode === 'source-dir'
       ? resolve(sourceDirArg ?? '')
       : mode === 'r2'
-        ? `r2://${R2_BUCKET_NAME}/v1/`
+        ? `r2://${R2_BUCKET_NAME}/v1/ (${result.transport ?? 'r2'})`
         : (urlArg ?? DEFAULT_DATA_URL);
 
   console.log(

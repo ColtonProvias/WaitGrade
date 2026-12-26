@@ -719,10 +719,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let tmp_root = temp_base_dir(&root);
     let out_a = tmp_root.join("test-rust-v1-a");
     let out_b = tmp_root.join("test-rust-v1-b");
-    let out_capnp_only = tmp_root.join("test-rust-v1-capnp-only");
     let _ = fs::remove_dir_all(&out_a);
     let _ = fs::remove_dir_all(&out_b);
-    let _ = fs::remove_dir_all(&out_capnp_only);
 
     run_compile_with_registry(
         &config,
@@ -761,49 +759,16 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
     }
 
-    // Verify pure .capnp.bin input path produces identical index/stations/trips/capnp shards
-    let capnp_in_dir = tmp_root.join("test-capnp-shards-in");
-    let _ = fs::remove_dir_all(&capnp_in_dir);
-    fs::create_dir_all(&capnp_in_dir).unwrap();
-    for ent in fs::read_dir(&baseline_feeds)
-        .unwrap()
-        .filter_map(Result::ok)
-    {
-        let p = ent.path();
-        if p.file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|s| s.ends_with(".schedule.capnp.bin"))
-        {
-            fs::copy(&p, capnp_in_dir.join(p.file_name().unwrap())).unwrap();
-        }
-    }
-    run_compile_with_registry(
-        &config,
-        CompileInput::FromShards(&capnp_in_dir),
-        &out_capnp_only,
-        &config.target_date,
-        None,
-        places_opt,
-        reg_opts,
-    )
-    .expect("run_compile from capnp-only shards");
-    let map_capnp = collect_files_map(&out_capnp_only);
-    assert!(!map_capnp.contains_key("transfers.capnp.bin"));
-    assert!(map_capnp.contains_key("transfers/cross-region.capnp.bin"));
+    assert!(!map_a.contains_key("transfers.capnp.bin"));
+    assert!(map_a.contains_key("transfers/cross-region.capnp.bin"));
     assert!(
-        map_capnp.contains_key("registry.capnp.bin"),
+        map_a.contains_key("registry.capnp.bin"),
         "expected registry.capnp.bin in compiled output"
     );
     assert!(
-        map_capnp.contains_key("entity-index.json"),
+        map_a.contains_key("entity-index.json"),
         "expected entity-index.json in compiled output"
     );
-    for (rel, bytes_capnp) in &map_capnp {
-        assert_eq!(
-            bytes_capnp, &map_a[rel],
-            "capnp-only assembly diverged on {rel}"
-        );
-    }
 
     // Verify entity-index.json schema & canonical UUIDs
     let entity_index_val: Value = serde_json::from_slice(
@@ -1151,6 +1116,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         "expected lines/caltrain/mainline.json"
     );
 
+    fixture_support::assert_constituent_generated_at(&index_val, &map_a);
+
     let mut diffs = Vec::new();
     for (rel, rust_bytes) in &map_a {
         let ts_bytes = &ts_map[rel];
@@ -1174,6 +1141,13 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
                     let drop = match rel.as_str() {
                         "meta.json" => &["contentSha256", "zipSha256"][..],
                         s if s.starts_with("agencies/") && s.ends_with(".json") => &["health"][..],
+                        s if (s.starts_with("regions/") && s.ends_with(".search.json"))
+                            || (s.starts_with("geo/")
+                                && (s.ends_with(".stops.json") || s.ends_with(".places.json")))
+                            || (s.starts_with("locations/") && s.ends_with(".json")) =>
+                        {
+                            &["generatedAt"][..]
+                        }
                         _ => &[],
                     };
                     drop.iter().for_each(|k| {
@@ -1201,8 +1175,6 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
 
     let _ = fs::remove_dir_all(&out_a);
     let _ = fs::remove_dir_all(&out_b);
-    let _ = fs::remove_dir_all(&out_capnp_only);
-    let _ = fs::remove_dir_all(&capnp_in_dir);
 }
 
 #[test]

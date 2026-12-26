@@ -166,7 +166,7 @@ describe('.github workflows and composite actions security hardening', () => {
     expect(cueAction).not.toMatch(/curl[\s\S]*?\|\s*tar\b/);
   });
 
-  it('pins Python Playwright, ruff extra-pip-packages, and ruff-action versions', () => {
+  it('pins Python Playwright, any extra-pip-packages, and ruff-action versions', () => {
     const pwAction = readFileSync(
       join(ACTIONS_DIR, 'setup-playwright', 'action.yml'),
       'utf-8',
@@ -174,20 +174,21 @@ describe('.github workflows and composite actions security hardening', () => {
     expect(pwAction).toMatch(/playwright==\$\{PLAYWRIGHT_VERSION\}/);
     expect(pwAction).not.toMatch(/pip\s+install[^\n]*\bplaywright\b(?!==)/);
 
-    const refreshYml = readFileSync(
-      join(WORKFLOWS_DIR, 'refresh-gtfs.yml'),
-      'utf-8',
-    );
-    const extraMatches = [
-      ...refreshYml.matchAll(/extra-pip-packages:\s*['"]?([^'"\n]+)['"]?/g),
-    ];
-    expect(extraMatches.length).toBeGreaterThan(0);
-    for (const match of extraMatches) {
-      const pkgs = match[1].trim().split(/\s+/).filter(Boolean);
-      for (const pkg of pkgs) {
-        expect(pkg, `unpinned pip package: ${pkg}`).toMatch(
-          /^[A-Za-z0-9._-]+==[A-Za-z0-9._+-]+$/,
-        );
+    const files = [...listWorkflowFiles(), ...listActionFiles()];
+    for (const file of files) {
+      const content = readFileSync(file, 'utf-8');
+      const extraMatches = [
+        ...content.matchAll(
+          /^[ \t]*extra-pip-packages:[ \t]*['"]?([^'"\r\n]+)['"]?[ \t]*$/gm,
+        ),
+      ];
+      for (const match of extraMatches) {
+        const pkgs = match[1].trim().split(/\s+/).filter(Boolean);
+        for (const pkg of pkgs) {
+          expect(pkg, `${file} has unpinned pip package: ${pkg}`).toMatch(
+            /^[A-Za-z0-9._-]+==[A-Za-z0-9._+-]+$/,
+          );
+        }
       }
     }
 
@@ -198,5 +199,73 @@ describe('.github workflows and composite actions security hardening', () => {
       const withBlock = step.split(/\n\s{6}- name:/)[0];
       expect(withBlock).toMatch(/\bversion:\s*['"]?\d+\.\d+\.\d+['"]?/);
     }
+  });
+
+  it('forbids cache-on-failure: true across workflows and actions', () => {
+    const setupRust = readFileSync(
+      join(ACTIONS_DIR, 'setup-rust', 'action.yml'),
+      'utf-8',
+    );
+    expect(setupRust).toMatch(
+      /cache-on-failure:[^\n]*\n(?:[ \t]+[^\n]+\n)*?[ \t]+default:[ \t]*'false'/,
+    );
+
+    const files = [...listWorkflowFiles(), ...listActionFiles()];
+    for (const file of files) {
+      const content = readFileSync(file, 'utf-8');
+      expect(
+        content,
+        `${file} must not enable cache-on-failure: true (causes partial Rust cache poisoning)`,
+      ).not.toMatch(/^[ \t]*cache-on-failure:[ \t]*['"]?true['"]?[ \t]*$/m);
+
+      const lines = content.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const header = lines[i].match(/^([ \t]*)cache-on-failure:[ \t]*$/);
+        if (!header) {
+          continue;
+        }
+        const baseIndent = header[1].length;
+        for (let j = i + 1; j < lines.length; j++) {
+          const line = lines[j];
+          if (line.trim() === '') {
+            continue;
+          }
+          const indent = line.search(/\S/);
+          if (indent <= baseIndent) {
+            break;
+          }
+          expect(
+            line,
+            `${file} line ${j + 1}: cache-on-failure must not default to true`,
+          ).not.toMatch(/^[ \t]*default:[ \t]*['"]?true['"]?[ \t]*$/);
+        }
+      }
+    }
+  });
+
+  it('scopes refresh-gtfs.yml deploy lock, fail-fast S3 publish, and conditional verify gates', () => {
+    const refreshYml = readFileSync(
+      join(WORKFLOWS_DIR, 'refresh-gtfs.yml'),
+      'utf-8',
+    );
+    expect(refreshYml).toMatch(/^\s{2}refresh:\s*$/m);
+    expect(refreshYml).toMatch(/^\s{2}verify-rust-parity:\s*$/m);
+    expect(refreshYml).toMatch(/^\s{2}verify-web-and-e2e:\s*$/m);
+    expect(refreshYml).toMatch(/^\s{2}publish-and-deploy:\s*$/m);
+    expect(refreshYml).toMatch(/^\s{2}report-failure:\s*$/m);
+
+    expect(refreshYml).toContain('group: refresh-gtfs-pipeline');
+    expect(refreshYml).toContain('group: waitgrade-production-deploy');
+    expect(refreshYml).toContain('npm run publish:r2 -- --remote --require-s3');
+    expect(refreshYml).toContain(
+      'scripts/publish-r2-feed-state.ts --file .cache/feeds/feed-state.json --remote --require-s3',
+    );
+    expect(refreshYml).toContain(
+      "needs.verify-rust-parity.result == 'skipped'",
+    );
+    expect(refreshYml).toContain(
+      "needs.verify-web-and-e2e.result == 'skipped'",
+    );
+    expect(refreshYml).toContain('include-hidden-files: true');
   });
 });

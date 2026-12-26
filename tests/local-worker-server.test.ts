@@ -182,3 +182,39 @@ describe('local-worker-server shutdown disposal', () => {
     }
   });
 });
+
+describe('local-worker-tcp-forwarder', () => {
+  it('forwards HTTP requests preserving Host header and closes cleanly', async () => {
+    const {createServer} = await import('node:http');
+    const {startTcpForwarder} =
+      await import('../scripts/local-worker-tcp-forwarder.js');
+    const upstream = createServer((req, res) => {
+      res.writeHead(200, {'content-type': 'application/json'});
+      res.end(JSON.stringify({host: req.headers.host, url: req.url}));
+    });
+    await new Promise<void>((resolveListen) => {
+      upstream.listen(0, '127.0.0.1', resolveListen);
+    });
+    const addr = upstream.address();
+    if (!addr || typeof addr === 'string') {
+      throw new Error('unexpected server address');
+    }
+    const forwarder = await startTcpForwarder(
+      '127.0.0.1',
+      0,
+      new URL(`http://127.0.0.1:${addr.port}/`),
+    );
+    try {
+      const resp = await fetch(`${forwarder.url.origin}/api/v1/health`);
+      expect(resp.status).toBe(200);
+      const body = (await resp.json()) as {host: string; url: string};
+      expect(body.host).toBe(forwarder.url.host);
+      expect(body.url).toBe('/api/v1/health');
+    } finally {
+      await forwarder.close();
+      await new Promise<void>((resolveClose) => {
+        upstream.close(() => resolveClose());
+      });
+    }
+  });
+});

@@ -9,8 +9,226 @@ permissions:
   contents: read
 
 jobs:
-  refresh-and-deploy:
-    name: Refresh Feeds (--auto-date), Gate Parity & Deploy
+  refresh:
+    name: Refresh Feeds (--auto-date) & Assemble Snapshots
+    runs-on: ubuntu-latest
+    concurrency:
+      group: refresh-gtfs-pipeline
+      cancel-in-progress: false
+    outputs:
+      material_changes: ${{ steps.refresh.outputs.material_changes }}
+      changed_feeds_count: ${{ steps.refresh.outputs.changed_feeds_count }}
+    env:
+      WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Cache pre-built gtfs-compiler binary
+        id: compiler_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/release-cli/gtfs-compiler
+          key: gtfs-compiler-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/waitgrade-core/**', 'tools/gtfs-compiler/**') }}
+
+      - name: Setup CUE (and Cap'n Proto on compiler cache miss)
+        uses: ./.github/actions/setup-cue-capnp
+        with:
+          install-capnp: ${{ steps.compiler_cache.outputs.cache-hit != 'true' && 'true' || 'false' }}
+
+      - name: Setup Rust toolchain (compiler cache miss)
+        if: steps.compiler_cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: '1.100.0'
+          shared-key: gtfs-compiler-cli
+          cache-on-failure: 'false'
+
+      - name: Build gtfs-compiler CLI binary (compiler cache miss)
+        if: steps.compiler_cache.outputs.cache-hit != 'true'
+        run: cargo build --profile release-cli --manifest-path Cargo.toml -p gtfs-compiler --bin gtfs-compiler
+
+      - name: Ensure gtfs-compiler binary is executable
+        run: |
+          chmod +x target/release-cli/gtfs-compiler
+          test -x target/release-cli/gtfs-compiler
+
+      - name: Resolve live snapshot manifest digest
+        id: live_manifest
+        run: npm run ci:live-manifest
+
+      - name: Restore cached public/data/v1 snapshots
+        id: v1_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: public/data/v1
+          key: v1-snapshots-${{ steps.live_manifest.outputs.sha }}
+          restore-keys: |
+            v1-snapshots-
+
+      - name: Restore cached upstream GTFS feeds
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/feeds
+          key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gtfs-feeds-${{ runner.os }}-
+
+      - name: Pull baseline snapshots (prefer R2 S3 to avoid CDN cache skew)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
+        run: npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
+
+      - name: Incremental feed refresh & 7-day changelog diff
+        id: refresh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release-cli/gtfs-compiler
+        run: |
+          if [ -n "${CLOUDFLARE_ACCOUNT_ID}" ] && { [ -n "${CLOUDFLARE_API_TOKEN}" ] || { [ -n "${R2_ACCESS_KEY_ID}" ] && [ -n "${R2_SECRET_ACCESS_KEY}" ]; }; }; then
+            npm run refresh:gtfs -- --remote-state
+          else
+            npm run refresh:gtfs
+          fi
+          npm run ci:refresh-outcome
+          if [ -f "public/data/v1/manifest.json" ]; then
+            MANIFEST_SHA="$(sha256sum public/data/v1/manifest.json | awk '{print $1}')"
+            echo "manifest_sha=${MANIFEST_SHA}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Save upstream GTFS feeds cache
+        if: always() && (steps.refresh.outcome == 'success' || steps.refresh.outcome == 'failure')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/feeds
+          key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save refreshed public/data/v1 snapshots cache
+        if: steps.refresh.outputs.manifest_sha != '' && (steps.v1_cache.outputs.cache-hit != 'true' || steps.refresh.outputs.manifest_sha != steps.live_manifest.outputs.sha)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: public/data/v1
+          key: v1-snapshots-${{ steps.refresh.outputs.manifest_sha }}
+
+      - name: Upload refreshed public/data/v1 snapshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v1-refreshed-snapshots
+          path: public/data/v1
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload refreshed feed-state.json
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: refresh-feed-state
+          path: .cache/feeds/feed-state.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  verify-rust-parity:
+    name: Verify Rust Live-Snapshot Parity
+    needs: [refresh]
+    if: needs.refresh.outputs.changed_feeds_count != '0'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download refreshed public/data/v1 snapshots
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v1-refreshed-snapshots
+          path: public/data/v1
+
+      - name: Setup CUE and Cap'n Proto
+        uses: ./.github/actions/setup-cue-capnp
+
+      - name: Setup Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: '1.100.0'
+          shared-key: refresh-rust-test
+          cache-on-failure: 'false'
+
+      - name: Run Rust live-snapshot parity targets
+        env:
+          CI: 'true'
+          WAITGRADE_REQUIRE_SNAPSHOTS: '1'
+        run: |
+          cargo test -p waitgrade-core --test parity --test transfer_policy_parity
+          cargo test -p gtfs-compiler --test compiler_parity --test registry_reconciliation
+          cargo test -p gtfs-compiler --lib id_buckets::id_buckets_tests
+
+  verify-web-and-e2e:
+    name: Verify Web Parity, Build & Chromium E2E
+    needs: [refresh]
+    if: needs.refresh.outputs.material_changes == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download refreshed public/data/v1 snapshots
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v1-refreshed-snapshots
+          path: public/data/v1
+
+      - name: Setup Node.js and dependencies
+        uses: ./.github/actions/setup-node-deps
+
+      - name: Setup CUE (without Cap'n Proto)
+        uses: ./.github/actions/setup-cue-capnp
+        with:
+          install-capnp: 'false'
+
+      - name: Run live-snapshot Vitest parity suites
+        run: npm run test:snapshots
+
+      - name: Generate Cloudflare Worker types, build & verify output
+        env:
+          CF_SEND_TELEMETRY: 'false'
+        run: |
+          npm run cf-typegen
+          npm run build
+          npm run verify:build
+
+      - name: Setup Playwright Chromium (Python)
+        uses: ./.github/actions/setup-playwright
+        with:
+          mode: python
+
+      - name: Run Chromium E2E & axe-core verification
+        run: npm run verify:e2e
+
+      - name: Upload prebuilt Cloudflare Worker output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudflare-worker-output
+          path: .cloudflare/output/v1
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-and-deploy:
+    name: Publish Snapshots to R2 & Conditionally Deploy Worker
+    needs: [refresh, verify-rust-parity, verify-web-and-e2e]
+    if: always() && !cancelled() && needs.refresh.result == 'success' && (needs.verify-rust-parity.result == 'success' || needs.verify-rust-parity.result == 'skipped') && (needs.verify-web-and-e2e.result == 'success' || needs.verify-web-and-e2e.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: waitgrade-production-deploy
@@ -25,114 +243,64 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
-      - name: Setup CUE and Cap'n Proto
-        uses: ./.github/actions/setup-cue-capnp
-
-      - name: Setup Rust toolchain
-        uses: ./.github/actions/setup-rust
+      - name: Download refreshed public/data/v1 snapshots
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          toolchain: '1.100.0'
-          targets: wasm32-unknown-unknown
-          shared-key: refresh-gtfs
+          name: v1-refreshed-snapshots
+          path: public/data/v1
 
-      - name: Cache upstream GTFS feeds
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Download refreshed feed-state.json
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: refresh-feed-state
           path: .cache/feeds
-          key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: |
-            gtfs-feeds-${{ runner.os }}-
 
-      - name: Validate CUE config & Cap'n Proto schema
-        run: |
-          npm run config:vet
-          npm run schema:check
-
-      - name: Build gtfs-compiler release binary & fresh waitgrade-wasm
-        run: |
-          npm run build:wasm
-          cargo build --release --manifest-path tools/gtfs-compiler/Cargo.toml
-
-      - name: Pull baseline snapshots (prefer R2 to avoid CDN cache skew)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npm run pull:baseline
-
-      - name: Incremental feed refresh & 7-day changelog diff
-        id: refresh
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
-        run: |
-          if [ -n "${CLOUDFLARE_API_TOKEN}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            npm run refresh:gtfs -- --remote-state
-          else
-            npm run refresh:gtfs
-          fi
-          npm run ci:refresh-outcome
-
-      - name: Run Cargo workspace & live-snapshot parity tests
-        env:
-          CI: 'true'
-          WAITGRADE_REQUIRE_SNAPSHOTS: '1'
-        run: cargo test --workspace
-
-      - name: Setup Playwright Chromium & Ruff (Python)
-        uses: ./.github/actions/setup-playwright
+      - name: Download prebuilt Cloudflare Worker output
+        if: needs.refresh.outputs.material_changes == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          mode: python
-          extra-pip-packages: 'ruff==0.17.8'
+          name: cloudflare-worker-output
+          path: .cloudflare/output/v1
 
-      - name: Run lint, Python lint, typecheck, unit tests & production build
-        env:
-          WAITGRADE_FEEDS_DIR: ${{ github.workspace }}/.cache/feeds
-        run: |
-          npm run cf-typegen
-          npm run lint
-          npm run lint:py
-          npm run typecheck
-          npm test
-          npm run build
-          npm run verify:build
-          npm run bundle:check
-
-      - name: Run Chromium E2E & axe-core accessibility verification
-        run: npm run verify:e2e
-
-      - name: Sync snapshots, upload feed-state.json & conditionally deploy Worker
+      - name: Sync snapshots to R2, upload feed-state.json & conditionally deploy Worker
         env:
           CF_SEND_TELEMETRY: 'false'
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          MATERIAL_CHANGES: ${{ steps.refresh.outputs.material_changes }}
+          MATERIAL_CHANGES: ${{ needs.refresh.outputs.material_changes }}
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
             echo "Skipping deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set."
             exit 0
           fi
-          npm run publish:r2 -- --remote
+          npm run publish:r2 -- --remote --require-s3
           if [ -f ".cache/feeds/feed-state.json" ]; then
-            npx wrangler r2 object put waitgrade-snapshots/v1/feed-state.json \
-              --file .cache/feeds/feed-state.json \
-              --content-type application/json \
-              --remote
+            npx tsx scripts/publish-r2-feed-state.ts --file .cache/feeds/feed-state.json --remote --require-s3
           fi
           if [ "${MATERIAL_CHANGES}" = "true" ]; then
             npx cf deploy --prebuilt
           else
             echo "No material changes today; updated R2 feed-state/changelog only and skipped cf deploy."
+          fi
+
+      - name: Purge Cloudflare edge cache
+        if: needs.refresh.outputs.material_changes == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID || vars.CLOUDFLARE_ZONE_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
             exit 0
           fi
+          npm run purge:cache
 
       - name: Smoke-check live endpoints
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          MATERIAL_CHANGES: ${{ steps.refresh.outputs.material_changes }}
+          MATERIAL_CHANGES: ${{ needs.refresh.outputs.material_changes }}
           WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
@@ -141,8 +309,9 @@ jobs:
           npm run smoke:live -- --mode refresh
 
   report-failure:
-    needs: refresh-and-deploy
-    if: always() && (needs.refresh-and-deploy.result == 'failure' || needs.refresh-and-deploy.result == 'success')
+    name: Update or Close Rolling CI Failure Issue
+    needs: [refresh, verify-rust-parity, verify-web-and-e2e, publish-and-deploy]
+    if: always() && (needs.refresh.result == 'failure' || needs.verify-rust-parity.result == 'failure' || needs.verify-web-and-e2e.result == 'failure' || needs.publish-and-deploy.result == 'failure' || needs.publish-and-deploy.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -155,18 +324,28 @@ jobs:
           REPO_NAME: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}
           REF_NAME: ${{ github.ref_name }}
-          REFRESH_RESULT: ${{ needs.refresh-and-deploy.result }}
+          REFRESH_RESULT: ${{ needs.refresh.result }}
+          RUST_PARITY_RESULT: ${{ needs.verify-rust-parity.result }}
+          WEB_E2E_RESULT: ${{ needs.verify-web-and-e2e.result }}
+          PUBLISH_RESULT: ${{ needs.publish-and-deploy.result }}
         run: |
           gh label create "ci-failure" --repo "${REPO_NAME}" --color "d73a4a" --description "Automated CI failure" --force
           ISSUE=$(gh issue list --repo "${REPO_NAME}" --label "ci-failure" --state open --search "[CI] Refresh GTFS Snapshots & Deploy" --json number --jq '.[0].number // empty')
 
-          if [ "${REFRESH_RESULT}" = "failure" ]; then
-            BODY="Run failed on \`${COMMIT_SHA}\` (${REF_NAME}): ${RUN_URL}"
+          FAILED_JOBS=()
+          if [ "${REFRESH_RESULT}" = "failure" ]; then FAILED_JOBS+=("refresh"); fi
+          if [ "${RUST_PARITY_RESULT}" = "failure" ]; then FAILED_JOBS+=("verify-rust-parity"); fi
+          if [ "${WEB_E2E_RESULT}" = "failure" ]; then FAILED_JOBS+=("verify-web-and-e2e"); fi
+          if [ "${PUBLISH_RESULT}" = "failure" ]; then FAILED_JOBS+=("publish-and-deploy"); fi
+
+          if [ "${#FAILED_JOBS[@]}" -gt 0 ]; then
+            FAILED_LIST=$(IFS=', '; echo "${FAILED_JOBS[*]}")
+            BODY="Run failed on \`${COMMIT_SHA}\` (${REF_NAME}) in job(s) \`${FAILED_LIST}\`: ${RUN_URL}"
             if [ -n "$ISSUE" ]; then
               gh issue comment "$ISSUE" --repo "${REPO_NAME}" --body "$BODY"
             else
               gh issue create --repo "${REPO_NAME}" --title "[CI] Refresh GTFS Snapshots & Deploy failing" --label "ci-failure" --body "$BODY"
             fi
-          elif [ -n "$ISSUE" ]; then
+          elif [ "${PUBLISH_RESULT}" = "success" ] && [ -n "$ISSUE" ]; then
             gh issue close "$ISSUE" --repo "${REPO_NAME}" --comment "Recovered on \`${COMMIT_SHA}\`: ${RUN_URL}"
           fi

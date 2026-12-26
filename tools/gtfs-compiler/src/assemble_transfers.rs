@@ -21,57 +21,99 @@ pub const LOCAL_BUS_WALK_CAP_M: f64 = 500.0;
 /// File key under `v1/transfers/<key>.capnp.bin` holding all cross-region transfer edges.
 pub const CROSS_REGION_TRANSFER_KEY: &str = "cross-region";
 
-pub(crate) fn compute_station_trip_counts(
-    feed_stops: &BTreeMap<String, Vec<String>>,
-    shards: &HashMap<String, FeedScheduleShard>,
-) -> (usize, usize) {
-    let mut wd_total = 0usize;
-    let mut sat_total = 0usize;
-    let mut sun_total = 0usize;
-    for (f_id, id_list) in feed_stops {
-        let Some(sh) = shards.get(f_id) else {
-            continue;
-        };
-        let id_set: HashSet<&str> = id_list.iter().map(String::as_str).collect();
-        let stop_idx_set: HashSet<usize> = sh
-            .stops
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| id_set.contains(s.id.as_str()))
-            .map(|(i, _)| i)
+pub(crate) struct FeedTripCountIndex {
+    stop_counts: Vec<(usize, usize, usize)>,
+}
+
+/// Pre-indexed per-stop `(weekday, saturday, sunday)` trip counts built from
+/// `LoadedShard::derived`, enabling O(1) single-stop station lookups while
+/// preserving exact pattern-level deduplication for multi-stop crosswalks.
+pub(crate) struct ShardTripCountIndex {
+    per_feed: HashMap<String, FeedTripCountIndex>,
+}
+
+impl ShardTripCountIndex {
+    pub(crate) fn from_loaded_shards(loaded_shards: &HashMap<String, LoadedShard>) -> Self {
+        let per_feed = loaded_shards
+            .par_iter()
+            .map(|(f_id, loaded)| {
+                let d = &loaded.derived;
+                let stop_counts = d
+                    .patterns_by_stop
+                    .iter()
+                    .map(|pats| {
+                        let (mut wd, mut sat, mut sun) = (0usize, 0usize, 0usize);
+                        for &p_idx in pats {
+                            wd += d.weekday_by_pat[p_idx].len();
+                            sat += d.saturday_by_pat[p_idx].len();
+                            sun += d.sunday_by_pat[p_idx].len();
+                        }
+                        (wd, sat, sun)
+                    })
+                    .collect();
+                (f_id.clone(), FeedTripCountIndex { stop_counts })
+            })
             .collect();
-        if stop_idx_set.is_empty() {
-            continue;
-        }
-        let pat_match: HashSet<u32> = sh
-            .patterns
-            .iter()
-            .enumerate()
-            .filter(|(_, pat)| pat.iter().any(|s_idx| stop_idx_set.contains(s_idx)))
-            .map(|(p_idx, _)| p_idx as u32)
-            .collect();
-        for tr in &sh.weekday {
-            if pat_match.contains(&tr.pattern_idx) {
-                wd_total += 1;
-            }
-        }
-        for tr in &sh.saturday {
-            if pat_match.contains(&tr.pattern_idx) {
-                sat_total += 1;
-            }
-        }
-        for tr in &sh.sunday {
-            if pat_match.contains(&tr.pattern_idx) {
-                sun_total += 1;
-            }
-        }
+        Self { per_feed }
     }
-    let we_total = if sat_total.min(sun_total) == 0 {
-        sat_total.max(sun_total)
-    } else {
-        sat_total.min(sun_total)
-    };
-    (wd_total, we_total)
+
+    pub(crate) fn compute_station_trip_counts(
+        &self,
+        feed_stops: &BTreeMap<String, Vec<String>>,
+        loaded_shards: &HashMap<String, LoadedShard>,
+    ) -> (usize, usize) {
+        let mut wd_total = 0usize;
+        let mut sat_total = 0usize;
+        let mut sun_total = 0usize;
+        for (f_id, id_list) in feed_stops {
+            let (Some(loaded), Some(feed_idx)) = (loaded_shards.get(f_id), self.per_feed.get(f_id))
+            else {
+                continue;
+            };
+            let d = &loaded.derived;
+            let mut single_stop: Option<usize> = None;
+            let mut multi_stops: Option<Vec<usize>> = None;
+            for sid in id_list {
+                let Some(&s_idx) = d.stop_idx_by_id.get(sid) else {
+                    continue;
+                };
+                if let Some(ref mut list) = multi_stops {
+                    if !list.contains(&s_idx) {
+                        list.push(s_idx);
+                    }
+                } else if let Some(first) = single_stop {
+                    if first != s_idx {
+                        multi_stops = Some(vec![first, s_idx]);
+                    }
+                } else {
+                    single_stop = Some(s_idx);
+                }
+            }
+            if let Some(stops) = multi_stops {
+                let mut seen_pats = HashSet::<usize>::new();
+                for s_idx in stops {
+                    for &p_idx in &d.patterns_by_stop[s_idx] {
+                        if seen_pats.insert(p_idx) {
+                            wd_total += d.weekday_by_pat[p_idx].len();
+                            sat_total += d.saturday_by_pat[p_idx].len();
+                            sun_total += d.sunday_by_pat[p_idx].len();
+                        }
+                    }
+                }
+            } else if let Some(s_idx) = single_stop {
+                let (w, sa, su) = feed_idx.stop_counts[s_idx];
+                wd_total += w;
+                sat_total += sa;
+                sun_total += su;
+            }
+        }
+        let we_total = if sat_total.min(sun_total) == 0 {
+            sat_total.max(sun_total)
+        } else {
+            sat_total.min(sun_total)
+        };
+        (wd_total, we_total)
+    }
 }
 
 pub(crate) fn build_transfer_graph(

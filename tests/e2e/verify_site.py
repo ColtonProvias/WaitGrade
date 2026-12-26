@@ -20,10 +20,8 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 
+from http_keepalive_client import KeepAliveHttpClient
 from playwright import sync_api
 from verify_entity_routes import verify_entity_routes
 from verify_stations_api import verify_paginated_stations_api
@@ -34,6 +32,7 @@ _PORT = int(os.environ.get("WAITGRADE_E2E_PORT", "8788"))
 _BASE_URL = os.environ.get("WAITGRADE_BASE_URL", f"http://127.0.0.1:{_PORT}")
 _AUTO_SPAWN = os.environ.get("WAITGRADE_AUTO_SPAWN", "1") == "1"
 _CANONICAL_ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{26}$")
+_HTTP_CLIENT = KeepAliveHttpClient(timeout=15.0)
 
 
 def _load_compiled_resolvers() -> tuple[
@@ -80,7 +79,7 @@ def fetch(
     url: str,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, str], bytes]:
-    """Fetches a URL and returns its status, lowercase headers, and body.
+    """Fetches a URL using a keep-alive HTTP/1.1 connection pool.
 
     Args:
         url: Target URL to request.
@@ -89,25 +88,14 @@ def fetch(
     Returns:
         Tuple of HTTP status code, lowercase header map, and response bytes.
     """
-    req = urllib.request.Request(url, headers=headers or {})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            hdrs = {k.lower(): v for k, v in resp.headers.items()}
-            return resp.status, hdrs, resp.read()
-    except urllib.error.HTTPError as err:
-        hdrs = (
-            {k.lower(): v for k, v in err.headers.items()}
-            if err.headers
-            else {}
-        )
-        return err.code, hdrs, err.read()
+    return _HTTP_CLIENT.fetch(url, headers=headers)
 
 
 def fetch_no_redirect(
     url: str,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, str]]:
-    """Sends a GET request without following HTTP redirects.
+    """Sends a keep-alive GET request without following HTTP redirects.
 
     Args:
         url: Target URL to request.
@@ -116,19 +104,7 @@ def fetch_no_redirect(
     Returns:
         Tuple of HTTP status code and lowercase response header map.
     """
-    parsed = urllib.parse.urlsplit(url)
-    conn = http.client.HTTPConnection(parsed.netloc, timeout=15)
-    path = parsed.path or "/"
-    if parsed.query:
-        path = f"{path}?{parsed.query}"
-    try:
-        conn.request("GET", path, headers=headers or {})
-        resp = conn.getresponse()
-        resp.read()
-        hdrs = {k.lower(): v for k, v in resp.getheaders()}
-        return resp.status, hdrs
-    finally:
-        conn.close()
+    return _HTTP_CLIENT.fetch_no_redirect(url, headers=headers)
 
 
 def wait_for_server(base_url: str, timeout_s: float = 35.0) -> None:
@@ -148,7 +124,6 @@ def wait_for_server(base_url: str, timeout_s: float = 35.0) -> None:
             if code == 200 and b"ok" in body:
                 return
         except (
-            urllib.error.URLError,
             http.client.HTTPException,
             TimeoutError,
             OSError,
@@ -2773,6 +2748,7 @@ def run_browser_e2e(base_url: str) -> None:
             timeout=15000,
         )
         page.wait_for_selector("h1", timeout=10000)
+        page.wait_for_load_state("networkidle")
         trip_meta_text = page.locator(".trip-header-meta").inner_text()
         assert "USSJC-RDW" not in trip_meta_text, (
             "Raw internal station code leaked into trip header: "
@@ -2839,6 +2815,7 @@ def run_browser_e2e(base_url: str) -> None:
 
         # Station page: no raw internal code pill (#16), location link, spines
         page.wait_for_selector("h1", timeout=10000)
+        page.wait_for_load_state("networkidle")
         title_row_text = page.locator(".station-title-row").inner_text()
         assert "USSFO-MLBR" not in title_row_text, (
             "Raw internal code must not appear in station header: "
@@ -4125,6 +4102,7 @@ def main() -> int:
         print("ALL E2E & WORKER VERIFICATION CHECKS PASSED.")
         return 0
     finally:
+        _HTTP_CLIENT.close()
         if proc is not None and proc.poll() is None:
             try:
                 os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
