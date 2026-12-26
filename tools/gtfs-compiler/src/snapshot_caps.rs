@@ -24,7 +24,7 @@ pub const REGION_SEARCH_MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const CLIENT_INDEX_MAX_BYTES: usize = 500 * 1024;
 
 /// Maximum byte size of a regional geo stop shard (`geo/<region>.stops.json`).
-pub const GEO_STOPS_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub const GEO_STOPS_MAX_BYTES: usize = 4 * 1024 * 1024;
 
 /// Maximum byte size of a regional geo places shard (`geo/<region>.places.json`).
 pub const GEO_PLACES_MAX_BYTES: usize = 150 * 1024;
@@ -44,7 +44,7 @@ pub const ENTITY_INDEX_MAX_BYTES: usize = 2 * 1024 * 1024;
 pub const FEED_ROUTES_MAX_BYTES: usize = 1024 * 1024;
 
 /// Maximum byte size of a per-agency report snapshot (`agencies/<feed>.json`).
-pub const AGENCY_REPORT_MAX_BYTES: usize = 500 * 1024;
+pub const AGENCY_REPORT_MAX_BYTES: usize = 1024 * 1024;
 
 /// Maximum byte size of a per-line report snapshot (`lines/<feed>/<line>.json`).
 pub const LINE_REPORT_MAX_BYTES: usize = 120 * 1024;
