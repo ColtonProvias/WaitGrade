@@ -7,7 +7,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import {dirname, join} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 import {SPEC_VERSION} from '../src/core/constants.js';
 import {
   displayGradeRank,
@@ -1577,59 +1577,50 @@ function readJsonOptional<T>(filePath: string): T | null {
 /**
  * Loads `prevDir` and `nextDir` snapshot trees (`index.json`, `trips/*.json`, `stations/*.json`,
  * `feed-routes.json`, and `changelog.json`) from disk and delegates to {@link computeChangelogDiff}.
+ * When `prevDir` and `nextDir` resolve to the same directory, skips redundant trip/station/route
+ * reads and reads only `index.json` and `changelog.json` once.
  */
 export function diffSnapshotDirs(
   opts: DiffSnapshotDirsOptions,
 ): ChangelogDiffResult {
-  const prevIndex = readJsonOptional<SiteIndex>(
-    join(opts.prevDir, 'index.json'),
-  );
   const nextIndex = readJsonOptional<SiteIndex>(
     join(opts.nextDir, 'index.json'),
   );
   if (!nextIndex) {
     throw new Error(`Missing next index.json in ${opts.nextDir}`);
   }
-
-  const prevTrips = prevIndex
-    ? readJsonMapFromDir<TripSnapshot>(join(opts.prevDir, 'trips'))
-    : new Map<string, TripSnapshot>();
-  const nextTrips = readJsonMapFromDir<TripSnapshot>(
-    join(opts.nextDir, 'trips'),
-  );
-  const prevStations = prevIndex
-    ? readJsonMapFromDir<StationHubSnapshot>(join(opts.prevDir, 'stations'))
-    : new Map<string, StationHubSnapshot>();
-  const nextStations = readJsonMapFromDir<StationHubSnapshot>(
-    join(opts.nextDir, 'stations'),
-  );
-  const prevFeedRoutes = readJsonOptional<FeedRoutesMap>(
-    join(opts.prevDir, 'feed-routes.json'),
-  );
-  const nextFeedRoutes = readJsonOptional<FeedRoutesMap>(
-    join(opts.nextDir, 'feed-routes.json'),
-  );
   const prevChangelog = readJsonOptional<ChangelogData>(
     join(opts.prevDir, 'changelog.json'),
   );
-
+  if (resolve(opts.prevDir) === resolve(opts.nextDir)) {
+    return computeChangelogDiff({
+      ...opts,
+      prevIndex: nextIndex,
+      nextIndex,
+      prevTrips: new Map(),
+      nextTrips: new Map(),
+      prevStations: new Map(),
+      nextStations: new Map(),
+      prevFeedRoutes: null,
+      nextFeedRoutes: null,
+      prevChangelog,
+    });
+  }
+  const prevIndex = readJsonOptional<SiteIndex>(
+    join(opts.prevDir, 'index.json'),
+  );
+  const readDir = <T>(dir: string, sub: string) =>
+    readJsonMapFromDir<T>(join(dir, sub));
   return computeChangelogDiff({
+    ...opts,
     prevIndex,
     nextIndex,
-    prevTrips,
-    nextTrips,
-    prevStations,
-    nextStations,
-    prevFeedRoutes,
-    nextFeedRoutes,
+    prevTrips: prevIndex ? readDir(opts.prevDir, 'trips') : new Map(),
+    nextTrips: readDir(opts.nextDir, 'trips'),
+    prevStations: prevIndex ? readDir(opts.prevDir, 'stations') : new Map(),
+    nextStations: readDir(opts.nextDir, 'stations'),
+    prevFeedRoutes: readJsonOptional(join(opts.prevDir, 'feed-routes.json')),
+    nextFeedRoutes: readJsonOptional(join(opts.nextDir, 'feed-routes.json')),
     prevChangelog,
-    prevFeedState: opts.prevFeedState,
-    nextFeedState: opts.nextFeedState,
-    trigger: opts.trigger,
-    nowIso: opts.nowIso,
-    gitSha: opts.gitSha,
-    prevGitSha: opts.prevGitSha,
-    prevConfigSha256: opts.prevConfigSha256,
-    nextConfigSha256: opts.nextConfigSha256,
   });
 }
