@@ -6,6 +6,10 @@ inputs:
     description: CUE release version to install (without leading v)
     required: false
     default: '0.18.0'
+  cue-sha256:
+    description: Expected SHA-256 digest of the CUE linux_amd64 release tarball
+    required: false
+    default: '6f763cc20c42174344fbead70737714d63a50c3fa7ec71179e67974c4f9c5f81'
   install-capnp:
     description: Whether to install capnproto system package
     required: false
@@ -16,20 +20,31 @@ runs:
   steps:
     - name: Cache CUE binary
       id: cue_cache
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.local/bin/cue
-        key: cue-${{ inputs.cue-version }}-${{ runner.os }}-amd64
+        key: cue-${{ inputs.cue-version }}-${{ inputs.cue-sha256 }}-${{ runner.os }}-amd64
 
     - name: Install CUE binary
       if: steps.cue_cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         CUE_VERSION: ${{ inputs.cue-version }}
+        CUE_SHA256: ${{ inputs.cue-sha256 }}
       run: |
+        set -euo pipefail
+        if [[ ! "${CUE_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "::error::Invalid cue-sha256 digest: expected 64 lowercase hex characters."
+          exit 1
+        fi
+        tmp_dir="$(mktemp -d)"
+        trap 'rm -rf "${tmp_dir}"' EXIT
+        tarball="${tmp_dir}/cue_v${CUE_VERSION}_linux_amd64.tar.gz"
+        curl -fsSL -o "${tarball}" \
+          "https://github.com/cue-lang/cue/releases/download/v${CUE_VERSION}/cue_v${CUE_VERSION}_linux_amd64.tar.gz"
+        printf '%s  %s\n' "${CUE_SHA256}" "${tarball}" | sha256sum -c -
         mkdir -p "$HOME/.local/bin"
-        curl -fsSL "https://github.com/cue-lang/cue/releases/download/v${CUE_VERSION}/cue_v${CUE_VERSION}_linux_amd64.tar.gz" \
-          | tar -xz -C "$HOME/.local/bin" cue
+        tar -xz -C "$HOME/.local/bin" -f "${tarball}" cue
         chmod +x "$HOME/.local/bin/cue"
 
     - name: Add CUE to PATH

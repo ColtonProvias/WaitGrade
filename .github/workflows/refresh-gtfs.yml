@@ -5,6 +5,9 @@ on:
     - cron: '0 9 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   refresh-and-deploy:
     name: Refresh Feeds (--auto-date), Gate Parity & Deploy
@@ -17,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
@@ -33,7 +36,7 @@ jobs:
           shared-key: refresh-gtfs
 
       - name: Cache upstream GTFS feeds
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/feeds
           key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}
@@ -80,7 +83,7 @@ jobs:
         uses: ./.github/actions/setup-playwright
         with:
           mode: python
-          extra-pip-packages: ruff
+          extra-pip-packages: 'ruff==0.17.8'
 
       - name: Run lint, Python lint, typecheck, unit tests & production build
         env:
@@ -105,6 +108,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          MATERIAL_CHANGES: ${{ steps.refresh.outputs.material_changes }}
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
             echo "Skipping deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set."
@@ -117,7 +121,7 @@ jobs:
               --content-type application/json \
               --remote
           fi
-          if [ "${{ steps.refresh.outputs.material_changes }}" = "true" ]; then
+          if [ "${MATERIAL_CHANGES}" = "true" ]; then
             npx cf deploy --prebuilt
           else
             echo "No material changes today; updated R2 feed-state/changelog only and skipped cf deploy."
@@ -147,17 +151,22 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Update or close rolling CI failure issue
+        env:
+          REPO_NAME: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          REFRESH_RESULT: ${{ needs.refresh-and-deploy.result }}
         run: |
-          gh label create "ci-failure" --repo "${{ github.repository }}" --color "d73a4a" --description "Automated CI failure" --force
-          ISSUE=$(gh issue list --repo "${{ github.repository }}" --label "ci-failure" --state open --search "[CI] Refresh GTFS Snapshots & Deploy" --json number --jq '.[0].number // empty')
+          gh label create "ci-failure" --repo "${REPO_NAME}" --color "d73a4a" --description "Automated CI failure" --force
+          ISSUE=$(gh issue list --repo "${REPO_NAME}" --label "ci-failure" --state open --search "[CI] Refresh GTFS Snapshots & Deploy" --json number --jq '.[0].number // empty')
 
-          if [ "${{ needs.refresh-and-deploy.result }}" = "failure" ]; then
-            BODY="Run failed on \`${{ github.sha }}\` (${{ github.ref_name }}): ${RUN_URL}"
+          if [ "${REFRESH_RESULT}" = "failure" ]; then
+            BODY="Run failed on \`${COMMIT_SHA}\` (${REF_NAME}): ${RUN_URL}"
             if [ -n "$ISSUE" ]; then
-              gh issue comment "$ISSUE" --repo "${{ github.repository }}" --body "$BODY"
+              gh issue comment "$ISSUE" --repo "${REPO_NAME}" --body "$BODY"
             else
-              gh issue create --repo "${{ github.repository }}" --title "[CI] Refresh GTFS Snapshots & Deploy failing" --label "ci-failure" --body "$BODY"
+              gh issue create --repo "${REPO_NAME}" --title "[CI] Refresh GTFS Snapshots & Deploy failing" --label "ci-failure" --body "$BODY"
             fi
           elif [ -n "$ISSUE" ]; then
-            gh issue close "$ISSUE" --repo "${{ github.repository }}" --comment "Recovered on \`${{ github.sha }}\`: ${RUN_URL}"
+            gh issue close "$ISSUE" --repo "${REPO_NAME}" --comment "Recovered on \`${COMMIT_SHA}\`: ${RUN_URL}"
           fi

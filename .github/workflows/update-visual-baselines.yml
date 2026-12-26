@@ -9,6 +9,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
 jobs:
   update-baselines:
     name: Regenerate Linux Visual Baselines
@@ -16,7 +19,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
@@ -27,10 +30,17 @@ jobs:
           mode: node
 
       - name: Update Playwright visual snapshot baselines
-        run: ${{ inputs.update_all == true && 'npm run test:visual:update:all' || 'npm run test:visual:update' }}
+        env:
+          UPDATE_ALL: ${{ inputs.update_all }}
+        run: |
+          if [ "${UPDATE_ALL}" = "true" ]; then
+            npm run test:visual:update:all
+          else
+            npm run test:visual:update
+          fi
 
       - name: Upload regenerated Linux visual baselines
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: visual-baselines
           path: tests/visual/__snapshots__
