@@ -3116,9 +3116,22 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert scorecard.locator("a.loc-spot-row").count() >= 2, (
         "Expected spotlight station links on /location/usoak"
     )
-    more_btn_text = page.locator(".loc-more-row button").inner_text()
-    assert "+24 more" not in more_btn_text and "remaining" in more_btn_text, (
-        f"Expected exact remaining count on Oakland btn: {more_btn_text!r}"
+    subtitle_text = page.locator(".loc-subtitle").inner_text().strip()
+    total_match = re.match(r"^([\d,]+)", subtitle_text)
+    assert total_match is not None, (
+        f"Expected station count in Oakland subtitle: {subtitle_text!r}"
+    )
+    total_oak = int(total_match.group(1).replace(",", ""))
+    assert total_oak > 24, f"Expected > 24 Oakland stations, got {total_oak}"
+    rem_oak = total_oak - 24
+    expected_more = (
+        f"Show {rem_oak} remaining"
+        if rem_oak <= 24
+        else f"+24 more ({rem_oak} remaining)"
+    )
+    more_btn_text = page.locator(".loc-more-row button").inner_text().strip()
+    assert more_btn_text == expected_more, (
+        f"Expected {expected_more!r} on Oakland btn, got {more_btn_text!r}"
     )
 
     page.goto(f"{base_url}/location/usedm", wait_until="networkidle")
