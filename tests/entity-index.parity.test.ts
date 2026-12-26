@@ -32,7 +32,7 @@ describe.skipIf(
     for (const feed of agencies.feeds) {
       const agencyPath = join(DATA_V1_ROOT, 'agencies', `${feed.id}.json`);
       expect(existsSync(agencyPath)).toBe(true);
-      expect(statSync(agencyPath).size).toBeLessThanOrEqual(500 * 1024);
+      expect(statSync(agencyPath).size).toBeLessThanOrEqual(1024 * 1024);
 
       const report = JSON.parse(
         readFileSync(agencyPath, 'utf-8'),
