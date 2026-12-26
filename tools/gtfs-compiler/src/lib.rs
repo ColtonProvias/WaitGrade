@@ -7,6 +7,7 @@ mod assemble_transfers;
 pub mod bus_qualification;
 pub mod bus_stop_pairing;
 pub mod calendar;
+pub mod city_assignment;
 pub mod config;
 pub mod cross_feed_dedup;
 pub mod crosswalk_match;

@@ -92,10 +92,7 @@ interface FrozenGoldenBundle {
 describe('WaitGrade core specification & synthetic unit tests', () => {
   it('passes all 5 Python reference synthetic tests', () => {
     // 1. Uniform 15m from 06:00 to 00:00
-    const deps1 = [0];
-    for (let m = 360; m < 1440; m += 15) {
-      deps1.push(m);
-    }
+    const deps1 = [0, ...Array.from({length: 72}, (_, i) => 360 + i * 15)];
     const r1 = computeHEff(deps1, 0, 'Urban');
     expect(r1.hEff).toBeCloseTo(15.0, 3);
     expect(r1.grade).toBe('D');
@@ -367,12 +364,14 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
         expect(s.code).toMatch(
           /^([A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+|[0-9A-HJKMNP-TV-Z]{8})$/,
         );
-        if (s.city === 'United States') {
-          expect(s.citySlug).toBe('');
-        } else {
-          expect(s.citySlug).toMatch(/^[a-z0-9]{5}$/);
-          expect(s.citySlug).not.toBe('usamr');
-        }
+        const isFb =
+          /^(United States|Canada|Japan|Switzerland|France|Germany)$/.test(
+            s.city,
+          );
+        const slugRe = isFb
+          ? /^$/
+          : /^(?!usamr|caxxx|jpxxx|chxxx|frxxx|dexxx)[a-z0-9]{5}$/;
+        expect(s.citySlug).toMatch(slugRe);
         expect(typeof s.weekdayTrips).toBe('number');
         if (s.isFeatured) {
           const p = join(DATA_V1_ROOT, 'stations', `${s.slug}.json`);

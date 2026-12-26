@@ -157,24 +157,26 @@ def run_http_smoke(base_url: str) -> None:
         ("/location/saint-j-r-me-qc", "/location/casjr"),
     ):
         redir_code, redir_hdrs = fetch_no_redirect(f"{base_url}{legacy_loc}")
-        assert redir_code == 301, (
-            f"Expected 301 on {legacy_loc}, got {redir_code}"
-        )
+        assert redir_code == 301, f"{legacy_loc}: got {redir_code}"
         loc = redir_hdrs.get("location", "")
-        assert loc.endswith(expected_target), (
-            f"Expected Location ending with {expected_target} for "
-            f"{legacy_loc}, got {loc!r}"
-        )
+        assert loc.endswith(expected_target), f"{legacy_loc}: {loc!r}"
 
-    for omitted_loc in ("/location/usamr", "/location/united-states"):
+    for omitted_loc in (
+        "/location/usamr",
+        "/location/united-states",
+        "/location/chxxx",
+        "/location/switzerland",
+        "/location/frxxx",
+        "/location/france",
+        "/location/dexxx",
+        "/location/germany",
+    ):
         code, _hdrs, _body = fetch(f"{base_url}{omitted_loc}")
         assert code == 404, f"Expected 404 on {omitted_loc}, got {code}"
 
     sjr_code, _sjr_hdrs, sjr_body = fetch(f"{base_url}/location/casjr")
-    assert sjr_code == 200, f"Expected 200 on /location/casjr, got {sjr_code}"
-    assert "Saint-Jérôme" in sjr_body.decode("utf-8", errors="replace"), (
-        "Expected 'Saint-Jérôme' in /location/casjr HTML"
-    )
+    assert sjr_code == 200, f"/location/casjr: got {sjr_code}"
+    assert "Saint-Jérôme" in sjr_body.decode("utf-8", errors="replace")
 
     html_routes = [
         "/",
