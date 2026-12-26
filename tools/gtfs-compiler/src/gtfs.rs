@@ -284,7 +284,9 @@ pub fn route_type_to_mode(route_type: &str, fallback: ModeCode) -> ModeCode {
     }
 }
 
-use crate::gtfs_csv::{col_at, read_csv_table_cols};
+use crate::gtfs_csv::{
+    col_at, parse_calendar_csv, parse_calendar_dates_csv, read_csv_reader_cols, read_csv_table_cols,
+};
 
 pub struct GtfsFeed {
     pub name: String,
@@ -332,6 +334,22 @@ impl GtfsFeed {
         filter: &RouteFilter,
         is_multi_timezone: bool,
     ) -> Result<Self, String> {
+        Self::from_zip_bytes_with_limits(
+            name,
+            zip_bytes,
+            filter,
+            is_multi_timezone,
+            crate::gtfs_zip::DEFAULT_GTFS_ZIP_LIMITS,
+        )
+    }
+
+    pub fn from_zip_bytes_with_limits(
+        name: &str,
+        zip_bytes: &[u8],
+        filter: &RouteFilter,
+        is_multi_timezone: bool,
+        limits: crate::gtfs_zip::GtfsZipLimits,
+    ) -> Result<Self, String> {
         let rail_only = filter.rail_only;
         let exclude_route_types: HashSet<String> = match &filter.exclude_route_types {
             Some(set) => set.clone(),
@@ -339,7 +357,7 @@ impl GtfsFeed {
             None => HashSet::new(),
         };
 
-        let files = crate::gtfs_zip::extract_needed_gtfs_files(name, zip_bytes)?;
+        let mut files = crate::gtfs_zip::GtfsZipTables::open_with_limits(name, zip_bytes, limits)?;
 
         let mut routes = IndexMap::new();
         read_csv_table_cols(
@@ -491,64 +509,74 @@ impl GtfsFeed {
             },
         )?;
 
+        let calendar = parse_calendar_csv(files.get("calendar.txt"))?;
+        let calendar_dates = parse_calendar_dates_csv(files.get("calendar_dates.txt"))?;
+
+        let agency_timezone = parse_agency_timezone_csv(files.get("agency.txt"))?;
+        let transfers =
+            crate::gtfs_transfers::parse_transfer_rules_csv(files.get("transfers.txt"))?;
+        files.clear_buffered();
+
         let mut trip_stops: IndexMap<String, Vec<TripStopTuple>> =
             IndexMap::with_capacity(trips.len());
-        read_csv_table_cols(
-            files.get("stop_times.txt"),
-            [
-                "trip_id",
-                "arrival_time",
-                "departure_time",
-                "stop_id",
-                "stop_sequence",
-                "pickup_type",
-                "drop_off_type",
-                "shape_dist_traveled",
-            ],
-            |rec, &[i_trip, i_arr, i_dep, i_stop, i_seq, i_pickup, i_dropoff, i_dist]| {
-                let trip_id = col_at(rec, i_trip);
-                if !trips.contains_key(trip_id) {
-                    return;
-                }
-                let mut arr = parse_gtfs_time(col_at(rec, i_arr));
-                let mut dep = parse_gtfs_time(col_at(rec, i_dep));
-                if arr.is_none() {
-                    arr = dep;
-                }
-                if dep.is_none() {
-                    dep = arr;
-                }
-                let has_time = arr.is_some() && dep.is_some();
-                let raw_stop_id = col_at(rec, i_stop).to_string();
-                let canon_id = stop_to_canon
-                    .get(&raw_stop_id)
-                    .cloned()
-                    .unwrap_or_else(|| raw_stop_id.clone());
-                let seq = col_at(rec, i_seq).parse::<i64>().unwrap_or(0);
-                let pickup_type = if col_at(rec, i_pickup) == "1" { 1 } else { 0 };
-                let drop_off_type = if col_at(rec, i_dropoff) == "1" { 1 } else { 0 };
-                let shape_dist = col_at(rec, i_dist)
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|v| v.is_finite());
-                let tuple = TripStopTuple {
-                    seq,
-                    canon_id,
-                    arr_min: arr.unwrap_or(f64::NAN),
-                    dep_min: dep.unwrap_or(f64::NAN),
-                    raw_stop_id,
-                    pickup_type,
-                    drop_off_type,
-                    has_time,
-                    shape_dist,
-                };
-                if let Some(list) = trip_stops.get_mut(trip_id) {
-                    list.push(tuple);
-                } else {
-                    trip_stops.insert(trip_id.to_string(), vec![tuple]);
-                }
-            },
-        )?;
+        files.stream_stop_times(|reader| {
+            read_csv_reader_cols(
+                reader,
+                [
+                    "trip_id",
+                    "arrival_time",
+                    "departure_time",
+                    "stop_id",
+                    "stop_sequence",
+                    "pickup_type",
+                    "drop_off_type",
+                    "shape_dist_traveled",
+                ],
+                |rec, &[i_trip, i_arr, i_dep, i_stop, i_seq, i_pickup, i_dropoff, i_dist]| {
+                    let trip_id = col_at(rec, i_trip);
+                    if !trips.contains_key(trip_id) {
+                        return;
+                    }
+                    let mut arr = parse_gtfs_time(col_at(rec, i_arr));
+                    let mut dep = parse_gtfs_time(col_at(rec, i_dep));
+                    if arr.is_none() {
+                        arr = dep;
+                    }
+                    if dep.is_none() {
+                        dep = arr;
+                    }
+                    let has_time = arr.is_some() && dep.is_some();
+                    let raw_stop_id = col_at(rec, i_stop).to_string();
+                    let canon_id = stop_to_canon
+                        .get(&raw_stop_id)
+                        .cloned()
+                        .unwrap_or_else(|| raw_stop_id.clone());
+                    let seq = col_at(rec, i_seq).parse::<i64>().unwrap_or(0);
+                    let pickup_type = u8::from(col_at(rec, i_pickup) == "1");
+                    let drop_off_type = u8::from(col_at(rec, i_dropoff) == "1");
+                    let shape_dist = col_at(rec, i_dist)
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|v| v.is_finite());
+                    let tuple = TripStopTuple {
+                        seq,
+                        canon_id,
+                        arr_min: arr.unwrap_or(f64::NAN),
+                        dep_min: dep.unwrap_or(f64::NAN),
+                        raw_stop_id,
+                        pickup_type,
+                        drop_off_type,
+                        has_time,
+                        shape_dist,
+                    };
+                    if let Some(list) = trip_stops.get_mut(trip_id) {
+                        list.push(tuple);
+                    } else {
+                        trip_stops.insert(trip_id.to_string(), vec![tuple]);
+                    }
+                },
+            )
+        })?;
 
         trip_stops.retain(|_, list| {
             list.sort_by_key(|s| s.seq);
@@ -615,67 +643,6 @@ impl GtfsFeed {
             }
             true
         });
-
-        let mut calendar = Vec::new();
-        read_csv_table_cols(
-            files.get("calendar.txt"),
-            [
-                "service_id",
-                "start_date",
-                "end_date",
-                "sunday",
-                "monday",
-                "tuesday",
-                "wednesday",
-                "thursday",
-                "friday",
-                "saturday",
-            ],
-            |rec, &[i_sid, i_start, i_end, i_sun, i_mon, i_tue, i_wed, i_thu, i_fri, i_sat]| {
-                let service_id = col_at(rec, i_sid).to_string();
-                if service_id.is_empty() {
-                    return;
-                }
-                calendar.push(CalendarRow {
-                    service_id,
-                    start_date: col_at(rec, i_start).to_string(),
-                    end_date: col_at(rec, i_end).to_string(),
-                    days: [
-                        col_at(rec, i_sun) == "1",
-                        col_at(rec, i_mon) == "1",
-                        col_at(rec, i_tue) == "1",
-                        col_at(rec, i_wed) == "1",
-                        col_at(rec, i_thu) == "1",
-                        col_at(rec, i_fri) == "1",
-                        col_at(rec, i_sat) == "1",
-                    ],
-                });
-            },
-        )?;
-
-        let mut calendar_dates: IndexMap<String, Vec<CalendarDateEx>> = IndexMap::new();
-        read_csv_table_cols(
-            files.get("calendar_dates.txt"),
-            ["date", "service_id", "exception_type"],
-            |rec, &[i_date, i_sid, i_ex]| {
-                let ds = col_at(rec, i_date).to_string();
-                let service_id = col_at(rec, i_sid).to_string();
-                let exception_type = col_at(rec, i_ex).to_string();
-                if ds.is_empty() || service_id.is_empty() {
-                    return;
-                }
-                calendar_dates.entry(ds).or_default().push(CalendarDateEx {
-                    service_id,
-                    exception_type,
-                });
-            },
-        )?;
-
-        let agency_timezone =
-            parse_agency_timezone_csv(files.get("agency.txt").map(Vec::as_slice))?;
-        let transfers = crate::gtfs_transfers::parse_transfer_rules_csv(
-            files.get("transfers.txt").map(Vec::as_slice),
-        )?;
 
         Ok(Self {
             name: name.to_string(),

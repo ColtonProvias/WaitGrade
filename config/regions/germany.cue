@@ -11,7 +11,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["berlin hbf", "berlin hauptbahnhof"]
 			feedStops: {
-				"de-fernverkehr": "4030"
+				"de-fernverkehr": "name:S+U Berlin Hauptbahnhof"
 				"de-vbb":         "de:11000:900003201"
 			}
 		},
@@ -23,7 +23,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["berlin sudkreuz", "berlin südkreuz", "suedkreuz"]
 			feedStops: {
-				"de-fernverkehr": "8fzi"
+				"de-fernverkehr": "name:S Südkreuz Bhf (Berlin)"
 				"de-vbb":         "de:11000:900058101"
 			}
 		},
@@ -35,7 +35,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["berlin ostbahnhof"]
 			feedStops: {
-				"de-fernverkehr": "8fel"
+				"de-fernverkehr": "name:S Ostbahnhof (Berlin)"
 				"de-vbb":         "de:11000:900120005"
 			}
 		},
@@ -47,7 +47,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["berlin ostkreuz", "ostkreuz"]
 			feedStops: {
-				"de-fernverkehr": "xwp"
+				"de-fernverkehr": "name:S Ostkreuz Bhf (Berlin)"
 				"de-vbb":         "de:11000:900120003"
 			}
 		},
@@ -59,7 +59,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["berlin gesundbrunnen", "gesundbrunnen"]
 			feedStops: {
-				"de-fernverkehr": "egp2"
+				"de-fernverkehr": "name:S+U Gesundbrunnen Bhf (Berlin)"
 				"de-vbb":         "de:11000:900007102"
 			}
 		},
@@ -71,7 +71,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["berlin spandau", "spandau bhf"]
 			feedStops: {
-				"de-fernverkehr": "a5sh"
+				"de-fernverkehr": "name:S Spandau Bhf (Berlin)"
 				"de-vbb":         "de:11000:900029101"
 			}
 		},
@@ -83,7 +83,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["zoologischer garten", "bahnhof zoo"]
 			feedStops: {
-				"de-fernverkehr": "94xf"
+				"de-fernverkehr": "name:S+U Zoologischer Garten Bhf (Berlin)"
 				"de-vbb":         "de:11000:900023201"
 			}
 		},
@@ -117,7 +117,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["potsdam hbf", "potsdam hauptbahnhof"]
 			feedStops: {
-				"de-fernverkehr": "85v"
+				"de-fernverkehr": "name:S Potsdam Hauptbahnhof"
 				"de-vbb":         "de:12054:900230999"
 			}
 		},
@@ -129,7 +129,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["flughafen ber", "berlin airport", "ber airport"]
 			feedStops: {
-				"de-fernverkehr": "76xp"
+				"de-fernverkehr": "name:Flughafen BER"
 				"de-vbb":         "de:12061:900260009"
 			}
 		},
@@ -141,7 +141,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["munich hbf", "münchen hbf", "muenchen hbf"]
 			feedStops: {
-				"de-fernverkehr": "11vv"
+				"de-fernverkehr": "name:München Hbf"
 			}
 		},
 		{
@@ -152,7 +152,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["frankfurt hbf", "frankfurt main hbf"]
 			feedStops: {
-				"de-fernverkehr": "2or8"
+				"de-fernverkehr": "name:Frankfurt (Main) Hauptbahnhof"
 			}
 		},
 		{
@@ -163,7 +163,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["hamburg hbf", "hamburg hauptbahnhof"]
 			feedStops: {
-				"de-fernverkehr": "d57m"
+				"de-fernverkehr": "name:Hamburg Hbf Fernbahn"
 			}
 		},
 		{
@@ -174,7 +174,7 @@ regions: "germany": {
 			isFeatured: true
 			aliases:    ["cologne hbf", "köln hbf", "koeln hbf"]
 			feedStops: {
-				"de-fernverkehr": "1zgn"
+				"de-fernverkehr": "name:Köln Hbf"
 			}
 		},
 		{
@@ -185,7 +185,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["hannover hbf", "hanover hbf"]
 			feedStops: {
-				"de-fernverkehr": "fzt"
+				"de-fernverkehr": "name:Hannover Hauptbahnhof"
 			}
 		},
 		{
@@ -196,7 +196,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["leipzig hbf", "leipzig hauptbahnhof"]
 			feedStops: {
-				"de-fernverkehr": "5vql"
+				"de-fernverkehr": "name:Leipzig Hbf"
 			}
 		},
 		{
@@ -207,7 +207,7 @@ regions: "germany": {
 			isFeatured: false
 			aliases:    ["dusseldorf hbf", "düsseldorf hbf"]
 			feedStops: {
-				"de-fernverkehr": "ax7r"
+				"de-fernverkehr": "name:Düsseldorf Hbf"
 			}
 		},
 	]

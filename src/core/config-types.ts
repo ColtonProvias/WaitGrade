@@ -148,6 +148,7 @@ export interface FeedDataConfig {
   feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented';
   coverage: CoverageSummaryConfig;
   routeTiers?: RouteTierConfig[];
+  /** Optional per-stop city overrides keyed by GTFS `stop_id` or `name:<exact stop_name>`. */
   stopCities?: Record<string, string>;
   stopLocodes?: Record<string, string>;
 }
@@ -162,6 +163,7 @@ export interface CrosswalkStationConfig {
   region?: RegionId;
   aliases?: string[];
   isFeatured?: boolean;
+  /** Feed-to-stop selectors (literal GTFS `stop_id` or `name:<exact stop_name>`). */
   feedStops: Record<string, string | string[]>;
 }
 

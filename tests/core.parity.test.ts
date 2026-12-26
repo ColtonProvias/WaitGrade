@@ -375,9 +375,8 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
         }
         expect(typeof s.weekdayTrips).toBe('number');
         if (s.isFeatured) {
-          expect(
-            existsSync(join(DATA_V1_ROOT, 'stations', `${s.slug}.json`)),
-          ).toBe(true);
+          const p = join(DATA_V1_ROOT, 'stations', `${s.slug}.json`);
+          expect(existsSync(p), `missing ${s.code} (${s.slug})`).toBe(true);
         } else {
           expect(s.feeds?.length ?? 0).toBeGreaterThan(0);
           for (const feedId of s.feeds ?? []) {

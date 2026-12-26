@@ -46,6 +46,10 @@ use crate::config::{
     CuratedTripConfig, FeedDataConfig, FeedLicense, FeedStopValue, LoadedDataConfig,
     PiecewiseDepSpec, RegionId,
 };
+use crate::crosswalk_match::{
+    register_single_feed_crosswalks, resolve_crosswalk_across_feeds, verify_featured_snapshots,
+    FeedStopIndex, SingleFeedCrosswalkMaps, StopCityLookup,
+};
 use crate::gtfs::{
     build_schedule_shard_with_options, resolve_route_branding, GtfsFeed, RepresentativeDatesMap,
     RouteFilter, RouteTierMatcher,
@@ -1360,39 +1364,12 @@ pub fn compile_single_feed_with_registry(
     let (mut entity_registry, baseline_bin) =
         EntityRegistry::load_from_config_and_bin(config, registry_opts.registry_bin)?;
 
-    let mut stop_slug_by_id = HashMap::new();
-    let mut stop_code_by_id = HashMap::new();
-    let mut stop_name_by_id = HashMap::new();
-    let mut claimed_station_ids = HashSet::new();
-    for reg in &config.regions {
-        for cw in &reg.crosswalks {
-            let Some(val) = cw.feed_stops.get(feed_id) else {
-                continue;
-            };
-            let code = cw.code.trim().to_ascii_uppercase();
-            let pairs: Vec<(String, String)> = val
-                .as_vec()
-                .into_iter()
-                .map(|sid| (feed_id.to_string(), sid))
-                .collect();
-            let extra_aliases = cw.aliases.as_deref().unwrap_or(&[]);
-            let name_slug = slugify_station_name(&cw.name);
-            let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
-                &code,
-                &cw.name,
-                cw.region.clone().unwrap_or_else(|| reg.region.clone()),
-                &pairs,
-                extra_aliases,
-                Some(&name_slug),
-            );
-            claimed_station_ids.insert(canonical_id.clone());
-            for (_, sid) in pairs {
-                stop_slug_by_id.insert(sid.clone(), canonical_id.clone());
-                stop_code_by_id.insert(sid.clone(), code.clone());
-                stop_name_by_id.insert(sid, cw.name.clone());
-            }
-        }
-    }
+    let SingleFeedCrosswalkMaps {
+        mut stop_slug_by_id,
+        mut stop_code_by_id,
+        mut stop_name_by_id,
+        mut claimed_station_ids,
+    } = register_single_feed_crosswalks(config, feed_id, &feed, &mut entity_registry);
 
     let tier_matcher = RouteTierMatcher::from_feed_config(cfg);
     let mut route_tier_by_id = HashMap::new();
@@ -1753,19 +1730,16 @@ fn run_compile_staged(
 
     let feed_cfg_map: HashMap<&str, &FeedDataConfig> =
         config.feeds.iter().map(|f| (f.id.as_str(), f)).collect();
-    let mut available_stops_by_feed = HashMap::<String, HashSet<String>>::new();
+    let mut stop_indices_by_feed = HashMap::<String, FeedStopIndex>::new();
     for cfg in &config.feeds {
-        let mut set = HashSet::new();
-        if let Some(sh) = existing_shards.get(&cfg.id) {
-            for s in &sh.stops {
-                set.insert(s.id.clone());
-            }
+        let idx = if let Some(sh) = existing_shards.get(&cfg.id) {
+            FeedStopIndex::from_shard(sh)
         } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
-            for cid in lf.feed.canonical_meta.keys() {
-                set.insert(cid.clone());
-            }
-        }
-        available_stops_by_feed.insert(cfg.id.clone(), set);
+            FeedStopIndex::from_gtfs_feed(&lf.feed)
+        } else {
+            FeedStopIndex::default()
+        };
+        stop_indices_by_feed.insert(cfg.id.clone(), idx);
     }
 
     let (mut entity_registry, baseline_bin) =
@@ -1804,6 +1778,7 @@ fn run_compile_staged(
         };
 
     // A. Regional crosswalks & featured hubs
+    let mut unmatched_featured = Vec::<String>::new();
     for reg in &config.regions {
         for cw in &reg.crosswalks {
             let code = cw.code.trim().to_ascii_uppercase();
@@ -1811,38 +1786,24 @@ fn run_compile_staged(
                 Some(sub) if !sub.is_empty() => format!("{} · {}", cw.city, sub),
                 _ => cw.city.clone(),
             };
-
-            let mut fs_keys: Vec<&String> = cw.feed_stops.keys().collect();
-            fs_keys.sort();
-            let mut resolved_feed_stops = Vec::<(String, Vec<String>, &FeedDataConfig)>::new();
-            let mut flat_pairs = Vec::<(String, String)>::new();
-            for f_id in fs_keys {
-                let raw_val = &cw.feed_stops[f_id];
-                let (Some(f_cfg), Some(stop_pool)) = (
-                    feed_cfg_map.get(f_id.as_str()),
-                    available_stops_by_feed.get(f_id.as_str()),
-                ) else {
-                    continue;
-                };
-                let list = raw_val.as_vec();
-                let valid_ids: Vec<String> = list
-                    .iter()
-                    .filter(|s_id| stop_pool.contains(s_id.as_str()))
-                    .cloned()
-                    .collect();
-                if valid_ids.is_empty() {
+            let resolved =
+                resolve_crosswalk_across_feeds(cw, &code, &feed_cfg_map, &stop_indices_by_feed);
+            if resolved.resolved_feed_stops.is_empty() {
+                let is_featured = cw.is_featured.unwrap_or(false);
+                if is_featured && !resolved.loaded_feed_ids.is_empty() {
+                    unmatched_featured.push(format!(
+                        "{code} ({}) in [{}]",
+                        cw.name,
+                        resolved.loaded_feed_ids.join(", ")
+                    ));
+                } else if !resolved.loaded_feed_ids.is_empty() {
                     eprintln!(
-                        "[warn] Crosswalk {} stop(s) {} not found in {}",
-                        code,
-                        list.join(","),
-                        f_id
+                        "[warn] Skipping unmatched crosswalk {code} ({}): zero stops matched across [{}]",
+                        cw.name,
+                        resolved.loaded_feed_ids.join(", ")
                     );
-                    continue;
                 }
-                for sid in &valid_ids {
-                    flat_pairs.push((f_id.clone(), sid.clone()));
-                }
-                resolved_feed_stops.push((f_id.clone(), valid_ids, *f_cfg));
+                continue;
             }
 
             let extra_aliases = cw.aliases.as_deref().unwrap_or(&[]);
@@ -1852,7 +1813,7 @@ fn run_compile_staged(
                 &code,
                 &cw.name,
                 cw_region.clone(),
-                &flat_pairs,
+                &resolved.flat_pairs,
                 extra_aliases,
                 Some(&name_slug),
             );
@@ -1883,7 +1844,7 @@ fn run_compile_staged(
                 aliases: BTreeSet::new(),
             };
 
-            for (f_id, valid_ids, f_cfg) in resolved_feed_stops {
+            for (f_id, valid_ids, f_cfg) in resolved.resolved_feed_stops {
                 entry.services.insert(f_cfg.name.clone());
                 entry.modes.insert(f_cfg.mode);
                 assign_feed_stop(&mut entry, &f_id, &valid_ids, &mut feed_stop_to_slug);
@@ -1894,6 +1855,12 @@ fn run_compile_staged(
             idx_by_code.insert(code, idx);
             registry.push(entry);
         }
+    }
+    if !unmatched_featured.is_empty() {
+        return Err(format!(
+            "Featured GTFS crosswalk(s) resolved zero feed stops: {}",
+            unmatched_featured.join("; ")
+        ));
     }
 
     // B. Curated stations
@@ -1982,6 +1949,7 @@ fn run_compile_staged(
             .map(|st| st.id.clone())
             .collect();
 
+        let stop_city_lookup = cfg.stop_cities.as_ref().map(StopCityLookup::from_map);
         for st in stop_list {
             if st.total_count == 0 {
                 continue;
@@ -1990,16 +1958,14 @@ fn run_compile_staged(
             if feed_stop_to_slug.contains_key(&key) {
                 continue;
             }
-            let explicit_city = cfg
-                .stop_cities
-                .as_ref()
-                .and_then(|m| m.get(&st.id))
-                .map(String::as_str);
-            let city = explicit_city.unwrap_or(&cfg.default_city);
             let clean_name = clean_auto_station_name(
                 &st.name,
                 cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
             );
+            let explicit_city = stop_city_lookup
+                .as_ref()
+                .and_then(|lookup| lookup.resolve(&st.id, &st.name, &clean_name));
+            let city = explicit_city.unwrap_or(&cfg.default_city);
             let name_slug = slugify_station_name(&clean_name);
             let canonical_id = entity_registry.resolve_or_mint_auto_station(
                 AutoStationRequest {
@@ -2885,6 +2851,14 @@ fn run_compile_staged(
             ));
         }
     }
+    let emitted_slugs: HashSet<&str> = station_snapshots.keys().map(String::as_str).collect();
+    verify_featured_snapshots(
+        stations_out
+            .iter()
+            .filter(|s| s.is_featured)
+            .map(|s| (s.code.as_str(), s.name.as_str(), s.slug.as_str())),
+        &emitted_slugs,
+    )?;
 
     let curated_meta: Vec<CuratedMetaEntry> = config
         .curated
