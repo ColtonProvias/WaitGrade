@@ -338,16 +338,16 @@ pub fn resolve_city_slug(
 
 #[derive(Clone, Debug)]
 pub(crate) struct RegistryEntry {
-    code: String,
-    slug: String,
+    pub(crate) code: String,
+    pub(crate) slug: String,
     pub(crate) name: String,
     city: String,
     city_slug: String,
     location: String,
-    region: RegionId,
+    pub(crate) region: RegionId,
     source_kind: SourceKind,
-    services: BTreeSet<String>,
-    modes: BTreeSet<ModeCode>,
+    pub(crate) services: BTreeSet<String>,
+    pub(crate) modes: BTreeSet<ModeCode>,
     pub(crate) feed_stops: BTreeMap<String, Vec<String>>,
     pub(crate) is_featured: bool,
     pub(crate) destination_count: usize,
@@ -359,7 +359,7 @@ pub(crate) struct RegistryEntry {
     we_grade: Option<DisplayGrade>,
     wd_h_eff: Option<f64>,
     we_h_eff: Option<f64>,
-    aliases: BTreeSet<String>,
+    pub(crate) aliases: BTreeSet<String>,
 }
 
 fn pick_summary_metrics_from_best_by_tier(
@@ -1753,16 +1753,6 @@ fn run_compile_staged(
     let mut idx_by_code = HashMap::<String, usize>::new();
     let mut feed_stop_to_slug = HashMap::<String, String>::new();
 
-    let register_alias =
-        |entry: &mut RegistryEntry, raw_alias: &str, claimed_aliases: &mut HashSet<String>| {
-            let clean = raw_alias.trim().to_ascii_lowercase();
-            if clean.is_empty() || clean == entry.slug || claimed_aliases.contains(&clean) {
-                return;
-            }
-            claimed_aliases.insert(clean.clone());
-            entry.aliases.insert(clean);
-        };
-
     let assign_feed_stop =
         |entry: &mut RegistryEntry,
          feed_id: &str,
@@ -2026,43 +2016,33 @@ fn run_compile_staged(
         }
     }
 
-    // Populate lookup aliases in strict priority order:
-    // 1. Crosswalk & curated explicit legacy slugs / UN/LOCODEs / operator codes
-    // 2. Auto-indexed legacy slugs / UN/LOCODEs / operator codes
-    // 3. Name slugs (unclaimed only)
-    for (pass, slice) in [
-        (0u8, 0..explicit_station_count),
-        (1u8, explicit_station_count..registry.len()),
-        (2u8, 0..registry.len()),
-    ] {
-        for idx in slice {
-            let canonical_id = registry[idx].slug.clone();
-            let rec_aliases: Vec<(AliasNamespace, String)> = entity_registry
-                .record(&canonical_id)
-                .map(|r| {
-                    r.aliases
-                        .iter()
-                        .map(|a| (a.namespace, a.value.clone()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let entry = &mut registry[idx];
-            for (ns, val) in rec_aliases {
-                let include = match pass {
-                    0 | 1 => matches!(
-                        ns,
-                        AliasNamespace::LegacySlug
-                            | AliasNamespace::UnlocodeStation
-                            | AliasNamespace::OperatorCode
-                    ),
-                    _ => ns == AliasNamespace::NameSlug,
-                };
-                if include {
-                    register_alias(entry, &val, &mut claimed_aliases);
-                }
-            }
+    let mut stop_coords: HashMap<(String, String), (f64, f64)> = HashMap::new();
+    for (fid, sh) in &existing_shards {
+        for st in &sh.stops {
+            stop_coords.insert((fid.clone(), st.id.clone()), (st.lat, st.lon));
         }
     }
+    for (fid, lf) in &loaded_feeds {
+        for (sid, st) in &lf.feed.stops {
+            stop_coords.insert((fid.clone(), sid.clone()), (st.lat, st.lon));
+        }
+    }
+    crate::cross_feed_dedup::deduplicate_cross_feed_rail_stations(
+        &mut registry,
+        explicit_station_count,
+        &config.feeds,
+        &stop_coords,
+        &mut feed_stop_to_slug,
+        &mut entity_registry,
+        &mut idx_by_slug,
+        &mut idx_by_code,
+    );
+    crate::cross_feed_dedup::populate_registry_aliases(
+        &mut registry,
+        explicit_station_count,
+        &entity_registry,
+        &mut claimed_aliases,
+    );
 
     // D. Build / update FeedScheduleShards in parallel (plus LoadedShard for fast evaluation)
     let mut sorted_feeds: Vec<&FeedDataConfig> = config.feeds.iter().collect();

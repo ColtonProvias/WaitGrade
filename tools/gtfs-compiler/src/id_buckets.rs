@@ -275,7 +275,9 @@ fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
     let mut station_importance = BTreeMap::new();
     for st in input.stations {
         let service_count = st.services.len();
-        if st.is_featured || service_count >= 2 {
+        // Exclude auto-merged 2-feed rural/border stops (8-char Crockford codes with no `-`)
+        // from compact `meta.json` while keeping featured, 3+-service, and explicit crosswalk hubs.
+        if st.is_featured || service_count >= 3 || (service_count >= 2 && st.code.contains('-')) {
             station_importance.insert(
                 st.slug.clone(),
                 StationImportanceEntryOut {
