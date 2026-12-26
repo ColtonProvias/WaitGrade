@@ -2,7 +2,6 @@
 //! and route/trip normalization into per-feed `FeedScheduleShard` structures.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Cursor;
 
 use indexmap::IndexMap;
 use waitgrade_core::headway::{haversine_km, js_round, round_to};
@@ -187,26 +186,7 @@ impl<'a> RouteTierMatcher<'a> {
     }
 }
 
-pub fn parse_gtfs_time(ts: &str) -> Option<f64> {
-    let s = ts.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let mut parts = s.split(':');
-    let h_str = parts.next()?;
-    let m_str = parts.next()?;
-    let sec_str = parts.next()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    let h: i64 = h_str.trim().parse().ok()?;
-    let m: i64 = m_str.trim().parse().ok()?;
-    let sec: f64 = sec_str.trim().parse().ok()?;
-    if !sec.is_finite() {
-        return None;
-    }
-    Some(h as f64 * 60.0 + m as f64 + sec / 60.0)
-}
+pub use crate::gtfs_csv::parse_gtfs_time;
 
 #[derive(Clone, Debug, Default)]
 pub struct RouteFilter {
@@ -304,61 +284,7 @@ pub fn route_type_to_mode(route_type: &str, fallback: ModeCode) -> ModeCode {
     }
 }
 
-fn strip_bom(bytes: &[u8]) -> &[u8] {
-    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        &bytes[3..]
-    } else {
-        bytes
-    }
-}
-
-fn read_csv_table<F>(bytes: Option<&Vec<u8>>, mut on_row: F) -> Result<(), String>
-where
-    F: FnMut(&csv::StringRecord, &HashMap<String, usize>),
-{
-    let Some(raw) = bytes else {
-        return Ok(());
-    };
-    let clean = strip_bom(raw);
-    if clean.is_empty() {
-        return Ok(());
-    }
-    let mut rdr = csv::ReaderBuilder::new()
-        .has_headers(true)
-        .flexible(true)
-        .trim(csv::Trim::All)
-        .from_reader(Cursor::new(clean));
-
-    let headers = match rdr.headers() {
-        Ok(h) => h.clone(),
-        Err(_) => return Ok(()),
-    };
-    let mut col_idx = HashMap::with_capacity(headers.len());
-    for (idx, h) in headers.iter().enumerate() {
-        col_idx.insert(h.trim().trim_start_matches('\u{feff}').to_string(), idx);
-    }
-
-    let mut rec = csv::StringRecord::new();
-    while rdr
-        .read_record(&mut rec)
-        .map_err(|e| format!("CSV read error: {e}"))?
-    {
-        if rec.is_empty() || (rec.len() == 1 && rec.get(0).is_some_and(|s| s.trim().is_empty())) {
-            continue;
-        }
-        on_row(&rec, &col_idx);
-    }
-    Ok(())
-}
-
-#[inline]
-fn col<'a>(rec: &'a csv::StringRecord, idx_map: &HashMap<String, usize>, name: &str) -> &'a str {
-    idx_map
-        .get(name)
-        .and_then(|&i| rec.get(i))
-        .unwrap_or("")
-        .trim()
-}
+use crate::gtfs_csv::{col_at, read_csv_table_cols};
 
 pub struct GtfsFeed {
     pub name: String,
@@ -416,51 +342,74 @@ impl GtfsFeed {
         let files = crate::gtfs_zip::extract_needed_gtfs_files(name, zip_bytes)?;
 
         let mut routes = IndexMap::new();
-        read_csv_table(files.get("routes.txt"), |rec, cols| {
-            let route_id = col(rec, cols, "route_id").to_string();
-            if route_id.is_empty() {
-                return;
-            }
-            routes.insert(
-                route_id.clone(),
-                RouteMeta {
-                    route_id,
-                    short_name: col(rec, cols, "route_short_name").to_string(),
-                    long_name: col(rec, cols, "route_long_name").to_string(),
-                    route_type: col(rec, cols, "route_type").to_string(),
-                    color: col(rec, cols, "route_color").to_string(),
-                    text_color: col(rec, cols, "route_text_color").to_string(),
-                },
-            );
-        })?;
+        read_csv_table_cols(
+            files.get("routes.txt"),
+            [
+                "route_id",
+                "route_short_name",
+                "route_long_name",
+                "route_type",
+                "route_color",
+                "route_text_color",
+            ],
+            |rec, &[i_id, i_short, i_long, i_type, i_color, i_text_color]| {
+                let route_id = col_at(rec, i_id).to_string();
+                if route_id.is_empty() {
+                    return;
+                }
+                routes.insert(
+                    route_id.clone(),
+                    RouteMeta {
+                        route_id,
+                        short_name: col_at(rec, i_short).to_string(),
+                        long_name: col_at(rec, i_long).to_string(),
+                        route_type: col_at(rec, i_type).to_string(),
+                        color: col_at(rec, i_color).to_string(),
+                        text_color: col_at(rec, i_text_color).to_string(),
+                    },
+                );
+            },
+        )?;
 
         let mut stops = IndexMap::new();
-        read_csv_table(files.get("stops.txt"), |rec, cols| {
-            let stop_id = col(rec, cols, "stop_id").to_string();
-            if stop_id.is_empty() {
-                return;
-            }
-            let stop_name_raw = col(rec, cols, "stop_name");
-            let stop_name = if stop_name_raw.is_empty() {
-                stop_id.clone()
-            } else {
-                stop_name_raw.to_string()
-            };
-            let lat = col(rec, cols, "stop_lat").parse::<f64>().unwrap_or(0.0);
-            let lon = col(rec, cols, "stop_lon").parse::<f64>().unwrap_or(0.0);
-            stops.insert(
-                stop_id.clone(),
-                RawStop {
-                    stop_id,
-                    stop_name,
-                    lat: if lat.is_finite() { lat } else { 0.0 },
-                    lon: if lon.is_finite() { lon } else { 0.0 },
-                    location_type: col(rec, cols, "location_type").to_string(),
-                    parent_station: col(rec, cols, "parent_station").to_string(),
-                    stop_timezone: col(rec, cols, "stop_timezone").trim().to_string(),
-                },
-            );
-        })?;
+        read_csv_table_cols(
+            files.get("stops.txt"),
+            [
+                "stop_id",
+                "stop_name",
+                "stop_lat",
+                "stop_lon",
+                "location_type",
+                "parent_station",
+                "stop_timezone",
+            ],
+            |rec, &[i_id, i_name, i_lat, i_lon, i_loc_type, i_parent, i_tz]| {
+                let stop_id = col_at(rec, i_id).to_string();
+                if stop_id.is_empty() {
+                    return;
+                }
+                let stop_name_raw = col_at(rec, i_name);
+                let stop_name = if stop_name_raw.is_empty() {
+                    stop_id.clone()
+                } else {
+                    stop_name_raw.to_string()
+                };
+                let lat = col_at(rec, i_lat).parse::<f64>().unwrap_or(0.0);
+                let lon = col_at(rec, i_lon).parse::<f64>().unwrap_or(0.0);
+                stops.insert(
+                    stop_id.clone(),
+                    RawStop {
+                        stop_id,
+                        stop_name,
+                        lat: if lat.is_finite() { lat } else { 0.0 },
+                        lon: if lon.is_finite() { lon } else { 0.0 },
+                        location_type: col_at(rec, i_loc_type).to_string(),
+                        parent_station: col_at(rec, i_parent).to_string(),
+                        stop_timezone: col_at(rec, i_tz).to_string(),
+                    },
+                );
+            },
+        )?;
 
         let mut stop_to_canon = IndexMap::with_capacity(stops.len());
         let mut canonical_meta = IndexMap::<String, CanonicalStationMeta>::new();
@@ -505,74 +454,84 @@ impl GtfsFeed {
         }
 
         let mut trips = IndexMap::new();
-        read_csv_table(files.get("trips.txt"), |rec, cols| {
-            let trip_id = col(rec, cols, "trip_id").to_string();
-            let route_id = col(rec, cols, "route_id").to_string();
-            if trip_id.is_empty() {
-                return;
-            }
-            let (rtype, short_name) = routes
-                .get(&route_id)
-                .map(|r| (r.route_type.as_str(), r.short_name.as_str()))
-                .unwrap_or(("", ""));
-            if filter.is_excluded(&route_id, short_name, rtype)
-                && !filter.is_candidate_bus_route(&route_id, short_name, rtype)
-            {
-                return;
-            }
-            trips.insert(
-                trip_id.clone(),
-                TripMeta {
-                    trip_id,
-                    route_id,
-                    service_id: col(rec, cols, "service_id").to_string(),
-                    shape_id: col(rec, cols, "shape_id").to_string(),
-                    direction_id: col(rec, cols, "direction_id").to_string(),
-                },
-            );
-        })?;
+        read_csv_table_cols(
+            files.get("trips.txt"),
+            [
+                "trip_id",
+                "route_id",
+                "service_id",
+                "shape_id",
+                "direction_id",
+            ],
+            |rec, &[i_trip, i_route, i_service, i_shape, i_dir]| {
+                let trip_id = col_at(rec, i_trip).to_string();
+                let route_id = col_at(rec, i_route).to_string();
+                if trip_id.is_empty() {
+                    return;
+                }
+                let (rtype, short_name) = routes
+                    .get(&route_id)
+                    .map(|r| (r.route_type.as_str(), r.short_name.as_str()))
+                    .unwrap_or(("", ""));
+                if filter.is_excluded(&route_id, short_name, rtype)
+                    && !filter.is_candidate_bus_route(&route_id, short_name, rtype)
+                {
+                    return;
+                }
+                trips.insert(
+                    trip_id.clone(),
+                    TripMeta {
+                        trip_id,
+                        route_id,
+                        service_id: col_at(rec, i_service).to_string(),
+                        shape_id: col_at(rec, i_shape).to_string(),
+                        direction_id: col_at(rec, i_dir).to_string(),
+                    },
+                );
+            },
+        )?;
 
         let mut trip_stops: IndexMap<String, Vec<TripStopTuple>> =
             IndexMap::with_capacity(trips.len());
-        read_csv_table(files.get("stop_times.txt"), |rec, cols| {
-            let trip_id = col(rec, cols, "trip_id");
-            if !trips.contains_key(trip_id) {
-                return;
-            }
-            let mut arr = parse_gtfs_time(col(rec, cols, "arrival_time"));
-            let mut dep = parse_gtfs_time(col(rec, cols, "departure_time"));
-            if arr.is_none() {
-                arr = dep;
-            }
-            if dep.is_none() {
-                dep = arr;
-            }
-            let has_time = arr.is_some() && dep.is_some();
-            let raw_stop_id = col(rec, cols, "stop_id").to_string();
-            let canon_id = stop_to_canon
-                .get(&raw_stop_id)
-                .cloned()
-                .unwrap_or_else(|| raw_stop_id.clone());
-            let seq = col(rec, cols, "stop_sequence").parse::<i64>().unwrap_or(0);
-            let pickup_type = if col(rec, cols, "pickup_type").trim() == "1" {
-                1
-            } else {
-                0
-            };
-            let drop_off_type = if col(rec, cols, "drop_off_type").trim() == "1" {
-                1
-            } else {
-                0
-            };
-            let shape_dist = col(rec, cols, "shape_dist_traveled")
-                .trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|v| v.is_finite());
-            trip_stops
-                .entry(trip_id.to_string())
-                .or_default()
-                .push(TripStopTuple {
+        read_csv_table_cols(
+            files.get("stop_times.txt"),
+            [
+                "trip_id",
+                "arrival_time",
+                "departure_time",
+                "stop_id",
+                "stop_sequence",
+                "pickup_type",
+                "drop_off_type",
+                "shape_dist_traveled",
+            ],
+            |rec, &[i_trip, i_arr, i_dep, i_stop, i_seq, i_pickup, i_dropoff, i_dist]| {
+                let trip_id = col_at(rec, i_trip);
+                if !trips.contains_key(trip_id) {
+                    return;
+                }
+                let mut arr = parse_gtfs_time(col_at(rec, i_arr));
+                let mut dep = parse_gtfs_time(col_at(rec, i_dep));
+                if arr.is_none() {
+                    arr = dep;
+                }
+                if dep.is_none() {
+                    dep = arr;
+                }
+                let has_time = arr.is_some() && dep.is_some();
+                let raw_stop_id = col_at(rec, i_stop).to_string();
+                let canon_id = stop_to_canon
+                    .get(&raw_stop_id)
+                    .cloned()
+                    .unwrap_or_else(|| raw_stop_id.clone());
+                let seq = col_at(rec, i_seq).parse::<i64>().unwrap_or(0);
+                let pickup_type = if col_at(rec, i_pickup) == "1" { 1 } else { 0 };
+                let drop_off_type = if col_at(rec, i_dropoff) == "1" { 1 } else { 0 };
+                let shape_dist = col_at(rec, i_dist)
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite());
+                let tuple = TripStopTuple {
                     seq,
                     canon_id,
                     arr_min: arr.unwrap_or(f64::NAN),
@@ -582,8 +541,14 @@ impl GtfsFeed {
                     drop_off_type,
                     has_time,
                     shape_dist,
-                });
-        })?;
+                };
+                if let Some(list) = trip_stops.get_mut(trip_id) {
+                    list.push(tuple);
+                } else {
+                    trip_stops.insert(trip_id.to_string(), vec![tuple]);
+                }
+            },
+        )?;
 
         trip_stops.retain(|_, list| {
             list.sort_by_key(|s| s.seq);
@@ -652,40 +617,59 @@ impl GtfsFeed {
         });
 
         let mut calendar = Vec::new();
-        read_csv_table(files.get("calendar.txt"), |rec, cols| {
-            let service_id = col(rec, cols, "service_id").to_string();
-            if service_id.is_empty() {
-                return;
-            }
-            calendar.push(CalendarRow {
-                service_id,
-                start_date: col(rec, cols, "start_date").to_string(),
-                end_date: col(rec, cols, "end_date").to_string(),
-                days: [
-                    col(rec, cols, "sunday") == "1",
-                    col(rec, cols, "monday") == "1",
-                    col(rec, cols, "tuesday") == "1",
-                    col(rec, cols, "wednesday") == "1",
-                    col(rec, cols, "thursday") == "1",
-                    col(rec, cols, "friday") == "1",
-                    col(rec, cols, "saturday") == "1",
-                ],
-            });
-        })?;
+        read_csv_table_cols(
+            files.get("calendar.txt"),
+            [
+                "service_id",
+                "start_date",
+                "end_date",
+                "sunday",
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+            ],
+            |rec, &[i_sid, i_start, i_end, i_sun, i_mon, i_tue, i_wed, i_thu, i_fri, i_sat]| {
+                let service_id = col_at(rec, i_sid).to_string();
+                if service_id.is_empty() {
+                    return;
+                }
+                calendar.push(CalendarRow {
+                    service_id,
+                    start_date: col_at(rec, i_start).to_string(),
+                    end_date: col_at(rec, i_end).to_string(),
+                    days: [
+                        col_at(rec, i_sun) == "1",
+                        col_at(rec, i_mon) == "1",
+                        col_at(rec, i_tue) == "1",
+                        col_at(rec, i_wed) == "1",
+                        col_at(rec, i_thu) == "1",
+                        col_at(rec, i_fri) == "1",
+                        col_at(rec, i_sat) == "1",
+                    ],
+                });
+            },
+        )?;
 
         let mut calendar_dates: IndexMap<String, Vec<CalendarDateEx>> = IndexMap::new();
-        read_csv_table(files.get("calendar_dates.txt"), |rec, cols| {
-            let ds = col(rec, cols, "date").to_string();
-            let service_id = col(rec, cols, "service_id").to_string();
-            let exception_type = col(rec, cols, "exception_type").to_string();
-            if ds.is_empty() || service_id.is_empty() {
-                return;
-            }
-            calendar_dates.entry(ds).or_default().push(CalendarDateEx {
-                service_id,
-                exception_type,
-            });
-        })?;
+        read_csv_table_cols(
+            files.get("calendar_dates.txt"),
+            ["date", "service_id", "exception_type"],
+            |rec, &[i_date, i_sid, i_ex]| {
+                let ds = col_at(rec, i_date).to_string();
+                let service_id = col_at(rec, i_sid).to_string();
+                let exception_type = col_at(rec, i_ex).to_string();
+                if ds.is_empty() || service_id.is_empty() {
+                    return;
+                }
+                calendar_dates.entry(ds).or_default().push(CalendarDateEx {
+                    service_id,
+                    exception_type,
+                });
+            },
+        )?;
 
         let agency_timezone =
             parse_agency_timezone_csv(files.get("agency.txt").map(Vec::as_slice))?;
@@ -1263,7 +1247,6 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
 
     if cfg.merge_directional_stops == Some(true) {
         struct DirGroup {
-            norm: String,
             lat: f64,
             lon: f64,
             ids: Vec<String>,
@@ -1272,6 +1255,7 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
         let mut sorted_active: Vec<String> = active_stops.into_iter().collect();
         sorted_active.sort();
         let mut groups: Vec<DirGroup> = Vec::new();
+        let mut groups_by_norm: HashMap<String, Vec<usize>> = HashMap::new();
         for cid in sorted_active {
             if skip_bus_only.contains(&cid) {
                 continue;
@@ -1283,18 +1267,22 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
             if nk.is_empty() {
                 continue;
             }
-            if let Some(g) = groups
-                .iter_mut()
-                .find(|g| g.norm == nk && haversine_km(g.lat, g.lon, meta.lat, meta.lon) < 0.22)
-            {
-                g.ids.push(cid);
+            let matched = groups_by_norm.get(&nk).and_then(|indices| {
+                indices.iter().copied().find(|&idx| {
+                    let g = &groups[idx];
+                    haversine_km(g.lat, g.lon, meta.lat, meta.lon) < 0.22
+                })
+            });
+            if let Some(idx) = matched {
+                groups[idx].ids.push(cid);
             } else {
+                let idx = groups.len();
                 groups.push(DirGroup {
-                    norm: nk,
                     lat: meta.lat,
                     lon: meta.lon,
                     ids: vec![cid],
                 });
+                groups_by_norm.entry(nk).or_default().push(idx);
             }
         }
         let mut dir_remap = HashMap::new();
@@ -1881,6 +1869,7 @@ pub fn build_schedule_shard_with_options(
 mod tests {
     use super::*;
     use crate::config::RouteBrandingRule;
+    use std::io::Cursor;
 
     #[test]
     fn directional_platform_display_and_merge_normalization() {

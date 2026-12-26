@@ -6,6 +6,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
+import {readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {extname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -15,6 +16,10 @@ import {
   type MiniflareWorkerConfig,
 } from 'miniflare';
 import {REPO_ROOT, runWithConcurrency, takeArg} from './lib/cli-utils.js';
+import {
+  startTcpForwarder,
+  type TcpForwarderHandle,
+} from './local-worker-tcp-forwarder.js';
 
 const DEFAULT_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8788;
@@ -22,7 +27,7 @@ const DEFAULT_WORKER_DIR = join(
   REPO_ROOT,
   '.cloudflare/output/v1/workers/default',
 );
-const R2_SEED_CONCURRENCY = 16;
+const R2_SEED_CONCURRENCY = 32;
 
 type ManifestConfig = NonNullable<MiniflareWorkerConfig['manifest']>;
 type ModuleType = ManifestConfig['modules'][string]['type'];
@@ -188,49 +193,29 @@ function validateDataDir(dataDir: string): string {
 }
 
 async function seedR2Bucket(
-  workerConfig: MiniflareWorkerConfig,
-  persistDir: string,
-  tmpDir: string,
+  mf: Miniflare,
   dataDir: string,
+  files: readonly string[],
   logPrefix: string,
 ): Promise<void> {
-  const files = collectFiles(dataDir);
-  if (files.length === 0) {
-    return;
-  }
-
-  const seeder = new Miniflare({
-    host: DEFAULT_HOST,
-    port: 0,
-    resourcePersistencePath: persistDir,
-    resourceTmpPath: tmpDir,
-    telemetry: {enabled: false},
-    workers: [{config: workerConfig}],
-  } satisfies MiniflareOptions);
-
-  try {
-    await seeder.ready;
-    const bucket = await seeder.getR2Bucket('DATA_BUCKET');
-    await runWithConcurrency(files, R2_SEED_CONCURRENCY, async (abs) => {
-      const rel = relative(dataDir, abs).replace(/\\/g, '/');
-      const contentType = rel.endsWith('.bin')
-        ? 'application/octet-stream'
-        : 'application/json';
-      await bucket.put(`v1/${rel}`, readFileSync(abs), {
-        httpMetadata: {contentType},
-      });
-    });
-    console.log(
-      `[${logPrefix}] Seeded ${files.length} local R2 objects into DATA_BUCKET.`,
-    );
-  } finally {
-    await seeder.dispose();
-  }
+  const bucket = await mf.getR2Bucket('DATA_BUCKET');
+  await runWithConcurrency(files, R2_SEED_CONCURRENCY, async (abs) => {
+    const rel = relative(dataDir, abs).replace(/\\/g, '/');
+    const contentType = rel.endsWith('.bin')
+      ? 'application/octet-stream'
+      : 'application/json';
+    const body = await readFile(abs);
+    await bucket.put(`v1/${rel}`, body, {httpMetadata: {contentType}});
+  });
+  console.log(
+    `[${logPrefix}] Seeded ${files.length} local R2 objects into DATA_BUCKET.`,
+  );
 }
 
 /**
- * Seeds local Miniflare R2 storage (when `dataDir` is provided) and boots a
- * Miniflare v5 HTTP server directly from a Cloudflare Build Output v1 directory.
+ * Boots a single Miniflare v5 HTTP server from a Cloudflare Build Output v1 directory,
+ * seeding `DATA_BUCKET` before opening the configured listening port so readiness
+ * checks never observe partially seeded R2 state.
  */
 export async function startLocalWorkerServer(
   options: LocalWorkerServerOptions = {},
@@ -259,29 +244,30 @@ export async function startLocalWorkerServer(
   };
 
   let mf: Miniflare | undefined;
+  let forwarder: TcpForwarderHandle | undefined;
   try {
     const workerConfig = buildWorkerConfig(workerDir, options.nowIso);
-
-    if (resolvedDataDir) {
-      await seedR2Bucket(
-        workerConfig,
-        persistDir,
-        tmpDir,
-        resolvedDataDir,
-        logPrefix,
-      );
-    }
+    const seedFiles = resolvedDataDir ? collectFiles(resolvedDataDir) : [];
+    const deferPublicBind = seedFiles.length > 0 && port !== 0;
 
     mf = new Miniflare({
       host,
-      port,
+      port: deferPublicBind ? 0 : port,
       resourcePersistencePath: persistDir,
       resourceTmpPath: tmpDir,
       telemetry: {enabled: false},
       workers: [{config: workerConfig}],
     } satisfies MiniflareOptions);
 
-    const url = await mf.ready;
+    const innerUrl = await mf.ready;
+    if (resolvedDataDir && seedFiles.length > 0) {
+      await seedR2Bucket(mf, resolvedDataDir, seedFiles, logPrefix);
+    }
+
+    const url = deferPublicBind
+      ? (forwarder = await startTcpForwarder(host, port, innerUrl)).url
+      : innerUrl;
+
     let disposed = false;
     const dispose = async (): Promise<void> => {
       if (disposed) {
@@ -289,6 +275,7 @@ export async function startLocalWorkerServer(
       }
       disposed = true;
       try {
+        await forwarder?.close();
         await mf?.dispose();
       } finally {
         cleanupTemp();
@@ -297,6 +284,7 @@ export async function startLocalWorkerServer(
 
     return {url, dispose};
   } catch (error) {
+    await forwarder?.close().catch(() => undefined);
     if (mf) {
       await mf.dispose().catch(() => undefined);
     }

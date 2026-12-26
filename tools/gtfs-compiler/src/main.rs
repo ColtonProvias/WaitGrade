@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,8 @@ use gtfs_compiler::assemble::{
 };
 use gtfs_compiler::config::LoadedDataConfig;
 use gtfs_compiler::registry::{diff_registries, AliasNamespace, EntityKind, EntityRegistry};
+use rayon::prelude::*;
+use serde::Serialize;
 use waitgrade_core::shard_io::{read_capnp_schema_version, SHARD_SCHEMA_VERSION};
 
 fn usage_and_exit() -> ! {
@@ -19,7 +22,8 @@ fn usage_and_exit() -> ! {
   gtfs-compiler compile-feed --config <cfg.json> --feed-id <id> --zip <in.zip> --out-capnp <out.schedule.capnp.bin> [--registry-bin <path>] [--update-registry] [--target-date YYYY-MM-DD] [--auto-date]
   gtfs-compiler inspect-registry --registry-bin <path>
   gtfs-compiler diff-registry --base <old.capnp.bin> --next <new.capnp.bin>
-  gtfs-compiler check-shard-version <shard.schedule.capnp.bin>"
+  gtfs-compiler check-shard-version <shard.schedule.capnp.bin>
+  gtfs-compiler check-shard-version --batch [shard1.schedule.capnp.bin ...]"
     );
     process::exit(2);
 }
@@ -163,6 +167,46 @@ fn run_diff_registry(base_path: &Path, next_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Serialize, PartialEq, Eq)]
+struct BatchShardVersionEntry {
+    version: Option<u16>,
+    current: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct BatchShardVersionReport {
+    expected: u16,
+    results: BTreeMap<String, BatchShardVersionEntry>,
+}
+
+fn check_shard_version_path(path: &Path) -> BatchShardVersionEntry {
+    match fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| read_capnp_schema_version(&bytes))
+    {
+        Ok(version) => BatchShardVersionEntry {
+            version: Some(version),
+            current: version >= SHARD_SCHEMA_VERSION,
+        },
+        Err(_) => BatchShardVersionEntry {
+            version: None,
+            current: false,
+        },
+    }
+}
+
+fn check_shard_version_batch(paths: &[String]) -> BatchShardVersionReport {
+    let entries: Vec<(String, BatchShardVersionEntry)> = paths
+        .par_iter()
+        .map(|p| (p.clone(), check_shard_version_path(Path::new(p))))
+        .collect();
+    let results: BTreeMap<String, BatchShardVersionEntry> = entries.into_iter().collect();
+    BatchShardVersionReport {
+        expected: SHARD_SCHEMA_VERSION,
+        results,
+    }
+}
+
 fn run_cli() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
@@ -170,6 +214,13 @@ fn run_cli() -> Result<(), String> {
     }
     let cmd = args[1].as_str();
     if cmd == "check-shard-version" {
+        if args.len() >= 3 && args[2] == "--batch" {
+            let report = check_shard_version_batch(&args[3..]);
+            let json = serde_json::to_string(&report)
+                .map_err(|e| format!("failed serializing batch shard version report: {e}"))?;
+            println!("{json}");
+            return Ok(());
+        }
         if args.len() != 3 {
             usage_and_exit();
         }
@@ -322,8 +373,15 @@ fn main() {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::sha256_hex;
+    use super::{
+        check_shard_version_batch, sha256_hex, BatchShardVersionEntry, SHARD_SCHEMA_VERSION,
+    };
+    use std::fs;
+    use waitgrade_core::shard_io::write_shard_capnp;
+    use waitgrade_core::transfer_policy::default_transfer_class;
+    use waitgrade_core::types::{DefaultServiceClass, FeedScheduleShard, ModeCode, ServiceDates};
 
     #[test]
     fn sha256_matches_nist_vectors() {
@@ -335,5 +393,77 @@ mod tests {
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn batch_shard_version_reports_valid_corrupt_and_missing_paths() {
+        let dir =
+            std::env::temp_dir().join(format!("waitgrade-batch-ver-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let shard = FeedScheduleShard {
+            feed_id: "sample".to_string(),
+            name: "Sample".to_string(),
+            default_mode: ModeCode::Rail,
+            allow_transfers: true,
+            tz_offset_min: 0,
+            is_multi_timezone: false,
+            default_service_class: DefaultServiceClass::Auto,
+            transfer_class: default_transfer_class(ModeCode::Rail, DefaultServiceClass::Auto),
+            min_guaranteed_conn_min: 0,
+            dates: ServiceDates {
+                weekday: "2026-12-09".to_string(),
+                saturday: "2026-12-12".to_string(),
+                sunday: "2026-12-13".to_string(),
+            },
+            calendar_end_date: None,
+            stops: Vec::new(),
+            routes: Vec::new(),
+            patterns: Vec::new(),
+            pattern_flags: None,
+            offsets: Vec::new(),
+            weekday: Vec::new(),
+            saturday: Vec::new(),
+            sunday: Vec::new(),
+        };
+        let valid_path = dir.join("valid.schedule.capnp.bin");
+        fs::write(&valid_path, write_shard_capnp(&shard).unwrap()).unwrap();
+
+        let corrupt_path = dir.join("corrupt.schedule.capnp.bin");
+        fs::write(&corrupt_path, b"not-capnp").unwrap();
+
+        let missing_path = dir.join("missing.schedule.capnp.bin");
+
+        let paths = vec![
+            valid_path.to_string_lossy().into_owned(),
+            corrupt_path.to_string_lossy().into_owned(),
+            missing_path.to_string_lossy().into_owned(),
+        ];
+        let report = check_shard_version_batch(&paths);
+        assert_eq!(report.expected, SHARD_SCHEMA_VERSION);
+        assert_eq!(
+            report.results[&paths[0]],
+            BatchShardVersionEntry {
+                version: Some(SHARD_SCHEMA_VERSION),
+                current: true,
+            }
+        );
+        assert_eq!(
+            report.results[&paths[1]],
+            BatchShardVersionEntry {
+                version: None,
+                current: false,
+            }
+        );
+        assert_eq!(
+            report.results[&paths[2]],
+            BatchShardVersionEntry {
+                version: None,
+                current: false,
+            }
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

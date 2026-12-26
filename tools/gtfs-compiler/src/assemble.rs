@@ -38,7 +38,7 @@ use waitgrade_core::types::{
 };
 
 use crate::assemble_transfers::{
-    build_transfer_graph, compute_station_trip_counts, partition_transfer_graph_by_region,
+    build_transfer_graph, partition_transfer_graph_by_region, ShardTripCountIndex,
 };
 use crate::calendar::today_utc_iso;
 use crate::config::{
@@ -91,36 +91,12 @@ pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
-pub fn normalize_json_numbers(val: &mut serde_json::Value) {
-    match val {
-        serde_json::Value::Number(num) => {
-            if let Some(f) = num.as_f64() {
-                if f.is_finite() && f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_991.0 {
-                    let i = if f == 0.0 { 0_i64 } else { f as i64 };
-                    *num = serde_json::Number::from(i);
-                }
-            }
-        }
-        serde_json::Value::Array(arr) => {
-            for item in arr {
-                normalize_json_numbers(item);
-            }
-        }
-        serde_json::Value::Object(map) => {
-            for v in map.values_mut() {
-                normalize_json_numbers(v);
-            }
-        }
-        _ => {}
-    }
-}
-
-pub fn to_js_json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
-    let mut val =
-        serde_json::to_value(value).map_err(|e| format!("failed to convert to Value: {e}"))?;
-    normalize_json_numbers(&mut val);
-    serde_json::to_vec(&val).map_err(|e| format!("failed serializing JSON: {e}"))
-}
+pub(crate) use crate::assemble_output::{
+    build_region_generated_at_map, populate_non_featured_destination_counts,
+    resolve_global_generated_at, serialize_js_json_value, write_agency_and_line_reports,
+    write_json_checked, write_station_and_trip_snapshots, JsonWriteStats,
+};
+pub use crate::assemble_output::{normalize_json_numbers, to_js_json_bytes};
 
 fn keep_upper_token(tok_upper: &str) -> bool {
     matches!(
@@ -370,7 +346,7 @@ pub(crate) struct RegistryEntry {
     modes: BTreeSet<ModeCode>,
     pub(crate) feed_stops: BTreeMap<String, Vec<String>>,
     pub(crate) is_featured: bool,
-    destination_count: usize,
+    pub(crate) destination_count: usize,
     weekday_trips: usize,
     weekend_trips: usize,
     lat: Option<f64>,
@@ -2129,18 +2105,6 @@ fn run_compile_staged(
     let built_shards: Result<Vec<BuiltShardBundle>, String> = sorted_feeds
         .par_iter()
         .filter_map(|&cfg| {
-            let mut stop_slug_by_id = HashMap::new();
-            let mut stop_code_by_id = HashMap::new();
-            let mut stop_name_by_id = HashMap::new();
-            for entry in &registry {
-                if let Some(ids) = entry.feed_stops.get(&cfg.id) {
-                    for stop_id in ids {
-                        stop_slug_by_id.insert(stop_id.clone(), entry.slug.clone());
-                        stop_code_by_id.insert(stop_id.clone(), entry.code.clone());
-                        stop_name_by_id.insert(stop_id.clone(), entry.name.clone());
-                    }
-                }
-            }
             let tier_matcher = RouteTierMatcher::from_feed_config(cfg);
             let filter = RouteFilter::from_feed_config(cfg).after_bus_qualification();
             let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
@@ -2156,12 +2120,16 @@ fn run_compile_staged(
                     )
                 });
                 next.min_guaranteed_conn_min = cfg.min_guaranteed_conn_min.unwrap_or(0);
+                let mut key_buf = String::with_capacity(cfg.id.len() + 32);
                 for st in &mut next.stops {
                     if next.is_multi_timezone && st.tz_offset_min.is_none() {
                         st.tz_offset_min = infer_tz_offset_from_coords(st.lat, st.lon);
                     }
-                    if let Some(reg_slug) = feed_stop_to_slug.get(&format!("{}:{}", cfg.id, st.id))
-                    {
+                    key_buf.clear();
+                    key_buf.push_str(&cfg.id);
+                    key_buf.push(':');
+                    key_buf.push_str(&st.id);
+                    if let Some(reg_slug) = feed_stop_to_slug.get(&key_buf) {
                         if let Some(&r_idx) = idx_by_slug.get(reg_slug) {
                             let e = &registry[r_idx];
                             st.slug = e.slug.clone();
@@ -2203,6 +2171,18 @@ fn run_compile_staged(
                 next
             } else {
                 let lf = loaded_feeds.get(&cfg.id)?;
+                let mut stop_slug_by_id = HashMap::new();
+                let mut stop_code_by_id = HashMap::new();
+                let mut stop_name_by_id = HashMap::new();
+                for entry in &registry {
+                    if let Some(ids) = entry.feed_stops.get(&cfg.id) {
+                        for stop_id in ids {
+                            stop_slug_by_id.insert(stop_id.clone(), entry.slug.clone());
+                            stop_code_by_id.insert(stop_id.clone(), entry.code.clone());
+                            stop_name_by_id.insert(stop_id.clone(), entry.name.clone());
+                        }
+                    }
+                }
                 let mut tier_by_route_id = HashMap::new();
                 for (rid, rm) in &lf.feed.routes {
                     if let Some(t) = tier_matcher.resolve(rid, &rm.short_name, &rm.long_name) {
@@ -2400,7 +2380,9 @@ fn run_compile_staged(
     let loaded_shard_refs: HashMap<String, &LoadedShard> =
         loaded_shards.iter().map(|(k, v)| (k.clone(), v)).collect();
 
-    let mut station_importance = HashMap::<String, StationImportanceMeta>::new();
+    let trip_count_index = ShardTripCountIndex::from_loaded_shards(&loaded_shards);
+    let mut station_importance =
+        HashMap::<String, StationImportanceMeta>::with_capacity(registry.len());
     for entry in &mut registry {
         station_importance.insert(
             entry.slug.clone(),
@@ -2410,47 +2392,14 @@ fn run_compile_staged(
             },
         );
         if !entry.feed_stops.is_empty() {
-            let (wd_trips, we_trips) = compute_station_trip_counts(&entry.feed_stops, &feed_shards);
+            let (wd_trips, we_trips) =
+                trip_count_index.compute_station_trip_counts(&entry.feed_stops, &loaded_shards);
             entry.weekday_trips = wd_trips;
             entry.weekend_trips = we_trips;
         }
     }
 
-    for entry in &mut registry {
-        if entry.is_featured || entry.feed_stops.is_empty() {
-            continue;
-        }
-        let mut reached = HashSet::<&str>::new();
-        for (f_id, ids) in &entry.feed_stops {
-            let (Some(sh), Some(stop_map)) = (feed_shards.get(f_id), shard_stop_lookup.get(f_id))
-            else {
-                continue;
-            };
-            let orig_set: HashSet<usize> = ids
-                .iter()
-                .filter_map(|sid| stop_map.get(sid).copied())
-                .collect();
-            if orig_set.is_empty() {
-                continue;
-            }
-            for pat in &sh.patterns {
-                for (p, &s_idx) in pat.iter().enumerate() {
-                    if !orig_set.contains(&s_idx) {
-                        continue;
-                    }
-                    for &d_idx in &pat[(p + 1)..] {
-                        if !orig_set.contains(&d_idx) {
-                            if let Some(ds) = sh.stops.get(d_idx) {
-                                reached.insert(ds.slug.as_str());
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
-        }
-        entry.destination_count = reached.len();
-    }
+    populate_non_featured_destination_counts(&mut registry, &feed_shards, &loaded_shards);
 
     // F. Compile Featured GTFS Station Hub Snapshots IN PARALLEL
     let featured_indices: Vec<usize> = registry
@@ -2778,51 +2727,28 @@ fn run_compile_staged(
     }
 
     // H. Write all compact JSON snapshots, Cap'n Proto shards, and index.json
-    let mut max_file_bytes = 0usize;
-    let mut total_bytes = 0usize;
-    let mut file_count = 0usize;
-    let mut write_json = |rel_path: &str, bytes: &[u8], max_bytes: usize| -> Result<(), String> {
-        let size = bytes.len();
-        if size > max_bytes {
-            return Err(format!(
-                "Shard {} exceeds {} KB cap ({} bytes)",
-                rel_path,
-                max_bytes / 1024,
-                size
-            ));
-        }
-        let full = out_root.join(rel_path);
-        fs::write(&full, bytes).map_err(|e| format!("write {}: {e}", full.display()))?;
-        file_count += 1;
-        total_bytes += size;
-        if size > max_file_bytes {
-            max_file_bytes = size;
-        }
-        Ok(())
-    };
-
-    for (slug, st) in &station_snapshots {
-        let p = format!("stations/{slug}.json");
-        let b = to_js_json_bytes(st)?;
-        write_json(&p, &b, STATION_SNAPSHOT_MAX_BYTES)?;
-    }
-    for (key, trip) in &trip_snapshots {
-        let p = format!("trips/{key}.json");
-        let b = to_js_json_bytes(trip)?;
-        write_json(&p, &b, TRIP_SNAPSHOT_MAX_BYTES)?;
-    }
+    let mut write_stats = JsonWriteStats::new();
+    write_station_and_trip_snapshots(
+        out_root,
+        &station_snapshots,
+        &trip_snapshots,
+        &mut write_stats,
+    )?;
 
     let feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
     write_feed_shards(out_root, &capnp_blobs, &feed_shards, &transfer_graph.edges)?;
 
     let transfer_regions: Vec<String> = regional_transfer_blobs.keys().cloned().collect();
-    for (region_key, bytes) in &regional_transfer_blobs {
-        let transfer_path = out_root
-            .join("transfers")
-            .join(format!("{region_key}.capnp.bin"));
-        fs::write(&transfer_path, bytes)
-            .map_err(|e| format!("write {}: {e}", transfer_path.display()))?;
-    }
+    let transfer_entries: Vec<(&String, &Vec<u8>)> = regional_transfer_blobs.iter().collect();
+    transfer_entries
+        .par_iter()
+        .try_for_each(|(region_key, bytes)| {
+            let transfer_path = out_root
+                .join("transfers")
+                .join(format!("{region_key}.capnp.bin"));
+            fs::write(&transfer_path, bytes)
+                .map_err(|e| format!("write {}: {e}", transfer_path.display()))
+        })?;
 
     let mut feed_graph_sets = BTreeMap::<String, std::collections::BTreeSet<String>>::new();
     for f_id in &feed_ids_sorted {
@@ -2864,18 +2790,7 @@ fn run_compile_staged(
             .then_with(|| js_locale_cmp(&a.slug, &b.slug))
     });
 
-    let mut max_rep_date = target_date.to_string();
-    for meta in feed_meta.values() {
-        for d in [
-            &meta.dates.weekday,
-            &meta.dates.saturday,
-            &meta.dates.sunday,
-        ] {
-            if d.as_str() > max_rep_date.as_str() {
-                max_rep_date = d.clone();
-            }
-        }
-    }
+    let generated_at = resolve_global_generated_at(&feed_meta, target_date);
 
     let stations_out: Vec<SiteIndexStationOut> = registry
         .iter()
@@ -2988,7 +2903,6 @@ fn run_compile_staged(
         })
         .collect();
 
-    let generated_at = format!("{max_rep_date}T00:00:00.000Z");
     let index = SiteIndexOut {
         generated_at: generated_at.clone(),
         spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
@@ -2999,7 +2913,10 @@ fn run_compile_staged(
         featured_trips: featured_trips_out,
     };
     let idx_bytes = to_js_json_bytes(&index)?;
-    write_json("index.json", &idx_bytes, INDEX_JSON_MAX_BYTES)?;
+    write_stats.write(out_root, "index.json", &idx_bytes, INDEX_JSON_MAX_BYTES)?;
+
+    let region_generated_at =
+        build_region_generated_at_map(&index.feed_meta, &index.stations, &generated_at);
 
     let mut featured_client_stations = Vec::<SiteIndexStationOut>::new();
     let mut region_search_stations = BTreeMap::<RegionId, Vec<SiteIndexStationOut>>::new();
@@ -3016,32 +2933,53 @@ fn run_compile_staged(
     }
 
     let mut client_regions = BTreeMap::<RegionId, ClientRegionShardMetaOut>::new();
-    for (reg_id, reg_stations) in region_search_stations {
-        let search_rel = format!("regions/{}.search.json", reg_id.as_str());
-        client_regions.insert(
-            reg_id.clone(),
-            ClientRegionShardMetaOut {
-                station_count: reg_stations.len(),
-                search_file: search_rel.clone(),
-            },
-        );
-        let search_payload = RegionSearchFileOut {
-            generated_at: &generated_at,
-            spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
-            region: reg_id,
-            stations: reg_stations,
-        };
-        let search_bytes = to_js_json_bytes(&search_payload)?;
-        write_json(&search_rel, &search_bytes, REGION_SEARCH_MAX_BYTES)?;
-    }
+    let region_search_list: Vec<(RegionId, String, Vec<SiteIndexStationOut>)> =
+        region_search_stations
+            .into_iter()
+            .map(|(reg_id, reg_stations)| {
+                let search_rel = format!("regions/{}.search.json", reg_id.as_str());
+                client_regions.insert(
+                    reg_id.clone(),
+                    ClientRegionShardMetaOut {
+                        station_count: reg_stations.len(),
+                        search_file: search_rel.clone(),
+                    },
+                );
+                (reg_id, search_rel, reg_stations)
+            })
+            .collect();
+    let region_search_sizes = region_search_list
+        .into_par_iter()
+        .map(|(reg_id, search_rel, reg_stations)| {
+            let reg_gen = region_generated_at
+                .get(&reg_id)
+                .map(String::as_str)
+                .unwrap_or(&generated_at);
+            let search_payload = RegionSearchFileOut {
+                generated_at: reg_gen,
+                spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
+                region: reg_id,
+                stations: reg_stations,
+            };
+            let search_bytes = to_js_json_bytes(&search_payload)?;
+            write_json_checked(
+                out_root,
+                &search_rel,
+                &search_bytes,
+                REGION_SEARCH_MAX_BYTES,
+            )
+        })
+        .collect::<Result<Vec<usize>, String>>()?;
+    write_stats.record_all(&region_search_sizes);
 
-    write_location_pages(
+    let loc_sizes = write_location_pages(
         &index.stations,
         &config.region_meta,
+        &index.feed_meta,
         &generated_at,
-        to_js_json_bytes,
-        &mut write_json,
+        out_root,
     )?;
+    write_stats.record_all(&loc_sizes);
 
     let client_index = ClientSiteIndexOut {
         generated_at: &generated_at,
@@ -3055,7 +2993,7 @@ fn run_compile_staged(
         featured_trips: &index.featured_trips,
     };
     let b = to_js_json_bytes(&client_index)?;
-    write_json("client-index.json", &b, CLIENT_INDEX_MAX_BYTES)?;
+    write_stats.write(out_root, "client-index.json", &b, CLIENT_INDEX_MAX_BYTES)?;
 
     let mut geo_stops_by_region = BTreeMap::<RegionId, Vec<&RegistryEntry>>::new();
     for r in &registry {
@@ -3069,79 +3007,96 @@ fn run_compile_staged(
         }
     }
 
-    let mut geo_regions_meta = BTreeMap::<RegionId, GeoRegionMetaOut>::new();
-    for (reg_id, reg_entries) in &geo_stops_by_region {
-        let mut min_lat = f64::INFINITY;
-        let mut max_lat = f64::NEG_INFINITY;
-        let mut min_lon = f64::INFINITY;
-        let mut max_lon = f64::NEG_INFINITY;
-        let mut stops = Vec::with_capacity(reg_entries.len());
+    let geo_stop_inputs: Vec<(&RegionId, &Vec<&RegistryEntry>)> =
+        geo_stops_by_region.iter().collect();
+    let geo_stop_outputs: Vec<(RegionId, GeoRegionMetaOut, usize)> = geo_stop_inputs
+        .par_iter()
+        .filter_map(|(reg_id, reg_entries)| {
+            let mut min_lat = f64::INFINITY;
+            let mut max_lat = f64::NEG_INFINITY;
+            let mut min_lon = f64::INFINITY;
+            let mut max_lon = f64::NEG_INFINITY;
+            let mut stops = Vec::with_capacity(reg_entries.len());
 
-        for r in reg_entries {
-            let (Some(lat), Some(lon)) = (r.lat, r.lon) else {
-                continue;
+            for r in *reg_entries {
+                let (Some(lat), Some(lon)) = (r.lat, r.lon) else {
+                    continue;
+                };
+                min_lat = min_lat.min(lat);
+                max_lat = max_lat.max(lat);
+                min_lon = min_lon.min(lon);
+                max_lon = max_lon.max(lon);
+                let sorted_feed_keys: Vec<String> = r.feed_stops.keys().cloned().collect();
+                let feeds = if sorted_feed_keys.is_empty() {
+                    vec!["curated".to_string()]
+                } else {
+                    sorted_feed_keys
+                };
+                stops.push(GeoStopEntryOut {
+                    slug: r.slug.clone(),
+                    code: r.code.clone(),
+                    name: r.name.clone(),
+                    city: r.city.clone(),
+                    location: r.location.clone(),
+                    region: r.region.clone(),
+                    lat,
+                    lon,
+                    modes: r.modes.iter().copied().collect(),
+                    services: r.services.iter().cloned().collect(),
+                    feeds,
+                    wd_grade: r.wd_grade,
+                    we_grade: r.we_grade,
+                    wd_h_eff: r.wd_h_eff.filter(|v| v.is_finite()),
+                    we_h_eff: r.we_h_eff.filter(|v| v.is_finite()),
+                    weekday_trips: r.weekday_trips,
+                });
+            }
+
+            if stops.is_empty() {
+                return None;
+            }
+            let slug = reg_id.as_str();
+            let stops_rel = format!("geo/{slug}.stops.json");
+            let places_rel = format!("geo/{slug}.places.json");
+            let stop_count = stops.len();
+
+            let reg_gen = region_generated_at
+                .get(*reg_id)
+                .map(String::as_str)
+                .unwrap_or(&generated_at);
+            let stops_payload = GeoRegionStopsFileOut {
+                generated_at: reg_gen,
+                spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
+                region: (*reg_id).clone(),
+                stops,
             };
-            min_lat = min_lat.min(lat);
-            max_lat = max_lat.max(lat);
-            min_lon = min_lon.min(lon);
-            max_lon = max_lon.max(lon);
-            let sorted_feed_keys: Vec<String> = r.feed_stops.keys().cloned().collect();
-            let feeds = if sorted_feed_keys.is_empty() {
-                vec!["curated".to_string()]
-            } else {
-                sorted_feed_keys
-            };
-            stops.push(GeoStopEntryOut {
-                slug: r.slug.clone(),
-                code: r.code.clone(),
-                name: r.name.clone(),
-                city: r.city.clone(),
-                location: r.location.clone(),
-                region: r.region.clone(),
-                lat,
-                lon,
-                modes: r.modes.iter().copied().collect(),
-                services: r.services.iter().cloned().collect(),
-                feeds,
-                wd_grade: r.wd_grade,
-                we_grade: r.we_grade,
-                wd_h_eff: r.wd_h_eff.filter(|v| v.is_finite()),
-                we_h_eff: r.we_h_eff.filter(|v| v.is_finite()),
-                weekday_trips: r.weekday_trips,
+            let res = to_js_json_bytes(&stops_payload).and_then(|stops_bytes| {
+                write_json_checked(out_root, &stops_rel, &stops_bytes, GEO_STOPS_MAX_BYTES)
             });
-        }
+            Some(res.map(|sz| {
+                (
+                    (*reg_id).clone(),
+                    GeoRegionMetaOut {
+                        bbox: GeoBboxOut {
+                            min_lat: round_to(min_lat, 5),
+                            max_lat: round_to(max_lat, 5),
+                            min_lon: round_to(min_lon, 5),
+                            max_lon: round_to(max_lon, 5),
+                        },
+                        stop_count,
+                        stops_file: stops_rel,
+                        places_file: places_rel,
+                    },
+                    sz,
+                )
+            }))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
 
-        if stops.is_empty() {
-            continue;
-        }
-        let slug = reg_id.as_str();
-        let stops_rel = format!("geo/{slug}.stops.json");
-        let places_rel = format!("geo/{slug}.places.json");
-        let stop_count = stops.len();
-
-        let stops_payload = GeoRegionStopsFileOut {
-            generated_at: &generated_at,
-            spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
-            region: reg_id.clone(),
-            stops,
-        };
-        let stops_bytes = to_js_json_bytes(&stops_payload)?;
-        write_json(&stops_rel, &stops_bytes, GEO_STOPS_MAX_BYTES)?;
-
-        geo_regions_meta.insert(
-            reg_id.clone(),
-            GeoRegionMetaOut {
-                bbox: GeoBboxOut {
-                    min_lat: round_to(min_lat, 5),
-                    max_lat: round_to(max_lat, 5),
-                    min_lon: round_to(min_lon, 5),
-                    max_lon: round_to(max_lon, 5),
-                },
-                stop_count,
-                stops_file: stops_rel,
-                places_file: places_rel,
-            },
-        );
+    let mut geo_regions_meta = BTreeMap::<RegionId, GeoRegionMetaOut>::new();
+    for (reg_id, meta, sz) in geo_stop_outputs {
+        write_stats.record_all(&[sz]);
+        geo_regions_meta.insert(reg_id, meta);
     }
 
     let mut places_by_region = BTreeMap::<RegionId, Vec<GeoPlaceEntryOut>>::new();
@@ -3188,24 +3143,38 @@ fn run_compile_staged(
         }
     }
 
-    for (reg_id, meta) in &geo_regions_meta {
-        let mut places = places_by_region.remove(reg_id).unwrap_or_default();
-        places.sort_by(|a, b| {
-            a.kind
-                .as_str()
-                .cmp(b.kind.as_str())
-                .then_with(|| a.key.cmp(&b.key))
-                .then_with(|| a.label.cmp(&b.label))
-        });
-        let places_payload = GeoRegionPlacesFileOut {
-            generated_at: &generated_at,
-            spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
-            region: reg_id.clone(),
-            places,
-        };
-        let places_bytes = to_js_json_bytes(&places_payload)?;
-        write_json(&meta.places_file, &places_bytes, GEO_PLACES_MAX_BYTES)?;
-    }
+    let geo_places_jobs: Vec<(&RegionId, &str, Vec<GeoPlaceEntryOut>)> = geo_regions_meta
+        .iter()
+        .map(|(reg_id, meta)| {
+            let places = places_by_region.remove(reg_id).unwrap_or_default();
+            (reg_id, meta.places_file.as_str(), places)
+        })
+        .collect();
+    let geo_places_sizes = geo_places_jobs
+        .into_par_iter()
+        .map(|(reg_id, places_file, mut places)| {
+            places.sort_by(|a, b| {
+                a.kind
+                    .as_str()
+                    .cmp(b.kind.as_str())
+                    .then_with(|| a.key.cmp(&b.key))
+                    .then_with(|| a.label.cmp(&b.label))
+            });
+            let reg_gen = region_generated_at
+                .get(reg_id)
+                .map(String::as_str)
+                .unwrap_or(&generated_at);
+            let places_payload = GeoRegionPlacesFileOut {
+                generated_at: reg_gen,
+                spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
+                region: reg_id.clone(),
+                places,
+            };
+            let places_bytes = to_js_json_bytes(&places_payload)?;
+            write_json_checked(out_root, places_file, &places_bytes, GEO_PLACES_MAX_BYTES)
+        })
+        .collect::<Result<Vec<usize>, String>>()?;
+    write_stats.record_all(&geo_places_sizes);
 
     let mut zip3_to_region = BTreeMap::<String, RegionId>::new();
     for (zip3, counts) in zip3_counts {
@@ -3239,7 +3208,12 @@ fn run_compile_staged(
         postal_prefix_to_regions,
     };
     let geo_index_bytes = to_js_json_bytes(&geo_index)?;
-    write_json("geo/index.json", &geo_index_bytes, GEO_INDEX_MAX_BYTES)?;
+    write_stats.write(
+        out_root,
+        "geo/index.json",
+        &geo_index_bytes,
+        GEO_INDEX_MAX_BYTES,
+    )?;
 
     let mut feeds_by_station_slug = HashMap::<&str, HashSet<&str>>::with_capacity(registry.len());
     let mut stations_by_region = HashMap::<RegionId, usize>::new();
@@ -3657,7 +3631,12 @@ fn run_compile_staged(
         curated: agencies_curated,
     };
     let agencies_bytes = to_js_json_bytes(&agencies_dir)?;
-    write_json("agencies.json", &agencies_bytes, AGENCIES_DIR_MAX_BYTES)?;
+    write_stats.write(
+        out_root,
+        "agencies.json",
+        &agencies_bytes,
+        AGENCIES_DIR_MAX_BYTES,
+    )?;
 
     let entity_index = EntityIndexOut {
         schema_version: 1,
@@ -3667,7 +3646,7 @@ fn run_compile_staged(
         line_aliases: entity_index_line_aliases,
     };
     let b = to_js_json_bytes(&entity_index)?;
-    write_json("entity-index.json", &b, ENTITY_INDEX_MAX_BYTES)?;
+    write_stats.write(out_root, "entity-index.json", &b, ENTITY_INDEX_MAX_BYTES)?;
 
     let bucket_input = IdBucketBuildInput {
         generated_at: &agencies_dir.generated_at,
@@ -3683,26 +3662,13 @@ fn run_compile_staged(
     };
     let ids_dir = out_root.join("ids");
     fs::create_dir_all(&ids_dir).map_err(|e| format!("mkdir {}: {e}", ids_dir.display()))?;
-    write_meta_and_id_buckets(&bucket_input, to_js_json_bytes, &mut write_json)?;
+    let bucket_sizes = write_meta_and_id_buckets(&bucket_input, out_root)?;
+    write_stats.record_all(&bucket_sizes);
 
     let b = to_js_json_bytes(&feed_routes_map)?;
-    write_json("feed-routes.json", &b, FEED_ROUTES_MAX_BYTES)?;
+    write_stats.write(out_root, "feed-routes.json", &b, FEED_ROUTES_MAX_BYTES)?;
 
-    for bundle in &report_bundles {
-        let b = to_js_json_bytes(&bundle.agency)?;
-        let p = format!("agencies/{}.json", bundle.agency.feed_id);
-        write_json(&p, &b, AGENCY_REPORT_MAX_BYTES)?;
-        if !bundle.lines.is_empty() {
-            let line_dir = out_root.join("lines").join(&bundle.agency.feed_id);
-            fs::create_dir_all(&line_dir)
-                .map_err(|e| format!("mkdir {}: {e}", line_dir.display()))?;
-            for line in &bundle.lines {
-                let b = to_js_json_bytes(line)?;
-                let p = format!("lines/{}/{}.json", bundle.agency.feed_id, line.line_slug);
-                write_json(&p, &b, LINE_REPORT_MAX_BYTES)?;
-            }
-        }
-    }
+    write_agency_and_line_reports(out_root, &report_bundles, &mut write_stats)?;
 
     entity_registry.validate()?;
     if let Some(ref baseline) = baseline_bin {
@@ -3715,15 +3681,15 @@ fn run_compile_staged(
 
     println!(
         "Compiled {} JSON files ({} stations, {} featured trips, {} schedule shards, {} transfer edges across {} regional files) into {}/ ({:.1} KB total, max {:.1} KB) in {:.2}s",
-        file_count,
+        write_stats.file_count,
         index.stations.len(),
         trip_snapshots.len(),
         feed_shards.len(),
         transfer_graph.edges.len(),
         transfer_regions.len(),
         display_dir_name,
-        total_bytes as f64 / 1024.0,
-        max_file_bytes as f64 / 1024.0,
+        write_stats.total_bytes as f64 / 1024.0,
+        write_stats.max_file_bytes as f64 / 1024.0,
         t_start.elapsed().as_secs_f64(),
     );
 
@@ -3935,11 +3901,11 @@ mod tests {
     fn compute_station_trip_counts_computes_weekday_and_weekend_days() {
         use waitgrade_core::types::{CompactTripTuple, FeedRouteRecord, FeedStopRecord};
 
-        let make_trips = |n: usize| -> Vec<CompactTripTuple> {
+        let make_trips = |pat_idx: u32, n: usize| -> Vec<CompactTripTuple> {
             (0..n)
                 .map(|k| CompactTripTuple {
                     route_idx: 0,
-                    pattern_idx: 0,
+                    pattern_idx: pat_idx,
                     dep_off_idx: 0,
                     t0: 480.0 + (k as f64) * 20.0,
                     arr_off_idx: None,
@@ -3947,7 +3913,7 @@ mod tests {
                 .collect()
         };
 
-        let shard_a = FeedScheduleShard {
+        let mut shard_a = FeedScheduleShard {
             feed_id: "feed-a".to_string(),
             name: "Feed A".to_string(),
             default_mode: ModeCode::Rail,
@@ -3998,23 +3964,50 @@ mod tests {
                 text_color: None,
                 sort_rank: None,
             }],
-            patterns: vec![vec![0, 1]],
+            patterns: vec![vec![0, 1], vec![1, 0]],
             pattern_flags: None,
             offsets: vec![vec![0.0, 5.0]],
-            weekday: Vec::new(),
-            saturday: make_trips(32),
-            sunday: make_trips(28),
+            weekday: make_trips(1, 10),
+            saturday: make_trips(0, 32),
+            sunday: make_trips(0, 28),
         };
 
-        let mut shards = HashMap::new();
-        shards.insert("feed-a".to_string(), shard_a);
+        let load_index =
+            |sh: &FeedScheduleShard| -> (HashMap<String, LoadedShard>, ShardTripCountIndex) {
+                let bytes = write_shard_capnp(sh).unwrap();
+                let loaded = LoadedShard::from_bytes(&bytes).unwrap();
+                let mut map = HashMap::new();
+                map.insert("feed-a".to_string(), loaded);
+                let idx = ShardTripCountIndex::from_loaded_shards(&map);
+                (map, idx)
+            };
+
+        let (loaded_map, idx) = load_index(&shard_a);
         let mut feed_stops = BTreeMap::new();
         feed_stops.insert("feed-a".to_string(), vec!["BWAY".to_string()]);
-        assert_eq!(compute_station_trip_counts(&feed_stops, &shards), (0, 28));
+        assert_eq!(
+            idx.compute_station_trip_counts(&feed_stops, &loaded_map),
+            (10, 28)
+        );
+
+        // Multi-stop crosswalk touching BOTH stops on the same patterns must NOT double-count!
+        let mut multi_stops = BTreeMap::new();
+        multi_stops.insert(
+            "feed-a".to_string(),
+            vec!["BWAY".to_string(), "MLBR".to_string()],
+        );
+        assert_eq!(
+            idx.compute_station_trip_counts(&multi_stops, &loaded_map),
+            (10, 28)
+        );
 
         // When only Saturday runs, weekend_trips equals Saturday count
-        shards.get_mut("feed-a").unwrap().sunday.clear();
-        assert_eq!(compute_station_trip_counts(&feed_stops, &shards), (0, 32));
+        shard_a.sunday.clear();
+        let (loaded_map_sat, idx_sat) = load_index(&shard_a);
+        assert_eq!(
+            idx_sat.compute_station_trip_counts(&feed_stops, &loaded_map_sat),
+            (10, 32)
+        );
     }
 
     #[test]

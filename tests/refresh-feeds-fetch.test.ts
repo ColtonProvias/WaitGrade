@@ -285,6 +285,33 @@ describe('fetchConditionalZip byte limit enforcement', () => {
     expect(readdirSync(tmpDir)).toEqual([]);
   });
 
+  it('rejects streamed non-ZIP payloads without leaving temporary files', async () => {
+    const htmlPayload = new TextEncoder().encode(
+      `<html><body>${'error '.repeat(300)}</body></html>`,
+    );
+    fetchSpy.mockResolvedValueOnce(
+      new Response(makeChunkedStream(splitBuffer(htmlPayload, 256)), {
+        status: 200,
+        headers: {'content-length': String(htmlPayload.byteLength)},
+      }),
+    );
+
+    await expect(
+      fetchConditionalZip(
+        TEST_URL,
+        destPath,
+        undefined,
+        false,
+        undefined,
+        SMALL_CAP,
+      ),
+    ).rejects.toThrow(NonRetryableDownloadError);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(existsSync(destPath)).toBe(false);
+    expect(readdirSync(tmpDir)).toEqual([]);
+  });
+
   it('throws RangeError without calling fetch when maxBytes is invalid', async () => {
     for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       await expect(

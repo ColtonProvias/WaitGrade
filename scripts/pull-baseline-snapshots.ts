@@ -9,6 +9,7 @@ import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {resolveR2S3Config} from './publish-r2-s3.js';
 
 /** Default workers.dev origin when WORKERS_DEV_URL is unset. */
 export const DEFAULT_WORKERS_DEV_URL =
@@ -24,6 +25,7 @@ export const DEFAULT_FIXTURE_TARBALL = 'tests/fixtures/ci-snapshots.tar.gz';
 export interface PullBaselineArgs {
   readonly dataUrl?: string;
   readonly workersDevUrl: string;
+  readonly requireS3?: boolean;
 }
 
 /** Command execution signature used by {@link pullBaselineSnapshots}. */
@@ -33,6 +35,7 @@ export type ExecCommandFn = (cmd: string, args: readonly string[]) => number;
 export interface PullBaselineSnapshotsOptions {
   readonly dataUrl?: string;
   readonly workersDevUrl?: string;
+  readonly requireS3?: boolean;
   readonly snapshotDir?: string;
   readonly fixtureTarball?: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -57,12 +60,13 @@ function defaultExec(cmd: string, args: readonly string[]): number {
   return res.status ?? 1;
 }
 
-/** Parses `--data-url` and `--workers-dev-url` CLI flags. */
+/** Parses `--data-url`, `--workers-dev-url`, and `--require-s3` CLI flags. */
 export function parsePullArgs(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
 ): PullBaselineArgs {
   let dataUrl: string | undefined;
+  let requireS3 = false;
   let workersDevUrl =
     env.WORKERS_DEV_URL !== undefined && env.WORKERS_DEV_URL.length > 0
       ? env.WORKERS_DEV_URL
@@ -80,17 +84,30 @@ export function parsePullArgs(
       dataUrl = arg.slice('--data-url='.length);
     } else if (arg.startsWith('--workers-dev-url=')) {
       workersDevUrl = arg.slice('--workers-dev-url='.length);
+    } else if (arg === '--require-s3') {
+      requireS3 = true;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
 
-  return {dataUrl, workersDevUrl: stripTrailingSlash(workersDevUrl)};
+  return requireS3
+    ? {dataUrl, workersDevUrl: stripTrailingSlash(workersDevUrl), requireS3}
+    : {dataUrl, workersDevUrl: stripTrailingSlash(workersDevUrl)};
 }
 
-function hasCloudflareCredentials(env: NodeJS.ProcessEnv): boolean {
+/**
+ * Returns `true` when either R2 S3 credentials (`CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+ * `R2_SECRET_ACCESS_KEY`) or Wrangler API credentials (`CLOUDFLARE_API_TOKEN`,
+ * `CLOUDFLARE_ACCOUNT_ID`) are configured.
+ */
+export function hasR2PullCredentials(env: NodeJS.ProcessEnv): boolean {
+  if (resolveR2S3Config(env).config !== null) {
+    return true;
+  }
   return (
-    Boolean(env.CLOUDFLARE_API_TOKEN) && Boolean(env.CLOUDFLARE_ACCOUNT_ID)
+    Boolean(env.CLOUDFLARE_API_TOKEN?.trim()) &&
+    Boolean(env.CLOUDFLARE_ACCOUNT_ID?.trim())
   );
 }
 
@@ -99,6 +116,7 @@ export function buildPullAttempts(
   dataUrl: string | undefined,
   workersDevUrl: string,
   useR2: boolean,
+  requireS3 = false,
 ): Array<{readonly label: string; readonly args: readonly string[]}> {
   const attempts: Array<{
     readonly label: string;
@@ -108,7 +126,9 @@ export function buildPullAttempts(
   if (useR2) {
     attempts.push({
       label: 'r2',
-      args: ['run', 'pull:data', '--', '--r2'],
+      args: requireS3
+        ? ['run', 'pull:data', '--', '--r2', '--require-s3']
+        : ['run', 'pull:data', '--', '--r2'],
     });
   }
 
@@ -141,6 +161,16 @@ export function pullBaselineSnapshots(
   opts: PullBaselineSnapshotsOptions = {},
 ): PullBaselineSnapshotsResult {
   const env = opts.env ?? process.env;
+  const requireS3 = opts.requireS3 ?? false;
+  if (requireS3) {
+    const {config, missing} = resolveR2S3Config(env);
+    if (!config) {
+      throw new Error(
+        `--require-s3 specified but missing R2 S3 environment variable(s): ${missing.join(', ')}`,
+      );
+    }
+  }
+
   const exec = opts.exec ?? defaultExec;
   const existsSync = opts.existsSync ?? fs.existsSync;
   const mkdirSync =
@@ -159,7 +189,8 @@ export function pullBaselineSnapshots(
   const attempts = buildPullAttempts(
     opts.dataUrl,
     workersDevUrl,
-    hasCloudflareCredentials(env),
+    hasR2PullCredentials(env),
+    requireS3,
   );
 
   let usedSource: string | undefined;
@@ -200,6 +231,7 @@ function main(): void {
   pullBaselineSnapshots({
     dataUrl: parsed.dataUrl,
     workersDevUrl: parsed.workersDevUrl,
+    requireS3: parsed.requireS3,
   });
 }
 

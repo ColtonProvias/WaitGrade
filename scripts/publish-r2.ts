@@ -103,6 +103,21 @@ async function runWranglerR2WithRetry(
   });
 }
 
+function wranglerR2Args(
+  action: 'put' | 'delete' | 'get',
+  rel: string,
+  ...extra: string[]
+): string[] {
+  return [
+    'wrangler',
+    'r2',
+    'object',
+    action,
+    `${R2_BUCKET_NAME}/v1/${rel}`,
+    ...extra,
+  ];
+}
+
 /** Uploads one snapshot file to Cloudflare R2 via Wrangler with bounded retries. */
 export async function uploadSnapshotFile(
   abs: string,
@@ -111,18 +126,15 @@ export async function uploadSnapshotFile(
   opts: R2ObjectCommandOptions = {},
 ): Promise<void> {
   await runWranglerR2WithRetry(
-    [
-      'wrangler',
-      'r2',
-      'object',
+    wranglerR2Args(
       'put',
-      `${R2_BUCKET_NAME}/v1/${rel}`,
+      rel,
       '--file',
       abs,
       '--content-type',
       contentTypeForRel(rel),
       scopeFlag,
-    ],
+    ),
     `put v1/${rel}`,
     opts,
   );
@@ -135,17 +147,18 @@ export async function deleteRemoteObject(
   opts: R2ObjectCommandOptions = {},
 ): Promise<void> {
   await runWranglerR2WithRetry(
-    [
-      'wrangler',
-      'r2',
-      'object',
-      'delete',
-      `${R2_BUCKET_NAME}/v1/${rel}`,
-      scopeFlag,
-    ],
+    wranglerR2Args('delete', rel, scopeFlag),
     `delete v1/${rel}`,
     opts,
   );
+}
+
+function asSnapshotManifest(
+  parsed: Partial<SnapshotManifest> | null,
+): SnapshotManifest | null {
+  return parsed && typeof parsed.files === 'object' && parsed.files !== null
+    ? (parsed as SnapshotManifest)
+    : null;
 }
 
 async function fetchRemoteManifest(
@@ -157,59 +170,46 @@ async function fetchRemoteManifest(
     if (!existsSync(abs)) {
       return null;
     }
-    const parsed = JSON.parse(
-      readFileSync(abs, 'utf-8'),
-    ) as Partial<SnapshotManifest>;
-    return parsed && typeof parsed.files === 'object' && parsed.files !== null
-      ? (parsed as SnapshotManifest)
-      : null;
+    return asSnapshotManifest(
+      JSON.parse(readFileSync(abs, 'utf-8')) as Partial<SnapshotManifest>,
+    );
   }
-
   if (s3) {
-    try {
-      const parsed = await s3.getJson<Partial<SnapshotManifest>>(
+    return asSnapshotManifest(
+      await s3.getJson<Partial<SnapshotManifest>>(
         R2_BUCKET_NAME,
         'v1/manifest.json',
-      );
-      return parsed && typeof parsed.files === 'object' && parsed.files !== null
-        ? (parsed as SnapshotManifest)
-        : null;
-    } catch {
-      return null;
-    }
+      ),
+    );
   }
-
   try {
     const {stdout} = await execFileAsync(
       'npx',
-      [
-        'wrangler',
-        'r2',
-        'object',
-        'get',
-        `${R2_BUCKET_NAME}/v1/manifest.json`,
-        '--remote',
-        '--pipe',
-      ],
+      wranglerR2Args('get', 'manifest.json', '--remote', '--pipe'),
       {cwd: REPO_ROOT, maxBuffer: 10 * 1024 * 1024},
     );
-    const parsed = JSON.parse(stdout) as Partial<SnapshotManifest>;
-    return parsed && typeof parsed.files === 'object' && parsed.files !== null
-      ? (parsed as SnapshotManifest)
-      : null;
+    return asSnapshotManifest(JSON.parse(stdout) as Partial<SnapshotManifest>);
   } catch {
     return null;
   }
 }
 
-function resolveRemoteTransport(
+/**
+ * Resolves the R2 S3 transport for `--remote` publishes. Fails fast when
+ * `requireS3` is true and either `--remote` is absent or S3 credentials are missing.
+ */
+export function resolveRemoteTransport(
   useRemote: boolean,
   requireS3: boolean,
+  env: Record<string, string | undefined> = process.env,
 ): R2S3Transport | null {
   if (!useRemote) {
+    if (requireS3) {
+      throw new Error('--require-s3 requires --remote');
+    }
     return null;
   }
-  const {config, missing} = resolveR2S3Config(process.env);
+  const {config, missing} = resolveR2S3Config(env);
   if (config) {
     return createR2S3Transport(config);
   }
@@ -218,7 +218,7 @@ function resolveRemoteTransport(
       `--require-s3 specified but missing R2 S3 environment variable(s): ${missing.join(', ')}`,
     );
   }
-  if (process.env.CLOUDFLARE_API_TOKEN?.trim()) {
+  if (env.CLOUDFLARE_API_TOKEN?.trim()) {
     console.warn(
       `[publish-r2:remote] R2 S3 credentials missing (${missing.join(', ')}); falling back to Wrangler CLI transport.`,
     );
@@ -252,228 +252,225 @@ async function main(): Promise<void> {
   const dataRoot = dataRootArg ? resolve(dataRootArg) : DEFAULT_DATA_V1_DIR;
   const modeLabel = useRemote ? 'remote' : useLocal ? 'local' : 'dry-run';
 
-  const snapshotFiles = collectSnapshotFiles(dataRoot)
-    .filter(
-      (abs) => relative(dataRoot, abs).replace(/\\/g, '/') !== 'manifest.json',
-    )
-    .sort((a, b) =>
-      compareCodeUnits(
-        relative(dataRoot, a).replace(/\\/g, '/'),
-        relative(dataRoot, b).replace(/\\/g, '/'),
-      ),
+  const s3 = resolveRemoteTransport(useRemote, requireS3);
+  try {
+    const toRel = (abs: string) => relative(dataRoot, abs).replace(/\\/g, '/');
+    const snapshotFiles = collectSnapshotFiles(dataRoot)
+      .filter((abs) => toRel(abs) !== 'manifest.json')
+      .sort((a, b) => compareCodeUnits(toRel(a), toRel(b)));
+
+    const filesMap: Record<string, ManifestEntry> = {};
+    let totalBytes = 0;
+    for (const abs of snapshotFiles) {
+      const buf = readFileSync(abs);
+      filesMap[toRel(abs)] = {bytes: buf.length, sha256: sha256Hex(buf)};
+      totalBytes += buf.length;
+    }
+
+    totalBytes += stampSnapshotMeta(dataRoot, filesMap, {
+      feedStatePath: resolvePublishFeedStatePath(dataRoot),
+    }).bytesDelta;
+
+    const contentSha256 = sha256Hex(JSON.stringify(filesMap));
+    const manifest: SnapshotManifest = {
+      contentSha256,
+      specVersion: SPEC_VERSION,
+      totalFiles: snapshotFiles.length,
+      totalBytes,
+      files: filesMap,
+    };
+
+    const manifestPath = join(dataRoot, 'manifest.json');
+    writeFileSync(
+      manifestPath,
+      JSON.stringify(manifest, null, 2) + '\n',
+      'utf-8',
     );
 
-  const filesMap: Record<string, ManifestEntry> = {};
-  let totalBytes = 0;
-  for (const abs of snapshotFiles) {
-    const rel = relative(dataRoot, abs).replace(/\\/g, '/');
-    const buf = readFileSync(abs);
-    filesMap[rel] = {bytes: buf.length, sha256: sha256Hex(buf)};
-    totalBytes += buf.length;
-  }
+    const kb = (totalBytes / 1024).toFixed(1);
+    console.log(
+      `[publish-r2:${modeLabel}] Manifest written (${manifest.totalFiles} snapshot files, ${kb} KB total) -> ${manifestPath}`,
+    );
+    console.log(
+      `[publish-r2:${modeLabel}] Target R2 bucket prefix: r2://${R2_BUCKET_NAME}/v1/`,
+    );
 
-  totalBytes += stampSnapshotMeta(dataRoot, filesMap, {
-    feedStatePath: resolvePublishFeedStatePath(dataRoot),
-  }).bytesDelta;
+    const shouldCompare =
+      useRemote || compareRemote || Boolean(remoteManifestArg);
+    const remoteManifest = shouldCompare
+      ? await fetchRemoteManifest(remoteManifestArg, s3)
+      : null;
 
-  const contentSha256 = sha256Hex(JSON.stringify(filesMap));
-  const manifest: SnapshotManifest = {
-    contentSha256,
-    specVersion: SPEC_VERSION,
-    totalFiles: snapshotFiles.length,
-    totalBytes,
-    files: filesMap,
-  };
-
-  const manifestPath = join(dataRoot, 'manifest.json');
-  writeFileSync(
-    manifestPath,
-    JSON.stringify(manifest, null, 2) + '\n',
-    'utf-8',
-  );
-
-  const kb = (totalBytes / 1024).toFixed(1);
-  console.log(
-    `[publish-r2:${modeLabel}] Manifest written (${manifest.totalFiles} snapshot files, ${kb} KB total) -> ${manifestPath}`,
-  );
-  console.log(
-    `[publish-r2:${modeLabel}] Target R2 bucket prefix: r2://${R2_BUCKET_NAME}/v1/`,
-  );
-
-  const s3 = resolveRemoteTransport(useRemote, requireS3);
-  const shouldCompare =
-    useRemote || compareRemote || Boolean(remoteManifestArg);
-  const remoteManifest = shouldCompare
-    ? await fetchRemoteManifest(remoteManifestArg, s3)
-    : null;
-
-  if (!useRemote && !useLocal) {
-    if (shouldCompare) {
-      if (!remoteManifest) {
+    if (!useRemote && !useLocal) {
+      if (shouldCompare) {
+        if (!remoteManifest) {
+          console.log(
+            `[publish-r2:dry-run] No remote manifest found; initial sync would upload all ${snapshotFiles.length} snapshot files (0 deletes).`,
+          );
+          return;
+        }
+        const plan = computeR2SyncPlan(filesMap, remoteManifest.files, {
+          force: forceAll,
+          forcePrune,
+        });
+        const prunableDeletes = filterPrunableR2Paths(plan.toDelete);
         console.log(
-          `[publish-r2:dry-run] No remote manifest found; initial sync would upload all ${snapshotFiles.length} snapshot files (0 deletes).`,
+          `[publish-r2:dry-run] Diff vs remote: ${plan.toUpload.length} upload(s), ${prunableDeletes.length} stale deletion(s), ${plan.unchangedCount} unchanged.`,
         );
-        return;
+        if (
+          plan.toUpload.includes(REGISTRY_BIN_REL_PATH) &&
+          filesMap[REGISTRY_BIN_REL_PATH]
+        ) {
+          const backupRel = buildRegistryBackupRelPath(
+            filesMap[REGISTRY_BIN_REL_PATH].sha256,
+          );
+          console.log(
+            `[publish-r2:dry-run] Would archive immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
+          );
+        }
+        if (prunableDeletes.length > 0) {
+          const sample = prunableDeletes.slice(0, 20).join(', ');
+          console.log(
+            `[publish-r2:dry-run] Stale objects preview (${Math.min(20, prunableDeletes.length)}/${prunableDeletes.length}): ${sample}`,
+          );
+        }
+        console.log(
+          prunableDeletes.length > 0 && plan.pruneBlockedReason
+            ? `[publish-r2:dry-run] Safety verdict: BLOCKED (${plan.pruneBlockedReason})`
+            : '[publish-r2:dry-run] Safety verdict: OK',
+        );
       }
+      return;
+    }
+
+    const scopeFlag = useRemote ? '--remote' : '--local';
+    const relToAbs = new Map<string, string>();
+    for (const abs of snapshotFiles) {
+      relToAbs.set(relative(dataRoot, abs).replace(/\\/g, '/'), abs);
+    }
+    let filesToUploadRel = Array.from(relToAbs.keys()).sort(compareCodeUnits);
+    let staleToDelete: string[] = [];
+
+    if (remoteManifest) {
       const plan = computeR2SyncPlan(filesMap, remoteManifest.files, {
         force: forceAll,
         forcePrune,
       });
       const prunableDeletes = filterPrunableR2Paths(plan.toDelete);
-      console.log(
-        `[publish-r2:dry-run] Diff vs remote: ${plan.toUpload.length} upload(s), ${prunableDeletes.length} stale deletion(s), ${plan.unchangedCount} unchanged.`,
-      );
-      if (
-        plan.toUpload.includes(REGISTRY_BIN_REL_PATH) &&
-        filesMap[REGISTRY_BIN_REL_PATH]
-      ) {
-        const backupRel = buildRegistryBackupRelPath(
-          filesMap[REGISTRY_BIN_REL_PATH].sha256,
-        );
-        console.log(
-          `[publish-r2:dry-run] Would archive immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
-        );
+      if (prunableDeletes.length > 0 && plan.pruneBlockedReason) {
+        throw new Error(plan.pruneBlockedReason);
       }
-      if (prunableDeletes.length > 0) {
-        const sample = prunableDeletes.slice(0, 20).join(', ');
+      filesToUploadRel = plan.toUpload;
+      staleToDelete = prunableDeletes;
+      if (filesToUploadRel.length === 0 && staleToDelete.length === 0) {
         console.log(
-          `[publish-r2:dry-run] Stale objects preview (${Math.min(20, prunableDeletes.length)}/${prunableDeletes.length}): ${sample}`,
+          `[publish-r2:${modeLabel}] All ${snapshotFiles.length} snapshot files already up to date in r2://${R2_BUCKET_NAME}/v1/ (0 uploads, 0 deletes); skipping manifest rewrite.`,
         );
+        return;
       }
       console.log(
-        prunableDeletes.length > 0 && plan.pruneBlockedReason
-          ? `[publish-r2:dry-run] Safety verdict: BLOCKED (${plan.pruneBlockedReason})`
-          : '[publish-r2:dry-run] Safety verdict: OK',
+        `[publish-r2:${modeLabel}] Uploading ${filesToUploadRel.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s) (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency})...`,
       );
-    }
-    return;
-  }
-
-  const scopeFlag = useRemote ? '--remote' : '--local';
-  const relToAbs = new Map<string, string>();
-  for (const abs of snapshotFiles) {
-    relToAbs.set(relative(dataRoot, abs).replace(/\\/g, '/'), abs);
-  }
-  let filesToUploadRel = Array.from(relToAbs.keys()).sort(compareCodeUnits);
-  let staleToDelete: string[] = [];
-
-  if (remoteManifest) {
-    const plan = computeR2SyncPlan(filesMap, remoteManifest.files, {
-      force: forceAll,
-      forcePrune,
-    });
-    const prunableDeletes = filterPrunableR2Paths(plan.toDelete);
-    if (prunableDeletes.length > 0 && plan.pruneBlockedReason) {
-      throw new Error(plan.pruneBlockedReason);
-    }
-    filesToUploadRel = plan.toUpload;
-    staleToDelete = prunableDeletes;
-    if (filesToUploadRel.length === 0 && staleToDelete.length === 0) {
+    } else if (useRemote && !forceAll) {
       console.log(
-        `[publish-r2:${modeLabel}] All ${snapshotFiles.length} snapshot files already up to date in r2://${R2_BUCKET_NAME}/v1/ (0 uploads, 0 deletes); skipping manifest rewrite.`,
+        `[publish-r2:remote] No remote manifest found (initial seed); uploading all ${snapshotFiles.length} snapshot files (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency}).`,
       );
-      return;
     }
-    console.log(
-      `[publish-r2:${modeLabel}] Uploading ${filesToUploadRel.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s) (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency})...`,
-    );
-  } else if (useRemote && !forceAll) {
-    console.log(
-      `[publish-r2:remote] No remote manifest found (initial seed); uploading all ${snapshotFiles.length} snapshot files (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency}).`,
-    );
-  }
 
-  const putObject = async (abs: string, rel: string): Promise<void> => {
-    if (s3) {
-      await s3.putFile(
-        R2_BUCKET_NAME,
-        `v1/${rel}`,
-        abs,
-        contentTypeForRel(rel),
-        {onRetry: makeRetryLogger(`put v1/${rel}`)},
-      );
-      return;
-    }
-    await uploadSnapshotFile(abs, rel, scopeFlag);
-  };
+    const putObject = async (abs: string, rel: string): Promise<void> => {
+      if (s3) {
+        await s3.putFile(
+          R2_BUCKET_NAME,
+          `v1/${rel}`,
+          abs,
+          contentTypeForRel(rel),
+          {onRetry: makeRetryLogger(`put v1/${rel}`)},
+        );
+        return;
+      }
+      await uploadSnapshotFile(abs, rel, scopeFlag);
+    };
 
-  let uploaded = 0;
-  let deleted = 0;
-  const shouldBackupRegistry =
-    useRemote &&
-    filesToUploadRel.includes(REGISTRY_BIN_REL_PATH) &&
-    Boolean(filesMap[REGISTRY_BIN_REL_PATH]);
-  const metaAbs = relToAbs.get(META_JSON_REL_PATH);
+    let uploaded = 0;
+    let deleted = 0;
+    const shouldBackupRegistry =
+      useRemote &&
+      filesToUploadRel.includes(REGISTRY_BIN_REL_PATH) &&
+      Boolean(filesMap[REGISTRY_BIN_REL_PATH]);
+    const metaAbs = relToAbs.get(META_JSON_REL_PATH);
 
-  await executePublishPhases({
-    filesToUploadRel,
-    staleToDelete,
-    concurrency,
-    beforePointerRollout: shouldBackupRegistry
-      ? async () => {
-          const registryAbs = relToAbs.get(REGISTRY_BIN_REL_PATH);
-          const registryEntry = filesMap[REGISTRY_BIN_REL_PATH];
-          if (!registryAbs || !registryEntry) {
-            throw new Error(
-              `Missing local registry file for backup: ${REGISTRY_BIN_REL_PATH}`,
+    await executePublishPhases({
+      filesToUploadRel,
+      staleToDelete,
+      concurrency,
+      beforePointerRollout: shouldBackupRegistry
+        ? async () => {
+            const registryAbs = relToAbs.get(REGISTRY_BIN_REL_PATH);
+            const registryEntry = filesMap[REGISTRY_BIN_REL_PATH];
+            if (!registryAbs || !registryEntry) {
+              throw new Error(
+                `Missing local registry file for backup: ${REGISTRY_BIN_REL_PATH}`,
+              );
+            }
+            const backupRel = buildRegistryBackupRelPath(registryEntry.sha256);
+            await putObject(registryAbs, backupRel);
+            console.log(
+              `[publish-r2:remote] Archived immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
             );
           }
-          const backupRel = buildRegistryBackupRelPath(registryEntry.sha256);
-          await putObject(registryAbs, backupRel);
+        : undefined,
+      uploadFile: async (rel) => {
+        const abs = relToAbs.get(rel);
+        if (!abs) {
+          throw new Error(`Missing local snapshot file for upload: ${rel}`);
+        }
+        await putObject(abs, rel);
+        uploaded++;
+        if (uploaded % 25 === 0 || uploaded === filesToUploadRel.length) {
           console.log(
-            `[publish-r2:remote] Archived immutable registry backup -> r2://${R2_BUCKET_NAME}/v1/${backupRel}`,
+            `[publish-r2:${modeLabel}] Uploaded ${uploaded}/${filesToUploadRel.length} files`,
           );
         }
-      : undefined,
-    uploadFile: async (rel) => {
-      const abs = relToAbs.get(rel);
-      if (!abs) {
-        throw new Error(`Missing local snapshot file for upload: ${rel}`);
-      }
-      await putObject(abs, rel);
-      uploaded++;
-      if (uploaded % 25 === 0 || uploaded === filesToUploadRel.length) {
+      },
+      uploadMeta: metaAbs
+        ? async () => {
+            await putObject(metaAbs, META_JSON_REL_PATH);
+            console.log(
+              `[publish-r2:${modeLabel}] Updated atomic runtime swap r2://${R2_BUCKET_NAME}/v1/${META_JSON_REL_PATH}`,
+            );
+          }
+        : undefined,
+      deleteFile: async (rel) => {
+        await deleteRemoteObject(rel, scopeFlag);
+        deleted++;
+        if (deleted % 25 === 0 || deleted === staleToDelete.length) {
+          console.log(
+            `[publish-r2:${modeLabel}] Pruned ${deleted}/${staleToDelete.length} stale object(s)`,
+          );
+        }
+      },
+      deleteFilesBatch: s3
+        ? async (rels) => {
+            await s3.deleteKeys(
+              R2_BUCKET_NAME,
+              rels.map((rel) => `v1/${rel}`),
+              {onRetry: makeRetryLogger(`delete batch (${rels.length})`)},
+            );
+            console.log(
+              `[publish-r2:${modeLabel}] Pruned ${rels.length}/${staleToDelete.length} stale object(s) in batch`,
+            );
+          }
+        : undefined,
+      uploadManifest: async () => {
+        await putObject(manifestPath, 'manifest.json');
         console.log(
-          `[publish-r2:${modeLabel}] Uploaded ${uploaded}/${filesToUploadRel.length} files`,
+          `[publish-r2:${modeLabel}] Updated r2://${R2_BUCKET_NAME}/v1/manifest.json`,
         );
-      }
-    },
-    uploadMeta: metaAbs
-      ? async () => {
-          await putObject(metaAbs, META_JSON_REL_PATH);
-          console.log(
-            `[publish-r2:${modeLabel}] Updated atomic runtime swap r2://${R2_BUCKET_NAME}/v1/${META_JSON_REL_PATH}`,
-          );
-        }
-      : undefined,
-    deleteFile: async (rel) => {
-      await deleteRemoteObject(rel, scopeFlag);
-      deleted++;
-      if (deleted % 25 === 0 || deleted === staleToDelete.length) {
-        console.log(
-          `[publish-r2:${modeLabel}] Pruned ${deleted}/${staleToDelete.length} stale object(s)`,
-        );
-      }
-    },
-    deleteFilesBatch: s3
-      ? async (rels) => {
-          await s3.deleteKeys(
-            R2_BUCKET_NAME,
-            rels.map((rel) => `v1/${rel}`),
-            {onRetry: makeRetryLogger(`delete batch (${rels.length})`)},
-          );
-          console.log(
-            `[publish-r2:${modeLabel}] Pruned ${rels.length}/${staleToDelete.length} stale object(s) in batch`,
-          );
-        }
-      : undefined,
-    uploadManifest: async () => {
-      await putObject(manifestPath, 'manifest.json');
-      console.log(
-        `[publish-r2:${modeLabel}] Updated r2://${R2_BUCKET_NAME}/v1/manifest.json`,
-      );
-    },
-  });
+      },
+    });
+  } finally {
+    s3?.destroy();
+  }
 }
 
 if (

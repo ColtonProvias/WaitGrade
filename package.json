@@ -14,6 +14,7 @@
     "cf:rules:apply": "tsx scripts/sync-cloudflare-rules.ts --apply",
     "typecheck": "astro check && tsc --noEmit",
     "test": "vitest run",
+    "test:snapshots": "vitest run tests/core.parity.test.ts tests/schedule-shard.test.ts tests/wasm-evaluator.test.ts tests/raptor-cold-perf.test.ts tests/entity-index.parity.test.ts tests/edge-canonical-redirects.test.ts",
     "test:a11y": "playwright test --config=playwright.a11y.config.ts",
     "test:visual": "playwright test",
     "test:visual:components": "WAITGRADE_VISUAL_SCOPE=components playwright test tests/visual/components.visual.spec.ts",
