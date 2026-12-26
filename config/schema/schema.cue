@@ -14,6 +14,8 @@ package schema
 
 #HexColor: string & =~"^#[0-9A-Fa-f]{6}$"
 
+#StopSelector: string & !="" & !~"^name:[[:space:]]*$"
+
 #StopMerge: close({
 	target:  string & !=""
 	aliases: [string & !="", ...(string & !="")]
@@ -147,7 +149,7 @@ package schema
 	feedKind:                "gtfs-static-regular" | "gtfs-static-supplemented"
 	coverage:                #CoverageSummary
 	routeTiers?:             [...#RouteTier]
-	stopCities?:             {[string]: string & !=""}
+	stopCities?:             {[#StopSelector]: string & !=""}
 	stopLocodes?:            {[string]: #Locode}
 })
 
@@ -180,7 +182,7 @@ package schema
 	region?:     #RegionId
 	aliases?:    [...(string & !="")]
 	isFeatured?: bool
-	feedStops:   {[string]: (string & !="") | [string & !="", ...(string & !="")]}
+	feedStops:   {[string]: #StopSelector | [#StopSelector, ...#StopSelector]}
 })
 
 #FeaturedTrip: close({
