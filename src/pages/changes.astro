@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import DirectoryHeader from '../components/DirectoryHeader.astro';
 import {ChangesFeed} from '../islands/ChangesFeed.tsx';
 import {
   applySnapshotPageHeaders,
@@ -84,25 +85,20 @@ const feedOptions = agencies
       </div>
     </div>
   ) : (
-    <div class="page-wrap page-wrap--explore">
-      <div class="container-wide page-stack page-stack--lg">
+    <div class="page-wrap">
+      <div class="container-wide wg-stack wg-stack--lg">
         <nav class="crumb" aria-label="Breadcrumb">
           <a href="/">Home</a>
           <span aria-hidden="true">›</span>
           <span aria-current="page">Recent Changes</span>
         </nav>
-        <header class="changes-hero">
-          <div class="page-kicker page-kicker--spec">
-            WEEKLY SCHEDULE UPDATES
-          </div>
-          <h1 class="page-title page-title--mb8">
-            Recent Schedule &amp; WaitGrade Changes
-          </h1>
-          <p class="page-subtitle">
-            Daily log of WaitGrade letter grade upgrades, downgrades, and
-            service removals across tracked transit schedules.
-          </p>
-        </header>
+        <DirectoryHeader
+          kicker="WEEKLY SCHEDULE UPDATES"
+          title="Recent Schedule & WaitGrade Changes"
+        >
+          Daily log of WaitGrade letter grade upgrades, downgrades, and service
+          removals across tracked transit schedules.
+        </DirectoryHeader>
 
         <ChangesFeed
           client:load

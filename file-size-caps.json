@@ -24,7 +24,7 @@
     "src/islands/TripLookup.tsx": 1229,
     "src/islands/TripTierView.tsx": 1015,
     "src/islands/client-index.ts": 459,
-    "src/pages/agencies.astro": 397,
+    "src/pages/agencies.astro": 393,
     "src/pages/station/[stationSlug].astro": 369,
     "tests/changelog-diff.test.ts": 1475,
     "tests/client-index.test.ts": 401,

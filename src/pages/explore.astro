@@ -1,5 +1,6 @@
 ---
 import {ExploreDirectory} from '../islands/ExploreDirectory.tsx';
+import DirectoryHeader from '../components/DirectoryHeader.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import {REGION_IDS} from '../core/constants.js';
 import {getEntityIndex, getSiteIndex} from '../data/local.js';
@@ -54,22 +55,21 @@ const index = {
   description="Browse WaitGrade scores across NYC, the Bay Area, Chicago, Boston, DC–Baltimore, Philadelphia, Los Angeles, Toronto, Seattle, Montreal, US National Rail, and Japan."
   activeNav="stations"
 >
-  <div class="page-wrap page-wrap--explore">
-    <div class="container-wide page-stack page-stack--lg">
+  <div class="page-wrap">
+    <div class="container-wide wg-stack wg-stack--lg">
       <nav class="crumb" aria-label="Breadcrumb">
         <a href="/">Home</a>
         <span aria-hidden="true">›</span>
         <span aria-current="page">Stations</span>
       </nav>
-      <div>
-        <div class="page-kicker">STATIONS &amp; ROUTES</div>
-        <h1 class="page-title">Search stations across networks</h1>
-        <p class="page-subtitle">
-          Top 10 busiest hubs shown by default across{' '}
-          {rawIndex.stations.length.toLocaleString()} stations—search by name,
-          city, or service.
-        </p>
-      </div>
+      <DirectoryHeader
+        kicker="STATIONS & ROUTES"
+        title="Search Stations Across Networks"
+      >
+        Top 10 busiest hubs shown by default across{' '}
+        {rawIndex.stations.length.toLocaleString()} stations—search by name,
+        city, or service.
+      </DirectoryHeader>
 
       <ExploreDirectory
         client:load
