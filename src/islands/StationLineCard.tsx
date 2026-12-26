@@ -1,4 +1,5 @@
 import './StationBoard.css';
+import './StationLineGroups.css';
 import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import type {StationDestinationRow, StationServiceLine} from '../core/types.js';
@@ -50,26 +51,49 @@ export interface StationLineCardProps {
   readonly lineHref?: string;
 }
 
-function formatWaitShort(row: StationDestinationRow): string {
+/** Plain-English headway and average-wait copy for desktop cells and mobile metadata. */
+export interface WaitDisplay {
+  /** Primary headway line shown in the desktop Frequency column. */
+  readonly primary: string;
+  /** Optional secondary average-wait cue shown below `primary` on desktop. */
+  readonly secondary: string | null;
+  /** Single-line copy rendered in the mobile metadata row. */
+  readonly inline: string;
+}
+
+function buildWaitDisplay(
+  desktopPrefix: string,
+  inlinePrefix: string,
+  hEff: number,
+): WaitDisplay {
+  const min = Math.round(hEff);
+  const cue = formatAvgWaitCue(hEff);
+  return {
+    primary: `${desktopPrefix}~${min}m`,
+    secondary: cue,
+    inline: `${inlinePrefix}~${min}m${cue ? ` (${cue})` : ''}`,
+  };
+}
+
+/** Formats destination headway into plain-English labels without `Wknd` or `eff.` jargon. */
+export function formatWaitDisplay(row: StationDestinationRow): WaitDisplay {
+  if (row.wdGrade === '—' && row.weGrade === '—') {
+    return {primary: 'No service', secondary: null, inline: 'No service'};
+  }
   if (row.wdGrade === '—') {
-    if (row.weHEff === null) {
-      return 'Wknd only';
-    }
-    const cue = formatAvgWaitCue(row.weHEff);
-    return `Wknd every ~${Math.round(row.weHEff)}m${cue ? ` (${cue})` : ''}`;
+    return row.weHEff === null
+      ? {primary: 'Weekends only', secondary: null, inline: 'Weekends only'}
+      : buildWaitDisplay('Weekends · ', 'Weekends every ', row.weHEff);
   }
   if (row.weGrade === '—') {
-    if (row.wdHEff === null) {
-      return 'Weekdays only';
-    }
-    const cue = formatAvgWaitCue(row.wdHEff);
-    return `Weekday every ~${Math.round(row.wdHEff)}m${cue ? ` (${cue})` : ''}`;
+    return row.wdHEff === null
+      ? {primary: 'Weekdays only', secondary: null, inline: 'Weekdays only'}
+      : buildWaitDisplay('Weekdays · ', 'Weekdays every ', row.wdHEff);
   }
   if (row.wdHEff === null) {
-    return '—';
+    return {primary: '—', secondary: null, inline: '—'};
   }
-  const cue = formatAvgWaitCue(row.wdHEff);
-  return `every ~${Math.round(row.wdHEff)}m${cue ? ` (${cue})` : ''}`;
+  return buildWaitDisplay('Every ', 'Every ', row.wdHEff);
 }
 
 /**
@@ -159,7 +183,7 @@ export function StationLineCard({
             indexedSet.has(row.destSlug) && row.destSlug !== stationSlug;
           const rideShort =
             row.durMin !== null ? `~${fmtDur(row.durMin)}` : '—';
-          const waitShort = formatWaitShort(row);
+          const waitDisplay = formatWaitDisplay(row);
           const railClass = isBefore
             ? isFirstBefore && rIdx === 0
               ? 'line-rail is-first'
@@ -179,12 +203,14 @@ export function StationLineCard({
                 </span>
                 <div class="island-flex-min0 sb-row-content">
                   <div class="sb-row-title-line">
-                    <span class="sb-row-dest">{row.destName}</span>
-                    {hasTripPage && (
-                      <span class="sb-row-arrow" aria-hidden="true">
-                        →
-                      </span>
-                    )}
+                    <span class="sb-row-dest">
+                      {row.destName}
+                      {hasTripPage && (
+                        <span class="sb-row-arrow" aria-hidden="true">
+                          {'\u00A0→'}
+                        </span>
+                      )}
+                    </span>
                     {!hasTripPage && (
                       <span
                         class="sb-summary-tag"
@@ -207,19 +233,22 @@ export function StationLineCard({
                     {row.tier} · {fmtKm(row.distanceKm)}
                     <span class="line-meta-mobile">
                       {' '}
-                      · {rideShort} · {waitShort}
+                      · {rideShort} · {waitDisplay.inline}
                     </span>
                   </div>
                 </div>
               </div>
 
               <div class="sb-row-right">
-                <div class="line-col-desktop">
-                  <span class="mono sb-cell-ride">{rideShort}</span>
-                  <span class="mono sb-cell-wait">{waitShort}</span>
-                </div>
+                <span class="sb-cell-ride">{rideShort}</span>
+                <span class="sb-cell-wait">
+                  <span class="sb-wait-primary">{waitDisplay.primary}</span>
+                  {waitDisplay.secondary && (
+                    <span class="sb-wait-sub">{waitDisplay.secondary}</span>
+                  )}
+                </span>
                 <div
-                  class="island-shrink-0"
+                  class="sb-cell-grade island-shrink-0"
                   dangerouslySetInnerHTML={{
                     __html: renderGradePairHtml({
                       wd: row.wdGrade,
@@ -319,10 +348,11 @@ export function StationLineCard({
 
       {isOpen && (
         <div id={panelId} class="sb-branches-wrap">
-          <div class="sb-stops-head line-col-desktop">
-            <span class="mono sb-col-ride">RIDE</span>
-            <span class="mono sb-col-wait">EFF. SPACING</span>
-            <span class="mono sb-col-grade">WAITGRADE</span>
+          <div class="sb-stops-head">
+            <span class="sb-col-dest">Destination</span>
+            <span class="sb-col-ride">Ride</span>
+            <span class="sb-col-wait">Frequency</span>
+            <span class="sb-col-grade">WaitGrade</span>
           </div>
 
           {beforeBranches.map((br, bIdx) =>

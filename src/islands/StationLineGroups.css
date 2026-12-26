@@ -1,6 +1,5 @@
 /* Responsive and row-column rules for StationLineGroups and StationLineCard */
 
-.sb-stops-head,
 .sb-branch-bar {
   align-items: center;
   border-top: 1px solid var(--wg-hairline);
@@ -20,8 +19,11 @@
   gap: 16px;
 }
 
-.line-meta-mobile {
-  display: none;
+.sb-branches-wrap {
+  --sb-col-gap: 16px;
+  --sb-grade-col: 7.25rem;
+  --sb-ride-col: 4.5rem;
+  --sb-wait-col: 9.75rem;
 }
 
 .sb-row-content {
@@ -45,23 +47,7 @@
 .sb-row-sub {
   color: var(--ink-muted);
   font-size: 0.75rem;
-}
-
-.sb-col-ride,
-.sb-cell-ride {
-  min-width: 56px;
-  text-align: right;
-}
-
-.sb-col-wait,
-.sb-cell-wait {
-  min-width: 140px;
-  text-align: right;
-}
-
-.sb-col-grade {
-  min-width: 96px;
-  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .station-snapshot .link {
@@ -80,6 +66,125 @@
   text-decoration: underline;
 }
 
+@media (min-width: 769px) {
+  .sb-branches-wrap .sb-stops-head {
+    align-items: center;
+    border-top: 1px solid var(--wg-hairline);
+    color: var(--ink-muted);
+    column-gap: var(--sb-col-gap);
+    display: grid;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    grid-template-columns:
+      minmax(0, 1fr) var(--sb-ride-col) var(--sb-wait-col)
+      var(--sb-grade-col);
+    letter-spacing: 0.04em;
+    padding: 7px 16px;
+    text-transform: uppercase;
+  }
+
+  .sb-branches-wrap .sb-col-dest {
+    padding-left: 26px;
+    text-align: left;
+  }
+
+  .sb-branches-wrap .sb-col-ride,
+  .sb-branches-wrap .sb-col-wait {
+    text-align: right;
+  }
+
+  .sb-branches-wrap .sb-col-grade {
+    text-align: center;
+  }
+
+  .sb-branches-wrap .line-table-row {
+    align-items: stretch;
+    column-gap: var(--sb-col-gap);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sb-branches-wrap .sb-row-right {
+    align-items: center;
+    column-gap: var(--sb-col-gap);
+    display: grid;
+    grid-template-columns: var(--sb-ride-col) var(--sb-wait-col) var(
+        --sb-grade-col
+      );
+  }
+
+  .sb-branches-wrap .sb-cell-ride {
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .sb-branches-wrap .sb-cell-wait {
+    align-items: flex-end;
+    display: flex;
+    flex-direction: column;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    text-align: right;
+  }
+
+  .sb-branches-wrap .sb-wait-primary {
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .sb-branches-wrap .sb-wait-sub {
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .sb-branches-wrap .sb-cell-grade {
+    display: flex;
+    justify-content: center;
+  }
+
+  .sb-branches-wrap .line-meta-mobile {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .sb-branches-wrap .sb-stops-head,
+  .sb-branches-wrap .sb-cell-ride,
+  .sb-branches-wrap .sb-cell-wait {
+    display: none;
+  }
+
+  .sb-branches-wrap .line-meta-mobile {
+    display: inline;
+  }
+
+  .sb-branches-wrap .line-table-row {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
+  .sb-branches-wrap .sb-row-left,
+  .sb-branches-wrap .sb-row-content {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .sb-branches-wrap .sb-row-right {
+    align-items: center;
+    display: flex;
+    flex-shrink: 0;
+  }
+}
+
 @media (max-width: 768px), (pointer: coarse) {
   .sb-agency-link,
   .sb-line-ext-link {
@@ -94,14 +199,6 @@
 }
 
 @media (max-width: 680px) {
-  .line-col-desktop {
-    display: none;
-  }
-
-  .line-meta-mobile {
-    display: inline;
-  }
-
   .sb-line-head-row {
     flex-wrap: wrap;
   }
@@ -127,21 +224,6 @@
     border-top: 1px solid var(--wg-hairline);
     justify-content: flex-end;
     width: 100%;
-  }
-
-  .sb-row-left,
-  .sb-row-content {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .sb-row-right {
-    flex-shrink: 0;
-  }
-
-  .line-table-row {
-    flex-wrap: nowrap;
-    overflow: hidden;
   }
 }
 
