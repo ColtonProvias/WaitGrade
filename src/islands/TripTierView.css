@@ -180,8 +180,7 @@
 .trip-period-top,
 .trip-lifestyle-head,
 .trip-periods-head,
-.trip-sched-head,
-.trip-journey-head {
+.trip-sched-head {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -226,8 +225,7 @@
 }
 
 .trip-lifestyle-block,
-.trip-sched-section,
-.trip-journey-block {
+.trip-sched-section {
   border-top: 1px solid var(--wg-hairline);
   margin-top: 20px;
   padding-top: 16px;
@@ -248,8 +246,7 @@
   font-weight: 700;
 }
 
-.trip-sched-title,
-.trip-journey-title {
+.trip-sched-title {
   color: var(--ink-strong);
   font-size: 0.9375rem;
   font-weight: 700;
@@ -372,8 +369,7 @@
   }
 
   .trip-lifestyle-block,
-  .trip-sched-section,
-  .trip-journey-block {
+  .trip-sched-section {
     margin-top: 4px;
     padding-top: 4px;
   }

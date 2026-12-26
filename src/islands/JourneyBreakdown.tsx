@@ -1,6 +1,7 @@
-import './TripTierView.css';
+import './JourneyBreakdown.css';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import {getTransferLiftCue} from '../core/transfer-display.js';
+import type {JourneyTransfer} from '../core/transfer-types.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
@@ -13,6 +14,84 @@ export interface JourneyBreakdownProps {
   readonly activeTier: ServiceTierEvaluation;
   /** Whether timed transfers improve upon direct-only weekday/weekend grades. */
   readonly hasTransferLift: boolean;
+}
+
+function normalizeLabelText(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function fallbackTransferKindLabel(xfer: JourneyTransfer): string {
+  if (xfer.kind === 'street-walk') {
+    return 'Walk transfer';
+  }
+  if (xfer.kind === 'same-complex') {
+    return 'Same complex';
+  }
+  if (xfer.kind === 'in-station') {
+    return 'In-station transfer';
+  }
+  return xfer.walkMin > 0 ? 'Walk transfer' : 'Transfer';
+}
+
+/**
+ * Returns the transfer chip label, falling back to a kind-based label when the
+ * upstream label is blank or duplicates the transfer stop name(s).
+ */
+export function resolveTransferBadgeLabel(xfer: JourneyTransfer): string {
+  const raw = xfer.label?.trim();
+  if (!raw) {
+    return fallbackTransferKindLabel(xfer);
+  }
+  const norm = normalizeLabelText(raw);
+  const atNorm = normalizeLabelText(xfer.atStopName);
+  const toNorm = xfer.toStopName ? normalizeLabelText(xfer.toStopName) : '';
+  if (
+    norm === atNorm ||
+    (toNorm &&
+      (norm === toNorm ||
+        norm ===
+          normalizeLabelText(`${xfer.atStopName} → ${xfer.toStopName}`) ||
+        norm ===
+          normalizeLabelText(`${xfer.atStopName} -> ${xfer.toStopName}`)))
+  ) {
+    return fallbackTransferKindLabel(xfer);
+  }
+  return raw;
+}
+
+/**
+ * Returns the access/egress walk chip label, falling back to the friendly
+ * directional label when missing, generic, or duplicating the stop name(s).
+ */
+export function resolveWalkBadgeLabel(
+  walk: JourneyTransfer,
+  fallback: 'Walk to station' | 'Walk from station',
+  defaultRaw: 'Access walk' | 'Egress walk',
+): string {
+  const raw = walk.label?.trim();
+  if (!raw) {
+    return fallback;
+  }
+  const norm = normalizeLabelText(raw);
+  if (
+    norm === normalizeLabelText(defaultRaw) ||
+    norm === normalizeLabelText(walk.atStopName) ||
+    (walk.toStopName && norm === normalizeLabelText(walk.toStopName))
+  ) {
+    return fallback;
+  }
+  return raw;
+}
+
+function renderStopName(name: string, slug?: string) {
+  if (!slug) {
+    return name;
+  }
+  return (
+    <a href={`/station/${slug}`} class="link trip-journey-stop-link">
+      {name}
+    </a>
+  );
 }
 
 /**
@@ -110,39 +189,30 @@ export function JourneyBreakdown({
           <div class="trip-journey-chain">
             {xferSummary.accessWalk && (
               <div class="trip-journey-transfer trip-journey-walk-end">
-                <span class="trip-journey-transfer-badge">
-                  {!xferSummary.accessWalk.label ||
-                  xferSummary.accessWalk.label === 'Access walk'
-                    ? 'Walk to station'
-                    : xferSummary.accessWalk.label}
-                </span>
-                <span class="trip-journey-transfer-stops">
-                  {xferSummary.accessWalk.atStopSlug ? (
-                    <a
-                      href={`/station/${xferSummary.accessWalk.atStopSlug}`}
-                      class="link trip-journey-stop-link"
-                    >
-                      {xferSummary.accessWalk.atStopName}
-                    </a>
-                  ) : (
-                    xferSummary.accessWalk.atStopName
-                  )}
-                  {xferSummary.accessWalk.toStopName && (
-                    <>
-                      {' → '}
-                      {xferSummary.accessWalk.toStopSlug ? (
-                        <a
-                          href={`/station/${xferSummary.accessWalk.toStopSlug}`}
-                          class="link trip-journey-stop-link"
-                        >
-                          {xferSummary.accessWalk.toStopName}
-                        </a>
-                      ) : (
-                        xferSummary.accessWalk.toStopName
-                      )}
-                    </>
-                  )}
-                </span>
+                <div class="trip-journey-transfer-main">
+                  <span class="trip-journey-transfer-badge">
+                    {resolveWalkBadgeLabel(
+                      xferSummary.accessWalk,
+                      'Walk to station',
+                      'Access walk',
+                    )}
+                  </span>
+                  <span class="trip-journey-transfer-stops">
+                    {renderStopName(
+                      xferSummary.accessWalk.atStopName,
+                      xferSummary.accessWalk.atStopSlug,
+                    )}
+                    {xferSummary.accessWalk.toStopName && (
+                      <>
+                        {' → '}
+                        {renderStopName(
+                          xferSummary.accessWalk.toStopName,
+                          xferSummary.accessWalk.toStopSlug,
+                        )}
+                      </>
+                    )}
+                  </span>
+                </div>
                 <span class="trip-journey-transfer-timing">
                   {Math.round(xferSummary.accessWalk.walkMin)}m walk
                 </span>
@@ -169,18 +239,7 @@ export function JourneyBreakdown({
               const xfer = leg.transferAfter;
               const atStopSlug = xfer?.atStopSlug ?? leg.toStopSlug;
               const toStopSlug = xfer?.toStopSlug ?? nextLeg?.fromStopSlug;
-              const xferLabel = xfer
-                ? (xfer.label ??
-                  (xfer.kind === 'street-walk'
-                    ? 'Walk transfer'
-                    : xfer.kind === 'same-complex'
-                      ? 'Same complex'
-                      : xfer.kind === 'in-station'
-                        ? 'In-station transfer'
-                        : xfer.walkMin > 0
-                          ? 'Walk transfer'
-                          : 'Transfer'))
-                : '';
+              const xferLabel = xfer ? resolveTransferBadgeLabel(xfer) : '';
 
               return (
                 <div
@@ -189,26 +248,34 @@ export function JourneyBreakdown({
                 >
                   <div class="trip-journey-leg">
                     <div class="trip-journey-leg-head">
-                      <div class="trip-journey-leg-top">
-                        <span class="trip-journey-operator">
-                          {leg.operator}
-                        </span>
-                        <span class="trip-journey-service">
-                          {leg.serviceName}
-                        </span>
-                        {leg.rideMinTypical !== undefined &&
-                          leg.rideMinTypical > 0 && (
-                            <span class="trip-journey-ride">
-                              ~{fmtDur(leg.rideMinTypical)} ride
-                            </span>
-                          )}
-                        {leg.wdHEff !== undefined && (
-                          <span class="trip-journey-leg-wait">
-                            {leg.tier ? `${leg.tier} · ` : ''}
-                            {leg.wdHEff >= 720
-                              ? 'Once daily'
-                              : `Weekday every ~${leg.wdHEff.toFixed(1)}m`}
+                      <div class="trip-journey-leg-info">
+                        <div class="trip-journey-leg-top">
+                          <span class="trip-journey-operator">
+                            {leg.operator}
                           </span>
+                          <span class="trip-journey-service">
+                            {leg.serviceName}
+                          </span>
+                        </div>
+                        {((leg.rideMinTypical !== undefined &&
+                          leg.rideMinTypical > 0) ||
+                          leg.wdHEff !== undefined) && (
+                          <div class="trip-journey-leg-meta">
+                            {leg.rideMinTypical !== undefined &&
+                              leg.rideMinTypical > 0 && (
+                                <span class="trip-journey-ride">
+                                  ~{fmtDur(leg.rideMinTypical)} ride
+                                </span>
+                              )}
+                            {leg.wdHEff !== undefined && (
+                              <span class="trip-journey-leg-wait">
+                                {leg.tier ? `${leg.tier} · ` : ''}
+                                {leg.wdHEff >= 720
+                                  ? 'Once daily'
+                                  : `Weekday every ~${leg.wdHEff.toFixed(1)}m`}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                       {legBadge && (
@@ -236,45 +303,36 @@ export function JourneyBreakdown({
 
                   {xfer && (
                     <div class="trip-journey-transfer">
-                      <span class="trip-journey-transfer-badge">
-                        {xferLabel}
-                      </span>
-                      <span class="trip-journey-transfer-stops">
-                        {atStopSlug ? (
-                          <a
-                            href={`/station/${atStopSlug}`}
-                            class="link trip-journey-stop-link"
-                          >
-                            {xfer.atStopName}
-                          </a>
-                        ) : (
-                          xfer.atStopName
-                        )}
-                        {xfer.toStopName &&
-                          xfer.toStopName !== xfer.atStopName && (
-                            <>
-                              {' → '}
-                              {toStopSlug ? (
-                                <a
-                                  href={`/station/${toStopSlug}`}
-                                  class="link trip-journey-stop-link"
-                                >
-                                  {xfer.toStopName}
-                                </a>
-                              ) : (
-                                xfer.toStopName
-                              )}
-                            </>
-                          )}
-                      </span>
+                      <div class="trip-journey-transfer-main">
+                        <span class="trip-journey-transfer-badge">
+                          {xferLabel}
+                        </span>
+                        <span class="trip-journey-transfer-stops">
+                          {renderStopName(xfer.atStopName, atStopSlug)}
+                          {xfer.toStopName &&
+                            xfer.toStopName !== xfer.atStopName && (
+                              <>
+                                {' → '}
+                                {renderStopName(xfer.toStopName, toStopSlug)}
+                              </>
+                            )}
+                        </span>
+                      </div>
                       <span class="trip-journey-transfer-timing">
-                        {xfer.walkMin > 0
-                          ? `${Math.round(xfer.walkMin)}m walk · `
-                          : ''}
-                        ~{Math.round(xfer.waitMinTypical)}m wait
-                        {xfer.penaltyMin !== undefined && xfer.penaltyMin > 0
-                          ? ` · +${xfer.penaltyMin}m connection buffer`
-                          : ''}
+                        {xfer.walkMin > 0 && (
+                          <span class="trip-journey-timing-part">
+                            {Math.round(xfer.walkMin)}m walk
+                          </span>
+                        )}
+                        <span class="trip-journey-timing-part">
+                          ~{Math.round(xfer.waitMinTypical)}m wait
+                        </span>
+                        {xfer.penaltyMin !== undefined &&
+                          xfer.penaltyMin > 0 && (
+                            <span class="trip-journey-timing-part">
+                              +{xfer.penaltyMin}m connection buffer
+                            </span>
+                          )}
                       </span>
                     </div>
                   )}
@@ -284,18 +342,21 @@ export function JourneyBreakdown({
 
             {xferSummary.egressWalk && (
               <div class="trip-journey-transfer trip-journey-walk-end">
-                <span class="trip-journey-transfer-badge">
-                  {!xferSummary.egressWalk.label ||
-                  xferSummary.egressWalk.label === 'Egress walk'
-                    ? 'Walk from station'
-                    : xferSummary.egressWalk.label}
-                </span>
-                <span class="trip-journey-transfer-stops">
-                  {xferSummary.egressWalk.atStopName}
-                  {xferSummary.egressWalk.toStopName
-                    ? ` → ${xferSummary.egressWalk.toStopName}`
-                    : ''}
-                </span>
+                <div class="trip-journey-transfer-main">
+                  <span class="trip-journey-transfer-badge">
+                    {resolveWalkBadgeLabel(
+                      xferSummary.egressWalk,
+                      'Walk from station',
+                      'Egress walk',
+                    )}
+                  </span>
+                  <span class="trip-journey-transfer-stops">
+                    {xferSummary.egressWalk.atStopName}
+                    {xferSummary.egressWalk.toStopName
+                      ? ` → ${xferSummary.egressWalk.toStopName}`
+                      : ''}
+                  </span>
+                </div>
                 <span class="trip-journey-transfer-timing">
                   {Math.round(xferSummary.egressWalk.walkMin)}m walk
                 </span>
