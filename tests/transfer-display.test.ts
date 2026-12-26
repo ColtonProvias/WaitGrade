@@ -297,4 +297,69 @@ describe('getTransferLiftCue (#26)', () => {
     });
     expect(getTransferLiftCue(trip, trip.combined)).toBeNull();
   });
+
+  it('surfaces weekend-only grade lift cue when weekday is unchanged and WE transfer share >= 10%', () => {
+    const trip = makeTrip({
+      combinedGrade: 'B',
+      combinedHEff: 12,
+      directGrade: 'B',
+      directHEff: 12,
+      directKept: 80,
+      transferKept: 0,
+      transferSummary: {
+        ...sfoTransferSummary,
+        typicalTransfers: 0,
+        directTripCount: 80,
+        transferTripCount: 0,
+      },
+    });
+    Object.assign(trip.combined.summary, {
+      weekendGrade: 'C',
+      weekendHEff: 18,
+      directWeekendGrade: 'D',
+      directWeekendHEff: 28,
+    });
+    Object.assign(trip.directOnlySummary, {
+      weekendGrade: 'D',
+      weekendHEff: 28,
+    });
+    trip.combined.saturday = makeDay(18, 18, 6);
+    trip.combined.sunday = makeDay(18, 18, 6);
+    expect(getTransferLiftCue(trip, trip.combined)).toEqual({
+      hubName: 'SFO',
+      hubNames: ['SFO'],
+      directGrade: 'D',
+      label: 'Transfer at SFO · Direct WE: D',
+    });
+  });
+
+  it('returns null for weekend-only grade lift when WE transfer share is below 10%', () => {
+    const trip = makeTrip({
+      combinedGrade: 'B',
+      combinedHEff: 12,
+      directGrade: 'B',
+      directHEff: 12,
+      directKept: 80,
+      transferKept: 0,
+      transferSummary: {
+        ...sfoTransferSummary,
+        typicalTransfers: 0,
+        directTripCount: 80,
+        transferTripCount: 0,
+      },
+    });
+    Object.assign(trip.combined.summary, {
+      weekendGrade: 'C',
+      weekendHEff: 18,
+      directWeekendGrade: 'D',
+      directWeekendHEff: 28,
+    });
+    Object.assign(trip.directOnlySummary, {
+      weekendGrade: 'D',
+      weekendHEff: 28,
+    });
+    trip.combined.saturday = makeDay(18, 95, 5);
+    trip.combined.sunday = makeDay(18, 95, 5);
+    expect(getTransferLiftCue(trip, trip.combined)).toBeNull();
+  });
 });

@@ -328,4 +328,27 @@ describe('JourneyBreakdown', () => {
     expect(html).not.toContain('Grand Central TerminalGrand Central Terminal');
     expect(html).toContain('Evening headway sets the effective wait floor.');
   });
+
+  it('renders weekend direct baseline when only weekend grade lifts', () => {
+    const trip = makeTrip({});
+    Object.assign(trip.combined.summary, {
+      weekdayGrade: 'B',
+      weekdayHEff: 18,
+      directWeekdayGrade: 'B',
+      directWeekdayHEff: 18,
+      weekendGrade: 'B',
+      weekendHEff: 20,
+      directWeekendGrade: 'D',
+      directWeekendHEff: 55,
+    });
+    const html = renderToString(
+      <JourneyBreakdown
+        trip={trip}
+        activeTier={trip.combined}
+        hasTransferLift
+      />,
+    );
+    expect(html).toContain('WE D (55m)');
+    expect(html).not.toContain('WD B (18m)');
+  });
 });

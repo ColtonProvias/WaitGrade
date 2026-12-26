@@ -14,6 +14,7 @@ pub mod registry_io;
 pub mod service_lines;
 pub mod shard_eval;
 pub mod shard_io;
+pub mod station_types;
 pub mod tiers;
 pub mod transfer_graph_io;
 pub mod transfer_policy;

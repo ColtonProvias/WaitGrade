@@ -6,6 +6,7 @@ import {
   pickBestGradeRow,
   shouldCondenseDaily,
 } from '../core/tiers.js';
+import {formatStationRowTransferCue} from '../core/transfer-display.js';
 import type {
   ClientSiteStation,
   StationDestinationRow,
@@ -54,9 +55,8 @@ function downloadStationCsv(
   station: StationHubSnapshot,
   rows: readonly StationDestinationRow[],
 ) {
-  const csv = buildStationBoardCsv(station, rows, station.slug);
   triggerFileDownload(
-    csv,
+    buildStationBoardCsv(station, rows, station.slug),
     `waitgrade-${station.slug}-destinations.csv`,
     'text/csv;charset=utf-8',
   );
@@ -719,6 +719,7 @@ export function StationBoard({
                     : `every ~${Math.round(row.wdHEff)}m eff.${wdCue ? ` (${wdCue})` : ''} weekday`;
                 const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.${weCue ? ` (${weCue})` : ''})` : row.weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})` : `${wdStr} · ${waitWord(row.wdGrade, rowNouns.plural)}`}`;
 
+                const transferCue = formatStationRowTransferCue(row);
                 const content = (
                   <div
                     class={`sb-flat-row${idx === 0 ? ' is-first' : ''}${hasTripPage ? '' : ' is-static'}`}
@@ -740,15 +741,14 @@ export function StationBoard({
                             Summary only
                           </span>
                         )}
-                        {row.directWdGrade &&
-                          row.directWdGrade !== row.wdGrade && (
-                            <span
-                              class="mono sb-xfer-pill"
-                              title={`This row grade includes timed transfers; direct single-seat service alone scores ${row.directWdGrade}.`}
-                            >
-                              With transfer · direct {row.directWdGrade}
-                            </span>
-                          )}
+                        {transferCue && (
+                          <span
+                            class="mono sb-xfer-pill"
+                            title={transferCue.title}
+                          >
+                            {transferCue.label}
+                          </span>
+                        )}
                       </div>
                       <div class="sb-flat-sub">{metaLine}</div>
                     </div>

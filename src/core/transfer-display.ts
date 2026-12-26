@@ -3,7 +3,9 @@ import {gradeRank, normGrade} from './tiers.js';
 import type {
   DisplayGrade,
   GradeLetter,
+  OdSummary,
   ServiceTierEvaluation,
+  StationDestinationRow,
   TransferSummary,
   TripSnapshot,
 } from './types.js';
@@ -14,10 +16,23 @@ export interface TransferLiftCue {
   readonly hubName: string;
   /** All deduplicated interchange hub names in order. */
   readonly hubNames: readonly string[];
-  /** Direct-only weekday display grade (or `'—'` when no direct service exists). */
+  /** Direct-only display grade (or `'—'` when no direct service exists). */
   readonly directGrade: DisplayGrade;
-  /** Rider-facing disclosure string (e.g. `"Transfer at SFO · Direct alone: D"` or `"2 transfers (A, B) · No direct train"`). */
+  /** Rider-facing disclosure string (e.g. `"Transfer at SFO · Direct alone: D"` or `"Transfer at SFO · Direct WE: D"`). */
   readonly label: string;
+}
+
+/** Formatted transfer-lift pill rendered on station destination rows. */
+export interface StationRowTransferCue {
+  readonly label: string;
+  readonly title: string;
+}
+
+/** Formatted direct-only baseline text for `JourneyBreakdown` notes. */
+export interface DirectOnlyTransferNote {
+  readonly weekendOnly: boolean;
+  readonly grade: DisplayGrade;
+  readonly monoLabel: string;
 }
 
 function baseLetter(grade: DisplayGrade): GradeLetter | null {
@@ -77,51 +92,128 @@ function meetsTransferShareThreshold(
   return sharePct + 1e-9 >= TRANSFER_LIFT_BADGE.minTransferSharePct;
 }
 
-function meetsLiftThreshold(
+function meetsGradeLift(
   combinedGrade: DisplayGrade,
   directGrade: DisplayGrade,
-  combinedHEff: number | null,
-  directHEff: number | null,
 ): boolean {
   if (directGrade === '—') {
     return true;
   }
   const combinedBase = baseLetter(combinedGrade);
   const directBase = baseLetter(directGrade);
-  if (
+  return Boolean(
     combinedBase &&
     directBase &&
     gradeRank(combinedBase) - gradeRank(directBase) >=
-      TRANSFER_LIFT_BADGE.minGradeLift
-  ) {
-    return true;
-  }
+      TRANSFER_LIFT_BADGE.minGradeLift,
+  );
+}
+
+function meetsHEffReduction(
+  combinedHEff: number | null,
+  directHEff: number | null,
+): boolean {
   if (
-    combinedHEff !== null &&
-    directHEff !== null &&
-    Number.isFinite(combinedHEff) &&
-    Number.isFinite(directHEff) &&
-    directHEff > 0
+    combinedHEff === null ||
+    directHEff === null ||
+    !Number.isFinite(combinedHEff) ||
+    !Number.isFinite(directHEff) ||
+    directHEff <= 0
   ) {
-    const reductionPct = ((directHEff - combinedHEff) / directHEff) * 100;
-    if (reductionPct + 1e-9 >= TRANSFER_LIFT_BADGE.minHEffReductionPct) {
-      return true;
-    }
+    return false;
   }
-  return false;
+  const reductionPct = ((directHEff - combinedHEff) / directHEff) * 100;
+  return reductionPct + 1e-9 >= TRANSFER_LIFT_BADGE.minHEffReductionPct;
+}
+
+function meetsLiftThreshold(
+  combinedGrade: DisplayGrade,
+  directGrade: DisplayGrade,
+  combinedHEff: number | null,
+  directHEff: number | null,
+): boolean {
+  return (
+    meetsGradeLift(combinedGrade, directGrade) ||
+    meetsHEffReduction(combinedHEff, directHEff)
+  );
 }
 
 function formatTransferLiftLabel(
   hubNames: readonly string[],
   directGrade: DisplayGrade,
+  weekendOnly = false,
 ): string {
   const prefix =
     hubNames.length === 1
       ? `Transfer at ${hubNames[0]}`
       : `${hubNames.length} transfers (${hubNames.join(', ')})`;
-  const suffix =
-    directGrade === '—' ? 'No direct train' : `Direct alone: ${directGrade}`;
-  return `${prefix} · ${suffix}`;
+  if (directGrade === '—') {
+    return `${prefix} · ${weekendOnly ? 'No direct WE train' : 'No direct train'}`;
+  }
+  return `${prefix} · ${weekendOnly ? `Direct WE: ${directGrade}` : `Direct alone: ${directGrade}`}`;
+}
+
+/**
+ * Formats the transfer-lift disclosure pill for a station board destination row.
+ * Covers weekday grade lift, weekend-only grade lift, and same-grade weekday
+ * effective-wait reductions meeting `TRANSFER_LIFT_BADGE.minHEffReductionPct`.
+ */
+export function formatStationRowTransferCue(
+  row: StationDestinationRow,
+): StationRowTransferCue | null {
+  if (row.directWdGrade && row.directWdGrade !== row.wdGrade) {
+    return {
+      label: `With transfer · direct ${row.directWdGrade}`,
+      title: `This row grade includes timed transfers; direct single-seat service alone scores ${row.directWdGrade}.`,
+    };
+  }
+  if (row.directWeGrade && row.directWeGrade !== row.weGrade) {
+    return {
+      label: `With transfer · WE direct ${row.directWeGrade}`,
+      title: `This row's weekend grade includes timed transfers; direct single-seat weekend service alone scores ${row.directWeGrade}.`,
+    };
+  }
+  const directWdHEff = row.directWdHEff ?? null;
+  if (
+    row.directWdGrade &&
+    directWdHEff !== null &&
+    meetsHEffReduction(row.wdHEff ?? null, directWdHEff)
+  ) {
+    const directWait = Math.round(directWdHEff);
+    return {
+      label: `With transfer · direct ~${directWait}m`,
+      title: `Timed transfers reduce effective wait spacing from ~${directWait}m direct-only (${row.directWdGrade}).`,
+    };
+  }
+  return null;
+}
+
+/**
+ * Formats the direct-only baseline grade note for `JourneyBreakdown`, switching
+ * to weekend metrics when only the weekend grade improves with transfers.
+ */
+export function formatDirectOnlyTransferNote(
+  sum: Pick<
+    OdSummary,
+    | 'weekdayGrade'
+    | 'directWeekdayGrade'
+    | 'directWeekdayHEff'
+    | 'weekendGrade'
+    | 'directWeekendGrade'
+    | 'directWeekendHEff'
+  >,
+): DirectOnlyTransferNote {
+  const weekendOnly =
+    sum.directWeekdayGrade === sum.weekdayGrade &&
+    sum.directWeekendGrade !== sum.weekendGrade;
+  const grade = weekendOnly ? sum.directWeekendGrade : sum.directWeekdayGrade;
+  const hEff = weekendOnly ? sum.directWeekendHEff : sum.directWeekdayHEff;
+  const prefix = weekendOnly ? 'WE' : 'WD';
+  return {
+    weekendOnly,
+    grade,
+    monoLabel: `${prefix} ${grade} (${hEff !== null ? `${hEff}m` : '—'})`,
+  };
 }
 
 /**
@@ -129,10 +221,12 @@ function formatTransferLiftLabel(
  *
  * Returns `{ hubName, hubNames, directGrade, label }` strictly when
  * `activeTier.slug === 'combined'`, `trip.transferSummary` includes transfers,
- * at least one hub name is available, **and** both ADR 0013 §5 thresholds pass:
- * - Combined improves over `directOnlySummary` by `>= 1` letter grade OR reduces weekday
- *   `H_eff` by `>= 15%` (or no direct service exists: `directGrade === '—'`), AND
- * - Transfers account for `>= 10%` of kept departures (or `directTripCount === 0`).
+ * at least one hub name is available, **and** ADR 0013 §5 thresholds pass:
+ * - Weekday combined improves over `directOnlySummary` by `>= 1` letter grade OR reduces
+ *   weekday `H_eff` by `>= 15%` (or no direct service exists: `directGrade === '—'`), with
+ *   transfers accounting for `>= 10%` of kept departures (or `directTripCount === 0`), OR
+ * - Weekend-only grade lifts by `>= 1` letter (`directWeekendGrade !== weekendGrade`) with
+ *   transfers accounting for `>= 10%` of weekend kept departures (or `directKept === 0`).
  */
 export function getTransferLiftCue(
   trip: TripSnapshot,
@@ -142,7 +236,14 @@ export function getTransferLiftCue(
     return null;
   }
   const summary = trip.transferSummary;
-  if (!summary || !hasTransfers(summary)) {
+  if (!summary) {
+    return null;
+  }
+  const weDirectKept =
+    activeTier.saturday.directKept + activeTier.sunday.directKept;
+  const weTransferKept =
+    activeTier.saturday.transferKept + activeTier.sunday.transferKept;
+  if (!hasTransfers(summary) && weTransferKept <= 0) {
     return null;
   }
   const hubNames = resolveTransferHubNames(summary);
@@ -162,20 +263,34 @@ export function getTransferLiftCue(
     summary.transferTripCount ?? activeTier.weekday.transferKept;
 
   if (
-    !meetsTransferShareThreshold(summary, directTripCount, transferTripCount)
+    hasTransfers(summary) &&
+    meetsTransferShareThreshold(summary, directTripCount, transferTripCount) &&
+    meetsLiftThreshold(combinedGrade, directGrade, combinedHEff, directHEff)
   ) {
-    return null;
-  }
-  if (
-    !meetsLiftThreshold(combinedGrade, directGrade, combinedHEff, directHEff)
-  ) {
-    return null;
+    return {
+      hubName: hubNames[0],
+      hubNames,
+      directGrade,
+      label: formatTransferLiftLabel(hubNames, directGrade),
+    };
   }
 
-  return {
-    hubName: hubNames[0],
-    hubNames,
-    directGrade,
-    label: formatTransferLiftLabel(hubNames, directGrade),
-  };
+  const directWeGrade = directSummary.weekendGrade;
+  const combinedWeGrade = activeTier.summary.weekendGrade;
+  if (
+    directGrade === combinedGrade &&
+    weTransferKept > 0 &&
+    directWeGrade !== combinedWeGrade &&
+    meetsTransferShareThreshold(summary, weDirectKept, weTransferKept) &&
+    meetsGradeLift(combinedWeGrade, directWeGrade)
+  ) {
+    return {
+      hubName: hubNames[0],
+      hubNames,
+      directGrade: directWeGrade,
+      label: formatTransferLiftLabel(hubNames, directWeGrade, true),
+    };
+  }
+
+  return null;
 }

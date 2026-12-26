@@ -603,6 +603,7 @@ fn build_curated_station(
             is_part_week: false,
             direct_wd_grade: None,
             direct_wd_h_eff: None,
+            direct_we_grade: None,
         });
     }
 
@@ -651,6 +652,7 @@ fn build_curated_station(
                 .as_ref()
                 .and_then(|dd| dd.h_eff)
                 .map(|v| Some(round_to(v, 1))),
+            direct_we_grade: None,
         });
     }
 

@@ -2,6 +2,7 @@ import './StationBoard.css';
 import './StationLineGroups.css';
 import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';
 import {shouldCondenseDaily} from '../core/tiers.js';
+import {formatStationRowTransferCue} from '../core/transfer-display.js';
 import type {StationDestinationRow, StationServiceLine} from '../core/types.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
@@ -184,6 +185,7 @@ export function StationLineCard({
           const rideShort =
             row.durMin !== null ? `~${fmtDur(row.durMin)}` : '—';
           const waitDisplay = formatWaitDisplay(row);
+          const transferCue = formatStationRowTransferCue(row);
           const railClass = isBefore
             ? isFirstBefore && rIdx === 0
               ? 'line-rail is-first'
@@ -220,12 +222,9 @@ export function StationLineCard({
                         Summary only
                       </span>
                     )}
-                    {row.directWdGrade && row.directWdGrade !== row.wdGrade && (
-                      <span
-                        class="mono sb-xfer-pill"
-                        title={`This row grade includes timed transfers; direct single-seat service alone scores ${row.directWdGrade}.`}
-                      >
-                        With transfer · direct {row.directWdGrade}
+                    {transferCue && (
+                      <span class="mono sb-xfer-pill" title={transferCue.title}>
+                        {transferCue.label}
                       </span>
                     )}
                   </div>

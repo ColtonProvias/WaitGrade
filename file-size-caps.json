@@ -45,7 +45,6 @@
     "crates/waitgrade-core/src/raptor.rs": 1783,
     "crates/waitgrade-core/src/shard_eval.rs": 3123,
     "crates/waitgrade-core/src/shard_io.rs": 1072,
-    "crates/waitgrade-core/src/types.rs": 578,
     "crates/waitgrade-core/tests/parity.rs": 2175,
     "crates/waitgrade-wasm/src/lib.rs": 521,
     "tests/e2e/verify_site.py": 3795,
