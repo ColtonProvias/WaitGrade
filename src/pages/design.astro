@@ -1,5 +1,6 @@
 ---
 import {BadgePlayground} from '../islands/BadgePlayground.tsx';
+import DirectoryHeader from '../components/DirectoryHeader.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 export const prerender = true;
@@ -10,22 +11,21 @@ export const prerender = true;
   description="Configure custom WaitGrade badges with base grades, 24/7 underline service, lockups, sizes, and surface themes — then copy the live edge-cached SVG or embed snippet."
   activeNav="none"
 >
-  <div class="page-wrap page-wrap--editorial">
-    <div class="container-narrow page-stack page-stack--lg">
+  <div class="page-wrap">
+    <div class="container-narrow wg-stack wg-stack--lg">
       <nav class="crumb" aria-label="Breadcrumb">
         <a href="/">Home</a>
         <span aria-hidden="true">›</span>
         <span aria-current="page">Badge Generator</span>
       </nav>
-      <div>
-        <div class="page-kicker">BADGE GENERATOR</div>
-        <h1 class="page-title page-title--mb8">WaitGrade Badge Generator</h1>
-        <p class="page-subtitle">
-          Configure custom weekday and weekend grades, 24/7 service underline,
-          lockups, sizes, and surface polarity — then copy the live SVG or embed
-          snippet.
-        </p>
-      </div>
+      <DirectoryHeader
+        kicker="BADGE GENERATOR"
+        title="WaitGrade Badge Generator"
+      >
+        Configure custom weekday and weekend grades, 24/7 service underline,
+        lockups, sizes, and surface polarity — then copy the live SVG or embed
+        snippet.
+      </DirectoryHeader>
 
       <BadgePlayground client:load />
     </div>

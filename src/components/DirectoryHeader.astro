@@ -1,0 +1,19 @@
+---
+import './DirectoryHeader.css';
+
+interface Props {
+  kicker: string;
+  title: string;
+  class?: string;
+}
+
+const {kicker, title, class: className} = Astro.props;
+---
+
+<header class:list={['directory-header', className]}>
+  <div class="page-kicker">{kicker}</div>
+  <h1 class="page-title">{title}</h1>
+  <p class="page-subtitle">
+    <slot />
+  </p>
+</header>

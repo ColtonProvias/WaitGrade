@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import DirectoryHeader from '../components/DirectoryHeader.astro';
 import './agencies.css';
 import {SPEC_VERSION} from '../core/constants.js';
 import {AgenciesDirectory} from '../islands/AgenciesDirectory.tsx';
@@ -34,26 +35,21 @@ function formatGradeSummary(dist: GradeDistribution): string {
   description={`Browse all ${data.totals.feedCount} published transit agency schedules, service mode coverage, local bus exclusions, snapshot freshness, curated international benchmarks, and methodology citations behind WaitGrade.`}
   activeNav="agencies"
 >
-  <div class="page-wrap page-wrap--explore">
-    <div class="container-wide page-stack page-stack--lg">
+  <div class="page-wrap">
+    <div class="container-wide wg-stack wg-stack--lg">
       <nav class="crumb" aria-label="Breadcrumb">
         <a href="/">Home</a>
         <span aria-hidden="true">›</span>
         <span aria-current="page">Agencies</span>
       </nav>
-      <header class="agencies-hero">
-        <div class="page-kicker page-kicker--spec">
-          SUPPORTED AGENCIES &amp; DATA SOURCES
-        </div>
-        <h1 class="page-title page-title--mb8">
-          Supported Transit Agencies &amp; Scope
-        </h1>
-        <p class="page-subtitle">
-          See every public transit agency graded in WaitGrade, exactly which
-          rail, metro, light rail, BRT, and ferry lines are included or
-          excluded, schedule snapshot dates, and official GTFS provenance.
-        </p>
-      </header>
+      <DirectoryHeader
+        kicker="SUPPORTED AGENCIES & DATA SOURCES"
+        title="Supported Transit Agencies & Scope"
+      >
+        See every public transit agency graded in WaitGrade, exactly which rail,
+        metro, light rail, BRT, and ferry lines are included or excluded,
+        schedule snapshot dates, and official GTFS provenance.
+      </DirectoryHeader>
 
       <section
         class="agencies-scope-notice"
