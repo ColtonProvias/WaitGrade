@@ -13,6 +13,7 @@ regions: "france": {
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87686006"
 				"fr-idfm": "IDFM:73626"
+				"ch-sbb":  "Parent8768600"
 			}
 		},
 		{
@@ -23,8 +24,9 @@ regions: "france": {
 			isFeatured: true
 			aliases:    ["gare du nord", "paris gare du nord"]
 			feedStops: {
-				"fr-sncf": "StopArea:OCE87271007"
-				"fr-idfm": "IDFM:71410"
+				"fr-sncf":        "StopArea:OCE87271007"
+				"fr-idfm":        "IDFM:71410"
+				"de-fernverkehr": "name:Paris Nord"
 			}
 		},
 		{
@@ -47,8 +49,10 @@ regions: "france": {
 			isFeatured: true
 			aliases:    ["gare de l'est", "paris est"]
 			feedStops: {
-				"fr-sncf": "StopArea:OCE87113001"
-				"fr-idfm": "IDFM:71359"
+				"fr-sncf":        "StopArea:OCE87113001"
+				"fr-idfm":        "IDFM:71359"
+				"ch-sbb":         "Parent8711300"
+				"de-fernverkehr": "name:Paris Est"
 			}
 		},
 		{
@@ -116,6 +120,8 @@ regions: "france": {
 			aliases:    ["cdg", "charles de gaulle airport", "cdg tgv"]
 			feedStops: {
 				"fr-idfm": "IDFM:73699"
+				"fr-sncf": "StopArea:OCE87271494"
+				"ch-sbb":  "Parent8727149"
 			}
 		},
 		{
@@ -126,7 +132,9 @@ regions: "france": {
 			isFeatured: true
 			aliases:    ["lyon part dieu", "lyon part-dieu"]
 			feedStops: {
-				"fr-sncf": "StopArea:OCE87723197"
+				"fr-sncf":        "StopArea:OCE87723197"
+				"ch-sbb":         "Parent8772319"
+				"de-fernverkehr": "name:Lyon Part Dieu"
 			}
 		},
 		{
@@ -137,7 +145,9 @@ regions: "france": {
 			isFeatured: true
 			aliases:    ["marseille saint-charles", "saint-charles"]
 			feedStops: {
-				"fr-sncf": "StopArea:OCE87751008"
+				"fr-sncf":        "StopArea:OCE87751008"
+				"ch-sbb":         "Parent8775100"
+				"de-fernverkehr": "name:Marseille-St-Charles"
 			}
 		},
 		{
@@ -149,6 +159,7 @@ regions: "france": {
 			aliases:    ["bordeaux saint-jean"]
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87581009"
+				"ch-sbb":  "Parent8758100"
 			}
 		},
 		{
@@ -160,6 +171,7 @@ regions: "france": {
 			aliases:    ["lille europe"]
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87223263"
+				"ch-sbb":  "Parent8722326"
 			}
 		},
 		{
@@ -170,7 +182,9 @@ regions: "france": {
 			isFeatured: false
 			aliases:    ["gare de strasbourg", "strasbourg ville"]
 			feedStops: {
-				"fr-sncf": "StopArea:OCE87212027"
+				"fr-sncf":        "StopArea:OCE87212027"
+				"ch-sbb":         "Parent8721202"
+				"de-fernverkehr": "name:Strasbourg"
 			}
 		},
 	]

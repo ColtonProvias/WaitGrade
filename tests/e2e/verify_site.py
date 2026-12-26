@@ -330,7 +330,7 @@ def run_http_smoke(base_url: str) -> None:
         "/brand/og-default.png",
         "/og/trip/usbrl-ctburlingame/ussjc-snv.png",
         "/og/trip/chzrh-hb/chbrn-brn.png",
-        "/og/trip/chzrh-hb/chbrn-brn.png?service=svc-91-1-d-j27-1",
+        "/og/trip/chzrh-hb/chbrn-brn.png?service=de-fernverkehr",
         "/og/station/usbrl-ctburlingame.png",
     ]:
         p_code, p_hdrs, p_body = fetch(f"{base_url}{png_route}")
@@ -344,10 +344,8 @@ def run_http_smoke(base_url: str) -> None:
         png_bodies[png_route] = p_body
     assert (
         png_bodies["/og/trip/chzrh-hb/chbrn-brn.png"]
-        != png_bodies[
-            "/og/trip/chzrh-hb/chbrn-brn.png?service=svc-91-1-d-j27-1"
-        ]
-    ), "Expected ?service=svc-91-1-d-j27-1 PNG to differ from combined trip PNG"
+        != png_bodies["/og/trip/chzrh-hb/chbrn-brn.png?service=de-fernverkehr"]
+    ), "Expected ?service=de-fernverkehr PNG to differ from combined trip PNG"
 
     # Robots policy file must be served
     rob_code, _, rob_body = fetch(f"{base_url}/robots.txt")
@@ -410,7 +408,7 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/station/millbrae?service=bart",
         "/api/v1/station/usnwk-nwk",
         "/api/v1/station/usbrl-ctburlingame",
-        "/api/v1/trip/chzrh-hb/chbrn-brn?service=svc-91-1-d-j27-1",
+        "/api/v1/trip/chzrh-hb/chbrn-brn?service=de-fernverkehr",
         "/api/v1/trip/jptyo-shj/jptyo-rpp",
         "/api/v1/trip/chzrh-hb/chbrn-brn",
         "/api/v1/trip/ussjc-rdw/ussjc-mtv",
@@ -533,10 +531,10 @@ def run_http_smoke(base_url: str) -> None:
         if route == "/api/v1/near?lat=21.307&lon=-157.858":
             assert data.get("covered") is False, data
             assert data.get("stops") == [], data
-        if "service=svc-91-1-d-j27-1" in route:
+        if "service=de-fernverkehr" in route:
             tier = data.get("selectedTier") or data.get("tier")
-            assert tier["summary"]["weekdayGrade"] == "D", tier
-            assert abs(tier["summary"]["weekdayHEff"] - 59.8) <= 0.5
+            assert tier["summary"]["weekdayGrade"] == "F", tier
+            assert abs(tier["summary"]["weekdayHEff"] - 933.0) <= 5.0
         if route in {
             "/api/v1/trip/ussjc-snv/ussfo-sfo",
             "/api/v1/trip/ussfo-embr/ussjc-bery",
@@ -590,7 +588,7 @@ def run_http_smoke(base_url: str) -> None:
         "/badge/trip/ussfo-powl/usoak-mcar.svg",
         "/badge/trip/usnyc-tsq/usnyc-usq.svg",
         "/badge/trip/uschi-clk/uschi-ord.svg",
-        "/badge/trip/chzrh-hb/chbrn-brn.svg?service=svc-91-1-d-j27-1",
+        "/badge/trip/chzrh-hb/chbrn-brn.svg?service=de-fernverkehr",
         "/badge/od/bart/EMBR/DALY.svg",
         "/badge/od/caltrain/redwood_city/mountain_view.svg",
     ]
@@ -2630,16 +2628,18 @@ def run_browser_e2e(base_url: str) -> None:
                 f"Expected {expected_tok!r} on Kyoto -> Tokyo mobile view"
             )
         mobile_page.get_by_role(
-            "button", name=re.compile(r"IC1", re.I)
+            "button", name=re.compile(r"^DB Fernverkehr", re.I)
         ).first.click()
         mobile_page.wait_for_function(
-            "window.location.search.includes('service=svc-91-1-d-j27-1')"
+            "window.location.search.includes('service=de-fernverkehr')"
         )
         body_text = mobile_page.inner_text("body")
-        assert "59.8" in body_text, "Expected IC1 59.8m wait after tier click"
+        assert "933" in body_text, (
+            "Expected DB Fernverkehr 933m wait after tier click"
+        )
         for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
             assert expected_tok in body_text, (
-                f"Expected {expected_tok!r} on IC1 tier view"
+                f"Expected {expected_tok!r} on DB Fernverkehr tier view"
             )
 
         mobile_page.locator('summary:has-text("Cite, Share, & Act")').click()
@@ -3758,7 +3758,7 @@ def verify_wave10_lifestyle_watchlist_share(
     )
     print_ctx.close()
 
-    # 2. Tier-aware Save PNG (?service=svc-91-1-d-j27-1 200 vs bogus 404)
+    # 2. Tier-aware Save PNG (?service=de-fernverkehr 200 vs bogus 404)
     station_map, _, _ = _load_compiled_resolvers()
     tyo_uuid = station_map["chzrh-hb"]
     sos_uuid = station_map["chbrn-brn"]
@@ -3771,14 +3771,16 @@ def verify_wave10_lifestyle_watchlist_share(
     assert (
         save_png.get_attribute("href") == f"/og/trip/{tyo_uuid}/{sos_uuid}.png"
     )
-    page.get_by_role("button", name=re.compile(r"IC1", re.I)).first.click()
+    page.get_by_role(
+        "button", name=re.compile(r"^DB Fernverkehr", re.I)
+    ).first.click()
     page.wait_for_function(
-        "window.location.search.includes('service=svc-91-1-d-j27-1')",
+        "window.location.search.includes('service=de-fernverkehr')",
         timeout=10000,
     )
     assert (
         save_png.get_attribute("href")
-        == f"/og/trip/{tyo_uuid}/{sos_uuid}.png?service=svc-91-1-d-j27-1"
+        == f"/og/trip/{tyo_uuid}/{sos_uuid}.png?service=de-fernverkehr"
     )
 
     # 3. Zero-CLS cold-start / (0 pins), Pin round-trip, Edit/Remove/Clear all

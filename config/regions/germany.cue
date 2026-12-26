@@ -13,6 +13,7 @@ regions: "germany": {
 			feedStops: {
 				"de-fernverkehr": "name:S+U Berlin Hauptbahnhof"
 				"de-vbb":         "de:11000:900003201"
+				"fr-sncf":        "StopArea:OCE80659698"
 			}
 		},
 		{
@@ -25,6 +26,7 @@ regions: "germany": {
 			feedStops: {
 				"de-fernverkehr": "name:S Südkreuz Bhf (Berlin)"
 				"de-vbb":         "de:11000:900058101"
+				"fr-sncf":        "StopArea:OCE80659714"
 			}
 		},
 		{
@@ -61,6 +63,7 @@ regions: "germany": {
 			feedStops: {
 				"de-fernverkehr": "name:S+U Gesundbrunnen Bhf (Berlin)"
 				"de-vbb":         "de:11000:900007102"
+				"fr-sncf":        "StopArea:OCE80077990"
 			}
 		},
 		{
@@ -142,6 +145,7 @@ regions: "germany": {
 			aliases:    ["munich hbf", "münchen hbf", "muenchen hbf"]
 			feedStops: {
 				"de-fernverkehr": "name:München Hbf"
+				"fr-sncf":        "StopArea:OCE80203471"
 			}
 		},
 		{
@@ -153,6 +157,7 @@ regions: "germany": {
 			aliases:    ["frankfurt hbf", "frankfurt main hbf"]
 			feedStops: {
 				"de-fernverkehr": "name:Frankfurt (Main) Hauptbahnhof"
+				"fr-sncf":        "StopArea:OCE80110684"
 			}
 		},
 		{
@@ -197,6 +202,7 @@ regions: "germany": {
 			aliases:    ["leipzig hbf", "leipzig hauptbahnhof"]
 			feedStops: {
 				"de-fernverkehr": "name:Leipzig Hbf"
+				"de-vbb": ["de:14713:8010205", "de:14713:8098205"]
 			}
 		},
 		{
@@ -208,6 +214,18 @@ regions: "germany": {
 			aliases:    ["dusseldorf hbf", "düsseldorf hbf"]
 			feedStops: {
 				"de-fernverkehr": "name:Düsseldorf Hbf"
+			}
+		},
+		{
+			code:       "DESTR-HBF"
+			name:       "Stuttgart Hbf"
+			shortName:  "Stuttgart Hbf"
+			city:       "Stuttgart, Germany"
+			isFeatured: false
+			aliases:    ["stuttgart hbf", "stuttgart hauptbahnhof"]
+			feedStops: {
+				"ch-sbb":  "Parent8029034"
+				"fr-sncf": "StopArea:OCE80290346"
 			}
 		},
 	]

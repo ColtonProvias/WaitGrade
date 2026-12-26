@@ -319,4 +319,5 @@ cityLocodeMap: {
 	"Düsseldorf, Germany":            "DEDUS"
 	"Potsdam, Germany":               "DEPOT"
 	"Schönefeld, Germany":            "DESXF"
+	"Stuttgart, Germany":             "DESTR"
 }
