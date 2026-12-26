@@ -18,7 +18,7 @@ use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::service_lines::hub_transfer_penalty_min;
 use waitgrade_core::shard_eval::{
     evaluate_pair_from_shard, evaluate_station_hub_from_shards, evaluate_trip_across_shards,
-    HubShardEntry, TripShardEntry,
+    HubShardEntry, TripShardEntry, DEFAULT_TRANSFER_UPGRADE_LIMIT,
 };
 use waitgrade_core::shard_io::{
     read_shard_capnp, read_transfer_graph_capnp, write_shard_capnp, write_transfer_graph_capnp,
@@ -664,7 +664,7 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             &entries,
             Some(&importance),
             None,
-            Some(12),
+            Some(DEFAULT_TRANSFER_UPGRADE_LIMIT),
         );
 
         assert_eq!(got.slug, expected.slug);

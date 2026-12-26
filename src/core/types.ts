@@ -151,12 +151,7 @@ export interface TripComparison {
 export type RegionId = string;
 
 export type {FeedLicense} from './config-types.js';
-export type {
-  JourneyLeg,
-  JourneyTransfer,
-  TransferKind,
-  TransferSummary,
-} from './transfer-types.js';
+export type * from './transfer-types.js';
 import type {FeedLicense} from './config-types.js';
 import type {TransferSummary} from './transfer-types.js';
 
@@ -209,6 +204,7 @@ export interface StationDestinationRow {
   isPartWeek: boolean;
   directWdGrade?: DisplayGrade;
   directWdHEff?: number | null;
+  directWeGrade?: DisplayGrade;
 }
 
 /** Best-performing corridor summary within a single distance tier. */
