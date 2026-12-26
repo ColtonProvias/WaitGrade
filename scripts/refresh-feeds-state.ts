@@ -20,9 +20,9 @@ import {
   parseFeedStateJson,
 } from './feed-state.js';
 import {REPO_ROOT, sha256Hex} from './lib/cli-utils.js';
+import {fetchFeedStateFromR2} from './publish-r2-feed-state.js';
 import {
   DEFAULT_SHARD_MAX_AGE_DAYS,
-  fetchRemoteFeedStateJson,
   type IsolatedFeedFailure,
 } from './refresh-feeds-concurrency.js';
 
@@ -261,7 +261,7 @@ export async function loadPreviousState(
 ): Promise<FeedStateFile> {
   if (fetchRemote) {
     try {
-      const raw = await fetchRemoteFeedStateJson(stateKey);
+      const raw = await fetchFeedStateFromR2({key: stateKey});
       if (raw !== null) {
         return parseFeedStateJson(raw);
       }

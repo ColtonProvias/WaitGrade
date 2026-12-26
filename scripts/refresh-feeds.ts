@@ -27,6 +27,10 @@ import {
 } from './lib/cli-utils.js';
 import {loadExportedConfig} from './load-config.js';
 import {
+  FEED_STATE_R2_KEY,
+  uploadFeedStateToR2,
+} from './publish-r2-feed-state.js';
+import {
   checkShardVersionsBatch,
   computeJitteredMaxAgeDays,
   DEFAULT_FETCH_CONCURRENCY,
@@ -37,7 +41,6 @@ import {
   runWithPerHostConcurrency,
   stageExistingShards,
   summarizeRegistryDiffOutput,
-  uploadRemoteFeedStateFile,
 } from './refresh-feeds-concurrency.js';
 import {fetchConditionalZip} from './refresh-feeds-fetch.js';
 import {
@@ -68,7 +71,7 @@ export {
 };
 
 const execFileAsync = promisify(execFile);
-const STATE_KEY = 'v1/feed-state.json';
+const STATE_KEY = FEED_STATE_R2_KEY;
 const DIFF_REGISTRY_MAX_BUFFER = 64 * 1024 * 1024;
 const COMPILE_FEED_MAX_BUFFER = 16 * 1024 * 1024;
 
@@ -560,7 +563,7 @@ async function main(): Promise<void> {
       {cwd: REPO_ROOT, stdio: 'inherit'},
     );
     if (publishRemote) {
-      await uploadRemoteFeedStateFile(localStatePath, STATE_KEY);
+      await uploadFeedStateToR2(localStatePath, {key: STATE_KEY, remote: true});
     }
     logCompactSummary(0, materialChanges, failures, timings);
     return;
@@ -677,7 +680,7 @@ async function main(): Promise<void> {
   );
 
   if (publishRemote) {
-    await uploadRemoteFeedStateFile(localStatePath, STATE_KEY);
+    await uploadFeedStateToR2(localStatePath, {key: STATE_KEY, remote: true});
     console.log(`[refresh-gtfs] Updated r2://${R2_BUCKET_NAME}/${STATE_KEY}`);
   }
   logCompactSummary(changedFeeds.length, materialChanges, failures, timings);

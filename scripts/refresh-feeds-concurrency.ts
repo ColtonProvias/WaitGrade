@@ -8,12 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {dirname, join} from 'node:path';
-import {
-  R2_BUCKET_NAME,
-  REPO_ROOT,
-  runWithConcurrency,
-} from './lib/cli-utils.js';
-import {createR2S3Transport, resolveR2S3Config} from './publish-r2-s3.js';
+import {REPO_ROOT, runWithConcurrency} from './lib/cli-utils.js';
 
 /** Default base age in days before rolling representative-date recompilation. */
 export const DEFAULT_SHARD_MAX_AGE_DAYS = 14;
@@ -317,83 +312,4 @@ export function summarizeRegistryDiffOutput(
     ? `  ... (${omitted} more line(s) omitted; full diff written to ${opts.dumpPath})`
     : `  ... (${omitted} more line(s) omitted)`;
   return [...lines.slice(0, previewLines), suffix].join('\n');
-}
-
-/**
- * Fetches `v1/feed-state.json` from R2 over S3 when credentials are configured,
- * falling back to `npx wrangler` otherwise. Returns `null` when absent/unreadable.
- */
-export async function fetchRemoteFeedStateJson(
-  stateKey: string,
-  env: Record<string, string | undefined> = process.env,
-): Promise<string | null> {
-  const s3Resolution = resolveR2S3Config(env);
-  if (s3Resolution.config) {
-    const transport = createR2S3Transport(s3Resolution.config);
-    try {
-      const parsed = await transport.getJson<unknown>(R2_BUCKET_NAME, stateKey);
-      return parsed === null ? null : JSON.stringify(parsed);
-    } finally {
-      (transport as {destroy?: () => void}).destroy?.();
-    }
-  }
-  try {
-    return execFileSync(
-      'npx',
-      [
-        'wrangler',
-        'r2',
-        'object',
-        'get',
-        `${R2_BUCKET_NAME}/${stateKey}`,
-        '--remote',
-        '--pipe',
-      ],
-      {cwd: REPO_ROOT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe']},
-    );
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Uploads `localStatePath` to R2 `stateKey` over S3 when credentials are configured,
- * falling back to `npx wrangler` otherwise.
- */
-export async function uploadRemoteFeedStateFile(
-  localStatePath: string,
-  stateKey: string,
-  env: Record<string, string | undefined> = process.env,
-): Promise<void> {
-  const s3Resolution = resolveR2S3Config(env);
-  if (s3Resolution.config) {
-    const transport = createR2S3Transport(s3Resolution.config);
-    try {
-      await transport.putFile(
-        R2_BUCKET_NAME,
-        stateKey,
-        localStatePath,
-        'application/json',
-      );
-      return;
-    } finally {
-      (transport as {destroy?: () => void}).destroy?.();
-    }
-  }
-  execFileSync(
-    'npx',
-    [
-      'wrangler',
-      'r2',
-      'object',
-      'put',
-      `${R2_BUCKET_NAME}/${stateKey}`,
-      '--file',
-      localStatePath,
-      '--content-type',
-      'application/json',
-      '--remote',
-    ],
-    {cwd: REPO_ROOT, stdio: 'inherit'},
-  );
 }
