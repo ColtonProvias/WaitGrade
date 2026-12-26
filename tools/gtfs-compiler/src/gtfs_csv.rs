@@ -56,7 +56,7 @@ where
 }
 
 #[inline]
-pub(crate) fn col_at<'a>(rec: &'a csv::StringRecord, idx: Option<usize>) -> &'a str {
+pub(crate) fn col_at(rec: &csv::StringRecord, idx: Option<usize>) -> &str {
     idx.and_then(|i| rec.get(i)).unwrap_or("")
 }
 
