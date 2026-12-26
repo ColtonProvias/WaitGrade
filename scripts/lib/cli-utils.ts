@@ -79,30 +79,76 @@ export async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
+/** Optional overrides for testing {@link resolveCompilerBinary} without invoking Cargo. */
+export interface ResolveCompilerBinaryOptions {
+  repoRoot?: string;
+  env?: Record<string, string | undefined>;
+  exists?: (filePath: string) => boolean;
+  build?: (repoRoot: string) => void;
+}
+
 /**
- * Locates the native `gtfs-compiler` binary via `WAITGRADE_GTFS_COMPILER` or
- * `target/release/gtfs-compiler`, building via `cargo build --release` when missing,
- * when `rebuildCompiler` is true, or in local non-CI runs. Throws if still missing.
+ * Locates the native `gtfs-compiler` binary via `WAITGRADE_GTFS_COMPILER`,
+ * `target/release-cli/gtfs-compiler`, or (in CI) `target/release/gtfs-compiler`,
+ * building via `cargo build --profile release-cli` when missing, when
+ * `rebuildCompiler` is true, or in local non-CI runs. Throws if still missing.
  */
-export function resolveCompilerBinary(rebuildCompiler = false): string {
-  const explicit = process.env.WAITGRADE_GTFS_COMPILER?.trim();
+export function resolveCompilerBinary(
+  rebuildCompiler = false,
+  opts: ResolveCompilerBinaryOptions = {},
+): string {
+  const repoRoot = opts.repoRoot ?? REPO_ROOT;
+  const env = opts.env ?? process.env;
+  const fileExists = opts.exists ?? existsSync;
+  const buildCli =
+    opts.build ??
+    ((cwd: string) => {
+      execFileSync(
+        'cargo',
+        [
+          'build',
+          '--profile',
+          'release-cli',
+          '-p',
+          'gtfs-compiler',
+          '--bin',
+          'gtfs-compiler',
+        ],
+        {
+          cwd,
+          stdio: 'inherit',
+        },
+      );
+    });
+
+  const explicit = env.WAITGRADE_GTFS_COMPILER?.trim();
   if (explicit) {
     const resolved = resolve(explicit);
-    if (!existsSync(resolved)) {
+    if (!fileExists(resolved)) {
       throw new Error(`WAITGRADE_GTFS_COMPILER does not exist at ${resolved}`);
     }
     return resolved;
   }
 
-  const releaseBin = join(REPO_ROOT, 'target', 'release', 'gtfs-compiler');
-  if (!existsSync(releaseBin) || rebuildCompiler || !process.env.CI) {
-    execFileSync('cargo', ['build', '--release', '-p', 'gtfs-compiler'], {
-      cwd: REPO_ROOT,
-      stdio: 'inherit',
-    });
+  const releaseCliBin = join(
+    repoRoot,
+    'target',
+    'release-cli',
+    'gtfs-compiler',
+  );
+  const releaseBin = join(repoRoot, 'target', 'release', 'gtfs-compiler');
+  if (!rebuildCompiler && Boolean(env.CI)) {
+    if (fileExists(releaseCliBin)) {
+      return releaseCliBin;
+    }
+    if (fileExists(releaseBin)) {
+      return releaseBin;
+    }
   }
-  if (!existsSync(releaseBin)) {
-    throw new Error(`Expected compiler binary at ${releaseBin}`);
+
+  buildCli(repoRoot);
+  if (!fileExists(releaseCliBin)) {
+    throw new Error(`Expected compiler binary at ${releaseCliBin}`);
   }
-  return releaseBin;
+  return releaseCliBin;
 }

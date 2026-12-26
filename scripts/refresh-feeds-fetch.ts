@@ -1,4 +1,12 @@
-import {existsSync, renameSync, unlinkSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {
+  createWriteStream,
+  existsSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+  type WriteStream,
+} from 'node:fs';
 import type {FeedAuthConfig} from '../src/core/config-types.js';
 import {
   applyFeedAuth,
@@ -8,22 +16,23 @@ import {
 import {sha256Hex} from './lib/cli-utils.js';
 
 const DOWNLOAD_TIMEOUT_MS = 120_000;
+let tmpFileCounter = 0;
 
 /**
  * Maximum allowed GTFS zip archive download size (512 MiB).
  * Provides >2.5x headroom over the largest supported national/metro archives
- * (such as `ch-sbb` and `fr-idfm`) while bounding memory before ZIP validation
- * and parsing.
+ * (such as `ch-sbb` and `fr-idfm`) while bounding disk and parser input sizes.
  */
 export const MAX_GTFS_ZIP_BYTES = 512 * 1024 * 1024;
 
-function isValidZipMagic(buf: Uint8Array): boolean {
+function isValidZipHeader(header: Uint8Array, totalBytes: number): boolean {
   return (
-    buf.length >= 1024 &&
-    buf[0] === 0x50 &&
-    buf[1] === 0x4b &&
-    buf[2] === 0x03 &&
-    buf[3] === 0x04
+    totalBytes >= 1024 &&
+    header.length >= 4 &&
+    header[0] === 0x50 &&
+    header[1] === 0x4b &&
+    header[2] === 0x03 &&
+    header[3] === 0x04
   );
 }
 
@@ -56,11 +65,65 @@ function parseContentLength(header: string | null): number | undefined {
   return Number(trimmed);
 }
 
-async function readBoundedResponseBody(
+function cleanupTempFile(tmpPath: string): void {
+  try {
+    if (existsSync(tmpPath)) {
+      unlinkSync(tmpPath);
+    }
+  } catch {
+    // Ignore cleanup failures
+  }
+}
+
+function writeChunkWithBackpressure(
+  stream: WriteStream,
+  chunk: Uint8Array,
+): Promise<void> {
+  return new Promise((resolveWrite, rejectWrite) => {
+    if (stream.write(chunk)) {
+      resolveWrite();
+      return;
+    }
+    const onError = (err: Error): void => {
+      stream.off('drain', onDrain);
+      rejectWrite(err);
+    };
+    const onDrain = (): void => {
+      stream.off('error', onError);
+      resolveWrite();
+    };
+    stream.once('error', onError);
+    stream.once('drain', onDrain);
+  });
+}
+
+function finishWriteStream(stream: WriteStream): Promise<void> {
+  return new Promise((resolveFinish, rejectFinish) => {
+    stream.once('error', rejectFinish);
+    stream.once('finish', resolveFinish);
+    stream.end();
+  });
+}
+
+async function destroyWriteStream(
+  stream: WriteStream | undefined,
+): Promise<void> {
+  if (!stream || stream.closed || stream.destroyed) {
+    return;
+  }
+  await new Promise<void>((resolveClose) => {
+    stream.once('close', () => resolveClose());
+    stream.once('error', () => resolveClose());
+    stream.destroy();
+  });
+}
+
+async function streamResponseToTempZip(
   res: Response,
   url: string,
+  tmpPath: string,
   maxBytes: number,
-): Promise<Uint8Array> {
+): Promise<{bytes: number; zipSha256: string}> {
   const declaredBytes = parseContentLength(res.headers.get('content-length'));
   if (declaredBytes !== undefined && declaredBytes > maxBytes) {
     await res.body?.cancel().catch(() => {});
@@ -75,11 +138,23 @@ async function readBoundedResponseBody(
         `Response body (${buf.byteLength} bytes) exceeds maxBytes (${maxBytes}) downloading ${url}`,
       );
     }
-    return buf;
+    if (!isValidZipHeader(buf, buf.byteLength)) {
+      throw new NonRetryableDownloadError(
+        `Downloaded payload from ${url} is not a valid GTFS .zip archive (${buf.byteLength} bytes)`,
+      );
+    }
+    writeFileSync(tmpPath, buf);
+    return {bytes: buf.byteLength, zipSha256: sha256Hex(buf)};
   }
+
   const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const hash = createHash('sha256');
+  const magic = new Uint8Array(4);
+  let magicFilled = 0;
   let totalBytes = 0;
+  let stream: WriteStream | undefined;
+  let streamError: Error | undefined;
+
   try {
     for (;;) {
       const {done, value} = await reader.read();
@@ -96,24 +171,43 @@ async function readBoundedResponseBody(
           `Streamed response body exceeded maxBytes (${maxBytes}) downloading ${url}`,
         );
       }
-      chunks.push(value);
+      if (magicFilled < 4) {
+        const take = Math.min(4 - magicFilled, value.byteLength);
+        magic.set(value.subarray(0, take), magicFilled);
+        magicFilled += take;
+      }
+      if (!stream) {
+        stream = createWriteStream(tmpPath);
+        stream.on('error', (err) => {
+          streamError = err;
+        });
+      }
+      if (streamError) {
+        throw streamError;
+      }
+      hash.update(value);
+      await writeChunkWithBackpressure(stream, value);
     }
+    if (stream) {
+      await finishWriteStream(stream);
+      stream = undefined;
+    }
+    if (streamError) {
+      throw streamError;
+    }
+    if (!isValidZipHeader(magic, totalBytes)) {
+      throw new NonRetryableDownloadError(
+        `Downloaded payload from ${url} is not a valid GTFS .zip archive (${totalBytes} bytes)`,
+      );
+    }
+    return {bytes: totalBytes, zipSha256: hash.digest('hex')};
+  } catch (err) {
+    await destroyWriteStream(stream);
+    cleanupTempFile(tmpPath);
+    throw err;
   } finally {
     reader.releaseLock();
   }
-  if (chunks.length === 0) {
-    return new Uint8Array(0);
-  }
-  if (chunks.length === 1) {
-    return chunks[0];
-  }
-  const out = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
 }
 
 function assertValidMaxBytes(maxBytes: number): void {
@@ -161,33 +255,26 @@ async function fetchConditionalZipOnce(
     }
     throw new Error(msg);
   }
-  const buf = await readBoundedResponseBody(res, url, maxBytes);
-  if (!isValidZipMagic(buf)) {
-    throw new NonRetryableDownloadError(
-      `Downloaded payload from ${url} is not a valid GTFS .zip archive (${buf.length} bytes)`,
-    );
-  }
-  const tmpPath = `${destPath}.tmp.${process.pid}`;
+  const tmpPath = `${destPath}.tmp.${process.pid}.${++tmpFileCounter}`;
   try {
-    writeFileSync(tmpPath, buf);
+    const {bytes, zipSha256} = await streamResponseToTempZip(
+      res,
+      url,
+      tmpPath,
+      maxBytes,
+    );
     renameSync(tmpPath, destPath);
+    return {
+      status: res.status,
+      zipSha256,
+      bytes,
+      etag: res.headers.get('etag') ?? undefined,
+      lastModified: res.headers.get('last-modified') ?? undefined,
+    };
   } catch (err) {
-    try {
-      if (existsSync(tmpPath)) {
-        unlinkSync(tmpPath);
-      }
-    } catch {
-      // Ignore cleanup failures
-    }
+    cleanupTempFile(tmpPath);
     throw err;
   }
-  return {
-    status: res.status,
-    zipSha256: sha256Hex(buf),
-    bytes: buf.length,
-    etag: res.headers.get('etag') ?? undefined,
-    lastModified: res.headers.get('last-modified') ?? undefined,
-  };
 }
 
 /** Downloads a GTFS zip archive with conditional headers, auth, validation, and bounded retries. */
