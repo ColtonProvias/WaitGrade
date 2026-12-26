@@ -21,7 +21,7 @@ inputs:
   cache-on-failure:
     description: Whether to save the Rust cache on job failure
     required: false
-    default: 'true'
+    default: 'false'
 
 runs:
   using: composite
