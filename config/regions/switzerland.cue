@@ -11,7 +11,9 @@ regions: "switzerland": {
 			isFeatured: true
 			aliases:    ["zurich hb", "zürich hb", "zuerich hb", "zurich main"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:3000"
+				"ch-sbb":         "Parentch:1:sloid:3000"
+				"fr-sncf":        "StopArea:OCE85030007"
+				"de-fernverkehr": "name:Zürich HB"
 			}
 		},
 		{
@@ -22,7 +24,8 @@ regions: "switzerland": {
 			isFeatured: true
 			aliases:    ["zurich airport", "zürich flughafen", "zrh airport"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:3016"
+				"ch-sbb":         "Parentch:1:sloid:3016"
+				"de-fernverkehr": "name:Zürich Flughafen"
 			}
 		},
 		{
@@ -33,7 +36,9 @@ regions: "switzerland": {
 			isFeatured: true
 			aliases:    ["bern hb", "berne", "bern bahnhof"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:7000"
+				"ch-sbb":         "Parentch:1:sloid:7000"
+				"fr-sncf":        "StopArea:OCE85070003"
+				"de-fernverkehr": "name:Bern"
 			}
 		},
 		{
@@ -44,7 +49,9 @@ regions: "switzerland": {
 			isFeatured: true
 			aliases:    ["basel sbb", "bale sbb"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:10"
+				"ch-sbb":         "Parentch:1:sloid:10"
+				"fr-sncf":        "StopArea:OCE85000109"
+				"de-fernverkehr": "name:Basel SBB"
 			}
 		},
 		{
@@ -55,7 +62,8 @@ regions: "switzerland": {
 			isFeatured: true
 			aliases:    ["geneve cornavin", "genève", "geneva main"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:1008"
+				"ch-sbb":  "Parentch:1:sloid:1008"
+				"fr-sncf": "StopArea:OCE85010082"
 			}
 		},
 		{
@@ -66,7 +74,8 @@ regions: "switzerland": {
 			isFeatured: false
 			aliases:    ["geneva airport", "genève-aéroport", "gva airport"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:1026"
+				"ch-sbb":  "Parentch:1:sloid:1026"
+				"fr-sncf": "StopArea:OCE85010264"
 			}
 		},
 		{
@@ -77,7 +86,8 @@ regions: "switzerland": {
 			isFeatured: true
 			aliases:    ["lausanne gare", "gare de lausanne"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:1120"
+				"ch-sbb":  "Parentch:1:sloid:1120"
+				"fr-sncf": "StopArea:OCE85011205"
 			}
 		},
 		{
@@ -99,7 +109,8 @@ regions: "switzerland": {
 			isFeatured: false
 			aliases:    ["winterthur bahnhof"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:6000"
+				"ch-sbb":         "Parentch:1:sloid:6000"
+				"de-fernverkehr": "name:Winterthur"
 			}
 		},
 		{
@@ -110,7 +121,8 @@ regions: "switzerland": {
 			isFeatured: false
 			aliases:    ["st. gallen bahnhof", "st gallen"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:6302"
+				"ch-sbb":         "Parentch:1:sloid:6302"
+				"de-fernverkehr": "name:St. Gallen(CH)"
 			}
 		},
 		{
@@ -121,7 +133,8 @@ regions: "switzerland": {
 			isFeatured: false
 			aliases:    ["lugano stazione"]
 			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:5300"
+				"ch-sbb":         "Parentch:1:sloid:5300"
+				"de-fernverkehr": "name:Lugano"
 			}
 		},
 	]

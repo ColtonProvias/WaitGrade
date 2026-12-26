@@ -54,7 +54,16 @@ impl EntityRegistry {
         self.add_alias_if_available(&id, AliasNamespace::UnlocodeStation, &code_upper);
         self.add_alias_if_available(&id, AliasNamespace::LegacySlug, &code_lower);
         for (fid, sid) in feed_stops {
-            self.add_alias_if_available(&id, AliasNamespace::GtfsStop, &format!("{fid}:{sid}"));
+            let stop_key = format!("{fid}:{sid}");
+            if let Some(retired_id) =
+                self.lookup(EntityKind::Station, AliasNamespace::GtfsStop, &stop_key)
+            {
+                if retired_id != id {
+                    self.record_merged_station_redirect(&id, &retired_id);
+                    continue;
+                }
+            }
+            self.add_alias_if_available(&id, AliasNamespace::GtfsStop, &stop_key);
         }
         for al in extra_aliases {
             let clean = al.trim().to_ascii_lowercase();
@@ -68,6 +77,14 @@ impl EntityRegistry {
             }
         }
         id
+    }
+
+    /// Attaches `retired_id` as a `LegacySlug` alias on `survivor_id` so merged station UUIDs
+    /// emit permanent redirects in `v1/ids/<bb>.json` without mutating the baseline record.
+    pub fn record_merged_station_redirect(&mut self, survivor_id: &str, retired_id: &str) {
+        if survivor_id != retired_id {
+            self.add_alias_if_available(survivor_id, AliasNamespace::LegacySlug, retired_id);
+        }
     }
 
     /// Resolves an auto-indexed GTFS stop using the 3-step ADR 0010 resolution order:
