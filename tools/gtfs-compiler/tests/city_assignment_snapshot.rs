@@ -1,0 +1,250 @@
+//! Compiled-snapshot regression test verifying spatial city assignment for national/regional feeds.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value;
+use waitgrade_core::headway::haversine_km;
+use waitgrade_core::service_lines::is_valid_coord;
+use waitgrade_core::tiers::slugify_city;
+
+fn require_snapshots() -> bool {
+    std::env::var("WAITGRADE_REQUIRE_SNAPSHOTS")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+        || std::env::var("CI").is_ok()
+}
+
+fn load_places_city_anchors(places_path: &Path) -> HashMap<String, (f64, f64)> {
+    let text = fs::read_to_string(places_path).unwrap();
+    let mut anchors: HashMap<String, (f64, f64)> = HashMap::new();
+    for line in text.lines().skip(1) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 6 || cols[0] != "city" {
+            continue;
+        }
+        let Ok(lat) = cols[4].parse::<f64>() else {
+            continue;
+        };
+        let Ok(lon) = cols[5].parse::<f64>() else {
+            continue;
+        };
+        if !is_valid_coord(lat, lon) {
+            continue;
+        }
+        let label = cols[2].trim();
+        anchors.entry(label.to_string()).or_insert((lat, lon));
+        anchors.entry(slugify_city(label)).or_insert((lat, lon));
+        if let (Some(aliases), Some((_, suffix))) = (cols.get(6), label.rsplit_once(", ")) {
+            for alias in aliases.split('|').map(str::trim).filter(|a| !a.is_empty()) {
+                let cand = format!("{alias}, {}", suffix.trim());
+                anchors.entry(cand.clone()).or_insert((lat, lon));
+                anchors.entry(slugify_city(&cand)).or_insert((lat, lon));
+            }
+        }
+    }
+    anchors
+}
+
+fn find_station<'a>(stations: &'a [Value], name: &str, feed: &str) -> &'a Value {
+    let hits: Vec<&Value> = stations
+        .iter()
+        .filter(|s| {
+            s["name"].as_str() == Some(name)
+                && s["feeds"]
+                    .as_array()
+                    .map(|arr| arr.iter().any(|f| f.as_str() == Some(feed)))
+                    .unwrap_or(false)
+        })
+        .collect();
+    assert!(
+        !hits.is_empty(),
+        "expected station '{name}' in feed '{feed}'"
+    );
+    hits[0]
+}
+
+#[test]
+fn compiled_snapshot_assigns_national_feed_cities_accurately() {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let v1_dir = repo_root.join("public/data/v1");
+    let index_path = v1_dir.join("index.json");
+    if !index_path.is_file() {
+        assert!(!require_snapshots(), "Missing {}", index_path.display());
+        return;
+    }
+
+    let idx: Value = serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+    let stations = idx["stations"].as_array().unwrap();
+
+    // Zero country-level location files
+    let loc_dir = v1_dir.join("locations");
+    for code in ["usamr", "chxxx", "frxxx", "dexxx", "caxxx", "jpxxx"] {
+        assert!(
+            !loc_dir.join(format!("{code}.json")).exists(),
+            "unexpected country-level location file {code}.json"
+        );
+    }
+
+    // Zero Basel/Genève/Geneva/Lausanne/Lyon/Frankfurt stops attributed to Zurich/Paris/Berlin
+    let wrong_hubs = ["Zurich, Switzerland", "Paris, France", "Berlin, Germany"];
+    let city_tokens = ["basel", "genève", "geneva", "lausanne", "lyon", "frankfurt"];
+    let allowed_hub_substrings = [
+        ("Paris, France", "gare de lyon"),
+        ("Berlin, Germany", "frankfurter allee"),
+        ("Berlin, Germany", "frankfurter tor"),
+    ];
+    for s in stations {
+        let name = s["name"].as_str().unwrap_or("").to_lowercase();
+        let city = s["city"].as_str().unwrap_or("");
+        if wrong_hubs.contains(&city) {
+            if allowed_hub_substrings
+                .iter()
+                .any(|&(h, sub)| h == city && name.contains(sub))
+            {
+                continue;
+            }
+            for tok in city_tokens {
+                assert!(
+                    !name.contains(tok),
+                    "station '{}' falsely attributed to '{}'",
+                    s["name"].as_str().unwrap_or(""),
+                    city
+                );
+            }
+        }
+    }
+
+    // Specific reproduction station assertions
+    let expected = [
+        ("Lyon Perrache", "fr-sncf", "Lyon, France", "frlyo"),
+        ("Lyon Gorge de Loup", "fr-sncf", "Lyon, France", "frlyo"),
+        ("Lyon Saint-Paul", "fr-sncf", "Lyon, France", "frlyo"),
+        (
+            "Basel, Aeschenplatz",
+            "ch-sbb",
+            "Basel, Switzerland",
+            "chbsl",
+        ),
+        ("Genève, Bel-Air", "ch-sbb", "Geneva, Switzerland", "chgva"),
+        ("Lausanne, Flon", "ch-sbb", "Lausanne, Switzerland", "chqls"),
+        (
+            "Frankfurt (Main) Flughafen Fernbahnhof",
+            "de-fernverkehr",
+            "Frankfurt, Germany",
+            "defra",
+        ),
+        ("New Haven-State St", "mnr", "New Haven, CT", "usnhv"),
+    ];
+    for (name, feed, exp_city, exp_slug) in expected {
+        let s = find_station(stations, name, feed);
+        assert_eq!(s["city"].as_str(), Some(exp_city), "wrong city for {name}");
+        assert_eq!(
+            s["citySlug"].as_str(),
+            Some(exp_slug),
+            "wrong citySlug for {name}"
+        );
+    }
+
+    let west_haven = find_station(stations, "West Haven", "mnr");
+    assert_ne!(
+        west_haven["city"].as_str(),
+        Some("New York, NY"),
+        "West Haven must not be attributed to New York, NY"
+    );
+    assert_ne!(
+        west_haven["citySlug"].as_str(),
+        Some("usnyc"),
+        "West Haven must not carry usnyc citySlug"
+    );
+
+    // Load station coordinates from v1/geo/*.stops.json (locations/*.json omit lat/lon)
+    let mut coords_by_slug: HashMap<String, (f64, f64)> = HashMap::new();
+    for entry in fs::read_dir(v1_dir.join("geo")).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !name.ends_with(".stops.json") {
+            continue;
+        }
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        if let Some(stops) = doc["stops"].as_array() {
+            for stop in stops {
+                if let (Some(slug), Some(lat), Some(lon)) = (
+                    stop["slug"].as_str(),
+                    stop["lat"].as_f64(),
+                    stop["lon"].as_f64(),
+                ) {
+                    if is_valid_coord(lat, lon) {
+                        coords_by_slug.insert(slug.to_string(), (lat, lon));
+                    }
+                }
+            }
+        }
+    }
+
+    // Bounding-radius guard across all locations anchored in places.tsv
+    let anchors = load_places_city_anchors(&repo_root.join("config/geo/places.tsv"));
+    let mut violations = Vec::new();
+    let mut checked_total = 0usize;
+    let mut checked_by_loc: HashMap<String, usize> = HashMap::new();
+    for entry in fs::read_dir(&loc_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let city = doc["city"].as_str().unwrap_or("");
+        let anchor = anchors
+            .get(city)
+            .or_else(|| anchors.get(&slugify_city(city)));
+        let Some(&(clat, clon)) = anchor else {
+            continue;
+        };
+        let Some(loc_stations) = doc["stations"].as_array() else {
+            continue;
+        };
+        for st in loc_stations {
+            let Some(slug) = st["slug"].as_str() else {
+                continue;
+            };
+            let Some(&(lat, lon)) = coords_by_slug.get(slug) else {
+                continue;
+            };
+            checked_total += 1;
+            *checked_by_loc.entry(stem.clone()).or_default() += 1;
+            let dist = haversine_km(lat, lon, clat, clon);
+            if dist > 35.0 {
+                violations.push(format!(
+                    "{} ({slug}) in {city} ({}) is {dist:.1} km away",
+                    st["name"].as_str().unwrap_or(""),
+                    path.file_name().unwrap().to_string_lossy()
+                ));
+            }
+        }
+    }
+    assert!(
+        checked_total >= 1000,
+        "bounding-radius guard was vacuous: only checked {checked_total} station(s)"
+    );
+    for hub in ["chzrh", "frpar", "deber", "usnyc"] {
+        let count = checked_by_loc.get(hub).copied().unwrap_or(0);
+        assert!(
+            count > 0,
+            "bounding-radius guard checked 0 stations for {hub}"
+        );
+    }
+    assert!(
+        violations.is_empty(),
+        "Found {} station(s) >35 km from assigned city anchor:\n{}",
+        violations.len(),
+        violations.join("\n")
+    );
+}

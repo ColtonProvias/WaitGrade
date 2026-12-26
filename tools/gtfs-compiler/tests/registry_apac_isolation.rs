@@ -279,6 +279,7 @@ fn apac_cjk_homophones_and_multi_operator_complex_preserve_distinct_ids() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        country_fallback_cities: Vec::new(),
         feeds: vec![
             make_test_feed_cfg("jr-east", "JR East", japan.clone(), "Tokyo", "JPTYO"),
             make_test_feed_cfg("odakyu", "Odakyu", japan, "Tokyo", "JPTYO"),

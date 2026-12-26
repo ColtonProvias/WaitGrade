@@ -34,10 +34,13 @@ describe('legacy /location/* 301 redirects', () => {
     expect(rules).toContain('/sources/ /agencies 301');
   });
 
-  it('maps every non-"United States" city legacy slug (with & without trailing slash) to lowercase locode 301', () => {
+  it('maps every non-country-fallback city legacy slug (with & without trailing slash) to lowercase locode 301', () => {
     const ruleSet = new Set(rules);
+    const countryFallbacks = new Set(
+      cfg.countryFallbackCities ?? ['United States'],
+    );
     for (const [city, locode] of Object.entries(cfg.cityLocodeMap)) {
-      if (city === 'United States') {
+      if (countryFallbacks.has(city)) {
         continue;
       }
       const oldSlug = legacyAsciiSlugifyCity(city);
@@ -72,10 +75,25 @@ describe('legacy /location/* 301 redirects', () => {
     }
   });
 
-  it('emits zero /location/usamr or /location/united-states rules', () => {
+  it('emits zero /location/* rules for country fallback cities or sentinel locodes', () => {
+    const forbidden = [
+      'usamr',
+      'chxxx',
+      'frxxx',
+      'dexxx',
+      'caxxx',
+      'jpxxx',
+      'united-states',
+      'switzerland',
+      'france',
+      'germany',
+      'canada',
+      'japan',
+    ];
     for (const rule of rules) {
-      expect(rule).not.toContain('/location/usamr');
-      expect(rule).not.toContain('/location/united-states');
+      for (const slug of forbidden) {
+        expect(rule).not.toContain(`/location/${slug}`);
+      }
     }
   });
 

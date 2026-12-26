@@ -303,6 +303,7 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        country_fallback_cities: Vec::new(),
         feeds: vec![
             make_feed_cfg("metro", "Fast Metro", ModeCode::Metro, "MT"),
             make_feed_cfg("commuter", "Slow Commuter", ModeCode::Rail, "CM"),

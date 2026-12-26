@@ -42,9 +42,8 @@ use crate::assemble_transfers::{
 };
 use crate::calendar::today_utc_iso;
 use crate::config::{
-    slugify_city, slugify_station_name, CoverageSummaryConfig, CuratedStationConfig,
-    CuratedTripConfig, FeedDataConfig, FeedLicense, FeedStopValue, LoadedDataConfig,
-    PiecewiseDepSpec, RegionId,
+    slugify_station_name, CoverageSummaryConfig, CuratedStationConfig, CuratedTripConfig,
+    FeedDataConfig, FeedLicense, FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
 };
 use crate::crosswalk_match::{
     register_single_feed_crosswalks, resolve_crosswalk_across_feeds, verify_featured_snapshots,
@@ -324,16 +323,7 @@ pub fn resolve_city_slug(
     city: &str,
     city_locode_map: &IndexMap<String, String>,
 ) -> Result<String, String> {
-    if city == "United States" {
-        return Ok(String::new());
-    }
-    if city_locode_map.is_empty() {
-        return Ok(slugify_city(city));
-    }
-    city_locode_map
-        .get(city)
-        .map(|code| code.to_ascii_lowercase())
-        .ok_or_else(|| format!("City \"{city}\" is missing from cityLocodeMap"))
+    crate::city_assignment::resolve_city_slug(city, city_locode_map, &[])
 }
 
 #[derive(Clone, Debug)]
@@ -341,9 +331,9 @@ pub(crate) struct RegistryEntry {
     pub(crate) code: String,
     pub(crate) slug: String,
     pub(crate) name: String,
-    city: String,
-    city_slug: String,
-    location: String,
+    pub(crate) city: String,
+    pub(crate) city_slug: String,
+    pub(crate) location: String,
     pub(crate) region: RegionId,
     source_kind: SourceKind,
     pub(crate) services: BTreeSet<String>,
@@ -955,7 +945,7 @@ struct GeoRegionStopsFileOut<'a> {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum GeoPlaceKind {
+pub(crate) enum GeoPlaceKind {
     Zip,
     Fsa,
     Postal,
@@ -991,15 +981,15 @@ impl GeoPlaceKind {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct GeoPlaceEntryOut {
-    kind: GeoPlaceKind,
-    key: String,
-    label: String,
-    region: RegionId,
-    lat: f64,
-    lon: f64,
+pub(crate) struct GeoPlaceEntryOut {
+    pub(crate) kind: GeoPlaceKind,
+    pub(crate) key: String,
+    pub(crate) label: String,
+    pub(crate) region: RegionId,
+    pub(crate) lat: f64,
+    pub(crate) lon: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    aliases: Option<Vec<String>>,
+    pub(crate) aliases: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -1917,6 +1907,55 @@ fn run_compile_staged(
     }
     let explicit_station_count = registry.len();
 
+    let mut stop_coords: HashMap<(String, String), (f64, f64)> = HashMap::new();
+    for (fid, sh) in &existing_shards {
+        for st in &sh.stops {
+            stop_coords.insert((fid.clone(), st.id.clone()), (st.lat, st.lon));
+        }
+    }
+    for (fid, lf) in &loaded_feeds {
+        for (sid, st) in &lf.feed.stops {
+            stop_coords.insert((fid.clone(), sid.clone()), (st.lat, st.lon));
+        }
+    }
+    let mut city_pts: HashMap<String, Vec<(f64, f64)>> = HashMap::new();
+    for entry in &registry[..explicit_station_count] {
+        for (fid, sids) in &entry.feed_stops {
+            for sid in sids {
+                if let Some(&pt) = stop_coords.get(&(fid.clone(), sid.clone())) {
+                    city_pts.entry(entry.city.clone()).or_default().push(pt);
+                }
+            }
+        }
+    }
+    for cfg in &config.feeds {
+        let Some(lk) = cfg.stop_cities.as_ref().map(StopCityLookup::from_map) else {
+            continue;
+        };
+        let sx = cfg.strip_name_suffixes.as_deref().unwrap_or(&[]);
+        let mut add = |id: &str, name: &str, lat: f64, lon: f64| {
+            if let Some(c) = lk.resolve(id, name, &clean_auto_station_name(name, sx)) {
+                city_pts.entry(c.to_string()).or_default().push((lat, lon));
+            }
+        };
+        if let Some(sh) = existing_shards.get(&cfg.id) {
+            sh.stops
+                .iter()
+                .for_each(|s| add(&s.id, &s.name, s.lat, s.lon));
+        } else if let Some(lf) = loaded_feeds.get(&cfg.id) {
+            lf.feed
+                .stops
+                .iter()
+                .for_each(|(id, s)| add(id, &s.stop_name, s.lat, s.lon));
+        }
+    }
+    let city_spatial_index = crate::city_assignment::CitySpatialIndex::build(
+        &config.city_locode_map,
+        &config.country_fallback_cities,
+        places_input,
+        &city_pts,
+    );
+
     // C. Auto-discover remaining active stops across all feeds (deterministic stop_id order)
     for cfg in &config.feeds {
         let mut stop_list = if let Some(sh) = existing_shards.get(&cfg.id) {
@@ -1957,7 +1996,14 @@ fn run_compile_staged(
             let explicit_city = stop_city_lookup
                 .as_ref()
                 .and_then(|lookup| lookup.resolve(&st.id, &st.name, &clean_name));
-            let city = explicit_city.unwrap_or(&cfg.default_city);
+            let city = city_spatial_index.resolve_auto_stop_city(
+                cfg,
+                explicit_city,
+                st.lat,
+                st.lon,
+                &config.region_meta,
+                &config.country_fallback_cities,
+            );
             let name_slug = slugify_station_name(&clean_name);
             let canonical_id = entity_registry.resolve_or_mint_auto_station(
                 AutoStationRequest {
@@ -1988,8 +2034,12 @@ fn run_compile_staged(
                 code: code.clone(),
                 slug: canonical_id.clone(),
                 name: clean_name,
-                city: city.to_string(),
-                city_slug: resolve_city_slug(city, &config.city_locode_map)?,
+                city: city.clone(),
+                city_slug: crate::city_assignment::resolve_city_slug(
+                    &city,
+                    &config.city_locode_map,
+                    &config.country_fallback_cities,
+                )?,
                 location: format!("{city} · {}", cfg.name),
                 region: cfg.region.clone(),
                 source_kind: SourceKind::Gtfs,
@@ -2016,17 +2066,6 @@ fn run_compile_staged(
         }
     }
 
-    let mut stop_coords: HashMap<(String, String), (f64, f64)> = HashMap::new();
-    for (fid, sh) in &existing_shards {
-        for st in &sh.stops {
-            stop_coords.insert((fid.clone(), st.id.clone()), (st.lat, st.lon));
-        }
-    }
-    for (fid, lf) in &loaded_feeds {
-        for (sid, st) in &lf.feed.stops {
-            stop_coords.insert((fid.clone(), sid.clone()), (st.lat, st.lon));
-        }
-    }
     crate::cross_feed_dedup::deduplicate_cross_feed_rail_stations(
         &mut registry,
         explicit_station_count,

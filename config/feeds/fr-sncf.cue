@@ -7,8 +7,8 @@ feeds: "fr-sncf": {
 	name:                  "SNCF National Rail"
 	mode:                  "HSR"
 	region:                "france"
-	defaultCity:           "Paris, France"
-	defaultLocode:         "FRPAR"
+	defaultCity:           "France"
+	defaultLocode:         "FRXXX"
 	tzOffsetMin:           60
 	codePrefix:            "SN"
 	railOnly:              true
