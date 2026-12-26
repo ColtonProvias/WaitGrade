@@ -165,10 +165,10 @@ export async function pullSnapshotsFromSource(
   const transport: PullDataResult['transport'] =
     opts.mode === 'r2' ? (s3 ? 's3' : 'wrangler') : opts.mode;
   const outDir = resolve(opts.outDir);
-  mkdirSync(outDir, {recursive: true});
-  sweepTempFiles(outDir);
-
   try {
+    mkdirSync(outDir, {recursive: true});
+    sweepTempFiles(outDir);
+
     const localManifestPath = join(outDir, 'manifest.json');
     if (opts.ifMissing && existsSync(localManifestPath)) {
       try {

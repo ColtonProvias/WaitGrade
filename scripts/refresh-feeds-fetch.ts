@@ -188,7 +188,13 @@ async function streamResponseToTempZip(
       hash.update(value);
       await writeChunkWithBackpressure(stream, value);
     }
+    if (streamError) {
+      throw streamError;
+    }
     if (stream) {
+      if (stream.errored) {
+        throw stream.errored;
+      }
       await finishWriteStream(stream);
       stream = undefined;
     }
