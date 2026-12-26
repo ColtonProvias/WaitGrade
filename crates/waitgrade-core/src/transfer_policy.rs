@@ -3,9 +3,11 @@
 //! penalties, `transfer_type = 1` timed-transfer handling, headway-scaled
 //! missed-connection risk, and direct-dominance suppression.
 
-use crate::headway::js_round;
+use crate::headway::{js_round, round_to};
+use crate::tiers::pick_worse_day;
 use crate::types::{
-    DefaultServiceClass, DisplayGrade, DistanceTier, ModeCode, TransferClass, TransferKind,
+    DefaultServiceClass, DisplayGrade, DistanceTier, ModeCode, OdDayEvaluation, OdSummary,
+    StationDestinationRow, TransferClass, TransferKind,
 };
 
 /// Active WaitGrade specification version implemented by this core crate.
@@ -286,6 +288,95 @@ pub fn should_suppress_transfers_for_direct_dominance(
     let gain_min = d_heff - c_heff;
     let gain_frac = gain_min / d_heff;
     gain_min < DIRECT_DOMINANCE_MIN_GAIN_MIN || gain_frac < DIRECT_DOMINANCE_MIN_GAIN_FRAC
+}
+
+/// Returns `true` when a station destination row has a user-visible transfer lift
+/// aligned with ADR 0013 §5: at least one kept transfer across WD/Sat/Sun AND either
+/// a weekday letter-grade lift, a weekend letter-grade lift, or a weekday `H_eff`
+/// reduction >= 15% with >= 10% weekday transfer share (or zero direct departures).
+pub fn station_row_has_transfer_lift(
+    summary: &OdSummary,
+    wd: &OdDayEvaluation,
+    sat: &OdDayEvaluation,
+    sun: &OdDayEvaluation,
+) -> bool {
+    if wd.transfer_kept + sat.transfer_kept + sun.transfer_kept == 0 {
+        return false;
+    }
+    if summary.direct_weekday_grade != summary.weekday_grade
+        || summary.direct_weekend_grade != summary.weekend_grade
+    {
+        return true;
+    }
+    let (Some(d_heff), Some(c_heff)) = (summary.direct_weekday_h_eff, summary.weekday_h_eff) else {
+        return false;
+    };
+    if !d_heff.is_finite() || d_heff <= 0.0 || !c_heff.is_finite() || c_heff <= 0.0 {
+        return false;
+    }
+    let gain_frac = (d_heff - c_heff) / d_heff;
+    if gain_frac < TRANSFER_LIFT_MIN_HEFF_FRAC - 1e-9 {
+        return false;
+    }
+    if wd.direct_kept == 0 {
+        return true;
+    }
+    let wd_total = wd.direct_kept + wd.transfer_kept;
+    (wd.transfer_kept as f64) / (wd_total as f64) >= TRANSFER_LIFT_MIN_SHARE_FRAC - 1e-9
+}
+
+/// Applies transfer evaluation results to a direct-only `StationDestinationRow`.
+/// When direct-dominance suppression triggers, `row` retains its direct-only metrics
+/// and all `direct_*` lift cues are cleared to `None`.
+pub fn apply_station_transfer_eval(
+    row: &mut StationDestinationRow,
+    summary: &OdSummary,
+    wd_direct: &OdDayEvaluation,
+    wd: &OdDayEvaluation,
+    sat: &OdDayEvaluation,
+    sun: &OdDayEvaluation,
+) {
+    if wd.count_raw == 0 && sat.count_raw == 0 && sun.count_raw == 0 {
+        return;
+    }
+    if should_suppress_transfers_for_direct_dominance(
+        wd_direct.display_grade,
+        wd_direct.h_eff,
+        wd.h_eff,
+    ) {
+        row.direct_wd_grade = None;
+        row.direct_wd_h_eff = None;
+        row.direct_we_grade = None;
+        return;
+    }
+    let wk = pick_worse_day(sat, sun);
+    row.dur_min = wd
+        .min_dur_min
+        .map(|d| js_round(d) as i64)
+        .or_else(|| wk.min_dur_min.map(|d| js_round(d) as i64));
+    row.wd_grade = summary.weekday_grade;
+    row.wd_h_eff = summary.weekday_h_eff;
+    row.we_grade = summary.weekend_grade;
+    row.we_h_eff = summary.weekend_h_eff;
+    row.sat_h_eff = sat.h_eff.map(|v| round_to(v, 1));
+    row.sun_h_eff = sun.h_eff.map(|v| round_to(v, 1));
+    row.wd_count = wd.count_raw;
+    row.we_count = if sat.count_raw.min(sun.count_raw) == 0 {
+        sat.count_raw.max(sun.count_raw)
+    } else {
+        wk.count_raw
+    };
+    row.is_part_week = wd.count_raw == 0 || sat.count_raw == 0 || sun.count_raw == 0;
+    if station_row_has_transfer_lift(summary, wd, sat, sun) {
+        row.direct_wd_grade = Some(summary.direct_weekday_grade);
+        row.direct_wd_h_eff = Some(summary.direct_weekday_h_eff);
+        row.direct_we_grade = (summary.direct_weekend_grade != summary.weekend_grade)
+            .then_some(summary.direct_weekend_grade);
+    } else {
+        row.direct_wd_grade = None;
+        row.direct_wd_h_eff = None;
+        row.direct_we_grade = None;
+    }
 }
 
 #[inline]

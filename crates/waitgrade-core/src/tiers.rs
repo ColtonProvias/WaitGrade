@@ -415,6 +415,7 @@ mod tests {
             is_part_week: true,
             direct_wd_grade: None,
             direct_wd_h_eff: None,
+            direct_we_grade: None,
         };
 
         let rows = vec![

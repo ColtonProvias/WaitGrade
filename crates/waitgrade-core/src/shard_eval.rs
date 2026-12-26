@@ -19,8 +19,8 @@ use crate::tiers::{
     tier_for_distance,
 };
 use crate::transfer_policy::{
-    format_same_feed_calculation_note, missed_connection_risk_tenths, same_feed_transfer_window,
-    should_suppress_transfers_for_direct_dominance,
+    apply_station_transfer_eval, format_same_feed_calculation_note, missed_connection_risk_tenths,
+    same_feed_transfer_window, should_suppress_transfers_for_direct_dominance,
 };
 use crate::types::{
     BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
@@ -29,7 +29,7 @@ use crate::types::{
     StationServiceSummary, TransferKind, TransferSummary, TripSnapshot,
 };
 
-pub const DEFAULT_TRANSFER_UPGRADE_LIMIT: usize = 12;
+pub const DEFAULT_TRANSFER_UPGRADE_LIMIT: usize = 40;
 
 #[inline]
 fn shift_dep_arr_min(dep_min: f64, arr_min: f64, delta_min: f64) -> (f64, f64) {
@@ -2627,6 +2627,7 @@ pub fn evaluate_station_hub_from_shards(
                     is_part_week,
                     direct_wd_grade: None,
                     direct_wd_h_eff: None,
+                    direct_we_grade: None,
                 };
 
                 let imp_meta = station_importance.and_then(|m| m.get(&dest_slug));
@@ -2759,41 +2760,14 @@ pub fn evaluate_station_hub_from_shards(
                     );
                     xfer_done += 1;
                     if let Some(res) = res {
-                        let wd = &res.weekday.eval_with_transfers;
-                        let sat = &res.saturday.eval_with_transfers;
-                        let sun = &res.sunday.eval_with_transfers;
-                        if wd.count_raw > 0 || sat.count_raw > 0 || sun.count_raw > 0 {
-                            let wk = pick_worse_day(sat, sun);
-                            let dur_min = wd
-                                .min_dur_min
-                                .map(|d| js_round(d) as i64)
-                                .or_else(|| wk.min_dur_min.map(|d| js_round(d) as i64));
-                            let we_count = if sat.count_raw.min(sun.count_raw) == 0 {
-                                sat.count_raw.max(sun.count_raw)
-                            } else {
-                                wk.count_raw
-                            };
-                            let upgraded =
-                                res.summary.direct_weekday_grade != res.summary.weekday_grade;
-                            cand.row.dur_min = dur_min;
-                            cand.row.wd_grade = res.summary.weekday_grade;
-                            cand.row.wd_h_eff = res.summary.weekday_h_eff;
-                            cand.row.we_grade = res.summary.weekend_grade;
-                            cand.row.we_h_eff = res.summary.weekend_h_eff;
-                            cand.row.sat_h_eff = sat.h_eff.map(|v| round_to(v, 1));
-                            cand.row.sun_h_eff = sun.h_eff.map(|v| round_to(v, 1));
-                            cand.row.wd_count = wd.count_raw;
-                            cand.row.we_count = we_count;
-                            cand.row.is_part_week =
-                                wd.count_raw == 0 || sat.count_raw == 0 || sun.count_raw == 0;
-                            if upgraded {
-                                cand.row.direct_wd_grade = Some(res.summary.direct_weekday_grade);
-                                cand.row.direct_wd_h_eff = Some(res.summary.direct_weekday_h_eff);
-                            } else {
-                                cand.row.direct_wd_grade = None;
-                                cand.row.direct_wd_h_eff = None;
-                            }
-                        }
+                        apply_station_transfer_eval(
+                            &mut cand.row,
+                            &res.summary,
+                            &res.weekday.eval_direct_only,
+                            &res.weekday.eval_with_transfers,
+                            &res.saturday.eval_with_transfers,
+                            &res.sunday.eval_with_transfers,
+                        );
                     }
                     break;
                 }

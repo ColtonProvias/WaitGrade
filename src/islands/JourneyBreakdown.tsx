@@ -1,6 +1,9 @@
 import './JourneyBreakdown.css';
 import {shouldCondenseDaily} from '../core/tiers.js';
-import {getTransferLiftCue} from '../core/transfer-display.js';
+import {
+  formatDirectOnlyTransferNote,
+  getTransferLiftCue,
+} from '../core/transfer-display.js';
 import type {JourneyTransfer} from '../core/transfer-types.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
@@ -105,6 +108,7 @@ export function JourneyBreakdown({
 }: JourneyBreakdownProps) {
   const sum = activeTier.summary;
   const transferLiftCue = getTransferLiftCue(trip, activeTier);
+  const directNote = formatDirectOnlyTransferNote(sum);
   const showDirectNote = hasTransferLift && !trip.transferSummary;
   const xferSummary = trip.transferSummary;
   const modePlural = modeNounsForModes(trip.modes).plural;
@@ -126,11 +130,9 @@ export function JourneyBreakdown({
         <div class="trip-transfer-note">
           <strong>Practical transfer note:</strong> Direct single-seat{' '}
           {modePlural} alone score{' '}
-          <span class="mono">
-            WD {sum.directWeekdayGrade} ({sum.directWeekdayHEff ?? '—'}m)
-          </span>
-          ; timed connections (including walking time, 4–9m station hub scale,
-          and cross-agency transfer penalties) raise the trip convenience grade.
+          <span class="mono">{directNote.monoLabel}</span>; timed connections
+          (including walking time, 4–9m station hub scale, and cross-agency
+          transfer penalties) raise the trip convenience grade.
         </div>
       )}
 
@@ -166,19 +168,16 @@ export function JourneyBreakdown({
                 !xferSummary.calculationNote?.includes('direct alone:') && (
                   <>
                     {xferSummary.calculationNote ? ' ' : ''}
-                    {sum.directWeekdayGrade === '—' ? (
-                      'No direct single-seat service.'
+                    {directNote.grade === '—' ? (
+                      directNote.weekendOnly ? (
+                        'No direct single-seat weekend service.'
+                      ) : (
+                        'No direct single-seat service.'
+                      )
                     ) : (
                       <>
                         Direct single-seat only:{' '}
-                        <span class="mono">
-                          WD {sum.directWeekdayGrade} (
-                          {sum.directWeekdayHEff !== null
-                            ? `${sum.directWeekdayHEff}m`
-                            : '—'}
-                          )
-                        </span>
-                        .
+                        <span class="mono">{directNote.monoLabel}</span>.
                       </>
                     )}
                   </>
