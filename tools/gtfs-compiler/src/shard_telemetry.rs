@@ -5,10 +5,27 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
+use rayon::prelude::*;
 use waitgrade_core::transfer_types::TransferEdgeRecord;
 use waitgrade_core::types::FeedScheduleShard;
 
 /// Formats the telemetry line for one feed's shard.
+fn telemetry_line_with_count(
+    feed_id: &str,
+    shard_bytes: usize,
+    shard: &FeedScheduleShard,
+    edge_count: usize,
+) -> String {
+    format!(
+        "[shard] {feed_id}: {:.1} KB | {} stops | {} routes | {} patterns | {edge_count} transfer edges",
+        shard_bytes as f64 / 1024.0,
+        shard.stops.len(),
+        shard.routes.len(),
+        shard.patterns.len(),
+    )
+}
+
+#[cfg(test)]
 fn telemetry_line(
     feed_id: &str,
     shard_bytes: usize,
@@ -19,28 +36,38 @@ fn telemetry_line(
         .iter()
         .filter(|e| e.from_feed == feed_id || e.to_feed == feed_id)
         .count();
-    format!(
-        "[shard] {feed_id}: {:.1} KB | {} stops | {} routes | {} patterns | {edge_count} transfer edges",
-        shard_bytes as f64 / 1024.0,
-        shard.stops.len(),
-        shard.routes.len(),
-        shard.patterns.len(),
-    )
+    telemetry_line_with_count(feed_id, shard_bytes, shard, edge_count)
 }
 
-/// Writes `feeds/<id>.schedule.capnp.bin` for every feed and prints its telemetry line.
+/// Writes `feeds/<id>.schedule.capnp.bin` for every feed in parallel and prints its
+/// telemetry line in deterministic sorted order.
 pub(crate) fn write_feed_shards(
     out_root: &Path,
     capnp_blobs: &BTreeMap<String, Vec<u8>>,
     feed_shards: &HashMap<String, FeedScheduleShard>,
     edges: &[TransferEdgeRecord],
 ) -> Result<(), String> {
-    for (feed_id, bytes) in capnp_blobs {
+    let mut edge_counts = HashMap::<&str, usize>::new();
+    for e in edges {
+        *edge_counts.entry(e.from_feed.as_str()).or_insert(0) += 1;
+        if e.to_feed != e.from_feed {
+            *edge_counts.entry(e.to_feed.as_str()).or_insert(0) += 1;
+        }
+    }
+
+    let entries: Vec<(&String, &Vec<u8>)> = capnp_blobs.iter().collect();
+    entries.par_iter().try_for_each(|(feed_id, bytes)| {
         let capnp_path = out_root.join(format!("feeds/{feed_id}.schedule.capnp.bin"));
-        fs::write(&capnp_path, bytes)
-            .map_err(|e| format!("write {}: {e}", capnp_path.display()))?;
+        fs::write(&capnp_path, bytes).map_err(|e| format!("write {}: {e}", capnp_path.display()))
+    })?;
+
+    for (feed_id, bytes) in capnp_blobs {
         if let Some(shard) = feed_shards.get(feed_id) {
-            println!("{}", telemetry_line(feed_id, bytes.len(), shard, edges));
+            let count = edge_counts.get(feed_id.as_str()).copied().unwrap_or(0);
+            println!(
+                "{}",
+                telemetry_line_with_count(feed_id, bytes.len(), shard, count)
+            );
         }
     }
     Ok(())

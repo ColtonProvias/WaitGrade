@@ -2,12 +2,14 @@
 //! and static JSON/SVG snapshot assembly for WaitGrade.
 
 pub mod assemble;
+mod assemble_output;
 mod assemble_transfers;
 pub mod bus_qualification;
 pub mod bus_stop_pairing;
 pub mod calendar;
 pub mod config;
 pub mod gtfs;
+mod gtfs_csv;
 pub mod gtfs_transfers;
 pub mod gtfs_zip;
 pub mod id_buckets;

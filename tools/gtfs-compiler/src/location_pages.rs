@@ -2,12 +2,14 @@
 //! and client-station projection shared with regional search shards.
 
 use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
 
 use indexmap::IndexMap;
+use rayon::prelude::*;
 use serde::Serialize;
 use waitgrade_core::transfer_policy::SPEC_VERSION;
 
-use crate::assemble::js_locale_cmp;
+use crate::assemble::{js_locale_cmp, to_js_json_bytes, write_json_checked};
 use crate::config::{slugify_station_name, RegionId, RegionMetaConfig};
 use crate::id_buckets::SiteIndexStationOut;
 
@@ -121,26 +123,23 @@ pub(crate) fn build_location_pages<'a>(
     out
 }
 
-/// Serializes and writes `locations/<locode>.json` files using the caller's serializer and writer.
-pub(crate) fn write_location_pages<Ser, WriteFn>(
+/// Serializes and writes `locations/<locode>.json` files in parallel, returning their written sizes.
+pub(crate) fn write_location_pages(
     stations: &[SiteIndexStationOut],
     region_meta: &IndexMap<RegionId, RegionMetaConfig>,
     generated_at: &str,
-    serialize_json: Ser,
-    write_json: &mut WriteFn,
-) -> Result<usize, String>
-where
-    Ser: Fn(&serde_json::Value) -> Result<Vec<u8>, String>,
-    WriteFn: FnMut(&str, &[u8], usize) -> Result<(), String>,
-{
+    out_root: &Path,
+) -> Result<Vec<usize>, String> {
     let pages = build_location_pages(stations, region_meta, generated_at);
-    for (locode, payload) in &pages {
-        let rel = format!("locations/{locode}.json");
-        let val = serde_json::to_value(payload).map_err(|e| format!("serialize {rel}: {e}"))?;
-        let bytes = serialize_json(&val)?;
-        write_json(&rel, &bytes, LOCATION_PAGE_MAX_BYTES)?;
-    }
-    Ok(pages.len())
+    let entries: Vec<(&String, &LocationPageOut<'_>)> = pages.iter().collect();
+    entries
+        .par_iter()
+        .map(|(locode, payload)| {
+            let rel = format!("locations/{locode}.json");
+            let bytes = to_js_json_bytes(payload)?;
+            write_json_checked(out_root, &rel, &bytes, LOCATION_PAGE_MAX_BYTES)
+        })
+        .collect()
 }
 
 #[cfg(test)]

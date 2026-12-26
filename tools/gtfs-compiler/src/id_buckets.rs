@@ -404,26 +404,26 @@ fn build_buckets<'a, C>(input: &IdBucketBuildInput<'a, C>) -> Vec<IdBucketOut<'a
     buckets
 }
 
-/// Serializes and writes `meta.json` and all 64 `ids/<00..3f>.json` files using the caller's
-/// JSON serializer and bounded file writer.
-pub(crate) fn write_meta_and_id_buckets<C, Ser, WriteFn>(
+/// Serializes and writes `meta.json` and all 64 `ids/<00..3f>.json` files in parallel,
+/// returning the written file sizes.
+pub(crate) fn write_meta_and_id_buckets<C>(
     input: &IdBucketBuildInput<'_, C>,
-    serialize_json: Ser,
-    write_json: &mut WriteFn,
-) -> Result<(), String>
+    out_root: &std::path::Path,
+) -> Result<Vec<usize>, String>
 where
-    C: Serialize,
-    Ser: Fn(&serde_json::Value) -> Result<Vec<u8>, String>,
-    WriteFn: FnMut(&str, &[u8], usize) -> Result<(), String>,
+    C: Serialize + Sync,
 {
+    use rayon::prelude::*;
+
     let meta = build_meta(input);
-    let meta_val = serde_json::to_value(&meta).map_err(|e| format!("serialize meta.json: {e}"))?;
-    let meta_bytes = serialize_json(&meta_val)?;
+    let mut meta_val =
+        serde_json::to_value(&meta).map_err(|e| format!("serialize meta.json: {e}"))?;
+    let meta_bytes = crate::assemble::serialize_js_json_value(&mut meta_val)?;
     if meta_bytes.len() > META_MAX_BYTES {
         let mut parts = Vec::new();
         if let Some(obj) = meta_val.as_object() {
             for (k, v) in obj {
-                let sz = serialize_json(v).map(|b| b.len()).unwrap_or(0);
+                let sz = serde_json::to_vec(v).map(|b| b.len()).unwrap_or(0);
                 parts.push(format!("{k}={sz}"));
             }
         }
@@ -434,17 +434,20 @@ where
             parts.join(", ")
         ));
     }
-    write_json("meta.json", &meta_bytes, META_MAX_BYTES)?;
+    let meta_size =
+        crate::assemble::write_json_checked(out_root, "meta.json", &meta_bytes, META_MAX_BYTES)?;
 
     let buckets = build_buckets(input);
-    for bucket in &buckets {
-        let rel = format!("ids/{}.json", bucket.bucket);
-        let val = serde_json::to_value(bucket).map_err(|e| format!("serialize {rel}: {e}"))?;
-        let bytes = serialize_json(&val)?;
-        write_json(&rel, &bytes, ID_BUCKET_MAX_BYTES)?;
-    }
-
-    Ok(())
+    let mut sizes: Vec<usize> = buckets
+        .par_iter()
+        .map(|bucket| {
+            let rel = format!("ids/{}.json", bucket.bucket);
+            let bytes = crate::assemble::to_js_json_bytes(bucket)?;
+            crate::assemble::write_json_checked(out_root, &rel, &bytes, ID_BUCKET_MAX_BYTES)
+        })
+        .collect::<Result<Vec<usize>, String>>()?;
+    sizes.push(meta_size);
+    Ok(sizes)
 }
 
 #[cfg(test)]
