@@ -26,6 +26,7 @@ import {
   filterPrunableR2Paths,
   isProtectedR2Path,
   partitionPublishPhases,
+  resolvePublishFeedStatePath,
   stampSnapshotMeta,
   type ExecutePublishPhasesOptions,
   type PublishPhases,
@@ -271,10 +272,9 @@ async function main(): Promise<void> {
     totalBytes += buf.length;
   }
 
-  const stamped = stampSnapshotMeta(dataRoot, filesMap);
-  if (stamped.updated) {
-    totalBytes += stamped.bytesDelta;
-  }
+  totalBytes += stampSnapshotMeta(dataRoot, filesMap, {
+    feedStatePath: resolvePublishFeedStatePath(dataRoot),
+  }).bytesDelta;
 
   const contentSha256 = sha256Hex(JSON.stringify(filesMap));
   const manifest: SnapshotManifest = {
