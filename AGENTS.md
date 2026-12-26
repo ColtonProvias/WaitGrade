@@ -35,6 +35,12 @@ verification workflow for all contributors and agents.
   `npm run build:wasm` (`./scripts/build-wasm.sh`, pinned `rust-toolchain.toml`)
   after Rust/WASM changes. CI verifies zero drift on both. Golden GTFS output
   snapshots use `insta` in `tools/gtfs-compiler/tests/`.
+- Rust lints: `[workspace.lints.clippy]` in the root `Cargo.toml` denies
+  `unwrap_used` and `expect_used` in all three crates, for every target
+  including integration tests. `clippy.toml`'s `allow-unwrap-in-tests` and
+  `allow-expect-in-tests` only cover `#[test]` functions and `#[cfg(test)]`
+  modules, not plain helper functions in `tests/*.rs`; files with such helpers
+  start with `#![allow(clippy::unwrap_used, clippy::expect_used)]`.
 - Local checks need CI's tools: `capnp`, CUE v0.18.0 (as `cue` on `PATH` or at
   `~/.local/bin/cue`), Rust's `wasm32-unknown-unknown` target, `cargo-deny` (CI
   runs `cargo deny check licenses`), and Playwright's Chromium for the installed
@@ -71,7 +77,8 @@ verification workflow for all contributors and agents.
 - Existing large files are capped at their current lengths in
   `file-size-caps.json` (no growth allowed). Run `npm run lint:sizes:tighten`
   periodically to ratchet caps down and remove files once they drop within the
-  default limit.
+  default limit, but only after the final `npm run typecheck` and
+  `npm run lint:ts` pass, so the new caps match the final code.
 - Avoid catch-all filenames (`utils`, `helpers`, `common`, `misc`, `shared`);
   use domain-specific names (enforced in CI).
 
