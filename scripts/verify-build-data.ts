@@ -220,6 +220,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
       ctx,
       `ids/${b.toString(16).padStart(2, '0')}.json`,
       'partitioned ID bucket',
+      1024 * 1024,
     );
   }
 }
@@ -240,7 +241,7 @@ function verifyGeoData(ctx: DataCtx): void {
     const [sPath, sd] = requireJson<{
       region?: string;
       stops?: Array<Record<string, unknown>>;
-    }>(ctx, rm.stopsFile, 'geo stops file', 2 * 1024 * 1024);
+    }>(ctx, rm.stopsFile, 'geo stops file', 4 * 1024 * 1024);
     if (
       sd.region !== regId ||
       !Array.isArray(sd.stops) ||
@@ -308,7 +309,7 @@ function verifyFeeds(
     const [aPath, ag] = requireJson<{
       feedId?: string;
       lines?: Array<{lineSlug: string}>;
-    }>(ctx, `agencies/${fid}.json`, 'agency report JSON', 500 * 1024);
+    }>(ctx, `agencies/${fid}.json`, 'agency report JSON', 1024 * 1024);
     if (
       ag.feedId !== fid ||
       !Array.isArray(ag.lines) ||

@@ -16,7 +16,7 @@ pub const ID_BUCKET_COUNT: usize = 64;
 pub const META_SCHEMA_VERSION: u8 = 1;
 pub const ID_BUCKET_SCHEMA_VERSION: u8 = 1;
 pub const META_MAX_BYTES: usize = 51_200;
-pub const ID_BUCKET_MAX_BYTES: usize = 500 * 1024;
+pub const ID_BUCKET_MAX_BYTES: usize = 1024 * 1024;
 
 const FNV1A_OFFSET_BASIS: u32 = 0x811c_9dc5;
 const FNV1A_PRIME: u32 = 0x0100_0193;

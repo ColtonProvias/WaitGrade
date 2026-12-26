@@ -6,8 +6,8 @@ use serde_json::json;
 
 use gtfs_compiler::id_buckets::{ID_BUCKET_MAX_BYTES, META_MAX_BYTES};
 use gtfs_compiler::snapshot_caps::{
-    CLIENT_INDEX_MAX_BYTES, ENTITY_INDEX_MAX_BYTES, FEED_ROUTES_MAX_BYTES, GEO_INDEX_MAX_BYTES,
-    INDEX_JSON_MAX_BYTES, REGION_SEARCH_MAX_BYTES,
+    AGENCY_REPORT_MAX_BYTES, CLIENT_INDEX_MAX_BYTES, ENTITY_INDEX_MAX_BYTES, FEED_ROUTES_MAX_BYTES,
+    GEO_INDEX_MAX_BYTES, GEO_STOPS_MAX_BYTES, INDEX_JSON_MAX_BYTES, REGION_SEARCH_MAX_BYTES,
 };
 
 #[test]
@@ -27,16 +27,24 @@ fn edge_hot_path_caps_remain_tight() {
         assert!(META_MAX_BYTES <= 50 * 1024);
         assert!(CLIENT_INDEX_MAX_BYTES <= 500 * 1024);
         assert!(GEO_INDEX_MAX_BYTES <= 50 * 1024);
-        assert!(ID_BUCKET_MAX_BYTES <= 500 * 1024);
+        assert!(ID_BUCKET_MAX_BYTES <= 1024 * 1024);
     }
 }
 
 #[test]
 fn bus_and_rail_scale_caps_have_expected_headroom() {
+    const OBSERVED_CHICAGO_GEO_STOPS_BYTES: usize = 2_401_891;
+    const OBSERVED_SBB_AGENCY_REPORT_BYTES: usize = 484_942;
+
     assert_eq!(REGION_SEARCH_MAX_BYTES, 8 * 1024 * 1024);
     const {
         assert!(FEED_ROUTES_MAX_BYTES >= 1024 * 1024);
         assert!(ENTITY_INDEX_MAX_BYTES >= 2 * 1024 * 1024);
+        assert!(GEO_STOPS_MAX_BYTES >= 4 * 1024 * 1024);
+        assert!(GEO_STOPS_MAX_BYTES > OBSERVED_CHICAGO_GEO_STOPS_BYTES);
+        assert!(AGENCY_REPORT_MAX_BYTES >= 1024 * 1024);
+        assert!(AGENCY_REPORT_MAX_BYTES > OBSERVED_SBB_AGENCY_REPORT_BYTES);
+        assert!(ID_BUCKET_MAX_BYTES >= 1024 * 1024);
     }
 }
 
