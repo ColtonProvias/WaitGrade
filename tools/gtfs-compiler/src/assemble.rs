@@ -91,12 +91,12 @@ pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
-pub use crate::assemble_output::{normalize_json_numbers, to_js_json_bytes};
 pub(crate) use crate::assemble_output::{
-    populate_non_featured_destination_counts, serialize_js_json_value,
-    write_agency_and_line_reports, write_json_checked, write_station_and_trip_snapshots,
-    JsonWriteStats,
+    build_region_generated_at_map, populate_non_featured_destination_counts,
+    resolve_global_generated_at, serialize_js_json_value, write_agency_and_line_reports,
+    write_json_checked, write_station_and_trip_snapshots, JsonWriteStats,
 };
+pub use crate::assemble_output::{normalize_json_numbers, to_js_json_bytes};
 
 fn keep_upper_token(tok_upper: &str) -> bool {
     matches!(
@@ -2790,18 +2790,7 @@ fn run_compile_staged(
             .then_with(|| js_locale_cmp(&a.slug, &b.slug))
     });
 
-    let mut max_rep_date = target_date.to_string();
-    for meta in feed_meta.values() {
-        for d in [
-            &meta.dates.weekday,
-            &meta.dates.saturday,
-            &meta.dates.sunday,
-        ] {
-            if d.as_str() > max_rep_date.as_str() {
-                max_rep_date = d.clone();
-            }
-        }
-    }
+    let generated_at = resolve_global_generated_at(&feed_meta, target_date);
 
     let stations_out: Vec<SiteIndexStationOut> = registry
         .iter()
@@ -2914,7 +2903,6 @@ fn run_compile_staged(
         })
         .collect();
 
-    let generated_at = format!("{max_rep_date}T00:00:00.000Z");
     let index = SiteIndexOut {
         generated_at: generated_at.clone(),
         spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
@@ -2926,6 +2914,9 @@ fn run_compile_staged(
     };
     let idx_bytes = to_js_json_bytes(&index)?;
     write_stats.write(out_root, "index.json", &idx_bytes, INDEX_JSON_MAX_BYTES)?;
+
+    let region_generated_at =
+        build_region_generated_at_map(&index.feed_meta, &index.stations, &generated_at);
 
     let mut featured_client_stations = Vec::<SiteIndexStationOut>::new();
     let mut region_search_stations = BTreeMap::<RegionId, Vec<SiteIndexStationOut>>::new();
@@ -2960,8 +2951,12 @@ fn run_compile_staged(
     let region_search_sizes = region_search_list
         .into_par_iter()
         .map(|(reg_id, search_rel, reg_stations)| {
+            let reg_gen = region_generated_at
+                .get(&reg_id)
+                .map(String::as_str)
+                .unwrap_or(&generated_at);
             let search_payload = RegionSearchFileOut {
-                generated_at: &generated_at,
+                generated_at: reg_gen,
                 spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
                 region: reg_id,
                 stations: reg_stations,
@@ -2980,6 +2975,7 @@ fn run_compile_staged(
     let loc_sizes = write_location_pages(
         &index.stations,
         &config.region_meta,
+        &index.feed_meta,
         &generated_at,
         out_root,
     )?;
@@ -3064,8 +3060,12 @@ fn run_compile_staged(
             let places_rel = format!("geo/{slug}.places.json");
             let stop_count = stops.len();
 
+            let reg_gen = region_generated_at
+                .get(*reg_id)
+                .map(String::as_str)
+                .unwrap_or(&generated_at);
             let stops_payload = GeoRegionStopsFileOut {
-                generated_at: &generated_at,
+                generated_at: reg_gen,
                 spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
                 region: (*reg_id).clone(),
                 stops,
@@ -3160,8 +3160,12 @@ fn run_compile_staged(
                     .then_with(|| a.key.cmp(&b.key))
                     .then_with(|| a.label.cmp(&b.label))
             });
+            let reg_gen = region_generated_at
+                .get(reg_id)
+                .map(String::as_str)
+                .unwrap_or(&generated_at);
             let places_payload = GeoRegionPlacesFileOut {
-                generated_at: &generated_at,
+                generated_at: reg_gen,
                 spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
                 region: reg_id.clone(),
                 places,

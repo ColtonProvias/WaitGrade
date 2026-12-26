@@ -10,17 +10,18 @@ use serde::Serialize;
 use waitgrade_core::transfer_policy::SPEC_VERSION;
 
 use crate::assemble::{js_locale_cmp, to_js_json_bytes, write_json_checked};
+use crate::assemble_output::resolve_location_generated_at;
 use crate::config::{slugify_station_name, RegionId, RegionMetaConfig};
-use crate::id_buckets::SiteIndexStationOut;
+use crate::id_buckets::{FeedMetaEntry, SiteIndexStationOut};
 
 pub const LOCATION_PAGE_MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_LOCATION_SERVICES: usize = 8;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct LocationPageOut<'a> {
+pub(crate) struct LocationPageOut {
     pub spec_version: &'static str,
-    pub generated_at: &'a str,
+    pub generated_at: String,
     pub location_slug: String,
     pub city: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -51,12 +52,14 @@ pub(crate) fn project_client_station(st: &SiteIndexStationOut) -> SiteIndexStati
     client_st
 }
 
-/// Builds deterministic per-location JSON payloads keyed by non-empty `city_slug`.
-pub(crate) fn build_location_pages<'a>(
+/// Builds deterministic per-location JSON payloads keyed by non-empty `city_slug`,
+/// deriving each location's `generated_at` from its constituent feeds' `rep_dates`.
+pub(crate) fn build_location_pages(
     stations: &[SiteIndexStationOut],
     region_meta: &IndexMap<RegionId, RegionMetaConfig>,
-    generated_at: &'a str,
-) -> BTreeMap<String, LocationPageOut<'a>> {
+    feed_meta: &BTreeMap<String, FeedMetaEntry>,
+    fallback_generated_at: &str,
+) -> BTreeMap<String, LocationPageOut> {
     let mut by_city_slug = BTreeMap::<String, Vec<SiteIndexStationOut>>::new();
     for st in stations {
         let slug = st.city_slug.trim();
@@ -105,6 +108,9 @@ pub(crate) fn build_location_pages<'a>(
             }
         }
 
+        let generated_at =
+            resolve_location_generated_at(&loc_stations, feed_meta, fallback_generated_at);
+
         out.insert(
             location_slug.clone(),
             LocationPageOut {
@@ -127,11 +133,12 @@ pub(crate) fn build_location_pages<'a>(
 pub(crate) fn write_location_pages(
     stations: &[SiteIndexStationOut],
     region_meta: &IndexMap<RegionId, RegionMetaConfig>,
-    generated_at: &str,
+    feed_meta: &BTreeMap<String, FeedMetaEntry>,
+    fallback_generated_at: &str,
     out_root: &Path,
 ) -> Result<Vec<usize>, String> {
-    let pages = build_location_pages(stations, region_meta, generated_at);
-    let entries: Vec<(&String, &LocationPageOut<'_>)> = pages.iter().collect();
+    let pages = build_location_pages(stations, region_meta, feed_meta, fallback_generated_at);
+    let entries: Vec<(&String, &LocationPageOut)> = pages.iter().collect();
     entries
         .par_iter()
         .map(|(locode, payload)| {
@@ -258,7 +265,46 @@ mod tests {
             ),
         ];
 
-        let pages = build_location_pages(&stations, &region_meta, "2026-12-09T00:00:00.000Z");
+        let mut feed_meta = BTreeMap::new();
+        feed_meta.insert(
+            "caltrain".to_string(),
+            FeedMetaEntry {
+                name: "Caltrain".to_string(),
+                dates: waitgrade_core::types::ServiceDates {
+                    weekday: "2026-12-10".to_string(),
+                    saturday: "2026-12-12".to_string(),
+                    sunday: "2026-12-13".to_string(),
+                },
+                stop_count: 30,
+                trip_count: 100,
+                region: Some(RegionId::parse("bay-area").unwrap()),
+                mode: Some(ModeCode::Rail),
+                agency_name: None,
+                source_url: None,
+                agency_url: None,
+                terms_url: None,
+                license_name: None,
+                attribution_text: None,
+                license: None,
+                attribution: None,
+                required_disclaimer: None,
+                host_provider: None,
+                public_comment_url: None,
+                public_comment_label: None,
+                rider_advocacy_url: None,
+                rider_advocacy_label: None,
+                feed_kind: None,
+            },
+        );
+        let mut stations = stations;
+        stations[4].feeds = vec!["curated".to_string()];
+
+        let pages = build_location_pages(
+            &stations,
+            &region_meta,
+            &feed_meta,
+            "2026-12-25T00:00:00.000Z",
+        );
         assert_eq!(pages.len(), 2);
         assert!(pages.contains_key("ussfo"));
         assert!(pages.contains_key("gblon"));
@@ -267,6 +313,7 @@ mod tests {
         assert!(!pages.contains_key("united-states"));
 
         let sf = &pages["ussfo"];
+        assert_eq!(sf.generated_at, "2026-12-13T00:00:00.000Z");
         assert_eq!(sf.location_slug, "ussfo");
         assert_eq!(sf.city, "San Francisco, CA");
         assert_eq!(
@@ -295,6 +342,7 @@ mod tests {
         );
 
         let lon = &pages["gblon"];
+        assert_eq!(lon.generated_at, "2026-12-25T00:00:00.000Z");
         assert_eq!(lon.primary_region_label.as_deref(), Some("London"));
         assert_eq!(lon.service_list, vec!["Tube", "Thameslink"]);
     }

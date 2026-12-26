@@ -1869,6 +1869,7 @@ pub fn build_schedule_shard_with_options(
 mod tests {
     use super::*;
     use crate::config::RouteBrandingRule;
+    use std::io::Cursor;
 
     #[test]
     fn directional_platform_display_and_merge_normalization() {

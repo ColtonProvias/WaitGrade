@@ -12,6 +12,8 @@ use waitgrade_core::shard_io::LoadedShard;
 use waitgrade_core::types::{FeedScheduleShard, StationHubSnapshot, TripSnapshot};
 
 use crate::assemble::RegistryEntry;
+use crate::config::RegionId;
+use crate::id_buckets::{FeedMetaEntry, SiteIndexStationOut};
 use crate::snapshot_caps::{
     AGENCY_REPORT_MAX_BYTES, LINE_REPORT_MAX_BYTES, STATION_SNAPSHOT_MAX_BYTES,
     TRIP_SNAPSHOT_MAX_BYTES,
@@ -255,4 +257,236 @@ pub(crate) fn write_agency_and_line_reports(
         .collect::<Result<Vec<usize>, String>>()?;
     write_stats.record_all(&line_sizes);
     Ok(())
+}
+
+/// Returns the latest non-empty representative ISO date (`YYYY-MM-DD`) for a feed.
+pub(crate) fn feed_max_rep_date(meta: &FeedMetaEntry) -> Option<&str> {
+    [
+        meta.dates.weekday.as_str(),
+        meta.dates.saturday.as_str(),
+        meta.dates.sunday.as_str(),
+    ]
+    .into_iter()
+    .filter(|d| !d.is_empty())
+    .max()
+}
+
+fn format_rep_date_iso(rep_date: &str) -> String {
+    format!("{rep_date}T00:00:00.000Z")
+}
+
+/// Derives global `generatedAt` from constituent feed `rep_dates`, falling back to
+/// `target_date` only when no feed representative dates are available.
+pub(crate) fn resolve_global_generated_at(
+    feed_meta: &BTreeMap<String, FeedMetaEntry>,
+    target_date: &str,
+) -> String {
+    let max_date = feed_meta
+        .values()
+        .filter_map(feed_max_rep_date)
+        .max()
+        .unwrap_or(target_date);
+    format_rep_date_iso(max_date)
+}
+
+/// Builds a map of `RegionId -> generatedAt` derived strictly from each region's
+/// constituent feeds' `rep_dates`, so single-feed updates do not churn unrelated
+/// `regions/*.search.json` or `geo/*` files.
+pub(crate) fn build_region_generated_at_map(
+    feed_meta: &BTreeMap<String, FeedMetaEntry>,
+    stations: &[SiteIndexStationOut],
+    fallback_generated_at: &str,
+) -> BTreeMap<RegionId, String> {
+    let mut max_by_region = BTreeMap::<RegionId, &str>::new();
+    for meta in feed_meta.values() {
+        let (Some(reg), Some(d)) = (meta.region.as_ref(), feed_max_rep_date(meta)) else {
+            continue;
+        };
+        max_by_region
+            .entry(reg.clone())
+            .and_modify(|cur| {
+                if d > *cur {
+                    *cur = d;
+                }
+            })
+            .or_insert(d);
+    }
+
+    let mut fallback_station_dates = BTreeMap::<RegionId, &str>::new();
+    for st in stations {
+        let reg = st.region.clone().unwrap_or_else(RegionId::national);
+        if max_by_region.contains_key(&reg) {
+            continue;
+        }
+        for fid in &st.feeds {
+            if let Some(d) = feed_meta.get(fid).and_then(feed_max_rep_date) {
+                fallback_station_dates
+                    .entry(reg.clone())
+                    .and_modify(|cur| {
+                        if d > *cur {
+                            *cur = d;
+                        }
+                    })
+                    .or_insert(d);
+            }
+        }
+    }
+
+    let mut out = BTreeMap::<RegionId, String>::new();
+    for (reg, d) in max_by_region {
+        out.insert(reg, format_rep_date_iso(d));
+    }
+    for (reg, d) in fallback_station_dates {
+        out.entry(reg).or_insert_with(|| format_rep_date_iso(d));
+    }
+    for st in stations {
+        let reg = st.region.clone().unwrap_or_else(RegionId::national);
+        out.entry(reg)
+            .or_insert_with(|| fallback_generated_at.to_string());
+    }
+    out
+}
+
+/// Derives a location page's `generatedAt` from the constituent feeds serving its
+/// stations, falling back to `fallback_generated_at` only if no feed `rep_dates` exist.
+pub(crate) fn resolve_location_generated_at(
+    loc_stations: &[SiteIndexStationOut],
+    feed_meta: &BTreeMap<String, FeedMetaEntry>,
+    fallback_generated_at: &str,
+) -> String {
+    let mut max_date: Option<&str> = None;
+    for st in loc_stations {
+        for fid in &st.feeds {
+            if let Some(d) = feed_meta.get(fid).and_then(feed_max_rep_date) {
+                if max_date.is_none_or(|cur| d > cur) {
+                    max_date = Some(d);
+                }
+            }
+        }
+    }
+    max_date
+        .map(format_rep_date_iso)
+        .unwrap_or_else(|| fallback_generated_at.to_string())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use waitgrade_core::types::{ModeCode, ServiceDates, SourceKind};
+
+    fn make_feed_meta(region: &str, wd: &str, sat: &str, sun: &str) -> FeedMetaEntry {
+        FeedMetaEntry {
+            name: region.to_string(),
+            dates: ServiceDates {
+                weekday: wd.to_string(),
+                saturday: sat.to_string(),
+                sunday: sun.to_string(),
+            },
+            stop_count: 10,
+            trip_count: 100,
+            region: Some(RegionId::parse(region).unwrap()),
+            mode: Some(ModeCode::Rail),
+            agency_name: None,
+            source_url: None,
+            agency_url: None,
+            terms_url: None,
+            license_name: None,
+            attribution_text: None,
+            license: None,
+            attribution: None,
+            required_disclaimer: None,
+            host_provider: None,
+            public_comment_url: None,
+            public_comment_label: None,
+            rider_advocacy_url: None,
+            rider_advocacy_label: None,
+            feed_kind: None,
+        }
+    }
+
+    fn make_station(slug: &str, region: &str, feeds: &[&str]) -> SiteIndexStationOut {
+        SiteIndexStationOut {
+            id: None,
+            code: slug.to_ascii_uppercase(),
+            slug: slug.to_string(),
+            name: slug.to_string(),
+            city: slug.to_string(),
+            city_slug: slug.to_string(),
+            location: slug.to_string(),
+            region: Some(RegionId::parse(region).unwrap()),
+            services: Vec::new(),
+            source_kind: SourceKind::Gtfs,
+            modes: vec![ModeCode::Rail],
+            destination_count: 1,
+            weekday_trips: 10,
+            weekend_trips: 10,
+            feeds: feeds.iter().map(|s| (*s).to_string()).collect(),
+            feed_stops: None,
+            aliases: None,
+            is_featured: false,
+            wd_grade: None,
+            we_grade: None,
+        }
+    }
+
+    #[test]
+    fn region_and_location_generated_at_isolate_single_feed_updates() {
+        let mut feed_meta = BTreeMap::new();
+        feed_meta.insert(
+            "caltrain".to_string(),
+            make_feed_meta("bay-area", "2026-12-10", "2026-12-12", "2026-12-13"),
+        );
+        feed_meta.insert(
+            "ttc".to_string(),
+            make_feed_meta("toronto", "2027-01-15", "2027-01-16", "2027-01-17"),
+        );
+
+        let sf = make_station("ussfo-sf", "bay-area", &["caltrain"]);
+        let tor = make_station("cator-un", "toronto", &["ttc"]);
+        let cur = make_station("jptyo-tyo", "japan", &["curated"]);
+        let stations = vec![sf.clone(), tor.clone(), cur.clone()];
+
+        // Even when target_date advances under --auto-date, global & per-region timestamps
+        // follow actual constituent feed rep_dates (no churn for untouched regions).
+        let global_a = resolve_global_generated_at(&feed_meta, "2026-12-09");
+        let global_b = resolve_global_generated_at(&feed_meta, "2027-02-01");
+        assert_eq!(global_a, "2027-01-17T00:00:00.000Z");
+        assert_eq!(global_b, "2027-01-17T00:00:00.000Z");
+
+        let reg_map = build_region_generated_at_map(&feed_meta, &stations, &global_a);
+        assert_eq!(
+            reg_map[&RegionId::parse("bay-area").unwrap()],
+            "2026-12-13T00:00:00.000Z"
+        );
+        assert_eq!(
+            reg_map[&RegionId::parse("toronto").unwrap()],
+            "2027-01-17T00:00:00.000Z"
+        );
+        // Curated-only region with no constituent feed rep_dates falls back cleanly.
+        assert_eq!(
+            reg_map[&RegionId::parse("japan").unwrap()],
+            "2027-01-17T00:00:00.000Z"
+        );
+
+        assert_eq!(
+            resolve_location_generated_at(&[sf], &feed_meta, &global_a),
+            "2026-12-13T00:00:00.000Z"
+        );
+        assert_eq!(
+            resolve_location_generated_at(&[tor], &feed_meta, &global_a),
+            "2027-01-17T00:00:00.000Z"
+        );
+        assert_eq!(
+            resolve_location_generated_at(&[cur], &feed_meta, &global_a),
+            "2027-01-17T00:00:00.000Z"
+        );
+
+        // Empty feed_meta falls back cleanly to target_date.
+        let empty = BTreeMap::new();
+        assert_eq!(
+            resolve_global_generated_at(&empty, "2026-12-09"),
+            "2026-12-09T00:00:00.000Z"
+        );
+    }
 }
