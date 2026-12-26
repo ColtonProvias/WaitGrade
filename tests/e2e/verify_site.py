@@ -24,6 +24,7 @@ import time
 from http_keepalive_client import KeepAliveHttpClient
 from playwright import sync_api
 from verify_entity_routes import verify_entity_routes
+from verify_stations_api import assert_api_only_station_listed
 from verify_stations_api import verify_paginated_stations_api
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -3368,7 +3369,7 @@ def verify_wave9_near_and_seo(
     orig_input.click()
     with lazy_page.expect_response(
         lambda r: "/api/v1/stations" in r.url and r.status == 200
-    ):
+    ) as api_info:
         orig_input.fill("Broadway")
     lazy_page.wait_for_selector(
         "#lookup-origin-list button[role='option']", timeout=10000
@@ -3385,6 +3386,7 @@ def verify_wave9_near_and_seo(
         ).count()
         >= 1
     ), "Expected non-featured 'Broadway' from bounded station search API"
+    assert_api_only_station_listed(lazy_page, base_url, api_info.value.json())
     lazy_ctx.close()
 
     # 2. Unified Station or place tab, lazy geo/index, GPS denial, submit
