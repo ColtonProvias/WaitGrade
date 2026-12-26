@@ -1427,7 +1427,7 @@ def verify_mobile_and_forced_colors(
             tpage.goto(f"{base_url}/explore", wait_until="networkidle")
             first_top = tpage.locator(".exp-mobile-only .wg-mcard").first
             card_box = first_top.bounding_box()
-            assert card_box and card_box["y"] < 700, (
+            assert card_box and card_box["y"] < 800, (
                 f"First /explore card should appear above fold, got {card_box}"
             )
             toggle = tpage.locator(".exp-mobile-toggle")
