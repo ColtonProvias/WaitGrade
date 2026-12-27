@@ -13,6 +13,8 @@ export interface FeedStateEntry {
   compiledAt?: string;
   status?: 'ok' | 'error';
   consecutiveFailures?: number;
+  quarantined?: boolean;
+  quarantineReason?: string;
 }
 
 /** Root structure persisted at `v1/feed-state.json` and `.cache/feeds/feed-state.json`. */

@@ -301,6 +301,7 @@ fn apac_cjk_homophones_and_multi_operator_complex_preserve_distinct_ids() {
         CompileRegistryOptions {
             registry_bin: Some(&reg_bin),
             update_registry: true,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("compile APAC v1");
@@ -328,6 +329,7 @@ fn apac_cjk_homophones_and_multi_operator_complex_preserve_distinct_ids() {
         CompileRegistryOptions {
             registry_bin: Some(&reg_bin),
             update_registry: true,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("compile APAC v2");

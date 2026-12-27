@@ -421,6 +421,7 @@ fn rstar_500m_bus_cap_regional_split_locations_postal_and_rayon_determinism() {
                 CompileRegistryOptions {
                     registry_bin: Some(&reg_bin),
                     update_registry: update_reg,
+                    ..CompileRegistryOptions::default()
                 },
             )
             .expect("compile shards");

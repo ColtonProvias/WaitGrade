@@ -14,10 +14,13 @@ use waitgrade_core::types::{
     ModeCode, ServiceDates,
 };
 
-use crate::calendar::{
-    dow_sun0, format_iso_days, format_ymd_days, parse_gtfs_ymd_days, parse_iso_days, today_utc_days,
-};
 use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig, FrequentBusConfig};
+use crate::gtfs_ingest::{
+    active_services_on_day, candidate_bus_excluded_routes, compute_calendar_end_date,
+    count_upcoming_weekday_trips, parse_optional_frequencies, pick_rep_dates,
+    stream_and_normalize_stop_times, trip_expanded_count,
+};
+use crate::gtfs_transfers::{expand_trip_departure_secs, FrequencyWindow};
 use crate::timezone::{
     iana_to_standard_offset_min, parse_agency_timezone_csv, resolve_feed_tz_offset_min,
     resolve_stop_tz_offset_min,
@@ -284,9 +287,26 @@ pub fn route_type_to_mode(route_type: &str, fallback: ModeCode) -> ModeCode {
     }
 }
 
-use crate::gtfs_csv::{
-    col_at, parse_calendar_csv, parse_calendar_dates_csv, read_csv_reader_cols, read_csv_table_cols,
-};
+use crate::gtfs_csv::{col_at, parse_calendar_csv, parse_calendar_dates_csv, read_csv_table_cols};
+
+/// Options controlling GTFS ZIP parsing, multi-timezone handling, and optional 2-pass
+/// pruning to a target representative date.
+#[derive(Clone, Copy, Debug)]
+pub struct GtfsParseOptions<'a> {
+    pub is_multi_timezone: bool,
+    pub target_iso_date: Option<&'a str>,
+    pub limits: crate::gtfs_zip::GtfsZipLimits,
+}
+
+impl Default for GtfsParseOptions<'_> {
+    fn default() -> Self {
+        Self {
+            is_multi_timezone: false,
+            target_iso_date: None,
+            limits: crate::gtfs_zip::DEFAULT_GTFS_ZIP_LIMITS,
+        }
+    }
+}
 
 pub struct GtfsFeed {
     pub name: String,
@@ -299,9 +319,13 @@ pub struct GtfsFeed {
     pub trips: IndexMap<String, TripMeta>,
     pub trip_stops: IndexMap<String, Vec<TripStopTuple>>,
     pub transfers: Vec<TransferRule>,
+    pub frequencies: HashMap<String, Vec<FrequencyWindow>>,
     pub calendar: Vec<CalendarRow>,
     pub calendar_dates: IndexMap<String, Vec<CalendarDateEx>>,
     pub agency_timezone: Option<String>,
+    cached_calendar_end_date: Option<String>,
+    preselected_rep_dates: Option<RepresentativeDatesMap>,
+    upcoming_weekday_trips: Option<usize>,
 }
 
 impl GtfsFeed {
@@ -350,6 +374,44 @@ impl GtfsFeed {
         is_multi_timezone: bool,
         limits: crate::gtfs_zip::GtfsZipLimits,
     ) -> Result<Self, String> {
+        Self::from_zip_bytes_with_parse_options(
+            name,
+            zip_bytes,
+            filter,
+            GtfsParseOptions {
+                is_multi_timezone,
+                target_iso_date: None,
+                limits,
+            },
+        )
+    }
+
+    pub fn from_zip_bytes_for_date(
+        name: &str,
+        zip_bytes: &[u8],
+        filter: &RouteFilter,
+        is_multi_timezone: bool,
+        target_iso_date: &str,
+    ) -> Result<Self, String> {
+        Self::from_zip_bytes_with_parse_options(
+            name,
+            zip_bytes,
+            filter,
+            GtfsParseOptions {
+                is_multi_timezone,
+                target_iso_date: Some(target_iso_date),
+                limits: crate::gtfs_zip::DEFAULT_GTFS_ZIP_LIMITS,
+            },
+        )
+    }
+
+    pub fn from_zip_bytes_with_parse_options(
+        name: &str,
+        zip_bytes: &[u8],
+        filter: &RouteFilter,
+        opts: GtfsParseOptions<'_>,
+    ) -> Result<Self, String> {
+        let is_multi_timezone = opts.is_multi_timezone;
         let rail_only = filter.rail_only;
         let exclude_route_types: HashSet<String> = match &filter.exclude_route_types {
             Some(set) => set.clone(),
@@ -357,7 +419,8 @@ impl GtfsFeed {
             None => HashSet::new(),
         };
 
-        let mut files = crate::gtfs_zip::GtfsZipTables::open_with_limits(name, zip_bytes, limits)?;
+        let mut files =
+            crate::gtfs_zip::GtfsZipTables::open_with_limits(name, zip_bytes, opts.limits)?;
 
         let mut routes = IndexMap::new();
         read_csv_table_cols(
@@ -511,138 +574,55 @@ impl GtfsFeed {
 
         let calendar = parse_calendar_csv(files.get("calendar.txt"))?;
         let calendar_dates = parse_calendar_dates_csv(files.get("calendar_dates.txt"))?;
-
         let agency_timezone = parse_agency_timezone_csv(files.get("agency.txt"))?;
         let transfers =
             crate::gtfs_transfers::parse_transfer_rules_csv(files.get("transfers.txt"))?;
+        let mut frequencies = parse_optional_frequencies(files.get("frequencies.txt"))?;
+        let location_group_ids =
+            crate::gtfs_flex::parse_location_group_ids_csv(files.get("location_groups.txt"))?;
+        // Compute before Pass-2 trips.retain(...) so future scheduled services outside the
+        // representative date window are not lost when pruning off-date trips.
+        let cached_calendar_end_date =
+            compute_calendar_end_date(&calendar, &calendar_dates, &trips);
         files.clear_buffered();
 
-        let mut trip_stops: IndexMap<String, Vec<TripStopTuple>> =
-            IndexMap::with_capacity(trips.len());
-        files.stream_stop_times(|reader| {
-            read_csv_reader_cols(
-                reader,
-                [
-                    "trip_id",
-                    "arrival_time",
-                    "departure_time",
-                    "stop_id",
-                    "stop_sequence",
-                    "pickup_type",
-                    "drop_off_type",
-                    "shape_dist_traveled",
-                ],
-                |rec, &[i_trip, i_arr, i_dep, i_stop, i_seq, i_pickup, i_dropoff, i_dist]| {
-                    let trip_id = col_at(rec, i_trip);
-                    if !trips.contains_key(trip_id) {
-                        return;
-                    }
-                    let mut arr = parse_gtfs_time(col_at(rec, i_arr));
-                    let mut dep = parse_gtfs_time(col_at(rec, i_dep));
-                    if arr.is_none() {
-                        arr = dep;
-                    }
-                    if dep.is_none() {
-                        dep = arr;
-                    }
-                    let has_time = arr.is_some() && dep.is_some();
-                    let raw_stop_id = col_at(rec, i_stop).to_string();
-                    let canon_id = stop_to_canon
-                        .get(&raw_stop_id)
-                        .cloned()
-                        .unwrap_or_else(|| raw_stop_id.clone());
-                    let seq = col_at(rec, i_seq).parse::<i64>().unwrap_or(0);
-                    let pickup_type = u8::from(col_at(rec, i_pickup) == "1");
-                    let drop_off_type = u8::from(col_at(rec, i_dropoff) == "1");
-                    let shape_dist = col_at(rec, i_dist)
-                        .parse::<f64>()
-                        .ok()
-                        .filter(|v| v.is_finite());
-                    let tuple = TripStopTuple {
-                        seq,
-                        canon_id,
-                        arr_min: arr.unwrap_or(f64::NAN),
-                        dep_min: dep.unwrap_or(f64::NAN),
-                        raw_stop_id,
-                        pickup_type,
-                        drop_off_type,
-                        has_time,
-                        shape_dist,
-                    };
-                    if let Some(list) = trip_stops.get_mut(trip_id) {
-                        list.push(tuple);
-                    } else {
-                        trip_stops.insert(trip_id.to_string(), vec![tuple]);
-                    }
-                },
-            )
-        })?;
-
-        trip_stops.retain(|_, list| {
-            list.sort_by_key(|s| s.seq);
-            let first_timed = list.iter().position(|s| s.has_time);
-            let last_timed = list.iter().rposition(|s| s.has_time);
-            let (Some(first), Some(last)) = (first_timed, last_timed) else {
-                return false;
+        let (preselected_rep_dates, upcoming_weekday_trips) =
+            if let Some(target_date) = opts.target_iso_date {
+                let excluded = candidate_bus_excluded_routes(&routes, &trips, filter);
+                let upcoming = count_upcoming_weekday_trips(
+                    &calendar,
+                    &calendar_dates,
+                    &trips,
+                    &frequencies,
+                    target_date,
+                    &excluded,
+                );
+                let rep = pick_rep_dates(
+                    &calendar,
+                    &calendar_dates,
+                    &trips,
+                    &frequencies,
+                    target_date,
+                    &excluded,
+                );
+                let mut active_svcs = HashSet::new();
+                active_svcs.extend(rep.weekday.services.iter().map(String::as_str));
+                active_svcs.extend(rep.saturday.services.iter().map(String::as_str));
+                active_svcs.extend(rep.sunday.services.iter().map(String::as_str));
+                trips.retain(|_, t| active_svcs.contains(t.service_id.as_str()));
+                frequencies.retain(|tid, _| trips.contains_key(tid));
+                (Some(rep), Some(upcoming))
+            } else {
+                (None, None)
             };
-            if first == last {
-                return false;
-            }
-            if first > 0 || last + 1 < list.len() {
-                let slice = list[first..=last].to_vec();
-                *list = slice;
-            }
-            let mut anchor = 0usize;
-            while anchor + 1 < list.len() {
-                let mut next = anchor + 1;
-                while next < list.len() && !list[next].has_time {
-                    next += 1;
-                }
-                if next - anchor > 1 && next < list.len() {
-                    let t_start = list[anchor].dep_min;
-                    let t_end = list[next].arr_min;
-                    let mut use_shape = true;
-                    let mut prev_dist = match list[anchor].shape_dist {
-                        Some(d) => d,
-                        None => {
-                            use_shape = false;
-                            0.0
-                        }
-                    };
-                    if use_shape {
-                        for st in &list[(anchor + 1)..=next] {
-                            if let Some(d) = st.shape_dist {
-                                if d < prev_dist {
-                                    use_shape = false;
-                                    break;
-                                }
-                                prev_dist = d;
-                            } else {
-                                use_shape = false;
-                                break;
-                            }
-                        }
-                    }
-                    let d_start = list[anchor].shape_dist.unwrap_or(0.0);
-                    let d_end = list[next].shape_dist.unwrap_or(0.0);
-                    let dist_span = d_end - d_start;
-                    let idx_span = (next - anchor) as f64;
-                    for (offset, item) in list[(anchor + 1)..next].iter_mut().enumerate() {
-                        let frac = if use_shape && dist_span > 1e-6 {
-                            (item.shape_dist.unwrap_or(d_start) - d_start) / dist_span
-                        } else {
-                            (offset + 1) as f64 / idx_span
-                        };
-                        let interp = t_start + frac * (t_end - t_start);
-                        item.arr_min = interp;
-                        item.dep_min = interp;
-                        item.has_time = true;
-                    }
-                }
-                anchor = next;
-            }
-            true
-        });
+
+        let trip_stops = stream_and_normalize_stop_times(
+            &mut files,
+            &mut trips,
+            &mut frequencies,
+            &stop_to_canon,
+            &location_group_ids,
+        )?;
 
         Ok(Self {
             name: name.to_string(),
@@ -655,34 +635,47 @@ impl GtfsFeed {
             trips,
             trip_stops,
             transfers,
+            frequencies,
             calendar,
             calendar_dates,
             agency_timezone,
+            cached_calendar_end_date,
+            preselected_rep_dates,
+            upcoming_weekday_trips,
         })
     }
 
+    pub fn expanded_trip_count(&self, trip_id: &str) -> usize {
+        trip_expanded_count(&self.frequencies, trip_id)
+    }
+
+    pub fn preselected_rep_dates(&self) -> Option<&RepresentativeDatesMap> {
+        self.preselected_rep_dates.as_ref()
+    }
+
+    /// Returns whether upcoming weekday service exists in the 90-day window.
+    /// Intentionally returns the parse-time pre-pruning count when cached (ignoring
+    /// `target_iso_date` and `excluded_routes`) so Pass-2 pruning cannot hide active service.
+    pub fn has_upcoming_weekday_service(
+        &self,
+        target_iso_date: &str,
+        excluded_routes: &HashSet<&str>,
+    ) -> bool {
+        if let Some(count) = self.upcoming_weekday_trips {
+            return count > 0;
+        }
+        count_upcoming_weekday_trips(
+            &self.calendar,
+            &self.calendar_dates,
+            &self.trips,
+            &self.frequencies,
+            target_iso_date,
+            excluded_routes,
+        ) > 0
+    }
+
     pub fn active_services_on_days(&self, days: i64) -> HashSet<String> {
-        let ds = format_ymd_days(days);
-        let dow = dow_sun0(days);
-        let mut active = HashSet::new();
-        for row in &self.calendar {
-            if row.start_date.as_str() <= ds.as_str()
-                && ds.as_str() <= row.end_date.as_str()
-                && row.days[dow]
-            {
-                active.insert(row.service_id.clone());
-            }
-        }
-        if let Some(ex_list) = self.calendar_dates.get(&ds) {
-            for ex in ex_list {
-                if ex.exception_type == "1" {
-                    active.insert(ex.service_id.clone());
-                } else if ex.exception_type == "2" {
-                    active.remove(&ex.service_id);
-                }
-            }
-        }
-        active
+        active_services_on_day(&self.calendar, &self.calendar_dates, days)
     }
 
     pub fn pick_representative_dates(&self, target_iso_date: &str) -> RepresentativeDatesMap {
@@ -694,229 +687,22 @@ impl GtfsFeed {
         target_iso_date: &str,
         excluded_routes: &HashSet<&str>,
     ) -> RepresentativeDatesMap {
-        let target_days = parse_iso_days(target_iso_date).unwrap_or_else(today_utc_days);
-        let mut all_days = Vec::new();
-        for row in &self.calendar {
-            if row.start_date.len() == 8 {
-                if let Some(d) = parse_gtfs_ymd_days(&row.start_date) {
-                    all_days.push(d);
-                }
-            }
-            if row.end_date.len() == 8 {
-                if let Some(d) = parse_gtfs_ymd_days(&row.end_date) {
-                    all_days.push(d);
-                }
-            }
-        }
-        for ds in self.calendar_dates.keys() {
-            if ds.len() == 8 {
-                if let Some(d) = parse_gtfs_ymd_days(ds) {
-                    all_days.push(d);
-                }
-            }
-        }
-        if all_days.is_empty() {
-            return RepresentativeDatesMap {
-                weekday: RepresentativeDayInfo {
-                    date: target_iso_date.to_string(),
-                    trip_count: 0,
-                    services: HashSet::new(),
-                },
-                saturday: RepresentativeDayInfo {
-                    date: target_iso_date.to_string(),
-                    trip_count: 0,
-                    services: HashSet::new(),
-                },
-                sunday: RepresentativeDayInfo {
-                    date: target_iso_date.to_string(),
-                    trip_count: 0,
-                    services: HashSet::new(),
-                },
-            };
-        }
-
-        let min_all = all_days.iter().copied().min().unwrap_or(target_days);
-        let max_all = all_days.iter().copied().max().unwrap_or(target_days);
-        let mut min_d = min_all.max(target_days - 45);
-        let mut max_d = max_all.min(target_days + 90);
-        if min_d > max_d {
-            min_d = min_all.max(max_all - 90);
-            max_d = max_all;
-        }
-
-        let mut trips_per_svc = HashMap::<&str, usize>::new();
-        for t in self.trips.values() {
-            if !excluded_routes.contains(t.route_id.as_str()) {
-                *trips_per_svc.entry(t.service_id.as_str()).or_insert(0) += 1;
-            }
-        }
-
-        struct BucketItem {
-            days: i64,
-            trip_count: usize,
-            services: HashSet<String>,
-        }
-        let mut wd_items = Vec::new();
-        let mut sat_items = Vec::new();
-        let mut sun_items = Vec::new();
-
-        for cur in min_d..=max_d {
-            let bucket = match dow_sun0(cur) {
-                3 => &mut wd_items,
-                6 => &mut sat_items,
-                0 => &mut sun_items,
-                _ => continue,
-            };
-            let svcs = self.active_services_on_days(cur);
-            let mut cnt = 0usize;
-            for s in &svcs {
-                cnt += trips_per_svc.get(s.as_str()).copied().unwrap_or(0);
-            }
-            if cnt > 0 {
-                bucket.push(BucketItem {
-                    days: cur,
-                    trip_count: cnt,
-                    services: svcs,
-                });
-            }
-        }
-
-        if wd_items.is_empty() {
-            for fallback_dow in [2, 4, 1, 5] {
-                for cur in min_d..=max_d {
-                    if dow_sun0(cur) != fallback_dow {
-                        continue;
-                    }
-                    let svcs = self.active_services_on_days(cur);
-                    let mut cnt = 0usize;
-                    for s in &svcs {
-                        cnt += trips_per_svc.get(s.as_str()).copied().unwrap_or(0);
-                    }
-                    if cnt > 0 {
-                        wd_items.push(BucketItem {
-                            days: cur,
-                            trip_count: cnt,
-                            services: svcs,
-                        });
-                    }
-                }
-                if !wd_items.is_empty() {
-                    break;
-                }
-            }
-        }
-
-        let pick_bucket = |items: &[BucketItem]| -> RepresentativeDayInfo {
-            if items.is_empty() {
-                return RepresentativeDayInfo {
-                    date: format_iso_days(target_days),
-                    trip_count: 0,
-                    services: HashSet::new(),
-                };
-            }
-            let mut sorted_counts: Vec<usize> = items.iter().map(|i| i.trip_count).collect();
-            sorted_counts.sort_unstable();
-            let ref_cnt = sorted_counts[((sorted_counts.len() - 1) * 3) / 4];
-            let eligible: Vec<&BucketItem> = items
-                .iter()
-                .filter(|i| i.trip_count * 4 >= ref_cnt * 3)
-                .collect();
-            let pool: Vec<&BucketItem> = if eligible.is_empty() {
-                items.iter().collect()
-            } else {
-                eligible
-            };
-
-            let mut freq = HashMap::<usize, usize>::new();
-            for item in &pool {
-                *freq.entry(item.trip_count).or_insert(0) += 1;
-            }
-            let mut modal_cnt = pool[0].trip_count;
-            let mut best_freq = 0usize;
-            for (cnt, f) in freq {
-                if f > best_freq || (f == best_freq && cnt > modal_cnt) {
-                    best_freq = f;
-                    modal_cnt = cnt;
-                }
-            }
-            let mut best: Option<&BucketItem> = None;
-            let mut best_diff = i64::MAX;
-            for &item in pool.iter().filter(|x| x.trip_count == modal_cnt) {
-                let diff = (item.days - target_days).abs();
-                if best.is_none() || diff < best_diff {
-                    best = Some(item);
-                    best_diff = diff;
-                }
-            }
-            let Some(chosen) = best else {
-                return RepresentativeDayInfo {
-                    date: target_iso_date.to_string(),
-                    trip_count: 0,
-                    services: HashSet::new(),
-                };
-            };
-            RepresentativeDayInfo {
-                date: format_iso_days(chosen.days),
-                trip_count: chosen.trip_count,
-                services: chosen.services.clone(),
-            }
-        };
-
-        RepresentativeDatesMap {
-            weekday: pick_bucket(&wd_items),
-            saturday: pick_bucket(&sat_items),
-            sunday: pick_bucket(&sun_items),
-        }
+        pick_rep_dates(
+            &self.calendar,
+            &self.calendar_dates,
+            &self.trips,
+            &self.frequencies,
+            target_iso_date,
+            excluded_routes,
+        )
     }
 
     /// Returns the latest scheduled service date (`YYYY-MM-DD`) from `calendar.txt` and
     /// `calendar_dates.txt` (`exception_type == "1"`), preferring services used by retained trips.
     pub fn calendar_end_date(&self) -> Option<String> {
-        let used_services: HashSet<&str> =
-            self.trips.values().map(|t| t.service_id.as_str()).collect();
-
-        let compute_max = |filter_used: bool| -> Option<i64> {
-            let mut max_day: Option<i64> = None;
-            let mut push_day = |d: i64| {
-                max_day = Some(match max_day {
-                    Some(prev) => prev.max(d),
-                    None => d,
-                });
-            };
-            for row in &self.calendar {
-                if filter_used && !used_services.contains(row.service_id.as_str()) {
-                    continue;
-                }
-                if row.end_date.len() == 8 {
-                    if let Some(d) = parse_gtfs_ymd_days(&row.end_date) {
-                        push_day(d);
-                    }
-                }
-            }
-            for (ds, ex_list) in &self.calendar_dates {
-                if ds.len() != 8 {
-                    continue;
-                }
-                let Some(d) = parse_gtfs_ymd_days(ds) else {
-                    continue;
-                };
-                for ex in ex_list {
-                    if ex.exception_type != "1" {
-                        continue;
-                    }
-                    if filter_used && !used_services.contains(ex.service_id.as_str()) {
-                        continue;
-                    }
-                    push_day(d);
-                    break;
-                }
-            }
-            max_day
-        };
-
-        compute_max(!used_services.is_empty())
-            .or_else(|| compute_max(false))
-            .map(format_iso_days)
+        self.cached_calendar_end_date.clone().or_else(|| {
+            compute_calendar_end_date(&self.calendar, &self.calendar_dates, &self.trips)
+        })
     }
 
     pub fn apply_stop_canonical_map(
@@ -1105,12 +891,13 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
     let compute_stop_activity = |f: &GtfsFeed| -> (HashMap<String, usize>, HashSet<String>) {
         let mut counts = HashMap::<String, usize>::new();
         let mut active = HashSet::<String>::new();
-        for stops in f.trip_stops.values() {
+        for (tid, stops) in &f.trip_stops {
+            let weight = f.expanded_trip_count(tid);
             let mut seen = HashSet::<&str>::new();
             for s in stops {
                 active.insert(s.canon_id.clone());
                 if seen.insert(s.canon_id.as_str()) {
-                    *counts.entry(s.canon_id.clone()).or_insert(0) += 1;
+                    *counts.entry(s.canon_id.clone()).or_insert(0) += weight;
                 }
             }
         }
@@ -1583,6 +1370,7 @@ pub fn build_schedule_shard_with_options(
     active_svcs.extend(rep_dates.sunday.services.iter().map(String::as_str));
 
     struct CandTrip<'a> {
+        trip_id: &'a str,
         service_id: &'a str,
         route_id: &'a str,
         stops: &'a [TripStopTuple],
@@ -1612,6 +1400,7 @@ pub fn build_schedule_shard_with_options(
             used_stop_ids.insert(s.canon_id.as_str());
         }
         candidate_trips.push(CandTrip {
+            trip_id: tid.as_str(),
             service_id: &t.service_id,
             route_id: &t.route_id,
             stops: raw_stops,
@@ -1779,22 +1568,59 @@ pub fn build_schedule_shard_with_options(
             Some(idx)
         };
 
-        let encoded = CompactTripTuple {
-            route_idx: r_idx,
-            pattern_idx: pat_idx,
-            dep_off_idx,
-            t0: t0_t as f64 / 10.0,
-            arr_off_idx,
-        };
+        let in_wd = rep_dates.weekday.services.contains(ct.service_id);
+        let in_sat = rep_dates.saturday.services.contains(ct.service_id);
+        let in_sun = rep_dates.sunday.services.contains(ct.service_id);
+        let freq_deps = feed
+            .frequencies
+            .get(ct.trip_id)
+            .map(|w| expand_trip_departure_secs(w))
+            .filter(|d| !d.is_empty());
 
-        if rep_dates.weekday.services.contains(ct.service_id) {
-            weekday.push(encoded);
-        }
-        if rep_dates.saturday.services.contains(ct.service_id) {
-            saturday.push(encoded);
-        }
-        if rep_dates.sunday.services.contains(ct.service_id) {
-            sunday.push(encoded);
+        if let Some(deps) = freq_deps {
+            // Account for any leading stops removed during normalization/filtering so
+            // frequency-expanded t0 values align with the first retained stop in the pattern.
+            let template_first_dep_min = round_to(ct.stops[0].dep_min, 1);
+            let first_retained_delta = (t0_t as f64 / 10.0) - template_first_dep_min;
+            for dep_secs in deps {
+                let shifted_t0 =
+                    js_round(round_to((dep_secs as f64 / 60.0) + first_retained_delta, 1) * 10.0)
+                        as f64
+                        / 10.0;
+                let expanded = CompactTripTuple {
+                    route_idx: r_idx,
+                    pattern_idx: pat_idx,
+                    dep_off_idx,
+                    t0: shifted_t0,
+                    arr_off_idx,
+                };
+                if in_wd {
+                    weekday.push(expanded);
+                }
+                if in_sat {
+                    saturday.push(expanded);
+                }
+                if in_sun {
+                    sunday.push(expanded);
+                }
+            }
+        } else {
+            let encoded = CompactTripTuple {
+                route_idx: r_idx,
+                pattern_idx: pat_idx,
+                dep_off_idx,
+                t0: t0_t as f64 / 10.0,
+                arr_off_idx,
+            };
+            if in_wd {
+                weekday.push(encoded);
+            }
+            if in_sat {
+                saturday.push(encoded);
+            }
+            if in_sun {
+                sunday.push(encoded);
+            }
         }
     }
 

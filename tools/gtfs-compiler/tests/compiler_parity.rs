@@ -531,6 +531,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         CompileRegistryOptions {
             registry_bin: Some(&mini_reg),
             update_registry: true,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("run_compile mini_gtfs with civic metadata");
@@ -544,6 +545,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         CompileRegistryOptions {
             registry_bin: Some(&mini_reg),
             update_registry: false,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("run_compile mini_gtfs B");
@@ -716,6 +718,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             .is_file()
             .then_some(baseline_reg_bin.as_path()),
         update_registry: false,
+        ..CompileRegistryOptions::default()
     };
     let tmp_root = temp_base_dir(&root);
     let out_a = tmp_root.join("test-rust-v1-a");
