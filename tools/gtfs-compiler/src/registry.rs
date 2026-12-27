@@ -470,6 +470,7 @@ impl EntityRegistry {
         id.chars().take(8).collect::<String>().to_ascii_uppercase()
     }
 
+    /// Returns per-kind entity counts currently stored in the registry.
     pub fn counts(&self) -> RegistryCounts {
         let mut counts = RegistryCounts::default();
         for rec in self.records.values() {

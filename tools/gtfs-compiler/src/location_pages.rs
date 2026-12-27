@@ -78,7 +78,7 @@ pub(crate) fn build_location_pages(
     }
 
     let mut out = BTreeMap::new();
-    for (location_slug, mut loc_stations) in by_city_slug {
+    for (location_uuid, mut loc_stations) in by_city_slug {
         loc_stations.sort_by(|a, b| {
             b.weekday_trips
                 .cmp(&a.weekday_trips)
@@ -86,14 +86,14 @@ pub(crate) fn build_location_pages(
                 .then_with(|| js_locale_cmp(&a.slug, &b.slug))
         });
 
-        let meta = location_meta.get(&location_slug);
+        let meta = location_meta.get(&location_uuid);
         let first = &loc_stations[0];
         let city = meta
             .map(|m| m.city.clone())
             .filter(|c| !c.is_empty())
             .unwrap_or_else(|| {
                 if first.city.is_empty() {
-                    location_slug.clone()
+                    location_uuid.clone()
                 } else {
                     first.city.clone()
                 }
@@ -127,12 +127,12 @@ pub(crate) fn build_location_pages(
             resolve_location_generated_at(&loc_stations, feed_meta, fallback_generated_at);
 
         out.insert(
-            location_slug.clone(),
+            location_uuid.clone(),
             LocationPageOut {
                 spec_version: SPEC_VERSION,
                 generated_at,
-                entity_id: location_slug.clone(),
-                location_slug,
+                entity_id: location_uuid.clone(),
+                location_slug: location_uuid,
                 locode,
                 city,
                 primary_region_id,
