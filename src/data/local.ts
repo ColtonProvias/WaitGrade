@@ -178,10 +178,14 @@ export function getLineReport(
 
 /**
  * Alias for {@link getAgencyReport} matching local snapshot loader naming conventions.
+ *
+ * @alias
  */
 export const getAgencyReportLocal = getAgencyReport;
 
 /**
  * Alias for {@link getLineReport} matching local snapshot loader naming conventions.
+ *
+ * @alias
  */
 export const getLineReportLocal = getLineReport;

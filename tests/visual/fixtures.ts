@@ -1,4 +1,3 @@
-import {explainTripGrade} from '../../src/core/grade-explain.js';
 import {SNV_GNB_TRANSFER_SUMMARY} from './fixtures-multihop.js';
 import {buildZurichBernFixture, VISUAL_DATES} from './fixtures-methodology.js';
 
@@ -1904,18 +1903,6 @@ export const VISUAL_LINE_CARD_COLLAPSIBLE: ResolvedServiceLine =
 
 export const VISUAL_LINE_CARD_STATIC: ResolvedServiceLine =
   buildResolvedServiceLine(VISUAL_STATIONS['ussjc-snv'], 0);
-
-export const VISUAL_EXPLANATION_WD = explainTripGrade(
-  VISUAL_TRIPS['ussfo-embr__ussfo-daly'],
-  VISUAL_TRIPS['ussfo-embr__ussfo-daly'].combined,
-  'weekday',
-);
-
-export const VISUAL_EXPLANATION_WE = explainTripGrade(
-  VISUAL_TRIPS['ussfo-embr__ussfo-daly'],
-  VISUAL_TRIPS['ussfo-embr__ussfo-daly'].combined,
-  'weekend',
-);
 
 const CALTRAIN_CORRIDOR_STOPS: ReadonlyArray<{
   readonly slug: string;

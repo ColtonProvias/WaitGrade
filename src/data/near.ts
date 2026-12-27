@@ -126,26 +126,6 @@ export function parseNearQueryParams(params: URLSearchParams): ParsedNearQuery {
   };
 }
 
-/**
- * Computes straight-line Haversine distance in rounded integer meters between two WGS84 coordinates.
- */
-export function haversineDistanceM(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
-  const dLat = (lat2 - lat1) * DEG_TO_RAD;
-  const dLon = (lon2 - lon1) * DEG_TO_RAD;
-  const sinLat = Math.sin(dLat / 2);
-  const sinLon = Math.sin(dLon / 2);
-  const a =
-    sinLat * sinLat +
-    Math.cos(lat1 * DEG_TO_RAD) * Math.cos(lat2 * DEG_TO_RAD) * sinLon * sinLon;
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-  return Math.round(EARTH_RADIUS_M * c);
-}
-
 function pointInPaddedBbox(
   lat: number,
   lon: number,

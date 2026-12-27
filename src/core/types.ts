@@ -49,6 +49,8 @@ export interface HeadwayMetrics {
  * Candidate origin-destination itinerary in minutes from service-day midnight.
  * `depMin` and `arrMin` hold physical clock minutes; `transferPenaltyMin` is added
  * only to generalized arrivals during Pareto dominance pruning.
+ *
+ * @public
  */
 export interface Itinerary {
   depMin: number;

@@ -95,14 +95,6 @@ export const GRADE_META_DARK: Record<
   '—': {bg: '#181D24', fg: '#D1D5DB', border: '#303946'},
 };
 
-/** CSS repeating-linear-gradient hatch background for zero-service tiles on light surfaces. */
-export const HATCH_LIGHT_BG =
-  'repeating-linear-gradient(-45deg, #F3F4F6, #F3F4F6 3px, #CFD4DC 3px, #CFD4DC 4.5px)';
-
-/** CSS repeating-linear-gradient hatch background for zero-service tiles on dark surfaces. */
-export const HATCH_DARK_BG =
-  'repeating-linear-gradient(-45deg, #181D24, #181D24 3px, #303946 3px, #303946 4.5px)';
-
 /** Canonical mode-pill background hex colors keyed by {@link ModeCode}. */
 export const MODE_COLORS: Record<ModeCode, string> = {
   HSR: '#0B0D10',
@@ -142,26 +134,6 @@ export function baseGradeKey(
  */
 export function gradeToken(g: string | null | undefined): GradeToken {
   return GRADE_META[baseGradeKey(g)];
-}
-
-/**
- * Resolves HTML CSS `background` and `color` values for a grade cell.
- * For `'—'` (zero service), returns the surface-appropriate diagonal hatch gradient and
- * contrast-matched text ink; for active grades, returns `GRADE_META` (or `GRADE_META_DARK`) solid fill colors.
- */
-export function cellStyleForGrade(
-  g: string | null | undefined,
-  darkSurface = false,
-): {bg: string; fg: string} {
-  const key = baseGradeKey(g);
-  if (key === '—') {
-    return {
-      bg: darkSurface ? HATCH_DARK_BG : HATCH_LIGHT_BG,
-      fg: darkSurface ? GRADE_META_DARK['—'].fg : GRADE_META['—'].fg,
-    };
-  }
-  const meta = darkSurface ? GRADE_META_DARK[key] : GRADE_META[key];
-  return {bg: meta.bg, fg: meta.fg};
 }
 
 function stripIllegalXmlChars(value: string): string {
