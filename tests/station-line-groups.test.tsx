@@ -6,7 +6,6 @@
 import {cleanup, render, screen} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {canonicalLineHref} from '../src/core/entity-links.js';
 import type {ModeCode} from '../src/core/types.js';
 import type {ResolvedServiceLine} from '../src/islands/StationLineCard.js';
 import {
@@ -130,25 +129,26 @@ describe('StationLineGroups', () => {
     expect(props.onToggleLine).toHaveBeenCalledWith('blue');
   });
 
-  it('keeps lines static for a single line, a selected line, or an active query', () => {
+  it('keeps lines expanded and static for a single line, a selected line, or an active query', () => {
+    // Every expanded line panel shows its "THIS STATION" row.
     renderGroups([BART_RED]);
     expect(toggleButtons()).toHaveLength(0);
+    expect(screen.getAllByText('THIS STATION')).toHaveLength(1);
     cleanup();
     renderGroups([BART_RED, BART_BLUE], {selectedLineIds: new Set(['red'])});
     expect(toggleButtons()).toHaveLength(0);
+    // Only the selected line is expanded.
+    expect(screen.getAllByText('THIS STATION')).toHaveLength(1);
     cleanup();
     renderGroups([BART_RED, BART_BLUE], {query: 'blue'});
     expect(toggleButtons()).toHaveLength(0);
+    expect(screen.getAllByText('THIS STATION')).toHaveLength(2);
   });
 
   it('links a line to its page when its entity id is known', () => {
     renderGroups([BART_RED, BART_BLUE], {lineEntityIds: {red: 'line-red-id'}});
-    const lineLinks = screen
-      .getAllByRole('link')
-      .filter((a) => a.getAttribute('aria-label')?.endsWith('line page'));
+    const lineLinks = screen.getAllByRole('link', {name: /line page$/});
     expect(lineLinks).toHaveLength(1);
-    expect(lineLinks[0].getAttribute('href')).toBe(
-      canonicalLineHref('line-red-id'),
-    );
+    expect(lineLinks[0].getAttribute('href')).toBe('/line/line-red-id');
   });
 });
