@@ -32,7 +32,6 @@
     "tests/core.parity.test.ts": 523,
     "tests/edge-routes.test.ts": 2452,
     "tests/export.test.ts": 592,
-    "tests/grade-explain.test.ts": 730,
     "tests/incremental-sync.test.ts": 604,
     "tests/schedule-shard.test.ts": 1007,
     "tests/shared-helpers.test.ts": 759,
