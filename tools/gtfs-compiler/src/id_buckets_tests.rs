@@ -203,8 +203,8 @@ fn write_meta_and_id_buckets_splits_sidecars_cleanly() {
     let _guard = TempDirGuard(tmp.clone());
     std::fs::create_dir_all(tmp.join("ids")).expect("create temp ids dir");
 
-    let make_station = |code: &str, slug: &str, services: &[&str], is_featured: bool| {
-        SiteIndexStationOut {
+    let make_station =
+        |code: &str, slug: &str, services: &[&str], is_featured: bool| SiteIndexStationOut {
             id: None,
             code: code.to_string(),
             slug: slug.to_string(),
@@ -225,8 +225,7 @@ fn write_meta_and_id_buckets_splits_sidecars_cleanly() {
             is_featured,
             wd_grade: None,
             we_grade: None,
-        }
-    };
+        };
 
     let stations = vec![
         make_station("USSFO-SF", "sf-featured", &["Caltrain"], true),
@@ -302,7 +301,10 @@ fn write_meta_and_id_buckets_splits_sidecars_cleanly() {
     )
     .expect("parse featured-trips");
     assert_eq!(ft["schemaVersion"], 1);
-    assert_eq!(ft["keys"], serde_json::json!(["sf-featured__crosswalk-two"]));
+    assert_eq!(
+        ft["keys"],
+        serde_json::json!(["sf-featured__crosswalk-two"])
+    );
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
