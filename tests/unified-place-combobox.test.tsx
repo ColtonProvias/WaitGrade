@@ -149,14 +149,18 @@ describe('UnifiedPlaceCombobox', () => {
     fireEvent.mouseMove(first, {clientX: 10, clientY: 20});
     expect(props.onHighlightIdx).toHaveBeenCalledTimes(1);
     expect(props.onHighlightIdx).toHaveBeenCalledWith(0);
+    // `second` is already highlighted (activeIdx is 1), so hovering it does not
+    // call onHighlightIdx.
     fireEvent.mouseMove(second, {clientX: 10, clientY: 40});
     expect(props.onHighlightIdx).toHaveBeenCalledTimes(1);
   });
 
-  it('hints at more matches only when some are not shown', () => {
+  it('hints at more matches when some are not shown', () => {
     renderCombobox({open: true, totalMatches: 9});
     expect(screen.getByText(/Showing 2 of 9 matches/)).toBeTruthy();
-    cleanup();
+  });
+
+  it('omits the more-matches hint when every match is shown', () => {
     renderCombobox({open: true, totalMatches: 2});
     expect(screen.queryByText(/Showing 2 of/)).toBeNull();
   });
