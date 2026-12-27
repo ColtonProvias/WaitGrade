@@ -8,6 +8,7 @@ import re
 import xml.etree.ElementTree
 
 from verify_bus_indexing import verify_bus_indexing
+from verify_bus_indexing import verify_bus_indexing_fixture
 
 _CANONICAL_ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{26}$")
 
@@ -127,6 +128,7 @@ def verify_entity_routes(
         f"/trip/{sbrn_uuid}/{daly_uuid}" in u for u in sm_trip_urls
     ), "Non-featured combinatorial trip must not appear in /sitemap.xml"
     verify_bus_indexing(base_url, fetch, sm_locs)
+    verify_bus_indexing_fixture()
 
     # Featured trip has canonical, non-featured connected trip has noindex
     ft_code, _, ft_body = fetch(f"{base_url}/trip/{embr_uuid}/{daly_uuid}")
