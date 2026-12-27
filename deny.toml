@@ -3,6 +3,13 @@
 [licenses]
 allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
 
+# tzf-dist bundles timezone boundaries derived from OpenStreetMap data under
+# ODbL-1.0 (attributed in THIRD_PARTY_NOTICES.md). Allowed for this crate only,
+# so any other ODbL dependency is still flagged.
+[[licenses.exceptions]]
+crate = "tzf-dist"
+allow = ["ODbL-1.0"]
+
 # The workspace crates are not published (`publish = false`), so their own missing
 # license fields are not checked.
 [licenses.private]
