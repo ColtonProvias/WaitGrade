@@ -349,6 +349,8 @@ pub(super) fn patch_root_schema_version(
             let offset_words = (lo as i32 >> 2) as isize;
             (root_off as isize + 8 + offset_words * 8) as usize
         }
+        // Single-hop far pointer (tag 2): multi-segment payloads (>= 256 KiB) place the root
+        // struct outside segment 0 and redirect via a landing-pad pointer.
         2 => {
             let target_seg = u32::from_le_bytes(
                 bytes[root_off + 4..root_off + 8]

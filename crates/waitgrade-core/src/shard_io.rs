@@ -469,6 +469,7 @@ impl LoadedShard {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ShardLoadError> {
         use ShardLoadError::Invalid;
+        let inv = |msg: &str| Invalid(msg.to_string());
         let words = try_allocate_words(bytes, "shard")?;
 
         let opts = parse_reader_options(bytes.len());
@@ -703,7 +704,7 @@ impl LoadedShard {
         }
 
         if pat_starts.is_empty() {
-            return Err(Invalid("patternStarts must have at least 1 entry".into()));
+            return Err(inv("patternStarts must have at least 1 entry"));
         }
         let num_patterns = pat_starts.len() as usize - 1;
         let mut patterns_by_stop: Vec<Vec<usize>> =
@@ -738,7 +739,7 @@ impl LoadedShard {
         }
 
         if off_starts.is_empty() {
-            return Err(Invalid("offsets.starts must have at least 1 entry".into()));
+            return Err(inv("offsets.starts must have at least 1 entry"));
         }
         let num_offsets = off_starts.len() as usize - 1;
         let off_vals_len = off_vals.len();

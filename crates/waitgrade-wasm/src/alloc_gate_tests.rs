@@ -4,6 +4,7 @@ use super::schema_gate_tests::{
     make_synthetic_shard, patch_root_schema_version, read_result_string,
 };
 use super::*;
+use waitgrade_core::types::{TransferEdgeRecord, TransferGraphFile, TransferKind};
 
 mod alloc_count {
     use std::alloc::{GlobalAlloc, Layout, System};
@@ -20,6 +21,7 @@ mod alloc_count {
     static GLOBAL_ALLOC: CountingAllocator = CountingAllocator;
 
     impl CountingAllocator {
+        // Uses only atomics (never `thread_local!`) to avoid re-entrancy inside `GlobalAlloc`.
         #[inline]
         fn record(size: usize) {
             let threshold = TRACK_THRESHOLD.load(Ordering::Relaxed);
@@ -84,24 +86,22 @@ mod alloc_count {
 fn make_large_transfer_graph_bytes(n_edges: usize, label_len: usize) -> Vec<u8> {
     let label = "x".repeat(label_len);
     let edges = (0..n_edges)
-        .map(|i| waitgrade_core::types::TransferEdgeRecord {
+        .map(|i| TransferEdgeRecord {
             from_feed: "f1".to_string(),
             from_stop_id: format!("FROM_STOP_{i:05}"),
             to_feed: "f2".to_string(),
             to_stop_id: format!("TO_STOP_{i:05}"),
             walk_min: 3,
-            kind: waitgrade_core::types::TransferKind::SameComplex,
+            kind: TransferKind::SameComplex,
             label: Some(label.clone()),
             transfer_type: 2,
             guaranteed: false,
         })
         .collect();
-    waitgrade_core::transfer_graph_io::write_transfer_graph_capnp(
-        &waitgrade_core::types::TransferGraphFile {
-            schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
-            edges,
-        },
-    )
+    waitgrade_core::transfer_graph_io::write_transfer_graph_capnp(&TransferGraphFile {
+        schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
+        edges,
+    })
     .expect("encode large transfer graph")
 }
 

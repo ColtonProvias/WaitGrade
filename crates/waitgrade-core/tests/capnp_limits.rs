@@ -333,7 +333,9 @@ fn returns_typed_shard_load_errors_for_mismatch_and_invalid_inputs() {
         .init_root::<feed_schedule_shard::Builder<'_>>()
         .set_schema_version(SHARD_SCHEMA_VERSION + 1);
     let shard_bad_ver = serialize::write_message_to_words(&shard_msg);
-    let shard_err = LoadedShard::from_bytes(&shard_bad_ver).err().unwrap();
+    let shard_err = LoadedShard::from_bytes(&shard_bad_ver)
+        .err()
+        .expect("shard schema mismatch must error");
     assert_eq!(
         shard_err,
         ShardLoadError::SchemaMismatch {
@@ -356,7 +358,9 @@ fn returns_typed_shard_load_errors_for_mismatch_and_invalid_inputs() {
         .init_root::<transfer_graph::Builder<'_>>()
         .set_schema_version(TRANSFER_GRAPH_SCHEMA_VERSION + 1);
     let tg_bad_ver = serialize::write_message_to_words(&tg_msg);
-    let tg_err = LoadedTransferGraph::from_bytes(&tg_bad_ver).err().unwrap();
+    let tg_err = LoadedTransferGraph::from_bytes(&tg_bad_ver)
+        .err()
+        .expect("transfer graph schema mismatch must error");
     assert_eq!(
         tg_err,
         ShardLoadError::SchemaMismatch {
@@ -365,7 +369,8 @@ fn returns_typed_shard_load_errors_for_mismatch_and_invalid_inputs() {
         }
     );
     assert_eq!(
-        read_transfer_graph_capnp(&tg_bad_ver).err().unwrap(),
+        read_transfer_graph_capnp(&tg_bad_ver)
+            .expect_err("read_transfer_graph_capnp schema mismatch must error"),
         tg_err
     );
 
