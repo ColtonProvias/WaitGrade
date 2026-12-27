@@ -1520,7 +1520,7 @@ export function NearExplorer({
           <div
             ref={nearWrapRef}
             class="lookup-field near-field"
-            onBlur={(e) => {
+            onFocusOut={(e) => {
               const related = e.relatedTarget as Node | null;
               if (
                 nearWrapRef.current &&
