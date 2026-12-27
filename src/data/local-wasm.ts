@@ -31,29 +31,39 @@ export interface LocalWasmContext {
   ): StationHubSnapshot | null;
 }
 
-const DEFAULT_WASM_PATH = resolve(
-  import.meta.dirname,
-  '..',
+const REPO_WASM_PATH = join(
+  process.cwd(),
+  'src',
   'core',
   'wasm',
   'waitgrade_wasm.wasm',
 );
+const DEFAULT_WASM_PATH = existsSync(REPO_WASM_PATH)
+  ? REPO_WASM_PATH
+  : resolve(import.meta.dirname, '..', 'core', 'wasm', 'waitgrade_wasm.wasm');
+
+function readJsonWithWarn<T>(filePath: string): T | null {
+  if (!existsSync(filePath)) {
+    return null;
+  }
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf-8')) as T;
+  } catch (err) {
+    console.warn(
+      `[local-wasm] failed to parse ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return null;
+  }
+}
 
 function listTransferRegions(dataDir: string): string[] | undefined {
-  const metaPath = join(dataDir, 'meta.json');
-  if (existsSync(metaPath)) {
-    try {
-      const meta = JSON.parse(readFileSync(metaPath, 'utf-8')) as {
-        transferRegions?: unknown;
-      };
-      if (Array.isArray(meta.transferRegions)) {
-        return meta.transferRegions.filter(
-          (r): r is string => typeof r === 'string' && r.trim().length > 0,
-        );
-      }
-    } catch {
-      // Fall through to directory scan.
-    }
+  const meta = readJsonWithWarn<{transferRegions?: unknown}>(
+    join(dataDir, 'meta.json'),
+  );
+  if (Array.isArray(meta?.transferRegions)) {
+    return meta.transferRegions.filter(
+      (r): r is string => typeof r === 'string' && r.trim().length > 0,
+    );
   }
   const transfersDir = join(dataDir, 'transfers');
   if (!existsSync(transfersDir)) {
@@ -68,31 +78,17 @@ function listTransferRegions(dataDir: string): string[] | undefined {
 function loadStationImportance(
   dataDir: string,
 ): Record<string, WasmStationImportanceEntry> {
-  const sidecarPath = join(dataDir, 'station-importance.json');
-  if (existsSync(sidecarPath)) {
-    try {
-      const parsed = JSON.parse(readFileSync(sidecarPath, 'utf-8')) as {
-        stations?: Record<string, WasmStationImportanceEntry>;
-      };
-      if (parsed.stations && typeof parsed.stations === 'object') {
-        return parsed.stations;
-      }
-    } catch {
-      return {};
-    }
+  const sidecar = readJsonWithWarn<{
+    stations?: Record<string, WasmStationImportanceEntry>;
+  }>(join(dataDir, 'station-importance.json'));
+  if (sidecar?.stations && typeof sidecar.stations === 'object') {
+    return sidecar.stations;
   }
-  const metaPath = join(dataDir, 'meta.json');
-  if (existsSync(metaPath)) {
-    try {
-      const meta = JSON.parse(readFileSync(metaPath, 'utf-8')) as {
-        stationImportance?: Record<string, WasmStationImportanceEntry>;
-      };
-      if (meta.stationImportance && typeof meta.stationImportance === 'object') {
-        return meta.stationImportance;
-      }
-    } catch {
-      return {};
-    }
+  const meta = readJsonWithWarn<{
+    stationImportance?: Record<string, WasmStationImportanceEntry>;
+  }>(join(dataDir, 'meta.json'));
+  if (meta?.stationImportance && typeof meta.stationImportance === 'object') {
+    return meta.stationImportance;
   }
   return {};
 }
@@ -171,7 +167,10 @@ export async function createLocalWasmContext(
       missingRegions.add(clean);
       return false;
     }
-    evaluator.loadTransferGraphRegion(clean, new Uint8Array(readFileSync(path)));
+    evaluator.loadTransferGraphRegion(
+      clean,
+      new Uint8Array(readFileSync(path)),
+    );
     return true;
   };
 

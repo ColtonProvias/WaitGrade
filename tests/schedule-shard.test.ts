@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {loadExportedConfig} from '../scripts/load-config.js';
+import {createLocalWasmContext} from '../src/data/local-wasm.js';
 import type {
   SiteIndex,
   StationHubSnapshot,
@@ -716,12 +717,11 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       const index = loadIndex();
       const slugOf = (alias: string): string =>
         requireStation(index, alias).slug;
-      const sunnyvale = JSON.parse(
-        fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', `${slugOf('ussjc-snv')}.json`),
-          'utf8',
-        ),
-      ) as StationHubSnapshot;
+      const wasm = await createLocalWasmContext(DATA_ROOT);
+      const sunnyvale = assertDefined(
+        wasm.evaluateStationHub(index, slugOf('ussjc-snv')),
+        'sunnyvale hub',
+      );
 
       expect(sunnyvale.sourceKind).toBe('gtfs');
       expect(sunnyvale.destinations.length).toBeGreaterThanOrEqual(22);
@@ -929,12 +929,10 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
       expect(timesSqHub.destinations.length).toBeGreaterThanOrEqual(200);
       expect(elapsedMs).toBeLessThan(1500);
 
-      const timesSqCompiled = JSON.parse(
-        fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', `${slugOf('usnyc-tsq')}.json`),
-          'utf8',
-        ),
-      ) as StationHubSnapshot;
+      const timesSqCompiled = assertDefined(
+        wasm.evaluateStationHub(index, slugOf('usnyc-tsq')),
+        'usnyc-tsq hub',
+      );
       const tsqLines = timesSqCompiled.serviceLines ?? [];
       expect(tsqLines.map((l) => l.shortName)).toEqual([
         '1',
@@ -1017,22 +1015,18 @@ describe.skipIf(!fs.existsSync(path.join(DATA_ROOT, 'index.json')))(
         }
       }
 
-      const nyPenn = JSON.parse(
-        fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', `${slugOf('usnyc-nyp')}.json`),
-          'utf8',
-        ),
-      ) as StationHubSnapshot;
+      const nyPenn = assertDefined(
+        wasm.evaluateStationHub(index, slugOf('usnyc-nyp')),
+        'usnyc-nyp hub',
+      );
       expect(
         (nyPenn.serviceLines ?? []).some((l) => l.shortName === 'NJCL'),
       ).toBe(true);
 
-      const sjd = JSON.parse(
-        fs.readFileSync(
-          path.join(DATA_ROOT, 'stations', `${slugOf('ussjc-dir')}.json`),
-          'utf8',
-        ),
-      ) as StationHubSnapshot;
+      const sjd = assertDefined(
+        wasm.evaluateStationHub(index, slugOf('ussjc-dir')),
+        'ussjc-dir hub',
+      );
       const sjdGreen = assertDefined(
         (sjd.serviceLines ?? []).find((l) => l.operatorSlug === 'vta'),
         'sjdGreen',

@@ -21,7 +21,6 @@ import type {
   DisplayGrade,
   DistanceTier,
   SiteIndex,
-  StationHubSnapshot,
   TripSnapshot,
 } from '../src/core/types.js';
 import {
@@ -372,113 +371,95 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
         const slugRe = isFb ? /^$/ : /^[0-9a-hjkmnp-tv-z]{26}$/;
         expect(s.citySlug).toMatch(slugRe);
         expect(typeof s.weekdayTrips).toBe('number');
-        if (s.isFeatured) {
-          const p = join(DATA_V1_ROOT, 'stations', `${s.slug}.json`);
-          expect(existsSync(p), `missing ${s.code} (${s.slug})`).toBe(true);
-        } else {
-          expect(s.feeds?.length ?? 0).toBeGreaterThan(0);
-          for (const feedId of s.feeds ?? []) {
-            const p = join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule`);
-            expect(existsSync(`${p}.capnp.bin`)).toBe(true);
-            expect(existsSync(`${p}.json`)).toBe(false);
-          }
+        expect(s.feeds?.length ?? 0, `missing feeds ${s.code}`).toBeGreaterThan(
+          0,
+        );
+        for (const feedId of s.feeds ?? []) {
+          const p = join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule`);
+          expect(existsSync(`${p}.capnp.bin`)).toBe(true);
+          expect(existsSync(`${p}.json`)).toBe(false);
         }
       }
-      for (const t of index.featuredTrips) {
-        const file = `${t.originSlug}__${t.destSlug}.json`;
-        expect(existsSync(join(DATA_V1_ROOT, 'trips', file))).toBe(true);
-      }
+      expect(existsSync(join(DATA_V1_ROOT, 'stations'))).toBe(false);
+      expect(existsSync(join(DATA_V1_ROOT, 'trips'))).toBe(false);
+      expect(index.featuredTrips.length).toBeGreaterThan(0);
     });
 
     it('unites BART & Caltrain on Millbrae and separates tiers on Shinkansen & NEC', async () => {
       const {resolveStationInIndex} =
         await import('../src/data/edge-aliases.js');
+      const {createLocalWasmContext} =
+        await import('../src/data/local-wasm.js');
       const index = JSON.parse(
         readFileSync(join(DATA_V1_ROOT, 'index.json'), 'utf-8'),
       ) as SiteIndex;
+      const wasm = await createLocalWasmContext(DATA_V1_ROOT);
       const slugOf = (alias: string): string => {
         const hit = resolveStationInIndex(index, alias);
         expect(hit, `missing station ${alias}`).not.toBeNull();
         return hit ? hit.slug : alias;
       };
 
-      const millbrae = JSON.parse(
-        readFileSync(
-          join(DATA_V1_ROOT, 'stations', `${slugOf('ussfo-mlbr')}.json`),
-          'utf-8',
-        ),
-      ) as StationHubSnapshot;
-      expect(millbrae.code).toBe('USSFO-MLBR');
-      expect(isCanonicalEntityId(millbrae.citySlug)).toBe(true);
-      expect(millbrae.sourceKind).toBe('gtfs');
-      expect(millbrae.services.map((s) => s.slug)).toEqual([
-        'bart',
-        'caltrain',
-      ]);
+      const millbrae = wasm.evaluateStationHub(index, slugOf('ussfo-mlbr'));
+      expect(millbrae).not.toBeNull();
+      const mb = millbrae as NonNullable<typeof millbrae>;
+      expect(mb.code).toBe('USSFO-MLBR');
+      expect(isCanonicalEntityId(mb.citySlug)).toBe(true);
+      expect(mb.sourceKind).toBe('gtfs');
+      expect(mb.services.map((s) => s.slug)).toEqual(['bart', 'caltrain']);
       expect(
-        millbrae.destinations.some(
+        mb.destinations.some(
           (d) => d.operator === 'BART' && d.destSlug === slugOf('ussfo-embr'),
         ),
       ).toBe(true);
       expect(
-        millbrae.destinations.some(
+        mb.destinations.some(
           (d) =>
             d.operator === 'Caltrain' && d.destSlug === slugOf('ussjc-pao'),
         ),
       ).toBe(true);
 
-      const broadwayRow = millbrae.destinations.find(
+      const broadwayRow = mb.destinations.find(
         (d) => d.destSlug === slugOf('ussfo-bway'),
       );
       expect(broadwayRow?.wdGrade).toBe('—');
       expect(broadwayRow?.weGrade).toBe('F');
 
-      const zurichBern = JSON.parse(
-        readFileSync(
-          join(
-            DATA_V1_ROOT,
-            'trips',
-            `${slugOf('chzrh-hb')}__${slugOf('chbrn-brn')}.json`,
-          ),
-          'utf-8',
-        ),
-      ) as TripSnapshot;
-      expect(zurichBern.sourceKind).toBe('gtfs');
-      expect(zurichBern.combined.name).toBe('Best route');
-      expect(zurichBern.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
-      expect(zurichBern.tiers.length).toBeGreaterThan(0);
-
-      const tokyoShinjuku = JSON.parse(
-        readFileSync(
-          join(
-            DATA_V1_ROOT,
-            'trips',
-            `${slugOf('jptyo-shj')}__${slugOf('jptyo-rpp')}.json`,
-          ),
-          'utf-8',
-        ),
-      ) as TripSnapshot;
-      expect(tokyoShinjuku.sourceKind).toBe('gtfs');
-      expect(tokyoShinjuku.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
-
-      const nypPhl = JSON.parse(
-        readFileSync(
-          join(
-            DATA_V1_ROOT,
-            'trips',
-            `${slugOf('usnyc-nyp')}__${slugOf('usphl-phl')}.json`,
-          ),
-          'utf-8',
-        ),
-      ) as TripSnapshot;
-      expect(nypPhl.sourceKind).toBe('gtfs');
-      expect(nypPhl.combined.name).toBe('Best route');
-      expect(nypPhl.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
-      expect(nypPhl.combined.summary.weekendGrade).toMatch(/^[A-F]★?$/);
-      expect(nypPhl.tiers.some((t) => t.slug === 'acela')).toBe(true);
-      expect(nypPhl.tiers.some((t) => t.slug === 'northeast-regional')).toBe(
-        true,
+      const zurichBern = wasm.evaluateTrip(
+        index,
+        slugOf('chzrh-hb'),
+        slugOf('chbrn-brn'),
       );
+      expect(zurichBern).not.toBeNull();
+      const zb = zurichBern as NonNullable<typeof zurichBern>;
+      expect(zb.sourceKind).toBe('gtfs');
+      expect(zb.combined.name).toBe('Best route');
+      expect(zb.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
+      expect(zb.tiers.length).toBeGreaterThan(0);
+
+      const tokyoShinjuku = wasm.evaluateTrip(
+        index,
+        slugOf('jptyo-shj'),
+        slugOf('jptyo-rpp'),
+      );
+      expect(tokyoShinjuku).not.toBeNull();
+      const ts = tokyoShinjuku as NonNullable<typeof tokyoShinjuku>;
+      expect(ts.sourceKind).toBe('gtfs');
+      expect(ts.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
+
+      const nypPhl = wasm.evaluateTrip(
+        index,
+        slugOf('usnyc-nyp'),
+        slugOf('usphl-phl'),
+      );
+      expect(nypPhl).not.toBeNull();
+      const np = nypPhl as NonNullable<typeof nypPhl>;
+      expect(np.sourceKind).toBe('gtfs');
+      expect(np.combined.name).toBe('Best route');
+      expect(np.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
+      expect(np.combined.summary.weekendGrade).toMatch(/^[A-F]★?$/);
+      expect(np.tiers.some((t) => t.slug === 'acela')).toBe(true);
+      expect(np.tiers.some((t) => t.slug === 'northeast-regional')).toBe(true);
     });
   },
 );

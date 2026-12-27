@@ -79,18 +79,12 @@ vi.mock('../src/data/edge-storage.js', async () => {
   };
 });
 
-const sampleStation: StationHubSnapshot = {
-  code: 'CTB', slug: CTB_ID, name: 'Burlingame', city: 'Burlingame',
-  citySlug: 'burlingame-ca', location: 'Burlingame, CA',
-  services: [{slug: 'caltrain', name: 'Caltrain', mode: 'RAIL'}],
-  sampleDates: {Caltrain: '2026-12-09'},
-  bestByTier: {Urban: null, Regional: null, 'Inter-City': null, 'Long-Distance': null},
-  destinations: [{
-    destSlug: 'ussfo-sf', destName: 'San Francisco', distanceKm: 25, tier: 'Regional',
-    durMin: 30, operator: 'Caltrain', operatorSlug: 'caltrain', mode: 'RAIL',
-    wdGrade: 'B', wdHEff: 12, weGrade: 'C', weHEff: 20, wdCount: 60, weCount: 30, isPartWeek: false,
-  }],
-};
+import {
+  buildSampleStationFixture,
+  spyOnLazyWasm,
+} from './lazy-wasm-fixtures.js';
+
+const sampleStation: StationHubSnapshot = buildSampleStationFixture(CTB_ID);
 
 const sampleIndex: SiteIndex = {
   generatedAt: '2026-12-09T00:00:00.000Z',
@@ -117,17 +111,7 @@ const sampleIndex: SiteIndex = {
 };
 
 async function installLazyWasmMock() {
-  const {WasmShardEvaluator} = await import('../src/core/wasm-evaluator.js');
-  const noop = () => {};
-  const fake = {
-    loadShard: (fid: string) => mockWasmState.shards.add(fid), hasShard: (fid: string) => mockWasmState.shards.has(fid),
-    clearShards: () => mockWasmState.shards.clear(), supportedShardSchemaVersion: () => 3, supportedTransferGraphSchemaVersion: () => 1,
-    isShardSchemaSupported: (v: number) => v === 3, isTransferGraphSchemaSupported: (v: number) => v === 1,
-    assertSnapshotCompatible: noop, loadTransferGraph: noop, hasTransferGraph: () => false, loadTransferGraphRegion: noop,
-    hasTransferGraphRegion: () => false, setStationImportance: noop, evaluateStationHub: () => mockWasmState.station,
-    evaluateTrip: () => mockWasmState.trip, evaluateMultihopTrip: () => mockWasmState.trip, evaluateRawOd: () => null,
-  } as unknown as Awaited<ReturnType<typeof WasmShardEvaluator.fromModule>>;
-  return vi.spyOn(WasmShardEvaluator, 'fromModule').mockResolvedValue(fake);
+  return spyOnLazyWasm(mockWasmState);
 }
 
 describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
@@ -251,7 +235,10 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     // 2. Index & shard loaded -> lazy WASM evaluation returns 200; unknown ?service=bogus returns 404 no-store
     const spy = await installLazyWasmMock();
     storageState.index = sampleIndex;
-    storageState.bytesMap.set('feeds/caltrain.schedule.capnp.bin', new Uint8Array([1]));
+    storageState.bytesMap.set(
+      'feeds/caltrain.schedule.capnp.bin',
+      new Uint8Array([1]),
+    );
     mockWasmState.station = sampleStation;
     try {
       const api200 = await callRoute(
@@ -260,7 +247,9 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         {stationSlug: 'usbrl-ctburlingame'},
       );
       expect(api200.status).toBe(200);
-      expect(api200.headers.get('CDN-Cache-Control')).toContain('max-age=86400');
+      expect(api200.headers.get('CDN-Cache-Control')).toContain(
+        'max-age=86400',
+      );
       expect(api200.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
 
       const apiBogus = await callRoute(
@@ -422,9 +411,16 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         ],
         featuredTrips: [],
       };
-      storageState.bytesMap.set('feeds/caltrain.schedule.capnp.bin', new Uint8Array([1]));
+      storageState.bytesMap.set(
+        'feeds/caltrain.schedule.capnp.bin',
+        new Uint8Array([1]),
+      );
       mockWasmState.station = sampleStation;
-      mockWasmState.trip = {...tripFixture, originSlug: CTB_ID, destSlug: SNV_ID};
+      mockWasmState.trip = {
+        ...tripFixture,
+        originSlug: CTB_ID,
+        destSlug: SNV_ID,
+      };
 
       const tripReq = new Request(
         'https://waitgrade.org/og/trip/usbrl-ctburlingame/ussjc-snv.png',
@@ -676,7 +672,11 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         'feeds/jr-central-shinkansen.schedule.capnp.bin',
         new Uint8Array([1]),
       );
-      mockWasmState.trip = {...shinkansenTrip, originSlug: TYO_ID, destSlug: SOS_ID};
+      mockWasmState.trip = {
+        ...shinkansenTrip,
+        originSlug: TYO_ID,
+        destSlug: SOS_ID,
+      };
 
       const combinedReq = new Request(
         'https://waitgrade.org/og/trip/jptyo-tyo/jposa-sos.png',
@@ -909,8 +909,15 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           },
         ],
       };
-      storageState.bytesMap.set('feeds/caltrain.schedule.capnp.bin', new Uint8Array([1]));
-      mockWasmState.trip = {...caltrainTrip, originSlug: CTB_ID, destSlug: SNV_ID};
+      storageState.bytesMap.set(
+        'feeds/caltrain.schedule.capnp.bin',
+        new Uint8Array([1]),
+      );
+      mockWasmState.trip = {
+        ...caltrainTrip,
+        originSlug: CTB_ID,
+        destSlug: SNV_ID,
+      };
 
       // Valid CUE aliases + matching feedIds/feedStops resolve to 200
       const okReq = new Request(
