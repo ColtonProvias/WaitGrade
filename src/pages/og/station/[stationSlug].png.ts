@@ -1,10 +1,12 @@
 import type {APIRoute} from 'astro';
 import {parseStationApiParams} from '../../../core/api-param-schemas.js';
 import {
+  buildLazySnapshotEtagSeed,
   cachedPngResponse,
   corsPreflightResponse,
   hasEdgeSnapshotMeta,
   logEdgeEvent,
+  resolveEdgeSnapshotEpoch,
   resolveOrEvaluateStationEdge,
 } from '../../../data/edge.js';
 import {
@@ -37,6 +39,13 @@ export const GET: APIRoute = async ({request, params}) => {
   }
 
   const png = renderStationOgPng(station);
+  const epoch = await resolveEdgeSnapshotEpoch(request);
+  const etagSeed = buildLazySnapshotEtagSeed({
+    kind: 'og-station',
+    epoch,
+    ids: [station.slug],
+    dates: station.sampleDates,
+  });
   logEdgeEvent('og_station', {stationSlug});
-  return cachedPngResponse(request, png);
+  return cachedPngResponse(request, png, 200, etagSeed);
 };

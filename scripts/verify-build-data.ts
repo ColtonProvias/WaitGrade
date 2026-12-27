@@ -10,6 +10,7 @@ import {
   type DataCtx,
   type ManifestFiles,
   assertManifest,
+  assertNoRetiredSnapshots,
   assertUuidJsonDir,
   readJson,
   requireFile,
@@ -73,9 +74,8 @@ function verifyAgenciesAndLegacy(
     regions?: unknown[];
   }>(path.join(root, 'agencies.json'));
   if (!Array.isArray(ag.feeds) || ag.feeds.length !== expFeeds) {
-    const found = Array.isArray(ag.feeds) ? ag.feeds.length : 0;
     throw new Error(
-      `Expected ${expFeeds} feeds in agencies.json, found ${found}`,
+      `Expected ${expFeeds} feeds in agencies.json, found ${Array.isArray(ag.feeds) ? ag.feeds.length : 0}`,
     );
   }
   if (!Array.isArray(ag.curated) || ag.curated.length !== expCurated) {
@@ -107,6 +107,7 @@ function verifyAgenciesAndLegacy(
   if (fs.existsSync(path.join(privateRoot, 'transfers.capnp.bin'))) {
     throw new Error('Unexpected monolithic transfers.capnp.bin present');
   }
+  assertNoRetiredSnapshots(root, privateRoot);
 }
 
 function verifyClientIndex(ctx: DataCtx, index: DataIndexPayload): void {
@@ -367,6 +368,7 @@ export function verifyBuildData(
   const files =
     readJson<{files?: ManifestFiles}>(path.join(dataRoot, 'manifest.json'))
       .files ?? {};
+  assertNoRetiredSnapshots(dataRoot, privateRoot, files);
   const ctx: DataCtx = {root: dataRoot, privateRoot, files};
   verifyClientIndex(ctx, index);
   verifyCoreIndexes(ctx);

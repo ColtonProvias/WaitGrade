@@ -10,9 +10,9 @@ export const SPEC_HEADER_NAME = 'X-WaitGrade-Spec';
 /** Canonical public HTTPS origin used for SEO canonical links, OG tags, and embed URLs. */
 export const SITE_ORIGIN = 'https://waitgrade.org';
 
-/** Default browser Cache-Control header applied to successful edge API, badge, and SSR responses. */
+/** Default Cache-Control header applied to successful edge API, badge, OG, and SSR responses. */
 export const EDGE_CACHE_CONTROL =
-  'public, max-age=3600, stale-while-revalidate=86400';
+  'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800';
 
 /** Edge CDN Cache-Control header enabling 24h edge caching with 7d stale-while-revalidate. */
 export const EDGE_CDN_CACHE_CONTROL =

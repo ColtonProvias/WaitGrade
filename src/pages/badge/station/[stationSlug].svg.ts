@@ -1,5 +1,6 @@
 import type {APIRoute} from 'astro';
 import {
+  buildLazySnapshotEtagSeed,
   cachedSvgResponse,
   corsPreflightResponse,
   hasEdgeSnapshotMeta,
@@ -7,6 +8,7 @@ import {
   logEdgeEvent,
   missingBadgeResponse,
   pickStationSummaryGrades,
+  resolveEdgeSnapshotEpoch,
   resolveOrEvaluateStationEdge,
   unavailableBadgeResponse,
 } from '../../../data/edge.js';
@@ -39,12 +41,21 @@ export const GET: APIRoute = async ({request, params, url}) => {
     return missingBadgeResponse(request, url);
   }
   const summary = pickStationSummaryGrades(station, service);
+  const badgeQuery = parseBadgeQuery(url);
   const svg = renderBadgeSvg({
     wd: summary.wd,
     we: summary.we,
-    ...parseBadgeQuery(url),
+    ...badgeQuery,
+  });
+  const epoch = await resolveEdgeSnapshotEpoch(request);
+  const etagSeed = buildLazySnapshotEtagSeed({
+    kind: 'badge-station',
+    epoch,
+    ids: [station.slug],
+    dates: station.sampleDates,
+    variant: `${cleanService || 'all'}:${url.search}`,
   });
 
   logEdgeEvent('badge_station', {stationSlug, service: service ?? 'all'});
-  return cachedSvgResponse(request, svg);
+  return cachedSvgResponse(request, svg, 200, etagSeed);
 };

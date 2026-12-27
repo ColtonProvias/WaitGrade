@@ -27,6 +27,7 @@ from compiled_resolvers import (
 from http_keepalive_client import KeepAliveHttpClient
 from playwright import sync_api
 from verify_entity_routes import verify_entity_routes
+from verify_lazy_cache import verify_lazy_routes_and_retired_dirs
 from verify_stations_api import assert_api_only_station_listed
 from verify_stations_api import verify_paginated_stations_api
 
@@ -585,6 +586,10 @@ def run_http_smoke(base_url: str) -> None:
             assert 'width="122"' in text, (
                 "Expected lockup=none to coerce to right mark (width=122)"
             )
+
+    verify_lazy_routes_and_retired_dirs(
+        base_url, _REPO_ROOT, fetch, _load_compiled_resolvers
+    )
 
     print(
         f"[http-smoke] Verified {len(html_routes)} HTML routes, "

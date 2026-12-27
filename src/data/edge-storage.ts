@@ -52,6 +52,7 @@ import {
 import {
   ISOLATE_TTL_MS,
   createSingletonLoader,
+  isFixtureSnapshotsEnabled,
   loadEdgeBytes,
   loadEdgeJson,
   validateJson,
@@ -59,6 +60,7 @@ import {
 
 export {
   ISOLATE_TTL_MS,
+  isFixtureSnapshotsEnabled,
   loadEdgeBytes,
   loadEdgeJson,
   loadEdgeEntityIndex,
@@ -91,6 +93,21 @@ export {
   resolveEdgeStationPair,
   resolveEdgeTripContext,
 };
+
+/**
+ * Returns the active snapshot epoch (`meta.generatedAt`, falling back to `index.generatedAt`),
+ * or `''` when neither snapshot manifest is available.
+ */
+export async function resolveEdgeSnapshotEpoch(
+  request: Request,
+): Promise<string> {
+  const meta = await loadEdgeMeta(request);
+  if (meta?.generatedAt) {
+    return meta.generatedAt;
+  }
+  const index = await loadEdgeIndex(request);
+  return index?.generatedAt ?? '';
+}
 
 /** Per-feed upstream fetch and byte-size telemetry stored optionally in `v1/feed-state.json`. */
 export interface EdgeFeedStateEntry {

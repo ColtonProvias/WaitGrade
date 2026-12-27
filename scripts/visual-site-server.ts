@@ -307,6 +307,7 @@ function buildIsolatedVisualOutput(
         ...process.env,
         WAITGRADE_DATA_DIR: visualDataDir,
         WAITGRADE_NOW_ISO: VISUAL_FIXED_NOW_ISO,
+        WAITGRADE_FIXTURE_SNAPSHOTS: '1',
       },
     });
 
@@ -363,6 +364,7 @@ export async function startVisualSiteServer(
     persistDir: r2Dir,
     port,
     nowIso: VISUAL_FIXED_NOW_ISO,
+    fixtureSnapshots: true,
     logPrefix: 'visual-site',
   });
 }

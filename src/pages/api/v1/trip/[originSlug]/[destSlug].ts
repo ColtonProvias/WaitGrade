@@ -1,11 +1,13 @@
 import type {APIRoute} from 'astro';
 import {parseTripApiParams} from '../../../../../core/api-param-schemas.js';
 import {
+  buildLazySnapshotEtagSeed,
   cachedJsonResponse,
   corsPreflightResponse,
   hasEdgeSnapshotMeta,
   logEdgeEvent,
   pickTierFromTrip,
+  resolveEdgeSnapshotEpoch,
   resolveOrEvaluateTripEdge,
 } from '../../../../../data/edge.js';
 
@@ -42,6 +44,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
     );
   }
 
+  const epoch = await resolveEdgeSnapshotEpoch(request);
   if (service) {
     const selected = pickTierFromTrip(trip, service);
     if (!selected) {
@@ -55,13 +58,32 @@ export const GET: APIRoute = async ({request, params, url}) => {
       );
     }
     logEdgeEvent('api_trip', {originSlug, destSlug, service: selected.slug});
-    return cachedJsonResponse(request, {
-      ...trip,
-      selectedService: selected.slug,
-      selectedTier: selected,
+    const etagSeed = buildLazySnapshotEtagSeed({
+      kind: 'api-trip',
+      epoch,
+      ids: [trip.originSlug, trip.destSlug],
+      dates: trip.dates,
+      variant: selected.slug,
     });
+    return cachedJsonResponse(
+      request,
+      {
+        ...trip,
+        selectedService: selected.slug,
+        selectedTier: selected,
+      },
+      200,
+      etagSeed,
+    );
   }
 
   logEdgeEvent('api_trip', {originSlug, destSlug, service: 'combined'});
-  return cachedJsonResponse(request, trip);
+  const etagSeed = buildLazySnapshotEtagSeed({
+    kind: 'api-trip',
+    epoch,
+    ids: [trip.originSlug, trip.destSlug],
+    dates: trip.dates,
+    variant: 'combined',
+  });
+  return cachedJsonResponse(request, trip, 200, etagSeed);
 };

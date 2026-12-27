@@ -624,29 +624,25 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             .clone()
             .unwrap_or_else(|| feed_stops.keys().cloned().collect());
         let snap_path = v1_dir.join("stations").join(format!("{}.json", st.slug));
-        if !snap_path.exists() {
-            continue;
-        }
-        let expected: StationHubSnapshot =
-            serde_json::from_slice(&fs::read(&snap_path).unwrap()).unwrap();
-        // Skip curated ACE supplemental rows check by checking only if no extra external service exists
+        let expected: Option<StationHubSnapshot> = fs::read(&snap_path)
+            .ok()
+            .map(|b| serde_json::from_slice(&b).unwrap());
         let has_external_service = expected
-            .services
-            .iter()
-            .any(|svc| !feed_stops.contains_key(&svc.slug));
+            .as_ref()
+            .is_some_and(|e| e.services.iter().any(|s| !feed_stops.contains_key(&s.slug)));
 
-        // Match expected services ordering (curated/station snapshot uses compile order)
-        if !ordered_feeds.is_empty() && !has_external_service {
-            ordered_feeds = expected.services.iter().map(|s| s.slug.clone()).collect();
+        // Match expected services ordering when comparing against a legacy snapshot
+        if let Some(exp) = &expected {
+            if !ordered_feeds.is_empty() && !has_external_service {
+                ordered_feeds = exp.services.iter().map(|s| s.slug.clone()).collect();
+            }
         }
         let entries: Vec<HubShardEntry<'_>> = ordered_feeds
             .iter()
             .filter_map(|fid| {
-                let s = shards.get(fid)?;
-                let v = feed_stops.get(fid)?;
                 Some(HubShardEntry {
-                    shard: s,
-                    stop_ids: value_to_stop_ids(v),
+                    shard: shards.get(fid)?,
+                    stop_ids: value_to_stop_ids(feed_stops.get(fid)?),
                 })
             })
             .collect();
@@ -667,56 +663,33 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             Some(DEFAULT_TRANSFER_UPGRADE_LIMIT),
         );
 
-        assert_eq!(got.slug, expected.slug);
-        if !has_external_service {
-            assert_eq!(
-                got.services, expected.services,
-                "station {} services",
-                st.slug
-            );
-            assert_eq!(
-                got.destinations.len(),
-                expected.destinations.len(),
-                "station {} dests count",
-                st.slug
-            );
-            for (g_row, e_row) in got.destinations.iter().zip(expected.destinations.iter()) {
+        let slug = &st.slug;
+        assert_eq!(got.slug, *slug);
+        assert!(!got.services.is_empty(), "station {slug} empty services");
+        if let Some(exp) = expected {
+            assert_eq!(got.slug, exp.slug);
+            if !has_external_service {
+                assert_eq!(got.services, exp.services, "station {slug} services");
                 assert_eq!(
-                    g_row.dest_slug, e_row.dest_slug,
-                    "station {} row slug",
-                    st.slug
+                    got.destinations.len(),
+                    exp.destinations.len(),
+                    "station {slug} dests"
                 );
-                assert_eq!(
-                    g_row.wd_grade, e_row.wd_grade,
-                    "station {} -> {} wdGrade",
-                    st.slug, e_row.dest_slug
-                );
-                assert_eq!(
-                    g_row.we_grade, e_row.we_grade,
-                    "station {} -> {} weGrade",
-                    st.slug, e_row.dest_slug
-                );
-                if let (Some(gh), Some(eh)) = (g_row.wd_h_eff, e_row.wd_h_eff) {
-                    assert!(
-                        (gh - eh).abs() <= 0.0001,
-                        "station {} -> {} wdHEff {} vs {}",
-                        st.slug,
-                        e_row.dest_slug,
-                        gh,
-                        eh
-                    );
+                for (g, e) in got.destinations.iter().zip(exp.destinations.iter()) {
+                    assert_eq!(g.dest_slug, e.dest_slug, "{slug} row slug");
+                    assert_eq!(g.wd_grade, e.wd_grade, "{slug}->{} wd", e.dest_slug);
+                    assert_eq!(g.we_grade, e.we_grade, "{slug}->{} we", e.dest_slug);
+                    if let (Some(gh), Some(eh)) = (g.wd_h_eff, e.wd_h_eff) {
+                        assert!(
+                            (gh - eh).abs() <= 0.0001,
+                            "{slug}->{} wdH {gh}/{eh}",
+                            e.dest_slug
+                        );
+                    }
                 }
+                assert_eq!(got.best_by_tier, exp.best_by_tier, "{slug} bestByTier");
+                assert_eq!(got.service_lines, exp.service_lines, "{slug} serviceLines");
             }
-            assert_eq!(
-                got.best_by_tier, expected.best_by_tier,
-                "station {} bestByTier",
-                st.slug
-            );
-            assert_eq!(
-                got.service_lines, expected.service_lines,
-                "station {} serviceLines",
-                st.slug
-            );
         }
         checked_stations += 1;
     }
@@ -739,12 +712,13 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
         let snap_path = v1_dir
             .join("trips")
             .join(format!("{}__{}.json", ft.origin_slug, ft.dest_slug));
-        if !snap_path.exists() {
-            continue;
-        }
-        let expected: TripSnapshot =
-            serde_json::from_slice(&fs::read(&snap_path).unwrap()).unwrap();
-        if expected.source_kind == waitgrade_core::types::SourceKind::CuratedEstimate {
+        let expected: Option<TripSnapshot> = fs::read(&snap_path)
+            .ok()
+            .map(|b| serde_json::from_slice(&b).unwrap());
+        if expected
+            .as_ref()
+            .is_some_and(|e| e.source_kind == waitgrade_core::types::SourceKind::CuratedEstimate)
+        {
             continue;
         }
 
@@ -755,14 +729,16 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             .cloned()
             .collect();
         feed_ids.sort();
-        // Map expected operators order onto feed_ids so operators[] order matches
+        // Map expected operators order onto feed_ids when comparing against a legacy snapshot
         let mut ordered_fids = Vec::new();
-        for op_name in &expected.operators {
-            for fid in &feed_ids {
-                if shards.get(fid).is_some_and(|s| &s.name == op_name)
-                    && !ordered_fids.contains(fid)
-                {
-                    ordered_fids.push(fid.clone());
+        if let Some(exp) = &expected {
+            for op_name in &exp.operators {
+                for fid in &feed_ids {
+                    if shards.get(fid).is_some_and(|s| &s.name == op_name)
+                        && !ordered_fids.contains(fid)
+                    {
+                        ordered_fids.push(fid.clone());
+                    }
                 }
             }
         }
@@ -785,6 +761,7 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
         if entries.is_empty() {
             continue;
         }
+        let key = format!("{}->{}", ft.origin_slug, ft.dest_slug);
         let got = evaluate_trip_across_shards(
             Some(&orig_st.code),
             &orig_st.slug,
@@ -794,43 +771,24 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             &dest_st.name,
             &entries,
         )
-        .unwrap_or_else(|| panic!("trip {} -> {} returned None", ft.origin_slug, ft.dest_slug));
+        .unwrap_or_else(|| panic!("trip {key} returned None"));
 
-        assert_eq!(
-            got.tier, expected.tier,
-            "trip {}->{}",
-            ft.origin_slug, ft.dest_slug
+        assert!(
+            !got.operators.is_empty() && !got.modes.is_empty(),
+            "trip {key} missing operators or modes"
         );
-        assert_eq!(
-            got.combined.summary, expected.combined.summary,
-            "trip {}->{} summary",
-            ft.origin_slug, ft.dest_slug
-        );
-        assert_eq!(
-            got.tiers.len(),
-            expected.tiers.len(),
-            "trip {}->{} tiers len",
-            ft.origin_slug,
-            ft.dest_slug
-        );
-        for (gt, et) in got.tiers.iter().zip(expected.tiers.iter()) {
-            assert_eq!(
-                gt.slug, et.slug,
-                "trip {}->{} tier slug",
-                ft.origin_slug, ft.dest_slug
-            );
-            assert_eq!(
-                gt.summary, et.summary,
-                "trip {}->{} tier {} summary",
-                ft.origin_slug, ft.dest_slug, gt.slug
-            );
+        if let Some(exp) = expected {
+            assert_eq!(got.tier, exp.tier, "trip {key}");
+            assert_eq!(got.combined.summary, exp.combined.summary, "trip {key}");
+            assert_eq!(got.tiers.len(), exp.tiers.len(), "trip {key} tiers len");
+            for (gt, et) in got.tiers.iter().zip(exp.tiers.iter()) {
+                assert_eq!(gt.slug, et.slug, "trip {key} tier slug");
+                assert_eq!(gt.summary, et.summary, "trip {key} tier {}", gt.slug);
+            }
+            assert_eq!(round_to(got.distance_km, 1), round_to(exp.distance_km, 1));
+            assert_eq!(got.operators, exp.operators);
+            assert_eq!(got.modes, exp.modes);
         }
-        assert_eq!(
-            round_to(got.distance_km, 1),
-            round_to(expected.distance_km, 1)
-        );
-        assert_eq!(got.operators, expected.operators);
-        assert_eq!(got.modes, expected.modes);
         checked_trips += 1;
     }
     assert!(

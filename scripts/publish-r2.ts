@@ -314,8 +314,12 @@ async function main(): Promise<void> {
           forcePrune,
         });
         const prunableDeletes = filterPrunableR2Paths(plan.toDelete);
+        const retiredNote =
+          plan.retiredDeleteCount > 0
+            ? ` (${plan.retiredDeleteCount} retired legacy)`
+            : '';
         console.log(
-          `[publish-r2:dry-run] Diff vs remote: ${plan.toUpload.length} upload(s), ${prunableDeletes.length} stale deletion(s), ${plan.unchangedCount} unchanged.`,
+          `[publish-r2:dry-run] Diff vs remote: ${plan.toUpload.length} upload(s), ${prunableDeletes.length} stale deletion(s)${retiredNote}, ${plan.unchangedCount} unchanged.`,
         );
         if (
           plan.toUpload.includes(REGISTRY_BIN_REL_PATH) &&
@@ -369,7 +373,7 @@ async function main(): Promise<void> {
         return;
       }
       console.log(
-        `[publish-r2:${modeLabel}] Uploading ${filesToUploadRel.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s) (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency})...`,
+        `[publish-r2:${modeLabel}] Uploading ${filesToUploadRel.length}/${snapshotFiles.length} changed file(s), pruning ${staleToDelete.length} stale object(s)${plan.retiredDeleteCount > 0 ? ` (${plan.retiredDeleteCount} retired legacy)` : ''} (transport=${s3 ? 's3' : 'wrangler'}, concurrency=${concurrency})...`,
       );
     } else if (useRemote && !forceAll) {
       console.log(

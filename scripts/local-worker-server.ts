@@ -62,6 +62,8 @@ export interface LocalWorkerServerOptions {
   port?: number;
   /** Optional `WAITGRADE_NOW_ISO` text binding override for deterministic dates. */
   nowIso?: string;
+  /** When true, injects `WAITGRADE_FIXTURE_SNAPSHOTS=1` for frozen fixture visual tests. */
+  fixtureSnapshots?: boolean;
   /** Log label prefix for startup and R2 seeding messages. */
   logPrefix?: string;
 }
@@ -137,6 +139,7 @@ function loadMiniflareManifest(
 function buildWorkerConfig(
   workerDir: string,
   nowIso?: string,
+  fixtureSnapshots?: boolean,
 ): MiniflareWorkerConfig {
   const configPath = join(workerDir, 'worker.config.json');
   if (!existsSync(configPath)) {
@@ -156,6 +159,9 @@ function buildWorkerConfig(
   const env: NonNullable<MiniflareWorkerConfig['env']> = {...(raw.env ?? {})};
   if (nowIso) {
     env.WAITGRADE_NOW_ISO = {type: 'text', value: nowIso};
+  }
+  if (fixtureSnapshots === true) {
+    env.WAITGRADE_FIXTURE_SNAPSHOTS = {type: 'text', value: '1'};
   }
   return {
     name: raw.name,
@@ -246,7 +252,11 @@ export async function startLocalWorkerServer(
   let mf: Miniflare | undefined;
   let forwarder: TcpForwarderHandle | undefined;
   try {
-    const workerConfig = buildWorkerConfig(workerDir, options.nowIso);
+    const workerConfig = buildWorkerConfig(
+      workerDir,
+      options.nowIso,
+      options.fixtureSnapshots,
+    );
     const seedFiles = resolvedDataDir ? collectFiles(resolvedDataDir) : [];
     const deferPublicBind = seedFiles.length > 0 && port !== 0;
 

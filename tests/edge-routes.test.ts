@@ -20,10 +20,22 @@ import type {
   StationHubSnapshot,
   TripSnapshot,
 } from '../src/core/types.js';
+import {createEphemeralTestEntityId} from '../src/core/ids.js';
 import type * as edgeStorageModule from '../src/data/edge-storage.js';
 import * as tripApi from '../src/pages/api/v1/trip/[originSlug]/[destSlug].js';
 import * as stationOgPng from '../src/pages/og/station/[stationSlug].png.js';
 import * as tripOgPng from '../src/pages/og/trip/[originSlug]/[destSlug].png.js';
+
+const CTB_ID = createEphemeralTestEntityId();
+const SNV_ID = createEphemeralTestEntityId();
+const TYO_ID = createEphemeralTestEntityId();
+const SOS_ID = createEphemeralTestEntityId();
+
+const mockWasmState = vi.hoisted(() => ({
+  station: null as StationHubSnapshot | null,
+  trip: null as TripSnapshot | null,
+  shards: new Set<string>(),
+}));
 
 const mockWorkerEnv = vi.hoisted(() => ({
   DATA_BUCKET: undefined as
@@ -67,41 +79,12 @@ vi.mock('../src/data/edge-storage.js', async () => {
   };
 });
 
-const sampleStation: StationHubSnapshot = {
-  code: 'CTB',
-  slug: 'usbrl-ctburlingame',
-  name: 'Burlingame',
-  city: 'Burlingame',
-  citySlug: 'burlingame-ca',
-  location: 'Burlingame, CA',
-  services: [{slug: 'caltrain', name: 'Caltrain', mode: 'RAIL'}],
-  sampleDates: {Caltrain: '2026-12-09'},
-  bestByTier: {
-    Urban: null,
-    Regional: null,
-    'Inter-City': null,
-    'Long-Distance': null,
-  },
-  destinations: [
-    {
-      destSlug: 'ussfo-sf',
-      destName: 'San Francisco',
-      distanceKm: 25,
-      tier: 'Regional',
-      durMin: 30,
-      operator: 'Caltrain',
-      operatorSlug: 'caltrain',
-      mode: 'RAIL',
-      wdGrade: 'B',
-      wdHEff: 12,
-      weGrade: 'C',
-      weHEff: 20,
-      wdCount: 60,
-      weCount: 30,
-      isPartWeek: false,
-    },
-  ],
-};
+import {
+  buildSampleStationFixture,
+  spyOnLazyWasm,
+} from './lazy-wasm-fixtures.js';
+
+const sampleStation: StationHubSnapshot = buildSampleStationFixture(CTB_ID);
 
 const sampleIndex: SiteIndex = {
   generatedAt: '2026-12-09T00:00:00.000Z',
@@ -109,7 +92,7 @@ const sampleIndex: SiteIndex = {
   stations: [
     {
       code: 'CTB',
-      slug: 'usbrl-ctburlingame',
+      slug: CTB_ID,
       name: 'Burlingame',
       city: 'Burlingame',
       citySlug: 'burlingame-ca',
@@ -119,11 +102,17 @@ const sampleIndex: SiteIndex = {
       destinationCount: 1,
       weekdayTrips: 60,
       feeds: ['caltrain'],
+      feedStops: {caltrain: 'burlingame'},
+      aliases: ['usbrl-ctburlingame', 'burlingame'],
       isFeatured: true,
     },
   ],
   featuredTrips: [],
 };
+
+async function installLazyWasmMock() {
+  return spyOnLazyWasm(mockWasmState);
+}
 
 describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
   it('returns 404 no-store for unknown ?service= on station API and SVG badge, and 503 when index is unavailable', async () => {
@@ -243,49 +232,54 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     expect(odBadge503.status).toBe(503);
     expect(odBadge503.headers.get('Cache-Control')).toBe('no-store');
 
-    // 2. Index & station loaded -> valid service returns 200; unknown ?service=bogus returns 404 no-store
+    // 2. Index & shard loaded -> lazy WASM evaluation returns 200; unknown ?service=bogus returns 404 no-store
+    const spy = await installLazyWasmMock();
     storageState.index = sampleIndex;
-    storageState.jsonMap.set('stations/usbrl-ctburlingame.json', sampleStation);
+    storageState.bytesMap.set(
+      'feeds/caltrain.schedule.capnp.bin',
+      new Uint8Array([1]),
+    );
+    mockWasmState.station = sampleStation;
+    try {
+      const api200 = await callRoute(
+        stationApi.GET,
+        'https://waitgrade.org/api/v1/station/usbrl-ctburlingame?service=caltrain',
+        {stationSlug: 'usbrl-ctburlingame'},
+      );
+      expect(api200.status).toBe(200);
+      expect(api200.headers.get('CDN-Cache-Control')).toContain(
+        'max-age=86400',
+      );
+      expect(api200.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
 
-    const api200 = await callRoute(
-      stationApi.GET,
-      'https://waitgrade.org/api/v1/station/usbrl-ctburlingame?service=caltrain',
-      {stationSlug: 'usbrl-ctburlingame'},
-    );
-    expect(api200.status).toBe(200);
-    expect(api200.headers.get('CDN-Cache-Control')).toContain('max-age=86400');
-    expect(api200.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+      const apiBogus = await callRoute(
+        stationApi.GET,
+        'https://waitgrade.org/api/v1/station/usbrl-ctburlingame?service=bogus',
+        {stationSlug: 'usbrl-ctburlingame'},
+      );
+      expect(apiBogus.status).toBe(404);
+      expect(apiBogus.headers.get('Cache-Control')).toBe('no-store');
+      expect(apiBogus.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
 
-    const apiBogus = await callRoute(
-      stationApi.GET,
-      'https://waitgrade.org/api/v1/station/usbrl-ctburlingame?service=bogus',
-      {stationSlug: 'usbrl-ctburlingame'},
-    );
-    expect(apiBogus.status).toBe(404);
-    expect(apiBogus.headers.get('Cache-Control')).toBe('no-store');
-    expect(apiBogus.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
-
-    const badgeBogus = await callRoute(
-      stationBadge.GET,
-      'https://waitgrade.org/badge/station/usbrl-ctburlingame.svg?service=bogus',
-      {stationSlug: 'usbrl-ctburlingame'},
-    );
-    expect(badgeBogus.status).toBe(404);
-    expect(badgeBogus.headers.get('Cache-Control')).toBe('no-store');
-    expect(badgeBogus.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
-    expect(badgeBogus.headers.get('Content-Security-Policy')).toContain(
-      'sandbox',
-    );
+      const badgeBogus = await callRoute(
+        stationBadge.GET,
+        'https://waitgrade.org/badge/station/usbrl-ctburlingame.svg?service=bogus',
+        {stationSlug: 'usbrl-ctburlingame'},
+      );
+      expect(badgeBogus.status).toBe(404);
+      expect(badgeBogus.headers.get('Cache-Control')).toBe('no-store');
+      expect(badgeBogus.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+      expect(badgeBogus.headers.get('Content-Security-Policy')).toContain(
+        'sandbox',
+      );
+    } finally {
+      spy.mockRestore();
+      mockWasmState.station = null;
+    }
   });
 
   it('serves edge-cached 1200x630 PNG OG cards with ETag 304 and trip weekdayPeriods.evening', async () => {
     const prevIdx = storageState.index;
-    const prevTrip = storageState.jsonMap.get(
-      'trips/usbrl-ctburlingame__ussjc-snv.json',
-    );
-    const prevStation = storageState.jsonMap.get(
-      'stations/usbrl-ctburlingame.json',
-    );
     const dayMetrics = {
       countRaw: 40,
       countActive: 40,
@@ -370,6 +364,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       source: 'GTFS',
     };
 
+    const spy = await installLazyWasmMock();
     try {
       storageState.index = {
         specVersion: '0.4',
@@ -377,13 +372,16 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         stations: [
           {
             code: 'CTB',
-            slug: 'usbrl-ctburlingame',
+            slug: CTB_ID,
             name: 'Burlingame',
             city: 'Burlingame',
             citySlug: 'burlingame',
             location: 'Burlingame, CA',
             region: 'bay-area',
             services: ['Caltrain'],
+            feeds: ['caltrain'],
+            feedStops: {caltrain: 'burlingame'},
+            aliases: ['usbrl-ctburlingame'],
             modes: ['RAIL'],
             destinationCount: 25,
             weekdayTrips: 90,
@@ -393,13 +391,16 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           },
           {
             code: 'SNV',
-            slug: 'ussjc-snv',
+            slug: SNV_ID,
             name: 'Sunnyvale',
             city: 'Sunnyvale',
             citySlug: 'sunnyvale',
             location: 'Sunnyvale, CA',
             region: 'bay-area',
             services: ['Caltrain'],
+            feeds: ['caltrain'],
+            feedStops: {caltrain: 'sunnyvale'},
+            aliases: ['ussjc-snv'],
             modes: ['RAIL'],
             destinationCount: 25,
             weekdayTrips: 90,
@@ -410,14 +411,16 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         ],
         featuredTrips: [],
       };
-      storageState.jsonMap.set(
-        'stations/usbrl-ctburlingame.json',
-        sampleStation,
+      storageState.bytesMap.set(
+        'feeds/caltrain.schedule.capnp.bin',
+        new Uint8Array([1]),
       );
-      storageState.jsonMap.set(
-        'trips/usbrl-ctburlingame__ussjc-snv.json',
-        tripFixture,
-      );
+      mockWasmState.station = sampleStation;
+      mockWasmState.trip = {
+        ...tripFixture,
+        originSlug: CTB_ID,
+        destSlug: SNV_ID,
+      };
 
       const tripReq = new Request(
         'https://waitgrade.org/og/trip/usbrl-ctburlingame/ussjc-snv.png',
@@ -489,31 +492,15 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       const apiJson = (await apiRes.json()) as TripSnapshot;
       expect(apiJson.combined.weekdayPeriods?.evening.count).toBe(4);
     } finally {
+      spy.mockRestore();
+      mockWasmState.station = null;
+      mockWasmState.trip = null;
       storageState.index = prevIdx;
-      if (prevTrip === undefined) {
-        storageState.jsonMap.delete('trips/usbrl-ctburlingame__ussjc-snv.json');
-      } else {
-        storageState.jsonMap.set(
-          'trips/usbrl-ctburlingame__ussjc-snv.json',
-          prevTrip,
-        );
-      }
-      if (prevStation === undefined) {
-        storageState.jsonMap.delete('stations/usbrl-ctburlingame.json');
-      } else {
-        storageState.jsonMap.set(
-          'stations/usbrl-ctburlingame.json',
-          prevStation,
-        );
-      }
     }
   });
 
   it('serves tier-specific trip OG PNGs for ?service=kodama and returns 404 no-store for unknown ?service=bogus', async () => {
     const prevIdx = storageState.index;
-    const prevTrip = storageState.jsonMap.get(
-      'trips/jptyo-tyo__jposa-sos.json',
-    );
 
     const mkDay = (
       hEff: number,
@@ -622,6 +609,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       sourceKind: 'curated-estimate',
     };
 
+    const spy = await installLazyWasmMock();
     try {
       storageState.index = {
         specVersion: '0.4',
@@ -629,13 +617,16 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         stations: [
           {
             code: 'JPTYO-TYO',
-            slug: 'jptyo-tyo',
+            slug: TYO_ID,
             name: 'Tokyo Station',
             city: 'Tokyo',
             citySlug: 'tokyo',
             location: 'Tokyo, JP',
             region: 'japan',
             services: ['Tokaido Shinkansen'],
+            feeds: ['jr-central-shinkansen'],
+            feedStops: {'jr-central-shinkansen': 'tyo'},
+            aliases: ['jptyo-tyo'],
             modes: ['HSR'],
             destinationCount: 2,
             weekdayTrips: 120,
@@ -643,13 +634,16 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           },
           {
             code: 'JPOSA-SOS',
-            slug: 'jposa-sos',
+            slug: SOS_ID,
             name: 'Shin-Osaka',
             city: 'Osaka',
             citySlug: 'osaka',
             location: 'Osaka, JP',
             region: 'japan',
             services: ['Tokaido Shinkansen'],
+            feeds: ['jr-central-shinkansen'],
+            feedStops: {'jr-central-shinkansen': 'sos'},
+            aliases: ['jposa-sos'],
             modes: ['HSR'],
             destinationCount: 2,
             weekdayTrips: 120,
@@ -658,12 +652,12 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         ],
         featuredTrips: [
           {
-            tripSlug: 'jptyo-tyo/jposa-sos',
+            tripSlug: `${TYO_ID}/${SOS_ID}`,
             originCode: 'JPTYO-TYO',
-            originSlug: 'jptyo-tyo',
+            originSlug: TYO_ID,
             originName: 'Tokyo Station',
             destCode: 'JPOSA-SOS',
-            destSlug: 'jposa-sos',
+            destSlug: SOS_ID,
             destName: 'Shin-Osaka',
             distanceKm: 515.4,
             tier: 'Inter-City',
@@ -674,10 +668,15 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           },
         ],
       };
-      storageState.jsonMap.set(
-        'trips/jptyo-tyo__jposa-sos.json',
-        shinkansenTrip,
+      storageState.bytesMap.set(
+        'feeds/jr-central-shinkansen.schedule.capnp.bin',
+        new Uint8Array([1]),
       );
+      mockWasmState.trip = {
+        ...shinkansenTrip,
+        originSlug: TYO_ID,
+        destSlug: SOS_ID,
+      };
 
       const combinedReq = new Request(
         'https://waitgrade.org/og/trip/jptyo-tyo/jposa-sos.png',
@@ -721,12 +720,9 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(bogusRes.headers.get('CDN-Cache-Control')).toBeNull();
       expect(bogusRes.headers.get('ETag')).toBeNull();
     } finally {
+      spy.mockRestore();
+      mockWasmState.trip = null;
       storageState.index = prevIdx;
-      if (prevTrip === undefined) {
-        storageState.jsonMap.delete('trips/jptyo-tyo__jposa-sos.json');
-      } else {
-        storageState.jsonMap.set('trips/jptyo-tyo__jposa-sos.json', prevTrip);
-      }
     }
   });
 
@@ -734,9 +730,6 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     const odApi =
       await import('../src/pages/api/v1/od/[agency]/[origin]/[dest].js');
     const prevIdx = storageState.index;
-    const prevTrip = storageState.jsonMap.get(
-      'trips/usbrl-ctburlingame__ussjc-snv.json',
-    );
 
     const caltrainTrip: TripSnapshot = {
       originCode: 'USSFO-CTB',
@@ -857,6 +850,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       sourceKind: 'gtfs',
     };
 
+    const spy = await installLazyWasmMock();
     try {
       storageState.index = {
         generatedAt: '2026-12-09T00:00:00Z',
@@ -864,7 +858,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         stations: [
           {
             code: 'USBRL-CTB',
-            slug: 'usbrl-ctburlingame',
+            slug: CTB_ID,
             name: 'Burlingame',
             city: 'Burlingame, CA',
             citySlug: 'burlingame-ca',
@@ -876,12 +870,12 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
             destinationCount: 20,
             weekdayTrips: 90,
             isFeatured: true,
-            aliases: ['burlingame'],
+            aliases: ['burlingame', 'usbrl-ctburlingame'],
             sourceKind: 'gtfs',
           },
           {
             code: 'USSJC-SNV',
-            slug: 'ussjc-snv',
+            slug: SNV_ID,
             name: 'Sunnyvale',
             city: 'Sunnyvale, CA',
             citySlug: 'sunnyvale-ca',
@@ -893,18 +887,18 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
             destinationCount: 20,
             weekdayTrips: 90,
             isFeatured: true,
-            aliases: ['sunnyvale'],
+            aliases: ['sunnyvale', 'ussjc-snv'],
             sourceKind: 'gtfs',
           },
         ],
         featuredTrips: [
           {
-            tripSlug: 'usbrl-ctburlingame__ussjc-snv',
+            tripSlug: `${CTB_ID}__${SNV_ID}`,
             originCode: 'USBRL-CTB',
-            originSlug: 'usbrl-ctburlingame',
+            originSlug: CTB_ID,
             originName: 'Burlingame',
             destCode: 'USSJC-SNV',
-            destSlug: 'ussjc-snv',
+            destSlug: SNV_ID,
             destName: 'Sunnyvale',
             distanceKm: 34.5,
             tier: 'Regional',
@@ -915,10 +909,15 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           },
         ],
       };
-      storageState.jsonMap.set(
-        'trips/usbrl-ctburlingame__ussjc-snv.json',
-        caltrainTrip,
+      storageState.bytesMap.set(
+        'feeds/caltrain.schedule.capnp.bin',
+        new Uint8Array([1]),
       );
+      mockWasmState.trip = {
+        ...caltrainTrip,
+        originSlug: CTB_ID,
+        destSlug: SNV_ID,
+      };
 
       // Valid CUE aliases + matching feedIds/feedStops resolve to 200
       const okReq = new Request(
@@ -964,15 +963,9 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       } as never);
       expect(wrongAgencyRes.status).toBe(404);
     } finally {
+      spy.mockRestore();
+      mockWasmState.trip = null;
       storageState.index = prevIdx;
-      if (prevTrip === undefined) {
-        storageState.jsonMap.delete('trips/usbrl-ctburlingame__ussjc-snv.json');
-      } else {
-        storageState.jsonMap.set(
-          'trips/usbrl-ctburlingame__ussjc-snv.json',
-          prevTrip,
-        );
-      }
     }
   });
 
@@ -1119,7 +1112,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       } as never);
       expect(agRes.status).toBe(200);
       expect(agRes.headers.get('cache-control')).toBe(
-        'public, max-age=3600, stale-while-revalidate=86400',
+        'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
       );
       expect(agRes.headers.get('cdn-cache-control')).toContain('max-age=86400');
       const agBody = (await agRes.json()) as AgenciesDirectoryData;
