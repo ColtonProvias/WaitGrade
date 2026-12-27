@@ -26,11 +26,9 @@ use waitgrade_core::shard_eval::{
     evaluate_station_hub_from_shards, evaluate_trip_across_shards, HubShardEntry, TripShardEntry,
 };
 use waitgrade_core::shard_io::{
-    peek_shard_schema_version, LoadedShard, LoadedTransferGraph, SHARD_SCHEMA_VERSION,
+    LoadedShard, LoadedTransferGraph, ShardLoadError, SHARD_SCHEMA_VERSION,
 };
-use waitgrade_core::transfer_graph_io::{
-    peek_transfer_graph_schema_version, TRANSFER_GRAPH_SCHEMA_VERSION,
-};
+use waitgrade_core::transfer_graph_io::TRANSFER_GRAPH_SCHEMA_VERSION;
 mod shard_cache;
 mod wire_types;
 
@@ -166,15 +164,6 @@ pub unsafe extern "C" fn load_shard(
         return set_error("feedId must be non-empty");
     }
     let data = slice_from_raw(data_ptr, data_len);
-    match peek_shard_schema_version(data) {
-        Ok(version) if version != SHARD_SCHEMA_VERSION => {
-            return set_schema_mismatch_error(&format!(
-                "unsupported shard schemaVersion {version}"
-            ));
-        }
-        Err(err) => return set_error(&err),
-        Ok(_) => {}
-    }
     match LoadedShard::from_bytes(data) {
         Ok(shard) => {
             SHARD_CACHE.with(|cache| {
@@ -183,7 +172,10 @@ pub unsafe extern "C" fn load_shard(
             set_result(Vec::new());
             0
         }
-        Err(err) => set_error(&err),
+        Err(ShardLoadError::SchemaMismatch { found, .. }) => {
+            set_schema_mismatch_error(&format!("unsupported shard schemaVersion {found}"))
+        }
+        Err(ShardLoadError::Invalid(err)) => set_error(&err),
     }
 }
 
@@ -450,15 +442,6 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
 }
 
 fn load_transfer_graph_under_key(region_key: String, bytes: &[u8]) -> i32 {
-    match peek_transfer_graph_schema_version(bytes) {
-        Ok(version) if version != TRANSFER_GRAPH_SCHEMA_VERSION => {
-            return set_schema_mismatch_error(&format!(
-                "unsupported transfer graph schemaVersion {version}"
-            ));
-        }
-        Err(e) => return set_error(&format!("failed to parse TransferGraph Cap'n Proto: {e}")),
-        Ok(_) => {}
-    }
     match LoadedTransferGraph::from_bytes(bytes) {
         Ok(tg) => {
             TRANSFER_GRAPH_CACHE.with(|cell| {
@@ -467,7 +450,12 @@ fn load_transfer_graph_under_key(region_key: String, bytes: &[u8]) -> i32 {
             set_result(Vec::new());
             1
         }
-        Err(e) => set_error(&format!("failed to parse TransferGraph Cap'n Proto: {e}")),
+        Err(ShardLoadError::SchemaMismatch { found, .. }) => {
+            set_schema_mismatch_error(&format!("unsupported transfer graph schemaVersion {found}"))
+        }
+        Err(ShardLoadError::Invalid(e)) => {
+            set_error(&format!("failed to parse TransferGraph Cap'n Proto: {e}"))
+        }
     }
 }
 
@@ -656,5 +644,7 @@ pub unsafe extern "C" fn evaluate_multihop_trip(req_ptr: *const u8, req_len: usi
     }
 }
 
+#[cfg(test)]
+mod alloc_gate_tests;
 #[cfg(test)]
 mod schema_gate_tests;

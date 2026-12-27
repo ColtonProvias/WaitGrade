@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use capnp::serialize;
 
+pub use crate::capnp_limits::ShardLoadError;
 use crate::capnp_limits::{
     parse_reader_options, try_allocate_words, try_hashmap_with_capacity, try_vec_filled,
     try_vec_with_capacity, validate_list_len, view_reader_options,
@@ -23,11 +24,7 @@ pub const STOP_FLAG_NO_PICKUP: u8 = 1 << 0;
 pub const STOP_FLAG_NO_DROPOFF: u8 = 1 << 1;
 
 fn opt_non_empty(s: &str) -> Option<String> {
-    if s.is_empty() {
-        None
-    } else {
-        Some(s.to_string())
-    }
+    (!s.is_empty()).then(|| s.to_string())
 }
 
 pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
@@ -415,14 +412,10 @@ impl ShardDerivedIndex {
     }
 }
 
-fn open_shard_words(bytes: &[u8]) -> Result<Vec<capnp::Word>, String> {
-    try_allocate_words(bytes, "shard")
-}
-
 /// Reads only the root `schemaVersion` from Cap'n Proto shard bytes without validating or
 /// building derived indexes.
 pub fn peek_shard_schema_version(bytes: &[u8]) -> Result<u16, String> {
-    let words = open_shard_words(bytes)?;
+    let words = try_allocate_words(bytes, "shard")?;
     let opts = parse_reader_options(bytes.len());
     let mut slice = capnp::Word::words_to_bytes(&words);
     let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
@@ -474,8 +467,10 @@ impl LoadedShard {
             .unwrap_or_else(|| self.effective_tz_offset_min())
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let words = open_shard_words(bytes)?;
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ShardLoadError> {
+        use ShardLoadError::Invalid;
+        let inv = |msg: &str| Invalid(msg.to_string());
+        let words = try_allocate_words(bytes, "shard")?;
 
         let opts = parse_reader_options(bytes.len());
         let mut slice = capnp::Word::words_to_bytes(&words);
@@ -487,7 +482,10 @@ impl LoadedShard {
 
         let version = root.get_schema_version();
         if version != SHARD_SCHEMA_VERSION {
-            return Err(format!("unsupported shard schemaVersion {version}"));
+            return Err(ShardLoadError::SchemaMismatch {
+                found: version,
+                expected: SHARD_SCHEMA_VERSION,
+            });
         }
 
         let feed_id = root
@@ -568,11 +566,11 @@ impl LoadedShard {
                 .map_err(|e| format!("invalid patternStopFlags: {e}"))?;
             validate_list_len("patternStopFlags", pat_stop_flags.len(), bytes.len(), 1)?;
             if !pat_stop_flags.is_empty() && pat_stop_flags.len() != pat_stops.len() {
-                return Err(format!(
+                return Err(Invalid(format!(
                     "patternStopFlags len {} != patternStops len {}",
                     pat_stop_flags.len(),
                     pat_stops.len()
-                ));
+                )));
             }
         }
         let offsets = root
@@ -706,7 +704,7 @@ impl LoadedShard {
         }
 
         if pat_starts.is_empty() {
-            return Err("patternStarts must have at least 1 entry".to_string());
+            return Err(inv("patternStarts must have at least 1 entry"));
         }
         let num_patterns = pat_starts.len() as usize - 1;
         let mut patterns_by_stop: Vec<Vec<usize>> =
@@ -719,16 +717,18 @@ impl LoadedShard {
             let start = pat_starts.get(p_idx as u32);
             let end = pat_starts.get(p_idx as u32 + 1);
             if end < start || end > pat_stops_len {
-                return Err(format!("invalid patternStarts range [{start}, {end})"));
+                return Err(Invalid(format!(
+                    "invalid patternStarts range [{start}, {end})"
+                )));
             }
             let pat_len = (end - start) as usize;
             let mut pos_map = try_hashmap_with_capacity(pat_len, "pattern_stop_pos")?;
             for pos in 0..pat_len {
                 let s_idx = pat_stops.get(start + pos as u32) as usize;
                 if s_idx >= num_stops {
-                    return Err(format!(
+                    return Err(Invalid(format!(
                         "pattern stop index {s_idx} >= num_stops {num_stops}"
-                    ));
+                    )));
                 }
                 if let std::collections::hash_map::Entry::Vacant(e) = pos_map.entry(s_idx) {
                     e.insert(pos);
@@ -739,7 +739,7 @@ impl LoadedShard {
         }
 
         if off_starts.is_empty() {
-            return Err("offsets.starts must have at least 1 entry".to_string());
+            return Err(inv("offsets.starts must have at least 1 entry"));
         }
         let num_offsets = off_starts.len() as usize - 1;
         let off_vals_len = off_vals.len();
@@ -747,7 +747,7 @@ impl LoadedShard {
             let s = off_starts.get(o_idx as u32);
             let e = off_starts.get(o_idx as u32 + 1);
             if e < s || e > off_vals_len {
-                return Err(format!("invalid offsets range [{s}, {e})"));
+                return Err(Invalid(format!("invalid offsets range [{s}, {e})")));
             }
         }
 
@@ -856,8 +856,6 @@ impl LoadedShard {
             .collect();
         let max_stop_volume = stop_volume.iter().copied().max().unwrap_or(1).max(1);
 
-        let _ = (feed_id.len(), name.len());
-
         let derived = ShardDerivedIndex {
             stop_idx_by_id,
             patterns_by_stop,
@@ -891,7 +889,7 @@ impl LoadedShard {
 
     pub fn from_json_shard(shard: &FeedScheduleShard) -> Result<Self, String> {
         let bytes = write_shard_capnp(shard)?;
-        Self::from_bytes(&bytes)
+        Self::from_bytes(&bytes).map_err(Into::into)
     }
 
     pub fn byte_len(&self) -> usize {

@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use capnp::serialize;
 
+pub use crate::capnp_limits::ShardLoadError;
 use crate::capnp_limits::{
     parse_reader_options, try_allocate_words, try_vec_with_capacity, validate_list_len,
 };
@@ -90,12 +91,12 @@ impl LoadedTransferGraph {
         self.edge_count += file.edges.len();
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ShardLoadError> {
         let parsed = read_transfer_graph_capnp(bytes)?;
         Ok(Self::from_file(&parsed))
     }
 
-    pub fn from_bytes_list<B: AsRef<[u8]>>(blobs: &[B]) -> Result<Self, String> {
+    pub fn from_bytes_list<B: AsRef<[u8]>>(blobs: &[B]) -> Result<Self, ShardLoadError> {
         let mut graph = Self::empty();
         for (idx, blob) in blobs.iter().enumerate() {
             let parsed = read_transfer_graph_capnp(blob.as_ref())?;
@@ -175,21 +176,7 @@ pub fn write_transfer_graph_capnp(graph: &TransferGraphFile) -> Result<Vec<u8>, 
     Ok(serialize::write_message_to_words(&message))
 }
 
-/// Reads only the root `schemaVersion` from Cap'n Proto transfer graph bytes without decoding
-/// feeds or edges.
-pub fn peek_transfer_graph_schema_version(bytes: &[u8]) -> Result<u16, String> {
-    let words = try_allocate_words(bytes, "transfer graph")?;
-    let opts = parse_reader_options(bytes.len());
-    let mut slice = capnp::Word::words_to_bytes(&words);
-    let reader = serialize::read_message_from_flat_slice_no_alloc(&mut slice, opts)
-        .map_err(|e| format!("failed to parse Cap'n Proto transfer graph: {e}"))?;
-    let root = reader
-        .get_root::<crate::schedule_shard_capnp::transfer_graph::Reader<'_>>()
-        .map_err(|e| format!("failed to read root TransferGraph: {e}"))?;
-    Ok(root.get_schema_version())
-}
-
-pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, String> {
+pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, ShardLoadError> {
     let words = try_allocate_words(bytes, "transfer graph")?;
     let opts = parse_reader_options(bytes.len());
     let mut slice = capnp::Word::words_to_bytes(&words);
@@ -200,9 +187,10 @@ pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, Stri
         .map_err(|e| format!("failed to read root TransferGraph: {e}"))?;
     let schema_version = root.get_schema_version();
     if schema_version != TRANSFER_GRAPH_SCHEMA_VERSION {
-        return Err(format!(
-            "unsupported transfer graph schemaVersion {schema_version}"
-        ));
+        return Err(ShardLoadError::SchemaMismatch {
+            found: schema_version,
+            expected: TRANSFER_GRAPH_SCHEMA_VERSION,
+        });
     }
     let feeds_r = root
         .get_feeds()
