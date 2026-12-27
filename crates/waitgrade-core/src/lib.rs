@@ -10,6 +10,7 @@ pub mod headway;
 pub mod line_eval;
 pub mod pareto;
 pub mod raptor;
+mod raptor_offers;
 pub mod registry_io;
 pub mod service_lines;
 pub mod shard_eval;
