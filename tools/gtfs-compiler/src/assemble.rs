@@ -96,8 +96,8 @@ pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
 
 pub(crate) use crate::assemble_output::{
     build_region_generated_at_map, populate_non_featured_destination_counts,
-    resolve_global_generated_at, serialize_js_json_value, write_agency_and_line_reports,
-    write_json_checked, JsonWriteStats,
+    resolve_global_generated_at, serialize_js_json_value, write_agency_reports, write_json_checked,
+    JsonWriteStats,
 };
 pub use crate::assemble_output::{normalize_json_numbers, to_js_json_bytes};
 
@@ -1722,7 +1722,6 @@ fn run_compile_staged(
 
     fs::create_dir_all(out_root.join("feeds")).map_err(|e| format!("mkdir feeds: {e}"))?;
     fs::create_dir_all(out_root.join("agencies")).map_err(|e| format!("mkdir agencies: {e}"))?;
-    fs::create_dir_all(out_root.join("lines")).map_err(|e| format!("mkdir lines: {e}"))?;
     fs::create_dir_all(out_root.join("regions")).map_err(|e| format!("mkdir regions: {e}"))?;
     fs::create_dir_all(out_root.join("geo")).map_err(|e| format!("mkdir geo: {e}"))?;
     fs::create_dir_all(out_root.join("transfers")).map_err(|e| format!("mkdir transfers: {e}"))?;
@@ -3688,7 +3687,7 @@ fn run_compile_staged(
     let b = to_js_json_bytes(&feed_routes_map)?;
     write_stats.write(out_root, "feed-routes.json", &b, FEED_ROUTES_MAX_BYTES)?;
 
-    write_agency_and_line_reports(out_root, &report_bundles, &mut write_stats)?;
+    write_agency_reports(out_root, &report_bundles, &mut write_stats)?;
 
     entity_registry.validate()?;
     if let Some(ref baseline) = baseline_bin {

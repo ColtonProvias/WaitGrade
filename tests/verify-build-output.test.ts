@@ -33,7 +33,7 @@ describe('verifyBuildOutput', () => {
       verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
     ).toEqual({
       feedCount: 1,
-      lineReportCount: 1,
+      lineSummaryCount: 1,
     });
   });
 
@@ -109,7 +109,7 @@ describe('verifyBuildOutput', () => {
     ).toThrow('Unexpected legacy JSON schedule shard present');
   });
 
-  it.each(['stations', 'trips'])(
+  it.each(['stations', 'trips', 'lines'])(
     'rejects retired %s/ directory in assets or private data',
     (retired) => {
       const assetCase = makeValidFixtures();
@@ -130,7 +130,7 @@ describe('verifyBuildOutput', () => {
     },
   );
 
-  it.each(['stations/old.json', 'trips/a/b.json'])(
+  it.each(['stations/old.json', 'trips/a/b.json', 'lines/old.json'])(
     'rejects retired manifest entry %s',
     (rel) => {
       const {workerDir, privateDataDir} = makeValidFixtures();
@@ -165,7 +165,7 @@ describe('verifyBuildOutput', () => {
     fs.writeFileSync(indexPath, fs.readFileSync(indexPath, 'utf8') + pad);
     expect(
       verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
-    ).toEqual({feedCount: 1, lineReportCount: 1});
+    ).toEqual({feedCount: 1, lineSummaryCount: 1});
   });
 
   it('rejects private index.json exceeding 64 MiB', () => {

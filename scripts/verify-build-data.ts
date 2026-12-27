@@ -13,6 +13,7 @@ import {
   assertMetaBucketSchema,
   assertNoRetiredSnapshots,
   assertUuidJsonDir,
+  assertValidAgencyLineSummary,
   readJson,
   requireFile,
   requireJson,
@@ -36,7 +37,7 @@ export interface VerifyBuildDataOptions {
 /** Summary counts returned by {@link verifyBuildData}. */
 export interface VerifyBuildDataResult {
   readonly feedCount: number;
-  readonly lineReportCount: number;
+  readonly lineSummaryCount: number;
 }
 
 interface DataIndexPayload {
@@ -235,7 +236,6 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     );
   }
   assertUuidJsonDir(path.join(ctx.root, 'agencies'), 'agencies');
-  assertUuidJsonDir(path.join(ctx.root, 'lines'), 'lines');
   assertUuidJsonDir(path.join(ctx.root, 'locations'), 'locations');
   assertManifest(
     ctx.files,
@@ -280,7 +280,7 @@ function verifyFeeds(
   for (const f of agenciesDir.feeds ?? []) {
     agencyIdByFeed.set(f.id, f.entityId);
   }
-  let lineReportCount = 0;
+  let lineSummaryCount = 0;
   for (const fid of fids) {
     requireFile(
       ctx,
@@ -297,38 +297,23 @@ function verifyFeeds(
     const [aPath, ag] = requireJson<{
       feedId?: string;
       entityId?: string;
-      lines?: Array<{entityId: string; lineSlug: string}>;
+      lines?: Array<Record<string, unknown>>;
     }>(ctx, `agencies/${agencyId}.json`, 'agency report JSON', 1024 * 1024);
+    const lines = ag.lines;
     if (
       ag.feedId !== fid ||
       ag.entityId !== agencyId ||
-      !Array.isArray(ag.lines) ||
-      ag.lines.length === 0
+      !Array.isArray(lines) ||
+      lines.length === 0
     ) {
       throw new Error(`Invalid agency report payload: ${aPath}`);
     }
-    for (const lnMeta of ag.lines) {
-      if (!CANONICAL_ENTITY_ID_RE.test(lnMeta.entityId)) {
-        throw new Error(
-          `Invalid canonical line entityId in ${aPath}: ${lnMeta.entityId}`,
-        );
-      }
-      const [lPath, ln] = requireJson<{
-        entityId?: string;
-        lineSlug?: string;
-        stops?: unknown;
-      }>(ctx, `lines/${lnMeta.entityId}.json`, 'line report JSON', 120 * 1024);
-      if (
-        ln.entityId !== lnMeta.entityId ||
-        ln.lineSlug !== lnMeta.lineSlug ||
-        !Array.isArray(ln.stops)
-      ) {
-        throw new Error(`Invalid line report payload: ${lPath}`);
-      }
-      lineReportCount++;
+    for (const ln of lines) {
+      assertValidAgencyLineSummary(ln, aPath);
+      lineSummaryCount++;
     }
   }
-  return {feedCount: fids.length, lineReportCount};
+  return {feedCount: fids.length, lineSummaryCount};
 }
 
 /**

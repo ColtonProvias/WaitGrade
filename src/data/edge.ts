@@ -91,6 +91,10 @@ export {
   type FilteredStationHubSnapshot,
   filterStationSnapshotByService,
 } from './edge-station-filter.js';
+export {
+  type ResolveLineEdgePreloaded,
+  resolveOrEvaluateLineEdge,
+} from './edge-line.js';
 
 import {
   ensureAllWasmShardsLoaded,

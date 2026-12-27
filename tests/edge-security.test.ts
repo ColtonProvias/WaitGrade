@@ -12,18 +12,11 @@ import {
   corsPreflightResponse,
   isValidSlug,
   matchesIfNoneMatch,
+  resolveOrEvaluateLineEdge,
   safeDecodeParam,
 } from '../src/data/edge.js';
-import {
-  loadEdgeAgencyReport,
-  loadEdgeLineReport,
-} from '../src/data/edge-storage.js';
-import {
-  getAgencyReport,
-  getAgencyReportLocal,
-  getLineReport,
-  getLineReportLocal,
-} from '../src/data/local.js';
+import {loadEdgeAgencyReport} from '../src/data/edge-storage.js';
+import {getAgencyReport, getAgencyReportLocal} from '../src/data/local.js';
 import {onRequest} from '../src/middleware.js';
 
 const mockEnv = vi.hoisted(() => ({
@@ -155,17 +148,6 @@ describe('edge parameter & HTTP security helpers', () => {
               ({entityId: agencyUuid, feedId: 'caltrain', lines: []}) as T,
           };
         }
-        if (key === `v1/lines/${lineUuid}.json`) {
-          return {
-            json: async <T>() =>
-              ({
-                entityId: lineUuid,
-                feedId: 'caltrain',
-                lineSlug: 'mainline',
-                stops: [],
-              }) as T,
-          };
-        }
         return null;
       },
     };
@@ -173,46 +155,64 @@ describe('edge parameter & HTTP security helpers', () => {
     const req = new Request(`https://waitgrade.org/agency/${agencyUuid}`);
     expect(await loadEdgeAgencyReport(req, '../secret')).toBeNull();
     expect(await loadEdgeAgencyReport(req, 'caltrain')).toBeNull();
-    expect(await loadEdgeLineReport(req, '../mainline')).toBeNull();
-    expect(await loadEdgeLineReport(req, 'caltrain')).toBeNull();
+    expect(
+      await resolveOrEvaluateLineEdge(req, '../mainline', undefined, {
+        resolvedLine: {
+          entityId: '../mainline',
+          feedId: 'caltrain',
+          lineSlug: 'mainline',
+          agencyId: agencyUuid,
+          aliases: [],
+          isCanonicalMatch: false,
+        },
+      }),
+    ).toBeNull();
+    expect(
+      await resolveOrEvaluateLineEdge(req, 'caltrain', undefined, {
+        resolvedLine: {
+          entityId: 'caltrain',
+          feedId: 'caltrain',
+          lineSlug: 'mainline',
+          agencyId: agencyUuid,
+          aliases: [],
+          isCanonicalMatch: false,
+        },
+      }),
+    ).toBeNull();
     expect(requestedKeys).toEqual([]);
+
+    // Even with a canonical line entityId, production mode never reads v1/lines/*
+    expect(
+      await resolveOrEvaluateLineEdge(req, lineUuid, undefined, {
+        resolvedLine: {
+          entityId: lineUuid,
+          feedId: 'caltrain',
+          lineSlug: 'mainline',
+          agencyId: agencyUuid,
+          aliases: [],
+          isCanonicalMatch: true,
+        },
+      }),
+    ).toBeNull();
+    expect(requestedKeys.filter((k) => k.startsWith('v1/lines/'))).toEqual([]);
 
     const agencyOk = await loadEdgeAgencyReport(req, agencyUuid.toUpperCase());
     expect(agencyOk?.feedId).toBe('caltrain');
-    const lineOk = await loadEdgeLineReport(req, lineUuid.toUpperCase());
-    expect(lineOk?.lineSlug).toBe('mainline');
-    expect(requestedKeys).toEqual([
-      `v1/agencies/${agencyUuid}.json`,
-      `v1/lines/${lineUuid}.json`,
-    ]);
+    expect(requestedKeys).toContain(`v1/agencies/${agencyUuid}.json`);
 
     const tempDir = mkdtempSync(join(tmpdir(), 'wg-local-reports-'));
     try {
       mkdirSync(join(tempDir, 'agencies'), {recursive: true});
-      mkdirSync(join(tempDir, 'lines'), {recursive: true});
       writeFileSync(
         join(tempDir, 'agencies', `${agencyUuid}.json`),
         JSON.stringify({entityId: agencyUuid, feedId: 'caltrain', lines: []}),
-      );
-      writeFileSync(
-        join(tempDir, 'lines', `${lineUuid}.json`),
-        JSON.stringify({
-          entityId: lineUuid,
-          feedId: 'caltrain',
-          lineSlug: 'mainline',
-          stops: [],
-        }),
       );
       process.env.WAITGRADE_DATA_DIR = tempDir;
 
       expect(getAgencyReport('../caltrain')).toBeNull();
       expect(getAgencyReport('caltrain')).toBeNull();
-      expect(getLineReport('../../etc/passwd')).toBeNull();
-      expect(getLineReport('mainline')).toBeNull();
       expect(getAgencyReport(agencyUuid)?.feedId).toBe('caltrain');
       expect(getAgencyReportLocal(agencyUuid)?.feedId).toBe('caltrain');
-      expect(getLineReport(lineUuid)?.lineSlug).toBe('mainline');
-      expect(getLineReportLocal(lineUuid)?.lineSlug).toBe('mainline');
     } finally {
       rmSync(tempDir, {recursive: true, force: true});
     }

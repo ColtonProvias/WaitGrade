@@ -341,6 +341,8 @@ def run_http_smoke(base_url: str) -> None:
     caltrain_uuid, mlbr_uuid = verify_entity_routes(
         base_url, fetch, fetch_no_redirect, _load_compiled_resolvers
     )
+    _, _, line_map, _ = _load_compiled_resolvers()
+    mainline_uuid = line_map["caltrain/mainline"]
 
     # Health endpoint (no-store + CORS + spec header + nosniff)
     h_code, h_hdrs, h_body = fetch(f"{base_url}/api/v1/health")
@@ -370,6 +372,8 @@ def run_http_smoke(base_url: str) -> None:
         "/api/v1/agencies",
         "/api/v1/agency/caltrain",
         f"/api/v1/agency/{caltrain_uuid}",
+        f"/api/v1/line/{mainline_uuid}",
+        "/api/v1/line/caltrain/mainline",
         "/api/v1/changes",
         "/api/v1/sources",
         f"/api/v1/station/{mlbr_uuid}?service=bart",
@@ -434,6 +438,12 @@ def run_http_smoke(base_url: str) -> None:
             assert data.get("feedId") == "caltrain", data
             assert len(data.get("lines", [])) >= 1, data
             assert data.get("stationCount") >= 1, data
+        if route in (
+            f"/api/v1/line/{mainline_uuid}",
+            "/api/v1/line/caltrain/mainline",
+        ):
+            assert data.get("entityId") == mainline_uuid, data
+            assert isinstance(data.get("stops"), list) and data["stops"], data
         if route == "/api/v1/trip/usbrl-ctburlingame/ussjc-snv":
             periods = data.get("combined", {}).get("weekdayPeriods", {})
             assert "evening" in periods, (
@@ -588,7 +598,11 @@ def run_http_smoke(base_url: str) -> None:
             )
 
     verify_lazy_routes_and_retired_dirs(
-        base_url, _REPO_ROOT, fetch, _load_compiled_resolvers
+        base_url,
+        _REPO_ROOT,
+        fetch,
+        _load_compiled_resolvers,
+        fetch_no_redirect,
     )
 
     print(

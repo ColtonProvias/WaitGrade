@@ -132,3 +132,54 @@ pub fn assert_constituent_generated_at(
         }
     }
 }
+
+pub fn assert_single_line_parity(
+    shard_bytes: &[u8],
+    agency_name: &str,
+    region: &str,
+    modes: Vec<waitgrade_core::types::ModeCode>,
+    feed_kind: &str,
+    expected_lines: &[(String, String, String)],
+) {
+    use waitgrade_core::line_eval::{
+        evaluate_agency_reports_from_shard, evaluate_line_report_from_shard, AgencyReportInput,
+        LineReportInput,
+    };
+    let loaded = waitgrade_core::shard_io::LoadedShard::from_bytes(shard_bytes)
+        .expect("load shard for single-line parity");
+    let bundle = evaluate_agency_reports_from_shard(
+        &loaded,
+        AgencyReportInput {
+            agency_name,
+            region,
+            modes,
+            feed_kind,
+            station_count: None,
+            station_distribution: None,
+            health: None,
+        },
+    );
+    for (line_eid, agency_eid, slug) in expected_lines {
+        let expected = bundle
+            .lines
+            .iter()
+            .find(|l| l.line_slug == *slug)
+            .unwrap_or_else(|| panic!("line {slug} missing from bundle"));
+        let single = evaluate_line_report_from_shard(
+            &loaded,
+            LineReportInput {
+                entity_id: line_eid,
+                agency_entity_id: agency_eid,
+                line_slug: slug,
+                agency_name,
+                region,
+                feed_kind,
+            },
+        )
+        .unwrap_or_else(|| panic!("single line eval failed for {slug}"));
+        assert_eq!(single.line_slug, expected.line_slug);
+        assert_eq!(single.stops, expected.stops);
+        assert_eq!(single.entity_id, *line_eid);
+        assert_eq!(single.agency_entity_id, *agency_eid);
+    }
+}

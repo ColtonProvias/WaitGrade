@@ -24,11 +24,12 @@ export interface SizeBudgets {
 }
 
 /**
- * Measured in December 2026: WASM 604,278 bytes; Worker code 613,104 bytes
- * gzipped. The Worker budget leaves more headroom for pages still being added.
+ * Measured in December 2026: WASM 707,999 bytes (after adding
+ * `evaluate_line_report`); Worker code 613,104 bytes gzipped. The Worker
+ * budget leaves more headroom for pages still being added.
  */
 export const BUDGETS: SizeBudgets = {
-  wasmBytes: 700_000,
+  wasmBytes: 760_000,
   workerGzipBytes: 800_000,
 };
 

@@ -29,6 +29,7 @@ use waitgrade_core::shard_io::{
     LoadedShard, LoadedTransferGraph, ShardLoadError, SHARD_SCHEMA_VERSION,
 };
 use waitgrade_core::transfer_graph_io::TRANSFER_GRAPH_SCHEMA_VERSION;
+mod line_report_ffi;
 mod shard_cache;
 mod wire_types;
 
@@ -439,6 +440,18 @@ pub unsafe extern "C" fn evaluate_raw_od(req_ptr: *const u8, req_len: usize) -> 
             evaluate_trip_across_shards(None, &o_slug, &o_name, None, &d_slug, &d_name, &entries);
         write_optional_json_result(snap, "TripSnapshot")
     })
+}
+
+/// Evaluates a single service line report card from a cached schedule shard (`LineReportRequest`).
+///
+/// Returns `1` (`LineReportSnapshot` JSON in `RESULT_BUF`), `0` (unknown `lineSlug`), or `-1`
+/// (invalid request JSON or `"missing shard in WASM cache"`).
+///
+/// # Safety
+/// `req_ptr..req_ptr+req_len` (when non-empty) must point to valid readable bytes for this call.
+#[no_mangle]
+pub unsafe extern "C" fn evaluate_line_report(req_ptr: *const u8, req_len: usize) -> i32 {
+    line_report_ffi::evaluate_line_report_bytes(slice_from_raw(req_ptr, req_len))
 }
 
 fn load_transfer_graph_under_key(region_key: String, bytes: &[u8]) -> i32 {
