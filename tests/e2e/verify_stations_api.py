@@ -104,9 +104,11 @@ def assert_api_only_station_listed(
     slugs = {s.get("slug") for s in featured}
     names = {s.get("name") for s in featured}
     api_only = [
-        str(s.get("name"))
+        str(s["name"])
         for s in api_payload.get("stations", [])
-        if s.get("slug") not in slugs and s.get("name") not in names
+        if s.get("name")
+        and s.get("slug") not in slugs
+        and s.get("name") not in names
     ]
     assert api_only, "Expected an API station absent from client-index.json"
     # Exact name match: "Broadway" must not match a featured "Broadway Jct".
