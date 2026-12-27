@@ -204,7 +204,7 @@ fn build_aliased_text_bomb_bytes(
 fn rejects_zero_width_inline_composite_lists_in_shard() {
     let base = minimal_shard_words().unwrap();
     let ptr_base = root_ptr_base_word(&base, 1).unwrap() - 1;
-    // FeedScheduleShard pointer slots: stops @3, routes @4, weekday @8, transfers @13
+    // FeedScheduleShard pointer slots: stops @3, routes @4, weekday @8, transfers slot 13 (field @21)
     for (name, slot) in [
         ("stops", 3),
         ("routes", 4),

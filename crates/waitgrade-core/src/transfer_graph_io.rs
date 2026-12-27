@@ -261,6 +261,9 @@ pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, Shar
     })
 }
 
+// Shard-level `FeedScheduleShard.transfers` (@21) helpers live here to keep `shard_io.rs`
+// within its file-size cap while reusing this module's Cap'n Proto validation primitives.
+
 /// Writes optional per-feed GTFS `transfers.txt` rules onto a `FeedScheduleShard` builder.
 /// Leaves field `@21` unset when empty so existing zero-transfer shards stay compact.
 pub(crate) fn write_shard_transfers(
@@ -284,7 +287,7 @@ pub(crate) fn write_shard_transfers(
 }
 
 /// Validates the optional `transfers` list on a `FeedScheduleShard` reader against
-/// Cap'n Proto list-length limits and UTF-8 text invariants.
+/// Cap'n Proto list-length limits, UTF-8 text invariants, and `transfer_type <= 3`.
 pub(crate) fn validate_shard_transfers(
     root: &feed_schedule_shard::Reader<'_>,
     bytes_len: usize,
@@ -304,6 +307,12 @@ pub(crate) fn validate_shard_transfers(
         tr.get_to_stop_id()
             .and_then(|t| Ok(t.to_str()?))
             .map_err(|e| format!("invalid shard transfer toStopId UTF-8: {e}"))?;
+        let transfer_type = tr.get_transfer_type();
+        if transfer_type > 3 {
+            return Err(ShardLoadError::Invalid(format!(
+                "invalid shard transfer_type {transfer_type} (expected 0..=3)"
+            )));
+        }
     }
     Ok(())
 }
@@ -318,7 +327,7 @@ pub(crate) fn read_shard_transfers(
     let list = root
         .get_transfers()
         .map_err(|e| format!("invalid shard transfers list: {e}"))?;
-    let mut out = Vec::with_capacity(list.len() as usize);
+    let mut out = try_vec_with_capacity(list.len() as usize, "shard transfers")?;
     for i in 0..list.len() {
         let tr = list.get(i);
         let from_stop_id = tr

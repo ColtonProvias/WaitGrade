@@ -460,10 +460,12 @@ pub(crate) fn emit_gtfs_feed_transfers(
             } else {
                 let s_from = &sh.stops[from_idx];
                 let s_to = &sh.stops[to_idx];
+                // Match Layer 3's 120 m SameComplex cutoff; default to SameComplex when coords are missing.
+                const SAME_COMPLEX_MAX_DIST_M: f64 = 120.0;
                 if is_valid_coord(s_from.lat, s_from.lon) && is_valid_coord(s_to.lat, s_to.lon) {
                     let dist_m =
                         js_round(haversine_km(s_from.lat, s_from.lon, s_to.lat, s_to.lon) * 1000.0);
-                    if dist_m <= 120.0 {
+                    if dist_m <= SAME_COMPLEX_MAX_DIST_M {
                         TransferKind::SameComplex
                     } else {
                         TransferKind::StreetWalk

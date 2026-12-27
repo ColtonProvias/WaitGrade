@@ -18,6 +18,8 @@ pub(crate) struct SameStopTransferRule {
 }
 
 impl SameStopTransferRule {
+    /// Applies a same-stop transfer edge with precedence sticky `3` > `1` > `2`,
+    /// taking the minimum `walk_min` on equal-type ties and OR-ing `guaranteed` for type `2`.
     fn apply_edge(&mut self, transfer_type: u8, guaranteed: bool, walk_min: u8) {
         match transfer_type {
             3 => self.blocked = true,
@@ -106,6 +108,7 @@ pub(crate) fn populate_node_transfers(
                     }
                 }
                 nodes[u].same_stop = same_stop;
+                // Filter post-loop so transfer_type = 3 in any active graph blocks edges from other graphs.
                 if !blocked_targets.is_empty() {
                     built.retain(|we| !blocked_targets.contains(&we.target));
                 }
