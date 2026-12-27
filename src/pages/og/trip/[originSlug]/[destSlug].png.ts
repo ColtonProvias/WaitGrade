@@ -1,11 +1,13 @@
 import type {APIRoute} from 'astro';
 import {parseTripApiParams} from '../../../../core/api-param-schemas.js';
 import {
+  buildLazySnapshotEtagSeed,
   cachedPngResponse,
   corsPreflightResponse,
   hasEdgeSnapshotMeta,
   logEdgeEvent,
   pickTierFromTrip,
+  resolveEdgeSnapshotEpoch,
   resolveOrEvaluateTripEdge,
 } from '../../../../data/edge.js';
 import {
@@ -50,10 +52,18 @@ export const GET: APIRoute = async ({request, params, url}) => {
   }
 
   const png = renderTripOgPng(trip, selectedTier);
+  const epoch = await resolveEdgeSnapshotEpoch(request);
+  const etagSeed = buildLazySnapshotEtagSeed({
+    kind: 'og-trip',
+    epoch,
+    ids: [trip.originSlug, trip.destSlug],
+    dates: trip.dates,
+    variant: selectedTier.slug,
+  });
   logEdgeEvent('og_trip', {
     originSlug,
     destSlug,
     service: selectedTier.slug,
   });
-  return cachedPngResponse(request, png);
+  return cachedPngResponse(request, png, 200, etagSeed);
 };

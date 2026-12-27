@@ -1,4 +1,9 @@
-import {displayGradeRank, pickBestGradeRow} from '../core/tiers.js';
+import {
+  isBetterTripCandidate,
+  selectReachableFeeds,
+} from '../core/feed-routing.js';
+import {isCanonicalEntityId} from '../core/ids.js';
+import {pickBestGradeRow} from '../core/tiers.js';
 import type {
   ServiceTierEvaluation,
   SiteIndex,
@@ -13,16 +18,19 @@ import {
 } from '../core/wasm-evaluator.js';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
-  loadEdgeJson,
   resolveEdgeAgencyId,
   resolveEdgeStationContext,
   resolveEdgeStationPair,
   resolveEdgeTripContext,
 } from './edge-storage.js';
 
+export {selectReachableFeeds};
+
 export {
+  type LazySnapshotEtagSeedInput,
   applyEdgePageHeaders,
   applySnapshotPageHeaders,
+  buildLazySnapshotEtagSeed,
   cachedEdgeResponse,
   cachedJsonResponse,
   cachedPngResponse,
@@ -65,6 +73,7 @@ export {
   resolveEdgeAgency,
   resolveEdgeLine,
   resolveEdgeLocation,
+  resolveEdgeSnapshotEpoch,
   resolveEdgeStation,
 } from './edge-storage.js';
 export {
@@ -92,198 +101,6 @@ import {
 
 let wasmImportanceSyncedAt = 0;
 
-/**
- * Selects up to `maxFeeds` feed IDs along shortest cross-feed graph paths connecting
- * `origFeeds` and `destFeeds`, returning them sorted alphabetically (or `[]` when unreachable).
- * Excludes `amtrak` from local-transit paths unless both endpoints directly include `amtrak` or
- * no non-Amtrak path exists and at least one endpoint serves `amtrak`.
- */
-export function selectReachableFeeds(
-  origFeeds: readonly string[],
-  destFeeds: readonly string[],
-  feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
-  maxFeeds = 4,
-  feedMeta?: Readonly<Record<string, {stopCount?: number; tripCount?: number}>>,
-  detourSlack = 0,
-): string[] {
-  if (!feedGraph || origFeeds.length === 0 || destFeeds.length === 0) {
-    return [];
-  }
-
-  const feedWeight = (fid: string): number => {
-    const meta = feedMeta?.[fid];
-    return (meta?.tripCount ?? 0) + (meta?.stopCount ?? 0);
-  };
-
-  const computeReach = (allowAmtrak: boolean): string[] | null => {
-    if (maxFeeds <= 0) {
-      return [];
-    }
-    const orig = allowAmtrak
-      ? origFeeds
-      : origFeeds.filter((f) => f !== 'amtrak');
-    const dest = allowAmtrak
-      ? destFeeds
-      : destFeeds.filter((f) => f !== 'amtrak');
-    if (orig.length === 0 || dest.length === 0) {
-      return null;
-    }
-
-    const adj = new Map<string, Set<string>>();
-    const ensureNode = (k: string) => {
-      let s = adj.get(k);
-      if (!s) {
-        s = new Set<string>();
-        adj.set(k, s);
-      }
-      return s;
-    };
-    for (const [k, nbrs] of Object.entries(feedGraph)) {
-      if (!allowAmtrak && k === 'amtrak') {
-        continue;
-      }
-      const ks = ensureNode(k);
-      for (const n of nbrs) {
-        if (!allowAmtrak && n === 'amtrak') {
-          continue;
-        }
-        ks.add(n);
-        ensureNode(n).add(k);
-      }
-    }
-
-    const bfs = (starts: readonly string[]) => {
-      const dist = new Map<string, number>();
-      const q: string[] = [];
-      for (const f of starts) {
-        if (!dist.has(f)) {
-          dist.set(f, 0);
-          q.push(f);
-        }
-      }
-      for (let i = 0; i < q.length; i++) {
-        const cur = q[i];
-        const d = dist.get(cur) ?? 0;
-        for (const nxt of adj.get(cur) ?? []) {
-          if (!dist.has(nxt)) {
-            dist.set(nxt, d + 1);
-            q.push(nxt);
-          }
-        }
-      }
-      return dist;
-    };
-
-    const distO = bfs(orig);
-    const distD = bfs(dest);
-    let minSum = Number.POSITIVE_INFINITY;
-    for (const [f, doVal] of distO.entries()) {
-      const ddVal = distD.get(f);
-      if (ddVal !== undefined && doVal + ddVal < minSum) {
-        minSum = doVal + ddVal;
-      }
-    }
-    if (!Number.isFinite(minSum)) {
-      return null;
-    }
-
-    const picked = new Set<string>();
-    let bestDest: string | null = null;
-    for (const d of dest) {
-      if ((distO.get(d) ?? 999) === minSum) {
-        if (
-          !bestDest ||
-          feedWeight(d) > feedWeight(bestDest) ||
-          (feedWeight(d) === feedWeight(bestDest) &&
-            d.localeCompare(bestDest) < 0)
-        ) {
-          bestDest = d;
-        }
-      }
-    }
-
-    const corePath: string[] = [];
-    if (bestDest !== null) {
-      let cur = bestDest;
-      corePath.push(cur);
-      for (let step = minSum; step > 0; step--) {
-        let bestPrev: string | null = null;
-        for (const nbr of adj.get(cur) ?? []) {
-          if (distO.get(nbr) === step - 1) {
-            if (
-              !bestPrev ||
-              feedWeight(nbr) > feedWeight(bestPrev) ||
-              (feedWeight(nbr) === feedWeight(bestPrev) &&
-                nbr.localeCompare(bestPrev) < 0)
-            ) {
-              bestPrev = nbr;
-            }
-          }
-        }
-        if (!bestPrev) {
-          break;
-        }
-        corePath.push(bestPrev);
-        cur = bestPrev;
-      }
-      corePath.reverse();
-    }
-
-    for (const fid of corePath) {
-      if (picked.size >= maxFeeds) {
-        break;
-      }
-      picked.add(fid);
-    }
-
-    const ranked: Array<{fid: string; sum: number}> = [];
-    for (const f of adj.keys()) {
-      const sum = (distO.get(f) ?? 999) + (distD.get(f) ?? 999);
-      if (sum <= minSum + detourSlack) {
-        ranked.push({fid: f, sum});
-      }
-    }
-    ranked.sort(
-      (a, b) =>
-        a.sum - b.sum ||
-        feedWeight(b.fid) - feedWeight(a.fid) ||
-        a.fid.localeCompare(b.fid),
-    );
-    for (const {fid} of ranked) {
-      if (picked.size >= maxFeeds) {
-        break;
-      }
-      picked.add(fid);
-    }
-    for (const fid of [...orig, ...dest].sort(
-      (a, b) => feedWeight(b) - feedWeight(a) || a.localeCompare(b),
-    )) {
-      if (picked.size >= maxFeeds) {
-        break;
-      }
-      picked.add(fid);
-    }
-    return Array.from(picked).sort();
-  };
-
-  const origHasAmtrak = origFeeds.includes('amtrak');
-  const destHasAmtrak = destFeeds.includes('amtrak');
-  if (origHasAmtrak && destHasAmtrak) {
-    return computeReach(true) ?? [];
-  }
-
-  const localPath = computeReach(false);
-  if (localPath) {
-    return localPath;
-  }
-
-  if (origHasAmtrak || destHasAmtrak) {
-    return computeReach(true) ?? [];
-  }
-
-  return [];
-}
-
 function syncWasmStationImportance(
   evaluator: WasmShardEvaluator,
   importance: Record<string, WasmStationImportanceEntry>,
@@ -297,31 +114,9 @@ function syncWasmStationImportance(
   wasmImportanceSyncedAt = loadedAt;
 }
 
-function isBetterTripCandidate(
-  candidate: TripSnapshot,
-  incumbent: TripSnapshot,
-): boolean {
-  const c = candidate.combined.weekday;
-  const i = incumbent.combined.weekday;
-  const cRank = displayGradeRank(c.displayGrade);
-  const iRank = displayGradeRank(i.displayGrade);
-  if (cRank !== iRank) {
-    return cRank < iRank;
-  }
-  const cEff = c.hEff ?? Number.POSITIVE_INFINITY;
-  const iEff = i.hEff ?? Number.POSITIVE_INFINITY;
-  if (cEff < iEff - 0.1) {
-    return true;
-  }
-  if (Math.abs(cEff - iEff) <= 0.1 || (c.hEff === null && i.hEff === null)) {
-    return c.countRaw > i.countRaw;
-  }
-  return false;
-}
-
 /**
- * Resolves a precompiled trip JSON snapshot (`trips/<orig>__<dest>.json`) or evaluates the pair
- * on demand using WASM shards (using multi-hop RAPTOR when needed).
+ * Evaluates a station-pair trip lazily on demand using WASM schedule shards
+ * (and multi-hop RAPTOR over regional transfer graphs when needed).
  * Returns `null` for identical origin/destination, unresolved slugs, or unreachable pairs.
  */
 export async function resolveOrEvaluateTripEdge(
@@ -339,25 +134,14 @@ export async function resolveOrEvaluateTripEdge(
   if (!ctx) {
     return null;
   }
-  const {origSt, destSt, featuredKeys, feedGraph, feedMeta, transferRegions} =
-    ctx;
+  const {origSt, destSt, feedGraph, feedMeta, transferRegions} = ctx;
 
-  const canonicalKey = `${origSt.slug}__${destSt.slug}`;
   if (
-    isValidSlug(origSt.slug) &&
-    isValidSlug(destSt.slug) &&
-    (featuredKeys.has(canonicalKey) || !origSt.feedStops || !destSt.feedStops)
+    !isValidSlug(origSt.slug) ||
+    !isValidSlug(destSt.slug) ||
+    !origSt.feedStops ||
+    !destSt.feedStops
   ) {
-    const pre = await loadEdgeJson<TripSnapshot>(
-      request,
-      `trips/${canonicalKey}.json`,
-    );
-    if (pre) {
-      return pre;
-    }
-  }
-
-  if (!origSt.feedStops || !destSt.feedStops) {
     return null;
   }
 
@@ -563,8 +347,8 @@ async function evaluateMultihopFromEdge(
 }
 
 /**
- * Resolves a precompiled station hub JSON snapshot or synthesizes one on demand from
- * its participating feed shards (via Cap'n Proto + WASM). Returns `null` if unknown.
+ * Synthesizes a station hub snapshot lazily on demand from its participating
+ * feed shards (via Cap'n Proto + WASM). Returns `null` if unknown or non-canonical.
  */
 export async function resolveOrEvaluateStationEdge(
   request: Request,
@@ -581,17 +365,7 @@ export async function resolveOrEvaluateStationEdge(
   }
   const {station: st, loadedAt, importance} = ctx;
 
-  if (isValidSlug(st.slug) && (st.isFeatured || !st.feedStops)) {
-    const pre = await loadEdgeJson<StationHubSnapshot>(
-      request,
-      `stations/${st.slug}.json`,
-    );
-    if (pre) {
-      return pre;
-    }
-  }
-
-  if (!st.feedStops) {
+  if (!isCanonicalEntityId(st.slug) || !st.feedStops) {
     return null;
   }
 

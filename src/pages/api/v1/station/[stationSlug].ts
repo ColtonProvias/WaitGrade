@@ -1,12 +1,14 @@
 import type {APIRoute} from 'astro';
 import {parseStationApiParams} from '../../../../core/api-param-schemas.js';
 import {
+  buildLazySnapshotEtagSeed,
   cachedJsonResponse,
   corsPreflightResponse,
   filterStationSnapshotByService,
   hasEdgeSnapshotMeta,
   hasStationService,
   logEdgeEvent,
+  resolveEdgeSnapshotEpoch,
   resolveOrEvaluateStationEdge,
 } from '../../../../data/edge.js';
 
@@ -42,6 +44,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
     );
   }
 
+  const epoch = await resolveEdgeSnapshotEpoch(request);
   if (service && service !== 'all') {
     if (!hasStationService(station, service)) {
       return cachedJsonResponse(
@@ -59,7 +62,14 @@ export const GET: APIRoute = async ({request, params, url}) => {
       service,
       rows: filtered.destinations.length,
     });
-    return cachedJsonResponse(request, filtered);
+    const etagSeed = buildLazySnapshotEtagSeed({
+      kind: 'api-station',
+      epoch,
+      ids: [station.slug],
+      dates: station.sampleDates,
+      variant: service,
+    });
+    return cachedJsonResponse(request, filtered, 200, etagSeed);
   }
 
   logEdgeEvent('api_station', {
@@ -67,5 +77,12 @@ export const GET: APIRoute = async ({request, params, url}) => {
     service: 'all',
     rows: station.destinations.length,
   });
-  return cachedJsonResponse(request, station);
+  const etagSeed = buildLazySnapshotEtagSeed({
+    kind: 'api-station',
+    epoch,
+    ids: [station.slug],
+    dates: station.sampleDates,
+    variant: 'all',
+  });
+  return cachedJsonResponse(request, station, 200, etagSeed);
 };

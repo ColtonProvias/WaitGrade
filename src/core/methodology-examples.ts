@@ -1,4 +1,5 @@
-import {getSiteIndex, getTripSnapshot} from '../data/local.js';
+import {getDataRoot, getSiteIndex} from '../data/local.js';
+import {createLocalWasmContext} from '../data/local-wasm.js';
 import {resolveStationInIndex} from '../data/edge-aliases.js';
 import {
   renderGradePairHtml,
@@ -123,16 +124,17 @@ export const PROOF_AXIS_LABELS: ReadonlyArray<{label: string; minor: boolean}> =
     ['23:30', false],
   ].map(([label, minor]) => ({label: String(label), minor: Boolean(minor)}));
 
-/** Loads all live trip snapshots and SVG proofs rendered on `/methodology`. */
-export function loadMethodologyData() {
+/** Evaluates all live trip snapshots and SVG proofs rendered on `/methodology`. */
+export async function loadMethodologyData() {
   const siteIndex = getSiteIndex();
+  const wasm = await createLocalWasmContext(getDataRoot());
   const requireTrip = (origin: string, dest: string): TripSnapshot => {
     const originSlug = resolveStationInIndex(siteIndex, origin)?.slug ?? origin;
     const destSlug = resolveStationInIndex(siteIndex, dest)?.slug ?? dest;
-    const trip = getTripSnapshot(originSlug, destSlug);
+    const trip = wasm.evaluateTrip(siteIndex, originSlug, destSlug);
     if (!trip) {
       throw new Error(
-        `Missing trip snapshot ${origin} (${originSlug}) -> ${dest} (${destSlug})`,
+        `Missing trip evaluation ${origin} (${originSlug}) -> ${dest} (${destSlug})`,
       );
     }
     return trip;

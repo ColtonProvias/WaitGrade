@@ -205,4 +205,126 @@ describe('Cold 4-feed RAPTOR performance & regional transfer region selection', 
       expect(evaluator.shardCacheBytes(), c.label).toBeGreaterThan(0);
     }
   });
+
+  it('benchmarks cold and warm evaluateStationHub and evaluateTrip latency when compiled shards exist', async () => {
+    const indexPath = join(V1_DIR, 'index.json');
+    const caltrainShard = join(V1_DIR, 'feeds', 'caltrain.schedule.capnp.bin');
+    if (!existsSync(indexPath) || !existsSync(caltrainShard)) {
+      return;
+    }
+
+    const index = JSON.parse(readFileSync(indexPath, 'utf-8')) as SiteIndex;
+    const orig = resolveStationInIndex(index, 'ussfo-mlbr');
+    const dest = resolveStationInIndex(index, 'ussjc-pao');
+    if (!orig?.feedStops || !dest?.feedStops) {
+      return;
+    }
+    const shardIds = Object.keys(orig.feedStops);
+    if (
+      shardIds.some(
+        (f) => !existsSync(join(V1_DIR, 'feeds', `${f}.schedule.capnp.bin`)),
+      )
+    ) {
+      return;
+    }
+
+    const wasmBytes = new Uint8Array(readFileSync(WASM_PATH));
+    const evaluator = await WasmShardEvaluator.fromBytes(wasmBytes);
+
+    const tStationCold0 = performance.now();
+    for (const f of shardIds) {
+      evaluator.loadShard(
+        f,
+        new Uint8Array(
+          readFileSync(join(V1_DIR, 'feeds', `${f}.schedule.capnp.bin`)),
+        ),
+      );
+    }
+    const hubCold = evaluator.evaluateStationHub({
+      code: orig.code,
+      slug: orig.slug,
+      name: orig.name,
+      location: orig.location,
+      city: orig.city,
+      citySlug: orig.citySlug,
+      shardEntries: shardIds.map((fid) => ({
+        feedId: fid,
+        stopIds: normalizeStopIdList(orig.feedStops?.[fid] ?? []),
+      })),
+      transferUpgradeLimit: 40,
+    });
+    const stationColdMs = performance.now() - tStationCold0;
+
+    const tStationWarm0 = performance.now();
+    const hubWarm = evaluator.evaluateStationHub({
+      code: orig.code,
+      slug: orig.slug,
+      name: orig.name,
+      location: orig.location,
+      city: orig.city,
+      citySlug: orig.citySlug,
+      shardEntries: shardIds.map((fid) => ({
+        feedId: fid,
+        stopIds: normalizeStopIdList(orig.feedStops?.[fid] ?? []),
+      })),
+      transferUpgradeLimit: 40,
+    });
+    const stationWarmMs = performance.now() - tStationWarm0;
+
+    expect(hubCold.destinations.length).toBeGreaterThan(0);
+    expect(hubWarm.destinations.length).toBe(hubCold.destinations.length);
+    expect(stationColdMs).toBeLessThan(350 * CI_TIMING_SCALE);
+    expect(stationWarmMs).toBeLessThan(150 * CI_TIMING_SCALE);
+
+    const sharedFeeds = Object.keys(orig.feedStops).filter((f) =>
+      Boolean(dest.feedStops?.[f]),
+    );
+    if (sharedFeeds.length > 0) {
+      const tripEvaluator = await WasmShardEvaluator.fromBytes(wasmBytes);
+      const tTripCold0 = performance.now();
+      for (const f of sharedFeeds) {
+        tripEvaluator.loadShard(
+          f,
+          new Uint8Array(
+            readFileSync(join(V1_DIR, 'feeds', `${f}.schedule.capnp.bin`)),
+          ),
+        );
+      }
+      const tripCold = tripEvaluator.evaluateTrip({
+        originCode: orig.code,
+        originSlug: orig.slug,
+        originName: orig.name,
+        destCode: dest.code,
+        destSlug: dest.slug,
+        destName: dest.name,
+        shardEntries: sharedFeeds.map((fid) => ({
+          feedId: fid,
+          origStopIds: normalizeStopIdList(orig.feedStops?.[fid] ?? []),
+          destStopIds: normalizeStopIdList(dest.feedStops?.[fid] ?? []),
+        })),
+      });
+      const tripColdMs = performance.now() - tTripCold0;
+
+      const tTripWarm0 = performance.now();
+      const tripWarm = tripEvaluator.evaluateTrip({
+        originCode: orig.code,
+        originSlug: orig.slug,
+        originName: orig.name,
+        destCode: dest.code,
+        destSlug: dest.slug,
+        destName: dest.name,
+        shardEntries: sharedFeeds.map((fid) => ({
+          feedId: fid,
+          origStopIds: normalizeStopIdList(orig.feedStops?.[fid] ?? []),
+          destStopIds: normalizeStopIdList(dest.feedStops?.[fid] ?? []),
+        })),
+      });
+      const tripWarmMs = performance.now() - tTripWarm0;
+
+      expect(tripCold).not.toBeNull();
+      expect(tripWarm).not.toBeNull();
+      expect(tripColdMs).toBeLessThan(200 * CI_TIMING_SCALE);
+      expect(tripWarmMs).toBeLessThan(80 * CI_TIMING_SCALE);
+    }
+  });
 });

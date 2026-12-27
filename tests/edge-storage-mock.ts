@@ -59,6 +59,7 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
       const m = buildMeta();
       return m ? {value: m, loadedAt: 1, epoch: m.generatedAt} : null;
     },
+    resolveEdgeSnapshotEpoch: async () => state.index?.generatedAt ?? '',
     loadEdgeStationImportanceWithTime: async () =>
       state.index
         ? {
