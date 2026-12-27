@@ -7,7 +7,6 @@ import type {
   AgencyReportSnapshot,
   ChangelogData,
   EntityIndex,
-  LineReportSnapshot,
   SiteIndex,
 } from '../core/types.js';
 
@@ -149,26 +148,8 @@ export function getAgencyReport(agencyId: string): AgencyReportSnapshot | null {
 }
 
 /**
- * Loads a precompiled local line report card strictly by canonical UUIDv4, or `null` if absent or invalid.
- */
-export function getLineReport(lineId: string): LineReportSnapshot | null {
-  const clean = lineId.trim().toLowerCase();
-  if (!isCanonicalEntityId(clean)) {
-    return null;
-  }
-  return readJsonOrNull<LineReportSnapshot>(`lines/${clean}.json`);
-}
-
-/**
  * Alias for {@link getAgencyReport} matching local snapshot loader naming conventions.
  *
  * @alias
  */
 export const getAgencyReportLocal = getAgencyReport;
-
-/**
- * Alias for {@link getLineReport} matching local snapshot loader naming conventions.
- *
- * @alias
- */
-export const getLineReportLocal = getLineReport;

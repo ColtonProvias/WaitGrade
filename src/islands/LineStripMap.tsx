@@ -62,7 +62,7 @@ export function LineMarkBadge({
 
 /** Props for the interactive line strip-map and stop-by-stop frequency island. */
 export interface LineStripMapProps {
-  /** Precomputed line report snapshot loaded from `v1/lines/<feedId>/<lineSlug>.json`. */
+  /** Line report snapshot evaluated lazily from the feed's schedule shard via WASM. */
   readonly report: LineReportSnapshot;
   /** Slugs of stops on this line that have dedicated indexed `/station/*` pages. */
   readonly indexedStopSlugs: readonly string[];

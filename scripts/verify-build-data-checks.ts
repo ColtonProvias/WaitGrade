@@ -175,13 +175,13 @@ export function assertUuidJsonDir(dirPath: string, label: string): void {
   }
 }
 
-/** Rejects retired `stations/` or `trips/` dirs and manifest entries. */
+/** Rejects retired `stations/`, `trips/`, or `lines/` dirs and manifest entries. */
 export function assertNoRetiredSnapshots(
   root: string,
   privateRoot: string,
   files?: ManifestFiles,
 ): void {
-  for (const retired of ['stations', 'trips']) {
+  for (const retired of ['stations', 'trips', 'lines']) {
     for (const dir of [root, privateRoot]) {
       const full = path.join(dir, retired);
       if (fs.existsSync(full)) {
@@ -191,7 +191,11 @@ export function assertNoRetiredSnapshots(
   }
   if (files) {
     for (const key of Object.keys(files)) {
-      if (key.startsWith('stations/') || key.startsWith('trips/')) {
+      if (
+        key.startsWith('stations/') ||
+        key.startsWith('trips/') ||
+        key.startsWith('lines/')
+      ) {
         throw new Error(`Unexpected retired manifest entry: ${key}`);
       }
     }
@@ -213,5 +217,32 @@ export function assertMetaBucketSchema(meta: {
       meta.idBucketPrefixBits !== idBucketPrefixBits(count))
   ) {
     throw new Error('Invalid meta.json schemaVersion or idBucketCount');
+  }
+}
+
+// Keep in sync with `DisplayGrade` in `src/core/types.ts`.
+const DISPLAY_GRADE_RE = /^(?:[ABCDF]★?|—)$/;
+
+/** Validates a single `agencies/<uuid>.json` line rollup summary entry. */
+export function assertValidAgencyLineSummary(
+  ln: Readonly<Record<string, unknown>>,
+  agencyPath: string,
+): void {
+  const id = ln.entityId;
+  const slug = ln.lineSlug;
+  if (typeof id !== 'string' || !CANONICAL_ENTITY_ID_RE.test(id)) {
+    throw new Error(`Invalid line entityId in ${agencyPath}: ${String(id)}`);
+  }
+  if (typeof slug !== 'string' || !slug.trim()) {
+    throw new Error(`Invalid lineSlug in ${agencyPath}: ${String(slug)}`);
+  }
+  const grades = [
+    ln.hubsWdGrade,
+    ln.hubsWeGrade,
+    ln.floorWdGrade,
+    ln.floorWeGrade,
+  ];
+  if (!grades.every((g) => typeof g === 'string' && DISPLAY_GRADE_RE.test(g))) {
+    throw new Error(`Invalid Hubs/Floor grades in ${agencyPath} for ${slug}`);
   }
 }

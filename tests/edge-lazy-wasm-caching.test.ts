@@ -9,6 +9,9 @@ import type {
 } from '../src/core/types.js';
 import type * as edgeStorageModule from '../src/data/edge-storage.js';
 import {
+  buildSampleLineAgencies,
+  buildSampleLineEntityIndex,
+  buildSampleLineFixture,
   buildSampleStationFixture,
   buildSampleTripFixture,
   spyOnLazyWasm,
@@ -16,6 +19,8 @@ import {
 
 const ORIG_ID = createEphemeralTestEntityId();
 const DEST_ID = createEphemeralTestEntityId();
+const AGENCY_ID = createEphemeralTestEntityId();
+const LINE_ID = createEphemeralTestEntityId();
 const LEGACY_NON_UUID_SLUG = 'usbrl-legacy-non-uuid';
 
 const requestedJsonKeys = vi.hoisted(() => [] as string[]);
@@ -46,6 +51,7 @@ vi.mock('../src/data/edge-storage.js', async () => {
 
 const stationFixture = buildSampleStationFixture(ORIG_ID, DEST_ID, 'Sunnyvale');
 const tripFixture = buildSampleTripFixture(ORIG_ID, DEST_ID);
+const lineFixture = buildSampleLineFixture(LINE_ID, AGENCY_ID);
 
 function makeIndex(generatedAt: string): SiteIndex {
   return {
@@ -120,16 +126,23 @@ function makeIndex(generatedAt: string): SiteIndex {
   };
 }
 
-describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360)', () => {
-  it('avoids stations/*.json and trips/*.json reads, emits epoch ETags + CDN headers + 304, and rotates ETag on epoch change', async () => {
+describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360 & #362)', () => {
+  it('avoids stations/*.json, trips/*.json, and lines/*.json reads, emits epoch ETags + CDN headers + 304, and rotates ETag on epoch change', async () => {
+    const shards = new Set<string>();
     const spy = spyOnLazyWasm({
       station: stationFixture,
       trip: tripFixture,
-      shards: new Set<string>(),
+      line: lineFixture,
+      shards,
     });
 
     try {
       storageState.index = makeIndex('2026-12-09T00:00:00.000Z');
+      storageState.entityIndex = buildSampleLineEntityIndex(AGENCY_ID, LINE_ID);
+      storageState.agencies = buildSampleLineAgencies(
+        AGENCY_ID,
+        '2026-12-09T00:00:00.000Z',
+      );
       storageState.bytesMap.set(
         'feeds/caltrain.schedule.capnp.bin',
         new Uint8Array([1]),
@@ -140,12 +153,16 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360)', () 
         `trips/${ORIG_ID}__${DEST_ID}.json`,
         tripFixture,
       );
+      storageState.jsonMap.set(`lines/${LINE_ID}.json`, lineFixture);
       requestedJsonKeys.length = 0;
 
       const stationApi =
         await import('../src/pages/api/v1/station/[stationSlug].js');
       const tripApi =
         await import('../src/pages/api/v1/trip/[originSlug]/[destSlug].js');
+      const lineApi = await import('../src/pages/api/v1/line/[lineId].js');
+      const linePairApi =
+        await import('../src/pages/api/v1/line/[feedId]/[lineSlug].js');
       const stationBadge =
         await import('../src/pages/badge/station/[stationSlug].svg.js');
       const tripBadge =
@@ -172,6 +189,18 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360)', () 
           url: `https://waitgrade.org/api/v1/trip/${ORIG_ID}/${DEST_ID}`,
           params: {originSlug: ORIG_ID, destSlug: DEST_ID},
           handler: tripApi.GET as never,
+        },
+        {
+          name: 'api-line',
+          url: `https://waitgrade.org/api/v1/line/${LINE_ID}`,
+          params: {lineId: LINE_ID},
+          handler: lineApi.GET as never,
+        },
+        {
+          name: 'api-line-pair',
+          url: 'https://waitgrade.org/api/v1/line/caltrain/mainline',
+          params: {feedId: 'caltrain', lineSlug: 'mainline'},
+          handler: linePairApi.GET as never,
         },
         {
           name: 'badge-station',
@@ -229,7 +258,10 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360)', () 
 
       // Zero R2/ASSETS reads for retired precompiled snapshot paths
       const precompiledReads = requestedJsonKeys.filter(
-        (k) => k.startsWith('stations/') || k.startsWith('trips/'),
+        (k) =>
+          k.startsWith('stations/') ||
+          k.startsWith('trips/') ||
+          k.startsWith('lines/'),
       );
       expect(precompiledReads).toEqual([]);
 
@@ -270,6 +302,12 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360)', () 
         );
       }
 
+      const call = (
+        h: (ctx: never) => Promise<Response>,
+        u: string,
+        p: Record<string, string>,
+      ) => h({request: new Request(u), params: p, url: new URL(u)} as never);
+
       // Without WAITGRADE_FIXTURE_SNAPSHOTS=1, missing feedStops must NOT read stations/*.json or trips/*.json
       requestedJsonKeys.length = 0;
       const baseIndex = makeIndex('2026-12-10T00:00:00.000Z');
@@ -277,28 +315,37 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360)', () 
         ...baseIndex,
         stations: baseIndex.stations.map(({feedStops: _, ...rest}) => rest),
       };
-      const noFeedStopStation = await stationApi.GET({
-        request: new Request(`https://waitgrade.org/api/v1/station/${ORIG_ID}`),
-        params: {stationSlug: ORIG_ID},
-        url: new URL(`https://waitgrade.org/api/v1/station/${ORIG_ID}`),
-      } as never);
-      expect(noFeedStopStation.status).toBe(404);
-      const noFeedStopTrip = await tripApi.GET({
-        request: new Request(
-          `https://waitgrade.org/api/v1/trip/${ORIG_ID}/${DEST_ID}`,
-        ),
-        params: {originSlug: ORIG_ID, destSlug: DEST_ID},
-        url: new URL(`https://waitgrade.org/api/v1/trip/${ORIG_ID}/${DEST_ID}`),
-      } as never);
-      expect(noFeedStopTrip.status).toBe(404);
+      expect(
+        (
+          await call(
+            stationApi.GET as never,
+            `https://waitgrade.org/api/v1/station/${ORIG_ID}`,
+            {stationSlug: ORIG_ID},
+          )
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await call(
+            tripApi.GET as never,
+            `https://waitgrade.org/api/v1/trip/${ORIG_ID}/${DEST_ID}`,
+            {originSlug: ORIG_ID, destSlug: DEST_ID},
+          )
+        ).status,
+      ).toBe(404);
       expect(
         requestedJsonKeys.filter(
-          (k) => k.startsWith('stations/') || k.startsWith('trips/'),
+          (k) =>
+            k.startsWith('stations/') ||
+            k.startsWith('trips/') ||
+            k.startsWith('lines/'),
         ),
       ).toEqual([]);
     } finally {
       spy.mockRestore();
       storageState.index = null;
+      storageState.entityIndex = null;
+      storageState.agencies = null;
       storageState.jsonMap.clear();
       storageState.bytesMap.clear();
     }

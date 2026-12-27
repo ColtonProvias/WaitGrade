@@ -183,12 +183,17 @@ export function makeValidBuildOutputFixtures(tempDirs: string[]): {
     JSON.stringify({
       entityId: agencyUuid,
       feedId: 'caltrain',
-      lines: [{entityId: lineUuid, lineSlug: 'mainline'}],
+      lines: [
+        {
+          entityId: lineUuid,
+          lineSlug: 'mainline',
+          hubsWdGrade: 'B',
+          hubsWeGrade: 'C',
+          floorWdGrade: 'C',
+          floorWeGrade: 'D',
+        },
+      ],
     }),
-  );
-  writePublicDataFile(
-    `lines/${lineUuid}.json`,
-    JSON.stringify({entityId: lineUuid, lineSlug: 'mainline', stops: []}),
   );
   writePublicDataFile(
     `locations/${usoakUuid}.json`,

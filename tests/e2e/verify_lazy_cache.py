@@ -82,17 +82,33 @@ def verify_lazy_routes_and_retired_dirs(
     repo_root: pathlib.Path,
     fetch: FetchFn,
     load_compiled_resolvers: ResolversFn,
+    fetch_no_redirect: (
+        collections.abc.Callable[[str], tuple[int, dict[str, str]]] | None
+    ) = None,
 ) -> None:
     """Asserts retired dirs are absent and lazy routes cache cleanly."""
     data_root = repo_root / "public" / "data" / "v1"
-    for retired in ("stations", "trips"):
+    for retired in ("stations", "trips", "lines"):
         retired_dir = data_root / retired
         assert not retired_dir.exists(), (
             f"Retired eager snapshot directory must not exist: {retired_dir}"
         )
 
-    station_map, _agency_map, _line_map, _loc_map = load_compiled_resolvers()
+    station_map, _agency_map, line_map, _loc_map = load_compiled_resolvers()
     feat_orig, feat_dest, non_feat = _pick_station_ids(repo_root, station_map)
+    mainline_uuid = line_map["caltrain/mainline"]
+
+    if fetch_no_redirect is not None:
+        redir_code, redir_hdrs = fetch_no_redirect(
+            f"{base_url}/line/caltrain/mainline"
+        )
+        assert redir_code == 301, (
+            f"Expected 301 for /line/caltrain/mainline, got {redir_code}"
+        )
+        loc = redir_hdrs.get("location", "")
+        assert loc.endswith(f"/line/{mainline_uuid}"), (
+            f"Expected redirect to /line/{mainline_uuid}, got {loc!r}"
+        )
 
     routes = [
         # Featured station & trip
@@ -109,6 +125,10 @@ def verify_lazy_routes_and_retired_dirs(
         f"/api/v1/trip/{non_feat}/{feat_dest}",
         f"/badge/station/{non_feat}.svg",
         f"/og/station/{non_feat}.png",
+        # Line SSR & API
+        f"/line/{mainline_uuid}",
+        f"/api/v1/line/{mainline_uuid}",
+        "/api/v1/line/caltrain/mainline",
     ]
     for route in routes:
         _assert_lazy_cache_headers(base_url, route, fetch)

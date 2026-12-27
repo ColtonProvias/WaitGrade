@@ -175,6 +175,42 @@ export function parseAgencyApiParams(
   return {ok: true, feedId};
 }
 
+/** Validates path parameters for `/api/v1/line/[lineId]`. */
+export function parseLineApiParams(
+  rawLineId: string | undefined,
+): ParamParseResult<{lineId: string}> {
+  const decoded = safeDecode(rawLineId);
+  if (decoded === null) {
+    return {ok: false, error: 'Malformed line identifier'};
+  }
+  const lineId = decoded.toLowerCase();
+  if (!safeTokenSchema.safeParse(lineId).success) {
+    return {ok: false, error: 'Invalid line identifier'};
+  }
+  return {ok: true, lineId};
+}
+
+/** Validates path parameters for `/api/v1/line/[feedId]/[lineSlug]`. */
+export function parseLinePairApiParams(
+  rawFeedId: string | undefined,
+  rawLineSlug: string | undefined,
+): ParamParseResult<{feedId: string; lineSlug: string}> {
+  const decodedFeed = safeDecode(rawFeedId);
+  const decodedLine = safeDecode(rawLineSlug);
+  if (decodedFeed === null || decodedLine === null) {
+    return {ok: false, error: 'Malformed line path parameter'};
+  }
+  const feedId = decodedFeed.toLowerCase();
+  const lineSlug = decodedLine.toLowerCase();
+  if (!safeTokenSchema.safeParse(feedId).success) {
+    return {ok: false, error: 'Invalid feed identifier'};
+  }
+  if (!safeTokenSchema.safeParse(lineSlug).success) {
+    return {ok: false, error: 'Invalid line slug'};
+  }
+  return {ok: true, feedId, lineSlug};
+}
+
 export {
   decodeStationsCursor,
   encodeStationsCursor,

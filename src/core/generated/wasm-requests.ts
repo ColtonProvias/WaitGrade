@@ -16,3 +16,5 @@ export type MultihopFeedStopInput = { feedId: string, stopIds: Array<string>, };
 
 export type EvaluateMultihopTripRequest = { originCode?: string, originSlug: string, originName: string, originFeedStops: Array<MultihopFeedStopInput>, destCode?: string, destSlug: string, destName: string, destFeedStops: Array<MultihopFeedStopInput>, feedIds: Array<string>, transferRegions?: Array<string>, };
 
+export type LineReportRequest = { feedId: string, lineSlug: string, entityId: string, agencyEntityId: string, agencyName: string, region: string, feedKind: string, };
+
