@@ -5,12 +5,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import {isValidIdBucketCount} from '../src/core/id-buckets.js';
 import {
   CANONICAL_ENTITY_ID_RE,
   type DataCtx,
   type ManifestFiles,
   assertManifest,
+  assertMetaBucketSchema,
   assertNoRetiredSnapshots,
   assertUuidJsonDir,
   readJson,
@@ -189,13 +189,16 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     stationImportance?: unknown;
     featuredTripKeys?: unknown;
   }>(ctx, 'meta.json', 'meta.json', 50 * 1024, true);
-  if (meta.schemaVersion !== 3 || !isValidIdBucketCount(meta.idBucketCount ?? 0) || (meta.idBucketPrefixBits !== undefined && 1 << meta.idBucketPrefixBits !== meta.idBucketCount)) {
-    throw new Error('Invalid meta.json schemaVersion or idBucketCount');
-  }
+  assertMetaBucketSchema(meta);
   if ('stationImportance' in meta || 'featuredTripKeys' in meta) {
-    throw new Error('meta.json must omit stationImportance and featuredTripKeys');
+    throw new Error(
+      'meta.json must omit stationImportance and featuredTripKeys',
+    );
   }
-  if (!Array.isArray(meta.transferRegions) || meta.transferRegions.length === 0) {
+  if (
+    !Array.isArray(meta.transferRegions) ||
+    meta.transferRegions.length === 0
+  ) {
     throw new Error('Missing transferRegions array in meta.json');
   }
   const [, imp] = requireJson<{schemaVersion?: number; stations?: unknown}>(

@@ -1,8 +1,8 @@
+import {computeIdBucketHex, isValidIdBucketHex} from '../core/id-buckets.js';
 import {
-  ID_BUCKET_COUNT,
-  computeIdBucketHex,
-  isValidIdBucketCount,
-} from '../core/id-buckets.js';
+  resolveActiveBucketCountFromMeta,
+  resolveBucketedEntityWith,
+} from './edge-id-bucket-resolution.js';
 import {
   type EdgeMeta,
   type FeaturedTripsFile,
@@ -31,7 +31,6 @@ export type {EdgeMeta, IdBucketFile};
 
 type StationEntry = SiteIndex['stations'][number];
 
-const BUCKET_HEX_RE = /^[0-9a-f]{2,3}$/;
 const ID_BUCKET_CACHE_MAX_ENTRIES = 64;
 
 let bucketCacheEpoch = '';
@@ -43,7 +42,7 @@ function metaEpoch(meta: EdgeMeta): string {
 const idBucketLoader = createKeyedLoader<IdBucketFile>({
   pathForKey: (hex) => `ids/${hex}.json`,
   schema: idBucketSchema,
-  validateKey: (hex) => BUCKET_HEX_RE.test(hex),
+  validateKey: (hex) => isValidIdBucketHex(hex),
   maxEntries: ID_BUCKET_CACHE_MAX_ENTRIES,
 });
 
@@ -133,46 +132,26 @@ export function loadEdgeIdBucket(
   return idBucketLoader.load(request, bucketHex);
 }
 
-/**
- * Resolves the active `idBucketCount` from `v1/meta.json` (validating
- * `1 << idBucketPrefixBits === idBucketCount` when present), falling back to
- * `ID_BUCKET_COUNT` (`256`) when `meta.json` is absent.
- */
-async function resolveActiveBucketCount(request: Request): Promise<number> {
-  const meta = await loadEdgeMeta(request);
-  if (!meta || !isValidIdBucketCount(meta.idBucketCount)) {
-    return ID_BUCKET_COUNT;
-  }
-  if (
-    meta.idBucketPrefixBits !== undefined &&
-    1 << meta.idBucketPrefixBits !== meta.idBucketCount
-  ) {
-    return ID_BUCKET_COUNT;
-  }
-  return meta.idBucketCount;
+async function resolveActiveBucketCount(
+  request: Request,
+): Promise<number | null> {
+  return resolveActiveBucketCountFromMeta(await loadEdgeMeta(request));
 }
 
-async function resolveBucketedEntity<T>(
+function resolveBucketedEntity<T>(
   request: Request,
   clean: string,
   bucketCount: number,
   table: (b: IdBucketFile) => Record<string, T> | undefined,
   aliases: (b: IdBucketFile) => Record<string, string> | undefined,
 ): Promise<{bucket: IdBucketFile | null; id?: string; entry?: T}> {
-  const bucketHex = computeIdBucketHex(clean, bucketCount);
-  const bucket = await loadEdgeIdBucket(request, bucketHex);
-  if (!bucket) {return {bucket: null};}
-  const direct = table(bucket)?.[clean];
-  if (direct) {return {bucket, id: clean, entry: direct};}
-  const targetId = aliases(bucket)?.[clean];
-  if (!targetId) {return {bucket};}
-  const sameEntry = table(bucket)?.[targetId];
-  if (sameEntry) {return {bucket, id: targetId, entry: sameEntry};}
-  const targetHex = computeIdBucketHex(targetId, bucketCount);
-  const targetBucket =
-    targetHex === bucketHex ? bucket : await loadEdgeIdBucket(request, targetHex);
-  const entry = targetBucket ? table(targetBucket)?.[targetId] : undefined;
-  return entry ? {bucket, id: targetId, entry} : {bucket};
+  return resolveBucketedEntityWith(
+    (hex) => loadEdgeIdBucket(request, hex),
+    clean,
+    bucketCount,
+    table,
+    aliases,
+  );
 }
 
 /**
@@ -186,8 +165,13 @@ export async function resolveEdgeStation(
   fallbackIndexLoader?: (request: Request) => Promise<SiteIndex | null>,
 ): Promise<StationEntry | null> {
   const clean = rawQuery.trim().toLowerCase();
-  if (!clean) {return null;}
+  if (!clean) {
+    return null;
+  }
   const bucketCount = await resolveActiveBucketCount(request);
+  if (bucketCount === null) {
+    return null;
+  }
   const hit = await resolveBucketedEntity(
     request,
     clean,
@@ -195,8 +179,12 @@ export async function resolveEdgeStation(
     (b) => b.stations,
     (b) => b.stationAliases,
   );
-  if (hit.bucket) {return hit.entry ?? null;}
-  if (!fallbackIndexLoader) {return null;}
+  if (hit.bucket) {
+    return hit.entry ?? null;
+  }
+  if (!fallbackIndexLoader) {
+    return null;
+  }
   const index = await fallbackIndexLoader(request);
   return index ? resolveStationInIndex(index, clean) : null;
 }
@@ -211,8 +199,13 @@ export async function resolveEdgeAgency(
 ): Promise<ResolvedAgencyEntity | null> {
   const raw = rawQuery.trim();
   const clean = raw.toLowerCase();
-  if (!clean) {return null;}
+  if (!clean) {
+    return null;
+  }
   const bucketCount = await resolveActiveBucketCount(request);
+  if (bucketCount === null) {
+    return null;
+  }
   const hit = await resolveBucketedEntity(
     request,
     clean,
@@ -221,7 +214,9 @@ export async function resolveEdgeAgency(
     (b) => b.agencyAliases,
   );
   if (hit.bucket) {
-    if (!hit.entry || !hit.id) {return null;}
+    if (!hit.entry || !hit.id) {
+      return null;
+    }
     return {
       entityId: hit.id,
       feedId: hit.entry.feedId,
@@ -281,6 +276,9 @@ export async function resolveEdgeLine(
       return null;
     }
     const bucketCount = await resolveActiveBucketCount(request);
+    if (bucketCount === null) {
+      return null;
+    }
     const bucketHex = computeIdBucketHex(cleanLineId, bucketCount);
     const bucket = await loadEdgeIdBucket(request, bucketHex);
     if (!bucket) {
@@ -313,6 +311,9 @@ export async function resolveEdgeLine(
     return null;
   }
   const bucketCount = await resolveActiveBucketCount(request);
+  if (bucketCount === null) {
+    return null;
+  }
   const directKey = `${cleanFeed}/${cleanLine}`;
   const bucketHex = computeIdBucketHex(directKey, bucketCount);
   const bucket = await loadEdgeIdBucket(request, bucketHex);
@@ -366,8 +367,13 @@ export async function resolveEdgeLocation(
 ): Promise<ResolvedLocationEntity | null> {
   const raw = rawQuery.trim();
   const clean = raw.toLowerCase();
-  if (!clean) {return null;}
+  if (!clean) {
+    return null;
+  }
   const bucketCount = await resolveActiveBucketCount(request);
+  if (bucketCount === null) {
+    return null;
+  }
   const hit = await resolveBucketedEntity(
     request,
     clean,
@@ -376,7 +382,9 @@ export async function resolveEdgeLocation(
     (b) => b.locationAliases,
   );
   if (hit.bucket) {
-    if (!hit.entry || !hit.id) {return null;}
+    if (!hit.entry || !hit.id) {
+      return null;
+    }
     return {
       entityId: hit.id,
       city: hit.entry.city,

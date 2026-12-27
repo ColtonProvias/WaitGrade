@@ -1,11 +1,24 @@
 use crate::transfer_policy::ServiceClass;
 use crate::types::{Itinerary, TransferKind};
 
+/// Unique trip identifier across loaded shards and day shifts.
+/// Uses explicit fields instead of a bit-packed `u64` to avoid `u16` shard overflow above 65,535 feeds.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct TripUid {
     pub(crate) shard_idx: u32,
     pub(crate) day_shift: i8,
     pub(crate) trip_idx: u32,
+}
+
+impl TripUid {
+    #[inline]
+    pub(crate) fn new(shard_idx: u32, day_shift: i8, trip_idx: u32) -> Self {
+        Self {
+            shard_idx,
+            day_shift,
+            trip_idx,
+        }
+    }
 }
 
 #[derive(Copy, Clone)]

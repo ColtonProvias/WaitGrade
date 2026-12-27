@@ -13,6 +13,7 @@ import {
   ALL_ID_BUCKETS,
   ID_BUCKET_COUNT,
   computeIdBucketHex,
+  idBucketPrefixBits,
 } from '../src/core/id-buckets.js';
 import type {EdgeMeta, IdBucketFile} from '../src/core/snapshot-schemas.js';
 import type {
@@ -107,11 +108,7 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
     if (b) {
       b.agencies[id] = entry;
     }
-    const feedLow = entry.feedId.trim().toLowerCase();
-    const ab = buckets.get(computeIdBucketHex(feedLow));
-    if (ab && !(feedLow in ab.agencyAliases)) {
-      ab.agencyAliases[feedLow] = id;
-    }
+    putAliases({[entry.feedId]: id}, 'agencyAliases');
   }
   putAliases(VISUAL_ENTITY_INDEX.agencyAliases, 'agencyAliases');
   for (const [id, entry] of Object.entries(VISUAL_ENTITY_INDEX.lines)) {
@@ -119,11 +116,7 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
     if (b) {
       b.lines[id] = entry;
     }
-    const key = `${entry.feedId}/${entry.lineSlug}`.trim().toLowerCase();
-    const lb = buckets.get(computeIdBucketHex(key));
-    if (lb && !(key in lb.lineAliases)) {
-      lb.lineAliases[key] = id;
-    }
+    putAliases({[`${entry.feedId}/${entry.lineSlug}`]: id}, 'lineAliases');
   }
   putAliases(VISUAL_ENTITY_INDEX.lineAliases, 'lineAliases');
   for (const [id, entry] of Object.entries(
@@ -136,19 +129,21 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
   }
   putAliases(VISUAL_ENTITY_INDEX.locationAliases, 'locationAliases');
 
-  const slimFeedMeta: EdgeMeta['feedMeta'] = {};
-  for (const [id, fm] of Object.entries(VISUAL_SITE_INDEX.feedMeta ?? {})) {
-    slimFeedMeta[id] = {
-      name: fm.name,
-      dates: fm.dates,
-      stopCount: fm.stopCount,
-      tripCount: fm.tripCount,
-      ...(fm.region !== undefined ? {region: fm.region} : {}),
-      ...(fm.mode !== undefined ? {mode: fm.mode} : {}),
-      ...(fm.feedKind !== undefined ? {feedKind: fm.feedKind} : {}),
-      ...(fm.agencyName !== undefined ? {agencyName: fm.agencyName} : {}),
-    };
-  }
+  const slimFeedMeta: EdgeMeta['feedMeta'] = Object.fromEntries(
+    Object.entries(VISUAL_SITE_INDEX.feedMeta ?? {}).map(([id, fm]) => [
+      id,
+      {
+        name: fm.name,
+        dates: fm.dates,
+        stopCount: fm.stopCount,
+        tripCount: fm.tripCount,
+        region: fm.region,
+        mode: fm.mode,
+        feedKind: fm.feedKind,
+        agencyName: fm.agencyName,
+      },
+    ]),
+  );
 
   const meta: EdgeMeta = {
     metaSchemaVersion: 1,
@@ -157,7 +152,7 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
     specVersion: VISUAL_SITE_INDEX.specVersion,
     generatedAt: VISUAL_SITE_INDEX.generatedAt,
     idBucketCount: ID_BUCKET_COUNT,
-    idBucketPrefixBits: 31 - Math.clz32(ID_BUCKET_COUNT),
+    idBucketPrefixBits: idBucketPrefixBits(ID_BUCKET_COUNT),
     stationCount: VISUAL_SITE_INDEX.stations.length,
     feedMeta: slimFeedMeta,
     curatedMeta: VISUAL_SITE_INDEX.curatedMeta,
@@ -370,9 +365,10 @@ export async function startVisualSiteServer(
   });
 }
 
-const portArg = takeArg(process.argv.slice(2), '--port');
-const parsedPort = portArg ? Number.parseInt(portArg, 10) : DEFAULT_PORT;
-const targetPort =
-  Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_PORT;
-
-await startVisualSiteServer(targetPort);
+const parsedPort = Number.parseInt(
+  takeArg(process.argv.slice(2), '--port') ?? '',
+  10,
+);
+await startVisualSiteServer(
+  Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_PORT,
+);

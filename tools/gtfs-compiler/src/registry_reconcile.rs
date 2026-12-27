@@ -38,6 +38,8 @@ pub(crate) struct StationSpatialIndex {
 }
 
 impl StationSpatialIndex {
+    /// Inserts a station coordinate pair into the R*-tree, silently skipping invalid coordinates,
+    /// already-indexed IDs, or indices exceeding `u32::MAX`.
     pub(crate) fn insert(&mut self, id: &str, lat: f64, lon: f64) {
         if !is_valid_coord(lat, lon) || self.indexed_ids.contains(id) {
             return;
@@ -51,6 +53,8 @@ impl StationSpatialIndex {
         self.tree.insert(SpatialStationPoint { idx, lat, lon });
     }
 
+    /// Rebuilds the R*-tree in bulk from station records, silently skipping non-stations,
+    /// invalid/missing coordinates, duplicates, or indices exceeding `u32::MAX`.
     pub(crate) fn bulk_load_from_records<'a>(
         &mut self,
         records: impl Iterator<Item = &'a RegistryRecord>,
@@ -85,6 +89,11 @@ impl StationSpatialIndex {
         radius_meters: f64,
         mut f: impl FnMut(&str, f64, f64),
     ) {
+        if !is_valid_coord(lat, lon) {
+            return;
+        }
+        // Add a 50 m margin before converting km to degrees (110.574 km/deg lat,
+        // 111.320 km/deg lon at equator); clamp cos(lat) at 0.01 to avoid pole division by zero.
         let search_km = (radius_meters / 1000.0) + 0.05;
         let dlat = search_km / 110.574;
         let dlon = search_km / (111.320 * lat.to_radians().cos().abs().max(0.01));

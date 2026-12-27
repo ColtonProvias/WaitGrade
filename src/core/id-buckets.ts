@@ -46,10 +46,7 @@ export function idBucketHexWidth(bucketCount: number): number {
 }
 
 /** Returns `true` when `hex` is a valid lowercase bucket filename stem (`2` or `3` hex chars). */
-export function isValidIdBucketHex(
-  hex: string,
-  bucketCount?: number,
-): boolean {
+export function isValidIdBucketHex(hex: string, bucketCount?: number): boolean {
   if (!BUCKET_HEX_RE.test(hex)) {
     return false;
   }
@@ -109,7 +106,9 @@ export function computeIdBucketHex(
   bucketCount = ID_BUCKET_COUNT,
 ): string {
   const width = idBucketHexWidth(bucketCount);
-  return computeIdBucketIndex(raw, bucketCount).toString(16).padStart(width, '0');
+  return computeIdBucketIndex(raw, bucketCount)
+    .toString(16)
+    .padStart(width, '0');
 }
 
 /** Returns the relative R2/asset key for a partitioned ID lookup bucket (`ids/<hex>.json`). */

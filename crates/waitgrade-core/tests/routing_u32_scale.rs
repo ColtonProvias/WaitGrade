@@ -150,13 +150,7 @@ fn raptor_routes_across_five_chained_feeds() {
         let fid = format!("feed-{i}");
         let lat_a = 30.0 + (i as f64) * 2.0;
         let lat_b = 30.0 + ((i + 1) as f64) * 2.0;
-        let sh = make_feed_shard(
-            &fid,
-            &format!("s{i}-a"),
-            &format!("s{i}-b"),
-            lat_a,
-            lat_b,
-        );
+        let sh = make_feed_shard(&fid, &format!("s{i}-a"), &format!("s{i}-b"), lat_a, lat_b);
         loaded.insert(fid.clone(), sh);
         if i < 4 {
             edges.push(TransferEdgeRecord {

@@ -2,11 +2,17 @@
 
 use waitgrade_core::entity_id::decode_entity_id;
 
+/// Legacy fixed ID bucket count (`00`..`3f`).
 pub const LEGACY_ID_BUCKET_COUNT: usize = 64;
+/// Default deterministic ID bucket count (`00`..`ff`).
 pub const DEFAULT_ID_BUCKET_COUNT: usize = 256;
+/// Active default ID bucket count alias.
 pub const ID_BUCKET_COUNT: usize = DEFAULT_ID_BUCKET_COUNT;
+/// Maximum supported deterministic ID bucket count (`000`..`fff`).
 pub const MAX_ID_BUCKET_COUNT: usize = 4096;
+/// Minimum supported prefix bit width (for 64 buckets).
 pub const MIN_ID_BUCKET_BITS: u8 = 6;
+/// Maximum supported prefix bit width (for 4096 buckets).
 pub const MAX_ID_BUCKET_BITS: u8 = 12;
 
 const FNV1A_OFFSET_BASIS: u32 = 0x811c_9dc5;
@@ -40,6 +46,9 @@ pub fn id_bucket_hex_width(bucket_count: usize) -> Result<usize, String> {
 }
 
 /// Selects the target ID bucket count from total station count so buckets stay compact.
+///
+/// Thresholds keep expected per-bucket JSON payloads well under `256 KiB` at ~1 KiB/station
+/// (~234 stations/bucket at 60k/256 and 240k/1024; ~122 stations/bucket at 500k/4096).
 pub const fn select_id_bucket_count(station_count: usize) -> usize {
     if station_count <= 60_000 {
         DEFAULT_ID_BUCKET_COUNT

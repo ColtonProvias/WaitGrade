@@ -20,14 +20,19 @@ describe('feed-routing metadata-driven backbone selection', () => {
         defaultServiceClass: 'urban',
         transferClass: 'open-turn-up-and-go',
       },
-      'unmarked-amtrak-clone': {region: 'midwest', defaultServiceClass: 'regional'},
+      'unmarked-amtrak-clone': {
+        region: 'midwest',
+        defaultServiceClass: 'regional',
+      },
     };
     expect(isIntercityBackboneFeed('amtrak', feedMeta)).toBe(true);
     expect(isIntercityBackboneFeed('de-fernverkehr', feedMeta)).toBe(true);
     expect(isIntercityBackboneFeed('fr-sncf', feedMeta)).toBe(true);
     expect(isIntercityBackboneFeed('euro-hsr', feedMeta)).toBe(true);
     expect(isIntercityBackboneFeed('local-metro', feedMeta)).toBe(false);
-    expect(isIntercityBackboneFeed('unmarked-amtrak-clone', feedMeta)).toBe(false);
+    expect(isIntercityBackboneFeed('unmarked-amtrak-clone', feedMeta)).toBe(
+      false,
+    );
     expect(isIntercityBackboneFeed('amtrak', undefined)).toBe(false);
   });
 
@@ -107,8 +112,12 @@ describe('feed-routing metadata-driven backbone selection', () => {
       const fid = `corridor-${i}`;
       feedMeta[fid] = {stopCount: 50, tripCount: 200};
       const nbrs: string[] = [];
-      if (i > 0) {nbrs.push(`corridor-${i - 1}`);}
-      if (i < 5) {nbrs.push(`corridor-${i + 1}`);}
+      if (i > 0) {
+        nbrs.push(`corridor-${i - 1}`);
+      }
+      if (i < 5) {
+        nbrs.push(`corridor-${i + 1}`);
+      }
       feedGraph[fid] = nbrs;
     }
 
@@ -141,8 +150,12 @@ describe('feed-routing metadata-driven backbone selection', () => {
       const fid = `n-${String(i).padStart(2, '0')}`;
       longMeta[fid] = {stopCount: 10, tripCount: 10};
       const nbrs: string[] = [];
-      if (i > 0) {nbrs.push(`n-${String(i - 1).padStart(2, '0')}`);}
-      if (i < 13) {nbrs.push(`n-${String(i + 1).padStart(2, '0')}`);}
+      if (i > 0) {
+        nbrs.push(`n-${String(i - 1).padStart(2, '0')}`);
+      }
+      if (i < 13) {
+        nbrs.push(`n-${String(i + 1).padStart(2, '0')}`);
+      }
       longGraph[fid] = nbrs;
     }
     const longPicked = selectReachableFeeds(
@@ -171,13 +184,7 @@ describe('feed-routing metadata-driven backbone selection', () => {
 
     // Explicit maxFeeds override is respected
     expect(
-      selectReachableFeeds(
-        ['n-00'],
-        ['n-13'],
-        longGraph,
-        4,
-        longMeta,
-      ),
+      selectReachableFeeds(['n-00'], ['n-13'], longGraph, 4, longMeta),
     ).toHaveLength(4);
   });
 });

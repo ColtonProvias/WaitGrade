@@ -81,9 +81,9 @@ describe('id-buckets configurable power-of-two partitioning', () => {
       const entityId = formatUuidAsEntityId(uuid);
       for (const [count, expectedHex] of expected) {
         expect(computeIdBucketHex(entityId, count)).toBe(expectedHex);
-        expect(
-          computeIdBucketHex(`  ${entityId.toUpperCase()}  `, count),
-        ).toBe(expectedHex);
+        expect(computeIdBucketHex(`  ${entityId.toUpperCase()}  `, count)).toBe(
+          expectedHex,
+        );
         expect(idBucketRelPath(entityId, count)).toBe(
           `ids/${expectedHex}.json`,
         );

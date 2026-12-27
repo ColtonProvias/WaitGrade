@@ -72,8 +72,12 @@ export function selectReachableFeeds(
     if (coreCap <= 0) {
       return [];
     }
-    const orig = allowBackbone ? origFeeds : origFeeds.filter((f) => !isBackbone(f));
-    const dest = allowBackbone ? destFeeds : destFeeds.filter((f) => !isBackbone(f));
+    const orig = allowBackbone
+      ? origFeeds
+      : origFeeds.filter((f) => !isBackbone(f));
+    const dest = allowBackbone
+      ? destFeeds
+      : destFeeds.filter((f) => !isBackbone(f));
     if (orig.length === 0 || dest.length === 0) {
       return null;
     }
@@ -227,8 +231,7 @@ export function selectReachableFeeds(
 
   const origBackbone = origFeeds.filter(isBackbone);
   const destBackbone = destFeeds.filter(isBackbone);
-  const hasSharedBackbone = origBackbone.some((f) => destBackbone.includes(f));
-  if ((origBackbone.length > 0 && destBackbone.length > 0) || hasSharedBackbone) {
+  if (origBackbone.length > 0 && destBackbone.length > 0) {
     return computeReach(true) ?? [];
   }
 

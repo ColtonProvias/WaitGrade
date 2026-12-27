@@ -363,22 +363,23 @@ fn build_buckets<'a, C>(
         })
         .collect();
 
-    let insert_alias = |buckets: &mut [IdBucketOut<'a>],
-                        raw: &str,
-                        skip: Option<&str>,
-                        target: &str,
-                        field: for<'b> fn(&'b mut IdBucketOut<'a>) -> &'b mut BTreeMap<String, String>|
-     -> Result<(), String> {
-        let alias = raw.trim().to_ascii_lowercase();
-        if alias.is_empty() || skip.is_some_and(|s| s == alias) {
-            return Ok(());
-        }
-        let idx = id_bucket_index_for_count(&alias, bucket_count)?;
-        field(&mut buckets[idx])
-            .entry(alias)
-            .or_insert_with(|| target.to_string());
-        Ok(())
-    };
+    let insert_alias =
+        |buckets: &mut [IdBucketOut<'a>],
+         raw: &str,
+         skip: Option<&str>,
+         target: &str,
+         field: for<'b> fn(&'b mut IdBucketOut<'a>) -> &'b mut BTreeMap<String, String>|
+         -> Result<(), String> {
+            let alias = raw.trim().to_ascii_lowercase();
+            if alias.is_empty() || skip.is_some_and(|s| s == alias) {
+                return Ok(());
+            }
+            let idx = id_bucket_index_for_count(&alias, bucket_count)?;
+            field(&mut buckets[idx])
+                .entry(alias)
+                .or_insert_with(|| target.to_string());
+            Ok(())
+        };
 
     for st in input.stations {
         let slug = st.slug.as_str();
@@ -386,41 +387,57 @@ fn build_buckets<'a, C>(
         buckets[st_idx].stations.insert(slug, st);
         if let Some(aliases) = st.aliases.as_deref() {
             for raw_alias in aliases {
-                insert_alias(&mut buckets, raw_alias, Some(slug), slug, |b| &mut b.station_aliases)?;
+                insert_alias(&mut buckets, raw_alias, Some(slug), slug, |b| {
+                    &mut b.station_aliases
+                })?;
             }
         }
         if let Some(raw_id) = st.id.as_deref() {
-            insert_alias(&mut buckets, raw_id, Some(slug), slug, |b| &mut b.station_aliases)?;
+            insert_alias(&mut buckets, raw_id, Some(slug), slug, |b| {
+                &mut b.station_aliases
+            })?;
         }
     }
 
     for (raw_alias, entity_id) in &input.entity_index.agency_aliases {
-        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| &mut b.agency_aliases)?;
+        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+            &mut b.agency_aliases
+        })?;
     }
     for (entity_id, agency) in &input.entity_index.agencies {
         let e_idx = id_bucket_index_for_count(entity_id, bucket_count)?;
         buckets[e_idx].agencies.insert(entity_id.as_str(), agency);
-        insert_alias(&mut buckets, &agency.feed_id, None, entity_id, |b| &mut b.agency_aliases)?;
+        insert_alias(&mut buckets, &agency.feed_id, None, entity_id, |b| {
+            &mut b.agency_aliases
+        })?;
     }
 
     for (raw_alias, entity_id) in &input.entity_index.line_aliases {
-        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| &mut b.line_aliases)?;
+        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+            &mut b.line_aliases
+        })?;
     }
     for (entity_id, line) in &input.entity_index.lines {
         let e_idx = id_bucket_index_for_count(entity_id, bucket_count)?;
         buckets[e_idx].lines.insert(entity_id.as_str(), line);
         let line_alias = format!("{}/{}", line.feed_id, line.line_slug);
-        insert_alias(&mut buckets, &line_alias, None, entity_id, |b| &mut b.line_aliases)?;
+        insert_alias(&mut buckets, &line_alias, None, entity_id, |b| {
+            &mut b.line_aliases
+        })?;
     }
 
     for (raw_alias, entity_id) in &input.entity_index.location_aliases {
-        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| &mut b.location_aliases)?;
+        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+            &mut b.location_aliases
+        })?;
     }
     for (entity_id, loc) in &input.entity_index.locations {
         let e_idx = id_bucket_index_for_count(entity_id, bucket_count)?;
         buckets[e_idx].locations.insert(entity_id.as_str(), loc);
         for raw_alias in &loc.aliases {
-            insert_alias(&mut buckets, raw_alias, None, entity_id, |b| &mut b.location_aliases)?;
+            insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+                &mut b.location_aliases
+            })?;
         }
     }
 

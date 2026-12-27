@@ -329,7 +329,7 @@ fn evaluate_multihop_day(
                     if last_arr_utc_t < win_min_utc_t || first_dep_utc_t > win_max_utc_t {
                         continue;
                     }
-                    let trip_uid = TripUid { shard_idx: pm.shard_idx as u32, day_shift: day_shift as i8, trip_idx: t_i };
+                    let trip_uid = TripUid::new(pm.shard_idx as u32, day_shift as i8, t_i);
                     trips_vec.push(PatTrip {
                         trip_uid,
                         day_shift,
