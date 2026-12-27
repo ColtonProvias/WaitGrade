@@ -19,9 +19,10 @@ function writeFile(root: string, rel: string, content: string | Buffer): void {
   fs.writeFileSync(full, content);
 }
 
-function makeValidWorkerDir(): string {
+function makeValidFixtures(): {workerDir: string; privateDataDir: string} {
   const workerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-output-'));
-  tempDirs.push(workerDir);
+  const privateDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'private-r2-'));
+  tempDirs.push(workerDir, privateDataDir);
 
   writeFile(
     workerDir,
@@ -79,12 +80,19 @@ function makeValidWorkerDir(): string {
   );
 
   const manifestFiles: Record<string, {sha256: string}> = {};
-  const writeDataFile = (rel: string, content: string | Buffer): void => {
+  const writePublicDataFile = (rel: string, content: string | Buffer): void => {
     writeFile(workerDir, `assets/data/v1/${rel}`, content);
     manifestFiles[rel] = {sha256: 'abc'};
   };
+  const writePrivateDataFile = (
+    rel: string,
+    content: string | Buffer,
+  ): void => {
+    writeFile(privateDataDir, rel, content);
+    manifestFiles[rel] = {sha256: 'abc'};
+  };
 
-  writeDataFile(
+  writePrivateDataFile(
     'index.json',
     JSON.stringify({
       stations: [{slug: 'sf-caltrain'}],
@@ -92,7 +100,12 @@ function makeValidWorkerDir(): string {
       featuredTrips: [{originSlug: 'sf-caltrain', destSlug: 'san-jose'}],
     }),
   );
-  writeDataFile(
+  writePrivateDataFile('registry.capnp.bin', Buffer.from([1, 2, 3]));
+  writePrivateDataFile('transfers/bay-area.capnp.bin', Buffer.from([1]));
+  writePrivateDataFile('transfers/cross-region.capnp.bin', Buffer.from([1]));
+  writePrivateDataFile('feeds/caltrain.schedule.capnp.bin', Buffer.from([1]));
+
+  writePublicDataFile(
     'client-index.json',
     JSON.stringify({
       totalStationCount: 1,
@@ -105,11 +118,11 @@ function makeValidWorkerDir(): string {
       },
     }),
   );
-  writeDataFile(
+  writePublicDataFile(
     'search/bay-area.json',
     JSON.stringify({region: 'bay-area', stations: [{slug: 'sf-caltrain'}]}),
   );
-  writeDataFile(
+  writePublicDataFile(
     'entity-index.json',
     JSON.stringify({
       schemaVersion: 1,
@@ -117,7 +130,7 @@ function makeValidWorkerDir(): string {
       lines: {'caltrain/mainline': {}},
     }),
   );
-  writeDataFile(
+  writePublicDataFile(
     'geo/index.json',
     JSON.stringify({
       regions: {
@@ -129,21 +142,21 @@ function makeValidWorkerDir(): string {
       },
     }),
   );
-  writeDataFile(
+  writePublicDataFile(
     'geo/bay-area.stops.json',
     JSON.stringify({
       region: 'bay-area',
       stops: [{slug: 'sf-caltrain', lat: 37.776, lon: -122.394, wdHEff: 12}],
     }),
   );
-  writeDataFile(
+  writePublicDataFile(
     'geo/bay-area.places.json',
     JSON.stringify({
       region: 'bay-area',
       places: [{key: 'sf', lat: 37.7749, lon: -122.4194}],
     }),
   );
-  writeDataFile(
+  writePublicDataFile(
     'agencies.json',
     JSON.stringify({
       feeds: [{id: 'caltrain'}],
@@ -151,18 +164,21 @@ function makeValidWorkerDir(): string {
       regions: [{id: 'bay-area'}],
     }),
   );
-  writeDataFile(
+  writePublicDataFile(
     'agencies/caltrain.json',
     JSON.stringify({feedId: 'caltrain', lines: [{lineSlug: 'mainline'}]}),
   );
-  writeDataFile(
+  writePublicDataFile(
     'lines/caltrain/mainline.json',
     JSON.stringify({lineSlug: 'mainline', stops: []}),
   );
-  writeDataFile('locations/usoak.json', JSON.stringify({id: 'usoak'}));
-  writeDataFile('changelog.json', JSON.stringify({schemaVersion: 1, days: []}));
-  writeDataFile('feed-routes.json', JSON.stringify({}));
-  writeDataFile(
+  writePublicDataFile('locations/usoak.json', JSON.stringify({id: 'usoak'}));
+  writePublicDataFile(
+    'changelog.json',
+    JSON.stringify({schemaVersion: 1, days: []}),
+  );
+  writePublicDataFile('feed-routes.json', JSON.stringify({}));
+  writePublicDataFile(
     'meta.json',
     JSON.stringify({
       schemaVersion: 3,
@@ -170,20 +186,14 @@ function makeValidWorkerDir(): string {
       transferRegions: ['bay-area', 'cross-region'],
     }),
   );
-  writeDataFile('registry.capnp.bin', Buffer.from([1, 2, 3]));
-  writeDataFile('transfers/bay-area.capnp.bin', Buffer.from([1]));
-  writeDataFile('transfers/cross-region.capnp.bin', Buffer.from([1]));
-  writeDataFile('feeds/caltrain.schedule.capnp.bin', Buffer.from([1]));
   for (let b = 0; b < 64; b++) {
-    writeDataFile(`ids/${b.toString(16).padStart(2, '0')}.json`, '{}');
+    writePublicDataFile(`ids/${b.toString(16).padStart(2, '0')}.json`, '{}');
   }
-  writeFile(
-    workerDir,
-    'assets/data/v1/manifest.json',
-    JSON.stringify({files: manifestFiles}),
-  );
+  const manifestJson = JSON.stringify({files: manifestFiles});
+  writeFile(workerDir, 'assets/data/v1/manifest.json', manifestJson);
+  writeFile(privateDataDir, 'manifest.json', manifestJson);
 
-  return workerDir;
+  return {workerDir, privateDataDir};
 }
 
 afterEach(() => {
@@ -193,94 +203,110 @@ afterEach(() => {
 });
 
 describe('verifyBuildOutput', () => {
-  it('passes for a valid Build Output v1 tree', () => {
-    const workerDir = makeValidWorkerDir();
-    expect(verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toEqual({
+  it('passes for a valid Build Output v1 tree with private artifacts outside assets', () => {
+    const {workerDir, privateDataDir} = makeValidFixtures();
+    expect(
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toEqual({
       feedCount: 1,
       lineReportCount: 1,
     });
   });
 
   it('rejects workersDev: true in worker.config.json', () => {
-    const workerDir = makeValidWorkerDir();
+    const {workerDir, privateDataDir} = makeValidFixtures();
     const cfgPath = path.join(workerDir, 'worker.config.json');
     const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     wc.workersDev = true;
     fs.writeFileSync(cfgPath, JSON.stringify(wc));
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Expected workersDev === false',
-    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Expected workersDev === false');
   });
 
   it('rejects omitted workersDev in worker.config.json', () => {
-    const workerDir = makeValidWorkerDir();
+    const {workerDir, privateDataDir} = makeValidFixtures();
     const cfgPath = path.join(workerDir, 'worker.config.json');
     const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     delete wc.workersDev;
     fs.writeFileSync(cfgPath, JSON.stringify(wc));
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Expected workersDev === false',
-    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Expected workersDev === false');
   });
 
   it('rejects previewUrls: true in worker.config.json', () => {
-    const workerDir = makeValidWorkerDir();
+    const {workerDir, privateDataDir} = makeValidFixtures();
     const cfgPath = path.join(workerDir, 'worker.config.json');
     const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     wc.previewUrls = true;
     fs.writeFileSync(cfgPath, JSON.stringify(wc));
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Expected previewUrls === false',
-    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Expected previewUrls === false');
   });
 
   it('rejects KV bindings in worker.config.json', () => {
-    const workerDir = makeValidWorkerDir();
+    const {workerDir, privateDataDir} = makeValidFixtures();
     const cfgPath = path.join(workerDir, 'worker.config.json');
     const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     wc.env.CACHE = {type: 'kv'};
     fs.writeFileSync(cfgPath, JSON.stringify(wc));
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Expected zero KV bindings',
-    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Expected zero KV bindings');
   });
 
   it('rejects shadowed dynamic SSR routes', () => {
-    const workerDir = makeValidWorkerDir();
+    const {workerDir, privateDataDir} = makeValidFixtures();
     writeFile(workerDir, 'assets/changes/index.html', 'shadowed');
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Dynamic SSR route shadowed by static asset',
-    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Dynamic SSR route shadowed by static asset');
   });
 
   it('rejects non-featured trip URLs in sitemap.xml', () => {
-    const workerDir = makeValidWorkerDir();
+    const {workerDir, privateDataDir} = makeValidFixtures();
     writeFile(
       workerDir,
       'assets/sitemap.xml',
       '<urlset><url><loc>https://waitgrade.org/trip/a/b</loc></url></urlset>',
     );
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Non-featured trip URL in sitemap.xml',
-    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Non-featured trip URL in sitemap.xml');
   });
 
   it('rejects legacy .schedule.json shards', () => {
-    const workerDir = makeValidWorkerDir();
-    writeFile(workerDir, 'assets/data/v1/feeds/caltrain.schedule.json', '{}');
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Unexpected legacy JSON schedule shard present',
-    );
+    const {workerDir, privateDataDir} = makeValidFixtures();
+    writeFile(privateDataDir, 'feeds/caltrain.schedule.json', '{}');
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Unexpected legacy JSON schedule shard present');
+  });
+
+  it.each([
+    'feeds/caltrain.schedule.capnp.bin',
+    'transfers/bay-area.capnp.bin',
+    'registry.capnp.bin',
+    'index.json',
+    'stray/nested.capnp.bin',
+  ])('rejects leaked private artifact %s inside assets/data/v1', (rel) => {
+    const {workerDir, privateDataDir} = makeValidFixtures();
+    writeFile(workerDir, `assets/data/v1/${rel}`, Buffer.from([1]));
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow(/leaked into Static Assets/);
   });
 
   it('rejects missing WASM manifest declaration', () => {
-    const workerDir = makeValidWorkerDir();
+    const {workerDir, privateDataDir} = makeValidFixtures();
     const cfgPath = path.join(workerDir, 'worker.config.json');
     const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     wc.manifest.modules = {};
     fs.writeFileSync(cfgPath, JSON.stringify(wc));
-    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
-      'Missing waitgrade_wasm*.wasm module declaration',
-    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow('Missing waitgrade_wasm*.wasm module declaration');
   });
 });

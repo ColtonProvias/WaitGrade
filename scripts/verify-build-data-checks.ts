@@ -1,0 +1,153 @@
+/**
+ * Shared file-reading, manifest-assertion, and geographic payload checks used
+ * by `scripts/verify-build-data.ts`.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Map of relative `data/v1` paths to manifest metadata entries. */
+export type ManifestFiles = Readonly<Record<string, unknown>>;
+
+/** Paths and manifest lookup context passed across build-data verifiers. */
+export interface DataCtx {
+  readonly root: string;
+  readonly privateRoot: string;
+  readonly files: ManifestFiles;
+}
+
+/** Reads and parses a JSON file from disk. */
+export function readJson<T>(filePath: string): T {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+}
+
+/** Throws if `rel` is missing from the compiled `manifest.json` file map. */
+export function assertManifest(
+  files: ManifestFiles,
+  rel: string,
+  lbl: string,
+): void {
+  if (!files[rel]) {
+    throw new Error(`Missing manifest entry for ${lbl}: ${rel}`);
+  }
+}
+
+/**
+ * Verifies a compiled artifact exists (with optional byte cap) and is listed
+ * in `manifest.json`.
+ */
+export function requireFile(
+  ctx: DataCtx,
+  rel: string,
+  lbl: string,
+  max?: number,
+  lt = false,
+  baseRoot: string = ctx.root,
+): string {
+  const full = path.join(baseRoot, rel);
+  if (!fs.existsSync(full)) {
+    throw new Error(`Missing ${lbl}: ${full}`);
+  }
+  if (max !== undefined) {
+    const size = fs.statSync(full).size;
+    if (lt ? size >= max : size > max) {
+      throw new Error(`${lbl} exceeds ${max} byte cap: ${full} (${size})`);
+    }
+  }
+  assertManifest(ctx.files, rel, lbl);
+  return full;
+}
+
+/** Reads and returns a manifest-tracked JSON artifact along with its path. */
+export function requireJson<T>(
+  ctx: DataCtx,
+  rel: string,
+  lbl: string,
+  max?: number,
+  lt = false,
+): [string, T] {
+  const filePath = requireFile(ctx, rel, lbl, max, lt);
+  return [filePath, readJson<T>(filePath)];
+}
+
+/** Verifies a manifest-tracked artifact exists and has non-zero byte size. */
+export function requireNonEmpty(
+  ctx: DataCtx,
+  rel: string,
+  lbl: string,
+  baseRoot: string = ctx.root,
+): void {
+  const full = path.join(baseRoot, rel);
+  if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
+    throw new Error(`Missing or empty ${lbl}: ${full}`);
+  }
+  assertManifest(ctx.files, rel, lbl);
+}
+
+/** Validates `geo/index.json` and every region's stops and places payloads. */
+export function verifyGeoData(ctx: DataCtx): void {
+  interface GeoReg {
+    stopsFile: string;
+    stopCount: number;
+    placesFile: string;
+  }
+  const [, geo] = requireJson<{regions?: Record<string, GeoReg>}>(
+    ctx,
+    'geo/index.json',
+    'geo/index.json',
+    50 * 1024,
+  );
+  for (const [regId, rm] of Object.entries(geo.regions ?? {})) {
+    const [sPath, sd] = requireJson<{
+      region?: string;
+      stops?: Array<Record<string, unknown>>;
+    }>(ctx, rm.stopsFile, 'geo stops file', 4 * 1024 * 1024);
+    if (
+      sd.region !== regId ||
+      !Array.isArray(sd.stops) ||
+      sd.stops.length !== rm.stopCount
+    ) {
+      throw new Error(`Invalid geo stops payload: ${sPath}`);
+    }
+    for (const st of sd.stops) {
+      const lat = st.lat as number;
+      const lon = st.lon as number;
+      const zero = Math.abs(lat) < 1e-6 && Math.abs(lon) < 1e-6;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || zero) {
+        throw new Error(
+          `Invalid stop coords in ${rm.stopsFile}: ${String(st.slug)}`,
+        );
+      }
+      if ('feedStops' in st || 'walkMin' in st || 'walkMinutes' in st) {
+        throw new Error(
+          `Forbidden field in ${rm.stopsFile}: ${String(st.slug)}`,
+        );
+      }
+      const badW = st.wdHEff !== undefined && !Number.isFinite(st.wdHEff);
+      const badWe = st.weHEff !== undefined && !Number.isFinite(st.weHEff);
+      if (badW || badWe) {
+        throw new Error(
+          `Non-finite wdHEff/weHEff in ${rm.stopsFile}: ${String(st.slug)}`,
+        );
+      }
+    }
+    const [pPath, pd] = requireJson<{
+      region?: string;
+      places?: Array<{lat?: number; lon?: number; key?: string}>;
+    }>(ctx, rm.placesFile, 'geo places file', 150 * 1024);
+    if (
+      pd.region !== regId ||
+      !Array.isArray(pd.places) ||
+      pd.places.length === 0
+    ) {
+      throw new Error(`Invalid geo places payload: ${pPath}`);
+    }
+    for (const pl of pd.places) {
+      if (!Number.isFinite(pl.lat) || !Number.isFinite(pl.lon)) {
+        throw new Error(
+          `Invalid place coords in ${rm.placesFile}: ${String(pl.key)}`,
+        );
+      }
+    }
+  }
+}

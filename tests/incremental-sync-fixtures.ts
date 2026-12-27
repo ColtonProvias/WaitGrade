@@ -18,6 +18,7 @@ export const SYNC_BASE_FEED = {
   license: {name: 'Open Data', url: 'https://developer.metro.net/terms'},
   attributionText: 'Data provided by LA Metro.',
   feedKind: 'gtfs-static-regular' as const,
+  redistributionPolicy: 'derived_only' as const,
   coverage: {
     includedSummary: 'G and J Line BRT.',
     excludedSummary: 'Local bus routes.',
@@ -47,6 +48,7 @@ export const SYNC_BART_FEED = {
   },
   attributionText: 'Data provided by BART.',
   feedKind: 'gtfs-static-regular' as const,
+  redistributionPolicy: 'derived_only' as const,
   coverage: {
     includedSummary: 'BART rapid transit.',
     excludedSummary: 'AC Transit buses.',

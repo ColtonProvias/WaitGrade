@@ -99,10 +99,13 @@ package schema
 	spdx?: string & !=""
 })
 
+#RedistributionPolicy: "derived_only" | "open"
+
 #FeedConfig: close({
 	id:                      string & =~"^[a-z0-9-]+$"
 	file:                    string & =~"\\.zip$"
 	url?:                    string & =~"^https?://"
+	redistributionPolicy:    #RedistributionPolicy | *"derived_only"
 	name:                    string & !=""
 	mode:                    #ModeCode
 	region:                  #RegionId

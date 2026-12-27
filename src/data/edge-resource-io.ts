@@ -195,6 +195,21 @@ function isSafeDataRelPath(cleanRel: string): boolean {
     .every((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
 }
 
+/**
+ * Returns `true` for compiled artifacts that must be read exclusively from R2
+ * (`DATA_BUCKET`) and never fall back to public Static Assets (`ASSETS`).
+ */
+export function isPrivateR2OnlyRelPath(cleanRel: string): boolean {
+  const lower = cleanRel.toLowerCase();
+  return (
+    lower === 'index.json' ||
+    lower === 'registry.capnp.bin' ||
+    lower.startsWith('feeds/') ||
+    lower.startsWith('transfers/') ||
+    lower.endsWith('.capnp.bin')
+  );
+}
+
 async function readEdgeResource<T>(
   request: Request,
   relPath: string,
@@ -229,7 +244,7 @@ async function readEdgeResource<T>(
     }
   }
 
-  if (!r2Available && env.ASSETS) {
+  if (!r2Available && !isPrivateR2OnlyRelPath(cleanRel) && env.ASSETS) {
     try {
       const assetUrl = new URL(`/data/v1/${cleanRel}`, request.url);
       if (!assetUrl.pathname.startsWith('/data/v1/')) {
