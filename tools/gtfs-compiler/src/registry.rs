@@ -31,6 +31,7 @@ pub use crate::registry_guard::{
     diff_registries, is_unique_namespace, normalize_station_name_for_match,
     verify_monotonic_extension, write_bytes_atomic, RegistryDiff,
 };
+use crate::registry_reconcile::StationSpatialIndex;
 
 /// Maximum spatial distance (meters) for upstream `stop_id` rotation reconciliation.
 pub const MAX_STOP_RECONCILE_METERS: f64 = 250.0;
@@ -65,6 +66,7 @@ pub struct EntityRegistry {
     alias_index: HashMap<(EntityKind, AliasNamespace, String), String>,
     pub(crate) station_norm_names: HashMap<String, String>,
     pub(crate) station_feed_stops: HashMap<String, HashMap<String, Vec<String>>>,
+    pub(crate) station_spatial_index: StationSpatialIndex,
 }
 
 impl EntityRegistry {
@@ -102,8 +104,10 @@ impl EntityRegistry {
                 lat: entry.lat,
                 lon: entry.lon,
             };
-            reg.insert_loaded_record(rec, label)?;
+            reg.insert_loaded_record(rec, label, false)?;
         }
+        reg.station_spatial_index
+            .bulk_load_from_records(reg.records.values());
         reg.validate()?;
         Ok((decoded.schema_version, reg))
     }
@@ -140,12 +144,14 @@ impl EntityRegistry {
                             rec.id
                         ));
                     }
-                    reg.insert_loaded_record(rec.clone(), &path.display().to_string())?;
+                    reg.insert_loaded_record(rec.clone(), &path.display().to_string(), false)?;
                 }
                 Some(loaded)
             }
             _ => None,
         };
+        reg.station_spatial_index
+            .bulk_load_from_records(reg.records.values());
         reg.validate()?;
         Ok((reg, baseline_bin))
     }
@@ -172,17 +178,22 @@ impl EntityRegistry {
                 lat: item.lat,
                 lon: item.lon,
             };
-            self.insert_loaded_record(rec, label)?;
+            self.insert_loaded_record(rec, label, false)?;
         }
         Ok(())
     }
 
     /// Inserts a pre-validated record directly (used by conversion and tests).
     pub fn insert_record(&mut self, rec: RegistryRecord) -> Result<(), String> {
-        self.insert_loaded_record(rec, "in-memory")
+        self.insert_loaded_record(rec, "in-memory", true)
     }
 
-    fn insert_loaded_record(&mut self, mut rec: RegistryRecord, label: &str) -> Result<(), String> {
+    fn insert_loaded_record(
+        &mut self,
+        mut rec: RegistryRecord,
+        label: &str,
+        index_spatial: bool,
+    ) -> Result<(), String> {
         decode_entity_id(&rec.id).map_err(|e| format!("{label}: {e}"))?;
         if self.records.contains_key(&rec.id) {
             return Err(format!("{label}: duplicate canonical entity ID {}", rec.id));
@@ -198,6 +209,11 @@ impl EntityRegistry {
         let dedup: BTreeSet<EntityAlias> = rec.aliases.into_iter().collect();
         rec.aliases = dedup.into_iter().collect();
         self.index_record(&rec)?;
+        if index_spatial && rec.kind == EntityKind::Station {
+            if let (Some(lat), Some(lon)) = (rec.lat, rec.lon) {
+                self.station_spatial_index.insert(&rec.id, lat, lon);
+            }
+        }
         self.records.insert(rec.id.clone(), rec);
         Ok(())
     }
@@ -382,6 +398,9 @@ impl EntityRegistry {
         if kind == EntityKind::Station {
             self.station_norm_names
                 .insert(id.clone(), normalize_station_name_for_match(name));
+            if let (Some(la), Some(lo)) = (lat, lon) {
+                self.station_spatial_index.insert(&id, la, lo);
+            }
         }
         self.records.insert(id.clone(), rec);
         id
@@ -433,11 +452,20 @@ impl EntityRegistry {
         if !is_valid_coord(lat, lon) {
             return;
         }
+        let mut indexed_coords = None;
         if let Some(rec) = self.records.get_mut(id) {
             if rec.lat.is_none() || rec.lon.is_none() {
-                rec.lat = Some(round_to(lat, 5));
-                rec.lon = Some(round_to(lon, 5));
+                let rlat = round_to(lat, 5);
+                let rlon = round_to(lon, 5);
+                rec.lat = Some(rlat);
+                rec.lon = Some(rlon);
+                if rec.kind == EntityKind::Station {
+                    indexed_coords = Some((rlat, rlon));
+                }
             }
+        }
+        if let Some((rlat, rlon)) = indexed_coords {
+            self.station_spatial_index.insert(id, rlat, rlon);
         }
     }
 

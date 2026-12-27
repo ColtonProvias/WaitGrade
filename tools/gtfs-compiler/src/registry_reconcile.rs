@@ -2,15 +2,120 @@
 
 use std::collections::HashSet;
 
+use rstar::{RTree, RTreeObject, AABB};
 use waitgrade_core::entity_id::is_canonical_entity_id;
 use waitgrade_core::headway::haversine_km;
 use waitgrade_core::service_lines::is_valid_coord;
 
 use crate::config::RegionId;
 use crate::registry::{
-    AliasNamespace, AutoStationRequest, EntityKind, EntityRegistry, MAX_STOP_RECONCILE_METERS,
+    AliasNamespace, AutoStationRequest, EntityKind, EntityRegistry, RegistryRecord,
+    MAX_STOP_RECONCILE_METERS,
 };
 use crate::registry_guard::normalize_station_name_for_match;
+
+#[derive(Clone, Copy, Debug)]
+struct SpatialStationPoint {
+    idx: u32,
+    lat: f64,
+    lon: f64,
+}
+
+impl RTreeObject for SpatialStationPoint {
+    type Envelope = AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        AABB::from_point([self.lat, self.lon])
+    }
+}
+
+/// R*-tree spatial index over station records with valid coordinates.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct StationSpatialIndex {
+    ids: Vec<String>,
+    indexed_ids: HashSet<String>,
+    tree: RTree<SpatialStationPoint>,
+}
+
+impl StationSpatialIndex {
+    pub(crate) fn insert(&mut self, id: &str, lat: f64, lon: f64) {
+        if !is_valid_coord(lat, lon) || self.indexed_ids.contains(id) {
+            return;
+        }
+        let Ok(idx) = u32::try_from(self.ids.len()) else {
+            return;
+        };
+        let owned = id.to_string();
+        self.ids.push(owned.clone());
+        self.indexed_ids.insert(owned);
+        self.tree.insert(SpatialStationPoint { idx, lat, lon });
+    }
+
+    pub(crate) fn bulk_load_from_records<'a>(
+        &mut self,
+        records: impl Iterator<Item = &'a RegistryRecord>,
+    ) {
+        self.ids.clear();
+        self.indexed_ids.clear();
+        let mut points = Vec::new();
+        for rec in records {
+            if rec.kind != EntityKind::Station {
+                continue;
+            }
+            let (Some(lat), Some(lon)) = (rec.lat, rec.lon) else {
+                continue;
+            };
+            if !is_valid_coord(lat, lon) || self.indexed_ids.contains(&rec.id) {
+                continue;
+            }
+            let Ok(idx) = u32::try_from(self.ids.len()) else {
+                break;
+            };
+            self.ids.push(rec.id.clone());
+            self.indexed_ids.insert(rec.id.clone());
+            points.push(SpatialStationPoint { idx, lat, lon });
+        }
+        self.tree = RTree::bulk_load(points);
+    }
+
+    fn for_each_in_radius(
+        &self,
+        lat: f64,
+        lon: f64,
+        radius_meters: f64,
+        mut f: impl FnMut(&str, f64, f64),
+    ) {
+        let search_km = (radius_meters / 1000.0) + 0.05;
+        let dlat = search_km / 110.574;
+        let dlon = search_km / (111.320 * lat.to_radians().cos().abs().max(0.01));
+        let lat_min = (lat - dlat).max(-90.0);
+        let lat_max = (lat + dlat).min(90.0);
+
+        let mut visit = |env: AABB<[f64; 2]>| {
+            for pt in self.tree.locate_in_envelope(env) {
+                if let Some(rec_id) = self.ids.get(pt.idx as usize) {
+                    f(rec_id.as_str(), pt.lat, pt.lon);
+                }
+            }
+        };
+
+        if dlon >= 180.0 {
+            visit(AABB::from_corners([lat_min, -180.0], [lat_max, 180.0]));
+            return;
+        }
+        let lo = lon - dlon;
+        let hi = lon + dlon;
+        if lo < -180.0 {
+            visit(AABB::from_corners([lat_min, lo + 360.0], [lat_max, 180.0]));
+            visit(AABB::from_corners([lat_min, -180.0], [lat_max, hi]));
+        } else if hi > 180.0 {
+            visit(AABB::from_corners([lat_min, lo], [lat_max, 180.0]));
+            visit(AABB::from_corners([lat_min, -180.0], [lat_max, hi - 360.0]));
+        } else {
+            visit(AABB::from_corners([lat_min, lo], [lat_max, hi]));
+        }
+    }
+}
 
 impl EntityRegistry {
     pub fn resolve_or_mint_crosswalk_station(
@@ -179,43 +284,42 @@ impl EntityRegistry {
         if target_norm.is_empty() {
             return None;
         }
-        let mut best: Option<(f64, &str)> = None;
-        for (rec_id, feed_map) in &self.station_feed_stops {
-            if claimed_station_ids.contains(rec_id) {
-                continue;
-            }
-            let Some(prev_stop_ids) = feed_map.get(feed_id) else {
-                continue;
-            };
-            if prev_stop_ids.iter().any(|s| active_feed_stops.contains(s)) {
-                continue;
-            }
-            let Some(rec_norm) = self.station_norm_names.get(rec_id) else {
-                continue;
-            };
-            if rec_norm != &target_norm {
-                continue;
-            }
-            let Some(rec) = self.records.get(rec_id) else {
-                continue;
-            };
-            let (Some(rlat), Some(rlon)) = (rec.lat, rec.lon) else {
-                continue;
-            };
-            let dist_m = haversine_km(lat, lon, rlat, rlon) * 1000.0;
-            if dist_m <= MAX_STOP_RECONCILE_METERS {
-                let replace = match best {
-                    None => true,
-                    Some((best_d, best_id)) => {
-                        dist_m < best_d - 1e-6
-                            || ((dist_m - best_d).abs() <= 1e-6 && rec_id.as_str() < best_id)
-                    }
-                };
-                if replace {
-                    best = Some((dist_m, rec_id.as_str()));
+        let mut best: Option<(f64, String)> = None;
+        self.station_spatial_index.for_each_in_radius(
+            lat,
+            lon,
+            MAX_STOP_RECONCILE_METERS,
+            |rec_id, rlat, rlon| {
+                if claimed_station_ids.contains(rec_id) {
+                    return;
                 }
-            }
-        }
-        best.map(|(_, id)| id.to_string())
+                let Some(feed_map) = self.station_feed_stops.get(rec_id) else {
+                    return;
+                };
+                let Some(prev_stop_ids) = feed_map.get(feed_id) else {
+                    return;
+                };
+                if prev_stop_ids.iter().any(|s| active_feed_stops.contains(s)) {
+                    return;
+                }
+                if self.station_norm_names.get(rec_id) != Some(&target_norm) {
+                    return;
+                }
+                let dist_m = haversine_km(lat, lon, rlat, rlon) * 1000.0;
+                if dist_m <= MAX_STOP_RECONCILE_METERS {
+                    let replace = match best.as_ref() {
+                        None => true,
+                        Some((best_d, best_id)) => {
+                            dist_m < *best_d - 1e-6
+                                || ((dist_m - *best_d).abs() <= 1e-6 && rec_id < best_id.as_str())
+                        }
+                    };
+                    if replace {
+                        best = Some((dist_m, rec_id.to_string()));
+                    }
+                }
+            },
+        );
+        best.map(|(_, id)| id)
     }
 }
