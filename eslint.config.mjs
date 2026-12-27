@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import js from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import eslintPluginAstro from 'eslint-plugin-astro';
+import importX from 'eslint-plugin-import-x';
 import jsdoc from 'eslint-plugin-jsdoc';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -304,5 +305,12 @@ export default [
         },
       ],
     },
+  },
+  // Runtime import cycles in src and scripts (type-only imports are ignored).
+  {
+    files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+    plugins: {'import-x': importX},
+    settings: importX.flatConfigs.typescript.settings,
+    rules: {'import-x/no-cycle': ['error', {ignoreExternal: true}]},
   },
 ];
