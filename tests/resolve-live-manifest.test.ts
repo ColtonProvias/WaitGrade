@@ -51,42 +51,18 @@ describe('resolveLiveManifest', () => {
     expect(seenUrls).toEqual(['https://waitgrade.org/data/v1/manifest.json']);
   });
 
-  it('falls back to workers.dev when primary fails or returns invalid JSON', async () => {
-    const fallbackBody = '{"files":{"registry.capnp.bin":"def"}}';
+  it('returns seed with primary dataUrl when primary fails or returns invalid JSON', async () => {
     const seenUrls: string[] = [];
     const fetchImpl: typeof fetch = async (input) => {
-      const url = String(input);
-      seenUrls.push(url);
-      if (url.startsWith('https://waitgrade.org')) {
-        return makeResponse('{"files":null}', 200);
-      }
-      return makeResponse(fallbackBody, 200);
+      seenUrls.push(String(input));
+      return makeResponse('{"files":null}', 200);
     };
 
-    const result = await resolveLiveManifest({
-      workersDevUrl: 'https://example.workers.dev/',
-      fetchImpl,
-    });
-    expect(result).toEqual({
-      sha: sha256(fallbackBody),
-      dataUrl: 'https://example.workers.dev/data/v1',
-    });
-    expect(seenUrls).toEqual([
-      'https://waitgrade.org/data/v1/manifest.json',
-      'https://example.workers.dev/data/v1/manifest.json',
-    ]);
-  });
-
-  it('returns seed when both endpoints fail', async () => {
-    const fetchImpl: typeof fetch = async () => makeResponse('error', 503);
-
-    const result = await resolveLiveManifest({
-      workersDevUrl: 'https://example.workers.dev',
-      fetchImpl,
-    });
+    const result = await resolveLiveManifest({fetchImpl});
     expect(result).toEqual({
       sha: 'seed',
-      dataUrl: 'https://example.workers.dev/data/v1',
+      dataUrl: 'https://waitgrade.org/data/v1',
     });
+    expect(seenUrls).toEqual(['https://waitgrade.org/data/v1/manifest.json']);
   });
 });

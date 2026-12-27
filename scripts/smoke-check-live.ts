@@ -1,7 +1,7 @@
 /**
- * Smoke-checks live WaitGrade production and workers.dev endpoints after
- * deployment or scheduled GTFS refresh. Supports `full` (post-deploy) and
- * `refresh` (post-GTFS-refresh) verification modes with bounded retries.
+ * Smoke-checks live WaitGrade production endpoints after deployment or
+ * scheduled GTFS refresh. Supports `full` (post-deploy) and `refresh`
+ * (post-GTFS-refresh) verification modes with bounded retries.
  */
 
 import fs from 'node:fs';
@@ -10,10 +10,6 @@ import {pathToFileURL} from 'node:url';
 
 /** Primary custom domain base URL. */
 export const PRIMARY_BASE_URL = 'https://waitgrade.org';
-
-/** Default workers.dev fallback origin when WORKERS_DEV_URL is unset. */
-export const DEFAULT_WORKERS_DEV_URL =
-  'https://waitgrade-web.cj-77a.workers.dev';
 
 /** Default compiled agencies metadata path produced by the build. */
 export const DEFAULT_AGENCIES_JSON =
@@ -49,12 +45,9 @@ export interface SmokeCheckOptions {
   readonly mode: SmokeCheckMode;
   readonly materialChanges: boolean;
   readonly primaryBaseUrl: string;
-  readonly workersDevUrl: string;
   readonly agenciesJsonPath: string;
   readonly primaryRetries: number;
   readonly primaryDelayMs: number;
-  readonly fallbackRetries: number;
-  readonly fallbackDelayMs: number;
 }
 
 /** Injectable runtime dependencies for {@link runSmokeChecks}. */
@@ -75,10 +68,6 @@ export interface SmokeCheckResult {
 
 type JsonObject = Record<string, unknown>;
 
-function stripSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}
-
 function parseIntFlag(raw: string, flag: string): number {
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 0) {
@@ -96,12 +85,9 @@ export function parseSmokeCheckArgs(
     mode: 'full' as SmokeCheckMode,
     materialChanges: env.MATERIAL_CHANGES === 'true',
     primaryBaseUrl: PRIMARY_BASE_URL,
-    workersDevUrl: env.WORKERS_DEV_URL || DEFAULT_WORKERS_DEV_URL,
     agenciesJsonPath: DEFAULT_AGENCIES_JSON,
-    primaryRetries: 3,
-    primaryDelayMs: 5000,
-    fallbackRetries: 6,
-    fallbackDelayMs: 10000,
+    primaryRetries: 6,
+    primaryDelayMs: 11000,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -120,23 +106,16 @@ export function parseSmokeCheckArgs(
       opts.mode = value as SmokeCheckMode;
     } else if (arg === '--material-changes') {
       opts.materialChanges = true;
-    } else if (arg === '--workers-dev-url') {
-      opts.workersDevUrl = next();
     } else if (arg === '--agencies-json') {
       opts.agenciesJsonPath = next();
     } else if (arg === '--primary-retries') {
       opts.primaryRetries = parseIntFlag(next(), arg);
     } else if (arg === '--primary-delay-ms') {
       opts.primaryDelayMs = parseIntFlag(next(), arg);
-    } else if (arg === '--fallback-retries') {
-      opts.fallbackRetries = parseIntFlag(next(), arg);
-    } else if (arg === '--fallback-delay-ms') {
-      opts.fallbackDelayMs = parseIntFlag(next(), arg);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  opts.workersDevUrl = stripSlash(opts.workersDevUrl);
   return opts;
 }
 
@@ -192,7 +171,29 @@ async function checkHostIsolation(
   const apex = await fetchImpl(`https://waitgrade.org${hostPath}`, {
     redirect: 'manual',
   });
-  assert(apex.status === 200, `Expected 200 on apex${hostPath}`);
+  if (apex.status === 200) {
+    return;
+  }
+  const apexLoc = apex.headers.get('location') ?? '';
+  if (
+    hostPath !== '/' &&
+    !hostPath.endsWith('/') &&
+    (apex.status === 307 || apex.status === 308) &&
+    (apexLoc === `${hostPath}/` ||
+      apexLoc === `${PRIMARY_BASE_URL}${hostPath}/`)
+  ) {
+    const followed = await fetchImpl(`${PRIMARY_BASE_URL}${hostPath}/`, {
+      redirect: 'manual',
+    });
+    assert(
+      followed.status === 200,
+      `Expected 200 on apex${hostPath}/ after ${apex.status} -> ${apexLoc} (got ${followed.status})`,
+    );
+    return;
+  }
+  throw new Error(
+    `Expected 200 on apex${hostPath} (got ${apex.status}, location: ${apexLoc || '<none>'})`,
+  );
 }
 
 function isValidFeed(feed: unknown): boolean {
@@ -333,7 +334,7 @@ export async function checkRefreshEndpoints(
   }
 }
 
-/** Runs smoke checks against primary then fallback origins with retries. */
+/** Runs smoke checks against the primary origin with bounded retries. */
 export async function runSmokeChecks(
   opts: SmokeCheckOptions,
   deps: SmokeCheckDeps = {},
@@ -346,29 +347,26 @@ export async function runSmokeChecks(
     opts.mode === 'full'
       ? checkFullEndpoints(base, opts.agenciesJsonPath, deps)
       : checkRefreshEndpoints(base, opts.materialChanges, deps);
-  const targets: Array<[string, number, number]> = [
-    [opts.primaryBaseUrl, opts.primaryRetries, opts.primaryDelayMs],
-    [opts.workersDevUrl, opts.fallbackRetries, opts.fallbackDelayMs],
-  ];
   let lastError: string | undefined;
-  for (let t = 0; t < targets.length; t++) {
-    const [url, retries, delay] = targets[t];
-    for (let i = 1; i <= retries; i++) {
-      try {
-        await runBase(url);
-        return {ok: true, passedBaseUrl: url};
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : String(err);
-        log(`Attempt ${i}: ${url} failed (${lastError}); retrying...`);
-        if (i < retries || (t === 0 && targets[1][1] > 0)) {
-          await sleep(delay);
-        }
+  for (let i = 1; i <= opts.primaryRetries; i++) {
+    try {
+      await runBase(opts.primaryBaseUrl);
+      return {ok: true, passedBaseUrl: opts.primaryBaseUrl};
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      log(
+        `Attempt ${i}: ${opts.primaryBaseUrl} failed (${lastError}); retrying...`,
+      );
+      if (i < opts.primaryRetries) {
+        await sleep(opts.primaryDelayMs);
       }
     }
   }
   if (opts.mode === 'full') {
-    errorLog(`Both ${opts.primaryBaseUrl} and ${opts.workersDevUrl} failed.`);
-    await fetchImpl(`${opts.workersDevUrl}/api/v1/health`).catch(() => {});
+    errorLog(
+      `${opts.primaryBaseUrl} failed after ${opts.primaryRetries} attempts.`,
+    );
+    await fetchImpl(`${opts.primaryBaseUrl}/api/v1/health`).catch(() => {});
   } else {
     errorLog('Post-refresh live smoke checks failed.');
   }

@@ -11,10 +11,6 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {resolveR2S3Config} from './publish-r2-s3.js';
 
-/** Default workers.dev origin when WORKERS_DEV_URL is unset. */
-export const DEFAULT_WORKERS_DEV_URL =
-  'https://waitgrade-web.cj-77a.workers.dev';
-
 /** Default directory holding compiled public snapshot assets. */
 export const DEFAULT_SNAPSHOT_DIR = 'public/data/v1';
 
@@ -24,7 +20,6 @@ export const DEFAULT_FIXTURE_TARBALL = 'tests/fixtures/ci-snapshots.tar.gz';
 /** Parsed CLI flags for pulling baseline snapshots. */
 export interface PullBaselineArgs {
   readonly dataUrl?: string;
-  readonly workersDevUrl: string;
   readonly requireS3?: boolean;
 }
 
@@ -34,7 +29,6 @@ export type ExecCommandFn = (cmd: string, args: readonly string[]) => number;
 /** Injectable dependencies and options for {@link pullBaselineSnapshots}. */
 export interface PullBaselineSnapshotsOptions {
   readonly dataUrl?: string;
-  readonly workersDevUrl?: string;
   readonly requireS3?: boolean;
   readonly snapshotDir?: string;
   readonly fixtureTarball?: string;
@@ -51,39 +45,23 @@ export interface PullBaselineSnapshotsResult {
   readonly seededRegistryFromFixture: boolean;
 }
 
-function stripTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}
-
 function defaultExec(cmd: string, args: readonly string[]): number {
   const res = spawnSync(cmd, [...args], {stdio: 'inherit'});
   return res.status ?? 1;
 }
 
-/** Parses `--data-url`, `--workers-dev-url`, and `--require-s3` CLI flags. */
-export function parsePullArgs(
-  argv: readonly string[],
-  env: NodeJS.ProcessEnv = process.env,
-): PullBaselineArgs {
+/** Parses `--data-url` and `--require-s3` CLI flags. */
+export function parsePullArgs(argv: readonly string[]): PullBaselineArgs {
   let dataUrl: string | undefined;
   let requireS3 = false;
-  let workersDevUrl =
-    env.WORKERS_DEV_URL !== undefined && env.WORKERS_DEV_URL.length > 0
-      ? env.WORKERS_DEV_URL
-      : DEFAULT_WORKERS_DEV_URL;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--data-url' && i + 1 < argv.length) {
       dataUrl = argv[i + 1];
       i++;
-    } else if (arg === '--workers-dev-url' && i + 1 < argv.length) {
-      workersDevUrl = argv[i + 1];
-      i++;
     } else if (arg.startsWith('--data-url=')) {
       dataUrl = arg.slice('--data-url='.length);
-    } else if (arg.startsWith('--workers-dev-url=')) {
-      workersDevUrl = arg.slice('--workers-dev-url='.length);
     } else if (arg === '--require-s3') {
       requireS3 = true;
     } else {
@@ -91,9 +69,7 @@ export function parsePullArgs(
     }
   }
 
-  return requireS3
-    ? {dataUrl, workersDevUrl: stripTrailingSlash(workersDevUrl), requireS3}
-    : {dataUrl, workersDevUrl: stripTrailingSlash(workersDevUrl)};
+  return requireS3 ? {dataUrl, requireS3} : {dataUrl};
 }
 
 /**
@@ -114,7 +90,6 @@ export function hasR2PullCredentials(env: NodeJS.ProcessEnv): boolean {
 /** Builds ordered `npm run pull:data` attempts matching CI and refresh flows. */
 export function buildPullAttempts(
   dataUrl: string | undefined,
-  workersDevUrl: string,
   useR2: boolean,
   requireS3 = false,
 ): Array<{readonly label: string; readonly args: readonly string[]}> {
@@ -143,12 +118,6 @@ export function buildPullAttempts(
       args: ['run', 'pull:data'],
     });
   }
-
-  const fallbackUrl = `${stripTrailingSlash(workersDevUrl)}/data/v1`;
-  attempts.push({
-    label: fallbackUrl,
-    args: ['run', 'pull:data', '--', '--url', fallbackUrl],
-  });
 
   return attempts;
 }
@@ -180,15 +149,9 @@ export function pullBaselineSnapshots(
 
   const snapshotDir = opts.snapshotDir ?? DEFAULT_SNAPSHOT_DIR;
   const fixtureTarball = opts.fixtureTarball ?? DEFAULT_FIXTURE_TARBALL;
-  const workersDevUrl =
-    opts.workersDevUrl ??
-    (env.WORKERS_DEV_URL !== undefined && env.WORKERS_DEV_URL.length > 0
-      ? env.WORKERS_DEV_URL
-      : DEFAULT_WORKERS_DEV_URL);
 
   const attempts = buildPullAttempts(
     opts.dataUrl,
-    workersDevUrl,
     hasR2PullCredentials(env),
     requireS3,
   );
@@ -230,7 +193,6 @@ function main(): void {
   const parsed = parsePullArgs(process.argv.slice(2));
   pullBaselineSnapshots({
     dataUrl: parsed.dataUrl,
-    workersDevUrl: parsed.workersDevUrl,
     requireS3: parsed.requireS3,
   });
 }
