@@ -1,6 +1,7 @@
 //! Integration tests for resilient `name:` stop-selector matching across rotated
 //! upstream `stop_id`s (e.g., `de-fernverkehr`) and the `isFeatured` <-> emitted
-//! `stations/<slug>.json` snapshot invariant.
+//! `feeds/<feed_id>.schedule.capnp.bin` shard invariant (no eager `stations/` or
+//! `trips/` snapshots).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -11,6 +12,7 @@ use std::path::Path;
 
 use indexmap::IndexMap;
 use serde_json::Value;
+use waitgrade_core::shard_io::LoadedShard;
 use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -103,21 +105,22 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
             order: 1,
         },
     );
-    let mut city_locode_map = IndexMap::new();
-    city_locode_map.insert("Berlin, Germany".to_string(), "DEBER".to_string());
-    city_locode_map.insert("Munich, Germany".to_string(), "DEMUC".to_string());
-    city_locode_map.insert("Hamburg, Germany".to_string(), "DEHAM".to_string());
-    city_locode_map.insert("Nuremberg, Germany".to_string(), "DENUE".to_string());
-
-    let mut stop_cities = IndexMap::new();
-    stop_cities.insert(
-        "name:S+U Berlin Hauptbahnhof".to_string(),
-        "Berlin, Germany".to_string(),
-    );
-    stop_cities.insert(
-        "name:Nürnberg Hbf".to_string(),
-        "Nuremberg, Germany".to_string(),
-    );
+    let city_locode_map = IndexMap::from([
+        ("Berlin, Germany".to_string(), "DEBER".to_string()),
+        ("Munich, Germany".to_string(), "DEMUC".to_string()),
+        ("Hamburg, Germany".to_string(), "DEHAM".to_string()),
+        ("Nuremberg, Germany".to_string(), "DENUE".to_string()),
+    ]);
+    let stop_cities = IndexMap::from([
+        (
+            "name:S+U Berlin Hauptbahnhof".to_string(),
+            "Berlin, Germany".to_string(),
+        ),
+        (
+            "name:Nürnberg Hbf".to_string(),
+            "Nuremberg, Germany".to_string(),
+        ),
+    ]);
 
     let feed = FeedDataConfig {
         id: "de-fernverkehr".to_string(),
@@ -195,46 +198,50 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
     }
 }
 
-fn make_cw(
-    code: &str,
-    name: &str,
-    city: &str,
-    feed_id: &str,
-    selector: &str,
-    is_featured: bool,
-) -> CrosswalkStationConfig {
-    let mut feed_stops = IndexMap::new();
-    feed_stops.insert(
-        feed_id.to_string(),
-        FeedStopValue::One(selector.to_string()),
-    );
+fn make_cw(code: &str, name: &str, city: &str, feed_id: &str, sel: &str) -> CrosswalkStationConfig {
+    let feed_stops = IndexMap::from([(feed_id.into(), FeedStopValue::One(sel.into()))]);
     CrosswalkStationConfig {
-        code: code.to_string(),
-        name: name.to_string(),
-        city: city.to_string(),
+        code: code.into(),
+        name: name.into(),
+        city: city.into(),
         subtitle: None,
         region: Some(RegionId::parse("germany").unwrap()),
         aliases: None,
-        is_featured: Some(is_featured),
+        is_featured: Some(true),
         feed_stops,
     }
 }
 
-fn assert_all_featured_have_snapshots(out_dir: &Path) -> Value {
-    let index_val: Value =
-        serde_json::from_slice(&fs::read(out_dir.join("index.json")).expect("read index.json"))
-            .expect("parse index.json");
+fn assert_all_featured_resolve_in_shards(out_dir: &Path) -> Value {
+    assert!(
+        !out_dir.join("stations").exists(),
+        "stations/ must not exist"
+    );
+    assert!(!out_dir.join("trips").exists(), "trips/ must not exist");
+    let raw = fs::read(out_dir.join("index.json")).expect("read index.json");
+    let index_val: Value = serde_json::from_slice(&raw).expect("parse index.json");
+    let mut shards = HashMap::<String, LoadedShard>::new();
     for st in index_val["stations"].as_array().expect("stations array") {
-        if st["isFeatured"].as_bool() == Some(true) {
-            let slug = st["slug"].as_str().expect("slug");
-            let code = st["code"].as_str().expect("code");
-            assert!(
-                out_dir
-                    .join("stations")
-                    .join(format!("{slug}.json"))
-                    .is_file(),
-                "featured station {code} ({slug}) missing stations/{slug}.json"
-            );
+        if st["isFeatured"].as_bool() != Some(true) {
+            continue;
+        }
+        let (slug, code) = (st["slug"].as_str().unwrap(), st["code"].as_str().unwrap());
+        let fs_map: std::collections::BTreeMap<String, FeedStopValue> =
+            serde_json::from_value(st["feedStops"].clone()).expect("feedStops map");
+        assert!(!fs_map.is_empty(), "{code} ({slug}) empty feedStops");
+        for (fid, val) in fs_map {
+            let sh = shards.entry(fid.clone()).or_insert_with(|| {
+                let p = out_dir
+                    .join("feeds")
+                    .join(format!("{fid}.schedule.capnp.bin"));
+                LoadedShard::from_bytes(&fs::read(&p).expect("read shard")).expect("parse shard")
+            });
+            for sid in val.as_vec() {
+                assert!(
+                    sh.derived.stop_idx_by_id.contains_key(&sid),
+                    "{code} {fid}:{sid} missing"
+                );
+            }
         }
     }
     index_val
@@ -246,32 +253,31 @@ fn name_selectors_survive_arbitrary_stop_id_rotation_across_compile_feed_and_ass
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
 
-    let cfg = make_de_config(vec![
-        make_cw(
-            "DEBER-HBF",
-            "Berlin Hauptbahnhof",
-            "Berlin, Germany",
-            "de-fernverkehr",
-            "name:S+U Berlin Hauptbahnhof",
-            true,
-        ),
-        make_cw(
-            "DEMUC-HBF",
-            "München Hbf",
-            "Munich, Germany",
-            "de-fernverkehr",
-            "name:München Hbf",
-            true,
-        ),
-        make_cw(
-            "DEHAM-HBF",
-            "Hamburg Hbf",
-            "Hamburg, Germany",
-            "de-fernverkehr",
-            "name:Hamburg Hbf Fernbahn",
-            true,
-        ),
-    ]);
+    let cfg = make_de_config(
+        [
+            (
+                "DEBER-HBF",
+                "Berlin Hauptbahnhof",
+                "Berlin, Germany",
+                "name:S+U Berlin Hauptbahnhof",
+            ),
+            (
+                "DEMUC-HBF",
+                "München Hbf",
+                "Munich, Germany",
+                "name:München Hbf",
+            ),
+            (
+                "DEHAM-HBF",
+                "Hamburg Hbf",
+                "Hamburg, Germany",
+                "name:Hamburg Hbf Fernbahn",
+            ),
+        ]
+        .into_iter()
+        .map(|(c, n, city, sel)| make_cw(c, n, city, "de-fernverkehr", sel))
+        .collect(),
+    );
 
     let reg_bin = tmp.join("registry.capnp.bin");
     let reg_opts = CompileRegistryOptions {
@@ -305,7 +311,7 @@ fn name_selectors_survive_arbitrary_stop_id_rotation_across_compile_feed_and_ass
     )
     .expect("day1 assemble");
 
-    let idx1 = assert_all_featured_have_snapshots(&out1);
+    let idx1 = assert_all_featured_resolve_in_shards(&out1);
     let stations1: HashMap<&str, &Value> = idx1["stations"]
         .as_array()
         .unwrap()
@@ -369,7 +375,7 @@ fn name_selectors_survive_arbitrary_stop_id_rotation_across_compile_feed_and_ass
     )
     .expect("day2 assemble");
 
-    let idx2 = assert_all_featured_have_snapshots(&out2);
+    let idx2 = assert_all_featured_resolve_in_shards(&out2);
     let stations2: HashMap<&str, &Value> = idx2["stations"]
         .as_array()
         .unwrap()
@@ -432,24 +438,25 @@ fn assemble_rejects_unmatched_featured_crosswalk_in_loaded_feed() {
     )
     .unwrap();
 
-    let cfg = make_de_config(vec![
-        make_cw(
-            "DEBER-HBF",
-            "Berlin Hauptbahnhof",
-            "Berlin, Germany",
-            "de-fernverkehr",
-            "name:S+U Berlin Hauptbahnhof",
-            true,
-        ),
-        make_cw(
-            "DEMUC-HBF",
-            "München Hbf",
-            "Munich, Germany",
-            "de-fernverkehr",
-            "name:Nonexistent Station Name",
-            true,
-        ),
-    ]);
+    let cfg = make_de_config(
+        [
+            (
+                "DEBER-HBF",
+                "Berlin Hauptbahnhof",
+                "Berlin, Germany",
+                "name:S+U Berlin Hauptbahnhof",
+            ),
+            (
+                "DEMUC-HBF",
+                "München Hbf",
+                "Munich, Germany",
+                "name:Nonexistent Station Name",
+            ),
+        ]
+        .into_iter()
+        .map(|(c, n, city, sel)| make_cw(c, n, city, "de-fernverkehr", sel))
+        .collect(),
+    );
 
     let out_dir = tmp.join("out");
     let err = run_compile_with_registry(
@@ -493,7 +500,6 @@ fn partial_feed_compile_omits_unloaded_featured_crosswalk_without_violating_inva
             "Berlin, Germany",
             "de-fernverkehr",
             "name:S+U Berlin Hauptbahnhof",
-            true,
         ),
         make_cw(
             "DEBER-ALX",
@@ -501,7 +507,6 @@ fn partial_feed_compile_omits_unloaded_featured_crosswalk_without_violating_inva
             "Berlin, Germany",
             "de-vbb",
             "de:11000:900100003",
-            true,
         ),
     ]);
 
@@ -517,18 +522,14 @@ fn partial_feed_compile_omits_unloaded_featured_crosswalk_without_violating_inva
     )
     .expect("partial-feed compile should omit crosswalks whose feeds are not loaded");
 
-    let idx = assert_all_featured_have_snapshots(&out_dir);
+    let idx = assert_all_featured_resolve_in_shards(&out_dir);
     let codes: Vec<&str> = idx["stations"]
         .as_array()
         .unwrap()
         .iter()
         .map(|s| s["code"].as_str().unwrap())
         .collect();
-    assert!(codes.contains(&"DEBER-HBF"));
-    assert!(
-        !codes.contains(&"DEBER-ALX"),
-        "unloaded-feed crosswalk must not be emitted into index.json without snapshot"
-    );
+    assert!(codes.contains(&"DEBER-HBF") && !codes.contains(&"DEBER-ALX"));
 
     let _ = fs::remove_dir_all(&tmp);
 }

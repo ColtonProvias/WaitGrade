@@ -7,12 +7,6 @@
 //! privately in R2 (and locally for build-time SSG). Partitioned ID bucket and
 //! location page caps live in `id_buckets.rs` and `location_pages.rs`.
 
-/// Maximum byte size of a per-station snapshot (`stations/<slug>.json`).
-pub const STATION_SNAPSHOT_MAX_BYTES: usize = 350 * 1024;
-
-/// Maximum byte size of a per-trip corridor snapshot (`trips/<key>.json`).
-pub const TRIP_SNAPSHOT_MAX_BYTES: usize = 250 * 1024;
-
 /// Maximum byte size of the private build-time/R2 site index (`index.json`).
 /// Decoupled from the 25 MiB Workers Static Assets per-file limit (pruned
 /// post-build by `scripts/prune-private-static-assets.ts` and blocked from
