@@ -310,6 +310,8 @@ export default [
   {
     files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
     plugins: {'import-x': importX},
+    // Required: these settings tell import-x how to parse the TypeScript modules
+    // it follows. Without them, no-cycle silently finds no TypeScript cycles.
     settings: importX.flatConfigs.typescript.settings,
     rules: {'import-x/no-cycle': ['error', {ignoreExternal: true}]},
   },
