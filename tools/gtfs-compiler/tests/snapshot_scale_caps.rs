@@ -11,13 +11,23 @@ use gtfs_compiler::snapshot_caps::{
 };
 
 #[test]
-fn index_json_cap_stays_below_assets_limit_and_fits_observed_shard_output() {
+fn index_json_cap_is_decoupled_from_assets_limit_and_public_caps_stay_below() {
     const WORKERS_STATIC_ASSET_MAX_BYTES: usize = 25 * 1024 * 1024;
-    const OBSERVED_INDEX_JSON_BYTES: usize = 13_488_628;
+    const OBSERVED_INDEX_JSON_BYTES: usize = 24_431_821;
 
     const {
-        assert!(INDEX_JSON_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(INDEX_JSON_MAX_BYTES > WORKERS_STATIC_ASSET_MAX_BYTES);
         assert!(INDEX_JSON_MAX_BYTES > OBSERVED_INDEX_JSON_BYTES);
+
+        assert!(REGION_SEARCH_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(GEO_STOPS_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(ENTITY_INDEX_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(AGENCY_REPORT_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(FEED_ROUTES_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(CLIENT_INDEX_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(GEO_INDEX_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(ID_BUCKET_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(META_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
     }
 }
 
