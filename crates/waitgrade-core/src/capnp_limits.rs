@@ -24,6 +24,40 @@ pub const MAX_VIEW_TRAVERSAL_WORDS: u64 = 64 * 1024 * 1024;
 /// Upper bound on upfront container capacity reservations from untrusted counts.
 pub const MAX_PREALLOC_ELEMS: usize = 65_536;
 
+/// Error returned when decoding a Cap'n Proto schedule shard or transfer graph.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShardLoadError {
+    /// Root decoded cleanly, but `schemaVersion` does not match this build's expected version.
+    SchemaMismatch { found: u16, expected: u16 },
+    /// Payload failed size, alignment, Cap'n Proto framing, or structural validation.
+    Invalid(String),
+}
+
+impl std::fmt::Display for ShardLoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SchemaMismatch { found, expected } => {
+                write!(f, "unsupported schemaVersion {found} (expected {expected})")
+            }
+            Self::Invalid(msg) => f.write_str(msg),
+        }
+    }
+}
+
+impl std::error::Error for ShardLoadError {}
+
+impl From<String> for ShardLoadError {
+    fn from(msg: String) -> Self {
+        Self::Invalid(msg)
+    }
+}
+
+impl From<ShardLoadError> for String {
+    fn from(err: ShardLoadError) -> Self {
+        err.to_string()
+    }
+}
+
 /// Rejects Cap'n Proto payloads exceeding [`MAX_CAPNP_MESSAGE_BYTES`].
 pub fn validate_message_byte_len(bytes_len: usize, label: &str) -> Result<(), String> {
     if bytes_len > MAX_CAPNP_MESSAGE_BYTES {
