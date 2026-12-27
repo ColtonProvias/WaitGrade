@@ -6,6 +6,7 @@ import collections.abc
 import json
 import pathlib
 import sys
+import tempfile
 import urllib.request
 import xml.etree.ElementTree
 
@@ -111,6 +112,51 @@ def verify_bus_indexing(
     print(
         f"[bus-indexing] PASS: {len(bus_only)} BUS-only stops excluded from "
         f"/sitemap.xml; {len(sampled)} sampled returned noindex, follow"
+    )
+
+
+def verify_bus_indexing_fixture() -> None:
+    """Exercises the non-skip path with a synthetic index and fake responses."""
+    base = "https://fixture.invalid"
+    stations = [
+        {"slug": "fixture-hub", "isFeatured": True, "modes": ["RAIL"]},
+        {"slug": "fixture-bus-stop", "isFeatured": False, "modes": ["BUS"]},
+    ]
+    sm_locs = [f"{base}/station/fixture-hub"]
+
+    def make_fetch(header_robots: str, meta_robots: str) -> FetchFn:
+        def fetch(url: str) -> tuple[int, dict[str, str], bytes]:
+            if url.endswith("/station/fixture-bus-stop"):
+                meta = f'<meta name="robots" content="{meta_robots}">'
+                return 200, {"x-robots-tag": header_robots}, meta.encode()
+            return 200, {}, b"<html></html>"
+
+        return fetch
+
+    ok = "noindex, follow"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        data_dir = pathlib.Path(tmp)
+        index = json.dumps({"stations": stations})
+        (data_dir / "index.json").write_text(index, "utf-8")
+        verify_bus_indexing(base, make_fetch(ok, ok), sm_locs, data_dir)
+        # Break one signal at a time, so each noindex assertion is proven on
+        # its own: dropping either check makes its run pass and fail here.
+        for signal, fetch in (
+            ("header", make_fetch("index, follow", ok)),
+            ("meta tag", make_fetch(ok, "index, follow")),
+        ):
+            try:
+                verify_bus_indexing(base, fetch, sm_locs, data_dir)
+            except AssertionError:
+                continue
+            raise AssertionError(
+                f"bus-indexing check must fail when only the {signal} "
+                "allows indexing"
+            )
+    print(
+        "[bus-indexing] fixture: non-skip path passes; header-only and "
+        "meta-only indexable pages are each caught"
     )
 
 
