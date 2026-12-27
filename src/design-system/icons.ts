@@ -1,10 +1,6 @@
 import type {ModeCode} from '../core/types.js';
 import {xmlEsc} from './tokens.js';
 
-/** Supported transit mode keys rendered by inline vector icon helpers. */
-export type IconKind =
-  'rail' | 'hsr' | 'metro' | 'lrt' | 'bus' | 'brt' | 'ferry';
-
 /**
  * Builds inner SVG vector shapes for a transit mode icon on a 16x16 viewBox.
  * Escapes `color` for safe XML attribute interpolation; unrecognized `kind` values
