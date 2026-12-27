@@ -121,6 +121,12 @@ export const DIRECT_DOMINANCE_SUPPRESSION = {
   minHEffGainPct: 5,
 } as const;
 
+/**
+ * Effective-headway difference (minutes) within which two trip candidates tie.
+ * Mirrors `HEFF_TIE_TOLERANCE_MIN` in `crates/waitgrade-core/src/trip_selection.rs`.
+ */
+export const HEFF_TIE_TOLERANCE_MIN = 0.1 as const;
+
 /** Transfer-hub disclosure cue trigger rule (`#26`, ADR 0013 §5). */
 export const TRANSFER_LIFT_BADGE = {
   /** Minimum letter-grade improvement over direct-only service. */
