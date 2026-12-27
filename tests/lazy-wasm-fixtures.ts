@@ -1,15 +1,22 @@
 import {vi} from 'vitest';
-import type {StationHubSnapshot, TripSnapshot} from '../src/core/types.js';
+import type {
+  AgenciesDirectoryData,
+  EntityIndex,
+  LineReportSnapshot,
+  StationHubSnapshot,
+  TripSnapshot,
+} from '../src/core/types.js';
 import {WasmShardEvaluator} from '../src/core/wasm-evaluator.js';
 
 /** Mutable state backing the shared Vitest mock for `WasmShardEvaluator.fromModule`. */
 export interface LazyWasmMockState {
   station: StationHubSnapshot | null;
   trip: TripSnapshot | null;
+  line?: LineReportSnapshot | null;
   shards: Set<string>;
 }
 
-/** Spies on `WasmShardEvaluator.fromModule` with a lightweight shard/hub/trip mock. */
+/** Spies on `WasmShardEvaluator.fromModule` with a lightweight shard/hub/trip/line mock. */
 export function spyOnLazyWasm(state: LazyWasmMockState) {
   const noop = () => {};
   const fake = {
@@ -29,6 +36,7 @@ export function spyOnLazyWasm(state: LazyWasmMockState) {
     evaluateStationHub: () => state.station,
     evaluateTrip: () => state.trip,
     evaluateMultihopTrip: () => state.trip,
+    evaluateLineReport: () => state.line ?? null,
     evaluateRawOd: () => null,
   } as unknown as Awaited<ReturnType<typeof WasmShardEvaluator.fromModule>>;
   return vi.spyOn(WasmShardEvaluator, 'fromModule').mockResolvedValue(fake);
@@ -148,5 +156,152 @@ export function buildSampleTripFixture(
     },
     tiers: [],
     directOnlySummary: summary,
+  };
+}
+
+/** Builds a minimal `LineReportSnapshot` fixture for lazy edge route tests. */
+export function buildSampleLineFixture(
+  entityId: string,
+  agencyEntityId: string,
+  feedId = 'caltrain',
+  lineSlug = 'mainline',
+): LineReportSnapshot {
+  return {
+    entityId,
+    agencyEntityId,
+    feedId,
+    name: 'Caltrain',
+    agencyName: 'Caltrain',
+    region: 'bay-area',
+    lineSlug,
+    shortName: 'Mainline',
+    color: '#c92a2a',
+    textColor: '#ffffff',
+    mode: 'RAIL',
+    feedKind: 'gtfs-static-regular',
+    dates: {
+      weekday: '2026-12-09',
+      saturday: '2026-12-12',
+      sunday: '2026-12-13',
+    },
+    tier: 'Regional',
+    routeLengthKm: 75,
+    tierDistanceKm: 37.5,
+    stopCount: 1,
+    regularStopCount: 1,
+    excludedStopCount: 0,
+    wdExcludedStopCount: 0,
+    partWeekStopCount: 0,
+    hubsWdGrade: 'B',
+    hubsWdHEff: 20,
+    hubsWeGrade: 'C',
+    hubsWeHEff: 30,
+    floorWdGrade: 'B',
+    floorWdHEff: 20,
+    floorWeGrade: 'C',
+    floorWeHEff: 30,
+    equitySpread: 0,
+    peakMiddaySkew: null,
+    peakWdGrade: 'B',
+    middayWdGrade: 'B',
+    isWeekendCliff: false,
+    stationDistribution: {A: 0, B: 1, C: 0, D: 0, F: 0, dash: 0},
+    directions: [],
+    stops: [
+      {
+        order: 1,
+        stopSlug: 'ussfo-sf',
+        stopName: 'San Francisco',
+        wdGrade: 'B',
+        wdHEff: 20,
+        weGrade: 'C',
+        weHEff: 30,
+        satGrade: 'C',
+        satHEff: 30,
+        sunGrade: 'C',
+        sunHEff: 30,
+        wdTripsDirA: 40,
+        wdTripsDirB: 40,
+        weTrips: 20,
+        satTrips: 20,
+        sunTrips: 20,
+        directionRule: 'primary',
+        isTerminus: true,
+        isMajorHub: true,
+        isFloorStop: true,
+        excludedFromFloor: false,
+        excludedFromWdFloor: false,
+        isPartWeek: false,
+        isWeekendCliff: false,
+      },
+    ],
+  };
+}
+
+/** Builds a minimal `EntityIndex` with one Caltrain agency and mainline line. */
+export function buildSampleLineEntityIndex(
+  agencyId: string,
+  lineId: string,
+): EntityIndex {
+  return {
+    schemaVersion: 1,
+    agencies: {[agencyId]: {feedId: 'caltrain', aliases: ['caltrain']}},
+    agencyAliases: {caltrain: agencyId},
+    lines: {
+      [lineId]: {
+        feedId: 'caltrain',
+        lineSlug: 'mainline',
+        agencyId,
+        aliases: ['caltrain/mainline'],
+      },
+    },
+    lineAliases: {'caltrain/mainline': lineId},
+  };
+}
+
+/** Builds a minimal `AgenciesDirectoryData` containing one Caltrain feed. */
+export function buildSampleLineAgencies(
+  agencyId: string,
+  generatedAt: string,
+): AgenciesDirectoryData {
+  return {
+    specVersion: '0.4',
+    generatedAt,
+    disclaimer: '',
+    totals: {metroCount: 1, feedCount: 1, curatedCount: 0, stationCount: 2},
+    regions: [],
+    feeds: [
+      {
+        id: 'caltrain',
+        entityId: agencyId,
+        name: 'Caltrain',
+        agencyName: 'Caltrain',
+        region: 'bay-area',
+        agencyUrl: 'https://www.caltrain.com',
+        termsUrl: 'https://www.caltrain.com',
+        licenseName: 'Open',
+        attributionText: 'Caltrain',
+        feedKind: 'gtfs-static-regular',
+        coverage: {
+          includedSummary: 'Rail',
+          excludedSummary: 'None',
+          excludesLocalBus: false,
+        },
+        modes: ['RAIL'],
+        stationCount: 2,
+        stopCount: 2,
+        routeCount: 1,
+        weekdayTripCount: 40,
+        tripCount: 40,
+        featuredCorridorCount: 1,
+        gradeDistribution: {A: 0, B: 2, C: 0, D: 0, F: 0, dash: 0},
+        repDates: {
+          weekday: '2026-12-09',
+          saturday: '2026-12-12',
+          sunday: '2026-12-13',
+        },
+      },
+    ],
+    curated: [],
   };
 }

@@ -182,7 +182,7 @@ export const agencyReportSchema = z.object({
   lines: z.array(z.unknown()),
 });
 
-/** `zod/mini` schema for `v1/lines/<lineUuid>.json`. */
+/** `zod/mini` schema for lazily evaluated line report snapshots (and fixture-only `v1/lines/<lineUuid>.json`). */
 export const lineReportSchema = z.object({
   feedId: z.string(),
   lineSlug: z.string(),

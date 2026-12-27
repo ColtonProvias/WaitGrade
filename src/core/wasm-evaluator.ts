@@ -1,4 +1,8 @@
-import type {StationHubSnapshot, TripSnapshot} from './types.js';
+import type {
+  LineReportSnapshot,
+  StationHubSnapshot,
+  TripSnapshot,
+} from './types.js';
 
 /** Default cap on top destinations per station hub evaluated for 1-transfer upgrades. */
 export const DEFAULT_TRANSFER_UPGRADE_LIMIT = 40;
@@ -24,6 +28,7 @@ interface WasmExports extends WebAssembly.Exports {
   evaluate_trip: SliceFn;
   evaluate_station_hub: SliceFn;
   evaluate_raw_od: SliceFn;
+  evaluate_line_report: SliceFn;
   load_transfer_graph: SliceFn;
   has_transfer_graph: () => number;
   load_transfer_graph_region: KeyedBytesFn;
@@ -40,6 +45,7 @@ import type {StationImportanceMeta as WasmStationImportanceEntry} from './genera
 import type {
   EvaluateMultihopTripRequest as MultihopTripRequest,
   HubRequestEntry as WasmHubShardInput,
+  LineReportRequest as WasmLineReportRequest,
   MultihopFeedStopInput,
   RawOdRequest as WasmRawOdRequest,
   StationHubRequest as WasmStationHubRequest,
@@ -71,6 +77,9 @@ export type {WasmStationHubRequest};
 /** Request payload for `WasmShardEvaluator.evaluateRawOd`. */
 export type {WasmRawOdRequest};
 
+/** Request payload for `WasmShardEvaluator.evaluateLineReport`. */
+export type {WasmLineReportRequest};
+
 /** Normalizes a single stop ID or stop-ID list into a freshly allocated array for WASM payloads. */
 export function normalizeStopIdList(
   stopId: string | readonly string[],
@@ -81,9 +90,10 @@ export function normalizeStopIdList(
 const REQUIRED_WASM_EXPORTS = (
   'memory alloc dealloc result_ptr result_len load_shard has_shard clear_shards ' +
   'set_station_importance evaluate_trip evaluate_station_hub evaluate_raw_od ' +
-  'load_transfer_graph has_transfer_graph load_transfer_graph_region ' +
-  'has_transfer_graph_region set_shard_cache_max_bytes shard_cache_bytes ' +
-  'shard_cache_len evaluate_multihop_trip supported_shard_schema_version ' +
+  'evaluate_line_report load_transfer_graph has_transfer_graph ' +
+  'load_transfer_graph_region has_transfer_graph_region ' +
+  'set_shard_cache_max_bytes shard_cache_bytes shard_cache_len ' +
+  'evaluate_multihop_trip supported_shard_schema_version ' +
   'supported_transfer_graph_schema_version'
 ).split(' ');
 
@@ -353,6 +363,15 @@ export class WasmShardEvaluator {
       'evaluate_raw_od',
       req,
       this.exports.evaluate_raw_od,
+    );
+  }
+
+  /** Evaluates a line strip-map report card from a preloaded single-feed shard. */
+  evaluateLineReport(req: WasmLineReportRequest): LineReportSnapshot | null {
+    return this.invokeJsonEndpoint(
+      'evaluate_line_report',
+      req,
+      this.exports.evaluate_line_report,
     );
   }
 

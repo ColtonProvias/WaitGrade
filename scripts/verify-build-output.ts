@@ -130,14 +130,18 @@ function verifyNoPrivateStaticAssets(
       `Private .capnp.bin artifact leaked into Static Assets: ${leaked[0]}`,
     );
   }
-  for (const retired of ['data/v1/stations', 'data/v1/trips']) {
+  for (const retired of [
+    'data/v1/stations',
+    'data/v1/trips',
+    'data/v1/lines',
+  ]) {
     const assetRetired = path.join(assetsDir, retired);
     if (fs.existsSync(assetRetired)) {
       throw new Error(`Retired snapshot directory present: ${assetRetired}`);
     }
   }
   if (privateDataDir) {
-    for (const retired of ['stations', 'trips']) {
+    for (const retired of ['stations', 'trips', 'lines']) {
       const privRetired = path.join(privateDataDir, retired);
       if (fs.existsSync(privRetired)) {
         throw new Error(`Retired snapshot directory present: ${privRetired}`);
@@ -345,9 +349,9 @@ export function verifyBuildOutput(
 }
 
 function main(): void {
-  const {feedCount, lineReportCount} = verifyBuildOutput();
+  const {feedCount, lineSummaryCount} = verifyBuildOutput();
   console.log(
-    `Verified Build Output v1, asset-first, zero-KV, WASM, ${feedCount} shards & ${lineReportCount} line reports.`,
+    `Verified Build Output v1, asset-first, zero-KV, WASM, ${feedCount} shards & ${lineSummaryCount} line summaries.`,
   );
 }
 

@@ -6,15 +6,16 @@ import {
 import {TIER_THRESHOLDS} from '../../core/tiers.js';
 import {
   applySnapshotPageHeaders,
+  buildLazySnapshotEtagSeed,
   canonicalRedirectResponse,
   filterIndexedStationSlugs,
   loadEdgeAgencies,
   loadEdgeClientIndex,
   loadEdgeMeta,
   resolveEdgeLine,
+  resolveOrEvaluateLineEdge,
   safeDecodeParam,
 } from '../../data/edge.js';
-import {loadEdgeLineReport} from '../../data/edge-storage.js';
 import {modePillHtml} from '../../design-system/icons.js';
 import {LineMarkBadge, LineStripMap} from '../../islands/LineStripMap.tsx';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -42,7 +43,12 @@ if (resolvedLine && !resolvedLine.isCanonicalMatch) {
 }
 
 const report = resolvedLine
-  ? await loadEdgeLineReport(Astro.request, resolvedLine.entityId)
+  ? await resolveOrEvaluateLineEdge(
+      Astro.request,
+      resolvedLine.entityId,
+      undefined,
+      {resolvedLine, meta, agencies},
+    )
   : null;
 
 const isDataUnavailable = meta === null && agencies === null;
@@ -52,12 +58,10 @@ const notModified = await applySnapshotPageHeaders(
   Boolean(report),
   isDataUnavailable,
   report
-    ? JSON.stringify({
-        k: 'line',
-        g: meta?.generatedAt ?? agencies?.generatedAt ?? '',
-        id: report.entityId,
-        f: report.feedId,
-        l: report.lineSlug,
+    ? buildLazySnapshotEtagSeed({
+        kind: 'line',
+        epoch: meta?.generatedAt ?? agencies?.generatedAt ?? '',
+        ids: [report.entityId],
         dates: report.dates,
       })
     : undefined,

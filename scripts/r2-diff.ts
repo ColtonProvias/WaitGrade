@@ -47,7 +47,7 @@ export const MIN_SAFE_LOCAL_FILES = 50;
 /** Maximum share (`30%`) of active remote objects that may be pruned without `--force-prune`. */
 export const MAX_SAFE_DELETE_RATIO = 0.3;
 /** Legacy eager snapshot prefixes retired in favor of lazy server-side evaluation. */
-export const RETIRED_R2_PREFIXES = ['stations/', 'trips/'] as const;
+export const RETIRED_R2_PREFIXES = ['stations/', 'trips/', 'lines/'] as const;
 
 function matchesRetiredPrefix(
   key: string,

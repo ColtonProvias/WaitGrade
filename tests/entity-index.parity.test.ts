@@ -7,18 +7,21 @@ import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
   EntityIndex,
-  LineReportSnapshot,
   SiteIndex,
 } from '../src/core/types.js';
+import {WasmShardEvaluator} from '../src/core/wasm-evaluator.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const DATA_V1_ROOT = join(REPO_ROOT, 'public', 'data', 'v1');
+const WASM_PATH = join(REPO_ROOT, 'src', 'core', 'wasm', 'waitgrade_wasm.wasm');
 
 describe.skipIf(
   !existsSync(join(DATA_V1_ROOT, 'entity-index.json')) ||
     !existsSync(join(DATA_V1_ROOT, 'agencies.json')),
-)('Compiled agency & line report card snapshot parity', () => {
-  it('emits bounded UUID-keyed JSON report cards for all compiled GTFS feeds and zero curated feeds', () => {
+)('Compiled agency & line snapshot parity', () => {
+  it('emits bounded UUID-keyed agency JSON summaries with retired lines/ absent', () => {
+    expect(existsSync(join(DATA_V1_ROOT, 'lines'))).toBe(false);
+
     const agencies = JSON.parse(
       readFileSync(join(DATA_V1_ROOT, 'agencies.json'), 'utf-8'),
     ) as AgenciesDirectoryData;
@@ -50,26 +53,60 @@ describe.skipIf(
 
       for (const lineSummary of report.lines) {
         expect(isCanonicalEntityId(lineSummary.entityId)).toBe(true);
-        const linePath = join(
-          DATA_V1_ROOT,
-          'lines',
-          `${lineSummary.entityId}.json`,
-        );
-        expect(existsSync(linePath)).toBe(true);
-        expect(statSync(linePath).size).toBeLessThanOrEqual(120 * 1024);
+        expect(lineSummary.lineSlug.length).toBeGreaterThan(0);
       }
     }
   });
 
-  it('validates Caltrain mainline stop spine, exclusion rules, and Hubs >= Floor invariant', () => {
+  it('validates Caltrain mainline stop spine, exclusion rules, and Hubs >= Floor invariant via WASM', async () => {
     const entityIndex = JSON.parse(
       readFileSync(join(DATA_V1_ROOT, 'entity-index.json'), 'utf-8'),
     ) as EntityIndex;
     const mainlineId = entityIndex.lineAliases['caltrain/mainline'];
+    const caltrainAgencyId = entityIndex.agencyAliases.caltrain;
     expect(mainlineId).toBeDefined();
-    const mainline = JSON.parse(
-      readFileSync(join(DATA_V1_ROOT, 'lines', `${mainlineId}.json`), 'utf-8'),
-    ) as LineReportSnapshot;
+    expect(caltrainAgencyId).toBeDefined();
+
+    const agency = JSON.parse(
+      readFileSync(
+        join(DATA_V1_ROOT, 'agencies', `${caltrainAgencyId}.json`),
+        'utf-8',
+      ),
+    ) as AgencyReportSnapshot;
+    const summary = agency.lines.find((l) => l.entityId === mainlineId);
+    expect(summary).toBeDefined();
+    if (!summary) {
+      throw new Error('Missing caltrain/mainline summary');
+    }
+    expect(rankGradeWithDash(summary.hubsWdGrade)).toBeGreaterThanOrEqual(
+      rankGradeWithDash(summary.floorWdGrade),
+    );
+
+    const shardPath = join(
+      DATA_V1_ROOT,
+      'feeds',
+      'caltrain.schedule.capnp.bin',
+    );
+    if (!existsSync(WASM_PATH) || !existsSync(shardPath)) {
+      return;
+    }
+    const evaluator = await WasmShardEvaluator.fromBytes(
+      readFileSync(WASM_PATH),
+    );
+    evaluator.loadShard('caltrain', readFileSync(shardPath));
+    const mainline = evaluator.evaluateLineReport({
+      feedId: 'caltrain',
+      lineSlug: 'mainline',
+      entityId: mainlineId,
+      agencyEntityId: caltrainAgencyId,
+      agencyName: agency.agencyName,
+      region: agency.region,
+      feedKind: agency.feedKind,
+    });
+    expect(mainline).not.toBeNull();
+    if (!mainline) {
+      throw new Error('Expected non-null mainline evaluation');
+    }
     expect(mainline.entityId).toBe(mainlineId);
     expect(mainline.feedId).toBe('caltrain');
     expect(mainline.lineSlug).toBe('mainline');

@@ -7,14 +7,14 @@ use std::path::Path;
 
 use rayon::prelude::*;
 use serde::Serialize;
-use waitgrade_core::line_eval::{AgencyReportBundle, LineReportSnapshot};
+use waitgrade_core::line_eval::AgencyReportBundle;
 use waitgrade_core::shard_io::LoadedShard;
 use waitgrade_core::types::FeedScheduleShard;
 
 use crate::assemble::RegistryEntry;
 use crate::config::RegionId;
 use crate::id_buckets::{FeedMetaEntry, SiteIndexStationOut};
-use crate::snapshot_caps::{AGENCY_REPORT_MAX_BYTES, LINE_REPORT_MAX_BYTES};
+use crate::snapshot_caps::AGENCY_REPORT_MAX_BYTES;
 
 pub fn normalize_json_numbers(val: &mut serde_json::Value) {
     match val {
@@ -183,16 +183,11 @@ pub(crate) fn populate_non_featured_destination_counts(
     });
 }
 
-pub(crate) fn write_agency_and_line_reports(
+pub(crate) fn write_agency_reports(
     out_root: &Path,
     report_bundles: &[AgencyReportBundle],
     write_stats: &mut JsonWriteStats,
 ) -> Result<(), String> {
-    let has_lines = report_bundles.iter().any(|b| !b.lines.is_empty());
-    if has_lines {
-        let line_dir = out_root.join("lines");
-        fs::create_dir_all(&line_dir).map_err(|e| format!("mkdir {}: {e}", line_dir.display()))?;
-    }
     let agency_sizes = report_bundles
         .par_iter()
         .map(|bundle| {
@@ -202,20 +197,6 @@ pub(crate) fn write_agency_and_line_reports(
         })
         .collect::<Result<Vec<usize>, String>>()?;
     write_stats.record_all(&agency_sizes);
-
-    let line_jobs: Vec<&LineReportSnapshot> = report_bundles
-        .iter()
-        .flat_map(|bundle| bundle.lines.iter())
-        .collect();
-    let line_sizes = line_jobs
-        .par_iter()
-        .map(|line| {
-            let b = to_js_json_bytes(line)?;
-            let p = format!("lines/{}.json", line.entity_id);
-            write_json_checked(out_root, &p, &b, LINE_REPORT_MAX_BYTES)
-        })
-        .collect::<Result<Vec<usize>, String>>()?;
-    write_stats.record_all(&line_sizes);
     Ok(())
 }
 

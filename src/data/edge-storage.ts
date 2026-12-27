@@ -3,14 +3,12 @@ import {
   agencyReportSchema,
   changelogSchema,
   feedStateSchema,
-  lineReportSchema,
   locationPageSchema,
 } from '../core/snapshot-schemas.js';
 import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
   ChangelogData,
-  LineReportSnapshot,
   LocationPageSnapshot,
 } from '../core/types.js';
 import {
@@ -162,23 +160,6 @@ export async function loadEdgeAgencyReport(
     path,
     await loadEdgeJson<unknown>(request, path),
     agencyReportSchema,
-  );
-}
-
-/** Loads a line report card strictly by canonical UUIDv4 from `v1/lines/<lineId>.json`. */
-export async function loadEdgeLineReport(
-  request: Request,
-  lineId: string,
-): Promise<LineReportSnapshot | null> {
-  const clean = lineId.trim().toLowerCase();
-  if (!isCanonicalEntityId(clean)) {
-    return null;
-  }
-  const path = `lines/${clean}.json`;
-  return validateJson<LineReportSnapshot>(
-    path,
-    await loadEdgeJson<unknown>(request, path),
-    lineReportSchema,
   );
 }
 

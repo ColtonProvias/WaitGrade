@@ -5,7 +5,6 @@ import type {
   EntityIndex,
   GeoIndex,
   GeoRegionStopsFile,
-  LineReportSnapshot,
   LocationPageSnapshot,
   SiteIndex,
 } from '../src/core/types.js';
@@ -186,13 +185,6 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
       return okSlug(c)
         ? ((state.jsonMap.get(`agencies/${c}.json`) as
             AgencyReportSnapshot | undefined) ?? null)
-        : null;
-    },
-    loadEdgeLineReport: async (_r: Request, l: string) => {
-      const cl = l.trim().toLowerCase();
-      return okSlug(cl)
-        ? ((state.jsonMap.get(`lines/${cl}.json`) as
-            LineReportSnapshot | undefined) ?? null)
         : null;
     },
     loadEdgeLocationPage: async (_r: Request, loc: string) => {

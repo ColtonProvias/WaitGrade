@@ -591,14 +591,14 @@ fn compile_mini_gtfs_fixture_deterministic() {
     );
     assert_eq!(mini_agency["riderAdvocacyLabel"], "Beta Riders Union");
 
-    // Verify per-agency and per-line report JSONs (GTFS only, zero curated, civic URLs omitted, deterministic, within caps)
+    // Verify per-agency report JSONs (GTFS only, zero curated, no static lines/ directory)
     assert!(
         !compile_out.join("agencies/curated-sample.json").exists(),
         "curated datasets must not emit v1/agencies/<id>.json"
     );
     assert!(
-        !compile_out.join("lines/curated-sample").exists(),
-        "curated datasets must not emit v1/lines/<id>/"
+        !compile_out.join("lines").exists(),
+        "compiler must not emit v1/lines/"
     );
     let mini_eid = mini_agency["entityId"].as_str().expect("mini entityId");
     assert!(waitgrade_core::entity_id::is_canonical_entity_id(mini_eid));
@@ -621,25 +621,25 @@ fn compile_mini_gtfs_fixture_deterministic() {
         mini_report["lineCount"].as_u64(),
         Some(mini_lines.len() as u64)
     );
+    let mini_shard_bytes = fs::read(compile_out.join("feeds/mini.schedule.capnp.bin"))
+        .expect("read compiled mini shard");
+    let mut mini_expected = Vec::new();
     for line_summary in mini_lines {
         let slug = line_summary["lineSlug"].as_str().expect("lineSlug");
         let line_eid = line_summary["entityId"].as_str().expect("line entityId");
         assert!(waitgrade_core::entity_id::is_canonical_entity_id(line_eid));
-        let line_rel = format!("lines/{line_eid}.json");
-        let line_bytes = fs::read(compile_out.join(&line_rel))
-            .unwrap_or_else(|e| panic!("read {line_rel}: {e}"));
-        assert!(line_bytes.len() <= 120 * 1024);
-        assert_eq!(
-            line_bytes,
-            fs::read(compile_out_b.join(&line_rel)).unwrap(),
-            "{line_rel} must be deterministic"
-        );
-        let line_val: Value = serde_json::from_slice(&line_bytes).expect("parse line JSON");
-        assert_eq!(line_val["lineSlug"], slug);
-        assert!(line_val.get("publicCommentUrl").is_none());
-        assert!(line_val.get("riderAdvocacyUrl").is_none());
-        assert!(!line_val["stops"].as_array().expect("stops").is_empty());
+        assert!(line_summary.get("hubsWdGrade").is_some());
+        assert!(line_summary.get("floorWdGrade").is_some());
+        mini_expected.push((line_eid.to_string(), mini_eid.to_string(), slug.to_string()));
     }
+    fixture_support::assert_single_line_parity(
+        &mini_shard_bytes,
+        "Beta Transit",
+        "bay-area",
+        vec![ModeCode::Rail],
+        "gtfs-static-regular",
+        &mini_expected,
+    );
 
     // Verify dual-index split and spatial geo files on mini_gtfs + curated japan fixture
     let mini_client_bytes =
@@ -1101,26 +1101,17 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             Some(lines_arr.len() as u64),
             "{ag_rel} lineCount mismatch"
         );
+        assert!(
+            !map_a.keys().any(|k| k.starts_with("lines/")),
+            "assembled output must not contain lines/ entries"
+        );
         for l in lines_arr {
-            let lslug = l["lineSlug"].as_str().expect("lineSlug");
-            let leid = l["entityId"].as_str().expect("line entityId");
-            assert!(waitgrade_core::entity_id::is_canonical_entity_id(leid));
-            let ln_rel = format!("lines/{leid}.json");
-            let ln_bytes = map_a
-                .get(&ln_rel)
-                .unwrap_or_else(|| panic!("missing {ln_rel}"));
-            assert!(
-                ln_bytes.len() <= 120 * 1024,
-                "{ln_rel} exceeds 120 KB ({} bytes)",
-                ln_bytes.len()
-            );
-            let ln_val: Value =
-                serde_json::from_slice(ln_bytes).unwrap_or_else(|e| panic!("parse {ln_rel}: {e}"));
-            assert_eq!(ln_val["lineSlug"], lslug);
-            assert_eq!(
-                ln_val["stopCount"].as_u64(),
-                ln_val["stops"].as_array().map(|a| a.len() as u64)
-            );
+            assert!(l["lineSlug"].as_str().is_some());
+            assert!(l["entityId"]
+                .as_str()
+                .is_some_and(waitgrade_core::entity_id::is_canonical_entity_id));
+            assert!(l.get("hubsWdGrade").is_some());
+            assert!(l.get("floorWdGrade").is_some());
         }
     }
     let caltrain_mainline_id = serde_json::from_slice::<Value>(&map_a["entity-index.json"])
@@ -1128,9 +1119,22 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .as_str()
         .expect("caltrain/mainline alias")
         .to_string();
-    assert!(
-        map_a.contains_key(&format!("lines/{caltrain_mainline_id}.json")),
-        "expected flat lines/{caltrain_mainline_id}.json"
+    let caltrain_agency_id = serde_json::from_slice::<Value>(&map_a["entity-index.json"])
+        .expect("parse entity-index.json")["agencyAliases"]["caltrain"]
+        .as_str()
+        .expect("caltrain alias")
+        .to_string();
+    fixture_support::assert_single_line_parity(
+        &map_a["feeds/caltrain.schedule.capnp.bin"],
+        "Peninsula Corridor Joint Powers Board (Caltrain)",
+        "bay-area",
+        vec![ModeCode::Rail],
+        "gtfs-static-regular",
+        &[(
+            caltrain_mainline_id,
+            caltrain_agency_id,
+            "mainline".to_string(),
+        )],
     );
 
     fixture_support::assert_constituent_generated_at(&index_val, &map_a);

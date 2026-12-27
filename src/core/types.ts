@@ -496,7 +496,7 @@ export interface LineDirectionStops {
   stopSlugs: string[];
 }
 
-/** Ordered stop convenience row along a transit line strip map (`v1/lines/<feedId>/<lineSlug>.json`). */
+/** Ordered stop convenience row along a lazily evaluated transit line strip map. */
 export interface LineStopGradeRow {
   order: number;
   stopSlug: string;
@@ -526,7 +526,7 @@ export interface LineStopGradeRow {
   isWeekendCliff: boolean;
 }
 
-/** Precomputed line strip-map and stop-by-stop frequency report card (`v1/lines/<feedId>/<lineSlug>.json`). */
+/** Line strip-map and stop-by-stop frequency snapshot evaluated lazily via WASM. */
 export interface LineReportSnapshot {
   entityId: string;
   agencyEntityId: string;

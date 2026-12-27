@@ -42,6 +42,3 @@ pub const FEED_ROUTES_MAX_BYTES: usize = 1024 * 1024;
 
 /// Maximum byte size of a per-agency report snapshot (`agencies/<feed>.json`).
 pub const AGENCY_REPORT_MAX_BYTES: usize = 1024 * 1024;
-
-/// Maximum byte size of a per-line report snapshot (`lines/<feed>/<line>.json`).
-pub const LINE_REPORT_MAX_BYTES: usize = 120 * 1024;

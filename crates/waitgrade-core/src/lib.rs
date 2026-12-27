@@ -8,6 +8,7 @@ pub mod compact_trip_tuple;
 pub mod entity_id;
 pub mod headway;
 pub mod line_eval;
+pub mod line_eval_types;
 pub mod pareto;
 pub mod raptor;
 mod raptor_offers;
