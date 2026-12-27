@@ -299,6 +299,37 @@ describe('verifyBuildOutput', () => {
     ).toThrow(/leaked into Static Assets/);
   });
 
+  it('accepts private index.json exceeding 25 MiB when absent from assets', () => {
+    const {workerDir, privateDataDir} = makeValidFixtures();
+    const indexPath = path.join(privateDataDir, 'index.json');
+    const pad = ' '.repeat(25 * 1024 * 1024 + 1024);
+    fs.writeFileSync(indexPath, fs.readFileSync(indexPath, 'utf8') + pad);
+    expect(
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toEqual({feedCount: 1, lineReportCount: 1});
+  });
+
+  it('rejects private index.json exceeding 64 MiB', () => {
+    const {workerDir, privateDataDir} = makeValidFixtures();
+    fs.truncateSync(
+      path.join(privateDataDir, 'index.json'),
+      64 * 1024 * 1024 + 1,
+    );
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow(/index\.json exceeds 64 MiB limit/);
+  });
+
+  it('rejects any public static asset exceeding 25 MiB', () => {
+    const {workerDir, privateDataDir} = makeValidFixtures();
+    const oversized = path.join(workerDir, 'assets/oversized.bin');
+    fs.writeFileSync(oversized, '');
+    fs.truncateSync(oversized, 25 * 1024 * 1024 + 1);
+    expect(() =>
+      verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+    ).toThrow(/Static Asset exceeds 25 MiB limit/);
+  });
+
   it('rejects missing WASM manifest declaration', () => {
     const {workerDir, privateDataDir} = makeValidFixtures();
     const cfgPath = path.join(workerDir, 'worker.config.json');

@@ -96,6 +96,9 @@ const REQUIRED_CUSTOM_DOMAINS: readonly string[] = [
   'www.waitgrade.org',
 ];
 
+/** Cloudflare Workers Static Assets per-file size limit (25 MiB). */
+const WORKERS_STATIC_ASSET_MAX_BYTES = 25 * 1024 * 1024;
+
 function findCapnpBinFiles(dir: string): string[] {
   if (!fs.existsSync(dir)) {
     return [];
@@ -124,6 +127,26 @@ function verifyNoPrivateStaticAssets(assetsDir: string): void {
     throw new Error(
       `Private .capnp.bin artifact leaked into Static Assets: ${leaked[0]}`,
     );
+  }
+}
+
+function verifyStaticAssetSizeLimits(assetsDir: string, dir = assetsDir): void {
+  if (!fs.existsSync(dir)) {
+    return;
+  }
+  for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      verifyStaticAssetSizeLimits(assetsDir, full);
+    } else if (entry.isFile()) {
+      const size = fs.statSync(full).size;
+      if (size > WORKERS_STATIC_ASSET_MAX_BYTES) {
+        const rel = path.relative(assetsDir, full);
+        throw new Error(
+          `Static Asset exceeds 25 MiB limit: ${rel} (${size} bytes)`,
+        );
+      }
+    }
   }
 }
 
@@ -271,6 +294,7 @@ export function verifyBuildOutput(
     }
   }
   verifyNoPrivateStaticAssets(assetsDir);
+  verifyStaticAssetSizeLimits(assetsDir);
   for (const shadowedRel of SHADOWED_DYNAMIC_ROUTES) {
     const shadowedPath = path.join(assetsDir, shadowedRel);
     if (fs.existsSync(shadowedPath)) {
@@ -281,11 +305,11 @@ export function verifyBuildOutput(
   }
 
   const assetsDataRoot = path.join(assetsDir, 'data/v1');
-  verifySitemap(assetsDir, privateDataDir);
   const cfg = opts.cfg ?? loadExportedCueConfig();
   const dataResult = verifyBuildData(assetsDataRoot, cfg, {
     privateDataRoot: privateDataDir,
   });
+  verifySitemap(assetsDir, privateDataDir);
 
   if (!hasWasmFileInDir(bundleDir)) {
     throw new Error(`Missing waitgrade_wasm*.wasm bundle in ${bundleDir}`);

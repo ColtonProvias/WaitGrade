@@ -1,10 +1,11 @@
 //! Byte-size caps for compiled JSON snapshot artifacts emitted under `public/data/v1/`.
 //!
-//! Static assets deployed through Cloudflare Workers Static Assets have a 25 MiB
-//! per-file limit, while edge hot-path indexes (`meta.json`, `client-index.json`,
-//! `geo/index.json`, and `ids/<00..3f>.json`) stay tightly bounded per ADR 0009.
-//! Partitioned ID bucket and location page caps live in `id_buckets.rs` and
-//! `location_pages.rs`.
+//! Public static assets deployed through Cloudflare Workers Static Assets have a
+//! 25 MiB per-file limit, while edge hot-path indexes (`meta.json`,
+//! `client-index.json`, `geo/index.json`, and `ids/<00..3f>.json`) stay tightly
+//! bounded per ADR 0009. `index.json` is excluded from Static Assets and stored
+//! privately in R2 (and locally for build-time SSG). Partitioned ID bucket and
+//! location page caps live in `id_buckets.rs` and `location_pages.rs`.
 
 /// Maximum byte size of a per-station snapshot (`stations/<slug>.json`).
 pub const STATION_SNAPSHOT_MAX_BYTES: usize = 350 * 1024;
@@ -12,10 +13,12 @@ pub const STATION_SNAPSHOT_MAX_BYTES: usize = 350 * 1024;
 /// Maximum byte size of a per-trip corridor snapshot (`trips/<key>.json`).
 pub const TRIP_SNAPSHOT_MAX_BYTES: usize = 250 * 1024;
 
-/// Maximum byte size of the build-time/offline site index (`index.json`).
-/// Stays below the 25 MiB Cloudflare Workers Static Assets per-file limit while
-/// accommodating combined frequent-bus and international rail feeds.
-pub const INDEX_JSON_MAX_BYTES: usize = 24 * 1024 * 1024;
+/// Maximum byte size of the private build-time/R2 site index (`index.json`).
+/// Decoupled from the 25 MiB Workers Static Assets per-file limit (pruned
+/// post-build by `scripts/prune-private-static-assets.ts` and blocked from
+/// `env.ASSETS` fallback) while remaining a bounded sanity cap until #365
+/// retires it.
+pub const INDEX_JSON_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 /// Maximum byte size of a regional client search shard (`regions/<region>.search.json`).
 pub const REGION_SEARCH_MAX_BYTES: usize = 8 * 1024 * 1024;
