@@ -43,12 +43,13 @@ export const GET: APIRoute = async ({request, params}) => {
         (f) => f.entityId === cleanParam || f.id === cleanParam,
       )
     : undefined;
-  const targetFeedId =
-    resolvedAgency?.feedId ?? directoryMatch?.id ?? cleanParam;
+  const canonicalEntityId =
+    resolvedAgency?.entityId ?? directoryMatch?.entityId;
 
-  const report = isValidSlug(targetFeedId)
-    ? await loadEdgeAgencyReport(request, targetFeedId)
-    : null;
+  const report =
+    canonicalEntityId && isValidSlug(canonicalEntityId)
+      ? await loadEdgeAgencyReport(request, canonicalEntityId)
+      : null;
 
   if (!report) {
     if (!meta && !agencies && !(await hasEdgeSnapshotMeta(request))) {

@@ -16,7 +16,8 @@ _CANONICAL_ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{26}$")
 FetchFn = collections.abc.Callable[..., tuple[int, dict[str, str], bytes]]
 FetchNoRedirectFn = collections.abc.Callable[[str], tuple[int, dict[str, str]]]
 ResolversFn = collections.abc.Callable[
-    [], tuple[dict[str, str], dict[str, str], dict[str, str]]
+    [],
+    tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]],
 ]
 
 
@@ -31,7 +32,7 @@ def verify_entity_routes(
     Returns:
         `(caltrain_uuid, mlbr_uuid)` for downstream API smoke assertions.
     """
-    station_map, agency_map, line_map = load_compiled_resolvers()
+    station_map, agency_map, line_map, loc_map = load_compiled_resolvers()
 
     def st_id(alias: str) -> str:
         resolved = station_map.get(alias.lower())
@@ -57,8 +58,17 @@ def verify_entity_routes(
         )
         return resolved
 
+    def loc_id(alias: str) -> str:
+        resolved = loc_map.get(alias.lower())
+        assert resolved and _CANONICAL_ID_RE.match(resolved), (
+            f"Expected canonical 26-char location UUID for {alias!r}, "
+            f"got {resolved!r}"
+        )
+        return resolved
+
     caltrain_uuid = ag_id("caltrain")
     mainline_uuid = ln_id("caltrain/mainline")
+    usoak_uuid = loc_id("usoak")
     mlbr_uuid = st_id("ussfo-mlbr")
     embr_uuid = st_id("ussfo-embr")
     daly_uuid = st_id("ussfo-daly")
@@ -73,6 +83,7 @@ def verify_entity_routes(
         f"/station/{embr_uuid}",
         f"/agency/{caltrain_uuid}",
         f"/line/{mainline_uuid}",
+        f"/location/{usoak_uuid}",
         f"/trip/{embr_uuid}/{daly_uuid}",
     ]:
         direct_code, direct_hdrs = fetch_no_redirect(
@@ -106,8 +117,11 @@ def verify_entity_routes(
     assert not any("/station/ussfo-mlbr" in u for u in sm_locs), (
         "Legacy /station/ussfo-mlbr must not appear in /sitemap.xml"
     )
-    assert any("/location/usoak" in u for u in sm_locs), (
-        "Expected /location/usoak inside /sitemap.xml"
+    assert any(f"/location/{usoak_uuid}" in u for u in sm_locs), (
+        f"Expected /location/{usoak_uuid} inside /sitemap.xml"
+    )
+    assert not any("/location/usoak" in u for u in sm_locs), (
+        "Legacy /location/usoak must not appear in /sitemap.xml"
     )
     assert any(f"/agency/{caltrain_uuid}" in u for u in sm_locs), (
         f"Expected /agency/{caltrain_uuid} inside /sitemap.xml"
@@ -206,6 +220,10 @@ def verify_entity_routes(
         ("/agency/Caltrain", f"/agency/{caltrain_uuid}"),
         ("/line/caltrain/mainline", f"/line/{mainline_uuid}"),
         ("/line/Caltrain/Mainline", f"/line/{mainline_uuid}"),
+        ("/location/usoak?foo=1", f"/location/{usoak_uuid}?foo=1"),
+        ("/location/oakland-ca", f"/location/{usoak_uuid}"),
+        ("/location/USOAK", f"/location/{usoak_uuid}"),
+        (f"/location/{usoak_uuid.upper()}", f"/location/{usoak_uuid}"),
     ]
     for legacy, canonical_path in redirect_cases:
         r_code, r_hdrs = fetch_no_redirect(f"{base_url}{legacy}")

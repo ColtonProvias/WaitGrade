@@ -22,7 +22,7 @@ import {
   resetEdgeEntityIndexCache,
   resetEdgeGeoCache,
 } from './edge-entity-storage.js';
-import {isValidSlug} from './edge-http.js';
+import {isCanonicalEntityId} from '../core/ids.js';
 import {
   type EdgeMeta,
   type IdBucketFile,
@@ -35,6 +35,7 @@ import {
   resetEdgeIdLookupCache,
   resolveEdgeAgency,
   resolveEdgeLine,
+  resolveEdgeLocation,
   resolveEdgeStation,
 } from './edge-id-storage.js';
 import {
@@ -78,6 +79,7 @@ export {
   resetEdgeIdLookupCache,
   resolveEdgeAgency,
   resolveEdgeLine,
+  resolveEdgeLocation,
   resolveEdgeStation,
   filterIndexedStationSlugs,
   hasEdgeSnapshotMeta,
@@ -129,13 +131,13 @@ export const loadEdgeAgencies = agenciesLoader.loadValue;
 /** Loads and isolate-caches the rolling 7-day changelog manifest from `v1/changelog.json`. */
 export const loadEdgeChangelog = changelogLoader.loadValue;
 
-/** Loads an agency report card from `v1/agencies/<feedId>.json`. */
+/** Loads an agency report card strictly by canonical UUIDv4 from `v1/agencies/<agencyId>.json`. */
 export async function loadEdgeAgencyReport(
   request: Request,
-  feedId: string,
+  agencyId: string,
 ): Promise<AgencyReportSnapshot | null> {
-  const clean = feedId.trim().toLowerCase();
-  if (!isValidSlug(clean)) {
+  const clean = agencyId.trim().toLowerCase();
+  if (!isCanonicalEntityId(clean)) {
     return null;
   }
   const path = `agencies/${clean}.json`;
@@ -146,18 +148,16 @@ export async function loadEdgeAgencyReport(
   );
 }
 
-/** Loads a line report card from `v1/lines/<feedId>/<lineSlug>.json`. */
+/** Loads a line report card strictly by canonical UUIDv4 from `v1/lines/<lineId>.json`. */
 export async function loadEdgeLineReport(
   request: Request,
-  feedId: string,
-  lineSlug: string,
+  lineId: string,
 ): Promise<LineReportSnapshot | null> {
-  const cleanFeed = feedId.trim().toLowerCase();
-  const cleanLine = lineSlug.trim().toLowerCase();
-  if (!isValidSlug(cleanFeed) || !isValidSlug(cleanLine)) {
+  const clean = lineId.trim().toLowerCase();
+  if (!isCanonicalEntityId(clean)) {
     return null;
   }
-  const path = `lines/${cleanFeed}/${cleanLine}.json`;
+  const path = `lines/${clean}.json`;
   return validateJson<LineReportSnapshot>(
     path,
     await loadEdgeJson<unknown>(request, path),
@@ -165,13 +165,13 @@ export async function loadEdgeLineReport(
   );
 }
 
-/** Loads a precompiled city/locode location snapshot from `v1/locations/<locationSlug>.json`. */
+/** Loads a precompiled location snapshot strictly by canonical UUIDv4 from `v1/locations/<locationId>.json`. */
 export async function loadEdgeLocationPage(
   request: Request,
-  locationSlug: string,
+  locationId: string,
 ): Promise<LocationPageSnapshot | null> {
-  const clean = locationSlug.trim().toLowerCase();
-  if (!isValidSlug(clean)) {
+  const clean = locationId.trim().toLowerCase();
+  if (!isCanonicalEntityId(clean)) {
     return null;
   }
   const path = `locations/${clean}.json`;

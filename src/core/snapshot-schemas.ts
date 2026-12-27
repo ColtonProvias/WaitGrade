@@ -61,6 +61,8 @@ export interface IdBucketFile {
   agencyAliases: Record<string, string>;
   lines: EntityIndex['lines'];
   lineAliases: Record<string, string>;
+  locations?: EntityIndex['locations'];
+  locationAliases?: Record<string, string>;
 }
 
 const stationImportanceEntrySchema = z.object({
@@ -111,6 +113,8 @@ export const idBucketSchema = z.object({
   agencyAliases: z.record(z.string(), z.string()),
   lines: z.record(z.string(), z.unknown()),
   lineAliases: z.record(z.string(), z.string()),
+  locations: z.optional(z.record(z.string(), z.unknown())),
+  locationAliases: z.optional(z.record(z.string(), z.string())),
 });
 
 /** `zod/mini` schema for `v1/manifest.json`. */
@@ -133,6 +137,8 @@ export const entityIndexSchema = z.object({
   agencyAliases: z.record(z.string(), z.string()),
   lines: z.record(z.string(), z.unknown()),
   lineAliases: z.record(z.string(), z.string()),
+  locations: z.optional(z.record(z.string(), z.unknown())),
+  locationAliases: z.optional(z.record(z.string(), z.string())),
 });
 
 /** `zod/mini` schema for `v1/agencies.json`. */
@@ -168,13 +174,13 @@ export const geoRegionStopsSchema = z.object({
   stops: z.array(z.unknown()),
 });
 
-/** `zod/mini` schema for `v1/agencies/<feedId>.json`. */
+/** `zod/mini` schema for `v1/agencies/<agencyUuid>.json`. */
 export const agencyReportSchema = z.object({
   feedId: z.string(),
   lines: z.array(z.unknown()),
 });
 
-/** `zod/mini` schema for `v1/lines/<feedId>/<lineSlug>.json`. */
+/** `zod/mini` schema for `v1/lines/<lineUuid>.json`. */
 export const lineReportSchema = z.object({
   feedId: z.string(),
   lineSlug: z.string(),
@@ -206,12 +212,14 @@ export const regionSearchSchema = z.object({
   stations: z.array(z.unknown()),
 });
 
-/** `zod/mini` schema for `v1/locations/<locode>.json`. */
+/** `zod/mini` schema for `v1/locations/<locationUuid>.json`. */
 export const locationPageSchema = z.object({
   specVersion: nonEmptyString,
   generatedAt: z.string(),
+  entityId: z.optional(nonEmptyString),
   locationSlug: nonEmptyString,
   city: nonEmptyString,
+  locode: z.optional(z.string()),
   primaryRegionId: z.optional(z.string()),
   primaryRegionLabel: z.optional(z.string()),
   serviceList: z.array(z.string()),

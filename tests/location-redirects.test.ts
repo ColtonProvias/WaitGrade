@@ -16,7 +16,7 @@ function legacyAsciiSlugifyCity(city: string): string {
   );
 }
 
-describe('legacy /location/* 301 redirects', () => {
+describe('location redirects and alias folding', () => {
   const cfg = loadExportedConfig(REPO_ROOT);
   const raw = readFileSync(resolve(REPO_ROOT, 'public/_redirects'), 'utf-8');
   const rules = raw
@@ -24,59 +24,20 @@ describe('legacy /location/* 301 redirects', () => {
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith('#'));
 
-  it('stays well below the 2,000-rule Cloudflare static redirect limit', () => {
-    expect(rules.length).toBeGreaterThan(2);
-    expect(rules.length).toBeLessThan(2000);
-  });
-
   it('preserves /sources -> /agencies redirects', () => {
     expect(rules).toContain('/sources /agencies 301');
     expect(rules).toContain('/sources/ /agencies 301');
   });
 
-  it('maps every non-country-fallback city legacy slug (with & without trailing slash) to lowercase locode 301', () => {
-    const ruleSet = new Set(rules);
+  it('contains zero static /location/* UN/LOCODE rules in public/_redirects', () => {
+    expect(rules.filter((r) => r.startsWith('/location/'))).toEqual([]);
+  });
+
+  it('generates distinct non-country-fallback folded and legacy city slugs for all cityLocodeMap entries', () => {
     const countryFallbacks = new Set(
       cfg.countryFallbackCities ?? ['United States'],
     );
-    for (const [city, locode] of Object.entries(cfg.cityLocodeMap)) {
-      if (countryFallbacks.has(city)) {
-        continue;
-      }
-      const oldSlug = legacyAsciiSlugifyCity(city);
-      const target = `/location/${locode.toLowerCase()}`;
-      expect(
-        ruleSet.has(`/location/${oldSlug} ${target} 301`),
-        `missing redirect for ${city} (${oldSlug} -> ${target})`,
-      ).toBe(true);
-      expect(
-        ruleSet.has(`/location/${oldSlug}/ ${target} 301`),
-        `missing trailing-slash redirect for ${city} (${oldSlug}/ -> ${target})`,
-      ).toBe(true);
-    }
-  });
-
-  it('maps the five Quebec diacritic city slugs to their lowercase locodes', () => {
-    const ruleSet = new Set(rules);
-    const expected: ReadonlyArray<[string, string]> = [
-      ['saint-j-r-me-qc', 'casjr'],
-      ['sainte-th-r-se-qc', 'casth'],
-      ['rosem-re-qc', 'carsm'],
-      ['baie-durf-qc', 'cabdu'],
-      ['l-le-perrot-qc', 'calip'],
-    ];
-    for (const [oldSlug, locode] of expected) {
-      expect(ruleSet.has(`/location/${oldSlug} /location/${locode} 301`)).toBe(
-        true,
-      );
-      expect(ruleSet.has(`/location/${oldSlug}/ /location/${locode} 301`)).toBe(
-        true,
-      );
-    }
-  });
-
-  it('emits zero /location/* rules for country fallback cities or sentinel locodes', () => {
-    const forbidden = [
+    const forbidden = new Set([
       'usamr',
       'chxxx',
       'frxxx',
@@ -89,20 +50,31 @@ describe('legacy /location/* 301 redirects', () => {
       'germany',
       'canada',
       'japan',
-    ];
-    for (const rule of rules) {
-      for (const slug of forbidden) {
-        expect(rule).not.toContain(`/location/${slug}`);
+    ]);
+    for (const [city, locode] of Object.entries(cfg.cityLocodeMap)) {
+      if (countryFallbacks.has(city)) {
+        continue;
       }
+      const oldSlug = legacyAsciiSlugifyCity(city);
+      const folded = slugifyCity(city);
+      expect(forbidden.has(locode.toLowerCase())).toBe(false);
+      expect(forbidden.has(oldSlug)).toBe(false);
+      expect(forbidden.has(folded)).toBe(false);
     }
   });
 
-  it('folds Latin diacritics to ASCII in slugifyCity', () => {
+  it('preserves legacy and folded slugs for the five Quebec diacritic cities', () => {
+    const expected: ReadonlyArray<[string, string, string]> = [
+      ['Saint-Jérôme, QC', 'saint-j-r-me-qc', 'saint-jerome-qc'],
+      ['Sainte-Thérèse, QC', 'sainte-th-r-se-qc', 'sainte-therese-qc'],
+      ['Rosemère, QC', 'rosem-re-qc', 'rosemere-qc'],
+      ["Baie-d'Urfé, QC", 'baie-durf-qc', 'baie-durfe-qc'],
+      ["L'Île-Perrot, QC", 'l-le-perrot-qc', 'lile-perrot-qc'],
+    ];
+    for (const [city, legacy, folded] of expected) {
+      expect(legacyAsciiSlugifyCity(city)).toBe(legacy);
+      expect(slugifyCity(city)).toBe(folded);
+    }
     expect(slugifyCity('Montréal, QC')).toBe('montreal-qc');
-    expect(slugifyCity('Saint-Jérôme, QC')).toBe('saint-jerome-qc');
-    expect(slugifyCity("Baie-d'Urfé, QC")).toBe('baie-durfe-qc');
-    expect(slugifyCity("L'Île-Perrot, QC")).toBe('lile-perrot-qc');
-    expect(slugifyCity('Rosemère, QC')).toBe('rosemere-qc');
-    expect(slugifyCity('Sainte-Thérèse, QC')).toBe('sainte-therese-qc');
   });
 });

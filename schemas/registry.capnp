@@ -5,6 +5,7 @@ enum EntityKind {
   agency @1;
   line @2;
   station @3;
+  location @4;
 }
 
 enum AliasNamespace {

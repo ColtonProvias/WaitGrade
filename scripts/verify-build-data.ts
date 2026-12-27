@@ -6,9 +6,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  CANONICAL_ENTITY_ID_RE,
   type DataCtx,
   type ManifestFiles,
   assertManifest,
+  assertUuidJsonDir,
   readJson,
   requireFile,
   requireJson,
@@ -154,12 +156,21 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     schemaVersion?: number;
     agencies?: Record<string, unknown>;
     lines?: Record<string, unknown>;
+    locations?: Record<string, unknown>;
+    locationAliases?: Record<string, string>;
   }>(ctx, 'entity-index.json', 'entity-index.json');
-  if (
-    entity.schemaVersion !== 1 ||
-    Object.keys(entity.agencies ?? {}).length === 0 ||
-    Object.keys(entity.lines ?? {}).length === 0
-  ) {
+  const usoakUuid = entity.locationAliases?.usoak;
+  const validEntity =
+    entity.schemaVersion === 1 &&
+    Object.keys(entity.agencies ?? {}).length > 0 &&
+    Object.keys(entity.lines ?? {}).length > 0 &&
+    Object.keys(entity.locations ?? {}).length > 0 &&
+    Boolean(
+      usoakUuid &&
+      CANONICAL_ENTITY_ID_RE.test(usoakUuid) &&
+      usoakUuid in (entity.locations ?? {}),
+    );
+  if (!validEntity || !usoakUuid) {
     throw new Error('Invalid entity-index.json payload');
   }
   requireNonEmpty(
@@ -189,10 +200,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
   ) {
     throw new Error('Missing transferRegions array in meta.json');
   }
-  const [, imp] = requireJson<{
-    schemaVersion?: number;
-    stations?: unknown;
-  }>(
+  const [, imp] = requireJson<{schemaVersion?: number; stations?: unknown}>(
     ctx,
     'station-importance.json',
     'station-importance.json',
@@ -207,10 +215,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
   ) {
     throw new Error('Invalid station-importance.json payload');
   }
-  const [, ft] = requireJson<{
-    schemaVersion?: number;
-    keys?: unknown;
-  }>(
+  const [, ft] = requireJson<{schemaVersion?: number; keys?: unknown}>(
     ctx,
     'featured-trips.json',
     'featured-trips.json',
@@ -228,8 +233,18 @@ function verifyCoreIndexes(ctx: DataCtx): void {
       ctx.privateRoot,
     );
   }
-  assertManifest(ctx.files, 'locations/usoak.json', 'locations/usoak.json');
+  assertUuidJsonDir(path.join(ctx.root, 'agencies'), 'agencies');
+  assertUuidJsonDir(path.join(ctx.root, 'lines'), 'lines');
+  assertUuidJsonDir(path.join(ctx.root, 'locations'), 'locations');
+  assertManifest(
+    ctx.files,
+    `locations/${usoakUuid}.json`,
+    `locations/${usoakUuid}.json`,
+  );
   for (const loc of ['usamr', 'caxxx', 'jpxxx', 'chxxx', 'frxxx', 'dexxx']) {
+    if (loc in (entity.locationAliases ?? {})) {
+      throw new Error(`Unexpected omitted location alias: ${loc}`);
+    }
     if (fs.existsSync(path.join(ctx.root, `locations/${loc}.json`))) {
       throw new Error(
         `Unexpected omitted location JSON: locations/${loc}.json`,
@@ -257,6 +272,13 @@ function verifyFeeds(
       `Expected at least ${expFeeds} feeds in index.feedMeta, found ${fids.length}`,
     );
   }
+  const agenciesDir = readJson<{
+    feeds?: Array<{id: string; entityId: string}>;
+  }>(path.join(ctx.root, 'agencies.json'));
+  const agencyIdByFeed = new Map<string, string>();
+  for (const f of agenciesDir.feeds ?? []) {
+    agencyIdByFeed.set(f.id, f.entityId);
+  }
   let lineReportCount = 0;
   for (const fid of fids) {
     requireFile(
@@ -267,25 +289,39 @@ function verifyFeeds(
       false,
       ctx.privateRoot,
     );
+    const agencyId = agencyIdByFeed.get(fid);
+    if (!agencyId || !CANONICAL_ENTITY_ID_RE.test(agencyId)) {
+      throw new Error(`Missing canonical agency entityId for feed: ${fid}`);
+    }
     const [aPath, ag] = requireJson<{
       feedId?: string;
-      lines?: Array<{lineSlug: string}>;
-    }>(ctx, `agencies/${fid}.json`, 'agency report JSON', 1024 * 1024);
+      entityId?: string;
+      lines?: Array<{entityId: string; lineSlug: string}>;
+    }>(ctx, `agencies/${agencyId}.json`, 'agency report JSON', 1024 * 1024);
     if (
       ag.feedId !== fid ||
+      ag.entityId !== agencyId ||
       !Array.isArray(ag.lines) ||
       ag.lines.length === 0
     ) {
       throw new Error(`Invalid agency report payload: ${aPath}`);
     }
     for (const lnMeta of ag.lines) {
-      const [lPath, ln] = requireJson<{lineSlug?: string; stops?: unknown}>(
-        ctx,
-        `lines/${fid}/${lnMeta.lineSlug}.json`,
-        'line report JSON',
-        120 * 1024,
-      );
-      if (ln.lineSlug !== lnMeta.lineSlug || !Array.isArray(ln.stops)) {
+      if (!CANONICAL_ENTITY_ID_RE.test(lnMeta.entityId)) {
+        throw new Error(
+          `Invalid canonical line entityId in ${aPath}: ${lnMeta.entityId}`,
+        );
+      }
+      const [lPath, ln] = requireJson<{
+        entityId?: string;
+        lineSlug?: string;
+        stops?: unknown;
+      }>(ctx, `lines/${lnMeta.entityId}.json`, 'line report JSON', 120 * 1024);
+      if (
+        ln.entityId !== lnMeta.entityId ||
+        ln.lineSlug !== lnMeta.lineSlug ||
+        !Array.isArray(ln.stops)
+      ) {
         throw new Error(`Invalid line report payload: ${lPath}`);
       }
       lineReportCount++;

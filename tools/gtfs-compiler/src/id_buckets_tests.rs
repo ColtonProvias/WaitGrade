@@ -256,6 +256,8 @@ fn write_meta_and_id_buckets_splits_sidecars_cleanly() {
         agency_aliases: BTreeMap::new(),
         lines: BTreeMap::new(),
         line_aliases: BTreeMap::new(),
+        locations: BTreeMap::new(),
+        location_aliases: BTreeMap::new(),
     };
     let feed_meta = BTreeMap::new();
     let curated_meta: Vec<serde_json::Value> = Vec::new();

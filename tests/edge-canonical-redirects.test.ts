@@ -179,4 +179,94 @@ describe('Canonical station resolution & reachable feed corridors', () => {
       );
     }
   });
+
+  it('resolves location UUIDs/aliases and (agencyUuid, lineSlug) pairs via bucketed storage', async () => {
+    const {computeIdBucketHex} = await import('../src/core/id-buckets.js');
+    const {resetEdgeIdLookupCache, resolveEdgeLine, resolveEdgeLocation} =
+      await import('../src/data/edge-id-storage.js');
+    resetEdgeIdLookupCache();
+
+    const usoakUuid = '248j248j448mg8j248j248j248'.slice(0, 26);
+    const agencyUuid = '0000000001001000000000000w';
+    const lineUuid = '0000000001001000000000001g';
+    const buckets = new Map<string, Record<string, Record<string, unknown>>>();
+    const bucketFor = (key: string) => {
+      const hex = computeIdBucketHex(key);
+      let b = buckets.get(hex);
+      if (!b) {
+        b = {
+          stations: {},
+          stationAliases: {},
+          agencies: {},
+          agencyAliases: {},
+          lines: {},
+          lineAliases: {},
+          locations: {},
+          locationAliases: {},
+        };
+        buckets.set(hex, b);
+      }
+      return b;
+    };
+
+    bucketFor(usoakUuid).locations[usoakUuid] = {
+      city: 'Oakland, CA',
+      locode: 'usoak',
+      region: 'bay-area',
+      aliases: ['usoak', 'oakland-ca'],
+    };
+    bucketFor('usoak').locationAliases.usoak = usoakUuid;
+    bucketFor('oakland-ca').locationAliases['oakland-ca'] = usoakUuid;
+    bucketFor(agencyUuid).agencies[agencyUuid] = {
+      feedId: 'caltrain',
+      aliases: ['caltrain'],
+    };
+    bucketFor(lineUuid).lines[lineUuid] = {
+      feedId: 'caltrain',
+      lineSlug: 'mainline',
+      agencyId: agencyUuid,
+      aliases: ['caltrain/mainline'],
+    };
+    bucketFor(`${agencyUuid}/mainline`);
+    bucketFor('caltrain/mainline').lineAliases['caltrain/mainline'] = lineUuid;
+
+    mockDataBucket.get.mockImplementation(async (key: string) => {
+      const m = key.match(/ids\/([0-3][0-9a-f])\.json$/);
+      const body = m ? buckets.get(m[1]) : undefined;
+      if (!body) {
+        return null;
+      }
+      const payload = {schemaVersion: 1, bucket: m?.[1] ?? '00', ...body};
+      const raw = JSON.stringify(payload);
+      const buf = new TextEncoder().encode(raw).buffer;
+      return {
+        json: async () => payload,
+        text: async () => raw,
+        arrayBuffer: async () => buf,
+      };
+    });
+
+    const req = new Request('https://waitgrade.test/location/usoak');
+    expect(await resolveEdgeLocation(req, usoakUuid)).toMatchObject({
+      entityId: usoakUuid,
+      isCanonicalMatch: true,
+    });
+    expect(
+      await resolveEdgeLocation(req, usoakUuid.toUpperCase()),
+    ).toMatchObject({entityId: usoakUuid, isCanonicalMatch: false});
+    expect(await resolveEdgeLocation(req, 'usoak')).toMatchObject({
+      entityId: usoakUuid,
+      isCanonicalMatch: false,
+    });
+    expect(await resolveEdgeLocation(req, 'oakland-ca')).toMatchObject({
+      entityId: usoakUuid,
+      isCanonicalMatch: false,
+    });
+    expect(await resolveEdgeLine(req, agencyUuid, 'mainline')).toMatchObject({
+      entityId: lineUuid,
+      feedId: 'caltrain',
+      lineSlug: 'mainline',
+      isCanonicalMatch: false,
+    });
+  });
 });

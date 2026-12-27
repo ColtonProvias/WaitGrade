@@ -232,7 +232,7 @@ impl UnionFind {
 
 /// Deduplicates rail stations across disjoint feeds within [`CROSS_FEED_RAIL_DEDUP_MAX_METERS`]
 /// whose names match under [`cross_feed_station_names_match`], updating `feed_stop_to_slug`,
-/// `entity_registry` retired-UUID redirects, `idx_by_slug`, and `idx_by_code`.
+/// `entity_registry` retired-UUID redirects, and `idx_by_id`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn deduplicate_cross_feed_rail_stations(
     registry: &mut Vec<RegistryEntry>,
@@ -241,8 +241,7 @@ pub(crate) fn deduplicate_cross_feed_rail_stations(
     stop_coords: &HashMap<(String, String), (f64, f64)>,
     feed_stop_to_slug: &mut HashMap<String, String>,
     entity_registry: &mut EntityRegistry,
-    idx_by_slug: &mut HashMap<String, usize>,
-    idx_by_code: &mut HashMap<String, usize>,
+    idx_by_id: &mut HashMap<String, usize>,
 ) -> CrossFeedDedupStats {
     let mut nodes = Vec::new();
     let mut coords_by_idx: HashMap<usize, (f64, f64)> = HashMap::new();
@@ -440,11 +439,9 @@ pub(crate) fn deduplicate_cross_feed_rail_stations(
             kept_idx += 1;
             keep
         });
-        idx_by_slug.clear();
-        idx_by_code.clear();
+        idx_by_id.clear();
         for (idx, entry) in registry.iter().enumerate() {
-            idx_by_slug.insert(entry.slug.clone(), idx);
-            idx_by_code.entry(entry.code.clone()).or_insert(idx);
+            idx_by_id.insert(entry.slug.clone(), idx);
         }
         println!(
             "[dedup] Merged {} duplicate cross-feed rail station(s) into {} canonical station(s)",

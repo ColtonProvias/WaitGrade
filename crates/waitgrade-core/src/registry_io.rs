@@ -29,6 +29,7 @@ pub enum EntityKind {
     Agency,
     Line,
     Station,
+    Location,
 }
 
 impl EntityKind {
@@ -38,6 +39,7 @@ impl EntityKind {
             Self::Agency => CapnpEntityKind::Agency,
             Self::Line => CapnpEntityKind::Line,
             Self::Station => CapnpEntityKind::Station,
+            Self::Location => CapnpEntityKind::Location,
         }
     }
 
@@ -47,6 +49,7 @@ impl EntityKind {
             CapnpEntityKind::Agency => Self::Agency,
             CapnpEntityKind::Line => Self::Line,
             CapnpEntityKind::Station => Self::Station,
+            CapnpEntityKind::Location => Self::Location,
         }
     }
 }

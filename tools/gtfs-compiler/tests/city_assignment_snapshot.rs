@@ -79,13 +79,32 @@ fn compiled_snapshot_assigns_national_feed_cities_accurately() {
 
     let idx: Value = serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
     let stations = idx["stations"].as_array().unwrap();
+    let entity_idx: Value =
+        serde_json::from_str(&fs::read_to_string(v1_dir.join("entity-index.json")).unwrap())
+            .unwrap();
+    let loc_aliases = entity_idx["locationAliases"].as_object().unwrap();
+    let resolve_locode = |code: &str| -> String {
+        let id = loc_aliases
+            .get(code)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("missing locationAlias for {code}"));
+        assert!(
+            waitgrade_core::entity_id::is_canonical_entity_id(id),
+            "locationAlias {code} -> {id} is not a canonical UUIDv4"
+        );
+        id.to_string()
+    };
 
-    // Zero country-level location files
+    // Zero country-level location files or aliases
     let loc_dir = v1_dir.join("locations");
     for code in ["usamr", "chxxx", "frxxx", "dexxx", "caxxx", "jpxxx"] {
         assert!(
             !loc_dir.join(format!("{code}.json")).exists(),
             "unexpected country-level location file {code}.json"
+        );
+        assert!(
+            !loc_aliases.contains_key(code),
+            "unexpected country-level locationAlias {code}"
         );
     }
 
@@ -139,16 +158,22 @@ fn compiled_snapshot_assigns_national_feed_cities_accurately() {
         ),
         ("New Haven-State St", "mnr", "New Haven, CT", "usnhv"),
     ];
-    for (name, feed, exp_city, exp_slug) in expected {
+    for (name, feed, exp_city, exp_locode) in expected {
+        let exp_id = resolve_locode(exp_locode);
+        assert!(
+            loc_dir.join(format!("{exp_id}.json")).is_file(),
+            "missing locations/{exp_id}.json for {exp_locode}"
+        );
         let s = find_station(stations, name, feed);
         assert_eq!(s["city"].as_str(), Some(exp_city), "wrong city for {name}");
         assert_eq!(
             s["citySlug"].as_str(),
-            Some(exp_slug),
-            "wrong citySlug for {name}"
+            Some(exp_id.as_str()),
+            "wrong citySlug for {name} (expected UUID for {exp_locode})"
         );
     }
 
+    let usnyc_id = resolve_locode("usnyc");
     let west_haven = find_station(stations, "West Haven", "mnr");
     assert_ne!(
         west_haven["city"].as_str(),
@@ -157,8 +182,8 @@ fn compiled_snapshot_assigns_national_feed_cities_accurately() {
     );
     assert_ne!(
         west_haven["citySlug"].as_str(),
-        Some("usnyc"),
-        "West Haven must not carry usnyc citySlug"
+        Some(usnyc_id.as_str()),
+        "West Haven must not carry usnyc Location UUID citySlug"
     );
 
     // Load station coordinates from v1/geo/*.stops.json (locations/*.json omit lat/lon)
@@ -235,10 +260,11 @@ fn compiled_snapshot_assigns_national_feed_cities_accurately() {
         "bounding-radius guard was vacuous: only checked {checked_total} station(s)"
     );
     for hub in ["chzrh", "frpar", "deber", "usnyc"] {
-        let count = checked_by_loc.get(hub).copied().unwrap_or(0);
+        let hub_id = resolve_locode(hub);
+        let count = checked_by_loc.get(&hub_id).copied().unwrap_or(0);
         assert!(
             count > 0,
-            "bounding-radius guard checked 0 stations for {hub}"
+            "bounding-radius guard checked 0 stations for {hub} ({hub_id})"
         );
     }
     assert!(

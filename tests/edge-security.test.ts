@@ -144,18 +144,22 @@ describe('edge parameter & HTTP security helpers', () => {
 
   it('rejects traversal slugs in edge and local agency/line report loaders', async () => {
     const requestedKeys: string[] = [];
+    const agencyUuid = '0000000001001000000000000w';
+    const lineUuid = '0000000001001000000000001g';
     mockEnv.DATA_BUCKET = {
       get: async (key: string) => {
         requestedKeys.push(key);
-        if (key === 'v1/agencies/caltrain.json') {
+        if (key === `v1/agencies/${agencyUuid}.json`) {
           return {
-            json: async <T>() => ({feedId: 'caltrain', lines: []}) as T,
+            json: async <T>() =>
+              ({entityId: agencyUuid, feedId: 'caltrain', lines: []}) as T,
           };
         }
-        if (key === 'v1/lines/caltrain/mainline.json') {
+        if (key === `v1/lines/${lineUuid}.json`) {
           return {
             json: async <T>() =>
               ({
+                entityId: lineUuid,
                 feedId: 'caltrain',
                 lineSlug: 'mainline',
                 stops: [],
@@ -166,42 +170,49 @@ describe('edge parameter & HTTP security helpers', () => {
       },
     };
 
-    const req = new Request('https://waitgrade.org/agency/caltrain');
+    const req = new Request(`https://waitgrade.org/agency/${agencyUuid}`);
     expect(await loadEdgeAgencyReport(req, '../secret')).toBeNull();
-    expect(await loadEdgeLineReport(req, 'caltrain', '../mainline')).toBeNull();
+    expect(await loadEdgeAgencyReport(req, 'caltrain')).toBeNull();
+    expect(await loadEdgeLineReport(req, '../mainline')).toBeNull();
+    expect(await loadEdgeLineReport(req, 'caltrain')).toBeNull();
     expect(requestedKeys).toEqual([]);
 
-    const agencyOk = await loadEdgeAgencyReport(req, 'Caltrain');
+    const agencyOk = await loadEdgeAgencyReport(req, agencyUuid.toUpperCase());
     expect(agencyOk?.feedId).toBe('caltrain');
-    const lineOk = await loadEdgeLineReport(req, 'caltrain', 'Mainline');
+    const lineOk = await loadEdgeLineReport(req, lineUuid.toUpperCase());
     expect(lineOk?.lineSlug).toBe('mainline');
     expect(requestedKeys).toEqual([
-      'v1/agencies/caltrain.json',
-      'v1/lines/caltrain/mainline.json',
+      `v1/agencies/${agencyUuid}.json`,
+      `v1/lines/${lineUuid}.json`,
     ]);
 
     const tempDir = mkdtempSync(join(tmpdir(), 'wg-local-reports-'));
     try {
       mkdirSync(join(tempDir, 'agencies'), {recursive: true});
-      mkdirSync(join(tempDir, 'lines', 'caltrain'), {recursive: true});
+      mkdirSync(join(tempDir, 'lines'), {recursive: true});
       writeFileSync(
-        join(tempDir, 'agencies', 'caltrain.json'),
-        JSON.stringify({feedId: 'caltrain', lines: []}),
+        join(tempDir, 'agencies', `${agencyUuid}.json`),
+        JSON.stringify({entityId: agencyUuid, feedId: 'caltrain', lines: []}),
       );
       writeFileSync(
-        join(tempDir, 'lines', 'caltrain', 'mainline.json'),
-        JSON.stringify({feedId: 'caltrain', lineSlug: 'mainline', stops: []}),
+        join(tempDir, 'lines', `${lineUuid}.json`),
+        JSON.stringify({
+          entityId: lineUuid,
+          feedId: 'caltrain',
+          lineSlug: 'mainline',
+          stops: [],
+        }),
       );
       process.env.WAITGRADE_DATA_DIR = tempDir;
 
       expect(getAgencyReport('../caltrain')).toBeNull();
-      expect(getLineReport('caltrain', '../../etc/passwd')).toBeNull();
-      expect(getAgencyReport('caltrain')?.feedId).toBe('caltrain');
-      expect(getAgencyReportLocal('caltrain')?.feedId).toBe('caltrain');
-      expect(getLineReport('caltrain', 'mainline')?.lineSlug).toBe('mainline');
-      expect(getLineReportLocal('caltrain', 'mainline')?.lineSlug).toBe(
-        'mainline',
-      );
+      expect(getAgencyReport('caltrain')).toBeNull();
+      expect(getLineReport('../../etc/passwd')).toBeNull();
+      expect(getLineReport('mainline')).toBeNull();
+      expect(getAgencyReport(agencyUuid)?.feedId).toBe('caltrain');
+      expect(getAgencyReportLocal(agencyUuid)?.feedId).toBe('caltrain');
+      expect(getLineReport(lineUuid)?.lineSlug).toBe('mainline');
+      expect(getLineReportLocal(lineUuid)?.lineSlug).toBe('mainline');
     } finally {
       rmSync(tempDir, {recursive: true, force: true});
     }

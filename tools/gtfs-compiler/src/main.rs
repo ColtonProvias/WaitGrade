@@ -55,6 +55,7 @@ fn kind_label(kind: EntityKind) -> &'static str {
         EntityKind::Agency => "agency",
         EntityKind::Line => "line",
         EntityKind::Station => "station",
+        EntityKind::Location => "location",
     }
 }
 
@@ -77,7 +78,7 @@ fn run_inspect_registry(path: &Path) -> Result<(), String> {
     let sha = sha256_hex(&raw);
     let (schema_version, reg) =
         EntityRegistry::from_capnp_bytes(&raw, &path.display().to_string())?;
-    let (m, a, l, s) = reg.counts();
+    let c = reg.counts();
     let alias_counts = reg.alias_counts_by_namespace();
     let total_aliases: usize = alias_counts.values().sum();
     let alias_summary: Vec<String> = alias_counts
@@ -90,8 +91,13 @@ fn run_inspect_registry(path: &Path) -> Result<(), String> {
     println!("  bytes:         {}", raw.len());
     println!("  sha256:        {sha}");
     println!(
-        "  entities:      {} total ({m} metros, {a} agencies, {l} lines, {s} stations)",
-        m + a + l + s
+        "  entities:      {} total ({} metros, {} agencies, {} lines, {} stations, {} locations)",
+        c.total(),
+        c.metros,
+        c.agencies,
+        c.lines,
+        c.stations,
+        c.locations
     );
     println!(
         "  aliases:       {total_aliases} total ({})",
@@ -108,8 +114,8 @@ fn run_diff_registry(base_path: &Path, next_path: &Path) -> Result<(), String> {
     let (_, base) = EntityRegistry::load_capnp_file(base_path)?;
     let (_, next) = EntityRegistry::load_capnp_file(next_path)?;
     let diff = diff_registries(&base, &next)?;
-    let (bm, ba, bl, bs) = base.counts();
-    let (nm, na, nl, ns) = next.counts();
+    let b = base.counts();
+    let n = next.counts();
 
     println!(
         "Registry diff: {} -> {}",
@@ -117,12 +123,22 @@ fn run_diff_registry(base_path: &Path, next_path: &Path) -> Result<(), String> {
         next_path.display()
     );
     println!(
-        "  base: {} total ({bm} metros, {ba} agencies, {bl} lines, {bs} stations)",
-        bm + ba + bl + bs
+        "  base: {} total ({} metros, {} agencies, {} lines, {} stations, {} locations)",
+        b.total(),
+        b.metros,
+        b.agencies,
+        b.lines,
+        b.stations,
+        b.locations
     );
     println!(
-        "  next: {} total ({nm} metros, {na} agencies, {nl} lines, {ns} stations)",
-        nm + na + nl + ns
+        "  next: {} total ({} metros, {} agencies, {} lines, {} stations, {} locations)",
+        n.total(),
+        n.metros,
+        n.agencies,
+        n.lines,
+        n.stations,
+        n.locations
     );
 
     if diff.new_entities.is_empty() && diff.appended_aliases.is_empty() {
