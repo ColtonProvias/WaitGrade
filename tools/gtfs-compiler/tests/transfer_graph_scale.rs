@@ -491,15 +491,28 @@ fn rstar_500m_bus_cap_regional_split_locations_postal_and_rayon_determinism() {
         serde_json::json!(["paris"])
     );
 
-    // (d) v1/locations/<locode>.json emission & omission of empty city_slug
-    assert!(files_t1.contains_key("locations/gblon.json"));
-    assert!(files_t1.contains_key("locations/frpar.json"));
+    // (d) v1/locations/<locationUuid>.json emission & omission of empty city_slug
+    let ent_idx: Value =
+        serde_json::from_slice(&files_t1["entity-index.json"]).expect("parse entity-index.json");
+    let loc_aliases = ent_idx["locationAliases"]
+        .as_object()
+        .expect("locationAliases map");
+    let lon_id = loc_aliases["gblon"].as_str().expect("gblon alias");
+    let par_id = loc_aliases["frpar"].as_str().expect("frpar alias");
+    assert!(waitgrade_core::entity_id::is_canonical_entity_id(lon_id));
+    assert!(waitgrade_core::entity_id::is_canonical_entity_id(par_id));
+    assert!(files_t1.contains_key(&format!("locations/{lon_id}.json")));
+    assert!(files_t1.contains_key(&format!("locations/{par_id}.json")));
+    assert!(!files_t1.contains_key("locations/gblon.json"));
+    assert!(!files_t1.contains_key("locations/frpar.json"));
     assert!(!files_t1.contains_key("locations/usamr.json"));
     assert!(!files_t1.contains_key("locations/united-states.json"));
 
-    let lon_loc: Value =
-        serde_json::from_slice(&files_t1["locations/gblon.json"]).expect("parse gblon.json");
-    assert_eq!(lon_loc["locationSlug"], "gblon");
+    let lon_loc: Value = serde_json::from_slice(&files_t1[&format!("locations/{lon_id}.json")])
+        .expect("parse london location json");
+    assert_eq!(lon_loc["entityId"], lon_id);
+    assert_eq!(lon_loc["locationSlug"], lon_id);
+    assert_eq!(lon_loc["locode"], "gblon");
     assert_eq!(lon_loc["city"], "London, UK");
     assert_eq!(lon_loc["primaryRegionId"], "london");
     assert_eq!(lon_loc["primaryRegionLabel"], "London");

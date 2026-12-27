@@ -436,11 +436,14 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
 
     let (schema_ver, reg) = EntityRegistry::load_capnp_file(&reg_bin).expect("reload TTC registry");
     assert_eq!(schema_ver, REGISTRY_SCHEMA_VERSION);
-    let (metros, agencies, _, station_count) = reg.counts();
-    assert_eq!(metros, 0, "binary registry must not contain metros");
-    assert_eq!(agencies, 0, "binary registry must not contain agencies");
+    let counts = reg.counts();
+    assert_eq!(counts.metros, 0, "binary registry must not contain metros");
     assert_eq!(
-        station_count, 3,
+        counts.agencies, 0,
+        "binary registry must not contain agencies"
+    );
+    assert_eq!(
+        counts.stations, 3,
         "rotated stop_ids must reuse existing stations, not mint duplicates"
     );
     for (old_id, new_id) in [

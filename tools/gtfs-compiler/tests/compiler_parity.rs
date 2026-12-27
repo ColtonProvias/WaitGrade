@@ -600,16 +600,18 @@ fn compile_mini_gtfs_fixture_deterministic() {
         !compile_out.join("lines/curated-sample").exists(),
         "curated datasets must not emit v1/lines/<id>/"
     );
-    let mini_report_bytes =
-        fs::read(compile_out.join("agencies/mini.json")).expect("read agencies/mini.json");
+    let mini_eid = mini_agency["entityId"].as_str().expect("mini entityId");
+    assert!(waitgrade_core::entity_id::is_canonical_entity_id(mini_eid));
+    let mini_rel = format!("agencies/{mini_eid}.json");
+    let mini_report_bytes = fs::read(compile_out.join(&mini_rel)).expect("read mini agency report");
     assert!(mini_report_bytes.len() <= 150 * 1024);
     assert_eq!(
         mini_report_bytes,
-        fs::read(compile_out_b.join("agencies/mini.json")).expect("read agencies/mini.json B"),
-        "agencies/mini.json must be deterministic"
+        fs::read(compile_out_b.join(&mini_rel)).expect("read mini agency report B"),
+        "{mini_rel} must be deterministic"
     );
     let mini_report: Value =
-        serde_json::from_slice(&mini_report_bytes).expect("parse agencies/mini.json");
+        serde_json::from_slice(&mini_report_bytes).expect("parse mini agency report");
     assert_eq!(mini_report["feedId"], "mini");
     assert!(mini_report.get("publicCommentUrl").is_none());
     assert!(mini_report.get("riderAdvocacyUrl").is_none());
@@ -621,7 +623,9 @@ fn compile_mini_gtfs_fixture_deterministic() {
     );
     for line_summary in mini_lines {
         let slug = line_summary["lineSlug"].as_str().expect("lineSlug");
-        let line_rel = format!("lines/mini/{slug}.json");
+        let line_eid = line_summary["entityId"].as_str().expect("line entityId");
+        assert!(waitgrade_core::entity_id::is_canonical_entity_id(line_eid));
+        let line_rel = format!("lines/{line_eid}.json");
         let line_bytes = fs::read(compile_out.join(&line_rel))
             .unwrap_or_else(|e| panic!("read {line_rel}: {e}"));
         assert!(line_bytes.len() <= 120 * 1024);
@@ -1053,7 +1057,9 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     }
     for f in feeds_arr {
         let fid = f["id"].as_str().expect("feed id");
-        let ag_rel = format!("agencies/{fid}.json");
+        let eid = f["entityId"].as_str().expect("feed entityId");
+        assert!(waitgrade_core::entity_id::is_canonical_entity_id(eid));
+        let ag_rel = format!("agencies/{eid}.json");
         let ag_bytes = map_a
             .get(&ag_rel)
             .unwrap_or_else(|| panic!("missing {ag_rel}"));
@@ -1097,7 +1103,9 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
         for l in lines_arr {
             let lslug = l["lineSlug"].as_str().expect("lineSlug");
-            let ln_rel = format!("lines/{fid}/{lslug}.json");
+            let leid = l["entityId"].as_str().expect("line entityId");
+            assert!(waitgrade_core::entity_id::is_canonical_entity_id(leid));
+            let ln_rel = format!("lines/{leid}.json");
             let ln_bytes = map_a
                 .get(&ln_rel)
                 .unwrap_or_else(|| panic!("missing {ln_rel}"));
@@ -1115,9 +1123,14 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             );
         }
     }
+    let caltrain_mainline_id = serde_json::from_slice::<Value>(&map_a["entity-index.json"])
+        .expect("parse entity-index.json")["lineAliases"]["caltrain/mainline"]
+        .as_str()
+        .expect("caltrain/mainline alias")
+        .to_string();
     assert!(
-        map_a.contains_key("lines/caltrain/mainline.json"),
-        "expected lines/caltrain/mainline.json"
+        map_a.contains_key(&format!("lines/{caltrain_mainline_id}.json")),
+        "expected flat lines/{caltrain_mainline_id}.json"
     );
 
     fixture_support::assert_constituent_generated_at(&index_val, &map_a);

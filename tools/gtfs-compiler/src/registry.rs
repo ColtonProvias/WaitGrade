@@ -25,6 +25,7 @@ pub use waitgrade_core::registry_io::{
 };
 
 use crate::config::{LoadedDataConfig, RegionId, RegistryEntityConfig};
+pub use crate::location_registry::RegistryCounts;
 use crate::registry_guard::normalize_alias_key;
 pub use crate::registry_guard::{
     diff_registries, is_unique_namespace, normalize_station_name_for_match,
@@ -128,9 +129,12 @@ impl EntityRegistry {
             Some(path) if path.is_file() => {
                 let (_, loaded) = Self::load_capnp_file(path)?;
                 for rec in loaded.records.values() {
-                    if !matches!(rec.kind, EntityKind::Line | EntityKind::Station) {
+                    if !matches!(
+                        rec.kind,
+                        EntityKind::Line | EntityKind::Station | EntityKind::Location
+                    ) {
                         return Err(format!(
-                            "{}: unexpected {:?} record {} (binary registry only owns lines and stations)",
+                            "{}: unexpected {:?} record {} (binary registry only owns lines, stations, and locations)",
                             path.display(),
                             rec.kind,
                             rec.id
@@ -258,12 +262,17 @@ impl EntityRegistry {
         Ok(())
     }
 
-    /// Serializes compiler-owned line and station entries deterministically as Cap'n Proto bytes.
+    /// Serializes compiler-owned line, station, and location entries deterministically as Cap'n Proto bytes.
     pub fn to_capnp_bytes(&self) -> Result<Vec<u8>, String> {
         let entries: Vec<RegistryEntryRecord> = self
             .records
             .values()
-            .filter(|r| matches!(r.kind, EntityKind::Line | EntityKind::Station))
+            .filter(|r| {
+                matches!(
+                    r.kind,
+                    EntityKind::Line | EntityKind::Station | EntityKind::Location
+                )
+            })
             .map(|r| RegistryEntryRecord {
                 id: r.id.clone(),
                 kind: r.kind,
@@ -461,20 +470,18 @@ impl EntityRegistry {
         id.chars().take(8).collect::<String>().to_ascii_uppercase()
     }
 
-    pub fn counts(&self) -> (usize, usize, usize, usize) {
-        let mut m = 0;
-        let mut a = 0;
-        let mut l = 0;
-        let mut s = 0;
+    pub fn counts(&self) -> RegistryCounts {
+        let mut counts = RegistryCounts::default();
         for rec in self.records.values() {
             match rec.kind {
-                EntityKind::Metro => m += 1,
-                EntityKind::Agency => a += 1,
-                EntityKind::Line => l += 1,
-                EntityKind::Station => s += 1,
+                EntityKind::Metro => counts.metros += 1,
+                EntityKind::Agency => counts.agencies += 1,
+                EntityKind::Line => counts.lines += 1,
+                EntityKind::Station => counts.stations += 1,
+                EntityKind::Location => counts.locations += 1,
             }
         }
-        (m, a, l, s)
+        counts
     }
 
     pub fn alias_counts_by_namespace(&self) -> BTreeMap<AliasNamespace, usize> {

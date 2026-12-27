@@ -21,6 +21,7 @@ pub fn is_unique_namespace(ns: AliasNamespace) -> bool {
             | AliasNamespace::GtfsFeed
             | AliasNamespace::GtfsLine
             | AliasNamespace::UnlocodeStation
+            | AliasNamespace::Unlocode
             | AliasNamespace::LegacySlug
     )
 }

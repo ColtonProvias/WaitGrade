@@ -116,6 +116,17 @@ pub(crate) struct EntityIndexLineEntryOut {
     pub aliases: Vec<String>,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EntityIndexLocationEntryOut {
+    pub city: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<RegionId>,
+    pub aliases: Vec<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EntityIndexOut {
@@ -124,6 +135,8 @@ pub(crate) struct EntityIndexOut {
     pub agency_aliases: BTreeMap<String, String>,
     pub lines: BTreeMap<String, EntityIndexLineEntryOut>,
     pub line_aliases: BTreeMap<String, String>,
+    pub locations: BTreeMap<String, EntityIndexLocationEntryOut>,
+    pub location_aliases: BTreeMap<String, String>,
 }
 
 #[inline]
@@ -246,6 +259,8 @@ pub(crate) struct IdBucketOut<'a> {
     pub agency_aliases: BTreeMap<String, String>,
     pub lines: BTreeMap<&'a str, &'a EntityIndexLineEntryOut>,
     pub line_aliases: BTreeMap<String, String>,
+    pub locations: BTreeMap<&'a str, &'a EntityIndexLocationEntryOut>,
+    pub location_aliases: BTreeMap<String, String>,
 }
 
 pub(crate) struct IdBucketBuildInput<'a, C> {
@@ -343,6 +358,8 @@ fn build_buckets<'a, C>(input: &IdBucketBuildInput<'a, C>) -> Vec<IdBucketOut<'a
             agency_aliases: BTreeMap::new(),
             lines: BTreeMap::new(),
             line_aliases: BTreeMap::new(),
+            locations: BTreeMap::new(),
+            location_aliases: BTreeMap::new(),
         })
         .collect();
 
@@ -424,6 +441,34 @@ fn build_buckets<'a, C>(input: &IdBucketBuildInput<'a, C>) -> Vec<IdBucketOut<'a
             buckets[a_idx]
                 .line_aliases
                 .entry(line_alias)
+                .or_insert_with(|| entity_id.clone());
+        }
+    }
+
+    for (raw_alias, entity_id) in &input.entity_index.location_aliases {
+        let alias = raw_alias.trim().to_ascii_lowercase();
+        if alias.is_empty() {
+            continue;
+        }
+        let a_idx = id_bucket_index(&alias) as usize;
+        buckets[a_idx]
+            .location_aliases
+            .entry(alias)
+            .or_insert_with(|| entity_id.clone());
+    }
+    for (entity_id, loc) in &input.entity_index.locations {
+        let e_idx = id_bucket_index(entity_id) as usize;
+        buckets[e_idx].locations.insert(entity_id.as_str(), loc);
+
+        for raw_alias in &loc.aliases {
+            let alias = raw_alias.trim().to_ascii_lowercase();
+            if alias.is_empty() {
+                continue;
+            }
+            let a_idx = id_bucket_index(&alias) as usize;
+            buckets[a_idx]
+                .location_aliases
+                .entry(alias)
                 .or_insert_with(|| entity_id.clone());
         }
     }
