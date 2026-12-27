@@ -1,0 +1,521 @@
+{
+  "bypassCases": [
+    {
+      "name": "bypass_both_a_star",
+      "directWdGrade": "A★",
+      "directWeGrade": "A★",
+      "wdCountRaw": 120,
+      "expected": true
+    },
+    {
+      "name": "bypass_wd_a_we_a_star",
+      "directWdGrade": "A",
+      "directWeGrade": "A★",
+      "wdCountRaw": 90,
+      "expected": false
+    },
+    {
+      "name": "bypass_wd_a_star_we_a",
+      "directWdGrade": "A★",
+      "directWeGrade": "A",
+      "wdCountRaw": 90,
+      "expected": false
+    },
+    {
+      "name": "bypass_repro_a_wd_c_48_trips",
+      "directWdGrade": "C",
+      "directWeGrade": "C",
+      "wdCountRaw": 48,
+      "expected": false
+    },
+    {
+      "name": "bypass_repro_b_wd_b_we_dash",
+      "directWdGrade": "B",
+      "directWeGrade": "—",
+      "wdCountRaw": 30,
+      "expected": false
+    }
+  ],
+  "comparatorCases": [
+    {
+      "name": "repro_b_wd_b_to_a_and_we_dash_to_b",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.8,
+        "directWeGrade": "—",
+        "directWeHEff": null,
+        "wdGrade": "B",
+        "wdHEff": 6.8,
+        "weGrade": "—",
+        "weHEff": null,
+        "wdCountRaw": 40,
+        "satCountRaw": 0,
+        "sunCountRaw": 0,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.8,
+        "directWeGrade": "—",
+        "directWeHEff": null,
+        "wdGrade": "A",
+        "wdHEff": 3.5,
+        "weGrade": "B",
+        "weHEff": 5.5,
+        "wdCountRaw": 60,
+        "satCountRaw": 30,
+        "sunCountRaw": 30,
+        "usesTransfers": true
+      },
+      "expected": true
+    },
+    {
+      "name": "repro_a_wd_c_48_to_wd_b_transfer",
+      "incumbent": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 14.0,
+        "wdGrade": "C",
+        "wdHEff": 12.0,
+        "weGrade": "C",
+        "weHEff": 14.0,
+        "wdCountRaw": 48,
+        "satCountRaw": 24,
+        "sunCountRaw": 24,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 14.0,
+        "wdGrade": "B",
+        "wdHEff": 8.0,
+        "weGrade": "B",
+        "weHEff": 9.0,
+        "wdCountRaw": 72,
+        "satCountRaw": 36,
+        "sunCountRaw": 36,
+        "usesTransfers": true
+      },
+      "expected": true
+    },
+    {
+      "name": "suppress_wd_gain_below_1m",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.5,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "B",
+        "wdHEff": 6.5,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.5,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "B",
+        "wdHEff": 5.6,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 55,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": true
+      },
+      "expected": false
+    },
+    {
+      "name": "suppress_wd_gain_below_5pct_even_over_1m",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 25.0,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "B",
+        "wdHEff": 25.0,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 25.0,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "B",
+        "wdHEff": 23.9,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 55,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": true
+      },
+      "expected": false
+    },
+    {
+      "name": "suppress_marginal_b_to_a_boundary",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 4.1,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "B",
+        "wdHEff": 4.1,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 4.1,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "A",
+        "wdHEff": 3.9,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 55,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": true
+      },
+      "expected": false
+    },
+    {
+      "name": "allow_valid_gain_ge_1m_and_ge_5pct",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 15.0,
+        "directWeGrade": "C",
+        "directWeHEff": 20.0,
+        "wdGrade": "B",
+        "wdHEff": 15.0,
+        "weGrade": "C",
+        "weHEff": 20.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 15.0,
+        "directWeGrade": "C",
+        "directWeHEff": 20.0,
+        "wdGrade": "B",
+        "wdHEff": 13.8,
+        "weGrade": "C",
+        "weHEff": 20.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": true
+      },
+      "expected": true
+    },
+    {
+      "name": "suppress_noisy_transfer_count_tiebreak_on_a_star",
+      "incumbent": {
+        "directWdGrade": "A★",
+        "directWdHEff": 3.0,
+        "directWeGrade": "A★",
+        "directWeHEff": 3.0,
+        "wdGrade": "A★",
+        "wdHEff": 3.0,
+        "weGrade": "A★",
+        "weHEff": 3.0,
+        "wdCountRaw": 100,
+        "satCountRaw": 80,
+        "sunCountRaw": 80,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "A★",
+        "directWdHEff": 3.0,
+        "directWeGrade": "A★",
+        "directWeHEff": 3.0,
+        "wdGrade": "A★",
+        "wdHEff": 2.8,
+        "weGrade": "A★",
+        "weHEff": 2.8,
+        "wdCountRaw": 150,
+        "satCountRaw": 120,
+        "sunCountRaw": 120,
+        "usesTransfers": true
+      },
+      "expected": false
+    },
+    {
+      "name": "weekend_lift_on_tied_weekday",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.8,
+        "directWeGrade": "D",
+        "directWeHEff": 25.0,
+        "wdGrade": "B",
+        "wdHEff": 6.8,
+        "weGrade": "D",
+        "weHEff": 25.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 10,
+        "sunCountRaw": 10,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.8,
+        "directWeGrade": "D",
+        "directWeHEff": 25.0,
+        "wdGrade": "B",
+        "wdHEff": 6.8,
+        "weGrade": "B",
+        "weHEff": 6.5,
+        "wdCountRaw": 40,
+        "satCountRaw": 30,
+        "sunCountRaw": 30,
+        "usesTransfers": true
+      },
+      "expected": true
+    },
+    {
+      "name": "weekend_regression_rejects_even_with_higher_wd_count",
+      "incumbent": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 12.0,
+        "wdGrade": "C",
+        "wdHEff": 12.0,
+        "weGrade": "C",
+        "weHEff": 12.0,
+        "wdCountRaw": 20,
+        "satCountRaw": 10,
+        "sunCountRaw": 10,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 12.0,
+        "wdGrade": "C",
+        "wdHEff": 12.0,
+        "weGrade": "D",
+        "weHEff": 20.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 10,
+        "sunCountRaw": 10,
+        "usesTransfers": true
+      },
+      "expected": false
+    },
+    {
+      "name": "weekday_regression_never_overridden_by_weekend_lift",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 7.0,
+        "directWeGrade": "—",
+        "directWeHEff": null,
+        "wdGrade": "B",
+        "wdHEff": 7.0,
+        "weGrade": "—",
+        "weHEff": null,
+        "wdCountRaw": 40,
+        "satCountRaw": 0,
+        "sunCountRaw": 0,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 7.0,
+        "directWeGrade": "—",
+        "directWeHEff": null,
+        "wdGrade": "C",
+        "wdHEff": 10.0,
+        "weGrade": "A",
+        "weHEff": 3.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 40,
+        "sunCountRaw": 40,
+        "usesTransfers": true
+      },
+      "expected": false
+    },
+    {
+      "name": "direct_only_candidate_not_suppressed",
+      "incumbent": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.5,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "B",
+        "wdHEff": 6.5,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "B",
+        "directWdHEff": 6.5,
+        "directWeGrade": "C",
+        "directWeHEff": 15.0,
+        "wdGrade": "B",
+        "wdHEff": 5.6,
+        "weGrade": "C",
+        "weHEff": 15.0,
+        "wdCountRaw": 40,
+        "satCountRaw": 20,
+        "sunCountRaw": 20,
+        "usesTransfers": false
+      },
+      "expected": true
+    },
+    {
+      "name": "non_dominant_wd_count_tiebreak",
+      "incumbent": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 12.0,
+        "wdGrade": "C",
+        "wdHEff": 12.0,
+        "weGrade": "C",
+        "weHEff": 12.0,
+        "wdCountRaw": 20,
+        "satCountRaw": 10,
+        "sunCountRaw": 10,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 12.0,
+        "wdGrade": "C",
+        "wdHEff": 12.05,
+        "weGrade": "C",
+        "weHEff": 12.0,
+        "wdCountRaw": 25,
+        "satCountRaw": 10,
+        "sunCountRaw": 10,
+        "usesTransfers": true
+      },
+      "expected": true
+    },
+    {
+      "name": "non_dominant_we_count_tiebreak",
+      "incumbent": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 12.0,
+        "wdGrade": "C",
+        "wdHEff": 12.0,
+        "weGrade": "C",
+        "weHEff": 12.0,
+        "wdCountRaw": 20,
+        "satCountRaw": 10,
+        "sunCountRaw": 10,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "C",
+        "directWdHEff": 12.0,
+        "directWeGrade": "C",
+        "directWeHEff": 12.0,
+        "wdGrade": "C",
+        "wdHEff": 12.0,
+        "weGrade": "C",
+        "weHEff": 12.05,
+        "wdCountRaw": 20,
+        "satCountRaw": 12,
+        "sunCountRaw": 11,
+        "usesTransfers": true
+      },
+      "expected": true
+    },
+    {
+      "name": "heff_finite_beats_null",
+      "incumbent": {
+        "directWdGrade": "C",
+        "directWdHEff": null,
+        "directWeGrade": "C",
+        "directWeHEff": null,
+        "wdGrade": "C",
+        "wdHEff": null,
+        "weGrade": "C",
+        "weHEff": null,
+        "wdCountRaw": 10,
+        "satCountRaw": 5,
+        "sunCountRaw": 5,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "C",
+        "directWdHEff": null,
+        "directWeGrade": "C",
+        "directWeHEff": null,
+        "wdGrade": "C",
+        "wdHEff": 14.0,
+        "weGrade": "C",
+        "weHEff": null,
+        "wdCountRaw": 5,
+        "satCountRaw": 5,
+        "sunCountRaw": 5,
+        "usesTransfers": true
+      },
+      "expected": true
+    },
+    {
+      "name": "heff_both_null_count_tiebreak",
+      "incumbent": {
+        "directWdGrade": "C",
+        "directWdHEff": null,
+        "directWeGrade": "C",
+        "directWeHEff": null,
+        "wdGrade": "C",
+        "wdHEff": null,
+        "weGrade": "C",
+        "weHEff": null,
+        "wdCountRaw": 10,
+        "satCountRaw": 5,
+        "sunCountRaw": 5,
+        "usesTransfers": false
+      },
+      "candidate": {
+        "directWdGrade": "C",
+        "directWdHEff": null,
+        "directWeGrade": "C",
+        "directWeHEff": null,
+        "wdGrade": "C",
+        "wdHEff": null,
+        "weGrade": "C",
+        "weHEff": null,
+        "wdCountRaw": 12,
+        "satCountRaw": 5,
+        "sunCountRaw": 5,
+        "usesTransfers": true
+      },
+      "expected": true
+    }
+  ]
+}

@@ -1,6 +1,3 @@
-import {displayGradeRank} from './tiers.js';
-import type {TripSnapshot} from './types.js';
-
 const SLUG_RE = /^[a-z0-9-]{1,128}$/;
 
 /** Default target cap when expanding `selectReachableFeeds` beyond the shortest core path. */
@@ -284,27 +281,4 @@ export function selectTransferRegionsForFeeds(
     needed.add('cross-region');
   }
   return Array.from(needed).sort();
-}
-
-/** Returns `true` when `candidate` improves upon `incumbent` on weekday display grade, effective wait, or count. */
-export function isBetterTripCandidate(
-  candidate: TripSnapshot,
-  incumbent: TripSnapshot,
-): boolean {
-  const c = candidate.combined.weekday;
-  const i = incumbent.combined.weekday;
-  const cRank = displayGradeRank(c.displayGrade);
-  const iRank = displayGradeRank(i.displayGrade);
-  if (cRank !== iRank) {
-    return cRank < iRank;
-  }
-  const cEff = c.hEff ?? Number.POSITIVE_INFINITY;
-  const iEff = i.hEff ?? Number.POSITIVE_INFINITY;
-  if (cEff < iEff - 0.1) {
-    return true;
-  }
-  if (Math.abs(cEff - iEff) <= 0.1 || (c.hEff === null && i.hEff === null)) {
-    return c.countRaw > i.countRaw;
-  }
-  return false;
 }
