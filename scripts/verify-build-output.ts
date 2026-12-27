@@ -83,6 +83,8 @@ const REQUIRED_ASSETS: readonly string[] = [
   'data/v1/feed-routes.json',
   'data/v1/manifest.json',
   'data/v1/meta.json',
+  'data/v1/station-importance.json',
+  'data/v1/featured-trips.json',
 ];
 
 const SHADOWED_DYNAMIC_ROUTES: readonly string[] = [

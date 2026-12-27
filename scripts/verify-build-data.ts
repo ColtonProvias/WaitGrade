@@ -43,6 +43,7 @@ interface DataIndexPayload {
 // Parity with INDEX_JSON_MAX_BYTES in tools/gtfs-compiler/src/snapshot_caps.rs.
 // index.json is private/R2-only (pruned from Workers Static Assets).
 const PRIVATE_INDEX_JSON_MAX_BYTES = 64 * 1024 * 1024;
+const META_SIDECAR_MAX_BYTES = 256 * 1024;
 
 function verifyChangelog(root: string): void {
   const filePath = path.join(root, 'changelog.json');
@@ -171,15 +172,53 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     schemaVersion?: number;
     idBucketCount?: number;
     transferRegions?: string[];
+    stationImportance?: unknown;
+    featuredTripKeys?: unknown;
   }>(ctx, 'meta.json', 'meta.json', 50 * 1024, true);
   if (meta.schemaVersion !== 3 || meta.idBucketCount !== 64) {
     throw new Error('Invalid meta.json schemaVersion or idBucketCount');
+  }
+  if ('stationImportance' in meta || 'featuredTripKeys' in meta) {
+    throw new Error(
+      'meta.json must omit stationImportance and featuredTripKeys',
+    );
   }
   if (
     !Array.isArray(meta.transferRegions) ||
     meta.transferRegions.length === 0
   ) {
     throw new Error('Missing transferRegions array in meta.json');
+  }
+  const [, imp] = requireJson<{
+    schemaVersion?: number;
+    stations?: unknown;
+  }>(
+    ctx,
+    'station-importance.json',
+    'station-importance.json',
+    META_SIDECAR_MAX_BYTES,
+    true,
+  );
+  if (
+    imp.schemaVersion !== 1 ||
+    !imp.stations ||
+    typeof imp.stations !== 'object' ||
+    Array.isArray(imp.stations)
+  ) {
+    throw new Error('Invalid station-importance.json payload');
+  }
+  const [, ft] = requireJson<{
+    schemaVersion?: number;
+    keys?: unknown;
+  }>(
+    ctx,
+    'featured-trips.json',
+    'featured-trips.json',
+    META_SIDECAR_MAX_BYTES,
+    true,
+  );
+  if (ft.schemaVersion !== 1 || !Array.isArray(ft.keys)) {
+    throw new Error('Invalid featured-trips.json payload');
   }
   for (const tr of meta.transferRegions) {
     requireNonEmpty(

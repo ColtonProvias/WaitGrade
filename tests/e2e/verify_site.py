@@ -24,6 +24,7 @@ import time
 from http_keepalive_client import KeepAliveHttpClient
 from playwright import sync_api
 from verify_entity_routes import verify_entity_routes
+from verify_meta_sidecars import verify_meta_and_sidecars
 from verify_stations_api import assert_api_only_station_listed
 from verify_stations_api import verify_paginated_stations_api
 
@@ -46,11 +47,7 @@ def _load_compiled_resolvers() -> tuple[
         canonical IDs and legacy aliases.
     """
     d = _REPO_ROOT / "public" / "data" / "v1"
-    mp = d / "meta.json"
-    assert mp.is_file() and mp.stat().st_size < 51200, "meta.json"
-    meta = json.loads(mp.read_text("utf-8"))
-    assert meta.get("schemaVersion") == 3 and meta.get("idBucketCount") == 64
-    assert all((d / "ids" / f"{i:02x}.json").is_file() for i in range(64))
+    verify_meta_and_sidecars(d)
     idx = json.loads((d / "index.json").read_text("utf-8"))
     entity_idx = json.loads((d / "entity-index.json").read_text("utf-8"))
     station_map: dict[str, str] = {}

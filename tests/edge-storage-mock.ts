@@ -59,6 +59,28 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
       const m = buildMeta();
       return m ? {value: m, loadedAt: 1, epoch: m.generatedAt} : null;
     },
+    loadEdgeStationImportanceWithTime: async () =>
+      state.index
+        ? {
+            value: Object.fromEntries(
+              state.index.stations.map((st) => [
+                st.slug,
+                {isFeatured: st.isFeatured, serviceCount: st.services.length},
+              ]),
+            ),
+            loadedAt: 1,
+          }
+        : null,
+    loadEdgeFeaturedTrips: async () =>
+      state.index
+        ? state.index.featuredTrips.map((t) => `${t.originSlug}__${t.destSlug}`)
+        : null,
+    resolveEdgeFeaturedTripKeys: async () =>
+      new Set(
+        state.index?.featuredTrips.map(
+          (t) => `${t.originSlug}__${t.destSlug}`,
+        ) ?? [],
+      ),
     loadEdgeClientIndex: loadIdx,
     loadEdgeIdBucket: async () => null,
     resetEdgeIdLookupCache: () => {},

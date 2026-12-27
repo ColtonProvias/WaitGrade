@@ -15,8 +15,12 @@ use crate::config::{FeedLicense, FeedStopValue, RegionId};
 pub const ID_BUCKET_COUNT: usize = 64;
 pub const META_SCHEMA_VERSION: u8 = 1;
 pub const ID_BUCKET_SCHEMA_VERSION: u8 = 1;
+pub const STATION_IMPORTANCE_SCHEMA_VERSION: u8 = 1;
+pub const FEATURED_TRIPS_SCHEMA_VERSION: u8 = 1;
 pub const META_MAX_BYTES: usize = 51_200;
 pub const ID_BUCKET_MAX_BYTES: usize = 1024 * 1024;
+pub const STATION_IMPORTANCE_MAX_BYTES: usize = 256 * 1024;
+pub const FEATURED_TRIPS_MAX_BYTES: usize = 256 * 1024;
 
 const FNV1A_OFFSET_BASIS: u32 = 0x811c_9dc5;
 const FNV1A_PRIME: u32 = 0x0100_0193;
@@ -198,6 +202,20 @@ pub struct SlimFeedMetaEntryOut<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct StationImportanceFileOut {
+    pub schema_version: u8,
+    pub stations: BTreeMap<String, StationImportanceEntryOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeaturedTripsFileOut {
+    pub schema_version: u8,
+    pub keys: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SiteMetaOut<'a, C> {
     pub meta_schema_version: u8,
     pub schema_version: u16,
@@ -215,8 +233,6 @@ pub struct SiteMetaOut<'a, C> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub curated_meta: &'a Vec<C>,
     pub feed_graph: &'a BTreeMap<String, Vec<String>>,
-    pub featured_trip_keys: Vec<String>,
-    pub station_importance: BTreeMap<String, StationImportanceEntryOut>,
 }
 
 #[derive(Serialize)]
@@ -245,13 +261,40 @@ pub(crate) struct IdBucketBuildInput<'a, C> {
     pub entity_index: &'a EntityIndexOut,
 }
 
-fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
-    let featured_trip_keys = input
-        .featured_trips
-        .iter()
-        .map(|tr| format!("{}__{}", tr.origin_slug, tr.dest_slug))
-        .collect();
+fn build_station_importance<C>(input: &IdBucketBuildInput<'_, C>) -> StationImportanceFileOut {
+    let mut stations = BTreeMap::new();
+    for st in input.stations {
+        let service_count = st.services.len();
+        // Exclude auto-merged 2-feed rural/border stops (8-char Crockford codes with no `-`)
+        // from the sidecar while keeping featured, 3+-service, and explicit crosswalk hubs.
+        if st.is_featured || service_count >= 3 || (service_count >= 2 && st.code.contains('-')) {
+            stations.insert(
+                st.slug.clone(),
+                StationImportanceEntryOut {
+                    is_featured: st.is_featured,
+                    service_count,
+                },
+            );
+        }
+    }
+    StationImportanceFileOut {
+        schema_version: STATION_IMPORTANCE_SCHEMA_VERSION,
+        stations,
+    }
+}
 
+fn build_featured_trips<C>(input: &IdBucketBuildInput<'_, C>) -> FeaturedTripsFileOut {
+    FeaturedTripsFileOut {
+        schema_version: FEATURED_TRIPS_SCHEMA_VERSION,
+        keys: input
+            .featured_trips
+            .iter()
+            .map(|tr| format!("{}__{}", tr.origin_slug, tr.dest_slug))
+            .collect(),
+    }
+}
+
+fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
     let feed_meta = input
         .feed_meta
         .iter()
@@ -272,22 +315,6 @@ fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
         })
         .collect();
 
-    let mut station_importance = BTreeMap::new();
-    for st in input.stations {
-        let service_count = st.services.len();
-        // Exclude auto-merged 2-feed rural/border stops (8-char Crockford codes with no `-`)
-        // from compact `meta.json` while keeping featured, 3+-service, and explicit crosswalk hubs.
-        if st.is_featured || service_count >= 3 || (service_count >= 2 && st.code.contains('-')) {
-            station_importance.insert(
-                st.slug.clone(),
-                StationImportanceEntryOut {
-                    is_featured: st.is_featured,
-                    service_count,
-                },
-            );
-        }
-    }
-
     SiteMetaOut {
         meta_schema_version: META_SCHEMA_VERSION,
         schema_version: SHARD_SCHEMA_VERSION,
@@ -302,8 +329,6 @@ fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
         feed_meta,
         curated_meta: input.curated_meta,
         feed_graph: input.feed_graph,
-        featured_trip_keys,
-        station_importance,
     }
 }
 
@@ -406,8 +431,8 @@ fn build_buckets<'a, C>(input: &IdBucketBuildInput<'a, C>) -> Vec<IdBucketOut<'a
     buckets
 }
 
-/// Serializes and writes `meta.json` and all 64 `ids/<00..3f>.json` files in parallel,
-/// returning the written file sizes.
+/// Serializes and writes `meta.json` and sidecars, then writes all 64 `ids/<00..3f>.json`
+/// files in parallel, returning the written file sizes.
 pub(crate) fn write_meta_and_id_buckets<C>(
     input: &IdBucketBuildInput<'_, C>,
     out_root: &std::path::Path,
@@ -439,6 +464,24 @@ where
     let meta_size =
         crate::assemble::write_json_checked(out_root, "meta.json", &meta_bytes, META_MAX_BYTES)?;
 
+    let importance = build_station_importance(input);
+    let importance_bytes = crate::assemble::to_js_json_bytes(&importance)?;
+    let importance_size = crate::assemble::write_json_checked(
+        out_root,
+        "station-importance.json",
+        &importance_bytes,
+        STATION_IMPORTANCE_MAX_BYTES,
+    )?;
+
+    let featured = build_featured_trips(input);
+    let featured_bytes = crate::assemble::to_js_json_bytes(&featured)?;
+    let featured_size = crate::assemble::write_json_checked(
+        out_root,
+        "featured-trips.json",
+        &featured_bytes,
+        FEATURED_TRIPS_MAX_BYTES,
+    )?;
+
     let buckets = build_buckets(input);
     let mut sizes: Vec<usize> = buckets
         .par_iter()
@@ -448,7 +491,7 @@ where
             crate::assemble::write_json_checked(out_root, &rel, &bytes, ID_BUCKET_MAX_BYTES)
         })
         .collect::<Result<Vec<usize>, String>>()?;
-    sizes.push(meta_size);
+    sizes.extend([meta_size, importance_size, featured_size]);
     Ok(sizes)
 }
 

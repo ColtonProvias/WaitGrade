@@ -30,6 +30,8 @@ describe('Registry history backup & phased R2 publishing', () => {
       'stations/ussfo-embr.json',
       'ids/0a.json',
       'locations/usoak.json',
+      'station-importance.json',
+      'featured-trips.json',
       'transfers/bay-area.capnp.bin',
       'transfers/cross-region.capnp.bin',
     ]);
@@ -45,12 +47,14 @@ describe('Registry history backup & phased R2 publishing', () => {
       'registry.capnp.bin',
     ]);
     expect(phases.dataFiles).toEqual([
+      'featured-trips.json',
       'feeds/bart.schedule.capnp.bin',
       'geo/bay-area.places.json',
       'geo/bay-area.stops.json',
       'ids/0a.json',
       'locations/usoak.json',
       'regions/bay-area.search.json',
+      'station-importance.json',
       'stations/ussfo-embr.json',
       'transfers/bay-area.capnp.bin',
       'transfers/cross-region.capnp.bin',
@@ -93,6 +97,8 @@ describe('Registry history backup & phased R2 publishing', () => {
         'feeds/bart.schedule.capnp.bin',
         'ids/0a.json',
         'locations/usoak.json',
+        'station-importance.json',
+        'featured-trips.json',
         'stations/ussfo-embr.json',
         'transfers/bay-area.capnp.bin',
         'transfers/cross-region.capnp.bin',
@@ -120,11 +126,13 @@ describe('Registry history backup & phased R2 publishing', () => {
     });
 
     const dataIdxMax = Math.max(
+      events.indexOf('put:featured-trips.json'),
       events.indexOf('put:feeds/bart.schedule.capnp.bin'),
       events.indexOf('put:geo/bay-area.stops.json'),
       events.indexOf('put:ids/0a.json'),
       events.indexOf('put:locations/usoak.json'),
       events.indexOf('put:regions/bay-area.search.json'),
+      events.indexOf('put:station-importance.json'),
       events.indexOf('put:stations/ussfo-embr.json'),
       events.indexOf('put:transfers/bay-area.capnp.bin'),
       events.indexOf('put:transfers/cross-region.capnp.bin'),
