@@ -369,9 +369,7 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
           /^(United States|Canada|Japan|Switzerland|France|Germany)$/.test(
             s.city,
           );
-        const slugRe = isFb
-          ? /^$/
-          : /^(?!usamr|caxxx|jpxxx|chxxx|frxxx|dexxx)[a-z0-9]{5}$/;
+        const slugRe = isFb ? /^$/ : /^[0-9a-hjkmnp-tv-z]{26}$/;
         expect(s.citySlug).toMatch(slugRe);
         expect(typeof s.weekdayTrips).toBe('number');
         if (s.isFeatured) {

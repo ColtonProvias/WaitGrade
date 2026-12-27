@@ -21,10 +21,12 @@ import sys
 import tempfile
 import time
 
+from compiled_resolvers import (
+    load_compiled_resolvers as _load_compiled_resolvers,
+)
 from http_keepalive_client import KeepAliveHttpClient
 from playwright import sync_api
 from verify_entity_routes import verify_entity_routes
-from verify_meta_sidecars import verify_meta_and_sidecars
 from verify_stations_api import assert_api_only_station_listed
 from verify_stations_api import verify_paginated_stations_api
 
@@ -35,47 +37,6 @@ _BASE_URL = os.environ.get("WAITGRADE_BASE_URL", f"http://127.0.0.1:{_PORT}")
 _AUTO_SPAWN = os.environ.get("WAITGRADE_AUTO_SPAWN", "1") == "1"
 _CANONICAL_ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{26}$")
 _HTTP_CLIENT = KeepAliveHttpClient(timeout=15.0)
-
-
-def _load_compiled_resolvers() -> tuple[
-    dict[str, str], dict[str, str], dict[str, str], dict[str, str]
-]:
-    """Loads station/agency/line/location alias->UUID maps from v1 data."""
-    d = _REPO_ROOT / "public" / "data" / "v1"
-    verify_meta_and_sidecars(d)
-    idx = json.loads((d / "index.json").read_text("utf-8"))
-    entity_idx = json.loads((d / "entity-index.json").read_text("utf-8"))
-    station_map: dict[str, str] = {}
-    for st in idx.get("stations", []):
-        slug = str(st["slug"]).lower()
-        keys = [slug, *(st.get("aliases") or [])]
-        keys += [st["code"]] if st.get("code") else []
-        station_map.update({str(k).lower(): slug for k in keys})
-    agency_map: dict[str, str] = {
-        k.lower(): v for k, v in (entity_idx.get("agencyAliases") or {}).items()
-    }
-    for eid, entry in (entity_idx.get("agencies") or {}).items():
-        agency_map[eid.lower()] = eid
-        if entry.get("feedId"):
-            agency_map[str(entry["feedId"]).lower()] = eid
-    line_map: dict[str, str] = {
-        k.lower(): v for k, v in (entity_idx.get("lineAliases") or {}).items()
-    }
-    for eid, entry in (entity_idx.get("lines") or {}).items():
-        line_map[eid.lower()] = eid
-        if entry.get("feedId") and entry.get("lineSlug"):
-            line_map[f"{entry['feedId']}/{entry['lineSlug']}".lower()] = eid
-    loc_map: dict[str, str] = {
-        k.lower(): v
-        for k, v in (entity_idx.get("locationAliases") or {}).items()
-    }
-    for eid, entry in (entity_idx.get("locations") or {}).items():
-        loc_map[eid.lower()] = eid
-        if entry.get("locode"):
-            loc_map[str(entry["locode"]).lower()] = eid
-        for alias in entry.get("aliases") or []:
-            loc_map[str(alias).lower()] = eid
-    return station_map, agency_map, line_map, loc_map
 
 
 def fetch(
