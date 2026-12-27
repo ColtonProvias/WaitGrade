@@ -202,3 +202,144 @@ fn is_better_trip_candidate_matches_shared_fixture() {
         );
     }
 }
+
+fn base_spec() -> SnapshotSpec {
+    SnapshotSpec {
+        direct_wd_grade: DisplayGrade::C,
+        direct_wd_h_eff: Some(12.0),
+        direct_we_grade: DisplayGrade::C,
+        direct_we_h_eff: Some(12.0),
+        wd_grade: DisplayGrade::C,
+        wd_h_eff: Some(12.0),
+        we_grade: DisplayGrade::C,
+        we_h_eff: Some(12.0),
+        wd_count_raw: 50,
+        sat_count_raw: 20,
+        sun_count_raw: 20,
+        uses_transfers: false,
+    }
+}
+
+#[test]
+fn is_better_trip_candidate_handles_non_finite_h_eff() {
+    let cases = vec![
+        (
+            "candidate NaN vs incumbent finite",
+            SnapshotSpec {
+                wd_h_eff: Some(12.0),
+                ..base_spec()
+            },
+            SnapshotSpec {
+                wd_h_eff: Some(f64::NAN),
+                ..base_spec()
+            },
+            false,
+        ),
+        (
+            "candidate +Infinity vs incumbent finite",
+            SnapshotSpec {
+                wd_h_eff: Some(12.0),
+                ..base_spec()
+            },
+            SnapshotSpec {
+                wd_h_eff: Some(f64::INFINITY),
+                ..base_spec()
+            },
+            false,
+        ),
+        (
+            "candidate finite vs incumbent NaN (non-dominant WD C)",
+            SnapshotSpec {
+                wd_h_eff: Some(f64::NAN),
+                ..base_spec()
+            },
+            SnapshotSpec {
+                wd_h_eff: Some(12.0),
+                ..base_spec()
+            },
+            true,
+        ),
+        (
+            "candidate finite vs incumbent NaN suppressed under direct B (6.8m -> 6.0m)",
+            SnapshotSpec {
+                direct_wd_grade: DisplayGrade::B,
+                direct_wd_h_eff: Some(6.8),
+                wd_grade: DisplayGrade::B,
+                wd_h_eff: Some(f64::NAN),
+                ..base_spec()
+            },
+            SnapshotSpec {
+                direct_wd_grade: DisplayGrade::B,
+                direct_wd_h_eff: Some(6.8),
+                wd_grade: DisplayGrade::B,
+                wd_h_eff: Some(6.0),
+                uses_transfers: true,
+                ..base_spec()
+            },
+            false,
+        ),
+        (
+            "candidate NaN vs incumbent +Infinity falls through to count tie-breaker",
+            SnapshotSpec {
+                wd_h_eff: Some(f64::INFINITY),
+                wd_count_raw: 50,
+                ..base_spec()
+            },
+            SnapshotSpec {
+                wd_h_eff: Some(f64::NAN),
+                wd_count_raw: 60,
+                ..base_spec()
+            },
+            true,
+        ),
+        (
+            "incumbent directWdHEff NaN does not suppress transfer improvement",
+            SnapshotSpec {
+                direct_wd_grade: DisplayGrade::B,
+                direct_wd_h_eff: Some(f64::NAN),
+                wd_grade: DisplayGrade::B,
+                wd_h_eff: Some(6.8),
+                ..base_spec()
+            },
+            SnapshotSpec {
+                direct_wd_grade: DisplayGrade::B,
+                direct_wd_h_eff: Some(f64::NAN),
+                wd_grade: DisplayGrade::B,
+                wd_h_eff: Some(6.3),
+                uses_transfers: true,
+                ..base_spec()
+            },
+            true,
+        ),
+        (
+            "incumbent directWdHEff 0.0 does not suppress transfer improvement",
+            SnapshotSpec {
+                direct_wd_grade: DisplayGrade::B,
+                direct_wd_h_eff: Some(0.0),
+                wd_grade: DisplayGrade::B,
+                wd_h_eff: Some(6.8),
+                ..base_spec()
+            },
+            SnapshotSpec {
+                direct_wd_grade: DisplayGrade::B,
+                direct_wd_h_eff: Some(0.0),
+                wd_grade: DisplayGrade::B,
+                wd_h_eff: Some(6.3),
+                uses_transfers: true,
+                ..base_spec()
+            },
+            true,
+        ),
+    ];
+
+    for (label, incumbent_spec, candidate_spec, expected) in cases {
+        assert_eq!(
+            is_better_trip_candidate(
+                &make_snapshot(&candidate_spec),
+                &make_snapshot(&incumbent_spec)
+            ),
+            expected,
+            "non-finite case failed: {label}"
+        );
+    }
+}

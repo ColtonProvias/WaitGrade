@@ -7,7 +7,7 @@ use crate::transfer_policy::should_suppress_transfers_for_direct_dominance;
 use crate::types::{DisplayGrade, TripSnapshot};
 
 /// Effective-headway difference (minutes) within which two candidates are treated as tied.
-/// Mirrors `HEFF_TIE_TOLERANCE_MIN` in `src/core/trip-selection.ts`.
+/// Mirrors `HEFF_TIE_TOLERANCE_MIN` in `src/core/spec-constants.ts`.
 pub const HEFF_TIE_TOLERANCE_MIN: f64 = 0.1;
 
 /// Returns `true` only when direct-only service already achieves `A★` on both
