@@ -80,6 +80,11 @@ jobs:
           targets: wasm32-unknown-unknown
           shared-key: ci-build
 
+      - name: Check for unused Rust dependencies (cargo-machete)
+        run: |
+          cargo install cargo-machete --locked --version 0.10.1
+          cargo machete
+
       - name: Validate CUE configuration & Cap'n Proto schemas
         run: |
           npm run config:vet
