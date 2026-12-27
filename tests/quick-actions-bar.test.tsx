@@ -28,7 +28,7 @@ describe('QuickActionsBar', () => {
     vi.restoreAllMocks();
   });
 
-  it('uses the custom labels on its icon-only button, and defaults to Save', async () => {
+  it('uses the custom labels on its icon-only button', async () => {
     const user = userEvent.setup();
     render(
       <QuickActionsBar
@@ -39,8 +39,9 @@ describe('QuickActionsBar', () => {
     );
     await user.click(screen.getByRole('button', {name: 'Save trip'}));
     expect(screen.getByRole('button', {name: 'Saved trip'})).toBeTruthy();
-    cleanup();
-    localStorage.clear();
+  });
+
+  it('labels its icon-only button Save by default', () => {
     render(<QuickActionsBar item={ITEM} />);
     expect(screen.getByRole('button', {name: 'Save'})).toBeTruthy();
   });
@@ -54,6 +55,8 @@ describe('QuickActionsBar', () => {
     expect(statuses[0].textContent).toBe(
       'Pinned Embarcadero to Millbrae to Saved Places.',
     );
+    // happy-dom doesn't load stylesheets, so the class stands in for visibility:
+    // `sr-only` is hidden, `quick-action-status` is visible.
     expect(statuses[0].className).toBe('sr-only');
   });
 
