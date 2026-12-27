@@ -7,21 +7,15 @@ import {
 } from '../scripts/pull-baseline-snapshots.js';
 
 describe('parsePullArgs', () => {
-  it('reads flags and defaults workersDevUrl from env', () => {
-    const args = parsePullArgs(
-      ['--data-url', 'https://waitgrade.org/data/v1'],
-      {
-        WORKERS_DEV_URL: 'https://preview.workers.dev/',
-      },
-    );
+  it('reads --data-url flag', () => {
+    const args = parsePullArgs(['--data-url', 'https://waitgrade.org/data/v1']);
     expect(args).toEqual({
       dataUrl: 'https://waitgrade.org/data/v1',
-      workersDevUrl: 'https://preview.workers.dev',
     });
   });
 
   it('parses --require-s3 flag', () => {
-    const args = parsePullArgs(['--require-s3'], {});
+    const args = parsePullArgs(['--require-s3']);
     expect(args.requireS3).toBe(true);
   });
 
@@ -57,32 +51,16 @@ describe('hasR2PullCredentials', () => {
 });
 
 describe('buildPullAttempts', () => {
-  it('prefers R2 then dataUrl then workers.dev when credentials are set', () => {
-    const attempts = buildPullAttempts(
-      'https://waitgrade.org/data/v1',
-      'https://example.workers.dev',
-      true,
-    );
+  it('prefers R2 then dataUrl when credentials are set', () => {
+    const attempts = buildPullAttempts('https://waitgrade.org/data/v1', true);
     expect(attempts.map((a) => a.args)).toEqual([
       ['run', 'pull:data', '--', '--r2'],
       ['run', 'pull:data', '--', '--url', 'https://waitgrade.org/data/v1'],
-      [
-        'run',
-        'pull:data',
-        '--',
-        '--url',
-        'https://example.workers.dev/data/v1',
-      ],
     ]);
   });
 
   it('forwards --require-s3 to the R2 pull attempt when requested', () => {
-    const attempts = buildPullAttempts(
-      undefined,
-      'https://example.workers.dev',
-      true,
-      true,
-    );
+    const attempts = buildPullAttempts(undefined, true, true);
     expect(attempts[0].args).toEqual([
       'run',
       'pull:data',
@@ -93,21 +71,8 @@ describe('buildPullAttempts', () => {
   });
 
   it('uses default pull:data without URL when dataUrl is omitted', () => {
-    const attempts = buildPullAttempts(
-      undefined,
-      'https://example.workers.dev',
-      false,
-    );
-    expect(attempts.map((a) => a.args)).toEqual([
-      ['run', 'pull:data'],
-      [
-        'run',
-        'pull:data',
-        '--',
-        '--url',
-        'https://example.workers.dev/data/v1',
-      ],
-    ]);
+    const attempts = buildPullAttempts(undefined, false);
+    expect(attempts.map((a) => a.args)).toEqual([['run', 'pull:data']]);
   });
 });
 
@@ -155,7 +120,6 @@ describe('pullBaselineSnapshots', () => {
     const calls: string[] = [];
     const result = pullBaselineSnapshots({
       dataUrl: 'https://waitgrade.org/data/v1',
-      workersDevUrl: 'https://example.workers.dev',
       env: {
         CLOUDFLARE_API_TOKEN: 'token',
         CLOUDFLARE_ACCOUNT_ID: 'account',
@@ -184,7 +148,6 @@ describe('pullBaselineSnapshots', () => {
     const result = pullBaselineSnapshots({
       snapshotDir: 'public/data/v1',
       fixtureTarball: 'tests/fixtures/ci-snapshots.tar.gz',
-      workersDevUrl: 'https://example.workers.dev',
       env: {},
       exec: (cmd, args) => {
         calls.push([cmd, ...args].join(' '));
@@ -204,7 +167,6 @@ describe('pullBaselineSnapshots', () => {
     expect(createdDirs).toEqual(['public/data/v1']);
     expect(calls).toEqual([
       'npm run pull:data',
-      'npm run pull:data -- --url https://example.workers.dev/data/v1',
       'tar -xzf tests/fixtures/ci-snapshots.tar.gz -C public/data/v1 registry.capnp.bin',
     ]);
   });
