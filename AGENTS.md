@@ -26,10 +26,14 @@ verification workflow for all contributors and agents.
 ## Before editing code
 
 - Inspect the codebase first: `rg` the symbols and run the relevant linters.
-- Full checks: `npm run lint:all` (includes `lint:dup`), `npm run typecheck`,
-  `npm test`, `cargo test --workspace`, `npm run build`, `npm run verify:e2e`.
-  Root `justfile` wraps common tasks (`just check`, `just lint`, `just build`,
-  `just build-wasm`, `just test`, `just test-rs`, `just verify-e2e`).
+- Full checks: `npm run verify` (or `just verify`) runs the full workspace
+  suite (`lint-web`, `lint-py`, `schemas`, `wasm-drift`, `fixture`, `rust`,
+  `unit`, `build-check`, `e2e`, `a11y`, `visual`), matching CI's stage
+  definitions. Supports `--only`, `--skip`, `-k`/`--keep-going`, `--list`, and
+  `--dry-run`. For the fast inner loop, run `npm run verify:fast` (or
+  `just check`). Individual recipes remain in `justfile` (`just lint`,
+  `just build`, `just build-wasm`, `just test`, `just test-rs`,
+  `just verify-e2e`).
 - Wire types & drift gates: run `npm run ts:gen` (`ts-rs` feature `ts`) after
   changing exported Rust wire DTOs (`src/core/generated/`), and
   `npm run build:wasm` (`./scripts/build-wasm.sh`, pinned `rust-toolchain.toml`)
