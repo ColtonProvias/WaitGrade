@@ -40,6 +40,10 @@ interface DataIndexPayload {
   readonly feedMeta?: Readonly<Record<string, unknown>>;
 }
 
+// Parity with INDEX_JSON_MAX_BYTES in tools/gtfs-compiler/src/snapshot_caps.rs.
+// index.json is private/R2-only (pruned from Workers Static Assets).
+const PRIVATE_INDEX_JSON_MAX_BYTES = 64 * 1024 * 1024;
+
 function verifyChangelog(root: string): void {
   const filePath = path.join(root, 'changelog.json');
   const size = fs.statSync(filePath).size;
@@ -281,8 +285,8 @@ export function verifyBuildData(
   );
   const indexPath = path.join(privateRoot, 'index.json');
   const indexSize = fs.statSync(indexPath).size;
-  if (indexSize > 24 * 1024 * 1024) {
-    throw new Error(`index.json exceeds 24 MiB limit: ${indexSize}`);
+  if (indexSize > PRIVATE_INDEX_JSON_MAX_BYTES) {
+    throw new Error(`index.json exceeds 64 MiB limit: ${indexSize}`);
   }
   const index = readJson<DataIndexPayload>(indexPath);
   const files =
