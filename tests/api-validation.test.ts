@@ -91,10 +91,11 @@ describe('snapshot-schemas (zod/mini)', () => {
       edgeMetaSchema.safeParse({
         metaSchemaVersion: 1,
         schemaVersion: 3,
-        transferGraphSchemaVersion: 1,
+        transferGraphSchemaVersion: 2,
         specVersion: SPEC_VERSION,
         generatedAt: '2026-12-24T00:00:00Z',
-        idBucketCount: 64,
+        idBucketCount: 256,
+        idBucketPrefixBits: 8,
         stationCount: 10,
         feedMeta: {},
       }).success,

@@ -10,6 +10,7 @@ import {
   type DataCtx,
   type ManifestFiles,
   assertManifest,
+  assertMetaBucketSchema,
   assertNoRetiredSnapshots,
   assertUuidJsonDir,
   readJson,
@@ -183,13 +184,12 @@ function verifyCoreIndexes(ctx: DataCtx): void {
   const [, meta] = requireJson<{
     schemaVersion?: number;
     idBucketCount?: number;
+    idBucketPrefixBits?: number;
     transferRegions?: string[];
     stationImportance?: unknown;
     featuredTripKeys?: unknown;
   }>(ctx, 'meta.json', 'meta.json', 50 * 1024, true);
-  if (meta.schemaVersion !== 3 || meta.idBucketCount !== 64) {
-    throw new Error('Invalid meta.json schemaVersion or idBucketCount');
-  }
+  assertMetaBucketSchema(meta);
   if ('stationImportance' in meta || 'featuredTripKeys' in meta) {
     throw new Error(
       'meta.json must omit stationImportance and featuredTripKeys',

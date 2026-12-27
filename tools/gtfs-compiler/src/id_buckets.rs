@@ -1,51 +1,31 @@
-//! Deterministic 64-bucket ID partitioning (`v1/ids/<00..3f>.json`) and compact
+//! Deterministic power-of-two ID bucket partitioning (`v1/ids/<hex>.json`) and compact
 //! site metadata (`v1/meta.json`) emission for atomic R2 publishes.
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use waitgrade_core::entity_id::decode_entity_id;
 use waitgrade_core::shard_io::SHARD_SCHEMA_VERSION;
 use waitgrade_core::transfer_graph_io::TRANSFER_GRAPH_SCHEMA_VERSION;
 use waitgrade_core::transfer_policy::SPEC_VERSION;
-use waitgrade_core::types::{DisplayGrade, DistanceTier, ModeCode, ServiceDates, SourceKind};
+use waitgrade_core::types::{
+    DefaultServiceClass, DisplayGrade, DistanceTier, ModeCode, ServiceDates, SourceKind,
+    TransferClass,
+};
 
 use crate::config::{FeedLicense, FeedStopValue, RegionId};
 
-pub const ID_BUCKET_COUNT: usize = 64;
+#[path = "id_buckets_partition.rs"]
+mod partition;
+pub use partition::*;
+
 pub const META_SCHEMA_VERSION: u8 = 1;
 pub const ID_BUCKET_SCHEMA_VERSION: u8 = 1;
 pub const STATION_IMPORTANCE_SCHEMA_VERSION: u8 = 1;
 pub const FEATURED_TRIPS_SCHEMA_VERSION: u8 = 1;
 pub const META_MAX_BYTES: usize = 51_200;
-pub const ID_BUCKET_MAX_BYTES: usize = 1024 * 1024;
+pub const ID_BUCKET_MAX_BYTES: usize = 512 * 1024;
 pub const STATION_IMPORTANCE_MAX_BYTES: usize = 256 * 1024;
 pub const FEATURED_TRIPS_MAX_BYTES: usize = 256 * 1024;
-
-const FNV1A_OFFSET_BASIS: u32 = 0x811c_9dc5;
-const FNV1A_PRIME: u32 = 0x0100_0193;
-
-/// Computes the deterministic bucket index (`0..64`) for a canonical entity ID, slug, or alias.
-///
-/// Canonical 26-char lowercase Crockford Base32 UUIDv4 values use their top 6 bits (`bytes[0] >> 2`).
-/// All other inputs use the lower 6 bits of 32-bit FNV-1a over the trimmed, ASCII-lowercased UTF-8 bytes.
-pub fn id_bucket_index(raw: &str) -> u8 {
-    let clean = raw.trim().to_ascii_lowercase();
-    if let Ok(bytes) = decode_entity_id(&clean) {
-        return bytes[0] >> 2;
-    }
-    let mut hash: u32 = FNV1A_OFFSET_BASIS;
-    for &b in clean.as_bytes() {
-        hash ^= u32::from(b);
-        hash = hash.wrapping_mul(FNV1A_PRIME);
-    }
-    (hash & 0x3f) as u8
-}
-
-/// Formats the deterministic bucket index as a 2-character lowercase hex string (`"00"`..`"3f"`).
-pub fn id_bucket_hex(raw: &str) -> String {
-    format!("{:02x}", id_bucket_index(raw))
-}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -193,6 +173,10 @@ pub(crate) struct FeedMetaEntry {
     pub rider_advocacy_label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_service_class: Option<DefaultServiceClass>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transfer_class: Option<TransferClass>,
 }
 
 /// Compact runtime-only projection of [`FeedMetaEntry`] written into `v1/meta.json`.
@@ -211,6 +195,10 @@ pub struct SlimFeedMetaEntryOut<'a> {
     pub feed_kind: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agency_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_service_class: Option<DefaultServiceClass>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transfer_class: Option<TransferClass>,
 }
 
 #[derive(Serialize)]
@@ -240,6 +228,7 @@ pub struct SiteMetaOut<'a, C> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zip_sha256: Option<&'a str>,
     pub id_bucket_count: usize,
+    pub id_bucket_prefix_bits: u8,
     pub station_count: usize,
     pub transfer_regions: &'a [String],
     pub feed_meta: BTreeMap<&'a str, SlimFeedMetaEntryOut<'a>>,
@@ -309,7 +298,11 @@ fn build_featured_trips<C>(input: &IdBucketBuildInput<'_, C>) -> FeaturedTripsFi
     }
 }
 
-fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
+fn build_meta<'a, C>(
+    input: &IdBucketBuildInput<'a, C>,
+    bucket_count: usize,
+) -> Result<SiteMetaOut<'a, C>, String> {
+    let prefix_bits = id_bucket_prefix_bits(bucket_count)?;
     let feed_meta = input
         .feed_meta
         .iter()
@@ -325,12 +318,14 @@ fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
                     mode: f.mode,
                     feed_kind: f.feed_kind.as_deref(),
                     agency_name: f.agency_name.as_deref(),
+                    default_service_class: f.default_service_class,
+                    transfer_class: f.transfer_class,
                 },
             )
         })
         .collect();
 
-    SiteMetaOut {
+    Ok(SiteMetaOut {
         meta_schema_version: META_SCHEMA_VERSION,
         schema_version: SHARD_SCHEMA_VERSION,
         transfer_graph_schema_version: TRANSFER_GRAPH_SCHEMA_VERSION,
@@ -338,20 +333,25 @@ fn build_meta<'a, C>(input: &IdBucketBuildInput<'a, C>) -> SiteMetaOut<'a, C> {
         generated_at: input.generated_at,
         content_sha256: input.content_sha256,
         zip_sha256: input.zip_sha256,
-        id_bucket_count: ID_BUCKET_COUNT,
+        id_bucket_count: bucket_count,
+        id_bucket_prefix_bits: prefix_bits,
         station_count: input.stations.len(),
         transfer_regions: input.transfer_regions,
         feed_meta,
         curated_meta: input.curated_meta,
         feed_graph: input.feed_graph,
-    }
+    })
 }
 
-fn build_buckets<'a, C>(input: &IdBucketBuildInput<'a, C>) -> Vec<IdBucketOut<'a>> {
-    let mut buckets: Vec<IdBucketOut<'a>> = (0..ID_BUCKET_COUNT)
+fn build_buckets<'a, C>(
+    input: &IdBucketBuildInput<'a, C>,
+    bucket_count: usize,
+) -> Result<Vec<IdBucketOut<'a>>, String> {
+    let width = id_bucket_hex_width(bucket_count)?;
+    let mut buckets: Vec<IdBucketOut<'a>> = (0..bucket_count)
         .map(|i| IdBucketOut {
             schema_version: ID_BUCKET_SCHEMA_VERSION,
-            bucket: format!("{i:02x}"),
+            bucket: format!("{i:0width$x}"),
             stations: BTreeMap::new(),
             station_aliases: BTreeMap::new(),
             agencies: BTreeMap::new(),
@@ -363,131 +363,100 @@ fn build_buckets<'a, C>(input: &IdBucketBuildInput<'a, C>) -> Vec<IdBucketOut<'a
         })
         .collect();
 
+    let insert_alias =
+        |buckets: &mut [IdBucketOut<'a>],
+         raw: &str,
+         skip: Option<&str>,
+         target: &str,
+         field: for<'b> fn(&'b mut IdBucketOut<'a>) -> &'b mut BTreeMap<String, String>|
+         -> Result<(), String> {
+            let alias = raw.trim().to_ascii_lowercase();
+            if alias.is_empty() || skip.is_some_and(|s| s == alias) {
+                return Ok(());
+            }
+            let idx = id_bucket_index_for_count(&alias, bucket_count)?;
+            field(&mut buckets[idx])
+                .entry(alias)
+                .or_insert_with(|| target.to_string());
+            Ok(())
+        };
+
     for st in input.stations {
         let slug = st.slug.as_str();
-        let st_idx = id_bucket_index(slug) as usize;
+        let st_idx = id_bucket_index_for_count(slug, bucket_count)?;
         buckets[st_idx].stations.insert(slug, st);
-
         if let Some(aliases) = st.aliases.as_deref() {
             for raw_alias in aliases {
-                let alias = raw_alias.trim().to_ascii_lowercase();
-                if alias.is_empty() || alias == slug {
-                    continue;
-                }
-                let a_idx = id_bucket_index(&alias) as usize;
-                buckets[a_idx]
-                    .station_aliases
-                    .entry(alias)
-                    .or_insert_with(|| slug.to_string());
+                insert_alias(&mut buckets, raw_alias, Some(slug), slug, |b| {
+                    &mut b.station_aliases
+                })?;
             }
         }
         if let Some(raw_id) = st.id.as_deref() {
-            let id_key = raw_id.trim().to_ascii_lowercase();
-            if !id_key.is_empty() && id_key != slug {
-                let id_idx = id_bucket_index(&id_key) as usize;
-                buckets[id_idx]
-                    .station_aliases
-                    .entry(id_key)
-                    .or_insert_with(|| slug.to_string());
-            }
+            insert_alias(&mut buckets, raw_id, Some(slug), slug, |b| {
+                &mut b.station_aliases
+            })?;
         }
     }
 
     for (raw_alias, entity_id) in &input.entity_index.agency_aliases {
-        let alias = raw_alias.trim().to_ascii_lowercase();
-        if alias.is_empty() {
-            continue;
-        }
-        let a_idx = id_bucket_index(&alias) as usize;
-        buckets[a_idx]
-            .agency_aliases
-            .entry(alias)
-            .or_insert_with(|| entity_id.clone());
+        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+            &mut b.agency_aliases
+        })?;
     }
     for (entity_id, agency) in &input.entity_index.agencies {
-        let e_idx = id_bucket_index(entity_id) as usize;
+        let e_idx = id_bucket_index_for_count(entity_id, bucket_count)?;
         buckets[e_idx].agencies.insert(entity_id.as_str(), agency);
-
-        let feed_alias = agency.feed_id.trim().to_ascii_lowercase();
-        if !feed_alias.is_empty() {
-            let a_idx = id_bucket_index(&feed_alias) as usize;
-            buckets[a_idx]
-                .agency_aliases
-                .entry(feed_alias)
-                .or_insert_with(|| entity_id.clone());
-        }
+        insert_alias(&mut buckets, &agency.feed_id, None, entity_id, |b| {
+            &mut b.agency_aliases
+        })?;
     }
 
     for (raw_alias, entity_id) in &input.entity_index.line_aliases {
-        let alias = raw_alias.trim().to_ascii_lowercase();
-        if alias.is_empty() {
-            continue;
-        }
-        let a_idx = id_bucket_index(&alias) as usize;
-        buckets[a_idx]
-            .line_aliases
-            .entry(alias)
-            .or_insert_with(|| entity_id.clone());
+        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+            &mut b.line_aliases
+        })?;
     }
     for (entity_id, line) in &input.entity_index.lines {
-        let e_idx = id_bucket_index(entity_id) as usize;
+        let e_idx = id_bucket_index_for_count(entity_id, bucket_count)?;
         buckets[e_idx].lines.insert(entity_id.as_str(), line);
-
-        let line_alias = format!("{}/{}", line.feed_id, line.line_slug)
-            .trim()
-            .to_ascii_lowercase();
-        if !line_alias.is_empty() {
-            let a_idx = id_bucket_index(&line_alias) as usize;
-            buckets[a_idx]
-                .line_aliases
-                .entry(line_alias)
-                .or_insert_with(|| entity_id.clone());
-        }
+        let line_alias = format!("{}/{}", line.feed_id, line.line_slug);
+        insert_alias(&mut buckets, &line_alias, None, entity_id, |b| {
+            &mut b.line_aliases
+        })?;
     }
 
     for (raw_alias, entity_id) in &input.entity_index.location_aliases {
-        let alias = raw_alias.trim().to_ascii_lowercase();
-        if alias.is_empty() {
-            continue;
-        }
-        let a_idx = id_bucket_index(&alias) as usize;
-        buckets[a_idx]
-            .location_aliases
-            .entry(alias)
-            .or_insert_with(|| entity_id.clone());
+        insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+            &mut b.location_aliases
+        })?;
     }
     for (entity_id, loc) in &input.entity_index.locations {
-        let e_idx = id_bucket_index(entity_id) as usize;
+        let e_idx = id_bucket_index_for_count(entity_id, bucket_count)?;
         buckets[e_idx].locations.insert(entity_id.as_str(), loc);
-
         for raw_alias in &loc.aliases {
-            let alias = raw_alias.trim().to_ascii_lowercase();
-            if alias.is_empty() {
-                continue;
-            }
-            let a_idx = id_bucket_index(&alias) as usize;
-            buckets[a_idx]
-                .location_aliases
-                .entry(alias)
-                .or_insert_with(|| entity_id.clone());
+            insert_alias(&mut buckets, raw_alias, None, entity_id, |b| {
+                &mut b.location_aliases
+            })?;
         }
     }
 
-    buckets
+    Ok(buckets)
 }
 
-/// Serializes and writes `meta.json` and sidecars, then writes all 64 `ids/<00..3f>.json`
-/// files in parallel, returning the written file sizes.
-pub(crate) fn write_meta_and_id_buckets<C>(
+/// Serializes and writes `meta.json` and sidecars, then writes all `bucket_count`
+/// `ids/<hex>.json` files in parallel, returning the written file sizes.
+pub(crate) fn write_meta_and_id_buckets_with_count<C>(
     input: &IdBucketBuildInput<'_, C>,
     out_root: &std::path::Path,
+    bucket_count: usize,
 ) -> Result<Vec<usize>, String>
 where
     C: Serialize + Sync,
 {
     use rayon::prelude::*;
 
-    let meta = build_meta(input);
+    let meta = build_meta(input, bucket_count)?;
     let mut meta_val =
         serde_json::to_value(&meta).map_err(|e| format!("serialize meta.json: {e}"))?;
     let meta_bytes = crate::assemble::serialize_js_json_value(&mut meta_val)?;
@@ -527,7 +496,7 @@ where
         FEATURED_TRIPS_MAX_BYTES,
     )?;
 
-    let buckets = build_buckets(input);
+    let buckets = build_buckets(input, bucket_count)?;
     let mut sizes: Vec<usize> = buckets
         .par_iter()
         .map(|bucket| {
@@ -538,6 +507,21 @@ where
         .collect::<Result<Vec<usize>, String>>()?;
     sizes.extend([meta_size, importance_size, featured_size]);
     Ok(sizes)
+}
+
+/// Serializes and writes `meta.json` and sidecars using [`select_id_bucket_count`].
+pub(crate) fn write_meta_and_id_buckets<C>(
+    input: &IdBucketBuildInput<'_, C>,
+    out_root: &std::path::Path,
+) -> Result<Vec<usize>, String>
+where
+    C: Serialize + Sync,
+{
+    write_meta_and_id_buckets_with_count(
+        input,
+        out_root,
+        select_id_bucket_count(input.stations.len()),
+    )
 }
 
 #[cfg(test)]

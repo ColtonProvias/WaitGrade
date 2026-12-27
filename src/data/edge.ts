@@ -250,7 +250,7 @@ async function evaluateMultihopFromEdge(
     origFeedKeys,
     destFeedKeys,
     feedGraph,
-    4,
+    undefined,
     feedMeta,
     0,
   );
@@ -335,7 +335,7 @@ async function evaluateMultihopFromEdge(
       origFeedKeys,
       destFeedKeys,
       feedGraph,
-      4,
+      undefined,
       feedMeta,
       1,
     );

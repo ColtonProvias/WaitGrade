@@ -5,20 +5,40 @@ use waitgrade_core::entity_id::{encode_entity_id, parse_uuid_hyphenated};
 
 #[test]
 fn shared_id_bucket_vectors_match_contract() {
-    let uuid_vectors = [
-        ("00000000-0000-4000-8000-000000000000", "00"),
-        ("ff000000-0000-4000-8000-000000000000", "3f"),
-        ("ab000000-0000-4000-8000-000000000000", "2a"),
+    let uuid_vectors: &[(&str, &[(usize, &str)])] = &[
+        (
+            "00000000-0000-4000-8000-000000000000",
+            &[(64, "00"), (256, "00"), (1024, "000"), (4096, "000")],
+        ),
+        (
+            "ff000000-0000-4000-8000-000000000000",
+            &[(64, "3f"), (256, "ff"), (1024, "3fc"), (4096, "ff0")],
+        ),
+        (
+            "ab000000-0000-4000-8000-000000000000",
+            &[(64, "2a"), (256, "ab"), (1024, "2ac"), (4096, "ab0")],
+        ),
+        (
+            "abcdef01-2345-4678-89ab-cdef01234567",
+            &[(64, "2a"), (256, "ab"), (1024, "2af"), (4096, "abc")],
+        ),
     ];
-    for (uuid_str, expected_hex) in uuid_vectors {
+    for &(uuid_str, expected_by_count) in uuid_vectors {
         let bytes = parse_uuid_hyphenated(uuid_str).expect("valid UUIDv4");
         let entity_id = encode_entity_id(bytes);
-        assert_eq!(id_bucket_hex(&entity_id), expected_hex, "uuid={uuid_str}");
-        assert_eq!(
-            id_bucket_hex(&format!("  {}  ", entity_id.to_ascii_uppercase())),
-            expected_hex,
-            "trimmed+lowercased uuid={uuid_str}"
-        );
+        for &(count, expected_hex) in expected_by_count {
+            assert_eq!(
+                id_bucket_hex_for_count(&entity_id, count).expect("bucket hex"),
+                expected_hex,
+                "uuid={uuid_str} count={count}"
+            );
+            assert_eq!(
+                id_bucket_hex_for_count(&format!("  {}  ", entity_id.to_ascii_uppercase()), count)
+                    .expect("normalized bucket hex"),
+                expected_hex,
+                "trimmed+lowercased uuid={uuid_str} count={count}"
+            );
+        }
     }
 
     let legacy_vectors = [
@@ -29,17 +49,36 @@ fn shared_id_bucket_vectors_match_contract() {
         ("redwood city", "1c"),
         ("東京", "2f"),
     ];
-    for (raw, expected_hex) in legacy_vectors {
-        let idx = id_bucket_index(raw);
-        assert!(idx < ID_BUCKET_COUNT as u8, "out of range for {raw}");
-        let hex = id_bucket_hex(raw);
-        assert_eq!(hex, expected_hex, "bucket mismatch for {raw}");
+    for (raw, expected_64_hex) in legacy_vectors {
         assert_eq!(
-            id_bucket_hex(&format!("  {}  ", raw.to_ascii_uppercase())),
-            hex,
-            "normalization invariance for {raw}"
+            id_bucket_hex_for_count(raw, LEGACY_ID_BUCKET_COUNT).expect("legacy 64"),
+            expected_64_hex,
+            "legacy 64-bucket mismatch for {raw}"
         );
+        for count in [64, 256, 1024, 4096] {
+            let idx = id_bucket_index_for_count(raw, count).expect("bucket index");
+            assert!(idx < count, "out of range for {raw} count={count}");
+            let hex = id_bucket_hex_for_count(raw, count).expect("bucket hex");
+            assert_eq!(hex.len(), id_bucket_hex_width(count).expect("hex width"));
+            assert_eq!(
+                id_bucket_hex_for_count(&format!("  {}  ", raw.to_ascii_uppercase()), count)
+                    .expect("normalized bucket hex"),
+                hex,
+                "normalization invariance for {raw} count={count}"
+            );
+        }
     }
+
+    assert_eq!(select_id_bucket_count(0), 256);
+    assert_eq!(select_id_bucket_count(60_000), 256);
+    assert_eq!(select_id_bucket_count(60_001), 1024);
+    assert_eq!(select_id_bucket_count(240_000), 1024);
+    assert_eq!(select_id_bucket_count(240_001), 4096);
+    assert_eq!(select_id_bucket_count(500_000), 4096);
+    assert!(!is_valid_id_bucket_count(32));
+    assert!(!is_valid_id_bucket_count(100));
+    assert!(!is_valid_id_bucket_count(8192));
+    assert!(id_bucket_prefix_bits(100).is_err());
 }
 
 #[test]
@@ -81,7 +120,9 @@ fn compiled_meta_and_id_buckets_match_legacy_indexes() {
         TRANSFER_GRAPH_SCHEMA_VERSION
     );
     assert_eq!(meta["specVersion"], SPEC_VERSION);
-    assert_eq!(meta["idBucketCount"], ID_BUCKET_COUNT);
+    let bucket_count = meta["idBucketCount"].as_u64().expect("meta.idBucketCount") as usize;
+    assert!(is_valid_id_bucket_count(bucket_count));
+    let hex_width = id_bucket_hex_width(bucket_count).expect("hex width");
     assert!(meta.get("stationImportance").is_none());
     assert!(meta.get("featuredTripKeys").is_none());
     let stations = index["stations"].as_array().expect("index.stations array");
@@ -163,8 +204,8 @@ fn compiled_meta_and_id_buckets_match_legacy_indexes() {
     let mut bucket_station_count = 0usize;
     let mut bucket_agency_count = 0usize;
     let mut bucket_line_count = 0usize;
-    for i in 0..ID_BUCKET_COUNT {
-        let expected_bucket = format!("{i:02x}");
+    for i in 0..bucket_count {
+        let expected_bucket = format!("{i:0hex_width$x}");
         let b_path = v1_dir.join("ids").join(format!("{expected_bucket}.json"));
         let b: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&b_path).expect("read bucket"))
@@ -283,6 +324,8 @@ fn write_meta_and_id_buckets_splits_sidecars_cleanly() {
     let meta: serde_json::Value =
         serde_json::from_slice(&std::fs::read(tmp.join("meta.json")).expect("read meta"))
             .expect("parse meta");
+    assert_eq!(meta["idBucketCount"], 256);
+    assert_eq!(meta["idBucketPrefixBits"], 8);
     assert!(meta.get("stationImportance").is_none());
     assert!(meta.get("featuredTripKeys").is_none());
 

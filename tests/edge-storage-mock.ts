@@ -35,10 +35,11 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
       ? {
           metaSchemaVersion: 1,
           schemaVersion: 3,
-          transferGraphSchemaVersion: 1,
+          transferGraphSchemaVersion: 2,
           specVersion: state.index.specVersion,
           generatedAt: state.index.generatedAt,
-          idBucketCount: 64,
+          idBucketCount: 256,
+          idBucketPrefixBits: 8,
           stationCount: state.index.stations.length,
           feedMeta: state.index.feedMeta ?? {},
           curatedMeta: state.index.curatedMeta,

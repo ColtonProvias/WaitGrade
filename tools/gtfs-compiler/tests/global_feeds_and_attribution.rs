@@ -288,6 +288,8 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
         mode: Some(cfg.mode),
         feed_kind: Some(&cfg.feed_kind),
         agency_name: Some(&cfg.agency_name),
+        default_service_class: None,
+        transfer_class: None,
     };
     let slim_json = serde_json::to_value(&slim).expect("serialize slim meta");
     assert!(slim_json.get("license").is_none());

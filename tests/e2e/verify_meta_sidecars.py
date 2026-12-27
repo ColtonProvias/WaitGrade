@@ -16,10 +16,19 @@ def verify_meta_and_sidecars(v1_dir: pathlib.Path) -> None:
     assert meta_path.stat().st_size < META_MAX_BYTES, "meta.json exceeds cap"
     meta = json.loads(meta_path.read_text("utf-8"))
     assert meta.get("schemaVersion") == 3
-    assert meta.get("idBucketCount") == 64
+    bucket_count = meta.get("idBucketCount")
+    assert isinstance(bucket_count, int) and 64 <= bucket_count <= 4096
+    assert (bucket_count & (bucket_count - 1)) == 0
+    prefix_bits = meta.get("idBucketPrefixBits")
+    if prefix_bits is not None:
+        assert (1 << prefix_bits) == bucket_count
+    hex_width = ((bucket_count.bit_length() - 1) + 3) // 4
     assert "stationImportance" not in meta
     assert "featuredTripKeys" not in meta
-    assert all((v1_dir / "ids" / f"{i:02x}.json").is_file() for i in range(64))
+    assert all(
+        (v1_dir / "ids" / f"{i:0{hex_width}x}.json").is_file()
+        for i in range(bucket_count)
+    )
 
     importance_path = v1_dir / "station-importance.json"
     assert importance_path.is_file(), "missing station-importance.json"

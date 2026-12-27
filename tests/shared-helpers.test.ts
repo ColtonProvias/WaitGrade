@@ -415,6 +415,7 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
       bart: {stopCount: 50, tripCount: 900},
       caltrain: {stopCount: 31, tripCount: 104},
       'mta-subway': {stopCount: 472, tripCount: 8000},
+      amtrak: {stopCount: 500, tripCount: 300, region: 'national'},
     };
 
     // Cross-continental non-Amtrak local transit endpoints must NOT bridge through Amtrak
@@ -423,15 +424,9 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     ).toEqual([]);
 
     // Local multimodal pair uses non-Amtrak path without pulling in Amtrak
-    const bayPath = selectReachableFeeds(
-      ['bart'],
-      ['caltrain'],
-      graph,
-      12,
-      meta,
-    );
-    expect(bayPath).toEqual(['bart', 'caltrain']);
-    expect(bayPath).not.toContain('amtrak');
+    expect(
+      selectReachableFeeds(['bart'], ['caltrain'], graph, 12, meta),
+    ).toEqual(['bart', 'caltrain']);
 
     // Genuine Amtrak endpoint falls back to Amtrak when no local path exists
     const amtrakPath = selectReachableFeeds(
@@ -441,8 +436,9 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
       12,
       meta,
     );
-    expect(amtrakPath).toContain('amtrak');
-    expect(amtrakPath).toContain('mta-subway');
+    expect(amtrakPath).toEqual(
+      expect.arrayContaining(['amtrak', 'mta-subway']),
+    );
 
     // Bridge capacity tie-breaking chooses heavyweight 'wmata-rail' over alphabetical 'aaa-tiny'
     const weighted = selectReachableFeeds(['origin'], ['dest'], graph, 3, meta);
