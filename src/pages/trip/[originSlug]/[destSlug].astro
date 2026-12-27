@@ -4,6 +4,7 @@ import {TripLookup} from '../../../islands/TripLookup.tsx';
 import {TripTierView} from '../../../islands/TripTierView.tsx';
 import {toLookupStationOption} from '../../../islands/client-index.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import {resolveEdgeFeaturedTripKeys} from '../../../data/edge-storage.js';
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
@@ -82,7 +83,10 @@ const tripRecentChange = trip
 const initialService =
   Astro.url.searchParams.get('service')?.trim().toLowerCase() || undefined;
 
-const featuredKeys = new Set(meta?.featuredTripKeys ?? []);
+const featuredKeys =
+  trip && meta
+    ? await resolveEdgeFeaturedTripKeys(Astro.request, meta)
+    : new Set<string>();
 const isFeaturedTrip = Boolean(
   trip &&
   (featuredKeys.has(`${trip.originSlug}__${trip.destSlug}`) ||

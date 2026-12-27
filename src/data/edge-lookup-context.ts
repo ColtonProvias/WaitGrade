@@ -1,5 +1,5 @@
 import {isCanonicalEntityId} from '../core/ids.js';
-import {regionSearchSchema} from '../core/snapshot-schemas.js';
+import {type EdgeMeta, regionSearchSchema} from '../core/snapshot-schemas.js';
 import type {RegionSearchFile, SiteIndex} from '../core/types.js';
 import {
   resolveAgencyInEntityIndex,
@@ -12,8 +12,10 @@ import {
 } from './edge-entity-storage.js';
 import {isValidSlug} from './edge-http.js';
 import {
+  loadEdgeFeaturedTrips,
   loadEdgeMeta,
   loadEdgeMetaWithTime,
+  loadEdgeStationImportanceWithTime,
   resolveEdgeAgency,
   resolveEdgeStation,
 } from './edge-id-storage.js';
@@ -24,6 +26,17 @@ export async function hasEdgeSnapshotMeta(request: Request): Promise<boolean> {
   return Boolean(
     (await loadEdgeMeta(request)) ?? (await loadEdgeIndex(request)),
   );
+}
+
+/** Resolves featured trip keys from inline legacy `meta.json` or lazy `v1/featured-trips.json`. */
+export async function resolveEdgeFeaturedTripKeys(
+  request: Request,
+  meta?: EdgeMeta | null,
+): Promise<Set<string>> {
+  if (meta?.featuredTripKeys !== undefined) {
+    return new Set(meta.featuredTripKeys);
+  }
+  return new Set((await loadEdgeFeaturedTrips(request)) ?? []);
 }
 
 /** Resolves a trip's endpoints and routing metadata using `meta.json`+buckets first, else `index.json`. */
@@ -41,9 +54,10 @@ export async function resolveEdgeTripContext(
 } | null> {
   const meta = await loadEdgeMeta(request);
   if (meta) {
-    const [origSt, destSt] = await Promise.all([
+    const [origSt, destSt, featuredKeys] = await Promise.all([
       resolveEdgeStation(request, originSlug),
       resolveEdgeStation(request, destSlug),
+      resolveEdgeFeaturedTripKeys(request, meta),
     ]);
     if (!origSt || !destSt || origSt.slug === destSt.slug) {
       return null;
@@ -51,7 +65,7 @@ export async function resolveEdgeTripContext(
     return {
       origSt,
       destSt,
-      featuredKeys: new Set(meta.featuredTripKeys ?? []),
+      featuredKeys,
       feedGraph: meta.feedGraph,
       feedMeta: meta.feedMeta,
       transferRegions: meta.transferRegions,
@@ -97,10 +111,18 @@ export async function resolveEdgeStationContext(
     if (!station) {
       return null;
     }
+    if (metaEntry.value.stationImportance !== undefined) {
+      return {
+        station,
+        loadedAt: metaEntry.loadedAt,
+        importance: metaEntry.value.stationImportance,
+      };
+    }
+    const imp = await loadEdgeStationImportanceWithTime(request);
     return {
       station,
-      loadedAt: metaEntry.loadedAt,
-      importance: metaEntry.value.stationImportance ?? {},
+      loadedAt: imp?.loadedAt ?? 0,
+      importance: imp?.value ?? {},
     };
   }
   const indexEntry = await loadEdgeIndexWithMeta(request);

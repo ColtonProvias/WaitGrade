@@ -5,10 +5,14 @@ import {
 } from '../core/id-buckets.js';
 import {
   type EdgeMeta,
+  type FeaturedTripsFile,
   type IdBucketFile,
+  type StationImportanceFile,
   clientIndexSchema,
   edgeMetaSchema,
+  featuredTripsFileSchema,
   idBucketSchema,
+  stationImportanceFileSchema,
 } from '../core/snapshot-schemas.js';
 import type {ClientSiteIndex, SiteIndex} from '../core/types.js';
 import {
@@ -40,9 +44,21 @@ const idBucketLoader = createKeyedLoader<IdBucketFile>({
   maxEntries: ID_BUCKET_COUNT,
 });
 
+const stationImportanceLoader = createSingletonLoader<StationImportanceFile>(
+  'station-importance.json',
+  stationImportanceFileSchema,
+);
+
+const featuredTripsLoader = createSingletonLoader<FeaturedTripsFile>(
+  'featured-trips.json',
+  featuredTripsFileSchema,
+);
+
 function syncBucketEpoch(epoch: string): void {
   if (epoch && bucketCacheEpoch && bucketCacheEpoch !== epoch) {
     idBucketLoader.clear();
+    stationImportanceLoader.reset();
+    featuredTripsLoader.reset();
   }
   if (epoch) {
     bucketCacheEpoch = epoch;
@@ -80,6 +96,25 @@ export async function loadEdgeMetaWithTime(
 
 /** Loads and isolate-caches `v1/meta.json`, returning `null` when absent or invalid. */
 export const loadEdgeMeta = metaLoader.loadValue;
+
+/** Loads and isolate-caches `v1/station-importance.json` with its fetch timestamp. */
+export async function loadEdgeStationImportanceWithTime(
+  request: Request,
+): Promise<{
+  value: StationImportanceFile['stations'];
+  loadedAt: number;
+} | null> {
+  const entry = await stationImportanceLoader.load(request);
+  return entry ? {value: entry.value.stations, loadedAt: entry.loadedAt} : null;
+}
+
+/** Loads and isolate-caches `v1/featured-trips.json`, returning `null` when absent or invalid. */
+export async function loadEdgeFeaturedTrips(
+  request: Request,
+): Promise<string[] | null> {
+  const entry = await featuredTripsLoader.loadValue(request);
+  return entry?.keys ?? null;
+}
 
 /** Loads and isolate-caches `v1/client-index.json`, validating with `zod/mini`. */
 export const loadEdgeClientIndex = clientIndexLoader.loadValue;
@@ -295,9 +330,11 @@ export async function resolveEdgeLine(
   );
 }
 
-/** Clears isolate-cached `meta.json`, `client-index.json`, and ID buckets (for tests). */
+/** Clears isolate-cached `meta.json`, sidecars, `client-index.json`, and ID buckets (for tests). */
 export function resetEdgeIdLookupCache(): void {
   metaLoader.reset();
+  stationImportanceLoader.reset();
+  featuredTripsLoader.reset();
   clientIndexLoader.reset();
   bucketCacheEpoch = '';
   idBucketLoader.reset();

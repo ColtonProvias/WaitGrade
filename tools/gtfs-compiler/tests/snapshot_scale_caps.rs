@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 
-use gtfs_compiler::id_buckets::{ID_BUCKET_MAX_BYTES, META_MAX_BYTES};
+use gtfs_compiler::id_buckets::{
+    FEATURED_TRIPS_MAX_BYTES, ID_BUCKET_MAX_BYTES, META_MAX_BYTES, STATION_IMPORTANCE_MAX_BYTES,
+};
 use gtfs_compiler::snapshot_caps::{
     AGENCY_REPORT_MAX_BYTES, CLIENT_INDEX_MAX_BYTES, ENTITY_INDEX_MAX_BYTES, FEED_ROUTES_MAX_BYTES,
     GEO_INDEX_MAX_BYTES, GEO_STOPS_MAX_BYTES, INDEX_JSON_MAX_BYTES, REGION_SEARCH_MAX_BYTES,
@@ -27,6 +29,8 @@ fn index_json_cap_is_decoupled_from_assets_limit_and_public_caps_stay_below() {
         assert!(CLIENT_INDEX_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
         assert!(GEO_INDEX_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
         assert!(ID_BUCKET_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(STATION_IMPORTANCE_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
+        assert!(FEATURED_TRIPS_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
         assert!(META_MAX_BYTES < WORKERS_STATIC_ASSET_MAX_BYTES);
     }
 }
@@ -35,6 +39,8 @@ fn index_json_cap_is_decoupled_from_assets_limit_and_public_caps_stay_below() {
 fn edge_hot_path_caps_remain_tight() {
     const {
         assert!(META_MAX_BYTES <= 50 * 1024);
+        assert!(STATION_IMPORTANCE_MAX_BYTES <= 256 * 1024);
+        assert!(FEATURED_TRIPS_MAX_BYTES <= 256 * 1024);
         assert!(CLIENT_INDEX_MAX_BYTES <= 500 * 1024);
         assert!(GEO_INDEX_MAX_BYTES <= 50 * 1024);
         assert!(ID_BUCKET_MAX_BYTES <= 1024 * 1024);

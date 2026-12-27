@@ -286,7 +286,8 @@ function syncWasmStationImportance(
   importance: Record<string, WasmStationImportanceEntry>,
   loadedAt: number,
 ): void {
-  if (wasmImportanceSyncedAt === loadedAt) {
+  // Skip memoizing loadedAt === 0 (absent/invalid sidecar fallback).
+  if (loadedAt > 0 && wasmImportanceSyncedAt === loadedAt) {
     return;
   }
   evaluator.setStationImportance(importance);
