@@ -269,6 +269,33 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360)', () 
           epochOneEtags.get(ep.name),
         );
       }
+
+      // Without WAITGRADE_FIXTURE_SNAPSHOTS=1, missing feedStops must NOT read stations/*.json or trips/*.json
+      requestedJsonKeys.length = 0;
+      const baseIndex = makeIndex('2026-12-10T00:00:00.000Z');
+      storageState.index = {
+        ...baseIndex,
+        stations: baseIndex.stations.map(({feedStops: _, ...rest}) => rest),
+      };
+      const noFeedStopStation = await stationApi.GET({
+        request: new Request(`https://waitgrade.org/api/v1/station/${ORIG_ID}`),
+        params: {stationSlug: ORIG_ID},
+        url: new URL(`https://waitgrade.org/api/v1/station/${ORIG_ID}`),
+      } as never);
+      expect(noFeedStopStation.status).toBe(404);
+      const noFeedStopTrip = await tripApi.GET({
+        request: new Request(
+          `https://waitgrade.org/api/v1/trip/${ORIG_ID}/${DEST_ID}`,
+        ),
+        params: {originSlug: ORIG_ID, destSlug: DEST_ID},
+        url: new URL(`https://waitgrade.org/api/v1/trip/${ORIG_ID}/${DEST_ID}`),
+      } as never);
+      expect(noFeedStopTrip.status).toBe(404);
+      expect(
+        requestedJsonKeys.filter(
+          (k) => k.startsWith('stations/') || k.startsWith('trips/'),
+        ),
+      ).toEqual([]);
     } finally {
       spy.mockRestore();
       storageState.index = null;

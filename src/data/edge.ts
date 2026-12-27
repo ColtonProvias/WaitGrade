@@ -18,6 +18,8 @@ import {
 } from '../core/wasm-evaluator.js';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
 import {
+  isFixtureSnapshotsEnabled,
+  loadEdgeJson,
   resolveEdgeAgencyId,
   resolveEdgeStationContext,
   resolveEdgeStationPair,
@@ -136,12 +138,20 @@ export async function resolveOrEvaluateTripEdge(
   }
   const {origSt, destSt, feedGraph, feedMeta, transferRegions} = ctx;
 
-  if (
-    !isValidSlug(origSt.slug) ||
-    !isValidSlug(destSt.slug) ||
-    !origSt.feedStops ||
-    !destSt.feedStops
-  ) {
+  if (!origSt.feedStops || !destSt.feedStops) {
+    if (
+      isFixtureSnapshotsEnabled() &&
+      isValidSlug(origSt.slug) &&
+      isValidSlug(destSt.slug)
+    ) {
+      return loadEdgeJson<TripSnapshot>(
+        request,
+        `trips/${origSt.slug}__${destSt.slug}.json`,
+      );
+    }
+    return null;
+  }
+  if (!isValidSlug(origSt.slug) || !isValidSlug(destSt.slug)) {
     return null;
   }
 
@@ -365,7 +375,16 @@ export async function resolveOrEvaluateStationEdge(
   }
   const {station: st, loadedAt, importance} = ctx;
 
-  if (!isCanonicalEntityId(st.slug) || !st.feedStops) {
+  if (!st.feedStops) {
+    if (isFixtureSnapshotsEnabled() && isValidSlug(st.slug)) {
+      return loadEdgeJson<StationHubSnapshot>(
+        request,
+        `stations/${st.slug}.json`,
+      );
+    }
+    return null;
+  }
+  if (!isCanonicalEntityId(st.slug)) {
     return null;
   }
 

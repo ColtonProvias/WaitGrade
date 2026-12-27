@@ -52,6 +52,7 @@ import {
 import {
   ISOLATE_TTL_MS,
   createSingletonLoader,
+  isFixtureSnapshotsEnabled,
   loadEdgeBytes,
   loadEdgeJson,
   validateJson,
@@ -59,6 +60,7 @@ import {
 
 export {
   ISOLATE_TTL_MS,
+  isFixtureSnapshotsEnabled,
   loadEdgeBytes,
   loadEdgeJson,
   loadEdgeEntityIndex,
