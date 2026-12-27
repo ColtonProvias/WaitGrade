@@ -20,6 +20,7 @@ import {
 import {isCanonicalEntityId} from '../core/ids.js';
 import {
   loadEdgeClientIndex,
+  type EdgeMeta,
   loadEdgeMeta,
   loadEdgeMetaWithTime,
   resetEdgeIdLookupCache,
@@ -57,6 +58,7 @@ export {
   loadEdgeGeoRegionStops,
   loadEdgeIndex,
   loadEdgeClientIndex,
+  type EdgeMeta,
   loadEdgeMeta,
   loadEdgeMetaWithTime,
   resetEdgeIdLookupCache,

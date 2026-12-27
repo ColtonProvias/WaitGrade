@@ -50,17 +50,11 @@ import type {
   TripRequest as WasmTripRequest,
 } from './generated/wasm-requests.js';
 
-/** Origin or destination stop IDs belonging to one agency feed for multi-hop routing. */
-
 /** Input parameters for cross-agency multi-hop evaluation via WASM Range-RAPTOR. */
 export type {MultihopTripRequest};
 
-/** Feed entry passed to `WasmShardEvaluator.evaluateTrip`. */
-
 /** Request payload for `WasmShardEvaluator.evaluateTrip`. */
 export type {WasmTripRequest};
-
-/** Feed entry passed to `WasmShardEvaluator.evaluateStationHub`. */
 
 /** Importance metadata for destination ranking in station hub synthesis. */
 export type {WasmStationImportanceEntry};
