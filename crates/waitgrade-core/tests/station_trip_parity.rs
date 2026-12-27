@@ -118,6 +118,7 @@ fn build_shard(
         weekday: wd_trips,
         saturday: sat_trips,
         sunday: sun_trips,
+        transfers: Vec::new(),
     };
     LoadedShard::from_json_shard(&raw).expect("valid synthetic shard")
 }

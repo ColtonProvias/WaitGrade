@@ -9,6 +9,7 @@ use crate::raptor_offers::{
     finalize_round_offers, unpack_traces, EvalCandidate, OfferNode, OfferRef, TransferStepInfo,
     TripUid, UnpackedTrace,
 };
+use crate::raptor_transfers::{populate_node_transfers, SameStopTransferRule};
 use crate::service_lines::normalized_service_from_record;
 use crate::shard_eval::evaluate_leg_direct_grade;
 use crate::shard_io::{
@@ -20,7 +21,7 @@ use crate::transfer_policy::{
     compute_transfer_edge_penalty_tenths, day_kind_for_offset, effective_board_buffer_min,
     missed_connection_risk_tenths, progressive_hop_penalty_tenths,
     should_suppress_transfers_for_direct_dominance, tier_day_horizon, tier_max_transfers,
-    walk_eligible, ServiceClass, TransferEdgePenaltyInput,
+    ServiceClass, TransferEdgePenaltyInput,
 };
 use crate::types::{
     DefaultServiceClass, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
@@ -38,17 +39,17 @@ pub struct MultihopEndpoint<'a> {
 const NO_WALK_EDGE_IDX: u32 = u32::MAX;
 
 #[derive(Clone)]
-struct NodeWalkEdge {
-    target: usize,
-    walk_min: u8,
-    kind: TransferKind,
-    is_cross_feed: bool,
-    label: Option<String>,
-    transfer_type: u8,
-    guaranteed: bool,
+pub(crate) struct NodeWalkEdge {
+    pub(crate) target: usize,
+    pub(crate) walk_min: u8,
+    pub(crate) kind: TransferKind,
+    pub(crate) is_cross_feed: bool,
+    pub(crate) label: Option<String>,
+    pub(crate) transfer_type: u8,
+    pub(crate) guaranteed: bool,
 }
 
-struct NodeInfo {
+pub(crate) struct NodeInfo {
     shard_idx: usize,
     local_stop_idx: usize,
     lat: f64,
@@ -56,8 +57,9 @@ struct NodeInfo {
     hub_pen: u8,
     is_origin: bool,
     is_dest: bool,
-    walk_edges: Vec<NodeWalkEdge>,
-    rev_walk_sources: Vec<usize>,
+    pub(crate) same_stop: SameStopTransferRule,
+    pub(crate) walk_edges: Vec<NodeWalkEdge>,
+    pub(crate) rev_walk_sources: Vec<usize>,
 }
 
 struct PatMeta {
@@ -67,9 +69,9 @@ struct PatMeta {
     flags: Vec<u8>,
 }
 
-struct ShardPrecomp<'a> {
-    shard: &'a LoadedShard,
-    node_offset: usize,
+pub(crate) struct ShardPrecomp<'a> {
+    pub(crate) shard: &'a LoadedShard,
+    pub(crate) node_offset: usize,
     route_classes: Vec<ServiceClass>,
     route_modes: Vec<ModeCode>,
 }
@@ -93,7 +95,7 @@ struct DayOutcome {
     kept_traces: Vec<UnpackedTrace>,
 }
 
-fn capnp_str(res: capnp::Result<capnp::text::Reader<'_>>) -> &str {
+pub(crate) fn capnp_str(res: capnp::Result<capnp::text::Reader<'_>>) -> &str {
     crate::capnp_text::text_or_none(res).unwrap_or("")
 }
 
@@ -532,7 +534,7 @@ fn evaluate_multihop_day(
                 continue;
             }
             last_drop = pos;
-            penultimate_board_mask[u] |= allow_xfers;
+            penultimate_board_mask[u] |= allow_xfers && !nodes[u].same_stop.blocked;
             for we in &nodes[u].walk_edges {
                 if !nodes[we.target].is_dest && (we.is_cross_feed || allow_xfers) {
                     penultimate_board_mask[we.target] = true;
@@ -582,7 +584,9 @@ fn evaluate_multihop_day(
                 continue;
             }
             let allow_xfers = shards[nodes[node].shard_idx].shard.allow_transfers;
-            node_has_prev_or_walk[node] = (allow_xfers && !offers_by_round[r - 1][node].is_empty())
+            node_has_prev_or_walk[node] = (allow_xfers
+                && !nodes[node].same_stop.blocked
+                && !offers_by_round[r - 1][node].is_empty())
                 || nodes[node].walk_edges.iter().any(|we| {
                     !nodes[we.target].is_dest
                         && (we.is_cross_feed || allow_xfers)
@@ -877,14 +881,15 @@ fn evaluate_multihop_day(
                                     }
                                 };
 
-                            if sp.shard.allow_transfers {
+                            let ss = nodes[node].same_stop;
+                            if sp.shard.allow_transfers && !ss.blocked {
                                 eval_target(
                                     node,
-                                    0,
+                                    ss.walk_min,
                                     TransferKind::InStation,
                                     false,
-                                    0,
-                                    false,
+                                    ss.transfer_type,
+                                    ss.guaranteed,
                                     NO_WALK_EDGE_IDX,
                                 );
                             }
@@ -1111,6 +1116,7 @@ pub fn evaluate_multihop_trip_with_graphs(
                     hub_pen,
                     is_origin: false,
                     is_dest: false,
+                    same_stop: SameStopTransferRule::default(),
                     walk_edges: Vec::new(),
                     rev_walk_sources: Vec::new(),
                 });
@@ -1187,74 +1193,13 @@ pub fn evaluate_multihop_trip_with_graphs(
     let max_rounds = max_transfers + 1;
     let day_horizon = tier_day_horizon(tier);
 
-    // Populate walk edges filtered by tier eligibility cap directly from `&[&LoadedTransferGraph]`
-    for (s_idx, sp_u) in shard_precomps.iter().enumerate() {
-        let active_graphs: Vec<&LoadedTransferGraph> = transfer_graphs
-            .iter()
-            .copied()
-            .filter(|tg| tg.connected_feeds(&sp_u.shard.feed_id).is_some())
-            .collect();
-        if active_graphs.is_empty() {
-            continue;
-        }
-        let multi_graph = active_graphs.len() > 1;
-        sp_u.shard.with_view(|view| {
-            let n_stops = view.num_stops();
-            for st_i in 0..n_stops {
-                let stop_id_u = capnp_str(view.stop(st_i).get_id());
-                let u = sp_u.node_offset + st_i;
-                let mut built = Vec::new();
-                for tg in &active_graphs {
-                    for e in tg.edges_from(&sp_u.shard.feed_id, stop_id_u) {
-                        if e.transfer_type == 3 || !walk_eligible(e.kind, e.walk_min, tier) {
-                            continue;
-                        }
-                        let Some(&to_sidx) = feed_to_sidx.get(e.to_feed.as_str()) else {
-                            continue;
-                        };
-                        let sp_v = &shard_precomps[to_sidx];
-                        let Some(&v_local) = sp_v.shard.derived.stop_idx_by_id.get(&e.to_stop_id)
-                        else {
-                            continue;
-                        };
-                        let v = sp_v.node_offset + v_local;
-                        if v == u {
-                            continue;
-                        }
-                        built.push(NodeWalkEdge {
-                            target: v,
-                            walk_min: e.walk_min,
-                            kind: e.kind,
-                            is_cross_feed: s_idx != to_sidx,
-                            label: e.label.clone(),
-                            transfer_type: e.transfer_type,
-                            guaranteed: e.guaranteed,
-                        });
-                    }
-                }
-                if built.is_empty() {
-                    continue;
-                }
-                built.sort_by_key(|a| (a.walk_min, a.target));
-                if multi_graph {
-                    built.dedup_by(|a, b| {
-                        a.target == b.target
-                            && a.walk_min == b.walk_min
-                            && a.kind == b.kind
-                            && a.transfer_type == b.transfer_type
-                            && a.guaranteed == b.guaranteed
-                    });
-                }
-                nodes[u].walk_edges = built;
-            }
-        });
-    }
-    for u in 0..nodes.len() {
-        let targets: Vec<usize> = nodes[u].walk_edges.iter().map(|we| we.target).collect();
-        for v in targets {
-            nodes[v].rev_walk_sources.push(u);
-        }
-    }
+    populate_node_transfers(
+        &shard_precomps,
+        transfer_graphs,
+        &feed_to_sidx,
+        tier,
+        &mut nodes,
+    );
 
     let mut best_walk_by_target: HashMap<usize, (usize, u32, NodeWalkEdge)> = HashMap::new();
     for &o in &orig_nodes {

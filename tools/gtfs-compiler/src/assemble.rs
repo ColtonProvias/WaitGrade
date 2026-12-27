@@ -3976,6 +3976,7 @@ mod tests {
             weekday: make_trips(1, 10),
             saturday: make_trips(0, 32),
             sunday: make_trips(0, 28),
+            transfers: Vec::new(),
         };
 
         let load_index =

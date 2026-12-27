@@ -180,6 +180,7 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         weekday: metro_wd,
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
 
     // Commuter: Grade F (every 60m 06:00-22:00 in both directions, Regional ~30km)
@@ -267,6 +268,7 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         weekday: commuter_wd,
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
 
     fs::write(

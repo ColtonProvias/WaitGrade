@@ -86,6 +86,7 @@ fn minimal_valid_shard_bytes() -> Vec<u8> {
         }],
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     write_shard_capnp(&shard).expect("serialize minimal valid shard")
 }

@@ -136,6 +136,7 @@ fn write_shard(
             .collect(),
         saturday: vec![],
         sunday: vec![],
+        transfers: Vec::new(),
     };
     let bytes = write_shard_capnp(&shard).unwrap();
     fs::write(dir.join(format!("{feed_id}.schedule.capnp.bin")), bytes).unwrap();

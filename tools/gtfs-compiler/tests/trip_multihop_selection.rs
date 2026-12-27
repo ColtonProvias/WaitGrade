@@ -129,6 +129,7 @@ fn write_feed_a(dir: &Path) {
         weekday,
         saturday: vec![],
         sunday: vec![],
+        transfers: Vec::new(),
     };
     let bytes = write_shard_capnp(&shard).unwrap();
     fs::write(dir.join("feed-a.schedule.capnp.bin"), bytes).unwrap();
@@ -173,6 +174,7 @@ fn write_feed_b(dir: &Path) {
         weekday,
         saturday: vec![],
         sunday: vec![],
+        transfers: Vec::new(),
     };
     let bytes = write_shard_capnp(&shard).unwrap();
     fs::write(dir.join("feed-b.schedule.capnp.bin"), bytes).unwrap();

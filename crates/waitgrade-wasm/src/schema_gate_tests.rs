@@ -81,6 +81,7 @@ pub(super) fn make_synthetic_shard(feed_id: &str, extra_stops: usize) -> LoadedS
         }],
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     LoadedShard::from_json_shard(&shard).expect("build synthetic LoadedShard")
 }

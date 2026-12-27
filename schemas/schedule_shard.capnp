@@ -73,6 +73,13 @@ enum TransferClass {
   reservedIntercity @2;
 }
 
+struct FeedTransferRule {
+  fromStopId @0 :Text;
+  toStopId @1 :Text;
+  transferType @2 :UInt8;
+  walkMin @3 :UInt8;
+}
+
 struct FeedScheduleShard {
   schemaVersion @0 :UInt16;
   feedId @1 :Text;
@@ -95,6 +102,7 @@ struct FeedScheduleShard {
   calendarEndDate @18 :Text;
   transferClass @19 :TransferClass;
   minGuaranteedConnMin @20 :UInt16;
+  transfers @21 :List(FeedTransferRule);
 }
 
 enum TransferKind {
