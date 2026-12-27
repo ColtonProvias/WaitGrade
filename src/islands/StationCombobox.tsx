@@ -154,7 +154,7 @@ export function StationCombobox({
     <div
       ref={wrapRef}
       class={`lookup-field${compactCls}`}
-      onBlur={(e) => {
+      onFocusOut={(e) => {
         const related = e.relatedTarget as Node | null;
         if (wrapRef.current && related && !wrapRef.current.contains(related)) {
           onBlurOutside();
