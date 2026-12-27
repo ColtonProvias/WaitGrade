@@ -8,7 +8,7 @@ use waitgrade_core::registry_io::{
     read_registry_capnp_with_version, EntityKind, RegistryEntryRecord, REGISTRY_SCHEMA_VERSION,
 };
 use waitgrade_core::schedule_shard_capnp::{feed_schedule_shard, transfer_graph};
-use waitgrade_core::shard_io::{LoadedShard, SHARD_SCHEMA_VERSION};
+use waitgrade_core::shard_io::{LoadedShard, ShardLoadError, SHARD_SCHEMA_VERSION};
 use waitgrade_core::transfer_graph_io::{
     read_transfer_graph_capnp, LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION,
 };
@@ -323,4 +323,70 @@ fn validates_message_size_and_monotonic_reader_options() {
     // Ensure registry entry type import stays exercised for completeness.
     let _ = std::mem::size_of::<RegistryEntryRecord>();
     let _ = EntityKind::Station;
+}
+
+#[test]
+fn returns_typed_shard_load_errors_for_mismatch_and_invalid_inputs() {
+    // Mismatched schemaVersion for shard
+    let mut shard_msg = capnp::message::Builder::new_default();
+    shard_msg
+        .init_root::<feed_schedule_shard::Builder<'_>>()
+        .set_schema_version(SHARD_SCHEMA_VERSION + 1);
+    let shard_bad_ver = serialize::write_message_to_words(&shard_msg);
+    let shard_err = LoadedShard::from_bytes(&shard_bad_ver).err().unwrap();
+    assert_eq!(
+        shard_err,
+        ShardLoadError::SchemaMismatch {
+            found: SHARD_SCHEMA_VERSION + 1,
+            expected: SHARD_SCHEMA_VERSION,
+        }
+    );
+    assert_eq!(
+        shard_err.to_string(),
+        format!(
+            "unsupported schemaVersion {} (expected {SHARD_SCHEMA_VERSION})",
+            SHARD_SCHEMA_VERSION + 1
+        )
+    );
+    assert_eq!(String::from(shard_err.clone()), shard_err.to_string());
+
+    // Mismatched schemaVersion for transfer graph
+    let mut tg_msg = capnp::message::Builder::new_default();
+    tg_msg
+        .init_root::<transfer_graph::Builder<'_>>()
+        .set_schema_version(TRANSFER_GRAPH_SCHEMA_VERSION + 1);
+    let tg_bad_ver = serialize::write_message_to_words(&tg_msg);
+    let tg_err = LoadedTransferGraph::from_bytes(&tg_bad_ver).err().unwrap();
+    assert_eq!(
+        tg_err,
+        ShardLoadError::SchemaMismatch {
+            found: TRANSFER_GRAPH_SCHEMA_VERSION + 1,
+            expected: TRANSFER_GRAPH_SCHEMA_VERSION,
+        }
+    );
+    assert_eq!(
+        read_transfer_graph_capnp(&tg_bad_ver).err().unwrap(),
+        tg_err
+    );
+
+    // Unaligned and corrupt payloads return ShardLoadError::Invalid
+    for bad in [&[1u8, 2, 3][..], &[0xffu8; 16][..], &[][..]] {
+        assert!(matches!(
+            LoadedShard::from_bytes(bad),
+            Err(ShardLoadError::Invalid(_))
+        ));
+        assert!(matches!(
+            LoadedTransferGraph::from_bytes(bad),
+            Err(ShardLoadError::Invalid(_))
+        ));
+        assert!(matches!(
+            read_transfer_graph_capnp(bad),
+            Err(ShardLoadError::Invalid(_))
+        ));
+    }
+
+    // String <-> ShardLoadError round-trip
+    let from_str = ShardLoadError::from("boom".to_string());
+    assert_eq!(from_str, ShardLoadError::Invalid("boom".to_string()));
+    assert_eq!(String::from(from_str), "boom");
 }

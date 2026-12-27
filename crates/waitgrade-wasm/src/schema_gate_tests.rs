@@ -6,7 +6,7 @@ use waitgrade_core::types::{
     ModeCode, ServiceDates,
 };
 
-fn make_synthetic_shard(feed_id: &str, extra_stops: usize) -> LoadedShard {
+pub(super) fn make_synthetic_shard(feed_id: &str, extra_stops: usize) -> LoadedShard {
     let mut stops = Vec::with_capacity(2 + extra_stops);
     stops.push(FeedStopRecord {
         id: "S0".to_string(),
@@ -302,7 +302,7 @@ fn ffi_shard_cache_budget_and_regional_transfer_exports_work() {
     );
 }
 
-fn read_result_string() -> String {
+pub(super) fn read_result_string() -> String {
     unsafe {
         let ptr = result_ptr();
         let len = result_len();
@@ -323,11 +323,47 @@ fn supported_schema_version_exports_match_core_constants() {
     );
 }
 
-fn patch_root_schema_version(mut bytes: Vec<u8>, expected: u16, new_version: u16) -> Vec<u8> {
-    let ptr = u32::from_le_bytes(bytes[8..12].try_into().expect("root ptr lo"));
-    assert_eq!(ptr & 3, 0, "expected struct pointer");
-    let offset_words = (ptr as i32 >> 2) as isize;
-    let data_start = (16isize + offset_words * 8) as usize;
+pub(super) fn patch_root_schema_version(
+    mut bytes: Vec<u8>,
+    expected: u16,
+    new_version: u16,
+) -> Vec<u8> {
+    let seg_count = u32::from_le_bytes(bytes[0..4].try_into().expect("seg count")) as usize + 1;
+    let seg_table_bytes = (4 + seg_count * 4).div_ceil(8) * 8;
+    let mut seg_starts = Vec::with_capacity(seg_count);
+    let mut cursor = seg_table_bytes;
+    for i in 0..seg_count {
+        seg_starts.push(cursor);
+        let sz_off = 4 + i * 4;
+        let words = u32::from_le_bytes(bytes[sz_off..sz_off + 4].try_into().expect("seg len"));
+        cursor += words as usize * 8;
+    }
+    let root_off = seg_starts[0];
+    let lo = u32::from_le_bytes(
+        bytes[root_off..root_off + 4]
+            .try_into()
+            .expect("root ptr lo"),
+    );
+    let data_start = match lo & 3 {
+        0 => {
+            let offset_words = (lo as i32 >> 2) as isize;
+            (root_off as isize + 8 + offset_words * 8) as usize
+        }
+        2 => {
+            let target_seg = u32::from_le_bytes(
+                bytes[root_off + 4..root_off + 8]
+                    .try_into()
+                    .expect("far seg"),
+            ) as usize;
+            let target_word = (lo >> 3) as usize;
+            let landing = seg_starts[target_seg] + target_word * 8;
+            let lp_lo = u32::from_le_bytes(bytes[landing..landing + 4].try_into().expect("lp lo"));
+            assert_eq!(lp_lo & 3, 0, "expected struct pointer at far landing pad");
+            let offset_words = (lp_lo as i32 >> 2) as isize;
+            (landing as isize + 8 + offset_words * 8) as usize
+        }
+        other => panic!("unexpected root pointer tag {other}"),
+    };
     let current = u16::from_le_bytes(bytes[data_start..data_start + 2].try_into().expect("ver"));
     assert_eq!(current, expected, "unexpected baseline schemaVersion");
     bytes[data_start..data_start + 2].copy_from_slice(&new_version.to_le_bytes());

@@ -7,7 +7,7 @@ use capnp::{message, serialize};
 use waitgrade_core::schedule_shard_capnp::feed_schedule_shard;
 use waitgrade_core::shard_eval::evaluate_pair_from_shard;
 use waitgrade_core::shard_io::{
-    read_shard_capnp, write_shard_capnp, DayKind, LoadedShard, SHARD_SCHEMA_VERSION,
+    read_shard_capnp, write_shard_capnp, DayKind, LoadedShard, ShardLoadError, SHARD_SCHEMA_VERSION,
 };
 use waitgrade_core::transfer_policy::default_transfer_class;
 use waitgrade_core::types::{
@@ -107,7 +107,13 @@ fn rejects_shards_from_older_schema_versions() {
         let err = LoadedShard::from_bytes(&bytes)
             .err()
             .expect("older shard must be rejected");
-        assert_eq!(err, format!("unsupported shard schemaVersion {version}"));
+        assert_eq!(
+            err,
+            ShardLoadError::SchemaMismatch {
+                found: version,
+                expected: SHARD_SCHEMA_VERSION,
+            }
+        );
     }
 }
 
