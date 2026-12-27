@@ -30,6 +30,7 @@ export type VerifyBuildOutputResult = VerifyBuildDataResult;
 interface WorkerConfigPayload {
   readonly name?: string;
   readonly workersDev?: boolean;
+  readonly previewUrls?: boolean;
   readonly cache?: {readonly enabled?: boolean};
   readonly observability?: {
     readonly enabled?: boolean;
@@ -103,8 +104,11 @@ function verifyWorkerConfig(
   if (wc.name !== 'waitgrade-web') {
     throw new Error(`Expected worker name waitgrade-web in ${workerCfgPath}`);
   }
-  if (wc.workersDev !== true) {
-    throw new Error(`Expected workersDev === true in ${workerCfgPath}`);
+  if (wc.workersDev !== false) {
+    throw new Error(`Expected workersDev === false in ${workerCfgPath}`);
+  }
+  if (wc.previewUrls !== false) {
+    throw new Error(`Expected previewUrls === false in ${workerCfgPath}`);
   }
   if (wc.cache?.enabled !== true) {
     throw new Error(`Expected cache.enabled === true in ${workerCfgPath}`);

@@ -1,7 +1,6 @@
 /**
  * Resolves the live snapshot manifest URL and SHA-256 digest for CI caching.
- * Checks https://waitgrade.org first, falls back to the configured workers.dev
- * origin, and emits `seed` when neither endpoint serves a valid manifest.
+ * Checks https://waitgrade.org and emits `seed` when unavailable.
  */
 
 import crypto from 'node:crypto';
@@ -12,10 +11,6 @@ import {pathToFileURL} from 'node:url';
 /** Production primary data base URL. */
 export const PRIMARY_DATA_URL = 'https://waitgrade.org/data/v1';
 
-/** Default workers.dev origin when WORKERS_DEV_URL is unset. */
-export const DEFAULT_WORKERS_DEV_URL =
-  'https://waitgrade-web.cj-77a.workers.dev';
-
 /** Resolved manifest metadata passed to downstream CI steps. */
 export interface ResolvedLiveManifest {
   readonly sha: string;
@@ -25,7 +20,6 @@ export interface ResolvedLiveManifest {
 /** Injectable options for {@link resolveLiveManifest}. */
 export interface ResolveLiveManifestOptions {
   readonly primaryDataUrl?: string;
-  readonly workersDevUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }
 
@@ -70,7 +64,7 @@ async function fetchManifestBytes(
 
 /**
  * Fetches the live snapshot manifest and computes its SHA-256 hex digest.
- * Falls back to `seed` with the workers.dev data URL if unavailable.
+ * Falls back to `seed` with the primary data URL if unavailable.
  */
 export async function resolveLiveManifest(
   opts: ResolveLiveManifestOptions = {},
@@ -79,10 +73,6 @@ export async function resolveLiveManifest(
   const primaryDataUrl = stripTrailingSlash(
     opts.primaryDataUrl ?? PRIMARY_DATA_URL,
   );
-  const workersDevBase = stripTrailingSlash(
-    opts.workersDevUrl ?? DEFAULT_WORKERS_DEV_URL,
-  );
-  const fallbackDataUrl = `${workersDevBase}/data/v1`;
 
   const primaryBytes = await fetchManifestBytes(
     `${primaryDataUrl}/manifest.json`,
@@ -93,16 +83,7 @@ export async function resolveLiveManifest(
     return {sha, dataUrl: primaryDataUrl};
   }
 
-  const fallbackBytes = await fetchManifestBytes(
-    `${fallbackDataUrl}/manifest.json`,
-    fetchImpl,
-  );
-  if (fallbackBytes !== undefined) {
-    const sha = crypto.createHash('sha256').update(fallbackBytes).digest('hex');
-    return {sha, dataUrl: fallbackDataUrl};
-  }
-
-  return {sha: 'seed', dataUrl: fallbackDataUrl};
+  return {sha: 'seed', dataUrl: primaryDataUrl};
 }
 
 function writeGithubOutput(result: ResolvedLiveManifest): void {
@@ -116,12 +97,7 @@ function writeGithubOutput(result: ResolvedLiveManifest): void {
 }
 
 async function main(): Promise<void> {
-  const workersDevUrl =
-    process.env.WORKERS_DEV_URL !== undefined &&
-    process.env.WORKERS_DEV_URL.length > 0
-      ? process.env.WORKERS_DEV_URL
-      : DEFAULT_WORKERS_DEV_URL;
-  const result = await resolveLiveManifest({workersDevUrl});
+  const result = await resolveLiveManifest();
   writeGithubOutput(result);
   console.log(
     `Resolved live manifest: sha=${result.sha} data_url=${result.dataUrl}`,

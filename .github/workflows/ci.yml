@@ -101,8 +101,6 @@ jobs:
       - name: Resolve live snapshot manifest digest
         if: github.event_name != 'pull_request'
         id: live_manifest
-        env:
-          WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: npm run ci:live-manifest
 
       - name: Cache public/data/v1 snapshots
@@ -120,7 +118,6 @@ jobs:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
           LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
         run: |
           npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
@@ -444,6 +441,4 @@ jobs:
         run: npm run purge:cache
 
       - name: Smoke-check live production endpoints
-        env:
-          WORKERS_DEV_URL: ${{ vars.WORKERS_DEV_URL || 'https://waitgrade-web.cj-77a.workers.dev' }}
         run: npm run smoke:live -- --mode full

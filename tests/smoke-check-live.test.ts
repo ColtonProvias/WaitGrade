@@ -81,6 +81,12 @@ function makeFullMockFetch(baseUrl: string): typeof fetch {
 }
 
 describe('parseSmokeCheckArgs', () => {
+  it('uses rate-limit-safe retry defaults when omitted', () => {
+    const opts = parseSmokeCheckArgs([], {});
+    expect(opts.primaryRetries).toBe(6);
+    expect(opts.primaryDelayMs).toBe(11000);
+  });
+
   it('parses refresh mode and material-changes env flag', () => {
     const opts = parseSmokeCheckArgs(
       [
@@ -93,12 +99,10 @@ describe('parseSmokeCheckArgs', () => {
       ],
       {
         MATERIAL_CHANGES: 'true',
-        WORKERS_DEV_URL: 'https://preview.workers.dev/',
       },
     );
     expect(opts.mode).toBe('refresh');
     expect(opts.materialChanges).toBe(true);
-    expect(opts.workersDevUrl).toBe('https://preview.workers.dev');
     expect(opts.primaryRetries).toBe(2);
     expect(opts.primaryDelayMs).toBe(0);
   });
@@ -119,6 +123,51 @@ describe('checkFullEndpoints', () => {
         log: () => {},
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it('accepts 307 trailing-slash redirect to 200 on apex non-root path', async () => {
+    const baseFetch = makeFullMockFetch(PRIMARY_BASE_URL);
+    await expect(
+      checkFullEndpoints(PRIMARY_BASE_URL, 'agencies.json', {
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          if (
+            url === 'https://waitgrade.org/agencies' &&
+            init?.redirect === 'manual'
+          ) {
+            return redirectRes('/agencies/', 307);
+          }
+          if (url === 'https://waitgrade.org/agencies/') {
+            return new Response('ok', {status: 200});
+          }
+          return baseFetch(input, init);
+        },
+        readFileSync: () => JSON.stringify({feeds: [{}, {}]}),
+        log: () => {},
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('rejects 301 redirect on apex non-root path', async () => {
+    const baseFetch = makeFullMockFetch(PRIMARY_BASE_URL);
+    await expect(
+      checkFullEndpoints(PRIMARY_BASE_URL, 'agencies.json', {
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          if (
+            url === 'https://waitgrade.org/agencies' &&
+            init?.redirect === 'manual'
+          ) {
+            return redirectRes('https://waitgrade.org/agencies/', 301);
+          }
+          return baseFetch(input, init);
+        },
+        readFileSync: () => JSON.stringify({feeds: [{}, {}]}),
+        log: () => {},
+      }),
+    ).rejects.toThrow(
+      /Expected 200 on apex\/agencies \(got 301, location: https:\/\/waitgrade\.org\/agencies\/\)/,
+    );
   });
 
   it('fails if metro station lacks a branded line color', async () => {
@@ -170,30 +219,27 @@ describe('checkRefreshEndpoints', () => {
 });
 
 describe('runSmokeChecks', () => {
-  it('falls back to workers.dev after primary retries are exhausted', async () => {
-    const fallbackUrl = 'https://fallback.workers.dev';
-    const fallbackFetch = makeFullMockFetch(fallbackUrl);
+  it('retries primary origin and succeeds on a later attempt', async () => {
+    const baseFetch = makeFullMockFetch(PRIMARY_BASE_URL);
     const sleeps: number[] = [];
+    let attempt = 0;
 
     const result = await runSmokeChecks(
       {
         mode: 'full',
         materialChanges: false,
         primaryBaseUrl: PRIMARY_BASE_URL,
-        workersDevUrl: fallbackUrl,
         agenciesJsonPath: 'agencies.json',
-        primaryRetries: 2,
+        primaryRetries: 3,
         primaryDelayMs: 5,
-        fallbackRetries: 2,
-        fallbackDelayMs: 10,
       },
       {
         fetchImpl: async (input, init) => {
-          const url = String(input);
-          if (url.includes('waitgrade.org')) {
+          if (attempt === 0) {
+            attempt++;
             return new Response('down', {status: 502});
           }
-          return fallbackFetch(input, init);
+          return baseFetch(input, init);
         },
         readFileSync: () => JSON.stringify({feeds: [{}, {}]}),
         sleep: async (ms) => {
@@ -204,8 +250,8 @@ describe('runSmokeChecks', () => {
       },
     );
 
-    expect(result).toEqual({ok: true, passedBaseUrl: fallbackUrl});
-    expect(sleeps).toEqual([5, 5]);
+    expect(result).toEqual({ok: true, passedBaseUrl: PRIMARY_BASE_URL});
+    expect(sleeps).toEqual([5]);
   });
 
   it('returns ok=false and attempts diagnostic health fetch on full failure', async () => {
@@ -215,12 +261,9 @@ describe('runSmokeChecks', () => {
         mode: 'full',
         materialChanges: false,
         primaryBaseUrl: PRIMARY_BASE_URL,
-        workersDevUrl: 'https://fallback.workers.dev',
         agenciesJsonPath: 'agencies.json',
         primaryRetries: 1,
         primaryDelayMs: 0,
-        fallbackRetries: 1,
-        fallbackDelayMs: 0,
       },
       {
         fetchImpl: async (input) => {
@@ -234,6 +277,6 @@ describe('runSmokeChecks', () => {
     );
 
     expect(result.ok).toBe(false);
-    expect(seen.at(-1)).toBe('https://fallback.workers.dev/api/v1/health');
+    expect(seen.at(-1)).toBe(`${PRIMARY_BASE_URL}/api/v1/health`);
   });
 });

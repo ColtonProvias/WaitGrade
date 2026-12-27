@@ -28,7 +28,8 @@ function makeValidWorkerDir(): string {
     'worker.config.json',
     JSON.stringify({
       name: 'waitgrade-web',
-      workersDev: true,
+      workersDev: false,
+      previewUrls: false,
       cache: {enabled: true},
       observability: {
         enabled: true,
@@ -198,6 +199,39 @@ describe('verifyBuildOutput', () => {
       feedCount: 1,
       lineReportCount: 1,
     });
+  });
+
+  it('rejects workersDev: true in worker.config.json', () => {
+    const workerDir = makeValidWorkerDir();
+    const cfgPath = path.join(workerDir, 'worker.config.json');
+    const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    wc.workersDev = true;
+    fs.writeFileSync(cfgPath, JSON.stringify(wc));
+    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
+      'Expected workersDev === false',
+    );
+  });
+
+  it('rejects omitted workersDev in worker.config.json', () => {
+    const workerDir = makeValidWorkerDir();
+    const cfgPath = path.join(workerDir, 'worker.config.json');
+    const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    delete wc.workersDev;
+    fs.writeFileSync(cfgPath, JSON.stringify(wc));
+    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
+      'Expected workersDev === false',
+    );
+  });
+
+  it('rejects previewUrls: true in worker.config.json', () => {
+    const workerDir = makeValidWorkerDir();
+    const cfgPath = path.join(workerDir, 'worker.config.json');
+    const wc = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    wc.previewUrls = true;
+    fs.writeFileSync(cfgPath, JSON.stringify(wc));
+    expect(() => verifyBuildOutput({workerDir, cfg: SAMPLE_CFG})).toThrow(
+      'Expected previewUrls === false',
+    );
   });
 
   it('rejects KV bindings in worker.config.json', () => {
