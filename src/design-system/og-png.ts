@@ -27,11 +27,7 @@ import {
 import {GRADE_META, baseGradeKey} from './tokens.js';
 
 export {OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH};
-export {
-  type FallbackOgKind,
-  getFallbackOgPng,
-  renderMissingOgPng,
-} from './og-fallback.js';
+export {getFallbackOgPng, renderMissingOgPng} from './og-fallback.js';
 
 function formatPlainAvgWait(hEff: number | null): string {
   if (hEff === null || !Number.isFinite(hEff) || hEff <= 0) {

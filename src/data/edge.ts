@@ -53,8 +53,6 @@ export {
 export {
   type EdgeFeedState,
   type EdgeFeedStateEntry,
-  type EdgeMeta,
-  type IdBucketFile,
   filterIndexedStationSlugs,
   hasEdgeSnapshotMeta,
   loadEdgeAgencies,
@@ -65,7 +63,6 @@ export {
   loadEdgeFeedState,
   loadEdgeGeoIndex,
   loadEdgeGeoRegionStops,
-  loadEdgeIdBucket,
   loadEdgeIndex,
   loadEdgeJson,
   loadEdgeMeta,

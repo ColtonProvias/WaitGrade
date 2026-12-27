@@ -977,9 +977,4 @@ export interface LocationPageSnapshot extends SpecVersioned {
   stations: ClientSiteStation[];
 }
 
-export type {
-  EntityIndex,
-  EntityIndexAgencyEntry,
-  EntityIndexLineEntry,
-  EntityIndexLocationEntry,
-} from './entity-types.js';
+export type {EntityIndex, EntityIndexLocationEntry} from './entity-types.js';
