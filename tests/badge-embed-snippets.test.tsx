@@ -45,6 +45,7 @@ function snippet(name: string): string {
 describe('BadgeEmbedSnippets', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.mocked(triggerFileDownload).mockClear();
   });
 
