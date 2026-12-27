@@ -39,9 +39,6 @@ export interface ParsedBadgeQuery {
   weSub: string | undefined;
 }
 
-/** Sans-serif font stack for badge grade letters. */
-export const SANS_FONT =
-  'Atkinson Hyperlegible Next, system-ui, -apple-system, sans-serif';
 /** Monospace font stack for badge day-type labels and sublabels. */
 export const MONO_FONT = 'Atkinson Hyperlegible Mono, ui-monospace, monospace';
 

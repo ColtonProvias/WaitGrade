@@ -59,7 +59,7 @@ strict editorial neutrality.
 | **`C`** (Solid) | `#e5a000` / `#0b0d10` (`~9.5:1`) | `#fffbeb` / `#92400e` (`~7.1:1`) / `#fde68a` | **`#b47800`** (`>= 3.4:1` graphical contrast) |
 | **`D`** (Limited) | `#b54700` / `#fff` | `#fff7ed` / `#9a3412` / `#fed7aa` | `#b54700` |
 | **`F`** (Infrequent) | `#c41e22` / `#fff` | `#fef2f2` / `#991b1b` / `#fecaca` | `#c41e22` |
-| **`—`** (No Service) | `HATCH_LIGHT_BG` / `#0f172a` | `#f8fafc` / `#334155` / `#cbd5e1` | `#64748b` |
+| **`—`** (No Service) | `var(--wg-none-hatch)` / `#0f172a` | `#f8fafc` / `#334155` / `#cbd5e1` | `#64748b` |
 
 ### 1.2 Stylelint, ESLint & Source-Order Rules (`src/styles/**/*.css`)
 

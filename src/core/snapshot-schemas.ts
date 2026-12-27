@@ -3,7 +3,11 @@ import type {EntityIndex, SiteIndex} from './types.js';
 
 const nonEmptyString = z.string().check(z.minLength(1));
 
-/** `zod/mini` schema for structured feed license metadata. */
+/**
+ * `zod/mini` schema for structured feed license metadata.
+ *
+ * @public
+ */
 export const feedLicenseSchema = z.object({
   name: nonEmptyString,
   url: z.string(),
@@ -42,13 +46,6 @@ export interface IdBucketFile {
   agencyAliases: Record<string, string>;
   lines: EntityIndex['lines'];
   lineAliases: Record<string, string>;
-}
-
-/** Snapshot publish manifest stored at `v1/manifest.json`. */
-export interface SnapshotManifest {
-  specVersion: string;
-  generatedAt: string;
-  files: Record<string, {sha256: string; bytes: number}>;
 }
 
 /** `zod/mini` schema for `v1/meta.json`. */

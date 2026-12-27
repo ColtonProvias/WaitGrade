@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "cloudflare.config.ts",
+    "scripts/build-geo-gazetteer.ts",
+    "scripts/generate-og-assets.ts",
+    "tests/visual/harness/main.tsx"
+  ],
+  "ignoreExportsUsedInFile": true,
+  "ignoreBinaries": ["cue", "ruff"],
+  "ignoreDependencies": ["axe-core", "wrangler"],
+  "ignoreIssues": {
+    "src/**/*.astro": ["types"]
+  },
+  "rules": {
+    "exports": "warn",
+    "types": "warn"
+  }
+}

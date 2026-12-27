@@ -27,63 +27,6 @@ export function getUnifiedOptionKey(opt: UnifiedLookupOption): string {
   return `pl:${p.region}:${p.kind}:${p.key}:${p.label}`;
 }
 
-/** Featured origin/destination example links shown when no graded trips are available. */
-export const HERO_EXAMPLES: ReadonlyArray<{
-  readonly label: string;
-  readonly originSlug: string;
-  readonly destSlug: string;
-  readonly wdGrade: DisplayGrade;
-  readonly weGrade: DisplayGrade;
-}> = [
-  {
-    label: 'NYC: Times Sq → Union Sq',
-    originSlug: 'usnyc-tsq',
-    destSlug: 'usnyc-usq',
-    wdGrade: 'A★',
-    weGrade: 'A★',
-  },
-  {
-    label: 'Chicago: Clark/Lake → Midway',
-    originSlug: 'uschi-clk',
-    destSlug: 'uschi-mdw',
-    wdGrade: 'B★',
-    weGrade: 'B★',
-  },
-  {
-    label: 'DC: Washington → Baltimore',
-    originSlug: 'uswas-was',
-    destSlug: 'usbal-bal',
-    wdGrade: 'C',
-    weGrade: 'D',
-  },
-  {
-    label: 'Bay Area: Embarcadero → Daly City',
-    originSlug: 'ussfo-embr',
-    destSlug: 'ussfo-daly',
-    wdGrade: 'B',
-    weGrade: 'F',
-  },
-];
-
-/** Featured postal-code example links shown in the Near Me surface. */
-export const NEAR_EXAMPLES: ReadonlyArray<{
-  readonly label: string;
-  readonly href: string;
-}> = [
-  {
-    label: 'SF Mission (94110)',
-    href: '/near?q=94110&region=bay-area&label=94110%20(Mission)',
-  },
-  {
-    label: 'Chicago Logan Sq (60647)',
-    href: '/near?q=60647&region=chicago&label=60647%20(Logan%20Sq)',
-  },
-  {
-    label: 'NYC Midtown (10001)',
-    href: '/near?q=10001&region=nyc&label=10001%20(Midtown)',
-  },
-];
-
 /** Formats a hyphenated feed identifier into a title-cased display name. */
 export function formatFallbackFeedName(feedId: string): string {
   return feedId
