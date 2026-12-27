@@ -274,13 +274,15 @@ export async function createLocalWasmContext(
     ): TripSnapshot | null => {
       const origSt = resolveStationInIndex(index, originSlug);
       const destSt = resolveStationInIndex(index, destSlug);
-      if (!origSt || !destSt || origSt.slug === destSt.slug) {
+      const origKey = origSt?.slug ?? originSlug.trim().toLowerCase();
+      const destKey = destSt?.slug ?? destSlug.trim().toLowerCase();
+      if (!origKey || !destKey || origKey === destKey) {
         return null;
       }
-      if (!origSt.feedStops || !destSt.feedStops) {
+      if (!origSt?.feedStops || !destSt?.feedStops) {
         if (process.env.WAITGRADE_FIXTURE_SNAPSHOTS === '1') {
           return readJsonWithWarn<TripSnapshot>(
-            join(absDir, 'trips', `${origSt.slug}__${destSt.slug}.json`),
+            join(absDir, 'trips', `${origKey}__${destKey}.json`),
           );
         }
         return null;
