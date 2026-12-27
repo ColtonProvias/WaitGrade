@@ -27,15 +27,16 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 function mergeDeduplicatedStations(
   lists: ReadonlyArray<readonly ClientSiteStation[]>,
 ): ClientSiteStation[] {
-  const bySlug = new Map<string, ClientSiteStation>();
+  const byStationId = new Map<string, ClientSiteStation>();
   for (const list of lists) {
     for (const st of list) {
-      if (!bySlug.has(st.slug)) {
-        bySlug.set(st.slug, st);
+      const stationId = st.id ?? st.slug;
+      if (!byStationId.has(stationId)) {
+        byStationId.set(stationId, st);
       }
     }
   }
-  return Array.from(bySlug.values());
+  return Array.from(byStationId.values());
 }
 
 async function scanRegionalShardsBounded(

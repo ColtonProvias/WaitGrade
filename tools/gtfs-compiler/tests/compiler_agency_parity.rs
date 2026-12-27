@@ -358,10 +358,14 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         .iter()
         .find(|f| f["id"] == "commuter")
         .expect("commuter in agencies.json");
+    let commuter_eid = commuter_dir["entityId"]
+        .as_str()
+        .expect("commuter entityId");
     let commuter_rep: Value = serde_json::from_slice(
-        &fs::read(compile_out.join("agencies/commuter.json")).expect("read agencies/commuter.json"),
+        &fs::read(compile_out.join(format!("agencies/{commuter_eid}.json")))
+            .expect("read commuter agency report"),
     )
-    .expect("parse agencies/commuter.json");
+    .expect("parse commuter agency report");
 
     assert_eq!(commuter_dir["stationCount"].as_u64(), Some(3));
     assert_eq!(commuter_rep["stationCount"].as_u64(), Some(3));
@@ -389,10 +393,12 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         .iter()
         .find(|f| f["id"] == "metro")
         .expect("metro in agencies.json");
+    let metro_eid = metro_dir["entityId"].as_str().expect("metro entityId");
     let metro_rep: Value = serde_json::from_slice(
-        &fs::read(compile_out.join("agencies/metro.json")).expect("read agencies/metro.json"),
+        &fs::read(compile_out.join(format!("agencies/{metro_eid}.json")))
+            .expect("read metro agency report"),
     )
-    .expect("parse agencies/metro.json");
+    .expect("parse metro agency report");
     assert_eq!(
         metro_dir["gradeDistribution"],
         metro_rep["stationDistribution"]

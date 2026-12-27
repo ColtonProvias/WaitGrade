@@ -329,14 +329,20 @@ fn name_selectors_survive_arbitrary_stop_id_rotation_across_compile_feed_and_ass
         stations1["Nürnberg Hbf"]["city"].as_str(),
         Some("Nuremberg, Germany")
     );
+    let ent_idx1: Value =
+        serde_json::from_slice(&fs::read(out1.join("entity-index.json")).unwrap()).unwrap();
+    let denue_id = ent_idx1["locationAliases"]["denue"]
+        .as_str()
+        .expect("denue location alias");
+    assert!(waitgrade_core::entity_id::is_canonical_entity_id(denue_id));
     assert_eq!(
         stations1["Nürnberg Hbf"]["citySlug"].as_str(),
-        Some("denue")
+        Some(denue_id)
     );
     assert_eq!(idx1["featuredTrips"].as_array().unwrap().len(), 1);
 
     let (_, reg_after_day1) = EntityRegistry::load_capnp_file(&reg_bin).unwrap();
-    let day1_station_count = reg_after_day1.counts().3;
+    let day1_station_count = reg_after_day1.counts().stations;
 
     // Day 2: every single base36 stop_id rotated arbitrarily
     let zip2 = tmp.join("day2.zip");
@@ -398,11 +404,15 @@ fn name_selectors_survive_arbitrary_stop_id_rotation_across_compile_feed_and_ass
         stations2["Nürnberg Hbf"]["city"].as_str(),
         Some("Nuremberg, Germany")
     );
+    assert_eq!(
+        stations2["Nürnberg Hbf"]["citySlug"], stations1["Nürnberg Hbf"]["citySlug"],
+        "canonical Location UUIDv4 for Nuremberg must remain stable across stop_id rotation"
+    );
     assert_eq!(idx2["featuredTrips"].as_array().unwrap().len(), 1);
 
     let (_, reg_after_day2) = EntityRegistry::load_capnp_file(&reg_bin).unwrap();
     assert_eq!(
-        reg_after_day2.counts().3,
+        reg_after_day2.counts().stations,
         day1_station_count,
         "stop_id rotation must mint zero duplicate station entities"
     );

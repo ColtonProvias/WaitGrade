@@ -151,3 +151,22 @@ export function verifyGeoData(ctx: DataCtx): void {
     }
   }
 }
+
+/** Exact 26-char lowercase Crockford Base32 entity ID pattern. */
+export const CANONICAL_ENTITY_ID_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
+const CANONICAL_ENTITY_FILE_RE = /^[0-9a-hjkmnp-tv-z]{26}\.json$/;
+
+/** Asserts that `dirPath` exists and contains only flat canonical UUIDv4 `.json` files. */
+export function assertUuidJsonDir(dirPath: string, label: string): void {
+  if (!fs.existsSync(dirPath)) {
+    throw new Error(`Missing ${label} directory: ${dirPath}`);
+  }
+  for (const entry of fs.readdirSync(dirPath, {withFileTypes: true})) {
+    if (entry.isDirectory()) {
+      throw new Error(`Unexpected subdirectory under ${label}/: ${entry.name}`);
+    }
+    if (!CANONICAL_ENTITY_FILE_RE.test(entry.name)) {
+      throw new Error(`Non-UUID filename under ${label}/: ${entry.name}`);
+    }
+  }
+}

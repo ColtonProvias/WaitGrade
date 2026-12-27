@@ -959,39 +959,25 @@ export interface NearApiResponse extends SpecVersioned {
   outsideRadiusNearest: NearStopResult[];
 }
 
-/** Precompiled per-city/locode station directory snapshot (`v1/locations/<locode>.json`). */
+/** Precompiled per-location station directory snapshot (`v1/locations/<locationUuid>.json`). */
 export interface LocationPageSnapshot extends SpecVersioned {
   generatedAt: string;
+  /** Canonical 26-char lowercase Location UUIDv4 primary key. */
+  entityId: string;
+  /** Canonical 26-char lowercase Location UUIDv4 primary key matching `entityId`. */
   locationSlug: string;
   city: string;
+  /** Optional lowercase UN/LOCODE display/alias metadata only. */
+  locode?: string;
   primaryRegionId?: RegionId;
   primaryRegionLabel?: string;
   serviceList: string[];
   stations: ClientSiteStation[];
 }
 
-/** Canonical agency entry inside `v1/entity-index.json`. */
-export interface EntityIndexAgencyEntry {
-  feedId: string;
-  aliases: string[];
-}
-
-/** Canonical line entry inside `v1/entity-index.json`. */
-export interface EntityIndexLineEntry {
-  feedId: string;
-  lineSlug: string;
-  agencyId: string;
-  aliases: string[];
-}
-
-/**
- * Canonical agency and line ID-to-alias lookup manifest (`v1/entity-index.json`)
- * backing opaque `/agency/<uuid>` and `/line/<uuid>` routing and legacy `301` redirects.
- */
-export interface EntityIndex {
-  schemaVersion: 1;
-  agencies: Record<string, EntityIndexAgencyEntry>;
-  agencyAliases: Record<string, string>;
-  lines: Record<string, EntityIndexLineEntry>;
-  lineAliases: Record<string, string>;
-}
+export type {
+  EntityIndex,
+  EntityIndexAgencyEntry,
+  EntityIndexLineEntry,
+  EntityIndexLocationEntry,
+} from './entity-types.js';

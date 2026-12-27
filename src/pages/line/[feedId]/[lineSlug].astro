@@ -2,13 +2,11 @@
 import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
-  isValidSlug,
   loadEdgeMeta,
   resolveEdgeAgency,
   resolveEdgeLine,
   safeDecodeParam,
 } from '../../../data/edge.js';
-import {loadEdgeLineReport} from '../../../data/edge-storage.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 
 export const prerender = false;
@@ -33,20 +31,6 @@ if (resolvedLine) {
 const resolvedAgency = cleanFeed
   ? await resolveEdgeAgency(Astro.request, cleanFeed)
   : null;
-const fallbackFeedId = resolvedAgency?.feedId ?? cleanFeed;
-
-if (isValidSlug(fallbackFeedId) && isValidSlug(cleanLine)) {
-  const report = await loadEdgeLineReport(
-    Astro.request,
-    fallbackFeedId,
-    cleanLine,
-  );
-  if (report?.entityId) {
-    return canonicalRedirectResponse(
-      `/line/${encodeURIComponent(report.entityId)}${Astro.url.search}`,
-    );
-  }
-}
 
 const isDataUnavailable = meta === null && !resolvedAgency;
 const notModified = await applySnapshotPageHeaders(

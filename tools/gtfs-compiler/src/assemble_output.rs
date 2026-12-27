@@ -221,37 +221,30 @@ pub(crate) fn write_agency_and_line_reports(
     report_bundles: &[AgencyReportBundle],
     write_stats: &mut JsonWriteStats,
 ) -> Result<(), String> {
-    for bundle in report_bundles {
-        if !bundle.lines.is_empty() {
-            let line_dir = out_root.join("lines").join(&bundle.agency.feed_id);
-            fs::create_dir_all(&line_dir)
-                .map_err(|e| format!("mkdir {}: {e}", line_dir.display()))?;
-        }
+    let has_lines = report_bundles.iter().any(|b| !b.lines.is_empty());
+    if has_lines {
+        let line_dir = out_root.join("lines");
+        fs::create_dir_all(&line_dir).map_err(|e| format!("mkdir {}: {e}", line_dir.display()))?;
     }
     let agency_sizes = report_bundles
         .par_iter()
         .map(|bundle| {
             let b = to_js_json_bytes(&bundle.agency)?;
-            let p = format!("agencies/{}.json", bundle.agency.feed_id);
+            let p = format!("agencies/{}.json", bundle.agency.entity_id);
             write_json_checked(out_root, &p, &b, AGENCY_REPORT_MAX_BYTES)
         })
         .collect::<Result<Vec<usize>, String>>()?;
     write_stats.record_all(&agency_sizes);
 
-    let line_jobs: Vec<(&str, &LineReportSnapshot)> = report_bundles
+    let line_jobs: Vec<&LineReportSnapshot> = report_bundles
         .iter()
-        .flat_map(|bundle| {
-            bundle
-                .lines
-                .iter()
-                .map(move |line| (bundle.agency.feed_id.as_str(), line))
-        })
+        .flat_map(|bundle| bundle.lines.iter())
         .collect();
     let line_sizes = line_jobs
         .par_iter()
-        .map(|(feed_id, line)| {
+        .map(|line| {
             let b = to_js_json_bytes(line)?;
-            let p = format!("lines/{feed_id}/{}.json", line.line_slug);
+            let p = format!("lines/{}.json", line.entity_id);
             write_json_checked(out_root, &p, &b, LINE_REPORT_MAX_BYTES)
         })
         .collect::<Result<Vec<usize>, String>>()?;

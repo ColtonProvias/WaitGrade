@@ -3,7 +3,8 @@ import {REGION_META} from '../../core/constants.js';
 import {buildLocationScorecard} from '../../core/scorecard.js';
 import {
   applySnapshotPageHeaders,
-  isValidSlug,
+  canonicalRedirectResponse,
+  resolveEdgeLocation,
   safeDecodeParam,
 } from '../../data/edge.js';
 import {loadEdgeLocationPage} from '../../data/edge-storage.js';
@@ -17,10 +18,19 @@ export const prerender = false;
 const rawParam = (Astro.params.locationSlug ?? '').trim();
 const decodedParam = safeDecodeParam(rawParam);
 const cleanSlug = decodedParam.toLowerCase();
-const validSlug = isValidSlug(cleanSlug);
 
-const locationPage = validSlug
-  ? await loadEdgeLocationPage(Astro.request, cleanSlug)
+const resolvedLocation = decodedParam
+  ? await resolveEdgeLocation(Astro.request, decodedParam)
+  : null;
+
+if (resolvedLocation && !resolvedLocation.isCanonicalMatch) {
+  return canonicalRedirectResponse(
+    `/location/${encodeURIComponent(resolvedLocation.entityId)}${Astro.url.search}`,
+  );
+}
+
+const locationPage = resolvedLocation
+  ? await loadEdgeLocationPage(Astro.request, resolvedLocation.entityId)
   : null;
 
 const notModified = await applySnapshotPageHeaders(

@@ -56,8 +56,9 @@ export function buildSitemapXml(siteOrigin = SITE_ORIGIN): string {
     .slice()
     .sort((a, b) => a.entityId.localeCompare(b.entityId));
   for (const feed of sortedFeeds) {
-    paths.push(`/agency/${encodeURIComponent(feed.entityId.trim())}`);
-    const report = getAgencyReport(feed.id.trim());
+    const agencyId = feed.entityId.trim();
+    paths.push(`/agency/${encodeURIComponent(agencyId)}`);
+    const report = getAgencyReport(agencyId);
     if (report) {
       const lineIds = report.lines
         .map((l) => l.entityId.trim())

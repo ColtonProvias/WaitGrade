@@ -1,4 +1,8 @@
-import type {EntityIndex, SiteIndex} from '../core/types.js';
+import type {
+  EntityIndex,
+  EntityIndexLocationEntry,
+  SiteIndex,
+} from '../core/types.js';
 
 /** Resolved canonical agency record from {@link EntityIndex}. */
 export interface ResolvedAgencyEntity {
@@ -15,6 +19,17 @@ export interface ResolvedLineEntity {
   feedId: string;
   lineSlug: string;
   agencyId: string;
+  aliases: string[];
+  /** `true` only when the input matched the exact lowercase canonical `entityId`. */
+  isCanonicalMatch: boolean;
+}
+
+/** Resolved canonical location record from {@link EntityIndex}. */
+export interface ResolvedLocationEntity {
+  entityId: string;
+  city: string;
+  locode?: string;
+  region?: EntityIndexLocationEntry['region'];
   aliases: string[];
   /** `true` only when the input matched the exact lowercase canonical `entityId`. */
   isCanonicalMatch: boolean;
@@ -185,5 +200,61 @@ export function resolveLineInEntityIndex(
     }
   }
 
+  return null;
+}
+
+/**
+ * Resolves a canonical location UUID, UN/LOCODE, or legacy city slug/alias
+ * against `EntityIndex`. Returns `null` when empty or unmatched.
+ */
+export function resolveLocationInEntityIndex(
+  entityIndex: EntityIndex,
+  raw: string,
+): ResolvedLocationEntity | null {
+  const trimmed = raw.trim();
+  const clean = trimmed.toLowerCase();
+  if (!clean || !entityIndex.locations) {
+    return null;
+  }
+  const direct = entityIndex.locations[clean];
+  if (direct) {
+    return {
+      entityId: clean,
+      city: direct.city,
+      ...(direct.locode !== undefined ? {locode: direct.locode} : {}),
+      ...(direct.region !== undefined ? {region: direct.region} : {}),
+      aliases: direct.aliases,
+      isCanonicalMatch: trimmed === clean,
+    };
+  }
+  const aliasTarget = entityIndex.locationAliases?.[clean];
+  if (aliasTarget) {
+    const entry = entityIndex.locations[aliasTarget];
+    if (entry) {
+      return {
+        entityId: aliasTarget,
+        city: entry.city,
+        ...(entry.locode !== undefined ? {locode: entry.locode} : {}),
+        ...(entry.region !== undefined ? {region: entry.region} : {}),
+        aliases: entry.aliases,
+        isCanonicalMatch: false,
+      };
+    }
+  }
+  for (const [entityId, entry] of Object.entries(entityIndex.locations)) {
+    if (
+      entry.locode?.toLowerCase() === clean ||
+      entry.aliases.some((alias) => alias.toLowerCase() === clean)
+    ) {
+      return {
+        entityId,
+        city: entry.city,
+        ...(entry.locode !== undefined ? {locode: entry.locode} : {}),
+        ...(entry.region !== undefined ? {region: entry.region} : {}),
+        aliases: entry.aliases,
+        isCanonicalMatch: false,
+      };
+    }
+  }
   return null;
 }

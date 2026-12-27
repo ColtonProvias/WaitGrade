@@ -18,8 +18,10 @@ import type {ClientSiteIndex, SiteIndex} from '../core/types.js';
 import {
   type ResolvedAgencyEntity,
   type ResolvedLineEntity,
+  type ResolvedLocationEntity,
   resolveAgencyInEntityIndex,
   resolveLineInEntityIndex,
+  resolveLocationInEntityIndex,
   resolveStationInIndex,
 } from './edge-aliases.js';
 import {loadEdgeEntityIndex} from './edge-entity-storage.js';
@@ -328,6 +330,56 @@ export async function resolveEdgeLine(
     canonicalHex,
     canonicalKey,
   );
+}
+
+/**
+ * Resolves a location canonical ID, UN/LOCODE, or legacy city slug/alias via
+ * `ids/<bb>.json`. Falls back to `entity-index.json` only when the bucket
+ * object itself is absent.
+ */
+export async function resolveEdgeLocation(
+  request: Request,
+  rawQuery: string,
+): Promise<ResolvedLocationEntity | null> {
+  const raw = rawQuery.trim();
+  const clean = raw.toLowerCase();
+  if (!clean) {
+    return null;
+  }
+  const bucket = await loadEdgeIdBucket(request, computeIdBucketHex(clean));
+  if (bucket) {
+    const direct = bucket.locations?.[clean];
+    if (direct) {
+      return {
+        entityId: clean,
+        city: direct.city,
+        ...(direct.locode !== undefined ? {locode: direct.locode} : {}),
+        ...(direct.region !== undefined ? {region: direct.region} : {}),
+        aliases: direct.aliases,
+        isCanonicalMatch: raw === clean,
+      };
+    }
+    const targetId = bucket.locationAliases?.[clean];
+    if (targetId) {
+      const entry =
+        bucket.locations?.[targetId] ??
+        (await loadEdgeIdBucket(request, computeIdBucketHex(targetId)))
+          ?.locations?.[targetId];
+      if (entry) {
+        return {
+          entityId: targetId,
+          city: entry.city,
+          ...(entry.locode !== undefined ? {locode: entry.locode} : {}),
+          ...(entry.region !== undefined ? {region: entry.region} : {}),
+          aliases: entry.aliases,
+          isCanonicalMatch: false,
+        };
+      }
+    }
+    return null;
+  }
+  const entityIndex = await loadEdgeEntityIndex(request);
+  return entityIndex ? resolveLocationInEntityIndex(entityIndex, raw) : null;
 }
 
 /** Clears isolate-cached `meta.json`, sidecars, `client-index.json`, and ID buckets (for tests). */

@@ -192,7 +192,11 @@ fn monotonicity_guard_accepts_append_and_rejects_mutations() {
     let (ver, reloaded) =
         EntityRegistry::from_capnp_bytes(&bytes, "roundtrip").expect("deserialize capnp");
     assert_eq!(ver, REGISTRY_SCHEMA_VERSION);
-    assert_eq!(reloaded.counts(), (0, 0, 1, 1));
+    let rc = reloaded.counts();
+    assert_eq!(
+        (rc.metros, rc.agencies, rc.lines, rc.stations, rc.locations),
+        (0, 0, 1, 1, 0)
+    );
     assert_eq!(reloaded.record(&id_a), baseline.record(&id_a));
     assert_eq!(reloaded.record(&id_b), baseline.record(&id_b));
 }
@@ -231,14 +235,19 @@ fn cue_and_capnp_registry_validate_strictly() {
 
     let (reg, baseline) = EntityRegistry::load_from_config_and_bin(&cfg, bin_opt)
         .expect("validate combined CUE + Cap'n Proto registry");
-    let (metros, agencies, lines, stations) = reg.counts();
-    assert_eq!(metros, 15);
-    assert_eq!(agencies, 53);
+    let counts = reg.counts();
+    assert_eq!(counts.metros, 15);
+    assert_eq!(counts.agencies, 53);
     if baseline.is_some() {
-        assert!(lines >= 375, "expected >= 375 lines, got {lines}");
         assert!(
-            stations >= 4809,
-            "expected >= 4809 stations, got {stations}"
+            counts.lines >= 375,
+            "expected >= 375 lines, got {}",
+            counts.lines
+        );
+        assert!(
+            counts.stations >= 4809,
+            "expected >= 4809 stations, got {}",
+            counts.stations
         );
     }
 }

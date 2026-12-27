@@ -1,5 +1,9 @@
 import {SNV_GNB_TRANSFER_SUMMARY} from './fixtures-multihop.js';
 import {buildZurichBernFixture, VISUAL_DATES} from './fixtures-methodology.js';
+import {
+  VISUAL_ENTITY_LOCATIONS,
+  VISUAL_LOCATION_ALIASES,
+} from './location-fixtures.js';
 
 export {SNV_GNB_TRANSFER_SUMMARY};
 import {computeHEff, computeWeekdayPeriods} from '../../src/core/headway.js';
@@ -2746,4 +2750,6 @@ export const VISUAL_ENTITY_INDEX: EntityIndex = {
       l.entityId,
     ]),
   ),
+  locations: VISUAL_ENTITY_LOCATIONS,
+  locationAliases: VISUAL_LOCATION_ALIASES,
 };

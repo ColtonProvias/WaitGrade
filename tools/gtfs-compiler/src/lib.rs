@@ -20,6 +20,7 @@ pub mod gtfs_transfers;
 pub mod gtfs_zip;
 pub mod id_buckets;
 pub mod location_pages;
+pub mod location_registry;
 pub mod registry;
 pub mod registry_guard;
 mod registry_reconcile;
