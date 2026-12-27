@@ -21,6 +21,7 @@ pub mod tiers;
 pub mod transfer_graph_io;
 pub mod transfer_policy;
 pub mod transfer_types;
+pub mod trip_selection;
 pub mod types;
 
 #[allow(
