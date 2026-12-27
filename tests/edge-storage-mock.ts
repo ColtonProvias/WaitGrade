@@ -185,11 +185,10 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
             AgencyReportSnapshot | undefined) ?? null)
         : null;
     },
-    loadEdgeLineReport: async (_r: Request, f: string, l: string) => {
-      const cf = f.trim().toLowerCase();
+    loadEdgeLineReport: async (_r: Request, l: string) => {
       const cl = l.trim().toLowerCase();
-      return okSlug(cf) && okSlug(cl)
-        ? ((state.jsonMap.get(`lines/${cf}/${cl}.json`) as
+      return okSlug(cl)
+        ? ((state.jsonMap.get(`lines/${cl}.json`) as
             LineReportSnapshot | undefined) ?? null)
         : null;
     },
@@ -199,6 +198,27 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
         ? ((state.jsonMap.get(`locations/${c}.json`) as
             LocationPageSnapshot | undefined) ?? null)
         : null;
+    },
+    resolveEdgeLocation: async (_r: Request, raw: string) => {
+      const trimmed = raw.trim();
+      const clean = trimmed.toLowerCase();
+      const locs = state.entityIndex?.locations;
+      if (!clean || !locs) {
+        return null;
+      }
+      const direct = locs[clean];
+      if (direct) {
+        return {
+          entityId: clean,
+          ...direct,
+          isCanonicalMatch: trimmed === clean,
+        };
+      }
+      const target = state.entityIndex?.locationAliases?.[clean];
+      if (target && locs[target]) {
+        return {entityId: target, ...locs[target], isCanonicalMatch: false};
+      }
+      return null;
     },
   };
 }

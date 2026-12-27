@@ -6,6 +6,7 @@ import {
   computeWeekdayPeriods,
   computeWindowHEff,
 } from '../src/core/headway.js';
+import {isCanonicalEntityId} from '../src/core/ids.js';
 import {computeEquitySpread, rankGradeWithDash} from '../src/core/scorecard.js';
 import {
   formatDisplayGrade,
@@ -410,7 +411,7 @@ describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
         ),
       ) as StationHubSnapshot;
       expect(millbrae.code).toBe('USSFO-MLBR');
-      expect(millbrae.citySlug).toBe('usmlb');
+      expect(isCanonicalEntityId(millbrae.citySlug)).toBe(true);
       expect(millbrae.sourceKind).toBe('gtfs');
       expect(millbrae.services.map((s) => s.slug)).toEqual([
         'bart',

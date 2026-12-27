@@ -47,15 +47,14 @@ const directoryMatch =
         (f) => f.entityId === cleanParam || f.id === cleanParam,
       )
     : undefined;
+const canonicalEntityId = resolvedAgency?.entityId ?? directoryMatch?.entityId;
 const targetFeedId = resolvedAgency?.feedId ?? directoryMatch?.id ?? cleanParam;
-const validSlug = isValidSlug(targetFeedId);
 
-const rawReport = validSlug
-  ? await loadEdgeAgencyReport(Astro.request, targetFeedId)
-  : null;
+const rawReport =
+  canonicalEntityId && isValidSlug(canonicalEntityId)
+    ? await loadEdgeAgencyReport(Astro.request, canonicalEntityId)
+    : null;
 
-const canonicalEntityId =
-  resolvedAgency?.entityId ?? directoryMatch?.entityId ?? rawReport?.entityId;
 if (rawReport && canonicalEntityId && rawParam !== canonicalEntityId) {
   return canonicalRedirectResponse(
     `/agency/${encodeURIComponent(canonicalEntityId)}${Astro.url.search}`,

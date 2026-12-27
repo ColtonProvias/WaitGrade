@@ -35,6 +35,7 @@ import {
   VISUAL_STATIONS,
   VISUAL_TRIPS,
 } from '../tests/visual/fixtures.js';
+import {VISUAL_LOCATION_IDS} from '../tests/visual/location-fixtures.js';
 import {REPO_ROOT, takeArg} from './lib/cli-utils.js';
 import {runLocalWorkerServerUntilSignal} from './local-worker-server.js';
 
@@ -57,6 +58,8 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
       agencyAliases: {},
       lines: {},
       lineAliases: {},
+      locations: {},
+      locationAliases: {},
     });
   }
   const stationImportance: NonNullable<EdgeMeta['stationImportance']> = {};
@@ -87,6 +90,18 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
       };
     }
   }
+  const putAliases = (
+    map: Record<string, string> | undefined,
+    field: 'agencyAliases' | 'lineAliases' | 'locationAliases',
+  ): void => {
+    for (const [alias, id] of Object.entries(map ?? {})) {
+      const aliasLow = alias.trim().toLowerCase();
+      const target = buckets.get(computeIdBucketHex(aliasLow))?.[field];
+      if (target && !(aliasLow in target)) {
+        target[aliasLow] = id;
+      }
+    }
+  };
   for (const [id, entry] of Object.entries(VISUAL_ENTITY_INDEX.agencies)) {
     const b = buckets.get(computeIdBucketHex(id));
     if (b) {
@@ -98,13 +113,7 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
       ab.agencyAliases[feedLow] = id;
     }
   }
-  for (const [alias, id] of Object.entries(VISUAL_ENTITY_INDEX.agencyAliases)) {
-    const aliasLow = alias.trim().toLowerCase();
-    const b = buckets.get(computeIdBucketHex(aliasLow));
-    if (b && !(aliasLow in b.agencyAliases)) {
-      b.agencyAliases[aliasLow] = id;
-    }
-  }
+  putAliases(VISUAL_ENTITY_INDEX.agencyAliases, 'agencyAliases');
   for (const [id, entry] of Object.entries(VISUAL_ENTITY_INDEX.lines)) {
     const b = buckets.get(computeIdBucketHex(id));
     if (b) {
@@ -116,13 +125,16 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
       lb.lineAliases[key] = id;
     }
   }
-  for (const [alias, id] of Object.entries(VISUAL_ENTITY_INDEX.lineAliases)) {
-    const aliasLow = alias.trim().toLowerCase();
-    const b = buckets.get(computeIdBucketHex(aliasLow));
-    if (b && !(aliasLow in b.lineAliases)) {
-      b.lineAliases[aliasLow] = id;
+  putAliases(VISUAL_ENTITY_INDEX.lineAliases, 'lineAliases');
+  for (const [id, entry] of Object.entries(
+    VISUAL_ENTITY_INDEX.locations ?? {},
+  )) {
+    const b = buckets.get(computeIdBucketHex(id));
+    if (b?.locations) {
+      b.locations[id] = entry;
     }
   }
+  putAliases(VISUAL_ENTITY_INDEX.locationAliases, 'locationAliases');
 
   const slimFeedMeta: EdgeMeta['feedMeta'] = {};
   for (const [id, fm] of Object.entries(VISUAL_SITE_INDEX.feedMeta ?? {})) {
@@ -200,17 +212,15 @@ function writeVisualDataFixtures(visualDataDir: string): void {
   for (const [key, trip] of Object.entries(VISUAL_TRIPS)) {
     writeJsonFile(join(visualDataDir, 'trips', `${key}.json`), trip);
   }
-  for (const [feedId, report] of Object.entries(VISUAL_AGENCY_REPORTS)) {
-    writeJsonFile(join(visualDataDir, 'agencies', `${feedId}.json`), report);
+  for (const report of Object.values(VISUAL_AGENCY_REPORTS)) {
+    writeJsonFile(
+      join(visualDataDir, 'agencies', `${report.entityId}.json`),
+      report,
+    );
   }
   for (const lineReport of Object.values(VISUAL_LINE_REPORTS)) {
     writeJsonFile(
-      join(
-        visualDataDir,
-        'lines',
-        lineReport.feedId,
-        `${lineReport.lineSlug}.json`,
-      ),
+      join(visualDataDir, 'lines', `${lineReport.entityId}.json`),
       lineReport,
     );
   }
@@ -228,7 +238,12 @@ function writeVisualDataFixtures(visualDataDir: string): void {
       byCitySlug.set(st.citySlug, [clientSt]);
     }
   }
-  for (const [locationSlug, matching] of byCitySlug) {
+  for (const [legacyKey, matching] of byCitySlug) {
+    const entityId = VISUAL_LOCATION_IDS[legacyKey];
+    if (!entityId) {
+      continue;
+    }
+    const locMeta = VISUAL_ENTITY_INDEX.locations?.[entityId];
     const stations = [...matching].sort(
       (a, b) =>
         (b.weekdayTrips ?? 0) - (a.weekdayTrips ?? 0) ||
@@ -241,8 +256,10 @@ function writeVisualDataFixtures(visualDataDir: string): void {
     const snapshot: LocationPageSnapshot = {
       specVersion: VISUAL_SITE_INDEX.specVersion,
       generatedAt: VISUAL_SITE_INDEX.generatedAt,
-      locationSlug,
-      city: stations[0]?.city ?? locationSlug,
+      entityId,
+      locationSlug: entityId,
+      city: stations[0]?.city ?? legacyKey,
+      ...(locMeta?.locode ? {locode: locMeta.locode} : {}),
       ...(primaryRegionId ? {primaryRegionId} : {}),
       ...(primaryRegionLabel ? {primaryRegionLabel} : {}),
       serviceList: Array.from(
@@ -251,7 +268,7 @@ function writeVisualDataFixtures(visualDataDir: string): void {
       stations,
     };
     writeJsonFile(
-      join(visualDataDir, 'locations', `${locationSlug}.json`),
+      join(visualDataDir, 'locations', `${entityId}.json`),
       snapshot,
     );
   }

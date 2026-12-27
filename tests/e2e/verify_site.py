@@ -38,14 +38,9 @@ _HTTP_CLIENT = KeepAliveHttpClient(timeout=15.0)
 
 
 def _load_compiled_resolvers() -> tuple[
-    dict[str, str], dict[str, str], dict[str, str]
+    dict[str, str], dict[str, str], dict[str, str], dict[str, str]
 ]:
-    """Loads station, agency, and line alias->UUID maps from compiled v1 data.
-
-    Returns:
-        Tuple of `(station_map, agency_map, line_map)` keyed by lowercase
-        canonical IDs and legacy aliases.
-    """
+    """Loads station/agency/line/location alias->UUID maps from v1 data."""
     d = _REPO_ROOT / "public" / "data" / "v1"
     verify_meta_and_sidecars(d)
     idx = json.loads((d / "index.json").read_text("utf-8"))
@@ -70,7 +65,17 @@ def _load_compiled_resolvers() -> tuple[
         line_map[eid.lower()] = eid
         if entry.get("feedId") and entry.get("lineSlug"):
             line_map[f"{entry['feedId']}/{entry['lineSlug']}".lower()] = eid
-    return station_map, agency_map, line_map
+    loc_map: dict[str, str] = {
+        k.lower(): v
+        for k, v in (entity_idx.get("locationAliases") or {}).items()
+    }
+    for eid, entry in (entity_idx.get("locations") or {}).items():
+        loc_map[eid.lower()] = eid
+        if entry.get("locode"):
+            loc_map[str(entry["locode"]).lower()] = eid
+        for alias in entry.get("aliases") or []:
+            loc_map[str(alias).lower()] = eid
+    return station_map, agency_map, line_map, loc_map
 
 
 def fetch(
@@ -150,10 +155,12 @@ def run_http_smoke(base_url: str) -> None:
             f"got {loc!r}"
         )
 
-    for legacy_loc, expected_target in (
-        ("/location/oakland-ca", "/location/usoak"),
-        ("/location/saint-j-r-me-qc", "/location/casjr"),
+    _, _, _, loc_map = _load_compiled_resolvers()
+    for legacy_loc, locode in (
+        ("/location/oakland-ca", "usoak"),
+        ("/location/saint-j-r-me-qc", "casjr"),
     ):
+        expected_target = f"/location/{loc_map[locode]}"
         redir_code, redir_hdrs = fetch_no_redirect(f"{base_url}{legacy_loc}")
         assert redir_code == 301, f"{legacy_loc}: got {redir_code}"
         loc = redir_hdrs.get("location", "")
@@ -1065,7 +1072,7 @@ def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
     )
 
     # 5. Pre-filled Enter regression + compact inline error on /trip/*
-    station_map, _, _ = _load_compiled_resolvers()
+    station_map, _, _, _ = _load_compiled_resolvers()
     embr_daly_path = (
         f"/trip/{station_map['ussfo-embr']}/{station_map['ussfo-daly']}"
     )
@@ -1760,7 +1767,7 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         "document.body.innerText.includes('Weekends only')",
         timeout=10000,
     )
-    station_map, _, _ = _load_compiled_resolvers()
+    station_map, _, _, _ = _load_compiled_resolvers()
     bway_slug = station_map["ussfo-bway"]
     bway_trips = page.locator(
         ".exp-desktop-only tbody tr",
@@ -2028,7 +2035,7 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
 
 def _sample_populated_changelog_json() -> str:
     """Returns a populated Wave 6 ChangelogData JSON fixture for E2E tests."""
-    station_map, _, _ = _load_compiled_resolvers()
+    station_map, _, _, _ = _load_compiled_resolvers()
     embr_uuid = station_map["ussfo-embr"]
     oak12_uuid = station_map["usoak-12th"]
     embr_oak_key = f"{embr_uuid}__{oak12_uuid}"
@@ -2735,7 +2742,7 @@ def run_browser_e2e(base_url: str) -> None:
             has_text="Mountain View",
         ).first.click()
 
-        station_map, _, _ = _load_compiled_resolvers()
+        station_map, _, _, _ = _load_compiled_resolvers()
         rdw_slug = station_map["ussjc-rdw"]
         mtv_slug = station_map["ussjc-mtv"]
         mlbr_slug = station_map["ussfo-mlbr"]
@@ -2827,8 +2834,9 @@ def run_browser_e2e(base_url: str) -> None:
         sb_legend = page.locator(".sb-legend-row").inner_text()
         assert "~2\u00d7 avg wait" in sb_legend, sb_legend
         assert "\u00bd" not in sb_legend, sb_legend
-        assert page.locator('a[href="/location/usmlb"]').count() >= 1, (
-            "Missing /location/usmlb link on Millbrae station page"
+        usmlb_uuid = _load_compiled_resolvers()[3]["usmlb"]
+        assert page.locator(f'a[href="/location/{usmlb_uuid}"]').count() >= 1, (
+            f"Missing /location/{usmlb_uuid} link on Millbrae station page"
         )
         expanded_btns = page.locator('button[aria-expanded="true"]')
         assert expanded_btns.count() == 0, (
@@ -3140,7 +3148,7 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     )
 
     # 2. /agencies -> Report card link -> canonical /agency/<caltrain_uuid>
-    _, agency_map, line_map = _load_compiled_resolvers()
+    _, agency_map, line_map, _ = _load_compiled_resolvers()
     caltrain_uuid = agency_map["caltrain"]
     mainline_uuid = line_map["caltrain/mainline"]
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
@@ -3760,7 +3768,7 @@ def verify_wave10_lifestyle_watchlist_share(
     print_ctx.close()
 
     # 2. Tier-aware Save PNG (?service=de-fernverkehr 200 vs bogus 404)
-    station_map, _, _ = _load_compiled_resolvers()
+    station_map, _, _, _ = _load_compiled_resolvers()
     tyo_uuid = station_map["chzrh-hb"]
     sos_uuid = station_map["chbrn-brn"]
     page.goto(

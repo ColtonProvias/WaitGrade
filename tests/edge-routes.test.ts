@@ -1387,16 +1387,15 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
 
   it('serves /api/v1/agency/[feedId] with health merging, ETag 304, CORS, and 404/503 semantics', async () => {
     const agencyApi = await import('../src/pages/api/v1/agency/[feedId].js');
-    const prevIndex = storageState.index;
-    const prevAgencies = storageState.agencies;
-    const prevFeedState = storageState.feedState;
-    const prevReport = storageState.jsonMap.get('agencies/caltrain.json');
+    const prev = {...storageState};
+    const caltrainKey = 'agencies/0000000001001000000000000w.json';
+    const prevReport = storageState.jsonMap.get(caltrainKey);
 
     try {
       storageState.index = null;
       storageState.agencies = null;
       storageState.feedState = null;
-      storageState.jsonMap.delete('agencies/caltrain.json');
+      storageState.jsonMap.delete(caltrainKey);
 
       const badSlugRes = await agencyApi.GET({
         request: new Request('https://waitgrade.org/api/v1/agency/bad_slug'),
@@ -1505,7 +1504,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         },
         lineAliases: {'caltrain/mainline': '0000000001001000000000001g'},
       };
-      storageState.jsonMap.set('agencies/caltrain.json', sampleReport);
+      storageState.jsonMap.set(caltrainKey, sampleReport);
       storageState.feedState = {
         specVersion: '0.4',
         feeds: {
@@ -1562,14 +1561,14 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(optsRes.status).toBe(204);
       expect(optsRes.headers.get('access-control-allow-origin')).toBe('*');
     } finally {
-      storageState.index = prevIndex;
+      storageState.index = prev.index;
       storageState.entityIndex = null;
-      storageState.agencies = prevAgencies;
-      storageState.feedState = prevFeedState;
+      storageState.agencies = prev.agencies;
+      storageState.feedState = prev.feedState;
       if (prevReport === undefined) {
-        storageState.jsonMap.delete('agencies/caltrain.json');
+        storageState.jsonMap.delete(caltrainKey);
       } else {
-        storageState.jsonMap.set('agencies/caltrain.json', prevReport);
+        storageState.jsonMap.set(caltrainKey, prevReport);
       }
     }
   });
@@ -2094,7 +2093,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         }),
       );
       writeFileSync(
-        join(tempDir, 'agencies', 'caltrain.json'),
+        join(tempDir, 'agencies', '0000000001001000000000000w.json'),
         JSON.stringify({
           entityId: '0000000001001000000000000w',
           feedId: 'caltrain',

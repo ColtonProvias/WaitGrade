@@ -42,11 +42,7 @@ if (resolvedLine && !resolvedLine.isCanonicalMatch) {
 }
 
 const report = resolvedLine
-  ? await loadEdgeLineReport(
-      Astro.request,
-      resolvedLine.feedId,
-      resolvedLine.lineSlug,
-    )
+  ? await loadEdgeLineReport(Astro.request, resolvedLine.entityId)
   : null;
 
 const isDataUnavailable = meta === null && agencies === null;

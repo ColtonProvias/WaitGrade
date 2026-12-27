@@ -1,6 +1,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {SPEC_VERSION} from '../core/constants.js';
+import {isCanonicalEntityId} from '../core/ids.js';
 import type {
   AgenciesDirectoryData,
   AgencyReportSnapshot,
@@ -142,38 +143,26 @@ export function getTripSnapshot(
   return readJsonOrNull<TripSnapshot>(`trips/${originSlug}__${destSlug}.json`);
 }
 
-const LOCAL_SLUG_RE = /^[a-z0-9-]+$/;
-
-function isSafeLocalSlug(value: string): boolean {
-  return value.length > 0 && value.length <= 128 && LOCAL_SLUG_RE.test(value);
-}
-
 /**
- * Loads a precompiled local agency report card for `feedId`, or `null` if absent or invalid.
+ * Loads a precompiled local agency report card strictly by canonical UUIDv4, or `null` if absent or invalid.
  */
-export function getAgencyReport(feedId: string): AgencyReportSnapshot | null {
-  const clean = feedId.trim().toLowerCase();
-  if (!isSafeLocalSlug(clean)) {
+export function getAgencyReport(agencyId: string): AgencyReportSnapshot | null {
+  const clean = agencyId.trim().toLowerCase();
+  if (!isCanonicalEntityId(clean)) {
     return null;
   }
   return readJsonOrNull<AgencyReportSnapshot>(`agencies/${clean}.json`);
 }
 
 /**
- * Loads a precompiled local line report card for `(feedId, lineSlug)`, or `null` if absent or invalid.
+ * Loads a precompiled local line report card strictly by canonical UUIDv4, or `null` if absent or invalid.
  */
-export function getLineReport(
-  feedId: string,
-  lineSlug: string,
-): LineReportSnapshot | null {
-  const cleanFeed = feedId.trim().toLowerCase();
-  const cleanLine = lineSlug.trim().toLowerCase();
-  if (!isSafeLocalSlug(cleanFeed) || !isSafeLocalSlug(cleanLine)) {
+export function getLineReport(lineId: string): LineReportSnapshot | null {
+  const clean = lineId.trim().toLowerCase();
+  if (!isCanonicalEntityId(clean)) {
     return null;
   }
-  return readJsonOrNull<LineReportSnapshot>(
-    `lines/${cleanFeed}/${cleanLine}.json`,
-  );
+  return readJsonOrNull<LineReportSnapshot>(`lines/${clean}.json`);
 }
 
 /**

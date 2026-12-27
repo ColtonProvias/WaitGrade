@@ -68,15 +68,10 @@ export {
   resetEdgeIdLookupCache,
   resolveEdgeAgency,
   resolveEdgeLine,
+  resolveEdgeLocation,
   resolveEdgeStation,
 } from './edge-storage.js';
-export {
-  type ResolvedAgencyEntity,
-  type ResolvedLineEntity,
-  resolveAgencyInEntityIndex,
-  resolveLineInEntityIndex,
-  resolveStationInIndex,
-} from './edge-aliases.js';
+export * from './edge-aliases.js';
 
 import {
   ensureAllWasmShardsLoaded,
