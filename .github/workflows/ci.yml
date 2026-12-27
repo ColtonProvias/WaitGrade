@@ -31,11 +31,8 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
-      - name: Generate Cloudflare Worker types
-        run: npm run cf-typegen
-
-      - name: Run style, filename & lint checks
-        run: npm run lint
+      - name: Run web lint, format & typecheck
+        run: npm run verify -- --only lint-web
 
       - name: Block file-size cap increases vs base branch
         if: github.event_name == 'pull_request'
@@ -58,9 +55,6 @@ jobs:
           version: '0.17.8'
           args: 'format --check'
           src: 'tests scripts'
-
-      - name: Run typecheck (Astro + TypeScript)
-        run: npm run typecheck
 
       - name: Check Rust dependency licenses (cargo-deny)
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
@@ -94,25 +88,15 @@ jobs:
           cargo machete
 
       - name: Validate CUE configuration & Cap'n Proto schemas
-        run: |
-          npm run config:vet
-          npm run schema:check
+        run: npm run verify -- --only schemas
 
-      - name: Build fresh waitgrade-wasm binary from Rust workspace
-        run: |
-          npm run build:wasm
-          npm run wasm:check
-
-      - name: Check WASM and ts-rs generated bindings for drift
-        run: |
-          npm run ts:gen
-          git diff --exit-code -- src/core/wasm/waitgrade_wasm.wasm src/core/generated/
-          test -z "$(git status --porcelain -- src/core/generated/)"
+      - name: Build WASM and check WASM/ts-rs drift
+        run: npm run verify -- --only wasm-drift
 
       - name: Build gtfs-compiler release binary & verify mini GTFS fixture
         run: |
           cargo build --release --manifest-path tools/gtfs-compiler/Cargo.toml
-          npm run fixture:check
+          npm run verify -- --only fixture
 
       - name: Resolve live snapshot manifest digest
         if: github.event_name != 'pull_request'
@@ -164,21 +148,8 @@ jobs:
           fi
           npm run publish:r2 -- --dry-run
 
-      - name: Generate Cloudflare Worker types
-        run: npm run cf-typegen
-
-      - name: Build static assets & Worker bundle
-        run: npm run build
-
-      - name: Verify Cloudflare asset-first, zero-KV, WASM & Cap'n Proto guardrails
-        env:
-          CF_SEND_TELEMETRY: 'false'
-        run: |
-          npm run verify:build
-          npx cf deploy --prebuilt --dry-run
-
-      - name: Check WASM and Worker bundle size budgets
-        run: npm run bundle:check
+      - name: Build Worker bundle & verify build/deploy guardrails
+        run: npm run verify -- --only build-check
 
       - name: Upload verified snapshot bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -211,7 +182,7 @@ jobs:
           mode: node
 
       - name: Run Playwright component & full-page visual diffs
-        run: npm run test:visual
+        run: npm run verify -- --only visual
 
       - name: Upload Playwright visual diff report on failure
         if: failure()
@@ -240,7 +211,7 @@ jobs:
           mode: node
 
       - name: Run Playwright WCAG 2.2 AA accessibility audit
-        run: npm run test:a11y
+        run: npm run verify -- --only a11y
 
       - name: Upload Playwright accessibility report on failure
         if: failure()
@@ -270,6 +241,11 @@ jobs:
       - name: Setup CUE and Cap'n Proto
         uses: ./.github/actions/setup-cue-capnp
 
+      - name: Setup Node.js (for verify runner without npm ci)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
       - name: Setup Rust toolchain
         uses: ./.github/actions/setup-rust
         with:
@@ -277,14 +253,11 @@ jobs:
           components: rustfmt, clippy
           shared-key: ci-rust-test
 
-      - name: Run Rust format & lint checks (rustfmt + clippy)
-        run: npm run lint:rs
-
-      - name: Run Cargo workspace & live-snapshot parity tests
+      - name: Run Rust format, clippy & workspace tests
         env:
           CI: 'true'
           WAITGRADE_REQUIRE_SNAPSHOTS: '1'
-        run: cargo test --workspace
+        run: npm run verify -- --only rust
 
   unit-test:
     name: Vitest Unit, CUE, WASM & Shard Tests
@@ -316,7 +289,7 @@ jobs:
           install-capnp: 'false'
 
       - name: Run Vitest unit, CUE, WASM, sync & shard suites
-        run: npm test
+        run: npm run verify -- --only unit
 
   e2e:
     name: Chromium E2E Verification
@@ -354,7 +327,7 @@ jobs:
         run: npm run build
 
       - name: Run Chromium E2E suite
-        run: npm run verify:e2e
+        run: npm run verify -- --only e2e
 
   verify:
     name: Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)
