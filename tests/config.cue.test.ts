@@ -26,6 +26,28 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(cfg.curated.length).toBe(0);
     expect(cfg.transfers?.length ?? 0).toBeGreaterThanOrEqual(8);
     expect(Object.keys(cfg.cityLocodeMap).length).toBeGreaterThanOrEqual(70);
+    expect(cfg.countryFallbackCities).toEqual(
+      expect.arrayContaining([
+        'United States',
+        'Canada',
+        'Japan',
+        'Switzerland',
+        'France',
+        'Germany',
+      ]),
+    );
+    expect(cfg.feeds.find((f) => f.id === 'ch-sbb')).toMatchObject({
+      defaultCity: 'Switzerland',
+      defaultLocode: 'CHXXX',
+    });
+    expect(cfg.feeds.find((f) => f.id === 'fr-sncf')).toMatchObject({
+      defaultCity: 'France',
+      defaultLocode: 'FRXXX',
+    });
+    expect(cfg.feeds.find((f) => f.id === 'de-fernverkehr')).toMatchObject({
+      defaultCity: 'Germany',
+      defaultLocode: 'DEXXX',
+    });
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
       true,
     );
@@ -553,62 +575,34 @@ feeds: "missing-agency": {
         ),
       ).toBe(false);
 
-      expect(
-        runCueVetNegative(
+      for (const [file, body] of [
+        [
           'config/feeds/bad_stop_city.cue',
-          `package feeds
-feeds: bart: stopCities: {
-  "ZZ_TEST": "Unmapped City, CA"
-}
-`,
-        ),
-      ).toBe(false);
-
-      expect(
-        runCueVetNegative(
+          'package feeds\nfeeds: bart: stopCities: {"ZZ_TEST": "Unmapped City, CA"}\n',
+        ],
+        [
           'config/feeds/bad_auth_env.cue',
-          `package feeds
-feeds: bart: auth: {
-  envVar: "lowercase_not_allowed"
-  header: "X-API-Key"
-}
-`,
-        ),
-      ).toBe(false);
-
-      expect(
-        runCueVetNegative(
+          'package feeds\nfeeds: bart: auth: {envVar: "lowercase_not_allowed", header: "X-API-Key"}\n',
+        ],
+        [
           'config/feeds/empty_brt_prefix.cue',
-          `package feeds
-feeds: "lametro-brt": brtRouteIdPrefixes: [""]
-`,
-        ),
-      ).toBe(false);
-
-      expect(
-        runCueVetNegative(
+          'package feeds\nfeeds: "lametro-brt": brtRouteIdPrefixes: [""]\n',
+        ],
+        [
           'config/dup_locode.cue',
-          `package config
-cityLocodeMap: {
-  "Duplicate Probe, CA": "USSFO"
-}
-`,
-        ),
-      ).toBe(false);
-
-      expect(
-        runCueVetNegative(
+          'package config\ncityLocodeMap: {"Duplicate Probe, CA": "USSFO"}\n',
+        ],
+        [
           'config/regions/bad_crosswalk_city.cue',
-          `package regions
-regions: "bay-area": crosswalks: [{
-  code: "USSFO-UNMAP"
-  name: "Unmapped City Station"
-  city: "Unmapped City, CA"
-  feedStops: {bart: "EMBR"}
-}]
-`,
-        ),
-      ).toBe(false);
+          'package regions\nregions: "bay-area": crosswalks: [{code: "USSFO-UNMAP", name: "Unmapped City Station", city: "Unmapped City, CA", feedStops: {bart: "EMBR"}}]\n',
+        ],
+        [
+          'config/regions/bad_fallback_crosswalk_city.cue',
+          'package regions\nregions: "zurich": crosswalks: [{code: "CHZRH-FBTEST", name: "Fallback City Station", city: "Switzerland", feedStops: {"ch-sbb": "8503000"}}]\n',
+        ],
+      ]) {
+        expect(runCueVetNegative(file, body), file).toBe(false);
+      }
 
       expect(
         runCueVetNegative(

@@ -447,6 +447,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        country_fallback_cities: Vec::new(),
         feeds: vec![cfg],
         regions: vec![],
         curated: vec![curated_sample],

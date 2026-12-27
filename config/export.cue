@@ -8,6 +8,7 @@ import (
 let _targetDate = targetDate
 let _regionMeta = regionMeta
 let _cityLocodeMap = cityLocodeMap
+let _countryFallbackCities = countryFallbackCities
 
 _feedList: list.Sort([for _, f in allFeeds {f}], {
 	x:    schema.#FeedConfig
@@ -40,13 +41,14 @@ _registryAgencyList: list.Sort([for _, a in allRegistryAgencies {a}], {
 })
 
 exportedConfig: {
-	targetDate:       _targetDate
-	regionMeta:       _regionMeta
-	cityLocodeMap:    _cityLocodeMap
-	feeds:            _feedList
-	regions:          _regionList
-	curated:          _curatedList
-	transfers:        _transfers
-	registryMetros:   _registryMetroList
-	registryAgencies: _registryAgencyList
+	targetDate:            _targetDate
+	regionMeta:            _regionMeta
+	cityLocodeMap:         _cityLocodeMap
+	countryFallbackCities: _countryFallbackCities
+	feeds:                 _feedList
+	regions:               _regionList
+	curated:               _curatedList
+	transfers:             _transfers
+	registryMetros:        _registryMetroList
+	registryAgencies:      _registryAgencyList
 }

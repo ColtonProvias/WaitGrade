@@ -508,6 +508,8 @@ pub struct LoadedDataConfig {
     pub target_date: String,
     pub region_meta: IndexMap<RegionId, RegionMetaConfig>,
     pub city_locode_map: IndexMap<String, String>,
+    #[serde(default)]
+    pub country_fallback_cities: Vec<String>,
     pub feeds: Vec<FeedDataConfig>,
     pub regions: Vec<RegionDataConfig>,
     pub curated: Vec<CuratedDataConfig>,
