@@ -9,6 +9,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {PRIVATE_STATIC_ASSET_PATHS} from './prune-private-static-assets.js';
 import {
   type ExportedCueConfig,
   verifyBuildData,
@@ -21,6 +22,8 @@ export const DEFAULT_WORKER_DIR = '.cloudflare/output/v1/workers/default';
 /** Options for {@link verifyBuildOutput}. */
 export interface VerifyBuildOutputOptions {
   readonly workerDir?: string;
+  /** Directory holding R2-only private artifacts outside public Static Assets. */
+  readonly privateDataDir?: string;
   readonly cfg?: ExportedCueConfig;
 }
 
@@ -70,7 +73,6 @@ const REQUIRED_ASSETS: readonly string[] = [
   'spec/index.html',
   'design/index.html',
   'explore/index.html',
-  'data/v1/index.json',
   'data/v1/client-index.json',
   'data/v1/geo/index.json',
   'data/v1/agencies.json',
@@ -81,9 +83,6 @@ const REQUIRED_ASSETS: readonly string[] = [
   'data/v1/feed-routes.json',
   'data/v1/manifest.json',
   'data/v1/meta.json',
-  'data/v1/registry.capnp.bin',
-  'data/v1/transfers/bay-area.capnp.bin',
-  'data/v1/transfers/cross-region.capnp.bin',
 ];
 
 const SHADOWED_DYNAMIC_ROUTES: readonly string[] = [
@@ -96,6 +95,37 @@ const REQUIRED_CUSTOM_DOMAINS: readonly string[] = [
   'waitgrade.org',
   'www.waitgrade.org',
 ];
+
+function findCapnpBinFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) {
+    return [];
+  }
+  const found: string[] = [];
+  for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...findCapnpBinFiles(full));
+    } else if (entry.name.endsWith('.capnp.bin')) {
+      found.push(full);
+    }
+  }
+  return found;
+}
+
+function verifyNoPrivateStaticAssets(assetsDir: string): void {
+  for (const rel of PRIVATE_STATIC_ASSET_PATHS) {
+    const target = path.join(assetsDir, rel);
+    if (fs.existsSync(target)) {
+      throw new Error(`Private artifact leaked into Static Assets: ${target}`);
+    }
+  }
+  const leaked = findCapnpBinFiles(path.join(assetsDir, 'data/v1'));
+  if (leaked.length > 0) {
+    throw new Error(
+      `Private .capnp.bin artifact leaked into Static Assets: ${leaked[0]}`,
+    );
+  }
+}
 
 function verifyWorkerConfig(
   workerCfgPath: string,
@@ -157,9 +187,9 @@ function verifyWorkerConfig(
   }
 }
 
-function verifySitemap(assetsDir: string, dataRoot: string): void {
+function verifySitemap(assetsDir: string, privateDataDir: string): void {
   const index = JSON.parse(
-    fs.readFileSync(path.join(dataRoot, 'index.json'), 'utf8'),
+    fs.readFileSync(path.join(privateDataDir, 'index.json'), 'utf8'),
   ) as {featuredTrips?: FeaturedTrip[]};
   const sitemapXml = fs.readFileSync(
     path.join(assetsDir, 'sitemap.xml'),
@@ -224,6 +254,7 @@ export function verifyBuildOutput(
   opts: VerifyBuildOutputOptions = {},
 ): VerifyBuildOutputResult {
   const workerDir = opts.workerDir ?? DEFAULT_WORKER_DIR;
+  const privateDataDir = opts.privateDataDir ?? path.resolve('public/data/v1');
   const assetsDir = path.join(workerDir, 'assets');
   const bundleDir = path.join(workerDir, 'bundle');
   const workerCfgPath = path.join(workerDir, 'worker.config.json');
@@ -239,6 +270,7 @@ export function verifyBuildOutput(
       throw new Error(`Missing built asset: ${assetPath}`);
     }
   }
+  verifyNoPrivateStaticAssets(assetsDir);
   for (const shadowedRel of SHADOWED_DYNAMIC_ROUTES) {
     const shadowedPath = path.join(assetsDir, shadowedRel);
     if (fs.existsSync(shadowedPath)) {
@@ -248,10 +280,12 @@ export function verifyBuildOutput(
     }
   }
 
-  const dataRoot = path.join(assetsDir, 'data/v1');
-  verifySitemap(assetsDir, dataRoot);
+  const assetsDataRoot = path.join(assetsDir, 'data/v1');
+  verifySitemap(assetsDir, privateDataDir);
   const cfg = opts.cfg ?? loadExportedCueConfig();
-  const dataResult = verifyBuildData(dataRoot, cfg);
+  const dataResult = verifyBuildData(assetsDataRoot, cfg, {
+    privateDataRoot: privateDataDir,
+  });
 
   if (!hasWasmFileInDir(bundleDir)) {
     throw new Error(`Missing waitgrade_wasm*.wasm bundle in ${bundleDir}`);

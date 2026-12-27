@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   METRO_SLUGS,
   PRIMARY_BASE_URL,
+  PRIVATE_NOT_FOUND_PATHS,
   checkFullEndpoints,
   checkRefreshEndpoints,
   parseSmokeCheckArgs,
@@ -74,6 +75,11 @@ function makeFullMockFetch(baseUrl: string): typeof fetch {
     for (const slug of METRO_SLUGS) {
       if (url === `${baseUrl}/api/v1/station/${slug}`) {
         return jsonRes({serviceLines: [{color: '#DA291C'}]});
+      }
+    }
+    for (const privatePath of PRIVATE_NOT_FOUND_PATHS) {
+      if (url === `${baseUrl}${privatePath}`) {
+        return new Response('not found', {status: 404});
       }
     }
     return new Response('ok', {status: 200});
@@ -185,6 +191,32 @@ describe('checkFullEndpoints', () => {
       }),
     ).rejects.toThrow(/branded line color/);
   });
+
+  it.each([200, 301])(
+    'fails if any private artifact returns HTTP %d',
+    async (status) => {
+      const baseFetch = makeFullMockFetch(PRIMARY_BASE_URL);
+      const leakedPath = PRIVATE_NOT_FOUND_PATHS[0];
+      await expect(
+        checkFullEndpoints(PRIMARY_BASE_URL, 'agencies.json', {
+          fetchImpl: async (input, init) => {
+            if (String(input) === `${PRIMARY_BASE_URL}${leakedPath}`) {
+              return status === 301
+                ? redirectRes(`${PRIMARY_BASE_URL}/other`, 301)
+                : new Response('leaked', {status: 200});
+            }
+            return baseFetch(input, init);
+          },
+          readFileSync: () => JSON.stringify({feeds: [{}, {}]}),
+          log: () => {},
+        }),
+      ).rejects.toThrow(
+        new RegExp(
+          `Expected 404 for private artifact .*${leakedPath}.*${status}`,
+        ),
+      );
+    },
+  );
 });
 
 describe('checkRefreshEndpoints', () => {

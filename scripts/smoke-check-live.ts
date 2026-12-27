@@ -8,6 +8,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
+import {
+  PRIVATE_NOT_FOUND_PATHS,
+  checkPrivateAssetNotFound,
+} from './smoke-check-private-paths.js';
+
+export {PRIVATE_NOT_FOUND_PATHS};
+
 /** Primary custom domain base URL. */
 export const PRIMARY_BASE_URL = 'https://waitgrade.org';
 
@@ -30,10 +37,6 @@ const OK_PATHS = [
   '/about',
   '/changes',
   '/spec',
-  '/data/v1/feeds/caltrain.schedule.capnp.bin',
-  '/data/v1/registry.capnp.bin',
-  '/data/v1/transfers/bay-area.capnp.bin',
-  '/data/v1/transfers/cross-region.capnp.bin',
   '/location/usoak',
 ] as const;
 
@@ -248,6 +251,9 @@ export async function checkFullEndpoints(
 
   for (const okPath of OK_PATHS) {
     await fetchText(`${baseUrl}${okPath}`, f);
+  }
+  for (const privatePath of PRIVATE_NOT_FOUND_PATHS) {
+    await checkPrivateAssetNotFound(`${baseUrl}${privatePath}`, f);
   }
 
   const n = getCount(agenciesJsonPath, read);

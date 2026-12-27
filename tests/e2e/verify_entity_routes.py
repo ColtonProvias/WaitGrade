@@ -9,6 +9,7 @@ import xml.etree.ElementTree
 
 from verify_bus_indexing import verify_bus_indexing
 from verify_bus_indexing import verify_bus_indexing_fixture
+from verify_private_assets import verify_private_assets_not_served
 
 _CANONICAL_ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{26}$")
 
@@ -260,5 +261,7 @@ def verify_entity_routes(
             f"Expected no-store on {bogus_route}, "
             f"got {b_hdrs.get('cache-control')}"
         )
+
+    verify_private_assets_not_served(base_url, fetch_no_redirect)
 
     return caltrain_uuid, mlbr_uuid

@@ -6,9 +6,9 @@
   "description": "Calm, rider-first transit convenience grading (A-F) and GTFS evaluator deployed on Cloudflare Workers.",
   "scripts": {
     "dev": "astro dev",
-    "build": "tsx scripts/changelog-rss.ts --ensure && astro build",
+    "build": "tsx scripts/changelog-rss.ts --ensure && astro build && tsx scripts/prune-private-static-assets.ts",
     "preview": "astro build && astro preview",
-    "deploy": "astro build && cf deploy --prebuilt",
+    "deploy": "npm run build && cf deploy --prebuilt",
     "cf-typegen": "cf workers types",
     "cf:rules:plan": "tsx scripts/sync-cloudflare-rules.ts --plan",
     "cf:rules:apply": "tsx scripts/sync-cloudflare-rules.ts --apply",
