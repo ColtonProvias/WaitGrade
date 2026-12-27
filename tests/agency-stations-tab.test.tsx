@@ -82,9 +82,10 @@ describe('AgencyStationsTab', () => {
 
     await user.clear(filter);
     await user.type(filter, 'zzz');
-    expect(screen.getAllByText(/No stations matched/)[0].textContent).toContain(
-      'zzz',
-    );
+    expect(
+      within(screen.getByRole('table')).getByText(/No stations matched/)
+        .textContent,
+    ).toContain('zzz');
   });
 
   it('reverses the order when the Station header is clicked', async () => {

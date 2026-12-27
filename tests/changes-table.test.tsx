@@ -3,13 +3,10 @@
  * @fileoverview Behavior tests for the ChangesTable island.
  */
 
-import {cleanup, render, screen} from '@testing-library/preact';
+import {cleanup, render, screen, within} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {
-  type SortState,
-  nextSortState,
-} from '../src/components/ui/SortableTable.tsx';
+import type {SortState} from '../src/components/ui/SortableTable.tsx';
 import {
   type ChangeTableRow,
   ChangesTable,
@@ -71,7 +68,13 @@ describe('ChangesTable', () => {
   it('copies the citation for the clicked row', async () => {
     const user = userEvent.setup();
     const {onCopyCitation} = renderTable();
-    await user.click(screen.getAllByRole('button', {name: 'Copy'})[1]);
+    const millbraeRow = within(screen.getByRole('table'))
+      .getAllByRole('row')
+      .find((row) => within(row).queryByText('Millbrae'));
+    if (!millbraeRow) {
+      throw new Error('Millbrae row not found');
+    }
+    await user.click(within(millbraeRow).getByRole('button', {name: 'Copy'}));
     expect(onCopyCitation).toHaveBeenCalledWith(
       'chg-2',
       'WaitGrade change chg-2',
@@ -92,7 +95,6 @@ describe('ChangesTable', () => {
     const user = userEvent.setup();
     const {onSortChange} = renderTable();
     await user.click(screen.getByRole('button', {name: /Date/}));
-    expect(onSortChange).toHaveBeenCalledWith(nextSortState(SORT, 'date'));
     expect(onSortChange).toHaveBeenCalledWith({col: 'date', dir: 'asc'});
   });
 });
