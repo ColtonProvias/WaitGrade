@@ -11,9 +11,5 @@
   "ignoreDependencies": ["axe-core", "wrangler"],
   "ignoreIssues": {
     "src/**/*.astro": ["types"]
-  },
-  "rules": {
-    "exports": "warn",
-    "types": "warn"
   }
 }

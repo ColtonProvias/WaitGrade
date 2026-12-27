@@ -219,8 +219,3 @@ export function loadEdgeRegionSearch(
 ): Promise<RegionSearchFile | null> {
   return regionSearchLoader.load(request, region);
 }
-
-/** Clears isolate-cached `regions/<region>.search.json` entries (primarily for tests). */
-export function resetEdgeRegionSearchCache(): void {
-  regionSearchLoader.reset();
-}
