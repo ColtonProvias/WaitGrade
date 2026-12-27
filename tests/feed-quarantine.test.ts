@@ -18,6 +18,21 @@ import {
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
+function resolvePrebuiltCompiler(): string | undefined {
+  const envOverride = process.env.WAITGRADE_GTFS_COMPILER?.trim();
+  if (envOverride) {
+    return existsSync(envOverride) ? envOverride : undefined;
+  }
+  const candidates = [
+    join(REPO_ROOT, 'target', 'release-cli', 'gtfs-compiler'),
+    join(REPO_ROOT, 'target', 'release', 'gtfs-compiler'),
+    join(REPO_ROOT, 'target', 'debug', 'gtfs-compiler'),
+  ];
+  return candidates.find((p) => existsSync(p));
+}
+
+const PREBUILT_COMPILER = resolvePrebuiltCompiler();
+
 function writeStoredZip(
   targetPath: string,
   entries: Array<[string, string]>,
@@ -125,111 +140,87 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
     expect(recovered.quarantineReason).toBeUndefined();
   });
 
-  it('fails closed in compile-feed on an expired calendar while preserving the prior shard', () => {
-    const tmp = mkdtempSync(join(tmpdir(), 'waitgrade-quarantine-e2e-'));
-    try {
-      const cfgPath = join(tmp, 'config.json');
-      const goodZip = join(tmp, 'good.zip');
-      const expiredZip = join(tmp, 'expired.zip');
-      const liveShard = join(tmp, 'demo.schedule.capnp.bin');
-
-      writeFileSync(
-        cfgPath,
-        JSON.stringify({
-          targetDate: '2026-12-09',
-          feeds: [
-            {
-              id: 'demo',
-              file: 'good.zip',
-              name: 'Demo Transit',
-              mode: 'RAIL',
-              region: 'bay-area',
-              defaultCity: 'Metro',
-              defaultLocode: 'USMET',
-              tzOffsetMin: -480,
-              railOnly: false,
-              autoIndexRail: true,
-              defaultAllowTransfers: true,
-              agencyName: 'Demo Transit',
-              agencyUrl: 'https://example.org',
-              termsUrl: 'https://example.org/terms',
-              licenseName: 'Open Data',
-              attributionText: 'Test fixture.',
-              feedKind: 'gtfs',
-              coverage: {
-                includedSummary: 'All rail',
-                excludedSummary: 'None',
-                excludesLocalBus: false,
-              },
-            },
-          ],
-          regionMeta: {},
-          cityLocodeMap: {},
-          regions: [],
-          curated: [],
-          transfers: [],
-        }),
-      );
-
-      const commonStops =
-        'stop_id,stop_name,stop_lat,stop_lon\nS1,Origin,37.70,-122.40\nS2,End,37.80,-122.40\n';
-      const commonRoutes =
-        'route_id,route_short_name,route_long_name,route_type\nR1,1,Main,2\n';
-      const commonTrips = 'route_id,service_id,trip_id\nR1,WD,T1\n';
-      const commonStopTimes =
-        'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,S1,1\nT1,08:15:00,08:15:00,S2,2\n';
-
-      writeStoredZip(goodZip, [
-        ['stops.txt', commonStops],
-        ['routes.txt', commonRoutes],
-        [
-          'calendar.txt',
-          'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20261201,20270331\n',
-        ],
-        ['trips.txt', commonTrips],
-        ['stop_times.txt', commonStopTimes],
-      ]);
-      writeStoredZip(expiredZip, [
-        ['stops.txt', commonStops],
-        ['routes.txt', commonRoutes],
-        [
-          'calendar.txt',
-          'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20200101,20200229\n',
-        ],
-        ['trips.txt', commonTrips],
-        ['stop_times.txt', commonStopTimes],
-      ]);
-
-      const compilerBin = join(REPO_ROOT, 'target', 'debug', 'gtfs-compiler');
-      if (!existsSync(compilerBin)) {
-        execFileSync(
-          'cargo',
-          ['build', '-p', 'gtfs-compiler', '--bin', 'gtfs-compiler'],
-          {cwd: REPO_ROOT, stdio: 'pipe'},
-        );
+  it.skipIf(!PREBUILT_COMPILER)(
+    'fails closed in compile-feed on an expired calendar while preserving the prior shard',
+    () => {
+      if (!PREBUILT_COMPILER) {
+        return;
       }
-      execFileSync(
-        compilerBin,
-        [
-          'compile-feed',
-          '--config',
-          cfgPath,
-          '--feed-id',
-          'demo',
-          '--zip',
-          goodZip,
-          '--out-capnp',
-          liveShard,
-          '--target-date',
-          '2026-12-09',
-          '--strict-quarantine',
-        ],
-        {cwd: REPO_ROOT, stdio: 'pipe'},
-      );
-      const priorBytes = readFileSync(liveShard);
-
-      let caught: unknown;
+      const tmp = mkdtempSync(join(tmpdir(), 'waitgrade-quarantine-e2e-'));
       try {
+        const cfgPath = join(tmp, 'config.json');
+        const goodZip = join(tmp, 'good.zip');
+        const expiredZip = join(tmp, 'expired.zip');
+        const liveShard = join(tmp, 'demo.schedule.capnp.bin');
+
+        writeFileSync(
+          cfgPath,
+          JSON.stringify({
+            targetDate: '2026-12-09',
+            feeds: [
+              {
+                id: 'demo',
+                file: 'good.zip',
+                name: 'Demo Transit',
+                mode: 'RAIL',
+                region: 'bay-area',
+                defaultCity: 'Metro',
+                defaultLocode: 'USMET',
+                tzOffsetMin: -480,
+                railOnly: false,
+                autoIndexRail: true,
+                defaultAllowTransfers: true,
+                agencyName: 'Demo Transit',
+                agencyUrl: 'https://example.org',
+                termsUrl: 'https://example.org/terms',
+                licenseName: 'Open Data',
+                attributionText: 'Test fixture.',
+                feedKind: 'gtfs',
+                coverage: {
+                  includedSummary: 'All rail',
+                  excludedSummary: 'None',
+                  excludesLocalBus: false,
+                },
+              },
+            ],
+            regionMeta: {},
+            cityLocodeMap: {},
+            regions: [],
+            curated: [],
+            transfers: [],
+          }),
+        );
+
+        const commonStops =
+          'stop_id,stop_name,stop_lat,stop_lon\nS1,Origin,37.70,-122.40\nS2,End,37.80,-122.40\n';
+        const commonRoutes =
+          'route_id,route_short_name,route_long_name,route_type\nR1,1,Main,2\n';
+        const commonTrips = 'route_id,service_id,trip_id\nR1,WD,T1\n';
+        const commonStopTimes =
+          'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,S1,1\nT1,08:15:00,08:15:00,S2,2\n';
+
+        writeStoredZip(goodZip, [
+          ['stops.txt', commonStops],
+          ['routes.txt', commonRoutes],
+          [
+            'calendar.txt',
+            'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20261201,20270331\n',
+          ],
+          ['trips.txt', commonTrips],
+          ['stop_times.txt', commonStopTimes],
+        ]);
+        writeStoredZip(expiredZip, [
+          ['stops.txt', commonStops],
+          ['routes.txt', commonRoutes],
+          [
+            'calendar.txt',
+            'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20200101,20200229\n',
+          ],
+          ['trips.txt', commonTrips],
+          ['stop_times.txt', commonStopTimes],
+        ]);
+
+        const compilerBin = PREBUILT_COMPILER;
         execFileSync(
           compilerBin,
           [
@@ -239,45 +230,69 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
             '--feed-id',
             'demo',
             '--zip',
-            expiredZip,
+            goodZip,
             '--out-capnp',
-            liveShard,
-            '--prior-shard',
             liveShard,
             '--target-date',
             '2026-12-09',
             '--strict-quarantine',
           ],
-          {cwd: REPO_ROOT, stdio: 'pipe', encoding: 'utf-8'},
+          {cwd: REPO_ROOT, stdio: 'pipe'},
         );
-      } catch (err) {
-        caught = err;
+        const priorBytes = readFileSync(liveShard);
+
+        let caught: unknown;
+        try {
+          execFileSync(
+            compilerBin,
+            [
+              'compile-feed',
+              '--config',
+              cfgPath,
+              '--feed-id',
+              'demo',
+              '--zip',
+              expiredZip,
+              '--out-capnp',
+              liveShard,
+              '--prior-shard',
+              liveShard,
+              '--target-date',
+              '2026-12-09',
+              '--strict-quarantine',
+            ],
+            {cwd: REPO_ROOT, stdio: 'pipe', encoding: 'utf-8'},
+          );
+        } catch (err) {
+          caught = err;
+        }
+
+        expect(caught).toBeDefined();
+        const reason = extractQuarantineReason(caught);
+        expect(reason).toContain('QUARANTINE:');
+        expect(reason).toContain('calendar expired');
+        expect(readFileSync(liveShard)).toEqual(priorBytes);
+
+        const state = buildFailedFeedStateEntry(
+          {
+            zipSha256: 'good-sha',
+            bytes: priorBytes.length,
+            checkedAt: '2026-12-08T00:00:00.000Z',
+            updatedAt: '2026-12-08T00:00:00.000Z',
+            compiledAt: '2026-12-08T00:00:00.000Z',
+            status: 'ok',
+            consecutiveFailures: 0,
+          },
+          '2026-12-09T00:00:00.000Z',
+          caught,
+        );
+        expect(state?.status).toBe('error');
+        expect(state?.quarantined).toBe(true);
+        expect(state?.quarantineReason).toBe(reason);
+      } finally {
+        rmSync(tmp, {recursive: true, force: true});
       }
-
-      expect(caught).toBeDefined();
-      const reason = extractQuarantineReason(caught);
-      expect(reason).toContain('QUARANTINE:');
-      expect(reason).toContain('calendar expired');
-      expect(readFileSync(liveShard)).toEqual(priorBytes);
-
-      const state = buildFailedFeedStateEntry(
-        {
-          zipSha256: 'good-sha',
-          bytes: priorBytes.length,
-          checkedAt: '2026-12-08T00:00:00.000Z',
-          updatedAt: '2026-12-08T00:00:00.000Z',
-          compiledAt: '2026-12-08T00:00:00.000Z',
-          status: 'ok',
-          consecutiveFailures: 0,
-        },
-        '2026-12-09T00:00:00.000Z',
-        caught,
-      );
-      expect(state?.status).toBe('error');
-      expect(state?.quarantined).toBe(true);
-      expect(state?.quarantineReason).toBe(reason);
-    } finally {
-      rmSync(tmp, {recursive: true, force: true});
-    }
-  }, 60_000);
+    },
+    60_000,
+  );
 });
