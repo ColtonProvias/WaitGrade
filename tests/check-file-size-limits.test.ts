@@ -14,6 +14,11 @@ import {
   listRepoFiles,
   tightenCaps,
 } from '../scripts/check-file-size-limits.js';
+import {
+  checkCapsAgainstBaseRef,
+  compareCapsAgainstBase,
+  parseBaseRefArg,
+} from '../scripts/file-size-cap-ratchet.js';
 
 describe('getNonEslintLimit', () => {
   it('assigns default limits by language and CUE scope', () => {
@@ -171,6 +176,123 @@ describe('listRepoFiles', () => {
         'tracked.rs',
         'untracked.rs',
       ]);
+    } finally {
+      fs.rmSync(dir, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('parseBaseRefArg', () => {
+  it('parses --base-ref forms and returns null when omitted', () => {
+    expect(parseBaseRefArg([])).toBeNull();
+    expect(parseBaseRefArg(['--base-ref', 'origin/main'])).toBe('origin/main');
+    expect(parseBaseRefArg(['--base-ref=FETCH_HEAD'])).toBe('FETCH_HEAD');
+  });
+
+  it('rejects missing, empty, or flag-like values', () => {
+    expect(() => parseBaseRefArg(['--base-ref'])).toThrow(/Missing value/);
+    expect(() => parseBaseRefArg(['--base-ref='])).toThrow(
+      /Invalid --base-ref/,
+    );
+    expect(() => parseBaseRefArg(['--base-ref', '--evil'])).toThrow(
+      /Invalid --base-ref/,
+    );
+  });
+});
+
+describe('compareCapsAgainstBase', () => {
+  const base = {
+    eslint: {'src/a.ts': 400, 'src/drop.ts': 380},
+    nonEslint: {'src/b.rs': 600},
+  };
+
+  it('allows unchanged, lowered, and removed caps', () => {
+    const head = {eslint: {'src/a.ts': 390}, nonEslint: {'src/b.rs': 600}};
+    expect(compareCapsAgainstBase(base, head)).toEqual([]);
+  });
+
+  it('blocks cap increases and newly added entries in both sections', () => {
+    const head = {
+      eslint: {'src/a.ts': 401, 'src/new.ts': 360},
+      nonEslint: {'src/b.rs': 601, 'src/new.rs': 510},
+    };
+    const errors = compareCapsAgainstBase(base, head);
+    expect(errors).toHaveLength(4);
+    expect(errors[0]).toContain('src/a.ts');
+    expect(errors[1]).toContain('src/new.ts');
+    expect(errors[2]).toContain('src/b.rs');
+    expect(errors[3]).toContain('src/new.rs');
+  });
+
+  it('preserves caps across renames unless the renamed cap increases', () => {
+    const renames = new Map([['src/a-moved.ts', 'src/a.ts']]);
+    expect(
+      compareCapsAgainstBase(
+        base,
+        {eslint: {'src/a-moved.ts': 400}, nonEslint: {}},
+        renames,
+      ),
+    ).toEqual([]);
+    const errors = compareCapsAgainstBase(
+      base,
+      {eslint: {'src/a-moved.ts': 405}, nonEslint: {}},
+      renames,
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('renamed from "src/a.ts"');
+  });
+});
+
+describe('checkCapsAgainstBaseRef', () => {
+  it('checks manifest changes and git mv renames against a base commit', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'size-caps-ratchet-'));
+    const git = (...args: string[]) =>
+      execFileSync('git', args, {cwd: dir, encoding: 'utf8'});
+    try {
+      git('init', '-q');
+      git('config', 'user.email', 'test@example.com');
+      git('config', 'user.name', 'Test User');
+      const baseCaps = {eslint: {'legacy.ts': 400}, nonEslint: {}};
+      fs.writeFileSync(
+        path.join(dir, 'legacy.ts'),
+        Array.from({length: 400}, (_, i) => `export const v${i} = ${i};`).join(
+          '\n',
+        ),
+      );
+      fs.writeFileSync(
+        path.join(dir, 'file-size-caps.json'),
+        JSON.stringify(baseCaps),
+      );
+      git('add', '.');
+      git('commit', '-q', '-m', 'base');
+
+      expect(checkCapsAgainstBaseRef(dir, 'HEAD', baseCaps)).toEqual([]);
+      expect(
+        checkCapsAgainstBaseRef(dir, 'HEAD', {
+          eslint: {'legacy.ts': 401},
+          nonEslint: {},
+        }),
+      ).toHaveLength(1);
+      expect(
+        checkCapsAgainstBaseRef(dir, 'HEAD', {
+          eslint: {'legacy.ts': 400, 'added.ts': 360},
+          nonEslint: {},
+        }),
+      ).toHaveLength(1);
+
+      git('mv', 'legacy.ts', 'legacy-renamed.ts');
+      expect(
+        checkCapsAgainstBaseRef(dir, 'HEAD', {
+          eslint: {'legacy-renamed.ts': 400},
+          nonEslint: {},
+        }),
+      ).toEqual([]);
+      expect(
+        checkCapsAgainstBaseRef(dir, 'HEAD', {
+          eslint: {'legacy-renamed.ts': 402},
+          nonEslint: {},
+        }),
+      ).toHaveLength(1);
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});
     }

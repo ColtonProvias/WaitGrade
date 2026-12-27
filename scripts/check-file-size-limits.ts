@@ -9,6 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {ESLint} from 'eslint';
+import {
+  checkCapsAgainstBaseRef,
+  parseBaseRefArg,
+} from './file-size-cap-ratchet.js';
 
 /** Default line cap for TypeScript, TSX, MJS, and Astro files. */
 export const DEFAULT_ESLINT_MAX_LINES = 350;
@@ -377,6 +381,10 @@ async function main(): Promise<void> {
     return;
   }
   const ev = evaluateCaps(trackedFiles, nonEslintCounts, manifest);
+  const baseRef = parseBaseRefArg(process.argv.slice(2));
+  if (baseRef !== null) {
+    ev.errors.push(...checkCapsAgainstBaseRef(rootDir, baseRef, manifest));
+  }
   if (ev.errors.length > 0) {
     ev.errors.forEach((err) => console.error(`ERROR: ${err}`));
     process.exitCode = 1;
