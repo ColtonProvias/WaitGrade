@@ -104,9 +104,9 @@ enum TransferKind {
 }
 
 struct TransferEdge {
-  fromFeedIdx @0 :UInt16;
+  fromFeedIdx @0 :UInt32;
   fromStopId @1 :Text;
-  toFeedIdx @2 :UInt16;
+  toFeedIdx @2 :UInt32;
   toStopId @3 :Text;
   walkMin @4 :UInt8;
   kind @5 :TransferKind;

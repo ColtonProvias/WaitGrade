@@ -43,7 +43,7 @@ fn edge_hot_path_caps_remain_tight() {
         assert!(FEATURED_TRIPS_MAX_BYTES <= 256 * 1024);
         assert!(CLIENT_INDEX_MAX_BYTES <= 500 * 1024);
         assert!(GEO_INDEX_MAX_BYTES <= 50 * 1024);
-        assert!(ID_BUCKET_MAX_BYTES <= 1024 * 1024);
+        assert!(ID_BUCKET_MAX_BYTES <= 512 * 1024);
     }
 }
 
@@ -60,8 +60,29 @@ fn bus_and_rail_scale_caps_have_expected_headroom() {
         assert!(GEO_STOPS_MAX_BYTES > OBSERVED_CHICAGO_GEO_STOPS_BYTES);
         assert!(AGENCY_REPORT_MAX_BYTES >= 1024 * 1024);
         assert!(AGENCY_REPORT_MAX_BYTES > OBSERVED_SBB_AGENCY_REPORT_BYTES);
-        assert!(ID_BUCKET_MAX_BYTES >= 1024 * 1024);
+        assert!(ID_BUCKET_MAX_BYTES == 512 * 1024);
     }
+}
+
+#[test]
+fn five_hundred_thousand_stops_selects_4096_buckets_within_256_kib_each() {
+    use gtfs_compiler::id_buckets::{id_bucket_index_for_count, select_id_bucket_count};
+    const TOTAL_STOPS: usize = 500_000;
+    const AVG_STATION_JSON_BYTES: usize = 600;
+    let bucket_count = select_id_bucket_count(TOTAL_STOPS);
+    assert_eq!(bucket_count, 4096);
+    let mut counts = vec![0usize; bucket_count];
+    for i in 0..TOTAL_STOPS {
+        let slug = format!("stop-{i:06}-metro-central");
+        let idx = id_bucket_index_for_count(&slug, bucket_count).unwrap();
+        counts[idx] += 1;
+    }
+    let max_stops = counts.into_iter().max().unwrap_or(0);
+    let est_max_bytes = max_stops * AVG_STATION_JSON_BYTES;
+    assert!(
+        est_max_bytes <= 256 * 1024,
+        "estimated max bucket size {est_max_bytes} bytes exceeds 256 KiB (max_stops={max_stops})"
+    );
 }
 
 #[test]

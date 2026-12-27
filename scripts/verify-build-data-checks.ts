@@ -5,6 +5,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  idBucketPrefixBits,
+  isValidIdBucketCount,
+} from '../src/core/id-buckets.js';
 
 /** Map of relative `data/v1` paths to manifest metadata entries. */
 export type ManifestFiles = Readonly<Record<string, unknown>>;
@@ -191,5 +195,23 @@ export function assertNoRetiredSnapshots(
         throw new Error(`Unexpected retired manifest entry: ${key}`);
       }
     }
+  }
+}
+
+/** Validates `meta.json` schemaVersion, `idBucketCount`, and optional `idBucketPrefixBits`. */
+export function assertMetaBucketSchema(meta: {
+  schemaVersion?: number;
+  idBucketCount?: number;
+  idBucketPrefixBits?: number;
+}): void {
+  const count = meta.idBucketCount;
+  if (
+    meta.schemaVersion !== 3 ||
+    typeof count !== 'number' ||
+    !isValidIdBucketCount(count) ||
+    (meta.idBucketPrefixBits !== undefined &&
+      meta.idBucketPrefixBits !== idBucketPrefixBits(count))
+  ) {
+    throw new Error('Invalid meta.json schemaVersion or idBucketCount');
   }
 }

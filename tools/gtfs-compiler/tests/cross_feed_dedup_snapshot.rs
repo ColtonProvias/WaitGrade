@@ -66,11 +66,15 @@ fn compiled_snapshot_deduplicates_european_cross_border_stations() {
     }
 
     let v1_dir = repo_root.join("public/data/v1");
+    let meta: Value =
+        serde_json::from_str(&fs::read_to_string(v1_dir.join("meta.json")).unwrap()).unwrap();
+    let bucket_count = meta["idBucketCount"].as_u64().unwrap() as usize;
+    let hex_width = gtfs_compiler::id_buckets::id_bucket_hex_width(bucket_count).unwrap();
     let zrh_slug = zrh[0]["slug"].as_str().unwrap();
     let mut bucket_redirects = 0usize;
-    for b in 0..64 {
+    for b in 0..bucket_count {
         let doc: Value = serde_json::from_str(
-            &fs::read_to_string(v1_dir.join(format!("ids/{b:02x}.json"))).unwrap(),
+            &fs::read_to_string(v1_dir.join(format!("ids/{b:0hex_width$x}.json"))).unwrap(),
         )
         .unwrap();
         if let Some(map) = doc["stationAliases"].as_object() {

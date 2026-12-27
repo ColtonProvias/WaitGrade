@@ -1903,7 +1903,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       undefined,
       meta,
     );
-    expect(selected.length).toBeLessThanOrEqual(4);
+    expect(selected.length).toBeLessThanOrEqual(8);
     expect(selected).toContain('njt-rail');
     expect(selected).toContain('septa-rail');
   });
@@ -2334,9 +2334,9 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         hasGraph = false;
       },
       supportedShardSchemaVersion: () => 3,
-      supportedTransferGraphSchemaVersion: () => 1,
+      supportedTransferGraphSchemaVersion: () => 2,
       isShardSchemaSupported: (v: number) => v === 3,
-      isTransferGraphSchemaSupported: (v: number) => v === 1,
+      isTransferGraphSchemaSupported: (v: number) => v === 2,
       assertSnapshotCompatible: () => {},
       loadTransferGraph: () => {
         hasGraph = true;
@@ -2504,13 +2504,16 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       cta: ['metra'],
       amtrak: ['caltrain', 'bart', 'metra'],
     };
-    const feedMeta: Record<string, {stopCount: number; tripCount: number}> = {
+    const feedMeta: Record<
+      string,
+      {stopCount: number; tripCount: number; region?: string}
+    > = {
       caltrain: {stopCount: 31, tripCount: 100},
       bart: {stopCount: 50, tripCount: 400},
       vta: {stopCount: 60, tripCount: 250},
       metra: {stopCount: 240, tripCount: 300},
       cta: {stopCount: 145, tripCount: 900},
-      amtrak: {stopCount: 500, tripCount: 300},
+      amtrak: {stopCount: 500, tripCount: 300, region: 'national'},
     };
 
     const corridors: Array<{

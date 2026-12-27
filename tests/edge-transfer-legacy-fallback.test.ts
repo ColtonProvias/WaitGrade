@@ -127,9 +127,9 @@ describe('legacy transfer graph fallback', () => {
         hasGraph = false;
       },
       supportedShardSchemaVersion: () => 3,
-      supportedTransferGraphSchemaVersion: () => 1,
+      supportedTransferGraphSchemaVersion: () => 2,
       isShardSchemaSupported: (v: number) => v === 3,
-      isTransferGraphSchemaSupported: (v: number) => v === 1,
+      isTransferGraphSchemaSupported: (v: number) => v === 2,
       assertSnapshotCompatible: () => {},
       loadTransferGraph: () => {
         hasGraph = true;

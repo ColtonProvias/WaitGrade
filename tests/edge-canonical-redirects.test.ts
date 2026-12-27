@@ -144,7 +144,7 @@ describe('Canonical station resolution & reachable feed corridors', () => {
     }
 
     mockDataBucket.get.mockImplementation(async (key: string) => {
-      const m = key.match(/ids\/([0-3][0-9a-f])\.json$/);
+      const m = key.match(/ids\/([0-9a-f]{2,3})\.json$/);
       const body = m ? buckets.get(m[1]) : undefined;
       if (!body) {
         return null;
@@ -231,7 +231,7 @@ describe('Canonical station resolution & reachable feed corridors', () => {
     bucketFor('caltrain/mainline').lineAliases['caltrain/mainline'] = lineUuid;
 
     mockDataBucket.get.mockImplementation(async (key: string) => {
-      const m = key.match(/ids\/([0-3][0-9a-f])\.json$/);
+      const m = key.match(/ids\/([0-9a-f]{2,3})\.json$/);
       const body = m ? buckets.get(m[1]) : undefined;
       if (!body) {
         return null;

@@ -203,7 +203,8 @@ export function makeValidBuildOutputFixtures(tempDirs: string[]): {
     'meta.json',
     JSON.stringify({
       schemaVersion: 3,
-      idBucketCount: 64,
+      idBucketCount: 256,
+      idBucketPrefixBits: 8,
       transferRegions: ['bay-area', 'cross-region'],
     }),
   );

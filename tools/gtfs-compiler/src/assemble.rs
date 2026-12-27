@@ -2252,6 +2252,10 @@ fn run_compile_staged(
                 rider_advocacy_url: f_cfg.rider_advocacy_url.clone(),
                 rider_advocacy_label: f_cfg.rider_advocacy_label.clone(),
                 feed_kind: Some(f_cfg.feed_kind.clone()),
+                default_service_class: (sh.default_service_class
+                    != waitgrade_core::types::DefaultServiceClass::Auto)
+                    .then_some(sh.default_service_class),
+                transfer_class: Some(sh.transfer_class),
             },
         );
         feed_shards.insert(f_id.clone(), sh);

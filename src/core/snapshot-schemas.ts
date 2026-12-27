@@ -42,6 +42,7 @@ export interface EdgeMeta {
   contentSha256?: string;
   zipSha256?: string;
   idBucketCount: number;
+  idBucketPrefixBits?: number;
   stationCount: number;
   feedMeta: NonNullable<SiteIndex['feedMeta']>;
   curatedMeta?: SiteIndex['curatedMeta'];
@@ -51,7 +52,7 @@ export interface EdgeMeta {
   stationImportance?: Record<string, StationImportanceEntry>;
 }
 
-/** One deterministic ID lookup bucket stored at `v1/ids/<00..3f>.json`. */
+/** One deterministic ID lookup bucket stored at `v1/ids/<hex>.json`. */
 export interface IdBucketFile {
   schemaVersion: number;
   bucket: string;
@@ -92,6 +93,7 @@ export const edgeMetaSchema = z.object({
   contentSha256: z.optional(z.string()),
   zipSha256: z.optional(z.string()),
   idBucketCount: z.number(),
+  idBucketPrefixBits: z.optional(z.number()),
   stationCount: z.number(),
   feedMeta: z.record(z.string(), z.unknown()),
   curatedMeta: z.optional(z.array(z.unknown())),
@@ -103,10 +105,10 @@ export const edgeMetaSchema = z.object({
   ),
 });
 
-/** `zod/mini` schema for `v1/ids/<00..3f>.json`. */
+/** `zod/mini` schema for `v1/ids/<hex>.json`. */
 export const idBucketSchema = z.object({
   schemaVersion: z.number(),
-  bucket: z.string().check(z.regex(/^[0-3][0-9a-f]$/)),
+  bucket: z.string().check(z.regex(/^[0-9a-f]{2,3}$/)),
   stations: z.record(z.string(), z.unknown()),
   stationAliases: z.record(z.string(), z.string()),
   agencies: z.record(z.string(), z.unknown()),

@@ -28,7 +28,7 @@ import {
 } from '../src/data/edge-id-storage.js';
 
 function makeEntityId(bucketIndex: number, suffix: number): string {
-  const firstByte = ((bucketIndex & 0x3f) << 2).toString(16).padStart(2, '0');
+  const firstByte = (bucketIndex & 0xff).toString(16).padStart(2, '0');
   const tail = suffix.toString(16).padStart(12, '0');
   return formatUuidAsEntityId(`${firstByte}abcdef-1234-4abc-8def-${tail}`);
 }
@@ -155,7 +155,7 @@ describe('resolveEdgeLine with bucketed ID storage', () => {
     const requested: string[] = [];
     mockDataBucket.get.mockImplementation(async (key: string) => {
       requested.push(key);
-      const match = /^v1\/ids\/([0-3][0-9a-f])\.json$/.exec(key);
+      const match = /^v1\/ids\/([0-9a-f]{2,3})\.json$/.exec(key);
       if (!match) {
         return null;
       }

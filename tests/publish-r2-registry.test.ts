@@ -40,7 +40,7 @@ function writeMeta(dir: string, extra: Record<string, unknown> = {}): string {
   const metaPath = join(dir, META_JSON_REL_PATH);
   writeFileSync(
     metaPath,
-    JSON.stringify({schemaVersion: 3, idBucketCount: 64, ...extra}),
+    JSON.stringify({schemaVersion: 3, idBucketCount: 256, ...extra}),
   );
   return metaPath;
 }

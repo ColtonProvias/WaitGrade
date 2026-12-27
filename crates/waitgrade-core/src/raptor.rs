@@ -7,7 +7,7 @@ use crate::headway::{compute_weekday_periods, haversine_km, js_round, mod1440, r
 use crate::pareto::{build_od_summary, filter_and_score_itineraries};
 use crate::raptor_offers::{
     finalize_round_offers, unpack_traces, EvalCandidate, OfferNode, OfferRef, TransferStepInfo,
-    UnpackedTrace,
+    TripUid, UnpackedTrace,
 };
 use crate::service_lines::normalized_service_from_record;
 use crate::shard_eval::evaluate_leg_direct_grade;
@@ -35,7 +35,7 @@ pub struct MultihopEndpoint<'a> {
     pub feed_stops: &'a [(String, Vec<String>)],
 }
 
-const NO_WALK_EDGE_IDX: u16 = u16::MAX;
+const NO_WALK_EDGE_IDX: u32 = u32::MAX;
 
 #[derive(Clone)]
 struct NodeWalkEdge {
@@ -76,7 +76,7 @@ struct ShardPrecomp<'a> {
 
 #[derive(Clone)]
 struct PatTrip {
-    trip_uid: u64,
+    trip_uid: TripUid,
     day_shift: i32,
     route_idx: u32,
     service_class: ServiceClass,
@@ -275,7 +275,7 @@ fn evaluate_multihop_day(
     shards: &[ShardPrecomp<'_>],
     nodes: &[NodeInfo],
     orig_nodes: &[usize],
-    orig_access_walks: &[(usize, u16, NodeWalkEdge)],
+    orig_access_walks: &[(usize, u32, NodeWalkEdge)],
     orig_walk_target_mask: &[bool],
     surviving_pats: &[PatMeta],
     orig_min_legs: &[usize],
@@ -329,9 +329,7 @@ fn evaluate_multihop_day(
                     if last_arr_utc_t < win_min_utc_t || first_dep_utc_t > win_max_utc_t {
                         continue;
                     }
-                    let trip_uid = ((pm.shard_idx as u64) << 48)
-                        | (((day_shift + 16) as u64) << 32)
-                        | (t_i as u64);
+                    let trip_uid = TripUid::new(pm.shard_idx as u32, day_shift as i8, t_i);
                     trips_vec.push(PatTrip {
                         trip_uid,
                         day_shift,
@@ -390,7 +388,7 @@ fn evaluate_multihop_day(
                                 arena.push(OfferNode {
                                     board_node: node as u32,
                                     alight_node: best.alight_node as u32,
-                                    shard_idx: pm.shard_idx as u16,
+                                    shard_idx: pm.shard_idx as u32,
                                     route_idx: tr.route_idx,
                                     trip_uid: tr.trip_uid,
                                     day_shift: tr.day_shift as i8,
@@ -484,7 +482,7 @@ fn evaluate_multihop_day(
                                             kind: we.kind,
                                             wait_tenths: 0,
                                             penalty_tenths: pen_t,
-                                            walk_edge_idx: we_idx as u16,
+                                            walk_edge_idx: we_idx as u32,
                                         }),
                                     });
                                 }
@@ -672,7 +670,7 @@ fn evaluate_multihop_day(
                                 arena.push(OfferNode {
                                     board_node: node as u32,
                                     alight_node: best.alight_node as u32,
-                                    shard_idx: pm.shard_idx as u16,
+                                    shard_idx: pm.shard_idx as u32,
                                     route_idx: tr.route_idx,
                                     trip_uid: tr.trip_uid,
                                     day_shift: tr.day_shift as i8,
@@ -718,7 +716,7 @@ fn evaluate_multihop_day(
                                  is_cross_feed: bool,
                                  transfer_type: u8,
                                  guaranteed: bool,
-                                 walk_edge_idx: u16| {
+                                 walk_edge_idx: u32| {
                                     let target_list = &offers_by_round[r - 1][target_node];
                                     let (false, Some(node_max_cls)) =
                                         (target_list.is_empty(), prev_max_class[target_node])
@@ -901,7 +899,7 @@ fn evaluate_multihop_day(
                                         we.is_cross_feed,
                                         we.transfer_type,
                                         we.guaranteed,
-                                        we_idx as u16,
+                                        we_idx as u32,
                                     );
                                 }
                             }
@@ -1258,7 +1256,7 @@ pub fn evaluate_multihop_trip_with_graphs(
         }
     }
 
-    let mut best_walk_by_target: HashMap<usize, (usize, u16, NodeWalkEdge)> = HashMap::new();
+    let mut best_walk_by_target: HashMap<usize, (usize, u32, NodeWalkEdge)> = HashMap::new();
     for &o in &orig_nodes {
         for (we_idx, we) in nodes[o].walk_edges.iter().enumerate() {
             if nodes[we.target].is_origin {
@@ -1269,11 +1267,11 @@ pub fn evaluate_multihop_trip_with_graphs(
                 .get(&we.target)
                 .is_none_or(|(po, _, pwe)| key < (pwe.walk_min, pwe.is_cross_feed as u8, *po))
             {
-                best_walk_by_target.insert(we.target, (o, we_idx as u16, we.clone()));
+                best_walk_by_target.insert(we.target, (o, we_idx as u32, we.clone()));
             }
         }
     }
-    let mut orig_access_walks: Vec<(usize, u16, NodeWalkEdge)> =
+    let mut orig_access_walks: Vec<(usize, u32, NodeWalkEdge)> =
         best_walk_by_target.into_values().collect();
     orig_access_walks.sort_by_key(|(o, _, we)| (we.target, *o));
     let mut orig_walk_target_mask = vec![false; nodes.len()];
