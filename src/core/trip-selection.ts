@@ -1,9 +1,9 @@
-import {DIRECT_DOMINANCE_SUPPRESSION} from './spec-constants.js';
+import {
+  DIRECT_DOMINANCE_SUPPRESSION,
+  HEFF_TIE_TOLERANCE_MIN,
+} from './spec-constants.js';
 import {displayGradeRank} from './tiers.js';
 import type {DisplayGrade, TripSnapshot} from './types.js';
-
-// Mirrors `HEFF_TIE_TOLERANCE_MIN` in `crates/waitgrade-core/src/trip_selection.rs`.
-const HEFF_TIE_TOLERANCE_MIN = 0.1;
 
 const ELIGIBLE_DIRECT_GRADES = new Set<string>(
   DIRECT_DOMINANCE_SUPPRESSION.eligibleDirectGrades.flatMap((grade) => [

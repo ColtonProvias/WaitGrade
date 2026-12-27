@@ -6,6 +6,7 @@ import {
   BOARD_BUFFER_MIN,
   CROSS_AGENCY_PENALTY_MIN,
   DIRECT_DOMINANCE_SUPPRESSION,
+  HEFF_TIE_TOLERANCE_MIN,
   HUB_PENALTY_VALUES_MIN,
   MAX_SLACK_MIN,
   MISSED_CONNECTION_RISK,
@@ -64,6 +65,7 @@ describe('Spec v0.4 constants parity', () => {
       minHEffGainMin: 1.0,
       minHEffGainPct: 5,
     });
+    expect(HEFF_TIE_TOLERANCE_MIN).toBe(0.1);
     expect(TRANSFER_LIFT_BADGE).toEqual({
       minGradeLift: 1,
       minHEffReductionPct: 15,
@@ -126,6 +128,13 @@ describe('Spec v0.4 constants parity', () => {
     );
     expect(rustPolicy).toContain(
       'pub const MISSED_CONN_RISK_CAP_MIN: f64 = 15.0;',
+    );
+    const rustTripSelection = readFileSync(
+      resolve(ROOT, 'crates/waitgrade-core/src/trip_selection.rs'),
+      'utf8',
+    );
+    expect(rustTripSelection).toContain(
+      'pub const HEFF_TIE_TOLERANCE_MIN: f64 = 0.1;',
     );
   });
 });

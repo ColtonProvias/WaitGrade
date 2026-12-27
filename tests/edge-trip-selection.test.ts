@@ -1,11 +1,10 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {createEphemeralTestEntityId} from '../src/core/ids.js';
-import type {
-  DisplayGrade,
-  OdDayEvaluation,
-  OdSummary,
-  TripSnapshot,
-} from '../src/core/types.js';
+import type {TripSnapshot} from '../src/core/types.js';
+import {
+  makeTripSelectionSnapshot,
+  type TripSelectionFixtureSpec,
+} from './trip-selection-fixtures.js';
 
 const ORIG_ID = createEphemeralTestEntityId();
 const DEST_ID = createEphemeralTestEntityId();
@@ -86,116 +85,15 @@ vi.mock('../src/data/edge-wasm-loader.js', () => ({
 
 import {resolveOrEvaluateTripEdge} from '../src/data/edge.js';
 
-function makeDay(
-  grade: DisplayGrade,
-  hEff: number | null,
-  countRaw: number,
-  transferKept: number,
-): OdDayEvaluation {
-  return {
-    countRaw,
-    countActive: countRaw,
-    tFastMin: 30,
-    wMin: 0,
-    mMin: 0,
-    hEff,
-    sumSqMin2: null,
-    grade: 'C',
-    displayGrade: grade,
-    is247: false,
-    maxRawGapMin: 0,
-    excisedWindow: null,
-    departuresMod1440: [],
-    minDurMin: null,
-    medianDurMin: null,
-    directKept: Math.max(0, countRaw - transferKept),
-    transferKept,
-    overtakenDropped: 0,
-    durCapDropped: 0,
-  };
-}
-
-function makeTrip(params: {
-  source: string;
-  directWdGrade: DisplayGrade;
-  directWdHEff: number | null;
-  directWeGrade: DisplayGrade;
-  directWeHEff: number | null;
-  wdGrade: DisplayGrade;
-  wdHEff: number | null;
-  weGrade: DisplayGrade;
-  weHEff: number | null;
-  wdCount: number;
-  satCount: number;
-  sunCount: number;
-  usesTransfers: boolean;
-}): TripSnapshot {
-  const summary: OdSummary = {
-    weekdayGrade: params.wdGrade,
-    weekdayHEff: params.wdHEff,
-    weekendGrade: params.weGrade,
-    weekendHEff: params.weHEff,
-    directWeekdayGrade: params.directWdGrade,
-    directWeekdayHEff: params.directWdHEff,
-    directWeekendGrade: params.directWeGrade,
-    directWeekendHEff: params.directWeHEff,
-    is247Weekday: false,
-    is247Weekend: false,
-    condenseDaily: false,
-  };
-  const directOnlySummary: OdSummary = {
-    weekdayGrade: params.directWdGrade,
-    weekdayHEff: params.directWdHEff,
-    weekendGrade: params.directWeGrade,
-    weekendHEff: params.directWeHEff,
-    directWeekdayGrade: params.directWdGrade,
-    directWeekdayHEff: params.directWdHEff,
-    directWeekendGrade: params.directWeGrade,
-    directWeekendHEff: params.directWeHEff,
-    is247Weekday: false,
-    is247Weekend: false,
-    condenseDaily: false,
-  };
-  const transferKept = params.usesTransfers ? 1 : 0;
-  return {
-    originCode: 'ORIG',
+function makeTrip(
+  source: string,
+  spec: TripSelectionFixtureSpec,
+): TripSnapshot {
+  return makeTripSelectionSnapshot(spec, {
+    source,
     originSlug: ORIG_ID,
-    originName: 'Origin',
-    destCode: 'DEST',
     destSlug: DEST_ID,
-    destName: 'Destination',
-    distanceKm: 100,
-    distanceSource: 'test',
-    tier: 'Inter-City',
-    operators: ['Test'],
-    modes: [],
-    fastestDurMin: null,
-    medianDurMin: null,
-    combined: {
-      slug: 'combined',
-      name: 'Combined',
-      tagline: '',
-      summary,
-      weekday: makeDay(
-        params.wdGrade,
-        params.wdHEff,
-        params.wdCount,
-        transferKept,
-      ),
-      saturday: makeDay(params.weGrade, params.weHEff, params.satCount, 0),
-      sunday: makeDay(params.weGrade, params.weHEff, params.sunCount, 0),
-    },
-    tiers: [],
-    directOnlySummary,
-    dates: {
-      weekday: '2026-12-01',
-      saturday: '2026-12-05',
-      sunday: '2026-12-06',
-    },
-    source: params.source,
-    sourceKind: 'gtfs',
-    comparisons: [],
-  };
+  });
 }
 
 describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
@@ -208,8 +106,7 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
   });
 
   it('evaluates multi-hop on WD B (6.8m) / WE — and selects WD A (3.5m) / WE B (5.5m)', async () => {
-    mockState.directTrip = makeTrip({
-      source: 'direct',
+    mockState.directTrip = makeTrip('direct', {
       directWdGrade: 'B',
       directWdHEff: 6.8,
       directWeGrade: '—',
@@ -218,13 +115,12 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
       wdHEff: 6.8,
       weGrade: '—',
       weHEff: null,
-      wdCount: 40,
-      satCount: 0,
-      sunCount: 0,
+      wdCountRaw: 40,
+      satCountRaw: 0,
+      sunCountRaw: 0,
       usesTransfers: false,
     });
-    mockState.multihopTrip = makeTrip({
-      source: 'multihop',
+    mockState.multihopTrip = makeTrip('multihop', {
       directWdGrade: 'B',
       directWdHEff: 6.8,
       directWeGrade: '—',
@@ -233,9 +129,9 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
       wdHEff: 3.5,
       weGrade: 'B',
       weHEff: 5.5,
-      wdCount: 60,
-      satCount: 30,
-      sunCount: 30,
+      wdCountRaw: 60,
+      satCountRaw: 30,
+      sunCountRaw: 30,
       usesTransfers: true,
     });
 
@@ -245,8 +141,7 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
   });
 
   it('rejects marginal transfer gains against dominant direct service', async () => {
-    mockState.directTrip = makeTrip({
-      source: 'direct',
+    mockState.directTrip = makeTrip('direct', {
       directWdGrade: 'B',
       directWdHEff: 4.1,
       directWeGrade: 'C',
@@ -255,13 +150,12 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
       wdHEff: 4.1,
       weGrade: 'C',
       weHEff: 15.0,
-      wdCount: 40,
-      satCount: 20,
-      sunCount: 20,
+      wdCountRaw: 40,
+      satCountRaw: 20,
+      sunCountRaw: 20,
       usesTransfers: false,
     });
-    mockState.multihopTrip = makeTrip({
-      source: 'multihop',
+    mockState.multihopTrip = makeTrip('multihop', {
       directWdGrade: 'B',
       directWdHEff: 4.1,
       directWeGrade: 'C',
@@ -270,9 +164,9 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
       wdHEff: 3.9,
       weGrade: 'C',
       weHEff: 15.0,
-      wdCount: 55,
-      satCount: 20,
-      sunCount: 20,
+      wdCountRaw: 55,
+      satCountRaw: 20,
+      sunCountRaw: 20,
       usesTransfers: true,
     });
 
@@ -282,8 +176,7 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
   });
 
   it('skips evaluateMultihopTrip when direct-only is A★ on both weekday and weekend', async () => {
-    mockState.directTrip = makeTrip({
-      source: 'direct',
+    mockState.directTrip = makeTrip('direct', {
       directWdGrade: 'A★',
       directWdHEff: 3.0,
       directWeGrade: 'A★',
@@ -292,9 +185,9 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
       wdHEff: 3.0,
       weGrade: 'A★',
       weHEff: 3.0,
-      wdCount: 120,
-      satCount: 90,
-      sunCount: 90,
+      wdCountRaw: 120,
+      satCountRaw: 90,
+      sunCountRaw: 90,
       usesTransfers: false,
     });
 

@@ -6,6 +6,9 @@
 use std::fs;
 use std::path::Path;
 
+mod fixture_support;
+
+use fixture_support::TempDirGuard;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 use waitgrade_core::shard_io::write_shard_capnp;
@@ -192,30 +195,9 @@ fn make_crosswalk(code: &str, name: &str, pairs: &[(&str, &str)]) -> CrosswalkSt
     }
 }
 
-struct TempDir(std::path::PathBuf);
-
-impl TempDir {
-    fn new(prefix: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("{prefix}_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 #[test]
 fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
-    let tmp = TempDir::new("waitgrade_trip_multihop_selection");
+    let tmp = TempDirGuard::new("trip-multihop-selection");
     let shards_dir = tmp.path().join("shards");
     let out_dir = tmp.path().join("out");
     let reg_path = tmp.path().join("registry.capnp.bin");
