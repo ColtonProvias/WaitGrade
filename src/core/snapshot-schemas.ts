@@ -14,6 +14,24 @@ export const feedLicenseSchema = z.object({
   spdx: z.optional(nonEmptyString),
 });
 
+/** Compact station-importance entry used in `v1/station-importance.json`. */
+export interface StationImportanceEntry {
+  isFeatured?: boolean;
+  serviceCount: number;
+}
+
+/** Sidecar map of featured/multi-service stations stored at `v1/station-importance.json`. */
+export interface StationImportanceFile {
+  schemaVersion: 1;
+  stations: Record<string, StationImportanceEntry>;
+}
+
+/** Sidecar list of featured trip keys stored at `v1/featured-trips.json`. */
+export interface FeaturedTripsFile {
+  schemaVersion: 1;
+  keys: string[];
+}
+
 /** Compact snapshot metadata stored at `v1/meta.json` (< 50 KB). */
 export interface EdgeMeta {
   metaSchemaVersion: number;
@@ -30,10 +48,7 @@ export interface EdgeMeta {
   feedGraph?: Record<string, string[]>;
   featuredTripKeys?: string[];
   transferRegions?: string[];
-  stationImportance?: Record<
-    string,
-    {isFeatured?: boolean; serviceCount: number}
-  >;
+  stationImportance?: Record<string, StationImportanceEntry>;
 }
 
 /** One deterministic ID lookup bucket stored at `v1/ids/<00..3f>.json`. */
@@ -47,6 +62,23 @@ export interface IdBucketFile {
   lines: EntityIndex['lines'];
   lineAliases: Record<string, string>;
 }
+
+const stationImportanceEntrySchema = z.object({
+  isFeatured: z.optional(z.boolean()),
+  serviceCount: z.number(),
+});
+
+/** `zod/mini` schema for `v1/station-importance.json`. */
+export const stationImportanceFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  stations: z.record(z.string(), stationImportanceEntrySchema),
+});
+
+/** `zod/mini` schema for `v1/featured-trips.json`. */
+export const featuredTripsFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  keys: z.array(z.string()),
+});
 
 /** `zod/mini` schema for `v1/meta.json`. */
 export const edgeMetaSchema = z.object({
@@ -65,13 +97,7 @@ export const edgeMetaSchema = z.object({
   featuredTripKeys: z.optional(z.array(z.string())),
   transferRegions: z.optional(z.array(z.string())),
   stationImportance: z.optional(
-    z.record(
-      z.string(),
-      z.object({
-        isFeatured: z.optional(z.boolean()),
-        serviceCount: z.number(),
-      }),
-    ),
+    z.record(z.string(), stationImportanceEntrySchema),
   ),
 });
 

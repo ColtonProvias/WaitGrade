@@ -186,6 +186,20 @@ function makeValidFixtures(): {workerDir: string; privateDataDir: string} {
       transferRegions: ['bay-area', 'cross-region'],
     }),
   );
+  writePublicDataFile(
+    'station-importance.json',
+    JSON.stringify({
+      schemaVersion: 1,
+      stations: {'sf-caltrain': {isFeatured: true, serviceCount: 3}},
+    }),
+  );
+  writePublicDataFile(
+    'featured-trips.json',
+    JSON.stringify({
+      schemaVersion: 1,
+      keys: ['sf-caltrain__san-jose'],
+    }),
+  );
   for (let b = 0; b < 64; b++) {
     writePublicDataFile(`ids/${b.toString(16).padStart(2, '0')}.json`, '{}');
   }

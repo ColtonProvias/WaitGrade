@@ -149,12 +149,18 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
     feedMeta: slimFeedMeta,
     curatedMeta: VISUAL_SITE_INDEX.curatedMeta,
     feedGraph: VISUAL_SITE_INDEX.feedGraph,
-    featuredTripKeys: VISUAL_SITE_INDEX.featuredTrips.map(
-      (t) => `${t.originSlug}__${t.destSlug}`,
-    ),
-    stationImportance,
   };
   writeJsonFile(join(visualDataDir, 'meta.json'), meta);
+  writeJsonFile(join(visualDataDir, 'station-importance.json'), {
+    schemaVersion: 1,
+    stations: stationImportance,
+  });
+  writeJsonFile(join(visualDataDir, 'featured-trips.json'), {
+    schemaVersion: 1,
+    keys: VISUAL_SITE_INDEX.featuredTrips.map(
+      (t) => `${t.originSlug}__${t.destSlug}`,
+    ),
+  });
   for (const [hex, bucket] of buckets) {
     writeJsonFile(join(visualDataDir, 'ids', `${hex}.json`), bucket);
   }
