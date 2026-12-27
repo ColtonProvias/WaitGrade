@@ -4077,9 +4077,10 @@ def main() -> int:
                     "Missing .cloudflare/output/v1/workers/default/"
                     "worker.config.json — run `npm run build` first."
                 )
-            data_dir = worker_dir / "assets" / "data" / "v1"
+            # Post-build pruning removes private artifacts from assets/data/v1.
+            data_dir = _REPO_ROOT / "public" / "data" / "v1"
             if not data_dir.exists():
-                data_dir = _REPO_ROOT / "public" / "data" / "v1"
+                data_dir = worker_dir / "assets" / "data" / "v1"
             persist_dir = tempfile.TemporaryDirectory(
                 prefix="waitgrade-e2e-r2-"
             )

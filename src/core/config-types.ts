@@ -99,11 +99,15 @@ export interface FeedLicense {
   spdx?: string;
 }
 
+/** Whether a feed's raw schedule shards may be redistributed or are derived-only. */
+export type RedistributionPolicy = 'derived_only' | 'open';
+
 /** Declarative GTFS agency feed definition exported from CUE config. */
 export interface FeedDataConfig {
   id: string;
   file: string;
   url?: string;
+  redistributionPolicy: RedistributionPolicy;
   name: string;
   mode: ModeCode;
   region: RegionId;
