@@ -32,7 +32,7 @@ function makeStation(overrides: Partial<ExploreStation>): ExploreStation {
   };
 }
 
-function meta(name: string): FeedMetaEntry {
+function makeFeedMeta(name: string): FeedMetaEntry {
   return {
     name,
     dates: {
@@ -47,7 +47,7 @@ function meta(name: string): FeedMetaEntry {
 
 const SORT: SortState = {col: 'alpha', dir: 'asc'};
 
-function renderTable(overrides: Partial<ExploreStationTableProps>) {
+function renderTable(overrides: Partial<ExploreStationTableProps> = {}) {
   const props: ExploreStationTableProps = {
     stations: [],
     sort: SORT,
@@ -89,7 +89,10 @@ describe('ExploreStationTable', () => {
   it('labels agencies from feed metadata, linking only those with a known agency id', () => {
     renderTable({
       stations: [makeStation({feeds: ['bart', 'caltrain', 'curated']})],
-      feedMeta: {bart: meta('BART'), caltrain: meta('Caltrain')},
+      feedMeta: {
+        bart: makeFeedMeta('BART'),
+        caltrain: makeFeedMeta('Caltrain'),
+      },
       agencyEntityIds: {bart: 'agency-bart'},
     });
     const [row] = tableRows();
@@ -108,6 +111,8 @@ describe('ExploreStationTable', () => {
           slug: 'a',
           name: 'Alpha',
           feeds: ['vta-light_rail'],
+          // Neither service matches the feed id, and there are two, so neither
+          // becomes the label: the feed id is title-cased instead.
           services: ['X', 'Y'],
         }),
         makeStation({slug: 'b', name: 'Bravo', services: ['Muni']}),
