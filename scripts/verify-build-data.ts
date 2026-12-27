@@ -10,6 +10,7 @@ import {
   type DataCtx,
   type ManifestFiles,
   assertManifest,
+  assertNoRetiredSnapshots,
   assertUuidJsonDir,
   readJson,
   requireFile,
@@ -73,10 +74,14 @@ function verifyAgenciesAndLegacy(
     regions?: unknown[];
   }>(path.join(root, 'agencies.json'));
   if (!Array.isArray(ag.feeds) || ag.feeds.length !== expFeeds) {
-    throw new Error(`Expected ${expFeeds} feeds in agencies.json, found ${Array.isArray(ag.feeds) ? ag.feeds.length : 0}`);
+    throw new Error(
+      `Expected ${expFeeds} feeds in agencies.json, found ${Array.isArray(ag.feeds) ? ag.feeds.length : 0}`,
+    );
   }
   if (!Array.isArray(ag.curated) || ag.curated.length !== expCurated) {
-    throw new Error(`Expected ${expCurated} curated benchmark(s) in agencies.json`);
+    throw new Error(
+      `Expected ${expCurated} curated benchmark(s) in agencies.json`,
+    );
   }
   if (!Array.isArray(ag.regions) || ag.regions.length !== expRegions) {
     throw new Error(`Expected ${expRegions} regions in agencies.json`);
@@ -91,7 +96,9 @@ function verifyAgenciesAndLegacy(
   }
   for (const entry of fs.readdirSync(path.join(privateRoot, 'feeds'))) {
     if (entry.endsWith('.schedule.json')) {
-      throw new Error(`Unexpected legacy JSON schedule shard present: ${entry}`);
+      throw new Error(
+        `Unexpected legacy JSON schedule shard present: ${entry}`,
+      );
     }
   }
   if (fs.existsSync(path.join(privateRoot, 'transfers.json'))) {
@@ -100,12 +107,7 @@ function verifyAgenciesAndLegacy(
   if (fs.existsSync(path.join(privateRoot, 'transfers.capnp.bin'))) {
     throw new Error('Unexpected monolithic transfers.capnp.bin present');
   }
-  for (const retired of ['stations', 'trips']) {
-    for (const dir of [root, privateRoot]) {
-      const full = path.join(dir, retired);
-      if (fs.existsSync(full)) { throw new Error(`Unexpected retired ${retired}/ directory: ${full}`); }
-    }
-  }
+  assertNoRetiredSnapshots(root, privateRoot);
 }
 
 function verifyClientIndex(ctx: DataCtx, index: DataIndexPayload): void {
@@ -363,12 +365,10 @@ export function verifyBuildData(
     throw new Error(`index.json exceeds 64 MiB limit: ${indexSize}`);
   }
   const index = readJson<DataIndexPayload>(indexPath);
-  const files = readJson<{files?: ManifestFiles}>(path.join(dataRoot, 'manifest.json')).files ?? {};
-  for (const key of Object.keys(files)) {
-    if (key.startsWith('stations/') || key.startsWith('trips/')) {
-      throw new Error(`Unexpected retired manifest entry: ${key}`);
-    }
-  }
+  const files =
+    readJson<{files?: ManifestFiles}>(path.join(dataRoot, 'manifest.json'))
+      .files ?? {};
+  assertNoRetiredSnapshots(dataRoot, privateRoot, files);
   const ctx: DataCtx = {root: dataRoot, privateRoot, files};
   verifyClientIndex(ctx, index);
   verifyCoreIndexes(ctx);

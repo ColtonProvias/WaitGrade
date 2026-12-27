@@ -113,10 +113,14 @@ describe('verifyBuildOutput', () => {
     'rejects retired %s/ directory in assets or private data',
     (retired) => {
       const assetCase = makeValidFixtures();
-      writeFile(assetCase.workerDir, `assets/data/v1/${retired}/old.json`, '{}');
-      expect(() =>
-        verifyBuildOutput({...assetCase, cfg: SAMPLE_CFG}),
-      ).toThrow(/Retired snapshot directory present/);
+      writeFile(
+        assetCase.workerDir,
+        `assets/data/v1/${retired}/old.json`,
+        '{}',
+      );
+      expect(() => verifyBuildOutput({...assetCase, cfg: SAMPLE_CFG})).toThrow(
+        /Retired snapshot directory present/,
+      );
 
       const privateCase = makeValidFixtures();
       writeFile(privateCase.privateDataDir, `${retired}/old.json`, '{}');

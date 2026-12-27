@@ -550,7 +550,7 @@ async function main(): Promise<void> {
     }
 
     const diffStart = Date.now();
-    const diff = diffSnapshotDirs({
+    const diff = await diffSnapshotDirs({
       prevDir: dataRoot,
       nextDir: dataRoot,
       prevFeedState: prevState,
@@ -666,7 +666,7 @@ async function main(): Promise<void> {
   );
 
   const diffStart = Date.now();
-  const diff = diffSnapshotDirs({
+  const diff = await diffSnapshotDirs({
     prevDir: dataRoot,
     nextDir: stagingRoot,
     prevFeedState: prevState,

@@ -170,3 +170,26 @@ export function assertUuidJsonDir(dirPath: string, label: string): void {
     }
   }
 }
+
+/** Rejects retired `stations/` or `trips/` dirs and manifest entries. */
+export function assertNoRetiredSnapshots(
+  root: string,
+  privateRoot: string,
+  files?: ManifestFiles,
+): void {
+  for (const retired of ['stations', 'trips']) {
+    for (const dir of [root, privateRoot]) {
+      const full = path.join(dir, retired);
+      if (fs.existsSync(full)) {
+        throw new Error(`Unexpected retired ${retired}/ directory: ${full}`);
+      }
+    }
+  }
+  if (files) {
+    for (const key of Object.keys(files)) {
+      if (key.startsWith('stations/') || key.startsWith('trips/')) {
+        throw new Error(`Unexpected retired manifest entry: ${key}`);
+      }
+    }
+  }
+}
