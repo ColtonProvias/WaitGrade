@@ -44,29 +44,17 @@ interface WasmExports extends WebAssembly.Exports {
 import type {StationImportanceMeta as WasmStationImportanceEntry} from './generated/core-types.js';
 import type {
   EvaluateMultihopTripRequest as MultihopTripRequest,
-  HubRequestEntry as WasmHubShardInput,
   LineReportRequest as WasmLineReportRequest,
-  MultihopFeedStopInput,
   RawOdRequest as WasmRawOdRequest,
   StationHubRequest as WasmStationHubRequest,
   TripRequest as WasmTripRequest,
-  TripRequestEntry as WasmTripShardInput,
 } from './generated/wasm-requests.js';
-
-/** Origin or destination stop IDs belonging to one agency feed for multi-hop routing. */
-export type {MultihopFeedStopInput};
 
 /** Input parameters for cross-agency multi-hop evaluation via WASM Range-RAPTOR. */
 export type {MultihopTripRequest};
 
-/** Feed entry passed to `WasmShardEvaluator.evaluateTrip`. */
-export type {WasmTripShardInput};
-
 /** Request payload for `WasmShardEvaluator.evaluateTrip`. */
 export type {WasmTripRequest};
-
-/** Feed entry passed to `WasmShardEvaluator.evaluateStationHub`. */
-export type {WasmHubShardInput};
 
 /** Importance metadata for destination ranking in station hub synthesis. */
 export type {WasmStationImportanceEntry};

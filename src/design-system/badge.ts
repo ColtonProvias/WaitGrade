@@ -15,13 +15,11 @@ import {xmlEsc} from './tokens.js';
 
 export {parseBadgeQuery} from './badge-specs.js';
 export type {
-  BadgeLabelMode,
   BadgeLockup,
   BadgeOptions,
   BadgeSize,
   BadgeSurface,
   BadgeWidthMode,
-  ParsedBadgeQuery,
 } from './badge-specs.js';
 export {renderBadgeSvg} from './badge-svg.js';
 

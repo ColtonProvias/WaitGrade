@@ -2131,7 +2131,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     const actualStorage = await vi.importActual<typeof edgeStorageModule>(
       '../src/data/edge-storage.js',
     );
-    actualStorage.resetEdgeGeoCache();
+    (await import('../src/data/edge-entity-storage.js')).resetEdgeGeoCache();
 
     const calls: string[] = [];
     const prevBucket = mockWorkerEnv.DATA_BUCKET;
@@ -2198,7 +2198,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(robots).toContain('Disallow: /badge/');
       expect(robots).toContain('Sitemap: https://waitgrade.org/sitemap.xml');
     } finally {
-      actualStorage.resetEdgeGeoCache();
+      (await import('../src/data/edge-entity-storage.js')).resetEdgeGeoCache();
       mockWorkerEnv.DATA_BUCKET = prevBucket;
     }
   });
