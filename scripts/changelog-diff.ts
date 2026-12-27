@@ -38,6 +38,7 @@ import type {
   TierWinner,
   TripSnapshot,
 } from '../src/core/types.js';
+import {loadChangelogSnapshots} from './changelog-snapshot-loader.js';
 import type {FeedStateFile} from './feed-state.js';
 
 /** Maximum Tier 1–2 corridor events stored per UTC calendar day bucket. */
@@ -1580,9 +1581,9 @@ function readJsonOptional<T>(filePath: string): T | null {
  * When `prevDir` and `nextDir` resolve to the same directory, skips redundant trip/station/route
  * reads and reads only `index.json` and `changelog.json` once.
  */
-export function diffSnapshotDirs(
+export async function diffSnapshotDirs(
   opts: DiffSnapshotDirsOptions,
-): ChangelogDiffResult {
+): Promise<ChangelogDiffResult> {
   const nextIndex = readJsonOptional<SiteIndex>(
     join(opts.nextDir, 'index.json'),
   );
@@ -1609,16 +1610,20 @@ export function diffSnapshotDirs(
   const prevIndex = readJsonOptional<SiteIndex>(
     join(opts.prevDir, 'index.json'),
   );
-  const readDir = <T>(dir: string, sub: string) =>
-    readJsonMapFromDir<T>(join(dir, sub));
+  const [prevSnaps, nextSnaps] = await Promise.all([
+    prevIndex
+      ? loadChangelogSnapshots(opts.prevDir, prevIndex, readJsonMapFromDir)
+      : {trips: new Map(), stations: new Map()},
+    loadChangelogSnapshots(opts.nextDir, nextIndex, readJsonMapFromDir),
+  ]);
   return computeChangelogDiff({
     ...opts,
     prevIndex,
     nextIndex,
-    prevTrips: prevIndex ? readDir(opts.prevDir, 'trips') : new Map(),
-    nextTrips: readDir(opts.nextDir, 'trips'),
-    prevStations: prevIndex ? readDir(opts.prevDir, 'stations') : new Map(),
-    nextStations: readDir(opts.nextDir, 'stations'),
+    prevTrips: prevSnaps.trips,
+    nextTrips: nextSnaps.trips,
+    prevStations: prevSnaps.stations,
+    nextStations: nextSnaps.stations,
     prevFeedRoutes: readJsonOptional(join(opts.prevDir, 'feed-routes.json')),
     nextFeedRoutes: readJsonOptional(join(opts.nextDir, 'feed-routes.json')),
     prevChangelog,

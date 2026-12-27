@@ -8,9 +8,10 @@
 //! were already replaced with canonical display names, `name:` selectors fall
 //! back to matching stops stamped with that crosswalk's unique `code`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use indexmap::IndexMap;
+use waitgrade_core::shard_io::LoadedShard;
 use waitgrade_core::types::FeedScheduleShard;
 
 use crate::config::{
@@ -359,26 +360,39 @@ impl<'a> StopCityLookup<'a> {
     }
 }
 
-/// Verifies that every featured station in `index.json` has a corresponding emitted
-/// `stations/<slug>.json` snapshot.
-pub fn verify_featured_snapshots<'a, I>(
-    featured_stations: I,
-    emitted_station_slugs: &HashSet<&str>,
-) -> Result<(), String>
-where
-    I: IntoIterator<Item = (&'a str, &'a str, &'a str)>,
-{
-    let mut missing = Vec::new();
-    for (code, name, slug) in featured_stations {
-        if !emitted_station_slugs.contains(slug) {
-            missing.push(format!("{code} ({name}, slug={slug})"));
-        }
-    }
+/// Verifies that every featured station in `index.json` has non-empty `feed_stops`
+/// and at least one `(feed_id, stop_id)` resolving to a stop in its compiled shard.
+pub fn verify_featured_station_feed_stops<'a>(
+    featured: impl IntoIterator<
+        Item = (
+            &'a str,
+            &'a str,
+            &'a str,
+            Option<&'a BTreeMap<String, FeedStopValue>>,
+        ),
+    >,
+    loaded_shards: &HashMap<String, LoadedShard>,
+) -> Result<(), String> {
+    let missing: Vec<String> = featured
+        .into_iter()
+        .filter(|(_, _, _, feed_stops)| {
+            !feed_stops.is_some_and(|map| {
+                map.iter().any(|(fid, val)| {
+                    loaded_shards.get(fid).is_some_and(|sh| {
+                        val.as_vec()
+                            .iter()
+                            .any(|sid| sh.derived.stop_idx_by_id.contains_key(sid))
+                    })
+                })
+            })
+        })
+        .map(|(code, name, slug, _)| format!("{code} ({name}, slug={slug})"))
+        .collect();
     if missing.is_empty() {
         Ok(())
     } else {
         Err(format!(
-            "Invariant violation: featured station(s) missing emitted stations/<slug>.json snapshot: {}",
+            "Invariant violation: featured station(s) missing valid feed_stops in compiled shards: {}",
             missing.join("; ")
         ))
     }
@@ -521,17 +535,26 @@ mod tests {
     }
 
     #[test]
-    fn verify_featured_snapshots_rejects_missing_snapshot() {
-        let emitted: HashSet<&str> = ["slug-ok"].into_iter().collect();
-        let err = verify_featured_snapshots(
+    fn verify_featured_station_feed_stops_checks_compiled_shards() {
+        let shard = make_shard(vec![make_stop("s-ok", "Berlin Hbf", None)]);
+        let loaded = HashMap::from([(
+            "de-fernverkehr".into(),
+            LoadedShard::from_json_shard(&shard).expect("valid shard"),
+        )]);
+        let stops =
+            |id: &str| BTreeMap::from([("de-fernverkehr".into(), FeedStopValue::One(id.into()))]);
+        let (ok, bad) = (stops("s-ok"), stops("s-missing"));
+        verify_featured_station_feed_stops([("DEBER", "Berlin", "ok", Some(&ok))], &loaded)
+            .expect("valid shard stop should pass");
+        let err = verify_featured_station_feed_stops(
             [
-                ("DEBER-HBF", "Berlin Hbf", "slug-ok"),
-                ("DEMUC-HBF", "München Hbf", "slug-missing"),
+                ("DEBER", "Berlin", "ok", Some(&ok)),
+                ("DEMUC", "München", "bad", Some(&bad)),
+                ("DEHAM", "Hamburg", "empty", None),
             ],
-            &emitted,
+            &loaded,
         )
-        .expect_err("missing featured snapshot should fail invariant");
-        assert!(err.contains("DEMUC-HBF"));
-        assert!(err.contains("slug-missing"));
+        .expect_err("missing/unmatched feed_stops should fail");
+        assert!(err.contains("DEMUC") && err.contains("DEHAM") && !err.contains("DEBER"));
     }
 }

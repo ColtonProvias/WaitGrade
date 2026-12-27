@@ -4,6 +4,14 @@ import {logEdgeEvent} from './edge-http.js';
 /** Isolate in-memory TTL (`5m`) balancing fresh R2 snapshots against edge compute. */
 export const ISOLATE_TTL_MS = 5 * 60 * 1000;
 
+/** Returns `true` only when the isolated visual/a11y fixture server sets `WAITGRADE_FIXTURE_SNAPSHOTS=1`. */
+export function isFixtureSnapshotsEnabled(): boolean {
+  return (
+    (env as unknown as Record<string, unknown>).WAITGRADE_FIXTURE_SNAPSHOTS ===
+    '1'
+  );
+}
+
 const SAFE_REL_PATH_RE = /^[a-z0-9/_.-]+$/i;
 
 const bytesInFlight = new Map<string, Promise<Uint8Array | null>>();

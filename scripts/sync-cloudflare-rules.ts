@@ -5,7 +5,6 @@ import {
   CfApiError,
   type BotManagementConfig,
   type ZoneSettingsConfig,
-  canonicalize,
   cfReq,
   isObj,
   isPermError,
@@ -13,6 +12,7 @@ import {
   validateBotManagement,
   validateZoneSettings,
 } from './lib/cloudflare-zone-sync.js';
+import {describeRuleChanges, ruleSig} from './lib/cloudflare-rule-diff.js';
 import {REPO_ROOT, takeArg} from './lib/cli-utils.js';
 
 export {CLOUDFLARE_API_BASE};
@@ -38,6 +38,14 @@ export const REQUIRED_RATELIMIT_EXCLUSIONS = [
   '/sitemap.xml',
   '/changes.xml',
   '/favicon',
+] as const;
+/** Dynamic route prefixes that must be covered by rate limiting. */
+export const REQUIRED_RATELIMIT_DYNAMIC_PATHS = [
+  '/station/',
+  '/trip/',
+  '/api/v1/',
+  '/badge/',
+  '/og/',
 ] as const;
 
 /** Union of managed Cloudflare Rulesets phase names. */
@@ -148,6 +156,9 @@ export function validateRulesetConfig(raw: unknown): CloudflareRulesetConfig {
         ) {
           errs.push(`${loc}.expression must exclude static assets.`);
         }
+        if (!REQUIRED_RATELIMIT_DYNAMIC_PATHS.every((m) => ex.includes(m))) {
+          errs.push(`${loc}.expression must cover dynamic routes.`);
+        }
       }
     }
   }
@@ -195,45 +206,6 @@ export async function resolveZoneId(opts: {
     throw new Error(`Zone "${opts.zoneName}" not found.`);
   }
   return id;
-}
-
-function ruleKey(r: CloudflareRule, idx: number): string {
-  return r.ref ?? r.description ?? `#${idx}`;
-}
-
-function ruleSig(r: CloudflareRule): string {
-  return JSON.stringify([
-    r.expression,
-    r.action,
-    r.enabled,
-    r.description,
-    canonicalize(r.action_parameters),
-    canonicalize(r.ratelimit),
-  ]);
-}
-
-function describeRuleChanges(
-  cur: readonly CloudflareRule[],
-  desired: readonly CloudflareRule[],
-): string {
-  const curMap = new Map(cur.map((r, i) => [ruleKey(r, i), ruleSig(r)]));
-  const desiredMap = new Map(
-    desired.map((r, i) => [ruleKey(r, i), ruleSig(r)]),
-  );
-  const tags: string[] = [];
-  for (const [k, sig] of desiredMap) {
-    if (!curMap.has(k)) {
-      tags.push(`+${k}`);
-    } else if (curMap.get(k) !== sig) {
-      tags.push(`~${k}`);
-    }
-  }
-  for (const k of curMap.keys()) {
-    if (!desiredMap.has(k)) {
-      tags.push(`-${k}`);
-    }
-  }
-  return tags.length > 0 ? tags.join(', ') : 'reordered';
 }
 
 /** Validates config and plans diffs or applies each managed phase entrypoint. */

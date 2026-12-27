@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe('diffSnapshotDirs prevDir === nextDir fast-path', () => {
-  it('prunes expired 7-day buckets without reading trips/, stations/, or feed-routes.json', () => {
+  it('prunes expired 7-day buckets without reading trips/, stations/, or feed-routes.json', async () => {
     const dir = makeTempDir('waitgrade-changelog-fast-');
     writeFileSync(
       join(dir, 'index.json'),
@@ -110,7 +110,7 @@ describe('diffSnapshotDirs prevDir === nextDir fast-path', () => {
     // Deliberately plant a directory at feed-routes.json to prove the fast-path never reads it.
     mkdirSync(join(dir, 'feed-routes.json'));
 
-    const canonicalPass = diffSnapshotDirs({
+    const canonicalPass = await diffSnapshotDirs({
       prevDir: dir,
       nextDir: dir,
       nowIso: '2026-12-15T12:00:00.000Z',
@@ -124,7 +124,7 @@ describe('diffSnapshotDirs prevDir === nextDir fast-path', () => {
       join(dir, 'changelog.json'),
       JSON.stringify(canonicalPass.changelog),
     );
-    const withinWindow = diffSnapshotDirs({
+    const withinWindow = await diffSnapshotDirs({
       prevDir: dir,
       nextDir: dir,
       nowIso: '2026-12-16T12:00:00.000Z',
@@ -136,7 +136,7 @@ describe('diffSnapshotDirs prevDir === nextDir fast-path', () => {
       '2026-12-16T12:00:00.000Z',
     );
 
-    const rolledOver = diffSnapshotDirs({
+    const rolledOver = await diffSnapshotDirs({
       prevDir: dir,
       nextDir: dir,
       nowIso: '2026-12-18T12:00:00.000Z',

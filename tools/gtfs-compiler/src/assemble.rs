@@ -46,8 +46,8 @@ use crate::config::{
     FeedDataConfig, FeedLicense, FeedStopValue, LoadedDataConfig, PiecewiseDepSpec, RegionId,
 };
 use crate::crosswalk_match::{
-    register_single_feed_crosswalks, resolve_crosswalk_across_feeds, verify_featured_snapshots,
-    FeedStopIndex, SingleFeedCrosswalkMaps, StopCityLookup,
+    register_single_feed_crosswalks, resolve_crosswalk_across_feeds,
+    verify_featured_station_feed_stops, FeedStopIndex, SingleFeedCrosswalkMaps, StopCityLookup,
 };
 use crate::gtfs::{
     build_schedule_shard_with_options, resolve_route_branding, GtfsFeed, RepresentativeDatesMap,
@@ -97,7 +97,7 @@ pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
 pub(crate) use crate::assemble_output::{
     build_region_generated_at_map, populate_non_featured_destination_counts,
     resolve_global_generated_at, serialize_js_json_value, write_agency_and_line_reports,
-    write_json_checked, write_station_and_trip_snapshots, JsonWriteStats,
+    write_json_checked, JsonWriteStats,
 };
 pub use crate::assemble_output::{normalize_json_numbers, to_js_json_bytes};
 
@@ -1720,8 +1720,6 @@ fn run_compile_staged(
         }
     }
 
-    fs::create_dir_all(out_root.join("stations")).map_err(|e| format!("mkdir stations: {e}"))?;
-    fs::create_dir_all(out_root.join("trips")).map_err(|e| format!("mkdir trips: {e}"))?;
     fs::create_dir_all(out_root.join("feeds")).map_err(|e| format!("mkdir feeds: {e}"))?;
     fs::create_dir_all(out_root.join("agencies")).map_err(|e| format!("mkdir agencies: {e}"))?;
     fs::create_dir_all(out_root.join("lines")).map_err(|e| format!("mkdir lines: {e}"))?;
@@ -2732,12 +2730,6 @@ fn run_compile_staged(
 
     // H. Write all compact JSON snapshots, Cap'n Proto shards, and index.json
     let mut write_stats = JsonWriteStats::new();
-    write_station_and_trip_snapshots(
-        out_root,
-        &station_snapshots,
-        &trip_snapshots,
-        &mut write_stats,
-    )?;
 
     let feed_ids_sorted: Vec<&String> = capnp_blobs.keys().collect();
     write_feed_shards(out_root, &capnp_blobs, &feed_shards, &transfer_graph.edges)?;
@@ -2889,13 +2881,16 @@ fn run_compile_staged(
             ));
         }
     }
-    let emitted_slugs: HashSet<&str> = station_snapshots.keys().map(String::as_str).collect();
-    verify_featured_snapshots(
-        stations_out
-            .iter()
-            .filter(|s| s.is_featured)
-            .map(|s| (s.code.as_str(), s.name.as_str(), s.slug.as_str())),
-        &emitted_slugs,
+    verify_featured_station_feed_stops(
+        stations_out.iter().filter(|s| s.is_featured).map(|s| {
+            (
+                s.code.as_str(),
+                s.name.as_str(),
+                s.slug.as_str(),
+                s.feed_stops.as_ref(),
+            )
+        }),
+        &loaded_shards,
     )?;
 
     let curated_meta: Vec<CuratedMetaEntry> = config

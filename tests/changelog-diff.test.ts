@@ -1410,7 +1410,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
     ]);
   });
 
-  it('generates valid escaped Atom 1.0 XML (< 50 KB) with quiet-week fallback and diffSnapshotDirs on disk', () => {
+  it('generates valid escaped Atom 1.0 XML (< 50 KB) with quiet-week fallback and diffSnapshotDirs on disk', async () => {
     expect(escapeXml('A & B <C> "D" \'E\'\u0007')).toBe(
       'A &amp; B &lt;C&gt; &quot;D&quot; &#39;E&#39;',
     );
@@ -1463,7 +1463,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
         'utf-8',
       );
 
-      const diffRes = diffSnapshotDirs({
+      const diffRes = await diffSnapshotDirs({
         prevDir,
         nextDir,
         nowIso: '2026-12-10T09:00:00.000Z',

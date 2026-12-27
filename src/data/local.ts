@@ -9,7 +9,6 @@ import type {
   EntityIndex,
   LineReportSnapshot,
   SiteIndex,
-  TripSnapshot,
 } from '../core/types.js';
 
 let cachedSiteIndex: {root: string; value: SiteIndex} | null = null;
@@ -17,12 +16,17 @@ let cachedEntityIndex: {root: string; value: EntityIndex} | null = null;
 let cachedAgencies: {root: string; value: AgenciesDirectoryData} | null = null;
 let cachedChangelog: {root: string; value: ChangelogData} | null = null;
 
-function dataRoot(): string {
+/** Returns the active local snapshot data directory (`WAITGRADE_DATA_DIR` or `public/data/v1`). */
+export function getDataRoot(): string {
   const override = process.env.WAITGRADE_DATA_DIR?.trim();
   if (override) {
     return resolve(override);
   }
   return join(process.cwd(), 'public', 'data', 'v1');
+}
+
+function dataRoot(): string {
+  return getDataRoot();
 }
 
 function readJsonOrNull<T>(relPath: string): T | null {
@@ -131,16 +135,6 @@ export function getChangelogData(): ChangelogData {
   };
   cachedChangelog = {root, value: baseline};
   return baseline;
-}
-
-/**
- * Loads a precompiled local trip snapshot for `(originSlug, destSlug)`, or `null` if absent.
- */
-export function getTripSnapshot(
-  originSlug: string,
-  destSlug: string,
-): TripSnapshot | null {
-  return readJsonOrNull<TripSnapshot>(`trips/${originSlug}__${destSlug}.json`);
 }
 
 /**

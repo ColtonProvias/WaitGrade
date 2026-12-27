@@ -129,44 +129,7 @@ async function ensureBatchResident(
   return uniqueKeys.every(isResident);
 }
 
-/**
- * Selects the minimal regional transfer graph keys needed for `feeds`.
- * Returns `null` when `availableTransferRegions` is absent (legacy monolithic `transfers.capnp.bin` fallback).
- */
-export function selectTransferRegionsForFeeds(
-  feeds: readonly string[],
-  feedMeta: Readonly<Record<string, {region?: string}>> | undefined,
-  availableTransferRegions: readonly string[] | undefined,
-): string[] | null {
-  if (!availableTransferRegions) {
-    return null;
-  }
-  const available = new Set(
-    availableTransferRegions
-      .map((r) => r.trim().toLowerCase())
-      .filter(isValidSlug),
-  );
-  const distinctRegions = new Set<string>();
-  for (const fid of feeds) {
-    const region = feedMeta?.[fid]?.region?.trim().toLowerCase();
-    if (region) {
-      distinctRegions.add(region);
-    }
-  }
-  const needed = new Set<string>();
-  for (const r of distinctRegions) {
-    if (available.has(r)) {
-      needed.add(r);
-    }
-  }
-  if (
-    (distinctRegions.size > 1 || distinctRegions.has('national')) &&
-    available.has('cross-region')
-  ) {
-    needed.add('cross-region');
-  }
-  return Array.from(needed).sort();
-}
+export {selectTransferRegionsForFeeds} from '../core/feed-routing.js';
 
 /** Lazily instantiates and caches the singleton WASM shard evaluator. */
 export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {

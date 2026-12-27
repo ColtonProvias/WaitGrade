@@ -109,6 +109,41 @@ describe('verifyBuildOutput', () => {
     ).toThrow('Unexpected legacy JSON schedule shard present');
   });
 
+  it.each(['stations', 'trips'])(
+    'rejects retired %s/ directory in assets or private data',
+    (retired) => {
+      const assetCase = makeValidFixtures();
+      writeFile(
+        assetCase.workerDir,
+        `assets/data/v1/${retired}/old.json`,
+        '{}',
+      );
+      expect(() => verifyBuildOutput({...assetCase, cfg: SAMPLE_CFG})).toThrow(
+        /Retired snapshot directory present/,
+      );
+
+      const privateCase = makeValidFixtures();
+      writeFile(privateCase.privateDataDir, `${retired}/old.json`, '{}');
+      expect(() =>
+        verifyBuildOutput({...privateCase, cfg: SAMPLE_CFG}),
+      ).toThrow(/Retired snapshot directory present/);
+    },
+  );
+
+  it.each(['stations/old.json', 'trips/a/b.json'])(
+    'rejects retired manifest entry %s',
+    (rel) => {
+      const {workerDir, privateDataDir} = makeValidFixtures();
+      const manifestPath = path.join(workerDir, 'assets/data/v1/manifest.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      manifest.files[rel] = {bytes: 2, sha256: 'abc'};
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+      expect(() =>
+        verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
+      ).toThrow(/Unexpected retired manifest entry/);
+    },
+  );
+
   it.each([
     'feeds/caltrain.schedule.capnp.bin',
     'transfers/bay-area.capnp.bin',

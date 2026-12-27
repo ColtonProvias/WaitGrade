@@ -9,15 +9,12 @@ use rayon::prelude::*;
 use serde::Serialize;
 use waitgrade_core::line_eval::{AgencyReportBundle, LineReportSnapshot};
 use waitgrade_core::shard_io::LoadedShard;
-use waitgrade_core::types::{FeedScheduleShard, StationHubSnapshot, TripSnapshot};
+use waitgrade_core::types::FeedScheduleShard;
 
 use crate::assemble::RegistryEntry;
 use crate::config::RegionId;
 use crate::id_buckets::{FeedMetaEntry, SiteIndexStationOut};
-use crate::snapshot_caps::{
-    AGENCY_REPORT_MAX_BYTES, LINE_REPORT_MAX_BYTES, STATION_SNAPSHOT_MAX_BYTES,
-    TRIP_SNAPSHOT_MAX_BYTES,
-};
+use crate::snapshot_caps::{AGENCY_REPORT_MAX_BYTES, LINE_REPORT_MAX_BYTES};
 
 pub fn normalize_json_numbers(val: &mut serde_json::Value) {
     match val {
@@ -184,36 +181,6 @@ pub(crate) fn populate_non_featured_destination_counts(
         }
         entry.destination_count = reached.len();
     });
-}
-
-pub(crate) fn write_station_and_trip_snapshots(
-    out_root: &Path,
-    station_snapshots: &BTreeMap<String, StationHubSnapshot>,
-    trip_snapshots: &BTreeMap<String, TripSnapshot>,
-    write_stats: &mut JsonWriteStats,
-) -> Result<(), String> {
-    let station_entries: Vec<(&String, &StationHubSnapshot)> = station_snapshots.iter().collect();
-    let station_sizes = station_entries
-        .par_iter()
-        .map(|(slug, st)| {
-            let p = format!("stations/{slug}.json");
-            let b = to_js_json_bytes(st)?;
-            write_json_checked(out_root, &p, &b, STATION_SNAPSHOT_MAX_BYTES)
-        })
-        .collect::<Result<Vec<usize>, String>>()?;
-    write_stats.record_all(&station_sizes);
-
-    let trip_entries: Vec<(&String, &TripSnapshot)> = trip_snapshots.iter().collect();
-    let trip_sizes = trip_entries
-        .par_iter()
-        .map(|(key, trip)| {
-            let p = format!("trips/{key}.json");
-            let b = to_js_json_bytes(trip)?;
-            write_json_checked(out_root, &p, &b, TRIP_SNAPSHOT_MAX_BYTES)
-        })
-        .collect::<Result<Vec<usize>, String>>()?;
-    write_stats.record_all(&trip_sizes);
-    Ok(())
 }
 
 pub(crate) fn write_agency_and_line_reports(

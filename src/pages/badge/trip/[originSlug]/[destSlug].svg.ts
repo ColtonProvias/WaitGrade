@@ -1,11 +1,13 @@
 import type {APIRoute} from 'astro';
 import {
+  buildLazySnapshotEtagSeed,
   cachedSvgResponse,
   corsPreflightResponse,
   hasEdgeSnapshotMeta,
   logEdgeEvent,
   missingBadgeResponse,
   pickTierFromTrip,
+  resolveEdgeSnapshotEpoch,
   resolveOrEvaluateTripEdge,
   unavailableBadgeResponse,
 } from '../../../../data/edge.js';
@@ -42,11 +44,19 @@ export const GET: APIRoute = async ({request, params, url}) => {
     we: tier.summary.weekendGrade,
     ...parseBadgeQuery(url),
   });
+  const epoch = await resolveEdgeSnapshotEpoch(request);
+  const etagSeed = buildLazySnapshotEtagSeed({
+    kind: 'badge-trip',
+    epoch,
+    ids: [trip.originSlug, trip.destSlug],
+    dates: trip.dates,
+    variant: `${tier.slug}:${url.search}`,
+  });
 
   logEdgeEvent('badge_trip', {
     originSlug,
     destSlug,
     service: service ?? 'combined',
   });
-  return cachedSvgResponse(request, svg);
+  return cachedSvgResponse(request, svg, 200, etagSeed);
 };

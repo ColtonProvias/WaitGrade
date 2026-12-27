@@ -202,9 +202,9 @@ describe('scripts/sync-cloudflare-rules.ts', () => {
 
   it('rejects configs missing static asset exclusions in rate limiting', () => {
     const mutated = structuredClone(loadPhasesOnlyConfig());
-    const firstRule = mutated.phases.http_ratelimit.rules[0];
-    if (firstRule) {
-      firstRule.expression = '(starts_with(http.request.uri.path, "/api/v1/"))';
+    const rule = mutated.phases.http_ratelimit.rules[0];
+    if (rule) {
+      rule.expression = '(starts_with(http.request.uri.path, "/api/v1/"))';
     }
     expect(() => validateRulesetConfig(mutated)).toThrow(
       /exclude static assets/i,

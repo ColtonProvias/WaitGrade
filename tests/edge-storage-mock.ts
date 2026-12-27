@@ -51,6 +51,7 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
   const loadIdx = async () => state.index;
   return {
     ISOLATE_TTL_MS: 300_000,
+    isFixtureSnapshotsEnabled: () => false,
     loadEdgeIndex: loadIdx,
     loadEdgeIndexWithMeta: async () =>
       state.index ? {value: state.index, loadedAt: 1} : null,
@@ -59,6 +60,7 @@ export function createEdgeStorageMock(state: MockEdgeStorageState) {
       const m = buildMeta();
       return m ? {value: m, loadedAt: 1, epoch: m.generatedAt} : null;
     },
+    resolveEdgeSnapshotEpoch: async () => state.index?.generatedAt ?? '',
     loadEdgeStationImportanceWithTime: async () =>
       state.index
         ? {

@@ -114,7 +114,10 @@ function findCapnpBinFiles(dir: string): string[] {
   return found;
 }
 
-function verifyNoPrivateStaticAssets(assetsDir: string): void {
+function verifyNoPrivateStaticAssets(
+  assetsDir: string,
+  privateDataDir?: string,
+): void {
   for (const rel of PRIVATE_STATIC_ASSET_PATHS) {
     const target = path.join(assetsDir, rel);
     if (fs.existsSync(target)) {
@@ -126,6 +129,20 @@ function verifyNoPrivateStaticAssets(assetsDir: string): void {
     throw new Error(
       `Private .capnp.bin artifact leaked into Static Assets: ${leaked[0]}`,
     );
+  }
+  for (const retired of ['data/v1/stations', 'data/v1/trips']) {
+    const assetRetired = path.join(assetsDir, retired);
+    if (fs.existsSync(assetRetired)) {
+      throw new Error(`Retired snapshot directory present: ${assetRetired}`);
+    }
+  }
+  if (privateDataDir) {
+    for (const retired of ['stations', 'trips']) {
+      const privRetired = path.join(privateDataDir, retired);
+      if (fs.existsSync(privRetired)) {
+        throw new Error(`Retired snapshot directory present: ${privRetired}`);
+      }
+    }
   }
 }
 
@@ -292,7 +309,7 @@ export function verifyBuildOutput(
       throw new Error(`Missing built asset: ${assetPath}`);
     }
   }
-  verifyNoPrivateStaticAssets(assetsDir);
+  verifyNoPrivateStaticAssets(assetsDir, privateDataDir);
   verifyStaticAssetSizeLimits(assetsDir);
   for (const shadowedRel of SHADOWED_DYNAMIC_ROUTES) {
     const shadowedPath = path.join(assetsDir, shadowedRel);

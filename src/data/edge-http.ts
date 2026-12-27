@@ -119,11 +119,38 @@ export async function computeBytesEtag(bytes: Uint8Array): Promise<string> {
   return `"wg-${hex}"`;
 }
 
+/** Parameters used to derive a deterministic snapshot-epoch ETag seed for lazy endpoints. */
+export interface LazySnapshotEtagSeedInput {
+  kind: string;
+  epoch: string;
+  ids: readonly string[];
+  dates: unknown;
+  variant?: string | null;
+}
+
+/**
+ * Builds a deterministic snapshot-epoch ETag seed string derived from {@link SPEC_VERSION},
+ * snapshot epoch (`meta.generatedAt` or `index.generatedAt`), canonical entity ID(s),
+ * evaluated service dates, and optional service/query variant.
+ */
+export function buildLazySnapshotEtagSeed(
+  input: LazySnapshotEtagSeedInput,
+): string {
+  return JSON.stringify({
+    v: SPEC_VERSION,
+    k: input.kind,
+    g: input.epoch,
+    id: input.ids,
+    dates: input.dates,
+    var: input.variant ?? '',
+  });
+}
+
 /**
  * Builds a CORS-enabled HTTP response with `X-WaitGrade-Spec`, `X-Content-Type-Options: nosniff`,
- * and caching headers. Status `200` responses include a deterministic ETag, `EDGE_CACHE_CONTROL`,
- * `EDGE_CDN_CACHE_CONTROL`, and `304 Not Modified` short-circuiting; non-`200` responses are
- * marked `Cache-Control: no-store`.
+ * and caching headers. Status `200` responses include a deterministic ETag (from `etagSeed` when
+ * provided, otherwise from `body`), `EDGE_CACHE_CONTROL`, `EDGE_CDN_CACHE_CONTROL`, and `304`
+ * short-circuiting; non-`200` responses are marked `Cache-Control: no-store`.
  */
 export async function cachedEdgeResponse(
   request: Request,
@@ -131,6 +158,7 @@ export async function cachedEdgeResponse(
   contentType: string,
   status = 200,
   extraHeaders?: Record<string, string>,
+  etagSeed?: string,
 ): Promise<Response> {
   const baseHeaders: Record<string, string> = {
     'Content-Type': contentType,
@@ -145,7 +173,9 @@ export async function cachedEdgeResponse(
   };
 
   if (status === 200) {
-    const etag = await computeEtag(body);
+    const etag = etagSeed
+      ? await computeSnapshotEtag(etagSeed)
+      : await computeEtag(body);
     baseHeaders.ETag = etag;
     if (matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
       return new Response(null, {status: 304, headers: baseHeaders});
@@ -160,12 +190,15 @@ export async function cachedJsonResponse(
   request: Request,
   payload: unknown,
   status = 200,
+  etagSeed?: string,
 ): Promise<Response> {
   return cachedEdgeResponse(
     request,
     JSON.stringify(payload),
     'application/json; charset=utf-8',
     status,
+    undefined,
+    etagSeed,
   );
 }
 
@@ -174,6 +207,7 @@ export async function cachedSvgResponse(
   request: Request,
   svg: string,
   status = 200,
+  etagSeed?: string,
 ): Promise<Response> {
   return cachedEdgeResponse(
     request,
@@ -181,6 +215,7 @@ export async function cachedSvgResponse(
     'image/svg+xml; charset=utf-8',
     status,
     {'Content-Security-Policy': EDGE_SVG_CSP},
+    etagSeed,
   );
 }
 
@@ -189,6 +224,7 @@ export async function cachedPngResponse(
   request: Request,
   png: Uint8Array,
   status = 200,
+  etagSeed?: string,
 ): Promise<Response> {
   const payload = new Uint8Array(png);
   const baseHeaders: Record<string, string> = {
@@ -203,7 +239,9 @@ export async function cachedPngResponse(
   };
 
   if (status === 200) {
-    const etag = await computeBytesEtag(payload);
+    const etag = etagSeed
+      ? await computeSnapshotEtag(etagSeed)
+      : await computeBytesEtag(payload);
     baseHeaders.ETag = etag;
     if (matchesIfNoneMatch(request.headers.get('If-None-Match'), etag)) {
       return new Response(null, {status: 304, headers: baseHeaders});
