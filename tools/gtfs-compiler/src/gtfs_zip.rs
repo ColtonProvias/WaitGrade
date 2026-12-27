@@ -37,6 +37,8 @@ pub const BUFFERED_GTFS_TABLES: &[&str] = &[
     "calendar.txt",
     "calendar_dates.txt",
     "transfers.txt",
+    "frequencies.txt",
+    "location_groups.txt",
 ];
 
 /// Lowercased GTFS table basename streamed directly from the ZIP archive.
@@ -52,6 +54,8 @@ pub const NEEDED_GTFS_TABLES: &[&str] = &[
     "calendar.txt",
     "calendar_dates.txt",
     "transfers.txt",
+    "frequencies.txt",
+    "location_groups.txt",
 ];
 
 /// Configurable safety limits for reading needed GTFS tables from a ZIP archive.

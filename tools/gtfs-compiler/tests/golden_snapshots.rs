@@ -198,3 +198,55 @@ fn frequent_bus_opposite_side_pairing_golden_snapshot() {
     });
     insta::assert_json_snapshot!("frequent_bus_pairing_75m", snapshot);
 }
+
+#[test]
+fn frequencies_gtfs_shard_golden_snapshot() {
+    let zip = build_zip(&[
+        ("agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nA,Metro,https://example.org,America/Los_Angeles\n"),
+        ("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nS1,Origin,37.70,-122.40\nS2,End,37.80,-122.40\n"),
+        ("routes.txt", "route_id,route_short_name,route_long_name,route_type\nR1,Blue,Blue Line,1\n"),
+        ("calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20261201,20270331\n"),
+        ("trips.txt", "route_id,service_id,trip_id\nR1,WD,T1\n"),
+        ("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,06:00:00,06:00:00,S1,1\nT1,06:15:00,06:15:00,S2,2\n"),
+        ("frequencies.txt", "trip_id,start_time,end_time,headway_secs,exact_times\nT1,06:00:00,08:00:00,900,1\n"),
+    ]);
+    let filter = RouteFilter::default();
+    let feed =
+        GtfsFeed::from_zip_bytes_for_date("Freq Fixture", &zip, &filter, false, "2026-12-09")
+            .expect("parse frequencies fixture");
+    let rep_dates = feed
+        .preselected_rep_dates()
+        .expect("preselected rep dates")
+        .clone();
+    let empty_map = HashMap::new();
+    let shard = build_schedule_shard_with_options(
+        "freq-fixture",
+        "Freq Fixture",
+        ModeCode::Metro,
+        true,
+        -480,
+        false,
+        DefaultServiceClass::Urban,
+        None,
+        &feed,
+        &rep_dates,
+        &empty_map,
+        &empty_map,
+        &empty_map,
+        &filter,
+        &HashMap::new(),
+    )
+    .expect("build frequencies fixture shard");
+
+    let summary = json!({
+        "feedId": shard.feed_id,
+        "dates": shard.dates,
+        "calendarEndDate": shard.calendar_end_date,
+        "patternCount": shard.patterns.len(),
+        "offsetCount": shard.offsets.len(),
+        "weekdayTrips": shard.weekday.len(),
+        "firstT0": shard.weekday.first().map(|t| t.t0),
+        "lastT0": shard.weekday.last().map(|t| t.t0),
+    });
+    insta::assert_json_snapshot!("frequencies_gtfs_shard_summary", summary);
+}

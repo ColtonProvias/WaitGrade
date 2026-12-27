@@ -19,7 +19,7 @@ fn usage_and_exit() -> ! {
         "Usage:
   gtfs-compiler compile --config <cfg.json> (--feeds-dir <dir> | --from-shards <dir>) --out <out_dir> [--registry-bin <path>] [--update-registry] [--feed-state <path>] [--places <path>] [--target-date YYYY-MM-DD] [--auto-date]
   gtfs-compiler assemble --config <cfg.json> --shards-dir <dir> --out <out_dir> [--registry-bin <path>] [--update-registry] [--feed-state <path>] [--places <path>] [--target-date YYYY-MM-DD] [--auto-date]
-  gtfs-compiler compile-feed --config <cfg.json> --feed-id <id> --zip <in.zip> --out-capnp <out.schedule.capnp.bin> [--registry-bin <path>] [--update-registry] [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler compile-feed --config <cfg.json> --feed-id <id> --zip <in.zip> --out-capnp <out.schedule.capnp.bin> [--registry-bin <path>] [--update-registry] [--prior-shard <path>] [--strict-quarantine] [--target-date YYYY-MM-DD] [--auto-date]
   gtfs-compiler inspect-registry --registry-bin <path>
   gtfs-compiler diff-registry --base <old.capnp.bin> --next <new.capnp.bin>
   gtfs-compiler check-shard-version <shard.schedule.capnp.bin>
@@ -251,6 +251,8 @@ fn run_cli() -> Result<(), String> {
     let mut out_capnp: Option<PathBuf> = None;
     let mut target_date_arg: Option<String> = None;
     let mut auto_date = false;
+    let mut prior_shard: Option<PathBuf> = None;
+    let mut strict_quarantine = false;
 
     let mut i = 2;
     while i < args.len() {
@@ -269,6 +271,8 @@ fn run_cli() -> Result<(), String> {
             "--feed-id" => feed_id = Some(take_arg(&args, &mut i)),
             "--zip" => zip_path = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--out-capnp" => out_capnp = Some(PathBuf::from(take_arg(&args, &mut i))),
+            "--prior-shard" => prior_shard = Some(PathBuf::from(take_arg(&args, &mut i))),
+            "--strict-quarantine" => strict_quarantine = true,
             "--target-date" => target_date_arg = Some(take_arg(&args, &mut i)),
             "--auto-date" => auto_date = true,
             other => return Err(format!("unknown argument: {other}")),
@@ -303,6 +307,8 @@ fn run_cli() -> Result<(), String> {
             let registry_opts = CompileRegistryOptions {
                 registry_bin: registry_bin.as_deref(),
                 update_registry,
+                prior_shard: prior_shard.as_deref(),
+                strict_quarantine,
             };
             compile_single_feed_with_registry(&config, &f_id, &zp, &oc, &target_date, registry_opts)
         }
@@ -316,6 +322,7 @@ fn run_cli() -> Result<(), String> {
             let registry_opts = CompileRegistryOptions {
                 registry_bin: effective_bin,
                 update_registry,
+                ..CompileRegistryOptions::default()
             };
             run_compile_with_registry(
                 &config,
@@ -336,6 +343,7 @@ fn run_cli() -> Result<(), String> {
             let registry_opts = CompileRegistryOptions {
                 registry_bin: effective_bin,
                 update_registry,
+                ..CompileRegistryOptions::default()
             };
             if let Some(sd) = from_shards {
                 run_compile_with_registry(

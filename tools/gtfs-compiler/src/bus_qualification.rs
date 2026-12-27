@@ -165,6 +165,19 @@ pub fn qualify_frequent_bus_routes(
             .or_default()
             .entry(dir)
             .or_insert_with(|| (0, Vec::new()));
+        if let Some(windows) = feed.frequencies.get(tid).filter(|w| !w.is_empty()) {
+            let expanded = crate::gtfs_transfers::expand_trip_departure_secs(windows);
+            if !expanded.is_empty() {
+                entry.0 += expanded.len();
+                for dep_secs in expanded {
+                    let dep = dep_secs as f64 / 60.0;
+                    if dep >= fb.daytime_start_min && dep < fb.daytime_end_min {
+                        entry.1.push(dep);
+                    }
+                }
+                continue;
+            }
+        }
         entry.0 += 1;
         if let Some(first_timed) = stops.iter().find(|s| s.has_time && s.dep_min.is_finite()) {
             let dep = first_timed.dep_min;
@@ -230,6 +243,8 @@ pub fn qualify_frequent_bus_routes(
         });
         feed.trip_stops
             .retain(|tid, _| !removed_trips.contains(tid));
+        feed.frequencies
+            .retain(|tid, _| !removed_trips.contains(tid));
     }
 
     FrequentBusTelemetry {
@@ -247,6 +262,9 @@ pub fn pick_representative_dates_for_compile(
     target_iso_date: &str,
     filter: &RouteFilter,
 ) -> RepresentativeDatesMap {
+    if let Some(preselected) = feed.preselected_rep_dates() {
+        return preselected.clone();
+    }
     if filter.frequent_bus_config.is_none() {
         return feed.pick_representative_dates(target_iso_date);
     }

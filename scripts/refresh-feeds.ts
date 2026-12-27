@@ -45,9 +45,12 @@ import {
 import {fetchConditionalZip} from './refresh-feeds-fetch.js';
 import {
   atomicWriteJsonFile,
+  buildFailedFeedStateEntry,
+  buildUnchangedFeedStateEntry,
   canonicalizeForHash,
   type CompileRelevantFeedConfig,
   computeFeedConfigSha256,
+  extractQuarantineReason,
   finalizeCompiledShard,
   isShardDateStale,
   loadPreviousState,
@@ -259,13 +262,11 @@ async function main(): Promise<void> {
             `[refresh-gtfs] ${f.id}: zip SHA-256 unchanged (${newSha.slice(0, 12)}), skipping compile`,
           );
           if (prevEntry) {
-            nextFeedsState[f.id] = {
-              ...prevEntry,
+            nextFeedsState[f.id] = buildUnchangedFeedStateEntry(
+              prevEntry,
+              nowIso,
               configSha256,
-              checkedAt: nowIso,
-              status: 'ok',
-              consecutiveFailures: 0,
-            };
+            );
           }
           return;
         }
@@ -326,15 +327,15 @@ async function main(): Promise<void> {
         if (decision === 'unchanged-304') {
           console.log(`[refresh-gtfs] ${f.id}: HTTP 304 Not Modified, skipped`);
           if (prevEntry) {
-            nextFeedsState[f.id] = {
-              ...prevEntry,
-              etag: outcome.etag ?? prevEntry.etag,
-              lastModified: outcome.lastModified ?? prevEntry.lastModified,
+            nextFeedsState[f.id] = buildUnchangedFeedStateEntry(
+              prevEntry,
+              nowIso,
               configSha256,
-              checkedAt: nowIso,
-              status: 'ok',
-              consecutiveFailures: 0,
-            };
+              {
+                etag: outcome.etag ?? prevEntry.etag,
+                lastModified: outcome.lastModified ?? prevEntry.lastModified,
+              },
+            );
           }
           return;
         }
@@ -345,15 +346,15 @@ async function main(): Promise<void> {
             `[refresh-gtfs] ${f.id}: SHA-256 unchanged (${outcome.zipSha256?.slice(0, 12)}, ${mb} MB), skipped compile`,
           );
           if (prevEntry) {
-            nextFeedsState[f.id] = {
-              ...prevEntry,
-              etag: outcome.etag ?? prevEntry.etag,
-              lastModified: outcome.lastModified ?? prevEntry.lastModified,
+            nextFeedsState[f.id] = buildUnchangedFeedStateEntry(
+              prevEntry,
+              nowIso,
               configSha256,
-              checkedAt: nowIso,
-              status: 'ok',
-              consecutiveFailures: 0,
-            };
+              {
+                etag: outcome.etag ?? prevEntry.etag,
+                lastModified: outcome.lastModified ?? prevEntry.lastModified,
+              },
+            );
           }
           return;
         }
@@ -424,28 +425,34 @@ async function main(): Promise<void> {
       compileConcurrency,
       async (task) => {
         console.log(`[refresh-gtfs] Compiling feed ${task.id} into staging...`);
+        const liveCapnp = join(feedsOutDir, `${task.id}.schedule.capnp.bin`);
         const stagedCapnp = join(
           stagingFeedsDir,
           `${task.id}.schedule.capnp.bin`,
         );
         const tmpCapnp = `${stagedCapnp}.tmp.${process.pid}`;
+        const compileArgs = [
+          'compile-feed',
+          '--config',
+          cfgPath,
+          '--feed-id',
+          task.id,
+          '--zip',
+          task.zipPath,
+          '--out-capnp',
+          tmpCapnp,
+          '--registry-bin',
+          baselineRegistryBin,
+          '--strict-quarantine',
+          '--auto-date',
+        ];
+        if (existsSync(liveCapnp)) {
+          compileArgs.push('--prior-shard', liveCapnp);
+        }
         try {
           const {stdout, stderr} = await execFileAsync(
             compilerBin,
-            [
-              'compile-feed',
-              '--config',
-              cfgPath,
-              '--feed-id',
-              task.id,
-              '--zip',
-              task.zipPath,
-              '--out-capnp',
-              tmpCapnp,
-              '--registry-bin',
-              baselineRegistryBin,
-              '--auto-date',
-            ],
+            compileArgs,
             {
               cwd: REPO_ROOT,
               encoding: 'utf-8',
@@ -474,20 +481,33 @@ async function main(): Promise<void> {
   timings.compileMs = Date.now() - compileStart;
 
   const failures = [...fetchFailures, ...compileFailures];
+  let allQuarantinedWithPrior = failures.length > 0;
   for (const failure of failures) {
-    const prev = prevState.feeds[failure.feedId];
-    if (prev) {
-      nextFeedsState[failure.feedId] = {
-        ...prev,
-        checkedAt: nowIso,
-        status: 'error',
-        consecutiveFailures: (prev.consecutiveFailures ?? 0) + 1,
-      };
-    }
-    console.error(
-      `[refresh-gtfs] Feed '${failure.feedId}' refresh failed (preserving prior state):`,
-      failure.error instanceof Error ? failure.error.message : failure.error,
+    const updated = buildFailedFeedStateEntry(
+      prevState.feeds[failure.feedId],
+      nowIso,
+      failure.error,
     );
+    if (updated) {
+      nextFeedsState[failure.feedId] = updated;
+    }
+    const reason = extractQuarantineReason(failure.error);
+    if (reason) {
+      if (
+        !existsSync(join(feedsOutDir, `${failure.feedId}.schedule.capnp.bin`))
+      ) {
+        allQuarantinedWithPrior = false;
+      }
+      console.error(
+        `[refresh-gtfs] Feed '${failure.feedId}' QUARANTINED (preserving prior shard): ${reason}`,
+      );
+    } else {
+      allQuarantinedWithPrior = false;
+      console.error(
+        `[refresh-gtfs] Feed '${failure.feedId}' refresh failed (preserving prior state):`,
+        failure.error instanceof Error ? failure.error.message : failure.error,
+      );
+    }
   }
 
   const nextStateFile: FeedStateFile = {
@@ -501,7 +521,8 @@ async function main(): Promise<void> {
   if (
     failures.length > 0 &&
     targetFeeds.length > 0 &&
-    failures.length === targetFeeds.length
+    failures.length === targetFeeds.length &&
+    !allQuarantinedWithPrior
   ) {
     rmSync(stagingRoot, {recursive: true, force: true});
     throw new Error(

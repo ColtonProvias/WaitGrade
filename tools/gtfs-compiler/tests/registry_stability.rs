@@ -277,6 +277,7 @@ fn stm_montreal_volume_shuffle_produces_zero_id_swaps() {
         CompileRegistryOptions {
             registry_bin: Some(&reg_bin),
             update_registry: true,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("compile STM A");
@@ -297,6 +298,7 @@ fn stm_montreal_volume_shuffle_produces_zero_id_swaps() {
         CompileRegistryOptions {
             registry_bin: Some(&reg_bin),
             update_registry: false,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("compile STM B");
@@ -405,6 +407,7 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
         CompileRegistryOptions {
             registry_bin: Some(&reg_bin),
             update_registry: true,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("compile TTC v1");
@@ -421,6 +424,7 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
         CompileRegistryOptions {
             registry_bin: Some(&reg_bin),
             update_registry: true,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("compile TTC v2");
