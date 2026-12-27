@@ -177,6 +177,7 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        country_fallback_cities: vec!["Germany".into()],
         feeds: vec![feed],
         regions: vec![RegionDataConfig {
             region: germany,

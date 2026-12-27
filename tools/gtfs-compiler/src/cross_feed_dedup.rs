@@ -408,6 +408,14 @@ pub(crate) fn deduplicate_cross_feed_rail_stations(
             stats.merged_stations += 1;
 
             let survivor = &mut registry[survivor_idx];
+            if survivor.city_slug.is_empty() && !absorbed.city_slug.is_empty() {
+                survivor.city = absorbed.city.clone();
+                survivor.city_slug = absorbed.city_slug.clone();
+                survivor.location = match survivor.location.split_once(" · ") {
+                    Some((_, suffix)) => format!("{} · {suffix}", survivor.city),
+                    None => absorbed.location.clone(),
+                };
+            }
             for (fid, sids) in &absorbed.feed_stops {
                 let target = survivor.feed_stops.entry(fid.clone()).or_default();
                 for sid in sids {

@@ -293,6 +293,11 @@ cityLocodeMap: {
 	"Coupeville, WA":                 "USCPV"
 	"Port Townsend, WA":              "USPTW"
 	"United States":                  "USAMR"
+	"Canada":                         "CAXXX"
+	"Japan":                          "JPXXX"
+	"Switzerland":                    "CHXXX"
+	"France":                         "FRXXX"
+	"Germany":                        "DEXXX"
 	"Zurich, Switzerland":            "CHZRH"
 	"Bern, Switzerland":              "CHBRN"
 	"Basel, Switzerland":             "CHBSL"
@@ -321,3 +326,12 @@ cityLocodeMap: {
 	"Schönefeld, Germany":            "DESXF"
 	"Stuttgart, Germany":             "DESTR"
 }
+
+countryFallbackCities: [
+	"United States",
+	"Canada",
+	"Japan",
+	"Switzerland",
+	"France",
+	"Germany",
+]

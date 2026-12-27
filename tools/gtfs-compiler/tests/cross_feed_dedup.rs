@@ -177,6 +177,7 @@ fn base_config(
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        country_fallback_cities: vec!["Switzerland".into(), "France".into(), "Germany".into()],
         feeds,
         regions: vec![
             RegionDataConfig {

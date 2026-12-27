@@ -314,6 +314,7 @@ export interface LoadedDataConfig {
   targetDate: string;
   regionMeta: Record<RegionId, RegionMetaConfig>;
   cityLocodeMap: Record<string, string>;
+  countryFallbackCities?: string[];
   feeds: FeedDataConfig[];
   regions: RegionDataConfig[];
   curated: CuratedDataConfig[];

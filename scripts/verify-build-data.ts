@@ -212,8 +212,12 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     requireNonEmpty(ctx, `transfers/${tr}.capnp.bin`, 'regional transfer file');
   }
   assertManifest(ctx.files, 'locations/usoak.json', 'locations/usoak.json');
-  if (fs.existsSync(path.join(ctx.root, 'locations/usamr.json'))) {
-    throw new Error('Unexpected omitted location JSON: locations/usamr.json');
+  for (const loc of ['usamr', 'caxxx', 'jpxxx', 'chxxx', 'frxxx', 'dexxx']) {
+    if (fs.existsSync(path.join(ctx.root, `locations/${loc}.json`))) {
+      throw new Error(
+        `Unexpected omitted location JSON: locations/${loc}.json`,
+      );
+    }
   }
   for (let b = 0; b < 64; b++) {
     requireFile(

@@ -7,8 +7,8 @@ feeds: "ch-sbb": {
 	name:                  "SBB / Swiss National Rail"
 	mode:                  "RAIL"
 	region:                "switzerland"
-	defaultCity:           "Zurich, Switzerland"
-	defaultLocode:         "CHZRH"
+	defaultCity:           "Switzerland"
+	defaultLocode:         "CHXXX"
 	tzOffsetMin:           60
 	codePrefix:            "CH"
 	railOnly:              true

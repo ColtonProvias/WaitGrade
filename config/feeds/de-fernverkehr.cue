@@ -7,8 +7,8 @@ feeds: "de-fernverkehr": {
 	name:                  "DB Fernverkehr (ICE / IC / EC)"
 	mode:                  "HSR"
 	region:                "germany"
-	defaultCity:           "Berlin, Germany"
-	defaultLocode:         "DEBER"
+	defaultCity:           "Germany"
+	defaultLocode:         "DEXXX"
 	tzOffsetMin:           60
 	codePrefix:            "FV"
 	railOnly:              true
