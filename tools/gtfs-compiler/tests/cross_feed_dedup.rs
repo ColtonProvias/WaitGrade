@@ -214,6 +214,7 @@ fn compile_to(cfg: &LoadedDataConfig, shards_dir: &Path, out_dir: &Path, reg_pat
         CompileRegistryOptions {
             registry_bin: Some(reg_path),
             update_registry: true,
+            ..CompileRegistryOptions::default()
         },
     )
     .expect("compile synthetic fixture");

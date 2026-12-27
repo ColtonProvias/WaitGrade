@@ -1,0 +1,19 @@
+---
+source: tools/gtfs-compiler/tests/golden_snapshots.rs
+assertion_line: 251
+expression: summary
+---
+{
+  "calendarEndDate": "2027-03-31",
+  "dates": {
+    "saturday": "2026-12-09",
+    "sunday": "2026-12-09",
+    "weekday": "2026-12-09"
+  },
+  "feedId": "freq-fixture",
+  "firstT0": 360.0,
+  "lastT0": 465.0,
+  "offsetCount": 1,
+  "patternCount": 1,
+  "weekdayTrips": 8
+}

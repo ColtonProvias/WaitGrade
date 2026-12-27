@@ -737,12 +737,13 @@ fn count_stop_stats_from_feed(
             continue;
         }
         let is_wd = wd_svcs.contains(&t.service_id);
+        let weight = feed.expanded_trip_count(tid);
         let mut seen = HashSet::<&str>::new();
         for st in raw_stops {
             if seen.insert(st.canon_id.as_str()) {
-                *total_counts.entry(st.canon_id.as_str()).or_insert(0) += 1;
+                *total_counts.entry(st.canon_id.as_str()).or_insert(0) += weight;
                 if is_wd {
-                    *wd_counts.entry(st.canon_id.as_str()).or_insert(0) += 1;
+                    *wd_counts.entry(st.canon_id.as_str()).or_insert(0) += weight;
                 }
             }
         }
@@ -1299,6 +1300,8 @@ pub fn resolve_target_iso_date(
 pub struct CompileRegistryOptions<'a> {
     pub registry_bin: Option<&'a Path>,
     pub update_registry: bool,
+    pub prior_shard: Option<&'a Path>,
+    pub strict_quarantine: bool,
 }
 
 pub fn compile_single_feed(
@@ -1334,11 +1337,12 @@ pub fn compile_single_feed_with_registry(
     let bytes =
         fs::read(zip_path).map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
     let parse_filter = RouteFilter::from_feed_config(cfg);
-    let mut feed = GtfsFeed::from_zip_bytes_with_options(
+    let mut feed = GtfsFeed::from_zip_bytes_for_date(
         &cfg.name,
         &bytes,
         &parse_filter,
         cfg.is_multi_timezone.unwrap_or(false),
+        target_date,
     )?;
     let (rep_dates, filter, fb_stats) =
         crate::bus_qualification::prepare_feed_for_compile(&mut feed, cfg, target_date);
@@ -1430,15 +1434,14 @@ pub fn compile_single_feed_with_registry(
         &route_tier_by_id,
     )?;
 
-    let total_trips = shard.weekday.len() + shard.saturday.len() + shard.sunday.len();
-    if shard.stops.is_empty() || total_trips == 0 {
-        return Err(format!(
-            "compiled feed '{}' produced empty schedule shard (stops={}, trips={})",
-            cfg.id,
-            shard.stops.len(),
-            total_trips
-        ));
-    }
+    crate::gtfs_quarantine::check_compiled_shard_quarantine(
+        &cfg.id,
+        &shard,
+        &feed,
+        target_date,
+        registry_opts.prior_shard,
+        registry_opts.strict_quarantine,
+    )?;
 
     if let Some(p) = out_capnp.parent() {
         fs::create_dir_all(p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
@@ -1675,11 +1678,12 @@ fn run_compile_staged(
                     let bytes = fs::read(&zip_path)
                         .map_err(|e| format!("failed reading {}: {e}", zip_path.display()))?;
                     let filter = RouteFilter::from_feed_config(cfg);
-                    let mut feed = GtfsFeed::from_zip_bytes_with_options(
+                    let mut feed = GtfsFeed::from_zip_bytes_for_date(
                         &cfg.name,
                         &bytes,
                         &filter,
                         cfg.is_multi_timezone.unwrap_or(false),
+                        target_date,
                     )?;
                     let (rep_dates, _post_filter, fb_stats) =
                         crate::bus_qualification::prepare_feed_for_compile(

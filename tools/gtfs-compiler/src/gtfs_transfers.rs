@@ -81,16 +81,21 @@ pub struct FrequencyWindow {
     pub exact_times: u8,
 }
 
+/// Safety ceiling on expanded departures per `frequencies.txt` window to guard against
+/// malformed feeds specifying tiny headways across huge intervals.
+pub const MAX_FREQ_DEPARTURES_PER_WINDOW: usize = 10_000;
+
 impl FrequencyWindow {
     /// Expands this window into departure offsets (in seconds from service midnight).
-    /// Handles overnight `>= 24:00:00` windows cleanly.
+    /// Handles overnight `>= 24:00:00` windows cleanly and caps expansion at
+    /// [`MAX_FREQ_DEPARTURES_PER_WINDOW`].
     pub fn expand_departure_secs(&self) -> Vec<u32> {
         if self.headway_secs == 0 || self.end_secs <= self.start_secs {
             return Vec::new();
         }
         let mut out = Vec::new();
         let mut cur = self.start_secs;
-        while cur < self.end_secs {
+        while cur < self.end_secs && out.len() < MAX_FREQ_DEPARTURES_PER_WINDOW {
             out.push(cur);
             cur = match cur.checked_add(self.headway_secs) {
                 Some(next) => next,
@@ -99,6 +104,35 @@ impl FrequencyWindow {
         }
         out
     }
+}
+
+/// Returns the total number of expanded departures across all `frequencies.txt` windows
+/// for a trip, bounded per window by [`MAX_FREQ_DEPARTURES_PER_WINDOW`].
+pub fn expanded_departure_count(windows: &[FrequencyWindow]) -> usize {
+    windows
+        .iter()
+        .map(|w| {
+            if w.headway_secs == 0 || w.end_secs <= w.start_secs {
+                return 0;
+            }
+            let span = u64::from(w.end_secs - w.start_secs);
+            let hw = u64::from(w.headway_secs);
+            let count = span.div_ceil(hw);
+            usize::try_from(count)
+                .unwrap_or(MAX_FREQ_DEPARTURES_PER_WINDOW)
+                .min(MAX_FREQ_DEPARTURES_PER_WINDOW)
+        })
+        .sum()
+}
+
+/// Expands all `frequencies.txt` windows for a trip into departure seconds sorted ascending.
+pub fn expand_trip_departure_secs(windows: &[FrequencyWindow]) -> Vec<u32> {
+    let mut deps = Vec::new();
+    for w in windows {
+        deps.extend(w.expand_departure_secs());
+    }
+    deps.sort_unstable();
+    deps
 }
 
 /// Parses optional GTFS `frequencies.txt` bytes (with optional UTF-8 BOM) into a map

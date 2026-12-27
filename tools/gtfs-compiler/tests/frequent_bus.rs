@@ -396,6 +396,7 @@ fn multi_metro_scale_determinism_walk_cap_and_meta_budget() {
     let opts = CompileRegistryOptions {
         registry_bin: None,
         update_registry: true,
+        ..CompileRegistryOptions::default()
     };
     for out in [&out1, &out2] {
         run_compile_with_registry(

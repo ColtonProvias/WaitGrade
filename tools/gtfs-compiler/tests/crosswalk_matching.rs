@@ -277,6 +277,7 @@ fn name_selectors_survive_arbitrary_stop_id_rotation_across_compile_feed_and_ass
     let reg_opts = CompileRegistryOptions {
         registry_bin: Some(reg_bin.as_path()),
         update_registry: true,
+        ..CompileRegistryOptions::default()
     };
 
     // Day 1: original base36 stop_ids

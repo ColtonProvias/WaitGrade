@@ -285,3 +285,86 @@ export function sortFeedStateMap(
   }
   return sorted;
 }
+
+const QUARANTINE_ERROR_PREFIX = 'QUARANTINE:';
+
+/**
+ * Extracts a structured quarantine reason from a `gtfs-compiler` error (inspecting
+ * both `message` and `stderr` when present), or returns `undefined` for other errors.
+ */
+export function extractQuarantineReason(err: unknown): string | undefined {
+  const parts: string[] = [];
+  if (err instanceof Error) {
+    parts.push(err.message);
+    if ('stderr' in err && typeof err.stderr === 'string') {
+      parts.push(err.stderr);
+    }
+  } else if (typeof err === 'string') {
+    parts.push(err);
+  }
+  for (const text of parts) {
+    const idx = text.indexOf(QUARANTINE_ERROR_PREFIX);
+    if (idx !== -1) {
+      const line = text.slice(idx).split(/\r?\n/, 1)[0]?.trim();
+      if (line) {
+        return line;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Builds an `ok` `FeedStateEntry` for `unchanged-304` or `unchanged-hash` refreshes,
+ * clearing any prior quarantine flags so recovered feeds do not stay marked quarantined.
+ */
+export function buildUnchangedFeedStateEntry(
+  prev: FeedStateEntry,
+  nowIso: string,
+  configSha256: string,
+  validators?: {etag?: string; lastModified?: string},
+): FeedStateEntry {
+  const next: FeedStateEntry = {
+    ...prev,
+    ...(validators?.etag !== undefined ? {etag: validators.etag} : {}),
+    ...(validators?.lastModified !== undefined
+      ? {lastModified: validators.lastModified}
+      : {}),
+    configSha256,
+    checkedAt: nowIso,
+    status: 'ok',
+    consecutiveFailures: 0,
+  };
+  delete next.quarantined;
+  delete next.quarantineReason;
+  return next;
+}
+
+/**
+ * Builds the persisted `FeedStateEntry` for a failed feed refresh while preserving
+ * the prior valid shard metadata and recording quarantine state when applicable.
+ */
+export function buildFailedFeedStateEntry(
+  prev: FeedStateEntry | undefined,
+  nowIso: string,
+  err: unknown,
+): FeedStateEntry | undefined {
+  if (!prev) {
+    return undefined;
+  }
+  const quarantineReason = extractQuarantineReason(err);
+  const next: FeedStateEntry = {
+    ...prev,
+    checkedAt: nowIso,
+    status: 'error',
+    consecutiveFailures: (prev.consecutiveFailures ?? 0) + 1,
+  };
+  if (quarantineReason) {
+    next.quarantined = true;
+    next.quarantineReason = quarantineReason;
+  } else {
+    delete next.quarantined;
+    delete next.quarantineReason;
+  }
+  return next;
+}
