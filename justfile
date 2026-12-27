@@ -1,7 +1,12 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Default: run lint, typecheck, and unit tests
-check: lint typecheck test
+# Default: run fast inner-loop checks (lint-web, lint-py, schemas, unit)
+check:
+    npm run verify:fast
+
+# Run full workspace verification (or pass --only, --skip, -k, --list)
+verify *args:
+    npm run verify -- {{args}}
 
 # Run linters, format checks, size caps, license checks, and dup gate
 lint:
