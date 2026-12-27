@@ -4,6 +4,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {
   DEFAULT_RULESETS_PATH,
   MANAGED_PHASES,
+  REQUIRED_RATELIMIT_DYNAMIC_PATHS,
   REQUIRED_RATELIMIT_EXCLUSIONS,
   parseSyncArgs,
   resolveZoneId,
@@ -202,13 +203,18 @@ describe('scripts/sync-cloudflare-rules.ts', () => {
 
   it('rejects configs missing static asset exclusions in rate limiting', () => {
     const mutated = structuredClone(loadPhasesOnlyConfig());
-    const firstRule = mutated.phases.http_ratelimit.rules[0];
-    if (firstRule) {
-      firstRule.expression = '(starts_with(http.request.uri.path, "/api/v1/"))';
+    const rule = mutated.phases.http_ratelimit.rules[0];
+    if (rule) { rule.expression = '(starts_with(http.request.uri.path, "/api/v1/"))'; }
+    expect(() => validateRulesetConfig(mutated)).toThrow(/exclude static assets/i);
+  });
+
+  it('rejects configs missing required dynamic route prefixes in rate limiting', () => {
+    for (const prefix of REQUIRED_RATELIMIT_DYNAMIC_PATHS) {
+      const mutated = structuredClone(loadPhasesOnlyConfig());
+      const rule = mutated.phases.http_ratelimit.rules[0];
+      if (rule) { rule.expression = rule.expression.replaceAll(prefix, '/x/'); }
+      expect(() => validateRulesetConfig(mutated)).toThrow(/cover dynamic routes/i);
     }
-    expect(() => validateRulesetConfig(mutated)).toThrow(
-      /exclude static assets/i,
-    );
   });
 
   it('skips cleanly without token in non-strict mode and fails in strict mode', async () => {

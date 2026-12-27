@@ -151,7 +151,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
   });
 
   it('plans zero-change skip, incremental uploads, stale pruning, and enforces prune safety guardrails', () => {
-    const baseFiles = makeManifestFiles(100);
+    const baseFiles = makeManifestFiles(100, 'agencies/a');
     const samePlan = computeR2SyncPlan(baseFiles, baseFiles);
     expect(samePlan.toUpload).toEqual([]);
     expect(samePlan.toDelete).toEqual([]);
@@ -160,30 +160,30 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
 
     // Update 1, add 1, remove 2 (2% <= 30%, 100 >= 50 local files -> safe prune)
     const nextLocal = {...baseFiles};
-    nextLocal['stations/s-0.json'] = {bytes: 999, sha256: 'changed'};
-    nextLocal['stations/new.json'] = {bytes: 42, sha256: 'newfile'};
-    delete nextLocal['stations/s-98.json'];
-    delete nextLocal['stations/s-99.json'];
+    nextLocal['agencies/a-0.json'] = {bytes: 999, sha256: 'changed'};
+    nextLocal['agencies/new.json'] = {bytes: 42, sha256: 'newfile'};
+    delete nextLocal['agencies/a-98.json'];
+    delete nextLocal['agencies/a-99.json'];
 
     const safePlan = computeR2SyncPlan(nextLocal, baseFiles);
     expect(safePlan.toUpload).toEqual([
-      'stations/new.json',
-      'stations/s-0.json',
+      'agencies/a-0.json',
+      'agencies/new.json',
     ]);
     expect(safePlan.toDelete).toEqual([
-      'stations/s-98.json',
-      'stations/s-99.json',
+      'agencies/a-98.json',
+      'agencies/a-99.json',
     ]);
     expect(safePlan.pruneBlockedReason).toBeNull();
 
     // Broken partial build (< 50 local files) must block pruning
-    const tinyLocal = makeManifestFiles(10);
+    const tinyLocal = makeManifestFiles(10, 'agencies/a');
     const tinyBlocked = computeR2SyncPlan(tinyLocal, baseFiles);
     expect(tinyBlocked.toDelete.length).toBe(90);
     expect(tinyBlocked.pruneBlockedReason).toContain('< 50 safety minimum');
 
     // Sudden > 30% deletion cap even with >= 50 local files must block pruning
-    const shrunkLocal = makeManifestFiles(60);
+    const shrunkLocal = makeManifestFiles(60, 'agencies/a');
     const ratioBlocked = computeR2SyncPlan(shrunkLocal, baseFiles);
     expect(ratioBlocked.toDelete.length).toBe(40);
     expect(ratioBlocked.pruneBlockedReason).toContain('> 30% safety cap');

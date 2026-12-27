@@ -39,6 +39,8 @@ export const REQUIRED_RATELIMIT_EXCLUSIONS = [
   '/changes.xml',
   '/favicon',
 ] as const;
+/** Dynamic route prefixes that must be covered by rate limiting. */
+export const REQUIRED_RATELIMIT_DYNAMIC_PATHS = ['/station/', '/trip/', '/api/v1/', '/badge/', '/og/'] as const;
 
 /** Union of managed Cloudflare Rulesets phase names. */
 export type ManagedPhase = (typeof MANAGED_PHASES)[number];
@@ -147,6 +149,9 @@ export function validateRulesetConfig(raw: unknown): CloudflareRulesetConfig {
           !REQUIRED_RATELIMIT_EXCLUSIONS.every((m) => ex.includes(m))
         ) {
           errs.push(`${loc}.expression must exclude static assets.`);
+        }
+        if (!REQUIRED_RATELIMIT_DYNAMIC_PATHS.every((m) => ex.includes(m))) {
+          errs.push(`${loc}.expression must cover dynamic routes.`);
         }
       }
     }
