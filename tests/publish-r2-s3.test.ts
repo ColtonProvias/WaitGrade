@@ -200,7 +200,7 @@ describe('publish-r2-s3', () => {
     const metaPath = join(dir, META_JSON_REL_PATH);
     writeFileSync(
       metaPath,
-      JSON.stringify({schemaVersion: 3, idBucketCount: 64}),
+      JSON.stringify({schemaVersion: 3, idBucketCount: 256}),
     );
     writeFileSync(
       join(dir, 'feed-state.json'),

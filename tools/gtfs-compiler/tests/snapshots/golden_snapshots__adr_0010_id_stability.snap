@@ -7,6 +7,6 @@ expression: snapshot
   "entityKind": "Metro",
   "legacySlugBucketHex": "05",
   "mintedLen": 26,
-  "sampleBucketHex": "04",
+  "sampleBucketHex": "11",
   "sampleEntityId": "248h2492491k7124ananananam"
 }

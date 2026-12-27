@@ -190,7 +190,7 @@ export async function createLocalWasmContext(
       origFeedKeys,
       destFeedKeys,
       index.feedGraph,
-      4,
+      undefined,
       index.feedMeta,
       0,
     );
@@ -253,7 +253,7 @@ export async function createLocalWasmContext(
       origFeedKeys,
       destFeedKeys,
       index.feedGraph,
-      4,
+      undefined,
       index.feedMeta,
       1,
     );

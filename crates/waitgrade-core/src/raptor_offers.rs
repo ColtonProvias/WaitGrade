@@ -1,6 +1,13 @@
 use crate::transfer_policy::ServiceClass;
 use crate::types::{Itinerary, TransferKind};
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct TripUid {
+    pub(crate) shard_idx: u32,
+    pub(crate) day_shift: i8,
+    pub(crate) trip_idx: u32,
+}
+
 #[derive(Copy, Clone)]
 pub(crate) struct TransferStepInfo {
     pub(crate) at_stop_node: u32,
@@ -9,16 +16,16 @@ pub(crate) struct TransferStepInfo {
     pub(crate) kind: TransferKind,
     pub(crate) wait_tenths: i32,
     pub(crate) penalty_tenths: i32,
-    pub(crate) walk_edge_idx: u16,
+    pub(crate) walk_edge_idx: u32,
 }
 
 #[derive(Copy, Clone)]
 pub(crate) struct OfferNode {
     pub(crate) board_node: u32,
     pub(crate) alight_node: u32,
-    pub(crate) shard_idx: u16,
+    pub(crate) shard_idx: u32,
     pub(crate) route_idx: u32,
-    pub(crate) trip_uid: u64,
+    pub(crate) trip_uid: TripUid,
     pub(crate) day_shift: i8,
     pub(crate) board_dep_utc_t: i32,
     pub(crate) alight_arr_utc_t: i32,
@@ -189,7 +196,11 @@ mod tests {
             alight_node: 1,
             shard_idx: 0,
             route_idx: 0,
-            trip_uid: offer_id as u64,
+            trip_uid: TripUid {
+                shard_idx: 0,
+                day_shift: 0,
+                trip_idx: offer_id,
+            },
             day_shift: 0,
             board_dep_utc_t: dep_t,
             alight_arr_utc_t: final_phys_arr_t,
@@ -286,5 +297,60 @@ mod tests {
         assert_eq!(list[2].suffix_min_eff_t, 5050);
         assert_eq!(list[3].suffix_min_eff_t, 5050);
         assert_eq!(list[4].suffix_min_eff_t, 5400);
+    }
+
+    #[test]
+    fn u32_indices_preserve_values_above_u16_max() {
+        let shard_idx: u32 = 70_000;
+        let walk_edge_idx: u32 = 80_000;
+        let trip_idx: u32 = 123_456;
+        let uid = TripUid {
+            shard_idx,
+            day_shift: -1,
+            trip_idx,
+        };
+        let step = TransferStepInfo {
+            at_stop_node: 1,
+            to_stop_node: 2,
+            walk_min: 3,
+            kind: TransferKind::InStation,
+            wait_tenths: 20,
+            penalty_tenths: 10,
+            walk_edge_idx,
+        };
+        let node = OfferNode {
+            board_node: 0,
+            alight_node: 1,
+            shard_idx,
+            route_idx: 0,
+            trip_uid: uid,
+            day_shift: -1,
+            board_dep_utc_t: 4800,
+            alight_arr_utc_t: 5000,
+            next_offer_id: None,
+            transfer_after: Some(step),
+            final_phys_arr_t: 5000,
+            suffix_penalty_t: 0,
+            transfers_rem: 0,
+            walk_sum_min: 3,
+            has_egress_walk: true,
+        };
+        assert_eq!(node.shard_idx, 70_000);
+        assert_eq!(node.trip_uid.shard_idx, 70_000);
+        assert_eq!(node.trip_uid.day_shift, -1);
+        assert_eq!(node.trip_uid.trip_idx, 123_456);
+        assert_eq!(node.transfer_after.unwrap().walk_edge_idx, 80_000);
+        assert_ne!(
+            TripUid {
+                shard_idx: 1,
+                day_shift: 0,
+                trip_idx: 0
+            },
+            TripUid {
+                shard_idx: 65_537,
+                day_shift: 0,
+                trip_idx: 0
+            }
+        );
     }
 }

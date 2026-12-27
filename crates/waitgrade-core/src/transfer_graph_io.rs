@@ -10,7 +10,7 @@ use crate::capnp_limits::{
 };
 use crate::types::{TransferEdgeRecord, TransferGraphFile, TransferKind};
 
-pub const TRANSFER_GRAPH_SCHEMA_VERSION: u16 = 1;
+pub const TRANSFER_GRAPH_SCHEMA_VERSION: u16 = 2;
 
 fn opt_non_empty(s: &str) -> Option<String> {
     if s.is_empty() {
@@ -136,11 +136,11 @@ pub fn write_transfer_graph_capnp(graph: &TransferGraphFile) -> Result<Vec<u8>, 
         feed_set.insert(e.to_feed.as_str());
     }
     let feeds: Vec<&str> = feed_set.into_iter().collect();
-    let feed_to_idx: HashMap<&str, u16> = feeds
-        .iter()
-        .enumerate()
-        .map(|(i, &f)| (f, i as u16))
-        .collect();
+    let mut feed_to_idx: HashMap<&str, u32> = HashMap::with_capacity(feeds.len());
+    for (i, &f) in feeds.iter().enumerate() {
+        let idx = u32::try_from(i).map_err(|_| "too many feeds in TransferGraph")?;
+        feed_to_idx.insert(f, idx);
+    }
 
     let mut message = capnp::message::Builder::new_default();
     {

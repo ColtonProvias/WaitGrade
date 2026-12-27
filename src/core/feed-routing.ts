@@ -3,39 +3,77 @@ import type {TripSnapshot} from './types.js';
 
 const SLUG_RE = /^[a-z0-9-]{1,128}$/;
 
+/** Default target cap when expanding `selectReachableFeeds` beyond the shortest core path. */
+export const DEFAULT_MAX_ROUTING_FEEDS = 8;
+/** Absolute ceiling on feeds loaded for a single routing query when `maxFeeds` is omitted. */
+export const HARD_MAX_ROUTING_FEEDS = 12;
+/** Cumulative `stopCount + tripCount` soft budget for optional feeder expansion. */
+export const MAX_ROUTING_FEED_WEIGHT = 40_000;
+
+/** Feed metadata fields consulted by `selectReachableFeeds`. */
+export interface FeedRoutingMeta {
+  stopCount?: number;
+  tripCount?: number;
+  region?: string;
+  defaultServiceClass?: string;
+  transferClass?: string;
+}
+
 /**
- * Selects up to `maxFeeds` feed IDs along shortest cross-feed graph paths connecting
- * `origFeeds` and `destFeeds`, returning them sorted alphabetically (or `[]` when unreachable).
- * Excludes `amtrak` from local-transit paths unless both endpoints directly include `amtrak` or
- * no non-Amtrak path exists and at least one endpoint serves `amtrak`.
+ * Returns `true` when `feedMeta[feedId]` marks the feed as an intercity/national
+ * backbone operator that should be excluded from local-transit paths unless needed.
+ */
+export function isIntercityBackboneFeed(
+  feedId: string,
+  feedMeta?: Readonly<Record<string, FeedRoutingMeta>>,
+): boolean {
+  const meta = feedMeta?.[feedId];
+  if (!meta) {
+    return false;
+  }
+  return (
+    meta.region === 'national' ||
+    meta.transferClass === 'reserved-intercity' ||
+    meta.defaultServiceClass === 'intercity' ||
+    meta.defaultServiceClass === 'long-distance'
+  );
+}
+
+/**
+ * Selects feed IDs along shortest cross-feed graph paths connecting `origFeeds` and
+ * `destFeeds`, returning them sorted alphabetically (or `[]` when unreachable).
+ * Uses feed metadata (`region`, `transferClass`, `defaultServiceClass`) to keep
+ * intercity/national backbone operators out of local-transit paths unless both
+ * endpoints directly serve a backbone feed or no local path exists.
  */
 export function selectReachableFeeds(
   origFeeds: readonly string[],
   destFeeds: readonly string[],
   feedGraph: Readonly<Record<string, readonly string[]>> | undefined,
-  maxFeeds = 4,
-  feedMeta?: Readonly<Record<string, {stopCount?: number; tripCount?: number}>>,
+  maxFeeds?: number,
+  feedMeta?: Readonly<Record<string, FeedRoutingMeta>>,
   detourSlack = 0,
 ): string[] {
   if (!feedGraph || origFeeds.length === 0 || destFeeds.length === 0) {
     return [];
   }
 
+  const explicitMax = maxFeeds !== undefined;
+  const expandCap = explicitMax ? maxFeeds : DEFAULT_MAX_ROUTING_FEEDS;
+  const coreCap = explicitMax ? maxFeeds : HARD_MAX_ROUTING_FEEDS;
+  const isBackbone = (fid: string) => isIntercityBackboneFeed(fid, feedMeta);
+
   const feedWeight = (fid: string): number => {
     const meta = feedMeta?.[fid];
     return (meta?.tripCount ?? 0) + (meta?.stopCount ?? 0);
   };
 
-  const computeReach = (allowAmtrak: boolean): string[] | null => {
-    if (maxFeeds <= 0) {
+  const computeReach = (allowBackbone: boolean): string[] | null => {
+    if (coreCap <= 0) {
       return [];
     }
-    const orig = allowAmtrak
-      ? origFeeds
-      : origFeeds.filter((f) => f !== 'amtrak');
-    const dest = allowAmtrak
-      ? destFeeds
-      : destFeeds.filter((f) => f !== 'amtrak');
+    const orig = allowBackbone ? origFeeds : origFeeds.filter((f) => !isBackbone(f));
+    const dest = allowBackbone ? destFeeds : destFeeds.filter((f) => !isBackbone(f));
     if (orig.length === 0 || dest.length === 0) {
       return null;
     }
@@ -50,12 +88,12 @@ export function selectReachableFeeds(
       return s;
     };
     for (const [k, nbrs] of Object.entries(feedGraph)) {
-      if (!allowAmtrak && k === 'amtrak') {
+      if (!allowBackbone && isBackbone(k)) {
         continue;
       }
       const ks = ensureNode(k);
       for (const n of nbrs) {
-        if (!allowAmtrak && n === 'amtrak') {
+        if (!allowBackbone && isBackbone(n)) {
           continue;
         }
         ks.add(n);
@@ -140,12 +178,28 @@ export function selectReachableFeeds(
       corePath.reverse();
     }
 
+    let pickedWeight = 0;
     for (const fid of corePath) {
-      if (picked.size >= maxFeeds) {
+      if (picked.size >= coreCap) {
         break;
       }
-      picked.add(fid);
+      if (!picked.has(fid)) {
+        picked.add(fid);
+        pickedWeight += feedWeight(fid);
+      }
     }
+
+    const tryAddOptional = (fid: string) => {
+      if (picked.has(fid) || picked.size >= expandCap) {
+        return;
+      }
+      const w = feedWeight(fid);
+      if (!explicitMax && pickedWeight + w > MAX_ROUTING_FEED_WEIGHT) {
+        return;
+      }
+      picked.add(fid);
+      pickedWeight += w;
+    };
 
     const ranked: Array<{fid: string; sum: number}> = [];
     for (const f of adj.keys()) {
@@ -161,25 +215,20 @@ export function selectReachableFeeds(
         a.fid.localeCompare(b.fid),
     );
     for (const {fid} of ranked) {
-      if (picked.size >= maxFeeds) {
-        break;
-      }
-      picked.add(fid);
+      tryAddOptional(fid);
     }
     for (const fid of [...orig, ...dest].sort(
       (a, b) => feedWeight(b) - feedWeight(a) || a.localeCompare(b),
     )) {
-      if (picked.size >= maxFeeds) {
-        break;
-      }
-      picked.add(fid);
+      tryAddOptional(fid);
     }
     return Array.from(picked).sort();
   };
 
-  const origHasAmtrak = origFeeds.includes('amtrak');
-  const destHasAmtrak = destFeeds.includes('amtrak');
-  if (origHasAmtrak && destHasAmtrak) {
+  const origBackbone = origFeeds.filter(isBackbone);
+  const destBackbone = destFeeds.filter(isBackbone);
+  const hasSharedBackbone = origBackbone.some((f) => destBackbone.includes(f));
+  if ((origBackbone.length > 0 && destBackbone.length > 0) || hasSharedBackbone) {
     return computeReach(true) ?? [];
   }
 
@@ -188,7 +237,7 @@ export function selectReachableFeeds(
     return localPath;
   }
 
-  if (origHasAmtrak || destHasAmtrak) {
+  if (origBackbone.length > 0 || destBackbone.length > 0) {
     return computeReach(true) ?? [];
   }
 

@@ -153,10 +153,11 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
   const meta: EdgeMeta = {
     metaSchemaVersion: 1,
     schemaVersion: 3,
-    transferGraphSchemaVersion: 1,
+    transferGraphSchemaVersion: 2,
     specVersion: VISUAL_SITE_INDEX.specVersion,
     generatedAt: VISUAL_SITE_INDEX.generatedAt,
     idBucketCount: ID_BUCKET_COUNT,
+    idBucketPrefixBits: 31 - Math.clz32(ID_BUCKET_COUNT),
     stationCount: VISUAL_SITE_INDEX.stations.length,
     feedMeta: slimFeedMeta,
     curatedMeta: VISUAL_SITE_INDEX.curatedMeta,

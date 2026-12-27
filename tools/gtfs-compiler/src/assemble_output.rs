@@ -362,6 +362,8 @@ mod tests {
             rider_advocacy_url: None,
             rider_advocacy_label: None,
             feed_kind: None,
+            default_service_class: None,
+            transfer_class: None,
         }
     }
 

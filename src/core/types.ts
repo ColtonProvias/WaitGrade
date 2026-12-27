@@ -281,6 +281,8 @@ export interface FeedMetaEntry extends Omit<
   requiredDisclaimer?: string;
   hostProvider?: string;
   feedKind?: 'gtfs-static-regular' | 'gtfs-static-supplemented' | string;
+  defaultServiceClass?: string;
+  transferClass?: string;
 }
 
 /** Provenance metadata for curated benchmark timetable datasets. */

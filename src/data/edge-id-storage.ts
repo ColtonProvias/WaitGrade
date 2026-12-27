@@ -1,7 +1,7 @@
 import {
   ID_BUCKET_COUNT,
   computeIdBucketHex,
-  idBucketRelPath,
+  isValidIdBucketCount,
 } from '../core/id-buckets.js';
 import {
   type EdgeMeta,
@@ -31,7 +31,8 @@ export type {EdgeMeta, IdBucketFile};
 
 type StationEntry = SiteIndex['stations'][number];
 
-const BUCKET_HEX_RE = /^[0-3][0-9a-f]$/;
+const BUCKET_HEX_RE = /^[0-9a-f]{2,3}$/;
+const ID_BUCKET_CACHE_MAX_ENTRIES = 64;
 
 let bucketCacheEpoch = '';
 
@@ -40,10 +41,10 @@ function metaEpoch(meta: EdgeMeta): string {
 }
 
 const idBucketLoader = createKeyedLoader<IdBucketFile>({
-  pathForKey: idBucketRelPath,
+  pathForKey: (hex) => `ids/${hex}.json`,
   schema: idBucketSchema,
   validateKey: (hex) => BUCKET_HEX_RE.test(hex),
-  maxEntries: ID_BUCKET_COUNT,
+  maxEntries: ID_BUCKET_CACHE_MAX_ENTRIES,
 });
 
 const stationImportanceLoader = createSingletonLoader<StationImportanceFile>(
@@ -133,8 +134,50 @@ export function loadEdgeIdBucket(
 }
 
 /**
+ * Resolves the active `idBucketCount` from `v1/meta.json` (validating
+ * `1 << idBucketPrefixBits === idBucketCount` when present), falling back to
+ * `ID_BUCKET_COUNT` (`256`) when `meta.json` is absent.
+ */
+async function resolveActiveBucketCount(request: Request): Promise<number> {
+  const meta = await loadEdgeMeta(request);
+  if (!meta || !isValidIdBucketCount(meta.idBucketCount)) {
+    return ID_BUCKET_COUNT;
+  }
+  if (
+    meta.idBucketPrefixBits !== undefined &&
+    1 << meta.idBucketPrefixBits !== meta.idBucketCount
+  ) {
+    return ID_BUCKET_COUNT;
+  }
+  return meta.idBucketCount;
+}
+
+async function resolveBucketedEntity<T>(
+  request: Request,
+  clean: string,
+  bucketCount: number,
+  table: (b: IdBucketFile) => Record<string, T> | undefined,
+  aliases: (b: IdBucketFile) => Record<string, string> | undefined,
+): Promise<{bucket: IdBucketFile | null; id?: string; entry?: T}> {
+  const bucketHex = computeIdBucketHex(clean, bucketCount);
+  const bucket = await loadEdgeIdBucket(request, bucketHex);
+  if (!bucket) {return {bucket: null};}
+  const direct = table(bucket)?.[clean];
+  if (direct) {return {bucket, id: clean, entry: direct};}
+  const targetId = aliases(bucket)?.[clean];
+  if (!targetId) {return {bucket};}
+  const sameEntry = table(bucket)?.[targetId];
+  if (sameEntry) {return {bucket, id: targetId, entry: sameEntry};}
+  const targetHex = computeIdBucketHex(targetId, bucketCount);
+  const targetBucket =
+    targetHex === bucketHex ? bucket : await loadEdgeIdBucket(request, targetHex);
+  const entry = targetBucket ? table(targetBucket)?.[targetId] : undefined;
+  return entry ? {bucket, id: targetId, entry} : {bucket};
+}
+
+/**
  * Resolves a station slug, canonical ID, or legacy alias using partitioned
- * `ids/<bb>.json` buckets. Falls back to `loadEdgeIndex` only if the bucket
+ * `ids/<hex>.json` buckets. Falls back to `loadEdgeIndex` only if the bucket
  * object itself is absent (`null`).
  */
 export async function resolveEdgeStation(
@@ -143,39 +186,23 @@ export async function resolveEdgeStation(
   fallbackIndexLoader?: (request: Request) => Promise<SiteIndex | null>,
 ): Promise<StationEntry | null> {
   const clean = rawQuery.trim().toLowerCase();
-  if (!clean) {
-    return null;
-  }
-  const bucketHex = computeIdBucketHex(clean);
-  const bucket = await loadEdgeIdBucket(request, bucketHex);
-  if (bucket) {
-    const direct = bucket.stations[clean];
-    if (direct) {
-      return direct;
-    }
-    const targetSlug = bucket.stationAliases[clean];
-    if (targetSlug) {
-      const sameBucket = bucket.stations[targetSlug];
-      if (sameBucket) {
-        return sameBucket;
-      }
-      const targetHex = computeIdBucketHex(targetSlug);
-      if (targetHex !== bucketHex) {
-        const targetBucket = await loadEdgeIdBucket(request, targetHex);
-        return targetBucket?.stations[targetSlug] ?? null;
-      }
-    }
-    return null;
-  }
-  if (!fallbackIndexLoader) {
-    return null;
-  }
+  if (!clean) {return null;}
+  const bucketCount = await resolveActiveBucketCount(request);
+  const hit = await resolveBucketedEntity(
+    request,
+    clean,
+    bucketCount,
+    (b) => b.stations,
+    (b) => b.stationAliases,
+  );
+  if (hit.bucket) {return hit.entry ?? null;}
+  if (!fallbackIndexLoader) {return null;}
   const index = await fallbackIndexLoader(request);
   return index ? resolveStationInIndex(index, clean) : null;
 }
 
 /**
- * Resolves an agency canonical ID or feed slug/alias via `ids/<bb>.json`.
+ * Resolves an agency canonical ID or feed slug/alias via `ids/<hex>.json`.
  * Falls back to `entity-index.json` only when the bucket object is absent.
  */
 export async function resolveEdgeAgency(
@@ -184,38 +211,23 @@ export async function resolveEdgeAgency(
 ): Promise<ResolvedAgencyEntity | null> {
   const raw = rawQuery.trim();
   const clean = raw.toLowerCase();
-  if (!clean) {
-    return null;
-  }
-  const bucketHex = computeIdBucketHex(clean);
-  const bucket = await loadEdgeIdBucket(request, bucketHex);
-  if (bucket) {
-    const direct = bucket.agencies[clean];
-    if (direct) {
-      return {
-        entityId: clean,
-        feedId: direct.feedId,
-        aliases: direct.aliases,
-        isCanonicalMatch: raw === clean,
-      };
-    }
-    const targetId = bucket.agencyAliases[clean];
-    if (targetId) {
-      const sameEntry = bucket.agencies[targetId];
-      const entry =
-        sameEntry ??
-        (await loadEdgeIdBucket(request, computeIdBucketHex(targetId)))
-          ?.agencies[targetId];
-      if (entry) {
-        return {
-          entityId: targetId,
-          feedId: entry.feedId,
-          aliases: entry.aliases,
-          isCanonicalMatch: raw === targetId,
-        };
-      }
-    }
-    return null;
+  if (!clean) {return null;}
+  const bucketCount = await resolveActiveBucketCount(request);
+  const hit = await resolveBucketedEntity(
+    request,
+    clean,
+    bucketCount,
+    (b) => b.agencies,
+    (b) => b.agencyAliases,
+  );
+  if (hit.bucket) {
+    if (!hit.entry || !hit.id) {return null;}
+    return {
+      entityId: hit.id,
+      feedId: hit.entry.feedId,
+      aliases: hit.entry.aliases,
+      isCanonicalMatch: raw === hit.id,
+    };
   }
   const entityIndex = await loadEdgeEntityIndex(request);
   return entityIndex ? resolveAgencyInEntityIndex(entityIndex, raw) : null;
@@ -226,12 +238,13 @@ async function resolveLineAliasInBucket(
   bucket: IdBucketFile,
   bucketHex: string,
   aliasKey: string,
+  bucketCount: number,
 ): Promise<ResolvedLineEntity | null> {
   const targetId = bucket.lineAliases[aliasKey];
   if (!targetId) {
     return null;
   }
-  const targetHex = computeIdBucketHex(targetId);
+  const targetHex = computeIdBucketHex(targetId, bucketCount);
   const entry =
     targetHex === bucketHex
       ? bucket.lines[targetId]
@@ -251,7 +264,7 @@ async function resolveLineAliasInBucket(
 
 /**
  * Resolves a line canonical ID, line alias, or `(feedOrAgency, lineSlug)` pair
- * via `ids/<bb>.json`. In the 2-arg form, the first argument accepts a
+ * via `ids/<hex>.json`. In the 2-arg form, the first argument accepts a
  * `feedId`, canonical agency UUID, or agency alias (matching
  * `resolveLineInEntityIndex`). Falls back to `entity-index.json` only when the
  * bucket object is absent.
@@ -267,7 +280,8 @@ export async function resolveEdgeLine(
     if (!cleanLineId) {
       return null;
     }
-    const bucketHex = computeIdBucketHex(cleanLineId);
+    const bucketCount = await resolveActiveBucketCount(request);
+    const bucketHex = computeIdBucketHex(cleanLineId, bucketCount);
     const bucket = await loadEdgeIdBucket(request, bucketHex);
     if (!bucket) {
       const entityIndex = await loadEdgeEntityIndex(request);
@@ -284,7 +298,13 @@ export async function resolveEdgeLine(
         isCanonicalMatch: raw === cleanLineId,
       };
     }
-    return resolveLineAliasInBucket(request, bucket, bucketHex, cleanLineId);
+    return resolveLineAliasInBucket(
+      request,
+      bucket,
+      bucketHex,
+      cleanLineId,
+      bucketCount,
+    );
   }
 
   const cleanFeed = raw.toLowerCase();
@@ -292,8 +312,9 @@ export async function resolveEdgeLine(
   if (!cleanFeed || !cleanLine) {
     return null;
   }
+  const bucketCount = await resolveActiveBucketCount(request);
   const directKey = `${cleanFeed}/${cleanLine}`;
-  const bucketHex = computeIdBucketHex(directKey);
+  const bucketHex = computeIdBucketHex(directKey, bucketCount);
   const bucket = await loadEdgeIdBucket(request, bucketHex);
   if (!bucket) {
     const entityIndex = await loadEdgeEntityIndex(request);
@@ -306,6 +327,7 @@ export async function resolveEdgeLine(
     bucket,
     bucketHex,
     directKey,
+    bucketCount,
   );
   if (directHit) {
     return directHit;
@@ -316,7 +338,7 @@ export async function resolveEdgeLine(
     return null;
   }
   const canonicalKey = `${canonicalFeed}/${cleanLine}`;
-  const canonicalHex = computeIdBucketHex(canonicalKey);
+  const canonicalHex = computeIdBucketHex(canonicalKey, bucketCount);
   const canonicalBucket =
     canonicalHex === bucketHex
       ? bucket
@@ -329,12 +351,13 @@ export async function resolveEdgeLine(
     canonicalBucket,
     canonicalHex,
     canonicalKey,
+    bucketCount,
   );
 }
 
 /**
  * Resolves a location canonical ID, UN/LOCODE, or legacy city slug/alias via
- * `ids/<bb>.json`. Falls back to `entity-index.json` only when the bucket
+ * `ids/<hex>.json`. Falls back to `entity-index.json` only when the bucket
  * object itself is absent.
  */
 export async function resolveEdgeLocation(
@@ -343,40 +366,25 @@ export async function resolveEdgeLocation(
 ): Promise<ResolvedLocationEntity | null> {
   const raw = rawQuery.trim();
   const clean = raw.toLowerCase();
-  if (!clean) {
-    return null;
-  }
-  const bucket = await loadEdgeIdBucket(request, computeIdBucketHex(clean));
-  if (bucket) {
-    const direct = bucket.locations?.[clean];
-    if (direct) {
-      return {
-        entityId: clean,
-        city: direct.city,
-        ...(direct.locode !== undefined ? {locode: direct.locode} : {}),
-        ...(direct.region !== undefined ? {region: direct.region} : {}),
-        aliases: direct.aliases,
-        isCanonicalMatch: raw === clean,
-      };
-    }
-    const targetId = bucket.locationAliases?.[clean];
-    if (targetId) {
-      const entry =
-        bucket.locations?.[targetId] ??
-        (await loadEdgeIdBucket(request, computeIdBucketHex(targetId)))
-          ?.locations?.[targetId];
-      if (entry) {
-        return {
-          entityId: targetId,
-          city: entry.city,
-          ...(entry.locode !== undefined ? {locode: entry.locode} : {}),
-          ...(entry.region !== undefined ? {region: entry.region} : {}),
-          aliases: entry.aliases,
-          isCanonicalMatch: false,
-        };
-      }
-    }
-    return null;
+  if (!clean) {return null;}
+  const bucketCount = await resolveActiveBucketCount(request);
+  const hit = await resolveBucketedEntity(
+    request,
+    clean,
+    bucketCount,
+    (b) => b.locations,
+    (b) => b.locationAliases,
+  );
+  if (hit.bucket) {
+    if (!hit.entry || !hit.id) {return null;}
+    return {
+      entityId: hit.id,
+      city: hit.entry.city,
+      ...(hit.entry.locode !== undefined ? {locode: hit.entry.locode} : {}),
+      ...(hit.entry.region !== undefined ? {region: hit.entry.region} : {}),
+      aliases: hit.entry.aliases,
+      isCanonicalMatch: raw === hit.id,
+    };
   }
   const entityIndex = await loadEdgeEntityIndex(request);
   return entityIndex ? resolveLocationInEntityIndex(entityIndex, raw) : null;

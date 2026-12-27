@@ -412,9 +412,9 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     const meta = {
       'aaa-tiny': {stopCount: 5, tripCount: 10},
       'wmata-rail': {stopCount: 98, tripCount: 2400},
-      bart: {stopCount: 50, tripCount: 900},
-      caltrain: {stopCount: 31, tripCount: 104},
+      bart: {stopCount: 50, tripCount: 900}, caltrain: {stopCount: 31, tripCount: 104},
       'mta-subway': {stopCount: 472, tripCount: 8000},
+      amtrak: {stopCount: 500, tripCount: 300, region: 'national'},
     };
 
     // Cross-continental non-Amtrak local transit endpoints must NOT bridge through Amtrak
