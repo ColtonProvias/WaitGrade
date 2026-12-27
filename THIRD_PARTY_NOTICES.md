@@ -52,6 +52,11 @@ npm dependency licenses are enforced in CI via `npm run lint:licenses` using
   (public domain).
 - **OpenStreetMap** — Map data and street-network context (© OpenStreetMap
   contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)).
+- **Timezone boundaries** — `tzf-dist`, bundled by `tzf-rs` in the GTFS compiler
+  to map stop coordinates to IANA timezones, derived from
+  [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder)
+  (© OpenStreetMap contributors,
+  [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)).
 
 ## Upstream GTFS Transit Schedule Feeds (53 Feeds)
 

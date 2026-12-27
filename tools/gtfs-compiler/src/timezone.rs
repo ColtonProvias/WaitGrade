@@ -3,6 +3,9 @@
 //! Kept strictly inside `tools/gtfs-compiler` so `waitgrade-core` and `waitgrade-wasm`
 //! carry zero embedded TZDB or polygon-tile weight.
 
+use std::sync::LazyLock;
+
+use tzf_rs::DefaultFinder;
 use waitgrade_core::service_lines::is_valid_coord;
 use waitgrade_core::shard_io::infer_tz_offset_from_lon;
 
@@ -49,12 +52,22 @@ pub fn iana_to_standard_offset_min(tz: &str) -> Option<i16> {
     }
 }
 
-/// Resolves `(lat, lon)` coordinates to an IANA timezone name via embedded global tiles.
+/// Coordinate-to-IANA finder over the bundled `tzf-dist` timezone boundaries, built once.
+static TZ_FINDER: LazyLock<DefaultFinder> = LazyLock::new(DefaultFinder::new);
+
+/// Looks up the IANA timezone covering `(lat, lon)`, or `None` when no zone covers it.
+fn lookup_iana(lat: f64, lon: f64) -> Option<String> {
+    // tzf-rs takes longitude first and returns "" when no zone covers the point.
+    let name = TZ_FINDER.get_tz_name(lon, lat);
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// Resolves `(lat, lon)` coordinates to an IANA timezone name via embedded timezone boundaries.
 pub fn infer_iana_from_coords(lat: f64, lon: f64) -> Option<String> {
     if !is_valid_coord(lat, lon) {
         return None;
     }
-    tz_search::lookup(lat, lon)
+    lookup_iana(lat, lon)
 }
 
 /// Resolves `(lat, lon)` coordinates to standard (non-DST) UTC offset minutes using
@@ -63,7 +76,7 @@ pub fn infer_tz_offset_from_coords(lat: f64, lon: f64) -> Option<i16> {
     if !is_valid_coord(lat, lon) {
         return None;
     }
-    if let Some(iana) = tz_search::lookup(lat, lon) {
+    if let Some(iana) = lookup_iana(lat, lon) {
         if let Some(offset) = iana_to_standard_offset_min(&iana) {
             return Some(offset);
         }
@@ -175,5 +188,26 @@ mod tests {
         // Invalid / null island rejected
         assert_eq!(infer_tz_offset_from_coords(0.0, 0.0), None);
         assert_eq!(infer_tz_offset_from_coords(f64::NAN, 10.0), None);
+    }
+
+    #[test]
+    fn coord_lookup_returns_current_iana_names() {
+        // A swapped (lat, lon) order would put San Francisco at an invalid latitude.
+        assert_eq!(
+            infer_iana_from_coords(37.7749, -122.4194).as_deref(),
+            Some("America/Los_Angeles")
+        );
+        // Ciudad Juarez got its own zone in 2022, and Kyiv's name changed from Kiev
+        // in 2022; both must resolve and convert to standard offsets via tzdb.
+        assert_eq!(
+            infer_iana_from_coords(31.6904, -106.4245).as_deref(),
+            Some("America/Ciudad_Juarez")
+        );
+        assert_eq!(infer_tz_offset_from_coords(31.6904, -106.4245), Some(-420));
+        assert_eq!(
+            infer_iana_from_coords(50.4501, 30.5234).as_deref(),
+            Some("Europe/Kyiv")
+        );
+        assert_eq!(infer_tz_offset_from_coords(50.4501, 30.5234), Some(120));
     }
 }

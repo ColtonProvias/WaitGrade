@@ -13,7 +13,7 @@ rstar = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
-tz-search = "0.1"
+tzf-rs = { version = "2.3.1", default-features = false, features = ["bundled"] }
 tzdb = { version = "0.7", default-features = false }
 uuid = { version = "=1.29.3", features = ["v4"] }
 waitgrade-core = { path = "../../crates/waitgrade-core" }
