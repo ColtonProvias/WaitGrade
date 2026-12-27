@@ -2,7 +2,10 @@
 
 from collections.abc import Callable
 import json
+import re
 from typing import Any
+
+from playwright import sync_api
 
 
 def verify_paginated_stations_api(
@@ -81,3 +84,36 @@ def verify_paginated_stations_api(
     assert "no-store" in bad_hdrs.get("cache-control", ""), (
         f"Expected Cache-Control: no-store on 400 response: {bad_hdrs}"
     )
+
+
+def assert_api_only_station_listed(
+    page: sync_api.Page,
+    base_url: str,
+    api_payload: dict[str, Any],
+    option_selector: str = "#lookup-origin-list button[role='option']",
+) -> None:
+    """Asserts a station absent from client-index.json is suggested via the API.
+
+    Proves /api/v1/stations results are merged into the lookup suggestions:
+    only stations whose slug and name are both missing from client-index.json
+    count, and suggestion names must match exactly, so a featured station
+    cannot satisfy it.
+    """
+    index = page.request.get(f"{base_url}/data/v1/client-index.json").json()
+    featured = index.get("stations", [])
+    slugs = {s.get("slug") for s in featured}
+    names = {s.get("name") for s in featured}
+    api_only = [
+        str(s["name"])
+        for s in api_payload.get("stations", [])
+        if s.get("name")
+        and s.get("slug") not in slugs
+        and s.get("name") not in names
+    ]
+    assert api_only, "Expected an API station absent from client-index.json"
+    # Exact name match: "Broadway" must not match a featured "Broadway Jct".
+    pattern = re.compile(
+        "^(?:" + "|".join(re.escape(name) for name in api_only) + ")$"
+    )
+    shown = page.locator(f"{option_selector} .lookup-option-name")
+    sync_api.expect(shown.filter(has_text=pattern)).not_to_have_count(0)
