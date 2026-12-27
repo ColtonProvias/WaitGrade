@@ -1,9 +1,10 @@
-import {
-  isBetterTripCandidate,
-  selectReachableFeeds,
-} from '../core/feed-routing.js';
+import {selectReachableFeeds} from '../core/feed-routing.js';
 import {isCanonicalEntityId} from '../core/ids.js';
 import {pickBestGradeRow} from '../core/tiers.js';
+import {
+  isBetterTripCandidate,
+  shouldBypassMultihop,
+} from '../core/trip-selection.js';
 import type {
   ServiceTierEvaluation,
   SiteIndex,
@@ -208,10 +209,7 @@ export async function resolveOrEvaluateTripEdge(
     }
   }
 
-  if (
-    sharedResult &&
-    /^[AB]/.test(sharedResult.directOnlySummary.weekdayGrade)
-  ) {
+  if (sharedResult && shouldBypassMultihop(sharedResult)) {
     return sharedResult;
   }
 

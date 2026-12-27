@@ -31,6 +31,7 @@ use waitgrade_core::shard_io::{
     LoadedTransferGraph,
 };
 use waitgrade_core::tiers::{compute_best_by_tier, display_grade_rank, tier_for_distance};
+use waitgrade_core::trip_selection::{is_better_trip_candidate, should_bypass_multihop};
 use waitgrade_core::types::{
     BestByTier, DisplayGrade, DistanceTier, FeedScheduleShard, Itinerary, ModeCode,
     OdDayEvaluation, ServiceDates, SourceKind, StationDestinationRow, StationHubSnapshot,
@@ -2503,7 +2504,7 @@ fn run_compile_staged(
                 &shard_entries,
             );
             let eval_opt = match shared_opt {
-                Some(shared) if shared.combined.weekday.count_raw > 4 => Some(shared),
+                Some(shared) if should_bypass_multihop(&shared) => Some(shared),
                 other => {
                     let orig_fs: Vec<(String, Vec<String>)> = orig
                         .feed_stops
@@ -2535,25 +2536,11 @@ fn run_compile_staged(
                     match (other, raptor_opt) {
                         (None, r) => r,
                         (Some(s), None) => Some(s),
-                        (Some(s), Some(r)) => {
-                            let r_rank = display_grade_rank(r.combined.summary.weekday_grade);
-                            let s_rank = display_grade_rank(s.combined.summary.weekday_grade);
-                            let r_heff = r.combined.summary.weekday_h_eff;
-                            let s_heff = s.combined.summary.weekday_h_eff;
-                            let r_val = r_heff.unwrap_or(f64::INFINITY);
-                            let s_val = s_heff.unwrap_or(f64::INFINITY);
-                            let heff_tied = (r_heff.is_none() && s_heff.is_none())
-                                || (r_val.is_finite()
-                                    && s_val.is_finite()
-                                    && (r_val - s_val).abs() <= 0.1);
-                            let use_raptor = r_rank < s_rank
-                                || (r_rank == s_rank
-                                    && (r_val < s_val - 0.1
-                                        || (heff_tied
-                                            && r.combined.weekday.count_raw
-                                                > s.combined.weekday.count_raw)));
-                            Some(if use_raptor { r } else { s })
-                        }
+                        (Some(s), Some(r)) => Some(if is_better_trip_candidate(&r, &s) {
+                            r
+                        } else {
+                            s
+                        }),
                     }
                 }
             };

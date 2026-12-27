@@ -1,10 +1,13 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {
-  isBetterTripCandidate,
   selectReachableFeeds,
   selectTransferRegionsForFeeds,
 } from '../core/feed-routing.js';
+import {
+  isBetterTripCandidate,
+  shouldBypassMultihop,
+} from '../core/trip-selection.js';
 import type {
   SiteIndex,
   StationHubSnapshot,
@@ -320,10 +323,7 @@ export async function createLocalWasmContext(
         });
       }
 
-      if (
-        sharedResult &&
-        /^[AB]/.test(sharedResult.directOnlySummary.weekdayGrade)
-      ) {
+      if (sharedResult && shouldBypassMultihop(sharedResult)) {
         return sharedResult;
       }
 
