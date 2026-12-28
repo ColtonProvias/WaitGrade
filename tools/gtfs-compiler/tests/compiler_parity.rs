@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -31,7 +30,7 @@ use gtfs_compiler::snapshot_caps::*;
 
 mod fixture_support;
 
-use fixture_support::repo_root;
+use fixture_support::{export_cue_config, repo_root};
 
 fn require_snapshots() -> bool {
     if env::var("WAITGRADE_REQUIRE_SNAPSHOTS").as_deref() == Ok("1") {
@@ -72,66 +71,6 @@ fn temp_base_dir(root: &Path) -> PathBuf {
         return PathBuf::from(t);
     }
     root.join("target")
-}
-
-fn resolve_cue_binary() -> PathBuf {
-    if let Ok(path_var) = env::var("PATH") {
-        for dir in env::split_paths(&path_var) {
-            let cand = dir.join("cue");
-            if cand.is_file() {
-                return cand;
-            }
-        }
-    }
-    if let Ok(home) = env::var("HOME") {
-        let local_cue = PathBuf::from(home).join(".local").join("bin").join("cue");
-        if local_cue.is_file() {
-            return local_cue;
-        }
-    }
-    PathBuf::from("cue")
-}
-
-fn export_cue_config(root: &Path) -> LoadedDataConfig {
-    if let Ok(cfg_path) = env::var("WAITGRADE_EXPORTED_CONFIG") {
-        let trimmed = cfg_path.trim();
-        if !trimmed.is_empty() {
-            let direct = Path::new(trimmed);
-            let resolved = if direct.exists() {
-                direct.to_path_buf()
-            } else if let Ok(srcdir) = env::var("TEST_SRCDIR") {
-                Path::new(&srcdir).join("_main").join(direct)
-            } else {
-                root.join(direct)
-            };
-            let raw = fs::read(&resolved).unwrap_or_else(|e| {
-                panic!(
-                    "failed reading WAITGRADE_EXPORTED_CONFIG {}: {e}",
-                    resolved.display()
-                )
-            });
-            return serde_json::from_slice(&raw).expect("failed parsing WAITGRADE_EXPORTED_CONFIG");
-        }
-    }
-    let cue = resolve_cue_binary();
-    let out = Command::new(&cue)
-        .args([
-            "export",
-            "./config",
-            "-e",
-            "exportedConfig",
-            "--out",
-            "json",
-        ])
-        .current_dir(root)
-        .output()
-        .unwrap_or_else(|e| panic!("failed running {} export: {e}", cue.display()));
-    assert!(
-        out.status.success(),
-        "cue export failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    serde_json::from_slice(&out.stdout).expect("failed parsing exported CUE config")
 }
 
 fn collect_files_map(root: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -215,6 +154,13 @@ fn first_json_diff(path: &str, a: &Value, b: &Value) -> Option<String> {
 fn exported_config_loads_and_validates() {
     let root = repo_root();
     let cfg = export_cue_config(&root);
+    if env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
+        assert!(cfg.feeds.len() >= 3);
+        assert!(!cfg.regions.is_empty());
+        assert_eq!(cfg.curated.len(), 0);
+        assert!(!cfg.transfers.is_empty());
+        return;
+    }
     assert_eq!(cfg.feeds.len(), 53);
     assert_eq!(cfg.regions.len(), 15);
     assert_eq!(cfg.curated.len(), 0);
@@ -713,8 +659,14 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         return;
     }
 
+    let synthetic = env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic");
     let config = export_cue_config(&root);
-    let places_tsv = root.join("config/geo/places.tsv");
+    let synth_places = root.join(".cache/synthetic-gtfs/places.tsv");
+    let places_tsv = if synthetic && synth_places.is_file() {
+        synth_places
+    } else {
+        root.join("config/geo/places.tsv")
+    };
     let places_opt = places_tsv.is_file().then_some(places_tsv.as_path());
     let baseline_reg_bin = baseline_dir.join("registry.capnp.bin");
     let reg_opts = CompileRegistryOptions {
@@ -768,7 +720,10 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     }
 
     assert!(!map_a.contains_key("transfers.capnp.bin"));
-    assert!(map_a.contains_key("transfers/cross-region.capnp.bin"));
+    if config.regions.len() > 1 && env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() != Ok("synthetic")
+    {
+        assert!(map_a.contains_key("transfers/cross-region.capnp.bin"));
+    }
     assert!(
         map_a.contains_key("registry.capnp.bin"),
         "expected registry.capnp.bin in compiled output"
@@ -778,32 +733,31 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         "expected entity-index.json in compiled output"
     );
 
-    // Verify entity-index.json schema & canonical UUIDs
-    let entity_index_val: Value = serde_json::from_slice(
-        map_a
-            .get("entity-index.json")
-            .expect("missing entity-index.json"),
-    )
-    .expect("parse entity-index.json");
-    assert_eq!(entity_index_val["schemaVersion"].as_u64(), Some(1));
-    let ei_agencies = entity_index_val["agencies"].as_object().expect("agencies");
-    let ei_lines = entity_index_val["lines"].as_object().expect("lines");
-    assert_eq!(ei_agencies.len(), 53);
+    let ei_val: Value =
+        serde_json::from_slice(&map_a["entity-index.json"]).expect("parse entity-index.json");
+    assert_eq!(ei_val["schemaVersion"].as_u64(), Some(1));
+    let ei_agencies = ei_val["agencies"].as_object().expect("agencies");
+    let ei_lines = ei_val["lines"].as_object().expect("lines");
+    assert_eq!(
+        ei_agencies.len(),
+        if synthetic { config.feeds.len() } else { 53 }
+    );
     assert!(!ei_lines.is_empty());
     for agency_uuid in ei_agencies.keys() {
         assert!(is_canonical_entity_id(agency_uuid));
     }
     for (line_uuid, entry) in ei_lines {
         assert!(is_canonical_entity_id(line_uuid));
-        let ag_id = entry["agencyId"].as_str().expect("line agencyId");
-        assert!(ei_agencies.contains_key(ag_id));
+        assert!(ei_agencies.contains_key(entry["agencyId"].as_str().expect("line agencyId")));
     }
-    assert!(entity_index_val["agencyAliases"]["caltrain"]
-        .as_str()
-        .is_some_and(is_canonical_entity_id));
-    assert!(entity_index_val["lineAliases"]["caltrain/mainline"]
-        .as_str()
-        .is_some_and(is_canonical_entity_id));
+    if !synthetic {
+        assert!(ei_val["agencyAliases"]["caltrain"]
+            .as_str()
+            .is_some_and(is_canonical_entity_id));
+        assert!(ei_val["lineAliases"]["caltrain/mainline"]
+            .as_str()
+            .is_some_and(is_canonical_entity_id));
+    }
 
     // Deep comparison against compiled baseline in public/data/v1/
     let mut ts_map = collect_files_map(&baseline_dir);
@@ -844,7 +798,10 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
     }
     let client_regions = client_val["regions"].as_object().expect("client regions");
-    assert_eq!(client_regions.len(), 15);
+    assert_eq!(
+        client_regions.len(),
+        if synthetic { config.regions.len() } else { 15 }
+    );
     let mut region_station_sum = 0usize;
     for (reg_key, reg_meta) in client_regions {
         let search_file = reg_meta["searchFile"].as_str().expect("searchFile");
@@ -883,14 +840,19 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     );
     let geo_idx: Value = serde_json::from_slice(geo_idx_bytes).expect("parse geo/index.json");
     let geo_regions = geo_idx["regions"].as_object().expect("geo regions");
-    assert!(
-        geo_regions.contains_key("japan"),
-        "live GTFS region japan must be present in geo/index.json"
-    );
-    assert_eq!(geo_regions.len(), 15);
     let zip3_map = geo_idx["zip3ToRegion"].as_object().expect("zip3ToRegion");
     let fsa1_map = geo_idx["fsa1ToRegions"].as_object().expect("fsa1ToRegions");
-    if places_opt.is_some() {
+    assert_eq!(
+        geo_regions.len(),
+        if synthetic { config.regions.len() } else { 15 }
+    );
+    if !synthetic {
+        assert!(
+            geo_regions.contains_key("japan"),
+            "live GTFS region japan must be present in geo/index.json"
+        );
+    }
+    if !synthetic && places_opt.is_some() {
         assert_eq!(
             zip3_map.get("941").and_then(Value::as_str),
             Some("bay-area")
@@ -949,7 +911,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
         let places_val: Value = serde_json::from_slice(places_bytes).expect("parse places json");
         let places_arr = places_val["places"].as_array().expect("places array");
-        if places_opt.is_some() {
+        if !synthetic && places_opt.is_some() {
             assert!(!places_arr.is_empty(), "{places_file} must not be empty");
             for pl in places_arr {
                 assert_eq!(pl["region"].as_str(), Some(reg_key.as_str()));
@@ -982,8 +944,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .expect("feed-routes.json root object");
     assert_eq!(
         feed_routes_obj.len(),
-        53,
-        "expected 53 feeds in feed-routes.json"
+        if synthetic { config.feeds.len() } else { 53 },
+        "expected feed count in feed-routes.json to match config"
     );
 
     let agencies_bytes = map_a
@@ -991,31 +953,31 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .expect("compiled output missing agencies.json");
     let agencies_val: Value = serde_json::from_slice(agencies_bytes).expect("parse agencies.json");
     let feeds_arr = agencies_val["feeds"].as_array().expect("feeds array");
-    assert_eq!(feeds_arr.len(), 53, "expected 53 official feeds");
+    assert_eq!(
+        feeds_arr.len(),
+        if synthetic { config.feeds.len() } else { 53 }
+    );
     assert_eq!(
         agencies_val["curated"]
             .as_array()
             .expect("curated array")
             .len(),
-        0,
-        "expected 0 curated benchmarks"
+        0
     );
     assert_eq!(
         agencies_val["regions"]
             .as_array()
             .expect("regions array")
             .len(),
-        15,
-        "expected 15 regions in agencies.json"
+        if synthetic { config.regions.len() } else { 15 }
     );
-    let mbta_entry = feeds_arr
-        .iter()
-        .find(|f| f["id"] == "mbta")
-        .expect("mbta entry in agencies.json");
-    assert!(
-        mbta_entry["modes"].as_array().expect("mbta modes").len() >= 4,
-        "expected MBTA to expose >= 4 distinct modes"
-    );
+    if !synthetic {
+        let mbta = feeds_arr
+            .iter()
+            .find(|f| f["id"] == "mbta")
+            .expect("mbta entry in agencies.json");
+        assert!(mbta["modes"].as_array().expect("mbta modes").len() >= 4);
+    }
     for f in feeds_arr {
         let st_count = f["stationCount"].as_u64().expect("stationCount");
         let dist = &f["gradeDistribution"];
@@ -1038,8 +1000,8 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .collect();
     assert_eq!(
         agency_report_keys.len(),
-        53,
-        "expected exactly 53 per-agency report JSONs (zero curated)"
+        if synthetic { config.feeds.len() } else { 53 },
+        "expected per-agency report JSON count to match config (zero curated)"
     );
     for cur in &config.curated {
         assert!(
@@ -1114,28 +1076,24 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             assert!(l.get("floorWdGrade").is_some());
         }
     }
-    let caltrain_mainline_id = serde_json::from_slice::<Value>(&map_a["entity-index.json"])
-        .expect("parse entity-index.json")["lineAliases"]["caltrain/mainline"]
-        .as_str()
-        .expect("caltrain/mainline alias")
-        .to_string();
-    let caltrain_agency_id = serde_json::from_slice::<Value>(&map_a["entity-index.json"])
-        .expect("parse entity-index.json")["agencyAliases"]["caltrain"]
-        .as_str()
-        .expect("caltrain alias")
-        .to_string();
-    fixture_support::assert_single_line_parity(
-        &map_a["feeds/caltrain.schedule.capnp.bin"],
-        "Peninsula Corridor Joint Powers Board (Caltrain)",
-        "bay-area",
-        vec![ModeCode::Rail],
-        "gtfs-static-regular",
-        &[(
-            caltrain_mainline_id,
-            caltrain_agency_id,
-            "mainline".to_string(),
-        )],
-    );
+    if !synthetic {
+        let line_id = ei_val["lineAliases"]["caltrain/mainline"]
+            .as_str()
+            .expect("caltrain/mainline")
+            .to_string();
+        let ag_id = ei_val["agencyAliases"]["caltrain"]
+            .as_str()
+            .expect("caltrain")
+            .to_string();
+        fixture_support::assert_single_line_parity(
+            &map_a["feeds/caltrain.schedule.capnp.bin"],
+            "Peninsula Corridor Joint Powers Board (Caltrain)",
+            "bay-area",
+            vec![ModeCode::Rail],
+            "gtfs-static-regular",
+            &[(line_id, ag_id, "mainline".to_string())],
+        );
+    }
 
     fixture_support::assert_constituent_generated_at(&index_val, &map_a);
 

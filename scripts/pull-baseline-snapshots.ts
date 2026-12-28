@@ -1,8 +1,7 @@
 /**
  * Pulls baseline SHA-256 verified snapshot artifacts before builds or refreshes.
- * Prefers R2 when Cloudflare credentials are present, falls back to HTTP
- * snapshot mirrors, and seeds `registry.capnp.bin` from the pinned fixture
- * archive when bootstrapping an empty directory.
+ * Prefers R2 when Cloudflare credentials are present and falls back to HTTP
+ * snapshot mirrors. Fails loudly if `registry.capnp.bin` is absent afterwards.
  */
 
 import {spawnSync} from 'node:child_process';
@@ -13,9 +12,6 @@ import {resolveR2S3Config} from './publish-r2-s3.js';
 
 /** Default directory holding compiled public snapshot assets. */
 export const DEFAULT_SNAPSHOT_DIR = 'public/data/v1';
-
-/** Path to the pinned fixture archive used for initial bootstrapping. */
-export const DEFAULT_FIXTURE_TARBALL = 'tests/fixtures/ci-snapshots.tar.gz';
 
 /** Parsed CLI flags for pulling baseline snapshots. */
 export interface PullBaselineArgs {
@@ -31,18 +27,14 @@ export interface PullBaselineSnapshotsOptions {
   readonly dataUrl?: string;
   readonly requireS3?: boolean;
   readonly snapshotDir?: string;
-  readonly fixtureTarball?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly exec?: ExecCommandFn;
   readonly existsSync?: (targetPath: string) => boolean;
-  readonly mkdirSync?: (targetPath: string) => void;
-  readonly log?: (message: string) => void;
 }
 
 /** Outcome returned by {@link pullBaselineSnapshots}. */
 export interface PullBaselineSnapshotsResult {
   readonly usedSource: string | undefined;
-  readonly seededRegistryFromFixture: boolean;
 }
 
 function defaultExec(cmd: string, args: readonly string[]): number {
@@ -123,8 +115,8 @@ export function buildPullAttempts(
 }
 
 /**
- * Runs ordered snapshot pull attempts and seeds `registry.capnp.bin` from the
- * pinned fixture tarball if it is still absent afterwards.
+ * Runs ordered snapshot pull attempts and fails loudly if `registry.capnp.bin`
+ * is still absent afterwards.
  */
 export function pullBaselineSnapshots(
   opts: PullBaselineSnapshotsOptions = {},
@@ -142,13 +134,7 @@ export function pullBaselineSnapshots(
 
   const exec = opts.exec ?? defaultExec;
   const existsSync = opts.existsSync ?? fs.existsSync;
-  const mkdirSync =
-    opts.mkdirSync ??
-    ((targetPath: string) => fs.mkdirSync(targetPath, {recursive: true}));
-  const log = opts.log ?? console.log;
-
   const snapshotDir = opts.snapshotDir ?? DEFAULT_SNAPSHOT_DIR;
-  const fixtureTarball = opts.fixtureTarball ?? DEFAULT_FIXTURE_TARBALL;
 
   const attempts = buildPullAttempts(
     opts.dataUrl,
@@ -165,28 +151,13 @@ export function pullBaselineSnapshots(
   }
 
   const registryPath = path.join(snapshotDir, 'registry.capnp.bin');
-  let seededRegistryFromFixture = false;
   if (!existsSync(registryPath)) {
-    log(
-      `Bootstrapping initial ${registryPath} from pinned fixture seed (${fixtureTarball}).`,
+    throw new Error(
+      `Missing ${registryPath} after pulling baseline snapshots (${usedSource ?? 'no source succeeded'}). Ensure R2 or the snapshot mirror contains registry.capnp.bin.`,
     );
-    mkdirSync(snapshotDir);
-    const status = exec('tar', [
-      '-xzf',
-      fixtureTarball,
-      '-C',
-      snapshotDir,
-      'registry.capnp.bin',
-    ]);
-    if (status !== 0) {
-      throw new Error(
-        `Failed to extract registry.capnp.bin from ${fixtureTarball} (exit ${status}).`,
-      );
-    }
-    seededRegistryFromFixture = true;
   }
 
-  return {usedSource, seededRegistryFromFixture};
+  return {usedSource};
 }
 
 function main(): void {

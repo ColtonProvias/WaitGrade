@@ -162,18 +162,18 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     locations?: Record<string, unknown>;
     locationAliases?: Record<string, string>;
   }>(ctx, 'entity-index.json', 'entity-index.json');
-  const usoakUuid = entity.locationAliases?.usoak;
+  const sampleLocationUuid = Object.values(entity.locationAliases ?? {})[0];
   const validEntity =
     entity.schemaVersion === 1 &&
     Object.keys(entity.agencies ?? {}).length > 0 &&
     Object.keys(entity.lines ?? {}).length > 0 &&
     Object.keys(entity.locations ?? {}).length > 0 &&
     Boolean(
-      usoakUuid &&
-      CANONICAL_ENTITY_ID_RE.test(usoakUuid) &&
-      usoakUuid in (entity.locations ?? {}),
+      sampleLocationUuid &&
+      CANONICAL_ENTITY_ID_RE.test(sampleLocationUuid) &&
+      sampleLocationUuid in (entity.locations ?? {}),
     );
-  if (!validEntity || !usoakUuid) {
+  if (!validEntity || !sampleLocationUuid) {
     throw new Error('Invalid entity-index.json payload');
   }
   requireNonEmpty(
@@ -239,8 +239,8 @@ function verifyCoreIndexes(ctx: DataCtx): void {
   assertUuidJsonDir(path.join(ctx.root, 'locations'), 'locations');
   assertManifest(
     ctx.files,
-    `locations/${usoakUuid}.json`,
-    `locations/${usoakUuid}.json`,
+    `locations/${sampleLocationUuid}.json`,
+    `locations/${sampleLocationUuid}.json`,
   );
   for (const loc of ['usamr', 'caxxx', 'jpxxx', 'chxxx', 'frxxx', 'dexxx']) {
     if (loc in (entity.locationAliases ?? {})) {

@@ -4048,14 +4048,7 @@ def main() -> int:
     log_handle = None
     try:
         if _AUTO_SPAWN:
-            worker_dir = (
-                _REPO_ROOT
-                / ".cloudflare"
-                / "output"
-                / "v1"
-                / "workers"
-                / "default"
-            )
+            worker_dir = _REPO_ROOT / ".cloudflare/output/v1/workers/default"
             worker_cfg = worker_dir / "worker.config.json"
             if not worker_cfg.exists():
                 raise RuntimeError(
@@ -4063,30 +4056,25 @@ def main() -> int:
                     "worker.config.json — run `npm run build` first."
                 )
             # Post-build pruning removes private artifacts from assets/data/v1.
-            data_dir = _REPO_ROOT / "public" / "data" / "v1"
+            data_dir = _REPO_ROOT / "public/data/v1"
             if not data_dir.exists():
-                data_dir = worker_dir / "assets" / "data" / "v1"
+                data_dir = worker_dir / "assets/data/v1"
             persist_dir = tempfile.TemporaryDirectory(
                 prefix="waitgrade-e2e-r2-"
             )
             log_path = pathlib.Path(persist_dir.name) / "worker.log"
             log_handle = log_path.open("wb")
+            state_dir = str(pathlib.Path(persist_dir.name) / "state")
+            server_args = (
+                ("npx", "tsx", "scripts/local-worker-server.ts"),
+                ("--worker-dir", str(worker_dir)),
+                ("--data-dir", str(data_dir)),
+                ("--persist-dir", state_dir),
+                ("--port", str(_PORT)),
+                ("--host", "127.0.0.1"),
+            )
             proc = subprocess.Popen(
-                [
-                    "npx",
-                    "tsx",
-                    "scripts/local-worker-server.ts",
-                    "--worker-dir",
-                    str(worker_dir),
-                    "--data-dir",
-                    str(data_dir),
-                    "--persist-dir",
-                    str(pathlib.Path(persist_dir.name) / "state"),
-                    "--port",
-                    str(_PORT),
-                    "--host",
-                    "127.0.0.1",
-                ],
+                [item for group in server_args for item in group],
                 cwd=str(_REPO_ROOT),
                 stdout=log_handle,
                 stderr=subprocess.STDOUT,
@@ -4101,6 +4089,19 @@ def main() -> int:
                         encoding="utf-8", errors="replace"
                     )[-2000:]
                 raise RuntimeError(f"{err}\n{tail}") from err
+
+        if os.environ.get("WAITGRADE_SNAPSHOT_MODE") == "synthetic":
+            from verify_synthetic_site import run_synthetic_verification
+
+            run_synthetic_verification(
+                _BASE_URL,
+                _REPO_ROOT,
+                fetch,
+                fetch_no_redirect,
+                run_axe_checks,
+                _attach_page_error_listeners,
+            )
+            return 0
 
         run_http_smoke(_BASE_URL)
         run_browser_e2e(_BASE_URL)

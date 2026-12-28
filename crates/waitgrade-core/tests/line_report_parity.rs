@@ -1,64 +1,24 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::env;
-use std::fs;
-use std::path::{Path, PathBuf};
+#[path = "synthetic_corridor/mod.rs"]
+mod synthetic_corridor;
 
 use waitgrade_core::line_eval::{
     evaluate_agency_reports_from_shard, evaluate_line_report_from_shard, AgencyReportInput,
     LineReportInput,
 };
-use waitgrade_core::shard_io::{read_shard_capnp, LoadedShard};
+use waitgrade_core::shard_io::LoadedShard;
 use waitgrade_core::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
     ModeCode, ServiceDates,
 };
 
-fn resolve_fixture(filename: &str) -> PathBuf {
-    if let Ok(dir) = env::var("WAITGRADE_FIXTURES_DIR") {
-        let trimmed = dir.trim();
-        if !trimmed.is_empty() {
-            let p = Path::new(trimmed).join(filename);
-            if p.exists() {
-                return p;
-            }
-        }
-    }
-    if let Ok(srcdir) = env::var("TEST_SRCDIR") {
-        let p = Path::new(&srcdir)
-            .join("_main")
-            .join("tests")
-            .join("fixtures")
-            .join(filename);
-        if p.exists() {
-            return p;
-        }
-    }
-    let rel = PathBuf::from("tests").join("fixtures").join(filename);
-    if rel.exists() {
-        return rel;
-    }
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures")
-        .join(filename)
-}
-
 #[test]
-fn line_report_matches_agency_bundle_on_caltrain_skip_stop_and_part_week() {
-    let raw = fs::read(resolve_fixture("caltrain.schedule.capnp.bin")).unwrap();
-    let mut shard = read_shard_capnp(&raw).expect("decode caltrain capnp");
-    for rt in &mut shard.routes {
-        rt.service_key = Some("mainline".to_string());
-        rt.display_short_name = Some("Caltrain".to_string());
-        rt.display_long_name = Some("Mainline".to_string());
-        rt.color = Some("#CE2029".to_string());
-        rt.text_color = Some("#FFFFFF".to_string());
-        rt.sort_rank = Some(1);
-    }
-    let loaded = LoadedShard::from_json_shard(&shard).expect("reload branded caltrain shard");
-    let agency_name = "Peninsula Corridor Joint Powers Board (Caltrain)";
-    let region = "bay-area";
-    let feed_kind = "gtfs-static-regular";
+fn line_report_matches_agency_bundle_on_synthetic_skip_stop_and_part_week() {
+    let loaded = synthetic_corridor::load_corridor_shard();
+    let agency_name = synthetic_corridor::SYNTH_AGENCY_NAME;
+    let region = synthetic_corridor::SYNTH_REGION;
+    let feed_kind = synthetic_corridor::SYNTH_FEED_KIND;
 
     let bundle = evaluate_agency_reports_from_shard(
         &loaded,
@@ -99,11 +59,11 @@ fn line_report_matches_agency_bundle_on_caltrain_skip_stop_and_part_week() {
     assert!(single
         .stops
         .iter()
-        .any(|s| s.stop_slug == "ussjc-ctcollegepar" && s.excluded_from_floor));
+        .any(|s| s.stop_slug == synthetic_corridor::SLUG_COLLEGE_PARK && s.excluded_from_floor));
     assert!(single
         .stops
         .iter()
-        .any(|s| s.stop_slug == "ussfo-bway" && s.is_part_week));
+        .any(|s| s.stop_slug == synthetic_corridor::SLUG_BROADWAY_WE && s.is_part_week));
 
     let missing = evaluate_line_report_from_shard(
         &loaded,
