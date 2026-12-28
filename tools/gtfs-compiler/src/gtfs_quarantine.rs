@@ -167,6 +167,7 @@ mod tests {
             weekday,
             saturday: Vec::new(),
             sunday: Vec::new(),
+            transfers: Vec::new(),
         }
     }
 

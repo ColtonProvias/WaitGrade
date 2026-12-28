@@ -113,6 +113,7 @@ fn raptor_allow_transfers_false_blocks_same_feed_but_allows_cross_feed() {
             weekday: wd_trips,
             saturday: Vec::new(),
             sunday: Vec::new(),
+            transfers: Vec::new(),
         })
         .expect("load synthetic rail shard")
     };
@@ -186,6 +187,7 @@ fn raptor_allow_transfers_false_blocks_same_feed_but_allows_cross_feed() {
         weekday: metro_trips,
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     })
     .expect("load synthetic metro shard");
 

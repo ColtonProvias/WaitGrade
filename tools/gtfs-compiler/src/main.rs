@@ -450,6 +450,7 @@ mod tests {
             weekday: Vec::new(),
             saturday: Vec::new(),
             sunday: Vec::new(),
+            transfers: Vec::new(),
         };
         let valid_path = dir.join("valid.schedule.capnp.bin");
         fs::write(&valid_path, write_shard_capnp(&shard).unwrap()).unwrap();

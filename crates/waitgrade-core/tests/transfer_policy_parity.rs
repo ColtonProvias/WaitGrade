@@ -114,6 +114,7 @@ fn direct_dominance_suppresses_noisy_transfers_on_frequent_urban_corridor() {
         weekday: trips.clone(),
         saturday: trips.clone(),
         sunday: trips,
+        transfers: Vec::new(),
     };
     let loaded = LoadedShard::from_json_shard(&shard).expect("load metro shard");
     let mut map = HashMap::new();
@@ -179,7 +180,7 @@ fn transfer_type_1_and_3_and_risk_penalties() {
         feed_id: "f1".to_string(),
         name: "F1".to_string(),
         default_mode: ModeCode::Rail,
-        allow_transfers: false,
+        allow_transfers: true,
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: DefaultServiceClass::Regional,
@@ -214,6 +215,7 @@ fn transfer_type_1_and_3_and_risk_penalties() {
         ],
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     let loaded = LoadedShard::from_json_shard(&shard).expect("load f1");
     let mut map = HashMap::new();
@@ -246,6 +248,10 @@ fn transfer_type_1_and_3_and_risk_penalties() {
         name: "C",
         feed_stops: &dest_fs,
     };
+    assert!(
+        evaluate_multihop_trip(&orig, &dest, &map, &LoadedTransferGraph::empty(), false).is_some(),
+        "empty graph must allow same-stop transfer when allow_transfers is true"
+    );
     assert!(evaluate_multihop_trip(&orig, &dest, &map, &blocked, false).is_none());
 }
 
@@ -308,6 +314,7 @@ fn reserved_intercity_enforces_60m_min_and_180m_max_connection_window() {
         ],
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     let loaded = LoadedShard::from_json_shard(&shard).expect("load amtrak");
     let mut map = HashMap::new();

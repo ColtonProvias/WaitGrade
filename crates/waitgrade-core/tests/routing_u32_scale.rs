@@ -137,6 +137,7 @@ fn make_feed_shard(
         weekday,
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     let bytes = write_shard_capnp(&shard).expect("write shard capnp");
     LoadedShard::from_bytes(&bytes).expect("load shard capnp")

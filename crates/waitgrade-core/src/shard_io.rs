@@ -197,18 +197,11 @@ pub fn write_shard_capnp(shard: &FeedScheduleShard) -> Result<Vec<u8>, String> {
             }
         }
 
-        encode_trips(
-            &shard.weekday,
-            root.reborrow().init_weekday(shard.weekday.len() as u32),
-        );
-        encode_trips(
-            &shard.saturday,
-            root.reborrow().init_saturday(shard.saturday.len() as u32),
-        );
-        encode_trips(
-            &shard.sunday,
-            root.reborrow().init_sunday(shard.sunday.len() as u32),
-        );
+        let (wd, sat, sun) = (&shard.weekday, &shard.saturday, &shard.sunday);
+        encode_trips(wd, root.reborrow().init_weekday(wd.len() as u32));
+        encode_trips(sat, root.reborrow().init_saturday(sat.len() as u32));
+        encode_trips(sun, root.reborrow().init_sunday(sun.len() as u32));
+        crate::transfer_graph_io::write_shard_transfers(root, &shard.transfers)?;
     }
 
     Ok(serialize::write_message_to_words(&message))
@@ -573,6 +566,7 @@ impl LoadedShard {
                 )));
             }
         }
+        crate::transfer_graph_io::validate_shard_transfers(&root, bytes.len())?;
         let offsets = root
             .get_offsets()
             .map_err(|e| format!("invalid offsets: {e}"))?;
@@ -1129,6 +1123,7 @@ impl LoadedShard {
                 weekday: decode_day(DayKind::Weekday),
                 saturday: decode_day(DayKind::Saturday),
                 sunday: decode_day(DayKind::Sunday),
+                transfers: crate::transfer_graph_io::read_shard_transfers(&view.root)?,
             })
         })
     }

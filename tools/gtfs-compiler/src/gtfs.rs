@@ -92,13 +92,6 @@ pub struct CalendarDateEx {
 }
 
 #[derive(Clone, Debug)]
-pub struct TransferRule {
-    pub from_stop_id: String,
-    pub to_stop_id: String,
-    pub min_transfer_time: String,
-}
-
-#[derive(Clone, Debug)]
 pub struct RepresentativeDayInfo {
     pub date: String,
     pub trip_count: usize,
@@ -318,7 +311,7 @@ pub struct GtfsFeed {
     pub routes: IndexMap<String, RouteMeta>,
     pub trips: IndexMap<String, TripMeta>,
     pub trip_stops: IndexMap<String, Vec<TripStopTuple>>,
-    pub transfers: Vec<TransferRule>,
+    pub transfers: Vec<crate::gtfs_transfers::ParsedTransferRow>,
     pub frequencies: HashMap<String, Vec<FrequencyWindow>>,
     pub calendar: Vec<CalendarRow>,
     pub calendar_dates: IndexMap<String, Vec<CalendarDateEx>>,
@@ -927,72 +920,11 @@ pub fn apply_feed_normalization(feed: &mut GtfsFeed, cfg: &FeedDataConfig) {
     }
 
     if cfg.merge_transfers == Some(true) && !feed.transfers.is_empty() {
-        let cids: Vec<String> = feed.canonical_meta.keys().cloned().collect();
-        let mut idx_by_cid = HashMap::<String, usize>::with_capacity(cids.len());
-        for (i, cid) in cids.iter().enumerate() {
-            idx_by_cid.insert(cid.clone(), i);
-        }
-        let mut parent: Vec<usize> = (0..cids.len()).collect();
-        fn find(parent: &mut [usize], mut x: usize) -> usize {
-            while parent[x] != x {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
-            }
-            x
-        }
-        for tr in &feed.transfers {
-            let a = feed
-                .stop_to_canon
-                .get(&tr.from_stop_id)
-                .map(String::as_str)
-                .unwrap_or(&tr.from_stop_id);
-            let b = feed
-                .stop_to_canon
-                .get(&tr.to_stop_id)
-                .map(String::as_str)
-                .unwrap_or(&tr.to_stop_id);
-            if a != b {
-                if let (Some(&ia), Some(&ib)) = (idx_by_cid.get(a), idx_by_cid.get(b)) {
-                    let ra = find(&mut parent, ia);
-                    let rb = find(&mut parent, ib);
-                    if ra != rb {
-                        parent[rb] = ra;
-                    }
-                }
-            }
-        }
-        let mut comps = IndexMap::<usize, Vec<String>>::new();
-        for (i, cid) in cids.into_iter().enumerate() {
-            let root = find(&mut parent, i);
-            comps.entry(root).or_default().push(cid);
-        }
-        let mut tr_remap = HashMap::new();
-        for mut members in comps.into_values() {
-            if members.len() <= 1 {
-                continue;
-            }
-            members.sort_by(|a, b| {
-                let a_exp = explicit_targets.contains(a);
-                let b_exp = explicit_targets.contains(b);
-                b_exp
-                    .cmp(&a_exp)
-                    .then_with(|| {
-                        trip_counts
-                            .get(b)
-                            .copied()
-                            .unwrap_or(0)
-                            .cmp(&trip_counts.get(a).copied().unwrap_or(0))
-                    })
-                    .then_with(|| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()))
-                    .then_with(|| a.cmp(b))
-            });
-            let rep = members[0].clone();
-            for m in &members {
-                if m != &rep {
-                    tr_remap.insert(m.clone(), rep.clone());
-                }
-            }
-        }
+        let tr_remap = crate::gtfs_transfers::build_merge_transfer_remap(
+            feed,
+            &explicit_targets,
+            &trip_counts,
+        );
         if !tr_remap.is_empty() {
             feed.apply_stop_canonical_map(&tr_remap, None);
             (trip_counts, active_stops) = compute_stop_activity(feed);
@@ -1655,6 +1587,7 @@ pub fn build_schedule_shard_with_options(
         weekday,
         saturday,
         sunday,
+        transfers: crate::gtfs_transfers::canonicalize_feed_transfers(feed, &stop_idx_map),
     })
 }
 

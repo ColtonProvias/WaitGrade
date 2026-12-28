@@ -96,6 +96,7 @@ fn build_shard(
         weekday: trips.clone(),
         saturday: trips.clone(),
         sunday: trips,
+        transfers: Vec::new(),
     };
     LoadedShard::from_json_shard(&shard).unwrap_or_else(|e| panic!("build synthetic shard: {e}"))
 }

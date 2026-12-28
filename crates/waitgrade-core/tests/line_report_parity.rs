@@ -234,6 +234,7 @@ fn line_report_matches_agency_bundle_for_bus_and_colliding_slugs() {
         weekday: wd_trips,
         saturday: sat_trips,
         sunday: sun_trips,
+        transfers: Vec::new(),
     })
     .expect("load synth bus shard");
 

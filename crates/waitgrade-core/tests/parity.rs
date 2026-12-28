@@ -798,6 +798,14 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
     let _ = ModeCode::Rail;
 }
 
+fn synth_dates() -> ServiceDates {
+    ServiceDates {
+        weekday: "2026-12-09".to_string(),
+        saturday: "2026-12-12".to_string(),
+        sunday: "2026-12-13".to_string(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn make_synth_shard(
     feed_id: &str,
@@ -820,11 +828,7 @@ fn make_synth_shard(
         default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
         transfer_class: Default::default(),
         min_guaranteed_conn_min: 0,
-        dates: ServiceDates {
-            weekday: "2026-12-09".to_string(),
-            saturday: "2026-12-12".to_string(),
-            sunday: "2026-12-13".to_string(),
-        },
+        dates: synth_dates(),
         calendar_end_date: None,
         stops: stops
             .into_iter()
@@ -862,6 +866,7 @@ fn make_synth_shard(
         weekday: wd_trips,
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     LoadedShard::from_json_shard(&sh).expect("build synth shard")
 }
@@ -1024,11 +1029,7 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
         default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
         transfer_class: Default::default(),
         min_guaranteed_conn_min: 0,
-        dates: ServiceDates {
-            weekday: "2026-12-09".to_string(),
-            saturday: "2026-12-12".to_string(),
-            sunday: "2026-12-13".to_string(),
-        },
+        dates: synth_dates(),
         calendar_end_date: None,
         stops: vec![
             ("SJC", "San Jose Diridon", 37.330, -121.902),
@@ -1111,6 +1112,7 @@ fn v0_3_cross_timezone_multiday_and_capnp_roundtrip() {
         ],
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     let am = LoadedShard::from_json_shard(&am_raw).expect("build amtrak synth shard");
 
@@ -1297,11 +1299,7 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
         default_service_class: waitgrade_core::types::DefaultServiceClass::Intercity,
         transfer_class: Default::default(),
         min_guaranteed_conn_min: 0,
-        dates: ServiceDates {
-            weekday: "2026-12-09".to_string(),
-            saturday: "2026-12-12".to_string(),
-            sunday: "2026-12-13".to_string(),
-        },
+        dates: synth_dates(),
         calendar_end_date: None,
         stops: vec![
             FeedStopRecord {
@@ -1368,6 +1366,7 @@ fn wave1_amtrak_multitz_late_night_pt_and_origin_periods() {
         ],
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     };
     let am_loaded = LoadedShard::from_json_shard(&am_shard).expect("load amtrak");
 
@@ -1668,11 +1667,7 @@ fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() 
         default_service_class: waitgrade_core::types::DefaultServiceClass::Urban,
         transfer_class: Default::default(),
         min_guaranteed_conn_min: 0,
-        dates: ServiceDates {
-            weekday: "2026-12-09".to_string(),
-            saturday: "2026-12-12".to_string(),
-            sunday: "2026-12-13".to_string(),
-        },
+        dates: synth_dates(),
         calendar_end_date: None,
         stops: vec![
             FeedStopRecord {
@@ -1756,6 +1751,7 @@ fn same_feed_transfer_summary_populates_even_when_rounded_heff_matches_direct() 
         weekday: wd_trips,
         saturday: sat_sun_trips.clone(),
         sunday: sat_sun_trips,
+        transfers: Vec::new(),
     })
     .expect("load synth metro shard");
 
@@ -2142,11 +2138,7 @@ fn report_cards_slug_collision_and_dash_below_f_invariants() {
         default_service_class: waitgrade_core::types::DefaultServiceClass::Auto,
         transfer_class: Default::default(),
         min_guaranteed_conn_min: 0,
-        dates: ServiceDates {
-            weekday: "2026-12-09".to_string(),
-            saturday: "2026-12-12".to_string(),
-            sunday: "2026-12-13".to_string(),
-        },
+        dates: synth_dates(),
         calendar_end_date: None,
         stops: vec![
             FeedStopRecord {
@@ -2245,6 +2237,7 @@ fn report_cards_slug_collision_and_dash_below_f_invariants() {
         weekday: wd_trips,
         saturday: sat_trips.clone(),
         sunday: sat_trips,
+        transfers: Vec::new(),
     })
     .expect("load synth shard");
 

@@ -12,6 +12,7 @@ pub mod line_eval_types;
 pub mod pareto;
 pub mod raptor;
 mod raptor_offers;
+mod raptor_transfers;
 pub mod registry_io;
 pub mod service_lines;
 pub mod shard_eval;
