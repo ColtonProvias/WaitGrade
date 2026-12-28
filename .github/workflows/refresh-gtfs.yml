@@ -33,22 +33,34 @@ jobs:
           path: target/release-cli/gtfs-compiler
           key: gtfs-compiler-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/waitgrade-core/**', 'tools/gtfs-compiler/**') }}
 
-      - name: Setup CUE (and Cap'n Proto on compiler cache miss)
+      - name: Cache pre-built waitgrade-wasm binary
+        id: wasm_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/core/wasm/waitgrade_wasm.wasm
+          key: waitgrade-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/**', 'scripts/build-wasm.sh') }}
+
+      - name: Setup CUE (and Cap'n Proto on cache miss)
         uses: ./.github/actions/setup-cue-capnp
         with:
-          install-capnp: ${{ steps.compiler_cache.outputs.cache-hit != 'true' && 'true' || 'false' }}
+          install-capnp: ${{ (steps.compiler_cache.outputs.cache-hit != 'true' || steps.wasm_cache.outputs.cache-hit != 'true') && 'true' || 'false' }}
 
-      - name: Setup Rust toolchain (compiler cache miss)
-        if: steps.compiler_cache.outputs.cache-hit != 'true'
+      - name: Setup Rust toolchain (cache miss)
+        if: steps.compiler_cache.outputs.cache-hit != 'true' || steps.wasm_cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-rust
         with:
           toolchain: '1.100.0'
+          targets: ${{ steps.wasm_cache.outputs.cache-hit != 'true' && 'wasm32-unknown-unknown' || '' }}
           shared-key: gtfs-compiler-cli
           cache-on-failure: 'false'
 
       - name: Build gtfs-compiler CLI binary (compiler cache miss)
         if: steps.compiler_cache.outputs.cache-hit != 'true'
         run: cargo build --profile release-cli --manifest-path Cargo.toml -p gtfs-compiler --bin gtfs-compiler
+
+      - name: Build waitgrade-wasm binary (WASM cache miss)
+        if: steps.wasm_cache.outputs.cache-hit != 'true'
+        run: npm run build:wasm
 
       - name: Ensure gtfs-compiler binary is executable
         run: |
@@ -150,6 +162,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Upload verified waitgrade-wasm binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: waitgrade-wasm
+          path: src/core/wasm/waitgrade_wasm.wasm
+          if-no-files-found: error
+          retention-days: 1
+
   verify-rust-parity:
     name: Verify Rust Live-Snapshot Parity
     needs: [refresh]
@@ -192,6 +212,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       WAITGRADE_SNAPSHOT_MODE: live
+      WAITGRADE_SKIP_ENSURE_WASM: '1'
 
     steps:
       - name: Checkout repository
@@ -208,6 +229,12 @@ jobs:
         with:
           name: synthetic-shard
           path: .cache/synthetic-fixtures
+
+      - name: Download verified waitgrade-wasm binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: waitgrade-wasm
+          path: src/core/wasm
 
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps

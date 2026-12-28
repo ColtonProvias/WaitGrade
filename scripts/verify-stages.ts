@@ -58,13 +58,7 @@ export const VERIFY_STAGES: readonly VerifyStage[] = [
       {cmd: 'npm', args: ['run', 'ts:gen']},
       {
         cmd: 'git',
-        args: [
-          'diff',
-          '--exit-code',
-          '--',
-          'src/core/wasm/waitgrade_wasm.wasm',
-          'src/core/generated/',
-        ],
+        args: ['diff', '--exit-code', '--', 'src/core/generated/'],
       },
       {
         cmd: 'git',
