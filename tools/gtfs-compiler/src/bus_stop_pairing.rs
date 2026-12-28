@@ -3,16 +3,82 @@
 
 use std::collections::{HashMap, HashSet};
 
+use rstar::{RTree, RTreeObject, AABB};
 use waitgrade_core::headway::haversine_km;
+use waitgrade_core::service_lines::is_valid_coord;
 use waitgrade_core::types::ModeCode;
 
+use crate::bus_stop_names::{
+    names_compatible, normalize_bus_stop_name, strip_bus_directional_display_suffix,
+    NormalizedStopName,
+};
 use crate::config::FeedDataConfig;
-use crate::gtfs::{strip_directional_platform_display_suffix, GtfsFeed, RouteFilter};
+use crate::gtfs::{GtfsFeed, RouteFilter};
 
 const MIN_BEARING_SEPARATION_DEG: f64 = 120.0;
-const JACCARD_PAIR_MAX_METERS: f64 = 50.0;
-const JACCARD_MIN_SCORE: f64 = 0.5;
 const MIN_BEARING_DIST_METERS: f64 = 1.0;
+// Mean Earth radius in meters, matching `waitgrade_core::headway::haversine_km` (6371.0088 km).
+const EARTH_MEAN_RADIUS_M: f64 = 6_371_008.8;
+
+#[derive(Clone, Copy, Debug)]
+struct SpatialBusStop {
+    idx: usize,
+    lat: f64,
+    lon: f64,
+}
+
+impl RTreeObject for SpatialBusStop {
+    type Envelope = AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        AABB::from_point([self.lat, self.lon])
+    }
+}
+
+struct EligibleStop {
+    cid: String,
+    lat: f64,
+    lon: f64,
+    norm_name: NormalizedStopName,
+}
+
+// Builds a pole-safe, haversine-exact query AABB (split across +/-180 deg when needed).
+// `max_m * 1.001 + 1.0` guards against floating-point rounding at exact distance boundaries;
+// `cos_bound` uses the pole-ward edge `max_abs_lat` with `half_rad = search_m / (2 * R)`
+// so high-latitude diagonal pairs are never clipped by latitude shear or pole singularities.
+fn for_each_search_envelope(lat: f64, lon: f64, max_m: f64, mut visit: impl FnMut(AABB<[f64; 2]>)) {
+    let search_m = max_m * 1.001 + 1.0;
+    let dlat = (search_m / EARTH_MEAN_RADIUS_M).to_degrees();
+    let lat_min = (lat - dlat).max(-90.0);
+    let lat_max = (lat + dlat).min(90.0);
+    let max_abs_lat = (lat.abs() + dlat).min(90.0);
+    let cos_bound = max_abs_lat.to_radians().cos().abs();
+    let half_rad = search_m / (2.0 * EARTH_MEAN_RADIUS_M);
+    let dlon = if half_rad >= std::f64::consts::FRAC_PI_2 || cos_bound <= 1e-12 {
+        180.0
+    } else {
+        let ratio = half_rad.sin() / cos_bound;
+        if ratio >= 1.0 {
+            180.0
+        } else {
+            2.0 * ratio.asin().to_degrees()
+        }
+    };
+    if dlon >= 180.0 {
+        visit(AABB::from_corners([lat_min, -180.0], [lat_max, 180.0]));
+        return;
+    }
+    let (lo, hi) = (lon - dlon, lon + dlon);
+    if lo < -180.0 {
+        visit(AABB::from_corners([lat_min, lo + 360.0], [lat_max, 180.0]));
+        visit(AABB::from_corners([lat_min, -180.0], [lat_max, hi]));
+    } else if hi > 180.0 {
+        visit(AABB::from_corners([lat_min, lo], [lat_max, 180.0]));
+        visit(AABB::from_corners([lat_min, -180.0], [lat_max, hi - 360.0]));
+    } else {
+        visit(AABB::from_corners([lat_min, lo], [lat_max, hi]));
+    }
+}
 
 /// Returns the set of canonical stop IDs served exclusively by `ModeCode::Bus`
 /// routes when `frequent_buses.enabled` is true; empty otherwise.
@@ -97,193 +163,6 @@ fn mean_bearing_deg(samples: &[f64]) -> Option<f64> {
 fn angular_separation_deg(a: f64, b: f64) -> f64 {
     let diff = (a - b).abs() % 360.0;
     diff.min(360.0 - diff)
-}
-
-#[derive(Clone, Debug)]
-struct NormalizedStopName {
-    stem: String,
-    intersection_pair: Option<(String, String)>,
-    tokens: HashSet<String>,
-}
-
-fn is_directional_or_side_word(tok: &str) -> bool {
-    matches!(
-        tok,
-        "nb" | "sb"
-            | "eb"
-            | "wb"
-            | "northbound"
-            | "southbound"
-            | "eastbound"
-            | "westbound"
-            | "fs"
-            | "ns"
-            | "opp"
-            | "opposite"
-            | "inbound"
-            | "outbound"
-            | "ib"
-            | "ob"
-    )
-}
-
-fn clean_segment_tokens(raw: &str) -> Vec<String> {
-    let spaced: String = raw
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                ' '
-            }
-        })
-        .collect();
-    let words: Vec<&str> = spaced.split_whitespace().collect();
-    let mut out = Vec::with_capacity(words.len());
-    let mut i = 0;
-    while i < words.len() {
-        let w = words[i];
-        if (w == "far" || w == "near") && words.get(i + 1) == Some(&"side") {
-            i += 2;
-            continue;
-        }
-        if (w == "bay" || w == "stop" || w == "platform")
-            && words.get(i + 1).is_some_and(|n| {
-                !n.is_empty() && n.len() <= 3 && n.chars().any(|c| c.is_ascii_digit())
-            })
-        {
-            i += 2;
-            continue;
-        }
-        if is_directional_or_side_word(w) {
-            i += 1;
-            continue;
-        }
-        out.push(w.to_string());
-        i += 1;
-    }
-    out
-}
-
-fn split_intersection_parts(raw: &str) -> Option<(String, String)> {
-    let lower = raw.to_ascii_lowercase();
-    let parts: Vec<&str> = if lower.contains('&') {
-        lower.split('&').collect()
-    } else if lower.contains('/') {
-        lower.split('/').collect()
-    } else if lower.contains(" at ") {
-        lower.split(" at ").collect()
-    } else if lower.contains(" and ") {
-        lower.split(" and ").collect()
-    } else {
-        return None;
-    };
-    if parts.len() != 2 {
-        return None;
-    }
-    let a = clean_segment_tokens(parts[0]).join(" ");
-    let b = clean_segment_tokens(parts[1]).join(" ");
-    if a.is_empty() || b.is_empty() {
-        return None;
-    }
-    if a <= b {
-        Some((a, b))
-    } else {
-        Some((b, a))
-    }
-}
-
-fn normalize_bus_stop_name(raw: &str) -> NormalizedStopName {
-    let intersection_pair = split_intersection_parts(raw);
-    let tokens_vec = clean_segment_tokens(raw)
-        .into_iter()
-        .filter(|t| t != "at" && t != "and")
-        .collect::<Vec<_>>();
-    let stem = tokens_vec.join(" ");
-    let tokens: HashSet<String> = tokens_vec.into_iter().collect();
-    NormalizedStopName {
-        stem,
-        intersection_pair,
-        tokens,
-    }
-}
-
-fn token_jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
-    if a.is_empty() || b.is_empty() {
-        return 0.0;
-    }
-    let inter = a.intersection(b).count();
-    let union = a.union(b).count();
-    if union == 0 {
-        0.0
-    } else {
-        inter as f64 / union as f64
-    }
-}
-
-fn names_compatible(a: &NormalizedStopName, b: &NormalizedStopName, dist_m: f64) -> bool {
-    if a.stem.is_empty() || b.stem.is_empty() {
-        return true;
-    }
-    if a.stem == b.stem {
-        return true;
-    }
-    if a.intersection_pair.is_some() && a.intersection_pair == b.intersection_pair {
-        return true;
-    }
-    dist_m <= JACCARD_PAIR_MAX_METERS && token_jaccard(&a.tokens, &b.tokens) >= JACCARD_MIN_SCORE
-}
-
-fn strip_bus_directional_display_suffix(raw: &str) -> String {
-    if let Some(stripped) = strip_directional_platform_display_suffix(raw) {
-        return stripped;
-    }
-    let mut trimmed = raw.trim().to_string();
-    for suffix in [
-        " (NB)",
-        " (SB)",
-        " (EB)",
-        " (WB)",
-        " (Northbound)",
-        " (Southbound)",
-        " (Eastbound)",
-        " (Westbound)",
-        " (IB)",
-        " (OB)",
-        " (Inbound)",
-        " (Outbound)",
-        " (FS)",
-        " (NS)",
-        " (Far Side)",
-        " (Near Side)",
-        " NB",
-        " SB",
-        " EB",
-        " WB",
-        " Northbound",
-        " Southbound",
-        " Eastbound",
-        " Westbound",
-        " Inbound",
-        " Outbound",
-        " IB",
-        " OB",
-        " FS",
-        " NS",
-    ] {
-        if let Some(cut) = trimmed.len().checked_sub(suffix.len()) {
-            if cut > 0
-                && trimmed
-                    .get(cut..)
-                    .is_some_and(|tail| tail.eq_ignore_ascii_case(suffix))
-            {
-                trimmed.truncate(cut);
-                trimmed = trimmed.trim().trim_end_matches('-').trim().to_string();
-                break;
-            }
-        }
-    }
-    trimmed
 }
 
 #[derive(Default)]
@@ -416,87 +295,70 @@ pub fn pair_opposite_side_bus_stops(
         }
     }
 
-    let mut eligible_ids: Vec<String> = stop_info
+    let mut eligible: Vec<EligibleStop> = stop_info
         .keys()
-        .filter(|cid| !protected.contains(*cid) && feed.canonical_meta.contains_key(*cid))
-        .cloned()
+        .filter(|cid| !protected.contains(*cid))
+        .filter_map(|cid| {
+            let meta = feed.canonical_meta.get(cid)?;
+            if !is_valid_coord(meta.lat, meta.lon) {
+                return None;
+            }
+            Some(EligibleStop {
+                cid: cid.clone(),
+                lat: meta.lat,
+                lon: meta.lon,
+                norm_name: normalize_bus_stop_name(&meta.name),
+            })
+        })
         .collect();
-    eligible_ids.sort();
-    if eligible_ids.len() < 2 {
+    eligible.sort_by(|a, b| a.cid.cmp(&b.cid));
+    if eligible.len() < 2 {
         return 0;
     }
 
-    let mut norm_names: HashMap<String, NormalizedStopName> =
-        HashMap::with_capacity(eligible_ids.len());
-    for cid in &eligible_ids {
-        if let Some(meta) = feed.canonical_meta.get(cid) {
-            norm_names.insert(cid.clone(), normalize_bus_stop_name(&meta.name));
-        }
-    }
-
-    // Spatial bucket index (~max_m cell height in degrees).
-    let cell_deg = (max_m / 111_000.0).max(0.0005);
-    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    let mut coords: Vec<(f64, f64)> = Vec::with_capacity(eligible_ids.len());
-    for (idx, cid) in eligible_ids.iter().enumerate() {
-        let Some(meta) = feed.canonical_meta.get(cid) else {
-            coords.push((0.0, 0.0));
-            continue;
-        };
-        coords.push((meta.lat, meta.lon));
-        let lat_bin = (meta.lat / cell_deg).floor() as i64;
-        let cos_lat = meta.lat.to_radians().cos().abs().max(0.1);
-        let lon_bin = (meta.lon * cos_lat / cell_deg).floor() as i64;
-        grid.entry((lat_bin, lon_bin)).or_default().push(idx);
-    }
+    let nodes: Vec<SpatialBusStop> = eligible
+        .iter()
+        .enumerate()
+        .map(|(idx, s)| SpatialBusStop {
+            idx,
+            lat: s.lat,
+            lon: s.lon,
+        })
+        .collect();
+    let tree = RTree::bulk_load(nodes);
 
     let mut candidates: Vec<(i64, String, String)> = Vec::new();
-    for (i, cid_a) in eligible_ids.iter().enumerate() {
-        let (lat_a, lon_a) = coords[i];
-        let lat_bin = (lat_a / cell_deg).floor() as i64;
-        let cos_lat = lat_a.to_radians().cos().abs().max(0.1);
-        let lon_bin = (lon_a * cos_lat / cell_deg).floor() as i64;
-        let Some(info_a) = stop_info.get(cid_a) else {
+    for (i, stop_a) in eligible.iter().enumerate() {
+        let Some(info_a) = stop_info.get(&stop_a.cid) else {
             continue;
         };
-        let Some(name_a) = norm_names.get(cid_a) else {
-            continue;
-        };
-        for dlat in -1..=1 {
-            for dlon in -1..=1 {
-                let Some(bucket) = grid.get(&(lat_bin + dlat, lon_bin + dlon)) else {
+        for_each_search_envelope(stop_a.lat, stop_a.lon, max_m, |env| {
+            for node in tree.locate_in_envelope(env) {
+                let j = node.idx;
+                if j <= i {
+                    continue;
+                }
+                let stop_b = &eligible[j];
+                let dist_m = haversine_km(stop_a.lat, stop_a.lon, stop_b.lat, stop_b.lon) * 1000.0;
+                if dist_m > max_m {
+                    continue;
+                }
+                let Some(info_b) = stop_info.get(&stop_b.cid) else {
                     continue;
                 };
-                for &j in bucket {
-                    if j <= i {
-                        continue;
-                    }
-                    let cid_b = &eligible_ids[j];
-                    let (lat_b, lon_b) = coords[j];
-                    let dist_m = haversine_km(lat_a, lon_a, lat_b, lon_b) * 1000.0;
-                    if dist_m > max_m {
-                        continue;
-                    }
-                    let Some(info_b) = stop_info.get(cid_b) else {
-                        continue;
-                    };
-                    if !shared_opposite_route_ok(info_a, info_b) {
-                        continue;
-                    }
-                    let Some(name_b) = norm_names.get(cid_b) else {
-                        continue;
-                    };
-                    if !names_compatible(name_a, name_b, dist_m) {
-                        continue;
-                    }
-                    let dist_key = (dist_m * 10.0).round() as i64;
-                    candidates.push((dist_key, cid_a.clone(), cid_b.clone()));
+                if !shared_opposite_route_ok(info_a, info_b)
+                    || !names_compatible(&stop_a.norm_name, &stop_b.norm_name, dist_m)
+                {
+                    continue;
                 }
+                let dist_key = (dist_m * 10.0).round() as i64;
+                candidates.push((dist_key, stop_a.cid.clone(), stop_b.cid.clone()));
             }
-        }
+        });
     }
 
     candidates.sort();
+    candidates.dedup();
     let mut paired = HashSet::<String>::new();
     let mut remap = HashMap::<String, String>::new();
     let mut display_names = HashMap::<String, String>::new();

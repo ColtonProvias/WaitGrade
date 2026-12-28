@@ -437,3 +437,77 @@ fn multi_metro_scale_determinism_walk_cap_and_meta_budget() {
     }
     assert!(saw_within, "expected bus-to-bus StreetWalk within 500m");
 }
+
+#[test]
+fn opposite_side_bus_stop_pairing_rtree_geometry() {
+    let routes = "route_id,route_short_name,route_long_name,route_type\n\
+r-sea,1,Sea,3\nr-osl,2,Osl,3\nr-idl,3,Idl,3\nr-far,4,Far,3\nr-nil,5,Nil,3\n";
+    let stops = concat!(
+        "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\n",
+        // SEA: ~61.7m <= 75m (issue #173 latitude shear reproduction)
+        "SEA_A,Pine & 4th NB,47.60000,-122.33000,0,\nSEA_B,Pine & 4th SB,47.60040,-122.32943,0,\n",
+        "SEA_N,SN,47.61000,-122.33000,0,\nSEA_S,SS,47.59000,-122.33000,0,\n",
+        // OSL: ~61.0m <= 75m (high-latitude diagonal)
+        "OSL_A,Storgata NB,59.91000,10.75000,0,\nOSL_B,Storgata SB,59.91040,10.75075,0,\n",
+        "OSL_N,ON,59.92000,10.75000,0,\nOSL_S,OS,59.90000,10.75000,0,\n",
+        // IDL: ~44.0m <= 75m (antimeridian straddle)
+        "IDL_A,Meridian NB,16.80000,179.99980,0,\nIDL_B,Meridian SB,16.80010,-179.99980,0,\n",
+        "IDL_N,IN,16.81000,179.99980,0,\nIDL_S,IS,16.79000,-179.99980,0,\n",
+        // FAR: ~89.7m > 75m (negative control at Seattle latitude)
+        "FAR_A,Pike & 9th NB,47.61000,-122.33000,0,\nFAR_B,Pike & 9th SB,47.61060,-122.32920,0,\n",
+        "FAR_N,FN,47.62000,-122.33000,0,\nFAR_S,FS,47.60000,-122.33000,0,\n",
+        // NIL: (0.0, 0.0) invalid coord (must not pair or panic)
+        "NIL_A,Zero NB,0.0,0.0,0,\nNIL_B,Zero SB,0.0,0.0,0,\n",
+        "NIL_N,NN,0.01,0.0,0,\nNIL_S,NS,-0.01,0.0,0,\n",
+    );
+    let cal = concat!(
+        "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n",
+        "WD,1,1,1,1,1,0,0,20261101,20270201\n",
+    );
+    let mut csv = CsvTrips::new();
+    let d45: Vec<i32> = (0..45).map(|i| 360 + i * 20).collect();
+    for (r, p) in [
+        ("r-sea", "SEA"),
+        ("r-osl", "OSL"),
+        ("r-idl", "IDL"),
+        ("r-far", "FAR"),
+        ("r-nil", "NIL"),
+    ] {
+        csv.add(r, "WD", "0", &format!("{p}_A"), &format!("{p}_N"), &d45);
+        csv.add(r, "WD", "1", &format!("{p}_B"), &format!("{p}_S"), &d45);
+    }
+    let zip = build_zip(&[
+        ("routes.txt", routes),
+        ("stops.txt", stops),
+        ("calendar.txt", cal),
+        ("trips.txt", &csv.trips),
+        ("stop_times.txt", &csv.times),
+    ]);
+    let cfg = make_cfg("pair-rtree", "northeast", "Metro", "USMET");
+    let mut feed = GtfsFeed::from_zip_bytes_with_options(
+        "PairRTree",
+        &zip,
+        &RouteFilter::from_feed_config(&cfg),
+        false,
+    )
+    .expect("parse");
+    let (_, _, tel) = prepare_feed_for_compile(&mut feed, &cfg, "2026-12-09");
+    assert_eq!(
+        tel.paired_stops, 3,
+        "SEA, OSL, and IDL must pair; FAR and NIL must not"
+    );
+    for p in ["SEA", "OSL", "IDL"] {
+        assert_eq!(
+            feed.stop_to_canon.get(&format!("{p}_A")),
+            feed.stop_to_canon.get(&format!("{p}_B")),
+            "{p} must pair"
+        );
+    }
+    for p in ["FAR", "NIL"] {
+        assert_ne!(
+            feed.stop_to_canon.get(&format!("{p}_A")),
+            feed.stop_to_canon.get(&format!("{p}_B")),
+            "{p} must not pair"
+        );
+    }
+}
