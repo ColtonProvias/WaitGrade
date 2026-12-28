@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use waitgrade_core::headway::js_round;
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::shard_eval::{
     evaluate_pair_from_shard, evaluate_trip_across_shards, TripShardEntry,
@@ -56,11 +57,14 @@ fn mk_trip(route_idx: u32, t0: f64) -> CompactTripTuple {
     }
 }
 
-/// Builds a 3-stop (a -> b -> c) shard with `default_service_class: Auto` so tied
-/// leg-2 departures on distinct modes (`Metro`/`Rail`/`Hsr`) map to distinct
-/// `ServiceClass` values and are all retained in `offers_by_round[0][b]`.
-fn mk_shard(feed_id: &str, leg2_deps: &[(u32, f64)], direct_arr: Option<f64>) -> LoadedShard {
-    // Route 0: a->b (Metro, 07:50 -> 08:01)
+fn mk_shard_with_class(
+    feed_id: &str,
+    default_service_class: DefaultServiceClass,
+    leg1_deps: &[f64],
+    leg2_deps: &[(u32, f64)],
+    direct_arr: Option<f64>,
+) -> LoadedShard {
+    // Route 0: a->b (Metro, 11m)
     // Route 1: b->c (Metro / Urban, 20m)
     // Route 2: b->c (Rail / Regional, 24m)
     // Route 3: b->c (Hsr / InterCity, 28m)
@@ -78,7 +82,7 @@ fn mk_shard(feed_id: &str, leg2_deps: &[(u32, f64)], direct_arr: Option<f64>) ->
         vec![0.0, 24.0],
         vec![0.0, 28.0],
     ];
-    let mut weekday = vec![mk_trip(0, 470.0)];
+    let mut weekday: Vec<_> = leg1_deps.iter().map(|&dep| mk_trip(0, dep)).collect();
     weekday.extend(leg2_deps.iter().map(|&(ri, dep)| mk_trip(ri, dep)));
     if let Some(arr_min) = direct_arr {
         routes.push(mk_route("D", ModeCode::Metro));
@@ -93,7 +97,7 @@ fn mk_shard(feed_id: &str, leg2_deps: &[(u32, f64)], direct_arr: Option<f64>) ->
         allow_transfers: true,
         tz_offset_min: -300,
         is_multi_timezone: false,
-        default_service_class: DefaultServiceClass::Auto,
+        default_service_class,
         transfer_class: TransferClass::OpenTurnUpAndGo,
         min_guaranteed_conn_min: 0,
         dates: ServiceDates {
@@ -113,6 +117,19 @@ fn mk_shard(feed_id: &str, leg2_deps: &[(u32, f64)], direct_arr: Option<f64>) ->
         transfers: Vec::new(),
     };
     LoadedShard::from_json_shard(&shard).expect("load synthetic shard")
+}
+
+/// Builds a 3-stop (a -> b -> c) shard with `default_service_class: Auto` so tied
+/// leg-2 departures on distinct modes (`Metro`/`Rail`/`Hsr`) map to distinct
+/// `ServiceClass` values and are all retained in `offers_by_round[0][b]`.
+fn mk_shard(feed_id: &str, leg2_deps: &[(u32, f64)], direct_arr: Option<f64>) -> LoadedShard {
+    mk_shard_with_class(
+        feed_id,
+        DefaultServiceClass::Auto,
+        &[470.0],
+        leg2_deps,
+        direct_arr,
+    )
 }
 
 fn eval_raptor(feed_id: &str, shard: &LoadedShard, graph: &LoadedTransferGraph) -> TripSnapshot {
@@ -149,7 +166,7 @@ fn shard_pen(shard: &LoadedShard) -> f64 {
         .expect("transfer penalty")
 }
 
-fn raptor_pen_min(snap: &TripSnapshot) -> u8 {
+fn reported_pen_min(snap: &TripSnapshot) -> u8 {
     snap.transfer_summary
         .as_ref()
         .expect("transfer summary")
@@ -218,7 +235,7 @@ fn raptor_multi_class_tied_offers_include_risk_and_pareto_dominance() {
         + risk_min;
 
     let snap = eval_raptor("r_tied", &tied, &LoadedTransferGraph::empty());
-    assert_u8_min(raptor_pen_min(&snap), expected_pen, "raptor tied penalty");
+    assert_u8_min(reported_pen_min(&snap), expected_pen, "raptor tied penalty");
 
     // A direct train arriving between (505 + hub_pen) and (505 + hub_pen + risk) wins
     // Pareto dominance, proving eff_arr_t itself includes the h_next=60m risk penalty.
@@ -252,7 +269,7 @@ fn raptor_three_class_ties_skip_all_ties_in_same_target_list() {
     );
     let snap = eval_raptor("t3", &triple_tie, &LoadedTransferGraph::empty());
     assert_u8_min(
-        raptor_pen_min(&snap),
+        reported_pen_min(&snap),
         hub_pen + risk_min,
         "raptor 3-way tie skips all ties",
     );
@@ -273,7 +290,7 @@ fn ties_at_end_of_schedule_shard_zero_raptor_next_day() {
     let next_day_risk = missed_connection_risk_tenths(4.0, Some(1440.0), false) as f64 / 10.0;
     let snap = eval_raptor("end", &end_ties, &LoadedTransferGraph::empty());
     assert_u8_min(
-        raptor_pen_min(&snap),
+        reported_pen_min(&snap),
         hub_pen + next_day_risk,
         "raptor end-of-schedule ties wrap to next-day weekday departure",
     );
@@ -290,9 +307,21 @@ fn ties_followed_by_frequent_departure_have_zero_risk() {
         hub_pen,
         "shard frequent next departure has zero risk",
     );
+    let entry = [TripShardEntry {
+        shard: &freq,
+        orig_stop_ids: vec!["a".into()],
+        dest_stop_ids: vec!["c".into()],
+    }];
+    let shard_snap =
+        evaluate_trip_across_shards(None, "a", "A", None, "c", "C", &entry).expect("shard snap");
+    assert_eq!(
+        reported_pen_min(&shard_snap),
+        hub_pen_b(&freq),
+        "shard_eval frequent next departure reports bare hub penalty"
+    );
     let snap = eval_raptor("freq", &freq, &LoadedTransferGraph::empty());
     assert_u8_min(
-        raptor_pen_min(&snap),
+        reported_pen_min(&snap),
         hub_pen,
         "raptor frequent next departure has zero risk",
     );
@@ -330,7 +359,7 @@ fn guaranteed_timed_transfer_with_ties_has_zero_risk() {
 
     let snap = eval_raptor("guar", &tied, &timed);
     assert_u8_min(
-        raptor_pen_min(&snap),
+        reported_pen_min(&snap),
         expected_pen,
         "guaranteed timed transfer with ties has zero risk",
     );
@@ -356,9 +385,89 @@ fn cross_engine_parity_on_tied_departures() {
         shard_snap.combined.weekday.direct_kept,
         raptor_snap.combined.weekday.direct_kept
     );
+    let shard_reported = reported_pen_min(&shard_snap);
+    let raptor_reported = reported_pen_min(&raptor_snap);
+    let expected_pen = shard_pen(&tied);
+    assert_eq!(
+        shard_reported, raptor_reported,
+        "shard_eval and RAPTOR JourneyTransfer.penalty_min parity"
+    );
+    assert_eq!(
+        shard_reported,
+        js_round(expected_pen) as u8,
+        "shard_eval JourneyTransfer.penalty_min matches rounded transfer_penalty_min"
+    );
+    assert!(
+        shard_reported > hub_pen_b(&tied),
+        "shard_eval JourneyTransfer.penalty_min ({shard_reported}) must exceed hub penalty ({})",
+        hub_pen_b(&tied)
+    );
     assert_u8_min(
-        raptor_pen_min(&raptor_snap),
-        shard_pen(&tied),
+        raptor_reported,
+        expected_pen,
         "cross-engine tied penalty parity",
+    );
+}
+
+#[test]
+fn multi_shard_reporting_uses_winning_shard_window_and_full_penalty() {
+    // evals[0] (Urban, 2–12m window) has 1 transfer and loses to evals[1] (Regional,
+    // 2–42m window) with 2 transfers, both wait=4m and h_next=60m (risk=7.5m).
+    let shard0 = mk_shard_with_class(
+        "s0_urban",
+        DefaultServiceClass::Urban,
+        &[470.0],
+        &[(1, 485.0), (1, 545.0)],
+        None,
+    );
+    let shard1 = mk_shard_with_class(
+        "s1_regional",
+        DefaultServiceClass::Regional,
+        &[470.0, 530.0],
+        &[(1, 485.0), (1, 545.0), (1, 605.0)],
+        None,
+    );
+    let entries = [
+        TripShardEntry {
+            shard: &shard0,
+            orig_stop_ids: vec!["a".into()],
+            dest_stop_ids: vec!["c".into()],
+        },
+        TripShardEntry {
+            shard: &shard1,
+            orig_stop_ids: vec!["a".into()],
+            dest_stop_ids: vec!["c".into()],
+        },
+    ];
+    let shard_snap =
+        evaluate_trip_across_shards(None, "a", "A", None, "c", "C", &entries).expect("shard snap");
+
+    let note = shard_snap
+        .transfer_summary
+        .as_ref()
+        .expect("transfer summary")
+        .calculation_note
+        .as_deref()
+        .expect("calculation note");
+    assert!(
+        note.contains("2–42m"),
+        "expected winning shard window 2–42m, got: {note}"
+    );
+    assert!(
+        !note.contains("2–12m"),
+        "unexpected losing shard window 2–12m, got: {note}"
+    );
+
+    let hub_pen = hub_pen_b(&shard1);
+    let risk_min = missed_connection_risk_tenths(4.0, Some(60.0), false) as f64 / 10.0;
+    let actual_pen = reported_pen_min(&shard_snap);
+    assert_eq!(
+        actual_pen,
+        js_round(hub_pen as f64 + risk_min) as u8,
+        "multi-shard winning penalty includes missed-connection risk"
+    );
+    assert!(
+        actual_pen > hub_pen,
+        "multi-shard reported penalty ({actual_pen}) must exceed hub penalty ({hub_pen})"
     );
 }

@@ -1677,7 +1677,7 @@ pub fn evaluate_trip_across_shards(
                         walk_min: 0,
                         kind: Some(TransferKind::InStation),
                         wait_min_typical: tr.wait_min,
-                        penalty_min: Some(tr.hub_pen_min),
+                        penalty_min: Some(js_round(tr.transfer_penalty_min.max(0.0)) as u8),
                         label: None,
                     }),
                 };
