@@ -24,6 +24,32 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
+      - name: Cache pre-built waitgrade-wasm binary
+        id: wasm_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/core/wasm/waitgrade_wasm.wasm
+          key: waitgrade-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/**', 'scripts/build-wasm.sh') }}
+
+      - name: Install Cap'n Proto (WASM cache miss)
+        if: steps.wasm_cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends capnproto
+
+      - name: Setup Rust toolchain (WASM cache miss)
+        if: steps.wasm_cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: '1.100.0'
+          targets: wasm32-unknown-unknown
+          shared-key: visual-baselines-wasm
+          cache-on-failure: 'false'
+
+      - name: Build waitgrade-wasm binary (WASM cache miss)
+        if: steps.wasm_cache.outputs.cache-hit != 'true'
+        run: npm run build:wasm
+
       - name: Setup Playwright Chromium
         uses: ./.github/actions/setup-playwright
         with:
@@ -32,6 +58,7 @@ jobs:
       - name: Update Playwright visual snapshot baselines
         env:
           UPDATE_ALL: ${{ inputs.update_all }}
+          WAITGRADE_SKIP_ENSURE_WASM: '1'
         run: |
           if [ "${UPDATE_ALL}" = "true" ]; then
             npm run test:visual:update:all
