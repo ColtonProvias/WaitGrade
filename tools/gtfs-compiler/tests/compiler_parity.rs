@@ -12,7 +12,7 @@ use waitgrade_core::service_lines::{
 };
 use waitgrade_core::shard_eval::evaluate_pair_from_shard;
 use waitgrade_core::shard_io::{read_shard_capnp, write_shard_capnp, LoadedShard};
-use waitgrade_core::types::{DefaultServiceClass, ModeCode};
+use waitgrade_core::types::ModeCode;
 
 use gtfs_compiler::assemble::{
     compile_single_feed, contains_mangled_non_ascii_run, run_compile_with_registry, CompileInput,
@@ -24,7 +24,7 @@ use gtfs_compiler::config::{
 };
 use gtfs_compiler::gtfs::{
     apply_feed_normalization, build_schedule_shard, build_schedule_shard_with_filter,
-    build_schedule_shard_with_options, GtfsFeed, RouteFilter,
+    build_schedule_shard_with_options, GtfsFeed, RouteFilter, ScheduleShardOptions,
 };
 use gtfs_compiler::snapshot_caps::*;
 
@@ -1238,9 +1238,7 @@ fn gtfs_route_color_and_wcag_contrast_persist_across_capnp_roundtrip() {
         ModeCode::Rail,
         true,
         -300,
-        false,
-        DefaultServiceClass::Auto,
-        None,
+        ScheduleShardOptions::default(),
         &feed,
         &rep_dates,
         &HashMap::new(),

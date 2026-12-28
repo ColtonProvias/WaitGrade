@@ -11,7 +11,7 @@ use waitgrade_core::service_lines::{
 use waitgrade_core::shard_io::{STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP};
 use waitgrade_core::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
-    ModeCode, ServiceDates,
+    ModeCode, ServiceDates, TransferClass,
 };
 
 use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig, FrequentBusConfig};
@@ -1244,6 +1244,38 @@ pub fn build_schedule_shard(
     )
 }
 
+/// Per-feed shard construction options derived from `FeedDataConfig`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScheduleShardOptions<'a> {
+    pub is_multi_timezone: bool,
+    pub default_service_class: DefaultServiceClass,
+    pub transfer_class: Option<TransferClass>,
+    pub min_guaranteed_conn_min: Option<u16>,
+    pub branding: Option<&'a FeedBrandingConfig>,
+}
+
+impl<'a> ScheduleShardOptions<'a> {
+    pub fn from_feed_config(cfg: &'a FeedDataConfig) -> Self {
+        Self {
+            is_multi_timezone: cfg.is_multi_timezone.unwrap_or(false),
+            default_service_class: cfg.default_service_class.unwrap_or_default(),
+            transfer_class: cfg.transfer_class,
+            min_guaranteed_conn_min: cfg.min_guaranteed_conn_min,
+            branding: cfg.branding.as_ref(),
+        }
+    }
+
+    pub fn resolve_transfer_policy(self, default_mode: ModeCode) -> (TransferClass, u16) {
+        let transfer_class = self.transfer_class.unwrap_or_else(|| {
+            waitgrade_core::transfer_policy::default_transfer_class(
+                default_mode,
+                self.default_service_class,
+            )
+        });
+        (transfer_class, self.min_guaranteed_conn_min.unwrap_or(0))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn build_schedule_shard_with_filter(
     feed_id: &str,
@@ -1265,9 +1297,7 @@ pub fn build_schedule_shard_with_filter(
         default_mode,
         allow_transfers,
         tz_offset_min,
-        false,
-        DefaultServiceClass::Auto,
-        None,
+        ScheduleShardOptions::default(),
         feed,
         rep_dates,
         stop_slug_by_id,
@@ -1285,9 +1315,7 @@ pub fn build_schedule_shard_with_options(
     default_mode: ModeCode,
     allow_transfers: bool,
     tz_offset_min: i16,
-    is_multi_timezone: bool,
-    default_service_class: DefaultServiceClass,
-    branding: Option<&FeedBrandingConfig>,
+    options: ScheduleShardOptions<'_>,
     feed: &GtfsFeed,
     rep_dates: &RepresentativeDatesMap,
     stop_slug_by_id: &HashMap<String, String>,
@@ -1397,7 +1425,8 @@ pub fn build_schedule_shard_with_options(
         let r_long = rm.map(|r| r.long_name.as_str()).unwrap_or("");
         let r_color = rm.map(|r| r.color.as_str()).unwrap_or("");
         let r_tcolor = rm.map(|r| r.text_color.as_str()).unwrap_or("");
-        let brand = resolve_route_branding(rid, r_short, r_long, r_color, r_tcolor, branding);
+        let brand =
+            resolve_route_branding(rid, r_short, r_long, r_color, r_tcolor, options.branding);
         routes.push(FeedRouteRecord {
             id: rid.to_string(),
             short_name: r_short.to_string(),
@@ -1556,19 +1585,17 @@ pub fn build_schedule_shard_with_options(
         }
     }
 
+    let (transfer_class, min_guaranteed_conn_min) = options.resolve_transfer_policy(default_mode);
     Ok(FeedScheduleShard {
         feed_id: feed_id.to_string(),
         name: name.to_string(),
         default_mode,
         allow_transfers,
         tz_offset_min: resolve_feed_tz_offset_min(feed.agency_timezone.as_deref(), tz_offset_min),
-        is_multi_timezone,
-        default_service_class,
-        transfer_class: waitgrade_core::transfer_policy::default_transfer_class(
-            default_mode,
-            default_service_class,
-        ),
-        min_guaranteed_conn_min: 0,
+        is_multi_timezone: options.is_multi_timezone,
+        default_service_class: options.default_service_class,
+        transfer_class,
+        min_guaranteed_conn_min,
         dates: ServiceDates {
             weekday: rep_dates.weekday.date.clone(),
             saturday: rep_dates.saturday.date.clone(),

@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use gtfs_compiler::config::RegionId;
-use gtfs_compiler::gtfs::{build_schedule_shard_with_options, GtfsFeed, RouteFilter};
+use gtfs_compiler::gtfs::{
+    build_schedule_shard_with_options, GtfsFeed, RouteFilter, ScheduleShardOptions,
+};
 use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
 mod fixture_support;
@@ -82,9 +84,11 @@ fn global_gtfs_timezone_priority_and_open_region_country_validation() {
         ModeCode::Hsr,
         true,
         -480, // cfg fallback must be overridden by agency_timezone Europe/Paris (+60)
-        true,
-        DefaultServiceClass::Intercity,
-        None,
+        ScheduleShardOptions {
+            is_multi_timezone: true,
+            default_service_class: DefaultServiceClass::Intercity,
+            ..Default::default()
+        },
         &multi,
         &rep,
         &empty,

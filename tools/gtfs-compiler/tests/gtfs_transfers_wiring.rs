@@ -24,6 +24,7 @@ use gtfs_compiler::config::{
 };
 use gtfs_compiler::gtfs::{
     apply_feed_normalization, build_schedule_shard_with_options, GtfsFeed, RouteFilter,
+    ScheduleShardOptions,
 };
 use gtfs_compiler::gtfs_transfers::parse_transfer_rules_csv;
 
@@ -231,9 +232,10 @@ fn merge_transfers_excludes_type_3_even_with_type_0_row() {
         ModeCode::Rail,
         true,
         -300,
-        false,
-        DefaultServiceClass::Regional,
-        None,
+        ScheduleShardOptions {
+            default_service_class: DefaultServiceClass::Regional,
+            ..Default::default()
+        },
         &feed,
         &rep,
         &HashMap::new(),

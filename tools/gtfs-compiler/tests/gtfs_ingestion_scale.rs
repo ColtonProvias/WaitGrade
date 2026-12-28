@@ -7,7 +7,9 @@ use std::fs;
 
 use gtfs_compiler::assemble::{compile_single_feed_with_registry, CompileRegistryOptions};
 use gtfs_compiler::config::{CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId};
-use gtfs_compiler::gtfs::{build_schedule_shard_with_options, GtfsFeed, RouteFilter};
+use gtfs_compiler::gtfs::{
+    build_schedule_shard_with_options, GtfsFeed, RouteFilter, ScheduleShardOptions,
+};
 use gtfs_compiler::gtfs_quarantine::QUARANTINE_ERROR_PREFIX;
 use indexmap::IndexMap;
 use waitgrade_core::shard_eval::evaluate_pair_from_shard;
@@ -146,9 +148,10 @@ fn frequencies_expand_exact_and_overnight_and_produce_real_grades() {
         ModeCode::Metro,
         true,
         -480,
-        false,
-        DefaultServiceClass::Urban,
-        None,
+        ScheduleShardOptions {
+            default_service_class: DefaultServiceClass::Urban,
+            ..Default::default()
+        },
         &feed,
         &rep,
         &HashMap::new(),
@@ -234,9 +237,10 @@ fn strips_gtfs_flex_and_drt_while_preserving_fixed_route_grades() {
         ModeCode::Metro,
         true,
         -480,
-        false,
-        DefaultServiceClass::Urban,
-        None,
+        ScheduleShardOptions {
+            default_service_class: DefaultServiceClass::Urban,
+            ..Default::default()
+        },
         &feed,
         &rep,
         &HashMap::new(),

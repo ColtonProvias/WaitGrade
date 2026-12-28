@@ -7,7 +7,9 @@ use std::fs;
 
 use gtfs_compiler::bus_stop_pairing::pair_opposite_side_bus_stops;
 use gtfs_compiler::config::{CoverageSummaryConfig, FeedDataConfig, FrequentBusConfig, RegionId};
-use gtfs_compiler::gtfs::{build_schedule_shard_with_options, GtfsFeed, RouteFilter};
+use gtfs_compiler::gtfs::{
+    build_schedule_shard_with_options, GtfsFeed, RouteFilter, ScheduleShardOptions,
+};
 use gtfs_compiler::id_buckets::id_bucket_hex;
 use gtfs_compiler::registry::{AliasNamespace, EntityKind, EntityRegistry};
 use serde_json::json;
@@ -34,9 +36,10 @@ fn mini_gtfs_shard_golden_snapshot() {
         ModeCode::Rail,
         true,
         -480,
-        false,
-        DefaultServiceClass::Regional,
-        None,
+        ScheduleShardOptions {
+            default_service_class: DefaultServiceClass::Regional,
+            ..Default::default()
+        },
         &feed,
         &rep_dates,
         &empty_map,
@@ -225,9 +228,10 @@ fn frequencies_gtfs_shard_golden_snapshot() {
         ModeCode::Metro,
         true,
         -480,
-        false,
-        DefaultServiceClass::Urban,
-        None,
+        ScheduleShardOptions {
+            default_service_class: DefaultServiceClass::Urban,
+            ..Default::default()
+        },
         &feed,
         &rep_dates,
         &empty_map,
