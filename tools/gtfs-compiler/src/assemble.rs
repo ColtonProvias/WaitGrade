@@ -52,7 +52,7 @@ use crate::crosswalk_match::{
 };
 use crate::gtfs::{
     build_schedule_shard_with_options, resolve_route_branding, GtfsFeed, RepresentativeDatesMap,
-    RouteFilter, RouteTierMatcher,
+    RouteFilter, RouteTierMatcher, ScheduleShardOptions,
 };
 use crate::id_buckets::{
     write_meta_and_id_buckets, EntityIndexAgencyEntryOut, EntityIndexLineEntryOut, EntityIndexOut,
@@ -1429,9 +1429,7 @@ pub fn compile_single_feed_with_registry(
         cfg.mode,
         cfg.default_allow_transfers,
         cfg.tz_offset_min,
-        cfg.is_multi_timezone.unwrap_or(false),
-        cfg.default_service_class.unwrap_or_default(),
-        cfg.branding.as_ref(),
+        ScheduleShardOptions::from_feed_config(cfg),
         &feed,
         &rep_dates,
         &stop_slug_by_id,
@@ -2104,15 +2102,13 @@ fn run_compile_staged(
                 let mut next = prev.clone();
                 next.allow_transfers = cfg.default_allow_transfers;
                 next.tz_offset_min = cfg.tz_offset_min;
-                next.is_multi_timezone = cfg.is_multi_timezone.unwrap_or(false);
-                next.default_service_class = cfg.default_service_class.unwrap_or_default();
-                next.transfer_class = cfg.transfer_class.unwrap_or_else(|| {
-                    waitgrade_core::transfer_policy::default_transfer_class(
-                        next.default_mode,
-                        next.default_service_class,
-                    )
-                });
-                next.min_guaranteed_conn_min = cfg.min_guaranteed_conn_min.unwrap_or(0);
+                let opts = ScheduleShardOptions::from_feed_config(cfg);
+                next.is_multi_timezone = opts.is_multi_timezone;
+                next.default_service_class = opts.default_service_class;
+                let (transfer_class, min_guaranteed_conn_min) =
+                    opts.resolve_transfer_policy(next.default_mode);
+                next.transfer_class = transfer_class;
+                next.min_guaranteed_conn_min = min_guaranteed_conn_min;
                 let mut key_buf = String::with_capacity(cfg.id.len() + 32);
                 for st in &mut next.stops {
                     if next.is_multi_timezone && st.tz_offset_min.is_none() {
@@ -2188,9 +2184,7 @@ fn run_compile_staged(
                     cfg.mode,
                     cfg.default_allow_transfers,
                     cfg.tz_offset_min,
-                    cfg.is_multi_timezone.unwrap_or(false),
-                    cfg.default_service_class.unwrap_or_default(),
-                    cfg.branding.as_ref(),
+                    ScheduleShardOptions::from_feed_config(cfg),
                     &lf.feed,
                     &lf.rep_dates,
                     &stop_slug_by_id,
@@ -2199,16 +2193,7 @@ fn run_compile_staged(
                     &filter,
                     &tier_by_route_id,
                 ) {
-                    Ok(mut sh) => {
-                        sh.transfer_class = cfg.transfer_class.unwrap_or_else(|| {
-                            waitgrade_core::transfer_policy::default_transfer_class(
-                                sh.default_mode,
-                                sh.default_service_class,
-                            )
-                        });
-                        sh.min_guaranteed_conn_min = cfg.min_guaranteed_conn_min.unwrap_or(0);
-                        sh
-                    }
+                    Ok(sh) => sh,
                     Err(e) => return Some(Err(e)),
                 }
             };

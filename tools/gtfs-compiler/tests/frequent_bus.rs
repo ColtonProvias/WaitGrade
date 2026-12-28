@@ -12,7 +12,9 @@ use gtfs_compiler::config::{
     CoverageSummaryConfig, FeedDataConfig, FrequentBusConfig, LoadedDataConfig, RegionId,
     RegionMetaConfig,
 };
-use gtfs_compiler::gtfs::{build_schedule_shard_with_options, GtfsFeed, RouteFilter};
+use gtfs_compiler::gtfs::{
+    build_schedule_shard_with_options, GtfsFeed, RouteFilter, ScheduleShardOptions,
+};
 use indexmap::IndexMap;
 use waitgrade_core::shard_io::read_transfer_graph_capnp;
 use waitgrade_core::tiers::grade_for_h_eff;
@@ -186,9 +188,10 @@ fn objective_qualification_and_brt_mode_resolution() {
         cfg.mode,
         true,
         cfg.tz_offset_min,
-        false,
-        DefaultServiceClass::Urban,
-        None,
+        ScheduleShardOptions {
+            default_service_class: DefaultServiceClass::Urban,
+            ..Default::default()
+        },
         &feed,
         &rep,
         &empty_m,
