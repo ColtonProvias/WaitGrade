@@ -1450,9 +1450,33 @@ pub fn evaluate_multihop_trip_with_graphs(
         .into_iter()
         .max_by(|(xa, ca), (xb, cb)| ca.cmp(cb).then_with(|| xb.cmp(xa)))
         .map_or(0, |(x, _)| x);
+    let rep_modal_xfers = if modal_xfers == 0 {
+        let has_multileg_xfer = rep_pool
+            .iter()
+            .any(|tr| tr.total_transfers > 0 && tr.legs.len() >= 2);
+        let mut xfer_only_counts = HashMap::<u8, usize>::new();
+        for tr in rep_pool {
+            if tr.total_transfers > 0 && (!has_multileg_xfer || tr.legs.len() >= 2) {
+                *xfer_only_counts.entry(tr.total_transfers).or_insert(0) += 1;
+            }
+        }
+        xfer_only_counts
+            .into_iter()
+            .max_by(|(xa, ca), (xb, cb)| ca.cmp(cb).then_with(|| xb.cmp(xa)))
+            .map_or(0, |(x, _)| x)
+    } else {
+        modal_xfers
+    };
+    let prefer_multileg = modal_xfers == 0
+        && rep_modal_xfers > 0
+        && rep_pool
+            .iter()
+            .any(|tr| tr.total_transfers == rep_modal_xfers && tr.legs.len() >= 2);
     let rep_trace = rep_pool
         .iter()
-        .filter(|tr| tr.total_transfers == modal_xfers)
+        .filter(|tr| {
+            tr.total_transfers == rep_modal_xfers && (!prefer_multileg || tr.legs.len() >= 2)
+        })
         .min_by(|a, b| {
             let da = (a.phys_dur_min - target_med).abs();
             let db = (b.phys_dur_min - target_med).abs();
@@ -1625,7 +1649,7 @@ pub fn evaluate_multihop_trip_with_graphs(
 
         TransferSummary {
             max_transfers: max_xfers,
-            typical_transfers: rep.total_transfers,
+            typical_transfers: modal_xfers,
             includes_walk_transfer: rep.includes_walk,
             total_walk_min_typical: rep.total_walk_min,
             spans_multiple_days: rep.phys_dur_min >= 1440.0

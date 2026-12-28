@@ -248,3 +248,95 @@ fn cross_stop_type_3_blocks_walk_edge_from_other_graph() {
     let both = LoadedTransferGraph::from_files(&[walk, block]);
     assert!(evaluate_multihop_trip(&orig, &dest, &map, &both, false).is_none());
 }
+
+#[test]
+fn mixed_direct_majority_corridor_shows_transfer_representative_legs() {
+    // Direct route R0 runs 10 weekday departures (~60m headway -> weak direct grade),
+    // while 1-transfer R1->R2 via hub B adds 4 weekday departures improving the corridor.
+    let mut weekday = Vec::new();
+    for i in 0..10 {
+        weekday.push(CompactTripTuple {
+            route_idx: 0,
+            pattern_idx: 0,
+            dep_off_idx: 0,
+            t0: 420.0 + (i as f64) * 60.0,
+            arr_off_idx: None,
+        });
+    }
+    for i in 0..4 {
+        let base = 445.0 + (i as f64) * 120.0;
+        weekday.push(CompactTripTuple {
+            route_idx: 1,
+            pattern_idx: 1,
+            dep_off_idx: 1,
+            t0: base,
+            arr_off_idx: None,
+        });
+        weekday.push(CompactTripTuple {
+            route_idx: 2,
+            pattern_idx: 2,
+            dep_off_idx: 2,
+            t0: base + 15.0,
+            arr_off_idx: None,
+        });
+    }
+    let shard = FeedScheduleShard {
+        feed_id: "mix".to_string(),
+        name: "Mix Metro".to_string(),
+        default_mode: ModeCode::Metro,
+        allow_transfers: true,
+        tz_offset_min: -300,
+        is_multi_timezone: false,
+        default_service_class: DefaultServiceClass::Urban,
+        transfer_class: TransferClass::OpenTurnUpAndGo,
+        min_guaranteed_conn_min: 0,
+        dates: dates(),
+        calendar_end_date: None,
+        stops: vec![
+            stop("a", "Origin", 40.0, -74.0),
+            stop("b", "Hub", 40.05, -74.0),
+            stop("c", "Dest", 40.1, -74.0),
+        ],
+        routes: vec![
+            route("R0", ModeCode::Metro),
+            route("R1", ModeCode::Metro),
+            route("R2", ModeCode::Metro),
+        ],
+        patterns: vec![vec![0, 2], vec![0, 1], vec![1, 2]],
+        pattern_flags: None,
+        offsets: vec![vec![0.0, 20.0], vec![0.0, 10.0], vec![0.0, 10.0]],
+        weekday,
+        saturday: Vec::new(),
+        sunday: Vec::new(),
+        transfers: Vec::new(),
+    };
+    let loaded = LoadedShard::from_json_shard(&shard).expect("load mixed shard");
+    let mut map = HashMap::new();
+    map.insert("mix".to_string(), &loaded);
+    let orig_fs = vec![("mix".to_string(), vec!["a".to_string()])];
+    let dest_fs = vec![("mix".to_string(), vec!["c".to_string()])];
+    let orig = MultihopEndpoint {
+        code: None,
+        slug: "a",
+        name: "Origin",
+        feed_stops: &orig_fs,
+    };
+    let dest = MultihopEndpoint {
+        code: None,
+        slug: "c",
+        name: "Dest",
+        feed_stops: &dest_fs,
+    };
+    let trip = evaluate_multihop_trip(&orig, &dest, &map, &LoadedTransferGraph::empty(), false)
+        .expect("mixed trip");
+    let ts = trip.transfer_summary.expect("transfer summary");
+    assert_eq!(ts.typical_transfers, 0);
+    assert!(ts.direct_trip_count.unwrap_or(0) > ts.transfer_trip_count.unwrap_or(0));
+    assert!(ts.transfer_trip_count.unwrap_or(0) > 0);
+    assert!(
+        ts.representative_legs.len() >= 2,
+        "expected >= 2 representative legs for mixed corridor, got {}",
+        ts.representative_legs.len()
+    );
+    assert!(ts.representative_legs.iter().all(|l| l.wd_grade.is_some()));
+}
