@@ -1348,88 +1348,31 @@ pub fn evaluate_trip_across_shards(
                     weekday_periods,
                 });
             } else {
-                struct SvcAcc {
-                    norm: crate::service_lines::NormalizedFeedService,
-                    weekday: Vec<Itinerary>,
-                    saturday: Vec<Itinerary>,
-                    sunday: Vec<Itinerary>,
-                }
-                let mut svc_buckets = IndexMap::<String, SvcAcc>::new();
-                let mut norm_cache =
-                    HashMap::<u32, crate::service_lines::NormalizedFeedService>::new();
-
-                let mut collect_day = |dk: DayKind, itins: &[Itinerary]| {
-                    for it in itins {
-                        let Some(r_idx) = it.route_idx else {
-                            continue;
-                        };
-                        let norm = norm_cache
-                            .entry(r_idx)
-                            .or_insert_with(|| {
-                                let route = view.route(r_idx);
-                                normalized_service_from_record(
-                                    text_or_empty(route.get_id()),
-                                    text_or_empty(route.get_short_name()),
-                                    text_or_empty(route.get_long_name()),
-                                    text_or_empty(route.get_service_key()),
-                                    text_or_empty(route.get_display_short_name()),
-                                    text_or_empty(route.get_display_long_name()),
-                                    text_or_empty(route.get_color()),
-                                    text_or_empty(route.get_text_color()),
-                                    route.get_sort_rank(),
-                                )
-                            })
-                            .clone();
-                        let acc = svc_buckets
-                            .entry(norm.key.clone())
-                            .or_insert_with(|| SvcAcc {
-                                norm,
-                                weekday: Vec::new(),
-                                saturday: Vec::new(),
-                                sunday: Vec::new(),
-                            });
-                        match dk {
-                            DayKind::Weekday => acc.weekday.push(it.clone()),
-                            DayKind::Saturday => acc.saturday.push(it.clone()),
-                            DayKind::Sunday => acc.sunday.push(it.clone()),
-                        }
-                    }
-                };
-                collect_day(DayKind::Weekday, &res.weekday.direct_itins);
-                collect_day(DayKind::Saturday, &res.saturday.direct_itins);
-                collect_day(DayKind::Sunday, &res.sunday.direct_itins);
-
-                let mut candidates: Vec<SvcAcc> = svc_buckets
-                    .into_values()
-                    .filter(|b| b.weekday.len() + b.saturday.len() + b.sunday.len() > 0)
-                    .collect();
-                if candidates.len() >= 2 {
-                    candidates.sort_by(|a, b| {
-                        b.weekday
-                            .len()
-                            .cmp(&a.weekday.len())
-                            .then_with(|| a.norm.sort_rank.cmp(&b.norm.sort_rank))
-                            .then_with(|| js_locale_cmp(&a.norm.short_name, &b.norm.short_name))
-                            .then_with(|| js_locale_cmp(&a.norm.key, &b.norm.key))
-                    });
-                    for b in candidates.into_iter().take(8) {
-                        let (mut ev, total) =
-                            score_direct_subset(&b.weekday, &b.saturday, &b.sunday);
-                        if total == 0 {
-                            continue;
-                        }
-                        let safe_key = sanitize_lower_alnum_dash(&b.norm.key);
-                        ev.slug = format!("svc-{safe_key}");
-                        ev.tagline = match &b.norm.long_name {
-                            Some(ln) if ln != &b.norm.short_name => {
-                                format!("{} · {ln}", shard.name)
-                            }
-                            _ => format!("{} · direct service", shard.name),
-                        };
-                        ev.name = b.norm.short_name;
-                        tiers.push(ev);
-                    }
-                }
+                tiers.extend(crate::service_lines::build_single_feed_auto_tiers(
+                    &shard.name,
+                    &res.weekday.direct_itins,
+                    &res.saturday.direct_itins,
+                    &res.sunday.direct_itins,
+                    |r_idx| {
+                        let route = view.route(r_idx);
+                        let rid = text_or_empty(route.get_id());
+                        let skey = text_or_empty(route.get_service_key());
+                        let n = normalized_service_from_record(
+                            rid,
+                            text_or_empty(route.get_short_name()),
+                            text_or_empty(route.get_long_name()),
+                            skey,
+                            text_or_empty(route.get_display_short_name()),
+                            text_or_empty(route.get_display_long_name()),
+                            text_or_empty(route.get_color()),
+                            text_or_empty(route.get_text_color()),
+                            route.get_sort_rank(),
+                        );
+                        let tk = crate::service_lines::auto_tier_grouping_key(rid, skey, &n);
+                        (n, tk)
+                    },
+                    score_direct_subset,
+                ));
             }
         });
     }
