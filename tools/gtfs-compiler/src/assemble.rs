@@ -2101,7 +2101,8 @@ fn run_compile_staged(
             let shard = if let Some(prev) = existing_shards.get(&cfg.id) {
                 let mut next = prev.clone();
                 next.allow_transfers = cfg.default_allow_transfers;
-                next.tz_offset_min = cfg.tz_offset_min;
+                // Keep prev.tz_offset_min: compile-feed already resolved GTFS agency_timezone
+                // over cfg.tz_offset_min fallback (0 is valid for UTC/London), matching --feeds-dir.
                 let opts = ScheduleShardOptions::from_feed_config(cfg);
                 next.is_multi_timezone = opts.is_multi_timezone;
                 next.default_service_class = opts.default_service_class;
