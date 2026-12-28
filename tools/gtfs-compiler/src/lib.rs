@@ -5,6 +5,7 @@ pub mod assemble;
 mod assemble_output;
 mod assemble_transfers;
 pub mod bus_qualification;
+mod bus_stop_names;
 pub mod bus_stop_pairing;
 pub mod calendar;
 pub mod city_assignment;
