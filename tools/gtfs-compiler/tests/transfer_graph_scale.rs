@@ -182,6 +182,7 @@ fn make_simple_shard(
         weekday: weekday.clone(),
         saturday: weekday.clone(),
         sunday: weekday,
+        transfers: Vec::new(),
     }
 }
 

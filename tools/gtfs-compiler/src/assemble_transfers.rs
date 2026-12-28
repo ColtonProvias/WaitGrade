@@ -210,6 +210,14 @@ pub(crate) fn build_transfer_graph(
         }
     }
 
+    // Layer 1.5: GTFS transfers.txt rules (transfer_type 1/2/3) stored on feed shards
+    crate::gtfs_transfers::emit_gtfs_feed_transfers(
+        feed_shards,
+        shard_stop_lookup,
+        &mut blocked,
+        &mut edge_map,
+    );
+
     // Layer 2: Co-located crosswalk station links across distinct feeds
     for entry in registry {
         if entry.feed_stops.len() < 2 {

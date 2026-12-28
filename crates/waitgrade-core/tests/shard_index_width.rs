@@ -93,6 +93,7 @@ fn build_feed(feed_id: &str, stop_numbers: &[usize], route_count: usize) -> Feed
         weekday: trips.clone(),
         saturday: trips.clone(),
         sunday: trips,
+        transfers: Vec::new(),
     }
 }
 

@@ -364,8 +364,8 @@ pub struct TripComparison {
 }
 
 pub use crate::transfer_types::{
-    JourneyLeg, JourneyTransfer, TransferClass, TransferEdgeRecord, TransferGraphFile,
-    TransferKind, TransferSummary,
+    FeedTransferRecord, JourneyLeg, JourneyTransfer, TransferClass, TransferEdgeRecord,
+    TransferGraphFile, TransferKind, TransferSummary,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -475,6 +475,8 @@ pub struct FeedScheduleShard {
     pub weekday: Vec<CompactTripTuple>,
     pub saturday: Vec<CompactTripTuple>,
     pub sunday: Vec<CompactTripTuple>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transfers: Vec<FeedTransferRecord>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

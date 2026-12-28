@@ -8,7 +8,8 @@ pub use crate::capnp_limits::ShardLoadError;
 use crate::capnp_limits::{
     parse_reader_options, try_allocate_words, try_vec_with_capacity, validate_list_len,
 };
-use crate::types::{TransferEdgeRecord, TransferGraphFile, TransferKind};
+use crate::schedule_shard_capnp::feed_schedule_shard;
+use crate::types::{FeedTransferRecord, TransferEdgeRecord, TransferGraphFile, TransferKind};
 
 pub const TRANSFER_GRAPH_SCHEMA_VERSION: u16 = 2;
 
@@ -258,4 +259,93 @@ pub fn read_transfer_graph_capnp(bytes: &[u8]) -> Result<TransferGraphFile, Shar
         schema_version,
         edges,
     })
+}
+
+// Shard-level `FeedScheduleShard.transfers` (@21) helpers live here to keep `shard_io.rs`
+// within its file-size cap while reusing this module's Cap'n Proto validation primitives.
+
+/// Writes optional per-feed GTFS `transfers.txt` rules onto a `FeedScheduleShard` builder.
+/// Leaves field `@21` unset when empty so existing zero-transfer shards stay compact.
+pub(crate) fn write_shard_transfers(
+    mut root: feed_schedule_shard::Builder<'_>,
+    transfers: &[FeedTransferRecord],
+) -> Result<(), String> {
+    if transfers.is_empty() {
+        return Ok(());
+    }
+    let len =
+        u32::try_from(transfers.len()).map_err(|_| "too many shard transfers for Cap'n Proto")?;
+    let mut tb = root.reborrow().init_transfers(len);
+    for (i, tr) in transfers.iter().enumerate() {
+        let mut eb = tb.reborrow().get(i as u32);
+        eb.set_from_stop_id(&tr.from_stop_id);
+        eb.set_to_stop_id(&tr.to_stop_id);
+        eb.set_transfer_type(tr.transfer_type);
+        eb.set_walk_min(tr.walk_min);
+    }
+    Ok(())
+}
+
+/// Validates the optional `transfers` list on a `FeedScheduleShard` reader against
+/// Cap'n Proto list-length limits, UTF-8 text invariants, and `transfer_type <= 3`.
+pub(crate) fn validate_shard_transfers(
+    root: &feed_schedule_shard::Reader<'_>,
+    bytes_len: usize,
+) -> Result<(), ShardLoadError> {
+    if !root.has_transfers() {
+        return Ok(());
+    }
+    let list = root
+        .get_transfers()
+        .map_err(|e| format!("invalid shard transfers list: {e}"))?;
+    validate_list_len("transfers", list.len(), bytes_len, 8)?;
+    for i in 0..list.len() {
+        let tr = list.get(i);
+        tr.get_from_stop_id()
+            .and_then(|t| Ok(t.to_str()?))
+            .map_err(|e| format!("invalid shard transfer fromStopId UTF-8: {e}"))?;
+        tr.get_to_stop_id()
+            .and_then(|t| Ok(t.to_str()?))
+            .map_err(|e| format!("invalid shard transfer toStopId UTF-8: {e}"))?;
+        let transfer_type = tr.get_transfer_type();
+        if transfer_type > 3 {
+            return Err(ShardLoadError::Invalid(format!(
+                "invalid shard transfer_type {transfer_type} (expected 0..=3)"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Reads optional per-feed GTFS `transfers.txt` rules from a `FeedScheduleShard` reader.
+pub(crate) fn read_shard_transfers(
+    root: &feed_schedule_shard::Reader<'_>,
+) -> Result<Vec<FeedTransferRecord>, String> {
+    if !root.has_transfers() {
+        return Ok(Vec::new());
+    }
+    let list = root
+        .get_transfers()
+        .map_err(|e| format!("invalid shard transfers list: {e}"))?;
+    let mut out = try_vec_with_capacity(list.len() as usize, "shard transfers")?;
+    for i in 0..list.len() {
+        let tr = list.get(i);
+        let from_stop_id = tr
+            .get_from_stop_id()
+            .and_then(|t| Ok(t.to_str()?))
+            .map_err(|e| format!("invalid shard transfer fromStopId UTF-8: {e}"))?
+            .to_string();
+        let to_stop_id = tr
+            .get_to_stop_id()
+            .and_then(|t| Ok(t.to_str()?))
+            .map_err(|e| format!("invalid shard transfer toStopId UTF-8: {e}"))?
+            .to_string();
+        out.push(FeedTransferRecord {
+            from_stop_id,
+            to_stop_id,
+            transfer_type: tr.get_transfer_type(),
+            walk_min: tr.get_walk_min(),
+        });
+    }
+    Ok(out)
 }

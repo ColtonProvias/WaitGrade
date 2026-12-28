@@ -4,6 +4,7 @@ use proptest::prelude::*;
 use waitgrade_core::pareto::filter_and_score_itineraries;
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::shard_io::{LoadedShard, LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION};
+use waitgrade_core::transfer_policy::default_transfer_class;
 use waitgrade_core::types::{
     CompactTripTuple, DefaultServiceClass, DistanceTier, FeedRouteRecord, FeedScheduleShard,
     FeedStopRecord, Itinerary, ModeCode, ServiceDates, TransferEdgeRecord, TransferGraphFile,
@@ -11,11 +12,12 @@ use waitgrade_core::types::{
 };
 
 fn prop_cfg() -> ProptestConfig {
-    ProptestConfig {
+    let mut cfg = ProptestConfig {
         cases: 64,
-        failure_persistence: None,
         ..ProptestConfig::default()
-    }
+    };
+    cfg.failure_persistence = None;
+    cfg
 }
 
 fn arb_tier() -> impl Strategy<Value = DistanceTier> {
@@ -164,12 +166,8 @@ fn build_linear_trips(rp: u32, start: f64, hw: f64, count: usize) -> Vec<Compact
 }
 
 fn build_two_stop_shard(feed_id: &str, stops: Vec<FeedStopRecord>, spec: &FeedSpec) -> LoadedShard {
-    let trips = build_linear_trips(
-        0,
-        spec.start_min as f64,
-        spec.headway_min as f64,
-        spec.count as usize,
-    );
+    let (s, h) = (spec.start_min.into(), spec.headway_min.into());
+    let trips = build_linear_trips(0, s, h, spec.count as usize);
     let shard = FeedScheduleShard {
         feed_id: feed_id.to_string(),
         name: format!("Feed {feed_id}"),
@@ -178,9 +176,7 @@ fn build_two_stop_shard(feed_id: &str, stops: Vec<FeedStopRecord>, spec: &FeedSp
         tz_offset_min: -300,
         is_multi_timezone: false,
         default_service_class: spec.cls,
-        transfer_class: waitgrade_core::transfer_policy::default_transfer_class(
-            spec.mode, spec.cls,
-        ),
+        transfer_class: default_transfer_class(spec.mode, spec.cls),
         min_guaranteed_conn_min: 0,
         dates: make_dates(),
         calendar_end_date: None,
@@ -192,6 +188,7 @@ fn build_two_stop_shard(feed_id: &str, stops: Vec<FeedStopRecord>, spec: &FeedSp
         weekday: trips.clone(),
         saturday: trips.clone(),
         sunday: trips,
+        transfers: Vec::new(),
     };
     LoadedShard::from_json_shard(&shard).unwrap_or_else(|e| panic!("build synthetic shard: {e}"))
 }
@@ -516,6 +513,7 @@ proptest! {
             weekday: [trips1.clone(), trips2.clone()].concat(),
             saturday: [trips1.clone(), trips2.clone()].concat(),
             sunday: [trips1, trips2].concat(),
+            transfers: Vec::new(),
         };
         let loaded = LoadedShard::from_json_shard(&shard).expect("load single-feed shard");
         let mut shard_map: HashMap<String, &LoadedShard> = HashMap::new();

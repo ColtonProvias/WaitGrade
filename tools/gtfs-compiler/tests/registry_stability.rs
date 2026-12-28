@@ -159,6 +159,7 @@ fn make_shard_with_stop_volumes(
         weekday,
         saturday: Vec::new(),
         sunday: Vec::new(),
+        transfers: Vec::new(),
     }
 }
 

@@ -81,6 +81,15 @@ pub struct TransferEdgeRecord {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FeedTransferRecord {
+    pub from_stop_id: String,
+    pub to_stop_id: String,
+    pub transfer_type: u8,
+    pub walk_min: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TransferGraphFile {
     pub schema_version: u16,
     pub edges: Vec<TransferEdgeRecord>,
