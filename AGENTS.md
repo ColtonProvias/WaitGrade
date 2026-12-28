@@ -97,3 +97,13 @@ verification workflow for all contributors and agents.
   `@media (min-width: 769px)`, mobile rules in `@media (max-width: 768px)`, and
   desktop `24×24px` target-size rules in
   `@media (min-width: 769px) and (pointer: fine)`.
+
+## Data & licensing
+
+- Do not commit third-party datasets, transit feeds, archives, or generated
+  binary artifacts to git unless the license explicitly permits public
+  redistribution and attribution is recorded in `THIRD_PARTY_NOTICES.md`.
+- Default to synthetic fixtures or runtime/private storage; every tracked
+  data/archive/fixture file must be registered in
+  `scripts/check-tracked-data.ts` (`npm run lint:data`, enforced in CI).
+
