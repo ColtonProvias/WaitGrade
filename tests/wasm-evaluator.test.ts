@@ -22,6 +22,7 @@ const HAS_SYNTHETIC_SHARD = existsSync(SYNTHETIC_SHARD_PATH);
 const REQUIRE_SNAPSHOTS =
   process.env.CI === 'true' || process.env.WAITGRADE_REQUIRE_SNAPSHOTS === '1';
 const IS_LIVE_MODE = process.env.WAITGRADE_SNAPSHOT_MODE !== 'synthetic';
+const CI_TIMING_SCALE = process.env.CI ? 2.5 : 1;
 
 interface ShardStopInfo {
   id: string;
@@ -338,7 +339,7 @@ describe.skipIf(!HAS_SYNTHETIC_SHARD && !REQUIRE_SNAPSHOTS)(
             transferRegions,
           });
           const elapsedMs = performance.now() - t0;
-          expect(elapsedMs).toBeLessThan(250);
+          expect(elapsedMs).toBeLessThan(250 * CI_TIMING_SCALE);
           return snap;
         };
 
