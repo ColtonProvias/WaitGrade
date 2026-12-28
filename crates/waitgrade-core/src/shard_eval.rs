@@ -729,10 +729,11 @@ fn eval_shard_day(
                             && (l2.arr_d - l1.dep_o) <= max_xfer_dur
                         {
                             let wait_m = (l2.dep_h - l1.arr_h).max(0.0);
-                            let h_next = leg2s_raw
-                                .get(k + 1)
-                                .map(|n| n.dep_h - l2.dep_h)
-                                .filter(|&g| g > 0.0);
+                            // Use 1e-9 epsilon to skip same-minute ties under f64 jitter.
+                            let h_next = leg2s_raw[k + 1..]
+                                .iter()
+                                .find(|n| n.dep_h - l2.dep_h > 1e-9)
+                                .map(|n| n.dep_h - l2.dep_h);
                             let risk_m = if disable_transfer_penalty {
                                 0.0
                             } else {
