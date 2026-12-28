@@ -315,3 +315,217 @@ fn max_transfers_budget_preserved_with_faster_egress_on_final_leg() {
         .as_ref()
         .is_some_and(|t| t.egress_walk.is_none()));
 }
+
+fn sum_step_penalties(ts: &waitgrade_core::types::TransferSummary) -> u16 {
+    let walk = |o: &Option<waitgrade_core::types::JourneyTransfer>| {
+        u16::from(o.as_ref().and_then(|s| s.penalty_min).unwrap_or(0))
+    };
+    let legs: u16 = ts
+        .representative_legs
+        .iter()
+        .map(|l| walk(&l.transfer_after))
+        .sum();
+    walk(&ts.access_walk) + legs + walk(&ts.egress_walk)
+}
+
+fn eval_single_shard(
+    shard: &LoadedShard,
+    edges: Vec<TransferEdgeRecord>,
+    disable_penalty: bool,
+) -> Option<waitgrade_core::types::TripSnapshot> {
+    let graph = build_graph(edges);
+    let mut shards = HashMap::new();
+    shards.insert("f1".to_string(), shard);
+    let orig_stops = vec![("f1".to_string(), vec!["O".to_string()])];
+    let dest_stops = vec![("f1".to_string(), vec!["D".to_string()])];
+    let (orig, dest) = (
+        endpoint("origin", "Origin", &orig_stops),
+        endpoint("dest", "Dest", &dest_stops),
+    );
+    evaluate_multihop_trip(&orig, &dest, &shards, &graph, disable_penalty)
+}
+
+fn chain_shard(
+    lats: &[f64],
+    ride_min: f64,
+    headway_min: f64,
+    count: usize,
+    access_walk: bool,
+    direct_dur: Option<f64>,
+) -> LoadedShard {
+    let names = ["O", "S1", "S2", "S3", "D"];
+    let last = lats.len() - 1;
+    let stops: Vec<_> = lats
+        .iter()
+        .enumerate()
+        .map(|(i, &lat)| {
+            let id = if i == last { "D" } else { names[i] };
+            make_stop(id, id, lat, -74.0)
+        })
+        .collect();
+    let leg_count = lats.len() - 2;
+    let first_leg = usize::from(access_walk);
+    let base_dep = if access_walk { 482.0 } else { 480.0 };
+    let mut routes: Vec<_> = (0..leg_count)
+        .map(|i| make_route(&format!("R{}", i + 1), ModeCode::Metro))
+        .collect();
+    let mut patterns: Vec<_> = (0..leg_count)
+        .map(|i| vec![first_leg + i, first_leg + i + 1])
+        .collect();
+    let mut offsets = vec![vec![0.0, ride_min]];
+    let mut trips = Vec::new();
+    for i in 0..leg_count {
+        let dep = base_dep + i as f64 * (ride_min + 10.0);
+        trips.extend(make_trips(i as u32, i as u32, 0, dep, headway_min, count));
+    }
+    if let Some(dur) = direct_dur {
+        routes.push(make_route("RD", ModeCode::Metro));
+        patterns.push(vec![0, last]);
+        offsets.push(vec![0.0, dur]);
+        trips.extend(make_trips(
+            leg_count as u32,
+            leg_count as u32,
+            1,
+            480.0,
+            headway_min,
+            count,
+        ));
+    }
+    build_shard("f1", stops, routes, patterns, offsets, trips)
+}
+
+#[test]
+fn two_transfer_access_walk_matches_egress_hop_penalty_and_pareto() {
+    let lats = [40.700, 40.705, 40.715, 40.725];
+    let acc_shard = chain_shard(&lats, 10.0, 60.0, 6, true, None);
+    let acc_snap = eval_single_shard(&acc_shard, vec![walk_edge("f1", "O", "f1", "S1", 2)], false)
+        .unwrap_or_else(|| panic!("expected 2-transfer access-walk snapshot"));
+    let acc_ts = acc_snap
+        .transfer_summary
+        .as_ref()
+        .unwrap_or_else(|| panic!("expected transfer summary"));
+    assert_eq!(acc_snap.tier, DistanceTier::Urban);
+    assert_eq!(acc_ts.typical_transfers, 2);
+    // base_pen(walk=2m, hub=4m) = 6m; hop 2 adds +4m -> 10m; transit hop 1 = 4m (total 14m).
+    assert_eq!(
+        acc_ts.access_walk.as_ref().and_then(|a| a.penalty_min),
+        Some(10)
+    );
+    assert_eq!(sum_step_penalties(acc_ts), 14);
+
+    let egr_shard = chain_shard(&lats, 10.0, 60.0, 6, false, None);
+    let egr_snap = eval_single_shard(&egr_shard, vec![walk_edge("f1", "S2", "f1", "D", 2)], false)
+        .unwrap_or_else(|| panic!("expected 2-transfer egress-walk snapshot"));
+    let egr_ts = egr_snap
+        .transfer_summary
+        .as_ref()
+        .unwrap_or_else(|| panic!("expected egress transfer summary"));
+    assert_eq!(egr_ts.typical_transfers, 2);
+    assert_eq!(sum_step_penalties(acc_ts), sum_step_penalties(egr_ts));
+
+    // Phys = 32m. Without +4m eff = 42m, with +4m eff = 46m; direct at 44m dominates.
+    let cmp_shard = chain_shard(&lats, 10.0, 60.0, 6, true, Some(44.0));
+    let cmp_snap = eval_single_shard(&cmp_shard, vec![walk_edge("f1", "O", "f1", "S1", 2)], false)
+        .unwrap_or_else(|| panic!("expected Pareto comparison snapshot"));
+    assert_eq!(
+        cmp_snap
+            .transfer_summary
+            .as_ref()
+            .map(|t| (t.typical_transfers, t.access_walk.is_none())),
+        Some((0, true))
+    );
+    assert_eq!(
+        cmp_snap.combined.summary.weekday_grade,
+        cmp_snap.direct_only_summary.weekday_grade
+    );
+}
+
+#[test]
+fn three_transfer_intercity_access_walk_matches_egress_and_pareto() {
+    let lats = [40.700, 40.710, 41.100, 41.600, 42.000];
+    let acc_shard = chain_shard(&lats, 30.0, 120.0, 4, true, None);
+    let acc_snap = eval_single_shard(&acc_shard, vec![walk_edge("f1", "O", "f1", "S1", 2)], false)
+        .unwrap_or_else(|| panic!("expected 3-transfer access-walk snapshot"));
+    let acc_ts = acc_snap
+        .transfer_summary
+        .as_ref()
+        .unwrap_or_else(|| panic!("expected transfer summary"));
+    assert_eq!(acc_snap.tier, DistanceTier::InterCity);
+    assert_eq!(acc_ts.typical_transfers, 3);
+    // base_pen(walk=2m, hub=4m) = 6m; hop 3 adds +8m -> 14m; transit hops 8m + 4m (total 26m).
+    assert_eq!(
+        acc_ts.access_walk.as_ref().and_then(|a| a.penalty_min),
+        Some(14)
+    );
+    assert_eq!(sum_step_penalties(acc_ts), 26);
+
+    let egr_shard = chain_shard(
+        &[40.700, 41.100, 41.600, 41.990, 42.000],
+        30.0,
+        120.0,
+        4,
+        false,
+        None,
+    );
+    let egr_snap = eval_single_shard(&egr_shard, vec![walk_edge("f1", "S3", "f1", "D", 2)], false)
+        .unwrap_or_else(|| panic!("expected 3-transfer egress-walk snapshot"));
+    let egr_ts = egr_snap
+        .transfer_summary
+        .as_ref()
+        .unwrap_or_else(|| panic!("expected egress transfer summary"));
+    assert_eq!(egr_ts.typical_transfers, 3);
+    assert_eq!(sum_step_penalties(acc_ts), sum_step_penalties(egr_ts));
+
+    // Phys = 112m. Without +8m eff = 130m, with +8m eff = 138m; direct at 134m dominates.
+    let cmp_shard = chain_shard(&lats, 30.0, 120.0, 4, true, Some(134.0));
+    let cmp_snap = eval_single_shard(&cmp_shard, vec![walk_edge("f1", "O", "f1", "S1", 2)], false)
+        .unwrap_or_else(|| panic!("expected InterCity Pareto comparison snapshot"));
+    assert_eq!(
+        cmp_snap
+            .transfer_summary
+            .as_ref()
+            .map(|t| (t.typical_transfers, t.access_walk.is_none())),
+        Some((0, true))
+    );
+    assert_eq!(
+        cmp_snap.combined.summary.weekday_grade,
+        cmp_snap.direct_only_summary.weekday_grade
+    );
+}
+
+#[test]
+fn one_transfer_access_walk_baseline_and_disable_penalty_guard() {
+    let one_shard = chain_shard(&[40.700, 40.705, 40.725], 15.0, 60.0, 6, true, None);
+    let one_snap = eval_single_shard(&one_shard, vec![walk_edge("f1", "O", "f1", "S1", 2)], false)
+        .unwrap_or_else(|| panic!("expected 1-transfer access-walk snapshot"));
+    let one_ts = one_snap
+        .transfer_summary
+        .as_ref()
+        .unwrap_or_else(|| panic!("expected transfer summary"));
+    assert_eq!(one_ts.typical_transfers, 1);
+    assert_eq!(
+        one_ts.access_walk.as_ref().and_then(|a| a.penalty_min),
+        Some(6)
+    );
+
+    for (lats, ride, hw, count) in [
+        (&[40.700, 40.705, 40.715, 40.725][..], 10.0, 60.0, 6),
+        (
+            &[40.700, 40.710, 41.100, 41.600, 42.000][..],
+            30.0,
+            120.0,
+            4,
+        ),
+    ] {
+        let shard = chain_shard(lats, ride, hw, count, true, None);
+        let snap = eval_single_shard(&shard, vec![walk_edge("f1", "O", "f1", "S1", 2)], true)
+            .unwrap_or_else(|| panic!("expected disabled-penalty snapshot"));
+        assert_eq!(
+            snap.transfer_summary
+                .as_ref()
+                .and_then(|t| t.access_walk.as_ref())
+                .and_then(|a| a.penalty_min),
+            Some(0)
+        );
+    }
+}
