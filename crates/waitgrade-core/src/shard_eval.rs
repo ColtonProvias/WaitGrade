@@ -20,7 +20,8 @@ use crate::tiers::{
 };
 use crate::transfer_policy::{
     apply_station_transfer_eval, format_same_feed_calculation_note, missed_connection_risk_tenths,
-    same_feed_transfer_window, should_suppress_transfers_for_direct_dominance,
+    same_feed_route_pair_window, same_feed_transfer_window_bounds,
+    should_suppress_transfers_for_direct_dominance,
 };
 use crate::types::{
     BranchPosition, DisplayGrade, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
@@ -291,7 +292,7 @@ fn eval_shard_day(
         f64::INFINITY
     };
     let has_finite_cap = max_xfer_dur.is_finite();
-    let (min_buf, max_wait) = same_feed_transfer_window(shard, tier);
+    let (min_buf, max_wait) = same_feed_transfer_window_bounds(shard);
 
     if allow_transfers && !orig_pats.is_empty() && !dest_pats.is_empty() {
         struct OrigSlotMeta {
@@ -713,22 +714,25 @@ fn eval_shard_day(
                     if l1.arr_h + min_buf + min_leg2 + hub_pen - 0.2 >= cur_best_eff {
                         continue;
                     }
-                    let min_dep = l1.arr_h + min_buf;
+                    let min_dep = l1.arr_h + min_buf - 1e-9;
                     while k0 < leg2s_raw.len() && leg2s_raw[k0].dep_h < min_dep {
                         k0 += 1;
                     }
-                    let max_dep = l1.arr_h + max_wait;
+                    let max_dep = l1.arr_h + max_wait + 1e-9;
                     let mut best_eff = cur_best_eff;
                     let mut best_arr = cur_best_arr;
                     let mut best_is_direct = cur_is_direct;
                     let mut k = k0;
                     while k < leg2s_raw.len() && leg2s_raw[k].dep_h <= max_dep {
                         let l2 = leg2s_raw[k];
-                        if !(l1.p_idx == l2.p_idx && l1.t_pos == l2.t_pos)
+                        let pair = same_feed_route_pair_window(shard, l1.r_idx, l2.r_idx);
+                        let wait_m = l2.dep_h - l1.arr_h;
+                        if wait_m >= pair.0 - 1e-9
+                            && wait_m <= pair.1 + 1e-9
+                            && !(l1.p_idx == l2.p_idx && l1.t_pos == l2.t_pos)
                             && l2.arr_d > l1.dep_o
                             && (l2.arr_d - l1.dep_o) <= max_xfer_dur
                         {
-                            let wait_m = (l2.dep_h - l1.arr_h).max(0.0);
                             // Use 1e-9 epsilon to skip same-minute ties under f64 jitter.
                             let h_next = leg2s_raw[k + 1..]
                                 .iter()
@@ -741,14 +745,11 @@ fn eval_shard_day(
                             };
                             let pen_m = hub_pen + risk_m;
                             let cand_eff = l2.arr_d + pen_m;
-                            let is_better = if best_is_direct {
-                                cand_eff < best_eff - 1e-9
-                            } else {
-                                cand_eff < best_eff - 1e-9
-                                    || ((cand_eff - best_eff).abs() <= 1e-9
-                                        && l2.arr_d < best_arr - 1e-9)
-                            };
-                            if is_better {
+                            if cand_eff < best_eff - 1e-9
+                                || (!best_is_direct
+                                    && (cand_eff - best_eff).abs() <= 1e-9
+                                    && l2.arr_d < best_arr - 1e-9)
+                            {
                                 best_eff = cand_eff;
                                 best_arr = l2.arr_d;
                                 best_is_direct = false;
@@ -1726,8 +1727,7 @@ pub fn evaluate_trip_across_shards(
                     ),
                 };
                 let calculation_note = format_same_feed_calculation_note(
-                    evals[0].shard,
-                    tier,
+                    same_feed_route_pair_window(shard, tr.r1_idx, tr.r2_idx),
                     direct_cnt,
                     xfer_cnt,
                     day_ctx,
