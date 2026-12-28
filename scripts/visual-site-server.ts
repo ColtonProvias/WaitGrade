@@ -37,6 +37,7 @@ import {
   VISUAL_TRIPS,
 } from '../tests/visual/fixtures.js';
 import {VISUAL_LOCATION_IDS} from '../tests/visual/location-fixtures.js';
+import {ensureWasmBinary} from './ensure-wasm.js';
 import {REPO_ROOT, takeArg} from './lib/cli-utils.js';
 import {runLocalWorkerServerUntilSignal} from './local-worker-server.js';
 
@@ -293,6 +294,7 @@ function buildIsolatedVisualOutput(
   }
 
   try {
+    ensureWasmBinary();
     console.log(
       '[visual-site] Building Astro site with deterministic visual fixtures...',
     );

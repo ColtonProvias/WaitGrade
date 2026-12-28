@@ -10,6 +10,7 @@
   "ignoreBinaries": ["cue", "ruff"],
   "ignoreDependencies": ["axe-core", "wrangler"],
   "ignoreIssues": {
-    "src/**/*.astro": ["types"]
+    "src/**/*.astro": ["types"],
+    "src/data/edge-wasm-loader.ts": ["unresolved"]
   }
 }

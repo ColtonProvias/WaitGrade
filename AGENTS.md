@@ -35,10 +35,13 @@ verification workflow for all contributors and agents.
   `just build`, `just build-wasm`, `just test`, `just test-rs`,
   `just verify-e2e`).
 - Wire types & drift gates: run `npm run ts:gen` (`ts-rs` feature `ts`) after
-  changing exported Rust wire DTOs (`src/core/generated/`), and
-  `npm run build:wasm` (`./scripts/build-wasm.sh`, pinned `rust-toolchain.toml`)
-  after Rust/WASM changes. CI verifies zero drift on both. Golden GTFS output
-  snapshots use `insta` in `tools/gtfs-compiler/tests/`.
+  changing exported Rust wire DTOs (`src/core/generated/`). CI verifies zero
+  drift on `src/core/generated/`. `src/core/wasm/waitgrade_wasm.wasm` is
+  untracked (gitignored) and built automatically by `scripts/ensure-wasm.ts`
+  before `dev`, `build`, `preview`, and visual-site builds (or manually via
+  `npm run build:wasm`, pinned `rust-toolchain.toml`). Set
+  `WAITGRADE_SKIP_ENSURE_WASM=1` when using a prebuilt artifact. Golden GTFS
+  output snapshots use `insta` in `tools/gtfs-compiler/tests/`.
 - Rust lints: `[workspace.lints.clippy]` in the root `Cargo.toml` denies
   `unwrap_used` and `expect_used` in all three crates, for every target
   including integration tests. `clippy.toml`'s `allow-unwrap-in-tests` and

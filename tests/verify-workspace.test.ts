@@ -139,6 +139,17 @@ describe('runVerifyWorkspace', () => {
     expect(failedDrift[0]?.status).toBe('failed');
     expect(failedDrift[0]?.failedCommand).toContain('git status --porcelain');
 
+    const wasmDriftStage = VERIFY_STAGES.find((s) => s.name === 'wasm-drift');
+    const gitDiffCmd = wasmDriftStage?.commands.find(
+      (c) => c.cmd === 'git' && c.args[0] === 'diff',
+    );
+    expect(gitDiffCmd?.args).toEqual([
+      'diff',
+      '--exit-code',
+      '--',
+      'src/core/generated/',
+    ]);
+
     const buildRes = runVerifyWorkspace(
       parseVerifyArgs(['--only', 'build-check']),
       {
