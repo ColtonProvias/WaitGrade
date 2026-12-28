@@ -281,6 +281,11 @@ function hasWasmFileInDir(dir: string): boolean {
 }
 
 function loadExportedCueConfig(): ExportedCueConfig {
+  const explicitCfg = process.env.WAITGRADE_CONFIG_JSON?.trim();
+  if (explicitCfg) {
+    const resolved = path.resolve(explicitCfg);
+    return JSON.parse(fs.readFileSync(resolved, 'utf8')) as ExportedCueConfig;
+  }
   const raw = execFileSync(
     'cue',
     ['export', './config', '-e', 'exportedConfig', '--out', 'json'],

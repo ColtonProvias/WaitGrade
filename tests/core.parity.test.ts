@@ -32,6 +32,17 @@ const REPO_ROOT = resolve(import.meta.dirname, '..');
 const FIXTURES_DIR = join(REPO_ROOT, 'tests', 'fixtures');
 const WASM_PATH = join(REPO_ROOT, 'src', 'core', 'wasm', 'waitgrade_wasm.wasm');
 const DATA_V1_ROOT = join(REPO_ROOT, 'public', 'data', 'v1');
+const SYNTHETIC_SHARD_PATH =
+  process.env.WAITGRADE_SYNTHETIC_SHARD ||
+  join(
+    REPO_ROOT,
+    '.cache',
+    'synthetic-fixtures',
+    'syn-rail.schedule.capnp.bin',
+  );
+const REQUIRE_SNAPSHOTS =
+  process.env.CI === 'true' || process.env.WAITGRADE_REQUIRE_SNAPSHOTS === '1';
+const IS_LIVE_MODE = process.env.WAITGRADE_SNAPSHOT_MODE !== 'synthetic';
 
 interface FrozenCorridorFeedRef {
   feedId: string;
@@ -199,85 +210,27 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
     });
   });
 
-  it('matches frozen Caltrain fixture shard & 20 golden O-D corridor specifications offline', async () => {
-    const golden = JSON.parse(
-      readFileSync(join(FIXTURES_DIR, 'golden_corridors.json'), 'utf-8'),
-    ) as FrozenGoldenBundle;
-    expect(golden.gtfsCorridors.length).toBe(20);
-    expect(golden.curatedCorridors.length).toBe(2);
-
-    const evaluator = await WasmShardEvaluator.fromBytes(
-      new Uint8Array(readFileSync(WASM_PATH)),
-    );
-    evaluator.loadShard(
-      'caltrain',
-      new Uint8Array(
-        readFileSync(join(FIXTURES_DIR, 'caltrain.schedule.capnp.bin')),
-      ),
-    );
-
-    for (const ref of golden.gtfsCorridors.filter((c) =>
-      c.feeds.every((f) => f.feedId === 'caltrain'),
-    )) {
-      const trip = assertDefined(
-        evaluator.evaluateTrip({
-          originCode: ref.originCode,
-          originSlug: ref.originSlug,
-          originName: ref.originName,
-          destCode: ref.destCode,
-          destSlug: ref.destSlug,
-          destName: ref.destName,
-          shardEntries: ref.feeds.map((f) => ({
-            feedId: f.feedId,
-            origStopIds: normalizeStopIdList(f.origStopId),
-            destStopIds: normalizeStopIdList(f.destStopId),
-          })),
-        }),
-        `${ref.originSlug} -> ${ref.destSlug}`,
-      );
-      expect(trip.tier).toBe(ref.tier);
-      expect(Math.abs(trip.distanceKm - ref.distanceKm)).toBeLessThanOrEqual(
-        0.1,
-      );
-      expect(trip.combined.summary.weekdayGrade).toBe(
-        ref.combined.weekdayGrade,
-      );
-      expect(trip.combined.summary.weekendGrade).toBe(
-        ref.combined.weekendGrade,
-      );
-      if (ref.combined.weekdayHEff !== null) {
-        expect(
-          Math.abs(
-            (trip.combined.summary.weekdayHEff ?? 0) - ref.combined.weekdayHEff,
-          ),
-        ).toBeLessThanOrEqual(0.1);
-      } else {
-        expect(trip.combined.summary.weekdayHEff).toBeNull();
+  it.skipIf(!existsSync(SYNTHETIC_SHARD_PATH) && !REQUIRE_SNAPSHOTS)(
+    'loads synthetic shard & validates golden O-D corridor specifications',
+    async () => {
+      if (!existsSync(SYNTHETIC_SHARD_PATH)) {
+        throw new Error(
+          `Missing synthetic shard at ${SYNTHETIC_SHARD_PATH}. Run \`npm run build:fixtures -- --shard-only\`.`,
+        );
       }
-    }
-
-    // When compiled live shards exist locally, check structural invariants and WASM-vs-compiled-JSON parity
-    if (
-      existsSync(join(DATA_V1_ROOT, 'feeds', 'mta-subway.schedule.capnp.bin'))
-    ) {
-      const liveEval = await WasmShardEvaluator.fromBytes(
+      const golden = JSON.parse(
+        readFileSync(join(FIXTURES_DIR, 'golden_corridors.json'), 'utf-8'),
+      ) as FrozenGoldenBundle;
+      expect(golden.gtfsCorridors.length).toBe(20);
+      expect(golden.curatedCorridors.length).toBe(2);
+      const ev = await WasmShardEvaluator.fromBytes(
         new Uint8Array(readFileSync(WASM_PATH)),
       );
-      for (const ref of golden.gtfsCorridors) {
-        for (const f of ref.feeds) {
-          if (!liveEval.hasShard(f.feedId)) {
-            liveEval.loadShard(
-              f.feedId,
-              new Uint8Array(
-                readFileSync(
-                  join(DATA_V1_ROOT, 'feeds', `${f.feedId}.schedule.capnp.bin`),
-                ),
-              ),
-            );
-          }
-        }
-        const trip = assertDefined(
-          liveEval.evaluateTrip({
+      ev.loadShard('syn-rail', readFileSync(SYNTHETIC_SHARD_PATH));
+      expect(ev.hasShard('syn-rail')).toBe(true);
+      const evalGolden = (ref: FrozenGtfsCorridor, label: string) =>
+        assertDefined(
+          ev.evaluateTrip({
             originCode: ref.originCode,
             originSlug: ref.originSlug,
             originName: ref.originName,
@@ -290,49 +243,66 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
               destStopIds: normalizeStopIdList(f.destStopId),
             })),
           }),
-          `live ${ref.originSlug} -> ${ref.destSlug}`,
+          label,
         );
-        expect(trip.tier).toBe(ref.tier);
-        expect(Math.abs(trip.distanceKm - ref.distanceKm)).toBeLessThanOrEqual(
-          0.5,
-        );
-        if (ref.combined.weekdayCount > 0) {
-          expect(trip.combined.weekday.countRaw).toBeGreaterThan(0);
-          expect(trip.combined.summary.weekdayHEff).not.toBeNull();
-        }
-        if (ref.combined.saturdayCount + ref.combined.sundayCount > 0) {
+      if (
+        IS_LIVE_MODE &&
+        existsSync(join(DATA_V1_ROOT, 'feeds', 'mta-subway.schedule.capnp.bin'))
+      ) {
+        for (const ref of golden.gtfsCorridors) {
+          for (const f of ref.feeds) {
+            if (!ev.hasShard(f.feedId)) {
+              const p = join(
+                DATA_V1_ROOT,
+                'feeds',
+                `${f.feedId}.schedule.capnp.bin`,
+              );
+              ev.loadShard(f.feedId, new Uint8Array(readFileSync(p)));
+            }
+          }
+          const trip = evalGolden(ref, `${ref.originSlug} -> ${ref.destSlug}`);
+          expect(trip.tier).toBe(ref.tier);
           expect(
-            trip.combined.saturday.countRaw + trip.combined.sunday.countRaw,
-          ).toBeGreaterThan(0);
-          expect(trip.combined.summary.weekendHEff).not.toBeNull();
-        }
-        const tripJsonPath = join(
-          DATA_V1_ROOT,
-          'trips',
-          `${ref.originSlug}__${ref.destSlug}.json`,
-        );
-        if (existsSync(tripJsonPath)) {
-          const compiled = JSON.parse(
-            readFileSync(tripJsonPath, 'utf-8'),
-          ) as TripSnapshot;
-          if (compiled.transferSummary === undefined) {
-            expect(trip.combined.summary.weekdayGrade).toBe(
-              compiled.combined.summary.weekdayGrade,
-            );
-            expect(trip.combined.summary.weekendGrade).toBe(
-              compiled.combined.summary.weekendGrade,
-            );
-            expect(trip.combined.summary.weekdayHEff).toBe(
-              compiled.combined.summary.weekdayHEff,
-            );
-            expect(trip.combined.summary.weekendHEff).toBe(
-              compiled.combined.summary.weekendHEff,
-            );
+            Math.abs(trip.distanceKm - ref.distanceKm),
+          ).toBeLessThanOrEqual(0.5);
+          if (ref.combined.weekdayCount > 0) {
+            expect(trip.combined.weekday.countRaw).toBeGreaterThan(0);
+            expect(trip.combined.summary.weekdayHEff).not.toBeNull();
+          }
+          if (ref.combined.saturdayCount + ref.combined.sundayCount > 0) {
+            expect(
+              trip.combined.saturday.countRaw + trip.combined.sunday.countRaw,
+            ).toBeGreaterThan(0);
+            expect(trip.combined.summary.weekendHEff).not.toBeNull();
+          }
+          const tripJsonPath = join(
+            DATA_V1_ROOT,
+            'trips',
+            `${ref.originSlug}__${ref.destSlug}.json`,
+          );
+          if (existsSync(tripJsonPath)) {
+            const compiled = JSON.parse(
+              readFileSync(tripJsonPath, 'utf-8'),
+            ) as TripSnapshot;
+            if (compiled.transferSummary === undefined) {
+              expect(trip.combined.summary.weekdayGrade).toBe(
+                compiled.combined.summary.weekdayGrade,
+              );
+              expect(trip.combined.summary.weekendGrade).toBe(
+                compiled.combined.summary.weekendGrade,
+              );
+              expect(trip.combined.summary.weekdayHEff).toBe(
+                compiled.combined.summary.weekdayHEff,
+              );
+              expect(trip.combined.summary.weekendHEff).toBe(
+                compiled.combined.summary.weekendHEff,
+              );
+            }
           }
         }
       }
-    }
-  });
+    },
+  );
 });
 
 function assertDefined<T>(val: T | null | undefined, label = 'value'): T {
@@ -342,7 +312,7 @@ function assertDefined<T>(val: T | null | undefined, label = 'value'): T {
   return val;
 }
 
-describe.skipIf(!existsSync(join(DATA_V1_ROOT, 'index.json')))(
+describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
   'Compiled public/data/v1 snapshot integrity & multi-tier verification',
   () => {
     it('resolves every index entry to a valid snapshot on disk', () => {

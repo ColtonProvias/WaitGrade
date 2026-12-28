@@ -36,5 +36,5 @@ verify-a11y:
 verify-visual:
     npm run test:visual
 
-pull-fixtures:
-    npm run pull:fixtures
+build-fixtures:
+    npm run build:fixtures

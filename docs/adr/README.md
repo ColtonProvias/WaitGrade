@@ -20,3 +20,4 @@ decision, write a superseding ADR rather than editing an accepted record.
 | 0013 | [Transfer realism, direct dominance, and reserved rail](0013-transfer-realism-direct-dominance-and-reserved-rail.md) | Accepted | 2026-12-22 |
 | 0014 | [Brand theme, notation, and grade-tile standard](0014-brand-theme-notation-and-grade-tile-standard.md) | Accepted | 2026-12-22 |
 | 0015 | [Anti-NIH, DRY, and drift guardrails](0015-anti-nih-and-drift-guardrails.md) | Accepted | 2026-12-25 |
+| 0016 | [Synthetic PR fixtures and zero-schedule Git policy](0016-synthetic-pr-fixtures-and-zero-schedule-git-policy.md) | Accepted | 2026-12-28 |

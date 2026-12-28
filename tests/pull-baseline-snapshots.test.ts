@@ -90,11 +90,9 @@ describe('pullBaselineSnapshots', () => {
         return 0;
       },
       existsSync: () => true,
-      log: () => {},
     });
     expect(result).toEqual({
       usedSource: 'r2',
-      seededRegistryFromFixture: false,
     });
     expect(calls).toEqual(['npm run pull:data -- --r2']);
   });
@@ -110,13 +108,12 @@ describe('pullBaselineSnapshots', () => {
           return 0;
         },
         existsSync: () => true,
-        log: () => {},
       }),
     ).toThrow(/--require-s3 specified but missing R2 S3/);
     expect(called).toBe(false);
   });
 
-  it('stops on first successful pull and skips fixture extraction when registry exists', () => {
+  it('stops on first successful pull when registry exists', () => {
     const calls: string[] = [];
     const result = pullBaselineSnapshots({
       dataUrl: 'https://waitgrade.org/data/v1',
@@ -129,12 +126,10 @@ describe('pullBaselineSnapshots', () => {
         return args.includes('--r2') ? 1 : 0;
       },
       existsSync: () => true,
-      log: () => {},
     });
 
     expect(result).toEqual({
       usedSource: 'https://waitgrade.org/data/v1',
-      seededRegistryFromFixture: false,
     });
     expect(calls).toEqual([
       'npm run pull:data -- --r2',
@@ -142,44 +137,29 @@ describe('pullBaselineSnapshots', () => {
     ]);
   });
 
-  it('creates snapshotDir and extracts registry.capnp.bin when still missing', () => {
+  it('fails loudly when registry.capnp.bin is still missing after pull attempts', () => {
     const calls: string[] = [];
-    const createdDirs: string[] = [];
-    const result = pullBaselineSnapshots({
-      snapshotDir: 'public/data/v1',
-      fixtureTarball: 'tests/fixtures/ci-snapshots.tar.gz',
-      env: {},
-      exec: (cmd, args) => {
-        calls.push([cmd, ...args].join(' '));
-        return cmd === 'tar' ? 0 : 1;
-      },
-      existsSync: () => false,
-      mkdirSync: (dir) => {
-        createdDirs.push(dir);
-      },
-      log: () => {},
-    });
-
-    expect(result).toEqual({
-      usedSource: undefined,
-      seededRegistryFromFixture: true,
-    });
-    expect(createdDirs).toEqual(['public/data/v1']);
-    expect(calls).toEqual([
-      'npm run pull:data',
-      'tar -xzf tests/fixtures/ci-snapshots.tar.gz -C public/data/v1 registry.capnp.bin',
-    ]);
+    expect(() =>
+      pullBaselineSnapshots({
+        snapshotDir: 'public/data/v1',
+        env: {},
+        exec: (cmd, args) => {
+          calls.push([cmd, ...args].join(' '));
+          return 0;
+        },
+        existsSync: () => false,
+      }),
+    ).toThrow(/Missing public\/data\/v1\/registry\.capnp\.bin/);
+    expect(calls).toEqual(['npm run pull:data']);
   });
 
-  it('throws when fixture extraction fails', () => {
+  it('fails loudly when all pulls fail and registry.capnp.bin is absent', () => {
     expect(() =>
       pullBaselineSnapshots({
         env: {},
         exec: () => 2,
         existsSync: () => false,
-        mkdirSync: () => {},
-        log: () => {},
       }),
-    ).toThrow(/Failed to extract registry\.capnp\.bin/);
+    ).toThrow(/no source succeeded/);
   });
 });

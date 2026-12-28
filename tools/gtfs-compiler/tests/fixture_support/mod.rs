@@ -183,3 +183,63 @@ pub fn assert_single_line_parity(
         assert_eq!(single.agency_entity_id, *agency_eid);
     }
 }
+
+#[allow(dead_code)]
+fn resolve_cue_binary() -> std::path::PathBuf {
+    std::env::var_os("PATH")
+        .and_then(|p| {
+            std::env::split_paths(&p)
+                .map(|d| d.join("cue"))
+                .find(|c| c.is_file())
+        })
+        .or_else(|| {
+            let local = std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/bin/cue");
+            local.is_file().then_some(local)
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("cue"))
+}
+
+#[allow(dead_code)]
+pub fn export_cue_config(root: &Path) -> gtfs_compiler::config::LoadedDataConfig {
+    let from_env = ["WAITGRADE_CONFIG_JSON", "WAITGRADE_EXPORTED_CONFIG"]
+        .into_iter()
+        .find_map(|k| {
+            std::env::var(k)
+                .ok()
+                .map(|v| (k, v.trim().to_string()))
+                .filter(|(_, v)| !v.is_empty())
+        });
+    if let Some((var, val)) = from_env {
+        let p = Path::new(&val);
+        let resolved = if p.exists() {
+            p.to_path_buf()
+        } else {
+            std::env::var("TEST_SRCDIR")
+                .map(|s| Path::new(&s).join("_main").join(p))
+                .unwrap_or_else(|_| root.join(p))
+        };
+        let raw = std::fs::read(&resolved)
+            .unwrap_or_else(|e| panic!("failed reading {var} {}: {e}", resolved.display()));
+        return serde_json::from_slice(&raw)
+            .unwrap_or_else(|e| panic!("failed parsing {var}: {e}"));
+    }
+    let cue = resolve_cue_binary();
+    let out = std::process::Command::new(&cue)
+        .args([
+            "export",
+            "./config",
+            "-e",
+            "exportedConfig",
+            "--out",
+            "json",
+        ])
+        .current_dir(root)
+        .output()
+        .unwrap_or_else(|e| panic!("failed running {} export: {e}", cue.display()));
+    assert!(
+        out.status.success(),
+        "cue export failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).expect("failed parsing exported CUE config")
+}
