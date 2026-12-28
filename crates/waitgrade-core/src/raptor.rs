@@ -818,10 +818,10 @@ fn evaluate_multihop_day(
                                                 + progressive_hop_penalty_tenths(xfers_rem);
                                             let wait_after_walk_m =
                                                 (wait_t - walk_t).max(0) as f64 / 10.0;
-                                            let h_next = target_list
-                                                .get(start_idx + off_i + 1)
-                                                .map(|n| (n.dep_t - oref.dep_t) as f64 / 10.0)
-                                                .filter(|&g| g > 0.0);
+                                            let h_next = target_list[start_idx + off_i + 1..]
+                                                .iter()
+                                                .find(|n| n.dep_t > oref.dep_t)
+                                                .map(|n| (n.dep_t - oref.dep_t) as f64 / 10.0);
                                             base_t
                                                 + missed_connection_risk_tenths(
                                                     wait_after_walk_m,
