@@ -977,7 +977,7 @@ fn evaluate_multihop_day(
 
     for round_offers in offers_by_round.iter().take(max_transfers) {
         for &(o_node, we_idx, ref we) in orig_access_walks {
-            let access_pen_t = if disable_transfer_penalty {
+            let base_access_pen_t = if disable_transfer_penalty {
                 0
             } else {
                 let from_sh = shards[nodes[o_node].shard_idx].shard;
@@ -997,17 +997,23 @@ fn evaluate_multihop_day(
                 .shard
                 .effective_tz_offset_min() as f64;
             let same_tz = (target_tz - orig_tz_min).abs() < 0.5;
-            let acc_step = Some(TransferStepInfo {
-                at_stop_node: o_node as u32,
-                to_stop_node: we.target as u32,
-                walk_min: we.walk_min,
-                kind: we.kind,
-                wait_tenths: 0,
-                penalty_tenths: access_pen_t,
-                walk_edge_idx: we_idx,
-            });
             let ready_offset_t = (we.walk_min as i32) * 10;
             for oref in &round_offers[we.target] {
+                let off = &arena[oref.offer_id as usize];
+                let access_pen_t = if disable_transfer_penalty {
+                    0
+                } else {
+                    base_access_pen_t + progressive_hop_penalty_tenths(off.transfers_rem + 1)
+                };
+                let acc_step = Some(TransferStepInfo {
+                    at_stop_node: o_node as u32,
+                    to_stop_node: we.target as u32,
+                    walk_min: we.walk_min,
+                    kind: we.kind,
+                    wait_tenths: 0,
+                    penalty_tenths: access_pen_t,
+                    walk_edge_idx: we_idx,
+                });
                 push_candidate(
                     oref,
                     same_tz,
