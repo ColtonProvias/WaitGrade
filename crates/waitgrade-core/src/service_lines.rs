@@ -2,6 +2,8 @@
 //! Agency branding/color tables live in GTFS `routes.txt` and CUE feed configs, persisted into
 //! Cap'n Proto `RouteRecord` during compilation rather than hardcoded here.
 
+use std::collections::{HashMap, HashSet};
+
 /// Default WaitGrade transit pill background color when GTFS `route_color` and CUE defaults are absent.
 pub const DEFAULT_ROUTE_COLOR: &str = "#005EA5";
 /// Default dark ink token paired with light route pills.
@@ -235,6 +237,203 @@ pub fn sanitize_service_id_key(s: &str) -> String {
     } else {
         trimmed.to_string()
     }
+}
+
+fn normalize_tier_label_part(raw: &str) -> String {
+    raw.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Canonical grouping key and slug seed for single-feed auto-tier deduplication.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoTierKey {
+    pub bucket_key: String,
+    pub slug_base: String,
+    pub has_explicit_slug: bool,
+}
+
+/// Computes the deduplication bucket key and slug seed for a single-feed auto-tier card
+/// without altering `norm.key` for other callers.
+pub fn auto_tier_grouping_key(
+    route_id: &str,
+    service_key: &str,
+    norm: &NormalizedFeedService,
+) -> AutoTierKey {
+    let short_norm = normalize_tier_label_part(&norm.short_name);
+    let long_norm = norm
+        .long_name
+        .as_deref()
+        .map(normalize_tier_label_part)
+        .filter(|ln| !ln.is_empty() && ln != &short_norm)
+        .unwrap_or_default();
+    let bucket_key = format!("{short_norm}\0{long_norm}");
+    let trimmed_rid = route_id.trim();
+    let trimmed_skey = service_key.trim();
+    let has_explicit_slug =
+        !trimmed_skey.is_empty() && !trimmed_skey.eq_ignore_ascii_case(trimmed_rid);
+    let slug_base = if has_explicit_slug {
+        trimmed_skey.to_string()
+    } else if !norm.short_name.trim().is_empty() {
+        norm.short_name.trim().to_string()
+    } else {
+        norm.key.clone()
+    };
+    AutoTierKey {
+        bucket_key,
+        slug_base,
+        has_explicit_slug,
+    }
+}
+
+/// Allocates a unique `svc-*` slug for an auto-tier card, disambiguating shared base slugs
+/// with `long_name` first and then a numeric suffix (`-2`, `-3`, ...).
+pub fn allocate_auto_tier_slug(
+    slug_base: &str,
+    long_name: Option<&str>,
+    short_name: &str,
+    base_slug_counts: &HashMap<String, usize>,
+    used: &mut HashSet<String>,
+) -> String {
+    let base = format!(
+        "svc-{}",
+        crate::shard_eval::sanitize_lower_alnum_dash(slug_base)
+    );
+    let mut preferred = base.clone();
+    if base_slug_counts.get(&base).copied().unwrap_or(0) > 1 {
+        if let Some(ln) = long_name {
+            let ln_norm = normalize_tier_label_part(ln);
+            if !ln_norm.is_empty() && ln_norm != normalize_tier_label_part(short_name) {
+                preferred = format!(
+                    "{base}-{}",
+                    crate::shard_eval::sanitize_lower_alnum_dash(ln)
+                );
+            }
+        }
+    }
+    if used.insert(preferred.clone()) {
+        return preferred;
+    }
+    let mut n = 2usize;
+    loop {
+        let next = format!("{preferred}-{n}");
+        if used.insert(next.clone()) {
+            return next;
+        }
+        n += 1;
+    }
+}
+
+/// Groups single-feed direct itineraries by [`AutoTierKey::bucket_key`], preserves explicit
+/// branded slugs and lowest `sort_rank` across merged routes, and emits up to 8 deduplicated
+/// auto-tier cards.
+pub(crate) fn build_single_feed_auto_tiers(
+    shard_name: &str,
+    weekday: &[crate::types::Itinerary],
+    saturday: &[crate::types::Itinerary],
+    sunday: &[crate::types::Itinerary],
+    mut resolve_route: impl FnMut(u32) -> (NormalizedFeedService, AutoTierKey),
+    mut score_fn: impl FnMut(
+        &[crate::types::Itinerary],
+        &[crate::types::Itinerary],
+        &[crate::types::Itinerary],
+    ) -> (crate::types::ServiceTierEvaluation, usize),
+) -> Vec<crate::types::ServiceTierEvaluation> {
+    struct SvcAcc {
+        norm: NormalizedFeedService,
+        bucket_key: String,
+        slug_base: String,
+        has_explicit_slug: bool,
+        weekday: Vec<crate::types::Itinerary>,
+        saturday: Vec<crate::types::Itinerary>,
+        sunday: Vec<crate::types::Itinerary>,
+    }
+    let mut svc_buckets = indexmap::IndexMap::<String, SvcAcc>::new();
+    let mut norm_cache = HashMap::<u32, (NormalizedFeedService, AutoTierKey)>::new();
+    let mut collect_day = |dk: u8, itins: &[crate::types::Itinerary]| {
+        for it in itins {
+            let Some(r_idx) = it.route_idx else { continue };
+            let (norm, tk) = norm_cache
+                .entry(r_idx)
+                .or_insert_with(|| resolve_route(r_idx))
+                .clone();
+            let acc = svc_buckets
+                .entry(tk.bucket_key.clone())
+                .and_modify(|a| {
+                    a.norm.sort_rank = a.norm.sort_rank.min(norm.sort_rank);
+                    if !a.has_explicit_slug && tk.has_explicit_slug {
+                        a.slug_base = tk.slug_base.clone();
+                        a.has_explicit_slug = true;
+                    }
+                })
+                .or_insert_with(|| SvcAcc {
+                    norm,
+                    bucket_key: tk.bucket_key,
+                    slug_base: tk.slug_base,
+                    has_explicit_slug: tk.has_explicit_slug,
+                    weekday: Vec::new(),
+                    saturday: Vec::new(),
+                    sunday: Vec::new(),
+                });
+            match dk {
+                0 => acc.weekday.push(it.clone()),
+                1 => acc.saturday.push(it.clone()),
+                _ => acc.sunday.push(it.clone()),
+            }
+        }
+    };
+    collect_day(0, weekday);
+    collect_day(1, saturday);
+    collect_day(2, sunday);
+    let mut candidates: Vec<SvcAcc> = svc_buckets
+        .into_values()
+        .filter(|b| b.weekday.len() + b.saturday.len() + b.sunday.len() > 0)
+        .collect();
+    if candidates.len() < 2 {
+        return Vec::new();
+    }
+    candidates.sort_by(|a, b| {
+        b.weekday
+            .len()
+            .cmp(&a.weekday.len())
+            .then_with(|| a.norm.sort_rank.cmp(&b.norm.sort_rank))
+            .then_with(|| crate::shard_eval::js_locale_cmp(&a.norm.short_name, &b.norm.short_name))
+            .then_with(|| crate::shard_eval::js_locale_cmp(&a.bucket_key, &b.bucket_key))
+    });
+    let selected: Vec<SvcAcc> = candidates.into_iter().take(8).collect();
+    let mut base_slug_counts = HashMap::<String, usize>::new();
+    for b in &selected {
+        let base = format!(
+            "svc-{}",
+            crate::shard_eval::sanitize_lower_alnum_dash(&b.slug_base)
+        );
+        *base_slug_counts.entry(base).or_insert(0) += 1;
+    }
+    let mut used_slugs = HashSet::<String>::new();
+    let mut out = Vec::new();
+    for b in selected {
+        let (mut ev, total) = score_fn(&b.weekday, &b.saturday, &b.sunday);
+        if total == 0 {
+            continue;
+        }
+        ev.slug = allocate_auto_tier_slug(
+            &b.slug_base,
+            b.norm.long_name.as_deref(),
+            &b.norm.short_name,
+            &base_slug_counts,
+            &mut used_slugs,
+        );
+        ev.tagline = match &b.norm.long_name {
+            Some(ln) if ln != &b.norm.short_name => format!("{shard_name} · {ln}"),
+            _ => format!("{shard_name} · direct service"),
+        };
+        ev.name = b.norm.short_name;
+        out.push(ev);
+    }
+    out
 }
 
 #[cfg(test)]
