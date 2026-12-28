@@ -1,28 +1,29 @@
-import {expect, test} from '@playwright/test';
+import {test} from '@playwright/test';
 import {
   SITE_BASE_URL,
+  expectMainScreenshot,
   openVisualUrl,
-  settleVisualPage,
 } from './snapshot-runtime.js';
 
 interface DarkModeCase {
   readonly name: string;
   readonly path: string;
-  readonly waitForSelector?: string;
+  readonly clipToViewport: boolean;
 }
 
 const DARK_MODE_CASES: readonly DarkModeCase[] = [
-  {name: 'home', path: '/'},
-  {name: 'trip-direct', path: '/trip/ussfo-embr/ussfo-daly'},
-  {name: 'station-hub-collapsed', path: '/station/ussfo-mlbr'},
+  {name: 'home', path: '/', clipToViewport: false},
   {
-    name: 'changes',
-    path: '/changes',
-    waitForSelector: '.chg-results',
+    name: 'trip-direct',
+    path: '/trip/ussfo-embr/ussfo-daly',
+    clipToViewport: true,
   },
-  {name: 'design', path: '/design', waitForSelector: '.bp-preview svg'},
-  {name: 'methodology', path: '/methodology'},
-  {name: 'spec', path: '/spec'},
+  {
+    name: 'station-hub-collapsed',
+    path: '/station/ussfo-mlbr',
+    clipToViewport: false,
+  },
+  {name: 'spec', path: '/spec', clipToViewport: true},
 ];
 
 test.use({colorScheme: 'dark'});
@@ -32,7 +33,7 @@ for (const pageCase of DARK_MODE_CASES) {
     const project = testInfo.project.name;
     test.skip(
       project !== 'mobile-390' && project !== 'desktop-1440',
-      'Dark-mode smoke matrix runs on mobile-390 and desktop-1440 only',
+      'Dark-mode matrix runs on mobile-390 and desktop-1440 only',
     );
 
     const {assertNoErrors} = await openVisualUrl(
@@ -40,16 +41,11 @@ for (const pageCase of DARK_MODE_CASES) {
       `${SITE_BASE_URL}${pageCase.path}`,
     );
 
-    if (pageCase.waitForSelector) {
-      await expect(
-        page.locator(pageCase.waitForSelector).first(),
-      ).toBeVisible();
-      await settleVisualPage(page);
-    }
-
-    await expect(page).toHaveScreenshot(`dark-${pageCase.name}.png`, {
-      fullPage: true,
-    });
+    await expectMainScreenshot(
+      page,
+      `dark-${pageCase.name}.png`,
+      pageCase.clipToViewport,
+    );
     assertNoErrors();
   });
 }

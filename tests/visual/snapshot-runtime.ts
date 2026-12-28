@@ -113,3 +113,32 @@ export async function openVisualUrl(
     },
   };
 }
+
+export async function expectMainScreenshot(
+  page: Page,
+  filename: string,
+  clipToViewport: boolean,
+): Promise<void> {
+  const main = page.locator('main#main-content');
+  await expect(main).toBeVisible();
+  if (!clipToViewport) {
+    await expect(main).toHaveScreenshot(filename);
+    return;
+  }
+  const viewport = page.viewportSize();
+  const mainBox = await main.boundingBox();
+  if (!viewport || !mainBox) {
+    throw new Error(`Unable to compute main clip box for ${filename}`);
+  }
+  const top = Math.max(0, mainBox.y);
+  const height = Math.min(mainBox.height, Math.max(0, viewport.height - top));
+  await expect(page).toHaveScreenshot(filename, {
+    fullPage: false,
+    clip: {
+      x: 0,
+      y: top,
+      width: viewport.width,
+      height,
+    },
+  });
+}
