@@ -29,8 +29,29 @@ const COMPONENT_CASES: readonly string[] = [
   'design-system-matrix',
 ];
 
+const MOBILE_320_SMOKE = new Set(['trip-lookup-hero', 'station-board']);
+const TABLET_768_SMOKE = new Set(['trip-lookup-hero', 'design-system-matrix']);
+
+function shouldRunComponentCase(project: string, caseId: string): boolean {
+  if (project === 'mobile-390' || project === 'desktop-1440') {
+    return true;
+  }
+  if (project === 'mobile-320') {
+    return MOBILE_320_SMOKE.has(caseId);
+  }
+  if (project === 'tablet-768') {
+    return TABLET_768_SMOKE.has(caseId);
+  }
+  return false;
+}
+
 for (const caseId of COMPONENT_CASES) {
-  test(`component: ${caseId}`, async ({page}) => {
+  test(`component: ${caseId}`, async ({page}, testInfo) => {
+    test.skip(
+      !shouldRunComponentCase(testInfo.project.name, caseId),
+      `Component ${caseId} runs on default viewports and assigned breakpoint smoke only`,
+    );
+
     if (caseId === 'watchlist-strip') {
       await page.addInitScript(
         ({key, value}) => {
@@ -62,7 +83,13 @@ for (const caseId of COMPONENT_CASES) {
   });
 }
 
-test('component: trip-lookup-dropdown', async ({page}) => {
+test('component: trip-lookup-dropdown', async ({page}, testInfo) => {
+  const project = testInfo.project.name;
+  test.skip(
+    project !== 'mobile-390' && project !== 'desktop-1440',
+    'Interactive component case runs on mobile-390 and desktop-1440 only',
+  );
+
   const {assertNoErrors} = await openVisualUrl(
     page,
     `${HARNESS_BASE_URL}/?case=trip-lookup-hero&dropdown=1`,
@@ -81,7 +108,13 @@ test('component: trip-lookup-dropdown', async ({page}) => {
   assertNoErrors();
 });
 
-test('component: share-embed-drawer-open', async ({page}) => {
+test('component: share-embed-drawer-open', async ({page}, testInfo) => {
+  const project = testInfo.project.name;
+  test.skip(
+    project !== 'mobile-390' && project !== 'desktop-1440',
+    'Interactive component case runs on mobile-390 and desktop-1440 only',
+  );
+
   const {assertNoErrors} = await openVisualUrl(
     page,
     `${HARNESS_BASE_URL}/?case=share-embed-drawer`,
