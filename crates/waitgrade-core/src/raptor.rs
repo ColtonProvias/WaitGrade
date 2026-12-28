@@ -24,9 +24,8 @@ use crate::transfer_policy::{
     ServiceClass, TransferEdgePenaltyInput,
 };
 use crate::types::{
-    DefaultServiceClass, DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode,
-    OdDayEvaluation, ServiceDates, ServiceTierEvaluation, SourceKind, TransferKind,
-    TransferSummary, TripSnapshot,
+    DistanceTier, Itinerary, JourneyLeg, JourneyTransfer, ModeCode, OdDayEvaluation, ServiceDates,
+    ServiceTierEvaluation, SourceKind, TransferKind, TransferSummary, TripSnapshot,
 };
 
 pub struct MultihopEndpoint<'a> {
@@ -72,7 +71,6 @@ struct PatMeta {
 pub(crate) struct ShardPrecomp<'a> {
     pub(crate) shard: &'a LoadedShard,
     pub(crate) node_offset: usize,
-    route_classes: Vec<ServiceClass>,
     route_modes: Vec<ModeCode>,
 }
 
@@ -176,97 +174,23 @@ fn count_route_dir_wd_departures(
 }
 
 fn precompute_shard(shard: &LoadedShard, node_offset: usize) -> ShardPrecomp<'_> {
-    let (route_classes, route_modes) = shard.with_view(|view| {
+    let route_modes = shard.with_view(|view| {
         let num_routes = view.num_routes();
-        let default_cls = shard.default_service_class;
         let mut modes = Vec::with_capacity(num_routes);
-        let mut needs_span = default_cls == DefaultServiceClass::Intercity;
         for r_idx in 0..num_routes {
             let mode = view
                 .route(r_idx as u32)
                 .get_mode()
                 .map(ModeCode::from_capnp)
                 .unwrap_or(shard.default_mode);
-            if default_cls == DefaultServiceClass::Auto && mode == ModeCode::Hsr {
-                needs_span = true;
-            }
             modes.push(mode);
         }
-
-        let mut max_span_by_route = if needs_span {
-            vec![0_i32; num_routes]
-        } else {
-            Vec::new()
-        };
-        if needs_span {
-            for dk in [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday] {
-                let n = view.day_len(dk);
-                for i in 0..n {
-                    let tr = view.day_trip(dk, i);
-                    let r_idx = tr.get_route_idx() as usize;
-                    if max_span_by_route[r_idx] >= 3600 {
-                        continue;
-                    }
-                    let p_idx = tr.get_pattern_idx() as usize;
-                    let pat_len = view.pattern_len(p_idx);
-                    if pat_len < 2 {
-                        continue;
-                    }
-                    let dep_off = tr.get_dep_offset_idx();
-                    let raw_arr = tr.get_arr_offset_idx();
-                    let arr_off = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
-                        dep_off
-                    } else {
-                        raw_arr
-                    };
-                    let span =
-                        view.offset_tenths(arr_off, pat_len - 1) - view.offset_tenths(dep_off, 0);
-                    if span > max_span_by_route[r_idx] {
-                        max_span_by_route[r_idx] = span;
-                    }
-                }
-            }
-        }
-
-        let mut classes = Vec::with_capacity(num_routes);
-        for (r_idx, &mode) in modes.iter().enumerate() {
-            let span_t = max_span_by_route.get(r_idx).copied().unwrap_or(0);
-            let cls = match default_cls {
-                DefaultServiceClass::Urban => ServiceClass::Urban,
-                DefaultServiceClass::Regional => ServiceClass::Regional,
-                DefaultServiceClass::Intercity => {
-                    if span_t >= 3600 {
-                        ServiceClass::LongDistance
-                    } else {
-                        ServiceClass::InterCity
-                    }
-                }
-                DefaultServiceClass::LongDistance => ServiceClass::LongDistance,
-                DefaultServiceClass::Auto => match mode {
-                    ModeCode::Metro
-                    | ModeCode::Lrt
-                    | ModeCode::Brt
-                    | ModeCode::Bus
-                    | ModeCode::Ferry => ServiceClass::Urban,
-                    ModeCode::Hsr => {
-                        if span_t >= 3600 {
-                            ServiceClass::LongDistance
-                        } else {
-                            ServiceClass::InterCity
-                        }
-                    }
-                    ModeCode::Rail => ServiceClass::Regional,
-                },
-            };
-            classes.push(cls);
-        }
-        (classes, modes)
+        modes
     });
 
     ShardPrecomp {
         shard,
         node_offset,
-        route_classes,
         route_modes,
     }
 }
@@ -336,7 +260,7 @@ fn evaluate_multihop_day(
                         trip_uid,
                         day_shift,
                         route_idx: r_idx,
-                        service_class: sp.route_classes[r_idx as usize],
+                        service_class: sp.shard.derived.route_service_classes[r_idx as usize],
                         dep_off_idx,
                         arr_off_idx,
                         t0_utc_t,
@@ -566,7 +490,7 @@ fn evaluate_multihop_day(
         .max(300);
     let max_slack_t = shards
         .iter()
-        .flat_map(|s| s.route_classes.iter())
+        .flat_map(|s| s.shard.derived.route_service_classes.iter())
         .map(|c| js_round(c.max_slack_min() * 10.0) as i32)
         .max()
         .unwrap_or(100);

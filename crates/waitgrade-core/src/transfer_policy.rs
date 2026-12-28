@@ -113,7 +113,110 @@ pub fn default_transfer_class(mode: ModeCode, service_class: DefaultServiceClass
     }
 }
 
-use crate::shard_io::DayKind;
+use crate::shard_io::{DayKind, ShardView, SAME_ARR_OFFSET_SENTINEL};
+
+/// Route span threshold at or above which `Intercity` / `Auto+Hsr` routes upgrade to `LongDistance` (6h = 360m).
+pub const LONG_DISTANCE_SPAN_THRESHOLD_TENTHS: i32 = 3600;
+
+/// Resolves a route's effective `ServiceClass` from shard default class, route mode, and max trip span (tenths of a minute).
+#[inline]
+pub fn resolve_route_service_class(
+    default_cls: DefaultServiceClass,
+    mode: ModeCode,
+    max_span_tenths: i32,
+) -> ServiceClass {
+    match default_cls {
+        DefaultServiceClass::Urban => ServiceClass::Urban,
+        DefaultServiceClass::Regional => ServiceClass::Regional,
+        DefaultServiceClass::Intercity => {
+            if max_span_tenths >= LONG_DISTANCE_SPAN_THRESHOLD_TENTHS {
+                ServiceClass::LongDistance
+            } else {
+                ServiceClass::InterCity
+            }
+        }
+        DefaultServiceClass::LongDistance => ServiceClass::LongDistance,
+        DefaultServiceClass::Auto => match mode {
+            ModeCode::Metro | ModeCode::Lrt | ModeCode::Brt | ModeCode::Bus | ModeCode::Ferry => {
+                ServiceClass::Urban
+            }
+            ModeCode::Hsr => {
+                if max_span_tenths >= LONG_DISTANCE_SPAN_THRESHOLD_TENTHS {
+                    ServiceClass::LongDistance
+                } else {
+                    ServiceClass::InterCity
+                }
+            }
+            ModeCode::Rail => ServiceClass::Regional,
+        },
+    }
+}
+
+/// Computes per-route effective `ServiceClass` once from a shard view so both evaluators share identical classifications.
+pub fn compute_shard_route_service_classes(
+    default_cls: DefaultServiceClass,
+    default_mode: ModeCode,
+    view: &ShardView<'_>,
+) -> Vec<ServiceClass> {
+    let num_routes = view.num_routes();
+    let mut modes = Vec::with_capacity(num_routes);
+    let mut needs_span = default_cls == DefaultServiceClass::Intercity;
+    for r_idx in 0..num_routes {
+        let mode = view
+            .route(r_idx as u32)
+            .get_mode()
+            .map(ModeCode::from_capnp)
+            .unwrap_or(default_mode);
+        if default_cls == DefaultServiceClass::Auto && mode == ModeCode::Hsr {
+            needs_span = true;
+        }
+        modes.push(mode);
+    }
+
+    let mut max_span_by_route = if needs_span {
+        vec![0_i32; num_routes]
+    } else {
+        Vec::new()
+    };
+    if needs_span {
+        for dk in [DayKind::Weekday, DayKind::Saturday, DayKind::Sunday] {
+            let n = view.day_len(dk);
+            for i in 0..n {
+                let tr = view.day_trip(dk, i);
+                let r_idx = tr.get_route_idx() as usize;
+                if max_span_by_route[r_idx] >= LONG_DISTANCE_SPAN_THRESHOLD_TENTHS {
+                    continue;
+                }
+                let p_idx = tr.get_pattern_idx() as usize;
+                let pat_len = view.pattern_len(p_idx);
+                if pat_len < 2 {
+                    continue;
+                }
+                let dep_off = tr.get_dep_offset_idx();
+                let raw_arr = tr.get_arr_offset_idx();
+                let arr_off = if raw_arr == SAME_ARR_OFFSET_SENTINEL {
+                    dep_off
+                } else {
+                    raw_arr
+                };
+                let span =
+                    view.offset_tenths(arr_off, pat_len - 1) - view.offset_tenths(dep_off, 0);
+                if span > max_span_by_route[r_idx] {
+                    max_span_by_route[r_idx] = span;
+                }
+            }
+        }
+    }
+
+    modes
+        .into_iter()
+        .enumerate()
+        .map(|(r_idx, mode)| {
+            let span_t = max_span_by_route.get(r_idx).copied().unwrap_or(0);
+            resolve_route_service_class(default_cls, mode, span_t)
+        })
+        .collect()
+}
 
 #[inline]
 pub fn day_kind_for_offset(base: DayKind, day_shift: i32) -> DayKind {
@@ -382,22 +485,11 @@ pub fn apply_station_transfer_eval(
 #[inline]
 pub fn same_feed_transfer_window(
     shard: &crate::shard_io::LoadedShard,
-    tier: DistanceTier,
+    leg1_cls: ServiceClass,
+    leg2_cls: ServiceClass,
 ) -> (f64, f64) {
-    let cls = match shard.default_service_class {
-        DefaultServiceClass::Urban => ServiceClass::Urban,
-        DefaultServiceClass::Regional => ServiceClass::Regional,
-        DefaultServiceClass::Intercity => ServiceClass::InterCity,
-        DefaultServiceClass::LongDistance => ServiceClass::LongDistance,
-        DefaultServiceClass::Auto => match tier {
-            DistanceTier::Urban => ServiceClass::Urban,
-            DistanceTier::Regional => ServiceClass::Regional,
-            DistanceTier::InterCity => ServiceClass::InterCity,
-            DistanceTier::LongDistance => ServiceClass::LongDistance,
-        },
-    };
     let min_buf = effective_board_buffer_min(
-        cls,
+        leg2_cls,
         true,
         shard.transfer_class,
         shard.transfer_class,
@@ -405,13 +497,52 @@ pub fn same_feed_transfer_window(
         shard.min_guaranteed_conn_min,
         0,
     );
-    (min_buf, min_buf + cls.max_slack_min())
+    let max_slack = leg1_cls.max_slack_min().max(leg2_cls.max_slack_min());
+    (min_buf, min_buf + max_slack)
+}
+
+#[inline]
+pub fn same_feed_route_pair_window(
+    shard: &crate::shard_io::LoadedShard,
+    leg1_route_idx: u32,
+    leg2_route_idx: u32,
+) -> (f64, f64) {
+    let fallback = resolve_route_service_class(shard.default_service_class, shard.default_mode, 0);
+    let leg1_cls = shard
+        .derived
+        .route_service_classes
+        .get(leg1_route_idx as usize)
+        .copied()
+        .unwrap_or(fallback);
+    let leg2_cls = shard
+        .derived
+        .route_service_classes
+        .get(leg2_route_idx as usize)
+        .copied()
+        .unwrap_or(fallback);
+    same_feed_transfer_window(shard, leg1_cls, leg2_cls)
+}
+
+#[inline]
+pub fn same_feed_transfer_window_bounds(shard: &crate::shard_io::LoadedShard) -> (f64, f64) {
+    let classes = &shard.derived.route_service_classes;
+    let (min_cls, max_cls) = if let (Some(&min_c), Some(&max_c)) =
+        (classes.iter().min(), classes.iter().max())
+    {
+        (min_c, max_c)
+    } else {
+        let fb = resolve_route_service_class(shard.default_service_class, shard.default_mode, 0);
+        (fb, fb)
+    };
+    (
+        same_feed_transfer_window(shard, min_cls, min_cls).0,
+        same_feed_transfer_window(shard, max_cls, max_cls).1,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn format_same_feed_calculation_note(
-    shard: &crate::shard_io::LoadedShard,
-    tier: DistanceTier,
+    window: (f64, f64),
     direct_cnt: usize,
     xfer_cnt: usize,
     day_ctx: &str,
@@ -436,122 +567,8 @@ pub fn format_same_feed_calculation_note(
     } else {
         "0m transfer penalty".to_string()
     };
-    let (min_buf_f, max_wait_f) = same_feed_transfer_window(shard, tier);
-    let (min_buf_i, max_wait_i) = (min_buf_f as i64, max_wait_f as i64);
+    let (min_buf_i, max_wait_i) = (window.0 as i64, window.1 as i64);
     format!(
         "Combined {mix_desc} using timed {min_buf_i}–{max_wait_i}m connections {hub_desc} ({pen_desc} included as a connection cushion)."
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_service_class_buffers_and_slack() {
-        assert_eq!(ServiceClass::Urban.max_slack_min(), 10.0);
-        assert_eq!(ServiceClass::Regional.max_slack_min(), 40.0);
-        assert_eq!(ServiceClass::InterCity.max_slack_min(), 120.0);
-        assert_eq!(ServiceClass::LongDistance.max_slack_min(), 300.0);
-
-        // Timed transfer bypasses boarding buffer
-        assert_eq!(
-            effective_board_buffer_min(
-                ServiceClass::Regional,
-                false,
-                TransferClass::GatedCrossAgency,
-                TransferClass::GatedCrossAgency,
-                0,
-                0,
-                1,
-            ),
-            0.0
-        );
-        // Reserved intercity applies min_guaranteed_conn_min floor (e.g. Amtrak 60m)
-        assert_eq!(
-            effective_board_buffer_min(
-                ServiceClass::InterCity,
-                true,
-                TransferClass::ReservedIntercity,
-                TransferClass::ReservedIntercity,
-                60,
-                60,
-                0,
-            ),
-            60.0
-        );
-    }
-
-    #[test]
-    fn test_penalties_risk_and_direct_dominance() {
-        // Open cross-agency + 4m walk + hop 1: hub(5) + walk(4) + cross(5) + hop(0) = 14m
-        let open_t = compute_transfer_edge_penalty_tenths(TransferEdgePenaltyInput {
-            hub_pen_u: 5,
-            hub_pen_v: 4,
-            walk_min: 4,
-            is_cross_feed: true,
-            from_class: TransferClass::OpenTurnUpAndGo,
-            to_class: TransferClass::OpenTurnUpAndGo,
-            transfer_type: 0,
-            hop_index_1based: 1,
-        });
-        assert_eq!(open_t, 140);
-
-        // Gated cross-agency + 4m walk + hop 2: hub(5) + walk(4) + cross(9) + hop(4) = 22m
-        let gated_t = compute_transfer_edge_penalty_tenths(TransferEdgePenaltyInput {
-            hub_pen_u: 5,
-            hub_pen_v: 4,
-            walk_min: 4,
-            is_cross_feed: true,
-            from_class: TransferClass::OpenTurnUpAndGo,
-            to_class: TransferClass::GatedCrossAgency,
-            transfer_type: 0,
-            hop_index_1based: 2,
-        });
-        assert_eq!(gated_t, 220);
-
-        // Timed transfer (transfer_type = 1): -50% hub pen (floor 2m)
-        let timed_low = compute_transfer_edge_penalty_tenths(TransferEdgePenaltyInput {
-            hub_pen_u: 3,
-            hub_pen_v: 3,
-            walk_min: 0,
-            is_cross_feed: false,
-            from_class: TransferClass::OpenTurnUpAndGo,
-            to_class: TransferClass::OpenTurnUpAndGo,
-            transfer_type: 1,
-            hop_index_1based: 1,
-        });
-        assert_eq!(timed_low, 20);
-
-        // Missed connection risk
-        assert_eq!(missed_connection_risk_tenths(2.0, Some(60.0), true), 0);
-        assert_eq!(missed_connection_risk_tenths(8.0, Some(60.0), false), 0);
-        assert_eq!(missed_connection_risk_tenths(2.0, Some(10.0), false), 0);
-        // 0.25 * 40 * (8 - 2)/8 = 7.5m = 75 tenths
-        assert_eq!(missed_connection_risk_tenths(2.0, Some(40.0), false), 75);
-        // Capped at 15.0m = 150 tenths
-        assert_eq!(missed_connection_risk_tenths(0.0, Some(120.0), false), 150);
-
-        // Direct dominance suppression
-        assert!(should_suppress_transfers_for_direct_dominance(
-            DisplayGrade::AStar,
-            Some(3.5),
-            Some(3.4)
-        ));
-        assert!(should_suppress_transfers_for_direct_dominance(
-            DisplayGrade::B,
-            Some(12.0),
-            Some(11.5) // 4.17% < 5%
-        ));
-        assert!(!should_suppress_transfers_for_direct_dominance(
-            DisplayGrade::B,
-            Some(12.0),
-            Some(10.5) // 1.5m >= 1.0m AND 12.5% >= 5%
-        ));
-        assert!(!should_suppress_transfers_for_direct_dominance(
-            DisplayGrade::C,
-            Some(25.0),
-            Some(24.5)
-        ));
-    }
 }

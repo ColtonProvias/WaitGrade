@@ -7,14 +7,14 @@ use crate::capnp_limits::{
     parse_reader_options, try_allocate_words, try_hashmap_with_capacity, try_vec_filled,
     try_vec_with_capacity, validate_list_len, view_reader_options,
 };
-use crate::capnp_text::text_or_none;
-use crate::headway::js_round;
 use crate::schedule_shard_capnp::{feed_schedule_shard, offset_table};
 use crate::service_lines::{hub_transfer_penalty_min, normalized_service_from_record};
+use crate::transfer_policy::{compute_shard_route_service_classes as route_classes, ServiceClass};
 use crate::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
     ModeCode, ServiceDates, TransferClass,
 };
+use crate::{capnp_text::text_or_none, headway::js_round};
 
 pub const SAME_ARR_OFFSET_SENTINEL: u32 = u32::MAX;
 pub const SHARD_SCHEMA_VERSION: u16 = 3;
@@ -392,6 +392,7 @@ pub struct ShardDerivedIndex {
     pub is_terminus: Vec<bool>,
     pub hub_transfer_penalty: Vec<u8>,
     pub max_stop_volume: u32,
+    pub route_service_classes: Vec<ServiceClass>,
 }
 
 impl ShardDerivedIndex {
@@ -861,9 +862,10 @@ impl LoadedShard {
             is_terminus,
             hub_transfer_penalty,
             max_stop_volume,
+            route_service_classes: Vec::new(),
         };
 
-        Ok(Self {
+        let mut shard = Self {
             words,
             feed_id,
             name,
@@ -878,7 +880,10 @@ impl LoadedShard {
             dates,
             calendar_end_date,
             derived,
-        })
+        };
+        shard.derived.route_service_classes =
+            shard.with_view(|v| route_classes(default_service_class, default_mode, v));
+        Ok(shard)
     }
 
     pub fn from_json_shard(shard: &FeedScheduleShard) -> Result<Self, String> {
@@ -907,12 +912,11 @@ impl LoadedShard {
         let d = &self.derived;
         total += d.stop_idx_by_id.capacity() * (size_of::<String>() + size_of::<usize>() + 1);
         total += d.stop_idx_by_id.keys().map(String::capacity).sum::<usize>();
-        total += d.patterns_by_stop.capacity() * size_of::<Vec<usize>>();
-        total += d
-            .patterns_by_stop
-            .iter()
-            .map(|v| v.capacity() * size_of::<usize>())
-            .sum::<usize>();
+        total += d.patterns_by_stop.capacity() * size_of::<Vec<usize>>()
+            + d.patterns_by_stop
+                .iter()
+                .map(|v| v.capacity() * size_of::<usize>())
+                .sum::<usize>();
         total += d.pattern_stop_pos.capacity() * size_of::<HashMap<usize, usize>>();
         total += d
             .pattern_stop_pos
@@ -929,6 +933,7 @@ impl LoadedShard {
         total += d.stop_volume.capacity() * size_of::<u32>();
         total += d.is_terminus.capacity() * size_of::<bool>();
         total += d.hub_transfer_penalty.capacity() * size_of::<u8>();
+        total += d.route_service_classes.capacity() * size_of::<ServiceClass>();
 
         total
     }
