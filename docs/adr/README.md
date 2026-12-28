@@ -22,3 +22,5 @@ decision, write a superseding ADR rather than editing an accepted record.
 | 0015 | [Anti-NIH, DRY, and drift guardrails](0015-anti-nih-and-drift-guardrails.md) | Accepted | 2026-12-25 |
 | 0016 | [Synthetic PR fixtures and zero-schedule Git policy](0016-synthetic-pr-fixtures-and-zero-schedule-git-policy.md) | Accepted | 2026-12-28 |
 | 0017 | [Build-time WASM binary and source-only Git](0017-build-time-wasm-binary-and-source-only-git.md) | Accepted | 2026-12-28 |
+| 0018 | [Metro geography and region split](0018-metro-geography-and-region-split.md) | Proposed | 2026-12-28 |
+| 0019 | [External catalog as the per-metro coverage denominator](0019-external-catalog-coverage-denominator.md) | Proposed | 2026-12-28 |
