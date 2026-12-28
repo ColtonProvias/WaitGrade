@@ -100,33 +100,39 @@ export function wrapLines(
   maxWidth: number,
   maxLines = 2,
 ): string[] {
-  const words = sanitizeForFace(text.trim(), faceId).split(/\s+/);
+  if (maxLines < 1) {
+    return [];
+  }
+  const clean = sanitizeForFace(text.trim(), faceId);
+  const spaceWidth = canvas.measureText(' ', faceId);
   const lines: string[] = [];
-  let cur = '';
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i];
-    const next = cur ? `${cur} ${word}` : word;
-    if (canvas.measureText(next, faceId) <= maxWidth) {
-      cur = next;
-    } else if (!cur) {
+  const line: string[] = [];
+  let width = 0;
+  for (const [word] of clean.matchAll(/\S+/g)) {
+    const wordWidth = canvas.measureText(word, faceId);
+    if (line.length && width + spaceWidth + wordWidth > maxWidth) {
+      if (lines.length + 1 >= maxLines) {
+        // This word already overflows, so later words cannot affect the cut.
+        line.push(word);
+        lines.push(truncateToWidth(canvas, line.join(' '), faceId, maxWidth));
+        return lines;
+      }
+      lines.push(line.join(' '));
+      line.length = 0;
+      width = 0;
+    }
+    if (wordWidth > maxWidth) {
       lines.push(truncateToWidth(canvas, word, faceId, maxWidth));
-    } else if (lines.length + 1 >= maxLines) {
-      lines.push(
-        truncateToWidth(
-          canvas,
-          [cur, ...words.slice(i)].join(' '),
-          faceId,
-          maxWidth,
-        ),
-      );
-      return lines;
+      if (lines.length >= maxLines) {
+        return lines;
+      }
     } else {
-      lines.push(cur);
-      cur = word;
+      width += wordWidth + (line.length ? spaceWidth : 0);
+      line.push(word);
     }
   }
-  if (cur && lines.length < maxLines) {
-    lines.push(cur);
+  if (line.length) {
+    lines.push(line.join(' '));
   }
   return lines;
 }
