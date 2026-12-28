@@ -69,6 +69,10 @@ fn find_station<'a>(stations: &'a [Value], name: &str, feed: &str) -> &'a Value 
 
 #[test]
 fn compiled_snapshot_assigns_national_feed_cities_accurately() {
+    if std::env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
+        eprintln!("Skipping compiled_snapshot_assigns_national_feed_cities_accurately: WAITGRADE_SNAPSHOT_MODE=synthetic");
+        return;
+    }
     let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let v1_dir = repo_root.join("public/data/v1");
     let index_path = v1_dir.join("index.json");

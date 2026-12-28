@@ -116,6 +116,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
+          WAITGRADE_SNAPSHOT_MODE: live
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
@@ -123,29 +124,37 @@ jobs:
           npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
           npm run refresh:gtfs -- --only-missing
           npm run compile:shards
+          npm run build:fixtures -- --shard-only
           npm run publish:r2 -- --dry-run
 
-      - name: Cache pinned public/data/v1 fixtures
+      - name: Cache synthetic PR fixtures
         if: github.event_name == 'pull_request'
-        id: pinned_fixtures_cache
+        id: synthetic_fixtures_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: public/data/v1
-          key: v1-pinned-fixtures-${{ hashFiles('tests/fixtures/ci-snapshots.lock.json', 'tests/fixtures/ci-snapshots.tar.gz', 'config/**', 'tools/gtfs-compiler/**', 'crates/**', 'schemas/**', 'scripts/compile-gtfs.ts', 'scripts/build-geo-gazetteer.ts', 'scripts/load-config.ts', 'scripts/changelog-*.ts') }}
+          path: |
+            public/data/v1
+            .cache/synthetic-fixtures
+            .cache/synthetic-gtfs
+          key: v1-synthetic-fixtures-${{ hashFiles('scripts/build-synthetic-fixtures.ts', 'scripts/synthetic-*.ts', 'tools/gtfs-compiler/**', 'crates/**', 'schemas/**') }}
 
-      - name: Pull pinned fixtures & compile Cap'n Proto v2 shards
+      - name: Build synthetic PR fixtures & validate publish dry-run
         if: github.event_name == 'pull_request'
         env:
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release/gtfs-compiler
-          PINNED_FIXTURES_CACHE_HIT: ${{ steps.pinned_fixtures_cache.outputs.cache-hit }}
+          WAITGRADE_SNAPSHOT_MODE: synthetic
+          WAITGRADE_CONFIG_JSON: .cache/synthetic-gtfs/exported-config.json
+          SYNTHETIC_FIXTURES_CACHE_HIT: ${{ steps.synthetic_fixtures_cache.outputs.cache-hit }}
         run: |
-          if [ "${PINNED_FIXTURES_CACHE_HIT}" != "true" ]; then
-            npm run pull:fixtures
-            npm run compile:shards
+          if [ "${SYNTHETIC_FIXTURES_CACHE_HIT}" != "true" ]; then
+            npm run build:fixtures
           fi
           npm run publish:r2 -- --dry-run
 
       - name: Build Worker bundle & verify build/deploy guardrails
+        env:
+          WAITGRADE_SNAPSHOT_MODE: ${{ github.event_name == 'pull_request' && 'synthetic' || 'live' }}
+          WAITGRADE_CONFIG_JSON: ${{ github.event_name == 'pull_request' && '.cache/synthetic-gtfs/exported-config.json' || '' }}
         run: npm run verify -- --only build-check
 
       - name: Upload verified snapshot bundle
@@ -153,6 +162,27 @@ jobs:
         with:
           name: v1-snapshots
           path: public/data/v1
+          retention-days: 1
+
+      - name: Upload synthetic schedule shard
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-shard
+          path: .cache/synthetic-fixtures/syn-rail.schedule.capnp.bin
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload synthetic exported config
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-config
+          path: |
+            .cache/synthetic-gtfs/exported-config.json
+            .cache/synthetic-gtfs/places.tsv
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
       - name: Upload verified waitgrade-wasm binary
@@ -224,6 +254,9 @@ jobs:
     name: Rust Format, Clippy & Workspace Tests
     needs: [build-data]
     runs-on: ubuntu-latest
+    env:
+      WAITGRADE_SNAPSHOT_MODE: ${{ github.event_name == 'pull_request' && 'synthetic' || 'live' }}
+      WAITGRADE_CONFIG_JSON: ${{ github.event_name == 'pull_request' && '.cache/synthetic-gtfs/exported-config.json' || '' }}
 
     steps:
       - name: Checkout repository
@@ -234,6 +267,13 @@ jobs:
         with:
           name: v1-snapshots
           path: public/data/v1
+
+      - name: Download synthetic exported config
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-config
+          path: .cache/synthetic-gtfs
 
       - name: Setup CUE and Cap'n Proto
         uses: ./.github/actions/setup-cue-capnp
@@ -260,6 +300,8 @@ jobs:
     name: Vitest Unit, CUE, WASM & Shard Tests
     needs: [build-data]
     runs-on: ubuntu-latest
+    env:
+      WAITGRADE_SNAPSHOT_MODE: ${{ github.event_name == 'pull_request' && 'synthetic' || 'live' }}
 
     steps:
       - name: Checkout repository
@@ -270,6 +312,12 @@ jobs:
         with:
           name: v1-snapshots
           path: public/data/v1
+
+      - name: Download synthetic schedule shard
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-shard
+          path: .cache/synthetic-fixtures
 
       - name: Download verified waitgrade-wasm binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -292,6 +340,9 @@ jobs:
     name: Chromium E2E Verification
     needs: [build-data]
     runs-on: ubuntu-latest
+    env:
+      WAITGRADE_SNAPSHOT_MODE: ${{ github.event_name == 'pull_request' && 'synthetic' || 'live' }}
+      WAITGRADE_CONFIG_JSON: ${{ github.event_name == 'pull_request' && '.cache/synthetic-gtfs/exported-config.json' || '' }}
 
     steps:
       - name: Checkout repository
@@ -302,6 +353,13 @@ jobs:
         with:
           name: v1-snapshots
           path: public/data/v1
+
+      - name: Download synthetic exported config
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-config
+          path: .cache/synthetic-gtfs
 
       - name: Download verified waitgrade-wasm binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -217,12 +217,16 @@ fn cue_and_capnp_registry_validate_strictly() {
     );
 
     let bin_path = root.join("public/data/v1/registry.capnp.bin");
+    let synthetic_mode = std::env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic");
     let require_snaps = std::env::var("WAITGRADE_REQUIRE_SNAPSHOTS")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false)
         || std::env::var("CI").is_ok();
 
-    let bin_opt = if bin_path.is_file() {
+    let bin_opt = if synthetic_mode {
+        eprintln!("Skipping registry.capnp.bin baseline check: WAITGRADE_SNAPSHOT_MODE=synthetic");
+        None
+    } else if bin_path.is_file() {
         Some(bin_path.as_path())
     } else {
         assert!(

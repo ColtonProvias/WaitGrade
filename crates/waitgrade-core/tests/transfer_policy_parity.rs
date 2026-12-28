@@ -349,6 +349,10 @@ fn single_feed_real_shards_enforce_adr_0013_policy() {
     use std::path::Path;
     use waitgrade_core::shard_eval::{evaluate_trip_across_shards, TripShardEntry};
 
+    if std::env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
+        eprintln!("Skipping single_feed_real_shards_enforce_adr_0013_policy: WAITGRADE_SNAPSHOT_MODE=synthetic");
+        return;
+    }
     let feeds_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()

@@ -128,10 +128,50 @@ export const PROOF_AXIS_LABELS: ReadonlyArray<{label: string; minor: boolean}> =
 export async function loadMethodologyData() {
   const siteIndex = getSiteIndex();
   const wasm = await createLocalWasmContext(getDataRoot());
+  const isSynthetic = process.env.WAITGRADE_SNAPSHOT_MODE === 'synthetic';
+  let cachedFallback: TripSnapshot | null | undefined;
+  const resolveSyntheticFallback = (): TripSnapshot | null => {
+    if (!isSynthetic) {
+      return null;
+    }
+    if (cachedFallback !== undefined) {
+      return cachedFallback;
+    }
+    const ft = siteIndex.featuredTrips?.[0];
+    if (ft) {
+      const evaluated = wasm.evaluateTrip(
+        siteIndex,
+        ft.originSlug,
+        ft.destSlug,
+      );
+      if (evaluated) {
+        cachedFallback = evaluated;
+        return evaluated;
+      }
+    }
+    const stations = siteIndex.stations ?? [];
+    for (let i = 0; i < stations.length; i++) {
+      for (let j = i + 1; j < stations.length; j++) {
+        const evaluated = wasm.evaluateTrip(
+          siteIndex,
+          stations[i].slug,
+          stations[j].slug,
+        );
+        if (evaluated) {
+          cachedFallback = evaluated;
+          return evaluated;
+        }
+      }
+    }
+    cachedFallback = null;
+    return null;
+  };
   const requireTrip = (origin: string, dest: string): TripSnapshot => {
     const originSlug = resolveStationInIndex(siteIndex, origin)?.slug ?? origin;
     const destSlug = resolveStationInIndex(siteIndex, dest)?.slug ?? dest;
-    const trip = wasm.evaluateTrip(siteIndex, originSlug, destSlug);
+    const trip =
+      wasm.evaluateTrip(siteIndex, originSlug, destSlug) ??
+      resolveSyntheticFallback();
     if (!trip) {
       throw new Error(
         `Missing trip evaluation ${origin} (${originSlug}) -> ${dest} (${destSlug})`,

@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::collections::HashMap;
-use std::fs;
-use std::path::Path;
+
+#[path = "synthetic_corridor/mod.rs"]
+mod synthetic_corridor;
 
 use proptest::prelude::*;
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
@@ -109,16 +110,6 @@ fn minimal_valid_transfer_graph_bytes() -> Vec<u8> {
     write_transfer_graph_capnp(&graph).expect("serialize minimal valid transfer graph")
 }
 
-fn caltrain_fixture_bytes() -> Vec<u8> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests/fixtures/caltrain.schedule.capnp.bin");
-    fs::read(path).expect("read caltrain fixture")
-}
-
 fn exercise_loaded_shard(loaded: &LoadedShard) {
     let _ = loaded.to_owned_shard();
     if loaded.derived.stop_idx_by_id.len() >= 2 {
@@ -162,7 +153,7 @@ proptest! {
     fn prop_shard_from_bytes_truncated_valid_no_panic(
         trunc_len in 0usize..=10_000usize,
     ) {
-        let valid = caltrain_fixture_bytes();
+        let valid = synthetic_corridor::build_corridor_shard_bytes();
         let cut = trunc_len.min(valid.len());
         if let Ok(loaded) = LoadedShard::from_bytes(&valid[..cut]) {
             exercise_loaded_shard(&loaded);

@@ -268,4 +268,24 @@ describe('.github workflows and composite actions security hardening', () => {
     );
     expect(refreshYml).toContain('include-hidden-files: true');
   });
+
+  it('contains zero inline node -e scripts across all workflows', () => {
+    const files = listWorkflowFiles().filter((f) => f.endsWith('.yml'));
+    expect(files.length).toBeGreaterThan(0);
+
+    for (const file of files) {
+      const content = readFileSync(file, 'utf-8');
+      expect(content, `${file} must not contain inline node -e`).not.toMatch(
+        /\bnode\s+-e\b/,
+      );
+    }
+  });
+
+  it('preserves required Protect main status check names verbatim in ci.yml', () => {
+    const yml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
+    expect(yml).toContain(
+      "Verify (CUE, Cap'n Proto, Rust/WASM, Lint, Typecheck, Build & E2E)",
+    );
+    expect(yml).toContain('Visual Diff (Components & Pages, 4 Viewports)');
+  });
 });

@@ -11,6 +11,10 @@ use gtfs_compiler::cross_feed_dedup::normalize_station_name_for_cross_feed;
 
 #[test]
 fn compiled_snapshot_deduplicates_european_cross_border_stations() {
+    if std::env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
+        eprintln!("Skipping compiled_snapshot_deduplicates_european_cross_border_stations: WAITGRADE_SNAPSHOT_MODE=synthetic");
+        return;
+    }
     let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let index_path = repo_root.join("public/data/v1/index.json");
     let require_snaps = std::env::var("WAITGRADE_REQUIRE_SNAPSHOTS")
