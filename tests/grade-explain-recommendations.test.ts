@@ -79,7 +79,7 @@ describe('explainTripGrade: weekday recommendations', () => {
     expect(expA.nextGrade).toBe('A★');
     expect(
       expA.recommendations.some(
-        (r) => r.includes('never exceed 30m') && r.includes('A★'),
+        (r) => r.includes('never exceed 30 min') && r.includes('A★'),
       ),
     ).toBe(true);
 
@@ -253,7 +253,7 @@ describe('explainTripGrade: weekday recommendations', () => {
       tFastMin: 0,
     });
     const exp = explainTripGrade(trip, activeTier);
-    expect(exp.reasons[0]).toContain('an 18h active day');
+    expect(exp.reasons[0]).toContain('an 18 hr active day');
     expect(exp.recommendations.some((r) => r.includes('active-day'))).toBe(
       true,
     );

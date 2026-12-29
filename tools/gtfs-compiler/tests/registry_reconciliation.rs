@@ -1,4 +1,4 @@
-//! Monotonicity guard, unified five-kind Cap'n Proto registry, and seed tests (ADR 0020).
+//! Monotonicity guard, unified five-kind Cap'n Proto registry, and seed tests (ADR 0021).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

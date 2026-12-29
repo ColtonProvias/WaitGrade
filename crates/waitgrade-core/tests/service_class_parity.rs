@@ -341,7 +341,7 @@ fn auto_metro_regional_distance_parity() {
     );
     let (s_ok, r_ok) = eval_both("bart-like", &ok);
     assert!(s_ok.combined.weekday.transfer_kept > 0);
-    assert_parity(&s_ok, &r_ok, "2–12m");
+    assert_parity(&s_ok, &r_ok, "2–12 min");
 
     let no = build_shard(
         "bart-like",
@@ -374,15 +374,20 @@ fn intercity_and_auto_hsr_span_upgrade_parity() {
             ModeCode::Rail,
             DefaultServiceClass::Intercity,
             0_u16,
-            "20–320m",
+            "20–320 min",
         ),
         (
             ModeCode::Rail,
             DefaultServiceClass::Intercity,
             60_u16,
-            "60–360m",
+            "60–360 min",
         ),
-        (ModeCode::Hsr, DefaultServiceClass::Auto, 0_u16, "20–320m"),
+        (
+            ModeCode::Hsr,
+            DefaultServiceClass::Auto,
+            0_u16,
+            "20–320 min",
+        ),
     ];
     for (mode, dcls, min_conn, note) in cases {
         let routes = vec![mk_route("R1", mode), mk_route("R2", mode)];
@@ -450,7 +455,7 @@ fn mixed_route_asymmetric_windows_match_raptor() {
     assert_eq!(same_feed_route_pair_window(&auto_mix, 0, 0), (2.0, 12.0));
     let (s_m, r_m) = eval_both("auto-mix", &auto_mix);
     assert!(s_m.combined.weekday.transfer_kept > 0);
-    assert_parity(&s_m, &r_m, "2–42m");
+    assert_parity(&s_m, &r_m, "2–42 min");
 
     let ic_s_l = build_shard(
         "ic-sl",
@@ -469,7 +474,7 @@ fn mixed_route_asymmetric_windows_match_raptor() {
     assert_eq!(same_feed_route_pair_window(&ic_s_l, 1, 0), (10.0, 310.0));
     let (s1, r1) = eval_both("ic-sl", &ic_s_l);
     assert!(s1.combined.weekday.transfer_kept > 0);
-    assert_parity(&s1, &r1, "20–320m");
+    assert_parity(&s1, &r1, "20–320 min");
 
     let ic_l_s = build_shard(
         "ic-ls",
@@ -486,7 +491,7 @@ fn mixed_route_asymmetric_windows_match_raptor() {
     );
     let (s2, r2) = eval_both("ic-ls", &ic_l_s);
     assert!(s2.combined.weekday.transfer_kept > 0);
-    assert_parity(&s2, &r2, "10–310m");
+    assert_parity(&s2, &r2, "10–310 min");
 }
 
 #[test]

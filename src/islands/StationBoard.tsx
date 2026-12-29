@@ -12,6 +12,12 @@ import type {
   StationDestinationRow,
   StationHubSnapshot,
 } from '../core/types.js';
+import {
+  EFFECTIVE_SPACING_FOOTNOTE,
+  formatDistanceKm,
+  formatDuration,
+  formatEffectiveSpacing,
+} from '../core/units.js';
 import './StationBoard.css';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
 import {FilterCheckboxDropdown} from '../components/ui/FilterCheckboxDropdown.tsx';
@@ -20,9 +26,6 @@ import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {
   GRADE_META,
   baseGradeKey,
-  fmtDur,
-  fmtKm,
-  formatAvgWaitCue,
   modeNounsForModes,
 } from '../design-system/tokens.js';
 import {
@@ -708,13 +711,12 @@ export function StationBoard({
                   indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
                 const condenses = shouldCondenseDaily(row.wdGrade, row.weGrade);
                 const rowNouns = modeNounsForModes([row.mode]);
-                const wdCue = formatAvgWaitCue(row.wdHEff);
-                const weCue = formatAvgWaitCue(row.weHEff);
-                const wdStr =
-                  row.wdHEff === null
-                    ? `0 weekday ${rowNouns.plural}`
-                    : `every ~${Math.round(row.wdHEff)}m eff.${wdCue ? ` (${wdCue})` : ''} weekday`;
-                const metaLine = `${row.operator} · ${row.tier} · ${fmtKm(row.distanceKm)} · ${row.durMin ? `~${fmtDur(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (every ~${Math.round(row.weHEff ?? 0)}m eff.${weCue ? ` (${weCue})` : ''})` : row.weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})` : `${wdStr} · ${waitWord(row.wdGrade, rowNouns.plural)}`}`;
+                const wdSpacing = formatEffectiveSpacing(row.wdHEff, 'short');
+                const weSpacing = formatEffectiveSpacing(row.weHEff, 'short');
+                const wdStr = wdSpacing
+                  ? `${wdSpacing} weekday`
+                  : `0 weekday ${rowNouns.plural}`;
+                const metaLine = `${row.operator} · ${row.tier} · ${formatDistanceKm(row.distanceKm)} · ${row.durMin ? `~${formatDuration(row.durMin)} ride · ` : ''}${row.wdGrade === '—' ? `Weekends only (${weSpacing ?? '—'})` : row.weGrade === '—' ? `Weekdays only (0 weekend ${rowNouns.plural})` : `${wdStr} · ${waitWord(row.wdGrade, rowNouns.plural)}`}`;
 
                 const transferCue = formatStationRowTransferCue(row);
                 const content = (
@@ -817,9 +819,8 @@ export function StationBoard({
 
       <div class="sb-legend-row">
         Underline = 24/7 service · Weekend shows the lower of Sat/Sun ·{' '}
-        <span class="mono">eff.</span> effective wait spacing (~2× avg wait) ·{' '}
-        <span class="mono">—</span> No service · Grades scale by distance tier
-        (Urban vs. Regional)
+        {EFFECTIVE_SPACING_FOOTNOTE} · <span class="mono">—</span> No service ·
+        Grades scale by distance tier (Urban vs. Regional)
         {station.destinations.some((d) => !indexedSet.has(d.destSlug))
           ? ' · Summary only = quick preview'
           : ''}

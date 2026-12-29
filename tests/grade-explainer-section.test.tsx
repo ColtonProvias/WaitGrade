@@ -60,7 +60,7 @@ describe('GradeExplainerSection', () => {
 
   it('shows the next headway target, the 24/7 tier, or the top tier', () => {
     renderSection();
-    expect(screen.getByText('Next: A (≤10m)')).toBeTruthy();
+    expect(screen.getByText('Next: A (≤ 10 min)')).toBeTruthy();
     cleanup();
     renderSection({
       currentGrade: 'A',

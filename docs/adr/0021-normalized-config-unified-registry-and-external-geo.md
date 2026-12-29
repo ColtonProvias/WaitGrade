@@ -1,4 +1,4 @@
-# 0020. Normalized config, unified R2 registry, and external geo
+# 0021. Normalized config, unified R2 registry, and external geo
 
 Status: Accepted · Date: 2026-12-29
 

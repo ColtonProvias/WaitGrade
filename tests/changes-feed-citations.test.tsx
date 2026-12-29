@@ -252,21 +252,21 @@ describe('ChangesFeed citations, labels, and coverage links', () => {
     ).toBe('changes-copy-error');
   });
 
-  it('formats halved transitions and deltas as avg wait with -0.0 guard', () => {
+  it('formats transitions and deltas as effective spacing with 0 min guard', () => {
     const text = renderFeed().textContent ?? '';
-    expect(text).toContain('5.2m → 2.5m (-2.7m avg wait)');
-    expect(text).toContain('Oakland · 9.0m → 12.3m (+3.3m avg wait)');
-    expect(text).not.toContain('eff. spacing');
-    expect(text).not.toContain('(-5.4m wait)');
+    expect(text).toContain('10 min → 5.0 min (-5.4 min effective)');
+    expect(text).toContain('Oakland · 18 min → 25 min (+6.5 min effective)');
+    expect(text).not.toContain('avg wait');
+    expect(text).not.toContain('-0 min effective');
     cleanup();
     const zeroDelta = makeChangelog();
     zeroDelta.days[0].corridorChanges[0].deltaHEff = -0.04;
     const zeroText = renderFeed(zeroDelta).textContent ?? '';
-    expect(zeroText).toContain('5.2m → 2.5m (0.0m avg wait)');
-    expect(zeroText).not.toContain('-0.0m avg wait');
+    expect(zeroText).toContain('10 min → 5.0 min (0 min effective)');
+    expect(zeroText).not.toContain('-0 min effective');
   });
 
-  it('does not duplicate delta text on highlights with m eff.)', () => {
+  it('does not duplicate delta text on highlights with inline effective delta', () => {
     const quiet = makeChangelog({
       days: [],
       summary: EMPTY_SUMMARY,
@@ -278,7 +278,7 @@ describe('ChangesFeed citations, labels, and coverage links', () => {
           category: 'corridor',
           kind: 'grade-up',
           title: 'Embarcadero → 12th St Oakland',
-          subtitle: 'Weekday B → A (10.4m → 5.0m eff.)',
+          subtitle: 'Weekday B → A (10 min → 5.0 min, -5.4 min effective)',
           href: '/trip/embarcadero-to-oakland',
           region: 'bay-area',
           feedIds: ['bart'],
@@ -322,10 +322,12 @@ describe('ChangesFeed citations, labels, and coverage links', () => {
     });
     const table = renderFeed(quiet);
     const text = table.textContent ?? '';
-    expect(text).toContain('Weekday B → A (10.4m → 5.0m eff.)');
-    expect(text).not.toContain('(-2.7m avg wait)');
-    expect(text).toContain('Oakland · Weekend A → B (+3.3m avg wait)');
-    expect(text).not.toContain('eff. spacing');
+    expect(text).toContain(
+      'Weekday B → A (10 min → 5.0 min, -5.4 min effective)',
+    );
+    expect(text).not.toContain('(-5.4 min effective) (-5.4 min effective)');
+    expect(text).toContain('Oakland · Weekend A → B (+6.5 min effective)');
+    expect(text).not.toContain('avg wait');
     expect(
       within(table).getByRole('link', {name: 'gone-feed'}).getAttribute('href'),
     ).toBe('/agencies');

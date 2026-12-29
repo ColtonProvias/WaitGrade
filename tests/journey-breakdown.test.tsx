@@ -240,7 +240,7 @@ describe('JourneyBreakdown', () => {
     );
     expect(html).toContain('trip-transfer-note');
     expect(html).toContain('Practical transfer note:');
-    expect(html).toContain('WD D (45m)');
+    expect(html).toContain('WD D (45 min)');
     expect(html).not.toContain('trip-journey-block');
   });
 
@@ -348,7 +348,7 @@ describe('JourneyBreakdown', () => {
         hasTransferLift
       />,
     );
-    expect(html).toContain('WE D (55m)');
-    expect(html).not.toContain('WD B (18m)');
+    expect(html).toContain('WE D (55 min)');
+    expect(html).not.toContain('WD B (18 min)');
   });
 });

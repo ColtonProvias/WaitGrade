@@ -1,5 +1,6 @@
 import {TIER_THRESHOLDS, gradeForHEff} from '../core/tiers.js';
 import type {DistanceTier, GradeLetter} from '../core/types.js';
+import {formatMinutes} from '../core/units.js';
 import {GRADE_META, GRADE_META_DARK, xmlEsc} from './tokens.js';
 
 /** Linear axis metadata for one WaitGrade distance tier. */
@@ -35,30 +36,30 @@ export interface HeadwayScaleOptions {
 export const HEADWAY_SCALE_SPECS: Record<DistanceTier, HeadwayScaleSpec> = {
   Urban: {
     tier: 'Urban',
-    label: 'Urban scale · < 20 km',
+    label: 'Urban scale · < 20 km · effective spacing (min)',
     maxMin: 30,
-    maxLabel: '30m+',
+    maxLabel: '30+',
     cutoffs: [4, 7, 10, 15],
   },
   Regional: {
     tier: 'Regional',
-    label: 'Regional scale · 20–100 km',
+    label: 'Regional scale · 20–100 km · effective spacing (min)',
     maxMin: 45,
-    maxLabel: '45m+',
+    maxLabel: '45+',
     cutoffs: [8, 15, 20, 30],
   },
   'Inter-City': {
     tier: 'Inter-City',
-    label: 'Inter-City scale · 100–550 km',
+    label: 'Inter-City scale · 100–550 km · effective spacing (min)',
     maxMin: 120,
-    maxLabel: '120m+',
+    maxLabel: '120+',
     cutoffs: [15, 30, 45, 90],
   },
   'Long-Distance': {
     tier: 'Long-Distance',
-    label: 'Long-Distance',
+    label: 'Long-Distance scale · > 550 km · effective spacing (min)',
     maxMin: 240,
-    maxLabel: '240m+',
+    maxLabel: '240+',
     cutoffs: [30, 60, 90, 180],
   },
 };
@@ -78,7 +79,7 @@ interface ScaleCallout {
 }
 
 function fmtHeadwayLabel(hEff: number): string {
-  return hEff >= 10 ? `${Math.round(hEff)}m` : `${hEff.toFixed(1)}m`;
+  return formatMinutes(hEff);
 }
 
 function buildCallouts(
@@ -243,7 +244,7 @@ function renderScaleSvgInternal(
     {m: 0, label: '0', anchor: 'start'},
     ...spec.cutoffs.map((c) => ({
       m: c,
-      label: `${c}m`,
+      label: `${c}`,
       anchor: 'middle' as const,
     })),
     {m: spec.maxMin, label: spec.maxLabel, anchor: 'end'},

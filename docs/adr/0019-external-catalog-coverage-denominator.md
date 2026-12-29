@@ -130,7 +130,7 @@ Status: Proposed · Date: 2026-12-28
     registered in `scripts/check-tracked-data.ts`.
   - Uncovered-place reporting (`#425`) reads the externalized `.cache/geo/`
     gazetteer instead of a Git-tracked `config/geo/places.tsv` ([ADR
-    0020](0020-normalized-config-unified-registry-and-external-geo.md)).
+    0021](0021-normalized-config-unified-registry-and-external-geo.md)).
   - Credit MDB and Transitland Atlas (CC-BY-4.0) in `THIRD_PARTY_NOTICES.md`
     and on the coverage page.
 - Staleness: on fetch failure, reuse the last cached snapshot up to 30 days
@@ -157,7 +157,7 @@ Status: Proposed · Date: 2026-12-28
 - [ADR 0015](0015-anti-nih-and-drift-guardrails.md)
 - [ADR 0016](0016-synthetic-pr-fixtures-and-zero-schedule-git-policy.md)
 - [ADR 0018](0018-metro-geography-and-region-split.md)
-- [ADR 0020](0020-normalized-config-unified-registry-and-external-geo.md)
+- [ADR 0021](0021-normalized-config-unified-registry-and-external-geo.md)
 - [Per-metro coverage proposal](../proposals/per-metro-coverage.md)
 
 [mdb]: https://github.com/MobilityData/mobility-database-catalogs

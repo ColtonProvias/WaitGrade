@@ -15,12 +15,16 @@ import type {
   GradeDistribution,
 } from '../core/types.js';
 import {
+  formatCutoff,
+  formatEffectiveSpacing,
+  formatMinutes,
+} from '../core/units.js';
+import {
   renderGradePairHtml,
   renderGradeTileHtml,
 } from '../design-system/grade-tile.js';
 import {modePillHtml} from '../design-system/icons.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
-import {formatAvgWaitCue} from '../design-system/tokens.js';
 import {
   type AgencyStationRow,
   AgencyStationsTab,
@@ -75,17 +79,13 @@ function compareLexical(a: string, b: string) {
   return a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'});
 }
 function fmtEff(h: number | null) {
-  return h !== null && Number.isFinite(h) ? `~${h.toFixed(1)}m` : '—';
+  return formatEffectiveSpacing(h, 'bare') ?? '—';
 }
 function fmtEffParen(h: number | null) {
-  return h !== null && Number.isFinite(h) ? ` (~${h.toFixed(1)}m)` : '';
+  return h !== null && Number.isFinite(h) ? ` (${fmtEff(h)})` : '';
 }
-function fmtEffWithAvgWait(h: number | null, fallback = 'No service (—)') {
-  if (h === null || !Number.isFinite(h)) {
-    return fallback;
-  }
-  const avg = formatAvgWaitCue(h);
-  return `~${h.toFixed(1)}m eff.${avg ? ` (${avg})` : ''}`;
+function fmtEffCue(h: number | null) {
+  return formatEffectiveSpacing(h, 'short') ?? 'No service (—)';
 }
 
 function summarizeDistribution(dist: GradeDistribution) {
@@ -572,8 +572,8 @@ export function AgencyReportView({
               </div>
               <p class="ag-note">
                 A Great · B Good · C Solid · D Limited · F Infrequent · — No
-                service (below F) · Urban C ≤10m / Regional C ≤20m eff. (~2× avg
-                wait)
+                service (below F) · Urban C {formatCutoff('≤', 10)} / Regional C{' '}
+                {formatCutoff('≤', 20)} effective spacing
               </p>
             </section>
           )}
@@ -598,8 +598,8 @@ export function AgencyReportView({
                 </div>
               </div>
               <p class="ag-note">
-                Hubs WD {fmtEffWithAvgWait(report.medianHubsWdHEff)} vs Floor WD{' '}
-                {fmtEffWithAvgWait(report.medianFloorWdHEff)}
+                Hubs WD {fmtEffCue(report.medianHubsWdHEff)} vs Floor WD{' '}
+                {fmtEffCue(report.medianFloorWdHEff)}
               </p>
             </div>
 
@@ -644,12 +644,12 @@ export function AgencyReportView({
         weGrade={report.medianHubsWeGrade}
         wdSub={
           report.medianHubsWdHEff !== null
-            ? `${report.medianHubsWdHEff.toFixed(1)}m`
+            ? formatMinutes(report.medianHubsWdHEff)
             : undefined
         }
         weSub={
           report.medianHubsWeHEff !== null
-            ? `${report.medianHubsWeHEff.toFixed(1)}m`
+            ? formatMinutes(report.medianHubsWeHEff)
             : undefined
         }
         attribution={attribution}

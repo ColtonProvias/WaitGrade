@@ -1,5 +1,5 @@
 //! Historical seed data extracted from `config/registry/` and `config/config.cue`
-//! prior to ADR 0020 cutover into the unified R2 Cap'n Proto registry.
+//! prior to ADR 0021 cutover into the unified R2 Cap'n Proto registry.
 //!
 //! Seeding is idempotent and runs only for non-synthetic configurations.
 

@@ -22,6 +22,13 @@ import type {
   TripSnapshot,
 } from '../core/types.js';
 import {
+  EFFECTIVE_SPACING_FOOTNOTE,
+  formatCutoff,
+  formatDistanceKm,
+  formatEffectiveSpacing,
+  formatMinutes,
+} from '../core/units.js';
+import {
   renderGradePairHtml,
   renderGradeTileHtml,
 } from '../design-system/grade-tile.js';
@@ -30,7 +37,6 @@ import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {
   MODE_COLORS,
   convenienceHeadline,
-  formatAvgWaitCue,
   formatPeriodMeta,
   gradeToken,
   modeNounsForModes,
@@ -43,11 +49,7 @@ import {GradeExplainerSection} from './GradeExplainerSection.tsx';
 import {JourneyBreakdown} from './JourneyBreakdown.tsx';
 import {QuickActionsBar} from './QuickActionsBar.tsx';
 import {ShareEmbedDrawer} from './ShareEmbedDrawer.tsx';
-import {
-  formatRideSpan,
-  formatSubCaption,
-  formatTierTagline,
-} from './trip-tier-format.js';
+import {formatRideSpan, formatTierTagline} from './trip-tier-format.js';
 import {
   TripLookup,
   type LookupStationOption,
@@ -165,8 +167,6 @@ export function TripTierView({
   const modeNouns = modeNounsForModes(trip.modes);
   const wdToken = gradeToken(sum.weekdayGrade);
   const weToken = gradeToken(sum.weekendGrade);
-  const wdAvgCue = formatAvgWaitCue(sum.weekdayHEff);
-  const weAvgCue = formatAvgWaitCue(sum.weekendHEff);
   const wdSpan = transitFirstLast(wdDay.departuresMod1440);
   const weSpan = transitFirstLast(weDay.departuresMod1440);
   const headerRideSpan =
@@ -191,8 +191,11 @@ export function TripTierView({
   const bounds = TIER_THRESHOLDS[trip.tier].bounds;
   const maxD = bounds[bounds.length - 1]?.[0] ?? 15;
   const waitLegend = [
-    ...bounds.map(([limit, grade]) => ({grade, label: `≤${limit}m`})),
-    {grade: 'F', label: `>${maxD}m`},
+    ...bounds.map(([limit, grade]) => ({
+      grade,
+      label: formatCutoff('≤', limit),
+    })),
+    {grade: 'F', label: formatCutoff('>', maxD)},
   ];
 
   const transferLiftCue = getTransferLiftCue(trip, activeTier);
@@ -217,12 +220,10 @@ export function TripTierView({
 
   const wdHeroTileHtml = renderGradeTileHtml(sum.weekdayGrade, {
     size: 56,
-    subCaption: formatSubCaption(sum.weekdayHEff),
     ariaLabel: `Weekday WaitGrade ${sum.weekdayGrade}`,
   });
   const weHeroTileHtml = renderGradeTileHtml(sum.weekendGrade, {
     size: 56,
-    subCaption: formatSubCaption(sum.weekendHEff),
     ariaLabel: `Weekend WaitGrade ${sum.weekendGrade}`,
   });
   const headwayScaleHtml = renderHeadwayScaleHtml({
@@ -289,10 +290,11 @@ export function TripTierView({
 
   const isCurated = trip.sourceKind === 'curated-estimate';
   const isHaversineEst = trip.distanceSource === '1.2x_haversine';
-  const distMiles = (trip.distanceKm * 0.621371).toFixed(1);
-  const distText = isHaversineEst
-    ? `~${trip.distanceKm.toFixed(1)} km (${distMiles} mi, est.)`
-    : `${trip.distanceKm.toFixed(1)} km (${distMiles} mi)`;
+  const distText = formatDistanceKm(trip.distanceKm, {
+    approx: isHaversineEst,
+    includeMiles: true,
+    estimated: isHaversineEst,
+  });
 
   const handleScheduleDayClick = (next: 'weekday' | 'saturday' | 'sunday') => {
     setSchedDay(next);
@@ -310,7 +312,10 @@ export function TripTierView({
   }, [activeTier.slug]);
 
   const effectivePageUrl = `${SITE_ORIGIN}/trip/${trip.originSlug}/${trip.destSlug}${extraQuery ? `?${extraQuery}` : ''}`;
-  const testimonyCitation = `Per WaitGrade Spec v${SPEC_VERSION} (${isCurated ? 'Curated Timetable Estimate' : `GTFS Snapshots: WD ${trip.dates.weekday}, Sat ${trip.dates.saturday}, Sun ${trip.dates.sunday}`}), ${trip.originName} → ${trip.destName} (${trip.tier} tier, ${trip.distanceKm.toFixed(1)} km${activeTier.slug !== 'combined' ? `, ${activeTier.name}` : ''}) rates Weekday ${sum.weekdayGrade} (${sum.weekdayHEff !== null ? `every ~${sum.weekdayHEff.toFixed(1)}m eff. / ${formatAvgWaitCue(sum.weekdayHEff)}` : 'no service'}), Saturday ${satDay.displayGrade} (${satDay.hEff !== null ? `~${satDay.hEff.toFixed(1)}m eff.` : 'none'}), Sunday ${sunDay.displayGrade} (${sunDay.hEff !== null ? `~${sunDay.hEff.toFixed(1)}m eff.` : 'none'}). Scheduled service only (excludes real-time disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${effectivePageUrl}`;
+  const wdSpacingFull = formatEffectiveSpacing(sum.weekdayHEff, 'full');
+  const satSpacingShort = formatEffectiveSpacing(satDay.hEff, 'short');
+  const sunSpacingShort = formatEffectiveSpacing(sunDay.hEff, 'short');
+  const testimonyCitation = `Per WaitGrade Spec v${SPEC_VERSION} (${isCurated ? 'Curated Timetable Estimate' : `GTFS Snapshots: WD ${trip.dates.weekday}, Sat ${trip.dates.saturday}, Sun ${trip.dates.sunday}`}), ${trip.originName} → ${trip.destName} (${trip.tier} tier, ${formatDistanceKm(trip.distanceKm)}${activeTier.slug !== 'combined' ? `, ${activeTier.name}` : ''}) rates Weekday ${sum.weekdayGrade} (${wdSpacingFull ?? 'no service'}), Saturday ${satDay.displayGrade} (${satSpacingShort ?? 'none'}), Sunday ${sunDay.displayGrade} (${sunSpacingShort ?? 'none'}). Scheduled service only (excludes real-time disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${effectivePageUrl}`;
 
   const civicLinks = useMemo(
     () => extractCivicLinksFromFeedMeta(trip.feedIds, feedMeta, trip.operators),
@@ -339,7 +344,7 @@ export function TripTierView({
     });
   }, [isCurated, trip.operators, trip.feedIds, agencyEntityIds]);
 
-  const tierScaleSummary = `${bounds.map(([limit, letter]) => `${letter} ≤${limit}m`).join(' · ')} · F >${maxD}m`;
+  const tierScaleSummary = `${bounds.map(([limit, letter]) => `${letter} ${formatCutoff('≤', limit)}`).join(' · ')} · F ${formatCutoff('>', maxD)}`;
 
   const sameCitySlug =
     originCitySlug && destCitySlug && originCitySlug === destCitySlug;
@@ -493,7 +498,7 @@ export function TripTierView({
                       : ''}
                   {trip.transferSummary.includesWalkTransfer &&
                   trip.transferSummary.totalWalkMinTypical > 0
-                    ? ` · ${Math.round(trip.transferSummary.totalWalkMinTypical)}m walk`
+                    ? ` · ${formatMinutes(trip.transferSummary.totalWalkMinTypical, {integer: true})} walk`
                     : ''}
                   {trip.transferSummary.spansMultipleDays ? ' · Multi-day' : ''}
                 </>
@@ -641,11 +646,7 @@ export function TripTierView({
                   `${wdToken.word} · Once daily`
                 ) : (
                   <>
-                    {wdToken.word} · every ~{sum.weekdayHEff?.toFixed(1)}m
-                    (eff.)
-                    {wdAvgCue ? (
-                      <span class="trip-avg-wait-cue"> · {wdAvgCue}</span>
-                    ) : null}
+                    {wdToken.word} · {wdSpacingFull}
                   </>
                 )}
               </div>
@@ -693,11 +694,8 @@ export function TripTierView({
                   `${weToken.word} · Once daily`
                 ) : (
                   <>
-                    {weToken.word} · every ~{sum.weekendHEff?.toFixed(1)}m
-                    (eff.)
-                    {weAvgCue ? (
-                      <span class="trip-avg-wait-cue"> · {weAvgCue}</span>
-                    ) : null}
+                    {weToken.word} ·{' '}
+                    {formatEffectiveSpacing(sum.weekendHEff, 'full')}
                   </>
                 )}
               </div>
@@ -738,7 +736,7 @@ export function TripTierView({
             <div class="trip-lifestyle-head">
               <h3 class="trip-periods-kicker">How this fits real life</h3>
               <span class="trip-periods-note">
-                Headline grade stays all-day (18h)
+                Headline grade stays all-day (18 hr)
               </span>
             </div>
             <div class="trip-lifestyle-grid">
@@ -993,8 +991,8 @@ export function TripTierView({
             <div class="trip-card-footer">
               <p class="trip-symbol-key">
                 Underline = 24/7 service · Weekend shows the lower of Sat/Sun ·{' '}
-                <span class="mono">eff.</span> effective wait spacing (~2× avg
-                wait) · <span class="mono">—</span> No service
+                {EFFECTIVE_SPACING_FOOTNOTE} · <span class="mono">—</span> No
+                service
               </p>
             </div>
           </div>
@@ -1025,12 +1023,12 @@ export function TripTierView({
           weGrade={sum.weekendGrade}
           wdSub={
             sum.weekdayHEff !== null
-              ? `${sum.weekdayHEff.toFixed(1)}m`
+              ? formatMinutes(sum.weekdayHEff)
               : undefined
           }
           weSub={
             sum.weekendHEff !== null
-              ? `${sum.weekendHEff.toFixed(1)}m`
+              ? formatMinutes(sum.weekendHEff)
               : undefined
           }
           extraQuery={extraQuery}

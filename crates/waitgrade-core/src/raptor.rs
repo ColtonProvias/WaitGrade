@@ -1550,9 +1550,9 @@ pub fn evaluate_multihop_trip_with_graphs(
         let bottleneck_note = if let Some((cnt, desc)) = sparse_note {
             Some(format!("Limited by {cnt}×/day segment: {desc}"))
         } else if let Some((w_min, lbl)) = max_walk_step {
-            Some(format!("Includes {w_min}m walkable transfer ({lbl})"))
+            Some(format!("Includes {w_min} min walkable transfer ({lbl})"))
         } else if let Some((wait_m, hub)) = max_wait_step {
-            Some(format!("Longest connection layover ~{wait_m}m at {hub}"))
+            Some(format!("Longest connection layover ~{wait_m} min at {hub}"))
         } else {
             None
         };

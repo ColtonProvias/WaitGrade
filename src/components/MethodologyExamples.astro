@@ -64,21 +64,25 @@ const {
   <div class="about-subpanel">
     <div class="about-proof-pair">
       <div class="about-proof-box about-proof-box--even">
-        <div class="about-proof-title">Even hour · 2 trains (30m + 30m)</div>
+        <div class="about-proof-title">
+          Even hour · 2 trains (30 min + 30 min)
+        </div>
         <div class="about-proof-math-row">
           <span class="mono about-proof-math--even">
-            (30² + 30²) ÷ 60 = 30.0m
+            (30² + 30²) ÷ 60 = 30.0 min
           </span>
-          <span class="about-proof-avg">(15.0m avg wait)</span>
+          <span class="about-proof-avg">(15.0 min avg wait)</span>
         </div>
       </div>
       <div class="about-proof-box about-proof-box--bunched">
-        <div class="about-proof-title">Bunched hour · 2 trains (5m + 55m)</div>
+        <div class="about-proof-title">
+          Bunched hour · 2 trains (5 min + 55 min)
+        </div>
         <div class="about-proof-math-row">
           <span class="mono about-proof-math--bunched">
-            (5² + 55²) ÷ 60 = 50.8m
+            (5² + 55²) ÷ 60 = 50.8 min
           </span>
-          <span class="about-proof-avg">(25.4m avg wait)</span>
+          <span class="about-proof-avg">(25.4 min avg wait)</span>
         </div>
       </div>
     </div>
@@ -89,8 +93,8 @@ const {
           70 trains · evenly spaced every 15 min
         </span>
         <span class="about-bar-stats">
-          <span class="mono">(70 × 15²) ÷ 1,050m =</span>
-          <span class="mono about-bar-res">15.0m</span>
+          <span class="mono">(70 × 15²) ÷ 1,050 min =</span>
+          <span class="mono about-bar-res">15.0 min</span>
           <Fragment
             set:html={renderGradePairHtml({
               wd: 'B',
@@ -107,11 +111,11 @@ const {
     <div class="about-bar-block">
       <div class="about-bar-head">
         <span class="about-bar-title">
-          70 trains · rush-hour bursts + 60m midday gaps
+          70 trains · rush-hour bursts + 60 min midday gaps
         </span>
         <span class="about-bar-stats">
-          <span class="mono">44,100 ÷ 1,050m =</span>
-          <span class="mono about-bar-res--bad">42.0m</span>
+          <span class="mono">44,100 ÷ 1,050 min =</span>
+          <span class="mono about-bar-res--bad">42.0 min</span>
           <Fragment
             set:html={renderGradePairHtml({
               wd: 'F',
@@ -159,12 +163,12 @@ const {
       <div>
         <div class="about-split-name">Embarcadero → Daly City</div>
         <div class="mono about-split-stat">
-          Weekday {dalyWdHEff?.toFixed(1)}m · Sat {dalySatHEff?.toFixed(1)}m ·
-          Sun {dalySunHEff?.toFixed(1)}m
+          Weekday {dalyWdHEff?.toFixed(1)} min · Sat {dalySatHEff?.toFixed(1)}{' '}
+          min · Sun {dalySunHEff?.toFixed(1)} min
         </div>
         <div class="about-split-note">
-          Sun {dalySunSumSq.toLocaleString()} ÷ {dalySunWMin.toLocaleString()}m
-          sets Weekend {dalyWeGrade}
+          Sun {dalySunSumSq.toLocaleString()} ÷ {dalySunWMin.toLocaleString()}{' '}
+          min sets Weekend {dalyWeGrade}
         </div>
       </div>
       <Fragment
@@ -180,7 +184,7 @@ const {
       <div>
         <div class="about-split-name">Millbrae → Broadway*</div>
         <div class="mono about-split-stat">
-          Weekday 0 trains · Weekend {mlbrWeHEff?.toFixed(1)}m
+          Weekday 0 trains · Weekend {mlbrWeHEff?.toFixed(1)} min
         </div>
         <div class="about-split-note">Zero-train days show hatched —</div>
       </div>
@@ -222,7 +226,7 @@ const {
             TIER &amp; OPERATOR
           </th>
           <th scope="col" class="about-th-dist">
-            EFF. SPACING
+            EFFECTIVE SPACING
           </th>
           <th scope="col" class="about-th-tile--last">
             GRADE

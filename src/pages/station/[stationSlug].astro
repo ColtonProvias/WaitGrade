@@ -30,7 +30,7 @@ import {
 } from '../../data/edge.js';
 import {renderGradePairHtml} from '../../design-system/grade-tile.js';
 import {modePillHtml} from '../../design-system/icons.js';
-import {formatAvgWaitCue} from '../../design-system/tokens.js';
+import {formatEffectiveSpacing, formatMinutes} from '../../core/units.js';
 
 export const prerender = false;
 
@@ -126,7 +126,6 @@ const tierSummaries = station
     )
   : [];
 const primaryBest = pickBestGradeRow(tierSummaries.map((e) => e.winner));
-const primaryAvgCue = formatAvgWaitCue(primaryBest?.wdHEff);
 
 const serviceOptions = station
   ? station.services.map((svc) => {
@@ -144,10 +143,10 @@ const serviceOptions = station
         wdGrade: best?.wdGrade ?? '—',
         weGrade: best?.weGrade ?? '—',
         ...(best && best.wdHEff !== null
-          ? {wdSub: `${best.wdHEff.toFixed(1)}m`}
+          ? {wdSub: formatMinutes(best.wdHEff)}
           : {}),
         ...(best && best.weHEff !== null
-          ? {weSub: `${best.weHEff.toFixed(1)}m`}
+          ? {weSub: formatMinutes(best.weHEff)}
           : {}),
       };
     })
@@ -192,7 +191,7 @@ const stationWatchlistItem = station
     }
   : null;
 const stationTestimony = station
-  ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${primaryBest?.wdHEff !== null && primaryBest?.wdHEff !== undefined ? ` (~${primaryBest.wdHEff.toFixed(1)}m eff.${primaryAvgCue ? ` / ${primaryAvgCue}` : ''})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${primaryBest?.weHEff !== null && primaryBest?.weHEff !== undefined ? ` (~${primaryBest.weHEff.toFixed(1)}m eff.)` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: WD ${t.winner.wdGrade}/WE ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/station/${station.slug}`
+  ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${formatEffectiveSpacing(primaryBest?.wdHEff, 'full') ? ` (${formatEffectiveSpacing(primaryBest?.wdHEff, 'full')})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${formatEffectiveSpacing(primaryBest?.weHEff, 'full') ? ` (${formatEffectiveSpacing(primaryBest?.weHEff, 'full')})` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: WD ${t.winner.wdGrade}/WE ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/station/${station.slug}`
   : '';
 ---
 
@@ -353,12 +352,12 @@ const stationTestimony = station
           weGrade={primaryBest?.weGrade ?? '—'}
           wdSub={
             primaryBest && primaryBest.wdHEff !== null
-              ? `${primaryBest.wdHEff.toFixed(1)}m`
+              ? formatMinutes(primaryBest.wdHEff)
               : undefined
           }
           weSub={
             primaryBest && primaryBest.weHEff !== null
-              ? `${primaryBest.weHEff.toFixed(1)}m`
+              ? formatMinutes(primaryBest.weHEff)
               : undefined
           }
           serviceOptions={serviceOptions}

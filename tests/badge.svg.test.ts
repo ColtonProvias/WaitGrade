@@ -38,6 +38,8 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
             expect(svg).toMatch(/\bWeekday\b/);
             expect(svg).toMatch(/\bWeekend\b/);
           }
+          expect(svg).toContain('class="wg-logo-w"');
+          expect(svg).toContain('class="wg-logo-datum"');
           const expectedStroke = surface === 'dark' ? '#F3F4F6' : '#111827';
           expect(svg).toContain(`stroke="${expectedStroke}"`);
           const expectedDatum = surface === 'dark' ? '#B47800' : '#F5B82E';
@@ -61,6 +63,10 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
       size: 'micro',
     });
     expect(microHtml).toContain('<svg ');
+    expect(microHtml).toContain('class="wg-logo-w"');
+    expect(microHtml).toContain('class="wg-logo-datum"');
+    expect(microHtml).toContain('stroke="#FFFFFF"');
+    expect(microHtml).toContain('fill="#F5B82E"');
     expect(microHtml).toContain('Weekday');
     expect(microHtml).toContain('Weekend');
   });

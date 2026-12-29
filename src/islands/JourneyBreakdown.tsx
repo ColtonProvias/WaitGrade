@@ -6,6 +6,7 @@ import {
 } from '../core/transfer-display.js';
 import type {JourneyTransfer} from '../core/transfer-types.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
+import {formatMinutes} from '../core/units.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {fmtDur, modeNounsForModes} from '../design-system/tokens.js';
 
@@ -131,7 +132,7 @@ export function JourneyBreakdown({
           <strong>Practical transfer note:</strong> Direct single-seat{' '}
           {modePlural} alone score{' '}
           <span class="mono">{directNote.monoLabel}</span>; timed connections
-          (including walking time, 4–9m station hub scale, and cross-agency
+          (including walking time, 4–9 min station hub scale, and cross-agency
           transfer penalties) raise the trip convenience grade.
         </div>
       )}
@@ -213,7 +214,10 @@ export function JourneyBreakdown({
                   </span>
                 </div>
                 <span class="trip-journey-transfer-timing">
-                  {Math.round(xferSummary.accessWalk.walkMin)}m walk
+                  {formatMinutes(xferSummary.accessWalk.walkMin, {
+                    integer: true,
+                  })}{' '}
+                  walk
                 </span>
               </div>
             )}
@@ -271,7 +275,7 @@ export function JourneyBreakdown({
                                 {leg.tier ? `${leg.tier} · ` : ''}
                                 {leg.wdHEff >= 720
                                   ? 'Once daily'
-                                  : `Weekday every ~${leg.wdHEff.toFixed(1)}m`}
+                                  : `Weekday every ${formatMinutes(leg.wdHEff, {approx: true})}`}
                               </span>
                             )}
                           </div>
@@ -320,16 +324,20 @@ export function JourneyBreakdown({
                       <span class="trip-journey-transfer-timing">
                         {xfer.walkMin > 0 && (
                           <span class="trip-journey-timing-part">
-                            {Math.round(xfer.walkMin)}m walk
+                            {formatMinutes(xfer.walkMin, {integer: true})} walk
                           </span>
                         )}
                         <span class="trip-journey-timing-part">
-                          ~{Math.round(xfer.waitMinTypical)}m wait
+                          {formatMinutes(xfer.waitMinTypical, {
+                            approx: true,
+                            integer: true,
+                          })}{' '}
+                          wait
                         </span>
                         {xfer.penaltyMin !== undefined &&
                           xfer.penaltyMin > 0 && (
                             <span class="trip-journey-timing-part">
-                              +{xfer.penaltyMin}m connection buffer
+                              +{xfer.penaltyMin} min connection buffer
                             </span>
                           )}
                       </span>
@@ -357,7 +365,10 @@ export function JourneyBreakdown({
                   </span>
                 </div>
                 <span class="trip-journey-transfer-timing">
-                  {Math.round(xferSummary.egressWalk.walkMin)}m walk
+                  {formatMinutes(xferSummary.egressWalk.walkMin, {
+                    integer: true,
+                  })}{' '}
+                  walk
                 </span>
               </div>
             )}

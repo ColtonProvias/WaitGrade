@@ -450,12 +450,12 @@ fn multi_shard_reporting_uses_winning_shard_window_and_full_penalty() {
         .as_deref()
         .expect("calculation note");
     assert!(
-        note.contains("2–42m"),
-        "expected winning shard window 2–42m, got: {note}"
+        note.contains("2–42 min"),
+        "expected winning shard window 2–42 min, got: {note}"
     );
     assert!(
-        !note.contains("2–12m"),
-        "unexpected losing shard window 2–12m, got: {note}"
+        !note.contains("2–12 min"),
+        "unexpected losing shard window 2–12 min, got: {note}"
     );
 
     let hub_pen = hub_pen_b(&shard1);

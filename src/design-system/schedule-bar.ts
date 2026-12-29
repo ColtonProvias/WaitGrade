@@ -2,6 +2,7 @@ import {MINUTES_PER_DAY} from '../core/constants.js';
 import {mod1440, roundTo} from '../core/headway.js';
 import {gradeForHEff} from '../core/tiers.js';
 import type {DistanceTier, ModeCode} from '../core/types.js';
+import {formatMinutes} from '../core/units.js';
 import {
   GRADE_META,
   fmtHhmm,
@@ -182,7 +183,7 @@ export function riderScheduleBarSvg(
             : color;
       const tickY1 = grade ? GRADE_TICK_TOP_Y[grade] : 13;
       const title = grade
-        ? `${fmtHhmm(d)} · ${Math.round(effGap)}m gap (Grade ${grade})`
+        ? `${fmtHhmm(d)} · ${formatMinutes(effGap, {integer: true})} gap (Grade ${grade})`
         : fmtHhmm(d);
       const x = xm(d).toFixed(1);
       return `<line x1="${x}" y1="${tickY1}" x2="${x}" y2="40" stroke="${xmlEsc(tickColor)}" stroke-width="2.1"><title>${xmlEsc(title)}</title></line>`;

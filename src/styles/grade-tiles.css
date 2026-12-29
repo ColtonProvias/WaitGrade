@@ -45,7 +45,6 @@
   right: 17%;
 }
 
-.grade-tile-sub,
 .grade-tile-desc {
   bottom: 6px;
   font-size: 7.5px;
@@ -59,7 +58,6 @@
   white-space: nowrap;
 }
 
-.is-247 .grade-tile-sub,
 .is-247 .grade-tile-desc {
   bottom: 9px;
 }
@@ -244,7 +242,6 @@
   font-size: 34px;
 }
 
-.grade-tile--56 .grade-tile-sub,
 .grade-tile--56 .grade-tile-desc {
   font-size: 8.5px;
 }
@@ -265,7 +262,6 @@
   font-size: 36px;
 }
 
-.grade-tile--64 .grade-tile-sub,
 .grade-tile--64 .grade-tile-desc {
   font-size: 8.5px;
 }
@@ -273,18 +269,6 @@
 .grade-tile--64 .grade-tile-underline {
   bottom: 4.5px;
   height: 5px;
-}
-
-.grade-tile--44.has-sub .grade-tile-glyph {
-  font-size: 22px;
-}
-
-.grade-tile--56.has-sub .grade-tile-glyph {
-  font-size: 28px;
-}
-
-.grade-tile--64.has-sub .grade-tile-glyph {
-  font-size: 30px;
 }
 
 /* Paired grade tiles */
@@ -412,5 +396,40 @@
     display: inline-flex;
     min-height: 44px;
     min-width: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .grade-tile {
+    border: 1px solid CanvasText;
+  }
+
+  .grade-tile[data-grade='none'],
+  .scale-tile[data-grade='none'] {
+    border: 1px dashed CanvasText;
+  }
+
+  .grade-tile-underline {
+    background: none;
+    border-bottom: 2.5px solid CanvasText;
+    box-sizing: border-box;
+  }
+
+  .grade-tile--20 .grade-tile-underline {
+    border-bottom-width: 2px;
+  }
+
+  .grade-tile--30 .grade-tile-underline,
+  .grade-tile--32 .grade-tile-underline {
+    border-bottom-width: 3px;
+  }
+
+  .grade-tile--44 .grade-tile-underline {
+    border-bottom-width: 4px;
+  }
+
+  .grade-tile--56 .grade-tile-underline,
+  .grade-tile--64 .grade-tile-underline {
+    border-bottom-width: 5px;
   }
 }

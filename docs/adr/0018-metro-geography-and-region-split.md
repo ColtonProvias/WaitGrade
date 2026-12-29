@@ -15,7 +15,7 @@ Status: Proposed · Date: 2026-12-28
 
 - A region id is the only notion of "metro" today:
   - labels live in `regionMeta` (`config/config.cue:5-21`)
-  - entity IDs are minted in `v1/registry.capnp.bin` (ADR 0020)
+  - entity IDs are minted in `v1/registry.capnp.bin` (ADR 0021)
   - no region has any geography (`config/schema/schema.cue:75-79`, `:198-202`)
 - Five of the 15 regions are not metros: `national`, `japan`, `switzerland`,
   `france`, `germany`.
@@ -89,7 +89,7 @@ Status: Proposed · Date: 2026-12-28
   - `amtrak`, `fr-sncf`, `de-fernverkehr`, and `ch-sbb` stay in `national`,
     `france`, `germany`, and `switzerland` with `scope: "national"`.
   - The new metros get minted UUIDs in `v1/registry.capnp.bin` ([ADR
-    0020](0020-normalized-config-unified-registry-and-external-geo.md)). Old
+    0021](0021-normalized-config-unified-registry-and-external-geo.md)). Old
     region IDs and `legacy_slug` aliases are kept, never reused or swapped.
   - Metro stations in `config/regions/{japan,france,germany}.cue` move to the
     new metro region files. Station entity IDs and URLs are unchanged ([ADR
@@ -144,5 +144,5 @@ Status: Proposed · Date: 2026-12-28
 - [ADR 0012](0012-split-cue-and-r2-capnp-entity-registry.md)
 - [ADR 0016](0016-synthetic-pr-fixtures-and-zero-schedule-git-policy.md)
 - [ADR 0019](0019-external-catalog-coverage-denominator.md)
-- [ADR 0020](0020-normalized-config-unified-registry-and-external-geo.md)
+- [ADR 0021](0021-normalized-config-unified-registry-and-external-geo.md)
 - [GHS-FUA R2019A](https://human-settlement.emergency.copernicus.eu/ghs_fua.php)

@@ -6,8 +6,12 @@
 > the DaisyUI v5 `AC-3 — Civic Slate` theme, `Crisp` radii, `W + Datum` logo
 > mark, `1C-Underline` 24/7 indicator, `2B` day-type labels, `1:1` square grade
 > tiles, linear headway scale track, `29/25/20/13/7` schedule-bar ticks, and
-> `1200x630` OpenGraph card standard. Wave B2 (`#25`) implements the code
-> migration from legacy tokens and `★` / `WD` / `WE` surfaces below.
+> `1200x630` OpenGraph card standard. [ADR
+> 0020](../adr/0020-unified-frequency-metric-and-si-units.md) amends ADR 0014
+> §5–§7: all public surfaces report effective spacing (`H_eff`), `56px`/`44px`
+> `1:1` tiles drop numeric `subCaption` (B2), and units follow SI-safe `min`,
+> `hr`, `m`, and `km`. Wave B2 (`#25`) implements the code migration from legacy
+> tokens and `★` / `WD` / `WE` surfaces below.
 
 **Owner:** Cold-Start Rider & Product/UX Review, synthesized against
 WaitGrade PRD v1 and `ColtonProvias/WaitGrade`.
@@ -108,7 +112,8 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 
 - **100% Mathematical:** All grade tiles, `/badge/*.svg`, `/og/*.png`,
   `/embed/*`, `/near` nearby-station cards, `/location/*` scorecards, `/line/*`
-  strip maps, and `?sim=` counterfactual deltas (`Δ eff. wait`, `±N` trips) stay
+  strip maps, and `?sim=` counterfactual deltas (`Δ effective spacing`, `±N`
+  trips) stay
   strictly factual — zero slogans, exclamation marks, or campaign links.
 - **Schedule-Scarcity Labels & `— < F` Hierarchy (Founder Decision #6):** `D`
   (`Limited`) and `F` (`Infrequent`) describe schedule scarcity imposed on
@@ -150,7 +155,8 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 - **`Near Me` Tab:** Single-row input (`label="Neighborhood, ZIP, or landmark"`,
   `text-overflow: ellipsis`, lazy-loading `v1/geo/index.json` +
   `<region>.places.json` only on tab focus) + click-only `Use my location`
-  button (`3`-decimal quantized `~110m` coords). Helper line reads `"Find nearby
+  button (`3`-decimal quantized `~110 m` coords). Helper line reads `"Find
+  nearby
   stations (straight-line distance) & transit convenience across 10 metros"`
   with `"Find Nearby Stations"` CTA; hero subtitle stays `<= 3` lines at `320px`
   (`font-size: 0.875rem; line-height: 1.4` below `400px`).
@@ -174,11 +180,11 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
   walks. Left metadata zone displays dashed Swiss straight-line distance chips
   (`.near-dist-chip`, e.g., `0.2 mi (330 m) straight-line`, `max-width: 100%`
   wrapping safely at `320px`); right grade zone shows `WD/WE` or `DAILY` badge +
-  average wait cue (`~4.2m avg WD · ~7.8m WE` from
+  effective spacing cue (`~4.2 min Weekday · ~7.8 min Weekend` from
   `GeoStopEntry.wdHEff`/`weHEff`). Distance never tints or alters transit letter
   grades.
 - **Top Bar & Pedestrian Barrier Caveat:** Straight-line radius switch (`0.5 mi`
-  [default `800m`] \| `1 mi` \| `2 mi`), mode pills via `mode-filter.ts` (shown
+  [default `800 m`] \| `1 mi` \| `2 mi`), mode pills via `mode-filter.ts` (shown
   only when `>= 2` modes exist), and optional `"Going somewhere? (optional
   hub)"` input (`placeholder="Destination hub..."`). Persistent
   `.near-scope-note` clearly warns that highways, rail tracks, rivers, or
@@ -202,8 +208,8 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
   cards render schedule-scarcity labels (`Limited` for `D`, `Infrequent` for
   `F`), and whenever `WD` or `WE` is `D` or `F`, a neutral 1-line
   `.trip-improvement-cue` appears directly beneath `.trip-split-tiles`
-  (*"Infrequent weekend schedule — reaching D (≤ 15m) or C (≤ 10m) is modeled
-  below via re-spacing or additional trips."*). Directly below,
+  (*"Infrequent weekend schedule — reaching D (≤ 15 min) or C (≤ 10 min) is
+  modeled below via re-spacing or additional trips."*). Directly below,
   `.trip-lifestyle-grid` (`3` cols desktop, `1` col `<= 820px`) answers
   real-life convenience:
   1. **9–5 Commute:** Worse of `amPeak` / `pmPeak` (`displayGradeRank`),
@@ -239,8 +245,8 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 - **Live Comparison Stage:** Headline `.trip-header-badge` and
   `.trip-split-tiles` NEVER change. Inside `.sim-stage`, plain-English kicker
   (`SIMULATED · MATCH WEEKDAY`, never raw `?sim=` tokens in the badge label)
-  sits beside `[CURRENT]` → `[SIMULATED]`, tabular `.mono` deltas (`Δ Eff.
-  Wait`, `Trips`, `Weekend Cliff: Resolved`), stacked before/after
+  sits beside `[CURRENT]` → `[SIMULATED]`, tabular `.mono` deltas
+  (`Δ Effective`, `Trips`, `Weekend Cliff: Resolved`), stacked before/after
   `riderScheduleBarSvg` (`uid` `sim_before_*` / `sim_after_*`, `.sched-gap-pill`
   hidden `< 420px`, `06:00`/`18:00` axis ticks hidden `<= 360px` on both
   simulator and main schedule axes), and consistent prose (`"consistent C
@@ -328,10 +334,11 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
   toggle (`List | Map` on `< 900px`); Swiss porcelain palette (`#f8fafc` ground,
   `#cbd5e1` streets, `#005ea5` overlays, `GRADE_META` + `#b47800` pins).
   Upgrades `/near` from crow-flies distances to precomputed offline OSM
-  pedestrian-network `5/10/15m` walk-sheds (surfacing freeway, rail-corridor,
+  pedestrian-network `5/10/15 min` walk-sheds (surfacing freeway, rail-corridor,
   and river barrier gaps alongside real walking times).
-- **`/changes` Archive Horizon (`P1-2`):** Segmented `7-Day Log | vs 3m | vs 6m
-  | vs 1y` backed by prune-safe `archive/YYYY-MM/summary.json`, muted `Temporary
+- **`/changes` Archive Horizon (`P1-2`):** Segmented `7-Day Log | vs 3 mo | vs 6
+  mo | vs 1 y` backed by prune-safe `archive/YYYY-MM/summary.json`, muted
+  `Temporary
   Detour (<14d)` slate pills excluded from red downgrade alerts by default, and
   explicit `Service Loss / Downgrade` categorization when routes are removed or
   drop `F → —` so service cuts never read as network upgrades.
@@ -348,7 +355,7 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
   min-width: 44px;`; `<input>` / `<select>` hold `font-size: max(1rem, 16px)`.
   *(Implementation note: keep `.calm-nav-link` padding balanced at `<= 360px`.)*
 - **Live Announcements (`aria-live="polite"`):** Simulator preset changes
-  announce old → new grade, effective wait, and `±N` trips; Agency/Line sorts
+  announce old → new grade, effective spacing, and `±N` trips; Agency/Line sorts
   announce visible count; `Pin` and clipboard actions use
   `useClipboardFeedback`.
 - **High Contrast & Reduced Motion:** `@media (forced-colors: active)` enforces
@@ -359,7 +366,7 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 
 | Condition | Surface(s) | Exact UX Behavior |
 | :---- | :---- | :---- |
-| **`1C-Underline` (24/7)** | All `1:1` grade tiles, Lifestyle Pill #3 | Bottom accent bar proportional to square tile size (`~10%`, min `2px`) per [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md); pair with legend cue (`Underline = 24/7 service`) and `"24/7"` in `aria-label` (retires `★` in Wave B2 `#25`). |
+| **`1C-Underline` (24/7)** | All `1:1` grade tiles, Lifestyle Pill #3 | Bottom accent bar proportional to square tile size (`~10%`, min `2px`) per [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md); pure letter + underline (no numeric `subCaption`) per [ADR 0020](../adr/0020-unified-frequency-metric-and-si-units.md); pair with legend cue (`Underline = 24/7 service`) and `"24/7"` in `aria-label` (retires `★` in Wave B2 `#25`). |
 | **`—` (Zero Service)** | All tiles, Watchlist, Strip Map | Diagonal hatch + `—`; ranks strictly below `F`. Never condense `WD — / WE —` into `DAILY —`; label `WD — / WE F` `"Weekends only"` (no cliff). |
 | **Unconnected O–D** | `/trip/[o]/[d]` | Keep `noindex`; state cross-metro separation or link origin `/location/*` and `/near`. |
 | **Empty Metro Radius** | `/near` | Distinguish from uncovered cities; offer 1-click `"Expand to 1 mi"` / `"Expand to 2 mi"` + link closest stop outside radius. |
@@ -420,7 +427,8 @@ Playwright DOM telemetry, resolved, and re-verified on refreshed PNGs:
 7. **Post-Audit Honesty Fix — Crow-Flies Distance vs. Fabricated Walk Times
    (`near_results_*.png`, `trip_lifestyle_*.png`):** In US cities, freeways,
    tracks, and rivers routinely turn a 100 m straight-line gap into a 30–45 min
-   walk. Replaced `Haversine × 1.2` `Nm walk` chips and `?walk=&from=` injection
+   walk. Replaced `Haversine × 1.2` `N min walk` chips and `?walk=&from=`
+   injection
    with dashed `.near-dist-chip` (`0.2 mi (330 m) straight-line`, wrapping
    safely without overflow at `320px`), `0.5 mi | 1 mi | 2 mi` radius controls,
    pedestrian-barrier caveat copy, and clean `.near-summary-actions` wrapping
@@ -461,8 +469,9 @@ Playwright DOM telemetry, resolved, and re-verified on refreshed PNGs:
 3. **Journey (c) — Advocate Printing a 1-Page `?sim=` Testimony Brief + Civic
    Comment:**
    - Advocate activates `Match Weekday` (`?sim=we:match`) inside `What-If
-     Schedule Simulator` (`trip_simulator_drawer_desktop.png`), seeing `-7.6m
-     eff.`, `+61 Sun / +49 Sat`, `Weekend Cliff: Resolved`, and aligned
+     Schedule Simulator` (`trip_simulator_drawer_desktop.png`), seeing
+     `-7.6 min effective`, `+61 Sun / +49 Sat`, `Weekend Cliff: Resolved`, and
+     aligned
      before/after 24h bars → clicks `Print 1-Page Brief` → produces crisp 1-page
      Letter sheet (`print_testimony_brief_page1.png`, full-width aligned 24h
      SVGs, auto-expanded counterfactual, reproducible `Spec v0.3` testimony +

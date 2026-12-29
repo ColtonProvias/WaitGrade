@@ -24,4 +24,5 @@ decision, write a superseding ADR rather than editing an accepted record.
 | 0017 | [Build-time WASM binary and source-only Git](0017-build-time-wasm-binary-and-source-only-git.md) | Accepted | 2026-12-28 |
 | 0018 | [Metro geography and region split](0018-metro-geography-and-region-split.md) | Proposed | 2026-12-28 |
 | 0019 | [External catalog as the per-metro coverage denominator](0019-external-catalog-coverage-denominator.md) | Proposed | 2026-12-28 |
-| 0020 | [Normalized config, unified R2 registry, and external geo](0020-normalized-config-unified-registry-and-external-geo.md) | Accepted | 2026-12-29 |
+| 0020 | [Unified frequency metric (`H_eff`) and SI-safe units](0020-unified-frequency-metric-and-si-units.md) | Accepted | 2026-12-29 |
+| 0021 | [Normalized config, unified R2 registry, and external geo](0021-normalized-config-unified-registry-and-external-geo.md) | Accepted | 2026-12-29 |

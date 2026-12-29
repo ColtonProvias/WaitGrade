@@ -2,7 +2,9 @@
 
 > **Status:** v0.4 Specification (reference engine: Rust `waitgrade-core`
 > / `waitgrade-wasm` + Cap'n Proto v2, calibrated per
-> [ADR 0013](adr/0013-transfer-realism-direct-dominance-and-reserved-rail.md))
+> [ADR 0013](adr/0013-transfer-realism-direct-dominance-and-reserved-rail.md);
+> public metric and SI-safe units per
+> [ADR 0020](adr/0020-unified-frequency-metric-and-si-units.md))
 > **Scope:** Fixed-route public mass transit (rail, metro, light rail, BRT,
 > bus, ferry)
 > **Project Identity:** `WaitGrade` (`waitgrade.org`)
@@ -112,10 +114,12 @@ prevents two classic distortions:
 
 > **Hard-Cutoff & Calibration Rule:** Exact unrounded $H_{\text{eff}}$ is
 > compared strictly against the integer-minute cutoffs above (`≤ 4`, `≤ 7`,
-> `≤ 10`, `≤ 15`, etc.) with **no grace band or rounding amnesty**. Numeric
-> subtitles display to one decimal place (e.g., `30.6m`) so near-misses remain
-> transparent without inviting disputes over seconds. Across tiers, each step
-> up roughly doubles the allowed headway—matching the sub-linear curve
+> `≤ 10`, `≤ 15`, etc.) with **no grace band or rounding amnesty**. Per
+> [ADR 0020](adr/0020-unified-frequency-metric-and-si-units.md), public displays
+> format values `< 10` to one decimal place (e.g., `4.2 min`) and values `≥ 10`
+> as integers (e.g., `31 min`), while formula/spec tables may retain one decimal
+> place (e.g., `30.6 min`) so near-misses remain transparent. Across tiers, each
+> step up roughly doubles the allowed headway—matching the sub-linear curve
 > $H_{\text{eff}} / T^{0.75}$ observed in passenger wait-time sensitivity
 > research while preserving clean clockface milestones.
 
@@ -142,18 +146,20 @@ Include all departures within the 24-hour service day belonging to:
 2. **Timed 1-Transfer Same-Corridor Itineraries:** Any 2-leg itinerary meeting
    **all three** criteria:
    - **Transfer Proximity & Cross-Agency Graph:** Transfers combine curated
-     overrides (up to `30m`), shared complexes, and spatial footpaths with
-     `walk_min = ceil(2 + 1.3 * dist_m / 75)` (per-tier caps: `15m` Urban /
-     `20m` within complex, `20m` Regional, `30m` Inter-City & Long-Distance).
+     overrides (up to `30 min`), shared complexes, and spatial footpaths with
+     `walk_min = ceil(2 + 1.3 * dist_m / 75)` (per-tier caps: `15 min` Urban /
+     `20 min` within complex, `20 min` Regional, `30 min` Inter-City &
+     Long-Distance).
    - **Transfer Wait Window & Reserved-Rail Buffers:** Layover satisfies
      `min_gap <= wait <= min_gap + max_slack`, where `min_gap = max(walk_min,
-     board_buf)` (`2m` Urban, `2m/4m` Regional, `10m` Inter-City, `20m`
-     Long-Distance; reserved-intercity defaults `60m` Amtrak, `90m`
-     long-distance→NEC, `45m` VIA Rail hubs) and `max_slack` scales by distance
-     tier (`10m` Urban, `40m` Regional, `120m` Inter-City, `300m`
-     Long-Distance). Guaranteed GTFS `transfer_type = 1` timed transfers bypass
-     `board_buffer_min` when `wait >= 0`. Chains allow up to `2 / 2 / 3 / 4`
-     hops across UTC-normalized schedules (`5`-day horizon for Long-Distance).
+     board_buf)` (`2 min` Urban, `2 min/4 min` Regional, `10 min` Inter-City,
+     `20 min` Long-Distance; reserved-intercity defaults `60 min` Amtrak,
+     `90 min` long-distance→NEC, `45 min` VIA Rail hubs) and `max_slack` scales
+     by distance tier (`10 min` Urban, `40 min` Regional, `120 min` Inter-City,
+     `300 min` Long-Distance). Guaranteed GTFS `transfer_type = 1` timed
+     transfers bypass `board_buffer_min` when `wait >= 0`. Chains allow up to
+     `2 / 2 / 3 / 4` hops across UTC-normalized schedules (`5`-day horizon for
+     Long-Distance).
    - **Transfer Competitiveness Cap:** Total door-to-door physical duration
      (in-vehicle + walks + transfer waits) must not exceed:
 
@@ -169,16 +175,17 @@ Include all departures within the 24-hour service day belonging to:
 Assign each transfer itinerary its hub-size, walk discomfort, cross-agency, hop
 friction, and missed-connection risk penalty:
 
-- **Base hub penalty:** $P_{\text{hub}} \in \{4\text{m}, 5\text{m}, 7\text{m},
-  9\text{m}\}$ (reduced by `-50%`, floor `2m`, for GTFS `transfer_type = 1`
-  timed transfers).
+- **Base hub penalty:** $P_{\text{hub}} \in \{4\text{ min}, 5\text{ min},
+  7\text{ min}, 9\text{ min}\}$ (reduced by `-50%`, floor `2 min`, for GTFS
+  `transfer_type = 1` timed transfers).
 - **Walk discomfort:** $\text{round}(1.0 \times \text{walk\_min})$ per walkable
   hop (direct trips have $P_{\text{xfer}} = 0$).
-- **Cross-agency penalty:** `+5m` open-barrier same-region, or `+9m` gated or
-  separate-fare-class rail boundary.
-- **Progressive hop friction:** `+0m` (hop 1), `+4m` (hop 2), `+8m` (hop 3+).
-- **Missed-connection risk (unguaranteed transfers only):** when `wait < 8m`
-  onto a connecting leg with `H_next > 10m`, add
+- **Cross-agency penalty:** `+5 min` open-barrier same-region, or `+9 min` gated
+  or separate-fare-class rail boundary.
+- **Progressive hop friction:** `+0 min` (hop 1), `+4 min` (hop 2), `+8 min`
+  (hop 3+).
+- **Missed-connection risk (unguaranteed transfers only):** when `wait < 8 min`
+  onto a connecting leg with `H_next > 10 min`, add
   `min(15, 0.25 * H_next * (8 - wait) / 8)`.
 
 This yields $\text{eff\_arr}(i) = \text{arr}(i) + \sum P_{\text{xfer}}(i)$.
@@ -195,8 +202,8 @@ arrival.
 
 - **Direct-Dominance Suppression:** When direct-only weekday service already
   earns **`WD A` or `WD B`** and transfers improve $H_{\text{eff}}$ by less than
-  `1.0m` (or `< 5%`), suppress transfer itineraries from `transferSummary` and
-  candidate pooling.
+  `1.0 min` (or `< 5%`), suppress transfer itineraries from `transferSummary`
+  and candidate pooling.
 
 #### Why This Solves Skip-Stop & Overtaking Corridors
 
@@ -205,9 +212,9 @@ arrival.
   could have caught directly, or fails to beat the direct Local's arrival. The
   filter collapses everything back to the true Local frequency.
 - **Un-overtaken locals (`Sunnyvale → SF` on Caltrain, `NYP → PHL` on Amtrak):**
-  Midday Caltrain Local trains (`64m` vs. `50m` Express) and Amtrak
-  Regional/Keystone trains (`85–95m` vs. `66m` Acela) are *not* overtaken by a
-  later departure and remain valid choices for riders.
+  Midday Caltrain Local trains (`64 min` vs. `50 min` Express) and Amtrak
+  Regional/Keystone trains (`85–95 min` vs. `66 min` Acela) are *not* overtaken
+  by a later departure and remain valid choices for riders.
 - **Overtaken locals (`Shin-Osaka → Odawara` on Tokaido Shinkansen):** All-stops
   *Kodama* trains that get overtaken en route by a faster *Hikari* (departing
   later and arriving earlier) are automatically stripped from the **Combined
@@ -274,13 +281,13 @@ and maintenance allowance $M$ in minutes:
 $$W = \max\bigl(720,\; 1080 - T_{\text{fast}}\bigr), \qquad M = 1440 - W$$
 
 - **Urban metro ($T_{\text{fast}} = 20\text{ min}$):**
-  $W = 1060\text{ min}$ ($17\text{h }40\text{m}$),
-  $M = 380\text{ min}$ ($6\text{h }20\text{m}$)
+  $W = 1060\text{ min}$ ($17\text{ hr }40\text{ min}$),
+  $M = 380\text{ min}$ ($6\text{ hr }20\text{ min}$)
 - **Inter-City HSR ($T_{\text{fast}} = 150\text{ min}$):**
-  $W = 930\text{ min}$ ($15\text{h }30\text{m}$),
-  $M = 510\text{ min}$ ($8\text{h }30\text{m}$)
+  $W = 930\text{ min}$ ($15\text{ hr }30\text{ min}$),
+  $M = 510\text{ min}$ ($8\text{ hr }30\text{ min}$)
 - **Long-Distance ($T_{\text{fast}} \ge 360\text{ min}$):**
-  Floored at $W = 720\text{ min}$ ($12\text{h }00\text{m}$),
+  Floored at $W = 720\text{ min}$ ($12\text{ hr}$),
   $M = 720\text{ min}$
 
 ### Step 5.2: Unified $M$-Minute Quiet-Window Excision
@@ -396,7 +403,7 @@ pair (e.g., `WD B / WE C`):
 
 1. **Prefixed `WD / WE` or `DAILY` Lockup:** Always displays explicit **`WD`**,
    **`WE`**, or **`DAILY`** labels alongside the letter grade (plus numeric
-   typical wait subtitles like `~5.2m` / `~9.1m` on web cards).
+   effective spacing subtitles like `~5.2 min` / `~9.1 min` on web cards).
 2. **"When Trains Run" 24-Hour Strip:** A simple rider-facing timeline
    highlighting active departure hours, first/last departures, and shaded
    overnight non-service hours.
@@ -506,8 +513,10 @@ protective keylines.
   closes with a plain-language key band showing all six mini chips (`A Great`,
   `B Good`, `C Solid`, `D Inconvenient`, `F Poor`, `— No service`),
   `WD = Weekday · WE = Weekend · DAILY = Same both · ★ = 24/7`,
-  `WAITGRADE.ORG`, and: *"Grades reflect typical waits across the day, adjusted
-  for trip distance—longer trips allow slightly longer waits."*
+  `WAITGRADE.ORG`, and: *"Grades reflect effective spacing across the day,
+  adjusted for trip distance—longer trips allow slightly longer spacing.
+  Effective spacing equals how often vehicles run when evenly spaced; uneven
+  gaps raise it."*
 
 ### 7.3 Standardized Signage Concepts & Web Components
 
@@ -539,7 +548,7 @@ single-grade stations:
 ### 7.4 Minimum Required Disclosure Metadata
 
 - **Full Web Journey Pages** display: (1) **Service Tier & Distance**,
-  (2) **Prefixed `WD / WE` or Condensed `DAILY` Lockup** with typical wait
+  (2) **Prefixed `WD / WE` or Condensed `DAILY` Lockup** with effective spacing
   subtitle, (3) **Direct-Only Score** if transfer connections lift the grade
   by $\ge 1$ letter, and (4) **Feed Snapshot & `WAITGRADE.ORG`**.
 - **Compact Platform Strips, Station Timelines, Vehicle Screens & LED PIDs**
@@ -566,38 +575,38 @@ urban bus benchmarks where open GTFS is unavailable):
 
 | Service / O–D Pair | Source | Distance (Tier) | Measured / Representative Service | $H_{\text{eff}}$ (`WD / WE`) | Grade (`WD / WE`) |
 | :--- | :---: | :--- | :--- | :---: | :---: |
-| **JR Yamanote Line** *(Tokyo loop segment)* | Curated Est. | ~10 km *(Urban)* | 2.5–3m peak, 4–5m midday, ~19h span | ~3.8m / ~4.2m | **A / B** |
-| **BART** *(Embarcadero → Daly City)* | **Live GTFS** | 12.7 km *(Urban)* | 251 WD / 171 Sun trains (4-line trunk) | **5.2m / 9.1m** | **B / C** |
-| **High-Frequency BRT / Trunk Bus** | Curated Est. | ~10 km *(Urban)* | 6–7m steady across 18h day | ~6.8m / ~8.5m | **B / C** |
-| **BART** *(Embarcadero → 12th St Oakland)* | **Live GTFS** | 12.0 km *(Urban)* | 156 WD / 107 Sat / 95 Sun (8 AM Sun start) | **8.4m / 16.0m** | **C / F** |
-| **NYC Subway** *(single trunk line, e.g., E/R)* | Curated Est. | ~12 km *(Urban)* | 6–10m day, 20m owl (24/7) | ~9.5m / ~12m | **C★ / D★** |
-| **Typical US "Frequent" Bus** *(15m day / 30m eve)* | Curated Est. | ~8 km *(Urban)* | 15m (6 AM–7 PM), 30m (7 PM–12 AM) | ~19m / ~24m | **F / F** |
-| **Paris RER A** *(La Défense → Noisy-le-Grand)* | Curated Est. | ~25 km *(Regional)* | 2–5m daytime, 10–15m late evening | ~5m / ~7m | **A / A** |
-| **BART** *(Richmond → Embarcadero)* | **Live GTFS** | 31.7 km *(Regional)* | MacArthur timed xfer (`Direct: 42.6m F`) | **12.1m / 14.6m** | **B / B** *(Dir: **F**)* |
-| **BART** *(Embarcadero → Berryessa)* | **Live GTFS** | 73.0 km *(Regional)* | Timed evening xfers (`Direct: 35.3m F`) | **19.9m / 20.0m** | **C / C** *(Dir: **F**)* |
-| **Caltrain** *(Sunnyvale → San Francisco)* | **Live GTFS** | 62.2 km *(Regional)* | 52 WD trains (15m peak / 30m off-peak) | **23.9m / 31.7m** | **D / F** |
-| **Caltrain** *(Sunnyvale → San Bruno)* | **Live GTFS** | 44.5 km *(Regional)* | 37 WD / 33 WE trains (30m + evening gaps) | **30.6m / 32.3m** | **F / F** *(DAILY F)* |
-| **Caltrain** *(San Francisco → Broadway\*)* | **Live GTFS** | 25.5 km *(Regional)* | Weekends only (0 WD / 33 WE trains) | **— / 34.9m** | **— / F** |
-| **Tokaido Shinkansen** *(Tokyo → Shin-Osaka)* | Curated Est. | 515 km *(Inter-City)* | 5–10m *Nozomi* across ~15.5h window | ~6m / ~6m | **A / A** *(DAILY A)* |
-| **Paris → Lyon HSR** *(SNCF + Trenitalia)* | Curated Est. | ~425 km *(Inter-City)* | ~32+ trains/day, ~20–30m typical daytime | ~24m / ~26m | **B / B** |
-| **Tokaido Shinkansen** *(Shin-Osaka → Odawara)* | Curated Est. | ~440 km *(Inter-City)* | *Nozomi → Kodama* (~30m); direct filtered (~55m) | ~30m *(~55m dir)* | **B** *(Dir: **D**)* |
-| **Amtrak NEC** *(NY Moynihan → Philadelphia)* | **Live GTFS** | 145.3 km *(Inter-City)* | 48 WD / 35 Sat / 40 Sun Pareto trains | **30.5m / 46.2m** | **C / D** |
-| **Amtrak NEC** *(NY Moynihan → Washington)* | **Live GTFS** | 361.2 km *(Inter-City)* | 31 WD / 26 Sat / 30 Sun Pareto trains | **39.7m / 47.2m** | **C / D** |
-| **Eurostar** *(London → Paris)* | Curated Est. | ~490 km *(Inter-City)* | ~15 trains/day across ~15h span | ~70m / ~75m | **D / D** |
-| **Amtrak Pacific Surfliner** *(LA → San Diego)* | **Live GTFS** | 204.5 km *(Inter-City)* | 13 daily rail trips (just above 90m D cutoff) | **92.2m / 92.2m** | **F / F** |
-| **Amtrak Midwest** *(Chicago → St. Louis)* | **Live GTFS** | 460.8 km *(Inter-City)* | 5 daily trains (~3h+ gaps) | **184.0m / 184.0m** | **F / F** |
-| **Tokaido–Sanyo Shinkansen** *(Tokyo → Hiroshima)* | Curated Est. | 821 km *(Long-Dist.)* | ~4 *Nozomi*/hr across ~14h window | ~15m / ~15m | **A / A** |
-| **Amtrak Coast Starlight** *(San Jose Diridon → LA)* | **Live GTFS** | 681 km *(Long-Dist.)* | 1 train/day each direction | **720.0m / 720.0m** | **F / F** |
+| **JR Yamanote Line** *(Tokyo loop segment)* | Curated Est. | ~10 km *(Urban)* | 2.5–3 min peak, 4–5 min midday, ~19 hr span | ~3.8 min / ~4.2 min | **A / B** |
+| **BART** *(Embarcadero → Daly City)* | **Live GTFS** | 12.7 km *(Urban)* | 251 WD / 171 Sun trains (4-line trunk) | **5.2 min / 9.1 min** | **B / C** |
+| **High-Frequency BRT / Trunk Bus** | Curated Est. | ~10 km *(Urban)* | 6–7 min steady across 18 hr day | ~6.8 min / ~8.5 min | **B / C** |
+| **BART** *(Embarcadero → 12th St Oakland)* | **Live GTFS** | 12.0 km *(Urban)* | 156 WD / 107 Sat / 95 Sun (8 AM Sun start) | **8.4 min / 16.0 min** | **C / F** |
+| **NYC Subway** *(single trunk line, e.g., E/R)* | Curated Est. | ~12 km *(Urban)* | 6–10 min day, 20 min owl (24/7) | ~9.5 min / ~12 min | **C★ / D★** |
+| **Typical US "Frequent" Bus** *(15 min day / 30 min eve)* | Curated Est. | ~8 km *(Urban)* | 15 min (6 AM–7 PM), 30 min (7 PM–12 AM) | ~19 min / ~24 min | **F / F** |
+| **Paris RER A** *(La Défense → Noisy-le-Grand)* | Curated Est. | ~25 km *(Regional)* | 2–5 min daytime, 10–15 min late evening | ~5 min / ~7 min | **A / A** |
+| **BART** *(Richmond → Embarcadero)* | **Live GTFS** | 31.7 km *(Regional)* | MacArthur timed xfer (`Direct: 42.6 min F`) | **12.1 min / 14.6 min** | **B / B** *(Dir: **F**)* |
+| **BART** *(Embarcadero → Berryessa)* | **Live GTFS** | 73.0 km *(Regional)* | Timed evening xfers (`Direct: 35.3 min F`) | **19.9 min / 20.0 min** | **C / C** *(Dir: **F**)* |
+| **Caltrain** *(Sunnyvale → San Francisco)* | **Live GTFS** | 62.2 km *(Regional)* | 52 WD trains (15 min peak / 30 min off-peak) | **23.9 min / 31.7 min** | **D / F** |
+| **Caltrain** *(Sunnyvale → San Bruno)* | **Live GTFS** | 44.5 km *(Regional)* | 37 WD / 33 WE trains (30 min + evening gaps) | **30.6 min / 32.3 min** | **F / F** *(DAILY F)* |
+| **Caltrain** *(San Francisco → Broadway\*)* | **Live GTFS** | 25.5 km *(Regional)* | Weekends only (0 WD / 33 WE trains) | **— / 34.9 min** | **— / F** |
+| **Tokaido Shinkansen** *(Tokyo → Shin-Osaka)* | Curated Est. | 515 km *(Inter-City)* | 5–10 min *Nozomi* across ~15.5 hr window | ~6 min / ~6 min | **A / A** *(DAILY A)* |
+| **Paris → Lyon HSR** *(SNCF + Trenitalia)* | Curated Est. | ~425 km *(Inter-City)* | ~32+ trains/day, ~20–30 min typical daytime | ~24 min / ~26 min | **B / B** |
+| **Tokaido Shinkansen** *(Shin-Osaka → Odawara)* | Curated Est. | ~440 km *(Inter-City)* | *Nozomi → Kodama* (~30 min); direct filtered (~55 min) | ~30 min *(~55 min dir)* | **B** *(Dir: **D**)* |
+| **Amtrak NEC** *(NY Moynihan → Philadelphia)* | **Live GTFS** | 145.3 km *(Inter-City)* | 48 WD / 35 Sat / 40 Sun Pareto trains | **30.5 min / 46.2 min** | **C / D** |
+| **Amtrak NEC** *(NY Moynihan → Washington)* | **Live GTFS** | 361.2 km *(Inter-City)* | 31 WD / 26 Sat / 30 Sun Pareto trains | **39.7 min / 47.2 min** | **C / D** |
+| **Eurostar** *(London → Paris)* | Curated Est. | ~490 km *(Inter-City)* | ~15 trains/day across ~15 hr span | ~70 min / ~75 min | **D / D** |
+| **Amtrak Pacific Surfliner** *(LA → San Diego)* | **Live GTFS** | 204.5 km *(Inter-City)* | 13 daily rail trips (just above 90 min D cutoff) | **92.2 min / 92.2 min** | **F / F** |
+| **Amtrak Midwest** *(Chicago → St. Louis)* | **Live GTFS** | 460.8 km *(Inter-City)* | 5 daily trains (~3 hr+ gaps) | **184.0 min / 184.0 min** | **F / F** |
+| **Tokaido–Sanyo Shinkansen** *(Tokyo → Hiroshima)* | Curated Est. | 821 km *(Long-Dist.)* | ~4 *Nozomi*/hr across ~14 hr window | ~15 min / ~15 min | **A / A** |
+| **Amtrak Coast Starlight** *(San Jose Diridon → LA)* | **Live GTFS** | 681 km *(Long-Dist.)* | 1 train/day each direction | **720.0 min / 720.0 min** | **F / F** |
 
 > **Key Pilot Takeaways:** Live GTFS testing immediately confirmed two core
-> advocacy theses. First, **Caltrain `Sunnyvale → SF`** earns **`D (23.9m) / F
-> (31.7m)`**—proving peak-only 15-minute trains cannot disguise a 30-minute
+> advocacy theses. First, **Caltrain `Sunnyvale → SF`** earns **`D (23.9 min) /
+> F (31.7 min)`**—proving peak-only 15-minute trains cannot disguise a 30-minute
 > off-peak and weekend schedule—while **`Sunnyvale → San Bruno`** sits at **`F
-> (30.6m)`**, 0.6 minutes over the hard `30m` cutoff due to minor
+> (30.6 min)`**, 0.6 minutes over the hard `30 min` cutoff due to minor
 > late-evening/early-morning spacing gaps. Second, **BART `Embarcadero → 12th
-> St`** drops from **`C (8.4m)`** on weekdays to **`F (16.0m)`** on weekends
-> because of BART's 8:00 AM Sunday start and 20-minute headways—making the
-> `Weekday / Weekend` pair essential.
+> St`** drops from **`C (8.4 min)`** on weekdays to **`F (16.0 min)`** on
+> weekends because of BART's 8:00 AM Sunday start and 20-minute headways—making
+> the `Weekday / Weekend` pair essential.
 
 ---
 
@@ -677,5 +686,5 @@ upstream feed codes (locked in
    to **10 minutes** on Urban ($< 20\text{ km}$) itineraries per
    [ADR 0013](adr/0013-transfer-realism-direct-dominance-and-reserved-rail.md).
 3. **Urban Bus / Non-Rail Calibration:** Verify the Urban rubric (`4 / 7 / 10 /
-   15m`) against major high-ridership bus/BRT GTFS feeds (e.g., SF Muni, NYC MTA
-   Bus, London, or Bogotá).
+   15 min`) against major high-ridership bus/BRT GTFS feeds (e.g., SF Muni, NYC
+   MTA Bus, London, or Bogotá).
