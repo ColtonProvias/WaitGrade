@@ -57,14 +57,4 @@ feeds: "mbta": {
 			"name": "Long Wharf (North)"
 		},
 	]
-	"stopCities": {
-		"Boat-Hingham":   "Hingham, MA"
-		"place-NEC-1851": "Providence, RI"
-		"place-WML-0442": "Worcester, MA"
-		"place-cntsq":    "Cambridge, MA"
-		"place-davis":    "Somerville, MA"
-		"place-harsq":    "Cambridge, MA"
-		"place-knncl":    "Cambridge, MA"
-		"place-portr":    "Cambridge, MA"
-	}
 }

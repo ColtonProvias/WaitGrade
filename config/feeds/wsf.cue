@@ -27,22 +27,9 @@ feeds: "wsf": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"1":  "Anacortes, WA"
-		"3":  "Bainbridge Island, WA"
-		"4":  "Bremerton, WA"
-		"5":  "Clinton, WA"
-		"8":  "Edmonds, WA"
-		"10": "Friday Harbor, WA"
 		"11": "Coupeville, WA"
-		"12": "Kingston, WA"
 		"13": "Lopez Island, WA"
-		"14": "Mukilteo, WA"
 		"15": "Orcas Island, WA"
-		"16": "Tacoma, WA"
-		"17": "Port Townsend, WA"
 		"18": "Shaw Island, WA"
-		"20": "Southworth, WA"
-		"21": "Vashon, WA"
-		"22": "Vashon, WA"
 	}
 }

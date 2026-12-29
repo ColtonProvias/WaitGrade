@@ -99,17 +99,7 @@ feeds: "marc": {
 		},
 	]
 	"stopCities": {
-		"11940": "Martinsburg, WV"
-		"11942": "Harpers Ferry, WV"
-		"11974": "Harpers Ferry, WV"
-		"11944": "Frederick, MD"
-		"11958": "Washington, DC"
-		"11959": "Silver Spring, MD"
-		"11962": "Rockville, MD"
-		"11964": "Gaithersburg, MD"
 		"11984": "BWI Airport, MD"
 		"11988": "New Carrollton, MD"
-		"12018": "College Park, MD"
-		"12019": "Greenbelt, MD"
 	}
 }

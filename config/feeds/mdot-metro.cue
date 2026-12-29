@@ -27,7 +27,6 @@ feeds: "mdot-metro": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"s0001": "Owings Mills, MD"
 		"s0002": "Owings Mills, MD"
 	}
 }

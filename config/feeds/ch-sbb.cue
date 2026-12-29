@@ -28,16 +28,9 @@ feeds: "ch-sbb": {
 		excludesLocalBus: true
 	}
 	stopCities: {
-		"Parentch:1:sloid:3000": "Zurich, Switzerland"
 		"Parentch:1:sloid:3016": "Zurich, Switzerland"
-		"Parentch:1:sloid:7000": "Bern, Switzerland"
-		"Parentch:1:sloid:10":   "Basel, Switzerland"
 		"Parentch:1:sloid:1008": "Geneva, Switzerland"
 		"Parentch:1:sloid:1026": "Geneva, Switzerland"
-		"Parentch:1:sloid:1120": "Lausanne, Switzerland"
 		"Parentch:1:sloid:5000": "Lucerne, Switzerland"
-		"Parentch:1:sloid:6000": "Winterthur, Switzerland"
-		"Parentch:1:sloid:6302": "St. Gallen, Switzerland"
-		"Parentch:1:sloid:5300": "Lugano, Switzerland"
 	}
 }

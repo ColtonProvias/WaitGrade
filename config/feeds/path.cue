@@ -30,19 +30,4 @@ feeds: "path": {
 		"excludedSummary":  "Rail-only agency feed; connecting NYC and NJ local buses are excluded."
 		"excludesLocalBus": true
 	}
-	"stopCities": {
-		"26722": "New York, NY"
-		"26723": "New York, NY"
-		"26724": "New York, NY"
-		"26725": "New York, NY"
-		"26726": "New York, NY"
-		"26727": "Jersey City, NJ"
-		"26728": "Jersey City, NJ"
-		"26729": "Harrison, NJ"
-		"26730": "Hoboken, NJ"
-		"26731": "Jersey City, NJ"
-		"26732": "Jersey City, NJ"
-		"26733": "Newark, NJ"
-		"26734": "New York, NY"
-	}
 }

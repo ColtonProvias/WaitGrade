@@ -27,21 +27,7 @@ feeds: "metrolink": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"102": "Burbank, CA"
 		"103": "Chatsworth, CA"
-		"105": "El Monte, CA"
-		"106": "Glendale, CA"
-		"109": "Pomona, CA"
 		"113": "Van Nuys, CA"
-		"120": "Pomona, CA"
-		"123": "Riverside, CA"
-		"124": "San Bernardino, CA"
-		"128": "Anaheim, CA"
-		"140": "Irvine, CA"
-		"144": "Oceanside, CA"
-		"170": "Burbank, CA"
-		"174": "Fullerton, CA"
-		"185": "San Bernardino, CA"
-		"186": "Burbank, CA"
 	}
 }
