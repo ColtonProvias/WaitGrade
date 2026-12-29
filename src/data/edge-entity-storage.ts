@@ -51,14 +51,13 @@ export function resetEdgeEntityIndexCache(): void {
 
 /**
  * Loads and isolate-caches (`ISOLATE_TTL_MS`) the global spatial routing index
- * (`v1/geo/index.json`), deduplicating concurrent in-flight reads and returning `null`
- * when absent or malformed.
+ * (`v1/geo/index.json`), returning `null` when absent or malformed.
  */
 export const loadEdgeGeoIndex = geoIndexLoader.loadValue;
 
 /**
  * Loads and isolate-caches (`ISOLATE_TTL_MS`) a regional spatial stop bundle
- * (`v1/geo/<region>.stops.json`), validating slug safety and deduplicating concurrent loads.
+ * (`v1/geo/<region>.stops.json`), validating slug safety.
  */
 export function loadEdgeGeoRegionStops(
   request: Request,

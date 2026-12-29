@@ -14,8 +14,6 @@ export function isFixtureSnapshotsEnabled(): boolean {
 
 const SAFE_REL_PATH_RE = /^[a-z0-9/_.-]+$/i;
 
-const bytesInFlight = new Map<string, Promise<Uint8Array | null>>();
-
 /** Minimal `zod/mini`-compatible schema interface for runtime JSON validation. */
 export interface MiniSchema {
   safeParse: (v: unknown) => {success: boolean; error?: {issues: unknown[]}};
@@ -47,21 +45,25 @@ export interface SingletonCacheEntry<T> {
   loadedAt: number;
 }
 
-/** Singleton TTL + in-flight deduplicating loader with optional post-load hook and cache reset. */
+/** Singleton TTL loader with optional post-load hook and generation-guarded cache reset. */
 export interface SingletonLoader<T> {
   load: (request: Request) => Promise<SingletonCacheEntry<T> | null>;
   loadValue: (request: Request) => Promise<T | null>;
   reset: () => void;
 }
 
-/** Creates an isolate-cached singleton JSON loader backed by R2/Static Assets with `zod/mini` validation. */
+/**
+ * Creates an isolate-cached singleton JSON loader backed by R2/Static Assets with `zod/mini`
+ * validation. Cache misses execute in the caller's request context without cross-request Promise
+ * sharing; resets bump a generation counter so stale in-flight loads cannot repopulate the cache.
+ */
 export function createSingletonLoader<T>(
   path: string,
   schema: MiniSchema,
   opts?: {onLoad?: (value: T) => void},
 ): SingletonLoader<T> {
   let cached: (SingletonCacheEntry<T> & {expiresAt: number}) | null = null;
-  let inFlight: Promise<SingletonCacheEntry<T> | null> | null = null;
+  let generation = 0;
 
   const load = async (
     request: Request,
@@ -70,46 +72,45 @@ export function createSingletonLoader<T>(
     if (cached && cached.expiresAt > now) {
       return cached;
     }
-    if (inFlight) {
-      return inFlight;
+    const loadGeneration = generation;
+    const value = validateJson<T>(
+      path,
+      await loadEdgeJson<unknown>(request, path),
+      schema,
+    );
+    if (!value) {
+      return null;
     }
-    inFlight = (async () => {
-      const value = validateJson<T>(
-        path,
-        await loadEdgeJson<unknown>(request, path),
-        schema,
-      );
-      if (!value) {
-        return null;
-      }
-      const loadedAt = Date.now();
+    const loadedAt = Date.now();
+    const entry = {value, expiresAt: loadedAt + ISOLATE_TTL_MS, loadedAt};
+    if (loadGeneration === generation) {
       opts?.onLoad?.(value);
-      cached = {value, expiresAt: loadedAt + ISOLATE_TTL_MS, loadedAt};
-      return cached;
-    })().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+      cached = entry;
+    }
+    return entry;
   };
 
   return {
     load,
     loadValue: async (request: Request) => (await load(request))?.value ?? null,
     reset: () => {
+      generation += 1;
       cached = null;
-      inFlight = null;
     },
   };
 }
 
-/** Keyed TTL + optional LRU + in-flight deduplicating JSON loader. */
+/** Keyed TTL + optional LRU JSON loader with generation-guarded cache reset. */
 export interface KeyedLoader<T> {
   load: (request: Request, rawKey: string) => Promise<T | null>;
-  clear: () => void;
   reset: () => void;
 }
 
-/** Creates an isolate-cached keyed JSON loader with optional key validation and LRU eviction. */
+/**
+ * Creates an isolate-cached keyed JSON loader with optional key validation and LRU eviction.
+ * Cache misses execute in the caller's request context without cross-request Promise sharing;
+ * resets bump a generation counter so stale in-flight loads cannot repopulate the cache.
+ */
 export function createKeyedLoader<T>(opts: {
   pathForKey: (key: string) => string;
   schema: MiniSchema;
@@ -117,7 +118,7 @@ export function createKeyedLoader<T>(opts: {
   maxEntries?: number;
 }): KeyedLoader<T> {
   const cached = new Map<string, {value: T; expiresAt: number}>();
-  const inFlight = new Map<string, Promise<T | null>>();
+  let generation = 0;
 
   const touch = (key: string, value: T): void => {
     cached.delete(key);
@@ -147,39 +148,27 @@ export function createKeyedLoader<T>(opts: {
       }
       return hit.value;
     }
-    const pending = inFlight.get(key);
-    if (pending) {
-      return pending;
-    }
+    const loadGeneration = generation;
     const path = opts.pathForKey(key);
-    const promise = (async () => {
-      const value = validateJson<T>(
-        path,
-        await loadEdgeJson<unknown>(request, path),
-        opts.schema,
-      );
-      if (!value) {
-        return null;
-      }
+    const value = validateJson<T>(
+      path,
+      await loadEdgeJson<unknown>(request, path),
+      opts.schema,
+    );
+    if (!value) {
+      return null;
+    }
+    if (loadGeneration === generation) {
       touch(key, value);
-      return value;
-    })().finally(() => {
-      if (inFlight.get(key) === promise) {
-        inFlight.delete(key);
-      }
-    });
-    inFlight.set(key, promise);
-    return promise;
+    }
+    return value;
   };
 
   return {
     load,
-    clear: () => {
-      cached.clear();
-    },
     reset: () => {
+      generation += 1;
       cached.clear();
-      inFlight.clear();
     },
   };
 }
@@ -290,27 +279,12 @@ export async function loadEdgeJson<T>(
 
 /**
  * Loads a binary Cap'n Proto or data artifact from R2 (`v1/<relPath>`) with Static Assets fallback
- * when R2 is unbound or errors, deduplicating concurrent in-flight reads per key.
+ * when R2 is unbound or errors. Reads execute in the caller's request context without cross-request
+ * Promise sharing.
  */
 export async function loadEdgeBytes(
   request: Request,
   relPath: string,
 ): Promise<Uint8Array | null> {
-  const cleanRel = relPath.replace(/^\/+/, '');
-  if (!isSafeDataRelPath(cleanRel)) {
-    return null;
-  }
-  const existing = bytesInFlight.get(cleanRel);
-  if (existing) {
-    return existing;
-  }
-  const promise = readEdgeResource<Uint8Array>(
-    request,
-    cleanRel,
-    'bytes',
-  ).finally(() => {
-    bytesInFlight.delete(cleanRel);
-  });
-  bytesInFlight.set(cleanRel, promise);
-  return promise;
+  return readEdgeResource<Uint8Array>(request, relPath, 'bytes');
 }

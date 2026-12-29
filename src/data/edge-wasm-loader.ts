@@ -10,16 +10,17 @@ import {
   loadEdgeMetaWithTime,
 } from './edge-storage.js';
 
+// Safe to share across requests: pure in-memory WebAssembly.instantiate of a static module
+// with zero R2/ASSETS/network I/O; avoids duplicating the 48 MiB WASM linear memory per isolate.
 let wasmEvaluatorPromise: Promise<WasmShardEvaluator> | null = null;
-const inFlightWasmShards = new Map<string, Promise<boolean>>();
-const inFlightWasmTransferRegions = new Map<string, Promise<boolean>>();
-let inFlightWasmTransferGraph: Promise<boolean> | null = null;
 const wasmShardExpiry = new Map<string, number>();
 const wasmTransferRegionExpiry = new Map<string, number>();
 let wasmTransferGraphExpiry = 0;
 let wasmSnapshotEpoch = '';
+let wasmCacheGeneration = 0;
 
 function resetWasmCaches(evaluator: WasmShardEvaluator): void {
+  wasmCacheGeneration += 1;
   evaluator.clearShards();
   wasmShardExpiry.clear();
   wasmTransferRegionExpiry.clear();
@@ -158,7 +159,6 @@ async function loadWasmKeyedAssetAfterGate(opts: {
   target: 'shard' | 'transfer-graph';
   relPath: string;
   meta: Record<string, string>;
-  inFlight: Map<string, Promise<boolean>>;
   expiry: Map<string, number>;
   isResident: () => boolean;
   loadBytes: (bytes: Uint8Array) => void;
@@ -166,29 +166,25 @@ async function loadWasmKeyedAssetAfterGate(opts: {
   if (opts.isResident() && (opts.expiry.get(opts.key) ?? 0) > Date.now()) {
     return true;
   }
-  const pending = opts.inFlight.get(opts.key);
-  if (pending) {
-    return pending;
-  }
-  const promise = (async () => {
-    try {
-      const bytes = await loadEdgeBytes(opts.request, opts.relPath);
-      if (!bytes) {
-        return false;
-      }
-      opts.loadBytes(bytes);
-      opts.expiry.set(opts.key, Date.now() + ISOLATE_TTL_MS);
+  const loadGeneration = wasmCacheGeneration;
+  try {
+    const bytes = await loadEdgeBytes(opts.request, opts.relPath);
+    if (!bytes) {
+      return false;
+    }
+    if (loadGeneration !== wasmCacheGeneration) {
+      return false;
+    }
+    // Skip redundant WASM decode if a concurrent same-generation request already loaded it.
+    if (opts.isResident() && (opts.expiry.get(opts.key) ?? 0) > Date.now()) {
       return true;
-    } catch (err) {
-      return handleWasmLoadError(opts.evaluator, opts.target, err, opts.meta);
     }
-  })().finally(() => {
-    if (opts.inFlight.get(opts.key) === promise) {
-      opts.inFlight.delete(opts.key);
-    }
-  });
-  opts.inFlight.set(opts.key, promise);
-  return promise;
+    opts.loadBytes(bytes);
+    opts.expiry.set(opts.key, Date.now() + ISOLATE_TTL_MS);
+    return true;
+  } catch (err) {
+    return handleWasmLoadError(opts.evaluator, opts.target, err, opts.meta);
+  }
 }
 
 function loadWasmShardAfterGate(
@@ -203,7 +199,6 @@ function loadWasmShardAfterGate(
     target: 'shard',
     relPath: `feeds/${clean}.schedule.capnp.bin`,
     meta: {feedId: clean},
-    inFlight: inFlightWasmShards,
     expiry: wasmShardExpiry,
     isResident: () => evaluator.hasShard(clean),
     loadBytes: (bytes) => evaluator.loadShard(clean, bytes),
@@ -265,7 +260,6 @@ function loadWasmTransferRegionAfterGate(
     target: 'transfer-graph',
     relPath: `transfers/${cleanRegion}.capnp.bin`,
     meta: {region: cleanRegion},
-    inFlight: inFlightWasmTransferRegions,
     expiry: wasmTransferRegionExpiry,
     isResident: () => evaluator.hasTransferGraphRegion(cleanRegion),
     loadBytes: (bytes) => evaluator.loadTransferGraphRegion(cleanRegion, bytes),
@@ -274,7 +268,7 @@ function loadWasmTransferRegionAfterGate(
 
 /**
  * Loads the specified regional transfer graphs (`transfers/<region>.capnp.bin`) in parallel
- * with per-region TTL & in-flight deduplication, gated by a single snapshot check.
+ * with per-region TTL caching, gated by a single snapshot check.
  */
 export async function ensureWasmTransferGraphsLoaded(
   request: Request,
@@ -299,7 +293,7 @@ export async function ensureWasmTransferGraphsLoaded(
   );
 }
 
-/** Loads the legacy monolithic transfer graph (`transfers.capnp.bin`) with TTL deduplication. */
+/** Loads the legacy monolithic transfer graph (`transfers.capnp.bin`) with TTL caching. */
 export async function ensureWasmTransferGraphLoaded(
   request: Request,
   evaluator: WasmShardEvaluator,
@@ -310,26 +304,23 @@ export async function ensureWasmTransferGraphLoaded(
   if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > Date.now()) {
     return true;
   }
-  if (inFlightWasmTransferGraph) {
-    return inFlightWasmTransferGraph;
-  }
-  const promise = (async () => {
-    try {
-      const bytes = await loadEdgeBytes(request, 'transfers.capnp.bin');
-      if (!bytes) {
-        return false;
-      }
-      evaluator.loadTransferGraph(bytes);
-      wasmTransferGraphExpiry = Date.now() + ISOLATE_TTL_MS;
+  const loadGeneration = wasmCacheGeneration;
+  try {
+    const bytes = await loadEdgeBytes(request, 'transfers.capnp.bin');
+    if (!bytes) {
+      return false;
+    }
+    if (loadGeneration !== wasmCacheGeneration) {
+      return false;
+    }
+    // Skip redundant WASM decode if a concurrent same-generation request already loaded it.
+    if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > Date.now()) {
       return true;
-    } catch (err) {
-      return handleWasmLoadError(evaluator, 'transfer-graph', err, {});
     }
-  })().finally(() => {
-    if (inFlightWasmTransferGraph === promise) {
-      inFlightWasmTransferGraph = null;
-    }
-  });
-  inFlightWasmTransferGraph = promise;
-  return promise;
+    evaluator.loadTransferGraph(bytes);
+    wasmTransferGraphExpiry = Date.now() + ISOLATE_TTL_MS;
+    return true;
+  } catch (err) {
+    return handleWasmLoadError(evaluator, 'transfer-graph', err, {});
+  }
 }
