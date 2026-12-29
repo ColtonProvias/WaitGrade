@@ -281,17 +281,22 @@ export function compareGradePairs(a: GradeSortable, b: GradeSortable): number {
 
 /**
  * Selects the highest-convenience row from `rows` using {@link compareGradePairs}.
- * Prefers rows with weekday service (`wdGrade !== '—'`), falling back to all rows
- * when none operate on weekdays, or returning `null` if `rows` is empty.
+ * Prefers rows with weekday service (`wdGrade !== '—'`), falls back only to
+ * rows with weekend service (`weGrade !== '—'`), and returns `null` when `rows`
+ * is empty or every row is inactive (`'—'` on both weekday and weekend).
+ * Matches `compute_best_by_tier` in `crates/waitgrade-core/src/tiers.rs`.
  */
 export function pickBestGradeRow<T extends GradeSortable>(
   rows: readonly T[],
 ): T | null {
-  if (rows.length === 0) {
+  const weekdayOperating = rows.filter((r) => r.wdGrade !== '—');
+  const pool =
+    weekdayOperating.length > 0
+      ? weekdayOperating
+      : rows.filter((r) => r.weGrade !== '—');
+  if (pool.length === 0) {
     return null;
   }
-  const operating = rows.filter((r) => r.wdGrade !== '—');
-  const pool = operating.length > 0 ? operating : rows;
   return [...pool].sort(compareGradePairs)[0] ?? null;
 }
 
@@ -324,8 +329,10 @@ export function isWeekendCliff(wdGrade: string, weGrade: string): boolean {
 
 /**
  * Computes the winning destination per distance tier across `rows`.
- * Tiers without destinations map to `null`; within each tier, {@link pickBestGradeRow}
- * selects the top corridor (preferring operating weekday service).
+ * Tiers without destinations or with only inactive `—/—` rows map to `null`;
+ * within each tier, {@link pickBestGradeRow} selects the top corridor
+ * (preferring operating weekday service, matching `compute_best_by_tier` in
+ * `crates/waitgrade-core/src/tiers.rs`).
  */
 export function computeBestByTier(
   rows: readonly StationDestinationRow[],

@@ -327,14 +327,35 @@ export interface LoadedDataConfig {
   registryAgencies?: RegistryEntityConfig[];
 }
 
+const NON_NFD_LATIN: Record<string, string> = {
+  ß: 'ss',
+  ẞ: 'ss',
+  æ: 'ae',
+  Æ: 'ae',
+  œ: 'oe',
+  Œ: 'oe',
+  ø: 'o',
+  Ø: 'o',
+  đ: 'd',
+  Đ: 'd',
+  ł: 'l',
+  Ł: 'l',
+  ı: 'i',
+  ŧ: 't',
+  Ŧ: 't',
+  ŀ: 'l',
+  Ŀ: 'l',
+};
+
 /**
  * Converts a display city string (e.g., `"Oakland, CA"`) to a lowercase ASCII hyphenated
  * URL slug (`"oakland-ca"`), falling back to `"location"` when no alphanumeric characters remain.
- * Mirrors `slugify_city` in `crates/waitgrade-core/src/shard_eval.rs`.
+ * Mirrors `slugify_city` in `crates/waitgrade-core/src/tiers.rs`.
  */
 export function slugifyCity(city: string): string {
   return (
     city
+      .replace(/[ßẞæÆœŒøØđĐłŁıŧŦŀĿ]/g, (ch) => NON_NFD_LATIN[ch] ?? ch)
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
