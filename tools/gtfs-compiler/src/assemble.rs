@@ -70,9 +70,9 @@ use crate::timezone::infer_tz_offset_from_coords;
 pub(crate) use waitgrade_core::shard_eval::js_locale_cmp;
 
 pub(crate) use crate::assemble_output::{
-    build_region_generated_at_map, populate_non_featured_destination_counts,
-    resolve_global_generated_at, serialize_js_json_value, write_agency_reports, write_json_checked,
-    JsonWriteStats,
+    build_region_generated_at_map, populate_feed_meta_regions,
+    populate_non_featured_destination_counts, resolve_global_generated_at, serialize_js_json_value,
+    write_agency_reports, write_json_checked, JsonWriteStats,
 };
 pub use crate::assemble_output::{normalize_json_numbers, to_js_json_bytes};
 
@@ -2170,6 +2170,7 @@ fn run_compile_staged(
                 stop_count: sh.stops.len(),
                 trip_count: sh.weekday.len() + sh.saturday.len() + sh.sunday.len(),
                 region: Some(f_cfg.region.clone()),
+                regions: None,
                 mode: Some(f_cfg.mode),
                 agency_name: Some(f_cfg.agency_name.clone()),
                 source_url: f_cfg.url.clone(),
@@ -2834,6 +2835,7 @@ fn run_compile_staged(
         })
         .collect();
 
+    populate_feed_meta_regions(&mut feed_meta, &stations_out);
     let index = SiteIndexOut {
         generated_at: generated_at.clone(),
         spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,

@@ -324,6 +324,7 @@ mod tests {
                 stop_count: 30,
                 trip_count: 100,
                 region: Some(RegionId::parse("bay-area").unwrap()),
+                regions: None,
                 mode: Some(ModeCode::Rail),
                 agency_name: None,
                 source_url: None,

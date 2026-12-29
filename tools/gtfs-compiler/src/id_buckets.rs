@@ -142,6 +142,8 @@ pub(crate) struct FeedMetaEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<RegionId>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub regions: Option<Vec<RegionId>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeCode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agency_name: Option<String>,
