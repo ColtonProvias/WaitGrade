@@ -1,6 +1,7 @@
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {SPEC_VERSION} from '../../src/core/constants.js';
+import {writeJsonArrayStream} from './build-boundaries.js';
 
 /** Bounding box tuple in `[minLat, minLon, maxLat, maxLon]` order. */
 export type LatLonBbox = [number, number, number, number];
@@ -275,6 +276,6 @@ export async function fetchWofCountryBoundaries(
       : [];
   const boroughs = attachBoroughParentLabels(rawBoroughs, localities);
   const combined = [...localities, ...boroughs];
-  writeFileSync(cachedPath, JSON.stringify(combined), 'utf-8');
+  writeJsonArrayStream(cachedPath, combined);
   return combined;
 }

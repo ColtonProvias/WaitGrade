@@ -257,7 +257,10 @@ export function parseWofShapefileBoundaries(
         if (ptOff + 16 > recEnd) {
           break;
         }
-        ring.push([dv.getFloat64(ptOff, true), dv.getFloat64(ptOff + 8, true)]);
+        ring.push([
+          Math.round(dv.getFloat64(ptOff, true) * 100_000) / 100_000 || 0,
+          Math.round(dv.getFloat64(ptOff + 8, true) * 100_000) / 100_000 || 0,
+        ]);
       }
       if (ring.length >= 4) {
         rawRings.push(ring);

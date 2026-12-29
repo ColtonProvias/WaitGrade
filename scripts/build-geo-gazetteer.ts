@@ -10,8 +10,10 @@ import type {
 import {REPO_ROOT} from './lib/cli-utils.js';
 import {resolveCueBinary} from './load-config.js';
 import {
+  STOP_BOUNDARY_PAD_DEG,
   buildAdminBoundariesFile,
   filterBoundariesByBboxes,
+  filterBoundariesByStops,
   writeAdminBoundaries,
   type GeoBbox,
 } from './geo/build-boundaries.js';
@@ -274,6 +276,7 @@ function alignZip3Regions(
 
 async function buildWofBoundaries(
   cacheDir: string,
+  stops: readonly StopPoint[],
   bboxes: readonly GeoBbox[],
   refresh: boolean,
 ): Promise<AdminBoundaryRecord[]> {
@@ -285,9 +288,13 @@ async function buildWofBoundaries(
       cacheDir,
       refresh,
     );
-    records.push(...countryRecords);
+    const filtered =
+      stops.length > 0
+        ? filterBoundariesByStops(countryRecords, stops, STOP_BOUNDARY_PAD_DEG)
+        : filterBoundariesByBboxes(countryRecords, bboxes, METRO_BBOX_PAD_DEG);
+    records.push(...filtered);
   }
-  return filterBoundariesByBboxes(records, bboxes, METRO_BBOX_PAD_DEG);
+  return records;
 }
 
 /**
@@ -385,7 +392,12 @@ export async function buildGeoGazetteer(refresh = false): Promise<void> {
   const bboxList = Object.values(stopCtx.bboxes).filter((b): b is GeoBbox =>
     Boolean(b),
   );
-  const wofRecords = await buildWofBoundaries(cacheDir, bboxList, refresh);
+  const wofRecords = await buildWofBoundaries(
+    cacheDir,
+    stopCtx.stops,
+    bboxList,
+    refresh,
+  );
   if (
     wofRecords.length > 0 ||
     !existsSync(join(cacheDir, 'admin-boundaries.json'))

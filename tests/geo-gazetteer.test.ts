@@ -1,7 +1,12 @@
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {
   buildAdminBoundariesFile,
   filterBoundariesByBboxes,
+  filterBoundariesByStops,
+  writeAdminBoundaries,
 } from '../scripts/geo/build-boundaries.js';
 import {
   parseGeoJsonPolygonRings,
@@ -525,5 +530,138 @@ describe('WOF binary Shapefile and DBF parsing', () => {
 
     expect(merged[0]?.label).toBe('Brooklyn, NY');
     expect(merged[0]?.parentLabel).toBe('New York, NY');
+  });
+
+  it('rounds high-precision shapefile coordinates to 5 decimal places and derives consistent bbox', async () => {
+    const {parseWofShapefileBoundaries} =
+      await import('../scripts/geo/wof-shapefile.js');
+    const outerCw: Array<[number, number]> = [
+      [-122.4194155, 37.7749295],
+      [-122.4194155, 37.8044444],
+      [-122.3812349, 37.8044444],
+      [-122.3812349, 37.7749295],
+      [-122.4194155, 37.7749295],
+    ];
+    const shp = buildShpPolygonBuffer([[outerCw]]);
+    const dbf = buildDbfBuffer(
+      [
+        ['id', 12],
+        ['parent_id', 12],
+        ['region_id', 12],
+        ['name', 16],
+        ['country', 2],
+      ],
+      [
+        {
+          id: '100',
+          parent_id: '-1',
+          region_id: '-1',
+          name: 'Testville',
+          country: 'US',
+        },
+      ],
+    );
+
+    const records = parseWofShapefileBoundaries({
+      shp,
+      dbf,
+      country: 'US',
+      regionCodes: new Map(),
+    });
+
+    expect(records[0]?.bbox).toEqual([
+      37.77493, -122.41942, 37.80444, -122.38123,
+    ]);
+    expect(records[0]?.rings[0]?.[0]?.[0]).toEqual([-122.41942, 37.77493]);
+  });
+});
+
+describe('stop-proximity boundary filtering and streaming output', () => {
+  it('keeps only boundaries whose padded bbox contains at least one stop', () => {
+    const records = [
+      {
+        wofId: 1,
+        label: 'Near Stop, CA',
+        country: 'US',
+        bbox: [37.7, -122.5, 37.8, -122.4] as [number, number, number, number],
+        rings: [],
+      },
+      {
+        wofId: 2,
+        label: 'Distant Rural, NV',
+        country: 'US',
+        bbox: [39.0, -117.0, 39.2, -116.8] as [number, number, number, number],
+        rings: [],
+      },
+    ];
+    const stops = [{lat: 37.81, lon: -122.45}];
+
+    const kept = filterBoundariesByStops(records, stops, 0.02);
+
+    expect(kept.map((b) => b.wofId)).toEqual([1]);
+  });
+
+  it('returns all records when stop list is empty', () => {
+    const records = [
+      {
+        wofId: 1,
+        label: 'Alpha, US',
+        country: 'US',
+        bbox: [37.7, -122.5, 37.8, -122.4] as [number, number, number, number],
+        rings: [],
+      },
+    ];
+
+    const kept = filterBoundariesByStops(records, [], 0.02);
+
+    expect(kept.map((b) => b.wofId)).toEqual([1]);
+  });
+
+  it('streams valid AdminBoundariesFile JSON for empty and multi-record arrays', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wg-boundaries-stream-'));
+    try {
+      const emptyPath = join(dir, 'empty.json');
+      const multiPath = join(dir, 'multi.json');
+      const records = [
+        {
+          wofId: 1,
+          label: 'Alpha, CA',
+          country: 'US',
+          bbox: [37.7, -122.5, 37.8, -122.4] as [
+            number,
+            number,
+            number,
+            number,
+          ],
+          rings: [],
+        },
+        {
+          wofId: 2,
+          label: 'Beta, CA',
+          country: 'US',
+          bbox: [37.8, -122.4, 37.9, -122.3] as [
+            number,
+            number,
+            number,
+            number,
+          ],
+          rings: [],
+        },
+      ];
+
+      writeAdminBoundaries(emptyPath, buildAdminBoundariesFile([]));
+      writeAdminBoundaries(multiPath, buildAdminBoundariesFile(records));
+
+      expect(JSON.parse(readFileSync(emptyPath, 'utf-8'))).toEqual({
+        version: 1,
+        boundaries: [],
+      });
+      expect(JSON.parse(readFileSync(multiPath, 'utf-8'))).toEqual({
+        version: 1,
+        boundaries: records,
+      });
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
+    }
   });
 });
