@@ -144,7 +144,7 @@ function resolveBucketedEntity<T>(
   bucketCount: number,
   table: (b: IdBucketFile) => Record<string, T> | undefined,
   aliases: (b: IdBucketFile) => Record<string, string> | undefined,
-): Promise<{bucket: IdBucketFile | null; id?: string; entry?: T}> {
+) {
   return resolveBucketedEntityWith(
     (hex) => loadEdgeIdBucket(request, hex),
     clean,
@@ -221,7 +221,7 @@ export async function resolveEdgeAgency(
       entityId: hit.id,
       feedId: hit.entry.feedId,
       aliases: hit.entry.aliases,
-      isCanonicalMatch: raw === hit.id,
+      isCanonicalMatch: Boolean(hit.isDirect) && raw === hit.id,
     };
   }
   const entityIndex = await loadEdgeEntityIndex(request);
@@ -391,7 +391,7 @@ export async function resolveEdgeLocation(
       ...(hit.entry.locode !== undefined ? {locode: hit.entry.locode} : {}),
       ...(hit.entry.region !== undefined ? {region: hit.entry.region} : {}),
       aliases: hit.entry.aliases,
-      isCanonicalMatch: raw === hit.id,
+      isCanonicalMatch: Boolean(hit.isDirect) && raw === hit.id,
     };
   }
   const entityIndex = await loadEdgeEntityIndex(request);

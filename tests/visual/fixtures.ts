@@ -211,8 +211,7 @@ function buildResolvedServiceLine(
     }
   }
 
-  const operating = allRows.filter((r) => r.wdGrade !== '—');
-  const bestRow = pickBestGradeRow(operating.length > 0 ? operating : allRows);
+  const bestRow = pickBestGradeRow(allRows);
   return {
     line,
     branches,

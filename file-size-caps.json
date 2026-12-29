@@ -10,7 +10,7 @@
     "src/core/scorecard.ts": 428,
     "src/core/types.ts": 817,
     "src/core/watchlist.ts": 528,
-    "src/data/edge.ts": 538,
+    "src/data/edge.ts": 522,
     "src/design-system/og-font-data.ts": 615,
     "src/islands/AgenciesDirectory.tsx": 416,
     "src/islands/AgencyReportView.tsx": 680,

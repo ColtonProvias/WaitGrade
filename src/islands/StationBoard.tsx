@@ -312,10 +312,7 @@ export function StationBoard({
         continue;
       }
 
-      const operating = allRowsInLine.filter((r) => r.wdGrade !== '—');
-      const bestRow = pickBestGradeRow(
-        operating.length > 0 ? operating : allRowsInLine,
-      );
+      const bestRow = pickBestGradeRow(allRowsInLine);
 
       out.push({
         line,

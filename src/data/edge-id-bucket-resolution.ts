@@ -47,7 +47,8 @@ export function resolveActiveBucketCountFromMeta(
 /**
  * Resolves a direct entity or alias target across partitioned ID buckets.
  * Returns `{bucket: null}` when the bucket object is absent (triggering legacy index
- * fallback), or `{bucket}` when present (hit or miss).
+ * fallback), or `{bucket}` when present (hit or miss). Sets `isDirect` to `true`
+ * for direct entity hits and `false` for alias resolutions.
  */
 export async function resolveBucketedEntityWith<T>(
   loadBucket: (hex: string) => Promise<IdBucketFile | null>,
@@ -55,7 +56,12 @@ export async function resolveBucketedEntityWith<T>(
   bucketCount: number,
   table: (b: IdBucketFile) => Record<string, T> | undefined,
   aliases: (b: IdBucketFile) => Record<string, string> | undefined,
-): Promise<{bucket: IdBucketFile | null; id?: string; entry?: T}> {
+): Promise<{
+  bucket: IdBucketFile | null;
+  id?: string;
+  entry?: T;
+  isDirect?: boolean;
+}> {
   const bucketHex = computeIdBucketHex(clean, bucketCount);
   const bucket = await loadBucket(bucketHex);
   if (!bucket) {
@@ -63,7 +69,7 @@ export async function resolveBucketedEntityWith<T>(
   }
   const direct = table(bucket)?.[clean];
   if (direct) {
-    return {bucket, id: clean, entry: direct};
+    return {bucket, id: clean, entry: direct, isDirect: true};
   }
   const targetId = aliases(bucket)?.[clean];
   if (!targetId) {
@@ -71,11 +77,11 @@ export async function resolveBucketedEntityWith<T>(
   }
   const sameEntry = table(bucket)?.[targetId];
   if (sameEntry) {
-    return {bucket, id: targetId, entry: sameEntry};
+    return {bucket, id: targetId, entry: sameEntry, isDirect: false};
   }
   const targetHex = computeIdBucketHex(targetId, bucketCount);
   const targetBucket =
     targetHex === bucketHex ? bucket : await loadBucket(targetHex);
   const entry = targetBucket ? table(targetBucket)?.[targetId] : undefined;
-  return entry ? {bucket, id: targetId, entry} : {bucket};
+  return entry ? {bucket, id: targetId, entry, isDirect: false} : {bucket};
 }

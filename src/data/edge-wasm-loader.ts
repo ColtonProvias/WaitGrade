@@ -1,6 +1,7 @@
 import {
   ShardSchemaVersionError,
   WasmShardEvaluator,
+  type WasmStationImportanceEntry,
 } from '../core/wasm-evaluator.js';
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
@@ -18,6 +19,8 @@ const wasmTransferRegionExpiry = new Map<string, number>();
 let wasmTransferGraphExpiry = 0;
 let wasmSnapshotEpoch = '';
 let wasmCacheGeneration = 0;
+let wasmImportanceSyncedAt = 0;
+let wasmImportanceEvaluator: WasmShardEvaluator | null = null;
 
 function resetWasmCaches(evaluator: WasmShardEvaluator): void {
   wasmCacheGeneration += 1;
@@ -25,6 +28,8 @@ function resetWasmCaches(evaluator: WasmShardEvaluator): void {
   wasmShardExpiry.clear();
   wasmTransferRegionExpiry.clear();
   wasmTransferGraphExpiry = 0;
+  wasmImportanceSyncedAt = 0;
+  wasmImportanceEvaluator = null;
 }
 
 function handleWasmLoadError(
@@ -150,6 +155,29 @@ export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Syncs station importance metadata into the WASM evaluator, skipping redundant
+ * writes when the same evaluator instance already received the same `loadedAt > 0`.
+ * Passing `loadedAt === 0` always writes and clears prior memoization.
+ */
+export function syncWasmStationImportance(
+  evaluator: WasmShardEvaluator,
+  importance: Record<string, WasmStationImportanceEntry>,
+  loadedAt: number,
+): void {
+  // Skip memoizing loadedAt === 0 (absent/invalid sidecar fallback).
+  if (
+    loadedAt > 0 &&
+    wasmImportanceEvaluator === evaluator &&
+    wasmImportanceSyncedAt === loadedAt
+  ) {
+    return;
+  }
+  evaluator.setStationImportance(importance);
+  wasmImportanceEvaluator = evaluator;
+  wasmImportanceSyncedAt = loadedAt;
 }
 
 async function loadWasmKeyedAssetAfterGate(opts: {

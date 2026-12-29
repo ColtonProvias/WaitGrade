@@ -137,10 +137,7 @@ const serviceOptions = station
           d.operatorSlug.toLowerCase() === svcLow ||
           d.operator.toLowerCase() === svcNameLow,
       );
-      const operating = matchingRows.filter((r) => r.wdGrade !== '—');
-      const best = pickBestGradeRow(
-        operating.length > 0 ? operating : matchingRows,
-      );
+      const best = pickBestGradeRow(matchingRows);
       return {
         slug: svc.slug,
         name: svc.name,
