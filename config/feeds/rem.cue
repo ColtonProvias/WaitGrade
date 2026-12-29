@@ -26,16 +26,4 @@ feeds: "rem": {
 		"excludedSummary":  "RTL, STM, and exo feeder shuttle buses."
 		"excludesLocalBus": true
 	}
-	"stopCities": {
-		"ST_RIV_1": "Brossard, QC"
-		"ST_DUQ_1": "Brossard, QC"
-		"ST_PAN_1": "Brossard, QC"
-		"ST_DEM_1": "Deux-Montagnes, QC"
-		"ST_GRM_1": "Deux-Montagnes, QC"
-		"ST_ILB_1": "Laval, QC"
-		"ST_SDR_1": "Laval, QC"
-		"ST_PTC_1": "Pointe-Claire, QC"
-		"ST_JYV_1": "Kirkland, QC"
-		"ST_SAB_1": "Sainte-Anne-de-Bellevue, QC"
-	}
 }

@@ -116,6 +116,5 @@ feeds: "lametro-brt": {
 	"stopCities": {
 		"15328": "Van Nuys, CA"
 		"15568": "Chatsworth, CA"
-		"30019": "El Monte, CA"
 	}
 }

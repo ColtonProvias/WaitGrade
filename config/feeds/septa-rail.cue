@@ -28,14 +28,6 @@ feeds: "septa-rail": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"90201": "Newark, DE"
-		"90203": "Wilmington, DE"
-		"90226": "Norristown, PA"
-		"90228": "Norristown, PA"
 		"90327": "Trenton, NJ"
-		"90506": "Paoli, PA"
-		"90518": "Ardmore, PA"
-		"90538": "Doylestown, PA"
-		"90701": "Trenton, NJ"
 	}
 }

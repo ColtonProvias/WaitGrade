@@ -26,14 +26,4 @@ feeds: "patco": {
 		"excludedSummary":  "Rail-only agency feed; connecting NJ Transit and SEPTA local buses are excluded."
 		"excludesLocalBus": true
 	}
-	"stopCities": {
-		"1":  "Lindenwold, NJ"
-		"8":  "Camden, NJ"
-		"9":  "Camden, NJ"
-		"10": "Philadelphia, PA"
-		"11": "Philadelphia, PA"
-		"12": "Philadelphia, PA"
-		"13": "Philadelphia, PA"
-		"14": "Philadelphia, PA"
-	}
 }

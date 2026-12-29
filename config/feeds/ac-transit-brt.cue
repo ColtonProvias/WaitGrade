@@ -122,10 +122,4 @@ feeds: "ac-transit-brt": {
 			"name": "Downtown San Leandro"
 		},
 	]
-	"stopCities": {
-		"6120": "San Leandro, CA"
-		"6122": "San Leandro, CA"
-		"6124": "San Leandro, CA"
-		"6164": "San Leandro, CA"
-	}
 }

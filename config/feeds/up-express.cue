@@ -26,7 +26,4 @@ feeds: "up-express": {
 		"excludedSummary":  "Airport rail link only; local TTC and MiWay buses are excluded."
 		"excludesLocalBus": true
 	}
-	"stopCities": {
-		"PA": "Mississauga, ON"
-	}
 }

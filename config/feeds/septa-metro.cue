@@ -72,6 +72,5 @@ feeds: "septa-metro": {
 	]
 	"stopCities": {
 		"31034": "Upper Darby, PA"
-		"31038": "Norristown, PA"
 	}
 }

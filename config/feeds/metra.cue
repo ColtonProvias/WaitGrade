@@ -29,15 +29,4 @@ feeds: "metra": {
 		"excludedSummary":  "CTA and Pace local/suburban bus routes."
 		"excludesLocalBus": true
 	}
-	"stopCities": {
-		"CUS":        "Chicago, IL"
-		"OTC":        "Chicago, IL"
-		"MILLENNIUM": "Chicago, IL"
-		"LSS":        "Chicago, IL"
-		"EVANSTON":   "Evanston, IL"
-		"NAPERVILLE": "Naperville, IL"
-		"JOLIET":     "Joliet, IL"
-		"AURORA":     "Aurora, IL"
-		"51ST-53RD":  "Chicago, IL"
-	}
 }

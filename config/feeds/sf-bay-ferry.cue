@@ -28,16 +28,7 @@ feeds: "sf-bay-ferry": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"7201": "San Francisco, CA"
-		"7205": "South San Francisco, CA"
-		"7206": "Alameda, CA"
-		"7207": "Alameda, CA"
-		"7208": "Alameda, CA"
 		"7209": "Oakland, CA"
-		"7211": "Richmond, CA"
-		"7212": "Vallejo, CA"
-		"7213": "Vallejo, CA"
 		"7215": "Oakland, CA"
-		"7216": "Alameda, CA"
 	}
 }

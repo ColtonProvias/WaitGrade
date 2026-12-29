@@ -80,38 +80,4 @@ feeds: "amtrak": {
 			]
 		},
 	]
-	"stopCities": {
-		"OKJ": "Oakland, CA"
-		"OAC": "Oakland, CA"
-		"BKY": "Berkeley, CA"
-		"EMY": "Emeryville, CA"
-		"RIC": "Richmond, CA"
-		"FMT": "Fremont, CA"
-		"HAY": "Hayward, CA"
-		"SJC": "San Jose, CA"
-		"SCC": "Santa Clara, CA"
-		"GAC": "Santa Clara, CA"
-		"SAC": "Sacramento, CA"
-		"LAX": "Los Angeles, CA"
-		"SAN": "San Diego, CA"
-		"NYP": "New York, NY"
-		"NWK": "Newark, NJ"
-		"EWR": "Newark, NJ"
-		"PHL": "Philadelphia, PA"
-		"WAS": "Washington, DC"
-		"BOS": "Boston, MA"
-		"BBY": "Boston, MA"
-		"NHV": "New Haven, CT"
-		"STM": "Stamford, CT"
-		"TRE": "Trenton, NJ"
-		"CHI": "Chicago, IL"
-		"MKE": "Milwaukee, WI"
-		"STL": "St. Louis, MO"
-		"JOL": "Joliet, IL"
-		"NPV": "Naperville, IL"
-		"BAL": "Baltimore, MD"
-		"SEA": "Seattle, WA"
-		"PDX": "Portland, OR"
-		"DEN": "Denver, CO"
-	}
 }

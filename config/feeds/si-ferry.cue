@@ -28,7 +28,6 @@ feeds: "si-ferry": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"stgeorge":  "Staten Island, NY"
-		"whitehall": "New York, NY"
+		"stgeorge": "Staten Island, NY"
 	}
 }

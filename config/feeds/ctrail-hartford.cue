@@ -28,13 +28,6 @@ feeds: "ctrail-hartford": {
 	}
 	"stopCities": {
 		"58": "Berlin, CT"
-		"62": "Hartford, CT"
-		"64": "Meriden, CT"
-		"65": "New Haven, CT"
-		"68": "Springfield, MA"
-		"69": "New Haven, CT"
 		"70": "Wallingford, CT"
-		"72": "Windsor, CT"
-		"73": "Windsor Locks, CT"
 	}
 }

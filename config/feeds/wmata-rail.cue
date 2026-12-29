@@ -28,19 +28,9 @@ feeds: "wmata-rail": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"STN_A09": "Bethesda, MD"
-		"STN_A14": "Rockville, MD"
 		"STN_A15": "Rockville, MD"
-		"STN_B08": "Silver Spring, MD"
-		"STN_C07": "Arlington, VA"
-		"STN_C09": "Arlington, VA"
-		"STN_C10": "Arlington, VA"
-		"STN_C13": "Alexandria, VA"
 		"STN_D13": "New Carrollton, MD"
-		"STN_E09": "College Park, MD"
-		"STN_E10": "Greenbelt, MD"
 		"STN_J03": "Alexandria, VA"
-		"STN_N06": "Reston, VA"
 		"STN_N10": "Ashburn, VA"
 		"STN_N12": "Ashburn, VA"
 	}

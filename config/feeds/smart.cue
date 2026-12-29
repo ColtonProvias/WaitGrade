@@ -34,18 +34,5 @@ feeds: "smart": {
 	}
 	"stopCities": {
 		"3478094": "Santa Rosa, CA"
-		"3478098": "Santa Rosa, CA"
-		"3478099": "Santa Rosa, CA"
-		"3478100": "Rohnert Park, CA"
-		"3478101": "Cotati, CA"
-		"3478102": "Petaluma, CA"
-		"3478103": "Novato, CA"
-		"3478104": "Novato, CA"
-		"3478105": "Novato, CA"
-		"3478106": "San Rafael, CA"
-		"3478107": "San Rafael, CA"
-		"3478108": "Larkspur, CA"
-		"4250794": "Petaluma, CA"
-		"4251896": "Windsor, CA"
 	}
 }

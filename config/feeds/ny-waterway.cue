@@ -28,17 +28,8 @@ feeds: "ny-waterway": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"2":  "Belford, NJ"
-		"5":  "Edgewater, NJ"
-		"8":  "Haverstraw, NY"
-		"9":  "Hoboken, NJ"
-		"10": "Hoboken, NJ"
 		"11": "Weehawken, NJ"
-		"12": "Jersey City, NJ"
 		"13": "Weehawken, NJ"
-		"16": "Ossining, NY"
-		"17": "Jersey City, NJ"
 		"20": "Jersey City, NJ"
-		"30": "South Amboy, NJ"
 	}
 }

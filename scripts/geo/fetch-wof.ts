@@ -1,6 +1,7 @@
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {SPEC_VERSION} from '../../src/core/constants.js';
+import {writeJsonArrayStream} from './build-boundaries.js';
 
 /** Bounding box tuple in `[minLat, minLon, maxLat, maxLon]` order. */
 export type LatLonBbox = [number, number, number, number];
@@ -39,16 +40,16 @@ export interface WofGeoJsonFeature {
 }
 
 /**
- * Default Who's On First administrative boundary GeoJSON archive URLs keyed by ISO-2 country.
+ * Default Who's On First administrative boundary Shapefile ZIP archive URLs keyed by ISO-2 country.
  * Derived from public-domain / CC0 Who's On First data repositories (geocode.earth / sfomuseum).
  */
 export const WOF_BOUNDARY_ARCHIVE_URLS: Readonly<Record<string, string>> = {
-  US: 'https://data.geocode.earth/wof/dist/shapefiles/whosonfirst-data-admin-us-locality-latest.geojson.gz',
-  CA: 'https://data.geocode.earth/wof/dist/shapefiles/whosonfirst-data-admin-ca-locality-latest.geojson.gz',
-  FR: 'https://data.geocode.earth/wof/dist/shapefiles/whosonfirst-data-admin-fr-locality-latest.geojson.gz',
-  DE: 'https://data.geocode.earth/wof/dist/shapefiles/whosonfirst-data-admin-de-locality-latest.geojson.gz',
-  CH: 'https://data.geocode.earth/wof/dist/shapefiles/whosonfirst-data-admin-ch-locality-latest.geojson.gz',
-  JP: 'https://data.geocode.earth/wof/dist/shapefiles/whosonfirst-data-admin-jp-locality-latest.geojson.gz',
+  US: 'https://data.geocode.earth/wof/dist/shapefile/whosonfirst-data-admin-us-latest.zip',
+  CA: 'https://data.geocode.earth/wof/dist/shapefile/whosonfirst-data-admin-ca-latest.zip',
+  FR: 'https://data.geocode.earth/wof/dist/shapefile/whosonfirst-data-admin-fr-latest.zip',
+  DE: 'https://data.geocode.earth/wof/dist/shapefile/whosonfirst-data-admin-de-latest.zip',
+  CH: 'https://data.geocode.earth/wof/dist/shapefile/whosonfirst-data-admin-ch-latest.zip',
+  JP: 'https://data.geocode.earth/wof/dist/shapefile/whosonfirst-data-admin-jp-latest.zip',
 };
 
 function parseRing(rawRing: unknown): LonLatCoord[] | null {
@@ -202,30 +203,79 @@ export function parseWofFeature(
   };
 }
 
-/** Downloads and caches a raw WOF GeoJSON boundary file for `country` if not already cached. */
-export async function fetchWofCountryGeoJson(
+/**
+ * Downloads and caches parsed WOF locality + borough boundary records for `country`
+ * via HTTP Range extraction of `whosonfirst-data-admin-<cc>-latest.zip`.
+ */
+export async function fetchWofCountryBoundaries(
   country: string,
   cacheDir: string,
   refresh = false,
-): Promise<string | null> {
+): Promise<AdminBoundaryRecord[]> {
   const iso = country.toUpperCase();
-  const cachedGeoJson = join(cacheDir, `wof-${iso.toLowerCase()}.geojson`);
-  if (!refresh && existsSync(cachedGeoJson)) {
-    return readFileSync(cachedGeoJson, 'utf-8');
+  const cachedPath = join(cacheDir, `wof-${iso.toLowerCase()}-boundaries.json`);
+  if (!refresh && existsSync(cachedPath)) {
+    return JSON.parse(
+      readFileSync(cachedPath, 'utf-8'),
+    ) as AdminBoundaryRecord[];
   }
   const url = WOF_BOUNDARY_ARCHIVE_URLS[iso];
   if (!url) {
-    return null;
+    return [];
   }
-  console.log(`[build-geo-gazetteer] Downloading WOF ${iso} from ${url}...`);
-  const res = await fetch(url, {
-    headers: {'User-Agent': `WaitGrade-Gazetteer/${SPEC_VERSION}`},
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} downloading WOF ${iso} (${url})`);
-  }
-  const text = await res.text();
-  writeFileSync(cachedGeoJson, text, 'utf-8');
-  return text;
+  const {
+    attachBoroughParentLabels,
+    fetchZipEntriesViaRange,
+    parseRegionCodeMap,
+    parseWofShapefileBoundaries,
+  } = await import('./wof-shapefile.js');
+  const prefix = `whosonfirst-data-admin-${iso.toLowerCase()}-`;
+  const wanted = new Set([
+    `${prefix}region-polygon.dbf`,
+    `${prefix}locality-polygon.shp`,
+    `${prefix}locality-polygon.dbf`,
+    `${prefix}borough-polygon.shp`,
+    `${prefix}borough-polygon.dbf`,
+  ]);
+  console.log(
+    `[build-geo-gazetteer] Range-fetching WOF ${iso} polygons from ${url}...`,
+  );
+  const files = await fetchZipEntriesViaRange(
+    url,
+    `WaitGrade-Gazetteer/${SPEC_VERSION}`,
+    (name) => wanted.has(name),
+  );
+  const regionDbf = files.get(`${prefix}region-polygon.dbf`);
+  const regionCodes = regionDbf
+    ? parseRegionCodeMap(regionDbf)
+    : new Map<string, string>();
+  const locShp = files.get(`${prefix}locality-polygon.shp`);
+  const locDbf = files.get(`${prefix}locality-polygon.dbf`);
+  const rawLocalities =
+    locShp && locDbf
+      ? parseWofShapefileBoundaries({
+          shp: locShp,
+          dbf: locDbf,
+          country: iso,
+          regionCodes,
+        })
+      : [];
+  const localities: AdminBoundaryRecord[] = rawLocalities.map(
+    ({parentId: _parentId, ...rest}) => rest,
+  );
+  const borShp = files.get(`${prefix}borough-polygon.shp`);
+  const borDbf = files.get(`${prefix}borough-polygon.dbf`);
+  const rawBoroughs =
+    borShp && borDbf
+      ? parseWofShapefileBoundaries({
+          shp: borShp,
+          dbf: borDbf,
+          country: iso,
+          regionCodes,
+        })
+      : [];
+  const boroughs = attachBoroughParentLabels(rawBoroughs, localities);
+  const combined = [...localities, ...boroughs];
+  writeJsonArrayStream(cachedPath, combined);
+  return combined;
 }

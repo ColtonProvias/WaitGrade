@@ -79,12 +79,4 @@ feeds: "njt-rail": {
 			"name": "Trenton Transit Center"
 		},
 	]
-	"stopCities": {
-		"1":     "Philadelphia, PA"
-		"63":    "Hoboken, NJ"
-		"105":   "New York, NY"
-		"107":   "Newark, NJ"
-		"148":   "Trenton, NJ"
-		"37953": "Newark, NJ"
-	}
 }

@@ -30,17 +30,4 @@ feeds: "fr-sncf": {
 		excludedSummary:  "SNCF replacement coaches and local urban buses."
 		excludesLocalBus: true
 	}
-	stopCities: {
-		"StopArea:OCE87686006": "Paris, France"
-		"StopArea:OCE87271007": "Paris, France"
-		"StopArea:OCE87391003": "Paris, France"
-		"StopArea:OCE87113001": "Paris, France"
-		"StopArea:OCE87384008": "Paris, France"
-		"StopArea:OCE87723197": "Lyon, France"
-		"StopArea:OCE87751008": "Marseille, France"
-		"StopArea:OCE87581009": "Bordeaux, France"
-		"StopArea:OCE87223263": "Lille, France"
-		"StopArea:OCE87286005": "Lille, France"
-		"StopArea:OCE87212027": "Strasbourg, France"
-	}
 }

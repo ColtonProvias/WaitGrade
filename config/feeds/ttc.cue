@@ -104,7 +104,5 @@ feeds: "ttc": {
 	]
 	"stopCities": {
 		"15660": "Vaughan, ON"
-		"15661": "Vaughan, ON"
-		"15662": "Vaughan, ON"
 	}
 }

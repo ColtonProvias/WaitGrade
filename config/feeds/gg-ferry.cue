@@ -27,11 +27,4 @@ feeds: "gg-ferry": {
 		"excludedSummary":  "Golden Gate Transit regional and Marin local bus routes."
 		"excludesLocalBus": true
 	}
-	"stopCities": {
-		"AIFT": "Tiburon, CA"
-		"LFT":  "Larkspur, CA"
-		"SFFT": "San Francisco, CA"
-		"SFT":  "Sausalito, CA"
-		"TFT":  "Tiburon, CA"
-	}
 }

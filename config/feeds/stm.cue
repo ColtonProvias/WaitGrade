@@ -39,14 +39,4 @@ feeds: "stm": {
 			"aliases": ["53018", "53019"]
 		},
 	]
-	"stopCities": {
-		"STATION_M282": "Laval, QC"
-		"STATION_M286": "Laval, QC"
-		"STATION_M288": "Laval, QC"
-		"61274":        "Laval, QC"
-		"62008":        "Laval, QC"
-		"62047":        "Laval, QC"
-		"62048":        "Laval, QC"
-		"STATION_M454": "Longueuil, QC"
-	}
 }

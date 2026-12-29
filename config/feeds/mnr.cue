@@ -30,10 +30,4 @@ feeds: "mnr": {
 		"excludedSummary":  "Hudson Rail Link feeder buses and West-of-Hudson bus connections."
 		"excludesLocalBus": true
 	}
-	"stopCities": {
-		"1":   "New York, NY"
-		"4":   "New York, NY"
-		"124": "Stamford, CT"
-		"149": "New Haven, CT"
-	}
 }

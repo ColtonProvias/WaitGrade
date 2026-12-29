@@ -28,17 +28,7 @@ feeds: "lametro-rail": {
 		"excludesLocalBus": true
 	}
 	"stopCities": {
-		"80101S":  "Long Beach, CA"
-		"801103S": "Pomona, CA"
-		"80132S":  "Culver City, CA"
-		"80138S":  "Santa Monica, CA"
-		"80139S":  "Santa Monica, CA"
-		"80417S":  "Pasadena, CA"
-		"80418S":  "Pasadena, CA"
-		"80419S":  "Pasadena, CA"
-		"80420S":  "Pasadena, CA"
-		"80421S":  "Pasadena, CA"
-		"80701S":  "Inglewood, CA"
-		"80702S":  "Inglewood, CA"
+		"80701S": "Inglewood, CA"
+		"80702S": "Inglewood, CA"
 	}
 }

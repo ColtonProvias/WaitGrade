@@ -28,8 +28,4 @@ feeds: "de-vbb": {
 		excludedSummary:  "Local urban and regional bus routes and ferries."
 		excludesLocalBus: true
 	}
-	stopCities: {
-		"de:12054:900230999": "Potsdam, Germany"
-		"de:12061:900260009": "Schönefeld, Germany"
-	}
 }
