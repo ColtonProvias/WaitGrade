@@ -14,7 +14,7 @@ vi.mock('../src/data/local.js', () => ({
   getAgencyReport: (id: string) => mockGetAgencyReport(id),
 }));
 
-import {applyEdgePageHeaders} from '../src/data/edge-http.js';
+import {applyEdgePageHeaders} from '../src/http/edge-http.js';
 import {buildSitemapXml} from '../src/pages/sitemap.xml.js';
 
 describe('isLocalBusOnlyStation', () => {

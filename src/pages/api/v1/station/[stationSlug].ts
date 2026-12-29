@@ -1,9 +1,6 @@
 import type {APIRoute} from 'astro';
 import {parseStationApiParams} from '../../../../core/api-param-schemas.js';
 import {
-  buildLazySnapshotEtagSeed,
-  cachedJsonResponse,
-  corsPreflightResponse,
   filterStationSnapshotByService,
   hasEdgeSnapshotMeta,
   hasStationService,
@@ -11,6 +8,11 @@ import {
   resolveEdgeSnapshotEpoch,
   resolveOrEvaluateStationEdge,
 } from '../../../../data/edge.js';
+import {
+  buildLazySnapshotEtagSeed,
+  cachedJsonResponse,
+  corsPreflightResponse,
+} from '../../../../http/edge-http.js';
 
 /** Marks the station JSON endpoint as dynamic Worker SSR. */
 export const prerender = false;

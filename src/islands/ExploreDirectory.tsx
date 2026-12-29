@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {REGIONS} from '../core/constants.js';
-import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
+import {buildStationDirectoryCsv} from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
 import type {
   ClientRegionShardMeta,
@@ -41,13 +42,7 @@ function mergeExploreStations(
   base: SiteIndex['stations'],
   incoming: SiteIndex['stations'],
 ): SiteIndex['stations'] {
-  const bySlug = new Map<string, SiteIndex['stations'][number]>();
-  for (const st of base) {
-    bySlug.set(st.slug, st);
-  }
-  for (const st of incoming) {
-    bySlug.set(st.slug, st);
-  }
+  const bySlug = new Map([...base, ...incoming].map((st) => [st.slug, st]));
   return Array.from(bySlug.values());
 }
 

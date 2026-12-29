@@ -4,15 +4,17 @@ import {
   MAX_WATCHLIST_ITEMS,
   WATCHLIST_STORAGE_KEY,
   WATCHLIST_UPDATED_EVENT,
+  matchWatchlistChanges,
+  type WatchlistItemInput,
+} from '../src/core/watchlist.js';
+import {
   clearWatchlist,
   isPinned,
   loadWatchlist,
-  matchWatchlistChanges,
   removeWatchlistItem,
   syncHasPinsAttribute,
   toggleWatchlistItem,
-  type WatchlistItemInput,
-} from '../src/core/watchlist.js';
+} from '../src/islands/watchlist-storage.js';
 
 interface MockStorage {
   getItem: (key: string) => string | null;

@@ -1,10 +1,9 @@
 import type {APIRoute} from 'astro';
+import {loadEdgeChangelog, logEdgeEvent} from '../../../data/edge.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
-  loadEdgeChangelog,
-  logEdgeEvent,
-} from '../../../data/edge.js';
+} from '../../../http/edge-http.js';
 
 /** Marks the rolling 7-day changelog API endpoint as dynamic Worker SSR. */
 export const prerender = false;

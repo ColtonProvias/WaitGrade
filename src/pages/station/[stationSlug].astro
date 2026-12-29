@@ -18,8 +18,6 @@ import {
 import {pickBestGradeRow, shouldCondenseDaily} from '../../core/tiers.js';
 import type {DistanceTier, TierWinner} from '../../core/types.js';
 import {
-  applySnapshotPageHeaders,
-  canonicalRedirectResponse,
   filterIndexedStationSlugs,
   loadEdgeChangelog,
   loadEdgeClientIndex,
@@ -28,6 +26,11 @@ import {
   resolveEdgeStation,
   resolveOrEvaluateStationEdge,
 } from '../../data/edge.js';
+import {
+  applySnapshotPageHeaders,
+  buildLazySnapshotEtagSeed,
+  canonicalRedirectResponse,
+} from '../../http/edge-http.js';
 import {renderGradePairHtml} from '../../design-system/grade-tile.js';
 import {modePillHtml} from '../../design-system/icons.js';
 import {formatEffectiveSpacing, formatMinutes} from '../../core/units.js';
@@ -74,12 +77,12 @@ const notModified = await applySnapshotPageHeaders(
   Boolean(station),
   meta === null,
   station && meta
-    ? JSON.stringify({
-        k: 'station',
-        g: meta.generatedAt,
-        s: station.slug,
+    ? buildLazySnapshotEtagSeed({
+        kind: 'station',
+        epoch: meta.generatedAt,
+        ids: [station.slug],
         dates: station.sampleDates,
-        chg: stationRecentChange ?? null,
+        extra: {chg: stationRecentChange ?? null},
       })
     : undefined,
   {noindex: isBusOnlyLocalStop},

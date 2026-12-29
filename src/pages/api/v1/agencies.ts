@@ -1,12 +1,15 @@
 import type {APIRoute} from 'astro';
 import {PROJECT_DISCLAIMER} from '../../../core/constants.js';
 import {
-  cachedJsonResponse,
-  corsPreflightResponse,
   loadEdgeAgencies,
   loadEdgeFeedState,
   logEdgeEvent,
 } from '../../../data/edge.js';
+import {mergeFeedHealth} from '../../../data/edge-agency.js';
+import {
+  cachedJsonResponse,
+  corsPreflightResponse,
+} from '../../../http/edge-http.js';
 
 /** Marks the supported agencies manifest API endpoint as dynamic Worker SSR. */
 export const prerender = false;
@@ -32,17 +35,12 @@ export const GET: APIRoute = async ({request}) => {
   }
 
   const feeds = agencies.feeds.map((feed) => {
-    const liveHealth = feedState?.feeds?.[feed.id];
-    if (!liveHealth) {
-      return feed;
-    }
-    return {
-      ...feed,
-      health: {
-        ...feed.health,
-        ...liveHealth,
-      },
-    };
+    const health = mergeFeedHealth(
+      feed.health,
+      undefined,
+      feedState?.feeds?.[feed.id],
+    );
+    return health ? {...feed, health} : feed;
   });
 
   logEdgeEvent('api_agencies', {

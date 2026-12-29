@@ -1,4 +1,3 @@
-import {z} from 'zod/mini';
 import {
   EDGE_CACHE_CONTROL,
   EDGE_CDN_CACHE_CONTROL,
@@ -11,18 +10,6 @@ import {
   SPEC_VERSION,
 } from '../core/constants.js';
 import {parseBadgeQuery, renderBadgeSvg} from '../design-system/badge.js';
-
-const slugSchema = z
-  .string()
-  .check(z.minLength(1), z.maxLength(128), z.regex(/^[a-z0-9-]+$/));
-
-/**
- * Validates that a station, agency, or feed slug contains only lowercase ASCII
- * alphanumerics and hyphens (`<= 128` chars), preventing path traversal in R2/asset keys.
- */
-export function isValidSlug(value: string): boolean {
-  return slugSchema.safeParse(value).success;
-}
 
 /**
  * Safely trims and URI-decodes a URL path or query parameter.
@@ -85,26 +72,6 @@ export function corsPreflightResponse(): Response {
   });
 }
 
-/**
- * Emits a structured single-line JSON log record to Workers stdout/stderr for observability.
- * Events ending in or containing `'error'` log to `console.error`; all others use `console.log`.
- */
-export function logEdgeEvent(
-  event: string,
-  fields: Record<string, unknown>,
-): void {
-  const line = JSON.stringify({
-    ts: new Date().toISOString(),
-    event,
-    ...fields,
-  });
-  if (event.endsWith('_error') || event.includes('error')) {
-    console.error(line);
-  } else {
-    console.log(line);
-  }
-}
-
 /** Computes a quoted 24-hex-char SHA-256 ETag (`"wg-<hex>"`) for a UTF-8 response body. */
 export async function computeEtag(body: string): Promise<string> {
   return computeBytesEtag(new TextEncoder().encode(body));
@@ -124,14 +91,16 @@ export interface LazySnapshotEtagSeedInput {
   kind: string;
   epoch: string;
   ids: readonly string[];
-  dates: unknown;
+  dates?: unknown;
   variant?: string | null;
+  extra?: unknown;
 }
 
 /**
  * Builds a deterministic snapshot-epoch ETag seed string derived from {@link SPEC_VERSION},
  * snapshot epoch (`meta.generatedAt` or `index.generatedAt`), canonical entity ID(s),
- * evaluated service dates, and optional service/query variant.
+ * optional evaluated service dates, optional service/query variant, and optional extra
+ * invalidation payload (omitted when undefined so existing API/badge/OG ETags stay stable).
  */
 export function buildLazySnapshotEtagSeed(
   input: LazySnapshotEtagSeedInput,
@@ -143,6 +112,7 @@ export function buildLazySnapshotEtagSeed(
     id: input.ids,
     dates: input.dates,
     var: input.variant ?? '',
+    ...(input.extra !== undefined ? {extra: input.extra} : {}),
   });
 }
 
@@ -387,6 +357,18 @@ export function canonicalRedirectResponse(
     status: 301,
     headers,
   });
+}
+
+/**
+ * Renders a `400` hatched (`—` / `—`) placeholder SVG badge when path or query parameters
+ * fail validation, with `Cache-Control: no-store` and strict SVG CSP.
+ */
+export async function invalidBadgeResponse(
+  request: Request,
+  url: URL,
+): Promise<Response> {
+  const svg = renderBadgeSvg({wd: '—', we: '—', ...parseBadgeQuery(url)});
+  return cachedSvgResponse(request, svg, 400);
 }
 
 /**

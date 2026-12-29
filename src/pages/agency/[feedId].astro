@@ -5,19 +5,14 @@ import {
   extractCivicLinksFromFeedMeta,
 } from '../../core/civic.js';
 import {REGIONS} from '../../core/constants.js';
+import {loadEdgeClientIndex, loadEdgeRegionSearch} from '../../data/edge.js';
+import {resolveEdgeAgencyReportWithHealth} from '../../data/edge-agency.js';
 import {
   applySnapshotPageHeaders,
+  buildLazySnapshotEtagSeed,
   canonicalRedirectResponse,
-  isValidSlug,
-  loadEdgeAgencies,
-  loadEdgeClientIndex,
-  loadEdgeFeedState,
-  loadEdgeMeta,
-  loadEdgeRegionSearch,
-  resolveEdgeAgency,
   safeDecodeParam,
-} from '../../data/edge.js';
-import {loadEdgeAgencyReport} from '../../data/edge-storage.js';
+} from '../../http/edge-http.js';
 import {modePillHtml} from '../../design-system/icons.js';
 import {AgencyReportView} from '../../islands/AgencyReportView.tsx';
 import '../../islands/AgencyReportView.css';
@@ -30,70 +25,43 @@ const rawParam = (feedId ?? '').trim();
 const decodedParam = safeDecodeParam(rawParam);
 const cleanParam = decodedParam.toLowerCase();
 
-const [resolvedAgency, meta, agencies, feedState, clientIndex] =
-  await Promise.all([
-    decodedParam
-      ? resolveEdgeAgency(Astro.request, decodedParam)
-      : Promise.resolve(null),
-    loadEdgeMeta(Astro.request),
-    loadEdgeAgencies(Astro.request),
-    loadEdgeFeedState(Astro.request),
-    loadEdgeClientIndex(Astro.request),
-  ]);
+const [
+  {
+    report,
+    canonicalEntityId,
+    targetFeedId,
+    feedEntry,
+    agencies,
+    meta,
+    isDataUnavailable,
+  },
+  clientIndex,
+] = await Promise.all([
+  resolveEdgeAgencyReportWithHealth(Astro.request, decodedParam),
+  loadEdgeClientIndex(Astro.request),
+]);
 
-const directoryMatch =
-  !resolvedAgency && cleanParam
-    ? agencies?.feeds.find(
-        (f) => f.entityId === cleanParam || f.id === cleanParam,
-      )
-    : undefined;
-const canonicalEntityId = resolvedAgency?.entityId ?? directoryMatch?.entityId;
-const targetFeedId = resolvedAgency?.feedId ?? directoryMatch?.id ?? cleanParam;
-
-const rawReport =
-  canonicalEntityId && isValidSlug(canonicalEntityId)
-    ? await loadEdgeAgencyReport(Astro.request, canonicalEntityId)
-    : null;
-
-if (rawReport && canonicalEntityId && rawParam !== canonicalEntityId) {
+if (report && canonicalEntityId && rawParam !== canonicalEntityId) {
   return canonicalRedirectResponse(
     `/agency/${encodeURIComponent(canonicalEntityId)}${Astro.url.search}`,
   );
 }
 
-const feedEntry = rawReport
-  ? agencies?.feeds.find((f) => f.id === rawReport.feedId)
-  : undefined;
-const liveHealth = rawReport ? feedState?.feeds?.[rawReport.feedId] : undefined;
-const mergedHealth =
-  rawReport && (rawReport.health || feedEntry?.health || liveHealth)
-    ? {
-        ...feedEntry?.health,
-        ...rawReport.health,
-        ...liveHealth,
-      }
-    : undefined;
-const report = rawReport
-  ? {
-      ...rawReport,
-      ...(mergedHealth ? {health: mergedHealth} : {}),
-    }
-  : null;
-
-const isDataUnavailable = meta === null && agencies === null && !resolvedAgency;
 const notModified = await applySnapshotPageHeaders(
   Astro.request,
   Astro.response,
   Boolean(report),
   isDataUnavailable,
   report
-    ? JSON.stringify({
-        k: 'agency',
-        g: meta?.generatedAt ?? agencies?.generatedAt ?? '',
-        id: report.entityId,
-        f: report.feedId,
+    ? buildLazySnapshotEtagSeed({
+        kind: 'agency',
+        epoch: meta?.generatedAt ?? agencies?.generatedAt ?? '',
+        ids: [report.entityId],
         dates: report.dates,
-        h: report.health?.updatedAt ?? report.health?.compiledAt ?? null,
+        extra: {
+          f: report.feedId,
+          h: report.health?.updatedAt ?? report.health?.compiledAt ?? null,
+        },
       })
     : undefined,
 );

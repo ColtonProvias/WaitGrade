@@ -4,7 +4,7 @@ import {SPEC_VERSION} from '../../../core/constants.js';
 import {
   corsPreflightResponse,
   uncachedJsonResponse,
-} from '../../../data/edge.js';
+} from '../../../http/edge-http.js';
 
 /** Marks the health endpoint as dynamic Cloudflare Worker SSR. */
 export const prerender = false;

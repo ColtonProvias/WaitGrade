@@ -31,6 +31,14 @@ const strictSlugSchema = z
   .string()
   .check(z.minLength(1), z.maxLength(MAX_PARAM_LEN), z.regex(SLUG_RE));
 
+/**
+ * Validates that a station, agency, or feed slug contains only lowercase ASCII
+ * alphanumerics and hyphens (`<= 128` chars), preventing path traversal in R2/asset keys.
+ */
+export function isValidSlug(value: string): boolean {
+  return strictSlugSchema.safeParse(value).success;
+}
+
 const safeTokenSchema = z.string().check(
   z.minLength(1),
   z.maxLength(MAX_PARAM_LEN),

@@ -3,9 +3,8 @@ import {
   WATCHLIST_STORAGE_KEY,
   WATCHLIST_UPDATED_EVENT,
   type WatchlistItemInput,
-  isPinned,
-  toggleWatchlistItem,
 } from '../core/watchlist.js';
+import {isPinned, toggleWatchlistItem} from './watchlist-storage.js';
 
 /** Live status update emitted when a pin action succeeds, fails, or hits the cap. */
 export interface PinStatusUpdate {

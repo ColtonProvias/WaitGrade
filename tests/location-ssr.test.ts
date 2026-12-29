@@ -17,7 +17,7 @@ import {
   applySnapshotPageHeaders,
   canonicalRedirectResponse,
   safeDecodeParam,
-} from '../src/data/edge-http.js';
+} from '../src/http/edge-http.js';
 import {
   loadEdgeLocationPage,
   resetEdgeIdLookupCache,

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::types::{DisplayGrade, DistanceTier, ModeCode, ServiceDates};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct GradeDistribution {
     #[serde(rename = "A")]
     pub a: usize,
@@ -33,6 +34,7 @@ impl GradeDistribution {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum DirectionRule {
     Primary,
@@ -40,14 +42,17 @@ pub enum DirectionRule {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LineStopGradeRow {
     pub order: usize,
     pub stop_slug: String,
     pub stop_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub stop_code: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub skip_before: Option<usize>,
     pub wd_grade: DisplayGrade,
     #[serde(rename = "wdHEff")]
@@ -77,6 +82,7 @@ pub struct LineStopGradeRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LineDirectionStops {
     pub id: String,
@@ -89,11 +95,14 @@ pub struct LineDirectionStops {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LineReportSnapshot {
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional = false))]
     pub entity_id: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional = false))]
     pub agency_entity_id: String,
     pub feed_id: String,
     pub name: String,
@@ -102,9 +111,11 @@ pub struct LineReportSnapshot {
     pub line_slug: String,
     pub short_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub long_name: Option<String>,
     pub color: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub text_color: Option<String>,
     pub mode: ModeCode,
     pub feed_kind: String,
@@ -124,6 +135,7 @@ pub struct LineReportSnapshot {
     #[serde(rename = "hubsWeHEff")]
     pub hubs_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub hubs_label: Option<String>,
     pub floor_wd_grade: DisplayGrade,
     #[serde(rename = "floorWdHEff")]
@@ -132,8 +144,10 @@ pub struct LineReportSnapshot {
     #[serde(rename = "floorWeHEff")]
     pub floor_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub floor_stop_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub floor_stop_slug: Option<String>,
     pub equity_spread: u8,
     pub peak_midday_skew: Option<f64>,
@@ -146,18 +160,22 @@ pub struct LineReportSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AgencyLineSummary {
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional = false))]
     pub entity_id: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub feed_id: String,
     pub line_slug: String,
     pub short_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub long_name: Option<String>,
     pub color: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub text_color: Option<String>,
     pub mode: ModeCode,
     pub sort_rank: u16,
@@ -175,6 +193,7 @@ pub struct AgencyLineSummary {
     #[serde(rename = "hubsWeHEff")]
     pub hubs_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub hubs_label: Option<String>,
     pub floor_wd_grade: DisplayGrade,
     #[serde(rename = "floorWdHEff")]
@@ -183,8 +202,10 @@ pub struct AgencyLineSummary {
     #[serde(rename = "floorWeHEff")]
     pub floor_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub floor_stop_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub floor_stop_slug: Option<String>,
     pub equity_spread: u8,
     pub peak_midday_skew: Option<f64>,
@@ -195,26 +216,35 @@ pub struct AgencyLineSummary {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AgencyReportHealth {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub checked_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub updated_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub compiled_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub last_modified: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub consecutive_failures: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AgencyReportSnapshot {
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional = false))]
     pub entity_id: String,
     pub feed_id: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -227,6 +257,7 @@ pub struct AgencyReportSnapshot {
     pub feed_kind: String,
     pub dates: ServiceDates,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub calendar_end_date: Option<String>,
     pub station_count: usize,
     pub line_count: usize,
@@ -247,6 +278,7 @@ pub struct AgencyReportSnapshot {
     pub station_distribution: GradeDistribution,
     pub lines: Vec<AgencyLineSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub health: Option<AgencyReportHealth>,
 }
 

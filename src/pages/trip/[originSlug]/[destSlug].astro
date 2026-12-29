@@ -7,8 +7,6 @@ import {toLookupStationOption} from '../../../islands/client-index.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import {resolveEdgeFeaturedTripKeys} from '../../../data/edge-storage.js';
 import {
-  applySnapshotPageHeaders,
-  canonicalRedirectResponse,
   loadEdgeAgencies,
   loadEdgeChangelog,
   loadEdgeClientIndex,
@@ -16,6 +14,11 @@ import {
   resolveEdgeStation,
   resolveOrEvaluateTripEdge,
 } from '../../../data/edge.js';
+import {
+  applySnapshotPageHeaders,
+  buildLazySnapshotEtagSeed,
+  canonicalRedirectResponse,
+} from '../../../http/edge-http.js';
 
 export const prerender = false;
 
@@ -100,14 +103,13 @@ const notModified = await applySnapshotPageHeaders(
   Boolean(trip),
   meta === null,
   trip && meta
-    ? JSON.stringify({
-        k: 'trip',
-        g: meta.generatedAt,
-        o: trip.originSlug,
-        d: trip.destSlug,
+    ? buildLazySnapshotEtagSeed({
+        kind: 'trip',
+        epoch: meta.generatedAt,
+        ids: [trip.originSlug, trip.destSlug],
         dates: trip.dates,
-        svc: initialService ?? '',
-        chg: tripRecentChange ?? null,
+        variant: initialService ?? '',
+        extra: {chg: tripRecentChange ?? null},
       })
     : undefined,
   {noindex: !isFeaturedTrip},

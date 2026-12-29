@@ -8,13 +8,12 @@ import {
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {isValidSlug, resolveOrEvaluateLineEdge} from '../src/data/edge.js';
 import {
   corsPreflightResponse,
-  isValidSlug,
   matchesIfNoneMatch,
-  resolveOrEvaluateLineEdge,
   safeDecodeParam,
-} from '../src/data/edge.js';
+} from '../src/http/edge-http.js';
 import {loadEdgeAgencyReport} from '../src/data/edge-storage.js';
 import {getAgencyReport, getAgencyReportLocal} from '../src/data/local.js';
 import {onRequest} from '../src/middleware.js';

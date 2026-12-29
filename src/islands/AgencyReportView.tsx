@@ -3,7 +3,8 @@ import {DataExportBar} from '../components/ui/DataExportBar.tsx';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {canonicalLineHref} from '../core/entity-links.js';
-import {buildAgencyLinesCsv, triggerFileDownload} from '../core/export.js';
+import {buildAgencyLinesCsv} from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import {rankGradeWithDash} from '../core/scorecard.js';
 import {isWeekendCliff, shouldCondenseDaily} from '../core/tiers.js';
 import type {
@@ -235,9 +236,8 @@ export function AgencyReportView({
   );
 
   const handleExportCsv = () => {
-    const csv = buildAgencyLinesCsv(report, SITE_ORIGIN, report.lines);
     triggerFileDownload(
-      csv,
+      buildAgencyLinesCsv(report, SITE_ORIGIN, report.lines),
       `waitgrade-${report.feedId}-lines.csv`,
       'text/csv;charset=utf-8',
     );

@@ -10,7 +10,7 @@ import {
   loadEdgeIndex,
   loadEdgeIndexWithMeta,
 } from './edge-entity-storage.js';
-import {isValidSlug} from './edge-http.js';
+import {isValidSlug} from '../core/api-param-schemas.js';
 import {
   loadEdgeFeaturedTrips,
   loadEdgeMeta,

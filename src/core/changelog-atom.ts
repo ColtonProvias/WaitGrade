@@ -1,5 +1,5 @@
 import {Feed} from 'feed';
-import {xmlEsc} from '../design-system/tokens.js';
+import {xmlEsc} from './xml-escape.js';
 import {SITE_ORIGIN} from './constants.js';
 import {formatDeltaMinutes} from './units.js';
 import type {

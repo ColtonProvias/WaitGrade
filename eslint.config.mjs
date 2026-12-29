@@ -276,6 +276,143 @@ export default [
       curly: ['error', 'all'],
     },
   },
+  // Pure domain logic: no runtime, storage, HTTP, UI, or browser globals.
+  {
+    files: ['src/core/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'cloudflare:workers',
+              message:
+                'src/core must remain runtime-agnostic (no cloudflare:workers).',
+            },
+          ],
+          patterns: [
+            {
+              regex: '^node:',
+              message:
+                'src/core must remain runtime-agnostic (no node:* built-ins).',
+            },
+            {
+              regex:
+                '(^|/)(data|http|design-system|pages|islands|components|layouts)/',
+              message:
+                'src/core cannot import from data, http, design-system, pages, islands, components, or layouts.',
+            },
+            {
+              regex: '(^|/)(worker|middleware)(\\.js)?$',
+              message:
+                'src/core cannot import Worker entry or server middleware.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'window',
+          message: 'src/core cannot access browser global window.',
+        },
+        {
+          name: 'document',
+          message: 'src/core cannot access browser global document.',
+        },
+        {
+          name: 'localStorage',
+          message: 'src/core cannot access browser global localStorage.',
+        },
+        {
+          name: 'sessionStorage',
+          message: 'src/core cannot access browser global sessionStorage.',
+        },
+      ],
+    },
+  },
+  // Design system primitives (node:zlib stays allowed for og-canvas.ts).
+  {
+    files: ['src/design-system/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'cloudflare:workers',
+              message: 'src/design-system cannot import cloudflare:workers.',
+            },
+          ],
+          patterns: [
+            {
+              regex: '(^|/)(data|http|pages|islands|components|layouts)/',
+              message:
+                'src/design-system cannot import from data, http, pages, islands, components, or layouts.',
+            },
+            {
+              regex: '(^|/)(worker|middleware)(\\.js)?$',
+              message:
+                'src/design-system cannot import Worker entry or server middleware.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Data/storage layer: cannot depend upward on HTTP, design system, or UI layers.
+  {
+    files: ['src/data/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex:
+                '(^|/)(http|design-system|pages|islands|components|layouts)/',
+              message:
+                'src/data cannot import from http, design-system, pages, islands, components, or layouts.',
+            },
+            {
+              regex: '(^|/)(worker|middleware)(\\.js)?$',
+              message:
+                'src/data cannot import Worker entry or server middleware.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // HTTP response/header helpers: no direct Cloudflare bindings or UI layers.
+  {
+    files: ['src/http/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'cloudflare:workers',
+              message: 'src/http cannot import cloudflare:workers directly.',
+            },
+          ],
+          patterns: [
+            {
+              regex: '(^|/)(pages|islands|components|layouts)/',
+              message:
+                'src/http cannot import from pages, islands, components, or layouts.',
+            },
+            {
+              regex: '(^|/)(worker|middleware)(\\.js)?$',
+              message:
+                'src/http cannot import Worker entry or server middleware.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Islands and UI components run in the browser, so they must not import Worker,
   // R2, or server modules. (.astro components render on the server and are exempt.)
   {
@@ -296,9 +433,9 @@ export default [
               message: 'Node built-ins are not available to browser code.',
             },
             {
-              regex: '(^|/)(data|pages)/',
+              regex: '(^|/)(data|http|pages)/',
               message:
-                'src/data and src/pages are Worker/server code (R2, storage, routes).',
+                'src/data, src/http, and src/pages are Worker/server code (R2, storage, HTTP, routes).',
             },
             {
               regex: '(^|/)(worker|middleware)(\\.js)?$',

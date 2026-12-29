@@ -1,14 +1,16 @@
 import type {APIRoute} from 'astro';
 import {PROJECT_DISCLAIMER} from '../../../core/constants.js';
 import {
-  cachedJsonResponse,
-  corsPreflightResponse,
   loadEdgeAgencies,
   loadEdgeFeedState,
   loadEdgeIndex,
   loadEdgeMeta,
   logEdgeEvent,
 } from '../../../data/edge.js';
+import {
+  cachedJsonResponse,
+  corsPreflightResponse,
+} from '../../../http/edge-http.js';
 
 /** Marks the data sources & provenance API endpoint as dynamic Worker SSR. */
 export const prerender = false;

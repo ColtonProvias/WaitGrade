@@ -1,14 +1,10 @@
 import type {APIRoute} from 'astro';
 import {parseLinePairApiParams} from '../../../../../core/api-param-schemas.js';
 import {
-  buildLazySnapshotEtagSeed,
   cachedJsonResponse,
   corsPreflightResponse,
-  hasEdgeSnapshotMeta,
-  logEdgeEvent,
-  resolveEdgeSnapshotEpoch,
-  resolveOrEvaluateLineEdge,
-} from '../../../../../data/edge.js';
+} from '../../../../../http/edge-http.js';
+import {respondLineReportApi} from '../../../../../http/line-api.js';
 
 /** Marks the 2-segment line report card JSON endpoint as dynamic Worker SSR. */
 export const prerender = false;
@@ -25,37 +21,9 @@ export const GET: APIRoute = async ({request, params}) => {
   if (!parsed.ok) {
     return cachedJsonResponse(request, {error: parsed.error}, 400);
   }
-  const {feedId, lineSlug} = parsed;
-
-  const report = await resolveOrEvaluateLineEdge(request, feedId, lineSlug);
-  if (!report) {
-    if (!(await hasEdgeSnapshotMeta(request))) {
-      return cachedJsonResponse(
-        request,
-        {error: 'Line report index unavailable'},
-        503,
-      );
-    }
-    return cachedJsonResponse(
-      request,
-      {error: `Line '${feedId}/${lineSlug}' not found`},
-      404,
-    );
-  }
-
-  const epoch = await resolveEdgeSnapshotEpoch(request);
-  logEdgeEvent('api_line', {
-    entityId: report.entityId,
-    feedId: report.feedId,
-    lineSlug: report.lineSlug,
-    stops: report.stops.length,
+  return respondLineReportApi(request, {
+    feedOrLineId: parsed.feedId,
+    lineSlug: parsed.lineSlug,
+    notFoundLabel: `${parsed.feedId}/${parsed.lineSlug}`,
   });
-
-  const etagSeed = buildLazySnapshotEtagSeed({
-    kind: 'api-line',
-    epoch,
-    ids: [report.entityId],
-    dates: report.dates,
-  });
-  return cachedJsonResponse(request, report, 200, etagSeed);
 };

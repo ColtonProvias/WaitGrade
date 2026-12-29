@@ -1,5 +1,5 @@
 import {env} from 'cloudflare:workers';
-import {logEdgeEvent} from './edge-http.js';
+import {logEdgeEvent} from './edge-logging.js';
 
 /** Isolate in-memory TTL (`5m`) balancing fresh R2 snapshots against edge compute. */
 export const ISOLATE_TTL_MS = 5 * 60 * 1000;

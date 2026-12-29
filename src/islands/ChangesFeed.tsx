@@ -1,10 +1,7 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
-import {
-  type ChangesCsvRow,
-  buildChangesCsv,
-  triggerFileDownload,
-} from '../core/export.js';
+import {type ChangesCsvRow, buildChangesCsv} from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import type {
   AgencyRegionSummary,
   ChangelogData,

@@ -4,7 +4,8 @@ import {
   type WasmStationImportanceEntry,
 } from '../core/wasm-evaluator.js';
 import waitgradeWasmModule from '../core/wasm/waitgrade_wasm.wasm';
-import {isValidSlug, logEdgeEvent} from './edge-http.js';
+import {isValidSlug} from '../core/api-param-schemas.js';
+import {logEdgeEvent} from './edge-logging.js';
 import {
   ISOLATE_TTL_MS,
   loadEdgeBytes,

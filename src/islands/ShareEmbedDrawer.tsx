@@ -9,8 +9,8 @@ import {
   escapeHtmlAttr,
   escapeMarkdownAlt,
   escapeMarkdownUrl,
-  triggerFileDownload,
 } from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import type {CivicSubmissionLink} from '../core/types.js';
 import './ShareEmbedDrawer.css';
 import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';

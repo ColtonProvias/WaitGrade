@@ -1,5 +1,5 @@
 import {handle} from '@astrojs/cloudflare/handler';
-import {canonicalRedirectResponse} from './data/edge-http.js';
+import {canonicalRedirectResponse} from './http/edge-http.js';
 
 /**
  * Cloudflare Worker entrypoint blocking `workers.dev` hosts as defense-in-depth,

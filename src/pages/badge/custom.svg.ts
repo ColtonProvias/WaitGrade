@@ -1,10 +1,10 @@
 import type {APIRoute} from 'astro';
 import {normGrade} from '../../core/tiers.js';
+import {logEdgeEvent} from '../../data/edge.js';
 import {
   cachedSvgResponse,
   corsPreflightResponse,
-  logEdgeEvent,
-} from '../../data/edge.js';
+} from '../../http/edge-http.js';
 import {parseBadgeQuery, renderBadgeSvg} from '../../design-system/badge.js';
 
 export {parseBadgeQuery};

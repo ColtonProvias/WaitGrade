@@ -11,7 +11,7 @@ import type {
   RegionId,
   SiteIndex,
 } from '../core/types.js';
-import {isValidSlug} from './edge-http.js';
+import {isValidSlug} from '../core/api-param-schemas.js';
 import {createKeyedLoader, createSingletonLoader} from './edge-resource-io.js';
 
 const indexLoader = createSingletonLoader<SiteIndex>(

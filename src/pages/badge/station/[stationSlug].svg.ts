@@ -1,17 +1,21 @@
 import type {APIRoute} from 'astro';
+import {parseStationApiParams} from '../../../core/api-param-schemas.js';
+import {
+  hasEdgeSnapshotMeta,
+  hasStationService,
+  logEdgeEvent,
+  pickStationSummaryGrades,
+  resolveEdgeSnapshotEpoch,
+  resolveOrEvaluateStationEdge,
+} from '../../../data/edge.js';
 import {
   buildLazySnapshotEtagSeed,
   cachedSvgResponse,
   corsPreflightResponse,
-  hasEdgeSnapshotMeta,
-  hasStationService,
-  logEdgeEvent,
+  invalidBadgeResponse,
   missingBadgeResponse,
-  pickStationSummaryGrades,
-  resolveEdgeSnapshotEpoch,
-  resolveOrEvaluateStationEdge,
   unavailableBadgeResponse,
-} from '../../../data/edge.js';
+} from '../../../http/edge-http.js';
 import {parseBadgeQuery, renderBadgeSvg} from '../../../design-system/badge.js';
 
 /** Marks the station SVG badge endpoint as dynamic Worker SSR. */
@@ -22,7 +26,14 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Renders an edge-cached WaitGrade SVG badge summarizing a station hub. */
 export const GET: APIRoute = async ({request, params, url}) => {
-  const stationSlug = (params.stationSlug ?? '').trim().toLowerCase();
+  const parsed = parseStationApiParams(
+    params.stationSlug,
+    url.searchParams.get('service'),
+  );
+  if (!parsed.ok) {
+    return invalidBadgeResponse(request, url);
+  }
+  const {stationSlug, service: cleanService} = parsed;
   const station = await resolveOrEvaluateStationEdge(request, stationSlug);
   if (!station) {
     if (!(await hasEdgeSnapshotMeta(request))) {
@@ -31,8 +42,6 @@ export const GET: APIRoute = async ({request, params, url}) => {
     return missingBadgeResponse(request, url);
   }
 
-  const service = url.searchParams.get('service');
-  const cleanService = (service ?? '').trim().toLowerCase();
   if (
     cleanService &&
     cleanService !== 'all' &&
@@ -40,7 +49,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
   ) {
     return missingBadgeResponse(request, url);
   }
-  const summary = pickStationSummaryGrades(station, service);
+  const summary = pickStationSummaryGrades(station, cleanService || null);
   const badgeQuery = parseBadgeQuery(url);
   const svg = renderBadgeSvg({
     wd: summary.wd,
@@ -56,6 +65,6 @@ export const GET: APIRoute = async ({request, params, url}) => {
     variant: `${cleanService || 'all'}:${url.search}`,
   });
 
-  logEdgeEvent('badge_station', {stationSlug, service: service ?? 'all'});
+  logEdgeEvent('badge_station', {stationSlug, service: cleanService || 'all'});
   return cachedSvgResponse(request, svg, 200, etagSeed);
 };

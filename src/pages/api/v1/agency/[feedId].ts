@@ -1,17 +1,11 @@
 import type {APIRoute} from 'astro';
 import {parseAgencyApiParams} from '../../../../core/api-param-schemas.js';
+import {hasEdgeSnapshotMeta, logEdgeEvent} from '../../../../data/edge.js';
+import {resolveEdgeAgencyReportWithHealth} from '../../../../data/edge-agency.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
-  hasEdgeSnapshotMeta,
-  isValidSlug,
-  loadEdgeAgencies,
-  loadEdgeFeedState,
-  loadEdgeMeta,
-  logEdgeEvent,
-  resolveEdgeAgency,
-} from '../../../../data/edge.js';
-import {loadEdgeAgencyReport} from '../../../../data/edge-storage.js';
+} from '../../../../http/edge-http.js';
 
 /** Marks the per-agency report card JSON endpoint as dynamic Worker SSR. */
 export const prerender = false;
@@ -31,25 +25,10 @@ export const GET: APIRoute = async ({request, params}) => {
   }
   const cleanParam = parsed.feedId;
 
-  const [resolvedAgency, agencies, feedState, meta] = await Promise.all([
-    resolveEdgeAgency(request, cleanParam),
-    loadEdgeAgencies(request),
-    loadEdgeFeedState(request),
-    loadEdgeMeta(request),
-  ]);
-
-  const directoryMatch = !resolvedAgency
-    ? agencies?.feeds.find(
-        (f) => f.entityId === cleanParam || f.id === cleanParam,
-      )
-    : undefined;
-  const canonicalEntityId =
-    resolvedAgency?.entityId ?? directoryMatch?.entityId;
-
-  const report =
-    canonicalEntityId && isValidSlug(canonicalEntityId)
-      ? await loadEdgeAgencyReport(request, canonicalEntityId)
-      : null;
+  const {report, agencies, meta} = await resolveEdgeAgencyReportWithHealth(
+    request,
+    cleanParam,
+  );
 
   if (!report) {
     if (!meta && !agencies && !(await hasEdgeSnapshotMeta(request))) {
@@ -66,17 +45,6 @@ export const GET: APIRoute = async ({request, params}) => {
     );
   }
 
-  const agencyEntry = agencies?.feeds.find((f) => f.id === report.feedId);
-  const liveHealth = feedState?.feeds?.[report.feedId];
-  const mergedHealth =
-    report.health || agencyEntry?.health || liveHealth
-      ? {
-          ...agencyEntry?.health,
-          ...report.health,
-          ...liveHealth,
-        }
-      : undefined;
-
   logEdgeEvent('api_agency', {
     entityId: report.entityId,
     feedId: report.feedId,
@@ -84,8 +52,5 @@ export const GET: APIRoute = async ({request, params}) => {
     stations: report.stationCount,
   });
 
-  return cachedJsonResponse(request, {
-    ...report,
-    ...(mergedHealth ? {health: mergedHealth} : {}),
-  });
+  return cachedJsonResponse(request, report);
 };

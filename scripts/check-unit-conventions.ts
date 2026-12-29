@@ -38,7 +38,7 @@ const AVG_WAIT_ALLOWLIST = new Set([
   'src/islands/TripMathDialog.tsx',
   'src/pages/methodology.astro',
   'src/components/MethodologyExamples.astro',
-  'src/core/methodology-examples.ts',
+  'src/pages/_methodology-examples.ts',
   'src/pages/spec.astro',
   'src/pages/about.astro',
   'scripts/check-unit-conventions.ts',

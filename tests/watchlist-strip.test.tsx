@@ -6,12 +6,11 @@
 import {act, cleanup, render, screen, within} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type {WatchlistItemInput, WatchlistKind} from '../src/core/watchlist.js';
 import {
-  type WatchlistItemInput,
-  type WatchlistKind,
   loadWatchlist,
   toggleWatchlistItem,
-} from '../src/core/watchlist.js';
+} from '../src/islands/watchlist-storage.js';
 import {WatchlistStrip} from '../src/islands/WatchlistStrip.js';
 
 function makeItem(

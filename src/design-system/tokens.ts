@@ -1,7 +1,11 @@
+import {GRADE_WORDS, baseGradeKey} from '../core/grade-labels.js';
 import {formatClockHhmm, type PeriodTimingCue} from '../core/headway.js';
-import {normGrade} from '../core/tiers.js';
+import {modeNounsForModes, transitFirstLast} from '../core/service-labels.js';
 import type {DisplayGrade, ModeCode} from '../core/types.js';
 import {formatDuration, formatEffectiveSpacing} from '../core/units.js';
+import {xmlEsc} from '../core/xml-escape.js';
+
+export {GRADE_WORDS, baseGradeKey, modeNounsForModes, transitFirstLast, xmlEsc};
 
 /** Color, contrast-safe text, border, and editorial copy tokens for one base grade letter. */
 export interface GradeToken {
@@ -28,7 +32,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       softText: '#065F46',
       border: '#A7F3D0',
       label: 'GREAT',
-      word: 'Great',
+      word: GRADE_WORDS.A,
       feel: 'Just show up',
     },
     B: {
@@ -38,7 +42,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       softText: '#1E40AF',
       border: '#BFDBFE',
       label: 'GOOD',
-      word: 'Good',
+      word: GRADE_WORDS.B,
       feel: 'Short wait',
     },
     C: {
@@ -48,7 +52,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       softText: '#92400E',
       border: '#FDE68A',
       label: 'SOLID',
-      word: 'Solid',
+      word: GRADE_WORDS.C,
       feel: 'Dependable',
     },
     D: {
@@ -58,7 +62,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       softText: '#9A3412',
       border: '#FED7AA',
       label: 'LIMITED',
-      word: 'Limited',
+      word: GRADE_WORDS.D,
       feel: 'Check times',
     },
     F: {
@@ -68,7 +72,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       softText: '#991B1B',
       border: '#FECACA',
       label: 'INFREQUENT',
-      word: 'Infrequent',
+      word: GRADE_WORDS.F,
       feel: 'Plan ahead',
     },
     '—': {
@@ -78,7 +82,7 @@ export const GRADE_META: Record<'A' | 'B' | 'C' | 'D' | 'F' | '—', GradeToken>
       softText: '#374151',
       border: '#CFD4DC',
       label: 'NO SERVICE',
-      word: 'No service',
+      word: GRADE_WORDS['—'],
       feel: 'None scheduled',
     },
   };
@@ -108,64 +112,11 @@ export const MODE_COLORS: Record<ModeCode, string> = {
 };
 
 /**
- * Strips any `'★'` marker and normalizes `g` via {@link normGrade} to return its base
- * palette key (`'A'`–`'F'` or `'—'`). Unrecognized or empty inputs return `'—'`.
- */
-export function baseGradeKey(
-  g: string | null | undefined,
-): 'A' | 'B' | 'C' | 'D' | 'F' | '—' {
-  const ng = normGrade(g);
-  const base = ng.replace('★', '');
-  if (
-    base === 'A' ||
-    base === 'B' ||
-    base === 'C' ||
-    base === 'D' ||
-    base === 'F' ||
-    base === '—'
-  ) {
-    return base;
-  }
-  return '—';
-}
-
-/**
  * Looks up the {@link GradeToken} for any display grade string, falling back to the `'—'`
  * zero-service token for invalid or missing grades.
  */
 export function gradeToken(g: string | null | undefined): GradeToken {
   return GRADE_META[baseGradeKey(g)];
-}
-
-function stripIllegalXmlChars(value: string): string {
-  let out = '';
-  let start = 0;
-  for (let i = 0; i < value.length; i++) {
-    const c = value.charCodeAt(i);
-    if (
-      (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d) ||
-      (c >= 0x7f && c <= 0x84) ||
-      (c >= 0x86 && c <= 0x9f) ||
-      c === 0xfffe ||
-      c === 0xffff
-    ) {
-      if (i > start) {
-        out += value.slice(start, i);
-      }
-      start = i + 1;
-    }
-  }
-  return start === 0 ? value : out + value.slice(start);
-}
-
-/** Escapes `&`, `<`, `>`, `"`, and `'` and strips illegal XML 1.0 control characters for safe SVG/XML output. */
-export function xmlEsc(value: string): string {
-  return stripIllegalXmlChars(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -179,85 +130,6 @@ export function fmtDur(mins: number | null | undefined): string {
 /** Formats minutes mod 1440 as zero-padded `HH:MM` clock time via {@link formatClockHhmm}. */
 export function fmtHhmm(min: number): string {
   return formatClockHhmm(min);
-}
-
-/**
- * Computes `[first, last]` formatted `HH:MM` departures along a `03:30`-anchored transit
- * service day so post-midnight owl trips sort after evening departures rather than before morning.
- * Returns `null` when `departures` is empty.
- */
-export function transitFirstLast(
-  departures: readonly number[],
-): [string, string] | null {
-  if (!departures || departures.length === 0) {
-    return null;
-  }
-  const ordered = [...departures].sort((a, b) => {
-    const aa = (((a - 210) % 1440) + 1440) % 1440;
-    const bb = (((b - 210) % 1440) + 1440) % 1440;
-    return aa - bb;
-  });
-  return [fmtHhmm(ordered[0]), fmtHhmm(ordered[ordered.length - 1])];
-}
-
-/** Grammatically matched lowercase and capitalized nouns for a station or route's transit mode(s). */
-export interface ModeNouns {
-  /** Plural lowercase noun: `trains`, `buses`, `ferries`, or `departures`. */
-  plural: string;
-  /** Singular lowercase noun: `train`, `bus`, `ferry`, or `departure`. */
-  singular: string;
-  /** Uppercase bar pill label suffix: `TRAINS`, `BUSES`, `FERRIES`, or `DEPARTURES`. */
-  pillUpper: string;
-}
-
-/**
- * Resolves mode-appropriate nouns (`trains` / `buses` / `ferries` / `departures`) from a
- * corridor or station's set of transit modes. Mixed modes (for example rail + BRT/ferry) use
- * the neutral fallback `departures`.
- */
-export function modeNounsForModes(modes?: readonly string[] | null): ModeNouns {
-  const uniq = new Set(
-    (modes ?? []).map((m) => m.trim().toUpperCase()).filter(Boolean),
-  );
-  const isRailLike = (m: string) =>
-    m === 'HSR' ||
-    m === 'RAIL' ||
-    m === 'METRO' ||
-    m === 'LRT' ||
-    m === 'LIGHT-RAIL' ||
-    m === 'TRAM';
-  const isBusLike = (m: string) => m === 'BRT' || m === 'BUS';
-
-  if (uniq.size === 1) {
-    const [only] = Array.from(uniq);
-    if (isBusLike(only)) {
-      return {plural: 'buses', singular: 'bus', pillUpper: 'BUSES'};
-    }
-    if (only === 'FERRY') {
-      return {plural: 'ferries', singular: 'ferry', pillUpper: 'FERRIES'};
-    }
-    if (isRailLike(only)) {
-      return {plural: 'trains', singular: 'train', pillUpper: 'TRAINS'};
-    }
-  }
-  if (uniq.size > 1) {
-    const all = Array.from(uniq);
-    if (all.every(isRailLike)) {
-      return {plural: 'trains', singular: 'train', pillUpper: 'TRAINS'};
-    }
-    if (all.every(isBusLike)) {
-      return {plural: 'buses', singular: 'bus', pillUpper: 'BUSES'};
-    }
-    if (all.every((m) => m === 'FERRY')) {
-      return {plural: 'ferries', singular: 'ferry', pillUpper: 'FERRIES'};
-    }
-    return {
-      plural: 'departures',
-      singular: 'departure',
-      pillUpper: 'DEPARTURES',
-    };
-  }
-  return {plural: 'departures', singular: 'departure', pillUpper: 'DEPARTURES'};
 }
 
 /**

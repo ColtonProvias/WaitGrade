@@ -1,12 +1,14 @@
 ---
 import {
-  applySnapshotPageHeaders,
-  canonicalRedirectResponse,
   loadEdgeMeta,
   resolveEdgeAgency,
   resolveEdgeLine,
-  safeDecodeParam,
 } from '../../../data/edge.js';
+import {
+  applySnapshotPageHeaders,
+  canonicalRedirectResponse,
+  safeDecodeParam,
+} from '../../../http/edge-http.js';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 
 export const prerender = false;

@@ -1,16 +1,20 @@
 import type {APIRoute} from 'astro';
+import {parseOdApiParams} from '../../../../../core/api-param-schemas.js';
+import {
+  hasEdgeSnapshotMeta,
+  logEdgeEvent,
+  pickTierFromTrip,
+  resolveEdgeSnapshotEpoch,
+  resolveOrEvaluateRawOdEdge,
+} from '../../../../../data/edge.js';
 import {
   buildLazySnapshotEtagSeed,
   cachedSvgResponse,
   corsPreflightResponse,
-  hasEdgeSnapshotMeta,
-  logEdgeEvent,
+  invalidBadgeResponse,
   missingBadgeResponse,
-  pickTierFromTrip,
-  resolveEdgeSnapshotEpoch,
-  resolveOrEvaluateRawOdEdge,
   unavailableBadgeResponse,
-} from '../../../../../data/edge.js';
+} from '../../../../../http/edge-http.js';
 import {
   parseBadgeQuery,
   renderBadgeSvg,
@@ -24,9 +28,21 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Renders an edge-cached WaitGrade SVG badge for an agency stop-ID or alias pair. */
 export const GET: APIRoute = async ({request, params, url}) => {
-  const agency = params.agency ?? '';
-  const rawOrigin = params.origin ?? '';
-  const rawDest = params.dest ?? '';
+  const parsed = parseOdApiParams(
+    params.agency,
+    params.origin,
+    params.dest,
+    url.searchParams.get('service'),
+  );
+  if (!parsed.ok) {
+    return invalidBadgeResponse(request, url);
+  }
+  const {
+    agency,
+    origin: rawOrigin,
+    dest: rawDest,
+    service: explicitService,
+  } = parsed;
   const trip = await resolveOrEvaluateRawOdEdge(
     request,
     agency,
@@ -40,12 +56,11 @@ export const GET: APIRoute = async ({request, params, url}) => {
     return missingBadgeResponse(request, url);
   }
 
-  const explicitService = url.searchParams.get('service');
   if (explicitService && !pickTierFromTrip(trip, explicitService)) {
     return missingBadgeResponse(request, url);
   }
 
-  const service = explicitService ?? agency;
+  const service = explicitService || agency;
   const tier = pickTierFromTrip(trip, service) ?? trip.combined;
   const svg = renderBadgeSvg({
     wd: tier.summary.weekdayGrade,

@@ -6,15 +6,13 @@
 import {cleanup, render, screen} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type * as exportModule from '../src/core/export.js';
-import {triggerFileDownload} from '../src/core/export.js';
+import {triggerFileDownload} from '../src/islands/file-download.js';
 import {
   BadgeEmbedSnippets,
   type BadgeEmbedSnippetsProps,
 } from '../src/islands/BadgeEmbedSnippets.js';
 
-vi.mock('../src/core/export.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof exportModule>()),
+vi.mock('../src/islands/file-download.js', () => ({
   triggerFileDownload: vi.fn(),
 }));
 

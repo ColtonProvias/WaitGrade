@@ -1,4 +1,5 @@
-import {gradeToken, transitFirstLast} from '../design-system/tokens.js';
+import {gradeWord} from './grade-labels.js';
+import {transitFirstLast} from './service-labels.js';
 import {WEEKDAY_PERIOD_WINDOWS, summarizePeriodTiming} from './headway.js';
 import {
   displayGradeRank,
@@ -69,15 +70,15 @@ function deriveCommuteCard(activeTier: ServiceTierEvaluation): LifestyleCard {
         summary: 'No weekday peak service',
       };
     }
-    const token = gradeToken(fallbackGrade);
+    const word = gradeWord(fallbackGrade);
     const cue = formatEffectiveSpacing(activeTier.summary.weekdayHEff, 'full');
     return {
       id: 'commute',
       title: '9–5 Commute',
       grade: fallbackGrade,
       summary: cue
-        ? `${token.word} (${cue}) · Weekday schedule`
-        : `${token.word} · Weekday schedule`,
+        ? `${word} (${cue}) · Weekday schedule`
+        : `${word} · Weekday schedule`,
     };
   }
 
@@ -105,9 +106,9 @@ function deriveCommuteCard(activeTier: ServiceTierEvaluation): LifestyleCard {
     };
   }
 
-  const token = gradeToken(grade);
+  const word = gradeWord(grade);
   const cue = formatEffectiveSpacing(worse.hEff, 'full');
-  const lead = cue ? `${token.word} (${cue})` : token.word;
+  const lead = cue ? `${word} (${cue})` : word;
   return {
     id: 'commute',
     title: '9–5 Commute',
@@ -129,15 +130,15 @@ function deriveMiddayCard(activeTier: ServiceTierEvaluation): LifestyleCard {
         summary: 'No midday service',
       };
     }
-    const token = gradeToken(wdHeadline);
+    const word = gradeWord(wdHeadline);
     const cue = formatEffectiveSpacing(activeTier.summary.weekdayHEff, 'full');
     return {
       id: 'midday',
       title: 'Midday & Errands',
       grade: wdHeadline,
       summary: cue
-        ? `${token.word} (${cue}) · Weekday schedule`
-        : `${token.word} · Weekday schedule`,
+        ? `${word} (${cue}) · Weekday schedule`
+        : `${word} · Weekday schedule`,
     };
   }
 
@@ -159,10 +160,10 @@ function deriveMiddayCard(activeTier: ServiceTierEvaluation): LifestyleCard {
     };
   }
 
-  const token = gradeToken(grade);
+  const word = gradeWord(grade);
   const cue = formatEffectiveSpacing(midday.hEff, 'full');
   const tripWord = midday.count === 1 ? 'trip' : 'trips';
-  const lead = cue ? `${token.word} (${cue})` : token.word;
+  const lead = cue ? `${word} (${cue})` : word;
   return {
     id: 'midday',
     title: 'Midday & Errands',
@@ -257,12 +258,12 @@ function deriveWeekendCard(
 
   let tailPart = evePart;
   if (!tailPart && weGrade !== '—') {
-    const weToken = gradeToken(weGrade);
+    const weWord = gradeWord(weGrade);
     const weCue = formatEffectiveSpacing(
       activeTier.summary.weekendHEff,
       'full',
     );
-    tailPart = weCue ? `${weToken.word} (${weCue})` : weToken.word;
+    tailPart = weCue ? `${weWord} (${weCue})` : weWord;
   }
 
   const summary = tailPart ? `${startPart} · ${tailPart}` : startPart;
