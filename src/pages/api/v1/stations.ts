@@ -62,17 +62,22 @@ async function resolveFilteredStations(
         );
         return filterAndSortIndexedStations(pool, params, feedMeta);
       }
+      const hasMissingShard = shards.some((shard) => !shard);
       const collected = shards
         .filter((s): s is NonNullable<typeof s> =>
           Boolean(s && s.stations.length > 0),
         )
         .map((s) => getIndexedStations(s.stations));
+      if (hasMissingShard || collected.length === 0) {
+        collected.push(getIndexedStations(clientIndex.stations));
+      }
       const pool =
-        collected.length > 0
-          ? mergeDeduplicatedIndexedStations(collected)
-          : getIndexedStations(clientIndex.stations);
+        collected.length === 1
+          ? collected[0]
+          : mergeDeduplicatedIndexedStations(collected);
       return filterAndSortIndexedStations(pool, params, feedMeta);
     }
+    // Missing/incomplete feedMeta.regions falls back to the merged pool for pre-refresh snapshots and national/unknown agencies.
     const merged = await loadMergedStationPool(request, clientIndex);
     return filterAndSortIndexedStations(merged.entries, params, feedMeta);
   }

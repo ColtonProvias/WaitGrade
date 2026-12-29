@@ -256,8 +256,6 @@ export {
   type IndexedStationEntry,
   compareStationsByTripsDesc,
   filterAndSortIndexedStations,
-  filterAndSortStations,
   indexStationsForSearch,
   resolveAgencyFilterKey,
-  toAgencyFilterSlug,
 } from './stations-search-filter.js';

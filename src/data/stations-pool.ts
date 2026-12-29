@@ -87,13 +87,16 @@ export async function loadMergedStationPool(
   const regionKeys = regionEntries.map(([reg]) => reg);
 
   const collected: Array<readonly IndexedStationEntry[]> = [];
+  let allShardsLoaded = true;
   for (let i = 0; i < regionKeys.length; i += REGION_SCAN_BATCH_SIZE) {
     const batch = regionKeys.slice(i, i + REGION_SCAN_BATCH_SIZE);
     const results = await Promise.all(
       batch.map((reg) => loadEdgeRegionSearch(request, reg)),
     );
     for (const shard of results) {
-      if (shard && shard.stations.length > 0) {
+      if (!shard) {
+        allShardsLoaded = false;
+      } else if (shard.stations.length > 0) {
         collected.push(getIndexedStations(shard.stations));
       }
     }
@@ -106,7 +109,8 @@ export async function loadMergedStationPool(
     .sort(compareStationsByTripsDesc);
   const pool: MergedStationPool = {entries, byTripsDesc};
 
-  if (loadGeneration === generation) {
+  // Skip caching transient partial loads so a blip does not poison results for ISOLATE_TTL_MS.
+  if (loadGeneration === generation && allShardsLoaded) {
     cached = {
       clientIndex,
       generatedAt: clientIndex.generatedAt,

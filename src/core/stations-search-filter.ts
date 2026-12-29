@@ -24,7 +24,7 @@ export interface IndexedStationEntry {
 }
 
 /** Normalizes an agency display name into a hyphenated lowercase slug. */
-export function toAgencyFilterSlug(name: string): string {
+function toAgencyFilterSlug(name: string): string {
   return normalizeSearchText(name).replace(/\s+/g, '-');
 }
 
@@ -172,17 +172,4 @@ export function filterAndSortIndexedStations(
   });
 
   return scored.map((entry) => entry.st);
-}
-
-/** Filters and sorts a bounded station pool according to validated search parameters. */
-export function filterAndSortStations(
-  pool: readonly ClientSiteStation[],
-  params: StationsSearchParams,
-  feedMeta?: Record<string, FeedMetaEntry>,
-): ClientSiteStation[] {
-  return filterAndSortIndexedStations(
-    indexStationsForSearch(pool),
-    params,
-    feedMeta,
-  );
 }

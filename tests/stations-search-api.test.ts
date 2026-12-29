@@ -339,6 +339,20 @@ describe('GET /api/v1/stations paginated bounded search API', () => {
 
     const grade = await getJson('/api/v1/stations?region=bay-area&sort=grade');
     expect(slugs(grade)).toEqual(['ussfo-embr', 'ussfo-mlbr', 'usbrl-bway']);
+
+    // Transient missing shard must not poison the isolate merged-pool cache.
+    const savedPhl = mockState.regionShards.get('philadelphia');
+    resetStationsPoolCache();
+    mockState.regionShards.delete('philadelphia');
+    mockState.regionCalls = [];
+    expect((await getJson('/api/v1/stations?limit=2')).total).toBe(5);
+    expect(mockState.regionCalls).toEqual(ALL_REGIONS);
+    if (savedPhl) {
+      mockState.regionShards.set('philadelphia', savedPhl);
+    }
+    mockState.regionCalls = [];
+    expect((await getJson('/api/v1/stations?limit=2')).total).toBe(6);
+    expect(mockState.regionCalls).toEqual(ALL_REGIONS);
     expect(mockState.loadEdgeIndexCalls).toBe(0);
   });
 });
