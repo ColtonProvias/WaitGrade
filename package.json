@@ -48,6 +48,7 @@
     "r2:preserve-changelog": "tsx scripts/preserve-r2-changelog.ts",
     "smoke:live": "tsx scripts/smoke-check-live.ts",
     "ci:refresh-outcome": "tsx scripts/read-refresh-outcome.ts",
+    "ci:prod-changes": "tsx scripts/check-prod-code-changes.ts",
     "lint:ts": "eslint .",
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:md": "markdownlint-cli2 \"README.md\" \"docs/**/*.md\"",

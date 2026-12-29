@@ -23,7 +23,9 @@
 
 - Astro + Preact islands on Cloudflare Workers.
 - Zero-KV, asset-first R2 snapshots under `r2://waitgrade-snapshots/v1/`.
-- Live at waitgrade.org; GitHub Actions deploys every push to `main`.
+- Live at waitgrade.org; `refresh-gtfs.yml` runs the daily unified release
+  (`0 9 * * *`) with selective edge cache purge on code changes only, and
+  `ci.yml` supports manual `workflow_dispatch` hotfix deploys.
 - Static assets are served first; `ci.yml:157` forbids `run_worker_first ===
   true`.
 - Headers:
@@ -409,8 +411,10 @@
   - `components.visual.spec.ts:68`.
 - Visual/DOM sign-off lessons are in `repository docs`.
 
-### README Drift Fix
+### README Deploy Note
 
-- `.github/workflows/refresh-gtfs.yml:5` runs daily (`0 9 * * *`).
-  - `README.md:108` still says weekly (`0 9 * * 1`).
-- Fix in Wave 9 and keep lines to 80 characters or fewer.
+- `.github/workflows/refresh-gtfs.yml:5` runs daily (`0 9 * * *`) as the
+  unified release with selective edge cache purge on code changes only;
+  `ci.yml` deploys on demand via `workflow_dispatch`.
+- `README.md` reflects this workflow split; keep lines to 80 characters or
+  fewer.

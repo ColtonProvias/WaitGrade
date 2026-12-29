@@ -116,11 +116,14 @@ and Cloudflare asset/domain guardrails before deploying to `waitgrade-web`:
   `CLOUDFLARE_API_TOKEN` (`Workers Scripts:Edit`, `Workers R2 Storage:Edit`,
   `Account Settings:Read`, and `Workers Routes:Edit` + `Zone:Read` on
   `waitgrade.org`).
-- **Scheduled refresh:**
+- **Daily release & refresh:**
   [`.github/workflows/refresh-gtfs.yml`](./.github/workflows/refresh-gtfs.yml)
   tracks upstream `ETag`, `Last-Modified`, and archive SHA-256 in R2
-  `v1/feed-state.json`, recompiles changed feeds daily (`cron: 0 9 * * *`),
-  and re-deploys under `waitgrade-production-deploy`.
+  `v1/feed-state.json`, runs daily (`cron: 0 9 * * *`), deploys production
+  under `waitgrade-production-deploy` when code or GTFS snapshots change, and
+  purges the Cloudflare edge cache only on code changes.
+  [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) deploys on demand
+  via `workflow_dispatch`.
 
 ## Documentation & Spec
 
