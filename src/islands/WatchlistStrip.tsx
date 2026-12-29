@@ -10,14 +10,16 @@ import type {ChangelogData} from '../core/types.js';
 import {
   WATCHLIST_STORAGE_KEY,
   WATCHLIST_UPDATED_EVENT,
-  type WatchlistChangeHint,
   type WatchlistItem,
   clearWatchlist,
   loadWatchlist,
-  matchWatchlistChanges,
   removeWatchlistItem,
   syncHasPinsAttribute,
 } from '../core/watchlist.js';
+import {
+  type WatchlistChangeHint,
+  matchWatchlistChanges,
+} from '../core/watchlist-changes.js';
 import './TripLookup.css';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 

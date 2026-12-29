@@ -6,7 +6,6 @@
     "src/core/export.ts": 613,
     "src/core/grade-explain.ts": 964,
     "src/core/types.ts": 817,
-    "src/core/watchlist.ts": 528,
     "src/data/edge.ts": 522,
     "src/design-system/og-font-data.ts": 615,
     "src/islands/AgencyReportView.tsx": 680,

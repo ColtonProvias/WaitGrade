@@ -7,12 +7,12 @@ import {
   clearWatchlist,
   isPinned,
   loadWatchlist,
-  matchWatchlistChanges,
   removeWatchlistItem,
   syncHasPinsAttribute,
   toggleWatchlistItem,
   type WatchlistItemInput,
 } from '../src/core/watchlist.js';
+import {matchWatchlistChanges} from '../src/core/watchlist-changes.js';
 
 interface MockStorage {
   getItem: (key: string) => string | null;
