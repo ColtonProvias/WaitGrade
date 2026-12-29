@@ -988,32 +988,6 @@ fn parse_region_id(raw: &str) -> Result<RegionId, String> {
         .map_err(|_| format!("unknown region id in places TSV: {}", raw.trim()))
 }
 
-fn extract_postal_prefix(raw_key: &str) -> Option<String> {
-    let clean: String = raw_key
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
-    let first = clean.chars().next()?;
-    if first.is_ascii_alphabetic() {
-        let prefix: String = clean
-            .chars()
-            .take_while(|c| c.is_ascii_alphabetic())
-            .take(2)
-            .collect();
-        (!prefix.is_empty()).then_some(prefix)
-    } else if first.is_ascii_digit() {
-        let prefix: String = clean
-            .chars()
-            .take_while(|c| c.is_ascii_digit())
-            .take(3)
-            .collect();
-        (prefix.len() >= 2).then_some(prefix)
-    } else {
-        None
-    }
-}
-
 fn parse_places_tsv(path: &Path) -> Result<Vec<GeoPlaceEntryOut>, String> {
     let raw = fs::read_to_string(path)
         .map_err(|e| format!("failed reading places TSV {}: {e}", path.display()))?;
@@ -3058,42 +3032,15 @@ fn run_compile_staged(
     }
 
     let mut places_by_region = BTreeMap::<RegionId, Vec<GeoPlaceEntryOut>>::new();
-    let mut zip3_counts = BTreeMap::<String, HashMap<RegionId, usize>>::new();
-    let mut fsa1_sets = BTreeMap::<String, BTreeSet<RegionId>>::new();
-    let mut postal_prefix_sets = BTreeMap::<String, BTreeSet<RegionId>>::new();
+    let mut postal_index = crate::geo_postal::GeoPostalIndex::new();
 
     if let Some(places) = places_input {
         for p in places {
             if !geo_regions_meta.contains_key(&p.region) {
                 continue;
             }
-            if p.kind == GeoPlaceKind::Zip
-                && p.key.len() >= 3
-                && p.key.as_bytes()[..3].iter().all(u8::is_ascii_digit)
-            {
-                let zip3 = p.key[..3].to_string();
-                *zip3_counts
-                    .entry(zip3)
-                    .or_default()
-                    .entry(p.region.clone())
-                    .or_insert(0) += 1;
-            } else if p.kind == GeoPlaceKind::Fsa {
-                if let Some(first) = p.key.chars().next() {
-                    if first.is_ascii_alphabetic() {
-                        fsa1_sets
-                            .entry(first.to_ascii_uppercase().to_string())
-                            .or_default()
-                            .insert(p.region.clone());
-                    }
-                }
-            } else if p.kind == GeoPlaceKind::Postal {
-                if let Some(prefix) = extract_postal_prefix(&p.key) {
-                    postal_prefix_sets
-                        .entry(prefix)
-                        .or_default()
-                        .insert(p.region.clone());
-                }
-            }
+            let is_us = crate::geo_postal::is_us_region(&p.region, &config.region_meta);
+            postal_index.record_place(p.kind.as_str(), &p.key, &p.region, is_us);
             places_by_region
                 .entry(p.region.clone())
                 .or_default()
@@ -3134,36 +3081,15 @@ fn run_compile_staged(
         .collect::<Result<Vec<usize>, String>>()?;
     write_stats.record_all(&geo_places_sizes);
 
-    let mut zip3_to_region = BTreeMap::<String, RegionId>::new();
-    for (zip3, counts) in zip3_counts {
-        if let Some((winner, _)) = counts.iter().max_by(|(ra, ca), (rb, cb)| {
-            ca.cmp(cb)
-                .then_with(|| rb.is_national().cmp(&ra.is_national()))
-                .then_with(|| rb.as_str().cmp(ra.as_str()))
-        }) {
-            zip3_to_region.insert(zip3, winner.clone());
-        }
-    }
-
-    let mut fsa1_to_regions = BTreeMap::<String, Vec<RegionId>>::new();
-    for (fsa1, set) in fsa1_sets {
-        let list: Vec<RegionId> = set.into_iter().collect();
-        fsa1_to_regions.insert(fsa1, list);
-    }
-
-    let mut postal_prefix_to_regions = BTreeMap::<String, Vec<RegionId>>::new();
-    for (prefix, set) in postal_prefix_sets {
-        let list: Vec<RegionId> = set.into_iter().collect();
-        postal_prefix_to_regions.insert(prefix, list);
-    }
+    let postal_maps = postal_index.finish();
 
     let geo_index = GeoIndexOut {
         generated_at: &generated_at,
         spec_version: waitgrade_core::transfer_policy::SPEC_VERSION,
         regions: geo_regions_meta,
-        zip3_to_region,
-        fsa1_to_regions,
-        postal_prefix_to_regions,
+        zip3_to_region: postal_maps.zip3_to_region,
+        fsa1_to_regions: postal_maps.fsa1_to_regions,
+        postal_prefix_to_regions: postal_maps.postal_prefix_to_regions,
     };
     let geo_index_bytes = to_js_json_bytes(&geo_index)?;
     write_stats.write(

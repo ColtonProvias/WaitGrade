@@ -12,6 +12,7 @@ pub mod city_assignment;
 pub mod config;
 pub mod cross_feed_dedup;
 pub mod crosswalk_match;
+pub mod geo_postal;
 pub mod gtfs;
 mod gtfs_csv;
 pub mod gtfs_flex;

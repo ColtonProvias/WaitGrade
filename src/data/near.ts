@@ -235,7 +235,7 @@ async function evaluateNearStopsFromIndex(
   const matchedMetros: RegionId[] = [];
   for (const [regionKey, meta] of Object.entries(geoIndex.regions)) {
     const region = regionKey as RegionId;
-    if (!meta || region === 'national' || region === 'japan') {
+    if (!meta || region === 'national') {
       continue;
     }
     if (pointInPaddedBbox(lat, lon, meta.bbox, NEAR_METRO_BBOX_PAD_DEG)) {

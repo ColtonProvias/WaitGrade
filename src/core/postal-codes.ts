@@ -216,8 +216,16 @@ export function inferGeoRegionsForQuery(
     }
   }
 
+  if (/^\d{4}$/.test(trimmed)) {
+    const hit = lookupPostalPrefixes(
+      [trimmed, trimmed.slice(0, 3), trimmed.slice(0, 2)],
+      postalMap,
+    );
+    return hit ?? [];
+  }
+
   const fiveOrThreeMatch =
-    /\b(\d{5})\b/.exec(trimmed) ?? /^\s*(\d{3})/.exec(trimmed);
+    /\b(\d{5})\b/.exec(trimmed) ?? /^\s*(\d{3})$/.exec(trimmed);
   if (fiveOrThreeMatch) {
     const code = fiveOrThreeMatch[1];
     const p3 = code.slice(0, 3);
@@ -228,14 +236,6 @@ export function inferGeoRegionsForQuery(
     }
     const zipHit = geoIndex.zip3ToRegion[p3];
     return zipHit ? [zipHit] : [];
-  }
-
-  if (/^\d{4}$/.test(trimmed)) {
-    const hit = lookupPostalPrefixes(
-      [trimmed, trimmed.slice(0, 3), trimmed.slice(0, 2)],
-      postalMap,
-    );
-    return hit ?? [];
   }
 
   return allRegions;
