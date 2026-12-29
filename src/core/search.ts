@@ -16,6 +16,34 @@ export interface SearchableStation {
   isFeatured?: boolean;
   weekdayTrips?: number;
 }
+/** Pre-normalized and synonym-expanded representation of a rider search query. */
+export interface CompiledStationQuery {
+  qNorm: string;
+  spaceQNorm: string;
+  expandedTokens: ReadonlyArray<readonly string[]>;
+}
+
+/** Pre-normalized station search fields computed once per station snapshot entry. */
+export interface NormalizedStationSearchFields {
+  nameNorm: string;
+  spaceNameNorm: string;
+  nameWords: readonly string[];
+  codeNorm: string;
+  codeParts: readonly string[];
+  slugNorm: string;
+  aliasNorms: readonly string[];
+  aliasWords: ReadonlyArray<readonly string[]>;
+  nameAndAliases: string;
+  nameAndAliasWords: readonly string[];
+  cityNorm: string;
+  locationNorm: string;
+  subtitleNorm: string;
+  servicesNorm: string;
+  fullText: string;
+  fullWords: readonly string[];
+  tie: number;
+}
+
 function tokenMatchesField(
   variants: readonly string[],
   fieldNorm: string,
@@ -51,26 +79,33 @@ function computeTiebreaker(station: SearchableStation): number {
   return featured + trips;
 }
 
-/**
- * Scores a station against a rider's search query using ranked relevance tiers:
- * exact/alias match > name or word prefix > station code prefix > tokenized
- * synonym AND-match > substring match, with featured/ridership tiebreakers.
- * Returns `0` when the query is empty or does not match.
- */
-export function scoreStationSearch(
-  station: SearchableStation,
+/** Compiles a rider search query once for reuse across a station pool. Returns `null` when empty. */
+export function compileStationQuery(
   query: string,
-): number {
+): CompiledStationQuery | null {
   const qNorm = normalizeSearchText(query);
   if (!qNorm) {
-    return 0;
+    return null;
   }
+  const expandedTokens = splitWords(qNorm).map((tok) =>
+    expandTokenSynonyms(tok),
+  );
+  return {qNorm, spaceQNorm: ` ${qNorm}`, expandedTokens};
+}
 
+/** Pre-normalizes all searchable station text fields once for repeated query scoring. */
+export function normalizeStationSearchFields(
+  station: SearchableStation,
+): NormalizedStationSearchFields {
   const nameNorm = normalizeSearchText(station.name);
   const shortNorm = station.shortName
     ? normalizeSearchText(station.shortName)
     : '';
   const codeNorm = station.code ? normalizeSearchText(station.code) : '';
+  const codeParts = (station.code ?? '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((p) => p.length > 0);
   const slugNorm = normalizeSearchText(station.slug);
   const cityNorm = station.city ? normalizeSearchText(station.city) : '';
   const locationNorm = station.location
@@ -85,79 +120,14 @@ export function scoreStationSearch(
   if (shortNorm && !aliasNorms.includes(shortNorm)) {
     aliasNorms.push(shortNorm);
   }
+  const aliasWords = aliasNorms.map(splitWords);
   const servicesNorm = (station.services ?? [])
     .map((svc) => normalizeSearchText(svc))
     .filter((s) => s.length > 0)
     .join(' ');
-
-  const tie = computeTiebreaker(station);
-
-  if (nameNorm === qNorm) {
-    return 1000 + tie;
-  }
-  if ((codeNorm && codeNorm === qNorm) || slugNorm === qNorm) {
-    return 960 + tie;
-  }
-  if (aliasNorms.some((alias) => alias === qNorm)) {
-    return 950 + tie;
-  }
-  if (nameNorm.startsWith(qNorm)) {
-    return 860 + tie;
-  }
-
   const nameWords = splitWords(nameNorm);
-  if (
-    ` ${nameNorm}`.includes(` ${qNorm}`) ||
-    nameWords.some((word) => word.startsWith(qNorm))
-  ) {
-    return 780 + tie;
-  }
-
-  if (
-    aliasNorms.some((alias) => {
-      if (alias.startsWith(qNorm) || ` ${alias}`.includes(` ${qNorm}`)) {
-        return true;
-      }
-      return splitWords(alias).some((word) => word.startsWith(qNorm));
-    })
-  ) {
-    return 720 + tie;
-  }
-
-  const codeParts = (station.code ?? '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((p) => p.length > 0);
-  if (
-    (codeNorm && codeNorm.startsWith(qNorm)) ||
-    codeParts.some((part) => part.startsWith(qNorm))
-  ) {
-    return 660 + tie;
-  }
-
-  const queryTokens = splitWords(qNorm);
-  const expandedTokens = queryTokens.map((tok) => expandTokenSynonyms(tok));
-  if (
-    expandedTokens.length > 0 &&
-    expandedTokens.every((variants) =>
-      tokenMatchesField(variants, nameNorm, nameWords),
-    )
-  ) {
-    const phraseBonus = nameNorm.includes(qNorm) ? 30 : 0;
-    return 600 + phraseBonus + tie;
-  }
-
   const nameAndAliases = [nameNorm, ...aliasNorms].filter(Boolean).join(' ');
   const nameAndAliasWords = splitWords(nameAndAliases);
-  if (
-    expandedTokens.length > 0 &&
-    expandedTokens.every((variants) =>
-      tokenMatchesField(variants, nameAndAliases, nameAndAliasWords),
-    )
-  ) {
-    return 550 + tie;
-  }
-
   const fullText = [
     nameNorm,
     ...aliasNorms,
@@ -170,35 +140,142 @@ export function scoreStationSearch(
   ]
     .filter(Boolean)
     .join(' ');
-  const fullWords = splitWords(fullText);
+  return {
+    nameNorm,
+    spaceNameNorm: ` ${nameNorm}`,
+    nameWords,
+    codeNorm,
+    codeParts,
+    slugNorm,
+    aliasNorms,
+    aliasWords,
+    nameAndAliases,
+    nameAndAliasWords,
+    cityNorm,
+    locationNorm,
+    subtitleNorm,
+    servicesNorm,
+    fullText,
+    fullWords: splitWords(fullText),
+    tie: computeTiebreaker(station),
+  };
+}
+
+/** Scores pre-normalized station fields against a compiled query with identical ranking tiers. */
+export function scoreCompiledStationSearch(
+  fields: NormalizedStationSearchFields,
+  compiled: CompiledStationQuery,
+): number {
+  const {qNorm, spaceQNorm, expandedTokens} = compiled;
+  const {tie} = fields;
+
+  if (fields.nameNorm === qNorm) {
+    return 1000 + tie;
+  }
+  if (
+    (fields.codeNorm && fields.codeNorm === qNorm) ||
+    fields.slugNorm === qNorm
+  ) {
+    return 960 + tie;
+  }
+  if (fields.aliasNorms.some((alias) => alias === qNorm)) {
+    return 950 + tie;
+  }
+  if (fields.nameNorm.startsWith(qNorm)) {
+    return 860 + tie;
+  }
+  if (
+    fields.spaceNameNorm.includes(spaceQNorm) ||
+    fields.nameWords.some((word) => word.startsWith(qNorm))
+  ) {
+    return 780 + tie;
+  }
+  for (let i = 0; i < fields.aliasNorms.length; i++) {
+    const alias = fields.aliasNorms[i];
+    if (
+      alias.startsWith(qNorm) ||
+      ` ${alias}`.includes(spaceQNorm) ||
+      fields.aliasWords[i].some((word) => word.startsWith(qNorm))
+    ) {
+      return 720 + tie;
+    }
+  }
+  if (
+    (fields.codeNorm && fields.codeNorm.startsWith(qNorm)) ||
+    fields.codeParts.some((part) => part.startsWith(qNorm))
+  ) {
+    return 660 + tie;
+  }
   if (
     expandedTokens.length > 0 &&
     expandedTokens.every((variants) =>
-      tokenMatchesField(variants, fullText, fullWords),
+      tokenMatchesField(variants, fields.nameNorm, fields.nameWords),
+    )
+  ) {
+    const phraseBonus = fields.nameNorm.includes(qNorm) ? 30 : 0;
+    return 600 + phraseBonus + tie;
+  }
+  if (
+    expandedTokens.length > 0 &&
+    expandedTokens.every((variants) =>
+      tokenMatchesField(
+        variants,
+        fields.nameAndAliases,
+        fields.nameAndAliasWords,
+      ),
+    )
+  ) {
+    return 550 + tie;
+  }
+  if (
+    expandedTokens.length > 0 &&
+    expandedTokens.every((variants) =>
+      tokenMatchesField(variants, fields.fullText, fields.fullWords),
     )
   ) {
     return 480 + tie;
   }
-
-  if (nameNorm.includes(qNorm)) {
+  if (fields.nameNorm.includes(qNorm)) {
     return 400 + tie;
   }
-  if (aliasNorms.some((alias) => alias.includes(qNorm))) {
+  if (fields.aliasNorms.some((alias) => alias.includes(qNorm))) {
     return 360 + tie;
   }
-  if ((codeNorm && codeNorm.includes(qNorm)) || slugNorm.includes(qNorm)) {
+  if (
+    (fields.codeNorm && fields.codeNorm.includes(qNorm)) ||
+    fields.slugNorm.includes(qNorm)
+  ) {
     return 310 + tie;
   }
   if (
-    cityNorm.includes(qNorm) ||
-    locationNorm.includes(qNorm) ||
-    subtitleNorm.includes(qNorm) ||
-    servicesNorm.includes(qNorm)
+    fields.cityNorm.includes(qNorm) ||
+    fields.locationNorm.includes(qNorm) ||
+    fields.subtitleNorm.includes(qNorm) ||
+    fields.servicesNorm.includes(qNorm)
   ) {
     return 260 + tie;
   }
-
   return 0;
+}
+
+/**
+ * Scores a station against a rider's search query using ranked relevance tiers:
+ * exact/alias match > name or word prefix > station code prefix > tokenized
+ * synonym AND-match > substring match, with featured/ridership tiebreakers.
+ * Returns `0` when the query is empty or does not match.
+ */
+export function scoreStationSearch(
+  station: SearchableStation,
+  query: string,
+): number {
+  const compiled = compileStationQuery(query);
+  if (!compiled) {
+    return 0;
+  }
+  return scoreCompiledStationSearch(
+    normalizeStationSearchFields(station),
+    compiled,
+  );
 }
 
 /**
