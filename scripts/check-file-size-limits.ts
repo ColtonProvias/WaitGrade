@@ -120,6 +120,7 @@ export function getNonEslintLimit(filePath: string): number | null {
     : null;
 }
 
+// Matches closed char literals only so Rust lifetimes ('a, 'static) are not treated as strings.
 function matchRustCharLiteralEnd(line: string, start: number): number | null {
   const next = line[start + 1];
   if (next === undefined) {
