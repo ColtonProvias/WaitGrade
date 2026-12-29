@@ -71,6 +71,12 @@
   margin: 0;
 }
 
+.changes-copy-error {
+  color: var(--color-error);
+  font-size: 0.75rem;
+  margin: 0;
+}
+
 .changes-day-head {
   align-items: baseline;
   border-bottom: 1px solid var(--wg-hairline);

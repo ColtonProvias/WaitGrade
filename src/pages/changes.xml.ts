@@ -1,8 +1,10 @@
 import type {APIRoute} from 'astro';
 import {renderChangelogAtomXml} from '../core/changelog-atom.js';
+import {SITE_ORIGIN} from '../core/constants.js';
 import {
   cachedEdgeResponse,
   corsPreflightResponse,
+  loadEdgeAgencies,
   loadEdgeChangelog,
   logEdgeEvent,
 } from '../data/edge.js';
@@ -18,7 +20,10 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
  * with edge caching, CORS, spec version, and ETag 304 negotiation headers.
  */
 export const GET: APIRoute = async ({request}) => {
-  const changelog = await loadEdgeChangelog(request);
+  const [changelog, agencies] = await Promise.all([
+    loadEdgeChangelog(request),
+    loadEdgeAgencies(request),
+  ]);
   if (!changelog) {
     return cachedEdgeResponse(
       request,
@@ -28,7 +33,13 @@ export const GET: APIRoute = async ({request}) => {
     );
   }
 
-  const xml = renderChangelogAtomXml(changelog);
+  const feedEntityIdById = new Map<string, string>();
+  for (const f of agencies?.feeds ?? []) {
+    if (f.entityId) {
+      feedEntityIdById.set(f.id, f.entityId);
+    }
+  }
+  const xml = renderChangelogAtomXml(changelog, SITE_ORIGIN, feedEntityIdById);
   logEdgeEvent('changes_xml', {
     days: changelog.days.length,
     bytes: new TextEncoder().encode(xml).byteLength,

@@ -296,4 +296,36 @@ describe('renderChangelogAtomXml output safety', () => {
 
     await expect(xml).toMatchFileSnapshot('./fixtures/changes-atom.golden.xml');
   });
+
+  it('links line-removed via feedEntityIdById (URI-encoded) and agency-removed to /agencies', () => {
+    const feedEntityIdById = new Map<string, string>([
+      ['bart', '0000000001001000000000000w'],
+    ]);
+    const xml = renderChangelogAtomXml(
+      changelog([
+        day({
+          lineChanges: [
+            coverage({id: 'line-mapped', feedId: 'bart'}),
+            coverage({id: 'line-encoded', feedId: 'la metro/bus'}),
+            coverage({
+              id: 'agency-drop',
+              kind: 'agency-removed',
+              feedId: 'bart',
+            }),
+          ],
+        }),
+      ]),
+      'https://waitgrade.org',
+      feedEntityIdById,
+    );
+
+    expect(xml).toContain(
+      '<link href="https://waitgrade.org/agency/0000000001001000000000000w"/>',
+    );
+    expect(xml).toContain(
+      '<link href="https://waitgrade.org/agency/la%20metro%2Fbus"/>',
+    );
+    expect(xml).toContain('<link href="https://waitgrade.org/agencies"/>');
+    expect(xml).not.toContain('/agencies#');
+  });
 });
