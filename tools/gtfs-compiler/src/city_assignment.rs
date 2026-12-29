@@ -13,6 +13,7 @@ use waitgrade_core::service_lines::is_valid_coord;
 
 use crate::assemble::{GeoPlaceEntryOut, GeoPlaceKind};
 use crate::config::{slugify_city, FeedDataConfig, RegionId, RegionMetaConfig};
+use crate::geo_polygon::{apply_city_rollup, AdminBoundaryIndex};
 
 /// Maximum distance (km) from a feed's concrete `default_city` anchor before falling back
 /// to spatial matching or a country-level fallback.
@@ -156,6 +157,8 @@ pub struct CitySpatialIndex {
     city_anchors: HashMap<String, (f64, f64)>,
     locode_city_tree: RTree<CityNode>,
     unmatched_city_tree: RTree<CityNode>,
+    boundary_index: Option<AdminBoundaryIndex>,
+    city_rollup_rules: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl CitySpatialIndex {
@@ -244,7 +247,34 @@ impl CitySpatialIndex {
             city_anchors,
             locode_city_tree: RTree::bulk_load(locode_nodes),
             unmatched_city_tree: RTree::bulk_load(unmatched_nodes),
+            boundary_index: None,
+            city_rollup_rules: BTreeMap::new(),
         }
+    }
+
+    /// Builds a spatial city index from explicit coordinate centroids only (no `places.tsv`).
+    pub fn from_explicit_coords(
+        city_locode_map: &IndexMap<String, String>,
+        country_fallback_cities: &[String],
+        explicit_city_coords: &HashMap<String, Vec<(f64, f64)>>,
+    ) -> Self {
+        Self::build(
+            city_locode_map,
+            country_fallback_cities,
+            None,
+            explicit_city_coords,
+        )
+    }
+
+    /// Attaches exact WOF administrative polygons and country borough-to-locality rollup rules.
+    pub fn with_boundaries(
+        mut self,
+        boundary_index: AdminBoundaryIndex,
+        city_rollup_rules: BTreeMap<String, BTreeMap<String, String>>,
+    ) -> Self {
+        self.boundary_index = Some(boundary_index);
+        self.city_rollup_rules = city_rollup_rules;
+        self
     }
 
     pub fn anchor(&self, city: &str) -> Option<(f64, f64)> {
@@ -254,10 +284,11 @@ impl CitySpatialIndex {
     /// Resolves the city label for an auto-discovered stop.
     ///
     /// 1. Explicit `stopCities` override wins unconditionally.
-    /// 2. Concrete `cfg.default_city` is kept if coords are invalid, unanchored, or within 35 km.
-    /// 3. Spatial match to nearest non-fallback `cityLocodeMap` city within 15 km unless vetoed
+    /// 2. Exact WOF polygon containment (with country borough-to-locality rollup) when `--boundaries` is loaded.
+    /// 3. Concrete `cfg.default_city` is kept if coords are invalid, unanchored, or within 35 km.
+    /// 4. Spatial match to nearest non-fallback `cityLocodeMap` city within 15 km unless vetoed
     ///    by a significantly closer unmatched municipality within 5 km.
-    /// 4. Country-level fallback (preserving `cfg.default_city` if it is already one).
+    /// 5. Country-level fallback (preserving `cfg.default_city` if it is already one).
     pub fn resolve_auto_stop_city(
         &self,
         cfg: &FeedDataConfig,
@@ -271,6 +302,13 @@ impl CitySpatialIndex {
             return c.to_string();
         }
         let valid_coord = is_valid_coord(lat, lon);
+        if valid_coord {
+            if let Some(ref boundaries) = self.boundary_index {
+                if let Some(matched) = boundaries.locate(lat, lon) {
+                    return apply_city_rollup(matched, &self.city_rollup_rules).to_string();
+                }
+            }
+        }
         if !is_country_fallback_city(&cfg.default_city, country_fallback_cities) {
             if !valid_coord {
                 return cfg.default_city.clone();

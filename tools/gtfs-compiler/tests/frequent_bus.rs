@@ -378,6 +378,7 @@ fn multi_metro_scale_determinism_walk_cap_and_meta_budget() {
         target_date: "2026-12-09".into(),
         region_meta,
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![
             make_cfg("m1", "northeast", "Metro One", "USM01"),

@@ -78,6 +78,7 @@ fn loaded_config(feed: FeedDataConfig, target_date: &str) -> LoadedDataConfig {
         target_date: target_date.into(),
         region_meta: IndexMap::new(),
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![feed],
         regions: Vec::new(),

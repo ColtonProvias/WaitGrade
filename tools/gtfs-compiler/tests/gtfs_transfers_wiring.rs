@@ -99,6 +99,7 @@ fn test_data_cfg(feed: FeedDataConfig, transfers: Vec<TransferOverrideConfig>) -
         target_date: "2026-10-14".to_string(),
         region_meta,
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![feed],
         regions: vec![RegionDataConfig {
@@ -298,6 +299,7 @@ fn compile_and_assemble_emit_gtfs_transfers_and_respect_cue_overrides() {
         update_registry: false,
         prior_shard: None,
         strict_quarantine: false,
+        boundaries_path: None,
     };
     run_compile_with_registry(
         &cfg,
@@ -315,6 +317,7 @@ fn compile_and_assemble_emit_gtfs_transfers_and_respect_cue_overrides() {
         update_registry: false,
         prior_shard: None,
         strict_quarantine: false,
+        boundaries_path: None,
     };
     compile_single_feed_with_registry(
         &cfg,
@@ -331,6 +334,7 @@ fn compile_and_assemble_emit_gtfs_transfers_and_respect_cue_overrides() {
         update_registry: false,
         prior_shard: None,
         strict_quarantine: false,
+        boundaries_path: None,
     };
     run_compile_with_registry(
         &cfg,

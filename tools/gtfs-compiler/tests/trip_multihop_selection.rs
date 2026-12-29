@@ -224,6 +224,7 @@ fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: vec!["United States".into()],
         feeds: vec![
             make_feed_cfg("feed-a", "Feed A"),

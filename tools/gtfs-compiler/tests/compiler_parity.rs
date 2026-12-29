@@ -387,6 +387,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         agencies: vec![gtfs_compiler::config::AgencyDataConfig {
             id: "mini".to_string(),
@@ -612,7 +613,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let places_tsv = if synthetic && synth_places.is_file() {
         synth_places
     } else {
-        root.join("config/geo/places.tsv")
+        root.join(".cache/geo/places.tsv")
     };
     let places_opt = places_tsv.is_file().then_some(places_tsv.as_path());
     let baseline_reg_bin = baseline_dir.join("registry.capnp.bin");

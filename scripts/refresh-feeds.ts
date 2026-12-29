@@ -594,7 +594,9 @@ async function main(): Promise<void> {
   console.log(
     `[refresh-gtfs] Assembling staged snapshots into v1.next/ (${changedFeeds.length} changed feed(s): ${changedFeeds.join(', ') || 'forced'})...`,
   );
-  const placesPath = join(REPO_ROOT, 'config', 'geo', 'places.tsv');
+  const geoCacheDir = join(REPO_ROOT, '.cache', 'geo');
+  const placesPath = join(geoCacheDir, 'places.tsv');
+  const boundariesPath = join(geoCacheDir, 'admin-boundaries.json');
   const assembleArgs = [
     'assemble',
     '--config',
@@ -611,6 +613,9 @@ async function main(): Promise<void> {
   ];
   if (existsSync(placesPath)) {
     assembleArgs.push('--places', placesPath);
+  }
+  if (existsSync(boundariesPath)) {
+    assembleArgs.push('--boundaries', boundariesPath);
   }
   execFileSync(compilerBin, assembleArgs, {cwd: REPO_ROOT, stdio: 'inherit'});
   timings.assembleMs = Date.now() - assembleStart;

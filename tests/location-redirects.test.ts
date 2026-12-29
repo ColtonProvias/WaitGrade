@@ -33,7 +33,8 @@ describe('location redirects and alias folding', () => {
     expect(rules.filter((r) => r.startsWith('/location/'))).toEqual([]);
   });
 
-  it('generates distinct non-country-fallback folded and legacy city slugs for all cityLocodeMap entries', () => {
+  it('removes cityLocodeMap and generates non-country-fallback folded and legacy city slugs for feed and crosswalk cities', () => {
+    expect('cityLocodeMap' in cfg).toBe(false);
     const countryFallbacks = new Set(
       cfg.countryFallbackCities ?? ['United States'],
     );
@@ -51,13 +52,25 @@ describe('location redirects and alias folding', () => {
       'canada',
       'japan',
     ]);
-    for (const [city, locode] of Object.entries(cfg.cityLocodeMap)) {
+    const cities = new Set<string>();
+    for (const feed of cfg.feeds) {
+      cities.add(feed.defaultCity);
+      for (const city of Object.values(feed.stopCities ?? {})) {
+        cities.add(city);
+      }
+    }
+    for (const region of cfg.regions) {
+      for (const cw of region.crosswalks) {
+        cities.add(cw.city);
+      }
+    }
+    expect(cities.size).toBeGreaterThanOrEqual(70);
+    for (const city of cities) {
       if (countryFallbacks.has(city)) {
         continue;
       }
       const oldSlug = legacyAsciiSlugifyCity(city);
       const folded = slugifyCity(city);
-      expect(forbidden.has(locode.toLowerCase())).toBe(false);
       expect(forbidden.has(oldSlug)).toBe(false);
       expect(forbidden.has(folded)).toBe(false);
     }

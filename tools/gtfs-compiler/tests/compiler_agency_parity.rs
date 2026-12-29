@@ -299,6 +299,7 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![
             make_feed_cfg("metro", "Fast Metro", ModeCode::Metro, "MT"),
@@ -640,6 +641,7 @@ fn multi_feed_agency_emits_single_merged_report_and_aliases() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         agencies: vec![AgencyDataConfig {
             id: "la-metro".to_string(),

@@ -58,14 +58,6 @@ const GATED_PREFIXES = ['tests/fixtures/'] as const;
 /** Approved manifest of tracked data, archive, and fixture files with verified rights. */
 export const TRACKED_DATA_PROVENANCE: readonly TrackedDataEntry[] = [
   {
-    path: 'config/geo/places.tsv',
-    origin: 'third_party_open',
-    license: 'CC-BY-4.0 AND public-domain',
-    reason:
-      'GeoNames place centroids and US Census ZCTA centroids; no transit schedules.',
-    attribution: 'THIRD_PARTY_NOTICES.md',
-  },
-  {
     path: 'tests/fixtures/mini_gtfs.zip',
     origin: 'synthetic',
     license: 'first-party-synthetic',

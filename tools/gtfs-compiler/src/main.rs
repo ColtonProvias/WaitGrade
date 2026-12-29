@@ -17,8 +17,8 @@ use waitgrade_core::shard_io::{read_capnp_schema_version, SHARD_SCHEMA_VERSION};
 fn usage_and_exit() -> ! {
     eprintln!(
         "Usage:
-  gtfs-compiler compile --config <cfg.json> (--feeds-dir <dir> | --from-shards <dir>) --out <out_dir> [--registry-bin <path>] [--update-registry] [--feed-state <path>] [--places <path>] [--target-date YYYY-MM-DD] [--auto-date]
-  gtfs-compiler assemble --config <cfg.json> --shards-dir <dir> --out <out_dir> [--registry-bin <path>] [--update-registry] [--feed-state <path>] [--places <path>] [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler compile --config <cfg.json> (--feeds-dir <dir> | --from-shards <dir>) --out <out_dir> [--registry-bin <path>] [--update-registry] [--feed-state <path>] [--places <path>] [--boundaries <path>] [--target-date YYYY-MM-DD] [--auto-date]
+  gtfs-compiler assemble --config <cfg.json> --shards-dir <dir> --out <out_dir> [--registry-bin <path>] [--update-registry] [--feed-state <path>] [--places <path>] [--boundaries <path>] [--target-date YYYY-MM-DD] [--auto-date]
   gtfs-compiler compile-feed --config <cfg.json> --feed-id <id> --zip <in.zip> --out-capnp <out.schedule.capnp.bin> [--registry-bin <path>] [--update-registry] [--prior-shard <path>] [--strict-quarantine] [--target-date YYYY-MM-DD] [--auto-date]
   gtfs-compiler inspect-registry --registry-bin <path>
   gtfs-compiler diff-registry --base <old.capnp.bin> --next <new.capnp.bin>
@@ -259,6 +259,7 @@ fn run_cli() -> Result<(), String> {
     let mut out_dir: Option<PathBuf> = None;
     let mut feed_state_path: Option<PathBuf> = None;
     let mut places_path: Option<PathBuf> = None;
+    let mut boundaries_path: Option<PathBuf> = None;
     let mut registry_bin: Option<PathBuf> = None;
     let mut base_path: Option<PathBuf> = None;
     let mut next_path: Option<PathBuf> = None;
@@ -281,6 +282,7 @@ fn run_cli() -> Result<(), String> {
             "--out" => out_dir = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--feed-state" => feed_state_path = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--places" => places_path = Some(PathBuf::from(take_arg(&args, &mut i))),
+            "--boundaries" => boundaries_path = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--registry-bin" => registry_bin = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--base" => base_path = Some(PathBuf::from(take_arg(&args, &mut i))),
             "--next" => next_path = Some(PathBuf::from(take_arg(&args, &mut i))),
@@ -326,6 +328,7 @@ fn run_cli() -> Result<(), String> {
                 update_registry,
                 prior_shard: prior_shard.as_deref(),
                 strict_quarantine,
+                boundaries_path: boundaries_path.as_deref(),
             };
             compile_single_feed_with_registry(&config, &f_id, &zp, &oc, &target_date, registry_opts)
         }
@@ -339,6 +342,7 @@ fn run_cli() -> Result<(), String> {
             let registry_opts = CompileRegistryOptions {
                 registry_bin: effective_bin,
                 update_registry,
+                boundaries_path: boundaries_path.as_deref(),
                 ..CompileRegistryOptions::default()
             };
             run_compile_with_registry(
@@ -360,6 +364,7 @@ fn run_cli() -> Result<(), String> {
             let registry_opts = CompileRegistryOptions {
                 registry_bin: effective_bin,
                 update_registry,
+                boundaries_path: boundaries_path.as_deref(),
                 ..CompileRegistryOptions::default()
             };
             if let Some(sd) = from_shards {

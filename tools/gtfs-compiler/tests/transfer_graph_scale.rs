@@ -283,6 +283,7 @@ fn build_london_paris_fixture(shards_dir: &Path, places_path: &Path) -> LoadedDa
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![
             make_feed_cfg(

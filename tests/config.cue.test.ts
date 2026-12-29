@@ -25,7 +25,18 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(cfg.regions.length).toBe(15);
     expect(cfg.curated.length).toBe(0);
     expect(cfg.transfers?.length ?? 0).toBeGreaterThanOrEqual(8);
-    expect(Object.keys(cfg.cityLocodeMap).length).toBeGreaterThanOrEqual(70);
+    expect(existsSync(join(REPO_ROOT, 'config', 'geo', 'places.tsv'))).toBe(
+      false,
+    );
+    expect('cityLocodeMap' in cfg).toBe(false);
+    expect(cfg.cityRollupRules).toEqual({
+      US: {
+        'Brooklyn, NY': 'New York, NY',
+        'Queens, NY': 'New York, NY',
+        'The Bronx, NY': 'New York, NY',
+        'Staten Island, NY': 'New York, NY',
+      },
+    });
     expect(cfg.countryFallbackCities).toEqual(
       expect.arrayContaining([
         'United States',
@@ -629,7 +640,7 @@ agencies: "bad-region-agency": {
       for (const [file, body] of [
         [
           'config/feeds/bad_stop_city.cue',
-          'package feeds\nfeeds: bart: stopCities: {"ZZ_TEST": "Unmapped City, CA"}\n',
+          'package feeds\nfeeds: bart: stopCities: {"ZZ_TEST": ""}\n',
         ],
         [
           'config/feeds/bad_auth_env.cue',
@@ -640,12 +651,12 @@ agencies: "bad-region-agency": {
           'package feeds\nfeeds: "lametro-brt": brtRouteIdPrefixes: [""]\n',
         ],
         [
-          'config/dup_locode.cue',
-          'package config\ncityLocodeMap: {"Duplicate Probe, CA": "USSFO"}\n',
+          'config/bad_rollup_country.cue',
+          'package config\ncityRollupRules: {USA: {"Brooklyn, NY": "New York, NY"}}\n',
         ],
         [
           'config/regions/bad_crosswalk_city.cue',
-          'package regions\nregions: "bay-area": crosswalks: [{code: "USSFO-UNMAP", name: "Unmapped City Station", city: "Unmapped City, CA", feedStops: {bart: "EMBR"}}]\n',
+          'package regions\nregions: "bay-area": crosswalks: [{code: "USSFO-UNMAP", name: "Unmapped City Station", city: "", feedStops: {bart: "EMBR"}}]\n',
         ],
         [
           'config/regions/bad_fallback_crosswalk_city.cue',
@@ -676,7 +687,7 @@ curated: "bad-city-curated": {
   stations: [{
     code: "JPTYO-UNMAP"
     name: "Unmapped City Station"
-    city: "Atlantis, JP"
+    city: ""
     region: "japan"
     isFeatured: false
     weekdayTrips: 10

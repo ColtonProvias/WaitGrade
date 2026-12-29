@@ -247,6 +247,7 @@ fn stm_montreal_volume_shuffle_produces_zero_id_swaps() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![make_test_feed_cfg(
             "stm-montreal",
@@ -376,6 +377,7 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![make_test_feed_cfg(
             "ttc",

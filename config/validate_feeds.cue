@@ -14,7 +14,7 @@ _feedLicenseChecks: {
 	}
 }
 
-// Country-level fallback labels must be non-empty, present in cityLocodeMap, and never assigned to crosswalks or curated stations
+// Country-level fallback labels must be non-empty and never assigned to crosswalks or curated stations
 countryFallbackCities: [string & !="", ...(string & !="")]
 
 _countryFallbackSet: {
@@ -24,9 +24,6 @@ _countryFallbackSet: {
 }
 
 _countryFallbackChecks: {
-	for c in countryFallbackCities {
-		"fallback_locode:\(c)": string & !="" & cityLocodeMap[c]
-	}
 	for rId, r in allRegions {
 		for idx, cw in r.crosswalks {
 			if _countryFallbackSet[cw.city] != _|_ {

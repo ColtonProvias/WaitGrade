@@ -76,6 +76,7 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
         target_date: "2026-12-09".to_string(),
         region_meta: IndexMap::new(),
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds,
         regions: Vec::new(),

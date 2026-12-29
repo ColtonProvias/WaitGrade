@@ -75,10 +75,7 @@ export function buildSyntheticExportedConfig(
         order: 1,
       },
     },
-    cityLocodeMap: {
-      'Alpha City, XX': 'USALP',
-      'Beta Town, XX': 'USBET',
-    },
+    cityRollupRules: {},
     countryFallbackCities: ['United States'],
     agencies: [
       makeAgencyConfig('syn-rail', 'Synthetic Regional Rail'),

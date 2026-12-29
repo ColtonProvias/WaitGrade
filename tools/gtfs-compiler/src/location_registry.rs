@@ -58,29 +58,64 @@ pub fn legacy_ascii_slugify_city(city: &str) -> String {
     }
 }
 
+pub fn seed_locode_for_city(city: &str) -> Option<String> {
+    let trimmed = city.trim();
+    let folded = slugify_city(trimmed);
+    crate::registry_seed::SEED_CITY_LOCODES
+        .iter()
+        .find(|(seed_city, _)| *seed_city == trimmed || slugify_city(seed_city) == folded)
+        .map(|(_, code)| code.trim().to_ascii_lowercase())
+        .filter(|code| !code.is_empty())
+}
+
 impl EntityRegistry {
+    fn lookup_location_by_display_name(&self, city: &str) -> Option<String> {
+        let needle = city.trim();
+        if needle.is_empty() {
+            return None;
+        }
+        self.records.values().find_map(|rec| {
+            if rec.kind != EntityKind::Location {
+                return None;
+            }
+            rec.aliases
+                .iter()
+                .any(|al| al.namespace == AliasNamespace::DisplayName && al.value.trim() == needle)
+                .then(|| rec.id.clone())
+        })
+    }
+
     /// Resolves an existing canonical Location UUIDv4 or mints a new one.
     ///
     /// Resolution order:
-    /// 1. `locode` (if non-empty) in `(EntityKind::Location, AliasNamespace::Unlocode)`
-    /// 2. `slugify_city(city)` in `(EntityKind::Location, AliasNamespace::LegacySlug)`
-    /// 3. `legacy_ascii_slugify_city(city)` in `(EntityKind::Location, AliasNamespace::LegacySlug)`
-    /// 4. Mint a new 26-char lowercase Crockford Base32 UUIDv4 (`EntityKind::Location`).
-    pub fn resolve_or_mint_location(
+    /// 1. `wof_id` (if provided) in `(EntityKind::Location, AliasNamespace::WofId)`
+    /// 2. `locode` (if non-empty) in `(EntityKind::Location, AliasNamespace::Unlocode)`
+    /// 3. `slugify_city(city)` in `(EntityKind::Location, AliasNamespace::LegacySlug)`
+    /// 4. `legacy_ascii_slugify_city(city)` in `(EntityKind::Location, AliasNamespace::LegacySlug)`
+    /// 5. `city` in `(EntityKind::Location, AliasNamespace::DisplayName)`
+    /// 6. Mint a new 26-char lowercase Crockford Base32 UUIDv4 (`EntityKind::Location`).
+    pub fn resolve_or_mint_location_with_wof(
         &mut self,
         city: &str,
+        wof_id: Option<u64>,
         locode: Option<&str>,
         region: Option<RegionId>,
     ) -> String {
+        let wof_str = wof_id.map(|w| w.to_string());
         let locode_lower = locode
             .map(|c| c.trim().to_ascii_lowercase())
             .filter(|c| !c.is_empty());
         let folded_slug = slugify_city(city);
         let legacy_ascii_slug = legacy_ascii_slugify_city(city);
 
-        let id = locode_lower
+        let id = wof_str
             .as_deref()
-            .and_then(|code| self.lookup(EntityKind::Location, AliasNamespace::Unlocode, code))
+            .and_then(|w| self.lookup(EntityKind::Location, AliasNamespace::WofId, w))
+            .or_else(|| {
+                locode_lower.as_deref().and_then(|code| {
+                    self.lookup(EntityKind::Location, AliasNamespace::Unlocode, code)
+                })
+            })
             .or_else(|| {
                 self.lookup(
                     EntityKind::Location,
@@ -95,8 +130,12 @@ impl EntityRegistry {
                     &legacy_ascii_slug,
                 )
             })
+            .or_else(|| self.lookup_location_by_display_name(city))
             .unwrap_or_else(|| self.create_record(EntityKind::Location, city, region, None));
 
+        if let Some(w) = wof_str.as_deref() {
+            self.add_alias_if_available(&id, AliasNamespace::WofId, w);
+        }
         if let Some(code) = locode_lower.as_deref() {
             self.add_alias_if_available(&id, AliasNamespace::Unlocode, code);
         }
@@ -106,6 +145,16 @@ impl EntityRegistry {
         }
         self.add_alias_if_available(&id, AliasNamespace::DisplayName, city);
         id
+    }
+
+    /// Resolves an existing canonical Location UUIDv4 or mints a new one without a WOF id.
+    pub fn resolve_or_mint_location(
+        &mut self,
+        city: &str,
+        locode: Option<&str>,
+        region: Option<RegionId>,
+    ) -> String {
+        self.resolve_or_mint_location_with_wof(city, None, locode, region)
     }
 }
 
@@ -146,7 +195,7 @@ pub(crate) fn assign_location_ids_to_stations(
 
     for (city, region) in city_regions {
         let locode = if city_locode_map.is_empty() {
-            None
+            seed_locode_for_city(&city)
         } else {
             let code = city_locode_map
                 .get(&city)
@@ -159,8 +208,9 @@ pub(crate) fn assign_location_ids_to_stations(
             }
         };
 
-        let location_id = entity_registry.resolve_or_mint_location(
+        let location_id = entity_registry.resolve_or_mint_location_with_wof(
             &city,
+            None,
             locode.as_deref(),
             Some(region.clone()),
         );
@@ -215,4 +265,60 @@ pub(crate) fn assign_location_ids_to_stations(
     }
 
     Ok((locations, location_aliases))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use waitgrade_core::types::{ModeCode, SourceKind};
+
+    #[test]
+    fn assign_location_ids_attaches_legacy_unlocode_when_city_locode_map_is_empty() {
+        let mut reg = EntityRegistry::new();
+        let mut stations = vec![RegistryEntry {
+            code: "ZRH".to_string(),
+            slug: "zrh-1".to_string(),
+            name: "Zurich HB".to_string(),
+            city: "Zürich, Switzerland".to_string(),
+            city_slug: String::new(),
+            location: "Zürich, Switzerland · SBB".to_string(),
+            region: RegionId::parse("switzerland").unwrap(),
+            source_kind: SourceKind::Gtfs,
+            services: BTreeSet::new(),
+            modes: BTreeSet::from([ModeCode::Rail]),
+            feed_stops: BTreeMap::new(),
+            is_featured: false,
+            destination_count: 0,
+            weekday_trips: 0,
+            weekend_trips: 0,
+            lat: None,
+            lon: None,
+            wd_grade: None,
+            we_grade: None,
+            wd_h_eff: None,
+            we_h_eff: None,
+            aliases: BTreeSet::new(),
+        }];
+
+        let (locations, aliases) = assign_location_ids_to_stations(
+            &mut stations,
+            &mut reg,
+            &IndexMap::new(),
+            &["Switzerland".to_string()],
+        )
+        .expect("assign with empty cityLocodeMap");
+
+        let loc_id = stations[0].city_slug.clone();
+        assert_eq!(locations[&loc_id].locode.as_deref(), Some("chzrh"));
+        assert_eq!(
+            aliases.get("chzrh").map(String::as_str),
+            Some(loc_id.as_str())
+        );
+        let rec = reg.record(&loc_id).expect("record exists");
+        assert!(rec
+            .aliases
+            .iter()
+            .any(|a| a.namespace == AliasNamespace::Unlocode && a.value == "chzrh"));
+    }
 }

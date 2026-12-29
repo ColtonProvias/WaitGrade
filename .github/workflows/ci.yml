@@ -189,6 +189,7 @@ jobs:
           path: |
             .cache/synthetic-gtfs/exported-config.json
             .cache/synthetic-gtfs/places.tsv
+            .cache/synthetic-gtfs/admin-boundaries.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1

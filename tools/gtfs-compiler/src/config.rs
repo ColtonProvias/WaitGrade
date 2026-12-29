@@ -499,7 +499,11 @@ pub struct TransferOverrideConfig {
 pub struct LoadedDataConfig {
     pub target_date: String,
     pub region_meta: IndexMap<RegionId, RegionMetaConfig>,
+    #[serde(default)]
     pub city_locode_map: IndexMap<String, String>,
+    #[serde(default)]
+    pub city_rollup_rules:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     #[serde(default)]
     pub country_fallback_cities: Vec<String>,
     #[serde(default)]

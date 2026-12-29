@@ -309,7 +309,8 @@ export interface TransferOverrideConfig {
 export interface LoadedDataConfig {
   targetDate: string;
   regionMeta: Record<RegionId, RegionMetaConfig>;
-  cityLocodeMap: Record<string, string>;
+  cityLocodeMap?: Record<string, string>;
+  cityRollupRules?: Record<string, Record<string, string>>;
   countryFallbackCities?: string[];
   agencies?: AgencyDataConfig[];
   feeds: FeedDataConfig[];

@@ -99,11 +99,16 @@ export function resolvePrebuiltCompilerBinary(
   });
 }
 
-/** Writes synthetic GTFS zip archives, `places.tsv`, and `exported-config.json` into `cacheDir`. */
+/** Writes synthetic GTFS zip archives, `places.tsv`, `admin-boundaries.json`, and `exported-config.json` into `cacheDir`. */
 export function writeSyntheticInputs(
   cacheDir: string,
   targetDate = SYNTHETIC_TARGET_DATE,
-): {configPath: string; feedsDir: string; placesPath: string} {
+): {
+  configPath: string;
+  feedsDir: string;
+  placesPath: string;
+  boundariesPath: string;
+} {
   const feedsDir = join(cacheDir, 'feeds');
   mkdirSync(feedsDir, {recursive: true});
 
@@ -124,7 +129,53 @@ export function writeSyntheticInputs(
   ].join('\n');
   writeFileSync(placesPath, `${placesTsv}\n`, 'utf8');
 
-  return {configPath, feedsDir, placesPath};
+  const boundariesPath = join(cacheDir, 'admin-boundaries.json');
+  const boundaries = {
+    version: 1,
+    boundaries: [
+      {
+        wofId: 900001,
+        label: 'Alpha City, XX',
+        country: 'US',
+        bbox: [37.76, -122.45, 37.82, -122.38],
+        rings: [
+          [
+            [
+              [-122.45, 37.76],
+              [-122.38, 37.76],
+              [-122.38, 37.82],
+              [-122.45, 37.82],
+              [-122.45, 37.76],
+            ],
+          ],
+        ],
+      },
+      {
+        wofId: 900002,
+        label: 'Beta Town, XX',
+        country: 'US',
+        bbox: [37.71, -122.47, 37.76, -122.4],
+        rings: [
+          [
+            [
+              [-122.47, 37.71],
+              [-122.4, 37.71],
+              [-122.4, 37.76],
+              [-122.47, 37.76],
+              [-122.47, 37.71],
+            ],
+          ],
+        ],
+      },
+    ],
+  };
+  writeFileSync(
+    boundariesPath,
+    `${JSON.stringify(boundaries, null, 2)}\n`,
+    'utf8',
+  );
+
+  return {configPath, feedsDir, placesPath, boundariesPath};
 }
 
 /**
@@ -148,10 +199,8 @@ export function buildSyntheticFixtures(
       execFileSync(bin, [...args], {cwd: REPO_ROOT, stdio: 'inherit'});
     });
 
-  const {configPath, feedsDir, placesPath} = writeSyntheticInputs(
-    cacheDir,
-    targetDate,
-  );
+  const {configPath, feedsDir, placesPath, boundariesPath} =
+    writeSyntheticInputs(cacheDir, targetDate);
 
   const compileOutDir = shardOnly
     ? mkdtempSync(join(cacheDir, 'shard-tmp-'))
@@ -176,6 +225,8 @@ export function buildSyntheticFixtures(
       compileOutDir,
       '--places',
       placesPath,
+      '--boundaries',
+      boundariesPath,
       '--target-date',
       targetDate,
     ];

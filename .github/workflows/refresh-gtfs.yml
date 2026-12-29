@@ -114,6 +114,14 @@ jobs:
           restore-keys: |
             gtfs-feeds-${{ runner.os }}-
 
+      - name: Restore cached geo gazetteer & WOF boundaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/geo
+          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue') }}
+          restore-keys: |
+            geo-cache-${{ runner.os }}-
+
       - name: Pull baseline snapshots (prefer R2 S3 to avoid CDN cache skew)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -190,6 +198,13 @@ jobs:
         with:
           path: .cache/feeds
           key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save geo gazetteer & WOF boundaries cache
+        if: steps.refresh.outcome == 'success' && hashFiles('.cache/geo/places.tsv') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/geo
+          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue') }}
 
       - name: Save refreshed public/data/v1 snapshots cache
         if: steps.refresh.outputs.manifest_sha != '' && (steps.v1_cache.outputs.cache-hit != 'true' || steps.refresh.outputs.manifest_sha != steps.live_manifest.outputs.sha)

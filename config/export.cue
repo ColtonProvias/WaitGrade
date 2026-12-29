@@ -7,7 +7,7 @@ import (
 
 let _targetDate = targetDate
 let _regionMeta = regionMeta
-let _cityLocodeMap = cityLocodeMap
+let _cityRollupRules = cityRollupRules
 let _countryFallbackCities = countryFallbackCities
 
 _agencyList: list.Sort([for _, a in allAgencies {a}], {
@@ -37,7 +37,7 @@ _transfers: allTransfers
 exportedConfig: {
 	targetDate:            _targetDate
 	regionMeta:            _regionMeta
-	cityLocodeMap:         _cityLocodeMap
+	cityRollupRules:       _cityRollupRules
 	countryFallbackCities: _countryFallbackCities
 	agencies:              _agencyList
 	feeds:                 _feedList

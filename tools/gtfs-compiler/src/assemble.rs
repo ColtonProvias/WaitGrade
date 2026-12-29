@@ -311,20 +311,20 @@ pub(crate) struct RegistryEntry {
     pub(crate) city_slug: String,
     pub(crate) location: String,
     pub(crate) region: RegionId,
-    source_kind: SourceKind,
+    pub(crate) source_kind: SourceKind,
     pub(crate) services: BTreeSet<String>,
     pub(crate) modes: BTreeSet<ModeCode>,
     pub(crate) feed_stops: BTreeMap<String, Vec<String>>,
     pub(crate) is_featured: bool,
     pub(crate) destination_count: usize,
-    weekday_trips: usize,
-    weekend_trips: usize,
-    lat: Option<f64>,
-    lon: Option<f64>,
-    wd_grade: Option<DisplayGrade>,
-    we_grade: Option<DisplayGrade>,
-    wd_h_eff: Option<f64>,
-    we_h_eff: Option<f64>,
+    pub(crate) weekday_trips: usize,
+    pub(crate) weekend_trips: usize,
+    pub(crate) lat: Option<f64>,
+    pub(crate) lon: Option<f64>,
+    pub(crate) wd_grade: Option<DisplayGrade>,
+    pub(crate) we_grade: Option<DisplayGrade>,
+    pub(crate) wd_h_eff: Option<f64>,
+    pub(crate) we_h_eff: Option<f64>,
     pub(crate) aliases: BTreeSet<String>,
 }
 
@@ -1103,6 +1103,7 @@ pub struct CompileRegistryOptions<'a> {
     pub update_registry: bool,
     pub prior_shard: Option<&'a Path>,
     pub strict_quarantine: bool,
+    pub boundaries_path: Option<&'a Path>,
 }
 
 pub fn compile_single_feed(
@@ -1746,12 +1747,17 @@ fn run_compile_staged(
                 .for_each(|(id, s)| add(id, &s.stop_name, s.lat, s.lon));
         }
     }
-    let city_spatial_index = crate::city_assignment::CitySpatialIndex::build(
+    let mut city_spatial_index = crate::city_assignment::CitySpatialIndex::build(
         &config.city_locode_map,
         &config.country_fallback_cities,
         places_input,
         &city_pts,
     );
+    if let Some(boundaries_path) = registry_opts.boundaries_path {
+        let boundaries = crate::geo_polygon::AdminBoundaryIndex::load(boundaries_path)?;
+        city_spatial_index =
+            city_spatial_index.with_boundaries(boundaries, config.city_rollup_rules.clone());
+    }
 
     // C. Auto-discover remaining active stops across all feeds (deterministic stop_id order)
     for cfg in &config.feeds {

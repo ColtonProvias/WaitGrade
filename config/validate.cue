@@ -11,8 +11,18 @@ import (
 	"waitgrade.org/waitgrade/config/transfers"
 )
 
-targetDate:    schema.#IsoDate
-cityLocodeMap: {[string]: schema.#Locode}
+targetDate:      schema.#IsoDate
+cityRollupRules: {[string]: {[string]: string}}
+
+_cityRollupChecks: {
+	for cc, rules in cityRollupRules {
+		"rollup_country:\(cc)": schema.#CountryCode & cc
+		for fromCity, toCity in rules {
+			"rollup_from:\(cc):\(fromCity)": string & !="" & fromCity
+			"rollup_to:\(cc):\(fromCity)":   string & !="" & toCity
+		}
+	}
+}
 
 regionMeta: [schema.#RegionId]: schema.#RegionMeta
 
@@ -243,45 +253,14 @@ _aliasCollisionChecks: {
 	}
 }
 
-// Unique UN/LOCODE values across cityLocodeMap
-_cityLocodeOwners: {
-	for city, locode in cityLocodeMap {
-		(locode): city
-	}
-}
-
-// Every city referenced in feed defaultCity, stopCities, regional crosswalks,
-// or curated stations must exist in cityLocodeMap,
-// defaultLocode must match cityLocodeMap[defaultCity],
-// and stopCities must not reference alias stop IDs merged away by stopMerges
-_cityKeys: [for c, _ in cityLocodeMap {c}]
-
+// stopCities must not reference alias stop IDs merged away by stopMerges
 _stopCityChecks: {
 	for fId, f in allFeeds {
-		"default_city:\(fId)": true & list.Contains(_cityKeys, f.defaultCity)
-		if cityLocodeMap[f.defaultCity] != _|_ {
-			"default_locode:\(fId)": f.defaultLocode & cityLocodeMap[f.defaultCity]
-		}
-		if f.stopCities != _|_ {
-			for sId, city in f.stopCities {
-				"stop_city:\(fId):\(sId)": true & list.Contains(_cityKeys, city)
-				if f.stopMerges != _|_ {
-					for mIdx, sm in f.stopMerges {
-						"stop_city_not_alias:\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
-					}
+		if f.stopCities != _|_ && f.stopMerges != _|_ {
+			for sId, _ in f.stopCities {
+				for mIdx, sm in f.stopMerges {
+					"stop_city_not_alias:\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
 				}
-			}
-		}
-	}
-	for rKey, reg in allRegions {
-		for idx, cw in reg.crosswalks {
-			"crosswalk_city:\(rKey):\(idx)": true & list.Contains(_cityKeys, cw.city)
-		}
-	}
-	for cKey, cur in allCurated {
-		if cur.stations != _|_ {
-			for idx, st in cur.stations {
-				"curated_city:\(cKey):\(idx)": true & list.Contains(_cityKeys, st.city)
 			}
 		}
 	}
