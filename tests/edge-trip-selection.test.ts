@@ -12,6 +12,7 @@ const DEST_ID = createEphemeralTestEntityId();
 const mockState = vi.hoisted(() => ({
   directTrip: null as TripSnapshot | null,
   multihopTrip: null as TripSnapshot | null,
+  directCalls: 0,
   multihopCalls: 0,
 }));
 
@@ -75,7 +76,10 @@ vi.mock('../src/data/edge-wasm-loader.js', () => ({
     hasShard: () => true,
     hasTransferGraph: () => true,
     hasTransferGraphRegion: () => true,
-    evaluateTrip: () => mockState.directTrip,
+    evaluateTrip: () => {
+      mockState.directCalls += 1;
+      return mockState.directTrip;
+    },
     evaluateMultihopTrip: () => {
       mockState.multihopCalls += 1;
       return mockState.multihopTrip;
@@ -102,8 +106,22 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
   beforeEach(() => {
     mockState.directTrip = null;
     mockState.multihopTrip = null;
+    mockState.directCalls = 0;
     mockState.multihopCalls = 0;
   });
+
+  it.each([
+    ['ussjc-snv', DEST_ID],
+    [ORIG_ID, 'ussfo-sfo'],
+    ['00000000000000000000000000', DEST_ID],
+  ])(
+    'does not evaluate trips with noncanonical station IDs (%s -> %s)',
+    async (originId, destId) => {
+      expect(await resolveOrEvaluateTripEdge(req, originId, destId)).toBeNull();
+      expect(mockState.directCalls).toBe(0);
+      expect(mockState.multihopCalls).toBe(0);
+    },
+  );
 
   it('evaluates multi-hop on WD B (6.8m) / WE — and selects WD A (3.5m) / WE B (5.5m)', async () => {
     mockState.directTrip = makeTrip('direct', {

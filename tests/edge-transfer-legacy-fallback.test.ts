@@ -4,6 +4,7 @@
  */
 
 import {describe, expect, it, vi} from 'vitest';
+import {createEphemeralTestEntityId} from '../src/core/ids.js';
 import type {
   AgenciesDirectoryData,
   ChangelogData,
@@ -39,6 +40,9 @@ vi.mock('../src/data/edge-storage.js', async () => {
     },
   };
 });
+
+const ORIG_ID = createEphemeralTestEntityId();
+const DEST_ID = createEphemeralTestEntityId();
 
 describe('legacy transfer graph fallback', () => {
   it('loads transfers.capnp.bin, not per-region graphs, when the snapshot lists no transfer regions', async () => {
@@ -88,10 +92,10 @@ describe('legacy transfer graph fallback', () => {
     };
     const snap: TripSnapshot = {
       originCode: 'USSJC-SNV',
-      originSlug: 'ussjc-snv',
+      originSlug: ORIG_ID,
       originName: 'Sunnyvale',
       destCode: 'USSFO-SFO',
-      destSlug: 'ussfo-sfo',
+      destSlug: DEST_ID,
       destName: 'SFO Airport',
       distanceKm: 30,
       distanceSource: 'haversine',
@@ -156,6 +160,7 @@ describe('legacy transfer graph fallback', () => {
       ) => ({
         code,
         slug,
+        aliases: [code.toLowerCase()],
         name,
         city: name,
         citySlug: slug,
@@ -189,14 +194,8 @@ describe('legacy transfer graph fallback', () => {
           },
         },
         stations: [
-          station(
-            'USSJC-SNV',
-            'ussjc-snv',
-            'Sunnyvale',
-            'caltrain',
-            'sunnyvale',
-          ),
-          station('USSFO-SFO', 'ussfo-sfo', 'SFO Airport', 'bart', 'SFIA'),
+          station('USSJC-SNV', ORIG_ID, 'Sunnyvale', 'caltrain', 'sunnyvale'),
+          station('USSFO-SFO', DEST_ID, 'SFO Airport', 'bart', 'SFIA'),
         ],
         featuredTrips: [],
       } as unknown as SiteIndex;
@@ -215,7 +214,7 @@ describe('legacy transfer graph fallback', () => {
         'ussfo-sfo',
       );
 
-      expect(result).not.toBeNull();
+      expect(result).toEqual(snap);
       expect(hasGraph).toBe(true);
       expect(Array.from(loadedRegions)).toEqual([]);
       expect(requestedBytes).toContain('transfers.capnp.bin');

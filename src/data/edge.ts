@@ -153,7 +153,7 @@ export async function resolveOrEvaluateTripEdge(
     }
     return null;
   }
-  if (!isValidSlug(origSt.slug) || !isValidSlug(destSt.slug)) {
+  if (!isCanonicalEntityId(origSt.slug) || !isCanonicalEntityId(destSt.slug)) {
     return null;
   }
 

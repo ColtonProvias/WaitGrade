@@ -276,6 +276,19 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360 & #362
         epochOneEtags.get('api-station'),
       );
 
+      const tripAliasUrl =
+        'https://waitgrade.org/api/v1/trip/burlingame/sunnyvale';
+      const tripAliasRes = await tripApi.GET({
+        request: new Request(tripAliasUrl),
+        params: {originSlug: 'burlingame', destSlug: 'sunnyvale'},
+        url: new URL(tripAliasUrl),
+      } as never);
+      expect(tripAliasRes.status).toBe(200);
+      expect(await tripAliasRes.json()).toMatchObject({
+        originSlug: ORIG_ID,
+        destSlug: DEST_ID,
+      });
+
       // Non-canonical station IDs are rejected before lazy WASM evaluation
       const legacyRes = await stationApi.GET({
         request: new Request(
@@ -287,6 +300,13 @@ describe('Lazy WASM evaluation and snapshot-epoch CDN caching (Issue #360 & #362
         ),
       } as never);
       expect(legacyRes.status).toBe(404);
+      const legacyTripUrl = `https://waitgrade.org/api/v1/trip/${LEGACY_NON_UUID_SLUG}/${DEST_ID}`;
+      const legacyTripRes = await tripApi.GET({
+        request: new Request(legacyTripUrl),
+        params: {originSlug: LEGACY_NON_UUID_SLUG, destSlug: DEST_ID},
+        url: new URL(legacyTripUrl),
+      } as never);
+      expect(legacyTripRes.status).toBe(404);
 
       // Advancing meta.generatedAt (snapshot epoch) rotates ETags across every endpoint
       storageState.index = makeIndex('2026-12-10T00:00:00.000Z');
