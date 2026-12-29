@@ -25,6 +25,7 @@ pub mod location_registry;
 pub mod registry;
 pub mod registry_guard;
 mod registry_reconcile;
+mod representative_dates;
 mod shard_telemetry;
 pub mod snapshot_caps;
 pub mod timezone;
