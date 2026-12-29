@@ -530,24 +530,25 @@ export function NearExplorer({
     fetchAttempt,
   ]);
 
+  const uncoveredLabelCtxRef = useRef({isGps, displayLabel, urlQueryText});
+  uncoveredLabelCtxRef.current = {isGps, displayLabel, urlQueryText};
+
   // Fetch /api/v1/near whenever coordinates or radius change
   useEffect(() => {
     if (typeof window === 'undefined' || !urlHydrated || !queryCoords) {
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     setApiLoading(true);
     setApiError(false);
     setUncoveredLabel(null);
     setUnresolvedKind(null);
-
     const params = new URLSearchParams({
       lat: String(queryCoords.lat),
       lon: String(queryCoords.lon),
       radius_m: String(radiusM),
     });
-
-    fetch(`/api/v1/near?${params.toString()}`)
+    fetch(`/api/v1/near?${params.toString()}`, {signal: controller.signal})
       .then(async (res) => {
         if (!res.ok) {
           return null;
@@ -564,7 +565,7 @@ export function NearExplorer({
       })
       .catch(() => null)
       .then((data) => {
-        if (!active) {
+        if (controller.signal.aborted) {
           return;
         }
         setApiLoading(false);
@@ -575,11 +576,12 @@ export function NearExplorer({
         setNearResponse(data);
         setApiError(false);
         if (!data.covered) {
+          const ctx = uncoveredLabelCtxRef.current;
           setUncoveredLabel(
-            isGps
+            ctx.isGps
               ? 'your location'
-              : displayLabel ||
-                  urlQueryText ||
+              : ctx.displayLabel ||
+                  ctx.urlQueryText ||
                   `${queryCoords.lat}, ${queryCoords.lon}`,
           );
           setUnresolvedKind('uncovered-area');
@@ -588,19 +590,8 @@ export function NearExplorer({
           setUnresolvedKind(null);
         }
       });
-
-    return () => {
-      active = false;
-    };
-  }, [
-    urlHydrated,
-    queryCoords,
-    radiusM,
-    fetchAttempt,
-    isGps,
-    displayLabel,
-    urlQueryText,
-  ]);
+    return () => controller.abort();
+  }, [urlHydrated, queryCoords, radiusM, fetchAttempt]);
 
   // Lazy-load client-index & destination stations when destination hub picker is opened/used
   useEffect(() => {
