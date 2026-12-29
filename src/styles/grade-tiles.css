@@ -45,7 +45,6 @@
   right: 17%;
 }
 
-.grade-tile-sub,
 .grade-tile-desc {
   bottom: 6px;
   font-size: 7.5px;
@@ -59,7 +58,6 @@
   white-space: nowrap;
 }
 
-.is-247 .grade-tile-sub,
 .is-247 .grade-tile-desc {
   bottom: 9px;
 }
@@ -244,7 +242,6 @@
   font-size: 34px;
 }
 
-.grade-tile--56 .grade-tile-sub,
 .grade-tile--56 .grade-tile-desc {
   font-size: 8.5px;
 }
@@ -265,7 +262,6 @@
   font-size: 36px;
 }
 
-.grade-tile--64 .grade-tile-sub,
 .grade-tile--64 .grade-tile-desc {
   font-size: 8.5px;
 }
@@ -273,18 +269,6 @@
 .grade-tile--64 .grade-tile-underline {
   bottom: 4.5px;
   height: 5px;
-}
-
-.grade-tile--44.has-sub .grade-tile-glyph {
-  font-size: 22px;
-}
-
-.grade-tile--56.has-sub .grade-tile-glyph {
-  font-size: 28px;
-}
-
-.grade-tile--64.has-sub .grade-tile-glyph {
-  font-size: 30px;
 }
 
 /* Paired grade tiles */

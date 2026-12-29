@@ -5,6 +5,7 @@ import {
 } from '../core/scorecard.js';
 import type {GradeDistribution, RegionId} from '../core/types.js';
 import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
+import {formatCutoff} from '../core/units.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {baseGradeKey} from '../design-system/tokens.js';
 import {useClipboardFeedback} from './use-clipboard.js';
@@ -257,7 +258,8 @@ export function LocationScorecard({scorecard, region}: LocationScorecardProps) {
 
       <p class="loc-sub">
         A Great · B Good · C Solid · D Limited · F Infrequent · — No service
-        (below F) · Urban C ≤10m / Regional C ≤20m eff. (~2× avg wait)
+        (below F) · Urban C {formatCutoff('≤', 10)} / Regional C{' '}
+        {formatCutoff('≤', 20)} effective spacing
       </p>
 
       <div aria-live="polite" class={copyError ? 'loc-copy-error' : 'sr-only'}>

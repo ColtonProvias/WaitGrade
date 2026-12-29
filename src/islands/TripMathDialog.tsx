@@ -7,6 +7,12 @@ import type {
 import {formatClockHhmm} from '../core/headway.js';
 import {TIER_THRESHOLDS, pickWorseDay} from '../core/tiers.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
+import {
+  formatCutoff,
+  formatDistanceKm,
+  formatHours,
+  formatMinutes,
+} from '../core/units.js';
 import {renderGradeTileHtml} from '../design-system/grade-tile.js';
 import './TripMathDialog.css';
 
@@ -20,10 +26,6 @@ export interface TripMathDialogProps {
   readonly activeTier: ServiceTierEvaluation;
   readonly explanation: TripGradeExplanation;
   readonly triggerRef?: {readonly current: HTMLButtonElement | null};
-}
-
-function fmtHours(min: number): string {
-  return `${(min / 60).toFixed(1)}h`;
 }
 
 /**
@@ -68,19 +70,14 @@ export function TripMathDialog({
 
   const bounds = TIER_THRESHOLDS[trip.tier].bounds;
   const maxD = bounds[bounds.length - 1]?.[0] ?? 15;
-  const cutoffsText = `${bounds.map(([limit, letter]) => `${letter} ≤${limit}m`).join(' · ')} · F >${maxD}m`;
-  const distMiles = (trip.distanceKm * 0.621371).toFixed(1);
+  const cutoffsText = `${bounds.map(([limit, letter]) => `${letter} ${formatCutoff('≤', limit)}`).join(' · ')} · F ${formatCutoff('>', maxD)}`;
+  const distText = formatDistanceKm(trip.distanceKm, {includeMiles: true});
   const windowRange = metric.excisedWindow
     ? `${formatClockHhmm(metric.excisedWindow[0])}–${formatClockHhmm(metric.excisedWindow[1])}`
     : null;
-  const avgWaitMin =
-    metric.hEff !== null && Number.isFinite(metric.hEff)
-      ? metric.hEff / 2
-      : null;
 
   const tileHtml = renderGradeTileHtml(explanation.currentGrade, {
     size: 44,
-    subCaption: avgWaitMin !== null ? `~${avgWaitMin.toFixed(1)}m` : undefined,
     ariaLabel: `${day === 'weekday' ? 'Weekday' : 'Weekend'} WaitGrade ${explanation.currentGrade}`,
   });
 
@@ -149,7 +146,7 @@ export function TripMathDialog({
               1. Distance tier &amp; cutoffs
             </span>
             <span class="trip-math-step-value mono">
-              {trip.tier} · {trip.distanceKm.toFixed(1)} km ({distMiles} mi)
+              {trip.tier} · {distText}
             </span>
             <span class="trip-math-step-detail mono">{cutoffsText}</span>
           </li>
@@ -159,8 +156,8 @@ export function TripMathDialog({
               2. Active service window (W) &amp; quiet overnight window (M)
             </span>
             <span class="trip-math-step-value mono">
-              W = {Math.round(metric.wMin)} min ({fmtHours(metric.wMin)}) · M ={' '}
-              {Math.round(metric.mMin)} min ({fmtHours(metric.mMin)})
+              W = {Math.round(metric.wMin)} min ({formatHours(metric.wMin)}) · M
+              = {Math.round(metric.mMin)} min ({formatHours(metric.mMin)})
             </span>
             <span class="trip-math-step-detail">
               {windowRange
@@ -180,12 +177,13 @@ export function TripMathDialog({
               <>
                 <span class="trip-math-step-value mono">
                   {Math.round(metric.sumSqMin2).toLocaleString('en-US')} min² ÷{' '}
-                  {Math.round(metric.wMin)} min = {metric.hEff.toFixed(1)}m eff.
+                  {Math.round(metric.wMin)} min = {formatMinutes(metric.hEff)}{' '}
+                  effective spacing
                 </span>
                 <span class="trip-math-step-detail">
                   Sum of squared gaps between departures divided by the active
                   window (so uneven gaps weigh more). Random-arrival average
-                  wait is ~{(metric.hEff / 2).toFixed(1)}m.
+                  wait is {formatMinutes(metric.hEff / 2, {approx: true})}.
                 </span>
               </>
             ) : (

@@ -1,6 +1,7 @@
 import {formatClockHhmm, type PeriodTimingCue} from '../core/headway.js';
 import {normGrade} from '../core/tiers.js';
 import type {DisplayGrade, ModeCode} from '../core/types.js';
+import {formatDuration, formatEffectiveSpacing} from '../core/units.js';
 
 /** Color, contrast-safe text, border, and editorial copy tokens for one base grade letter. */
 export interface GradeToken {
@@ -168,25 +169,11 @@ export function xmlEsc(value: string): string {
 }
 
 /**
- * Formats a positive duration in minutes into compact rider text (`18m`, `1h05m`).
- * Returns `'—'` for `null`, `undefined`, or non-positive values (`<= 0`).
+ * Formats a positive duration in minutes into readable SI text (`18 min`, `1 hr 5 min`).
+ * Returns `'—'` for `null`, `undefined`, non-finite, or non-positive values (`<= 0`).
  */
 export function fmtDur(mins: number | null | undefined): string {
-  if (mins === null || mins === undefined || mins <= 0) {
-    return '—';
-  }
-  const m = Math.round(mins);
-  if (m < 60) {
-    return `${m}m`;
-  }
-  const h = Math.floor(m / 60);
-  const rem = m % 60;
-  return `${h}h${String(rem).padStart(2, '0')}m`;
-}
-
-/** Formats distance in kilometers with 1 decimal place below `10 km` and rounded integers from `10 km` up. */
-export function fmtKm(km: number): string {
-  return km >= 10 ? `${Math.round(km)}km` : `${km.toFixed(1)}km`;
+  return formatDuration(mins);
 }
 
 /** Formats minutes mod 1440 as zero-padded `HH:MM` clock time via {@link formatClockHhmm}. */
@@ -274,26 +261,6 @@ export function modeNounsForModes(modes?: readonly string[] | null): ModeNouns {
 }
 
 /**
- * Formats the plain-English random-arrival average wait cue (`~2.6m avg wait`) corresponding
- * to a 1-decimal effective headway (`H_eff / 2`). Returns `null` when `hEff` is absent.
- */
-export function formatAvgWaitCue(
-  hEff: number | null | undefined,
-): string | null {
-  if (
-    hEff === null ||
-    hEff === undefined ||
-    !Number.isFinite(hEff) ||
-    hEff <= 0
-  ) {
-    return null;
-  }
-  const half = hEff / 2;
-  const rounded = half >= 10 ? Math.round(half).toString() : half.toFixed(1);
-  return `~${rounded}m avg wait`;
-}
-
-/**
  * Threshold (effective headway minutes) above which a single departure in a window
  * renders `Departs at HH:MM` instead of an inflated overnight-boundary wait average.
  */
@@ -322,8 +289,11 @@ export function formatPeriodMeta(
   ) {
     return `Departs at ${timing.firstHhmm} · 1 trip`;
   }
-  const cue = formatAvgWaitCue(metrics.hEff);
-  return `every ~${metrics.hEff.toFixed(1)}m${cue ? ` (${cue})` : ''} · ${metrics.count} ${tripWord}`;
+  const spacing = formatEffectiveSpacing(metrics.hEff, 'full');
+  if (!spacing) {
+    return `No ${pluralNoun} · ${metrics.count} ${tripWord}`;
+  }
+  return `${spacing} · ${metrics.count} ${tripWord}`;
 }
 
 /** Returns a concise rider-facing convenience summary headline for a weekday/weekend grade pair. */

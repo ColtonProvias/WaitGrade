@@ -12,6 +12,7 @@ import type {
   CoverageChangeEvent,
   RegionId,
 } from '../core/types.js';
+import {formatDeltaMinutes, formatMinutes} from '../core/units.js';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
 import {SegmentedControl} from '../components/ui/SegmentedControl.tsx';
 import type {SortState} from '../components/ui/SortableTable.tsx';
@@ -80,31 +81,23 @@ function hasLegacyDayNoise(day: ChangelogDayBucket): boolean {
 }
 
 function formatUtcTimestamp(iso: string | null | undefined): string {
-  if (!iso) {
-    return '—';
-  }
-  const m = iso.trim().match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
-  if (m) {
-    return `${m[1]} ${m[2]} UTC`;
-  }
-  return iso.slice(0, 10);
+  const m = iso?.trim().match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  return m ? `${m[1]} ${m[2]} UTC` : (iso?.slice(0, 10) ?? '—');
 }
 
-function formatDeltaAvgWait(deltaHEff?: number | null): string | null {
-  if (typeof deltaHEff !== 'number' || !Number.isFinite(deltaHEff)) {
-    return null;
-  }
-  const safe = Math.abs(deltaHEff / 2) < 0.05 ? 0 : deltaHEff / 2;
-  return `${safe > 0 ? '+' : ''}${safe.toFixed(1)}m avg wait`;
+function formatDeltaEffectiveSpacing(d?: number | null): string | null {
+  return typeof d === 'number' && Number.isFinite(d)
+    ? `${formatDeltaMinutes(d)} effective`
+    : null;
 }
 
-function formatAvgWaitTransition(
-  prevHEff: number,
-  nextHEff: number,
-  deltaHEff?: number | null,
+function formatEffectiveSpacingTransition(
+  prev: number,
+  next: number,
+  delta?: number | null,
 ): string {
-  const deltaText = formatDeltaAvgWait(deltaHEff);
-  return `${(prevHEff / 2).toFixed(1)}m → ${(nextHEff / 2).toFixed(1)}m${deltaText ? ` (${deltaText})` : ''}`;
+  const dt = formatDeltaEffectiveSpacing(delta);
+  return `${formatMinutes(prev)} → ${formatMinutes(next)}${dt ? ` (${dt})` : ''}`;
 }
 
 function matchesSearchText(
@@ -693,7 +686,11 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         const pLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
         const baseDetail =
           c.prevHEff !== null && c.nextHEff !== null
-            ? formatAvgWaitTransition(c.prevHEff, c.nextHEff, c.deltaHEff)
+            ? formatEffectiveSpacingTransition(
+                c.prevHEff,
+                c.nextHEff,
+                c.deltaHEff,
+              )
             : c.distanceTier;
         const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${c.date}, ${c.trigger}), ${c.operators.join(' & ')} ${c.originName} → ${c.destName} changed ${pLabel} ${c.before} → ${c.after}. Source: ${SITE_ORIGIN}/trip/${c.tripSlug}`;
         rows.push({
@@ -716,7 +713,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         const pLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
         const baseDetail =
           typeof s.prevHEff === 'number' && typeof s.nextHEff === 'number'
-            ? `${s.city} · ${formatAvgWaitTransition(s.prevHEff, s.nextHEff, s.deltaHEff)}`
+            ? `${s.city} · ${formatEffectiveSpacingTransition(s.prevHEff, s.nextHEff, s.deltaHEff)}`
             : s.city;
         const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} changed ${pLabel} ${s.before ?? '—'} → ${s.after ?? '—'}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
         rows.push({
@@ -766,8 +763,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
   const highlightTableRows = useMemo<ChangeTableRow[]>(() => {
     const rows: ChangeTableRow[] = filteredHighlights.map((h) => {
       const badge = kindBadgeMeta(h.kind);
-      const deltaText = formatDeltaAvgWait(h.deltaHEff);
-      const hasInlineDelta = h.subtitle.includes('m eff.)');
+      const deltaText = formatDeltaEffectiveSpacing(h.deltaHEff);
+      const hasInlineDelta = h.subtitle.includes('effective)');
       const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${h.date}, ${h.trigger}), ${h.title}: ${h.subtitle}. Source: ${SITE_ORIGIN}${h.href}`;
       return {
         id: h.id,

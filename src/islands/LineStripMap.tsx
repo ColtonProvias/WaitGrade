@@ -16,9 +16,9 @@ import type {
   LineReportSnapshot,
   LineStopGradeRow,
 } from '../core/types.js';
+import {formatEffectiveSpacing, formatMinutes} from '../core/units.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
-import {formatAvgWaitCue} from '../design-system/tokens.js';
 import {ShareEmbedDrawer} from './ShareEmbedDrawer.tsx';
 
 /** Props for rendering a branded line bullet or pill badge inside Astro routes. */
@@ -71,10 +71,14 @@ interface RenderedStopItem {
 }
 
 function fmtEffUnit(h: number | null) {
-  return h !== null && Number.isFinite(h) ? `~${h.toFixed(1)}m eff.` : '—';
+  return h !== null && Number.isFinite(h)
+    ? formatMinutes(h, {approx: true})
+    : '—';
 }
 function fmtEffParen(h: number | null) {
-  return h !== null && Number.isFinite(h) ? ` (~${h.toFixed(1)}m)` : '';
+  return h !== null && Number.isFinite(h)
+    ? ` (${formatMinutes(h, {approx: true})})`
+    : '';
 }
 
 function fmtDayEffCue(
@@ -82,11 +86,8 @@ function fmtDayEffCue(
   hEff: number | null,
   noServiceLabel: string,
 ): string {
-  if (hEff === null || !Number.isFinite(hEff)) {
-    return noServiceLabel;
-  }
-  const cue = formatAvgWaitCue(hEff);
-  return `${prefix} ~${hEff.toFixed(1)}m eff.${cue ? ` (${cue})` : ''}`;
+  const spacing = formatEffectiveSpacing(hEff, 'short');
+  return spacing ? `${prefix} ${spacing}` : noServiceLabel;
 }
 
 /**
@@ -413,8 +414,8 @@ export function LineStripMap({
                 <span aria-hidden="true">↓</span> {spineOrderLabel}
               </span>
               <div class="line-col-desktop line-spine-cols">
-                <span class="mono line-col-eff">WD EFF.</span>
-                <span class="mono line-col-eff">WE EFF.</span>
+                <span class="mono line-col-eff">Weekday effective</span>
+                <span class="mono line-col-eff">Weekend effective</span>
                 <span class="mono line-col-grade">WAITGRADE</span>
               </div>
             </div>
@@ -613,12 +614,12 @@ export function LineStripMap({
         weGrade={report.hubsWeGrade}
         wdSub={
           report.hubsWdHEff !== null
-            ? `${report.hubsWdHEff.toFixed(1)}m`
+            ? formatMinutes(report.hubsWdHEff)
             : undefined
         }
         weSub={
           report.hubsWeHEff !== null
-            ? `${report.hubsWeHEff.toFixed(1)}m`
+            ? formatMinutes(report.hubsWeHEff)
             : undefined
         }
         attribution={attribution}

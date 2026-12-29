@@ -16,7 +16,7 @@
         <id>tag:waitgrade.org,2026-12-17:corridor-1</id>
         <link href="https://waitgrade.org/trip/ussfo-embr/usoak-12th"/>
         <updated>2026-12-17T15:39:14.478Z</updated>
-        <summary type="html"><![CDATA[[↑ Upgrade] BART Embarcadero → 12th St: WE F → D. Effective wait spacing Δ -14.5m (sunday). Trigger: upstream GTFS refresh.]]></summary>
+        <summary type="html"><![CDATA[[↑ Upgrade] BART Embarcadero → 12th St: WE F → D. Effective spacing Δ -15 min (sunday). Trigger: upstream GTFS refresh.]]></summary>
         <category term="grade-up"/>
     </entry>
     <entry>
@@ -24,7 +24,7 @@
         <id>tag:waitgrade.org,2026-12-17:corridor-2</id>
         <link href="https://waitgrade.org/trip/ussfo-embr/usoak-12th"/>
         <updated>2026-12-17T15:39:14.478Z</updated>
-        <summary type="html"><![CDATA[[↓ Downgrade] BART Embarcadero → 12th St: WD C → D. Effective wait spacing Δ +6.0m (weekday). Trigger: upstream GTFS refresh.]]></summary>
+        <summary type="html"><![CDATA[[↓ Downgrade] BART Embarcadero → 12th St: WD C → D. Effective spacing Δ +6.0 min (weekday). Trigger: upstream GTFS refresh.]]></summary>
         <category term="grade-down"/>
     </entry>
     <entry>

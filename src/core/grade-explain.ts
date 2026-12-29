@@ -25,6 +25,7 @@ import type {
   TripSnapshot,
   WeekendPeriodBreakdown,
 } from './types.js';
+import {formatCutoff, formatMinutes} from './units.js';
 
 /** Service-day focus accepted by {@link explainTripGrade}. */
 export type ExplainDayMode = 'weekday' | 'weekend';
@@ -245,29 +246,15 @@ function tierBandText(
   tier: DistanceTier,
 ): {label: string; upperBound: number | null} {
   const bounds = TIER_THRESHOLDS[tier].bounds;
-  const base = grade.replace('★', '');
-  if (base === 'A') {
-    return {label: `≤ ${bounds[0][0]}m`, upperBound: bounds[0][0]};
+  const idx = ['A', 'B', 'C', 'D'].indexOf(grade.replace('★', ''));
+  if (idx === 0) {
+    return {label: formatCutoff('≤', bounds[0][0]), upperBound: bounds[0][0]};
   }
-  if (base === 'B') {
-    return {
-      label: `>${bounds[0][0]}–${bounds[1][0]}m`,
-      upperBound: bounds[1][0],
-    };
+  if (idx > 0) {
+    const [lo, hi] = [bounds[idx - 1][0], bounds[idx][0]];
+    return {label: `> ${lo}–${hi} min`, upperBound: hi};
   }
-  if (base === 'C') {
-    return {
-      label: `>${bounds[1][0]}–${bounds[2][0]}m`,
-      upperBound: bounds[2][0],
-    };
-  }
-  if (base === 'D') {
-    return {
-      label: `>${bounds[2][0]}–${bounds[3][0]}m`,
-      upperBound: bounds[3][0],
-    };
-  }
-  return {label: `>${bounds[3][0]}m`, upperBound: null};
+  return {label: formatCutoff('>', bounds[3][0]), upperBound: null};
 }
 
 function analyzeDayMetrics(
@@ -283,7 +270,7 @@ function analyzeDayMetrics(
       ? day.countActive
       : countActiveDepartures(day.departuresMod1440, day.excisedWindow, mMin);
   const wHours = roundTo(wMin / 60, 1);
-  const activeDayText = `${indefiniteArticle(wHours)} ${wHours}h active day`;
+  const activeDayText = `${indefiniteArticle(wHours)} ${wHours} hr active day`;
   const uniformSpacing =
     countActive >= 1 ? roundTo(wMin / countActive, 1) : null;
   const {widestRaw, widestUnforgiven} = findWidestRawAndUnforgivenGaps(
@@ -332,7 +319,7 @@ function appendBunchingReason(
     ? 'spacing penalty'
     : 'effective-spacing penalty';
   reasons.push(
-    `${subject} add ~${penaltyMin}m ${penaltyNoun}: ${countActive} evenly spaced ${activeLabel} would run every ~${uniformSpacing}m instead of ~${hEff.toFixed(1)}m.`,
+    `${subject} add ~${penaltyMin} min ${penaltyNoun}: ${countActive} evenly spaced ${activeLabel} would run every ~${uniformSpacing} min instead of ${formatMinutes(hEff, {approx: true})}.`,
   );
 }
 
@@ -353,7 +340,7 @@ function appendWidestGapReason(
   ) {
     const scope = bindingLabel ? ` ${bindingLabel}` : '';
     reasons.push(
-      `Widest counted${scope} service lull is ~${Math.round(widestUnforgiven.unforgivenMin)}m (${formatClockHhmm(widestUnforgiven.startMin)}–${formatClockHhmm(widestUnforgiven.endMin)}) outside the ${roundTo(mMin / 60, 1)}h overnight forgiveness window.`,
+      `Widest counted${scope} service lull is ~${Math.round(widestUnforgiven.unforgivenMin)} min (${formatClockHhmm(widestUnforgiven.startMin)}–${formatClockHhmm(widestUnforgiven.endMin)}) outside the ${roundTo(mMin / 60, 1)} hr overnight forgiveness window.`,
     );
   }
 }
@@ -367,15 +354,15 @@ function appendOvernightStarRec(
   bindingLabel?: string,
 ): void {
   const overnightGapText = metrics.widestRaw
-    ? `${Math.round(metrics.widestRaw.lenMin)}m gap (${formatClockHhmm(metrics.widestRaw.startMin)}–${formatClockHhmm(metrics.widestRaw.endMin)})`
-    : `${Math.round(day.maxRawGapMin)}m max gap`;
+    ? `${Math.round(metrics.widestRaw.lenMin)} min gap (${formatClockHhmm(metrics.widestRaw.startMin)}–${formatClockHhmm(metrics.widestRaw.endMin)})`
+    : `${Math.round(day.maxRawGapMin)} min max gap`;
   if (bindingLabel) {
     recommendations.push(
-      `Eliminate ${bindingLabel}'s overnight ${overnightGapText} (keeping consecutive gaps ≤ ${starLimitMin}m on both Sat and Sun) to earn ${currentGrade}★ (24/7).`,
+      `Eliminate ${bindingLabel}'s overnight ${overnightGapText} (keeping consecutive gaps ${formatCutoff('≤', starLimitMin)} on both Sat and Sun) to earn ${currentGrade}★ (24/7).`,
     );
   } else {
     recommendations.push(
-      `Eliminate the overnight ${overnightGapText} so consecutive departures never exceed ${starLimitMin}m to earn ${currentGrade}★ (24/7).`,
+      `Eliminate the overnight ${overnightGapText} so consecutive departures never exceed ${starLimitMin} min to earn ${currentGrade}★ (24/7).`,
     );
   }
 }
@@ -396,7 +383,7 @@ function appendFrequencyUpgradeRec(
 
   if (bothMissing) {
     recommendations.push(
-      `Launch Saturday and Sunday service with at least ${neededCount} evenly spaced trips per day (every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach ${gradeTarget}.`,
+      `Launch Saturday and Sunday service with at least ${neededCount} evenly spaced trips per day (every ${formatCutoff('≤', nextTargetMaxHEff)} across the ${wHours} hr active day) to reach ${gradeTarget}.`,
     );
     return;
   }
@@ -410,13 +397,13 @@ function appendFrequencyUpgradeRec(
       const tripScope =
         countActive === countRaw ? bindingLabel : `active-day ${bindingLabel}`;
       recommendations.push(
-        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing}m across the ${wHours}h active day) to lift WE toward ${nextGrade} (≤ ${nextTargetMaxHEff}m) without adding ${modePlural}${keep247}.`,
+        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing} min across the ${wHours} hr active day) to lift WE toward ${nextGrade} (${formatCutoff('≤', nextTargetMaxHEff)}) without adding ${modePlural}${keep247}.`,
       );
     } else {
       const tripScope =
         countActive === countRaw ? 'weekday' : 'active-day weekday';
       recommendations.push(
-        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing}m across the ${wHours}h active day) to reach ${nextGrade} (≤ ${nextTargetMaxHEff}m) without adding ${modePlural}${keep247}.`,
+        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing} min across the ${wHours} hr active day) to reach ${nextGrade} (${formatCutoff('≤', nextTargetMaxHEff)}) without adding ${modePlural}${keep247}.`,
       );
     }
     return;
@@ -425,14 +412,14 @@ function appendFrequencyUpgradeRec(
   if (bindingLabel) {
     recommendations.push(
       countActive === 0
-        ? `Introduce ${bindingLabel} service with at least ${neededCount} evenly spaced trips across the ${wHours}h active day (every ≤ ${nextTargetMaxHEff}m) to reach ${gradeTarget}.`
-        : `Run ~${neededCount} evenly spaced ${bindingLabel} trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach ${gradeTarget}${keep247}.`,
+        ? `Introduce ${bindingLabel} service with at least ${neededCount} evenly spaced trips across the ${wHours} hr active day (every ${formatCutoff('≤', nextTargetMaxHEff)}) to reach ${gradeTarget}.`
+        : `Run ~${neededCount} evenly spaced ${bindingLabel} trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ${formatCutoff('≤', nextTargetMaxHEff)} across the ${wHours} hr active day) to reach ${gradeTarget}${keep247}.`,
     );
   } else {
     recommendations.push(
       countActive === 0
-        ? `Run at least ${neededCount} evenly spaced weekday trips across the ${wHours}h active day (every ≤ ${nextTargetMaxHEff}m) to reach ${nextGrade}.`
-        : `Run ~${neededCount} evenly spaced weekday trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ≤ ${nextTargetMaxHEff}m across the ${wHours}h active day) to reach ${nextGrade}${keep247}.`,
+        ? `Run at least ${neededCount} evenly spaced weekday trips across the ${wHours} hr active day (every ${formatCutoff('≤', nextTargetMaxHEff)}) to reach ${nextGrade}.`
+        : `Run ~${neededCount} evenly spaced weekday trips (+${extraNeeded} over current ${countActive}${countActive === countRaw ? '' : ' active-day'}, every ${formatCutoff('≤', nextTargetMaxHEff)} across the ${wHours} hr active day) to reach ${nextGrade}${keep247}.`,
     );
   }
 }
@@ -473,7 +460,7 @@ function appendMidpointSimulationRec(
       ? `${bindingLabel} spacing`
       : 'effective spacing';
     recommendations.push(
-      `${tripDesc} at ${formatClockHhmm(widestUnforgiven.midpointMin)} inside the ${formatClockHhmm(widestUnforgiven.startMin)}–${formatClockHhmm(widestUnforgiven.endMin)} lull cuts ${spacingDesc} from ~${hEff.toFixed(1)}m to ~${roundTo(simulated.hEff, 1)}m${reachesNext ? ` (reaching ${nextGrade})` : ''}.`,
+      `${tripDesc} at ${formatClockHhmm(widestUnforgiven.midpointMin)} inside the ${formatClockHhmm(widestUnforgiven.startMin)}–${formatClockHhmm(widestUnforgiven.endMin)} lull cuts ${spacingDesc} from ${formatMinutes(hEff, {approx: true})} to ~${roundTo(simulated.hEff, 1)} min${reachesNext ? ` (reaching ${nextGrade})` : ''}.`,
     );
   }
 }
@@ -521,19 +508,19 @@ function explainWeekendGrade(
 
   if (bothMissing) {
     reasons.push(
-      `0 scheduled Saturday or Sunday departures — ${tier} service needs effective spacing ≤ ${bounds[3][0]}m on both days for grade D.`,
+      `0 scheduled Saturday or Sunday departures — ${tier} service needs effective spacing ${formatCutoff('≤', bounds[3][0])} on both days for grade D.`,
     );
   } else if (currentGrade === '—' || metrics.countRaw === 0 || hEff === null) {
     const otherNote =
       otherDay.displayGrade !== '—'
-        ? ` (while ${otherLabel} scores ${otherDay.displayGrade}${otherDay.hEff !== null ? ` at ~${otherDay.hEff.toFixed(1)}m` : ''})`
+        ? ` (while ${otherLabel} scores ${otherDay.displayGrade}${otherDay.hEff !== null ? ` at ${formatMinutes(otherDay.hEff, {approx: true})}` : ''})`
         : '';
     reasons.push(
       `0 scheduled ${bindingLabel} departures${otherNote}, capping the combined weekend rating at WE —.`,
     );
   } else if (isOvernightGapMiss) {
     reasons.push(
-      `${bindingLabel} sets the weekend floor at ~${hEff.toFixed(1)}m (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A — misses 24/7 ★ because ${bindingLabel}'s longest overnight gap is ~${Math.round(bindingDay.maxRawGapMin)}m (needs ≤ ${starLimitMin}m).`,
+      `${bindingLabel} sets the weekend floor at ${formatMinutes(hEff, {approx: true})} (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A — misses 24/7 ★ because ${bindingLabel}'s longest overnight gap is ~${Math.round(bindingDay.maxRawGapMin)} min (needs ${formatCutoff('≤', starLimitMin)}).`,
     );
   } else if (nextTargetMaxHEff !== null) {
     const band = tierBandText(currentGrade, tier);
@@ -547,19 +534,19 @@ function explainWeekendGrade(
         ? 'Once-daily Saturday & Sunday service'
         : `Once-daily ${bindingLabel} service`;
       reasons.push(
-        `${weScope} (1 trip across ${metrics.activeDayText} scores ~${hEff.toFixed(0)}m eff. spacing; ${tier} ${currentGrade}: ${band.label}, ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+        `${weScope} (1 trip across ${metrics.activeDayText} scores ${formatMinutes(hEff, {approx: true, integer: true})} effective spacing; ${tier} ${currentGrade}: ${band.label}, ${nextGrade} starts at ${formatCutoff('≤', nextTargetMaxHEff)}).`,
       );
     } else {
       const scope = bothEqual
         ? `Saturday and Sunday each score ${currentGrade}`
         : `${bindingLabel} sets the weekend rating at ${currentGrade}`;
       reasons.push(
-        `${scope}: effective spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} trips in ${metrics.activeDayText} (${tier} ${currentGrade}: ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+        `${scope}: effective spacing is ${formatMinutes(hEff, {approx: true})} across ${metrics.countRaw} trips in ${metrics.activeDayText} (${tier} ${currentGrade}: ${band.label}; ${nextGrade} starts at ${formatCutoff('≤', nextTargetMaxHEff)}).`,
       );
     }
   } else {
     reasons.push(
-      `Both Saturday and Sunday meet ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m; ${bindingLabel} ~${hEff.toFixed(1)}m across ${metrics.countRaw} trips).`,
+      `Both Saturday and Sunday meet ${tier}'s top ${currentGrade} band (${formatCutoff('≤', bounds[0][0])}; ${bindingLabel} ${formatMinutes(hEff, {approx: true})} across ${metrics.countRaw} trips).`,
     );
   }
 
@@ -573,7 +560,7 @@ function explainWeekendGrade(
         Math.abs(sat.hEff - sun.hEff) >= 3))
   ) {
     reasons.push(
-      `${otherLabel} runs stronger at ${otherDay.displayGrade}${otherDay.hEff !== null ? ` (~${otherDay.hEff.toFixed(1)}m, ${otherDay.countRaw} trips)` : ''}, while ${bindingLabel} is ${bindingDay.displayGrade}${hEff !== null ? ` (~${hEff.toFixed(1)}m, ${metrics.countRaw} trips)` : ''}.`,
+      `${otherLabel} runs stronger at ${otherDay.displayGrade}${otherDay.hEff !== null ? ` (${formatMinutes(otherDay.hEff, {approx: true})}, ${otherDay.countRaw} trips)` : ''}, while ${bindingLabel} is ${bindingDay.displayGrade}${hEff !== null ? ` (${formatMinutes(hEff, {approx: true})}, ${metrics.countRaw} trips)` : ''}.`,
     );
   }
 
@@ -584,7 +571,7 @@ function explainWeekendGrade(
     displayGradeRank(currentGrade) > displayGradeRank(sum.weekdayGrade)
   ) {
     reasons.push(
-      `Weekend service drops below weekdays (WD ${sum.weekdayGrade}${sum.weekdayHEff !== null ? ` at ~${sum.weekdayHEff.toFixed(1)}m` : ''}) down to WE ${currentGrade}.`,
+      `Weekend service drops below weekdays (WD ${sum.weekdayGrade}${sum.weekdayHEff !== null ? ` at ${formatMinutes(sum.weekdayHEff, {approx: true})}` : ''}) down to WE ${currentGrade}.`,
     );
   }
 
@@ -619,7 +606,7 @@ function explainWeekendGrade(
         );
       } else {
         reasons.push(
-          `${bindingLabel} evening service trails daytime: drops from ${wkPeriods.midday.grade} midday to ${wkPeriods.evening.grade}${wkPeriods.evening.hEff !== null ? ` (~${wkPeriods.evening.hEff.toFixed(1)}m)` : ''} after 18:00.`,
+          `${bindingLabel} evening service trails daytime: drops from ${wkPeriods.midday.grade} midday to ${wkPeriods.evening.grade}${wkPeriods.evening.hEff !== null ? ` (${formatMinutes(wkPeriods.evening.hEff, {approx: true})})` : ''} after 18:00.`,
         );
       }
     }
@@ -663,7 +650,7 @@ function explainWeekendGrade(
         );
       } else {
         reasons.push(
-          `${bindingLabel} morning service trails daytime: ${wkPeriods.morning.grade}${wkPeriods.morning.hEff !== null ? ` (~${wkPeriods.morning.hEff.toFixed(1)}m)` : ''} during 06:00–09:00 vs. ${wkPeriods.midday.grade} midday.`,
+          `${bindingLabel} morning service trails daytime: ${wkPeriods.morning.grade}${wkPeriods.morning.hEff !== null ? ` (${formatMinutes(wkPeriods.morning.hEff, {approx: true})})` : ''} during 06:00–09:00 vs. ${wkPeriods.midday.grade} midday.`,
         );
       }
     }
@@ -703,7 +690,7 @@ function explainWeekendGrade(
       displayGradeRank(otherDay.displayGrade) > displayGradeRank(nextGrade)
     ) {
       recommendations.push(
-        `Also keep ${otherLabel} (currently ${otherDay.displayGrade}) at or under ≤ ${nextTargetMaxHEff}m so both weekend days qualify for WE ${nextGrade}.`,
+        `Also keep ${otherLabel} (currently ${otherDay.displayGrade}) at or under ${formatCutoff('≤', nextTargetMaxHEff)} so both weekend days qualify for WE ${nextGrade}.`,
       );
     } else if (
       recommendations.length < 3 &&
@@ -759,26 +746,26 @@ function explainWeekdayGrade(
 
   if (currentGrade === '—' || metrics.countRaw === 0 || hEff === null) {
     reasons.push(
-      `0 scheduled weekday departures — ${tier} service needs effective spacing ≤ ${bounds[3][0]}m for grade D.`,
+      `0 scheduled weekday departures — ${tier} service needs effective spacing ${formatCutoff('≤', bounds[3][0])} for grade D.`,
     );
   } else if (isOvernightGapMiss) {
     reasons.push(
-      `Effective weekday spacing is ~${hEff.toFixed(1)}m (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A (≤ ${bounds[0][0]}m) — misses 24/7 ★ because the longest overnight gap is ~${Math.round(wd.maxRawGapMin)}m (needs ≤ ${starLimitMin}m).`,
+      `Effective weekday spacing is ${formatMinutes(hEff, {approx: true})} (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A (${formatCutoff('≤', bounds[0][0])}) — misses 24/7 ★ because the longest overnight gap is ~${Math.round(wd.maxRawGapMin)} min (needs ${formatCutoff('≤', starLimitMin)}).`,
     );
   } else if (nextTargetMaxHEff !== null) {
     const band = tierBandText(currentGrade, tier);
     if (metrics.countRaw === 1) {
       reasons.push(
-        `Once-daily weekday service (1 trip across ${metrics.activeDayText} scores ~${hEff.toFixed(0)}m eff. spacing; ${tier} ${currentGrade}: ${band.label}, ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+        `Once-daily weekday service (1 trip across ${metrics.activeDayText} scores ${formatMinutes(hEff, {approx: true, integer: true})} effective spacing; ${tier} ${currentGrade}: ${band.label}, ${nextGrade} starts at ${formatCutoff('≤', nextTargetMaxHEff)}).`,
       );
     } else {
       reasons.push(
-        `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} trips in ${metrics.activeDayText} (${tier} ${currentGrade}: ${band.label}; ${nextGrade} starts at ≤ ${nextTargetMaxHEff}m).`,
+        `Effective weekday spacing is ${formatMinutes(hEff, {approx: true})} across ${metrics.countRaw} trips in ${metrics.activeDayText} (${tier} ${currentGrade}: ${band.label}; ${nextGrade} starts at ${formatCutoff('≤', nextTargetMaxHEff)}).`,
       );
     }
   } else {
     reasons.push(
-      `Effective weekday spacing is ~${hEff.toFixed(1)}m across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} — already at ${tier}'s top ${currentGrade} band (≤ ${bounds[0][0]}m).`,
+      `Effective weekday spacing is ${formatMinutes(hEff, {approx: true})} across ${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText} — already at ${tier}'s top ${currentGrade} band (${formatCutoff('≤', bounds[0][0])}).`,
     );
   }
 
@@ -813,7 +800,7 @@ function explainWeekdayGrade(
             ? `AM ${amPeak.grade}`
             : `PM ${pmPeak.grade}`;
         reasons.push(
-          `Frequency drops outside rush hours: peak is ${bestPeakLabel}, while Midday drops to ${midday.grade}${midday.hEff !== null ? ` (~${midday.hEff.toFixed(1)}m)` : ''}.`,
+          `Frequency drops outside rush hours: peak is ${bestPeakLabel}, while Midday drops to ${midday.grade}${midday.hEff !== null ? ` (${formatMinutes(midday.hEff, {approx: true})})` : ''}.`,
         );
       }
     } else if (
@@ -826,14 +813,14 @@ function explainWeekdayGrade(
         const showAmHEff =
           amPeak.hEff !== null && !(amPeak.count === 1 && amPeak.hEff >= 360);
         peakParts.push(
-          `AM ${amPeak.grade}${showAmHEff && amPeak.hEff !== null ? ` (~${amPeak.hEff.toFixed(1)}m)` : ''}`,
+          `AM ${amPeak.grade}${showAmHEff && amPeak.hEff !== null ? ` (${formatMinutes(amPeak.hEff, {approx: true})})` : ''}`,
         );
       }
       if (pmPeak.grade !== '—') {
         const showPmHEff =
           pmPeak.hEff !== null && !(pmPeak.count === 1 && pmPeak.hEff >= 360);
         peakParts.push(
-          `PM ${pmPeak.grade}${showPmHEff && pmPeak.hEff !== null ? ` (~${pmPeak.hEff.toFixed(1)}m)` : ''}`,
+          `PM ${pmPeak.grade}${showPmHEff && pmPeak.hEff !== null ? ` (${formatMinutes(pmPeak.hEff, {approx: true})})` : ''}`,
         );
       }
       reasons.push(
@@ -868,7 +855,7 @@ function explainWeekdayGrade(
           );
         } else {
           reasons.push(
-            `Evening service trails daytime: 19:00–23:00 drops to ${evening.grade}${evening.hEff !== null ? ` (~${evening.hEff.toFixed(1)}m)` : ''}.`,
+            `Evening service trails daytime: 19:00–23:00 drops to ${evening.grade}${evening.hEff !== null ? ` (${formatMinutes(evening.hEff, {approx: true})})` : ''}.`,
           );
         }
       }
@@ -886,7 +873,7 @@ function explainWeekdayGrade(
       sum.directWeekdayHEff !== null
     ) {
       reasons.push(
-        `Direct single-seat service alone scores WD ${sum.directWeekdayGrade} (~${sum.directWeekdayHEff.toFixed(1)}m); timed transfers raise the route grade.`,
+        `Direct single-seat service alone scores WD ${sum.directWeekdayGrade} (${formatMinutes(sum.directWeekdayHEff, {approx: true})}); timed transfers raise the route grade.`,
       );
     } else if (trip.transferSummary.bottleneckNote) {
       reasons.push(trip.transferSummary.bottleneckNote);
@@ -917,11 +904,11 @@ function explainWeekdayGrade(
         sum.weekendHEff !== null
       ) {
         reasons.push(
-          `Weekend service trails weekdays at WE ${sum.weekendGrade} (~${sum.weekendHEff.toFixed(1)}m eff. spacing; ${bindingWeLabel} starts at ${weMorningTiming.firstHhmm}).`,
+          `Weekend service trails weekdays at WE ${sum.weekendGrade} (${formatMinutes(sum.weekendHEff, {approx: true})} effective spacing; ${bindingWeLabel} starts at ${weMorningTiming.firstHhmm}).`,
         );
       } else {
         reasons.push(
-          `Weekend service trails weekdays at WE ${sum.weekendGrade}${sum.weekendHEff !== null ? ` (~${sum.weekendHEff.toFixed(1)}m eff. spacing)` : ''}.`,
+          `Weekend service trails weekdays at WE ${sum.weekendGrade}${sum.weekendHEff !== null ? ` (${formatMinutes(sum.weekendHEff, {approx: true})} effective spacing)` : ''}.`,
         );
       }
     }
@@ -971,7 +958,7 @@ function explainWeekdayGrade(
       if (bottleneckLeg?.wdGrade) {
         const legSpacing =
           bottleneckLeg.wdHEff !== undefined
-            ? ` · ~${bottleneckLeg.wdHEff.toFixed(1)}m`
+            ? ` · ${formatMinutes(bottleneckLeg.wdHEff, {approx: true})}`
             : '';
         recommendations.push(
           `Increase frequency on bottleneck leg ${bottleneckLeg.operator} ${bottleneckLeg.serviceName} (${bottleneckLeg.fromStopName} → ${bottleneckLeg.toStopName}, currently WD ${bottleneckLeg.wdGrade}${legSpacing}) to improve overall trip convenience.`,

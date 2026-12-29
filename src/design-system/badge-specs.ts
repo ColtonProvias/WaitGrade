@@ -47,8 +47,8 @@ export const STACK_RIGHT_SPECS = {
   compact: {
     leftW: 58,
     leftFullW: 82,
-    leftSubW: 110,
-    leftFullSubW: 132,
+    leftSubW: 118,
+    leftFullSubW: 142,
     rowH: 26,
     tile: 20,
     logoW: 36,
@@ -63,8 +63,8 @@ export const STACK_RIGHT_SPECS = {
   standard: {
     leftW: 70,
     leftFullW: 94,
-    leftSubW: 124,
-    leftFullSubW: 148,
+    leftSubW: 132,
+    leftFullSubW: 158,
     rowH: 32,
     tile: 24,
     logoW: 44,

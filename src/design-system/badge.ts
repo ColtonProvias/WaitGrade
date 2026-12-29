@@ -109,19 +109,19 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
         ? BOTTOM_SPECS[size]
         : BOTTOM_SPECS.compact;
     const glyph = waitgradeGlyphSvg(spec.gsz, glyphOnDark);
-    const topCell = (text: string, g: string, sub: string, second: boolean) => {
+    const topCell = (text: string, g: string, second: boolean) => {
       const cellCls = second
         ? 'wg-stamp-cell wg-stamp-cell--div'
         : 'wg-stamp-cell';
       return (
         `<span class="${cellCls}">` +
         `<span class="mono wg-stamp-lbl">${text}</span>` +
-        `${renderGradeTileHtml(g, {size: spec.tile, surface, subCaption: size === 'hero' ? sub : undefined})}</span>`
+        `${renderGradeTileHtml(g, {size: spec.tile, surface})}</span>`
       );
     };
     const topRow = isCondensed
-      ? topCell(lbl.daily, wdG, resolveCondensedSublabel(wdSub, weSub), false)
-      : `${topCell(lbl.wd, wdG, wdSub, false)}${topCell(lbl.we, weG, weSub, true)}`;
+      ? topCell(lbl.daily, wdG, false)
+      : `${topCell(lbl.wd, wdG, false)}${topCell(lbl.we, weG, true)}`;
     return (
       `<span class="${rootCls}" ${a11yAttrs}>` +
       `<span class="wg-stamp-top">${topRow}</span>` +

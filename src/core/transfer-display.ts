@@ -9,6 +9,7 @@ import type {
   TransferSummary,
   TripSnapshot,
 } from './types.js';
+import {formatMinutes} from './units.js';
 
 /** Formatted transfer-hub disclosure cue rendered on transfer-lifted trip pages (`#26`). */
 export interface TransferLiftCue {
@@ -179,10 +180,13 @@ export function formatStationRowTransferCue(
     directWdHEff !== null &&
     meetsHEffReduction(row.wdHEff ?? null, directWdHEff)
   ) {
-    const directWait = Math.round(directWdHEff);
+    const directWait = formatMinutes(directWdHEff, {
+      approx: true,
+      integer: true,
+    });
     return {
-      label: `With transfer · direct ~${directWait}m`,
-      title: `Timed transfers reduce effective wait spacing from ~${directWait}m direct-only (${row.directWdGrade}).`,
+      label: `With transfer · direct ${directWait}`,
+      title: `Timed transfers reduce effective wait spacing from ${directWait} direct-only (${row.directWdGrade}).`,
     };
   }
   return null;
@@ -212,7 +216,7 @@ export function formatDirectOnlyTransferNote(
   return {
     weekendOnly,
     grade,
-    monoLabel: `${prefix} ${grade} (${hEff !== null ? `${hEff}m` : '—'})`,
+    monoLabel: `${prefix} ${grade} (${hEff !== null ? formatMinutes(hEff) : '—'})`,
   };
 }
 

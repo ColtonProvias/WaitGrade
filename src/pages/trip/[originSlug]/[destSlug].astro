@@ -1,5 +1,6 @@
 ---
 import {SITE_ORIGIN} from '../../../core/constants.js';
+import {formatEffectiveSpacing} from '../../../core/units.js';
 import {TripLookup} from '../../../islands/TripLookup.tsx';
 import {TripTierView} from '../../../islands/TripTierView.tsx';
 import {toLookupStationOption} from '../../../islands/client-index.js';
@@ -132,9 +133,12 @@ const lookupTrips = (clientIndex?.featuredTrips ?? []).map((t) => ({
 
 const origEntry = origMatch;
 const destEntry = destMatch;
+const wdSpacingMeta = trip
+  ? formatEffectiveSpacing(trip.combined.summary.weekdayHEff, 'full')
+  : null;
 const wdSummaryMeta = trip
-  ? trip.combined.summary.weekdayHEff !== null
-    ? `Weekday ${trip.combined.summary.weekdayGrade} (every ~${trip.combined.summary.weekdayHEff}m eff. spacing)`
+  ? wdSpacingMeta
+    ? `Weekday ${trip.combined.summary.weekdayGrade} (${wdSpacingMeta})`
     : `Weekday ${trip.combined.summary.weekdayGrade} (no weekday service)`
   : '';
 const tripOgImage = trip

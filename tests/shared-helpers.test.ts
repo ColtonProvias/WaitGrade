@@ -31,7 +31,6 @@ import type {
 import {riderScheduleBarSvg} from '../src/design-system/schedule-bar.js';
 import {
   convenienceHeadline,
-  formatAvgWaitCue,
   formatPeriodMeta,
   modeNounsForModes,
 } from '../src/design-system/tokens.js';
@@ -670,10 +669,7 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     });
   });
 
-  it('formats plain-English avg wait cues, F★ headlines, weekend windows, and mode-aware schedule bars', () => {
-    expect(formatAvgWaitCue(5.2)).toBe('~2.6m avg wait');
-    expect(formatAvgWaitCue(null)).toBeNull();
-
+  it('formats F★ headlines, weekend windows, and mode-aware schedule bars', () => {
     expect(convenienceHeadline('F★', 'F★', ['BRT'])).toContain('24/7');
     expect(convenienceHeadline('F★', 'F★', ['BRT'])).not.toContain('trains');
     expect(convenienceHeadline('—', '—', ['BRT'])).toContain('buses');

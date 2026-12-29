@@ -1773,13 +1773,13 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         "window.location.search.includes('mode=RAIL')", timeout=10000
     )
 
-    # 3. Trip Wave 3 UI: avg wait cue, Evening, synced WD|WE, Share, Testimony
+    # 3. Trip Wave 3 UI: effective spacing, Evening, WD|WE, Share, Testimony
     page.goto(
         f"{base_url}/trip/usbrl-ctburlingame/ussjc-snv",
         wait_until="networkidle",
     )
-    assert page.locator(".trip-avg-wait-cue").count() >= 1, (
-        "Expected plain-English avg wait cue on trip page"
+    assert "effective spacing" in page.inner_text("body"), (
+        "Expected plain-English effective spacing cue on trip page"
     )
     periods_drawer = page.locator(".trip-periods-details")
     assert periods_drawer.get_attribute("open") is None, (
@@ -1796,7 +1796,9 @@ def verify_wave3_features(page: sync_api.Page, base_url: str) -> None:
         or "sunday by time of day" in trip_lower
     ), "Expected structured weekend time-of-day section on trip page"
     symbol_key = page.locator(".trip-symbol-key").inner_text()
-    assert "~2\u00d7 avg wait" in symbol_key, symbol_key
+    assert "Effective spacing equals how often vehicles run" in symbol_key, (
+        symbol_key
+    )
     assert "\u00bd" not in symbol_key, symbol_key
     explain_title = page.locator("h3.trip-explain-title")
     sched_group = page.get_by_role("group", name="Schedule day")
@@ -2619,7 +2621,7 @@ def run_browser_e2e(base_url: str) -> None:
         )
         body_text = mobile_page.inner_text("body")
         assert "933" in body_text, (
-            "Expected DB Fernverkehr 933m wait after tier click"
+            "Expected DB Fernverkehr 933 min wait after tier click"
         )
         for expected_tok in ["AM Peak", "Midday", "PM Peak", "ride"]:
             assert expected_tok in body_text, (
@@ -2809,7 +2811,8 @@ def run_browser_e2e(base_url: str) -> None:
             page.locator(".station-title-row .station-code-pill").count() == 0
         ), "Expected station-code-pill removed from station header (#16)"
         sb_legend = page.locator(".sb-legend-row").inner_text()
-        assert "~2\u00d7 avg wait" in sb_legend, sb_legend
+        assert "Effective spacing" in sb_legend, sb_legend
+        assert "avg wait" not in sb_legend, sb_legend
         assert "\u00bd" not in sb_legend, sb_legend
         usmlb_uuid = _load_compiled_resolvers()[3]["usmlb"]
         assert page.locator(f'a[href="/location/{usmlb_uuid}"]').count() >= 1, (
@@ -3163,7 +3166,8 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         f"Spec attribution must stay in footnote, not KPIs: {kpi_text!r}"
     )
     assert "MEDIAN HUBS / FLOOR" in kpi_text, kpi_text
-    assert "avg wait" in kpi_text, kpi_text
+    assert "effective" in kpi_text, kpi_text
+    assert "avg wait" not in kpi_text, kpi_text
     assert page.locator(".agency-grade-bar").first.is_visible()
     assert page.locator(".ag-note").first.is_visible()
     dist_note = page.locator(".ag-dist-head .ag-note").inner_text()
@@ -3224,7 +3228,8 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         "Expected 3 summary zone cards on /line/caltrain/mainline"
     )
     zones_text = " ".join(page.locator(".line-zone-card").all_inner_texts())
-    assert "avg wait" in zones_text, zones_text
+    assert "effective" in zones_text, zones_text
+    assert "avg wait" not in zones_text, zones_text
     assert "No weekend service (—)" in zones_text, zones_text
     assert "<5% daily trips" in zones_text and "no WD service" in zones_text, (
         zones_text

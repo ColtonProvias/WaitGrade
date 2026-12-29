@@ -111,9 +111,9 @@ const texHeffDef = renderTex(
                     <td class="spec-td-label">{t}</td>
                     <td class="spec-td-muted">{distLabel}</td>
                     {spec.bounds.map(([lim]) => (
-                      <td class="spec-td-num">≤ {lim}m</td>
+                      <td class="spec-td-num">≤ {lim} min</td>
                     ))}
-                    <td class="spec-td-num">&gt; {spec.bounds[3][0]}m</td>
+                    <td class="spec-td-num">&gt; {spec.bounds[3][0]} min</td>
                   </tr>
                 );
               })}
@@ -226,10 +226,10 @@ const texHeffDef = renderTex(
           </code>
           , overnight <code>M</code>-excision, distance-tier bounds,{' '}
           <code>★</code> max-gap limits, hub penalties (
-          <code>{hubPenList}m</code>), and cross-agency discomfort offsets (
+          <code>{hubPenList} min</code>), and cross-agency discomfort offsets (
           <code>
-            +{CROSS_AGENCY_PENALTY_MIN.openSameRegion}m/ +
-            {CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass}m
+            +{CROSS_AGENCY_PENALTY_MIN.openSameRegion} min / +
+            {CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass} min
           </code>
           ) are WaitGrade Specification v{SPEC_VERSION} conventions built upon
           established transit engineering literature:

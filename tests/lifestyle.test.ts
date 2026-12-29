@@ -139,7 +139,7 @@ describe('deriveLifestyleReadout', () => {
     expect(bStarToC.cliffLabel).toBeNull();
     expect(bStarToC.cards[2].tag).toBeUndefined();
     expect(bStarToC.cards[2].note).toContain(
-      '24/7 all-night coverage (max gap ≤ 30m)',
+      '24/7 all-night coverage (max gap ≤ 30 min)',
     );
 
     const cToDStar = deriveLifestyleReadout(
@@ -151,7 +151,7 @@ describe('deriveLifestyleReadout', () => {
     expect(cToDStar.cliffLabel).toBeNull();
     expect(cToDStar.cards[2].tag).toBeUndefined();
     expect(cToDStar.cards[2].note).toBe(
-      '24/7 all-night coverage (max gap ≤ 30m)',
+      '24/7 all-night coverage (max gap ≤ 30 min)',
     );
 
     const bToDStar = deriveLifestyleReadout(
@@ -182,19 +182,19 @@ describe('deriveLifestyleReadout', () => {
       id: 'commute',
       title: '9–5 Commute',
       grade: 'B',
-      summary: 'Good (~3.4m avg wait) · AM B · PM B',
+      summary: 'Good (~6.8 min effective spacing) · AM B · PM B',
     });
     expect(cToF.cards[1]).toMatchObject({
       id: 'midday',
       title: 'Midday & Errands',
       grade: 'C',
-      summary: 'Solid (~4.5m avg wait) · 10:00–15:00 · 34 trips',
+      summary: 'Solid (~9.0 min effective spacing) · 10:00–15:00 · 34 trips',
     });
     expect(cToF.cards[2]).toMatchObject({
       id: 'weekend',
       title: 'Weekends & Late Night',
       grade: 'F',
-      summary: 'Sun starts 08:00 · Weekday eve D (~6.9m avg)',
+      summary: 'Sun starts 08:00 · Weekday eve D (~14 min effective)',
       tag: 'Weekend Cliff (WD C → WE F)',
       tagTone: 'cliff',
     });
@@ -233,7 +233,7 @@ describe('deriveLifestyleReadout', () => {
     expect(dashToF.cards[2].tagTone).toBe('info');
   });
 
-  it('explains ★ 24/7 max-gap rules factually for Urban (≤ 30m) and Regional (≤ 60m)', () => {
+  it('explains ★ 24/7 max-gap rules factually for Urban (≤ 30 min) and Regional (≤ 60 min)', () => {
     const urban247 = deriveLifestyleReadout(
       makeTierEval({
         tier: 'Urban',
@@ -255,7 +255,7 @@ describe('deriveLifestyleReadout', () => {
     expect(urban247.cards[2].grade).toBe('A★');
     expect(urban247.cards[2].summary).toContain('Runs 24/7');
     expect(urban247.cards[2].note).toBe(
-      '24/7 all-night coverage (max gap ≤ 30m)',
+      '24/7 all-night coverage (max gap ≤ 30 min)',
     );
 
     const regional247 = deriveLifestyleReadout(
@@ -271,7 +271,7 @@ describe('deriveLifestyleReadout', () => {
     );
     expect(regional247.is247).toBe(true);
     expect(regional247.cards[2].note).toBe(
-      '24/7 all-night coverage (max gap ≤ 60m)',
+      '24/7 all-night coverage (max gap ≤ 60 min)',
     );
   });
 
@@ -293,7 +293,7 @@ describe('deriveLifestyleReadout', () => {
     );
     expect(peakOnly.cards[0].grade).toBe('B');
     expect(peakOnly.cards[0].summary).toBe(
-      'Good (~7.0m avg wait) · AM B · PM B',
+      'Good (~14 min effective spacing) · AM B · PM B',
     );
     expect(peakOnly.cards[1].grade).toBe('—');
     expect(peakOnly.cards[1].summary).toBe(
@@ -318,15 +318,15 @@ describe('deriveLifestyleReadout', () => {
     );
     expect(missingPeriods.cards[0]).toMatchObject({
       grade: 'C',
-      summary: 'Solid (~9.0m avg wait) · Weekday schedule',
+      summary: 'Solid (~18 min effective spacing) · Weekday schedule',
     });
     expect(missingPeriods.cards[1]).toMatchObject({
       grade: 'C',
-      summary: 'Solid (~9.0m avg wait) · Weekday schedule',
+      summary: 'Solid (~18 min effective spacing) · Weekday schedule',
     });
     expect(missingPeriods.cards[2]).toMatchObject({
       grade: 'D',
-      summary: 'Sat starts 07:30 · Limited (~14m avg wait)',
+      summary: 'Sat starts 07:30 · Limited (~28 min effective spacing)',
     });
   });
 
