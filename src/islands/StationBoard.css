@@ -15,7 +15,7 @@
   background: var(--wg-f-soft);
   border: 1px solid var(--wg-f-border);
   border-radius: var(--radius-field);
-  color: var(--wg-f-text);
+  color: var(--wg-f-soft-text);
   display: flex;
   font-size: 0.875rem;
   gap: 12px;

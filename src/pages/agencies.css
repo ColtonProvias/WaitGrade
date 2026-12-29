@@ -182,26 +182,6 @@
   padding-top: 12px;
 }
 
-.chip-action {
-  align-items: center;
-  background: var(--color-base-100);
-  border: 1px solid var(--wg-border-control);
-  border-radius: var(--radius-control);
-  color: var(--color-base-content);
-  display: inline-flex;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
-  text-decoration: none;
-}
-
-.chip-action:hover {
-  background: var(--color-base-200);
-  border-color: var(--wg-rule);
-}
-
 .agency-primary-btn {
   align-items: center;
   background: var(--color-primary);
@@ -223,8 +203,7 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .agency-primary-btn,
-  .chip-action {
+  .agency-primary-btn {
     min-height: 44px;
   }
 }

@@ -230,8 +230,8 @@ const agencyStations = report
       </div>
     </div>
   ) : (
-    <div class="page-wrap page-wrap--explore">
-      <div class="container-wide page-stack page-stack--lg">
+    <div class="page-wrap">
+      <div class="container-wide">
         <nav class="crumb" aria-label="Breadcrumb">
           <a href="/">Home</a>
           <span aria-hidden="true">›</span>
@@ -240,65 +240,67 @@ const agencyStations = report
           <span aria-current="page">{report.name}</span>
         </nav>
 
-        <header class="wg-stack wg-stack--sm">
-          <div class="ag-hero-title-row">
-            <h1 class="ag-hero-title">{report.name}</h1>
-            <div class="ag-hero-badges">
-              <span class="ag-mode-list">
-                {report.modes.map((m) => (
-                  <Fragment set:html={modePillHtml(m)} />
-                ))}
-              </span>
-              <span
-                class={`provenance-pill${report.feedKind === 'gtfs-static-supplemented' ? ' provenance-pill--gtfs' : ''}`}
-              >
-                {report.feedKind === 'gtfs-static-supplemented'
-                  ? 'Supplemented GTFS'
-                  : 'Official GTFS'}
-              </span>
-              {freshness && (
-                <span
-                  class="ag-freshness-tag"
-                  data-freshness={freshness.tier}
-                  title={freshness.detail}
-                >
-                  {freshness.label}
+        <div class="wg-stack">
+          <header class="wg-stack wg-stack--sm">
+            <div class="ag-hero-title-row">
+              <h1 class="ag-hero-title">{report.name}</h1>
+              <div class="ag-hero-badges">
+                <span class="ag-mode-list">
+                  {report.modes.map((m) => (
+                    <Fragment set:html={modePillHtml(m)} />
+                  ))}
                 </span>
-              )}
+                <span
+                  class={`provenance-pill${report.feedKind === 'gtfs-static-supplemented' ? ' provenance-pill--gtfs' : ''}`}
+                >
+                  {report.feedKind === 'gtfs-static-supplemented'
+                    ? 'Supplemented GTFS'
+                    : 'Official GTFS'}
+                </span>
+                {freshness && (
+                  <span
+                    class="ag-freshness-tag"
+                    data-freshness={freshness.tier}
+                    title={freshness.detail}
+                  >
+                    {freshness.label}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
 
-          <p class="ag-hero-subtitle">
-            {report.agencyName}
-            {regionLabel ? ` · ${regionLabel}` : ''} · Agency Overview
-          </p>
+            <p class="ag-hero-subtitle">
+              {report.agencyName}
+              {regionLabel ? ` · ${regionLabel}` : ''} · Agency Overview
+            </p>
 
-          <p class="mono ag-hero-meta">
-            Snapshot: WD {report.dates.weekday} · Sat {report.dates.saturday} ·
-            Sun {report.dates.sunday}
-            {exclusionNote ? ` · ${exclusionNote}` : ''}
-          </p>
-        </header>
+            <p class="mono ag-hero-meta">
+              Snapshot: WD {report.dates.weekday} · Sat {report.dates.saturday}{' '}
+              · Sun {report.dates.sunday}
+              {exclusionNote ? ` · ${exclusionNote}` : ''}
+            </p>
+          </header>
 
-        <AgencyReportView
-          client:load
-          report={report}
-          stations={agencyStations}
-          coverage={feedEntry?.coverage}
-          websiteUrl={feedEntry?.websiteUrl}
-          agencyUrl={feedEntry?.agencyUrl ?? feedMetaEntry?.agencyUrl}
-          license={feedEntry?.license ?? feedMetaEntry?.license}
-          termsUrl={feedEntry?.termsUrl ?? feedMetaEntry?.termsUrl}
-          licenseName={feedEntry?.licenseName ?? feedMetaEntry?.licenseName}
-          attribution={feedEntry?.attribution ?? feedMetaEntry?.attribution}
-          attributionText={
-            feedEntry?.attributionText ?? feedMetaEntry?.attributionText
-          }
-          requiredDisclaimer={
-            feedEntry?.requiredDisclaimer ?? feedMetaEntry?.requiredDisclaimer
-          }
-          civicLinks={civicLinks}
-        />
+          <AgencyReportView
+            client:load
+            report={report}
+            stations={agencyStations}
+            coverage={feedEntry?.coverage}
+            websiteUrl={feedEntry?.websiteUrl}
+            agencyUrl={feedEntry?.agencyUrl ?? feedMetaEntry?.agencyUrl}
+            license={feedEntry?.license ?? feedMetaEntry?.license}
+            termsUrl={feedEntry?.termsUrl ?? feedMetaEntry?.termsUrl}
+            licenseName={feedEntry?.licenseName ?? feedMetaEntry?.licenseName}
+            attribution={feedEntry?.attribution ?? feedMetaEntry?.attribution}
+            attributionText={
+              feedEntry?.attributionText ?? feedMetaEntry?.attributionText
+            }
+            requiredDisclaimer={
+              feedEntry?.requiredDisclaimer ?? feedMetaEntry?.requiredDisclaimer
+            }
+            civicLinks={civicLinks}
+          />
+        </div>
       </div>
     </div>
   )}

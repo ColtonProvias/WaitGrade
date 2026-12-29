@@ -171,8 +171,8 @@ const agencyHref = report
       </div>
     </div>
   ) : (
-    <div class="page-wrap page-wrap--explore">
-      <div class="container-wide page-stack page-stack--lg">
+    <div class="page-wrap">
+      <div class="container-wide">
         <nav class="crumb" aria-label="Breadcrumb">
           <a href="/">Home</a>
           <span aria-hidden="true">›</span>
@@ -183,42 +183,48 @@ const agencyHref = report
           <span aria-current="page">{lineBreadcrumb}</span>
         </nav>
 
-        <header class="line-report-hero">
-          <div class="line-report-title-row">
-            <LineMarkBadge
-              shortName={report.shortName}
-              color={report.color}
-              textColor={report.textColor}
-            />
-            <h1 class="page-title--fluid">{lineHeading}</h1>
-            <div class="agency-badges">
-              <Fragment set:html={modePillHtml(report.mode)} />
-              <span
-                class={`provenance-pill${report.feedKind === 'gtfs-static-supplemented' ? ' provenance-pill--gtfs' : ''}`}
-              >
-                {report.feedKind === 'gtfs-static-supplemented'
-                  ? 'Supplemented GTFS'
-                  : 'Official GTFS'}
-              </span>
+        <div class="wg-stack">
+          <header class="line-report-hero">
+            <div class="line-report-title-row">
+              <LineMarkBadge
+                shortName={report.shortName}
+                color={report.color}
+                textColor={report.textColor}
+              />
+              <h1 class="page-title--fluid">{lineHeading}</h1>
+              <div class="line-report-badges">
+                <Fragment set:html={modePillHtml(report.mode)} />
+                <span
+                  class={`provenance-pill${report.feedKind === 'gtfs-static-supplemented' ? ' provenance-pill--gtfs' : ''}`}
+                >
+                  {report.feedKind === 'gtfs-static-supplemented'
+                    ? 'Supplemented GTFS'
+                    : 'Official GTFS'}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <p class="mono line-report-meta">
-            <a href={agencyHref ?? '/agencies'} class="line-report-agency-link">
-              {report.name}
-            </a>{' '}
-            · {report.tier} tier (50% route = {report.tierDistanceKm.toFixed(1)}{' '}
-            km · {tierThresholdsSummary}) · WD {report.dates.weekday} · Sat{' '}
-            {report.dates.saturday} · Sun {report.dates.sunday}
-          </p>
-        </header>
+            <p class="mono line-report-meta">
+              <a
+                href={agencyHref ?? '/agencies'}
+                class="line-report-agency-link"
+              >
+                {report.name}
+              </a>{' '}
+              · {report.tier} tier (50% route ={' '}
+              {report.tierDistanceKm.toFixed(1)} km · {tierThresholdsSummary}) ·
+              WD {report.dates.weekday} · Sat {report.dates.saturday} · Sun{' '}
+              {report.dates.sunday}
+            </p>
+          </header>
 
-        <LineStripMap
-          client:load
-          report={report}
-          indexedStopSlugs={indexedStopSlugs}
-          civicLinks={civicLinks}
-        />
+          <LineStripMap
+            client:load
+            report={report}
+            indexedStopSlugs={indexedStopSlugs}
+            civicLinks={civicLinks}
+          />
+        </div>
       </div>
     </div>
   )}
