@@ -547,7 +547,12 @@ export function LineStripMap({
               </span>
             </div>
 
-            <div class="line-strip-scroll">
+            <div
+              class="line-strip-scroll"
+              role="region"
+              aria-label="Scrollable line strip map"
+              tabIndex={0}
+            >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox={`0 0 ${svgW} ${svgH}`}

@@ -199,6 +199,10 @@ describe('LineStripMap', () => {
       <LineStripMap report={report} indexedStopSlugs={[]} />,
     );
 
+    const scrollWrap = container.querySelector('.line-strip-scroll');
+    expect(scrollWrap?.getAttribute('role')).toBe('region');
+    expect(scrollWrap?.getAttribute('tabindex')).toBe('0');
+
     const svg = container.querySelector('svg.line-strip-svg');
     expect(svg).not.toBeNull();
     expect(svg?.classList.contains('svg-fluid')).toBe(false);
