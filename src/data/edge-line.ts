@@ -2,7 +2,7 @@ import {isCanonicalEntityId} from '../core/ids.js';
 import {lineReportSchema} from '../core/snapshot-schemas.js';
 import type {AgenciesDirectoryData, LineReportSnapshot} from '../core/types.js';
 import type {ResolvedLineEntity} from './edge-aliases.js';
-import {logEdgeEvent} from './edge-http.js';
+import {logEdgeEvent} from './edge-logging.js';
 import {validateJson} from './edge-resource-io.js';
 import {
   type EdgeMeta,

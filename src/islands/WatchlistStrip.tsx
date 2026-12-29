@@ -12,12 +12,14 @@ import {
   WATCHLIST_UPDATED_EVENT,
   type WatchlistChangeHint,
   type WatchlistItem,
+  matchWatchlistChanges,
+} from '../core/watchlist.js';
+import {
   clearWatchlist,
   loadWatchlist,
-  matchWatchlistChanges,
   removeWatchlistItem,
   syncHasPinsAttribute,
-} from '../core/watchlist.js';
+} from './watchlist-storage.js';
 import './TripLookup.css';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 

@@ -15,7 +15,8 @@ import {
   DEFAULT_TRANSFER_UPGRADE_LIMIT,
   normalizeStopIdList,
 } from '../core/wasm-evaluator.js';
-import {isValidSlug, logEdgeEvent} from './edge-http.js';
+import {isValidSlug} from '../core/api-param-schemas.js';
+import {logEdgeEvent} from './edge-logging.js';
 import {
   isFixtureSnapshotsEnabled,
   loadEdgeJson,
@@ -25,30 +26,7 @@ import {
   resolveEdgeTripContext,
 } from './edge-storage.js';
 
-export {selectReachableFeeds};
-
-export {
-  type LazySnapshotEtagSeedInput,
-  applyEdgePageHeaders,
-  applySnapshotPageHeaders,
-  buildLazySnapshotEtagSeed,
-  cachedEdgeResponse,
-  cachedJsonResponse,
-  cachedPngResponse,
-  cachedSvgResponse,
-  computeBytesEtag,
-  computeEtag,
-  computeSnapshotEtag,
-  corsPreflightResponse,
-  isValidSlug,
-  logEdgeEvent,
-  matchesIfNoneMatch,
-  missingBadgeResponse,
-  safeDecodeParam,
-  canonicalRedirectResponse,
-  unavailableBadgeResponse,
-  uncachedJsonResponse,
-} from './edge-http.js';
+export {selectReachableFeeds, isValidSlug, logEdgeEvent};
 export {
   type EdgeFeedState,
   type EdgeFeedStateEntry,

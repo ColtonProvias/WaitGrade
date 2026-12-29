@@ -3,11 +3,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import DirectoryHeader from '../components/DirectoryHeader.astro';
 import {ChangesFeed} from '../islands/ChangesFeed.tsx';
 import {
-  applySnapshotPageHeaders,
   loadEdgeAgencies,
   loadEdgeChangelog,
   logEdgeEvent,
 } from '../data/edge.js';
+import {
+  applySnapshotPageHeaders,
+  buildLazySnapshotEtagSeed,
+} from '../http/edge-http.js';
 
 export const prerender = false;
 
@@ -23,13 +26,16 @@ const notModified = await applySnapshotPageHeaders(
   isAvailable,
   !isAvailable,
   changelog && agencies
-    ? JSON.stringify({
-        k: 'changes',
-        checkedAt: changelog.lastCheckedAt,
-        changedAt: changelog.lastChangedAt,
-        agenciesGen: agencies.generatedAt,
-        days: changelog.days.map((d) => `${d.date}:${d.updatedAt}`),
-        highlights: changelog.recentHighlights.length,
+    ? buildLazySnapshotEtagSeed({
+        kind: 'changes',
+        epoch: changelog.lastChangedAt ?? '',
+        ids: ['changes'],
+        extra: {
+          checkedAt: changelog.lastCheckedAt,
+          agenciesGen: agencies.generatedAt,
+          days: changelog.days.map((d) => `${d.date}:${d.updatedAt}`),
+          highlights: changelog.recentHighlights.length,
+        },
       })
     : undefined,
 );

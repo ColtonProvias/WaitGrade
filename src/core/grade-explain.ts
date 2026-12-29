@@ -1,4 +1,4 @@
-import {modeNounsForModes} from '../design-system/tokens.js';
+import {modeNounsForModes} from './service-labels.js';
 import {MINUTES_PER_DAY} from './constants.js';
 import {
   computeHEff,

@@ -1,9 +1,9 @@
 import type {APIRoute} from 'astro';
+import {logEdgeEvent} from '../../../data/edge-logging.js';
 import {
   cachedJsonResponse,
   corsPreflightResponse,
-  logEdgeEvent,
-} from '../../../data/edge-http.js';
+} from '../../../http/edge-http.js';
 import {evaluateNearStops, parseNearQueryParams} from '../../../data/near.js';
 
 /** Marks the nearby-stations API endpoint as dynamic Worker SSR. */

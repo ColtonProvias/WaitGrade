@@ -1,15 +1,17 @@
 import type {APIRoute} from 'astro';
 import {parseTripApiParams} from '../../../../core/api-param-schemas.js';
 import {
-  buildLazySnapshotEtagSeed,
-  cachedPngResponse,
-  corsPreflightResponse,
   hasEdgeSnapshotMeta,
   logEdgeEvent,
   pickTierFromTrip,
   resolveEdgeSnapshotEpoch,
   resolveOrEvaluateTripEdge,
 } from '../../../../data/edge.js';
+import {
+  buildLazySnapshotEtagSeed,
+  cachedPngResponse,
+  corsPreflightResponse,
+} from '../../../../http/edge-http.js';
 import {
   getFallbackOgPng,
   renderTripOgPng,

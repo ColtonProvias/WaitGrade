@@ -9,8 +9,8 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {
   WATCHLIST_STORAGE_KEY,
   type WatchlistItemInput,
-  toggleWatchlistItem,
 } from '../src/core/watchlist.js';
+import {toggleWatchlistItem} from '../src/islands/watchlist-storage.js';
 import {PinPlaceButton} from '../src/islands/PinPlaceButton.js';
 
 const ITEM: WatchlistItemInput = {

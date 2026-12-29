@@ -6,13 +6,12 @@
 import {cleanup, render, screen, within} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type * as exportModule from '../src/core/export.js';
-import {triggerFileDownload} from '../src/core/export.js';
 import type {
   ClientSiteStation,
   StationDestinationRow,
   StationHubSnapshot,
 } from '../src/core/types.js';
+import {triggerFileDownload} from '../src/islands/file-download.js';
 import {StationBoard} from '../src/islands/StationBoard.js';
 import type * as networkModule from '../src/islands/station-network-search.js';
 import {fetchStationBoardSearchMatches} from '../src/islands/station-network-search.js';
@@ -21,8 +20,7 @@ import {
   VISUAL_STATIONS,
 } from './visual/fixtures.js';
 
-vi.mock('../src/core/export.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof exportModule>()),
+vi.mock('../src/islands/file-download.js', () => ({
   triggerFileDownload: vi.fn(),
 }));
 vi.mock('../src/islands/station-network-search.js', async (importOriginal) => ({

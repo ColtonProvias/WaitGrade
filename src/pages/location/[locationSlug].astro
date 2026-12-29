@@ -1,12 +1,13 @@
 ---
 import {REGION_META} from '../../core/constants.js';
 import {buildLocationScorecard} from '../../core/scorecard.js';
+import {resolveEdgeLocation} from '../../data/edge.js';
 import {
   applySnapshotPageHeaders,
+  buildLazySnapshotEtagSeed,
   canonicalRedirectResponse,
-  resolveEdgeLocation,
   safeDecodeParam,
-} from '../../data/edge.js';
+} from '../../http/edge-http.js';
 import {loadEdgeLocationPage} from '../../data/edge-storage.js';
 import {LocationScorecard} from '../../islands/LocationScorecard.tsx';
 import {LocationStationList} from '../../islands/LocationStationList.tsx';
@@ -39,11 +40,11 @@ const notModified = await applySnapshotPageHeaders(
   Boolean(locationPage),
   false,
   locationPage
-    ? JSON.stringify({
-        k: 'location',
-        g: locationPage.generatedAt,
-        s: locationPage.locationSlug,
-        n: locationPage.stations.length,
+    ? buildLazySnapshotEtagSeed({
+        kind: 'location',
+        epoch: locationPage.generatedAt,
+        ids: [locationPage.locationSlug],
+        extra: {n: locationPage.stations.length},
       })
     : undefined,
 );

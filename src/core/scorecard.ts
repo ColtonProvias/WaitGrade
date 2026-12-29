@@ -1,4 +1,4 @@
-import {baseGradeKey} from '../design-system/tokens.js';
+import {baseGradeKey} from './grade-labels.js';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from './civic.js';
 import {slugifyCity} from './config-types.js';
 import {SITE_ORIGIN} from './constants.js';

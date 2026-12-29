@@ -2,12 +2,11 @@ import type {APIRoute} from 'astro';
 import {renderChangelogAtomXml} from '../core/changelog-atom.js';
 import {SITE_ORIGIN} from '../core/constants.js';
 import {
-  cachedEdgeResponse,
-  corsPreflightResponse,
   loadEdgeAgencies,
   loadEdgeChangelog,
   logEdgeEvent,
 } from '../data/edge.js';
+import {cachedEdgeResponse, corsPreflightResponse} from '../http/edge-http.js';
 
 /** Marks the Atom 1.0 changelog feed endpoint as dynamic Worker SSR. */
 export const prerender = false;

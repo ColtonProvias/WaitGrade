@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {buildStationBoardCsv, triggerFileDownload} from '../core/export.js';
+import {buildStationBoardCsv} from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import {computeReachableFeeds, scoreStationSearch} from '../core/search.js';
 import {
   compareGradePairs,

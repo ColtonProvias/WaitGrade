@@ -1,15 +1,17 @@
 import type {APIRoute} from 'astro';
 import {parseOdApiParams} from '../../../../../../core/api-param-schemas.js';
 import {
-  buildLazySnapshotEtagSeed,
-  cachedJsonResponse,
-  corsPreflightResponse,
   hasEdgeSnapshotMeta,
   logEdgeEvent,
   pickTierFromTrip,
   resolveEdgeSnapshotEpoch,
   resolveOrEvaluateRawOdEdge,
 } from '../../../../../../data/edge.js';
+import {
+  buildLazySnapshotEtagSeed,
+  cachedJsonResponse,
+  corsPreflightResponse,
+} from '../../../../../../http/edge-http.js';
 
 /** Marks the agency OD alias API endpoint as dynamic Worker SSR. */
 export const prerender = false;

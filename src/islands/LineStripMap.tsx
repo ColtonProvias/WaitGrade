@@ -5,7 +5,8 @@ import {useMemo, useState} from 'preact/hooks';
 import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {canonicalStationHref} from '../core/entity-links.js';
-import {buildLineStopsCsv, triggerFileDownload} from '../core/export.js';
+import {buildLineStopsCsv} from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import {
   type LineViewFilter,
   selectVisibleLineStops,

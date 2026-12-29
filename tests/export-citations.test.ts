@@ -4,8 +4,8 @@ import {
   escapeMarkdownAlt,
   escapeMarkdownUrl,
   formatGradeFilenamePart,
-  triggerFileDownload,
 } from '../src/core/export.js';
+import {triggerFileDownload} from '../src/islands/file-download.js';
 
 afterEach(() => {
   vi.useRealTimers();

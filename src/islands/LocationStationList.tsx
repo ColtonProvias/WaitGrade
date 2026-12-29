@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
 import {slugifyCity} from '../core/config-types.js';
-import {buildStationDirectoryCsv, triggerFileDownload} from '../core/export.js';
+import {buildStationDirectoryCsv} from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import {normalizeSearchText, scoreStationSearch} from '../core/search.js';
 import type {SiteIndex} from '../core/types.js';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';

@@ -140,6 +140,7 @@ impl Ord for ModeCode {
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum SourceKind {
     #[default]
@@ -181,6 +182,7 @@ impl DefaultServiceClass {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceDates {
     pub weekday: String,
@@ -189,6 +191,7 @@ pub struct ServiceDates {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct HeadwayMetrics {
     pub count_raw: usize,
@@ -198,6 +201,7 @@ pub struct HeadwayMetrics {
     pub m_min: f64,
     pub h_eff: Option<f64>,
     #[serde(rename = "sumSqMin2")]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub sum_sq_min2: Option<i64>,
     pub grade: GradeLetter,
     pub display_grade: DisplayGrade,
@@ -220,6 +224,7 @@ pub struct Itinerary {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct OdDayEvaluation {
     pub count_raw: usize,
@@ -229,6 +234,7 @@ pub struct OdDayEvaluation {
     pub m_min: f64,
     pub h_eff: Option<f64>,
     #[serde(rename = "sumSqMin2")]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub sum_sq_min2: Option<i64>,
     pub grade: GradeLetter,
     pub display_grade: DisplayGrade,
@@ -281,6 +287,7 @@ impl OdDayEvaluation {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct OdSummary {
     pub weekday_grade: DisplayGrade,
@@ -303,6 +310,7 @@ pub struct OdSummary {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TimeWindowMetrics {
     pub h_eff: Option<f64>,
@@ -321,6 +329,7 @@ impl Default for TimeWindowMetrics {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct WeekdayPeriodBreakdown {
     pub am_peak: TimeWindowMetrics,
@@ -331,29 +340,35 @@ pub struct WeekdayPeriodBreakdown {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceTierEvaluation {
     pub slug: String,
     pub name: String,
     pub tagline: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub badge_note: Option<String>,
     pub summary: OdSummary,
     pub weekday: OdDayEvaluation,
     pub saturday: OdDayEvaluation,
     pub sunday: OdDayEvaluation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub weekday_periods: Option<WeekdayPeriodBreakdown>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TripComparison {
     pub label: String,
     pub meta: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub trip_slug: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub dur_min: Option<f64>,
     pub wd_grade: DisplayGrade,
     pub we_grade: DisplayGrade,
@@ -369,6 +384,7 @@ pub use crate::transfer_types::{
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TripSnapshot {
     pub origin_code: String,
@@ -390,12 +406,16 @@ pub struct TripSnapshot {
     pub dates: ServiceDates,
     pub source: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub source_kind: SourceKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub feed_ids: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub comparisons: Option<Vec<TripComparison>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub transfer_summary: Option<TransferSummary>,
 }
 

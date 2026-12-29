@@ -1911,7 +1911,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
   });
 
   it('applies snapshot-hashed ETag 304, s-maxage=86400, and 404/503 no-store semantics for SSR /trip/* and /station/*', async () => {
-    const {applySnapshotPageHeaders} = await import('../src/data/edge-http.js');
+    const {applySnapshotPageHeaders} = await import('../src/http/edge-http.js');
 
     const okRes = {status: 200, headers: new Headers()};
     const seed = JSON.stringify({

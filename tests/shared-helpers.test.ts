@@ -42,7 +42,7 @@ import {
   missingBadgeResponse,
   unavailableBadgeResponse,
   uncachedJsonResponse,
-} from '../src/data/edge-http.js';
+} from '../src/http/edge-http.js';
 import {resolveStationInIndex} from '../src/data/edge-aliases.js';
 import {
   filterStationSnapshotByService,

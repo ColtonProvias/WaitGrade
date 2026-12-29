@@ -1,16 +1,20 @@
 import type {APIRoute} from 'astro';
+import {parseTripApiParams} from '../../../../core/api-param-schemas.js';
+import {
+  hasEdgeSnapshotMeta,
+  logEdgeEvent,
+  pickTierFromTrip,
+  resolveEdgeSnapshotEpoch,
+  resolveOrEvaluateTripEdge,
+} from '../../../../data/edge.js';
 import {
   buildLazySnapshotEtagSeed,
   cachedSvgResponse,
   corsPreflightResponse,
-  hasEdgeSnapshotMeta,
-  logEdgeEvent,
+  invalidBadgeResponse,
   missingBadgeResponse,
-  pickTierFromTrip,
-  resolveEdgeSnapshotEpoch,
-  resolveOrEvaluateTripEdge,
   unavailableBadgeResponse,
-} from '../../../../data/edge.js';
+} from '../../../../http/edge-http.js';
 import {
   parseBadgeQuery,
   renderBadgeSvg,
@@ -24,8 +28,15 @@ export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
 /** Renders an edge-cached WaitGrade SVG badge for a station-to-station trip pair. */
 export const GET: APIRoute = async ({request, params, url}) => {
-  const originSlug = (params.originSlug ?? '').trim().toLowerCase();
-  const destSlug = (params.destSlug ?? '').trim().toLowerCase();
+  const parsed = parseTripApiParams(
+    params.originSlug,
+    params.destSlug,
+    url.searchParams.get('service'),
+  );
+  if (!parsed.ok) {
+    return invalidBadgeResponse(request, url);
+  }
+  const {originSlug, destSlug, service} = parsed;
   const trip = await resolveOrEvaluateTripEdge(request, originSlug, destSlug);
   if (!trip) {
     if (!(await hasEdgeSnapshotMeta(request))) {
@@ -34,7 +45,6 @@ export const GET: APIRoute = async ({request, params, url}) => {
     return missingBadgeResponse(request, url);
   }
 
-  const service = url.searchParams.get('service');
   const tier = service ? pickTierFromTrip(trip, service) : trip.combined;
   if (!tier) {
     return missingBadgeResponse(request, url);
@@ -56,7 +66,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
   logEdgeEvent('badge_trip', {
     originSlug,
     destSlug,
-    service: service ?? 'combined',
+    service: service || 'combined',
   });
   return cachedSvgResponse(request, svg, 200, etagSeed);
 };

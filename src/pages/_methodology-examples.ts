@@ -7,9 +7,9 @@ import {
 } from '../design-system/grade-tile.js';
 import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {transitFirstLast} from '../design-system/tokens.js';
-import {TIER_ORDER, TIER_THRESHOLDS} from './tiers.js';
-import type {TripSnapshot} from './types.js';
-import {formatCutoff, formatDuration, formatMinutes} from './units.js';
+import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
+import type {TripSnapshot} from '../core/types.js';
+import {formatCutoff, formatDuration, formatMinutes} from '../core/units.js';
 
 /** Formats positive minutes as SI duration (`18 hr`, `17 hr 30 min`); returns `'—'` for `0`. */
 export function fmtHm(mins: number): string {

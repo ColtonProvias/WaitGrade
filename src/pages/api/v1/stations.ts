@@ -9,12 +9,14 @@ import {
 } from '../../../core/stations-search.js';
 import type {ClientSiteIndex, ClientSiteStation} from '../../../core/types.js';
 import {
-  cachedJsonResponse,
-  corsPreflightResponse,
   loadEdgeClientIndex,
   loadEdgeRegionSearch,
   logEdgeEvent,
 } from '../../../data/edge.js';
+import {
+  cachedJsonResponse,
+  corsPreflightResponse,
+} from '../../../http/edge-http.js';
 import {
   getIndexedStations,
   loadMergedStationPool,

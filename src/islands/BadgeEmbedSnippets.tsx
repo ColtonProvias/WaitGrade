@@ -1,10 +1,7 @@
 import {useMemo} from 'preact/hooks';
 import {SITE_ORIGIN} from '../core/constants.js';
-import {
-  escapeHtmlAttr,
-  formatGradeFilenamePart,
-  triggerFileDownload,
-} from '../core/export.js';
+import {escapeHtmlAttr, formatGradeFilenamePart} from '../core/export.js';
+import {triggerFileDownload} from './file-download.js';
 import type {
   BadgeLockup,
   BadgeSize,
