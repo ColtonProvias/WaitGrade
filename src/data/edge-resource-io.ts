@@ -72,7 +72,7 @@ export function createSingletonLoader<T>(
     if (cached && cached.expiresAt > now) {
       return cached;
     }
-    const loadGen = generation;
+    const loadGeneration = generation;
     const value = validateJson<T>(
       path,
       await loadEdgeJson<unknown>(request, path),
@@ -83,7 +83,7 @@ export function createSingletonLoader<T>(
     }
     const loadedAt = Date.now();
     const entry = {value, expiresAt: loadedAt + ISOLATE_TTL_MS, loadedAt};
-    if (loadGen === generation) {
+    if (loadGeneration === generation) {
       opts?.onLoad?.(value);
       cached = entry;
     }
@@ -148,7 +148,7 @@ export function createKeyedLoader<T>(opts: {
       }
       return hit.value;
     }
-    const loadGen = generation;
+    const loadGeneration = generation;
     const path = opts.pathForKey(key);
     const value = validateJson<T>(
       path,
@@ -158,7 +158,7 @@ export function createKeyedLoader<T>(opts: {
     if (!value) {
       return null;
     }
-    if (loadGen === generation) {
+    if (loadGeneration === generation) {
       touch(key, value);
     }
     return value;

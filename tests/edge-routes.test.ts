@@ -2127,7 +2127,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     }
   });
 
-  it('isolate-caches geo index and regional stops in edge-storage with concurrent dedup and safe slugs', async () => {
+  it('isolate-caches geo index and regional stops in edge-storage with independent concurrent reads and safe slugs', async () => {
     const actualStorage = await vi.importActual<typeof edgeStorageModule>(
       '../src/data/edge-storage.js',
     );
@@ -2174,7 +2174,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(g1?.specVersion).toBe('0.4');
       expect(g2?.specVersion).toBe('0.4');
       expect(await actualStorage.loadEdgeGeoIndex(req)).not.toBeNull();
-      expect(calls.filter((k) => k === 'v1/geo/index.json')).toHaveLength(1);
+      expect(calls.filter((k) => k === 'v1/geo/index.json')).toHaveLength(2);
 
       expect(
         await actualStorage.loadEdgeGeoRegionStops(req, '../secret'),
@@ -2187,7 +2187,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(s2?.region).toBe('bay-area');
       expect(
         calls.filter((k) => k === 'v1/geo/bay-area.stops.json'),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
 
       const robots = readFileSync(
         join(process.cwd(), 'public', 'robots.txt'),

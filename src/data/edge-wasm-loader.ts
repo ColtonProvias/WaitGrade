@@ -166,15 +166,16 @@ async function loadWasmKeyedAssetAfterGate(opts: {
   if (opts.isResident() && (opts.expiry.get(opts.key) ?? 0) > Date.now()) {
     return true;
   }
-  const loadGen = wasmCacheGeneration;
+  const loadGeneration = wasmCacheGeneration;
   try {
     const bytes = await loadEdgeBytes(opts.request, opts.relPath);
     if (!bytes) {
       return false;
     }
-    if (loadGen !== wasmCacheGeneration) {
+    if (loadGeneration !== wasmCacheGeneration) {
       return false;
     }
+    // Skip redundant WASM decode if a concurrent same-generation request already loaded it.
     if (opts.isResident() && (opts.expiry.get(opts.key) ?? 0) > Date.now()) {
       return true;
     }
@@ -303,15 +304,16 @@ export async function ensureWasmTransferGraphLoaded(
   if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > Date.now()) {
     return true;
   }
-  const loadGen = wasmCacheGeneration;
+  const loadGeneration = wasmCacheGeneration;
   try {
     const bytes = await loadEdgeBytes(request, 'transfers.capnp.bin');
     if (!bytes) {
       return false;
     }
-    if (loadGen !== wasmCacheGeneration) {
+    if (loadGeneration !== wasmCacheGeneration) {
       return false;
     }
+    // Skip redundant WASM decode if a concurrent same-generation request already loaded it.
     if (evaluator.hasTransferGraph() && wasmTransferGraphExpiry > Date.now()) {
       return true;
     }
