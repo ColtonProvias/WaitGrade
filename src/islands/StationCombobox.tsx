@@ -80,10 +80,10 @@ export function formatStationComboboxLocation(
   const lowerLoc = trimmedLoc.toLowerCase();
   const lowerCity = cityLabel.toLowerCase();
   if (lowerLoc.startsWith(lowerCity)) {
-    const nextChar = trimmedLoc[cityLabel.length];
+    const nextChar = trimmedLoc[lowerCity.length];
     if (nextChar === undefined || /[\s,·]/.test(nextChar)) {
       detailLoc = trimmedLoc
-        .slice(cityLabel.length)
+        .slice(lowerCity.length)
         .replace(/^\s*[·,]\s*/, '')
         .trim();
     }
