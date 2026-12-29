@@ -3,7 +3,7 @@
  * @fileoverview Behavior tests for the TripMathDialog island.
  */
 
-import {cleanup, render, screen} from '@testing-library/preact';
+import {cleanup, fireEvent, render, screen} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {explainTripGrade} from '../src/core/grade-explain.js';
@@ -12,7 +12,11 @@ import {VISUAL_TRIPS} from './visual/fixtures.js';
 
 const TRIP = VISUAL_TRIPS['ussfo-embr__ussfo-daly'];
 
-function renderDialog(open: boolean, onClose = vi.fn()) {
+function renderDialog(
+  open: boolean,
+  onClose = vi.fn(),
+  triggerRef?: {readonly current: HTMLButtonElement | null},
+) {
   const view = render(
     <TripMathDialog
       open={open}
@@ -22,6 +26,7 @@ function renderDialog(open: boolean, onClose = vi.fn()) {
       trip={TRIP}
       activeTier={TRIP.combined}
       explanation={explainTripGrade(TRIP, TRIP.combined, 'weekday')}
+      triggerRef={triggerRef}
     />,
   );
   return {...view, onClose};
@@ -52,21 +57,42 @@ describe('TripMathDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('closes when open becomes false', () => {
-    const {rerender, onClose} = renderDialog(true);
-    rerender(
-      <TripMathDialog
-        open={false}
-        onClose={onClose}
-        day="weekday"
-        onChangeDay={vi.fn()}
-        trip={TRIP}
-        activeTier={TRIP.combined}
-        explanation={explainTripGrade(TRIP, TRIP.combined, 'weekday')}
-      />,
-    );
-    expect(
-      screen.getByRole('dialog', {hidden: true}).hasAttribute('open'),
-    ).toBe(false);
+  it('prevents default cancel and calls onClose on Escape', () => {
+    const {onClose} = renderDialog(true);
+    const dialog = screen.getByRole('dialog');
+    const cancelEvent = new Event('cancel', {cancelable: true});
+    fireEvent(dialog, cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when open becomes false and restores focus to triggerRef', () => {
+    const triggerBtn = document.createElement('button');
+    triggerBtn.textContent = 'Open grade math';
+    document.body.appendChild(triggerBtn);
+    const triggerRef = {current: triggerBtn};
+    const focusSpy = vi.spyOn(triggerBtn, 'focus');
+
+    try {
+      const {rerender, onClose} = renderDialog(true, vi.fn(), triggerRef);
+      rerender(
+        <TripMathDialog
+          open={false}
+          onClose={onClose}
+          day="weekday"
+          onChangeDay={vi.fn()}
+          trip={TRIP}
+          activeTier={TRIP.combined}
+          explanation={explainTripGrade(TRIP, TRIP.combined, 'weekday')}
+          triggerRef={triggerRef}
+        />,
+      );
+      expect(
+        screen.getByRole('dialog', {hidden: true}).hasAttribute('open'),
+      ).toBe(false);
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      triggerBtn.remove();
+    }
   });
 });

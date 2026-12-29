@@ -2,8 +2,8 @@ const W_PATH_D = 'M6.2 7.5L9.8 18L14 9.5L18.2 18L21.8 7.5';
 
 function renderGlyphPrimitives(fg: string, datum: string): string {
   return (
-    `<path d="${W_PATH_D}" stroke="${fg}" stroke-width="2.75" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>` +
-    `<rect x="5.5" y="20.8" width="17" height="2.4" rx="0.5" fill="${datum}"/>`
+    `<path class="wg-logo-w" d="${W_PATH_D}" stroke="${fg}" stroke-width="2.75" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>` +
+    `<rect class="wg-logo-datum" x="5.5" y="20.8" width="17" height="2.4" rx="0.5" fill="${datum}"/>`
   );
 }
 

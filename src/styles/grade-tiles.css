@@ -414,3 +414,38 @@
     min-width: 44px;
   }
 }
+
+@media (forced-colors: active) {
+  .grade-tile {
+    border: 1px solid CanvasText;
+  }
+
+  .grade-tile[data-grade='none'],
+  .scale-tile[data-grade='none'] {
+    border: 1px dashed CanvasText;
+  }
+
+  .grade-tile-underline {
+    background: none;
+    border-bottom: 2.5px solid CanvasText;
+    box-sizing: border-box;
+  }
+
+  .grade-tile--20 .grade-tile-underline {
+    border-bottom-width: 2px;
+  }
+
+  .grade-tile--30 .grade-tile-underline,
+  .grade-tile--32 .grade-tile-underline {
+    border-bottom-width: 3px;
+  }
+
+  .grade-tile--44 .grade-tile-underline {
+    border-bottom-width: 4px;
+  }
+
+  .grade-tile--56 .grade-tile-underline,
+  .grade-tile--64 .grade-tile-underline {
+    border-bottom-width: 5px;
+  }
+}

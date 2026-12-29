@@ -330,80 +330,123 @@
 }
 
 @media print {
-  @page {
+  @page trip-brief {
     margin: 5mm;
     size: letter;
   }
 
-  html,
-  body {
+  html:has(.page-trip) {
+    display: block;
+    height: auto;
+    min-height: 0;
+  }
+
+  .page-trip {
     display: block;
     font-size: 8.5px;
     height: auto;
     line-height: 1.18;
     min-height: 0;
+    page: trip-brief;
   }
 
-  body .calm-nav,
-  body .crumb,
-  body .no-print,
-  body .site-footer,
-  body .trip-lookup-bar-band,
-  body .share-drawer,
-  body .trip-tiers-block,
-  body .trip-day-switch,
-  body .sim-preset-controls,
-  body .sim-actions-bar,
-  body .planner-target-chevron,
-  body .trip-periods-details,
-  body .trip-compare-block,
-  body .trip-footer-links,
-  body .trip-quick-actions {
+  .page-trip .calm-nav,
+  .page-trip .crumb,
+  .page-trip .no-print,
+  .page-trip .site-footer,
+  .page-trip .trip-lookup-bar-band,
+  .page-trip .share-drawer,
+  .page-trip .trip-tiers-block,
+  .page-trip .trip-day-switch,
+  .page-trip .sim-preset-controls,
+  .page-trip .sim-actions-bar,
+  .page-trip .planner-target-chevron,
+  .page-trip .trip-periods-details,
+  .page-trip .trip-compare-block,
+  .page-trip .trip-footer-links,
+  .page-trip .trip-quick-actions {
     display: none;
   }
 
-  body .trip-answer-card {
+  .page-trip .trip-answer-card {
     break-inside: auto;
   }
 
-  body .trip-body-wrap,
-  body .trip-content-wrap,
-  body .trip-answer-card,
-  body .trip-hero-card,
-  body .wg-panel,
-  body .wg-card,
-  body .sim-stage,
-  body .planner-target-details {
+  .page-trip .trip-body-wrap,
+  .page-trip .trip-content-wrap,
+  .page-trip .trip-answer-card,
+  .page-trip .trip-hero-card,
+  .page-trip .wg-panel,
+  .page-trip .wg-card,
+  .page-trip .sim-stage,
+  .page-trip .planner-target-details {
     padding: 3px 6px;
   }
 
-  body .trip-header {
+  .page-trip .trip-header {
     margin-bottom: 2px;
   }
 
-  body .trip-lifestyle-block,
-  body .trip-explain-block,
-  body .trip-sched-section,
-  body .trip-journey-block,
-  body .sim-stage {
+  .page-trip .trip-lifestyle-block,
+  .page-trip .trip-explain-block,
+  .page-trip .trip-sched-section,
+  .page-trip .trip-journey-block,
+  .page-trip .sim-stage {
     gap: 2px;
     margin-top: 2px;
     padding-top: 2px;
   }
 
-  body .has-active-sim .trip-improvement-cue,
-  body .has-active-sim .trip-sched-section {
+  .page-trip .has-active-sim .trip-improvement-cue,
+  .page-trip .has-active-sim .trip-sched-section {
     display: none;
   }
 
-  body .trip-lifestyle-card {
+  .page-trip .trip-lifestyle-card {
     gap: 1px;
     padding: 3px 5px;
   }
 
-  body .trip-chart-svg,
-  body .headway-scale-svg {
+  .page-trip .trip-chart-svg,
+  .page-trip .headway-scale-svg {
     max-height: 80px;
+  }
+
+  .print-brief-footer {
+    border-top: 1px solid #374151;
+    break-inside: avoid;
+    color: #111827;
+    margin-top: 6px;
+    padding-top: 4px;
+  }
+
+  .print-brief-footer-title {
+    color: #111827;
+    font-size: 0.625rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-bottom: 2px;
+    text-transform: uppercase;
+  }
+
+  .print-brief-footer-body {
+    color: #374151;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    margin: 0 0 3px;
+  }
+
+  .print-brief-footer-key {
+    color: #111827;
+    font-size: 0.625rem;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  .print-brief-footer-disclaimer {
+    color: #4b5563;
+    font-size: 0.5625rem;
+    line-height: 1.25;
   }
 }
 
