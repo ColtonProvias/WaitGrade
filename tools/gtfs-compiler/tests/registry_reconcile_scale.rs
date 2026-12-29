@@ -42,6 +42,7 @@ fn make_station(
         region: Some(region.clone()),
         lat: coords.map(|(la, _)| la),
         lon: coords.map(|(_, lo)| lo),
+        merged_into: None,
     }
 }
 

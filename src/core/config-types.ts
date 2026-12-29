@@ -298,21 +298,6 @@ export interface TransferOverrideConfig {
   blocked?: boolean;
 }
 
-/** Namespaced lookup alias attached to a canonical transit entity. */
-export interface RegistryAliasConfig {
-  namespace: string;
-  value: string;
-}
-
-/** Human-authored canonical metro or agency identity exported from CUE config. */
-export interface RegistryEntityConfig {
-  id: string;
-  kind: 'metro' | 'agency';
-  name: string;
-  region?: RegionId;
-  aliases: RegistryAliasConfig[];
-}
-
 /** Combined validated configuration exported from `config/export.cue`. */
 export interface LoadedDataConfig {
   targetDate: string;
@@ -323,8 +308,6 @@ export interface LoadedDataConfig {
   regions: RegionDataConfig[];
   curated: CuratedDataConfig[];
   transfers?: TransferOverrideConfig[];
-  registryMetros?: RegistryEntityConfig[];
-  registryAgencies?: RegistryEntityConfig[];
 }
 
 const NON_NFD_LATIN: Record<string, string> = {

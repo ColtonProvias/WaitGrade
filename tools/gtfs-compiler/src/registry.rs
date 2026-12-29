@@ -45,6 +45,7 @@ pub struct RegistryRecord {
     pub region: Option<RegionId>,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
+    pub merged_into: Option<String>,
 }
 
 /// Inputs for resolving or minting an auto-indexed GTFS station in [`EntityRegistry`].
@@ -103,6 +104,7 @@ impl EntityRegistry {
                 region,
                 lat: entry.lat,
                 lon: entry.lon,
+                merged_into: entry.merged_into,
             };
             reg.insert_loaded_record(rec, label, false)?;
         }
@@ -112,8 +114,8 @@ impl EntityRegistry {
         Ok((decoded.schema_version, reg))
     }
 
-    /// Loads metros & agencies from CUE `LoadedDataConfig` and lines & stations from
-    /// an optional Cap'n Proto `registry_bin` file (treated as empty if absent).
+    /// Loads all five entity kinds from an optional Cap'n Proto `registry_bin` file
+    /// (plus any legacy CUE `registry_metros`/`registry_agencies` entries not yet present).
     ///
     /// Returns `(combined_registry, optional_baseline_bin)` where `optional_baseline_bin`
     /// captures the exact baseline loaded from `registry_bin` for monotonicity checks.
@@ -122,34 +124,22 @@ impl EntityRegistry {
         registry_bin: Option<&Path>,
     ) -> Result<(Self, Option<Self>), String> {
         let mut reg = Self::new();
-        reg.load_config_entries(&config.registry_metros, EntityKind::Metro, "registryMetros")?;
-        reg.load_config_entries(
-            &config.registry_agencies,
-            EntityKind::Agency,
-            "registryAgencies",
-        )?;
-
         let baseline_bin = match registry_bin {
             Some(path) if path.is_file() => {
                 let (_, loaded) = Self::load_capnp_file(path)?;
                 for rec in loaded.records.values() {
-                    if !matches!(
-                        rec.kind,
-                        EntityKind::Line | EntityKind::Station | EntityKind::Location
-                    ) {
-                        return Err(format!(
-                            "{}: unexpected {:?} record {} (binary registry only owns lines, stations, and locations)",
-                            path.display(),
-                            rec.kind,
-                            rec.id
-                        ));
-                    }
                     reg.insert_loaded_record(rec.clone(), &path.display().to_string(), false)?;
                 }
                 Some(loaded)
             }
             _ => None,
         };
+        reg.load_config_entries(&config.registry_metros, EntityKind::Metro, "registryMetros")?;
+        reg.load_config_entries(
+            &config.registry_agencies,
+            EntityKind::Agency,
+            "registryAgencies",
+        )?;
         reg.station_spatial_index
             .bulk_load_from_records(reg.records.values());
         reg.validate()?;
@@ -169,6 +159,9 @@ impl EntityRegistry {
                     item.id, item.kind, expected_kind
                 ));
             }
+            if self.records.contains_key(&item.id) {
+                continue;
+            }
             let rec = RegistryRecord {
                 id: item.id.clone(),
                 kind: item.kind,
@@ -177,6 +170,7 @@ impl EntityRegistry {
                 region: item.region.clone(),
                 lat: item.lat,
                 lon: item.lon,
+                merged_into: None,
             };
             self.insert_loaded_record(rec, label, false)?;
         }
@@ -278,17 +272,11 @@ impl EntityRegistry {
         Ok(())
     }
 
-    /// Serializes compiler-owned line, station, and location entries deterministically as Cap'n Proto bytes.
+    /// Serializes all five entity kinds deterministically as Cap'n Proto bytes.
     pub fn to_capnp_bytes(&self) -> Result<Vec<u8>, String> {
         let entries: Vec<RegistryEntryRecord> = self
             .records
             .values()
-            .filter(|r| {
-                matches!(
-                    r.kind,
-                    EntityKind::Line | EntityKind::Station | EntityKind::Location
-                )
-            })
             .map(|r| RegistryEntryRecord {
                 id: r.id.clone(),
                 kind: r.kind,
@@ -296,6 +284,7 @@ impl EntityRegistry {
                 region: r.region.as_ref().map(|reg| reg.as_str().to_string()),
                 lat: r.lat,
                 lon: r.lon,
+                merged_into: r.merged_into.clone(),
                 aliases: r.aliases.clone(),
             })
             .collect();
@@ -394,6 +383,7 @@ impl EntityRegistry {
             region,
             lat,
             lon,
+            merged_into: None,
         };
         if kind == EntityKind::Station {
             self.station_norm_names

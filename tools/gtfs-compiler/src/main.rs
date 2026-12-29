@@ -70,6 +70,7 @@ fn ns_label(ns: AliasNamespace) -> &'static str {
         AliasNamespace::OperatorCode => "operator_code",
         AliasNamespace::NameSlug => "name_slug",
         AliasNamespace::DisplayName => "display_name",
+        AliasNamespace::WofId => "wof_id",
     }
 }
 

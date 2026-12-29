@@ -438,10 +438,13 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
     let (schema_ver, reg) = EntityRegistry::load_capnp_file(&reg_bin).expect("reload TTC registry");
     assert_eq!(schema_ver, REGISTRY_SCHEMA_VERSION);
     let counts = reg.counts();
-    assert_eq!(counts.metros, 0, "binary registry must not contain metros");
     assert_eq!(
-        counts.agencies, 0,
-        "binary registry must not contain agencies"
+        counts.metros, 1,
+        "unified binary registry must persist metro records"
+    );
+    assert_eq!(
+        counts.agencies, 1,
+        "unified binary registry must persist agency records"
     );
     assert_eq!(
         counts.stations, 3,

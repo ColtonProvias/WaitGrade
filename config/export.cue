@@ -28,18 +28,6 @@ _curatedList: [for k in _curatedKeys {allCurated[k]}]
 
 _transfers: allTransfers
 
-_registryMetroList: list.Sort([for _, m in allRegistryMetros {m}], {
-	x:    schema.#MetroRegistryEntry
-	y:    schema.#MetroRegistryEntry
-	less: x.id < y.id
-})
-
-_registryAgencyList: list.Sort([for _, a in allRegistryAgencies {a}], {
-	x:    schema.#AgencyRegistryEntry
-	y:    schema.#AgencyRegistryEntry
-	less: x.id < y.id
-})
-
 exportedConfig: {
 	targetDate:            _targetDate
 	regionMeta:            _regionMeta
@@ -49,6 +37,4 @@ exportedConfig: {
 	regions:               _regionList
 	curated:               _curatedList
 	transfers:             _transfers
-	registryMetros:        _registryMetroList
-	registryAgencies:      _registryAgencyList
 }

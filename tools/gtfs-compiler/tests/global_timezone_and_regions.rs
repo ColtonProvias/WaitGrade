@@ -140,15 +140,6 @@ fn global_gtfs_timezone_priority_and_open_region_country_validation() {
              }\n",
         )
         .expect("write eu_probe.cue");
-        fs::write(
-            cue_tmp.join("config/registry/eu_probe.cue"),
-            "package registry\nmetros: {\n\
-               \"london\": {id: \"0123456789abcdefghjkmnpq01\", kind: \"metro\", name: \"London\", region: \"london\", aliases: [{namespace: \"legacy_slug\", value: \"london\"}]}\n\
-               \"paris\":  {id: \"0123456789abcdefghjkmnpq02\", kind: \"metro\", name: \"Paris\", region: \"paris\", aliases: [{namespace: \"legacy_slug\", value: \"paris\"}]}\n\
-               \"berlin\": {id: \"0123456789abcdefghjkmnpq03\", kind: \"metro\", name: \"Berlin\", region: \"berlin\", aliases: [{namespace: \"legacy_slug\", value: \"berlin\"}]}\n\
-             }\n",
-        )
-        .expect("write registry eu_probe.cue");
 
         let ok = Command::new(&cue_bin)
             .args(["vet", "-c", "./config/..."])

@@ -32,7 +32,7 @@ describe('synthetic GTFS data generator', () => {
     expect(first.readUInt32LE(0)).toBe(0x04034b50);
   });
 
-  it('produces exported config matching CUE schema with canonical registry IDs', () => {
+  it('produces exported config matching CUE schema without legacy registry fields', () => {
     const cfg = buildSyntheticExportedConfig(SYNTHETIC_TARGET_DATE) as {
       targetDate: string;
       regionMeta: Record<string, unknown>;
@@ -44,8 +44,6 @@ describe('synthetic GTFS data generator', () => {
         featuredTrips: Array<{origin: string; dest: string}>;
       }>;
       transfers: Array<{fromFeed: string; toFeed: string; walkMin: number}>;
-      registryMetros: Array<{id: string}>;
-      registryAgencies: Array<{id: string}>;
     };
 
     expect(cfg.targetDate).toBe(SYNTHETIC_TARGET_DATE);
@@ -58,11 +56,8 @@ describe('synthetic GTFS data generator', () => {
       fromFeed: 'syn-rail',
       toFeed: 'syn-metro',
     });
-
-    const canonicalRe = /^[0-9a-hjkmnp-tv-z]{26}$/;
-    for (const entity of [...cfg.registryMetros, ...cfg.registryAgencies]) {
-      expect(entity.id).toMatch(canonicalRe);
-    }
+    expect('registryMetros' in cfg).toBe(false);
+    expect('registryAgencies' in cfg).toBe(false);
   });
 
   it('includes local, skip-stop express, weekend-only stop, 24/7 metro, and bus-only stop', () => {

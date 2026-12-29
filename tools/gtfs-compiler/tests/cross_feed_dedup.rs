@@ -271,6 +271,7 @@ fn crosswalk_merge_preserves_monotonicity_and_redirects_retired_uuid() {
             region: Some(RegionId::parse("switzerland").unwrap()),
             lat: Some(47.37818),
             lon: Some(8.54021),
+            merged_into: None,
             aliases: vec![
                 EntityAlias {
                     namespace: AliasNamespace::UnlocodeStation,
@@ -291,6 +292,7 @@ fn crosswalk_merge_preserves_monotonicity_and_redirects_retired_uuid() {
             region: Some(RegionId::parse("france").unwrap()),
             lat: Some(47.37817),
             lon: Some(8.54019),
+            merged_into: None,
             aliases: vec![EntityAlias {
                 namespace: AliasNamespace::GtfsStop,
                 value: "fr-sncf:StopArea:OCE85030007".into(),
