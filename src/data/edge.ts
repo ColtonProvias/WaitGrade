@@ -13,8 +13,6 @@ import type {
 } from '../core/types.js';
 import {
   DEFAULT_TRANSFER_UPGRADE_LIMIT,
-  type WasmShardEvaluator,
-  type WasmStationImportanceEntry,
   normalizeStopIdList,
 } from '../core/wasm-evaluator.js';
 import {isValidSlug, logEdgeEvent} from './edge-http.js';
@@ -101,22 +99,8 @@ import {
   ensureWasmTransferGraphsLoaded,
   getWasmEvaluator,
   selectTransferRegionsForFeeds,
+  syncWasmStationImportance,
 } from './edge-wasm-loader.js';
-
-let wasmImportanceSyncedAt = 0;
-
-function syncWasmStationImportance(
-  evaluator: WasmShardEvaluator,
-  importance: Record<string, WasmStationImportanceEntry>,
-  loadedAt: number,
-): void {
-  // Skip memoizing loadedAt === 0 (absent/invalid sidecar fallback).
-  if (loadedAt > 0 && wasmImportanceSyncedAt === loadedAt) {
-    return;
-  }
-  evaluator.setStationImportance(importance);
-  wasmImportanceSyncedAt = loadedAt;
-}
 
 /**
  * Evaluates a station-pair trip lazily on demand using WASM schedule shards
@@ -512,9 +496,12 @@ export async function resolveOrEvaluateRawOdEdge(
 }
 
 /**
- * Selects the requested service tier from a `TripSnapshot` (matching tier slug, tier name,
- * or operator name case-insensitively), returning `trip.combined` for `'combined'`/`'any'`/`'all'`
- * or empty params, and `null` when an explicit service filter matches no tier or operator.
+ * Selects the requested service tier from a `TripSnapshot`, returning `trip.combined`
+ * for empty params or `'combined'`/`'any'`/`'all'`. Prefers an explicit `trip.tiers`
+ * match by slug or name (case-insensitive), falling back to `trip.combined` only for
+ * single-operator, single-feed trips whose operator or feed ID matches the query.
+ * Returns `null` when an explicit filter matches no tier or is ambiguous on a
+ * multi-operator/multi-feed trip.
  */
 export function pickTierFromTrip(
   trip: TripSnapshot,
@@ -530,7 +517,13 @@ export function pickTierFromTrip(
   if (match) {
     return match;
   }
-  if (trip.operators.some((op) => op.toLowerCase() === svc)) {
+  const isSingleOperator =
+    trip.operators.length === 1 && (trip.feedIds?.length ?? 0) <= 1;
+  if (
+    isSingleOperator &&
+    (trip.operators[0].toLowerCase() === svc ||
+      trip.feedIds?.[0]?.toLowerCase() === svc)
+  ) {
     return trip.combined;
   }
   return null;
@@ -562,8 +555,9 @@ export function hasStationService(
 
 /**
  * Picks the headline weekday/weekend grades and operator label for a station hub badge.
- * Prefers operating rows (`wdGrade !== '—'`) ordered via `compareGradePairs`, falling back
- * to the first matching row (`'—'` if absent) and `station.name` when no service operates.
+ * Delegates to {@link pickBestGradeRow}, which prefers weekday-operating rows, falls
+ * back to weekend-only rows, and returns `null` when no service operates—yielding
+ * `'—'`/`'—'` with `station.name`.
  */
 export function pickStationSummaryGrades(
   station: StationHubSnapshot,
@@ -579,13 +573,9 @@ export function pickStationSummaryGrades(
         )
       : station.destinations;
 
-  const best = pickBestGradeRow(rows.filter((r) => r.wdGrade !== '—'));
+  const best = pickBestGradeRow(rows);
   if (!best) {
-    return {
-      wd: rows[0]?.wdGrade ?? '—',
-      we: rows[0]?.weGrade ?? '—',
-      operatorLabel: station.name,
-    };
+    return {wd: '—', we: '—', operatorLabel: station.name};
   }
   return {wd: best.wdGrade, we: best.weGrade, operatorLabel: best.operator};
 }
