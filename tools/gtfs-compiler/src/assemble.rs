@@ -39,17 +39,21 @@ use waitgrade_core::types::{
 mod assemble_agencies;
 
 use self::assemble_agencies::{build_agency_outputs, load_feed_state_map};
+use crate::assemble_regions::{
+    apply_station_overrides, register_regional_crosswalks, resolve_missing_crosswalk_cities,
+    resolve_station_overrides, resolve_trip_endpoint_idx, RegionalRegistryState,
+};
 use crate::assemble_transfers::{
     build_transfer_graph, partition_transfer_graph_by_region, ShardTripCountIndex,
 };
 use crate::calendar::today_utc_iso;
 use crate::config::{
     slugify_station_name, CuratedStationConfig, CuratedTripConfig, FeedDataConfig, FeedStopValue,
-    LoadedDataConfig, PiecewiseDepSpec, RegionId,
+    LoadedDataConfig, PiecewiseDepSpec, RegionId, TripEndpoint,
 };
 use crate::crosswalk_match::{
-    register_single_feed_crosswalks, resolve_crosswalk_across_feeds,
-    verify_featured_station_feed_stops, FeedStopIndex, SingleFeedCrosswalkMaps, StopCityLookup,
+    register_single_feed_crosswalks, verify_featured_station_feed_stops, FeedStopIndex,
+    SingleFeedCrosswalkMaps, StopCityLookup,
 };
 use crate::gtfs::{
     build_schedule_shard_with_options, resolve_route_branding, GtfsFeed, RepresentativeDatesMap,
@@ -1543,106 +1547,19 @@ fn run_compile_staged(
     let mut idx_by_id = HashMap::<String, usize>::new();
     let mut feed_stop_to_slug = HashMap::<String, String>::new();
 
-    let assign_feed_stop =
-        |entry: &mut RegistryEntry,
-         feed_id: &str,
-         incoming: &[String],
-         feed_stop_to_slug: &mut HashMap<String, String>| {
-            let existing = entry.feed_stops.entry(feed_id.to_string()).or_default();
-            for sid in incoming {
-                if !existing.contains(sid) {
-                    existing.push(sid.clone());
-                }
-            }
-            for sid in existing.iter() {
-                feed_stop_to_slug.insert(format!("{feed_id}:{sid}"), entry.slug.clone());
-            }
-        };
-
     // A. Regional crosswalks & featured hubs
-    let mut unmatched_featured = Vec::<String>::new();
-    for reg in &config.regions {
-        for cw in &reg.crosswalks {
-            let code = cw.code.trim().to_ascii_uppercase();
-            let location = match &cw.subtitle {
-                Some(sub) if !sub.is_empty() => format!("{} · {}", cw.city, sub),
-                _ => cw.city.clone(),
-            };
-            let resolved =
-                resolve_crosswalk_across_feeds(cw, &code, &feed_cfg_map, &stop_indices_by_feed);
-            if resolved.resolved_feed_stops.is_empty() {
-                let is_featured = cw.is_featured.unwrap_or(false);
-                if is_featured && !resolved.loaded_feed_ids.is_empty() {
-                    unmatched_featured.push(format!(
-                        "{code} ({}) in [{}]",
-                        cw.name,
-                        resolved.loaded_feed_ids.join(", ")
-                    ));
-                } else if !resolved.loaded_feed_ids.is_empty() {
-                    eprintln!(
-                        "[warn] Skipping unmatched crosswalk {code} ({}): zero stops matched across [{}]",
-                        cw.name,
-                        resolved.loaded_feed_ids.join(", ")
-                    );
-                }
-                continue;
-            }
-
-            let extra_aliases = cw.aliases.as_deref().unwrap_or(&[]);
-            let name_slug = slugify_station_name(&cw.name);
-            let cw_region = cw.region.clone().unwrap_or_else(|| reg.region.clone());
-            let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
-                &code,
-                &cw.name,
-                cw_region.clone(),
-                &resolved.flat_pairs,
-                extra_aliases,
-                Some(&name_slug),
-            );
-            claimed_station_ids.insert(canonical_id.clone());
-
-            let mut entry = RegistryEntry {
-                code: code.clone(),
-                slug: canonical_id.clone(),
-                name: cw.name.clone(),
-                city: cw.city.clone(),
-                city_slug: String::new(),
-                location,
-                region: cw_region,
-                source_kind: SourceKind::Gtfs,
-                services: BTreeSet::new(),
-                modes: BTreeSet::new(),
-                feed_stops: BTreeMap::new(),
-                is_featured: cw.is_featured.unwrap_or(false),
-                destination_count: 0,
-                weekday_trips: 0,
-                weekend_trips: 0,
-                lat: None,
-                lon: None,
-                wd_grade: None,
-                we_grade: None,
-                wd_h_eff: None,
-                we_h_eff: None,
-                aliases: BTreeSet::new(),
-            };
-
-            for (f_id, valid_ids, f_cfg) in resolved.resolved_feed_stops {
-                entry.services.insert(f_cfg.name.clone());
-                entry.modes.insert(f_cfg.mode);
-                assign_feed_stop(&mut entry, &f_id, &valid_ids, &mut feed_stop_to_slug);
-            }
-
-            let idx = registry.len();
-            idx_by_id.insert(canonical_id, idx);
-            registry.push(entry);
-        }
-    }
-    if !unmatched_featured.is_empty() {
-        return Err(format!(
-            "Featured GTFS crosswalk(s) resolved zero feed stops: {}",
-            unmatched_featured.join("; ")
-        ));
-    }
+    let pending_crosswalk_cities = register_regional_crosswalks(
+        config,
+        &feed_cfg_map,
+        &stop_indices_by_feed,
+        &mut RegionalRegistryState {
+            entity_registry: &mut entity_registry,
+            claimed_station_ids: &mut claimed_station_ids,
+            registry: &mut registry,
+            idx_by_id: &mut idx_by_id,
+            feed_stop_to_slug: &mut feed_stop_to_slug,
+        },
+    )?;
 
     // B. Curated stations
     struct CuratedReg<'a> {
@@ -1718,6 +1635,9 @@ fn run_compile_staged(
     }
     let mut city_pts: HashMap<String, Vec<(f64, f64)>> = HashMap::new();
     for entry in &registry[..explicit_station_count] {
+        if entry.city.is_empty() {
+            continue;
+        }
         for (fid, sids) in &entry.feed_stops {
             for sid in sids {
                 if let Some(&pt) = stop_coords.get(&(fid.clone(), sid.clone())) {
@@ -1758,6 +1678,14 @@ fn run_compile_staged(
         city_spatial_index =
             city_spatial_index.with_boundaries(boundaries, config.city_rollup_rules.clone());
     }
+    resolve_missing_crosswalk_cities(
+        &pending_crosswalk_cities,
+        &mut registry,
+        &feed_cfg_map,
+        &stop_coords,
+        &city_spatial_index,
+        config,
+    );
 
     // C. Auto-discover remaining active stops across all feeds (deterministic stop_id order)
     for cfg in &config.feeds {
@@ -1873,6 +1801,8 @@ fn run_compile_staged(
         &mut entity_registry,
         &mut idx_by_id,
     );
+    let station_overrides = resolve_station_overrides(config, &stop_indices_by_feed);
+    apply_station_overrides(&mut registry, &station_overrides);
     let (entity_index_locations, entity_index_location_aliases) =
         crate::location_registry::assign_location_ids_to_stations(
             &mut registry,
@@ -2248,12 +2178,21 @@ fn run_compile_staged(
             key: String,
             trip: Box<TripSnapshot>,
             region: RegionId,
-            comps: Option<Vec<[String; 2]>>,
+            comps: Option<Vec<[TripEndpoint; 2]>>,
         },
         Unknown(String, String),
         Empty(String, String),
     }
 
+    let resolve_endpoint_idx = |ep: &TripEndpoint| {
+        resolve_trip_endpoint_idx(
+            ep,
+            &entity_registry,
+            &idx_by_id,
+            &stop_indices_by_feed,
+            &feed_stop_to_slug,
+        )
+    };
     let resolve_cue_idx = |code: &str| {
         entity_registry
             .lookup(EntityKind::Station, AliasNamespace::UnlocodeStation, code)
@@ -2262,12 +2201,13 @@ fn run_compile_staged(
     let gtfs_trip_outcomes: Vec<TripEvalOutcome> = flat_trip_specs
         .par_iter()
         .map(|&(region, item)| {
-            let origin_code = item.origin();
-            let dest_code = item.dest();
-            let (Some(o_idx), Some(d_idx)) =
-                (resolve_cue_idx(origin_code), resolve_cue_idx(dest_code))
-            else {
-                return TripEvalOutcome::Unknown(origin_code.to_string(), dest_code.to_string());
+            let origin_ep = item.origin();
+            let dest_ep = item.dest();
+            let (Some(o_idx), Some(d_idx)) = (
+                resolve_endpoint_idx(origin_ep),
+                resolve_endpoint_idx(dest_ep),
+            ) else {
+                return TripEvalOutcome::Unknown(origin_ep.to_string(), dest_ep.to_string());
             };
             let orig = &registry[o_idx];
             let dest = &registry[d_idx];
@@ -2348,7 +2288,7 @@ fn run_compile_staged(
 
     let mut trip_snapshots = BTreeMap::<String, TripSnapshot>::new();
     let mut trip_regions = HashMap::<String, RegionId>::new();
-    let mut comparison_specs = BTreeMap::<String, Vec<[String; 2]>>::new();
+    let mut comparison_specs = BTreeMap::<String, Vec<[TripEndpoint; 2]>>::new();
 
     for out in gtfs_trip_outcomes {
         match out {
@@ -2391,7 +2331,14 @@ fn run_compile_staged(
             trip_regions.insert(trip_key.clone(), t_cfg.region.clone());
             if let Some(c) = &t_cfg.comparisons {
                 if !c.is_empty() {
-                    comparison_specs.insert(trip_key, c.clone());
+                    comparison_specs.insert(
+                        trip_key,
+                        c.iter()
+                            .map(|[o, d]| {
+                                [TripEndpoint::Code(o.clone()), TripEndpoint::Code(d.clone())]
+                            })
+                            .collect(),
+                    );
                 }
             }
         }
@@ -2472,8 +2419,9 @@ fn run_compile_staged(
 
     for (trip_key, pairs) in comparison_specs {
         let mut comps = Vec::new();
-        for [o_code, d_code] in &pairs {
-            let (Some(o_idx), Some(d_idx)) = (resolve_cue_idx(o_code), resolve_cue_idx(d_code))
+        for [o_ep, d_ep] in &pairs {
+            let (Some(o_idx), Some(d_idx)) =
+                (resolve_endpoint_idx(o_ep), resolve_endpoint_idx(d_ep))
             else {
                 continue;
             };

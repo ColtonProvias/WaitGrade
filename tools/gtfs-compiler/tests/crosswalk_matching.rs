@@ -23,7 +23,7 @@ use gtfs_compiler::assemble::{
 };
 use gtfs_compiler::config::{
     CoverageSummaryConfig, CrosswalkStationConfig, FeaturedTripObject, FeedDataConfig,
-    FeedStopValue, LoadedDataConfig, RegionDataConfig, RegionId, RegionMetaConfig,
+    FeedStopValue, LoadedDataConfig, RegionDataConfig, RegionId, RegionMetaConfig, TripEndpoint,
 };
 use gtfs_compiler::registry::EntityRegistry;
 
@@ -180,9 +180,10 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         regions: vec![RegionDataConfig {
             region: germany,
             crosswalks,
+            station_overrides: None,
             featured_trips: vec![FeaturedTripObject {
-                origin: "DEBER-HBF".to_string(),
-                dest: "DEMUC-HBF".to_string(),
+                origin: TripEndpoint::Code("DEBER-HBF".to_string()),
+                dest: TripEndpoint::Code("DEMUC-HBF".to_string()),
                 comparisons: None,
             }],
         }],
@@ -197,7 +198,7 @@ fn make_cw(code: &str, name: &str, city: &str, feed_id: &str, sel: &str) -> Cros
     CrosswalkStationConfig {
         code: code.into(),
         name: name.into(),
-        city: city.into(),
+        city: Some(city.into()),
         subtitle: None,
         region: Some(RegionId::parse("germany").unwrap()),
         aliases: None,

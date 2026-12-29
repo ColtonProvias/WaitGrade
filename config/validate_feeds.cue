@@ -26,8 +26,10 @@ _countryFallbackSet: {
 _countryFallbackChecks: {
 	for rId, r in allRegions {
 		for idx, cw in r.crosswalks {
-			if _countryFallbackSet[cw.city] != _|_ {
-				"crosswalk_no_fallback:\(rId):\(idx):\(cw.code)": _|_
+			if cw.city != _|_ {
+				if _countryFallbackSet[cw.city] != _|_ {
+					"crosswalk_no_fallback:\(rId):\(idx):\(cw.code)": _|_
+				}
 			}
 		}
 	}

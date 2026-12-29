@@ -1,135 +1,47 @@
 package regions
 
-regions: "national": {
-	"region": "national"
-	"crosswalks": [
-		{
-			"code":     "USSAC-SAC"
-			"name":     "Sacramento Valley"
-			"city":     "Sacramento, CA"
-			"subtitle": "Capitol Corridor"
-			"aliases": [
-				"sacramento",
-				"sac",
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "SAC"
+regions: national: {
+	crosswalks: []
+	stationOverrides: {
+		amtrak: {
+			MKE: {
+				name:       "Milwaukee Intermodal"
+				isFeatured: true
 			}
-		},
-		{
-			"code":     "USSAN-SAN"
-			"name":     "San Diego Santa Fe"
-			"city":     "San Diego, CA"
-			"subtitle": "Pacific Surfliner"
-			"aliases": [
-				"san-diego",
-				"san",
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "SAN"
+			SAC: {
+				name:       "Sacramento Valley"
+				subtitle:   "Capitol Corridor"
+				isFeatured: true
 			}
-		},
-		{
-			"code": "USMKE-MKE"
-			"name": "Milwaukee Intermodal"
-			"city": "Milwaukee, WI"
-			"aliases": [
-				"milwaukee",
-				"mke",
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "MKE"
+			SAN: {
+				name:       "San Diego Santa Fe"
+				subtitle:   "Pacific Surfliner"
+				isFeatured: true
 			}
-		},
-		{
-			"code": "USSTL-STL"
-			"name": "St. Louis Gateway"
-			"city": "St. Louis, MO"
-			"aliases": [
-				"st-louis",
-				"stl",
-			]
-			"isFeatured": true
-			"feedStops": {
-				"amtrak": "STL"
+			STL: {
+				name:       "St. Louis Gateway"
+				isFeatured: true
 			}
-		},
-	]
-	"featuredTrips": [
-		{
-			"origin": "USNYC-NYP"
-			"dest":   "USPHL-PHL"
-		},
-		{
-			"origin": "USNYC-NYP"
-			"dest":   "USWAS-WAS"
-		},
-		{
-			"origin": "USNYC-NYP"
-			"dest":   "USBOS-BOS"
-		},
-		{
-			"origin": "USPHL-PHL"
-			"dest":   "USNYC-NYP"
-		},
-		{
-			"origin": "USPHL-PHL"
-			"dest":   "USWAS-WAS"
-		},
-		{
-			"origin": "USPHL-PHL"
-			"dest":   "USBOS-BOS"
-		},
-		{
-			"origin": "USWAS-WAS"
-			"dest":   "USPHL-PHL"
-		},
-		{
-			"origin": "USWAS-WAS"
-			"dest":   "USNYC-NYP"
-		},
-		{
-			"origin": "USBOS-BOS"
-			"dest":   "USNYC-NYP"
-		},
-		{
-			"origin": "USBOS-BOS"
-			"dest":   "USPHL-PHL"
-		},
-		{
-			"origin": "USSJC-DIR"
-			"dest":   "USSAC-SAC"
-		},
-		{
-			"origin": "USSAC-SAC"
-			"dest":   "USSJC-DIR"
-		},
-		{
-			"origin": "USSJC-DIR"
-			"dest":   "USLAX-LAX"
-		},
-		{
-			"origin": "USLAX-LAX"
-			"dest":   "USSAN-SAN"
-		},
-		{
-			"origin": "USLAX-LAX"
-			"dest":   "USSJC-DIR"
-		},
-		{
-			"origin": "USSAN-SAN"
-			"dest":   "USLAX-LAX"
-		},
-		{
-			"origin": "USMKE-MKE"
-			"dest":   "USCHI-CUS"
-		},
-		{
-			"origin": "USSTL-STL"
-			"dest":   "USCHI-CUS"
-		},
+		}
+	}
+	featuredTrips: [
+		{origin: "USNYC-NYP", dest: "USPHL-PHL"},
+		{origin: "USNYC-NYP", dest: "USWAS-WAS"},
+		{origin: "USNYC-NYP", dest: "USBOS-BOS"},
+		{origin: "USPHL-PHL", dest: "USNYC-NYP"},
+		{origin: "USPHL-PHL", dest: "USWAS-WAS"},
+		{origin: "USPHL-PHL", dest: "USBOS-BOS"},
+		{origin: "USWAS-WAS", dest: "USPHL-PHL"},
+		{origin: "USWAS-WAS", dest: "USNYC-NYP"},
+		{origin: "USBOS-BOS", dest: "USNYC-NYP"},
+		{origin: "USBOS-BOS", dest: "USPHL-PHL"},
+		{origin: "USSJC-DIR", dest: {feed: "amtrak", stop: "SAC"}},
+		{origin: {feed: "amtrak", stop: "SAC"}, dest: "USSJC-DIR"},
+		{origin: "USSJC-DIR", dest: "USLAX-LAX"},
+		{origin: "USLAX-LAX", dest: {feed: "amtrak", stop: "SAN"}},
+		{origin: "USLAX-LAX", dest: "USSJC-DIR"},
+		{origin: {feed: "amtrak", stop: "SAN"}, dest: "USLAX-LAX"},
+		{origin: {feed: "amtrak", stop: "MKE"}, dest: "USCHI-CUS"},
+		{origin: {feed: "amtrak", stop: "STL"}, dest: "USCHI-CUS"},
 	]
 }

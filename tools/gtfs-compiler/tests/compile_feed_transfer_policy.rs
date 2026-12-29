@@ -143,6 +143,7 @@ fn make_feed_config(
         regions: vec![RegionDataConfig {
             region,
             crosswalks: Vec::new(),
+            station_overrides: None,
             featured_trips: Vec::new(),
         }],
         curated: Vec::new(),

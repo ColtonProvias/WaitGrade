@@ -20,7 +20,7 @@ use waitgrade_core::types::{
 use gtfs_compiler::assemble::{run_compile_with_registry, CompileInput, CompileRegistryOptions};
 use gtfs_compiler::config::{
     CrosswalkStationConfig, FeaturedTripObject, FeedDataConfig, FeedStopValue, LoadedDataConfig,
-    RegionDataConfig, RegionId, RegionMetaConfig,
+    RegionDataConfig, RegionId, RegionMetaConfig, TripEndpoint,
 };
 
 fn make_feed_cfg(id: &str, name: &str) -> FeedDataConfig {
@@ -189,7 +189,7 @@ fn make_crosswalk(code: &str, name: &str, pairs: &[(&str, &str)]) -> CrosswalkSt
     CrosswalkStationConfig {
         code: code.to_string(),
         name: name.to_string(),
-        city: "Testville, US".to_string(),
+        city: Some("Testville, US".to_string()),
         subtitle: None,
         region: Some(RegionId::parse("test-region").unwrap()),
         aliases: None,
@@ -245,9 +245,10 @@ fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
                     &[("feed-a", "a_dest"), ("feed-b", "b_dest")],
                 ),
             ],
+            station_overrides: None,
             featured_trips: vec![FeaturedTripObject {
-                origin: "ORIG".to_string(),
-                dest: "DEST".to_string(),
+                origin: TripEndpoint::Code("ORIG".to_string()),
+                dest: TripEndpoint::Code("DEST".to_string()),
                 comparisons: None,
             }],
         }],

@@ -180,13 +180,25 @@ package schema
 	guaranteed?:    bool
 })
 
-#ComparisonPair: [#StationCode, #StationCode]
+#StationOverride: close({
+	name?:       string & !=""
+	shortName?:  string
+	subtitle?:   string
+	isFeatured?: bool
+})
+
+#TripEndpoint: #StationCode | close({
+	feed: string & !=""
+	stop: #StopSelector
+})
+
+#ComparisonPair: [#TripEndpoint, #TripEndpoint]
 
 #CrosswalkStation: close({
 	code:        #StationCode
 	name:        string & !=""
 	shortName?:  string
-	city:        string & !=""
+	city?:       string & !=""
 	subtitle?:   string
 	region?:     #RegionId
 	aliases?:    [...(string & !="")]
@@ -195,15 +207,16 @@ package schema
 })
 
 #FeaturedTrip: close({
-	origin:       #StationCode
-	dest:         #StationCode
+	origin:       #TripEndpoint
+	dest:         #TripEndpoint
 	comparisons?: [...#ComparisonPair]
 })
 
 #RegionConfig: close({
-	region:        #RegionId
-	crosswalks:    [...#CrosswalkStation]
-	featuredTrips: [...#FeaturedTrip]
+	region:            #RegionId
+	crosswalks:        [...#CrosswalkStation]
+	stationOverrides?: {[string]: {[#StopSelector]: #StationOverride}}
+	featuredTrips:     [...#FeaturedTrip]
 })
 
 #PiecewiseDepSpec: close({

@@ -3,6 +3,7 @@
 
 pub mod assemble;
 mod assemble_output;
+mod assemble_regions;
 mod assemble_transfers;
 pub mod bus_qualification;
 mod bus_stop_names;

@@ -105,6 +105,7 @@ fn test_data_cfg(feed: FeedDataConfig, transfers: Vec<TransferOverrideConfig>) -
         regions: vec![RegionDataConfig {
             region: reg,
             crosswalks: Vec::new(),
+            station_overrides: None,
             featured_trips: Vec::new(),
         }],
         curated: Vec::new(),

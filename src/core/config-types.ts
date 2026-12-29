@@ -164,12 +164,23 @@ export interface FeedDataConfig {
   stopLocodes?: Record<string, string>;
 }
 
+/** Per-stop metadata overrides for single-feed stations inside a region config. */
+export interface StationOverrideConfig {
+  name?: string;
+  shortName?: string;
+  subtitle?: string;
+  isFeatured?: boolean;
+}
+
+/** Canonical station code or direct `{feed, stop}` endpoint reference. */
+export type TripEndpoint = string | {feed: string; stop: string};
+
 /** Intermodal crosswalk or featured station entry exported from CUE config. */
 export interface CrosswalkStationConfig {
   code: string;
   name: string;
   shortName?: string;
-  city: string;
+  city?: string;
   subtitle?: string;
   region?: RegionId;
   aliases?: string[];
@@ -178,17 +189,18 @@ export interface CrosswalkStationConfig {
   feedStops: Record<string, string | string[]>;
 }
 
-/** Featured trip pair definition linking two canonical station codes. */
+/** Featured trip pair definition linking two station endpoints. */
 export interface FeaturedTripConfig {
-  origin: string;
-  dest: string;
-  comparisons?: Array<[string, string]>;
+  origin: TripEndpoint;
+  dest: TripEndpoint;
+  comparisons?: Array<[TripEndpoint, TripEndpoint]>;
 }
 
 /** Regional hub and featured corridor definition exported from CUE config. */
 export interface RegionDataConfig {
   region: RegionId;
   crosswalks: CrosswalkStationConfig[];
+  stationOverrides?: Record<string, Record<string, StationOverrideConfig>>;
   featuredTrips: FeaturedTripConfig[];
 }
 

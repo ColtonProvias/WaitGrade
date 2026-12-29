@@ -318,7 +318,8 @@ pub struct FeedDataConfig {
 pub struct CrosswalkStationConfig {
     pub code: String,
     pub name: String,
-    pub city: String,
+    #[serde(default)]
+    pub city: Option<String>,
     pub subtitle: Option<String>,
     pub region: Option<RegionId>,
     pub aliases: Option<Vec<String>>,
@@ -326,26 +327,57 @@ pub struct CrosswalkStationConfig {
     pub feed_stops: IndexMap<String, FeedStopValue>,
 }
 
+/// Per-stop display and featured overrides for single-feed stations without a crosswalk stub.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StationOverrideConfig {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub short_name: Option<String>,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub is_featured: Option<bool>,
+}
+
+/// Trip or comparison endpoint referencing either a crosswalk code or a `(feed, stop)` selector.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TripEndpoint {
+    Code(String),
+    FeedStop { feed: String, stop: String },
+}
+
+impl std::fmt::Display for TripEndpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Code(code) => f.write_str(code),
+            Self::FeedStop { feed, stop } => write!(f, "{feed}:{stop}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeaturedTripObject {
-    pub origin: String,
-    pub dest: String,
-    pub comparisons: Option<Vec<[String; 2]>>,
+    pub origin: TripEndpoint,
+    pub dest: TripEndpoint,
+    pub comparisons: Option<Vec<[TripEndpoint; 2]>>,
 }
 
 pub type FeaturedTripItem = FeaturedTripObject;
 
 impl FeaturedTripObject {
-    pub fn origin(&self) -> &str {
+    pub fn origin(&self) -> &TripEndpoint {
         &self.origin
     }
 
-    pub fn dest(&self) -> &str {
+    pub fn dest(&self) -> &TripEndpoint {
         &self.dest
     }
 
-    pub fn comparisons(&self) -> Option<&Vec<[String; 2]>> {
+    pub fn comparisons(&self) -> Option<&Vec<[TripEndpoint; 2]>> {
         self.comparisons.as_ref()
     }
 }
@@ -355,6 +387,8 @@ impl FeaturedTripObject {
 pub struct RegionDataConfig {
     pub region: RegionId,
     pub crosswalks: Vec<CrosswalkStationConfig>,
+    #[serde(default)]
+    pub station_overrides: Option<IndexMap<String, IndexMap<String, StationOverrideConfig>>>,
     pub featured_trips: Vec<FeaturedTripItem>,
 }
 

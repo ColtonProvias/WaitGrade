@@ -208,7 +208,10 @@ describe('CUE configuration validation & deterministic export', () => {
       ),
     );
     expect(allAliases.has('sf')).toBe(true);
-    expect(allAliases.has('sfo')).toBe(true);
+    expect(
+      cfg.regions.find((r) => r.region === 'bay-area')?.stationOverrides?.bart
+        ?.SFIA?.isFeatured,
+    ).toBe(true);
     expect(allAliases.has('4thk')).toBe(true);
     expect(allAliases.has('4036')).toBe(false);
     expect(allAliases.has('broadway')).toBe(false);
@@ -702,4 +705,108 @@ curated: "bad-city-curated": {
       ).toBe(false);
     },
   );
+
+  it('rejects single-feed crosswalks and invalid {feed, stop} or stationOverrides references by exact check name', () => {
+    const runCueVetError = (
+      overlayRelPath: string,
+      overlayContent: string,
+    ): string => {
+      const tempRoot = mkdtempSync(join(tmpdir(), 'waitgrade-cue-err-'));
+      try {
+        cpSync(join(REPO_ROOT, 'cue.mod'), join(tempRoot, 'cue.mod'), {
+          recursive: true,
+        });
+        cpSync(join(REPO_ROOT, 'config'), join(tempRoot, 'config'), {
+          recursive: true,
+        });
+        writeFileSync(join(tempRoot, overlayRelPath), overlayContent, 'utf-8');
+        try {
+          execFileSync(CUE_BIN, ['vet', '-c', './config/...'], {
+            cwd: tempRoot,
+            encoding: 'utf-8',
+            stdio: 'pipe',
+          });
+          return '';
+        } catch (err) {
+          const stderr = (err as {stderr?: string}).stderr ?? '';
+          return stderr;
+        }
+      } finally {
+        rmSync(tempRoot, {recursive: true, force: true});
+      }
+    };
+
+    expect(
+      runCueVetError(
+        'config/regions/japan.cue',
+        `package regions
+regions: japan: {
+  crosswalks: [{
+    code: "JPTYO-ONEF"
+    name: "Single Feed Crosswalk"
+    city: "Tokyo, Japan"
+    feedStops: {"toei-rail": "110"}
+  }]
+  featuredTrips: []
+}
+`,
+      ),
+    ).toContain('cw_multifeed');
+
+    expect(
+      runCueVetError(
+        'config/regions/japan.cue',
+        `package regions
+regions: japan: {
+  crosswalks: []
+  featuredTrips: [{
+    origin: {feed: "nonexistent-feed", stop: "110"}
+    dest: {feed: "toei-rail", stop: "118"}
+  }]
+}
+`,
+      ),
+    ).toContain('trip_orig_feed');
+
+    expect(
+      runCueVetError(
+        'config/regions/japan.cue',
+        `package regions
+regions: japan: {
+  crosswalks: []
+  featuredTrips: [{
+    origin: {feed: "toei-rail", stop: "428"}
+    dest: {feed: "toei-rail", stop: "118"}
+  }]
+}
+`,
+      ),
+    ).toContain('trip_orig_not_alias');
+
+    expect(
+      runCueVetError(
+        'config/regions/japan.cue',
+        `package regions
+regions: japan: {
+  crosswalks: []
+  stationOverrides: "nonexistent-feed": "110": {isFeatured: true}
+  featuredTrips: []
+}
+`,
+      ),
+    ).toContain('override_feed');
+
+    expect(
+      runCueVetError(
+        'config/regions/japan.cue',
+        `package regions
+regions: japan: {
+  crosswalks: []
+  stationOverrides: "toei-rail": "428": {isFeatured: true}
+  featuredTrips: []
+}
+`,
+      ),
+    ).toContain('override_not_alias');
+  });
 });

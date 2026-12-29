@@ -22,7 +22,7 @@ _feedList: list.Sort([for _, f in allFeeds {f}], {
 	less: x.id < y.id
 })
 
-_regionList: list.Sort([for _, r in allRegions {r}], {
+_regionList: list.Sort([for k, r in allRegions {r & {region: k}}], {
 	x:    schema.#RegionConfig
 	y:    schema.#RegionConfig
 	less: x.region < y.region

@@ -1,15 +1,14 @@
 package regions
 
-regions: "switzerland": {
-	region: "switzerland"
+regions: switzerland: {
 	crosswalks: [
 		{
 			code:       "CHZRH-HB"
 			name:       "Zürich HB"
 			shortName:  "Zürich HB"
 			city:       "Zurich, Switzerland"
-			isFeatured: true
 			aliases:    ["zurich hb", "zürich hb", "zuerich hb", "zurich main"]
+			isFeatured: true
 			feedStops: {
 				"ch-sbb":         "Parentch:1:sloid:3000"
 				"fr-sncf":        "StopArea:OCE85030007"
@@ -21,8 +20,8 @@ regions: "switzerland": {
 			name:       "Zürich Flughafen"
 			shortName:  "Zürich Airport"
 			city:       "Zurich, Switzerland"
-			isFeatured: true
 			aliases:    ["zurich airport", "zürich flughafen", "zrh airport"]
+			isFeatured: true
 			feedStops: {
 				"ch-sbb":         "Parentch:1:sloid:3016"
 				"de-fernverkehr": "name:Zürich Flughafen"
@@ -33,8 +32,8 @@ regions: "switzerland": {
 			name:       "Bern"
 			shortName:  "Bern"
 			city:       "Bern, Switzerland"
-			isFeatured: true
 			aliases:    ["bern hb", "berne", "bern bahnhof"]
+			isFeatured: true
 			feedStops: {
 				"ch-sbb":         "Parentch:1:sloid:7000"
 				"fr-sncf":        "StopArea:OCE85070003"
@@ -46,8 +45,8 @@ regions: "switzerland": {
 			name:       "Basel SBB"
 			shortName:  "Basel SBB"
 			city:       "Basel, Switzerland"
-			isFeatured: true
 			aliases:    ["basel sbb", "bale sbb"]
+			isFeatured: true
 			feedStops: {
 				"ch-sbb":         "Parentch:1:sloid:10"
 				"fr-sncf":        "StopArea:OCE85000109"
@@ -59,8 +58,8 @@ regions: "switzerland": {
 			name:       "Genève"
 			shortName:  "Genève"
 			city:       "Geneva, Switzerland"
-			isFeatured: true
 			aliases:    ["geneve cornavin", "genève", "geneva main"]
+			isFeatured: true
 			feedStops: {
 				"ch-sbb":  "Parentch:1:sloid:1008"
 				"fr-sncf": "StopArea:OCE85010082"
@@ -71,8 +70,8 @@ regions: "switzerland": {
 			name:       "Genève-Aéroport"
 			shortName:  "Genève Airport"
 			city:       "Geneva, Switzerland"
-			isFeatured: false
 			aliases:    ["geneva airport", "genève-aéroport", "gva airport"]
+			isFeatured: false
 			feedStops: {
 				"ch-sbb":  "Parentch:1:sloid:1026"
 				"fr-sncf": "StopArea:OCE85010264"
@@ -83,22 +82,11 @@ regions: "switzerland": {
 			name:       "Lausanne"
 			shortName:  "Lausanne"
 			city:       "Lausanne, Switzerland"
-			isFeatured: true
 			aliases:    ["lausanne gare", "gare de lausanne"]
+			isFeatured: true
 			feedStops: {
 				"ch-sbb":  "Parentch:1:sloid:1120"
 				"fr-sncf": "StopArea:OCE85011205"
-			}
-		},
-		{
-			code:       "CHLZN-LZN"
-			name:       "Luzern"
-			shortName:  "Luzern"
-			city:       "Lucerne, Switzerland"
-			isFeatured: false
-			aliases:    ["luzern bahnhof", "lucerne station"]
-			feedStops: {
-				"ch-sbb": "Parentch:1:sloid:5000"
 			}
 		},
 		{
@@ -106,8 +94,8 @@ regions: "switzerland": {
 			name:       "Winterthur"
 			shortName:  "Winterthur"
 			city:       "Winterthur, Switzerland"
-			isFeatured: false
 			aliases:    ["winterthur bahnhof"]
+			isFeatured: false
 			feedStops: {
 				"ch-sbb":         "Parentch:1:sloid:6000"
 				"de-fernverkehr": "name:Winterthur"
@@ -118,8 +106,8 @@ regions: "switzerland": {
 			name:       "St. Gallen"
 			shortName:  "St. Gallen"
 			city:       "St. Gallen, Switzerland"
-			isFeatured: false
 			aliases:    ["st. gallen bahnhof", "st gallen"]
+			isFeatured: false
 			feedStops: {
 				"ch-sbb":         "Parentch:1:sloid:6302"
 				"de-fernverkehr": "name:St. Gallen(CH)"
@@ -130,14 +118,23 @@ regions: "switzerland": {
 			name:       "Lugano"
 			shortName:  "Lugano"
 			city:       "Lugano, Switzerland"
-			isFeatured: false
 			aliases:    ["lugano stazione"]
+			isFeatured: false
 			feedStops: {
 				"ch-sbb":         "Parentch:1:sloid:5300"
 				"de-fernverkehr": "name:Lugano"
 			}
 		},
 	]
+	stationOverrides: {
+		"ch-sbb": {
+			"Parentch:1:sloid:5000": {
+				name:       "Luzern"
+				shortName:  "Luzern"
+				isFeatured: false
+			}
+		}
+	}
 	featuredTrips: [
 		{origin: "CHZRH-HB", dest: "CHBRN-BRN"},
 		{origin: "CHZRH-HB", dest: "CHBSL-SBB"},

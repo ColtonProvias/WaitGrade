@@ -2,7 +2,7 @@ package feeds
 
 feeds: "toei-rail": {
 	id:                    "toei-rail"
-	agency:                    "toei-rail"
+	agency:                "toei-rail"
 	file:                  "toei-rail.zip"
 	url:                   "https://api-public.odpt.org/api/v4/files/Toei/data/Toei-Train-GTFS.zip"
 	name:                  "Toei Subway & Rail"
@@ -16,6 +16,23 @@ feeds: "toei-rail": {
 	autoIndexRail:         true
 	defaultAllowTransfers: true
 	transferClass:         "open-turn-up-and-go"
+	stopMerges: [
+		{
+			target:  "301"
+			aliases: ["428"]
+			name:    "Shinjuku (新宿)"
+		},
+		{
+			target:  "109"
+			aliases: ["421"]
+			name:    "Daimon (大門)"
+		},
+		{
+			target:  "210"
+			aliases: ["306"]
+			name:    "Jimbocho (神保町)"
+		},
+	]
 	branding: {
 		keyMode: "routeId"
 		rules: [

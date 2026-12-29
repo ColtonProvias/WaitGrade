@@ -103,7 +103,15 @@ _aliasOwners: {
 _featuredTripOwners: {
 	for rKey, reg in allRegions {
 		for idx, ft in reg.featuredTrips {
-			"\(ft.origin)__\(ft.dest)": "region:\(rKey):\(idx)"
+			let _o = {
+				if (ft.origin & string) != _|_ {k: ft.origin}
+				if (ft.origin & string) == _|_ {k: "\(ft.origin.feed):\(ft.origin.stop)"}
+			}
+			let _d = {
+				if (ft.dest & string) != _|_ {k: ft.dest}
+				if (ft.dest & string) == _|_ {k: "\(ft.dest.feed):\(ft.dest.stop)"}
+			}
+			"\(_o.k)__\(_d.k)": "region:\(rKey):\(idx)"
 		}
 	}
 	for cKey, cur in allCurated {
@@ -141,6 +149,7 @@ _feedInternalChecks: {
 
 _regionKeys: [for id, _ in regionMeta {id}]
 _agencyKeys: [for id, _ in allAgencies {id}]
+_feedKeys:   [for id, _ in allFeeds {id}]
 
 // Foreign-key validations (every referenced agency id, feed id, region id, and station code must exist)
 _foreignKeyChecks: {
@@ -157,18 +166,46 @@ _foreignKeyChecks: {
 			if cw.region != _|_ {
 				"cw_region:\(rKey):\(idx)": true & _validRegionIds[cw.region]
 			}
+			"cw_multifeed:\(rKey):\(idx)": true & (len(cw.feedStops) >= 2)
 			for fId, _ in cw.feedStops {
 				"feed_fk:\(rKey):\(idx):\(fId)": true & _validFeedIds[fId]
 			}
 		}
+		if reg.stationOverrides != _|_ {
+			for fId, stops in reg.stationOverrides {
+				"override_feed:\(rKey):\(fId)": true & list.Contains(_feedKeys, fId)
+				if allFeeds[fId] != _|_ && allFeeds[fId].stopMerges != _|_ {
+					for sId, _ in stops {
+						for mIdx, sm in allFeeds[fId].stopMerges {
+							"override_not_alias:\(rKey):\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
+						}
+					}
+				}
+			}
+		}
 		for idx, ft in reg.featuredTrips {
 			"trip_distinct:\(rKey):\(idx)": true & (ft.origin != ft.dest)
-			"trip_orig:\(rKey):\(idx)":     string & _stationOwners[ft.origin]
-			"trip_dest:\(rKey):\(idx)":     string & _stationOwners[ft.dest]
-			if ft.comparisons != _|_ {
-				for cIdx, comp in ft.comparisons {
-					"comp_o:\(rKey):\(idx):\(cIdx)": string & _stationOwners[comp[0]]
-					"comp_d:\(rKey):\(idx):\(cIdx)": string & _stationOwners[comp[1]]
+			let _endpoints = {
+				trip_orig: ft.origin
+				trip_dest: ft.dest
+				if ft.comparisons != _|_ {
+					for cIdx, comp in ft.comparisons {
+						"comp_o_\(cIdx)": comp[0]
+						"comp_d_\(cIdx)": comp[1]
+					}
+				}
+			}
+			for role, ep in _endpoints {
+				if (ep & string) != _|_ {
+					"\(role):\(rKey):\(idx)": string & _stationOwners[ep]
+				}
+				if (ep & string) == _|_ {
+					"\(role)_feed:\(rKey):\(idx)": true & list.Contains(_feedKeys, ep.feed)
+					if allFeeds[ep.feed] != _|_ && allFeeds[ep.feed].stopMerges != _|_ {
+						for mIdx, sm in allFeeds[ep.feed].stopMerges {
+							"\(role)_not_alias:\(rKey):\(idx):\(mIdx)": false & list.Contains(sm.aliases, ep.stop)
+						}
+					}
 				}
 			}
 		}

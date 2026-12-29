@@ -186,16 +186,19 @@ fn base_config(
             RegionDataConfig {
                 region: ch,
                 crosswalks: ch_crosswalks,
+                station_overrides: None,
                 featured_trips: vec![],
             },
             RegionDataConfig {
                 region: fr,
                 crosswalks: vec![],
+                station_overrides: None,
                 featured_trips: vec![],
             },
             RegionDataConfig {
                 region: de,
                 crosswalks: vec![],
+                station_overrides: None,
                 featured_trips: vec![],
             },
         ],
@@ -360,7 +363,7 @@ fn crosswalk_merge_preserves_monotonicity_and_redirects_retired_uuid() {
         vec![CrosswalkStationConfig {
             code: "CHZRH-HB".into(),
             name: "Zürich HB".into(),
-            city: "Zurich, Switzerland".into(),
+            city: Some("Zurich, Switzerland".into()),
             subtitle: None,
             region: Some(RegionId::parse("switzerland").unwrap()),
             aliases: Some(vec!["zurich hb".into()]),

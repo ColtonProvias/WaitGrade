@@ -61,7 +61,9 @@ describe('location redirects and alias folding', () => {
     }
     for (const region of cfg.regions) {
       for (const cw of region.crosswalks) {
-        cities.add(cw.city);
+        if (cw.city) {
+          cities.add(cw.city);
+        }
       }
     }
     expect(cities.size).toBeGreaterThanOrEqual(70);
