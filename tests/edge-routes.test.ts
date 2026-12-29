@@ -2287,12 +2287,14 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       condenseDaily: true,
     };
 
+    const sfoId = createEphemeralTestEntityId();
+    const jolId = createEphemeralTestEntityId();
     const fakeSnap: TripSnapshot = {
       originCode: 'USSJC-SNV',
-      originSlug: 'ussjc-snv',
+      originSlug: SNV_ID,
       originName: 'Sunnyvale',
       destCode: 'USCHI-JOL',
-      destSlug: 'uschi-jol',
+      destSlug: jolId,
       destName: 'Joliet Union Station',
       distanceKm: 3000,
       distanceSource: 'haversine',
@@ -2367,11 +2369,6 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       .mockResolvedValue(fakeEvaluator);
 
     try {
-      const d = {
-        weekday: '2026-12-09',
-        saturday: '2026-12-12',
-        sunday: '2026-12-13',
-      };
       const mkSt = (
         code: string,
         slug: string,
@@ -2381,9 +2378,10 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       ) => ({
         code,
         slug,
+        aliases: [code.toLowerCase()],
         name,
         city: name,
-        citySlug: slug,
+        citySlug: code.toLowerCase(),
         location: name,
         services: feeds,
         modes: ['RAIL' as const],
@@ -2398,7 +2396,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         stopCount: number,
         tripCount: number,
         region: 'bay-area' | 'national' | 'chicago',
-      ) => ({name, dates: d, stopCount, tripCount, region});
+      ) => ({name, dates: fakeSnap.dates, stopCount, tripCount, region});
       storageState.index = {
         generatedAt: '2026-12-09T00:00:00.000Z',
         specVersion: '0.4',
@@ -2410,15 +2408,15 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
           metra: mkFeed('Metra', 239, 1197, 'chicago'),
         },
         stations: [
-          mkSt('USSJC-SNV', 'ussjc-snv', 'Sunnyvale', ['caltrain'], {
+          mkSt('USSJC-SNV', SNV_ID, 'Sunnyvale', ['caltrain'], {
             caltrain: 'sunnyvale',
           }),
-          mkSt('USSFO-SFO', 'ussfo-sfo', 'SFO Airport', ['bart'], {
+          mkSt('USSFO-SFO', sfoId, 'SFO Airport', ['bart'], {
             bart: 'SFIA',
           }),
           mkSt(
             'USCHI-JOL',
-            'uschi-jol',
+            jolId,
             'Joliet Union Station',
             ['amtrak', 'metra'],
             {amtrak: 'JOL', metra: 'JOLIET'},
@@ -2462,7 +2460,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         'ussjc-snv',
         'uschi-jol',
       );
-      expect(directRes?.destSlug).toBe('uschi-jol');
+      expect(directRes?.destSlug).toBe(jolId);
       expect(evalCalls).toEqual([['amtrak', 'caltrain', 'metra']]);
       expect(regionCalls).toEqual([['bay-area', 'chicago', 'cross-region']]);
       expect(loadedRegions.has('nyc')).toBe(false);
@@ -2476,7 +2474,7 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
         'ussjc-snv',
         'uschi-jol',
       );
-      expect(retryRes?.destSlug).toBe('uschi-jol');
+      expect(retryRes?.destSlug).toBe(jolId);
       expect(evalCalls).toEqual([
         ['amtrak', 'caltrain', 'metra'],
         ['amtrak', 'bart', 'caltrain', 'metra'],
