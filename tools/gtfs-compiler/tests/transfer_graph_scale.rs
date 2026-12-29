@@ -488,7 +488,7 @@ fn rstar_500m_bus_cap_regional_split_locations_postal_and_rayon_determinism() {
         serde_json::json!(["london"])
     );
     assert_eq!(
-        geo_idx["postalPrefixToRegions"]["750"],
+        geo_idx["postalPrefixToRegions"]["75001"],
         serde_json::json!(["paris"])
     );
 
