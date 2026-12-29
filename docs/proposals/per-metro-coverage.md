@@ -76,7 +76,7 @@
     (`config/validate.cue:372`).
 - Compute:
   - New module `tools/gtfs-compiler/src/coverage_report.rs`; `assemble.rs` is
-    pinned at its current length (`file-size-caps.json:49`, no growth).
+    pinned at its current length (`file-size-caps.json`, no growth).
   - Inputs: compiled feeds, quarantine state, the fetched catalog, and metro
     polygons.
   - Output: `public/data/v1/coverage.json` with per-metro counts, mode

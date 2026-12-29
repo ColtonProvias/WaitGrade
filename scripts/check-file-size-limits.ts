@@ -15,11 +15,13 @@ import {
 } from './file-size-cap-ratchet.js';
 
 /** Default line cap for TypeScript, TSX, MJS, and Astro files. */
-export const DEFAULT_ESLINT_MAX_LINES = 350;
-/** Default line cap for Rust source files. */
-export const DEFAULT_RUST_MAX_LINES = 500;
+export const DEFAULT_ESLINT_MAX_LINES = 500;
+/** Default line cap for Rust production source files. */
+export const DEFAULT_RUST_MAX_LINES = 700;
 /** Default line cap for Python, Shell, CSS, and schema/logic CUE files. */
-export const DEFAULT_OTHER_MAX_LINES = 350;
+export const DEFAULT_OTHER_MAX_LINES = 500;
+/** Step size used when ratcheting legacy caps downward. */
+export const CAP_RATCHET_STEP = 50;
 /** Relative path to the JSON manifest holding per-file legacy caps. */
 export const CAPS_MANIFEST_PATH = 'file-size-caps.json';
 
@@ -33,8 +35,16 @@ const IGNORED_PREFIXES = [
   'target/',
   'tests/fixtures/',
 ];
+const ESLINT_EXTENSIONS = new Set(['.ts', '.tsx', '.mjs', '.astro']);
+const TEST_DIR_RE = /^(?:crates|tools)\/[^/]+\/tests\//;
+const TEST_SUFFIX_RE = /_tests\.rs$/;
+const CFG_TEST_ATTR_RE = /^#\[\s*cfg\s*\(\s*test\s*\)\s*\]/;
+const RAW_STRING_START_RE = /^b?r(#*)"/;
+const IDENT_CHAR_RE = /[A-Za-z0-9_]/;
 const SCHEMA_CUE_RE = /^config\/(?:[^/]+\.cue|schema\/.+\.cue)$/;
 const ESLINT_MAX_LINES_RE = /File has too many lines \((\d+)\)/;
+
+type CfgTestState = 'none' | 'pending' | 'block';
 
 /** Persisted per-file cap manifest stored in `file-size-caps.json`. */
 export interface FileSizeCapsManifest {
@@ -57,12 +67,45 @@ export interface TightenResult {
 }
 
 /**
+ * Returns `true` for test files and external Rust `#[cfg(test)]` modules
+ * excluded from file-size caps.
+ */
+export function isTestFile(filePath: string): boolean {
+  const normalized = filePath.replaceAll('\\', '/');
+  return (
+    normalized.startsWith('tests/') ||
+    TEST_DIR_RE.test(normalized) ||
+    TEST_SUFFIX_RE.test(normalized)
+  );
+}
+
+/**
+ * Returns the default line cap for a tracked ESLint-checked file, or `null` if
+ * the file is ignored, a test file, or outside ESLint's scope.
+ */
+export function getEslintLimit(filePath: string): number | null {
+  const normalized = filePath.replaceAll('\\', '/');
+  if (
+    IGNORED_PREFIXES.some((prefix) => normalized.startsWith(prefix)) ||
+    isTestFile(normalized)
+  ) {
+    return null;
+  }
+  return ESLINT_EXTENSIONS.has(path.posix.extname(normalized))
+    ? DEFAULT_ESLINT_MAX_LINES
+    : null;
+}
+
+/**
  * Returns the default non-blank, non-comment line cap for a tracked non-ESLint
  * file, or `null` if the file is excluded from non-ESLint size checks.
  */
 export function getNonEslintLimit(filePath: string): number | null {
   const normalized = filePath.replaceAll('\\', '/');
-  if (IGNORED_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+  if (
+    IGNORED_PREFIXES.some((prefix) => normalized.startsWith(prefix)) ||
+    isTestFile(normalized)
+  ) {
     return null;
   }
   const ext = path.posix.extname(normalized);
@@ -77,11 +120,24 @@ export function getNonEslintLimit(filePath: string): number | null {
     : null;
 }
 
+// Matches closed char literals only so Rust lifetimes ('a, 'static) are not treated as strings.
+function matchRustCharLiteralEnd(line: string, start: number): number | null {
+  const next = line[start + 1];
+  if (next === undefined) {
+    return null;
+  }
+  if (next === '\\') {
+    const closeIdx = line.indexOf("'", start + 3);
+    return closeIdx === -1 ? null : closeIdx;
+  }
+  return next !== "'" && line[start + 2] === "'" ? start + 2 : null;
+}
+
 /**
  * Counts non-blank, non-comment code lines in a source file.
- * Handles `#` line comments for Python/Shell and `//` + block comments for
- * Rust/CSS/CUE (with nested block comments for Rust and without treating `'`
- * as a multi-character string delimiter in Rust).
+ * Handles `#` line comments for Python/Shell, `//` + block comments for
+ * CSS/CUE, and nested comments, raw strings, char literals, and `#[cfg(test)]`
+ * item exclusion for Rust.
  */
 export function countCodeLines(content: string, ext: string): number {
   const lines = content.split(/\r?\n/);
@@ -91,16 +147,26 @@ export function countCodeLines(content: string, ext: string): number {
       return t.length > 0 && !t.startsWith('#');
     }).length;
   }
+  const isRust = ext === '.rs';
   let count = 0;
   let blockDepth = 0;
   let inQuote = false;
+  let rawHashes: number | null = null;
+  let cfgTestState: CfgTestState = 'none';
+  let attrBracketDepth = 0;
+  let cfgTestBraceDepth = 0;
   for (const line of lines) {
     let hasCode = false;
+    const markCode = () => {
+      if (cfgTestState === 'none') {
+        hasCode = true;
+      }
+    };
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
       const next = line[i + 1];
       if (blockDepth > 0) {
-        if (ext === '.rs' && ch === '/' && next === '*') {
+        if (isRust && ch === '/' && next === '*') {
           blockDepth += 1;
           i += 1;
         } else if (ch === '*' && next === '/') {
@@ -109,8 +175,16 @@ export function countCodeLines(content: string, ext: string): number {
         }
         continue;
       }
+      if (rawHashes !== null) {
+        markCode();
+        if (ch === '"' && line.startsWith('#'.repeat(rawHashes), i + 1)) {
+          i += rawHashes;
+          rawHashes = null;
+        }
+        continue;
+      }
       if (inQuote) {
-        hasCode = true;
+        markCode();
         if (ch === '\\') {
           i += 1;
         } else if (ch === '"') {
@@ -118,7 +192,7 @@ export function countCodeLines(content: string, ext: string): number {
         }
         continue;
       }
-      if ((ext === '.rs' || ext === '.cue') && ch === '/' && next === '/') {
+      if ((isRust || ext === '.cue') && ch === '/' && next === '/') {
         break;
       }
       if (ch === '/' && next === '*') {
@@ -126,9 +200,60 @@ export function countCodeLines(content: string, ext: string): number {
         i += 1;
         continue;
       }
+      if (
+        isRust &&
+        (ch === 'r' || (ch === 'b' && next === 'r')) &&
+        (i === 0 || !IDENT_CHAR_RE.test(line[i - 1]))
+      ) {
+        const rawMatch = RAW_STRING_START_RE.exec(line.slice(i));
+        if (rawMatch) {
+          markCode();
+          rawHashes = rawMatch[1].length;
+          i += rawMatch[0].length - 1;
+          continue;
+        }
+      }
       if (ch === '"') {
-        hasCode = true;
+        markCode();
         inQuote = true;
+        continue;
+      }
+      if (isRust && ch === "'") {
+        const charEnd = matchRustCharLiteralEnd(line, i);
+        if (charEnd !== null) {
+          markCode();
+          i = charEnd;
+          continue;
+        }
+      }
+      if (isRust && cfgTestState === 'none' && ch === '#') {
+        const cfgMatch = CFG_TEST_ATTR_RE.exec(line.slice(i));
+        if (cfgMatch) {
+          cfgTestState = 'pending';
+          attrBracketDepth = 0;
+          i += cfgMatch[0].length - 1;
+          continue;
+        }
+      }
+      if (cfgTestState === 'pending') {
+        if (attrBracketDepth > 0) {
+          attrBracketDepth += ch === '[' ? 1 : ch === ']' ? -1 : 0;
+        } else if (ch === '#' && next === '[') {
+          attrBracketDepth = 1;
+          i += 1;
+        } else if (ch === '{') {
+          cfgTestState = 'block';
+          cfgTestBraceDepth = 1;
+        } else if (ch === ';') {
+          cfgTestState = 'none';
+        }
+        continue;
+      }
+      if (cfgTestState === 'block') {
+        cfgTestBraceDepth += ch === '{' ? 1 : ch === '}' ? -1 : 0;
+        if (cfgTestBraceDepth === 0) {
+          cfgTestState = 'none';
+        }
         continue;
       }
       if (!/\s/.test(ch)) {
@@ -188,15 +313,18 @@ export function evaluateCaps(
     }
   }
   for (const [file, cap] of Object.entries(manifest.eslint)) {
-    if (!trackedSet.has(file)) {
-      errors.push(`eslint "${file}" does not match a tracked file; remove it.`);
-    } else if (cap <= DEFAULT_ESLINT_MAX_LINES) {
-      errors.push(
-        `eslint "${file}" cap ${cap} <= ${DEFAULT_ESLINT_MAX_LINES}; remove it.`,
-      );
+    const limit = getEslintLimit(file);
+    if (!trackedSet.has(file) || limit === null) {
+      errors.push(`eslint "${file}" is stale or out of scope; remove it.`);
+    } else if (cap <= limit) {
+      errors.push(`eslint "${file}" cap ${cap} <= ${limit}; remove it.`);
     }
   }
   return {errors, checkedCount};
+}
+
+function steppedCap(lines: number): number {
+  return Math.ceil(lines / CAP_RATCHET_STEP) * CAP_RATCHET_STEP;
 }
 
 function tightenSection(
@@ -216,19 +344,21 @@ function tightenSection(
     } else if (current > cap) {
       errors.push(`${file}: ${current} lines exceeds recorded cap ${cap}.`);
       next[file] = cap;
-    } else if (current < cap) {
-      tightened.push(`${file}: ${cap} -> ${current}`);
-      next[file] = current;
     } else {
-      next[file] = cap;
+      const target = Math.min(cap, steppedCap(current));
+      if (target < cap) {
+        tightened.push(`${file}: ${cap} -> ${target}`);
+      }
+      next[file] = target;
     }
   }
   return sortRecord(next);
 }
 
 /**
- * Ratchets recorded caps strictly downward based on current counts, pruning
- * entries that have dropped within their default limit. Never raises a cap.
+ * Ratchets recorded caps strictly downward in `CAP_RATCHET_STEP` increments
+ * based on current counts, pruning entries that have dropped within their
+ * default limit or become exempt. Never raises a cap.
  */
 export function tightenCaps(
   manifest: FileSizeCapsManifest,
@@ -243,7 +373,7 @@ export function tightenCaps(
       eslint: tightenSection(
         manifest.eslint,
         currentEslintCounts,
-        () => DEFAULT_ESLINT_MAX_LINES,
+        getEslintLimit,
         tightened,
         removed,
         errors,
@@ -313,6 +443,10 @@ async function measureEslintOverages(
           ],
         },
       },
+      {
+        files: ['tests/**/*.{ts,tsx,mjs}'],
+        rules: {'max-lines': 'off'},
+      },
     ],
   });
   const counts: Record<string, number> = {};
@@ -346,12 +480,18 @@ async function main(): Promise<void> {
   const trackedFiles = listRepoFiles(rootDir);
   const nonEslintCounts = measureNonEslintCounts(rootDir, trackedFiles);
   if (args.has('--init')) {
-    const eslint = await measureEslintOverages(rootDir);
+    const eslint = Object.fromEntries(
+      Object.entries(await measureEslintOverages(rootDir)).map(
+        ([file, count]) => [file, steppedCap(count)],
+      ),
+    );
     const nonEslint = Object.fromEntries(
-      Object.entries(nonEslintCounts).filter(([file, count]) => {
-        const limit = getNonEslintLimit(file);
-        return limit !== null && count > limit;
-      }),
+      Object.entries(nonEslintCounts)
+        .filter(([file, count]) => {
+          const limit = getNonEslintLimit(file);
+          return limit !== null && count > limit;
+        })
+        .map(([file, count]) => [file, steppedCap(count)]),
     );
     writeManifest(manifestPath, {eslint, nonEslint});
     console.log(

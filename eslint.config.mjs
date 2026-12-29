@@ -138,7 +138,7 @@ export default [
       'no-restricted-syntax': ['error', ...GOOGLE_TS_RESTRICTED_SYNTAX],
       'max-lines': [
         'error',
-        {max: 350, skipBlankLines: true, skipComments: true},
+        {max: 500, skipBlankLines: true, skipComments: true},
       ],
     },
   },
@@ -150,6 +150,10 @@ export default [
       'max-lines': ['error', {max, skipBlankLines: true, skipComments: true}],
     },
   })),
+  {
+    files: ['tests/**/*.{ts,tsx,mjs}'],
+    rules: {'max-lines': 'off'},
+  },
   {
     files: ['src/env.d.ts'],
     rules: {
