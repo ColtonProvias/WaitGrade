@@ -1,6 +1,6 @@
-import {fmtDur} from '../design-system/tokens.js';
+import {formatDuration} from '../core/units.js';
 
-/** Formats a fastest-to-median ride duration range (e.g. `~18m–26m ride` or `~18m ride`). */
+/** Formats a fastest-to-median ride duration range (e.g. `~18 min–26 min ride` or `~18 min ride`). */
 export function formatRideSpan(
   minDurMin: number | null,
   medianDurMin: number | null,
@@ -14,17 +14,9 @@ export function formatRideSpan(
       ? Math.round(medianDurMin)
       : lo;
   if (hi - lo >= 5) {
-    return `~${fmtDur(lo)}–${fmtDur(hi)} ride`;
+    return `~${formatDuration(lo)}–${formatDuration(hi)} ride`;
   }
-  return `~${fmtDur(lo)} ride`;
-}
-
-/** Formats a compact average-wait caption (`~4.2m`) for `56px` hero grade tiles. */
-export function formatSubCaption(hEff: number | null): string | undefined {
-  if (hEff === null || !Number.isFinite(hEff) || hEff <= 0) {
-    return undefined;
-  }
-  return `~${(hEff / 2).toFixed(1)}m`;
+  return `~${formatDuration(lo)} ride`;
 }
 
 /** Deduplicates `' · '`-separated operator/tagline segments and appends an optional ride span. */

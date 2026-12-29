@@ -4,9 +4,13 @@ import {DisclosureChevron} from '../components/ui/DisclosureChevron.tsx';
 import {shouldCondenseDaily} from '../core/tiers.js';
 import {formatStationRowTransferCue} from '../core/transfer-display.js';
 import type {StationDestinationRow, StationServiceLine} from '../core/types.js';
+import {
+  formatDistanceKm,
+  formatDuration,
+  formatEffectiveSpacing,
+} from '../core/units.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
-import {fmtDur, fmtKm, formatAvgWaitCue} from '../design-system/tokens.js';
 
 /** Group of ordered destination rows along one service line direction branch. */
 export interface ResolvedBranch {
@@ -62,21 +66,16 @@ export interface WaitDisplay {
   readonly inline: string;
 }
 
-function buildWaitDisplay(
-  desktopPrefix: string,
-  inlinePrefix: string,
-  hEff: number,
-): WaitDisplay {
-  const min = Math.round(hEff);
-  const cue = formatAvgWaitCue(hEff);
+function buildWaitDisplay(prefix: string, hEff: number): WaitDisplay {
+  const text = `${prefix}${formatEffectiveSpacing(hEff, 'short') ?? '—'}`;
   return {
-    primary: `${desktopPrefix}~${min}m`,
-    secondary: cue,
-    inline: `${inlinePrefix}~${min}m${cue ? ` (${cue})` : ''}`,
+    primary: text,
+    secondary: null,
+    inline: text,
   };
 }
 
-/** Formats destination headway into plain-English labels without `Wknd` or `eff.` jargon. */
+/** Formats destination effective spacing into plain-English SI-unit labels. */
 export function formatWaitDisplay(row: StationDestinationRow): WaitDisplay {
   if (row.wdGrade === '—' && row.weGrade === '—') {
     return {primary: 'No service', secondary: null, inline: 'No service'};
@@ -84,17 +83,17 @@ export function formatWaitDisplay(row: StationDestinationRow): WaitDisplay {
   if (row.wdGrade === '—') {
     return row.weHEff === null
       ? {primary: 'Weekends only', secondary: null, inline: 'Weekends only'}
-      : buildWaitDisplay('Weekends · ', 'Weekends every ', row.weHEff);
+      : buildWaitDisplay('Weekends · ', row.weHEff);
   }
   if (row.weGrade === '—') {
     return row.wdHEff === null
       ? {primary: 'Weekdays only', secondary: null, inline: 'Weekdays only'}
-      : buildWaitDisplay('Weekdays · ', 'Weekdays every ', row.wdHEff);
+      : buildWaitDisplay('Weekdays · ', row.wdHEff);
   }
   if (row.wdHEff === null) {
     return {primary: '—', secondary: null, inline: '—'};
   }
-  return buildWaitDisplay('Every ', 'Every ', row.wdHEff);
+  return buildWaitDisplay('', row.wdHEff);
 }
 
 /**
@@ -183,7 +182,7 @@ export function StationLineCard({
           const hasTripPage =
             indexedSet.has(row.destSlug) && row.destSlug !== stationSlug;
           const rideShort =
-            row.durMin !== null ? `~${fmtDur(row.durMin)}` : '—';
+            row.durMin !== null ? `~${formatDuration(row.durMin)}` : '—';
           const waitDisplay = formatWaitDisplay(row);
           const transferCue = formatStationRowTransferCue(row);
           const railClass = isBefore
@@ -229,7 +228,7 @@ export function StationLineCard({
                     )}
                   </div>
                   <div class="sb-row-sub">
-                    {row.tier} · {fmtKm(row.distanceKm)}
+                    {row.tier} · {formatDistanceKm(row.distanceKm)}
                     <span class="line-meta-mobile">
                       {' '}
                       · {rideShort} · {waitDisplay.inline}

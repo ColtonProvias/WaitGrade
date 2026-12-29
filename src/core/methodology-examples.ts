@@ -9,16 +9,16 @@ import {riderScheduleBarSvg} from '../design-system/schedule-bar.js';
 import {transitFirstLast} from '../design-system/tokens.js';
 import {TIER_ORDER, TIER_THRESHOLDS} from './tiers.js';
 import type {TripSnapshot} from './types.js';
+import {formatCutoff, formatDuration, formatMinutes} from './units.js';
 
-/** Formats minutes as `Xh YYm`. */
+/** Formats positive minutes as SI duration (`18 hr`, `17 hr 30 min`); returns `'—'` for `0`. */
 export function fmtHm(mins: number): string {
-  const m = Math.max(0, Math.round(mins));
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  return formatDuration(Math.max(0, Math.round(mins)));
 }
 
 /** Formats effective headway minutes or `'0'` when null. */
 export function fmtWait(h: number | null): string {
-  return h === null ? '0' : `${h.toFixed(1)}m`;
+  return h === null ? '0' : formatMinutes(h);
 }
 
 /** Renders a mini A–F grade tile using the grade-tile primitive. */
@@ -39,11 +39,11 @@ export function buildTierRows() {
     return {
       name: t,
       dist,
-      a: `≤ ${b[0][0]}m`,
-      b: `≤ ${b[1][0]}m`,
-      c: `≤ ${b[2][0]}m`,
-      d: `≤ ${b[3][0]}m`,
-      f: `> ${b[3][0]}m`,
+      a: formatCutoff('≤', b[0][0]),
+      b: formatCutoff('≤', b[1][0]),
+      c: formatCutoff('≤', b[2][0]),
+      d: formatCutoff('≤', b[3][0]),
+      f: formatCutoff('>', b[3][0]),
     };
   });
 }
@@ -211,7 +211,7 @@ export async function loadMethodologyData() {
       tokyoTrip,
       'Zürich HB → Bern',
       'Inter-City',
-      `~${Math.round(tokyoTrip.combined.summary.weekdayHEff ?? 26)}m / ~${Math.round(tokyoTrip.combined.summary.weekendHEff ?? 27)}m`,
+      `${formatMinutes(tokyoTrip.combined.summary.weekdayHEff ?? 26, {approx: true, integer: true})} / ${formatMinutes(tokyoTrip.combined.summary.weekendHEff ?? 27, {approx: true, integer: true})}`,
       true,
     ),
     exampleRow(dalyTrip, 'Embarcadero → Daly City', 'Urban'),

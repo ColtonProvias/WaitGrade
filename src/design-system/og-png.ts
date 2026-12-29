@@ -8,6 +8,11 @@ import type {
   TripSnapshot,
 } from '../core/types.js';
 import {
+  formatDistanceKm,
+  formatDuration,
+  formatEffectiveSpacing,
+} from '../core/units.js';
+import {
   CANVAS_BG,
   CARD_BG,
   HAIRLINE,
@@ -29,23 +34,6 @@ import {GRADE_META, baseGradeKey} from './tokens.js';
 export {OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH};
 export {getFallbackOgPng, renderMissingOgPng} from './og-fallback.js';
 
-function formatPlainAvgWait(hEff: number | null): string {
-  if (hEff === null || !Number.isFinite(hEff) || hEff <= 0) {
-    return 'None scheduled';
-  }
-  const half = hEff / 2;
-  const rounded = half >= 10 ? Math.round(half).toString() : half.toFixed(1);
-  return `~${rounded} min avg wait`;
-}
-
-function formatPlainSpacing(grade: string, hEff: number | null): string {
-  if (grade === '—' || hEff === null || !Number.isFinite(hEff) || hEff <= 0) {
-    return 'No service';
-  }
-  const mins = hEff >= 10 ? Math.round(hEff).toString() : hEff.toFixed(1);
-  return `Every ~${mins} min`;
-}
-
 function drawTripGradeSummary(
   canvas: OgCanvas,
   x: number,
@@ -61,16 +49,21 @@ function drawTripGradeSummary(
   drawSquareGradeTile(canvas, x + 10, y + 10, sq, grade, 'b96');
   const infoX = x + sq + 26;
   const maxTextW = w - (infoX - x) - 14;
+  const line1 = formatEffectiveSpacing(hEff, 'short') ?? 'None scheduled';
+  const line2 =
+    grade === '—' || hEff === null || !Number.isFinite(hEff) || hEff <= 0
+      ? 'No service'
+      : GRADE_META[baseGradeKey(grade)].feel;
   canvas.drawText(label.toUpperCase(), infoX, y + 34, 'b18', SLATE_INK);
   canvas.drawText(
-    truncateToWidth(canvas, formatPlainAvgWait(hEff), 'b26', maxTextW),
+    truncateToWidth(canvas, line1, 'b26', maxTextW),
     infoX,
     y + 68,
     'b26',
     INK,
   );
   canvas.drawText(
-    truncateToWidth(canvas, formatPlainSpacing(grade, hEff), 'r24', maxTextW),
+    truncateToWidth(canvas, line2, 'r24', maxTextW),
     infoX,
     y + 98,
     'r24',
@@ -126,7 +119,7 @@ export function renderDefaultOgPng(): Uint8Array {
 
 /**
  * Renders a `1200×630` OpenGraph PNG card for a specific corridor trip page with canonical
- * `1:1` square tiles, plain-English avg wait captions, and dual Weekday/Weekend tick bars.
+ * `1:1` square tiles, effective spacing captions, and dual Weekday/Weekend tick bars.
  */
 export function renderTripOgPng(
   trip: TripSnapshot,
@@ -134,7 +127,7 @@ export function renderTripOgPng(
 ): Uint8Array {
   const canvas = new OgCanvas(CANVAS_BG);
   const isCustomTier = selectedTier.slug.toLowerCase() !== 'combined';
-  const baseTierLabel = `${trip.tier.toUpperCase()} CORRIDOR · ${trip.distanceKm.toFixed(1)} KM`;
+  const baseTierLabel = `${trip.tier.toUpperCase()} CORRIDOR · ${formatDistanceKm(trip.distanceKm)}`;
   const tierLabel = isCustomTier
     ? truncateToWidth(
         canvas,
@@ -165,8 +158,8 @@ export function renderTripOgPng(
       trip.fastestDurMin)
     : trip.fastestDurMin;
   const durText =
-    fastestDur !== null
-      ? `~${Math.round(fastestDur)} min fastest`
+    fastestDur !== null && fastestDur > 0
+      ? `~${formatDuration(fastestDur)} fastest`
       : 'Scheduled corridor';
   const ops = trip.operators.slice(0, 3).join(' · ') || 'Official schedule';
   const subText = isCustomTier

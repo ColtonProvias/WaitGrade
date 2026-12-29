@@ -2607,11 +2607,15 @@ fn run_compile_staged(
     let fmt_dur_rust = |mins: f64| -> String {
         let m = js_round(mins) as i64;
         if m < 60 {
-            format!("{m}m")
+            format!("{m} min")
         } else {
             let h = m / 60;
             let rem = m % 60;
-            format!("{h}h{rem:02}m")
+            if rem == 0 {
+                format!("{h} hr")
+            } else {
+                format!("{h} hr {rem} min")
+            }
         }
     };
 

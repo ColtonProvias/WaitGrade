@@ -3,6 +3,7 @@ import type {
   ExplainDayMode,
   TripGradeExplanation,
 } from '../core/grade-explain.js';
+import {formatCutoff} from '../core/units.js';
 import './GradeExplainerSection.css';
 
 /** Props for the trip grade driver breakdown and next-grade steps section. */
@@ -50,7 +51,7 @@ export function GradeExplainerSection({
         <div class="trip-explain-target">
           {explanation.nextGrade
             ? explanation.nextTargetMaxHEff !== null
-              ? `Next: ${explanation.nextGrade} (≤${explanation.nextTargetMaxHEff}m)`
+              ? `Next: ${explanation.nextGrade} (${formatCutoff('≤', explanation.nextTargetMaxHEff)})`
               : `Next: ${explanation.nextGrade} (24/7)`
             : 'Top tier'}
         </div>

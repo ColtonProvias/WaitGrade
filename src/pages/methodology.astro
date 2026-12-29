@@ -129,7 +129,9 @@ const {
                 <strong>Example · Embarcadero → Daly City:</strong>{' '}
                 <span class="mono">{dalyTrip.distanceKm.toFixed(1)} km</span> →{' '}
                 <strong>{dalyTrip.tier} (&lt; 20 km)</strong>{' '}
-                <span class="mono">(A ≤ 4m · B ≤ 7m · C ≤ 10m · D ≤ 15m)</span>
+                <span class="mono">
+                  (A ≤ 4 min · B ≤ 7 min · C ≤ 10 min · D ≤ 15 min)
+                </span>
               </span>
               <span class="formula-summary-toggle">
                 <span aria-hidden="true">▸</span> Distance rules
@@ -211,7 +213,7 @@ const {
                 <strong>Example · Embarcadero → Daly City:</strong>{' '}
                 <span class="mono">{wdDaly.countRaw}</span> weekday departures{' '}
                 <span class="mono">
-                  ({wdDaly.minDurMin}m fastest ·{' '}
+                  ({wdDaly.minDurMin} min fastest ·{' '}
                   {wdDaly.directKept === wdDaly.countRaw
                     ? '0 overtaken kept'
                     : `${wdDaly.transferKept} transfer kept`}
@@ -284,21 +286,23 @@ const {
             <div class="about-metric-box">
               <div class="about-metric-kicker">ACTIVE DAY</div>
               <div class="mono about-metric-val">
-                1,080m − {wdDaly.tFastMin}m = {wdDaly.wMin.toLocaleString()}m
+                1,080 min − {wdDaly.tFastMin} min ={' '}
+                {wdDaly.wMin.toLocaleString()} min
               </div>
               <div class="about-metric-sub">{fmtHm(wdDaly.wMin)}</div>
             </div>
             <div class="about-metric-box">
               <div class="about-metric-kicker">OVERNIGHT FORGIVEN</div>
               <div class="mono about-metric-val">
-                1,440m − {wdDaly.wMin.toLocaleString()}m = {wdDaly.mMin}m
+                1,440 min − {wdDaly.wMin.toLocaleString()} min = {wdDaly.mMin}{' '}
+                min
               </div>
               <div class="about-metric-sub">{fmtHm(wdDaly.mMin)}</div>
             </div>
             <div class="about-metric-box">
               <div class="about-metric-kicker">BART WEEKDAY CLOSURE</div>
               <div class="mono about-metric-val about-metric-val--ok">
-                {wdDaly.maxRawGapMin}m ≤ {wdDaly.mMin}m → 0m penalty
+                {wdDaly.maxRawGapMin} min ≤ {wdDaly.mMin} min → 0 min penalty
               </div>
               <div class="about-metric-sub">
                 {spanDaly[1]}–{spanDaly[0]} fits inside cap
@@ -310,8 +314,8 @@ const {
             <summary>
               <span>
                 {sunDaly.maxRawGapMin > wdDaly.mMin
-                  ? `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure), spilling ${sunDaly.maxRawGapMin - wdDaly.mMin}m past the ${wdDaly.mMin}m cap into active service.`
-                  : `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin}m closure, within the ${wdDaly.mMin}m cap).`}
+                  ? `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin} min closure), spilling ${sunDaly.maxRawGapMin - wdDaly.mMin} min past the ${wdDaly.mMin} min cap into active service.`
+                  : `Sunday starts at ${sunSpanDaly[0]} (${sunDaly.maxRawGapMin} min closure, within the ${wdDaly.mMin} min cap).`}
               </span>
               <span class="formula-summary-toggle">
                 <span aria-hidden="true">▸</span> Active-window formula

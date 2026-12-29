@@ -81,25 +81,25 @@ const texDurCap = renderTex(
           <>
             {i > 0 ? ', ' : ''}
             <code>
-              {tier.label} → {tier.penaltyMin}m
+              {tier.label} → {tier.penaltyMin} min
             </code>
           </>
         ))}
         . Cross-agency offsets add{' '}
-        <code>+{CROSS_AGENCY_PENALTY_MIN.openSameRegion}m</code> (open
+        <code>+{CROSS_AGENCY_PENALTY_MIN.openSameRegion} min</code> (open
         same-region) or{' '}
-        <code>+{CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass}m</code> (gated or
+        <code>+{CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass} min</code> (gated or
         fare-class boundary); progressive hop friction adds{' '}
         <code>
-          +{PROGRESSIVE_HOP_FRICTION_MIN.hop1}m / +
-          {PROGRESSIVE_HOP_FRICTION_MIN.hop2}m / +
-          {PROGRESSIVE_HOP_FRICTION_MIN.hop3Plus}m
+          +{PROGRESSIVE_HOP_FRICTION_MIN.hop1} min / +
+          {PROGRESSIVE_HOP_FRICTION_MIN.hop2} min / +
+          {PROGRESSIVE_HOP_FRICTION_MIN.hop3Plus} min
         </code>
-        ; direct rides have <code>P_xfer = 0m</code>. Guaranteed GTFS{' '}
+        ; direct rides have <code>P_xfer = 0 min</code>. Guaranteed GTFS{' '}
         <code>transfer_type = 1</code> timed transfers bypass{' '}
         <code>board_buffer_min</code> when <code>wait ≥ 0</code> and reduce{' '}
         <code>P_hub</code> by <code>-{timedReductionPct}%</code> (floor{' '}
-        <code>{TIMED_TRANSFER_POLICY.hubPenaltyFloorMin}m</code>).
+        <code>{TIMED_TRANSFER_POLICY.hubPenaltyFloorMin} min</code>).
       </p>
       <Fragment set:html={eqTransferPenalty} />
     </div>
@@ -108,16 +108,16 @@ const texDurCap = renderTex(
       <p class="spec-copy">
         <strong>3-Layer Walkable Transfer Graph &amp; Eligibility Caps:</strong>{' '}
         Cross-agency links combine curated overrides (up to{' '}
-        <code>{WALK_TIME_MODEL.curatedCapMin}m</code>), co-located station
+        <code>{WALK_TIME_MODEL.curatedCapMin} min</code>), co-located station
         complexes, and spatial-grid footpaths (capped at{' '}
-        <code>{WALK_TIME_MODEL.ordinaryCapMin}m</code> ordinary,{' '}
-        <code>{WALK_TIME_MODEL.majorHubCapMin}m</code> major rail hubs).
+        <code>{WALK_TIME_MODEL.ordinaryCapMin} min</code> ordinary,{' '}
+        <code>{WALK_TIME_MODEL.majorHubCapMin} min</code> major rail hubs).
         Per-trip eligibility requires{' '}
-        <code>walk_min ≤ {WALK_CAP_MIN.streetWalkUrban}m</code> for Urban (
-        <code>{WALK_CAP_MIN.sameComplexUrbanRegional}m</code> within same
-        complex), <code>≤ {WALK_CAP_MIN.streetWalkRegional}m</code> for
+        <code>walk_min ≤ {WALK_CAP_MIN.streetWalkUrban} min</code> for Urban (
+        <code>{WALK_CAP_MIN.sameComplexUrbanRegional} min</code> within same
+        complex), <code>≤ {WALK_CAP_MIN.streetWalkRegional} min</code> for
         Regional, and{' '}
-        <code>≤ {WALK_CAP_MIN.streetWalkInterCityLongDistance}m</code> for
+        <code>≤ {WALK_CAP_MIN.streetWalkInterCityLongDistance} min</code> for
         Inter-City and Long-Distance.
       </p>
       <Fragment set:html={eqWalkTime} />
@@ -133,30 +133,31 @@ const texDurCap = renderTex(
         converting origin departures back to origin local clock time. A
         connection requires <code>min_gap ≤ wait ≤ min_gap + max_slack</code>,
         where <code>min_gap = max(walk_min, board_buf)</code> (
-        <code>{BOARD_BUFFER_MIN.Urban}m</code> Urban,{' '}
+        <code>{BOARD_BUFFER_MIN.Urban} min</code> Urban,{' '}
         <code>
-          {BOARD_BUFFER_MIN.RegionalSameFeed}m/
-          {BOARD_BUFFER_MIN.RegionalCrossFeed}m
+          {BOARD_BUFFER_MIN.RegionalSameFeed} min /{' '}
+          {BOARD_BUFFER_MIN.RegionalCrossFeed} min
         </code>{' '}
-        Regional, <code>{BOARD_BUFFER_MIN.InterCity}m</code> Inter-City,{' '}
-        <code>{BOARD_BUFFER_MIN.LongDistance}m</code> Long-Distance;
+        Regional, <code>{BOARD_BUFFER_MIN.InterCity} min</code> Inter-City,{' '}
+        <code>{BOARD_BUFFER_MIN.LongDistance} min</code> Long-Distance;
         reserved-intercity defaults{' '}
-        <code>{RESERVED_INTERCITY_DEFAULTS.amtrakIntercityMinConnMin}m</code>{' '}
+        <code>{RESERVED_INTERCITY_DEFAULTS.amtrakIntercityMinConnMin} min</code>{' '}
         Amtrak,{' '}
         <code>
-          {RESERVED_INTERCITY_DEFAULTS.amtrakLongDistanceToNecMinConnMin}m
+          {RESERVED_INTERCITY_DEFAULTS.amtrakLongDistanceToNecMinConnMin} min
         </code>{' '}
-        LD→NEC, <code>{RESERVED_INTERCITY_DEFAULTS.viaRailHubMinConnMin}m</code>{' '}
-        VIA Rail) and <code>max_slack = max(slack_prev, slack_next)</code> (
-        <code>{MAX_SLACK_MIN.Urban}m</code> /{' '}
-        <code>{MAX_SLACK_MIN.Regional}m</code> /{' '}
-        <code>{MAX_SLACK_MIN.InterCity}m</code> /{' '}
-        <code>{MAX_SLACK_MIN.LongDistance}m</code>). Unguaranteed tight
+        LD→NEC,{' '}
+        <code>{RESERVED_INTERCITY_DEFAULTS.viaRailHubMinConnMin} min</code> VIA
+        Rail) and <code>max_slack = max(slack_prev, slack_next)</code> (
+        <code>{MAX_SLACK_MIN.Urban} min</code> /{' '}
+        <code>{MAX_SLACK_MIN.Regional} min</code> /{' '}
+        <code>{MAX_SLACK_MIN.InterCity} min</code> /{' '}
+        <code>{MAX_SLACK_MIN.LongDistance} min</code>). Unguaranteed tight
         connections with{' '}
-        <code>wait &lt; {MISSED_CONNECTION_RISK.waitThresholdMin}m</code> onto
-        legs with{' '}
+        <code>wait &lt; {MISSED_CONNECTION_RISK.waitThresholdMin} min</code>{' '}
+        onto legs with{' '}
         <code>
-          H_next &gt; {MISSED_CONNECTION_RISK.nextHeadwayThresholdMin}m
+          H_next &gt; {MISSED_CONNECTION_RISK.nextHeadwayThresholdMin} min
         </code>{' '}
         add risk penalty below. Max transfers scale by tier (
         <code>
@@ -183,7 +184,9 @@ const texDurCap = renderTex(
         direct trains, then earlier physical arrival). When direct-only weekday
         service already earns <code>WD {directGradesList}</code> and transfers
         reduce <code>H_eff</code> by less than{' '}
-        <code>{DIRECT_DOMINANCE_SUPPRESSION.minHEffGainMin.toFixed(1)}m</code>{' '}
+        <code>
+          {DIRECT_DOMINANCE_SUPPRESSION.minHEffGainMin.toFixed(1)} min
+        </code>{' '}
         (or <code>{DIRECT_DOMINANCE_SUPPRESSION.minHEffGainPct}%</code>),
         transfers are suppressed from <code>transferSummary</code> and candidate
         pooling. Transfer-hub disclosure cues appear when combined service

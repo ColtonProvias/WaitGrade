@@ -19,6 +19,7 @@ import type {
   NearStopResult,
   RegionId,
 } from '../core/types.js';
+import {formatEffectiveSpacing} from '../core/units.js';
 import type {WatchlistItemInput} from '../core/watchlist.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {modePillHtml} from '../design-system/icons.js';
@@ -129,34 +130,20 @@ function formatStraightLineDistance(meters: number, radiusM?: number): string {
   return `${formatMilesValue(meters, radiusM)} (${roundedM.toLocaleString()} m)`;
 }
 
-function formatAvgHalfWait(hEff: number | null | undefined): string | null {
-  if (
-    hEff === null ||
-    hEff === undefined ||
-    !Number.isFinite(hEff) ||
-    hEff <= 0
-  ) {
-    return null;
-  }
-  const half = hEff / 2;
-  const rounded = half >= 10 ? Math.round(half).toString() : half.toFixed(1);
-  return `~${rounded} min`;
-}
-
 function formatStopWaitCue(
   wdHEff: number | null | undefined,
   weHEff: number | null | undefined,
 ): string | null {
-  const wd = formatAvgHalfWait(wdHEff);
-  const we = formatAvgHalfWait(weHEff);
+  const wd = formatEffectiveSpacing(wdHEff, 'short');
+  const we = formatEffectiveSpacing(weHEff, 'short');
   if (wd && we) {
-    return `${wd} avg WD · ${we} WE`;
+    return `${wd} WD · ${we} WE`;
   }
   if (wd) {
-    return `${wd} avg WD · No WE`;
+    return `${wd} WD · No WE`;
   }
   if (we) {
-    return `No WD · ${we} avg WE`;
+    return `No WD · ${we} WE`;
   }
   return null;
 }

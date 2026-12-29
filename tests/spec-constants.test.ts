@@ -86,13 +86,15 @@ describe('Spec v0.4 constants parity', () => {
       .replaceAll(/^>\s?/gm, '')
       .replaceAll(/\s+/g, ' ');
     expect(specDoc).toContain('(v0.4)');
-    expect(specDoc).toContain('`10m` Urban');
-    expect(specDoc).toContain('`+5m` open-barrier same-region');
-    expect(specDoc).toContain('`+9m` gated');
-    expect(specDoc).toContain('`+0m` (hop 1), `+4m` (hop 2), `+8m` (hop 3+)');
+    expect(specDoc).toContain('`10 min` Urban');
+    expect(specDoc).toContain('`+5 min` open-barrier same-region');
+    expect(specDoc).toContain('`+9 min` gated');
+    expect(specDoc).toContain(
+      '`+0 min` (hop 1), `+4 min` (hop 2), `+8 min` (hop 3+)',
+    );
     expect(specDoc).toContain('`min(15, 0.25 * H_next * (8 - wait) / 8)`');
     expect(specDoc).toContain('Transfer at <Hub> · Direct alone: <Grade>');
-    expect(specDoc).toContain('`60m` Amtrak');
+    expect(specDoc).toContain('`60 min` Amtrak');
   });
 
   it('matches crates/waitgrade-core/src/transfer_policy.rs constants', () => {

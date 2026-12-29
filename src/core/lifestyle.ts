@@ -1,8 +1,4 @@
-import {
-  formatAvgWaitCue,
-  gradeToken,
-  transitFirstLast,
-} from '../design-system/tokens.js';
+import {gradeToken, transitFirstLast} from '../design-system/tokens.js';
 import {WEEKDAY_PERIOD_WINDOWS, summarizePeriodTiming} from './headway.js';
 import {
   displayGradeRank,
@@ -16,6 +12,7 @@ import type {
   ServiceTierEvaluation,
   TimeWindowMetrics,
 } from './types.js';
+import {formatCutoff, formatEffectiveSpacing} from './units.js';
 
 /** Identifier for one of the three rider lifestyle readout cards. */
 export type LifestyleCardId = 'commute' | 'midday' | 'weekend';
@@ -73,7 +70,7 @@ function deriveCommuteCard(activeTier: ServiceTierEvaluation): LifestyleCard {
       };
     }
     const token = gradeToken(fallbackGrade);
-    const cue = formatAvgWaitCue(activeTier.summary.weekdayHEff);
+    const cue = formatEffectiveSpacing(activeTier.summary.weekdayHEff, 'full');
     return {
       id: 'commute',
       title: '9–5 Commute',
@@ -109,7 +106,7 @@ function deriveCommuteCard(activeTier: ServiceTierEvaluation): LifestyleCard {
   }
 
   const token = gradeToken(grade);
-  const cue = formatAvgWaitCue(worse.hEff);
+  const cue = formatEffectiveSpacing(worse.hEff, 'full');
   const lead = cue ? `${token.word} (${cue})` : token.word;
   return {
     id: 'commute',
@@ -133,7 +130,7 @@ function deriveMiddayCard(activeTier: ServiceTierEvaluation): LifestyleCard {
       };
     }
     const token = gradeToken(wdHeadline);
-    const cue = formatAvgWaitCue(activeTier.summary.weekdayHEff);
+    const cue = formatEffectiveSpacing(activeTier.summary.weekdayHEff, 'full');
     return {
       id: 'midday',
       title: 'Midday & Errands',
@@ -163,7 +160,7 @@ function deriveMiddayCard(activeTier: ServiceTierEvaluation): LifestyleCard {
   }
 
   const token = gradeToken(grade);
-  const cue = formatAvgWaitCue(midday.hEff);
+  const cue = formatEffectiveSpacing(midday.hEff, 'full');
   const tripWord = midday.count === 1 ? 'trip' : 'trips';
   const lead = cue ? `${token.word} (${cue})` : token.word;
   return {
@@ -204,8 +201,7 @@ function formatWeekdayEveningPart(
   ) {
     return `Weekday eve at ${timing.firstHhmm}`;
   }
-  const cue = formatAvgWaitCue(evening.hEff);
-  const compactCue = cue ? cue.replace(' avg wait', ' avg') : null;
+  const compactCue = formatEffectiveSpacing(evening.hEff, 'short');
   return compactCue
     ? `Weekday eve ${eveGrade} (${compactCue})`
     : `Weekday eve ${eveGrade}`;
@@ -262,7 +258,10 @@ function deriveWeekendCard(
   let tailPart = evePart;
   if (!tailPart && weGrade !== '—') {
     const weToken = gradeToken(weGrade);
-    const weCue = formatAvgWaitCue(activeTier.summary.weekendHEff);
+    const weCue = formatEffectiveSpacing(
+      activeTier.summary.weekendHEff,
+      'full',
+    );
     tailPart = weCue ? `${weToken.word} (${weCue})` : weToken.word;
   }
 
@@ -270,8 +269,8 @@ function deriveWeekendCard(
   const maxGapMin = tier === 'Regional' ? 60 : 30;
   const note = is247
     ? we247
-      ? `24/7 all-night coverage (max gap ≤ ${maxGapMin}m)`
-      : `Weekdays: 24/7 all-night coverage (max gap ≤ ${maxGapMin}m)`
+      ? `24/7 all-night coverage (max gap ${formatCutoff('≤', maxGapMin)})`
+      : `Weekdays: 24/7 all-night coverage (max gap ${formatCutoff('≤', maxGapMin)})`
     : undefined;
 
   const tag = cliffLabel ?? (isWeekendsOnly ? 'Weekends only' : undefined);

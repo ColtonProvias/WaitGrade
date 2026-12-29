@@ -10,6 +10,7 @@ import {
 import {dirname, join, resolve} from 'node:path';
 import {SPEC_VERSION} from '../src/core/constants.js';
 import {displayGradeRank, pickWorseDay} from '../src/core/tiers.js';
+import {formatDeltaMinutes} from '../src/core/units.js';
 import type {
   ChangeDirection,
   ChangeDriverDay,
@@ -679,7 +680,7 @@ function buildHighlightsFromDay(
     }
     const periodLabel = c.period === 'wd' ? 'WD' : 'WE';
     const title = `${c.originName} → ${c.destName}`;
-    const subtitle = `${c.operators.join(' & ')} · ${periodLabel} ${c.before} → ${c.after}${c.deltaHEff !== null ? ` (${c.deltaHEff > 0 ? '+' : ''}${c.deltaHEff.toFixed(1)}m eff.)` : ''}`;
+    const subtitle = `${c.operators.join(' & ')} · ${periodLabel} ${c.before} → ${c.after}${c.deltaHEff !== null ? ` (${formatDeltaMinutes(c.deltaHEff)} effective)` : ''}`;
     out.push({
       id: c.id,
       date: c.date,

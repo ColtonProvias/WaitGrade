@@ -215,7 +215,8 @@ describe('explainTripGrade: time-of-day diagnostics', () => {
     expect(
       wdCrossExp.reasons.some(
         (r) =>
-          r.includes('eff. spacing') && r.includes('Saturday starts at 08:00'),
+          r.includes('effective spacing') &&
+          r.includes('Saturday starts at 08:00'),
       ),
     ).toBe(true);
 
@@ -228,7 +229,7 @@ describe('explainTripGrade: time-of-day diagnostics', () => {
     });
     const onceExp = explainTripGrade(onceTrip, onceTier, 'weekday');
     expect(onceExp.reasons[0]).toContain(
-      'Once-daily weekday service (1 trip across a 12h active day scores ~720m eff. spacing;',
+      'Once-daily weekday service (1 trip across a 12 hr active day scores ~720 min effective spacing;',
     );
     expect(
       onceExp.reasons.some(
@@ -239,7 +240,7 @@ describe('explainTripGrade: time-of-day diagnostics', () => {
     ).toBe(false);
     const onceWeExp = explainTripGrade(onceTrip, onceTier, 'weekend');
     expect(onceWeExp.reasons[0]).toContain(
-      'Once-daily Saturday & Sunday service (1 trip across a 12h active day scores ~720m eff. spacing;',
+      'Once-daily Saturday & Sunday service (1 trip across a 12 hr active day scores ~720 min effective spacing;',
     );
   });
 });

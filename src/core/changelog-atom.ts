@@ -1,6 +1,7 @@
 import {Feed} from 'feed';
 import {xmlEsc} from '../design-system/tokens.js';
 import {SITE_ORIGIN} from './constants.js';
+import {formatDeltaMinutes} from './units.js';
 import type {
   ChangelogData,
   ChangelogDayBucket,
@@ -50,7 +51,7 @@ function formatCorridorEntry(
       : '';
   const deltaNote =
     c.deltaHEff !== null
-      ? ` Effective wait spacing Δ ${c.deltaHEff > 0 ? '+' : ''}${c.deltaHEff.toFixed(1)}m (${c.driverDay}).`
+      ? ` Effective spacing Δ ${formatDeltaMinutes(c.deltaHEff)} (${c.driverDay}).`
       : '';
   const triggerNote =
     c.trigger === 'config-update'

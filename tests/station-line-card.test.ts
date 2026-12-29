@@ -38,12 +38,12 @@ function makeRow(
 }
 
 describe('formatWaitDisplay', () => {
-  it('formats normal weekday and weekend service with avg-wait cue', () => {
+  it('formats normal weekday and weekend service with effective spacing', () => {
     const result = formatWaitDisplay(makeRow());
     expect(result).toEqual({
-      primary: 'Every ~18m',
-      secondary: '~9.2m avg wait',
-      inline: 'Every ~18m (~9.2m avg wait)',
+      primary: '~18 min effective',
+      secondary: null,
+      inline: '~18 min effective',
     });
   });
 
@@ -53,9 +53,9 @@ describe('formatWaitDisplay', () => {
         makeRow({wdGrade: '—', weGrade: 'F', wdHEff: null, weHEff: 48}),
       ),
     ).toEqual({
-      primary: 'Weekends · ~48m',
-      secondary: '~24m avg wait',
-      inline: 'Weekends every ~48m (~24m avg wait)',
+      primary: 'Weekends · ~48 min effective',
+      secondary: null,
+      inline: 'Weekends · ~48 min effective',
     });
 
     expect(
@@ -75,9 +75,9 @@ describe('formatWaitDisplay', () => {
         makeRow({wdGrade: 'D', weGrade: '—', wdHEff: 20, weHEff: null}),
       ),
     ).toEqual({
-      primary: 'Weekdays · ~20m',
-      secondary: '~10m avg wait',
-      inline: 'Weekdays every ~20m (~10m avg wait)',
+      primary: 'Weekdays · ~20 min effective',
+      secondary: null,
+      inline: 'Weekdays · ~20 min effective',
     });
 
     expect(

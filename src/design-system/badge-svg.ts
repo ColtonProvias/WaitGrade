@@ -230,16 +230,10 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     const totalH = spec.cellH + spec.tabH;
     const glyphX = (topW - spec.gsz) / 2;
     const glyphY = spec.cellH + (spec.tabH - spec.gsz) / 2;
-    const condSubTxt = resolveCondensedSublabel(wdSub, weSub);
     const labelY = size === 'hero' ? 16 : size === 'standard' ? 13 : 11;
     const tileY = size === 'hero' ? 22 : size === 'standard' ? 17 : 14;
 
-    const renderStackedCell = (
-      cx: number,
-      label: string,
-      g: string,
-      sub: string,
-    ) =>
+    const renderStackedCell = (cx: number, label: string, g: string) =>
       `<text x="${cx.toFixed(2)}" y="${labelY}" text-anchor="middle" fill="${labelInk}" font-family="${MONO_FONT}" font-size="${spec.pFs}" font-weight="700">${label}</text>` +
       renderGradeTileSvg(g, {
         x: cx - spec.tile / 2,
@@ -247,7 +241,6 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         size: spec.tile,
         surface,
         hatchId,
-        subCaption: size === 'hero' ? sub : undefined,
       });
 
     const footerBar =
@@ -257,12 +250,12 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
 
     const topCells = isCondensed
       ? `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${frameBg}"/>` +
-        renderStackedCell(topW / 2, lbl.daily, wdG, condSubTxt) +
+        renderStackedCell(topW / 2, lbl.daily, wdG) +
         footerBar
       : `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${frameBg}"/>` +
         `<line x1="${spec.cellW}" y1="0" x2="${spec.cellW}" y2="${spec.cellH}" stroke="${divider}" stroke-width="1"/>` +
-        renderStackedCell(spec.cellW / 2, lbl.wd, wdG, wdSub) +
-        renderStackedCell(spec.cellW + spec.cellW / 2, lbl.we, weG, weSub) +
+        renderStackedCell(spec.cellW / 2, lbl.wd, wdG) +
+        renderStackedCell(spec.cellW + spec.cellW / 2, lbl.we, weG) +
         footerBar;
 
     return wrapSvgDocument({

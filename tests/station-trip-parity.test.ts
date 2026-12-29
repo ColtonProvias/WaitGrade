@@ -254,7 +254,7 @@ describe('station/trip grade parity (#153)', () => {
         directWdGrade: 'D',
         directWdHEff: 26.8,
       })?.label,
-    ).toBe('With transfer · direct ~27m');
+    ).toBe('With transfer · direct ~27 min');
     expect(
       formatStationRowTransferCue({
         ...base,
@@ -276,7 +276,7 @@ describe('station/trip grade parity (#153)', () => {
         directWeekendGrade: 'D',
         directWeekendHEff: 35,
       }),
-    ).toEqual({weekendOnly: false, grade: 'D', monoLabel: 'WD D (28m)'});
+    ).toEqual({weekendOnly: false, grade: 'D', monoLabel: 'WD D (28 min)'});
     expect(
       formatDirectOnlyTransferNote({
         weekdayGrade: 'B',
@@ -286,6 +286,6 @@ describe('station/trip grade parity (#153)', () => {
         directWeekendGrade: 'F',
         directWeekendHEff: 60,
       }),
-    ).toEqual({weekendOnly: true, grade: 'F', monoLabel: 'WE F (60m)'});
+    ).toEqual({weekendOnly: true, grade: 'F', monoLabel: 'WE F (60 min)'});
   });
 });

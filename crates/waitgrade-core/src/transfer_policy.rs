@@ -554,7 +554,7 @@ pub fn format_same_feed_calculation_note(
 ) -> String {
     let mix_desc = if direct_cnt > 0 {
         let dir_wait = dir_wait_opt
-            .map(|h| format!(" · {:.1}m", h))
+            .map(|h| format!(" · {:.1} min", h))
             .unwrap_or_default();
         format!(
             "{direct_cnt} direct + {xfer_cnt} 1-transfer {day_ctx} departures (direct alone: {dir_tag} {dir_grade}{dir_wait})"
@@ -563,12 +563,12 @@ pub fn format_same_feed_calculation_note(
         format!("{xfer_cnt} timed 1-transfer {day_ctx} departures (no direct service)")
     };
     let pen_desc = if hub_pen_min > 0 {
-        format!("+{hub_pen_min}m station transfer penalty")
+        format!("+{hub_pen_min} min station transfer penalty")
     } else {
-        "0m transfer penalty".to_string()
+        "0 min transfer penalty".to_string()
     };
     let (min_buf_i, max_wait_i) = (window.0 as i64, window.1 as i64);
     format!(
-        "Combined {mix_desc} using timed {min_buf_i}–{max_wait_i}m connections {hub_desc} ({pen_desc} included as a connection cushion)."
+        "Combined {mix_desc} using timed {min_buf_i}–{max_wait_i} min connections {hub_desc} ({pen_desc} included as a connection cushion)."
     )
 }

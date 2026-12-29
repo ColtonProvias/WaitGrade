@@ -40,12 +40,6 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
       expect(html).not.toContain('<div');
     }
 
-    const hero = renderGradeTileHtml('B★', {size: 56, subCaption: '~4.2m avg'});
-    expect(hero).toContain('has-sub');
-    expect(hero).toContain('~4.2m avg');
-    expect(hero).toContain('grade-tile-sub');
-    expect(hero).not.toContain('style=');
-
     const heroWord = renderGradeTileHtml('A★', {size: 56, showWord: true});
     expect(heroWord).toContain('has-word');
     expect(heroWord).toContain('grade-tile-desc');
@@ -72,10 +66,8 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
 
     const heroSvg = renderGradeTileSvg('A★', {
       size: 56,
-      subCaption: '~4.2m avg',
       surface: 'light',
     });
-    expect(heroSvg).toContain('~4.2m avg');
     expect(heroSvg).toContain('#00723A');
   });
 

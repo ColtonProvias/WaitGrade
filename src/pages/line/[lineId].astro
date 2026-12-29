@@ -4,6 +4,7 @@ import {
   extractCivicLinksFromFeedMeta,
 } from '../../core/civic.js';
 import {TIER_THRESHOLDS} from '../../core/tiers.js';
+import {formatCutoff} from '../../core/units.js';
 import {
   applySnapshotPageHeaders,
   buildLazySnapshotEtagSeed,
@@ -104,7 +105,7 @@ const civicLinks = report
   : [];
 
 const tierThresholdsSummary = report
-  ? `${TIER_THRESHOLDS[report.tier].bounds.map(([limit, letter]) => `${letter} ≤${limit}m`).join(', ')}, F >${TIER_THRESHOLDS[report.tier].bounds[3][0]}m`
+  ? `${TIER_THRESHOLDS[report.tier].bounds.map(([limit, letter]) => `${letter} ${formatCutoff('≤', limit)}`).join(', ')}, F ${formatCutoff('>', TIER_THRESHOLDS[report.tier].bounds[3][0])}`
   : '';
 
 const lineHeading = report

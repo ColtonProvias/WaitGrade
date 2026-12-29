@@ -10,8 +10,6 @@ export interface GradeTileOptions {
   size?: GradeTileSize | number;
   /** Target surface polarity controlling palette and empty hatch colors. When omitted in HTML, uses theme-aware CSS vars. */
   surface?: 'light' | 'dark';
-  /** Optional compact wait caption shown inside hero (`56px`) tiles (e.g. `~4.2m avg`). */
-  subCaption?: string;
   /** Optional hero descriptor word (`Great`/`Good`/`Solid`/`Limited`/`Infreq.`/`None`) on `>= 56px` tiles. */
   showWord?: boolean;
   /** Optional override for the accessible label. */
@@ -64,7 +62,6 @@ const UNDERLINE_THICKNESS: Record<number, number> = {
 
 const SANS_FONT =
   'Atkinson Hyperlegible Next, system-ui, -apple-system, sans-serif';
-const MONO_FONT = 'Atkinson Hyperlegible Mono, ui-monospace, monospace';
 
 /** Returns `true` when the normalized display grade represents 24/7 service. */
 export function is247Grade(g: string | null | undefined): boolean {
@@ -84,12 +81,12 @@ export function underlineThicknessPx(size: number): number {
 }
 
 /** Returns the calibrated letter font size (px) for a square tile of side `size`. */
-function tileLetterFontSize(size: number, hasSub: boolean): number {
+function tileLetterFontSize(size: number): number {
   if (size >= 56) {
-    return hasSub ? 28 : 34;
+    return 34;
   }
   if (size >= 44) {
-    return hasSub ? 22 : 26;
+    return 26;
   }
   if (size >= 30) {
     return 18;
@@ -127,9 +124,7 @@ export function renderGradeTileHtml(
   const key = baseGradeKey(grade);
   const gradeAttr = dataGradeAttr(key);
   const is247 = key !== '—' && is247Grade(grade);
-  const sub = size >= 44 && opts?.subCaption ? opts.subCaption.trim() : '';
-  const hasSub = sub.length > 0;
-  const showWord = Boolean(opts?.showWord && size >= 56 && !hasSub);
+  const showWord = Boolean(opts?.showWord && size >= 56);
   const aria = opts?.ariaLabel ?? defaultTileAriaLabel(grade);
   const fullAria = is247 && !aria.includes('24/7') ? `${aria} (24/7)` : aria;
 
@@ -138,7 +133,6 @@ export function renderGradeTileHtml(
     `grade-tile--${size}`,
     is247 ? 'is-247' : '',
     key === '—' ? 'is-empty' : '',
-    hasSub ? 'has-sub' : '',
     showWord ? 'has-word' : '',
     opts?.className ?? '',
   ]
@@ -159,16 +153,14 @@ export function renderGradeTileHtml(
   const underlineHtml = is247
     ? '<span class="grade-tile-underline" aria-hidden="true"></span>'
     : '';
-  const subHtml = hasSub
-    ? `<span class="mono grade-tile-sub">${xmlEsc(sub)}</span>`
-    : showWord
-      ? `<span class="grade-tile-desc">${xmlEsc(descWords[key] ?? '')}</span>`
-      : '';
+  const descHtml = showWord
+    ? `<span class="grade-tile-desc">${xmlEsc(descWords[key] ?? '')}</span>`
+    : '';
 
   return (
     `<span class="${cls}" data-grade="${gradeAttr}"${surfaceAttr} role="img" aria-label="${xmlEsc(fullAria)}">` +
     `<span class="grade-tile-glyph">${xmlEsc(key)}</span>` +
-    `${subHtml}${underlineHtml}</span>`
+    `${descHtml}${underlineHtml}</span>`
   );
 }
 
@@ -251,10 +243,7 @@ export function renderGradeTileSvg(
   const dark = opts?.surface === 'dark';
   const key = baseGradeKey(grade);
   const is247 = key !== '—' && is247Grade(grade);
-  const sub = size >= 44 && opts?.subCaption ? opts.subCaption.trim() : '';
-  const hasSub = sub.length > 0;
-  const letterFs = tileLetterFontSize(size, hasSub);
-  const subFs = size >= 56 ? 8.5 : 7.5;
+  const letterFs = tileLetterFontSize(size);
   const uH = underlineThicknessPx(size);
   const uInset = size * 0.17;
   const uW = size - uInset * 2;
@@ -269,16 +258,11 @@ export function renderGradeTileSvg(
 
   const cx = x + size / 2;
   const cy = y + size / 2;
-  const visualCenterY = hasSub
-    ? y + size * 0.4 - (is247 ? uH * 0.2 : 0)
-    : cy - (is247 ? uH * 0.45 : 0);
+  const visualCenterY = cy - (is247 ? uH * 0.45 : 0);
   const textY = visualCenterY + letterFs * 0.355;
 
   const underlineSvg = is247
     ? `<rect x="${(x + uInset).toFixed(2)}" y="${(y + size - uBottom - uH).toFixed(2)}" width="${uW.toFixed(2)}" height="${uH}" rx="0.5" fill="${meta.fg}"/>`
-    : '';
-  const subSvg = hasSub
-    ? `<text x="${cx.toFixed(2)}" y="${(y + size * 0.69 + subFs * 0.355 - (is247 ? uH * 0.3 : 0)).toFixed(2)}" text-anchor="middle" dominant-baseline="alphabetic" font-family="${MONO_FONT}" font-size="${subFs}" font-weight="700" fill="${meta.fg}">${xmlEsc(sub)}</text>`
     : '';
 
   const aria = opts?.ariaLabel ?? defaultTileAriaLabel(grade);
@@ -288,6 +272,6 @@ export function renderGradeTileSvg(
     `<g role="img" aria-label="${xmlEsc(fullAria)}">` +
     `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${size}" height="${size}" rx="3" fill="${fill}"${strokeAttr}/>` +
     `<text x="${cx.toFixed(2)}" y="${textY.toFixed(2)}" text-anchor="middle" dominant-baseline="alphabetic" font-family="${SANS_FONT}" font-size="${letterFs}" font-weight="800" fill="${meta.fg}">${xmlEsc(key)}</text>` +
-    `${subSvg}${underlineSvg}</g>`
+    `${underlineSvg}</g>`
   );
 }
