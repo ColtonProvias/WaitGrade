@@ -114,6 +114,42 @@
   padding: 2px 6px;
 }
 
+.changes-kind-pill {
+  align-items: center;
+  border: 1px solid var(--wg-hairline);
+  border-radius: var(--radius-selector);
+  display: inline-flex;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.changes-kind-pill.is-up {
+  background: var(--wg-a-soft);
+  border-color: var(--wg-a-border);
+  color: var(--wg-a-soft-text);
+}
+
+.changes-kind-pill.is-down {
+  background: var(--wg-f-soft);
+  border-color: var(--wg-f-border);
+  color: var(--wg-f-soft-text);
+}
+
+.changes-kind-pill.is-remove {
+  background: var(--wg-d-soft);
+  border-color: var(--wg-d-border);
+  color: var(--wg-d-soft-text);
+}
+
+.changes-kind-pill.is-neutral {
+  background: var(--wg-none-soft);
+  border-color: var(--wg-hairline);
+  color: var(--wg-none-soft-text);
+}
+
 .changes-card-top {
   align-items: center;
   display: flex;
@@ -306,5 +342,11 @@
 
   .chg-mcard-foot .btn {
     min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .changes-kind-pill {
+    border-color: CanvasText;
   }
 }

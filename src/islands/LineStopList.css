@@ -1,7 +1,6 @@
 /* Controls, stop list rows, pills, and responsive rules for LineStripMap */
 
-.line-controls-bar .agency-chip,
-.line-controls-bar .loc-day-btn {
+.line-controls-bar .agency-chip {
   align-items: center;
   appearance: none;
   background: var(--color-base-100);
@@ -19,34 +18,17 @@
   white-space: nowrap;
 }
 
-.line-day-switch {
-  background: var(--color-base-200);
-  border: 1px solid var(--wg-hairline);
-  border-radius: var(--radius-field);
-  gap: 2px;
-  padding: 2px;
-}
-
-.line-day-switch .loc-day-btn {
-  background: transparent;
-  border: 0;
-  min-height: 30px;
-}
-
-.line-controls-bar .agency-chip:hover,
-.line-controls-bar .loc-day-btn:hover {
+.line-controls-bar .agency-chip:hover {
   background: var(--color-base-200);
 }
 
-.line-controls-bar .agency-chip.is-active,
-.line-controls-bar .loc-day-btn.is-active {
+.line-controls-bar .agency-chip.is-active {
   background: var(--color-primary);
   border-color: var(--color-primary);
   color: var(--color-primary-content);
 }
 
-.line-controls-bar .agency-chip:focus-visible,
-.line-controls-bar .loc-day-btn:focus-visible {
+.line-controls-bar .agency-chip:focus-visible {
   outline: 2px solid var(--color-info);
   outline-offset: 2px;
 }
@@ -186,8 +168,7 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .line-controls-bar .agency-chip,
-  .line-controls-bar .loc-day-btn {
+  .line-controls-bar .agency-chip {
     min-height: 44px;
   }
 
@@ -215,13 +196,11 @@
 
 @media (forced-colors: active) {
   .line-controls-bar .agency-chip,
-  .line-controls-bar .loc-day-btn,
   .line-stop-pill {
     border-color: CanvasText;
   }
 
-  .line-controls-bar .agency-chip.is-active,
-  .line-controls-bar .loc-day-btn.is-active {
+  .line-controls-bar .agency-chip.is-active {
     border-color: Highlight;
   }
 }

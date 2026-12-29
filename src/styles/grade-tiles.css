@@ -391,8 +391,7 @@
   .share-select,
   .sim-preset-btn,
   .agency-primary-btn,
-  .explore-sort-select,
-  .loc-day-btn {
+  .explore-sort-select {
     min-height: 44px;
     min-width: 44px;
   }

@@ -62,6 +62,40 @@ export interface StationComboboxProps {
   readonly onHighlightIdx: (idx: number) => void;
 }
 
+/** Formats a station's city pill label and deduplicated location detail string. */
+export function formatStationComboboxLocation(
+  city: string | undefined,
+  location: string,
+): {cityLabel: string; detailLoc: string} {
+  const trimmedCity = city?.trim() ?? '';
+  const trimmedLoc = location.trim();
+  const cityLabel =
+    trimmedCity || trimmedLoc.split(/[·,]/)[0]?.trim() || 'Transit hub';
+
+  if (!trimmedLoc) {
+    return {cityLabel, detailLoc: ''};
+  }
+
+  let detailLoc = trimmedLoc;
+  const lowerLoc = trimmedLoc.toLowerCase();
+  const lowerCity = cityLabel.toLowerCase();
+  if (lowerLoc.startsWith(lowerCity)) {
+    const nextChar = trimmedLoc[lowerCity.length];
+    if (nextChar === undefined || /[\s,·]/.test(nextChar)) {
+      detailLoc = trimmedLoc
+        .slice(lowerCity.length)
+        .replace(/^\s*[·,]\s*/, '')
+        .trim();
+    }
+  }
+
+  if (detailLoc.toLowerCase() === lowerCity) {
+    detailLoc = '';
+  }
+
+  return {cityLabel, detailLoc};
+}
+
 /**
  * Accessible ARIA combobox field with keyboard navigation, outside-blur handling,
  * clear button, and station/agency suggestion popover.
@@ -244,17 +278,10 @@ export function StationCombobox({
                   const isSelected = st.slug === selectedSlug;
                   const isHighlighted = idx === safeActiveIdx;
                   const agency = formatAgencyLabel(st);
-                  const cityLabel =
-                    st.city?.trim() ||
-                    st.location.split('·')[0]?.trim() ||
-                    'Transit hub';
-                  const detailLoc =
-                    st.location && st.city && st.location.startsWith(st.city)
-                      ? st.location
-                          .slice(st.city.length)
-                          .replace(/^\s*·\s*/, '')
-                          .trim()
-                      : st.location;
+                  const {cityLabel, detailLoc} = formatStationComboboxLocation(
+                    st.city,
+                    st.location,
+                  );
                   return (
                     <button
                       key={st.slug}

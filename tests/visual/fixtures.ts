@@ -535,12 +535,12 @@ export const VISUAL_STATIONS: Readonly<Record<string, StationHubSnapshot>> = {
           {
             directionLabel: 'San Francisco 4th & King',
             position: 'before',
-            destSlugs: ['ussfo-4th', 'ussfo-bway'],
+            destSlugs: ['ussfo-4th'],
           },
           {
             directionLabel: 'Palo Alto & San Jose Diridon',
             position: 'after',
-            destSlugs: ['ussjc-pao', 'ussjc-snv', 'ussjc-dir'],
+            destSlugs: ['ussfo-bway', 'ussjc-pao', 'ussjc-snv', 'ussjc-dir'],
           },
         ],
       },

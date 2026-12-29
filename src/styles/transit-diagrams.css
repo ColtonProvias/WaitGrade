@@ -129,74 +129,6 @@
   border: 2px dashed var(--line-color, #005ea5);
 }
 
-.line-strip-card {
-  background: var(--color-base-100);
-  border: 1px solid var(--wg-hairline);
-  border-radius: var(--radius-box);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-}
-
-.line-strip-head {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  justify-content: space-between;
-}
-
-.line-strip-title {
-  color: var(--ink-strong);
-  font-size: 0.875rem;
-  font-weight: 800;
-}
-
-.line-strip-legend {
-  align-items: center;
-  color: var(--ink-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 0.7188rem;
-  gap: 4px 12px;
-}
-
-.line-legend-item {
-  align-items: center;
-  display: inline-flex;
-  gap: 5px;
-}
-
-.line-legend-title {
-  color: var(--ink-body);
-  font-weight: 700;
-}
-
-.line-legend-ring {
-  background: var(--bg-card);
-  border: 2px solid var(--color-base-content);
-  border-radius: 50%;
-  display: inline-block;
-  flex-shrink: 0;
-  height: 11px;
-  width: 11px;
-}
-
-.line-legend-ring.is-dashed {
-  border-color: var(--ink-muted);
-  border-style: dashed;
-}
-
-.line-strip-scroll {
-  overflow-x: auto;
-  width: 100%;
-}
-
-.line-strip-svg {
-  min-width: 700px;
-}
-
 .line-spine-card {
   overflow: hidden;
 }
@@ -311,12 +243,6 @@
   }
 
   .sched-axis-minor {
-    display: none;
-  }
-}
-
-@media (max-width: 720px) {
-  .line-strip-card {
     display: none;
   }
 }
