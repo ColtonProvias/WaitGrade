@@ -21,6 +21,23 @@ function statusText(): string {
   return screen.getByRole('status').textContent ?? '';
 }
 
+function searchBox(): HTMLElement {
+  return screen.getByRole('searchbox', {name: 'Search agency or region'});
+}
+
+function modeButton(name: string): HTMLElement {
+  return within(screen.getByRole('group', {name: 'Service mode'})).getByRole(
+    'button',
+    {name},
+  );
+}
+
+function stationsSortButton(): HTMLElement {
+  return within(screen.getByRole('columnheader', {name: /Stations/})).getByRole(
+    'button',
+  );
+}
+
 describe('AgenciesDirectory', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/agencies');
@@ -29,10 +46,11 @@ describe('AgenciesDirectory', () => {
     cleanup();
   });
 
-  it('lists agencies by name, with links, region labels, and Updated only for active feeds', () => {
+  it('lists agencies by name, with links, and Updated only for active feeds', () => {
     render(
       <AgenciesDirectory data={VISUAL_AGENCIES} activeFeedIds={['caltrain']} />,
     );
+
     expect(tableNames()).toEqual([
       'Amtrak',
       'BART',
@@ -51,74 +69,107 @@ describe('AgenciesDirectory', () => {
     ]);
   });
 
-  it('searches agency names and region labels', async () => {
+  it('search matches a region label', async () => {
     const user = userEvent.setup();
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
-    const search = screen.getByRole('searchbox', {
-      name: 'Search agency or region',
-    });
-    await user.type(search, 'nyc metro');
+
+    await user.type(searchBox(), 'nyc metro');
+
     expect(tableNames()).toEqual(['NYC Subway']);
     expect(statusText()).toBe('1 of 5 agencies');
-    await user.clear(search);
-    await user.type(search, 'peninsula');
+  });
+
+  it('search matches an agency name', async () => {
+    const user = userEvent.setup();
+    render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+
+    await user.type(searchBox(), 'peninsula');
+
     expect(tableNames()).toEqual(['Caltrain']);
   });
 
   it('filters by service mode', async () => {
     const user = userEvent.setup();
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
-    const modes = screen.getByRole('group', {name: 'Service mode'});
-    await user.click(within(modes).getByRole('button', {name: 'Rail'}));
+
+    await user.click(modeButton('Rail'));
+
     expect(tableNames()).toEqual(['Amtrak', 'Caltrain']);
   });
 
-  it('filters by region, offering only regions that have agencies', async () => {
+  it('offers only regions that have agencies', async () => {
+    const user = userEvent.setup();
+    render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+
+    await user.click(screen.getByRole('button', {name: 'Region'}));
+
+    const labels = within(screen.getByRole('group', {name: 'Region options'}))
+      .getAllByRole('checkbox')
+      .map((c) => (c.closest('label')?.textContent ?? '').replace(/\d+$/, ''));
+    expect(labels).toEqual(['Bay Area', 'NYC Metro', 'US National']);
+  });
+
+  it('filters by the chosen regions', async () => {
     const user = userEvent.setup();
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
     await user.click(screen.getByRole('button', {name: 'Region'}));
     const options = screen.getByRole('group', {name: 'Region options'});
-    const labels = within(options)
-      .getAllByRole('checkbox')
-      .map((c) => c.closest('label')?.textContent ?? '');
-    expect(labels.map((l) => l.replace(/\d+$/, ''))).toEqual([
-      'Bay Area',
-      'NYC Metro',
-      'US National',
-    ]);
+
     await user.click(
       within(options).getByRole('checkbox', {name: /NYC Metro/}),
     );
     await user.click(
       within(options).getByRole('checkbox', {name: /US National/}),
     );
+
     expect(tableNames()).toEqual(['Amtrak', 'NYC Subway']);
     expect(screen.getByRole('button', {name: 'Region (2)'})).toBeTruthy();
   });
 
-  it('shows Reset only while a filter is active, and restores every agency', async () => {
+  it('shows no Reset button without an active filter', () => {
+    render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+
+    expect(screen.queryByRole('button', {name: 'Reset'})).toBeNull();
+  });
+
+  it('shows the Reset button once a filter is active', async () => {
     const user = userEvent.setup();
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
-    expect(screen.queryByRole('button', {name: 'Reset'})).toBeNull();
-    const modes = screen.getByRole('group', {name: 'Service mode'});
-    await user.click(within(modes).getByRole('button', {name: 'Ferry'}));
-    expect(tableNames()).toEqual(['San Francisco Bay Ferry']);
+
+    await user.click(modeButton('Ferry'));
+
+    expect(screen.getByRole('button', {name: 'Reset'})).toBeTruthy();
+  });
+
+  it('restores every agency with Reset', async () => {
+    const user = userEvent.setup();
+    render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+    await user.click(modeButton('Ferry'));
+
     await user.click(screen.getByRole('button', {name: 'Reset'}));
+
     expect(tableNames()).toHaveLength(5);
     expect(screen.queryByRole('button', {name: 'Reset'})).toBeNull();
   });
 
-  it('shows the empty state, with its own reset, when nothing matches', async () => {
+  it('shows the empty state when nothing matches', async () => {
     const user = userEvent.setup();
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
-    await user.type(
-      screen.getByRole('searchbox', {name: 'Search agency or region'}),
-      'zzz',
-    );
+
+    await user.type(searchBox(), 'zzz');
+
     expect(
       screen.getByText('No transit agencies matched these filters.'),
     ).toBeTruthy();
+  });
+
+  it("restores the list with the empty state's Reset filters", async () => {
+    const user = userEvent.setup();
+    render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+    await user.type(searchBox(), 'zzz');
+
     await user.click(screen.getByRole('button', {name: 'Reset filters'}));
+
     expect(tableNames()).toHaveLength(5);
   });
 
@@ -128,40 +179,43 @@ describe('AgenciesDirectory', () => {
       '',
       '/agencies?region=bay-area,philadelphia,atlantis&mode=rail&q=cal',
     );
+
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+
     // Each parameter has its own visible effect, so each one is checked.
-    expect(
-      screen.getByRole('searchbox', {name: 'Search agency or region'}),
-    ).toHaveProperty('value', 'cal');
+    expect(searchBox()).toHaveProperty('value', 'cal');
     expect(screen.getByRole('button', {name: 'Region (1)'})).toBeTruthy();
-    const modes = screen.getByRole('group', {name: 'Service mode'});
-    expect(
-      within(modes)
-        .getByRole('button', {name: 'Rail'})
-        .getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(modeButton('Rail').getAttribute('aria-pressed')).toBe('true');
     expect(tableNames()).toEqual(['Caltrain']);
   });
 
   it('writes its filters to the URL, dropping defaults', async () => {
     const user = userEvent.setup();
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
-    const modes = screen.getByRole('group', {name: 'Service mode'});
-    await user.click(within(modes).getByRole('button', {name: 'Rail'}));
-    await user.type(
-      screen.getByRole('searchbox', {name: 'Search agency or region'}),
-      'am',
-    );
+
+    await user.click(modeButton('Rail'));
+    await user.type(searchBox(), 'am');
+
     expect(window.location.search).toBe('?mode=RAIL&q=am');
+  });
+
+  it('removes its filters from the URL with Reset', async () => {
+    const user = userEvent.setup();
+    render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+    await user.click(modeButton('Rail'));
+    await user.type(searchBox(), 'am');
+
     await user.click(screen.getByRole('button', {name: 'Reset'}));
+
     expect(window.location.search).toBe('');
   });
 
-  it('sorts by station count, descending first', async () => {
+  it('sorts by station count, descending on the first click', async () => {
     const user = userEvent.setup();
     render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
-    const header = screen.getByRole('columnheader', {name: /Stations/});
-    await user.click(within(header).getByRole('button'));
+
+    await user.click(stationsSortButton());
+
     expect(tableNames()).toEqual([
       'Amtrak',
       'NYC Subway',
@@ -169,7 +223,15 @@ describe('AgenciesDirectory', () => {
       'Caltrain',
       'San Francisco Bay Ferry',
     ]);
-    await user.click(within(header).getByRole('button'));
+  });
+
+  it('sorts by station count, ascending on the second click', async () => {
+    const user = userEvent.setup();
+    render(<AgenciesDirectory data={VISUAL_AGENCIES} />);
+    await user.click(stationsSortButton());
+
+    await user.click(stationsSortButton());
+
     expect(tableNames()).toEqual([
       'San Francisco Bay Ferry',
       'Caltrain',
