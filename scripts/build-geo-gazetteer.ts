@@ -45,10 +45,8 @@ import {
   type StopPoint,
 } from './geo/stop-coverage.js';
 import {
-  fetchWofCountryGeoJson,
-  parseWofFeature,
+  fetchWofCountryBoundaries,
   type AdminBoundaryRecord,
-  type WofGeoJsonFeature,
 } from './geo/fetch-wof.js';
 
 const REGION_PLACES_SOFT_CAP_BYTES = 144 * 1024;
@@ -282,17 +280,12 @@ async function buildWofBoundaries(
   const countries = ['US', 'CA', 'FR', 'DE', 'CH', 'JP'];
   const records: AdminBoundaryRecord[] = [];
   for (const country of countries) {
-    const raw = await fetchWofCountryGeoJson(country, cacheDir, refresh);
-    if (!raw) {
-      continue;
-    }
-    const fc = JSON.parse(raw) as {features?: WofGeoJsonFeature[]};
-    for (const feature of fc.features ?? []) {
-      const parsed = parseWofFeature(feature, country);
-      if (parsed) {
-        records.push(parsed);
-      }
-    }
+    const countryRecords = await fetchWofCountryBoundaries(
+      country,
+      cacheDir,
+      refresh,
+    );
+    records.push(...countryRecords);
   }
   return filterBoundariesByBboxes(records, bboxes, METRO_BBOX_PAD_DEG);
 }

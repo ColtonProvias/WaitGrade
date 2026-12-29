@@ -235,3 +235,295 @@ describe('curated places loading and merging', () => {
     expect(keptEuJp.some((p) => p.key === 'berlin-de')).toBe(true);
   });
 });
+
+function buildShpPolygonBuffer(
+  shapes: ReadonlyArray<ReadonlyArray<ReadonlyArray<[number, number]>>>,
+): Uint8Array {
+  const records: Uint8Array[] = [];
+  let gMinX = Number.POSITIVE_INFINITY;
+  let gMinY = Number.POSITIVE_INFINITY;
+  let gMaxX = Number.NEGATIVE_INFINITY;
+  let gMaxY = Number.NEGATIVE_INFINITY;
+
+  shapes.forEach((rings, idx) => {
+    const numParts = rings.length;
+    const numPoints = rings.reduce((sum, r) => sum + r.length, 0);
+    const contentLenBytes = 4 + 32 + 4 + 4 + numParts * 4 + numPoints * 16;
+    const buf = new ArrayBuffer(8 + contentLenBytes);
+    const dv = new DataView(buf);
+    dv.setInt32(0, idx + 1, false);
+    dv.setInt32(4, contentLenBytes / 2, false);
+    dv.setInt32(8, 5, true);
+
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const r of rings) {
+      for (const [x, y] of r) {
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+    }
+    gMinX = Math.min(gMinX, minX);
+    gMinY = Math.min(gMinY, minY);
+    gMaxX = Math.max(gMaxX, maxX);
+    gMaxY = Math.max(gMaxY, maxY);
+
+    dv.setFloat64(12, minX, true);
+    dv.setFloat64(20, minY, true);
+    dv.setFloat64(28, maxX, true);
+    dv.setFloat64(36, maxY, true);
+    dv.setInt32(44, numParts, true);
+    dv.setInt32(48, numPoints, true);
+
+    let ptOffset = 0;
+    rings.forEach((r, pIdx) => {
+      dv.setInt32(52 + pIdx * 4, ptOffset, true);
+      ptOffset += r.length;
+    });
+    let writeOff = 52 + numParts * 4;
+    for (const r of rings) {
+      for (const [x, y] of r) {
+        dv.setFloat64(writeOff, x, true);
+        dv.setFloat64(writeOff + 8, y, true);
+        writeOff += 16;
+      }
+    }
+    records.push(new Uint8Array(buf));
+  });
+
+  const totalBytes = 100 + records.reduce((s, r) => s + r.byteLength, 0);
+  const out = new Uint8Array(totalBytes);
+  const hdr = new DataView(out.buffer);
+  hdr.setInt32(0, 9994, false);
+  hdr.setInt32(24, totalBytes / 2, false);
+  hdr.setInt32(28, 1000, true);
+  hdr.setInt32(32, 5, true);
+  hdr.setFloat64(36, Number.isFinite(gMinX) ? gMinX : 0, true);
+  hdr.setFloat64(44, Number.isFinite(gMinY) ? gMinY : 0, true);
+  hdr.setFloat64(52, Number.isFinite(gMaxX) ? gMaxX : 0, true);
+  hdr.setFloat64(60, Number.isFinite(gMaxY) ? gMaxY : 0, true);
+  let pos = 100;
+  for (const r of records) {
+    out.set(r, pos);
+    pos += r.byteLength;
+  }
+  return out;
+}
+
+function buildDbfBuffer(
+  fields: ReadonlyArray<[string, number]>,
+  rows: ReadonlyArray<Readonly<Record<string, string>>>,
+): Uint8Array {
+  const hdrLen = 32 + fields.length * 32 + 1;
+  const recLen = 1 + fields.reduce((s, [, len]) => s + len, 0);
+  const out = new Uint8Array(hdrLen + rows.length * recLen + 1);
+  const dv = new DataView(out.buffer);
+  out[0] = 3;
+  dv.setUint32(4, rows.length, true);
+  dv.setUint16(8, hdrLen, true);
+  dv.setUint16(10, recLen, true);
+  const enc = new TextEncoder();
+
+  fields.forEach(([name, len], idx) => {
+    const off = 32 + idx * 32;
+    out.set(enc.encode(name).slice(0, 10), off);
+    out[off + 11] = 'C'.charCodeAt(0);
+    out[off + 16] = len;
+  });
+  out[hdrLen - 1] = 0x0d;
+
+  rows.forEach((row, rIdx) => {
+    let off = hdrLen + rIdx * recLen;
+    out[off] = 0x20;
+    off += 1;
+    for (const [name, len] of fields) {
+      const val = (row[name] ?? '').slice(0, len).padEnd(len, ' ');
+      out.set(enc.encode(val).slice(0, len), off);
+      off += len;
+    }
+  });
+  out[out.length - 1] = 0x1a;
+  return out;
+}
+
+describe('WOF binary Shapefile and DBF parsing', () => {
+  it('parses a polygon with outer CW ring and CCW hole ring and US state label', async () => {
+    const {parseRegionCodeMap, parseWofShapefileBoundaries} =
+      await import('../scripts/geo/wof-shapefile.js');
+    const regionDbf = buildDbfBuffer(
+      [
+        ['id', 10],
+        ['iso_code', 10],
+      ],
+      [{id: '85688637', iso_code: 'US-CA'}],
+    );
+    const outerCw: Array<[number, number]> = [
+      [-122.5, 37.7],
+      [-122.5, 37.8],
+      [-122.4, 37.8],
+      [-122.4, 37.7],
+      [-122.5, 37.7],
+    ];
+    const holeCcw: Array<[number, number]> = [
+      [-122.47, 37.73],
+      [-122.43, 37.73],
+      [-122.43, 37.77],
+      [-122.47, 37.77],
+      [-122.47, 37.73],
+    ];
+    const shp = buildShpPolygonBuffer([[outerCw, holeCcw]]);
+    const dbf = buildDbfBuffer(
+      [
+        ['id', 12],
+        ['parent_id', 12],
+        ['region_id', 12],
+        ['name', 24],
+        ['country', 2],
+      ],
+      [
+        {
+          id: '85922583',
+          parent_id: '85688637',
+          region_id: '85688637',
+          name: 'San Francisco',
+          country: 'US',
+        },
+      ],
+    );
+
+    const regionCodes = parseRegionCodeMap(regionDbf);
+    const records = parseWofShapefileBoundaries({
+      shp,
+      dbf,
+      country: 'US',
+      regionCodes,
+    });
+
+    expect(records).toEqual([
+      {
+        wofId: 85922583,
+        label: 'San Francisco, CA',
+        country: 'US',
+        parentId: 85688637,
+        bbox: [37.7, -122.5, 37.8, -122.4],
+        rings: [[outerCw, holeCcw]],
+      },
+    ]);
+  });
+
+  it('formats international locality labels with country display names', async () => {
+    const {parseWofShapefileBoundaries} =
+      await import('../scripts/geo/wof-shapefile.js');
+    const outerCw: Array<[number, number]> = [
+      [139.6, 35.6],
+      [139.6, 35.75],
+      [139.8, 35.75],
+      [139.8, 35.6],
+      [139.6, 35.6],
+    ];
+    const shp = buildShpPolygonBuffer([[outerCw]]);
+    const dbf = buildDbfBuffer(
+      [
+        ['id', 12],
+        ['parent_id', 12],
+        ['region_id', 12],
+        ['name', 16],
+        ['country', 2],
+      ],
+      [
+        {
+          id: '102032355',
+          parent_id: '-1',
+          region_id: '-1',
+          name: 'Tokyo',
+          country: 'JP',
+        },
+      ],
+    );
+
+    const records = parseWofShapefileBoundaries({
+      shp,
+      dbf,
+      country: 'JP',
+      regionCodes: new Map(),
+    });
+
+    expect(records[0]?.label).toBe('Tokyo, Japan');
+    expect(records[0]?.country).toBe('JP');
+  });
+
+  it('joins borough parent_id to parent locality label', async () => {
+    const {attachBoroughParentLabels, parseWofShapefileBoundaries} =
+      await import('../scripts/geo/wof-shapefile.js');
+    const nycCw: Array<[number, number]> = [
+      [-74.1, 40.5],
+      [-74.1, 40.9],
+      [-73.7, 40.9],
+      [-73.7, 40.5],
+      [-74.1, 40.5],
+    ];
+    const bkCw: Array<[number, number]> = [
+      [-74.05, 40.57],
+      [-74.05, 40.74],
+      [-73.83, 40.74],
+      [-73.83, 40.57],
+      [-74.05, 40.57],
+    ];
+    const regionCodes = new Map([['85688543', 'NY']]);
+    const localities = parseWofShapefileBoundaries({
+      shp: buildShpPolygonBuffer([[nycCw]]),
+      dbf: buildDbfBuffer(
+        [
+          ['id', 12],
+          ['parent_id', 12],
+          ['region_id', 12],
+          ['name', 16],
+          ['country', 2],
+        ],
+        [
+          {
+            id: '85977539',
+            parent_id: '85688543',
+            region_id: '85688543',
+            name: 'New York',
+            country: 'US',
+          },
+        ],
+      ),
+      country: 'US',
+      regionCodes,
+    });
+    const boroughs = parseWofShapefileBoundaries({
+      shp: buildShpPolygonBuffer([[bkCw]]),
+      dbf: buildDbfBuffer(
+        [
+          ['id', 12],
+          ['parent_id', 12],
+          ['region_id', 12],
+          ['name', 16],
+          ['country', 2],
+        ],
+        [
+          {
+            id: '421205765',
+            parent_id: '85977539',
+            region_id: '85688543',
+            name: 'Brooklyn',
+            country: 'US',
+          },
+        ],
+      ),
+      country: 'US',
+      regionCodes,
+    });
+
+    const merged = attachBoroughParentLabels(boroughs, localities);
+
+    expect(merged[0]?.label).toBe('Brooklyn, NY');
+    expect(merged[0]?.parentLabel).toBe('New York, NY');
+  });
+});
