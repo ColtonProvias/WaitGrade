@@ -67,33 +67,7 @@ use crate::shard_telemetry::write_feed_shards;
 use crate::snapshot_caps::*;
 use crate::timezone::infer_tz_offset_from_coords;
 
-#[inline]
-pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
-    let mut ia = a.chars();
-    let mut ib = b.chars();
-    let mut first_case_diff: Option<Ordering> = None;
-    loop {
-        match (ia.next(), ib.next()) {
-            (None, None) => return first_case_diff.unwrap_or(Ordering::Equal),
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(ca), Some(cb)) => {
-                let base = ca.to_lowercase().cmp(cb.to_lowercase());
-                if base != Ordering::Equal {
-                    return base;
-                }
-                if first_case_diff.is_none() && ca != cb {
-                    let ord = match (ca.is_lowercase(), cb.is_lowercase()) {
-                        (true, false) => Ordering::Less,
-                        (false, true) => Ordering::Greater,
-                        _ => ca.cmp(&cb),
-                    };
-                    first_case_diff = Some(ord);
-                }
-            }
-        }
-    }
-}
+pub(crate) use waitgrade_core::shard_eval::js_locale_cmp;
 
 pub(crate) use crate::assemble_output::{
     build_region_generated_at_map, populate_non_featured_destination_counts,

@@ -46,32 +46,22 @@ pub fn normalize_station_name_for_match(name: &str) -> String {
             '\u{3000}' => ' ',
             other => other,
         };
-        for lc in ch.to_lowercase() {
-            let folded: &str = match lc {
-                'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'ā' => "a",
-                'ç' | 'ć' | 'č' => "c",
-                'é' | 'è' | 'ê' | 'ë' | 'ē' => "e",
-                'í' | 'ì' | 'î' | 'ï' | 'ī' => "i",
-                'ñ' | 'ń' => "n",
-                'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ō' => "o",
-                'ú' | 'ù' | 'û' | 'ü' | 'ū' => "u",
-                'ý' | 'ÿ' => "y",
-                'œ' => "oe",
-                'æ' => "ae",
-                'ß' => "ss",
-                _ => {
-                    if lc.is_alphanumeric() {
-                        out.push(lc);
-                        prev_space = false;
-                    } else if !prev_space {
-                        out.push(' ');
-                        prev_space = true;
-                    }
-                    continue;
-                }
-            };
+        if let Some(folded) = waitgrade_core::tiers::fold_latin_diacritic(ch) {
             out.push_str(folded);
             prev_space = false;
+            continue;
+        }
+        for lc in ch.to_lowercase() {
+            if let Some(folded) = waitgrade_core::tiers::fold_latin_diacritic(lc) {
+                out.push_str(folded);
+                prev_space = false;
+            } else if lc.is_alphanumeric() {
+                out.push(lc);
+                prev_space = false;
+            } else if !prev_space {
+                out.push(' ');
+                prev_space = true;
+            }
         }
     }
     if out.ends_with(' ') {
