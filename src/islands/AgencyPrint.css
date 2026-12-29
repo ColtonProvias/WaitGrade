@@ -37,6 +37,11 @@
     display: block;
   }
 
+  .ag-kpi-disclosure::details-content {
+    content-visibility: visible;
+    display: block;
+  }
+
   .ag-kpi-disclosure > summary {
     list-style: none;
   }

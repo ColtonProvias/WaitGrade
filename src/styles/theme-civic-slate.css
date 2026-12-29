@@ -235,6 +235,78 @@
   }
 }
 
+@media print {
+  :root,
+  :root:not([data-theme='light']),
+  [data-theme='dark'] {
+    color-scheme: light;
+
+    --color-accent: #4338ca;
+    --color-accent-content: #fff;
+    --color-base-100: #fdfdfc;
+    --color-base-200: #f3f4f6;
+    --color-base-300: #e5e7eb;
+    --color-base-content: #111827;
+    --color-error: #b91c1c;
+    --color-error-content: #fff;
+    --color-info: #005ea5;
+    --color-info-content: #fff;
+    --color-neutral: #1f2937;
+    --color-neutral-content: #f9fafb;
+    --color-primary: #1f2937;
+    --color-primary-content: #fff;
+    --color-secondary: #374151;
+    --color-secondary-content: #fff;
+    --color-success: #00723a;
+    --color-success-content: #fff;
+    --color-warning: #d99400;
+    --color-warning-content: #111827;
+    --ink-body: var(--color-secondary);
+    --wg-a-bg: #00723a;
+    --wg-a-border: #a7f3d0;
+    --wg-a-fg: #fff;
+    --wg-a-soft: #f0f9f4;
+    --wg-a-soft-text: #065f46;
+    --wg-b-bg: #005ea5;
+    --wg-b-border: #bfdbfe;
+    --wg-b-fg: #fff;
+    --wg-b-soft: #f0f7fc;
+    --wg-b-soft-text: #1e40af;
+    --wg-border-control: #94a3b8;
+    --wg-c-bg: #d99400;
+    --wg-c-border: #fde68a;
+    --wg-c-fg: #111827;
+    --wg-c-soft: #fffbeb;
+    --wg-c-soft-text: #92400e;
+    --wg-c-tick: #b47800;
+    --wg-d-bg: #b04500;
+    --wg-d-border: #fed7aa;
+    --wg-d-fg: #fff;
+    --wg-d-soft: #fff7ed;
+    --wg-d-soft-text: #9a3412;
+    --wg-f-bg: #b91c1c;
+    --wg-f-border: #fecaca;
+    --wg-f-fg: #fff;
+    --wg-f-soft: #fef2f2;
+    --wg-f-soft-text: #991b1b;
+    --wg-hairline: #d8dce2;
+    --wg-muted: #4b5563;
+    --wg-none-bg: #f3f4f6;
+    --wg-none-border: #cfd4dc;
+    --wg-none-fg: #1f2937;
+    --wg-none-hatch: repeating-linear-gradient(
+      -45deg,
+      #f3f4f6,
+      #f3f4f6 3px,
+      #cfd4dc 3px,
+      #cfd4dc 4.5px
+    );
+    --wg-none-soft: #f3f4f6;
+    --wg-none-soft-text: #374151;
+    --wg-rule: #374151;
+  }
+}
+
 [data-grade='a'] {
   --grade-bg: var(--wg-a-bg);
   --grade-border: var(--wg-a-border);

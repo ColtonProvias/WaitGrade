@@ -19,6 +19,7 @@ export interface Props {
   ogImage?: string;
   ogImageAlt?: string;
   noindex?: boolean;
+  bodyClass?: string;
 }
 
 const {
@@ -29,6 +30,7 @@ const {
   ogImage = `${SITE_ORIGIN}/brand/og-default.png`,
   ogImageAlt = `${title} — WaitGrade transit frequency scorecard`,
   noindex = false,
+  bodyClass,
 } = Astro.props;
 
 const canonicalUrl = new URL(Astro.url.pathname, SITE_ORIGIN).toString();
@@ -88,7 +90,7 @@ const year = Number.isFinite(parsedNow)
     />
     <slot name="head" />
   </head>
-  <body>
+  <body class={bodyClass}>
     <a href="#main-content" class="skip-link">
       Skip to main content
     </a>
