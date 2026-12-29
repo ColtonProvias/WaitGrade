@@ -251,11 +251,14 @@ describe('.github workflows and composite actions security hardening', () => {
     expect(refreshYml).toMatch(/^\s{2}refresh:\s*$/m);
     expect(refreshYml).toMatch(/^\s{2}verify-rust-parity:\s*$/m);
     expect(refreshYml).toMatch(/^\s{2}verify-web-and-e2e:\s*$/m);
+    expect(refreshYml).toMatch(/^\s{2}publish-r2-only:\s*$/m);
     expect(refreshYml).toMatch(/^\s{2}publish-and-deploy:\s*$/m);
     expect(refreshYml).toMatch(/^\s{2}report-failure:\s*$/m);
 
     expect(refreshYml).toContain('group: refresh-gtfs-pipeline');
     expect(refreshYml).toContain('group: waitgrade-production-deploy');
+    expect(refreshYml).toContain('deployments: read');
+    expect(refreshYml).toContain('npm run ci:prod-changes');
     expect(refreshYml).toContain('npm run publish:r2 -- --remote --require-s3');
     expect(refreshYml).toContain(
       'scripts/publish-r2-feed-state.ts --file .cache/feeds/feed-state.json --remote --require-s3',
@@ -267,6 +270,44 @@ describe('.github workflows and composite actions security hardening', () => {
       "needs.verify-web-and-e2e.result == 'skipped'",
     );
     expect(refreshYml).toContain('include-hidden-files: true');
+    const publishR2OnlySection = refreshYml.slice(
+      refreshYml.indexOf('  publish-r2-only:'),
+      refreshYml.indexOf('  publish-and-deploy:'),
+    );
+    expect(publishR2OnlySection).not.toMatch(/^\s+environment:\s*$/m);
+    expect(publishR2OnlySection).not.toContain('cf deploy');
+    expect(publishR2OnlySection).not.toContain('purge:cache');
+
+    const publishAndDeploySection = refreshYml.slice(
+      refreshYml.indexOf('  publish-and-deploy:'),
+      refreshYml.indexOf('  report-failure:'),
+    );
+    expect(publishAndDeploySection).toMatch(
+      /environment:\s*\n\s+name:\s*production/,
+    );
+    const purgeStep = publishAndDeploySection.slice(
+      publishAndDeploySection.indexOf(
+        '      - name: Purge Cloudflare edge cache',
+      ),
+      publishAndDeploySection.indexOf(
+        '      - name: Smoke-check live endpoints',
+      ),
+    );
+    expect(purgeStep).toContain(
+      "if: needs.refresh.outputs.purge_cache == 'true'",
+    );
+    expect(purgeStep).not.toContain('material_changes');
+  });
+
+  it('gates ci.yml deploy job strictly on manual workflow_dispatch', () => {
+    const ciYml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
+    const deploySection = ciYml.slice(ciYml.indexOf('  deploy:'));
+    expect(deploySection).toContain(
+      "if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'",
+    );
+    expect(deploySection).not.toContain("github.event_name == 'push'");
+    expect(deploySection).toMatch(/environment:\s*\n\s+name:\s*production/);
+    expect(deploySection).toContain('if: inputs.purge_cache != false');
   });
 
   it('contains zero inline node -e scripts across all workflows', () => {
