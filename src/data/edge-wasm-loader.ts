@@ -160,6 +160,7 @@ export async function getWasmEvaluator(): Promise<WasmShardEvaluator | null> {
 /**
  * Syncs station importance metadata into the WASM evaluator, skipping redundant
  * writes when the same evaluator instance already received the same `loadedAt > 0`.
+ * Passing `loadedAt === 0` always writes and clears prior memoization.
  */
 export function syncWasmStationImportance(
   evaluator: WasmShardEvaluator,

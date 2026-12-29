@@ -16,7 +16,7 @@ const SAMPLE_IMPORTANCE: ImportanceMap = {
 
 function createStatefulEvaluator(opts?: {
   throwOnShard?: string;
-  SchemaErrorCtor?: typeof ShardSchemaVersionErrorType;
+  schemaErrorCtor?: typeof ShardSchemaVersionErrorType;
   onEvaluateHub?: (importance: ImportanceMap | null) => StationHubSnapshot;
 }) {
   const shards = new Set<string>();
@@ -36,9 +36,9 @@ function createStatefulEvaluator(opts?: {
     clearShards,
     hasShard: vi.fn((id: string) => shards.has(id)),
     loadShard: vi.fn((id: string) => {
-      if (throwNextShard && id === throwNextShard && opts?.SchemaErrorCtor) {
+      if (throwNextShard && id === throwNextShard && opts?.schemaErrorCtor) {
         throwNextShard = null;
-        throw new opts.SchemaErrorCtor(
+        throw new opts.schemaErrorCtor(
           'shard',
           'unsupported shard schemaVersion 99',
           id,
@@ -91,7 +91,7 @@ const resolveEdgeStationContextMock = vi.fn<
 
 async function importFreshModules(
   evaluatorFactory?: (
-    SchemaErrorCtor: typeof ShardSchemaVersionErrorType,
+    schemaErrorCtor: typeof ShardSchemaVersionErrorType,
   ) => ReturnType<typeof createStatefulEvaluator>,
 ) {
   vi.resetModules();
@@ -122,7 +122,7 @@ async function importFreshModules(
   return {
     loader,
     edge,
-    SchemaErrorCtor: wasmMod.ShardSchemaVersionError,
+    schemaErrorCtor: wasmMod.ShardSchemaVersionError,
     created,
   };
 }
@@ -163,10 +163,10 @@ describe('syncWasmStationImportance memoization and reset (#187)', () => {
   });
 
   it('re-syncs with identical loadedAt after ShardSchemaVersionError resets caches', async () => {
-    const {loader, SchemaErrorCtor} = await importFreshModules();
+    const {loader, schemaErrorCtor} = await importFreshModules();
     const {evaluator, spies, getImportance} = createStatefulEvaluator({
       throwOnShard: 'bad-feed',
-      SchemaErrorCtor,
+      schemaErrorCtor,
     });
     const req = new Request('https://waitgrade.org/test');
 
@@ -245,10 +245,10 @@ describe('syncWasmStationImportance memoization and reset (#187)', () => {
     const badStationId = createEphemeralTestEntityId();
     const fixture = buildSampleStationFixture(stationId);
     const observedImportances: Array<ImportanceMap | null> = [];
-    const {edge, created} = await importFreshModules((SchemaErrorCtor) =>
+    const {edge, created} = await importFreshModules((schemaErrorCtor) =>
       createStatefulEvaluator({
         throwOnShard: 'bad-feed',
-        SchemaErrorCtor,
+        schemaErrorCtor,
         onEvaluateHub: (imp) => {
           expect(imp).not.toBeNull();
           observedImportances.push(imp);

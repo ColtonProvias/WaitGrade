@@ -499,7 +499,7 @@ export async function resolveOrEvaluateRawOdEdge(
  * Selects the requested service tier from a `TripSnapshot`, returning `trip.combined`
  * for empty params or `'combined'`/`'any'`/`'all'`. Prefers an explicit `trip.tiers`
  * match by slug or name (case-insensitive), falling back to `trip.combined` only for
- * single-operator, single-feed trips whose operator or feed ID matches the query.
+ * single-operator trips with at most one feed whose operator or feed ID matches the query.
  * Returns `null` when an explicit filter matches no tier or is ambiguous on a
  * multi-operator/multi-feed trip.
  */
