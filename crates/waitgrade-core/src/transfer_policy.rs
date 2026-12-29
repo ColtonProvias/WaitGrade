@@ -4,7 +4,7 @@
 //! missed-connection risk, and direct-dominance suppression.
 
 use crate::headway::{js_round, round_to};
-use crate::tiers::pick_worse_day;
+use crate::tiers::{is_part_week, pick_worse_day};
 use crate::types::{
     DefaultServiceClass, DisplayGrade, DistanceTier, ModeCode, OdDayEvaluation, OdSummary,
     StationDestinationRow, TransferClass, TransferKind,
@@ -469,7 +469,7 @@ pub fn apply_station_transfer_eval(
     } else {
         wk.count_raw
     };
-    row.is_part_week = wd.count_raw == 0 || sat.count_raw == 0 || sun.count_raw == 0;
+    row.is_part_week = is_part_week(wd.count_raw, sat.count_raw, sun.count_raw);
     if station_row_has_transfer_lift(summary, wd, sat, sun) {
         row.direct_wd_grade = Some(summary.direct_weekday_grade);
         row.direct_wd_h_eff = Some(summary.direct_weekday_h_eff);

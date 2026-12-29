@@ -294,9 +294,11 @@ describe('visual fixtures parity and label hygiene', () => {
             ).toBe(true);
           }
           if (s.excludedFromFloor || s.excludedFromWdFloor || s.isFloorStop) {
-            expect(s.isPartWeek).toBe(
-              s.wdGrade === '—' || s.satGrade === '—' || s.sunGrade === '—',
-            );
+            const hasAnyDay =
+              s.wdGrade !== '—' || s.satGrade !== '—' || s.sunGrade !== '—';
+            const missingAnyDay =
+              s.wdGrade === '—' || s.satGrade === '—' || s.sunGrade === '—';
+            expect(s.isPartWeek).toBe(hasAnyDay && missingAnyDay);
           }
           const wdMax = Math.max(s.wdTripsDirA, s.wdTripsDirB);
           const wdLt5 = lineMaxWd === 0 || wdMax < 0.05 * lineMaxWd;

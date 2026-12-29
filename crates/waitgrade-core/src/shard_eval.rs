@@ -15,8 +15,8 @@ use crate::shard_io::{
     STOP_FLAG_NO_DROPOFF, STOP_FLAG_NO_PICKUP,
 };
 use crate::tiers::{
-    compute_best_by_tier, display_grade_rank, format_weekend_grade, pick_worse_day, slugify_city,
-    tier_for_distance,
+    compute_best_by_tier, display_grade_rank, format_weekend_grade, is_part_week, pick_worse_day,
+    slugify_city, tier_for_distance,
 };
 use crate::transfer_policy::{
     apply_station_transfer_eval, format_same_feed_calculation_note, missed_connection_risk_tenths,
@@ -2519,7 +2519,7 @@ pub fn evaluate_station_hub_from_shards(
                     .map(|d| js_round(d) as i64)
                     .or_else(|| wk_w.min_dur.map(|d| js_round(d) as i64));
                 let is_part_week =
-                    wd_m.count_raw == 0 || sat_w.m.count_raw == 0 || sun_w.m.count_raw == 0;
+                    is_part_week(wd_m.count_raw, sat_w.m.count_raw, sun_w.m.count_raw);
                 let we_count = if sat_w.m.count_raw.min(sun_w.m.count_raw) == 0 {
                     sat_w.m.count_raw.max(sun_w.m.count_raw)
                 } else {
