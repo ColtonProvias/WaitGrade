@@ -2,6 +2,7 @@ package feeds
 
 feeds: "wsf": {
 	"id":                    "wsf"
+	"agency":                    "wsf"
 	"file":                  "wsf.zip"
 	"url":                   "https://gtfs.sound.obaweb.org/prod/95_gtfs.zip"
 	"name":                  "Washington State Ferries"
@@ -14,9 +15,7 @@ feeds: "wsf": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"agencyName":            "Washington State Ferries (WSDOT)"
 	"websiteUrl":            "https://wsdot.wa.gov/travel/washington-state-ferries"
-	"agencyUrl":             "https://www.wsdot.wa.gov/ferries/"
 	"termsUrl":              "https://wsdot.wa.gov/about/data-and-information/open-data-portal-terms-use"
 	"licenseName":           "WSDOT Open Data Terms of Use"
 	"license": {

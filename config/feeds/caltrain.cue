@@ -2,6 +2,7 @@ package feeds
 
 feeds: "caltrain": {
 	"id":                    "caltrain"
+	"agency":                    "caltrain"
 	"file":                  "caltrain.zip"
 	"url":                   "https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip"
 	"name":                  "Caltrain"
@@ -23,9 +24,7 @@ feeds: "caltrain": {
 		"defaultLongName":  "Mainline"
 		"defaultColor":     "#CE2029"
 	}
-	"agencyName":  "Peninsula Corridor Joint Powers Board (Caltrain)"
 	"websiteUrl":  "https://www.caltrain.com/"
-	"agencyUrl":   "https://www.caltrain.com/developer-resources"
 	"termsUrl":    "https://www.caltrain.com/developer-resources"
 	"licenseName": "Caltrain Developer License Agreement"
 	"license": {
@@ -35,10 +34,6 @@ feeds: "caltrain": {
 	"attributionText":    "Schedule data provided by Peninsula Corridor Joint Powers Board (Caltrain), hosted via Trillium / Optibus."
 	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by Caltrain or PCJPB. Schedule data is provided under a non-exclusive, limited, revocable license 'as is' without warranty."
 	"hostProvider":       "Trillium / Optibus"
-	"publicCommentUrl":   "https://www.caltrain.com/board-of-directors/meetings"
-	"publicCommentLabel": "Caltrain Board Public Comment"
-	"riderAdvocacyUrl":   "https://www.seamlessbayarea.org/"
-	"riderAdvocacyLabel": "Seamless Bay Area"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All Caltrain Local, Limited, Express, and South County rail service (San Francisco–San Jose–Gilroy)."

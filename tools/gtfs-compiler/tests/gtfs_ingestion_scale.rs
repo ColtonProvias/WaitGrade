@@ -22,6 +22,7 @@ use fixture_support::{build_zip, TempDirGuard};
 fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
     FeedDataConfig {
         id: id.into(),
+        agency: id.into(),
         file: file.into(),
         url: None,
         name: format!("Sample {id}"),
@@ -52,10 +53,7 @@ fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "Sample Transit".into(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".into(),
         terms_url: "https://example.org/terms".into(),
         license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
@@ -63,10 +61,6 @@ fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
         attribution: None,
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs".into(),
         coverage: CoverageSummaryConfig {
             included_summary: "All rail".into(),
@@ -89,8 +83,7 @@ fn loaded_config(feed: FeedDataConfig, target_date: &str) -> LoadedDataConfig {
         regions: Vec::new(),
         curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 

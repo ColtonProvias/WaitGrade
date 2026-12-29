@@ -2,6 +2,7 @@ package feeds
 
 feeds: "marc": {
 	"id":                    "marc"
+	"agency":                    "mdot-mta"
 	"file":                  "marc.zip"
 	"url":                   "https://feeds.mta.maryland.gov/gtfs/marc"
 	"name":                  "MARC Train"
@@ -14,10 +15,7 @@ feeds: "marc": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
-	"operatorGroup":         "MDOT MTA"
 	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=marc-train"
-	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
 	"licenseName":           "MDOT MTA Open Transit Data"
 	"license": {

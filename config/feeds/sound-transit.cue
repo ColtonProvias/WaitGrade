@@ -2,6 +2,7 @@ package feeds
 
 feeds: "sound-transit": {
 	"id":            "sound-transit"
+	"agency":            "sound-transit"
 	"file":          "sound-transit.zip"
 	"url":           "https://feeds.soundtransit.org/schedule.zip"
 	"name":          "Sound Transit"
@@ -17,9 +18,7 @@ feeds: "sound-transit": {
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Central Puget Sound Regional Transit Authority (Sound Transit)"
 	"websiteUrl":            "https://www.soundtransit.org/"
-	"agencyUrl":             "https://www.soundtransit.org/"
 	"termsUrl":              "https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/otd-terms-of-use"
 	"licenseName":           "Sound Transit OTD Terms of Use"
 	"license": {
@@ -29,10 +28,6 @@ feeds: "sound-transit": {
 	"attributionText":    "Transit schedule data provided by permission of Sound Transit."
 	"requiredDisclaimer": "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Sound Transit. Data is provided on an 'as is' basis without warranty."
 	"hostProvider":       "Sound Transit OTD"
-	"publicCommentUrl":   "https://www.soundtransit.org/get-to-know-us/board-directors/public-comments"
-	"publicCommentLabel": "Sound Transit Board Public Comment"
-	"riderAdvocacyUrl":   "https://transportationchoices.org/"
-	"riderAdvocacyLabel": "Transportation Choices Coalition"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Sound Transit Link light rail (1 Line, 2 Line, T Line), Sounder commuter rail (N Line, S Line), and frequent ST Express bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."

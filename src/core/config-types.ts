@@ -102,9 +102,23 @@ export interface FeedLicense {
 /** Whether a feed's raw schedule shards may be redistributed or are derived-only. */
 export type RedistributionPolicy = 'derived_only' | 'open';
 
+/** Canonical transit operator/agency grouping exported from `config/agencies/`. */
+export interface AgencyDataConfig {
+  id: string;
+  name: string;
+  region: RegionId;
+  websiteUrl: string;
+  agencyUrl: string;
+  publicCommentLabel?: string;
+  publicCommentUrl?: string;
+  riderAdvocacyLabel?: string;
+  riderAdvocacyUrl?: string;
+}
+
 /** Declarative GTFS agency feed definition exported from CUE config. */
 export interface FeedDataConfig {
   id: string;
+  agency: string;
   file: string;
   url?: string;
   redistributionPolicy: RedistributionPolicy;
@@ -134,10 +148,7 @@ export interface FeedDataConfig {
   directionalSlashTokens?: string[];
   stripNameSuffixes?: string[];
   branding?: FeedBrandingConfig;
-  agencyName: string;
-  operatorGroup?: string;
   websiteUrl?: string;
-  agencyUrl: string;
   termsUrl: string;
   licenseName: string;
   attributionText: string;
@@ -145,10 +156,6 @@ export interface FeedDataConfig {
   attribution?: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
-  publicCommentUrl?: string;
-  publicCommentLabel?: string;
-  riderAdvocacyUrl?: string;
-  riderAdvocacyLabel?: string;
   feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented';
   coverage: CoverageSummaryConfig;
   routeTiers?: RouteTierConfig[];
@@ -304,6 +311,7 @@ export interface LoadedDataConfig {
   regionMeta: Record<RegionId, RegionMetaConfig>;
   cityLocodeMap: Record<string, string>;
   countryFallbackCities?: string[];
+  agencies?: AgencyDataConfig[];
   feeds: FeedDataConfig[];
   regions: RegionDataConfig[];
   curated: CuratedDataConfig[];

@@ -349,7 +349,6 @@ export interface AgencyDirectoryEntry extends Omit<
   entityId: string;
   name: string;
   agencyName: string;
-  operatorGroup?: string;
   region: RegionId;
   websiteUrl?: string;
   agencyUrl: string;
@@ -425,6 +424,7 @@ export interface AgenciesDirectoryData extends SpecVersioned {
 /** Per-line convenience, equity spread, and weekend-cliff rollup summary inside {@link AgencyReportSnapshot}. */
 export interface AgencyLineSummary {
   entityId: string;
+  feedId?: string;
   lineSlug: string;
   shortName: string;
   longName?: string;
@@ -462,6 +462,7 @@ export interface AgencyLineSummary {
 export interface AgencyReportSnapshot {
   entityId: string;
   feedId: string;
+  feedIds?: string[];
   name: string;
   agencyName: string;
   region: RegionId;

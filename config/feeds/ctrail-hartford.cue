@@ -2,6 +2,7 @@ package feeds
 
 feeds: "ctrail-hartford": {
 	"id":                    "ctrail-hartford"
+	"agency":                    "ctrail-hartford"
 	"file":                  "ctrail-hartford.zip"
 	"url":                   "https://ctrides.com/hlgtfs.zip"
 	"name":                  "CTrail Hartford Line"
@@ -14,9 +15,7 @@ feeds: "ctrail-hartford": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Connecticut Department of Transportation (CTDOT)"
 	"websiteUrl":            "https://www.hartfordline.com/"
-	"agencyUrl":             "https://www.hartfordline.com/"
 	"termsUrl":              "https://ctrides.com/developer-resources/"
 	"licenseName":           "CTDOT Open Transit Data"
 	"license": {

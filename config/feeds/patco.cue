@@ -2,6 +2,7 @@ package feeds
 
 feeds: "patco": {
 	"id":                    "patco"
+	"agency":                    "patco"
 	"file":                  "patco.zip"
 	"url":                   "https://rapid.nationalrtap.org/GTFSFileManagement/UserUploadFiles/13562/PATCO_GTFS.zip"
 	"name":                  "PATCO Speedline"
@@ -14,9 +15,7 @@ feeds: "patco": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Port Authority Transit Corporation (PATCO)"
 	"websiteUrl":            "https://www.ridepatco.org/"
-	"agencyUrl":             "https://www.ridepatco.org/"
 	"termsUrl":              "https://www.ridepatco.org/schedules/"
 	"licenseName":           "PATCO Public GTFS Schedule Data"
 	"license": {

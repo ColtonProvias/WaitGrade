@@ -2,6 +2,7 @@ package feeds
 
 feeds: "up-express": {
 	"id":                    "up-express"
+	"agency":                    "metrolinx"
 	"file":                  "up-express.zip"
 	"url":                   "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/UP-GTFS.zip"
 	"name":                  "UP Express"
@@ -14,10 +15,7 @@ feeds: "up-express": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"agencyName":            "Metrolinx / Union Pearson Express"
-	"operatorGroup":         "Metrolinx"
 	"websiteUrl":            "https://www.upexpress.com/"
-	"agencyUrl":             "https://www.upexpress.com/"
 	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"
 	"licenseName":           "Metrolinx Open Data"
 	"license": {

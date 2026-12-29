@@ -2,6 +2,7 @@ package feeds
 
 feeds: "mdot-metro": {
 	"id":                    "mdot-metro"
+	"agency":                    "mdot-mta"
 	"file":                  "mdot-metro.zip"
 	"url":                   "https://feeds.mta.maryland.gov/gtfs/metro"
 	"name":                  "Baltimore Metro"
@@ -14,10 +15,7 @@ feeds: "mdot-metro": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
-	"operatorGroup":         "MDOT MTA"
 	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=metro-subway"
-	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
 	"licenseName":           "MDOT MTA Open Transit Data"
 	"license": {

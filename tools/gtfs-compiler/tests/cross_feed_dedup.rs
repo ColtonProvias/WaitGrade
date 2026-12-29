@@ -49,6 +49,7 @@ fn make_feed_cfg(
     };
     serde_json::from_value(json!({
         "id": id,
+        "agency": id,
         "file": format!("{id}.zip"),
         "name": name,
         "mode": mode_str,
@@ -199,8 +200,7 @@ fn base_config(
         ],
         curated: vec![],
         transfers: vec![],
-        registry_metros: vec![],
-        registry_agencies: vec![],
+        agencies: Vec::new(),
     }
 }
 

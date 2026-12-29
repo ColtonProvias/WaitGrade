@@ -161,18 +161,22 @@ const regionSearch = report
   ? await loadEdgeRegionSearch(Astro.request, report.region)
   : null;
 const stationSource = regionSearch?.stations ?? clientIndex?.stations ?? [];
-const agencyStations = report
-  ? stationSource
-      .filter((s) => s.feeds?.includes(report.feedId))
-      .map((s) => ({
-        slug: s.slug,
-        name: s.name,
-        city: s.city,
-        destinationCount: s.destinationCount,
-        wdGrade: s.wdGrade ?? '—',
-        weGrade: s.weGrade ?? '—',
-      }))
-  : [];
+const reportFeedIds = report
+  ? new Set(report.feedIds?.length ? report.feedIds : [report.feedId])
+  : null;
+const agencyStations =
+  report && reportFeedIds
+    ? stationSource
+        .filter((s) => s.feeds?.some((f) => reportFeedIds.has(f)))
+        .map((s) => ({
+          slug: s.slug,
+          name: s.name,
+          city: s.city,
+          destinationCount: s.destinationCount,
+          wdGrade: s.wdGrade ?? '—',
+          weGrade: s.weGrade ?? '—',
+        }))
+    : [];
 ---
 
 <BaseLayout

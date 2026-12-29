@@ -46,7 +46,10 @@ export function resolveAgencyEntityId(
     return aliasHit;
   }
   for (const [id, entry] of Object.entries(entityIndex.agencies)) {
-    if (entry.feedId.toLowerCase() === norm) {
+    if (
+      entry.feedId.toLowerCase() === norm ||
+      (entry.feedIds ?? []).some((fid) => fid.toLowerCase() === norm)
+    ) {
       return id;
     }
     if (entry.aliases.some((alias) => alias.toLowerCase() === norm)) {
@@ -111,19 +114,24 @@ export function resolveStationLineEntityId(
   const opNorm = normalizeToken(opRaw);
   const agencyId = resolveAgencyEntityId(entityIndex, opRaw);
 
-  const opLines = Object.entries(entityIndex.lines).filter(([, entry]) => {
-    if (agencyId && entry.agencyId === agencyId) {
-      return true;
-    }
-    return Boolean(opNorm && entry.feedId.toLowerCase() === opNorm);
-  });
+  const exactFeedLines = Object.entries(entityIndex.lines).filter(([, entry]) =>
+    Boolean(opNorm && entry.feedId.toLowerCase() === opNorm),
+  );
+  const agencyFallbackLines = Object.entries(entityIndex.lines).filter(
+    ([, entry]) =>
+      Boolean(
+        agencyId &&
+        entry.agencyId === agencyId &&
+        !(opNorm && entry.feedId.toLowerCase() === opNorm),
+      ),
+  );
 
-  if (opLines.length === 0) {
+  if (exactFeedLines.length === 0 && agencyFallbackLines.length === 0) {
     return null;
   }
 
   const candidates = collectLineCandidates(opNorm, line);
-  const opLineMap = new Map(opLines);
+  const opLineMap = new Map([...exactFeedLines, ...agencyFallbackLines]);
 
   // 1. Check explicit lineAliases scoped to this operator.
   for (const cand of candidates) {
@@ -143,33 +151,39 @@ export function resolveStationLineEntityId(
     }
   }
 
-  // 2. Match exact/slugified lineSlug, then aliases within the operator's lines.
-  for (const cand of candidates) {
-    for (const [id, entry] of opLines) {
-      const slugNorm = normalizeToken(entry.lineSlug);
-      const slugClean = slugifyToken(entry.lineSlug);
-      if (cand === slugNorm || cand === slugClean) {
-        return id;
+  // 2. Match exact/slugified lineSlug, then aliases — preferring exact feedId
+  // before falling back to other feeds sharing the same consolidated agencyId.
+  const searchGroups = [exactFeedLines, agencyFallbackLines];
+  for (const group of searchGroups) {
+    for (const cand of candidates) {
+      for (const [id, entry] of group) {
+        const slugNorm = normalizeToken(entry.lineSlug);
+        const slugClean = slugifyToken(entry.lineSlug);
+        if (cand === slugNorm || cand === slugClean) {
+          return id;
+        }
       }
     }
-  }
-
-  for (const cand of candidates) {
-    for (const [id, entry] of opLines) {
-      if (
-        entry.aliases.some((alias) => {
-          const norm = normalizeToken(alias);
-          return cand === norm || cand === slugifyToken(alias);
-        })
-      ) {
-        return id;
+    for (const cand of candidates) {
+      for (const [id, entry] of group) {
+        if (
+          entry.aliases.some((alias) => {
+            const norm = normalizeToken(alias);
+            return cand === norm || cand === slugifyToken(alias);
+          })
+        ) {
+          return id;
+        }
       }
     }
   }
 
   // 3. Single-line feed fallback (e.g. Caltrain Mainline).
-  if (opLines.length === 1) {
-    return opLines[0][0];
+  if (exactFeedLines.length === 1) {
+    return exactFeedLines[0][0];
+  }
+  if (exactFeedLines.length === 0 && agencyFallbackLines.length === 1) {
+    return agencyFallbackLines[0][0];
   }
 
   return null;

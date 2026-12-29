@@ -2,6 +2,7 @@ package feeds
 
 feeds: "de-vbb": {
 	id:                    "de-vbb"
+	agency:                    "de-vbb"
 	file:                  "de-vbb.zip"
 	url:                   "https://www.vbb.de/gtfs"
 	name:                  "VBB Berlin-Brandenburg (S-Bahn / U-Bahn / Tram / RE)"
@@ -15,9 +16,7 @@ feeds: "de-vbb": {
 	autoIndexRail:         true
 	defaultAllowTransfers: true
 	transferClass:         "open-turn-up-and-go"
-	agencyName:            "Verkehrsverbund Berlin-Brandenburg (VBB)"
 	websiteUrl:            "https://www.vbb.de/en/"
-	agencyUrl:             "https://www.vbb.de/"
 	termsUrl:              "https://creativecommons.org/licenses/by/4.0/"
 	licenseName:           "Creative Commons Attribution 4.0 (CC BY 4.0)"
 	license: {

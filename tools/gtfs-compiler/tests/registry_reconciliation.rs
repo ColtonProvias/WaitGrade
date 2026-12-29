@@ -26,6 +26,7 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
         .iter()
         .map(|id| FeedDataConfig {
             id: (*id).to_string(),
+            agency: (*id).to_string(),
             file: format!("{id}.zip"),
             url: None,
             name: (*id).to_string(),
@@ -56,10 +57,7 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
             directional_slash_tokens: None,
             strip_name_suffixes: None,
             branding: None,
-            agency_name: (*id).to_string(),
-            operator_group: None,
             website_url: None,
-            agency_url: "https://example.com".to_string(),
             terms_url: "https://example.com/terms".to_string(),
             license_name: "CC0".to_string(),
             attribution_text: "Test".to_string(),
@@ -67,10 +65,6 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
             attribution: None,
             required_disclaimer: None,
             host_provider: None,
-            public_comment_url: None,
-            public_comment_label: None,
-            rider_advocacy_url: None,
-            rider_advocacy_label: None,
             feed_kind: "gtfs".to_string(),
             coverage: CoverageSummaryConfig::default(),
             route_tiers: None,
@@ -87,8 +81,7 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
         regions: Vec::new(),
         curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 

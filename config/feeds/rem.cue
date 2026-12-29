@@ -2,6 +2,7 @@ package feeds
 
 feeds: "rem": {
 	"id":                    "rem"
+	"agency":                    "rem"
 	"file":                  "rem.zip"
 	"url":                   "https://gtfs.gpmmom.ca/gtfs/gtfs.zip"
 	"name":                  "REM"
@@ -14,9 +15,7 @@ feeds: "rem": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Réseau express métropolitain (REM / GPMM)"
 	"websiteUrl":            "https://rem.info/en"
-	"agencyUrl":             "https://rem.info/"
 	"termsUrl":              "https://rem.info/en/open-data"
 	"licenseName":           "REM / GPMM Open Data Licence"
 	"license": {

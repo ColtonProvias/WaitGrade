@@ -2,6 +2,7 @@ package feeds
 
 feeds: "vre": {
 	"id":                    "vre"
+	"agency":                    "vre"
 	"file":                  "vre.zip"
 	"url":                   "https://gtfs.vre.org/containercdngtfsupload/google_transit.zip"
 	"name":                  "VRE"
@@ -14,9 +15,7 @@ feeds: "vre": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Virginia Railway Express (VRE)"
 	"websiteUrl":            "https://www.vre.org/"
-	"agencyUrl":             "https://www.vre.org/"
 	"termsUrl":              "https://www.vre.org/about/gtfs/"
 	"licenseName":           "VRE Public GTFS Schedule Data"
 	"license": {

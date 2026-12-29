@@ -2,6 +2,7 @@ package feeds
 
 feeds: "si-ferry": {
 	"id":                    "si-ferry"
+	"agency":                    "si-ferry"
 	"file":                  "si-ferry.zip"
 	"url":                   "https://www.nyc.gov/html/dot/downloads/misc/siferry-gtfs.zip"
 	"name":                  "Staten Island Ferry"
@@ -15,9 +16,7 @@ feeds: "si-ferry": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "New York City Department of Transportation (NYC DOT)"
 	"websiteUrl":            "https://www.nyc.gov/html/dot/html/ferrybus/staten-island-ferry.shtml"
-	"agencyUrl":             "https://www.nyc.gov/html/dot/html/ferrybus/staten-island-ferry.shtml"
 	"termsUrl":              "https://www.nyc.gov/html/dot/html/about/datafeeds.shtml"
 	"licenseName":           "NYC DOT Open Data Feed Terms"
 	"license": {

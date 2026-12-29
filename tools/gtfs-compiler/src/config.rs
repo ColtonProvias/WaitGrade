@@ -225,10 +225,29 @@ pub struct FeedLicense {
     pub spdx: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgencyDataConfig {
+    pub id: String,
+    pub name: String,
+    pub region: RegionId,
+    pub website_url: String,
+    pub agency_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_comment_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_comment_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rider_advocacy_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rider_advocacy_url: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedDataConfig {
     pub id: String,
+    pub agency: String,
     pub file: String,
     pub url: Option<String>,
     pub name: String,
@@ -276,12 +295,8 @@ pub struct FeedDataConfig {
     pub strip_name_suffixes: Option<Vec<String>>,
     #[serde(default)]
     pub branding: Option<FeedBrandingConfig>,
-    pub agency_name: String,
-    #[serde(default)]
-    pub operator_group: Option<String>,
     #[serde(default)]
     pub website_url: Option<String>,
-    pub agency_url: String,
     pub terms_url: String,
     pub license_name: String,
     pub attribution_text: String,
@@ -291,14 +306,6 @@ pub struct FeedDataConfig {
     pub attribution: Option<String>,
     pub required_disclaimer: Option<String>,
     pub host_provider: Option<String>,
-    #[serde(default)]
-    pub public_comment_url: Option<String>,
-    #[serde(default)]
-    pub public_comment_label: Option<String>,
-    #[serde(default)]
-    pub rider_advocacy_url: Option<String>,
-    #[serde(default)]
-    pub rider_advocacy_label: Option<String>,
     pub feed_kind: String,
     pub coverage: CoverageSummaryConfig,
     pub route_tiers: Option<Vec<RouteTierConfig>>,
@@ -489,36 +496,26 @@ pub struct TransferOverrideConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RegistryEntityConfig {
-    pub id: String,
-    pub kind: waitgrade_core::registry_io::EntityKind,
-    pub name: String,
-    pub aliases: Vec<waitgrade_core::registry_io::RegistryAlias>,
-    #[serde(default)]
-    pub region: Option<RegionId>,
-    #[serde(default)]
-    pub lat: Option<f64>,
-    #[serde(default)]
-    pub lon: Option<f64>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LoadedDataConfig {
     pub target_date: String,
     pub region_meta: IndexMap<RegionId, RegionMetaConfig>,
     pub city_locode_map: IndexMap<String, String>,
     #[serde(default)]
     pub country_fallback_cities: Vec<String>,
+    #[serde(default)]
+    pub agencies: Vec<AgencyDataConfig>,
     pub feeds: Vec<FeedDataConfig>,
     pub regions: Vec<RegionDataConfig>,
     pub curated: Vec<CuratedDataConfig>,
     #[serde(default)]
     pub transfers: Vec<TransferOverrideConfig>,
-    #[serde(default)]
-    pub registry_metros: Vec<RegistryEntityConfig>,
-    #[serde(default)]
-    pub registry_agencies: Vec<RegistryEntityConfig>,
+}
+
+impl LoadedDataConfig {
+    /// Looks up the owning agency record referenced by `feed.agency`.
+    pub fn agency_for_feed(&self, feed: &FeedDataConfig) -> Option<&AgencyDataConfig> {
+        self.agencies.iter().find(|a| a.id == feed.agency)
+    }
 }
 
 pub use waitgrade_core::tiers::{slugify_city, slugify_with_fallback};

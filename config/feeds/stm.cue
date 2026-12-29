@@ -2,6 +2,7 @@ package feeds
 
 feeds: "stm": {
 	"id":            "stm"
+	"agency":            "stm"
 	"file":          "stm.zip"
 	"url":           "https://www.stm.info/sites/default/files/gtfs/gtfs_stm.zip"
 	"name":          "STM"
@@ -20,9 +21,7 @@ feeds: "stm": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"agencyName":            "Société de transport de Montréal (STM)"
 	"websiteUrl":            "https://www.stm.info/en"
-	"agencyUrl":             "https://www.stm.info/"
 	"termsUrl":              "https://www.stm.info/en/about/developers/terms-use"
 	"licenseName":           "STM Open Data Terms of Use"
 	"license": {

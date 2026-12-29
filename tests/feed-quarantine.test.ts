@@ -157,9 +157,19 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
           cfgPath,
           JSON.stringify({
             targetDate: '2026-12-09',
+            agencies: [
+              {
+                id: 'demo',
+                name: 'Demo Transit',
+                region: 'bay-area',
+                websiteUrl: 'https://example.org',
+                agencyUrl: 'https://example.org',
+              },
+            ],
             feeds: [
               {
                 id: 'demo',
+                agency: 'demo',
                 file: 'good.zip',
                 name: 'Demo Transit',
                 mode: 'RAIL',
@@ -170,8 +180,6 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
                 railOnly: false,
                 autoIndexRail: true,
                 defaultAllowTransfers: true,
-                agencyName: 'Demo Transit',
-                agencyUrl: 'https://example.org',
                 termsUrl: 'https://example.org/terms',
                 licenseName: 'Open Data',
                 attributionText: 'Test fixture.',

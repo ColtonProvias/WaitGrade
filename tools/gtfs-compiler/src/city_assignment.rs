@@ -365,6 +365,7 @@ mod tests {
     fn make_feed(id: &str, region: &str, default_city: &str) -> FeedDataConfig {
         serde_json::from_value(serde_json::json!({
             "id": id,
+            "agency": id,
             "file": format!("{id}.zip"),
             "name": id,
             "mode": "RAIL",
@@ -373,8 +374,6 @@ mod tests {
             "defaultLocode": "XXYYY",
             "tzOffsetMin": 0,
             "defaultAllowTransfers": true,
-            "agencyName": id,
-            "agencyUrl": "https://example.com",
             "termsUrl": "https://example.com",
             "licenseName": "Test",
             "attributionText": "Test",

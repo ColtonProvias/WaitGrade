@@ -24,7 +24,7 @@ pub use waitgrade_core::registry_io::{
     AliasNamespace, EntityKind, RegistryAlias as EntityAlias, REGISTRY_SCHEMA_VERSION,
 };
 
-use crate::config::{LoadedDataConfig, RegionId, RegistryEntityConfig};
+use crate::config::{LoadedDataConfig, RegionId};
 pub use crate::location_registry::RegistryCounts;
 use crate::registry_guard::normalize_alias_key;
 pub use crate::registry_guard::{
@@ -115,7 +115,7 @@ impl EntityRegistry {
     }
 
     /// Loads all five entity kinds from an optional Cap'n Proto `registry_bin` file
-    /// (plus any legacy CUE `registry_metros`/`registry_agencies` entries not yet present).
+    /// and idempotently seeds historical metros, agencies, and UN/LOCODE aliases.
     ///
     /// Returns `(combined_registry, optional_baseline_bin)` where `optional_baseline_bin`
     /// captures the exact baseline loaded from `registry_bin` for monotonicity checks.
@@ -134,47 +134,11 @@ impl EntityRegistry {
             }
             _ => None,
         };
-        reg.load_config_entries(&config.registry_metros, EntityKind::Metro, "registryMetros")?;
-        reg.load_config_entries(
-            &config.registry_agencies,
-            EntityKind::Agency,
-            "registryAgencies",
-        )?;
+        crate::registry_seed::seed_historical_registry(&mut reg, config)?;
         reg.station_spatial_index
             .bulk_load_from_records(reg.records.values());
         reg.validate()?;
         Ok((reg, baseline_bin))
-    }
-
-    fn load_config_entries(
-        &mut self,
-        entries: &[RegistryEntityConfig],
-        expected_kind: EntityKind,
-        label: &str,
-    ) -> Result<(), String> {
-        for item in entries {
-            if item.kind != expected_kind {
-                return Err(format!(
-                    "{label}: record {} has kind {:?}, expected {:?}",
-                    item.id, item.kind, expected_kind
-                ));
-            }
-            if self.records.contains_key(&item.id) {
-                continue;
-            }
-            let rec = RegistryRecord {
-                id: item.id.clone(),
-                kind: item.kind,
-                name: item.name.clone(),
-                aliases: item.aliases.clone(),
-                region: item.region.clone(),
-                lat: item.lat,
-                lon: item.lon,
-                merged_into: None,
-            };
-            self.insert_loaded_record(rec, label, false)?;
-        }
-        Ok(())
     }
 
     /// Inserts a pre-validated record directly (used by conversion and tests).
@@ -404,6 +368,34 @@ impl EntityRegistry {
         id
     }
 
+    /// Follows any `merged_into` tombstone chain to the surviving entity UUID.
+    pub fn resolve_merge_survivor(&self, id: &str) -> String {
+        let mut current = id;
+        let mut seen = BTreeSet::new();
+        while seen.insert(current) {
+            match self
+                .records
+                .get(current)
+                .and_then(|rec| rec.merged_into.as_deref())
+            {
+                Some(next) if self.records.contains_key(next) => current = next,
+                _ => break,
+            }
+        }
+        current.to_string()
+    }
+
+    /// Returns all retired entity UUIDs whose `merged_into` chain terminates at `survivor_id`.
+    pub fn retired_ids_merged_into(&self, survivor_id: &str) -> Vec<String> {
+        self.records
+            .values()
+            .filter(|rec| {
+                rec.merged_into.is_some() && self.resolve_merge_survivor(&rec.id) == survivor_id
+            })
+            .map(|rec| rec.id.clone())
+            .collect()
+    }
+
     pub fn resolve_or_mint_agency(
         &mut self,
         agency_slug: &str,
@@ -411,10 +403,11 @@ impl EntityRegistry {
         region: RegionId,
         is_gtfs_feed: bool,
     ) -> String {
-        let id = self
+        let raw_id = self
             .lookup(EntityKind::Agency, AliasNamespace::GtfsFeed, agency_slug)
             .or_else(|| self.lookup(EntityKind::Agency, AliasNamespace::LegacySlug, agency_slug))
             .unwrap_or_else(|| self.create_record(EntityKind::Agency, name, Some(region), None));
+        let id = self.resolve_merge_survivor(&raw_id);
         if is_gtfs_feed {
             self.add_alias_if_available(&id, AliasNamespace::GtfsFeed, agency_slug);
         }

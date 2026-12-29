@@ -296,12 +296,18 @@ function verifyFeeds(
     }
     const [aPath, ag] = requireJson<{
       feedId?: string;
+      feedIds?: string[];
       entityId?: string;
       lines?: Array<Record<string, unknown>>;
     }>(ctx, `agencies/${agencyId}.json`, 'agency report JSON', 1024 * 1024);
     const lines = ag.lines;
+    const reportFeedIds = Array.isArray(ag.feedIds)
+      ? ag.feedIds
+      : ag.feedId
+        ? [ag.feedId]
+        : [];
     if (
-      ag.feedId !== fid ||
+      !reportFeedIds.includes(fid) ||
       ag.entityId !== agencyId ||
       !Array.isArray(lines) ||
       lines.length === 0

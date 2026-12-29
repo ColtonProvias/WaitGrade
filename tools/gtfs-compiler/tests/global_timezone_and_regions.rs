@@ -179,6 +179,7 @@ fn build_tz_test_config(
 ) -> Result<LoadedDataConfig, String> {
     let mut feed = serde_json::json!({
         "id": feed_id,
+        "agency": feed_id,
         "file": format!("{feed_id}.zip"),
         "name": format!("Feed {feed_id}"),
         "mode": "RAIL",

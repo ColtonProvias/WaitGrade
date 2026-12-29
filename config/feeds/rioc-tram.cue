@@ -2,6 +2,7 @@ package feeds
 
 feeds: "rioc-tram": {
 	"id":                    "rioc-tram"
+	"agency":                    "rioc-tram"
 	"file":                  "rioc-tram.zip"
 	"url":                   "https://data.trilliumtransit.com/gtfs/rooseveltisland-ny-us/rooseveltisland-ny-us.zip"
 	"name":                  "Roosevelt Island Tram"
@@ -14,9 +15,7 @@ feeds: "rioc-tram": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Roosevelt Island Operating Corporation (RIOC)"
 	"websiteUrl":            "https://rioc.ny.gov/302/Tram"
-	"agencyUrl":             "https://rioc.ny.gov/302/Tram"
 	"termsUrl":              "https://rioc.ny.gov/"
 	"licenseName":           "RIOC Public GTFS Schedule Feed"
 	"license": {

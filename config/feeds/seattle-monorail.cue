@@ -2,6 +2,7 @@ package feeds
 
 feeds: "seattle-monorail": {
 	"id":                    "seattle-monorail"
+	"agency":                    "seattle-monorail"
 	"file":                  "seattle-monorail.zip"
 	"url":                   "https://github.com/Seattle-Monorail-Services/gtfs/raw/refs/heads/main/96_gtfs.zip"
 	"name":                  "Seattle Monorail"
@@ -14,9 +15,7 @@ feeds: "seattle-monorail": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"agencyName":            "Seattle Monorail Services / City of Seattle"
 	"websiteUrl":            "https://www.seattlemonorail.com/"
-	"agencyUrl":             "https://www.seattlemonorail.com/"
 	"termsUrl":              "https://www.seattlemonorail.com/"
 	"licenseName":           "Seattle Monorail Services GTFS Open Data"
 	"license": {

@@ -124,6 +124,7 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
 
     let feed = FeedDataConfig {
         id: "de-fernverkehr".to_string(),
+        agency: "de-fernverkehr".to_string(),
         file: "de-fernverkehr.zip".to_string(),
         url: None,
         name: "DB Fernverkehr".to_string(),
@@ -154,10 +155,7 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "DB Fernverkehr AG".to_string(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://gtfs.de/".to_string(),
         terms_url: "https://creativecommons.org/licenses/by/4.0/".to_string(),
         license_name: "CC BY 4.0".to_string(),
         attribution_text: "Data provided by DELFI e.V. via gtfs.de.".to_string(),
@@ -165,10 +163,6 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         attribution: None,
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig::default(),
         route_tiers: None,
@@ -193,8 +187,7 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         }],
         curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 

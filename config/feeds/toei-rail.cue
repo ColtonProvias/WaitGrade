@@ -2,6 +2,7 @@ package feeds
 
 feeds: "toei-rail": {
 	id:                    "toei-rail"
+	agency:                    "toei-rail"
 	file:                  "toei-rail.zip"
 	url:                   "https://api-public.odpt.org/api/v4/files/Toei/data/Toei-Train-GTFS.zip"
 	name:                  "Toei Subway & Rail"
@@ -62,9 +63,7 @@ feeds: "toei-rail": {
 			},
 		]
 	}
-	agencyName:  "Toei Transportation (Tokyo Metropolitan Bureau of Transportation)"
 	websiteUrl:  "https://www.kotsu.metro.tokyo.jp/eng/"
-	agencyUrl:   "https://www.kotsu.metro.tokyo.jp/"
 	termsUrl:    "https://creativecommons.org/licenses/by/4.0/"
 	licenseName: "Creative Commons Attribution 4.0 (CC BY 4.0)"
 	license: {

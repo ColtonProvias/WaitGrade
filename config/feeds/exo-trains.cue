@@ -2,6 +2,7 @@ package feeds
 
 feeds: "exo-trains": {
 	"id":                    "exo-trains"
+	"agency":                    "exo-trains"
 	"file":                  "exo-trains.zip"
 	"url":                   "https://files.mobilitydatabase.org/mdb-748/latest.zip"
 	"name":                  "exo Trains"
@@ -15,9 +16,7 @@ feeds: "exo-trains": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"mergeDirectionalStops": true
-	"agencyName":            "exo (Autorité régionale de transport métropolitain)"
 	"websiteUrl":            "https://exo.quebec/en"
-	"agencyUrl":             "https://exo.quebec/"
 	"termsUrl":              "https://exo.quebec/en/about/open-data"
 	"licenseName":           "exo Open Data Licence (CC BY 4.0)"
 	"license": {

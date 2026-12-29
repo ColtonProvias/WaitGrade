@@ -3,6 +3,7 @@ package config
 import (
 	"list"
 	"strings"
+	"waitgrade.org/waitgrade/config/agencies"
 	"waitgrade.org/waitgrade/config/curated"
 	"waitgrade.org/waitgrade/config/feeds"
 	"waitgrade.org/waitgrade/config/regions"
@@ -26,6 +27,9 @@ _regionOrderUnique: {
 		"\(rm.order)": rId
 	}
 }
+
+allAgencies: [string]~(ID,_): schema.#AgencyConfig & {id: ID}
+allAgencies: agencies.agencies
 
 allFeeds: [string]~(ID,_): schema.#FeedConfig & {id: ID}
 allFeeds: feeds.feeds
@@ -125,9 +129,16 @@ _feedInternalChecks: {
 	}
 }
 
-// Foreign-key validations (every referenced feed id, region id, and station code must exist)
+_regionKeys: [for id, _ in regionMeta {id}]
+_agencyKeys: [for id, _ in allAgencies {id}]
+
+// Foreign-key validations (every referenced agency id, feed id, region id, and station code must exist)
 _foreignKeyChecks: {
+	for aId, a in allAgencies {
+		"agency_region:\(aId)": true & list.Contains(_regionKeys, a.region)
+	}
 	for fId, f in allFeeds {
+		"feed_agency:\(fId)": true & list.Contains(_agencyKeys, f.agency)
 		"feed_region:\(fId)": true & _validRegionIds[f.region]
 	}
 	for rKey, reg in allRegions {
@@ -277,16 +288,16 @@ _stopCityChecks: {
 }
 
 // Civic submission links must pair labels and URLs consistently
-_feedCivicChecks: {
-	for fId, f in allFeeds {
-		if f.riderAdvocacyUrl != _|_ {
-			"advocacy_label:\(fId)": true & (f.riderAdvocacyLabel != _|_)
+_agencyCivicChecks: {
+	for aId, a in allAgencies {
+		if a.riderAdvocacyUrl != _|_ {
+			"advocacy_label:\(aId)": true & (a.riderAdvocacyLabel != _|_)
 		}
-		if f.riderAdvocacyLabel != _|_ {
-			"advocacy_url:\(fId)": true & (f.riderAdvocacyUrl != _|_)
+		if a.riderAdvocacyLabel != _|_ {
+			"advocacy_url:\(aId)": true & (a.riderAdvocacyUrl != _|_)
 		}
-		if f.publicCommentLabel != _|_ {
-			"comment_url:\(fId)": true & (f.publicCommentUrl != _|_)
+		if a.publicCommentLabel != _|_ {
+			"comment_url:\(aId)": true & (a.publicCommentUrl != _|_)
 		}
 	}
 }

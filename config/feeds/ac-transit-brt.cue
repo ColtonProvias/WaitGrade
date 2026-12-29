@@ -2,6 +2,7 @@ package feeds
 
 feeds: "ac-transit-brt": {
 	"id":            "ac-transit-brt"
+	"agency":            "ac-transit-brt"
 	"file":          "ac-transit-brt.zip"
 	"url":           "https://files.mobilitydatabase.org/mdb-2455/latest.zip"
 	"name":          "AC Transit Tempo"
@@ -24,9 +25,7 @@ feeds: "ac-transit-brt": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Alameda-Contra Costa Transit District (AC Transit)"
 	"websiteUrl":            "https://www.actransit.org/tempo"
-	"agencyUrl":             "https://www.actransit.org/tempo"
 	"termsUrl":              "https://www.actransit.org/terms-of-use"
 	"licenseName":           "AC Transit Open GTFS Schedule Data"
 	"license": {

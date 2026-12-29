@@ -34,6 +34,7 @@ fn make_test_feed_cfg(
 ) -> FeedDataConfig {
     FeedDataConfig {
         id: id.to_string(),
+        agency: id.to_string(),
         file: format!("{id}.zip"),
         url: None,
         name: name.to_string(),
@@ -64,10 +65,7 @@ fn make_test_feed_cfg(
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: name.to_string(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".to_string(),
         terms_url: "https://example.org/terms".to_string(),
         license_name: "CC BY 4.0".to_string(),
         attribution_text: format!("Data provided by {name}."),
@@ -75,10 +73,6 @@ fn make_test_feed_cfg(
         attribution: None,
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig::default(),
         route_tiers: None,
@@ -264,8 +258,7 @@ fn stm_montreal_volume_shuffle_produces_zero_id_swaps() {
         regions: Vec::new(),
         curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     };
 
     run_compile_with_registry(
@@ -394,8 +387,7 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
         regions: Vec::new(),
         curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     };
 
     run_compile_with_registry(
@@ -439,12 +431,12 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
     assert_eq!(schema_ver, REGISTRY_SCHEMA_VERSION);
     let counts = reg.counts();
     assert_eq!(
-        counts.metros, 1,
-        "unified binary registry must persist metro records"
+        counts.metros, 15,
+        "unified binary registry must persist seeded metro records"
     );
     assert_eq!(
-        counts.agencies, 1,
-        "unified binary registry must persist agency records"
+        counts.agencies, 53,
+        "unified binary registry must persist seeded agency records"
     );
     assert_eq!(
         counts.stations, 3,

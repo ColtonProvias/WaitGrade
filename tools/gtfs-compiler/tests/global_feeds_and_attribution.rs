@@ -222,6 +222,7 @@ fn bom_calendar_dates_only_parent_station_and_cjk_empty_short_name() {
 fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_slim() {
     let raw = serde_json::json!({
         "id": "fr-sncf",
+        "agency": "fr-sncf",
         "file": "fr-sncf.zip",
         "name": "SNCF Intercités & TGV",
         "mode": "HSR",
@@ -287,7 +288,7 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
         region: Some(&cfg.region),
         mode: Some(cfg.mode),
         feed_kind: Some(&cfg.feed_kind),
-        agency_name: Some(&cfg.agency_name),
+        agency_name: Some(&cfg.name),
         default_service_class: None,
         transfer_class: None,
     };

@@ -2,6 +2,7 @@ package feeds
 
 feeds: "de-fernverkehr": {
 	id:                    "de-fernverkehr"
+	agency:                    "de-fernverkehr"
 	file:                  "de-fernverkehr.zip"
 	url:                   "https://download.gtfs.de/germany/fv_free/latest.zip"
 	name:                  "DB Fernverkehr (ICE / IC / EC)"
@@ -17,9 +18,7 @@ feeds: "de-fernverkehr": {
 	defaultServiceClass:   "intercity"
 	transferClass:         "reserved-intercity"
 	minGuaranteedConnMin:  30
-	agencyName:            "DB Fernverkehr AG (via DELFI e.V. / gtfs.de)"
 	websiteUrl:            "https://www.bahn.com/en"
-	agencyUrl:             "https://gtfs.de/"
 	termsUrl:              "https://creativecommons.org/licenses/by/4.0/"
 	licenseName:           "Creative Commons Attribution 4.0 (CC BY 4.0)"
 	license: {

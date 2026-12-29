@@ -2,6 +2,7 @@ package feeds
 
 feeds: "pace-pulse": {
 	"id":            "pace-pulse"
+	"agency":            "pace-pulse"
 	"file":          "pace-pulse.zip"
 	"url":           "https://www.pacebus.com/gtfsdownload"
 	"name":          "Pace Pulse BRT"
@@ -28,9 +29,7 @@ feeds: "pace-pulse": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Pace Suburban Bus"
 	"websiteUrl":            "https://www.pacebus.com/pulse"
-	"agencyUrl":             "https://www.pacebus.com/pulse"
 	"termsUrl":              "https://www.pacebus.com/developer-tools"
 	"licenseName":           "Pace Suburban Bus Open Data Agreement"
 	"license": {

@@ -20,6 +20,7 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(cfg.targetDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(cfg.regionMeta).toEqual(REGION_META);
     expect(Object.keys(cfg.regionMeta)).toHaveLength(15);
+    expect(cfg.agencies).toHaveLength(46);
     expect(cfg.feeds.length).toBe(53);
     expect(cfg.regions.length).toBe(15);
     expect(cfg.curated.length).toBe(0);
@@ -50,6 +51,9 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
       true,
     );
+    expect(
+      existsSync(join(REPO_ROOT, 'config', 'agencies', 'agencies.cue')),
+    ).toBe(true);
 
     expect(existsSync(join(REPO_ROOT, 'config', 'registry'))).toBe(false);
     expect(
@@ -58,9 +62,51 @@ describe('CUE configuration validation & deterministic export', () => {
     expect('registryMetros' in cfg).toBe(false);
     expect('registryAgencies' in cfg).toBe(false);
 
+    const agencies = cfg.agencies ?? [];
+    const agencyById = new Map(agencies.map((a) => [a.id, a]));
+    const feedsByAgency = new Map<string, string[]>();
+    for (const a of agencies) {
+      expect(a.id).toMatch(/^[a-z0-9-]+$/);
+      expect(a.name.trim().length).toBeGreaterThan(0);
+      expect(cfg.regionMeta[a.region]).toBeDefined();
+      expect(a.websiteUrl).toMatch(/^https?:\/\//);
+      expect(a.agencyUrl).toMatch(/^https?:\/\//);
+      if (a.publicCommentUrl !== undefined) {
+        expect(a.publicCommentUrl).toMatch(
+          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
+        );
+      }
+      if (a.publicCommentLabel !== undefined) {
+        expect(a.publicCommentLabel.trim().length).toBeGreaterThan(0);
+        expect(a.publicCommentUrl).toBeDefined();
+      }
+      if (a.riderAdvocacyUrl !== undefined) {
+        expect(a.riderAdvocacyUrl).toMatch(
+          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
+        );
+        expect(a.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
+      }
+      if (a.riderAdvocacyLabel !== undefined) {
+        expect(a.riderAdvocacyLabel.trim().length).toBeGreaterThan(0);
+        expect(a.riderAdvocacyUrl).toBeDefined();
+      }
+    }
+
     for (const f of cfg.feeds) {
-      expect(f.agencyName.trim().length).toBeGreaterThan(0);
-      expect(f.agencyUrl).toMatch(/^https?:\/\//);
+      expect(f.agency).toMatch(/^[a-z0-9-]+$/);
+      expect(agencyById.has(f.agency)).toBe(true);
+      const list = feedsByAgency.get(f.agency) ?? [];
+      list.push(f.id);
+      feedsByAgency.set(f.agency, list);
+
+      expect('operatorGroup' in f).toBe(false);
+      expect('agencyName' in f).toBe(false);
+      expect('agencyUrl' in f).toBe(false);
+      expect('publicCommentUrl' in f).toBe(false);
+      expect('publicCommentLabel' in f).toBe(false);
+      expect('riderAdvocacyUrl' in f).toBe(false);
+      expect('riderAdvocacyLabel' in f).toBe(false);
+
       expect(f.termsUrl).toMatch(/^https?:\/\//);
       expect(f.licenseName.trim().length).toBeGreaterThan(0);
       expect(f.license.name.trim().length).toBeGreaterThan(0);
@@ -70,29 +116,25 @@ describe('CUE configuration validation & deterministic export', () => {
       if (f.websiteUrl !== undefined) {
         expect(f.websiteUrl).toMatch(/^https?:\/\//);
       }
-      if (f.publicCommentUrl !== undefined) {
-        expect(f.publicCommentUrl).toMatch(
-          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
-        );
-      }
-      if (f.publicCommentLabel !== undefined) {
-        expect(f.publicCommentLabel.trim().length).toBeGreaterThan(0);
-        expect(f.publicCommentUrl).toBeDefined();
-      }
-      if (f.riderAdvocacyUrl !== undefined) {
-        expect(f.riderAdvocacyUrl).toMatch(
-          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
-        );
-        expect(f.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
-      }
-      if (f.riderAdvocacyLabel !== undefined) {
-        expect(f.riderAdvocacyLabel.trim().length).toBeGreaterThan(0);
-        expect(f.riderAdvocacyUrl).toBeDefined();
-      }
       expect(f.coverage.includedSummary.trim().length).toBeGreaterThan(0);
       expect(f.coverage.excludedSummary.trim().length).toBeGreaterThan(0);
       expect(typeof f.coverage.excludesLocalBus).toBe('boolean');
     }
+
+    const multiFeedGroups = Object.fromEntries(
+      [...feedsByAgency.entries()]
+        .filter(([, ids]) => ids.length > 1)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([agencyId, ids]) => [agencyId, [...ids].sort()]),
+    );
+    expect(multiFeedGroups).toEqual({
+      'la-metro': ['lametro-brt', 'lametro-rail'],
+      'mdot-mta': ['marc', 'mdot-lrt', 'mdot-metro'],
+      metrolinx: ['go-transit', 'up-express'],
+      mta: ['lirr', 'mnr', 'mta-subway'],
+      septa: ['septa-metro', 'septa-rail'],
+    });
+
     const caltrain = cfg.feeds.find((f) => f.id === 'caltrain');
     const bart = cfg.feeds.find((f) => f.id === 'bart');
     const mtaSubway = cfg.feeds.find((f) => f.id === 'mta-subway');
@@ -105,7 +147,7 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(caltrain?.branding?.collapseKey).toBe('mainline');
     expect(bart?.branding?.stripShortNameSuffixes).toEqual(['-N', '-S']);
     expect(mtaSubway?.branding?.rules?.some((r) => r.key === '6')).toBe(true);
-    expect(mtaSubway?.operatorGroup).toBe('MTA');
+    expect(mtaSubway?.agency).toBe('mta');
     expect(amtrak?.isMultiTimezone).toBe(true);
     expect(amtrak?.defaultServiceClass).toBe('intercity');
     expect(metra?.defaultServiceClass).toBeUndefined();
@@ -116,37 +158,38 @@ describe('CUE configuration validation & deterministic export', () => {
     );
     expect(lametroBrt?.brtRouteIdPrefixes).toEqual(['901-', '910-']);
 
-    const majorCivicFeedIds = [
+    const majorCivicAgencyIds = [
       'bart',
       'caltrain',
       'muni',
       'vta',
-      'mta-subway',
-      'lirr',
-      'mnr',
+      'mta',
       'cta',
       'metra',
       'mbta',
       'wmata-rail',
-      'septa-metro',
-      'septa-rail',
-      'lametro-rail',
-      'lametro-brt',
+      'septa',
+      'la-metro',
       'sound-transit',
       'ttc',
     ];
-    for (const feedId of majorCivicFeedIds) {
-      const feed = cfg.feeds.find((f) => f.id === feedId);
-      expect(feed).toBeDefined();
-      expect(feed?.publicCommentUrl).toMatch(/^https:\/\//);
-      expect(feed?.publicCommentLabel?.trim().length ?? 0).toBeGreaterThan(0);
-      expect(feed?.riderAdvocacyUrl).toMatch(/^https:\/\//);
-      expect(feed?.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
+    for (const agencyId of majorCivicAgencyIds) {
+      const agency = agencyById.get(agencyId);
+      expect(agency).toBeDefined();
+      expect(agency?.publicCommentUrl).toMatch(/^https:\/\//);
+      expect(agency?.publicCommentLabel?.trim().length ?? 0).toBeGreaterThan(0);
+      expect(agency?.riderAdvocacyUrl).toMatch(/^https:\/\//);
+      expect(agency?.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
     }
-    expect(amtrak?.publicCommentUrl).toBeUndefined();
-    expect(amtrak?.publicCommentLabel).toBeUndefined();
-    expect(amtrak?.riderAdvocacyUrl).toBe('https://www.railpassengers.org/');
-    expect(amtrak?.riderAdvocacyLabel).toBe('Rail Passengers Association');
+    const amtrakAgency = agencyById.get('amtrak');
+    expect(amtrakAgency?.publicCommentUrl).toBeUndefined();
+    expect(amtrakAgency?.publicCommentLabel).toBeUndefined();
+    expect(amtrakAgency?.riderAdvocacyUrl).toBe(
+      'https://www.railpassengers.org/',
+    );
+    expect(amtrakAgency?.riderAdvocacyLabel).toBe(
+      'Rail Passengers Association',
+    );
 
     const allAliases = new Set(
       cfg.regions.flatMap((r) =>
@@ -187,6 +230,7 @@ describe('CUE configuration validation & deterministic export', () => {
         `package feeds
 feeds: "default-probe": {
   id: "default-probe"
+  agency: "bart"
   file: "default-probe.zip"
   name: "Default Probe"
   mode: "RAIL"
@@ -195,8 +239,6 @@ feeds: "default-probe": {
   defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
-  agencyName: "Default Probe Transit"
-  agencyUrl: "https://example.org/probe"
   termsUrl: "https://example.org/probe/terms"
   licenseName: "Open Data"
   license: { name: "Open Data", url: "https://example.org/probe/terms" }
@@ -505,7 +547,7 @@ feeds: "empty-cov": {
 
       expect(
         runCueVetNegative(
-          'config/feeds/missing_agency_name.cue',
+          'config/feeds/missing_agency_fk.cue',
           `package feeds
 feeds: "missing-agency": {
   id: "missing-agency"
@@ -517,15 +559,68 @@ feeds: "missing-agency": {
   defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
-  agencyUrl: "https://example.org/cov"
   termsUrl: "https://example.org/cov/terms"
   licenseName: "Open Data"
+  license: { name: "Open Data", url: "https://example.org/cov/terms" }
   attributionText: "Data provided by Missing Agency."
   feedKind: "gtfs-static-regular"
   coverage: {
     includedSummary: "Rail."
     excludedSummary: "Local bus."
   }
+}
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/feeds/bad_agency_fk.cue',
+          `package feeds
+feeds: "bad-agency-fk": {
+  id: "bad-agency-fk"
+  agency: "nonexistent-agency"
+  file: "bad-agency-fk.zip"
+  name: "Bad Agency FK"
+  mode: "RAIL"
+  region: "bay-area"
+  defaultCity: "San Francisco, CA"
+  defaultLocode: "USSFO"
+  tzOffsetMin: -480
+  defaultAllowTransfers: false
+  termsUrl: "https://example.org/cov/terms"
+  licenseName: "Open Data"
+  license: { name: "Open Data", url: "https://example.org/cov/terms" }
+  attributionText: "Data provided by Bad Agency."
+  feedKind: "gtfs-static-regular"
+  coverage: {
+    includedSummary: "Rail."
+    excludedSummary: "Local bus."
+  }
+}
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/feeds/bad_operator_group.cue',
+          `package feeds
+feeds: bart: operatorGroup: "BART"
+`,
+        ),
+      ).toBe(false);
+
+      expect(
+        runCueVetNegative(
+          'config/agencies/bad_region.cue',
+          `package agencies
+agencies: "bad-region-agency": {
+  id: "bad-region-agency"
+  name: "Bad Region Transit"
+  region: "mars"
+  websiteUrl: "https://example.org/"
+  agencyUrl: "https://example.org/dev"
 }
 `,
         ),

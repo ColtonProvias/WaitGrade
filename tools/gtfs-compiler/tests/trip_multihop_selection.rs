@@ -26,6 +26,7 @@ use gtfs_compiler::config::{
 fn make_feed_cfg(id: &str, name: &str) -> FeedDataConfig {
     serde_json::from_value(json!({
         "id": id,
+        "agency": id,
         "file": format!("{id}.zip"),
         "name": name,
         "mode": "RAIL",
@@ -251,8 +252,7 @@ fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
         }],
         curated: vec![],
         transfers: vec![],
-        registry_metros: vec![],
-        registry_agencies: vec![],
+        agencies: Vec::new(),
     };
 
     run_compile_with_registry(

@@ -2,6 +2,7 @@ package feeds
 
 feeds: "mdot-lrt": {
 	"id":                    "mdot-lrt"
+	"agency":                    "mdot-mta"
 	"file":                  "mdot-lrt.zip"
 	"url":                   "https://feeds.mta.maryland.gov/gtfs/light-rail"
 	"name":                  "Baltimore Light Rail"
@@ -15,10 +16,7 @@ feeds: "mdot-lrt": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
-	"operatorGroup":         "MDOT MTA"
 	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=light-rail"
-	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
 	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
 	"licenseName":           "MDOT MTA Open Transit Data"
 	"license": {

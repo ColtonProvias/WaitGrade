@@ -2,6 +2,7 @@ package feeds
 
 feeds: "lirr": {
 	"id":                    "lirr"
+	"agency":                    "mta"
 	"file":                  "lirr.zip"
 	"url":                   "https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip"
 	"name":                  "LIRR"
@@ -19,10 +20,7 @@ feeds: "lirr": {
 		"stripLongNameSuffixes": [" Branch"]
 		"defaultColor":          "#0039A6"
 	}
-	"agencyName":    "Metropolitan Transportation Authority — Long Island Rail Road (MTA LIRR)"
-	"operatorGroup": "MTA"
 	"websiteUrl":    "https://www.mta.info/agency/long-island-rail-road"
-	"agencyUrl":     "https://www.mta.info/developers"
 	"termsUrl":      "https://www.mta.info/developers/terms-and-conditions"
 	"licenseName":   "MTA Data Feeds Terms and Conditions"
 	"license": {
@@ -32,10 +30,6 @@ feeds: "lirr": {
 	"attributionText":    "Schedule data provided by the Metropolitan Transportation Authority (MTA LIRR), including short-term service adjustments."
 	"requiredDisclaimer": "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Schedule data is provided 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":       "MTA AWS S3"
-	"publicCommentUrl":   "https://www.mta.info/transparency/board-and-committee-meetings/how-to-comment"
-	"publicCommentLabel": "MTA Board Public Comment"
-	"riderAdvocacyUrl":   "https://www.ridersalliance.org/"
-	"riderAdvocacyLabel": "Riders Alliance"
 	"feedKind":           "gtfs-static-supplemented"
 	"coverage": {
 		"includedSummary":  "All Long Island Rail Road branches serving Penn Station, Grand Central Madison, Atlantic Terminal, and Long Island."

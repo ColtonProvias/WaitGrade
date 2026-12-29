@@ -2,6 +2,7 @@ package feeds
 
 feeds: "fr-sncf": {
 	id:                    "fr-sncf"
+	agency:                    "fr-sncf"
 	file:                  "fr-sncf.zip"
 	url:                   "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip"
 	name:                  "SNCF National Rail"
@@ -17,9 +18,7 @@ feeds: "fr-sncf": {
 	defaultServiceClass:   "intercity"
 	transferClass:         "reserved-intercity"
 	minGuaranteedConnMin:  30
-	agencyName:            "SNCF Voyageurs"
 	websiteUrl:            "https://www.sncf-voyageurs.com/en/"
-	agencyUrl:             "https://www.sncf.com/"
 	termsUrl:              "https://opendatacommons.org/licenses/odbl/1-0/"
 	licenseName:           "Open Database License 1.0 (ODbL-1.0)"
 	license: {

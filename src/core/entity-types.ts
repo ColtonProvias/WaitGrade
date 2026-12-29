@@ -3,6 +3,7 @@ import type {RegionId} from './types.js';
 /** Canonical agency entry inside `v1/entity-index.json`. */
 export interface EntityIndexAgencyEntry {
   feedId: string;
+  feedIds?: string[];
   aliases: string[];
 }
 

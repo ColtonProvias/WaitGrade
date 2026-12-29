@@ -2,6 +2,7 @@ package feeds
 
 feeds: "community-transit-swift": {
 	"id":            "community-transit-swift"
+	"agency":            "community-transit-swift"
 	"file":          "community-transit-swift.zip"
 	"url":           "https://www.communitytransit.org/docs/default-source/open-data/gtfs/current.zip"
 	"name":          "Community Transit Swift"
@@ -20,9 +21,7 @@ feeds: "community-transit-swift": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"agencyName":            "Community Transit"
 	"websiteUrl":            "https://www.communitytransit.org/swift"
-	"agencyUrl":             "https://www.communitytransit.org/"
 	"termsUrl":              "https://www.communitytransit.org/open-data"
 	"licenseName":           "Community Transit Open Data"
 	"license": {

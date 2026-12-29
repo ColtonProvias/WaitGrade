@@ -70,7 +70,6 @@ export const GET: APIRoute = async ({request}) => {
         ...(attribution !== undefined ? {attribution} : {}),
         ...(agency
           ? {
-              operatorGroup: agency.operatorGroup,
               websiteUrl: agency.websiteUrl,
               agencyUrl: agency.agencyUrl,
               termsUrl: agency.termsUrl,

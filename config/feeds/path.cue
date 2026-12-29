@@ -2,6 +2,7 @@ package feeds
 
 feeds: "path": {
 	"id":                    "path"
+	"agency":                    "path"
 	"file":                  "path.zip"
 	"url":                   "https://data.trilliumtransit.com/gtfs/path-nj-us/path-nj-us.zip"
 	"name":                  "PATH"
@@ -18,9 +19,7 @@ feeds: "path": {
 		"defaultShortName": "PATH"
 		"defaultColor":     "#005EA5"
 	}
-	"agencyName":  "Port Authority Trans-Hudson Corporation (PATH)"
 	"websiteUrl":  "https://www.panynj.gov/path/en/index.html"
-	"agencyUrl":   "https://www.panynj.gov/path/en/schedules-maps.html"
 	"termsUrl":    "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"
 	"licenseName": "PATH GTFS Schedule Feed"
 	"license": {

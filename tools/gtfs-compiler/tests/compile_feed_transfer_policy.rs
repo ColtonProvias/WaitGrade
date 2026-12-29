@@ -75,6 +75,7 @@ fn make_feed_config(
     let region = RegionId::parse("test-region").unwrap_or_else(|e| panic!("region id: {e}"));
     let feed = FeedDataConfig {
         id: id.to_string(),
+        agency: id.to_string(),
         file: format!("{id}.zip"),
         url: None,
         name: format!("Feed {id}"),
@@ -105,10 +106,7 @@ fn make_feed_config(
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: format!("Agency {id}"),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".to_string(),
         terms_url: "https://example.org/terms".to_string(),
         license_name: "Open Data".to_string(),
         attribution_text: "Synthetic fixture.".to_string(),
@@ -116,10 +114,6 @@ fn make_feed_config(
         attribution: None,
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: "Rail".to_string(),
@@ -152,8 +146,7 @@ fn make_feed_config(
         }],
         curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 

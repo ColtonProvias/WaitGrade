@@ -2,6 +2,7 @@ package feeds
 
 feeds: "ny-waterway": {
 	"id":                    "ny-waterway"
+	"agency":                    "ny-waterway"
 	"file":                  "ny-waterway.zip"
 	"url":                   "https://nywaterway.connexionz.net/rtt/public/resource/gtfs.zip"
 	"name":                  "NY Waterway"
@@ -15,9 +16,7 @@ feeds: "ny-waterway": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "NY Waterway"
 	"websiteUrl":            "https://www.nywaterway.com/"
-	"agencyUrl":             "https://www.nywaterway.com/"
 	"termsUrl":              "https://www.nywaterway.com/TermsAndConditions.aspx"
 	"licenseName":           "NY Waterway GTFS Schedule Data"
 	"license": {

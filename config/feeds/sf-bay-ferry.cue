@@ -2,6 +2,7 @@ package feeds
 
 feeds: "sf-bay-ferry": {
 	"id":                    "sf-bay-ferry"
+	"agency":                    "sf-bay-ferry"
 	"file":                  "sf-bay-ferry.zip"
 	"url":                   "https://gtfs.sanfranciscobayferry.com/gtfs.zip"
 	"name":                  "SF Bay Ferry"
@@ -15,9 +16,7 @@ feeds: "sf-bay-ferry": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "San Francisco Bay Area Water Emergency Transportation Authority (WETA / SF Bay Ferry)"
 	"websiteUrl":            "https://sanfranciscobayferry.com/"
-	"agencyUrl":             "https://sanfranciscobayferry.com/"
 	"termsUrl":              "https://sanfranciscobayferry.com/terms-of-use/"
 	"licenseName":           "SF Bay Ferry Open GTFS Schedule Data"
 	"license": {

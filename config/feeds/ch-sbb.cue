@@ -2,6 +2,7 @@ package feeds
 
 feeds: "ch-sbb": {
 	id:                    "ch-sbb"
+	agency:                    "ch-sbb"
 	file:                  "ch-sbb.zip"
 	url:                   "https://data.opentransportdata.swiss/en/dataset/timetable-2027-gtfs2020/permalink"
 	name:                  "SBB / Swiss National Rail"
@@ -15,9 +16,7 @@ feeds: "ch-sbb": {
 	autoIndexRail:         true
 	defaultAllowTransfers: true
 	transferClass:         "open-turn-up-and-go"
-	agencyName:            "Swiss Federal Railways / Schweizerische Bundesbahnen (SBB CFF FFS)"
 	websiteUrl:            "https://www.sbb.ch/en"
-	agencyUrl:             "https://www.sbb.ch/"
 	termsUrl:              "https://opentransportdata.swiss/en/terms-of-use/"
 	licenseName:           "Swiss Open Government Data (opentransportdata.swiss)"
 	license: {

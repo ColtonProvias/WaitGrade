@@ -2,6 +2,7 @@ package feeds
 
 feeds: "wmata-rail": {
 	"id":                    "wmata-rail"
+	"agency":                    "wmata-rail"
 	"file":                  "wmata-rail.zip"
 	"url":                   "https://files.mobilitydatabase.org/mdb-1847/latest.zip"
 	"name":                  "WMATA Metrorail"
@@ -15,9 +16,7 @@ feeds: "wmata-rail": {
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Washington Metropolitan Area Transit Authority (WMATA)"
 	"websiteUrl":            "https://www.wmata.com/"
-	"agencyUrl":             "https://developer.wmata.com/"
 	"termsUrl":              "https://developer.wmata.com/license"
 	"licenseName":           "WMATA Developer API License Terms (via Mobility Database)"
 	"license": {
@@ -27,10 +26,6 @@ feeds: "wmata-rail": {
 	"attributionText":    "Metrorail schedule data provided by WMATA via Mobility Database."
 	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by WMATA. Schedule data is provided 'as is' without warranty."
 	"hostProvider":       "Mobility Database Mirror (WMATA)"
-	"publicCommentUrl":   "https://www.wmata.com/about/leadership/board-of-directors/public-comment.html"
-	"publicCommentLabel": "WMATA Board Public Comment"
-	"riderAdvocacyUrl":   "https://www.smartergrowth.net/about/"
-	"riderAdvocacyLabel": "Coalition for Smarter Growth"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All six Washington Metrorail lines (Red, Blue, Orange, Silver, Yellow, Green) across DC, MD, and VA."

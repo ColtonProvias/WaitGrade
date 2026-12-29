@@ -33,6 +33,7 @@ use fixture_support::{build_zip, TempDirGuard};
 fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
     FeedDataConfig {
         id: id.to_string(),
+        agency: id.to_string(),
         file: format!("{id}.zip"),
         url: None,
         name: "Test Rail".to_string(),
@@ -63,10 +64,7 @@ fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "Test Rail".to_string(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".to_string(),
         terms_url: "https://example.org/terms".to_string(),
         license_name: "Open Data".to_string(),
         attribution_text: "Test data.".to_string(),
@@ -74,10 +72,6 @@ fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
         attribution: None,
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: "Test Rail service.".to_string(),
@@ -114,8 +108,7 @@ fn test_data_cfg(feed: FeedDataConfig, transfers: Vec<TransferOverrideConfig>) -
         }],
         curated: Vec::new(),
         transfers,
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 

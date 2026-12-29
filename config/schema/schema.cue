@@ -101,8 +101,21 @@ package schema
 
 #RedistributionPolicy: "derived_only" | "open"
 
+#AgencyConfig: close({
+	id:                  string & =~"^[a-z0-9-]+$"
+	name:                string & !=""
+	region:              #RegionId
+	websiteUrl:          string & =~"^https?://"
+	agencyUrl:           string & =~"^https?://"
+	publicCommentUrl?:   string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	publicCommentLabel?: string & !=""
+	riderAdvocacyUrl?:   string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	riderAdvocacyLabel?: string & !=""
+})
+
 #FeedConfig: close({
 	id:                      string & =~"^[a-z0-9-]+$"
+	agency:                  string & =~"^[a-z0-9-]+$"
 	file:                    string & =~"\\.zip$"
 	url?:                    string & =~"^https?://"
 	redistributionPolicy:    #RedistributionPolicy | *"derived_only"
@@ -134,10 +147,7 @@ package schema
 	directionalSlashTokens?: [...(string & !="")]
 	stripNameSuffixes?:      [...(string & !="")]
 	branding?:               #FeedBrandingConfig
-	agencyName:              string & !=""
-	operatorGroup?:          string & !=""
 	websiteUrl?:             string & =~"^https?://"
-	agencyUrl:               string & =~"^https?://"
 	termsUrl:                string & =~"^https?://"
 	licenseName:             string & !=""
 	license:                 #FeedLicense
@@ -145,10 +155,6 @@ package schema
 	attributionText:         string & !=""
 	requiredDisclaimer?:     string & !=""
 	hostProvider?:           string & !=""
-	publicCommentUrl?:       string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
-	publicCommentLabel?:     string & !=""
-	riderAdvocacyUrl?:       string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
-	riderAdvocacyLabel?:     string & !=""
 	feedKind:                "gtfs-static-regular" | "gtfs-static-supplemented"
 	coverage:                #CoverageSummary
 	routeTiers?:             [...#RouteTier]

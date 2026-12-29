@@ -126,6 +126,7 @@ fn frequent_bus_opposite_side_pairing_golden_snapshot() {
     ]);
     let cfg = FeedDataConfig {
         id: "test-bus".into(),
+        agency: "test-bus".into(),
         file: "test-bus.zip".into(),
         url: None,
         name: "Test Bus".into(),
@@ -160,10 +161,7 @@ fn frequent_bus_opposite_side_pairing_golden_snapshot() {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "Test Bus".into(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".into(),
         terms_url: "https://example.org/terms".into(),
         license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
@@ -171,10 +169,6 @@ fn frequent_bus_opposite_side_pairing_golden_snapshot() {
         attribution: None,
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs".into(),
         coverage: CoverageSummaryConfig {
             included_summary: "Frequent bus".into(),

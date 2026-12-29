@@ -2,6 +2,7 @@ package feeds
 
 feeds: "ace-rail": {
 	"id":                    "ace-rail"
+	"agency":                    "ace-rail"
 	"file":                  "ace-rail.zip"
 	"url":                   "https://files.mobilitydatabase.org/mdb-2684/latest.zip"
 	"name":                  "ACE Rail"
@@ -14,9 +15,7 @@ feeds: "ace-rail": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "San Joaquin Regional Rail Commission (Altamont Corridor Express)"
 	"websiteUrl":            "https://acerail.com/"
-	"agencyUrl":             "https://acerail.com/"
 	"termsUrl":              "https://acerail.com/schedules/"
 	"licenseName":           "ACE Public GTFS Schedule Data"
 	"license": {

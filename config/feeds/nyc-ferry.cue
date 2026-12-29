@@ -2,6 +2,7 @@ package feeds
 
 feeds: "nyc-ferry": {
 	"id":                    "nyc-ferry"
+	"agency":                    "nyc-ferry"
 	"file":                  "nyc-ferry.zip"
 	"url":                   "https://nycferry.connexionz.net/rtt/public/resource/gtfs.zip"
 	"name":                  "NYC Ferry"
@@ -15,9 +16,7 @@ feeds: "nyc-ferry": {
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "NYC Ferry (New York City Economic Development Corporation)"
 	"websiteUrl":            "https://www.ferry.nyc/"
-	"agencyUrl":             "https://www.ferry.nyc/"
 	"termsUrl":              "https://www.ferry.nyc/developer-tools/"
 	"licenseName":           "NYC Ferry Open GTFS Schedule Data"
 	"license": {

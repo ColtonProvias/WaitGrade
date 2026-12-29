@@ -2,6 +2,7 @@ package feeds
 
 feeds: "lametro-rail": {
 	"id":                    "lametro-rail"
+	"agency":                    "la-metro"
 	"file":                  "lametro-rail.zip"
 	"url":                   "https://gitlab.com/LACMTA/gtfs_rail/raw/master/gtfs_rail.zip"
 	"name":                  "LA Metro Rail"
@@ -15,10 +16,7 @@ feeds: "lametro-rail": {
 	"mergeTransfers":        true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Los Angeles County Metropolitan Transportation Authority (LA Metro)"
-	"operatorGroup":         "LA Metro"
 	"websiteUrl":            "https://www.metro.net/"
-	"agencyUrl":             "https://developer.metro.net/"
 	"termsUrl":              "https://developer.metro.net/terms-of-use/"
 	"licenseName":           "LA Metro Open Data Agreement"
 	"license": {
@@ -28,10 +26,6 @@ feeds: "lametro-rail": {
 	"attributionText":    "Metro Rail (A, B, C, D, E, K Lines) schedule data provided by LA Metro."
 	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by LA Metro (LACMTA). Schedule data is provided 'as is' without warranty."
 	"hostProvider":       "LA Metro GitLab (gitlab.com/LACMTA)"
-	"publicCommentUrl":   "https://boardagendas.metro.net/contact/"
-	"publicCommentLabel": "LA Metro Board Public Comment"
-	"riderAdvocacyUrl":   "https://www.movela.org/our_successes"
-	"riderAdvocacyLabel": "Move LA"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All LA Metro subway lines (B Red, D Purple) and light rail lines (A Blue, C Green, E Expo, K Crenshaw)."

@@ -2,6 +2,7 @@ package feeds
 
 feeds: "go-transit": {
 	"id":            "go-transit"
+	"agency":            "metrolinx"
 	"file":          "go-transit.zip"
 	"url":           "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip"
 	"name":          "GO Transit"
@@ -17,10 +18,7 @@ feeds: "go-transit": {
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Metrolinx / GO Transit"
-	"operatorGroup":         "Metrolinx"
 	"websiteUrl":            "https://www.gotransit.com/"
-	"agencyUrl":             "https://www.gotransit.com/"
 	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"
 	"licenseName":           "Metrolinx Open Data"
 	"license": {

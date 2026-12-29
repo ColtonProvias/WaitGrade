@@ -2,6 +2,7 @@ package feeds
 
 feeds: "smart": {
 	"id":                    "smart"
+	"agency":                    "smart"
 	"file":                  "smart.zip"
 	"url":                   "https://data.trilliumtransit.com/gtfs/smart-ca-us/smart-ca-us.zip"
 	"name":                  "SMART"
@@ -20,9 +21,7 @@ feeds: "smart": {
 		"defaultLongName":  "Main Line"
 		"defaultColor":     "#007A3D"
 	}
-	"agencyName":  "Sonoma-Marin Area Rail Transit District (SMART)"
 	"websiteUrl":  "https://www.sonomamarintrain.org/"
-	"agencyUrl":   "https://www.sonomamarintrain.org/"
 	"termsUrl":    "https://www.sonomamarintrain.org/"
 	"licenseName": "SMART GTFS Schedule Feed"
 	"license": {

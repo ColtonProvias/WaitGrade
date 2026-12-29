@@ -2,6 +2,7 @@ package feeds
 
 feeds: "metrolink": {
 	"id":                    "metrolink"
+	"agency":                    "metrolink"
 	"file":                  "metrolink.zip"
 	"url":                   "https://metrolinktrains.com/globalassets/about/gtfs/gtfs.zip"
 	"name":                  "Metrolink"
@@ -14,9 +15,7 @@ feeds: "metrolink": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Southern California Regional Rail Authority (Metrolink)"
 	"websiteUrl":            "https://metrolinktrains.com/"
-	"agencyUrl":             "https://metrolinktrains.com/"
 	"termsUrl":              "https://metrolinktrains.com/about/agency/open-data/"
 	"licenseName":           "SCRRA Metrolink Open Transit Data"
 	"license": {

@@ -2,6 +2,7 @@ package feeds
 
 feeds: "njt-rail": {
 	"id":                    "njt-rail"
+	"agency":                    "njt-rail"
 	"file":                  "njt-rail.zip"
 	"url":                   "https://www.njtransit.com/rail_data.zip"
 	"name":                  "NJ Transit Rail"
@@ -44,9 +45,7 @@ feeds: "njt-rail": {
 			},
 		]
 	}
-	"agencyName":  "NJ Transit Corporation (NJ Transit Rail)"
 	"websiteUrl":  "https://www.njtransit.com/"
-	"agencyUrl":   "https://developer.njtransit.com/"
 	"termsUrl":    "https://developer.njtransit.com/terms/"
 	"licenseName": "NJ Transit Developer Terms and Conditions"
 	"license": {

@@ -2,6 +2,7 @@ package feeds
 
 feeds: "south-shore": {
 	"id":                    "south-shore"
+	"agency":                    "south-shore"
 	"file":                  "south-shore.zip"
 	"url":                   "https://www.mysouthshoreline.com/google/google_transit.zip"
 	"name":                  "South Shore Line"
@@ -14,9 +15,7 @@ feeds: "south-shore": {
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Northern Indiana Commuter Transportation District (NICTD / South Shore Line)"
 	"websiteUrl":            "https://www.mysouthshoreline.com/"
-	"agencyUrl":             "https://www.mysouthshoreline.com/"
 	"termsUrl":              "https://www.mysouthshoreline.com/about-us/"
 	"licenseName":           "NICTD South Shore Line GTFS Schedule Feed"
 	"license": {

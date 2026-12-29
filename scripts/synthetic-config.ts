@@ -20,11 +20,11 @@ function makeFeedConfig(
   name: string,
   mode: 'RAIL' | 'METRO' | 'BUS',
   codePrefix: string,
-  agencyName: string,
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
     id,
+    agency: id,
     file: `${id}.zip`,
     name,
     mode,
@@ -36,8 +36,6 @@ function makeFeedConfig(
     railOnly: mode !== 'BUS',
     autoIndexRail: mode !== 'BUS',
     defaultAllowTransfers: true,
-    agencyName,
-    agencyUrl: `https://example.invalid/${id}`,
     termsUrl: `https://example.invalid/${id}/terms`,
     licenseName: 'CC0 Synthetic Fixture',
     attributionText: `Synthetic test schedule for ${name}.`,
@@ -48,6 +46,19 @@ function makeFeedConfig(
       excludesLocalBus: mode !== 'BUS',
     },
     ...extra,
+  };
+}
+
+function makeAgencyConfig(
+  id: SyntheticFeedId,
+  name: string,
+): Record<string, unknown> {
+  return {
+    id,
+    name,
+    region: SYNTHETIC_REGION_ID,
+    websiteUrl: `https://example.invalid/${id}`,
+    agencyUrl: `https://example.invalid/${id}`,
   };
 }
 
@@ -69,42 +80,27 @@ export function buildSyntheticExportedConfig(
       'Beta Town, XX': 'USBET',
     },
     countryFallbackCities: ['United States'],
+    agencies: [
+      makeAgencyConfig('syn-rail', 'Synthetic Regional Rail'),
+      makeAgencyConfig('syn-metro', 'Synthetic Rapid Metro'),
+      makeAgencyConfig('syn-bus', 'Synthetic Local Bus'),
+    ],
     feeds: [
-      makeFeedConfig(
-        'syn-rail',
-        'Synthetic Rail',
-        'RAIL',
-        'SR',
-        'Synthetic Regional Rail',
-        {
-          stopCities: {SR3: 'Beta Town, XX', SR4: 'Alpha City, XX'},
-          stopLocodes: {SR3: 'USBET', SR4: 'USALP'},
+      makeFeedConfig('syn-rail', 'Synthetic Rail', 'RAIL', 'SR', {
+        stopCities: {SR3: 'Beta Town, XX', SR4: 'Alpha City, XX'},
+        stopLocodes: {SR3: 'USBET', SR4: 'USALP'},
+      }),
+      makeFeedConfig('syn-metro', 'Synthetic Metro', 'METRO', 'SM'),
+      makeFeedConfig('syn-bus', 'Synthetic Bus', 'BUS', 'SB', {
+        frequentBuses: {
+          enabled: true,
+          minWeekdayTripsPerDir: 45,
+          maxDaytimeHeadwayMin: 15,
+          daytimeStartMin: 420,
+          daytimeEndMin: 1140,
+          oppositeSidePairMaxMeters: 75,
         },
-      ),
-      makeFeedConfig(
-        'syn-metro',
-        'Synthetic Metro',
-        'METRO',
-        'SM',
-        'Synthetic Rapid Metro',
-      ),
-      makeFeedConfig(
-        'syn-bus',
-        'Synthetic Bus',
-        'BUS',
-        'SB',
-        'Synthetic Local Bus',
-        {
-          frequentBuses: {
-            enabled: true,
-            minWeekdayTripsPerDir: 45,
-            maxDaytimeHeadwayMin: 15,
-            daytimeStartMin: 420,
-            daytimeEndMin: 1140,
-            oppositeSidePairMaxMeters: 75,
-          },
-        },
-      ),
+      }),
     ],
     regions: [
       {

@@ -187,6 +187,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
 
     let cfg = FeedDataConfig {
         id: "mini".to_string(),
+        agency: "mini".to_string(),
         file: "mini_gtfs.zip".to_string(),
         url: None,
         name: "Mini Rail".to_string(),
@@ -217,10 +218,7 @@ fn compile_mini_gtfs_fixture_deterministic() {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "Beta Transit".to_string(),
-        operator_group: None,
         website_url: Some("https://example.org/beta".to_string()),
-        agency_url: "https://example.org/beta".to_string(),
         terms_url: "https://example.org/terms".to_string(),
         license_name: "CC BY 4.0".to_string(),
         attribution_text: "Data provided by Beta Transit.".to_string(),
@@ -228,10 +226,6 @@ fn compile_mini_gtfs_fixture_deterministic() {
         attribution: None,
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: Some("https://example.org/beta/comment".to_string()),
-        public_comment_label: Some("Beta Board Public Comment".to_string()),
-        rider_advocacy_url: Some("https://example.org/beta-riders/".to_string()),
-        rider_advocacy_label: Some("Beta Riders Union".to_string()),
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: "Beta rail line.".to_string(),
@@ -394,68 +388,21 @@ fn compile_mini_gtfs_fixture_deterministic() {
         region_meta,
         city_locode_map,
         country_fallback_cities: Vec::new(),
+        agencies: vec![gtfs_compiler::config::AgencyDataConfig {
+            id: "mini".to_string(),
+            name: "Beta Transit".to_string(),
+            region: bay_area.clone(),
+            website_url: "https://example.org/beta".to_string(),
+            agency_url: "https://example.org/beta".to_string(),
+            public_comment_label: Some("Beta Board Public Comment".to_string()),
+            public_comment_url: Some("https://example.org/beta/comment".to_string()),
+            rider_advocacy_label: Some("Beta Riders Union".to_string()),
+            rider_advocacy_url: Some("https://example.org/beta-riders/".to_string()),
+        }],
         feeds: vec![cfg],
         regions: vec![],
         curated: vec![curated_sample],
         transfers: vec![],
-        registry_metros: vec![
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "8mhzq95k9h7v130qb4d5z0waaw".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Metro,
-                name: "Bay Area".to_string(),
-                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
-                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                    value: "bay-area".to_string(),
-                }],
-                region: Some(bay_area.clone()),
-                lat: None,
-                lon: None,
-            },
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "1xek8sfkax7h15mhkz9xxcek1m".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Metro,
-                name: "Japan".to_string(),
-                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
-                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                    value: "japan".to_string(),
-                }],
-                region: Some(japan.clone()),
-                lat: None,
-                lon: None,
-            },
-        ],
-        registry_agencies: vec![
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "am788072kd0x99rp8hk5ah0000".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Agency,
-                name: "Beta Transit".to_string(),
-                aliases: vec![
-                    waitgrade_core::registry_io::RegistryAlias {
-                        namespace: waitgrade_core::registry_io::AliasNamespace::GtfsFeed,
-                        value: "mini".to_string(),
-                    },
-                    waitgrade_core::registry_io::RegistryAlias {
-                        namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                        value: "mini".to_string(),
-                    },
-                ],
-                region: Some(bay_area),
-                lat: None,
-                lon: None,
-            },
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "yhxc22trsh1q59b71r1b5gymf4".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Agency,
-                name: "Curated Rail".to_string(),
-                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
-                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                    value: "curated-sample".to_string(),
-                }],
-                region: Some(japan),
-                lat: None,
-                lon: None,
-            },
-        ],
     };
     let fixtures_dir = resolve_fixture("mini_gtfs.zip")
         .parent()
