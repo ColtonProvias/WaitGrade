@@ -63,28 +63,56 @@ function flagsFor(title: string): string[] {
   );
 }
 
+/** The Explore link in the coverage footer. */
+function exploreHref(): string | undefined {
+  return within(
+    screen.getByRole('contentinfo', {
+      name: 'Agency coverage and data provenance',
+    }),
+  )
+    .getAllByRole('link')
+    .map((a) => a.getAttribute('href') ?? '')
+    .find((href) => href.startsWith('/explore'));
+}
+
 describe('AgencyReportView', () => {
   afterEach(() => {
     cleanup();
     vi.mocked(triggerFileDownload).mockClear();
   });
 
-  it('starts on the Lines tab and switches to Stations', async () => {
+  it('starts on the Lines tab', () => {
+    render(<AgencyReportView report={BASE_REPORT} />);
+
+    expect(
+      screen.getByRole('tab', {name: /Lines/}).getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      document.getElementById('ag-panel-lines')?.hasAttribute('hidden'),
+    ).toBe(false);
+    expect(
+      document.getElementById('ag-panel-stations')?.hasAttribute('hidden'),
+    ).toBe(true);
+  });
+
+  it('switches to the Stations tab', async () => {
     const user = userEvent.setup();
     render(<AgencyReportView report={BASE_REPORT} />);
-    const linesTab = screen.getByRole('tab', {name: /Lines/});
-    const stationsTab = screen.getByRole('tab', {name: /Stations/});
-    const linesPanel = document.getElementById('ag-panel-lines');
-    const stationsPanel = document.getElementById('ag-panel-stations');
-    expect(linesTab.getAttribute('aria-selected')).toBe('true');
-    expect(linesPanel?.hasAttribute('hidden')).toBe(false);
-    expect(stationsPanel?.hasAttribute('hidden')).toBe(true);
 
-    await user.click(stationsTab);
-    expect(stationsTab.getAttribute('aria-selected')).toBe('true');
-    expect(linesTab.getAttribute('aria-selected')).toBe('false');
-    expect(linesPanel?.hasAttribute('hidden')).toBe(true);
-    expect(stationsPanel?.hasAttribute('hidden')).toBe(false);
+    await user.click(screen.getByRole('tab', {name: /Stations/}));
+
+    expect(
+      screen.getByRole('tab', {name: /Stations/}).getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      screen.getByRole('tab', {name: /Lines/}).getAttribute('aria-selected'),
+    ).toBe('false');
+    expect(
+      document.getElementById('ag-panel-lines')?.hasAttribute('hidden'),
+    ).toBe(true);
+    expect(
+      document.getElementById('ag-panel-stations')?.hasAttribute('hidden'),
+    ).toBe(false);
   });
 
   it('groups lines by mode alphabetically, sorts them by short name, and links each to its page', () => {
@@ -202,28 +230,30 @@ describe('AgencyReportView', () => {
   it('exports the lines as a CSV named for the feed', async () => {
     const user = userEvent.setup();
     render(<AgencyReportView report={BASE_REPORT} />);
-    // The share drawer has its own CSV button, so use the export bar's.
-    const exportBar = document.querySelector('.wg-export-bar') as HTMLElement;
-    await user.click(within(exportBar).getByRole('button', {name: 'CSV'}));
+    // The share drawer (a <details>) has its own CSV button, so use the other one.
+    const csv = screen
+      .getAllByRole('button', {name: 'CSV'})
+      .find((button) => !button.closest('details'));
+    if (!csv) {
+      throw new Error('no CSV button outside the share drawer');
+    }
+
+    await user.click(csv);
+
     const [, filename, mime] = vi.mocked(triggerFileDownload).mock.calls[0];
     expect(filename).toBe('waitgrade-caltrain-lines.csv');
     expect(mime).toBe('text/csv;charset=utf-8');
   });
 
-  it('links to Explore with the region, except for national agencies', () => {
-    const exploreHref = () =>
-      within(
-        document.querySelector(
-          'footer[aria-label="Agency coverage and data provenance"]',
-        ) as HTMLElement,
-      )
-        .getAllByRole('link')
-        .map((a) => a.getAttribute('href') ?? '')
-        .find((href) => href.startsWith('/explore'));
+  it('links to Explore with the region', () => {
     render(<AgencyReportView report={BASE_REPORT} />);
+
     expect(exploreHref()).toBe('/explore?region=bay-area&agency=caltrain');
-    cleanup();
+  });
+
+  it('links to Explore without a region for a national agency', () => {
     render(<AgencyReportView report={{...BASE_REPORT, region: 'national'}} />);
+
     expect(exploreHref()).toBe('/explore?agency=caltrain');
   });
 });
