@@ -1,0 +1,577 @@
+/* Machined beveled dark-steel split-flap departure board for the WaitGrade 404 page. */
+
+.solari-board {
+  --solari-fg: #f3f4f6;
+  --solari-muted: #9ca3af;
+  --solari-amber: #f5b82e;
+  --solari-emerald: #34d399;
+  --solari-tray: #0a0d12;
+  --solari-tray-border: #1e242e;
+  --solari-hinge: rgb(0 0 0 / 78%);
+
+  background: linear-gradient(180deg, #2b323d 0%, #171b22 18%, #0e1116 100%);
+  border: 1px solid #3f4856;
+  border-radius: 10px;
+  box-shadow:
+    0 24px 48px -20px rgb(2 6 23 / 65%),
+    0 2px 6px rgb(2 6 23 / 40%),
+    inset 0 1px 0 rgb(255 255 255 / 14%),
+    inset 0 -1px 0 rgb(0 0 0 / 50%);
+  box-sizing: border-box;
+  color: var(--solari-fg);
+  font-family: var(--font-mono);
+  margin: 0 auto;
+  max-width: 100%;
+  padding: 14px 18px 16px;
+  position: relative;
+  width: 100%;
+}
+
+.solari-bolt {
+  background: radial-gradient(
+    circle at 35% 35%,
+    #7b8798 0%,
+    #454f5e 45%,
+    #1b2028 100%
+  );
+  border: 1px solid #0c0f14;
+  border-radius: 50%;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 22%);
+  height: 7px;
+  pointer-events: none;
+  position: absolute;
+  width: 7px;
+}
+
+.solari-bolt::after {
+  background: rgb(0 0 0 / 65%);
+  content: '';
+  height: 1px;
+  left: 1px;
+  position: absolute;
+  right: 1px;
+  top: 50%;
+  transform: rotate(-32deg);
+}
+
+.solari-bolt.is-tl,
+.solari-bolt.is-bl {
+  left: 6px;
+}
+
+.solari-bolt.is-tr,
+.solari-bolt.is-br {
+  right: 6px;
+}
+
+.solari-bolt.is-tl,
+.solari-bolt.is-tr {
+  top: 6px;
+}
+
+.solari-bolt.is-bl,
+.solari-bolt.is-br {
+  bottom: 6px;
+}
+
+.solari-topbar {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.solari-brand {
+  align-items: center;
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.solari-brand-logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.solari-brand-title {
+  color: var(--solari-fg);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.solari-clock-wrap {
+  align-items: center;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.solari-col-head {
+  align-items: center;
+  color: var(--solari-muted);
+  display: grid;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin-bottom: 5px;
+  padding: 0 11px;
+  text-transform: uppercase;
+}
+
+.solari-col-grade {
+  justify-self: center;
+  text-align: center;
+}
+
+.solari-col-track {
+  justify-self: end;
+  text-align: right;
+}
+
+.solari-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.solari-row {
+  align-items: center;
+  background-color: var(--solari-tray);
+  border: 1px solid var(--solari-tray-border);
+  border-radius: 5px;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 55%);
+  box-sizing: border-box;
+  color: inherit;
+  display: grid;
+  padding: 6px 10px;
+  text-decoration: none;
+}
+
+.solari-row-link {
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.solari-row-link:hover,
+.solari-row-link:focus-visible {
+  background-color: #131922;
+  border-color: #364152;
+}
+
+.solari-row-link:focus-visible {
+  outline: 2px solid var(--solari-amber);
+  outline-offset: -2px;
+}
+
+.solari-row.is-404 {
+  background: linear-gradient(90deg, rgb(185 28 28 / 20%), #0a0d12 48%);
+  border-color: #3a2325;
+  border-left: 3px solid var(--solari-amber);
+}
+
+.solari-field {
+  align-items: center;
+  display: flex;
+  min-width: 0;
+}
+
+.solari-field-grade {
+  justify-content: center;
+}
+
+.solari-field-track {
+  justify-content: flex-end;
+}
+
+.solari-flap-group {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.solari-cell {
+  border: 1px solid #05070a;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 7%),
+    0 1px 1px rgb(0 0 0 / 55%);
+  box-sizing: border-box;
+  display: inline-block;
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  height: 22px;
+  line-height: 1;
+  overflow: hidden;
+  perspective: 180px;
+  position: relative;
+  text-align: center;
+  width: 12.5px;
+}
+
+.solari-cell::after {
+  background-color: var(--solari-hinge);
+  content: '';
+  height: 1px;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-0.5px);
+  z-index: 4;
+}
+
+.flap-sep {
+  color: var(--solari-fg);
+  display: inline-block;
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  width: 8px;
+}
+
+.flap-sep.is-amber {
+  color: var(--solari-amber);
+}
+
+.flap-half {
+  backface-visibility: hidden;
+  box-sizing: border-box;
+  color: var(--flap-ink, var(--solari-fg));
+  height: 50%;
+  left: 0;
+  overflow: hidden;
+  position: absolute;
+  right: 0;
+}
+
+.flap-glyph {
+  align-items: center;
+  display: flex;
+  height: 200%;
+  justify-content: center;
+  left: 0;
+  position: absolute;
+  right: 0;
+  width: 100%;
+}
+
+.flap-half.top-static,
+.flap-half.top-flip {
+  background: var(--flap-top, linear-gradient(180deg, #2b323e, #1f252f));
+  top: 0;
+  transform-origin: center bottom;
+}
+
+.flap-half.bottom-static,
+.flap-half.bottom-flip {
+  background: var(--flap-bottom, linear-gradient(180deg, #171c24, #1e242d));
+  bottom: 0;
+  transform-origin: center top;
+}
+
+.flap-half.top-static .flap-glyph,
+.flap-half.top-flip .flap-glyph {
+  top: 0;
+}
+
+.flap-half.bottom-static .flap-glyph,
+.flap-half.bottom-flip .flap-glyph {
+  bottom: 0;
+}
+
+.flap-half.top-static,
+.flap-half.bottom-static {
+  z-index: 1;
+}
+
+.flap-half.top-flip {
+  z-index: 3;
+}
+
+.flap-half.bottom-flip {
+  transform: rotateX(90deg);
+  z-index: 2;
+}
+
+.is-departing,
+.is-noservice,
+.solari-cell.is-amber {
+  --flap-ink: var(--solari-amber);
+}
+
+.is-boarding {
+  --flap-ink: var(--solari-emerald);
+}
+
+.is-ontime {
+  --flap-ink: var(--solari-fg);
+}
+
+.is-departed {
+  --flap-ink: var(--solari-muted);
+}
+
+.solari-cell.is-red,
+.is-grade-f {
+  --flap-bottom: linear-gradient(180deg, #7f1d1d, #991b1b);
+  --flap-ink: #fff;
+  --flap-top: linear-gradient(180deg, #c82222, #b91c1c);
+}
+
+.is-grade-a {
+  --flap-bottom: linear-gradient(180deg, #00582c, #006b36);
+  --flap-ink: #fff;
+  --flap-top: linear-gradient(180deg, #008543, #00723a);
+}
+
+.is-grade-b {
+  --flap-bottom: linear-gradient(180deg, #004982, #00589b);
+  --flap-ink: #fff;
+  --flap-top: linear-gradient(180deg, #0b70ba, #005ea5);
+}
+
+.is-grade-c {
+  --flap-bottom: linear-gradient(180deg, #b47800, #d99400);
+  --flap-ink: #111827;
+  --flap-top: linear-gradient(180deg, #f5b82e, #d99400);
+}
+
+.is-grade-d {
+  --flap-bottom: linear-gradient(180deg, #7c2d12, #9a3412);
+  --flap-ink: #fff;
+  --flap-top: linear-gradient(180deg, #c2560c, #b04500);
+}
+
+.is-grade-none {
+  --flap-bottom: repeating-linear-gradient(
+    -45deg,
+    #1f2630 0,
+    #1f2630 3px,
+    #394454 3px,
+    #394454 6px
+  );
+  --flap-ink: var(--solari-fg);
+  --flap-top: repeating-linear-gradient(
+    -45deg,
+    #1f2630 0,
+    #1f2630 3px,
+    #394454 3px,
+    #394454 6px
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes flap-fold-top {
+    0% {
+      transform: rotateX(0deg);
+    }
+
+    100% {
+      transform: rotateX(-90deg);
+    }
+  }
+
+  @keyframes flap-fold-bottom {
+    0% {
+      transform: rotateX(90deg);
+    }
+
+    100% {
+      transform: rotateX(0deg);
+    }
+  }
+
+  /* Matches FLAP_HALF_MS (70ms) in src/islands/solari-flap-dom.ts. */
+  .is-flipping .flap-half.top-flip {
+    animation: flap-fold-top 70ms ease-in forwards;
+  }
+
+  .is-flipping .flap-half.bottom-flip {
+    animation: flap-fold-bottom 70ms ease-out 70ms forwards;
+  }
+}
+
+@media (min-width: 769px) {
+  .solari-col-head,
+  .solari-row {
+    gap: 8px;
+    grid-template-columns: 74px minmax(0, 1fr) 26px 44px 144px;
+  }
+
+  .solari-cell.is-wide {
+    width: 24px;
+  }
+}
+
+@media (min-width: 769px) and (pointer: fine) {
+  .solari-row-link {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 768px) {
+  .solari-board {
+    padding: 10px 8px 12px;
+  }
+
+  .solari-bolt {
+    height: 6px;
+    width: 6px;
+  }
+
+  .solari-topbar {
+    margin-bottom: 8px;
+  }
+
+  .solari-brand-title {
+    font-size: 0.625rem;
+    letter-spacing: 0.08em;
+  }
+
+  .solari-col-head,
+  .solari-row {
+    gap: 6px;
+    grid-template-columns: 52px minmax(0, 1fr) 22px 32px;
+    padding: 5px 6px;
+  }
+
+  .solari-col-head {
+    margin-bottom: 4px;
+    padding: 0 7px;
+  }
+
+  .solari-col-status,
+  .solari-cell-status {
+    display: none;
+  }
+
+  .solari-row-link {
+    min-height: 44px;
+  }
+
+  .solari-flap-group {
+    gap: 1px;
+  }
+
+  .solari-cell {
+    font-size: 0.625rem;
+    height: 18px;
+    width: 8px;
+  }
+
+  .solari-cell.is-wide {
+    width: 20px;
+  }
+
+  .flap-sep {
+    font-size: 0.625rem;
+    width: 6px;
+  }
+}
+
+@media (max-width: 380px) {
+  .solari-board {
+    padding: 8px 5px 10px;
+  }
+
+  .solari-bolt {
+    height: 5px;
+    width: 5px;
+  }
+
+  .solari-bolt.is-tl,
+  .solari-bolt.is-bl {
+    left: 3px;
+  }
+
+  .solari-bolt.is-tr,
+  .solari-bolt.is-br {
+    right: 3px;
+  }
+
+  .solari-bolt.is-tl,
+  .solari-bolt.is-tr {
+    top: 3px;
+  }
+
+  .solari-bolt.is-bl,
+  .solari-bolt.is-br {
+    bottom: 3px;
+  }
+
+  .solari-topbar {
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+
+  .solari-brand {
+    gap: 4px;
+  }
+
+  .solari-brand-logo svg {
+    height: 15px;
+    width: 15px;
+  }
+
+  .solari-brand-title {
+    font-size: 0.5625rem;
+    letter-spacing: 0.04em;
+  }
+
+  .solari-col-head,
+  .solari-row {
+    gap: 4px;
+    grid-template-columns: 40px minmax(0, 1fr) 17px 25px;
+    padding: 4px;
+  }
+
+  .solari-col-head {
+    font-size: 0.5rem;
+    letter-spacing: 0.06em;
+    padding: 0 5px;
+  }
+
+  .solari-cell {
+    font-size: 0.5625rem;
+    height: 16px;
+    width: 7px;
+  }
+
+  .solari-cell.is-wide {
+    width: 16px;
+  }
+
+  .flap-sep {
+    font-size: 0.5625rem;
+    width: 5px;
+  }
+}
+
+@media (forced-colors: active) {
+  .solari-board {
+    border: 2px solid canvastext;
+  }
+
+  .solari-row {
+    border: 1px solid canvastext;
+  }
+
+  .solari-cell {
+    border: 1px solid canvastext;
+  }
+
+  .solari-row-link:focus-visible {
+    outline: 2px solid highlight;
+  }
+}

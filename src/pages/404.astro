@@ -1,7 +1,32 @@
 ---
+import '../styles/not-found.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import {canonicalStationHref} from '../core/entity-links';
+import {getSiteIndex} from '../data/local';
+import {SolariNotFoundBoard} from '../islands/SolariNotFoundBoard';
+import {
+  buildSolariRoster,
+  type SolariStationSeed,
+} from '../islands/solari-board-logic';
 
 export const prerender = true;
+
+/** Loads the curated departure-board roster, falling back to defaults if the build index is absent. */
+function loadRoster(): readonly SolariStationSeed[] {
+  try {
+    const stations = getSiteIndex().stations.map((station) => ({
+      name: station.name,
+      href: canonicalStationHref(station.id ?? station.slug),
+      wdGrade: station.wdGrade,
+      isFeatured: station.isFeatured,
+    }));
+    return buildSolariRoster(stations);
+  } catch {
+    return buildSolariRoster([]);
+  }
+}
+
+const roster = loadRoster();
 ---
 
 <BaseLayout
@@ -11,32 +36,58 @@ export const prerender = true;
   noindex={true}
 >
   <div class="page-wrap page-wrap--empty">
-    <div class="container-hero web-card empty-card">
-      <nav class="crumb" aria-label="Breadcrumb">
+    <div class="container-hero web-card not-found-card">
+      <nav class="crumb not-found-crumb" aria-label="Breadcrumb">
         <a href="/">Home</a>
         <span aria-hidden="true">›</span>
-        <span aria-current="page">Not Found</span>
+        <span aria-current="page">Page not found</span>
       </nav>
-      <h1 class="empty-title">Page not found</h1>
-      <p class="empty-body">
-        The station, route, or page you requested isn&rsquo;t at this URL.
-        WaitGrade covers fixed-route rail, metro, light rail, BRT, and ferry
-        schedules across North American metros, Amtrak, and Shinkansen
-        (excluding local buses).
-      </p>
-      <div class="empty-actions">
-        <a href="/" class="link empty-link">
-          Trip &amp; station lookup
-        </a>
-        <a href="/explore" class="link empty-link">
-          Browse stations
-        </a>
-        <a href="/agencies" class="link empty-link">
-          Supported agencies
-        </a>
-        <a href="/methodology" class="link empty-link">
-          How grades work
-        </a>
+
+      <div class="not-found-stage">
+        <SolariNotFoundBoard client:load roster={roster} />
+      </div>
+
+      <div class="not-found-content">
+        <p class="not-found-kicker">
+          <span
+            class="grade-tile not-found-kicker-tile"
+            data-grade="none"
+            aria-hidden="true"
+          >
+            <span class="grade-tile-glyph">&mdash;</span>
+          </span>
+          <span>HTTP 404 &middot; Page not found</span>
+        </p>
+
+        <h1 class="not-found-title">This stop isn&rsquo;t on the map.</h1>
+
+        <p class="not-found-lead">
+          You&rsquo;ve drifted past the last revenue stop and into the rail
+          yard. No train, tram, or ferry is scheduled to call at this
+          URL&mdash;and even a headway simulator can&rsquo;t fix a line that
+          hasn&rsquo;t been built yet.
+        </p>
+
+        <p class="not-found-note">
+          Looking for a real schedule? WaitGrade grades fixed-route rail, metro,
+          light rail, BRT, and ferry lines across supported North American
+          metros, Amtrak, and Shinkansen.
+        </p>
+
+        <nav class="not-found-links" aria-label="Helpful destinations">
+          <a href="/" class="link empty-link">
+            Trip &amp; station lookup
+          </a>
+          <a href="/explore" class="link empty-link">
+            Browse stations
+          </a>
+          <a href="/agencies" class="link empty-link">
+            Supported agencies
+          </a>
+          <a href="/methodology" class="link empty-link">
+            How grades work
+          </a>
+        </nav>
       </div>
     </div>
   </div>
