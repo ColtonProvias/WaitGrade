@@ -9,6 +9,7 @@ import type {
   AgencyRegionSummary,
   ChangelogData,
   ChangelogDayBucket,
+  CoverageChangeEvent,
   RegionId,
 } from '../core/types.js';
 import {DataExportBar} from '../components/ui/DataExportBar.tsx';
@@ -20,6 +21,7 @@ import {
   periodLabelWord,
   withTriggerLabel,
 } from './ChangesTable.tsx';
+import {useClipboardFeedback} from './use-clipboard.js';
 import './ChangesFeed.css';
 
 /** Minimal agency metadata entry passed to {@link ChangesFeed}. */
@@ -88,12 +90,21 @@ function formatUtcTimestamp(iso: string | null | undefined): string {
   return iso.slice(0, 10);
 }
 
-function formatDeltaHEff(delta: number | null | undefined): string | null {
-  if (delta === null || delta === undefined || !Number.isFinite(delta)) {
+function formatDeltaAvgWait(deltaHEff?: number | null): string | null {
+  if (typeof deltaHEff !== 'number' || !Number.isFinite(deltaHEff)) {
     return null;
   }
-  const sign = delta > 0 ? '+' : '';
-  return `${sign}${delta.toFixed(1)}m wait`;
+  const safe = Math.abs(deltaHEff / 2) < 0.05 ? 0 : deltaHEff / 2;
+  return `${safe > 0 ? '+' : ''}${safe.toFixed(1)}m avg wait`;
+}
+
+function formatAvgWaitTransition(
+  prevHEff: number,
+  nextHEff: number,
+  deltaHEff?: number | null,
+): string {
+  const deltaText = formatDeltaAvgWait(deltaHEff);
+  return `${(prevHEff / 2).toFixed(1)}m → ${(nextHEff / 2).toFixed(1)}m${deltaText ? ` (${deltaText})` : ''}`;
 }
 
 function matchesSearchText(
@@ -135,7 +146,11 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [query, setQuery] = useState<string>('');
   const [urlHydrated, setUrlHydrated] = useState<boolean>(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const {
+    copied: copiedId,
+    copyError,
+    copyText,
+  } = useClipboardFeedback('Copy failed — copy the citation manually.');
   const [liveStatus, setLiveStatus] = useState<string>('');
   const [sort, setSort] = useState<SortState>({col: 'date', dir: 'desc'});
 
@@ -530,23 +545,23 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
   };
 
   const handleCopyCitation = (id: string, citation: string) => {
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.clipboard &&
-      typeof navigator.clipboard.writeText === 'function'
-    ) {
-      navigator.clipboard.writeText(citation).catch(() => {
-        // Ignore clipboard errors in headless tests
-      });
-    }
-    setCopiedId(id);
-    setLiveStatus('Copied changelog citation to clipboard.');
-    if (typeof window !== 'undefined') {
-      window.setTimeout(() => {
-        setCopiedId((cur) => (cur === id ? null : cur));
-      }, 2000);
-    }
+    void copyText(id, citation);
   };
+
+  const agencyLinksFor = (feedIds: readonly string[], removedAgency = false) =>
+    feedIds.map((fid) => ({
+      key: fid,
+      label: feedNameById.get(fid) ?? fid,
+      href:
+        fid === 'curated'
+          ? '/agencies#curated-benchmarks'
+          : removedAgency
+            ? '/agencies'
+            : `/agency/${encodeURIComponent(feedEntityIdById.get(fid) ?? fid)}`,
+    }));
+
+  const coverageHref = (kind: CoverageChangeEvent['kind'], feedId: string) =>
+    agencyLinksFor([feedId], kind === 'agency-removed')[0]?.href ?? '/agencies';
 
   const buildCsvRows = (): ChangesCsvRow[] => {
     const rows: ChangesCsvRow[] = [];
@@ -607,7 +622,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           agency: l.feedName,
           region: l.region,
           trigger: l.trigger,
-          href: `/agencies#${l.feedId}`,
+          href: coverageHref(l.kind, l.feedId),
         });
       }
     }
@@ -646,21 +661,6 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
     setLiveStatus('Exported WaitGrade changelog CSV.');
   };
 
-  const agencyLinksFor = (feedIds: readonly string[]) =>
-    feedIds.map((fid) => {
-      const entityId = feedEntityIdById.get(fid);
-      return {
-        key: fid,
-        label: feedNameById.get(fid) ?? fid,
-        href:
-          fid === 'curated'
-            ? '/agencies#curated-benchmarks'
-            : entityId
-              ? `/agency/${encodeURIComponent(entityId)}`
-              : `/agencies#${fid}`,
-      };
-    });
-
   const sortChangeRows = (rows: ChangeTableRow[]): ChangeTableRow[] => {
     const mul = sort.dir === 'asc' ? 1 : -1;
     return rows.slice().sort((a, b) => {
@@ -691,10 +691,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       for (const c of day.corridorChanges) {
         const badge = kindBadgeMeta(c.kind);
         const pLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
-        const deltaText = formatDeltaHEff(c.deltaHEff);
         const baseDetail =
           c.prevHEff !== null && c.nextHEff !== null
-            ? `${c.prevHEff.toFixed(1)}m → ${c.nextHEff.toFixed(1)}m${deltaText ? ` (${deltaText})` : ''}`
+            ? formatAvgWaitTransition(c.prevHEff, c.nextHEff, c.deltaHEff)
             : c.distanceTier;
         const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${c.date}, ${c.trigger}), ${c.operators.join(' & ')} ${c.originName} → ${c.destName} changed ${pLabel} ${c.before} → ${c.after}. Source: ${SITE_ORIGIN}/trip/${c.tripSlug}`;
         rows.push({
@@ -715,13 +714,9 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       for (const s of day.stationChanges) {
         const badge = kindBadgeMeta(s.kind);
         const pLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
-        const deltaText = formatDeltaHEff(s.deltaHEff);
         const baseDetail =
-          s.prevHEff !== null &&
-          s.prevHEff !== undefined &&
-          s.nextHEff !== null &&
-          s.nextHEff !== undefined
-            ? `${s.city} · ${s.prevHEff.toFixed(1)}m → ${s.nextHEff.toFixed(1)}m${deltaText ? ` (${deltaText})` : ''}`
+          typeof s.prevHEff === 'number' && typeof s.nextHEff === 'number'
+            ? `${s.city} · ${formatAvgWaitTransition(s.prevHEff, s.nextHEff, s.deltaHEff)}`
             : s.city;
         const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${s.date}, ${s.trigger}), ${s.name} changed ${pLabel} ${s.before ?? '—'} → ${s.after ?? '—'}. Source: ${SITE_ORIGIN}/station/${s.slug}`;
         rows.push({
@@ -741,7 +736,6 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
       }
       for (const l of day.lineChanges) {
         const badge = kindBadgeMeta(l.kind);
-        const entityId = feedEntityIdById.get(l.feedId);
         const title =
           l.kind === 'agency-removed'
             ? l.feedName
@@ -750,9 +744,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           l.kind === 'agency-removed'
             ? `Agency feed removed (${l.stationCount ?? 0} prior stations)`
             : `Transit line removed${l.mode ? ` · ${l.mode}` : ''}`;
-        const href = entityId
-          ? `/agency/${encodeURIComponent(entityId)}`
-          : `/agencies#${l.feedId}`;
+        const href = coverageHref(l.kind, l.feedId);
         const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${l.date}, ${l.trigger}), ${title}: ${baseDetail}. Source: ${SITE_ORIGIN}${href}`;
         rows.push({
           id: l.id,
@@ -763,7 +755,7 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           entityHref: href,
           detail: withTriggerLabel(baseDetail, l.trigger),
           periodLabel: '',
-          agencies: agencyLinksFor([l.feedId]),
+          agencies: agencyLinksFor([l.feedId], l.kind === 'agency-removed'),
           citation,
         });
       }
@@ -774,7 +766,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
   const highlightTableRows = useMemo<ChangeTableRow[]>(() => {
     const rows: ChangeTableRow[] = filteredHighlights.map((h) => {
       const badge = kindBadgeMeta(h.kind);
-      const deltaText = formatDeltaHEff(h.deltaHEff);
+      const deltaText = formatDeltaAvgWait(h.deltaHEff);
+      const hasInlineDelta = h.subtitle.includes('m eff.)');
       const citation = `Per WaitGrade Spec v${SPEC_VERSION} (${h.date}, ${h.trigger}), ${h.title}: ${h.subtitle}. Source: ${SITE_ORIGIN}${h.href}`;
       return {
         id: h.id,
@@ -784,13 +777,13 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         entityLabel: h.title,
         entityHref: h.href,
         detail: withTriggerLabel(
-          `${h.subtitle}${deltaText ? ` (${deltaText})` : ''}`,
+          `${h.subtitle}${deltaText && !hasInlineDelta ? ` (${deltaText})` : ''}`,
           h.trigger,
         ),
         periodLabel: periodLabelWord(h.period),
         before: h.before,
         after: h.after,
-        agencies: agencyLinksFor(h.feedIds),
+        agencies: agencyLinksFor(h.feedIds, h.kind === 'agency-removed'),
         citation,
       };
     });
@@ -1013,6 +1006,14 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           </p>
         </section>
       )}
+
+      <div
+        aria-live="polite"
+        class={copyError ? 'changes-copy-error' : 'sr-only'}
+      >
+        {copyError ??
+          (copiedId ? 'Copied changelog citation to clipboard.' : '')}
+      </div>
 
       {/* Rolling 7-Day Changes Table */}
       {dayTableRows.length > 0 ? (

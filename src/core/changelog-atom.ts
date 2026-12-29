@@ -92,16 +92,21 @@ function formatCoverageEntry(
   l: CoverageChangeEvent,
   updatedIso: string,
   siteOrigin: string,
+  feedEntityIdById?: ReadonlyMap<string, string>,
 ): AtomEntryRecord {
   const subject =
     l.kind === 'agency-removed'
       ? `${l.feedName} agency feed`
       : `${l.feedName} ${l.routeShortName ?? l.routeId ?? 'line'}`;
   const title = `[− Removed] ${subject}`;
+  const link =
+    l.kind === 'agency-removed'
+      ? `${siteOrigin}/agencies`
+      : `${siteOrigin}/agency/${encodeURIComponent(feedEntityIdById?.get(l.feedId) ?? l.feedId)}`;
   return {
     id: `tag:waitgrade.org,${l.date}:${l.id}`,
     title,
-    link: `${siteOrigin}/agencies#${l.feedId}`,
+    link,
     updatedIso,
     category: l.kind,
     summary: `${title}. Trigger: ${l.trigger}.`,
@@ -111,6 +116,7 @@ function formatCoverageEntry(
 function collectEntriesFromBucket(
   bucket: ChangelogDayBucket,
   siteOrigin: string,
+  feedEntityIdById?: ReadonlyMap<string, string>,
 ): AtomEntryRecord[] {
   const out: AtomEntryRecord[] = [];
   for (const c of bucket.corridorChanges) {
@@ -125,7 +131,9 @@ function collectEntriesFromBucket(
   }
   for (const l of bucket.lineChanges) {
     if (l.kind === 'line-removed' || l.kind === 'agency-removed') {
-      out.push(formatCoverageEntry(l, bucket.updatedAt, siteOrigin));
+      out.push(
+        formatCoverageEntry(l, bucket.updatedAt, siteOrigin, feedEntityIdById),
+      );
     }
   }
   return out;
@@ -178,15 +186,20 @@ function renderFeedXmlWithEntries(
 /**
  * Generates a strictly `< 50 KB` valid Atom 1.0 XML feed containing only letter-grade
  * changes and service removals (falling back to 30-day `recentHighlights` on quiet 7-day windows).
+ * Pass `feedEntityIdById` to link `line-removed` entries via canonical agency entity IDs
+ * instead of raw feed IDs.
  */
 export function renderChangelogAtomXml(
   changelog: ChangelogData,
   siteOrigin = SITE_ORIGIN,
+  feedEntityIdById?: ReadonlyMap<string, string>,
 ): string {
   const cleanOrigin = siteOrigin.replace(/\/+$/, '');
   const entries: AtomEntryRecord[] = [];
   for (const day of changelog.days) {
-    entries.push(...collectEntriesFromBucket(day, cleanOrigin));
+    entries.push(
+      ...collectEntriesFromBucket(day, cleanOrigin, feedEntityIdById),
+    );
   }
 
   if (entries.length === 0 && changelog.recentHighlights.length > 0) {

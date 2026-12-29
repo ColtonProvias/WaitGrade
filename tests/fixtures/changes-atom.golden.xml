@@ -38,7 +38,7 @@
     <entry>
         <title type="html"><![CDATA[[− Removed] BART Yellow]]></title>
         <id>tag:waitgrade.org,2026-12-17:coverage-1</id>
-        <link href="https://waitgrade.org/agencies#bart"/>
+        <link href="https://waitgrade.org/agency/bart"/>
         <updated>2026-12-17T15:39:14.478Z</updated>
         <summary type="html"><![CDATA[[− Removed] BART Yellow. Trigger: gtfs-refresh.]]></summary>
         <category term="line-removed"/>
@@ -46,7 +46,7 @@
     <entry>
         <title type="html"><![CDATA[[− Removed] BART agency feed]]></title>
         <id>tag:waitgrade.org,2026-12-17:coverage-2</id>
-        <link href="https://waitgrade.org/agencies#bart"/>
+        <link href="https://waitgrade.org/agencies"/>
         <updated>2026-12-17T15:39:14.478Z</updated>
         <summary type="html"><![CDATA[[− Removed] BART agency feed. Trigger: gtfs-refresh.]]></summary>
         <category term="agency-removed"/>

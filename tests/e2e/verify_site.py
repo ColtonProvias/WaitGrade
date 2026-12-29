@@ -2173,14 +2173,15 @@ def verify_changes_page(
 
     # Populated state via isolated route interception on /api/v1/changes
     fixture_json = _sample_populated_changelog_json()
-    mock_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    mock_ctx = browser.new_context(
+        viewport={"width": 1280, "height": 800},
+        permissions=["clipboard-write"],
+    )
     mock_page = mock_ctx.new_page()
 
     def _fulfill_changes(route: sync_api.Route) -> None:
         route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=fixture_json,
+            status=200, content_type="application/json", body=fixture_json
         )
 
     mock_page.route("**/api/v1/changes", _fulfill_changes)
@@ -2224,7 +2225,7 @@ def verify_changes_page(
     # Copy citation
     desk = mock_page.locator(".chg-desktop-only")
     desk.get_by_role("button", name="Copy", exact=True).first.click()
-    assert desk.get_by_text("Copied ✓").first.is_visible()
+    desk.get_by_text("Copied ✓").first.wait_for(state="visible", timeout=5000)
 
     # Export CSV download
     with mock_page.expect_download() as dl_info:

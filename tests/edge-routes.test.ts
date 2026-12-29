@@ -1357,6 +1357,8 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
       expect(xml).toContain('<updated>2026-12-10T09:00:00.000Z</updated>');
       expect(xml).toContain('Embarcadero');
       expect(xml).toContain('OldLine');
+      expect(xml).toContain('https://waitgrade.org/agency/');
+      expect(xml).not.toContain('/agencies#');
       expect(xml).not.toContain('IgnoredAlpha');
 
       const notModified = await changesXmlRoute.GET({

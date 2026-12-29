@@ -9,12 +9,7 @@ import {
 } from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {SPEC_VERSION} from '../src/core/constants.js';
-import {
-  displayGradeRank,
-  pickBestGradeRow,
-  pickWorseDay,
-  TIER_ORDER,
-} from '../src/core/tiers.js';
+import {displayGradeRank, pickWorseDay} from '../src/core/tiers.js';
 import type {
   ChangeDirection,
   ChangeDriverDay,
@@ -26,7 +21,6 @@ import type {
   CorridorChangeEvent,
   CoverageChangeEvent,
   DisplayGrade,
-  DistanceTier,
   FeedRouteSummary,
   FeedRoutesMap,
   ModeCode,
@@ -35,10 +29,10 @@ import type {
   SiteIndex,
   StationChangeEvent,
   StationHubSnapshot,
-  TierWinner,
   TripSnapshot,
 } from '../src/core/types.js';
 import {loadChangelogSnapshots} from './changelog-snapshot-loader.js';
+import {selectStationTierEvalPair} from './changelog-station-eval.js';
 import type {FeedStateFile} from './feed-state.js';
 
 /** Maximum Tier 1–2 corridor events stored per UTC calendar day bucket. */
@@ -411,90 +405,6 @@ function resolveTripFeedIds(
   return Array.from(matched).sort();
 }
 
-interface StationSummaryEval {
-  tier: DistanceTier;
-  wdGrade: DisplayGrade;
-  weGrade: DisplayGrade;
-  wdHEff: number | null;
-  weHEff: number | null;
-  weDriverDay: ChangeDriverDay;
-  operatorSlug?: string;
-  routeLabel?: string;
-}
-
-function evaluateStationHubPrimary(
-  hub: StationHubSnapshot,
-): StationSummaryEval | null {
-  const tierCandidates: Array<{
-    tier: DistanceTier;
-    winner: TierWinner;
-    wdGrade: DisplayGrade;
-    weGrade: DisplayGrade;
-    wdHEff: number | null;
-    weHEff: number | null;
-  }> = [];
-
-  for (const tier of TIER_ORDER) {
-    const w = hub.bestByTier?.[tier];
-    if (w) {
-      tierCandidates.push({
-        tier,
-        winner: w,
-        wdGrade: w.wdGrade,
-        weGrade: w.weGrade,
-        wdHEff: w.wdHEff,
-        weHEff: w.weHEff,
-      });
-    }
-  }
-
-  const bestTier = pickBestGradeRow(tierCandidates);
-  if (bestTier) {
-    const matchingRow = hub.destinations.find(
-      (r) =>
-        r.tier === bestTier.tier &&
-        r.destName === bestTier.winner.destination &&
-        r.wdGrade === bestTier.wdGrade &&
-        r.weGrade === bestTier.weGrade,
-    );
-    let weDriverDay: ChangeDriverDay = 'saturday';
-    if (matchingRow) {
-      const satH = matchingRow.satHEff ?? Number.POSITIVE_INFINITY;
-      const sunH = matchingRow.sunHEff ?? Number.POSITIVE_INFINITY;
-      if (sunH > satH) {
-        weDriverDay = 'sunday';
-      }
-    }
-    return {
-      tier: bestTier.tier,
-      wdGrade: bestTier.wdGrade,
-      weGrade: bestTier.weGrade,
-      wdHEff: bestTier.wdHEff,
-      weHEff: bestTier.weHEff,
-      weDriverDay,
-      operatorSlug: matchingRow?.operatorSlug,
-      routeLabel: bestTier.winner.route,
-    };
-  }
-
-  const bestRow = pickBestGradeRow(hub.destinations);
-  if (!bestRow) {
-    return null;
-  }
-  const satH = bestRow.satHEff ?? Number.POSITIVE_INFINITY;
-  const sunH = bestRow.sunHEff ?? Number.POSITIVE_INFINITY;
-  return {
-    tier: bestRow.tier,
-    wdGrade: bestRow.wdGrade,
-    weGrade: bestRow.weGrade,
-    wdHEff: bestRow.wdHEff,
-    weHEff: bestRow.weHEff,
-    weDriverDay: sunH > satH ? 'sunday' : 'saturday',
-    operatorSlug: bestRow.operatorSlug,
-    routeLabel: bestRow.routeLabel ?? bestRow.operator,
-  };
-}
-
 function resolveStationSampleDate(
   hub: StationHubSnapshot,
   feedIds: readonly string[],
@@ -687,7 +597,7 @@ function mergeCorridorChange(
   existing: CorridorChangeEvent | undefined,
   incoming: CorridorChangeEvent,
 ): CorridorChangeEvent | null {
-  if (!existing) {
+  if (!existing || existing.distanceTier !== incoming.distanceTier) {
     return incoming;
   }
   const before = existing.before;
@@ -722,7 +632,13 @@ function mergeStationChange(
   existing: StationChangeEvent | undefined,
   incoming: StationChangeEvent,
 ): StationChangeEvent | null {
-  if (!existing) {
+  // Event IDs omit distanceTier, so replace rather than synthesizing a cross-tier diff.
+  if (
+    !existing ||
+    (existing.distanceTier &&
+      incoming.distanceTier &&
+      existing.distanceTier !== incoming.distanceTier)
+  ) {
     return incoming;
   }
 
@@ -834,7 +750,10 @@ function buildHighlightsFromDay(
       kind: l.kind,
       title,
       subtitle,
-      href: `/agencies#${l.feedId}`,
+      href:
+        l.kind === 'agency-removed'
+          ? '/agencies'
+          : `/agency/${encodeURIComponent(l.feedId)}`,
       region: l.region,
       feedIds: [l.feedId],
       trigger: l.trigger,
@@ -1084,7 +1003,7 @@ export function computeChangelogDiff(
   // 1. Corridors (trips/*.json): Tier 1 letter-grade changes only
   for (const [tripKey, nextTrip] of input.nextTrips.entries()) {
     const prevTrip = input.prevTrips.get(tripKey);
-    if (!prevTrip) {
+    if (!prevTrip || prevTrip.tier !== nextTrip.tier) {
       continue;
     }
     const feedIds = resolveTripFeedIds(nextTrip, nextLookup);
@@ -1185,11 +1104,11 @@ export function computeChangelogDiff(
     if (!prevHub) {
       continue;
     }
-    const prevEval = evaluateStationHubPrimary(prevHub);
-    const nextEval = evaluateStationHubPrimary(nextHub);
-    if (!prevEval || !nextEval) {
+    const evalPair = selectStationTierEvalPair(prevHub, nextHub);
+    if (!evalPair) {
       continue;
     }
+    const {prevEval, nextEval} = evalPair;
 
     const idxEntry =
       nextLookup.byCode.get(nextHub.code.trim().toUpperCase()) ??
