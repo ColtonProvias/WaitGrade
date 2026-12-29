@@ -151,6 +151,16 @@ pub fn is_weekend_cliff(wd: &str, we: &str) -> bool {
     wd_rank - we_rank >= 2
 }
 
+/// Returns `true` when service runs on at least one representative day (weekday, Saturday,
+/// or Sunday) and is absent on at least one other day. Zero-service (`0/0/0`) stops or
+/// corridors return `false` because they have no scheduled boarding service rather than
+/// part-week service.
+#[inline]
+pub fn is_part_week(wd_count: usize, sat_count: usize, sun_count: usize) -> bool {
+    (wd_count > 0 || sat_count > 0 || sun_count > 0)
+        && (wd_count == 0 || sat_count == 0 || sun_count == 0)
+}
+
 /// Trait exposing optional effective headway for generic weekend day comparison.
 pub trait HasHEff {
     fn h_eff(&self) -> Option<f64>;
@@ -462,5 +472,26 @@ mod tests {
             best.inter_city.is_none(),
             "corridor with Dash on both weekday and weekend must stay None"
         );
+    }
+
+    #[test]
+    fn is_part_week_excludes_zero_and_full_service_combinations() {
+        let cases = [
+            (0, 0, 0, false),
+            (10, 10, 10, false),
+            (10, 0, 0, true),
+            (0, 10, 0, true),
+            (0, 0, 10, true),
+            (10, 10, 0, true),
+            (10, 0, 10, true),
+            (0, 10, 10, true),
+        ];
+        for (wd, sat, sun, expected) in cases {
+            assert_eq!(
+                is_part_week(wd, sat, sun),
+                expected,
+                "is_part_week({wd}, {sat}, {sun})"
+            );
+        }
     }
 }

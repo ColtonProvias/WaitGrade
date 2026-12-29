@@ -18,8 +18,8 @@ use crate::service_lines::{
 use crate::shard_eval::{js_locale_cmp, merge_spine_order, ServicePatternSeq, TermStopInfo};
 use crate::shard_io::{DayKind, LoadedShard, ShardView, STOP_FLAG_NO_PICKUP};
 use crate::tiers::{
-    display_grade_rank, equity_grade_rank, format_weekend_grade, is_weekend_cliff, pick_worse_day,
-    tier_for_distance, HasHEff,
+    display_grade_rank, equity_grade_rank, format_weekend_grade, is_part_week, is_weekend_cliff,
+    pick_worse_day, tier_for_distance, HasHEff,
 };
 use crate::types::{DisplayGrade, HeadwayMetrics, ModeCode};
 
@@ -812,8 +812,11 @@ fn evaluate_single_raw_line(
             || sat_sel.used_primary
             || sun_sel.used_primary;
 
-        let is_part_week =
-            wd_sel.metrics.count_raw == 0 || sat_w.m.count_raw == 0 || sun_w.m.count_raw == 0;
+        let is_part_week = is_part_week(
+            wd_sel.metrics.count_raw,
+            sat_w.m.count_raw,
+            sun_w.m.count_raw,
+        );
         let cliff = is_weekend_cliff(wd_sel.metrics.display_grade.as_str(), we_grade.as_str());
 
         let row = LineStopGradeRow {
@@ -1011,12 +1014,14 @@ fn evaluate_single_raw_line(
     let line_weekend_cliff = is_weekend_cliff(hubs_wd_grade.as_str(), hubs_we_grade.as_str())
         || is_weekend_cliff(floor_wd_grade.as_str(), floor_we_grade.as_str());
 
-    let line_is_part_week = hubs_wd_grade == DisplayGrade::Dash
-        || hubs_we_grade == DisplayGrade::Dash
-        || floor_wd_grade == DisplayGrade::Dash
-        || floor_we_grade == DisplayGrade::Dash
-        || line_max_sat == 0
-        || line_max_sun == 0;
+    let line_has_service = line_max_wd > 0 || line_max_sat > 0 || line_max_sun > 0;
+    let line_is_part_week = line_has_service
+        && (hubs_wd_grade == DisplayGrade::Dash
+            || hubs_we_grade == DisplayGrade::Dash
+            || floor_wd_grade == DisplayGrade::Dash
+            || floor_we_grade == DisplayGrade::Dash
+            || line_max_sat == 0
+            || line_max_sun == 0);
 
     // Assemble LineDirectionStops
     let dir_a_slugs: Vec<String> = (0..n_stops)
