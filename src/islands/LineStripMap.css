@@ -277,7 +277,6 @@
 .line-strip-scroll {
   max-width: 100%;
   min-width: 0;
-  -webkit-overflow-scrolling: touch;
   overflow-x: auto;
   width: 100%;
 }

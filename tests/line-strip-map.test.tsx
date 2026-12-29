@@ -120,9 +120,7 @@ describe('LineStripMap', () => {
 
     const stamp = container.querySelector('.line-triad-stamp');
     expect(stamp).not.toBeNull();
-    const cells = Array.from(
-      stamp?.querySelectorAll('.line-triad-cell') ?? [],
-    );
+    const cells = Array.from(stamp?.querySelectorAll('.line-triad-cell') ?? []);
     expect(cells).toHaveLength(3);
     expect(cells.map((c) => c.getAttribute('data-grade'))).toEqual([
       'c',
@@ -160,15 +158,21 @@ describe('LineStripMap', () => {
 
     const svg = container.querySelector('svg.line-strip-svg');
     expect(svg).not.toBeNull();
-    const svgHtml = svg?.outerHTML ?? '';
-    expect(svgHtml).toContain('var(--wg-none-bg, #f3f4f6)');
-    expect(svgHtml).toContain('var(--wg-none-border, #cfd4dc)');
-    expect(svgHtml).toContain('var(--wg-none-fg, #1f2937)');
-    expect(svgHtml).toContain('var(--color-base-100, #fdfdfc)');
-    expect(svgHtml).toContain('var(--wg-hairline, #d8dce2)');
-    expect(svgHtml).toContain('var(--wg-rule, #374151)');
-    expect(svgHtml).toContain('var(--ink-strong, #111827)');
-    expect(svgHtml).toContain('var(--ink-muted, #4b5563)');
+    const styledEls = Array.from(
+      svg?.querySelectorAll('rect, line, circle, text') ?? [],
+    );
+    const paintAttrs = styledEls.flatMap((el) => [
+      el.getAttribute('fill'),
+      el.getAttribute('stroke'),
+    ]);
+    const concreteAttrs = paintAttrs.filter(
+      (v): v is string => v !== null && v !== report.color,
+    );
+    expect(concreteAttrs.length).toBeGreaterThan(0);
+    for (const value of concreteAttrs) {
+      expect(value).toMatch(/^(var\(--|url\(#)/);
+    }
+    const svgHtml = svg?.outerHTML.toUpperCase() ?? '';
     for (const forbidden of [
       '"#0B0D10"',
       '"#475569"',
@@ -176,9 +180,8 @@ describe('LineStripMap', () => {
       '"#F1F5F9"',
       '"#CBD5E1"',
       '"#0F172A"',
-      '"#0F17A"',
     ]) {
-      expect(svgHtml.toUpperCase()).not.toContain(forbidden.toUpperCase());
+      expect(svgHtml).not.toContain(forbidden);
     }
   });
 
@@ -207,7 +210,12 @@ describe('LineStripMap', () => {
     const user = userEvent.setup();
     const stops = [
       makeStop(0, {isPartWeek: false}),
-      makeStop(1, {isPartWeek: true, weGrade: '—', satGrade: '—', sunGrade: '—'}),
+      makeStop(1, {
+        isPartWeek: true,
+        weGrade: '—',
+        satGrade: '—',
+        sunGrade: '—',
+      }),
     ];
     const report = makeReport(stops, {
       directions: [
@@ -245,7 +253,7 @@ describe('LineStripMap', () => {
     expect(container.querySelector('.agencies-empty')).not.toBeNull();
     expect(container.querySelectorAll('.line-table-row')).toHaveLength(0);
 
-    await user.click(container.querySelector('.agency-reset-btn') as Element);
+    await user.click(screen.getByRole('button', {name: 'Show all stops'}));
 
     expect(container.querySelector('.agencies-empty')).toBeNull();
     expect(container.querySelectorAll('.line-table-row')).toHaveLength(2);

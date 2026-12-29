@@ -140,13 +140,19 @@ function gradeDataAttr(grade: string): string {
   return base === '—' ? 'none' : base.toLowerCase();
 }
 
-function svgGradeStyle(grade: DisplayGrade, hatchId: string): {fill: string; fg: string} {
+function svgGradeStyle(
+  grade: DisplayGrade,
+  hatchId: string,
+): {fill: string; fg: string} {
   const base = baseGradeKey(grade);
   if (base === '—') {
     return {fill: `url(#${hatchId})`, fg: 'var(--wg-none-fg, #1f2937)'};
   }
-  const k = base.toLowerCase();
-  return {fill: `var(--wg-${k}-bg, ${GRADE_META[base].bg})`, fg: `var(--wg-${k}-fg, ${GRADE_META[base].fg})`};
+  const gradeKey = base.toLowerCase();
+  return {
+    fill: `var(--wg-${gradeKey}-bg, ${GRADE_META[base].bg})`,
+    fg: `var(--wg-${gradeKey}-fg, ${GRADE_META[base].fg})`,
+  };
 }
 
 function renderStopTriadBadges(stop: LineStopGradeRow) {
@@ -559,8 +565,19 @@ export function LineStripMap({
                     patternTransform="rotate(45 0 0)"
                     patternUnits="userSpaceOnUse"
                   >
-                    <rect width="6" height="6" fill="var(--wg-none-bg, #f3f4f6)" />
-                    <line x1="0" y1="0" x2="0" y2="6" stroke="var(--wg-none-border, #cfd4dc)" stroke-width="2" />
+                    <rect
+                      width="6"
+                      height="6"
+                      fill="var(--wg-none-bg, #f3f4f6)"
+                    />
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="6"
+                      stroke="var(--wg-none-border, #cfd4dc)"
+                      stroke-width="2"
+                    />
                   </pattern>
                 </defs>
 
@@ -649,147 +666,91 @@ export function LineStripMap({
                   const satStyle = svgGradeStyle(stop.satGrade, hatchId);
                   const sunStyle = svgGradeStyle(stop.sunGrade, hatchId);
 
+                  const svgBadges =
+                    dayMode === 'wd-we'
+                      ? condensed
+                        ? [
+                            {
+                              x: cx - 34,
+                              w: 68,
+                              style: wdStyle,
+                              label: `DAILY ${stop.wdGrade}`,
+                            },
+                          ]
+                        : [
+                            {
+                              x: cx - 38,
+                              w: 38,
+                              style: wdStyle,
+                              label: `WD ${stop.wdGrade}`,
+                            },
+                            {
+                              x: cx,
+                              w: 38,
+                              style: weStyle,
+                              label: `WE ${stop.weGrade}`,
+                            },
+                          ]
+                      : [
+                          {
+                            x: cx - 45,
+                            w: 30,
+                            style: wdStyle,
+                            label: `W ${stop.wdGrade}`,
+                          },
+                          {
+                            x: cx - 15,
+                            w: 30,
+                            style: satStyle,
+                            label: `Sa ${stop.satGrade}`,
+                          },
+                          {
+                            x: cx + 15,
+                            w: 30,
+                            style: sunStyle,
+                            label: `Su ${stop.sunGrade}`,
+                          },
+                        ];
+
                   return (
                     <g key={stop.stopSlug}>
-                      {dayMode === 'wd-we' ? (
-                        condensed ? (
-                          <g>
+                      <g>
+                        {svgBadges.map((b) => (
+                          <Fragment key={b.label}>
                             <rect
-                              x={cx - 34}
+                              x={b.x}
                               y="24"
-                              width="68"
+                              width={b.w}
                               height="21"
                               rx="3"
-                              fill={wdStyle.fill}
+                              fill={b.style.fill}
                               stroke="var(--wg-rule, #374151)"
                               stroke-width="1.4"
                             />
                             <text
-                              x={cx}
+                              x={b.x + b.w / 2}
                               y="38"
                               text-anchor="middle"
                               font-size="9.5"
                               font-weight="800"
-                              fill={wdStyle.fg}
+                              fill={b.style.fg}
                             >
-                              DAILY {stop.wdGrade}
+                              {b.label}
                             </text>
-                          </g>
-                        ) : (
-                          <g>
-                            <rect
-                              x={cx - 38}
-                              y="24"
-                              width="38"
-                              height="21"
-                              rx="3"
-                              fill={wdStyle.fill}
-                              stroke="var(--wg-rule, #374151)"
-                              stroke-width="1.4"
-                            />
-                            <rect
-                              x={cx}
-                              y="24"
-                              width="38"
-                              height="21"
-                              rx="3"
-                              fill={weStyle.fill}
-                              stroke="var(--wg-rule, #374151)"
-                              stroke-width="1.4"
-                            />
-                            <text
-                              x={cx - 19}
-                              y="38"
-                              text-anchor="middle"
-                              font-size="9.5"
-                              font-weight="800"
-                              fill={wdStyle.fg}
-                            >
-                              WD {stop.wdGrade}
-                            </text>
-                            <text
-                              x={cx + 19}
-                              y="38"
-                              text-anchor="middle"
-                              font-size="9.5"
-                              font-weight="800"
-                              fill={weStyle.fg}
-                            >
-                              WE {stop.weGrade}
-                            </text>
-                          </g>
-                        )
-                      ) : (
-                        <g>
-                          <rect
-                            x={cx - 45}
-                            y="24"
-                            width="30"
-                            height="21"
-                            rx="3"
-                            fill={wdStyle.fill}
-                            stroke="var(--wg-rule, #374151)"
-                            stroke-width="1.4"
-                          />
-                          <rect
-                            x={cx - 15}
-                            y="24"
-                            width="30"
-                            height="21"
-                            rx="3"
-                            fill={satStyle.fill}
-                            stroke="var(--wg-rule, #374151)"
-                            stroke-width="1.4"
-                          />
-                          <rect
-                            x={cx + 15}
-                            y="24"
-                            width="30"
-                            height="21"
-                            rx="3"
-                            fill={sunStyle.fill}
-                            stroke="var(--wg-rule, #374151)"
-                            stroke-width="1.4"
-                          />
-                          <text
-                            x={cx - 30}
-                            y="38"
-                            text-anchor="middle"
-                            font-size="9.5"
-                            font-weight="800"
-                            fill={wdStyle.fg}
-                          >
-                            W {stop.wdGrade}
-                          </text>
-                          <text
-                            x={cx}
-                            y="38"
-                            text-anchor="middle"
-                            font-size="9.5"
-                            font-weight="800"
-                            fill={satStyle.fg}
-                          >
-                            Sa {stop.satGrade}
-                          </text>
-                          <text
-                            x={cx + 30}
-                            y="38"
-                            text-anchor="middle"
-                            font-size="9.5"
-                            font-weight="800"
-                            fill={sunStyle.fg}
-                          >
-                            Su {stop.sunGrade}
-                          </text>
-                        </g>
-                      )}
+                          </Fragment>
+                        ))}
+                      </g>
 
                       <circle
                         cx={cx}
                         cy={trackY}
                         r="7.5"
                         fill="var(--color-base-100, #fdfdfc)"
-                        stroke={isDashedNode ? 'var(--ink-muted, #4b5563)' : 'var(--ink-strong, #111827)'}
+                        stroke={
+                          isDashedNode
+                            ? 'var(--ink-muted, #4b5563)'
+                            : 'var(--ink-strong, #111827)'
+                        }
                         stroke-width={isDashedNode ? '2' : '2.5'}
                         stroke-dasharray={isDashedNode ? '2.5 2' : undefined}
                       />
