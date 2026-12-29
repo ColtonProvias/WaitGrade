@@ -140,15 +140,13 @@ function gradeDataAttr(grade: string): string {
   return base === '—' ? 'none' : base.toLowerCase();
 }
 
-function svgGradeStyle(
-  grade: DisplayGrade,
-  hatchId: string,
-): {fill: string; fg: string} {
+function svgGradeStyle(grade: DisplayGrade, hatchId: string): {fill: string; fg: string} {
   const base = baseGradeKey(grade);
   if (base === '—') {
-    return {fill: `url(#${hatchId})`, fg: '#0F172A'};
+    return {fill: `url(#${hatchId})`, fg: 'var(--wg-none-fg, #1f2937)'};
   }
-  return {fill: GRADE_META[base].bg, fg: GRADE_META[base].fg};
+  const k = base.toLowerCase();
+  return {fill: `var(--wg-${k}-bg, ${GRADE_META[base].bg})`, fg: `var(--wg-${k}-fg, ${GRADE_META[base].fg})`};
 }
 
 function renderStopTriadBadges(stop: LineStopGradeRow) {
@@ -547,7 +545,9 @@ export function LineStripMap({
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox={`0 0 ${svgW} ${svgH}`}
-                class="svg-fluid line-strip-svg"
+                width={svgW}
+                height={svgH}
+                class="line-strip-svg"
                 role="img"
                 aria-label={`Horizontal strip map for ${report.shortName} showing ${nStops} stops from ${firstVisible} to ${lastVisible}`}
               >
@@ -559,15 +559,8 @@ export function LineStripMap({
                     patternTransform="rotate(45 0 0)"
                     patternUnits="userSpaceOnUse"
                   >
-                    <rect width="6" height="6" fill="#F1F5F9" />
-                    <line
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="6"
-                      stroke="#CBD5E1"
-                      stroke-width="2"
-                    />
+                    <rect width="6" height="6" fill="var(--wg-none-bg, #f3f4f6)" />
+                    <line x1="0" y1="0" x2="0" y2="6" stroke="var(--wg-none-border, #cfd4dc)" stroke-width="2" />
                   </pattern>
                 </defs>
 
@@ -596,8 +589,8 @@ export function LineStripMap({
                           width="48"
                           height="16"
                           rx="2"
-                          fill="#FFFFFF"
-                          stroke="#CBD5E1"
+                          fill="var(--color-base-100, #fdfdfc)"
+                          stroke="var(--wg-hairline, #d8dce2)"
                           stroke-width="1"
                         />
                         <text
@@ -606,7 +599,7 @@ export function LineStripMap({
                           text-anchor="middle"
                           font-size="9.5"
                           font-weight="700"
-                          fill="#475569"
+                          fill="var(--ink-muted, #4b5563)"
                           class="mono"
                         >
                           skip {item.skipBefore}
@@ -668,7 +661,7 @@ export function LineStripMap({
                               height="21"
                               rx="3"
                               fill={wdStyle.fill}
-                              stroke="#0B0D10"
+                              stroke="var(--wg-rule, #374151)"
                               stroke-width="1.4"
                             />
                             <text
@@ -691,7 +684,7 @@ export function LineStripMap({
                               height="21"
                               rx="3"
                               fill={wdStyle.fill}
-                              stroke="#0B0D10"
+                              stroke="var(--wg-rule, #374151)"
                               stroke-width="1.4"
                             />
                             <rect
@@ -701,7 +694,7 @@ export function LineStripMap({
                               height="21"
                               rx="3"
                               fill={weStyle.fill}
-                              stroke="#0B0D10"
+                              stroke="var(--wg-rule, #374151)"
                               stroke-width="1.4"
                             />
                             <text
@@ -735,7 +728,7 @@ export function LineStripMap({
                             height="21"
                             rx="3"
                             fill={wdStyle.fill}
-                            stroke="#0B0D10"
+                            stroke="var(--wg-rule, #374151)"
                             stroke-width="1.4"
                           />
                           <rect
@@ -745,7 +738,7 @@ export function LineStripMap({
                             height="21"
                             rx="3"
                             fill={satStyle.fill}
-                            stroke="#0B0D10"
+                            stroke="var(--wg-rule, #374151)"
                             stroke-width="1.4"
                           />
                           <rect
@@ -755,7 +748,7 @@ export function LineStripMap({
                             height="21"
                             rx="3"
                             fill={sunStyle.fill}
-                            stroke="#0B0D10"
+                            stroke="var(--wg-rule, #374151)"
                             stroke-width="1.4"
                           />
                           <text
@@ -795,8 +788,8 @@ export function LineStripMap({
                         cx={cx}
                         cy={trackY}
                         r="7.5"
-                        fill="#FFFFFF"
-                        stroke={isDashedNode ? '#475569' : '#0B0D10'}
+                        fill="var(--color-base-100, #fdfdfc)"
+                        stroke={isDashedNode ? 'var(--ink-muted, #4b5563)' : 'var(--ink-strong, #111827)'}
                         stroke-width={isDashedNode ? '2' : '2.5'}
                         stroke-dasharray={isDashedNode ? '2.5 2' : undefined}
                       />
@@ -807,7 +800,7 @@ export function LineStripMap({
                         text-anchor="middle"
                         font-size="11"
                         font-weight="800"
-                        fill="#0B0D10"
+                        fill="var(--ink-strong, #111827)"
                       >
                         {labelLines.map((line, lineIdx) => (
                           <tspan
@@ -826,7 +819,7 @@ export function LineStripMap({
                           text-anchor="middle"
                           font-size="9.5"
                           font-weight="600"
-                          fill="#475569"
+                          fill="var(--ink-muted, #4b5563)"
                         >
                           {subNote}
                         </text>
