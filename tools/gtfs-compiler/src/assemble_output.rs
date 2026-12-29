@@ -1,7 +1,7 @@
 //! Deterministic JS-compatible JSON serialization, bounded parallel file writes,
 //! and indexed non-featured station destination counting for snapshot assembly.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -288,6 +288,27 @@ pub(crate) fn build_region_generated_at_map(
     out
 }
 
+/// Populates each feed's sorted `regions` list from the stations served by that feed.
+/// Feeds with no stations retain `None`.
+pub(crate) fn populate_feed_meta_regions(
+    feed_meta: &mut BTreeMap<String, FeedMetaEntry>,
+    stations: &[SiteIndexStationOut],
+) {
+    let mut by_feed = BTreeMap::<&str, BTreeSet<RegionId>>::new();
+    for st in stations {
+        let reg = st.region.clone().unwrap_or_else(RegionId::national);
+        for fid in &st.feeds {
+            by_feed.entry(fid.as_str()).or_default().insert(reg.clone());
+        }
+    }
+    for (fid, meta) in feed_meta.iter_mut() {
+        meta.regions = by_feed
+            .remove(fid.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.into_iter().collect());
+    }
+}
+
 /// Derives a location page's `generatedAt` from the constituent feeds serving its
 /// stations, falling back to `fallback_generated_at` only if no feed `rep_dates` exist.
 pub(crate) fn resolve_location_generated_at(
@@ -327,6 +348,7 @@ mod tests {
             stop_count: 10,
             trip_count: 100,
             region: Some(RegionId::parse(region).unwrap()),
+            regions: None,
             mode: Some(ModeCode::Rail),
             agency_name: None,
             source_url: None,
@@ -431,5 +453,44 @@ mod tests {
             resolve_global_generated_at(&empty, "2026-12-09"),
             "2026-12-09T00:00:00.000Z"
         );
+    }
+
+    #[test]
+    fn populate_feed_meta_regions_sorts_and_preserves_empty_feeds() {
+        let mut feed_meta = BTreeMap::new();
+        feed_meta.insert(
+            "caltrain".to_string(),
+            make_feed_meta("bay-area", "2026-12-10", "2026-12-12", "2026-12-13"),
+        );
+        feed_meta.insert(
+            "njt-rail".to_string(),
+            make_feed_meta("nyc", "2026-12-10", "2026-12-12", "2026-12-13"),
+        );
+        feed_meta.insert(
+            "empty-feed".to_string(),
+            make_feed_meta("chicago", "2026-12-10", "2026-12-12", "2026-12-13"),
+        );
+
+        let stations = vec![
+            make_station("ussfo-sf", "bay-area", &["caltrain"]),
+            make_station("usphl-30th", "philadelphia", &["njt-rail"]),
+            make_station("usnyc-penn", "nyc", &["njt-rail"]),
+            make_station("usnwk-penn", "nyc", &["njt-rail"]),
+        ];
+
+        populate_feed_meta_regions(&mut feed_meta, &stations);
+
+        assert_eq!(
+            feed_meta["caltrain"].regions,
+            Some(vec![RegionId::parse("bay-area").unwrap()])
+        );
+        assert_eq!(
+            feed_meta["njt-rail"].regions,
+            Some(vec![
+                RegionId::parse("nyc").unwrap(),
+                RegionId::parse("philadelphia").unwrap(),
+            ])
+        );
+        assert_eq!(feed_meta["empty-feed"].regions, None);
     }
 }

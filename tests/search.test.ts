@@ -2,10 +2,13 @@ import {describe, expect, it} from 'vitest';
 
 import {
   type SearchableStation,
+  compileStationQuery,
   computeReachableFeeds,
   expandTokenSynonyms,
   findUnambiguousStationMatch,
   normalizeSearchText,
+  normalizeStationSearchFields,
+  scoreCompiledStationSearch,
   scoreStationSearch,
 } from '../src/core/search.js';
 
@@ -309,5 +312,65 @@ describe('search helpers', () => {
       weekdayTrips: 140,
     };
     expect(scoreStationSearch(pearson, 'tor yyz')).toBeGreaterThan(0);
+  });
+
+  it('matches scoreStationSearch identically with precompiled queries and fields', () => {
+    const diacriticStation: SearchableStation = {
+      code: 'DEMUC-HBF',
+      slug: 'demuc-hbf',
+      name: 'München Hbf',
+      shortName: 'MUNCHEN',
+      city: 'München, DE',
+      location: 'Bavaria',
+      subtitle: 'Hauptbahnhof regional rail hub',
+      aliases: ['munich-central', 'muenchen-hbf'],
+      services: ['DB Fernverkehr'],
+      isFeatured: false,
+      weekdayTrips: 450,
+    };
+    const pool = [
+      NY_PENN,
+      TIMES_SQ,
+      SF_4TH_KING,
+      OHARE,
+      NEWARK,
+      UNION_NAME_MATCH,
+      CODE_ONLY_UNIO,
+      diacriticStation,
+    ];
+    const queries = [
+      'NY Moynihan Train Hall',
+      'USNYC-NYP',
+      'ussfo-4thk',
+      'penn-station',
+      'NY Moy',
+      '4th & King',
+      'times square',
+      'USXXX',
+      'san francisco king',
+      'caltrain terminus',
+      'newark path',
+      'ord airport',
+      'munchen',
+      'hauptbahnhof',
+      'hbf',
+      'train hall',
+      'nyp',
+      'nonexistent-query',
+      '!!!',
+      '   ',
+    ];
+    for (const station of pool) {
+      const fields = normalizeStationSearchFields(station);
+      for (const query of queries) {
+        const compiled = compileStationQuery(query);
+        const compiledScore = compiled
+          ? scoreCompiledStationSearch(fields, compiled)
+          : 0;
+        expect(compiledScore).toBe(scoreStationSearch(station, query));
+      }
+    }
+    expect(compileStationQuery('!!!')).toBeNull();
+    expect(compileStationQuery('   ')).toBeNull();
   });
 });

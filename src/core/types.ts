@@ -269,6 +269,8 @@ export interface FeedMetaEntry extends Omit<
   stopCount: number;
   tripCount: number;
   region?: RegionId;
+  /** All region shards containing stations served by this feed, including cross-region stops. */
+  regions?: RegionId[];
   mode?: ModeCode;
   agencyName?: string;
   sourceUrl?: string;

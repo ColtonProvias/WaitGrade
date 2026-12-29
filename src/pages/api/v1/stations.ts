@@ -3,7 +3,7 @@ import {
   type StationsSearchParams,
   type StationsSearchResponse,
   encodeStationsCursor,
-  filterAndSortStations,
+  filterAndSortIndexedStations,
   parseStationsSearchParams,
   resolveAgencyFilterKey,
 } from '../../../core/stations-search.js';
@@ -15,8 +15,11 @@ import {
   loadEdgeRegionSearch,
   logEdgeEvent,
 } from '../../../data/edge.js';
-
-const REGION_SCAN_BATCH_SIZE = 4;
+import {
+  getIndexedStations,
+  loadMergedStationPool,
+  mergeDeduplicatedIndexedStations,
+} from '../../../data/stations-pool.js';
 
 /** Marks the station directory API endpoint as dynamic Worker SSR. */
 export const prerender = false;
@@ -24,80 +27,59 @@ export const prerender = false;
 /** Handles CORS preflight requests for the stations directory endpoint. */
 export const OPTIONS: APIRoute = () => corsPreflightResponse();
 
-function mergeDeduplicatedStations(
-  lists: ReadonlyArray<readonly ClientSiteStation[]>,
-): ClientSiteStation[] {
-  const byStationId = new Map<string, ClientSiteStation>();
-  for (const list of lists) {
-    for (const st of list) {
-      const stationId = st.id ?? st.slug;
-      if (!byStationId.has(stationId)) {
-        byStationId.set(stationId, st);
-      }
-    }
-  }
-  return Array.from(byStationId.values());
-}
-
-async function scanRegionalShardsBounded(
-  request: Request,
-  clientIndex: ClientSiteIndex,
-): Promise<ClientSiteStation[]> {
-  const regionEntries = Object.entries(clientIndex.regions ?? {}).sort(
-    (a, b) => (b[1]?.stationCount ?? 0) - (a[1]?.stationCount ?? 0),
-  );
-  const regionKeys = regionEntries.map(([reg]) => reg);
-  if (regionKeys.length === 0) {
-    return clientIndex.stations;
-  }
-  const collected: Array<readonly ClientSiteStation[]> = [];
-  for (let i = 0; i < regionKeys.length; i += REGION_SCAN_BATCH_SIZE) {
-    const batch = regionKeys.slice(i, i + REGION_SCAN_BATCH_SIZE);
-    const results = await Promise.all(
-      batch.map((reg) => loadEdgeRegionSearch(request, reg)),
-    );
-    for (const shard of results) {
-      if (shard && shard.stations.length > 0) {
-        collected.push(shard.stations);
-      }
-    }
-  }
-  collected.push(clientIndex.stations);
-  return mergeDeduplicatedStations(collected);
-}
-
-async function loadBoundedStationPool(
+async function resolveFilteredStations(
   request: Request,
   clientIndex: ClientSiteIndex,
   params: StationsSearchParams,
-): Promise<{pool: readonly ClientSiteStation[]; totalOverride?: number}> {
+): Promise<readonly ClientSiteStation[]> {
+  const feedMeta = clientIndex.feedMeta ?? {};
+
   if (params.region) {
     const shard = await loadEdgeRegionSearch(request, params.region);
-    if (shard) {
-      return {pool: shard.stations};
-    }
-    return {
-      pool: clientIndex.stations.filter((st) => st.region === params.region),
-    };
+    const pool = getIndexedStations(
+      shard
+        ? shard.stations
+        : clientIndex.stations.filter((st) => st.region === params.region),
+    );
+    return filterAndSortIndexedStations(pool, params, feedMeta);
   }
 
   if (params.agency) {
-    const canonical = resolveAgencyFilterKey(
-      params.agency,
-      clientIndex.feedMeta,
-    );
-    const agencyRegion = canonical
-      ? clientIndex.feedMeta?.[canonical]?.region
-      : undefined;
+    const canonical = resolveAgencyFilterKey(params.agency, feedMeta);
+    const feedRegions = canonical ? feedMeta[canonical]?.regions : undefined;
     if (
-      agencyRegion &&
-      agencyRegion !== 'national' &&
-      clientIndex.regions?.[agencyRegion]
+      Array.isArray(feedRegions) &&
+      feedRegions.length > 0 &&
+      clientIndex.regions &&
+      feedRegions.every((r) => Boolean(clientIndex.regions?.[r]))
     ) {
-      const shard = await loadEdgeRegionSearch(request, agencyRegion);
-      return {pool: shard ? shard.stations : clientIndex.stations};
+      const shards = await Promise.all(
+        feedRegions.map((r) => loadEdgeRegionSearch(request, r)),
+      );
+      if (feedRegions.length === 1) {
+        const pool = getIndexedStations(
+          shards[0] ? shards[0].stations : clientIndex.stations,
+        );
+        return filterAndSortIndexedStations(pool, params, feedMeta);
+      }
+      const hasMissingShard = shards.some((shard) => !shard);
+      const collected = shards
+        .filter((s): s is NonNullable<typeof s> =>
+          Boolean(s && s.stations.length > 0),
+        )
+        .map((s) => getIndexedStations(s.stations));
+      if (hasMissingShard || collected.length === 0) {
+        collected.push(getIndexedStations(clientIndex.stations));
+      }
+      const pool =
+        collected.length === 1
+          ? collected[0]
+          : mergeDeduplicatedIndexedStations(collected);
+      return filterAndSortIndexedStations(pool, params, feedMeta);
     }
-    return {pool: await scanRegionalShardsBounded(request, clientIndex)};
+    // Missing/incomplete feedMeta.regions falls back to the merged pool for pre-refresh snapshots and national/unknown agencies.
+    const merged = await loadMergedStationPool(request, clientIndex);
+    return filterAndSortIndexedStations(merged.entries, params, feedMeta);
   }
 
   const isDefaultBrowse =
@@ -105,20 +87,11 @@ async function loadBoundedStationPool(
     !params.mode &&
     params.sort === 'trips' &&
     params.dir === 'desc';
-  if (
-    isDefaultBrowse &&
-    params.offset + params.limit <= clientIndex.stations.length
-  ) {
-    return {
-      pool: clientIndex.stations,
-      totalOverride: Math.max(
-        clientIndex.totalStationCount,
-        clientIndex.stations.length,
-      ),
-    };
+  const merged = await loadMergedStationPool(request, clientIndex);
+  if (isDefaultBrowse) {
+    return merged.byTripsDesc;
   }
-
-  return {pool: await scanRegionalShardsBounded(request, clientIndex)};
+  return filterAndSortIndexedStations(merged.entries, params, feedMeta);
 }
 
 /** Serves the paginated, bounded WaitGrade station search API payload. */
@@ -139,16 +112,8 @@ export const GET: APIRoute = async ({request}) => {
 
   const feedMeta = clientIndex.feedMeta ?? {};
   const curatedMeta = clientIndex.curatedMeta ?? [];
-  const {pool, totalOverride} = await loadBoundedStationPool(
-    request,
-    clientIndex,
-    parsed,
-  );
-  const filtered = filterAndSortStations(pool, parsed, feedMeta);
-  const total =
-    totalOverride !== undefined
-      ? Math.max(totalOverride, filtered.length)
-      : filtered.length;
+  const filtered = await resolveFilteredStations(request, clientIndex, parsed);
+  const total = filtered.length;
   const stations = filtered.slice(parsed.offset, parsed.offset + parsed.limit);
   const hasMore = parsed.offset + stations.length < total;
   const nextCursor = hasMore
