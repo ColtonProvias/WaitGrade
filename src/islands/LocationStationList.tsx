@@ -112,7 +112,7 @@ export function LocationStationList({
       return;
     }
     pendingRevealStartRef.current = null;
-    const cards = gridRef.current?.querySelectorAll('a.station-dir-card');
+    const cards = gridRef.current?.querySelectorAll('a.wg-station-card');
     const target = cards?.[revealStart] as HTMLElement | undefined;
     target?.focus();
   }, [visible.length]);
