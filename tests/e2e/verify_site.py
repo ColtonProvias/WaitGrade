@@ -1326,7 +1326,6 @@ def verify_mobile_and_forced_colors(
                         '.station-city-link',
                         '.explore-city-chip',
                         '.dir-chip',
-                        '.loc-day-btn',
                         '.loc-copy-btn',
                         '.loc-near-link',
                         '.loc-spotlight-row',
@@ -1427,11 +1426,8 @@ def verify_mobile_and_forced_colors(
             tpage.goto(
                 f"{base_url}/line/caltrain/mainline", wait_until="networkidle"
             )
-            assert not tpage.locator(".line-strip-card").is_visible(), (
-                "Desktop horizontal SVG strip must be hidden at 320px"
-            )
-            assert tpage.locator(".line-mobile-legend").is_visible(), (
-                "Compact mobile ring/skip legend must be visible at 320px"
+            assert tpage.locator(".line-stop-legend").is_visible(), (
+                "Stop legend must be visible at 320px"
             )
             assert tpage.locator(".line-spine-card").is_visible(), (
                 "Vertical .line-rail spine must stay visible at 320px"
@@ -3243,15 +3239,14 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
         "Expected All stops view active by default on /line/caltrain/mainline"
     )
     assert "Key hubs & exceptions" in page.inner_text(".line-controls-bar")
-    strip_legend = page.locator(".line-strip-legend").inner_text()
-    assert "Skipped local stops" in strip_legend, strip_legend
-    assert "<5% trips (excl. from floor)" in strip_legend, strip_legend
-    assert page.locator(".line-strip-svg").is_visible(), (
-        "Expected desktop horizontal SVG strip map on /line/caltrain/mainline"
+    stop_legend = page.locator(".line-stop-legend").inner_text()
+    assert "Skipped local stops" in stop_legend, stop_legend
+    assert "<5% trips (excl. from floor)" in stop_legend, stop_legend
+    assert page.locator(".line-strip-card").count() == 0, (
+        "Removed SVG strip map must not render on /line/caltrain/mainline"
     )
-    svg_texts = page.locator(".line-strip-svg text").all_text_contents()
-    assert not any("…" in t or "**" in t for t in svg_texts), (
-        f"Desktop SVG strip labels must not truncate or double *: {svg_texts!r}"
+    assert page.locator(".line-spine-card .grade-tile").count() >= 1, (
+        "Expected standard .grade-tile badges inside .line-spine-card"
     )
     assert page.locator(".line-skip-row").count() == 0, (
         "Default All stops view should show every stop with zero skip dividers"
@@ -3285,13 +3280,6 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "Major Hub (75th pct)" in key_spine_text, (
         f"Major hub must not be starved in key view: {key_spine_text!r}"
     )
-
-    # Toggle WD | Sat | Sun and switch back to All stops
-    sat_sun_btn = page.get_by_role("button", name="WD | Sat | Sun", exact=True)
-    sat_sun_btn.click()
-    assert sat_sun_btn.get_attribute("aria-pressed") == "true"
-    assert page.locator(".line-triad-stamp").count() >= 1
-    page.get_by_role("button", name="WD | WE", exact=True).click()
 
     all_stops_btn.click()
     assert page.locator(".line-skip-row").count() == 0, (

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * @fileoverview Behavior tests for the LineStripMap island.
+ * @fileoverview Behavior tests for the simplified LineStripMap island.
  */
 
 import {cleanup, render, screen} from '@testing-library/preact';
@@ -100,8 +100,7 @@ afterEach(() => {
 });
 
 describe('LineStripMap', () => {
-  it('renders separate triad cells with data-grade, kicker, and grade when switching to WD | Sat | Sun', async () => {
-    const user = userEvent.setup();
+  it('renders vertical stop spine with standard grade tiles and no strip SVG or triad toggle', () => {
     const report = makeReport([
       makeStop(0, {
         wdGrade: 'C',
@@ -116,76 +115,33 @@ describe('LineStripMap', () => {
       <LineStripMap report={report} indexedStopSlugs={['stop-01']} />,
     );
 
-    await user.click(screen.getByRole('button', {name: 'WD | Sat | Sun'}));
-
-    const stamp = container.querySelector('.line-triad-stamp');
-    expect(stamp).not.toBeNull();
-    const cells = Array.from(stamp?.querySelectorAll('.line-triad-cell') ?? []);
-    expect(cells).toHaveLength(3);
-    expect(cells.map((c) => c.getAttribute('data-grade'))).toEqual([
-      'c',
-      'd',
-      'none',
-    ]);
+    expect(container.querySelector('.line-strip-card')).toBeNull();
+    expect(container.querySelector('svg.line-strip-svg')).toBeNull();
+    expect(screen.queryByRole('button', {name: 'WD | Sat | Sun'})).toBeNull();
+    expect(container.querySelector('.line-triad-stamp')).toBeNull();
+    expect(container.querySelector('.line-spine-card')).not.toBeNull();
     expect(
-      cells.map((c) => c.querySelector('.line-triad-kicker')?.textContent),
-    ).toEqual(['WD', 'SA', 'SU']);
-    expect(
-      cells.map((c) => c.querySelector('.line-triad-grade')?.textContent),
-    ).toEqual(['C', 'D', '—']);
+      container.querySelectorAll('.line-spine-card .grade-tile').length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
-  it('uses theme CSS variables in SVG markup without hardcoded light-mode hex attributes', () => {
-    const report = makeReport([
-      makeStop(0, {
-        skipBefore: 0,
-        wdGrade: 'B',
-        weGrade: '—',
-        isPartWeek: true,
-      }),
-      makeStop(1, {
-        skipBefore: 2,
-        wdGrade: 'A',
-        weGrade: 'A',
-        isTerminus: false,
-        isMajorHub: true,
-      }),
-    ]);
+  it('renders the unified stop legend directly above the stop spine', () => {
+    const report = makeReport([makeStop(0), makeStop(1)]);
 
     const {container} = render(
       <LineStripMap report={report} indexedStopSlugs={[]} />,
     );
 
-    const svg = container.querySelector('svg.line-strip-svg');
-    expect(svg).not.toBeNull();
-    const styledEls = Array.from(
-      svg?.querySelectorAll('rect, line, circle, text') ?? [],
-    );
-    const paintAttrs = styledEls.flatMap((el) => [
-      el.getAttribute('fill'),
-      el.getAttribute('stroke'),
-    ]);
-    const concreteAttrs = paintAttrs.filter(
-      (v): v is string => v !== null && v !== report.color,
-    );
-    expect(concreteAttrs.length).toBeGreaterThan(0);
-    for (const value of concreteAttrs) {
-      expect(value).toMatch(/^(var\(--|url\(#)/);
-    }
-    const svgHtml = svg?.outerHTML.toUpperCase() ?? '';
-    for (const forbidden of [
-      '"#0B0D10"',
-      '"#475569"',
-      '"#FFFFFF"',
-      '"#F1F5F9"',
-      '"#CBD5E1"',
-      '"#0F172A"',
-    ]) {
-      expect(svgHtml).not.toContain(forbidden);
-    }
+    const legend = container.querySelector('.line-stop-legend');
+    const spine = container.querySelector('.line-spine-card');
+    expect(legend).not.toBeNull();
+    expect(spine).not.toBeNull();
+    expect(legend?.nextElementSibling).toBe(spine);
+    expect(legend?.textContent).toContain('Skipped local stops');
+    expect(legend?.textContent).toContain('<5% trips (excl. from floor)');
   });
 
-  it('outputs explicit width and height without svg-fluid on a 26-stop line', () => {
+  it('renders 26+ stops cleanly without a horizontal SVG diagram', () => {
     const stops = Array.from({length: 26}, (_, i) =>
       makeStop(i, {
         isTerminus: i === 0 || i === 25,
@@ -199,15 +155,10 @@ describe('LineStripMap', () => {
       <LineStripMap report={report} indexedStopSlugs={[]} />,
     );
 
-    const scrollWrap = container.querySelector('.line-strip-scroll');
-    expect(scrollWrap?.getAttribute('role')).toBe('region');
-    expect(scrollWrap?.getAttribute('tabindex')).toBe('0');
-
-    const svg = container.querySelector('svg.line-strip-svg');
-    expect(svg).not.toBeNull();
-    expect(svg?.classList.contains('svg-fluid')).toBe(false);
-    expect(svg?.getAttribute('width')).toBe('3432');
-    expect(svg?.getAttribute('height')).toBe('174');
+    expect(container.querySelector('svg.line-strip-svg')).toBeNull();
+    expect(
+      container.querySelectorAll('.line-spine-card .line-table-row'),
+    ).toHaveLength(26);
   });
 
   it('renders empty state when filter matches zero stops and restores all stops on reset', async () => {
