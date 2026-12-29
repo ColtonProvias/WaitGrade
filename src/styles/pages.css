@@ -57,10 +57,36 @@
 }
 
 .empty-actions {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 10px 16px;
   justify-content: center;
+}
+
+.empty-lookup {
+  margin-top: 20px;
+}
+
+.chip-action {
+  align-items: center;
+  background: var(--color-base-100);
+  border: 1px solid var(--wg-border-control);
+  border-radius: var(--radius-control);
+  color: var(--color-base-content);
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  gap: 6px;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  text-decoration: none;
+}
+
+.chip-action:hover {
+  background: var(--color-base-200);
+  border-color: var(--wg-rule);
 }
 
 .legend-grid {
@@ -388,7 +414,7 @@
   .agency-line-title,
   .agencies-api-links a,
   .trip-footer-links a,
-  .soft-chip.chip-action,
+  .chip-action,
   .link.empty-link,
   .watchlist-edit-btn,
   .watchlist-clear-btn,
@@ -401,5 +427,11 @@
     display: inline-flex;
     min-height: 44px;
     min-width: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .chip-action {
+    border: 1px solid canvastext;
   }
 }

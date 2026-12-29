@@ -239,6 +239,14 @@
   padding: 0;
 }
 
+.lookup-swap-btn {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  display: inline-flex;
+  justify-content: center;
+}
+
 .lookup-swap-btn:hover {
   background: var(--color-base-300);
   color: var(--ink-strong);

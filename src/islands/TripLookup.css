@@ -150,7 +150,7 @@
 }
 
 .lookup-error {
-  color: var(--wg-f-text);
+  color: var(--wg-f-soft-text);
   font-size: 0.875rem;
   margin-top: 8px;
 }
@@ -192,7 +192,7 @@
 }
 
 .watchlist-clear-btn {
-  color: var(--wg-f-text);
+  color: var(--wg-f-soft-text);
 }
 
 .watchlist-grid {

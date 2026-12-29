@@ -1,10 +1,11 @@
 import {readFileSync, readdirSync} from 'node:fs';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import {GRADE_META, GRADE_META_DARK} from '../src/design-system/tokens.js';
 
 const ROOT = process.cwd();
-const STYLES_DIR = join(ROOT, 'src', 'styles');
+const SRC_DIR = join(ROOT, 'src');
+const STYLES_DIR = join(SRC_DIR, 'styles');
 const THEME_CSS = readFileSync(
   join(STYLES_DIR, 'theme-civic-slate.css'),
   'utf8',
@@ -20,6 +21,7 @@ const RUNTIME_INLINE_VARS = new Set([
   '--line-text-color',
   '--popover-max-h',
   '--seg-weight',
+  '--swatch-color',
   '--tile-underline-h',
   '--wl-min-h',
 ]);
@@ -77,6 +79,19 @@ function extractEnclosingBlock(css: string, needle: string): string {
     }
   }
   throw new Error(`Unclosed block containing "${needle}"`);
+}
+
+function collectCssFiles(dir: string): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, {withFileTypes: true})) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectCssFiles(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith('.css')) {
+      files.push(fullPath);
+    }
+  }
+  return files.sort();
 }
 
 describe('AC-3 Civic Slate theme & ADR 0014 CSS parity', () => {
@@ -172,12 +187,12 @@ describe('AC-3 Civic Slate theme & ADR 0014 CSS parity', () => {
     );
   });
 
-  it('has zero undefined var(--*) references across src/styles/*.css', () => {
-    const cssFiles = readdirSync(STYLES_DIR).filter((f) => f.endsWith('.css'));
+  it('has zero undefined var(--*) references across src/**/*.css', () => {
+    const cssFiles = collectCssFiles(SRC_DIR);
     const defined = new Set<string>();
-    const combined = cssFiles.map((f) => ({
-      name: f,
-      text: readFileSync(join(STYLES_DIR, f), 'utf8'),
+    const combined = cssFiles.map((filePath) => ({
+      name: relative(ROOT, filePath),
+      text: readFileSync(filePath, 'utf8'),
     }));
 
     for (const {text} of combined) {
