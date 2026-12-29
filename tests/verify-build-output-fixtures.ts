@@ -174,7 +174,7 @@ export function makeValidBuildOutputFixtures(tempDirs: string[]): {
     'agencies.json',
     JSON.stringify({
       feeds: [{id: 'caltrain', entityId: agencyUuid}],
-      curated: [{id: 'bench-line'}],
+      curated: [],
       regions: [{id: 'bay-area'}],
     }),
   );

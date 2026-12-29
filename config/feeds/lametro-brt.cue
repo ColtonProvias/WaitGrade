@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "lametro-brt": {
-	"id":            "lametro-brt"
-	"agency":            "la-metro"
-	"file":          "lametro-brt.zip"
-	"url":           "https://gitlab.com/LACMTA/gtfs_bus/raw/master/gtfs_bus.zip"
-	"name":          "LA Metro BRT"
-	"mode":          "BRT"
-	"region":        "los-angeles"
-	"defaultCity":   "Los Angeles, CA"
-	"defaultLocode": "USLAX"
-	"tzOffsetMin":   -480
-	"codePrefix":    "LB"
-	"railOnly":      true
+	"agency":      "la-metro"
+	"url":         "https://gitlab.com/LACMTA/gtfs_bus/raw/master/gtfs_bus.zip"
+	"name":        "LA Metro BRT"
+	"mode":        "BRT"
+	"region":      "los-angeles"
+	"defaultCity": "Los Angeles, CA"
+	"tzOffsetMin": -480
+	"codePrefix":  "LB"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -31,8 +28,6 @@ feeds: "lametro-brt": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.metro.net/"
-	"termsUrl":              "https://developer.metro.net/terms-of-use/"
-	"licenseName":           "LA Metro Open Data Agreement"
 	"license": {
 		"name": "LA Metro Open Data Agreement"
 		"url":  "https://developer.metro.net/terms-of-use/"

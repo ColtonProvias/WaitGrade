@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "bart": {
-	"id":                    "bart"
-	"agency":                    "bart"
-	"file":                  "bart.zip"
+	"agency":                "bart"
 	"url":                   "https://www.bart.gov/dev/schedules/google_transit.zip"
 	"name":                  "BART"
 	"mode":                  "METRO"
 	"region":                "bay-area"
 	"defaultCity":           "San Francisco, CA"
-	"defaultLocode":         "USSFO"
 	"tzOffsetMin":           -480
 	"codePrefix":            ""
 	"railOnly":              true
@@ -31,9 +28,7 @@ feeds: "bart": {
 			},
 		]
 	}
-	"websiteUrl":  "https://www.bart.gov/"
-	"termsUrl":    "https://www.bart.gov/schedules/developers/developer-license-agreement"
-	"licenseName": "BART Developer License Agreement"
+	"websiteUrl": "https://www.bart.gov/"
 	"license": {
 		"name": "BART Developer License Agreement"
 		"url":  "https://www.bart.gov/schedules/developers/developer-license-agreement"

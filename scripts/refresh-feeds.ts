@@ -98,18 +98,15 @@ interface CompileQueueItem {
 function parseFeedFilter(rawArgs: readonly string[]): Set<string> | undefined {
   for (let i = 0; i < rawArgs.length; i++) {
     const arg = rawArgs[i];
-    if (arg === '--feeds' && i + 1 < rawArgs.length) {
+    const value =
+      arg === '--feeds' && i + 1 < rawArgs.length
+        ? rawArgs[i + 1]
+        : arg.startsWith('--feeds=')
+          ? arg.slice('--feeds='.length)
+          : undefined;
+    if (value !== undefined) {
       return new Set(
-        rawArgs[i + 1]
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-      );
-    }
-    if (arg.startsWith('--feeds=')) {
-      return new Set(
-        arg
-          .slice('--feeds='.length)
+        value
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
@@ -178,9 +175,7 @@ async function main(): Promise<void> {
   writeFileSync(cfgPath, `${JSON.stringify(cfg)}\n`, 'utf-8');
 
   const globalConfigSha256 = sha256Hex(
-    JSON.stringify(
-      canonicalizeForHash({feeds: cfg.feeds, curated: cfg.curated}),
-    ),
+    JSON.stringify(canonicalizeForHash({feeds: cfg.feeds})),
   );
   const gitSha = resolveGitSha();
 

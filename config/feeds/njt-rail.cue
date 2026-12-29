@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "njt-rail": {
-	"id":                    "njt-rail"
-	"agency":                    "njt-rail"
-	"file":                  "njt-rail.zip"
+	"agency":                "njt-rail"
 	"url":                   "https://www.njtransit.com/rail_data.zip"
 	"name":                  "NJ Transit Rail"
 	"mode":                  "RAIL"
 	"region":                "nyc"
 	"defaultCity":           "Newark, NJ"
-	"defaultLocode":         "USNWK"
 	"tzOffsetMin":           -300
 	"codePrefix":            "NJ"
 	"railOnly":              true
@@ -45,9 +42,7 @@ feeds: "njt-rail": {
 			},
 		]
 	}
-	"websiteUrl":  "https://www.njtransit.com/"
-	"termsUrl":    "https://developer.njtransit.com/terms/"
-	"licenseName": "NJ Transit Developer Terms and Conditions"
+	"websiteUrl": "https://www.njtransit.com/"
 	"license": {
 		"name": "NJ Transit Developer Terms and Conditions"
 		"url":  "https://developer.njtransit.com/terms/"

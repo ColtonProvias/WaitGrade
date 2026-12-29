@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "mbta": {
-	"id":            "mbta"
-	"agency":            "mbta"
-	"file":          "mbta.zip"
-	"url":           "https://cdn.mbta.com/MBTA_GTFS.zip"
-	"name":          "MBTA"
-	"mode":          "METRO"
-	"region":        "boston"
-	"defaultCity":   "Boston, MA"
-	"defaultLocode": "USBOS"
-	"tzOffsetMin":   -300
-	"codePrefix":    "MB"
-	"railOnly":      true
+	"agency":      "mbta"
+	"url":         "https://cdn.mbta.com/MBTA_GTFS.zip"
+	"name":        "MBTA"
+	"mode":        "METRO"
+	"region":      "boston"
+	"defaultCity": "Boston, MA"
+	"tzOffsetMin": -300
+	"codePrefix":  "MB"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -37,8 +34,6 @@ feeds: "mbta": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.mbta.com/"
-	"termsUrl":              "https://www.mbta.com/developers/gtfs"
-	"licenseName":           "MassDOT Developers License Agreement"
 	"license": {
 		"name": "MassDOT Developers License Agreement"
 		"url":  "https://www.mbta.com/developers/gtfs"

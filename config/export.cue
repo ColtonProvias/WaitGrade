@@ -16,9 +16,15 @@ _agencyList: list.Sort([for _, a in allAgencies {a}], {
 	less: x.id < y.id
 })
 
-_feedList: list.Sort([for _, f in allFeeds {f}], {
-	x:    schema.#FeedConfig
-	y:    schema.#FeedConfig
+_feedList: list.Sort([for k, f in allFeeds {
+	id:   k
+	file: "\(k).zip"
+	for fk, fv in f {
+		(fk): fv
+	}
+}], {
+	x:    {id: string, ...}
+	y:    {id: string, ...}
 	less: x.id < y.id
 })
 
@@ -27,10 +33,6 @@ _regionList: list.Sort([for k, r in allRegions {r & {region: k}}], {
 	y:    schema.#RegionConfig
 	less: x.region < y.region
 })
-
-_curatedKeys: list.SortStrings([for k, _ in allCurated {k}])
-
-_curatedList: [for k in _curatedKeys {allCurated[k]}]
 
 _transfers: allTransfers
 
@@ -42,6 +44,5 @@ exportedConfig: {
 	agencies:              _agencyList
 	feeds:                 _feedList
 	regions:               _regionList
-	curated:               _curatedList
 	transfers:             _transfers
 }

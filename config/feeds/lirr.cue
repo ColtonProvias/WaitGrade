@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "lirr": {
-	"id":                    "lirr"
-	"agency":                    "mta"
-	"file":                  "lirr.zip"
+	"agency":                "mta"
 	"url":                   "https://rrgtfsfeeds.s3.amazonaws.com/gtfslirr.zip"
 	"name":                  "LIRR"
 	"mode":                  "RAIL"
 	"region":                "nyc"
 	"defaultCity":           "New York, NY"
-	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "LI"
 	"railOnly":              true
@@ -20,9 +17,7 @@ feeds: "lirr": {
 		"stripLongNameSuffixes": [" Branch"]
 		"defaultColor":          "#0039A6"
 	}
-	"websiteUrl":    "https://www.mta.info/agency/long-island-rail-road"
-	"termsUrl":      "https://www.mta.info/developers/terms-and-conditions"
-	"licenseName":   "MTA Data Feeds Terms and Conditions"
+	"websiteUrl": "https://www.mta.info/agency/long-island-rail-road"
 	"license": {
 		"name": "MTA Data Feeds Terms and Conditions"
 		"url":  "https://www.mta.info/developers/terms-and-conditions"

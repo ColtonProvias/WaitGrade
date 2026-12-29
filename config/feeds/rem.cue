@@ -1,23 +1,18 @@
 package feeds
 
 feeds: "rem": {
-	"id":                    "rem"
-	"agency":                    "rem"
-	"file":                  "rem.zip"
+	"agency":                "rem"
 	"url":                   "https://gtfs.gpmmom.ca/gtfs/gtfs.zip"
 	"name":                  "REM"
 	"mode":                  "METRO"
 	"region":                "montreal"
 	"defaultCity":           "Montreal, QC"
-	"defaultLocode":         "CAMTR"
 	"tzOffsetMin":           -300
 	"codePrefix":            "RM"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://rem.info/en"
-	"termsUrl":              "https://rem.info/en/open-data"
-	"licenseName":           "REM / GPMM Open Data Licence"
 	"license": {
 		"name": "REM / GPMM Open Data Licence"
 		"url":  "https://rem.info/en/open-data"

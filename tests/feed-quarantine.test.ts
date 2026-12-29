@@ -175,13 +175,14 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
                 mode: 'RAIL',
                 region: 'bay-area',
                 defaultCity: 'Metro',
-                defaultLocode: 'USMET',
                 tzOffsetMin: -480,
                 railOnly: false,
                 autoIndexRail: true,
                 defaultAllowTransfers: true,
-                termsUrl: 'https://example.org/terms',
-                licenseName: 'Open Data',
+                license: {
+                  name: 'Open Data',
+                  url: 'https://example.org/terms',
+                },
                 attributionText: 'Test fixture.',
                 feedKind: 'gtfs',
                 coverage: {
@@ -194,7 +195,6 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
             regionMeta: {},
             cityLocodeMap: {},
             regions: [],
-            curated: [],
             transfers: [],
           }),
         );

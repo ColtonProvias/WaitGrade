@@ -1,23 +1,18 @@
 package feeds
 
 feeds: "up-express": {
-	"id":                    "up-express"
-	"agency":                    "metrolinx"
-	"file":                  "up-express.zip"
+	"agency":                "metrolinx"
 	"url":                   "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/UP-GTFS.zip"
 	"name":                  "UP Express"
 	"mode":                  "RAIL"
 	"region":                "toronto"
 	"defaultCity":           "Toronto, ON"
-	"defaultLocode":         "CATOR"
 	"tzOffsetMin":           -300
 	"codePrefix":            "UP"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"websiteUrl":            "https://www.upexpress.com/"
-	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"
-	"licenseName":           "Metrolinx Open Data"
 	"license": {
 		"name": "Metrolinx Open Data"
 		"url":  "https://www.metrolinx.com/en/about-us/open-data"

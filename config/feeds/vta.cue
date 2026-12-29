@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "vta": {
-	"id":            "vta"
-	"agency":            "vta"
-	"file":          "vta.zip"
-	"url":           "https://gtfs.vta.org/gtfs_vta.zip"
-	"name":          "VTA"
-	"mode":          "LRT"
-	"region":        "bay-area"
-	"defaultCity":   "San Jose, CA"
-	"defaultLocode": "USSJC"
-	"tzOffsetMin":   -480
-	"codePrefix":    "VT"
-	"railOnly":      true
+	"agency":      "vta"
+	"url":         "https://gtfs.vta.org/gtfs_vta.zip"
+	"name":        "VTA"
+	"mode":        "LRT"
+	"region":      "bay-area"
+	"defaultCity": "San Jose, CA"
+	"tzOffsetMin": -480
+	"codePrefix":  "VT"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -21,9 +18,7 @@ feeds: "vta": {
 	"branding": {
 		"keyMode": "routeIdLower"
 	}
-	"websiteUrl":  "https://www.vta.org/"
-	"termsUrl":    "https://www.vta.org/about/open-data"
-	"licenseName": "VTA Open Data Policy (AS-IT-PL-5240)"
+	"websiteUrl": "https://www.vta.org/"
 	"license": {
 		"name": "VTA Open Data Policy (AS-IT-PL-5240)"
 		"url":  "https://www.vta.org/about/open-data"

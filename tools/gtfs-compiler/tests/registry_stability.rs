@@ -30,7 +30,6 @@ fn make_test_feed_cfg(
     name: &str,
     region: RegionId,
     default_city: &str,
-    default_locode: &str,
 ) -> FeedDataConfig {
     FeedDataConfig {
         id: id.to_string(),
@@ -41,7 +40,6 @@ fn make_test_feed_cfg(
         mode: ModeCode::Metro,
         region,
         default_city: default_city.to_string(),
-        default_locode: default_locode.to_string(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: true,
@@ -66,18 +64,18 @@ fn make_test_feed_cfg(
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: format!("Data provided by {name}."),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig::default(),
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -254,10 +252,8 @@ fn stm_montreal_volume_shuffle_produces_zero_id_swaps() {
             "STM Metro",
             montreal,
             "Montréal, QC",
-            "CAMTR",
         )],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     };
@@ -384,10 +380,8 @@ fn ttc_rotated_stop_ids_preserve_canonical_uuids_and_append_aliases() {
             "TTC Subway",
             toronto,
             "Toronto, ON",
-            "CATOR",
         )],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     };

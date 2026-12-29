@@ -15,7 +15,7 @@ Status: Proposed · Date: 2026-12-28
 
 - A region id is the only notion of "metro" today:
   - labels live in `regionMeta` (`config/config.cue:5-21`)
-  - entity IDs live in `config/registry/metros.cue`
+  - entity IDs are minted in `v1/registry.capnp.bin` (ADR 0020)
   - no region has any geography (`config/schema/schema.cue:75-79`, `:198-202`)
 - Five of the 15 regions are not metros: `national`, `japan`, `switzerland`,
   `france`, `germany`.
@@ -67,7 +67,7 @@ Status: Proposed · Date: 2026-12-28
   - Add `fua: [...string]` to `#RegionMeta`. It is required and non-empty when
     `scope` is `metro`, and forbidden when `scope` is `national`.
   - `config/validate.cue` checks that each FUA ID belongs to at most one metro.
-  - Registry entries keep `kind: "metro"` (`config/schema/registry.cue:33-36`).
+  - Registry entries keep `kind: "metro"` in `v1/registry.capnp.bin`.
     No new entity kind is added, and existing IDs stay stable ([ADR
     0010](0010-two-layer-transit-id-architecture.md)).
 - How a WaitGrade feed gets its single home region and scope:
@@ -88,7 +88,8 @@ Status: Proposed · Date: 2026-12-28
   - `de-vbb` moves from `germany` to a new `berlin` metro.
   - `amtrak`, `fr-sncf`, `de-fernverkehr`, and `ch-sbb` stay in `national`,
     `france`, `germany`, and `switzerland` with `scope: "national"`.
-  - The new metros get new registry IDs in `config/registry/metros.cue`. Old
+  - The new metros get minted UUIDs in `v1/registry.capnp.bin` ([ADR
+    0020](0020-normalized-config-unified-registry-and-external-geo.md)). Old
     region IDs and `legacy_slug` aliases are kept, never reused or swapped.
   - Metro stations in `config/regions/{japan,france,germany}.cue` move to the
     new metro region files. Station entity IDs and URLs are unchanged ([ADR
@@ -105,8 +106,9 @@ Status: Proposed · Date: 2026-12-28
   metadata instead, which closes the geography part of #390.
 - Catalog join keys (needed by [ADR
   0019](0019-external-catalog-coverage-denominator.md)):
-  - Add optional `mdbSourceIds: [...string]` and `onestopOperatorIds:
-    [...string]` to `#FeedConfig` (`config/schema/schema.cue:107`).
+  - Add optional `mdbSourceIds: [...string]` to `#FeedConfig`
+    (`config/schema/schema.cue:116`) and optional `onestopOperatorIds:
+    [...string]` to `#AgencyConfig` (`config/schema/schema.cue:104`).
   - Today MDB IDs appear only inside mirror URLs, for example
     `config/feeds/ttc.cue:6`.
   - `config/validate.cue` checks key formats and that each (key, `mode`) pair
@@ -142,4 +144,5 @@ Status: Proposed · Date: 2026-12-28
 - [ADR 0012](0012-split-cue-and-r2-capnp-entity-registry.md)
 - [ADR 0016](0016-synthetic-pr-fixtures-and-zero-schedule-git-policy.md)
 - [ADR 0019](0019-external-catalog-coverage-denominator.md)
+- [ADR 0020](0020-normalized-config-unified-registry-and-external-geo.md)
 - [GHS-FUA R2019A](https://human-settlement.emergency.copernicus.eu/ghs_fua.php)

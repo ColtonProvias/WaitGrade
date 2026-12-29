@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "ttc": {
-	"id":            "ttc"
-	"agency":            "ttc"
-	"file":          "ttc.zip"
-	"url":           "https://files.mobilitydatabase.org/mdb-732/latest.zip"
-	"name":          "TTC"
-	"mode":          "METRO"
-	"region":        "toronto"
-	"defaultCity":   "Toronto, ON"
-	"defaultLocode": "CATOR"
-	"tzOffsetMin":   -300
-	"codePrefix":    "TT"
-	"railOnly":      true
+	"agency":      "ttc"
+	"url":         "https://files.mobilitydatabase.org/mdb-732/latest.zip"
+	"name":        "TTC"
+	"mode":        "METRO"
+	"region":      "toronto"
+	"defaultCity": "Toronto, ON"
+	"tzOffsetMin": -300
+	"codePrefix":  "TT"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -20,8 +17,6 @@ feeds: "ttc": {
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
 	"websiteUrl":            "https://www.ttc.ca/"
-	"termsUrl":              "https://open.toronto.ca/open-data-license/"
-	"licenseName":           "Open Government Licence – Toronto"
 	"license": {
 		"name": "Open Government Licence – Toronto"
 		"url":  "https://open.toronto.ca/open-data-license/"

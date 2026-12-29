@@ -1,26 +1,21 @@
 package feeds
 
 feeds: "go-transit": {
-	"id":            "go-transit"
-	"agency":            "metrolinx"
-	"file":          "go-transit.zip"
-	"url":           "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip"
-	"name":          "GO Transit"
-	"mode":          "RAIL"
-	"region":        "toronto"
-	"defaultCity":   "Toronto, ON"
-	"defaultLocode": "CATOR"
-	"tzOffsetMin":   -300
-	"codePrefix":    "GO"
-	"railOnly":      true
+	"agency":      "metrolinx"
+	"url":         "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip"
+	"name":        "GO Transit"
+	"mode":        "RAIL"
+	"region":      "toronto"
+	"defaultCity": "Toronto, ON"
+	"tzOffsetMin": -300
+	"codePrefix":  "GO"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.gotransit.com/"
-	"termsUrl":              "https://www.metrolinx.com/en/about-us/open-data"
-	"licenseName":           "Metrolinx Open Data"
 	"license": {
 		"name": "Metrolinx Open Data"
 		"url":  "https://www.metrolinx.com/en/about-us/open-data"

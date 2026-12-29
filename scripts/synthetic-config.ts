@@ -30,14 +30,15 @@ function makeFeedConfig(
     mode,
     region: SYNTHETIC_REGION_ID,
     defaultCity: 'Alpha City, XX',
-    defaultLocode: 'USALP',
     tzOffsetMin: -480,
     codePrefix,
     railOnly: mode !== 'BUS',
     autoIndexRail: mode !== 'BUS',
     defaultAllowTransfers: true,
-    termsUrl: `https://example.invalid/${id}/terms`,
-    licenseName: 'CC0 Synthetic Fixture',
+    license: {
+      name: 'CC0 Synthetic Fixture',
+      url: `https://example.invalid/${id}/terms`,
+    },
     attributionText: `Synthetic test schedule for ${name}.`,
     feedKind: 'gtfs-static-regular',
     coverage: {
@@ -85,7 +86,6 @@ export function buildSyntheticExportedConfig(
     feeds: [
       makeFeedConfig('syn-rail', 'Synthetic Rail', 'RAIL', 'SR', {
         stopCities: {SR3: 'Beta Town, XX', SR4: 'Alpha City, XX'},
-        stopLocodes: {SR3: 'USBET', SR4: 'USALP'},
       }),
       makeFeedConfig('syn-metro', 'Synthetic Metro', 'METRO', 'SM'),
       makeFeedConfig('syn-bus', 'Synthetic Bus', 'BUS', 'SB', {
@@ -129,7 +129,6 @@ export function buildSyntheticExportedConfig(
         featuredTrips: [{origin: 'USALP-CENT', dest: 'USBET-JUNC'}],
       },
     ],
-    curated: [],
     transfers: [
       {
         fromFeed: 'syn-rail',

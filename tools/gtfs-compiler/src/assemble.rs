@@ -11,11 +11,8 @@ use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde::Serialize;
 use waitgrade_core::entity_id::is_canonical_entity_id;
-use waitgrade_core::headway::{compute_h_eff, js_round, round_to};
+use waitgrade_core::headway::{js_round, round_to};
 use waitgrade_core::line_eval::AgencyReportHealth;
-use waitgrade_core::pareto::{
-    build_od_summary, evaluate_multi_tier_pair, make_piecewise_departures, ServiceTierDef,
-};
 use waitgrade_core::raptor::{evaluate_multihop_trip, MultihopEndpoint};
 use waitgrade_core::service_lines::is_valid_coord;
 use waitgrade_core::shard_eval::{
@@ -27,12 +24,12 @@ use waitgrade_core::shard_io::{
     read_shard_capnp, write_shard_capnp, write_transfer_graph_capnp, LoadedShard,
     LoadedTransferGraph,
 };
-use waitgrade_core::tiers::{compute_best_by_tier, display_grade_rank, tier_for_distance};
+use waitgrade_core::tiers::display_grade_rank;
 use waitgrade_core::trip_selection::{is_better_trip_candidate, should_bypass_multihop};
 use waitgrade_core::types::{
-    BestByTier, DisplayGrade, DistanceTier, FeedScheduleShard, Itinerary, ModeCode,
-    OdDayEvaluation, SourceKind, StationDestinationRow, StationHubSnapshot, StationImportanceMeta,
-    StationServiceSummary, TierWinner, TripComparison, TripSnapshot,
+    BestByTier, DisplayGrade, DistanceTier, FeedScheduleShard, ModeCode, SourceKind,
+    StationDestinationRow, StationHubSnapshot, StationImportanceMeta, TierWinner, TripComparison,
+    TripSnapshot,
 };
 
 #[path = "assemble_agencies.rs"]
@@ -48,8 +45,7 @@ use crate::assemble_transfers::{
 };
 use crate::calendar::today_utc_iso;
 use crate::config::{
-    slugify_station_name, CuratedStationConfig, CuratedTripConfig, FeedDataConfig, FeedStopValue,
-    LoadedDataConfig, PiecewiseDepSpec, RegionId, TripEndpoint,
+    slugify_station_name, FeedDataConfig, FeedStopValue, LoadedDataConfig, RegionId, TripEndpoint,
 };
 use crate::crosswalk_match::{
     register_single_feed_crosswalks, verify_featured_station_feed_stops, FeedStopIndex,
@@ -65,8 +61,7 @@ use crate::id_buckets::{
 };
 use crate::location_pages::{project_client_station, write_location_pages};
 use crate::registry::{
-    verify_monotonic_extension, write_bytes_atomic, AliasNamespace, AutoStationRequest, EntityKind,
-    EntityRegistry,
+    verify_monotonic_extension, write_bytes_atomic, AutoStationRequest, EntityRegistry,
 };
 use crate::shard_telemetry::write_feed_shards;
 use crate::snapshot_caps::*;
@@ -432,253 +427,6 @@ fn pick_summary_metrics_from_best_by_tier(
     }
 
     StationSummaryMetrics::default()
-}
-
-fn dep_spec_to_minutes(spec: &PiecewiseDepSpec) -> Vec<f64> {
-    if let Some(exp) = &spec.explicit_min {
-        return exp.clone();
-    }
-    if let (Some(sh), Some(eh), Some(blocks)) = (&spec.start_hm, &spec.end_hm, &spec.blocks) {
-        return make_piecewise_departures(*sh, *eh, blocks);
-    }
-    Vec::new()
-}
-
-fn to_day_eval_from_departures(deps: &[f64], dur_min: f64, tier: DistanceTier) -> OdDayEvaluation {
-    let m = compute_h_eff(deps, dur_min, tier);
-    let dur_opt = if m.count_raw > 0 { Some(dur_min) } else { None };
-    let cr = m.count_raw;
-    OdDayEvaluation::from_headway(m, dur_opt, dur_opt, cr, 0, 0, 0)
-}
-
-fn build_curated_trip(
-    cfg: &CuratedTripConfig,
-    orig: &RegistryEntry,
-    dest: &RegistryEntry,
-) -> TripSnapshot {
-    let tier = tier_for_distance(cfg.distance_km);
-    let mut wd_candidates = Vec::new();
-    let mut wk_candidates = Vec::new();
-    for t_spec in &cfg.tiers {
-        let wd_deps = dep_spec_to_minutes(&t_spec.wd_deps);
-        let wk_deps = dep_spec_to_minutes(&t_spec.wk_deps);
-        for d in wd_deps {
-            wd_candidates.push(Itinerary {
-                dep_min: d,
-                arr_min: d + t_spec.dur_min,
-                is_direct: true,
-                route_idx: None,
-                service_tier: Some(t_spec.slug.clone()),
-                transfer_penalty_min: None,
-            });
-        }
-        for d in wk_deps {
-            wk_candidates.push(Itinerary {
-                dep_min: d,
-                arr_min: d + t_spec.dur_min,
-                is_direct: true,
-                route_idx: None,
-                service_tier: Some(t_spec.slug.clone()),
-                transfer_penalty_min: None,
-            });
-        }
-    }
-
-    let tier_defs: Vec<ServiceTierDef> = cfg
-        .tiers
-        .iter()
-        .map(|t| ServiceTierDef {
-            slug: t.slug.clone(),
-            name: t.name.clone(),
-            tagline: t.tagline.clone(),
-            badge_note: None,
-        })
-        .collect();
-
-    let multi = evaluate_multi_tier_pair(
-        tier,
-        &wd_candidates,
-        &wk_candidates,
-        &wk_candidates,
-        Some(ServiceTierDef {
-            slug: "combined".to_string(),
-            name: "Best route".to_string(),
-            tagline: "Combined · fastest available".to_string(),
-            badge_note: None,
-        }),
-        &tier_defs,
-    );
-
-    TripSnapshot {
-        origin_code: orig.code.clone(),
-        origin_slug: orig.slug.clone(),
-        origin_name: orig.name.clone(),
-        dest_code: dest.code.clone(),
-        dest_slug: dest.slug.clone(),
-        dest_name: dest.name.clone(),
-        distance_km: cfg.distance_km,
-        distance_source: cfg.distance_source.clone(),
-        tier,
-        operators: cfg.operators.clone(),
-        modes: cfg.modes.clone(),
-        fastest_dur_min: multi.combined.weekday.min_dur_min,
-        median_dur_min: multi.combined.weekday.median_dur_min,
-        combined: multi.combined,
-        tiers: multi.tiers,
-        direct_only_summary: multi.direct_only_summary,
-        dates: cfg.dates.clone(),
-        source: cfg.source.clone(),
-        source_kind: SourceKind::CuratedEstimate,
-        feed_ids: None,
-        comparisons: None,
-        transfer_summary: None,
-    }
-}
-
-fn build_curated_station(
-    cfg: &CuratedStationConfig,
-    entry: &RegistryEntry,
-    idx_by_id: &HashMap<String, usize>,
-    entity_registry: &EntityRegistry,
-    entries: &[RegistryEntry],
-    trip_snapshots: &BTreeMap<String, TripSnapshot>,
-) -> StationHubSnapshot {
-    let resolve_dest = |code: &str| {
-        entity_registry
-            .lookup(EntityKind::Station, AliasNamespace::UnlocodeStation, code)
-            .and_then(|id| idx_by_id.get(&id).copied())
-    };
-    let mut rows = Vec::new();
-    for r in cfg.trip_refs.as_deref().unwrap_or(&[]) {
-        let Some(d_idx) = resolve_dest(&r.dest_code) else {
-            continue;
-        };
-        let d_entry = &entries[d_idx];
-        let Some(trip) = trip_snapshots.get(&format!("{}__{}", entry.slug, d_entry.slug)) else {
-            continue;
-        };
-        rows.push(StationDestinationRow {
-            dest_slug: d_entry.slug.clone(),
-            dest_name: d_entry.name.clone(),
-            distance_km: r.distance_km,
-            tier: trip.tier,
-            dur_min: Some(js_round(r.t_fast_min) as i64),
-            operator: r.operator.clone(),
-            operator_slug: r.operator_slug.clone(),
-            mode: r.mode,
-            route_label: Some(r.route_label.clone()),
-            note: r.note.clone(),
-            wd_grade: trip.combined.summary.weekday_grade,
-            wd_h_eff: trip.combined.summary.weekday_h_eff,
-            we_grade: trip.combined.summary.weekend_grade,
-            we_h_eff: trip.combined.summary.weekend_h_eff,
-            sat_h_eff: trip.combined.saturday.h_eff.map(|v| round_to(v, 1)),
-            sun_h_eff: trip.combined.sunday.h_eff.map(|v| round_to(v, 1)),
-            wd_count: trip.combined.weekday.count_raw,
-            we_count: trip.combined.sunday.count_raw,
-            is_part_week: false,
-            direct_wd_grade: None,
-            direct_wd_h_eff: None,
-            direct_we_grade: None,
-        });
-    }
-
-    for d in &cfg.destinations {
-        let dest_entry = d
-            .dest_code
-            .as_deref()
-            .and_then(resolve_dest)
-            .map(|idx| &entries[idx]);
-        let dest_slug = dest_entry
-            .map(|e| e.slug.clone())
-            .unwrap_or_else(|| d.dest_slug.clone());
-        let tier = tier_for_distance(d.distance_km);
-        let wd_day =
-            to_day_eval_from_departures(&dep_spec_to_minutes(&d.wd_deps), d.t_fast_min, tier);
-        let wk_day =
-            to_day_eval_from_departures(&dep_spec_to_minutes(&d.wk_deps), d.t_fast_min, tier);
-        let summary = build_od_summary(&wd_day, &wk_day, &wk_day, None, None, None);
-        let dir_day = d.dir_wd_deps.as_ref().map(|spec| {
-            to_day_eval_from_departures(&dep_spec_to_minutes(spec), d.t_fast_min, tier)
-        });
-        rows.push(StationDestinationRow {
-            dest_slug,
-            dest_name: dest_entry
-                .map(|e| e.name.clone())
-                .unwrap_or_else(|| d.dest_name.clone()),
-            distance_km: round_to(d.distance_km, 1),
-            tier,
-            dur_min: Some(js_round(d.t_fast_min) as i64),
-            operator: d.operator.clone(),
-            operator_slug: d.operator_slug.clone(),
-            mode: d.mode,
-            route_label: Some(d.route_label.clone()),
-            note: d.note.clone(),
-            wd_grade: summary.weekday_grade,
-            wd_h_eff: summary.weekday_h_eff,
-            we_grade: summary.weekend_grade,
-            we_h_eff: summary.weekend_h_eff,
-            sat_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
-            sun_h_eff: wk_day.h_eff.map(|v| round_to(v, 1)),
-            wd_count: wd_day.count_raw,
-            we_count: wk_day.count_raw,
-            is_part_week: d.is_part_week.unwrap_or(false),
-            direct_wd_grade: dir_day.as_ref().map(|dd| dd.display_grade),
-            direct_wd_h_eff: dir_day
-                .as_ref()
-                .and_then(|dd| dd.h_eff)
-                .map(|v| Some(round_to(v, 1))),
-            direct_we_grade: None,
-        });
-    }
-
-    let short = cfg
-        .short_name
-        .as_deref()
-        .unwrap_or(&entry.name)
-        .to_uppercase();
-
-    let service_lines = cfg.service_lines.as_ref().map(|lines| {
-        lines
-            .iter()
-            .map(|line| {
-                let mut cloned = line.clone();
-                for br in &mut cloned.branches {
-                    for ds in &mut br.dest_slugs {
-                        if let Some(d_idx) = resolve_dest(ds) {
-                            *ds = entries[d_idx].slug.clone();
-                        }
-                    }
-                }
-                cloned
-            })
-            .collect()
-    });
-
-    StationHubSnapshot {
-        id: Some(entry.slug.clone()),
-        code: entry.code.clone(),
-        slug: entry.slug.clone(),
-        name: entry.name.clone(),
-        short_name: Some(short),
-        city: entry.city.clone(),
-        city_slug: entry.city_slug.clone(),
-        location: entry.location.clone(),
-        source_kind: SourceKind::CuratedEstimate,
-        services: cfg
-            .services
-            .iter()
-            .map(|s| StationServiceSummary {
-                slug: s.slug.clone(),
-                name: s.name.clone(),
-                mode: s.mode,
-            })
-            .collect(),
-        sample_dates: cfg.sample_dates.clone(),
-        best_by_tier: compute_best_by_tier(&rows),
-        destinations: rows,
-        service_lines,
-    }
 }
 
 struct StopStat {
@@ -1561,65 +1309,6 @@ fn run_compile_staged(
         },
     )?;
 
-    // B. Curated stations
-    struct CuratedReg<'a> {
-        cfg: &'a CuratedStationConfig,
-        entry_idx: usize,
-    }
-    let mut curated_station_configs = Vec::new();
-    for cur in &config.curated {
-        for st in cur.stations.as_deref().unwrap_or(&[]) {
-            let code = st.code.trim().to_ascii_uppercase();
-            let location = match &st.subtitle {
-                Some(sub) if !sub.is_empty() => format!("{} · {}", st.city, sub),
-                _ => st.city.clone(),
-            };
-            let extra_aliases = st.aliases.as_deref().unwrap_or(&[]);
-            let name_slug = slugify_station_name(&st.name);
-            let canonical_id = entity_registry.resolve_or_mint_crosswalk_station(
-                &code,
-                &st.name,
-                st.region.clone(),
-                &[],
-                extra_aliases,
-                Some(&name_slug),
-            );
-            claimed_station_ids.insert(canonical_id.clone());
-
-            let dest_count = st.destinations.len() + st.trip_refs.as_ref().map_or(0, Vec::len);
-            let entry = RegistryEntry {
-                code: code.clone(),
-                slug: canonical_id.clone(),
-                name: st.name.clone(),
-                city: st.city.clone(),
-                city_slug: String::new(),
-                location,
-                region: st.region.clone(),
-                source_kind: SourceKind::CuratedEstimate,
-                services: st.services.iter().map(|s| s.name.clone()).collect(),
-                modes: st.services.iter().map(|s| s.mode).collect(),
-                feed_stops: BTreeMap::new(),
-                is_featured: st.is_featured,
-                destination_count: dest_count,
-                weekday_trips: st.weekday_trips,
-                weekend_trips: 0,
-                lat: None,
-                lon: None,
-                wd_grade: None,
-                we_grade: None,
-                wd_h_eff: None,
-                we_h_eff: None,
-                aliases: BTreeSet::new(),
-            };
-            let idx = registry.len();
-            idx_by_id.insert(canonical_id, idx);
-            registry.push(entry);
-            curated_station_configs.push(CuratedReg {
-                cfg: st,
-                entry_idx: idx,
-            });
-        }
-    }
     let explicit_station_count = registry.len();
 
     let mut stop_coords: HashMap<(String, String), (f64, f64)> = HashMap::new();
@@ -1960,11 +1649,11 @@ fn run_compile_staged(
                     .or_else(|| Some(f_cfg.name.clone())),
                 source_url: f_cfg.url.clone(),
                 agency_url: agency_cfg.map(|a| a.agency_url.clone()),
-                terms_url: Some(f_cfg.terms_url.clone()),
-                license_name: Some(f_cfg.license_name.clone()),
+                terms_url: Some(f_cfg.license.url.clone()),
+                license_name: Some(f_cfg.license.name.clone()),
                 attribution_text: Some(f_cfg.attribution_text.clone()),
-                license: f_cfg.license.clone(),
-                attribution: f_cfg.attribution.clone(),
+                license: Some(f_cfg.license.clone()),
+                attribution: Some(f_cfg.attribution_text.clone()),
                 required_disclaimer: f_cfg.required_disclaimer.clone(),
                 host_provider: f_cfg.host_provider.clone(),
                 public_comment_url: agency_cfg.and_then(|a| a.public_comment_url.clone()),
@@ -2193,11 +1882,6 @@ fn run_compile_staged(
             &feed_stop_to_slug,
         )
     };
-    let resolve_cue_idx = |code: &str| {
-        entity_registry
-            .lookup(EntityKind::Station, AliasNamespace::UnlocodeStation, code)
-            .and_then(|id| idx_by_id.get(&id).copied())
-    };
     let gtfs_trip_outcomes: Vec<TripEvalOutcome> = flat_trip_specs
         .par_iter()
         .map(|&(region, item)| {
@@ -2313,49 +1997,6 @@ fn run_compile_staged(
                 eprintln!("[warn] Featured trip {o} -> {d} produced zero trips");
             }
         }
-    }
-
-    for cur in &config.curated {
-        for t_cfg in cur.trips.as_deref().unwrap_or(&[]) {
-            let (Some(o_idx), Some(d_idx)) = (
-                resolve_cue_idx(&t_cfg.origin_code),
-                resolve_cue_idx(&t_cfg.dest_code),
-            ) else {
-                continue;
-            };
-            let orig = &registry[o_idx];
-            let dest = &registry[d_idx];
-            let trip = build_curated_trip(t_cfg, orig, dest);
-            let trip_key = format!("{}__{}", orig.slug, dest.slug);
-            trip_snapshots.insert(trip_key.clone(), trip);
-            trip_regions.insert(trip_key.clone(), t_cfg.region.clone());
-            if let Some(c) = &t_cfg.comparisons {
-                if !c.is_empty() {
-                    comparison_specs.insert(
-                        trip_key,
-                        c.iter()
-                            .map(|[o, d]| {
-                                [TripEndpoint::Code(o.clone()), TripEndpoint::Code(d.clone())]
-                            })
-                            .collect(),
-                    );
-                }
-            }
-        }
-    }
-
-    for creg in curated_station_configs {
-        let entry = &registry[creg.entry_idx];
-        let snap = build_curated_station(
-            creg.cfg,
-            entry,
-            &idx_by_id,
-            &entity_registry,
-            &registry,
-            &trip_snapshots,
-        );
-        registry[creg.entry_idx].destination_count = snap.destinations.len();
-        station_snapshots.insert(snap.slug.clone(), snap);
     }
 
     for entry in &mut registry {
@@ -2621,22 +2262,7 @@ fn run_compile_staged(
         &loaded_shards,
     )?;
 
-    let curated_meta: Vec<CuratedMetaEntry> = config
-        .curated
-        .iter()
-        .map(|cur| CuratedMetaEntry {
-            id: cur.id.clone(),
-            dataset_name: Some(cur.dataset_name.clone()),
-            region: cur.region.clone(),
-            source_kind: Some(cur.source_kind.clone()),
-            timetable_edition: Some(cur.timetable_edition.clone()),
-            source_url: Some(cur.source_url.clone()),
-            scope_note: Some(cur.scope_note.clone()),
-            disclaimer: Some(cur.disclaimer.clone()),
-            station_count: cur.stations.as_ref().map_or(0, Vec::len),
-            trip_count: cur.trips.as_ref().map_or(0, Vec::len),
-        })
-        .collect();
+    let curated_meta: Vec<CuratedMetaEntry> = Vec::new();
 
     populate_feed_meta_regions(&mut feed_meta, &stations_out);
     let index = SiteIndexOut {

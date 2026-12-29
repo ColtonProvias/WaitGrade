@@ -32,7 +32,6 @@ fn make_feed_cfg(id: &str, name: &str) -> FeedDataConfig {
         "mode": "RAIL",
         "region": "test-region",
         "defaultCity": "Testville, US",
-        "defaultLocode": "USTST",
         "tzOffsetMin": -300,
         "railOnly": true,
         "autoIndexRail": true,
@@ -40,8 +39,8 @@ fn make_feed_cfg(id: &str, name: &str) -> FeedDataConfig {
         "defaultServiceClass": "regional",
         "agencyName": name,
         "agencyUrl": "https://example.org",
-        "termsUrl": "https://example.org/terms",
-        "licenseName": "CC BY 4.0",
+        "license": { "name": "Open Data", "url": "https://example.org/terms" },
+
         "attributionText": format!("Data provided by {name}."),
         "feedKind": "gtfs-static-regular",
         "coverage": {"includedSummary": "", "excludedSummary": ""}
@@ -252,7 +251,6 @@ fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
                 comparisons: None,
             }],
         }],
-        curated: vec![],
         transfers: vec![],
         agencies: Vec::new(),
     };

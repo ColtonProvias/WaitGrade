@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "fr-idfm": {
-	id:                    "fr-idfm"
-	agency:                    "fr-idfm"
-	file:                  "fr-idfm.zip"
+	agency:                "fr-idfm"
 	url:                   "https://eu.ftp.opendatasoft.com/stif/GTFS/IDFM-gtfs.zip"
 	name:                  "Île-de-France Mobilités (Paris Métro / RER / Tram)"
 	mode:                  "METRO"
 	region:                "france"
 	defaultCity:           "Paris, France"
-	defaultLocode:         "FRPAR"
 	tzOffsetMin:           60
 	codePrefix:            "ID"
 	railOnly:              true
@@ -17,14 +14,11 @@ feeds: "fr-idfm": {
 	defaultAllowTransfers: true
 	transferClass:         "open-turn-up-and-go"
 	websiteUrl:            "https://www.iledefrance-mobilites.fr/en"
-	termsUrl:              "https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf"
-	licenseName:           "Licence Ouverte 2.0 (etalab-2.0)"
 	license: {
 		name: "Licence Ouverte / Open Licence 2.0 (Etalab)"
 		url:  "https://www.etalab.gouv.fr/wp-content/uploads/2018/11/open-licence.pdf"
 		spdx: "etalab-2.0"
 	}
-	attribution:        "Data provided by Île-de-France Mobilités (Licence Ouverte 2.0 / etalab-2.0)."
 	attributionText:    "Schedule data provided by Île-de-France Mobilités (IDFM) under Licence Ouverte 2.0 (etalab-2.0)."
 	requiredDisclaimer: "WaitGrade is an independent project and is not affiliated with or endorsed by Île-de-France Mobilités, RATP, or SNCF Transilien. Schedule data is provided 'as is' without warranty."
 	hostProvider:       "Île-de-France Mobilités Open Data"

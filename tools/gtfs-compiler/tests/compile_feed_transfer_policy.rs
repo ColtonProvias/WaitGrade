@@ -82,7 +82,6 @@ fn make_feed_config(
         mode,
         region: region.clone(),
         default_city: "Metro".to_string(),
-        default_locode: "USMET".to_string(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: false,
@@ -107,11 +106,12 @@ fn make_feed_config(
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "Open Data".to_string(),
         attribution_text: "Synthetic fixture.".to_string(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs".to_string(),
@@ -122,7 +122,6 @@ fn make_feed_config(
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     };
     let mut region_meta = IndexMap::new();
     region_meta.insert(
@@ -146,7 +145,6 @@ fn make_feed_config(
             station_overrides: None,
             featured_trips: Vec::new(),
         }],
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     }

@@ -185,15 +185,14 @@ fn build_tz_test_config(
         "mode": "RAIL",
         "region": "test-region",
         "defaultCity": "Paris, France",
-        "defaultLocode": "FRPAR",
         "tzOffsetMin": tz_offset_min,
         "railOnly": false,
         "autoIndexRail": true,
         "defaultAllowTransfers": true,
         "agencyName": format!("Agency {feed_id}"),
         "agencyUrl": "https://example.org",
-        "termsUrl": "https://example.org/terms",
-        "licenseName": "Open Data",
+        "license": { "name": "Open Data", "url": "https://example.org/terms" },
+
         "attributionText": "Synthetic fixture.",
         "feedKind": "gtfs",
         "coverage": {
@@ -217,7 +216,6 @@ fn build_tz_test_config(
             "crosswalks": [],
             "featuredTrips": []
         }],
-        "curated": []
     }))
     .map_err(|e| format!("deserialize test config: {e}"))
 }

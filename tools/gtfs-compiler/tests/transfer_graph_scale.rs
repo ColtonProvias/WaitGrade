@@ -51,7 +51,7 @@ fn make_feed_cfg(
     mode: ModeCode,
     region: &str,
     city: &str,
-    locode: &str,
+    _locode: &str,
     tz_offset_min: i16,
 ) -> FeedDataConfig {
     FeedDataConfig {
@@ -63,7 +63,6 @@ fn make_feed_cfg(
         mode,
         region: RegionId::parse(region).expect("valid region"),
         default_city: city.to_string(),
-        default_locode: locode.to_string(),
         tz_offset_min,
         code_prefix: None,
         rail_only: mode != ModeCode::Bus,
@@ -88,11 +87,12 @@ fn make_feed_cfg(
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "Open Data".to_string(),
         attribution_text: format!("Data provided by {name}."),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
@@ -103,7 +103,6 @@ fn make_feed_cfg(
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -333,7 +332,6 @@ fn build_london_paris_fixture(shards_dir: &Path, places_path: &Path) -> LoadedDa
             ),
         ],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     }

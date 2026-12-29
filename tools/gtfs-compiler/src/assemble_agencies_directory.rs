@@ -1,17 +1,15 @@
-//! Output DTOs and curated/region summary builders for `agencies.json`.
+//! Output DTOs and region summary builders for `agencies.json`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::Serialize;
 use waitgrade_core::line_eval::{AgencyReportHealth, GradeDistribution};
-use waitgrade_core::types::{DisplayGrade, ModeCode, ServiceDates, SourceKind};
+use waitgrade_core::types::{ModeCode, ServiceDates};
 
-use crate::assemble::{js_locale_cmp, RegistryEntry};
 use crate::config::{
-    CoverageSummaryConfig, CuratedDataConfig, FeedDataConfig, FeedLicense, RegionId,
-    RegionMetaConfig,
+    CoverageSummaryConfig, FeedDataConfig, FeedLicense, RegionId, RegionMetaConfig,
 };
-use crate::registry::{AliasNamespace, EntityKind, EntityRegistry};
+use crate::registry::EntityRegistry;
 
 pub(crate) const PROJECT_DISCLAIMER_TEXT: &str = "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by any transit agency. Grades reflect published schedules only, not real-time operations.";
 
@@ -146,90 +144,9 @@ pub(crate) fn mode_order_rank(m: ModeCode) -> u8 {
     }
 }
 
-pub(crate) fn build_curated_entries(
-    curated: &[CuratedDataConfig],
-    registry: &[RegistryEntry],
-    entity_registry: &mut EntityRegistry,
-) -> Vec<CuratedAgencyOut> {
-    let mut curated_entity_ids = HashMap::<String, String>::new();
-    let mut sorted_curated: Vec<&CuratedDataConfig> = curated.iter().collect();
-    sorted_curated.sort_by(|a, b| js_locale_cmp(&a.id, &b.id));
-    for cur in sorted_curated {
-        let eid = entity_registry.resolve_or_mint_agency(
-            &cur.id,
-            &cur.agency_name,
-            cur.region.clone(),
-            false,
-        );
-        curated_entity_ids.insert(cur.id.clone(), eid);
-    }
-
-    curated
-        .iter()
-        .map(|cur| {
-            let mut mode_set = HashSet::<ModeCode>::new();
-            for tr in cur.trips.as_deref().unwrap_or(&[]) {
-                mode_set.extend(tr.modes.iter().copied());
-            }
-            let mut curated_station_ids = HashSet::<String>::new();
-            for st_cfg in cur.stations.as_deref().unwrap_or(&[]) {
-                if let Some(id) = entity_registry.lookup(
-                    EntityKind::Station,
-                    AliasNamespace::UnlocodeStation,
-                    &st_cfg.code,
-                ) {
-                    curated_station_ids.insert(id);
-                }
-                for svc in &st_cfg.services {
-                    mode_set.insert(svc.mode);
-                }
-            }
-            if mode_set.is_empty() {
-                mode_set.insert(ModeCode::Hsr);
-            }
-            let mut modes: Vec<ModeCode> = mode_set.into_iter().collect();
-            modes.sort_by_key(|&m| mode_order_rank(m));
-
-            let mut grade_distribution = GradeDistribution::default();
-            let mut st_count = 0usize;
-            for st in registry {
-                let matches = if !curated_station_ids.is_empty() {
-                    curated_station_ids.contains(&st.slug)
-                } else {
-                    st.region == cur.region && st.source_kind == SourceKind::CuratedEstimate
-                };
-                if matches {
-                    grade_distribution.tally(st.wd_grade.unwrap_or(DisplayGrade::Dash));
-                    st_count += 1;
-                }
-            }
-            CuratedAgencyOut {
-                id: cur.id.clone(),
-                entity_id: curated_entity_ids[&cur.id].clone(),
-                dataset_name: cur.dataset_name.clone(),
-                agency_name: cur.agency_name.clone(),
-                operator_group: cur.operator_group.clone(),
-                region: cur.region.clone(),
-                source_kind: cur.source_kind.clone(),
-                timetable_edition: cur.timetable_edition.clone(),
-                website_url: cur.website_url.clone(),
-                source_url: cur.source_url.clone(),
-                scope_note: cur.scope_note.clone(),
-                disclaimer: cur.disclaimer.clone(),
-                coverage: cur.coverage.clone(),
-                modes,
-                station_count: cur.stations.as_ref().map_or(st_count, Vec::len),
-                trip_count: cur.trips.as_ref().map_or(0, Vec::len),
-                grade_distribution,
-            }
-        })
-        .collect()
-}
-
 pub(crate) fn build_region_entries(
     region_meta: &indexmap::IndexMap<RegionId, RegionMetaConfig>,
     sorted_feeds: &[&FeedDataConfig],
-    curated: &[CuratedDataConfig],
     stations_by_region: &HashMap<RegionId, usize>,
     entity_registry: &mut EntityRegistry,
 ) -> Vec<AgencyRegionSummaryOut> {
@@ -251,7 +168,7 @@ pub(crate) fn build_region_entries(
             country: meta.country.clone(),
             order: meta.order,
             feed_count: sorted_feeds.iter().filter(|f| &f.region == reg_id).count(),
-            curated_count: curated.iter().filter(|c| &c.region == reg_id).count(),
+            curated_count: 0,
             station_count: stations_by_region.get(reg_id).copied().unwrap_or(0),
         })
         .collect();

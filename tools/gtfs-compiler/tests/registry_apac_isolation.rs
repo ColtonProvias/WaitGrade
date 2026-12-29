@@ -25,7 +25,6 @@ fn make_test_feed_cfg(
     name: &str,
     region: RegionId,
     default_city: &str,
-    default_locode: &str,
 ) -> FeedDataConfig {
     FeedDataConfig {
         id: id.to_string(),
@@ -36,7 +35,6 @@ fn make_test_feed_cfg(
         mode: ModeCode::Metro,
         region,
         default_city: default_city.to_string(),
-        default_locode: default_locode.to_string(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: true,
@@ -61,18 +59,18 @@ fn make_test_feed_cfg(
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: format!("Data provided by {name}."),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig::default(),
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -277,11 +275,10 @@ fn apac_cjk_homophones_and_multi_operator_complex_preserve_distinct_ids() {
         city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![
-            make_test_feed_cfg("jr-east", "JR East", japan.clone(), "Tokyo", "JPTYO"),
-            make_test_feed_cfg("odakyu", "Odakyu", japan, "Tokyo", "JPTYO"),
+            make_test_feed_cfg("jr-east", "JR East", japan.clone(), "Tokyo"),
+            make_test_feed_cfg("odakyu", "Odakyu", japan, "Tokyo"),
         ],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     };

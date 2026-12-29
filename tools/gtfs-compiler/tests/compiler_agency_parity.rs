@@ -46,7 +46,6 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         mode,
         region: RegionId::parse("bay-area").unwrap(),
         default_city: "San Francisco, CA".to_string(),
-        default_locode: "USSFO".to_string(),
         tz_offset_min: -480,
         code_prefix: Some(prefix.to_string()),
         rail_only: true,
@@ -71,11 +70,12 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: format!("Data provided by {name}."),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
@@ -86,7 +86,6 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     };
 
     // Metro: Grade A (every 4m 05:00-24:00 in both directions, Urban < 20km)
@@ -320,7 +319,6 @@ fn shared_hub_does_not_pollute_commuter_agency_grade_distribution() {
             station_overrides: None,
             featured_trips: Vec::new(),
         }],
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     };
@@ -428,7 +426,6 @@ fn multi_feed_agency_emits_single_merged_report_and_aliases() {
         mode,
         region: RegionId::parse("los-angeles").unwrap(),
         default_city: "Los Angeles, CA".to_string(),
-        default_locode: "USLAX".to_string(),
         tz_offset_min: -480,
         code_prefix: None,
         rail_only: mode != ModeCode::Brt,
@@ -453,11 +450,12 @@ fn multi_feed_agency_emits_single_merged_report_and_aliases() {
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: format!("Data provided by {name}."),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
@@ -468,7 +466,6 @@ fn multi_feed_agency_emits_single_merged_report_and_aliases() {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     };
 
     let make_trips = || {
@@ -660,7 +657,6 @@ fn multi_feed_agency_emits_single_merged_report_and_aliases() {
             make_la_feed("lametro-rail", "LA Metro Rail", ModeCode::Metro),
         ],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
     };
 

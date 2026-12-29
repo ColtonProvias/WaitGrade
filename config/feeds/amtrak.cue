@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "amtrak": {
-	"id":                    "amtrak"
-	"agency":                    "amtrak"
-	"file":                  "amtrak.zip"
+	"agency":                "amtrak"
 	"url":                   "https://content.amtrak.com/content/gtfs/GTFS.zip"
 	"name":                  "Amtrak"
 	"mode":                  "RAIL"
 	"region":                "national"
 	"defaultCity":           "United States"
-	"defaultLocode":         "USAMR"
 	"tzOffsetMin":           -300
 	"codePrefix":            ""
 	"railOnly":              true
@@ -34,9 +31,7 @@ feeds: "amtrak": {
 			},
 		]
 	}
-	"websiteUrl":  "https://www.amtrak.com/"
-	"termsUrl":    "https://www.amtrak.com/terms-of-use.html"
-	"licenseName": "Amtrak GTFS Schedule Feed"
+	"websiteUrl": "https://www.amtrak.com/"
 	"license": {
 		"name": "Amtrak GTFS Schedule Feed"
 		"url":  "https://www.amtrak.com/terms-of-use.html"

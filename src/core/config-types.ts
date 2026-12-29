@@ -2,7 +2,6 @@ import type {
   ModeCode,
   RegionId,
   ServiceTierDefinition,
-  StationServiceLine,
   TransferKind,
 } from './types.js';
 
@@ -126,7 +125,6 @@ export interface FeedDataConfig {
   mode: ModeCode;
   region: RegionId;
   defaultCity: string;
-  defaultLocode: string;
   tzOffsetMin: number;
   codePrefix?: string;
   railOnly: boolean;
@@ -149,11 +147,8 @@ export interface FeedDataConfig {
   stripNameSuffixes?: string[];
   branding?: FeedBrandingConfig;
   websiteUrl?: string;
-  termsUrl: string;
-  licenseName: string;
   attributionText: string;
   license: FeedLicense;
-  attribution?: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
   feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented';
@@ -161,7 +156,6 @@ export interface FeedDataConfig {
   routeTiers?: RouteTierConfig[];
   /** Optional per-stop city overrides keyed by GTFS `stop_id` or `name:<exact stop_name>`. */
   stopCities?: Record<string, string>;
-  stopLocodes?: Record<string, string>;
 }
 
 /** Per-stop metadata overrides for single-feed stations inside a region config. */
@@ -204,106 +198,6 @@ export interface RegionDataConfig {
   featuredTrips: FeaturedTripConfig[];
 }
 
-/** Piecewise or explicit departure timetable definition in curated corridors. */
-export interface PiecewiseDepSpec {
-  startHm?: [number, number];
-  endHm?: [number, number];
-  blocks?: Array<[number, number]>;
-  explicitMin?: number[];
-}
-
-/** Curated destination row compiled into a curated station hub. */
-export interface CuratedDestinationSpec {
-  destCode?: string;
-  destSlug: string;
-  destName: string;
-  distanceKm: number;
-  tFastMin: number;
-  mode: ModeCode;
-  operator: string;
-  operatorSlug: string;
-  routeLabel: string;
-  note?: string;
-  isPartWeek?: boolean;
-  wdDeps: PiecewiseDepSpec;
-  wkDeps: PiecewiseDepSpec;
-  dirWdDeps?: PiecewiseDepSpec;
-}
-
-/** Curated station referencing an evaluated curated multi-tier corridor. */
-export interface CuratedStationTripRef {
-  destCode: string;
-  destName: string;
-  distanceKm: number;
-  tFastMin: number;
-  mode: ModeCode;
-  operator: string;
-  operatorSlug: string;
-  routeLabel: string;
-  note?: string;
-}
-
-/** Declarative curated station hub entry (e.g. Tokaido Shinkansen hubs). */
-export interface CuratedStationConfig {
-  code: string;
-  name: string;
-  shortName?: string;
-  city: string;
-  subtitle?: string;
-  region: RegionId;
-  aliases?: string[];
-  isFeatured: boolean;
-  weekdayTrips: number;
-  sampleDates: Record<string, string>;
-  services: Array<{slug: string; name: string; mode: ModeCode}>;
-  serviceLines?: StationServiceLine[];
-  destinations: CuratedDestinationSpec[];
-  tripRefs?: CuratedStationTripRef[];
-}
-
-/** Selectable service/fare tier inside a declarative curated trip corridor. */
-export interface CuratedTripTierSpec {
-  slug: string;
-  name: string;
-  tagline: string;
-  durMin: number;
-  wdDeps: PiecewiseDepSpec;
-  wkDeps: PiecewiseDepSpec;
-}
-
-/** Declarative curated corridor entry with multi-tier timetables. */
-export interface CuratedTripConfig {
-  originCode: string;
-  destCode: string;
-  distanceKm: number;
-  distanceSource: string;
-  operators: string[];
-  modes: ModeCode[];
-  region: RegionId;
-  dates: {weekday: string; saturday: string; sunday: string};
-  source: string;
-  tiers: CuratedTripTierSpec[];
-  comparisons?: Array<[string, string]>;
-}
-
-/** Curated data bundle exported from CUE config. */
-export interface CuratedDataConfig {
-  id: string;
-  datasetName: string;
-  agencyName: string;
-  operatorGroup?: string;
-  websiteUrl?: string;
-  sourceKind: 'curated-estimate';
-  timetableEdition: string;
-  sourceUrl: string;
-  scopeNote: string;
-  disclaimer: string;
-  coverage: CoverageSummaryConfig;
-  region: RegionId;
-  stations?: CuratedStationConfig[];
-  trips?: CuratedTripConfig[];
-}
-
 /** Walkable or complex cross-feed transfer override exported from CUE config. */
 export interface TransferOverrideConfig {
   fromFeed: string;
@@ -327,7 +221,6 @@ export interface LoadedDataConfig {
   agencies?: AgencyDataConfig[];
   feeds: FeedDataConfig[];
   regions: RegionDataConfig[];
-  curated: CuratedDataConfig[];
   transfers?: TransferOverrideConfig[];
 }
 

@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "exo-trains": {
-	"id":                    "exo-trains"
-	"agency":                    "exo-trains"
-	"file":                  "exo-trains.zip"
+	"agency":                "exo-trains"
 	"url":                   "https://files.mobilitydatabase.org/mdb-748/latest.zip"
 	"name":                  "exo Trains"
 	"mode":                  "RAIL"
 	"region":                "montreal"
 	"defaultCity":           "Montreal, QC"
-	"defaultLocode":         "CAMTR"
 	"tzOffsetMin":           -300
 	"codePrefix":            "EX"
 	"railOnly":              true
@@ -17,8 +14,6 @@ feeds: "exo-trains": {
 	"defaultAllowTransfers": false
 	"mergeDirectionalStops": true
 	"websiteUrl":            "https://exo.quebec/en"
-	"termsUrl":              "https://exo.quebec/en/about/open-data"
-	"licenseName":           "exo Open Data Licence (CC BY 4.0)"
 	"license": {
 		"name": "exo Open Data Licence (CC BY 4.0)"
 		"url":  "https://exo.quebec/en/about/open-data"

@@ -1,23 +1,18 @@
 package feeds
 
 feeds: "vre": {
-	"id":                    "vre"
-	"agency":                    "vre"
-	"file":                  "vre.zip"
+	"agency":                "vre"
 	"url":                   "https://gtfs.vre.org/containercdngtfsupload/google_transit.zip"
 	"name":                  "VRE"
 	"mode":                  "RAIL"
 	"region":                "dc-baltimore"
 	"defaultCity":           "Washington, DC"
-	"defaultLocode":         "USWAS"
 	"tzOffsetMin":           -300
 	"codePrefix":            "VR"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.vre.org/"
-	"termsUrl":              "https://www.vre.org/about/gtfs/"
-	"licenseName":           "VRE Public GTFS Schedule Data"
 	"license": {
 		"name": "VRE Public GTFS Schedule Data"
 		"url":  "https://www.vre.org/about/gtfs/"

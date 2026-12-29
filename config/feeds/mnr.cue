@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "mnr": {
-	"id":                    "mnr"
-	"agency":                    "mta"
-	"file":                  "mnr.zip"
+	"agency":                "mta"
 	"url":                   "https://rrgtfsfeeds.s3.amazonaws.com/gtfsmnr.zip"
 	"name":                  "Metro-North"
 	"mode":                  "RAIL"
 	"region":                "nyc"
 	"defaultCity":           "New York, NY"
-	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "MN"
 	"railOnly":              true
@@ -19,9 +16,7 @@ feeds: "mnr": {
 		"preferLongName": true
 		"defaultColor":   "#D6002E"
 	}
-	"websiteUrl":    "https://www.mta.info/agency/metro-north-railroad"
-	"termsUrl":      "https://www.mta.info/developers/terms-and-conditions"
-	"licenseName":   "MTA Data Feeds Terms and Conditions"
+	"websiteUrl": "https://www.mta.info/agency/metro-north-railroad"
 	"license": {
 		"name": "MTA Data Feeds Terms and Conditions"
 		"url":  "https://www.mta.info/developers/terms-and-conditions"

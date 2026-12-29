@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "gg-ferry": {
-	"id":                    "gg-ferry"
-	"agency":                    "gg-ferry"
-	"file":                  "gg-ferry.zip"
+	"agency":                "gg-ferry"
 	"url":                   "https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip"
 	"name":                  "Golden Gate Ferry"
 	"mode":                  "FERRY"
 	"region":                "bay-area"
 	"defaultCity":           "San Francisco, CA"
-	"defaultLocode":         "USSFO"
 	"tzOffsetMin":           -480
 	"codePrefix":            "GF"
 	"railOnly":              true
@@ -17,8 +14,6 @@ feeds: "gg-ferry": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.goldengate.org/ferry/"
-	"termsUrl":              "https://www.goldengate.org/terms-of-use/"
-	"licenseName":           "Golden Gate Transit Open Data"
 	"license": {
 		"name": "Golden Gate Transit Open Data"
 		"url":  "https://www.goldengate.org/terms-of-use/"

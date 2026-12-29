@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "muni": {
-	"id":            "muni"
-	"agency":            "muni"
-	"file":          "muni.zip"
-	"url":           "https://data.sf.gov/download/dni7-qpv3/application%2Fzip"
-	"name":          "Muni Metro"
-	"mode":          "LRT"
-	"region":        "bay-area"
-	"defaultCity":   "San Francisco, CA"
-	"defaultLocode": "USSFO"
-	"tzOffsetMin":   -480
-	"codePrefix":    "MN"
-	"railOnly":      true
+	"agency":      "muni"
+	"url":         "https://data.sf.gov/download/dni7-qpv3/application%2Fzip"
+	"name":        "Muni Metro"
+	"mode":        "LRT"
+	"region":      "bay-area"
+	"defaultCity": "San Francisco, CA"
+	"tzOffsetMin": -480
+	"codePrefix":  "MN"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -36,9 +33,7 @@ feeds: "muni": {
 	"branding": {
 		"titleCaseLongName": true
 	}
-	"websiteUrl":  "https://www.sfmta.com/muni-transit"
-	"termsUrl":    "https://www.sfmta.com/reports/gtfs-transit-data"
-	"licenseName": "SFMTA Transit Data License Agreement"
+	"websiteUrl": "https://www.sfmta.com/muni-transit"
 	"license": {
 		"name": "SFMTA Transit Data License Agreement"
 		"url":  "https://www.sfmta.com/reports/gtfs-transit-data"

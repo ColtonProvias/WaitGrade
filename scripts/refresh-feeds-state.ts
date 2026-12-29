@@ -66,7 +66,6 @@ export function computeFeedConfigSha256(
     mode: feed.mode,
     region: feed.region,
     defaultCity: feed.defaultCity,
-    defaultLocode: feed.defaultLocode,
     tzOffsetMin: feed.tzOffsetMin,
     codePrefix: feed.codePrefix,
     railOnly: feed.railOnly,
@@ -91,7 +90,6 @@ export function computeFeedConfigSha256(
     branding: feed.branding,
     routeTiers: feed.routeTiers,
     stopCities: feed.stopCities,
-    stopLocodes: feed.stopLocodes,
   };
   return sha256Hex(JSON.stringify(canonicalizeForHash(relevant)));
 }

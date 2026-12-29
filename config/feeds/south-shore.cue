@@ -1,23 +1,18 @@
 package feeds
 
 feeds: "south-shore": {
-	"id":                    "south-shore"
-	"agency":                    "south-shore"
-	"file":                  "south-shore.zip"
+	"agency":                "south-shore"
 	"url":                   "https://www.mysouthshoreline.com/google/google_transit.zip"
 	"name":                  "South Shore Line"
 	"mode":                  "RAIL"
 	"region":                "chicago"
 	"defaultCity":           "Chicago, IL"
-	"defaultLocode":         "USCHI"
 	"tzOffsetMin":           -360
 	"codePrefix":            "SS"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.mysouthshoreline.com/"
-	"termsUrl":              "https://www.mysouthshoreline.com/about-us/"
-	"licenseName":           "NICTD South Shore Line GTFS Schedule Feed"
 	"license": {
 		"name": "NICTD South Shore Line GTFS Schedule Feed"
 		"url":  "https://www.mysouthshoreline.com/about-us/"

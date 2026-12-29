@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "sf-bay-ferry": {
-	"id":                    "sf-bay-ferry"
-	"agency":                    "sf-bay-ferry"
-	"file":                  "sf-bay-ferry.zip"
+	"agency":                "sf-bay-ferry"
 	"url":                   "https://gtfs.sanfranciscobayferry.com/gtfs.zip"
 	"name":                  "SF Bay Ferry"
 	"mode":                  "FERRY"
 	"region":                "bay-area"
 	"defaultCity":           "San Francisco, CA"
-	"defaultLocode":         "USSFO"
 	"tzOffsetMin":           -480
 	"codePrefix":            "BF"
 	"railOnly":              true
@@ -17,8 +14,6 @@ feeds: "sf-bay-ferry": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://sanfranciscobayferry.com/"
-	"termsUrl":              "https://sanfranciscobayferry.com/terms-of-use/"
-	"licenseName":           "SF Bay Ferry Open GTFS Schedule Data"
 	"license": {
 		"name": "SF Bay Ferry Open GTFS Schedule Data"
 		"url":  "https://sanfranciscobayferry.com/terms-of-use/"

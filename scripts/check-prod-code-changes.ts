@@ -22,13 +22,13 @@ const PROD_INCLUDED_PREFIXES = [
   'public/',
   'crates/',
   'schemas/',
-  'config/',
   'cue.mod/',
   'scripts/lib/',
 ];
 const PROD_INCLUDED_FILES = new Set([
   'astro.config.mjs',
   'cloudflare.config.ts',
+  'config/config.cue',
   'package.json',
   'package-lock.json',
   'tsconfig.json',

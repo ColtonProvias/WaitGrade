@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "lametro-rail": {
-	"id":                    "lametro-rail"
-	"agency":                    "la-metro"
-	"file":                  "lametro-rail.zip"
+	"agency":                "la-metro"
 	"url":                   "https://gitlab.com/LACMTA/gtfs_rail/raw/master/gtfs_rail.zip"
 	"name":                  "LA Metro Rail"
 	"mode":                  "LRT"
 	"region":                "los-angeles"
 	"defaultCity":           "Los Angeles, CA"
-	"defaultLocode":         "USLAX"
 	"tzOffsetMin":           -480
 	"codePrefix":            "LA"
 	"railOnly":              true
@@ -17,8 +14,6 @@ feeds: "lametro-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.metro.net/"
-	"termsUrl":              "https://developer.metro.net/terms-of-use/"
-	"licenseName":           "LA Metro Open Data Agreement"
 	"license": {
 		"name": "LA Metro Open Data Agreement"
 		"url":  "https://developer.metro.net/terms-of-use/"

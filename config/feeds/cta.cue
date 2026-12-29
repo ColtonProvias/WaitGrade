@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "cta": {
-	"id":            "cta"
-	"agency":            "cta"
-	"file":          "cta.zip"
-	"url":           "https://www.transitchicago.com/downloads/sch_data/google_transit.zip"
-	"name":          "CTA 'L'"
-	"mode":          "METRO"
-	"region":        "chicago"
-	"defaultCity":   "Chicago, IL"
-	"defaultLocode": "USCHI"
-	"tzOffsetMin":   -360
-	"codePrefix":    "CT"
-	"railOnly":      true
+	"agency":      "cta"
+	"url":         "https://www.transitchicago.com/downloads/sch_data/google_transit.zip"
+	"name":        "CTA 'L'"
+	"mode":        "METRO"
+	"region":      "chicago"
+	"defaultCity": "Chicago, IL"
+	"tzOffsetMin": -360
+	"codePrefix":  "CT"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -22,9 +19,7 @@ feeds: "cta": {
 	"branding": {
 		"preferLongName": true
 	}
-	"websiteUrl":  "https://www.transitchicago.com/"
-	"termsUrl":    "https://www.transitchicago.com/developers/terms/"
-	"licenseName": "CTA Developer License Agreement and Terms of Use"
+	"websiteUrl": "https://www.transitchicago.com/"
 	"license": {
 		"name": "CTA Developer License Agreement and Terms of Use"
 		"url":  "https://www.transitchicago.com/developers/terms/"

@@ -33,7 +33,6 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
             mode: ModeCode::Rail,
             region: RegionId::parse("toronto").unwrap(),
             default_city: "Toronto, ON".to_string(),
-            default_locode: "CATOR".to_string(),
             tz_offset_min: -300,
             code_prefix: None,
             rail_only: true,
@@ -58,18 +57,18 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
             strip_name_suffixes: None,
             branding: None,
             website_url: None,
-            terms_url: "https://example.com/terms".to_string(),
-            license_name: "CC0".to_string(),
             attribution_text: "Test".to_string(),
-            license: None,
-            attribution: None,
+            license: gtfs_compiler::config::FeedLicense {
+                name: "Open Data".to_string(),
+                url: "https://example.org/terms".to_string(),
+                spdx: None,
+            },
             required_disclaimer: None,
             host_provider: None,
             feed_kind: "gtfs".to_string(),
             coverage: CoverageSummaryConfig::default(),
             route_tiers: None,
             stop_cities: None,
-            stop_locodes: None,
         })
         .collect();
     LoadedDataConfig {
@@ -80,7 +79,6 @@ fn minimal_config(feed_ids: &[&str]) -> LoadedDataConfig {
         country_fallback_cities: Vec::new(),
         feeds,
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     }

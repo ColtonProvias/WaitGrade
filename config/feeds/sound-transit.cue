@@ -1,26 +1,21 @@
 package feeds
 
 feeds: "sound-transit": {
-	"id":            "sound-transit"
-	"agency":            "sound-transit"
-	"file":          "sound-transit.zip"
-	"url":           "https://feeds.soundtransit.org/schedule.zip"
-	"name":          "Sound Transit"
-	"mode":          "LRT"
-	"region":        "seattle"
-	"defaultCity":   "Seattle, WA"
-	"defaultLocode": "USSEA"
-	"tzOffsetMin":   -480
-	"codePrefix":    "ST"
-	"railOnly":      true
+	"agency":      "sound-transit"
+	"url":         "https://feeds.soundtransit.org/schedule.zip"
+	"name":        "Sound Transit"
+	"mode":        "LRT"
+	"region":      "seattle"
+	"defaultCity": "Seattle, WA"
+	"tzOffsetMin": -480
+	"codePrefix":  "ST"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.soundtransit.org/"
-	"termsUrl":              "https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/otd-terms-of-use"
-	"licenseName":           "Sound Transit OTD Terms of Use"
 	"license": {
 		"name": "Sound Transit OTD Terms of Use"
 		"url":  "https://www.soundtransit.org/help-contacts/business-information/open-transit-data-otd/otd-terms-of-use"

@@ -133,7 +133,6 @@ fn frequent_bus_opposite_side_pairing_golden_snapshot() {
         mode: ModeCode::Bus,
         region: RegionId::parse("northeast").expect("region"),
         default_city: "Metro".into(),
-        default_locode: "USMET".into(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: false,
@@ -162,11 +161,12 @@ fn frequent_bus_opposite_side_pairing_golden_snapshot() {
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".into(),
-        license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs".into(),
@@ -177,7 +177,6 @@ fn frequent_bus_opposite_side_pairing_golden_snapshot() {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     };
     let filter = RouteFilter::from_feed_config(&cfg);
     let mut feed =

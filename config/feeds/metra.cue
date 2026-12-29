@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "metra": {
-	"id":                    "metra"
-	"agency":                    "metra"
-	"file":                  "metra.zip"
+	"agency":                "metra"
 	"url":                   "https://schedules.metrarail.com/gtfs/schedule.zip"
 	"name":                  "Metra"
 	"mode":                  "RAIL"
 	"region":                "chicago"
 	"defaultCity":           "Chicago, IL"
-	"defaultLocode":         "USCHI"
 	"tzOffsetMin":           -360
 	"codePrefix":            "MT"
 	"railOnly":              true
@@ -18,9 +15,7 @@ feeds: "metra": {
 	"branding": {
 		"defaultColor": "#00539B"
 	}
-	"websiteUrl":  "https://metra.com/"
-	"termsUrl":    "https://metra.com/gtfs-realtime-api-key-request-license-agreement"
-	"licenseName": "Metra Developer License Agreement"
+	"websiteUrl": "https://metra.com/"
 	"license": {
 		"name": "Metra Developer License Agreement"
 		"url":  "https://metra.com/gtfs-realtime-api-key-request-license-agreement"

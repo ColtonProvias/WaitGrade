@@ -1,23 +1,18 @@
 package feeds
 
 feeds: "ctrail-hartford": {
-	"id":                    "ctrail-hartford"
-	"agency":                    "ctrail-hartford"
-	"file":                  "ctrail-hartford.zip"
+	"agency":                "ctrail-hartford"
 	"url":                   "https://ctrides.com/hlgtfs.zip"
 	"name":                  "CTrail Hartford Line"
 	"mode":                  "RAIL"
 	"region":                "nyc"
 	"defaultCity":           "New Haven, CT"
-	"defaultLocode":         "USNHV"
 	"tzOffsetMin":           -300
 	"codePrefix":            "CH"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.hartfordline.com/"
-	"termsUrl":              "https://ctrides.com/developer-resources/"
-	"licenseName":           "CTDOT Open Transit Data"
 	"license": {
 		"name": "CTDOT Open Transit Data"
 		"url":  "https://ctrides.com/developer-resources/"

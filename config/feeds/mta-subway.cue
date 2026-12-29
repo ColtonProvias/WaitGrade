@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "mta-subway": {
-	"id":                    "mta-subway"
-	"agency":                    "mta"
-	"file":                  "mta-subway.zip"
+	"agency":                "mta"
 	"url":                   "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip"
 	"name":                  "NYC Subway"
 	"mode":                  "METRO"
 	"region":                "nyc"
 	"defaultCity":           "New York, NY"
-	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "NY"
 	"railOnly":              true
@@ -77,9 +74,7 @@ feeds: "mta-subway": {
 			},
 		]
 	}
-	"websiteUrl":    "https://www.mta.info/agency/new-york-city-transit"
-	"termsUrl":      "https://www.mta.info/developers/terms-and-conditions"
-	"licenseName":   "MTA Data Feeds Terms and Conditions"
+	"websiteUrl": "https://www.mta.info/agency/new-york-city-transit"
 	"license": {
 		"name": "MTA Data Feeds Terms and Conditions"
 		"url":  "https://www.mta.info/developers/terms-and-conditions"

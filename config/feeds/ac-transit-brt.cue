@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "ac-transit-brt": {
-	"id":            "ac-transit-brt"
-	"agency":            "ac-transit-brt"
-	"file":          "ac-transit-brt.zip"
-	"url":           "https://files.mobilitydatabase.org/mdb-2455/latest.zip"
-	"name":          "AC Transit Tempo"
-	"mode":          "BRT"
-	"region":        "bay-area"
-	"defaultCity":   "Oakland, CA"
-	"defaultLocode": "USOAK"
-	"tzOffsetMin":   -480
-	"codePrefix":    "TP"
-	"railOnly":      true
+	"agency":      "ac-transit-brt"
+	"url":         "https://files.mobilitydatabase.org/mdb-2455/latest.zip"
+	"name":        "AC Transit Tempo"
+	"mode":        "BRT"
+	"region":      "bay-area"
+	"defaultCity": "Oakland, CA"
+	"tzOffsetMin": -480
+	"codePrefix":  "TP"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -26,8 +23,6 @@ feeds: "ac-transit-brt": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.actransit.org/tempo"
-	"termsUrl":              "https://www.actransit.org/terms-of-use"
-	"licenseName":           "AC Transit Open GTFS Schedule Data"
 	"license": {
 		"name": "AC Transit Open GTFS Schedule Data"
 		"url":  "https://www.actransit.org/terms-of-use"

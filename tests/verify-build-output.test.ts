@@ -12,7 +12,6 @@ const tempDirs: string[] = [];
 
 const SAMPLE_CFG: ExportedCueConfig = {
   feeds: [{id: 'caltrain'}],
-  curated: [{id: 'bench-line'}],
   regionMeta: {'bay-area': {}},
 };
 

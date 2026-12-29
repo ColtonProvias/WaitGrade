@@ -39,7 +39,7 @@ fn make_feed_cfg(
     mode: ModeCode,
     region: &str,
     city: &str,
-    locode: &str,
+    _locode: &str,
 ) -> FeedDataConfig {
     let mode_str = match mode {
         ModeCode::Hsr => "HSR",
@@ -55,7 +55,6 @@ fn make_feed_cfg(
         "mode": mode_str,
         "region": region,
         "defaultCity": city,
-        "defaultLocode": locode,
         "tzOffsetMin": 60,
         "railOnly": mode != ModeCode::Bus,
         "autoIndexRail": true,
@@ -63,8 +62,8 @@ fn make_feed_cfg(
         "defaultServiceClass": "regional",
         "agencyName": name,
         "agencyUrl": "https://example.org",
-        "termsUrl": "https://example.org/terms",
-        "licenseName": "CC BY 4.0",
+        "license": { "name": "Open Data", "url": "https://example.org/terms" },
+
         "attributionText": format!("Data provided by {name}."),
         "feedKind": "gtfs-static-regular",
         "coverage": {"includedSummary": "", "excludedSummary": ""}
@@ -202,7 +201,6 @@ fn base_config(
                 featured_trips: vec![],
             },
         ],
-        curated: vec![],
         transfers: vec![],
         agencies: Vec::new(),
     }

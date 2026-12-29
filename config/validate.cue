@@ -4,7 +4,6 @@ import (
 	"list"
 	"strings"
 	"waitgrade.org/waitgrade/config/agencies"
-	"waitgrade.org/waitgrade/config/curated"
 	"waitgrade.org/waitgrade/config/feeds"
 	"waitgrade.org/waitgrade/config/regions"
 	"waitgrade.org/waitgrade/config/schema"
@@ -41,14 +40,11 @@ _regionOrderUnique: {
 allAgencies: [string]~(ID,_): schema.#AgencyConfig & {id: ID}
 allAgencies: agencies.agencies
 
-allFeeds: [string]~(ID,_): schema.#FeedConfig & {id: ID}
+allFeeds: [string & =~"^[a-z0-9-]+$"]: schema.#FeedConfig
 allFeeds: feeds.feeds
 
 allRegions: [schema.#RegionId]~(R,_): schema.#RegionConfig & {region: R}
 allRegions: regions.regions
-
-allCurated: [string]: schema.#CuratedConfig
-allCurated: curated.curated
 
 allTransfers: [...schema.#TransferOverride]
 allTransfers: transfers.transfers
@@ -59,23 +55,16 @@ _validFeedIds: {
 	}
 }
 
-// Unique station codes across all regional crosswalks and curated stations
+// Unique station codes across all regional crosswalks
 _stationOwners: {
 	for rKey, reg in allRegions {
 		for idx, cw in reg.crosswalks {
 			(cw.code): "region:\(rKey):\(idx)"
 		}
 	}
-	for cKey, cur in allCurated {
-		if cur.stations != _|_ {
-			for idx, st in cur.stations {
-				(st.code): "curated:\(cKey):\(idx)"
-			}
-		}
-	}
 }
 
-// Unique lowercase station aliases across all crosswalks and curated stations
+// Unique lowercase station aliases across all crosswalks
 _aliasOwners: {
 	for _, reg in allRegions {
 		for _, cw in reg.crosswalks {
@@ -86,20 +75,9 @@ _aliasOwners: {
 			}
 		}
 	}
-	for _, cur in allCurated {
-		if cur.stations != _|_ {
-			for _, st in cur.stations {
-				if st.aliases != _|_ {
-					for al in st.aliases {
-						(strings.ToLower(al)): st.code
-					}
-				}
-			}
-		}
-	}
 }
 
-// No duplicate (origin, dest) pairs across regional or curated featured trips
+// No duplicate (origin, dest) pairs across regional featured trips
 _featuredTripOwners: {
 	for rKey, reg in allRegions {
 		for idx, ft in reg.featuredTrips {
@@ -112,13 +90,6 @@ _featuredTripOwners: {
 				if (ft.dest & string) == _|_ {k: "\(ft.dest.feed):\(ft.dest.stop)"}
 			}
 			"\(_o.k)__\(_d.k)": "region:\(rKey):\(idx)"
-		}
-	}
-	for cKey, cur in allCurated {
-		if cur.trips != _|_ {
-			for idx, tr in cur.trips {
-				"\(tr.originCode)__\(tr.destCode)": "curated:\(cKey):\(idx)"
-			}
 		}
 	}
 }
@@ -210,33 +181,6 @@ _foreignKeyChecks: {
 			}
 		}
 	}
-	for cKey, cur in allCurated {
-		"cur_region:\(cKey)": true & _validRegionIds[cur.region]
-		if cur.stations != _|_ {
-			for sIdx, st in cur.stations {
-				"cur_st_region:\(cKey):\(sIdx)": true & _validRegionIds[st.region]
-				if st.tripRefs != _|_ {
-					for rIdx, tr in st.tripRefs {
-						"cur_ref:\(cKey):\(sIdx):\(rIdx)": string & _stationOwners[tr.destCode]
-					}
-				}
-			}
-		}
-		if cur.trips != _|_ {
-			for tIdx, tr in cur.trips {
-				"cur_trip_region:\(cKey):\(tIdx)":   true & _validRegionIds[tr.region]
-				"cur_trip_distinct:\(cKey):\(tIdx)": true & (tr.originCode != tr.destCode)
-				"cur_trip_o:\(cKey):\(tIdx)":        string & _stationOwners[tr.originCode]
-				"cur_trip_d:\(cKey):\(tIdx)":        string & _stationOwners[tr.destCode]
-				if tr.comparisons != _|_ {
-					for cIdx, comp in tr.comparisons {
-						"cur_comp_o:\(cKey):\(tIdx):\(cIdx)": string & _stationOwners[comp[0]]
-						"cur_comp_d:\(cKey):\(tIdx):\(cIdx)": string & _stationOwners[comp[1]]
-					}
-				}
-			}
-		}
-	}
 	for tIdx, tr in allTransfers {
 		"xfer_from:\(tIdx)": true & _validFeedIds[tr.fromFeed]
 		"xfer_to:\(tIdx)":   true & _validFeedIds[tr.toFeed]
@@ -248,30 +192,6 @@ _foreignKeyChecks: {
 		if allFeeds[tr.toFeed] != _|_ && allFeeds[tr.toFeed].stopMerges != _|_ {
 			for mIdx, sm in allFeeds[tr.toFeed].stopMerges {
 				"xfer_to_not_alias:\(tIdx):\(mIdx)": false & list.Contains(sm.aliases, tr.toStopId)
-			}
-		}
-	}
-}
-
-// Curated destination/tripRef/serviceLine operatorSlug must reference one of the station's services[].slug
-_curatedOperatorChecks: {
-	for cKey, cur in allCurated {
-		if cur.stations != _|_ {
-			for sIdx, st in cur.stations {
-				let _svcSlugs = [for sv in st.services {sv.slug}]
-				for dIdx, dest in st.destinations {
-					"cur_dest_op:\(cKey):\(sIdx):\(dIdx)": true & list.Contains(_svcSlugs, dest.operatorSlug)
-				}
-				if st.tripRefs != _|_ {
-					for rIdx, tr in st.tripRefs {
-						"cur_ref_op:\(cKey):\(sIdx):\(rIdx)": true & list.Contains(_svcSlugs, tr.operatorSlug)
-					}
-				}
-				if st.serviceLines != _|_ {
-					for lIdx, sl in st.serviceLines {
-						"cur_line_op:\(cKey):\(sIdx):\(lIdx)": true & list.Contains(_svcSlugs, sl.operatorSlug)
-					}
-				}
 			}
 		}
 	}

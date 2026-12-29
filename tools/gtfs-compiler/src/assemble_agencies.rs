@@ -10,8 +10,8 @@ mod directory;
 
 pub(crate) use self::directory::FeedRouteSummaryOut;
 use self::directory::{
-    build_curated_entries, build_region_entries, mode_order_rank, AgenciesDirectoryOut,
-    AgenciesTotalsOut, AgencyDirectoryEntryOut, PROJECT_DISCLAIMER_TEXT,
+    build_region_entries, mode_order_rank, AgenciesDirectoryOut, AgenciesTotalsOut,
+    AgencyDirectoryEntryOut, PROJECT_DISCLAIMER_TEXT,
 };
 
 use rayon::prelude::*;
@@ -564,11 +564,11 @@ pub(crate) fn build_agency_outputs(
                 .clone()
                 .or_else(|| agency_cfg.map(|a| a.website_url.clone())),
             agency_url: agency_cfg.map(|a| a.agency_url.clone()).unwrap_or_default(),
-            terms_url: f_cfg.terms_url.clone(),
-            license_name: f_cfg.license_name.clone(),
+            terms_url: f_cfg.license.url.clone(),
+            license_name: f_cfg.license.name.clone(),
             attribution_text: f_cfg.attribution_text.clone(),
-            license: f_cfg.license.clone(),
-            attribution: f_cfg.attribution.clone(),
+            license: Some(f_cfg.license.clone()),
+            attribution: Some(f_cfg.attribution_text.clone()),
             required_disclaimer: f_cfg.required_disclaimer.clone(),
             source_url: f_cfg.url.clone(),
             host_provider: f_cfg.host_provider.clone(),
@@ -595,11 +595,10 @@ pub(crate) fn build_agency_outputs(
         });
     }
 
-    let agencies_curated = build_curated_entries(&config.curated, registry, entity_registry);
+    let agencies_curated = Vec::new();
     let agencies_regions = build_region_entries(
         &config.region_meta,
         sorted_feeds,
-        &config.curated,
         stations_by_region,
         entity_registry,
     );
@@ -615,7 +614,7 @@ pub(crate) fn build_agency_outputs(
         totals: AgenciesTotalsOut {
             metro_count,
             feed_count: agencies_feeds.len(),
-            curated_count: agencies_curated.len(),
+            curated_count: 0,
             station_count: registry.len(),
         },
         regions: agencies_regions,

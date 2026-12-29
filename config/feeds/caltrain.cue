@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "caltrain": {
-	"id":                    "caltrain"
-	"agency":                    "caltrain"
-	"file":                  "caltrain.zip"
+	"agency":                "caltrain"
 	"url":                   "https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip"
 	"name":                  "Caltrain"
 	"mode":                  "RAIL"
 	"region":                "bay-area"
 	"defaultCity":           "San Francisco, CA"
-	"defaultLocode":         "USSFO"
 	"tzOffsetMin":           -480
 	"codePrefix":            "CT"
 	"railOnly":              true
@@ -24,9 +21,7 @@ feeds: "caltrain": {
 		"defaultLongName":  "Mainline"
 		"defaultColor":     "#CE2029"
 	}
-	"websiteUrl":  "https://www.caltrain.com/"
-	"termsUrl":    "https://www.caltrain.com/developer-resources"
-	"licenseName": "Caltrain Developer License Agreement"
+	"websiteUrl": "https://www.caltrain.com/"
 	"license": {
 		"name": "Caltrain Developer License Agreement"
 		"url":  "https://www.caltrain.com/developer-resources"

@@ -1,5 +1,13 @@
 import {execFileSync} from 'node:child_process';
-import {cpSync, existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
@@ -23,7 +31,6 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(cfg.agencies).toHaveLength(46);
     expect(cfg.feeds.length).toBe(53);
     expect(cfg.regions.length).toBe(15);
-    expect(cfg.curated.length).toBe(0);
     expect(cfg.transfers?.length ?? 0).toBeGreaterThanOrEqual(8);
     expect(existsSync(join(REPO_ROOT, 'config', 'geo', 'places.tsv'))).toBe(
       false,
@@ -49,15 +56,12 @@ describe('CUE configuration validation & deterministic export', () => {
     );
     expect(cfg.feeds.find((f) => f.id === 'ch-sbb')).toMatchObject({
       defaultCity: 'Switzerland',
-      defaultLocode: 'CHXXX',
     });
     expect(cfg.feeds.find((f) => f.id === 'fr-sncf')).toMatchObject({
       defaultCity: 'France',
-      defaultLocode: 'FRXXX',
     });
     expect(cfg.feeds.find((f) => f.id === 'de-fernverkehr')).toMatchObject({
       defaultCity: 'Germany',
-      defaultLocode: 'DEXXX',
     });
     expect(existsSync(join(REPO_ROOT, 'config', 'schema', 'schema.cue'))).toBe(
       true,
@@ -118,8 +122,6 @@ describe('CUE configuration validation & deterministic export', () => {
       expect('riderAdvocacyUrl' in f).toBe(false);
       expect('riderAdvocacyLabel' in f).toBe(false);
 
-      expect(f.termsUrl).toMatch(/^https?:\/\//);
-      expect(f.licenseName.trim().length).toBeGreaterThan(0);
       expect(f.license.name.trim().length).toBeGreaterThan(0);
       expect(f.license.url).toMatch(/^https?:\/\//);
       expect(f.attributionText.trim().length).toBeGreaterThan(0);
@@ -216,20 +218,6 @@ describe('CUE configuration validation & deterministic export', () => {
     expect(allAliases.has('4036')).toBe(false);
     expect(allAliases.has('broadway')).toBe(false);
 
-    for (const cur of cfg.curated) {
-      expect(cur.id.trim().length).toBeGreaterThan(0);
-      expect(cur.datasetName.trim().length).toBeGreaterThan(0);
-      expect(cur.agencyName.trim().length).toBeGreaterThan(0);
-      expect(cur.sourceKind).toBe('curated-estimate');
-      expect(cur.timetableEdition.trim().length).toBeGreaterThan(0);
-      expect(cur.sourceUrl).toMatch(/^https?:\/\//);
-      expect(cur.scopeNote.trim().length).toBeGreaterThan(0);
-      expect(cur.disclaimer.trim().length).toBeGreaterThan(0);
-      expect(cur.coverage.includedSummary.trim().length).toBeGreaterThan(0);
-      expect(cur.coverage.excludedSummary.trim().length).toBeGreaterThan(0);
-      expect(typeof cur.coverage.excludesLocalBus).toBe('boolean');
-    }
-
     // Verify schema defaults railOnly = *true, autoIndexRail = *true, and excludesLocalBus = *true
     const tempRoot = mkdtempSync(join(tmpdir(), 'waitgrade-cue-defaults-'));
     try {
@@ -243,18 +231,13 @@ describe('CUE configuration validation & deterministic export', () => {
         join(tempRoot, 'config', 'feeds', 'default_probe.cue'),
         `package feeds
 feeds: "default-probe": {
-  id: "default-probe"
   agency: "bart"
-  file: "default-probe.zip"
   name: "Default Probe"
   mode: "RAIL"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
-  termsUrl: "https://example.org/probe/terms"
-  licenseName: "Open Data"
   license: { name: "Open Data", url: "https://example.org/probe/terms" }
   attributionText: "Data provided by Default Probe Transit."
   feedKind: "gtfs-static-regular"
@@ -293,7 +276,7 @@ feeds: "default-probe": {
   });
 
   it(
-    'rejects invalid enums, unknown feed FKs, duplicate stations/trips, defaultLocode mismatches, merged transfer IDs, self-trips, alias collisions, and bogus curated operators',
+    'rejects invalid enums, unknown feed FKs, duplicate stations/trips, merged transfer IDs, self-trips, and alias collisions',
     {timeout: 30_000},
     () => {
       expect(
@@ -307,7 +290,6 @@ feeds: bad: {
   mode: "ROCKET"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   railOnly: true
   defaultAllowTransfers: false
@@ -327,7 +309,6 @@ feeds: bad: {
   mode: "RAIL"
   region: "mars"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   railOnly: true
   defaultAllowTransfers: false
@@ -347,7 +328,6 @@ feeds: "bad-locode": {
   mode: "RAIL"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSJC"
   tzOffsetMin: -480
   defaultAllowTransfers: false
 }
@@ -456,57 +436,6 @@ transfers: [{
 
       expect(
         runCueVetNegative(
-          'config/curated/bad_op_slug.cue',
-          `package curated
-curated: "bad-curated": {
-  id: "bad-curated"
-  datasetName: "Bad Curated"
-  agencyName: "Bad Curated Rail"
-  sourceKind: "curated-estimate"
-  timetableEdition: "2026"
-  sourceUrl: "https://example.com"
-  scopeNote: "test"
-  disclaimer: "test"
-  coverage: {
-    includedSummary: "Test"
-    excludedSummary: "Other"
-  }
-  region: "japan"
-  stations: [{
-    code: "JPTYO-BAD"
-    name: "Bad Station"
-    city: "Tokyo, Japan"
-    region: "japan"
-    isFeatured: false
-    weekdayTrips: 10
-    sampleDates: {Curated: "2026"}
-    services: [{slug: "shinkansen", name: "Shinkansen", mode: "HSR"}]
-    bestByTier: {Urban: null, Regional: null, "Inter-City": null, "Long-Distance": null}
-    destinations: [{
-      destSlug: "jposa-sos"
-      destName: "Shin-Osaka"
-      distanceKm: 500
-      tier: "Inter-City"
-      durMin: 150
-      operator: "Bogus"
-      operatorSlug: "bogus-op"
-      mode: "HSR"
-      wdGrade: "A"
-      wdHEff: 10
-      weGrade: "A"
-      weHEff: 10
-      wdCount: 100
-      weCount: 100
-      isPartWeek: false
-    }]
-  }]
-}
-`,
-        ),
-      ).toBe(false);
-
-      expect(
-        runCueVetNegative(
           'config/feeds/missing_coverage.cue',
           `package feeds
 feeds: "missing-cov": {
@@ -516,13 +445,10 @@ feeds: "missing-cov": {
   mode: "RAIL"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
   agencyName: "Missing Cov Transit"
   agencyUrl: "https://example.org/cov"
-  termsUrl: "https://example.org/cov/terms"
-  licenseName: "Open Data"
   attributionText: "Data provided by Missing Cov Transit."
   feedKind: "gtfs-static-regular"
 }
@@ -541,13 +467,10 @@ feeds: "empty-cov": {
   mode: "RAIL"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
   agencyName: "Empty Cov Transit"
   agencyUrl: "https://example.org/cov"
-  termsUrl: "https://example.org/cov/terms"
-  licenseName: "Open Data"
   attributionText: "Data provided by Empty Cov Transit."
   feedKind: "gtfs-static-regular"
   coverage: {
@@ -570,11 +493,8 @@ feeds: "missing-agency": {
   mode: "RAIL"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
-  termsUrl: "https://example.org/cov/terms"
-  licenseName: "Open Data"
   license: { name: "Open Data", url: "https://example.org/cov/terms" }
   attributionText: "Data provided by Missing Agency."
   feedKind: "gtfs-static-regular"
@@ -599,11 +519,8 @@ feeds: "bad-agency-fk": {
   mode: "RAIL"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
-  termsUrl: "https://example.org/cov/terms"
-  licenseName: "Open Data"
   license: { name: "Open Data", url: "https://example.org/cov/terms" }
   attributionText: "Data provided by Bad Agency."
   feedKind: "gtfs-static-regular"
@@ -668,41 +585,6 @@ agencies: "bad-region-agency": {
       ]) {
         expect(runCueVetNegative(file, body), file).toBe(false);
       }
-
-      expect(
-        runCueVetNegative(
-          'config/curated/bad_curated_city.cue',
-          `package curated
-curated: "bad-city-curated": {
-  id: "bad-city-curated"
-  datasetName: "Bad City Curated"
-  agencyName: "Bad City Rail"
-  sourceKind: "curated-estimate"
-  timetableEdition: "2026"
-  sourceUrl: "https://example.com"
-  scopeNote: "test"
-  disclaimer: "test"
-  coverage: {
-    includedSummary: "Test"
-    excludedSummary: "Other"
-  }
-  region: "japan"
-  stations: [{
-    code: "JPTYO-UNMAP"
-    name: "Unmapped City Station"
-    city: ""
-    region: "japan"
-    isFeatured: false
-    weekdayTrips: 10
-    sampleDates: {Curated: "2026"}
-    services: [{slug: "shinkansen", name: "Shinkansen", mode: "HSR"}]
-    bestByTier: {Urban: null, Regional: null, "Inter-City": null, "Long-Distance": null}
-    destinations: []
-  }]
-}
-`,
-        ),
-      ).toBe(false);
     },
   );
 
@@ -808,5 +690,51 @@ regions: japan: {
 `,
       ),
     ).toContain('override_not_alias');
+  });
+
+  it('removes config/curated and drops dead feed fields while synthesizing id, file, and canonical license', () => {
+    const curatedDir = join(REPO_ROOT, 'config', 'curated');
+    const feedsDir = join(REPO_ROOT, 'config', 'feeds');
+    const feedFiles = readdirSync(feedsDir)
+      .filter((f) => f.endsWith('.cue'))
+      .sort();
+    const deadSourceKeyRe =
+      /^\s*"?(?:id|file|defaultLocode|termsUrl|licenseName|attribution|stopLocodes)"?\s*:/m;
+    const filesWithDeadKeys = feedFiles.filter((file) =>
+      deadSourceKeyRe.test(readFileSync(join(feedsDir, file), 'utf-8')),
+    );
+
+    const cfg = loadExportedConfig(REPO_ROOT) as unknown as Record<
+      string,
+      unknown
+    >;
+    const feeds = cfg.feeds as Array<Record<string, unknown>>;
+    const feedsMissingSynthesized = feeds
+      .filter((f) => typeof f.id !== 'string' || f.file !== `${f.id}.zip`)
+      .map((f) => f.id);
+    const feedsWithDeadExportedFields = feeds
+      .filter((f) =>
+        [
+          'defaultLocode',
+          'termsUrl',
+          'licenseName',
+          'attribution',
+          'stopLocodes',
+        ].some((k) => k in f),
+      )
+      .map((f) => f.id);
+    const feedsWithoutLicense = feeds
+      .filter((f) => {
+        const lic = f.license as {name?: string; url?: string} | undefined;
+        return !lic?.name || !lic?.url;
+      })
+      .map((f) => f.id);
+
+    expect(existsSync(curatedDir)).toBe(false);
+    expect('curated' in cfg).toBe(false);
+    expect(filesWithDeadKeys).toEqual([]);
+    expect(feedsMissingSynthesized).toEqual([]);
+    expect(feedsWithDeadExportedFields).toEqual([]);
+    expect(feedsWithoutLicense).toEqual([]);
   });
 });

@@ -24,7 +24,6 @@ import {
 /** Subset of `cue export ./config -e exportedConfig --out json` used for checks. */
 export interface ExportedCueConfig {
   readonly feeds?: readonly unknown[];
-  readonly curated?: ReadonlyArray<{readonly id: string}>;
   readonly regionMeta?: Readonly<Record<string, unknown>>;
 }
 
@@ -65,9 +64,7 @@ function verifyChangelog(root: string): void {
 function verifyAgenciesAndLegacy(
   root: string,
   privateRoot: string,
-  cfg: ExportedCueConfig,
   expFeeds: number,
-  expCurated: number,
   expRegions: number,
 ): void {
   const ag = readJson<{
@@ -80,21 +77,11 @@ function verifyAgenciesAndLegacy(
       `Expected ${expFeeds} feeds in agencies.json, found ${Array.isArray(ag.feeds) ? ag.feeds.length : 0}`,
     );
   }
-  if (!Array.isArray(ag.curated) || ag.curated.length !== expCurated) {
-    throw new Error(
-      `Expected ${expCurated} curated benchmark(s) in agencies.json`,
-    );
+  if (!Array.isArray(ag.curated) || ag.curated.length !== 0) {
+    throw new Error('Expected 0 curated benchmarks in agencies.json');
   }
   if (!Array.isArray(ag.regions) || ag.regions.length !== expRegions) {
     throw new Error(`Expected ${expRegions} regions in agencies.json`);
-  }
-  for (const c of cfg.curated ?? []) {
-    if (fs.existsSync(path.join(root, 'agencies', `${c.id}.json`))) {
-      throw new Error(`Unexpected curated agency report JSON: ${c.id}`);
-    }
-    if (fs.existsSync(path.join(root, 'lines', c.id))) {
-      throw new Error(`Unexpected curated line reports directory: ${c.id}`);
-    }
   }
   for (const entry of fs.readdirSync(path.join(privateRoot, 'feeds'))) {
     if (entry.endsWith('.schedule.json')) {
@@ -335,21 +322,13 @@ export function verifyBuildData(
   const privateRoot = opts.privateDataRoot ?? dataRoot;
   verifyChangelog(dataRoot);
   const expFeeds = Array.isArray(cfg.feeds) ? cfg.feeds.length : 0;
-  const expCurated = Array.isArray(cfg.curated) ? cfg.curated.length : 0;
   const expRegions = cfg.regionMeta ? Object.keys(cfg.regionMeta).length : 0;
-  if (expFeeds <= 0 || expCurated < 0 || expRegions <= 0) {
+  if (expFeeds <= 0 || expRegions <= 0) {
     throw new Error(
-      'Expected positive feeds/regions and non-negative curated count in exported CUE config',
+      'Expected positive feeds and regions count in exported CUE config',
     );
   }
-  verifyAgenciesAndLegacy(
-    dataRoot,
-    privateRoot,
-    cfg,
-    expFeeds,
-    expCurated,
-    expRegions,
-  );
+  verifyAgenciesAndLegacy(dataRoot, privateRoot, expFeeds, expRegions);
   const indexPath = path.join(privateRoot, 'index.json');
   const indexSize = fs.statSync(indexPath).size;
   if (indexSize > PRIVATE_INDEX_JSON_MAX_BYTES) {

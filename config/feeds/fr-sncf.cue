@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "fr-sncf": {
-	id:                    "fr-sncf"
-	agency:                    "fr-sncf"
-	file:                  "fr-sncf.zip"
+	agency:                "fr-sncf"
 	url:                   "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip"
 	name:                  "SNCF National Rail"
 	mode:                  "HSR"
 	region:                "france"
 	defaultCity:           "France"
-	defaultLocode:         "FRXXX"
 	tzOffsetMin:           60
 	codePrefix:            "SN"
 	railOnly:              true
@@ -19,14 +16,11 @@ feeds: "fr-sncf": {
 	transferClass:         "reserved-intercity"
 	minGuaranteedConnMin:  30
 	websiteUrl:            "https://www.sncf-voyageurs.com/en/"
-	termsUrl:              "https://opendatacommons.org/licenses/odbl/1-0/"
-	licenseName:           "Open Database License 1.0 (ODbL-1.0)"
 	license: {
 		name: "Open Database License 1.0 (ODbL)"
 		url:  "https://opendatacommons.org/licenses/odbl/1-0/"
 		spdx: "ODbL-1.0"
 	}
-	attribution:        "Data provided by SNCF Open Data (ODbL 1.0)."
 	attributionText:    "Schedule data provided by SNCF Voyageurs via SNCF Open Data under the Open Database License (ODbL 1.0)."
 	requiredDisclaimer: "WaitGrade is an independent project and is not affiliated with or endorsed by SNCF Voyageurs. Schedule data is provided 'as is' without warranty."
 	hostProvider:       "SNCF Open Data"

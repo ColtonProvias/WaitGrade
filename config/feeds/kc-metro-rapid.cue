@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "kc-metro-rapid": {
-	"id":            "kc-metro-rapid"
-	"agency":            "kc-metro-rapid"
-	"file":          "kc-metro-rapid.zip"
-	"url":           "https://gtfs.sound.obaweb.org/prod/1_gtfs.zip"
-	"name":          "King County Metro RapidRide, Streetcar & Water Taxi"
-	"mode":          "BRT"
-	"region":        "seattle"
-	"defaultCity":   "Seattle, WA"
-	"defaultLocode": "USSEA"
-	"tzOffsetMin":   -480
-	"codePrefix":    "KC"
-	"railOnly":      true
+	"agency":      "kc-metro-rapid"
+	"url":         "https://gtfs.sound.obaweb.org/prod/1_gtfs.zip"
+	"name":        "King County Metro RapidRide, Streetcar & Water Taxi"
+	"mode":        "BRT"
+	"region":      "seattle"
+	"defaultCity": "Seattle, WA"
+	"tzOffsetMin": -480
+	"codePrefix":  "KC"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -22,8 +19,6 @@ feeds: "kc-metro-rapid": {
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
 	"websiteUrl":            "https://kingcounty.gov/en/dept/metro"
-	"termsUrl":              "https://kingcounty.gov/en/dept/metro/rider-tools/mobile-and-web-apps"
-	"licenseName":           "King County Metro Open Data"
 	"license": {
 		"name": "King County Metro Open Data"
 		"url":  "https://kingcounty.gov/en/dept/metro/rider-tools/mobile-and-web-apps"

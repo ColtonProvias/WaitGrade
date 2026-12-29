@@ -40,7 +40,6 @@ fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
         mode: ModeCode::Rail,
         region: RegionId::parse("test-region").unwrap(),
         default_city: "Test City".to_string(),
-        default_locode: "XXTST".to_string(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: true,
@@ -65,11 +64,12 @@ fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "Open Data".to_string(),
         attribution_text: "Test data.".to_string(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
@@ -80,7 +80,6 @@ fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -108,7 +107,6 @@ fn test_data_cfg(feed: FeedDataConfig, transfers: Vec<TransferOverrideConfig>) -
             station_overrides: None,
             featured_trips: Vec::new(),
         }],
-        curated: Vec::new(),
         transfers,
         agencies: Vec::new(),
     }

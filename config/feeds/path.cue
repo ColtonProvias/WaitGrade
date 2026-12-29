@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "path": {
-	"id":                    "path"
-	"agency":                    "path"
-	"file":                  "path.zip"
+	"agency":                "path"
 	"url":                   "https://data.trilliumtransit.com/gtfs/path-nj-us/path-nj-us.zip"
 	"name":                  "PATH"
 	"mode":                  "METRO"
 	"region":                "nyc"
 	"defaultCity":           "New York, NY"
-	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "PT"
 	"railOnly":              true
@@ -19,9 +16,7 @@ feeds: "path": {
 		"defaultShortName": "PATH"
 		"defaultColor":     "#005EA5"
 	}
-	"websiteUrl":  "https://www.panynj.gov/path/en/index.html"
-	"termsUrl":    "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"
-	"licenseName": "PATH GTFS Schedule Feed"
+	"websiteUrl": "https://www.panynj.gov/path/en/index.html"
 	"license": {
 		"name": "PATH GTFS Schedule Feed"
 		"url":  "https://www.panynj.gov/port-authority/en/general-information/terms-of-use.html"

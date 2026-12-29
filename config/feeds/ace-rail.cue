@@ -1,23 +1,18 @@
 package feeds
 
 feeds: "ace-rail": {
-	"id":                    "ace-rail"
-	"agency":                    "ace-rail"
-	"file":                  "ace-rail.zip"
+	"agency":                "ace-rail"
 	"url":                   "https://files.mobilitydatabase.org/mdb-2684/latest.zip"
 	"name":                  "ACE Rail"
 	"mode":                  "RAIL"
 	"region":                "bay-area"
 	"defaultCity":           "San Jose, CA"
-	"defaultLocode":         "USSJC"
 	"tzOffsetMin":           -480
 	"codePrefix":            "AC"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://acerail.com/"
-	"termsUrl":              "https://acerail.com/schedules/"
-	"licenseName":           "ACE Public GTFS Schedule Data"
 	"license": {
 		"name": "ACE Public GTFS Schedule Data"
 		"url":  "https://acerail.com/schedules/"

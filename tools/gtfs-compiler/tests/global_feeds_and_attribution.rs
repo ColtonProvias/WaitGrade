@@ -228,7 +228,6 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
         "mode": "HSR",
         "region": "france",
         "defaultCity": "Paris, France",
-        "defaultLocode": "FRPAR",
         "tzOffsetMin": 60,
         "railOnly": true,
         "defaultAllowTransfers": true,
@@ -237,15 +236,12 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
         "minGuaranteedConnMin": 30,
         "agencyName": "SNCF Voyageurs",
         "agencyUrl": "https://www.sncf-voyageurs.com/",
-        "termsUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-        "licenseName": "ODbL 1.0",
         "attributionText": "Data © SNCF Voyageurs (ODbL 1.0).",
         "license": {
             "name": "ODbL 1.0",
             "url": "https://opendatacommons.org/licenses/odbl/1-0/",
             "spdx": "ODbL-1.0"
         },
-        "attribution": "SNCF Voyageurs — Open Data",
         "feedKind": "gtfs-static-regular",
         "coverage": {
             "includedSummary": "TGV and Intercités rail services.",
@@ -263,16 +259,13 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
     assert_eq!(cfg.min_guaranteed_conn_min, Some(30));
     assert_eq!(
         cfg.license,
-        Some(FeedLicense {
+        FeedLicense {
             name: "ODbL 1.0".to_string(),
             url: "https://opendatacommons.org/licenses/odbl/1-0/".to_string(),
             spdx: Some("ODbL-1.0".to_string()),
-        })
+        }
     );
-    assert_eq!(
-        cfg.attribution.as_deref(),
-        Some("SNCF Voyageurs — Open Data")
-    );
+    assert_eq!(cfg.attribution_text, "Data © SNCF Voyageurs (ODbL 1.0).");
 
     // Verify SlimFeedMetaEntryOut intentionally omits license/attribution fields
     let dates = ServiceDates {

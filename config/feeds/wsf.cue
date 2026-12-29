@@ -1,23 +1,18 @@
 package feeds
 
 feeds: "wsf": {
-	"id":                    "wsf"
-	"agency":                    "wsf"
-	"file":                  "wsf.zip"
+	"agency":                "wsf"
 	"url":                   "https://gtfs.sound.obaweb.org/prod/95_gtfs.zip"
 	"name":                  "Washington State Ferries"
 	"mode":                  "FERRY"
 	"region":                "seattle"
 	"defaultCity":           "Seattle, WA"
-	"defaultLocode":         "USSEA"
 	"tzOffsetMin":           -480
 	"codePrefix":            "WF"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
 	"websiteUrl":            "https://wsdot.wa.gov/travel/washington-state-ferries"
-	"termsUrl":              "https://wsdot.wa.gov/about/data-and-information/open-data-portal-terms-use"
-	"licenseName":           "WSDOT Open Data Terms of Use"
 	"license": {
 		"name": "WSDOT Open Data Terms of Use"
 		"url":  "https://wsdot.wa.gov/about/data-and-information/open-data-portal-terms-use"

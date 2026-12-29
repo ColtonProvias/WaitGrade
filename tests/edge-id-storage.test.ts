@@ -608,7 +608,6 @@ describe('Wave 2 multi-feed agency consolidation contracts', () => {
     try {
       const result = verifyBuildData(dataRoot, {
         feeds: [{id: 'mta-subway'}, {id: 'lirr'}],
-        curated: [],
         regionMeta: {nyc: {}},
       });
       expect(result.feedCount).toBe(2);

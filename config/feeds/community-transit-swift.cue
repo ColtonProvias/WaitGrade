@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "community-transit-swift": {
-	"id":            "community-transit-swift"
-	"agency":            "community-transit-swift"
-	"file":          "community-transit-swift.zip"
-	"url":           "https://www.communitytransit.org/docs/default-source/open-data/gtfs/current.zip"
-	"name":          "Community Transit Swift"
-	"mode":          "BRT"
-	"region":        "seattle"
-	"defaultCity":   "Everett, WA"
-	"defaultLocode": "USPAE"
-	"tzOffsetMin":   -480
-	"codePrefix":    "CS"
-	"railOnly":      true
+	"agency":      "community-transit-swift"
+	"url":         "https://www.communitytransit.org/docs/default-source/open-data/gtfs/current.zip"
+	"name":        "Community Transit Swift"
+	"mode":        "BRT"
+	"region":      "seattle"
+	"defaultCity": "Everett, WA"
+	"tzOffsetMin": -480
+	"codePrefix":  "CS"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -22,8 +19,6 @@ feeds: "community-transit-swift": {
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
 	"websiteUrl":            "https://www.communitytransit.org/swift"
-	"termsUrl":              "https://www.communitytransit.org/open-data"
-	"licenseName":           "Community Transit Open Data"
 	"license": {
 		"name": "Community Transit Open Data"
 		"url":  "https://www.communitytransit.org/open-data"

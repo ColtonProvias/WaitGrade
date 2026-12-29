@@ -131,7 +131,6 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         mode: ModeCode::Hsr,
         region: germany.clone(),
         default_city: "Berlin, Germany".to_string(),
-        default_locode: "DEBER".to_string(),
         tz_offset_min: 60,
         code_prefix: Some("FV".to_string()),
         rail_only: true,
@@ -156,18 +155,18 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://creativecommons.org/licenses/by/4.0/".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: "Data provided by DELFI e.V. via gtfs.de.".to_string(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig::default(),
         route_tiers: None,
         stop_cities: Some(stop_cities),
-        stop_locodes: None,
     };
 
     LoadedDataConfig {
@@ -187,7 +186,6 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
                 comparisons: None,
             }],
         }],
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     }

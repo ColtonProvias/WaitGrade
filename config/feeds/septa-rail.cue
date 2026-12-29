@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "septa-rail": {
-	"id":                    "septa-rail"
-	"agency":                    "septa"
-	"file":                  "septa-rail.zip"
+	"agency":                "septa"
 	"url":                   "https://www3.septa.org/developer/google_rail.zip"
 	"name":                  "SEPTA Regional Rail"
 	"mode":                  "RAIL"
 	"region":                "philadelphia"
 	"defaultCity":           "Philadelphia, PA"
-	"defaultLocode":         "USPHL"
 	"tzOffsetMin":           -300
 	"codePrefix":            "SR"
 	"railOnly":              true
@@ -17,8 +14,6 @@ feeds: "septa-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.septa.org/"
-	"termsUrl":              "https://www.septa.org/terms-of-use/"
-	"licenseName":           "SEPTA GTFS Open Data Terms"
 	"license": {
 		"name": "SEPTA GTFS Open Data Terms"
 		"url":  "https://www.septa.org/terms-of-use/"

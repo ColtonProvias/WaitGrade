@@ -18,11 +18,10 @@ fn make_feed(id: &str, region: &str, default_city: &str) -> FeedDataConfig {
         "mode": "RAIL",
         "region": region,
         "defaultCity": default_city,
-        "defaultLocode": "XXYYY",
         "tzOffsetMin": 0,
         "defaultAllowTransfers": true,
-        "termsUrl": "https://example.com",
-        "licenseName": "Test",
+        "license": { "name": "Open Data", "url": "https://example.org/terms" },
+
         "attributionText": "Test",
         "feedKind": "gtfs-static-regular",
         "coverage": { "includedSummary": "", "excludedSummary": "" }

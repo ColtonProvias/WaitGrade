@@ -29,7 +29,6 @@ fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
         mode: ModeCode::Rail,
         region: RegionId::parse("bay-area").expect("region"),
         default_city: "Metro".into(),
-        default_locode: "USMET".into(),
         tz_offset_min: -480,
         code_prefix: None,
         rail_only: false,
@@ -54,11 +53,12 @@ fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".into(),
-        license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs".into(),
@@ -69,7 +69,6 @@ fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -82,7 +81,6 @@ fn loaded_config(feed: FeedDataConfig, target_date: &str) -> LoadedDataConfig {
         country_fallback_cities: Vec::new(),
         feeds: vec![feed],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     }

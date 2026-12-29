@@ -1,18 +1,15 @@
 package feeds
 
 feeds: "septa-metro": {
-	"id":            "septa-metro"
-	"agency":            "septa"
-	"file":          "septa-metro.zip"
-	"url":           "https://www3.septa.org/developer/google_bus.zip"
-	"name":          "SEPTA Metro"
-	"mode":          "METRO"
-	"region":        "philadelphia"
-	"defaultCity":   "Philadelphia, PA"
-	"defaultLocode": "USPHL"
-	"tzOffsetMin":   -300
-	"codePrefix":    "SM"
-	"railOnly":      true
+	"agency":      "septa"
+	"url":         "https://www3.septa.org/developer/google_bus.zip"
+	"name":        "SEPTA Metro"
+	"mode":        "METRO"
+	"region":      "philadelphia"
+	"defaultCity": "Philadelphia, PA"
+	"tzOffsetMin": -300
+	"codePrefix":  "SM"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -20,8 +17,6 @@ feeds: "septa-metro": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.septa.org/"
-	"termsUrl":              "https://www.septa.org/terms-of-use/"
-	"licenseName":           "SEPTA GTFS Open Data Terms"
 	"license": {
 		"name": "SEPTA GTFS Open Data Terms"
 		"url":  "https://www.septa.org/terms-of-use/"

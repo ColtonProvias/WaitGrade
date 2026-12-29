@@ -50,7 +50,7 @@ impl CsvTrips {
     }
 }
 
-fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
+fn make_cfg(id: &str, reg: &str, city: &str, _loc: &str) -> FeedDataConfig {
     let fb = FrequentBusConfig {
         enabled: true,
         ..Default::default()
@@ -64,7 +64,6 @@ fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
         mode: ModeCode::Bus,
         region: RegionId::parse(reg).expect("region"),
         default_city: city.into(),
-        default_locode: loc.into(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: true,
@@ -89,11 +88,12 @@ fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
         strip_name_suffixes: None,
         branding: None,
         website_url: None,
-        terms_url: "https://example.org/terms".into(),
-        license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs".into(),
@@ -104,7 +104,6 @@ fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -386,7 +385,6 @@ fn multi_metro_scale_determinism_walk_cap_and_meta_budget() {
             make_cfg("m2", "midwest", "Metro Two", "USM02"),
         ],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
         agencies: Vec::new(),
     };

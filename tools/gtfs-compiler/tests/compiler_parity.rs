@@ -19,7 +19,7 @@ use gtfs_compiler::assemble::{
     CompileRegistryOptions,
 };
 use gtfs_compiler::config::{
-    CoverageSummaryConfig, CuratedDataConfig, FeedDataConfig, LoadedDataConfig, RegionId,
+    CoverageSummaryConfig, FeedDataConfig, FeedLicense, LoadedDataConfig, RegionId,
     RegionMetaConfig,
 };
 use gtfs_compiler::gtfs::{
@@ -157,13 +157,11 @@ fn exported_config_loads_and_validates() {
     if env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
         assert!(cfg.feeds.len() >= 3);
         assert!(!cfg.regions.is_empty());
-        assert_eq!(cfg.curated.len(), 0);
         assert!(!cfg.transfers.is_empty());
         return;
     }
     assert_eq!(cfg.feeds.len(), 53);
     assert_eq!(cfg.regions.len(), 15);
-    assert_eq!(cfg.curated.len(), 0);
     assert!(cfg.transfers.len() >= 8);
     assert!(cfg.feeds.iter().any(|f| f.id == "caltrain"));
 }
@@ -194,7 +192,6 @@ fn compile_mini_gtfs_fixture_deterministic() {
         mode: ModeCode::Rail,
         region: RegionId::parse("bay-area").unwrap(),
         default_city: "San Francisco, CA".to_string(),
-        default_locode: "USSFO".to_string(),
         tz_offset_min: -480,
         code_prefix: Some("MN".to_string()),
         rail_only: true,
@@ -219,11 +216,12 @@ fn compile_mini_gtfs_fixture_deterministic() {
         strip_name_suffixes: None,
         branding: None,
         website_url: Some("https://example.org/beta".to_string()),
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: "Data provided by Beta Transit.".to_string(),
-        license: None,
-        attribution: None,
+        license: FeedLicense {
+            name: "CC BY 4.0".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
         feed_kind: "gtfs-static-regular".to_string(),
@@ -234,7 +232,6 @@ fn compile_mini_gtfs_fixture_deterministic() {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     };
 
     apply_feed_normalization(&mut feed1, &cfg);
@@ -362,27 +359,6 @@ fn compile_mini_gtfs_fixture_deterministic() {
             order: 1,
         },
     );
-    let curated_sample = CuratedDataConfig {
-        id: "curated-sample".to_string(),
-        dataset_name: "Curated Rail".to_string(),
-        agency_name: "Curated Rail".to_string(),
-        operator_group: None,
-        website_url: None,
-        source_kind: "curated-estimate".to_string(),
-        timetable_edition: "2026".to_string(),
-        source_url: "https://example.org/curated".to_string(),
-        scope_note: "Sample".to_string(),
-        disclaimer: "Sample".to_string(),
-        coverage: CoverageSummaryConfig {
-            included_summary: "Curated".to_string(),
-            excluded_summary: "None".to_string(),
-            excludes_local_bus: true,
-        },
-        region: japan.clone(),
-        stations: None,
-        trips: None,
-    };
-
     let loaded_cfg = LoadedDataConfig {
         target_date: "2026-12-09".to_string(),
         region_meta,
@@ -402,7 +378,6 @@ fn compile_mini_gtfs_fixture_deterministic() {
         }],
         feeds: vec![cfg],
         regions: vec![],
-        curated: vec![curated_sample],
         transfers: vec![],
     };
     let fixtures_dir = resolve_fixture("mini_gtfs.zip")
@@ -951,20 +926,6 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         if synthetic { config.feeds.len() } else { 53 },
         "expected per-agency report JSON count to match config (zero curated)"
     );
-    for cur in &config.curated {
-        assert!(
-            !map_a.contains_key(&format!("agencies/{}.json", cur.id)),
-            "curated dataset {} must not have an agency report JSON",
-            cur.id
-        );
-        assert!(
-            !map_a
-                .keys()
-                .any(|k| k.starts_with(&format!("lines/{}/", cur.id))),
-            "curated dataset {} must not have line report JSONs",
-            cur.id
-        );
-    }
     for f in feeds_arr {
         let fid = f["id"].as_str().expect("feed id");
         let eid = f["entityId"].as_str().expect("feed entityId");

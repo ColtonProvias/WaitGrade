@@ -1,15 +1,12 @@
 package feeds
 
 feeds: "wmata-rail": {
-	"id":                    "wmata-rail"
-	"agency":                    "wmata-rail"
-	"file":                  "wmata-rail.zip"
+	"agency":                "wmata-rail"
 	"url":                   "https://files.mobilitydatabase.org/mdb-1847/latest.zip"
 	"name":                  "WMATA Metrorail"
 	"mode":                  "METRO"
 	"region":                "dc-baltimore"
 	"defaultCity":           "Washington, DC"
-	"defaultLocode":         "USWAS"
 	"tzOffsetMin":           -300
 	"codePrefix":            "WM"
 	"railOnly":              true
@@ -17,8 +14,6 @@ feeds: "wmata-rail": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"websiteUrl":            "https://www.wmata.com/"
-	"termsUrl":              "https://developer.wmata.com/license"
-	"licenseName":           "WMATA Developer API License Terms (via Mobility Database)"
 	"license": {
 		"name": "WMATA Developer API License Terms (via Mobility Database)"
 		"url":  "https://developer.wmata.com/license"
