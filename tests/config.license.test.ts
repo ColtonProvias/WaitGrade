@@ -8,19 +8,13 @@ describe('CUE feed license validation', () => {
         'config/feeds/missing_license.cue',
         `package feeds
 feeds: "no-lic": {
-  id: "no-lic"
-  file: "no-lic.zip"
+  agency: "bart"
   name: "No License"
   mode: "RAIL"
   region: "bay-area"
   defaultCity: "San Francisco, CA"
-  defaultLocode: "USSFO"
   tzOffsetMin: -480
   defaultAllowTransfers: false
-  agencyName: "No Lic Transit"
-  agencyUrl: "https://example.org"
-  termsUrl: "https://example.org/terms"
-  licenseName: "Open Data"
   attributionText: "Data provided by No Lic Transit."
   feedKind: "gtfs-static-regular"
   coverage: {

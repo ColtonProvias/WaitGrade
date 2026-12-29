@@ -23,7 +23,7 @@ use gtfs_compiler::assemble::{
 };
 use gtfs_compiler::config::{
     CoverageSummaryConfig, CrosswalkStationConfig, FeaturedTripObject, FeedDataConfig,
-    FeedStopValue, LoadedDataConfig, RegionDataConfig, RegionId, RegionMetaConfig,
+    FeedStopValue, LoadedDataConfig, RegionDataConfig, RegionId, RegionMetaConfig, TripEndpoint,
 };
 use gtfs_compiler::registry::EntityRegistry;
 
@@ -124,13 +124,13 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
 
     let feed = FeedDataConfig {
         id: "de-fernverkehr".to_string(),
+        agency: "de-fernverkehr".to_string(),
         file: "de-fernverkehr.zip".to_string(),
         url: None,
         name: "DB Fernverkehr".to_string(),
         mode: ModeCode::Hsr,
         region: germany.clone(),
         default_city: "Berlin, Germany".to_string(),
-        default_locode: "DEBER".to_string(),
         tz_offset_min: 60,
         code_prefix: Some("FV".to_string()),
         rail_only: true,
@@ -154,47 +154,40 @@ fn make_de_config(crosswalks: Vec<CrosswalkStationConfig>) -> LoadedDataConfig {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "DB Fernverkehr AG".to_string(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://gtfs.de/".to_string(),
-        terms_url: "https://creativecommons.org/licenses/by/4.0/".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: "Data provided by DELFI e.V. via gtfs.de.".to_string(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig::default(),
         route_tiers: None,
         stop_cities: Some(stop_cities),
-        stop_locodes: None,
     };
 
     LoadedDataConfig {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: vec!["Germany".into()],
         feeds: vec![feed],
         regions: vec![RegionDataConfig {
             region: germany,
             crosswalks,
+            station_overrides: None,
             featured_trips: vec![FeaturedTripObject {
-                origin: "DEBER-HBF".to_string(),
-                dest: "DEMUC-HBF".to_string(),
+                origin: TripEndpoint::Code("DEBER-HBF".to_string()),
+                dest: TripEndpoint::Code("DEMUC-HBF".to_string()),
                 comparisons: None,
             }],
         }],
-        curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 
@@ -203,7 +196,7 @@ fn make_cw(code: &str, name: &str, city: &str, feed_id: &str, sel: &str) -> Cros
     CrosswalkStationConfig {
         code: code.into(),
         name: name.into(),
-        city: city.into(),
+        city: Some(city.into()),
         subtitle: None,
         region: Some(RegionId::parse("germany").unwrap()),
         aliases: None,

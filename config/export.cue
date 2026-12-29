@@ -7,48 +7,42 @@ import (
 
 let _targetDate = targetDate
 let _regionMeta = regionMeta
-let _cityLocodeMap = cityLocodeMap
+let _cityRollupRules = cityRollupRules
 let _countryFallbackCities = countryFallbackCities
 
-_feedList: list.Sort([for _, f in allFeeds {f}], {
-	x:    schema.#FeedConfig
-	y:    schema.#FeedConfig
+_agencyList: list.Sort([for _, a in allAgencies {a}], {
+	x:    schema.#AgencyConfig
+	y:    schema.#AgencyConfig
 	less: x.id < y.id
 })
 
-_regionList: list.Sort([for _, r in allRegions {r}], {
+_feedList: list.Sort([for k, f in allFeeds {
+	id:   k
+	file: "\(k).zip"
+	for fk, fv in f {
+		(fk): fv
+	}
+}], {
+	x:    {id: string, ...}
+	y:    {id: string, ...}
+	less: x.id < y.id
+})
+
+_regionList: list.Sort([for k, r in allRegions {r & {region: k}}], {
 	x:    schema.#RegionConfig
 	y:    schema.#RegionConfig
 	less: x.region < y.region
 })
 
-_curatedKeys: list.SortStrings([for k, _ in allCurated {k}])
-
-_curatedList: [for k in _curatedKeys {allCurated[k]}]
-
 _transfers: allTransfers
-
-_registryMetroList: list.Sort([for _, m in allRegistryMetros {m}], {
-	x:    schema.#MetroRegistryEntry
-	y:    schema.#MetroRegistryEntry
-	less: x.id < y.id
-})
-
-_registryAgencyList: list.Sort([for _, a in allRegistryAgencies {a}], {
-	x:    schema.#AgencyRegistryEntry
-	y:    schema.#AgencyRegistryEntry
-	less: x.id < y.id
-})
 
 exportedConfig: {
 	targetDate:            _targetDate
 	regionMeta:            _regionMeta
-	cityLocodeMap:         _cityLocodeMap
+	cityRollupRules:       _cityRollupRules
 	countryFallbackCities: _countryFallbackCities
+	agencies:              _agencyList
 	feeds:                 _feedList
 	regions:               _regionList
-	curated:               _curatedList
 	transfers:             _transfers
-	registryMetros:        _registryMetroList
-	registryAgencies:      _registryAgencyList
 }

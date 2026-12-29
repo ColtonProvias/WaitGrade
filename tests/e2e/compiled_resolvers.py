@@ -34,8 +34,12 @@ def load_compiled_resolvers() -> tuple[
     }
     for eid, entry in (entity_idx.get("agencies") or {}).items():
         agency_map[eid.lower()] = eid
-        if entry.get("feedId"):
-            agency_map[str(entry["feedId"]).lower()] = eid
+        feed_ids = entry.get("feedIds") or (
+            [entry["feedId"]] if entry.get("feedId") else []
+        )
+        for fid in feed_ids:
+            if fid:
+                agency_map[str(fid).lower()] = eid
     line_map: dict[str, str] = {
         k.lower(): v for k, v in (entity_idx.get("lineAliases") or {}).items()
     }

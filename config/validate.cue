@@ -3,16 +3,25 @@ package config
 import (
 	"list"
 	"strings"
-	"waitgrade.org/waitgrade/config/curated"
+	"waitgrade.org/waitgrade/config/agencies"
 	"waitgrade.org/waitgrade/config/feeds"
 	"waitgrade.org/waitgrade/config/regions"
-	"waitgrade.org/waitgrade/config/registry"
 	"waitgrade.org/waitgrade/config/schema"
 	"waitgrade.org/waitgrade/config/transfers"
 )
 
-targetDate:    schema.#IsoDate
-cityLocodeMap: {[string]: schema.#Locode}
+targetDate:      schema.#IsoDate
+cityRollupRules: {[string]: {[string]: string}}
+
+_cityRollupChecks: {
+	for cc, rules in cityRollupRules {
+		"rollup_country:\(cc)": schema.#CountryCode & cc
+		for fromCity, toCity in rules {
+			"rollup_from:\(cc):\(fromCity)": string & !="" & fromCity
+			"rollup_to:\(cc):\(fromCity)":   string & !="" & toCity
+		}
+	}
+}
 
 regionMeta: [schema.#RegionId]: schema.#RegionMeta
 
@@ -28,14 +37,14 @@ _regionOrderUnique: {
 	}
 }
 
-allFeeds: [string]~(ID,_): schema.#FeedConfig & {id: ID}
+allAgencies: [string]~(ID,_): schema.#AgencyConfig & {id: ID}
+allAgencies: agencies.agencies
+
+allFeeds: [string & =~"^[a-z0-9-]+$"]: schema.#FeedConfig
 allFeeds: feeds.feeds
 
 allRegions: [schema.#RegionId]~(R,_): schema.#RegionConfig & {region: R}
 allRegions: regions.regions
-
-allCurated: [string]: schema.#CuratedConfig
-allCurated: curated.curated
 
 allTransfers: [...schema.#TransferOverride]
 allTransfers: transfers.transfers
@@ -46,23 +55,16 @@ _validFeedIds: {
 	}
 }
 
-// Unique station codes across all regional crosswalks and curated stations
+// Unique station codes across all regional crosswalks
 _stationOwners: {
 	for rKey, reg in allRegions {
 		for idx, cw in reg.crosswalks {
 			(cw.code): "region:\(rKey):\(idx)"
 		}
 	}
-	for cKey, cur in allCurated {
-		if cur.stations != _|_ {
-			for idx, st in cur.stations {
-				(st.code): "curated:\(cKey):\(idx)"
-			}
-		}
-	}
 }
 
-// Unique lowercase station aliases across all crosswalks and curated stations
+// Unique lowercase station aliases across all crosswalks
 _aliasOwners: {
 	for _, reg in allRegions {
 		for _, cw in reg.crosswalks {
@@ -73,31 +75,21 @@ _aliasOwners: {
 			}
 		}
 	}
-	for _, cur in allCurated {
-		if cur.stations != _|_ {
-			for _, st in cur.stations {
-				if st.aliases != _|_ {
-					for al in st.aliases {
-						(strings.ToLower(al)): st.code
-					}
-				}
-			}
-		}
-	}
 }
 
-// No duplicate (origin, dest) pairs across regional or curated featured trips
+// No duplicate (origin, dest) pairs across regional featured trips
 _featuredTripOwners: {
 	for rKey, reg in allRegions {
 		for idx, ft in reg.featuredTrips {
-			"\(ft.origin)__\(ft.dest)": "region:\(rKey):\(idx)"
-		}
-	}
-	for cKey, cur in allCurated {
-		if cur.trips != _|_ {
-			for idx, tr in cur.trips {
-				"\(tr.originCode)__\(tr.destCode)": "curated:\(cKey):\(idx)"
+			let _o = {
+				if (ft.origin & string) != _|_ {k: ft.origin}
+				if (ft.origin & string) == _|_ {k: "\(ft.origin.feed):\(ft.origin.stop)"}
 			}
+			let _d = {
+				if (ft.dest & string) != _|_ {k: ft.dest}
+				if (ft.dest & string) == _|_ {k: "\(ft.dest.feed):\(ft.dest.stop)"}
+			}
+			"\(_o.k)__\(_d.k)": "region:\(rKey):\(idx)"
 		}
 	}
 }
@@ -126,9 +118,17 @@ _feedInternalChecks: {
 	}
 }
 
-// Foreign-key validations (every referenced feed id, region id, and station code must exist)
+_regionKeys: [for id, _ in regionMeta {id}]
+_agencyKeys: [for id, _ in allAgencies {id}]
+_feedKeys:   [for id, _ in allFeeds {id}]
+
+// Foreign-key validations (every referenced agency id, feed id, region id, and station code must exist)
 _foreignKeyChecks: {
+	for aId, a in allAgencies {
+		"agency_region:\(aId)": true & list.Contains(_regionKeys, a.region)
+	}
 	for fId, f in allFeeds {
+		"feed_agency:\(fId)": true & list.Contains(_agencyKeys, f.agency)
 		"feed_region:\(fId)": true & _validRegionIds[f.region]
 	}
 	for rKey, reg in allRegions {
@@ -137,44 +137,45 @@ _foreignKeyChecks: {
 			if cw.region != _|_ {
 				"cw_region:\(rKey):\(idx)": true & _validRegionIds[cw.region]
 			}
+			"cw_multifeed:\(rKey):\(idx)": true & (len(cw.feedStops) >= 2)
 			for fId, _ in cw.feedStops {
 				"feed_fk:\(rKey):\(idx):\(fId)": true & _validFeedIds[fId]
 			}
 		}
-		for idx, ft in reg.featuredTrips {
-			"trip_distinct:\(rKey):\(idx)": true & (ft.origin != ft.dest)
-			"trip_orig:\(rKey):\(idx)":     string & _stationOwners[ft.origin]
-			"trip_dest:\(rKey):\(idx)":     string & _stationOwners[ft.dest]
-			if ft.comparisons != _|_ {
-				for cIdx, comp in ft.comparisons {
-					"comp_o:\(rKey):\(idx):\(cIdx)": string & _stationOwners[comp[0]]
-					"comp_d:\(rKey):\(idx):\(cIdx)": string & _stationOwners[comp[1]]
-				}
-			}
-		}
-	}
-	for cKey, cur in allCurated {
-		"cur_region:\(cKey)": true & _validRegionIds[cur.region]
-		if cur.stations != _|_ {
-			for sIdx, st in cur.stations {
-				"cur_st_region:\(cKey):\(sIdx)": true & _validRegionIds[st.region]
-				if st.tripRefs != _|_ {
-					for rIdx, tr in st.tripRefs {
-						"cur_ref:\(cKey):\(sIdx):\(rIdx)": string & _stationOwners[tr.destCode]
+		if reg.stationOverrides != _|_ {
+			for fId, stops in reg.stationOverrides {
+				"override_feed:\(rKey):\(fId)": true & list.Contains(_feedKeys, fId)
+				if allFeeds[fId] != _|_ && allFeeds[fId].stopMerges != _|_ {
+					for sId, _ in stops {
+						for mIdx, sm in allFeeds[fId].stopMerges {
+							"override_not_alias:\(rKey):\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
+						}
 					}
 				}
 			}
 		}
-		if cur.trips != _|_ {
-			for tIdx, tr in cur.trips {
-				"cur_trip_region:\(cKey):\(tIdx)":   true & _validRegionIds[tr.region]
-				"cur_trip_distinct:\(cKey):\(tIdx)": true & (tr.originCode != tr.destCode)
-				"cur_trip_o:\(cKey):\(tIdx)":        string & _stationOwners[tr.originCode]
-				"cur_trip_d:\(cKey):\(tIdx)":        string & _stationOwners[tr.destCode]
-				if tr.comparisons != _|_ {
-					for cIdx, comp in tr.comparisons {
-						"cur_comp_o:\(cKey):\(tIdx):\(cIdx)": string & _stationOwners[comp[0]]
-						"cur_comp_d:\(cKey):\(tIdx):\(cIdx)": string & _stationOwners[comp[1]]
+		for idx, ft in reg.featuredTrips {
+			"trip_distinct:\(rKey):\(idx)": true & (ft.origin != ft.dest)
+			let _endpoints = {
+				trip_orig: ft.origin
+				trip_dest: ft.dest
+				if ft.comparisons != _|_ {
+					for cIdx, comp in ft.comparisons {
+						"comp_o_\(cIdx)": comp[0]
+						"comp_d_\(cIdx)": comp[1]
+					}
+				}
+			}
+			for role, ep in _endpoints {
+				if (ep & string) != _|_ {
+					"\(role):\(rKey):\(idx)": string & _stationOwners[ep]
+				}
+				if (ep & string) == _|_ {
+					"\(role)_feed:\(rKey):\(idx)": true & list.Contains(_feedKeys, ep.feed)
+					if allFeeds[ep.feed] != _|_ && allFeeds[ep.feed].stopMerges != _|_ {
+						for mIdx, sm in allFeeds[ep.feed].stopMerges {
+							"\(role)_not_alias:\(rKey):\(idx):\(mIdx)": false & list.Contains(sm.aliases, ep.stop)
+						}
 					}
 				}
 			}
@@ -196,30 +197,6 @@ _foreignKeyChecks: {
 	}
 }
 
-// Curated destination/tripRef/serviceLine operatorSlug must reference one of the station's services[].slug
-_curatedOperatorChecks: {
-	for cKey, cur in allCurated {
-		if cur.stations != _|_ {
-			for sIdx, st in cur.stations {
-				let _svcSlugs = [for sv in st.services {sv.slug}]
-				for dIdx, dest in st.destinations {
-					"cur_dest_op:\(cKey):\(sIdx):\(dIdx)": true & list.Contains(_svcSlugs, dest.operatorSlug)
-				}
-				if st.tripRefs != _|_ {
-					for rIdx, tr in st.tripRefs {
-						"cur_ref_op:\(cKey):\(sIdx):\(rIdx)": true & list.Contains(_svcSlugs, tr.operatorSlug)
-					}
-				}
-				if st.serviceLines != _|_ {
-					for lIdx, sl in st.serviceLines {
-						"cur_line_op:\(cKey):\(sIdx):\(lIdx)": true & list.Contains(_svcSlugs, sl.operatorSlug)
-					}
-				}
-			}
-		}
-	}
-}
-
 // Aliases must not collide with any canonical station code (case-insensitive)
 _stationOwnersLower: {
 	for c, _ in _stationOwners {
@@ -233,61 +210,30 @@ _aliasCollisionChecks: {
 	}
 }
 
-// Unique UN/LOCODE values across cityLocodeMap
-_cityLocodeOwners: {
-	for city, locode in cityLocodeMap {
-		(locode): city
-	}
-}
-
-// Every city referenced in feed defaultCity, stopCities, regional crosswalks,
-// or curated stations must exist in cityLocodeMap,
-// defaultLocode must match cityLocodeMap[defaultCity],
-// and stopCities must not reference alias stop IDs merged away by stopMerges
-_cityKeys: [for c, _ in cityLocodeMap {c}]
-
+// stopCities must not reference alias stop IDs merged away by stopMerges
 _stopCityChecks: {
 	for fId, f in allFeeds {
-		"default_city:\(fId)": true & list.Contains(_cityKeys, f.defaultCity)
-		if cityLocodeMap[f.defaultCity] != _|_ {
-			"default_locode:\(fId)": f.defaultLocode & cityLocodeMap[f.defaultCity]
-		}
-		if f.stopCities != _|_ {
-			for sId, city in f.stopCities {
-				"stop_city:\(fId):\(sId)": true & list.Contains(_cityKeys, city)
-				if f.stopMerges != _|_ {
-					for mIdx, sm in f.stopMerges {
-						"stop_city_not_alias:\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
-					}
+		if f.stopCities != _|_ && f.stopMerges != _|_ {
+			for sId, _ in f.stopCities {
+				for mIdx, sm in f.stopMerges {
+					"stop_city_not_alias:\(fId):\(sId):\(mIdx)": false & list.Contains(sm.aliases, sId)
 				}
-			}
-		}
-	}
-	for rKey, reg in allRegions {
-		for idx, cw in reg.crosswalks {
-			"crosswalk_city:\(rKey):\(idx)": true & list.Contains(_cityKeys, cw.city)
-		}
-	}
-	for cKey, cur in allCurated {
-		if cur.stations != _|_ {
-			for idx, st in cur.stations {
-				"curated_city:\(cKey):\(idx)": true & list.Contains(_cityKeys, st.city)
 			}
 		}
 	}
 }
 
 // Civic submission links must pair labels and URLs consistently
-_feedCivicChecks: {
-	for fId, f in allFeeds {
-		if f.riderAdvocacyUrl != _|_ {
-			"advocacy_label:\(fId)": true & (f.riderAdvocacyLabel != _|_)
+_agencyCivicChecks: {
+	for aId, a in allAgencies {
+		if a.riderAdvocacyUrl != _|_ {
+			"advocacy_label:\(aId)": true & (a.riderAdvocacyLabel != _|_)
 		}
-		if f.riderAdvocacyLabel != _|_ {
-			"advocacy_url:\(fId)": true & (f.riderAdvocacyUrl != _|_)
+		if a.riderAdvocacyLabel != _|_ {
+			"advocacy_url:\(aId)": true & (a.riderAdvocacyUrl != _|_)
 		}
-		if f.publicCommentLabel != _|_ {
-			"comment_url:\(fId)": true & (f.publicCommentUrl != _|_)
+		if a.publicCommentLabel != _|_ {
+			"comment_url:\(aId)": true & (a.publicCommentUrl != _|_)
 		}
 	}
 }
@@ -303,95 +249,5 @@ _frequentBusChecks: {
 				"fb_excl_bus11:\(fId)": false & list.Contains(f.excludeRouteTypes, "11")
 			}
 		}
-	}
-}
-
-allRegistryMetros: [schema.#RegionId]: schema.#MetroRegistryEntry
-allRegistryMetros: registry.metros
-
-allRegistryAgencies: [string]: schema.#AgencyRegistryEntry
-allRegistryAgencies: registry.agencies
-
-// Globally unique canonical entity IDs across all human-authored metros and agencies
-_registryIdOwners: {
-	for mKey, m in allRegistryMetros {
-		(m.id): "metro:\(mKey)"
-	}
-	for aKey, a in allRegistryAgencies {
-		(a.id): "agency:\(aKey)"
-	}
-}
-
-// Unique (namespace, value) aliases within metros and within agencies
-_metroAliasOwners: {
-	for _, m in allRegistryMetros {
-		for al in m.aliases {
-			"\(al.namespace):\(strings.ToLower(al.value))": m.id
-		}
-	}
-}
-
-_agencyAliasOwners: {
-	for _, a in allRegistryAgencies {
-		for al in a.aliases {
-			"\(al.namespace):\(strings.ToLower(al.value))": a.id
-		}
-	}
-}
-
-_metroByLegacySlug: {
-	for _, m in allRegistryMetros {
-		for al in m.aliases {
-			if al.namespace == "legacy_slug" {
-				(al.value): m.id
-			}
-		}
-	}
-}
-
-_agencyBySourceKey: {
-	for _, a in allRegistryAgencies {
-		for al in a.aliases {
-			if al.namespace == "gtfs_feed" || al.namespace == "legacy_slug" {
-				(al.value): a.id
-			}
-		}
-	}
-}
-
-_validAgencyKeys: {
-	for fId, _ in allFeeds {
-		(fId): true
-	}
-	for cId, _ in allCurated {
-		(cId): true
-	}
-}
-
-// Bijection: regionMeta <-> metros (via legacy_slug) and allFeeds+allCurated <-> agencies (via gtfs_feed or legacy_slug)
-_registryCoverageChecks: {
-	for rId, _ in regionMeta {
-		"metro_for_region:\(rId)": string & _metroByLegacySlug[rId]
-	}
-	for mSlug, _ in _metroByLegacySlug {
-		"region_for_metro:\(mSlug)": schema.#RegionMeta & regionMeta[mSlug]
-	}
-	for mKey, m in allRegistryMetros {
-		"metro_region:\(mKey)":            true & _validRegionIds[m.region]
-		"metro_key_matches_alias:\(mKey)": m.id & _metroByLegacySlug[mKey]
-	}
-	for fId, _ in allFeeds {
-		"agency_for_feed:\(fId)": string & _agencyBySourceKey[fId]
-	}
-	for cId, _ in allCurated {
-		"agency_for_curated:\(cId)": string & _agencyBySourceKey[cId]
-	}
-	for aSlug, _ in _agencyBySourceKey {
-		"source_for_agency:\(aSlug)": true & _validAgencyKeys[aSlug]
-	}
-	for aKey, a in allRegistryAgencies {
-		"agency_region:\(aKey)":             true & _validRegionIds[a.region]
-		"agency_key_matches_source:\(aKey)": true & _validAgencyKeys[aKey]
-		"agency_key_matches_alias:\(aKey)":  a.id & _agencyBySourceKey[aKey]
 	}
 }

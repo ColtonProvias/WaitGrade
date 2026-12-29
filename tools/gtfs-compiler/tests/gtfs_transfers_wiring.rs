@@ -33,13 +33,13 @@ use fixture_support::{build_zip, TempDirGuard};
 fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
     FeedDataConfig {
         id: id.to_string(),
+        agency: id.to_string(),
         file: format!("{id}.zip"),
         url: None,
         name: "Test Rail".to_string(),
         mode: ModeCode::Rail,
         region: RegionId::parse("test-region").unwrap(),
         default_city: "Test City".to_string(),
-        default_locode: "XXTST".to_string(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: true,
@@ -63,21 +63,15 @@ fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "Test Rail".to_string(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".to_string(),
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "Open Data".to_string(),
         attribution_text: "Test data.".to_string(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: "Test Rail service.".to_string(),
@@ -86,7 +80,6 @@ fn test_feed_cfg(id: &str, merge_transfers: bool) -> FeedDataConfig {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -105,17 +98,17 @@ fn test_data_cfg(feed: FeedDataConfig, transfers: Vec<TransferOverrideConfig>) -
         target_date: "2026-10-14".to_string(),
         region_meta,
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![feed],
         regions: vec![RegionDataConfig {
             region: reg,
             crosswalks: Vec::new(),
+            station_overrides: None,
             featured_trips: Vec::new(),
         }],
-        curated: Vec::new(),
         transfers,
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 
@@ -305,6 +298,7 @@ fn compile_and_assemble_emit_gtfs_transfers_and_respect_cue_overrides() {
         update_registry: false,
         prior_shard: None,
         strict_quarantine: false,
+        boundaries_path: None,
     };
     run_compile_with_registry(
         &cfg,
@@ -322,6 +316,7 @@ fn compile_and_assemble_emit_gtfs_transfers_and_respect_cue_overrides() {
         update_registry: false,
         prior_shard: None,
         strict_quarantine: false,
+        boundaries_path: None,
     };
     compile_single_feed_with_registry(
         &cfg,
@@ -338,6 +333,7 @@ fn compile_and_assemble_emit_gtfs_transfers_and_respect_cue_overrides() {
         update_registry: false,
         prior_shard: None,
         strict_quarantine: false,
+        boundaries_path: None,
     };
     run_compile_with_registry(
         &cfg,

@@ -179,6 +179,7 @@ export const geoRegionStopsSchema = z.object({
 /** `zod/mini` schema for `v1/agencies/<agencyUuid>.json`. */
 export const agencyReportSchema = z.object({
   feedId: z.string(),
+  feedIds: z.optional(z.array(z.string())),
   lines: z.array(z.unknown()),
 });
 

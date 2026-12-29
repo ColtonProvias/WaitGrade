@@ -66,6 +66,7 @@ pub enum AliasNamespace {
     OperatorCode,
     NameSlug,
     DisplayName,
+    WofId,
 }
 
 impl AliasNamespace {
@@ -80,6 +81,7 @@ impl AliasNamespace {
             Self::OperatorCode => CapnpAliasNamespace::OperatorCode,
             Self::NameSlug => CapnpAliasNamespace::NameSlug,
             Self::DisplayName => CapnpAliasNamespace::DisplayName,
+            Self::WofId => CapnpAliasNamespace::WofId,
         }
     }
 
@@ -94,6 +96,7 @@ impl AliasNamespace {
             CapnpAliasNamespace::OperatorCode => Self::OperatorCode,
             CapnpAliasNamespace::NameSlug => Self::NameSlug,
             CapnpAliasNamespace::DisplayName => Self::DisplayName,
+            CapnpAliasNamespace::WofId => Self::WofId,
         }
     }
 }
@@ -115,6 +118,8 @@ pub struct RegistryEntryRecord {
     pub lat: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lon: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_into: Option<String>,
     pub aliases: Vec<RegistryAlias>,
 }
 
@@ -141,7 +146,8 @@ fn validate_coords(lat: f64, lon: f64, ctx: &str) -> Result<(), String> {
 /// Entries are sorted by canonical ID and aliases are deduplicated and sorted so
 /// identical logical registries produce byte-identical output.
 pub fn write_registry_capnp(entries: &[RegistryEntryRecord]) -> Result<Vec<u8>, String> {
-    let mut prepared: Vec<(&RegistryEntryRecord, [u8; 16])> = Vec::with_capacity(entries.len());
+    type PreparedEntry<'a> = (&'a RegistryEntryRecord, [u8; 16], Option<[u8; 16]>);
+    let mut prepared: Vec<PreparedEntry<'_>> = Vec::with_capacity(entries.len());
     let mut seen_ids = HashSet::with_capacity(entries.len());
 
     for entry in entries {
@@ -159,6 +165,26 @@ pub fn write_registry_capnp(entries: &[RegistryEntryRecord]) -> Result<Vec<u8>, 
                 entry.id
             ));
         }
+        let merged_into_bytes = match entry.merged_into.as_deref() {
+            None => None,
+            Some(target) => {
+                let target_bytes = decode_entity_id(target)
+                    .map_err(|e| format!("registry entry '{}' mergedInto: {e}", entry.id))?;
+                if !is_valid_uuid_v4_bytes(&target_bytes) {
+                    return Err(format!(
+                        "registry entry '{}' mergedInto '{}' is not a valid RFC 4122 UUIDv4",
+                        entry.id, target
+                    ));
+                }
+                if target_bytes == uuid_bytes {
+                    return Err(format!(
+                        "registry entry '{}' cannot merge into itself",
+                        entry.id
+                    ));
+                }
+                Some(target_bytes)
+            }
+        };
         if entry.name.trim().is_empty() {
             return Err(format!("registry entry '{}' has empty name", entry.id));
         }
@@ -180,10 +206,10 @@ pub fn write_registry_capnp(entries: &[RegistryEntryRecord]) -> Result<Vec<u8>, 
                 ));
             }
         }
-        prepared.push((entry, uuid_bytes));
+        prepared.push((entry, uuid_bytes, merged_into_bytes));
     }
 
-    prepared.sort_by(|(a, _), (b, _)| a.id.cmp(&b.id));
+    prepared.sort_by(|(a, _, _), (b, _, _)| a.id.cmp(&b.id));
 
     let mut message = capnp::message::Builder::new_default();
     {
@@ -194,7 +220,7 @@ pub fn write_registry_capnp(entries: &[RegistryEntryRecord]) -> Result<Vec<u8>, 
             .map_err(|_| "too many registry entries for Cap'n Proto".to_string())?;
         let mut list = root.reborrow().init_entries(entry_count);
 
-        for (idx, (entry, uuid_bytes)) in prepared.iter().enumerate() {
+        for (idx, (entry, uuid_bytes, merged_into_bytes)) in prepared.iter().enumerate() {
             let mut eb = list.reborrow().get(idx as u32);
             eb.set_id(uuid_bytes);
             eb.set_kind(entry.kind.to_capnp());
@@ -208,6 +234,9 @@ pub fn write_registry_capnp(entries: &[RegistryEntryRecord]) -> Result<Vec<u8>, 
                 eb.set_has_coords(false);
                 eb.set_lat(0.0);
                 eb.set_lon(0.0);
+            }
+            if let Some(target_bytes) = merged_into_bytes {
+                eb.set_merged_into(target_bytes);
             }
 
             let dedup_aliases: BTreeSet<&RegistryAlias> = entry.aliases.iter().collect();
@@ -314,6 +343,33 @@ pub fn read_registry_capnp_with_version(bytes: &[u8]) -> Result<DecodedRegistryC
             (None, None)
         };
 
+        let merged_into = if er.has_merged_into() {
+            let raw_merged = er
+                .get_merged_into()
+                .map_err(|e| format!("registry entry '{id}' invalid mergedInto: {e}"))?;
+            if raw_merged.is_empty() {
+                None
+            } else {
+                let target_bytes: [u8; 16] = raw_merged.try_into().map_err(|_| {
+                    format!(
+                        "registry entry '{id}' mergedInto must be 0 or 16 bytes, got {}",
+                        raw_merged.len()
+                    )
+                })?;
+                if !is_valid_uuid_v4_bytes(&target_bytes) {
+                    return Err(format!(
+                        "registry entry '{id}' mergedInto is not a valid RFC 4122 UUIDv4"
+                    ));
+                }
+                if target_bytes == uuid_bytes {
+                    return Err(format!("registry entry '{id}' cannot merge into itself"));
+                }
+                Some(encode_entity_id(target_bytes))
+            }
+        } else {
+            None
+        };
+
         let aliases_reader = er
             .get_aliases()
             .map_err(|e| format!("registry entry '{id}' invalid aliases: {e}"))?;
@@ -348,6 +404,7 @@ pub fn read_registry_capnp_with_version(bytes: &[u8]) -> Result<DecodedRegistryC
             region,
             lat,
             lon,
+            merged_into,
             aliases,
         });
     }
@@ -384,6 +441,7 @@ mod tests {
             region: Some("japan".to_string()),
             lat: Some(35.6896),
             lon: Some(139.7006),
+            merged_into: None,
             aliases: vec![
                 RegistryAlias {
                     namespace: AliasNamespace::NameSlug,
@@ -406,6 +464,7 @@ mod tests {
             region: Some("boston".to_string()),
             lat: None,
             lon: None,
+            merged_into: None,
             aliases: vec![RegistryAlias {
                 namespace: AliasNamespace::GtfsLine,
                 value: "mbta/red".to_string(),
@@ -448,6 +507,7 @@ mod tests {
             region: None,
             lat: None,
             lon: None,
+            merged_into: None,
             aliases: Vec::new(),
         }])
         .unwrap_err();
@@ -493,10 +553,119 @@ mod tests {
             region: None,
             lat: None,
             lon: None,
+            merged_into: None,
             aliases: Vec::new(),
         };
         assert!(write_registry_capnp(&[rec.clone(), rec])
             .unwrap_err()
             .contains("duplicate"));
+    }
+
+    #[test]
+    fn round_trips_merged_into_and_wof_id() {
+        // Arrange
+        let survivor_id = sample_id("550e8400-e29b-41d4-a716-446655440000");
+        let retired_id = sample_id("f47ac10b-58cc-4372-a567-0e02b2c3d479");
+        let survivor = RegistryEntryRecord {
+            id: survivor_id.clone(),
+            kind: EntityKind::Agency,
+            name: "MTA".to_string(),
+            region: Some("nyc".to_string()),
+            lat: None,
+            lon: None,
+            merged_into: None,
+            aliases: vec![RegistryAlias {
+                namespace: AliasNamespace::WofId,
+                value: "85977539".to_string(),
+            }],
+        };
+        let retired = RegistryEntryRecord {
+            id: retired_id.clone(),
+            kind: EntityKind::Agency,
+            name: "LIRR".to_string(),
+            region: Some("nyc".to_string()),
+            lat: None,
+            lon: None,
+            merged_into: Some(survivor_id.clone()),
+            aliases: vec![RegistryAlias {
+                namespace: AliasNamespace::GtfsFeed,
+                value: "lirr".to_string(),
+            }],
+        };
+
+        // Act
+        let bytes = write_registry_capnp(&[retired, survivor]).expect("write");
+        let decoded = read_registry_capnp_with_version(&bytes).expect("read");
+
+        // Assert
+        assert_eq!(decoded.entries.len(), 2);
+        let decoded_survivor = decoded
+            .entries
+            .iter()
+            .find(|e| e.id == survivor_id)
+            .expect("survivor present");
+        let decoded_retired = decoded
+            .entries
+            .iter()
+            .find(|e| e.id == retired_id)
+            .expect("retired present");
+        assert_eq!(decoded_survivor.merged_into, None);
+        assert_eq!(
+            decoded_survivor.aliases,
+            vec![RegistryAlias {
+                namespace: AliasNamespace::WofId,
+                value: "85977539".to_string(),
+            }]
+        );
+        assert_eq!(decoded_retired.merged_into, Some(survivor_id));
+    }
+
+    #[test]
+    fn reads_v1_bytes_without_merged_into_as_none() {
+        // Arrange: build a raw v1 message without touching mergedInto (@8)
+        let uuid_bytes = parse_uuid_hyphenated("550e8400-e29b-41d4-a716-446655440000").unwrap();
+        let mut msg = capnp::message::Builder::new_default();
+        {
+            let mut root = msg.init_root::<entity_registry::Builder<'_>>();
+            root.set_schema_version(1);
+            let mut list = root.init_entries(1);
+            let mut eb = list.reborrow().get(0);
+            eb.set_id(&uuid_bytes);
+            eb.set_kind(CapnpEntityKind::Agency);
+            eb.set_name("Legacy Agency");
+            eb.set_region("nyc");
+        }
+        let mut raw = Vec::new();
+        serialize::write_message(&mut raw, &msg).unwrap();
+
+        // Act
+        let decoded = read_registry_capnp_with_version(&raw).expect("read v1");
+
+        // Assert
+        assert_eq!(decoded.schema_version, 1);
+        assert_eq!(decoded.entries.len(), 1);
+        assert_eq!(decoded.entries[0].merged_into, None);
+    }
+
+    #[test]
+    fn rejects_invalid_merged_into_uuid_and_self_merge() {
+        // Arrange
+        let id = sample_id("550e8400-e29b-41d4-a716-446655440000");
+        let self_merged = RegistryEntryRecord {
+            id: id.clone(),
+            kind: EntityKind::Agency,
+            name: "Self".to_string(),
+            region: None,
+            lat: None,
+            lon: None,
+            merged_into: Some(id),
+            aliases: Vec::new(),
+        };
+
+        // Act
+        let err = write_registry_capnp(&[self_merged]).unwrap_err();
+
+        // Assert
+        assert!(err.contains("itself"), "unexpected error: {err}");
     }
 }

@@ -97,4 +97,18 @@ describe('checkTrackedData', () => {
     expect(report.violations).toEqual([]);
     expect(report.checkedCount).toBe(TRACKED_DATA_PROVENANCE.length);
   });
+
+  it('excludes config/geo/places.tsv from TRACKED_DATA_PROVENANCE and passes when absent', () => {
+    const trackedWithoutPlaces = TRACKED_DATA_PROVENANCE.map((e) => e.path);
+    const report = checkTrackedData(
+      trackedWithoutPlaces,
+      () => true,
+      TRACKED_DATA_PROVENANCE,
+    );
+
+    expect(
+      TRACKED_DATA_PROVENANCE.some((e) => e.path === 'config/geo/places.tsv'),
+    ).toBe(false);
+    expect(report.violations).toEqual([]);
+  });
 });

@@ -10,11 +10,10 @@ use std::path::Path;
 use gtfs_compiler::assemble::{run_compile_with_registry, CompileInput, CompileRegistryOptions};
 use gtfs_compiler::config::{
     CoverageSummaryConfig, FeedDataConfig, LoadedDataConfig, RegionId, RegionMetaConfig,
-    RegistryEntityConfig,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
-use waitgrade_core::registry_io::{AliasNamespace, EntityKind, RegistryAlias};
+
 use waitgrade_core::shard_io::{read_transfer_graph_capnp, write_shard_capnp};
 use waitgrade_core::types::{
     CompactTripTuple, DefaultServiceClass, FeedRouteRecord, FeedScheduleShard, FeedStopRecord,
@@ -52,18 +51,18 @@ fn make_feed_cfg(
     mode: ModeCode,
     region: &str,
     city: &str,
-    locode: &str,
+    _locode: &str,
     tz_offset_min: i16,
 ) -> FeedDataConfig {
     FeedDataConfig {
         id: id.to_string(),
+        agency: id.to_string(),
         file: format!("{id}.zip"),
         url: None,
         name: name.to_string(),
         mode,
         region: RegionId::parse(region).expect("valid region"),
         default_city: city.to_string(),
-        default_locode: locode.to_string(),
         tz_offset_min,
         code_prefix: None,
         rail_only: mode != ModeCode::Bus,
@@ -87,21 +86,15 @@ fn make_feed_cfg(
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: name.to_string(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".to_string(),
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "Open Data".to_string(),
         attribution_text: format!("Data provided by {name}."),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: format!("{name} service."),
@@ -110,7 +103,6 @@ fn make_feed_cfg(
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -183,39 +175,6 @@ fn make_simple_shard(
         saturday: weekday.clone(),
         sunday: weekday,
         transfers: Vec::new(),
-    }
-}
-
-fn reg_entry(
-    seed: u8,
-    kind: EntityKind,
-    name: &str,
-    region: &str,
-    slug: &str,
-) -> RegistryEntityConfig {
-    let mut bytes = [0u8; 16];
-    bytes[0] = seed;
-    bytes[6] = 0x40;
-    bytes[8] = 0x80;
-    let id = waitgrade_core::entity_id::encode_entity_id(bytes);
-    let mut aliases = vec![RegistryAlias {
-        namespace: AliasNamespace::LegacySlug,
-        value: slug.to_string(),
-    }];
-    if kind == EntityKind::Agency {
-        aliases.push(RegistryAlias {
-            namespace: AliasNamespace::GtfsFeed,
-            value: slug.to_string(),
-        });
-    }
-    RegistryEntityConfig {
-        id,
-        kind,
-        name: name.to_string(),
-        aliases,
-        region: Some(RegionId::parse(region).expect("valid region")),
-        lat: None,
-        lon: None,
     }
 }
 
@@ -323,6 +282,7 @@ fn build_london_paris_fixture(shards_dir: &Path, places_path: &Path) -> LoadedDa
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![
             make_feed_cfg(
@@ -372,26 +332,8 @@ fn build_london_paris_fixture(shards_dir: &Path, places_path: &Path) -> LoadedDa
             ),
         ],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: vec![
-            reg_entry(1, EntityKind::Metro, "London", "london", "london"),
-            reg_entry(2, EntityKind::Metro, "Paris", "paris", "paris"),
-            reg_entry(3, EntityKind::Metro, "US National", "national", "national"),
-        ],
-        registry_agencies: vec![
-            reg_entry(11, EntityKind::Agency, "TfL Bus A", "london", "tfl-bus-a"),
-            reg_entry(12, EntityKind::Agency, "TfL Bus B", "london", "tfl-bus-b"),
-            reg_entry(13, EntityKind::Agency, "Thameslink", "london", "thameslink"),
-            reg_entry(14, EntityKind::Agency, "Eurostar", "paris", "eurostar"),
-            reg_entry(
-                15,
-                EntityKind::Agency,
-                "US Intercity",
-                "national",
-                "us-intercity",
-            ),
-        ],
+        agencies: Vec::new(),
     }
 }
 

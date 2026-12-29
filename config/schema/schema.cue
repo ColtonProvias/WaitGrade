@@ -101,16 +101,26 @@ package schema
 
 #RedistributionPolicy: "derived_only" | "open"
 
+#AgencyConfig: close({
+	id:                  string & =~"^[a-z0-9-]+$"
+	name:                string & !=""
+	region:              #RegionId
+	websiteUrl:          string & =~"^https?://"
+	agencyUrl:           string & =~"^https?://"
+	publicCommentUrl?:   string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	publicCommentLabel?: string & !=""
+	riderAdvocacyUrl?:   string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
+	riderAdvocacyLabel?: string & !=""
+})
+
 #FeedConfig: close({
-	id:                      string & =~"^[a-z0-9-]+$"
-	file:                    string & =~"\\.zip$"
+	agency:                  string & =~"^[a-z0-9-]+$"
 	url?:                    string & =~"^https?://"
 	redistributionPolicy:    #RedistributionPolicy | *"derived_only"
 	name:                    string & !=""
 	mode:                    #ModeCode
 	region:                  #RegionId
 	defaultCity:             string & !=""
-	defaultLocode:           #Locode
 	tzOffsetMin:             int & >=-720 & <=840
 	codePrefix?:             string
 	railOnly:                bool | *true
@@ -134,26 +144,15 @@ package schema
 	directionalSlashTokens?: [...(string & !="")]
 	stripNameSuffixes?:      [...(string & !="")]
 	branding?:               #FeedBrandingConfig
-	agencyName:              string & !=""
-	operatorGroup?:          string & !=""
 	websiteUrl?:             string & =~"^https?://"
-	agencyUrl:               string & =~"^https?://"
-	termsUrl:                string & =~"^https?://"
-	licenseName:             string & !=""
 	license:                 #FeedLicense
-	attribution?:            string & !=""
 	attributionText:         string & !=""
 	requiredDisclaimer?:     string & !=""
 	hostProvider?:           string & !=""
-	publicCommentUrl?:       string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
-	publicCommentLabel?:     string & !=""
-	riderAdvocacyUrl?:       string & =~"^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$"
-	riderAdvocacyLabel?:     string & !=""
 	feedKind:                "gtfs-static-regular" | "gtfs-static-supplemented"
 	coverage:                #CoverageSummary
 	routeTiers?:             [...#RouteTier]
 	stopCities?:             {[#StopSelector]: string & !=""}
-	stopLocodes?:            {[string]: #Locode}
 })
 
 #TransferClass: "open-turn-up-and-go" | "gated-cross-agency" | "reserved-intercity"
@@ -174,13 +173,25 @@ package schema
 	guaranteed?:    bool
 })
 
-#ComparisonPair: [#StationCode, #StationCode]
+#StationOverride: close({
+	name?:       string & !=""
+	shortName?:  string
+	subtitle?:   string
+	isFeatured?: bool
+})
+
+#TripEndpoint: #StationCode | close({
+	feed: string & !=""
+	stop: #StopSelector
+})
+
+#ComparisonPair: [#TripEndpoint, #TripEndpoint]
 
 #CrosswalkStation: close({
 	code:        #StationCode
 	name:        string & !=""
 	shortName?:  string
-	city:        string & !=""
+	city?:       string & !=""
 	subtitle?:   string
 	region?:     #RegionId
 	aliases?:    [...(string & !="")]
@@ -189,135 +200,14 @@ package schema
 })
 
 #FeaturedTrip: close({
-	origin:       #StationCode
-	dest:         #StationCode
+	origin:       #TripEndpoint
+	dest:         #TripEndpoint
 	comparisons?: [...#ComparisonPair]
 })
 
 #RegionConfig: close({
-	region:        #RegionId
-	crosswalks:    [...#CrosswalkStation]
-	featuredTrips: [...#FeaturedTrip]
-})
-
-#PiecewiseDepSpec: close({
-	startHm?:     [int & >=0 & <=28, int & >=0 & <=59]
-	endHm?:       [int & >=0 & <=28, int & >=0 & <=59]
-	blocks?:      [...[int & >0, number & >0]]
-	explicitMin?: [...(number & >=0)]
-})
-
-#CuratedDestinationSpec: close({
-	destCode?:    #StationCode
-	destSlug:     string & !=""
-	destName:     string & !=""
-	distanceKm:   number & >0
-	tFastMin:     number & >0
-	mode:         #ModeCode
-	operator:     string & !=""
-	operatorSlug: string & !=""
-	routeLabel:   string & !=""
-	note?:        string
-	isPartWeek?:  bool
-	wdDeps:       #PiecewiseDepSpec
-	wkDeps:       #PiecewiseDepSpec
-	dirWdDeps?:   #PiecewiseDepSpec
-})
-
-#CuratedStationTripRef: close({
-	destCode:     #StationCode
-	destName:     string & !=""
-	distanceKm:   number & >0
-	tFastMin:     number & >0
-	mode:         #ModeCode
-	operator:     string & !=""
-	operatorSlug: string & !=""
-	routeLabel:   string & !=""
-	note?:        string
-})
-
-#ServiceSummaryRef: close({
-	slug: string & !=""
-	name: string & !=""
-	mode: #ModeCode
-})
-
-#StationServiceBranch: close({
-	directionLabel: string & !=""
-	destSlugs:      [...(string & !="")]
-	position?:      "before" | "after"
-})
-
-#StationServiceLine: close({
-	id:           string & !=""
-	operatorSlug: string & !=""
-	operator:     string & !=""
-	mode:         #ModeCode
-	shortName:    string & !=""
-	longName?:    string
-	color:        #HexColor
-	textColor?:   #HexColor
-	wdTrips:      int & >=0
-	branches:     [...#StationServiceBranch]
-})
-
-#CuratedStationConfig: close({
-	code:          #StationCode
-	name:          string & !=""
-	shortName?:    string
-	city:          string & !=""
-	subtitle?:     string
-	region:        #RegionId
-	aliases?:      [...(string & !="")]
-	isFeatured:    bool
-	weekdayTrips:  int & >=0
-	sampleDates:   {[string]: string & !=""}
-	services:      [...#ServiceSummaryRef]
-	serviceLines?: [...#StationServiceLine]
-	destinations:  [...#CuratedDestinationSpec]
-	tripRefs?:     [...#CuratedStationTripRef]
-})
-
-#CuratedTripTierSpec: close({
-	slug:    string & !=""
-	name:    string & !=""
-	tagline: string & !=""
-	durMin:  number & >0
-	wdDeps:  #PiecewiseDepSpec
-	wkDeps:  #PiecewiseDepSpec
-})
-
-#CuratedTripConfig: close({
-	originCode:     #StationCode
-	destCode:       #StationCode
-	distanceKm:     number & >0
-	distanceSource: string & !=""
-	operators:      [string & !="", ...(string & !="")]
-	modes:          [#ModeCode, ...#ModeCode]
-	region:         #RegionId
-	dates: close({
-		weekday:  #IsoDate
-		saturday: #IsoDate
-		sunday:   #IsoDate
-	})
-	source:       string & !=""
-	tiers:        [#CuratedTripTierSpec, ...#CuratedTripTierSpec]
-	comparisons?: [...#ComparisonPair]
-})
-
-#CuratedConfig: close({
-	id:               string & =~"^[a-z0-9-]+$"
-	datasetName:      string & !=""
-	agencyName:       string & !=""
-	operatorGroup?:   string & !=""
-	websiteUrl?:      string & =~"^https?://"
-	sourceKind:       "curated-estimate"
-	timetableEdition: string & !=""
-	sourceUrl:        string & =~"^https?://"
-	scopeNote:        string & !=""
-	disclaimer:       string & !=""
-	coverage:         #CoverageSummary
-	region:           #RegionId
-	stations?:        [...#CuratedStationConfig]
-	trips?:           [...#CuratedTripConfig]
+	region:            #RegionId
+	crosswalks:        [...#CrosswalkStation]
+	stationOverrides?: {[string]: {[#StopSelector]: #StationOverride}}
+	featuredTrips:     [...#FeaturedTrip]
 })

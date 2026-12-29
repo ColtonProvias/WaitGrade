@@ -46,8 +46,13 @@ npm dependency licenses are enforced in CI via `npm run lint:licenses` using
 - **UN/LOCODE** — United Nations Code for Trade and Transport Locations,
   maintained by UNECE (used for canonical station-code prefixes).
 - **GeoNames** — Postal code and populated-place centroids incorporated in
-  `config/geo/places.tsv` ([geonames.org](https://www.geonames.org),
+  build-time `.cache/geo/places.tsv` ([geonames.org](https://www.geonames.org),
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- **Who's On First** — Administrative locality and borough boundary polygons
+  incorporated in build-time `.cache/geo/admin-boundaries.json`
+  ([whosonfirst.org](https://whosonfirst.org),
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) / source-specific
+  [CC BY 4.0](https://github.com/whosonfirst-data/whosonfirst-data/blob/master/LICENSE.md)).
 - **US Census Bureau 2024 ZCTA Gazetteer** — ZIP Code Tabulation Area centroids
   (public domain).
 - **OpenStreetMap** — Map data and street-network context (© OpenStreetMap

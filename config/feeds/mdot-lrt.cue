@@ -1,26 +1,19 @@
 package feeds
 
 feeds: "mdot-lrt": {
-	"id":                    "mdot-lrt"
-	"file":                  "mdot-lrt.zip"
+	"agency":                "mdot-mta"
 	"url":                   "https://feeds.mta.maryland.gov/gtfs/light-rail"
 	"name":                  "Baltimore Light Rail"
 	"mode":                  "LRT"
 	"region":                "dc-baltimore"
 	"defaultCity":           "Baltimore, MD"
-	"defaultLocode":         "USBAL"
 	"tzOffsetMin":           -300
 	"codePrefix":            "BL"
 	"railOnly":              true
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
-	"operatorGroup":         "MDOT MTA"
 	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=light-rail"
-	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
-	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
-	"licenseName":           "MDOT MTA Open Transit Data"
 	"license": {
 		"name": "MDOT MTA Open Transit Data"
 		"url":  "https://www.mta.maryland.gov/developer-data"

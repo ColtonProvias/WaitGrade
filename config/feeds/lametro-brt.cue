@@ -1,17 +1,15 @@
 package feeds
 
 feeds: "lametro-brt": {
-	"id":            "lametro-brt"
-	"file":          "lametro-brt.zip"
-	"url":           "https://gitlab.com/LACMTA/gtfs_bus/raw/master/gtfs_bus.zip"
-	"name":          "LA Metro BRT"
-	"mode":          "BRT"
-	"region":        "los-angeles"
-	"defaultCity":   "Los Angeles, CA"
-	"defaultLocode": "USLAX"
-	"tzOffsetMin":   -480
-	"codePrefix":    "LB"
-	"railOnly":      true
+	"agency":      "la-metro"
+	"url":         "https://gitlab.com/LACMTA/gtfs_bus/raw/master/gtfs_bus.zip"
+	"name":        "LA Metro BRT"
+	"mode":        "BRT"
+	"region":      "los-angeles"
+	"defaultCity": "Los Angeles, CA"
+	"tzOffsetMin": -480
+	"codePrefix":  "LB"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -29,12 +27,7 @@ feeds: "lametro-brt": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Los Angeles County Metropolitan Transportation Authority (LA Metro)"
-	"operatorGroup":         "LA Metro"
 	"websiteUrl":            "https://www.metro.net/"
-	"agencyUrl":             "https://developer.metro.net/"
-	"termsUrl":              "https://developer.metro.net/terms-of-use/"
-	"licenseName":           "LA Metro Open Data Agreement"
 	"license": {
 		"name": "LA Metro Open Data Agreement"
 		"url":  "https://developer.metro.net/terms-of-use/"
@@ -42,10 +35,6 @@ feeds: "lametro-brt": {
 	"attributionText":    "Metro G Line (Orange) and J Line (Silver) BRT schedule data provided by LA Metro."
 	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by LA Metro (LACMTA). Schedule data is provided 'as is' without warranty."
 	"hostProvider":       "LA Metro GitLab (gitlab.com/LACMTA)"
-	"publicCommentUrl":   "https://boardagendas.metro.net/contact/"
-	"publicCommentLabel": "LA Metro Board Public Comment"
-	"riderAdvocacyUrl":   "https://www.movela.org/our_successes"
-	"riderAdvocacyLabel": "Move LA"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "LA Metro G Line (Orange busway), J Line (Silver Transitway) BRT corridors, and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."

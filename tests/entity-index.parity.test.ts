@@ -48,7 +48,9 @@ describe.skipIf(
         readFileSync(agencyPath, 'utf-8'),
       ) as AgencyReportSnapshot;
       expect(report.entityId).toBe(feed.entityId);
-      expect(report.feedId).toBe(feed.id);
+      expect(
+        report.feedIds?.length ? report.feedIds : [report.feedId],
+      ).toContain(feed.id);
       expect(report.lineCount).toBe(report.lines.length);
 
       for (const lineSummary of report.lines) {

@@ -19,7 +19,7 @@ use gtfs_compiler::assemble::{
     CompileRegistryOptions,
 };
 use gtfs_compiler::config::{
-    CoverageSummaryConfig, CuratedDataConfig, FeedDataConfig, LoadedDataConfig, RegionId,
+    CoverageSummaryConfig, FeedDataConfig, FeedLicense, LoadedDataConfig, RegionId,
     RegionMetaConfig,
 };
 use gtfs_compiler::gtfs::{
@@ -157,13 +157,11 @@ fn exported_config_loads_and_validates() {
     if env::var("WAITGRADE_SNAPSHOT_MODE").as_deref() == Ok("synthetic") {
         assert!(cfg.feeds.len() >= 3);
         assert!(!cfg.regions.is_empty());
-        assert_eq!(cfg.curated.len(), 0);
         assert!(!cfg.transfers.is_empty());
         return;
     }
     assert_eq!(cfg.feeds.len(), 53);
     assert_eq!(cfg.regions.len(), 15);
-    assert_eq!(cfg.curated.len(), 0);
     assert!(cfg.transfers.len() >= 8);
     assert!(cfg.feeds.iter().any(|f| f.id == "caltrain"));
 }
@@ -187,13 +185,13 @@ fn compile_mini_gtfs_fixture_deterministic() {
 
     let cfg = FeedDataConfig {
         id: "mini".to_string(),
+        agency: "mini".to_string(),
         file: "mini_gtfs.zip".to_string(),
         url: None,
         name: "Mini Rail".to_string(),
         mode: ModeCode::Rail,
         region: RegionId::parse("bay-area").unwrap(),
         default_city: "San Francisco, CA".to_string(),
-        default_locode: "USSFO".to_string(),
         tz_offset_min: -480,
         code_prefix: Some("MN".to_string()),
         rail_only: true,
@@ -217,21 +215,15 @@ fn compile_mini_gtfs_fixture_deterministic() {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "Beta Transit".to_string(),
-        operator_group: None,
         website_url: Some("https://example.org/beta".to_string()),
-        agency_url: "https://example.org/beta".to_string(),
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "CC BY 4.0".to_string(),
         attribution_text: "Data provided by Beta Transit.".to_string(),
-        license: None,
-        attribution: None,
+        license: FeedLicense {
+            name: "CC BY 4.0".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: Some("https://example.org/beta/comment".to_string()),
-        public_comment_label: Some("Beta Board Public Comment".to_string()),
-        rider_advocacy_url: Some("https://example.org/beta-riders/".to_string()),
-        rider_advocacy_label: Some("Beta Riders Union".to_string()),
         feed_kind: "gtfs-static-regular".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: "Beta rail line.".to_string(),
@@ -240,7 +232,6 @@ fn compile_mini_gtfs_fixture_deterministic() {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     };
 
     apply_feed_normalization(&mut feed1, &cfg);
@@ -368,94 +359,26 @@ fn compile_mini_gtfs_fixture_deterministic() {
             order: 1,
         },
     );
-    let curated_sample = CuratedDataConfig {
-        id: "curated-sample".to_string(),
-        dataset_name: "Curated Rail".to_string(),
-        agency_name: "Curated Rail".to_string(),
-        operator_group: None,
-        website_url: None,
-        source_kind: "curated-estimate".to_string(),
-        timetable_edition: "2026".to_string(),
-        source_url: "https://example.org/curated".to_string(),
-        scope_note: "Sample".to_string(),
-        disclaimer: "Sample".to_string(),
-        coverage: CoverageSummaryConfig {
-            included_summary: "Curated".to_string(),
-            excluded_summary: "None".to_string(),
-            excludes_local_bus: true,
-        },
-        region: japan.clone(),
-        stations: None,
-        trips: None,
-    };
-
     let loaded_cfg = LoadedDataConfig {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
+        agencies: vec![gtfs_compiler::config::AgencyDataConfig {
+            id: "mini".to_string(),
+            name: "Beta Transit".to_string(),
+            region: bay_area.clone(),
+            website_url: "https://example.org/beta".to_string(),
+            agency_url: "https://example.org/beta".to_string(),
+            public_comment_label: Some("Beta Board Public Comment".to_string()),
+            public_comment_url: Some("https://example.org/beta/comment".to_string()),
+            rider_advocacy_label: Some("Beta Riders Union".to_string()),
+            rider_advocacy_url: Some("https://example.org/beta-riders/".to_string()),
+        }],
         feeds: vec![cfg],
         regions: vec![],
-        curated: vec![curated_sample],
         transfers: vec![],
-        registry_metros: vec![
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "8mhzq95k9h7v130qb4d5z0waaw".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Metro,
-                name: "Bay Area".to_string(),
-                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
-                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                    value: "bay-area".to_string(),
-                }],
-                region: Some(bay_area.clone()),
-                lat: None,
-                lon: None,
-            },
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "1xek8sfkax7h15mhkz9xxcek1m".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Metro,
-                name: "Japan".to_string(),
-                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
-                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                    value: "japan".to_string(),
-                }],
-                region: Some(japan.clone()),
-                lat: None,
-                lon: None,
-            },
-        ],
-        registry_agencies: vec![
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "am788072kd0x99rp8hk5ah0000".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Agency,
-                name: "Beta Transit".to_string(),
-                aliases: vec![
-                    waitgrade_core::registry_io::RegistryAlias {
-                        namespace: waitgrade_core::registry_io::AliasNamespace::GtfsFeed,
-                        value: "mini".to_string(),
-                    },
-                    waitgrade_core::registry_io::RegistryAlias {
-                        namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                        value: "mini".to_string(),
-                    },
-                ],
-                region: Some(bay_area),
-                lat: None,
-                lon: None,
-            },
-            gtfs_compiler::config::RegistryEntityConfig {
-                id: "yhxc22trsh1q59b71r1b5gymf4".to_string(),
-                kind: waitgrade_core::registry_io::EntityKind::Agency,
-                name: "Curated Rail".to_string(),
-                aliases: vec![waitgrade_core::registry_io::RegistryAlias {
-                    namespace: waitgrade_core::registry_io::AliasNamespace::LegacySlug,
-                    value: "curated-sample".to_string(),
-                }],
-                region: Some(japan),
-                lat: None,
-                lon: None,
-            },
-        ],
     };
     let fixtures_dir = resolve_fixture("mini_gtfs.zip")
         .parent()
@@ -665,7 +588,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let places_tsv = if synthetic && synth_places.is_file() {
         synth_places
     } else {
-        root.join("config/geo/places.tsv")
+        root.join(".cache/geo/places.tsv")
     };
     let places_opt = places_tsv.is_file().then_some(places_tsv.as_path());
     let baseline_reg_bin = baseline_dir.join("registry.capnp.bin");
@@ -1003,20 +926,6 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         if synthetic { config.feeds.len() } else { 53 },
         "expected per-agency report JSON count to match config (zero curated)"
     );
-    for cur in &config.curated {
-        assert!(
-            !map_a.contains_key(&format!("agencies/{}.json", cur.id)),
-            "curated dataset {} must not have an agency report JSON",
-            cur.id
-        );
-        assert!(
-            !map_a
-                .keys()
-                .any(|k| k.starts_with(&format!("lines/{}/", cur.id))),
-            "curated dataset {} must not have line report JSONs",
-            cur.id
-        );
-    }
     for f in feeds_arr {
         let fid = f["id"].as_str().expect("feed id");
         let eid = f["entityId"].as_str().expect("feed entityId");

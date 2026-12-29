@@ -1,30 +1,23 @@
 package feeds
 
 feeds: "ch-sbb": {
-	id:                    "ch-sbb"
-	file:                  "ch-sbb.zip"
+	agency:                "ch-sbb"
 	url:                   "https://data.opentransportdata.swiss/en/dataset/timetable-2027-gtfs2020/permalink"
 	name:                  "SBB / Swiss National Rail"
 	mode:                  "RAIL"
 	region:                "switzerland"
 	defaultCity:           "Switzerland"
-	defaultLocode:         "CHXXX"
 	tzOffsetMin:           60
 	codePrefix:            "CH"
 	railOnly:              true
 	autoIndexRail:         true
 	defaultAllowTransfers: true
 	transferClass:         "open-turn-up-and-go"
-	agencyName:            "Swiss Federal Railways / Schweizerische Bundesbahnen (SBB CFF FFS)"
 	websiteUrl:            "https://www.sbb.ch/en"
-	agencyUrl:             "https://www.sbb.ch/"
-	termsUrl:              "https://opentransportdata.swiss/en/terms-of-use/"
-	licenseName:           "Swiss Open Government Data (opentransportdata.swiss)"
 	license: {
 		name: "Swiss Open Government Data (opentransportdata.swiss Terms of Use)"
 		url:  "https://opentransportdata.swiss/en/terms-of-use/"
 	}
-	attribution:        "Data provided by opentransportdata.swiss / SBB CFF FFS."
 	attributionText:    "Schedule data provided by the Open Data Platform Mobility Switzerland (opentransportdata.swiss) and SBB CFF FFS."
 	requiredDisclaimer: "WaitGrade is an independent project and is not affiliated with or endorsed by SBB CFF FFS or opentransportdata.swiss. Schedule data is provided 'as is' without warranty."
 	hostProvider:       "opentransportdata.swiss"

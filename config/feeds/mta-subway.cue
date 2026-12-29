@@ -1,14 +1,12 @@
 package feeds
 
 feeds: "mta-subway": {
-	"id":                    "mta-subway"
-	"file":                  "mta-subway.zip"
+	"agency":                "mta"
 	"url":                   "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip"
 	"name":                  "NYC Subway"
 	"mode":                  "METRO"
 	"region":                "nyc"
 	"defaultCity":           "New York, NY"
-	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "NY"
 	"railOnly":              true
@@ -76,12 +74,7 @@ feeds: "mta-subway": {
 			},
 		]
 	}
-	"agencyName":    "Metropolitan Transportation Authority — New York City Transit (MTA Subway)"
-	"operatorGroup": "MTA"
-	"websiteUrl":    "https://www.mta.info/agency/new-york-city-transit"
-	"agencyUrl":     "https://www.mta.info/developers"
-	"termsUrl":      "https://www.mta.info/developers/terms-and-conditions"
-	"licenseName":   "MTA Data Feeds Terms and Conditions"
+	"websiteUrl": "https://www.mta.info/agency/new-york-city-transit"
 	"license": {
 		"name": "MTA Data Feeds Terms and Conditions"
 		"url":  "https://www.mta.info/developers/terms-and-conditions"
@@ -89,10 +82,6 @@ feeds: "mta-subway": {
 	"attributionText":    "Regular GTFS schedule data provided by the Metropolitan Transportation Authority (MTA NYC Transit; excludes temporary weekend/construction reroutes)."
 	"requiredDisclaimer": "WaitGrade is an independent site and is not licensed by, affiliated with, or endorsed by the MTA. Regular GTFS reflects base timetables 'as is' without warranty of accuracy, completeness, or timeliness."
 	"hostProvider":       "MTA AWS S3"
-	"publicCommentUrl":   "https://www.mta.info/transparency/board-and-committee-meetings/how-to-comment"
-	"publicCommentLabel": "MTA Board Public Comment"
-	"riderAdvocacyUrl":   "https://www.ridersalliance.org/"
-	"riderAdvocacyLabel": "Riders Alliance"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All NYC Subway numbered and lettered lines, shuttles, and Staten Island Railway (SIR)."

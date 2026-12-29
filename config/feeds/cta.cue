@@ -1,17 +1,15 @@
 package feeds
 
 feeds: "cta": {
-	"id":            "cta"
-	"file":          "cta.zip"
-	"url":           "https://www.transitchicago.com/downloads/sch_data/google_transit.zip"
-	"name":          "CTA 'L'"
-	"mode":          "METRO"
-	"region":        "chicago"
-	"defaultCity":   "Chicago, IL"
-	"defaultLocode": "USCHI"
-	"tzOffsetMin":   -360
-	"codePrefix":    "CT"
-	"railOnly":      true
+	"agency":      "cta"
+	"url":         "https://www.transitchicago.com/downloads/sch_data/google_transit.zip"
+	"name":        "CTA 'L'"
+	"mode":        "METRO"
+	"region":      "chicago"
+	"defaultCity": "Chicago, IL"
+	"tzOffsetMin": -360
+	"codePrefix":  "CT"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -21,11 +19,7 @@ feeds: "cta": {
 	"branding": {
 		"preferLongName": true
 	}
-	"agencyName":  "Chicago Transit Authority (CTA)"
-	"websiteUrl":  "https://www.transitchicago.com/"
-	"agencyUrl":   "https://www.transitchicago.com/developers/"
-	"termsUrl":    "https://www.transitchicago.com/developers/terms/"
-	"licenseName": "CTA Developer License Agreement and Terms of Use"
+	"websiteUrl": "https://www.transitchicago.com/"
 	"license": {
 		"name": "CTA Developer License Agreement and Terms of Use"
 		"url":  "https://www.transitchicago.com/developers/terms/"
@@ -33,10 +27,6 @@ feeds: "cta": {
 	"attributionText":    "Data provided by Chicago Transit Authority."
 	"requiredDisclaimer": "WaitGrade is not affiliated with, sponsored by, or endorsed by the Chicago Transit Authority (CTA). Scheduled service data is provided 'as is' without warranty of accuracy or completeness."
 	"hostProvider":       "CTA Developer Center (transitchicago.com)"
-	"publicCommentUrl":   "https://www.transitchicago.com/board/publiccommentprocess/"
-	"publicCommentLabel": "CTA Board Public Comment Process"
-	"riderAdvocacyUrl":   "https://www.ctaction.org/"
-	"riderAdvocacyLabel": "Commuters Take Action"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All eight CTA 'L' rapid transit lines (Red, Blue, Brown, Green, Orange, Pink, Purple, Yellow) plus frequent CTA bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."

@@ -75,13 +75,13 @@ fn make_feed_config(
     let region = RegionId::parse("test-region").unwrap_or_else(|e| panic!("region id: {e}"));
     let feed = FeedDataConfig {
         id: id.to_string(),
+        agency: id.to_string(),
         file: format!("{id}.zip"),
         url: None,
         name: format!("Feed {id}"),
         mode,
         region: region.clone(),
         default_city: "Metro".to_string(),
-        default_locode: "USMET".to_string(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: false,
@@ -105,21 +105,15 @@ fn make_feed_config(
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: format!("Agency {id}"),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".to_string(),
-        terms_url: "https://example.org/terms".to_string(),
-        license_name: "Open Data".to_string(),
         attribution_text: "Synthetic fixture.".to_string(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs".to_string(),
         coverage: CoverageSummaryConfig {
             included_summary: "Rail".to_string(),
@@ -128,7 +122,6 @@ fn make_feed_config(
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     };
     let mut region_meta = IndexMap::new();
     region_meta.insert(
@@ -143,17 +136,17 @@ fn make_feed_config(
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![feed],
         regions: vec![RegionDataConfig {
             region,
             crosswalks: Vec::new(),
+            station_overrides: None,
             featured_trips: Vec::new(),
         }],
-        curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 

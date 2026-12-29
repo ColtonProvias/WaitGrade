@@ -13,8 +13,8 @@ Status: Proposed · Date: 2026-12-28
 
 ## Context
 
-- No denominator exists: `config/registry/agencies.cue` lists only onboarded
-  agencies, so "coverage" is either a raw count or 100%.
+- No denominator exists: `config/agencies/` lists only onboarded agencies,
+  so "coverage" is either a raw count or 100%.
 - `agencies.json` totals (`tools/gtfs-compiler/src/assemble.rs:1137-1155`)
   count WaitGrade's own feeds and stations, not what each metro runs.
 - The chosen metric is a count (services or agencies, not ridership), global
@@ -96,8 +96,8 @@ Status: Proposed · Date: 2026-12-28
 - Feed matching uses the catalog join keys from ADR 0018 ("Catalog join
   keys"); matching never uses names.
 - Numerator: denominator agencies matched to ≥1 non-quarantined WaitGrade
-  feed via `onestopOperatorIds`, or via `mdbSourceIds` plus Atlas
-  `associated_feeds`.
+  feed via `onestopOperatorIds` on `#AgencyConfig`, or via `mdbSourceIds` on
+  `#FeedConfig` plus Atlas `associated_feeds`.
   - Two tiers, both shown: `full` (all the agency's fixed-route modes
     graded) and `partial` (some modes).
   - Quarantined feeds (`tools/gtfs-compiler/src/gtfs_quarantine.rs`) and
@@ -128,6 +128,9 @@ Status: Proposed · Date: 2026-12-28
     source's fetch date.
   - No catalog snapshot in Git; tests use a synthetic catalog fixture
     registered in `scripts/check-tracked-data.ts`.
+  - Uncovered-place reporting (`#425`) reads the externalized `.cache/geo/`
+    gazetteer instead of a Git-tracked `config/geo/places.tsv` ([ADR
+    0021](0021-normalized-config-unified-registry-and-external-geo.md)).
   - Credit MDB and Transitland Atlas (CC-BY-4.0) in `THIRD_PARTY_NOTICES.md`
     and on the coverage page.
 - Staleness: on fetch failure, reuse the last cached snapshot up to 30 days
@@ -154,6 +157,7 @@ Status: Proposed · Date: 2026-12-28
 - [ADR 0015](0015-anti-nih-and-drift-guardrails.md)
 - [ADR 0016](0016-synthetic-pr-fixtures-and-zero-schedule-git-policy.md)
 - [ADR 0018](0018-metro-geography-and-region-split.md)
+- [ADR 0021](0021-normalized-config-unified-registry-and-external-geo.md)
 - [Per-metro coverage proposal](../proposals/per-metro-coverage.md)
 
 [mdb]: https://github.com/MobilityData/mobility-database-catalogs

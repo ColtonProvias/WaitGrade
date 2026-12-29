@@ -1,24 +1,18 @@
 package feeds
 
 feeds: "patco": {
-	"id":                    "patco"
-	"file":                  "patco.zip"
+	"agency":                "patco"
 	"url":                   "https://rapid.nationalrtap.org/GTFSFileManagement/UserUploadFiles/13562/PATCO_GTFS.zip"
 	"name":                  "PATCO Speedline"
 	"mode":                  "METRO"
 	"region":                "philadelphia"
 	"defaultCity":           "Camden, NJ"
-	"defaultLocode":         "USCDE"
 	"tzOffsetMin":           -300
 	"codePrefix":            "PC"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Port Authority Transit Corporation (PATCO)"
 	"websiteUrl":            "https://www.ridepatco.org/"
-	"agencyUrl":             "https://www.ridepatco.org/"
-	"termsUrl":              "https://www.ridepatco.org/schedules/"
-	"licenseName":           "PATCO Public GTFS Schedule Data"
 	"license": {
 		"name": "PATCO Public GTFS Schedule Data"
 		"url":  "https://www.ridepatco.org/schedules/"

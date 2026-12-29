@@ -1,17 +1,15 @@
 package feeds
 
 feeds: "mbta": {
-	"id":            "mbta"
-	"file":          "mbta.zip"
-	"url":           "https://cdn.mbta.com/MBTA_GTFS.zip"
-	"name":          "MBTA"
-	"mode":          "METRO"
-	"region":        "boston"
-	"defaultCity":   "Boston, MA"
-	"defaultLocode": "USBOS"
-	"tzOffsetMin":   -300
-	"codePrefix":    "MB"
-	"railOnly":      true
+	"agency":      "mbta"
+	"url":         "https://cdn.mbta.com/MBTA_GTFS.zip"
+	"name":        "MBTA"
+	"mode":        "METRO"
+	"region":      "boston"
+	"defaultCity": "Boston, MA"
+	"tzOffsetMin": -300
+	"codePrefix":  "MB"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -35,11 +33,7 @@ feeds: "mbta": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Massachusetts Bay Transportation Authority (MBTA)"
 	"websiteUrl":            "https://www.mbta.com/"
-	"agencyUrl":             "https://www.mbta.com/developers/gtfs"
-	"termsUrl":              "https://www.mbta.com/developers/gtfs"
-	"licenseName":           "MassDOT Developers License Agreement"
 	"license": {
 		"name": "MassDOT Developers License Agreement"
 		"url":  "https://www.mbta.com/developers/gtfs"
@@ -47,10 +41,6 @@ feeds: "mbta": {
 	"attributionText":    "Schedule data provided by the Massachusetts Bay Transportation Authority (MBTA)."
 	"requiredDisclaimer": "WaitGrade is not affiliated with or endorsed by the MBTA or MassDOT. Data is provided 'as is' without warranty."
 	"hostProvider":       "MBTA CDN (cdn.mbta.com)"
-	"publicCommentUrl":   "https://www.mbta.com/leadership/mbta-board-directors"
-	"publicCommentLabel": "MBTA Board of Directors Public Comment"
-	"riderAdvocacyUrl":   "https://transitmatters.org/"
-	"riderAdvocacyLabel": "TransitMatters"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "MBTA Subway (Red, Orange, Blue), Green Line & Mattapan light rail, all Commuter Rail lines, Silver Line BRT (SL1–SL5, SLW), MBTA Ferries, and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."

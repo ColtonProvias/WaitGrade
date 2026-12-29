@@ -39,7 +39,7 @@ fn make_feed_cfg(
     mode: ModeCode,
     region: &str,
     city: &str,
-    locode: &str,
+    _locode: &str,
 ) -> FeedDataConfig {
     let mode_str = match mode {
         ModeCode::Hsr => "HSR",
@@ -49,12 +49,12 @@ fn make_feed_cfg(
     };
     serde_json::from_value(json!({
         "id": id,
+        "agency": id,
         "file": format!("{id}.zip"),
         "name": name,
         "mode": mode_str,
         "region": region,
         "defaultCity": city,
-        "defaultLocode": locode,
         "tzOffsetMin": 60,
         "railOnly": mode != ModeCode::Bus,
         "autoIndexRail": true,
@@ -62,8 +62,8 @@ fn make_feed_cfg(
         "defaultServiceClass": "regional",
         "agencyName": name,
         "agencyUrl": "https://example.org",
-        "termsUrl": "https://example.org/terms",
-        "licenseName": "CC BY 4.0",
+        "license": { "name": "Open Data", "url": "https://example.org/terms" },
+
         "attributionText": format!("Data provided by {name}."),
         "feedKind": "gtfs-static-regular",
         "coverage": {"includedSummary": "", "excludedSummary": ""}
@@ -178,29 +178,31 @@ fn base_config(
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: vec!["Switzerland".into(), "France".into(), "Germany".into()],
         feeds,
         regions: vec![
             RegionDataConfig {
                 region: ch,
                 crosswalks: ch_crosswalks,
+                station_overrides: None,
                 featured_trips: vec![],
             },
             RegionDataConfig {
                 region: fr,
                 crosswalks: vec![],
+                station_overrides: None,
                 featured_trips: vec![],
             },
             RegionDataConfig {
                 region: de,
                 crosswalks: vec![],
+                station_overrides: None,
                 featured_trips: vec![],
             },
         ],
-        curated: vec![],
         transfers: vec![],
-        registry_metros: vec![],
-        registry_agencies: vec![],
+        agencies: Vec::new(),
     }
 }
 
@@ -271,6 +273,7 @@ fn crosswalk_merge_preserves_monotonicity_and_redirects_retired_uuid() {
             region: Some(RegionId::parse("switzerland").unwrap()),
             lat: Some(47.37818),
             lon: Some(8.54021),
+            merged_into: None,
             aliases: vec![
                 EntityAlias {
                     namespace: AliasNamespace::UnlocodeStation,
@@ -291,6 +294,7 @@ fn crosswalk_merge_preserves_monotonicity_and_redirects_retired_uuid() {
             region: Some(RegionId::parse("france").unwrap()),
             lat: Some(47.37817),
             lon: Some(8.54019),
+            merged_into: None,
             aliases: vec![EntityAlias {
                 namespace: AliasNamespace::GtfsStop,
                 value: "fr-sncf:StopArea:OCE85030007".into(),
@@ -357,7 +361,7 @@ fn crosswalk_merge_preserves_monotonicity_and_redirects_retired_uuid() {
         vec![CrosswalkStationConfig {
             code: "CHZRH-HB".into(),
             name: "Zürich HB".into(),
-            city: "Zurich, Switzerland".into(),
+            city: Some("Zurich, Switzerland".into()),
             subtitle: None,
             region: Some(RegionId::parse("switzerland").unwrap()),
             aliases: Some(vec!["zurich hb".into()]),

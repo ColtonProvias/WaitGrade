@@ -1,14 +1,12 @@
 package feeds
 
 feeds: "smart": {
-	"id":                    "smart"
-	"file":                  "smart.zip"
+	"agency":                "smart"
 	"url":                   "https://data.trilliumtransit.com/gtfs/smart-ca-us/smart-ca-us.zip"
 	"name":                  "SMART"
 	"mode":                  "RAIL"
 	"region":                "bay-area"
 	"defaultCity":           "Larkspur, CA"
-	"defaultLocode":         "USLRK"
 	"tzOffsetMin":           -480
 	"codePrefix":            "SM"
 	"railOnly":              true
@@ -20,11 +18,7 @@ feeds: "smart": {
 		"defaultLongName":  "Main Line"
 		"defaultColor":     "#007A3D"
 	}
-	"agencyName":  "Sonoma-Marin Area Rail Transit District (SMART)"
-	"websiteUrl":  "https://www.sonomamarintrain.org/"
-	"agencyUrl":   "https://www.sonomamarintrain.org/"
-	"termsUrl":    "https://www.sonomamarintrain.org/"
-	"licenseName": "SMART GTFS Schedule Feed"
+	"websiteUrl": "https://www.sonomamarintrain.org/"
 	"license": {
 		"name": "SMART GTFS Schedule Feed"
 		"url":  "https://www.sonomamarintrain.org/"

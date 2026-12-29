@@ -2,7 +2,6 @@ import type {
   ModeCode,
   RegionId,
   ServiceTierDefinition,
-  StationServiceLine,
   TransferKind,
 } from './types.js';
 
@@ -102,9 +101,23 @@ export interface FeedLicense {
 /** Whether a feed's raw schedule shards may be redistributed or are derived-only. */
 export type RedistributionPolicy = 'derived_only' | 'open';
 
+/** Canonical transit operator/agency grouping exported from `config/agencies/`. */
+export interface AgencyDataConfig {
+  id: string;
+  name: string;
+  region: RegionId;
+  websiteUrl: string;
+  agencyUrl: string;
+  publicCommentLabel?: string;
+  publicCommentUrl?: string;
+  riderAdvocacyLabel?: string;
+  riderAdvocacyUrl?: string;
+}
+
 /** Declarative GTFS agency feed definition exported from CUE config. */
 export interface FeedDataConfig {
   id: string;
+  agency: string;
   file: string;
   url?: string;
   redistributionPolicy: RedistributionPolicy;
@@ -112,7 +125,6 @@ export interface FeedDataConfig {
   mode: ModeCode;
   region: RegionId;
   defaultCity: string;
-  defaultLocode: string;
   tzOffsetMin: number;
   codePrefix?: string;
   railOnly: boolean;
@@ -134,35 +146,35 @@ export interface FeedDataConfig {
   directionalSlashTokens?: string[];
   stripNameSuffixes?: string[];
   branding?: FeedBrandingConfig;
-  agencyName: string;
-  operatorGroup?: string;
   websiteUrl?: string;
-  agencyUrl: string;
-  termsUrl: string;
-  licenseName: string;
   attributionText: string;
   license: FeedLicense;
-  attribution?: string;
   requiredDisclaimer?: string;
   hostProvider?: string;
-  publicCommentUrl?: string;
-  publicCommentLabel?: string;
-  riderAdvocacyUrl?: string;
-  riderAdvocacyLabel?: string;
   feedKind: 'gtfs-static-regular' | 'gtfs-static-supplemented';
   coverage: CoverageSummaryConfig;
   routeTiers?: RouteTierConfig[];
   /** Optional per-stop city overrides keyed by GTFS `stop_id` or `name:<exact stop_name>`. */
   stopCities?: Record<string, string>;
-  stopLocodes?: Record<string, string>;
 }
+
+/** Per-stop metadata overrides for single-feed stations inside a region config. */
+export interface StationOverrideConfig {
+  name?: string;
+  shortName?: string;
+  subtitle?: string;
+  isFeatured?: boolean;
+}
+
+/** Canonical station code or direct `{feed, stop}` endpoint reference. */
+export type TripEndpoint = string | {feed: string; stop: string};
 
 /** Intermodal crosswalk or featured station entry exported from CUE config. */
 export interface CrosswalkStationConfig {
   code: string;
   name: string;
   shortName?: string;
-  city: string;
+  city?: string;
   subtitle?: string;
   region?: RegionId;
   aliases?: string[];
@@ -171,118 +183,19 @@ export interface CrosswalkStationConfig {
   feedStops: Record<string, string | string[]>;
 }
 
-/** Featured trip pair definition linking two canonical station codes. */
+/** Featured trip pair definition linking two station endpoints. */
 export interface FeaturedTripConfig {
-  origin: string;
-  dest: string;
-  comparisons?: Array<[string, string]>;
+  origin: TripEndpoint;
+  dest: TripEndpoint;
+  comparisons?: Array<[TripEndpoint, TripEndpoint]>;
 }
 
 /** Regional hub and featured corridor definition exported from CUE config. */
 export interface RegionDataConfig {
   region: RegionId;
   crosswalks: CrosswalkStationConfig[];
+  stationOverrides?: Record<string, Record<string, StationOverrideConfig>>;
   featuredTrips: FeaturedTripConfig[];
-}
-
-/** Piecewise or explicit departure timetable definition in curated corridors. */
-export interface PiecewiseDepSpec {
-  startHm?: [number, number];
-  endHm?: [number, number];
-  blocks?: Array<[number, number]>;
-  explicitMin?: number[];
-}
-
-/** Curated destination row compiled into a curated station hub. */
-export interface CuratedDestinationSpec {
-  destCode?: string;
-  destSlug: string;
-  destName: string;
-  distanceKm: number;
-  tFastMin: number;
-  mode: ModeCode;
-  operator: string;
-  operatorSlug: string;
-  routeLabel: string;
-  note?: string;
-  isPartWeek?: boolean;
-  wdDeps: PiecewiseDepSpec;
-  wkDeps: PiecewiseDepSpec;
-  dirWdDeps?: PiecewiseDepSpec;
-}
-
-/** Curated station referencing an evaluated curated multi-tier corridor. */
-export interface CuratedStationTripRef {
-  destCode: string;
-  destName: string;
-  distanceKm: number;
-  tFastMin: number;
-  mode: ModeCode;
-  operator: string;
-  operatorSlug: string;
-  routeLabel: string;
-  note?: string;
-}
-
-/** Declarative curated station hub entry (e.g. Tokaido Shinkansen hubs). */
-export interface CuratedStationConfig {
-  code: string;
-  name: string;
-  shortName?: string;
-  city: string;
-  subtitle?: string;
-  region: RegionId;
-  aliases?: string[];
-  isFeatured: boolean;
-  weekdayTrips: number;
-  sampleDates: Record<string, string>;
-  services: Array<{slug: string; name: string; mode: ModeCode}>;
-  serviceLines?: StationServiceLine[];
-  destinations: CuratedDestinationSpec[];
-  tripRefs?: CuratedStationTripRef[];
-}
-
-/** Selectable service/fare tier inside a declarative curated trip corridor. */
-export interface CuratedTripTierSpec {
-  slug: string;
-  name: string;
-  tagline: string;
-  durMin: number;
-  wdDeps: PiecewiseDepSpec;
-  wkDeps: PiecewiseDepSpec;
-}
-
-/** Declarative curated corridor entry with multi-tier timetables. */
-export interface CuratedTripConfig {
-  originCode: string;
-  destCode: string;
-  distanceKm: number;
-  distanceSource: string;
-  operators: string[];
-  modes: ModeCode[];
-  region: RegionId;
-  dates: {weekday: string; saturday: string; sunday: string};
-  source: string;
-  tiers: CuratedTripTierSpec[];
-  comparisons?: Array<[string, string]>;
-}
-
-/** Curated data bundle exported from CUE config. */
-export interface CuratedDataConfig {
-  id: string;
-  datasetName: string;
-  agencyName: string;
-  operatorGroup?: string;
-  websiteUrl?: string;
-  sourceKind: 'curated-estimate';
-  timetableEdition: string;
-  sourceUrl: string;
-  scopeNote: string;
-  disclaimer: string;
-  coverage: CoverageSummaryConfig;
-  region: RegionId;
-  stations?: CuratedStationConfig[];
-  trips?: CuratedTripConfig[];
 }
 
 /** Walkable or complex cross-feed transfer override exported from CUE config. */
@@ -298,33 +211,17 @@ export interface TransferOverrideConfig {
   blocked?: boolean;
 }
 
-/** Namespaced lookup alias attached to a canonical transit entity. */
-export interface RegistryAliasConfig {
-  namespace: string;
-  value: string;
-}
-
-/** Human-authored canonical metro or agency identity exported from CUE config. */
-export interface RegistryEntityConfig {
-  id: string;
-  kind: 'metro' | 'agency';
-  name: string;
-  region?: RegionId;
-  aliases: RegistryAliasConfig[];
-}
-
 /** Combined validated configuration exported from `config/export.cue`. */
 export interface LoadedDataConfig {
   targetDate: string;
   regionMeta: Record<RegionId, RegionMetaConfig>;
-  cityLocodeMap: Record<string, string>;
+  cityLocodeMap?: Record<string, string>;
+  cityRollupRules?: Record<string, Record<string, string>>;
   countryFallbackCities?: string[];
+  agencies?: AgencyDataConfig[];
   feeds: FeedDataConfig[];
   regions: RegionDataConfig[];
-  curated: CuratedDataConfig[];
   transfers?: TransferOverrideConfig[];
-  registryMetros?: RegistryEntityConfig[];
-  registryAgencies?: RegistryEntityConfig[];
 }
 
 const NON_NFD_LATIN: Record<string, string> = {

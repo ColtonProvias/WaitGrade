@@ -1,28 +1,22 @@
 package feeds
 
 feeds: "ttc": {
-	"id":            "ttc"
-	"file":          "ttc.zip"
-	"url":           "https://files.mobilitydatabase.org/mdb-732/latest.zip"
-	"name":          "TTC"
-	"mode":          "METRO"
-	"region":        "toronto"
-	"defaultCity":   "Toronto, ON"
-	"defaultLocode": "CATOR"
-	"tzOffsetMin":   -300
-	"codePrefix":    "TT"
-	"railOnly":      true
+	"agency":      "ttc"
+	"url":         "https://files.mobilitydatabase.org/mdb-732/latest.zip"
+	"name":        "TTC"
+	"mode":        "METRO"
+	"region":      "toronto"
+	"defaultCity": "Toronto, ON"
+	"tzOffsetMin": -300
+	"codePrefix":  "TT"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"agencyName":            "Toronto Transit Commission (TTC)"
 	"websiteUrl":            "https://www.ttc.ca/"
-	"agencyUrl":             "https://www.ttc.ca/"
-	"termsUrl":              "https://open.toronto.ca/open-data-license/"
-	"licenseName":           "Open Government Licence – Toronto"
 	"license": {
 		"name": "Open Government Licence – Toronto"
 		"url":  "https://open.toronto.ca/open-data-license/"
@@ -30,10 +24,6 @@ feeds: "ttc": {
 	"attributionText":    "Schedule data provided by Toronto Transit Commission (TTC) via City of Toronto Open Data and Mobility Database."
 	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with or endorsed by the TTC or City of Toronto. Schedule data contains information licensed under the Open Government Licence – Toronto."
 	"hostProvider":       "Mobility Database"
-	"publicCommentUrl":   "https://www.ttc.ca/about-the-ttc/the-board/engaging-with-the-ttc-board-and-committees"
-	"publicCommentLabel": "TTC Board Deputations & Comments"
-	"riderAdvocacyUrl":   "https://www.ttcriders.ca/"
-	"riderAdvocacyLabel": "TTCriders"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All TTC subway lines (Lines 1, 2, 4), Toronto streetcar / light rail routes, and frequent TTC bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."

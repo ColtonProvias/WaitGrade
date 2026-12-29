@@ -1,25 +1,18 @@
 package feeds
 
 feeds: "marc": {
-	"id":                    "marc"
-	"file":                  "marc.zip"
+	"agency":                "mdot-mta"
 	"url":                   "https://feeds.mta.maryland.gov/gtfs/marc"
 	"name":                  "MARC Train"
 	"mode":                  "RAIL"
 	"region":                "dc-baltimore"
 	"defaultCity":           "Baltimore, MD"
-	"defaultLocode":         "USBAL"
 	"tzOffsetMin":           -300
 	"codePrefix":            "MC"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
-	"operatorGroup":         "MDOT MTA"
 	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=marc-train"
-	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
-	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
-	"licenseName":           "MDOT MTA Open Transit Data"
 	"license": {
 		"name": "MDOT MTA Open Transit Data"
 		"url":  "https://www.mta.maryland.gov/developer-data"

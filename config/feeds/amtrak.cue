@@ -1,14 +1,12 @@
 package feeds
 
 feeds: "amtrak": {
-	"id":                    "amtrak"
-	"file":                  "amtrak.zip"
+	"agency":                "amtrak"
 	"url":                   "https://content.amtrak.com/content/gtfs/GTFS.zip"
 	"name":                  "Amtrak"
 	"mode":                  "RAIL"
 	"region":                "national"
 	"defaultCity":           "United States"
-	"defaultLocode":         "USAMR"
 	"tzOffsetMin":           -300
 	"codePrefix":            ""
 	"railOnly":              true
@@ -33,11 +31,7 @@ feeds: "amtrak": {
 			},
 		]
 	}
-	"agencyName":  "National Railroad Passenger Corporation (Amtrak)"
-	"websiteUrl":  "https://www.amtrak.com/"
-	"agencyUrl":   "https://www.amtrak.com/"
-	"termsUrl":    "https://www.amtrak.com/terms-of-use.html"
-	"licenseName": "Amtrak GTFS Schedule Feed"
+	"websiteUrl": "https://www.amtrak.com/"
 	"license": {
 		"name": "Amtrak GTFS Schedule Feed"
 		"url":  "https://www.amtrak.com/terms-of-use.html"
@@ -45,8 +39,6 @@ feeds: "amtrak": {
 	"attributionText":    "Schedule data published by Amtrak (GTFS Schedule)."
 	"requiredDisclaimer": "WaitGrade is an independent project and is not affiliated with, sponsored by, or endorsed by Amtrak. Schedule data is provided as is without warranty."
 	"hostProvider":       "Amtrak GTFS (content.amtrak.com)"
-	"riderAdvocacyUrl":   "https://www.railpassengers.org/"
-	"riderAdvocacyLabel": "Rail Passengers Association"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Amtrak Northeast Corridor (Acela & Northeast Regional), state-supported corridors, and national long-distance rail."

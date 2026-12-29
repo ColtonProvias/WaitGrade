@@ -1,24 +1,18 @@
 package feeds
 
 feeds: "seattle-monorail": {
-	"id":                    "seattle-monorail"
-	"file":                  "seattle-monorail.zip"
+	"agency":                "seattle-monorail"
 	"url":                   "https://github.com/Seattle-Monorail-Services/gtfs/raw/refs/heads/main/96_gtfs.zip"
 	"name":                  "Seattle Monorail"
 	"mode":                  "LRT"
 	"region":                "seattle"
 	"defaultCity":           "Seattle, WA"
-	"defaultLocode":         "USSEA"
 	"tzOffsetMin":           -480
 	"codePrefix":            "SM"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": false
-	"agencyName":            "Seattle Monorail Services / City of Seattle"
 	"websiteUrl":            "https://www.seattlemonorail.com/"
-	"agencyUrl":             "https://www.seattlemonorail.com/"
-	"termsUrl":              "https://www.seattlemonorail.com/"
-	"licenseName":           "Seattle Monorail Services GTFS Open Data"
 	"license": {
 		"name": "Seattle Monorail Services GTFS Open Data"
 		"url":  "https://www.seattlemonorail.com/"

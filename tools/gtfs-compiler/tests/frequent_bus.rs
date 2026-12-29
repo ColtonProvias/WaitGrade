@@ -50,20 +50,20 @@ impl CsvTrips {
     }
 }
 
-fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
+fn make_cfg(id: &str, reg: &str, city: &str, _loc: &str) -> FeedDataConfig {
     let fb = FrequentBusConfig {
         enabled: true,
         ..Default::default()
     };
     FeedDataConfig {
         id: id.into(),
+        agency: id.into(),
         file: format!("{id}.zip"),
         url: None,
         name: format!("{id} Transit"),
         mode: ModeCode::Bus,
         region: RegionId::parse(reg).expect("region"),
         default_city: city.into(),
-        default_locode: loc.into(),
         tz_offset_min: -300,
         code_prefix: None,
         rail_only: true,
@@ -87,21 +87,15 @@ fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: format!("{id} Transit"),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".into(),
-        terms_url: "https://example.org/terms".into(),
-        license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs".into(),
         coverage: CoverageSummaryConfig {
             included_summary: "Frequent service".into(),
@@ -110,7 +104,6 @@ fn make_cfg(id: &str, reg: &str, city: &str, loc: &str) -> FeedDataConfig {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -384,6 +377,7 @@ fn multi_metro_scale_determinism_walk_cap_and_meta_budget() {
         target_date: "2026-12-09".into(),
         region_meta,
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![
             make_cfg("m1", "northeast", "Metro One", "USM01"),
@@ -391,10 +385,8 @@ fn multi_metro_scale_determinism_walk_cap_and_meta_budget() {
             make_cfg("m2", "midwest", "Metro Two", "USM02"),
         ],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     };
     let opts = CompileRegistryOptions {
         registry_bin: None,

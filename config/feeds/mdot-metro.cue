@@ -1,25 +1,18 @@
 package feeds
 
 feeds: "mdot-metro": {
-	"id":                    "mdot-metro"
-	"file":                  "mdot-metro.zip"
+	"agency":                "mdot-mta"
 	"url":                   "https://feeds.mta.maryland.gov/gtfs/metro"
 	"name":                  "Baltimore Metro"
 	"mode":                  "METRO"
 	"region":                "dc-baltimore"
 	"defaultCity":           "Baltimore, MD"
-	"defaultLocode":         "USBAL"
 	"tzOffsetMin":           -300
 	"codePrefix":            "BM"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Maryland Transit Administration (MDOT MTA)"
-	"operatorGroup":         "MDOT MTA"
 	"websiteUrl":            "https://www.mta.maryland.gov/schedule?type=metro-subway"
-	"agencyUrl":             "https://www.mta.maryland.gov/developer-data"
-	"termsUrl":              "https://www.mta.maryland.gov/developer-data"
-	"licenseName":           "MDOT MTA Open Transit Data"
 	"license": {
 		"name": "MDOT MTA Open Transit Data"
 		"url":  "https://www.mta.maryland.gov/developer-data"

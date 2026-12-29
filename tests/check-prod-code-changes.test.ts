@@ -30,7 +30,7 @@ describe('isProductionDeployPath', () => {
     '\\src\\lib\\foo.ts',
     'crates/waitgrade-core/src/lib.rs',
     'public/favicon.svg',
-    'config/registry/agencies.cue',
+    'config/config.cue',
     'cue.mod/module.cue',
     'schemas/schedule.capnp',
     'scripts/lib/helper.ts',
@@ -51,6 +51,10 @@ describe('isProductionDeployPath', () => {
     'README.md',
     'config/README.md',
     'config/vet_test.sh',
+    'config/feeds/bart.cue',
+    'config/regions/nyc.cue',
+    'config/agencies/nyc.cue',
+    'config/geo/curated-places.cue',
     'scripts/refresh-feeds.ts',
     'src/core/grade.test.ts',
     'src/components/Card.test.tsx',
@@ -61,7 +65,10 @@ describe('isProductionDeployPath', () => {
 
 describe('isReassemblePath', () => {
   it.each([
-    'config/registry/agencies.cue',
+    'config/config.cue',
+    'config/feeds/bart.cue',
+    'config/regions/nyc.cue',
+    'config/agencies/nyc.cue',
     'cue.mod/module.cue',
     'tools/gtfs-compiler/src/assemble.rs',
     'crates/waitgrade-core/src/lib.rs',
@@ -202,6 +209,61 @@ describe('checkProdCodeChanges', () => {
       lastDeployedSha: 'base-sha',
       changedFilesCount: 1,
       reason: 'reassemble-required',
+    });
+  });
+
+  it('marks reassembleRequired without codeChanged for data-only config edits', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse([{id: 1, sha: 'base-sha'}]))
+      .mockResolvedValueOnce(jsonResponse([{state: 'success'}]))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: 'ahead',
+          files: [
+            {filename: 'config/feeds/bart.cue'},
+            {filename: 'config/regions/nyc.cue'},
+          ],
+        }),
+      );
+
+    const result = await checkProdCodeChanges({
+      ...baseOptions,
+      fetchFn: fetchFn as typeof fetch,
+      logger: makeLogger(),
+    });
+    expect(result).toEqual({
+      codeChanged: false,
+      reassembleRequired: true,
+      lastDeployedSha: 'base-sha',
+      changedFilesCount: 2,
+      reason: 'reassemble-required',
+    });
+  });
+
+  it('marks both codeChanged and reassembleRequired for config/config.cue edits', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse([{id: 1, sha: 'base-sha'}]))
+      .mockResolvedValueOnce(jsonResponse([{state: 'success'}]))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: 'ahead',
+          files: [{filename: 'config/config.cue'}],
+        }),
+      );
+
+    const result = await checkProdCodeChanges({
+      ...baseOptions,
+      fetchFn: fetchFn as typeof fetch,
+      logger: makeLogger(),
+    });
+    expect(result).toEqual({
+      codeChanged: true,
+      reassembleRequired: true,
+      lastDeployedSha: 'base-sha',
+      changedFilesCount: 1,
+      reason: 'production-code-changed',
     });
   });
 

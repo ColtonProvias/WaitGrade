@@ -8,6 +8,7 @@ import type {
 export interface ResolvedAgencyEntity {
   entityId: string;
   feedId: string;
+  feedIds?: string[];
   aliases: string[];
   /** `true` only when the input matched the exact lowercase canonical `entityId`. */
   isCanonicalMatch: boolean;
@@ -77,6 +78,7 @@ export function resolveAgencyInEntityIndex(
     return {
       entityId: clean,
       feedId: direct.feedId,
+      ...(direct.feedIds !== undefined ? {feedIds: direct.feedIds} : {}),
       aliases: direct.aliases,
       isCanonicalMatch: trimmed === clean,
     };
@@ -88,6 +90,7 @@ export function resolveAgencyInEntityIndex(
       return {
         entityId: aliasTarget,
         feedId: entry.feedId,
+        ...(entry.feedIds !== undefined ? {feedIds: entry.feedIds} : {}),
         aliases: entry.aliases,
         isCanonicalMatch: false,
       };
@@ -96,11 +99,13 @@ export function resolveAgencyInEntityIndex(
   for (const [entityId, entry] of Object.entries(entityIndex.agencies)) {
     if (
       entry.feedId.toLowerCase() === clean ||
+      (entry.feedIds ?? []).some((fid) => fid.toLowerCase() === clean) ||
       entry.aliases.some((alias) => alias.toLowerCase() === clean)
     ) {
       return {
         entityId,
         feedId: entry.feedId,
+        ...(entry.feedIds !== undefined ? {feedIds: entry.feedIds} : {}),
         aliases: entry.aliases,
         isCanonicalMatch: false,
       };
@@ -159,12 +164,13 @@ export function resolveLineInEntityIndex(
     return null;
   }
   const resolvedAgency = resolveAgencyInEntityIndex(entityIndex, cleanFeed);
-  const feedCandidates = Array.from(
-    new Set([
-      cleanFeed,
-      ...(resolvedAgency ? [resolvedAgency.feedId.toLowerCase()] : []),
-    ]),
-  );
+  const agencyFeeds = resolvedAgency
+    ? (resolvedAgency.feedIds?.length
+        ? resolvedAgency.feedIds
+        : [resolvedAgency.feedId]
+      ).map((fid) => fid.trim().toLowerCase())
+    : [];
+  const feedCandidates = Array.from(new Set([cleanFeed, ...agencyFeeds]));
 
   for (const feed of feedCandidates) {
     const aliasKey = `${feed}/${cleanLine}`;

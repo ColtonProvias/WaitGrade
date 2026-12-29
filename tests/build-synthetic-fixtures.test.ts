@@ -32,11 +32,11 @@ describe('synthetic GTFS data generator', () => {
     expect(first.readUInt32LE(0)).toBe(0x04034b50);
   });
 
-  it('produces exported config matching CUE schema with canonical registry IDs', () => {
+  it('produces exported config matching CUE schema without legacy registry fields', () => {
     const cfg = buildSyntheticExportedConfig(SYNTHETIC_TARGET_DATE) as {
       targetDate: string;
       regionMeta: Record<string, unknown>;
-      cityLocodeMap: Record<string, string>;
+      cityRollupRules: Record<string, Record<string, string>>;
       feeds: Array<{id: string; mode: string}>;
       regions: Array<{
         region: string;
@@ -44,13 +44,12 @@ describe('synthetic GTFS data generator', () => {
         featuredTrips: Array<{origin: string; dest: string}>;
       }>;
       transfers: Array<{fromFeed: string; toFeed: string; walkMin: number}>;
-      registryMetros: Array<{id: string}>;
-      registryAgencies: Array<{id: string}>;
     };
 
     expect(cfg.targetDate).toBe(SYNTHETIC_TARGET_DATE);
     expect(Object.keys(cfg.regionMeta)).toEqual([SYNTHETIC_REGION_ID]);
-    expect(Object.keys(cfg.cityLocodeMap)).toHaveLength(2);
+    expect('cityLocodeMap' in cfg).toBe(false);
+    expect(cfg.cityRollupRules).toEqual({});
     expect(cfg.feeds.map((f) => f.id)).toEqual([...SYNTHETIC_FEED_IDS]);
     expect(cfg.regions[0].region).toBe(SYNTHETIC_REGION_ID);
     expect(cfg.regions[0].crosswalks[1].aliases).toContain('beta-legacy');
@@ -58,11 +57,8 @@ describe('synthetic GTFS data generator', () => {
       fromFeed: 'syn-rail',
       toFeed: 'syn-metro',
     });
-
-    const canonicalRe = /^[0-9a-hjkmnp-tv-z]{26}$/;
-    for (const entity of [...cfg.registryMetros, ...cfg.registryAgencies]) {
-      expect(entity.id).toMatch(canonicalRe);
-    }
+    expect('registryMetros' in cfg).toBe(false);
+    expect('registryAgencies' in cfg).toBe(false);
   });
 
   it('includes local, skip-stop express, weekend-only stop, 24/7 metro, and bus-only stop', () => {
@@ -168,6 +164,55 @@ describe('buildSyntheticFixtures', () => {
       expect(result.outDir).toBe(outDir);
       expect(existsSync(shardOutPath)).toBe(true);
       expect(existsSync(join(outDir, 'changelog.json'))).toBe(true);
+    } finally {
+      rmSync(root, {recursive: true, force: true});
+    }
+  });
+
+  it('writes admin-boundaries.json in GeoJSON [lon, lat] format and passes --boundaries to compiler', () => {
+    const root = mkdtempSync(join(tmpdir(), 'waitgrade-syn-boundaries-'));
+    try {
+      const cacheDir = join(root, 'cache');
+      const outDir = join(root, 'public-v1');
+      const shardOutPath = join(root, 'shards', 'syn-rail.schedule.capnp.bin');
+      let capturedArgs: readonly string[] = [];
+
+      buildSyntheticFixtures({
+        shardOnly: true,
+        cacheDir,
+        outDir,
+        shardOutPath,
+        compilerBin: '/bin/fake-compiler',
+        runCompiler: (_bin, args) => {
+          capturedArgs = args;
+          const outIdx = args.indexOf('--out');
+          const out = args[outIdx + 1];
+          mkdirSync(join(out, 'feeds'), {recursive: true});
+          writeFileSync(
+            join(out, 'feeds', 'syn-rail.schedule.capnp.bin'),
+            Buffer.from([1, 2, 3]),
+          );
+        },
+      });
+
+      const boundariesIdx = capturedArgs.indexOf('--boundaries');
+      const boundariesPath = capturedArgs[boundariesIdx + 1];
+      const parsed = JSON.parse(readFileSync(boundariesPath, 'utf8')) as {
+        version: number;
+        boundaries: Array<{
+          wofId: number;
+          label: string;
+          country: string;
+          bbox: [number, number, number, number];
+          rings: number[][][][];
+        }>;
+      };
+
+      expect(boundariesIdx).toBeGreaterThan(-1);
+      expect(parsed.version).toBe(1);
+      expect(parsed.boundaries.length).toBeGreaterThanOrEqual(2);
+      expect(parsed.boundaries[0].rings[0][0][0][0]).toBeLessThan(-100);
+      expect(parsed.boundaries[0].rings[0][0][0][1]).toBeGreaterThan(30);
     } finally {
       rmSync(root, {recursive: true, force: true});
     }

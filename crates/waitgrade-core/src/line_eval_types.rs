@@ -150,6 +150,8 @@ pub struct LineReportSnapshot {
 pub struct AgencyLineSummary {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub entity_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub feed_id: String,
     pub line_slug: String,
     pub short_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -215,6 +217,8 @@ pub struct AgencyReportSnapshot {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub entity_id: String,
     pub feed_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feed_ids: Vec<String>,
     pub name: String,
     pub agency_name: String,
     pub region: String,

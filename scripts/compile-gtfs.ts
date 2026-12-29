@@ -56,9 +56,14 @@ function main(): void {
   }
   compilerArgs.push('--out', outRoot);
 
-  const placesPath = join(REPO_ROOT, 'config', 'geo', 'places.tsv');
+  const geoCacheDir = join(REPO_ROOT, '.cache', 'geo');
+  const placesPath = join(geoCacheDir, 'places.tsv');
   if (existsSync(placesPath)) {
     compilerArgs.push('--places', placesPath);
+  }
+  const boundariesPath = join(geoCacheDir, 'admin-boundaries.json');
+  if (existsSync(boundariesPath)) {
+    compilerArgs.push('--boundaries', boundariesPath);
   }
 
   const cliTargetDate = takeArg(argv, '--target-date')?.trim();

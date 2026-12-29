@@ -4,6 +4,7 @@
     "cloudflare.config.ts",
     "scripts/build-geo-gazetteer.ts",
     "scripts/generate-og-assets.ts",
+    "scripts/sync-region-meta.ts",
     "tests/visual/harness/main.tsx"
   ],
   "ignoreExportsUsedInFile": true,

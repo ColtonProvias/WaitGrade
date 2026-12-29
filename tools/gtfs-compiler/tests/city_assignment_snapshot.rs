@@ -214,8 +214,16 @@ fn compiled_snapshot_assigns_national_feed_cities_accurately() {
         }
     }
 
-    // Bounding-radius guard across all locations anchored in places.tsv
-    let anchors = load_places_city_anchors(&repo_root.join("config/geo/places.tsv"));
+    // Bounding-radius guard across locations anchored in the build-time gazetteer cache.
+    let places_path = repo_root.join(".cache/geo/places.tsv");
+    if !places_path.is_file() {
+        eprintln!(
+            "Skipping bounding-radius guard: {} not present",
+            places_path.display()
+        );
+        return;
+    }
+    let anchors = load_places_city_anchors(&places_path);
     let mut violations = Vec::new();
     let mut checked_total = 0usize;
     let mut checked_by_loc: HashMap<String, usize> = HashMap::new();

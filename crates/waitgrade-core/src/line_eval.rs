@@ -1108,6 +1108,7 @@ fn evaluate_single_raw_line(
 
     let summary = AgencyLineSummary {
         entity_id: String::new(),
+        feed_id: shard.feed_id.clone(),
         line_slug: line_slug.clone(),
         short_name: item.norm.short_name.clone(),
         long_name: item.norm.long_name.clone(),
@@ -1332,6 +1333,7 @@ pub fn evaluate_agency_reports_from_shard(
         let agency = AgencyReportSnapshot {
             entity_id: String::new(),
             feed_id: shard.feed_id.clone(),
+            feed_ids: vec![shard.feed_id.clone()],
             name: shard.name.clone(),
             agency_name: input.agency_name.to_string(),
             region: input.region.to_string(),

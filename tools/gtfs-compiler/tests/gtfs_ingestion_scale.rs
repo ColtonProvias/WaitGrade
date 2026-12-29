@@ -22,13 +22,13 @@ use fixture_support::{build_zip, TempDirGuard};
 fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
     FeedDataConfig {
         id: id.into(),
+        agency: id.into(),
         file: file.into(),
         url: None,
         name: format!("Sample {id}"),
         mode: ModeCode::Rail,
         region: RegionId::parse("bay-area").expect("region"),
         default_city: "Metro".into(),
-        default_locode: "USMET".into(),
         tz_offset_min: -480,
         code_prefix: None,
         rail_only: false,
@@ -52,21 +52,15 @@ fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
         directional_slash_tokens: None,
         strip_name_suffixes: None,
         branding: None,
-        agency_name: "Sample Transit".into(),
-        operator_group: None,
         website_url: None,
-        agency_url: "https://example.org".into(),
-        terms_url: "https://example.org/terms".into(),
-        license_name: "Open Data".into(),
         attribution_text: "Test fixture.".into(),
-        license: None,
-        attribution: None,
+        license: gtfs_compiler::config::FeedLicense {
+            name: "Open Data".to_string(),
+            url: "https://example.org/terms".to_string(),
+            spdx: None,
+        },
         required_disclaimer: None,
         host_provider: None,
-        public_comment_url: None,
-        public_comment_label: None,
-        rider_advocacy_url: None,
-        rider_advocacy_label: None,
         feed_kind: "gtfs".into(),
         coverage: CoverageSummaryConfig {
             included_summary: "All rail".into(),
@@ -75,7 +69,6 @@ fn sample_feed_config(id: &str, file: &str) -> FeedDataConfig {
         },
         route_tiers: None,
         stop_cities: None,
-        stop_locodes: None,
     }
 }
 
@@ -84,13 +77,12 @@ fn loaded_config(feed: FeedDataConfig, target_date: &str) -> LoadedDataConfig {
         target_date: target_date.into(),
         region_meta: IndexMap::new(),
         city_locode_map: IndexMap::new(),
+        city_rollup_rules: Default::default(),
         country_fallback_cities: Vec::new(),
         feeds: vec![feed],
         regions: Vec::new(),
-        curated: Vec::new(),
         transfers: Vec::new(),
-        registry_metros: Vec::new(),
-        registry_agencies: Vec::new(),
+        agencies: Vec::new(),
     }
 }
 

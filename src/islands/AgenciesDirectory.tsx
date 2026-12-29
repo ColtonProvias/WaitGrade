@@ -44,7 +44,6 @@ function matchesSearch(
     feed.id,
     feed.name,
     feed.agencyName,
-    feed.operatorGroup ?? '',
     regionLabel,
     ...feed.modes,
   ]
@@ -242,7 +241,6 @@ export function AgenciesDirectory({
           </a>
           <div class="agd-cell-sub">
             {regionLabelById.get(feed.region) ?? feed.region}
-            {feed.operatorGroup ? ` · ${feed.operatorGroup}` : ''}
             {activeFeedSet.has(feed.id) && (
               <>
                 {' · '}
@@ -402,7 +400,6 @@ export function AgenciesDirectory({
                       </a>
                       <div class="wg-mcard-meta">
                         {regionLabelById.get(feed.region) ?? feed.region}
-                        {feed.operatorGroup ? ` · ${feed.operatorGroup}` : ''}
                       </div>
                     </div>
                     <span class="agd-tag" data-freshness={freshness.tier}>

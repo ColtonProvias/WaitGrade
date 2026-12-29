@@ -3,7 +3,7 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use waitgrade_core::types::{DefaultServiceClass, ModeCode, StationServiceLine};
+use waitgrade_core::types::{DefaultServiceClass, ModeCode};
 
 #[inline]
 fn default_true() -> bool {
@@ -225,17 +225,35 @@ pub struct FeedLicense {
     pub spdx: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgencyDataConfig {
+    pub id: String,
+    pub name: String,
+    pub region: RegionId,
+    pub website_url: String,
+    pub agency_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_comment_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_comment_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rider_advocacy_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rider_advocacy_url: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedDataConfig {
     pub id: String,
+    pub agency: String,
     pub file: String,
     pub url: Option<String>,
     pub name: String,
     pub mode: ModeCode,
     pub region: RegionId,
     pub default_city: String,
-    pub default_locode: String,
     pub tz_offset_min: i16,
     pub code_prefix: Option<String>,
     #[serde(default = "default_true")]
@@ -276,34 +294,16 @@ pub struct FeedDataConfig {
     pub strip_name_suffixes: Option<Vec<String>>,
     #[serde(default)]
     pub branding: Option<FeedBrandingConfig>,
-    pub agency_name: String,
-    #[serde(default)]
-    pub operator_group: Option<String>,
     #[serde(default)]
     pub website_url: Option<String>,
-    pub agency_url: String,
-    pub terms_url: String,
-    pub license_name: String,
     pub attribution_text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub license: Option<FeedLicense>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attribution: Option<String>,
+    pub license: FeedLicense,
     pub required_disclaimer: Option<String>,
     pub host_provider: Option<String>,
-    #[serde(default)]
-    pub public_comment_url: Option<String>,
-    #[serde(default)]
-    pub public_comment_label: Option<String>,
-    #[serde(default)]
-    pub rider_advocacy_url: Option<String>,
-    #[serde(default)]
-    pub rider_advocacy_label: Option<String>,
     pub feed_kind: String,
     pub coverage: CoverageSummaryConfig,
     pub route_tiers: Option<Vec<RouteTierConfig>>,
     pub stop_cities: Option<IndexMap<String, String>>,
-    pub stop_locodes: Option<IndexMap<String, String>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -311,7 +311,8 @@ pub struct FeedDataConfig {
 pub struct CrosswalkStationConfig {
     pub code: String,
     pub name: String,
-    pub city: String,
+    #[serde(default)]
+    pub city: Option<String>,
     pub subtitle: Option<String>,
     pub region: Option<RegionId>,
     pub aliases: Option<Vec<String>>,
@@ -319,26 +320,57 @@ pub struct CrosswalkStationConfig {
     pub feed_stops: IndexMap<String, FeedStopValue>,
 }
 
+/// Per-stop display and featured overrides for single-feed stations without a crosswalk stub.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StationOverrideConfig {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub short_name: Option<String>,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub is_featured: Option<bool>,
+}
+
+/// Trip or comparison endpoint referencing either a crosswalk code or a `(feed, stop)` selector.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TripEndpoint {
+    Code(String),
+    FeedStop { feed: String, stop: String },
+}
+
+impl std::fmt::Display for TripEndpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Code(code) => f.write_str(code),
+            Self::FeedStop { feed, stop } => write!(f, "{feed}:{stop}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeaturedTripObject {
-    pub origin: String,
-    pub dest: String,
-    pub comparisons: Option<Vec<[String; 2]>>,
+    pub origin: TripEndpoint,
+    pub dest: TripEndpoint,
+    pub comparisons: Option<Vec<[TripEndpoint; 2]>>,
 }
 
 pub type FeaturedTripItem = FeaturedTripObject;
 
 impl FeaturedTripObject {
-    pub fn origin(&self) -> &str {
+    pub fn origin(&self) -> &TripEndpoint {
         &self.origin
     }
 
-    pub fn dest(&self) -> &str {
+    pub fn dest(&self) -> &TripEndpoint {
         &self.dest
     }
 
-    pub fn comparisons(&self) -> Option<&Vec<[String; 2]>> {
+    pub fn comparisons(&self) -> Option<&Vec<[TripEndpoint; 2]>> {
         self.comparisons.as_ref()
     }
 }
@@ -348,125 +380,9 @@ impl FeaturedTripObject {
 pub struct RegionDataConfig {
     pub region: RegionId,
     pub crosswalks: Vec<CrosswalkStationConfig>,
+    #[serde(default)]
+    pub station_overrides: Option<IndexMap<String, IndexMap<String, StationOverrideConfig>>>,
     pub featured_trips: Vec<FeaturedTripItem>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PiecewiseDepSpec {
-    pub start_hm: Option<[f64; 2]>,
-    pub end_hm: Option<[f64; 2]>,
-    pub blocks: Option<Vec<[f64; 2]>>,
-    pub explicit_min: Option<Vec<f64>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CuratedDestinationSpec {
-    pub dest_code: Option<String>,
-    pub dest_slug: String,
-    pub dest_name: String,
-    pub distance_km: f64,
-    pub t_fast_min: f64,
-    pub mode: ModeCode,
-    pub operator: String,
-    pub operator_slug: String,
-    pub route_label: String,
-    pub note: Option<String>,
-    pub is_part_week: Option<bool>,
-    pub wd_deps: PiecewiseDepSpec,
-    pub wk_deps: PiecewiseDepSpec,
-    pub dir_wd_deps: Option<PiecewiseDepSpec>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CuratedStationTripRef {
-    pub dest_code: String,
-    #[allow(dead_code)]
-    pub dest_name: String,
-    pub distance_km: f64,
-    pub t_fast_min: f64,
-    pub mode: ModeCode,
-    pub operator: String,
-    pub operator_slug: String,
-    pub route_label: String,
-    pub note: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CuratedStationService {
-    pub slug: String,
-    pub name: String,
-    pub mode: ModeCode,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CuratedStationConfig {
-    pub code: String,
-    pub name: String,
-    pub short_name: Option<String>,
-    pub city: String,
-    pub subtitle: Option<String>,
-    pub region: RegionId,
-    pub aliases: Option<Vec<String>>,
-    pub is_featured: bool,
-    pub weekday_trips: usize,
-    pub sample_dates: IndexMap<String, String>,
-    pub services: Vec<CuratedStationService>,
-    pub service_lines: Option<Vec<StationServiceLine>>,
-    pub destinations: Vec<CuratedDestinationSpec>,
-    pub trip_refs: Option<Vec<CuratedStationTripRef>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CuratedTripTierSpec {
-    pub slug: String,
-    pub name: String,
-    pub tagline: String,
-    pub dur_min: f64,
-    pub wd_deps: PiecewiseDepSpec,
-    pub wk_deps: PiecewiseDepSpec,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CuratedTripConfig {
-    pub origin_code: String,
-    pub dest_code: String,
-    pub distance_km: f64,
-    pub distance_source: String,
-    pub operators: Vec<String>,
-    pub modes: Vec<ModeCode>,
-    pub region: RegionId,
-    pub dates: waitgrade_core::types::ServiceDates,
-    pub source: String,
-    pub tiers: Vec<CuratedTripTierSpec>,
-    pub comparisons: Option<Vec<[String; 2]>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CuratedDataConfig {
-    pub id: String,
-    pub dataset_name: String,
-    pub agency_name: String,
-    #[serde(default)]
-    pub operator_group: Option<String>,
-    #[serde(default)]
-    pub website_url: Option<String>,
-    pub source_kind: String,
-    pub timetable_edition: String,
-    pub source_url: String,
-    pub scope_note: String,
-    pub disclaimer: String,
-    pub coverage: CoverageSummaryConfig,
-    pub region: RegionId,
-    pub stations: Option<Vec<CuratedStationConfig>>,
-    pub trips: Option<Vec<CuratedTripConfig>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -489,36 +405,29 @@ pub struct TransferOverrideConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RegistryEntityConfig {
-    pub id: String,
-    pub kind: waitgrade_core::registry_io::EntityKind,
-    pub name: String,
-    pub aliases: Vec<waitgrade_core::registry_io::RegistryAlias>,
-    #[serde(default)]
-    pub region: Option<RegionId>,
-    #[serde(default)]
-    pub lat: Option<f64>,
-    #[serde(default)]
-    pub lon: Option<f64>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LoadedDataConfig {
     pub target_date: String,
     pub region_meta: IndexMap<RegionId, RegionMetaConfig>,
+    #[serde(default)]
     pub city_locode_map: IndexMap<String, String>,
     #[serde(default)]
+    pub city_rollup_rules:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    #[serde(default)]
     pub country_fallback_cities: Vec<String>,
+    #[serde(default)]
+    pub agencies: Vec<AgencyDataConfig>,
     pub feeds: Vec<FeedDataConfig>,
     pub regions: Vec<RegionDataConfig>,
-    pub curated: Vec<CuratedDataConfig>,
     #[serde(default)]
     pub transfers: Vec<TransferOverrideConfig>,
-    #[serde(default)]
-    pub registry_metros: Vec<RegistryEntityConfig>,
-    #[serde(default)]
-    pub registry_agencies: Vec<RegistryEntityConfig>,
+}
+
+impl LoadedDataConfig {
+    /// Looks up the owning agency record referenced by `feed.agency`.
+    pub fn agency_for_feed(&self, feed: &FeedDataConfig) -> Option<&AgencyDataConfig> {
+        self.agencies.iter().find(|a| a.id == feed.agency)
+    }
 }
 
 pub use waitgrade_core::tiers::{slugify_city, slugify_with_fallback};

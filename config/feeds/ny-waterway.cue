@@ -1,25 +1,19 @@
 package feeds
 
 feeds: "ny-waterway": {
-	"id":                    "ny-waterway"
-	"file":                  "ny-waterway.zip"
+	"agency":                "ny-waterway"
 	"url":                   "https://nywaterway.connexionz.net/rtt/public/resource/gtfs.zip"
 	"name":                  "NY Waterway"
 	"mode":                  "FERRY"
 	"region":                "nyc"
 	"defaultCity":           "New York, NY"
-	"defaultLocode":         "USNYC"
 	"tzOffsetMin":           -300
 	"codePrefix":            "NW"
 	"railOnly":              true
 	"mergeTransfers":        false
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "NY Waterway"
 	"websiteUrl":            "https://www.nywaterway.com/"
-	"agencyUrl":             "https://www.nywaterway.com/"
-	"termsUrl":              "https://www.nywaterway.com/TermsAndConditions.aspx"
-	"licenseName":           "NY Waterway GTFS Schedule Data"
 	"license": {
 		"name": "NY Waterway GTFS Schedule Data"
 		"url":  "https://www.nywaterway.com/TermsAndConditions.aspx"

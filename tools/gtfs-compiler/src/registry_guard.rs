@@ -23,6 +23,7 @@ pub fn is_unique_namespace(ns: AliasNamespace) -> bool {
             | AliasNamespace::UnlocodeStation
             | AliasNamespace::Unlocode
             | AliasNamespace::LegacySlug
+            | AliasNamespace::WofId
     )
 }
 
@@ -70,15 +71,58 @@ pub fn normalize_station_name_for_match(name: &str) -> String {
     out
 }
 
+fn resolve_merge_chain<'a>(
+    registry: &'a EntityRegistry,
+    start_id: &'a str,
+    start_kind: EntityKind,
+) -> Result<Vec<&'a str>, String> {
+    let mut chain = vec![start_id];
+    let mut visited = HashSet::new();
+    visited.insert(start_id);
+    let mut current_id = start_id;
+    while let Some(target_id) = registry
+        .record(current_id)
+        .and_then(|r| r.merged_into.as_deref())
+    {
+        if !visited.insert(target_id) {
+            return Err(format!(
+                "monotonicity violation: merge cycle detected involving entity {target_id}"
+            ));
+        }
+        let Some(target_rec) = registry.record(target_id) else {
+            return Err(format!(
+                "monotonicity violation: entity {current_id} mergedInto missing target {target_id}"
+            ));
+        };
+        if target_rec.kind != start_kind {
+            return Err(format!(
+                "monotonicity violation: cross-kind merge from {:?} entity {current_id} to {:?} entity {target_id}",
+                start_kind, target_rec.kind
+            ));
+        }
+        chain.push(target_id);
+        current_id = target_id;
+    }
+    Ok(chain)
+}
+
 /// Enforces strict append-only monotonicity between `baseline` and `updated`:
 /// 1. Every `(id, kind)` present in `baseline` must exist with the same `kind` in `updated`.
-/// 2. Every `(namespace, value)` alias attached to `id` in `baseline` must remain attached to `id`.
-/// 3. Zero `(namespace, value)` collisions across distinct entities of the same kind in `updated`
-///    for unique namespaces (`gtfs_stop`, `gtfs_feed`, `gtfs_line`, `unlocode_station`, `legacy_slug`).
+/// 2. `merged_into` is append-only: active -> merged is allowed, but retargeting or clearing is rejected.
+/// 3. Merge pointers must stay within the same `EntityKind`, target an existing record, and be acyclic.
+/// 4. Every `(namespace, value)` alias attached to `id` in `baseline` must remain on `id` or (when
+///    `id` is merged) migrate onto a record along its `merged_into` survivor chain.
+/// 5. Zero `(namespace, value)` collisions across distinct entities of the same kind in `updated`
+///    for unique namespaces (`gtfs_stop`, `gtfs_feed`, `gtfs_line`, `unlocode_station`,
+///    `unlocode`, `legacy_slug`, `wof_id`).
 pub fn verify_monotonic_extension(
     baseline: &EntityRegistry,
     updated: &EntityRegistry,
 ) -> Result<(), String> {
+    for rec in updated.records() {
+        resolve_merge_chain(updated, &rec.id, rec.kind)?;
+    }
+
     for base_rec in baseline.records() {
         let id = base_rec.id.as_str();
         let Some(next_rec) = updated.record(id) else {
@@ -93,13 +137,31 @@ pub fn verify_monotonic_extension(
                 id, base_rec.kind, next_rec.kind
             ));
         }
-        let next_aliases: HashSet<(AliasNamespace, &str)> = next_rec
-            .aliases
+        match (
+            base_rec.merged_into.as_deref(),
+            next_rec.merged_into.as_deref(),
+        ) {
+            (Some(prev_target), None) => {
+                return Err(format!(
+                    "monotonicity violation: entity {id} cleared mergedInto (was {prev_target})"
+                ));
+            }
+            (Some(prev_target), Some(next_target)) if prev_target != next_target => {
+                return Err(format!(
+                    "monotonicity violation: entity {id} retargeted mergedInto from {prev_target} to {next_target}"
+                ));
+            }
+            _ => {}
+        }
+
+        let chain = resolve_merge_chain(updated, id, next_rec.kind)?;
+        let allowed_aliases: HashSet<(AliasNamespace, &str)> = chain
             .iter()
-            .map(|a| (a.namespace, a.value.as_str()))
+            .filter_map(|cid| updated.record(cid))
+            .flat_map(|r| r.aliases.iter().map(|a| (a.namespace, a.value.as_str())))
             .collect();
         for al in &base_rec.aliases {
-            if !next_aliases.contains(&(al.namespace, al.value.as_str())) {
+            if !allowed_aliases.contains(&(al.namespace, al.value.as_str())) {
                 return Err(format!(
                     "monotonicity violation: alias ({:?}, {:?}) dropped or reassigned from {:?} entity {}",
                     al.namespace, al.value, base_rec.kind, id

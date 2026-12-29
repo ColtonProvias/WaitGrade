@@ -1,17 +1,15 @@
 package feeds
 
 feeds: "stm": {
-	"id":            "stm"
-	"file":          "stm.zip"
-	"url":           "https://www.stm.info/sites/default/files/gtfs/gtfs_stm.zip"
-	"name":          "STM"
-	"mode":          "METRO"
-	"region":        "montreal"
-	"defaultCity":   "Montreal, QC"
-	"defaultLocode": "CAMTR"
-	"tzOffsetMin":   -300
-	"codePrefix":    "ST"
-	"railOnly":      true
+	"agency":      "stm"
+	"url":         "https://www.stm.info/sites/default/files/gtfs/gtfs_stm.zip"
+	"name":        "STM"
+	"mode":        "METRO"
+	"region":      "montreal"
+	"defaultCity": "Montreal, QC"
+	"tzOffsetMin": -300
+	"codePrefix":  "ST"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -20,11 +18,7 @@ feeds: "stm": {
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"mergeDirectionalStops": true
-	"agencyName":            "Société de transport de Montréal (STM)"
 	"websiteUrl":            "https://www.stm.info/en"
-	"agencyUrl":             "https://www.stm.info/"
-	"termsUrl":              "https://www.stm.info/en/about/developers/terms-use"
-	"licenseName":           "STM Open Data Terms of Use"
 	"license": {
 		"name": "STM Open Data Terms of Use"
 		"url":  "https://www.stm.info/en/about/developers/terms-use"

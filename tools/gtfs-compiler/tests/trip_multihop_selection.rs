@@ -20,18 +20,18 @@ use waitgrade_core::types::{
 use gtfs_compiler::assemble::{run_compile_with_registry, CompileInput, CompileRegistryOptions};
 use gtfs_compiler::config::{
     CrosswalkStationConfig, FeaturedTripObject, FeedDataConfig, FeedStopValue, LoadedDataConfig,
-    RegionDataConfig, RegionId, RegionMetaConfig,
+    RegionDataConfig, RegionId, RegionMetaConfig, TripEndpoint,
 };
 
 fn make_feed_cfg(id: &str, name: &str) -> FeedDataConfig {
     serde_json::from_value(json!({
         "id": id,
+        "agency": id,
         "file": format!("{id}.zip"),
         "name": name,
         "mode": "RAIL",
         "region": "test-region",
         "defaultCity": "Testville, US",
-        "defaultLocode": "USTST",
         "tzOffsetMin": -300,
         "railOnly": true,
         "autoIndexRail": true,
@@ -39,8 +39,8 @@ fn make_feed_cfg(id: &str, name: &str) -> FeedDataConfig {
         "defaultServiceClass": "regional",
         "agencyName": name,
         "agencyUrl": "https://example.org",
-        "termsUrl": "https://example.org/terms",
-        "licenseName": "CC BY 4.0",
+        "license": { "name": "Open Data", "url": "https://example.org/terms" },
+
         "attributionText": format!("Data provided by {name}."),
         "feedKind": "gtfs-static-regular",
         "coverage": {"includedSummary": "", "excludedSummary": ""}
@@ -188,7 +188,7 @@ fn make_crosswalk(code: &str, name: &str, pairs: &[(&str, &str)]) -> CrosswalkSt
     CrosswalkStationConfig {
         code: code.to_string(),
         name: name.to_string(),
-        city: "Testville, US".to_string(),
+        city: Some("Testville, US".to_string()),
         subtitle: None,
         region: Some(RegionId::parse("test-region").unwrap()),
         aliases: None,
@@ -223,6 +223,7 @@ fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
         target_date: "2026-12-09".to_string(),
         region_meta,
         city_locode_map,
+        city_rollup_rules: Default::default(),
         country_fallback_cities: vec!["United States".into()],
         feeds: vec![
             make_feed_cfg("feed-a", "Feed A"),
@@ -243,16 +244,15 @@ fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
                     &[("feed-a", "a_dest"), ("feed-b", "b_dest")],
                 ),
             ],
+            station_overrides: None,
             featured_trips: vec![FeaturedTripObject {
-                origin: "ORIG".to_string(),
-                dest: "DEST".to_string(),
+                origin: TripEndpoint::Code("ORIG".to_string()),
+                dest: TripEndpoint::Code("DEST".to_string()),
                 comparisons: None,
             }],
         }],
-        curated: vec![],
         transfers: vec![],
-        registry_metros: vec![],
-        registry_agencies: vec![],
+        agencies: Vec::new(),
     };
 
     run_compile_with_registry(

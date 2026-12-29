@@ -1,20 +1,35 @@
 package feeds
 
 feeds: "toei-rail": {
-	id:                    "toei-rail"
-	file:                  "toei-rail.zip"
+	agency:                "toei-rail"
 	url:                   "https://api-public.odpt.org/api/v4/files/Toei/data/Toei-Train-GTFS.zip"
 	name:                  "Toei Subway & Rail"
 	mode:                  "METRO"
 	region:                "japan"
 	defaultCity:           "Tokyo, Japan"
-	defaultLocode:         "JPTYO"
 	tzOffsetMin:           540
 	codePrefix:            "TO"
 	railOnly:              true
 	autoIndexRail:         true
 	defaultAllowTransfers: true
 	transferClass:         "open-turn-up-and-go"
+	stopMerges: [
+		{
+			target:  "301"
+			aliases: ["428"]
+			name:    "Shinjuku (新宿)"
+		},
+		{
+			target:  "109"
+			aliases: ["421"]
+			name:    "Daimon (大門)"
+		},
+		{
+			target:  "210"
+			aliases: ["306"]
+			name:    "Jimbocho (神保町)"
+		},
+	]
 	branding: {
 		keyMode: "routeId"
 		rules: [
@@ -62,17 +77,12 @@ feeds: "toei-rail": {
 			},
 		]
 	}
-	agencyName:  "Toei Transportation (Tokyo Metropolitan Bureau of Transportation)"
-	websiteUrl:  "https://www.kotsu.metro.tokyo.jp/eng/"
-	agencyUrl:   "https://www.kotsu.metro.tokyo.jp/"
-	termsUrl:    "https://creativecommons.org/licenses/by/4.0/"
-	licenseName: "Creative Commons Attribution 4.0 (CC BY 4.0)"
+	websiteUrl: "https://www.kotsu.metro.tokyo.jp/eng/"
 	license: {
 		name: "Creative Commons Attribution 4.0 International (CC BY 4.0)"
 		url:  "https://creativecommons.org/licenses/by/4.0/"
 		spdx: "CC-BY-4.0"
 	}
-	attribution:        "Data provided by Tokyo Metropolitan Bureau of Transportation (Toei) via ODPT Public Open Data (CC BY 4.0)."
 	attributionText:    "The source of this data is the Tokyo Metropolitan Bureau of Transportation (Toei Transportation) via the Public Transportation Open Data Center (ODPT), licensed under CC BY 4.0."
 	requiredDisclaimer: "WaitGrade is an independent project and is not affiliated with or endorsed by Tokyo Metropolitan Bureau of Transportation (Toei) or ODPT. Schedule data is provided 'as is' without warranty."
 	hostProvider:       "ODPT (Public Transportation Open Data Center)"

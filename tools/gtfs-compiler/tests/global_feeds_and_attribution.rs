@@ -222,12 +222,12 @@ fn bom_calendar_dates_only_parent_station_and_cjk_empty_short_name() {
 fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_slim() {
     let raw = serde_json::json!({
         "id": "fr-sncf",
+        "agency": "fr-sncf",
         "file": "fr-sncf.zip",
         "name": "SNCF Intercités & TGV",
         "mode": "HSR",
         "region": "france",
         "defaultCity": "Paris, France",
-        "defaultLocode": "FRPAR",
         "tzOffsetMin": 60,
         "railOnly": true,
         "defaultAllowTransfers": true,
@@ -236,15 +236,12 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
         "minGuaranteedConnMin": 30,
         "agencyName": "SNCF Voyageurs",
         "agencyUrl": "https://www.sncf-voyageurs.com/",
-        "termsUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-        "licenseName": "ODbL 1.0",
         "attributionText": "Data © SNCF Voyageurs (ODbL 1.0).",
         "license": {
             "name": "ODbL 1.0",
             "url": "https://opendatacommons.org/licenses/odbl/1-0/",
             "spdx": "ODbL-1.0"
         },
-        "attribution": "SNCF Voyageurs — Open Data",
         "feedKind": "gtfs-static-regular",
         "coverage": {
             "includedSummary": "TGV and Intercités rail services.",
@@ -262,16 +259,13 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
     assert_eq!(cfg.min_guaranteed_conn_min, Some(30));
     assert_eq!(
         cfg.license,
-        Some(FeedLicense {
+        FeedLicense {
             name: "ODbL 1.0".to_string(),
             url: "https://opendatacommons.org/licenses/odbl/1-0/".to_string(),
             spdx: Some("ODbL-1.0".to_string()),
-        })
+        }
     );
-    assert_eq!(
-        cfg.attribution.as_deref(),
-        Some("SNCF Voyageurs — Open Data")
-    );
+    assert_eq!(cfg.attribution_text, "Data © SNCF Voyageurs (ODbL 1.0).");
 
     // Verify SlimFeedMetaEntryOut intentionally omits license/attribution fields
     let dates = ServiceDates {
@@ -287,7 +281,7 @@ fn feed_license_attribution_and_reserved_intercity_deserialize_while_meta_stays_
         region: Some(&cfg.region),
         mode: Some(cfg.mode),
         feed_kind: Some(&cfg.feed_kind),
-        agency_name: Some(&cfg.agency_name),
+        agency_name: Some(&cfg.name),
         default_service_class: None,
         transfer_class: None,
     };

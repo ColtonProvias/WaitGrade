@@ -371,3 +371,248 @@ describe('resolveEdgeLine with bucketed ID storage', () => {
     }
   });
 });
+
+describe('Wave 2 multi-feed agency consolidation contracts', () => {
+  const mtaUuid = makeEntityId(0x10, 100);
+  const oldLirrUuid = makeEntityId(0x11, 101);
+  const lirrLineUuid = makeEntityId(0x12, 102);
+  const mnrLineUuid = makeEntityId(0x13, 103);
+
+  const multiFeedIndex: EntityIndex = {
+    schemaVersion: 1,
+    agencies: {
+      [mtaUuid]: {
+        feedId: 'mta-subway',
+        feedIds: ['mta-subway', 'lirr', 'mnr'],
+        aliases: ['mta-subway', 'lirr', 'mnr', oldLirrUuid],
+      } as EntityIndex['agencies'][string],
+    },
+    agencyAliases: {
+      'mta-subway': mtaUuid,
+      lirr: mtaUuid,
+      mnr: mtaUuid,
+      [oldLirrUuid]: mtaUuid,
+    },
+    lines: {
+      [lirrLineUuid]: {
+        feedId: 'lirr',
+        lineSlug: 'mainline',
+        agencyId: mtaUuid,
+        aliases: ['lirr/mainline'],
+      },
+      [mnrLineUuid]: {
+        feedId: 'mnr',
+        lineSlug: 'mainline',
+        agencyId: mtaUuid,
+        aliases: ['mnr/mainline'],
+      },
+    },
+    lineAliases: {
+      'lirr/mainline': lirrLineUuid,
+      'mnr/mainline': mnrLineUuid,
+    },
+  };
+  const multiBuckets = buildIdBuckets(multiFeedIndex);
+
+  beforeEach(() => {
+    resetEdgeIdLookupCache();
+    resetEdgeEntityIndexCache();
+    mockDataBucket.get.mockReset();
+    mockDataBucket.get.mockImplementation(async (key: string) => {
+      const match = /^v1\/ids\/([0-9a-f]{2,3})\.json$/.exec(key);
+      if (!match) {
+        return null;
+      }
+      const bucket = multiBuckets.get(match[1]);
+      return bucket ? makeR2Object(bucket) : null;
+    });
+  });
+
+  it('resolves retired agency UUID to surviving agency with isCanonicalMatch false', async () => {
+    const {resolveEdgeAgency} = await import('../src/data/edge-id-storage.js');
+
+    const resolved = await resolveEdgeAgency(REQUEST, oldLirrUuid);
+
+    expect(resolved).toMatchObject({
+      entityId: mtaUuid,
+      feedId: 'mta-subway',
+      feedIds: ['mta-subway', 'lirr', 'mnr'],
+      isCanonicalMatch: false,
+    });
+  });
+
+  it('resolves constituent feed slug to surviving agency with isCanonicalMatch false', async () => {
+    const {resolveEdgeAgency} = await import('../src/data/edge-id-storage.js');
+
+    const resolved = await resolveEdgeAgency(REQUEST, 'lirr');
+
+    expect(resolved).toMatchObject({
+      entityId: mtaUuid,
+      feedId: 'mta-subway',
+      feedIds: ['mta-subway', 'lirr', 'mnr'],
+      isCanonicalMatch: false,
+    });
+  });
+
+  it('probes all resolvedAgency.feedIds for 2-arg /line/<agencyUuid>/<lineSlug>', async () => {
+    const resolved = await resolveEdgeLine(REQUEST, mtaUuid, 'mainline');
+
+    expect(resolved).toEqual({
+      entityId: lirrLineUuid,
+      feedId: 'lirr',
+      lineSlug: 'mainline',
+      agencyId: mtaUuid,
+      aliases: ['lirr/mainline'],
+      isCanonicalMatch: false,
+    });
+  });
+
+  it('prefers entry.feedId === opNorm before agencyId fallback on lineSlug collisions', async () => {
+    const {resolveStationLineEntityId} =
+      await import('../src/core/entity-links.js');
+    const reversedLinesIndex: EntityIndex = {
+      ...multiFeedIndex,
+      lines: {
+        [mnrLineUuid]: multiFeedIndex.lines[mnrLineUuid],
+        [lirrLineUuid]: multiFeedIndex.lines[lirrLineUuid],
+      },
+      lineAliases: {},
+    };
+
+    const resolved = resolveStationLineEntityId(reversedLinesIndex, 'lirr', {
+      id: 'unmatched-route-id',
+      shortName: 'Mainline',
+    });
+
+    expect(resolved).toBe(lirrLineUuid);
+  });
+
+  it('accepts multi-feed agency report JSON when ag.feedIds includes the feed', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const {verifyBuildData} = await import('../scripts/verify-build-data.js');
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-w2-verify-'));
+    const dataRoot = path.join(tmp, 'v1');
+    const locUuid = makeEntityId(0x20, 200);
+    for (const dir of [
+      dataRoot,
+      path.join(dataRoot, 'agencies'),
+      path.join(dataRoot, 'locations'),
+      path.join(dataRoot, 'feeds'),
+      path.join(dataRoot, 'ids'),
+      path.join(dataRoot, 'geo'),
+      path.join(dataRoot, 'regions'),
+      path.join(dataRoot, 'transfers'),
+    ]) {
+      fs.mkdirSync(dir, {recursive: true});
+    }
+    const write = (rel: string, payload: unknown) =>
+      fs.writeFileSync(path.join(dataRoot, rel), JSON.stringify(payload));
+    const writeRaw = (rel: string, bytes: string) =>
+      fs.writeFileSync(path.join(dataRoot, rel), bytes);
+
+    write('changelog.json', {schemaVersion: 1, days: []});
+    write('agencies.json', {
+      feeds: [
+        {id: 'mta-subway', entityId: mtaUuid},
+        {id: 'lirr', entityId: mtaUuid},
+      ],
+      curated: [],
+      regions: [{id: 'nyc'}],
+    });
+    write('index.json', {
+      stations: [],
+      feedMeta: {'mta-subway': {}, lirr: {}},
+    });
+    write('client-index.json', {
+      totalStationCount: 0,
+      stations: [],
+      regions: {},
+    });
+    write('entity-index.json', {
+      schemaVersion: 1,
+      agencies: multiFeedIndex.agencies,
+      lines: multiFeedIndex.lines,
+      locations: {[locUuid]: {city: 'New York', aliases: ['usnyc']}},
+      locationAliases: {usnyc: locUuid},
+    });
+    writeRaw('registry.capnp.bin', 'reg');
+    write('meta.json', {
+      metaSchemaVersion: 1,
+      schemaVersion: 3,
+      idBucketCount: 64,
+      idBucketPrefixBits: 6,
+      transferRegions: ['nyc'],
+    });
+    write('station-importance.json', {schemaVersion: 1, stations: {}});
+    write('featured-trips.json', {schemaVersion: 1, keys: []});
+    writeRaw('transfers/nyc.capnp.bin', 'tx');
+    write(`locations/${locUuid}.json`, {city: 'New York'});
+    for (let b = 0; b < 64; b++) {
+      write(`ids/${b.toString(16).padStart(2, '0')}.json`, {bucket: b});
+    }
+    write('geo/index.json', {
+      regions: {},
+      zip3ToRegion: {},
+      fsa1ToRegions: {},
+      postalPrefixToRegions: {},
+    });
+    writeRaw('feeds/mta-subway.schedule.capnp.bin', 's1');
+    writeRaw('feeds/lirr.schedule.capnp.bin', 's2');
+    write(`agencies/${mtaUuid}.json`, {
+      entityId: mtaUuid,
+      feedId: 'mta-subway',
+      feedIds: ['mta-subway', 'lirr'],
+      lines: [
+        {
+          entityId: lirrLineUuid,
+          feedId: 'lirr',
+          lineSlug: 'mainline',
+          shortName: 'Main',
+          mode: 'RAIL',
+          tier: 'regional',
+          hubsWdGrade: 'B',
+          hubsWeGrade: 'B',
+          floorWdGrade: 'C',
+          floorWeGrade: 'C',
+          peakWdGrade: 'B',
+          middayWdGrade: 'C',
+          equitySpread: 0.5,
+        },
+      ],
+    });
+    const files: Record<string, {sha256: string; bytes: number}> = {};
+    const addManifest = (rel: string) => {
+      const size = fs.statSync(path.join(dataRoot, rel)).size;
+      files[rel] = {sha256: '0'.repeat(64), bytes: size};
+    };
+    addManifest('client-index.json');
+    addManifest('entity-index.json');
+    addManifest('registry.capnp.bin');
+    addManifest('meta.json');
+    addManifest('station-importance.json');
+    addManifest('featured-trips.json');
+    addManifest('transfers/nyc.capnp.bin');
+    addManifest(`locations/${locUuid}.json`);
+    for (let b = 0; b < 64; b++) {
+      addManifest(`ids/${b.toString(16).padStart(2, '0')}.json`);
+    }
+    addManifest('geo/index.json');
+    addManifest('feeds/mta-subway.schedule.capnp.bin');
+    addManifest('feeds/lirr.schedule.capnp.bin');
+    addManifest(`agencies/${mtaUuid}.json`);
+    write('manifest.json', {files});
+
+    try {
+      const result = verifyBuildData(dataRoot, {
+        feeds: [{id: 'mta-subway'}, {id: 'lirr'}],
+        regionMeta: {nyc: {}},
+      });
+      expect(result.feedCount).toBe(2);
+    } finally {
+      fs.rmSync(tmp, {recursive: true, force: true});
+    }
+  });
+});

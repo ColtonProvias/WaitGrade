@@ -109,7 +109,10 @@ function writeVisualMetaAndBuckets(visualDataDir: string): void {
     if (b) {
       b.agencies[id] = entry;
     }
-    putAliases({[entry.feedId]: id}, 'agencyAliases');
+    const feedIds = entry.feedIds?.length ? entry.feedIds : [entry.feedId];
+    for (const fid of feedIds) {
+      putAliases({[fid]: id}, 'agencyAliases');
+    }
   }
   putAliases(VISUAL_ENTITY_INDEX.agencyAliases, 'agencyAliases');
   for (const [id, entry] of Object.entries(VISUAL_ENTITY_INDEX.lines)) {

@@ -3,6 +3,7 @@
 
 pub mod assemble;
 mod assemble_output;
+mod assemble_regions;
 mod assemble_transfers;
 pub mod bus_qualification;
 mod bus_stop_names;
@@ -12,6 +13,7 @@ pub mod city_assignment;
 pub mod config;
 pub mod cross_feed_dedup;
 pub mod crosswalk_match;
+pub mod geo_polygon;
 pub mod geo_postal;
 pub mod gtfs;
 mod gtfs_csv;
@@ -26,6 +28,7 @@ pub mod location_registry;
 pub mod registry;
 pub mod registry_guard;
 mod registry_reconcile;
+pub mod registry_seed;
 mod representative_dates;
 mod shard_telemetry;
 pub mod snapshot_caps;

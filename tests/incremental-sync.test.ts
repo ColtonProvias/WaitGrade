@@ -281,7 +281,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
   });
 
   it('invalidates cached shards on configSha256 mismatch or >14d date staleness', () => {
-    const baseFeed = SYNC_BASE_FEED;
+    const baseFeed = {...SYNC_BASE_FEED, agency: 'la-metro'};
     const shaA = computeFeedConfigSha256(baseFeed);
     const shaB = computeFeedConfigSha256({
       ...baseFeed,
@@ -294,23 +294,6 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     expect(shaA).not.toBe(shaB);
     expect(shaA).not.toBe(shaC);
     expect(shaB).not.toBe(shaC);
-
-    const shaCivicAdded = computeFeedConfigSha256({
-      ...baseFeed,
-      publicCommentUrl: 'https://boardagendas.metro.net/contact/',
-      publicCommentLabel: 'LA Metro Board Public Comment',
-      riderAdvocacyUrl: 'https://www.movela.org/our_successes',
-      riderAdvocacyLabel: 'Move LA',
-    });
-    const shaCivicChanged = computeFeedConfigSha256({
-      ...baseFeed,
-      publicCommentUrl: 'https://example.org/comment',
-      publicCommentLabel: 'Changed Comment Label',
-      riderAdvocacyUrl: 'https://example.org/advocacy',
-      riderAdvocacyLabel: 'Changed Advocacy Label',
-    });
-    expect(shaCivicAdded).toBe(shaA);
-    expect(shaCivicChanged).toBe(shaA);
 
     const prev: FeedStateEntry = {
       zipSha256: 'same-zip',
@@ -377,7 +360,7 @@ describe('Incremental feed-state HTTP caching & R2 safe pruning', () => {
     try {
       const capnpPath = join(tempDir, 'bart.schedule.capnp.bin');
       writeFileSync(capnpPath, Buffer.alloc(600, 1));
-      const feedCfg = [SYNC_BART_FEED];
+      const feedCfg = [{...SYNC_BART_FEED, agency: 'bart'}];
       expect(() =>
         validateAssembledSnapshots(
           {

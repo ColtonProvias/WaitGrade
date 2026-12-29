@@ -18,6 +18,7 @@ enum AliasNamespace {
   operatorCode @6;
   nameSlug @7;
   displayName @8;
+  wofId @9;
 }
 
 struct RegistryAlias {
@@ -34,6 +35,7 @@ struct RegistryEntry {
   lat @5 :Float64;
   lon @6 :Float64;
   aliases @7 :List(RegistryAlias);
+  mergedInto @8 :Data;
 }
 
 struct EntityRegistry {

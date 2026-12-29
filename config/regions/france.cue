@@ -1,15 +1,14 @@
 package regions
 
-regions: "france": {
-	region: "france"
+regions: france: {
 	crosswalks: [
 		{
 			code:       "FRPAR-GDL"
 			name:       "Paris Gare de Lyon"
 			shortName:  "Gare de Lyon"
 			city:       "Paris, France"
-			isFeatured: true
 			aliases:    ["gare de lyon", "paris gare de lyon"]
+			isFeatured: true
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87686006"
 				"fr-idfm": "IDFM:73626"
@@ -21,8 +20,8 @@ regions: "france": {
 			name:       "Paris Gare du Nord"
 			shortName:  "Gare du Nord"
 			city:       "Paris, France"
-			isFeatured: true
 			aliases:    ["gare du nord", "paris gare du nord"]
+			isFeatured: true
 			feedStops: {
 				"fr-sncf":        "StopArea:OCE87271007"
 				"fr-idfm":        "IDFM:71410"
@@ -34,8 +33,8 @@ regions: "france": {
 			name:       "Paris Montparnasse"
 			shortName:  "Montparnasse"
 			city:       "Paris, France"
-			isFeatured: true
 			aliases:    ["montparnasse", "gare montparnasse", "paris montparnasse"]
+			isFeatured: true
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87391003"
 				"fr-idfm": "IDFM:71139"
@@ -46,8 +45,8 @@ regions: "france": {
 			name:       "Paris Gare de l'Est"
 			shortName:  "Gare de l'Est"
 			city:       "Paris, France"
-			isFeatured: true
 			aliases:    ["gare de l'est", "paris est"]
+			isFeatured: true
 			feedStops: {
 				"fr-sncf":        "StopArea:OCE87113001"
 				"fr-idfm":        "IDFM:71359"
@@ -60,55 +59,11 @@ regions: "france": {
 			name:       "Paris Saint-Lazare"
 			shortName:  "Saint-Lazare"
 			city:       "Paris, France"
-			isFeatured: true
 			aliases:    ["saint-lazare", "gare saint-lazare", "paris saint-lazare"]
+			isFeatured: true
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87384008"
 				"fr-idfm": "IDFM:71370"
-			}
-		},
-		{
-			code:       "FRPAR-CHL"
-			name:       "Châtelet – Les Halles"
-			shortName:  "Châtelet"
-			city:       "Paris, France"
-			isFeatured: true
-			aliases:    ["chatelet", "châtelet - les halles", "chatelet les halles"]
-			feedStops: {
-				"fr-idfm": "IDFM:474151"
-			}
-		},
-		{
-			code:       "FRPAR-DEF"
-			name:       "La Défense"
-			shortName:  "La Défense"
-			city:       "Paris, France"
-			isFeatured: true
-			aliases:    ["la defense", "la défense"]
-			feedStops: {
-				"fr-idfm": "IDFM:71517"
-			}
-		},
-		{
-			code:       "FRPAR-NAT"
-			name:       "Nation"
-			shortName:  "Nation"
-			city:       "Paris, France"
-			isFeatured: false
-			aliases:    ["nation paris"]
-			feedStops: {
-				"fr-idfm": "IDFM:71673"
-			}
-		},
-		{
-			code:       "FRPAR-OPR"
-			name:       "Opéra"
-			shortName:  "Opéra"
-			city:       "Paris, France"
-			isFeatured: false
-			aliases:    ["opera paris", "opéra"]
-			feedStops: {
-				"fr-idfm": "IDFM:71337"
 			}
 		},
 		{
@@ -116,8 +71,8 @@ regions: "france": {
 			name:       "Aéroport CDG 2 TGV"
 			shortName:  "CDG Airport"
 			city:       "Roissy-en-France, France"
-			isFeatured: true
 			aliases:    ["cdg", "charles de gaulle airport", "cdg tgv"]
+			isFeatured: true
 			feedStops: {
 				"fr-idfm": "IDFM:73699"
 				"fr-sncf": "StopArea:OCE87271494"
@@ -129,8 +84,8 @@ regions: "france": {
 			name:       "Lyon Part-Dieu"
 			shortName:  "Lyon Part-Dieu"
 			city:       "Lyon, France"
-			isFeatured: true
 			aliases:    ["lyon part dieu", "lyon part-dieu"]
+			isFeatured: true
 			feedStops: {
 				"fr-sncf":        "StopArea:OCE87723197"
 				"ch-sbb":         "Parent8772319"
@@ -142,8 +97,8 @@ regions: "france": {
 			name:       "Marseille Saint-Charles"
 			shortName:  "Marseille St-Charles"
 			city:       "Marseille, France"
-			isFeatured: true
 			aliases:    ["marseille saint-charles", "saint-charles"]
+			isFeatured: true
 			feedStops: {
 				"fr-sncf":        "StopArea:OCE87751008"
 				"ch-sbb":         "Parent8775100"
@@ -155,8 +110,8 @@ regions: "france": {
 			name:       "Bordeaux Saint-Jean"
 			shortName:  "Bordeaux St-Jean"
 			city:       "Bordeaux, France"
-			isFeatured: false
 			aliases:    ["bordeaux saint-jean"]
+			isFeatured: false
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87581009"
 				"ch-sbb":  "Parent8758100"
@@ -167,8 +122,8 @@ regions: "france": {
 			name:       "Lille Europe"
 			shortName:  "Lille Europe"
 			city:       "Lille, France"
-			isFeatured: false
 			aliases:    ["lille europe"]
+			isFeatured: false
 			feedStops: {
 				"fr-sncf": "StopArea:OCE87223263"
 				"ch-sbb":  "Parent8722326"
@@ -179,8 +134,8 @@ regions: "france": {
 			name:       "Strasbourg"
 			shortName:  "Strasbourg"
 			city:       "Strasbourg, France"
-			isFeatured: false
 			aliases:    ["gare de strasbourg", "strasbourg ville"]
+			isFeatured: false
 			feedStops: {
 				"fr-sncf":        "StopArea:OCE87212027"
 				"ch-sbb":         "Parent8721202"
@@ -188,10 +143,34 @@ regions: "france": {
 			}
 		},
 	]
+	stationOverrides: {
+		"fr-idfm": {
+			"IDFM:474151": {
+				name:       "Châtelet – Les Halles"
+				shortName:  "Châtelet"
+				isFeatured: true
+			}
+			"IDFM:71337": {
+				name:       "Opéra"
+				shortName:  "Opéra"
+				isFeatured: false
+			}
+			"IDFM:71517": {
+				name:       "La Défense"
+				shortName:  "La Défense"
+				isFeatured: true
+			}
+			"IDFM:71673": {
+				name:       "Nation"
+				shortName:  "Nation"
+				isFeatured: false
+			}
+		}
+	}
 	featuredTrips: [
 		{origin: "FRPAR-GDL", dest: "FRLYO-LPD"},
 		{origin: "FRPAR-GDL", dest: "FRMRS-MSC"},
-		{origin: "FRPAR-CHL", dest: "FRPAR-DEF"},
+		{origin: {feed: "fr-idfm", stop: "IDFM:474151"}, dest: {feed: "fr-idfm", stop: "IDFM:71517"}},
 		{origin: "FRPAR-GDN", dest: "FRCDG-T2"},
 	]
 }

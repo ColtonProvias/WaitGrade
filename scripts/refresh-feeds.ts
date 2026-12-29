@@ -98,18 +98,15 @@ interface CompileQueueItem {
 function parseFeedFilter(rawArgs: readonly string[]): Set<string> | undefined {
   for (let i = 0; i < rawArgs.length; i++) {
     const arg = rawArgs[i];
-    if (arg === '--feeds' && i + 1 < rawArgs.length) {
+    const value =
+      arg === '--feeds' && i + 1 < rawArgs.length
+        ? rawArgs[i + 1]
+        : arg.startsWith('--feeds=')
+          ? arg.slice('--feeds='.length)
+          : undefined;
+    if (value !== undefined) {
       return new Set(
-        rawArgs[i + 1]
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-      );
-    }
-    if (arg.startsWith('--feeds=')) {
-      return new Set(
-        arg
-          .slice('--feeds='.length)
+        value
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
@@ -178,9 +175,7 @@ async function main(): Promise<void> {
   writeFileSync(cfgPath, `${JSON.stringify(cfg)}\n`, 'utf-8');
 
   const globalConfigSha256 = sha256Hex(
-    JSON.stringify(
-      canonicalizeForHash({feeds: cfg.feeds, curated: cfg.curated}),
-    ),
+    JSON.stringify(canonicalizeForHash({feeds: cfg.feeds})),
   );
   const gitSha = resolveGitSha();
 
@@ -594,7 +589,9 @@ async function main(): Promise<void> {
   console.log(
     `[refresh-gtfs] Assembling staged snapshots into v1.next/ (${changedFeeds.length} changed feed(s): ${changedFeeds.join(', ') || 'forced'})...`,
   );
-  const placesPath = join(REPO_ROOT, 'config', 'geo', 'places.tsv');
+  const geoCacheDir = join(REPO_ROOT, '.cache', 'geo');
+  const placesPath = join(geoCacheDir, 'places.tsv');
+  const boundariesPath = join(geoCacheDir, 'admin-boundaries.json');
   const assembleArgs = [
     'assemble',
     '--config',
@@ -611,6 +608,9 @@ async function main(): Promise<void> {
   ];
   if (existsSync(placesPath)) {
     assembleArgs.push('--places', placesPath);
+  }
+  if (existsSync(boundariesPath)) {
+    assembleArgs.push('--boundaries', boundariesPath);
   }
   execFileSync(compilerBin, assembleArgs, {cwd: REPO_ROOT, stdio: 'inherit'});
   timings.assembleMs = Date.now() - assembleStart;

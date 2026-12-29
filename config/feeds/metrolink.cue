@@ -1,24 +1,18 @@
 package feeds
 
 feeds: "metrolink": {
-	"id":                    "metrolink"
-	"file":                  "metrolink.zip"
+	"agency":                "metrolink"
 	"url":                   "https://metrolinktrains.com/globalassets/about/gtfs/gtfs.zip"
 	"name":                  "Metrolink"
 	"mode":                  "RAIL"
 	"region":                "los-angeles"
 	"defaultCity":           "Los Angeles, CA"
-	"defaultLocode":         "USLAX"
 	"tzOffsetMin":           -480
 	"codePrefix":            "ML"
 	"railOnly":              true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Southern California Regional Rail Authority (Metrolink)"
 	"websiteUrl":            "https://metrolinktrains.com/"
-	"agencyUrl":             "https://metrolinktrains.com/"
-	"termsUrl":              "https://metrolinktrains.com/about/agency/open-data/"
-	"licenseName":           "SCRRA Metrolink Open Transit Data"
 	"license": {
 		"name": "SCRRA Metrolink Open Transit Data"
 		"url":  "https://metrolinktrains.com/about/agency/open-data/"

@@ -140,15 +140,6 @@ fn global_gtfs_timezone_priority_and_open_region_country_validation() {
              }\n",
         )
         .expect("write eu_probe.cue");
-        fs::write(
-            cue_tmp.join("config/registry/eu_probe.cue"),
-            "package registry\nmetros: {\n\
-               \"london\": {id: \"0123456789abcdefghjkmnpq01\", kind: \"metro\", name: \"London\", region: \"london\", aliases: [{namespace: \"legacy_slug\", value: \"london\"}]}\n\
-               \"paris\":  {id: \"0123456789abcdefghjkmnpq02\", kind: \"metro\", name: \"Paris\", region: \"paris\", aliases: [{namespace: \"legacy_slug\", value: \"paris\"}]}\n\
-               \"berlin\": {id: \"0123456789abcdefghjkmnpq03\", kind: \"metro\", name: \"Berlin\", region: \"berlin\", aliases: [{namespace: \"legacy_slug\", value: \"berlin\"}]}\n\
-             }\n",
-        )
-        .expect("write registry eu_probe.cue");
 
         let ok = Command::new(&cue_bin)
             .args(["vet", "-c", "./config/..."])
@@ -188,20 +179,20 @@ fn build_tz_test_config(
 ) -> Result<LoadedDataConfig, String> {
     let mut feed = serde_json::json!({
         "id": feed_id,
+        "agency": feed_id,
         "file": format!("{feed_id}.zip"),
         "name": format!("Feed {feed_id}"),
         "mode": "RAIL",
         "region": "test-region",
         "defaultCity": "Paris, France",
-        "defaultLocode": "FRPAR",
         "tzOffsetMin": tz_offset_min,
         "railOnly": false,
         "autoIndexRail": true,
         "defaultAllowTransfers": true,
         "agencyName": format!("Agency {feed_id}"),
         "agencyUrl": "https://example.org",
-        "termsUrl": "https://example.org/terms",
-        "licenseName": "Open Data",
+        "license": { "name": "Open Data", "url": "https://example.org/terms" },
+
         "attributionText": "Synthetic fixture.",
         "feedKind": "gtfs",
         "coverage": {
@@ -225,7 +216,6 @@ fn build_tz_test_config(
             "crosswalks": [],
             "featuredTrips": []
         }],
-        "curated": []
     }))
     .map_err(|e| format!("deserialize test config: {e}"))
 }

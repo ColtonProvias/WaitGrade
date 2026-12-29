@@ -84,6 +84,8 @@ pub(crate) struct SiteIndexTripOut {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EntityIndexAgencyEntryOut {
     pub feed_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feed_ids: Vec<String>,
     pub aliases: Vec<String>,
 }
 
@@ -412,6 +414,11 @@ fn build_buckets<'a, C>(
         insert_alias(&mut buckets, &agency.feed_id, None, entity_id, |b| {
             &mut b.agency_aliases
         })?;
+        for fid in &agency.feed_ids {
+            insert_alias(&mut buckets, fid, None, entity_id, |b| {
+                &mut b.agency_aliases
+            })?;
+        }
     }
 
     for (raw_alias, entity_id) in &input.entity_index.line_aliases {

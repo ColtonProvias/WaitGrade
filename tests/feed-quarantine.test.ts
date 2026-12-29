@@ -157,23 +157,32 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
           cfgPath,
           JSON.stringify({
             targetDate: '2026-12-09',
+            agencies: [
+              {
+                id: 'demo',
+                name: 'Demo Transit',
+                region: 'bay-area',
+                websiteUrl: 'https://example.org',
+                agencyUrl: 'https://example.org',
+              },
+            ],
             feeds: [
               {
                 id: 'demo',
+                agency: 'demo',
                 file: 'good.zip',
                 name: 'Demo Transit',
                 mode: 'RAIL',
                 region: 'bay-area',
                 defaultCity: 'Metro',
-                defaultLocode: 'USMET',
                 tzOffsetMin: -480,
                 railOnly: false,
                 autoIndexRail: true,
                 defaultAllowTransfers: true,
-                agencyName: 'Demo Transit',
-                agencyUrl: 'https://example.org',
-                termsUrl: 'https://example.org/terms',
-                licenseName: 'Open Data',
+                license: {
+                  name: 'Open Data',
+                  url: 'https://example.org/terms',
+                },
                 attributionText: 'Test fixture.',
                 feedKind: 'gtfs',
                 coverage: {
@@ -186,7 +195,6 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
             regionMeta: {},
             cityLocodeMap: {},
             regions: [],
-            curated: [],
             transfers: [],
           }),
         );

@@ -1,17 +1,15 @@
 package feeds
 
 feeds: "vta": {
-	"id":            "vta"
-	"file":          "vta.zip"
-	"url":           "https://gtfs.vta.org/gtfs_vta.zip"
-	"name":          "VTA"
-	"mode":          "LRT"
-	"region":        "bay-area"
-	"defaultCity":   "San Jose, CA"
-	"defaultLocode": "USSJC"
-	"tzOffsetMin":   -480
-	"codePrefix":    "VT"
-	"railOnly":      true
+	"agency":      "vta"
+	"url":         "https://gtfs.vta.org/gtfs_vta.zip"
+	"name":        "VTA"
+	"mode":        "LRT"
+	"region":      "bay-area"
+	"defaultCity": "San Jose, CA"
+	"tzOffsetMin": -480
+	"codePrefix":  "VT"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -20,11 +18,7 @@ feeds: "vta": {
 	"branding": {
 		"keyMode": "routeIdLower"
 	}
-	"agencyName":  "Santa Clara Valley Transportation Authority (VTA)"
-	"websiteUrl":  "https://www.vta.org/"
-	"agencyUrl":   "https://www.vta.org/about/open-data"
-	"termsUrl":    "https://www.vta.org/about/open-data"
-	"licenseName": "VTA Open Data Policy (AS-IT-PL-5240)"
+	"websiteUrl": "https://www.vta.org/"
 	"license": {
 		"name": "VTA Open Data Policy (AS-IT-PL-5240)"
 		"url":  "https://www.vta.org/about/open-data"
@@ -32,10 +26,6 @@ feeds: "vta": {
 	"attributionText":    "Schedule data provided by Santa Clara Valley Transportation Authority (VTA)."
 	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with or endorsed by VTA. Data is provided 'as is' without warranty."
 	"hostProvider":       "VTA Open Data (gtfs.vta.org)"
-	"publicCommentUrl":   "https://www.vta.org/about/board-and-committees"
-	"publicCommentLabel": "VTA Board & Committees"
-	"riderAdvocacyUrl":   "https://www.seamlessbayarea.org/"
-	"riderAdvocacyLabel": "Seamless Bay Area"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "All three VTA Light Rail lines (Blue, Green, Orange) across Silicon Valley plus frequent VTA bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."

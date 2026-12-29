@@ -260,9 +260,10 @@ describe('refresh-feeds concurrency, jitter, batch shard checks & diff capping',
   });
 
   it('includes frequentBuses, transferClass, and minGuaranteedConnMin in computeFeedConfigSha256', () => {
-    const baseSha = computeFeedConfigSha256(SYNC_BASE_FEED);
+    const baseFeed = {...SYNC_BASE_FEED, agency: 'la-metro'};
+    const baseSha = computeFeedConfigSha256(baseFeed);
     const freqBusSha = computeFeedConfigSha256({
-      ...SYNC_BASE_FEED,
+      ...baseFeed,
       frequentBuses: {
         enabled: true,
         minWeekdayTripsPerDir: 45,
@@ -273,11 +274,11 @@ describe('refresh-feeds concurrency, jitter, batch shard checks & diff capping',
       },
     });
     const transferClassSha = computeFeedConfigSha256({
-      ...SYNC_BASE_FEED,
+      ...baseFeed,
       transferClass: 'reserved-intercity',
     });
     const minConnSha = computeFeedConfigSha256({
-      ...SYNC_BASE_FEED,
+      ...baseFeed,
       minGuaranteedConnMin: 30,
     });
     expect(

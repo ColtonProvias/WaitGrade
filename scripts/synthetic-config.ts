@@ -15,41 +15,30 @@ export const SYNTHETIC_FEED_IDS = ['syn-rail', 'syn-metro', 'syn-bus'] as const;
 /** Union of fictional synthetic feed identifiers. */
 export type SyntheticFeedId = (typeof SYNTHETIC_FEED_IDS)[number];
 
-/** Canonical 26-char Crockford Base32 UUIDv4 for the synthetic metro entity. */
-export const SYNTHETIC_METRO_ID = '00000000010010000000000000';
-
-/** Canonical 26-char Crockford Base32 UUIDv4s for synthetic agency entities. */
-export const SYNTHETIC_AGENCY_IDS: Readonly<Record<SyntheticFeedId, string>> = {
-  'syn-rail': '00000000010010000000000004',
-  'syn-metro': '00000000010010000000000008',
-  'syn-bus': '0000000001001000000000000c',
-};
-
 function makeFeedConfig(
   id: SyntheticFeedId,
   name: string,
   mode: 'RAIL' | 'METRO' | 'BUS',
   codePrefix: string,
-  agencyName: string,
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
     id,
+    agency: id,
     file: `${id}.zip`,
     name,
     mode,
     region: SYNTHETIC_REGION_ID,
     defaultCity: 'Alpha City, XX',
-    defaultLocode: 'USALP',
     tzOffsetMin: -480,
     codePrefix,
     railOnly: mode !== 'BUS',
     autoIndexRail: mode !== 'BUS',
     defaultAllowTransfers: true,
-    agencyName,
-    agencyUrl: `https://example.invalid/${id}`,
-    termsUrl: `https://example.invalid/${id}/terms`,
-    licenseName: 'CC0 Synthetic Fixture',
+    license: {
+      name: 'CC0 Synthetic Fixture',
+      url: `https://example.invalid/${id}/terms`,
+    },
     attributionText: `Synthetic test schedule for ${name}.`,
     feedKind: 'gtfs-static-regular',
     coverage: {
@@ -58,6 +47,19 @@ function makeFeedConfig(
       excludesLocalBus: mode !== 'BUS',
     },
     ...extra,
+  };
+}
+
+function makeAgencyConfig(
+  id: SyntheticFeedId,
+  name: string,
+): Record<string, unknown> {
+  return {
+    id,
+    name,
+    region: SYNTHETIC_REGION_ID,
+    websiteUrl: `https://example.invalid/${id}`,
+    agencyUrl: `https://example.invalid/${id}`,
   };
 }
 
@@ -74,47 +76,28 @@ export function buildSyntheticExportedConfig(
         order: 1,
       },
     },
-    cityLocodeMap: {
-      'Alpha City, XX': 'USALP',
-      'Beta Town, XX': 'USBET',
-    },
+    cityRollupRules: {},
     countryFallbackCities: ['United States'],
+    agencies: [
+      makeAgencyConfig('syn-rail', 'Synthetic Regional Rail'),
+      makeAgencyConfig('syn-metro', 'Synthetic Rapid Metro'),
+      makeAgencyConfig('syn-bus', 'Synthetic Local Bus'),
+    ],
     feeds: [
-      makeFeedConfig(
-        'syn-rail',
-        'Synthetic Rail',
-        'RAIL',
-        'SR',
-        'Synthetic Regional Rail',
-        {
-          stopCities: {SR3: 'Beta Town, XX', SR4: 'Alpha City, XX'},
-          stopLocodes: {SR3: 'USBET', SR4: 'USALP'},
+      makeFeedConfig('syn-rail', 'Synthetic Rail', 'RAIL', 'SR', {
+        stopCities: {SR3: 'Beta Town, XX', SR4: 'Alpha City, XX'},
+      }),
+      makeFeedConfig('syn-metro', 'Synthetic Metro', 'METRO', 'SM'),
+      makeFeedConfig('syn-bus', 'Synthetic Bus', 'BUS', 'SB', {
+        frequentBuses: {
+          enabled: true,
+          minWeekdayTripsPerDir: 45,
+          maxDaytimeHeadwayMin: 15,
+          daytimeStartMin: 420,
+          daytimeEndMin: 1140,
+          oppositeSidePairMaxMeters: 75,
         },
-      ),
-      makeFeedConfig(
-        'syn-metro',
-        'Synthetic Metro',
-        'METRO',
-        'SM',
-        'Synthetic Rapid Metro',
-      ),
-      makeFeedConfig(
-        'syn-bus',
-        'Synthetic Bus',
-        'BUS',
-        'SB',
-        'Synthetic Local Bus',
-        {
-          frequentBuses: {
-            enabled: true,
-            minWeekdayTripsPerDir: 45,
-            maxDaytimeHeadwayMin: 15,
-            daytimeStartMin: 420,
-            daytimeEndMin: 1140,
-            oppositeSidePairMaxMeters: 75,
-          },
-        },
-      ),
+      }),
     ],
     regions: [
       {
@@ -146,7 +129,6 @@ export function buildSyntheticExportedConfig(
         featuredTrips: [{origin: 'USALP-CENT', dest: 'USBET-JUNC'}],
       },
     ],
-    curated: [],
     transfers: [
       {
         fromFeed: 'syn-rail',
@@ -159,24 +141,5 @@ export function buildSyntheticExportedConfig(
         bidirectional: true,
       },
     ],
-    registryMetros: [
-      {
-        id: SYNTHETIC_METRO_ID,
-        kind: 'metro',
-        name: 'Synthetic Metro',
-        region: SYNTHETIC_REGION_ID,
-        aliases: [{namespace: 'legacy_slug', value: SYNTHETIC_REGION_ID}],
-      },
-    ],
-    registryAgencies: SYNTHETIC_FEED_IDS.map((feedId) => ({
-      id: SYNTHETIC_AGENCY_IDS[feedId],
-      kind: 'agency',
-      name: feedId,
-      region: SYNTHETIC_REGION_ID,
-      aliases: [
-        {namespace: 'legacy_slug', value: feedId},
-        {namespace: 'gtfs_feed', value: feedId},
-      ],
-    })),
   };
 }

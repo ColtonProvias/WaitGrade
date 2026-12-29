@@ -1,17 +1,15 @@
 package feeds
 
 feeds: "pace-pulse": {
-	"id":            "pace-pulse"
-	"file":          "pace-pulse.zip"
-	"url":           "https://www.pacebus.com/gtfsdownload"
-	"name":          "Pace Pulse BRT"
-	"mode":          "BRT"
-	"region":        "chicago"
-	"defaultCity":   "Chicago, IL"
-	"defaultLocode": "USCHI"
-	"tzOffsetMin":   -360
-	"codePrefix":    "PP"
-	"railOnly":      true
+	"agency":      "pace-pulse"
+	"url":         "https://www.pacebus.com/gtfsdownload"
+	"name":        "Pace Pulse BRT"
+	"mode":        "BRT"
+	"region":      "chicago"
+	"defaultCity": "Chicago, IL"
+	"tzOffsetMin": -360
+	"codePrefix":  "PP"
+	"railOnly":    true
 	"frequentBuses": {
 		"enabled": true
 	}
@@ -28,11 +26,7 @@ feeds: "pace-pulse": {
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
-	"agencyName":            "Pace Suburban Bus"
 	"websiteUrl":            "https://www.pacebus.com/pulse"
-	"agencyUrl":             "https://www.pacebus.com/pulse"
-	"termsUrl":              "https://www.pacebus.com/developer-tools"
-	"licenseName":           "Pace Suburban Bus Open Data Agreement"
 	"license": {
 		"name": "Pace Suburban Bus Open Data Agreement"
 		"url":  "https://www.pacebus.com/developer-tools"
