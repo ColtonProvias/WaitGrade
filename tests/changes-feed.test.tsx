@@ -53,6 +53,18 @@ function withStationChanges(extra: StationChangeEvent[]): ChangelogData {
   };
 }
 
+const NATIONAL_CHANGELOG = withStationChanges([
+  stationChange({
+    id: 'station:uschi-union:we',
+    slug: 'uschi-union',
+    name: 'Chicago Union Station',
+    city: 'Chicago',
+    region: 'national',
+    feedIds: ['amtrak'],
+    services: ['Amtrak'],
+  }),
+]);
+
 function renderFeed(changelog: ChangelogData = VISUAL_CHANGELOG) {
   return render(
     <ChangesFeed
@@ -74,11 +86,30 @@ function statusText(): string {
   return (status?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-function pressed(group: string, name: string): string | null {
-  return within(screen.getByRole('group', {name}))
-    .getByRole('button', {name: group})
+function pressed(buttonName: string, groupName: string): string | null {
+  return within(screen.getByRole('group', {name: groupName}))
+    .getByRole('button', {name: buttonName})
     .getAttribute('aria-pressed');
 }
+
+function searchBox(): HTMLElement {
+  return screen.getByRole('searchbox', {
+    name: 'Search route, station, or line',
+  });
+}
+
+function groupButton(groupName: string, buttonName: string): HTMLElement {
+  return within(screen.getByRole('group', {name: groupName})).getByRole(
+    'button',
+    {name: buttonName},
+  );
+}
+
+function agencySelect(): HTMLElement {
+  return screen.getByRole('combobox', {name: 'Filter by agency'});
+}
+
+function noop(): void {}
 
 describe('ChangesFeed', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -96,6 +127,7 @@ describe('ChangesFeed', () => {
 
   it('lists every change, newest first, with a count', () => {
     renderFeed();
+
     expect(rows()).toEqual(ALL_ROWS);
     expect(statusText()).toBe('Showing 4 events across 2 days');
   });
@@ -104,124 +136,161 @@ describe('ChangesFeed', () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({...VISUAL_CHANGELOG, days: [VISUAL_CHANGELOG.days[1]]}),
     );
+
     renderFeed();
+
     await waitFor(() =>
       expect(statusText()).toBe('Showing 1 event across 1 day'),
     );
     expect(rows()).toEqual(['Millbrae Transit Center → SF Embarcadero']);
   });
 
-  it('keeps the build-time changelog when the live one is invalid or fails', async () => {
-    fetchMock.mockResolvedValueOnce(
-      Response.json({...VISUAL_CHANGELOG, schemaVersion: 2, days: []}),
-    );
+  it('keeps the build-time changelog when the live one has the wrong schema version', async () => {
+    // The component reads schemaVersion to decide, and the rest of that check
+    // runs synchronously, so this resolves once the decision is made.
+    let markChecked = noop;
+    const schemaChecked = new Promise<void>((resolve) => {
+      markChecked = resolve;
+    });
+    const payload: Record<string, unknown> = {...VISUAL_CHANGELOG, days: []};
+    Object.defineProperty(payload, 'schemaVersion', {
+      get: () => {
+        markChecked();
+        return 2;
+      },
+    });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(payload),
+    });
+
     renderFeed();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await schemaChecked;
     });
+
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/changes', {
       cache: 'no-store',
     });
     expect(rows()).toEqual(ALL_ROWS);
-    cleanup();
+  });
 
-    fetchMock.mockRejectedValueOnce(new Error('offline'));
+  it('keeps the build-time changelog when the live request fails', async () => {
+    const request = Promise.reject(new Error('offline'));
+    fetchMock.mockReturnValueOnce(request);
+
     renderFeed();
+    // The component chains then, then, catch onto the request. The same three
+    // steps on the same promise settle right after its catch, with no timers.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await request.then(noop, noop).then(noop).then(noop);
     });
+
     expect(rows()).toEqual(ALL_ROWS);
   });
 
-  it('filters by direction', async () => {
+  it.each([
+    [
+      'Upgrades ↑',
+      [
+        'SF Embarcadero → Daly City',
+        'Millbrae Transit Center → SF Embarcadero',
+      ],
+    ],
+    ['Downgrades ↓', ['Millbrae Transit Center']],
+    ['Service removals', ['BART Red Express']],
+  ])('filters by direction: %s', async (direction, expected) => {
     const user = userEvent.setup();
     renderFeed();
-    const direction = screen.getByRole('group', {name: 'Direction'});
-    await user.click(
-      within(direction).getByRole('button', {name: 'Upgrades ↑'}),
-    );
-    expect(rows()).toEqual([
-      'SF Embarcadero → Daly City',
-      'Millbrae Transit Center → SF Embarcadero',
-    ]);
-    await user.click(
-      within(direction).getByRole('button', {name: 'Downgrades ↓'}),
-    );
-    expect(rows()).toEqual(['Millbrae Transit Center']);
-    await user.click(
-      within(direction).getByRole('button', {name: 'Service removals'}),
-    );
-    expect(rows()).toEqual(['BART Red Express']);
+
+    await user.click(groupButton('Direction', direction));
+
+    expect(rows()).toEqual(expected);
   });
 
-  it('filters by event type', async () => {
+  it.each([
+    ['Grade changes', ALL_ROWS.slice(1)],
+    ['Service removals', ['BART Red Express']],
+  ])('filters by event type: %s', async (type, expected) => {
     const user = userEvent.setup();
     renderFeed();
-    const type = screen.getByRole('group', {name: 'Event type'});
-    await user.click(within(type).getByRole('button', {name: 'Grade changes'}));
-    expect(rows()).toEqual(ALL_ROWS.slice(1));
-    await user.click(
-      within(type).getByRole('button', {name: 'Service removals'}),
-    );
-    expect(rows()).toEqual(['BART Red Express']);
+
+    await user.click(groupButton('Event type', type));
+
+    expect(rows()).toEqual(expected);
   });
 
   it('filters by agency, matching any of an event’s feeds', async () => {
     const user = userEvent.setup();
     renderFeed();
-    const agency = screen.getByRole('combobox', {name: 'Filter by agency'});
-    await user.selectOptions(agency, 'caltrain');
+
+    await user.selectOptions(agencySelect(), 'caltrain');
+
     expect(rows()).toEqual(['Millbrae Transit Center']);
     expect(statusText()).toBe('Showing 1 event across 1 day');
   });
 
-  it('filters by region, scoping the agency list and resetting an agency from another region', async () => {
+  it('filters by region', async () => {
     const user = userEvent.setup();
-    renderFeed(
-      withStationChanges([
-        stationChange({
-          id: 'station:uschi-union:we',
-          slug: 'uschi-union',
-          name: 'Chicago Union Station',
-          city: 'Chicago',
-          region: 'national',
-          feedIds: ['amtrak'],
-          services: ['Amtrak'],
-        }),
-      ]),
-    );
-    const regions = screen.getByRole('group', {name: 'Metro or network'});
-    await user.click(
-      within(regions).getByRole('button', {name: 'US National'}),
-    );
+    renderFeed(NATIONAL_CHANGELOG);
+
+    await user.click(groupButton('Metro or network', 'US National'));
+
     expect(rows()).toEqual(['Chicago Union Station']);
-    const agency = screen.getByRole('combobox', {name: 'Filter by agency'});
+  });
+
+  it('scopes the agency list to the chosen region', async () => {
+    const user = userEvent.setup();
+    renderFeed(NATIONAL_CHANGELOG);
+
+    await user.click(groupButton('Metro or network', 'US National'));
+
     expect(
-      within(agency)
+      within(agencySelect())
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['All agencies (1)', 'Amtrak', 'Curated Benchmarks']);
+  });
 
-    await user.selectOptions(agency, 'amtrak');
-    await user.click(within(regions).getByRole('button', {name: 'Bay Area'}));
-    expect(agency).toHaveProperty('value', 'ALL');
+  it('resets an agency from another region when switching region', async () => {
+    const user = userEvent.setup();
+    renderFeed(NATIONAL_CHANGELOG);
+    await user.click(groupButton('Metro or network', 'US National'));
+    await user.selectOptions(agencySelect(), 'amtrak');
+
+    await user.click(groupButton('Metro or network', 'Bay Area'));
+
+    expect(agencySelect()).toHaveProperty('value', 'ALL');
     expect(rows()).toEqual(ALL_ROWS);
   });
 
-  it('searches routes and stations, and clears the search', async () => {
+  it('search finds a route', async () => {
     const user = userEvent.setup();
     renderFeed();
-    const search = screen.getByRole('searchbox', {
-      name: 'Search route, station, or line',
-    });
-    await user.type(search, 'daly');
+
+    await user.type(searchBox(), 'daly');
+
     expect(rows()).toEqual(['SF Embarcadero → Daly City']);
-    await user.clear(search);
-    await user.type(search, 'caltrain');
+  });
+
+  it('search finds a station', async () => {
+    const user = userEvent.setup();
+    renderFeed();
+
+    await user.type(searchBox(), 'caltrain');
+
     expect(rows()).toEqual(['Millbrae Transit Center']);
+  });
+
+  it('restores every change with the clear button', async () => {
+    const user = userEvent.setup();
+    renderFeed();
+    await user.type(searchBox(), 'daly');
+
     await user.click(
       screen.getByRole('button', {name: 'Clear changelog search'}),
     );
+
     expect(rows()).toEqual(ALL_ROWS);
   });
 
@@ -231,29 +300,34 @@ describe('ChangesFeed', () => {
       '',
       '/changes?dir=coverage&type=coverage&region=atlantis&agency=unknown',
     );
+
     renderFeed();
+
     expect(pressed('Service removals', 'Direction')).toBe('true');
     expect(pressed('Service removals', 'Event type')).toBe('true');
     expect(pressed('All metros', 'Metro or network')).toBe('true');
-    expect(
-      screen.getByRole('combobox', {name: 'Filter by agency'}),
-    ).toHaveProperty('value', 'ALL');
+    expect(agencySelect()).toHaveProperty('value', 'ALL');
     expect(rows()).toEqual(['BART Red Express']);
   });
 
   it('writes filters to the URL, dropping defaults', async () => {
     const user = userEvent.setup();
     renderFeed();
-    const direction = screen.getByRole('group', {name: 'Direction'});
-    await user.click(
-      within(direction).getByRole('button', {name: 'Upgrades ↑'}),
-    );
-    await user.type(
-      screen.getByRole('searchbox', {name: 'Search route, station, or line'}),
-      'daly',
-    );
+
+    await user.click(groupButton('Direction', 'Upgrades ↑'));
+    await user.type(searchBox(), 'daly');
+
     expect(window.location.search).toBe('?dir=up&q=daly');
+  });
+
+  it('removes the filters from the URL with Reset filters', async () => {
+    const user = userEvent.setup();
+    renderFeed();
+    await user.click(groupButton('Direction', 'Upgrades ↑'));
+    await user.type(searchBox(), 'daly');
+
     await user.click(screen.getByRole('button', {name: 'Reset filters'}));
+
     expect(window.location.search).toBe('');
     expect(rows()).toEqual(ALL_ROWS);
   });
@@ -265,6 +339,7 @@ describe('ChangesFeed', () => {
       kind: 'headway-up' as StationChangeEvent['kind'],
     });
     const changelog = withStationChanges([legacy]);
+
     renderFeed({
       ...changelog,
       days: [
@@ -278,25 +353,37 @@ describe('ChangesFeed', () => {
         },
       ],
     });
+
     expect(rows()).toEqual(ALL_ROWS);
     expect(statusText()).toBe('Showing 4 events across 2 days');
   });
 
-  it('shows the empty state when nothing matches, with its own reset', async () => {
+  it('shows the empty state when nothing matches', async () => {
     const user = userEvent.setup();
     renderFeed();
-    await user.type(
-      screen.getByRole('searchbox', {name: 'Search route, station, or line'}),
-      'zzz',
-    );
+
+    await user.type(searchBox(), 'zzz');
+
     expect(rows()).toEqual([]);
     expect(statusText()).toBe('Showing 0 events across 0 days');
+    expect(screen.getByText('No changes matched these filters.')).toBeTruthy();
+  });
+
+  it("restores every change with the empty state's Reset filters", async () => {
+    const user = userEvent.setup();
+    renderFeed();
+    await user.type(searchBox(), 'zzz');
     const empty = screen
       .getByText('No changes matched these filters.')
-      .closest('.changes-empty') as HTMLElement;
+      .closest('.changes-empty');
+    if (!(empty instanceof HTMLElement)) {
+      throw new Error('no empty state');
+    }
+
     await user.click(
       within(empty).getByRole('button', {name: 'Reset filters'}),
     );
+
     expect(rows()).toEqual(ALL_ROWS);
   });
 });
