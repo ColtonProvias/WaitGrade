@@ -17,10 +17,11 @@ use waitgrade_core::types::{
 use crate::config::{BrandingKeyMode, FeedBrandingConfig, FeedDataConfig, FrequentBusConfig};
 use crate::gtfs_ingest::{
     active_services_on_day, candidate_bus_excluded_routes, compute_calendar_end_date,
-    count_upcoming_weekday_trips, parse_optional_frequencies, pick_rep_dates,
-    stream_and_normalize_stop_times, trip_expanded_count,
+    count_upcoming_weekday_trips, parse_optional_frequencies, stream_and_normalize_stop_times,
+    trip_expanded_count,
 };
 use crate::gtfs_transfers::{expand_trip_departure_secs, FrequencyWindow};
+use crate::representative_dates::pick_rep_dates;
 use crate::timezone::{
     iana_to_standard_offset_min, parse_agency_timezone_csv, resolve_feed_tz_offset_min,
     resolve_stop_tz_offset_min,
