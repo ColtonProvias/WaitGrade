@@ -58,7 +58,7 @@ const featuredTripsLoader = createSingletonLoader<FeaturedTripsFile>(
 
 function syncBucketEpoch(epoch: string): void {
   if (epoch && bucketCacheEpoch && bucketCacheEpoch !== epoch) {
-    idBucketLoader.clear();
+    idBucketLoader.reset();
     stationImportanceLoader.reset();
     featuredTripsLoader.reset();
   }
