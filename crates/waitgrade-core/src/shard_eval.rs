@@ -117,8 +117,10 @@ pub struct ShardPairEvalResult {
     pub used_route_indices: IndexSet<u32>,
 }
 
+/// Compares two strings using case-insensitive primary order and lowercase-before-uppercase
+/// tie-breaking, matching JavaScript's default ICU collation.
 #[inline]
-pub(crate) fn js_locale_cmp(a: &str, b: &str) -> Ordering {
+pub fn js_locale_cmp(a: &str, b: &str) -> Ordering {
     let mut ia = a.chars();
     let mut ib = b.chars();
     let mut first_case_diff: Option<Ordering> = None;
