@@ -338,7 +338,7 @@ export function TripTierView({
         href: entityId
           ? `/agency/${encodeURIComponent(entityId)}`
           : fid
-            ? `/agencies#${fid}`
+            ? `/agency/${encodeURIComponent(fid)}`
             : '/agencies',
       };
     });
@@ -771,14 +771,14 @@ export function TripTierView({
             </div>
           </div>
 
-          {/* Collapsed Raw 6-Window Breakdown */}
+          {/* Collapsed Raw Time-of-Day Breakdown */}
           {((periodCards && sum.weekdayGrade !== '—') ||
             satDay.countRaw > 0 ||
             sunDay.countRaw > 0) && (
             <details class="formula-box trip-periods-details no-print">
               <summary class="trip-periods-summary">
                 <span class="trip-periods-summary-title">
-                  All 6 time-of-day windows
+                  All time-of-day windows
                 </span>
                 <span class="formula-summary-toggle">
                   <span class="trip-periods-toggle-show">
