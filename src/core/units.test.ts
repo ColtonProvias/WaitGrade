@@ -377,6 +377,7 @@ describe('island helpers & CLI utilities', () => {
       name: 'Embarcadero',
       city: 'San Francisco',
       location: 'San Francisco, CA',
+      region: 'bay-area',
       feeds: ['bart', 'muni'],
       services: ['BART', 'Muni Metro'],
       aliases: ['embr'],

@@ -22,6 +22,7 @@ export interface UnifiedPlaceComboboxProps {
   readonly activeIdx: number;
   readonly suggestions: readonly UnifiedLookupOption[];
   readonly totalMatches: number;
+  readonly loading?: boolean;
   readonly formatAgencyLabel: (station: LookupStationOption) => string;
   readonly wrapRef: RefObject<HTMLDivElement | null>;
   readonly inputRef: RefObject<HTMLInputElement | null>;
@@ -50,6 +51,7 @@ export function UnifiedPlaceCombobox({
   activeIdx,
   suggestions,
   totalMatches,
+  loading = false,
   formatAgencyLabel,
   wrapRef,
   inputRef,
@@ -161,21 +163,27 @@ export function UnifiedPlaceCombobox({
       {open && (
         <div ref={popoverRef} class="lookup-popover">
           {suggestions.length === 0 ? (
-            <div class="lookup-empty">
-              <span>No matching stations or places found.</span>
-              <span class="lookup-empty-scope">
-                Try a station name, neighborhood, ZIP code, or landmark.{' '}
-                <a
-                  href="/explore"
-                  class="link"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                  }}
-                >
-                  Explore stations
-                </a>
-              </span>
-            </div>
+            loading ? (
+              <div class="lookup-empty">
+                <span>Searching stations and places...</span>
+              </div>
+            ) : (
+              <div class="lookup-empty">
+                <span>No matching stations or places found.</span>
+                <span class="lookup-empty-scope">
+                  Try a station name, neighborhood, ZIP code, or landmark.{' '}
+                  <a
+                    href="/explore"
+                    class="link"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                    }}
+                  >
+                    Explore stations
+                  </a>
+                </span>
+              </div>
+            )
           ) : (
             <>
               <div

@@ -541,6 +541,7 @@ export function toLookupStationOption(
     name: station.name,
     city: station.city,
     location: station.location,
+    ...(station.region !== undefined ? {region: station.region} : {}),
     feeds: station.feeds,
     services: station.services,
     aliases: station.aliases,

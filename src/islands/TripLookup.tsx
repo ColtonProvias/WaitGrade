@@ -3,23 +3,22 @@ import {
   computeReachableFeeds,
   findUnambiguousStationMatch,
   normalizeSearchText,
-  scoreStationSearch,
 } from '../core/search.js';
 import type {GeoPlaceEntry} from '../core/types.js';
 import {
   type LookupStationOption,
   quantizeCoord,
   resolveBestGeoPlace,
-  scoreGeoPlaceMatch,
 } from './client-index.js';
 import {StationCombobox} from './StationCombobox.js';
 import './TripLookup.css';
 import {
   type LookupTripPair,
-  type UnifiedLookupOption,
   buildNearPlaceUrl,
-  formatFallbackFeedName,
+  buildUnifiedSuggestions,
+  formatLookupAgencyLabel,
   rankLookupStation,
+  resolveLookupStationSlug,
 } from './trip-lookup-state.js';
 import {UnifiedPlaceCombobox} from './UnifiedPlaceCombobox.js';
 import {pickLookupSearchQuery, useLookupData} from './use-lookup-data.js';
@@ -120,6 +119,9 @@ export function TripLookup({
     activeFeedMeta,
     indexLoading,
     indexError,
+    regionLoading,
+    stationSearchLoading,
+    geoLoading,
     retryIndex,
     ensureGeoIndexLoaded,
     ensureAllShardsLoaded,
@@ -131,7 +133,7 @@ export function TripLookup({
     initialFeedGraph: feedGraph,
     initialFeedMeta: feedMeta,
     shouldLoadAllShards: searchQuery.trim().length >= 2,
-    originRegion: stations.find((s) => s.slug === originSlug)?.region,
+    originSlug,
     isUnifiedTabActive: isUnifiedMode,
     unifiedQuery: unifiedInput,
     searchQuery,
@@ -232,20 +234,8 @@ export function TripLookup({
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, []);
 
-  const formatAgencyLabel = (station: LookupStationOption): string => {
-    const names =
-      station.services && station.services.length > 0
-        ? station.services
-        : (station.feeds ?? []).map(
-            (f) => activeFeedMeta?.[f]?.name ?? formatFallbackFeedName(f),
-          );
-    if (names.length === 0) {
-      return '';
-    }
-    return names.length > 2
-      ? `${names.slice(0, 2).join(' · ')} +${names.length - 2}`
-      : names.join(' · ');
-  };
+  const formatAgencyLabel = (station: LookupStationOption): string =>
+    formatLookupAgencyLabel(station, activeFeedMeta);
 
   const reachableFeedsFromOrigin = useMemo(
     () => computeReachableFeeds(originStation?.feeds, activeFeedGraph, 4),
@@ -329,33 +319,20 @@ export function TripLookup({
     destEditing,
   ]);
 
-  const unifiedSuggestions = useMemo(() => {
-    const q = unifiedEditing ? unifiedInput.trim() : '';
-    const stationItems = allStations
-      .map((station) => ({
-        opt: {kind: 'station', station} as UnifiedLookupOption,
-        score: rankLookupStation(station, q) + (q ? 10 : 0),
-        label: station.name,
-      }))
-      .filter((item) => item.score > 0);
-    const placeItems =
-      q.length >= 2
-        ? geoPlaces
-            .map((place) => ({
-              opt: {kind: 'place', place} as UnifiedLookupOption,
-              score: scoreGeoPlaceMatch(place, q),
-              label: place.label,
-            }))
-            .filter((item) => item.score > 0)
-        : [];
-    const combined = [...stationItems, ...placeItems].sort(
-      (a, b) => b.score - a.score || a.label.localeCompare(b.label),
-    );
-    return {
-      total: combined.length,
-      items: combined.slice(0, MAX_UNIFIED_SUGGESTIONS).map((x) => x.opt),
-    };
-  }, [allStations, geoPlaces, unifiedInput, unifiedEditing]);
+  const unifiedSuggestionQuery =
+    unifiedEditing || (!unifiedStationSlug && !unifiedPlace)
+      ? unifiedInput.trim()
+      : '';
+  const unifiedSuggestions = useMemo(
+    () =>
+      buildUnifiedSuggestions(
+        allStations,
+        geoPlaces,
+        unifiedSuggestionQuery,
+        MAX_UNIFIED_SUGGESTIONS,
+      ),
+    [allStations, geoPlaces, unifiedSuggestionQuery],
+  );
 
   const selectOrigin = (station: LookupStationOption) => {
     setOriginSlug(station.slug);
@@ -417,6 +394,7 @@ export function TripLookup({
     setUnifiedNavigated(false);
     setSubmitError('');
     setGpsStatus('');
+    window.location.href = `/station/${station.slug}`;
   };
 
   const selectUnifiedPlace = (place: GeoPlaceEntry) => {
@@ -429,10 +407,14 @@ export function TripLookup({
     setUnifiedNavigated(false);
     setSubmitError('');
     setGpsStatus('');
+    window.location.href = buildNearPlaceUrl(place);
   };
 
+  const hasOrigin = Boolean(originSlug || originInput.trim());
+  const hasDest = Boolean(destSlug || destInput.trim());
+
   const handleSwap = () => {
-    if (!originSlug && !destSlug) {
+    if (!hasOrigin && !hasDest) {
       return;
     }
     const prevOrigSlug = originSlug;
@@ -457,32 +439,8 @@ export function TripLookup({
     slug: string,
     rawInput: string,
     pool: readonly LookupStationOption[],
-  ): {slug: string; ambiguous: boolean} => {
-    const trimmed = rawInput.trim();
-    const selected = slug ? stationBySlug.get(slug) : undefined;
-    if (
-      selected &&
-      (trimmed === '' ||
-        normalizeSearchText(trimmed) === normalizeSearchText(selected.name))
-    ) {
-      return {slug, ambiguous: false};
-    }
-    const qNorm = normalizeSearchText(trimmed);
-    if (!qNorm) {
-      return {slug: '', ambiguous: false};
-    }
-    const exact = findUnambiguousStationMatch(pool, qNorm);
-    if (exact) {
-      return {slug: exact.slug, ambiguous: false};
-    }
-    const ranked = pool
-      .map((s) => ({s, score: scoreStationSearch(s, trimmed)}))
-      .filter((x) => x.score > 0);
-    if (ranked.length === 1) {
-      return {slug: ranked[0].s.slug, ambiguous: false};
-    }
-    return {slug: '', ambiguous: ranked.length > 1};
-  };
+  ): {slug: string; ambiguous: boolean} =>
+    resolveLookupStationSlug(slug, rawInput, pool, stationBySlug);
 
   const submitUnifiedLookup = async () => {
     setSubmitError('');
@@ -784,10 +742,8 @@ export function TripLookup({
         const chosen = items[unifiedActiveIdx];
         if (chosen.kind === 'station') {
           selectUnifiedStation(chosen.station);
-          window.location.href = `/station/${chosen.station.slug}`;
         } else {
           selectUnifiedPlace(chosen.place);
-          window.location.href = buildNearPlaceUrl(chosen.place);
         }
       } else {
         e.preventDefault();
@@ -852,34 +808,50 @@ export function TripLookup({
   };
 
   const compactCls = isCompact ? ' is-compact' : '';
-  const hasOrigin = Boolean(originSlug || originInput.trim());
-  const hasDest = Boolean(destSlug || destInput.trim());
   const hasUnified = Boolean(
     unifiedStationSlug || unifiedPlace || unifiedInput.trim(),
   );
+  const hasUnifiedResolved = Boolean(unifiedStationSlug || unifiedPlace);
+  const isUnifiedLoading = indexLoading || stationSearchLoading || geoLoading;
+  const isDestLoading =
+    indexLoading || regionLoading || (destEditing && stationSearchLoading);
+  const isOriginLoading =
+    indexLoading || (originEditing && stationSearchLoading);
   const canSubmit = isUnifiedMode
-    ? hasUnified && !gpsLocating
-    : isCompact
-      ? hasOrigin
-      : hasOrigin && hasDest;
+    ? hasUnified &&
+      !gpsLocating &&
+      (hasUnifiedResolved || unifiedSuggestions.total > 0 || isUnifiedLoading)
+    : hasOrigin && hasDest;
 
   const liveStatus = isUnifiedMode
     ? unifiedOpen
       ? unifiedSuggestions.items.length === 0
-        ? 'No matching stations or places found.'
+        ? isUnifiedLoading
+          ? 'Searching stations and places...'
+          : 'No matching stations or places found.'
         : `${unifiedSuggestions.total} match${unifiedSuggestions.total === 1 ? '' : 'es'} found, showing ${unifiedSuggestions.items.length}.`
       : ''
     : originOpen
       ? originSuggestions.items.length === 0
-        ? 'No matching origin stations found.'
+        ? isOriginLoading
+          ? 'Loading origin stations...'
+          : 'No matching origin stations found.'
         : `${originSuggestions.total} origin station${originSuggestions.total === 1 ? '' : 's'} found, showing ${originSuggestions.items.length}.`
       : destOpen
         ? destSuggestions.items.length === 0
-          ? 'No matching destination stations found.'
+          ? isDestLoading
+            ? 'Loading reachable destination stations...'
+            : 'No matching destination stations found.'
           : `${destSuggestions.total} reachable destination ${destSuggestions.total === 1 ? 'station' : 'stations'} found, showing ${destSuggestions.items.length}.`
         : '';
 
-  const destEmptyContent = (
+  const destEmptyContent = isDestLoading ? (
+    <span>
+      {originStation
+        ? `Loading reachable destinations from ${originStation.name}...`
+        : 'Loading stations...'}
+    </span>
+  ) : (
     <>
       <span>
         {originStation && destInput.trim()
@@ -943,6 +915,7 @@ export function TripLookup({
           activeIdx={unifiedActiveIdx}
           suggestions={unifiedSuggestions.items}
           totalMatches={unifiedSuggestions.total}
+          loading={isUnifiedLoading}
           formatAgencyLabel={formatAgencyLabel}
           wrapRef={unifiedWrapRef}
           inputRef={unifiedInputRef}
@@ -1084,6 +1057,7 @@ export function TripLookup({
           compactCls={compactCls}
           moreHintSuffix="stations — keep typing to narrow"
           formatAgencyLabel={formatAgencyLabel}
+          emptyMessage={isOriginLoading ? 'Loading stations...' : undefined}
           wrapRef={originWrapRef}
           inputRef={originInputRef}
           onBlurOutside={() => {
