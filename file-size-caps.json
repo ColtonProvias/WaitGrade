@@ -13,13 +13,16 @@
     "src/islands/ShareEmbedDrawer.tsx": 635,
     "src/islands/StationBoard.tsx": 775,
     "src/islands/TripLookup.tsx": 1229,
-    "src/islands/TripTierView.tsx": 1015
+    "src/islands/TripTierView.tsx": 1015,
+    "testing/visual-harness/main.tsx": 588,
+    "tests/visual/fixtures.ts": 2701
   },
   "nonEslint": {
     "crates/waitgrade-core/src/line_eval.rs": 1300,
     "crates/waitgrade-core/src/raptor.rs": 1600,
     "crates/waitgrade-core/src/shard_eval.rs": 3050,
     "crates/waitgrade-core/src/shard_io.rs": 1072,
+    "e2e/verify_site.py": 3813,
     "tools/gtfs-compiler/src/assemble.rs": 2500,
     "tools/gtfs-compiler/src/gtfs.rs": 1500
   }

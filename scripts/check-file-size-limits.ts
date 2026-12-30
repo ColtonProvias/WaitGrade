@@ -9,10 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {ESLint} from 'eslint';
-import {
-  checkCapsAgainstBaseRef,
-  parseBaseRefArg,
-} from './file-size-cap-ratchet.js';
+import {checkCapsWithEslint, parseBaseRefArg} from './file-size-cap-ratchet.js';
 
 /** Default line cap for TypeScript, TSX, MJS, and Astro files. */
 export const DEFAULT_ESLINT_MAX_LINES = 500;
@@ -24,6 +21,10 @@ export const DEFAULT_OTHER_MAX_LINES = 500;
 export const CAP_RATCHET_STEP = 50;
 /** Relative path to the JSON manifest holding per-file legacy caps. */
 export const CAPS_MANIFEST_PATH = 'file-size-caps.json';
+/** ESLint glob patterns exempt from the `max-lines` rule. */
+export const ESLINT_TEST_EXEMPT_GLOBS = [
+  '**/*.{test,spec}.{ts,tsx,mjs}',
+] as const;
 
 const IGNORED_PREFIXES = [
   '.astro/',
@@ -37,7 +38,8 @@ const IGNORED_PREFIXES = [
 ];
 const ESLINT_EXTENSIONS = new Set(['.ts', '.tsx', '.mjs', '.astro']);
 const TEST_DIR_RE = /^(?:crates|tools)\/[^/]+\/tests\//;
-const TEST_SUFFIX_RE = /(?:_tests\.rs|\.(?:test|spec)\.(?:ts|tsx|mjs))$/;
+const TEST_SUFFIX_RE =
+  /(?:_tests\.rs|_test\.py|\.(?:test|spec)\.(?:ts|tsx|mjs))$/;
 const CFG_TEST_ATTR_RE = /^#\[\s*cfg\s*\(\s*test\s*\)\s*\]/;
 const RAW_STRING_START_RE = /^b?r(#*)"/;
 const IDENT_CHAR_RE = /[A-Za-z0-9_]/;
@@ -67,18 +69,13 @@ export interface TightenResult {
 }
 
 /**
- * Returns `true` for test files and external Rust `#[cfg(test)]` modules
- * excluded from file-size caps.
+ * Returns `true` for test files excluded from file-size caps:
+ * `*.{test,spec}.{ts,tsx,mjs}`, `*_test.py`, and Rust test crates/modules
+ * (`crates/<name>/tests/`, `tools/<name>/tests/`, `*_tests.rs`).
  */
 export function isTestFile(filePath: string): boolean {
   const normalized = filePath.replaceAll('\\', '/');
-  return (
-    normalized.startsWith('tests/') ||
-    normalized.startsWith('e2e/') ||
-    normalized.startsWith('testing/') ||
-    TEST_DIR_RE.test(normalized) ||
-    TEST_SUFFIX_RE.test(normalized)
-  );
+  return TEST_DIR_RE.test(normalized) || TEST_SUFFIX_RE.test(normalized);
 }
 
 /**
@@ -426,8 +423,14 @@ function measureNonEslintCounts(
   return counts;
 }
 
-async function measureEslintOverages(
+/**
+ * Runs ESLint's `max-lines` rule over `targets` and returns a map of
+ * repository-relative paths to reported code-line counts for files over the
+ * default limit.
+ */
+export async function measureEslintOverages(
   rootDir: string,
+  targets: readonly string[] = ['.'],
 ): Promise<Record<string, number>> {
   const eslint = new ESLint({
     cwd: rootDir,
@@ -446,18 +449,13 @@ async function measureEslintOverages(
         },
       },
       {
-        files: [
-          'tests/**/*.{ts,tsx,mjs}',
-          'e2e/**/*.{ts,tsx,mjs}',
-          'testing/**/*.{ts,tsx,mjs}',
-          '**/*.{test,spec}.{ts,tsx,mjs}',
-        ],
+        files: [...ESLINT_TEST_EXEMPT_GLOBS],
         rules: {'max-lines': 'off'},
       },
     ],
   });
   const counts: Record<string, number> = {};
-  for (const result of await eslint.lintFiles(['.'])) {
+  for (const result of await eslint.lintFiles([...targets])) {
     for (const msg of result.messages) {
       const m =
         msg.ruleId === 'max-lines'
@@ -478,6 +476,27 @@ function writeManifest(filePath: string, manifest: FileSizeCapsManifest): void {
     nonEslint: sortRecord(manifest.nonEslint),
   };
   fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+}
+
+/**
+ * Validates `manifest` against `baseRef`, measuring ESLint line counts only
+ * for newly added ESLint cap candidates so unmodified pre-existing files can
+ * be grandfathered at their exact current count.
+ */
+export function checkBaseRefCaps(
+  rootDir: string,
+  baseRef: string,
+  manifest: FileSizeCapsManifest,
+  nonEslintCounts: Readonly<Record<string, number>>,
+): Promise<string[]> {
+  return checkCapsWithEslint(
+    rootDir,
+    baseRef,
+    manifest,
+    CAPS_MANIFEST_PATH,
+    nonEslintCounts,
+    (targets) => measureEslintOverages(rootDir, targets),
+  );
 }
 
 async function main(): Promise<void> {
@@ -530,7 +549,9 @@ async function main(): Promise<void> {
   const ev = evaluateCaps(trackedFiles, nonEslintCounts, manifest);
   const baseRef = parseBaseRefArg(process.argv.slice(2));
   if (baseRef !== null) {
-    ev.errors.push(...checkCapsAgainstBaseRef(rootDir, baseRef, manifest));
+    ev.errors.push(
+      ...(await checkBaseRefCaps(rootDir, baseRef, manifest, nonEslintCounts)),
+    );
   }
   if (ev.errors.length > 0) {
     ev.errors.forEach((err) => console.error(`ERROR: ${err}`));
