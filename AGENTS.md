@@ -211,9 +211,13 @@ authoritative sources, and verification workflow for contributors and agents.
 - **No God Files:** Keep files focused — `500` non-blank, non-comment lines max
   for TS/TSX/MJS/Astro (ESLint `max-lines`), Python, Shell, CSS, and
   schema/logic CUE (`config/*.cue`, `config/schema/*.cue`); `700` lines max for
-  Rust production code (`*.rs`, excluding `#[cfg(test)]`). Test files and
-  fixtures (`tests/`, `e2e/`, `testing/`, `crates/*/tests/`, `tools/*/tests/`,
-  `*_tests.rs`, and colocated `*.test.*` / `*.spec.*` files) are exempt.
+  Rust production code (`*.rs`, excluding `#[cfg(test)]`). Only
+  `*.{test,spec}.{ts,tsx,mjs}`, `*_test.py`, and Rust test crates/modules
+  (`crates/*/tests/`, `tools/*/tests/`, `*_tests.rs`, plus inline `#[cfg(test)]`
+  blocks) are exempt from file-size caps; all other files (including test
+  fixtures, harnesses, and non-`*_test.py` Python files like
+  `e2e/verify_site.py`) follow the 500-line cap (with existing oversized files
+  ratcheted down via `file-size-caps.json`).
 - Existing large files are capped at their recorded lengths in
   `file-size-caps.json` (no growth allowed). PR CI enforces
   `npm run lint:sizes -- --base-ref FETCH_HEAD`, blocking both cap increases and
