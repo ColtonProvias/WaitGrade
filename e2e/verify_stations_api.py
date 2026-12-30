@@ -12,6 +12,7 @@ def verify_paginated_stations_api(
     base_url: str,
     default_payload: dict[str, Any],
     fetch: Callable[..., tuple[int, dict[str, str], bytes]],
+    expected_feed_count: int,
 ) -> None:
     """Validates paginated /api/v1/stations responses, cursors, and errors."""
     total = default_payload.get("total", 0)
@@ -30,8 +31,8 @@ def verify_paginated_stations_api(
         f"Missing nextCursor on default page: {default_payload}"
     )
     feed_meta = default_payload.get("feedMeta", {})
-    assert len(feed_meta) == 53, (
-        f"Expected 53 feedMeta entries, got {len(feed_meta)}"
+    assert len(feed_meta) == expected_feed_count, (
+        f"Expected {expected_feed_count} feedMeta entries, got {len(feed_meta)}"
     )
 
     # Bounded regional query
