@@ -6,6 +6,7 @@
 import {cleanup, render, screen} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type * as clientIndexModule from '../src/islands/client-index.js';
 import {
   TripTierView,
   type TripTierViewProps,
@@ -16,6 +17,17 @@ import {
   VISUAL_SITE_INDEX,
   VISUAL_TRIPS,
 } from './visual/fixtures.js';
+
+// The trip lookup on the page loads search data through client-index.js;
+// mocking it keeps the tests offline without stubbing a global.
+vi.mock('../src/islands/client-index.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof clientIndexModule>()),
+  loadClientSiteIndex: vi.fn(() => Promise.resolve(null)),
+  loadGeoIndex: vi.fn(() => Promise.resolve(null)),
+  loadGeoPlaces: vi.fn(() => Promise.resolve(null)),
+  loadRegionSearchStations: vi.fn(() => Promise.resolve([])),
+  searchStationsApi: vi.fn(() => Promise.resolve(null)),
+}));
 
 /** Tokyo to Shin-Osaka: Combined A/A, Nozomi A/A, Hikari B/B, Kodama C/C. */
 const TOKAIDO = VISUAL_TRIPS['jptyo-tyo__jposa-sos'];
@@ -55,14 +67,6 @@ function dayTileGrades(): string[] {
 describe('TripTierView', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/trip/jptyo-tyo/jposa-sos');
-    // The trip lookup on the page loads search data; keep it offline. The stub
-    // stays in place after the last test, since the lookup can start a
-    // follow-up request after a test ends; each test file runs in its own
-    // environment, so it doesn't leak.
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => Promise.resolve(new Response('', {status: 503}))),
-    );
   });
   afterEach(() => {
     cleanup();
