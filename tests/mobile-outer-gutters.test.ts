@@ -94,4 +94,24 @@ describe('responsive mobile outer gutters (#161)', () => {
     expect(printMedia).toContain('display: none;');
     expect(printMedia).toContain('padding: 4px 8px;');
   });
+
+  it('allows .near-stop-wait-cue to wrap at <= 640px without 320px horizontal overflow', () => {
+    const css = readRepoFile('src', 'islands', 'NearStopCards.css');
+
+    const baseCue = extractBlock(css, '.near-stop-wait-cue {');
+    expect(baseCue).not.toContain('white-space: nowrap;');
+    expect(baseCue).toContain('max-width: 100%;');
+    expect(baseCue).toContain('overflow-wrap: anywhere;');
+
+    const wideMedia = extractBlock(css, '@media (min-width: 641px)');
+    const wideCue = extractBlock(wideMedia, '.near-stop-wait-cue {');
+    expect(wideCue).toContain('white-space: nowrap;');
+
+    const narrowMedia = extractBlock(css, '@media (max-width: 640px)');
+    const narrowGrade = extractBlock(narrowMedia, '.near-stop-grade {');
+    expect(narrowGrade).toContain('max-width: 100%;');
+    expect(narrowGrade).toContain('min-width: 0;');
+    const narrowCue = extractBlock(narrowMedia, '.near-stop-wait-cue {');
+    expect(narrowCue).toContain('white-space: normal;');
+  });
 });

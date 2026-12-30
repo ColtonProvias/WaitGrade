@@ -16,6 +16,7 @@ use waitgrade_core::types::FeedScheduleShard;
 
 use crate::config::{
     slugify_station_name, CrosswalkStationConfig, FeedDataConfig, FeedStopValue, LoadedDataConfig,
+    RegionDataConfig,
 };
 use crate::gtfs::GtfsFeed;
 use crate::registry::EntityRegistry;
@@ -110,6 +111,10 @@ impl FeedStopIndex {
             ids.sort();
             ids.dedup();
         }
+    }
+
+    pub fn is_precompiled_shard(&self) -> bool {
+        self.is_precompiled_shard
     }
 
     pub fn contains_id(&self, stop_id: &str) -> bool {
@@ -344,6 +349,34 @@ impl<'a> StopCityLookup<'a> {
             }
         }
         Self { by_id, by_name }
+    }
+
+    /// Builds a `StopCityLookup` for `cfg` when `cfg.stop_cities` is set, also indexing any
+    /// `stationOverrides` display names targeting `name:` keys so `--from-shards` re-assembly
+    /// preserves explicit city overrides after pass 1 rewrites `stop.name` in the shard.
+    pub fn for_feed(cfg: &'a FeedDataConfig, regions: &'a [RegionDataConfig]) -> Option<Self> {
+        let mut lookup = Self::from_map(cfg.stop_cities.as_ref()?);
+        for reg in regions {
+            let Some(by_stop) = reg
+                .station_overrides
+                .as_ref()
+                .and_then(|by_feed| by_feed.get(&cfg.id))
+            else {
+                continue;
+            };
+            for (selector, ov) in by_stop {
+                if let StopSelector::ExactName(raw_name) = StopSelector::parse(selector) {
+                    if let Some(&city) = lookup.by_name.get(raw_name) {
+                        if let Some(override_name) =
+                            ov.name.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                        {
+                            lookup.by_name.entry(override_name).or_insert(city);
+                        }
+                    }
+                }
+            }
+        }
+        Some(lookup)
     }
 
     pub fn resolve(

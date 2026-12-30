@@ -12,7 +12,7 @@ use waitgrade_core::service_lines::is_valid_coord;
 use waitgrade_core::types::ModeCode;
 
 use crate::assemble::RegistryEntry;
-use crate::config::FeedDataConfig;
+use crate::config::LoadedDataConfig;
 use crate::crosswalk_match::StopCityLookup;
 use crate::registry::EntityRegistry;
 use crate::registry_guard::normalize_station_name_for_match;
@@ -237,7 +237,7 @@ impl UnionFind {
 pub(crate) fn deduplicate_cross_feed_rail_stations(
     registry: &mut Vec<RegistryEntry>,
     explicit_station_count: usize,
-    feeds: &[FeedDataConfig],
+    config: &LoadedDataConfig,
     stop_coords: &HashMap<(String, String), (f64, f64)>,
     feed_stop_to_slug: &mut HashMap<String, String>,
     entity_registry: &mut EntityRegistry,
@@ -340,12 +340,11 @@ pub(crate) fn deduplicate_cross_feed_rail_stations(
         clusters.entry(root).or_default().push(idx);
     }
 
-    let stop_city_lookups: HashMap<&str, StopCityLookup<'_>> = feeds
+    let stop_city_lookups: HashMap<&str, StopCityLookup<'_>> = config
+        .feeds
         .iter()
         .filter_map(|cfg| {
-            cfg.stop_cities
-                .as_ref()
-                .map(|m| (cfg.id.as_str(), StopCityLookup::from_map(m)))
+            StopCityLookup::for_feed(cfg, &config.regions).map(|lk| (cfg.id.as_str(), lk))
         })
         .collect();
 

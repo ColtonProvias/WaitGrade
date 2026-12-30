@@ -115,12 +115,13 @@ jobs:
             gtfs-feeds-${{ runner.os }}-
 
       - name: Restore cached geo gazetteer & WOF boundaries
+        id: geo_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .cache/geo
-          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue') }}
-          restore-keys: |
-            geo-cache-${{ runner.os }}-
+          path: |
+            .cache/geo/places.tsv
+            .cache/geo/admin-boundaries.json
+          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}
 
       - name: Pull baseline snapshots (prefer R2 S3 to avoid CDN cache skew)
         env:
@@ -130,6 +131,24 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
         run: npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
+
+      - name: Ensure geo gazetteer & WOF boundaries
+        env:
+          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release-cli/gtfs-compiler
+          GEO_CACHE_HIT: ${{ steps.geo_cache.outputs.cache-hit }}
+        run: |
+          if [ "${GEO_CACHE_HIT}" != "true" ] || [ ! -s .cache/geo/places.tsv ] || [ ! -s .cache/geo/admin-boundaries.json ]; then
+            npm run build:geo
+          fi
+
+      - name: Save geo gazetteer & WOF boundaries cache
+        if: steps.geo_cache.outputs.cache-hit != 'true' && hashFiles('.cache/geo/places.tsv') != '' && hashFiles('.cache/geo/admin-boundaries.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/geo/places.tsv
+            .cache/geo/admin-boundaries.json
+          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}
 
       - name: Incremental feed refresh & 7-day changelog diff
         id: refresh
@@ -199,13 +218,6 @@ jobs:
           path: .cache/feeds
           key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Save geo gazetteer & WOF boundaries cache
-        if: steps.refresh.outcome == 'success' && hashFiles('.cache/geo/places.tsv') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/geo
-          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue') }}
-
       - name: Save refreshed public/data/v1 snapshots cache
         if: steps.refresh.outputs.manifest_sha != '' && (steps.v1_cache.outputs.cache-hit != 'true' || steps.refresh.outputs.manifest_sha != steps.live_manifest.outputs.sha)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -218,6 +230,17 @@ jobs:
         with:
           name: v1-refreshed-snapshots
           path: public/data/v1
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload geo gazetteer & WOF boundaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geo-cache
+          path: |
+            .cache/geo/places.tsv
+            .cache/geo/admin-boundaries.json
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
@@ -267,6 +290,12 @@ jobs:
         with:
           name: v1-refreshed-snapshots
           path: public/data/v1
+
+      - name: Download geo gazetteer & WOF boundaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geo-cache
+          path: .cache/geo
 
       - name: Setup CUE and Cap'n Proto
         uses: ./.github/actions/setup-cue-capnp

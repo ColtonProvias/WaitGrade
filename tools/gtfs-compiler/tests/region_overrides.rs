@@ -470,3 +470,204 @@ fn replacing_single_feed_crosswalk_with_station_overrides_preserves_registry_ide
     // Cleanup
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn from_shards_re_assembly_preserves_name_selector_overrides_trips_and_stop_cities() {
+    // Arrange: raw GTFS stop names differ from their stationOverrides display names
+    let tmp = make_temp_dir("from-shards-name-overrides");
+    let gtfs_dir = tmp.join("gtfs");
+    let out_v1 = tmp.join("out-v1");
+    let out_v2 = tmp.join("out-v2");
+    fs::create_dir_all(&gtfs_dir).unwrap();
+
+    let stops_csv = "\
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+BER_S,S+U Berlin Hauptbahnhof,52.525604,13.369075,1,
+BER_P,S+U Berlin Hauptbahnhof,52.525604,13.369075,0,BER_S
+HAM_S,Hamburg Hbf Fernbahn,53.55274,10.006905,1,
+HAM_P,Hamburg Hbf Fernbahn,53.55274,10.006905,0,HAM_S
+HAN_S,Hannover Hauptbahnhof,52.37676,9.74102,1,
+HAN_P,Hannover Hauptbahnhof,52.37676,9.74102,0,HAN_S
+";
+    let agency_csv = "\
+agency_id,agency_name,agency_url,agency_timezone
+DB,DB Fernverkehr,https://bahn.de,Europe/Berlin
+";
+    let routes_csv = "\
+route_id,agency_id,route_short_name,route_long_name,route_type
+R1,DB,ICE 1,Berlin - Hamburg,101
+R2,DB,ICE 2,Berlin - Hannover,101
+";
+    let calendar_csv = "\
+service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+SVC_ALL,1,1,1,1,1,1,1,20260101,20261231
+";
+    let mut trips_csv = String::from("route_id,service_id,trip_id,direction_id\n");
+    let mut stop_times_csv =
+        String::from("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n");
+    for hour in 6..20 {
+        let t_bh = format!("T_BH_{hour:02}");
+        trips_csv.push_str(&format!("R1,SVC_ALL,{t_bh},0\n"));
+        stop_times_csv.push_str(&format!(
+            "{t_bh},{hour:02}:00:00,{hour:02}:00:00,BER_P,1\n\
+             {t_bh},{:02}:45:00,{:02}:45:00,HAM_P,2\n",
+            hour + 1,
+            hour + 1
+        ));
+        let t_bn = format!("T_BN_{hour:02}");
+        trips_csv.push_str(&format!("R2,SVC_ALL,{t_bn},0\n"));
+        stop_times_csv.push_str(&format!(
+            "{t_bn},{hour:02}:30:00,{hour:02}:30:00,BER_P,1\n\
+             {t_bn},{:02}:10:00,{:02}:10:00,HAN_P,2\n",
+            hour + 2,
+            hour + 2
+        ));
+    }
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut z = ZipWriter::new(&mut buf);
+        let opts = SimpleFileOptions::default();
+        for (name, content) in [
+            ("agency.txt", agency_csv),
+            ("stops.txt", stops_csv),
+            ("routes.txt", routes_csv),
+            ("calendar.txt", calendar_csv),
+            ("trips.txt", trips_csv.as_str()),
+            ("stop_times.txt", stop_times_csv.as_str()),
+        ] {
+            z.start_file(name, opts).unwrap();
+            z.write_all(content.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+    }
+    fs::write(gtfs_dir.join("de-fernverkehr.zip"), buf.into_inner()).unwrap();
+
+    let germany = RegionId::parse("germany").unwrap();
+    let mut config = make_base_config(RegionDataConfig {
+        region: germany,
+        crosswalks: vec![CrosswalkStationConfig {
+            code: "DEBER-HBF".to_string(),
+            name: "Berlin Hauptbahnhof".to_string(),
+            city: Some("Berlin, Germany".to_string()),
+            subtitle: None,
+            region: None,
+            aliases: None,
+            is_featured: Some(true),
+            feed_stops: IndexMap::from([(
+                "de-fernverkehr".to_string(),
+                FeedStopValue::One("name:S+U Berlin Hauptbahnhof".to_string()),
+            )]),
+        }],
+        station_overrides: Some(IndexMap::from([(
+            "de-fernverkehr".to_string(),
+            IndexMap::from([
+                (
+                    "name:Hamburg Hbf Fernbahn".to_string(),
+                    StationOverrideConfig {
+                        name: Some("Hamburg Hbf".to_string()),
+                        short_name: Some("Hamburg Hbf".to_string()),
+                        subtitle: None,
+                        is_featured: Some(true),
+                    },
+                ),
+                (
+                    "name:Hannover Hauptbahnhof".to_string(),
+                    StationOverrideConfig {
+                        name: Some("Hannover Hbf".to_string()),
+                        short_name: Some("Hannover Hbf".to_string()),
+                        subtitle: None,
+                        is_featured: Some(false),
+                    },
+                ),
+            ]),
+        )])),
+        featured_trips: vec![FeaturedTripObject {
+            origin: TripEndpoint::Code("DEBER-HBF".to_string()),
+            dest: TripEndpoint::FeedStop {
+                feed: "de-fernverkehr".to_string(),
+                stop: "name:Hamburg Hbf Fernbahn".to_string(),
+            },
+            comparisons: None,
+        }],
+    });
+    config
+        .city_locode_map
+        .insert("Hanover, Germany".to_string(), "DEHAJ".to_string());
+    config.feeds[0].stop_cities = Some(IndexMap::from([
+        (
+            "name:S+U Berlin Hauptbahnhof".to_string(),
+            "Berlin, Germany".to_string(),
+        ),
+        (
+            "name:Hamburg Hbf Fernbahn".to_string(),
+            "Hamburg, Germany".to_string(),
+        ),
+        (
+            "name:Hannover Hauptbahnhof".to_string(),
+            "Hanover, Germany".to_string(),
+        ),
+    ]));
+
+    // Act: Pass 1 from GTFS zip, Pass 2 re-assembled from Pass 1's precompiled shards
+    let reg_v1 = tmp.join("registry.capnp.bin");
+    run_compile_with_registry(
+        &config,
+        CompileInput::FeedsDir(&gtfs_dir),
+        &out_v1,
+        "2026-12-09",
+        None,
+        None,
+        CompileRegistryOptions {
+            registry_bin: Some(&reg_v1),
+            update_registry: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    run_compile_with_registry(
+        &config,
+        CompileInput::FromShards(&out_v1.join("feeds")),
+        &out_v2,
+        "2026-12-09",
+        None,
+        None,
+        CompileRegistryOptions {
+            registry_bin: Some(&out_v1.join("registry.capnp.bin")),
+            update_registry: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    // Assert: Pass 2 preserves stationOverrides metadata, stopCities, featuredTrips, and shard bytes
+    let idx_v1 = read_index(&out_v1);
+    let idx_v2 = read_index(&out_v2);
+    assert_eq!(
+        idx_v1, idx_v2,
+        "FromShards pass 2 index.json must match pass 1"
+    );
+
+    let hamburg = find_station(&idx_v2, "HAM_S");
+    assert_eq!(hamburg["name"], "Hamburg Hbf");
+    assert_eq!(hamburg["city"], "Hamburg, Germany");
+    assert_eq!(hamburg["isFeatured"], true);
+
+    let hannover = find_station(&idx_v2, "HAN_S");
+    assert_eq!(hannover["name"], "Hannover Hbf");
+    assert_eq!(hannover["city"], "Hanover, Germany");
+    assert_eq!(hannover["isFeatured"], false);
+
+    let trips = idx_v2["featuredTrips"].as_array().unwrap();
+    assert_eq!(trips.len(), 1);
+    assert_eq!(trips[0]["destSlug"], hamburg["slug"]);
+
+    assert_eq!(
+        fs::read(out_v1.join("feeds/de-fernverkehr.schedule.capnp.bin")).unwrap(),
+        fs::read(out_v2.join("feeds/de-fernverkehr.schedule.capnp.bin")).unwrap(),
+        "FromShards pass 2 schedule shard must be byte-for-byte identical to pass 1"
+    );
+
+    // Cleanup
+    let _ = fs::remove_dir_all(&tmp);
+}

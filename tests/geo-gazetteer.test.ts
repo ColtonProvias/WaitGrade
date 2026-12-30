@@ -12,6 +12,7 @@ import {
   parseGeoJsonPolygonRings,
   parseWofFeature,
 } from '../scripts/geo/fetch-wof.js';
+import {resolveGeoCacheArgs} from '../scripts/geo/geo-cache-args.js';
 import {
   loadCuratedPlaces,
   mergeCuratedAndDiscoveredPlaces,
@@ -663,5 +664,53 @@ describe('stop-proximity boundary filtering and streaming output', () => {
     } finally {
       rmSync(dir, {recursive: true, force: true});
     }
+  });
+});
+
+describe('resolveGeoCacheArgs', () => {
+  it('returns both --places and --boundaries when both cache artifacts exist', () => {
+    const args = resolveGeoCacheArgs({
+      geoCacheDir: '/tmp/wg-geo',
+      exists: () => true,
+    });
+
+    expect(args).toEqual([
+      '--places',
+      '/tmp/wg-geo/places.tsv',
+      '--boundaries',
+      '/tmp/wg-geo/admin-boundaries.json',
+    ]);
+  });
+
+  it('throws an actionable error when places.tsv is missing by default', () => {
+    expect(() =>
+      resolveGeoCacheArgs({
+        geoCacheDir: '/tmp/wg-geo',
+        exists: (p) => p.endsWith('admin-boundaries.json'),
+      }),
+    ).toThrow(
+      /Missing required geo cache artifact\(s\):.*places\.tsv.*build:geo/,
+    );
+  });
+
+  it('throws an actionable error when admin-boundaries.json is missing by default', () => {
+    expect(() =>
+      resolveGeoCacheArgs({
+        geoCacheDir: '/tmp/wg-geo',
+        exists: (p) => p.endsWith('places.tsv'),
+      }),
+    ).toThrow(
+      /Missing required geo cache artifact\(s\):.*admin-boundaries\.json.*build:geo/,
+    );
+  });
+
+  it('returns only present flags when requireFiles is false', () => {
+    const args = resolveGeoCacheArgs({
+      geoCacheDir: '/tmp/wg-geo',
+      requireFiles: false,
+      exists: (p) => p.endsWith('places.tsv'),
+    });
+
+    expect(args).toEqual(['--places', '/tmp/wg-geo/places.tsv']);
   });
 });
