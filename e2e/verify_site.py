@@ -1114,7 +1114,11 @@ def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.locator('button[aria-label="Clear destination station"]').click()
-    page.locator(".lookup-go-btn").click()
+    assert page.locator(".lookup-go-btn").is_disabled(), (
+        "Compact Go button must be disabled when destination is empty"
+    )
+    comp_dest.focus()
+    page.keyboard.press("Enter")
     page.wait_for_selector(
         '.lookup-form--compact .lookup-error[role="alert"]', timeout=5000
     )
@@ -2832,7 +2836,6 @@ def run_browser_e2e(base_url: str) -> None:
             "#lookup-unified-list button[role='option']",
             has_text="Millbrae",
         ).first.click()
-        page.get_by_role("button", name="Open", exact=True).click()
         page.wait_for_function(
             f"window.location.pathname.startsWith('/station/{mlbr_slug}')",
             timeout=15000,
@@ -3489,7 +3492,6 @@ def verify_wave9_near_and_seo(
     geo_page.locator(
         "#lookup-unified-list button[role='option']", has_text="94110"
     ).first.click()
-    geo_page.get_by_role("button", name="Open", exact=True).click()
     geo_page.wait_for_url("**/near**", timeout=15000)
     geo_page.wait_for_selector(".near-stop-card", timeout=10000)
     near_text = geo_page.inner_text("main")

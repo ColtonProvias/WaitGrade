@@ -19,6 +19,7 @@ export interface UseLookupDataOptions {
   readonly initialFeedGraph?: Readonly<Record<string, readonly string[]>>;
   readonly initialFeedMeta?: Readonly<Record<string, {readonly name: string}>>;
   readonly shouldLoadAllShards: boolean;
+  readonly originSlug?: string;
   readonly originRegion?: string;
   readonly isUnifiedTabActive: boolean;
   readonly unifiedQuery: string;
@@ -56,6 +57,7 @@ export function useLookupData({
   initialFeedGraph,
   initialFeedMeta,
   shouldLoadAllShards,
+  originSlug,
   originRegion,
   isUnifiedTabActive,
   unifiedQuery,
@@ -75,14 +77,22 @@ export function useLookupData({
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
   const [indexAttempt, setIndexAttempt] = useState(0);
+  const [regionLoading, setRegionLoading] = useState(false);
+  const [stationSearchLoading, setStationSearchLoading] = useState(false);
+  const [geoIndexLoading, setGeoIndexLoading] = useState(false);
+  const [geoPlacesLoading, setGeoPlacesLoading] = useState(false);
 
   const [geoIndex, setGeoIndex] = useState<GeoIndex | null>(null);
   const [geoRequested, setGeoRequested] = useState(false);
   const [geoPlaces, setGeoPlaces] = useState<readonly GeoPlaceEntry[]>([]);
   const [loadedPlaceRegions, setLoadedPlaceRegions] = useState<string[]>([]);
   const lastFetchedQueryRef = useRef<string>('');
+  const loadedRegionsRef = useRef<Set<string>>(new Set());
 
   const activeQuery = (searchQuery ?? unifiedQuery).trim();
+  const effectiveOriginRegion = originSlug
+    ? allStations.find((s) => s.slug === originSlug)?.region
+    : originRegion;
 
   useEffect(() => {
     if (initialFeedGraph) {
@@ -134,60 +144,78 @@ export function useLookupData({
       activeQuery.length < 2 ||
       lastFetchedQueryRef.current === activeQuery.toLowerCase()
     ) {
+      setStationSearchLoading(false);
       return;
     }
     const controller = new AbortController();
     const qNorm = activeQuery.toLowerCase();
+    setStationSearchLoading(true);
     const timer = window.setTimeout(() => {
       void searchStationsApi(
         {q: activeQuery, limit: 25},
         {signal: controller.signal},
-      ).then((res) => {
-        if (controller.signal.aborted || !res) {
-          return;
-        }
-        lastFetchedQueryRef.current = qNorm;
-        if (res.stations.length > 0) {
-          setAllStations((prev) => mergeLookupStations(prev, res.stations));
-        }
-      });
+      )
+        .then((res) => {
+          if (controller.signal.aborted || !res) {
+            return;
+          }
+          lastFetchedQueryRef.current = qNorm;
+          if (res.stations.length > 0) {
+            setAllStations((prev) => mergeLookupStations(prev, res.stations));
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setStationSearchLoading(false);
+          }
+        });
     }, 100);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      setStationSearchLoading(false);
     };
   }, [shouldLoadAllShards, activeQuery, indexAttempt]);
 
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
-      !originRegion ||
-      originRegion === 'japan' ||
-      originRegion === 'national'
+      !effectiveOriginRegion ||
+      effectiveOriginRegion === 'japan' ||
+      effectiveOriginRegion === 'national' ||
+      loadedRegionsRef.current.has(effectiveOriginRegion)
     ) {
+      setRegionLoading(false);
       return;
     }
     let active = true;
-    void loadRegionSearchStations(originRegion).then((loaded) => {
-      if (active && loaded && loaded.length > 0) {
-        setAllStations((prev) => mergeLookupStations(prev, loaded));
-      }
-    });
+    setRegionLoading(true);
+    void loadRegionSearchStations(effectiveOriginRegion)
+      .then((loaded) => {
+        if (!active || !loaded) {
+          return;
+        }
+        loadedRegionsRef.current.add(effectiveOriginRegion);
+        if (loaded.length > 0) {
+          setAllStations((prev) => mergeLookupStations(prev, loaded));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setRegionLoading(false);
+        }
+      });
     return () => {
       active = false;
+      setRegionLoading(false);
     };
-  }, [originRegion]);
+  }, [effectiveOriginRegion]);
 
   const ensureGeoIndexLoaded = () => {
     if (typeof window === 'undefined' || geoIndex || geoRequested) {
       return;
     }
     setGeoRequested(true);
-    void loadGeoIndex().then((idx) => {
-      if (idx) {
-        setGeoIndex(idx);
-      }
-    });
   };
 
   useEffect(() => {
@@ -196,16 +224,25 @@ export function useLookupData({
       (!isUnifiedTabActive && !geoRequested) ||
       geoIndex
     ) {
+      setGeoIndexLoading(false);
       return;
     }
     let active = true;
-    void loadGeoIndex().then((idx) => {
-      if (active && idx) {
-        setGeoIndex(idx);
-      }
-    });
+    setGeoIndexLoading(true);
+    void loadGeoIndex()
+      .then((idx) => {
+        if (active && idx) {
+          setGeoIndex(idx);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setGeoIndexLoading(false);
+        }
+      });
     return () => {
       active = false;
+      setGeoIndexLoading(false);
     };
   }, [isUnifiedTabActive, geoRequested, geoIndex, indexAttempt]);
 
@@ -216,36 +253,46 @@ export function useLookupData({
       !geoIndex ||
       unifiedQuery.trim().length < 2
     ) {
+      setGeoPlacesLoading(false);
       return;
     }
     const candidates = inferGeoRegionsForQuery(unifiedQuery, geoIndex).filter(
       (r) => !loadedPlaceRegions.includes(r),
     );
     if (candidates.length === 0) {
+      setGeoPlacesLoading(false);
       return;
     }
     let active = true;
-    void Promise.all(candidates.map((r) => loadGeoPlaces(r))).then((lists) => {
-      if (!active) {
-        return;
-      }
-      const nextLoaded: string[] = [];
-      const merged: GeoPlaceEntry[] = [];
-      lists.forEach((list, i) => {
-        if (list) {
-          nextLoaded.push(candidates[i]);
-          merged.push(...list);
+    setGeoPlacesLoading(true);
+    void Promise.all(candidates.map((r) => loadGeoPlaces(r)))
+      .then((lists) => {
+        if (!active) {
+          return;
+        }
+        const nextLoaded: string[] = [];
+        const merged: GeoPlaceEntry[] = [];
+        lists.forEach((list, i) => {
+          if (list) {
+            nextLoaded.push(candidates[i]);
+            merged.push(...list);
+          }
+        });
+        if (nextLoaded.length > 0) {
+          setLoadedPlaceRegions((prev) =>
+            Array.from(new Set([...prev, ...nextLoaded])),
+          );
+          setGeoPlaces((prev) => mergeGeoPlaces(prev, merged));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setGeoPlacesLoading(false);
         }
       });
-      if (nextLoaded.length > 0) {
-        setLoadedPlaceRegions((prev) =>
-          Array.from(new Set([...prev, ...nextLoaded])),
-        );
-        setGeoPlaces((prev) => mergeGeoPlaces(prev, merged));
-      }
-    });
     return () => {
       active = false;
+      setGeoPlacesLoading(false);
     };
   }, [isUnifiedTabActive, geoIndex, unifiedQuery, loadedPlaceRegions]);
 
@@ -258,10 +305,10 @@ export function useLookupData({
         ? {q, limit: 25}
         : {
             region:
-              originRegion &&
-              originRegion !== 'national' &&
-              originRegion !== 'japan'
-                ? originRegion
+              effectiveOriginRegion &&
+              effectiveOriginRegion !== 'national' &&
+              effectiveOriginRegion !== 'japan'
+                ? effectiveOriginRegion
                 : undefined,
             limit: 50,
           },
@@ -317,6 +364,9 @@ export function useLookupData({
     activeFeedMeta,
     indexLoading,
     indexError,
+    regionLoading,
+    stationSearchLoading,
+    geoLoading: geoIndexLoading || geoPlacesLoading,
     retryIndex: () => setIndexAttempt((n) => n + 1),
     ensureGeoIndexLoaded,
     ensureAllShardsLoaded,
