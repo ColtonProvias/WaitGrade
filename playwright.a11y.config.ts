@@ -7,7 +7,7 @@ const A11Y_PORT = Number.parseInt(
 const BASE_URL = `http://127.0.0.1:${A11Y_PORT}`;
 
 export default defineConfig({
-  testDir: './tests',
+  testDir: './e2e',
   testMatch: 'a11y.spec.ts',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),

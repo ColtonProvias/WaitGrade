@@ -74,6 +74,8 @@ export function isTestFile(filePath: string): boolean {
   const normalized = filePath.replaceAll('\\', '/');
   return (
     normalized.startsWith('tests/') ||
+    normalized.startsWith('e2e/') ||
+    normalized.startsWith('testing/') ||
     TEST_DIR_RE.test(normalized) ||
     TEST_SUFFIX_RE.test(normalized)
   );
@@ -444,7 +446,12 @@ async function measureEslintOverages(
         },
       },
       {
-        files: ['tests/**/*.{ts,tsx,mjs}', '**/*.{test,spec}.{ts,tsx,mjs}'],
+        files: [
+          'tests/**/*.{ts,tsx,mjs}',
+          'e2e/**/*.{ts,tsx,mjs}',
+          'testing/**/*.{ts,tsx,mjs}',
+          '**/*.{test,spec}.{ts,tsx,mjs}',
+        ],
         rules: {'max-lines': 'off'},
       },
     ],

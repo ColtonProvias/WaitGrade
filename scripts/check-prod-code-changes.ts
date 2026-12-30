@@ -18,6 +18,8 @@ const EXCLUDED_SUFFIXES = [
 ];
 const PROD_EXCLUDED_PREFIXES = [
   'tests/',
+  'e2e/',
+  'testing/',
   'docs/',
   '.github/',
   'infra/',

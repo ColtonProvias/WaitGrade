@@ -1,26 +1,25 @@
 /**
- * Enforces test placement colocation rules and maintains a strictly monotonic
- * legacy allowlist in `legacy-central-tests.json` for centralized unit tests
- * remaining under `tests/`.
+ * Enforces the zero-allowlist frozen-`tests/` touch-to-migrate policy.
+ *
+ * Legacy `tests/` only allows deletions/moves out of `tests/` and updates to
+ * existing `tests/visual/__snapshots__/*.png` baselines. New or modified unit
+ * and component tests belong next to the source file under test, E2E and
+ * functional tests belong under `e2e/`, and shared test helpers belong under
+ * `testing/`.
  */
 
 import {execFileSync} from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseBaseRefArg} from './file-size-cap-ratchet.js';
 
-/** Relative path to the legacy centralized test allowlist manifest. */
-export const LEGACY_TESTS_MANIFEST_PATH = 'legacy-central-tests.json';
+const VISUAL_SNAPSHOT_PNG_RE = /^tests\/visual\/__snapshots__\/.+\.png$/i;
 
-const CENTRAL_UNIT_TEST_RE = /^tests\/.+\.test\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
-const ALLOWED_CENTRAL_PREFIXES = ['tests/e2e/', 'tests/functional/'];
-const VISUAL_COMPONENT_SPEC_RE =
-  /^tests\/visual\/[^/]*component[^/]*\.spec\.(?:ts|tsx)$/;
-
-/** Persisted allowlist of legacy centralized tests remaining under `tests/`. */
-export interface LegacyCentralTestsManifest {
-  readonly centralTests: readonly string[];
+/** A single file status entry parsed from `git diff --name-status -z`. */
+export interface TestDirChange {
+  readonly status: string;
+  readonly path: string;
+  readonly oldPath?: string;
 }
 
 function normalizePath(filePath: string): string {
@@ -28,192 +27,149 @@ function normalizePath(filePath: string): string {
 }
 
 /**
- * Returns `true` when `filePath` is a centralized unit or component visual
- * test under `tests/` that should be colocated next to the file under test.
+ * Parses NUL-delimited `git diff --name-status -z --find-renames` output into
+ * structured change records with normalized forward-slash paths.
  */
-export function isDisallowedCentralTestPath(filePath: string): boolean {
-  const norm = normalizePath(filePath);
-  if (VISUAL_COMPONENT_SPEC_RE.test(norm)) {
-    return true;
+export function parseGitNameStatusZ(output: string): TestDirChange[] {
+  if (output.length === 0) {
+    return [];
   }
-  if (!CENTRAL_UNIT_TEST_RE.test(norm)) {
-    return false;
+  const tokens = output.split('\0');
+  const changes: TestDirChange[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const status = tokens[i];
+    if (status.length === 0) {
+      i += 1;
+      continue;
+    }
+    if (status.startsWith('R') || status.startsWith('C')) {
+      const oldPath = tokens[i + 1];
+      const newPath = tokens[i + 2];
+      if (oldPath !== undefined && newPath !== undefined) {
+        changes.push({
+          status,
+          oldPath: normalizePath(oldPath),
+          path: normalizePath(newPath),
+        });
+      }
+      i += 3;
+      continue;
+    }
+    const filePath = tokens[i + 1];
+    if (filePath !== undefined) {
+      changes.push({
+        status,
+        path: normalizePath(filePath),
+      });
+    }
+    i += 2;
   }
-  return !ALLOWED_CENTRAL_PREFIXES.some((prefix) => norm.startsWith(prefix));
+  return changes;
 }
 
 /**
- * Validates tracked repository files against `legacy-central-tests.json`.
- * Reports duplicate entries, unallowlisted centralized unit tests, and stale
- * allowlist entries that no longer exist or no longer match the rule.
+ * Returns `true` when a change inside legacy `tests/` is permitted: deletions
+ * (including moves out of `tests/`) and in-place modifications to existing
+ * visual snapshot PNG baselines.
  */
-export function evaluateTestPlacement(
-  trackedFiles: readonly string[],
-  manifest: LegacyCentralTestsManifest,
+export function isAllowedLegacyTestsChange(change: TestDirChange): boolean {
+  const normPath = normalizePath(change.path);
+  if (change.status === 'D') {
+    return true;
+  }
+  if (change.status === 'M' && VISUAL_SNAPSHOT_PNG_RE.test(normPath)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Evaluates changes touching legacy `tests/` and returns actionable error
+ * messages for any addition, rename/copy into `tests/`, untracked file, or
+ * disallowed modification.
+ */
+export function evaluateFrozenTestsChanges(
+  changes: readonly TestDirChange[],
 ): string[] {
   const errors: string[] = [];
   const seen = new Set<string>();
-  const allowlisted = new Set<string>();
-  for (const rawEntry of manifest.centralTests) {
-    const entry = normalizePath(rawEntry);
-    if (seen.has(entry)) {
-      errors.push(
-        `Duplicate entry "${entry}" in ${LEGACY_TESTS_MANIFEST_PATH}.`,
-      );
+  for (const change of changes) {
+    if (isAllowedLegacyTestsChange(change)) {
       continue;
     }
-    seen.add(entry);
-    allowlisted.add(entry);
-  }
-
-  const trackedDisallowed = new Set<string>();
-  for (const rawFile of trackedFiles) {
-    const file = normalizePath(rawFile);
-    if (!isDisallowedCentralTestPath(file)) {
+    const normPath = normalizePath(change.path);
+    const key = `${change.status}\0${change.oldPath ?? ''}\0${normPath}`;
+    if (seen.has(key)) {
       continue;
     }
-    trackedDisallowed.add(file);
-    if (!allowlisted.has(file)) {
-      errors.push(
-        `Unallowlisted centralized test "${file}". Colocate unit/component tests next to the source file under test (or place E2E/functional tests under tests/e2e/ or tests/functional/).`,
-      );
-    }
-  }
-
-  for (const entry of allowlisted) {
-    if (!trackedDisallowed.has(entry)) {
-      errors.push(
-        `Stale entry "${entry}" in ${LEGACY_TESTS_MANIFEST_PATH}. Run \`npm run lint:test-placement:tighten\` after migrating or removing legacy tests.`,
-      );
-    }
+    seen.add(key);
+    const fromSuffix =
+      change.oldPath !== undefined
+        ? ` (from "${normalizePath(change.oldPath)}")`
+        : '';
+    errors.push(
+      `Disallowed change [${change.status}] "${normPath}"${fromSuffix}. Legacy tests/ is frozen: move modified or new unit/component tests next to the source file they test, E2E/functional tests to e2e/, and shared test helpers to testing/.`,
+    );
   }
   return errors;
 }
 
-/**
- * Compares a head manifest against a base manifest and rejects any newly added
- * legacy centralized test entry so the allowlist only shrinks over time.
- */
-export function compareLegacyTestsAgainstBase(
-  base: LegacyCentralTestsManifest,
-  head: LegacyCentralTestsManifest,
-): string[] {
-  const baseSet = new Set(base.centralTests.map(normalizePath));
-  const errors: string[] = [];
-  for (const rawEntry of head.centralTests) {
-    const entry = normalizePath(rawEntry);
-    if (!baseSet.has(entry)) {
-      errors.push(
-        `New legacy centralized test "${entry}" added to ${LEGACY_TESTS_MANIFEST_PATH}. Colocate new tests next to the source file instead.`,
-      );
-    }
-  }
-  return errors;
-}
-
-/**
- * Removes migrated or deleted entries from the legacy manifest and returns the
- * remaining tracked disallowed tests sorted lexicographically.
- */
-export function tightenLegacyTestsManifest(
-  trackedFiles: readonly string[],
-  manifest: LegacyCentralTestsManifest,
-): {manifest: LegacyCentralTestsManifest; removed: string[]} {
-  const trackedDisallowed = new Set(
-    trackedFiles.map(normalizePath).filter(isDisallowedCentralTestPath),
-  );
-  const kept = new Set<string>();
-  const removed: string[] = [];
-  for (const rawEntry of manifest.centralTests) {
-    const entry = normalizePath(rawEntry);
-    if (trackedDisallowed.has(entry)) {
-      kept.add(entry);
-    } else {
-      removed.push(entry);
-    }
-  }
-  const centralTests = [...kept].sort((a, b) => a.localeCompare(b));
-  return {manifest: {centralTests}, removed};
-}
-
-function listTrackedFiles(rootDir: string): string[] {
-  const out = execFileSync('git', ['ls-files', '-z'], {
-    cwd: rootDir,
-    encoding: 'utf8',
-    maxBuffer: 10 * 1024 * 1024,
-  });
-  return out.split('\0').filter((entry) => entry.length > 0);
-}
-
-function readManifestFile(filePath: string): LegacyCentralTestsManifest {
-  const raw = JSON.parse(
-    fs.readFileSync(filePath, 'utf8'),
-  ) as Partial<LegacyCentralTestsManifest>;
-  return {
-    centralTests: Array.isArray(raw.centralTests) ? raw.centralTests : [],
-  };
-}
-
-function writeManifestFile(
-  filePath: string,
-  manifest: LegacyCentralTestsManifest,
-): void {
-  const data = {centralTests: manifest.centralTests};
-  fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
-}
-
-function readBaseManifestIfPresent(
+function collectGitDiffChanges(
   rootDir: string,
-  baseRef: string,
-): LegacyCentralTestsManifest | null {
-  const treeEntry = execFileSync(
+  args: readonly string[],
+): TestDirChange[] {
+  const out = execFileSync(
     'git',
-    ['ls-tree', '--name-only', baseRef, '--', LEGACY_TESTS_MANIFEST_PATH],
-    {cwd: rootDir, encoding: 'utf8'},
-  ).trim();
-  if (treeEntry.length === 0) {
-    return null;
-  }
-  const rawText = execFileSync(
-    'git',
-    ['show', `${baseRef}:${LEGACY_TESTS_MANIFEST_PATH}`],
-    {cwd: rootDir, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024},
+    ['diff', '--name-status', '-z', '--find-renames', ...args, '--', 'tests/'],
+    {
+      cwd: rootDir,
+      encoding: 'utf8',
+      maxBuffer: 10 * 1024 * 1024,
+    },
   );
-  const raw = JSON.parse(rawText) as Partial<LegacyCentralTestsManifest>;
-  return {
-    centralTests: Array.isArray(raw.centralTests) ? raw.centralTests : [],
-  };
+  return parseGitNameStatusZ(out);
+}
+
+function collectUntrackedTestsFiles(rootDir: string): TestDirChange[] {
+  const out = execFileSync(
+    'git',
+    ['ls-files', '--others', '--exclude-standard', '-z', '--', 'tests/'],
+    {
+      cwd: rootDir,
+      encoding: 'utf8',
+      maxBuffer: 10 * 1024 * 1024,
+    },
+  );
+  return out
+    .split('\0')
+    .filter((entry) => entry.length > 0)
+    .map((entry) => ({status: '?', path: normalizePath(entry)}));
+}
+
+/**
+ * Collects uncommitted, untracked, and optional base-ref-to-HEAD changes under
+ * legacy `tests/` for the given repository directory.
+ */
+export function collectFrozenTestsChanges(
+  rootDir: string,
+  baseRef: string | null = null,
+): TestDirChange[] {
+  const changes: TestDirChange[] = [
+    ...collectGitDiffChanges(rootDir, ['HEAD']),
+    ...collectUntrackedTestsFiles(rootDir),
+  ];
+  if (baseRef !== null) {
+    changes.push(...collectGitDiffChanges(rootDir, [baseRef, 'HEAD']));
+  }
+  return changes;
 }
 
 function main(): void {
-  const rootDir = process.cwd();
-  const manifestPath = path.join(rootDir, LEGACY_TESTS_MANIFEST_PATH);
-  const argv = process.argv.slice(2);
-  const trackedFiles = listTrackedFiles(rootDir);
-  const manifest = readManifestFile(manifestPath);
-
-  if (argv.includes('--tighten')) {
-    const result = tightenLegacyTestsManifest(trackedFiles, manifest);
-    writeManifestFile(manifestPath, result.manifest);
-    console.log(
-      `Tightened ${LEGACY_TESTS_MANIFEST_PATH}: kept ${result.manifest.centralTests.length}, removed ${result.removed.length}.`,
-    );
-    return;
-  }
-
-  const errors = evaluateTestPlacement(trackedFiles, manifest);
-  const baseRef = parseBaseRefArg(argv);
-  if (baseRef !== null) {
-    const baseManifest = readBaseManifestIfPresent(rootDir, baseRef);
-    if (baseManifest === null) {
-      console.log(
-        `Note: ${LEGACY_TESTS_MANIFEST_PATH} is absent at ${baseRef}; skipping base-ref ratchet comparison.`,
-      );
-    } else {
-      errors.push(...compareLegacyTestsAgainstBase(baseManifest, manifest));
-    }
-  }
-
+  const baseRef = parseBaseRefArg(process.argv.slice(2));
+  const errors = evaluateFrozenTestsChanges(
+    collectFrozenTestsChanges(process.cwd(), baseRef),
+  );
   if (errors.length > 0) {
     for (const err of errors) {
       console.error(`::error::${err}`);
@@ -221,9 +177,8 @@ function main(): void {
     process.exitCode = 1;
     return;
   }
-
   console.log(
-    `Test placement OK: ${manifest.centralTests.length} legacy centralized test(s) tracked in ${LEGACY_TESTS_MANIFEST_PATH}.`,
+    'Test placement OK: no additions or disallowed modifications under legacy tests/.',
   );
 }
 

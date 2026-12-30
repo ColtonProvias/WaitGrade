@@ -39,7 +39,7 @@ jobs:
       - name: Run web lint, format & typecheck
         run: npm run verify -- --only lint-web
 
-      - name: Block file-size cap and legacy test ratchet regressions vs base branch
+      - name: Block file-size cap regressions and legacy tests/ edits vs base branch
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -56,14 +56,14 @@ jobs:
         with:
           version: '0.17.8'
           args: 'check'
-          src: 'tests scripts'
+          src: 'e2e scripts'
 
       - name: Run Python format check (Ruff)
         uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
         with:
           version: '0.17.8'
           args: 'format --check'
-          src: 'tests scripts'
+          src: 'e2e scripts'
 
       - name: Check Rust dependency licenses (cargo-deny)
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
@@ -441,8 +441,26 @@ jobs:
         with:
           install-capnp: 'false'
 
+      - name: Check whether incremental coverage is needed
+        if: github.event_name == 'pull_request'
+        id: coverage_gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          npm run ci:check-coverage -- --base-ref FETCH_HEAD --check-needed
+
       - name: Run Vitest unit, CUE, WASM, sync & shard suites
+        if: github.event_name != 'pull_request' || steps.coverage_gate.outputs.coverage_needed != 'true'
         run: npm run verify -- --only unit
+
+      - name: Run Vitest unit suites with coverage
+        if: github.event_name == 'pull_request' && steps.coverage_gate.outputs.coverage_needed == 'true'
+        run: npm run test:coverage
+
+      - name: Check incremental TypeScript coverage (>= 80% min, 90% target)
+        if: github.event_name == 'pull_request' && steps.coverage_gate.outputs.coverage_needed == 'true'
+        run: npm run ci:check-coverage -- --base-ref FETCH_HEAD
 
   e2e:
     name: Chromium E2E Verification

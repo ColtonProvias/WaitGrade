@@ -87,6 +87,8 @@ function isAvgWaitAllowed(relPath: string): boolean {
   return (
     AVG_WAIT_ALLOWLIST.has(norm) ||
     norm.startsWith('tests/') ||
+    norm.startsWith('e2e/') ||
+    norm.startsWith('testing/') ||
     /\.(?:test|spec)\.(?:ts|tsx)$/.test(norm)
   );
 }

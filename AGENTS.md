@@ -160,22 +160,30 @@ authoritative sources, and verification workflow for contributors and agents.
 
 ## Testing, fixtures & visual/E2E
 
-- **Test placement & ratchet:**
-  - Unit tests (including component screendiff tests) must live next to and be
-    named similarly to the file under test (`foo.ts` → `foo.test.ts`,
-    `Foo.tsx` → `Foo.test.tsx`; under `src/pages/`, prefix with `_` or extract
-    testable logic into `src/http/` or `src/data/` so Astro does not expose test
-    files as routes).
+- **Test placement & frozen `tests/`:**
+  - Unit tests (including component screendiff tests) live next to and are named
+    similarly to the file under test (`foo.ts` → `foo.test.ts`, `Foo.tsx` →
+    `Foo.test.tsx`; under `src/pages/`, prefix with `_` or extract testable
+    logic into `src/http/` or `src/data/` so Astro does not expose test files as
+    routes).
   - Integration tests (including full-page screendiff tests) may live in the
     same directory as the files under test.
-  - E2E and functional tests may be colocated centrally under `tests/e2e/` or
-    `tests/functional/` (and `tests/a11y.spec.ts`) and should cover real user
-    journeys rather than acting as site-wide change detectors.
-  - Existing centralized unit tests under `tests/` are frozen in
-    `legacy-central-tests.json` and enforced by `npm run lint:test-placement`
-    (`--base-ref FETCH_HEAD` in PR CI blocks new centralized unit tests and
-    allowlist additions; run `npm run lint:test-placement:tighten` after
-    migrating legacy tests out of `tests/`).
+  - E2E and functional tests live under `e2e/` (`e2e/verify_site.py`,
+    `e2e/a11y.spec.ts`) and should cover real user journeys rather than acting
+    as site-wide change detectors.
+  - Shared test helpers and fixtures live under `testing/`.
+  - Legacy `tests/` is frozen (`npm run lint:test-placement`, enforced with
+    `--base-ref FETCH_HEAD` in PR CI): adding or modifying files under `tests/`
+    is a violation (only deleting/moving files out of `tests/`, or updating
+    existing `tests/visual/__snapshots__/*.png` baselines, is allowed). When a
+    legacy test in `tests/` breaks or needs edits, move it next to the file
+    under test (or `testing/` for helpers).
+- **Incremental TypeScript coverage:** Run `npm run test:coverage` to generate
+  `coverage/lcov.info` and `npm run ci:check-coverage -- --base-ref FETCH_HEAD`
+  to check changed `src/` and `scripts/` TS/TSX lines (`>= 80%` minimum enforced
+  in PR CI, `90%` target warning). PRs touching no `src/` or `scripts/` TS/TSX
+  source files (such as pure `infra/` or `config/` updates) skip V8 coverage
+  automatically.
 - **Worker module mocks:** Vitest tests importing modules that load
   `cloudflare:workers` (`src/data/edge-resource-io.ts`,
   `src/pages/api/v1/health.ts`) need
@@ -183,7 +191,7 @@ authoritative sources, and verification workflow for contributors and agents.
   bindings they use).
 - **Synthetic fixtures & `public/data/v1/`:** `npm run verify -- --only
   fixture` requires a prebuilt `gtfs-compiler` binary. `build-check` and
-  `tests/e2e/verify_site.py` validate compiled `public/data/v1/` (not
+  `e2e/verify_site.py` validate compiled `public/data/v1/` (not
   `tests/visual/fixtures.ts`); for offline or synthetic runs, use
   `npm run build:fixtures` with `WAITGRADE_SNAPSHOT_MODE=synthetic`. Clean
   gitignored synthetic `public/data/v1/` before re-running full Vitest; note
@@ -204,8 +212,8 @@ authoritative sources, and verification workflow for contributors and agents.
   for TS/TSX/MJS/Astro (ESLint `max-lines`), Python, Shell, CSS, and
   schema/logic CUE (`config/*.cue`, `config/schema/*.cue`); `700` lines max for
   Rust production code (`*.rs`, excluding `#[cfg(test)]`). Test files and
-  fixtures (`tests/`, `crates/*/tests/`, `tools/*/tests/`, `*_tests.rs`, and
-  colocated `*.test.*` / `*.spec.*` files) are exempt.
+  fixtures (`tests/`, `e2e/`, `testing/`, `crates/*/tests/`, `tools/*/tests/`,
+  `*_tests.rs`, and colocated `*.test.*` / `*.spec.*` files) are exempt.
 - Existing large files are capped at their recorded lengths in
   `file-size-caps.json` (no growth allowed). PR CI enforces
   `npm run lint:sizes -- --base-ref FETCH_HEAD`, blocking both cap increases and
