@@ -411,17 +411,23 @@ function tripServesAgency(
   return true;
 }
 
+/** Resolved trip snapshot paired with the canonical lowercase feed ID for an OD lookup. */
+export interface RawOdResolution {
+  readonly trip: TripSnapshot;
+  readonly resolvedFeedId: string;
+}
+
 /**
- * Resolves an agency-scoped stop ID or CUE alias OD pair to a `TripSnapshot` using
- * Cap'n Proto schedule shards + WASM. Prefers precompiled/index-resolved trips when
- * the station pair serves `agency`, falling back to direct single-feed WASM raw OD lookup.
+ * Resolves an agency-scoped stop ID or CUE alias OD pair to a `RawOdResolution`
+ * using Cap'n Proto schedule shards + WASM. Prefers precompiled/index-resolved trips
+ * when the station pair serves `agency`, falling back to direct single-feed WASM raw OD lookup.
  */
 export async function resolveOrEvaluateRawOdEdge(
   request: Request,
   agency: string,
   origRaw: string,
   destRaw: string,
-): Promise<TripSnapshot | null> {
+): Promise<RawOdResolution | null> {
   const rawAgencyLow = agency.trim().toLowerCase();
   if (!isValidSlug(rawAgencyLow)) {
     return null;
@@ -446,7 +452,7 @@ export async function resolveOrEvaluateRawOdEdge(
       bySlug.destSlug,
     );
     if (tripServesAgency(bySlug, agencyLow, origSt, destSt)) {
-      return bySlug;
+      return {trip: bySlug, resolvedFeedId: agencyLow};
     }
   }
 
@@ -459,11 +465,12 @@ export async function resolveOrEvaluateRawOdEdge(
     return null;
   }
   try {
-    return evaluator.evaluateRawOd({
+    const evaluated = evaluator.evaluateRawOd({
       feedId: agencyLow,
       origRaw: decodedOrig,
       destRaw: decodedDest,
     });
+    return evaluated ? {trip: evaluated, resolvedFeedId: agencyLow} : null;
   } catch (err) {
     logEdgeEvent('wasm_raw_od_error', {
       agency: agencyLow,

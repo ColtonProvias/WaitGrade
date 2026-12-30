@@ -36,12 +36,14 @@ export const GET: APIRoute = async ({request, params, url}) => {
     dest: rawDest,
     service: explicitService,
   } = parsed;
-  const trip = await resolveOrEvaluateRawOdEdge(
+  const resolved = await resolveOrEvaluateRawOdEdge(
     request,
     agency,
     rawOrigin,
     rawDest,
   );
+  const trip = resolved?.trip ?? null;
+  const resolvedFeedId = resolved?.resolvedFeedId ?? agency;
   const originSlug = trip?.originSlug ?? rawOrigin;
   const destSlug = trip?.destSlug ?? rawDest;
   if (!trip) {
@@ -73,7 +75,7 @@ export const GET: APIRoute = async ({request, params, url}) => {
     }
   }
 
-  const service = explicitService || agency;
+  const service = explicitService || resolvedFeedId;
   const selected = pickTierFromTrip(trip, service) ?? trip.combined;
   const epoch = await resolveEdgeSnapshotEpoch(request);
   const etagSeed = buildLazySnapshotEtagSeed({
@@ -81,10 +83,10 @@ export const GET: APIRoute = async ({request, params, url}) => {
     epoch,
     ids: [trip.originSlug, trip.destSlug],
     dates: trip.dates,
-    variant: `${agency}:${selected.slug}`,
+    variant: `${resolvedFeedId}:${selected.slug}`,
   });
   logEdgeEvent('api_od_alias', {
-    agency,
+    agency: resolvedFeedId,
     originSlug,
     destSlug,
     selected: selected.slug,
@@ -95,8 +97,8 @@ export const GET: APIRoute = async ({request, params, url}) => {
       ...trip,
       resolvedFromAlias: {
         agency,
-        origin: params.origin,
-        destination: params.dest,
+        origin: rawOrigin,
+        destination: rawDest,
       },
       selectedService: selected.slug,
       selectedTier: selected,

@@ -969,6 +969,234 @@ describe('Edge API & SVG badge 404/503 status & caching semantics', () => {
     }
   });
 
+  it('resolves agency-UUIDv4 /api/v1/od/ and /badge/od/ to the agency tier instead of trip.combined', async () => {
+    const odApi =
+      await import('../src/pages/api/v1/od/[agency]/[origin]/[dest].js');
+    const odBadge =
+      await import('../src/pages/badge/od/[agency]/[origin]/[dest].svg.js');
+    const prevIdx = storageState.index;
+    const prevEntityIndex = storageState.entityIndex;
+    const bartAgencyId = '0000000001001000000000001b';
+
+    const mkDay = (hEff: number, grade: 'A' | 'D', count: number) => ({
+      countRaw: count,
+      countActive: count,
+      tFastMin: 20,
+      wMin: 1050,
+      mMin: 390,
+      hEff,
+      sumSqMin2: null,
+      grade,
+      displayGrade: grade,
+      is247: false,
+      maxRawGapMin: 60,
+      excisedWindow: [0, 300] as [number, number],
+      minDurMin: 20,
+      medianDurMin: 22,
+      directKept: count,
+      transferKept: 0,
+      overtakenDropped: 0,
+      durCapDropped: 0,
+      departuresMod1440: [420, 480],
+    });
+    const combinedSummary = {
+      weekdayGrade: 'A' as const,
+      weekdayHEff: 8,
+      weekendGrade: 'A' as const,
+      weekendHEff: 10,
+      directWeekdayGrade: 'A' as const,
+      directWeekdayHEff: 8,
+      directWeekendGrade: 'A' as const,
+      directWeekendHEff: 10,
+      is247Weekday: false,
+      is247Weekend: false,
+      condenseDaily: true,
+    };
+    const bartSummary = {
+      weekdayGrade: 'D' as const,
+      weekdayHEff: 25,
+      weekendGrade: 'D' as const,
+      weekendHEff: 30,
+      directWeekdayGrade: 'D' as const,
+      directWeekdayHEff: 25,
+      directWeekendGrade: 'D' as const,
+      directWeekendHEff: 30,
+      is247Weekday: false,
+      is247Weekend: false,
+      condenseDaily: true,
+    };
+    const multiTierTrip: TripSnapshot = {
+      originCode: 'USBRL-CTB',
+      originSlug: CTB_ID,
+      originName: 'Burlingame',
+      destCode: 'USSJC-SNV',
+      destSlug: SNV_ID,
+      destName: 'Sunnyvale',
+      distanceKm: 34.5,
+      distanceSource: '1.2x_haversine',
+      tier: 'Regional',
+      operators: ['BART', 'Caltrain'],
+      feedIds: ['bart', 'caltrain'],
+      modes: ['RAIL'],
+      fastestDurMin: 20,
+      medianDurMin: 22,
+      combined: {
+        slug: 'combined',
+        name: 'Best route',
+        tagline: 'Combined',
+        summary: combinedSummary,
+        weekday: mkDay(8, 'A', 60),
+        saturday: mkDay(10, 'A', 40),
+        sunday: mkDay(10, 'A', 40),
+      },
+      tiers: [
+        {
+          slug: 'bart',
+          name: 'BART',
+          tagline: 'BART only',
+          summary: bartSummary,
+          weekday: mkDay(25, 'D', 24),
+          saturday: mkDay(30, 'D', 18),
+          sunday: mkDay(30, 'D', 18),
+        },
+        {
+          slug: 'caltrain',
+          name: 'Caltrain',
+          tagline: 'Caltrain only',
+          summary: combinedSummary,
+          weekday: mkDay(8, 'A', 36),
+          saturday: mkDay(10, 'A', 22),
+          sunday: mkDay(10, 'A', 22),
+        },
+      ],
+      directOnlySummary: combinedSummary,
+      dates: {
+        weekday: '2026-12-09',
+        saturday: '2026-12-12',
+        sunday: '2026-12-13',
+      },
+      source: 'GTFS',
+      sourceKind: 'gtfs',
+    };
+
+    const spy = await installLazyWasmMock();
+    try {
+      storageState.entityIndex = {
+        schemaVersion: 1,
+        agencies: {
+          [bartAgencyId]: {feedId: 'bart', aliases: ['bart']},
+        },
+        agencyAliases: {bart: bartAgencyId},
+        lines: {},
+        lineAliases: {},
+        locations: {},
+        locationAliases: {},
+      };
+      storageState.index = {
+        generatedAt: '2026-12-09T00:00:00Z',
+        specVersion: '0.4',
+        stations: [
+          {
+            code: 'USBRL-CTB',
+            slug: CTB_ID,
+            name: 'Burlingame',
+            city: 'Burlingame, CA',
+            citySlug: 'burlingame-ca',
+            location: 'Burlingame, CA',
+            services: ['BART', 'Caltrain'],
+            feeds: ['bart', 'caltrain'],
+            feedStops: {bart: 'EMBR', caltrain: 'burlingame'},
+            modes: ['RAIL'],
+            destinationCount: 20,
+            weekdayTrips: 90,
+            isFeatured: true,
+            aliases: ['burlingame'],
+            sourceKind: 'gtfs',
+          },
+          {
+            code: 'USSJC-SNV',
+            slug: SNV_ID,
+            name: 'Sunnyvale',
+            city: 'Sunnyvale, CA',
+            citySlug: 'sunnyvale-ca',
+            location: 'Sunnyvale, CA',
+            services: ['BART', 'Caltrain'],
+            feeds: ['bart', 'caltrain'],
+            feedStops: {bart: 'DALY', caltrain: 'sunnyvale'},
+            modes: ['RAIL'],
+            destinationCount: 20,
+            weekdayTrips: 90,
+            isFeatured: true,
+            aliases: ['sunnyvale'],
+            sourceKind: 'gtfs',
+          },
+        ],
+        featuredTrips: [],
+      };
+      storageState.bytesMap.set(
+        'feeds/bart.schedule.capnp.bin',
+        new Uint8Array([1]),
+      );
+      storageState.bytesMap.set(
+        'feeds/caltrain.schedule.capnp.bin',
+        new Uint8Array([1]),
+      );
+      mockWasmState.trip = multiTierTrip;
+
+      const apiReq = new Request(
+        `https://waitgrade.org/api/v1/od/${bartAgencyId}/%20burlingame%20/%20sunnyvale%20`,
+      );
+      const apiRes = await odApi.GET({
+        request: apiReq,
+        params: {
+          agency: bartAgencyId,
+          origin: '%20burlingame%20',
+          dest: '%20sunnyvale%20',
+        },
+        url: new URL(apiReq.url),
+      } as never);
+      expect(apiRes.status).toBe(200);
+      const apiBody = (await apiRes.json()) as {
+        selectedService: string;
+        selectedTier: {slug: string; summary: {weekdayGrade: string}};
+        resolvedFromAlias: {
+          agency: string;
+          origin: string;
+          destination: string;
+        };
+      };
+      expect(apiBody.selectedService).toBe('bart');
+      expect(apiBody.selectedTier.summary.weekdayGrade).toBe('D');
+      expect(apiBody.resolvedFromAlias).toEqual({
+        agency: bartAgencyId,
+        origin: 'burlingame',
+        destination: 'sunnyvale',
+      });
+
+      const badgeReq = new Request(
+        `https://waitgrade.org/badge/od/${bartAgencyId}/burlingame/sunnyvale.svg`,
+      );
+      const badgeRes = await odBadge.GET({
+        request: badgeReq,
+        params: {
+          agency: bartAgencyId,
+          origin: 'burlingame',
+          dest: 'sunnyvale',
+        },
+        url: new URL(badgeReq.url),
+      } as never);
+      expect(badgeRes.status).toBe(200);
+      const badgeSvg = await badgeRes.text();
+      expect(badgeSvg).toContain('>D<');
+      expect(badgeSvg).not.toContain('>A<');
+    } finally {
+      spy.mockRestore();
+      mockWasmState.trip = null;
+      storageState.index = prevIdx;
+      storageState.entityIndex = prevEntityIndex;
+    }
+  });
+
   it('serves /api/v1/agencies with merged live health and keeps /api/v1/sources backwards-compatible', async () => {
     const agenciesApi = await import('../src/pages/api/v1/agencies.js');
     const sourcesApi = await import('../src/pages/api/v1/sources.js');
