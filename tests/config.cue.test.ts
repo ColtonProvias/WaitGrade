@@ -102,25 +102,33 @@ describe('CUE configuration validation & deterministic export', () => {
       expect(cfg.regionMeta[a.region]).toBeDefined();
       expect(a.websiteUrl).toMatch(/^https?:\/\//);
       expect(a.agencyUrl).toMatch(/^https?:\/\//);
-      if (a.publicCommentUrl !== undefined) {
-        expect(a.publicCommentUrl).toMatch(
-          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
-        );
-      }
-      if (a.publicCommentLabel !== undefined) {
-        expect(a.publicCommentLabel.trim().length).toBeGreaterThan(0);
-        expect(a.publicCommentUrl).toBeDefined();
-      }
-      if (a.riderAdvocacyUrl !== undefined) {
-        expect(a.riderAdvocacyUrl).toMatch(
-          /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
-        );
-        expect(a.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
-      }
-      if (a.riderAdvocacyLabel !== undefined) {
-        expect(a.riderAdvocacyLabel.trim().length).toBeGreaterThan(0);
-        expect(a.riderAdvocacyUrl).toBeDefined();
-      }
+    }
+    for (const a of agencies.filter(
+      (item) => item.publicCommentUrl !== undefined,
+    )) {
+      expect(a.publicCommentUrl).toMatch(
+        /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
+      );
+    }
+    for (const a of agencies.filter(
+      (item) => item.publicCommentLabel !== undefined,
+    )) {
+      expect(a.publicCommentLabel?.trim().length ?? 0).toBeGreaterThan(0);
+      expect(a.publicCommentUrl).toBeDefined();
+    }
+    for (const a of agencies.filter(
+      (item) => item.riderAdvocacyUrl !== undefined,
+    )) {
+      expect(a.riderAdvocacyUrl).toMatch(
+        /^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/,
+      );
+      expect(a.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
+    }
+    for (const a of agencies.filter(
+      (item) => item.riderAdvocacyLabel !== undefined,
+    )) {
+      expect(a.riderAdvocacyLabel?.trim().length ?? 0).toBeGreaterThan(0);
+      expect(a.riderAdvocacyUrl).toBeDefined();
     }
 
     for (const f of cfg.feeds) {
@@ -142,12 +150,12 @@ describe('CUE configuration validation & deterministic export', () => {
       expect(f.license.url).toMatch(/^https?:\/\//);
       expect(f.attributionText.trim().length).toBeGreaterThan(0);
       expect(f.feedKind).toMatch(/^gtfs-static-(regular|supplemented)$/);
-      if (f.websiteUrl !== undefined) {
-        expect(f.websiteUrl).toMatch(/^https?:\/\//);
-      }
       expect(f.coverage.includedSummary.trim().length).toBeGreaterThan(0);
       expect(f.coverage.excludedSummary.trim().length).toBeGreaterThan(0);
       expect(typeof f.coverage.excludesLocalBus).toBe('boolean');
+    }
+    for (const f of cfg.feeds.filter((item) => item.websiteUrl !== undefined)) {
+      expect(f.websiteUrl).toMatch(/^https?:\/\//);
     }
 
     const multiFeedGroups = Object.fromEntries(

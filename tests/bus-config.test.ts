@@ -79,7 +79,6 @@ function runCueVetNegative(
 describe('frequent bus CUE configuration and validation', () => {
   it('enables frequentBuses with valid invariants on the exact 38 multimodal feeds', () => {
     const cfg = loadExportedConfig(REPO_ROOT);
-    const enabledSet = new Set<string>(ENABLED_MULTIMODAL_FEEDS);
     const enabledFeeds = cfg.feeds.filter(
       (f) => f.frequentBuses?.enabled === true,
     );
@@ -88,26 +87,37 @@ describe('frequent bus CUE configuration and validation', () => {
       [...ENABLED_MULTIMODAL_FEEDS].sort(),
     );
     expect(cfg.feeds).toHaveLength(75);
-
-    for (const feed of cfg.feeds) {
-      if (enabledSet.has(feed.id)) {
-        const fb = feed.frequentBuses;
-        expect(fb?.enabled).toBe(true);
-        expect(fb?.minWeekdayTripsPerDir).toBeGreaterThanOrEqual(1);
-        expect(fb?.maxDaytimeHeadwayMin).toBeGreaterThan(0);
-        expect(fb?.maxDaytimeHeadwayMin).toBeLessThanOrEqual(30);
-        expect(fb?.daytimeStartMin).toBe(420);
-        expect(fb?.daytimeEndMin).toBe(1140);
-        expect(fb?.oppositeSidePairMaxMeters).toBe(75);
-        expect(feed.coverage.excludesLocalBus).toBe(false);
-        expect(feed.coverage.includedSummary.toLowerCase()).toContain('bus');
-      } else {
-        expect(feed.frequentBuses?.enabled ?? false).toBe(false);
-        expect(feed.coverage.excludesLocalBus).toBe(true);
-      }
+    for (const feed of enabledFeeds) {
+      const fb = feed.frequentBuses;
+      expect(fb?.enabled).toBe(true);
+      expect(fb?.minWeekdayTripsPerDir).toBeGreaterThanOrEqual(1);
+      expect(fb?.maxDaytimeHeadwayMin).toBeGreaterThan(0);
+      expect(fb?.maxDaytimeHeadwayMin).toBeLessThanOrEqual(30);
+      expect(fb?.daytimeStartMin).toBe(420);
+      expect(fb?.daytimeEndMin).toBe(1140);
+      expect(fb?.oppositeSidePairMaxMeters).toBe(75);
+      expect(feed.coverage.excludesLocalBus).toBe(false);
+      expect(feed.coverage.includedSummary.toLowerCase()).toContain('bus');
     }
+  }, 15_000);
+
+  it('keeps frequentBuses disabled and excludesLocalBus true on non-multimodal feeds', () => {
+    const cfg = loadExportedConfig(REPO_ROOT);
+    const enabledSet = new Set<string>(ENABLED_MULTIMODAL_FEEDS);
+    const disabledFeeds = cfg.feeds.filter((f) => !enabledSet.has(f.id));
+
+    expect(disabledFeeds).toHaveLength(37);
+    for (const feed of disabledFeeds) {
+      expect(feed.frequentBuses?.enabled ?? false).toBe(false);
+      expect(feed.coverage.excludesLocalBus).toBe(true);
+    }
+  }, 15_000);
+
+  it('excludes only cable car route type 5 on Muni', () => {
+    const cfg = loadExportedConfig(REPO_ROOT);
 
     const muni = cfg.feeds.find((f) => f.id === 'muni');
+
     expect(muni?.excludeRouteTypes).toEqual(['5']);
   }, 15_000);
 
