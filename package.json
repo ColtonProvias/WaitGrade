@@ -52,7 +52,7 @@
     "ci:prod-changes": "tsx scripts/check-prod-code-changes.ts",
     "lint:ts": "eslint .",
     "lint:css": "stylelint \"src/**/*.css\"",
-    "lint:md": "markdownlint-cli2 \"README.md\" \"docs/**/*.md\"",
+    "lint:md": "markdownlint-cli2 \"AGENTS.md\" \"README.md\" \"docs/**/*.md\"",
     "lint:py": "ruff check tests scripts && ruff format --check tests scripts",
     "lint:rs": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "lint:sizes": "tsx scripts/check-file-size-limits.ts",

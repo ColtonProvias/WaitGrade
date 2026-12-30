@@ -3,7 +3,7 @@
  * @fileoverview Behavior tests for the BadgePlayground island.
  */
 
-import {cleanup, render, screen} from '@testing-library/preact';
+import {cleanup, render, screen, within} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it} from 'vitest';
 import {BadgePlayground} from '../src/islands/BadgePlayground.js';
@@ -22,12 +22,8 @@ function caption(): string {
   return screen.getByText(/underline = 24\/7 service/).textContent ?? '';
 }
 
-function sizeOption(value: string): Element {
-  const option = select('SIZE').querySelector(`option[value="${value}"]`);
-  if (!option) {
-    throw new Error(`no ${value} size option`);
-  }
-  return option;
+function sizeOption(name: RegExp): HTMLElement {
+  return within(select('SIZE')).getByRole('option', {name});
 }
 
 describe('BadgePlayground', () => {
@@ -43,66 +39,131 @@ describe('BadgePlayground', () => {
     expect(caption()).toBe('Weekday B | Weekend C · underline = 24/7 service');
   });
 
-  it('adds a star for 24/7 service, except when a day has no service', async () => {
+  it('adds a star for 24/7 weekday service', async () => {
+    const user = userEvent.setup();
+    render(<BadgePlayground />);
+    const [weekday247] = screen.getAllByRole('checkbox', {
+      name: '24/7 service (underline)',
+    });
+
+    await user.click(weekday247);
+
+    expect(badgeParams().get('wd')).toBe('B★');
+  });
+
+  it('drops the star and disables 24/7 for a day without service', async () => {
     const user = userEvent.setup();
     render(<BadgePlayground />);
     const [weekday247] = screen.getAllByRole('checkbox', {
       name: '24/7 service (underline)',
     });
     await user.click(weekday247);
-    expect(badgeParams().get('wd')).toBe('B★');
 
     await user.selectOptions(select('WEEKDAY'), '—');
+
     expect(badgeParams().get('wd')).toBe('—');
     expect(weekday247.hasAttribute('disabled')).toBe(true);
   });
 
-  it('condenses only when both days match and have service, enabling width then', async () => {
+  it('starts with width alignment disabled', () => {
+    render(<BadgePlayground />);
+
+    expect(select('WIDTH ALIGNMENT').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('condenses matching days and enables width alignment', async () => {
     const user = userEvent.setup();
     render(<BadgePlayground />);
-    expect(select('WIDTH ALIGNMENT').hasAttribute('disabled')).toBe(true);
 
     await user.selectOptions(select('WEEKEND'), 'B');
+
     expect(caption()).toBe('Condensed Daily B · underline = 24/7 service');
     expect(select('WIDTH ALIGNMENT').hasAttribute('disabled')).toBe(false);
+  });
 
+  it('does not condense two days without service', async () => {
+    const user = userEvent.setup();
+    render(<BadgePlayground />);
+    await user.selectOptions(select('WEEKEND'), 'B');
     await user.selectOptions(select('WEEKDAY'), '—');
+
     await user.selectOptions(select('WEEKEND'), '—');
+
     expect(caption()).toBe(
       'Weekday No service | Weekend No service · underline = 24/7 service',
     );
     expect(select('WIDTH ALIGNMENT').hasAttribute('disabled')).toBe(true);
   });
 
-  it('limits sizes to what each lockup supports', async () => {
+  it('disables the Hero size for the default lockup', () => {
+    render(<BadgePlayground />);
+
+    expect(sizeOption(/^Hero/).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('uses the chosen size', async () => {
     const user = userEvent.setup();
     render(<BadgePlayground />);
-    expect(sizeOption('hero').hasAttribute('disabled')).toBe(true);
+
     await user.selectOptions(select('SIZE'), 'micro');
+
     expect(badgeParams().get('size')).toBe('micro');
+  });
 
-    // Bottom Bar has no micro size, so it falls back to compact.
+  it('falls back from micro to compact for the Bottom Bar lockup', async () => {
+    const user = userEvent.setup();
+    render(<BadgePlayground />);
+    await user.selectOptions(select('SIZE'), 'micro');
+
     await user.selectOptions(select('LOCKUP PLACEMENT'), 'bottom');
-    expect(badgeParams().get('size')).toBe('compact');
-    expect(sizeOption('micro').hasAttribute('disabled')).toBe(true);
-    expect(sizeOption('hero').hasAttribute('disabled')).toBe(false);
-    await user.selectOptions(select('SIZE'), 'hero');
-    expect(badgeParams().get('size')).toBe('hero');
 
-    // Hero is Bottom Bar only, so Stack + Right falls back to standard.
+    // Bottom Bar has no micro size.
+    expect(badgeParams().get('size')).toBe('compact');
+    expect(sizeOption(/^Micro/).hasAttribute('disabled')).toBe(true);
+    expect(sizeOption(/^Hero/).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('uses the Hero size with the Bottom Bar lockup', async () => {
+    const user = userEvent.setup();
+    render(<BadgePlayground />);
+    await user.selectOptions(select('LOCKUP PLACEMENT'), 'bottom');
+
+    await user.selectOptions(select('SIZE'), 'hero');
+
+    expect(badgeParams().get('size')).toBe('hero');
+  });
+
+  it('falls back from Hero to standard for the Stack + Right lockup', async () => {
+    const user = userEvent.setup();
+    render(<BadgePlayground />);
+    await user.selectOptions(select('LOCKUP PLACEMENT'), 'bottom');
+    await user.selectOptions(select('SIZE'), 'hero');
+
     await user.selectOptions(select('LOCKUP PLACEMENT'), 'stack_right');
+
+    // Hero is Bottom Bar only.
     expect(badgeParams().get('size')).toBe('standard');
   });
 
-  it('sets the surface from the selected swatch', async () => {
+  it('sets the dark surface from its swatch', async () => {
+    const user = userEvent.setup();
+    render(<BadgePlayground />);
+    const dark = screen.getByRole('button', {name: /Dark Civic Slate/});
+
+    await user.click(dark);
+
+    expect(dark.getAttribute('aria-pressed')).toBe('true');
+    expect(badgeParams().get('surface')).toBe('dark');
+  });
+
+  it('switches back to the light surface from the amber swatch', async () => {
     const user = userEvent.setup();
     render(<BadgePlayground />);
     const dark = screen.getByRole('button', {name: /Dark Civic Slate/});
     await user.click(dark);
-    expect(dark.getAttribute('aria-pressed')).toBe('true');
-    expect(badgeParams().get('surface')).toBe('dark');
 
     await user.click(screen.getByRole('button', {name: /Safety Amber/}));
+
     expect(dark.getAttribute('aria-pressed')).toBe('false');
     expect(badgeParams().get('surface')).toBe('light');
   });

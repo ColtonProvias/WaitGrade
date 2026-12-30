@@ -51,23 +51,22 @@ function renderLookup(props: Partial<TripLookupProps> = {}) {
   );
 }
 
+/** Records the URL a submit assigns to window.location.href, instead of navigating. */
+function recordNavigation() {
+  return vi.spyOn(window.location, 'href', 'set').mockImplementation(() => {});
+}
+
 function field(name: 'From station' | 'To station'): HTMLElement {
   return screen.getByRole('combobox', {name});
 }
 
 describe('TripLookup', () => {
-  // Submitting assigns window.location.href; record it instead of navigating.
-  let navigate: ReturnType<typeof vi.spyOn>;
-
   beforeEach(() => {
     vi.mocked(loadClientSiteIndex).mockResolvedValue(makeClientIndex());
-    navigate = vi
-      .spyOn(window.location, 'href', 'set')
-      .mockImplementation(() => {});
   });
   afterEach(() => {
     cleanup();
-    navigate.mockRestore();
+    vi.restoreAllMocks();
     vi.mocked(loadClientSiteIndex).mockReset();
   });
 
@@ -104,6 +103,7 @@ describe('TripLookup', () => {
   });
 
   it('goes to the trip page for a valid pair', async () => {
+    const navigate = recordNavigation();
     const user = userEvent.setup();
     renderLookup({initialOrigin: 'ussfo-embr', initialDest: 'ussfo-daly'});
 
@@ -115,6 +115,7 @@ describe('TripLookup', () => {
   it('rejects the same station as origin and destination', async () => {
     // A guard for preset stations: choosing the destination's station as the
     // origin clears the destination instead (see the next test).
+    const navigate = recordNavigation();
     const user = userEvent.setup();
     renderLookup({initialOrigin: 'ussfo-embr', initialDest: 'ussfo-embr'});
 
@@ -143,6 +144,7 @@ describe('TripLookup', () => {
   });
 
   it('asks for a matching origin when none matches', async () => {
+    const navigate = recordNavigation();
     const user = userEvent.setup();
     renderLookup();
     await user.type(field('From station'), 'zzzz');
@@ -159,6 +161,7 @@ describe('TripLookup', () => {
   });
 
   it('asks for a destination in the compact form', async () => {
+    const navigate = recordNavigation();
     const user = userEvent.setup();
     renderLookup({variant: 'compact', initialOrigin: 'ussfo-embr'});
 
@@ -185,6 +188,7 @@ describe('TripLookup', () => {
   });
 
   it('opens a station from the Station or place tab', async () => {
+    const navigate = recordNavigation();
     const user = userEvent.setup();
     renderLookup();
     await user.click(screen.getByRole('tab', {name: 'Station or place'}));
