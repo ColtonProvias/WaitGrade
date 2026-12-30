@@ -88,4 +88,121 @@ describe('Linear headway scale track (ADR 0014)', () => {
     expect(html.toLowerCase()).not.toContain('#7c3aed');
     expect(html.toLowerCase()).not.toContain('#9333ea');
   });
+
+  interface ParsedCallout {
+    pillX: number;
+    pillW: number;
+    triLeftX: number;
+    triRightX: number;
+    triTipX: number;
+  }
+
+  function parseCallouts(svg: string): ParsedCallout[] {
+    const groups = svg.match(/<g>.*?<\/g>/g) ?? [];
+    return groups.map((group) => {
+      const rectMatch = group.match(
+        /<rect x="([^"]+)" y="[^"]+" width="([^"]+)" height="17"/,
+      );
+      const polyMatch = group.match(
+        /<polygon points="([^,]+),[^ ]+ ([^,]+),[^ ]+ ([^,]+),[^"]+"/,
+      );
+      if (!rectMatch || !polyMatch) {
+        throw new Error(`Unexpected callout SVG markup: ${group}`);
+      }
+      return {
+        pillX: Number(rectMatch[1]),
+        pillW: Number(rectMatch[2]),
+        triLeftX: Number(polyMatch[1]),
+        triRightX: Number(polyMatch[2]),
+        triTipX: Number(polyMatch[3]),
+      };
+    });
+  }
+
+  function expectBoundedAttachedCallouts(
+    callouts: ParsedCallout[],
+    width: number,
+  ): void {
+    expect(callouts).toHaveLength(2);
+    const [left, right] = [...callouts].sort((a, b) => a.pillX - b.pillX);
+    expect(left.pillX + left.pillW + 6).toBeLessThanOrEqual(right.pillX);
+    for (const callout of [left, right]) {
+      expect(callout.pillX).toBeGreaterThanOrEqual(10);
+      expect(callout.pillX + callout.pillW).toBeLessThanOrEqual(width - 10);
+      expect(callout.triLeftX).toBeGreaterThanOrEqual(callout.pillX + 2 - 0.01);
+      expect(callout.triRightX).toBeLessThanOrEqual(
+        callout.pillX + callout.pillW - 2 + 0.01,
+      );
+    }
+  }
+
+  it('separates colliding right-edge Long-Distance callouts and keeps pointers attached', () => {
+    const width = 420;
+    const clampedSvg = renderHeadwayScaleSvg({
+      tier: 'Long-Distance',
+      weekdayHEff: 720,
+      weekendHEff: 720,
+      width,
+    });
+    const staggeredSvg = renderHeadwayScaleSvg({
+      tier: 'Long-Distance',
+      weekdayHEff: 220,
+      weekendHEff: 720,
+      width,
+    });
+
+    expect(clampedSvg).not.toContain('NaN');
+    expect(staggeredSvg).not.toContain('NaN');
+    expectBoundedAttachedCallouts(parseCallouts(clampedSvg), width);
+    expectBoundedAttachedCallouts(parseCallouts(staggeredSvg), width);
+  });
+
+  it('separates colliding left-edge Urban callouts and keeps pointers attached', () => {
+    const width = 420;
+    const svg = renderHeadwayScaleSvg({
+      tier: 'Urban',
+      weekdayHEff: 1,
+      weekendHEff: 1,
+      width,
+    });
+
+    expect(svg).not.toContain('NaN');
+    expectBoundedAttachedCallouts(parseCallouts(svg), width);
+  });
+
+  it('keeps right-edge callouts bounded and pointers attached at narrow 280px width', () => {
+    const width = 280;
+    const svg = renderHeadwayScaleSvg({
+      tier: 'Long-Distance',
+      weekdayHEff: 720,
+      weekendHEff: 720,
+      width,
+    });
+
+    expect(svg).not.toContain('NaN');
+    expectBoundedAttachedCallouts(parseCallouts(svg), width);
+  });
+
+  it('keeps triangle tips anchored to anchorX for non-colliding mid-track callouts', () => {
+    const width = 420;
+    const padL = 10;
+    const plotW = width - 20;
+    const maxMin = HEADWAY_SCALE_SPECS['Inter-City'].maxMin;
+    const weekdayHEff = 30;
+    const weekendHEff = 90;
+    const expectedWeekdayX = padL + (weekdayHEff / maxMin) * plotW;
+    const expectedWeekendX = padL + (weekendHEff / maxMin) * plotW;
+
+    const svg = renderHeadwayScaleSvg({
+      tier: 'Inter-City',
+      weekdayHEff,
+      weekendHEff,
+      width,
+    });
+    const callouts = parseCallouts(svg);
+
+    expectBoundedAttachedCallouts(callouts, width);
+    expect(callouts[0].triTipX).toBeCloseTo(expectedWeekdayX, 2);
+    expect(callouts[1].triTipX).toBeCloseTo(expectedWeekendX, 2);
+  });
 });

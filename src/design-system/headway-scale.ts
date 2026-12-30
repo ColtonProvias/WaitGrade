@@ -146,10 +146,7 @@ function buildCallouts(
     if (overlap > 0) {
       const half = overlap / 2;
       left.pillX = Math.max(padL, left.pillX - half);
-      right.pillX = Math.min(
-        maxRight - right.pillW,
-        left.pillX + left.pillW + minGap,
-      );
+      right.pillX = left.pillX + left.pillW + minGap;
       if (right.pillX + right.pillW > maxRight) {
         right.pillX = maxRight - right.pillW;
         left.pillX = Math.max(padL, right.pillX - minGap - left.pillW);
@@ -263,7 +260,10 @@ function renderScaleSvgInternal(
   const calloutsSvg = callouts
     .map((c) => {
       const t = gradeZoneColors(c.grade, palette, useThemeVars);
-      const triX = Math.max(padL + 4, Math.min(padL + plotW - 4, c.anchorX));
+      const triX = Math.max(
+        c.pillX + 6,
+        Math.min(c.pillX + c.pillW - 6, c.anchorX),
+      );
       const triTopY = pillY + pillH;
       const triBotY = barY;
       return (
