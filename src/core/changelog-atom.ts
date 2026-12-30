@@ -54,11 +54,13 @@ function formatCorridorEntry(
       ? ` Effective spacing Δ ${formatDeltaMinutes(c.deltaHEff)} (${c.driverDay}).`
       : '';
   const triggerNote =
-    c.trigger === 'config-update'
-      ? ' Trigger: WaitGrade configuration update.'
-      : c.trigger === 'compiler-update'
-        ? ' Trigger: WaitGrade compiler update.'
-        : ' Trigger: upstream GTFS refresh.';
+    c.trigger === 'spec-update'
+      ? ' Trigger: WaitGrade grading method update.'
+      : c.trigger === 'config-update'
+        ? ' Trigger: WaitGrade feed config update.'
+        : c.trigger === 'compiler-update'
+          ? ' Trigger: WaitGrade data processing update.'
+          : ' Trigger: upstream GTFS refresh.';
   return {
     id: `tag:waitgrade.org,${c.date}:${c.id}`,
     title,

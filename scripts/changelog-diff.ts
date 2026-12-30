@@ -34,7 +34,10 @@ import type {
 } from '../src/core/types.js';
 import {loadChangelogSnapshots} from './changelog-snapshot-loader.js';
 import {selectStationTierEvalPair} from './changelog-station-eval.js';
+import {detectChangelogTrigger} from './changelog-trigger.js';
 import type {FeedStateFile} from './feed-state.js';
+
+export {detectChangelogTrigger};
 
 /** Maximum Tier 1–2 corridor events stored per UTC calendar day bucket. */
 export const MAX_CORRIDOR_CHANGES_PER_DAY = 80;
@@ -58,24 +61,6 @@ export const WINDOW_DAYS = 7;
 export const HIGHLIGHT_WINDOW_DAYS = 30;
 
 const MS_PER_DAY = 86_400_000;
-
-/** Inputs consumed by {@link detectChangelogTrigger}. */
-export interface DetectTriggerInput {
-  explicitTrigger?: ChangelogTrigger;
-  feedIds?: readonly string[];
-  prevFeedState?: FeedStateFile;
-  nextFeedState?: FeedStateFile;
-  prevFeedDates?: Readonly<
-    Record<string, {weekday: string; saturday: string; sunday: string}>
-  >;
-  nextFeedDates?: Readonly<
-    Record<string, {weekday: string; saturday: string; sunday: string}>
-  >;
-  prevConfigSha256?: string;
-  nextConfigSha256?: string;
-  prevGitSha?: string;
-  gitSha?: string;
-}
 
 /** Pure diff inputs comparing a previous live snapshot tree to a newly staged tree. */
 export interface ChangelogDiffInput {
@@ -239,91 +224,6 @@ export function ensureBaselineChangelog(
   });
   atomicWriteJson(changelogPath, baseline);
   return baseline;
-}
-
-/**
- * Attributes an observed snapshot change to upstream GTFS updates, WaitGrade config edits,
- * or WaitGrade compiler/scoring changes using checksum and git revision comparisons.
- */
-export function detectChangelogTrigger(
-  input: DetectTriggerInput,
-): ChangelogTrigger {
-  if (input.explicitTrigger) {
-    return input.explicitTrigger;
-  }
-
-  const rawFeeds = input.feedIds ?? [];
-  const targetFeeds = rawFeeds.filter((f) => f !== 'curated');
-  const prevFeeds = input.prevFeedState?.feeds ?? {};
-  const nextFeeds = input.nextFeedState?.feeds ?? {};
-  const globalConfigChanged = Boolean(
-    input.prevConfigSha256 &&
-    input.nextConfigSha256 &&
-    input.prevConfigSha256 !== input.nextConfigSha256,
-  );
-  const compilerChanged = Boolean(
-    input.prevGitSha && input.gitSha && input.prevGitSha !== input.gitSha,
-  );
-
-  if (rawFeeds.length > 0 && targetFeeds.length === 0) {
-    if (globalConfigChanged) {
-      return 'config-update';
-    }
-    if (compilerChanged) {
-      return 'compiler-update';
-    }
-    return 'config-update';
-  }
-
-  const candidateFeeds =
-    targetFeeds.length > 0
-      ? targetFeeds
-      : Array.from(
-          new Set([...Object.keys(prevFeeds), ...Object.keys(nextFeeds)]),
-        );
-
-  let anyFeedUpstreamChanged = false;
-  let anyFeedConfigChanged = false;
-
-  for (const fid of candidateFeeds) {
-    const p = prevFeeds[fid];
-    const n = nextFeeds[fid];
-    if (p?.zipSha256 && n?.zipSha256 && p.zipSha256 !== n.zipSha256) {
-      anyFeedUpstreamChanged = true;
-    }
-    const pd = input.prevFeedDates?.[fid];
-    const nd = input.nextFeedDates?.[fid];
-    if (
-      pd &&
-      nd &&
-      (pd.weekday !== nd.weekday ||
-        pd.saturday !== nd.saturday ||
-        pd.sunday !== nd.sunday)
-    ) {
-      anyFeedUpstreamChanged = true;
-    }
-    if (
-      p?.configSha256 &&
-      n?.configSha256 &&
-      p.configSha256 !== n.configSha256
-    ) {
-      anyFeedConfigChanged = true;
-    }
-  }
-
-  if (anyFeedConfigChanged) {
-    return 'config-update';
-  }
-  if (anyFeedUpstreamChanged) {
-    return 'gtfs-refresh';
-  }
-  if (globalConfigChanged) {
-    return 'config-update';
-  }
-  if (compilerChanged) {
-    return 'compiler-update';
-  }
-  return 'gtfs-refresh';
 }
 
 function computeTripDriverDay(
@@ -976,10 +876,11 @@ export function computeChangelogDiff(
   const nextConfigSha256 =
     input.nextConfigSha256 ?? input.nextFeedState?.configSha256;
 
-  const inferTrigger = (feedIds?: readonly string[]) =>
+  const inferTrigger = (feedIds?: readonly string[], region?: RegionId) =>
     detectChangelogTrigger({
       explicitTrigger: input.trigger,
       feedIds,
+      region,
       prevFeedState: input.prevFeedState,
       nextFeedState: input.nextFeedState,
       prevFeedDates,
@@ -1012,7 +913,7 @@ export function computeChangelogDiff(
       featuredTripRegions.get(tripKey) ??
       nextLookup.byCode.get(nextTrip.originCode.trim().toUpperCase())?.region ??
       nextLookup.bySlug.get(nextTrip.originSlug)?.region;
-    const trigger = inferTrigger(feedIds);
+    const trigger = inferTrigger(feedIds, region);
 
     const periods: Array<{
       period: 'wd' | 'we';
@@ -1122,7 +1023,7 @@ export function computeChangelogDiff(
     const modes: ModeCode[] =
       idxEntry?.modes ?? nextHub.services.map((s) => s.mode);
     const region = idxEntry?.region;
-    const trigger = inferTrigger(feedIds);
+    const trigger = inferTrigger(feedIds, region);
     const prefFeed = nextEval.operatorSlug ?? prevEval.operatorSlug;
 
     const periods: Array<{
@@ -1223,7 +1124,7 @@ export function computeChangelogDiff(
 
   for (const [fid, meta] of Object.entries(prevMeta)) {
     if (!Object.prototype.hasOwnProperty.call(nextMeta, fid)) {
-      const trigger = inferTrigger([fid]);
+      const trigger = inferTrigger([fid], meta.region);
       newCoverage.push({
         id: `agency-removed:${fid}`,
         tier: 3,
@@ -1257,7 +1158,7 @@ export function computeChangelogDiff(
         nextMeta[fid]?.region,
         prevRoutes,
         nextRoutes,
-        inferTrigger([fid]),
+        inferTrigger([fid], nextMeta[fid]?.region),
         todayUtc,
       );
       if (lineEvents.length > 0) {

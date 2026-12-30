@@ -21,6 +21,8 @@ export interface FeedStateEntry {
 export interface FeedStateFile {
   specVersion: '0.4' | '0.3' | '0.2' | '0.1';
   configSha256?: string;
+  compilerSha256?: string;
+  regionConfigSha256?: Record<string, string>;
   gitSha?: string;
   feeds: Record<string, FeedStateEntry>;
 }
@@ -148,11 +150,28 @@ export function parseFeedStateJson(raw: string): FeedStateFile {
     parsed.specVersion === '0.4'
       ? parsed.specVersion
       : SPEC_VERSION;
+  const regionConfigSha256: Record<string, string> = {};
+  if (
+    parsed.regionConfigSha256 &&
+    typeof parsed.regionConfigSha256 === 'object' &&
+    !Array.isArray(parsed.regionConfigSha256)
+  ) {
+    for (const key of Object.keys(parsed.regionConfigSha256).sort()) {
+      const value = parsed.regionConfigSha256[key];
+      if (typeof value === 'string' && value) {
+        regionConfigSha256[key] = value;
+      }
+    }
+  }
   return {
     specVersion,
     ...(typeof parsed.configSha256 === 'string' && parsed.configSha256
       ? {configSha256: parsed.configSha256}
       : {}),
+    ...(typeof parsed.compilerSha256 === 'string' && parsed.compilerSha256
+      ? {compilerSha256: parsed.compilerSha256}
+      : {}),
+    ...(Object.keys(regionConfigSha256).length > 0 ? {regionConfigSha256} : {}),
     ...(typeof parsed.gitSha === 'string' && parsed.gitSha
       ? {gitSha: parsed.gitSha}
       : {}),
@@ -169,9 +188,22 @@ export function serializeFeedStateJson(state: FeedStateFile): string {
   for (const key of Object.keys(state.feeds).sort()) {
     sortedFeeds[key] = state.feeds[key];
   }
+  const sortedRegions: Record<string, string> = {};
+  if (state.regionConfigSha256) {
+    for (const key of Object.keys(state.regionConfigSha256).sort()) {
+      const value = state.regionConfigSha256[key];
+      if (value) {
+        sortedRegions[key] = value;
+      }
+    }
+  }
   const canonical: FeedStateFile = {
     specVersion: SPEC_VERSION,
     ...(state.configSha256 ? {configSha256: state.configSha256} : {}),
+    ...(state.compilerSha256 ? {compilerSha256: state.compilerSha256} : {}),
+    ...(Object.keys(sortedRegions).length > 0
+      ? {regionConfigSha256: sortedRegions}
+      : {}),
     ...(state.gitSha ? {gitSha: state.gitSha} : {}),
     feeds: sortedFeeds,
   };

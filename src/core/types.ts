@@ -307,9 +307,9 @@ export interface FeedRouteSummary {
 /** Map of feed IDs to active route summaries stored at `v1/feed-routes.json`. */
 export type FeedRoutesMap = Record<string, FeedRouteSummary[]>;
 
-/** Root cause classification distinguishing upstream GTFS schedule edits from WaitGrade changes. */
+/** Root cause classification distinguishing upstream GTFS edits from WaitGrade changes. */
 export type ChangelogTrigger =
-  'gtfs-refresh' | 'config-update' | 'compiler-update';
+  'gtfs-refresh' | 'config-update' | 'compiler-update' | 'spec-update';
 
 /** Directional badge polarity surfaced on changelog badges and cross-site pills. */
 export type ChangeDirection = 'up' | 'down' | 'changed';

@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {
   createReadStream,
   existsSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -11,7 +12,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {join} from 'node:path';
-import type {FeedDataConfig} from '../src/core/config-types.js';
+import type {
+  FeedDataConfig,
+  LoadedDataConfig,
+} from '../src/core/config-types.js';
 import {SPEC_VERSION} from '../src/core/constants.js';
 import type {SiteIndex} from '../src/core/types.js';
 import {
@@ -92,6 +96,105 @@ export function computeFeedConfigSha256(
     stopCities: feed.stopCities,
   };
   return sha256Hex(JSON.stringify(canonicalizeForHash(relevant)));
+}
+
+const COMPILER_SOURCE_DIRS = [
+  'crates/waitgrade-core/src',
+  'crates/waitgrade-wasm/src',
+  'tools/gtfs-compiler/src',
+  'schemas',
+] as const;
+
+function collectSortedRelativeFiles(
+  rootDir: string,
+  relPrefix: string,
+  out: string[],
+): void {
+  const fullDir = join(rootDir, relPrefix);
+  if (!existsSync(fullDir)) {
+    return;
+  }
+  for (const entry of readdirSync(fullDir, {withFileTypes: true})) {
+    const relPath = `${relPrefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      collectSortedRelativeFiles(rootDir, relPath, out);
+    } else if (
+      entry.isFile() &&
+      !entry.name.endsWith('_tests.rs') &&
+      !entry.name.endsWith('_test.sh')
+    ) {
+      out.push(relPath);
+    }
+  }
+}
+
+/**
+ * Computes a deterministic SHA-256 digest of WaitGrade compiler, core grading,
+ * WASM evaluator, and Cap'n Proto schema source files so unrelated repo commits
+ * do not trigger `compiler-update` attributions.
+ */
+export function computeCompilerSourceSha256(repoRoot = REPO_ROOT): string {
+  const relFiles: string[] = [];
+  for (const relDir of COMPILER_SOURCE_DIRS) {
+    collectSortedRelativeFiles(repoRoot, relDir, relFiles);
+  }
+  relFiles.sort();
+  const hash = createHash('sha256');
+  for (const relPath of relFiles) {
+    hash.update(`${relPath}\0`);
+    hash.update(readFileSync(join(repoRoot, relPath)));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+/**
+ * Computes a deterministic per-region SHA-256 digest covering each region's
+ * crosswalk/override/trip config and the transfer overrides touching its feeds,
+ * preventing unrelated metro edits from attributing changes across other regions.
+ */
+export function computeRegionConfigSha256Map(cfg: {
+  feeds: ReadonlyArray<Pick<FeedDataConfig, 'id' | 'region'>>;
+  regions: LoadedDataConfig['regions'];
+  transfers?: LoadedDataConfig['transfers'];
+}): Record<string, string> {
+  const feedToRegion = new Map<string, string>();
+  for (const feed of cfg.feeds) {
+    feedToRegion.set(feed.id, feed.region);
+  }
+  const transfersByRegion = new Map<
+    string,
+    NonNullable<LoadedDataConfig['transfers']>
+  >();
+  for (const tr of cfg.transfers ?? []) {
+    const touched = new Set<string>();
+    const fromReg = feedToRegion.get(tr.fromFeed);
+    const toReg = feedToRegion.get(tr.toFeed);
+    if (fromReg) {
+      touched.add(fromReg);
+    }
+    if (toReg) {
+      touched.add(toReg);
+    }
+    for (const reg of touched) {
+      const list = transfersByRegion.get(reg) ?? [];
+      list.push(tr);
+      transfersByRegion.set(reg, list);
+    }
+  }
+  const out: Record<string, string> = {};
+  const sortedRegions = [...cfg.regions].sort((a, b) =>
+    a.region.localeCompare(b.region),
+  );
+  for (const reg of sortedRegions) {
+    const transfers = (transfersByRegion.get(reg.region) ?? [])
+      .map((t) => canonicalizeForHash(t))
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    out[reg.region] = sha256Hex(
+      JSON.stringify(canonicalizeForHash({region: reg, transfers})),
+    );
+  }
+  return out;
 }
 
 /** Computes a streaming SHA-256 hex digest of a file without buffering it in RAM. */
@@ -365,4 +468,30 @@ export function buildFailedFeedStateEntry(
     delete next.quarantineReason;
   }
   return next;
+}
+
+/**
+ * Builds the next persisted `FeedStateFile` with global feed config, compiler
+ * source, and per-region config SHA-256 digests plus sorted per-feed entries.
+ */
+export function buildNextFeedStateFile(
+  cfg: {
+    feeds: ReadonlyArray<Pick<FeedDataConfig, 'id' | 'region'>>;
+    regions: LoadedDataConfig['regions'];
+    transfers?: LoadedDataConfig['transfers'];
+  },
+  feeds: Record<string, FeedStateEntry>,
+  repoRoot = REPO_ROOT,
+): FeedStateFile {
+  const gitSha = resolveGitSha();
+  return {
+    specVersion: SPEC_VERSION,
+    configSha256: sha256Hex(
+      JSON.stringify(canonicalizeForHash({feeds: cfg.feeds})),
+    ),
+    compilerSha256: computeCompilerSourceSha256(repoRoot),
+    regionConfigSha256: computeRegionConfigSha256Map(cfg),
+    ...(gitSha ? {gitSha} : {}),
+    feeds: sortFeedStateMap(feeds),
+  };
 }

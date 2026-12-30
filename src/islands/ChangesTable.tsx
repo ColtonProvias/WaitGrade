@@ -25,14 +25,16 @@ export interface ChangeTableRow {
   readonly citation: string;
 }
 
-/** Appends a plain-language trigger label for grading-method or engine updates. */
+/** Appends a plain-language trigger label for WaitGrade-driven updates. */
 export function withTriggerLabel(base: string, trigger?: string): string {
   const lbl =
-    trigger === 'config-update'
+    trigger === 'spec-update'
       ? 'Grading method update'
-      : trigger === 'compiler-update'
-        ? 'Grading engine update'
-        : null;
+      : trigger === 'config-update'
+        ? 'Feed config update'
+        : trigger === 'compiler-update'
+          ? 'Data processing update'
+          : null;
   return lbl ? `${base} · ${lbl}` : base;
 }
 

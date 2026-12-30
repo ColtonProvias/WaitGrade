@@ -328,4 +328,25 @@ describe('renderChangelogAtomXml output safety', () => {
     expect(xml).toContain('<link href="https://waitgrade.org/agencies"/>');
     expect(xml).not.toContain('/agencies#');
   });
+
+  it('renders accurate trigger notes for spec, config, compiler, and GTFS corridor events', () => {
+    const xml = renderChangelogAtomXml(
+      changelog([
+        day({
+          corridorChanges: [
+            corridor({id: 'c-spec', trigger: 'spec-update'}),
+            corridor({id: 'c-cfg', trigger: 'config-update'}),
+            corridor({id: 'c-comp', trigger: 'compiler-update'}),
+            corridor({id: 'c-gtfs', trigger: 'gtfs-refresh'}),
+          ],
+        }),
+      ]),
+      'https://waitgrade.org',
+    );
+
+    expect(xml).toContain('Trigger: WaitGrade grading method update.');
+    expect(xml).toContain('Trigger: WaitGrade feed config update.');
+    expect(xml).toContain('Trigger: WaitGrade data processing update.');
+    expect(xml).toContain('Trigger: upstream GTFS refresh.');
+  });
 });

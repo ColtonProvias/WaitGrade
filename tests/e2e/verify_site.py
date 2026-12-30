@@ -2202,7 +2202,7 @@ def verify_changes_page(
 
     body_text = mock_page.inner_text("main")
     assert "Embarcadero" in body_text and "12th St Oakland" in body_text
-    assert "Grading method update" in body_text
+    assert "Feed config update" in body_text
     assert "Suppressed" not in body_text
     assert mock_page.locator("details.changes-refreshes-drawer").count() == 0
 
