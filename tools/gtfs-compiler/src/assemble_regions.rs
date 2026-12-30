@@ -49,6 +49,23 @@ pub(crate) fn assign_feed_stop(
     }
 }
 
+/// Coalesces an auto-indexed stop into an existing station sharing its canonical UUID.
+/// Pre-compiled `--from-shards` inputs can still emit separate stop IDs that map to the same
+/// UUID (e.g. when a multi-stop crosswalk moves to feed-level `stopMerges`).
+pub(crate) fn coalesce_auto_station(
+    entry: &mut RegistryEntry,
+    cfg: &FeedDataConfig,
+    stop_id: &str,
+    feed_stop_to_slug: &mut HashMap<String, String>,
+) {
+    entry.services.insert(cfg.name.clone());
+    entry.modes.insert(cfg.mode);
+    assign_feed_stop(entry, &cfg.id, &[stop_id.to_string()], feed_stop_to_slug);
+    if let Some(stops) = entry.feed_stops.get_mut(&cfg.id) {
+        stops.sort();
+    }
+}
+
 /// Crosswalk entry whose `city` was omitted and must be resolved via spatial city assignment.
 pub(crate) struct PendingCrosswalkCity {
     pub(crate) entry_idx: usize,
