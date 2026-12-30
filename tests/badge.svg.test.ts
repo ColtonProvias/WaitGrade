@@ -256,4 +256,146 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(owlSvg).toContain('5 departures from 05:05 to 01:10');
     expect(owlSvg).not.toContain('>00:00</text>');
   });
+
+  it('sizes micro full-label horizontal SVG cells to 60px with text and tiles strictly in bounds', () => {
+    const svg = renderBadgeSvg({
+      wd: 'A',
+      we: 'B',
+      size: 'micro',
+      lockup: 'right',
+      labelMode: 'full',
+    });
+
+    assertValidSvg(svg);
+    expect(svg).toContain('width="142"');
+    expect(svg).toContain('height="24"');
+    expect(svg).toContain('<line x1="60" y1="0" x2="60" y2="24"');
+    const labelXs = [
+      ...svg.matchAll(/<text x="([0-9.]+)"[^>]*>(Weekday|Weekend) /g),
+    ].map((m) => Number(m[1]));
+    const tileRects = [
+      ...svg.matchAll(
+        /<rect x="([0-9.]+)" y="[0-9.]+" width="18" height="18"/g,
+      ),
+    ].map((m) => ({x: Number(m[1]), right: Number(m[1]) + 18}));
+    expect(labelXs.length).toBe(2);
+    expect(labelXs[0]).toBeGreaterThan(0);
+    expect(labelXs[0]).toBeLessThan(60);
+    expect(labelXs[1]).toBeGreaterThan(60);
+    expect(labelXs[1]).toBeLessThan(120);
+    expect(tileRects.length).toBe(2);
+    expect(tileRects[0].x).toBeGreaterThan(0);
+    expect(tileRects[0].right).toBeLessThan(60);
+    expect(tileRects[1].x).toBeGreaterThan(60);
+    expect(tileRects[1].right).toBeLessThan(120);
+  });
+
+  it('sizes compact full-label horizontal SVG cells to 70px with text and tiles strictly in bounds', () => {
+    const svg = renderBadgeSvg({
+      wd: 'A',
+      we: 'B',
+      size: 'compact',
+      lockup: 'right',
+      labelMode: 'full',
+    });
+
+    assertValidSvg(svg);
+    expect(svg).toContain('width="166"');
+    expect(svg).toContain('height="28"');
+    expect(svg).toContain('<line x1="70" y1="0" x2="70" y2="28"');
+    const labelXs = [
+      ...svg.matchAll(/<text x="([0-9.]+)"[^>]*>(Weekday|Weekend) /g),
+    ].map((m) => Number(m[1]));
+    const tileRects = [
+      ...svg.matchAll(
+        /<rect x="([0-9.]+)" y="[0-9.]+" width="20" height="20"/g,
+      ),
+    ].map((m) => ({x: Number(m[1]), right: Number(m[1]) + 20}));
+    expect(labelXs.length).toBe(2);
+    expect(labelXs[0]).toBeGreaterThan(0);
+    expect(labelXs[0]).toBeLessThan(70);
+    expect(labelXs[1]).toBeGreaterThan(70);
+    expect(labelXs[1]).toBeLessThan(140);
+    expect(tileRects.length).toBe(2);
+    expect(tileRects[0].x).toBeGreaterThan(0);
+    expect(tileRects[0].right).toBeLessThan(70);
+    expect(tileRects[1].x).toBeGreaterThan(70);
+    expect(tileRects[1].right).toBeLessThan(140);
+  });
+
+  it('handles full-label lockup=none and condensed fixed vs slim widths', () => {
+    const microNone = renderBadgeSvg({
+      wd: 'A',
+      we: 'B',
+      size: 'micro',
+      lockup: 'none',
+      labelMode: 'full',
+    });
+    const compactNone = renderBadgeSvg({
+      wd: 'A',
+      we: 'B',
+      size: 'compact',
+      lockup: 'none',
+      labelMode: 'full',
+    });
+    const microFixed = renderBadgeSvg({
+      wd: 'A',
+      we: 'A',
+      size: 'micro',
+      lockup: 'right',
+      labelMode: 'full',
+      width: 'fixed',
+    });
+    const compactFixed = renderBadgeSvg({
+      wd: 'A',
+      we: 'A',
+      size: 'compact',
+      lockup: 'right',
+      labelMode: 'full',
+      width: 'fixed',
+    });
+    const microSlim = renderBadgeSvg({
+      wd: 'A',
+      we: 'A',
+      size: 'micro',
+      lockup: 'right',
+      labelMode: 'full',
+      width: 'slim',
+    });
+    const compactSlim = renderBadgeSvg({
+      wd: 'A',
+      we: 'A',
+      size: 'compact',
+      lockup: 'right',
+      labelMode: 'full',
+      width: 'slim',
+    });
+
+    assertValidSvg(microNone);
+    assertValidSvg(compactNone);
+    assertValidSvg(microFixed);
+    assertValidSvg(compactFixed);
+    assertValidSvg(microSlim);
+    assertValidSvg(compactSlim);
+    expect(microNone).toContain('width="120"');
+    expect(compactNone).toContain('width="140"');
+    expect(microFixed).toContain('width="142"');
+    expect(compactFixed).toContain('width="166"');
+    expect(microSlim).toContain('width="76"');
+    expect(compactSlim).toContain('width="92"');
+  });
+
+  it('condenses renderBadgeHtml to Daily by default and splits when condense is false', () => {
+    const htmlDefault = renderBadgeHtml({wd: 'B', we: 'B'});
+    const svgDefault = renderBadgeSvg({wd: 'B', we: 'B', labelMode: 'full'});
+    const htmlSplit = renderBadgeHtml({wd: 'B', we: 'B', condense: false});
+
+    expect(htmlDefault).toContain('Daily');
+    expect(htmlDefault).not.toContain('Weekday');
+    expect(htmlDefault).not.toContain('Weekend');
+    expect(svgDefault).toContain('Daily');
+    expect(htmlSplit).toContain('Weekday');
+    expect(htmlSplit).toContain('Weekend');
+    expect(htmlSplit).not.toContain('Daily');
+  });
 });

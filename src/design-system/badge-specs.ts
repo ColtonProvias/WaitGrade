@@ -19,6 +19,7 @@ export interface BadgeOptions {
   size?: BadgeSize;
   lockup?: BadgeLockup;
   surface?: BadgeSurface;
+  /** Whether to condense equal WD and WE grades into Daily (defaults to `true` in `renderBadgeHtml` and `renderBadgeSvg`). */
   condense?: boolean;
   width?: BadgeWidthMode;
   labelMode?: BadgeLabelMode;
@@ -123,6 +124,7 @@ export const HORIZONTAL_SPECS = {
     padX: 4,
     gap: 3,
     svgWCell: 40,
+    svgWFullCell: 60,
     wLogo: 22,
     gsz: 14,
     pFs: 6.5,
@@ -135,6 +137,7 @@ export const HORIZONTAL_SPECS = {
     padX: 6,
     gap: 4,
     svgWCell: 48,
+    svgWFullCell: 70,
     wLogo: 26,
     gsz: 16,
     pFs: 7.5,
@@ -147,6 +150,7 @@ export const HORIZONTAL_SPECS = {
     padX: 8,
     gap: 5,
     svgWCell: 78,
+    svgWFullCell: 78,
     wLogo: 32,
     gsz: 20,
     pFs: 8,

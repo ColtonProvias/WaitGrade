@@ -277,11 +277,12 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
       : HORIZONTAL_SPECS.compact;
   const hasLogo = lockup === 'right' && spec.wLogo > 0;
   const effLogoW = hasLogo ? spec.wLogo : 0;
+  const cellW = labelMode === 'full' ? spec.svgWFullCell : spec.svgWCell;
   const wMain = isCondensed
     ? fixedWidth
-      ? spec.svgWCell * 2
+      ? cellW * 2
       : spec.svgSlimCondW
-    : spec.svgWCell * 2;
+    : cellW * 2;
   const totalW = wMain + effLogoW;
 
   const mainSvg = isCondensed
@@ -300,11 +301,11 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         hatchId,
       })
     : `<rect x="0" y="0" width="${wMain}" height="${spec.h}" fill="${frameBg}"/>` +
-      `<line x1="${spec.svgWCell}" y1="0" x2="${spec.svgWCell}" y2="${spec.h}" stroke="${divider}" stroke-width="1"/>` +
+      `<line x1="${cellW}" y1="0" x2="${cellW}" y2="${spec.h}" stroke="${divider}" stroke-width="1"/>` +
       renderInlineRow({
         x: 0,
         y: 0,
-        w: spec.svgWCell,
+        w: cellW,
         h: spec.h,
         label: lbl.wd,
         grade: wdG,
@@ -315,9 +316,9 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         hatchId,
       }) +
       renderInlineRow({
-        x: spec.svgWCell,
+        x: cellW,
         y: 0,
-        w: spec.svgWCell,
+        w: cellW,
         h: spec.h,
         label: lbl.we,
         grade: weG,
