@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -11,6 +12,7 @@ import {join, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 import type {FeedStateEntry} from '../scripts/feed-state.js';
 import {
+  buildCompileFeedArgs,
   buildFailedFeedStateEntry,
   buildUnchangedFeedStateEntry,
   extractQuarantineReason,
@@ -47,6 +49,97 @@ function writeStoredZip(
   execFileSync('python3', ['-c', py, targetPath, JSON.stringify(entries)], {
     stdio: 'pipe',
   });
+}
+
+function writeQuarantineFixture(tmp: string): {
+  cfgPath: string;
+  goodZip: string;
+  expiredZip: string;
+  liveShard: string;
+  registryBin: string;
+} {
+  const cfgPath = join(tmp, 'config.json');
+  const goodZip = join(tmp, 'good.zip');
+  const expiredZip = join(tmp, 'expired.zip');
+  const liveShard = join(tmp, 'demo.schedule.capnp.bin');
+  const registryBin = join(tmp, 'registry.capnp.bin');
+
+  writeFileSync(
+    cfgPath,
+    JSON.stringify({
+      targetDate: '2026-12-09',
+      agencies: [
+        {
+          id: 'demo',
+          name: 'Demo Transit',
+          region: 'bay-area',
+          websiteUrl: 'https://example.org',
+          agencyUrl: 'https://example.org',
+        },
+      ],
+      feeds: [
+        {
+          id: 'demo',
+          agency: 'demo',
+          file: 'good.zip',
+          name: 'Demo Transit',
+          mode: 'RAIL',
+          region: 'bay-area',
+          defaultCity: 'Metro',
+          tzOffsetMin: -480,
+          railOnly: false,
+          autoIndexRail: true,
+          defaultAllowTransfers: true,
+          license: {
+            name: 'Open Data',
+            url: 'https://example.org/terms',
+          },
+          attributionText: 'Test fixture.',
+          feedKind: 'gtfs',
+          coverage: {
+            includedSummary: 'All rail',
+            excludedSummary: 'None',
+            excludesLocalBus: false,
+          },
+        },
+      ],
+      regionMeta: {},
+      cityLocodeMap: {},
+      regions: [],
+      transfers: [],
+    }),
+  );
+
+  const commonStops =
+    'stop_id,stop_name,stop_lat,stop_lon\nS1,Origin,37.70,-122.40\nS2,End,37.80,-122.40\n';
+  const commonRoutes =
+    'route_id,route_short_name,route_long_name,route_type\nR1,1,Main,2\n';
+  const commonTrips = 'route_id,service_id,trip_id\nR1,WD,T1\n';
+  const commonStopTimes =
+    'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,S1,1\nT1,08:15:00,08:15:00,S2,2\n';
+
+  writeStoredZip(goodZip, [
+    ['stops.txt', commonStops],
+    ['routes.txt', commonRoutes],
+    [
+      'calendar.txt',
+      'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20261201,20270331\n',
+    ],
+    ['trips.txt', commonTrips],
+    ['stop_times.txt', commonStopTimes],
+  ]);
+  writeStoredZip(expiredZip, [
+    ['stops.txt', commonStops],
+    ['routes.txt', commonRoutes],
+    [
+      'calendar.txt',
+      'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20200101,20200229\n',
+    ],
+    ['trips.txt', commonTrips],
+    ['stop_times.txt', commonStopTimes],
+  ]);
+
+  return {cfgPath, goodZip, expiredZip, liveShard, registryBin};
 }
 
 describe('feed quarantine state helpers and compile-feed enforcement', () => {
@@ -140,6 +233,134 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
     expect(recovered.quarantineReason).toBeUndefined();
   });
 
+  it('includes --prior-shard and --strict-quarantine when priorShard is set', () => {
+    // Arrange
+    const opts = {
+      cfgPath: '/tmp/config.json',
+      feedId: 'samtrans',
+      zipPath: '/tmp/samtrans.zip',
+      outCapnp: '/tmp/samtrans.tmp',
+      registryBin: '/tmp/registry.capnp.bin',
+      priorShard: '/tmp/live/samtrans.schedule.capnp.bin',
+    };
+
+    // Act
+    const args = buildCompileFeedArgs(opts);
+
+    // Assert
+    expect(args).toEqual([
+      'compile-feed',
+      '--config',
+      '/tmp/config.json',
+      '--feed-id',
+      'samtrans',
+      '--zip',
+      '/tmp/samtrans.zip',
+      '--out-capnp',
+      '/tmp/samtrans.tmp',
+      '--registry-bin',
+      '/tmp/registry.capnp.bin',
+      '--auto-date',
+      '--prior-shard',
+      '/tmp/live/samtrans.schedule.capnp.bin',
+      '--strict-quarantine',
+    ]);
+  });
+
+  it('omits --prior-shard and --strict-quarantine when priorShard is undefined', () => {
+    // Arrange
+    const opts = {
+      cfgPath: '/tmp/config.json',
+      feedId: 'samtrans',
+      zipPath: '/tmp/samtrans.zip',
+      outCapnp: '/tmp/samtrans.tmp',
+      registryBin: '/tmp/registry.capnp.bin',
+      priorShard: undefined,
+    };
+
+    // Act
+    const args = buildCompileFeedArgs(opts);
+
+    // Assert
+    expect(args).toEqual([
+      'compile-feed',
+      '--config',
+      '/tmp/config.json',
+      '--feed-id',
+      'samtrans',
+      '--zip',
+      '/tmp/samtrans.zip',
+      '--out-capnp',
+      '/tmp/samtrans.tmp',
+      '--registry-bin',
+      '/tmp/registry.capnp.bin',
+      '--auto-date',
+    ]);
+    expect(args).not.toContain('--prior-shard');
+    expect(args).not.toContain('--strict-quarantine');
+  });
+
+  it.skipIf(!PREBUILT_COMPILER)(
+    'bootstraps an expired-calendar feed without priorShard and quarantines it once a prior shard exists',
+    () => {
+      // Arrange
+      const compilerBin = PREBUILT_COMPILER as string;
+      const tmp = mkdtempSync(
+        join(tmpdir(), 'waitgrade-bootstrap-quarantine-'),
+      );
+      try {
+        const {cfgPath, expiredZip, liveShard, registryBin} =
+          writeQuarantineFixture(tmp);
+        const bootstrapArgs = buildCompileFeedArgs({
+          cfgPath,
+          feedId: 'demo',
+          zipPath: expiredZip,
+          outCapnp: liveShard,
+          registryBin,
+          priorShard: undefined,
+        });
+
+        // Act: initial bootstrap without priorShard succeeds
+        execFileSync(compilerBin, bootstrapArgs, {
+          cwd: REPO_ROOT,
+          stdio: 'pipe',
+        });
+        const initialBytes = readFileSync(liveShard);
+
+        // Assert: initial shard is valid and non-empty
+        expect(statSync(liveShard).size).toBeGreaterThan(0);
+
+        // Act: subsequent compile with priorShard quarantines expired calendar
+        const refreshArgs = buildCompileFeedArgs({
+          cfgPath,
+          feedId: 'demo',
+          zipPath: expiredZip,
+          outCapnp: liveShard,
+          registryBin,
+          priorShard: liveShard,
+        });
+        let caught: unknown;
+        try {
+          execFileSync(compilerBin, refreshArgs, {
+            cwd: REPO_ROOT,
+            stdio: 'pipe',
+            encoding: 'utf-8',
+          });
+        } catch (err) {
+          caught = err;
+        }
+
+        // Assert: expired zip is quarantined and prior shard is preserved
+        expect(caught).toBeDefined();
+        expect(extractQuarantineReason(caught)).toContain('calendar expired');
+        expect(readFileSync(liveShard)).toEqual(initialBytes);
+      } finally {
+        rmSync(tmp, {recursive: true, force: true});
+      }
+    },
+    60_000,
+  );
+
   it.skipIf(!PREBUILT_COMPILER)(
     'fails closed in compile-feed on an expired calendar while preserving the prior shard',
     () => {
@@ -148,85 +369,8 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
       }
       const tmp = mkdtempSync(join(tmpdir(), 'waitgrade-quarantine-e2e-'));
       try {
-        const cfgPath = join(tmp, 'config.json');
-        const goodZip = join(tmp, 'good.zip');
-        const expiredZip = join(tmp, 'expired.zip');
-        const liveShard = join(tmp, 'demo.schedule.capnp.bin');
-
-        writeFileSync(
-          cfgPath,
-          JSON.stringify({
-            targetDate: '2026-12-09',
-            agencies: [
-              {
-                id: 'demo',
-                name: 'Demo Transit',
-                region: 'bay-area',
-                websiteUrl: 'https://example.org',
-                agencyUrl: 'https://example.org',
-              },
-            ],
-            feeds: [
-              {
-                id: 'demo',
-                agency: 'demo',
-                file: 'good.zip',
-                name: 'Demo Transit',
-                mode: 'RAIL',
-                region: 'bay-area',
-                defaultCity: 'Metro',
-                tzOffsetMin: -480,
-                railOnly: false,
-                autoIndexRail: true,
-                defaultAllowTransfers: true,
-                license: {
-                  name: 'Open Data',
-                  url: 'https://example.org/terms',
-                },
-                attributionText: 'Test fixture.',
-                feedKind: 'gtfs',
-                coverage: {
-                  includedSummary: 'All rail',
-                  excludedSummary: 'None',
-                  excludesLocalBus: false,
-                },
-              },
-            ],
-            regionMeta: {},
-            cityLocodeMap: {},
-            regions: [],
-            transfers: [],
-          }),
-        );
-
-        const commonStops =
-          'stop_id,stop_name,stop_lat,stop_lon\nS1,Origin,37.70,-122.40\nS2,End,37.80,-122.40\n';
-        const commonRoutes =
-          'route_id,route_short_name,route_long_name,route_type\nR1,1,Main,2\n';
-        const commonTrips = 'route_id,service_id,trip_id\nR1,WD,T1\n';
-        const commonStopTimes =
-          'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,S1,1\nT1,08:15:00,08:15:00,S2,2\n';
-
-        writeStoredZip(goodZip, [
-          ['stops.txt', commonStops],
-          ['routes.txt', commonRoutes],
-          [
-            'calendar.txt',
-            'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20261201,20270331\n',
-          ],
-          ['trips.txt', commonTrips],
-          ['stop_times.txt', commonStopTimes],
-        ]);
-        writeStoredZip(expiredZip, [
-          ['stops.txt', commonStops],
-          ['routes.txt', commonRoutes],
-          [
-            'calendar.txt',
-            'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nWD,1,1,1,1,1,0,0,20200101,20200229\n',
-          ],
-          ['trips.txt', commonTrips],
-          ['stop_times.txt', commonStopTimes],
-        ]);
+        const {cfgPath, goodZip, expiredZip, liveShard} =
+          writeQuarantineFixture(tmp);
 
         const compilerBin = PREBUILT_COMPILER;
         execFileSync(
