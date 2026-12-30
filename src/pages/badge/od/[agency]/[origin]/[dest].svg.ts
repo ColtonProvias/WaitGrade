@@ -43,24 +43,25 @@ export const GET: APIRoute = async ({request, params, url}) => {
     dest: rawDest,
     service: explicitService,
   } = parsed;
-  const trip = await resolveOrEvaluateRawOdEdge(
+  const resolved = await resolveOrEvaluateRawOdEdge(
     request,
     agency,
     rawOrigin,
     rawDest,
   );
-  if (!trip) {
+  if (!resolved) {
     if (!(await hasEdgeSnapshotMeta(request))) {
       return unavailableBadgeResponse(request, url);
     }
     return missingBadgeResponse(request, url);
   }
+  const {trip, resolvedFeedId} = resolved;
 
   if (explicitService && !pickTierFromTrip(trip, explicitService)) {
     return missingBadgeResponse(request, url);
   }
 
-  const service = explicitService || agency;
+  const service = explicitService || resolvedFeedId;
   const tier = pickTierFromTrip(trip, service) ?? trip.combined;
   const svg = renderBadgeSvg({
     wd: tier.summary.weekdayGrade,
@@ -73,11 +74,11 @@ export const GET: APIRoute = async ({request, params, url}) => {
     epoch,
     ids: [trip.originSlug, trip.destSlug],
     dates: trip.dates,
-    variant: `${agency}:${tier.slug}:${url.search}`,
+    variant: `${resolvedFeedId}:${tier.slug}:${url.search}`,
   });
 
   logEdgeEvent('badge_od_alias', {
-    agency,
+    agency: resolvedFeedId,
     originSlug: trip.originSlug,
     destSlug: trip.destSlug,
   });

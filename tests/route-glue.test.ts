@@ -24,6 +24,7 @@ const mockEdge = vi.hoisted(() => ({
 
 vi.mock('../src/data/edge.js', () => mockEdge);
 
+import {GET as apiOdGet} from '../src/pages/api/v1/od/[agency]/[origin]/[dest].js';
 import {GET as badgeOdGet} from '../src/pages/badge/od/[agency]/[origin]/[dest].svg.js';
 import {GET as badgeStationGet} from '../src/pages/badge/station/[stationSlug].svg.js';
 import {GET as badgeTripGet} from '../src/pages/badge/trip/[originSlug]/[destSlug].svg.js';
@@ -209,7 +210,10 @@ describe('/badge/* parameter validation', () => {
 
   it('falls back to agency when /badge/od/ service query param is omitted', async () => {
     const trip = makeTripStub();
-    mockEdge.resolveOrEvaluateRawOdEdge.mockResolvedValueOnce(trip);
+    mockEdge.resolveOrEvaluateRawOdEdge.mockResolvedValueOnce({
+      trip,
+      resolvedFeedId: 'bart',
+    });
     mockEdge.pickTierFromTrip.mockReturnValueOnce(trip.combined);
     const ctx = makeRouteContext(
       'https://waitgrade.org/badge/od/bart/EMBR/DALY.svg',
@@ -224,7 +228,10 @@ describe('/badge/* parameter validation', () => {
 
   it('returns 404 when /badge/od/ specifies an unknown service query param', async () => {
     const trip = makeTripStub();
-    mockEdge.resolveOrEvaluateRawOdEdge.mockResolvedValueOnce(trip);
+    mockEdge.resolveOrEvaluateRawOdEdge.mockResolvedValueOnce({
+      trip,
+      resolvedFeedId: 'bart',
+    });
     mockEdge.pickTierFromTrip.mockReturnValueOnce(null);
     const ctx = makeRouteContext(
       'https://waitgrade.org/badge/od/bart/EMBR/DALY.svg?service=unknown',
@@ -235,5 +242,121 @@ describe('/badge/* parameter validation', () => {
 
     expect(response.status).toBe(404);
     expect(mockEdge.pickTierFromTrip).toHaveBeenCalledWith(trip, 'unknown');
+  });
+
+  it('passes resolvedFeedId instead of raw agency UUID to pickTierFromTrip on /badge/od/', async () => {
+    const agencyUuid = '0000000001001000000000001b';
+    const trip = makeTripStub();
+    mockEdge.resolveOrEvaluateRawOdEdge.mockResolvedValueOnce({
+      trip,
+      resolvedFeedId: 'bart',
+    });
+    mockEdge.pickTierFromTrip.mockReturnValueOnce(trip.combined);
+    const ctx = makeRouteContext(
+      `https://waitgrade.org/badge/od/${agencyUuid}/EMBR/DALY.svg`,
+      {agency: agencyUuid, origin: 'EMBR', dest: 'DALY'},
+    );
+
+    const response = await badgeOdGet(ctx);
+
+    expect(response.status).toBe(200);
+    expect(mockEdge.pickTierFromTrip).toHaveBeenCalledWith(trip, 'bart');
+    expect(mockEdge.logEdgeEvent).toHaveBeenCalledWith('badge_od_alias', {
+      agency: 'bart',
+      originSlug: trip.originSlug,
+      destSlug: trip.destSlug,
+    });
+  });
+
+  it('falls back to resolvedFeedId when /badge/od/ has an empty service query param', async () => {
+    const agencyUuid = '0000000001001000000000001b';
+    const trip = makeTripStub();
+    mockEdge.resolveOrEvaluateRawOdEdge.mockResolvedValueOnce({
+      trip,
+      resolvedFeedId: 'bart',
+    });
+    mockEdge.pickTierFromTrip.mockReturnValueOnce(trip.combined);
+    const ctx = makeRouteContext(
+      `https://waitgrade.org/badge/od/${agencyUuid}/EMBR/DALY.svg?service=`,
+      {agency: agencyUuid, origin: 'EMBR', dest: 'DALY'},
+    );
+
+    const response = await badgeOdGet(ctx);
+
+    expect(response.status).toBe(200);
+    expect(mockEdge.pickTierFromTrip).toHaveBeenCalledWith(trip, 'bart');
+  });
+
+  it('passes resolvedFeedId and echoes normalized alias params on /api/v1/od/', async () => {
+    const agencyUuid = '0000000001001000000000001b';
+    const trip = makeTripStub();
+    mockEdge.resolveOrEvaluateRawOdEdge.mockResolvedValueOnce({
+      trip,
+      resolvedFeedId: 'bart',
+    });
+    mockEdge.pickTierFromTrip.mockReturnValueOnce(trip.combined);
+    const ctx = makeRouteContext(
+      `https://waitgrade.org/api/v1/od/${agencyUuid}/%20EMBR%20/%20DALY%20?service=`,
+      {agency: agencyUuid, origin: '%20EMBR%20', dest: '%20DALY%20'},
+    );
+
+    const response = await apiOdGet(ctx);
+    const body = (await response.json()) as {
+      resolvedFromAlias: {
+        agency: string;
+        origin: string;
+        destination: string;
+      };
+    };
+
+    expect(response.status).toBe(200);
+    expect(mockEdge.pickTierFromTrip).toHaveBeenCalledWith(trip, 'bart');
+    expect(body.resolvedFromAlias).toEqual({
+      agency: agencyUuid,
+      origin: 'EMBR',
+      destination: 'DALY',
+    });
+  });
+
+  it('returns 400 no-store for >128-char path param on /badge/station/', async () => {
+    const overlong = 'a'.repeat(129);
+    const ctx = makeRouteContext(
+      `https://waitgrade.org/badge/station/${overlong}.svg`,
+      {stationSlug: overlong},
+    );
+
+    const response = await badgeStationGet(ctx);
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(mockEdge.resolveOrEvaluateStationEdge).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 no-store for >128-char service param on /badge/trip/', async () => {
+    const overlong = 's'.repeat(129);
+    const ctx = makeRouteContext(
+      `https://waitgrade.org/badge/trip/orig/dest.svg?service=${overlong}`,
+      {originSlug: 'orig', destSlug: 'dest'},
+    );
+
+    const response = await badgeTripGet(ctx);
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(mockEdge.resolveOrEvaluateTripEdge).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 no-store for >128-char path param on /badge/od/', async () => {
+    const overlong = 'o'.repeat(129);
+    const ctx = makeRouteContext(
+      `https://waitgrade.org/badge/od/bart/${overlong}/DALY.svg`,
+      {agency: 'bart', origin: overlong, dest: 'DALY'},
+    );
+
+    const response = await badgeOdGet(ctx);
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(mockEdge.resolveOrEvaluateRawOdEdge).not.toHaveBeenCalled();
   });
 });

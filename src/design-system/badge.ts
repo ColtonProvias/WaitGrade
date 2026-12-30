@@ -35,7 +35,7 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   const lockup = opts.lockup ?? 'right';
   const surface = opts.surface;
   const darkSurface = surface === 'dark';
-  const condense = opts.condense ?? false;
+  const condense = opts.condense ?? true;
   const slim = (opts.width ?? 'fixed') !== 'fixed';
   const labelMode: BadgeLabelMode = opts.labelMode ?? 'full';
   const lbl = resolveLabels(labelMode);
