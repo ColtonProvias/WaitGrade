@@ -1114,11 +1114,8 @@ def verify_keyboard_flows(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.locator('button[aria-label="Clear destination station"]').click()
-    assert page.locator(".lookup-go-btn").is_disabled(), (
-        "Compact Go button must be disabled when destination is empty"
-    )
-    comp_dest.focus()
-    page.keyboard.press("Enter")
+    assert page.locator(".lookup-go-btn").is_disabled()
+    comp_dest.press("Enter")
     page.wait_for_selector(
         '.lookup-form--compact .lookup-error[role="alert"]', timeout=5000
     )
