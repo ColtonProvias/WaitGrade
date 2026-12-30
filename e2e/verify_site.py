@@ -3272,9 +3272,9 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "effective" in zones_text, zones_text
     assert "avg wait" not in zones_text, zones_text
     assert "No weekend service (—)" in zones_text, zones_text
-    assert "<5% daily trips" in zones_text and "no WD service" in zones_text, (
+    assert "<5% daily trips" in zones_text and "no weekday service" in (
         zones_text
-    )
+    ), zones_text
     all_stops_btn = page.get_by_role(
         "button", name=re.compile(r"^All stops \(")
     )
@@ -3301,8 +3301,10 @@ def verify_agency_line_report_cards(page: sync_api.Page, base_url: str) -> None:
     assert "Palo Alto" in spine_text and "Mountain View" in spine_text, (
         f"Expected Palo Alto & Mountain View visible by default: {spine_text!r}"
     )
-    assert "Weekends only (No WD)" in spine_text, spine_text
-    assert "No weekday service · excl. from WD floor" in spine_text, spine_text
+    assert "Weekends only" in spine_text, spine_text
+    assert "No weekday service · excl. from weekday floor" in spine_text, (
+        spine_text
+    )
     assert "halts" not in spine_text, spine_text
     line_footnote = page.locator(".agency-report-footnote").inner_text()
     assert "WaitGrade line methodology (Spec §2):" in line_footnote, (
