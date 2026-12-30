@@ -4,6 +4,7 @@ import type {
   ExplainDayMode,
   TripGradeExplanation,
 } from '../core/grade-explain.js';
+import {formatGradeText} from '../core/grade-labels.js';
 import {formatClockHhmm} from '../core/headway.js';
 import {TIER_THRESHOLDS, pickWorseDay} from '../core/tiers.js';
 import type {ServiceTierEvaluation, TripSnapshot} from '../core/types.js';
@@ -78,7 +79,8 @@ export function TripMathDialog({
 
   const tileHtml = renderGradeTileHtml(explanation.currentGrade, {
     size: 44,
-    ariaLabel: `${day === 'weekday' ? 'Weekday' : 'Weekend'} WaitGrade ${explanation.currentGrade}`,
+    is247: explanation.currentIs247,
+    ariaLabel: `${day === 'weekday' ? 'Weekday' : 'Weekend'} WaitGrade ${formatGradeText(explanation.currentGrade, explanation.currentIs247)}`,
   });
 
   const handleBackdropClick = (e: MouseEvent) => {

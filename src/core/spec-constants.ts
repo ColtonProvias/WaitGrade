@@ -144,7 +144,7 @@ export const RESERVED_INTERCITY_DEFAULTS = {
   viaRailHubMinConnMin: 45,
 } as const;
 
-/** Active day window and 24/7 (★) gap limits (minutes). */
+/** Active day window and 24/7 gap limits (minutes). */
 export const ACTIVE_WINDOW_POLICY = {
   baseActiveMin: 1080,
   minActiveMin: 720,

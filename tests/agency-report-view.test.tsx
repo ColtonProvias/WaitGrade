@@ -206,11 +206,11 @@ describe('AgencyReportView', () => {
     // cliff flag uses the floor, and its floor has no weekend service.
     expect(flagsFor('Mainline · SF ↔ San Jose ↔ Gilroy')).toEqual([
       'Weekend Cliff · Floor F→—',
-      'No WE service',
+      'No Weekend service',
     ]);
     expect(flagsFor('Hubs Cliff')).toEqual(['Weekend Cliff · B→F']);
     expect(flagsFor('Weekday Spread')).toEqual(['Equity Spread · A→C']);
-    expect(flagsFor('Weekend Spread')).toEqual(['WE Spread · B→D']);
+    expect(flagsFor('Weekend Spread')).toEqual(['Weekend Spread · B→D']);
     expect(flagsFor('Weekends')).toEqual(['Weekends only']);
     expect(flagsFor('Partial')).toEqual(['Part-week (3)']);
   });

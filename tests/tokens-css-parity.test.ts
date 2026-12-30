@@ -1,7 +1,11 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {GRADE_META, GRADE_META_DARK} from '../src/design-system/tokens.js';
+import {
+  GRADE_META,
+  GRADE_META_DARK,
+  MODE_COLORS,
+} from '../src/design-system/tokens.js';
 
 const ROOT = process.cwd();
 const SRC_DIR = join(ROOT, 'src');
@@ -232,5 +236,59 @@ describe('AC-3 Civic Slate theme & ADR 0014 CSS parity', () => {
     expect(BASE_LAYOUT).not.toContain('data-theme-toggle');
     expect(BASE_LAYOUT).not.toContain('theme-toggle-btn');
     expect(THEME_CSS).toContain('@media (prefers-color-scheme: dark)');
+  });
+
+  it('matches MODE_COLORS tokens to [data-mode] --mode-color hex values in global.css', () => {
+    const cssModes = new Map<string, string>();
+    for (const match of GLOBAL_CSS.matchAll(
+      /([^{}]+)\{[^}]*--mode-color\s*:\s*([^;]+);/gi,
+    )) {
+      const hex = expandHex(match[2]);
+      for (const sel of match[1].matchAll(/\[data-mode='([a-z]+)'\]/gi)) {
+        cssModes.set(sel[1].toUpperCase(), hex);
+      }
+    }
+
+    const expectedEntries = Object.entries(MODE_COLORS);
+    expect(expectedEntries.length).toBeGreaterThan(0);
+    for (const [mode, hex] of expectedEntries) {
+      expect(cssModes.get(mode), `[data-mode='${mode.toLowerCase()}']`).toBe(
+        expandHex(hex),
+      );
+    }
+  });
+
+  it('contains zero retired ★ star characters across src/, crates/, tools/, and scripts/', () => {
+    const offenders: string[] = [];
+    const scanDirs = ['src', 'crates', 'tools', 'scripts'];
+    const skipDirs = new Set(['node_modules', 'target', 'dist', '.git']);
+
+    function walk(dir: string): void {
+      for (const entry of readdirSync(dir, {withFileTypes: true})) {
+        if (skipDirs.has(entry.name)) {
+          continue;
+        }
+        const fullPath = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(fullPath);
+        } else if (
+          entry.isFile() &&
+          /\.(ts|tsx|js|mjs|astro|css|rs|py|sh|capnp|json|toml|md|svg)$/i.test(
+            entry.name,
+          )
+        ) {
+          const text = readFileSync(fullPath, 'utf8');
+          if (text.includes('★')) {
+            offenders.push(relative(ROOT, fullPath));
+          }
+        }
+      }
+    }
+
+    for (const rel of scanDirs) {
+      walk(join(ROOT, rel));
+    }
+
+    expect(offenders).toEqual([]);
   });
 });

@@ -18,8 +18,6 @@ export function formatBadgeAltPart(base: string, is247: boolean): string {
 
 /** Props for the custom badge embed snippet panel. */
 export interface BadgeEmbedSnippetsProps {
-  readonly activeWd: string;
-  readonly activeWe: string;
   readonly wdBase: string;
   readonly weBase: string;
   readonly wd247: boolean;
@@ -37,8 +35,6 @@ export interface BadgeEmbedSnippetsProps {
  * for the custom WaitGrade badge playground.
  */
 export function BadgeEmbedSnippets({
-  activeWd,
-  activeWe,
   wdBase,
   weBase,
   wd247,
@@ -54,16 +50,32 @@ export function BadgeEmbedSnippets({
 
   const queryUrl = useMemo(() => {
     const params = new URLSearchParams({
-      wd: activeWd,
-      we: activeWe,
+      wd: wdBase,
+      we: weBase,
       lockup,
       size: effectiveSize,
       surface,
       condense: condense ? '1' : '0',
       width: widthMode,
     });
+    if (wdBase !== '—' && wd247) {
+      params.set('wd_247', '1');
+    }
+    if (weBase !== '—' && we247) {
+      params.set('we_247', '1');
+    }
     return `/badge/custom.svg?${params.toString()}`;
-  }, [activeWd, activeWe, lockup, effectiveSize, surface, condense, widthMode]);
+  }, [
+    wdBase,
+    weBase,
+    wd247,
+    we247,
+    lockup,
+    effectiveSize,
+    surface,
+    condense,
+    widthMode,
+  ]);
 
   const fullEmbedUrl = `${SITE_ORIGIN}${queryUrl}`;
   const altLabel = `WaitGrade Weekday ${formatBadgeAltPart(wdBase, wd247)}, Weekend ${formatBadgeAltPart(weBase, we247)}`;
@@ -82,7 +94,7 @@ export function BadgeEmbedSnippets({
         <button
           type="button"
           onClick={() => {
-            const filename = `waitgrade-${formatGradeFilenamePart(activeWd)}-${formatGradeFilenamePart(activeWe)}-${lockup}-${effectiveSize}.svg`;
+            const filename = `waitgrade-${formatGradeFilenamePart(wdBase, wd247)}-${formatGradeFilenamePart(weBase, we247)}-${lockup}-${effectiveSize}.svg`;
             triggerFileDownload(
               svgMarkup,
               filename,

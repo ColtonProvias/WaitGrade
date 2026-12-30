@@ -17,6 +17,8 @@ export interface ChangeTableRow {
   readonly periodLabel: 'Weekday' | 'Weekend' | 'Daily' | '';
   readonly before?: string | null;
   readonly after?: string | null;
+  readonly before247?: boolean;
+  readonly after247?: boolean;
   readonly agencies: ReadonlyArray<{
     readonly key: string;
     readonly label: string;
@@ -67,16 +69,26 @@ function GradeShiftCell({
   periodLabel,
   before,
   after,
+  before247,
+  after247,
 }: {
   readonly periodLabel: ChangeTableRow['periodLabel'];
   readonly before?: string | null;
   readonly after?: string | null;
+  readonly before247?: boolean;
+  readonly after247?: boolean;
 }) {
   if (!before && !after) {
     return <span class="chg-muted">—</span>;
   }
-  const bHtml = renderGradeTileHtml(before ?? '—', {size: 20});
-  const aHtml = renderGradeTileHtml(after ?? '—', {size: 20});
+  const bHtml = renderGradeTileHtml(before ?? '—', {
+    size: 20,
+    is247: Boolean(before && before !== '—' && before247),
+  });
+  const aHtml = renderGradeTileHtml(after ?? '—', {
+    size: 20,
+    is247: Boolean(after && after !== '—' && after247),
+  });
   return (
     <div class="chg-shift-cell">
       {periodLabel && <span class="chg-period-lbl">{periodLabel}</span>}
@@ -160,6 +172,8 @@ export function ChangesTable({
           periodLabel={row.periodLabel}
           before={row.before}
           after={row.after}
+          before247={row.before247}
+          after247={row.after247}
         />
       ),
     },
@@ -222,6 +236,8 @@ export function ChangesTable({
                   periodLabel={row.periodLabel}
                   before={row.before}
                   after={row.after}
+                  before247={row.before247}
+                  after247={row.after247}
                 />
               )}
               <button

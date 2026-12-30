@@ -38,16 +38,6 @@ pub enum DisplayGrade {
     D,
     #[serde(rename = "F")]
     F,
-    #[serde(rename = "A★")]
-    AStar,
-    #[serde(rename = "B★")]
-    BStar,
-    #[serde(rename = "C★")]
-    CStar,
-    #[serde(rename = "D★")]
-    DStar,
-    #[serde(rename = "F★")]
-    FStar,
     #[serde(rename = "—")]
     Dash,
 }
@@ -60,14 +50,13 @@ impl DisplayGrade {
             Self::C => "C",
             Self::D => "D",
             Self::F => "F",
-            Self::AStar => "A★",
-            Self::BStar => "B★",
-            Self::CStar => "C★",
-            Self::DStar => "D★",
-            Self::FStar => "F★",
             Self::Dash => "—",
         }
     }
+}
+
+pub(crate) fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -306,6 +295,20 @@ pub struct OdSummary {
     pub is_247_weekday: bool,
     #[serde(rename = "is247Weekend")]
     pub is_247_weekend: bool,
+    #[serde(
+        default,
+        rename = "directIs247Weekday",
+        skip_serializing_if = "is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub direct_is_247_weekday: bool,
+    #[serde(
+        default,
+        rename = "directIs247Weekend",
+        skip_serializing_if = "is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub direct_is_247_weekend: bool,
     pub condense_daily: bool,
 }
 
@@ -371,7 +374,13 @@ pub struct TripComparison {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub dur_min: Option<f64>,
     pub wd_grade: DisplayGrade,
+    #[serde(default, rename = "wd247", skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub wd_247: bool,
     pub we_grade: DisplayGrade,
+    #[serde(default, rename = "we247", skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub we_247: bool,
     #[serde(rename = "wdHEff")]
     pub wd_h_eff: Option<f64>,
     #[serde(rename = "weHEff")]

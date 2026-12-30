@@ -49,11 +49,10 @@ function readPngHeader(bytes: Uint8Array): {width: number; height: number} {
 }
 
 function makePeriods(
-  grade: 'A★' | 'F★' | '—',
+  grade: 'A' | 'F' | '—',
   hEff: number | null,
 ): WeekdayPeriodBreakdown {
-  const baseGrade: DisplayGrade =
-    grade === '—' ? '—' : (grade.replace('★', '') as GradeLetter);
+  const baseGrade: DisplayGrade = grade;
   const win = {
     hEff,
     count: hEff === null ? 0 : 20,
@@ -68,10 +67,11 @@ function makePeriods(
 }
 
 function makeTier(
-  grade: 'A★' | 'F★' | '—',
+  grade: 'A' | 'F' | '—',
   hEff: number | null,
+  is247 = grade !== '—',
 ): ServiceTierEvaluation {
-  const letter: GradeLetter = grade === 'A★' ? 'A' : 'F';
+  const letter: GradeLetter = grade === 'A' ? 'A' : 'F';
   const wdDay: OdDayEvaluation = {
     countRaw: hEff === null ? 0 : 120,
     countActive: hEff === null ? 0 : 120,
@@ -82,8 +82,8 @@ function makeTier(
     sumSqMin2: null,
     grade: letter,
     displayGrade: grade,
-    is247: grade.includes('★'),
-    maxRawGapMin: grade.includes('★') ? 20 : 120,
+    is247,
+    maxRawGapMin: is247 ? 20 : 120,
     excisedWindow: null,
     minDurMin: 18,
     medianDurMin: 20,
@@ -102,8 +102,8 @@ function makeTier(
     directWeekdayHEff: hEff,
     directWeekendGrade: grade,
     directWeekendHEff: hEff,
-    is247Weekday: grade.includes('★'),
-    is247Weekend: grade.includes('★'),
+    is247Weekday: is247,
+    is247Weekend: is247,
     condenseDaily: grade !== '—',
   };
   return {
@@ -119,16 +119,20 @@ function makeTier(
 }
 
 function makeTrip(
-  wdGrade: 'A★' | 'F★' | '—',
+  wdGrade: 'A' | 'F' | '—',
   wdHEff: number | null,
-  weGrade?: 'A★' | 'F★' | '—',
+  weGrade?: 'A' | 'F' | '—',
   weHEff?: number | null,
+  wd247 = wdGrade !== '—',
+  we247 = weGrade !== undefined && weGrade !== '—',
 ): TripSnapshot {
-  const tier = makeTier(wdGrade, wdHEff);
+  const tier = makeTier(wdGrade, wdHEff, wd247);
   if (weGrade !== undefined) {
     tier.summary.weekendGrade = weGrade;
     tier.summary.weekendHEff = weHEff ?? null;
-    tier.summary.condenseDaily = wdGrade === weGrade && wdGrade !== '—';
+    tier.summary.is247Weekend = we247;
+    tier.summary.condenseDaily =
+      wdGrade === weGrade && wd247 === we247 && wdGrade !== '—';
   }
   return {
     originCode: 'USNYC-TSQ',
@@ -156,7 +160,7 @@ function makeTrip(
   };
 }
 
-function makeStation(grade: 'A★' | 'F★' | '—'): StationHubSnapshot {
+function makeStation(grade: 'A' | 'F' | '—'): StationHubSnapshot {
   return {
     code: 'USWAS-WAS',
     slug: 'uswas-was',
@@ -175,15 +179,15 @@ function makeStation(grade: 'A★' | 'F★' | '—'): StationHubSnapshot {
         destination: 'Metro Center',
         mode: 'METRO',
         wdGrade: grade,
-        wdHEff: grade === 'A★' ? 4.5 : grade === 'F★' ? 28 : null,
+        wdHEff: grade === 'A' ? 4.5 : grade === 'F' ? 28 : null,
         weGrade: grade,
-        weHEff: grade === 'A★' ? 6.0 : grade === 'F★' ? 29 : null,
+        weHEff: grade === 'A' ? 6.0 : grade === 'F' ? 29 : null,
       },
       Regional: {
         route: 'Penn Line',
         destination: 'Baltimore Penn Station',
         mode: 'RAIL',
-        wdGrade: 'F★',
+        wdGrade: 'F',
         wdHEff: 44.0,
         weGrade: '—',
         weHEff: null,
@@ -203,11 +207,11 @@ describe('PNG OpenGraph card renderer', () => {
     expect(hdr.height).toBe(OG_IMAGE_HEIGHT);
   });
 
-  it('renders valid 1200x630 PNG trip cards across A★, F★, and — no-service states', () => {
+  it('renders valid 1200x630 PNG trip cards across A (24/7), F (24/7), and — no-service states', () => {
     for (const [wd, wdH, we, weH] of [
-      ['A★', 3.4, 'A★', 4.1],
-      ['F★', 26.2, '—', null],
-      ['—', null, 'F★', 45.0],
+      ['A', 3.4, 'A', 4.1],
+      ['F', 26.2, '—', null],
+      ['—', null, 'F', 45.0],
     ] as const) {
       const png = renderTripOgPng(makeTrip(wd, wdH, we, weH));
       const hdr = readPngHeader(png);
@@ -217,7 +221,7 @@ describe('PNG OpenGraph card renderer', () => {
   });
 
   it('renders valid 1200x630 PNG station cards and missing-resource fallback cards', () => {
-    for (const g of ['A★', 'F★', '—'] as const) {
+    for (const g of ['A', 'F', '—'] as const) {
       const stPng = renderStationOgPng(makeStation(g));
       expect(readPngHeader(stPng)).toEqual({width: 1200, height: 630});
     }
@@ -228,8 +232,8 @@ describe('PNG OpenGraph card renderer', () => {
   });
 
   it('renders tier-specific trip PNGs when selectedTier differs from combined while keeping default output unchanged', () => {
-    const trip = makeTrip('A★', 3.4, 'A★', 4.1);
-    const kodamaBase = makeTier('F★', 41.6);
+    const trip = makeTrip('A', 3.4, 'A', 4.1);
+    const kodamaBase = makeTier('F', 41.6);
     const kodama: ServiceTierEvaluation = {
       ...kodamaBase,
       slug: 'kodama',
@@ -249,7 +253,7 @@ describe('PNG OpenGraph card renderer', () => {
       saturday: {...kodamaBase.saturday, minDurMin: 230, displayGrade: 'C'},
       sunday: {...kodamaBase.sunday, minDurMin: 230, displayGrade: 'C'},
     };
-    const splitBase = makeTier('F★', 28.0);
+    const splitBase = makeTier('F', 28.0);
     const splitTier: ServiceTierEvaluation = {
       ...splitBase,
       slug: 'local',
@@ -284,9 +288,9 @@ describe('PNG OpenGraph card renderer', () => {
       false,
     );
 
-    const tripSparseDeps = makeTrip('A★', 3.4, 'A★', 4.1);
+    const tripSparseDeps = makeTrip('A', 3.4, 'A', 4.1);
     tripSparseDeps.combined.weekday.departuresMod1440 = [360, 720, 1080];
-    const tripDenseDeps = makeTrip('A★', 3.4, 'A★', 4.1);
+    const tripDenseDeps = makeTrip('A', 3.4, 'A', 4.1);
     tripDenseDeps.combined.weekday.departuresMod1440 = [
       360, 364, 368, 372, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960,
       1020, 1080, 1200,
@@ -493,9 +497,9 @@ describe('drawScheduleTickBar', () => {
   });
 
   it('produces distinct renderTripOgPng bytes for a non-24h schedule versus a single departure', () => {
-    const multiTrip = makeTrip('A★', 3.4, 'A★', 4.1);
+    const multiTrip = makeTrip('A', 3.4, 'A', 4.1);
     multiTrip.combined.weekday.departuresMod1440 = [360, 364, 368, 372, 1320];
-    const singleTrip = makeTrip('A★', 3.4, 'A★', 4.1);
+    const singleTrip = makeTrip('A', 3.4, 'A', 4.1);
     singleTrip.combined.weekday.departuresMod1440 = [360];
 
     const multiPng = renderTripOgPng(multiTrip);

@@ -320,7 +320,7 @@ describe('JourneyBreakdown', () => {
     renderJourney(makeTrip({directGrade: 'D', directHEff: 45}), true);
 
     expect(screen.getByText('Practical transfer note:')).toBeTruthy();
-    expect(screen.getByText('WD D (45 min)')).toBeTruthy();
+    expect(screen.getByText('Weekday D (45 min)')).toBeTruthy();
     expect(
       screen.queryByRole('region', {
         name: 'Representative journey and transfers',
@@ -387,7 +387,7 @@ describe('JourneyBreakdown', () => {
 
     renderJourney(trip, true);
 
-    expect(screen.getByText('WE D (55 min)')).toBeTruthy();
-    expect(screen.queryByText('WD B (18 min)')).toBeNull();
+    expect(screen.getByText('Weekend D (55 min)')).toBeTruthy();
+    expect(screen.queryByText('Weekday B (18 min)')).toBeNull();
   });
 });

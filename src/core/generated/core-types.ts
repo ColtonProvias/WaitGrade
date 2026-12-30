@@ -4,7 +4,7 @@ export type DistanceTier = "Urban" | "Regional" | "Inter-City" | "Long-Distance"
 
 export type GradeLetter = "A" | "B" | "C" | "D" | "F";
 
-export type DisplayGrade = "A" | "B" | "C" | "D" | "F" | "A★" | "B★" | "C★" | "D★" | "F★" | "—";
+export type DisplayGrade = "A" | "B" | "C" | "D" | "F" | "—";
 
 export type ModeCode = "HSR" | "RAIL" | "METRO" | "LRT" | "BRT" | "BUS" | "FERRY";
 

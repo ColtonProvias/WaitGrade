@@ -1,6 +1,5 @@
 import {describe, expect, it} from 'vitest';
 import {
-  is247Grade,
   renderGradePairHtml,
   renderGradeTileHtml,
   renderGradeTileSvg,
@@ -17,18 +16,9 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
     expect(underlineThicknessPx(12)).toBeGreaterThanOrEqual(2);
   });
 
-  it('detects 24/7 grades from DisplayGrade strings', () => {
-    expect(is247Grade('A★')).toBe(true);
-    expect(is247Grade('f★')).toBe(true);
-    expect(is247Grade('A*')).toBe(true);
-    expect(is247Grade('B')).toBe(false);
-    expect(is247Grade('—')).toBe(false);
-    expect(is247Grade(null)).toBe(false);
-  });
-
   it('renders strict 1:1 square HTML tiles with semantic classes and zero inline style=', () => {
     for (const size of [20, 24, 30, 44, 56] as const) {
-      const html = renderGradeTileHtml('A★', {size});
+      const html = renderGradeTileHtml('A', {size, is247: true});
       expect(html).toContain(`grade-tile--${size}`);
       expect(html).toContain('is-247');
       expect(html).toContain('data-grade="a"');
@@ -40,7 +30,11 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
       expect(html).not.toContain('<div');
     }
 
-    const heroWord = renderGradeTileHtml('A★', {size: 56, showWord: true});
+    const heroWord = renderGradeTileHtml('A', {
+      size: 56,
+      is247: true,
+      showWord: true,
+    });
     expect(heroWord).toContain('has-word');
     expect(heroWord).toContain('grade-tile-desc');
     expect(heroWord).toContain('Great');
@@ -56,7 +50,7 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
 
   it('renders strict 1:1 square SVG tiles with alphabetic baseline and zero ★ glyphs', () => {
     for (const size of [20, 24, 30, 44, 56] as const) {
-      const svg = renderGradeTileSvg('F★', {size, x: 10, y: 12});
+      const svg = renderGradeTileSvg('F', {size, is247: true, x: 10, y: 12});
       expect(svg).toContain(`width="${size}" height="${size}" rx="3"`);
       expect(svg).toContain('dominant-baseline="alphabetic"');
       expect(svg).toContain(`height="${underlineThicknessPx(size)}"`);
@@ -64,8 +58,9 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
       expect(svg).not.toContain('★');
     }
 
-    const heroSvg = renderGradeTileSvg('A★', {
+    const heroSvg = renderGradeTileSvg('A', {
       size: 56,
+      is247: true,
       surface: 'light',
     });
     expect(heroSvg).toContain('#00723A');
@@ -87,8 +82,10 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
     expect(split).not.toContain('style=');
 
     const condensed = renderGradePairHtml({
-      wd: 'B★',
-      we: 'B*',
+      wd: 'B',
+      we: 'B',
+      wd247: true,
+      we247: true,
       condense: true,
       layout: 'inline',
       size: 30,
@@ -157,7 +154,8 @@ describe('Canonical 1:1 square grade tile (ADR 0014)', () => {
 
     const we247 = renderGradePairHtml({
       wd: null,
-      we: 'A★',
+      we: 'A',
+      we247: true,
       only: 'we',
       size: 20,
     });

@@ -44,7 +44,7 @@ describe('CSV and embed export helpers', () => {
       ['Station', 'Code', 'Grade', 'Headway'],
       [
         ['SF 4th & King', 'USSFO-4THK', 'B', 11.4],
-        ['Montréal', 'CAMTL-BER', 'A★', 5.2],
+        ['Montréal', 'CAMTL-BER', 'A', 5.2],
         ['Newark, NJ', 'USNWK-NWK', '—', null],
       ],
     );
@@ -52,7 +52,7 @@ describe('CSV and embed export helpers', () => {
     expect(csv).toBe(
       '\uFEFFStation,Code,Grade,Headway\n' +
         'SF 4th & King,USSFO-4THK,B,11.4\n' +
-        'Montréal,CAMTL-BER,A★,5.2\n' +
+        'Montréal,CAMTL-BER,A,5.2\n' +
         '"Newark, NJ",USNWK-NWK,—,\n',
     );
   });

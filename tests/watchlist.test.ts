@@ -458,12 +458,12 @@ describe('watchlist localStorage store', () => {
     expect(hints['trip:ussfo-embr__usoak-12th']).toMatchObject({
       dir: 'down',
       period: 'we',
-      label: 'WE Grade ↓ this week',
+      label: 'Weekend Grade ↓ this week',
     });
     expect(hints['trip:ussfo-mlbr__ussfo-embr']).toMatchObject({
       dir: 'up',
       period: 'wd',
-      label: 'WD Grade ↑ this week',
+      label: 'Weekday Grade ↑ this week',
     });
     expect(hints['station:ussfo-mlbr']).toMatchObject({
       dir: 'down',

@@ -193,16 +193,20 @@ describe('resolveOrEvaluateTripEdge ADR 0013 §3 multi-hop selection', () => {
     expect(result?.source).toBe('direct');
   });
 
-  it('skips evaluateMultihopTrip when direct-only is A★ on both weekday and weekend', async () => {
+  it('skips evaluateMultihopTrip when direct-only is A (24/7) on both weekday and weekend', async () => {
     mockState.directTrip = makeTrip('direct', {
-      directWdGrade: 'A★',
+      directWdGrade: 'A',
       directWdHEff: 3.0,
-      directWeGrade: 'A★',
+      directWeGrade: 'A',
       directWeHEff: 3.0,
-      wdGrade: 'A★',
+      wdGrade: 'A',
       wdHEff: 3.0,
-      weGrade: 'A★',
+      weGrade: 'A',
       weHEff: 3.0,
+      directWd247: true,
+      directWe247: true,
+      wd247: true,
+      we247: true,
       wdCountRaw: 120,
       satCountRaw: 90,
       sunCountRaw: 90,

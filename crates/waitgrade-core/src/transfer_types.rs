@@ -144,9 +144,23 @@ pub struct JourneyLeg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub wd_grade: Option<DisplayGrade>,
+    #[serde(
+        default,
+        rename = "wd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub wd_247: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub we_grade: Option<DisplayGrade>,
+    #[serde(
+        default,
+        rename = "we247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub we_247: bool,
     #[serde(default, rename = "wdHEff", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub wd_h_eff: Option<f64>,

@@ -25,8 +25,8 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-function makeDay(grade: DisplayGrade, hEff: number) {
-  const letter = grade.replace('★', '') as GradeLetter;
+function makeDay(grade: DisplayGrade, hEff: number, is247 = false) {
+  const letter = grade as GradeLetter;
   return {
     countRaw: 40,
     countActive: 40,
@@ -37,7 +37,7 @@ function makeDay(grade: DisplayGrade, hEff: number) {
     sumSqMin2: null,
     grade: letter,
     displayGrade: grade,
-    is247: grade.endsWith('★'),
+    is247,
     maxRawGapMin: 45,
     excisedWindow: [0, 300] as [number, number],
     minDurMin: 20,

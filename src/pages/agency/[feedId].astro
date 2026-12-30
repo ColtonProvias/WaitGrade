@@ -143,6 +143,8 @@ const agencyStations =
           destinationCount: s.destinationCount,
           wdGrade: s.wdGrade ?? '—',
           weGrade: s.weGrade ?? '—',
+          wd247: s.wd247,
+          we247: s.we247,
         }))
     : [];
 ---
@@ -247,8 +249,8 @@ const agencyStations =
             </p>
 
             <p class="mono ag-hero-meta">
-              Snapshot: WD {report.dates.weekday} · Sat {report.dates.saturday}{' '}
-              · Sun {report.dates.sunday}
+              Snapshot: Weekday {report.dates.weekday} · Sat{' '}
+              {report.dates.saturday} · Sun {report.dates.sunday}
               {freshness ? ` · ${freshness.detail}` : ''}
               {exclusionNote ? ` · ${exclusionNote}` : ''}
             </p>

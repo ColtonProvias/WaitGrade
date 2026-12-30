@@ -196,11 +196,11 @@ fn make_day_eval(
     transfer_kept: usize,
 ) -> OdDayEvaluation {
     let letter = match display_grade {
-        DisplayGrade::A | DisplayGrade::AStar => GradeLetter::A,
-        DisplayGrade::B | DisplayGrade::BStar => GradeLetter::B,
-        DisplayGrade::C | DisplayGrade::CStar => GradeLetter::C,
-        DisplayGrade::D | DisplayGrade::DStar => GradeLetter::D,
-        DisplayGrade::F | DisplayGrade::FStar | DisplayGrade::Dash => GradeLetter::F,
+        DisplayGrade::A => GradeLetter::A,
+        DisplayGrade::B => GradeLetter::B,
+        DisplayGrade::C => GradeLetter::C,
+        DisplayGrade::D => GradeLetter::D,
+        DisplayGrade::F | DisplayGrade::Dash => GradeLetter::F,
     };
     OdDayEvaluation {
         count_raw: direct_kept + transfer_kept,
@@ -242,6 +242,8 @@ fn make_summary(
         direct_weekend_h_eff: direct_we.1,
         is_247_weekday: false,
         is_247_weekend: false,
+        direct_is_247_weekday: false,
+        direct_is_247_weekend: false,
         condense_daily: false,
     }
 }
@@ -259,8 +261,10 @@ fn make_base_row(wd_grade: DisplayGrade, wd_h_eff: Option<f64>) -> StationDestin
         route_label: Some("DIR".to_string()),
         note: None,
         wd_grade,
+        wd_247: false,
         wd_h_eff,
         we_grade: wd_grade,
+        we_247: false,
         we_h_eff: wd_h_eff,
         sat_h_eff: wd_h_eff,
         sun_h_eff: wd_h_eff,
@@ -268,8 +272,10 @@ fn make_base_row(wd_grade: DisplayGrade, wd_h_eff: Option<f64>) -> StationDestin
         we_count: 20,
         is_part_week: false,
         direct_wd_grade: None,
+        direct_wd_247: false,
         direct_wd_h_eff: None,
         direct_we_grade: None,
+        direct_we_247: false,
     }
 }
 
@@ -280,7 +286,7 @@ fn default_transfer_upgrade_limit_matches_web_evaluator() {
 
 #[test]
 fn station_hub_suppresses_marginal_transfer_gain_like_trip() {
-    // Frequent direct service every 10m (Grade A/A★), plus a single timed transfer
+    // Frequent direct service every 10m (Grade A), plus a single timed transfer
     // leaving 2m after a direct departure (marginal gain < 1m / < 5%).
     let mut wd = trips_every(0, 0, 360, 1380, 10);
     wd.push(trip_tuple(1, 1, 362.0));

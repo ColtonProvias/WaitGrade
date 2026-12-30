@@ -17,8 +17,6 @@ vi.mock('../src/islands/file-download.js', () => ({
 }));
 
 const PROPS: BadgeEmbedSnippetsProps = {
-  activeWd: 'A',
-  activeWe: 'B',
   wdBase: 'A',
   weBase: 'B',
   wd247: true,
@@ -32,7 +30,7 @@ const PROPS: BadgeEmbedSnippetsProps = {
 };
 
 const URL_TEXT =
-  'https://waitgrade.org/badge/custom.svg?wd=A&we=B&lockup=right&size=standard&surface=light&condense=1&width=fixed';
+  'https://waitgrade.org/badge/custom.svg?wd=A&we=B&lockup=right&size=standard&surface=light&condense=1&width=fixed&wd_247=1';
 const ALT = 'WaitGrade Weekday A 24/7, Weekend B';
 const MARKDOWN = `[![${ALT}](${URL_TEXT})](https://waitgrade.org)`;
 
@@ -82,7 +80,15 @@ describe('BadgeEmbedSnippets', () => {
 
   it('downloads the SVG with a filename built from the grades and layout', async () => {
     const user = userEvent.setup();
-    render(<BadgeEmbedSnippets {...PROPS} activeWd="A★" activeWe="—" />);
+    render(
+      <BadgeEmbedSnippets
+        {...PROPS}
+        wdBase="A"
+        wd247={true}
+        weBase="—"
+        we247={false}
+      />,
+    );
     await user.click(screen.getByRole('button', {name: 'Download SVG'}));
     expect(triggerFileDownload).toHaveBeenCalledWith(
       PROPS.svgMarkup,

@@ -15,6 +15,10 @@ export interface TripSelectionFixtureSpec {
   wdHEff: number | null;
   weGrade: DisplayGrade;
   weHEff: number | null;
+  directWd247?: boolean;
+  directWe247?: boolean;
+  wd247?: boolean;
+  we247?: boolean;
   wdCountRaw: number;
   satCountRaw: number;
   sunCountRaw: number;
@@ -64,8 +68,8 @@ export function makeTripSelectionSnapshot(
     directWeekdayHEff: spec.directWdHEff,
     directWeekendGrade: spec.directWeGrade,
     directWeekendHEff: spec.directWeHEff,
-    is247Weekday: false,
-    is247Weekend: false,
+    is247Weekday: Boolean(spec.wd247 ?? spec.directWd247),
+    is247Weekend: Boolean(spec.we247 ?? spec.directWe247),
     condenseDaily: false,
   };
   const directOnlySummary: OdSummary = {
@@ -77,8 +81,8 @@ export function makeTripSelectionSnapshot(
     directWeekdayHEff: spec.directWdHEff,
     directWeekendGrade: spec.directWeGrade,
     directWeekendHEff: spec.directWeHEff,
-    is247Weekday: false,
-    is247Weekend: false,
+    is247Weekday: Boolean(spec.directWd247),
+    is247Weekend: Boolean(spec.directWe247),
     condenseDaily: false,
   };
   const transferKept = spec.usesTransfers ? 1 : 0;

@@ -16,6 +16,8 @@ export interface StationCardData {
   readonly destinationCount: number;
   readonly wdGrade?: string | null;
   readonly weGrade?: string | null;
+  readonly wd247?: boolean;
+  readonly we247?: boolean;
   readonly sourceKind?: string;
 }
 
@@ -77,10 +79,14 @@ export function StationCard({
                 __html: renderGradePairHtml({
                   wd: station.wdGrade,
                   we: station.weGrade,
+                  wd247: station.wd247,
+                  we247: station.we247,
                   size: 24,
                   condense: shouldCondenseDaily(
                     station.wdGrade,
                     station.weGrade,
+                    station.wd247,
+                    station.we247,
                   ),
                   fixedWidth: true,
                 }),

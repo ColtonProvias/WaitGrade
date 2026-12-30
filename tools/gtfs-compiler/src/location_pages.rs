@@ -212,7 +212,9 @@ mod tests {
             aliases: Some(vec![code.to_ascii_lowercase(), "hub".to_string()]),
             is_featured: true,
             wd_grade: None,
+            wd_247: false,
             we_grade: None,
+            we_247: false,
         }
     }
 

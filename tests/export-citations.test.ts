@@ -24,9 +24,9 @@ describe('Export citation escaping & download lifecycle', () => {
     expect(escapeMarkdownUrl('https://waitgrade.org/a (b) c')).toBe(
       'https://waitgrade.org/a%20%28b%29%20c',
     );
-    expect(formatGradeFilenamePart('A★')).toBe('A-247');
-    expect(formatGradeFilenamePart('F★')).toBe('F-247');
-    expect(formatGradeFilenamePart('—')).toBe('none');
+    expect(formatGradeFilenamePart('A', true)).toBe('A-247');
+    expect(formatGradeFilenamePart('F', true)).toBe('F-247');
+    expect(formatGradeFilenamePart('—', false)).toBe('none');
   });
 
   it('defers URL.revokeObjectURL by 1000ms after triggerFileDownload', () => {

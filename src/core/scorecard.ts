@@ -31,7 +31,9 @@ export interface LocationScorecardStation {
   readonly slug: string;
   readonly name: string;
   readonly wdGrade?: DisplayGrade | string;
+  readonly wd247?: boolean;
   readonly weGrade?: DisplayGrade | string;
+  readonly we247?: boolean;
   readonly weekdayTrips: number;
   readonly destinationCount: number;
   readonly services: readonly string[];
@@ -43,7 +45,9 @@ export interface LocationSpotlightEntry {
   readonly name: string;
   readonly code: string;
   readonly wdGrade: DisplayGrade;
+  readonly wd247?: boolean;
   readonly weGrade: DisplayGrade;
+  readonly we247?: boolean;
   readonly weekdayTrips: number;
   readonly services: readonly string[];
 }
@@ -80,10 +84,10 @@ export interface VisibleLineStop {
 
 /**
  * Returns ascending base grade rank where zero service (`'—'`) ranks `-1`
- * (strictly below `'F' = 0` up to `'A' = 4`), stripping any `'★'` marker.
+ * (strictly below `'F' = 0` up to `'A' = 4`).
  */
 export function rankGradeWithDash(grade: string | null | undefined): number {
-  const base = normGrade(grade).replace('★', '');
+  const base = normGrade(grade);
   if (base === '—') {
     return -1;
   }
@@ -133,9 +137,10 @@ export function computeMedianDisplayGrade(
   if (grades.length === 0) {
     return '—';
   }
+  // Grade-only helper: callers without 24/7 flags compute letter-grade median.
   const sorted = grades
     .map((g) => normGrade(g))
-    .sort((a, b) => displayGradeRank(a) - displayGradeRank(b));
+    .sort((a, b) => displayGradeRank(a, false) - displayGradeRank(b, false));
   return sorted[Math.floor(sorted.length / 2)] ?? '—';
 }
 
@@ -191,7 +196,9 @@ export function buildLocationScorecard(
       name: s.name,
       code: s.code,
       wdGrade: normGrade(s.wdGrade),
+      ...(s.wd247 ? {wd247: true} : {}),
       weGrade: normGrade(s.weGrade),
+      ...(s.we247 ? {we247: true} : {}),
       weekdayTrips: s.weekdayTrips,
       destinationCount: s.destinationCount,
       services: s.services,
@@ -201,8 +208,10 @@ export function buildLocationScorecard(
       .filter((s) => s.wdGrade !== '—')
       .sort(
         (a, b) =>
-          displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
-          displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
+          displayGradeRank(a.wdGrade, Boolean(a.wd247)) -
+            displayGradeRank(b.wdGrade, Boolean(b.wd247)) ||
+          displayGradeRank(a.weGrade, Boolean(a.we247)) -
+            displayGradeRank(b.weGrade, Boolean(b.we247)) ||
           b.weekdayTrips - a.weekdayTrips ||
           b.destinationCount - a.destinationCount ||
           a.name.localeCompare(b.name),
@@ -220,8 +229,8 @@ export function buildLocationScorecard(
       .sort(
         (a, b) =>
           b.drop - a.drop ||
-          displayGradeRank(b.entry.weGrade) -
-            displayGradeRank(a.entry.weGrade) ||
+          displayGradeRank(b.entry.weGrade, Boolean(b.entry.we247)) -
+            displayGradeRank(a.entry.weGrade, Boolean(a.entry.we247)) ||
           (topHubSlugs.has(a.entry.slug) ? 1 : 0) -
             (topHubSlugs.has(b.entry.slug) ? 1 : 0) ||
           b.entry.weekdayTrips - a.entry.weekdayTrips ||
@@ -232,7 +241,7 @@ export function buildLocationScorecard(
   }
 
   const stationWord = totalStations === 1 ? 'station' : 'stations';
-  const summaryText = `${city} WaitGrade Scorecard (${totalStations} indexed ${stationWord}): Median hub WD ${medianWdGrade} / WE ${medianWeGrade}; ${wdAcPct}% A–C weekdays (${wdAbPct}% A–B, ${wdEvaluatedCount}/${totalStations} active), ${weAcPct}% A–C weekends (${weEvaluatedCount}/${totalStations} active). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/location/${citySlug}`;
+  const summaryText = `${city} WaitGrade Scorecard (${totalStations} indexed ${stationWord}): Median hub Weekday ${medianWdGrade} / Weekend ${medianWeGrade}; ${wdAcPct}% A–C weekdays (${wdAbPct}% A–B, ${wdEvaluatedCount}/${totalStations} active), ${weAcPct}% A–C weekends (${weEvaluatedCount}/${totalStations} active). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/location/${citySlug}`;
 
   return {
     city,
@@ -276,8 +285,8 @@ function worstFloorRanks(line: AgencyLineSummary): {
   secondary: number;
   maxFiniteHEff: number;
 } {
-  const wdRank = displayGradeRank(line.floorWdGrade);
-  const weRank = displayGradeRank(line.floorWeGrade);
+  const wdRank = displayGradeRank(line.floorWdGrade, Boolean(line.floorWd247));
+  const weRank = displayGradeRank(line.floorWeGrade, Boolean(line.floorWe247));
   const wdEff =
     line.floorWdHEff !== null && Number.isFinite(line.floorWdHEff)
       ? line.floorWdHEff
@@ -346,8 +355,10 @@ export function sortAgencyLines(
   if (sortBy === 'best-hubs') {
     return out.sort(
       (a, b) =>
-        displayGradeRank(a.hubsWdGrade) - displayGradeRank(b.hubsWdGrade) ||
-        displayGradeRank(a.hubsWeGrade) - displayGradeRank(b.hubsWeGrade) ||
+        displayGradeRank(a.hubsWdGrade, Boolean(a.hubsWd247)) -
+          displayGradeRank(b.hubsWdGrade, Boolean(b.hubsWd247)) ||
+        displayGradeRank(a.hubsWeGrade, Boolean(a.hubsWe247)) -
+          displayGradeRank(b.hubsWeGrade, Boolean(b.hubsWe247)) ||
         (a.hubsWdHEff ?? Number.POSITIVE_INFINITY) -
           (b.hubsWdHEff ?? Number.POSITIVE_INFINITY) ||
         a.sortRank - b.sortRank ||

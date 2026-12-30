@@ -52,9 +52,11 @@ export const GET: APIRoute = async ({request, params, url}) => {
   const summary = pickStationSummaryGrades(station, cleanService || null);
   const badgeQuery = parseBadgeQuery(url);
   const svg = renderBadgeSvg({
-    wd: summary.wd,
-    we: summary.we,
     ...badgeQuery,
+    wd: summary.wd,
+    wd247: Boolean(summary.wd247),
+    we: summary.we,
+    we247: Boolean(summary.we247),
   });
   const epoch = await resolveEdgeSnapshotEpoch(request);
   const etagSeed = buildLazySnapshotEtagSeed({

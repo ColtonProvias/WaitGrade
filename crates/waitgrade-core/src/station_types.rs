@@ -31,9 +31,23 @@ pub struct StationDestinationRow {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub note: Option<String>,
     pub wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "wd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub wd_247: bool,
     #[serde(rename = "wdHEff")]
     pub wd_h_eff: Option<f64>,
     pub we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "we247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub we_247: bool,
     #[serde(rename = "weHEff")]
     pub we_h_eff: Option<f64>,
     #[serde(default, rename = "satHEff")]
@@ -50,6 +64,13 @@ pub struct StationDestinationRow {
     pub direct_wd_grade: Option<DisplayGrade>,
     #[serde(
         default,
+        rename = "directWd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub direct_wd_247: bool,
+    #[serde(
+        default,
         rename = "directWdHEff",
         skip_serializing_if = "Option::is_none",
         deserialize_with = "deserialize_double_option"
@@ -59,6 +80,13 @@ pub struct StationDestinationRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub direct_we_grade: Option<DisplayGrade>,
+    #[serde(
+        default,
+        rename = "directWe247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub direct_we_247: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -69,9 +97,23 @@ pub struct TierWinner {
     pub destination: String,
     pub mode: ModeCode,
     pub wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "wd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub wd_247: bool,
     #[serde(rename = "wdHEff")]
     pub wd_h_eff: Option<f64>,
     pub we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "we247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub we_247: bool,
     #[serde(rename = "weHEff")]
     pub we_h_eff: Option<f64>,
 }

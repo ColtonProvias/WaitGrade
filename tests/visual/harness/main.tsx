@@ -93,8 +93,14 @@ function InteractiveGradeExplainer() {
 }
 
 function DesignSystemMatrix() {
-  const grades: ReadonlyArray<{wd: string; we: string; condense?: boolean}> = [
-    {wd: 'A★', we: 'A★', condense: true},
+  const grades: ReadonlyArray<{
+    wd: string;
+    we: string;
+    wd247?: boolean;
+    we247?: boolean;
+    condense?: boolean;
+  }> = [
+    {wd: 'A', we: 'A', wd247: true, we247: true, condense: true},
     {wd: 'A', we: 'B'},
     {wd: 'B', we: 'C'},
     {wd: 'C', we: 'C', condense: true},
@@ -126,6 +132,8 @@ function DesignSystemMatrix() {
                 __html: renderBadgeSvg({
                   wd: g.wd,
                   we: g.we,
+                  wd247: Boolean(g.wd247),
+                  we247: Boolean(g.we247),
                   size: 'standard',
                   lockup: 'right',
                   surface: 'light',
@@ -143,6 +151,8 @@ function DesignSystemMatrix() {
                 __html: renderBadgeSvg({
                   wd: g.wd,
                   we: g.we,
+                  wd247: Boolean(g.wd247),
+                  we247: Boolean(g.we247),
                   size: 'standard',
                   lockup: 'right',
                   surface: 'dark',

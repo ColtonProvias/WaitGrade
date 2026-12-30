@@ -109,12 +109,14 @@ describe('WCAG 2.2 AA contrast: generated /badge/*.svg markup', () => {
         if (grade === '—' && is247) {
           continue;
         }
-        const label = is247 ? `${grade}★` : grade;
+        const label = is247 ? `${grade} 24/7` : grade;
 
         it(`checks ${label} on ${surface} surface`, () => {
           const svg = renderBadgeSvg({
-            wd: label,
-            we: label,
+            wd: grade,
+            we: grade,
+            wd247: is247,
+            we247: is247,
             size: 'standard',
             lockup: 'right',
             surface,

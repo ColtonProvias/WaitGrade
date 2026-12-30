@@ -385,7 +385,8 @@ Related:
     weekday, or is —.
 
   - Readouts never change the headline WD/WE grades.
-  - Edge cases are covered: —, ★, B★ → C, and curated corridors.
+  - Edge cases are covered: `—`, 24/7 underline (`is247`), `B (24/7) → C`, and
+    curated corridors.
 - Watchlist
   - "Pin" works on station, trip, and `/near` pages, with no account.
   - Pins are stored only on the user's device; no cookies or server-side

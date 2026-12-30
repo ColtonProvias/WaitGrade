@@ -85,11 +85,11 @@ describe('scorecard rollups, sorting, and visible line stops', () => {
   it('ranks no-service strictly below F and computes distribution and conservative medians', () => {
     expect(rankGradeWithDash('—')).toBe(-1);
     expect(rankGradeWithDash('F')).toBe(0);
-    expect(rankGradeWithDash('A★')).toBe(4);
+    expect(rankGradeWithDash('A')).toBe(4);
     expect(computeEquitySpread('B', 'C', 'D', '—')).toBe(3);
 
     expect(
-      computeGradeDistribution(['A', 'B★', 'C', 'D', 'F', '—', undefined]),
+      computeGradeDistribution(['A', 'B', 'C', 'D', 'F', '—', undefined]),
     ).toEqual({
       A: 1,
       B: 1,

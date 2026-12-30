@@ -11,7 +11,9 @@ import type {
 export interface StationSummaryEval {
   tier: DistanceTier;
   wdGrade: DisplayGrade;
+  wd247?: boolean;
   weGrade: DisplayGrade;
+  we247?: boolean;
   wdHEff: number | null;
   weHEff: number | null;
   weDriverDay: ChangeDriverDay;
@@ -46,12 +48,16 @@ function stationEvalFromWinner(
       r.tier === tier &&
       r.destName === winner.destination &&
       r.wdGrade === winner.wdGrade &&
-      r.weGrade === winner.weGrade,
+      r.weGrade === winner.weGrade &&
+      Boolean(r.wd247) === Boolean(winner.wd247) &&
+      Boolean(r.we247) === Boolean(winner.we247),
   );
   return {
     tier,
     wdGrade: winner.wdGrade,
+    ...(winner.wd247 ? {wd247: true} : {}),
     weGrade: winner.weGrade,
+    ...(winner.we247 ? {we247: true} : {}),
     wdHEff: winner.wdHEff,
     weHEff: winner.weHEff,
     weDriverDay: resolveDriverDayFromRow(matchingRow),
@@ -66,7 +72,9 @@ function stationEvalFromDestinationRow(
   return {
     tier: row.tier,
     wdGrade: row.wdGrade,
+    ...(row.wd247 ? {wd247: true} : {}),
     weGrade: row.weGrade,
+    ...(row.we247 ? {we247: true} : {}),
     wdHEff: row.wdHEff,
     weHEff: row.weHEff,
     weDriverDay: resolveDriverDayFromRow(row),
@@ -86,7 +94,9 @@ export function evaluateStationHubPrimary(
     tier: DistanceTier;
     winner: TierWinner;
     wdGrade: DisplayGrade;
+    wd247?: boolean;
     weGrade: DisplayGrade;
+    we247?: boolean;
     wdHEff: number | null;
     weHEff: number | null;
   }> = [];
@@ -98,7 +108,9 @@ export function evaluateStationHubPrimary(
         tier,
         winner: w,
         wdGrade: w.wdGrade,
+        ...(w.wd247 ? {wd247: true} : {}),
         weGrade: w.weGrade,
+        ...(w.we247 ? {we247: true} : {}),
         wdHEff: w.wdHEff,
         weHEff: w.weHEff,
       });
@@ -149,22 +161,20 @@ export function selectStationTierEvalPair(
     return {prevEval: prevPrimary, nextEval: nextPrimary};
   }
 
+  const changed = (a: StationSummaryEval, b: StationSummaryEval) =>
+    a.wdGrade !== b.wdGrade ||
+    Boolean(a.wd247) !== Boolean(b.wd247) ||
+    a.weGrade !== b.weGrade ||
+    Boolean(a.we247) !== Boolean(b.we247);
+
   // When both tiers exist and changed, prefer the newly promoted primary tier.
   const prevInNextTier = evaluateStationHubForTier(prevHub, nextPrimary.tier);
-  if (
-    prevInNextTier &&
-    (prevInNextTier.wdGrade !== nextPrimary.wdGrade ||
-      prevInNextTier.weGrade !== nextPrimary.weGrade)
-  ) {
+  if (prevInNextTier && changed(prevInNextTier, nextPrimary)) {
     return {prevEval: prevInNextTier, nextEval: nextPrimary};
   }
 
   const nextInPrevTier = evaluateStationHubForTier(nextHub, prevPrimary.tier);
-  if (
-    nextInPrevTier &&
-    (prevPrimary.wdGrade !== nextInPrevTier.wdGrade ||
-      prevPrimary.weGrade !== nextInPrevTier.weGrade)
-  ) {
+  if (nextInPrevTier && changed(prevPrimary, nextInPrevTier)) {
     return {prevEval: prevPrimary, nextEval: nextInPrevTier};
   }
 

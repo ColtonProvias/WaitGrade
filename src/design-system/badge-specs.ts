@@ -1,4 +1,3 @@
-import {is247Grade} from './grade-tile.js';
 import {baseGradeKey} from './tokens.js';
 
 /** Visual scale preset for WaitGrade badges. */
@@ -15,7 +14,9 @@ export type BadgeLabelMode = 'full' | 'compact';
 /** Configuration options for rendering HTML and SVG WaitGrade badges. */
 export interface BadgeOptions {
   wd: string | null | undefined;
+  wd247?: boolean;
   we: string | null | undefined;
+  we247?: boolean;
   size?: BadgeSize;
   lockup?: BadgeLockup;
   surface?: BadgeSurface;
@@ -38,6 +39,8 @@ export interface ParsedBadgeQuery {
   labelMode: BadgeLabelMode | undefined;
   wdSub: string | undefined;
   weSub: string | undefined;
+  wd247: boolean;
+  we247: boolean;
 }
 
 /** Monospace font stack for badge day-type labels and sublabels. */
@@ -193,28 +196,39 @@ export function formatBadgeAriaLabel(
   isCondensed: boolean,
   wdSub = '',
   weSub = '',
+  wd247 = false,
+  we247 = false,
 ): string {
-  const fmtGradeText = (g: string) => {
+  // Screen-reader ARIA omits parentheses around "24/7" (unlike prose `formatGradeText`).
+  const fmtGradeText = (g: string, is247: boolean) => {
     const key = baseGradeKey(g);
     if (key === '—') {
       return 'No service';
     }
-    return is247Grade(g) ? `${key} 24/7` : key;
+    return is247 ? `${key} 24/7` : key;
   };
   if (wdG === '—' && weG === '—') {
     return 'WaitGrade No service';
   }
   if (isCondensed) {
     const sub = resolveCondensedSublabel(wdSub, weSub);
-    return `WaitGrade Daily ${fmtGradeText(wdG)}${sub ? ` (${sub})` : ''}`;
+    return `WaitGrade Daily ${fmtGradeText(wdG, wd247)}${sub ? ` (${sub})` : ''}`;
   }
   if (wdG === '—') {
-    return `WaitGrade Weekends only, Weekend ${fmtGradeText(weG)}${weSub ? ` (${weSub})` : ''}`;
+    return `WaitGrade Weekends only, Weekend ${fmtGradeText(weG, we247)}${weSub ? ` (${weSub})` : ''}`;
   }
   if (weG === '—') {
-    return `WaitGrade Weekdays only, Weekday ${fmtGradeText(wdG)}${wdSub ? ` (${wdSub})` : ''}`;
+    return `WaitGrade Weekdays only, Weekday ${fmtGradeText(wdG, wd247)}${wdSub ? ` (${wdSub})` : ''}`;
   }
-  return `WaitGrade Weekday ${fmtGradeText(wdG)}${wdSub ? ` (${wdSub})` : ''}, Weekend ${fmtGradeText(weG)}${weSub ? ` (${weSub})` : ''}`;
+  return `WaitGrade Weekday ${fmtGradeText(wdG, wd247)}${wdSub ? ` (${wdSub})` : ''}, Weekend ${fmtGradeText(weG, we247)}${weSub ? ` (${weSub})` : ''}`;
+}
+
+function parseBoolQuery(raw: string | null): boolean {
+  if (!raw) {
+    return false;
+  }
+  const lower = raw.trim().toLowerCase();
+  return lower === '1' || lower === 'true' || lower === 'yes';
 }
 
 /**
@@ -254,5 +268,7 @@ export function parseBadgeQuery(url: URL): ParsedBadgeQuery {
     labelMode,
     wdSub: normSub('wd_sub'),
     weSub: normSub('we_sub'),
+    wd247: parseBoolQuery(sp.get('wd_247')),
+    we247: parseBoolQuery(sp.get('we_247')),
   };
 }

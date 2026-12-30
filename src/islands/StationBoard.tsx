@@ -1,6 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {buildStationBoardCsv} from '../core/export.js';
-import {triggerFileDownload} from './file-download.js';
+import {downloadStationCsv} from './station-csv-download.js';
 import {computeReachableFeeds, scoreStationSearch} from '../core/search.js';
 import {
   compareGradePairs,
@@ -53,17 +52,6 @@ export interface StationBoardProps {
   feedGraph?: Readonly<Record<string, readonly string[]>>;
   agencyEntityIds?: Readonly<Record<string, string>>;
   lineEntityIds?: Readonly<Record<string, string>>;
-}
-
-function downloadStationCsv(
-  station: StationHubSnapshot,
-  rows: readonly StationDestinationRow[],
-) {
-  triggerFileDownload(
-    buildStationBoardCsv(station, rows, station.slug),
-    `waitgrade-${station.slug}-destinations.csv`,
-    'text/csv;charset=utf-8',
-  );
 }
 
 /**
@@ -710,7 +698,13 @@ export function StationBoard({
                 const tripKey = `${station.slug}/${row.destSlug}`;
                 const hasTripPage =
                   indexedSet.has(row.destSlug) && row.destSlug !== station.slug;
-                const condenses = shouldCondenseDaily(row.wdGrade, row.weGrade);
+                const {wdGrade, weGrade, wd247, we247} = row;
+                const condenses = shouldCondenseDaily(
+                  wdGrade,
+                  weGrade,
+                  wd247,
+                  we247,
+                );
                 const rowNouns = modeNounsForModes([row.mode]);
                 const wdSpacing = formatEffectiveSpacing(row.wdHEff, 'short');
                 const weSpacing = formatEffectiveSpacing(row.weHEff, 'short');
@@ -756,8 +750,10 @@ export function StationBoard({
                       class="sb-row-badge"
                       dangerouslySetInnerHTML={{
                         __html: renderGradePairHtml({
-                          wd: row.wdGrade,
-                          we: row.weGrade,
+                          wd: wdGrade,
+                          we: weGrade,
+                          wd247,
+                          we247,
                           size: 20,
                           condense: condenses,
                           fixedWidth: true,

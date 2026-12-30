@@ -442,10 +442,12 @@ function compareCorridorEvents(
   b: CorridorChangeEvent,
 ): number {
   const rankDiffA = Math.abs(
-    displayGradeRank(a.after) - displayGradeRank(a.before),
+    displayGradeRank(a.after, Boolean(a.after247)) -
+      displayGradeRank(a.before, Boolean(a.before247)),
   );
   const rankDiffB = Math.abs(
-    displayGradeRank(b.after) - displayGradeRank(b.before),
+    displayGradeRank(b.after, Boolean(b.after247)) -
+      displayGradeRank(b.before, Boolean(b.before247)),
   );
   return (
     a.tier - b.tier ||
@@ -462,11 +464,17 @@ function compareStationEvents(
 ): number {
   const rankDiffA =
     a.before && a.after
-      ? Math.abs(displayGradeRank(a.after) - displayGradeRank(a.before))
+      ? Math.abs(
+          displayGradeRank(a.after, Boolean(a.after247)) -
+            displayGradeRank(a.before, Boolean(a.before247)),
+        )
       : 0;
   const rankDiffB =
     b.before && b.after
-      ? Math.abs(displayGradeRank(b.after) - displayGradeRank(b.before))
+      ? Math.abs(
+          displayGradeRank(b.after, Boolean(b.after247)) -
+            displayGradeRank(b.before, Boolean(b.before247)),
+        )
       : 0;
   return (
     a.tier - b.tier ||
@@ -501,16 +509,17 @@ function mergeCorridorChange(
   if (!existing || existing.distanceTier !== incoming.distanceTier) {
     return incoming;
   }
-  const before = existing.before;
-  const after = incoming.after;
+  const {before, before247} = existing;
+  const {after, after247} = incoming;
   const prevHEff = existing.prevHEff;
   const nextHEff = incoming.nextHEff;
   const deltaHEff =
     prevHEff !== null && nextHEff !== null ? round1(nextHEff - prevHEff) : null;
 
-  if (before !== after) {
+  if (before !== after || Boolean(before247) !== Boolean(after247)) {
     const kind =
-      displayGradeRank(after) < displayGradeRank(before)
+      displayGradeRank(after, Boolean(after247)) <
+      displayGradeRank(before, Boolean(before247))
         ? 'grade-up'
         : 'grade-down';
     return {
@@ -518,7 +527,9 @@ function mergeCorridorChange(
       tier: 1,
       kind,
       before,
+      ...(before247 ? {before247: true} : {}),
       after,
+      ...(after247 ? {after247: true} : {}),
       prevHEff,
       nextHEff,
       deltaHEff,
@@ -545,21 +556,25 @@ function mergeStationChange(
 
   const before = existing.before ?? '—';
   const after = incoming.after ?? '—';
+  const before247 = Boolean(existing.before247);
+  const after247 = Boolean(incoming.after247);
   const prevHEff = existing.prevHEff ?? null;
   const nextHEff = incoming.nextHEff ?? null;
   const deltaHEff =
     prevHEff !== null && nextHEff !== null ? round1(nextHEff - prevHEff) : null;
 
-  if (before !== after) {
+  if (before !== after || before247 !== after247) {
     return {
       ...incoming,
       tier: 1,
       kind:
-        displayGradeRank(after) < displayGradeRank(before)
+        displayGradeRank(after, after247) < displayGradeRank(before, before247)
           ? 'grade-up'
           : 'grade-down',
       before,
+      ...(before247 ? {before247: true} : {}),
       after,
+      ...(after247 ? {after247: true} : {}),
       prevHEff,
       nextHEff,
       deltaHEff,
@@ -578,9 +593,11 @@ function buildHighlightsFromDay(
     if (!ALLOWED_GRADE_KINDS.has(c.kind)) {
       continue;
     }
-    const periodLabel = c.period === 'wd' ? 'WD' : 'WE';
+    const periodLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
     const title = `${c.originName} → ${c.destName}`;
-    const subtitle = `${c.operators.join(' & ')} · ${periodLabel} ${c.before} → ${c.after}${c.deltaHEff !== null ? ` (${formatDeltaMinutes(c.deltaHEff)} effective)` : ''}`;
+    const bTxt = c.before247 ? `${c.before} (24/7)` : c.before;
+    const aTxt = c.after247 ? `${c.after} (24/7)` : c.after;
+    const subtitle = `${c.operators.join(' & ')} · ${periodLabel} ${bTxt} → ${aTxt}${c.deltaHEff !== null ? ` (${formatDeltaMinutes(c.deltaHEff)} effective)` : ''}`;
     out.push({
       id: c.id,
       date: c.date,
@@ -593,7 +610,9 @@ function buildHighlightsFromDay(
       region: c.region,
       feedIds: c.feedIds,
       before: c.before,
+      ...(c.before247 ? {before247: true} : {}),
       after: c.after,
+      ...(c.after247 ? {after247: true} : {}),
       deltaHEff: c.deltaHEff,
       period: c.period,
       driverDay: c.driverDay,
@@ -607,8 +626,10 @@ function buildHighlightsFromDay(
     if (!ALLOWED_GRADE_KINDS.has(s.kind) || !s.before || !s.after) {
       continue;
     }
-    const periodLabel = s.period === 'we' ? 'WE' : 'WD';
-    const subtitle = `${s.services.join(' & ')} · ${periodLabel} ${s.before} → ${s.after}`;
+    const periodLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
+    const bTxt = s.before247 ? `${s.before} (24/7)` : s.before;
+    const aTxt = s.after247 ? `${s.after} (24/7)` : s.after;
+    const subtitle = `${s.services.join(' & ')} · ${periodLabel} ${bTxt} → ${aTxt}`;
     out.push({
       id: s.id,
       date: s.date,
@@ -621,7 +642,9 @@ function buildHighlightsFromDay(
       region: s.region,
       feedIds: s.feedIds,
       before: s.before,
+      ...(s.before247 ? {before247: true} : {}),
       after: s.after,
+      ...(s.after247 ? {after247: true} : {}),
       deltaHEff: s.deltaHEff,
       period: s.period,
       driverDay: s.driverDay,
@@ -918,7 +941,9 @@ export function computeChangelogDiff(
     const periods: Array<{
       period: 'wd' | 'we';
       before: DisplayGrade;
+      before247?: boolean;
       after: DisplayGrade;
+      after247?: boolean;
       prevH: number | null;
       nextH: number | null;
       driverDay: ChangeDriverDay;
@@ -928,7 +953,9 @@ export function computeChangelogDiff(
       {
         period: 'wd',
         before: prevTrip.combined.summary.weekdayGrade,
+        before247: Boolean(prevTrip.combined.summary.is247Weekday),
         after: nextTrip.combined.summary.weekdayGrade,
+        after247: Boolean(nextTrip.combined.summary.is247Weekday),
         prevH: prevTrip.combined.summary.weekdayHEff,
         nextH: nextTrip.combined.summary.weekdayHEff,
         driverDay: 'weekday',
@@ -944,7 +971,9 @@ export function computeChangelogDiff(
         return {
           period: 'we',
           before: prevTrip.combined.summary.weekendGrade,
+          before247: Boolean(prevTrip.combined.summary.is247Weekend),
           after: nextTrip.combined.summary.weekendGrade,
+          after247: Boolean(nextTrip.combined.summary.is247Weekend),
           prevH: prevTrip.combined.summary.weekendHEff,
           nextH: nextTrip.combined.summary.weekendHEff,
           driverDay,
@@ -955,13 +984,17 @@ export function computeChangelogDiff(
     ];
 
     for (const p of periods) {
-      if (p.before !== p.after) {
+      if (
+        p.before !== p.after ||
+        Boolean(p.before247) !== Boolean(p.after247)
+      ) {
         const delta =
           p.prevH !== null && p.nextH !== null
             ? round1(p.nextH - p.prevH)
             : null;
         const kind =
-          displayGradeRank(p.after) < displayGradeRank(p.before)
+          displayGradeRank(p.after, Boolean(p.after247)) <
+          displayGradeRank(p.before, Boolean(p.before247))
             ? 'grade-up'
             : 'grade-down';
         newCorridors.push({
@@ -980,7 +1013,9 @@ export function computeChangelogDiff(
           period: p.period,
           driverDay: p.driverDay,
           before: p.before,
+          ...(p.before247 ? {before247: true} : {}),
           after: p.after,
+          ...(p.after247 ? {after247: true} : {}),
           prevHEff: p.prevH,
           nextHEff: p.nextH,
           deltaHEff: delta,
@@ -1029,7 +1064,9 @@ export function computeChangelogDiff(
     const periods: Array<{
       period: 'wd' | 'we';
       before: DisplayGrade;
+      before247?: boolean;
       after: DisplayGrade;
+      after247?: boolean;
       prevH: number | null;
       nextH: number | null;
       driverDay: ChangeDriverDay;
@@ -1037,7 +1074,9 @@ export function computeChangelogDiff(
       {
         period: 'wd',
         before: prevEval.wdGrade,
+        before247: Boolean(prevEval.wd247),
         after: nextEval.wdGrade,
+        after247: Boolean(nextEval.wd247),
         prevH: prevEval.wdHEff,
         nextH: nextEval.wdHEff,
         driverDay: 'weekday',
@@ -1045,7 +1084,9 @@ export function computeChangelogDiff(
       {
         period: 'we',
         before: prevEval.weGrade,
+        before247: Boolean(prevEval.we247),
         after: nextEval.weGrade,
+        after247: Boolean(nextEval.we247),
         prevH: prevEval.weHEff,
         nextH: nextEval.weHEff,
         driverDay:
@@ -1056,7 +1097,10 @@ export function computeChangelogDiff(
     ];
 
     for (const p of periods) {
-      if (p.before !== p.after) {
+      if (
+        p.before !== p.after ||
+        Boolean(p.before247) !== Boolean(p.after247)
+      ) {
         const delta =
           p.prevH !== null && p.nextH !== null
             ? round1(p.nextH - p.prevH)
@@ -1079,7 +1123,8 @@ export function computeChangelogDiff(
           id: `station:${nextHub.code.toUpperCase()}:${p.period}`,
           tier: 1,
           kind:
-            displayGradeRank(p.after) < displayGradeRank(p.before)
+            displayGradeRank(p.after, Boolean(p.after247)) <
+            displayGradeRank(p.before, Boolean(p.before247))
               ? 'grade-up'
               : 'grade-down',
           code: nextHub.code,
@@ -1094,7 +1139,9 @@ export function computeChangelogDiff(
           period: p.period,
           driverDay: p.driverDay,
           before: p.before,
+          ...(p.before247 ? {before247: true} : {}),
           after: p.after,
+          ...(p.after247 ? {after247: true} : {}),
           prevHEff: p.prevH,
           nextHEff: p.nextH,
           deltaHEff: delta,

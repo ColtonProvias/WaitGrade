@@ -162,11 +162,11 @@ pub fn build_od_summary(
     let weekday_grade = wd.display_grade;
     let (weekend_grade, is_247_weekend) =
         format_weekend_grade(wk.grade, sat.is_247, sun.is_247, wk.count_raw);
-    let direct_weekend_grade = match (dir_sat, dir_sun) {
+    let (direct_weekend_grade, direct_is_247_weekend) = match (dir_sat, dir_sun) {
         (Some(ds), Some(du)) => {
-            format_weekend_grade(d_wk.grade, ds.is_247, du.is_247, d_wk.count_raw).0
+            format_weekend_grade(d_wk.grade, ds.is_247, du.is_247, d_wk.count_raw)
         }
-        _ => weekend_grade,
+        _ => (weekend_grade, is_247_weekend),
     };
 
     OdSummary {
@@ -180,7 +180,11 @@ pub fn build_od_summary(
         direct_weekend_h_eff: d_wk.h_eff.map(|v| round_to(v, 1)),
         is_247_weekday: wd.is_247,
         is_247_weekend,
-        condense_daily: weekday_grade == weekend_grade && weekday_grade != DisplayGrade::Dash,
+        direct_is_247_weekday: d_wd.is_247,
+        direct_is_247_weekend,
+        condense_daily: weekday_grade == weekend_grade
+            && wd.is_247 == is_247_weekend
+            && weekday_grade != DisplayGrade::Dash,
     }
 }
 

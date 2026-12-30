@@ -4,7 +4,7 @@ import {
   SortableTable,
 } from '../components/ui/SortableTable.tsx';
 import {canonicalStationHref} from '../core/entity-links.js';
-import {shouldCondenseDaily} from '../core/tiers.js';
+import {displayGradeRank, shouldCondenseDaily} from '../core/tiers.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import './AgencyStationsTab.css';
 
@@ -16,25 +16,14 @@ export interface AgencyStationRow {
   readonly destinationCount: number;
   readonly wdGrade: string;
   readonly weGrade: string;
+  readonly wd247?: boolean;
+  readonly we247?: boolean;
 }
 
 /** Props for the agency Stations tab table and mobile card list. */
 export interface AgencyStationsTabProps {
   readonly agencyName: string;
   readonly stations: readonly AgencyStationRow[];
-}
-
-const GRADE_RANK: Readonly<Record<string, number>> = {
-  A: 5,
-  B: 4,
-  C: 3,
-  D: 2,
-  F: 1,
-};
-
-function gradeScore(raw: string): number {
-  const base = raw.replace(/★/g, '').trim().toUpperCase();
-  return GRADE_RANK[base] ?? 0;
 }
 
 function compareText(a: string, b: string): number {
@@ -69,8 +58,12 @@ export function AgencyStationsTab({
     copy.sort((a, b) => {
       if (sort.col === 'grade') {
         return (
-          (gradeScore(a.wdGrade) - gradeScore(b.wdGrade)) * dir ||
-          (gradeScore(a.weGrade) - gradeScore(b.weGrade)) * dir ||
+          (displayGradeRank(b.wdGrade, Boolean(b.wd247)) -
+            displayGradeRank(a.wdGrade, Boolean(a.wd247))) *
+            dir ||
+          (displayGradeRank(b.weGrade, Boolean(b.we247)) -
+            displayGradeRank(a.weGrade, Boolean(a.we247))) *
+            dir ||
           compareText(a.name, b.name)
         );
       }
@@ -155,8 +148,15 @@ export function AgencyStationsTab({
                     __html: renderGradePairHtml({
                       wd: st.wdGrade,
                       we: st.weGrade,
+                      wd247: st.wd247,
+                      we247: st.we247,
                       size: 20,
-                      condense: shouldCondenseDaily(st.wdGrade, st.weGrade),
+                      condense: shouldCondenseDaily(
+                        st.wdGrade,
+                        st.weGrade,
+                        st.wd247,
+                        st.we247,
+                      ),
                       fixedWidth: true,
                     }),
                   }}
@@ -202,8 +202,15 @@ export function AgencyStationsTab({
                     __html: renderGradePairHtml({
                       wd: st.wdGrade,
                       we: st.weGrade,
+                      wd247: st.wd247,
+                      we247: st.we247,
                       size: 20,
-                      condense: shouldCondenseDaily(st.wdGrade, st.weGrade),
+                      condense: shouldCondenseDaily(
+                        st.wdGrade,
+                        st.weGrade,
+                        st.wd247,
+                        st.we247,
+                      ),
                       fixedWidth: true,
                     }),
                   }}

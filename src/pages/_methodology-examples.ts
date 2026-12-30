@@ -102,6 +102,8 @@ function exampleRow(
     badge: renderGradePairHtml({
       wd: t.combined.summary.weekdayGrade,
       we: t.combined.summary.weekendGrade,
+      wd247: t.combined.summary.is247Weekday,
+      we247: t.combined.summary.is247Weekend,
       size: 24,
       fixedWidth: true,
       ...(condense ? {condense: true} : {}),
@@ -222,7 +224,7 @@ export async function loadMethodologyData() {
       mlbrBway,
       'Millbrae → Broadway*',
       'Urban',
-      `0 WD / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} WE`,
+      `0 Weekday / ${fmtWait(mlbrBway.combined.summary.weekendHEff)} Weekend`,
     ),
   ];
 

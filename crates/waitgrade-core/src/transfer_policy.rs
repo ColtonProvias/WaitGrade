@@ -49,7 +49,7 @@ pub const REGIONAL_MAX_SLACK_MIN: f64 = 40.0;
 pub const INTERCITY_MAX_SLACK_MIN: f64 = 120.0;
 pub const LONG_DISTANCE_MAX_SLACK_MIN: f64 = 300.0;
 
-/// Direct-dominance suppression thresholds when direct-only WD grade is A/A★/B/B★.
+/// Direct-dominance suppression thresholds when direct-only WD grade is A/B.
 pub const DIRECT_DOMINANCE_MIN_GAIN_MIN: f64 = 1.0;
 pub const DIRECT_DOMINANCE_MIN_GAIN_FRAC: f64 = 0.05;
 
@@ -367,7 +367,7 @@ pub fn compute_transfer_edge_penalty_tenths(input: TransferEdgePenaltyInput) -> 
     base_t + progressive_hop_penalty_tenths(input.hop_index_1based)
 }
 
-/// Returns `true` when direct weekday service is already `A`/`A★`/`B`/`B★` and transfer
+/// Returns `true` when direct weekday service is already `A`/`B` and transfer
 /// routing improves `H_eff` by less than `1.0m` or less than `5%`.
 #[inline]
 pub fn should_suppress_transfers_for_direct_dominance(
@@ -375,10 +375,7 @@ pub fn should_suppress_transfers_for_direct_dominance(
     direct_wd_h_eff: Option<f64>,
     combined_wd_h_eff: Option<f64>,
 ) -> bool {
-    let is_ab = matches!(
-        direct_wd_grade,
-        DisplayGrade::A | DisplayGrade::AStar | DisplayGrade::B | DisplayGrade::BStar
-    );
+    let is_ab = matches!(direct_wd_grade, DisplayGrade::A | DisplayGrade::B);
     if !is_ab {
         return false;
     }
@@ -407,7 +404,9 @@ pub fn station_row_has_transfer_lift(
         return false;
     }
     if summary.direct_weekday_grade != summary.weekday_grade
+        || summary.direct_is_247_weekday != summary.is_247_weekday
         || summary.direct_weekend_grade != summary.weekend_grade
+        || summary.direct_is_247_weekend != summary.is_247_weekend
     {
         return true;
     }
@@ -448,8 +447,10 @@ pub fn apply_station_transfer_eval(
         wd.h_eff,
     ) {
         row.direct_wd_grade = None;
+        row.direct_wd_247 = false;
         row.direct_wd_h_eff = None;
         row.direct_we_grade = None;
+        row.direct_we_247 = false;
         return;
     }
     let wk = pick_worse_day(sat, sun);
@@ -458,8 +459,10 @@ pub fn apply_station_transfer_eval(
         .map(|d| js_round(d) as i64)
         .or_else(|| wk.min_dur_min.map(|d| js_round(d) as i64));
     row.wd_grade = summary.weekday_grade;
+    row.wd_247 = summary.is_247_weekday;
     row.wd_h_eff = summary.weekday_h_eff;
     row.we_grade = summary.weekend_grade;
+    row.we_247 = summary.is_247_weekend;
     row.we_h_eff = summary.weekend_h_eff;
     row.sat_h_eff = sat.h_eff.map(|v| round_to(v, 1));
     row.sun_h_eff = sun.h_eff.map(|v| round_to(v, 1));
@@ -472,13 +475,18 @@ pub fn apply_station_transfer_eval(
     row.is_part_week = is_part_week(wd.count_raw, sat.count_raw, sun.count_raw);
     if station_row_has_transfer_lift(summary, wd, sat, sun) {
         row.direct_wd_grade = Some(summary.direct_weekday_grade);
+        row.direct_wd_247 = summary.direct_is_247_weekday;
         row.direct_wd_h_eff = Some(summary.direct_weekday_h_eff);
-        row.direct_we_grade = (summary.direct_weekend_grade != summary.weekend_grade)
-            .then_some(summary.direct_weekend_grade);
+        let we_changed = summary.direct_weekend_grade != summary.weekend_grade
+            || summary.direct_is_247_weekend != summary.is_247_weekend;
+        row.direct_we_grade = we_changed.then_some(summary.direct_weekend_grade);
+        row.direct_we_247 = we_changed && summary.direct_is_247_weekend;
     } else {
         row.direct_wd_grade = None;
+        row.direct_wd_247 = false;
         row.direct_wd_h_eff = None;
         row.direct_we_grade = None;
+        row.direct_we_247 = false;
     }
 }
 

@@ -6,20 +6,20 @@ import {displayGradeRank} from './tiers.js';
 import type {DisplayGrade, TripSnapshot} from './types.js';
 
 const ELIGIBLE_DIRECT_GRADES = new Set<string>(
-  DIRECT_DOMINANCE_SUPPRESSION.eligibleDirectGrades.flatMap((grade) => [
-    grade,
-    `${grade}★`,
-  ]),
+  DIRECT_DOMINANCE_SUPPRESSION.eligibleDirectGrades,
 );
 
 /**
- * Returns `true` only when direct-only service already achieves `A★` on both
- * weekdays and weekends, so running multi-hop search cannot improve either grade.
+ * Returns `true` only when direct-only service already achieves `A` with 24/7 coverage
+ * on both weekdays and weekends, so running multi-hop search cannot improve either grade.
  */
 export function shouldBypassMultihop(directCandidate: TripSnapshot): boolean {
+  const s = directCandidate.directOnlySummary;
   return (
-    directCandidate.directOnlySummary.weekdayGrade === 'A★' &&
-    directCandidate.directOnlySummary.weekendGrade === 'A★'
+    s.weekdayGrade === 'A' &&
+    s.is247Weekday &&
+    s.weekendGrade === 'A' &&
+    s.is247Weekend
   );
 }
 
@@ -62,13 +62,15 @@ function candidateUsesTransfers(candidate: TripSnapshot): boolean {
 
 function compareDayMetric(
   candidateGrade: DisplayGrade,
+  candidateIs247: boolean,
   candidateHEff: number | null,
   incumbentGrade: DisplayGrade,
+  incumbentIs247: boolean,
   incumbentHEff: number | null,
   suppressImprovement: boolean,
 ): -1 | 0 | 1 {
-  const candidateRank = displayGradeRank(candidateGrade);
-  const incumbentRank = displayGradeRank(incumbentGrade);
+  const candidateRank = displayGradeRank(candidateGrade, candidateIs247);
+  const incumbentRank = displayGradeRank(incumbentGrade, incumbentIs247);
   if (candidateRank > incumbentRank) {
     return -1;
   }
@@ -131,8 +133,10 @@ export function isBetterTripCandidate(
 
   const weekdayCmp = compareDayMetric(
     candidate.combined.summary.weekdayGrade,
+    candidate.combined.summary.is247Weekday,
     candidate.combined.summary.weekdayHEff,
     incumbent.combined.summary.weekdayGrade,
+    incumbent.combined.summary.is247Weekday,
     incumbent.combined.summary.weekdayHEff,
     weekdaySuppressed,
   );
@@ -142,8 +146,10 @@ export function isBetterTripCandidate(
 
   const weekendCmp = compareDayMetric(
     candidate.combined.summary.weekendGrade,
+    candidate.combined.summary.is247Weekend,
     candidate.combined.summary.weekendHEff,
     incumbent.combined.summary.weekendGrade,
+    incumbent.combined.summary.is247Weekend,
     incumbent.combined.summary.weekendHEff,
     weekendSuppressed,
   );

@@ -15,6 +15,8 @@ interface BypassCase {
   name: string;
   directWdGrade: DisplayGrade;
   directWeGrade: DisplayGrade;
+  directWd247?: boolean;
+  directWe247?: boolean;
   wdCountRaw: number;
   expected: boolean;
 }
@@ -48,6 +50,8 @@ describe('trip selection parity with waitgrade-core', () => {
       wdHEff: null,
       weGrade: c.directWeGrade,
       weHEff: null,
+      directWd247: c.directWd247,
+      directWe247: c.directWe247,
       wdCountRaw: c.wdCountRaw,
       satCountRaw: 0,
       sunCountRaw: 0,

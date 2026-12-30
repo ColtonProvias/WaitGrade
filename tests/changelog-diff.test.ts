@@ -55,11 +55,12 @@ function makeFeedStateEntry(
 function makeDayMetrics(opts: {
   hEff: number | null;
   grade: DisplayGrade;
+  is247?: boolean;
   departures?: number[];
   maxGap?: number | null;
 }) {
   const letter: GradeLetter =
-    opts.grade === '—' ? 'F' : (opts.grade.replace('★', '') as GradeLetter);
+    opts.grade === '—' ? 'F' : (opts.grade as GradeLetter);
   return {
     countRaw: opts.hEff === null ? 0 : 40,
     countActive: opts.hEff === null ? 0 : 40,
@@ -70,7 +71,7 @@ function makeDayMetrics(opts: {
     sumSqMin2: null,
     grade: letter,
     displayGrade: opts.grade,
-    is247: opts.grade.endsWith('★'),
+    is247: Boolean(opts.is247),
     maxRawGapMin: opts.maxGap ?? (opts.hEff === null ? 0 : 45),
     excisedWindow: opts.hEff === null ? null : ([0, 300] as [number, number]),
     minDurMin: opts.hEff === null ? null : 25,
@@ -96,6 +97,8 @@ function makeTrip(opts: {
   wdGrade?: DisplayGrade;
   wdHEff?: number | null;
   weGrade?: DisplayGrade;
+  is247Weekday?: boolean;
+  is247Weekend?: boolean;
   satHEff?: number | null;
   sunHEff?: number | null;
   weHEff?: number | null;
@@ -126,8 +129,8 @@ function makeTrip(opts: {
     directWeekdayHEff: wdHEff,
     directWeekendGrade: weGrade,
     directWeekendHEff: weHEff,
-    is247Weekday: wdGrade.endsWith('★'),
-    is247Weekend: weGrade.endsWith('★'),
+    is247Weekday: Boolean(opts.is247Weekday),
+    is247Weekend: Boolean(opts.is247Weekend),
     condenseDaily: true,
   };
 
@@ -340,7 +343,7 @@ function makeBaseIndex(opts?: {
 }
 
 describe('changelog diff engine, XML feed, and CSV export', () => {
-  it('classifies Tier 1 grade upgrades and downgrades across A–F, ★, and —', () => {
+  it('classifies Tier 1 grade upgrades and downgrades across A–F, 24/7, and —', () => {
     const prevIndex = makeBaseIndex({
       wdDate: '2026-12-02',
       satDate: '2026-12-05',
@@ -372,7 +375,8 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       [
         tripKey,
         makeTrip({
-          wdGrade: 'A★',
+          wdGrade: 'A',
+          is247Weekday: true,
           wdHEff: 6.5,
           weGrade: 'D',
           satHEff: 22.0,
@@ -421,7 +425,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       tier: 1,
       kind: 'grade-up',
       before: 'A',
-      after: 'A★',
+      after: 'A',
       prevHEff: 7.5,
       nextHEff: 6.5,
       deltaHEff: -1,
@@ -1660,7 +1664,7 @@ describe('changelog diff engine, XML feed, and CSV export', () => {
       );
       expect(xml).toContain('<feed xmlns="http://www.w3.org/2005/Atom">');
       expect(xml).toContain(
-        '[↑ Upgrade] BART Embarcadero &amp; Market &lt;West&gt; → 12th St / City &quot;Center&quot;: WE F → D',
+        '[↑ Upgrade] BART Embarcadero &amp; Market &lt;West&gt; → 12th St / City &quot;Center&quot;: Weekend F → D',
       );
       expect(xml).toContain('https://waitgrade.org/trip/ussfo-embr/usoak-12th');
       // Verify no raw unescaped ampersands exist anywhere in XML

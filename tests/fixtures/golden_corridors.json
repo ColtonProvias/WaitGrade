@@ -717,13 +717,13 @@
       ],
       "combined": {
         "weekdayCount": 453,
-        "weekdayGrade": "A★",
+        "weekdayGrade": "A",
         "weekdayHEff": 3.5,
         "saturdayCount": 317,
         "sundayCount": 302,
-        "weekendGrade": "B★",
+        "weekendGrade": "B",
         "weekendHEff": 5.5,
-        "directWeekdayGrade": "A★",
+        "directWeekdayGrade": "A",
         "directWeekdayHEff": 3.5,
         "is247Weekday": true,
         "is247Weekend": true
@@ -733,18 +733,18 @@
           "slug": "svc-q",
           "name": "Q",
           "weekdayCount": 158,
-          "weekdayGrade": "C★",
+          "weekdayGrade": "C",
           "weekdayHEff": 8.2,
-          "weekendGrade": "C★",
+          "weekendGrade": "C",
           "weekendHEff": 9.9
         },
         {
           "slug": "svc-n",
           "name": "N",
           "weekdayCount": 142,
-          "weekdayGrade": "C★",
+          "weekdayGrade": "C",
           "weekdayHEff": 9.5,
-          "weekendGrade": "D★",
+          "weekendGrade": "D",
           "weekendHEff": 12.1
         },
         {
@@ -884,13 +884,13 @@
       ],
       "combined": {
         "weekdayCount": 198,
-        "weekdayGrade": "A★",
+        "weekdayGrade": "A",
         "weekdayHEff": 6.4,
         "saturdayCount": 190,
         "sundayCount": 164,
-        "weekendGrade": "A★",
+        "weekendGrade": "A",
         "weekendHEff": 8,
-        "directWeekdayGrade": "A★",
+        "directWeekdayGrade": "A",
         "directWeekdayHEff": 6.4,
         "is247Weekday": true,
         "is247Weekend": true

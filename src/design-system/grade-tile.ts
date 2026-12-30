@@ -8,6 +8,8 @@ export type GradeTileSize = 20 | 24 | 30 | 44 | 56;
 export interface GradeTileOptions {
   /** Square side length in pixels (`20`, `24`, `30`, `44`, or `56`); defaults to `24`. */
   size?: GradeTileSize | number;
+  /** Whether this grade represents 24/7 service (renders `1C-Underline`). */
+  is247?: boolean;
   /** Target surface polarity controlling palette and empty hatch colors. When omitted in HTML, uses theme-aware CSS vars. */
   surface?: 'light' | 'dark';
   /** Optional hero descriptor word (`Great`/`Good`/`Solid`/`Limited`/`Infreq.`/`None`) on `>= 56px` tiles. */
@@ -20,10 +22,14 @@ export interface GradeTileOptions {
 
 /** Options for rendering a paired Weekday/Weekend (or condensed Daily) square grade tile group. */
 export interface GradePairOptions {
-  /** Weekday grade string (e.g. `'A'`, `'B★'`, `'—'`). */
+  /** Weekday grade string (e.g. `'A'`, `'B'`, `'—'`). */
   wd: string | null | undefined;
-  /** Weekend grade string (e.g. `'B'`, `'F★'`, `'—'`). */
+  /** Whether weekday service qualifies as 24/7. */
+  wd247?: boolean;
+  /** Weekend grade string (e.g. `'B'`, `'F'`, `'—'`). */
   we: string | null | undefined;
+  /** Whether weekend service qualifies as 24/7. */
+  we247?: boolean;
   /** Square side length in pixels; defaults to `24`. */
   size?: GradeTileSize | number;
   /** Condense identical Weekday & Weekend grades to `Daily` (never condenses `—/—`). */
@@ -63,11 +69,6 @@ const UNDERLINE_THICKNESS: Record<number, number> = {
 const SANS_FONT =
   'Atkinson Hyperlegible Next, system-ui, -apple-system, sans-serif';
 
-/** Returns `true` when the normalized display grade represents 24/7 service. */
-export function is247Grade(g: string | null | undefined): boolean {
-  return normGrade(g).endsWith('★');
-}
-
 /**
  * Returns the `1C-Underline` bar height in pixels for a given square tile side length.
  * Canonical ADR 0014 values: `20 -> 2`, `24 -> 2.5`, `30 -> 3`, `44 -> 4`, `56 -> 5`.
@@ -97,12 +98,15 @@ function tileLetterFontSize(size: number): number {
   return 13;
 }
 
-function defaultTileAriaLabel(g: string | null | undefined): string {
+function defaultTileAriaLabel(
+  g: string | null | undefined,
+  is247 = false,
+): string {
   const key = baseGradeKey(g);
   if (key === '—') {
     return 'WaitGrade No service';
   }
-  return is247Grade(g) ? `WaitGrade ${key} 24/7` : `WaitGrade ${key}`;
+  return is247 ? `WaitGrade ${key} 24/7` : `WaitGrade ${key}`;
 }
 
 function dataGradeAttr(key: string): string {
@@ -111,8 +115,8 @@ function dataGradeAttr(key: string): string {
 
 /**
  * Renders a canonical `1:1` square WaitGrade tile as inline-safe HTML (`<span>` only).
- * Uses `1C-Underline` for 24/7 grades (never renders `★` visually) and `text-box-trim`
- * optical cap-height centering via `.grade-tile-glyph`.
+ * Uses `1C-Underline` when `opts.is247` is `true` and `text-box-trim` optical cap-height
+ * centering via `.grade-tile-glyph`.
  * When `opts.surface` is omitted, uses `data-grade` CSS variables for automatic light/dark switching.
  */
 export function renderGradeTileHtml(
@@ -123,9 +127,9 @@ export function renderGradeTileHtml(
   const hasExplicitSurface = opts?.surface !== undefined;
   const key = baseGradeKey(grade);
   const gradeAttr = dataGradeAttr(key);
-  const is247 = key !== '—' && is247Grade(grade);
+  const is247 = key !== '—' && Boolean(opts?.is247);
   const showWord = Boolean(opts?.showWord && size >= 56);
-  const aria = opts?.ariaLabel ?? defaultTileAriaLabel(grade);
+  const aria = opts?.ariaLabel ?? defaultTileAriaLabel(grade, is247);
   const fullAria = is247 && !aria.includes('24/7') ? `${aria} (24/7)` : aria;
 
   const cls = [
@@ -174,14 +178,14 @@ export function renderGradePairHtml(opts: GradePairOptions): string {
   const showLabels = opts.showLabels ?? true;
   const wdKey = baseGradeKey(opts.wd);
   const weKey = baseGradeKey(opts.we);
+  const wd247 = wdKey !== '—' && Boolean(opts.wd247);
+  const we247 = weKey !== '—' && Boolean(opts.we247);
   const only = opts.only;
   const isCondensed = Boolean(
     !only &&
     opts.condense &&
-    shouldCondenseDaily(normGrade(opts.wd), normGrade(opts.we)),
+    shouldCondenseDaily(normGrade(opts.wd), normGrade(opts.we), wd247, we247),
   );
-  const wd247 = wdKey !== '—' && is247Grade(opts.wd);
-  const we247 = weKey !== '—' && is247Grade(opts.we);
   const wdWord =
     wdKey === '—' ? 'No service' : `${wdKey}${wd247 ? ' 24/7' : ''}`;
   const weWord =
@@ -204,9 +208,14 @@ export function renderGradePairHtml(opts: GradePairOptions): string {
     .filter(Boolean)
     .join(' ');
 
-  const renderCol = (label: string, grade: string | null | undefined) => {
+  const renderCol = (
+    label: string,
+    grade: string | null | undefined,
+    is247: boolean,
+  ) => {
     const tile = renderGradeTileHtml(grade, {
       size,
+      is247,
       surface: opts.surface,
       ariaLabel: `${label} ${baseGradeKey(grade)}`,
     });
@@ -218,12 +227,12 @@ export function renderGradePairHtml(opts: GradePairOptions): string {
 
   const inner =
     only === 'wd'
-      ? renderCol('Weekday', opts.wd)
+      ? renderCol('Weekday', opts.wd, wd247)
       : only === 'we'
-        ? renderCol('Weekend', opts.we)
+        ? renderCol('Weekend', opts.we, we247)
         : isCondensed
-          ? renderCol('Daily', opts.wd)
-          : `${renderCol('Weekday', opts.wd)}${renderCol('Weekend', opts.we)}`;
+          ? renderCol('Daily', opts.wd, wd247)
+          : `${renderCol('Weekday', opts.wd, wd247)}${renderCol('Weekend', opts.we, we247)}`;
 
   return `<span class="${cls}" role="group" aria-label="${xmlEsc(ariaLabel)}">${inner}</span>`;
 }
@@ -231,7 +240,7 @@ export function renderGradePairHtml(opts: GradePairOptions): string {
 /**
  * Renders a canonical `1:1` square WaitGrade tile as an SVG `<g>` fragment.
  * Uses `dominant-baseline="alphabetic"` with `y = boxCenterY + fontSize * 0.355`
- * and `1C-Underline` for 24/7 service (never renders `★` visually).
+ * and `1C-Underline` when `opts.is247` is `true`.
  */
 export function renderGradeTileSvg(
   grade: string | null | undefined,
@@ -242,7 +251,7 @@ export function renderGradeTileSvg(
   const y = opts?.y ?? 0;
   const dark = opts?.surface === 'dark';
   const key = baseGradeKey(grade);
-  const is247 = key !== '—' && is247Grade(grade);
+  const is247 = key !== '—' && Boolean(opts?.is247);
   const letterFs = tileLetterFontSize(size);
   const uH = underlineThicknessPx(size);
   const uInset = size * 0.17;
@@ -265,7 +274,7 @@ export function renderGradeTileSvg(
     ? `<rect x="${(x + uInset).toFixed(2)}" y="${(y + size - uBottom - uH).toFixed(2)}" width="${uW.toFixed(2)}" height="${uH}" rx="0.5" fill="${meta.fg}"/>`
     : '';
 
-  const aria = opts?.ariaLabel ?? defaultTileAriaLabel(grade);
+  const aria = opts?.ariaLabel ?? defaultTileAriaLabel(grade, is247);
   const fullAria = is247 && !aria.includes('24/7') ? `${aria} (24/7)` : aria;
 
   return (

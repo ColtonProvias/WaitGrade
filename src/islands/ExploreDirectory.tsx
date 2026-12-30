@@ -834,6 +834,8 @@ export function ExploreDirectory({
                     __html: renderGradePairHtml({
                       wd: t.wdGrade,
                       we: t.weGrade,
+                      wd247: t.wd247,
+                      we247: t.we247,
                       size: 24,
                       condense: true,
                       fixedWidth: true,

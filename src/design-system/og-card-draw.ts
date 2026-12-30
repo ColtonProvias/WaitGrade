@@ -1,7 +1,7 @@
 import {MINUTES_PER_DAY} from '../core/constants.js';
 import {gradeForHEff} from '../core/tiers.js';
 import type {DistanceTier} from '../core/types.js';
-import {is247Grade, underlineThicknessPx} from './grade-tile.js';
+import {underlineThicknessPx} from './grade-tile.js';
 import {
   OG_IMAGE_HEIGHT,
   OG_IMAGE_WIDTH,
@@ -167,7 +167,7 @@ export function drawWDatumMark(
   canvas.fillRect(x + 5.5 * s, y + 20.8 * s, 17 * s, 2.4 * s, datum);
 }
 
-/** Draws a canonical `1:1` square grade tile with `1C-Underline` for 24/7 grades (zero `★`). */
+/** Draws a canonical `1:1` square grade tile with `1C-Underline` when `is247` is `true`. */
 export function drawSquareGradeTile(
   canvas: OgCanvas,
   x: number,
@@ -175,11 +175,12 @@ export function drawSquareGradeTile(
   size: number,
   grade: string,
   faceId: OgFontFaceId = 'b42',
+  is247 = false,
 ): void {
   const key = baseGradeKey(grade);
   const meta = GRADE_META[key];
   const fg = parseHexRgb(meta.fg);
-  const star = key !== '—' && is247Grade(grade);
+  const star = key !== '—' && is247;
   if (key === '—') {
     canvas.fillHatchedRect(x, y, size, size, HATCH_BG, HATCH_LINE, 10);
     canvas.strokeDashedRect(x, y, size, size, 2, HATCH_LINE);

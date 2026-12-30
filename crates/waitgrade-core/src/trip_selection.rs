@@ -10,11 +10,14 @@ use crate::types::{DisplayGrade, TripSnapshot};
 /// Mirrors `HEFF_TIE_TOLERANCE_MIN` in `src/core/spec-constants.ts`.
 pub const HEFF_TIE_TOLERANCE_MIN: f64 = 0.1;
 
-/// Returns `true` only when direct-only service already achieves `A★` on both
-/// weekdays and weekends, so running multi-hop search cannot improve either grade.
+/// Returns `true` only when direct-only service already achieves `A` with 24/7 coverage
+/// on both weekdays and weekends, so running multi-hop search cannot improve either grade.
 pub fn should_bypass_multihop(direct_candidate: &TripSnapshot) -> bool {
-    direct_candidate.direct_only_summary.weekday_grade == DisplayGrade::AStar
-        && direct_candidate.direct_only_summary.weekend_grade == DisplayGrade::AStar
+    let summary = &direct_candidate.direct_only_summary;
+    summary.weekday_grade == DisplayGrade::A
+        && summary.is_247_weekday
+        && summary.weekend_grade == DisplayGrade::A
+        && summary.is_247_weekend
 }
 
 fn candidate_uses_transfers(candidate: &TripSnapshot) -> bool {
@@ -26,13 +29,15 @@ fn candidate_uses_transfers(candidate: &TripSnapshot) -> bool {
 
 fn compare_day_metric(
     candidate_grade: DisplayGrade,
+    candidate_is_247: bool,
     candidate_heff: Option<f64>,
     incumbent_grade: DisplayGrade,
+    incumbent_is_247: bool,
     incumbent_heff: Option<f64>,
     suppress_improvement: bool,
 ) -> Ordering {
-    let candidate_rank = display_grade_rank(candidate_grade);
-    let incumbent_rank = display_grade_rank(incumbent_grade);
+    let candidate_rank = display_grade_rank(candidate_grade, candidate_is_247);
+    let incumbent_rank = display_grade_rank(incumbent_grade, incumbent_is_247);
     if candidate_rank > incumbent_rank {
         return Ordering::Less;
     }
@@ -92,8 +97,10 @@ pub fn is_better_trip_candidate(candidate: &TripSnapshot, incumbent: &TripSnapsh
 
     let weekday_cmp = compare_day_metric(
         candidate.combined.summary.weekday_grade,
+        candidate.combined.summary.is_247_weekday,
         candidate.combined.summary.weekday_h_eff,
         incumbent.combined.summary.weekday_grade,
+        incumbent.combined.summary.is_247_weekday,
         incumbent.combined.summary.weekday_h_eff,
         weekday_suppressed,
     );
@@ -103,8 +110,10 @@ pub fn is_better_trip_candidate(candidate: &TripSnapshot, incumbent: &TripSnapsh
 
     let weekend_cmp = compare_day_metric(
         candidate.combined.summary.weekend_grade,
+        candidate.combined.summary.is_247_weekend,
         candidate.combined.summary.weekend_h_eff,
         incumbent.combined.summary.weekend_grade,
+        incumbent.combined.summary.is_247_weekend,
         incumbent.combined.summary.weekend_h_eff,
         weekend_suppressed,
     );

@@ -93,19 +93,19 @@ function parseRow(spec: string): ClientSiteStation {
     weekendTrips: Number(we ?? 60),
     destinationCount: Number(dests),
     wdGrade: grade as ClientSiteStation['wdGrade'],
-    weGrade: grade === 'A★' ? 'A' : grade === 'A' ? 'B' : 'C',
+    weGrade: grade === 'A' ? 'B' : 'C',
     isFeatured: feat === '1',
   };
 }
 
 function seedFixture(): void {
   const bay = [
-    'ussfo-embr|Embarcadero|bay-area|BART,Muni|METRO|bart|900|45|A★|1',
+    'ussfo-embr|Embarcadero|bay-area|BART,Muni|METRO|bart|900|45|A|1',
     'ussfo-mlbr|Millbrae|bay-area|BART,Caltrain|METRO,RAIL|bart,caltrain|420|30|A|1',
     'usbrl-bway|Broadway|bay-area|Caltrain|RAIL|caltrain|0|20|—|0|36',
   ].map(parseRow);
   const nyc = [
-    'usnyc-gct|Grand Central Terminal|nyc|Metro-North|RAIL|mnr|1200|60|A★|1',
+    'usnyc-gct|Grand Central Terminal|nyc|Metro-North|RAIL|mnr|1200|60|A|1',
     'usnyc-nyp|NY Moynihan Train Hall|nyc|Amtrak,LIRR|HSR,RAIL|amtrak,lirr|850|55|A|1',
   ].map(parseRow);
   const phl = [

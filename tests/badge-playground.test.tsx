@@ -39,7 +39,7 @@ describe('BadgePlayground', () => {
     expect(caption()).toBe('Weekday B | Weekend C · underline = 24/7 service');
   });
 
-  it('adds a star for 24/7 weekday service', async () => {
+  it('sets wd_247=1 for 24/7 weekday service', async () => {
     const user = userEvent.setup();
     render(<BadgePlayground />);
     const [weekday247] = screen.getAllByRole('checkbox', {
@@ -48,10 +48,11 @@ describe('BadgePlayground', () => {
 
     await user.click(weekday247);
 
-    expect(badgeParams().get('wd')).toBe('B★');
+    expect(badgeParams().get('wd')).toBe('B');
+    expect(badgeParams().get('wd_247')).toBe('1');
   });
 
-  it('drops the star and disables 24/7 for a day without service', async () => {
+  it('clears wd_247 and disables 24/7 for a day without service', async () => {
     const user = userEvent.setup();
     render(<BadgePlayground />);
     const [weekday247] = screen.getAllByRole('checkbox', {
@@ -62,6 +63,7 @@ describe('BadgePlayground', () => {
     await user.selectOptions(select('WEEKDAY'), '—');
 
     expect(badgeParams().get('wd')).toBe('—');
+    expect(badgeParams().get('wd_247')).toBeNull();
     expect(weekday247.hasAttribute('disabled')).toBe(true);
   });
 

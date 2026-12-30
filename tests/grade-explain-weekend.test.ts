@@ -48,7 +48,7 @@ describe('explainTripGrade: weekend diagnostics', () => {
     expect(exp.currentGrade).toBe('F');
     expect(exp.nextGrade).toBe('D');
     expect(exp.reasons.some((r) => r.includes('Sunday'))).toBe(true);
-    expect(exp.reasons.some((r) => r.includes('WD B'))).toBe(true);
+    expect(exp.reasons.some((r) => r.includes('Weekday B'))).toBe(true);
     expect(exp.recommendations.some((r) => r.includes('Sunday'))).toBe(true);
   });
 
@@ -112,11 +112,12 @@ describe('explainTripGrade: weekend diagnostics', () => {
     expect(exp.reasons.some((r) => r.includes('Saturday'))).toBe(true);
   });
 
-  it('blames Sunday rather than Saturday when Saturday is A★ and Sunday is A at equal hEff', () => {
-    // 24/7 every 5m -> Regional A★ (hEff ~3.2m <= 5.0m) vs Sunday missing 24/7 with equal hEff
+  it('blames Sunday rather than Saturday when Saturday is A 24/7 and Sunday is A at equal hEff', () => {
+    // 24/7 every 5m -> Regional A (24/7, hEff ~3.2m <= 5.0m) vs Sunday missing 24/7 with equal hEff
     const satDeps = Array.from({length: 288}, (_, i) => i * 5);
     const satMetrics = computeHEff(satDeps, 15, 'Regional');
-    expect(satMetrics.displayGrade).toBe('A★');
+    expect(satMetrics.displayGrade).toBe('A');
+    expect(satMetrics.is247).toBe(true);
     const sunMetrics = {
       ...satMetrics,
       displayGrade: 'A' as const,
@@ -133,11 +134,14 @@ describe('explainTripGrade: weekend diagnostics', () => {
     });
     const customTier: ServiceTierEvaluation = {
       ...activeTier,
+      summary: {...activeTier.summary, is247Weekend: false},
       saturday: {...activeTier.weekday, ...satMetrics},
       sunday: {...activeTier.weekday, ...sunMetrics},
     };
     const exp = explainTripGrade(trip, customTier, 'weekend');
-    expect(exp.nextGrade).toBe('A★');
+    expect(exp.currentIs247).toBe(false);
+    expect(exp.nextGrade).toBe('A');
+    expect(exp.nextIs247).toBe(true);
     expect(exp.reasons.some((r) => r.includes('Sunday'))).toBe(true);
     expect(exp.reasons.some((r) => r.includes("Saturday's longest"))).toBe(
       false,

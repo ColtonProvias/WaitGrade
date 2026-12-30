@@ -27,8 +27,10 @@ fn make_row(
         route_label: Some(format!("{operator_slug}-{dest_slug}")),
         note: None,
         wd_grade: wd.0,
+        wd_247: false,
         wd_h_eff: wd.1,
         we_grade: we.0,
+        we_247: false,
         we_h_eff: we.1,
         sat_h_eff: we.1,
         sun_h_eff: we.1,
@@ -36,8 +38,10 @@ fn make_row(
         we_count: 12,
         is_part_week: wd_count == 0,
         direct_wd_grade: None,
+        direct_wd_247: false,
         direct_wd_h_eff: None,
         direct_we_grade: None,
+        direct_we_247: false,
     }
 }
 

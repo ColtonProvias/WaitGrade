@@ -547,7 +547,13 @@ export function hasStationService(
 export function pickStationSummaryGrades(
   station: StationHubSnapshot,
   serviceParam: string | null | undefined,
-): {wd: string; we: string; operatorLabel: string} {
+): {
+  wd: string;
+  wd247?: boolean;
+  we: string;
+  we247?: boolean;
+  operatorLabel: string;
+} {
   const svc = (serviceParam ?? '').trim().toLowerCase();
   const rows =
     svc && svc !== 'all'
@@ -562,5 +568,11 @@ export function pickStationSummaryGrades(
   if (!best) {
     return {wd: '—', we: '—', operatorLabel: station.name};
   }
-  return {wd: best.wdGrade, we: best.weGrade, operatorLabel: best.operator};
+  return {
+    wd: best.wdGrade,
+    ...(best.wd247 ? {wd247: true} : {}),
+    we: best.weGrade,
+    ...(best.we247 ? {we247: true} : {}),
+    operatorLabel: best.operator,
+  };
 }

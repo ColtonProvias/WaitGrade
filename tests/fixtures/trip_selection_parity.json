@@ -2,21 +2,25 @@
   "bypassCases": [
     {
       "name": "bypass_both_a_star",
-      "directWdGrade": "A★",
-      "directWeGrade": "A★",
+      "directWdGrade": "A",
+      "directWd247": true,
+      "directWeGrade": "A",
+      "directWe247": true,
       "wdCountRaw": 120,
       "expected": true
     },
     {
       "name": "bypass_wd_a_we_a_star",
       "directWdGrade": "A",
-      "directWeGrade": "A★",
+      "directWeGrade": "A",
+      "directWe247": true,
       "wdCountRaw": 90,
       "expected": false
     },
     {
       "name": "bypass_wd_a_star_we_a",
-      "directWdGrade": "A★",
+      "directWdGrade": "A",
+      "directWd247": true,
       "directWeGrade": "A",
       "wdCountRaw": 90,
       "expected": false
@@ -232,13 +236,17 @@
     {
       "name": "suppress_noisy_transfer_count_tiebreak_on_a_star",
       "incumbent": {
-        "directWdGrade": "A★",
+        "directWdGrade": "A",
+        "directWd247": true,
         "directWdHEff": 3.0,
-        "directWeGrade": "A★",
+        "directWeGrade": "A",
+        "directWe247": true,
         "directWeHEff": 3.0,
-        "wdGrade": "A★",
+        "wdGrade": "A",
+        "wd247": true,
         "wdHEff": 3.0,
-        "weGrade": "A★",
+        "weGrade": "A",
+        "we247": true,
         "weHEff": 3.0,
         "wdCountRaw": 100,
         "satCountRaw": 80,
@@ -246,13 +254,17 @@
         "usesTransfers": false
       },
       "candidate": {
-        "directWdGrade": "A★",
+        "directWdGrade": "A",
+        "directWd247": true,
         "directWdHEff": 3.0,
-        "directWeGrade": "A★",
+        "directWeGrade": "A",
+        "directWe247": true,
         "directWeHEff": 3.0,
-        "wdGrade": "A★",
+        "wdGrade": "A",
+        "wd247": true,
         "wdHEff": 2.8,
-        "weGrade": "A★",
+        "weGrade": "A",
+        "we247": true,
         "weHEff": 2.8,
         "wdCountRaw": 150,
         "satCountRaw": 120,

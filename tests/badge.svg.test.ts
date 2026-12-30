@@ -6,7 +6,10 @@ import {
   riderScheduleBarSvg,
 } from '../src/design-system/schedule-bar.js';
 import {xmlEsc} from '../src/design-system/tokens.js';
-import {parseBadgeQuery} from '../src/pages/badge/custom.svg.js';
+import {
+  GET as getCustomBadge,
+  parseBadgeQuery,
+} from '../src/pages/badge/custom.svg.js';
 
 vi.mock('cloudflare:workers', () => ({env: {}}));
 
@@ -176,22 +179,27 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
   });
 
   it('enforces valid grade allowlist and casing in normGrade', () => {
-    expect(normGrade('a★')).toBe('A★');
+    expect(normGrade('a')).toBe('A');
     expect(normGrade('b')).toBe('B');
+    expect(normGrade('a★')).toBe('—');
+    expect(normGrade('A★')).toBe('—');
+    expect(normGrade('A*')).toBe('—');
     expect(normGrade('none')).toBe('—');
     expect(normGrade('invalid')).toBe('—');
     expect(normGrade(null)).toBe('—');
   });
 
-  it('renders semantic span HTML badges, 1C-Underline for 24/7, and stack_right sublabels', () => {
+  it('renders semantic span HTML badges, 1C-Underline for 24/7, and stack_right sublabels', async () => {
     const html = renderBadgeHtml({wd: 'A', we: 'B'});
     expect(html.startsWith('<span ')).toBe(true);
     expect(html).not.toContain('<div');
     expect(html).toContain('aria-label="WaitGrade Weekday A, Weekend B"');
 
     const html247 = renderBadgeHtml({
-      wd: 'A★',
-      we: 'F★',
+      wd: 'A',
+      we: 'F',
+      wd247: true,
+      we247: true,
       wdSub: 'every ~4m',
       weSub: 'hourly',
     });
@@ -201,8 +209,10 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(html247).not.toContain('★');
 
     const svg247 = renderBadgeSvg({
-      wd: 'A★',
-      we: 'F★',
+      wd: 'A',
+      we: 'F',
+      wd247: true,
+      we247: true,
       wdSub: 'every ~4m',
       weSub: 'hourly',
     });
@@ -210,6 +220,31 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(svg247).toContain(
       '<title>WaitGrade Weekday A 24/7 (every ~4m), Weekend F 24/7 (hourly)</title>',
     );
+
+    const url247 = new URL(
+      'https://waitgrade.org/badge/custom.svg?wd=A&we=B&wd_247=1',
+    );
+    const res247 = await getCustomBadge({
+      request: new Request(url247),
+      url: url247,
+    } as Parameters<typeof getCustomBadge>[0]);
+    const svgQuery247 = await res247.text();
+    assertValidSvg(svgQuery247);
+    expect(svgQuery247).toContain(
+      '<title>WaitGrade Weekday A 24/7, Weekend B</title>',
+    );
+    expect(svgQuery247).toContain('24/7');
+
+    const urlStar = new URL(
+      'https://waitgrade.org/badge/custom.svg?wd=A%E2%98%85&we=B',
+    );
+    const resStar = await getCustomBadge({
+      request: new Request(urlStar),
+      url: urlStar,
+    } as Parameters<typeof getCustomBadge>[0]);
+    const svgStar = await resStar.text();
+    assertValidSvg(svgStar);
+    expect(svgStar).toContain('No service');
 
     const svgStack = renderBadgeSvg({
       wd: 'A',

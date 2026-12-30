@@ -237,22 +237,21 @@ const scaleGrades = ['A', 'B', 'C', 'D', 'F', '—'] as const;
 
                   const wd = String(item.wdGrade || '').trim() || '—';
                   const we = String(item.weGrade || '').trim() || '—';
-                  const wdKey = wd.replace('★', '').trim() || '—';
-                  const weKey = we.replace('★', '').trim() || '—';
+                  const wd247 = wd !== '—' && Boolean(item.wd247);
+                  const we247 = we !== '—' && Boolean(item.we247);
                   const condense =
                     item.kind === 'near'
                       ? false
                       : typeof item.condenseDaily === 'boolean'
                         ? item.condenseDaily
-                        : wd !== '—' && wd === we;
-                  const mkCol = (lbl, rawG, key) => {
+                        : wd !== '—' && wd === we && wd247 === we247;
+                  const mkCol = (lbl, key, is247) => {
                     const col = document.createElement('span');
                     col.className = 'wg-grade-pair-col';
                     const l = document.createElement('span');
                     l.className = 'wg-grade-pair-lbl';
                     l.textContent = lbl;
                     const t = document.createElement('span');
-                    const is247 = key !== '—' && rawG.indexOf('★') !== -1;
                     t.className =
                       'grade-tile grade-tile--24' +
                       (is247 ? ' is-247' : '') +
@@ -274,12 +273,12 @@ const scaleGrades = ['A', 'B', 'C', 'D', 'F', '—'] as const;
                   const pair = document.createElement('span');
                   pair.className = 'wg-grade-pair wg-grade-pair--table';
                   pair.style.cssText = 'visibility:hidden;';
-                  if (condense && wd !== '—' && wd === we) {
-                    pair.appendChild(mkCol('Daily', wd, wdKey));
+                  if (condense && wd !== '—' && wd === we && wd247 === we247) {
+                    pair.appendChild(mkCol('Daily', wd, wd247));
                   } else {
                     pair.append(
-                      mkCol('Weekday', wd, wdKey),
-                      mkCol('Weekend', we, weKey),
+                      mkCol('Weekday', wd, wd247),
+                      mkCol('Weekend', we, we247),
                     );
                   }
                   badgeWrap.appendChild(pair);

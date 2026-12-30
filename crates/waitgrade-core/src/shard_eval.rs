@@ -32,42 +32,7 @@ use crate::types::{
 
 pub const DEFAULT_TRANSFER_UPGRADE_LIMIT: usize = 40;
 
-#[inline]
-fn shift_dep_arr_min(dep_min: f64, arr_min: f64, delta_min: f64) -> (f64, f64) {
-    if delta_min.abs() < 0.5 {
-        return (dep_min, arr_min);
-    }
-    let dur = arr_min - dep_min;
-    let mut dep = round_to(dep_min + delta_min, 1);
-    if dep < 0.0 {
-        dep += 1440.0;
-    } else if delta_min > 0.0 && dep >= 1440.0 {
-        dep -= 1440.0;
-    }
-    let arr = round_to(dep + dur, 1);
-    (dep, arr)
-}
-
-fn shift_shard_pair_day_tz(day: &mut ShardPairDayData, delta_min: f64) {
-    if delta_min.abs() < 0.5 {
-        return;
-    }
-    for it in &mut day.direct_itins {
-        let (dep, arr) = shift_dep_arr_min(it.dep_min, it.arr_min, delta_min);
-        it.dep_min = dep;
-        it.arr_min = arr;
-    }
-    for it in &mut day.transfer_itins {
-        let (dep, arr) = shift_dep_arr_min(it.dep_min, it.arr_min, delta_min);
-        it.dep_min = dep;
-        it.arr_min = arr;
-    }
-    for tr in &mut day.transfer_traces {
-        let (dep, arr) = shift_dep_arr_min(tr.dep_min, tr.arr_min, delta_min);
-        tr.dep_min = dep;
-        tr.arr_min = arr;
-    }
-}
+use crate::shard_eval_tz::shift_shard_pair_day_tz;
 
 #[derive(Clone, Debug)]
 pub struct SameFeedTransferTrace {
@@ -90,7 +55,9 @@ pub struct LegGradeInfo {
     pub from_stop_slug: Option<String>,
     pub to_stop_slug: Option<String>,
     pub wd_grade: DisplayGrade,
+    pub wd_247: bool,
     pub we_grade: DisplayGrade,
+    pub we_247: bool,
     pub wd_h_eff: Option<f64>,
     pub we_h_eff: Option<f64>,
     pub tier: DistanceTier,
@@ -1056,7 +1023,9 @@ pub fn evaluate_leg_direct_grade(
             Some(to_slug)
         },
         wd_grade: res.summary.weekday_grade,
+        wd_247: res.summary.is_247_weekday,
         we_grade: res.summary.weekend_grade,
+        we_247: res.summary.is_247_weekend,
         wd_h_eff: res.summary.weekday_h_eff,
         we_h_eff: res.summary.weekend_h_eff,
         tier: res.tier,
@@ -1609,7 +1578,9 @@ pub fn evaluate_trip_across_shards(
                     to_stop_slug: g1.as_ref().and_then(|g| g.to_stop_slug.clone()),
                     ride_min_typical: Some(tr.ride1_min),
                     wd_grade: g1.as_ref().map(|g| g.wd_grade),
+                    wd_247: g1.as_ref().is_some_and(|g| g.wd_247),
                     we_grade: g1.as_ref().map(|g| g.we_grade),
+                    we_247: g1.as_ref().is_some_and(|g| g.we_247),
                     wd_h_eff: g1.as_ref().and_then(|g| g.wd_h_eff),
                     we_h_eff: g1.as_ref().and_then(|g| g.we_h_eff),
                     tier: g1.as_ref().map(|g| g.tier),
@@ -1638,7 +1609,9 @@ pub fn evaluate_trip_across_shards(
                     to_stop_slug: g2.as_ref().and_then(|g| g.to_stop_slug.clone()),
                     ride_min_typical: Some(tr.ride2_min),
                     wd_grade: g2.as_ref().map(|g| g.wd_grade),
+                    wd_247: g2.as_ref().is_some_and(|g| g.wd_247),
                     we_grade: g2.as_ref().map(|g| g.we_grade),
+                    we_247: g2.as_ref().is_some_and(|g| g.we_247),
                     wd_h_eff: g2.as_ref().and_then(|g| g.wd_h_eff),
                     we_h_eff: g2.as_ref().and_then(|g| g.we_h_eff),
                     tier: g2.as_ref().map(|g| g.tier),
@@ -2527,7 +2500,7 @@ pub fn evaluate_station_hub_from_shards(
                 } else {
                     wk_w.m.count_raw
                 };
-                let (we_grade, _) = format_weekend_grade(
+                let (we_grade, we_247) = format_weekend_grade(
                     wk_w.m.grade,
                     sat_w.m.is_247,
                     sun_w.m.is_247,
@@ -2563,8 +2536,10 @@ pub fn evaluate_station_hub_from_shards(
                     route_label: Some(route_label),
                     note: None,
                     wd_grade: wd_m.display_grade,
+                    wd_247: wd_m.is_247,
                     wd_h_eff: wd_m.h_eff.map(|v| round_to(v, 1)),
                     we_grade,
+                    we_247,
                     we_h_eff: wk_w.m.h_eff.map(|v| round_to(v, 1)),
                     sat_h_eff: sat_w.m.h_eff.map(|v| round_to(v, 1)),
                     sun_h_eff: sun_w.m.h_eff.map(|v| round_to(v, 1)),
@@ -2572,8 +2547,10 @@ pub fn evaluate_station_hub_from_shards(
                     we_count,
                     is_part_week,
                     direct_wd_grade: None,
+                    direct_wd_247: false,
                     direct_wd_h_eff: None,
                     direct_we_grade: None,
+                    direct_we_247: false,
                 };
 
                 let imp_meta = station_importance.and_then(|m| m.get(&dest_slug));
@@ -2692,8 +2669,8 @@ pub fn evaluate_station_hub_from_shards(
                     let cur = x_cursors[f];
                     x_cursors[f] += 1;
                     let cand = &mut q[cur];
-                    let wd_a = matches!(cand.row.wd_grade, DisplayGrade::AStar | DisplayGrade::A);
-                    let we_a = matches!(cand.row.we_grade, DisplayGrade::AStar | DisplayGrade::A);
+                    let wd_a = cand.row.wd_grade == DisplayGrade::A;
+                    let we_a = cand.row.we_grade == DisplayGrade::A;
                     if wd_a && we_a {
                         continue;
                     }
@@ -2723,10 +2700,11 @@ pub fn evaluate_station_hub_from_shards(
     }
 
     let by_dest_priority = |a: &ScoredCandidate<'_>, b: &ScoredCandidate<'_>| -> Ordering {
-        display_grade_rank(a.row.wd_grade)
-            .cmp(&display_grade_rank(b.row.wd_grade))
+        display_grade_rank(a.row.wd_grade, a.row.wd_247)
+            .cmp(&display_grade_rank(b.row.wd_grade, b.row.wd_247))
             .then_with(|| {
-                display_grade_rank(a.row.we_grade).cmp(&display_grade_rank(b.row.we_grade))
+                display_grade_rank(a.row.we_grade, a.row.we_247)
+                    .cmp(&display_grade_rank(b.row.we_grade, b.row.we_247))
             })
             .then_with(|| float_desc_cmp(b.score, a.score))
             .then_with(|| {
@@ -2890,7 +2868,9 @@ pub fn evaluate_station_hub_from_shards(
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct StationSummaryMetrics {
     pub wd_grade: Option<DisplayGrade>,
+    pub wd_247: bool,
     pub we_grade: Option<DisplayGrade>,
+    pub we_247: bool,
     pub wd_h_eff: Option<f64>,
     pub we_h_eff: Option<f64>,
 }
@@ -2907,7 +2887,9 @@ pub fn evaluate_station_summary_metrics_from_shards(
     struct SummaryCandidate {
         dest_slug: String,
         wd_grade: DisplayGrade,
+        wd_247: bool,
         we_grade: DisplayGrade,
+        we_247: bool,
         wd_h_eff: Option<f64>,
         we_h_eff: Option<f64>,
     }
@@ -3153,7 +3135,7 @@ pub fn evaluate_station_summary_metrics_from_shards(
                 let sat_w = PackedDayWrapper { m: sat_m };
                 let sun_w = PackedDayWrapper { m: sun_m };
                 let wk_w = pick_worse_day(&sat_w, &sun_w);
-                let (we_grade, _) = format_weekend_grade(
+                let (we_grade, we_247) = format_weekend_grade(
                     wk_w.m.grade,
                     sat_w.m.is_247,
                     sun_w.m.is_247,
@@ -3162,7 +3144,9 @@ pub fn evaluate_station_summary_metrics_from_shards(
                 let cand = SummaryCandidate {
                     dest_slug: d_slug,
                     wd_grade: wd_m.display_grade,
+                    wd_247: wd_m.is_247,
                     we_grade,
+                    we_247,
                     wd_h_eff: wd_m.h_eff.filter(|v| v.is_finite()).map(|v| round_to(v, 1)),
                     we_h_eff: wk_w
                         .m
@@ -3178,11 +3162,11 @@ pub fn evaluate_station_summary_metrics_from_shards(
                         let better = if cand_has_wd != cur_has_wd {
                             cand_has_wd
                         } else {
-                            display_grade_rank(cand.wd_grade)
-                                .cmp(&display_grade_rank(cur.wd_grade))
+                            display_grade_rank(cand.wd_grade, cand.wd_247)
+                                .cmp(&display_grade_rank(cur.wd_grade, cur.wd_247))
                                 .then_with(|| {
-                                    display_grade_rank(cand.we_grade)
-                                        .cmp(&display_grade_rank(cur.we_grade))
+                                    display_grade_rank(cand.we_grade, cand.we_247)
+                                        .cmp(&display_grade_rank(cur.we_grade, cur.we_247))
                                 })
                                 .then_with(|| {
                                     cand.wd_h_eff
@@ -3213,7 +3197,9 @@ pub fn evaluate_station_summary_metrics_from_shards(
     match best {
         Some(c) => StationSummaryMetrics {
             wd_grade: Some(c.wd_grade),
+            wd_247: c.wd_247,
             we_grade: Some(c.we_grade),
+            we_247: c.we_247,
             wd_h_eff: c.wd_h_eff,
             we_h_eff: c.we_h_eff,
         },

@@ -128,7 +128,7 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
     const r3 = computeHEff(deps3, 0, 'Urban');
     expect(r3.hEff).toBeCloseTo(5.0, 3);
     expect(r3.is247).toBe(true);
-    expect(r3.displayGrade).toBe('B★');
+    expect(r3.displayGrade).toBe('B');
 
     // 4. Caltrain-like 15m for 6h + 30m for 12h
     const deps4 = [0];
@@ -184,8 +184,8 @@ describe('WaitGrade core specification & synthetic unit tests', () => {
 
     expect(gradeForHEff(4.0, 'Urban')).toBe('A');
     expect(gradeForHEff(4.1, 'Urban')).toBe('B');
-    expect(formatDisplayGrade('B', true, 100)).toBe('B★');
-    expect(formatDisplayGrade('F', false, 0)).toBe('—');
+    expect(formatDisplayGrade('B', 100)).toBe('B');
+    expect(formatDisplayGrade('F', 0)).toBe('—');
     expect(normGrade('NONE')).toBe('—');
   });
 
@@ -404,7 +404,7 @@ describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
       const zb = zurichBern as NonNullable<typeof zurichBern>;
       expect(zb.sourceKind).toBe('gtfs');
       expect(zb.combined.name).toBe('Best route');
-      expect(zb.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
+      expect(zb.combined.summary.weekdayGrade).toMatch(/^[A-F]$/);
       expect(zb.tiers.length).toBeGreaterThan(0);
 
       const tokyoShinjuku = wasm.evaluateTrip(
@@ -415,7 +415,7 @@ describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
       expect(tokyoShinjuku).not.toBeNull();
       const ts = tokyoShinjuku as NonNullable<typeof tokyoShinjuku>;
       expect(ts.sourceKind).toBe('gtfs');
-      expect(ts.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
+      expect(ts.combined.summary.weekdayGrade).toMatch(/^[A-F]$/);
 
       const nypPhl = wasm.evaluateTrip(
         index,
@@ -426,8 +426,8 @@ describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
       const np = nypPhl as NonNullable<typeof nypPhl>;
       expect(np.sourceKind).toBe('gtfs');
       expect(np.combined.name).toBe('Best route');
-      expect(np.combined.summary.weekdayGrade).toMatch(/^[A-F]★?$/);
-      expect(np.combined.summary.weekendGrade).toMatch(/^[A-F]★?$/);
+      expect(np.combined.summary.weekdayGrade).toMatch(/^[A-F]$/);
+      expect(np.combined.summary.weekendGrade).toMatch(/^[A-F]$/);
       expect(np.tiers.some((t) => t.slug === 'acela')).toBe(true);
       expect(np.tiers.some((t) => t.slug === 'northeast-regional')).toBe(true);
     });
@@ -435,7 +435,7 @@ describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
 );
 
 describe('Wave 1 core parity & grading math', () => {
-  it('requires both Saturday and Sunday to be 24/7 before awarding weekend ★', () => {
+  it('requires both Saturday and Sunday to be 24/7 before setting is247Weekend', () => {
     const satDeps = Array.from({length: 12}, (_, k) => k * 30);
     for (let m = 370; m < 1440; m += 10) {
       satDeps.push(m);
@@ -447,7 +447,7 @@ describe('Wave 1 core parity & grading math', () => {
     const sat = computeHEff(satDeps, 20, 'Regional');
     const sun = computeHEff(sunDeps, 20, 'Regional');
     expect(sat.is247).toBe(true);
-    expect(sat.displayGrade.includes('★')).toBe(true);
+    expect(sat.displayGrade).toMatch(/^[A-F]$/);
     expect(sun.is247).toBe(false);
 
     const wkMixed = pickWorseDay(sat, sun);
@@ -458,7 +458,7 @@ describe('Wave 1 core parity & grading math', () => {
       wkMixed.countRaw,
     );
     expect(summary.is247Weekend).toBe(false);
-    expect(summary.displayGrade.includes('★')).toBe(false);
+    expect(summary.displayGrade).toMatch(/^[A-F]$/);
 
     const wkBoth = pickWorseDay(sat, sat);
     const both247 = formatWeekendGrade(
@@ -468,7 +468,7 @@ describe('Wave 1 core parity & grading math', () => {
       wkBoth.countRaw,
     );
     expect(both247.is247Weekend).toBe(true);
-    expect(both247.displayGrade.includes('★')).toBe(true);
+    expect(both247.displayGrade).toMatch(/^[A-F]$/);
   });
 
   it('handles repeating fractional departures safely across computeHEff epsilon bounds', () => {
@@ -491,16 +491,19 @@ describe('Wave 1 core parity & grading math', () => {
 });
 
 describe('Report card grading & equity parity', () => {
-  it('enforces isWeekendCliff parity across 24/7 markers and no-service drops', () => {
-    expect(isWeekendCliff('B★', 'C')).toBe(false);
-    expect(isWeekendCliff('C', 'D★')).toBe(false);
+  it('enforces isWeekendCliff parity on plain letters and rejects retired star notation', () => {
+    expect(isWeekendCliff('B', 'C')).toBe(false);
+    expect(isWeekendCliff('C', 'D')).toBe(false);
     expect(isWeekendCliff('A', 'C')).toBe(true);
-    expect(isWeekendCliff('B★', 'D')).toBe(true);
-    expect(isWeekendCliff('C*', 'F')).toBe(true);
+    expect(isWeekendCliff('B', 'D')).toBe(true);
+    expect(isWeekendCliff('C', 'F')).toBe(true);
     expect(isWeekendCliff('D', '—')).toBe(true);
     expect(isWeekendCliff('F', '—')).toBe(true);
     expect(isWeekendCliff('—', 'F')).toBe(false);
     expect(isWeekendCliff('—', '—')).toBe(false);
+    // Clean break: retired '★' / '*' suffixes are rejected as invalid ('—')
+    expect(isWeekendCliff('A★', 'F')).toBe(false);
+    expect(isWeekendCliff('C*', 'F')).toBe(false);
   });
 
   it('ranks no-service strictly below F and computes Hubs-to-Floor equitySpread', () => {
@@ -508,7 +511,7 @@ describe('Report card grading & equity parity', () => {
     expect(rankGradeWithDash('F')).toBe(0);
     expect(rankGradeWithDash('D')).toBe(1);
     expect(rankGradeWithDash('C')).toBe(2);
-    expect(rankGradeWithDash('B★')).toBe(3);
+    expect(rankGradeWithDash('B')).toBe(3);
     expect(rankGradeWithDash('A')).toBe(4);
     expect(rankGradeWithDash('—')).toBeLessThan(rankGradeWithDash('F'));
 

@@ -69,16 +69,15 @@ export function escapeMarkdownUrl(url: string): string {
 }
 
 /**
- * Formats a display grade (`'A'`, `'F★'`, `'—'`) into a clean ASCII filename segment.
+ * Formats a display grade (`'A'`, `'F'`, `'—'`) and optional 24/7 flag into a clean ASCII filename segment.
  */
-export function formatGradeFilenamePart(grade: string): string {
-  return (
+export function formatGradeFilenamePart(grade: string, is247 = false): string {
+  const base =
     grade
       .replace(/—/g, 'none')
-      .replace(/★/g, '-247')
       .replace(/[^a-zA-Z0-9-]+/g, '-')
-      .replace(/^-|-$/g, '') || 'none'
-  );
+      .replace(/^-|-$/g, '') || 'none';
+  return is247 && base !== 'none' ? `${base}-247` : base;
 }
 
 /** Minimal station summary fields required for directory CSV export. */
@@ -307,7 +306,7 @@ export function buildAgencyLinesCsv(
   siteOrigin = 'https://waitgrade.org',
   linesOverride?: readonly AgencyLineSummary[],
 ): string {
-  const snapshotDates = `WD ${report.dates.weekday}; Sat ${report.dates.saturday}; Sun ${report.dates.sunday}`;
+  const snapshotDates = `Weekday ${report.dates.weekday}; Sat ${report.dates.saturday}; Sun ${report.dates.sunday}`;
   const headers = [
     'Feed_ID',
     'Agency',
@@ -381,7 +380,7 @@ export function buildLineStopsCsv(
   line: LineReportSnapshot,
   siteOrigin = 'https://waitgrade.org',
 ): string {
-  const snapshotDates = `WD ${line.dates.weekday}; Sat ${line.dates.saturday}; Sun ${line.dates.sunday}`;
+  const snapshotDates = `Weekday ${line.dates.weekday}; Sat ${line.dates.saturday}; Sun ${line.dates.sunday}`;
   const lineUrl = `${siteOrigin}/line/${encodeURIComponent(line.entityId)}`;
   const headers = [
     'Feed_ID',

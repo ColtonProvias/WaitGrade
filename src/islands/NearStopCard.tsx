@@ -33,8 +33,10 @@ export function NearStopCard({
   const badgeHtml = renderGradePairHtml({
     wd: wdGrade,
     we: weGrade,
+    wd247: stop.wd247,
+    we247: stop.we247,
     size: 24,
-    condense: shouldCondenseDaily(wdGrade, weGrade),
+    condense: shouldCondenseDaily(wdGrade, weGrade, stop.wd247, stop.we247),
   });
   const isSelfDest = Boolean(destSlug && destSlug === stop.slug);
   const tripHref =

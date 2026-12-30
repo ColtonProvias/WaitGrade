@@ -123,7 +123,7 @@ pub fn compute_h_eff(
             h_eff: Some(round_to(w, 4)),
             sum_sq_min2: Some(js_round(w * w) as i64),
             grade,
-            display_grade: format_display_grade(grade, false, 1),
+            display_grade: format_display_grade(grade, 1),
             is_247: false,
             max_raw_gap_min: 1440.0,
             excised_window: Some([
@@ -164,7 +164,7 @@ pub fn compute_h_eff(
             h_eff: Some(round_to(h_eff, 4)),
             sum_sq_min2: Some(js_round(sum_sq) as i64),
             grade,
-            display_grade: format_display_grade(grade, is_247, n),
+            display_grade: format_display_grade(grade, n),
             is_247,
             max_raw_gap_min: round_to(max_raw_gap, 2),
             excised_window: Some([0.0, 0.0]),
@@ -252,7 +252,7 @@ pub fn compute_h_eff(
         h_eff: Some(round_to(h_eff, 4)),
         sum_sq_min2: Some(js_round(best_sum_sq) as i64),
         grade,
-        display_grade: format_display_grade(grade, is_247, n),
+        display_grade: format_display_grade(grade, n),
         is_247,
         max_raw_gap_min: round_to(max_raw_gap, 2),
         excised_window: Some([round_to(best_a, 2), round_to(mod1440(best_a + m), 2)]),
@@ -319,7 +319,7 @@ pub fn compute_window_h_eff(
     let letter = grade_for_h_eff(Some(raw_h_eff), tier);
     TimeWindowMetrics {
         h_eff: Some(h_eff),
-        grade: format_display_grade(letter, false, inside.len()),
+        grade: format_display_grade(letter, inside.len()),
         count: inside.len(),
     }
 }

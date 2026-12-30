@@ -171,6 +171,8 @@ export function ExploreStationTable({
             __html: renderGradePairHtml({
               wd: st.wdGrade,
               we: st.weGrade,
+              wd247: st.wd247,
+              we247: st.we247,
               size: 24,
               condense: true,
               fixedWidth: true,
@@ -259,6 +261,8 @@ export function ExploreStationTable({
                     __html: renderGradePairHtml({
                       wd: st.wdGrade,
                       we: st.weGrade,
+                      wd247: st.wd247,
+                      we247: st.we247,
                       size: 24,
                       condense: true,
                     }),

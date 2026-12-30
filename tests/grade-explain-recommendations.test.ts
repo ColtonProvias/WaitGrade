@@ -62,8 +62,8 @@ describe('explainTripGrade: weekday recommendations', () => {
     ).toBe(true);
   });
 
-  it('recommends closing overnight gaps for Urban A -> A★ and celebrates A★ top tier', () => {
-    // Every 3 min from 05:30 to 23:55 (335m overnight gap <= 370m quiet window) -> Grade A, not 24/7 A★
+  it('recommends closing overnight gaps for Urban A -> A (24/7) and celebrates A (24/7) top tier', () => {
+    // Every 3 min from 05:30 to 23:55 (335m overnight gap <= 370m quiet window) -> Grade A, not 24/7
     const dayDeps: number[] = [];
     for (let m = 330; m <= 1435; m += 3) {
       dayDeps.push(m);
@@ -76,14 +76,16 @@ describe('explainTripGrade: weekday recommendations', () => {
     });
     const expA = explainTripGrade(urbanA.trip, urbanA.activeTier);
     expect(expA.currentGrade).toBe('A');
-    expect(expA.nextGrade).toBe('A★');
+    expect(expA.currentIs247).toBe(false);
+    expect(expA.nextGrade).toBe('A');
+    expect(expA.nextIs247).toBe(true);
     expect(
       expA.recommendations.some(
-        (r) => r.includes('never exceed 30 min') && r.includes('A★'),
+        (r) => r.includes('never exceed 30 min') && r.includes('24/7'),
       ),
     ).toBe(true);
 
-    // Every 4 min 24 hours -> A★
+    // Every 4 min 24 hours -> A (24/7)
     const allDayDeps: number[] = [];
     for (let m = 0; m < 1440; m += 4) {
       allDayDeps.push(m);
@@ -95,8 +97,10 @@ describe('explainTripGrade: weekday recommendations', () => {
       tFastMin: 10,
     });
     const expStar = explainTripGrade(urbanStar.trip, urbanStar.activeTier);
-    expect(expStar.currentGrade).toBe('A★');
+    expect(expStar.currentGrade).toBe('A');
+    expect(expStar.currentIs247).toBe(true);
     expect(expStar.nextGrade).toBeNull();
+    expect(expStar.nextIs247).toBe(false);
     expect(expStar.recommendations[0]).toContain('highest rating');
   });
 
@@ -149,7 +153,7 @@ describe('explainTripGrade: weekday recommendations', () => {
         (r) =>
           r.includes('California Zephyr') &&
           r.includes('bottleneck leg') &&
-          r.includes('WD F'),
+          r.includes('Weekday F'),
       ),
     ).toBe(true);
   });
@@ -179,8 +183,8 @@ describe('explainTripGrade: weekday recommendations', () => {
             fromStopName: 'Times Sq–42 St',
             toStopName: '34 St–Herald Sq',
             rideMinTypical: 2,
-            wdGrade: 'B★',
-            weGrade: 'C★',
+            wdGrade: 'B',
+            weGrade: 'C',
             wdHEff: 6.5,
           },
           {
@@ -191,8 +195,8 @@ describe('explainTripGrade: weekday recommendations', () => {
             fromStopName: '34 St–Herald Sq',
             toStopName: '14 St–Union Sq',
             rideMinTypical: 3,
-            wdGrade: 'C★',
-            weGrade: 'C★',
+            wdGrade: 'C',
+            weGrade: 'C',
             wdHEff: 8.2,
           },
         ],
@@ -205,24 +209,24 @@ describe('explainTripGrade: weekday recommendations', () => {
     );
   });
 
-  it('targets grade D from F★ and preserves monotonic 11-tier displayGradeRank order', () => {
-    const ordered = [
-      'A★',
-      'A',
-      'B★',
-      'B',
-      'C★',
-      'C',
-      'D★',
-      'D',
-      'F★',
-      'F',
-      '—',
-    ] as const;
-    const ranks = ordered.map((g) => displayGradeRank(g));
+  it('targets grade D from F (24/7) and preserves monotonic 11-tier displayGradeRank order', () => {
+    const ordered: Array<[string, boolean]> = [
+      ['A', true],
+      ['A', false],
+      ['B', true],
+      ['B', false],
+      ['C', true],
+      ['C', false],
+      ['D', true],
+      ['D', false],
+      ['F', true],
+      ['F', false],
+      ['—', false],
+    ];
+    const ranks = ordered.map(([g, is247]) => displayGradeRank(g, is247));
     expect(ranks).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
-    // 24/7 every 25m on Urban: no gap > 30m (★), H_eff = 25m > 15m -> F★
+    // 24/7 every 25m on Urban: no gap > 30m (24/7), H_eff = 25m > 15m -> F (24/7)
     const deps: number[] = [];
     for (let m = 0; m < 1440; m += 25) {
       deps.push(m);
@@ -234,8 +238,8 @@ describe('explainTripGrade: weekday recommendations', () => {
       tFastMin: 12,
     });
     const exp = explainTripGrade(trip, activeTier);
-    expect(exp.currentGrade).toBe('F★');
-    expect(exp.nextGrade).toBe('D★');
+    expect(exp.currentGrade).toBe('F');
+    expect(exp.nextGrade).toBe('D');
     expect(exp.nextTargetMaxHEff).toBe(15);
   });
 
@@ -259,8 +263,8 @@ describe('explainTripGrade: weekday recommendations', () => {
     );
   });
 
-  it('preserves ★ across B★ -> A★ -> null upgrades and uses mode-aware copy for buses and ferries', () => {
-    // Regional B★ (every 10m 24/7 -> H_eff=10m <= 15m -> B★; target <= 5m -> A★)
+  it('preserves 24/7 coverage across B -> A -> null upgrades and uses mode-aware copy for buses and ferries', () => {
+    // Regional B 24/7 (every 10m 24/7 -> H_eff=10m <= 15m -> B; target <= 5m -> A)
     const deps10m = Array.from({length: 144}, (_, i) => i * 10);
     const {trip: brtTrip, activeTier: brtTier} = makeTripFixture({
       tier: 'Regional',
@@ -273,8 +277,8 @@ describe('explainTripGrade: weekday recommendations', () => {
       brtTier,
       'weekday',
     );
-    expect(bStarExp.currentGrade).toBe('B★');
-    expect(bStarExp.nextGrade).toBe('A★');
+    expect(bStarExp.currentGrade).toBe('B');
+    expect(bStarExp.nextGrade).toBe('A');
     expect(bStarExp.recommendations.join(' ')).toContain(
       'while keeping 24/7 coverage',
     );
@@ -303,7 +307,7 @@ describe('explainTripGrade: weekday recommendations', () => {
       [...brtBunchedExp.reasons, ...brtBunchedExp.recommendations].join(' '),
     ).not.toContain('trains');
 
-    // Ferry A★ -> nextGrade === null, weekday-only with weGrade: '—' uses 'ferries'
+    // Ferry A (24/7) -> nextGrade === null, weekday-only with weGrade: '—' uses 'ferries'
     const deps4m = Array.from({length: 360}, (_, i) => i * 4);
     const {trip: ferryBase, activeTier: ferryTier} = makeTripFixture({
       tier: 'Urban',
@@ -318,7 +322,7 @@ describe('explainTripGrade: weekday recommendations', () => {
       ferryTier,
       'weekday',
     );
-    expect(aStarExp.currentGrade).toBe('A★');
+    expect(aStarExp.currentGrade).toBe('A');
     expect(aStarExp.nextGrade).toBeNull();
     expect(aStarExp.reasons.join(' ')).toContain('ferries');
     expect(aStarExp.reasons.join(' ')).not.toContain('trains');

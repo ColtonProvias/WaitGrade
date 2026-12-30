@@ -221,7 +221,7 @@ export function assertMetaBucketSchema(meta: {
 }
 
 // Keep in sync with `DisplayGrade` in `src/core/types.ts`.
-const DISPLAY_GRADE_RE = /^(?:[ABCDF]★?|—)$/;
+const DISPLAY_GRADE_RE = /^(?:[ABCDF]|—)$/;
 
 /** Validates a single `agencies/<uuid>.json` line rollup summary entry. */
 export function assertValidAgencyLineSummary(

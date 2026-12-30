@@ -187,14 +187,21 @@ const stationWatchlistItem = station
       href: `/station/${station.slug}`,
       wdGrade: primaryBest?.wdGrade ?? '—',
       weGrade: primaryBest?.weGrade ?? '—',
+      wd247: primaryBest?.wd247,
+      we247: primaryBest?.we247,
       condenseDaily: primaryBest
-        ? shouldCondenseDaily(primaryBest.wdGrade, primaryBest.weGrade)
+        ? shouldCondenseDaily(
+            primaryBest.wdGrade,
+            primaryBest.weGrade,
+            primaryBest.wd247,
+            primaryBest.we247,
+          )
         : false,
       changeKey: station.slug,
     }
   : null;
 const stationTestimony = station
-  ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${formatEffectiveSpacing(primaryBest?.wdHEff, 'full') ? ` (${formatEffectiveSpacing(primaryBest?.wdHEff, 'full')})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${formatEffectiveSpacing(primaryBest?.weHEff, 'full') ? ` (${formatEffectiveSpacing(primaryBest?.weHEff, 'full')})` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: WD ${t.winner.wdGrade}/WE ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/station/${station.slug}`
+  ? `Per WaitGrade Spec v${SPEC_VERSION} (${dateSummary || station.services.map((s) => s.name).join(' · ')}), ${station.name} (${station.destinations.length} reachable corridors) records best Weekday WaitGrade ${primaryBest?.wdGrade ?? '—'}${formatEffectiveSpacing(primaryBest?.wdHEff, 'full') ? ` (${formatEffectiveSpacing(primaryBest?.wdHEff, 'full')})` : ''} and Weekend WaitGrade ${primaryBest?.weGrade ?? '—'}${formatEffectiveSpacing(primaryBest?.weHEff, 'full') ? ` (${formatEffectiveSpacing(primaryBest?.weHEff, 'full')})` : ''}${tierSummaries.length >= 2 ? ` (${tierSummaries.map((t) => `${t.tier}: Weekday ${t.winner.wdGrade}/Weekend ${t.winner.weGrade}`).join('; ')})` : ''}. Scheduled timetables only. ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${SITE_ORIGIN}/station/${station.slug}`
   : '';
 ---
 
@@ -325,10 +332,14 @@ const stationTestimony = station
                   set:html={renderGradePairHtml({
                     wd: primaryBest.wdGrade,
                     we: primaryBest.weGrade,
+                    wd247: primaryBest.wd247,
+                    we247: primaryBest.we247,
                     size: 44,
                     condense: shouldCondenseDaily(
                       primaryBest.wdGrade,
                       primaryBest.weGrade,
+                      primaryBest.wd247,
+                      primaryBest.we247,
                     ),
                   })}
                 />
@@ -353,6 +364,8 @@ const stationTestimony = station
           jsonApiPath={`/api/v1/station/${station.slug}`}
           wdGrade={primaryBest?.wdGrade ?? '—'}
           weGrade={primaryBest?.weGrade ?? '—'}
+          wd247={primaryBest?.wd247}
+          we247={primaryBest?.we247}
           wdSub={
             primaryBest && primaryBest.wdHEff !== null
               ? formatMinutes(primaryBest.wdHEff)

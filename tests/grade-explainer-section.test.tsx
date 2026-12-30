@@ -15,7 +15,9 @@ import {GradeExplainerSection} from '../src/islands/GradeExplainerSection.js';
 const FIRST_STEP = 'Run 2 more trips per hour at midday';
 const BASE: TripGradeExplanation = {
   currentGrade: 'B',
+  currentIs247: false,
   nextGrade: 'A',
+  nextIs247: false,
   nextTargetMaxHEff: 10,
   reasons: [
     'Trains every 12 minutes at midday',
@@ -59,16 +61,40 @@ describe('GradeExplainerSection', () => {
     expect(title()).toBe(expected);
   });
 
+  it('includes (24/7) in the heading when currentIs247 is true', () => {
+    renderSection({
+      currentGrade: 'A',
+      currentIs247: true,
+      nextGrade: null,
+      nextIs247: false,
+      nextTargetMaxHEff: null,
+    });
+
+    expect(title()).toBe('Why Weekday A (24/7)');
+  });
+
   it.each([
     ['the next headway target', {}, 'Next: A (≤ 10 min)'],
     [
       'the 24/7 tier',
-      {currentGrade: 'A', nextGrade: 'A★', nextTargetMaxHEff: null},
-      'Next: A★ (24/7)',
+      {
+        currentGrade: 'A',
+        currentIs247: false,
+        nextGrade: 'A',
+        nextIs247: true,
+        nextTargetMaxHEff: null,
+      },
+      'Next: A (24/7)',
     ],
     [
       'the top tier',
-      {currentGrade: 'A★', nextGrade: null, nextTargetMaxHEff: null},
+      {
+        currentGrade: 'A',
+        currentIs247: true,
+        nextGrade: null,
+        nextIs247: false,
+        nextTargetMaxHEff: null,
+      },
       'Top tier',
     ],
   ] as const)('shows %s', (_case, overrides, expected) => {
@@ -78,7 +104,7 @@ describe('GradeExplainerSection', () => {
   });
 
   it('shows the improvement cue for a D or F grade', () => {
-    renderSection({currentGrade: 'D★', nextGrade: 'C'});
+    renderSection({currentGrade: 'D', nextGrade: 'C'});
 
     // The cue repeats the first recommendation above the lists.
     expect(screen.getAllByText(FIRST_STEP)).toHaveLength(2);
@@ -103,6 +129,20 @@ describe('GradeExplainerSection', () => {
     expect(screen.getByRole('heading', {name: 'How to reach A'})).toBeTruthy();
   });
 
+  it('includes (24/7) in the next-steps heading when nextIs247 is true', () => {
+    renderSection({
+      currentGrade: 'A',
+      currentIs247: false,
+      nextGrade: 'A',
+      nextIs247: true,
+      nextTargetMaxHEff: null,
+    });
+
+    expect(
+      screen.getByRole('heading', {name: 'How to reach A (24/7)'}),
+    ).toBeTruthy();
+  });
+
   it('shows no next steps without recommendations', () => {
     renderSection({recommendations: []});
 
@@ -111,8 +151,10 @@ describe('GradeExplainerSection', () => {
 
   it('shows how to maintain the top tier', () => {
     renderSection({
-      currentGrade: 'A★',
+      currentGrade: 'A',
+      currentIs247: true,
       nextGrade: null,
+      nextIs247: false,
       nextTargetMaxHEff: null,
     });
 

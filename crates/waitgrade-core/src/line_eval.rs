@@ -33,97 +33,7 @@ impl HasHEff for MetricsWrapper {
     }
 }
 
-fn cmp_metrics_worse_first(a: &HeadwayMetrics, b: &HeadwayMetrics) -> Ordering {
-    display_grade_rank(b.display_grade)
-        .cmp(&display_grade_rank(a.display_grade))
-        .then_with(|| {
-            let ah = a.h_eff.unwrap_or(f64::INFINITY);
-            let bh = b.h_eff.unwrap_or(f64::INFINITY);
-            bh.partial_cmp(&ah).unwrap_or(Ordering::Equal)
-        })
-        .then_with(|| a.count_raw.cmp(&b.count_raw))
-}
-
-struct DaySelection<'a> {
-    metrics: &'a HeadwayMetrics,
-    deps: &'a [f64],
-    used_primary: bool,
-}
-
-fn select_stop_day<'a>(
-    m_a: &'a HeadwayMetrics,
-    deps_a: &'a [f64],
-    m_b: &'a HeadwayMetrics,
-    deps_b: &'a [f64],
-) -> DaySelection<'a> {
-    let n_a = m_a.count_raw;
-    let n_b = m_b.count_raw;
-    if n_a == 0 && n_b == 0 {
-        return DaySelection {
-            metrics: m_a,
-            deps: deps_a,
-            used_primary: false,
-        };
-    }
-    let min_n = n_a.min(n_b) as f64;
-    let max_n = n_a.max(n_b) as f64;
-    if min_n < 0.6 * max_n {
-        if n_a >= n_b {
-            DaySelection {
-                metrics: m_a,
-                deps: deps_a,
-                used_primary: true,
-            }
-        } else {
-            DaySelection {
-                metrics: m_b,
-                deps: deps_b,
-                used_primary: true,
-            }
-        }
-    } else if cmp_metrics_worse_first(m_a, m_b) != Ordering::Greater {
-        DaySelection {
-            metrics: m_a,
-            deps: deps_a,
-            used_primary: false,
-        }
-    } else {
-        DaySelection {
-            metrics: m_b,
-            deps: deps_b,
-            used_primary: false,
-        }
-    }
-}
-
-fn cmp_grade_heff_worst_first(
-    ga: DisplayGrade,
-    ha: Option<f64>,
-    gb: DisplayGrade,
-    hb: Option<f64>,
-) -> Ordering {
-    display_grade_rank(gb)
-        .cmp(&display_grade_rank(ga))
-        .then_with(|| {
-            let av = ha.unwrap_or(f64::INFINITY);
-            let bv = hb.unwrap_or(f64::INFINITY);
-            bv.partial_cmp(&av).unwrap_or(Ordering::Equal)
-        })
-}
-
-fn pick_median_grade_pair(
-    items: &[(DisplayGrade, Option<f64>, &str)],
-) -> (DisplayGrade, Option<f64>) {
-    if items.is_empty() {
-        return (DisplayGrade::Dash, None);
-    }
-    let mut sorted = items.to_vec();
-    sorted.sort_by(|a, b| {
-        cmp_grade_heff_worst_first(a.0, a.1, b.0, b.1).then_with(|| js_locale_cmp(a.2, b.2))
-    });
-    let mid = (sorted.len() - 1) / 2;
-    (sorted[mid].0, sorted[mid].1)
-}
+use crate::line_eval_rank::{cmp_grade_heff_worst_first, pick_median_grade_pair, select_stop_day};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LineDir {
@@ -773,7 +683,7 @@ fn evaluate_single_raw_line(
             m: sun_sel.metrics.clone(),
         };
         let wk_w = pick_worse_day(&sat_w, &sun_w);
-        let (we_grade, _) = format_weekend_grade(
+        let (we_grade, we_247) = format_weekend_grade(
             wk_w.m.grade,
             sat_w.m.is_247,
             sun_w.m.is_247,
@@ -826,12 +736,16 @@ fn evaluate_single_raw_line(
             stop_code: meta.code.clone(),
             skip_before: None,
             wd_grade: wd_sel.metrics.display_grade,
+            wd_247: wd_sel.metrics.is_247,
             wd_h_eff: wd_sel.metrics.h_eff.map(|v| round_to(v, 1)),
             we_grade,
+            we_247,
             we_h_eff,
             sat_grade: sat_w.m.display_grade,
+            sat_247: sat_w.m.is_247,
             sat_h_eff: sat_w.m.h_eff.map(|v| round_to(v, 1)),
             sun_grade: sun_w.m.display_grade,
+            sun_247: sun_w.m.is_247,
             sun_h_eff: sun_w.m.h_eff.map(|v| round_to(v, 1)),
             wd_trips_dir_a,
             wd_trips_dir_b,
@@ -886,17 +800,31 @@ fn evaluate_single_raw_line(
     wd_pool.sort_by(|&a, &b| {
         let ra = &evaluated_stops[a].row;
         let rb = &evaluated_stops[b].row;
-        cmp_grade_heff_worst_first(ra.wd_grade, ra.wd_h_eff, rb.wd_grade, rb.wd_h_eff)
-            .then_with(|| {
-                cmp_grade_heff_worst_first(ra.we_grade, ra.we_h_eff, rb.we_grade, rb.we_h_eff)
-            })
-            .then_with(|| {
-                evaluated_stops[a]
-                    .wd_stop_max
-                    .cmp(&evaluated_stops[b].wd_stop_max)
-            })
-            .then_with(|| evaluated_stops[a].volume.cmp(&evaluated_stops[b].volume))
-            .then_with(|| ra.order.cmp(&rb.order))
+        cmp_grade_heff_worst_first(
+            ra.wd_grade,
+            ra.wd_247,
+            ra.wd_h_eff,
+            rb.wd_grade,
+            rb.wd_247,
+            rb.wd_h_eff,
+        )
+        .then_with(|| {
+            cmp_grade_heff_worst_first(
+                ra.we_grade,
+                ra.we_247,
+                ra.we_h_eff,
+                rb.we_grade,
+                rb.we_247,
+                rb.we_h_eff,
+            )
+        })
+        .then_with(|| {
+            evaluated_stops[a]
+                .wd_stop_max
+                .cmp(&evaluated_stops[b].wd_stop_max)
+        })
+        .then_with(|| evaluated_stops[a].volume.cmp(&evaluated_stops[b].volume))
+        .then_with(|| ra.order.cmp(&rb.order))
     });
 
     let mut we_pool: Vec<usize> = (0..n_stops)
@@ -908,13 +836,27 @@ fn evaluate_single_raw_line(
     we_pool.sort_by(|&a, &b| {
         let ra = &evaluated_stops[a].row;
         let rb = &evaluated_stops[b].row;
-        cmp_grade_heff_worst_first(ra.we_grade, ra.we_h_eff, rb.we_grade, rb.we_h_eff)
-            .then_with(|| {
-                cmp_grade_heff_worst_first(ra.wd_grade, ra.wd_h_eff, rb.wd_grade, rb.wd_h_eff)
-            })
-            .then_with(|| ra.we_trips.cmp(&rb.we_trips))
-            .then_with(|| evaluated_stops[a].volume.cmp(&evaluated_stops[b].volume))
-            .then_with(|| ra.order.cmp(&rb.order))
+        cmp_grade_heff_worst_first(
+            ra.we_grade,
+            ra.we_247,
+            ra.we_h_eff,
+            rb.we_grade,
+            rb.we_247,
+            rb.we_h_eff,
+        )
+        .then_with(|| {
+            cmp_grade_heff_worst_first(
+                ra.wd_grade,
+                ra.wd_247,
+                ra.wd_h_eff,
+                rb.wd_grade,
+                rb.wd_247,
+                rb.wd_h_eff,
+            )
+        })
+        .then_with(|| ra.we_trips.cmp(&rb.we_trips))
+        .then_with(|| evaluated_stops[a].volume.cmp(&evaluated_stops[b].volume))
+        .then_with(|| ra.order.cmp(&rb.order))
     });
 
     let has_line_wd = line_max_wd > 0;
@@ -938,34 +880,26 @@ fn evaluate_single_raw_line(
         (None, None)
     };
 
-    let (hubs_wd_grade, hubs_wd_h_eff) = match wd_hubs_idx {
-        Some(idx) => (
-            evaluated_stops[idx].row.wd_grade,
-            evaluated_stops[idx].row.wd_h_eff,
-        ),
-        None => (DisplayGrade::Dash, None),
-    };
-    let (hubs_we_grade, hubs_we_h_eff) = match we_hubs_idx {
-        Some(idx) => (
-            evaluated_stops[idx].row.we_grade,
-            evaluated_stops[idx].row.we_h_eff,
-        ),
-        None => (DisplayGrade::Dash, None),
-    };
-    let (floor_wd_grade, floor_wd_h_eff) = match wd_floor_idx {
-        Some(idx) => (
-            evaluated_stops[idx].row.wd_grade,
-            evaluated_stops[idx].row.wd_h_eff,
-        ),
-        None => (DisplayGrade::Dash, None),
-    };
-    let (floor_we_grade, floor_we_h_eff) = match we_floor_idx {
-        Some(idx) => (
-            evaluated_stops[idx].row.we_grade,
-            evaluated_stops[idx].row.we_h_eff,
-        ),
-        None => (DisplayGrade::Dash, None),
-    };
+    let (hubs_wd_grade, hubs_wd_247, hubs_wd_h_eff) =
+        wd_hubs_idx.map_or((DisplayGrade::Dash, false, None), |i| {
+            let r = &evaluated_stops[i].row;
+            (r.wd_grade, r.wd_247, r.wd_h_eff)
+        });
+    let (hubs_we_grade, hubs_we_247, hubs_we_h_eff) =
+        we_hubs_idx.map_or((DisplayGrade::Dash, false, None), |i| {
+            let r = &evaluated_stops[i].row;
+            (r.we_grade, r.we_247, r.we_h_eff)
+        });
+    let (floor_wd_grade, floor_wd_247, floor_wd_h_eff) =
+        wd_floor_idx.map_or((DisplayGrade::Dash, false, None), |i| {
+            let r = &evaluated_stops[i].row;
+            (r.wd_grade, r.wd_247, r.wd_h_eff)
+        });
+    let (floor_we_grade, floor_we_247, floor_we_h_eff) =
+        we_floor_idx.map_or((DisplayGrade::Dash, false, None), |i| {
+            let r = &evaluated_stops[i].row;
+            (r.we_grade, r.we_247, r.we_h_eff)
+        });
 
     let rep_hubs_idx = wd_hubs_idx.or(we_hubs_idx);
     let rep_floor_idx = wd_floor_idx.or(we_floor_idx);
@@ -990,8 +924,8 @@ fn evaluate_single_raw_line(
                 (None, Some(p)) => Some(p),
                 (None, None) => None,
             };
-            let peak_grade = if display_grade_rank(periods.am_peak.grade)
-                <= display_grade_rank(periods.pm_peak.grade)
+            let peak_grade = if display_grade_rank(periods.am_peak.grade, false)
+                <= display_grade_rank(periods.pm_peak.grade, false)
             {
                 periods.am_peak.grade
             } else {
@@ -1124,13 +1058,17 @@ fn evaluate_single_raw_line(
         excluded_stop_count,
         part_week_stop_count,
         hubs_wd_grade,
+        hubs_wd_247,
         hubs_wd_h_eff,
         hubs_we_grade,
+        hubs_we_247,
         hubs_we_h_eff,
         hubs_label: hubs_label.clone(),
         floor_wd_grade,
+        floor_wd_247,
         floor_wd_h_eff,
         floor_we_grade,
+        floor_we_247,
         floor_we_h_eff,
         floor_stop_name: floor_stop_name.clone(),
         floor_stop_slug: floor_stop_slug.clone(),
@@ -1166,13 +1104,17 @@ fn evaluate_single_raw_line(
         wd_excluded_stop_count,
         part_week_stop_count,
         hubs_wd_grade,
+        hubs_wd_247,
         hubs_wd_h_eff,
         hubs_we_grade,
+        hubs_we_247,
         hubs_we_h_eff,
         hubs_label,
         floor_wd_grade,
+        floor_wd_247,
         floor_wd_h_eff,
         floor_we_grade,
+        floor_we_247,
         floor_we_h_eff,
         floor_stop_name,
         floor_stop_slug,
@@ -1230,7 +1172,7 @@ pub fn evaluate_agency_reports_from_shard(
         let mut used_slugs = HashSet::<String>::new();
         let mut line_snapshots = Vec::<LineReportSnapshot>::with_capacity(raw_lines.len());
         let mut line_summaries = Vec::<AgencyLineSummary>::with_capacity(raw_lines.len());
-        let mut fallback_stop_grades = HashMap::<String, DisplayGrade>::new();
+        let mut fallback_stop_grades = HashMap::<String, (DisplayGrade, bool)>::new();
         let mut seen_modes = HashSet::<ModeCode>::new();
 
         for item in raw_lines {
@@ -1251,11 +1193,13 @@ pub fn evaluate_agency_reports_from_shard(
                 fallback_stop_grades
                     .entry(row.stop_slug.clone())
                     .and_modify(|cur| {
-                        if display_grade_rank(row.wd_grade) < display_grade_rank(*cur) {
-                            *cur = row.wd_grade;
+                        if display_grade_rank(row.wd_grade, row.wd_247)
+                            < display_grade_rank(cur.0, cur.1)
+                        {
+                            *cur = (row.wd_grade, row.wd_247);
                         }
                     })
-                    .or_insert(row.wd_grade);
+                    .or_insert((row.wd_grade, row.wd_247));
             }
             line_summaries.push(summary);
             line_snapshots.push(snapshot);
@@ -1265,15 +1209,19 @@ pub fn evaluate_agency_reports_from_shard(
         line_summaries.sort_by(|a, b| {
             cmp_grade_heff_worst_first(
                 a.floor_wd_grade,
+                a.floor_wd_247,
                 a.floor_wd_h_eff,
                 b.floor_wd_grade,
+                b.floor_wd_247,
                 b.floor_wd_h_eff,
             )
             .then_with(|| {
                 cmp_grade_heff_worst_first(
                     a.floor_we_grade,
+                    a.floor_we_247,
                     a.floor_we_h_eff,
                     b.floor_we_grade,
+                    b.floor_we_247,
                     b.floor_we_h_eff,
                 )
             })
@@ -1287,33 +1235,63 @@ pub fn evaluate_agency_reports_from_shard(
             .filter(|l| l.equity_spread >= 2)
             .count();
 
-        let hubs_wd_items: Vec<(DisplayGrade, Option<f64>, &str)> = line_summaries
+        let hubs_wd_items: Vec<_> = line_summaries
             .iter()
-            .map(|l| (l.hubs_wd_grade, l.hubs_wd_h_eff, l.line_slug.as_str()))
+            .map(|l| {
+                (
+                    l.hubs_wd_grade,
+                    l.hubs_wd_247,
+                    l.hubs_wd_h_eff,
+                    l.line_slug.as_str(),
+                )
+            })
             .collect();
-        let hubs_we_items: Vec<(DisplayGrade, Option<f64>, &str)> = line_summaries
+        let hubs_we_items: Vec<_> = line_summaries
             .iter()
-            .map(|l| (l.hubs_we_grade, l.hubs_we_h_eff, l.line_slug.as_str()))
+            .map(|l| {
+                (
+                    l.hubs_we_grade,
+                    l.hubs_we_247,
+                    l.hubs_we_h_eff,
+                    l.line_slug.as_str(),
+                )
+            })
             .collect();
-        let floor_wd_items: Vec<(DisplayGrade, Option<f64>, &str)> = line_summaries
+        let floor_wd_items: Vec<_> = line_summaries
             .iter()
-            .map(|l| (l.floor_wd_grade, l.floor_wd_h_eff, l.line_slug.as_str()))
+            .map(|l| {
+                (
+                    l.floor_wd_grade,
+                    l.floor_wd_247,
+                    l.floor_wd_h_eff,
+                    l.line_slug.as_str(),
+                )
+            })
             .collect();
-        let floor_we_items: Vec<(DisplayGrade, Option<f64>, &str)> = line_summaries
+        let floor_we_items: Vec<_> = line_summaries
             .iter()
-            .map(|l| (l.floor_we_grade, l.floor_we_h_eff, l.line_slug.as_str()))
+            .map(|l| {
+                (
+                    l.floor_we_grade,
+                    l.floor_we_247,
+                    l.floor_we_h_eff,
+                    l.line_slug.as_str(),
+                )
+            })
             .collect();
 
-        let (median_hubs_wd_grade, median_hubs_wd_h_eff) = pick_median_grade_pair(&hubs_wd_items);
-        let (median_hubs_we_grade, median_hubs_we_h_eff) = pick_median_grade_pair(&hubs_we_items);
-        let (median_floor_wd_grade, median_floor_wd_h_eff) =
+        let (median_hubs_wd_grade, median_hubs_wd_247, median_hubs_wd_h_eff) =
+            pick_median_grade_pair(&hubs_wd_items);
+        let (median_hubs_we_grade, median_hubs_we_247, median_hubs_we_h_eff) =
+            pick_median_grade_pair(&hubs_we_items);
+        let (median_floor_wd_grade, median_floor_wd_247, median_floor_wd_h_eff) =
             pick_median_grade_pair(&floor_wd_items);
-        let (median_floor_we_grade, median_floor_we_h_eff) =
+        let (median_floor_we_grade, median_floor_we_247, median_floor_we_h_eff) =
             pick_median_grade_pair(&floor_we_items);
 
         let station_distribution = input.station_distribution.unwrap_or_else(|| {
             let mut dist = GradeDistribution::default();
-            for &g in fallback_stop_grades.values() {
+            for &(g, _) in fallback_stop_grades.values() {
                 dist.tally(g);
             }
             dist
@@ -1347,12 +1325,16 @@ pub fn evaluate_agency_reports_from_shard(
             weekend_cliff_count,
             equity_spread_count,
             median_hubs_wd_grade,
+            median_hubs_wd_247,
             median_hubs_wd_h_eff,
             median_hubs_we_grade,
+            median_hubs_we_247,
             median_hubs_we_h_eff,
             median_floor_wd_grade,
+            median_floor_wd_247,
             median_floor_wd_h_eff,
             median_floor_we_grade,
+            median_floor_we_247,
             median_floor_we_h_eff,
             station_distribution,
             lines: line_summaries,
@@ -1372,42 +1354,48 @@ mod tests {
 
     #[test]
     fn pick_median_grade_pair_is_conservative_on_even_counts_and_sorts_dash_below_f() {
-        assert_eq!(pick_median_grade_pair(&[]), (DisplayGrade::Dash, None));
+        assert_eq!(
+            pick_median_grade_pair(&[]),
+            (DisplayGrade::Dash, false, None)
+        );
 
         let even_ab = [
-            (DisplayGrade::A, Some(3.0), "a"),
-            (DisplayGrade::B, Some(6.0), "b"),
+            (DisplayGrade::A, false, Some(3.0), "a"),
+            (DisplayGrade::B, false, Some(6.0), "b"),
         ];
         assert_eq!(
             pick_median_grade_pair(&even_ab),
-            (DisplayGrade::B, Some(6.0))
+            (DisplayGrade::B, false, Some(6.0))
         );
 
         let even_f_dash = [
-            (DisplayGrade::F, Some(45.0), "a"),
-            (DisplayGrade::Dash, None, "b"),
+            (DisplayGrade::F, false, Some(45.0), "a"),
+            (DisplayGrade::Dash, false, None, "b"),
         ];
         assert_eq!(
             pick_median_grade_pair(&even_f_dash),
-            (DisplayGrade::Dash, None)
+            (DisplayGrade::Dash, false, None)
         );
 
         let odd = [
-            (DisplayGrade::A, Some(3.0), "a"),
-            (DisplayGrade::C, Some(9.0), "b"),
-            (DisplayGrade::F, Some(35.0), "c"),
+            (DisplayGrade::A, false, Some(3.0), "a"),
+            (DisplayGrade::C, false, Some(9.0), "b"),
+            (DisplayGrade::F, false, Some(35.0), "c"),
         ];
-        assert_eq!(pick_median_grade_pair(&odd), (DisplayGrade::C, Some(9.0)));
+        assert_eq!(
+            pick_median_grade_pair(&odd),
+            (DisplayGrade::C, false, Some(9.0))
+        );
 
         let four_items = [
-            (DisplayGrade::A, Some(3.0), "l1"),
-            (DisplayGrade::B, Some(6.0), "l2"),
-            (DisplayGrade::C, Some(9.0), "l3"),
-            (DisplayGrade::D, Some(14.0), "l4"),
+            (DisplayGrade::A, false, Some(3.0), "l1"),
+            (DisplayGrade::B, false, Some(6.0), "l2"),
+            (DisplayGrade::C, false, Some(9.0), "l3"),
+            (DisplayGrade::D, false, Some(14.0), "l4"),
         ];
         assert_eq!(
             pick_median_grade_pair(&four_items),
-            (DisplayGrade::C, Some(9.0))
+            (DisplayGrade::C, false, Some(9.0))
         );
     }
 }

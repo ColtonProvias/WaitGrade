@@ -20,17 +20,20 @@ function makeDayEval(
 ): OdDayEvaluation {
   const m = computeHEff(departures, tFastMin, tier);
   const displayGrade = overrideGrade ?? m.displayGrade;
-  const base = displayGrade.replace('★', '');
   const letter: GradeLetter =
-    base === 'A' || base === 'B' || base === 'C' || base === 'D' || base === 'F'
-      ? base
+    displayGrade === 'A' ||
+    displayGrade === 'B' ||
+    displayGrade === 'C' ||
+    displayGrade === 'D' ||
+    displayGrade === 'F'
+      ? displayGrade
       : 'F';
   return {
     ...m,
     hEff: overrideHEff !== undefined ? overrideHEff : m.hEff,
     grade: letter,
     displayGrade,
-    is247: overrideIs247 ?? displayGrade.includes('★'),
+    is247: Boolean(overrideIs247),
     minDurMin: departures.length > 0 ? tFastMin : null,
     medianDurMin: departures.length > 0 ? tFastMin + 3 : null,
     directKept: m.countRaw,
@@ -44,6 +47,8 @@ function makeTierEval(params: {
   tier?: DistanceTier;
   wdGrade: DisplayGrade;
   weGrade: DisplayGrade;
+  is247Weekday?: boolean;
+  is247Weekend?: boolean;
   wdHEff?: number | null;
   weHEff?: number | null;
   wdDeps?: readonly number[];
@@ -74,7 +79,7 @@ function makeTierEval(params: {
     18,
     params.wdGrade,
     params.wdHEff ?? (params.wdGrade === '—' ? null : 8.4),
-    params.wdGrade.includes('★'),
+    Boolean(params.is247Weekday),
   );
   const satEval = makeDayEval(
     satDeps,
@@ -82,7 +87,7 @@ function makeTierEval(params: {
     18,
     params.weGrade,
     params.weHEff ?? (params.weGrade === '—' ? null : 16.0),
-    params.weGrade.includes('★'),
+    Boolean(params.is247Weekend),
   );
   const sunEval = makeDayEval(
     sunDeps,
@@ -90,7 +95,7 @@ function makeTierEval(params: {
     18,
     params.weGrade,
     params.weHEff ?? (params.weGrade === '—' ? null : 16.0),
-    params.weGrade.includes('★'),
+    Boolean(params.is247Weekend),
   );
 
   return {
@@ -107,8 +112,8 @@ function makeTierEval(params: {
       directWeekendGrade: params.weGrade,
       directWeekendHEff:
         params.weHEff ?? (params.weGrade === '—' ? null : 16.0),
-      is247Weekday: params.wdGrade.includes('★'),
-      is247Weekend: params.weGrade.includes('★'),
+      is247Weekday: Boolean(params.is247Weekday),
+      is247Weekend: Boolean(params.is247Weekend),
       condenseDaily:
         params.wdGrade === params.weGrade && params.wdGrade !== '—',
     },
@@ -129,9 +134,15 @@ function makeTierEval(params: {
 }
 
 describe('deriveLifestyleReadout', () => {
-  it('applies canonical isWeekendCliff across B★→C, C→D★, B→D★, B→D, C→F, D→—, and —→F', () => {
+  it('applies canonical isWeekendCliff across B→C, C→D, B→D, C→F, D→—, and —→F', () => {
     const bStarToC = deriveLifestyleReadout(
-      makeTierEval({wdGrade: 'B★', weGrade: 'C', wdHEff: 6.2, weHEff: 9.1}),
+      makeTierEval({
+        wdGrade: 'B',
+        is247Weekday: true,
+        weGrade: 'C',
+        wdHEff: 6.2,
+        weHEff: 9.1,
+      }),
       'Urban',
     );
     expect(bStarToC.isWeekendCliff).toBe(false);
@@ -143,7 +154,13 @@ describe('deriveLifestyleReadout', () => {
     );
 
     const cToDStar = deriveLifestyleReadout(
-      makeTierEval({wdGrade: 'C', weGrade: 'D★', wdHEff: 8.8, weHEff: 13.5}),
+      makeTierEval({
+        wdGrade: 'C',
+        weGrade: 'D',
+        is247Weekend: true,
+        wdHEff: 8.8,
+        weHEff: 13.5,
+      }),
       'Urban',
     );
     expect(cToDStar.isWeekendCliff).toBe(false);
@@ -155,13 +172,19 @@ describe('deriveLifestyleReadout', () => {
     );
 
     const bToDStar = deriveLifestyleReadout(
-      makeTierEval({wdGrade: 'B', weGrade: 'D★', wdHEff: 6.5, weHEff: 14.0}),
+      makeTierEval({
+        wdGrade: 'B',
+        weGrade: 'D',
+        is247Weekend: true,
+        wdHEff: 6.5,
+        weHEff: 14.0,
+      }),
       'Urban',
     );
     expect(bToDStar.isWeekendCliff).toBe(true);
     expect(bToDStar.is247).toBe(true);
-    expect(bToDStar.cliffLabel).toBe('Weekend Cliff (WD B → WE D★)');
-    expect(bToDStar.cards[2].tag).toBe('Weekend Cliff (WD B → WE D★)');
+    expect(bToDStar.cliffLabel).toBe('Weekend Cliff (B → D)');
+    expect(bToDStar.cards[2].tag).toBe('Weekend Cliff (B → D)');
     expect(bToDStar.cards[2].tagTone).toBe('cliff');
 
     const bToD = deriveLifestyleReadout(
@@ -169,15 +192,15 @@ describe('deriveLifestyleReadout', () => {
       'Urban',
     );
     expect(bToD.isWeekendCliff).toBe(true);
-    expect(bToD.cliffLabel).toBe('Weekend Cliff (WD B → WE D)');
-    expect(bToD.cards[2].tag).toBe('Weekend Cliff (WD B → WE D)');
+    expect(bToD.cliffLabel).toBe('Weekend Cliff (B → D)');
+    expect(bToD.cards[2].tag).toBe('Weekend Cliff (B → D)');
 
     const cToF = deriveLifestyleReadout(
       makeTierEval({wdGrade: 'C', weGrade: 'F', wdHEff: 8.4, weHEff: 16.0}),
       'Urban',
     );
     expect(cToF.isWeekendCliff).toBe(true);
-    expect(cToF.cliffLabel).toBe('Weekend Cliff (WD C → WE F)');
+    expect(cToF.cliffLabel).toBe('Weekend Cliff (C → F)');
     expect(cToF.cards[0]).toMatchObject({
       id: 'commute',
       title: '9–5 Commute',
@@ -195,7 +218,7 @@ describe('deriveLifestyleReadout', () => {
       title: 'Weekends & Late Night',
       grade: 'F',
       summary: 'Sun starts 08:00 · Weekday eve D (~14 min effective)',
-      tag: 'Weekend Cliff (WD C → WE F)',
+      tag: 'Weekend Cliff (C → F)',
       tagTone: 'cliff',
     });
 
@@ -204,10 +227,10 @@ describe('deriveLifestyleReadout', () => {
       'Urban',
     );
     expect(dToDash.isWeekendCliff).toBe(true);
-    expect(dToDash.cliffLabel).toBe('Weekend Cliff (WD D → WE —)');
+    expect(dToDash.cliffLabel).toBe('Weekend Cliff (D → —)');
     expect(dToDash.cards[2].grade).toBe('—');
     expect(dToDash.cards[2].summary).toContain('No weekend service');
-    expect(dToDash.cards[2].tag).toBe('Weekend Cliff (WD D → WE —)');
+    expect(dToDash.cards[2].tag).toBe('Weekend Cliff (D → —)');
 
     const dashToF = deriveLifestyleReadout(
       makeTierEval({
@@ -233,12 +256,14 @@ describe('deriveLifestyleReadout', () => {
     expect(dashToF.cards[2].tagTone).toBe('info');
   });
 
-  it('explains ★ 24/7 max-gap rules factually for Urban (≤ 30 min) and Regional (≤ 60 min)', () => {
+  it('explains 24/7 max-gap rules factually for Urban (≤ 30 min) and Regional (≤ 60 min)', () => {
     const urban247 = deriveLifestyleReadout(
       makeTierEval({
         tier: 'Urban',
-        wdGrade: 'A★',
-        weGrade: 'A★',
+        wdGrade: 'A',
+        weGrade: 'A',
+        is247Weekday: true,
+        is247Weekend: true,
         wdHEff: 3.4,
         weHEff: 3.8,
         weekdayPeriods: {
@@ -252,7 +277,7 @@ describe('deriveLifestyleReadout', () => {
       ['METRO'],
     );
     expect(urban247.is247).toBe(true);
-    expect(urban247.cards[2].grade).toBe('A★');
+    expect(urban247.cards[2].grade).toBe('A');
     expect(urban247.cards[2].summary).toContain('Runs 24/7');
     expect(urban247.cards[2].note).toBe(
       '24/7 all-night coverage (max gap ≤ 30 min)',
@@ -261,8 +286,10 @@ describe('deriveLifestyleReadout', () => {
     const regional247 = deriveLifestyleReadout(
       makeTierEval({
         tier: 'Regional',
-        wdGrade: 'B★',
-        weGrade: 'C★',
+        wdGrade: 'B',
+        weGrade: 'C',
+        is247Weekday: true,
+        is247Weekend: true,
         wdHEff: 12.0,
         weHEff: 18.0,
       }),

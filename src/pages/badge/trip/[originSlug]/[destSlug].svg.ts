@@ -50,9 +50,11 @@ export const GET: APIRoute = async ({request, params, url}) => {
     return missingBadgeResponse(request, url);
   }
   const svg = renderBadgeSvg({
-    wd: tier.summary.weekdayGrade,
-    we: tier.summary.weekendGrade,
     ...parseBadgeQuery(url),
+    wd: tier.summary.weekdayGrade,
+    wd247: Boolean(tier.summary.is247Weekday),
+    we: tier.summary.weekendGrade,
+    we247: Boolean(tier.summary.is247Weekend),
   });
   const epoch = await resolveEdgeSnapshotEpoch(request);
   const etagSeed = buildLazySnapshotEtagSeed({

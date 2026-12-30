@@ -25,6 +25,7 @@ import type {
   TripSnapshot,
   WeekendPeriodBreakdown,
 } from './types.js';
+import {nextGradeFor, tierBandText} from './grade-explain-targets.js';
 import {formatCutoff, formatMinutes} from './units.js';
 
 /** Service-day focus accepted by {@link explainTripGrade}. */
@@ -33,7 +34,9 @@ export type ExplainDayMode = 'weekday' | 'weekend';
 /** Rider-facing explanation of a corridor's current WaitGrade and concrete steps toward the next tier. */
 export interface TripGradeExplanation {
   currentGrade: DisplayGrade;
+  currentIs247: boolean;
   nextGrade: DisplayGrade | null;
+  nextIs247: boolean;
   nextTargetMaxHEff: number | null;
   reasons: string[];
   recommendations: string[];
@@ -207,56 +210,6 @@ export function findWidestRawAndUnforgivenGaps(
   return {widestRaw, widestUnforgiven};
 }
 
-function nextGradeFor(
-  currentGrade: DisplayGrade,
-  tier: DistanceTier,
-): {nextGrade: DisplayGrade | null; nextTargetMaxHEff: number | null} {
-  const bounds = TIER_THRESHOLDS[tier].bounds;
-  const is247Capable = tier === 'Urban' || tier === 'Regional';
-  switch (currentGrade) {
-    case '—':
-    case 'F':
-      return {nextGrade: 'D', nextTargetMaxHEff: bounds[3][0]};
-    case 'F★':
-      return {nextGrade: 'D★', nextTargetMaxHEff: bounds[3][0]};
-    case 'D':
-      return {nextGrade: 'C', nextTargetMaxHEff: bounds[2][0]};
-    case 'D★':
-      return {nextGrade: 'C★', nextTargetMaxHEff: bounds[2][0]};
-    case 'C':
-      return {nextGrade: 'B', nextTargetMaxHEff: bounds[1][0]};
-    case 'C★':
-      return {nextGrade: 'B★', nextTargetMaxHEff: bounds[1][0]};
-    case 'B':
-      return {nextGrade: 'A', nextTargetMaxHEff: bounds[0][0]};
-    case 'B★':
-      return {nextGrade: 'A★', nextTargetMaxHEff: bounds[0][0]};
-    case 'A':
-      return is247Capable
-        ? {nextGrade: 'A★', nextTargetMaxHEff: bounds[0][0]}
-        : {nextGrade: null, nextTargetMaxHEff: null};
-    case 'A★':
-    default:
-      return {nextGrade: null, nextTargetMaxHEff: null};
-  }
-}
-
-function tierBandText(
-  grade: DisplayGrade,
-  tier: DistanceTier,
-): {label: string; upperBound: number | null} {
-  const bounds = TIER_THRESHOLDS[tier].bounds;
-  const idx = ['A', 'B', 'C', 'D'].indexOf(grade.replace('★', ''));
-  if (idx === 0) {
-    return {label: formatCutoff('≤', bounds[0][0]), upperBound: bounds[0][0]};
-  }
-  if (idx > 0) {
-    const [lo, hi] = [bounds[idx - 1][0], bounds[idx][0]];
-    return {label: `> ${lo}–${hi} min`, upperBound: hi};
-  }
-  return {label: formatCutoff('>', bounds[3][0]), upperBound: null};
-}
-
 function analyzeDayMetrics(
   day: OdDayEvaluation,
   tFastMin: number,
@@ -358,11 +311,11 @@ function appendOvernightStarRec(
     : `${Math.round(day.maxRawGapMin)} min max gap`;
   if (bindingLabel) {
     recommendations.push(
-      `Eliminate ${bindingLabel}'s overnight ${overnightGapText} (keeping consecutive gaps ${formatCutoff('≤', starLimitMin)} on both Sat and Sun) to earn ${currentGrade}★ (24/7).`,
+      `Eliminate ${bindingLabel}'s overnight ${overnightGapText} (keeping consecutive gaps ${formatCutoff('≤', starLimitMin)} on both Sat and Sun) to earn ${currentGrade} (24/7).`,
     );
   } else {
     recommendations.push(
-      `Eliminate the overnight ${overnightGapText} so consecutive departures never exceed ${starLimitMin} min to earn ${currentGrade}★ (24/7).`,
+      `Eliminate the overnight ${overnightGapText} so consecutive departures never exceed ${starLimitMin} min to earn ${currentGrade} (24/7).`,
     );
   }
 }
@@ -372,14 +325,24 @@ function appendFrequencyUpgradeRec(
   metrics: AnalyzedDayMetrics,
   nextGrade: DisplayGrade,
   nextTargetMaxHEff: number,
-  opts: {bothMissing?: boolean; bindingLabel?: string; modePlural?: string},
+  opts: {
+    bothMissing?: boolean;
+    bindingLabel?: string;
+    modePlural?: string;
+    nextIs247?: boolean;
+  },
 ): void {
   const {countRaw, countActive, wMin, wHours, uniformSpacing} = metrics;
-  const {bothMissing = false, bindingLabel, modePlural = 'trains'} = opts;
+  const {
+    bothMissing = false,
+    bindingLabel,
+    modePlural = 'trains',
+    nextIs247 = false,
+  } = opts;
   const neededCount = Math.max(1, Math.ceil(wMin / nextTargetMaxHEff));
   const extraNeeded = Math.max(1, neededCount - countActive);
-  const gradeTarget = bindingLabel ? `WE ${nextGrade}` : nextGrade;
-  const keep247 = nextGrade.includes('★') ? ' while keeping 24/7 coverage' : '';
+  const gradeTarget = bindingLabel ? `Weekend ${nextGrade}` : nextGrade;
+  const keep247 = nextIs247 ? ' while keeping 24/7 coverage' : '';
 
   if (bothMissing) {
     recommendations.push(
@@ -397,7 +360,7 @@ function appendFrequencyUpgradeRec(
       const tripScope =
         countActive === countRaw ? bindingLabel : `active-day ${bindingLabel}`;
       recommendations.push(
-        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing} min across the ${wHours} hr active day) to lift WE toward ${nextGrade} (${formatCutoff('≤', nextTargetMaxHEff)}) without adding ${modePlural}${keep247}.`,
+        `Evenly re-space the existing ${countActive} ${tripScope} departures (every ~${uniformSpacing} min across the ${wHours} hr active day) to lift weekend toward ${nextGrade} (${formatCutoff('≤', nextTargetMaxHEff)}) without adding ${modePlural}${keep247}.`,
       );
     } else {
       const tripScope =
@@ -482,16 +445,22 @@ function explainWeekendGrade(
       ? !sat.is247
       : picked === sat;
   const bindingDay = satIsWorse ? sat : sun;
-  const satRank = displayGradeRank(sat.displayGrade);
-  const sunRank = displayGradeRank(sun.displayGrade);
+  const satRank = displayGradeRank(sat.displayGrade, sat.is247);
+  const sunRank = displayGradeRank(sun.displayGrade, sun.is247);
   const bindingLabel = satIsWorse ? 'Saturday' : 'Sunday';
   const otherDay = satIsWorse ? sun : sat;
   const otherLabel = satIsWorse ? 'Sunday' : 'Saturday';
   const bothMissing = sat.displayGrade === '—' && sun.displayGrade === '—';
 
   const currentGrade = sum.weekendGrade;
-  const {nextGrade, nextTargetMaxHEff} = nextGradeFor(currentGrade, tier);
-  const isOvernightGapMiss = currentGrade === 'A' && nextGrade === 'A★';
+  const currentIs247 = Boolean(sum.is247Weekend);
+  const {nextGrade, nextIs247, nextTargetMaxHEff} = nextGradeFor(
+    currentGrade,
+    tier,
+    currentIs247,
+  );
+  const isOvernightGapMiss =
+    currentGrade === 'A' && !currentIs247 && nextGrade === 'A' && nextIs247;
   const tFastMin = bindingDay.tFastMin || activeTier.weekday.tFastMin || 0;
   const fallbackWMin =
     otherDay.wMin > 0
@@ -516,11 +485,11 @@ function explainWeekendGrade(
         ? ` (while ${otherLabel} scores ${otherDay.displayGrade}${otherDay.hEff !== null ? ` at ${formatMinutes(otherDay.hEff, {approx: true})}` : ''})`
         : '';
     reasons.push(
-      `0 scheduled ${bindingLabel} departures${otherNote}, capping the combined weekend rating at WE —.`,
+      `0 scheduled ${bindingLabel} departures${otherNote}, capping the combined weekend rating at Weekend —.`,
     );
   } else if (isOvernightGapMiss) {
     reasons.push(
-      `${bindingLabel} sets the weekend floor at ${formatMinutes(hEff, {approx: true})} (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A — misses 24/7 ★ because ${bindingLabel}'s longest overnight gap is ~${Math.round(bindingDay.maxRawGapMin)} min (needs ${formatCutoff('≤', starLimitMin)}).`,
+      `${bindingLabel} sets the weekend floor at ${formatMinutes(hEff, {approx: true})} (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A — misses 24/7 status because ${bindingLabel}'s longest overnight gap is ~${Math.round(bindingDay.maxRawGapMin)} min (needs ${formatCutoff('≤', starLimitMin)}).`,
     );
   } else if (nextTargetMaxHEff !== null) {
     const band = tierBandText(currentGrade, tier);
@@ -568,16 +537,16 @@ function explainWeekendGrade(
     reasons.length < 4 &&
     currentGrade !== '—' &&
     sum.weekdayGrade !== '—' &&
-    displayGradeRank(currentGrade) > displayGradeRank(sum.weekdayGrade)
+    displayGradeRank(currentGrade, currentIs247) >
+      displayGradeRank(sum.weekdayGrade, Boolean(sum.is247Weekday))
   ) {
     reasons.push(
-      `Weekend service drops below weekdays (WD ${sum.weekdayGrade}${sum.weekdayHEff !== null ? ` at ${formatMinutes(sum.weekdayHEff, {approx: true})}` : ''}) down to WE ${currentGrade}.`,
+      `Weekend service drops below weekdays (Weekday ${sum.weekdayGrade}${sum.weekdayHEff !== null ? ` at ${formatMinutes(sum.weekdayHEff, {approx: true})}` : ''}) down to Weekend ${currentGrade}.`,
     );
   }
 
   let wkPeriods: WeekendPeriodBreakdown | null = null;
-  const toBase = (g: string): GradeLetter =>
-    (g.replace('★', '') || 'F') as GradeLetter;
+  const toBase = (g: string): GradeLetter => (g || 'F') as GradeLetter;
   if (
     reasons.length < 4 &&
     currentGrade !== '—' &&
@@ -671,7 +640,7 @@ function explainWeekendGrade(
       metrics,
       nextGrade,
       nextTargetMaxHEff,
-      {bothMissing, bindingLabel, modePlural},
+      {bothMissing, bindingLabel, modePlural, nextIs247},
     );
     appendMidpointSimulationRec(
       recommendations,
@@ -687,16 +656,18 @@ function explainWeekendGrade(
     if (
       recommendations.length < 3 &&
       otherDay.displayGrade !== '—' &&
-      displayGradeRank(otherDay.displayGrade) > displayGradeRank(nextGrade)
+      displayGradeRank(otherDay.displayGrade, otherDay.is247) >
+        displayGradeRank(nextGrade, nextIs247)
     ) {
       recommendations.push(
-        `Also keep ${otherLabel} (currently ${otherDay.displayGrade}) at or under ${formatCutoff('≤', nextTargetMaxHEff)} so both weekend days qualify for WE ${nextGrade}.`,
+        `Also keep ${otherLabel} (currently ${otherDay.displayGrade}) at or under ${formatCutoff('≤', nextTargetMaxHEff)} so both weekend days qualify for Weekend ${nextGrade}.`,
       );
     } else if (
       recommendations.length < 3 &&
       currentGrade !== '—' &&
       sum.weekdayGrade !== '—' &&
-      displayGradeRank(currentGrade) > displayGradeRank(sum.weekdayGrade)
+      displayGradeRank(currentGrade, currentIs247) >
+        displayGradeRank(sum.weekdayGrade, Boolean(sum.is247Weekday))
     ) {
       recommendations.push(
         `Match weekday service levels (${sum.weekdayGrade}) on Saturday and Sunday for a consistent DAILY ${sum.weekdayGrade} rating.`,
@@ -712,7 +683,9 @@ function explainWeekendGrade(
 
   return {
     currentGrade,
+    currentIs247,
     nextGrade,
+    nextIs247,
     nextTargetMaxHEff,
     reasons: reasons.slice(0, 4),
     recommendations: recommendations.slice(0, 3),
@@ -730,8 +703,14 @@ function explainWeekdayGrade(
   const sum = activeTier.summary;
   const wd = activeTier.weekday;
   const currentGrade = sum.weekdayGrade;
-  const {nextGrade, nextTargetMaxHEff} = nextGradeFor(currentGrade, tier);
-  const isOvernightGapMiss = currentGrade === 'A' && nextGrade === 'A★';
+  const currentIs247 = Boolean(sum.is247Weekday);
+  const {nextGrade, nextIs247, nextTargetMaxHEff} = nextGradeFor(
+    currentGrade,
+    tier,
+    currentIs247,
+  );
+  const isOvernightGapMiss =
+    currentGrade === 'A' && !currentIs247 && nextGrade === 'A' && nextIs247;
 
   const tFastMin = wd.tFastMin || 0;
   const metrics = analyzeDayMetrics(
@@ -750,7 +729,7 @@ function explainWeekdayGrade(
     );
   } else if (isOvernightGapMiss) {
     reasons.push(
-      `Effective weekday spacing is ${formatMinutes(hEff, {approx: true})} (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A (${formatCutoff('≤', bounds[0][0])}) — misses 24/7 ★ because the longest overnight gap is ~${Math.round(wd.maxRawGapMin)} min (needs ${formatCutoff('≤', starLimitMin)}).`,
+      `Effective weekday spacing is ${formatMinutes(hEff, {approx: true})} (${metrics.countRaw} ${metrics.countRaw === 1 ? 'trip' : 'trips'} in ${metrics.activeDayText}), meeting ${tier} A (${formatCutoff('≤', bounds[0][0])}) — misses 24/7 status because the longest overnight gap is ~${Math.round(wd.maxRawGapMin)} min (needs ${formatCutoff('≤', starLimitMin)}).`,
     );
   } else if (nextTargetMaxHEff !== null) {
     const band = tierBandText(currentGrade, tier);
@@ -783,8 +762,7 @@ function explainWeekdayGrade(
     metrics.countRaw > 1
   ) {
     const {amPeak, midday, pmPeak, evening} = activeTier.weekdayPeriods;
-    const toBase = (g: string): GradeLetter =>
-      (g.replace('★', '') || 'F') as GradeLetter;
+    const toBase = (g: string): GradeLetter => (g || 'F') as GradeLetter;
     if (
       midday.grade !== '—' &&
       amPeak.grade !== '—' &&
@@ -796,7 +774,9 @@ function explainWeekdayGrade(
       const pmBaseRank = gradeRank(toBase(pmPeak.grade));
       if (Math.max(amBaseRank, pmBaseRank) - midBaseRank >= 1) {
         const bestPeakLabel =
-          displayGradeRank(amPeak.grade) <= displayGradeRank(pmPeak.grade)
+          // Sub-day AM/PM windows never carry 24/7 status.
+          displayGradeRank(amPeak.grade, false) <=
+          displayGradeRank(pmPeak.grade, false)
             ? `AM ${amPeak.grade}`
             : `PM ${pmPeak.grade}`;
         reasons.push(
@@ -873,7 +853,7 @@ function explainWeekdayGrade(
       sum.directWeekdayHEff !== null
     ) {
       reasons.push(
-        `Direct single-seat service alone scores WD ${sum.directWeekdayGrade} (${formatMinutes(sum.directWeekdayHEff, {approx: true})}); timed transfers raise the route grade.`,
+        `Direct single-seat service alone scores Weekday ${sum.directWeekdayGrade} (${formatMinutes(sum.directWeekdayHEff, {approx: true})}); timed transfers raise the route grade.`,
       );
     } else if (trip.transferSummary.bottleneckNote) {
       reasons.push(trip.transferSummary.bottleneckNote);
@@ -886,9 +866,12 @@ function explainWeekdayGrade(
     currentGrade !== '—'
   ) {
     if (sum.weekendGrade === '—') {
-      reasons.push(`No weekend ${modePlural} operate on this corridor (WE —).`);
+      reasons.push(
+        `No weekend ${modePlural} operate on this corridor (Weekend —).`,
+      );
     } else if (
-      displayGradeRank(sum.weekendGrade) > displayGradeRank(currentGrade)
+      displayGradeRank(sum.weekendGrade, Boolean(sum.is247Weekend)) >
+      displayGradeRank(currentGrade, currentIs247)
     ) {
       const bindingWeDay = pickWorseDay(activeTier.saturday, activeTier.sunday);
       const bindingWeLabel =
@@ -904,11 +887,11 @@ function explainWeekdayGrade(
         sum.weekendHEff !== null
       ) {
         reasons.push(
-          `Weekend service trails weekdays at WE ${sum.weekendGrade} (${formatMinutes(sum.weekendHEff, {approx: true})} effective spacing; ${bindingWeLabel} starts at ${weMorningTiming.firstHhmm}).`,
+          `Weekend service trails weekdays at Weekend ${sum.weekendGrade} (${formatMinutes(sum.weekendHEff, {approx: true})} effective spacing; ${bindingWeLabel} starts at ${weMorningTiming.firstHhmm}).`,
         );
       } else {
         reasons.push(
-          `Weekend service trails weekdays at WE ${sum.weekendGrade}${sum.weekendHEff !== null ? ` (${formatMinutes(sum.weekendHEff, {approx: true})} effective spacing)` : ''}.`,
+          `Weekend service trails weekdays at Weekend ${sum.weekendGrade}${sum.weekendHEff !== null ? ` (${formatMinutes(sum.weekendHEff, {approx: true})} effective spacing)` : ''}.`,
         );
       }
     }
@@ -928,7 +911,7 @@ function explainWeekdayGrade(
       metrics,
       nextGrade,
       nextTargetMaxHEff,
-      {modePlural},
+      {modePlural, nextIs247},
     );
     appendMidpointSimulationRec(
       recommendations,
@@ -946,13 +929,17 @@ function explainWeekdayGrade(
       trip.transferSummary.typicalTransfers > 0 &&
       trip.transferSummary.representativeLegs.length > 0
     ) {
-      const targetRank = displayGradeRank(nextGrade);
+      const targetRank = displayGradeRank(nextGrade, nextIs247);
       const bottleneckLeg = [...trip.transferSummary.representativeLegs]
-        .filter((l) => l.wdGrade && displayGradeRank(l.wdGrade) > targetRank)
+        .filter(
+          (l) =>
+            l.wdGrade &&
+            displayGradeRank(l.wdGrade, Boolean(l.wd247)) > targetRank,
+        )
         .sort(
           (a, b) =>
-            displayGradeRank(b.wdGrade ?? '—') -
-              displayGradeRank(a.wdGrade ?? '—') ||
+            displayGradeRank(b.wdGrade ?? '—', Boolean(b.wd247)) -
+              displayGradeRank(a.wdGrade ?? '—', Boolean(a.wd247)) ||
             (b.wdHEff ?? 0) - (a.wdHEff ?? 0),
         )[0];
       if (bottleneckLeg?.wdGrade) {
@@ -961,7 +948,7 @@ function explainWeekdayGrade(
             ? ` · ${formatMinutes(bottleneckLeg.wdHEff, {approx: true})}`
             : '';
         recommendations.push(
-          `Increase frequency on bottleneck leg ${bottleneckLeg.operator} ${bottleneckLeg.serviceName} (${bottleneckLeg.fromStopName} → ${bottleneckLeg.toStopName}, currently WD ${bottleneckLeg.wdGrade}${legSpacing}) to improve overall trip convenience.`,
+          `Increase frequency on bottleneck leg ${bottleneckLeg.operator} ${bottleneckLeg.serviceName} (${bottleneckLeg.fromStopName} → ${bottleneckLeg.toStopName}, currently Weekday ${bottleneckLeg.wdGrade}${legSpacing}) to improve overall trip convenience.`,
         );
       }
     }
@@ -977,10 +964,11 @@ function explainWeekdayGrade(
         `Add weekend service (currently no weekend ${modePlural}) to achieve a full-week DAILY rating.`,
       );
     } else if (
-      displayGradeRank(sum.weekendGrade) > displayGradeRank(currentGrade)
+      displayGradeRank(sum.weekendGrade, Boolean(sum.is247Weekend)) >
+      displayGradeRank(currentGrade, currentIs247)
     ) {
       recommendations.push(
-        `Match weekday frequency on weekends (currently WE ${sum.weekendGrade}) for a consistent DAILY ${currentGrade} rating.`,
+        `Match weekday frequency on weekends (currently Weekend ${sum.weekendGrade}) for a consistent DAILY ${currentGrade} rating.`,
       );
     }
   }
@@ -993,7 +981,9 @@ function explainWeekdayGrade(
 
   return {
     currentGrade,
+    currentIs247,
     nextGrade,
+    nextIs247,
     nextTargetMaxHEff,
     reasons: reasons.slice(0, 4),
     recommendations: recommendations.slice(0, 3),
@@ -1002,7 +992,7 @@ function explainWeekdayGrade(
 
 /**
  * Generates up to 4 diagnostic reasons behind `activeTier`'s current WaitGrade and
- * up to 3 concrete schedule improvements to reach the next grade (or `A★` for 24/7).
+ * up to 3 concrete schedule improvements to reach the next grade (or 24/7 `A`).
  *
  * Contract:
  * - In `'weekend'` mode, evaluates the worse (binding) day of Saturday and Sunday.

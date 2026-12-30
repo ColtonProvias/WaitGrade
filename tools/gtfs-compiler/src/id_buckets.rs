@@ -54,8 +54,12 @@ pub(crate) struct SiteIndexStationOut {
     pub is_featured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wd_grade: Option<DisplayGrade>,
+    #[serde(default, rename = "wd247", skip_serializing_if = "is_false")]
+    pub wd_247: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub we_grade: Option<DisplayGrade>,
+    #[serde(default, rename = "we247", skip_serializing_if = "is_false")]
+    pub we_247: bool,
 }
 
 #[derive(Serialize)]
@@ -75,7 +79,11 @@ pub(crate) struct SiteIndexTripOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<RegionId>,
     pub wd_grade: DisplayGrade,
+    #[serde(default, rename = "wd247", skip_serializing_if = "is_false")]
+    pub wd_247: bool,
     pub we_grade: DisplayGrade,
+    #[serde(default, rename = "we247", skip_serializing_if = "is_false")]
+    pub we_247: bool,
     pub operators: Vec<String>,
     pub has_tiers: bool,
 }

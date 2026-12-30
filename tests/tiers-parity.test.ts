@@ -115,7 +115,7 @@ describe('pickBestGradeRow & computeBestByTier parity with Rust tiers.rs (#179)'
       destSlug: 'wknd-high',
       wdGrade: '—',
       wdHEff: null,
-      weGrade: 'A★',
+      weGrade: 'A',
       weHEff: 2.0,
     });
 

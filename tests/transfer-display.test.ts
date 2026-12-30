@@ -242,9 +242,9 @@ describe('getTransferLiftCue (#26)', () => {
 
   it('returns null when transfers are suppressed or absent (WD A/B direct dominance)', () => {
     const trip = makeTrip({
-      combinedGrade: 'A★',
+      combinedGrade: 'A',
       combinedHEff: 3.5,
-      directGrade: 'A★',
+      directGrade: 'A',
       directHEff: 3.5,
       transferSummary: {
         ...sfoTransferSummary,
@@ -329,7 +329,7 @@ describe('getTransferLiftCue (#26)', () => {
       hubName: 'SFO',
       hubNames: ['SFO'],
       directGrade: 'D',
-      label: 'Transfer at SFO · Direct WE: D',
+      label: 'Transfer at SFO · Direct Weekend: D',
     });
   });
 

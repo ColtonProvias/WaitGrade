@@ -215,10 +215,10 @@ describe('station/trip grade parity (#153)', () => {
       hubName: 'Central Hub',
     });
     expect(formatStationRowTransferCue(row)?.label).toBe(
-      'With transfer · WE direct D',
+      'With transfer · Weekend direct D',
     );
     expect(getTransferLiftCue(trip, trip.combined)?.label).toBe(
-      'Transfer at Central Hub · Direct WE: D',
+      'Transfer at Central Hub · Direct Weekend: D',
     );
   });
 
@@ -276,7 +276,11 @@ describe('station/trip grade parity (#153)', () => {
         directWeekendGrade: 'D',
         directWeekendHEff: 35,
       }),
-    ).toEqual({weekendOnly: false, grade: 'D', monoLabel: 'WD D (28 min)'});
+    ).toEqual({
+      weekendOnly: false,
+      grade: 'D',
+      monoLabel: 'Weekday D (28 min)',
+    });
     expect(
       formatDirectOnlyTransferNote({
         weekdayGrade: 'B',
@@ -286,6 +290,10 @@ describe('station/trip grade parity (#153)', () => {
         directWeekendGrade: 'F',
         directWeekendHEff: 60,
       }),
-    ).toEqual({weekendOnly: true, grade: 'F', monoLabel: 'WE F (60 min)'});
+    ).toEqual({
+      weekendOnly: true,
+      grade: 'F',
+      monoLabel: 'Weekend F (60 min)',
+    });
   });
 });

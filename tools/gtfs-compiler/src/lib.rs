@@ -32,4 +32,5 @@ pub mod registry_seed;
 mod representative_dates;
 mod shard_telemetry;
 pub mod snapshot_caps;
+mod station_summary;
 pub mod timezone;

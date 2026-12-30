@@ -134,7 +134,8 @@ describe('tier comparison, condensing, and winner helpers', () => {
 
   it('condenses only when weekday equals weekend and neither is dash', () => {
     expect(shouldCondenseDaily('B', 'B')).toBe(true);
-    expect(shouldCondenseDaily('A★', 'A★')).toBe(true);
+    expect(shouldCondenseDaily('A', 'A', true, true)).toBe(true);
+    expect(shouldCondenseDaily('A', 'A', true, false)).toBe(false);
     expect(shouldCondenseDaily('—', '—')).toBe(false);
     expect(shouldCondenseDaily('A', 'B')).toBe(false);
   });
@@ -266,6 +267,9 @@ describe('badge query parsing & service-line feed inference', () => {
       surface: 'dark',
       condense: false,
       width: 'slim',
+      labelMode: undefined,
+      wd247: false,
+      we247: false,
       wdSub: '5m',
       weSub: '12m',
     });
@@ -279,6 +283,9 @@ describe('badge query parsing & service-line feed inference', () => {
       surface: 'light',
       condense: true,
       width: 'fixed',
+      labelMode: undefined,
+      wd247: false,
+      we247: false,
       wdSub: undefined,
       weSub: undefined,
     });
@@ -669,9 +676,13 @@ describe('Wave 1 edge caching, security headers & reachable feeds', () => {
     });
   });
 
-  it('formats F★ headlines, weekend windows, and mode-aware schedule bars', () => {
-    expect(convenienceHeadline('F★', 'F★', ['BRT'])).toContain('24/7');
-    expect(convenienceHeadline('F★', 'F★', ['BRT'])).not.toContain('trains');
+  it('formats F 24/7 headlines, weekend windows, and mode-aware schedule bars', () => {
+    expect(convenienceHeadline('F', 'F', ['BRT'], true, true)).toContain(
+      '24/7',
+    );
+    expect(convenienceHeadline('F', 'F', ['BRT'], true, true)).not.toContain(
+      'trains',
+    );
     expect(convenienceHeadline('—', '—', ['BRT'])).toContain('buses');
     expect(convenienceHeadline('—', '—', ['FERRY'])).toContain('ferries');
 

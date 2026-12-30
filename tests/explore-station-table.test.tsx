@@ -73,7 +73,7 @@ describe('gradeSortRank', () => {
     expect(['A', 'B', 'C', 'D', 'F'].map(gradeSortRank)).toEqual([
       5, 4, 3, 2, 1,
     ]);
-    expect(gradeSortRank('A★')).toBe(5);
+    expect(gradeSortRank('A')).toBe(5);
     expect(gradeSortRank(' b')).toBe(4);
     expect(gradeSortRank('—')).toBe(0);
     expect(gradeSortRank(null)).toBe(0);
