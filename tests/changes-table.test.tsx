@@ -68,13 +68,10 @@ describe('ChangesTable', () => {
   it('copies the citation for the clicked row', async () => {
     const user = userEvent.setup();
     const {onCopyCitation} = renderTable();
-    const millbraeRow = within(screen.getByRole('table'))
-      .getAllByRole('row')
-      .find((row) => within(row).queryByText('Millbrae'));
-    if (!millbraeRow) {
-      throw new Error('Millbrae row not found');
-    }
+    const millbraeRow = screen.getByRole('row', {name: /Millbrae/});
+
     await user.click(within(millbraeRow).getByRole('button', {name: 'Copy'}));
+
     expect(onCopyCitation).toHaveBeenCalledWith(
       'chg-2',
       'WaitGrade change chg-2',

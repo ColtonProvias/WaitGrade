@@ -50,72 +50,97 @@ describe('GradeExplainerSection', () => {
     cleanup();
   });
 
-  it('titles the section by day and grade', () => {
-    renderSection();
-    expect(title()).toBe('Why Weekday B');
-    cleanup();
-    renderSection({}, 'weekend');
-    expect(title()).toBe('Why Weekend B');
+  it.each([
+    ['weekday' as const, 'Why Weekday B'],
+    ['weekend' as const, 'Why Weekend B'],
+  ])('titles the %s section by day and grade', (day, expected) => {
+    renderSection({}, day);
+
+    expect(title()).toBe(expected);
   });
 
-  it('shows the next headway target, the 24/7 tier, or the top tier', () => {
-    renderSection();
-    expect(screen.getByText('Next: A (≤ 10 min)')).toBeTruthy();
-    cleanup();
-    renderSection({
-      currentGrade: 'A',
-      nextGrade: 'A★',
-      nextTargetMaxHEff: null,
-    });
-    expect(screen.getByText('Next: A★ (24/7)')).toBeTruthy();
-    cleanup();
-    renderSection({
-      currentGrade: 'A★',
-      nextGrade: null,
-      nextTargetMaxHEff: null,
-    });
-    expect(screen.getByText('Top tier')).toBeTruthy();
+  it.each([
+    ['the next headway target', {}, 'Next: A (≤ 10 min)'],
+    [
+      'the 24/7 tier',
+      {currentGrade: 'A', nextGrade: 'A★', nextTargetMaxHEff: null},
+      'Next: A★ (24/7)',
+    ],
+    [
+      'the top tier',
+      {currentGrade: 'A★', nextGrade: null, nextTargetMaxHEff: null},
+      'Top tier',
+    ],
+  ] as const)('shows %s', (_case, overrides, expected) => {
+    renderSection(overrides);
+
+    expect(screen.getByText(expected)).toBeTruthy();
   });
 
-  it('shows the improvement cue only for D or F grades', () => {
+  it('shows the improvement cue for a D or F grade', () => {
     renderSection({currentGrade: 'D★', nextGrade: 'C'});
+
     // The cue repeats the first recommendation above the lists.
     expect(screen.getAllByText(FIRST_STEP)).toHaveLength(2);
-    cleanup();
+  });
+
+  it('shows no improvement cue for other grades', () => {
     renderSection({currentGrade: 'B'});
+
     expect(screen.getAllByText(FIRST_STEP)).toHaveLength(1);
   });
 
-  it('lists the reasons, and next steps only when there are recommendations', () => {
+  it('lists the reasons', () => {
     renderSection();
-    for (const reason of BASE.reasons) {
-      expect(screen.getByText(reason)).toBeTruthy();
-    }
+
+    expect(screen.getByText('Trains every 12 minutes at midday')).toBeTruthy();
+    expect(screen.getByText('Evening gaps reach 30 minutes')).toBeTruthy();
+  });
+
+  it('shows next steps when there are recommendations', () => {
+    renderSection();
+
     expect(screen.getByRole('heading', {name: 'How to reach A'})).toBeTruthy();
-    cleanup();
+  });
+
+  it('shows no next steps without recommendations', () => {
     renderSection({recommendations: []});
+
     expect(screen.queryByRole('heading', {name: /How to reach/})).toBeNull();
-    cleanup();
+  });
+
+  it('shows how to maintain the top tier', () => {
     renderSection({
       currentGrade: 'A★',
       nextGrade: null,
       nextTargetMaxHEff: null,
     });
+
     expect(
       screen.getByRole('heading', {name: 'Maintaining top tier'}),
     ).toBeTruthy();
   });
 
-  it('switches the explanation day through the Weekday and Weekend toggle', async () => {
-    const user = userEvent.setup();
-    const onChangeDay = renderSection();
-    const group = screen.getByRole('group', {name: 'Grade explanation day'});
+  it('starts the day toggle on Weekday', () => {
+    renderSection();
+
     expect(
-      within(group)
+      within(screen.getByRole('group', {name: 'Grade explanation day'}))
         .getByRole('button', {name: 'Weekday'})
         .getAttribute('aria-pressed'),
     ).toBe('true');
-    await user.click(within(group).getByRole('button', {name: 'Weekend'}));
+  });
+
+  it('reports Weekend when it is chosen', async () => {
+    const user = userEvent.setup();
+    const onChangeDay = renderSection();
+
+    await user.click(
+      within(
+        screen.getByRole('group', {name: 'Grade explanation day'}),
+      ).getByRole('button', {name: 'Weekend'}),
+    );
+
     expect(onChangeDay).toHaveBeenCalledWith('weekend');
   });
 });
