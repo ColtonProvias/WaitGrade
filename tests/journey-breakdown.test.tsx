@@ -1,5 +1,10 @@
-import {renderToString} from 'preact-render-to-string';
-import {describe, expect, it} from 'vitest';
+// @vitest-environment happy-dom
+/**
+ * @fileoverview Behavior tests for the JourneyBreakdown island and its badge-label helpers.
+ */
+
+import {cleanup, render, screen, within} from '@testing-library/preact';
+import {afterEach, describe, expect, it} from 'vitest';
 import type {JourneyTransfer} from '../src/core/transfer-types.js';
 import type {
   DisplayGrade,
@@ -11,7 +16,7 @@ import {
   JourneyBreakdown,
   resolveTransferBadgeLabel,
   resolveWalkBadgeLabel,
-} from '../src/islands/JourneyBreakdown.tsx';
+} from '../src/islands/JourneyBreakdown.js';
 
 function makeDay(
   hEff: number | null,
@@ -216,120 +221,158 @@ describe('resolveWalkBadgeLabel', () => {
   });
 });
 
+/** A two-leg journey with access and egress walks and an in-station transfer. */
+function makeMultiLegSummary(): TransferSummary {
+  return {
+    maxTransfers: 1,
+    typicalTransfers: 1,
+    includesWalkTransfer: true,
+    totalWalkMinTypical: 9,
+    spansMultipleDays: true,
+    directTripCount: 0,
+    transferTripCount: 1,
+    calculationNote: 'Combined itinerary scored across timed connections.',
+    accessWalk: {
+      atStopName: 'Origin Stop',
+      toStopName: 'New Haven Union',
+      walkMin: 3,
+      waitMinTypical: 0,
+      label: 'Access walk',
+    },
+    representativeLegs: [
+      {
+        feedId: 'mnr',
+        operator: 'Metro-North',
+        serviceName: 'New Haven Line',
+        mode: 'RAIL',
+        fromStopName: 'New Haven Union',
+        toStopName: 'Grand Central Terminal',
+        fromStopSlug: 'usnhv-nhv',
+        toStopSlug: 'usnyc-gct',
+        rideMinTypical: 110,
+        wdGrade: 'B',
+        weGrade: 'C',
+        wdHEff: 20,
+        tier: 'Regional',
+        transferAfter: {
+          atStopName: 'Grand Central Terminal',
+          atStopSlug: 'usnyc-gct',
+          walkMin: 4,
+          kind: 'in-station',
+          waitMinTypical: 15,
+          penaltyMin: 6,
+          label: 'Grand Central Terminal',
+        },
+      },
+      {
+        feedId: 'amtrak',
+        operator: 'Amtrak',
+        serviceName: 'Northeast Regional',
+        mode: 'RAIL',
+        fromStopName: 'Grand Central Terminal',
+        toStopName: 'Boston South Station',
+        rideMinTypical: 185,
+        wdGrade: 'C',
+        weGrade: 'C',
+        wdHEff: 45,
+        tier: 'Inter-City',
+      },
+    ],
+    egressWalk: {
+      atStopName: 'Boston South Station',
+      toStopName: 'Downtown',
+      walkMin: 2,
+      waitMinTypical: 0,
+      label: 'Egress walk',
+    },
+    bottleneckNote: 'Evening headway sets the effective wait floor.',
+  };
+}
+
+function renderJourney(trip: TripSnapshot, hasTransferLift: boolean) {
+  return render(
+    <JourneyBreakdown
+      trip={trip}
+      activeTier={trip.combined}
+      hasTransferLift={hasTransferLift}
+    />,
+  );
+}
+
+function journeyRegion(): HTMLElement {
+  return screen.getByRole('region', {
+    name: 'Representative journey and transfers',
+  });
+}
+
 describe('JourneyBreakdown', () => {
-  it('returns empty output when neither direct note nor journey chain applies', () => {
-    const trip = makeTrip({});
-    const html = renderToString(
-      <JourneyBreakdown
-        trip={trip}
-        activeTier={trip.combined}
-        hasTransferLift={false}
-      />,
-    );
-    expect(html).toBe('');
+  afterEach(() => {
+    cleanup();
   });
 
-  it('renders .trip-transfer-note when hasTransferLift is true without transferSummary', () => {
-    const trip = makeTrip({directGrade: 'D', directHEff: 45});
-    const html = renderToString(
-      <JourneyBreakdown
-        trip={trip}
-        activeTier={trip.combined}
-        hasTransferLift={true}
-      />,
-    );
-    expect(html).toContain('trip-transfer-note');
-    expect(html).toContain('Practical transfer note:');
-    expect(html).toContain('WD D (45 min)');
-    expect(html).not.toContain('trip-journey-block');
+  it('renders nothing when neither the direct note nor a journey applies', () => {
+    const {container} = renderJourney(makeTrip({}), false);
+
+    expect(container.innerHTML).toBe('');
   });
 
-  it('renders multi-leg chain with access walk, deduped hub label, egress walk, and bottleneck note', () => {
-    const transferSummary: TransferSummary = {
-      maxTransfers: 1,
-      typicalTransfers: 1,
-      includesWalkTransfer: true,
-      totalWalkMinTypical: 9,
-      spansMultipleDays: true,
-      directTripCount: 0,
-      transferTripCount: 1,
-      calculationNote: 'Combined itinerary scored across timed connections.',
-      accessWalk: {
-        atStopName: 'Origin Stop',
-        toStopName: 'New Haven Union',
-        walkMin: 3,
-        waitMinTypical: 0,
-        label: 'Access walk',
-      },
-      representativeLegs: [
-        {
-          feedId: 'mnr',
-          operator: 'Metro-North',
-          serviceName: 'New Haven Line',
-          mode: 'RAIL',
-          fromStopName: 'New Haven Union',
-          toStopName: 'Grand Central Terminal',
-          fromStopSlug: 'usnhv-nhv',
-          toStopSlug: 'usnyc-gct',
-          rideMinTypical: 110,
-          wdGrade: 'B',
-          weGrade: 'C',
-          wdHEff: 20,
-          tier: 'Regional',
-          transferAfter: {
-            atStopName: 'Grand Central Terminal',
-            atStopSlug: 'usnyc-gct',
-            walkMin: 4,
-            kind: 'in-station',
-            waitMinTypical: 15,
-            penaltyMin: 6,
-            label: 'Grand Central Terminal',
-          },
-        },
-        {
-          feedId: 'amtrak',
-          operator: 'Amtrak',
-          serviceName: 'Northeast Regional',
-          mode: 'RAIL',
-          fromStopName: 'Grand Central Terminal',
-          toStopName: 'Boston South Station',
-          rideMinTypical: 185,
-          wdGrade: 'C',
-          weGrade: 'C',
-          wdHEff: 45,
-          tier: 'Inter-City',
-        },
-      ],
-      egressWalk: {
-        atStopName: 'Boston South Station',
-        toStopName: 'Downtown',
-        walkMin: 2,
-        waitMinTypical: 0,
-        label: 'Egress walk',
-      },
-      bottleneckNote: 'Evening headway sets the effective wait floor.',
-    };
+  it('shows the practical transfer note when transfers lift the grade without a journey', () => {
+    renderJourney(makeTrip({directGrade: 'D', directHEff: 45}), true);
 
-    const trip = makeTrip({transferSummary});
-    const html = renderToString(
-      <JourneyBreakdown
-        trip={trip}
-        activeTier={trip.combined}
-        hasTransferLift={true}
-      />,
-    );
-
-    expect(html).toContain('trip-journey-block');
-    expect(html).toContain('Representative journey &amp; transfers');
-    expect(html).toContain('Multi-day itinerary');
-    expect(html).toContain('Walk to station');
-    expect(html).toContain('Walk from station');
-    expect(html).toContain('In-station transfer');
-    expect(html).not.toContain('Grand Central TerminalGrand Central Terminal');
-    expect(html).toContain('Evening headway sets the effective wait floor.');
+    expect(screen.getByText('Practical transfer note:')).toBeTruthy();
+    expect(screen.getByText('WD D (45 min)')).toBeTruthy();
+    expect(
+      screen.queryByRole('region', {
+        name: 'Representative journey and transfers',
+      }),
+    ).toBeNull();
   });
 
-  it('renders weekend direct baseline when only weekend grade lifts', () => {
+  it('shows the journey with its summary, walks, transfer, and bottleneck note', () => {
+    renderJourney(makeTrip({transferSummary: makeMultiLegSummary()}), true);
+
+    const region = journeyRegion();
+    expect(within(region).getByRole('heading').textContent).toBe(
+      'Representative journey & transfers',
+    );
+    expect(
+      within(region).getByText('1 transfer · 9 min walk · Multi-day itinerary'),
+    ).toBeTruthy();
+    expect(within(region).getByText('Walk to station')).toBeTruthy();
+    expect(within(region).getByText('In-station transfer')).toBeTruthy();
+    expect(within(region).getByText('Walk from station')).toBeTruthy();
+    expect(
+      within(region).getByText(
+        'Evening headway sets the effective wait floor.',
+      ),
+    ).toBeTruthy();
+    // The transfer stop's label repeats its name, so it isn't shown twice.
+    expect(region.textContent).not.toContain(
+      'Grand Central TerminalGrand Central Terminal',
+    );
+  });
+
+  it('links a leg with both stop slugs to its trip page', () => {
+    renderJourney(makeTrip({transferSummary: makeMultiLegSummary()}), true);
+
+    expect(
+      within(journeyRegion())
+        .getByRole('link', {name: 'New Haven Union → Grand Central Terminal'})
+        .getAttribute('href'),
+    ).toBe('/trip/usnhv-nhv/usnyc-gct');
+  });
+
+  it('links a transfer stop with a slug to its station page', () => {
+    renderJourney(makeTrip({transferSummary: makeMultiLegSummary()}), true);
+
+    expect(
+      within(journeyRegion())
+        .getByRole('link', {name: 'Grand Central Terminal'})
+        .getAttribute('href'),
+    ).toBe('/station/usnyc-gct');
+  });
+
+  it('shows the weekend direct baseline when only the weekend grade lifts', () => {
     const trip = makeTrip({});
     Object.assign(trip.combined.summary, {
       weekdayGrade: 'B',
@@ -341,14 +384,10 @@ describe('JourneyBreakdown', () => {
       directWeekendGrade: 'D',
       directWeekendHEff: 55,
     });
-    const html = renderToString(
-      <JourneyBreakdown
-        trip={trip}
-        activeTier={trip.combined}
-        hasTransferLift
-      />,
-    );
-    expect(html).toContain('WE D (55 min)');
-    expect(html).not.toContain('WD B (18 min)');
+
+    renderJourney(trip, true);
+
+    expect(screen.getByText('WE D (55 min)')).toBeTruthy();
+    expect(screen.queryByText('WD B (18 min)')).toBeNull();
   });
 });
