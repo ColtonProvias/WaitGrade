@@ -38,7 +38,7 @@ def verify_bus_indexing(
 ) -> None:
     """Verifies BUS-only non-featured stops are noindex and not in sitemap."""
     root_data = data_dir or (
-        pathlib.Path(__file__).resolve().parents[2] / "public" / "data" / "v1"
+        pathlib.Path(__file__).resolve().parents[1] / "public" / "data" / "v1"
     )
     index_path = root_data / "index.json"
     if not index_path.is_file():

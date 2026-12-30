@@ -7,7 +7,7 @@ import pathlib
 
 from verify_meta_sidecars import verify_meta_and_sidecars
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def load_compiled_resolvers() -> tuple[

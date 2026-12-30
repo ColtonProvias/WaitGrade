@@ -84,7 +84,13 @@ const RULE_PATTERNS: ReadonlyArray<{
 
 function isAvgWaitAllowed(relPath: string): boolean {
   const norm = relPath.replace(/\\/g, '/');
-  return AVG_WAIT_ALLOWLIST.has(norm) || norm.startsWith('tests/');
+  return (
+    AVG_WAIT_ALLOWLIST.has(norm) ||
+    norm.startsWith('tests/') ||
+    norm.startsWith('e2e/') ||
+    norm.startsWith('testing/') ||
+    /\.(?:test|spec)\.(?:ts|tsx)$/.test(norm)
+  );
 }
 
 function shouldSkipPath(relPath: string): boolean {

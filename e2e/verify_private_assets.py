@@ -8,7 +8,7 @@ import pathlib
 
 FetchNoRedirectFn = collections.abc.Callable[[str], tuple[int, dict[str, str]]]
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 ALWAYS_PRIVATE_ASSET_PATHS = (
     "/data/v1/registry.capnp.bin",
     "/data/v1/index.json",

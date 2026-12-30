@@ -31,7 +31,7 @@ from verify_lazy_cache import verify_lazy_routes_and_retired_dirs
 from verify_stations_api import assert_api_only_station_listed
 from verify_stations_api import verify_paginated_stations_api
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 _AXE_PATH = _REPO_ROOT / "node_modules" / "axe-core" / "axe.min.js"
 _PORT = int(os.environ.get("WAITGRADE_E2E_PORT", "8788"))
 _BASE_URL = os.environ.get("WAITGRADE_BASE_URL", f"http://127.0.0.1:{_PORT}")
