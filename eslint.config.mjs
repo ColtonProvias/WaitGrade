@@ -157,12 +157,7 @@ export default [
     },
   })),
   {
-    files: [
-      'tests/**/*.{ts,tsx,mjs}',
-      'e2e/**/*.{ts,tsx,mjs}',
-      'testing/**/*.{ts,tsx,mjs}',
-      '**/*.{test,spec}.{ts,tsx,mjs}',
-    ],
+    files: ['**/*.{test,spec}.{ts,tsx,mjs}'],
     rules: {'max-lines': 'off'},
   },
   {
