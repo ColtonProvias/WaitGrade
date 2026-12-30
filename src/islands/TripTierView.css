@@ -269,6 +269,10 @@
   padding: 10px 14px;
 }
 
+.trip-periods-summary::-webkit-details-marker {
+  display: none;
+}
+
 .trip-periods-details .trip-periods-toggle-hide,
 .trip-periods-details[open] .trip-periods-toggle-show {
   display: none;

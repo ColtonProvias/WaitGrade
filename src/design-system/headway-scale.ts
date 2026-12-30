@@ -146,10 +146,7 @@ function buildCallouts(
     if (overlap > 0) {
       const half = overlap / 2;
       left.pillX = Math.max(padL, left.pillX - half);
-      right.pillX = Math.min(
-        maxRight - right.pillW,
-        left.pillX + left.pillW + minGap,
-      );
+      right.pillX = left.pillX + left.pillW + minGap;
       if (right.pillX + right.pillW > maxRight) {
         right.pillX = maxRight - right.pillW;
         left.pillX = Math.max(padL, right.pillX - minGap - left.pillW);
@@ -259,18 +256,25 @@ function renderScaleSvgInternal(
     })
     .join('');
 
+  // 2px gap separates label pills from pointers so markers always read as linear-scale
+  // positions even when a pill shifts away or two pointers share one pill's footprint.
+  const TRI_HALF_W = 4;
+  const TRI_PILL_GAP = 2;
   const callouts = buildCallouts(opts, spec, padL, plotW);
   const calloutsSvg = callouts
     .map((c) => {
       const t = gradeZoneColors(c.grade, palette, useThemeVars);
-      const triX = Math.max(padL + 4, Math.min(padL + plotW - 4, c.anchorX));
-      const triTopY = pillY + pillH;
+      const triX = Math.max(
+        padL + TRI_HALF_W,
+        Math.min(padL + plotW - TRI_HALF_W, c.anchorX),
+      );
+      const triTopY = pillY + pillH + TRI_PILL_GAP;
       const triBotY = barY;
       return (
         `<g>` +
         `<rect x="${c.pillX.toFixed(2)}" y="${pillY}" width="${c.pillW}" height="${pillH}" rx="2" fill="${t.bg}"/>` +
         `<text x="${(c.pillX + c.pillW / 2).toFixed(2)}" y="${(pillY + pillH / 2 + 3.2).toFixed(2)}" text-anchor="middle" dominant-baseline="alphabetic" font-family="${MONO_FONT}" font-size="9.5" font-weight="700" fill="${t.fg}">${xmlEsc(c.label)}</text>` +
-        `<polygon points="${(triX - 4).toFixed(2)},${triTopY} ${(triX + 4).toFixed(2)},${triTopY} ${triX.toFixed(2)},${triBotY}" fill="${t.bg}"/>` +
+        `<polygon points="${(triX - TRI_HALF_W).toFixed(2)},${triTopY} ${(triX + TRI_HALF_W).toFixed(2)},${triTopY} ${triX.toFixed(2)},${triBotY}" fill="${t.bg}"/>` +
         `</g>`
       );
     })

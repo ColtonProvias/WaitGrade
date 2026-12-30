@@ -157,4 +157,57 @@ describe('TripTierView', () => {
       screen.getByRole('dialog', {name: 'How this grade is calculated'}),
     ).toBeTruthy();
   });
+
+  it('labels the collapsed breakdown accurately and shows all 7 period cards when opened', async () => {
+    const user = userEvent.setup();
+    renderTrip();
+
+    const summary = screen.getByText('All time-of-day windows');
+    expect(screen.queryByText('All 6 time-of-day windows')).toBeNull();
+
+    await user.click(summary);
+
+    const labels = [...document.querySelectorAll('.trip-period-label')].map(
+      (el) => el.textContent?.trim(),
+    );
+    expect(labels).toEqual([
+      'AM Peak',
+      'Midday',
+      'PM Peak',
+      'Evening',
+      'Morning',
+      'Daytime',
+      'Evening',
+    ]);
+  });
+
+  it('links non-curated operator attribution to /agency/<fid> when agencyEntityIds omits the feed', () => {
+    renderTrip({
+      trip: {...TOKAIDO, sourceKind: 'gtfs'},
+      agencyEntityIds: {},
+    });
+
+    const link = screen.getByRole('link', {name: 'JR Central'});
+    expect(link.getAttribute('href')).toBe('/agency/tokaido-shinkansen');
+  });
+
+  it('links non-curated operator attribution to /agency/<entityId> when resolved', () => {
+    renderTrip({
+      trip: {...TOKAIDO, sourceKind: 'gtfs'},
+      agencyEntityIds: {'tokaido-shinkansen': 'ag-jr-central'},
+    });
+
+    const link = screen.getByRole('link', {name: 'JR Central'});
+    expect(link.getAttribute('href')).toBe('/agency/ag-jr-central');
+  });
+
+  it('links curated operator attribution to /agencies#curated-benchmarks', () => {
+    renderTrip({
+      trip: {...TOKAIDO, sourceKind: 'curated-estimate'},
+      agencyEntityIds: {'tokaido-shinkansen': 'ag-jr-central'},
+    });
+
+    const link = screen.getByRole('link', {name: 'JR Central'});
+    expect(link.getAttribute('href')).toBe('/agencies#curated-benchmarks');
+  });
 });
