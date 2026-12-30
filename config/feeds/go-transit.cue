@@ -11,7 +11,12 @@ feeds: "go-transit": {
 	"codePrefix":  "GO"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
@@ -25,7 +30,7 @@ feeds: "go-transit": {
 	"hostProvider":       "Metrolinx Open Data"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All seven GO Transit commuter rail corridors (Lakeshore West/East, Kitchener, Barrie, Stouffville, Richmond Hill, Milton) and frequent GO bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "All seven GO Transit commuter rail corridors (Lakeshore West/East, Kitchener, Barrie, Stouffville, Richmond Hill, Milton) and frequent GO bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent or peak-only GO regional bus routes and local municipal bus agencies."
 		"excludesLocalBus": false
 	}

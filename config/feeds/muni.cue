@@ -11,7 +11,12 @@ feeds: "muni": {
 	"codePrefix":  "MN"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"excludeRouteTypes": [
 		"5",
@@ -43,7 +48,7 @@ feeds: "muni": {
 	"hostProvider":       "DataSF (data.sf.gov)"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Muni Metro light rail (J, K, L, M, N, T), F Market & Wharves historic streetcar, 49 Van Ness BRT, and frequent bus/trolleybus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "Muni Metro light rail (J, K, L, M, N, T), F Market & Wharves historic streetcar, 49 Van Ness BRT, and frequent bus/trolleybus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent or peak-only bus and trolleybus routes, and Cable Cars (GTFS route_type 5)."
 		"excludesLocalBus": false
 	}

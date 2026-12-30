@@ -161,9 +161,9 @@ fn exported_config_loads_and_validates() {
         assert!(!cfg.transfers.is_empty());
         return;
     }
-    assert_eq!(cfg.feeds.len(), 53);
-    assert_eq!(cfg.agencies.len(), 46);
-    assert_eq!(cfg.regions.len(), 15);
+    assert_eq!(cfg.feeds.len(), 75);
+    assert_eq!(cfg.agencies.len(), 60);
+    assert_eq!(cfg.regions.len(), 22);
     assert!(cfg.transfers.len() >= 8);
     assert!(cfg.feeds.iter().any(|f| f.id == "caltrain"));
 }

@@ -11,7 +11,12 @@ feeds: "lametro-brt": {
 	"codePrefix":  "LB"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"brtRouteIdPrefixes": [
 		"901-",
@@ -37,7 +42,7 @@ feeds: "lametro-brt": {
 	"hostProvider":       "LA Metro GitLab (gitlab.com/LACMTA)"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "LA Metro G Line (Orange busway), J Line (Silver Transitway) BRT corridors, and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "LA Metro G Line (Orange busway), J Line (Silver Transitway) BRT corridors, and frequent bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency Rapid bus routes."
 		"excludesLocalBus": false
 	}

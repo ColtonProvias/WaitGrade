@@ -18,6 +18,13 @@ regionMeta: {
 	"switzerland":  {label: "Switzerland", country: "CH", order: 13}
 	"france":       {label: "France", country: "FR", order: 14}
 	"germany":      {label: "Germany", country: "DE", order: 15}
+	"portland":     {label: "Portland", country: "US", order: 16}
+	"denver":       {label: "Denver", country: "US", order: 17}
+	"minneapolis":  {label: "Minneapolis–Saint Paul", country: "US", order: 18}
+	"atlanta":      {label: "Atlanta", country: "US", order: 19}
+	"san-diego":    {label: "San Diego", country: "US", order: 20}
+	"vancouver":    {label: "Vancouver", country: "CA", order: 21}
+	"ottawa":       {label: "Ottawa", country: "CA", order: 22}
 }
 
 cityRollupRules: {

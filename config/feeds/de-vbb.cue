@@ -1,15 +1,23 @@
 package feeds
 
 feeds: "de-vbb": {
-	agency:                "de-vbb"
-	url:                   "https://www.vbb.de/gtfs"
-	name:                  "VBB Berlin-Brandenburg (S-Bahn / U-Bahn / Tram / RE)"
-	mode:                  "METRO"
-	region:                "germany"
-	defaultCity:           "Berlin, Germany"
-	tzOffsetMin:           60
-	codePrefix:            "VB"
-	railOnly:              true
+	agency:      "de-vbb"
+	url:         "https://www.vbb.de/gtfs"
+	name:        "VBB Berlin-Brandenburg (S-Bahn / U-Bahn / Tram / RE)"
+	mode:        "METRO"
+	region:      "germany"
+	defaultCity: "Berlin, Germany"
+	tzOffsetMin: 60
+	codePrefix:  "VB"
+	railOnly:    true
+	frequentBuses: {
+		enabled:                   true
+		minWeekdayTripsPerDir:     24
+		maxDaytimeHeadwayMin:      30
+		daytimeStartMin:           420
+		daytimeEndMin:             1140
+		oppositeSidePairMaxMeters: 75
+	}
 	autoIndexRail:         true
 	defaultAllowTransfers: true
 	transferClass:         "open-turn-up-and-go"
@@ -24,8 +32,8 @@ feeds: "de-vbb": {
 	hostProvider:       "VBB Open Data"
 	feedKind:           "gtfs-static-regular"
 	coverage: {
-		includedSummary:  "Berlin S-Bahn, U-Bahn, trams, and Berlin-Brandenburg regional rail (RE/RB)."
-		excludedSummary:  "Local urban and regional bus routes and ferries."
-		excludesLocalBus: true
+		includedSummary:  "Berlin S-Bahn, U-Bahn, trams, Berlin-Brandenburg regional rail (RE/RB), and frequent bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
+		excludedSummary:  "Infrequent urban and regional bus routes and ferries."
+		excludesLocalBus: false
 	}
 }

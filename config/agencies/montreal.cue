@@ -23,3 +23,27 @@ agencies: "stm": {
 	websiteUrl: "https://www.stm.info/en"
 	agencyUrl:  "https://www.stm.info/"
 }
+
+agencies: "rtl": {
+	id:                 "rtl"
+	name:               "Réseau de transport de Longueuil (RTL)"
+	region:             "montreal"
+	websiteUrl:         "https://www.rtl-longueuil.qc.ca/"
+	agencyUrl:          "https://www.rtl-longueuil.qc.ca/liens-utiles/a-propos"
+	publicCommentUrl:   "https://www.rtl-longueuil.qc.ca/liens-utiles/a-propos"
+	publicCommentLabel: "RTL Board & Public Questions"
+	riderAdvocacyUrl:   "https://trajectoire.quebec/english/"
+	riderAdvocacyLabel: "Trajectoire Québec"
+}
+
+agencies: "stl": {
+	id:                 "stl"
+	name:               "Société de transport de Laval (STL)"
+	region:             "montreal"
+	websiteUrl:         "https://stlaval.ca/"
+	agencyUrl:          "https://www.donneesquebec.ca/recherche/dataset/https-www-stlaval-ca-datas-opendata-gtf_stl-zip"
+	publicCommentUrl:   "https://stlaval.ca/a-propos"
+	publicCommentLabel: "STL About & Governance"
+	riderAdvocacyUrl:   "https://trajectoire.quebec/english/"
+	riderAdvocacyLabel: "Trajectoire Québec"
+}

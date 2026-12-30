@@ -11,7 +11,12 @@ feeds: "kc-metro-rapid": {
 	"codePrefix":  "KC"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"brtRouteIds":           ["100512", "102548", "102576", "102581", "102615", "102619", "102736", "102745"]
 	"brtRouteShortNames":    ["A Line", "B Line", "C Line", "D Line", "E Line", "F Line", "G Line", "H Line"]
@@ -28,7 +33,7 @@ feeds: "kc-metro-rapid": {
 	"hostProvider":       "OneBusAway / Sound Transit"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "King County Metro RapidRide A–H BRT lines, Seattle Streetcar (First Hill & South Lake Union), King County Water Taxi (West Seattle & Vashon), and frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "King County Metro RapidRide A–H BRT lines, Seattle Streetcar (First Hill & South Lake Union), King County Water Taxi (West Seattle & Vashon), and frequent bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency trolleybus routes."
 		"excludesLocalBus": false
 	}
