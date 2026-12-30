@@ -1,0 +1,48 @@
+name: Run actionlint
+description: Caches, SHA-256 verifies, and runs actionlint on GitHub Actions workflows.
+
+inputs:
+  version:
+    description: actionlint release version to install (without leading v)
+    required: false
+    default: '1.7.12'
+  sha256:
+    description: Expected SHA-256 digest of the actionlint linux_amd64 release tarball
+    required: false
+    default: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
+
+runs:
+  using: composite
+  steps:
+    - name: Cache actionlint binary
+      id: actionlint_cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/bin/actionlint
+        key: actionlint-${{ inputs.version }}-${{ inputs.sha256 }}-${{ runner.os }}-amd64
+
+    - name: Install actionlint binary
+      if: steps.actionlint_cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ACTIONLINT_VERSION: ${{ inputs.version }}
+        ACTIONLINT_SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        if [[ ! "${ACTIONLINT_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "::error::Invalid sha256 digest: expected 64 lowercase hex characters."
+          exit 1
+        fi
+        tmp_dir="$(mktemp -d)"
+        trap 'rm -rf "${tmp_dir}"' EXIT
+        tarball="${tmp_dir}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+        curl -fsSL -o "${tarball}" \
+          "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+        printf '%s  %s\n' "${ACTIONLINT_SHA256}" "${tarball}" | sha256sum -c -
+        mkdir -p "$HOME/.local/bin"
+        tar -xz -C "$HOME/.local/bin" -f "${tarball}" actionlint
+        chmod +x "$HOME/.local/bin/actionlint"
+
+    - name: Run actionlint
+      shell: bash
+      run: '"$HOME/.local/bin/actionlint" -color'
