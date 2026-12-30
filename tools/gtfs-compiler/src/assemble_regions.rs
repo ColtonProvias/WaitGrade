@@ -238,9 +238,51 @@ pub(crate) fn resolve_missing_crosswalk_cities(
 }
 
 /// Resolved regional `stationOverrides` plus selector-to-stop mappings for `FromShards` fallback.
-struct ResolvedStationOverrides<'a> {
-    by_feed_stop: HashMap<(String, String), &'a StationOverrideConfig>,
-    stop_ids_by_selector: HashMap<(String, String), Vec<String>>,
+pub(crate) struct ResolvedStationOverrides<'a> {
+    pub(crate) by_feed_stop: HashMap<(String, String), &'a StationOverrideConfig>,
+    pub(crate) stop_ids_by_selector: HashMap<(String, String), Vec<String>>,
+}
+
+impl ResolvedStationOverrides<'_> {
+    /// Returns the trimmed override display name for `(feed_id, stop_id)` when it already matches
+    /// `raw_name.trim()` (e.g. during `--from-shards` pass 2 after pass 1 rewrote `stop.name`),
+    /// preventing `clean_auto_station_name` from suffix-stripping an explicit display override.
+    fn preserved_override_name<'b>(
+        &self,
+        feed_id: &str,
+        stop_id: &str,
+        raw_name: &'b str,
+    ) -> Option<&'b str> {
+        if self.by_feed_stop.is_empty() {
+            return None;
+        }
+        let trimmed = raw_name.trim();
+        let ov_name = self
+            .by_feed_stop
+            .get(&(feed_id.to_string(), stop_id.to_string()))?
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())?;
+        (ov_name == trimmed).then_some(trimmed)
+    }
+
+    /// Cleans an auto-discovered stop name while preserving already-applied `stationOverrides`
+    /// display names verbatim across `--from-shards` re-assembly passes.
+    pub(crate) fn resolve_auto_stop_name(
+        &self,
+        cfg: &FeedDataConfig,
+        stop_id: &str,
+        raw_name: &str,
+    ) -> String {
+        if let Some(preserved) = self.preserved_override_name(&cfg.id, stop_id, raw_name) {
+            return preserved.to_string();
+        }
+        crate::assemble::clean_auto_station_name(
+            raw_name,
+            cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
+        )
+    }
 }
 
 /// Resolves all regional `stationOverrides` stop selectors against loaded feed stop indices.
@@ -248,7 +290,7 @@ struct ResolvedStationOverrides<'a> {
 /// On precompiled shards (`--from-shards`), pass 1 may already have rewritten `stop.name` from
 /// the raw GTFS name to `ov.name`; when a `name:` selector misses on a precompiled shard, fall
 /// back to matching `name:<ov.name>` so re-assembly stays idempotent and warning-free.
-fn resolve_station_overrides<'a>(
+pub(crate) fn resolve_station_overrides<'a>(
     config: &'a LoadedDataConfig,
     stop_indices_by_feed: &HashMap<String, FeedStopIndex>,
 ) -> ResolvedStationOverrides<'a> {
@@ -308,22 +350,9 @@ fn resolve_station_overrides<'a>(
     }
 }
 
-/// Resolves regional `stationOverrides`, applies them to `registry`, registers overridden
-/// display name slugs in `entity_registry`, and returns selector-to-stop mappings for `FromShards`.
-pub(crate) fn resolve_and_apply_station_overrides(
-    config: &LoadedDataConfig,
-    stop_indices_by_feed: &HashMap<String, FeedStopIndex>,
-    registry: &mut [RegistryEntry],
-    entity_registry: &mut EntityRegistry,
-) -> HashMap<(String, String), Vec<String>> {
-    let resolved = resolve_station_overrides(config, stop_indices_by_feed);
-    apply_station_overrides(registry, &resolved.by_feed_stop, entity_registry);
-    resolved.stop_ids_by_selector
-}
-
 /// Applies resolved `stationOverrides` metadata (`name`, `subtitle`, `isFeatured`) to matching
 /// registry entries and registers the overridden display name slug in `entity_registry`.
-fn apply_station_overrides(
+pub(crate) fn apply_station_overrides(
     registry: &mut [RegistryEntry],
     overrides: &HashMap<(String, String), &StationOverrideConfig>,
     entity_registry: &mut EntityRegistry,

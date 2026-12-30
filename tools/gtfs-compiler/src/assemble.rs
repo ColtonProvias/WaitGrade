@@ -37,8 +37,9 @@ mod assemble_agencies;
 
 use self::assemble_agencies::{build_agency_outputs, load_feed_state_map};
 use crate::assemble_regions::{
-    coalesce_auto_station, register_regional_crosswalks, resolve_and_apply_station_overrides,
-    resolve_missing_crosswalk_cities, resolve_trip_endpoint_idx, RegionalRegistryState,
+    apply_station_overrides, coalesce_auto_station, register_regional_crosswalks,
+    resolve_missing_crosswalk_cities, resolve_station_overrides, resolve_trip_endpoint_idx,
+    RegionalRegistryState,
 };
 use crate::assemble_transfers::{
     build_transfer_graph, partition_transfer_graph_by_region, ShardTripCountIndex,
@@ -1376,6 +1377,8 @@ fn run_compile_staged(
         config,
     );
 
+    let resolved_overrides = resolve_station_overrides(config, &stop_indices_by_feed);
+
     // C. Auto-discover remaining active stops across all feeds (deterministic stop_id order)
     for cfg in &config.feeds {
         let mut stop_list = if let Some(sh) = existing_shards.get(&cfg.id) {
@@ -1409,10 +1412,7 @@ fn run_compile_staged(
             if feed_stop_to_slug.contains_key(&key) {
                 continue;
             }
-            let clean_name = clean_auto_station_name(
-                &st.name,
-                cfg.strip_name_suffixes.as_deref().unwrap_or(&[]),
-            );
+            let clean_name = resolved_overrides.resolve_auto_stop_name(cfg, &st.id, &st.name);
             let explicit_city = stop_city_lookup
                 .as_ref()
                 .and_then(|lookup| lookup.resolve(&st.id, &st.name, &clean_name));
@@ -1495,10 +1495,9 @@ fn run_compile_staged(
         &mut entity_registry,
         &mut idx_by_id,
     );
-    let override_selector_stops = resolve_and_apply_station_overrides(
-        config,
-        &stop_indices_by_feed,
+    apply_station_overrides(
         &mut registry,
+        &resolved_overrides.by_feed_stop,
         &mut entity_registry,
     );
     let (entity_index_locations, entity_index_location_aliases) =
@@ -1888,7 +1887,7 @@ fn run_compile_staged(
             &idx_by_id,
             &stop_indices_by_feed,
             &feed_stop_to_slug,
-            &override_selector_stops,
+            &resolved_overrides.stop_ids_by_selector,
         )
     };
     let gtfs_trip_outcomes: Vec<TripEvalOutcome> = flat_trip_specs

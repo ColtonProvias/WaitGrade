@@ -172,12 +172,25 @@ impl CitySpatialIndex {
     ) -> Self {
         let mut exact_keys: HashMap<&str, &str> = HashMap::new();
         let mut slug_keys: HashMap<String, &str> = HashMap::new();
-        for key in city_locode_map.keys() {
-            if is_country_fallback_city(key, country_fallback_cities) {
-                continue;
+        let candidate_keys: Vec<&str> = if city_locode_map.is_empty() {
+            // ADR 0021 removed cityLocodeMap from config.cue; seed historical city anchors
+            // so DEFAULT_CITY_MAX_RADIUS_KM still guards non-polygon fallbacks in live builds.
+            if places_input.is_some() || !explicit_city_coords.is_empty() {
+                crate::registry_seed::SEED_CITY_LOCODES
+                    .iter()
+                    .map(|&(key, _)| key)
+                    .collect()
+            } else {
+                Vec::new()
             }
-            exact_keys.insert(key.as_str(), key.as_str());
-            slug_keys.entry(slugify_city(key)).or_insert(key.as_str());
+        } else {
+            city_locode_map.keys().map(String::as_str).collect()
+        };
+        for key in candidate_keys {
+            if !is_country_fallback_city(key, country_fallback_cities) {
+                exact_keys.insert(key, key);
+                slug_keys.entry(slugify_city(key)).or_insert(key);
+            }
         }
 
         let mut city_anchors: HashMap<String, (f64, f64)> = HashMap::new();
@@ -209,7 +222,7 @@ impl CitySpatialIndex {
         let mut sorted_cities: BTreeMap<&String, &Vec<(f64, f64)>> = BTreeMap::new();
         for (city, pts) in explicit_city_coords {
             if !is_country_fallback_city(city, country_fallback_cities)
-                && city_locode_map.contains_key(city)
+                && exact_keys.contains_key(city.as_str())
                 && !city_anchors.contains_key(city)
             {
                 sorted_cities.insert(city, pts);
@@ -607,5 +620,24 @@ mod tests {
         let newark_ca = idx.anchor("Newark, CA").unwrap();
         let newark_nj = idx.anchor("Newark, NJ").unwrap();
         assert!(haversine_km(newark_ca.0, newark_ca.1, newark_nj.0, newark_nj.1) > 3000.0);
+    }
+
+    #[test]
+    fn empty_city_locode_map_seeds_places_anchors_for_default_city_radius_guard() {
+        let fb = test_fallbacks();
+        let meta = test_region_meta();
+        let idx =
+            CitySpatialIndex::build(&IndexMap::new(), &fb, Some(&test_places()), &HashMap::new());
+        let vbb = make_feed("de-vbb", "germany", "Berlin, Germany");
+
+        assert!(idx.anchor("Berlin, Germany").is_some());
+        assert_eq!(
+            idx.resolve_auto_stop_city(&vbb, None, 51.214, 16.169, &meta, &fb),
+            "Germany"
+        );
+        assert_eq!(
+            idx.resolve_auto_stop_city(&vbb, None, 52.520, 13.405, &meta, &fb),
+            "Berlin, Germany"
+        );
     }
 }
