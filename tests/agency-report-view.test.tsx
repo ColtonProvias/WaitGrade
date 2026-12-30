@@ -48,29 +48,21 @@ function linkTitle(link: Element): string {
 
 /** Flag texts in the table row whose line title is `title`. */
 function flagsFor(title: string): string[] {
-  const row = screen.getAllByRole('row').find((r) =>
-    within(r)
-      .queryAllByRole('link')
-      .some((a) => linkTitle(a) === title),
-  );
-  if (!row) {
-    throw new Error(`no row for ${title}`);
-  }
+  const row = screen.getByRole('row', {name: (name) => name.includes(title)});
   return [...row.querySelectorAll('.agency-flag-pill')].map(
     (el) => el.textContent ?? '',
   );
 }
 
 /** The Explore link in the coverage footer. */
-function exploreHref(): string | undefined {
+function exploreHref(): string | null {
   return within(
     screen.getByRole('contentinfo', {
       name: 'Agency coverage and data provenance',
     }),
   )
-    .getAllByRole('link')
-    .map((a) => a.getAttribute('href') ?? '')
-    .find((href) => href.startsWith('/explore'));
+    .getByRole('link', {name: /^Explore/})
+    .getAttribute('href');
 }
 
 describe('AgencyReportView', () => {
@@ -141,10 +133,13 @@ describe('AgencyReportView', () => {
       'Mainline · SF ↔ San Jose ↔ Gilroy',
     ]);
     expect(titlesIn('METRO')).toEqual(['Richmond – Millbrae']);
-    const mainline = within(screen.getByRole('region', {name: 'RAIL lines'}))
-      .getAllByRole('link')
-      .find((a) => linkTitle(a) === 'Mainline · SF ↔ San Jose ↔ Gilroy');
-    expect(mainline?.getAttribute('href')).toBe(`/line/${BASE_LINE.entityId}`);
+    // The region repeats each line as a mobile card; the table has one link.
+    const mainline = within(
+      within(screen.getByRole('region', {name: 'RAIL lines'})).getByRole(
+        'table',
+      ),
+    ).getByRole('link', {name: /^Mainline · SF ↔ San Jose ↔ Gilroy/});
+    expect(mainline.getAttribute('href')).toBe(`/line/${BASE_LINE.entityId}`);
   });
 
   it('flags weekend cliffs, equity spreads, and part-week service', () => {
@@ -228,13 +223,8 @@ describe('AgencyReportView', () => {
   it('exports the lines as a CSV named for the feed', async () => {
     const user = userEvent.setup();
     render(<AgencyReportView report={BASE_REPORT} />);
-    // The share drawer (a <details>) has its own CSV button, so use the other one.
-    const csv = screen
-      .getAllByRole('button', {name: 'CSV'})
-      .find((button) => !button.closest('details'));
-    if (!csv) {
-      throw new Error('no CSV button outside the share drawer');
-    }
+    // The export bar's CSV button comes first; the share drawer has its own.
+    const [csv] = screen.getAllByRole('button', {name: 'CSV'});
 
     await user.click(csv);
 
