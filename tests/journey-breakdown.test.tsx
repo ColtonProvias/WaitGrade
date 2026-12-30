@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+/**
+ * @fileoverview Behavior tests for the JourneyBreakdown island and its badge-label helpers.
+ */
+
 import {cleanup, render, screen, within} from '@testing-library/preact';
 import {afterEach, describe, expect, it} from 'vitest';
 import type {JourneyTransfer} from '../src/core/transfer-types.js';
@@ -12,7 +16,7 @@ import {
   JourneyBreakdown,
   resolveTransferBadgeLabel,
   resolveWalkBadgeLabel,
-} from '../src/islands/JourneyBreakdown.tsx';
+} from '../src/islands/JourneyBreakdown.js';
 
 function makeDay(
   hEff: number | null,
@@ -315,8 +319,8 @@ describe('JourneyBreakdown', () => {
   it('shows the practical transfer note when transfers lift the grade without a journey', () => {
     renderJourney(makeTrip({directGrade: 'D', directHEff: 45}), true);
 
-    const note = screen.getByText('Practical transfer note:').parentElement;
-    expect(note?.textContent).toContain('WD D (45 min)');
+    expect(screen.getByText('Practical transfer note:')).toBeTruthy();
+    expect(screen.getByText('WD D (45 min)')).toBeTruthy();
     expect(
       screen.queryByRole('region', {
         name: 'Representative journey and transfers',
@@ -381,9 +385,9 @@ describe('JourneyBreakdown', () => {
       directWeekendHEff: 55,
     });
 
-    const {container} = renderJourney(trip, true);
+    renderJourney(trip, true);
 
-    expect(container.textContent).toContain('WE D (55 min)');
-    expect(container.textContent).not.toContain('WD B (18 min)');
+    expect(screen.getByText('WE D (55 min)')).toBeTruthy();
+    expect(screen.queryByText('WD B (18 min)')).toBeNull();
   });
 });
