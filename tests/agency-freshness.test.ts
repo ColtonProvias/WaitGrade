@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  FRESHNESS_TIER_DEFINITIONS,
   computeCalendarDaysRemaining,
   computeFeedFreshness,
 } from '../src/core/agency-freshness.js';
@@ -112,7 +113,7 @@ describe('Agency freshness & calendar expiration helpers', () => {
     );
     expect(errored.tier).toBe('stale');
     expect(errored.hasFetchError).toBe(true);
-    expect(errored.detail).toContain('2x');
+    expect(errored.detail).toContain('Update delayed');
   });
 
   it('derives REGIONS and REGION_IDS monotonically from canonical REGION_META', () => {
@@ -125,5 +126,38 @@ describe('Agency freshness & calendar expiration helpers', () => {
     expect(REGION_META.nyc.country).toBe('US');
     expect(REGION_META.toronto.country).toBe('CA');
     expect(REGION_META.japan.country).toBe('JP');
+  });
+
+  it('defines plain-English freshness summaries for all three tiers', () => {
+    expect(FRESHNESS_TIER_DEFINITIONS.map((d) => d.tier)).toEqual([
+      'fresh',
+      'aging',
+      'stale',
+    ]);
+    expect(FRESHNESS_TIER_DEFINITIONS.map((d) => d.label)).toEqual([
+      'Fresh',
+      'Aging',
+      'Stale',
+    ]);
+    for (const def of FRESHNESS_TIER_DEFINITIONS) {
+      expect(def.summary.length).toBeGreaterThan(10);
+    }
+  });
+
+  it('distinguishes check date from an earlier schedule date', () => {
+    const result = computeFeedFreshness(
+      makeEntry({
+        health: {
+          checkedAt: '2026-12-10T06:00:00Z',
+          updatedAt: '2026-12-08T06:00:00Z',
+          status: 'ok',
+        },
+        calendarEndDate: '2027-03-01',
+      }),
+      nowMs,
+    );
+
+    expect(result.detail).not.toContain('Verified today (2026-12-08)');
+    expect(result.detail).toContain('Checked today · schedule 2026-12-08');
   });
 });

@@ -18,6 +18,29 @@ export interface FeedFreshnessStatus {
   hasFetchError: boolean;
 }
 
+/** Shared rider-facing definitions for the three schedule freshness tiers. */
+export const FRESHNESS_TIER_DEFINITIONS: ReadonlyArray<{
+  tier: FreshnessTier;
+  label: 'Fresh' | 'Aging' | 'Stale';
+  summary: string;
+}> = [
+  {
+    tier: 'fresh',
+    label: 'Fresh',
+    summary: 'Verified ≤14d ago with >14d remaining on the published schedule.',
+  },
+  {
+    tier: 'aging',
+    label: 'Aging',
+    summary: 'Verified 15–45d ago, or published schedule expires in 8–14d.',
+  },
+  {
+    tier: 'stale',
+    label: 'Stale',
+    summary: 'Over 45d old, expires in ≤7d or expired, or update delayed.',
+  },
+];
+
 const MS_PER_DAY = 86_400_000;
 
 /**
@@ -124,26 +147,30 @@ export function computeFeedFreshness(
   const label =
     tier === 'fresh' ? 'Fresh' : tier === 'aging' ? 'Aging' : 'Stale';
 
+  const checkedDate = checkedAt ? formatDateYmd(checkedAt) : null;
   let detail: string;
   if (hasFetchError) {
-    detail =
-      consecutiveFailures > 1
-        ? `Feed refresh failing (${consecutiveFailures}x) · last snapshot ${referenceDate}`
-        : `Last feed refresh failed · snapshot ${referenceDate}`;
+    detail = `Update delayed · showing ${referenceDate} schedule`;
   } else if (calendarStatus === 'expired') {
-    detail = `Published GTFS calendar ended ${formatDateYmd(entry.calendarEndDate)}`;
+    detail = `Schedule ended ${formatDateYmd(entry.calendarEndDate)}`;
   } else if (calendarStatus === 'expiring' && daysUntilCalendarEnd !== null) {
     detail = `Schedule expires in ${daysUntilCalendarEnd}d (${formatDateYmd(entry.calendarEndDate)})`;
   } else if (ageDays === 0) {
-    detail =
-      checkedAt || updatedAt
-        ? `Verified today (${referenceDate})`
-        : `Schedule date ${referenceDate}`;
+    if (checkedDate && checkedDate !== referenceDate) {
+      detail = `Checked today · schedule ${referenceDate}`;
+    } else if (checkedAt || updatedAt) {
+      detail = `Verified today (${referenceDate})`;
+    } else {
+      detail = `Schedule date ${referenceDate}`;
+    }
   } else if (ageDays !== null) {
-    detail =
-      checkedAt || updatedAt
-        ? `Verified ${ageDays}d ago (${referenceDate})`
-        : `Snapshot ${ageDays}d old (${referenceDate})`;
+    if (checkedDate && checkedDate !== referenceDate) {
+      detail = `Checked ${ageDays}d ago · schedule ${referenceDate}`;
+    } else if (checkedAt || updatedAt) {
+      detail = `Verified ${ageDays}d ago (${referenceDate})`;
+    } else {
+      detail = `Snapshot ${ageDays}d old (${referenceDate})`;
+    }
   } else {
     detail = `Schedule date ${referenceDate}`;
   }

@@ -262,15 +262,25 @@ def run_http_smoke(base_url: str) -> None:
             for required_src in [
                 "Metra",
                 "City and County of San Francisco",
-                "Welding",
-                "Osuna",
-                "Braille Institute",
+                "Schedule freshness",
                 "Missing your city or transit agency?",
             ]:
                 assert required_src in agencies_text, (
                     f"Missing expected agency content {required_src!r} "
                     "on /agencies"
                 )
+            for removed_sec in [
+                "Methodology Citations",
+                "What WaitGrade covers",
+            ]:
+                assert removed_sec not in agencies_text, (
+                    f"Removed section {removed_sec!r} still on /agencies"
+                )
+        if route == "/terms":
+            terms_text = body.decode("utf-8")
+            assert "Braille Institute" in terms_text, (
+                "Expected Braille Institute attribution on /terms"
+            )
         if route == "/spec":
             spec_text = body.decode("utf-8")
             assert "v0.4" in spec_text, "Expected v0.4 in /spec page"
@@ -293,6 +303,10 @@ def run_http_smoke(base_url: str) -> None:
             assert "/api/v1/" in spec_text, (
                 "Expected /api/v1/ API schema docs in /spec"
             )
+            for required_cite in ["Welding", "Osuna"]:
+                assert required_cite in spec_text, (
+                    f"Expected citation {required_cite!r} on /spec"
+                )
 
     png_bodies: dict[str, bytes] = {}
     for png_route in [

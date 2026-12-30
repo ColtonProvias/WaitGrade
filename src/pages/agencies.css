@@ -1,29 +1,5 @@
 /* Co-located styles for /agencies directory page */
 
-.agencies-scope-notice {
-  background: var(--color-base-100);
-  border: 1px solid var(--wg-hairline);
-  border-radius: var(--radius-box);
-  padding: 16px 18px;
-}
-
-.agencies-scope-body {
-  color: var(--ink-body);
-  font-size: 0.875rem;
-  line-height: 1.5;
-  margin-top: 6px;
-}
-
-.agencies-terms-strip {
-  color: var(--ink-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 0.7813rem;
-  gap: 6px 14px;
-  margin-top: 10px;
-}
-
-.agencies-api-links,
 .agencies-cta-actions,
 .agency-links,
 .agency-actions {
@@ -161,16 +137,6 @@
 
 .spec-copy--mb {
   margin-bottom: 12px;
-}
-
-.sources-bib {
-  color: var(--ink-body);
-  display: flex;
-  flex-direction: column;
-  font-size: 0.8438rem;
-  gap: 8px;
-  line-height: 1.5;
-  padding-left: 18px;
 }
 
 .sources-disclaimer {

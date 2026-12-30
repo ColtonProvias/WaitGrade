@@ -240,4 +240,189 @@ describe('AgenciesDirectory', () => {
       'Amtrak',
     ]);
   });
+
+  function makeFreshnessData() {
+    const baseFeed = VISUAL_AGENCIES.feeds[0];
+    return {
+      ...VISUAL_AGENCIES,
+      feeds: [
+        {
+          ...baseFeed,
+          id: 'alpha-stale',
+          entityId: '00000000010010000000000011',
+          name: 'Alpha Stale',
+          repDates: {
+            weekday: '2026-10-01',
+            saturday: '2026-10-03',
+            sunday: '2026-10-04',
+          },
+          calendarEndDate: '2026-12-01',
+          health: {checkedAt: '2026-12-10T06:00:00Z', status: 'error' as const},
+        },
+        {
+          ...baseFeed,
+          id: 'beta-aging',
+          entityId: '00000000010010000000000012',
+          name: 'Beta Aging',
+          repDates: {
+            weekday: '2026-11-15',
+            saturday: '2026-11-14',
+            sunday: '2026-11-15',
+          },
+          calendarEndDate: '2027-03-01',
+          health: {checkedAt: '2026-11-20T06:00:00Z', status: 'ok' as const},
+        },
+        {
+          ...baseFeed,
+          id: 'gamma-fresh',
+          entityId: '00000000010010000000000013',
+          name: 'Gamma Fresh',
+          repDates: {
+            weekday: '2026-12-09',
+            saturday: '2026-12-12',
+            sunday: '2026-12-13',
+          },
+          calendarEndDate: '2027-03-01',
+          health: {checkedAt: '2026-12-10T06:00:00Z', status: 'ok' as const},
+        },
+      ],
+    };
+  }
+
+  it('sorts by freshness with Fresh > Aging > Stale on first click', async () => {
+    const user = userEvent.setup();
+    const nowMs = Date.parse('2026-12-10T12:00:00Z');
+    render(
+      <AgenciesDirectory data={makeFreshnessData()} initialNowMs={nowMs} />,
+    );
+    const freshnessSort = within(
+      screen.getByRole('columnheader', {name: /Freshness/}),
+    ).getByRole('button');
+
+    await user.click(freshnessSort);
+
+    expect(tableNames()).toEqual(['Gamma Fresh', 'Beta Aging', 'Alpha Stale']);
+  });
+
+  it('sorts by freshness with Stale < Aging < Fresh on second click', async () => {
+    const user = userEvent.setup();
+    const nowMs = Date.parse('2026-12-10T12:00:00Z');
+    render(
+      <AgenciesDirectory data={makeFreshnessData()} initialNowMs={nowMs} />,
+    );
+    const freshnessSort = within(
+      screen.getByRole('columnheader', {name: /Freshness/}),
+    ).getByRole('button');
+    await user.click(freshnessSort);
+
+    await user.click(freshnessSort);
+
+    expect(tableNames()).toEqual(['Alpha Stale', 'Beta Aging', 'Gamma Fresh']);
+  });
+
+  it('includes HSR-only agencies when filtering by Rail', async () => {
+    const user = userEvent.setup();
+    const baseFeed = VISUAL_AGENCIES.feeds[0];
+    const hsrData = {
+      ...VISUAL_AGENCIES,
+      feeds: [
+        ...VISUAL_AGENCIES.feeds,
+        {
+          ...baseFeed,
+          id: 'db-fernverkehr',
+          entityId: '00000000010010000000000014',
+          name: 'DB Fernverkehr',
+          agencyName: 'DB Fernverkehr AG',
+          modes: ['HSR' as const],
+        },
+      ],
+    };
+
+    render(<AgenciesDirectory data={hsrData} />);
+    await user.click(modeButton('Rail'));
+
+    expect(tableNames()).toContain('DB Fernverkehr');
+  });
+
+  it('preserves explicit initialNowMs across mount without overwriting with Date.now()', () => {
+    const baseFeed = VISUAL_AGENCIES.feeds[0];
+    const pinnedNowMs = Date.parse('2026-12-10T12:00:00Z');
+    const pinnedData = {
+      ...VISUAL_AGENCIES,
+      feeds: [
+        {
+          ...baseFeed,
+          id: 'pinned-feed',
+          entityId: '00000000010010000000000015',
+          name: 'Pinned Agency',
+          calendarEndDate: '2026-12-20',
+          health: {checkedAt: '2026-12-10T06:00:00Z', status: 'ok' as const},
+        },
+      ],
+    };
+
+    render(<AgenciesDirectory data={pinnedData} initialNowMs={pinnedNowMs} />);
+
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Aging')).toBeTruthy();
+    expect(
+      within(table).getByText(/Schedule expires in 10d \(2026-12-20\)/),
+    ).toBeTruthy();
+  });
+
+  it('renders freshness legend and mobile card metadata, mode pills, and Updated link', () => {
+    const pinnedNowMs = Date.parse('2026-12-10T12:00:00Z');
+    render(
+      <AgenciesDirectory
+        data={VISUAL_AGENCIES}
+        initialNowMs={pinnedNowMs}
+        activeFeedIds={['caltrain']}
+      />,
+    );
+
+    const legend = screen.getByRole('region', {name: 'Schedule freshness'});
+    expect(within(legend).getByText('Fresh')).toBeTruthy();
+    expect(within(legend).getByText('Aging')).toBeTruthy();
+    expect(within(legend).getByText('Stale')).toBeTruthy();
+
+    const mobileList = document.querySelector('.agd-mobile-only');
+    expect(mobileList).toBeTruthy();
+    const mobileCards = within(mobileList as HTMLElement);
+    expect(
+      mobileCards.getByRole('link', {name: 'Updated'}).getAttribute('href'),
+    ).toBe('/changes?agency=caltrain');
+    expect(
+      (mobileList as HTMLElement).querySelectorAll('.agd-mode-list').length,
+    ).toBe(5);
+    expect(
+      (mobileList as HTMLElement).querySelectorAll('.agd-freshness-detail')
+        .length,
+    ).toBe(5);
+  });
+
+  it('reorders mobile cards when changing the mobile sort select', async () => {
+    const user = userEvent.setup();
+    render(
+      <AgenciesDirectory
+        data={VISUAL_AGENCIES}
+        initialNowMs={Date.parse('2026-12-10T12:00:00Z')}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText('Sort'), 'stations:desc');
+
+    const mobileList = document.querySelector(
+      '.agd-mobile-only',
+    ) as HTMLElement;
+    const mobileNames = Array.from(
+      mobileList.querySelectorAll('.wg-mcard-title > a'),
+    ).map((a) => a.textContent ?? '');
+    expect(mobileNames).toEqual([
+      'Amtrak',
+      'NYC Subway',
+      'BART',
+      'Caltrain',
+      'San Francisco Bay Ferry',
+    ]);
+  });
 });

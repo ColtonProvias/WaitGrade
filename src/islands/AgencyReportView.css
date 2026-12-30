@@ -34,6 +34,24 @@
   padding: 2px 6px;
 }
 
+.ag-freshness-tag[data-freshness='fresh'] {
+  background: var(--wg-a-soft);
+  border-color: var(--wg-a-border);
+  color: var(--wg-a-soft-text);
+}
+
+.ag-freshness-tag[data-freshness='aging'] {
+  background: var(--wg-c-soft);
+  border-color: var(--wg-c-border);
+  color: var(--wg-c-soft-text);
+}
+
+.ag-freshness-tag[data-freshness='stale'] {
+  background: var(--wg-f-soft);
+  border-color: var(--wg-f-border);
+  color: var(--wg-f-soft-text);
+}
+
 .ag-hero-subtitle {
   color: var(--ink-body);
   font-size: 1rem;

@@ -1,5 +1,9 @@
 import {useEffect, useMemo, useState} from 'preact/hooks';
-import {computeFeedFreshness} from '../core/agency-freshness.js';
+import {
+  FRESHNESS_TIER_DEFINITIONS,
+  type FreshnessTier,
+  computeFeedFreshness,
+} from '../core/agency-freshness.js';
 import type {
   AgenciesDirectoryData,
   AgencyDirectoryEntry,
@@ -12,6 +16,7 @@ import {
   type SortableColumn,
 } from '../components/ui/SortableTable.tsx';
 import {modePillHtml} from '../design-system/icons.js';
+import {stationMatchesModeFilter} from './mode-filter.js';
 import './AgenciesDirectory.css';
 
 /** Props for the interactive supported transit agencies directory island. */
@@ -30,7 +35,26 @@ const MODE_OPTIONS = [
   {id: 'FERRY', label: 'Ferry'},
 ] as const;
 
+const MOBILE_SORT_OPTIONS: ReadonlyArray<{
+  col: AgencySortKey;
+  dir: 'asc' | 'desc';
+  label: string;
+}> = [
+  {col: 'name', dir: 'asc', label: 'Name (A–Z)'},
+  {col: 'stations', dir: 'desc', label: 'Stations (most)'},
+  {col: 'routes', dir: 'desc', label: 'Routes (most)'},
+  {col: 'runs', dir: 'desc', label: 'Weekday runs (most)'},
+  {col: 'freshness', dir: 'desc', label: 'Freshness (freshest)'},
+  {col: 'freshness', dir: 'asc', label: 'Freshness (stalest)'},
+];
+
 type AgencySortKey = 'name' | 'stations' | 'routes' | 'runs' | 'freshness';
+
+const FRESHNESS_RANK: Record<FreshnessTier, number> = {
+  fresh: 3,
+  aging: 2,
+  stale: 1,
+};
 
 function matchesSearch(
   feed: AgencyDirectoryEntry,
@@ -50,16 +74,6 @@ function matchesSearch(
     .join(' ')
     .toLowerCase();
   return haystack.includes(qLow);
-}
-
-function freshnessRank(tier: string): number {
-  if (tier === 'current') {
-    return 3;
-  }
-  if (tier === 'aging') {
-    return 2;
-  }
-  return 1;
 }
 
 /**
@@ -82,7 +96,7 @@ export function AgenciesDirectory({
       return initialNowMs;
     }
     const parsed = Date.parse(data.generatedAt);
-    return Number.isFinite(parsed) ? Math.min(Date.now(), parsed) : Date.now();
+    return Number.isFinite(parsed) ? parsed : Date.now();
   });
 
   const activeFeedSet = useMemo(
@@ -104,7 +118,9 @@ export function AgenciesDirectory({
   }, [data.regions]);
 
   useEffect(() => {
-    setReferenceNowMs(Date.now());
+    if (initialNowMs === undefined || !Number.isFinite(initialNowMs)) {
+      setReferenceNowMs(Date.now());
+    }
     if (typeof window === 'undefined') {
       return;
     }
@@ -131,7 +147,7 @@ export function AgenciesDirectory({
       setQuery(qParam);
     }
     setUrlHydrated(true);
-  }, [activeRegions]);
+  }, [activeRegions, initialNowMs]);
 
   useEffect(() => {
     if (!urlHydrated || typeof window === 'undefined') {
@@ -166,9 +182,7 @@ export function AgenciesDirectory({
       }
       if (
         modeFilter !== 'ALL' &&
-        !feed.modes.includes(
-          modeFilter as AgencyDirectoryEntry['modes'][number],
-        )
+        !stationMatchesModeFilter(feed.modes, modeFilter)
       ) {
         return false;
       }
@@ -200,8 +214,8 @@ export function AgenciesDirectory({
         );
       }
       if (col === 'freshness') {
-        const fa = freshnessRank(computeFeedFreshness(a, referenceNowMs).tier);
-        const fb = freshnessRank(computeFeedFreshness(b, referenceNowMs).tier);
+        const fa = FRESHNESS_RANK[computeFeedFreshness(a, referenceNowMs).tier];
+        const fb = FRESHNESS_RANK[computeFeedFreshness(b, referenceNowMs).tier];
         return (fa - fb) * mul || a.name.localeCompare(b.name);
       }
       return a.name.localeCompare(b.name) * mul;
@@ -300,9 +314,12 @@ export function AgenciesDirectory({
       renderCell: (feed) => {
         const freshness = computeFeedFreshness(feed, referenceNowMs);
         return (
-          <span class="agd-tag" data-freshness={freshness.tier}>
-            {freshness.label}
-          </span>
+          <div class="agd-freshness-cell">
+            <span class="agd-tag" data-freshness={freshness.tier}>
+              {freshness.label}
+            </span>
+            <span class="agd-freshness-detail">{freshness.detail}</span>
+          </div>
         );
       },
     },
@@ -388,6 +405,34 @@ export function AgenciesDirectory({
             />
           </div>
 
+          <div class="agd-mobile-sort">
+            <label for="agencies-mobile-sort" class="agd-mobile-sort-label">
+              Sort
+            </label>
+            <select
+              id="agencies-mobile-sort"
+              class="explore-sort-select agd-mobile-sort-select"
+              value={`${sort.col}:${sort.dir}`}
+              onChange={(e) => {
+                const selected = MOBILE_SORT_OPTIONS.find(
+                  (opt) => `${opt.col}:${opt.dir}` === e.currentTarget.value,
+                );
+                if (selected) {
+                  setSort({col: selected.col, dir: selected.dir});
+                }
+              }}
+            >
+              {MOBILE_SORT_OPTIONS.map((opt) => {
+                const val = `${opt.col}:${opt.dir}`;
+                return (
+                  <option key={val} value={val}>
+                    {opt.label}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
           <div class="wg-mcard-list agd-mobile-only">
             {sortedFeeds.map((feed) => {
               const freshness = computeFeedFreshness(feed, referenceNowMs);
@@ -400,12 +445,32 @@ export function AgenciesDirectory({
                       </a>
                       <div class="wg-mcard-meta">
                         {regionLabelById.get(feed.region) ?? feed.region}
+                        {activeFeedSet.has(feed.id) && (
+                          <>
+                            {' · '}
+                            <a
+                              href={`/changes?agency=${feed.id}`}
+                              class="agd-sub-link"
+                            >
+                              Updated
+                            </a>
+                          </>
+                        )}
                       </div>
                     </div>
                     <span class="agd-tag" data-freshness={freshness.tier}>
                       {freshness.label}
                     </span>
                   </div>
+                  <div class="agd-mode-list">
+                    {feed.modes.map((m) => (
+                      <span
+                        key={m}
+                        dangerouslySetInnerHTML={{__html: modePillHtml(m)}}
+                      />
+                    ))}
+                  </div>
+                  <div class="agd-freshness-detail">{freshness.detail}</div>
                   <div class="wg-mcard-stats">
                     <span class="wg-stat-vf">
                       <span class="wg-stat-vf-value">
@@ -432,6 +497,30 @@ export function AgenciesDirectory({
           </div>
         </>
       )}
+
+      <section
+        class="agd-freshness-key"
+        aria-labelledby="agencies-freshness-key-heading"
+      >
+        <h2
+          id="agencies-freshness-key-heading"
+          class="agd-freshness-key-heading"
+        >
+          Schedule freshness
+        </h2>
+        <dl class="agd-freshness-key-list">
+          {FRESHNESS_TIER_DEFINITIONS.map((def) => (
+            <div key={def.tier} class="agd-freshness-key-item">
+              <dt class="agd-freshness-key-term">
+                <span class="agd-tag" data-freshness={def.tier}>
+                  {def.label}
+                </span>
+              </dt>
+              <dd class="agd-freshness-key-desc">{def.summary}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }

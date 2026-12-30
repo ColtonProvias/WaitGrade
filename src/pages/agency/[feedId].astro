@@ -249,6 +249,7 @@ const agencyStations =
             <p class="mono ag-hero-meta">
               Snapshot: WD {report.dates.weekday} · Sat {report.dates.saturday}{' '}
               · Sun {report.dates.sunday}
+              {freshness ? ` · ${freshness.detail}` : ''}
               {exclusionNote ? ` · ${exclusionNote}` : ''}
             </p>
           </header>
