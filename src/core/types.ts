@@ -16,7 +16,7 @@ import type {
  * Canonical transit enums re-exported from `ts-rs` generated bindings (`src/core/generated/core-types.ts`):
  * - `DistanceTier`: `< 20 km` Urban, `[20, 100) km` Regional, `[100, 550] km` Inter-City, `> 550 km` Long-Distance.
  * - `GradeLetter`: Base A–F convenience grade letter.
- * - `DisplayGrade`: UI/badge/snapshot grade token (`★` 24/7 suffix, `—` zero service).
+ * - `DisplayGrade`: UI/badge/snapshot grade token (`'A'`–`'F'` or `'—'` zero service).
  * - `ModeCode`: Canonical transit mode code.
  */
 export type {DisplayGrade, DistanceTier, GradeLetter, ModeCode};
@@ -275,7 +275,9 @@ export interface SiteIndex extends SpecVersioned {
     feedStops?: Record<string, string | string[]>;
     isFeatured?: boolean;
     wdGrade?: DisplayGrade;
+    wd247?: boolean;
     weGrade?: DisplayGrade;
+    we247?: boolean;
   }>;
   featuredTrips: Array<{
     tripSlug: string;
@@ -290,7 +292,9 @@ export interface SiteIndex extends SpecVersioned {
     tier: DistanceTier;
     region?: RegionId;
     wdGrade: DisplayGrade;
+    wd247?: boolean;
     weGrade: DisplayGrade;
+    we247?: boolean;
     operators: string[];
     hasTiers: boolean;
   }>;
@@ -334,7 +338,9 @@ export interface CorridorChangeEvent {
   period: 'wd' | 'we';
   driverDay: ChangeDriverDay;
   before: DisplayGrade;
+  before247?: boolean;
   after: DisplayGrade;
+  after247?: boolean;
   prevHEff: number | null;
   nextHEff: number | null;
   deltaHEff: number | null;
@@ -367,7 +373,9 @@ export interface StationChangeEvent {
   period?: 'wd' | 'we';
   driverDay?: ChangeDriverDay;
   before?: DisplayGrade;
+  before247?: boolean;
   after?: DisplayGrade;
+  after247?: boolean;
   prevHEff?: number | null;
   nextHEff?: number | null;
   deltaHEff?: number | null;
@@ -463,7 +471,9 @@ export interface ChangelogHighlight {
   region?: RegionId;
   feedIds: string[];
   before?: DisplayGrade;
+  before247?: boolean;
   after?: DisplayGrade;
+  after247?: boolean;
   deltaHEff?: number | null;
   period?: 'wd' | 'we';
   driverDay?: ChangeDriverDay;
@@ -541,103 +551,7 @@ export interface RegionSearchFile extends SpecVersioned {
   stations: ClientSiteStation[];
 }
 
-/** Geographic bounding box in WGS84 decimal degrees. */
-export interface GeoBbox {
-  minLat: number;
-  maxLat: number;
-  minLon: number;
-  maxLon: number;
-}
-
-/** Per-region spatial metadata and shard paths inside {@link GeoIndex}. */
-export interface GeoRegionMeta {
-  bbox: GeoBbox;
-  stopCount: number;
-  stopsFile: string;
-  placesFile: string;
-}
-
-/** Lightweight spatial routing index (`v1/geo/index.json`) mapping regions and postal prefixes. */
-export interface GeoIndex extends SpecVersioned {
-  generatedAt: string;
-  regions: Partial<Record<RegionId, GeoRegionMeta>>;
-  zip3ToRegion: Record<string, RegionId>;
-  fsa1ToRegions: Record<string, RegionId[]>;
-  postalPrefixToRegions?: Record<string, RegionId[]>;
-}
-
-/** Precompiled station record with coordinates and WaitGrade summary (`v1/geo/<region>.stops.json`). */
-export interface GeoStopEntry {
-  id?: string;
-  slug: string;
-  code: string;
-  name: string;
-  city: string;
-  location: string;
-  region: RegionId;
-  lat: number;
-  lon: number;
-  modes: ModeCode[];
-  services: string[];
-  feeds: string[];
-  wdGrade?: DisplayGrade;
-  weGrade?: DisplayGrade;
-  wdHEff?: number | null;
-  weHEff?: number | null;
-  weekdayTrips: number;
-}
-
-/** Regional spatial stop file (`v1/geo/<region>.stops.json`) backing `/api/v1/near`. */
-export interface GeoRegionStopsFile extends SpecVersioned {
-  generatedAt: string;
-  region: RegionId;
-  stops: GeoStopEntry[];
-}
-
-/** Gazetteer entry category for place-to-coordinate resolution on `/near`. */
-export type GeoPlaceKind =
-  'zip' | 'fsa' | 'postal' | 'neighborhood' | 'city' | 'landmark';
-
-/** Precompiled place centroid entry (`v1/geo/<region>.places.json`) for browser postal/neighborhood lookup. */
-export interface GeoPlaceEntry {
-  kind: GeoPlaceKind;
-  key: string;
-  label: string;
-  region: RegionId;
-  lat: number;
-  lon: number;
-  aliases?: string[];
-}
-
-/** Regional gazetteer bundle (`v1/geo/<region>.places.json`) for client-side place resolution. */
-export interface GeoRegionPlacesFile extends SpecVersioned {
-  generatedAt: string;
-  region: RegionId;
-  places: GeoPlaceEntry[];
-}
-
-/** Normalized quantized query coordinates and snapped search radius returned by `/api/v1/near`. */
-export interface NearQuery {
-  lat: number;
-  lon: number;
-  radiusM: number;
-}
-
-/** Nearby transit stop record paired with straight-line distance in meters. */
-export interface NearStopResult extends GeoStopEntry {
-  distanceM: number;
-}
-
-/** Response envelope returned by `GET /api/v1/near`. */
-export interface NearApiResponse extends SpecVersioned {
-  generatedAt: string;
-  query: NearQuery;
-  covered: boolean;
-  distanceKind: 'straight-line';
-  barrierCaveat: string;
-  stops: NearStopResult[];
-  outsideRadiusNearest: NearStopResult[];
-}
+export type * from './geo-types.js';
 
 /** Precompiled per-location station directory snapshot (`v1/locations/<locationUuid>.json`). */
 export interface LocationPageSnapshot extends SpecVersioned {

@@ -118,20 +118,16 @@ export function gradeForHEff(
 
 /**
  * Formats a base letter grade for rider display.
- * Returns `'—'` whenever `countRaw <= 0`, appends `'★'` when `is247` holds,
- * and otherwise returns the bare letter.
+ * Returns `'—'` whenever `countRaw <= 0`, and otherwise returns the bare letter.
+ * 24/7 status is carried separately as an `is247` boolean.
  * Must match `format_display_grade` in `crates/waitgrade-core/src/tiers.rs`.
  */
 export function formatDisplayGrade(
   grade: GradeLetter,
-  is247: boolean,
   countRaw: number,
 ): DisplayGrade {
   if (countRaw <= 0) {
     return '—';
-  }
-  if (is247) {
-    return `${grade}★` as DisplayGrade;
   }
   return grade;
 }
@@ -142,18 +138,13 @@ const VALID_DISPLAY_GRADES = new Set<DisplayGrade>([
   'C',
   'D',
   'F',
-  'A★',
-  'B★',
-  'C★',
-  'D★',
-  'F★',
   '—',
 ]);
 
 /**
  * Normalizes untrusted query or display grade strings into a valid {@link DisplayGrade}.
- * Accepts lowercase letters and trailing ASCII `'*'` (converted to `'★'`), and
- * maps empty, `'none'`, `'n/a'`, `'-'`, or unrecognized tokens to `'—'`.
+ * Accepts only `'A'|'B'|'C'|'D'|'F'|'—'` (case-insensitive for `a..f`), mapping empty,
+ * `'none'`, `'n/a'`, `'-'`, star-suffixed tokens, or unrecognized values to `'—'`.
  */
 export function normGrade(g: string | null | undefined): DisplayGrade {
   if (g === null || g === undefined) {
@@ -164,7 +155,7 @@ export function normGrade(g: string | null | undefined): DisplayGrade {
   if (!s || s === '-' || upper === 'NONE' || upper === 'N/A' || s === '—') {
     return '—';
   }
-  const normalized = upper.replace(/\*$/, '★') as DisplayGrade;
+  const normalized = upper as DisplayGrade;
   return VALID_DISPLAY_GRADES.has(normalized) ? normalized : '—';
 }
 
@@ -183,27 +174,26 @@ export function gradeRank(letter: GradeLetter): number {
   return RANK_MAP[letter];
 }
 
-const DISPLAY_GRADE_RANK: Record<string, number> = {
-  'A★': 0,
+const BASE_DISPLAY_GRADE_RANK: Record<string, number> = {
   A: 1,
-  'B★': 2,
   B: 3,
-  'C★': 4,
   C: 5,
-  'D★': 6,
   D: 7,
-  'F★': 8,
   F: 9,
   '—': 10,
 };
 
 /**
- * Returns ascending sort rank for display grades (`'A★' = 0` best through `'F' = 9`
- * and `'—' = 10` worst). Unrecognized tokens rank at `10` (`'—'`).
+ * Returns ascending sort rank for display grades (`A` with `is247` = `0` best through
+ * `F` = `9` and `'—'` = `10` worst). Unrecognized tokens rank at `10` (`'—'`).
  * Must match `display_grade_rank` in `crates/waitgrade-core/src/tiers.rs`.
  */
-export function displayGradeRank(grade: string): number {
-  return DISPLAY_GRADE_RANK[grade] ?? 10;
+export function displayGradeRank(grade: string, is247: boolean): number {
+  const base = BASE_DISPLAY_GRADE_RANK[grade];
+  if (base === undefined || base === 10) {
+    return 10;
+  }
+  return is247 ? base - 1 : base;
 }
 
 /**
@@ -238,9 +228,9 @@ export function formatWeekendGrade(
   sunIs247: boolean,
   wkCountRaw: number,
 ): {displayGrade: DisplayGrade; is247Weekend: boolean} {
-  const is247Weekend = satIs247 && sunIs247;
+  const is247Weekend = wkCountRaw > 0 && satIs247 && sunIs247;
   return {
-    displayGrade: formatDisplayGrade(wkGrade, is247Weekend, wkCountRaw),
+    displayGrade: formatDisplayGrade(wkGrade, wkCountRaw),
     is247Weekend,
   };
 }
@@ -248,7 +238,9 @@ export function formatWeekendGrade(
 /** Minimal weekday/weekend grade fields required to rank service rows by convenience. */
 export interface GradeSortable {
   readonly wdGrade: string;
+  readonly wd247?: boolean;
   readonly weGrade: string;
+  readonly we247?: boolean;
   readonly wdHEff?: number | null;
   readonly weHEff?: number | null;
   readonly wdCount?: number;
@@ -267,8 +259,10 @@ function cmpLex(a: string, b: string): number {
  */
 export function compareGradePairs(a: GradeSortable, b: GradeSortable): number {
   return (
-    displayGradeRank(a.wdGrade) - displayGradeRank(b.wdGrade) ||
-    displayGradeRank(a.weGrade) - displayGradeRank(b.weGrade) ||
+    displayGradeRank(a.wdGrade, Boolean(a.wd247)) -
+      displayGradeRank(b.wdGrade, Boolean(b.wd247)) ||
+    displayGradeRank(a.weGrade, Boolean(a.we247)) -
+      displayGradeRank(b.weGrade, Boolean(b.we247)) ||
     (a.wdHEff ?? Number.POSITIVE_INFINITY) -
       (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
     (a.weHEff ?? Number.POSITIVE_INFINITY) -
@@ -301,21 +295,28 @@ export function pickBestGradeRow<T extends GradeSortable>(
 }
 
 /**
- * Returns `true` when weekday and weekend display grades are identical and represent
- * active service (`!== '—'`), allowing badges to condense into a single `DAILY` cell.
+ * Returns `true` when weekday and weekend display grades and 24/7 flags match and
+ * represent active service (`!== '—'`), allowing badges to condense into a single `DAILY` cell.
  */
-export function shouldCondenseDaily(wdGrade: string, weGrade: string): boolean {
-  return wdGrade === weGrade && wdGrade !== '—';
+export function shouldCondenseDaily(
+  wdGrade: string,
+  weGrade: string,
+  wd247 = false,
+  we247 = false,
+): boolean {
+  return (
+    wdGrade !== '—' && wdGrade === weGrade && Boolean(wd247) === Boolean(we247)
+  );
 }
 
 /**
  * Returns `true` when weekend service drops by at least two base letter grades
- * relative to weekday service (ignoring `'★'` 24/7 markers), or drops from any
- * active weekday grade (`'A'`–`'F'`) to `'—'` (no weekend service).
+ * relative to weekday service, or drops from any active weekday grade (`'A'`–`'F'`)
+ * to `'—'` (no weekend service).
  */
 export function isWeekendCliff(wdGrade: string, weGrade: string): boolean {
-  const wdBase = normGrade(wdGrade).replace('★', '');
-  const weBase = normGrade(weGrade).replace('★', '');
+  const wdBase = normGrade(wdGrade);
+  const weBase = normGrade(weGrade);
   if (wdBase === '—') {
     return false;
   }
@@ -354,8 +355,10 @@ export function computeBestByTier(
       destination: best.destName,
       mode: best.mode,
       wdGrade: best.wdGrade,
+      ...(best.wd247 ? {wd247: true} : {}),
       wdHEff: best.wdHEff,
       weGrade: best.weGrade,
+      ...(best.we247 ? {we247: true} : {}),
       weHEff: best.weHEff,
     };
   }

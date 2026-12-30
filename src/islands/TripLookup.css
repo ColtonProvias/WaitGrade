@@ -246,6 +246,12 @@
   white-space: nowrap;
 }
 
+.watchlist-change-pill {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
 .watchlist-item-badge,
 .watchlist-remove-btn {
   flex-shrink: 0;

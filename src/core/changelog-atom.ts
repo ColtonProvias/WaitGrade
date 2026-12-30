@@ -41,10 +41,12 @@ function formatCorridorEntry(
   updatedIso: string,
   siteOrigin: string,
 ): AtomEntryRecord {
-  const periodLabel = c.period === 'wd' ? 'WD' : 'WE';
+  const periodLabel = c.period === 'wd' ? 'Weekday' : 'Weekend';
+  const beforeLabel = c.before247 ? `${c.before} (24/7)` : c.before;
+  const afterLabel = c.after247 ? `${c.after} (24/7)` : c.after;
   const ops = c.operators.join(' & ');
   const prefix = c.kind === 'grade-up' ? '[↑ Upgrade]' : '[↓ Downgrade]';
-  const title = `${prefix} ${ops} ${c.originName} → ${c.destName}: ${periodLabel} ${c.before} → ${c.after}`;
+  const title = `${prefix} ${ops} ${c.originName} → ${c.destName}: ${periodLabel} ${beforeLabel} → ${afterLabel}`;
   const dateNote =
     c.prevDate && c.nextDate && c.prevDate !== c.nextDate
       ? ` Dates: ${c.prevDate} → ${c.nextDate}.`
@@ -78,8 +80,12 @@ function formatStationEntry(
 ): AtomEntryRecord {
   const services = s.services.join(' & ');
   const prefix = s.kind === 'grade-up' ? '[↑ Upgrade]' : '[↓ Downgrade]';
-  const periodLabel = s.period === 'we' ? 'WE' : 'WD';
-  const detail = `: ${periodLabel} ${s.before ?? '—'} → ${s.after ?? '—'}`;
+  const periodLabel = s.period === 'we' ? 'Weekend' : 'Weekday';
+  const beforeVal = s.before ?? '—';
+  const afterVal = s.after ?? '—';
+  const beforeLabel = s.before247 ? `${beforeVal} (24/7)` : beforeVal;
+  const afterLabel = s.after247 ? `${afterVal} (24/7)` : afterVal;
+  const detail = `: ${periodLabel} ${beforeLabel} → ${afterLabel}`;
   const title = `${prefix} ${services} ${s.name}${detail}`;
   return {
     id: `tag:waitgrade.org,${s.date}:${s.id}`,

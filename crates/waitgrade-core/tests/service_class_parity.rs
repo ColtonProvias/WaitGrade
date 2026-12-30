@@ -242,7 +242,7 @@ fn test_penalties_risk_and_direct_dominance() {
     assert_eq!(missed_connection_risk_tenths(2.0, Some(40.0), false), 75);
     assert_eq!(missed_connection_risk_tenths(0.0, Some(120.0), false), 150);
     assert!(should_suppress_transfers_for_direct_dominance(
-        DisplayGrade::AStar,
+        DisplayGrade::A,
         Some(3.5),
         Some(3.4)
     ));

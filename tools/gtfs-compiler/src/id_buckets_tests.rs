@@ -265,7 +265,9 @@ fn write_meta_and_id_buckets_splits_sidecars_cleanly() {
             aliases: None,
             is_featured,
             wd_grade: None,
+            wd_247: false,
             we_grade: None,
+            we_247: false,
         };
 
     let stations = vec![
@@ -287,7 +289,9 @@ fn write_meta_and_id_buckets_splits_sidecars_cleanly() {
         tier: DistanceTier::Regional,
         region: None,
         wd_grade: DisplayGrade::B,
+        wd_247: false,
         we_grade: DisplayGrade::C,
+        we_247: false,
         operators: vec!["caltrain".to_string()],
         has_tiers: false,
     }];

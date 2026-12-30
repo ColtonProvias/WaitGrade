@@ -5,8 +5,8 @@ import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {canonicalLineHref} from '../core/entity-links.js';
 import {buildAgencyLinesCsv} from '../core/export.js';
 import {triggerFileDownload} from './file-download.js';
-import {rankGradeWithDash} from '../core/scorecard.js';
-import {isWeekendCliff, shouldCondenseDaily} from '../core/tiers.js';
+import {shouldCondenseDaily} from '../core/tiers.js';
+import {buildLineFlags, lineDisplayTitle} from './agency-line-flags.js';
 import type {
   AgencyCoverageSummary,
   AgencyLineSummary,
@@ -106,18 +106,6 @@ function summarizeDistribution(dist: GradeDistribution) {
   };
 }
 
-function lineDisplayTitle(line: AgencyLineSummary): string {
-  const short = line.shortName.trim();
-  const long = line.longName?.trim();
-  if (!long || long.toLowerCase() === short.toLowerCase()) {
-    return short;
-  }
-  if (isBulletShortName(short) || short.length <= 4) {
-    return long;
-  }
-  return `${short} · ${long}`;
-}
-
 function renderLineMark(line: AgencyLineSummary) {
   const bullet = isBulletShortName(line.shortName);
   const cls = bullet ? 'line-bullet' : 'line-pill';
@@ -134,53 +122,6 @@ function renderLineMark(line: AgencyLineSummary) {
       {line.shortName}
     </span>
   );
-}
-
-function buildLineFlags(line: AgencyLineSummary): Array<{
-  tone: 'cliff' | 'spread' | 'partweek';
-  text: string;
-}> {
-  const flags: Array<{
-    tone: 'cliff' | 'spread' | 'partweek';
-    text: string;
-  }> = [];
-
-  if (line.isWeekendCliff) {
-    const hubsCliff = isWeekendCliff(line.hubsWdGrade, line.hubsWeGrade);
-    flags.push({
-      tone: 'cliff',
-      text: hubsCliff
-        ? `Weekend Cliff · ${line.hubsWdGrade}→${line.hubsWeGrade}`
-        : `Weekend Cliff · Floor ${line.floorWdGrade}→${line.floorWeGrade}`,
-    });
-  }
-  if (line.equitySpread >= 2) {
-    const wdGap =
-      rankGradeWithDash(line.hubsWdGrade) -
-      rankGradeWithDash(line.floorWdGrade);
-    const weGap =
-      rankGradeWithDash(line.hubsWeGrade) -
-      rankGradeWithDash(line.floorWeGrade);
-    flags.push({
-      tone: 'spread',
-      text:
-        wdGap >= weGap
-          ? `Equity Spread · ${line.hubsWdGrade}→${line.floorWdGrade}`
-          : `WE Spread · ${line.hubsWeGrade}→${line.floorWeGrade}`,
-    });
-  }
-  if (line.isPartWeek) {
-    flags.push({
-      tone: 'partweek',
-      text:
-        line.hubsWdGrade === '—' && line.hubsWeGrade !== '—'
-          ? 'Weekends only'
-          : line.hubsWeGrade === '—' || line.floorWeGrade === '—'
-            ? 'No WE service'
-            : `Part-week (${line.partWeekStopCount})`,
-    });
-  }
-  return flags;
 }
 
 /**
@@ -246,12 +187,16 @@ export function AgencyReportView({
   const medianHubsBadge = renderGradePairHtml({
     wd: report.medianHubsWdGrade,
     we: report.medianHubsWeGrade,
+    wd247: report.medianHubsWd247,
+    we247: report.medianHubsWe247,
     size: 30,
     condense: false,
   });
   const medianFloorBadge = renderGradePairHtml({
     wd: report.medianFloorWdGrade,
     we: report.medianFloorWeGrade,
+    wd247: report.medianFloorWd247,
+    we247: report.medianFloorWe247,
     size: 30,
     condense: false,
   });
@@ -262,12 +207,12 @@ export function AgencyReportView({
       : `/explore?region=${encodeURIComponent(report.region)}&agency=${encodeURIComponent(report.feedId)}`;
 
   const lineWord = report.lineCount === 1 ? 'line' : 'lines';
-  const attribution = `${report.name} GTFS Static (WD ${report.dates.weekday}, Sat ${report.dates.saturday}, Sun ${report.dates.sunday})`;
+  const attribution = `${report.name} GTFS Static (Weekday ${report.dates.weekday}, Sat ${report.dates.saturday}, Sun ${report.dates.sunday})`;
   const boundarySentence = INTERPRETATION_BOUNDARY_SENTENCE.replace(
     'riders—not',
     'riders, not',
   );
-  const agencyTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${report.name} (${report.agencyName}) spans ${report.lineCount} evaluated ${lineWord} across ${report.stationCount.toLocaleString()} stations: median Major Hubs (75th pct) WD ${report.medianHubsWdGrade}${fmtEffParen(report.medianHubsWdHEff)} / WE ${report.medianHubsWeGrade}${fmtEffParen(report.medianHubsWeHEff)}, median All-Stops Floor (10th pct) WD ${report.medianFloorWdGrade}${fmtEffParen(report.medianFloorWdHEff)} / WE ${report.medianFloorWeGrade}${fmtEffParen(report.medianFloorWeHEff)}, with ${report.weekendCliffCount} of ${report.lineCount} ${lineWord} showing a Weekend Cliff and ${report.equitySpreadCount} showing ≥ 2-grade Hubs-Floor equity spread. ${boundarySentence} Source: ${SITE_ORIGIN}/agency/${report.entityId}`;
+  const agencyTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${report.name} (${report.agencyName}) spans ${report.lineCount} evaluated ${lineWord} across ${report.stationCount.toLocaleString()} stations: median Major Hubs (75th pct) Weekday ${report.medianHubsWdGrade}${fmtEffParen(report.medianHubsWdHEff)} / Weekend ${report.medianHubsWeGrade}${fmtEffParen(report.medianHubsWeHEff)}, median All-Stops Floor (10th pct) Weekday ${report.medianFloorWdGrade}${fmtEffParen(report.medianFloorWdHEff)} / Weekend ${report.medianFloorWeGrade}${fmtEffParen(report.medianFloorWeHEff)}, with ${report.weekendCliffCount} of ${report.lineCount} ${lineWord} showing a Weekend Cliff and ${report.equitySpreadCount} showing ≥ 2-grade Hubs-Floor equity spread. ${boundarySentence} Source: ${SITE_ORIGIN}/agency/${report.entityId}`;
 
   const evaluatedCount = Math.max(
     0,
@@ -347,12 +292,19 @@ export function AgencyReportView({
                     {lines.map((line) => {
                       const title = lineDisplayTitle(line);
                       const lineHref = canonicalLineHref(line.entityId);
-                      const pair = (wd: string, we: string) =>
+                      const pair = (
+                        wd: string,
+                        we: string,
+                        wd247?: boolean,
+                        we247?: boolean,
+                      ) =>
                         renderGradePairHtml({
                           wd,
                           we,
+                          wd247,
+                          we247,
                           size: 24,
-                          condense: shouldCondenseDaily(wd, we),
+                          condense: shouldCondenseDaily(wd, we, wd247, we247),
                           fixedWidth: true,
                         });
                       const flags = buildLineFlags(line);
@@ -384,11 +336,13 @@ export function AgencyReportView({
                                   __html: pair(
                                     line.hubsWdGrade,
                                     line.hubsWeGrade,
+                                    line.hubsWd247,
+                                    line.hubsWe247,
                                   ),
                                 }}
                               />
                               <span class="mono agency-metric-sub">
-                                WD {fmtEff(line.hubsWdHEff)} · WE{' '}
+                                Weekday {fmtEff(line.hubsWdHEff)} · Weekend{' '}
                                 {fmtEff(line.hubsWeHEff)}
                               </span>
                             </div>
@@ -400,13 +354,15 @@ export function AgencyReportView({
                                   __html: pair(
                                     line.floorWdGrade,
                                     line.floorWeGrade,
+                                    line.floorWd247,
+                                    line.floorWe247,
                                   ),
                                 }}
                               />
                               <span class="agency-metric-sub">
                                 {line.floorStopName || 'Regular stops'} (
                                 <span class="mono">
-                                  WD {fmtEff(line.floorWdHEff)}
+                                  Weekday {fmtEff(line.floorWdHEff)}
                                 </span>
                                 )
                               </span>
@@ -439,12 +395,19 @@ export function AgencyReportView({
                 {lines.map((line) => {
                   const title = lineDisplayTitle(line);
                   const lineHref = canonicalLineHref(line.entityId);
-                  const pair = (wd: string, we: string) =>
+                  const pair = (
+                    wd: string,
+                    we: string,
+                    wd247?: boolean,
+                    we247?: boolean,
+                  ) =>
                     renderGradePairHtml({
                       wd,
                       we,
+                      wd247,
+                      we247,
                       size: 20,
-                      condense: shouldCondenseDaily(wd, we),
+                      condense: shouldCondenseDaily(wd, we, wd247, we247),
                       fixedWidth: true,
                     });
                   const flags = buildLineFlags(line);
@@ -467,7 +430,12 @@ export function AgencyReportView({
                           <span class="wg-stat-vf-label">Hubs</span>
                           <span
                             dangerouslySetInnerHTML={{
-                              __html: pair(line.hubsWdGrade, line.hubsWeGrade),
+                              __html: pair(
+                                line.hubsWdGrade,
+                                line.hubsWeGrade,
+                                line.hubsWd247,
+                                line.hubsWe247,
+                              ),
                             }}
                           />
                         </span>
@@ -478,6 +446,8 @@ export function AgencyReportView({
                               __html: pair(
                                 line.floorWdGrade,
                                 line.floorWeGrade,
+                                line.floorWd247,
+                                line.floorWe247,
                               ),
                             }}
                           />
@@ -598,8 +568,8 @@ export function AgencyReportView({
                 </div>
               </div>
               <p class="ag-note">
-                Hubs WD {fmtEffCue(report.medianHubsWdHEff)} vs Floor WD{' '}
-                {fmtEffCue(report.medianFloorWdHEff)}
+                Hubs Weekday {fmtEffCue(report.medianHubsWdHEff)} vs Floor
+                Weekday {fmtEffCue(report.medianFloorWdHEff)}
               </p>
             </div>
 
@@ -609,7 +579,9 @@ export function AgencyReportView({
                 <strong class="mono ag-kpi-num">
                   {report.weekendCliffCount} of {report.lineCount}
                 </strong>
-                <span class="ag-freshness-tag">≥ 2 grade drop or WE —</span>
+                <span class="ag-freshness-tag">
+                  ≥ 2 grade drop or Weekend —
+                </span>
               </div>
               <p class="ag-note">
                 Lines dropping sharply from weekday to weekend service

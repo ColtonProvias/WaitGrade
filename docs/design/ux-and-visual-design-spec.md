@@ -10,8 +10,10 @@
 > 0020](../adr/0020-unified-frequency-metric-and-si-units.md) amends ADR 0014
 > §5–§7: all public surfaces report effective spacing (`H_eff`), `56px`/`44px`
 > `1:1` tiles drop numeric `subCaption` (B2), and units follow SI-safe `min`,
-> `hr`, `m`, and `km`. Wave B2 (`#25`) implements the code migration from legacy
-> tokens and `★` / `WD` / `WE` surfaces below.
+> `hr`, `m`, and `km`. [ADR
+> 0022](../adr/0022-retire-star-notation-from-schemas.md) completes retirement
+> of `★` from schemas, badge query params, and UI helpers in favor of explicit
+> 24/7 booleans and the `1C-Underline` bar.
 
 **Owner:** Cold-Start Rider & Product/UX Review, synthesized against
 WaitGrade PRD v1 and `ColtonProvias/WaitGrade`.
@@ -139,8 +141,10 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 ## 3. Verified Visual Specifications & Mockup Gallery
 
 > **Note:** Sections covering Waves 8–10 and P1 show target layouts alongside
-> shipped foundations. Wave B2 (`#25`) migrates legacy tokens, `★` badges, and
-> `WD`/`WE` site labels to [ADR
+> shipped foundations. [ADR
+> 0022](../adr/0022-retire-star-notation-from-schemas.md) retires `★` from
+> schemas and UI helpers in favor of explicit 24/7 booleans and the
+> `1C-Underline` bar per [ADR
 > 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md).
 
 ### 3.1 `/` Calm Hero & Zero-CLS `WatchlistStrip` (`P0-3`, `P0-4`)
@@ -223,8 +227,8 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 - **Canonical `Weekend Cliff` Predicate (`src/core/tiers.ts` &
   `line_eval.rs`):** Uses **base letter rank** (`wdBase !== '—' && (weBase ===
   '—' || gradeRank(wdBase) - gradeRank(weBase) >= 2)`), eliminating false alarms
-  on legacy `B★ → C` while catching `C → D★`, `C → F`, and `D → —`. (`Weekday —
-  / Weekend F` renders `"Weekends only"`, never `"Weekend Cliff"`.)
+  on `B (24/7) → C` while catching `C → D (24/7)`, `C → F`, and `D → —`.
+  (`Weekday — / Weekend F` renders `"Weekends only"`, never `"Weekend Cliff"`.)
 - **Raw 6-Window Progressive Disclosure:** `<details class="formula-box
   trip-periods-details">` starts collapsed with crisp summary `"All 6
   time-of-day windows"` + `"Show ▸"` (no multi-line wrapping at `320px`) and
@@ -366,7 +370,7 @@ All CSS additions MUST pass WaitGrade's `.stylelintrc.json` and
 
 | Condition | Surface(s) | Exact UX Behavior |
 | :---- | :---- | :---- |
-| **`1C-Underline` (24/7)** | All `1:1` grade tiles, Lifestyle Pill #3 | Bottom accent bar proportional to square tile size (`~10%`, min `2px`) per [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md); pure letter + underline (no numeric `subCaption`) per [ADR 0020](../adr/0020-unified-frequency-metric-and-si-units.md); pair with legend cue (`Underline = 24/7 service`) and `"24/7"` in `aria-label` (retires `★` in Wave B2 `#25`). |
+| **`1C-Underline` (24/7)** | All `1:1` grade tiles, Lifestyle Pill #3 | Bottom accent bar proportional to square tile size (`~10%`, min `2px`) per [ADR 0014](../adr/0014-brand-theme-notation-and-grade-tile-standard.md); pure letter + underline (no numeric `subCaption`) per [ADR 0020](../adr/0020-unified-frequency-metric-and-si-units.md); pair with legend cue (`Underline = 24/7 service`) and `"24/7"` in `aria-label` (replaces `★` per [ADR 0022](../adr/0022-retire-star-notation-from-schemas.md)). |
 | **`—` (Zero Service)** | All tiles, Watchlist, Strip Map | Diagonal hatch + `—`; ranks strictly below `F`. Never condense `WD — / WE —` into `DAILY —`; label `WD — / WE F` `"Weekends only"` (no cliff). |
 | **Unconnected O–D** | `/trip/[o]/[d]` | Keep `noindex`; state cross-metro separation or link origin `/location/*` and `/near`. |
 | **Empty Metro Radius** | `/near` | Distinguish from uncovered cities; offer 1-click `"Expand to 1 mi"` / `"Expand to 2 mi"` + link closest stop outside radius. |

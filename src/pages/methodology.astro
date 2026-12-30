@@ -179,6 +179,8 @@ const {
                 set:html={renderGradePairHtml({
                   wd: tokyoTrip.combined.summary.weekdayGrade,
                   we: tokyoTrip.combined.summary.weekendGrade,
+                  wd247: tokyoTrip.combined.summary.is247Weekday,
+                  we247: tokyoTrip.combined.summary.is247Weekend,
                   size: 24,
                   condense: true,
                 })}
@@ -198,6 +200,8 @@ const {
                     set:html={renderGradePairHtml({
                       wd: tier.summary.weekdayGrade,
                       we: tier.summary.weekendGrade,
+                      wd247: tier.summary.is247Weekday,
+                      we247: tier.summary.is247Weekend,
                       size: 20,
                       condense: true,
                     })}
@@ -341,8 +345,11 @@ const {
           dalySunWMin={sunDaly.wMin}
           dalyWdGrade={dalyTrip.combined.summary.weekdayGrade}
           dalyWeGrade={dalyTrip.combined.summary.weekendGrade}
+          dalyWd247={dalyTrip.combined.summary.is247Weekday}
+          dalyWe247={dalyTrip.combined.summary.is247Weekend}
           mlbrWeHEff={mlbrBway.combined.summary.weekendHEff}
           mlbrWeGrade={mlbrBway.combined.summary.weekendGrade}
+          mlbrWe247={mlbrBway.combined.summary.is247Weekend}
           examples={examples}
           feedCount={feedCount}
         />

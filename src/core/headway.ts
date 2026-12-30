@@ -69,7 +69,7 @@ function normalizeSortedDepartures(
  * Contract:
  * - Deduplicates timestamps modulo `1440` at `1e-6` min precision.
  * - Returns `hEff: null`, `sumSqMin2: null`, `displayGrade: '—'`, and `excisedWindow: null` when empty.
- * - Marks `is247: true` (`'★'`) for `Urban` (max gap `<= 30m`) and `Regional` (max gap `<= 60m`) when `>= 2` trips run.
+ * - Marks `is247: true` for `Urban` (max gap `<= 30 min`) and `Regional` (max gap `<= 60 min`) when `>= 2` trips run.
  * - Produces output bit-for-bit equivalent to `compute_h_eff` in `crates/waitgrade-core/src/headway.rs`.
  */
 export function computeHEff(
@@ -111,7 +111,7 @@ export function computeHEff(
       hEff: roundTo(w, 4),
       sumSqMin2: Math.round(w * w),
       grade,
-      displayGrade: formatDisplayGrade(grade, false, 1),
+      displayGrade: formatDisplayGrade(grade, 1),
       is247: false,
       maxRawGapMin: 1440.0,
       excisedWindow: [
@@ -156,7 +156,7 @@ export function computeHEff(
       hEff: roundTo(hEff, 4),
       sumSqMin2: Math.round(sumSq),
       grade,
-      displayGrade: formatDisplayGrade(grade, is247, n),
+      displayGrade: formatDisplayGrade(grade, n),
       is247,
       maxRawGapMin: roundTo(maxRawGap, 2),
       excisedWindow: [0.0, 0.0],
@@ -245,7 +245,7 @@ export function computeHEff(
     hEff: roundTo(hEff, 4),
     sumSqMin2: Math.round(bestSumSq),
     grade,
-    displayGrade: formatDisplayGrade(grade, is247, n),
+    displayGrade: formatDisplayGrade(grade, n),
     is247,
     maxRawGapMin: roundTo(maxRawGap, 2),
     excisedWindow: [roundTo(bestA, 2), roundTo(mod1440(bestA + m), 2)],
@@ -270,7 +270,7 @@ export const WEEKEND_PERIOD_WINDOWS = {
 
 /**
  * Computes phase-invariant effective headway over a fixed `[startMin, endMin)` window
- * without overnight excision or 24/7 star suffixes.
+ * without overnight excision or 24/7 markers.
  * Returns `{hEff: null, grade: '—', count: 0}` if `endMin <= startMin` or zero departures
  * fall inside `[startMin, endMin)`. `hEff` is rounded to 1 decimal place.
  * Must match `compute_window_h_eff` in `crates/waitgrade-core/src/headway.rs`.
@@ -319,7 +319,7 @@ export function computeWindowHEff(
   const letter = gradeForHEff(rawHEff, tier);
   return {
     hEff,
-    grade: formatDisplayGrade(letter, false, inside.length),
+    grade: formatDisplayGrade(letter, inside.length),
     count: inside.length,
   };
 }

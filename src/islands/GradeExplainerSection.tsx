@@ -3,6 +3,7 @@ import type {
   ExplainDayMode,
   TripGradeExplanation,
 } from '../core/grade-explain.js';
+import {formatGradeText} from '../core/grade-labels.js';
 import {formatCutoff} from '../core/units.js';
 import './GradeExplainerSection.css';
 
@@ -25,10 +26,17 @@ export function GradeExplainerSection({
   explainDay,
   onChangeDay,
 }: GradeExplainerSectionProps) {
-  const baseGrade = explanation.currentGrade.replace('★', '');
-  const isLowGrade = baseGrade === 'D' || baseGrade === 'F';
+  const isLowGrade =
+    explanation.currentGrade === 'D' || explanation.currentGrade === 'F';
   const showNextSteps = explanation.recommendations.length > 0;
   const firstStep = explanation.recommendations[0];
+  const currentLabel = formatGradeText(
+    explanation.currentGrade,
+    explanation.currentIs247,
+  );
+  const nextLabel = explanation.nextGrade
+    ? formatGradeText(explanation.nextGrade, explanation.nextIs247)
+    : null;
 
   return (
     <section class="trip-explain-block" aria-label="Why this grade">
@@ -36,7 +44,7 @@ export function GradeExplainerSection({
         <div class="trip-explain-title-group">
           <h3 class="trip-explain-title">
             Why {explainDay === 'weekday' ? 'Weekday' : 'Weekend'}{' '}
-            {explanation.currentGrade}
+            {currentLabel}
           </h3>
           <SegmentedControl
             ariaLabel="Grade explanation day"
@@ -49,10 +57,13 @@ export function GradeExplainerSection({
           />
         </div>
         <div class="trip-explain-target">
-          {explanation.nextGrade
-            ? explanation.nextTargetMaxHEff !== null
-              ? `Next: ${explanation.nextGrade} (${formatCutoff('≤', explanation.nextTargetMaxHEff)})`
-              : `Next: ${explanation.nextGrade} (24/7)`
+          {explanation.nextGrade && nextLabel
+            ? explanation.nextGrade === explanation.currentGrade &&
+              explanation.nextIs247
+              ? `Next: ${formatGradeText(explanation.nextGrade, true)}`
+              : explanation.nextTargetMaxHEff !== null
+                ? `Next: ${nextLabel} (${formatCutoff('≤', explanation.nextTargetMaxHEff)})`
+                : `Next: ${nextLabel}`
             : 'Top tier'}
         </div>
       </div>
@@ -73,9 +84,7 @@ export function GradeExplainerSection({
         {showNextSteps && (
           <div id="next-grade-steps" class="trip-explain-col">
             <h4 class="trip-explain-subhead">
-              {explanation.nextGrade
-                ? `How to reach ${explanation.nextGrade}`
-                : 'Maintaining top tier'}
+              {nextLabel ? `How to reach ${nextLabel}` : 'Maintaining top tier'}
             </h4>
             <ul class="trip-explain-list">
               {explanation.recommendations.map((rec) => (

@@ -90,8 +90,8 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
   const [widthMode, setWidthMode] = useState<BadgeWidthMode>('fixed');
   const [swatchId, setSwatchId] = useState('light');
 
-  const activeWd = wdBase === '—' ? '—' : wd247 ? `${wdBase}★` : wdBase;
-  const activeWe = weBase === '—' ? '—' : we247 ? `${weBase}★` : weBase;
+  const activeWd247 = wdBase !== '—' && wd247;
+  const activeWe247 = weBase !== '—' && we247;
 
   const microDisabled = lockup === 'bottom' || lockup === 'stack_right';
   const effectiveSize: BadgeSize =
@@ -101,7 +101,11 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
         ? 'standard'
         : size;
 
-  const isCondensed = condense && activeWd === activeWe && activeWd !== '—';
+  const isCondensed =
+    condense &&
+    wdBase === weBase &&
+    wdBase !== '—' &&
+    activeWd247 === activeWe247;
   const widthModeIgnored = lockup === 'stack_right' || !isCondensed;
   const {fixedPx, slimPx} = getWidthPixelHints(lockup, effectiveSize);
   const swatch =
@@ -110,8 +114,10 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
   const svgMarkup = useMemo(
     () =>
       renderBadgeSvg({
-        wd: activeWd,
-        we: activeWe,
+        wd: wdBase,
+        we: weBase,
+        wd247: activeWd247,
+        we247: activeWe247,
         lockup,
         size: effectiveSize,
         surface: swatch.surface,
@@ -120,8 +126,10 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
         uid: 'playground',
       }),
     [
-      activeWd,
-      activeWe,
+      wdBase,
+      weBase,
+      activeWd247,
+      activeWe247,
       lockup,
       effectiveSize,
       swatch.surface,
@@ -345,12 +353,10 @@ export function BadgePlayground(_props: BadgePlaygroundProps) {
       </section>
 
       <BadgeEmbedSnippets
-        activeWd={activeWd}
-        activeWe={activeWe}
         wdBase={wdBase}
         weBase={weBase}
-        wd247={wd247}
-        we247={we247}
+        wd247={activeWd247}
+        we247={activeWe247}
         lockup={lockup}
         effectiveSize={effectiveSize}
         surface={swatch.surface}

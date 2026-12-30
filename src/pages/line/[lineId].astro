@@ -136,7 +136,7 @@ const agencyHref = report
   }
   description={
     report
-      ? `Stop-by-stop WaitGrade strip map for ${lineHeading}: Major Hubs WD ${report.hubsWdGrade}/WE ${report.hubsWeGrade}, All-Stops Floor WD ${report.floorWdGrade}/WE ${report.floorWeGrade}.`
+      ? `Stop-by-stop WaitGrade strip map for ${lineHeading}: Major Hubs Weekday ${report.hubsWdGrade}/Weekend ${report.hubsWeGrade}, All-Stops Floor Weekday ${report.floorWdGrade}/Weekend ${report.floorWeGrade}.`
       : 'Browse line-level transit strip maps and agency service summaries across WaitGrade.'
   }
   activeNav="agencies"
@@ -216,7 +216,7 @@ const agencyHref = report
               </a>{' '}
               · {report.tier} tier (50% route ={' '}
               {report.tierDistanceKm.toFixed(1)} km · {tierThresholdsSummary}) ·
-              WD {report.dates.weekday} · Sat {report.dates.saturday} · Sun{' '}
+              Weekday {report.dates.weekday} · Sat {report.dates.saturday} · Sun{' '}
               {report.dates.sunday}
             </p>
           </header>

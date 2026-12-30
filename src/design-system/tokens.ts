@@ -102,12 +102,12 @@ export const GRADE_META_DARK: Record<
 
 /** Canonical mode-pill background hex colors keyed by {@link ModeCode}. */
 export const MODE_COLORS: Record<ModeCode, string> = {
-  HSR: '#0B0D10',
-  RAIL: '#0B0D10',
+  HSR: '#1F2937',
+  RAIL: '#1F2937',
   METRO: '#005EA5',
-  LRT: '#007A3D',
+  LRT: '#00723A',
   BRT: '#0F766E',
-  BUS: '#475569',
+  BUS: '#4B5563',
   FERRY: '#0369A1',
 };
 
@@ -173,12 +173,12 @@ export function convenienceHeadline(
   wdGrade: DisplayGrade | string,
   weGrade: DisplayGrade | string,
   modes?: readonly string[] | null,
+  wd247 = false,
+  we247 = false,
 ): string {
   const wd = baseGradeKey(wdGrade);
   const we = baseGradeKey(weGrade);
   const nouns = modeNounsForModes(modes ?? ['rail']);
-  const wd247 = String(wdGrade).includes('★');
-  const we247 = String(weGrade).includes('★');
   const all247Suffix =
     wd247 && we247 ? ' (24/7)' : wd247 ? ' (24/7 weekdays)' : '';
 

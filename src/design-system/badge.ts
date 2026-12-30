@@ -31,6 +31,8 @@ export {renderBadgeSvg} from './badge-svg.js';
 export function renderBadgeHtml(opts: BadgeOptions): string {
   const wdG = normGrade(opts.wd);
   const weG = normGrade(opts.we);
+  const wd247 = wdG !== '—' && Boolean(opts.wd247);
+  const we247 = weG !== '—' && Boolean(opts.we247);
   const size = opts.size ?? 'compact';
   const lockup = opts.lockup ?? 'right';
   const surface = opts.surface;
@@ -42,8 +44,8 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   const wdSub = opts.wdSub ?? '';
   const weSub = opts.weSub ?? '';
   const glyphOnDark = !darkSurface;
-  const isCondensed = condense && shouldCondenseDaily(wdG, weG);
-  const a11yAttrs = `role="img" aria-label="${xmlEsc(formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub))}"`;
+  const isCondensed = condense && shouldCondenseDaily(wdG, weG, wd247, we247);
+  const a11yAttrs = `role="img" aria-label="${xmlEsc(formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub, wd247, we247))}"`;
 
   const lockupClass =
     lockup === 'stack_right'
@@ -80,12 +82,18 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
         `<span class="${rootCls}" ${a11yAttrs}>` +
         `<span class="wg-stamp-cell wg-stamp-cell--cond">` +
         `<span class="mono wg-stamp-lbl">${lbl.daily}</span>` +
-        `<span class="wg-stamp-inline">${renderGradeTileHtml(wdG, {size: spec.tile, surface})}${subHtml}</span></span>` +
+        `<span class="wg-stamp-inline">${renderGradeTileHtml(wdG, {size: spec.tile, is247: wd247, surface})}${subHtml}</span></span>` +
         `<span class="wg-stamp-logo">${glyph}</span></span>`
       );
     }
 
-    const row = (text: string, g: string, sub: string, second: boolean) => {
+    const row = (
+      text: string,
+      g: string,
+      is247: boolean,
+      sub: string,
+      second: boolean,
+    ) => {
       const subHtml = sub
         ? `<span class="mono wg-stamp-sub">${xmlEsc(sub)}</span>`
         : '';
@@ -93,12 +101,12 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
       return (
         `<span class="${rowCls}">` +
         `<span class="mono wg-stamp-lbl">${text}</span>` +
-        `${renderGradeTileHtml(g, {size: spec.tile, surface})}${subHtml}</span>`
+        `${renderGradeTileHtml(g, {size: spec.tile, is247, surface})}${subHtml}</span>`
       );
     };
     return (
       `<span class="${rootCls}" ${a11yAttrs}>` +
-      `<span class="${bodyCls}">${row(lbl.wd, wdG, wdSub, false)}${row(lbl.we, weG, weSub, true)}</span>` +
+      `<span class="${bodyCls}">${row(lbl.wd, wdG, wd247, wdSub, false)}${row(lbl.we, weG, we247, weSub, true)}</span>` +
       `<span class="wg-stamp-logo">${glyph}</span></span>`
     );
   }
@@ -109,19 +117,24 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
         ? BOTTOM_SPECS[size]
         : BOTTOM_SPECS.compact;
     const glyph = waitgradeGlyphSvg(spec.gsz, glyphOnDark);
-    const topCell = (text: string, g: string, second: boolean) => {
+    const topCell = (
+      text: string,
+      g: string,
+      is247: boolean,
+      second: boolean,
+    ) => {
       const cellCls = second
         ? 'wg-stamp-cell wg-stamp-cell--div'
         : 'wg-stamp-cell';
       return (
         `<span class="${cellCls}">` +
         `<span class="mono wg-stamp-lbl">${text}</span>` +
-        `${renderGradeTileHtml(g, {size: spec.tile, surface})}</span>`
+        `${renderGradeTileHtml(g, {size: spec.tile, is247, surface})}</span>`
       );
     };
     const topRow = isCondensed
-      ? topCell(lbl.daily, wdG, false)
-      : `${topCell(lbl.wd, wdG, false)}${topCell(lbl.we, weG, true)}`;
+      ? topCell(lbl.daily, wdG, wd247, false)
+      : `${topCell(lbl.wd, wdG, wd247, false)}${topCell(lbl.we, weG, we247, true)}`;
     return (
       `<span class="${rootCls}" ${a11yAttrs}>` +
       `<span class="wg-stamp-top">${topRow}</span>` +
@@ -142,7 +155,7 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
     return (
       `<span class="${rootCls}" ${a11yAttrs}>` +
       `<span class="wg-stamp-cell wg-stamp-cell--cond">` +
-      `<span class="mono wg-stamp-lbl">${lbl.daily}</span>${renderGradeTileHtml(wdG, {size: spec.tile, surface})}</span>` +
+      `<span class="mono wg-stamp-lbl">${lbl.daily}</span>${renderGradeTileHtml(wdG, {size: spec.tile, is247: wd247, surface})}</span>` +
       `${logoCell}</span>`
     );
   }
@@ -150,9 +163,9 @@ export function renderBadgeHtml(opts: BadgeOptions): string {
   return (
     `<span class="${rootCls}" ${a11yAttrs}>` +
     `<span class="wg-stamp-cell">` +
-    `<span class="mono wg-stamp-lbl">${lbl.wd}</span>${renderGradeTileHtml(wdG, {size: spec.tile, surface})}</span>` +
+    `<span class="mono wg-stamp-lbl">${lbl.wd}</span>${renderGradeTileHtml(wdG, {size: spec.tile, is247: wd247, surface})}</span>` +
     `<span class="wg-stamp-cell wg-stamp-cell--div">` +
-    `<span class="mono wg-stamp-lbl">${lbl.we}</span>${renderGradeTileHtml(weG, {size: spec.tile, surface})}</span>` +
+    `<span class="mono wg-stamp-lbl">${lbl.we}</span>${renderGradeTileHtml(weG, {size: spec.tile, is247: we247, surface})}</span>` +
     `${logoCell}</span>`
   );
 }

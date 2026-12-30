@@ -45,8 +45,9 @@ function pickWorsePeak(
   amPeak: TimeWindowMetrics,
   pmPeak: TimeWindowMetrics,
 ): TimeWindowMetrics {
-  const amRank = displayGradeRank(amPeak.grade);
-  const pmRank = displayGradeRank(pmPeak.grade);
+  // Sub-day AM/PM windows never carry 24/7 status.
+  const amRank = displayGradeRank(amPeak.grade, false);
+  const pmRank = displayGradeRank(pmPeak.grade, false);
   if (pmRank > amRank) {
     return pmPeak;
   }
@@ -220,17 +221,13 @@ function deriveWeekendCard(
 } {
   const wdGrade = normGrade(activeTier.summary.weekdayGrade);
   const weGrade = normGrade(activeTier.summary.weekendGrade);
-  const wd247 = Boolean(
-    activeTier.summary.is247Weekday || wdGrade.includes('★'),
-  );
-  const we247 = Boolean(
-    activeTier.summary.is247Weekend || weGrade.includes('★'),
-  );
+  const wd247 = Boolean(activeTier.summary.is247Weekday);
+  const we247 = Boolean(activeTier.summary.is247Weekend);
   const is247 = wd247 || we247;
   const isWeekendsOnly = wdGrade === '—' && weGrade !== '—';
   const weekendCliff = checkWeekendCliff(wdGrade, weGrade);
   const cliffLabel = weekendCliff
-    ? `Weekend Cliff (WD ${wdGrade} → WE ${weGrade})`
+    ? `Weekend Cliff (${wdGrade} → ${weGrade})`
     : null;
 
   const sunSpan = transitFirstLast(activeTier.sunday.departuresMod1440);

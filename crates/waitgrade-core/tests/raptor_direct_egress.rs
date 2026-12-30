@@ -181,7 +181,7 @@ fn direct_trip_preserved_when_intermediate_egress_walk_is_faster() {
 
 #[test]
 fn direct_dominance_suppression_preserves_metadata_with_faster_egress_walk() {
-    // Frequent 4m service O -> H -> D (WD A★) where every departure has a faster
+    // Frequent 4m service O -> H -> D (WD A, 24/7) where every departure has a faster
     // egress walk H -> D. Suppression must keep direct traces so metadata stays populated.
     let trips = make_trips(0, 0, 0, 0.0, 4.0, 360);
     let shard = build_shard(
@@ -209,10 +209,7 @@ fn direct_dominance_suppression_preserves_metadata_with_faster_egress_walk() {
         .unwrap_or_else(|| panic!("expected trip snapshot"));
 
     assert!(snap.transfer_summary.is_none());
-    assert!(matches!(
-        snap.direct_only_summary.weekday_grade,
-        DisplayGrade::A | DisplayGrade::AStar
-    ));
+    assert_eq!(snap.direct_only_summary.weekday_grade, DisplayGrade::A);
     assert!(!snap.operators.is_empty());
     assert!(!snap.modes.is_empty());
     assert!(snap.feed_ids.as_ref().is_some_and(|ids| !ids.is_empty()));

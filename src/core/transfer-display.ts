@@ -19,7 +19,7 @@ export interface TransferLiftCue {
   readonly hubNames: readonly string[];
   /** Direct-only display grade (or `'—'` when no direct service exists). */
   readonly directGrade: DisplayGrade;
-  /** Rider-facing disclosure string (e.g. `"Transfer at SFO · Direct alone: D"` or `"Transfer at SFO · Direct WE: D"`). */
+  /** Rider-facing disclosure string (e.g. `"Transfer at SFO · Direct alone: D"` or `"Transfer at SFO · Direct Weekend: D"`). */
   readonly label: string;
 }
 
@@ -37,7 +37,7 @@ export interface DirectOnlyTransferNote {
 }
 
 function baseLetter(grade: DisplayGrade): GradeLetter | null {
-  const clean = normGrade(grade).replace('★', '');
+  const clean = normGrade(grade);
   if (
     clean === 'A' ||
     clean === 'B' ||
@@ -149,9 +149,9 @@ function formatTransferLiftLabel(
       ? `Transfer at ${hubNames[0]}`
       : `${hubNames.length} transfers (${hubNames.join(', ')})`;
   if (directGrade === '—') {
-    return `${prefix} · ${weekendOnly ? 'No direct WE train' : 'No direct train'}`;
+    return `${prefix} · ${weekendOnly ? 'No direct weekend train' : 'No direct train'}`;
   }
-  return `${prefix} · ${weekendOnly ? `Direct WE: ${directGrade}` : `Direct alone: ${directGrade}`}`;
+  return `${prefix} · ${weekendOnly ? `Direct Weekend: ${directGrade}` : `Direct alone: ${directGrade}`}`;
 }
 
 /**
@@ -170,7 +170,7 @@ export function formatStationRowTransferCue(
   }
   if (row.directWeGrade && row.directWeGrade !== row.weGrade) {
     return {
-      label: `With transfer · WE direct ${row.directWeGrade}`,
+      label: `With transfer · Weekend direct ${row.directWeGrade}`,
       title: `This row's weekend grade includes timed transfers; direct single-seat weekend service alone scores ${row.directWeGrade}.`,
     };
   }
@@ -212,7 +212,7 @@ export function formatDirectOnlyTransferNote(
     sum.directWeekendGrade !== sum.weekendGrade;
   const grade = weekendOnly ? sum.directWeekendGrade : sum.directWeekdayGrade;
   const hEff = weekendOnly ? sum.directWeekendHEff : sum.directWeekdayHEff;
-  const prefix = weekendOnly ? 'WE' : 'WD';
+  const prefix = weekendOnly ? 'Weekend' : 'Weekday';
   return {
     weekendOnly,
     grade,

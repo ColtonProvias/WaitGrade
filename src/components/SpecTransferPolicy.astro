@@ -182,8 +182,8 @@ const texDurCap = renderTex(
         departure <var>a</var> if a later departure <var>b</var> leaves at or
         after <var>a</var> with lower or equal generalized arrival (ties prefer
         direct trains, then earlier physical arrival). When direct-only weekday
-        service already earns <code>WD {directGradesList}</code> and transfers
-        reduce <code>H_eff</code> by less than{' '}
+        service already earns <code>Weekday {directGradesList}</code> and
+        transfers reduce <code>H_eff</code> by less than{' '}
         <code>
           {DIRECT_DOMINANCE_SUPPRESSION.minHEffGainMin.toFixed(1)} min
         </code>{' '}
@@ -206,7 +206,10 @@ const texDurCap = renderTex(
       </p>
       <Fragment set:html={eqHeadway} />
       <p class="spec-copy">
-        <strong>24/7 Flag (★):</strong> Max unexcised raw 24-hour gap{' '}
+        <strong>
+          24/7 Flag (bottom underline on grade tiles, 1C-Underline):
+        </strong>{' '}
+        Max unexcised raw 24-hour gap{' '}
         <code>≤ {ACTIVE_WINDOW_POLICY.starMaxGapUrbanMin} min</code> (Urban) or{' '}
         <code>≤ {ACTIVE_WINDOW_POLICY.starMaxGapRegionalMin} min</code>{' '}
         (Regional).

@@ -22,9 +22,9 @@ OUT_TS = ROOT / "src" / "design-system" / "og-font-data.ts"
 
 BASE_CHARS = (
     "".join(chr(c) for c in range(32, 127))
-    + "—\u2013·→←↑↓★\u00d7°≤≥…éèêëàâîïôùûçÉÈÊËÀÂÎÏÔÙÛÇñáíóú"
+    + "—\u2013·→←↑↓\u00d7°≤≥…éèêëàâîïôùûçÉÈÊËÀÂÎÏÔÙÛÇñáíóú"
 )
-GRADE_HERO_CHARS = "ABCDF★—+-0123456789"
+GRADE_HERO_CHARS = "ABCDF—+-0123456789"
 
 FACES = [
     {"id": "b96", "weight": 700, "size": 96, "chars": GRADE_HERO_CHARS},

@@ -92,6 +92,18 @@
   margin-top: 8px;
 }
 
+.trip-header-date-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.trip-header-date-token {
+  white-space: nowrap;
+}
+
 .trip-answer-card {
   background: var(--bg-card);
   border: 1px solid var(--wg-hairline);

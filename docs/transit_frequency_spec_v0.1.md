@@ -353,11 +353,14 @@ variation of the gaps:
 - **Bunched departures** (e.g., `:00, :05, :10, :15` then a 45-minute wait):
   $H_{\text{eff}}$ increases sharply compared to true 15-minute spacing.
 
-### Step 5.4: The `24/7` Distinction (`★`)
+### Step 5.4: The `24/7` Distinction (`1C-Underline`)
 
 Systems that run true all-night service deserve explicit recognition alongside
-their daytime grade. Award a **`★`** modifier (displayed as e.g. `C★`) when
-**no gap anywhere in the full 24-hour cycle** exceeds:
+their daytime grade. Award an explicit `is247` flag (rendered as a bottom
+underline bar on grade tiles per
+[ADR 0014](./adr/0014-brand-theme-notation-and-grade-tile-standard.md) and
+[ADR 0022](./adr/0022-retire-star-notation-from-schemas.md), or `C (24/7)` in
+plain text) when **no gap anywhere in the full 24-hour cycle** exceeds:
 
 - **30 minutes** for **Urban** corridors
 - **60 minutes** for **Regional** corridors
@@ -387,12 +390,13 @@ pair (e.g., `WD B / WE C`):
 - **`WE` (Weekend Grade):** Defined as the **worse of Saturday and Sunday**
   ($\min_{\text{grade}}(\text{Sat}, \text{Sun})$), so weekend schedules with
   Sunday service cuts cannot hide behind Saturday service.
-- **Condensed `DAILY` Single-Box Option (`WD == WE`):** Whenever `WD` and `WE`
-  earn the exact same letter grade (`A–F`) and both operate, displays may
-  condense the two cells into one framed **`DAILY X`** capsule (`DAILY A`,
-  `DAILY B`, `DAILY C★`, etc.) so commuters don't have to scan duplicate
-  cells—while preserving explicit `DAILY` framing so it is never confused with a
-  transit line letter.
+- **Condensed `DAILY` Single-Box Option (`WD == WE` and matching 24/7):**
+  Whenever `WD` and `WE` earn the exact same letter grade (`A–F`), share the
+  same 24/7 flag, and both operate, displays may condense the two cells into one
+  framed **`DAILY X`** capsule (`DAILY A`, `DAILY B`, `DAILY C` with 24/7
+  underline, etc.) so commuters don't have to scan duplicate cells—while
+  preserving explicit `DAILY` framing so it is never confused with a transit
+  line letter.
 - **`—` (No Service Token):** Whenever a service has zero trips on `WD` or `WE`
   (`n = 0`), display a diagonally hatched neutral **`—`** cell (`WD — | WE F`
   for Caltrain **Broadway**, or `WD F | WE —` for **College Park**, **Caltrain
@@ -480,8 +484,8 @@ protective keylines.
   `(A)`/`(F)`, JR `[A]`), route bullets sit strictly on the left while framed
   **`[ DAILY X | [W] ]`** and **`[ WD X | WE Y | [W] ]`** lockups align on the
   right under `WAIT GRADE`. Prefixed `DAILY` / `WD` / `WE` labels plus the
-  square WaitGrade emblem ensure even single-box `DAILY B` or `DAILY C★` badges
-  are never read as a route letter.
+  square WaitGrade emblem ensure even single-box `DAILY B` or `DAILY C` (with
+  24/7 underline) badges are never read as a route letter.
 - **Mode & Transfer Iconography:** Standardized pure-vector 1-color
   pictograms cover **`Rail`**, **`HSR`**, **`Metro`**, **`Light Rail`**,
   **`BRT`**, **`Bus`**, and **`Ferry`** inside mode pills (`HSR`, `RAIL`,
@@ -512,7 +516,7 @@ protective keylines.
 - **Standard Poster Rider Key Footer:** Every physical station poster
   closes with a plain-language key band showing all six mini chips (`A Great`,
   `B Good`, `C Solid`, `D Inconvenient`, `F Poor`, `— No service`),
-  `WD = Weekday · WE = Weekend · DAILY = Same both · ★ = 24/7`,
+  `WD = Weekday · WE = Weekend · DAILY = Same both · Underline = 24/7`,
   `WAITGRADE.ORG`, and: *"Grades reflect effective spacing across the day,
   adjusted for trip distance—longer trips allow slightly longer spacing.
   Effective spacing equals how often vehicles run when evenly spaced; uneven
@@ -579,7 +583,7 @@ urban bus benchmarks where open GTFS is unavailable):
 | **BART** *(Embarcadero → Daly City)* | **Live GTFS** | 12.7 km *(Urban)* | 251 WD / 171 Sun trains (4-line trunk) | **5.2 min / 9.1 min** | **B / C** |
 | **High-Frequency BRT / Trunk Bus** | Curated Est. | ~10 km *(Urban)* | 6–7 min steady across 18 hr day | ~6.8 min / ~8.5 min | **B / C** |
 | **BART** *(Embarcadero → 12th St Oakland)* | **Live GTFS** | 12.0 km *(Urban)* | 156 WD / 107 Sat / 95 Sun (8 AM Sun start) | **8.4 min / 16.0 min** | **C / F** |
-| **NYC Subway** *(single trunk line, e.g., E/R)* | Curated Est. | ~12 km *(Urban)* | 6–10 min day, 20 min owl (24/7) | ~9.5 min / ~12 min | **C★ / D★** |
+| **NYC Subway** *(single trunk line, e.g., E/R)* | Curated Est. | ~12 km *(Urban)* | 6–10 min day, 20 min owl (24/7) | ~9.5 min / ~12 min | **C / D** *(24/7 underline)* |
 | **Typical US "Frequent" Bus** *(15 min day / 30 min eve)* | Curated Est. | ~8 km *(Urban)* | 15 min (6 AM–7 PM), 30 min (7 PM–12 AM) | ~19 min / ~24 min | **F / F** |
 | **Paris RER A** *(La Défense → Noisy-le-Grand)* | Curated Est. | ~25 km *(Regional)* | 2–5 min daytime, 10–15 min late evening | ~5 min / ~7 min | **A / A** |
 | **BART** *(Richmond → Embarcadero)* | **Live GTFS** | 31.7 km *(Regional)* | MacArthur timed xfer (`Direct: 42.6 min F`) | **12.1 min / 14.6 min** | **B / B** *(Dir: **F**)* |

@@ -279,7 +279,7 @@ fn assemble_evaluates_cross_feed_multihop_with_more_than_four_direct_c_trips() {
     assert_eq!(ft["destCode"], "DEST");
     let wd_grade = ft["wdGrade"].as_str().unwrap();
     assert!(
-        wd_grade == "A" || wd_grade == "A★" || wd_grade == "B" || wd_grade == "B★",
+        wd_grade == "A" || wd_grade == "B",
         "expected cross-feed multi-hop to improve ORIG->DEST above direct WD C (24 departures); got {wd_grade} ({ft})"
     );
     let ops: Vec<&str> = ft["operators"]

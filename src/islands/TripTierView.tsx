@@ -5,10 +5,10 @@ import {
 } from '../core/civic.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {type ExplainDayMode, explainTripGrade} from '../core/grade-explain.js';
+import {formatGradeText} from '../core/grade-labels.js';
 import {
   computeWeekendPeriods,
   summarizePeriodTiming,
-  WEEKDAY_PERIOD_WINDOWS,
   WEEKEND_PERIOD_WINDOWS,
 } from '../core/headway.js';
 import {deriveLifestyleReadout} from '../core/lifestyle.js';
@@ -16,7 +16,6 @@ import {TIER_THRESHOLDS, pickWorseDay} from '../core/tiers.js';
 import {getTransferLiftCue} from '../core/transfer-display.js';
 import type {
   FeedMetaEntry,
-  GradeLetter,
   RecentChangedBadge,
   ServiceTierEvaluation,
   TripSnapshot,
@@ -49,7 +48,13 @@ import {GradeExplainerSection} from './GradeExplainerSection.tsx';
 import {JourneyBreakdown} from './JourneyBreakdown.tsx';
 import {QuickActionsBar} from './QuickActionsBar.tsx';
 import {ShareEmbedDrawer} from './ShareEmbedDrawer.tsx';
-import {formatRideSpan, formatTierTagline} from './trip-tier-format.js';
+import {
+  buildWeekdayPeriodCards,
+  formatRideSpan,
+  formatTierTagline,
+  gradeAttr,
+  toBaseGrade,
+} from './trip-tier-format.js';
 import {
   TripLookup,
   type LookupStationOption,
@@ -204,27 +209,15 @@ export function TripTierView({
     (sum.directWeekdayGrade !== sum.weekdayGrade ||
       sum.directWeekendGrade !== sum.weekendGrade);
 
-  const toBaseGrade = (g: string): GradeLetter | null => {
-    const clean = g.replace('★', '');
-    if (
-      clean === 'A' ||
-      clean === 'B' ||
-      clean === 'C' ||
-      clean === 'D' ||
-      clean === 'F'
-    ) {
-      return clean;
-    }
-    return null;
-  };
-
   const wdHeroTileHtml = renderGradeTileHtml(sum.weekdayGrade, {
     size: 56,
-    ariaLabel: `Weekday WaitGrade ${sum.weekdayGrade}`,
+    is247: sum.is247Weekday,
+    ariaLabel: `Weekday WaitGrade ${formatGradeText(sum.weekdayGrade, sum.is247Weekday)}`,
   });
   const weHeroTileHtml = renderGradeTileHtml(sum.weekendGrade, {
     size: 56,
-    ariaLabel: `Weekend WaitGrade ${sum.weekendGrade}`,
+    is247: sum.is247Weekend,
+    ariaLabel: `Weekend WaitGrade ${formatGradeText(sum.weekendGrade, sum.is247Weekend)}`,
   });
   const headwayScaleHtml = renderHeadwayScaleHtml({
     tier: trip.tier,
@@ -235,40 +228,9 @@ export function TripTierView({
   });
 
   const allTierCards = [trip.combined, ...trip.tiers];
-  const gradeAttr = (g: string): string => {
-    const clean = g.replace('★', '');
-    return clean === '—' || !clean ? 'none' : clean.toLowerCase();
-  };
 
   const weekdayPeriods = activeTier.weekdayPeriods;
-  const periodCards = weekdayPeriods
-    ? [
-        {
-          label: 'AM Peak',
-          window: '07:00–09:00',
-          bounds: WEEKDAY_PERIOD_WINDOWS.amPeak,
-          m: weekdayPeriods.amPeak,
-        },
-        {
-          label: 'Midday',
-          window: '10:00–15:00',
-          bounds: WEEKDAY_PERIOD_WINDOWS.midday,
-          m: weekdayPeriods.midday,
-        },
-        {
-          label: 'PM Peak',
-          window: '16:30–18:30',
-          bounds: WEEKDAY_PERIOD_WINDOWS.pmPeak,
-          m: weekdayPeriods.pmPeak,
-        },
-        {
-          label: 'Evening',
-          window: '19:00–23:00',
-          bounds: WEEKDAY_PERIOD_WINDOWS.evening,
-          m: weekdayPeriods.evening ?? {hEff: null, grade: '—', count: 0},
-        },
-      ]
-    : null;
+  const periodCards = buildWeekdayPeriodCards(weekdayPeriods);
 
   const weekendPeriods = useMemo(
     () => ({
@@ -315,7 +277,7 @@ export function TripTierView({
   const wdSpacingFull = formatEffectiveSpacing(sum.weekdayHEff, 'full');
   const satSpacingShort = formatEffectiveSpacing(satDay.hEff, 'short');
   const sunSpacingShort = formatEffectiveSpacing(sunDay.hEff, 'short');
-  const testimonyCitation = `Per WaitGrade Spec v${SPEC_VERSION} (${isCurated ? 'Curated Timetable Estimate' : `GTFS Snapshots: WD ${trip.dates.weekday}, Sat ${trip.dates.saturday}, Sun ${trip.dates.sunday}`}), ${trip.originName} → ${trip.destName} (${trip.tier} tier, ${formatDistanceKm(trip.distanceKm)}${activeTier.slug !== 'combined' ? `, ${activeTier.name}` : ''}) rates Weekday ${sum.weekdayGrade} (${wdSpacingFull ?? 'no service'}), Saturday ${satDay.displayGrade} (${satSpacingShort ?? 'none'}), Sunday ${sunDay.displayGrade} (${sunSpacingShort ?? 'none'}). Scheduled service only (excludes real-time disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${effectivePageUrl}`;
+  const testimonyCitation = `Per WaitGrade Spec v${SPEC_VERSION} (${isCurated ? 'Curated Timetable Estimate' : `GTFS Snapshots: Weekday ${trip.dates.weekday}, Sat ${trip.dates.saturday}, Sun ${trip.dates.sunday}`}), ${trip.originName} → ${trip.destName} (${trip.tier} tier, ${formatDistanceKm(trip.distanceKm)}${activeTier.slug !== 'combined' ? `, ${activeTier.name}` : ''}) rates Weekday ${sum.weekdayGrade} (${wdSpacingFull ?? 'no service'}), Saturday ${satDay.displayGrade} (${satSpacingShort ?? 'none'}), Sunday ${sunDay.displayGrade} (${sunSpacingShort ?? 'none'}). Scheduled service only (excludes real-time disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${effectivePageUrl}`;
 
   const civicLinks = useMemo(
     () => extractCivicLinksFromFeedMeta(trip.feedIds, feedMeta, trip.operators),
@@ -420,7 +382,7 @@ export function TripTierView({
           <span class="mono">
             {isCurated
               ? 'Curated Timetable Estimate'
-              : `GTFS Snapshots: WD ${trip.dates.weekday} · Sat ${trip.dates.saturday} · Sun ${trip.dates.sunday}`}
+              : `GTFS Snapshots: Weekday ${trip.dates.weekday} · Sat ${trip.dates.saturday} · Sun ${trip.dates.sunday}`}
           </span>
         </div>
 
@@ -513,10 +475,20 @@ export function TripTierView({
                   : 'Published schedule'}
               </span>
               {!isCurated && trip.dates?.weekday ? (
-                <span class="mono">
-                  WD {trip.dates.weekday}
-                  {trip.dates.saturday ? ` · Sat ${trip.dates.saturday}` : ''}
-                  {trip.dates.sunday ? ` · Sun ${trip.dates.sunday}` : ''}
+                <span class="mono trip-header-date-list">
+                  <span class="trip-header-date-token">
+                    Weekday {trip.dates.weekday}
+                  </span>
+                  {trip.dates.saturday && (
+                    <span class="trip-header-date-token">
+                      {`· Sat ${trip.dates.saturday}`}
+                    </span>
+                  )}
+                  {trip.dates.sunday && (
+                    <span class="trip-header-date-token">
+                      {`· Sun ${trip.dates.sunday}`}
+                    </span>
+                  )}
                 </span>
               ) : (
                 isCurated && <span>Estimated regular timetable</span>
@@ -580,6 +552,8 @@ export function TripTierView({
               sum.weekdayGrade,
               sum.weekendGrade,
               trip.modes,
+              sum.is247Weekday,
+              sum.is247Weekend,
             )}
           </h2>
 
@@ -602,6 +576,8 @@ export function TripTierView({
                   const tierChip = renderGradePairHtml({
                     wd: tier.summary.weekdayGrade,
                     we: tier.summary.weekendGrade,
+                    wd247: tier.summary.is247Weekday,
+                    we247: tier.summary.is247Weekend,
                     size: 20,
                     condense: tier.summary.condenseDaily,
                   });
@@ -635,7 +611,10 @@ export function TripTierView({
                 <span
                   class="trip-day-badge-tile"
                   dangerouslySetInnerHTML={{
-                    __html: renderGradeTileHtml(sum.weekdayGrade, {size: 30}),
+                    __html: renderGradeTileHtml(sum.weekdayGrade, {
+                      size: 30,
+                      is247: sum.is247Weekday,
+                    }),
                   }}
                 />
               </div>
@@ -683,7 +662,10 @@ export function TripTierView({
                 <span
                   class="trip-day-badge-tile"
                   dangerouslySetInnerHTML={{
-                    __html: renderGradeTileHtml(sum.weekendGrade, {size: 30}),
+                    __html: renderGradeTileHtml(sum.weekendGrade, {
+                      size: 30,
+                      is247: sum.is247Weekend,
+                    }),
                   }}
                 />
               </div>
@@ -751,7 +733,11 @@ export function TripTierView({
                     <span
                       class="trip-lifestyle-badge-tile"
                       dangerouslySetInnerHTML={{
-                        __html: renderGradeTileHtml(card.grade, {size: 24}),
+                        __html: renderGradeTileHtml(card.grade, {
+                          size: 24,
+                          is247:
+                            card.id === 'weekend' && Boolean(sum.is247Weekend),
+                        }),
                       }}
                     />
                   </div>
@@ -1021,6 +1007,8 @@ export function TripTierView({
           jsonApiPath={`/api/v1/trip/${trip.originSlug}/${trip.destSlug}${activeTier.slug !== 'combined' ? `?service=${activeTier.slug}` : ''}`}
           wdGrade={sum.weekdayGrade}
           weGrade={sum.weekendGrade}
+          wd247={sum.is247Weekday}
+          we247={sum.is247Weekend}
           wdSub={
             sum.weekdayHEff !== null
               ? formatMinutes(sum.weekdayHEff)

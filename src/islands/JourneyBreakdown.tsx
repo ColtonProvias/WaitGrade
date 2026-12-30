@@ -229,8 +229,15 @@ export function JourneyBreakdown({
                 ? renderGradePairHtml({
                     wd: leg.wdGrade,
                     we: weGrade,
+                    wd247: leg.wd247,
+                    we247: leg.we247,
                     size: 24,
-                    condense: shouldCondenseDaily(leg.wdGrade, weGrade),
+                    condense: shouldCondenseDaily(
+                      leg.wdGrade,
+                      weGrade,
+                      leg.wd247,
+                      leg.we247,
+                    ),
                   })
                 : '';
               const canLinkLeg = Boolean(

@@ -62,18 +62,18 @@ fn resolve_fixture(filename: &str) -> PathBuf {
     if let Ok(srcdir) = env::var("TEST_SRCDIR") {
         let p = Path::new(&srcdir)
             .join("_main")
-            .join("tests")
+            .join("testing")
             .join("fixtures")
             .join(filename);
         if p.exists() {
             return p;
         }
     }
-    let rel = PathBuf::from("tests").join("fixtures").join(filename);
+    let rel = PathBuf::from("testing").join("fixtures").join(filename);
     if rel.exists() {
         return rel;
     }
-    repo_root().join("tests").join("fixtures").join(filename)
+    repo_root().join("testing").join("fixtures").join(filename)
 }
 
 #[derive(Deserialize)]
@@ -192,7 +192,7 @@ fn unit_v02_hub_penalty_periods_and_generalized_pareto() {
     assert_eq!(hub_transfer_penalty_min(8), 9);
     assert_eq!(hub_transfer_penalty_min(15), 9);
 
-    // 2) Phase-invariant daytime & evening period breakdowns (AM Peak, Midday, PM Peak, Evening, no ★)
+    // 2) Phase-invariant daytime & evening period breakdowns (AM Peak, Midday, PM Peak, Evening, no 24/7 qualifier)
     for phase in [0.0, 3.0, 7.0] {
         let deps_247: Vec<f64> = (0..144).map(|k| k as f64 * 10.0 + phase).collect();
         let periods = compute_weekday_periods(&deps_247, DistanceTier::Urban);
@@ -1450,7 +1450,7 @@ fn wave1_is_247_weekend_requires_both_days_and_micro_quant_epsilon() {
     let sat_m = compute_h_eff(&sat_deps, 20.0, DistanceTier::Regional);
     let sun_m = compute_h_eff(&sun_deps, 20.0, DistanceTier::Regional);
     assert!(sat_m.is_247);
-    assert!(sat_m.display_grade.as_str().contains('★'));
+    assert!(!sat_m.display_grade.as_str().contains('\u{2605}'));
     assert!(!sun_m.is_247);
 
     let wd_e = waitgrade_core::types::OdDayEvaluation::from_headway(
@@ -1482,15 +1482,11 @@ fn wave1_is_247_weekend_requires_both_days_and_micro_quant_epsilon() {
     );
     let summary = build_od_summary(&wd_e, &sat_e, &sun_e, None, None, None);
     assert!(!summary.is_247_weekend);
-    assert!(
-        !summary.weekend_grade.as_str().contains('★'),
-        "must not award weekend ★ when Sunday lacks 24/7 service: {:?}",
-        summary.weekend_grade
-    );
+    assert!(!summary.weekend_grade.as_str().contains('\u{2605}'));
 
     let both_247 = build_od_summary(&wd_e, &sat_e, &sat_e, None, None, None);
     assert!(both_247.is_247_weekend);
-    assert!(both_247.weekend_grade.as_str().contains('★'));
+    assert!(!both_247.weekend_grade.as_str().contains('\u{2605}'));
 
     // Repeating thirds would hit 5e-7 micro-quantization rounding against 1e-7 window boundaries
     let deps_rep = vec![100.0 / 3.0, 220.0 / 3.0, 700.0 / 3.0, 2200.0 / 3.0];
@@ -2005,24 +2001,36 @@ fn report_cards_synthetic_level3_and_cliff_invariants() {
 
     // Hubs >= Floor invariant (including — < F) on both line and agency medians
     assert!(
-        display_grade_rank(line.hubs_wd_grade) <= display_grade_rank(line.floor_wd_grade),
+        display_grade_rank(line.hubs_wd_grade, line.hubs_wd_247)
+            <= display_grade_rank(line.floor_wd_grade, line.floor_wd_247),
         "hubs_wd {:?} must be >= floor_wd {:?}",
         line.hubs_wd_grade,
         line.floor_wd_grade
     );
     assert!(
-        display_grade_rank(line.hubs_we_grade) <= display_grade_rank(line.floor_we_grade),
+        display_grade_rank(line.hubs_we_grade, line.hubs_we_247)
+            <= display_grade_rank(line.floor_we_grade, line.floor_we_247),
         "hubs_we {:?} must be >= floor_we {:?}",
         line.hubs_we_grade,
         line.floor_we_grade
     );
     assert!(
-        display_grade_rank(bundle.agency.median_hubs_wd_grade)
-            <= display_grade_rank(bundle.agency.median_floor_wd_grade)
+        display_grade_rank(
+            bundle.agency.median_hubs_wd_grade,
+            bundle.agency.median_hubs_wd_247
+        ) <= display_grade_rank(
+            bundle.agency.median_floor_wd_grade,
+            bundle.agency.median_floor_wd_247
+        )
     );
     assert!(
-        display_grade_rank(bundle.agency.median_hubs_we_grade)
-            <= display_grade_rank(bundle.agency.median_floor_we_grade)
+        display_grade_rank(
+            bundle.agency.median_hubs_we_grade,
+            bundle.agency.median_hubs_we_247
+        ) <= display_grade_rank(
+            bundle.agency.median_floor_we_grade,
+            bundle.agency.median_floor_we_247
+        )
     );
     assert!(line.is_weekend_cliff);
     assert_eq!(bundle.agency.weekend_cliff_count, 1);

@@ -59,7 +59,8 @@ asset-first Cloudflare Workers deployment:
    [ADR 0020](./adr/0020-unified-frequency-metric-and-si-units.md)):
    - Direct & generalized Pareto overtake filtering
    - Multi-hop cross-agency UTC Range-RAPTOR with hub-size & walk penalties
-   - 18h-minus-ride quiet-window excision, squared-gap `H_eff`, `24/7` `★`,
+   - 18h-minus-ride quiet-window excision, squared-gap `H_eff`, `24/7`
+     `1C-Underline` flag ([ADR 0022](./adr/0022-retire-star-notation-from-schemas.md)),
      and time-of-day weekday (`AM Peak`, `Midday`, `PM Peak`, `Evening`) and
      weekend (`Daytime`, `Evening`) breakdowns
    - Byte-budgeted LRU caches in `crates/waitgrade-wasm/src/shard_cache.rs`

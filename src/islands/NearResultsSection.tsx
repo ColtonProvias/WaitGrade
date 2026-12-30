@@ -202,8 +202,8 @@ export function NearResultsSection({
                   {closestStop && (
                     <>
                       {' · Closest: '}
-                      <strong>{closestStop.name}</strong> (WD{' '}
-                      {closestStop.wdGrade ?? '—'} / WE{' '}
+                      <strong>{closestStop.name}</strong> (Weekday{' '}
+                      {closestStop.wdGrade ?? '—'} / Weekend{' '}
                       {closestStop.weGrade ?? '—'},{' '}
                       {formatMilesValue(closestStop.distanceM, radiusM)})
                     </>

@@ -4,8 +4,9 @@
     "cloudflare.config.ts",
     "scripts/generate-og-assets.ts",
     "scripts/sync-region-meta.ts",
-    "tests/visual/harness/main.tsx"
+    "testing/visual-harness/main.tsx"
   ],
+  "ignore": ["testing/visual-harness/harness.css"],
   "ignoreExportsUsedInFile": true,
   "ignoreBinaries": ["cue", "ruff"],
   "ignoreDependencies": ["axe-core", "wrangler"],

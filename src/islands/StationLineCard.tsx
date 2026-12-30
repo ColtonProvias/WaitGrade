@@ -251,8 +251,15 @@ export function StationLineCard({
                     __html: renderGradePairHtml({
                       wd: row.wdGrade,
                       we: row.weGrade,
+                      wd247: row.wd247,
+                      we247: row.we247,
                       size: 20,
-                      condense: shouldCondenseDaily(row.wdGrade, row.weGrade),
+                      condense: shouldCondenseDaily(
+                        row.wdGrade,
+                        row.weGrade,
+                        row.wd247,
+                        row.we247,
+                      ),
                       fixedWidth: true,
                     }),
                   }}
@@ -301,8 +308,15 @@ export function StationLineCard({
               __html: renderGradePairHtml({
                 wd: bestRow.wdGrade,
                 we: bestRow.weGrade,
+                wd247: bestRow.wd247,
+                we247: bestRow.we247,
                 size: 24,
-                condense: shouldCondenseDaily(bestRow.wdGrade, bestRow.weGrade),
+                condense: shouldCondenseDaily(
+                  bestRow.wdGrade,
+                  bestRow.weGrade,
+                  bestRow.wd247,
+                  bestRow.we247,
+                ),
                 fixedWidth: true,
               }),
             }}

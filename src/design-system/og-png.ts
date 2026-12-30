@@ -42,11 +42,12 @@ function drawTripGradeSummary(
   label: string,
   grade: string,
   hEff: number | null,
+  is247 = false,
 ): void {
   const sq = 96;
   canvas.fillRect(x, y, w, sq + 20, CARD_BG);
   canvas.strokeRect(x, y, w, sq + 20, 1, HAIRLINE);
-  drawSquareGradeTile(canvas, x + 10, y + 10, sq, grade, 'b96');
+  drawSquareGradeTile(canvas, x + 10, y + 10, sq, grade, 'b96', is247);
   const infoX = x + sq + 26;
   const maxTextW = w - (infoX - x) - 14;
   const line1 = formatEffectiveSpacing(hEff, 'short') ?? 'None scheduled';
@@ -73,7 +74,7 @@ function drawTripGradeSummary(
 
 /**
  * Renders the canonical `1200×630` site-wide default OpenGraph PNG card showcasing WaitGrade's
- * Civic Slate identity, `1:1` square grade tiles with `1C-Underline` (zero `★`), and scope.
+ * Civic Slate identity, `1:1` square grade tiles with `1C-Underline`, and scope.
  */
 export function renderDefaultOgPng(): Uint8Array {
   const canvas = new OgCanvas(CANVAS_BG);
@@ -99,15 +100,22 @@ export function renderDefaultOgPng(): Uint8Array {
     SLATE_INK,
   );
 
-  const tiles = ['A★', 'B', 'C', 'D', 'F', '—'] as const;
+  const tiles = [
+    ['A', true],
+    ['B', false],
+    ['C', false],
+    ['D', false],
+    ['F', false],
+    ['—', false],
+  ] as const;
   const sq = 136;
   const gap = 54;
   const startX = 56;
   const tileY = 304;
   for (let i = 0; i < tiles.length; i++) {
-    const g = tiles[i];
+    const [g, is247] = tiles[i];
     const tx = startX + i * (sq + gap);
-    drawSquareGradeTile(canvas, tx, tileY, sq, g, 'b96');
+    drawSquareGradeTile(canvas, tx, tileY, sq, g, 'b96', is247);
     const sub = GRADE_META[baseGradeKey(g)].feel;
     canvas.drawText(sub, tx + sq / 2, tileY + sq + 32, 'b18', INK, 'center');
   }
@@ -197,6 +205,7 @@ export function renderTripOgPng(
     wdLabel,
     sum.weekdayGrade,
     sum.weekdayHEff,
+    Boolean(sum.is247Weekday),
   );
   drawTripGradeSummary(
     canvas,
@@ -206,6 +215,7 @@ export function renderTripOgPng(
     weLabel,
     sum.weekendGrade,
     sum.weekendHEff,
+    Boolean(sum.is247Weekend),
   );
 
   // Dual labeled Weekday / Weekend real departure-tick bars (29/25/20/13/7px heights)
@@ -233,8 +243,7 @@ export function renderTripOgPng(
     trip.tier,
   );
 
-  const has247 =
-    sum.weekdayGrade.includes('★') || sum.weekendGrade.includes('★');
+  const has247 = Boolean(sum.is247Weekday || sum.is247Weekend);
   if (has247) {
     canvas.drawText('Underline = 24/7 service', 56, 514, 'b18', SLATE_INK);
   }
@@ -313,7 +322,7 @@ export function renderStationOgPng(station: StationHubSnapshot): Uint8Array {
     if (isWkndOnly) {
       hasWeekendsOnly = true;
     }
-    if (winner.wdGrade.includes('★') || winner.weGrade.includes('★')) {
+    if (winner.wd247 || winner.we247) {
       has247 = true;
     }
     const routeLabel = `${tier.toUpperCase()} · ${winner.route}${isWkndOnly ? ' *' : ''}`;
@@ -324,8 +333,24 @@ export function renderStationOgPng(station: StationHubSnapshot): Uint8Array {
       'b26',
       INK,
     );
-    drawSquareGradeTile(canvas, wdColX, rowY, 44, winner.wdGrade, 'b26');
-    drawSquareGradeTile(canvas, weColX, rowY, 44, winner.weGrade, 'b26');
+    drawSquareGradeTile(
+      canvas,
+      wdColX,
+      rowY,
+      44,
+      winner.wdGrade,
+      'b26',
+      Boolean(winner.wd247),
+    );
+    drawSquareGradeTile(
+      canvas,
+      weColX,
+      rowY,
+      44,
+      winner.weGrade,
+      'b26',
+      Boolean(winner.we247),
+    );
     rowY += 56;
     canvas.fillRect(56, rowY - 6, OG_IMAGE_WIDTH - 112, 1, HAIRLINE);
   }

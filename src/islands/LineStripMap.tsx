@@ -17,9 +17,10 @@ import type {
   LineReportSnapshot,
   LineStopGradeRow,
 } from '../core/types.js';
-import {formatEffectiveSpacing, formatMinutes} from '../core/units.js';
+import {formatMinutes} from '../core/units.js';
 import {renderGradePairHtml} from '../design-system/grade-tile.js';
 import {isBulletShortName} from '../design-system/service-lines.js';
+import {fmtDayEffCue, fmtEffParen, fmtEffUnit} from './line-strip-copy.js';
 import {ShareEmbedDrawer} from './ShareEmbedDrawer.tsx';
 
 /** Props for rendering a branded line bullet or pill badge inside Astro routes. */
@@ -69,26 +70,6 @@ export interface LineStripMapProps {
 interface RenderedStopItem {
   readonly stop: LineStopGradeRow;
   readonly skipBefore: number;
-}
-
-function fmtEffUnit(h: number | null) {
-  return h !== null && Number.isFinite(h)
-    ? formatMinutes(h, {approx: true})
-    : '—';
-}
-function fmtEffParen(h: number | null) {
-  return h !== null && Number.isFinite(h)
-    ? ` (${formatMinutes(h, {approx: true})})`
-    : '';
-}
-
-function fmtDayEffCue(
-  prefix: 'WD' | 'WE',
-  hEff: number | null,
-  noServiceLabel: string,
-): string {
-  const spacing = formatEffectiveSpacing(hEff, 'short');
-  return spacing ? `${prefix} ${spacing}` : noServiceLabel;
 }
 
 /**
@@ -158,15 +139,27 @@ export function LineStripMap({
     );
   };
 
-  const mkPair = (wd: string, we: string) =>
+  const mkPair = (wd: string, we: string, wd247?: boolean, we247?: boolean) =>
     renderGradePairHtml({
       wd,
       we,
+      wd247,
+      we247,
       size: 30,
-      condense: shouldCondenseDaily(wd, we),
+      condense: shouldCondenseDaily(wd, we, wd247, we247),
     });
-  const hubsBadgeHtml = mkPair(report.hubsWdGrade, report.hubsWeGrade);
-  const floorBadgeHtml = mkPair(report.floorWdGrade, report.floorWeGrade);
+  const hubsBadgeHtml = mkPair(
+    report.hubsWdGrade,
+    report.hubsWeGrade,
+    report.hubsWd247,
+    report.hubsWe247,
+  );
+  const floorBadgeHtml = mkPair(
+    report.floorWdGrade,
+    report.floorWeGrade,
+    report.floorWd247,
+    report.floorWe247,
+  );
 
   const nStops = visibleStops.length;
 
@@ -185,12 +178,12 @@ export function LineStripMap({
       ? `${report.name} ${report.shortName} (${report.longName})`
       : `${report.name} ${report.shortName}`;
 
-  const attribution = `${report.name} GTFS Static (WD ${report.dates.weekday}, Sat ${report.dates.saturday}, Sun ${report.dates.sunday})`;
+  const attribution = `${report.name} GTFS Static (Weekday ${report.dates.weekday}, Sat ${report.dates.saturday}, Sun ${report.dates.sunday})`;
   const boundarySentence = INTERPRETATION_BOUNDARY_SENTENCE.replace(
     'riders—not',
     'riders, not',
   );
-  const lineTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${lineFullTitle} (${report.tier} tier, 50% route distance ${report.tierDistanceKm.toFixed(1)} km) records Major Hubs (75th pct) WD ${report.hubsWdGrade}${fmtEffParen(report.hubsWdHEff)} / WE ${report.hubsWeGrade}${fmtEffParen(report.hubsWeHEff)} and All-Stops Floor (10th pct across ${report.regularStopCount} regular stops) WD ${report.floorWdGrade}${fmtEffParen(report.floorWdHEff)} / WE ${report.floorWeGrade}${fmtEffParen(report.floorWeHEff)}. ${boundarySentence} Source: ${SITE_ORIGIN}/line/${report.entityId}`;
+  const lineTestimony = `Per WaitGrade Spec v${SPEC_VERSION} (${attribution}), ${lineFullTitle} (${report.tier} tier, 50% route distance ${report.tierDistanceKm.toFixed(1)} km) records Major Hubs (75th pct) Weekday ${report.hubsWdGrade}${fmtEffParen(report.hubsWdHEff)} / Weekend ${report.hubsWeGrade}${fmtEffParen(report.hubsWeHEff)} and All-Stops Floor (10th pct across ${report.regularStopCount} regular stops) Weekday ${report.floorWdGrade}${fmtEffParen(report.floorWdHEff)} / Weekend ${report.floorWeGrade}${fmtEffParen(report.floorWeHEff)}. ${boundarySentence} Source: ${SITE_ORIGIN}/line/${report.entityId}`;
 
   const dailyExclCount = report.excludedStopCount;
   const zeroWdOnlyExclCount = report.stops.filter(
@@ -214,12 +207,12 @@ export function LineStripMap({
   }
   if (lt5WdOnlyExclCount > 0) {
     exclParts.push(
-      `${lt5WdOnlyExclCount} ${lt5WdOnlyExclCount === 1 ? 'stop' : 'stops'} (<5% WD trips)`,
+      `${lt5WdOnlyExclCount} ${lt5WdOnlyExclCount === 1 ? 'stop' : 'stops'} (<5% weekday trips)`,
     );
   }
   if (zeroWdOnlyExclCount > 0) {
     exclParts.push(
-      `${zeroWdOnlyExclCount} ${zeroWdOnlyExclCount === 1 ? 'stop' : 'stops'} (no WD service)`,
+      `${zeroWdOnlyExclCount} ${zeroWdOnlyExclCount === 1 ? 'stop' : 'stops'} (no weekday service)`,
     );
   }
   const exclRuleSuffix =
@@ -258,8 +251,17 @@ export function LineStripMap({
             />
           </div>
           <p class="agency-kpi-sub">
-            {fmtDayEffCue('WD', report.hubsWdHEff, 'No weekday service (—)')} ·{' '}
-            {fmtDayEffCue('WE', report.hubsWeHEff, 'No weekend service (—)')}
+            {fmtDayEffCue(
+              'Weekday',
+              report.hubsWdHEff,
+              'No weekday service (—)',
+            )}{' '}
+            ·{' '}
+            {fmtDayEffCue(
+              'Weekend',
+              report.hubsWeHEff,
+              'No weekend service (—)',
+            )}
             {report.hubsLabel ? ` (${report.hubsLabel})` : ''}
           </p>
         </div>
@@ -273,9 +275,18 @@ export function LineStripMap({
             />
           </div>
           <p class="agency-kpi-sub">
-            {fmtDayEffCue('WD', report.floorWdHEff, 'No weekday service (—)')} ·{' '}
-            {fmtDayEffCue('WE', report.floorWeHEff, 'No weekend service (—)')} (
-            {report.floorStopName ? `${report.floorStopName} · ` : ''}
+            {fmtDayEffCue(
+              'Weekday',
+              report.floorWdHEff,
+              'No weekday service (—)',
+            )}{' '}
+            ·{' '}
+            {fmtDayEffCue(
+              'Weekend',
+              report.floorWeHEff,
+              'No weekend service (—)',
+            )}{' '}
+            ({report.floorStopName ? `${report.floorStopName} · ` : ''}
             {report.regularStopCount} regular
             {report.excludedStopCount > 0
               ? ` · ${report.excludedStopCount} <5% excl.`
@@ -440,8 +451,8 @@ export function LineStripMap({
               const hasStationPage = indexedSet.has(stop.stopSlug);
               const wdTripsText =
                 stop.wdTripsDirA === stop.wdTripsDirB
-                  ? `WD ${stop.wdTripsDirA} ${stop.wdTripsDirA === 1 ? 'trip' : 'trips'}/dir`
-                  : `WD A ${stop.wdTripsDirA} / B ${stop.wdTripsDirB} trips`;
+                  ? `Weekday ${stop.wdTripsDirA} ${stop.wdTripsDirA === 1 ? 'trip' : 'trips'}/dir`
+                  : `Weekday A ${stop.wdTripsDirA} / B ${stop.wdTripsDirB} trips`;
               const dirLabel =
                 stop.directionRule === 'primary'
                   ? 'Main dir'
@@ -450,8 +461,15 @@ export function LineStripMap({
               const badgeHtml = renderGradePairHtml({
                 wd: stop.wdGrade,
                 we: stop.weGrade,
+                wd247: stop.wd247,
+                we247: stop.we247,
                 size: 24,
-                condense: shouldCondenseDaily(stop.wdGrade, stop.weGrade),
+                condense: shouldCondenseDaily(
+                  stop.wdGrade,
+                  stop.weGrade,
+                  stop.wd247,
+                  stop.we247,
+                ),
               });
 
               const rowClass = [
@@ -535,7 +553,7 @@ export function LineStripMap({
                           )}
                           {stop.wdGrade === '—' && stop.weGrade !== '—' ? (
                             <span class="line-stop-pill is-partweek">
-                              Weekends only (No WD)
+                              Weekends only
                             </span>
                           ) : (
                             stop.isPartWeek && (
@@ -553,8 +571,8 @@ export function LineStripMap({
                               <span class="line-stop-pill is-excl">
                                 {stop.wdTripsDirA === 0 &&
                                 stop.wdTripsDirB === 0
-                                  ? 'No weekday service · excl. from WD floor'
-                                  : '<5% WD · excl. from WD floor'}
+                                  ? 'No weekday service · excl. from weekday floor'
+                                  : '<5% weekday · excl. from weekday floor'}
                               </span>
                             )
                           )}
@@ -566,12 +584,12 @@ export function LineStripMap({
                         </div>
 
                         <div class="line-stop-sub mono">
-                          {wdTripsText} · {dirLabel} · WE {stop.weTrips}{' '}
+                          {wdTripsText} · {dirLabel} · Weekend {stop.weTrips}{' '}
                           {stop.weTrips === 1 ? 'trip' : 'trips'}/dir
                           <span class="line-meta-mobile">
                             {' '}
-                            · WD {fmtEffUnit(stop.wdHEff)} ·{' '}
-                            {`WE ${fmtEffUnit(stop.weHEff)}`}
+                            · Weekday {fmtEffUnit(stop.wdHEff)} ·{' '}
+                            {`Weekend ${fmtEffUnit(stop.weHEff)}`}
                           </span>
                         </div>
                       </div>
@@ -580,10 +598,10 @@ export function LineStripMap({
                     <div class="sb-row-right">
                       <div class="line-col-desktop">
                         <span class="mono line-cell-eff">
-                          WD {fmtEffUnit(stop.wdHEff)}
+                          Weekday {fmtEffUnit(stop.wdHEff)}
                         </span>
                         <span class="mono line-cell-eff">
-                          WE {fmtEffUnit(stop.weHEff)}
+                          Weekend {fmtEffUnit(stop.weHEff)}
                         </span>
                       </div>
                       <div class="island-shrink-0">

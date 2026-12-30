@@ -207,7 +207,7 @@ describe.skipIf(
         ev.evaluateRawOd({feedId, origRaw, destRaw}),
         `${feedId}:${origRaw}->${destRaw}`,
       );
-      expect(['A★', 'A', 'B★', 'B', 'C', 'D', 'F']).toContain(
+      expect(['A', 'B', 'C', 'D', 'F']).toContain(
         trip.combined.summary.weekdayGrade,
       );
     }
@@ -502,8 +502,8 @@ describe.skipIf(
     const subPair = assertDefined(subPairRaw, 'times-sq -> union-sq');
     expect(dtMs).toBeLessThan(45 * CI_TIMING_SCALE);
     expect(subPair.combined.weekday.is247).toBe(true);
-    expect(subPair.combined.summary.weekdayGrade).toBe('A★');
-    expect(subPair.combined.summary.weekendGrade).toBe('B★');
+    expect(subPair.combined.summary.weekdayGrade).toBe('A');
+    expect(subPair.combined.summary.weekendGrade).toBe('B');
     expect(subPair.combined.weekday.countRaw).toBeGreaterThan(400);
 
     const gct = requireStation(index, 'grand-central');
@@ -586,8 +586,8 @@ describe.skipIf(
     const bluePair = assertDefined(bluePairRaw, 'clark-lake -> ohare');
     expect(dtMs).toBeLessThan(25 * CI_TIMING_SCALE);
     expect(bluePair.combined.weekday.is247).toBe(true);
-    expect(bluePair.combined.summary.weekdayGrade).toBe('A★');
-    expect(bluePair.combined.summary.weekendGrade).toBe('A★');
+    expect(bluePair.combined.summary.weekdayGrade).toBe('A');
+    expect(bluePair.combined.summary.weekendGrade).toBe('A');
 
     const cus = requireStation(index, 'chicago-union');
     const naperville = requireStation(index, 'naperville');
@@ -1039,6 +1039,6 @@ describe.skipIf(
       ),
       'usq->wtc',
     );
-    expect(usqWtc.combined.summary.weekdayGrade).toBe('B★');
+    expect(usqWtc.combined.summary.weekdayGrade).toBe('B');
   });
 });

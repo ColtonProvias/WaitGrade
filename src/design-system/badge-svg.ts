@@ -62,6 +62,7 @@ function renderInlineRow(opts: {
   h: number;
   label: string;
   grade: string;
+  is247?: boolean;
   tileSize: number;
   pFs: number;
   labelInk: string;
@@ -90,6 +91,7 @@ function renderInlineRow(opts: {
       x: tileX,
       y: tileY,
       size: opts.tileSize,
+      is247: opts.is247,
       surface: opts.surface,
       hatchId: opts.hatchId,
     }) +
@@ -101,11 +103,13 @@ function renderInlineRow(opts: {
  * Renders a self-contained XML SVG WaitGrade badge using canonical `1:1` square
  * grade tiles (`renderGradeTileSvg`) inside an AC-3 framed card container.
  * Defaults to `'compact'` labels on `micro`/`compact` and `'full'` labels on `standard`/`hero`.
- * Never renders `★` visually; uses `1C-Underline` bars for 24/7 service.
+ * Uses `1C-Underline` bars when `wd247`/`we247` are `true`.
  */
 export function renderBadgeSvg(opts: BadgeOptions): string {
   const wdG = normGrade(opts.wd);
   const weG = normGrade(opts.we);
+  const wd247 = wdG !== '—' && Boolean(opts.wd247);
+  const we247 = weG !== '—' && Boolean(opts.we247);
   const size = opts.size ?? 'compact';
   const lockup = opts.lockup ?? 'right';
   const surface = opts.surface === 'dark' ? 'dark' : 'light';
@@ -120,7 +124,9 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const weSub = opts.weSub ?? '';
   const uid = opts.uid
     ? safeId(opts.uid)
-    : safeId(`wg_${wdG}_${weG}_${lockup}_${size}_${surface}`);
+    : safeId(
+        `wg_${wdG}${wd247 ? '247' : ''}_${weG}${we247 ? '247' : ''}_${lockup}_${size}_${surface}`,
+      );
 
   const frameBg = darkSurface ? '#101318' : '#FDFDFC';
   const keyline = darkSurface ? '#F3F4F6' : '#111827';
@@ -129,10 +135,18 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const subInk = darkSurface ? '#F3F4F6' : '#111827';
   const logoBoxBg = darkSurface ? '#E5E7EB' : '#1F2937';
   const glyphOnDark = !darkSurface;
-  const isCondensed = condense && shouldCondenseDaily(wdG, weG);
+  const isCondensed = condense && shouldCondenseDaily(wdG, weG, wd247, we247);
   const hatchId = `hatch_${uid}`;
   const clipId = `clip_${uid}`;
-  const titleText = formatBadgeAriaLabel(wdG, weG, isCondensed, wdSub, weSub);
+  const titleText = formatBadgeAriaLabel(
+    wdG,
+    weG,
+    isCondensed,
+    wdSub,
+    weSub,
+    wd247,
+    we247,
+  );
 
   if (lockup === 'stack_right') {
     const spec =
@@ -160,6 +174,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
           x: (leftW - spec.tile) / 2 - (subTxt ? subTxt.length * 2.2 : 0),
           y: spec.dailyTileY,
           size: spec.tile,
+          is247: wd247,
           surface,
           hatchId,
         }) +
@@ -178,6 +193,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
           h: spec.rowH,
           label: lbl.wd,
           grade: wdG,
+          is247: wd247,
           tileSize: spec.tile,
           pFs: spec.pFs,
           labelInk,
@@ -194,6 +210,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
           h: spec.rowH,
           label: lbl.we,
           grade: weG,
+          is247: we247,
           tileSize: spec.tile,
           pFs: spec.pFs,
           labelInk,
@@ -233,12 +250,18 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
     const labelY = size === 'hero' ? 16 : size === 'standard' ? 13 : 11;
     const tileY = size === 'hero' ? 22 : size === 'standard' ? 17 : 14;
 
-    const renderStackedCell = (cx: number, label: string, g: string) =>
+    const renderStackedCell = (
+      cx: number,
+      label: string,
+      g: string,
+      is247: boolean,
+    ) =>
       `<text x="${cx.toFixed(2)}" y="${labelY}" text-anchor="middle" fill="${labelInk}" font-family="${MONO_FONT}" font-size="${spec.pFs}" font-weight="700">${label}</text>` +
       renderGradeTileSvg(g, {
         x: cx - spec.tile / 2,
         y: tileY,
         size: spec.tile,
+        is247,
         surface,
         hatchId,
       });
@@ -250,12 +273,12 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
 
     const topCells = isCondensed
       ? `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${frameBg}"/>` +
-        renderStackedCell(topW / 2, lbl.daily, wdG) +
+        renderStackedCell(topW / 2, lbl.daily, wdG, wd247) +
         footerBar
       : `<rect x="0" y="0" width="${topW}" height="${spec.cellH}" fill="${frameBg}"/>` +
         `<line x1="${spec.cellW}" y1="0" x2="${spec.cellW}" y2="${spec.cellH}" stroke="${divider}" stroke-width="1"/>` +
-        renderStackedCell(spec.cellW / 2, lbl.wd, wdG) +
-        renderStackedCell(spec.cellW + spec.cellW / 2, lbl.we, weG) +
+        renderStackedCell(spec.cellW / 2, lbl.wd, wdG, wd247) +
+        renderStackedCell(spec.cellW + spec.cellW / 2, lbl.we, weG, we247) +
         footerBar;
 
     return wrapSvgDocument({
@@ -290,6 +313,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         h: spec.h,
         label: lbl.daily,
         grade: wdG,
+        is247: wd247,
         tileSize: spec.tile,
         pFs: spec.cPFs,
         labelInk,
@@ -305,6 +329,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         h: spec.h,
         label: lbl.wd,
         grade: wdG,
+        is247: wd247,
         tileSize: spec.tile,
         pFs: spec.pFs,
         labelInk,
@@ -318,6 +343,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
         h: spec.h,
         label: lbl.we,
         grade: weG,
+        is247: we247,
         tileSize: spec.tile,
         pFs: spec.pFs,
         labelInk,

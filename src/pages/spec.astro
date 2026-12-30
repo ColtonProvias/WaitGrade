@@ -146,11 +146,8 @@ const texHaversine = renderTex('1.2 \\times \\text{Haversine}');
         <h2 class="spec-h2">4. Weekend &amp; Zero-Service Representation</h2>
         <ul class="spec-list">
           <li>
-            <strong>
-              Weekend (<code>WE</code>):
-            </strong>{' '}
-            Reports the worse of representative non-holiday Saturday and Sunday
-            evaluations.
+            <strong>Weekend:</strong> Reports the worse of representative
+            non-holiday Saturday and Sunday evaluations.
           </li>
           <li>
             <strong>
@@ -166,8 +163,8 @@ const texHaversine = renderTex('1.2 \\times \\text{Haversine}');
             <strong>
               Condensed <code>DAILY</code>:
             </strong>{' '}
-            Permitted whenever <code>WD == WE</code> across active grades{' '}
-            <code>A–F</code>.
+            Permitted whenever Weekday and Weekend share the same active grade (
+            <code>A–F</code>) and 24/7 status.
           </li>
         </ul>
       </section>
@@ -225,9 +222,10 @@ const texHaversine = renderTex('1.2 \\times \\text{Haversine}');
             W = max({ACTIVE_WINDOW_POLICY.minActiveMin},{' '}
             {ACTIVE_WINDOW_POLICY.baseActiveMin} − T_fast)
           </code>
-          , overnight <code>M</code>-excision, distance-tier bounds,{' '}
-          <code>★</code> max-gap limits, hub penalties (
-          <code>{hubPenList} min</code>), and cross-agency discomfort offsets (
+          , overnight <code>M</code>-excision, distance-tier bounds, 24/7
+          bottom-underline (<code>1C-Underline</code>) max-gap limits, hub
+          penalties (<code>{hubPenList} min</code>), and cross-agency discomfort
+          offsets (
           <code>
             +{CROSS_AGENCY_PENALTY_MIN.openSameRegion} min / +
             {CROSS_AGENCY_PENALTY_MIN.gatedOrFareClass} min

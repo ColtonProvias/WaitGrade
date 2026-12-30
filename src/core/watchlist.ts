@@ -26,7 +26,9 @@ export interface WatchlistItem {
   readonly subtitle: string;
   readonly href: string;
   readonly wdGrade: DisplayGrade;
+  readonly wd247?: boolean;
   readonly weGrade: DisplayGrade;
+  readonly we247?: boolean;
   readonly condenseDaily?: boolean;
   readonly changeKey?: string;
   readonly pinnedAt: string;
@@ -118,9 +120,11 @@ export function normalizeWatchlistItem(raw: unknown): WatchlistItem | null {
   const wdGrade = normGrade(
     typeof rec.wdGrade === 'string' ? rec.wdGrade : undefined,
   );
+  const wd247 = typeof rec.wd247 === 'boolean' ? rec.wd247 : undefined;
   const weGrade = normGrade(
     typeof rec.weGrade === 'string' ? rec.weGrade : undefined,
   );
+  const we247 = typeof rec.we247 === 'boolean' ? rec.we247 : undefined;
   const changeKey = sanitizeOptionalKey(rec.changeKey);
   const pinnedAt =
     typeof rec.pinnedAt === 'string' && rec.pinnedAt.trim()
@@ -141,7 +145,9 @@ export function normalizeWatchlistItem(raw: unknown): WatchlistItem | null {
     subtitle,
     href: rec.href.trim(),
     wdGrade,
+    ...(wd247 !== undefined ? {wd247} : {}),
     weGrade,
+    ...(we247 !== undefined ? {we247} : {}),
     ...(condenseDaily !== undefined ? {condenseDaily} : {}),
     ...(changeKey !== undefined ? {changeKey} : {}),
     pinnedAt,
@@ -300,7 +306,8 @@ function formatChangeLabel(
   dir: ChangeDirection,
   period: 'wd' | 'we' | undefined,
 ): string {
-  const prefix = period === 'we' ? 'WE ' : period === 'wd' ? 'WD ' : '';
+  const prefix =
+    period === 'we' ? 'Weekend ' : period === 'wd' ? 'Weekday ' : '';
   if (dir === 'down') {
     return `${prefix}Grade ↓ this week`;
   }

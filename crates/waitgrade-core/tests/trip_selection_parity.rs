@@ -22,7 +22,11 @@ struct ParityFixture {
 struct BypassCase {
     name: String,
     direct_wd_grade: DisplayGrade,
+    #[serde(default, rename = "directWd247")]
+    direct_wd_247: bool,
     direct_we_grade: DisplayGrade,
+    #[serde(default, rename = "directWe247")]
+    direct_we_247: bool,
     wd_count_raw: usize,
     expected: bool,
 }
@@ -40,15 +44,23 @@ struct ComparatorCase {
 #[serde(rename_all = "camelCase")]
 struct SnapshotSpec {
     direct_wd_grade: DisplayGrade,
+    #[serde(default, rename = "directWd247")]
+    direct_wd_247: bool,
     #[serde(rename = "directWdHEff")]
     direct_wd_h_eff: Option<f64>,
     direct_we_grade: DisplayGrade,
+    #[serde(default, rename = "directWe247")]
+    direct_we_247: bool,
     #[serde(rename = "directWeHEff")]
     direct_we_h_eff: Option<f64>,
     wd_grade: DisplayGrade,
+    #[serde(default, rename = "wd247")]
+    wd_247: bool,
     #[serde(rename = "wdHEff")]
     wd_h_eff: Option<f64>,
     we_grade: DisplayGrade,
+    #[serde(default, rename = "we247")]
+    we_247: bool,
     #[serde(rename = "weHEff")]
     we_h_eff: Option<f64>,
     wd_count_raw: usize,
@@ -96,8 +108,10 @@ fn make_snapshot(spec: &SnapshotSpec) -> TripSnapshot {
         direct_weekday_h_eff: spec.direct_wd_h_eff,
         direct_weekend_grade: spec.direct_we_grade,
         direct_weekend_h_eff: spec.direct_we_h_eff,
-        is_247_weekday: false,
-        is_247_weekend: false,
+        is_247_weekday: spec.wd_247,
+        is_247_weekend: spec.we_247,
+        direct_is_247_weekday: spec.direct_wd_247,
+        direct_is_247_weekend: spec.direct_we_247,
         condense_daily: false,
     };
     let direct_only_summary = OdSummary {
@@ -109,8 +123,10 @@ fn make_snapshot(spec: &SnapshotSpec) -> TripSnapshot {
         direct_weekday_h_eff: spec.direct_wd_h_eff,
         direct_weekend_grade: spec.direct_we_grade,
         direct_weekend_h_eff: spec.direct_we_h_eff,
-        is_247_weekday: false,
-        is_247_weekend: false,
+        is_247_weekday: spec.direct_wd_247,
+        is_247_weekend: spec.direct_we_247,
+        direct_is_247_weekday: spec.direct_wd_247,
+        direct_is_247_weekend: spec.direct_we_247,
         condense_daily: false,
     };
     let xfer_kept = usize::from(spec.uses_transfers);
@@ -156,7 +172,7 @@ fn make_snapshot(spec: &SnapshotSpec) -> TripSnapshot {
 
 fn load_fixture() -> ParityFixture {
     let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.push("../../tests/fixtures/trip_selection_parity.json");
+    path.push("../../testing/fixtures/trip_selection_parity.json");
     let raw = fs::read_to_string(&path).expect("read trip_selection_parity.json");
     serde_json::from_str(&raw).expect("parse trip_selection_parity.json")
 }
@@ -167,12 +183,16 @@ fn should_bypass_multihop_matches_shared_fixture() {
     for case in &fixture.bypass_cases {
         let snap = make_snapshot(&SnapshotSpec {
             direct_wd_grade: case.direct_wd_grade,
+            direct_wd_247: case.direct_wd_247,
             direct_wd_h_eff: None,
             direct_we_grade: case.direct_we_grade,
+            direct_we_247: case.direct_we_247,
             direct_we_h_eff: None,
             wd_grade: case.direct_wd_grade,
+            wd_247: case.direct_wd_247,
             wd_h_eff: None,
             we_grade: case.direct_we_grade,
+            we_247: case.direct_we_247,
             we_h_eff: None,
             wd_count_raw: case.wd_count_raw,
             sat_count_raw: 0,
@@ -206,12 +226,16 @@ fn is_better_trip_candidate_matches_shared_fixture() {
 fn base_spec() -> SnapshotSpec {
     SnapshotSpec {
         direct_wd_grade: DisplayGrade::C,
+        direct_wd_247: false,
         direct_wd_h_eff: Some(12.0),
         direct_we_grade: DisplayGrade::C,
+        direct_we_247: false,
         direct_we_h_eff: Some(12.0),
         wd_grade: DisplayGrade::C,
+        wd_247: false,
         wd_h_eff: Some(12.0),
         we_grade: DisplayGrade::C,
+        we_247: false,
         we_h_eff: Some(12.0),
         wd_count_raw: 50,
         sat_count_raw: 20,

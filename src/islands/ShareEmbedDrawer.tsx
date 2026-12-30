@@ -1,9 +1,7 @@
 import {Fragment} from 'preact';
 import {useEffect, useMemo, useRef, useState} from 'preact/hooks';
-import {
-  INTERPRETATION_BOUNDARY_SENTENCE,
-  isSafeHttpsUrl,
-} from '../core/civic.js';
+import {INTERPRETATION_BOUNDARY_SENTENCE} from '../core/civic.js';
+import {normalizeCivicLinks} from './share-civic-links.js';
 import {SITE_ORIGIN, SPEC_VERSION} from '../core/constants.js';
 import {
   escapeHtmlAttr,
@@ -32,6 +30,10 @@ export interface ShareServiceOption {
   readonly wdGrade: string;
   /** Weekend display grade for this service at the station. */
   readonly weGrade: string;
+  /** Whether weekday service qualifies as 24/7. */
+  readonly wd247?: boolean;
+  /** Whether weekend service qualifies as 24/7. */
+  readonly we247?: boolean;
   /** Optional weekday headway sub-label. */
   readonly wdSub?: string;
   /** Optional weekend headway sub-label. */
@@ -52,6 +54,10 @@ export interface ShareEmbedDrawerProps {
   readonly wdGrade: string;
   /** Headline weekend display grade. */
   readonly weGrade: string;
+  /** Whether headline weekday service qualifies as 24/7. */
+  readonly wd247?: boolean;
+  /** Whether headline weekend service qualifies as 24/7. */
+  readonly we247?: boolean;
   /** Optional stacked badge weekday sub-label. */
   readonly wdSub?: string;
   /** Optional stacked badge weekend sub-label. */
@@ -85,6 +91,8 @@ export function ShareEmbedDrawer({
   jsonApiPath,
   wdGrade,
   weGrade,
+  wd247,
+  we247,
   wdSub,
   weSub,
   extraQuery,
@@ -146,6 +154,12 @@ export function ShareEmbedDrawer({
   const activeWeGrade = activeServiceOption
     ? activeServiceOption.weGrade
     : weGrade;
+  const activeWd247 = Boolean(
+    activeServiceOption ? activeServiceOption.wd247 : wd247,
+  );
+  const activeWe247 = Boolean(
+    activeServiceOption ? activeServiceOption.we247 : we247,
+  );
   const activeWdSub = activeServiceOption ? activeServiceOption.wdSub : wdSub;
   const activeWeSub = activeServiceOption ? activeServiceOption.weSub : weSub;
 
@@ -182,6 +196,12 @@ export function ShareEmbedDrawer({
     if (activeWeSub) {
       params.set('we_sub', activeWeSub);
     }
+    if (activeWd247 && badgePath === '/badge/custom.svg') {
+      params.set('wd_247', '1');
+    }
+    if (activeWe247 && badgePath === '/badge/custom.svg') {
+      params.set('we_247', '1');
+    }
     if (effectiveQueryStr) {
       const extra = new URLSearchParams(effectiveQueryStr);
       extra.forEach((v, k) => {
@@ -192,10 +212,13 @@ export function ShareEmbedDrawer({
     }
     return params.toString();
   }, [
+    badgePath,
     lockup,
     effectiveSize,
     surface,
     condense,
+    activeWd247,
+    activeWe247,
     activeWdSub,
     activeWeSub,
     effectiveQueryStr,
@@ -211,6 +234,8 @@ export function ShareEmbedDrawer({
         ? renderBadgeSvg({
             wd: activeWdGrade,
             we: activeWeGrade,
+            wd247: activeWd247,
+            we247: activeWe247,
             size: effectiveSize,
             lockup,
             surface,
@@ -224,6 +249,8 @@ export function ShareEmbedDrawer({
       hasBadge,
       activeWdGrade,
       activeWeGrade,
+      activeWd247,
+      activeWe247,
       effectiveSize,
       lockup,
       surface,
@@ -233,43 +260,10 @@ export function ShareEmbedDrawer({
     ],
   );
 
-  const validCivicLinks = useMemo(() => {
-    if (!civicLinks || civicLinks.length === 0) {
-      return [];
-    }
-    const out: CivicSubmissionLink[] = [];
-    for (const l of civicLinks) {
-      const officialUrl = isSafeHttpsUrl(l.publicCommentUrl)
-        ? l.publicCommentUrl.trim()
-        : undefined;
-      const officialLabel = l.publicCommentLabel?.trim();
-      const advocacyLabel = l.riderAdvocacyLabel?.trim();
-      const advocacyUrl =
-        advocacyLabel && isSafeHttpsUrl(l.riderAdvocacyUrl)
-          ? l.riderAdvocacyUrl.trim()
-          : undefined;
-      if (!officialUrl && !advocacyUrl) {
-        continue;
-      }
-      out.push({
-        feedId: l.feedId,
-        agencyName: l.agencyName.trim() || l.feedId,
-        ...(officialUrl
-          ? {
-              publicCommentUrl: officialUrl,
-              ...(officialLabel ? {publicCommentLabel: officialLabel} : {}),
-            }
-          : {}),
-        ...(advocacyUrl && advocacyLabel
-          ? {
-              riderAdvocacyUrl: advocacyUrl,
-              riderAdvocacyLabel: advocacyLabel,
-            }
-          : {}),
-      });
-    }
-    return out;
-  }, [civicLinks]);
+  const validCivicLinks = useMemo(
+    () => normalizeCivicLinks(civicLinks),
+    [civicLinks],
+  );
 
   const hasOfficialComment = validCivicLinks.some((l) =>
     Boolean(l.publicCommentUrl),
@@ -293,7 +287,7 @@ export function ShareEmbedDrawer({
     testimonyCitation && !activeServiceOption
       ? testimonyCitation
       : `Per WaitGrade Spec v${SPEC_VERSION} scheduled timetable evaluation (${attribution ?? 'official public schedules'}), ${activeTitle} records Weekday WaitGrade ${activeWdGrade}${activeWdSub ? ` (~${activeWdSub} effective spacing)` : ''} and Weekend WaitGrade ${activeWeGrade}${activeWeSub ? ` (~${activeWeSub} effective spacing)` : ''}. Figures reflect published schedules only (excludes real-time delays or disruptions). ${INTERPRETATION_BOUNDARY_SENTENCE} Source: ${pageUrl}`;
-  const markdownAlt = `WaitGrade ${activeTitle}: WD ${activeWdGrade} | WE ${activeWeGrade}`;
+  const markdownAlt = `WaitGrade ${activeTitle}: Weekday ${activeWdGrade} | Weekend ${activeWeGrade}`;
   const markdownEmbed = badgeFullUrl
     ? `[![${escapeMarkdownAlt(markdownAlt)}](${escapeMarkdownUrl(badgeFullUrl)})](${escapeMarkdownUrl(pageUrl)})`
     : '';

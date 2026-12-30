@@ -70,51 +70,45 @@ pub fn grade_for_h_eff(h_eff: Option<f64>, tier: DistanceTier) -> GradeLetter {
     GradeLetter::F
 }
 
-/// Formats a grade letter with optional `★` (24/7) qualifier, returning `Dash` when `count_raw == 0`.
-pub fn format_display_grade(grade: GradeLetter, is_247: bool, count_raw: usize) -> DisplayGrade {
+/// Formats a base grade letter as a [`DisplayGrade`], returning `Dash` when `count_raw == 0`.
+pub fn format_display_grade(grade: GradeLetter, count_raw: usize) -> DisplayGrade {
     if count_raw == 0 {
         return DisplayGrade::Dash;
     }
-    match (grade, is_247) {
-        (GradeLetter::A, true) => DisplayGrade::AStar,
-        (GradeLetter::B, true) => DisplayGrade::BStar,
-        (GradeLetter::C, true) => DisplayGrade::CStar,
-        (GradeLetter::D, true) => DisplayGrade::DStar,
-        (GradeLetter::F, true) => DisplayGrade::FStar,
-        (GradeLetter::A, false) => DisplayGrade::A,
-        (GradeLetter::B, false) => DisplayGrade::B,
-        (GradeLetter::C, false) => DisplayGrade::C,
-        (GradeLetter::D, false) => DisplayGrade::D,
-        (GradeLetter::F, false) => DisplayGrade::F,
-    }
-}
-
-/// Returns total ascending sort rank across all display grades (`A★` = `0` best, `—` = `10` worst).
-pub fn display_grade_rank(grade: DisplayGrade) -> u8 {
     match grade {
-        DisplayGrade::AStar => 0,
-        DisplayGrade::A => 1,
-        DisplayGrade::BStar => 2,
-        DisplayGrade::B => 3,
-        DisplayGrade::CStar => 4,
-        DisplayGrade::C => 5,
-        DisplayGrade::DStar => 6,
-        DisplayGrade::D => 7,
-        DisplayGrade::FStar => 8,
-        DisplayGrade::F => 9,
-        DisplayGrade::Dash => 10,
+        GradeLetter::A => DisplayGrade::A,
+        GradeLetter::B => DisplayGrade::B,
+        GradeLetter::C => DisplayGrade::C,
+        GradeLetter::D => DisplayGrade::D,
+        GradeLetter::F => DisplayGrade::F,
     }
 }
 
-/// Returns descending base-letter rank (`A` = `4` .. `F` = `0`, `—` = `-1` strictly below `F`),
-/// ignoring `★` 24/7 qualifiers.
+/// Returns total ascending sort rank across display grades (`A`+24/7 = `0` best, `—` = `10` worst).
+pub fn display_grade_rank(grade: DisplayGrade, is_247: bool) -> u8 {
+    match (grade, is_247) {
+        (DisplayGrade::A, true) => 0,
+        (DisplayGrade::A, false) => 1,
+        (DisplayGrade::B, true) => 2,
+        (DisplayGrade::B, false) => 3,
+        (DisplayGrade::C, true) => 4,
+        (DisplayGrade::C, false) => 5,
+        (DisplayGrade::D, true) => 6,
+        (DisplayGrade::D, false) => 7,
+        (DisplayGrade::F, true) => 8,
+        (DisplayGrade::F, false) => 9,
+        (DisplayGrade::Dash, _) => 10,
+    }
+}
+
+/// Returns descending base-letter rank (`A` = `4` .. `F` = `0`, `—` = `-1` strictly below `F`).
 pub fn equity_grade_rank(grade: DisplayGrade) -> i8 {
     match grade {
-        DisplayGrade::A | DisplayGrade::AStar => 4,
-        DisplayGrade::B | DisplayGrade::BStar => 3,
-        DisplayGrade::C | DisplayGrade::CStar => 2,
-        DisplayGrade::D | DisplayGrade::DStar => 1,
-        DisplayGrade::F | DisplayGrade::FStar => 0,
+        DisplayGrade::A => 4,
+        DisplayGrade::B => 3,
+        DisplayGrade::C => 2,
+        DisplayGrade::D => 1,
+        DisplayGrade::F => 0,
         DisplayGrade::Dash => -1,
     }
 }
@@ -128,7 +122,7 @@ fn base_letter_rank_str(raw: &str) -> Option<i8> {
     if upper == "NONE" || upper == "N/A" {
         return None;
     }
-    match upper.trim_end_matches(['★', '*']) {
+    match upper.as_str() {
         "A" => Some(4),
         "B" => Some(3),
         "C" => Some(2),
@@ -139,8 +133,8 @@ fn base_letter_rank_str(raw: &str) -> Option<i8> {
 }
 
 /// Returns `true` when weekend service drops by at least two base letter grades relative to
-/// weekday service (ignoring `★`/`*` 24/7 markers), or drops from any active weekday grade
-/// (`A`–`F`) to `—` (no weekend service). Matches `isWeekendCliff` in `src/core/tiers.ts`.
+/// weekday service, or drops from any active weekday grade (`A`–`F`) to `—` (no weekend service).
+/// Matches `isWeekendCliff` in `src/core/tiers.ts`.
 pub fn is_weekend_cliff(wd: &str, we: &str) -> bool {
     let Some(wd_rank) = base_letter_rank_str(wd) else {
         return false;
@@ -175,7 +169,7 @@ impl HasHEff for crate::types::OdDayEvaluation {
 /// Selects the worse (higher effective headway) of Saturday and Sunday evaluations.
 /// Non-finite or `None` headways are treated as `+Infinity`; ties return `sat`.
 /// Note: callers combining Saturday and Sunday into a headline weekend grade must
-/// compute `is_247_weekend = sat.is_247 && sun.is_247` via [`format_weekend_grade`].
+/// compute `is_247_weekend = wk_count_raw > 0 && sat.is_247 && sun.is_247` via [`format_weekend_grade`].
 pub fn pick_worse_day<'a, T: HasHEff>(sat: &'a T, sun: &'a T) -> &'a T {
     let s_h = match sat.h_eff() {
         Some(v) if v.is_finite() => v,
@@ -192,19 +186,16 @@ pub fn pick_worse_day<'a, T: HasHEff>(sat: &'a T, sun: &'a T) -> &'a T {
     }
 }
 
-/// Formats weekend `(display_grade, is_247_weekend)` so a weekend `★` badge requires both
-/// Saturday and Sunday to qualify as 24/7 service.
+/// Formats weekend `(display_grade, is_247_weekend)` so a weekend 24/7 qualifier requires
+/// active service (`wk_count_raw > 0`) and both Saturday and Sunday qualifying as 24/7.
 pub fn format_weekend_grade(
     wk_grade: GradeLetter,
     sat_is_247: bool,
     sun_is_247: bool,
     wk_count_raw: usize,
 ) -> (DisplayGrade, bool) {
-    let is_247_weekend = sat_is_247 && sun_is_247;
-    (
-        format_display_grade(wk_grade, is_247_weekend, wk_count_raw),
-        is_247_weekend,
-    )
+    let is_247_weekend = wk_count_raw > 0 && sat_is_247 && sun_is_247;
+    (format_display_grade(wk_grade, wk_count_raw), is_247_weekend)
 }
 
 /// Folds common Latin diacritics to their lowercase ASCII equivalents without extra crates.
@@ -298,9 +289,12 @@ pub fn compute_best_by_tier(
             continue;
         }
         eligible.sort_by(|a, b| {
-            display_grade_rank(a.wd_grade)
-                .cmp(&display_grade_rank(b.wd_grade))
-                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
+            display_grade_rank(a.wd_grade, a.wd_247)
+                .cmp(&display_grade_rank(b.wd_grade, b.wd_247))
+                .then_with(|| {
+                    display_grade_rank(a.we_grade, a.we_247)
+                        .cmp(&display_grade_rank(b.we_grade, b.we_247))
+                })
                 .then_with(|| {
                     a.wd_h_eff
                         .unwrap_or(f64::INFINITY)
@@ -323,8 +317,10 @@ pub fn compute_best_by_tier(
             destination: w.dest_name.clone(),
             mode: w.mode,
             wd_grade: w.wd_grade,
+            wd_247: w.wd_247,
             wd_h_eff: w.wd_h_eff,
             we_grade: w.we_grade,
+            we_247: w.we_247,
             we_h_eff: w.we_h_eff,
         });
         match tier {
@@ -344,21 +340,21 @@ mod tests {
     #[test]
     fn display_grade_rank_is_monotonic_with_247_tiers() {
         let order = [
-            DisplayGrade::AStar,
-            DisplayGrade::A,
-            DisplayGrade::BStar,
-            DisplayGrade::B,
-            DisplayGrade::CStar,
-            DisplayGrade::C,
-            DisplayGrade::DStar,
-            DisplayGrade::D,
-            DisplayGrade::FStar,
-            DisplayGrade::F,
-            DisplayGrade::Dash,
+            (DisplayGrade::A, true),
+            (DisplayGrade::A, false),
+            (DisplayGrade::B, true),
+            (DisplayGrade::B, false),
+            (DisplayGrade::C, true),
+            (DisplayGrade::C, false),
+            (DisplayGrade::D, true),
+            (DisplayGrade::D, false),
+            (DisplayGrade::F, true),
+            (DisplayGrade::F, false),
+            (DisplayGrade::Dash, false),
         ];
         for pair in order.windows(2) {
             assert!(
-                display_grade_rank(pair[0]) < display_grade_rank(pair[1]),
+                display_grade_rank(pair[0].0, pair[0].1) < display_grade_rank(pair[1].0, pair[1].1),
                 "{:?} should rank strictly better than {:?}",
                 pair[0],
                 pair[1]
@@ -379,20 +375,21 @@ mod tests {
     #[test]
     fn weekend_cliff_and_equity_rank_match_spec() {
         assert!(is_weekend_cliff("A", "C"));
-        assert!(is_weekend_cliff("B", "D★"));
+        assert!(is_weekend_cliff("B", "D"));
         assert!(is_weekend_cliff("C", "F"));
         assert!(is_weekend_cliff("D", "—"));
         assert!(is_weekend_cliff("F", "—"));
-        assert!(is_weekend_cliff("B*", "D"));
-        assert!(!is_weekend_cliff("B★", "C"));
-        assert!(!is_weekend_cliff("C", "D★"));
+        assert!(!is_weekend_cliff("B", "C"));
+        assert!(!is_weekend_cliff("C", "D"));
         assert!(!is_weekend_cliff("D", "F"));
         assert!(!is_weekend_cliff("—", "F"));
         assert!(!is_weekend_cliff("—", "—"));
         assert!(!is_weekend_cliff("none", "F"));
+        // Star suffixes are no longer accepted.
+        assert!(!is_weekend_cliff("B*", "D"));
 
         assert!(equity_grade_rank(DisplayGrade::F) > equity_grade_rank(DisplayGrade::Dash));
-        assert_eq!(equity_grade_rank(DisplayGrade::AStar), 4);
+        assert_eq!(equity_grade_rank(DisplayGrade::A), 4);
         assert_eq!(equity_grade_rank(DisplayGrade::Dash), -1);
     }
 
@@ -417,8 +414,10 @@ mod tests {
             route_label: Some("Local Weekend".to_string()),
             note: None,
             wd_grade,
+            wd_247: false,
             wd_h_eff,
             we_grade,
+            we_247: false,
             we_h_eff,
             sat_h_eff: we_h_eff,
             sun_h_eff: we_h_eff,
@@ -426,8 +425,10 @@ mod tests {
             we_count: 33,
             is_part_week: true,
             direct_wd_grade: None,
+            direct_wd_247: false,
             direct_wd_h_eff: None,
             direct_we_grade: None,
+            direct_we_247: false,
         };
 
         let rows = vec![

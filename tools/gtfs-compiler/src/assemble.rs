@@ -1,7 +1,6 @@
 //! Parallel site-wide assembly combining feed schedule shards, spatial transfers,
 //! station hubs, featured corridors, and comparison pairs into `public/data/v1`.
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,12 +23,10 @@ use waitgrade_core::shard_io::{
     read_shard_capnp, write_shard_capnp, write_transfer_graph_capnp, LoadedShard,
     LoadedTransferGraph,
 };
-use waitgrade_core::tiers::display_grade_rank;
 use waitgrade_core::trip_selection::{is_better_trip_candidate, should_bypass_multihop};
 use waitgrade_core::types::{
-    BestByTier, DisplayGrade, DistanceTier, FeedScheduleShard, ModeCode, SourceKind,
-    StationDestinationRow, StationHubSnapshot, StationImportanceMeta, TierWinner, TripComparison,
-    TripSnapshot,
+    DisplayGrade, DistanceTier, FeedScheduleShard, ModeCode, SourceKind, StationHubSnapshot,
+    StationImportanceMeta, TripComparison, TripSnapshot,
 };
 
 #[path = "assemble_agencies.rs"]
@@ -322,113 +319,15 @@ pub(crate) struct RegistryEntry {
     pub(crate) lat: Option<f64>,
     pub(crate) lon: Option<f64>,
     pub(crate) wd_grade: Option<DisplayGrade>,
+    pub(crate) wd_247: bool,
     pub(crate) we_grade: Option<DisplayGrade>,
+    pub(crate) we_247: bool,
     pub(crate) wd_h_eff: Option<f64>,
     pub(crate) we_h_eff: Option<f64>,
     pub(crate) aliases: BTreeSet<String>,
 }
 
-fn pick_summary_metrics_from_best_by_tier(
-    best: &BestByTier,
-    rows: &[StationDestinationRow],
-) -> StationSummaryMetrics {
-    let tier_winners: Vec<&TierWinner> = [
-        best.urban.as_ref(),
-        best.regional.as_ref(),
-        best.inter_city.as_ref(),
-        best.long_distance.as_ref(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-
-    if !tier_winners.is_empty() {
-        let mut pool: Vec<&TierWinner> = tier_winners
-            .iter()
-            .copied()
-            .filter(|w| w.wd_grade != DisplayGrade::Dash)
-            .collect();
-        if pool.is_empty() {
-            pool = tier_winners;
-        }
-        pool.sort_by(|a, b| {
-            display_grade_rank(a.wd_grade)
-                .cmp(&display_grade_rank(b.wd_grade))
-                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
-                .then_with(|| {
-                    a.wd_h_eff
-                        .unwrap_or(f64::INFINITY)
-                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
-                        .unwrap_or(Ordering::Equal)
-                })
-                .then_with(|| {
-                    a.we_h_eff
-                        .unwrap_or(f64::INFINITY)
-                        .partial_cmp(&b.we_h_eff.unwrap_or(f64::INFINITY))
-                        .unwrap_or(Ordering::Equal)
-                })
-                .then_with(|| a.destination.cmp(&b.destination))
-        });
-        if let Some(top) = pool.first() {
-            return StationSummaryMetrics {
-                wd_grade: Some(top.wd_grade),
-                we_grade: Some(top.we_grade),
-                wd_h_eff: top
-                    .wd_h_eff
-                    .filter(|v| v.is_finite())
-                    .map(|v| round_to(v, 1)),
-                we_h_eff: top
-                    .we_h_eff
-                    .filter(|v| v.is_finite())
-                    .map(|v| round_to(v, 1)),
-            };
-        }
-    }
-
-    if !rows.is_empty() {
-        let mut pool: Vec<&StationDestinationRow> = rows
-            .iter()
-            .filter(|r| r.wd_grade != DisplayGrade::Dash)
-            .collect();
-        if pool.is_empty() {
-            pool = rows.iter().collect();
-        }
-        pool.sort_by(|a, b| {
-            display_grade_rank(a.wd_grade)
-                .cmp(&display_grade_rank(b.wd_grade))
-                .then_with(|| display_grade_rank(a.we_grade).cmp(&display_grade_rank(b.we_grade)))
-                .then_with(|| {
-                    a.wd_h_eff
-                        .unwrap_or(f64::INFINITY)
-                        .partial_cmp(&b.wd_h_eff.unwrap_or(f64::INFINITY))
-                        .unwrap_or(Ordering::Equal)
-                })
-                .then_with(|| {
-                    a.we_h_eff
-                        .unwrap_or(f64::INFINITY)
-                        .partial_cmp(&b.we_h_eff.unwrap_or(f64::INFINITY))
-                        .unwrap_or(Ordering::Equal)
-                })
-                .then_with(|| a.dest_slug.cmp(&b.dest_slug))
-        });
-        if let Some(top) = pool.first() {
-            return StationSummaryMetrics {
-                wd_grade: Some(top.wd_grade),
-                we_grade: Some(top.we_grade),
-                wd_h_eff: top
-                    .wd_h_eff
-                    .filter(|v| v.is_finite())
-                    .map(|v| round_to(v, 1)),
-                we_h_eff: top
-                    .we_h_eff
-                    .filter(|v| v.is_finite())
-                    .map(|v| round_to(v, 1)),
-            };
-        }
-    }
-
-    StationSummaryMetrics::default()
-}
+use crate::station_summary::pick_summary_metrics_from_best_by_tier;
 
 struct StopStat {
     id: String,
@@ -661,13 +560,21 @@ struct GeoStopEntryOut {
     feeds: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wd_grade: Option<DisplayGrade>,
+    #[serde(default, rename = "wd247", skip_serializing_if = "is_false")]
+    wd_247: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     we_grade: Option<DisplayGrade>,
+    #[serde(default, rename = "we247", skip_serializing_if = "is_false")]
+    we_247: bool,
     #[serde(rename = "wdHEff", skip_serializing_if = "Option::is_none")]
     wd_h_eff: Option<f64>,
     #[serde(rename = "weHEff", skip_serializing_if = "Option::is_none")]
     we_h_eff: Option<f64>,
     weekday_trips: usize,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Serialize)]
@@ -1474,7 +1381,9 @@ fn run_compile_staged(
                 lat: None,
                 lon: None,
                 wd_grade: None,
+                wd_247: false,
                 we_grade: None,
+                we_247: false,
                 wd_h_eff: None,
                 we_h_eff: None,
                 aliases: BTreeSet::new(),
@@ -2010,7 +1919,9 @@ fn run_compile_staged(
         if let Some(snap) = station_snapshots.get(&entry.slug) {
             let m = pick_summary_metrics_from_best_by_tier(&snap.best_by_tier, &snap.destinations);
             entry.wd_grade = m.wd_grade;
+            entry.wd_247 = m.wd_247;
             entry.we_grade = m.we_grade;
+            entry.we_247 = m.we_247;
             entry.wd_h_eff = m.wd_h_eff;
             entry.we_h_eff = m.we_h_eff;
         }
@@ -2049,7 +1960,9 @@ fn run_compile_staged(
 
     for (idx, m) in extra_grades {
         registry[idx].wd_grade = m.wd_grade;
+        registry[idx].wd_247 = m.wd_247;
         registry[idx].we_grade = m.we_grade;
+        registry[idx].we_247 = m.we_247;
         registry[idx].wd_h_eff = m.wd_h_eff;
         registry[idx].we_h_eff = m.we_h_eff;
     }
@@ -2095,7 +2008,9 @@ fn run_compile_staged(
                     trip_slug: Some(format!("{}/{}", other.origin_slug, other.dest_slug)),
                     dur_min,
                     wd_grade: other.combined.summary.weekday_grade,
+                    wd_247: other.combined.summary.is_247_weekday,
                     we_grade: other.combined.summary.weekend_grade,
+                    we_247: other.combined.summary.is_247_weekend,
                     wd_h_eff: other.combined.summary.weekday_h_eff,
                     we_h_eff: other.combined.summary.weekend_h_eff,
                 });
@@ -2215,7 +2130,9 @@ fn run_compile_staged(
                 aliases,
                 is_featured: r.is_featured,
                 wd_grade: r.wd_grade,
+                wd_247: r.wd_247,
                 we_grade: r.we_grade,
+                we_247: r.we_247,
             }
         })
         .collect();
@@ -2240,7 +2157,9 @@ fn run_compile_staged(
                     .unwrap_or_else(RegionId::national),
             ),
             wd_grade: t.combined.summary.weekday_grade,
+            wd_247: t.combined.summary.is_247_weekday,
             we_grade: t.combined.summary.weekend_grade,
+            we_247: t.combined.summary.is_247_weekend,
             operators: t.operators.clone(),
             has_tiers: !t.tiers.is_empty(),
         })
@@ -2419,7 +2338,9 @@ fn run_compile_staged(
                     services: r.services.iter().cloned().collect(),
                     feeds,
                     wd_grade: r.wd_grade,
+                    wd_247: r.wd_247,
                     we_grade: r.we_grade,
+                    we_247: r.we_247,
                     wd_h_eff: r.wd_h_eff.filter(|v| v.is_finite()),
                     we_h_eff: r.we_h_eff.filter(|v| v.is_finite()),
                     weekday_trips: r.weekday_trips,

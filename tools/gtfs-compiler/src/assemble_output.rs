@@ -391,7 +391,9 @@ mod tests {
             aliases: None,
             is_featured: false,
             wd_grade: None,
+            wd_247: false,
             we_grade: None,
+            we_247: false,
         }
     }
 

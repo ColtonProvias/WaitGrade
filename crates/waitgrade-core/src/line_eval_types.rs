@@ -23,11 +23,11 @@ pub struct GradeDistribution {
 impl GradeDistribution {
     pub fn tally(&mut self, grade: DisplayGrade) {
         match grade {
-            DisplayGrade::A | DisplayGrade::AStar => self.a += 1,
-            DisplayGrade::B | DisplayGrade::BStar => self.b += 1,
-            DisplayGrade::C | DisplayGrade::CStar => self.c += 1,
-            DisplayGrade::D | DisplayGrade::DStar => self.d += 1,
-            DisplayGrade::F | DisplayGrade::FStar => self.f += 1,
+            DisplayGrade::A => self.a += 1,
+            DisplayGrade::B => self.b += 1,
+            DisplayGrade::C => self.c += 1,
+            DisplayGrade::D => self.d += 1,
+            DisplayGrade::F => self.f += 1,
             DisplayGrade::Dash => self.dash += 1,
         }
     }
@@ -55,15 +55,43 @@ pub struct LineStopGradeRow {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub skip_before: Option<usize>,
     pub wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "wd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub wd_247: bool,
     #[serde(rename = "wdHEff")]
     pub wd_h_eff: Option<f64>,
     pub we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "we247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub we_247: bool,
     #[serde(rename = "weHEff")]
     pub we_h_eff: Option<f64>,
     pub sat_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "sat247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub sat_247: bool,
     #[serde(rename = "satHEff")]
     pub sat_h_eff: Option<f64>,
     pub sun_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "sun247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub sun_247: bool,
     #[serde(rename = "sunHEff")]
     pub sun_h_eff: Option<f64>,
     pub wd_trips_dir_a: usize,
@@ -129,18 +157,46 @@ pub struct LineReportSnapshot {
     pub wd_excluded_stop_count: usize,
     pub part_week_stop_count: usize,
     pub hubs_wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "hubsWd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub hubs_wd_247: bool,
     #[serde(rename = "hubsWdHEff")]
     pub hubs_wd_h_eff: Option<f64>,
     pub hubs_we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "hubsWe247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub hubs_we_247: bool,
     #[serde(rename = "hubsWeHEff")]
     pub hubs_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub hubs_label: Option<String>,
     pub floor_wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "floorWd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub floor_wd_247: bool,
     #[serde(rename = "floorWdHEff")]
     pub floor_wd_h_eff: Option<f64>,
     pub floor_we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "floorWe247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub floor_we_247: bool,
     #[serde(rename = "floorWeHEff")]
     pub floor_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -187,18 +243,46 @@ pub struct AgencyLineSummary {
     pub excluded_stop_count: usize,
     pub part_week_stop_count: usize,
     pub hubs_wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "hubsWd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub hubs_wd_247: bool,
     #[serde(rename = "hubsWdHEff")]
     pub hubs_wd_h_eff: Option<f64>,
     pub hubs_we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "hubsWe247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub hubs_we_247: bool,
     #[serde(rename = "hubsWeHEff")]
     pub hubs_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub hubs_label: Option<String>,
     pub floor_wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "floorWd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub floor_wd_247: bool,
     #[serde(rename = "floorWdHEff")]
     pub floor_wd_h_eff: Option<f64>,
     pub floor_we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "floorWe247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub floor_we_247: bool,
     #[serde(rename = "floorWeHEff")]
     pub floor_we_h_eff: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -264,15 +348,43 @@ pub struct AgencyReportSnapshot {
     pub weekend_cliff_count: usize,
     pub equity_spread_count: usize,
     pub median_hubs_wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "medianHubsWd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub median_hubs_wd_247: bool,
     #[serde(rename = "medianHubsWdHEff")]
     pub median_hubs_wd_h_eff: Option<f64>,
     pub median_hubs_we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "medianHubsWe247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub median_hubs_we_247: bool,
     #[serde(rename = "medianHubsWeHEff")]
     pub median_hubs_we_h_eff: Option<f64>,
     pub median_floor_wd_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "medianFloorWd247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub median_floor_wd_247: bool,
     #[serde(rename = "medianFloorWdHEff")]
     pub median_floor_wd_h_eff: Option<f64>,
     pub median_floor_we_grade: DisplayGrade,
+    #[serde(
+        default,
+        rename = "medianFloorWe247",
+        skip_serializing_if = "crate::types::is_false"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<bool>"))]
+    pub median_floor_we_247: bool,
     #[serde(rename = "medianFloorWeHEff")]
     pub median_floor_we_h_eff: Option<f64>,
     pub station_distribution: GradeDistribution,

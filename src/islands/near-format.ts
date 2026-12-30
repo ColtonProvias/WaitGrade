@@ -122,13 +122,13 @@ export function formatStopWaitCue(
   const wd = formatEffectiveSpacing(wdHEff, 'short');
   const we = formatEffectiveSpacing(weHEff, 'short');
   if (wd && we) {
-    return `${wd} WD · ${we} WE`;
+    return `${wd} Weekday · ${we} Weekend`;
   }
   if (wd) {
-    return `${wd} WD · No WE`;
+    return `${wd} Weekday · No Weekend`;
   }
   if (we) {
-    return `No WD · ${we} WE`;
+    return `No Weekday · ${we} Weekend`;
   }
   return null;
 }
@@ -142,8 +142,8 @@ export function sortNearStops(
   if (sortBy === 'wd-grade') {
     copy.sort(
       (a, b) =>
-        displayGradeRank(a.wdGrade ?? '—') -
-          displayGradeRank(b.wdGrade ?? '—') ||
+        displayGradeRank(a.wdGrade ?? '—', Boolean(a.wd247)) -
+          displayGradeRank(b.wdGrade ?? '—', Boolean(b.wd247)) ||
         (a.wdHEff ?? Number.POSITIVE_INFINITY) -
           (b.wdHEff ?? Number.POSITIVE_INFINITY) ||
         a.distanceM - b.distanceM,
@@ -151,8 +151,8 @@ export function sortNearStops(
   } else if (sortBy === 'we-grade') {
     copy.sort(
       (a, b) =>
-        displayGradeRank(a.weGrade ?? '—') -
-          displayGradeRank(b.weGrade ?? '—') ||
+        displayGradeRank(a.weGrade ?? '—', Boolean(a.we247)) -
+          displayGradeRank(b.weGrade ?? '—', Boolean(b.we247)) ||
         (a.weHEff ?? Number.POSITIVE_INFINITY) -
           (b.weHEff ?? Number.POSITIVE_INFINITY) ||
         a.distanceM - b.distanceM,

@@ -701,6 +701,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           periodLabel: pLabel,
           before: c.before,
           after: c.after,
+          before247: c.before247,
+          after247: c.after247,
           agencies: agencyLinksFor(c.feedIds),
           citation,
         });
@@ -724,6 +726,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
           periodLabel: pLabel,
           before: s.before,
           after: s.after,
+          before247: s.before247,
+          after247: s.after247,
           agencies: agencyLinksFor(s.feedIds),
           citation,
         });
@@ -777,6 +781,8 @@ export function ChangesFeed({changelog, regions, feeds}: ChangesFeedProps) {
         periodLabel: periodLabelWord(h.period),
         before: h.before,
         after: h.after,
+        before247: h.before247,
+        after247: h.after247,
         agencies: agencyLinksFor(h.feedIds, h.kind === 'agency-removed'),
         citation,
       };

@@ -23,8 +23,11 @@ export interface Props {
   dalySunWMin: number;
   dalyWdGrade: string;
   dalyWeGrade: string;
+  dalyWd247?: boolean;
+  dalyWe247?: boolean;
   mlbrWeHEff: number | null;
   mlbrWeGrade: string;
+  mlbrWe247?: boolean;
   examples: ExampleRow[];
   feedCount: number;
 }
@@ -39,8 +42,11 @@ const {
   dalySunWMin,
   dalyWdGrade,
   dalyWeGrade,
+  dalyWd247,
+  dalyWe247,
   mlbrWeHEff,
   mlbrWeGrade,
+  mlbrWe247,
   examples,
   feedCount,
 } = Astro.props;
@@ -175,6 +181,8 @@ const {
         set:html={renderGradePairHtml({
           wd: dalyWdGrade,
           we: dalyWeGrade,
+          wd247: dalyWd247,
+          we247: dalyWe247,
           size: 24,
         })}
       />
@@ -192,6 +200,7 @@ const {
         set:html={renderGradePairHtml({
           wd: '—',
           we: mlbrWeGrade,
+          we247: mlbrWe247,
           size: 24,
         })}
       />

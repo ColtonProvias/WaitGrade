@@ -291,10 +291,17 @@ export function WatchlistStrip() {
               item.kind === 'near'
                 ? false
                 : (item.condenseDaily ??
-                  shouldCondenseDaily(item.wdGrade, item.weGrade));
+                  shouldCondenseDaily(
+                    item.wdGrade,
+                    item.weGrade,
+                    item.wd247,
+                    item.we247,
+                  ));
             const badgeHtml = renderGradePairHtml({
               wd: item.wdGrade,
               we: item.weGrade,
+              wd247: item.wd247,
+              we247: item.we247,
               size: 24,
               condense,
               fixedWidth: true,
