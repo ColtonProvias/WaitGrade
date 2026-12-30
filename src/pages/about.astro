@@ -88,17 +88,22 @@ const {totals} = getAgenciesDirectory();
         <p class="about-copy">
           WaitGrade scores <strong>published schedule frequency</strong> across
           the 18-hour active day and weekends for fixed-route rail, metro, light
-          rail, dedicated bus rapid transit (BRT), and passenger ferries. It
-          does <strong>not</strong> measure real-time delays, unscheduled
+          rail, dedicated bus rapid transit (BRT), frequent trunk buses on
+          supported multimodal agencies, and passenger ferries — excluding
+          demand-response, paratransit, and temporary shuttles. It does{' '}
+          <strong>not</strong> measure real-time delays, unscheduled
           cancellations, crowding, fares, or elevator and step-free access.
         </p>
         <p class="about-copy">
-          Above roughly 12–15 minutes between departures, riders increasingly
-          time their arrival to the timetable rather than showing up at random.
-          Our effective wait-spacing score therefore acts as a uniform,
-          apples-to-apples convenience yardstick across Urban, Regional,
-          Inter-City, and Long-Distance trips (Welding 1957; Osuna &amp; Newell
-          1972; TCQSM 2nd/3rd Ed.; Walker, <em>Human Transit</em>).
+          <strong>Representative dates (WD / Sat / Sun):</strong> Automatically
+          selected as a median non-holiday weekday, Saturday, and Sunday inside
+          each agency&rsquo;s active GTFS calendar window. Above roughly 12–15
+          minutes between departures, riders increasingly time their arrival to
+          the timetable rather than showing up at random. Our effective
+          wait-spacing score therefore acts as a uniform, apples-to-apples
+          convenience yardstick across Urban, Regional, Inter-City, and
+          Long-Distance trips (Welding 1957; Osuna &amp; Newell 1972; TCQSM
+          2nd/3rd Ed.; Walker, <em>Human Transit</em>).
         </p>
         <p class="about-copy">{INTERPRETATION_BOUNDARY_SENTENCE}</p>
       </section>

@@ -103,6 +103,17 @@
   padding-left: 20px;
 }
 
+.spec-bib {
+  color: var(--ink-body);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9375rem;
+  gap: 8px;
+  line-height: 1.55;
+  list-style: decimal;
+  padding-left: 20px;
+}
+
 .spec-nowrap {
   white-space: nowrap;
 }

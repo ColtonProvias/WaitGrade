@@ -17,9 +17,6 @@ import {TIER_ORDER, TIER_THRESHOLDS} from '../core/tiers.js';
 export const prerender = true;
 const hubPenList = HUB_PENALTY_VALUES_MIN.join('/');
 const texHaversine = renderTex('1.2 \\times \\text{Haversine}');
-const texHeffDef = renderTex(
-  'H_{\\text{eff}} = \\sum g_i^2 / W = 2\\,E[\\text{wait}]',
-);
 ---
 
 <BaseLayout
@@ -214,8 +211,12 @@ const texHeffDef = renderTex(
         </ul>
       </section>
 
-      <section class="spec-section">
-        <h2 class="spec-h2">
+      <section
+        id="references"
+        class="spec-section"
+        aria-labelledby="references-heading"
+      >
+        <h2 id="references-heading" class="spec-h2">
           6. Model Conventions, Caveats &amp; Primary References
         </h2>
         <p class="spec-copy">
@@ -234,39 +235,142 @@ const texHeffDef = renderTex(
           ) are WaitGrade Specification v{SPEC_VERSION} conventions built upon
           established transit engineering literature:
         </p>
-        <ul class="spec-list">
+        <p class="spec-copy">
+          <strong>Interpretation boundary:</strong>{' '}
+          {INTERPRETATION_BOUNDARY_SENTENCE}
+        </p>
+        <ol class="spec-bib">
           <li>
-            <strong>Random-arrival wait expectation:</strong>{' '}
-            <Fragment set:html={texHeffDef} /> follows Welding (1957) and Osuna
-            &amp; Newell (1972). Above ~15 min headways riders increasingly time
-            arrivals to schedules, so <code>H_eff</code> acts as a uniform
-            frequency-convenience index.
+            <strong>Welding, P. I. (1957).</strong> &ldquo;The Instability of a
+            Close-Interval Service.&rdquo;{' '}
+            <em>Operational Research Quarterly</em> 8(3): 133–142. Establishes
+            random-arrival waiting time dependence on headway variance.
           </li>
           <li>
-            <strong>Frequency bands &amp; transfer friction:</strong> TRB TCRP
-            Report 100 (TCQSM 2nd Ed.), TCRP Report 165 (TCQSM 3rd Ed.), Walker
-            (<em>Human Transit</em>, 2012), Wardman (2004), Abrantes &amp;
-            Wardman (2011), Guo &amp; Wilson (2004), and Iseki &amp; Taylor
-            (2009).
+            <strong>Osuna, E. E., &amp; Newell, G. F. (1972).</strong>{' '}
+            &ldquo;Control Strategies for an Idealized Public Transportation
+            System.&rdquo; <em>Transportation Science</em> 6(1): 52–72. Derives{' '}
+            <code>E[W] = E[H]/2 · (1 + Var(H)/E[H]²) = E[H²] / (2 E[H])</code>.
           </li>
           <li>
-            <strong>Routing, walking &amp; distance geometry:</strong>{' '}
-            Range-RAPTOR (Delling, Pajor &amp; Werneck 2015), TRB HCM / FHWA
-            MUTCD walk speeds, and Haversine great-circle distance (Sinnott
-            1984).
+            <strong>
+              O&rsquo;Flaherty, C. A., &amp; Mangan, D. O. (1970); Seddon, P.
+              A., &amp; Day, M. P. (1974); van Oort, N. (2016).
+            </strong>{' '}
+            Empirical passenger arrival-time literature showing random arrivals
+            hold predominantly up to ~10–15 min headways; at longer headways
+            passengers increasingly time departures to published schedules
+            (caveat documented across Regional, Inter-City, and Long-Distance
+            tiers).
           </li>
           <li>
-            <strong>Interpretation boundary:</strong>{' '}
-            {INTERPRETATION_BOUNDARY_SENTENCE}
+            <strong>Transportation Research Board (2003, 2013).</strong>{' '}
+            <em>
+              TCRP Report 100: Transit Capacity and Quality of Service Manual
+              (TCQSM), 2nd Ed.
+            </em>{' '}
+            (Exhibit 3-12 frequency LOS bands) and{' '}
+            <em>TCRP Report 165: TCQSM, 3rd Ed.</em> (QOS framework);{' '}
+            <strong>Evans, J. E. IV (2004).</strong>{' '}
+            <em>TCRP Report 95, Ch. 9: Transit Scheduling and Frequency</em>.
           </li>
           <li>
-            <strong>Full bibliography, caveats &amp; agency terms:</strong>{' '}
-            <a href="/agencies" class="link">
-              See Supported Agencies, Scope &amp; Citations{' '}
-              <span aria-hidden="true">→</span>
+            <strong>Walker, J. (2012; rev. ed. 2024).</strong>{' '}
+            <em>
+              Human Transit: How Clearer Thinking about Public Transit Can
+              Enrich Our Communities and Our Lives.
+            </em>{' '}
+            Island Press (wait-time freedom and &ldquo;show-up-and-go&rdquo;
+            frequency principles).
+          </li>
+          <li>
+            <strong>
+              Wardman, M. (2004); Abrantes, P. A. L., &amp; Wardman, M. (2011);
+              Wardman, Chintakayala &amp; de Jong (2016).
+            </strong>{' '}
+            Meta-analyses of UK/European public transport valuations of travel,
+            walk, and wait time across journey distance bands (
+            <em>Transport Policy</em> 11(4);{' '}
+            <em>Transportation Research Part E</em> 47(1); <em>Part A</em> 94).
+          </li>
+          <li>
+            <strong>
+              Wardman, Hine &amp; Stradling (2001); Guo, Z., &amp; Wilson, N. H.
+              M. (2004); Iseki, H., &amp; Taylor, B. D. (2009).
+            </strong>{' '}
+            Behavioral interchange and transfer penalties (<em>TRR</em> 1872;{' '}
+            <em>Transport Reviews</em> 29(6): 777–800) informing WaitGrade’s
+            interchange discomfort offsets.
+          </li>
+          <li>
+            <strong>
+              Delling, D., Pajor, T., &amp; Werneck, R. F. (2015).
+            </strong>{' '}
+            &ldquo;Round-Based Public Transit Routing (RAPTOR).&rdquo;{' '}
+            <em>Transportation Science</em> 49(3): 591–604 (
+            <a
+              href="https://doi.org/10.1287/trsc.2014.0534"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              doi:10.1287/trsc.2014.0534
+              <span class="sr-only"> (opens in a new tab)</span>
             </a>
+            ).
           </li>
-        </ul>
+          <li>
+            <strong>
+              TRB Highway Capacity Manual; FHWA MUTCD; Sinnott, R. W. (1984);
+              Ballou, Rahardja &amp; Sakai (2002); Boscoe, Henry &amp; Zdeb
+              (2012).
+            </strong>{' '}
+            Pedestrian walk speeds (~1.2 m/s HCM, 3.5 ft/s MUTCD), Haversine
+            great-circle formula (<em>Sky &amp; Telescope</em> 68(2): 159), and
+            1.2–1.3× network circuity estimation.
+          </li>
+          <li>
+            <strong>Open Standards:</strong>{' '}
+            <a
+              href="https://gtfs.org/documentation/schedule/reference/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              MobilityData GTFS Schedule Reference
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>
+            ;{' '}
+            <a
+              href="https://unece.org/trade/uncefact/unlocode"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              UNECE Recommendation No. 16 (UN/LOCODE)
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>{' '}
+            (WaitGrade station prefixes are UN/LOCODE-inspired identifiers); and{' '}
+            <a
+              href="https://www.w3.org/TR/WCAG22/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link"
+            >
+              W3C WCAG 2.2
+              <span class="sr-only"> (opens in a new tab)</span>
+            </a>
+            . See{' '}
+            <a href="/terms" class="link">
+              Terms &amp; Disclaimers
+            </a>{' '}
+            for licensing and disclaimers, and{' '}
+            <a href="/agencies" class="link">
+              Supported Agencies
+            </a>{' '}
+            for upstream GTFS feeds.
+          </li>
+        </ol>
       </section>
 
       <SpecApiReference />
