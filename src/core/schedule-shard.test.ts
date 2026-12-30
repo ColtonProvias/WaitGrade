@@ -1,20 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {loadExportedConfig} from '../scripts/load-config.js';
-import {createLocalWasmContext} from '../src/data/local-wasm.js';
-import type {
-  SiteIndex,
-  StationHubSnapshot,
-  TripSnapshot,
-} from '../src/core/types.js';
+import {loadExportedConfig} from '../../scripts/load-config.js';
+import {createLocalWasmContext} from '../data/local-wasm.js';
+import type {SiteIndex, StationHubSnapshot, TripSnapshot} from './types.js';
 import {
   DEFAULT_TRANSFER_UPGRADE_LIMIT,
   WasmShardEvaluator,
   normalizeStopIdList,
-} from '../src/core/wasm-evaluator.js';
+} from './wasm-evaluator.js';
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const DATA_ROOT = path.join(REPO_ROOT, 'public/data/v1');
 const WASM_PATH = path.join(REPO_ROOT, 'src/core/wasm/waitgrade_wasm.wasm');
 const CI_TIMING_SCALE = process.env.CI ? 2.5 : 1;
@@ -23,7 +19,7 @@ import {
   assertDefined,
   requireFeedStop,
   requireStation,
-} from './schedule-shard-assertions.js';
+} from '../../testing/schedule-shard-assertions.js';
 
 function loadIndex(): SiteIndex {
   const raw = fs.readFileSync(path.join(DATA_ROOT, 'index.json'), 'utf8');
@@ -206,6 +202,7 @@ describe.skipIf(
       ['rem', 'ST_RIV_1', 'ST_SAB_1'],
     ];
     for (const [feedId, origRaw, destRaw] of samplePairs) {
+      ensureShard(ev, feedId);
       const trip = assertDefined(
         ev.evaluateRawOd({feedId, origRaw, destRaw}),
         `${feedId}:${origRaw}->${destRaw}`,

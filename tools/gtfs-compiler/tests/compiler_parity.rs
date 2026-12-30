@@ -673,10 +673,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     assert_eq!(ei_val["schemaVersion"].as_u64(), Some(1));
     let ei_agencies = ei_val["agencies"].as_object().expect("agencies");
     let ei_lines = ei_val["lines"].as_object().expect("lines");
-    assert_eq!(
-        ei_agencies.len(),
-        if synthetic { config.agencies.len() } else { 46 }
-    );
+    assert_eq!(ei_agencies.len(), config.agencies.len());
     assert!(!ei_lines.is_empty());
     for agency_uuid in ei_agencies.keys() {
         assert!(is_canonical_entity_id(agency_uuid));
@@ -733,10 +730,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         );
     }
     let client_regions = client_val["regions"].as_object().expect("client regions");
-    assert_eq!(
-        client_regions.len(),
-        if synthetic { config.regions.len() } else { 15 }
-    );
+    assert_eq!(client_regions.len(), config.regions.len());
     let mut region_station_sum = 0usize;
     for (reg_key, reg_meta) in client_regions {
         let search_file = reg_meta["searchFile"].as_str().expect("searchFile");
@@ -777,10 +771,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
     let geo_regions = geo_idx["regions"].as_object().expect("geo regions");
     let zip3_map = geo_idx["zip3ToRegion"].as_object().expect("zip3ToRegion");
     let fsa1_map = geo_idx["fsa1ToRegions"].as_object().expect("fsa1ToRegions");
-    assert_eq!(
-        geo_regions.len(),
-        if synthetic { config.regions.len() } else { 15 }
-    );
+    assert_eq!(geo_regions.len(), config.regions.len());
     if !synthetic {
         assert!(
             geo_regions.contains_key("japan"),
@@ -879,7 +870,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .expect("feed-routes.json root object");
     assert_eq!(
         feed_routes_obj.len(),
-        if synthetic { config.feeds.len() } else { 53 },
+        config.feeds.len(),
         "expected feed count in feed-routes.json to match config"
     );
 
@@ -888,10 +879,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .expect("compiled output missing agencies.json");
     let agencies_val: Value = serde_json::from_slice(agencies_bytes).expect("parse agencies.json");
     let feeds_arr = agencies_val["feeds"].as_array().expect("feeds array");
-    assert_eq!(
-        feeds_arr.len(),
-        if synthetic { config.feeds.len() } else { 53 }
-    );
+    assert_eq!(feeds_arr.len(), config.feeds.len());
     assert_eq!(
         agencies_val["curated"]
             .as_array()
@@ -904,7 +892,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
             .as_array()
             .expect("regions array")
             .len(),
-        if synthetic { config.regions.len() } else { 15 }
+        config.regions.len()
     );
     if !synthetic {
         let mbta = feeds_arr
@@ -935,7 +923,7 @@ fn assemble_from_shards_matches_ts_compiler_deep_parity() {
         .collect();
     assert_eq!(
         agency_report_keys.len(),
-        if synthetic { config.agencies.len() } else { 46 },
+        config.agencies.len(),
         "expected per-agency report JSON count to match consolidated agencies (zero curated)"
     );
     let mut feeds_by_agency = BTreeMap::<String, Vec<&Value>>::new();
