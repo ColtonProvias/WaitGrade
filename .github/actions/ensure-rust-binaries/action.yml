@@ -11,9 +11,13 @@ inputs:
     required: false
     default: 'true'
   install-cue:
-    description: Whether to install CUE and Cap'n Proto even on binary cache hits
+    description: Whether to install CUE even on binary cache hits
     required: false
     default: 'false'
+  install-capnp:
+    description: Whether to install Cap'n Proto ('true', 'false', or 'auto' on binary cache miss)
+    required: false
+    default: 'auto'
   shared-key:
     description: Shared key for Swatinem/rust-cache
     required: false
@@ -39,10 +43,10 @@ runs:
         key: waitgrade-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/**', 'scripts/build-wasm.sh') }}
 
     - name: Setup CUE and Cap'n Proto
-      if: inputs.install-cue == 'true' || (inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')
+      if: inputs.install-cue == 'true' || inputs.install-capnp == 'true' || (inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')
       uses: ./.github/actions/setup-cue-capnp
       with:
-        install-capnp: ${{ (inputs.install-cue == 'true' || (inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')) && 'true' || 'false' }}
+        install-capnp: ${{ (inputs.install-capnp == 'true' || (inputs.install-capnp != 'false' && ((inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')))) && 'true' || 'false' }}
 
     - name: Setup Rust toolchain (cache miss)
       if: (inputs.build-compiler == 'true' && steps.compiler_cache.outputs.cache-hit != 'true') || (inputs.build-wasm == 'true' && steps.wasm_cache.outputs.cache-hit != 'true')

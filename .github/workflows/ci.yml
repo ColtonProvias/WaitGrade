@@ -109,6 +109,7 @@ jobs:
         uses: ./.github/actions/ensure-rust-binaries
         with:
           install-cue: 'true'
+          install-capnp: 'true'
           shared-key: ci-build
 
       - name: Cache cargo-machete binary
@@ -597,6 +598,7 @@ jobs:
     if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.build-data.result == 'failure' || needs.verify.result == 'failure' || needs.visual.result == 'failure' || needs.a11y.result == 'failure' || needs.deploy.result == 'failure' || needs.deploy.result == 'success')
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
 
     steps:

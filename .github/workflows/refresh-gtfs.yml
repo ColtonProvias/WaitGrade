@@ -43,6 +43,7 @@ jobs:
       - name: Ensure gtfs-compiler and waitgrade-wasm binaries
         uses: ./.github/actions/ensure-rust-binaries
         with:
+          install-cue: 'true'
           shared-key: gtfs-compiler-cli
 
       - name: Setup live baseline snapshots and geo cache
@@ -409,6 +410,7 @@ jobs:
     if: always() && (needs.refresh.result == 'failure' || needs.verify-rust-parity.result == 'failure' || needs.verify-web-and-e2e.result == 'failure' || needs.publish-r2-only.result == 'failure' || needs.publish-and-deploy.result == 'failure' || needs.publish-r2-only.result == 'success' || needs.publish-and-deploy.result == 'success')
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
 
     steps:
