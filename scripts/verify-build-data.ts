@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {listIdBuckets} from '../src/core/id-buckets.js';
 import {
   CANONICAL_ENTITY_ID_RE,
   type DataCtx,
@@ -177,7 +178,7 @@ function verifyCoreIndexes(ctx: DataCtx): void {
     stationImportance?: unknown;
     featuredTripKeys?: unknown;
   }>(ctx, 'meta.json', 'meta.json', 50 * 1024, true);
-  assertMetaBucketSchema(meta);
+  const bucketCount = assertMetaBucketSchema(meta);
   if ('stationImportance' in meta || 'featuredTripKeys' in meta) {
     throw new Error(
       'meta.json must omit stationImportance and featuredTripKeys',
@@ -239,13 +240,8 @@ function verifyCoreIndexes(ctx: DataCtx): void {
       );
     }
   }
-  for (let b = 0; b < 64; b++) {
-    requireFile(
-      ctx,
-      `ids/${b.toString(16).padStart(2, '0')}.json`,
-      'partitioned ID bucket',
-      1024 * 1024,
-    );
+  for (const hex of listIdBuckets(bucketCount)) {
+    requireFile(ctx, `ids/${hex}.json`, 'partitioned ID bucket', 1024 * 1024);
   }
 }
 
