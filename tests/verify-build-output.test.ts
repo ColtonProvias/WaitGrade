@@ -167,15 +167,15 @@ describe('verifyBuildOutput', () => {
     ).toEqual({feedCount: 1, lineSummaryCount: 1});
   });
 
-  it('rejects private index.json exceeding 64 MiB', () => {
+  it('rejects private index.json exceeding 128 MiB', () => {
     const {workerDir, privateDataDir} = makeValidFixtures();
     fs.truncateSync(
       path.join(privateDataDir, 'index.json'),
-      64 * 1024 * 1024 + 1,
+      128 * 1024 * 1024 + 1,
     );
     expect(() =>
       verifyBuildOutput({workerDir, privateDataDir, cfg: SAMPLE_CFG}),
-    ).toThrow(/index\.json exceeds 64 MiB limit/);
+    ).toThrow(/index\.json exceeds 128 MiB limit/);
   });
 
   it('rejects any public static asset exceeding 25 MiB', () => {

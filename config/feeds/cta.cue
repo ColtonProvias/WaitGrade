@@ -11,7 +11,12 @@ feeds: "cta": {
 	"codePrefix":  "CT"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"mergeTransfers":        true
 	"autoIndexRail":         true
@@ -29,7 +34,7 @@ feeds: "cta": {
 	"hostProvider":       "CTA Developer Center (transitchicago.com)"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All eight CTA 'L' rapid transit lines (Red, Blue, Brown, Green, Orange, Pink, Purple, Yellow) plus frequent CTA bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "All eight CTA 'L' rapid transit lines (Red, Blue, Brown, Green, Orange, Pink, Purple, Yellow) plus frequent CTA bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent local, peak-only express, and Owl-only bus routes."
 		"excludesLocalBus": false
 	}

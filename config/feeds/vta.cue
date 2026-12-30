@@ -11,8 +11,19 @@ feeds: "vta": {
 	"codePrefix":  "VT"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
+	"brtRouteIds": [
+		"500",
+		"522",
+		"523",
+		"568",
+	]
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
 	"branding": {
@@ -28,12 +39,22 @@ feeds: "vta": {
 	"hostProvider":       "VTA Open Data (gtfs.vta.org)"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All three VTA Light Rail lines (Blue, Green, Orange) across Silicon Valley plus frequent VTA bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
-		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency Rapid bus routes."
+		"includedSummary":  "All three VTA Light Rail lines (Blue, Green, Orange), Rapid bus routes (500, 522, 523, 568), and frequent VTA bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
+		"excludedSummary":  "Infrequent local and peak-only express bus routes."
 		"excludesLocalBus": false
 	}
 	"stopCities": {
 		"PS_NASA": "Mountain View, CA"
 		"PS_CHMP": "Santa Clara, CA"
 	}
+	"stopMerges": [
+		{
+			"target": "864"
+			"aliases": [
+				"1338",
+				"2190",
+			]
+			"name": "Sunnyvale Transit Center"
+		},
+	]
 }

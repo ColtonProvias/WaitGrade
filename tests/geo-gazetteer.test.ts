@@ -218,12 +218,12 @@ describe('admin boundaries file builder', () => {
 });
 
 describe('curated places loading and merging', () => {
-  it('loads all 141 curated places (75 US/CA + 66 EU/JP) from config/geo/curated-places.cue', () => {
+  it('loads all 158 curated places (92 US/CA + 66 EU/JP) from config/geo/curated-places.cue', () => {
     const curated = loadCuratedPlaces(process.cwd());
     const euJpRegions = new Set(['france', 'germany', 'japan', 'switzerland']);
     const euJpCount = curated.filter((p) => euJpRegions.has(p.region)).length;
 
-    expect(curated).toHaveLength(141);
+    expect(curated).toHaveLength(158);
     expect(euJpCount).toBe(66);
   });
 

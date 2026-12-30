@@ -11,7 +11,12 @@ feeds: "community-transit-swift": {
 	"codePrefix":  "CS"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"brtRouteIds":           ["701", "702", "703"]
 	"brtRouteShortNames":    ["Swift Blue", "Swift Green", "Swift Orange"]
@@ -28,7 +33,7 @@ feeds: "community-transit-swift": {
 	"hostProvider":       "Community Transit Open Data"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Community Transit Swift Blue, Swift Green, and Swift Orange BRT lines plus frequent bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "Community Transit Swift Blue, Swift Green, and Swift Orange BRT lines plus frequent bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent local, commuter, and peak-only Double Tall bus routes."
 		"excludesLocalBus": false
 	}

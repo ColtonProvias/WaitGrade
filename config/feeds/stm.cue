@@ -11,7 +11,12 @@ feeds: "stm": {
 	"codePrefix":  "ST"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"brtRouteIds":           ["439"]
 	"brtRouteShortNames":    ["439"]
@@ -28,7 +33,7 @@ feeds: "stm": {
 	"hostProvider":       "STM Open Data"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All four Montreal Metro lines (Green, Orange, Yellow, Blue), Line 439 SRB Pie-IX BRT, and frequent STM bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "All four Montreal Metro lines (Green, Orange, Yellow, Blue), Line 439 SRB Pie-IX BRT, and frequent STM bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent local, peak-only express, and night-only bus routes."
 		"excludesLocalBus": false
 	}

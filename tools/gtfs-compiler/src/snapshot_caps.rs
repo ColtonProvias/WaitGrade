@@ -12,7 +12,7 @@
 /// post-build by `scripts/prune-private-static-assets.ts` and blocked from
 /// `env.ASSETS` fallback) while remaining a bounded sanity cap until #365
 /// retires it.
-pub const INDEX_JSON_MAX_BYTES: usize = 64 * 1024 * 1024;
+pub const INDEX_JSON_MAX_BYTES: usize = 128 * 1024 * 1024;
 
 /// Maximum byte size of a regional client search shard (`regions/<region>.search.json`).
 pub const REGION_SEARCH_MAX_BYTES: usize = 8 * 1024 * 1024;

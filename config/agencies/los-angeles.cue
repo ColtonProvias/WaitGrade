@@ -19,3 +19,15 @@ agencies: "metrolink": {
 	websiteUrl: "https://metrolinktrains.com/"
 	agencyUrl:  "https://metrolinktrains.com/"
 }
+
+agencies: "big-blue-bus": {
+	id:                 "big-blue-bus"
+	name:               "City of Santa Monica Big Blue Bus"
+	region:             "los-angeles"
+	websiteUrl:         "https://www.bigbluebus.com/"
+	agencyUrl:          "https://gtfs.bigbluebus.com/"
+	publicCommentUrl:   "https://www.bigbluebus.com/About-BBB/Contact-Us.aspx"
+	publicCommentLabel: "Big Blue Bus Rider Feedback & Contact"
+	riderAdvocacyUrl:   "https://www.movela.org/our_successes"
+	riderAdvocacyLabel: "Move LA"
+}
