@@ -6,17 +6,15 @@
 import {cleanup, render, screen, within} from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type * as exportModule from '../src/core/export.js';
-import {triggerFileDownload} from '../src/core/export.js';
 import type {
   AgencyLineSummary,
   AgencyReportSnapshot,
 } from '../src/core/types.js';
 import {AgencyReportView} from '../src/islands/AgencyReportView.js';
+import {triggerFileDownload} from '../src/islands/file-download.js';
 import {VISUAL_AGENCY_REPORTS} from './visual/fixtures.js';
 
-vi.mock('../src/core/export.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof exportModule>()),
+vi.mock('../src/islands/file-download.js', () => ({
   triggerFileDownload: vi.fn(),
 }));
 
