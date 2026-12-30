@@ -40,6 +40,18 @@ _CANONICAL_ID_RE = re.compile(r"^[0-9a-hjkmnp-tv-z]{26}$")
 _HTTP_CLIENT = KeepAliveHttpClient(timeout=15.0)
 
 
+def _expected_feed_count() -> int:
+    """Counts configured feed CUE files excluding the package header."""
+    feeds_dir = _REPO_ROOT / "config" / "feeds"
+    return sum(1 for p in feeds_dir.glob("*.cue") if p.name != "feeds.cue")
+
+
+def _expected_region_count() -> int:
+    """Counts configured region CUE files excluding the package header."""
+    regions_dir = _REPO_ROOT / "config" / "regions"
+    return sum(1 for p in regions_dir.glob("*.cue") if p.name != "regions.cue")
+
+
 def fetch(
     url: str,
     headers: dict[str, str] | None = None,
@@ -464,12 +476,20 @@ def run_http_smoke(base_url: str) -> None:
                 f"Expected weekdayPeriods.evening in API response: {periods}"
             )
         if route == "/api/v1/stations":
-            verify_paginated_stations_api(base_url, data, fetch)
+            verify_paginated_stations_api(
+                base_url, data, fetch, _expected_feed_count()
+            )
         if route == "/api/v1/agencies":
+            expected_feeds = _expected_feed_count()
+            expected_regions = _expected_region_count()
             feeds = data.get("feeds", [])
-            assert len(feeds) == 53, f"got {len(feeds)} feeds"
+            assert len(feeds) == expected_feeds, (
+                f"expected {expected_feeds} feeds, got {len(feeds)}"
+            )
             assert len(data.get("curated", [])) == 0, "expected 0 curated"
-            assert len(data.get("regions", [])) == 15, "expected 15 regions"
+            assert len(data.get("regions", [])) == expected_regions, (
+                f"expected {expected_regions} regions"
+            )
             for ag in feeds:
                 cov = ag.get("coverage", {})
                 assert cov.get("includedSummary"), ag.get("id")
@@ -479,8 +499,11 @@ def run_http_smoke(base_url: str) -> None:
                 ks = ("A", "B", "C", "D", "F", "dash")
                 assert sum(dist.get(k, 0) for k in ks) == ag.get("stationCount")
         if route == "/api/v1/sources":
+            expected_feeds = _expected_feed_count()
             src_feeds = data.get("feeds", [])
-            assert len(src_feeds) == 53, f"got {len(src_feeds)} src feeds"
+            assert len(src_feeds) == expected_feeds, (
+                f"expected {expected_feeds} src feeds, got {len(src_feeds)}"
+            )
             assert len(data.get("curated", [])) == 0, "expected 0 src curated"
             by_id = {f["id"]: f for f in src_feeds}
             for fid in ("toei-rail", "ch-sbb", "fr-sncf", "fr-idfm", "de-vbb"):
@@ -1945,12 +1968,13 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
         page: Active desktop Playwright page.
         base_url: Base origin of the running WaitGrade server.
     """
+    expected_feeds = _expected_feed_count()
     page.goto(
         f"{base_url}/agencies?region=boston&mode=FERRY",
         wait_until="networkidle",
     )
     status_text = page.locator(".agd-status-text").inner_text()
-    assert "1 of 53 agencies" in status_text, (
+    assert f"1 of {expected_feeds} agencies" in status_text, (
         f"Expected 1 Boston ferry feed, got: {status_text!r}"
     )
     assert (
@@ -1961,13 +1985,13 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     )
 
     page.goto(f"{base_url}/agencies", wait_until="networkidle")
-    assert page.locator(".agd-desktop-only tbody tr").count() >= 53
+    assert page.locator(".agd-desktop-only tbody tr").count() >= expected_feeds
     assert page.get_by_text("Toei").count() >= 1
     search = page.locator("#agencies-search-input")
     search.fill("Caltrain")
     page.wait_for_function(
         "document.querySelector('.agd-status-text')"
-        "?.textContent?.includes('1 of 53 agencies')",
+        f"?.textContent?.includes('1 of {expected_feeds} agencies')",
         timeout=10000,
     )
     caltrain_row = page.locator(
@@ -1979,7 +2003,8 @@ def verify_agencies_directory(page: sync_api.Page, base_url: str) -> None:
     page.get_by_role("button", name="Reset", exact=True).click()
     page.wait_for_function(
         "document.querySelector('.agd-status-text')"
-        "?.textContent?.includes('53 of 53 agencies')",
+        f"?.textContent?.includes('{expected_feeds} of {expected_feeds}"
+        " agencies')",
         timeout=10000,
     )
 
