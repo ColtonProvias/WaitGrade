@@ -149,7 +149,7 @@ jobs:
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
           r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          ensure-geo: ${{ github.event_name == 'workflow_dispatch' || steps.prod_changes.outputs.reassemble_required == 'true' }}
+          ensure-geo: 'true'
 
       - name: Compile Cap'n Proto shards & validate publish dry-run
         if: github.event_name != 'pull_request'
@@ -255,7 +255,7 @@ jobs:
           retention-days: 1
 
       - name: Upload live geo gazetteer & WOF boundaries
-        if: github.event_name == 'workflow_dispatch' || (github.event_name != 'pull_request' && steps.prod_changes.outputs.reassemble_required == 'true')
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: geo-cache
@@ -375,7 +375,7 @@ jobs:
           path: .cache/synthetic-gtfs
 
       - name: Download live geo gazetteer & WOF boundaries
-        if: github.event_name == 'workflow_dispatch' || (github.event_name != 'pull_request' && needs.build-data.outputs.reassemble_required == 'true')
+        if: github.event_name != 'pull_request'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: geo-cache
