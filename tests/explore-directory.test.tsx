@@ -13,8 +13,7 @@ import {
 } from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type * as exportModule from '../src/core/export.js';
-import {triggerFileDownload} from '../src/core/export.js';
+import type {StationsSearchResponse} from '../src/core/stations-search.js';
 import type {ClientSiteIndex, ClientSiteStation} from '../src/core/types.js';
 import type * as clientIndexModule from '../src/islands/client-index.js';
 import {
@@ -22,10 +21,10 @@ import {
   searchStationsApi,
 } from '../src/islands/client-index.js';
 import {ExploreDirectory} from '../src/islands/ExploreDirectory.js';
+import {triggerFileDownload} from '../src/islands/file-download.js';
 import {VISUAL_SITE_INDEX} from './visual/fixtures.js';
 
-vi.mock('../src/core/export.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof exportModule>()),
+vi.mock('../src/islands/file-download.js', () => ({
   triggerFileDownload: vi.fn(),
 }));
 vi.mock('../src/islands/client-index.js', async (importOriginal) => ({
@@ -48,7 +47,7 @@ const BUSIEST_TEN = [
 ];
 
 /** A valid client-index payload built from the same fixture. */
-function clientIndex(
+function makeClientIndex(
   stations: ClientSiteStation[] = VISUAL_SITE_INDEX.stations,
 ): ClientSiteIndex {
   return {
@@ -69,8 +68,27 @@ const REMOTE_ONLY: ClientSiteStation = {
   name: 'Remote Only Station',
 };
 
-function remoteResult(stations: ClientSiteStation[]) {
-  return {stations, total: stations.length, hasMore: false, nextCursor: null};
+function makeRemoteResult(
+  stations: ClientSiteStation[],
+  overrides: Partial<StationsSearchResponse> = {},
+): StationsSearchResponse {
+  return {
+    specVersion: VISUAL_SITE_INDEX.specVersion,
+    generatedAt: VISUAL_SITE_INDEX.generatedAt,
+    region: null,
+    query: '',
+    mode: null,
+    agency: null,
+    total: stations.length,
+    limit: stations.length,
+    offset: 0,
+    hasMore: false,
+    nextCursor: null,
+    feedMeta: VISUAL_SITE_INDEX.feedMeta ?? {},
+    curatedMeta: [],
+    stations,
+    ...overrides,
+  };
 }
 
 function renderDirectory() {
@@ -88,7 +106,9 @@ function tableNames(): string[] {
 }
 
 function heading(): string {
-  return document.getElementById('explore-stations-heading')?.textContent ?? '';
+  return (
+    screen.getByRole('heading', {level: 2, name: /STATIONS/}).textContent ?? ''
+  );
 }
 
 function groupButton(groupName: string, buttonName: string): HTMLElement {
@@ -107,9 +127,9 @@ function searchBox(): HTMLElement {
 describe('ExploreDirectory', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/explore');
-    vi.mocked(loadClientSiteIndex).mockResolvedValue(clientIndex());
+    vi.mocked(loadClientSiteIndex).mockResolvedValue(makeClientIndex());
     vi.mocked(searchStationsApi).mockResolvedValue(
-      remoteResult([REMOTE_ONLY]) as never,
+      makeRemoteResult([REMOTE_ONLY]),
     );
   });
   afterEach(() => {
@@ -152,21 +172,21 @@ describe('ExploreDirectory', () => {
     expect(heading()).toContain('BUSIEST STATIONS (TOP 1 OF 1)');
   });
 
-  it('sends the search query to the API', async () => {
+  it('shows the API results for a search', async () => {
     const user = userEvent.setup();
     renderDirectory();
 
     await user.type(searchBox(), 'mill');
 
-    await waitFor(() =>
-      expect(searchStationsApi).toHaveBeenLastCalledWith(
-        expect.objectContaining({q: 'mill'}),
-        expect.anything(),
-      ),
+    await waitFor(() => expect(tableNames()).toEqual(['Remote Only Station']));
+    expect(heading()).toBe('MATCHING STATIONS (1)');
+    expect(searchStationsApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({q: 'mill'}),
+      expect.anything(),
     );
   });
 
-  it('sends the chosen sort, ascending for A–Z', async () => {
+  it('shows the API results for the A–Z sort, sent as ascending', async () => {
     const user = userEvent.setup();
     renderDirectory();
 
@@ -175,25 +195,62 @@ describe('ExploreDirectory', () => {
       'alpha',
     );
 
-    await waitFor(() =>
-      expect(searchStationsApi).toHaveBeenLastCalledWith(
-        expect.objectContaining({sort: 'alpha', dir: 'asc'}),
-        expect.anything(),
-      ),
+    await waitFor(() => expect(tableNames()).toEqual(['Remote Only Station']));
+    expect(searchStationsApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({sort: 'alpha', dir: 'asc'}),
+      expect.anything(),
     );
   });
 
-  it('sends the chosen mode to the API', async () => {
+  it('shows the API results for the chosen mode', async () => {
     const user = userEvent.setup();
     renderDirectory();
 
     await user.click(groupButton('Filter by mode', 'Commuter & Rail'));
 
+    await waitFor(() => expect(tableNames()).toEqual(['Remote Only Station']));
+    expect(searchStationsApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({mode: 'RAIL'}),
+      expect.anything(),
+    );
+  });
+
+  it('loads the next page with its cursor, without repeating stations', async () => {
+    const second: ClientSiteStation = {
+      ...VISUAL_SITE_INDEX.stations[2],
+      slug: 'remote-second',
+      name: 'Remote Second Station',
+    };
+    vi.mocked(searchStationsApi)
+      .mockResolvedValueOnce(
+        makeRemoteResult([REMOTE_ONLY], {
+          total: 3,
+          hasMore: true,
+          nextCursor: 'cursor-2',
+        }),
+      )
+      .mockResolvedValueOnce(
+        // The second page repeats the first station, which must not repeat.
+        makeRemoteResult([REMOTE_ONLY, second], {total: 3}),
+      );
+    const user = userEvent.setup();
+    renderDirectory();
+    await user.click(groupButton('Filter by region', 'Bay Area'));
+    const loadMore = await screen.findByRole('button', {
+      name: 'Load +2 more (2 remaining)',
+    });
+
+    await user.click(loadMore);
+
     await waitFor(() =>
-      expect(searchStationsApi).toHaveBeenLastCalledWith(
-        expect.objectContaining({mode: 'RAIL'}),
-        expect.anything(),
-      ),
+      expect(tableNames()).toEqual([
+        'Remote Only Station',
+        'Remote Second Station',
+      ]),
+    );
+    expect(searchStationsApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({cursor: 'cursor-2', limit: 24}),
+      expect.anything(),
     );
   });
 
@@ -217,7 +274,7 @@ describe('ExploreDirectory', () => {
   it('recovers with Retry after the API fails', async () => {
     vi.mocked(searchStationsApi)
       .mockResolvedValueOnce(null)
-      .mockResolvedValue(remoteResult([REMOTE_ONLY]) as never);
+      .mockResolvedValue(makeRemoteResult([REMOTE_ONLY]));
     const user = userEvent.setup();
     renderDirectory();
     await user.click(groupButton('Filter by region', 'Bay Area'));
@@ -245,7 +302,7 @@ describe('ExploreDirectory', () => {
       weekdayTrips: 5000,
     };
     vi.mocked(loadClientSiteIndex).mockResolvedValue(
-      clientIndex([...VISUAL_SITE_INDEX.stations, busiest]),
+      makeClientIndex([...VISUAL_SITE_INDEX.stations, busiest]),
     );
 
     renderDirectory();
@@ -266,6 +323,11 @@ describe('ExploreDirectory', () => {
     // Each parameter has its own visible effect, and all four reach the API.
     expect(
       groupButton('Filter by region', 'Bay Area').getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      groupButton('Filter by mode', 'Commuter & Rail').getAttribute(
+        'aria-pressed',
+      ),
     ).toBe('true');
     expect(searchBox()).toHaveProperty('value', 'mill');
     expect(
@@ -306,7 +368,7 @@ describe('ExploreDirectory', () => {
   });
 
   it('shows the empty state when the API finds nothing', async () => {
-    vi.mocked(searchStationsApi).mockResolvedValue(remoteResult([]) as never);
+    vi.mocked(searchStationsApi).mockResolvedValue(makeRemoteResult([]));
     const user = userEvent.setup();
     renderDirectory();
 
