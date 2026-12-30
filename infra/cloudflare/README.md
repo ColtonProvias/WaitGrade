@@ -53,9 +53,12 @@ settings via the same plan/apply workflow:
   - `security_header`: Enables HSTS (`max_age: 31536000`,
     `include_subdomains: true`, `preload: false`, `nosniff: true`).
 - `bot_management`:
-  - `ai_bots_protection`: `"block"`, `ai_training`: `"block"`,
+  - `ai_bots_protection`: `"disabled"`, `ai_training`: `"block"`,
     `ai_search`: `"disabled"`, `ai_user`: `"disabled"`, `fight_mode`: `false`,
-    `enable_js`: `true`, `is_robots_txt_managed`: `false`.
+    `enable_js`: `true`, `is_robots_txt_managed`: `false` (Cloudflare normalizes
+    the legacy blanket `ai_bots_protection` flag to `"disabled"` when granular
+    preferences block AI training while allowing AI search and assistant bots,
+    matching `public/robots.txt`).
 
 ## Required API Token Permissions
 

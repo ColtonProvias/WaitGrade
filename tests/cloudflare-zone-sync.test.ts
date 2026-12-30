@@ -36,7 +36,7 @@ const SAMPLE_ZONE_SETTINGS = {
 };
 
 const SAMPLE_BOT_MGMT = {
-  ai_bots_protection: 'block',
+  ai_bots_protection: 'disabled',
   ai_training: 'block',
   ai_search: 'disabled',
   ai_user: 'disabled',
