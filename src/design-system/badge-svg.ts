@@ -278,11 +278,7 @@ export function renderBadgeSvg(opts: BadgeOptions): string {
   const hasLogo = lockup === 'right' && spec.wLogo > 0;
   const effLogoW = hasLogo ? spec.wLogo : 0;
   const cellW = labelMode === 'full' ? spec.svgWFullCell : spec.svgWCell;
-  const wMain = isCondensed
-    ? fixedWidth
-      ? cellW * 2
-      : spec.svgSlimCondW
-    : cellW * 2;
+  const wMain = isCondensed && !fixedWidth ? spec.svgSlimCondW : cellW * 2;
   const totalW = wMain + effLogoW;
 
   const mainSvg = isCondensed
