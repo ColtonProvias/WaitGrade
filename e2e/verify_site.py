@@ -2914,12 +2914,12 @@ def run_browser_e2e(base_url: str) -> None:
             ".length > 10",
             timeout=10000,
         )
-        region_group = page.locator('[aria-label="Filter by region"]')
-        us_nat_btn = region_group.get_by_role(
-            "button", name="US National", exact=True
-        )
-        assert us_nat_btn.count() == 1
-        region_group.get_by_role("button", name="Japan", exact=True).click()
+        region_btn = page.get_by_role("button", name=re.compile(r"^Region\b"))
+        region_btn.click()
+        region_menu = page.get_by_role("group", name="Region options")
+        assert region_menu.get_by_label("US National", exact=True).count() == 1
+        region_menu.get_by_label("Japan", exact=True).click()
+        page.keyboard.press("Escape")
         page.wait_for_function(
             "document.body.innerText.includes('Shinjuku')",
             timeout=10000,
@@ -2932,7 +2932,9 @@ def run_browser_e2e(base_url: str) -> None:
             timeout=10000,
         )
         search_box.fill("")
-        region_group.get_by_role("button", name="Toronto", exact=True).click()
+        region_btn.click()
+        region_menu = page.get_by_role("group", name="Region options")
+        region_menu.get_by_label("Toronto", exact=True).click()
         page.wait_for_function(
             "document.body.innerText.includes('Union Station')",
             timeout=10000,

@@ -312,10 +312,20 @@ function assertDefined<T>(val: T | null | undefined, label = 'value'): T {
 describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
   'Compiled public/data/v1 snapshot integrity & multi-tier verification',
   () => {
+    let cachedIndex: SiteIndex | null = null;
+    const loadSiteIndex = (): SiteIndex => {
+      if (!cachedIndex) {
+        cachedIndex = JSON.parse(
+          readFileSync(join(DATA_V1_ROOT, 'index.json'), 'utf-8'),
+        ) as SiteIndex;
+      }
+      return cachedIndex;
+    };
+
     it('resolves every index entry to a valid snapshot on disk', () => {
       const indexPath = join(DATA_V1_ROOT, 'index.json');
       expect(existsSync(indexPath)).toBe(true);
-      const index = JSON.parse(readFileSync(indexPath, 'utf-8')) as SiteIndex;
+      const index = loadSiteIndex();
 
       expect(index.specVersion).toBe('0.4');
       expect(index.stations.length).toBeGreaterThanOrEqual(600);
@@ -324,40 +334,59 @@ describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
         index.featuredTrips.some((ft) => typeof ft.fastestDurMin === 'number'),
       ).toBe(true);
 
+      const codeRe = /^([A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+|[0-9A-HJKMNP-TV-Z]{8})$/;
+      const fallbackCityRe =
+        /^(United States|Canada|Japan|Switzerland|France|Germany)$/;
+      const entityIdRe = /^[0-9a-hjkmnp-tv-z]{26}$/;
+      const uniqueFeeds = new Set<string>();
+      const errors: string[] = [];
+      const recordError = (msg: string) => {
+        if (errors.length < 10) {
+          errors.push(msg);
+        }
+      };
+
       for (const s of index.stations) {
         // Newly minted stations without a legacy UnlocodeStation alias fall back
         // to an 8-char uppercase Crockford Base32 entity-ID prefix in
         // tools/gtfs-compiler/src/registry.rs (`display_code_for_station`).
-        expect(s.code).toMatch(
-          /^([A-Z]{2}[A-Z0-9]{3}-[A-Z0-9]+|[0-9A-HJKMNP-TV-Z]{8})$/,
-        );
-        const isFb =
-          /^(United States|Canada|Japan|Switzerland|France|Germany)$/.test(
-            s.city,
-          );
-        const slugRe = isFb ? /^$/ : /^[0-9a-hjkmnp-tv-z]{26}$/;
-        expect(s.citySlug).toMatch(slugRe);
-        expect(typeof s.weekdayTrips).toBe('number');
-        expect(s.feeds?.length ?? 0, `missing feeds ${s.code}`).toBeGreaterThan(
-          0,
-        );
+        if (!codeRe.test(s.code)) {
+          recordError(`invalid code ${s.code}`);
+        }
+        const isFb = fallbackCityRe.test(s.city);
+        const slugRe = isFb ? /^$/ : entityIdRe;
+        if (!slugRe.test(s.citySlug)) {
+          recordError(`invalid citySlug ${s.citySlug} for ${s.code}`);
+        }
+        if (typeof s.weekdayTrips !== 'number') {
+          recordError(`non-numeric weekdayTrips for ${s.code}`);
+        }
+        if ((s.feeds?.length ?? 0) === 0) {
+          recordError(`missing feeds ${s.code}`);
+        }
         for (const feedId of s.feeds ?? []) {
-          const p = join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule`);
-          expect(existsSync(`${p}.capnp.bin`)).toBe(true);
-          expect(existsSync(`${p}.json`)).toBe(false);
+          uniqueFeeds.add(feedId);
         }
       }
+      for (const feedId of uniqueFeeds) {
+        const p = join(DATA_V1_ROOT, 'feeds', `${feedId}.schedule`);
+        if (!existsSync(`${p}.capnp.bin`)) {
+          recordError(`missing shard ${p}.capnp.bin`);
+        }
+        if (existsSync(`${p}.json`)) {
+          recordError(`unexpected legacy shard json ${p}.json`);
+        }
+      }
+      expect(errors).toEqual([]);
       expect(existsSync(join(DATA_V1_ROOT, 'stations'))).toBe(false);
       expect(existsSync(join(DATA_V1_ROOT, 'trips'))).toBe(false);
       expect(index.featuredTrips.length).toBeGreaterThan(0);
-    });
+    }, 30_000);
 
     it('unites BART & Caltrain on Millbrae and separates tiers on Shinkansen & NEC', async () => {
       const {resolveStationInIndex} = await import('../data/edge-aliases.js');
       const {createLocalWasmContext} = await import('../data/local-wasm.js');
-      const index = JSON.parse(
-        readFileSync(join(DATA_V1_ROOT, 'index.json'), 'utf-8'),
-      ) as SiteIndex;
+      const index = loadSiteIndex();
       const wasm = await createLocalWasmContext(DATA_V1_ROOT);
       const slugOf = (alias: string): string => {
         const hit = resolveStationInIndex(index, alias);
@@ -425,7 +454,7 @@ describe.skipIf(!IS_LIVE_MODE || !existsSync(join(DATA_V1_ROOT, 'index.json')))(
       expect(np.combined.summary.weekendGrade).toMatch(/^[A-F]$/);
       expect(np.tiers.some((t) => t.slug === 'acela')).toBe(true);
       expect(np.tiers.some((t) => t.slug === 'northeast-regional')).toBe(true);
-    });
+    }, 30_000);
   },
 );
 

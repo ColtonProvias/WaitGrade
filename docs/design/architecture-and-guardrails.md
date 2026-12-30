@@ -64,7 +64,7 @@
   `src/core/generated/{core-types,wasm-requests,snapshot-types}.ts`
   ([ADR 0015](../adr/0015-anti-nih-and-drift-guardrails.md)).
 - TS parity copies: `src/core/headway.ts` (`computeHEff`) and
-  `src/core/tiers.ts`, verified bit-for-bit by `tests/core.parity.test.ts`.
+  `src/core/tiers.ts`, verified bit-for-bit by `src/core/headway.test.ts`.
 - Enforced `src/` layer DAG (`eslint.config.mjs`):
   - `src/core/` — Pure domain logic; no DOM globals, `node:*`,
     `cloudflare:workers`, `design-system`, `data`, `http`, `pages`, `islands`,
@@ -365,7 +365,7 @@ Budgets are enforced in `tools/gtfs-compiler/src/snapshot_caps.rs`,
 
 - `tests/config.cue.test.ts`: CUE schema, civic URLs, and registry invariants.
 - `tests/incremental-sync.test.ts`: stable config SHA and pointer-file ordering.
-- `crates/waitgrade-core/tests/parity.rs` and `tests/core.parity.test.ts`:
+- `crates/waitgrade-core/tests/parity.rs` and `src/core/headway.test.ts`:
   scoring, `line_eval`, and Weekend Cliff parity.
 - `tools/gtfs-compiler/tests/compiler_parity.rs`: byte budgets and no
   `feedStops` in client files.

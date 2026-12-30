@@ -25,6 +25,7 @@ use waitgrade_core::shard_io::{
     LoadedShard, LoadedTransferGraph, TRANSFER_GRAPH_SCHEMA_VERSION,
 };
 use waitgrade_core::tiers::{display_grade_rank, is_weekend_cliff};
+use waitgrade_core::trip_selection::{is_better_trip_candidate, should_bypass_multihop};
 use waitgrade_core::types::{
     CompactTripTuple, DisplayGrade, DistanceTier, FeedRouteRecord, FeedScheduleShard,
     FeedStopRecord, Itinerary, ModeCode, ServiceDates, StationHubSnapshot, StationImportanceMeta,
@@ -590,6 +591,24 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             shards.insert(loaded.feed_id.clone(), loaded);
         }
     }
+    let mut loaded_transfers = LoadedTransferGraph::empty();
+    let transfers_dir = v1_dir.join("transfers");
+    if transfers_dir.is_dir() {
+        for ent in fs::read_dir(&transfers_dir).unwrap().flatten() {
+            let path = ent.path();
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with(".capnp.bin"))
+            {
+                if let Ok(file) = read_transfer_graph_capnp(&fs::read(&path).unwrap()) {
+                    loaded_transfers.merge(&file);
+                }
+            }
+        }
+    }
+    let shard_refs: HashMap<String, &LoadedShard> =
+        shards.iter().map(|(k, v)| (k.clone(), v)).collect();
 
     let mut importance = HashMap::<String, StationImportanceMeta>::new();
     let mut station_map = HashMap::<String, &SiteIndexStation>::new();
@@ -741,6 +760,19 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
             }
         }
 
+        let orig_fs: Vec<(String, Vec<String>)> = o_fs
+            .iter()
+            .filter(|(fid, _)| shards.contains_key(*fid))
+            .map(|(k, v)| (k.clone(), value_to_stop_ids(v)))
+            .collect();
+        let dest_fs: Vec<(String, Vec<String>)> = d_fs
+            .iter()
+            .filter(|(fid, _)| shards.contains_key(*fid))
+            .map(|(k, v)| (k.clone(), value_to_stop_ids(v)))
+            .collect();
+        if orig_fs.is_empty() || dest_fs.is_empty() {
+            continue;
+        }
         let entries: Vec<TripShardEntry<'_>> = ordered_fids
             .iter()
             .filter_map(|fid| {
@@ -751,20 +783,52 @@ fn parity_all_precompiled_gtfs_stations_and_trips() {
                 })
             })
             .collect();
-        if entries.is_empty() {
-            continue;
-        }
         let key = format!("{}->{}", ft.origin_slug, ft.dest_slug);
-        let got = evaluate_trip_across_shards(
-            Some(&orig_st.code),
-            &orig_st.slug,
-            &orig_st.name,
-            Some(&dest_st.code),
-            &dest_st.slug,
-            &dest_st.name,
-            &entries,
-        )
-        .unwrap_or_else(|| panic!("trip {key} returned None"));
+        let shared_opt = if entries.is_empty() {
+            None
+        } else {
+            evaluate_trip_across_shards(
+                Some(&orig_st.code),
+                &orig_st.slug,
+                &orig_st.name,
+                Some(&dest_st.code),
+                &dest_st.slug,
+                &dest_st.name,
+                &entries,
+            )
+        };
+        let got = match shared_opt {
+            Some(shared) if should_bypass_multihop(&shared) => shared,
+            other => {
+                let raptor_opt = evaluate_multihop_trip(
+                    &MultihopEndpoint {
+                        code: Some(&orig_st.code),
+                        slug: &orig_st.slug,
+                        name: &orig_st.name,
+                        feed_stops: &orig_fs,
+                    },
+                    &MultihopEndpoint {
+                        code: Some(&dest_st.code),
+                        slug: &dest_st.slug,
+                        name: &dest_st.name,
+                        feed_stops: &dest_fs,
+                    },
+                    &shard_refs,
+                    &loaded_transfers,
+                    false,
+                );
+                match (other, raptor_opt) {
+                    (None, r) => r,
+                    (Some(s), None) => Some(s),
+                    (Some(s), Some(r)) => Some(if is_better_trip_candidate(&r, &s) {
+                        r
+                    } else {
+                        s
+                    }),
+                }
+                .unwrap_or_else(|| panic!("trip {key} returned None"))
+            }
+        };
 
         assert!(
             !got.operators.is_empty() && !got.modes.is_empty(),

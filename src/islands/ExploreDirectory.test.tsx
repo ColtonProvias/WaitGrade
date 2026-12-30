@@ -13,21 +13,19 @@ import {
 } from '@testing-library/preact';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {StationsSearchResponse} from '../src/core/stations-search.js';
-import type {ClientSiteIndex, ClientSiteStation} from '../src/core/types.js';
-import type * as clientIndexModule from '../src/islands/client-index.js';
-import {
-  loadClientSiteIndex,
-  searchStationsApi,
-} from '../src/islands/client-index.js';
-import {ExploreDirectory} from '../src/islands/ExploreDirectory.js';
-import {triggerFileDownload} from '../src/islands/file-download.js';
-import {VISUAL_SITE_INDEX} from './visual/fixtures.js';
+import {REGIONS} from '../core/constants.js';
+import type {StationsSearchResponse} from '../core/stations-search.js';
+import type {ClientSiteIndex, ClientSiteStation} from '../core/types.js';
+import type * as clientIndexModule from './client-index.js';
+import {loadClientSiteIndex, searchStationsApi} from './client-index.js';
+import {ExploreDirectory} from './ExploreDirectory.js';
+import {triggerFileDownload} from './file-download.js';
+import {VISUAL_SITE_INDEX} from '../../tests/visual/fixtures.js';
 
-vi.mock('../src/islands/file-download.js', () => ({
+vi.mock('./file-download.js', () => ({
   triggerFileDownload: vi.fn(),
 }));
-vi.mock('../src/islands/client-index.js', async (importOriginal) => ({
+vi.mock('./client-index.js', async (importOriginal) => ({
   ...(await importOriginal<typeof clientIndexModule>()),
   loadClientSiteIndex: vi.fn(),
   searchStationsApi: vi.fn(),
@@ -118,6 +116,15 @@ function groupButton(groupName: string, buttonName: string): HTMLElement {
   );
 }
 
+async function selectRegion(
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+): Promise<void> {
+  await user.click(screen.getByRole('button', {name: /^Region\b/}));
+  const menu = screen.getByRole('group', {name: 'Region options'});
+  await user.click(within(menu).getByLabelText(label));
+}
+
 function searchBox(): HTMLElement {
   return screen.getByRole('searchbox', {
     name: 'Search station name, city, or agency',
@@ -159,7 +166,7 @@ describe('ExploreDirectory', () => {
     const user = userEvent.setup();
     renderDirectory();
 
-    await user.click(groupButton('Filter by region', 'Bay Area'));
+    await selectRegion(user, 'Bay Area');
 
     await waitFor(() => expect(tableNames()).toEqual(['Remote Only Station']));
     expect(vi.mocked(searchStationsApi).mock.calls[0][0]).toEqual({
@@ -235,7 +242,7 @@ describe('ExploreDirectory', () => {
       );
     const user = userEvent.setup();
     renderDirectory();
-    await user.click(groupButton('Filter by region', 'Bay Area'));
+    await selectRegion(user, 'Bay Area');
     const loadMore = await screen.findByRole('button', {
       name: 'Load +2 more (2 remaining)',
     });
@@ -259,7 +266,7 @@ describe('ExploreDirectory', () => {
     const user = userEvent.setup();
     renderDirectory();
 
-    await user.click(groupButton('Filter by region', 'Bay Area'));
+    await selectRegion(user, 'Bay Area');
 
     expect(await screen.findByRole('alert')).toBeTruthy();
     const names = tableNames();
@@ -277,7 +284,7 @@ describe('ExploreDirectory', () => {
       .mockResolvedValue(makeRemoteResult([REMOTE_ONLY]));
     const user = userEvent.setup();
     renderDirectory();
-    await user.click(groupButton('Filter by region', 'Bay Area'));
+    await selectRegion(user, 'Bay Area');
     const alert = await screen.findByRole('alert');
 
     await user.click(within(alert).getByRole('button', {name: 'Retry'}));
@@ -317,13 +324,18 @@ describe('ExploreDirectory', () => {
       '',
       '/explore?region=bay-area&mode=rail&q=mill&sort=alpha',
     );
+    const user = userEvent.setup();
 
     renderDirectory();
 
     // Each parameter has its own visible effect, and all four reach the API.
+    const regionBtn = screen.getByRole('button', {name: /^Region \(1\)$/});
+    await user.click(regionBtn);
+    const regionMenu = screen.getByRole('group', {name: 'Region options'});
     expect(
-      groupButton('Filter by region', 'Bay Area').getAttribute('aria-pressed'),
-    ).toBe('true');
+      (within(regionMenu).getByLabelText('Bay Area') as HTMLInputElement)
+        .checked,
+    ).toBe(true);
     expect(
       groupButton('Filter by mode', 'Commuter & Rail').getAttribute(
         'aria-pressed',
@@ -351,9 +363,45 @@ describe('ExploreDirectory', () => {
     const user = userEvent.setup();
     renderDirectory();
 
-    await user.click(groupButton('Filter by region', 'Bay Area'));
+    await selectRegion(user, 'Bay Area');
 
     expect(window.location.search).toBe('?region=bay-area');
+  });
+
+  it('switches single-select region and clears ?region= via All / Clear', async () => {
+    const user = userEvent.setup();
+    renderDirectory();
+
+    await selectRegion(user, 'Bay Area');
+    expect(window.location.search).toBe('?region=bay-area');
+
+    const menu = screen.getByRole('group', {name: 'Region options'});
+    await user.click(within(menu).getByLabelText('Japan'));
+    expect(window.location.search).toBe('?region=japan');
+
+    await user.click(within(menu).getByRole('button', {name: 'All / Clear'}));
+    expect(window.location.search).toBe('');
+  });
+
+  it('lists all canonical regions inside the Region dropdown without an inline group', async () => {
+    const allRegions = Object.fromEntries(
+      REGIONS.map((reg) => [
+        reg.id,
+        {stationCount: 1, searchFile: `regions/${reg.id}.search.json`},
+      ]),
+    );
+    vi.mocked(loadClientSiteIndex).mockResolvedValue({
+      ...makeClientIndex(),
+      regions: allRegions,
+    });
+    const user = userEvent.setup();
+    renderDirectory();
+    await waitFor(() => expect(loadClientSiteIndex).toHaveBeenCalled());
+
+    expect(screen.queryByRole('group', {name: 'Filter by region'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: /^Region\b/}));
+    const menu = screen.getByRole('group', {name: 'Region options'});
+    expect(within(menu).getAllByRole('checkbox')).toHaveLength(REGIONS.length);
   });
 
   it('removes the sort from the URL when going back to Busiest', async () => {

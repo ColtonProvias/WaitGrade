@@ -15,7 +15,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  width: 100%;
 }
 
 .exp-select {
@@ -25,10 +24,6 @@
 .exp-mode-seg {
   flex-wrap: wrap;
   margin-left: auto;
-}
-
-.exp-mobile-toggle {
-  display: none;
 }
 
 .exp-error {
@@ -192,8 +187,15 @@
   margin: 0;
 }
 
-.exp-seg-wrap {
-  flex-wrap: wrap;
+@media (min-width: 769px) {
+  .exp-mobile-toggle {
+    display: none;
+  }
+
+  .exp-secondary {
+    flex: 1 1 auto;
+    width: auto;
+  }
 }
 
 @media (max-width: 768px) {
@@ -210,22 +212,16 @@
     display: inline-flex;
   }
 
+  .exp-secondary {
+    width: 100%;
+  }
+
   .exp-secondary.is-collapsed {
     display: none;
   }
 
   .exp-mode-seg {
     margin-left: 0;
-  }
-
-  .exp-seg-wrap {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-
-  .exp-seg-wrap .join-item {
-    flex-shrink: 0;
-    white-space: nowrap;
   }
 
   .exp-trips-grid {

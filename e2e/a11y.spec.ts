@@ -1,5 +1,16 @@
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import {expect, test, type Page} from '@playwright/test';
+
+const CANONICAL_REGION_IDS = Object.keys(
+  JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, '../src/core/region-meta.json'),
+      'utf-8',
+    ),
+  ) as Record<string, unknown>,
+);
 
 const WCAG_TAGS = [
   'wcag2a',
@@ -170,9 +181,68 @@ for (const scheme of COLOR_SCHEMES) {
     test(`interactive: explore sort header and filter dropdown (${scheme})`, async ({
       page,
     }, testInfo) => {
+      await page.route('**/data/v1/client-index.json', async (route) => {
+        const response = await route.fetch();
+        const payload = (await response.json()) as {
+          regions?: Record<string, unknown>;
+        };
+        const injectedRegions: Record<string, unknown> = {
+          ...(payload.regions ?? {}),
+        };
+        for (const regionId of CANONICAL_REGION_IDS) {
+          injectedRegions[regionId] ??= {
+            stationCount: 1,
+            searchFile: `regions/${regionId}.search.json`,
+          };
+        }
+        await route.fulfill({
+          response,
+          json: {...payload, regions: injectedRegions},
+        });
+      });
       await openAndSettle(page, '/explore', scheme, {
         waitForSelector: '.exp-results',
       });
+      const regionBtn = page.getByRole('button', {name: /^Region\b/});
+      if (testInfo.project.name === 'mobile-390') {
+        const firstCardBox = await page
+          .locator('.exp-mobile-only .wg-mcard')
+          .first()
+          .boundingBox();
+        expect(
+          firstCardBox,
+          'Expected first mobile card on /explore',
+        ).not.toBeNull();
+        expect(firstCardBox?.y ?? Infinity).toBeLessThan(800);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        );
+        expect(overflow, 'Expected zero horizontal overflow on /explore').toBe(
+          true,
+        );
+        for (const [label, loc] of [
+          ['Region', regionBtn],
+          ['Filters & sort', page.locator('.exp-mobile-toggle')],
+        ] as const) {
+          const box = await loc.boundingBox();
+          expect(box, `Expected ${label} button bounding box`).not.toBeNull();
+          expect(box?.width ?? 0, `${label} width`).toBeGreaterThanOrEqual(
+            43.5,
+          );
+          expect(box?.height ?? 0, `${label} height`).toBeGreaterThanOrEqual(
+            43.5,
+          );
+        }
+      }
+      await regionBtn.click();
+      const regionGroup = page.getByRole('group', {name: 'Region options'});
+      await expect(regionGroup).toBeVisible();
+      await expect(regionGroup.getByRole('checkbox')).toHaveCount(
+        CANONICAL_REGION_IDS.length,
+      );
+      await page.waitForTimeout(150);
+      await assertNoAxeViolations(page, `explore region dropdown [${scheme}]`);
+      await page.keyboard.press('Escape');
       if (testInfo.project.name === 'desktop-1440') {
         await page.locator('.exp-desktop-only th button').first().click();
       } else {
