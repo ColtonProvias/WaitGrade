@@ -16,7 +16,7 @@ import {fetchConditionalZip} from './refresh-feeds-fetch.js';
 
 const FEED_CONFIG_PATH_RE = /^config\/feeds\/([a-z0-9-]+)\.cue$/;
 
-/** Parsed CLI flags for {@link check-changed-feeds}. */
+/** Parsed CLI flags for `check-changed-feeds.ts`. */
 export interface ChangedFeedsArgs {
   readonly baseSha?: string;
   readonly feeds?: readonly string[];

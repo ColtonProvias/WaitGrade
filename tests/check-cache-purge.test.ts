@@ -189,13 +189,16 @@ describe('writeGithubPurgeOutput', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wg-purge-output-'));
     const outFile = path.join(dir, 'github-output.txt');
 
-    writeGithubPurgeOutput(
-      {purgeCache: true, reason: 'commit-message'},
-      outFile,
-    );
-    const written = fs.readFileSync(outFile, 'utf-8');
-    fs.rmSync(dir, {recursive: true, force: true});
+    try {
+      writeGithubPurgeOutput(
+        {purgeCache: true, reason: 'commit-message'},
+        outFile,
+      );
+      const written = fs.readFileSync(outFile, 'utf-8');
 
-    expect(written).toBe('purge_cache=true\n');
+      expect(written).toBe('purge_cache=true\n');
+    } finally {
+      fs.rmSync(dir, {recursive: true, force: true});
+    }
   });
 });

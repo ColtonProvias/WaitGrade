@@ -27,7 +27,7 @@ export interface WorkerDeployment {
   readonly annotations?: Readonly<Record<string, string>>;
 }
 
-/** Parsed CLI flags for {@link rollback-worker}. */
+/** Parsed CLI flags for `rollback-worker.ts`. */
 export interface RollbackArgs {
   readonly printActive: boolean;
   readonly versionId?: string;

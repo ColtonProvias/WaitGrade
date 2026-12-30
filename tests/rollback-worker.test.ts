@@ -199,7 +199,7 @@ describe('deployWorkerVersion', () => {
 });
 
 describe('parseRollbackArgs', () => {
-  it('parses all supported flags and defaults', () => {
+  it('returns defaults when no flags are passed', () => {
     expect(parseRollbackArgs([])).toEqual({
       printActive: false,
       versionId: undefined,
@@ -208,7 +208,9 @@ describe('parseRollbackArgs', () => {
       dryRun: false,
       bestEffort: false,
     });
+  });
 
+  it('parses all supported flags', () => {
     expect(
       parseRollbackArgs([
         '--print-active',
