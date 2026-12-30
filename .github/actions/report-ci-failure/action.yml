@@ -1,0 +1,61 @@
+name: Report CI failure issue
+description: Opens, updates, or closes a rolling P0 ci-failure GitHub issue.
+
+inputs:
+  gh-token:
+    description: GitHub token with issues:write permission
+    required: true
+  issue-title:
+    description: Exact title of the rolling failure issue
+    required: true
+  failed-jobs:
+    description: Comma-separated list of failed job names (empty when recovered/passing)
+    required: false
+    default: ''
+  recovered:
+    description: Whether the workflow succeeded and may close an open issue
+    required: false
+    default: 'false'
+  commit-sha:
+    description: Commit SHA for the issue comment
+    required: true
+  ref-name:
+    description: Branch or ref name for the issue comment
+    required: true
+  run-url:
+    description: URL to the GitHub Actions workflow run
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Update or close rolling CI failure issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.gh-token }}
+        REPO_NAME: ${{ github.repository }}
+        ISSUE_TITLE: ${{ inputs.issue-title }}
+        FAILED_JOBS: ${{ inputs.failed-jobs }}
+        RECOVERED: ${{ inputs.recovered }}
+        COMMIT_SHA: ${{ inputs.commit-sha }}
+        REF_NAME: ${{ inputs.ref-name }}
+        RUN_URL: ${{ inputs.run-url }}
+      run: |
+        set -euo pipefail
+        gh label create "ci-failure" --repo "${REPO_NAME}" --color "d73a4a" --description "Automated CI failure" --force
+        gh label create "P0" --repo "${REPO_NAME}" --color "b60205" --description "Critical production outage or broken main" --force
+        gh label create "bug" --repo "${REPO_NAME}" --color "d73a4a" --description "Something isn't working" --force
+
+        ISSUE="$(gh issue list --repo "${REPO_NAME}" --label "ci-failure" --state open --limit 100 --json number,title | jq -r --arg title "${ISSUE_TITLE}" 'map(select(.title == $title)) | .[0].number // empty')"
+
+        if [ -n "${FAILED_JOBS}" ]; then
+          BODY="Run failed on \`${COMMIT_SHA}\` (${REF_NAME}) in job(s) \`${FAILED_JOBS}\`: ${RUN_URL}"
+          if [ -n "${ISSUE}" ]; then
+            gh issue edit "${ISSUE}" --repo "${REPO_NAME}" --add-label "P0,bug"
+            gh issue comment "${ISSUE}" --repo "${REPO_NAME}" --body "${BODY}"
+          else
+            gh issue create --repo "${REPO_NAME}" --title "${ISSUE_TITLE}" --label "ci-failure" --label "P0" --label "bug" --body "${BODY}"
+          fi
+        elif [ "${RECOVERED}" = "true" ] && [ -n "${ISSUE}" ]; then
+          gh issue close "${ISSUE}" --repo "${REPO_NAME}" --comment "Recovered on \`${COMMIT_SHA}\`: ${RUN_URL}"
+        fi

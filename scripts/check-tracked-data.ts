@@ -53,7 +53,7 @@ const GATED_EXTENSIONS: ReadonlySet<string> = new Set([
   '.gpkg',
 ]);
 
-const GATED_PREFIXES = ['tests/fixtures/'] as const;
+const GATED_PREFIXES = ['tests/fixtures/', 'testing/fixtures/'] as const;
 
 /** Approved manifest of tracked data, archive, and fixture files with verified rights. */
 export const TRACKED_DATA_PROVENANCE: readonly TrackedDataEntry[] = [
@@ -64,20 +64,20 @@ export const TRACKED_DATA_PROVENANCE: readonly TrackedDataEntry[] = [
     reason: 'Minimal synthetic GTFS fixture for compiler tests.',
   },
   {
-    path: 'tests/fixtures/golden_corridors.json',
+    path: 'testing/fixtures/golden_corridors.json',
     origin: 'derived',
     license: 'first-party-derived',
     reason:
       'Derived WaitGrade summary metrics (grades and effective headways), no raw timetables.',
   },
   {
-    path: 'tests/fixtures/trip_selection_parity.json',
+    path: 'testing/fixtures/trip_selection_parity.json',
     origin: 'synthetic',
     license: 'first-party-synthetic',
     reason: 'Synthetic unit-test matrix for trip selection parity.',
   },
   {
-    path: 'tests/fixtures/changes-atom.golden.xml',
+    path: 'testing/fixtures/changes-atom.golden.xml',
     origin: 'synthetic',
     license: 'first-party-synthetic',
     reason: 'Synthetic Atom XML snapshot for changelog feed tests.',

@@ -9,7 +9,22 @@ export default defineConfig({
       'dist/**',
       '.cloudflare/**',
       'tests/visual/**',
-      'tests/**/*.spec.ts',
+      'e2e/**',
+      '**/*.spec.ts',
+      '**/*.spec.tsx',
     ],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text-summary', 'lcov'],
+      reportsDirectory: 'coverage',
+      include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        '**/*.spec.{ts,tsx}',
+        'src/core/generated/**',
+        'src/core/wasm/**',
+        'src/env.d.ts',
+      ],
+    },
   },
 });

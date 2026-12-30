@@ -243,7 +243,17 @@ describe('.github workflows and composite actions security hardening', () => {
     }
   });
 
-  it('scopes refresh-gtfs.yml deploy lock, fail-fast S3 publish, and conditional verify gates', () => {
+  it('verifies actionlint tarball SHA-256 without piping curl into tar', () => {
+    const actionlint = readFileSync(
+      join(ACTIONS_DIR, 'run-actionlint', 'action.yml'),
+      'utf-8',
+    );
+    expect(actionlint).toMatch(/sha256:[\s\S]*?default:\s*'[0-9a-f]{64}'/);
+    expect(actionlint).toContain('sha256sum -c');
+    expect(actionlint).not.toMatch(/curl[\s\S]*?\|\s*tar\b/);
+  });
+
+  it('scopes refresh-gtfs.yml deploy lock, composite actions, and conditional verify gates', () => {
     const refreshYml = readFileSync(
       join(WORKFLOWS_DIR, 'refresh-gtfs.yml'),
       'utf-8',
@@ -257,12 +267,14 @@ describe('.github workflows and composite actions security hardening', () => {
 
     expect(refreshYml).toContain('group: refresh-gtfs-pipeline');
     expect(refreshYml).toContain('group: waitgrade-production-deploy');
-    expect(refreshYml).toContain('deployments: read');
-    expect(refreshYml).toContain('npm run ci:prod-changes');
-    expect(refreshYml).toContain('npm run publish:r2 -- --remote --require-s3');
-    expect(refreshYml).toContain(
-      'scripts/publish-r2-feed-state.ts --file .cache/feeds/feed-state.json --remote --require-s3',
-    );
+    expect(refreshYml).not.toContain('npm run ci:prod-changes');
+    expect(refreshYml).not.toContain('CODE_CHANGED');
+    expect(refreshYml).not.toContain('REASSEMBLE_REQUIRED');
+    expect(refreshYml).toContain('./.github/actions/ensure-rust-binaries');
+    expect(refreshYml).toContain('./.github/actions/setup-live-baseline');
+    expect(refreshYml).toContain('./.github/actions/sync-r2-snapshots');
+    expect(refreshYml).toContain('./.github/actions/deploy-worker');
+    expect(refreshYml).toContain('./.github/actions/report-ci-failure');
     expect(refreshYml).toContain(
       "needs.verify-rust-parity.result == 'skipped'",
     );
@@ -270,13 +282,14 @@ describe('.github workflows and composite actions security hardening', () => {
       "needs.verify-web-and-e2e.result == 'skipped'",
     );
     expect(refreshYml).toContain('include-hidden-files: true');
+
     const publishR2OnlySection = refreshYml.slice(
       refreshYml.indexOf('  publish-r2-only:'),
       refreshYml.indexOf('  publish-and-deploy:'),
     );
     expect(publishR2OnlySection).not.toMatch(/^\s+environment:\s*$/m);
-    expect(publishR2OnlySection).not.toContain('cf deploy');
-    expect(publishR2OnlySection).not.toContain('purge:cache');
+    expect(publishR2OnlySection).not.toContain('deploy-worker');
+    expect(publishR2OnlySection).not.toContain('purge-cache');
 
     const publishAndDeploySection = refreshYml.slice(
       refreshYml.indexOf('  publish-and-deploy:'),
@@ -285,29 +298,124 @@ describe('.github workflows and composite actions security hardening', () => {
     expect(publishAndDeploySection).toMatch(
       /environment:\s*\n\s+name:\s*production/,
     );
-    const purgeStep = publishAndDeploySection.slice(
-      publishAndDeploySection.indexOf(
-        '      - name: Purge Cloudflare edge cache',
-      ),
-      publishAndDeploySection.indexOf(
-        '      - name: Smoke-check live endpoints',
-      ),
+    expect(publishAndDeploySection).toContain('smoke-mode: refresh');
+    expect(publishAndDeploySection).toContain(
+      "purge-cache: ${{ needs.refresh.outputs.purge_cache == 'true' }}",
     );
-    expect(purgeStep).toContain(
-      "if: needs.refresh.outputs.purge_cache == 'true'",
+    expect(publishAndDeploySection).not.toContain('material_changes');
+
+    const reportSection = refreshYml.slice(
+      refreshYml.indexOf('  report-failure:'),
     );
-    expect(purgeStep).not.toContain('material_changes');
+    expect(reportSection).toMatch(/issues:\s*write/);
+    expect(reportSection).toContain(
+      "issue-title: '[CI] Refresh GTFS Snapshots & Deploy failing'",
+    );
   });
 
-  it('gates ci.yml deploy job strictly on manual workflow_dispatch', () => {
+  it('wires ci.yml CD on main, actionlint, cached cargo-machete, a11y gate, and opt-in purge_cache', () => {
     const ciYml = readFileSync(join(WORKFLOWS_DIR, 'ci.yml'), 'utf-8');
-    const deploySection = ciYml.slice(ciYml.indexOf('  deploy:'));
-    expect(deploySection).toContain(
-      "if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'",
+    expect(ciYml).toMatch(
+      /purge_cache:[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/,
     );
-    expect(deploySection).not.toContain("github.event_name == 'push'");
+    expect(ciYml).toContain('./.github/actions/run-actionlint');
+    expect(ciYml).toContain('./.github/actions/ensure-rust-binaries');
+    expect(ciYml).toContain('./.github/actions/setup-live-baseline');
+    expect(ciYml).toContain('deployments: read');
+    expect(ciYml).toContain('npm run ci:prod-changes');
+    expect(ciYml).toContain('npm run ci:check-purge');
+    expect(ciYml).toContain('cargo-machete-0.10.1-');
+    expect(ciYml).toContain('npm run ci:check-changed-feeds -- --base-sha');
+    expect(ciYml).toContain('name: cloudflare-worker-output');
+
+    const e2eSection = ciYml.slice(
+      ciYml.indexOf('  e2e:'),
+      ciYml.indexOf('  verify:'),
+    );
+    expect(e2eSection).toContain('name: cloudflare-worker-output');
+    expect(e2eSection).not.toContain('npm run build');
+
+    const verifySection = ciYml.slice(
+      ciYml.indexOf('  verify:'),
+      ciYml.indexOf('  deploy:'),
+    );
+    expect(verifySection).toContain(
+      'needs: [lint, build-data, rust-test, unit-test, e2e, a11y]',
+    );
+    expect(verifySection).toContain('a11y=${A11Y_RESULT}');
+
+    const deploySection = ciYml.slice(
+      ciYml.indexOf('  deploy:'),
+      ciYml.indexOf('  report-deploy-failure:'),
+    );
+    expect(deploySection).toContain(
+      'needs: [build-data, verify, visual, a11y]',
+    );
+    expect(deploySection).toContain("github.ref == 'refs/heads/main'");
+    expect(deploySection).toContain(
+      "needs.build-data.outputs.code_changed == 'true' || needs.build-data.outputs.reassemble_required == 'true'",
+    );
     expect(deploySection).toMatch(/environment:\s*\n\s+name:\s*production/);
-    expect(deploySection).toContain('if: inputs.purge_cache != false');
+    expect(deploySection).toContain('./.github/actions/sync-r2-snapshots');
+    expect(deploySection).toContain('./.github/actions/deploy-worker');
+    expect(deploySection).toContain(
+      "purge-cache: ${{ (github.event_name == 'workflow_dispatch' && inputs.purge_cache == true) || (github.event_name == 'push' && needs.build-data.outputs.purge_cache == 'true') }}",
+    );
+
+    const reportSection = ciYml.slice(
+      ciYml.indexOf('  report-deploy-failure:'),
+    );
+    expect(reportSection).toMatch(/issues:\s*write/);
+    expect(reportSection).toContain('./.github/actions/report-ci-failure');
+    expect(reportSection).toContain(
+      "issue-title: '[CI] Production deploy failing on main'",
+    );
+  });
+
+  it('defines rollback.yml and hardened shared composite actions', () => {
+    const rollbackYml = readFileSync(
+      join(WORKFLOWS_DIR, 'rollback.yml'),
+      'utf-8',
+    );
+    expect(rollbackYml).toContain('workflow_dispatch:');
+    expect(rollbackYml).toContain('group: waitgrade-production-deploy');
+    expect(rollbackYml).toMatch(/environment:\s*\n\s+name:\s*production/);
+    expect(rollbackYml).toContain('npm run cf:rollback');
+    expect(rollbackYml).toContain('npm run purge:cache');
+    expect(rollbackYml).toContain('npm run smoke:live -- --mode full');
+
+    const rustAction = readFileSync(
+      join(ACTIONS_DIR, 'ensure-rust-binaries', 'action.yml'),
+      'utf-8',
+    );
+    expect(rustAction).toContain('--profile release-cli');
+    expect(rustAction).toContain("cache-on-failure: 'false'");
+
+    const syncAction = readFileSync(
+      join(ACTIONS_DIR, 'sync-r2-snapshots', 'action.yml'),
+      'utf-8',
+    );
+    expect(syncAction).toContain('npm run publish:r2');
+    expect(syncAction).toContain('scripts/publish-r2-feed-state.ts');
+
+    const deployAction = readFileSync(
+      join(ACTIONS_DIR, 'deploy-worker', 'action.yml'),
+      'utf-8',
+    );
+    expect(deployAction).toContain('--print-active --best-effort');
+    expect(deployAction).toContain('npx cf deploy --prebuilt');
+    expect(deployAction).toContain('npm run cf:rollback -- --version-id');
+    expect(deployAction).toContain('exit 1');
+
+    const reportAction = readFileSync(
+      join(ACTIONS_DIR, 'report-ci-failure', 'action.yml'),
+      'utf-8',
+    );
+    expect(reportAction).toContain('gh label create "ci-failure"');
+    expect(reportAction).toContain('gh label create "P0"');
+    expect(reportAction).toContain('gh label create "bug"');
+    expect(reportAction).toContain('--label "P0"');
+    expect(reportAction).toContain('--label "bug"');
   });
 
   it('contains zero inline node -e scripts across all workflows', () => {

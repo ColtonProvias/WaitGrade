@@ -11,7 +11,9 @@
     "cloudflare.config.ts",
     "src/**/*",
     "scripts/**/*",
-    "tests/**/*"
+    "tests/**/*",
+    "e2e/**/*",
+    "testing/**/*"
   ],
   "exclude": ["dist", ".cloudflare/output", "playwright-report", "test-results"]
 }

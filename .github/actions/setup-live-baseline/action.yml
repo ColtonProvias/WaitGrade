@@ -1,0 +1,98 @@
+name: Setup live baseline snapshots
+description: Resolves live manifest digest, restores v1 and geo caches, pulls baseline snapshots, and builds geo cache if missing.
+
+inputs:
+  compiler-path:
+    description: Path to pre-built gtfs-compiler binary
+    required: true
+  cloudflare-api-token:
+    description: Cloudflare API token for R2 baseline reads
+    required: false
+    default: ''
+  cloudflare-account-id:
+    description: Cloudflare account ID for R2 baseline reads
+    required: false
+    default: ''
+  r2-access-key-id:
+    description: R2 S3 access key ID
+    required: false
+    default: ''
+  r2-secret-access-key:
+    description: R2 S3 secret access key
+    required: false
+    default: ''
+  ensure-geo:
+    description: Whether to restore/build/save the geo gazetteer and WOF boundaries cache
+    required: false
+    default: 'true'
+
+outputs:
+  manifest-sha:
+    description: Resolved live manifest SHA-256 digest
+    value: ${{ steps.live_manifest.outputs.sha }}
+  data-url:
+    description: Resolved live snapshot data URL
+    value: ${{ steps.live_manifest.outputs.data_url }}
+  v1-cache-hit:
+    description: Whether the public/data/v1 cache hit the exact manifest SHA
+    value: ${{ steps.v1_cache.outputs.cache-hit }}
+  geo-cache-hit:
+    description: Whether the geo cache hit
+    value: ${{ steps.geo_cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve live snapshot manifest digest
+      id: live_manifest
+      shell: bash
+      run: npm run ci:live-manifest
+
+    - name: Restore cached public/data/v1 snapshots
+      id: v1_cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: public/data/v1
+        key: v1-snapshots-${{ steps.live_manifest.outputs.sha }}
+        restore-keys: |
+          v1-snapshots-
+
+    - name: Restore cached geo gazetteer & WOF boundaries
+      if: inputs.ensure-geo == 'true'
+      id: geo_cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .cache/geo/places.tsv
+          .cache/geo/admin-boundaries.json
+        key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}
+
+    - name: Pull SHA-256 verified baseline snapshots
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        R2_ACCESS_KEY_ID: ${{ inputs.r2-access-key-id }}
+        R2_SECRET_ACCESS_KEY: ${{ inputs.r2-secret-access-key }}
+        LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
+      run: npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
+
+    - name: Ensure geo gazetteer & WOF boundaries
+      if: inputs.ensure-geo == 'true'
+      shell: bash
+      env:
+        WAITGRADE_GTFS_COMPILER: ${{ inputs.compiler-path }}
+        GEO_CACHE_HIT: ${{ steps.geo_cache.outputs.cache-hit }}
+      run: |
+        if [ "${GEO_CACHE_HIT}" != "true" ] || [ ! -s .cache/geo/places.tsv ] || [ ! -s .cache/geo/admin-boundaries.json ]; then
+          npm run build:geo
+        fi
+
+    - name: Save geo gazetteer & WOF boundaries cache
+      if: inputs.ensure-geo == 'true' && steps.geo_cache.outputs.cache-hit != 'true' && hashFiles('.cache/geo/places.tsv') != '' && hashFiles('.cache/geo/admin-boundaries.json') != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          .cache/geo/places.tsv
+          .cache/geo/admin-boundaries.json
+        key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}

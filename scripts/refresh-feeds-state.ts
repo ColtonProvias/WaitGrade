@@ -495,3 +495,44 @@ export function buildNextFeedStateFile(
     feeds: sortFeedStateMap(feeds),
   };
 }
+
+/** Arguments required to build a `gtfs-compiler compile-feed` CLI invocation. */
+export interface CompileFeedArgsOptions {
+  /** Path to the exported pipeline configuration JSON file. */
+  cfgPath: string;
+  /** Feed identifier to compile. */
+  feedId: string;
+  /** Path to the source GTFS ZIP archive. */
+  zipPath: string;
+  /** Output path for the compiled Cap'n Proto schedule shard. */
+  outCapnp: string;
+  /** Path to the baseline Cap'n Proto registry binary. */
+  registryBin: string;
+  /** Existing live shard path when refreshing a previously published feed. */
+  priorShard?: string;
+}
+
+/**
+ * Builds `gtfs-compiler compile-feed` arguments, enabling `--strict-quarantine`
+ * only when a prior shard exists so new feeds can bootstrap expired calendars.
+ */
+export function buildCompileFeedArgs(opts: CompileFeedArgsOptions): string[] {
+  const args = [
+    'compile-feed',
+    '--config',
+    opts.cfgPath,
+    '--feed-id',
+    opts.feedId,
+    '--zip',
+    opts.zipPath,
+    '--out-capnp',
+    opts.outCapnp,
+    '--registry-bin',
+    opts.registryBin,
+    '--auto-date',
+  ];
+  if (opts.priorShard !== undefined) {
+    args.push('--prior-shard', opts.priorShard, '--strict-quarantine');
+  }
+  return args;
+}

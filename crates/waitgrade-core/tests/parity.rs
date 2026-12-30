@@ -62,18 +62,18 @@ fn resolve_fixture(filename: &str) -> PathBuf {
     if let Ok(srcdir) = env::var("TEST_SRCDIR") {
         let p = Path::new(&srcdir)
             .join("_main")
-            .join("tests")
+            .join("testing")
             .join("fixtures")
             .join(filename);
         if p.exists() {
             return p;
         }
     }
-    let rel = PathBuf::from("tests").join("fixtures").join(filename);
+    let rel = PathBuf::from("testing").join("fixtures").join(filename);
     if rel.exists() {
         return rel;
     }
-    repo_root().join("tests").join("fixtures").join(filename)
+    repo_root().join("testing").join("fixtures").join(filename)
 }
 
 #[derive(Deserialize)]

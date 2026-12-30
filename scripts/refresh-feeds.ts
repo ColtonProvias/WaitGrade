@@ -44,6 +44,7 @@ import {
 import {fetchConditionalZip} from './refresh-feeds-fetch.js';
 import {
   atomicWriteJsonFile,
+  buildCompileFeedArgs,
   buildFailedFeedStateEntry,
   buildNextFeedStateFile,
   buildUnchangedFeedStateEntry,
@@ -418,24 +419,14 @@ async function main(): Promise<void> {
           `${task.id}.schedule.capnp.bin`,
         );
         const tmpCapnp = `${stagedCapnp}.tmp.${process.pid}`;
-        const compileArgs = [
-          'compile-feed',
-          '--config',
+        const compileArgs = buildCompileFeedArgs({
           cfgPath,
-          '--feed-id',
-          task.id,
-          '--zip',
-          task.zipPath,
-          '--out-capnp',
-          tmpCapnp,
-          '--registry-bin',
-          baselineRegistryBin,
-          '--strict-quarantine',
-          '--auto-date',
-        ];
-        if (existsSync(liveCapnp)) {
-          compileArgs.push('--prior-shard', liveCapnp);
-        }
+          feedId: task.id,
+          zipPath: task.zipPath,
+          outCapnp: tmpCapnp,
+          registryBin: baselineRegistryBin,
+          priorShard: existsSync(liveCapnp) ? liveCapnp : undefined,
+        });
         try {
           const {stdout, stderr} = await execFileAsync(
             compilerBin,
@@ -480,13 +471,17 @@ async function main(): Promise<void> {
     }
     const reason = extractQuarantineReason(failure.error);
     if (reason) {
-      if (
-        !existsSync(join(feedsOutDir, `${failure.feedId}.schedule.capnp.bin`))
-      ) {
+      const hasPrior = existsSync(
+        join(feedsOutDir, `${failure.feedId}.schedule.capnp.bin`),
+      );
+      if (!hasPrior) {
         allQuarantinedWithPrior = false;
       }
+      const shardNote = hasPrior
+        ? 'preserving prior shard'
+        : 'no prior shard available';
       console.error(
-        `[refresh-gtfs] Feed '${failure.feedId}' QUARANTINED (preserving prior shard): ${reason}`,
+        `[refresh-gtfs] Feed '${failure.feedId}' QUARANTINED (${shardNote}): ${reason}`,
       );
     } else {
       allQuarantinedWithPrior = false;

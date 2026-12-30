@@ -113,7 +113,7 @@ export async function startVisualHarnessServer(
   port = DEFAULT_PORT,
 ): Promise<void> {
   const server = await createServer({
-    root: join(REPO_ROOT, 'tests', 'visual', 'harness'),
+    root: join(REPO_ROOT, 'testing', 'visual-harness'),
     publicDir: join(REPO_ROOT, 'public'),
     plugins: [tailwindcss(), visualFixturePlugin()],
     server: {

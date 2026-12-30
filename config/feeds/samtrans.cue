@@ -2,7 +2,7 @@ package feeds
 
 feeds: "samtrans": {
 	"agency":      "samtrans"
-	"url":         "https://www.samtrans.com/media/37770/download"
+	"url":         "https://files.mobilitydatabase.org/mdb-2708/latest.zip"
 	"name":        "SamTrans"
 	"mode":        "BUS"
 	"region":      "bay-area"
@@ -25,9 +25,9 @@ feeds: "samtrans": {
 		"name": "SamTrans Developer License Agreement"
 		"url":  "https://www.samtrans.com/developer"
 	}
-	"attributionText":    "Schedule data provided by San Mateo County Transit District (SamTrans)."
+	"attributionText":    "Schedule data provided by San Mateo County Transit District (SamTrans) via Mobility Database."
 	"requiredDisclaimer": "WaitGrade is an independent site and is not affiliated with or endorsed by SamTrans. Data is provided 'as is' without warranty."
-	"hostProvider":       "SamTrans Developer Resources (samtrans.com)"
+	"hostProvider":       "Mobility Database (mdb-2708)"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
 		"includedSummary":  "Frequent SamTrans bus routes across San Mateo County and northern Santa Clara County (at least 24 weekday trips per direction or daytime headways of 30 min or better)."

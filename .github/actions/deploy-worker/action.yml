@@ -1,0 +1,79 @@
+name: Deploy Worker with auto-rollback
+description: Captures pre-deploy active version, deploys prebuilt Worker, optionally purges cache, smoke-checks live endpoints, and auto-rolls back on smoke failure.
+
+inputs:
+  cloudflare-api-token:
+    description: Cloudflare API token
+    required: false
+    default: ''
+  cloudflare-account-id:
+    description: Cloudflare account ID
+    required: false
+    default: ''
+  cloudflare-zone-id:
+    description: Cloudflare zone ID for optional cache purge
+    required: false
+    default: ''
+  purge-cache:
+    description: Whether to purge Cloudflare edge cache after deploy
+    required: false
+    default: 'false'
+  smoke-mode:
+    description: Live smoke-check mode ('full' or 'refresh')
+    required: false
+    default: 'full'
+  skip-if-unconfigured:
+    description: Skip gracefully instead of failing when Cloudflare credentials are empty
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy Worker, smoke-check, and auto-rollback on failure
+      shell: bash
+      env:
+        CF_SEND_TELEMETRY: 'false'
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        CLOUDFLARE_ZONE_ID: ${{ inputs.cloudflare-zone-id }}
+        PURGE_CACHE: ${{ inputs.purge-cache }}
+        SMOKE_MODE: ${{ inputs.smoke-mode }}
+        SKIP_IF_UNCONFIGURED: ${{ inputs.skip-if-unconfigured }}
+        COMMIT_SHA: ${{ github.sha }}
+      run: |
+        set -euo pipefail
+        if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+          if [ "${SKIP_IF_UNCONFIGURED}" = "true" ]; then
+            echo "Skipping deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set."
+            exit 0
+          fi
+          echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID."
+          exit 1
+        fi
+
+        PREV_VERSION_ID="$(npm run --silent cf:rollback -- --print-active --best-effort | tr -d '[:space:]')"
+        echo "Pre-deploy active Worker version: ${PREV_VERSION_ID:-<none>}"
+
+        npx cf deploy --prebuilt
+
+        if [ "${PURGE_CACHE}" = "true" ]; then
+          npm run purge:cache
+        fi
+
+        if npm run smoke:live -- --mode "${SMOKE_MODE}"; then
+          exit 0
+        fi
+
+        echo "::error::Post-deploy smoke check failed (mode=${SMOKE_MODE}) on ${COMMIT_SHA}."
+        if [ -n "${PREV_VERSION_ID}" ]; then
+          echo "Attempting auto-rollback to previous version ${PREV_VERSION_ID}..."
+          npm run cf:rollback -- --version-id "${PREV_VERSION_ID}" --reason "Auto-rollback: post-deploy smoke check failed on ${COMMIT_SHA}"
+          if [ "${PURGE_CACHE}" = "true" ]; then
+            npm run purge:cache
+          fi
+          npm run smoke:live -- --mode refresh || true
+        else
+          echo "::warning::No pre-deploy active version captured; skipping auto-rollback."
+        fi
+        exit 1

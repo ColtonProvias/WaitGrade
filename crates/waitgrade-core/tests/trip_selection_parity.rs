@@ -172,7 +172,7 @@ fn make_snapshot(spec: &SnapshotSpec) -> TripSnapshot {
 
 fn load_fixture() -> ParityFixture {
     let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.push("../../tests/fixtures/trip_selection_parity.json");
+    path.push("../../testing/fixtures/trip_selection_parity.json");
     let raw = fs::read_to_string(&path).expect("read trip_selection_parity.json");
     serde_json::from_str(&raw).expect("parse trip_selection_parity.json")
 }

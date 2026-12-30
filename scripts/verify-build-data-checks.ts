@@ -202,12 +202,12 @@ export function assertNoRetiredSnapshots(
   }
 }
 
-/** Validates `meta.json` schemaVersion, `idBucketCount`, and optional `idBucketPrefixBits`. */
+/** Validates `meta.json` schemaVersion, `idBucketCount`, and optional `idBucketPrefixBits`, returning the validated bucket count. */
 export function assertMetaBucketSchema(meta: {
   schemaVersion?: number;
   idBucketCount?: number;
   idBucketPrefixBits?: number;
-}): void {
+}): number {
   const count = meta.idBucketCount;
   if (
     meta.schemaVersion !== 3 ||
@@ -218,6 +218,7 @@ export function assertMetaBucketSchema(meta: {
   ) {
     throw new Error('Invalid meta.json schemaVersion or idBucketCount');
   }
+  return count;
 }
 
 // Keep in sync with `DisplayGrade` in `src/core/types.ts`.

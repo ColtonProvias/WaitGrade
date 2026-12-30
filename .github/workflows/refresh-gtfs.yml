@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       force_deploy:
-        description: 'Force Worker deployment even if no code or snapshot changes were detected'
+        description: 'Force Worker deployment even if no snapshot changes were detected'
         required: false
         type: boolean
         default: false
@@ -23,16 +23,12 @@ jobs:
   refresh:
     name: Refresh Feeds (--auto-date) & Assemble Snapshots
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      deployments: read
     concurrency:
       group: refresh-gtfs-pipeline
       cancel-in-progress: false
     outputs:
       material_changes: ${{ steps.refresh.outputs.material_changes }}
       changed_feeds_count: ${{ steps.refresh.outputs.changed_feeds_count }}
-      code_changed: ${{ steps.prod_changes.outputs.code_changed }}
       snapshots_changed: ${{ steps.refresh.outputs.snapshots_changed }}
       deploy_required: ${{ steps.refresh.outputs.deploy_required }}
       purge_cache: ${{ steps.refresh.outputs.purge_cache }}
@@ -44,67 +40,22 @@ jobs:
       - name: Setup Node.js and dependencies
         uses: ./.github/actions/setup-node-deps
 
-      - name: Detect production code changes since last deployment
-        id: prod_changes
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_SHA: ${{ github.sha }}
-        run: npm run ci:prod-changes
-
-      - name: Cache pre-built gtfs-compiler binary
-        id: compiler_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Ensure gtfs-compiler and waitgrade-wasm binaries
+        uses: ./.github/actions/ensure-rust-binaries
         with:
-          path: target/release-cli/gtfs-compiler
-          key: gtfs-compiler-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/waitgrade-core/**', 'tools/gtfs-compiler/**') }}
-
-      - name: Cache pre-built waitgrade-wasm binary
-        id: wasm_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/core/wasm/waitgrade_wasm.wasm
-          key: waitgrade-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'schemas/**', 'crates/**', 'scripts/build-wasm.sh') }}
-
-      - name: Setup CUE (and Cap'n Proto on cache miss)
-        uses: ./.github/actions/setup-cue-capnp
-        with:
-          install-capnp: ${{ (steps.compiler_cache.outputs.cache-hit != 'true' || steps.wasm_cache.outputs.cache-hit != 'true') && 'true' || 'false' }}
-
-      - name: Setup Rust toolchain (cache miss)
-        if: steps.compiler_cache.outputs.cache-hit != 'true' || steps.wasm_cache.outputs.cache-hit != 'true'
-        uses: ./.github/actions/setup-rust
-        with:
-          toolchain: '1.100.0'
-          targets: ${{ steps.wasm_cache.outputs.cache-hit != 'true' && 'wasm32-unknown-unknown' || '' }}
+          install-cue: 'true'
           shared-key: gtfs-compiler-cli
-          cache-on-failure: 'false'
 
-      - name: Build gtfs-compiler CLI binary (compiler cache miss)
-        if: steps.compiler_cache.outputs.cache-hit != 'true'
-        run: cargo build --profile release-cli --manifest-path Cargo.toml -p gtfs-compiler --bin gtfs-compiler
-
-      - name: Build waitgrade-wasm binary (WASM cache miss)
-        if: steps.wasm_cache.outputs.cache-hit != 'true'
-        run: npm run build:wasm
-
-      - name: Ensure gtfs-compiler binary is executable
-        run: |
-          chmod +x target/release-cli/gtfs-compiler
-          test -x target/release-cli/gtfs-compiler
-
-      - name: Resolve live snapshot manifest digest
-        id: live_manifest
-        run: npm run ci:live-manifest
-
-      - name: Restore cached public/data/v1 snapshots
-        id: v1_cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Setup live baseline snapshots and geo cache
+        id: live_baseline
+        uses: ./.github/actions/setup-live-baseline
         with:
-          path: public/data/v1
-          key: v1-snapshots-${{ steps.live_manifest.outputs.sha }}
-          restore-keys: |
-            v1-snapshots-
+          compiler-path: ${{ github.workspace }}/target/release-cli/gtfs-compiler
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          ensure-geo: 'true'
 
       - name: Restore cached upstream GTFS feeds
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -114,42 +65,6 @@ jobs:
           restore-keys: |
             gtfs-feeds-${{ runner.os }}-
 
-      - name: Restore cached geo gazetteer & WOF boundaries
-        id: geo_cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/geo/places.tsv
-            .cache/geo/admin-boundaries.json
-          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}
-
-      - name: Pull baseline snapshots (prefer R2 S3 to avoid CDN cache skew)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          LIVE_MANIFEST_DATA_URL: ${{ steps.live_manifest.outputs.data_url }}
-        run: npm run pull:baseline -- --data-url "${LIVE_MANIFEST_DATA_URL}"
-
-      - name: Ensure geo gazetteer & WOF boundaries
-        env:
-          WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release-cli/gtfs-compiler
-          GEO_CACHE_HIT: ${{ steps.geo_cache.outputs.cache-hit }}
-        run: |
-          if [ "${GEO_CACHE_HIT}" != "true" ] || [ ! -s .cache/geo/places.tsv ] || [ ! -s .cache/geo/admin-boundaries.json ]; then
-            npm run build:geo
-          fi
-
-      - name: Save geo gazetteer & WOF boundaries cache
-        if: steps.geo_cache.outputs.cache-hit != 'true' && hashFiles('.cache/geo/places.tsv') != '' && hashFiles('.cache/geo/admin-boundaries.json') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .cache/geo/places.tsv
-            .cache/geo/admin-boundaries.json
-          key: geo-cache-${{ runner.os }}-${{ hashFiles('config/geo/curated-places.cue', 'config/config.cue', 'scripts/build-geo-gazetteer.ts', 'scripts/geo/**') }}
-
       - name: Incremental feed refresh & 7-day changelog diff
         id: refresh
         env:
@@ -158,9 +73,6 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           WAITGRADE_GTFS_COMPILER: ${{ github.workspace }}/target/release-cli/gtfs-compiler
-          CODE_CHANGED: ${{ steps.prod_changes.outputs.code_changed }}
-          REASSEMBLE_REQUIRED: ${{ steps.prod_changes.outputs.reassemble_required }}
-          LIVE_MANIFEST_SHA: ${{ steps.live_manifest.outputs.sha }}
           FORCE_DEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.force_deploy == true }}
           FORCE_PURGE_CACHE: ${{ github.event_name == 'workflow_dispatch' && inputs.purge_cache == true }}
         run: |
@@ -178,10 +90,6 @@ jobs:
             CHANGED_FEEDS_COUNT="$(jq -r 'if type != "object" then 0 elif (.changedFeeds | type) == "array" then (.changedFeeds | length) elif (.changedFeedsCount | type) == "number" and .changedFeedsCount >= 0 then (.changedFeedsCount | floor) elif .materialChanges then 1 else 0 end' .cache/feeds/refresh-outcome.json)"
           fi
 
-          if [ "${CHANGED_FEEDS_COUNT}" = "0" ] && [ "${REASSEMBLE_REQUIRED}" = "true" ]; then
-            npm run compile:shards -- --auto-date
-          fi
-
           MANIFEST_SHA=""
           if [ -f "public/data/v1/manifest.json" ]; then
             MANIFEST_SHA="$(sha256sum public/data/v1/manifest.json | awk '{print $1}')"
@@ -191,17 +99,15 @@ jobs:
           SNAPSHOTS_CHANGED="false"
           if [ "${CHANGED_FEEDS_COUNT}" != "0" ]; then
             SNAPSHOTS_CHANGED="true"
-          elif [ "${REASSEMBLE_REQUIRED}" = "true" ] && [ "${MANIFEST_SHA}" != "${LIVE_MANIFEST_SHA}" ]; then
-            SNAPSHOTS_CHANGED="true"
           fi
 
           DEPLOY_REQUIRED="false"
-          if [ "${CODE_CHANGED}" = "true" ] || [ "${MATERIAL_CHANGES}" = "true" ] || [ "${SNAPSHOTS_CHANGED}" = "true" ] || [ "${FORCE_DEPLOY}" = "true" ]; then
+          if [ "${MATERIAL_CHANGES}" = "true" ] || [ "${SNAPSHOTS_CHANGED}" = "true" ] || [ "${FORCE_DEPLOY}" = "true" ]; then
             DEPLOY_REQUIRED="true"
           fi
 
           PURGE_CACHE="false"
-          if [ "${CODE_CHANGED}" = "true" ] || [ "${FORCE_PURGE_CACHE}" = "true" ]; then
+          if [ "${FORCE_PURGE_CACHE}" = "true" ]; then
             PURGE_CACHE="true"
           fi
 
@@ -219,7 +125,7 @@ jobs:
           key: gtfs-feeds-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Save refreshed public/data/v1 snapshots cache
-        if: steps.refresh.outputs.manifest_sha != '' && (steps.v1_cache.outputs.cache-hit != 'true' || steps.refresh.outputs.manifest_sha != steps.live_manifest.outputs.sha)
+        if: steps.refresh.outputs.manifest_sha != '' && (steps.live_baseline.outputs.v1-cache-hit != 'true' || steps.refresh.outputs.manifest_sha != steps.live_baseline.outputs.manifest-sha)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: public/data/v1
@@ -412,21 +318,15 @@ jobs:
           path: .cache/feeds
 
       - name: Sync snapshots and feed-state.json to R2
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: |
-          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            echo "Skipping R2 publish: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set."
-            exit 0
-          fi
-          npm run publish:r2 -- --remote --require-s3
-          if [ -f ".cache/feeds/feed-state.json" ]; then
-            npx tsx scripts/publish-r2-feed-state.ts --file .cache/feeds/feed-state.json --remote --require-s3
-          fi
-          echo "No deploy required today; updated R2 feed-state/changelog only."
+        uses: ./.github/actions/sync-r2-snapshots
+        with:
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          require-s3: 'true'
+          feed-state-file: .cache/feeds/feed-state.json
+          skip-if-unconfigured: 'true'
 
       - name: Smoke-check live endpoints
         env:
@@ -476,50 +376,26 @@ jobs:
           name: cloudflare-worker-output
           path: .cloudflare/output/v1
 
-      - name: Sync snapshots to R2, upload feed-state.json & deploy Worker
-        env:
-          CF_SEND_TELEMETRY: 'false'
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: |
-          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            echo "Skipping deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set."
-            exit 0
-          fi
-          npm run publish:r2 -- --remote --require-s3
-          if [ -f ".cache/feeds/feed-state.json" ]; then
-            npx tsx scripts/publish-r2-feed-state.ts --file .cache/feeds/feed-state.json --remote --require-s3
-          fi
-          npx cf deploy --prebuilt
+      - name: Sync snapshots and feed-state.json to R2
+        uses: ./.github/actions/sync-r2-snapshots
+        with:
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
+          r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          require-s3: 'true'
+          feed-state-file: .cache/feeds/feed-state.json
+          skip-if-unconfigured: 'true'
 
-      - name: Purge Cloudflare edge cache
-        if: needs.refresh.outputs.purge_cache == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID || vars.CLOUDFLARE_ZONE_ID }}
-        run: |
-          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
-            exit 0
-          fi
-          npm run purge:cache
-
-      - name: Smoke-check live endpoints
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CODE_CHANGED: ${{ needs.refresh.outputs.code_changed }}
-          MATERIAL_CHANGES: ${{ needs.refresh.outputs.material_changes }}
-        run: |
-          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            exit 0
-          fi
-          if [ "${CODE_CHANGED}" = "true" ]; then
-            npm run smoke:live -- --mode full
-          else
-            npm run smoke:live -- --mode refresh
-          fi
+      - name: Deploy Worker, purge cache if requested, and smoke-check
+        uses: ./.github/actions/deploy-worker
+        with:
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          cloudflare-zone-id: ${{ secrets.CLOUDFLARE_ZONE_ID || vars.CLOUDFLARE_ZONE_ID }}
+          purge-cache: ${{ needs.refresh.outputs.purge_cache == 'true' }}
+          smoke-mode: refresh
+          skip-if-unconfigured: 'true'
 
   report-failure:
     name: Update or Close Rolling CI Failure Issue
@@ -534,40 +410,41 @@ jobs:
     if: always() && (needs.refresh.result == 'failure' || needs.verify-rust-parity.result == 'failure' || needs.verify-web-and-e2e.result == 'failure' || needs.publish-r2-only.result == 'failure' || needs.publish-and-deploy.result == 'failure' || needs.publish-r2-only.result == 'success' || needs.publish-and-deploy.result == 'success')
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
     steps:
-      - name: Update or close rolling CI failure issue
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compute failed job list
+        id: summary
         env:
-          REPO_NAME: ${{ github.repository }}
-          COMMIT_SHA: ${{ github.sha }}
-          REF_NAME: ${{ github.ref_name }}
           REFRESH_RESULT: ${{ needs.refresh.result }}
           RUST_PARITY_RESULT: ${{ needs.verify-rust-parity.result }}
           WEB_E2E_RESULT: ${{ needs.verify-web-and-e2e.result }}
           PUBLISH_R2_ONLY_RESULT: ${{ needs.publish-r2-only.result }}
           PUBLISH_DEPLOY_RESULT: ${{ needs.publish-and-deploy.result }}
         run: |
-          gh label create "ci-failure" --repo "${REPO_NAME}" --color "d73a4a" --description "Automated CI failure" --force
-          ISSUE=$(gh issue list --repo "${REPO_NAME}" --label "ci-failure" --state open --search "[CI] Refresh GTFS Snapshots & Deploy" --json number --jq '.[0].number // empty')
-
           FAILED_JOBS=()
           if [ "${REFRESH_RESULT}" = "failure" ]; then FAILED_JOBS+=("refresh"); fi
           if [ "${RUST_PARITY_RESULT}" = "failure" ]; then FAILED_JOBS+=("verify-rust-parity"); fi
           if [ "${WEB_E2E_RESULT}" = "failure" ]; then FAILED_JOBS+=("verify-web-and-e2e"); fi
           if [ "${PUBLISH_R2_ONLY_RESULT}" = "failure" ]; then FAILED_JOBS+=("publish-r2-only"); fi
           if [ "${PUBLISH_DEPLOY_RESULT}" = "failure" ]; then FAILED_JOBS+=("publish-and-deploy"); fi
-
+          FAILED_LIST=""
           if [ "${#FAILED_JOBS[@]}" -gt 0 ]; then
             FAILED_LIST=$(IFS=', '; echo "${FAILED_JOBS[*]}")
-            BODY="Run failed on \`${COMMIT_SHA}\` (${REF_NAME}) in job(s) \`${FAILED_LIST}\`: ${RUN_URL}"
-            if [ -n "$ISSUE" ]; then
-              gh issue comment "$ISSUE" --repo "${REPO_NAME}" --body "$BODY"
-            else
-              gh issue create --repo "${REPO_NAME}" --title "[CI] Refresh GTFS Snapshots & Deploy failing" --label "ci-failure" --body "$BODY"
-            fi
-          elif { [ "${PUBLISH_R2_ONLY_RESULT}" = "success" ] || [ "${PUBLISH_DEPLOY_RESULT}" = "success" ]; } && [ -n "$ISSUE" ]; then
-            gh issue close "$ISSUE" --repo "${REPO_NAME}" --comment "Recovered on \`${COMMIT_SHA}\`: ${RUN_URL}"
           fi
+          echo "failed_jobs=${FAILED_LIST}" >> "${GITHUB_OUTPUT}"
+
+      - name: Update or close rolling CI failure issue
+        uses: ./.github/actions/report-ci-failure
+        with:
+          gh-token: ${{ github.token }}
+          issue-title: '[CI] Refresh GTFS Snapshots & Deploy failing'
+          failed-jobs: ${{ steps.summary.outputs.failed_jobs }}
+          recovered: ${{ needs.publish-r2-only.result == 'success' || needs.publish-and-deploy.result == 'success' }}
+          commit-sha: ${{ github.sha }}
+          ref-name: ${{ github.ref_name }}
+          run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
