@@ -267,7 +267,7 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
     ]);
   });
 
-  it('omits --prior-shard and --strict-quarantine when priorShard is undefined', () => {
+  it('omits --prior-shard and --strict-quarantine when priorShard is omitted', () => {
     // Arrange
     const opts = {
       cfgPath: '/tmp/config.json',
@@ -275,7 +275,6 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
       zipPath: '/tmp/samtrans.zip',
       outCapnp: '/tmp/samtrans.tmp',
       registryBin: '/tmp/registry.capnp.bin',
-      priorShard: undefined,
     };
 
     // Act
@@ -301,13 +300,14 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
   });
 
   it.skipIf(!PREBUILT_COMPILER)(
-    'bootstraps an expired-calendar feed without priorShard and quarantines it once a prior shard exists',
+    'bootstraps an expired-calendar feed cleanly when priorShard is omitted',
     () => {
+      if (!PREBUILT_COMPILER) {
+        return;
+      }
+      const compilerBin = PREBUILT_COMPILER;
       // Arrange
-      const compilerBin = PREBUILT_COMPILER as string;
-      const tmp = mkdtempSync(
-        join(tmpdir(), 'waitgrade-bootstrap-quarantine-'),
-      );
+      const tmp = mkdtempSync(join(tmpdir(), 'waitgrade-bootstrap-only-'));
       try {
         const {cfgPath, expiredZip, liveShard, registryBin} =
           writeQuarantineFixture(tmp);
@@ -317,20 +317,49 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
           zipPath: expiredZip,
           outCapnp: liveShard,
           registryBin,
-          priorShard: undefined,
         });
 
-        // Act: initial bootstrap without priorShard succeeds
+        // Act
         execFileSync(compilerBin, bootstrapArgs, {
           cwd: REPO_ROOT,
           stdio: 'pipe',
         });
-        const initialBytes = readFileSync(liveShard);
 
-        // Assert: initial shard is valid and non-empty
+        // Assert
         expect(statSync(liveShard).size).toBeGreaterThan(0);
+      } finally {
+        rmSync(tmp, {recursive: true, force: true});
+      }
+    },
+    60_000,
+  );
 
-        // Act: subsequent compile with priorShard quarantines expired calendar
+  it.skipIf(!PREBUILT_COMPILER)(
+    'quarantines an expired-calendar refresh once a prior shard exists',
+    () => {
+      if (!PREBUILT_COMPILER) {
+        return;
+      }
+      const compilerBin = PREBUILT_COMPILER;
+      // Arrange
+      const tmp = mkdtempSync(
+        join(tmpdir(), 'waitgrade-bootstrap-quarantine-'),
+      );
+      try {
+        const {cfgPath, expiredZip, liveShard, registryBin} =
+          writeQuarantineFixture(tmp);
+        execFileSync(
+          compilerBin,
+          buildCompileFeedArgs({
+            cfgPath,
+            feedId: 'demo',
+            zipPath: expiredZip,
+            outCapnp: liveShard,
+            registryBin,
+          }),
+          {cwd: REPO_ROOT, stdio: 'pipe'},
+        );
+        const initialBytes = readFileSync(liveShard);
         const refreshArgs = buildCompileFeedArgs({
           cfgPath,
           feedId: 'demo',
@@ -339,6 +368,8 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
           registryBin,
           priorShard: liveShard,
         });
+
+        // Act
         let caught: unknown;
         try {
           execFileSync(compilerBin, refreshArgs, {
@@ -350,7 +381,7 @@ describe('feed quarantine state helpers and compile-feed enforcement', () => {
           caught = err;
         }
 
-        // Assert: expired zip is quarantined and prior shard is preserved
+        // Assert
         expect(caught).toBeDefined();
         expect(extractQuarantineReason(caught)).toContain('calendar expired');
         expect(readFileSync(liveShard)).toEqual(initialBytes);
