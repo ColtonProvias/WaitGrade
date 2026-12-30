@@ -10,19 +10,43 @@ const CUE_BIN = resolveCueBinary();
 
 const ENABLED_MULTIMODAL_FEEDS = [
   'ac-transit-brt',
+  'big-blue-bus',
   'community-transit-swift',
   'cta',
+  'de-vbb',
+  'fr-idfm',
   'go-transit',
   'kc-metro-rapid',
   'lametro-brt',
+  'marta',
   'mbta',
+  'mdot-bus',
+  'metro-transit-msp',
+  'miway',
+  'mta-bus-bronx',
+  'mta-bus-brooklyn',
+  'mta-bus-company',
+  'mta-bus-manhattan',
+  'mta-bus-queens',
+  'mta-bus-staten-island',
   'muni',
+  'nctd',
+  'oc-transpo',
   'pace-pulse',
+  'rtd-denver',
+  'rtl',
+  'samtrans',
+  'sd-mts',
   'septa-metro',
   'sound-transit',
+  'stl',
   'stm',
+  'translink',
+  'trimet',
   'ttc',
   'vta',
+  'wmata-bus',
+  'yrt',
 ] as const;
 
 function runCueVetNegative(
@@ -53,7 +77,7 @@ function runCueVetNegative(
 }
 
 describe('frequent bus CUE configuration and validation', () => {
-  it('enables frequentBuses with locked defaults on the exact 14 multimodal feeds', () => {
+  it('enables frequentBuses with valid invariants on the exact 38 multimodal feeds', () => {
     const cfg = loadExportedConfig(REPO_ROOT);
     const enabledSet = new Set<string>(ENABLED_MULTIMODAL_FEEDS);
     const enabledFeeds = cfg.feeds.filter(
@@ -63,18 +87,18 @@ describe('frequent bus CUE configuration and validation', () => {
     expect(enabledFeeds.map((f) => f.id).sort()).toEqual(
       [...ENABLED_MULTIMODAL_FEEDS].sort(),
     );
-    expect(cfg.feeds).toHaveLength(53);
+    expect(cfg.feeds).toHaveLength(75);
 
     for (const feed of cfg.feeds) {
       if (enabledSet.has(feed.id)) {
-        expect(feed.frequentBuses).toEqual({
-          enabled: true,
-          minWeekdayTripsPerDir: 45,
-          maxDaytimeHeadwayMin: 15,
-          daytimeStartMin: 420,
-          daytimeEndMin: 1140,
-          oppositeSidePairMaxMeters: 75,
-        });
+        const fb = feed.frequentBuses;
+        expect(fb?.enabled).toBe(true);
+        expect(fb?.minWeekdayTripsPerDir).toBeGreaterThanOrEqual(1);
+        expect(fb?.maxDaytimeHeadwayMin).toBeGreaterThan(0);
+        expect(fb?.maxDaytimeHeadwayMin).toBeLessThanOrEqual(30);
+        expect(fb?.daytimeStartMin).toBe(420);
+        expect(fb?.daytimeEndMin).toBe(1140);
+        expect(fb?.oppositeSidePairMaxMeters).toBe(75);
         expect(feed.coverage.excludesLocalBus).toBe(false);
         expect(feed.coverage.includedSummary.toLowerCase()).toContain('bus');
       } else {

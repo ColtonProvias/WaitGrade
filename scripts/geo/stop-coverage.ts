@@ -44,6 +44,13 @@ export const METRO_REGIONS = new Set<RegionId>([
   'toronto',
   'seattle',
   'montreal',
+  'portland',
+  'denver',
+  'minneapolis',
+  'atlanta',
+  'san-diego',
+  'vancouver',
+  'ottawa',
 ]);
 
 /** United States metro region IDs. */
@@ -56,10 +63,20 @@ export const US_METRO_REGIONS = new Set<RegionId>([
   'philadelphia',
   'los-angeles',
   'seattle',
+  'portland',
+  'denver',
+  'minneapolis',
+  'atlanta',
+  'san-diego',
 ]);
 
 /** Canadian metro region IDs. */
-export const CA_METRO_REGIONS = new Set<RegionId>(['toronto', 'montreal']);
+export const CA_METRO_REGIONS = new Set<RegionId>([
+  'toronto',
+  'montreal',
+  'vancouver',
+  'ottawa',
+]);
 
 /** Indexed GTFS stop coordinate with its assigned region and metro flag. */
 export interface StopPoint {

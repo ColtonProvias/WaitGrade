@@ -339,6 +339,7 @@ regions: "bay-area": {
 			}
 			sunnyvale: {
 				name:       "Sunnyvale"
+				subtitle:   "Caltrain & VTA Transit Center"
 				isFeatured: true
 			}
 		}

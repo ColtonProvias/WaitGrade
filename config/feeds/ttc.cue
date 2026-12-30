@@ -11,7 +11,12 @@ feeds: "ttc": {
 	"codePrefix":  "TT"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
@@ -26,7 +31,7 @@ feeds: "ttc": {
 	"hostProvider":       "Mobility Database"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "All TTC subway lines (Lines 1, 2, 4), Toronto streetcar / light rail routes, and frequent TTC bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "All TTC subway lines (Lines 1, 2, 4), Toronto streetcar / light rail routes, and frequent TTC bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent local, peak-only express, and Blue Night-only bus routes."
 		"excludesLocalBus": false
 	}

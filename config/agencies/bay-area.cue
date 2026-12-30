@@ -87,3 +87,15 @@ agencies: "vta": {
 	riderAdvocacyUrl:   "https://www.seamlessbayarea.org/"
 	riderAdvocacyLabel: "Seamless Bay Area"
 }
+
+agencies: "samtrans": {
+	id:                 "samtrans"
+	name:               "San Mateo County Transit District (SamTrans)"
+	region:             "bay-area"
+	websiteUrl:         "https://www.samtrans.com/"
+	agencyUrl:          "https://www.samtrans.com/developer"
+	publicCommentUrl:   "https://www.samtrans.com/about-samtrans/contact-us"
+	publicCommentLabel: "SamTrans Board Public Comment"
+	riderAdvocacyUrl:   "https://www.seamlessbayarea.org/"
+	riderAdvocacyLabel: "Seamless Bay Area"
+}

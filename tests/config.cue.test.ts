@@ -27,10 +27,10 @@ describe('CUE configuration validation & deterministic export', () => {
     const cfg = loadExportedConfig(REPO_ROOT);
     expect(cfg.targetDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(cfg.regionMeta).toEqual(REGION_META);
-    expect(Object.keys(cfg.regionMeta)).toHaveLength(15);
-    expect(cfg.agencies).toHaveLength(46);
-    expect(cfg.feeds.length).toBe(53);
-    expect(cfg.regions.length).toBe(15);
+    expect(Object.keys(cfg.regionMeta)).toHaveLength(22);
+    expect(cfg.agencies).toHaveLength(60);
+    expect(cfg.feeds.length).toBe(75);
+    expect(cfg.regions.length).toBe(22);
     expect(cfg.transfers?.length ?? 0).toBeGreaterThanOrEqual(8);
     expect(existsSync(join(REPO_ROOT, 'config', 'geo', 'places.tsv'))).toBe(
       false,
@@ -158,10 +158,21 @@ describe('CUE configuration validation & deterministic export', () => {
     );
     expect(multiFeedGroups).toEqual({
       'la-metro': ['lametro-brt', 'lametro-rail'],
-      'mdot-mta': ['marc', 'mdot-lrt', 'mdot-metro'],
+      'mdot-mta': ['marc', 'mdot-bus', 'mdot-lrt', 'mdot-metro'],
       metrolinx: ['go-transit', 'up-express'],
-      mta: ['lirr', 'mnr', 'mta-subway'],
+      mta: [
+        'lirr',
+        'mnr',
+        'mta-bus-bronx',
+        'mta-bus-brooklyn',
+        'mta-bus-company',
+        'mta-bus-manhattan',
+        'mta-bus-queens',
+        'mta-bus-staten-island',
+        'mta-subway',
+      ],
       septa: ['septa-metro', 'septa-rail'],
+      'wmata-rail': ['wmata-bus', 'wmata-rail'],
     });
 
     const caltrain = cfg.feeds.find((f) => f.id === 'caltrain');

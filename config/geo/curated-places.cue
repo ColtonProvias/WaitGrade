@@ -689,6 +689,159 @@ curatedPlaces: [...#CuratedPlace] & [
 		aliases: ["YUL", "Dorval Airport"]
 	},
 	{
+		kind:    "landmark"
+		key:     "pdx-airport"
+		label:   "Portland International Airport (PDX)"
+		region:  "portland"
+		lat:     45.58758
+		lon:     -122.5931
+		aliases: ["PDX"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "downtown-portland"
+		label:   "Downtown Portland, OR"
+		region:  "portland"
+		lat:     45.5185
+		lon:     -122.67915
+		aliases: ["Pioneer Square Portland"]
+	},
+	{
+		kind:    "landmark"
+		key:     "den-airport"
+		label:   "Denver International Airport (DEN)"
+		region:  "denver"
+		lat:     39.84791
+		lon:     -104.67394
+		aliases: ["DEN", "DIA"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "lodo-denver"
+		label:   "Downtown Denver / Union Station, CO"
+		region:  "denver"
+		lat:     39.75434
+		lon:     -105.00214
+		aliases: ["LoDo", "Downtown Denver"]
+	},
+	{
+		kind:    "landmark"
+		key:     "msp-airport"
+		label:   "Minneapolis–Saint Paul International Airport (MSP)"
+		region:  "minneapolis"
+		lat:     44.88077
+		lon:     -93.205
+		aliases: ["MSP"]
+	},
+	{
+		kind:    "landmark"
+		key:     "mall-of-america"
+		label:   "Mall of America · Bloomington, MN"
+		region:  "minneapolis"
+		lat:     44.85428
+		lon:     -93.23888
+		aliases: ["MOA"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "downtown-minneapolis"
+		label:   "Downtown Minneapolis, MN"
+		region:  "minneapolis"
+		lat:     44.97854
+		lon:     -93.26996
+		aliases: ["Nicollet Mall", "Target Field"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "downtown-saint-paul"
+		label:   "Downtown Saint Paul, MN"
+		region:  "minneapolis"
+		lat:     44.94821
+		lon:     -93.08674
+		aliases: ["Union Depot", "St Paul"]
+	},
+	{
+		kind:    "landmark"
+		key:     "atl-airport"
+		label:   "Hartsfield-Jackson Atlanta International Airport (ATL)"
+		region:  "atlanta"
+		lat:     33.64081
+		lon:     -84.44621
+		aliases: ["ATL", "Hartsfield-Jackson"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "downtown-atlanta"
+		label:   "Downtown Atlanta / Five Points, GA"
+		region:  "atlanta"
+		lat:     33.75387
+		lon:     -84.39157
+		aliases: ["Five Points ATL"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "midtown-atlanta"
+		label:   "Midtown · Atlanta, GA"
+		region:  "atlanta"
+		lat:     33.78107
+		lon:     -84.38632
+		aliases: ["Midtown ATL"]
+	},
+	{
+		kind:    "landmark"
+		key:     "san-airport"
+		label:   "San Diego International Airport (SAN)"
+		region:  "san-diego"
+		lat:     32.7338
+		lon:     -117.1933
+		aliases: ["SAN", "Lindbergh Field"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "downtown-san-diego"
+		label:   "Downtown San Diego / Santa Fe Depot, CA"
+		region:  "san-diego"
+		lat:     32.71764
+		lon:     -117.16983
+		aliases: ["Santa Fe Depot", "Old Town San Diego"]
+	},
+	{
+		kind:    "landmark"
+		key:     "yvr-airport"
+		label:   "Vancouver International Airport (YVR)"
+		region:  "vancouver"
+		lat:     49.19417
+		lon:     -123.17827
+		aliases: ["YVR"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "downtown-vancouver"
+		label:   "Downtown Vancouver / Waterfront, BC"
+		region:  "vancouver"
+		lat:     49.28569
+		lon:     -123.11177
+		aliases: ["Waterfront Vancouver"]
+	},
+	{
+		kind:    "landmark"
+		key:     "yow-airport"
+		label:   "Ottawa International Airport (YOW)"
+		region:  "ottawa"
+		lat:     45.3234
+		lon:     -75.66817
+		aliases: ["YOW"]
+	},
+	{
+		kind:    "neighborhood"
+		key:     "downtown-ottawa"
+		label:   "Downtown Ottawa / Parliament, ON"
+		region:  "ottawa"
+		lat:     45.42134
+		lon:     -75.69899
+		aliases: ["Parliament Ottawa", "Rideau Centre"]
+	},
+	{
 		kind:    "city"
 		key:     "tokyo-jp"
 		label:   "Tokyo, Japan"

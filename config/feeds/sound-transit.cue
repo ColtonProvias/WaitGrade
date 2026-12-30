@@ -11,7 +11,12 @@ feeds: "sound-transit": {
 	"codePrefix":  "ST"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"autoIndexRail":         true
 	"defaultAllowTransfers": true
@@ -25,7 +30,7 @@ feeds: "sound-transit": {
 	"hostProvider":       "Sound Transit OTD"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "Sound Transit Link light rail (1 Line, 2 Line, T Line), Sounder commuter rail (N Line, S Line), and frequent ST Express bus routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "Sound Transit Link light rail (1 Line, 2 Line, T Line), Sounder commuter rail (N Line, S Line), and frequent ST Express bus routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent or peak-only ST Express regional bus routes."
 		"excludesLocalBus": false
 	}

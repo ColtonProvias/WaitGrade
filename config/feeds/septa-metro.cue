@@ -11,7 +11,12 @@ feeds: "septa-metro": {
 	"codePrefix":  "SM"
 	"railOnly":    true
 	"frequentBuses": {
-		"enabled": true
+		"enabled":                   true
+		"minWeekdayTripsPerDir":     24
+		"maxDaytimeHeadwayMin":      30
+		"daytimeStartMin":           420
+		"daytimeEndMin":             1140
+		"oppositeSidePairMaxMeters": 75
 	}
 	"mergeDirectionalStops": true
 	"autoIndexRail":         true
@@ -26,7 +31,7 @@ feeds: "septa-metro": {
 	"hostProvider":       "SEPTA Developer Portal (www3.septa.org)"
 	"feedKind":           "gtfs-static-regular"
 	"coverage": {
-		"includedSummary":  "SEPTA Metro rapid transit (L Market–Frankford, B Broad Street, M Norristown High Speed), trolley/light rail routes (T, D, G), and frequent bus/trackless trolley routes (45+ weekday trips/direction or ≤15 min daytime headways)."
+		"includedSummary":  "SEPTA Metro rapid transit (L Market–Frankford, B Broad Street, M Norristown High Speed), trolley/light rail routes (T, D, G), and frequent bus/trackless trolley routes (24+ weekday trips per direction or ≤ 30 min daytime headways)."
 		"excludedSummary":  "Infrequent local, peak-only express, and low-frequency trackless trolley bus routes."
 		"excludesLocalBus": false
 	}

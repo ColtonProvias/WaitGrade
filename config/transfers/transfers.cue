@@ -235,4 +235,14 @@ transfers: [
 		label:         "Bonaventure / Gare Centrale ↔ Gare Lucien-L'Allier (RÉSO underground)"
 		bidirectional: true
 	},
+	{
+		fromFeed:      "caltrain"
+		fromStopId:    "sunnyvale"
+		toFeed:        "vta"
+		toStopId:      "864"
+		walkMin:       2
+		kind:          "same-complex"
+		label:         "Walk across Evelyn Ave between Sunnyvale Caltrain & Sunnyvale Transit Center"
+		bidirectional: true
+	},
 ]
