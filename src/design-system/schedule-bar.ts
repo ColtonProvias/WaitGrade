@@ -53,6 +53,85 @@ function renderHourAxisLabels(xm: (m: number) => number): string {
   return hrs;
 }
 
+const OVERNIGHT_GAP_THRESHOLD_MIN = 60;
+
+interface ScheduleGapSpan {
+  len: number;
+  start: number;
+  end: number;
+  endIdx: number;
+  wraps: boolean;
+}
+
+interface ScheduleTick {
+  minute: number;
+  effGap: number;
+}
+
+interface ClassifiedSchedule {
+  deps: number[];
+  widestGap: ScheduleGapSpan | null;
+  ticks: ScheduleTick[];
+}
+
+/**
+ * Normalizes departures modulo 1440 (rounded to 0.01 min, deduplicated, sorted),
+ * locates the widest inter-departure gap across midnight wrap, and assigns each tick
+ * its effective spacing (`nextGap` on the first departure after a gap >= 60 min).
+ */
+export function classifyScheduleTicks(
+  departures: readonly number[],
+): ClassifiedSchedule {
+  const depSet = new Set<number>();
+  for (const d of departures) {
+    depSet.add(roundTo(mod1440(d), 2));
+  }
+  const deps = Array.from(depSet).sort((a, b) => a - b);
+  if (deps.length === 0) {
+    return {deps: [], widestGap: null, ticks: []};
+  }
+  if (deps.length === 1) {
+    return {
+      deps,
+      widestGap: null,
+      ticks: [{minute: deps[0], effGap: MINUTES_PER_DAY}],
+    };
+  }
+
+  const wrapGap = MINUTES_PER_DAY - deps[deps.length - 1] + deps[0];
+  let widestGap: ScheduleGapSpan = {
+    len: wrapGap,
+    start: deps[deps.length - 1],
+    end: deps[0],
+    endIdx: 0,
+    wraps: true,
+  };
+  for (let i = 0; i < deps.length - 1; i++) {
+    const len = deps[i + 1] - deps[i];
+    if (len > widestGap.len) {
+      widestGap = {
+        len,
+        start: deps[i],
+        end: deps[i + 1],
+        endIdx: i + 1,
+        wraps: false,
+      };
+    }
+  }
+
+  const ticks: ScheduleTick[] = deps.map((minute, i) => {
+    const prevGap = i > 0 ? minute - deps[i - 1] : wrapGap;
+    const nextGap = i < deps.length - 1 ? deps[i + 1] - minute : wrapGap;
+    const effGap =
+      widestGap.len >= OVERNIGHT_GAP_THRESHOLD_MIN && i === widestGap.endIdx
+        ? nextGap
+        : prevGap;
+    return {minute, effGap};
+  });
+
+  return {deps, widestGap, ticks};
+}
+
 /**
  * Renders a standalone responsive SVG plotting 24-hour departures along `[00:00, 24:00]`.
  * Departures are wrapped modulo 1440, rounded to 0.01m, and deduplicated; gaps >= 60 minutes
@@ -77,11 +156,11 @@ export function riderScheduleBarSvg(
   const pw = w - pl - pr;
   const xm = (m: number) => pl + (m / MINUTES_PER_DAY) * pw;
 
-  const depSet = new Set<number>();
-  for (const d of departures) {
-    depSet.add(roundTo(mod1440(d), 2));
-  }
-  const deps = Array.from(depSet).sort((a, b) => a - b);
+  const {
+    deps,
+    widestGap: best,
+    ticks: classified,
+  } = classifyScheduleTicks(departures);
   const patId = `nightShade_${uid}`;
   const shadeDefs = renderNightShadePattern(patId);
   const hrs = hideAxis ? '' : renderHourAxisLabels(xm);
@@ -98,57 +177,27 @@ export function riderScheduleBarSvg(
     );
   }
 
-  interface GapInfo {
-    len: number;
-    start: number;
-    end: number;
-    endIdx: number;
-    wraps: boolean;
-  }
-  let best: GapInfo | null = null;
   const shadeRects: Array<[number, number]> = [];
   let pillCx = xm(150);
 
-  if (deps.length >= 2) {
-    best = {
-      len: MINUTES_PER_DAY - deps[deps.length - 1] + deps[0],
-      start: deps[deps.length - 1],
-      end: deps[0],
-      endIdx: 0,
-      wraps: true,
-    };
-    for (let i = 0; i < deps.length - 1; i++) {
-      const len = deps[i + 1] - deps[i];
-      if (len > best.len) {
-        best = {
-          len,
-          start: deps[i],
-          end: deps[i + 1],
-          endIdx: i + 1,
-          wraps: false,
-        };
+  if (best && best.len >= OVERNIGHT_GAP_THRESHOLD_MIN) {
+    if (!best.wraps) {
+      const rx = xm(best.start);
+      const rw = xm(best.end) - rx;
+      shadeRects.push([rx, rw]);
+      pillCx = rx + rw / 2;
+    } else {
+      const r1X = xm(best.start);
+      const r1W = xm(MINUTES_PER_DAY) - xm(best.start);
+      const r2X = xm(0);
+      const r2W = xm(best.end) - xm(0);
+      if (r1W > 1) {
+        shadeRects.push([r1X, r1W]);
       }
-    }
-
-    if (best.len >= 60) {
-      if (!best.wraps) {
-        const rx = xm(best.start);
-        const rw = xm(best.end) - rx;
-        shadeRects.push([rx, rw]);
-        pillCx = rx + rw / 2;
-      } else {
-        const r1X = xm(best.start);
-        const r1W = xm(MINUTES_PER_DAY) - xm(best.start);
-        const r2X = xm(0);
-        const r2W = xm(best.end) - xm(0);
-        if (r1W > 1) {
-          shadeRects.push([r1X, r1W]);
-        }
-        if (r2W > 1) {
-          shadeRects.push([r2X, r2W]);
-        }
-        pillCx = r2W >= r1W ? r2X + r2W / 2 : r1X + r1W / 2;
+      if (r2W > 1) {
+        shadeRects.push([r2X, r2W]);
       }
+      pillCx = r2W >= r1W ? r2X + r2W / 2 : r1X + r1W / 2;
     }
   } else if (deps.length === 1) {
     const r1X = xm(0);
@@ -164,16 +213,8 @@ export function riderScheduleBarSvg(
     pillCx = r2W >= r1W ? r2X + r2W / 2 : r1X + r1W / 2;
   }
 
-  const ticks = deps
-    .map((d, i) => {
-      let effGap = MINUTES_PER_DAY;
-      if (deps.length >= 2) {
-        const wrapGap = MINUTES_PER_DAY - deps[deps.length - 1] + deps[0];
-        const prevGap = i > 0 ? deps[i] - deps[i - 1] : wrapGap;
-        const nextGap = i < deps.length - 1 ? deps[i + 1] - deps[i] : wrapGap;
-        effGap =
-          best && best.len >= 60 && i === best.endIdx ? nextGap : prevGap;
-      }
+  const ticks = classified
+    .map(({minute: d, effGap}) => {
       const grade = opts?.tier ? gradeForHEff(effGap, opts.tier) : null;
       const tickColor =
         grade === 'C'

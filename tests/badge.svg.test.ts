@@ -1,7 +1,10 @@
 import {describe, expect, it, vi} from 'vitest';
 import {normGrade} from '../src/core/tiers.js';
 import {renderBadgeHtml, renderBadgeSvg} from '../src/design-system/badge.js';
-import {riderScheduleBarSvg} from '../src/design-system/schedule-bar.js';
+import {
+  classifyScheduleTicks,
+  riderScheduleBarSvg,
+} from '../src/design-system/schedule-bar.js';
 import {xmlEsc} from '../src/design-system/tokens.js';
 import {parseBadgeQuery} from '../src/pages/badge/custom.svg.js';
 
@@ -397,5 +400,129 @@ describe('WaitGrade SVG badge & schedule bar generator (ADR 0014)', () => {
     expect(htmlSplit).toContain('Weekday');
     expect(htmlSplit).toContain('Weekend');
     expect(htmlSplit).not.toContain('Daily');
+  });
+});
+
+describe('classifyScheduleTicks', () => {
+  it('returns empty collections for no departures', () => {
+    const result = classifyScheduleTicks([]);
+
+    expect(result).toEqual({deps: [], widestGap: null, ticks: []});
+  });
+
+  it('scores a single departure with the full 1440-minute gap and no widestGap span', () => {
+    const result = classifyScheduleTicks([720]);
+
+    expect(result).toEqual({
+      deps: [720],
+      widestGap: null,
+      ticks: [{minute: 720, effGap: 1440}],
+    });
+  });
+
+  it('wraps modulo 1440, rounds to 0.01 min, deduplicates, and sorts ascending', () => {
+    const input = [1440 + 365, 360, 360.001, 1320, 365, -120];
+
+    const result = classifyScheduleTicks(input);
+
+    expect(result.deps).toEqual([360, 365, 1320]);
+    expect(result.widestGap).toEqual({
+      len: 955,
+      start: 365,
+      end: 1320,
+      endIdx: 2,
+      wraps: false,
+    });
+  });
+
+  it('scores the first morning departure by nextGap when the overnight gap wraps past midnight', () => {
+    const deps = [
+      360, 364, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020, 1080,
+      1140, 1200, 1260, 1320,
+    ];
+
+    const result = classifyScheduleTicks(deps);
+
+    expect(result.widestGap).toEqual({
+      len: 480,
+      start: 1320,
+      end: 360,
+      endIdx: 0,
+      wraps: true,
+    });
+    expect(result.ticks[0]).toEqual({minute: 360, effGap: 4});
+    expect(result.ticks[1]).toEqual({minute: 364, effGap: 4});
+    expect(result.ticks[result.ticks.length - 1]).toEqual({
+      minute: 1320,
+      effGap: 60,
+    });
+  });
+
+  it('scores the first post-closure departure by nextGap on an owl non-wrapping gap', () => {
+    const deps = [
+      10, 14, 360, 364, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1020,
+      1080, 1140, 1200, 1260, 1320, 1380, 1430,
+    ];
+
+    const result = classifyScheduleTicks(deps);
+
+    expect(result.widestGap).toEqual({
+      len: 346,
+      start: 14,
+      end: 360,
+      endIdx: 2,
+      wraps: false,
+    });
+    expect(result.ticks[0]).toEqual({minute: 10, effGap: 20});
+    expect(result.ticks[2]).toEqual({minute: 360, effGap: 4});
+    expect(result.ticks[3]).toEqual({minute: 364, effGap: 4});
+  });
+
+  it('uses prevGap for every tick on a 24/7 schedule whose widest gap is under 60 minutes', () => {
+    const deps: number[] = [];
+    for (let m = 0; m < 1440; m += 30) {
+      deps.push(m);
+    }
+
+    const result = classifyScheduleTicks(deps);
+
+    expect(result.widestGap).toEqual({
+      len: 30,
+      start: 1410,
+      end: 0,
+      endIdx: 0,
+      wraps: true,
+    });
+    expect(result.ticks.every((t) => t.effGap === 30)).toBe(true);
+  });
+
+  it('applies the nextGap override at an exact 60-minute gap but not at 59 minutes', () => {
+    const interior = [
+      80, 130, 180, 230, 280, 330, 380, 430, 480, 530, 580, 630, 680, 730, 780,
+      830, 880, 930, 980, 1030, 1080, 1130, 1180, 1230, 1280, 1330, 1380, 1410,
+    ];
+    const at60 = classifyScheduleTicks([30, 34, ...interior]);
+    const at59 = classifyScheduleTicks([29, 33, ...interior]);
+
+    expect(at60.widestGap?.len).toBe(60);
+    expect(at60.ticks[0]).toEqual({minute: 30, effGap: 4});
+    expect(at59.widestGap?.len).toBe(59);
+    expect(at59.ticks[0]).toEqual({minute: 29, effGap: 59});
+  });
+
+  it('handles a two-departure non-24h schedule by scoring the post-gap departure with nextGap', () => {
+    const result = classifyScheduleTicks([360, 420]);
+
+    expect(result.widestGap).toEqual({
+      len: 1380,
+      start: 420,
+      end: 360,
+      endIdx: 0,
+      wraps: true,
+    });
+    expect(result.ticks).toEqual([
+      {minute: 360, effGap: 60},
+      {minute: 420, effGap: 60},
+    ]);
   });
 });

@@ -1,5 +1,4 @@
 import {MINUTES_PER_DAY} from '../core/constants.js';
-import {mod1440, roundTo} from '../core/headway.js';
 import {gradeForHEff} from '../core/tiers.js';
 import type {DistanceTier} from '../core/types.js';
 import {is247Grade, underlineThicknessPx} from './grade-tile.js';
@@ -12,6 +11,7 @@ import {
   sanitizeForFace,
 } from './og-canvas.js';
 import type {OgFontFaceId} from './og-font-data.js';
+import {classifyScheduleTicks} from './schedule-bar.js';
 import {GRADE_META, baseGradeKey} from './tokens.js';
 
 export {OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, OgCanvas, type Rgb, parseHexRgb};
@@ -218,12 +218,8 @@ export function drawScheduleTickBar(
   canvas.drawText(label.toUpperCase(), x, y - 6, 'b18', SLATE_INK);
   canvas.fillRect(x, y, w, h, [255, 255, 255]);
   canvas.strokeRect(x, y, w, h, 2, RULE_INK);
-  const depSet = new Set<number>();
-  for (const d of departures) {
-    depSet.add(roundTo(mod1440(d), 2));
-  }
-  const deps = Array.from(depSet).sort((a, b) => a - b);
-  if (deps.length === 0) {
+  const {ticks} = classifyScheduleTicks(departures);
+  if (ticks.length === 0) {
     canvas.fillHatchedRect(
       x + 2,
       y + 2,
@@ -246,17 +242,12 @@ export function drawScheduleTickBar(
   const baselineY = y + h - 3;
   const innerW = w - 6;
   const scale = (h - 6) / 30;
-  for (let i = 0; i < deps.length; i++) {
-    let effGap = MINUTES_PER_DAY;
-    if (deps.length >= 2) {
-      const wrapGap = MINUTES_PER_DAY - deps[deps.length - 1] + deps[0];
-      effGap = i > 0 ? deps[i] - deps[i - 1] : wrapGap;
-    }
-    const grade = gradeForHEff(effGap, tier);
+  for (const tick of ticks) {
+    const grade = gradeForHEff(tick.effGap, tier);
     const tickH = Math.max(4, Math.round(TICK_HEIGHTS[grade] * scale));
     const color =
       grade === 'C' ? TICK_C_RGB : parseHexRgb(GRADE_META[grade].bg);
-    const tx = Math.round(x + 3 + (deps[i] / MINUTES_PER_DAY) * innerW);
+    const tx = Math.round(x + 3 + (tick.minute / MINUTES_PER_DAY) * innerW);
     canvas.fillRect(tx, baselineY - tickH, 2, tickH, color);
   }
 }
