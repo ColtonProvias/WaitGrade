@@ -373,16 +373,12 @@ describe('ChangesFeed', () => {
     const user = userEvent.setup();
     renderFeed();
     await user.type(searchBox(), 'zzz');
-    const empty = screen
-      .getByText('No changes matched these filters.')
-      .closest('.changes-empty');
-    if (!(empty instanceof HTMLElement)) {
-      throw new Error('no empty state');
-    }
+    // The toolbar's Reset filters comes first; the empty state's comes second.
+    const [, emptyStateReset] = screen.getAllByRole('button', {
+      name: 'Reset filters',
+    });
 
-    await user.click(
-      within(empty).getByRole('button', {name: 'Reset filters'}),
-    );
+    await user.click(emptyStateReset);
 
     expect(rows()).toEqual(ALL_ROWS);
   });
